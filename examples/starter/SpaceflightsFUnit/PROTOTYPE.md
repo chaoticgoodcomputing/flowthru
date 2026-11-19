@@ -155,8 +155,7 @@ public required CompanyId Id { get; init; }
 All questions were taken through a Q&A round on 2026-11-19; each now carries a **Decided (Q&A)**
 line. Still to come:
 
-- **9:** prototype the API surface for resource-level checks deduped by dependency.
-- **21:** sketch per-environment severity/enablement on the check API before closing it as "never".
+- ~~**9, 21, 36:** sketch and decide.~~ Done; see each question.
 - ~~**19 + 23:** a one-at-a-time round on check metadata and item governance metadata.~~ Done;
   see "Metadata" below and new question 36.
 - ~~**18:** apply the ODCS-named dataset builders to the prototype.~~ Done.
@@ -214,7 +213,7 @@ line. Still to come:
    Eight items on one context shouldn't mean eight connection probes, so bindings need a way
    to share a check (keyed by `ServiceDependency`, perhaps).
 
-   **Decided (Q&A):** Leaning toward deduping by dependency: bindings contribute resource-level checks keyed by `ServiceDependency`, run once, reported on every dependent item. **Follow-up:** prototype the API surface before deciding.
+   **Decided:** Dedupe by dependency, as sketched in `examples/advanced/SpaceflightsHybridCatalog/Sketches/ResourceChecks.sketch.cs`. Catalog developers write nothing; binding descriptions contribute `ResourceChecks` keyed by `ServiceDependency`; the engine dedupes by (resource, label), runs them first in the prerequisite chain, and marks dependent items Skipped on failure. Resource conditions are async and limited to pre-flight and `OnDemand`. Catalog-declared resource checks are left out until needed.
 10. **Environment lifecycle.** Hybrid still runs `EnsureCreated()` in `Program.cs` (keyed on a connection string being present)
     before pre-flight. That could be a resource owned by the binding or environment (acquired before pre-flight),
     replacing today's `CatalogAbstract.Resource`, which no longer fits now that the Catalog
@@ -300,7 +299,7 @@ line. Still to come:
     on small dev data are the real exception. Allow per-environment severity or enablement at
     most, never a switch inside `Check`.
 
-    **Decided (Q&A):** Leaning "never": checks are identical in every environment. **Follow-up:** sketch what per-environment severity/enablement would do to the check API before closing.
+    **Decided:** Never. Checks, including severity, are identical in every environment. Volume-style checks are covered by testing with generated bulk data (`Samples.Generate`, question 2), not by weakening them where data is small. The options considered (per-check severity switch, per-environment policy, configuration overrides) are kept in `examples/advanced/SpaceflightsHybridCatalog/Sketches/PerEnvironmentChecks.sketch.cs`.
 22. **ODCS export, and later import.**
     - Generate a `.odcs.yaml` per item or catalog at build time: schema from the record types,
       quality from the structured checks, `servers` from the binding descriptions of every
@@ -459,6 +458,14 @@ line. Still to come:
     - How do observations interact with the check cache?
     - Where does the output go: run report, metadata, CLI?
     - Does a history of values over runs feed trend checks?
+
+    **Decided:** As sketched in `Sketches/Observations.sketch.cs`, with plain LINQ as the metric:
+    `.Observe(metric: rows => rows.Average(c => c.CompanyRating), label: "mean rating")`.
+    Observations record values (not outcomes), cache by fingerprint, use the same `at:` timings,
+    and are asserted in FUnit test bodies (`report.Observed<T>(label: …)`). Because they never
+    gate, they give up what checks need: they aren't streamable (they run on the loaded snapshot
+    or a separate read), aren't exported to ODCS, and aren't pushed down to a store. Dataset
+    *checks* keep the ODCS-named fold builder.
 
 ## Found in the real data while writing checks
 
