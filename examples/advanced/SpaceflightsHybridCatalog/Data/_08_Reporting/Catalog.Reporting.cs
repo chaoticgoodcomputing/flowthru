@@ -4,22 +4,22 @@ using SpaceflightsHybridCatalog.Data._08_Reporting.Schemas;
 
 namespace SpaceflightsHybridCatalog.Data;
 
+// PROTOTYPE — does not compile. See /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
+
 /// <summary>
-/// Reporting layer — shared across Development and Production. The report
-/// JSON is always emitted to a file under <c>Data/_08_Reporting/</c>, and the
-/// intermediate chart objects are in-memory. EF would add no value here.
+/// Reporting layer: a JSON report and in-memory charts in every environment.
 /// </summary>
-public abstract partial class Catalog
+public partial class Catalog
 {
   public IItem<IEnumerable<ShuttleCapacityReport>> ShuttleCapacityReport =>
-    CreateItem(() => Item.Of<IEnumerable<ShuttleCapacityReport>>("ShuttleCapacityReport")
-      .Json()
-      .AtPath($"{_basePath}/_08_Reporting/Datasets/shuttle_capacity_report.json")
-      .Build());
+    Declare(Item.Of<IEnumerable<ShuttleCapacityReport>>("ShuttleCapacityReport")
+      .Bind(b => b.Json().AtPath("_08_Reporting/Datasets/shuttle_capacity_report.json")));
 
   public IItem<GenericChart> ShuttlePassengerCapacityChart =>
-    CreateItem(() => Item.Of<GenericChart>("ShuttlePassengerCapacityChart").Memory().Build());
+    Declare(Item.Of<GenericChart>("ShuttlePassengerCapacityChart")
+      .Bind(b => b.Memory()));
 
   public IItem<GenericChart> ConfusionMatrixChart =>
-    CreateItem(() => Item.Of<GenericChart>("ConfusionMatrixChart").Memory().Build());
+    Declare(Item.Of<GenericChart>("ConfusionMatrixChart")
+      .Bind(b => b.Memory()));
 }

@@ -45,6 +45,7 @@
     <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="appsettings.Development.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="appsettings.Production.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="appsettings.Staging.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

@@ -3,14 +3,18 @@ using SpaceflightsFUnit.Data._05_ModelInput.Schemas;
 
 namespace SpaceflightsFUnit.Data;
 
+// PROTOTYPE — does not compile. See /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
+
 /// <summary>
 /// Model input data layer: Joined feature tables ("master tables").
 /// </summary>
 public partial class Catalog
 {
+  // No `.Bind`: SplitDataStep writes these and TrainModel / EvaluateModel read
+  // them within the same run, so they get the implicit in-memory binding.
   public IItem<IEnumerable<TrainingData>> TrainSplit =>
-    CreateItem(() => Item.Of<IEnumerable<TrainingData>>("XTrain").Memory().Build());
+    Declare(Item.Of<IEnumerable<TrainingData>>("XTrain"));
 
   public IItem<IEnumerable<TestData>> TestSplit =>
-    CreateItem(() => Item.Of<IEnumerable<TestData>>("XTest").Memory().Build());
+    Declare(Item.Of<IEnumerable<TestData>>("XTest"));
 }

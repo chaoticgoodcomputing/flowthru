@@ -1,7 +1,7 @@
 # Generated metadata
 Metadata/
 
-# SQLite database files (Production mode)
+# SQLite database files (Staging and Production)
 *.db
 *.db-shm
 *.db-wal

@@ -3,14 +3,17 @@
 > [!NOTE]
 > How do I swap data backends at startup without rewriting my Flows?
 
-This project demonstrates abstracting the Catalog so a single set of Flows can run against either file-backed (Parquet/JSON) or EFCore-backed (SQLite) storage, with the choice resolved by `ASPNETCORE_ENVIRONMENT` at DI registration time.
+> [!WARNING]
+> **Prototype surface.** This example has been rewritten to show the proposed identity/binding split. It does not compile yet. See [`SpaceflightsFUnit/PROTOTYPE.md`](../../starter/SpaceflightsFUnit/PROTOTYPE.md).
+
+This project demonstrates a single Catalog whose Items run against either file-backed (Parquet/JSON) or EFCore-backed (SQLite) storage. The selected environment picks a case of the [`Deployment`](./Data/Deployment.cs) union at startup.
 
 This project:
 
-- Declares an abstract [`Catalog`](./Data/Catalog.cs) base with eight `abstract` Items; [`DevelopmentCatalog`](./Data/DevelopmentCatalog.cs) overrides them as file-backed (Parquet/JSON/Memory), [`ProductionCatalog`](./Data/ProductionCatalog.cs) overrides them as EFCore-backed.
-- Keeps Items that don't differ between environments concrete on the base — raw CSV/Excel inputs in [`_01_Raw/Catalog.Raw.cs`](./Data/_01_Raw/Catalog.Raw.cs) and the JSON capacity report plus in-memory chart Items in [`_08_Reporting/Catalog.Reporting.cs`](./Data/_08_Reporting/Catalog.Reporting.cs).
-- Registers the abstract base via a DI factory that constructs the right concrete subclass based on `ASPNETCORE_ENVIRONMENT`. The choice is baked at startup; the same DI container resolves one Catalog for the run.
-- Keeps all three Flows and their Steps byte-identical to vanilla Spaceflights — they bind only to the abstract `Catalog`, never to either concrete subclass.
+- Declares the environments once, as a closed union: `union Deployment(Development, Staging, Production)`.
+- Declares each Item once, in the layer partials, with its label, type, constraints, quality checks, *and* binding. Items that are stored the same way everywhere use `.Bind(b => …)`. Items that differ use `.Bind((env, b) => env switch { … })`, and the compiler checks that every switch handles every environment.
+- Keeps the *shape* of a binding in code (Parquet in Development, EFCore in Staging and Production) and its *values* in configuration: the connection string, and optional path overrides under `Flowthru:Catalog:<Label>`. Ops can repoint a dataset or database through appsettings or environment variables without a rebuild.
+- Keeps all three Flows and their Steps byte-identical to vanilla Spaceflights. They depend on `Catalog`, which no longer has subclasses.
 
 This is a reference example, not a template — `dotnet new` does not scaffold it. Assumes you've worked through [Spaceflights](../../starter/Spaceflights/) and [SpaceflightsEFCore](../../starter/SpaceflightsEFCore/). Modeled after [`kedro-org/kedro-starters`](https://github.com/kedro-org/kedro-starters)' Spaceflights tutorial.
 
@@ -18,22 +21,24 @@ This is a reference example, not a template — `dotnet new` does not scaffold i
 
 ```bash
 nx run SpaceflightsHybridCatalog                                      # Development — file-backed (default)
-ASPNETCORE_ENVIRONMENT=Production nx run SpaceflightsHybridCatalog    # Production — EFCore-backed
+DOTNET_ENVIRONMENT=Staging nx run SpaceflightsHybridCatalog           # Staging — EFCore-backed, separate database
+nx run SpaceflightsHybridCatalog -- --env Production                  # Production — EFCore-backed
 ```
 
-Per ASP.NET Core convention, an unset `ASPNETCORE_ENVIRONMENT` is treated as `Development`, so the first form lands on the file-backed branch.
+The environment comes from the `--env` flag, then `DOTNET_ENVIRONMENT`, then `ASPNETCORE_ENVIRONMENT` (for hosts that embed Flowthru in an ASP.NET Core app). With none of them set, it's `Development`, so the first form lands on the file-backed branch.
 
-In Production mode, first run creates an empty SQLite database at [`Data/spaceflights.db`](./Data/spaceflights.db) via `EnsureCreated()`. In either mode, the capacity report lands at [`Data/_08_Reporting/Datasets/shuttle_capacity_report.json`](./Data/_08_Reporting/Datasets/shuttle_capacity_report.json).
+In Staging or Production, first run creates an empty SQLite database via `EnsureCreated()`, at the path named by `ConnectionStrings:Spaceflights` in [`appsettings.Staging.json`](./appsettings.Staging.json) or [`appsettings.Production.json`](./appsettings.Production.json). Override it without editing either file with `ConnectionStrings__Spaceflights="Data Source=/somewhere/else.db"`. In either mode, the capacity report lands at [`Data/_08_Reporting/Datasets/shuttle_capacity_report.json`](./Data/_08_Reporting/Datasets/shuttle_capacity_report.json).
 
 ## Concepts
 
-- **[Abstract Catalog base](./Data/Catalog.cs):** declares the eight Items that vary between dev and prod as `abstract` properties, plus two `ConfigurationItem<T>` properties for bound options. Flows declare a dependency on `Catalog` (the abstract type) and stay backend-agnostic.
-- **[Shared concrete Items on the base](./Data/_01_Raw/Catalog.Raw.cs):** Items that *don't* differ between environments live as concrete declarations on partial files attached to the abstract base. Raw CSV/Excel inputs and the final JSON capacity report are always file-backed regardless of mode.
-- **[Development overrides](./Data/DevelopmentCatalog.cs):** the file-backed subclass — overrides each abstract Item with `.Parquet()`, `.Json()`, or `.Memory()` builders. The intermediate and modeling layers materialize to disk as Parquet for fast local iteration.
-- **[Production overrides](./Data/ProductionCatalog.cs):** the EFCore-backed subclass — overrides the same Items with `.EFCoreQuery()`, `.EFCoreTable()`, and `.EFCoreEntity()` over the shared [`SpaceflightsDbContext`](./Data/SpaceflightsDbContext.cs).
-- **[DI factory swap](./Program.cs):** one `RegisterCatalog<Catalog>(sp => ...)` call decides which concrete subclass to construct, gated on `ASPNETCORE_ENVIRONMENT`. The abstract type is what gets registered; the concrete type is hidden from downstream code.
+- **[Environments as a union](./Data/Deployment.cs):** `Development`, `Staging`, and `Production` are plain marker records. They carry no dependencies, so Flowthru can evaluate every environment's bindings without connecting to anything, for pre-flight checks, `catalog list`, and metadata.
+- **[Bindings on the Item](./Data/_02_Intermediate/Catalog.Intermediate.cs):** each Item says where it lives in every environment, next to its checks. `Staging or Production => b.EFCoreQuery<SpaceflightsDbContext>()` shares an arm without a `_` discard, so adding a fourth environment still makes every divergent Item ask for a decision.
+- **[Checks that hold in every environment](./Data/_02_Intermediate/Catalog.Intermediate.cs):** "ids should be unique" on `PreprocessedCompanies` is enforced by the SQLite primary key in Staging and Production, but a Parquet file enforces nothing. Declaring the check on the Item gives Development the same guarantee.
+- **[Binding descriptions, not adapters](./Data/Catalog.cs):** a binding arm returns a description (store kind, location, context type). Only the selected environment's description becomes a live adapter, and the `DbContextFactory` is resolved from DI only then.
+- **[Configuration for values](./Program.cs):** the connection string comes from `ConnectionStrings:Spaceflights`; file paths can be overridden with `Flowthru:Catalog:<Label>:Path`. Environment variables override every JSON file.
+- **[Environment selection](./Program.cs):** `RegisterCatalog<Catalog>().SelectEnvironment(environment)`. EFCore connection and model checks come from the EFCore bindings as built-in checks, so there's no `if (isProduction)` verification block.
 - **[Split serialization for the same Schema field](./Data/_01_Raw/Schemas/ShuttleSchema.cs):** `CheckStatus` is a single enum with two on-disk representations — `[SerializedEnum("t"/"f")]` rounds it through CSV cells, and the [`DbContext`'s `HasConversion<string>()`](./Data/SpaceflightsDbContext.cs) stores it as the enum member name in SQLite. The Schema is the single source of truth for the in-memory type; only the format-side attributes differ between backends, so domain code (Steps, downstream Schemas) stays format-agnostic.
-- **[Environment-keyed appsettings](./appsettings.Development.json):** standard ASP.NET Core `appsettings.<Environment>.json` conventions apply — [development settings](./appsettings.Development.json) lower the log level for iteration, [production settings](./appsettings.Production.json) silence noisy EFCore warnings. The Catalog factory and the host configuration both key off the same `ASPNETCORE_ENVIRONMENT` variable.
+- **[Environment-keyed appsettings](./appsettings.Development.json):** standard ASP.NET Core `appsettings.<Environment>.json` conventions apply — [development settings](./appsettings.Development.json) lower the log level for iteration, [staging](./appsettings.Staging.json) and [production settings](./appsettings.Production.json) name the database and silence noisy EFCore warnings. Environment selection and the host configuration both key off the same resolved environment name.
 
 ## Structure
 
@@ -116,8 +121,8 @@ flowchart TB
 SpaceflightsHybridCatalog/
 ├── Program.cs  # entry point
 ├── Data/
-│   ├── DevelopmentCatalog.cs
-│   ├── ProductionCatalog.cs
+│   ├── Catalog.cs
+│   ├── Deployment.cs
 │   ├── spaceflights.db
 │   ├── SpaceflightsDbContext.cs
 │   ├── _01_Raw/

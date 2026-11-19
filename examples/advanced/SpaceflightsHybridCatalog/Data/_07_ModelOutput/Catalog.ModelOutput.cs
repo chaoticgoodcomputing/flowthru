@@ -1,0 +1,29 @@
+using Flowthru.Data.Catalog;
+using SpaceflightsHybridCatalog.Data._07_ModelOutput.Schemas;
+
+namespace SpaceflightsHybridCatalog.Data;
+
+// PROTOTYPE — does not compile. See /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
+
+/// <summary>
+/// Model output layer: JSON in Development, SQLite in Staging and Production.
+/// </summary>
+public partial class Catalog
+{
+  public IItem<ModelMetrics> ModelMetrics =>
+    Declare(Item.Of<ModelMetrics>("ModelMetrics")
+      .Check(condition: m => m.R2Score <= 1m, label: "r2 score should be at most 1")
+      .Bind((env, b) => env switch
+      {
+        Development => b.Json().AtPath("_07_ModelOutput/Datasets/model_metrics.json"),
+        Staging or Production => b.EFCoreEntity<SpaceflightsDbContext>(),
+      }));
+
+  public IItem<IEnumerable<ModelPredictions>> ModelPredictions =>
+    Declare(Item.Of<IEnumerable<ModelPredictions>>("ModelPredictions")
+      .Bind((env, b) => env switch
+      {
+        Development => b.Json().AtPath("_07_ModelOutput/Datasets/model_predictions.json"),
+        Staging or Production => b.EFCoreTable<SpaceflightsDbContext>(),
+      }));
+}
