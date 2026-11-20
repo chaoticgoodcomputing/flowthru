@@ -1,6 +1,8 @@
 using Flowthru.Data.Catalog;
 using SpaceflightsHybridCatalog.Data._07_ModelOutput.Schemas;
 
+using static SpaceflightsHybridCatalog.Data.Deployment;
+
 namespace SpaceflightsHybridCatalog.Data;
 
 // PROTOTYPE — does not compile. See /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
@@ -16,7 +18,7 @@ public partial class Catalog
       .Bind((env, b) => env switch
       {
         Development => b.Json().AtPath("_07_ModelOutput/Datasets/model_metrics.json"),
-        Staging or Production => b.EFCoreEntity<SpaceflightsDbContext>(),
+        Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreEntity(),
       }));
 
   public IItem<IEnumerable<ModelPredictions>> ModelPredictions =>
@@ -24,6 +26,6 @@ public partial class Catalog
       .Bind((env, b) => env switch
       {
         Development => b.Json().AtPath("_07_ModelOutput/Datasets/model_predictions.json"),
-        Staging or Production => b.EFCoreTable<SpaceflightsDbContext>(),
+        Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreTable(),
       }));
 }

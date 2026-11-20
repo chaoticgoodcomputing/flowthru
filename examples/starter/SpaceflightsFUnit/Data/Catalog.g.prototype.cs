@@ -106,6 +106,12 @@ namespace Flowthru.Data.Quality
   //     (none exist while dataset checks are limited to the builder's folds)
   //   - AfterWrite on a Memory binding                                  → silently collapses into BeforeWrite
   //
+  // Anchor type: one type, ItemAnchor<T, TEnv>, so chaining never loses the
+  // environment (found in the compile spike). `Item.Of<T>` gives
+  // TEnv = SingleEnvironment; inside a CatalogAbstract<TEnv>, a protected
+  // static `Item` property shadows it and gives the catalog's TEnv. Every
+  // check, observe, and bind method returns the same anchor type.
+  //
   // Builder surface (item anchor):
   //   .Check(condition, string label, CheckAt at = CheckAt.Auto, TimeSpan? ttl = null,
   //          CheckSeverity severity = CheckSeverity.Error, string? id = null)

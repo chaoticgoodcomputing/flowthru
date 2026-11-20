@@ -4,8 +4,24 @@ namespace SpaceflightsHybridCatalog.Data;
 //
 // The closed set of environments this catalog can run in. Every item whose
 // binding differs between environments switches over `Deployment`, and the
-// compiler checks that each switch handles every case. Adding a case here
-// makes each such switch report the missing case.
+// build checks that each switch handles every case. Adding a case makes each
+// such switch report the missing case.
+//
+// This is the net10 shape: an abstract record with a private constructor and
+// nested sealed cases. Two analyzers make it behave like a C# union:
+//   - FT0001 (widened to user environment types) reports a missing case as an
+//     error, even if the switch has a `_` arm.
+//   - A DiagnosticSuppressor removes CS8509 ("not exhaustive") from switches
+//     that handle every case. Without it, C# warns on every complete switch,
+//     because it can't know the record hierarchy is closed.
+// Both were verified in the compile spike (see PROTOTYPE.md). When the repo
+// moves to .NET 11, this becomes
+//   public union Deployment(Development, Staging, Production);
+// and the analyzers retire.
+//
+// Catalog partials that switch over it add
+//   using static SpaceflightsHybridCatalog.Data.Deployment;
+// so arms read `Development =>` rather than `Deployment.Development =>`.
 //
 // Cases are plain names. They deliberately carry no dependencies (no
 // DbContextFactory, no paths). Binding arms return a *description* of the
@@ -18,14 +34,14 @@ namespace SpaceflightsHybridCatalog.Data;
 // The case type's name is the environment name: `--env Staging` (or
 // DOTNET_ENVIRONMENT=Staging) selects `Staging`. A name that matches no case
 // fails hermetic pre-flight.
-//
-// On net10 (no unions yet) the same surface is
-//   public abstract record Deployment;
-//   public sealed record Development : Deployment; …
-// and a Flowthru analyzer checks the switches for exhaustiveness instead.
 
-public sealed record Development;
-public sealed record Staging;
-public sealed record Production;
+public abstract record Deployment
+{
+  private Deployment() { }
 
-public union Deployment(Development, Staging, Production);
+  public sealed record Development : Deployment;
+
+  public sealed record Staging : Deployment;
+
+  public sealed record Production : Deployment;
+}

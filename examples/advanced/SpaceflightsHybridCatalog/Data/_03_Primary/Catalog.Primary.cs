@@ -1,6 +1,8 @@
 using Flowthru.Data.Catalog;
 using SpaceflightsHybridCatalog.Data._03_Primary.Schemas;
 
+using static SpaceflightsHybridCatalog.Data.Deployment;
+
 namespace SpaceflightsHybridCatalog.Data;
 
 // PROTOTYPE — does not compile. See /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
@@ -18,7 +20,7 @@ public partial class Catalog
       .Bind((env, b) => env switch
       {
         Development => b.Parquet().AtPath("_03_Primary/Datasets/model_input_table.parquet"),
-        Staging or Production => b.EFCoreTable<SpaceflightsDbContext>()
+        Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreTable()
           .WithQuery(q => q.OrderBy(r => r.ShuttleId)),
       }));
 }

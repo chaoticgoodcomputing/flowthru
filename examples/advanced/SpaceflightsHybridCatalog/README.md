@@ -6,11 +6,11 @@
 > [!WARNING]
 > **Prototype surface.** This example has been rewritten to show the proposed identity/binding split. It does not compile yet. See [`SpaceflightsFUnit/PROTOTYPE.md`](../../starter/SpaceflightsFUnit/PROTOTYPE.md).
 
-This project demonstrates a single Catalog whose Items run against either file-backed (Parquet/JSON) or EFCore-backed (SQLite) storage. The selected environment picks a case of the [`Deployment`](./Data/Deployment.cs) union at startup.
+This project demonstrates a single Catalog whose Items run against either file-backed (Parquet/JSON) or EFCore-backed (SQLite) storage. The selected environment picks a case of [`Deployment`](./Data/Deployment.cs) at startup.
 
 This project:
 
-- Declares the environments once, as a closed union: `union Deployment(Development, Staging, Production)`.
+- Declares the environments once, as a closed set: an abstract `Deployment` record with nested `Development`, `Staging`, and `Production` cases. Flowthru's analyzers make a switch over it exhaustive, the way a C# union would be.
 - Declares each Item once, in the layer partials, with its label, type, constraints, quality checks, *and* binding. Items that are stored the same way everywhere use `.Bind(b => …)`. Items that differ use `.Bind((env, b) => env switch { … })`, and the compiler checks that every switch handles every environment.
 - Keeps the *shape* of a binding in code (Parquet in Development, EFCore in Staging and Production) and its *values* in configuration: the connection string, and optional path overrides under `Flowthru:Catalog:<Label>`. Ops can repoint a dataset or database through appsettings or environment variables without a rebuild.
 - Keeps all three Flows and their Steps byte-identical to vanilla Spaceflights. They depend on `Catalog`, which no longer has subclasses.
@@ -31,8 +31,8 @@ In Staging or Production, first run creates an empty SQLite database via `Ensure
 
 ## Concepts
 
-- **[Environments as a union](./Data/Deployment.cs):** `Development`, `Staging`, and `Production` are plain marker records. They carry no dependencies, so Flowthru can evaluate every environment's bindings without connecting to anything, for pre-flight checks, `catalog list`, and metadata.
-- **[Bindings on the Item](./Data/_02_Intermediate/Catalog.Intermediate.cs):** each Item says where it lives in every environment, next to its checks. `Staging or Production => b.EFCoreQuery<SpaceflightsDbContext>()` shares an arm without a `_` discard, so adding a fourth environment still makes every divergent Item ask for a decision.
+- **[Environments as a closed set](./Data/Deployment.cs):** `Development`, `Staging`, and `Production` are plain marker records nested in `Deployment`. They carry no dependencies, so Flowthru can evaluate every environment's bindings without connecting to anything, for pre-flight checks, `catalog list`, and metadata.
+- **[Bindings on the Item](./Data/_02_Intermediate/Catalog.Intermediate.cs):** each Item says where it lives in every environment, next to its checks. `Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreQuery()` shares an arm without a `_` discard, so adding a fourth environment still makes every divergent Item ask for a decision.
 - **[Checks that hold in every environment](./Data/_02_Intermediate/Catalog.Intermediate.cs):** "ids should be unique" on `PreprocessedCompanies` is enforced by the SQLite primary key in Staging and Production, but a Parquet file enforces nothing. Declaring the check on the Item gives Development the same guarantee.
 - **[Binding descriptions, not adapters](./Data/Catalog.cs):** a binding arm returns a description (store kind, location, context type). Only the selected environment's description becomes a live adapter, and the `DbContextFactory` is resolved from DI only then.
 - **[Configuration for values](./Program.cs):** the connection string comes from `ConnectionStrings:Spaceflights`; file paths can be overridden with `Flowthru:Catalog:<Label>:Path`. Environment variables override every JSON file.

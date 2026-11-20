@@ -1,6 +1,8 @@
 using Flowthru.Data.Catalog;
 using SpaceflightsHybridCatalog.Data._02_Intermediate.Schemas;
 
+using static SpaceflightsHybridCatalog.Data.Deployment;
+
 namespace SpaceflightsHybridCatalog.Data;
 
 // PROTOTYPE — does not compile. See /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
@@ -20,9 +22,10 @@ public partial class Catalog
   //
   // `Staging or Production` shares one arm without a `_` discard, so the switch
   // stays exhaustive: adding a fourth Deployment case still forces a decision
-  // here. EFCoreQuery names only the context type. The row type comes from
-  // the item, and the DbContextFactory is resolved from DI only when this
-  // arm is the selected one.
+  // here. `Using<SpaceflightsDbContext>()` names the context; the row type
+  // comes from the item. (A single `EFCoreQuery<SpaceflightsDbContext>()`
+  // can't infer the row type: see "Compile spike" in PROTOTYPE.md.) The
+  // DbContextFactory is resolved from DI only when this arm is selected.
   public IItem<IEnumerable<PreprocessedCompanySchema>> PreprocessedCompanies =>
     Declare(Item.Of<IEnumerable<PreprocessedCompanySchema>>("PreprocessedCompanies")
       .CheckEach(condition: c => c.CompanyRating is >= 0m and <= 1m, label: "rating should be between 0 and 1")
@@ -30,7 +33,7 @@ public partial class Catalog
       .Bind((env, b) => env switch
       {
         Development => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_companies.parquet"),
-        Staging or Production => b.EFCoreQuery<SpaceflightsDbContext>(),
+        Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreQuery(),
       }));
 
   public IItem<IEnumerable<PreprocessedShuttleSchema>> PreprocessedShuttles =>
@@ -40,6 +43,6 @@ public partial class Catalog
       .Bind((env, b) => env switch
       {
         Development => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_shuttles.parquet"),
-        Staging or Production => b.EFCoreQuery<SpaceflightsDbContext>(),
+        Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreQuery(),
       }));
 }

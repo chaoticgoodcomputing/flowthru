@@ -4,6 +4,9 @@
 > framework types it uses (`Declare`, `Bind`, `CheckEach`, `CheckAt`, `FUnitItemTests`,
 > `ItemReport<T>`, …) exist yet.
 
+> **ADRs:** the decisions here are drafted as `src/core/docs/adr/0011`–`0017` on branch
+> `adr/catalog-checks-and-binding`, held off `main` until implemented.
+
 ## Reading order
 
 This starter shows checks, item tests, and binding in a single environment.
@@ -31,15 +34,17 @@ checks where they make sense (see `ModelMetrics` for a singleton item).
 
 The Hybrid example adds environments to the same surface:
 
-1. **`Data/Deployment.cs`**: `union Deployment(Development, Staging, Production)`. The cases
-   are marker records with no dependencies. On net10 this ships as an abstract record with
-   nested sealed cases, and a widened FT0001 checks exhaustiveness (Q11).
+1. **`Data/Deployment.cs`**: an abstract `Deployment` record with nested sealed `Development`,
+   `Staging`, and `Production` cases: marker records with no dependencies. A widened FT0001 plus
+   a CS8509 suppressor make switches over it exhaustive (Q11, "Compile spike"); it becomes
+   `union Deployment(…)` on .NET 11. Partials that switch over it add
+   `using static …Deployment;`.
 2. **`Data/Catalog.cs`**: the header comment explains the model:
    - `.Bind(b => …)` when an item is the same everywhere, `.Bind((env, b) => env switch { … })`
      when it differs.
    - Arms return binding *descriptions*, not adapters.
    - Values resolve from `Flowthru:Catalog:<Label>:*` first, with the code literal as the default.
-3. **`Data/_02_Intermediate/Catalog.Intermediate.cs`**: `Staging or Production => b.EFCoreQuery<SpaceflightsDbContext>()`
+3. **`Data/_02_Intermediate/Catalog.Intermediate.cs`**: `Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreQuery()`
    shares an arm and stays exhaustive. The row type comes from the item, and the context
    factory comes from DI only when that arm is the selected one.
 4. **`Program.cs`**:
@@ -47,7 +52,7 @@ The Hybrid example adds environments to the same surface:
      `ASPNETCORE_ENVIRONMENT`, then `Development` (`FlowthruEnvironment.Resolve(args)`).
    - The connection string comes from `ConnectionStrings:Spaceflights`, overridable by env var.
    - `UseDataRoot(...)` and `RegisterCatalog<Catalog>().SelectEnvironment(environment)`.
-   - `Staging` shows that a third environment is one union case, one appsettings file, and an
+   - `Staging` shows that a third environment is one `Deployment` case, one appsettings file, and an
      `or` in each divergent switch.
 
 ### What happened to binding profiles
@@ -122,6 +127,76 @@ JSON and Mermaid metadata the examples already generate.
 - **`Declare(…)` instead of `CreateItem(anchor, bind:)`.** The binding is part of the item's
   builder chain (`.Bind(…)`), so `Declare` takes the finished item.
 
+## Compile spike (2026-11-19)
+
+A throwaway project with stub framework types, built on SDK 10.0.101 (`net10.0`, C# 14), checked
+the riskiest parts of the surface. It also had a small analyzer project built against
+Microsoft.CodeAnalysis 4.12.0, the version the repo pins.
+
+**Compiles as designed:**
+
+- Named arguments throughout: `.Check(condition:, label:, at:)`, `.Checks(at:, group: g => …)`,
+  `report[label: "…"]` (named indexer argument), `[Fails(label: …)]`.
+- `[CallerArgumentExpression]` captures the condition's source text exactly
+  (`r => r.DuplicateValues(c => c.Id).MustBe(0)`), so the check-cache hash (question 28) needs no
+  generator.
+- No overload ambiguity between the single-value `Check(T => bool)` and the dataset
+  `Check(metrics => assertion)`. Instance methods are tried first, and a lambda body that uses
+  `DuplicateValues` doesn't bind to the single-value form.
+- `.Csv()` constrained to `IFlatSchema` through a C# 14 extension block: a nested schema is a
+  compile error (CS0311).
+- A protected static `Item` property on `CatalogAbstract<TEnv>` shadows the static `Item` class
+  inside derived catalogs, so `Item.Of<T>(…)` returns an environment-aware anchor with no change
+  at the call site.
+- `using static …Deployment;` brings nested environment cases into scope, so arms read
+  `Development =>`, not `Deployment.Development =>`.
+- Switch arms returning different binding types (`FileBinding`, `EFCoreBinding`) are target-typed
+  to `IBinding<T>`.
+- `.Observe(metric: rows => rows.CountBy(…).OrderByDescending(…).Take(10), …)`.
+
+**Found and fixed in the spike:**
+
+1. **`b.EFCoreQuery<SpaceflightsDbContext>()` doesn't compile.** Explicit type arguments on a
+   C# 14 extension-block member must include the block's type parameters too
+   (`EFCoreQuery<PreprocessedCompanySchema, SpaceflightsDbContext>()`), which defeats inference.
+   *Fix (applied to the Hybrid prototype):* a Core-defined, service-agnostic step, `b.Using<TService>()`, carries the service type as
+   a value. The EFCore extension block then targets `ServiceBinding<IEnumerable<TRow>, TContext>`,
+   so `b.Using<SpaceflightsDbContext>().EFCoreQuery()` infers everything. This matches the resource
+   check sketch's `.Using<…>()`.
+2. **Checks followed by a two-argument `Bind` lost the environment.** With separate
+   environment-aware and environment-unaware anchor types, `.CheckEach(…)` returned the unaware
+   one and `.Bind((env, b) => …)` disappeared. *Fix (recorded in the stand-in's builder surface):* one anchor type, `ItemAnchor<T, TEnv>`.
+   Single-environment catalogs get `TEnv = SingleEnvironment` from the static `Item.Of<T>`, and
+   every check and bind method returns the same anchor type.
+
+**Found, needs an analyzer:**
+
+3. **The "dataset checks are folds" rule isn't enforced by types.** On a row item,
+   `.Check(condition: rows => rows.Count() > 0, …)` compiles through the single-value overload,
+   which is exactly the in-memory LINQ check we ruled out. C# can't constrain `T` to "not
+   `IEnumerable`". *Fix:* an analyzer error on the single-value `Check` when `T` is
+   `IEnumerable<…>`, pointing at `CheckEach` or a dataset metric.
+4. **A two-argument `Bind` compiles on single-environment catalogs** (`env` is
+   `SingleEnvironment`). Harmless, but noise. *Fix:* an analyzer warning, or hide the overload
+   from IntelliSense with `[EditorBrowsable(Never)]` on single-environment anchors.
+
+**The net10 environment path needs a suppressor, and it works:**
+
+5. **CS8509 fires on every `Bind` switch over the record hierarchy, even when every case is
+   handled.** C# can't know an abstract record is closed. That's why existing closed sums in Core
+   end with `_ => throw …`, and with that arm a forgotten environment is silent. So CS8509 can't be
+   promoted to an error, and on its own the record hierarchy doesn't give union-like exhaustiveness.
+   *Fix, verified in the spike:* a Roslyn `DiagnosticSuppressor` paired with FT0001's analysis.
+   The spike's analyzer:
+   - **reports a missing case as an error** (`SPK0001: Switch over 'Deployment' does not handle:
+     Staging`), with or without a `_` arm;
+   - **suppresses CS8509** on switches over a closed sum when every case is handled.
+
+   With both, users write no `_` arm and get the same compile-time behavior C# unions will give.
+   The suppressor only reads FT0001's existing heuristic (an abstract record with nested sealed
+   record cases), so widening FT0001 (question 11) means adding a suppressor next to it. The same
+   suppressor would also remove the `_ => throw` arms from Core's own closed sums.
+
 ## Metadata
 
 Decided in a one-at-a-time round on 2026-11-19 (closes questions 19 and 23).
@@ -138,6 +213,7 @@ Decided in a one-at-a-time round on 2026-11-19 (closes questions 19 and 23).
 | **Item status** | Not included. C# `[Obsolete]` on the catalog property covers deprecation. |
 | **Version** | Deferred to ODCS export, where the exported contract is versioned. |
 | **Field-level metadata** (classification, PII, business names) | Later, on the schema record's properties, since schemas are the source of truth for fields. |
+| **"Observation" naming** | `.Observe(…)` keeps the name: it's the clearest term for a user-facing API. Core's existing `ServiceDependency.ObservationOnly` (`src/core/docs/adr/0003`, services such as `ILogger` that don't affect caching) gets renamed instead, as part of the implementation; a name describing its effect, such as `CacheNeutral`, is the likely candidate. |
 | **Authoritative definitions** (ODCS's link to ontologies such as Apache Ossie) | On newtypes: a `Definition` property on `[FlowthruColumn]` at the newtype's declaration site. Every field typed with that newtype (e.g. `CompanyId`) inherits the definition, so semantics attach to the concept, not to each field. |
 
 ```csharp
@@ -200,7 +276,7 @@ line. Still to come:
 
    **Decided (Q&A):** Un-ignore `Data/*/Fixtures/` in every example's `.gitignore` and in the `dotnet new` templates.
 8. ~~**How profiles get selected.**~~ *Hybrid answers this: one mechanism,
-   `SelectEnvironment(name)` matched against union case names, with no-match as a hermetic
+   `SelectEnvironment(name)` matched against `Deployment` case names, with no-match as a hermetic
    pre-flight failure. Q&A: a CLI `--env` flag wins, then `DOTNET_ENVIRONMENT`, then (for
    hosts embedding ASP.NET Core) `ASPNETCORE_ENVIRONMENT`, then `Development`. The examples should
    use `DOTNET_ENVIRONMENT`.* Original question: The starter registers one unnamed default plus a named
@@ -239,7 +315,7 @@ line. Still to come:
     - It's untested whether CS8655 (no `null` arm) fires on every `Bind` switch.
     - It's unknown whether `where TEnv : IUnion` works as a constraint.
 
-    **Decided (Q&A):** Ship on net10 with `abstract record Deployment` plus nested sealed cases, and widen FT0001 to recognize user environment types. Switch to `union` when the repo moves to .NET 11.
+    **Decided (Q&A):** Ship on net10 with `abstract record Deployment` plus nested sealed cases, and widen FT0001 to recognize user environment types. Switch to `union` when the repo moves to .NET 11. **Spike:** this also needs a `DiagnosticSuppressor` for CS8509 next to FT0001, verified to work; see "Compile spike".
 12. **The configuration-override convention.**
     - The key shape is `Flowthru:Catalog:<Label>:<Key>`. Each binding kind needs a defined set of
       keys (Path, Sheet, Table, …).

@@ -16,7 +16,7 @@ namespace SpaceflightsHybridCatalog.Data;
 //
 // What a binding arm returns:
 //   A description, not a live adapter. `b.Parquet().AtPath("…")` and
-//   `b.EFCoreTable<SpaceflightsDbContext>()` are inspectable data (store kind,
+//   `b.Using<SpaceflightsDbContext>().EFCoreTable()` are inspectable data (store kind,
 //   location, context type). Only the selected environment's description is
 //   turned into an adapter. FUnit item tests replace the binding with a fixture
 //   and never touch it.

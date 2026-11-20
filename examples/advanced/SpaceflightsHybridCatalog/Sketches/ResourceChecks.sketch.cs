@@ -26,7 +26,7 @@
 //
 // The Hybrid catalog stays exactly as it is:
 //
-//   Staging or Production => b.EFCoreQuery<SpaceflightsDbContext>(),
+//   Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreQuery(),
 //
 // The EFCore binding description contributes the resource checks. If the
 // selected environment binds no item to EFCore (Development), the checks
