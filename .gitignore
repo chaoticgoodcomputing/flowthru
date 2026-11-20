@@ -298,3 +298,6 @@ src-old/
 # General Flowthru
 **/.flowthru
 **/.http-cache
+
+# Local scratch space (session notes, spikes, backups); never committed
+/.scratch/
