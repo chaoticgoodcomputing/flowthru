@@ -1,0 +1,203 @@
+using System.ComponentModel;
+using System.Reflection;
+using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
+
+namespace Flowthru.Step.Testing;
+
+/// <summary>
+/// Base class for the item tests of one catalog item (ADR 0015). Nest the
+/// subclass in the catalog and mark it
+/// <see cref="FUnitItemTestsAttribute"/>; FUnit's source generator turns each
+/// test into a test-framework test.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A test with fixture attributes runs once per fixture. For that run, the
+/// item is bound to the fixture instead of its own <c>.Bind</c>, every check
+/// is evaluated at full depth (the built-in checks, then the declared ones),
+/// the outcome attributes (<see cref="FailsAttribute"/>,
+/// <see cref="PassesAttribute"/>, <see cref="SkipsAttribute"/>) are checked
+/// against the report, and then the method body runs, receiving the typed
+/// <see cref="ItemReport{TRow}"/> if it asks for one.
+/// </para>
+/// <para>
+/// Every evaluation is fresh: a new catalog instance, no check timings, no
+/// check cache, no configuration overrides.
+/// </para>
+/// </remarks>
+public class FUnitCatalogContext : FUnitContext
+{
+  /// <summary>
+  /// Evaluate the item's declared checks against in-memory rows, for a
+  /// <see cref="FUnitItemTestAttribute"/> test. The item's own binding is
+  /// never used.
+  /// </summary>
+  /// <exception cref="InvalidOperationException">The item doesn't hold rows of <typeparamref name="TRow"/>.</exception>
+  protected ItemReport<TRow> Evaluate<TRow>(IEnumerable<TRow> rows)
+  {
+    ArgumentNullException.ThrowIfNull(rows);
+    var item = DeclareItem(BindingReplacement.InMemory);
+    if (item is not Item<IEnumerable<TRow>> rowItem)
+      throw new InvalidOperationException(
+        $"{Describe()} holds {ItemTypeName(item)}, not rows of {typeof(TRow).Name}; "
+          + "pass rows of the item's row type, or use EvaluateValue for a single-value item."
+      );
+    return rowItem.Checks.EvaluateRows(rowItem.Label, rows);
+  }
+
+  /// <summary>
+  /// Evaluate a single-value item's declared checks against
+  /// <paramref name="value"/>, for a <see cref="FUnitItemTestAttribute"/> test.
+  /// </summary>
+  /// <exception cref="InvalidOperationException">The item doesn't hold a <typeparamref name="T"/>.</exception>
+  protected ItemReport<T> EvaluateValue<T>(T value)
+    where T : notnull
+  {
+    ArgumentNullException.ThrowIfNull(value);
+    var item = DeclareItem(BindingReplacement.InMemory);
+    if (item is not Item<T> valueItem)
+      throw new InvalidOperationException(
+        $"{Describe()} holds {ItemTypeName(item)}, not {typeof(T).Name}."
+      );
+    return valueItem.Checks.EvaluateValue(valueItem.Label, value);
+  }
+
+  /// <summary>
+  /// Run the fixture test <paramref name="methodName"/> against the fixture
+  /// at <paramref name="fixturePath"/> (as written in its attribute). Called
+  /// by the generated test runner.
+  /// </summary>
+  [EditorBrowsable(EditorBrowsableState.Never)]
+  protected void RunItemTest(string methodName, string fixturePath)
+  {
+    var testClass = ItemTestsClass();
+    var method =
+      testClass.GetMethod(
+        methodName,
+        BindingFlags.Public
+          | BindingFlags.NonPublic
+          | BindingFlags.Instance
+          | BindingFlags.DeclaredOnly
+      ) ?? throw new MissingMethodException(testClass.FullName, methodName);
+    var fixture =
+      method.GetCustomAttributes<FixtureAttribute>().FirstOrDefault(f => f.Path == fixturePath)
+      ?? throw new InvalidOperationException(
+        $"{testClass.Name}.{methodName} has no fixture attribute for \"{fixturePath}\"."
+      );
+
+    var item = DeclareItem(BindingReplacement.To(fixture));
+    var report = ItemEvaluation.FullyAsync(item).GetAwaiter().GetResult();
+    ItemOutcomes.Assert(
+      $"{testClass.Name}.{methodName} [{fixture.Path}]",
+      report,
+      method.GetCustomAttributes<CheckOutcomeAttribute>()
+    );
+
+    var parameters = method.GetParameters();
+    object?[] arguments = parameters.Length switch
+    {
+      0 => [],
+      1 when parameters[0].ParameterType.IsAssignableFrom(typeof(ItemReport)) => [report],
+      1 when typeof(ItemReport).IsAssignableFrom(parameters[0].ParameterType) =>
+      [
+        Activator.CreateInstance(parameters[0].ParameterType, report),
+      ],
+      _ => throw new InvalidOperationException(
+        $"{testClass.Name}.{methodName} must take no parameters or one ItemReport<TRow>."
+      ),
+    };
+    try
+    {
+      method.Invoke(this, arguments);
+    }
+    catch (TargetInvocationException ex) when (ex.InnerException is not null)
+    {
+      System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+    }
+  }
+
+  /// <summary>
+  /// A fresh catalog with the item bound through
+  /// <paramref name="replacement"/>, and the declared item.
+  /// </summary>
+  private IItem DeclareItem(IBindingReplacement replacement)
+  {
+    var testClass = ItemTestsClass();
+    var itemName = testClass.GetCustomAttribute<FUnitItemTestsAttribute>()!.ItemName;
+    var catalogType =
+      testClass.DeclaringType is { } declaring
+      && typeof(CatalogAbstract).IsAssignableFrom(declaring)
+        ? declaring
+        : throw new InvalidOperationException(
+          $"{testClass.Name} must be nested in the catalog that declares '{itemName}'."
+        );
+    var property =
+      catalogType.GetProperty(
+        itemName,
+        BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance
+      )
+      ?? throw new InvalidOperationException(
+        $"Catalog {catalogType.Name} has no item property '{itemName}'."
+      );
+    CatalogAbstract catalog;
+    try
+    {
+      catalog = (CatalogAbstract)Activator.CreateInstance(catalogType, nonPublic: true)!;
+    }
+    catch (MissingMethodException ex)
+    {
+      throw new InvalidOperationException(
+        $"Item tests construct catalog {catalogType.Name} with a parameterless constructor, "
+          + "and it has none. Bindings resolve their dependencies late, so a catalog needs none.",
+        ex
+      );
+    }
+    catalog.ReplaceBinding(itemName, replacement);
+    object? value;
+    try
+    {
+      value = property.GetValue(catalog);
+    }
+    catch (TargetInvocationException ex) when (ex.InnerException is not null)
+    {
+      System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+      throw;
+    }
+    return value is IItem item && item is ICheckedItem
+      ? item
+      : throw new InvalidOperationException(
+        $"Catalog {catalogType.Name}.{itemName} isn't declared with Declare(Item.Of<…>(…)), "
+          + "so FUnit can't replace its binding."
+      );
+  }
+
+  private Type ItemTestsClass()
+  {
+    for (var type = GetType(); type is not null; type = type.BaseType)
+    {
+      if (type.GetCustomAttribute<FUnitItemTestsAttribute>() is not null)
+        return type;
+    }
+    throw new InvalidOperationException(
+      $"{GetType().Name} derives from FUnitCatalogContext but isn't marked "
+        + "[FUnitItemTests(nameof(<Item>))]."
+    );
+  }
+
+  private string Describe()
+  {
+    var testClass = ItemTestsClass();
+    return $"Item '{testClass.GetCustomAttribute<FUnitItemTestsAttribute>()!.ItemName}'";
+  }
+
+  private static string ItemTypeName(IItem item) =>
+    item.GetType().IsGenericType
+      ? Display(item.GetType().GetGenericArguments()[0])
+      : item.GetType().Name;
+
+  private static string Display(Type type) =>
+    type.IsGenericType
+      ? $"{type.Name[..type.Name.IndexOf('`')]}<{string.Join(", ", type.GetGenericArguments().Select(Display))}>"
+      : type.Name;
+}

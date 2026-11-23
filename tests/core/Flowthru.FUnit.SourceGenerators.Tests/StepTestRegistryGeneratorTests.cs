@@ -42,48 +42,8 @@ public class StepTestRegistryGeneratorTests
     }
     """;
 
-  /// <summary>
-  /// Stand-in for the NUnit framework reference. The generator only
-  /// reads <c>compilation.ReferencedAssemblyNames</c>, so any
-  /// reference whose manifest name is <c>nunit.framework</c> is
-  /// enough to flip the framework-detection branch to NUnit. We emit
-  /// an empty C# compilation to disk under that name and reference
-  /// the resulting DLL.
-  /// </summary>
-  private static Microsoft.CodeAnalysis.MetadataReference NUnitStubReference { get; } =
-    BuildNamedStubReference("nunit.framework");
-
-  private static Microsoft.CodeAnalysis.MetadataReference BuildNamedStubReference(
-    string assemblyName
-  )
-  {
-    var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create(
-      assemblyName,
-      syntaxTrees: new[] { Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText("") },
-      references: new[]
-      {
-        Microsoft.CodeAnalysis.MetadataReference.CreateFromFile(typeof(object).Assembly.Location),
-      },
-      options: new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(
-        Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary
-      )
-    );
-
-    using var stream = new System.IO.MemoryStream();
-    var emit = compilation.Emit(stream);
-    if (!emit.Success)
-    {
-      throw new System.InvalidOperationException(
-        "Failed to emit stub assembly: "
-          + string.Join(
-            "; ",
-            emit.Diagnostics.Select(d => d.GetMessage())
-          )
-      );
-    }
-    stream.Position = 0;
-    return Microsoft.CodeAnalysis.MetadataReference.CreateFromStream(stream);
-  }
+  private static Microsoft.CodeAnalysis.MetadataReference NUnitStubReference =>
+    TestFrameworkStubs.NUnit;
 
   // ── Registry emission ──────────────────────────────────────────────────
 
