@@ -11,11 +11,8 @@ public partial class Catalog
   /// Solver flow can be run independently after Exploration completes.
   /// </summary>
   public IItem<IEnumerable<CandidatePermutation>> CandidatePermutations =>
-    CreateItem(
-      () =>
-        ItemFactory.Enumerable.Json<CandidatePermutation>(
-          label: "CandidatePermutations",
-          filePath: $"{_basePath}/_05_Candidates/Datasets/candidate_permutations.json"
-        )
+    Declare(
+      Item.Of<IEnumerable<CandidatePermutation>>("CandidatePermutations")
+        .Bind(b => b.Json().AtPath("_05_Candidates/Datasets/candidate_permutations.json"))
     );
 }

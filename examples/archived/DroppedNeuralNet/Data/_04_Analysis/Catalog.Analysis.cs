@@ -10,12 +10,9 @@ public partial class Catalog
   /// Produced by the compute_pairing_scores Python step; persisted as JSON for inspection.
   /// </summary>
   public IItem<IEnumerable<PairingScore>> PairingScores =>
-    CreateItem(
-      () =>
-        ItemFactory.Enumerable.Json<PairingScore>(
-          label: "PairingScores",
-          filePath: $"{_basePath}/_04_Analysis/Datasets/pairing_scores.json"
-        )
+    Declare(
+      Item.Of<IEnumerable<PairingScore>>("PairingScores")
+        .Bind(b => b.Json().AtPath("_04_Analysis/Datasets/pairing_scores.json"))
     );
 
   /// <summary>
@@ -24,11 +21,8 @@ public partial class Catalog
   /// Persisted as JSON; consumed by the rank_orderings step.
   /// </summary>
   public IItem<IEnumerable<BlockAssignment>> BlockAssignments =>
-    CreateItem(
-      () =>
-        ItemFactory.Enumerable.Json<BlockAssignment>(
-          label: "BlockAssignments",
-          filePath: $"{_basePath}/_04_Analysis/Datasets/block_assignments.json"
-        )
+    Declare(
+      Item.Of<IEnumerable<BlockAssignment>>("BlockAssignments")
+        .Bind(b => b.Json().AtPath("_04_Analysis/Datasets/block_assignments.json"))
     );
 }

@@ -140,14 +140,14 @@ public partial class MetadataCatalog : CatalogAbstract
   /// <owner>data-platform</owner>
   /// <classification>internal</classification>
   public IItem<IEnumerable<MetadataCompanyRow>> Companies =>
-    CreateItem(() => ItemFactory.Enumerable.Memory<MetadataCompanyRow>("Companies"));
+    Declare(Item.Of<IEnumerable<MetadataCompanyRow>>("Companies").Bind(b => b.Memory()));
 
   /// <summary>Shuttles from disk.</summary>
   [JsonItem("shuttles.json")]
   public partial IItem<IEnumerable<MetadataShuttleRow>> Shuttles { get; }
 
   public IItem<IEnumerable<MetadataReviewSchema>> Reviews =>
-    CreateItem(() => ItemFactory.Enumerable.Memory<MetadataReviewSchema>("Reviews"));
+    Declare(Item.Of<IEnumerable<MetadataReviewSchema>>("Reviews").Bind(b => b.Memory()));
 
   /// <summary>Companies declared from an anchor.</summary>
   /// <owner>data-platform</owner>
@@ -155,5 +155,5 @@ public partial class MetadataCatalog : CatalogAbstract
     Declare(Item.Of<IEnumerable<MetadataCompanyRow>>("Declared"));
 
   public IItem<int> Undocumented =>
-    CreateItem(() => ItemFactory.Singleton.Memory<int>("Undocumented"));
+    Declare(Item.Of<int>("Undocumented").Bind(b => b.Memory()));
 }

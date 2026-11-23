@@ -38,9 +38,9 @@ public class VariadicAddStepTests
     var shards = new List<IItem<IEnumerable<Row>>>(count);
     for (var i = 0; i < count; i++)
     {
-      shards.Add(Item.Of<IEnumerable<Row>>($"shard_{i}").Memory().Build());
+      shards.Add(ItemFactory.Singleton.Memory<IEnumerable<Row>>($"shard_{i}"));
     }
-    var master = Item.Of<IEnumerable<Row>>("master").Memory().Build();
+    var master = ItemFactory.Singleton.Memory<IEnumerable<Row>>("master");
     return (shards, master);
   }
 

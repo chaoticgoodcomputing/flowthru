@@ -31,21 +31,21 @@ public class MultiCatalogRegistrationTests
   public sealed class UpstreamCatalog : CatalogAbstract
   {
     public IItem<int> UpstreamInput =>
-      CreateItem(() => ItemFactory.Singleton.Memory<int>("up.input"));
+      Declare(Item.Of<int>("up.input").Bind(b => b.Memory()));
     public IItem<int> UpstreamOutput =>
-      CreateItem(() => ItemFactory.Singleton.Memory<int>("up.output"));
+      Declare(Item.Of<int>("up.output").Bind(b => b.Memory()));
   }
 
   public sealed class DownstreamCatalog : CatalogAbstract
   {
     public IItem<int> DownstreamOutput =>
-      CreateItem(() => ItemFactory.Singleton.Memory<int>("down.output"));
+      Declare(Item.Of<int>("down.output").Bind(b => b.Memory()));
   }
 
   public sealed class ThirdCatalog : CatalogAbstract
   {
     public IItem<int> FinalOutput =>
-      CreateItem(() => ItemFactory.Singleton.Memory<int>("third.final"));
+      Declare(Item.Of<int>("third.final").Bind(b => b.Memory()));
   }
 
   // ── Iterative catalog registration (RegisterCatalogs analogue) ───────

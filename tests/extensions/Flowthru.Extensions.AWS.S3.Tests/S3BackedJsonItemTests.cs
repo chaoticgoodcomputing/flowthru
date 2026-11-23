@@ -116,10 +116,9 @@ public class S3BackedJsonItemTests
     public S3OrdersCatalog(IStorageMediumResolver resolver) : base(resolver: resolver) { }
 
     public IItem<IEnumerable<S3Order>> Orders =>
-      CreateItem(() => Item.Of<IEnumerable<S3Order>>("Orders")
-        .Json()
-        .AtPath("s3://demo/orders.json")
-        .Build());
+      Declare(
+        Item.Of<IEnumerable<S3Order>>("Orders").Bind(b => b.Json().AtPath("s3://demo/orders.json"))
+      );
   }
 
   private sealed class S3SeedCatalog : CatalogAbstract
@@ -127,9 +126,8 @@ public class S3BackedJsonItemTests
     public S3SeedCatalog(IStorageMediumResolver resolver) : base(resolver: resolver) { }
 
     public IItem<IEnumerable<S3Order>> Rows =>
-      CreateItem(() => Item.Of<IEnumerable<S3Order>>("Rows")
-        .Json()
-        .AtPath("s3://demo/seed.json")
-        .Build());
+      Declare(
+        Item.Of<IEnumerable<S3Order>>("Rows").Bind(b => b.Json().AtPath("s3://demo/seed.json"))
+      );
   }
 }

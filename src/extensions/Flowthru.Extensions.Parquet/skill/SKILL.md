@@ -17,7 +17,7 @@ Adds the **Parquet format** to the Catalog. This is one axis of a catalog item (
 
 ## Use it
 
-Reference the package — there is **no `UseXxx()` call**. Once referenced, `.Parquet()` is available on the item builder:
+Reference the package — there is **no `UseXxx()` call**. Once referenced, `.Parquet()` is available on the binding builder, `.Bind(b => b.Parquet())`:
 
 ```bash
 dotnet add package Flowthru.Extensions.Parquet
@@ -26,16 +26,15 @@ dotnet add package Flowthru.Extensions.Parquet
 <!-- flowthru:snippet:docs:item-parquet:start -->
 ```csharp
 public IItem<IEnumerable<PreprocessedShuttleSchema>> PreprocessedShuttles =>
-  CreateItem(() => Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
-    .Parquet()
-    .AtPath($"{_basePath}/_02_Intermediate/Datasets/preprocessed_shuttles.parquet")
-    .Build());
+  Declare(Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
+    .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_shuttles.parquet")));
 ```
 _(source: [`Spaceflights/Catalog.Intermediate.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Data/_02_Intermediate/Catalog.Intermediate.cs))_
 <!-- flowthru:snippet:docs:item-parquet:end -->
 
 ## Notes
 
-- **Defaults:** Snappy compression, 1,000,000-row groups, dictionary encoding. Tune with `.WithOptions(...)`.
+- **Defaults:** Snappy compression, 1,000,000-row groups, dictionary encoding. Tune with `.WithOptions(...)` on the binding.
+- **Paths** are relative to the host's data root (`UseDataRoot(…)`); `b.Directory(f => f.Parquet()).AtPath("…")` reads a folder of like files as one Item.
 - **Container:** Parquet backs row-sequence items (`IItem<IEnumerable<TSchema>>`); it maps your `[FlowthruSchema]` record to and from the columnar layout — you don't manage columns or row groups.
 - **Medium is orthogonal:** `.Parquet()` doesn't care where the `.parquet` lives. Combine with the Http or S3 medium (their own skills) to read/write remote Parquet with the same declaration.

@@ -21,8 +21,8 @@ public class FlowthruServiceTests
 {
   public sealed class TestCatalog : CatalogAbstract
   {
-    public IItem<int> Input => CreateItem(() => ItemFactory.Singleton.Memory<int>("input"));
-    public IItem<int> Output => CreateItem(() => ItemFactory.Singleton.Memory<int>("output"));
+    public IItem<int> Input => Declare(Item.Of<int>("input").Bind(b => b.Memory()));
+    public IItem<int> Output => Declare(Item.Of<int>("output").Bind(b => b.Memory()));
   }
 
   /// <summary>A non-CatalogAbstract reference type — proves the constraint is `class`, not CatalogAbstract.</summary>
@@ -30,7 +30,7 @@ public class FlowthruServiceTests
 
   public sealed class SecondaryCatalog : CatalogAbstract
   {
-    public IItem<int> Sink => CreateItem(() => ItemFactory.Singleton.Memory<int>("secondary-sink"));
+    public IItem<int> Sink => Declare(Item.Of<int>("secondary-sink").Bind(b => b.Memory()));
   }
 
   [Test]

@@ -69,14 +69,9 @@ public class PackagingRegressionTests
 
       public partial class Catalog : CatalogAbstract
       {
-        private readonly string _basePath;
-        public Catalog(string basePath) { _basePath = basePath; }
-
         public IItem<IEnumerable<AtlasPoint>> AtlasPoints =>
-          CreateItem(() => Item.Of<IEnumerable<AtlasPoint>>("AtlasPoints")
-            .Json()
-            .AtPath($"{_basePath}/_03_Primary/Datasets/atlas-points.json")
-            .Build());
+          Declare(Item.Of<IEnumerable<AtlasPoint>>("AtlasPoints")
+            .Bind(b => b.Json().AtPath("_03_Primary/Datasets/atlas-points.json")));
       }
 
       public class Program { public static void Main() { } }

@@ -17,11 +17,11 @@ Bring everything you know from EF Core: `DbSet<T>` per table, an entity with a k
 
 ## Three item shapes — match the SQL you mean
 
-| Builder | Shape | Use when |
+| Binding | Shape | Use when |
 |---------|-------|----------|
-| `.EFCoreTable<TSchema, TContext>()` | Multi-row, eager | You want all rows (optionally ordered/filtered) materialized. |
-| `.EFCoreEntity<TSchema, TContext>()` | Single row | The Item is one record. |
-| `.EFCoreQuery<TSchema, TContext>()` | Multi-row, deferred | The consuming step decides when to materialize. |
+| `b.Using<TContext>().EFCoreTable()` | Multi-row, eager | You want all rows (optionally ordered/filtered) materialized. |
+| `b.Using<TContext>().EFCoreEntity()` | Single row | The Item is one record. |
+| `b.Using<TContext>().EFCoreQuery()` | Multi-row, deferred | The consuming step decides when to materialize. |
 
 ## Register
 
@@ -36,8 +36,9 @@ services.AddDbContextFactory<SpaceflightsDbContext>(options =>
 
 services.AddFlowthru(b =>
 {
-    b.RegisterCatalog(sp => new Catalog(
-        sp.GetRequiredService<IDbContextFactory<SpaceflightsDbContext>>()));
+    // The catalog takes no factory: each item names its context type in its
+    // binding, and the factory is resolved from DI when the item binds.
+    b.RegisterCatalog<Catalog>();
 
     // Optional pre-flight hooks: surface a bad connection string or a
     // misconfigured model at host startup, not at first flow run.
@@ -51,17 +52,16 @@ services.AddFlowthru(b =>
 <!-- flowthru:snippet:docs:item-efcore-table:start -->
 ```csharp
 public IItem<IEnumerable<TrainingData>> TrainSplit =>
-  CreateItem(() => Item.Of<IEnumerable<TrainingData>>("XTrain")
-    .EFCoreTable<TrainingData, SpaceflightsDbContext>()
-    .WithContextFactory(_contextFactory)
-    .Build());
+  Declare(Item.Of<IEnumerable<TrainingData>>("XTrain")
+    .Bind(b => b.Using<SpaceflightsDbContext>().EFCoreTable()));
 ```
 _(source: [`SpaceflightsEFCore/Catalog.ModelInput.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/SpaceflightsEFCore/Data/_05_ModelInput/Catalog.ModelInput.cs))_
 <!-- flowthru:snippet:docs:item-efcore-table:end -->
 
-Add `.WithQuery(q => q.OrderBy(…))` before `.Build()` to shape or order the read.
+Add `.WithQuery(q => q.OrderBy(…))` to shape or order the read, `.WithSave(…)` to replace the default save, and `.AllowEmpty()` for a table that may legitimately be empty.
 
 ## Notes
 
 - **`b.UseEFCore()`** is the opt-in scheduler gate that serializes concurrent writes to a single-writer database (e.g. SQLite) when running at `Parallelism > 1`. Reads and pooled-server writes stay parallel — add it only when you write to a single-writer DB concurrently.
+- **Register factories as singletons.** The catalog is a singleton and resolves `IDbContextFactory<TContext>` once, when it binds the item. `AddDbContextFactory` registers a singleton; a scoped registration (or `AddDbContext` without a factory) fails scope validation or is captured for the host's lifetime.
 - **Sub-packages:** `Flowthru.Extensions.EFCore.Bulk` (high-throughput bulk saves) and `Flowthru.Extensions.EFCore.Npgsql` (PostgreSQL) build on this — pull `flowthru-efcore-bulk` / `flowthru-efcore-npgsql` if the project uses them.

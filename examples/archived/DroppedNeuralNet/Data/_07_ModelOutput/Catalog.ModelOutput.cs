@@ -10,11 +10,8 @@ public partial class Catalog
   /// Persisted as JSON so the answer survives process exit.
   /// </summary>
   public IItem<PermutationSolution> Solution =>
-    CreateItem(
-      () =>
-        ItemFactory.Single.Json<PermutationSolution>(
-          label: "Solution",
-          filePath: $"{_basePath}/_07_ModelOutput/solution.json"
-        )
+    Declare(
+      Item.Of<PermutationSolution>("Solution")
+        .Bind(b => b.Json().AtPath("_07_ModelOutput/solution.json"))
     );
 }

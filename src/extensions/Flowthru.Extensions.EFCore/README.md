@@ -32,8 +32,9 @@ services.AddDbContextFactory<SpaceflightsDbContext>(options =>
 
 services.AddFlowthru(b =>
 {
-    b.RegisterCatalog(sp => new Catalog(
-        sp.GetRequiredService<IDbContextFactory<SpaceflightsDbContext>>()));
+    // The catalog takes no factory: each item names its context type in its
+    // binding, and the factory is resolved from DI when the item binds.
+    b.RegisterCatalog<Catalog>();
 
     // Optional pre-flight hooks — surface a bad connection string or a
     // misconfigured model at host startup, not at first flow run.
@@ -43,12 +44,15 @@ services.AddFlowthru(b =>
 
 // In the Catalog — a multi-row table, ordered on read:
 public IItem<IEnumerable<ModelInputTableSchema>> ModelInputTable =>
-    CreateItem(() => Item.Of<IEnumerable<ModelInputTableSchema>>("ModelInputTable")
-        .EFCoreTable<ModelInputTableSchema, SpaceflightsDbContext>()
-        .WithContextFactory(_contextFactory)
-        .WithQuery(q => q.OrderBy(r => r.ShuttleId))
-        .Build());
+    Declare(Item.Of<IEnumerable<ModelInputTableSchema>>("ModelInputTable")
+        .Bind(b => b.Using<SpaceflightsDbContext>()
+            .EFCoreTable()
+            .WithQuery(q => q.OrderBy(r => r.ShuttleId))));
 ```
+
+`b.Using<TContext>()` names the context; `.EFCoreTable()`, `.EFCoreEntity()` and `.EFCoreQuery()`
+pick the shape. Register the factory as a singleton (`AddDbContextFactory` does): the catalog
+resolves it once, when it binds the item.
 
 `UseEFCore()` is the opt-in scheduler gate that serializes concurrent writes to a single-writer
 database (e.g. SQLite) when running at `Parallelism > 1`; reads and pooled-server writes stay

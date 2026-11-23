@@ -13,11 +13,12 @@ public partial class Catalog
   /// Whisper or pyannote sees it.
   /// </summary>
   public IItem<DirectoryOf<byte[]>> AudioClips =>
-    CreateItem(() =>
-      ItemFactory.Enumerable.BinaryDirectory(
-        label: "AudioClips",
-        directoryPath: $"{_basePath}/_01_Raw/Datasets",
-        filePattern: "*.{wav,mp3,m4a,flac,ogg}"
-      )
+    Declare(
+      Item.Of<DirectoryOf<byte[]>>("AudioClips")
+        .Bind(b =>
+          b.Directory(f => f.Binary())
+            .AtPath("_01_Raw/Datasets")
+            .WithFilePattern("*.{wav,mp3,m4a,flac,ogg}")
+        )
     );
 }
