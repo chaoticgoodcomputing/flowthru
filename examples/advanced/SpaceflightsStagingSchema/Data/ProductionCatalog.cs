@@ -1,5 +1,4 @@
 using Flowthru.Data.Catalog;
-using Microsoft.EntityFrameworkCore;
 using SpaceflightsStagingSchema.Flows.DataScience.Steps;
 using SpaceflightsStagingSchema.Flows.Reporting.Steps;
 
@@ -7,9 +6,10 @@ namespace SpaceflightsStagingSchema.Data;
 
 /// <summary>
 /// Catalog of persistent production tables in PostgreSQL's <c>public</c>
-/// schema. Schema lifecycle is migration-style — created once via
-/// <c>EnsureCreated</c>, persists across runs (within the Testcontainers
-/// session); no <c>FlowResource</c> is declared.
+/// schema. Schema lifecycle is migration-style — created once by
+/// <c>Program.cs</c> via <c>EnsureCreated</c>, persists across runs (within the
+/// Testcontainers session); no <c>FlowResource</c> is declared, and the catalog
+/// takes no constructor arguments.
 ///
 /// Also exposes the DataScience/Reporting option records bound from
 /// configuration so steps can pull them as ordinary fingerprintable inputs.
@@ -31,14 +31,6 @@ namespace SpaceflightsStagingSchema.Data;
 /// </remarks>
 public partial class ProductionCatalog : CatalogAbstract
 {
-  public ProductionCatalog(IDbContextFactory<ProductionDbContext> contextFactory)
-  {
-    // The EFCore items take their context from DI (b.Using<ProductionDbContext>());
-    // the factory is only needed here to create the production tables.
-    using var ctx = contextFactory.CreateDbContext();
-    ctx.Database.EnsureCreated();
-  }
-
   /// <summary>Train/test split options sourced from <c>Flowthru:Flows:DataScience:ModelOptions</c>.</summary>
   public IItem<SplitDataStep.ModelOptions> ModelOptions =>
     Declare(

@@ -2,7 +2,6 @@ using Flowthru.Data.Schema;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Sheets;
 using Flowthru.Validation.Runtime;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Flowthru.Data.Catalog;
 
@@ -122,24 +121,10 @@ public sealed record GoogleSheetsBinding<TRow> : IBinding<IEnumerable<TRow>>
     if (!values.TryGetValue(key, out var value))
       return null;
     return string.IsNullOrWhiteSpace(value)
-      ? throw new InvalidOperationException($"Google Sheets option '{key}' is blank.")
+      ? throw BindingValues.Malformed(key, value, "a non-blank value")
       : value;
   }
 
-  private static ISheetsGateway ResolveGateway(BindingContext context)
-  {
-    var item = context.ItemLabel is { } label ? $"Item '{label}'" : "A Google Sheets item";
-    if (context.Services is null)
-    {
-      throw new InvalidOperationException(
-        $"{item} needs the host's services to resolve ISheetsGateway. Declare it in a "
-          + "catalog registered with RegisterCatalog<TCatalog>()."
-      );
-    }
-    return context.Services.GetService<ISheetsGateway>()
-      ?? throw new InvalidOperationException(
-        $"{item} reads through ISheetsGateway, but none is registered. Register one with "
-          + "builder.AddGoogleSheets(…)."
-      );
-  }
+  private static ISheetsGateway ResolveGateway(BindingContext context) =>
+    context.RequireService<ISheetsGateway>("Register one with builder.AddGoogleSheets(…).");
 }

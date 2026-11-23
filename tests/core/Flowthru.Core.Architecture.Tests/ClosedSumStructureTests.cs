@@ -19,24 +19,29 @@ namespace Flowthru.Core.Architecture.Tests;
 [TestFixture]
 public class ClosedSumStructureTests
 {
-  private static IEnumerable<Type> KnownClosedSums => new[]
-  {
-    typeof(PreFlightError),
-    typeof(RuntimeError),
-    typeof(ServiceDependency),
-    typeof(StepResult),
-    typeof(EffResult<>),
-    typeof(Validated<,>),
-    typeof(DependencyAnalyzer.Result),
-    typeof(ByteLocation),
-  };
+  private static IEnumerable<Type> KnownClosedSums =>
+    new[]
+    {
+      typeof(PreFlightError),
+      typeof(RuntimeError),
+      typeof(ServiceDependency),
+      typeof(StepResult),
+      typeof(EffResult<>),
+      typeof(Validated<,>),
+      typeof(DependencyAnalyzer.Result),
+      typeof(ByteLocation),
+      typeof(Flowthru.Data.Quality.ItemRole),
+    };
 
   [Test]
   [TestCaseSource(nameof(KnownClosedSums))]
   public void IsAbstract(Type type)
   {
-    Assert.That(type.IsAbstract, Is.True,
-      $"{type.Name} should be abstract — only nested sealed records can instantiate the umbrella.");
+    Assert.That(
+      type.IsAbstract,
+      Is.True,
+      $"{type.Name} should be abstract — only nested sealed records can instantiate the umbrella."
+    );
   }
 
   [Test]
@@ -44,48 +49,55 @@ public class ClosedSumStructureTests
   public void IsRecord(Type type)
   {
     // Records always emit a synthetic Equals(<Type>) method.
-    var hasRecordEquals = type
-      .GetMethods(BindingFlags.Public | BindingFlags.Instance)
+    var hasRecordEquals = type.GetMethods(BindingFlags.Public | BindingFlags.Instance)
       .Any(m => m.Name == "Equals" && m.GetParameters().Length == 1);
-    Assert.That(hasRecordEquals, Is.True,
-      $"{type.Name} should be declared as a record (got class).");
+    Assert.That(
+      hasRecordEquals,
+      Is.True,
+      $"{type.Name} should be declared as a record (got class)."
+    );
   }
 
   [Test]
   [TestCaseSource(nameof(KnownClosedSums))]
   public void HasOnlyPrivateConstructors(Type type)
   {
-    var publicCtors = type
-      .GetConstructors(BindingFlags.Public | BindingFlags.Instance)
-      .ToList();
-    Assert.That(publicCtors, Is.Empty,
+    var publicCtors = type.GetConstructors(BindingFlags.Public | BindingFlags.Instance).ToList();
+    Assert.That(
+      publicCtors,
+      Is.Empty,
       $"{type.Name} must not expose a public constructor — closed sums are constructed only "
-      + "through their nested sealed-record cases.");
+        + "through their nested sealed-record cases."
+    );
   }
 
   [Test]
   [TestCaseSource(nameof(KnownClosedSums))]
   public void HasAtLeastTwoNestedSealedRecords(Type type)
   {
-    var cases = type
-      .GetNestedTypes(BindingFlags.Public)
+    var cases = type.GetNestedTypes(BindingFlags.Public)
       .Where(IsSealedRecordInheritingFrom(type))
       .ToList();
-    Assert.That(cases, Has.Count.GreaterThanOrEqualTo(2),
-      $"{type.Name} should declare at least two nested sealed-record cases.");
+    Assert.That(
+      cases,
+      Has.Count.GreaterThanOrEqualTo(2),
+      $"{type.Name} should declare at least two nested sealed-record cases."
+    );
   }
 
   private static Func<Type, bool> IsSealedRecordInheritingFrom(Type baseType) =>
     candidate =>
     {
-      if (!candidate.IsSealed) return false;
+      if (!candidate.IsSealed)
+        return false;
       // Walk inheritance chain, treating open-generic equality through GetGenericTypeDefinition.
       var current = candidate.BaseType;
       while (current is not null)
       {
         var currentBase = current.IsGenericType ? current.GetGenericTypeDefinition() : current;
         var target = baseType.IsGenericType ? baseType.GetGenericTypeDefinition() : baseType;
-        if (currentBase == target) return true;
+        if (currentBase == target)
+          return true;
         current = current.BaseType;
       }
       return false;

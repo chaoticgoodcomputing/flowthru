@@ -51,26 +51,48 @@ public enum CheckKind
   Value = 2,
 }
 
-/// <summary>An item's role in a run, which decides the timings that can happen.</summary>
-public enum ItemRole
+/// <summary>
+/// An item's role in a run, which decides the timings that can happen. A
+/// closed sum: consume it with an exhaustive <c>switch</c> (FT0001) or
+/// <see cref="Match{TResult}"/>, so a new role is a compile error at every
+/// consumer rather than a runtime throw.
+/// </summary>
+public abstract record ItemRole
 {
+  private ItemRole() { }
+
   /// <summary>
   /// A value already loaded into <c>IConfiguration</c>: checked at pre-flight,
   /// from <c>Hermetic</c> depth up.
   /// </summary>
-  Configuration = 0,
+  public sealed record Configuration : ItemRole;
 
   /// <summary>An item the run reads but no step writes (a raw input, a cached output).</summary>
-  Unwritten = 1,
+  public sealed record Unwritten : ItemRole;
 
   /// <summary>An item a step in the run writes to a store.</summary>
-  Written = 2,
+  public sealed record Written : ItemRole;
 
   /// <summary>
   /// An item bound in memory: every timing after the write sees the same
   /// reference, so only <see cref="CheckAt.BeforeWrite"/> happens.
   /// </summary>
-  Memory = 3,
+  public sealed record Memory : ItemRole;
+
+  /// <summary>Terminal pattern match over the four roles.</summary>
+  public TResult Match<TResult>(
+    Func<TResult> onConfiguration,
+    Func<TResult> onUnwritten,
+    Func<TResult> onWritten,
+    Func<TResult> onMemory
+  ) =>
+    this switch
+    {
+      Configuration => onConfiguration(),
+      Unwritten => onUnwritten(),
+      Written => onWritten(),
+      Memory => onMemory(),
+    };
 }
 
 /// <summary>
@@ -111,10 +133,12 @@ public static class CheckTimings
     if (declared == CheckAt.Auto)
       return new ResolvedTimings(Auto(kind, role, traits), CheckAt.Auto);
 
-    // A memory binding's later timings see the same reference the step
-    // returned, so they are its BeforeWrite.
-    if (role == ItemRole.Memory && (declared & (CheckAt.AfterWrite | CheckAt.BeforeRead)) != 0)
-      declared = (declared & ~(CheckAt.AfterWrite | CheckAt.BeforeRead)) | CheckAt.BeforeWrite;
+    // What a memory binding holds after the write is the reference the step
+    // returned, so its AfterWrite is its BeforeWrite. Only AfterWrite
+    // collapses (ADR 0013): an explicit BeforeRead stays a request the item
+    // can't honor, and is reported like any other.
+    if (role is ItemRole.Memory && (declared & CheckAt.AfterWrite) != 0)
+      declared = (declared & ~CheckAt.AfterWrite) | CheckAt.BeforeWrite;
 
     var possible = Possible(kind, role);
     return new ResolvedTimings(declared & possible, declared & ~possible);
@@ -135,10 +159,10 @@ public static class CheckTimings
   {
     ArgumentNullException.ThrowIfNull(traits);
     if (configuration)
-      return ItemRole.Configuration;
+      return new ItemRole.Configuration();
     if (traits.InMemory)
-      return ItemRole.Memory;
-    return writtenByRun ? ItemRole.Written : ItemRole.Unwritten;
+      return new ItemRole.Memory();
+    return writtenByRun ? new ItemRole.Written() : new ItemRole.Unwritten();
   }
 
   /// <summary>Every timing that can happen for a check of <paramref name="kind"/> on an item in <paramref name="role"/>.</summary>
@@ -155,7 +179,6 @@ public static class CheckTimings
         | CheckAt.BeforeRead
         | CheckAt.OnDemand,
       ItemRole.Memory => CheckAt.BeforeWrite,
-      _ => throw new ArgumentOutOfRangeException(nameof(role), role, null),
     };
   }
 
@@ -170,7 +193,6 @@ public static class CheckTimings
         ? CheckAt.Promise
         : CheckAt.BeforeWrite,
       ItemRole.Memory => CheckAt.BeforeWrite,
-      _ => throw new ArgumentOutOfRangeException(nameof(role), role, null),
     };
   }
 }

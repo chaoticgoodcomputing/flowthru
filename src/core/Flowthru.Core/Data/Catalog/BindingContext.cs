@@ -77,6 +77,46 @@ public sealed class BindingContext
   }
 
   /// <summary>
+  /// The host's <typeparamref name="TService"/>, for a binding's
+  /// <see cref="IBinding{T}.CreateAdapter"/>. A missing service is an error
+  /// naming the item, the service, and <paramref name="howToRegister"/>.
+  /// </summary>
+  /// <param name="howToRegister">
+  /// The registration call a Catalog Developer is missing, as a sentence
+  /// (<c>"Register it with services.AddDbContextFactory&lt;MyDb&gt;(…)."</c>).
+  /// </param>
+  /// <exception cref="InvalidOperationException">
+  /// No host services are attached, or <typeparamref name="TService"/> isn't registered.
+  /// </exception>
+  public TService RequireService<TService>(string howToRegister)
+    where TService : class
+  {
+    ArgumentNullException.ThrowIfNull(howToRegister);
+    var service = NameOf(typeof(TService));
+    var item = ItemLabel is { } label ? $"Item '{label}'" : "An item";
+    if (Services is null)
+    {
+      throw new InvalidOperationException(
+        $"{item} needs {service} from the host's services, but has none. Declare it in a "
+          + "catalog registered with RegisterCatalog<TCatalog>()."
+      );
+    }
+    return Services.GetService(typeof(TService)) as TService
+      ?? throw new InvalidOperationException(
+        $"{item} needs {service}, but it isn't registered. {howToRegister}"
+      );
+  }
+
+  // A type as C# writes it: IDbContextFactory<MyDb>, not IDbContextFactory`1.
+  private static string NameOf(Type type) =>
+    type.IsGenericType
+      ? type.Name[..type.Name.IndexOf('`', StringComparison.Ordinal)]
+        + "<"
+        + string.Join(", ", type.GetGenericArguments().Select(NameOf))
+        + ">"
+      : type.Name;
+
+  /// <summary>
   /// The effective description of item <paramref name="label"/>: each value
   /// overridden by <c>Flowthru:Catalog:&lt;label&gt;:&lt;Key&gt;</c> when
   /// configured (a configured list replaces the code's list whole; see

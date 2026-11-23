@@ -170,7 +170,7 @@ internal sealed class StepOutput<T> : StepOutput
     // Only declared items carry timed checks; any other item saves (and
     // checks, if it does) through its own Save.
     _checked = item is Item<T> { HasChecksOrObservations: true } declared ? declared : null;
-    _role = _checked?.RoleWhen(writing: true) ?? ItemRole.Written;
+    _role = _checked?.RoleWhen(writing: true) ?? new ItemRole.Written();
   }
 
   internal override RuntimeError? CheckBeforeWrite()

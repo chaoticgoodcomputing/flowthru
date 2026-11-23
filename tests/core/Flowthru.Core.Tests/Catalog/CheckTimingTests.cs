@@ -166,7 +166,12 @@ public class CheckTimingTests
   [TestCase(CheckKind.Dataset, CheckAt.PreFlightFull)]
   public void Auto_OnAConfigurationItem_IsPreFlight(CheckKind kind, CheckAt expected)
   {
-    var resolved = CheckTimings.Resolve(kind, CheckAt.Auto, ItemRole.Configuration, Overwrites);
+    var resolved = CheckTimings.Resolve(
+      kind,
+      CheckAt.Auto,
+      new ItemRole.Configuration(),
+      Overwrites
+    );
 
     Assert.That(resolved.At, Is.EqualTo(expected));
     Assert.That(resolved.Unhonored, Is.EqualTo(CheckAt.Auto));
@@ -180,7 +185,7 @@ public class CheckTimingTests
     CheckAt expected
   )
   {
-    var resolved = CheckTimings.Resolve(kind, CheckAt.Auto, ItemRole.Unwritten, Overwrites);
+    var resolved = CheckTimings.Resolve(kind, CheckAt.Auto, new ItemRole.Unwritten(), Overwrites);
 
     Assert.That(resolved.At, Is.EqualTo(expected));
   }
@@ -191,7 +196,7 @@ public class CheckTimingTests
     var resolved = CheckTimings.Resolve(
       CheckKind.Dataset,
       CheckAt.Auto,
-      ItemRole.Written,
+      new ItemRole.Written(),
       Overwrites
     );
 
@@ -205,7 +210,12 @@ public class CheckTimingTests
   {
     var traits = new BindingTraits { WriteMode = mode, LossyRoundTrip = lossy };
 
-    var resolved = CheckTimings.Resolve(CheckKind.Row, CheckAt.Auto, ItemRole.Written, traits);
+    var resolved = CheckTimings.Resolve(
+      CheckKind.Row,
+      CheckAt.Auto,
+      new ItemRole.Written(),
+      traits
+    );
 
     Assert.That(resolved.At, Is.EqualTo(CheckAt.Promise));
   }
@@ -216,7 +226,7 @@ public class CheckTimingTests
     var resolved = CheckTimings.Resolve(
       CheckKind.Row,
       CheckAt.Auto,
-      ItemRole.Memory,
+      new ItemRole.Memory(),
       BindingTraits.Memory
     );
 
@@ -231,7 +241,7 @@ public class CheckTimingTests
     var resolved = CheckTimings.Resolve(
       CheckKind.Row,
       CheckAt.PreFlightSample | CheckAt.BeforeWrite | CheckAt.BeforeRead,
-      ItemRole.Unwritten,
+      new ItemRole.Unwritten(),
       Overwrites
     );
 
@@ -245,7 +255,7 @@ public class CheckTimingTests
     var resolved = CheckTimings.Resolve(
       CheckKind.Dataset,
       CheckAt.PreFlightSample | CheckAt.OnDemand,
-      ItemRole.Unwritten,
+      new ItemRole.Unwritten(),
       Overwrites
     );
 
@@ -259,7 +269,7 @@ public class CheckTimingTests
     var resolved = CheckTimings.Resolve(
       CheckKind.Row,
       CheckAt.PreFlightSample | CheckAt.AfterWrite,
-      ItemRole.Written,
+      new ItemRole.Written(),
       Overwrites
     );
 
@@ -268,17 +278,35 @@ public class CheckTimingTests
   }
 
   [Test]
-  public void OnAMemoryBinding_AfterWriteAndBeforeRead_CollapseIntoBeforeWrite()
+  public void OnAMemoryBinding_AfterWrite_CollapsesIntoBeforeWrite()
   {
     var resolved = CheckTimings.Resolve(
       CheckKind.Row,
-      CheckAt.AfterWrite | CheckAt.BeforeRead,
-      ItemRole.Memory,
+      CheckAt.AfterWrite,
+      new ItemRole.Memory(),
       BindingTraits.Memory
     );
 
     Assert.That(resolved.At, Is.EqualTo(CheckAt.BeforeWrite));
     Assert.That(resolved.Unhonored, Is.EqualTo(CheckAt.Auto));
+  }
+
+  /// <summary>
+  /// ADR 0013 collapses only <c>AfterWrite</c> on a memory binding; an explicit
+  /// <c>BeforeRead</c> can't happen there and is reported, not rewritten.
+  /// </summary>
+  [Test]
+  public void OnAMemoryBinding_AnExplicitBeforeRead_IsUnhonored()
+  {
+    var resolved = CheckTimings.Resolve(
+      CheckKind.Row,
+      CheckAt.AfterWrite | CheckAt.BeforeRead,
+      new ItemRole.Memory(),
+      BindingTraits.Memory
+    );
+
+    Assert.That(resolved.At, Is.EqualTo(CheckAt.BeforeWrite));
+    Assert.That(resolved.Unhonored, Is.EqualTo(CheckAt.BeforeRead));
   }
 
   [Test]
@@ -287,7 +315,7 @@ public class CheckTimingTests
     var resolved = CheckTimings.Resolve(
       CheckKind.Row,
       CheckAt.OnDemand,
-      ItemRole.Written,
+      new ItemRole.Written(),
       new BindingTraits { WriteMode = WriteMode.Append }
     );
 

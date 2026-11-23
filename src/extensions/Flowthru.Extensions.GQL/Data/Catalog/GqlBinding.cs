@@ -3,7 +3,6 @@ using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Gql;
 using Flowthru.Validation.Runtime;
 using Flowthru.Validation.Runtime.Gql;
-using Microsoft.Extensions.DependencyInjection;
 using StrawberryShake;
 
 namespace Flowthru.Data.Catalog;
@@ -112,9 +111,7 @@ public abstract record GqlBinding<T, TClient, TSelf> : IBinding<T>
       self = (TSelf)(
         self with
         {
-          AllowEmptyData = bool.TryParse(allowEmpty.Trim(), out var parsed)
-            ? parsed
-            : throw Malformed(AllowEmptyKey, allowEmpty, "true or false"),
+          AllowEmptyData = BindingValues.ParseBool(AllowEmptyKey, allowEmpty),
         }
       );
     }
@@ -124,7 +121,12 @@ public abstract record GqlBinding<T, TClient, TSelf> : IBinding<T>
     }
     if (values.TryGetValue(MaxConcurrencyKey, out var max))
     {
-      self = (TSelf)(self with { MaxConcurrency = ParsePositiveInt(MaxConcurrencyKey, max) });
+      self = (TSelf)(
+        self with
+        {
+          MaxConcurrency = BindingValues.ParsePositiveInt(MaxConcurrencyKey, max),
+        }
+      );
     }
     return self.WithOptionValues(values);
   }
@@ -161,33 +163,10 @@ public abstract record GqlBinding<T, TClient, TSelf> : IBinding<T>
   protected virtual TSelf WithOptionValues(IReadOnlyDictionary<string, string> values) =>
     (TSelf)this;
 
-  /// <summary>Parse a positive integer option, naming <paramref name="key"/> when malformed.</summary>
-  protected static int ParsePositiveInt(string key, string text) =>
-    int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
-    && value >= 1
-      ? value
-      : throw Malformed(key, text, "a positive integer");
-
-  private static InvalidOperationException Malformed(string key, string text, string expected) =>
-    new($"GraphQL option '{key}' has the value '{text}', which isn't {expected}.");
-
-  private static TClient ResolveClient(BindingContext context)
-  {
-    var clientName = typeof(TClient).Name;
-    var item = context.ItemLabel is { } label ? $"Item '{label}'" : "A GraphQL item";
-    if (context.Services is null)
-    {
-      throw new InvalidOperationException(
-        $"{item} uses {clientName}, which needs the host's services. Declare it in a "
-          + "catalog registered with RegisterCatalog<TCatalog>()."
-      );
-    }
-    return context.Services.GetService<TClient>()
-      ?? throw new InvalidOperationException(
-        $"{item} uses {clientName}, but it isn't registered. Register the client in DI "
-          + "(StrawberryShake's generated services.Add…Client())."
-      );
-  }
+  private static TClient ResolveClient(BindingContext context) =>
+    context.RequireService<TClient>(
+      "Register the client in DI (StrawberryShake's generated services.Add…Client())."
+    );
 }
 
 /// <summary>
@@ -226,7 +205,7 @@ public abstract record GqlPagedBinding<TRow, TClient, TSelf>
   /// <inheritdoc/>
   protected override TSelf WithOptionValues(IReadOnlyDictionary<string, string> values) =>
     values.TryGetValue(PageSizeKey, out var text)
-      ? (TSelf)(this with { PageSize = ParsePositiveInt(PageSizeKey, text) })
+      ? (TSelf)(this with { PageSize = BindingValues.ParsePositiveInt(PageSizeKey, text) })
       : (TSelf)this;
 }
 

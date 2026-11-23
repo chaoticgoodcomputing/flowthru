@@ -97,4 +97,20 @@ public static class SchemaGeneratorDiagnostics
         + "IReadOnlyList<T>. See docs/scratch/reports/magic-atlas-cache-issues.md for the "
         + "originating incident."
     );
+
+  /// <summary>
+  /// FT1005: an item schema property has a <c>set</c> accessor (ADR 0012).
+  /// </summary>
+  public static readonly DiagnosticDescriptor MutableSchema =
+    new(
+      id: "FT1005",
+      title: "Item schema property has a set accessor",
+      messageFormat: "Schema '{0}' property '{1}' has a set accessor. Checks and steps share loaded "
+        + "data, so an item schema must be immutable. Use init.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "ADR 0012: item schemas must be immutable, so a check or a downstream step can't "
+        + "change what the others see."
+    );
 }

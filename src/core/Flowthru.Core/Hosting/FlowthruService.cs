@@ -972,6 +972,7 @@ public sealed class FlowthruService : IFlowthruService
           PreFlightError.CheckFailed cf => $"preflight:input:{cf.ItemId}:{cf.CheckId}",
           PreFlightError.ConstraintUnsatisfied cu =>
             $"preflight:constraint:{cu.ItemId}:{cu.Trait}",
+          PreFlightError.BindingFailed bf => $"preflight:binding:{bf.ItemId}",
           PreFlightError.DuplicateProducer dp => $"preflight:dag:{dp.ItemId}",
           PreFlightError.CircularDependency => $"preflight:dag:cycle[{i}]",
           PreFlightError.DuplicateLabel dl => $"preflight:dag:label:{dl.Scope}:{dl.Label}",
@@ -1143,7 +1144,19 @@ public sealed class FlowthruService : IFlowthruService
 
     foreach (var registration in _registry.Flows)
     {
-      var perFlow = registration.Resolver(_services);
+      // Resolving a flow reads its catalog items, which binds them: an item
+      // whose binding can't resolve (a missing service, a malformed
+      // override) is a pre-flight error, not an exception out of the run.
+      BuiltFlow perFlow;
+      try
+      {
+        perFlow = registration.Resolver(_services);
+      }
+      catch (ItemBindingException ex)
+      {
+        labelErrors.Add(new PreFlightError.BindingFailed(ex.ItemLabel, ex.Message));
+        continue;
+      }
       if (!outputsByLabel.TryAdd(registration.Label, Array.Empty<string>()))
       {
         // Duplicate flow label — skip the whole registration so its steps
@@ -1168,8 +1181,8 @@ public sealed class FlowthruService : IFlowthruService
         perFlow.Steps.SelectMany(s => s.Outputs.Select(o => o.Label)).Distinct().ToList();
     }
 
-    // Label uniqueness is a prerequisite for meaningful dependency
-    // analysis — bail with the accumulated label errors before analysing.
+    // Label uniqueness and bound items are prerequisites for meaningful
+    // dependency analysis — bail with the accumulated errors before analysing.
     if (labelErrors.Count > 0)
     {
       return Validated<PreFlightError, MergedFlow>.Fail(labelErrors);

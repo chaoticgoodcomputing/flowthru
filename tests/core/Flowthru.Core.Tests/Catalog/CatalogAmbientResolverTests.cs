@@ -63,7 +63,7 @@ public class CatalogAmbientResolverTests
     Assert.That(catalog.LocalItem, Is.Not.Null);
 
     // Non-file items throw with the schema diagnostic.
-    Assert.Throws<InvalidOperationException>(() => _ = catalog.RemoteItem);
+    Assert.Catch<InvalidOperationException>(() => _ = catalog.RemoteItem);
   }
 
   [Test]

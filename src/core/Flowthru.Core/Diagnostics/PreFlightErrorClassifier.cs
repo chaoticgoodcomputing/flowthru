@@ -88,6 +88,12 @@ public static class PreFlightErrorClassifier
         cu.Message,
         cu
       ),
+      PreFlightError.BindingFailed bf => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightBindingFailed,
+        "BindingFailed",
+        bf.Message,
+        bf
+      ),
       PreFlightError.External e => new PreFlightErrorReport(
         e.Cause.DiagnosticCode,
         e.Cause.Category,

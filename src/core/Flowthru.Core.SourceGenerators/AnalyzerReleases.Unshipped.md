@@ -10,6 +10,7 @@
 | FT1002  | Flowthru.Schema     | Warning  | Conflicting manual schema interface                                |
 | FT1003  | Flowthru.Schema     | Error    | FlowthruColumn property has invalid backing type                   |
 | FT1004  | Flowthru.Schema     | Error    | FlowthruColumn properties have inconsistent backing types          |
+| FT1005  | Flowthru.Schema     | Error    | Item schema property has a set accessor                            |
 | FT1101  | Flowthru.Step       | Warning  | Step factory class missing [FlowthruStep] attribute                |
 | FT1102  | Flowthru.Step       | Error    | Read-only catalog item used as step output                         |
 | FT1201  | Flowthru.Storage    | Error    | Format declares CanStream but does not stream                      |
@@ -19,6 +20,8 @@
 | FT1402  | Flowthru.Catalog    | Error    | Dataset check on a pre-flight sample |
 | FT1403  | Flowthru.Catalog    | Error    | BeforeWrite/AfterWrite check on an item constrained CanWrite = false |
 | FT1404  | Flowthru.Catalog    | Error    | Resource check at a timing other than pre-flight or on-demand |
+| FT1405  | Flowthru.Catalog    | Error    | Check or observation label passed positionally instead of as label: |
+| FT1406  | Flowthru.Catalog    | Error    | Item label is not a valid configuration key                        |
 | FT2001  | Flowthru.Validation | Error    | Single-producer invariant violated                                 |
 | FT2002  | Flowthru.Validation | Error    | Step type alignment violated                                       |
 | FT2010  | Flowthru.Validation | Warning  | Schema property uses a set type that may not round-trip correctly  |
@@ -32,6 +35,7 @@
 | FT3008  | Flowthru.Validation | Error    | Pre-flight: bulk transfer rung unavailable                         |
 | FT3009  | Flowthru.Validation | Error    | Pre-flight: item check failed                                      |
 | FT3010  | Flowthru.Validation | Error    | Pre-flight: item constraint unsatisfied                            |
+| FT3011  | Flowthru.Validation | Error    | Pre-flight: item binding failed (missing service, malformed override) |
 | FT4001  | Flowthru.Runtime    | Error    | Runtime: external failure                                          |
 | FT4002  | Flowthru.Runtime    | Error    | Runtime: step failed                                               |
 | FT4003  | Flowthru.Runtime    | Error    | Runtime: cancelled                                                 |

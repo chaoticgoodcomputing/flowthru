@@ -1,9 +1,17 @@
+using System;
+using System.Collections.Generic;
+
 namespace Flowthru.Data.Quality;
 
 /// <summary>
 /// Finds the check label a mistyped one was probably meant to be, for
 /// "did you mean …?" messages.
 /// </summary>
+/// <remarks>
+/// Also compiled into <c>Flowthru.FUnit.SourceGenerators</c> (a linked file),
+/// so the build and the test run suggest the same label. Keep it to
+/// netstandard2.0 APIs.
+/// </remarks>
 internal static class LabelSuggestion
 {
   /// <summary>

@@ -22,14 +22,16 @@ internal static class ItemEvaluation
   internal static async Task<ItemReport> FullyAsync(IItem item, CancellationToken ct = default)
   {
     ArgumentNullException.ThrowIfNull(item);
-    var inspection = await BuiltinCheckRuns.Of(item, InspectionLevel.Deep).Run(ct).ConfigureAwait(false) switch
+    var inspection = await BuiltinCheckRuns
+      .Of(item, InspectionLevel.Deep)
+      .Run(ct)
+      .ConfigureAwait(false) switch
     {
       EffResult<BuiltinCheckRun>.Success ok => ok.Value.Probe,
       EffResult<BuiltinCheckRun>.Failure failure => ValidationResult.FromException(
         item.Label,
         new InvalidOperationException(failure.Error.Message)
       ),
-      _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
     };
     var builtins = BuiltinChecks.FromInspection(inspection, InspectionLevel.Deep, out var failed);
     if (item is not ICheckedItem checkedItem)
@@ -49,7 +51,6 @@ internal static class ItemEvaluation
       // Inspection passed but the load didn't: report it on the deserialize
       // check, the last link the declared checks depend on.
       EffResult<ItemReport>.Failure failure => LoadFailed(item.Label, checkedItem, failure.Error),
-      _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
     };
   }
 

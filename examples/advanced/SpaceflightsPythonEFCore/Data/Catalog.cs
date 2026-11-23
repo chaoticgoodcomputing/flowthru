@@ -1,5 +1,4 @@
 using Flowthru.Data.Catalog;
-using Microsoft.EntityFrameworkCore;
 using SpaceflightsPythonEFCore.Flows.DataScience.Schemas;
 
 namespace SpaceflightsPythonEFCore.Data;
@@ -10,16 +9,13 @@ namespace SpaceflightsPythonEFCore.Data;
 /// file and memory entries, plus configuration-bound options records that flow into
 /// Python steps as catalog inputs (Phase 9 singleton path).
 /// </summary>
+/// <remarks>
+/// The EFCore items take their context from DI (<c>b.Using&lt;SpaceflightsDbContext&gt;()</c>),
+/// and <c>Program.cs</c> makes sure the SQLite schema exists, so the catalog takes
+/// no constructor arguments.
+/// </remarks>
 public partial class Catalog : CatalogAbstract
 {
-  public Catalog(IDbContextFactory<SpaceflightsDbContext> contextFactory)
-  {
-    // The EFCore items take their context from DI (b.Using<SpaceflightsDbContext>());
-    // the factory is only needed here to make sure the SQLite schema exists.
-    using var ctx = contextFactory.CreateDbContext();
-    ctx.Database.EnsureCreated();
-  }
-
   /// <summary>
   /// Train/test split options sourced from
   /// <c>Flowthru:Flows:DataScience:SplitDataOptions</c>. Flows into the

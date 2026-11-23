@@ -106,8 +106,7 @@ public sealed class Item<T>
     );
 
   /// <summary><c>true</c> when some check runs at <paramref name="timing"/> for an item in <paramref name="role"/>.</summary>
-  internal bool ChecksAt(CheckAt timing, ItemRole role) =>
-    Checks.Any(c => RunsAt(c, timing, role));
+  internal bool ChecksAt(CheckAt timing, ItemRole role) => Checks.Any(c => RunsAt(c, timing, role));
 
   /// <summary>
   /// Evaluate the checks that run at <paramref name="timing"/> for an item in
@@ -181,7 +180,6 @@ public sealed class Item<T>
         {
           EffResult<T>.Success ok => Observations.Observe(Label, ok.Value, pending.Contains, out _),
           EffResult<T>.Failure f => Unobserved(pending, f.Error.Message),
-          _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
         };
       }
       catch (Exception ex) when (ex is not OperationCanceledException)
@@ -219,8 +217,8 @@ public sealed class Item<T>
     foreach (var observation in selected)
     {
       if (
-        cache.ReusableObservation(Label, observation.Id, observation.DefinitionHash, fingerprint)
-        is { } entry
+        cache.ReusableObservation(Label, observation.Id, observation.DefinitionHash, fingerprint) is
+        { } entry
       )
         reused[observation] = new ObservationResult(
           Label,
@@ -394,14 +392,7 @@ public sealed class Item<T>
   ) =>
     FlowIO
       .LiftAsync(
-        ct =>
-          LoadCheckedAsync(
-            timings,
-            RoleWhen(writtenByRun),
-            sampleRows,
-            needValue: false,
-            ct
-          ),
+        ct => LoadCheckedAsync(timings, RoleWhen(writtenByRun), sampleRows, needValue: false, ct),
         source: $"Item[{Label}].Checks"
       )
       .Bind(loaded =>
@@ -445,8 +436,7 @@ public sealed class Item<T>
       .Where(c => cache?.CanReuse(Label, c.Id, c.DefinitionHash, fingerprint, c.Ttl) == true)
       .ToHashSet();
     var reusedObservations = ReusedObservations(observing, cache, fingerprint);
-    var allReused =
-      selected.Length == reused.Count && observing.Length == reusedObservations.Count;
+    var allReused = selected.Length == reused.Count && observing.Length == reusedObservations.Count;
 
     if (allReused && !needValue)
     {
@@ -574,11 +564,15 @@ public sealed class Item<T>
   public FlowIO<int> GetCountAsync() =>
     _storage is IHasEfficientCount counter
       ? counter.GetCountAsync()
-      : FlowIO.Fail<int>(new Validation.Runtime.RuntimeError.External(
+      : FlowIO.Fail<int>(
+        new Validation.Runtime.RuntimeError.External(
           $"Item[{Label}].GetCountAsync",
           new InvalidOperationException(
             $"Storage adapter for item '{Label}' (type {_storage.GetType().Name}) "
-            + "does not implement IHasEfficientCount.")));
+              + "does not implement IHasEfficientCount."
+          )
+        )
+      );
 
   /// <inheritdoc/>
   public FlowIO<string>? TryGetFingerprint() =>
@@ -592,8 +586,7 @@ public sealed class Item<T>
     PermitsWrite ? _storage as ISupportsBulkImport : null;
 
   /// <inheritdoc/>
-  public string? StorageKind =>
-    _storage is IHasStorageKind kinded ? kinded.StorageKind : null;
+  public string? StorageKind => _storage is IHasStorageKind kinded ? kinded.StorageKind : null;
 
   /// <inheritdoc/>
   /// <remarks>

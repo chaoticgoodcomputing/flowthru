@@ -81,4 +81,38 @@ public static class CatalogDiagnostics
       isEnabledByDefault: true,
       description: "ADR 0013: a resource check at a non-pre-flight timing is reported, not ignored."
     );
+
+  /// <summary>
+  /// FT1405: a check or observation passes its label positionally (ADR 0012).
+  /// </summary>
+  public static readonly DiagnosticDescriptor CheckLabelNotNamed =
+    new(
+      id: "FT1405",
+      title: "Check label passed positionally",
+      messageFormat: "Name the label of this .{0}: write label: \"…\", so the declaration reads as "
+        + "the condition, then the sentence that names it.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "ADR 0012: every check argument is named at the call site (condition:, label:, "
+        + "at:, ttl:, severity:, id:), and an analyzer enforces at least label:."
+    );
+
+  /// <summary>
+  /// FT1406: an item label isn't a valid configuration key segment (ADR 0011).
+  /// </summary>
+  public static readonly DiagnosticDescriptor ItemLabelNotConfigurationKey =
+    new(
+      id: "FT1406",
+      title: "Item label is not a valid configuration key",
+      messageFormat: "Item label \"{0}\" isn't a valid configuration key: {1}. Its overrides live "
+        + "under Flowthru:Catalog:<Label>:<Key>, so no override could reach it.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "ADR 0011: values resolve from IConfiguration keyed by label "
+        + "(Flowthru:Catalog:<Label>:<Key>), so a label must be one configuration key segment: "
+        + "not blank, no ':' (and no '__', which environment variables turn into ':'), and no "
+        + "surrounding whitespace."
+    );
 }

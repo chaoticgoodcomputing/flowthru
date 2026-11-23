@@ -263,7 +263,6 @@ public static class ObservationTimings
         ItemRole.Configuration or ItemRole.Unwritten => CheckAt.BeforeRead | CheckAt.OnDemand,
         ItemRole.Written => CheckAt.AfterWrite | CheckAt.OnDemand,
         ItemRole.Memory => CheckAt.BeforeWrite,
-        _ => throw new ArgumentOutOfRangeException(nameof(role), role, null),
       },
       CheckAt.Auto
     );
