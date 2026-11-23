@@ -4,9 +4,9 @@
 > row, value and dataset checks (`CheckEach`, `Check`, `DuplicateValues(…).MustBe(0)`) are real
 > code; declared checks on inputs run at `--validation-depth deep`. FUnit item tests
 > (`FUnitItemTests`, `[CsvFixture]`/`[JsonFixture]`, `[Fails]`) are real and run under
-> `dotnet test`; their build-time analyzers (unknown label, untested check, format vs schema) are
-> not built yet. Surface that later tickets add sits behind `#if FLOWTHRU_PROTOTYPE_ILLUSTRATION`,
-> which no build defines: check timings (`at:`, `CheckAt`, `.Checks(at:, group:)`), and
+> `dotnet test`, and their build-time analyzers are real too: unknown label (FU200), untested
+> check (FU201) and format vs schema (FU202). Surface that later tickets add sits behind
+> `#if FLOWTHRU_PROTOTYPE_ILLUSTRATION`, which no build defines: check timings (`at:`, `CheckAt`, `.Checks(at:, group:)`), and
 > configuration bindings (`b.FromConfiguration()`). Until a configuration binding exists, the
 > real `Catalog` binds its options records with the configuration item builder and takes
 > `IConfiguration` from DI.

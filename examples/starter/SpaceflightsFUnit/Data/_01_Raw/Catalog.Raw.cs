@@ -95,9 +95,11 @@ public partial class Catalog
   // Checks are named by their exact message. There are no generated symbols.
   //   - Test run: FUnit knows every check registered on the item, so a message
   //     that matches none fails the test with "did you mean …?".
-  //   - Build (planned): an analyzer flags unknown messages earlier. Attribute arguments
-  //     are constants, so it also finds checks that no test ever fails.
-  //   - Rewording (planned): when a check's message changes, a code fix updates the
+  //   - Build: an analyzer flags unknown messages earlier (FU200, an error).
+  //     Attribute arguments are constants, so it also finds checks that no test
+  //     ever fails (FU201, a warning). It stays quiet for an item whose checks
+  //     come from a helper method; the test run is the backstop there.
+  //   - Rewording: when a check's message changes, FU200's code fix updates the
   //     tests that name it.
   //
   // The method body is optional. Write one only for assertions the attributes
@@ -150,8 +152,8 @@ public partial class Catalog
 
   // Shuttles is bound to an Excel workbook, but its checks
   // don't care about format. A CSV fixture tests them just as well and stays
-  // diffable in review. An analyzer (planned) checks that CSV can represent
-  // ShuttleSchema (flat row type: yes); a nested schema would be a build error.
+  // diffable in review. An analyzer checks that CSV can represent ShuttleSchema
+  // (flat row type: yes); a nested schema would be a build error (FU202).
   [FUnitItemTests(nameof(Shuttles))]
   public class ShuttlesTests : FUnitCatalogContext
   {

@@ -73,6 +73,16 @@ public partial class Catalog
     public void OutOfRangeRating_FailsRatioCheck(ItemReport<PreprocessedCompanySchema> report) =>
       Assert.That(report[label: "rating should be between 0 and 1"].Offenders, Has.Count.EqualTo(1));
 
+    // Item tests evaluate every check, whatever its timing: the AfterWrite
+    // uniqueness check is tested here like any other. Without a test that
+    // fails it, the build warns (FU201).
+    [JsonFixture("Fixtures/preprocessed_companies_duplicate_id.json")]
+    [Fails(label: "ids should be unique")]
+    public void DuplicateId_FailsUniqueness(ItemReport<PreprocessedCompanySchema> report) =>
+      Assert.That(
+        report[label: "ids should be unique"].Offenders.Select(c => c.Id).Distinct(),
+        Is.EqualTo(new[] { "3888" }));
+
     // A required property missing from a JSON row is a built-in deserialization
     // failure, so the declared checks are skipped.
     [JsonFixture("Fixtures/preprocessed_companies_missing_rating.json")]
