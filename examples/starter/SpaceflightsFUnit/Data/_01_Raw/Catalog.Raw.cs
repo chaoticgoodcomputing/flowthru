@@ -6,7 +6,8 @@ using SpaceflightsFUnit.Data._01_Raw.Schemas;
 
 namespace SpaceflightsFUnit.Data;
 
-// PROTOTYPE — does not compile. See /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
+// PROTOTYPE — see /examples/starter/SpaceflightsFUnit/PROTOTYPE.md. Bindings and
+// row checks compile; the rest is behind FLOWTHRU_PROTOTYPE_ILLUSTRATION.
 
 /// <summary>
 /// Raw data layer: immutable inputs exactly as received from upstream.
@@ -15,6 +16,9 @@ public partial class Catalog
 {
   private static readonly Regex Percent = new(@"^\d{1,3}%$", RegexOptions.Compiled);
 
+#if FLOWTHRU_PROTOTYPE_ILLUSTRATION
+  // Target shape. Not yet available: .Constrain on the anchor, check timings
+  // (`at:`, `.Checks(at:, group:)`; ticket 14) and dataset checks (ticket 11).
   /// <summary>Raw company records.</summary>
   /// <remarks>
   /// Shows explicit check timings. Each check runs at a set of timings
@@ -55,6 +59,15 @@ public partial class Catalog
             .MustBeLessOrEqualTo(0.1, unit: CheckUnit.Percent),
           label: "iata flag should almost always be present"))
       .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
+#else
+  // What compiles today: the row check and the binding.
+  /// <summary>Raw company records.</summary>
+  public IItem<IEnumerable<CompanySchema>> Companies =>
+    Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
+      .CheckEach(condition: c => c.CompanyRating.Length == 0 || Percent.IsMatch(c.CompanyRating),
+        label: "rating should be a percentage or blank")
+      .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
+#endif
 
   // Reviews and Shuttles leave timing to Auto. For an item no flow writes,
   // Auto means pre-flight (sample for row checks, full for dataset checks)
@@ -62,19 +75,23 @@ public partial class Catalog
   /// <summary>Raw shuttle review records.</summary>
   public IItem<IEnumerable<ReviewSchema>> Reviews =>
     Declare(Item.Of<IEnumerable<ReviewSchema>>("Reviews")
+#if FLOWTHRU_PROTOTYPE_ILLUSTRATION
       .Constrain(t => t with { CanWrite = false })
       .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty")
+#endif
       .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/reviews.csv")));
 
   /// <summary>Raw shuttle records. Stored as Excel, but tested with CSV fixtures.</summary>
   public IItem<IEnumerable<ShuttleSchema>> Shuttles =>
     Declare(Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
+#if FLOWTHRU_PROTOTYPE_ILLUSTRATION
       .Constrain(t => t with { CanWrite = false })
       .Check(condition: r => r.DuplicateValues(s => s.Id).MustBe(0), label: "ids should be unique")
+#endif
       .Bind(b => b.Excel().AtPath("_01_Raw/Datasets/shuttles.xlsx").WithSheet("Sheet1")));
 
-#if FUNIT_ENABLED
-  // ── Item tests ──────────────────────────────────────────────────────────
+#if FUNIT_ENABLED && FLOWTHRU_PROTOTYPE_ILLUSTRATION
+  // ── Item tests (ticket 16) ─────────────────────────────────────────────
   //
   // One test class per item. The item is named once, on the class; each test
   // names the fixture file it loads and the format it's in. The fixture

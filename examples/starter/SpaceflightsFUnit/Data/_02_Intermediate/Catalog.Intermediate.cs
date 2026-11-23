@@ -5,7 +5,8 @@ using SpaceflightsFUnit.Data._02_Intermediate.Schemas;
 
 namespace SpaceflightsFUnit.Data;
 
-// PROTOTYPE — does not compile. See /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
+// PROTOTYPE — see /examples/starter/SpaceflightsFUnit/PROTOTYPE.md. Bindings and
+// row checks compile; the rest is behind FLOWTHRU_PROTOTYPE_ILLUSTRATION.
 
 /// <summary>
 /// Intermediate data layer: cleaned, typed versions of the raw inputs.
@@ -32,11 +33,14 @@ public partial class Catalog
       // step's output before the write only sees the new rows. So it's checked
       // AfterWrite, at the cost of a re-read with this Parquet binding. OnDemand
       // lets `flowthru check` audit the stored table between runs.
+      // (Dataset checks: ticket 11; check timings: ticket 14.)
+#if FLOWTHRU_PROTOTYPE_ILLUSTRATION
       .Check(
         condition: r => r.DuplicateValues(c => c.Id).MustBe(0),
         label: "ids should be unique",
         at: CheckAt.AfterWrite | CheckAt.OnDemand
       )
+#endif
       .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_companies.parquet"))
     );
 
@@ -45,10 +49,13 @@ public partial class Catalog
     Declare(Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
       .CheckEach(condition: s => s.PassengerCapacity > 0, label: "passenger capacity should be positive")
       .CheckEach(condition: s => s.Price >= 0m, label: "price should not be negative")
+#if FLOWTHRU_PROTOTYPE_ILLUSTRATION
       .Check(condition: r => r.DuplicateValues(s => s.Id).MustBe(0), label: "ids should be unique")
+#endif
       .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_shuttles.parquet")));
 
-#if FUNIT_ENABLED
+#if FUNIT_ENABLED && FLOWTHRU_PROTOTYPE_ILLUSTRATION
+  // FUnit item tests: ticket 16.
   // Production writes this item as Parquet; the fixtures are JSON. JSON is
   // hand-editable and, unlike CSV, keeps null distinct from "" and keeps
   // numeric types, so it's the recommended default fixture format.

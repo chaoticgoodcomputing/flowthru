@@ -1,8 +1,13 @@
 # Prototype: quality checks, item tests, binding on the item
 
-> **Does not compile.** This branch shows the shape of the API surface for review. None of the
-> framework types it uses (`Declare`, `Bind`, `CheckEach`, `CheckAt`, `FUnitItemTests`,
-> `ItemReport<T>`, …) exist yet.
+> **Partly real.** The example builds and runs. Bindings (`Declare`, `Bind`, `UseDataRoot`) and
+> row and value checks (`CheckEach`, `Check`) are real code. Surface that later tickets add sits
+> behind `#if FLOWTHRU_PROTOTYPE_ILLUSTRATION`, which no build defines: dataset checks
+> (`RowCount`, `DuplicateValues`, …), check timings (`at:`, `CheckAt`, `.Checks(at:, group:)`),
+> `.Constrain` on the item anchor, FUnit item tests (`FUnitItemTests`, fixtures, `[Fails]`), and
+> configuration bindings (`b.FromConfiguration()`). Until a configuration binding exists, the
+> real `Catalog` binds its options records with the configuration item builder and takes
+> `IConfiguration` from DI.
 
 > **ADRs:** the decisions here are drafted as `src/core/docs/adr/0011`–`0017` on branch
 > `adr/catalog-checks-and-binding`, held off `main` until implemented.
