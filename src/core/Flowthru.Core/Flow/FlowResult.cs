@@ -22,6 +22,13 @@ public sealed record FlowResult
   /// </summary>
   public IReadOnlyList<Data.Quality.ItemReport> CheckReports { get; init; } = [];
 
+  /// <summary>
+  /// The outcome of every resource check pre-flight ran, one report per
+  /// shared resource with the items that depend on it. Empty when
+  /// pre-flight was skipped or no binding contributed resource checks.
+  /// </summary>
+  public IReadOnlyList<Data.Quality.ResourceReport> ResourceReports { get; init; } = [];
+
   /// <summary>Outcome for each step in declared order.</summary>
   public IReadOnlyList<StepResult> StepResults { get; }
 

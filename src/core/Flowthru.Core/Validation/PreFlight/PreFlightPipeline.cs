@@ -77,6 +77,10 @@ public static class PreFlightPipeline
   /// check. When null the check is skipped (e.g. a container that doesn't
   /// expose <see cref="IServiceProviderIsService"/>).
   /// </param>
+  /// <param name="services">
+  /// The host's services, which resource checks resolve their handles from.
+  /// When null, a resource check that needs a handle fails.
+  /// </param>
   public static FlowIO<Validated<PreFlightError, FlowUnit>> Run(
     BuiltFlow flow,
     IReadOnlyList<IFlowValidationHook>? hooks = null,
@@ -85,7 +89,8 @@ public static class PreFlightPipeline
     InspectionLevel inspectionLevel = InspectionLevel.Shallow,
     int maxDegreeOfParallelism = 1,
     PreFlightScope scope = PreFlightScope.Full,
-    IServiceProviderIsService? serviceProviderIsService = null
+    IServiceProviderIsService? serviceProviderIsService = null,
+    IServiceProvider? services = null
   ) =>
     RunWithReport(
       flow,
@@ -95,7 +100,8 @@ public static class PreFlightPipeline
       inspectionLevel,
       maxDegreeOfParallelism,
       scope,
-      serviceProviderIsService
+      serviceProviderIsService,
+      services
     ).Map(report => report.Outcome);
 
   /// <summary>
@@ -111,7 +117,8 @@ public static class PreFlightPipeline
     InspectionLevel inspectionLevel = InspectionLevel.Shallow,
     int maxDegreeOfParallelism = 1,
     PreFlightScope scope = PreFlightScope.Full,
-    IServiceProviderIsService? serviceProviderIsService = null
+    IServiceProviderIsService? serviceProviderIsService = null,
+    IServiceProvider? services = null
   )
   {
     if (flow is null) throw new ArgumentNullException(nameof(flow));
@@ -218,6 +225,66 @@ public static class PreFlightPipeline
         }
       }
 
+      // Resource checks (ADR 0012; Full scope only — they reach live
+      // resources) — the head of the prerequisite chain. Bindings contribute
+      // them keyed by the ServiceDependency they use; each (resource, label)
+      // runs once however many items contribute it, and is reported once with
+      // the items it affects. A failed Error resource check skips every
+      // dependent item's checks.
+      var resourceReports = new List<ResourceReport>();
+      var blockedBy = new Dictionary<string, CheckResult>(StringComparer.Ordinal);
+      if (scope == PreFlightScope.Full)
+      {
+        // Deduplicate on the bindings' ServiceDependencies: descriptions over
+        // the same service report equal values, so every item bound through
+        // a resource is affected by its checks, whichever binding
+        // contributed them.
+        var contributed = new Dictionary<(ServiceDependency, string), (ResourceCheck Check, List<string> Items)>();
+        var boundThrough = new Dictionary<ServiceDependency, List<string>>();
+        var allItems = flow.Steps.SelectMany(s => s.Inputs.Concat(s.Outputs)).ToList();
+        foreach (var item in allItems)
+        {
+          if (item is not IHasResourceChecks bound) continue;
+          foreach (var dependency in bound.BindingDependencies)
+          {
+            if (!boundThrough.TryGetValue(dependency, out var labels))
+              boundThrough.Add(dependency, labels = new List<string>());
+            if (!labels.Contains(item.Label)) labels.Add(item.Label);
+          }
+        }
+        foreach (var item in allItems)
+        {
+          if (item is not IHasResourceChecks bound) continue;
+          foreach (var check in bound.ResourceChecks)
+          {
+            contributed.TryAdd((check.Resource, check.Label), (check, boundThrough[check.Resource]));
+          }
+        }
+
+        foreach (var byResource in contributed.Values.GroupBy(e => e.Check.Resource))
+        {
+          var results = new List<CheckResult>();
+          var affected = new List<string>();
+          foreach (var (check, items) in byResource)
+          {
+            var result = await check.Evaluate(services, ct).ConfigureAwait(false);
+            results.Add(result);
+            affected.AddRange(items.Where(i => !affected.Contains(i)));
+            if (!Prerequisites.Blocks(result)) continue;
+            foreach (var item in items) blockedBy.TryAdd(item, result);
+            aggregated.Add(Validated<PreFlightError, FlowUnit>.Fail(
+              new PreFlightError.CheckFailed(
+                check.Resource.DisplayName,
+                result.Id,
+                result.Label,
+                $"{result.Detail}; affects {items.Count} item(s): {string.Join(", ", items)}"
+              )
+            ));
+          }
+          resourceReports.Add(new ResourceReport(byResource.Key, results, affected));
+        }
+      }
+
       // Per-input checks (ADR 0012) — the built-in checks, which delegate to
       // the level-appropriate Inspect* IO, then the declared checks. They
       // form a prerequisite chain: a failed link skips every later check,
@@ -240,6 +307,21 @@ public static class PreFlightPipeline
         if (effectiveLevel == InspectionLevel.None)
         {
           return (Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default), null);
+        }
+
+        // A failed resource check the item depends on skips all of its
+        // checks; the resource check itself was reported once above.
+        if (blockedBy.TryGetValue(input.Label, out var failedResource))
+        {
+          var builtinsSkipped = BuiltinChecks.SkippedAt(effectiveLevel, failedResource);
+          var declaredSkipped =
+            effectiveLevel == InspectionLevel.Deep && input is ICheckedItem { HasChecks: true } c
+              ? c.SkipChecks(Prerequisites.Because(failedResource.Label)).Results
+              : [];
+          return (
+            Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default),
+            new ItemReport(input.Label, [.. builtinsSkipped, .. declaredSkipped])
+          );
         }
 
         var inspectIO = effectiveLevel switch
@@ -488,7 +570,7 @@ public static class PreFlightPipeline
       {
         activity?.SetStatus(ActivityStatusCode.Ok);
       }
-      return new PreFlightReport(combined, itemReports);
+      return new PreFlightReport(combined, itemReports, resourceReports);
     });
   }
 

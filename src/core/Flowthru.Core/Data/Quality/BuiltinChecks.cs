@@ -96,6 +96,18 @@ public static class BuiltinChecks
     return results;
   }
 
+  /// <summary>
+  /// The built-in checks at <paramref name="level"/>, every one skipped
+  /// because <paramref name="prerequisite"/> (a resource check) failed.
+  /// </summary>
+  internal static IReadOnlyList<CheckResult> SkippedAt(
+    InspectionLevel level,
+    CheckResult prerequisite
+  ) =>
+    At(level)
+      .Select(label => Prerequisites.Skip(Result(label, CheckOutcome.Skipped, null), prerequisite))
+      .ToArray();
+
   private static CheckResult Result(string label, CheckOutcome outcome, string? detail) =>
     new(
       CheckIds.FromLabel(label),

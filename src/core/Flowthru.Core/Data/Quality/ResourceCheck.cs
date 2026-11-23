@@ -1,0 +1,207 @@
+using System.Collections;
+using System.Runtime.CompilerServices;
+using Flowthru.Validation.Runtime;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Flowthru.Data.Quality;
+
+/// <summary>
+/// A check on a resource that items share, such as "database should be
+/// reachable" for a <c>DbContext</c> that eight items bind to (ADR 0012).
+/// Contributed by binding descriptions through
+/// <see cref="Catalog.IBinding{T}.ResourceChecks"/>; built with
+/// <c>Resource.Of(dependency).Using&lt;THandle&gt;().Check(…)</c>.
+/// </summary>
+/// <remarks>
+/// Pre-flight runs each (<see cref="Resource"/>, <see cref="Label"/>) once, at
+/// the head of the prerequisite chain, and reports it once with the items it
+/// affects. A failed <see cref="CheckSeverity.Error"/> resource check marks
+/// every dependent item's checks Skipped.
+/// </remarks>
+public sealed class ResourceCheck
+{
+  private readonly Func<IServiceProvider?, CancellationToken, Task<bool>> _condition;
+
+  internal ResourceCheck(
+    ServiceDependency resource,
+    Func<IServiceProvider?, CancellationToken, Task<bool>> condition,
+    string label,
+    string? id,
+    CheckSeverity severity,
+    string conditionSource
+  )
+  {
+    Resource = resource ?? throw new ArgumentNullException(nameof(resource));
+    _condition = condition ?? throw new ArgumentNullException(nameof(condition));
+    Label = label ?? throw new ArgumentNullException(nameof(label));
+    Id = id is null ? CheckIds.FromLabel(label) : CheckIds.Pinned(id);
+    Severity = severity;
+    ConditionSource = conditionSource ?? string.Empty;
+  }
+
+  /// <summary>The shared resource the check is about; the deduplication key with <see cref="Label"/>.</summary>
+  public ServiceDependency Resource { get; }
+
+  /// <summary>The "should" sentence the check was declared with.</summary>
+  public string Label { get; }
+
+  /// <summary>The stable id: the kebab-case label, or the pinned <c>id:</c>.</summary>
+  public string Id { get; }
+
+  /// <summary>What a failure of this check does.</summary>
+  public CheckSeverity Severity { get; }
+
+  /// <summary>The condition's source text as written at the call site.</summary>
+  public string ConditionSource { get; }
+
+  /// <summary>
+  /// Run the condition. A condition that throws fails the check with the
+  /// exception's message, since an unreachable resource often throws rather
+  /// than answering false.
+  /// </summary>
+  internal async Task<CheckResult> Evaluate(IServiceProvider? services, CancellationToken ct)
+  {
+    string? detail;
+    try
+    {
+      detail = await _condition(services, ct).ConfigureAwait(false)
+        ? null
+        : "the condition does not hold";
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+      detail = ex.Message;
+    }
+    return new CheckResult(
+      Id,
+      Label,
+      Severity,
+      detail is null ? CheckOutcome.Passed : CheckOutcome.Failed,
+      detail,
+      ConditionSource,
+      []
+    );
+  }
+}
+
+/// <summary>Starts building resource checks: <c>Resource.Of(dependency)</c>.</summary>
+public static class Resource
+{
+  /// <summary>Checks on <paramref name="resource"/>.</summary>
+  public static ResourceChecks Of(ServiceDependency resource) =>
+    new(resource ?? throw new ArgumentNullException(nameof(resource)));
+}
+
+/// <summary>The resource a set of resource checks is about, before its handle is named.</summary>
+public sealed class ResourceChecks
+{
+  internal ResourceChecks(ServiceDependency resource)
+  {
+    Resource = resource;
+  }
+
+  /// <summary>The resource.</summary>
+  public ServiceDependency Resource { get; }
+
+  /// <summary>
+  /// Checks whose conditions receive <typeparamref name="THandle"/>, resolved
+  /// from the host's services only when a check runs.
+  /// </summary>
+  public ResourceChecks<THandle> Using<THandle>()
+    where THandle : notnull => new(Resource, []);
+}
+
+/// <summary>
+/// Resource checks on one resource whose conditions receive
+/// <typeparamref name="THandle"/>. Immutable: <see cref="Check"/> returns a new set.
+/// </summary>
+/// <typeparam name="THandle">The service the conditions use.</typeparam>
+public sealed class ResourceChecks<THandle> : IReadOnlyList<ResourceCheck>
+  where THandle : notnull
+{
+  private readonly ResourceCheck[] _checks;
+
+  internal ResourceChecks(ServiceDependency resource, ResourceCheck[] checks)
+  {
+    Resource = resource;
+    _checks = checks;
+  }
+
+  /// <summary>The resource.</summary>
+  public ServiceDependency Resource { get; }
+
+  /// <summary>
+  /// This set with a check added. Resource conditions are async: they do I/O
+  /// rather than inspect data that's already loaded.
+  /// </summary>
+  public ResourceChecks<THandle> Check(
+    Func<THandle, CancellationToken, Task<bool>> condition,
+    string label,
+    CheckSeverity severity = CheckSeverity.Error,
+    string? id = null,
+    [CallerArgumentExpression(nameof(condition))] string conditionSource = ""
+  )
+  {
+    ArgumentNullException.ThrowIfNull(condition);
+    var check = new ResourceCheck(
+      Resource,
+      (services, ct) =>
+        services is null
+          ? throw new InvalidOperationException(
+            $"No services to resolve {typeof(THandle).Name} from; resource checks run inside a Flowthru host."
+          )
+          : condition(services.GetRequiredService<THandle>(), ct),
+      label,
+      id,
+      severity,
+      conditionSource
+    );
+    return new ResourceChecks<THandle>(Resource, [.. _checks, check]);
+  }
+
+  /// <inheritdoc/>
+  public int Count => _checks.Length;
+
+  /// <inheritdoc/>
+  public ResourceCheck this[int index] => _checks[index];
+
+  /// <inheritdoc/>
+  public IEnumerator<ResourceCheck> GetEnumerator() =>
+    ((IEnumerable<ResourceCheck>)_checks).GetEnumerator();
+
+  IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+/// <summary>
+/// The outcome of every resource check on one resource, reported once with
+/// the items that depend on it.
+/// </summary>
+/// <param name="Resource">The shared resource.</param>
+/// <param name="Results">Each resource check's outcome, in contribution order.</param>
+/// <param name="AffectedItems">The labels of the items bound through the resource.</param>
+public sealed record ResourceReport(
+  ServiceDependency Resource,
+  IReadOnlyList<CheckResult> Results,
+  IReadOnlyList<string> AffectedItems
+);
+
+/// <summary>
+/// An item bound through shared resources. Pre-flight collects the resource
+/// checks of every item in the flow, runs each (resource, label) once, and
+/// counts as affected every item whose binding names the resource.
+/// </summary>
+public interface IHasResourceChecks
+{
+  /// <summary>The item's catalog label.</summary>
+  string Label { get; }
+
+  /// <summary>
+  /// The services the item's binding uses
+  /// (<see cref="Catalog.IBinding{T}.ServiceDependencies"/>); the key resource
+  /// checks are deduplicated on.
+  /// </summary>
+  IReadOnlyList<ServiceDependency> BindingDependencies { get; }
+
+  /// <summary>The resource checks the item's binding contributed.</summary>
+  IReadOnlyList<ResourceCheck> ResourceChecks { get; }
+}

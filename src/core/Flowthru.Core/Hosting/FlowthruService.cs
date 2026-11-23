@@ -532,6 +532,7 @@ public sealed class FlowthruService : IFlowthruService
   )
   {
     IReadOnlyList<ItemReport> checkReports = [];
+    IReadOnlyList<ResourceReport> resourceReports = [];
     if (options.ValidationDepth != ValidationDepth.None)
     {
       // Map the depth rung onto the pipeline's I/O boundary. Shallow/Deep
@@ -595,7 +596,8 @@ public sealed class FlowthruService : IFlowthruService
           inspectionLevel,
           maxDegreeOfParallelism: 1,
           scope: scope,
-          serviceProviderIsService: serviceProviderIsService
+          serviceProviderIsService: serviceProviderIsService,
+          services: _services
         )
         .Run(cancellationToken)
         .ConfigureAwait(false);
@@ -604,8 +606,20 @@ public sealed class FlowthruService : IFlowthruService
       if (preFlightResult is EffResult<PreFlightReport>.Success { Value: var preFlightReport })
       {
         checkReports = preFlightReport.Items;
-        metadataContext = metadataContext with { CheckReports = checkReports };
-        LogCheckReports(checkReports);
+        resourceReports = preFlightReport.Resources;
+        metadataContext = metadataContext with
+        {
+          CheckReports = checkReports,
+          ResourceReports = resourceReports,
+        };
+        // Resource checks print under the resource's name, ahead of the
+        // items whose chains they head.
+        LogCheckReports(
+          [
+            .. resourceReports.Select(r => new ItemReport(r.Resource.DisplayName, r.Results)),
+            .. checkReports,
+          ]
+        );
       }
       var preFlightOutcome = preFlightResult switch
       {
@@ -623,7 +637,11 @@ public sealed class FlowthruService : IFlowthruService
           "  ✗ Pre-flight failed with {ErrorCount} error(s) in {Duration:F2} ms",
           invalid.Errors.Count, preFlightStopwatch.Elapsed.TotalMilliseconds
         );
-        return PreFlightFailuresToFlowResult(invalid.Errors) with { CheckReports = checkReports };
+        return PreFlightFailuresToFlowResult(invalid.Errors) with
+    {
+      CheckReports = checkReports,
+      ResourceReports = resourceReports,
+    };
       }
 
       _logger.LogInformation(
@@ -723,7 +741,11 @@ public sealed class FlowthruService : IFlowthruService
     var flowResult = await scheduler
       .ExecuteAsync(effectiveFlow, options, cancellationToken)
       .ConfigureAwait(false);
-    flowResult = flowResult with { CheckReports = checkReports };
+    flowResult = flowResult with
+    {
+      CheckReports = checkReports,
+      ResourceReports = resourceReports,
+    };
 
     // Cache manifest upsert — for every successfully-run step (real
     // or cached short-circuit), record its composite fingerprint with
@@ -821,6 +843,7 @@ public sealed class FlowthruService : IFlowthruService
       var augmentedResult = new FlowResult(augmented, flowResult.Duration)
       {
         CheckReports = checkReports,
+        ResourceReports = resourceReports,
       };
       runActivity?.SetStatus(ActivityStatusCode.Error, postRunFailure.Error.Message);
       return augmentedResult;
