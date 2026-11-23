@@ -9,8 +9,6 @@ public partial class Catalog
   /// Greetings with "Hello" prefix.
   /// </summary>
   public IItem<IEnumerable<GreetingSchema>> HelloGreetings =>
-    CreateItem(() => Item.Of<IEnumerable<GreetingSchema>>("HelloGreetings")
-      .Csv()
-      .AtPath($"{_basePath}/Data/_02_Intermediate/Datasets/hello_greetings.csv")
-      .Build());
+    Declare(Item.Of<IEnumerable<GreetingSchema>>("HelloGreetings")
+      .Bind(b => b.Csv().AtPath("_02_Intermediate/Datasets/hello_greetings.csv")));
 }

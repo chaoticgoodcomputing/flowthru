@@ -4,7 +4,7 @@ using SpaceflightsFUnit.Data._07_ModelOutput.Schemas;
 
 namespace SpaceflightsFUnit.Data;
 
-// PROTOTYPE — does not compile. See /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
+// PROTOTYPE — see /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
 
 /// <summary>
 /// Model output data layer: Model predictions and scores.
@@ -28,7 +28,8 @@ public partial class Catalog
     Declare(Item.Of<IEnumerable<ModelPredictions>>("ModelPredictions")
       .Bind(b => b.Json().AtPath("_07_ModelOutput/Datasets/model_predictions.json")));
 
-#if FUNIT_ENABLED
+#if FUNIT_ENABLED && FLOWTHRU_PROTOTYPE_ILLUSTRATION
+  // FUnit item tests: ticket 16.
   [FUnitItemTests(nameof(ModelMetrics))]
   public class ModelMetricsTests : FUnitCatalogContext
   {

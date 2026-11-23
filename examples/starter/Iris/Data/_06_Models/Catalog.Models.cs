@@ -9,8 +9,6 @@ namespace Iris.Data;
 public partial class Catalog
 {
   public IItem<ModelWeightsSchema> IrisModel =>
-    CreateItem(() => Item.Of<ModelWeightsSchema>("IrisModel")
-      .Json()
-      .AtPath($"{_basePath}/_06_Models/Datasets/iris_model.json")
-      .Build());
+    Declare(Item.Of<ModelWeightsSchema>("IrisModel")
+      .Bind(b => b.Json().AtPath("_06_Models/Datasets/iris_model.json")));
 }

@@ -67,9 +67,9 @@ public class Program
       // UseConfiguration registers it as the singleton the Catalog ctor
       // consumes (Phase 5/8 of the smart-caching RFC).
       flowthru.UseConfiguration(configuration);
-      flowthru.RegisterCatalog(sp => new Catalog(
-        Path.Combine(basePath, "Data"),
-        sp.GetRequiredService<IConfiguration>()));
+      // Relative AtPath(...) values in the catalog resolve against this root.
+      flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
+      flowthru.RegisterCatalog(sp => new Catalog(sp.GetRequiredService<IConfiguration>()));
 
       // Persist the cache manifest under the project root so successive
       // runs from any working directory share the same state. The
@@ -81,7 +81,8 @@ public class Program
         Item.Of<CacheManifest>("flowthru.cache")
           .Json()
           .AtPath(Path.Combine(basePath, ".flowthru", "cache.json"))
-          .Build());
+          .Build()
+      );
 
       flowthru.ConfigureMetadata(meta =>
       {
@@ -89,7 +90,7 @@ public class Program
         meta.AddJsonMetadata(opt => opt.WithOutputDirectory(metadataPath));
         meta.AddMermaidMetadata(opt =>
           opt.WithOutputDirectory(metadataPath)
-          .WithPerFlow(opts => opts.WithMode(PerFlowMode.Enabled))
+            .WithPerFlow(opts => opts.WithMode(PerFlowMode.Enabled))
         );
       });
 

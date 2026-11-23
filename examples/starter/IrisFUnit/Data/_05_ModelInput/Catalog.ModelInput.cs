@@ -9,26 +9,18 @@ namespace IrisFUnit.Data;
 public partial class Catalog
 {
   public IItem<IEnumerable<FeatureVectorSchema>> TrainX =>
-    CreateItem(() => Item.Of<IEnumerable<FeatureVectorSchema>>("TrainX")
-      .Json()
-      .AtPath($"{_basePath}/_05_ModelInput/Datasets/train_x.json")
-      .Build());
+    Declare(Item.Of<IEnumerable<FeatureVectorSchema>>("TrainX")
+      .Bind(b => b.Json().AtPath("_05_ModelInput/Datasets/train_x.json")));
 
   public IItem<IEnumerable<TargetLabelSchema>> TrainY =>
-    CreateItem(() => Item.Of<IEnumerable<TargetLabelSchema>>("TrainY")
-      .Json()
-      .AtPath($"{_basePath}/_05_ModelInput/Datasets/train_y.json")
-      .Build());
+    Declare(Item.Of<IEnumerable<TargetLabelSchema>>("TrainY")
+      .Bind(b => b.Json().AtPath("_05_ModelInput/Datasets/train_y.json")));
 
   public IItem<IEnumerable<FeatureVectorSchema>> TestX =>
-    CreateItem(() => Item.Of<IEnumerable<FeatureVectorSchema>>("TestX")
-      .Json()
-      .AtPath($"{_basePath}/_05_ModelInput/Datasets/test_x.json")
-      .Build());
+    Declare(Item.Of<IEnumerable<FeatureVectorSchema>>("TestX")
+      .Bind(b => b.Json().AtPath("_05_ModelInput/Datasets/test_x.json")));
 
   public IItem<IEnumerable<TargetLabelSchema>> TestY =>
-    CreateItem(() => Item.Of<IEnumerable<TargetLabelSchema>>("TestY")
-      .Json()
-      .AtPath($"{_basePath}/_05_ModelInput/Datasets/test_y.json")
-      .Build());
+    Declare(Item.Of<IEnumerable<TargetLabelSchema>>("TestY")
+      .Bind(b => b.Json().AtPath("_05_ModelInput/Datasets/test_y.json")));
 }

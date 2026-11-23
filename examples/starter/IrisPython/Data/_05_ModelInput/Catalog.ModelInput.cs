@@ -9,26 +9,18 @@ namespace IrisPython.Data;
 public partial class Catalog
 {
   public IItem<IEnumerable<FeatureVectorSchema>> TrainX =>
-    CreateItem(() => Item.Of<IEnumerable<FeatureVectorSchema>>("TrainX")
-      .Parquet()
-      .AtPath($"{_basePath}/_05_ModelInput/Datasets/train_x.parquet")
-      .Build());
+    Declare(Item.Of<IEnumerable<FeatureVectorSchema>>("TrainX")
+      .Bind(b => b.Parquet().AtPath("_05_ModelInput/Datasets/train_x.parquet")));
 
   public IItem<IEnumerable<TargetLabelSchema>> TrainY =>
-    CreateItem(() => Item.Of<IEnumerable<TargetLabelSchema>>("TrainY")
-      .Parquet()
-      .AtPath($"{_basePath}/_05_ModelInput/Datasets/train_y.parquet")
-      .Build());
+    Declare(Item.Of<IEnumerable<TargetLabelSchema>>("TrainY")
+      .Bind(b => b.Parquet().AtPath("_05_ModelInput/Datasets/train_y.parquet")));
 
   public IItem<IEnumerable<FeatureVectorSchema>> TestX =>
-    CreateItem(() => Item.Of<IEnumerable<FeatureVectorSchema>>("TestX")
-      .Parquet()
-      .AtPath($"{_basePath}/_05_ModelInput/Datasets/test_x.parquet")
-      .Build());
+    Declare(Item.Of<IEnumerable<FeatureVectorSchema>>("TestX")
+      .Bind(b => b.Parquet().AtPath("_05_ModelInput/Datasets/test_x.parquet")));
 
   public IItem<IEnumerable<TargetLabelSchema>> TestY =>
-    CreateItem(() => Item.Of<IEnumerable<TargetLabelSchema>>("TestY")
-      .Parquet()
-      .AtPath($"{_basePath}/_05_ModelInput/Datasets/test_y.parquet")
-      .Build());
+    Declare(Item.Of<IEnumerable<TargetLabelSchema>>("TestY")
+      .Bind(b => b.Parquet().AtPath("_05_ModelInput/Datasets/test_y.parquet")));
 }

@@ -7,37 +7,29 @@ public partial class Catalog
 {
   /// <summary>Per-(TestProject, SrcPackage) coverage aggregates — heatmap pivot source.</summary>
   public IItem<IEnumerable<PackageCoverageRow>> PackageCoverage =>
-    CreateItem(() =>
+    Declare(
       Item.Of<IEnumerable<PackageCoverageRow>>("PackageCoverage")
-        .Csv()
-        .AtPath($"{_basePath}/_03_Primary/Datasets/package_coverage.csv")
-        .Build()
+        .Bind(b => b.Csv().AtPath("_03_Primary/Datasets/package_coverage.csv"))
     );
 
   /// <summary>Nested coverage report by package -> namespace -> class -> method.</summary>
   public IItem<IEnumerable<PackageCoverageReport>> MethodCoverage =>
-    CreateItem(() =>
+    Declare(
       Item.Of<IEnumerable<PackageCoverageReport>>("MethodCoverage")
-        .Json()
-        .AtPath($"{_basePath}/_03_Primary/Datasets/method_coverage.json")
-        .Build()
+        .Bind(b => b.Json().AtPath("_03_Primary/Datasets/method_coverage.json"))
     );
 
   /// <summary>Flat per-method summary ordered by TotalHits ascending.</summary>
   public IItem<IEnumerable<MethodHitSummaryRow>> MethodHitSummary =>
-    CreateItem(() =>
+    Declare(
       Item.Of<IEnumerable<MethodHitSummaryRow>>("MethodHitSummary")
-        .Csv()
-        .AtPath($"{_basePath}/_03_Primary/Datasets/method_hit_summary.csv")
-        .Build()
+        .Bind(b => b.Csv().AtPath("_03_Primary/Datasets/method_hit_summary.csv"))
     );
 
   /// <summary>Method-name-only summary with overloads collapsed.</summary>
   public IItem<IEnumerable<MethodHitSummaryRow>> MethodNameSummary =>
-    CreateItem(() =>
+    Declare(
       Item.Of<IEnumerable<MethodHitSummaryRow>>("MethodNameSummary")
-        .Csv()
-        .AtPath($"{_basePath}/_03_Primary/Datasets/method_name_summary.csv")
-        .Build()
+        .Bind(b => b.Csv().AtPath("_03_Primary/Datasets/method_name_summary.csv"))
     );
 }

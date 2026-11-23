@@ -9,8 +9,6 @@ namespace SpaceflightsPython.Data;
 public partial class Catalog
 {
   public IItem<LinearRegressionModel> Regressor =>
-    CreateItem(() => Item.Of<LinearRegressionModel>("Regressor")
-      .Json()
-      .AtPath($"{_basePath}/_06_Models/Datasets/regressor.json")
-      .Build());
+    Declare(Item.Of<LinearRegressionModel>("Regressor")
+      .Bind(b => b.Json().AtPath("_06_Models/Datasets/regressor.json")));
 }

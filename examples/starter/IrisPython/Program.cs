@@ -65,9 +65,10 @@ public class Program
     services.AddFlowthru(flowthru =>
     {
       flowthru.UseConfiguration(configuration);
-      flowthru.RegisterCatalog(sp => new Catalog(
-        Path.Combine(basePath, "Data"),
-        sp.GetRequiredService<IConfiguration>()));
+      // Relative paths in the Catalog's .Bind(…) declarations resolve against
+      // this data root.
+      flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
+      flowthru.RegisterCatalog<Catalog>();
 
       flowthru.ConfigureMetadata(meta =>
       {

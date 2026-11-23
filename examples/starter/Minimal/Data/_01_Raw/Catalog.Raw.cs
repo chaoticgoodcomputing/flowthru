@@ -9,8 +9,6 @@ public partial class Catalog
   /// Raw name data imported from CSV file.
   /// </summary>
   public IItem<IEnumerable<NameSchema>> Names =>
-    CreateItem(() => Item.Of<IEnumerable<NameSchema>>("Names")
-      .Csv()
-      .AtPath($"{_basePath}/Data/_01_Raw/Datasets/names.csv")
-      .Build());
+    Declare(Item.Of<IEnumerable<NameSchema>>("Names")
+      .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/names.csv")));
 }

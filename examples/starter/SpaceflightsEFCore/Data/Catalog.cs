@@ -1,6 +1,5 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Catalog.Configuration;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using SpaceflightsEFCore.Flows.DataScience.Steps;
 using SpaceflightsEFCore.Flows.Reporting.Steps;
@@ -13,28 +12,22 @@ namespace SpaceflightsEFCore.Data;
 /// </summary>
 public partial class Catalog : CatalogAbstract
 {
-  private readonly string _basePath;
-  private readonly IDbContextFactory<SpaceflightsDbContext> _contextFactory;
   private readonly IConfiguration _configuration;
 
   /// <summary>
-  /// Initializes a new instance of the <see cref="Catalog"/> class.
+  /// Initializes a new instance of the <see cref="Catalog"/> class. Table
+  /// items bind with <c>b.Using&lt;SpaceflightsDbContext&gt;()</c>, which
+  /// resolves the context factory registered in <c>Program.cs</c>, so the
+  /// catalog doesn't take one.
   /// </summary>
-  /// <param name="basePath">The base path for data storage.</param>
-  /// <param name="contextFactory">Factory that creates fresh <see cref="SpaceflightsDbContext"/> instances per operation.</param>
   /// <param name="configuration">
   /// The host's <see cref="IConfiguration"/>, sourced from <c>appsettings.json</c>.
   /// Option records are bound from the <c>Flowthru:Flows:*</c> sections via
   /// <see cref="ConfigurationItem{T}"/> so a change in the file invalidates the
   /// affected downstream cache automatically.
   /// </param>
-  public Catalog(
-    string basePath,
-    IDbContextFactory<SpaceflightsDbContext> contextFactory,
-    IConfiguration configuration)
+  public Catalog(IConfiguration configuration)
   {
-    _basePath = basePath;
-    _contextFactory = contextFactory;
     _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
   }
 

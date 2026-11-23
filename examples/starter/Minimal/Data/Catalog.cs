@@ -5,16 +5,9 @@ namespace Minimal.Data;
 /// <summary>
 /// Data catalog providing access to all datasets in the pipeline.
 /// </summary>
-public partial class Catalog : CatalogAbstract
-{
-  private readonly string _basePath;
-
-  /// <summary>
-  /// Initializes a new instance of the <see cref="Catalog"/> class.
-  /// </summary>
-  /// <param name="basePath">The base path for data storage.</param>
-  public Catalog(string basePath)
-  {
-    _basePath = basePath;
-  }
-}
+/// <remarks>
+/// Each item says where it's stored with <c>.Bind(b =&gt; …)</c>. Relative
+/// paths resolve against the data root registered in <c>Program.cs</c> with
+/// <c>UseDataRoot(…)</c>, so the catalog takes no constructor arguments.
+/// </remarks>
+public partial class Catalog : CatalogAbstract { }

@@ -7,12 +7,10 @@ namespace FlowthruCoverage.Data;
 
 public partial class Catalog : CatalogAbstract
 {
-  private readonly string _basePath;
   private readonly IConfiguration _configuration;
 
-  public Catalog(string basePath, IConfiguration configuration)
+  public Catalog(IConfiguration configuration)
   {
-    _basePath = basePath;
     _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
   }
 
@@ -22,10 +20,14 @@ public partial class Catalog : CatalogAbstract
   /// Changing the threshold in <c>appsettings.json</c> invalidates the
   /// BuildUnitCoverageReport step's cached output automatically.
   /// </summary>
+  // Configuration-backed items have no `.Bind(b => …)` form yet, so this one
+  // still uses CreateItem and the FromConfiguration builder.
   public IItem<BuildUnitCoverageReportStep.Options> UnitCoverageReportOptions =>
-    CreateItem(() =>
-      Item.Of<BuildUnitCoverageReportStep.Options>("UnitCoverageReportOptions")
-        .FromConfiguration(_configuration)
-        .AtSection("Flowthru:Flows:Reporting:UnitCoverageReportOptions")
-        .Build());
+    CreateItem(
+      () =>
+        Item.Of<BuildUnitCoverageReportStep.Options>("UnitCoverageReportOptions")
+          .FromConfiguration(_configuration)
+          .AtSection("Flowthru:Flows:Reporting:UnitCoverageReportOptions")
+          .Build()
+    );
 }

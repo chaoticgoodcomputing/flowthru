@@ -1,11 +1,8 @@
 using Flowthru.Data.Catalog;
 using SpaceflightsHybridCatalog.Data._05_ModelInput.Schemas;
-
 using static SpaceflightsHybridCatalog.Data.Deployment;
 
 namespace SpaceflightsHybridCatalog.Data;
-
-// PROTOTYPE — does not compile. See /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
 
 /// <summary>
 /// Model input layer: in-memory in Development, SQLite tables in Staging and
@@ -14,18 +11,28 @@ namespace SpaceflightsHybridCatalog.Data;
 public partial class Catalog
 {
   public IItem<IEnumerable<TrainingData>> TrainSplit =>
-    Declare(Item.Of<IEnumerable<TrainingData>>("XTrain")
-      .Bind((env, b) => env switch
-      {
-        Development => b.Memory(),
-        Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreTable(),
-      }));
+    Declare(
+      Item.Of<IEnumerable<TrainingData>>("XTrain")
+        .Bind(
+          (env, b) =>
+            env switch
+            {
+              Development => b.Memory(),
+              Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreTable(),
+            }
+        )
+    );
 
   public IItem<IEnumerable<TestData>> TestSplit =>
-    Declare(Item.Of<IEnumerable<TestData>>("XTest")
-      .Bind((env, b) => env switch
-      {
-        Development => b.Memory(),
-        Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreTable(),
-      }));
+    Declare(
+      Item.Of<IEnumerable<TestData>>("XTest")
+        .Bind(
+          (env, b) =>
+            env switch
+            {
+              Development => b.Memory(),
+              Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreTable(),
+            }
+        )
+    );
 }

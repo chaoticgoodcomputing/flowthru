@@ -9,6 +9,10 @@ namespace RetailDataMultipipeline.Data;
 /// receive distinct qualified identifiers in DAG metadata
 /// (e.g., <c>UnitedKingdomShardCatalog.WeeklyDtu</c>).
 /// </summary>
+/// <remarks>
+/// Shards are constructed in <c>Program.cs</c> rather than resolved from DI,
+/// so they don't see the host's data root; their paths stay absolute.
+/// </remarks>
 public class CountryShardCatalog : CatalogAbstract
 {
   private readonly string _basePath;
@@ -23,10 +27,13 @@ public class CountryShardCatalog : CatalogAbstract
   }
 
   public IItem<IEnumerable<WeeklyDtuSchema>> WeeklyDtu =>
-    CreateItem(() => Item.Of<IEnumerable<WeeklyDtuSchema>>($"WeeklyDtu_{Slugify(Country)}")
-      .Parquet()
-      .AtPath($"{_basePath}/_03_Primary/Datasets/weekly_dtu_{Slugify(Country)}.parquet")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<WeeklyDtuSchema>>($"WeeklyDtu_{Slugify(Country)}")
+        .Bind(b =>
+          b.Parquet()
+            .AtPath($"{_basePath}/_03_Primary/Datasets/weekly_dtu_{Slugify(Country)}.parquet")
+        )
+    );
 
   private static string ToPascalCase(string country) =>
     string.Concat(

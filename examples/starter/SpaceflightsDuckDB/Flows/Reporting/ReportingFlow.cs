@@ -70,7 +70,7 @@ public static class ReportingFlow
     [Test]
     public async Task TransformSqlAgreesWithDeclaredSchemas()
     {
-      var flow = Create(new Catalog("Data"), new InProcessDuckDbEngine(), NullLogger.Instance);
+      var flow = Create(new Catalog(), new InProcessDuckDbEngine(), NullLogger.Instance);
 
       var result = await flow.ValidateDuckDbTransforms();
 

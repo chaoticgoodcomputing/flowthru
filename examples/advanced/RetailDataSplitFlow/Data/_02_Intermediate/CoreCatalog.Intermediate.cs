@@ -6,8 +6,8 @@ namespace RetailDataMultipipeline.Data;
 public partial class CoreCatalog
 {
   public IItem<IEnumerable<RetailTransactionIntermediateSchema>> AllRetailTransactions =>
-    CreateItem(() => Item.Of<IEnumerable<RetailTransactionIntermediateSchema>>("AllRetailTransactions")
-      .Parquet()
-      .AtPath($"{_basePath}/_02_Intermediate/Datasets/all_retail_transactions.parquet")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<RetailTransactionIntermediateSchema>>("AllRetailTransactions")
+        .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/all_retail_transactions.parquet"))
+    );
 }

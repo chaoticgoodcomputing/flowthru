@@ -2,8 +2,6 @@ using Flowthru.Data.Catalog;
 
 namespace SpaceflightsHybridCatalog.Data;
 
-// PROTOTYPE — does not compile. See /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
-//
 // The closed set of environments this catalog can run in. Every item whose
 // binding differs between environments switches over `Deployment`, and the
 // build checks that each switch handles every case. Adding a case makes each
@@ -12,12 +10,12 @@ namespace SpaceflightsHybridCatalog.Data;
 // This is the net10 shape: an abstract record with a private constructor and
 // nested sealed cases. Two analyzers make it behave like a C# union:
 //   - FT0001 (widened to user environment types) reports a missing case as an
-//     error, even if the switch has a `_` arm.
-//   - A DiagnosticSuppressor removes CS8509 ("not exhaustive") from switches
-//     that handle every case. Without it, C# warns on every complete switch,
-//     because it can't know the record hierarchy is closed.
-// Both were verified in the compile spike (see PROTOTYPE.md). When the repo
-// moves to .NET 11, this becomes
+//     error, even if the switch ends in `_ => throw …`.
+//   - A DiagnosticSuppressor (FTS0001) removes CS8509 ("not exhaustive") from
+//     switches that handle every case. Without it, C# warns on every complete
+//     switch, because it can't know the record hierarchy is closed.
+// Both ship with Flowthru's analyzers. When the repo moves to .NET 11, this
+// becomes
 //   public union Deployment(Development, Staging, Production);
 // and the analyzers retire.
 //
@@ -35,7 +33,7 @@ namespace SpaceflightsHybridCatalog.Data;
 //
 // The case type's name is the environment name: `--env Staging` (or
 // DOTNET_ENVIRONMENT=Staging) selects `Staging`. A name that matches no case
-// fails hermetic pre-flight.
+// fails at startup, listing the valid names.
 //
 // IClosedEnvironment marks it as an environment type: only anchors over one
 // offer the two-argument Bind, so a single-environment catalog can't call it.

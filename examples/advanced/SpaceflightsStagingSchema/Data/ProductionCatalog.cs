@@ -33,37 +33,42 @@ namespace SpaceflightsStagingSchema.Data;
 /// </remarks>
 public partial class ProductionCatalog : CatalogAbstract
 {
-  private readonly IDbContextFactory<ProductionDbContext> _contextFactory;
-  private readonly string _basePath;
   private readonly IConfiguration _configuration;
 
   public ProductionCatalog(
     IDbContextFactory<ProductionDbContext> contextFactory,
-    string basePath,
     IConfiguration configuration
   )
   {
-    _contextFactory = contextFactory;
-    _basePath = basePath;
     _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
 
+    // The EFCore items take their context from DI (b.Using<ProductionDbContext>());
+    // the factory is only needed here to create the production tables.
     using var ctx = contextFactory.CreateDbContext();
     ctx.Database.EnsureCreated();
   }
 
   /// <summary>Train/test split options sourced from <c>Flowthru:Flows:DataScience:ModelOptions</c>.</summary>
+  // Configuration-backed items have no `.Bind(b => …)` form yet, so this one
+  // still uses CreateItem and the FromConfiguration builder.
   public IItem<SplitDataStep.ModelOptions> ModelOptions =>
-    CreateItem(() =>
-      Item.Of<SplitDataStep.ModelOptions>("ModelOptions")
-        .FromConfiguration(_configuration)
-        .AtSection("Flowthru:Flows:DataScience:ModelOptions")
-        .Build());
+    CreateItem(
+      () =>
+        Item.Of<SplitDataStep.ModelOptions>("ModelOptions")
+          .FromConfiguration(_configuration)
+          .AtSection("Flowthru:Flows:DataScience:ModelOptions")
+          .Build()
+    );
 
   /// <summary>Confusion-matrix options sourced from <c>Flowthru:Flows:Reporting:ConfusionMatrixOptions</c>.</summary>
+  // Configuration-backed items have no `.Bind(b => …)` form yet, so this one
+  // still uses CreateItem and the FromConfiguration builder.
   public IItem<CreateConfusionMatrixStep.Options> ConfusionMatrixOptions =>
-    CreateItem(() =>
-      Item.Of<CreateConfusionMatrixStep.Options>("ConfusionMatrixOptions")
-        .FromConfiguration(_configuration)
-        .AtSection("Flowthru:Flows:Reporting:ConfusionMatrixOptions")
-        .Build());
+    CreateItem(
+      () =>
+        Item.Of<CreateConfusionMatrixStep.Options>("ConfusionMatrixOptions")
+          .FromConfiguration(_configuration)
+          .AtSection("Flowthru:Flows:Reporting:ConfusionMatrixOptions")
+          .Build()
+    );
 }

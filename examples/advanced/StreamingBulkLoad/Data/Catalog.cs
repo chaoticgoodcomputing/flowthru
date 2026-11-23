@@ -9,11 +9,13 @@ namespace StreamingBulkLoad.Data;
 /// (the memory-sample CSV, its comparison summary, and the Markdown report).
 /// </summary>
 /// <remarks>
-/// The catalog owns the EF Core <see cref="DbContextOptions{TContext}"/> so every
-/// context — the eager item's, the streaming sink's, and the harness's
-/// clear/count contexts — targets the same SQLite file. It exposes
-/// <see cref="NewContext"/> for the factory-per-operation pattern rather than a
-/// shared instance.
+/// Every context — the eager item's, the streaming sink's, and the harness's
+/// clear/count contexts — comes from the one <see cref="IDbContextFactory{TContext}"/>
+/// registered in <c>Program.cs</c>, so they all target the same SQLite file. The
+/// eager item takes it from DI through <c>b.Using&lt;TransactionsDbContext&gt;()</c>;
+/// <see cref="NewContext"/> exposes it for the factory-per-operation pattern rather
+/// than a shared instance. Relative paths resolve against the data root that
+/// <c>Program.cs</c> registers with <c>UseDataRoot</c>.
 /// </remarks>
 public partial class Catalog : CatalogAbstract
 {
@@ -28,17 +30,13 @@ public partial class Catalog : CatalogAbstract
   /// <summary>Rows per bulk-insert batch — the write-side batch for both variants.</summary>
   public const int BulkBatchSize = 4_000;
 
-  private readonly string _basePath;
-  private readonly DbContextOptions<TransactionsDbContext> _dbOptions;
+  private readonly IDbContextFactory<TransactionsDbContext> _contextFactory;
 
-  public Catalog(string basePath, string dbPath)
+  public Catalog(IDbContextFactory<TransactionsDbContext> contextFactory)
   {
-    _basePath = basePath ?? throw new ArgumentNullException(nameof(basePath));
-    _dbOptions = new DbContextOptionsBuilder<TransactionsDbContext>()
-      .UseSqlite($"Data Source={dbPath}")
-      .Options;
+    _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
   }
 
   /// <summary>A fresh context over the shared SQLite file — one per Load/Save/clear operation.</summary>
-  public TransactionsDbContext NewContext() => new(_dbOptions);
+  public TransactionsDbContext NewContext() => _contextFactory.CreateDbContext();
 }

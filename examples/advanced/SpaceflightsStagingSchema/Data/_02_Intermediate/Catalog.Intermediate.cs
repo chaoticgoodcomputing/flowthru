@@ -12,34 +12,43 @@ public partial class StagingCatalog
   /// promoted to production with FK enforcement.
   /// </summary>
   public IItem<IEnumerable<PreprocessedCompanySchema>> Companies =>
-    CreateItem(() => Item.Of<IEnumerable<PreprocessedCompanySchema>>("StagingCompanies")
-      .EFCoreQuery<PreprocessedCompanySchema, StagingDbContext>()
-      .WithContextFactory(_contextFactory)
-      .WithSave(BulkSave.Insert<PreprocessedCompanySchema, StagingDbContext>())
-      .WithScope(DbScope.Explicit(SharedScope))
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<PreprocessedCompanySchema>>("StagingCompanies")
+        .Bind(b =>
+          b.Using<StagingDbContext>()
+            .EFCoreQuery()
+            .WithSave(BulkSave.Insert<PreprocessedCompanySchema, StagingDbContext>())
+            .WithScope(DbScope.Explicit(SharedScope))
+        )
+    );
 
   /// <summary>
   /// Preprocessed shuttle data, written to staging by DataProcessing.
   /// Promoted under FK constraint <c>Shuttles.CompanyId → Companies.Id</c>.
   /// </summary>
   public IItem<IEnumerable<PreprocessedShuttleSchema>> Shuttles =>
-    CreateItem(() => Item.Of<IEnumerable<PreprocessedShuttleSchema>>("StagingShuttles")
-      .EFCoreQuery<PreprocessedShuttleSchema, StagingDbContext>()
-      .WithContextFactory(_contextFactory)
-      .WithSave(BulkSave.Insert<PreprocessedShuttleSchema, StagingDbContext>())
-      .WithScope(DbScope.Explicit(SharedScope))
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<PreprocessedShuttleSchema>>("StagingShuttles")
+        .Bind(b =>
+          b.Using<StagingDbContext>()
+            .EFCoreQuery()
+            .WithSave(BulkSave.Insert<PreprocessedShuttleSchema, StagingDbContext>())
+            .WithScope(DbScope.Explicit(SharedScope))
+        )
+    );
 
   /// <summary>
   /// Preprocessed review data, written to staging by DataProcessing.
   /// Promoted under FK constraint <c>Reviews.ShuttleId → Shuttles.Id</c>.
   /// </summary>
   public IItem<IEnumerable<PreprocessedReviewSchema>> Reviews =>
-    CreateItem(() => Item.Of<IEnumerable<PreprocessedReviewSchema>>("StagingReviews")
-      .EFCoreQuery<PreprocessedReviewSchema, StagingDbContext>()
-      .WithContextFactory(_contextFactory)
-      .WithSave(BulkSave.Insert<PreprocessedReviewSchema, StagingDbContext>())
-      .WithScope(DbScope.Explicit(SharedScope))
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<PreprocessedReviewSchema>>("StagingReviews")
+        .Bind(b =>
+          b.Using<StagingDbContext>()
+            .EFCoreQuery()
+            .WithSave(BulkSave.Insert<PreprocessedReviewSchema, StagingDbContext>())
+            .WithScope(DbScope.Explicit(SharedScope))
+        )
+    );
 }

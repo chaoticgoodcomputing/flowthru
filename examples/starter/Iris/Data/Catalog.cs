@@ -12,22 +12,19 @@ namespace Iris.Data;
 /// </summary>
 public partial class Catalog : CatalogAbstract
 {
-  private readonly string _basePath;
   private readonly IConfiguration _configuration;
 
   /// <summary>
   /// Initializes a new instance of the <see cref="Catalog"/> class.
   /// </summary>
-  /// <param name="basePath">The base path for data storage.</param>
   /// <param name="configuration">
   /// The host's <see cref="IConfiguration"/>, sourced from <c>appsettings.json</c>.
   /// Option records are bound from the <c>Flowthru:Flows:*</c> sections via
   /// <see cref="ConfigurationItem{T}"/> so a change in the file invalidates the
   /// affected downstream cache automatically.
   /// </param>
-  public Catalog(string basePath, IConfiguration configuration)
+  public Catalog(IConfiguration configuration)
   {
-    _basePath = basePath;
     _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
   }
 
