@@ -44,4 +44,10 @@ public interface ICheckedItem
   /// <paramref name="timings"/>.
   /// </summary>
   ItemReport SkipChecksAt(CheckAt timings, string detail) => SkipChecks(detail);
+
+  /// <summary>
+  /// Each declared check's row of the checks × timings matrix (ADR 0013), for
+  /// this item in the selected environment, given whether the flows write it.
+  /// </summary>
+  IReadOnlyList<CheckTimingRow> ResolveTimings(bool writtenByRun) => [];
 }

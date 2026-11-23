@@ -137,6 +137,27 @@ public sealed class Item<T> : IItem<T>, ICheckedItem, IHasResourceChecks, IHasBi
       });
 
   /// <inheritdoc/>
+  public IReadOnlyList<CheckTimingRow> ResolveTimings(bool writtenByRun)
+  {
+    var role = CheckTimings.RoleOf(
+      BindingTraits,
+      writtenByRun,
+      configuration: StorageKind == CheckTimings.ConfigurationStorageKind
+    );
+    return Checks
+      .Select(c => new CheckTimingRow(
+        Label,
+        c.Label,
+        c.Kind,
+        c.At,
+        role,
+        CheckTimings.Possible(c.Kind, role),
+        CheckTimings.Resolve(c.Kind, c.At, role, BindingTraits)
+      ))
+      .ToArray();
+  }
+
+  /// <inheritdoc/>
   public bool HasChecksAt(CheckAt timings) => ChecksAt(timings, RoleWhen(writing: false));
 
   /// <inheritdoc/>

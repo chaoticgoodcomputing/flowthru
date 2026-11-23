@@ -957,6 +957,19 @@ public sealed class FlowthruService : IFlowthruService
   /// registrations and short-circuit the dependency analysis (a duplicate
   /// label makes the analyzer's output unreliable).
   /// </remarks>
+  /// <inheritdoc/>
+  public IReadOnlyList<Flowthru.Data.Quality.CheckTimingRow> ResolveCheckTimings() =>
+    _merged.Value switch
+    {
+      Validated<PreFlightError, MergedFlow>.Valid valid =>
+        Flowthru.Data.Quality.CheckMatrix.Of(valid.Value.Flow),
+      Validated<PreFlightError, MergedFlow>.Invalid invalid => throw new InvalidOperationException(
+        "The registered flows don't merge into one DAG: "
+          + string.Join("; ", invalid.Errors.Select(e => e.Message))
+      ),
+      _ => throw new InvalidOperationException("Unreachable: Validated is a closed sum"),
+    };
+
   private Validated<PreFlightError, MergedFlow> BuildMergedFlow()
   {
     var allSteps = new List<IStepNode>();

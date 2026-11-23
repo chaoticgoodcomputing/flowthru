@@ -218,6 +218,9 @@ internal sealed class InspectionCappedItem<T> : IItem<T>, ICheckedItem, IHasReso
       ? checkedItem.SkipChecks(detail)
       : new ItemReport(Label, []);
 
+  public IReadOnlyList<CheckTimingRow> ResolveTimings(bool writtenByRun) =>
+    _inner is ICheckedItem checkedItem ? checkedItem.ResolveTimings(writtenByRun) : [];
+
   public bool HasChecksAt(CheckAt timings) =>
     _inner is ICheckedItem checkedItem && checkedItem.HasChecksAt(timings);
 
