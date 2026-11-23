@@ -16,6 +16,11 @@ public static class BinaryExtensions
   /// <see cref="BinaryBuilder.Build"/>.
   /// </summary>
   public static BinaryBuilder Binary(this ItemAnchor<byte[]> anchor) => new(anchor.Label);
+
+  /// <summary>
+  /// Bind the item to a binary file: <c>.Bind(b =&gt; b.Binary().AtPath(…))</c>.
+  /// </summary>
+  public static BinaryBinding Binary(this BindingBuilder<byte[]> builder) => new();
 }
 
 /// <summary>Tier-1 builder for a binary-file catalog item (single file or, via lift, directory).</summary>

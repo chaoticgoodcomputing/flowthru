@@ -17,6 +17,12 @@ public static class ParquetExtensions
   public static ParquetBuilder<TRow> Parquet<TRow>(this ItemAnchor<IEnumerable<TRow>> anchor)
     where TRow : notnull, IFlatSchema, IBinarySerializable =>
     new(anchor.Label);
+
+  /// <summary>
+  /// Bind the item to a Parquet file: <c>.Bind(b =&gt; b.Parquet().AtPath(…))</c>.
+  /// </summary>
+  public static ParquetBinding<TRow> Parquet<TRow>(this BindingBuilder<IEnumerable<TRow>> builder)
+    where TRow : notnull, IFlatSchema, IBinarySerializable => new();
 }
 
 /// <summary>Tier-1 builder for a Parquet catalog item (single file or, via lift, directory).</summary>

@@ -18,6 +18,11 @@ public static class TextExtensions
   /// <see cref="TextBuilder.Build"/>.
   /// </summary>
   public static TextBuilder Text(this ItemAnchor<string> anchor) => new(anchor.Label);
+
+  /// <summary>
+  /// Bind the item to a plain-text file: <c>.Bind(b =&gt; b.Text().AtPath(…))</c>.
+  /// </summary>
+  public static TextBinding Text(this BindingBuilder<string> builder) => new();
 }
 
 /// <summary>Tier-1 builder for a text-file catalog item (single file or, via lift, directory).</summary>
