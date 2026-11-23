@@ -16,14 +16,11 @@ public partial class Catalog
 {
   private static readonly Regex Percent = new(@"^\d{1,3}%$", RegexOptions.Compiled);
 
-#if FLOWTHRU_PROTOTYPE_ILLUSTRATION
-  // Target shape. Not yet available: check timings (`at:`,
-  // `.Checks(at:, group:)`; ticket 14).
   /// <summary>Raw company records.</summary>
   /// <remarks>
   /// Shows explicit check timings. Each check runs at a set of timings
   /// (<c>CheckAt</c> flags). Checks that share a set can be grouped with
-  /// <c>.Checks(at, …)</c>, so each check is still written once. Checks without
+  /// <c>.CheckGroup(at, …)</c>, so each check is still written once. Checks without
   /// <c>at:</c> are <c>Auto</c> (see Reviews and Shuttles below).
   /// </remarks>
   public IItem<IEnumerable<CompanySchema>> Companies =>
@@ -48,7 +45,7 @@ public partial class Catalog
       // (a sample can show duplicates exist, never that none do). These two
       // share a timing set, so they're grouped. OnDemand also lets
       // `flowthru check --env …` audit the upstream file between runs.
-      .Checks(at: CheckAt.PreFlightFull | CheckAt.BeforeRead | CheckAt.OnDemand, group: g => g
+      .CheckGroup(at: CheckAt.PreFlightFull | CheckAt.BeforeRead | CheckAt.OnDemand, group: g => g
         .Check(condition: r => r.DuplicateValues(c => c.Id).MustBe(0), label: "ids should be unique")
 
         // Upstream has two blank iata_approved values in ~10k rows, and the
@@ -59,20 +56,6 @@ public partial class Catalog
             .MustBeLessOrEqualTo(0.1, unit: CheckUnit.Percent),
           label: "iata flag should almost always be present"))
       .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
-#else
-  // What compiles today: the same checks, each at its Auto timing.
-  /// <summary>Raw company records.</summary>
-  public IItem<IEnumerable<CompanySchema>> Companies =>
-    Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
-      .CheckEach(condition: c => c.CompanyRating.Length == 0 || Percent.IsMatch(c.CompanyRating),
-        label: "rating should be a percentage or blank")
-      .Check(condition: r => r.DuplicateValues(c => c.Id).MustBe(0), label: "ids should be unique")
-      .Check(
-        condition: r => r.InvalidValues(c => c.IataApproved, validValues: ["t", "f"])
-          .MustBeLessOrEqualTo(0.1, unit: CheckUnit.Percent),
-        label: "iata flag should almost always be present")
-      .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
-#endif
 
   // Reviews and Shuttles leave timing to Auto. For an item no flow writes,
   // Auto means pre-flight (sample for row checks, full for dataset checks)
