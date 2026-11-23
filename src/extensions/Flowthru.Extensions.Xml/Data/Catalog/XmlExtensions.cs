@@ -17,6 +17,12 @@ public static class XmlExtensions
   public static XmlBuilder<T> Xml<T>(this ItemAnchor<T> anchor)
     where T : notnull, IStructuredSerializable =>
     new(anchor.Label);
+
+  /// <summary>
+  /// Bind the item to an XML document: <c>.Bind(b =&gt; b.Xml().AtPath(…))</c>.
+  /// </summary>
+  public static XmlBinding<T> Xml<T>(this BindingBuilder<T> builder)
+    where T : notnull, IStructuredSerializable => new();
 }
 
 /// <summary>Tier-1 builder for an XML catalog item (single document or, via lift, directory).</summary>
