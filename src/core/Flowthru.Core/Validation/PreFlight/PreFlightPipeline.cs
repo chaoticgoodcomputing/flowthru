@@ -108,7 +108,7 @@ public static class PreFlightPipeline
 
       // Layer 0 (hermetic — runs at every scope) — C# service-dependency DI
       // registration presence. Walk every step's ServiceDependencies, filter
-      // to the C# variants (CSharp / ObservationOnly carry a ServiceType),
+      // to the C# variants (CSharp / CacheNeutral carry a ServiceType),
       // dedupe by type, and check the type is registered in DI without
       // resolving it (IServiceProviderIsService.IsService is registration-
       // only — no factory runs, no I/O). Catches "StepX injects IFoo but
@@ -124,7 +124,7 @@ public static class PreFlightPipeline
             var serviceType = dependency switch
             {
               ServiceDependency.CSharp cs => cs.ServiceType,
-              ServiceDependency.ObservationOnly oo => oo.ServiceType,
+              ServiceDependency.CacheNeutral cn => cn.ServiceType,
               _ => null,
             };
             if (serviceType is null) continue;

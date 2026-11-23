@@ -177,7 +177,7 @@ internal sealed record ServiceProjection
   public required bool? Cacheable { get; init; }
 
   /// <summary>
-  /// True for an observation-only surface (e.g. ILogger) — it can't change
+  /// True for a cache-neutral surface (e.g. ILogger) — it can't change
   /// outputs or gate concurrency. The Mermaid diagram filters these out;
   /// JSON consumers can do the same.
   /// </summary>
@@ -200,7 +200,7 @@ internal sealed record ServiceProjection
     WriteCapacity = usage.WriteCapacity,
     ReadCapacity = usage.ReadCapacity,
     Cacheable = usage.Cacheable,
-    Observation = usage.IsObservationOnly,
+    Observation = usage.IsCacheNeutral,
     Serializes = usage.Serializes,
     UsedBy = usage.UsedBy
       .Select(m => new ServiceMemberProjection { Step = m.StepLabel, Op = m.Op.ToString() })

@@ -865,11 +865,11 @@ internal static class MermaidDiagramRenderer
   /// </summary>
   private static string AppendServices(string baseLabel, IReadOnlyList<ServiceDependency> deps)
   {
-    // Observation-only surfaces (e.g. ILogger) are diagram noise — they
+    // Cache-neutral surfaces (e.g. ILogger) are diagram noise — they
     // can't change outputs or gate concurrency. Exclude them from the
     // inline compartment (and the legend, below) so the diagram shows only
     // meaningful data / conflict services.
-    var shown = deps.Where(d => d is not ServiceDependency.ObservationOnly).ToList();
+    var shown = deps.Where(d => d is not ServiceDependency.CacheNeutral).ToList();
     return shown.Count > 0
       ? baseLabel + "<br>──<br>" + string.Join("<br>", shown.Select(d => d.DisplayName))
       : baseLabel;
@@ -885,10 +885,10 @@ internal static class MermaidDiagramRenderer
   private static void RenderServiceLegend(
     StringBuilder sb, IReadOnlyList<ServiceUsage> services, Theme theme)
   {
-    // Observation-only surfaces (e.g. ILogger) are excluded — see
+    // Cache-neutral surfaces (e.g. ILogger) are excluded — see
     // AppendServices. They never appear inline, so the legend mustn't list
     // them either.
-    var shown = services.Where(s => !s.IsObservationOnly).ToList();
+    var shown = services.Where(s => !s.IsCacheNeutral).ToList();
     if (shown.Count == 0) return;
 
     sb.AppendLine("    %% Service legend");

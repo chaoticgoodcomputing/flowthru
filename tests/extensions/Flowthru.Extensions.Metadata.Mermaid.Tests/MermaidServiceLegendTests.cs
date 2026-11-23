@@ -75,16 +75,16 @@ public class MermaidServiceLegendTests
   }
 
   [Test]
-  public void RenderDag_ObservationOnlyService_ExcludedFromInlineAndLegend()
+  public void RenderDag_CacheNeutralService_ExcludedFromInlineAndLegend()
   {
     var root = ItemFactory.Singleton.Memory<int>("obs-root");
     var output = ItemFactory.Singleton.Memory<int>("obs-out");
-    // Step uses a real service plus an observation-only one (the ILogger
+    // Step uses a real service plus a cache-neutral one (the ILogger
     // shape). Only the real service should show inline and in the legend.
     var step = new PythonishStep("transform", root, output, new ServiceDependency[]
     {
       ServiceDependency.Of<IExecutorMarker>(),
-      new ServiceDependency.ObservationOnly(typeof(ILoggerMarker)),
+      new ServiceDependency.CacheNeutral(typeof(ILoggerMarker)),
     });
 
     var flow = FlowBuilder.CreateFlow("obs-demo", b => b.Add(step));
@@ -99,7 +99,7 @@ public class MermaidServiceLegendTests
     {
       Assert.That(diagram, Does.Contain("IExecutorMarker"), "The real service still renders.");
       Assert.That(diagram, Does.Not.Contain("ILoggerMarker"),
-        "Observation-only services (loggers) are excluded from both the inline compartment and the legend.");
+        "Cache-neutral services (loggers) are excluded from both the inline compartment and the legend.");
     });
   }
 
