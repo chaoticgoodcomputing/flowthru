@@ -14,7 +14,7 @@ namespace Flowthru.Data.Catalog;
 /// directly.
 /// </summary>
 /// <typeparam name="T">The data type stored at this item.</typeparam>
-public sealed class Item<T> : IItem<T>, ICheckedItem, IHasResourceChecks
+public sealed class Item<T> : IItem<T>, ICheckedItem, IHasResourceChecks, IConstrainedItem
 {
   private readonly IStorageAdapter<T> _storage;
   private readonly ILogger _logger;
@@ -32,9 +32,11 @@ public sealed class Item<T> : IItem<T>, ICheckedItem, IHasResourceChecks
     ItemChecks<T> checks,
     ILogger? logger,
     IReadOnlyList<ResourceCheck>? resourceChecks = null,
-    IReadOnlyList<ServiceDependency>? bindingDependencies = null
+    IReadOnlyList<ServiceDependency>? bindingDependencies = null,
+    ItemConstraints? constraints = null
   )
   {
+    Constraints = constraints ?? ItemConstraints.Empty;
     ResourceChecks = resourceChecks ?? [];
     BindingDependencies = bindingDependencies ?? [];
     Label = label ?? throw new ArgumentNullException(nameof(label));
@@ -65,7 +67,26 @@ public sealed class Item<T> : IItem<T>, ICheckedItem, IHasResourceChecks
   public IReadOnlyList<ServiceDependency> BindingDependencies { get; }
 
   /// <inheritdoc/>
-  public FlowIO<T> Load() => _storage.Load();
+  public ItemConstraints Constraints { get; }
+
+  /// <inheritdoc/>
+  public StorageTraits BindingTraits => _storage.Traits;
+
+  /// <summary>
+  /// <c>true</c> unless the item's constraints forbid writing, so writes
+  /// that bypass <see cref="Save"/> (bulk import, a streaming sink) honor
+  /// them too.
+  /// </summary>
+  internal bool PermitsWrite => Constraints.IsEmpty || Constraints.Apply(_storage.Traits).CanWrite;
+
+  /// <inheritdoc/>
+  /// <remarks>Refused when the item's constraints forbid reading.</remarks>
+  public FlowIO<T> Load() =>
+    Constraints.IsEmpty || Constraints.Apply(_storage.Traits).CanRead
+      ? _storage.Load()
+      : FlowIO.Fail<T>(
+        new RuntimeError.ConstraintViolated(Label, "Load", nameof(StorageTraits.CanRead))
+      );
 
   /// <inheritdoc/>
   /// <remarks>
@@ -77,6 +98,10 @@ public sealed class Item<T> : IItem<T>, ICheckedItem, IHasResourceChecks
   /// </remarks>
   public FlowIO<FlowUnit> Save(T data)
   {
+    if (!PermitsWrite)
+      return FlowIO.Fail<FlowUnit>(
+        new RuntimeError.ConstraintViolated(Label, "Save", nameof(StorageTraits.CanWrite))
+      );
     if (!HasChecks)
       return _storage.Save(data);
     return FlowIO
@@ -179,7 +204,8 @@ public sealed class Item<T> : IItem<T>, ICheckedItem, IHasResourceChecks
   public ISupportsBulkExport? TryGetBulkExport() => _storage as ISupportsBulkExport;
 
   /// <inheritdoc/>
-  public ISupportsBulkImport? TryGetBulkImport() => _storage as ISupportsBulkImport;
+  public ISupportsBulkImport? TryGetBulkImport() =>
+    PermitsWrite ? _storage as ISupportsBulkImport : null;
 
   /// <inheritdoc/>
   public string? StorageKind =>

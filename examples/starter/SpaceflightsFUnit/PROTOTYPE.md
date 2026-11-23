@@ -5,7 +5,7 @@
 > code; declared checks on inputs run at `--validation-depth deep`. Surface that later tickets add
 > sits behind `#if FLOWTHRU_PROTOTYPE_ILLUSTRATION`, which no build defines: check timings
 > (`at:`, `CheckAt`, `.Checks(at:, group:)`),
-> `.Constrain` on the item anchor, FUnit item tests (`FUnitItemTests`, fixtures, `[Fails]`), and
+> FUnit item tests (`FUnitItemTests`, fixtures, `[Fails]`), and
 > configuration bindings (`b.FromConfiguration()`). Until a configuration binding exists, the
 > real `Catalog` binds its options records with the configuration item builder and takes
 > `IConfiguration` from DI.

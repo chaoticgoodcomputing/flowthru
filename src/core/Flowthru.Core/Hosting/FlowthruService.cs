@@ -914,6 +914,8 @@ public sealed class FlowthruService : IFlowthruService
           PreFlightError.SchemaDrift sd => $"preflight:input:{sd.ItemId}",
           PreFlightError.InspectionFailed iff => $"preflight:input:{iff.ItemId}",
           PreFlightError.CheckFailed cf => $"preflight:input:{cf.ItemId}:{cf.CheckId}",
+          PreFlightError.ConstraintUnsatisfied cu =>
+            $"preflight:constraint:{cu.ItemId}:{cu.Trait}",
           PreFlightError.DuplicateProducer dp => $"preflight:dag:{dp.ItemId}",
           PreFlightError.CircularDependency => $"preflight:dag:cycle[{i}]",
           PreFlightError.DuplicateLabel dl => $"preflight:dag:label:{dl.Scope}:{dl.Label}",
