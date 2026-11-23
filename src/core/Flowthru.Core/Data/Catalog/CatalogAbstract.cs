@@ -120,7 +120,9 @@ public abstract class CatalogAbstract
     return (IItem<T>)_propertyCache.GetOrAdd(propertyName, _ =>
     {
       using var _scope = StorageMediumResolver.PushAmbient(_resolver);
-      return factory();
+      var item = factory();
+      CatalogItemMetadata.AttachRegistered(GetType(), propertyName, item);
+      return item;
     });
   }
 
@@ -161,7 +163,12 @@ public abstract class CatalogAbstract
     where T : notnull
   {
     ArgumentNullException.ThrowIfNull(item);
-    return (IItem<T>)_propertyCache.GetOrAdd(propertyName, _ => Bind(item));
+    return (IItem<T>)_propertyCache.GetOrAdd(propertyName, _ =>
+    {
+      var bound = Bind(item);
+      CatalogItemMetadata.AttachRegistered(GetType(), propertyName, bound);
+      return bound;
+    });
   }
 
   /// <summary>

@@ -190,6 +190,78 @@ public class ColumnNewTypeGeneratorTests
     Assert.That(match.Source, Does.Contain("#nullable enable"));
   }
 
+  // ── Authoritative definitions (ADR-0016) ──────────────────────────────
+
+  [Test]
+  public void Definition_IsEmittedAsColumnDefinitionOnTheNewType()
+  {
+    var source = """
+      using Flowthru.Data.Schema;
+      namespace Sample;
+
+      [FlowthruSchema]
+      public partial record Company
+      {
+        [FlowthruColumn(typeof(string), Definition = "https://ontology.example/CompanyId")]
+        public CompanyId Id { get; init; } = default!;
+      }
+      """;
+
+    var emitted = EmitFirstSource(source);
+
+    Assert.That(emitted,
+      Does.Contain("[global::Flowthru.Data.Schema.ColumnDefinition(\"https://ontology.example/CompanyId\")]"));
+  }
+
+  [Test]
+  public void Definition_OnAnyUseOfTheNewType_AppliesToTheSingleEmission()
+  {
+    // The definition is written once, at one declaration site; other
+    // schemas reuse the NewType without repeating it.
+    var source = """
+      using Flowthru.Data.Schema;
+      namespace Sample;
+
+      [FlowthruSchema]
+      public partial record Company
+      {
+        [FlowthruColumn(typeof(string), Definition = "https://ontology.example/CompanyId")]
+        public CompanyId Id { get; init; } = default!;
+      }
+
+      [FlowthruSchema]
+      public partial record Review
+      {
+        [FlowthruColumn(typeof(string))]
+        public CompanyId CompanyId { get; init; } = default!;
+      }
+      """;
+
+    var result = RunGenerator(source);
+    var emissions = result.GeneratedSources.Where(g => g.HintName.Contains("CompanyId")).ToList();
+
+    Assert.That(emissions, Has.Count.EqualTo(1));
+    Assert.That(emissions[0].Source, Does.Contain("https://ontology.example/CompanyId"));
+  }
+
+  [Test]
+  public void NoDefinition_EmitsNoColumnDefinition()
+  {
+    var source = """
+      using Flowthru.Data.Schema;
+      namespace Sample;
+
+      [FlowthruSchema]
+      public partial record Company
+      {
+        [FlowthruColumn(typeof(string))]
+        public CompanyId Id { get; init; } = default!;
+      }
+      """;
+
+    Assert.That(EmitFirstSource(source), Does.Not.Contain("ColumnDefinition"));
+  }
+
   // ── helpers ───────────────────────────────────────────────────────────
 
   private static GeneratorRunResultPayload RunGenerator(string source) =>
