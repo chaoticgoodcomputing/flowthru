@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Flowthru.Data.Quality;
+using Flowthru.Data.Storage;
 
 namespace Flowthru.Data.Catalog;
 
@@ -73,13 +74,15 @@ public sealed class ItemAnchor<T, TEnv> : ItemAnchor<T>
     string label,
     IBinding<T>? binding = null,
     Func<TEnv, BindingBuilder<T>, IBinding<T>>? environmentBinding = null,
-    ItemChecks<T>? checks = null
+    ItemChecks<T>? checks = null,
+    ItemConstraints? constraints = null
   )
     : base(label)
   {
     Binding = binding;
     EnvironmentBinding = environmentBinding;
     Checks = checks ?? ItemChecks<T>.Empty;
+    Constraints = constraints ?? ItemConstraints.Empty;
   }
 
   /// <summary>
@@ -118,7 +121,28 @@ public sealed class ItemAnchor<T, TEnv> : ItemAnchor<T>
 
   /// <summary>A copy of this anchor with <paramref name="check"/> added.</summary>
   internal ItemAnchor<T, TEnv> WithCheck(ItemCheck<T> check) =>
-    new(Label, Binding, EnvironmentBinding, Checks.Add(check));
+    new(Label, Binding, EnvironmentBinding, Checks.Add(check), Constraints);
+
+  /// <summary>
+  /// The trait requirements declared with <see cref="Constrain"/> (ADR 0011).
+  /// They don't vary by environment.
+  /// </summary>
+  public ItemConstraints Constraints { get; }
+
+  /// <summary>
+  /// Require traits of the item's binding, e.g. read-only with
+  /// <c>.Constrain(t =&gt; t with { CanWrite = false })</c>. Hermetic
+  /// pre-flight checks the selected environment's binding against the
+  /// requirement, and the declared item refuses the operations it forbids.
+  /// </summary>
+  /// <param name="narrow">
+  /// Maps the binding's traits to the traits the item requires.
+  /// </param>
+  public ItemAnchor<T, TEnv> Constrain(Func<StorageTraits, StorageTraits> narrow)
+  {
+    ArgumentNullException.ThrowIfNull(narrow);
+    return new(Label, Binding, EnvironmentBinding, Checks, Constraints.Then(narrow));
+  }
 
   /// <summary>
   /// The per-environment binding declared with
@@ -181,9 +205,9 @@ public sealed class ItemAnchor<T, TEnv> : ItemAnchor<T>
       ?? throw new InvalidOperationException(
         $"Item '{Label}': the Bind delegate returned null; return a binding description."
       );
-    // Carry every piece of anchor state forward, or a check declared before
-    // .Bind would be dropped.
-    return new ItemAnchor<T, TEnv>(Label, binding, checks: Checks);
+    // Carry every piece of anchor state forward, or a check or constraint
+    // declared before .Bind would be dropped.
+    return new ItemAnchor<T, TEnv>(Label, binding, checks: Checks, constraints: Constraints);
   }
 }
 

@@ -224,7 +224,10 @@ public static class BulkTransferNegotiation
     where T : notnull
   {
     if (target is ISupportsStreamingSink<T> direct) return direct;
-    return (target as Item<IEnumerable<T>>)?.Storage as ISupportsStreamingSink<T>;
+    // The same holds for an anchor-level constraint (ADR 0011).
+    return target is Item<IEnumerable<T>> { PermitsWrite: true } item
+      ? item.Storage as ISupportsStreamingSink<T>
+      : null;
   }
 }
 

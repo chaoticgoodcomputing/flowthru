@@ -227,7 +227,8 @@ public abstract class CatalogAbstract
       item.Checks,
       context.Services?.GetService(typeof(ILogger)) as ILogger,
       binding.ResourceChecks,
-      binding.ServiceDependencies
+      binding.ServiceDependencies,
+      item.Constraints
     );
   }
 
