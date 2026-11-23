@@ -107,7 +107,10 @@ Flows register in the host's `AddFlowthru(...)` block; the entrypoint hands off 
 ```csharp
 services.AddFlowthru(flowthru =>
 {
-  flowthru.RegisterCatalog(_ => new Catalog(basePath));
+  // Relative paths in the Catalog's .Bind(…) declarations resolve against
+  // this data root.
+  flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
+  flowthru.RegisterCatalog<Catalog>();
   flowthru.ConfigureMetadata(meta =>
   {
     var metadataPath = Path.Combine(basePath, "Metadata");

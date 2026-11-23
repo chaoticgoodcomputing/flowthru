@@ -47,10 +47,8 @@ The project's own example:
 ```csharp
 /// <summary>Raw company data imported from external sources.</summary>
 public IItem<IEnumerable<CompanySchema>> Companies =>
-  CreateItem(() => Item.Of<IEnumerable<CompanySchema>>("Companies")
-    .Csv()
-    .AtPath($"{_basePath}/_01_Raw/Datasets/companies.csv")
-    .Build());
+  Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
+    .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
 ```
 _(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Data/_01_Raw/Catalog.Raw.cs))_
 <!-- flowthru:snippet:docs:catalog-raw-companies:end -->

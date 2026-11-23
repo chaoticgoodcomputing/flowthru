@@ -29,11 +29,8 @@ Declare an Excel-backed Item. Unlike the other formats, Excel **requires a sheet
 ```csharp
 /// <summary>Raw shuttle data imported from external sources (Excel).</summary>
 public IItem<IEnumerable<ShuttleSchema>> Shuttles =>
-  CreateItem(() => Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
-    .Excel()
-    .AtPath($"{_basePath}/_01_Raw/Datasets/shuttles.xlsx")
-    .WithSheet("Sheet1")
-    .Build());
+  Declare(Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
+    .Bind(b => b.Excel().AtPath("_01_Raw/Datasets/shuttles.xlsx").WithSheet("Sheet1")));
 ```
 _(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Data/_01_Raw/Catalog.Raw.cs))_
 <!-- flowthru:snippet:docs:item-excel:end -->
