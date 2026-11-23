@@ -7,37 +7,10 @@ namespace Flowthru.Data.Catalog;
 
 /// <summary>
 /// Base class for typed catalog declarations. Properties declared via
-/// <see cref="CreateItem{T}(Func{IItem{T}}, string)"/> are cached on
-/// first access so the DAG sees a single <see cref="IItem{T}"/> instance
-/// per property — object identity is what makes catalogs usable as DAG
-/// vertices.
+/// <see cref="Declare{T, TEnv}"/> are cached on first access so the DAG sees
+/// a single <see cref="IItem{T}"/> instance per property — object identity is
+/// what makes catalogs usable as DAG vertices.
 /// </summary>
-/// <remarks>
-/// <para>
-/// Per the §3.3 catalog API simplification, the typical authoring shape
-/// is the attribute-driven partial property:
-/// <code>
-/// [JsonItem("Datasets/iris.json")]
-/// public partial IItem&lt;IEnumerable&lt;IrisRawSchema&gt;&gt; IrisRaw { get; }
-/// </code>
-/// where the source generator emits the property body. Manual
-/// <c>CreateItem(() => …)</c> remains as the fallback for cases the
-/// attributes don't cover.
-/// </para>
-/// <para>
-/// <strong>Ambient resolver propagation.</strong> When a catalog is
-/// constructed with an <see cref="IStorageMediumResolver"/> (the DI
-/// container supplies one via the framework's hosting plumbing),
-/// <see cref="CreateItem{T}"/> pushes it onto
-/// <see cref="StorageMediumResolver.Current"/> for the duration of the
-/// factory call. Format builders (<c>JsonSingletonBuilder</c>,
-/// <c>JsonArrayBuilder</c>, <c>CsvBuilder</c>, etc.) consult that slot
-/// when no explicit <c>.WithResolver(...)</c> is supplied — the net
-/// effect is that <c>Item.Of&lt;T&gt;().Json().AtPath("https://…")</c>
-/// works without ceremony as soon as <c>UseHttp()</c> is registered on
-/// the host.
-/// </para>
-/// </remarks>
 public abstract class CatalogAbstract
 {
   private readonly ConcurrentDictionary<string, object> _propertyCache = new();
@@ -52,12 +25,10 @@ public abstract class CatalogAbstract
 
   /// <summary>
   /// Construct a catalog with an explicit
-  /// <see cref="IStorageMediumResolver"/>. Item factories invoked
-  /// through <see cref="CreateItem{T}"/> observe this resolver on the
-  /// ambient <see cref="StorageMediumResolver.Current"/> slot. When
-  /// <paramref name="resolver"/> is <c>null</c>, factories fall through
-  /// to the existing per-builder defaults
-  /// (<see cref="StorageMediumResolver.Filesystem"/>).
+  /// <see cref="IStorageMediumResolver"/>, used to resolve non-filesystem
+  /// URIs in bindings when the host attaches none. When
+  /// <paramref name="resolver"/> is <c>null</c>, bindings fall back to
+  /// <see cref="StorageMediumResolver.Filesystem"/>.
   /// </summary>
   protected CatalogAbstract(string? catalogLabel, IStorageMediumResolver? resolver)
   {
@@ -74,11 +45,9 @@ public abstract class CatalogAbstract
     : this(catalogLabel: null, resolver) { }
 
   /// <summary>
-  /// The storage-medium resolver this catalog publishes via
-  /// <see cref="StorageMediumResolver.Current"/> while a factory closure
-  /// runs. May be <c>null</c> — in which case the ambient slot is
-  /// pushed as <c>null</c> and builders fall back to
-  /// <see cref="StorageMediumResolver.Filesystem"/>.
+  /// The storage-medium resolver this catalog's bindings resolve
+  /// non-filesystem URIs with. May be <c>null</c>, in which case bindings
+  /// fall back to <see cref="StorageMediumResolver.Filesystem"/>.
   /// </summary>
   public IStorageMediumResolver? Resolver => _resolver;
 
@@ -93,38 +62,6 @@ public abstract class CatalogAbstract
   internal void AttachResolver(IStorageMediumResolver? resolver)
   {
     _resolver = resolver;
-  }
-
-  /// <summary>
-  /// Gets or creates a catalog item, caching it on first access. Subsequent
-  /// accesses return the same instance, preserving object identity for the
-  /// DAG dependency analyzer.
-  /// </summary>
-  /// <typeparam name="T">The data type stored at this item.</typeparam>
-  /// <param name="factory">Factory function called once on first access.</param>
-  /// <param name="propertyName">Caller's property name (auto-populated).</param>
-  /// <remarks>
-  /// The factory closure runs inside a
-  /// <see cref="StorageMediumResolver.PushAmbient(IStorageMediumResolver?)"/>
-  /// scope carrying this catalog's <see cref="Resolver"/>, so format
-  /// builders inside the closure consume it without ceremony.
-  /// </remarks>
-  protected IItem<T> CreateItem<T>(
-    Func<IItem<T>> factory,
-    [CallerMemberName] string propertyName = ""
-  )
-  {
-    if (factory is null)
-    {
-      throw new ArgumentNullException(nameof(factory));
-    }
-    return (IItem<T>)_propertyCache.GetOrAdd(propertyName, _ =>
-    {
-      using var _scope = StorageMediumResolver.PushAmbient(_resolver);
-      var item = factory();
-      CatalogItemMetadata.AttachRegistered(GetType(), propertyName, item);
-      return item;
-    });
   }
 
   /// <summary>
@@ -146,7 +83,7 @@ public abstract class CatalogAbstract
 
   /// <summary>
   /// Declare a catalog item from its finished anchor, caching it on first
-  /// access like <see cref="CreateItem{T}"/>. The anchor's binding description
+  /// access. The anchor's binding description
   /// is resolved (configuration overrides, data root) and turned into the live
   /// storage adapter here; an anchor with no <c>.Bind</c> is bound in memory.
   /// </summary>

@@ -55,10 +55,9 @@ public interface IFlowthruBuilder
 
   /// <summary>
   /// Register an <see cref="IConfiguration"/> as a DI singleton, making
-  /// it resolvable by catalog factories. Reintroduces the pre-0.17
-  /// config-as-catalog pattern: configuration sections may be bound as
-  /// catalog items via
-  /// <c>Item.Of&lt;T&gt;("...").FromConfiguration(c).AtSection("...").Build()</c>,
+  /// it resolvable by catalog factories and the bindings they declare.
+  /// Configuration sections bind as catalog items via
+  /// <c>.Bind(b =&gt; b.FromConfiguration().AtSection("..."))</c>,
   /// and the framework treats them as fingerprintable inputs for
   /// caching. v1 captures the configuration at host construction;
   /// host-level reloads do not propagate into running flows.

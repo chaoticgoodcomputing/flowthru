@@ -104,8 +104,7 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
     // Wrap the user-supplied factory so any catalog that derives from
     // CatalogAbstract picks up the DI-resolved IStorageMediumResolver
     // automatically — even if the user's constructor didn't thread one
-    // through. CreateItem<T> consumes this resolver to push the ambient
-    // slot during materialization (Phase 1 of the smart-caching RFC).
+    // through. Bindings resolve non-filesystem URIs with it.
     Services.AddSingleton(sp =>
     {
       var catalog = factory(sp);

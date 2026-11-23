@@ -95,8 +95,7 @@ public sealed class SingletonItemFactory
   /// <summary>
   /// JSON file holding a single <typeparamref name="T"/> value (object,
   /// not an array). When <paramref name="resolver"/> is null, the
-  /// ambient <see cref="StorageMediumResolver.Current"/> is consulted
-  /// (typically pushed by <see cref="CatalogAbstract.CreateItem{T}"/>);
+  /// ambient <see cref="StorageMediumResolver.Current"/> is consulted;
   /// failing that, the call resolves directly against the local
   /// filesystem — preserving the historical bare-path fast path.
   /// </summary>
