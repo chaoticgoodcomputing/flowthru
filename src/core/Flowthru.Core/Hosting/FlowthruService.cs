@@ -990,6 +990,121 @@ public sealed class FlowthruService : IFlowthruService
       _ => throw new InvalidOperationException("Unreachable: Validated is a closed sum"),
     };
 
+  /// <inheritdoc/>
+  public async Task<OnDemandReport> CheckAsync(
+    IReadOnlyCollection<string>? items = null,
+    bool force = false,
+    CancellationToken cancellationToken = default
+  )
+  {
+    var flow = _merged.Value switch
+    {
+      Validated<PreFlightError, MergedFlow>.Valid valid => valid.Value.Flow,
+      Validated<PreFlightError, MergedFlow>.Invalid invalid => throw new InvalidOperationException(
+        "The registered flows don't merge into one DAG: "
+          + string.Join("; ", invalid.Errors.Select(e => e.Message))
+      ),
+      _ => throw new InvalidOperationException("Unreachable: Validated is a closed sum"),
+    };
+
+    var used = flow
+      .Steps.SelectMany(s => s.Inputs.Concat(s.Outputs))
+      .GroupBy(i => i.Label, StringComparer.Ordinal)
+      .Select(g => g.First())
+      .ToList();
+    var requested = items is { Count: > 0 }
+      ? new HashSet<string>(items, StringComparer.Ordinal)
+      : null;
+    var unknown = requested?.Where(r => used.All(i => i.Label != r)).ToArray() ?? [];
+    if (unknown.Length > 0)
+      return new OnDemandReport([], [], unknown);
+    var selected = requested is null ? used : used.Where(i => requested.Contains(i.Label)).ToList();
+    var written = new HashSet<string>(
+      flow.Steps.SelectMany(s => s.Outputs.Select(o => o.Label)),
+      StringComparer.Ordinal
+    );
+
+    var manifestItem = _services.GetService<IItem<CacheManifest>>();
+    var checkCache = manifestItem is null
+      ? null
+      : new CheckCache(
+        await CacheManifestStore.LoadAsync(manifestItem, cancellationToken).ConfigureAwait(false),
+        force: force
+      );
+    using var checkCacheScope = CheckCache.Use(checkCache);
+
+    // Resource checks: each (resource, label) once, with the items it affects.
+    var resourceReports = new List<ResourceReport>();
+    var resourceChecks = selected
+      .OfType<IHasResourceChecks>()
+      .SelectMany(i => i.ResourceChecks.Select(c => (Check: c, Item: i.Label)))
+      .Where(e => (e.Check.ResolvedAt & CheckAt.OnDemand) != 0)
+      .GroupBy(e => e.Check.Resource);
+    foreach (var byResource in resourceChecks)
+    {
+      var results = new List<CheckResult>();
+      foreach (var byLabel in byResource.GroupBy(e => e.Check.Label, StringComparer.Ordinal))
+      {
+        results.Add(
+          await byLabel.First().Check.Evaluate(_services, cancellationToken).ConfigureAwait(false)
+        );
+      }
+      resourceReports.Add(
+        new ResourceReport(
+          byResource.Key,
+          results,
+          byResource.Select(e => e.Item).Distinct(StringComparer.Ordinal).ToArray()
+        )
+      );
+    }
+
+    var itemReports = new List<ItemReport>();
+    foreach (var item in selected)
+    {
+      if (item is not ICheckedItem { HasChecks: true } checkedItem)
+        continue;
+      var checkedResult = await checkedItem
+        .RunStoredChecks(CheckAt.OnDemand, writtenByRun: written.Contains(item.Label))
+        .Run(cancellationToken)
+        .ConfigureAwait(false);
+      var report = checkedResult switch
+      {
+        EffResult<ItemReport>.Success ok => ok.Value,
+        EffResult<ItemReport>.Failure f => Unreadable(checkedItem, f.Error),
+        _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
+      };
+      if (report.Results.Count > 0)
+        itemReports.Add(report);
+    }
+
+    if (checkCache is not null && manifestItem is not null)
+      await checkCache.SaveAsync(manifestItem, cancellationToken).ConfigureAwait(false);
+    return new OnDemandReport(itemReports, resourceReports, []);
+
+    // The stored data couldn't be loaded: its on-demand checks can't run.
+    static ItemReport Unreadable(ICheckedItem item, RuntimeError error)
+    {
+      var skipped = item.SkipChecksAt(CheckAt.OnDemand, "the stored data couldn't be loaded");
+      return skipped.Results.Count == 0
+        ? skipped
+        : new ItemReport(
+          item.Label,
+          [
+            new CheckResult(
+              CheckIds.FromLabel(BuiltinChecks.ShouldExist),
+              BuiltinChecks.ShouldExist,
+              CheckSeverity.Error,
+              CheckOutcome.Failed,
+              error.Message,
+              "",
+              []
+            ),
+            .. skipped.Results,
+          ]
+        );
+    }
+  }
+
   private Validated<PreFlightError, MergedFlow> BuildMergedFlow()
   {
     var allSteps = new List<IStepNode>();
