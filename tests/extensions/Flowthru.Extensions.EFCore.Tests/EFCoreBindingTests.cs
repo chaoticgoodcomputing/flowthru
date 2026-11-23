@@ -1,4 +1,5 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage.EFCore;
 using Flowthru.Extensions.EFCore.Tests.Fixtures;
 using Flowthru.Hosting;
@@ -121,6 +122,25 @@ public class EFCoreBindingTests
   }
 
   // ── Round trip through a hosted catalog ───────────────────────────────
+
+  [Test]
+  public async Task BoundItemsOfOneContext_ShareTheResourceCheckKey()
+  {
+    // ADR 0012: resource checks are deduplicated on the bindings'
+    // ServiceDependencies, so every item bound through one context is
+    // affected by one set of resource checks.
+    await using var sp = Host();
+    var catalog = sp.GetRequiredService<EFCoreCatalog>();
+
+    var table = (IHasResourceChecks)catalog.Items;
+    var query = (IHasResourceChecks)catalog.DeferredItems;
+
+    Assert.That(
+      table.BindingDependencies,
+      Is.EqualTo(new[] { ServiceDependency.Of<IDbContextFactory<TestDbContext>>() })
+    );
+    Assert.That(query.BindingDependencies, Is.EqualTo(table.BindingDependencies));
+  }
 
   [Test]
   public async Task Table_RoundTripsThroughTheFactoryFromDI()
