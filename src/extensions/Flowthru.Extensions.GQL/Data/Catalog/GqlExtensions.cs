@@ -82,6 +82,76 @@ public static class GqlExtensions
     where TResult : class
     where TRow : class =>
     new(anchor.Label, queryFunc, selectData);
+
+  // ── Bindings (after b.Using<TClient>()) ─────────────────────────────
+
+  /// <summary>
+  /// Bind the item to a single-value GraphQL query whose operation takes the
+  /// client from DI:
+  /// <c>.Bind(b =&gt; b.Using&lt;TClient&gt;().GqlSingle((c, ct) =&gt; c.GetUser.ExecuteAsync(ct), r =&gt; r.User))</c>.
+  /// </summary>
+  public static GqlSingleBinding<TResult, T, TClient> GqlSingle<TResult, T, TClient>(
+    this ServiceBinding<T, TClient> service,
+    Func<TClient, CancellationToken, Task<IOperationResult<TResult>>> query,
+    Func<TResult, T> selectData
+  )
+    where TResult : class
+    where T : class
+    where TClient : class => new(query, selectData);
+
+  /// <summary>
+  /// Bind the item to a (non-paginated) GraphQL collection query whose
+  /// operation takes the client from DI:
+  /// <c>.Bind(b =&gt; b.Using&lt;TClient&gt;().Gql((c, ct) =&gt; c.GetUsers.ExecuteAsync(ct), r =&gt; r.Users))</c>.
+  /// </summary>
+  public static GqlCollectionBinding<TResult, TRow, TClient> Gql<TResult, TRow, TClient>(
+    this ServiceBinding<IEnumerable<TRow>, TClient> service,
+    Func<TClient, CancellationToken, Task<IOperationResult<TResult>>> query,
+    Func<TResult, IEnumerable<TRow>?> selectData
+  )
+    where TResult : class
+    where TRow : class
+    where TClient : class => new(query, selectData);
+
+  /// <summary>
+  /// Bind the item to a Relay-paginated GraphQL collection query:
+  /// <c>b.Using&lt;TClient&gt;().Gql((c, after, first, ct) =&gt; …, Pagination.Relay(…))</c>.
+  /// </summary>
+  public static GqlRelayBinding<TResult, TRow, TClient> Gql<TResult, TRow, TClient>(
+    this ServiceBinding<IEnumerable<TRow>, TClient> service,
+    Func<TClient, string?, int, CancellationToken, Task<IOperationResult<TResult>>> pagedQuery,
+    RelayPaginationStrategy<TResult, TRow> pagination
+  )
+    where TResult : class
+    where TRow : class
+    where TClient : class => new(pagedQuery, pagination);
+
+  /// <summary>
+  /// Bind the item to an offset-paginated GraphQL collection query:
+  /// <c>b.Using&lt;TClient&gt;().Gql((c, skip, take, ct) =&gt; …, Pagination.Offset(…))</c>.
+  /// </summary>
+  public static GqlOffsetBinding<TResult, TRow, TClient> Gql<TResult, TRow, TClient>(
+    this ServiceBinding<IEnumerable<TRow>, TClient> service,
+    Func<TClient, int, int, CancellationToken, Task<IOperationResult<TResult>>> pagedQuery,
+    OffsetPaginationStrategy<TResult, TRow> pagination
+  )
+    where TResult : class
+    where TRow : class
+    where TClient : class => new(pagedQuery, pagination);
+
+  /// <summary>
+  /// Bind the item to a deferred GraphQL query: the step receives a
+  /// <see cref="GqlQuery{TResult, TRow}"/> handle.
+  /// <c>b.Using&lt;TClient&gt;().GqlDeferred((c, ct) =&gt; …, r =&gt; …)</c>.
+  /// </summary>
+  public static GqlDeferredBinding<TResult, TRow, TClient> GqlDeferred<TResult, TRow, TClient>(
+    this ServiceBinding<GqlQuery<TResult, TRow>, TClient> service,
+    Func<TClient, CancellationToken, Task<IOperationResult<TResult>>> query,
+    Func<TResult, IEnumerable<TRow>?> selectData
+  )
+    where TResult : class
+    where TRow : class
+    where TClient : class => new(query, selectData);
 }
 
 // ── Builders ──────────────────────────────────────────────────────────
