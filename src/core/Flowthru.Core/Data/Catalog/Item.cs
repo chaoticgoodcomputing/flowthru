@@ -90,6 +90,13 @@ public sealed class Item<T> : IItem<T>, ICheckedItem, IHasResourceChecks
     return report;
   }
 
+  /// <summary>
+  /// Start judging a stream of rows against the checks that run at
+  /// <paramref name="timing"/> for an item in <paramref name="role"/>.
+  /// </summary>
+  internal CheckStream BeginStreamAt(CheckAt timing, ItemRole role) =>
+    Checks.BeginStream(Label, c => RunsAt(c, timing, role));
+
   private bool RunsAt(ItemCheck<T> check, CheckAt timing, ItemRole role) =>
     (CheckTimings.Resolve(check.Kind, check.At, role, BindingTraits).At & timing) != 0;
 

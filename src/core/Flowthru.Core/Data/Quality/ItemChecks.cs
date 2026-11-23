@@ -204,8 +204,21 @@ internal sealed class CheckStream
   /// The first <see cref="CheckSeverity.Error"/> row check a row has already
   /// failed, so the stream can stop before writing more.
   /// </summary>
-  public bool FailingError =>
-    _runs.Where((r, i) => r is { Failing: true } && _skipped[i].Severity == CheckSeverity.Error).Any();
+  public CheckResult? FailingError
+  {
+    get
+    {
+      for (var i = 0; i < _runs.Length; i++)
+      {
+        if (_runs[i] is { Failing: true } run && _skipped[i].Severity == CheckSeverity.Error)
+          return run.Settle();
+      }
+      return null;
+    }
+  }
+
+  /// <summary>The label of the item the stream is being checked for.</summary>
+  public string ItemLabel => _itemLabel;
 
   /// <summary>Every selected check's result over the rows added so far.</summary>
   public ItemReport Settle() =>
