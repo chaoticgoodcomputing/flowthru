@@ -11,7 +11,7 @@ metadata:
 
 # flowthru-efcore-bulk
 
-Sub-package that builds on `Flowthru.Extensions.EFCore` — pull `flowthru-efcore` first for the base model (`.EFCoreTable`/`.EFCoreEntity`/`.EFCoreQuery`, `DbContext`, context factory). Parent shard: `--skill flowthru-efcore` ([SKILL.md](https://github.com/chaoticgoodcomputing/flowthru/blob/main/src/extensions/Flowthru.Extensions.EFCore/SKILL.md)).
+Sub-package that builds on `Flowthru.Extensions.EFCore` — pull `flowthru-efcore` first for the base model (`b.Using<TContext>().EFCoreTable()`/`.EFCoreEntity()`/`.EFCoreQuery()`, `DbContext`, context factory). Parent shard: `--skill flowthru-efcore` ([SKILL.md](https://github.com/chaoticgoodcomputing/flowthru/blob/main/src/extensions/Flowthru.Extensions.EFCore/SKILL.md)).
 
 ## What it adds over base EFCore
 
@@ -25,7 +25,7 @@ Reach for it when a step writes high volume — tens of thousands of rows or mor
 dotnet add package Flowthru.Extensions.EFCore.Bulk
 ```
 
-Pick the strategy by the SQL semantics you want, then hand it to the item's `.WithSave(...)`:
+Pick the strategy by the SQL semantics you want, then hand it to the binding's `.WithSave(...)`, as in `.Bind(b => b.Using<TContext>().EFCoreQuery().WithSave(BulkSave.Insert<TSchema, TContext>()))`:
 
 | Strategy | SQL semantics |
 |----------|---------------|
@@ -56,7 +56,7 @@ Tune batch size, timeout, or identity behaviour with `BulkSaveOptions`:
 
 ## Gotchas
 
-- **Only the save path changes.** `BulkSave.*` overrides how the item *writes*; loading, ordering, and the item shape stay whatever the base `.EFCoreTable`/`.EFCoreQuery` declared. Both type parameters (`<TSchema, TContext>`) are required and must match the item's own.
+- **Only the save path changes.** `BulkSave.*` overrides how the item *writes*; loading, ordering, and the item shape stay whatever the base `.EFCoreTable()`/`.EFCoreQuery()` binding declared. Both type parameters (`<TSchema, TContext>`) are required and must match the item's row type and the `Using<TContext>()` context.
 - **No change tracking means no tracked-entity side effects.** The bulk path issues the provider's bulk-load command directly — cascades, interceptors, and computed-in-.NET values that rely on the change tracker do not run. Model that state in SQL or in the step producing the rows.
 - **Provider support follows EFCore.BulkExtensions.** If your database provider isn't supported there, the strategy won't work — check its provider matrix before choosing this over the base save.
 - **Cross-Postgres bulk *transfers* are a different package.** For byte-level PostgreSQL-to-PostgreSQL promotion (no rows in .NET), reach for `flowthru-efcore-npgsql` and `AddBulkTransfer` instead — Bulk is for high-throughput *saves* of in-.NET rows.

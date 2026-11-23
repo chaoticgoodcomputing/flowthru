@@ -17,7 +17,7 @@ Adds the **XML format** to the Catalog. Format is one axis of a catalog item (fo
 
 ## Use it
 
-Reference the package — there is **no `UseXxx()` call**. Once referenced, `.Xml()` is available on the item builder:
+Reference the package — there is **no `UseXxx()` call**. Once referenced, `.Xml()` is available on the binding builder, `.Bind(b => b.Xml())`:
 
 ```bash
 dotnet add package Flowthru.Extensions.Xml
@@ -27,13 +27,13 @@ Bring the `System.Xml.Serialization` mental model: annotate the document type wi
 
 ```csharp
 public IItem<CoberturaReport> CoverageReport =>
-  CreateItem(() => Item.Of<CoberturaReport>("CoverageReport")
-    .Xml()
-    .AtPath($"{_basePath}/_01_Raw/coverage.xml")
-    .Build());
+  Declare(Item.Of<CoberturaReport>("CoverageReport")
+    .Bind(b => b.Xml().AtPath("_01_Raw/coverage.xml")));
 ```
 
-To read a whole **folder** of like documents as one Item, lift the format with the universal `.Directory(file => file.Xml())` — the container becomes `DirectoryOf<T>` and the path points at a directory:
+The path is relative to the host's data root (`UseDataRoot(…)`).
+
+To read a whole **folder** of like documents as one Item, lift the format with the universal `b.Directory(file => file.Xml())` — the container becomes `DirectoryOf<T>` and the path points at a directory:
 
 <!-- flowthru:snippet:docs:item-xml:start -->
 ```csharp
@@ -52,5 +52,5 @@ _(source: [`FlowthruCoverage/Catalog.Raw.cs`](https://github.com/chaoticgoodcomp
 
 - **Container is the type, not a sequence.** A single-document item is `IItem<T>` (e.g. `IItem<CoberturaReport>`), never `IItem<IEnumerable<T>>`. The directory-lift form is `IItem<DirectoryOf<T>>`. Getting this wrong is the most common declaration mistake.
 - **Filesystem-only today.** XML is filesystem-backed; a non-file path (an Http/S3 medium) is rejected at build time — a pre-flight/design-time error, not a runtime surprise.
-- **Shape lives on the type, not the builder.** `.Xml()` maps whatever `System.Xml.Serialization` attributes decorate your record. If the document round-trips wrong, fix the `[Xml*]` annotations on the type — the builder has no column/element knobs.
-- **Medium is orthogonal in principle** (format × medium × container), but XML's medium is pinned to the filesystem for now; combine with `.Directory(...)` to fan a folder into one Item.
+- **Shape lives on the type, not the binding.** `.Xml()` maps whatever `System.Xml.Serialization` attributes decorate your record. If the document round-trips wrong, fix the `[Xml*]` annotations on the type — the binding has no column/element knobs.
+- **Medium is orthogonal in principle** (format × medium × container), but XML's medium is pinned to the filesystem for now; combine with `b.Directory(...)` to fan a folder into one Item.

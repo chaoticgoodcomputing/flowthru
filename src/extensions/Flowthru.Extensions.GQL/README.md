@@ -33,16 +33,22 @@ services
     .ConfigureHttpClient(c => c.BaseAddress = new Uri("https://api.example.com/graphql"));
 
 // In the Catalog — a deferred query handle; the consuming step calls .ToList()
-// to fire the GetCompanies operation against the server.
+// to fire the GetCompanies operation against the server. The client is
+// resolved from DI when the item binds, so the catalog takes no constructor
+// arguments.
 public IItem<GqlQuery<IGetCompaniesResult, IGetCompanies_Companies>> Companies =>
-    CreateItem(() => Item.Of<GqlQuery<IGetCompaniesResult, IGetCompanies_Companies>>("GQLCompanies")
-        .GqlDeferred(
-            queryFunc: ct => _client.GetCompanies.ExecuteAsync(ct),
-            selectData: r => r.Companies)
-        .AllowEmpty()
-        .Build());
+    Declare(Item.Of<GqlQuery<IGetCompaniesResult, IGetCompanies_Companies>>("GQLCompanies")
+        .Bind(b => b.Using<ISpaceflightsClient>()
+            .GqlDeferred(
+                (client, ct) => client.GetCompanies.ExecuteAsync(ct),
+                r => r.Companies)
+            .AllowEmpty()));
 ```
 
+`b.Using<TClient>()` names the client; `.Gql(...)`, `.GqlSingle(...)` and `.GqlDeferred(...)` pick
+the shape, and each operation delegate receives the client. Register the client as a singleton:
+the catalog resolves it once, when it binds the item.
+
 `UseGql()` is the opt-in scheduler gate for rate-limited endpoints — pair it with
-`WithGqlConcurrency(...)` to cap concurrent calls to an endpoint when running at
+`.WithConcurrency(...)` on the binding to cap concurrent calls to an endpoint when running at
 `Parallelism > 1`.

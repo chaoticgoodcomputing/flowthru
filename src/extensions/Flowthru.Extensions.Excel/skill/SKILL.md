@@ -17,7 +17,7 @@ Adds the **Excel format** to the Catalog. This is one axis of a catalog item (fo
 
 ## Use it
 
-Reference the package — there is **no `UseXxx()` call**. Once referenced, `.Excel()` is available on the item builder:
+Reference the package — there is **no `UseXxx()` call**. Once referenced, `.Excel()` is available on the binding builder, `.Bind(b => b.Excel())`:
 
 ```bash
 dotnet add package Flowthru.Extensions.Excel
@@ -41,7 +41,8 @@ _(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputin
 ## Notes
 
 - **Read-only:** Excel is for ingesting, not emitting. An Excel-backed Item reports that it can't be written, and a Flow that tries to save to one fails fast (pre-flight) before it touches the workbook. To write a spreadsheet-shaped output, save to CSV instead.
-- **Sheet is mandatory:** omit `.WithSheet(...)` and the declaration won't resolve a target — always name the sheet you want.
+- **Sheet is mandatory:** omit `.WithSheet(...)` and the binding won't resolve a target — always name the sheet you want.
+- **Paths** are relative to the host's data root (`UseDataRoot(…)`); `b.Directory(f => f.Excel().WithSheet("…")).AtPath("…")` reads a folder of like workbooks as one Item.
 - **Container:** Excel backs row-sequence items (`IItem<IEnumerable<TSchema>>`), mapping each row under the header onto your schema record.
 - **Nulls:** if nullable columns use placeholder strings for blanks, declare them with `.WithNullValues(...)` so they parse as `null` rather than literal text.
 - **Medium is orthogonal:** `.Excel()` doesn't care where the `.xlsx` lives (that's the medium's job). Combine with the Http or S3 medium (their own skills) to read a remote workbook with the same declaration.

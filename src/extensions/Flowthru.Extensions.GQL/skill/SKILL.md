@@ -17,17 +17,17 @@ Adds a **GraphQL medium** to the Catalog: a Catalog Item whose bytes come from a
 
 ## Mental model
 
-Bring **everything StrawberryShake gives you** — generated operation types, one `IOperationResult<TResult>` per query, your `.graphql` documents. The extension brings **no client of its own**: wire your StrawberryShake client in DI as usual, then pass its operation delegates to the Item. You never write GraphQL-over-HTTP by hand; you hand the Item a `queryFunc` and a `selectData`.
+Bring **everything StrawberryShake gives you** — generated operation types, one `IOperationResult<TResult>` per query, your `.graphql` documents. The extension brings **no client of its own**: wire your StrawberryShake client in DI as usual, then name it in the binding with `b.Using<TClient>()` and pass operation delegates that receive it. You never write GraphQL-over-HTTP by hand; you hand the binding a query delegate and a `selectData`.
 
 ## Use it
 
-Reference the package — declaring an item needs **no `UseXxx()` call**. Once referenced, `.Gql(...)` and `.GqlDeferred(...)` are available on the item builder:
+Reference the package — declaring an item needs **no `UseXxx()` call**. Once referenced, `.Gql(...)`, `.GqlSingle(...)` and `.GqlDeferred(...)` are available after `b.Using<TClient>()` in `.Bind(…)`:
 
 ```bash
 dotnet add package Flowthru.Extensions.GQL
 ```
 
-Wire the client in host DI (`services.AddYourClient().ConfigureHttpClient(...)`), then declare the item. `.GqlDeferred(...)` yields a `GqlQuery<TResult,T>` handle — no network I/O at catalog construction or pre-flight; the consuming step decides *when* to fire by calling `.ToList()`:
+Wire the client in host DI (`services.AddYourClient().ConfigureHttpClient(...)`), then declare the item. `.GqlDeferred(...)` yields a `GqlQuery<TResult,T>` handle — no network I/O at catalog construction or pre-flight; the consuming step decides *when* to fire by calling `.ToList()`. The binding reads `.Bind(b => b.Using<TClient>().GqlDeferred((client, ct) => client.GetCompanies.ExecuteAsync(ct), r => r.Companies))`:
 
 <!-- flowthru:snippet:docs:gql-usage:start -->
 ```csharp
@@ -46,7 +46,7 @@ _(source: [`SpaceflightsGQL/Catalog.Raw.cs`](https://github.com/chaoticgoodcompu
 
 - **Eager collection** — `.Gql(...)`: the load materializes the whole result set. Add pagination (Relay cursor or offset) at declaration and the adapter walks every page into one flat `IEnumerable<T>`.
 - **Deferred handle** — `.GqlDeferred(...)`: the item carries a `GqlQuery<TResult,T>`; the *step* fires the call with `.ToList()` / `.ToListAsync()`. Use this when a step should decide when the network hit happens, or to join several queries at one materialization point (the step-level analog of a Spark `TypedFrame<T>.ToList()`).
-- **Read/write single item** — supply a `mutationFunc` to a single-item `Gql` query and the item becomes writable; the Flow persists back through the mutation.
+- **Read/write single item** — add `.WithMutation(...)` to a `.GqlSingle(...)` binding and the item becomes writable; the Flow persists back through the mutation.
 - **Typed filter** — the `GqlDeferredQuery<TFilter, TResult, T>` overloads take a filter input the step applies via `WithFilter(...)` before materializing.
 
 To *write* many rows (seeding), you don't need a special item — a plain step can call the client's add-mutations directly (see `SeedGqlDatabaseStep`).
@@ -54,7 +54,8 @@ To *write* many rows (seeding), you don't need a special item — a plain step c
 ## Gotchas
 
 - **You own the client.** Nothing works until your StrawberryShake client is registered in DI and its `BaseAddress` is configured. The extension only consumes the operation delegates you pass.
+- **Register the client as a singleton.** The catalog is a singleton and resolves the client once, when it binds the item; a scoped client fails scope validation or is captured for the host's lifetime.
 - **Deferred means deferred.** A `.GqlDeferred` item does zero network I/O until a step calls `.ToList()`. Don't expect rows in the catalog; expect a handle.
 - **Empty results fail pre-flight by default.** If the query can legitimately return no rows (e.g. an unseeded server), add `.AllowEmpty()` — otherwise a null/empty envelope trips inspection.
-- **`UseGql()` is only for throttling.** Item declaration never needs it. Call `b.UseGql()` once *and* declare `.WithGqlConcurrency(...)` on the item to cap concurrent calls to a rate-limited endpoint under `Parallelism > 1`; without `UseGql()`, `WithGqlConcurrency` resolves to unbounded (a no-op).
+- **`UseGql()` is only for throttling.** Item declaration never needs it. Call `b.UseGql()` once *and* declare `.WithConcurrency(...)` on the binding to cap concurrent calls to a rate-limited endpoint under `Parallelism > 1`; without `UseGql()`, the cap resolves to unbounded (a no-op).
 - **Pre-flight probe.** Add a `FlowServiceInspector<TClient>` to health-check the endpoint before a Flow runs; the medium keeps catalog construction I/O-free so this is where connectivity is verified.

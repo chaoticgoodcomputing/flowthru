@@ -17,7 +17,7 @@ Adds the **Parquet format** to the Catalog. This is one axis of a catalog item (
 
 ## Use it
 
-Reference the package — there is **no `UseXxx()` call**. Once referenced, `.Parquet()` is available on the item builder:
+Reference the package — there is **no `UseXxx()` call**. Once referenced, `.Parquet()` is available on the binding builder, `.Bind(b => b.Parquet())`:
 
 ```bash
 dotnet add package Flowthru.Extensions.Parquet
@@ -36,6 +36,7 @@ _(source: [`Spaceflights/Catalog.Intermediate.cs`](https://github.com/chaoticgoo
 
 ## Notes
 
-- **Defaults:** Snappy compression, 1,000,000-row groups, dictionary encoding. Tune with `.WithOptions(...)`.
+- **Defaults:** Snappy compression, 1,000,000-row groups, dictionary encoding. Tune with `.WithOptions(...)` on the binding.
+- **Paths** are relative to the host's data root (`UseDataRoot(…)`); `b.Directory(f => f.Parquet()).AtPath("…")` reads a folder of like files as one Item.
 - **Container:** Parquet backs row-sequence items (`IItem<IEnumerable<TSchema>>`); it maps your `[FlowthruSchema]` record to and from the columnar layout — you don't manage columns or row groups.
 - **Medium is orthogonal:** `.Parquet()` doesn't care where the `.parquet` lives. Combine with the Http or S3 medium (their own skills) to read/write remote Parquet with the same declaration.
