@@ -27,6 +27,10 @@ public static class BuiltinChecks
   /// <summary>The item's storage can be written to.</summary>
   public const string WriteTargetShouldBeReachable = "write target should be reachable";
 
+  /// <summary>Every built-in check's label, in chain order.</summary>
+  internal static IReadOnlyList<string> All { get; } =
+    [ShouldExist, ShouldConformToSchema, EveryRowShouldDeserialize, WriteTargetShouldBeReachable];
+
   /// <summary>
   /// The built-in checks that run at <paramref name="level"/>, in chain order:
   /// shallow runs exists and conforms, deep adds deserializes, and target runs

@@ -151,6 +151,18 @@ public class CheckDeclarationTests
     Assert.That(checkedAnchor.Checks, Has.Count.EqualTo(1));
   }
 
+  [TestCase(BuiltinChecks.ShouldExist, null)]
+  [TestCase(BuiltinChecks.ShouldConformToSchema, null)]
+  [TestCase("rows should load", "every-row-should-deserialize")]
+  [TestCase(BuiltinChecks.WriteTargetShouldBeReachable, "target-ok")]
+  public void ADeclaredCheckReusingABuiltinCheck_IsRejected(string label, string? id)
+  {
+    var error = Assert.Throws<ArgumentException>(
+      () => Item.Of<Metrics>("Metrics").Check(condition: m => true, label: label, id: id)
+    );
+    Assert.That(error!.Message, Does.Contain("built-in"));
+  }
+
   [Test]
   public void TwoChecksWithTheSameId_AreRejected()
   {
