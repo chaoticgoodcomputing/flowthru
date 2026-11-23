@@ -236,6 +236,9 @@ public static class PreFlightPipeline
       // dependent item's checks.
       var resourceReports = new List<ResourceReport>();
       var blockedBy = new Dictionary<string, CheckResult>(StringComparer.Ordinal);
+      var resourceTiers = inspectionLevel == InspectionLevel.Deep
+        ? CheckTimings.PreFlight
+        : CheckAt.PreFlightSample;
       if (scope == PreFlightScope.Full)
       {
         // Deduplicate on the bindings' ServiceDependencies: descriptions over
@@ -260,6 +263,10 @@ public static class PreFlightPipeline
           if (item is not IHasResourceChecks bound) continue;
           foreach (var check in bound.ResourceChecks)
           {
+            // A resource check runs at the pre-flight tiers this depth
+            // selects (ADR 0013); one pinned elsewhere waits for its tier
+            // or for `flowthru check`.
+            if ((check.ResolvedAt & resourceTiers) == 0) continue;
             contributed.TryAdd((check.Resource, check.Label), (check, boundThrough[check.Resource]));
           }
         }
