@@ -58,16 +58,16 @@ public sealed class StepMetadataGenerator : IIncrementalGenerator
   private const int CodeVersionHexLength = 16;
 
   /// <summary>
-  /// Fully-qualified type names of framework-recognised observation-
-  /// only services. When a <c>Create()</c> parameter's FQN matches an
-  /// entry here, the generator emits a <c>ServiceDependency.ObservationOnly</c>
+  /// Fully-qualified type names of framework-recognised
+  /// cache-neutral services. When a <c>Create()</c> parameter's FQN matches an
+  /// entry here, the generator emits a <c>ServiceDependency.CacheNeutral</c>
   /// instead of the default <c>ServiceDependency.CSharp</c> — the cache
-  /// planner skips observation-only refs when deciding step
-  /// cacheability. Keep this set tiny; an
-  /// <c>[ObservationOnly]</c> per-parameter attribute is the planned
+  /// planner skips cache-neutral refs when deciding step
+  /// cacheability. Keep this set tiny; a
+  /// <c>[CacheNeutral]</c> per-parameter attribute is the planned
   /// opt-in mechanism for user-defined observability services.
   /// </summary>
-  private static readonly System.Collections.Generic.HashSet<string> _observationOnlyFqns =
+  private static readonly System.Collections.Generic.HashSet<string> _cacheNeutralFqns =
     new(System.StringComparer.Ordinal)
     {
       "global::Microsoft.Extensions.Logging.ILogger",
@@ -256,7 +256,7 @@ public sealed class StepMetadataGenerator : IIncrementalGenerator
     sb.AppendLine("  {");
     foreach (var fqn in info.ServiceTypeFqns)
     {
-      var variant = _observationOnlyFqns.Contains(fqn) ? "ObservationOnly" : "CSharp";
+      var variant = _cacheNeutralFqns.Contains(fqn) ? "CacheNeutral" : "CSharp";
       sb.AppendLine($"    new global::Flowthru.Validation.Runtime.ServiceDependency.{variant}(typeof({fqn})),");
     }
     sb.AppendLine("  };");
