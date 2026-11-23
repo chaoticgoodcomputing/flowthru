@@ -205,7 +205,7 @@ public abstract class CatalogAbstract
     var context = _bindingContext ?? new BindingContext(resolver: _resolver);
     var binding = context.Resolve(item.Label, declared ?? BindingBuilder<T>.Instance.Memory());
     using var _scope = StorageMediumResolver.PushAmbient(context.Resolver ?? _resolver);
-    return new Item<T>(item.Label, binding.CreateAdapter(context));
+    return new Item<T>(item.Label, binding.CreateAdapter(context.ForItem(item.Label)));
   }
 
   /// <summary>

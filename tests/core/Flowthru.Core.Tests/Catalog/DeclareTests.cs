@@ -174,4 +174,50 @@ public class DeclareTests
 
     public FlowIO<ValidationResult> InspectTarget() => _inner.InspectTarget();
   }
+
+  public sealed class LabelCatalog : CatalogAbstract
+  {
+    public IItem<int> Answer =>
+      Declare(Item.Of<int>("Answer").Bind(_ => new LabelCapturingBinding()));
+  }
+
+  [Test]
+  public void Declare_GivesTheAdapterBuilderTheItemLabel()
+  {
+    var catalog = new LabelCatalog();
+
+    _ = catalog.Answer;
+
+    Assert.That(LabelCapturingBinding.LastLabel, Is.EqualTo("Answer"));
+  }
+
+  [Test]
+  public void ForItem_KeepsEverythingElseAndSetsTheLabel()
+  {
+    var context = new BindingContext(dataRoot: "/data-root");
+
+    var forItem = context.ForItem("Companies");
+
+    Assert.That(forItem.ItemLabel, Is.EqualTo("Companies"));
+    Assert.That(forItem.DataRoot, Is.EqualTo("/data-root"));
+    Assert.That(context.ItemLabel, Is.Null);
+  }
+
+  /// <summary>Records the item label it was asked to build an adapter for.</summary>
+  private sealed record LabelCapturingBinding : IBinding<int>
+  {
+    public static string? LastLabel { get; private set; }
+
+    public string Format => "label-capturing";
+
+    public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+
+    public IBinding<int> WithValues(IReadOnlyDictionary<string, string> values) => this;
+
+    public IStorageAdapter<int> CreateAdapter(BindingContext context)
+    {
+      LastLabel = context.ItemLabel;
+      return new MemoryStorageAdapter<int>();
+    }
+  }
 }
