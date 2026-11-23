@@ -74,11 +74,10 @@ public class Program
       // factories no longer take a second FlowConfig parameter
       // (Phase 5/8 of the smart-caching RFC).
       b.UseConfiguration(configuration);
-      b.RegisterCatalog(sp => new Catalog(
-        basePath: Path.Combine(basePath, "Data"),
-        contextFactory: sp.GetRequiredService<IDbContextFactory<SpaceflightsDbContext>>(),
-        configuration: sp.GetRequiredService<IConfiguration>()
-      ));
+      // Relative paths in the Catalog's .Bind(…) declarations resolve against
+      // this data root.
+      b.UseDataRoot(Path.Combine(basePath, "Data"));
+      b.RegisterCatalog<Catalog>();
 
       b.RegisterFlow<Catalog>("DataProcessing", DataProcessingFlow.Create)
         .WithDescription("Preprocesses companies and shuttles data");

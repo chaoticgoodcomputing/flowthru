@@ -38,10 +38,6 @@ namespace GoogleSheets;
 /// </remarks>
 public class Program
 {
-  // The id of the spreadsheet the tables live in. Offline this is just a key in
-  // the JSON store; against the live API it is the id from the sheet's URL.
-  private const string SpreadsheetId = "example-spreadsheet";
-
   // The checked-in raw input sheet (the spreadsheet's starting contents) and the
   // derived working copy the gateway reads from and flushes to on each run.
   private static readonly string LocalSheetsDir =
@@ -126,11 +122,11 @@ public class Program
 
     services.AddFlowthru(flowthru =>
     {
-      // Register the gateway (retry-on-429 wrapped by default), then hand the
-      // same instance to the catalog so its Sheets items route through it. This
-      // mirrors the EF Core example's injected-context pattern.
+      // Register the gateway (retry-on-429 wrapped by default). The catalog's
+      // items bind with b.Using<ISheetsGateway>(), so they resolve this
+      // registration; the catalog itself takes no arguments.
       flowthru.AddGoogleSheets(gateway);
-      flowthru.RegisterCatalog(_ => new Catalog(gateway, SpreadsheetId));
+      flowthru.RegisterCatalog<Catalog>();
 
       flowthru
         .RegisterFlow<Catalog>("Sales", SalesFlow.Create)

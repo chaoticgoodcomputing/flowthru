@@ -3,13 +3,13 @@
 > [!NOTE]
 > How do I read from and write to a Google Sheet through the Catalog?
 
-This project demonstrates binding Catalog Items to native Sheets tables via `ItemFactory.Enumerable.GoogleSheets<TRow>(...)`, reading one table, transforming it, and replacing another — all offline against a local JSON file.
+This project demonstrates binding Catalog Items to native Sheets tables with `.Bind(b => b.Using<ISheetsGateway>().GoogleSheets(spreadsheetId, tableName))`, reading one table, transforming it, and replacing another — all offline against a local JSON file.
 
 This project:
 
 - Reads a raw sales table from a spreadsheet, totals it by day, and writes the result back to a second table in the same spreadsheet.
 - Binds both tables by `(spreadsheetId, table name)` — a stable native-table name, not a fragile cell range.
-- Obtains the `ISheetsGateway` by injection, the same way a database-backed catalog takes an injected context, so the catalog never sees a credential.
+- Resolves the `ISheetsGateway` from DI through `b.Using<ISheetsGateway>()`, the same way a database-backed item resolves its context, so the catalog never sees a credential.
 - Runs end-to-end with no Google account and no network by registering a file-backed gateway at the swap point and seeding the input table.
 
 Assumes you've worked through [Minimal](https://github.com/chaoticgoodcomputing/flowthru/tree/main/examples/starter/Minimal).
@@ -58,13 +58,12 @@ var sheetsService = new SheetsService(new BaseClientService.Initializer
 services.AddFlowthru(flowthru =>
 {
     flowthru.AddGoogleSheets(sheetsService);   // builds the production gateway (retry-on-429 wrapped)
-    flowthru.RegisterCatalog(sp =>
-        new Catalog(sp.GetRequiredService<ISheetsGateway>(), "<your-spreadsheet-id>"));
+    flowthru.RegisterCatalog<Catalog>();
     // RegisterFlow / ConfigureMetadata unchanged
 });
 ```
 
-Set `<your-spreadsheet-id>` to the id from the sheet's URL (`docs.google.com/spreadsheets/d/<id>/edit`) and drop the `raw.json` → `working.json` copy — the real sheet already holds the `RawSales` data (add a header row + rows on a tab, or let an upstream Flow write it). `DailyTotals` is still created-if-absent on the first write.
+Set `Catalog.SpreadsheetId` to the id from the sheet's URL (or override it per item with `Flowthru:Catalog:<Label>:SpreadsheetId` in configuration) (`docs.google.com/spreadsheets/d/<id>/edit`) and drop the `raw.json` → `working.json` copy — the real sheet already holds the `RawSales` data (add a header row + rows on a tab, or let an upstream Flow write it). `DailyTotals` is still created-if-absent on the first write.
 
 > **Other credential sources.** Because the extension just consumes a `SheetsService`, anything that builds one works: OAuth user credentials (`GoogleWebAuthorizationBroker`) for an individual without a service account, or Application Default Credentials on GCP infrastructure (no key file). `GoogleCredential.FromFile` is being deprecated in newer SDKs in favor of `CredentialFactory` — use whichever your SDK version exposes.
 
@@ -74,9 +73,9 @@ Apps Script can't *run* this .NET example — the example authenticates through 
 
 ## Concepts
 
-- **[`ItemFactory.Enumerable.GoogleSheets<TRow>(...)`](./Data/_01_Raw/Catalog.Raw.cs):** binds a Catalog Item to a native Sheets table addressed by `(spreadsheetId, table name)`. Read matches the table's columns to `TRow`'s properties by name and coerces each cell to the property's declared type.
+- **[`b.Using<ISheetsGateway>().GoogleSheets(…)`](./Data/_01_Raw/Catalog.Raw.cs):** binds a Catalog Item to a native Sheets table addressed by `(spreadsheetId, table name)`. Read matches the table's columns to `TRow`'s properties by name and coerces each cell to the property's declared type.
 - **[The "Raw Data" output table](./Data/_03_Primary/Catalog.Primary.cs):** Flowthru owns one table, created from the schema if absent and atomically replaced every run, scoped to its own tab so sibling formula tabs are never clobbered. Replace is the upsert.
-- **[`ISheetsGateway` by injection](./Data/Catalog.cs):** the catalog takes the gateway through its constructor — auth lives in DI, never in the catalog or the DAG.
+- **[`ISheetsGateway` from DI](./Data/Catalog.cs):** items resolve the registered gateway when they bind, so the catalog takes no constructor arguments — auth lives in DI, never in the catalog or the DAG.
 - **[`AddGoogleSheets(gateway)` — the swap point](./Program.cs):** registers the gateway (retry-on-429 wrapped by default). The same call site takes a live `SheetsService` in production or the offline file-backed gateway here.
 - **[`JsonFileSheetsGateway` over raw → working](./Program.cs):** a local JSON file stands in for the spreadsheet. The checked-in `Data/.local-sheets/raw.json` (built by `RegisterSpreadsheet` + `Seed`) holds the input; each run copies it to a gitignored `working.json` and points the gateway there, so the example is deterministic with no live API and leaves an inspectable working file behind.
 - **[Typed flat columns](./Data/_01_Raw/Schemas/RawSaleSchema.cs):** a `[FlowthruSchema]` flat record maps each property to one typed column — text, date, and number columns round-trip through the gateway.
