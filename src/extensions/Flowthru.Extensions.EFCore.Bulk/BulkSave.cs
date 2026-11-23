@@ -5,19 +5,18 @@ using Microsoft.EntityFrameworkCore;
 namespace Flowthru.Extensions.EFCore.Bulk;
 
 /// <summary>
-/// Factory methods that produce <c>saveFunc</c> delegates for use with
-/// <c>EFCoreItemFactory.Enumerable.EFCore</c>. Each method returns a
-/// <c>Func&lt;TContext, IEnumerable&lt;T&gt;, CancellationToken, Task&gt;</c>
-/// compatible with the existing catalog item factory signature.
+/// Factory methods that produce save delegates for EF Core bindings'
+/// <c>.WithSave(…)</c>. Each method returns a
+/// <c>Func&lt;TContext, IEnumerable&lt;T&gt;, CancellationToken, Task&gt;</c>.
 /// </summary>
 /// <example>
 /// <code>
 /// // In a catalog definition:
 /// public IItem&lt;IEnumerable&lt;MyEntity&gt;&gt; OutputEntities =&gt;
-///     CreateItem(() =&gt; EFCoreItemFactory.Enumerable.EFCore&lt;MyEntity, MyDbContext&gt;(
-///         label: "OutputEntities",
-///         contextFactory: _factory,
-///         saveFunc: BulkSave.TruncateAndInsert&lt;MyEntity, MyDbContext&gt;()));
+///     Declare(Item.Of&lt;IEnumerable&lt;MyEntity&gt;&gt;("OutputEntities")
+///         .Bind(b =&gt; b.Using&lt;MyDbContext&gt;()
+///             .EFCoreTable()
+///             .WithSave(BulkSave.TruncateAndInsert&lt;MyEntity, MyDbContext&gt;())));
 /// </code>
 /// </example>
 public static class BulkSave
