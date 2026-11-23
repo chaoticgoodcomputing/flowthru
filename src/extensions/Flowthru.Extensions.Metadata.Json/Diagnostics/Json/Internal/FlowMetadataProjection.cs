@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Flowthru.Caching;
+using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Step;
 using Flowthru.Validation.Runtime;
@@ -89,14 +90,14 @@ internal sealed record DagMetadataProjection
       {
         if (!itemsByLabel.ContainsKey(item.Label))
         {
-          itemsByLabel[item.Label] = new CatalogItemProjection { Label = item.Label };
+          itemsByLabel[item.Label] = CatalogItemProjection.From(item);
         }
       }
       foreach (var item in step.Outputs)
       {
         if (!itemsByLabel.ContainsKey(item.Label))
         {
-          itemsByLabel[item.Label] = new CatalogItemProjection { Label = item.Label };
+          itemsByLabel[item.Label] = CatalogItemProjection.From(item);
         }
       }
     }
@@ -270,10 +271,60 @@ internal sealed record StepProjection
   };
 }
 
-/// <summary>Catalog item by label — the items steps reference.</summary>
+/// <summary>
+/// Catalog item by label — the items steps reference — with its catalog
+/// metadata ([ADR-0016](/src/core/docs/adr/0016-catalog-metadata.md)): the
+/// doc-comment description, custom doc elements as custom properties, and
+/// the row type's fields with their authoritative definitions. Each
+/// metadata member is omitted when empty.
+/// </summary>
 internal sealed record CatalogItemProjection
 {
+  [JsonPropertyOrder(0)]
   public required string Label { get; init; }
+
+  /// <summary>The catalog property's <c>&lt;summary&gt;</c>.</summary>
+  [JsonPropertyOrder(1)]
+  public string? Description { get; init; }
+
+  /// <summary>Custom doc elements by name, such as <c>owner</c>.</summary>
+  [JsonPropertyOrder(2)]
+  public IReadOnlyDictionary<string, string>? CustomProperties { get; init; }
+
+  /// <summary>The row type's fields; <c>null</c> for scalar row types.</summary>
+  [JsonPropertyOrder(3)]
+  public IReadOnlyList<FieldProjection>? Fields { get; init; }
+
+  public static CatalogItemProjection From(IItem item)
+  {
+    var metadata = item.Metadata;
+    return new CatalogItemProjection
+    {
+      Label = item.Label,
+      Description = metadata.Description,
+      CustomProperties = metadata.CustomProperties.Count == 0
+        ? null
+        : new SortedDictionary<string, string>(
+          metadata.CustomProperties.ToDictionary(p => p.Key, p => p.Value),
+          StringComparer.Ordinal
+        ),
+      Fields = metadata.Fields.Count == 0
+        ? null
+        : metadata.Fields
+          .Select(f => new FieldProjection { Name = f.Name, Definition = f.Definition })
+          .ToList(),
+    };
+  }
+}
+
+/// <summary>One schema field: its serialized name and authoritative definition, if any.</summary>
+internal sealed record FieldProjection
+{
+  [JsonPropertyOrder(0)]
+  public required string Name { get; init; }
+
+  [JsonPropertyOrder(1)]
+  public string? Definition { get; init; }
 }
 
 /// <summary>One DAG edge — connects a step to one of its inputs or outputs.</summary>
