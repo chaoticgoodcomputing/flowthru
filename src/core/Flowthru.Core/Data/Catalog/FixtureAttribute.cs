@@ -113,6 +113,11 @@ public abstract class FixtureAttribute : Attribute
 /// public void Typical_PassesEveryCheck() { }
 /// </code>
 /// </example>
+[FixtureHolds(
+  FixtureShapes.Rows | FixtureShapes.Value,
+  typeof(IStructuredSerializable),
+  Requirement = "a [FlowthruSchema] record"
+)]
 public sealed class JsonFixtureAttribute : FixtureAttribute
 {
   /// <summary>Name the JSON fixture at <paramref name="path"/>.</summary>
