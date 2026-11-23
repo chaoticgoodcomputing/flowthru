@@ -152,6 +152,27 @@ public static class GqlExtensions
     where TResult : class
     where TRow : class
     where TClient : class => new(query, selectData);
+
+  /// <summary>
+  /// Bind the item to a deferred GraphQL query that takes a typed filter: the
+  /// step receives a <see cref="GqlQuery{TFilter, TResult, TRow}"/> handle and
+  /// applies a filter with <c>.WithFilter(…)</c> before running it.
+  /// <c>b.Using&lt;TClient&gt;().GqlDeferred((c, filter, ct) =&gt; …, r =&gt; …)</c>.
+  /// </summary>
+  public static GqlFilteredDeferredBinding<TFilter, TResult, TRow, TClient> GqlDeferred<
+    TFilter,
+    TResult,
+    TRow,
+    TClient
+  >(
+    this ServiceBinding<GqlQuery<TFilter, TResult, TRow>, TClient> service,
+    Func<TClient, TFilter?, CancellationToken, Task<IOperationResult<TResult>>> query,
+    Func<TResult, IEnumerable<TRow>?> selectData
+  )
+    where TFilter : class
+    where TResult : class
+    where TRow : class
+    where TClient : class => new(query, selectData);
 }
 
 // ── Builders ──────────────────────────────────────────────────────────
