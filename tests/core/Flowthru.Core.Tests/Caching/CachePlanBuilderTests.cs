@@ -520,12 +520,12 @@ public class CachePlanBuilderTests
     Assert.That(((StepUncacheableReason.HasServiceDependencies)reason).Count, Is.EqualTo(2));
   }
 
-  // ── ObservationOnly carve-out ────────────────────────────────────────
+  // ── CacheNeutral carve-out ────────────────────────────────────────
 
   [Test]
-  public async Task ObservationOnlyDeps_DoNotMarkStepUncacheable()
+  public async Task CacheNeutralDeps_DoNotMarkStepUncacheable()
   {
-    // ServiceDependency.ObservationOnly variants (e.g., ILogger) are skipped
+    // ServiceDependency.CacheNeutral variants (e.g., ILogger) are skipped
     // when computing cache eligibility — observation
     // surfaces don't affect step output values, so their presence
     // can't invalidate a cached result.
@@ -536,7 +536,7 @@ public class CachePlanBuilderTests
       input: input, output: output,
       serviceDependencies: new ServiceDependency[]
       {
-        new ServiceDependency.ObservationOnly(typeof(Microsoft.Extensions.Logging.ILogger)),
+        new ServiceDependency.CacheNeutral(typeof(Microsoft.Extensions.Logging.ILogger)),
       });
 
     var composite = CachePlanBuilder.ComposeStepFingerprint(
@@ -548,16 +548,16 @@ public class CachePlanBuilderTests
     var plan = await CachePlanBuilder.BuildAsync(BuildFlow(step), manifest);
 
     Assert.That(plan.FreshStepLabels, Is.EquivalentTo(new[] { "transform" }),
-      "A step with only observation-only deps must remain eligible for caching when "
+      "A step with only cache-neutral deps must remain eligible for caching when "
       + "its inputs and code version match the manifest.");
     Assert.That(plan.UncacheableStepLabels, Is.Empty,
-      "Observation-only deps must not push the step into the uncacheable bucket.");
+      "Cache-neutral deps must not push the step into the uncacheable bucket.");
   }
 
   [Test]
-  public async Task ObservationOnlyPlusRegularDep_StillUncacheable_CountExcludesObservation()
+  public async Task CacheNeutralPlusRegularDep_StillUncacheable_CountExcludesCacheNeutral()
   {
-    // The carve-out is for observation-only refs specifically; a step
+    // The carve-out is for cache-neutral refs specifically; a step
     // that also declares a regular service dep is still uncacheable.
     // The reason's Count surfaces only the cache-affecting deps so
     // the developer-facing message stays meaningful.
@@ -568,7 +568,7 @@ public class CachePlanBuilderTests
       input: input, output: output,
       serviceDependencies: new ServiceDependency[]
       {
-        new ServiceDependency.ObservationOnly(typeof(Microsoft.Extensions.Logging.ILogger)),
+        new ServiceDependency.CacheNeutral(typeof(Microsoft.Extensions.Logging.ILogger)),
         ServiceDependency.Of<object>(),
       });
 
@@ -578,13 +578,13 @@ public class CachePlanBuilderTests
     var reason = plan.UncacheableReasons["transform"];
     Assert.That(reason, Is.TypeOf<StepUncacheableReason.HasServiceDependencies>());
     Assert.That(((StepUncacheableReason.HasServiceDependencies)reason).Count, Is.EqualTo(1),
-      "Count surfaces cache-affecting deps only — the ObservationOnly logger is excluded.");
+      "Count surfaces cache-affecting deps only — the CacheNeutral logger is excluded.");
   }
 
   [Test]
-  public async Task ObservationOnlyParent_DoesNotCascadeUncacheabilityToChildren()
+  public async Task CacheNeutralParent_DoesNotCascadeUncacheabilityToChildren()
   {
-    // The original motivation for the observation-only carve-out was the cascade: an
+    // The original motivation for the cache-neutral carve-out was the cascade: an
     // ILogger-declaring parent step uncacheabilised every downstream
     // consumer too. With the carve-out the parent is cache-eligible,
     // so the cascade rule has nothing to propagate.
@@ -596,7 +596,7 @@ public class CachePlanBuilderTests
       input: seedInput, output: mid,
       serviceDependencies: new ServiceDependency[]
       {
-        new ServiceDependency.ObservationOnly(typeof(Microsoft.Extensions.Logging.ILogger)),
+        new ServiceDependency.CacheNeutral(typeof(Microsoft.Extensions.Logging.ILogger)),
       });
     var stepB = MakeStep("B", "code-B-v1", mid, output);
 
@@ -611,7 +611,7 @@ public class CachePlanBuilderTests
     var plan = await CachePlanBuilder.BuildAsync(BuildFlow(stepA, stepB), manifest);
 
     Assert.That(plan.UncacheableStepLabels, Is.Empty,
-      "Observation-only deps on the parent must not cascade into the child.");
+      "Cache-neutral deps on the parent must not cascade into the child.");
     Assert.That(plan.FreshStepLabels, Is.EquivalentTo(new[] { "A", "B" }),
       "Both steps eligible and matching the manifest → both fresh.");
   }

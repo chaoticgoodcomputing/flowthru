@@ -43,12 +43,12 @@ public sealed record ServiceUsage
   public required IReadOnlyList<ServiceUsageMember> UsedBy { get; init; }
 
   /// <summary>
-  /// True when this service is an <see cref="ServiceDependency.ObservationOnly"/>
+  /// True when this service is an <see cref="ServiceDependency.CacheNeutral"/>
   /// surface (e.g. <c>ILogger</c>) — it can't change outputs or contend on
   /// concurrency, so it's pure observation. Consumers that render a
   /// readability-first view (the Mermaid diagram) filter these out.
   /// </summary>
-  public required bool IsObservationOnly { get; init; }
+  public required bool IsCacheNeutral { get; init; }
 
   /// <summary>
   /// True when a finite capacity is exceeded by the steps using this service
@@ -117,14 +117,14 @@ public static class ServiceUsageAnalyzer
         }
         b.Ops.Add(op);
         b.Members.Add(new ServiceUsageMember(step.Label, op));
-        if (dep is ServiceDependency.ObservationOnly) b.IsObservationOnly = true;
+        if (dep is ServiceDependency.CacheNeutral) b.IsCacheNeutral = true;
         if (op == ConflictOp.Use)
         {
           // Cacheability only applies to step-injected services. Cache-
-          // neutral when the dep is observation-only (e.g. a logger) or its
+          // neutral when the dep is CacheNeutral (e.g. a logger) or its
           // profile declares it doesn't affect outputs (e.g. the Python
           // worker, fingerprinted by CodeVersion).
-          b.Cacheable = dep is ServiceDependency.ObservationOnly || !profile.AffectsOutputs;
+          b.Cacheable = dep is ServiceDependency.CacheNeutral || !profile.AffectsOutputs;
         }
       }
     }
@@ -139,7 +139,7 @@ public static class ServiceUsageAnalyzer
         WriteCapacity = b.WriteCapacity,
         ReadCapacity = b.ReadCapacity,
         Cacheable = b.Cacheable,
-        IsObservationOnly = b.IsObservationOnly,
+        IsCacheNeutral = b.IsCacheNeutral,
         UsedBy = b.Members
           .OrderBy(m => m.StepLabel, StringComparer.Ordinal)
           .ThenBy(m => m.Op)
@@ -155,7 +155,7 @@ public static class ServiceUsageAnalyzer
     public int WriteCapacity { get; set; } = writeCapacity;
     public int ReadCapacity { get; set; } = readCapacity;
     public bool? Cacheable { get; set; }
-    public bool IsObservationOnly { get; set; }
+    public bool IsCacheNeutral { get; set; }
     public HashSet<ConflictOp> Ops { get; } = new();
     public HashSet<ServiceUsageMember> Members { get; } = new();
   }

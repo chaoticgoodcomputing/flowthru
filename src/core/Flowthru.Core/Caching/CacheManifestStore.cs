@@ -189,11 +189,11 @@ public static class CacheManifestStore
 
       // Eligibility mirrors CachePlanBuilder: a step-declared opt-out
       // wins outright, and a dep is cache-neutral when it's
-      // ObservationOnly or its profile declares AffectsOutputs=false.
+      // CacheNeutral or its profile declares AffectsOutputs=false.
       if (step.DeclaredUncacheableReason is not null
           || step.CodeVersion is null
           || step.ServiceDependencies.Any(r =>
-               r is not ServiceDependency.ObservationOnly
+               r is not ServiceDependency.CacheNeutral
                && serviceProfiles.Resolve(r).AffectsOutputs))
       {
         ineligibleStepLabels.Add(step.Label);
