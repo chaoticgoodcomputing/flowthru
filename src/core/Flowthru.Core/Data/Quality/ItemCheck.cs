@@ -72,6 +72,26 @@ public abstract class ItemCheck<T>
       ConditionSource,
       offenders
     );
+
+  /// <summary>
+  /// Build this check's result when passing isn't decided by the offenders
+  /// alone (a dataset check can fail with none, or tolerate some). A passing
+  /// result carries no detail or offenders.
+  /// </summary>
+  private protected CheckResult Result(
+    bool passed,
+    IReadOnlyList<object?> offenders,
+    string detail
+  ) =>
+    new(
+      Id,
+      Label,
+      Severity,
+      passed ? CheckOutcome.Passed : CheckOutcome.Failed,
+      passed ? null : detail,
+      ConditionSource,
+      passed ? Array.Empty<object?>() : offenders
+    );
 }
 
 /// <summary>A row check: <c>.CheckEach(condition: row => bool, …)</c>.</summary>
@@ -105,6 +125,58 @@ internal sealed class RowCheck<TRow> : ItemCheck<IEnumerable<TRow>>
         offenders.Add(row);
     }
     return Result(offenders, $"{offenders.Count} of {rows} rows fail");
+  }
+}
+
+/// <summary>
+/// A dataset check: <c>.Check(condition: r =&gt; r.DuplicateValues(…).MustBe(0), …)</c>
+/// on a row item. Its metric is a fold: <see cref="Begin"/> starts one, rows
+/// are added one at a time, and <see cref="Settle"/> judges it.
+/// </summary>
+internal sealed class DatasetCheck<TRow> : ItemCheck<IEnumerable<TRow>>
+{
+  private readonly DatasetCondition<TRow> _condition;
+
+  internal DatasetCheck(
+    Func<DatasetMetrics<TRow>, DatasetCondition<TRow>> condition,
+    string label,
+    string? id,
+    CheckSeverity severity,
+    string conditionSource
+  )
+    : base(label, id, severity, conditionSource)
+  {
+    ArgumentNullException.ThrowIfNull(condition);
+    _condition =
+      condition(DatasetMetrics<TRow>.Builder)
+      ?? throw new ArgumentException(
+        "A dataset check's condition must return a metric condition, e.g. "
+          + "r => r.RowCount().MustBeGreaterThan(0).",
+        nameof(condition)
+      );
+  }
+
+  internal override IEnumerable<TRow>? Snapshot(IEnumerable<TRow> value) =>
+    Array.AsReadOnly(value.ToArray());
+
+  /// <summary>Start measuring this check's metric.</summary>
+  internal IMetricFold<TRow> Begin() => _condition.Metric.Start();
+
+  /// <summary>Judge the metric <paramref name="fold"/> has measured.</summary>
+  internal CheckResult Settle(IMetricFold<TRow> fold)
+  {
+    ArgumentNullException.ThrowIfNull(fold);
+    var tally = fold.Settle();
+    var passed = _condition.Holds(tally, out var detail);
+    return Result(passed, tally.Counted, detail);
+  }
+
+  internal override CheckResult Evaluate(IEnumerable<TRow> value)
+  {
+    var fold = Begin();
+    foreach (var row in value)
+      fold.Add(row);
+    return Settle(fold);
   }
 }
 

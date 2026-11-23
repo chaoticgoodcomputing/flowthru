@@ -91,7 +91,10 @@ public class CheckDeclarationTests
     public ItemAnchor<IEnumerable<Company>, Stage> CheckedThenBound =>
       Item.Of<IEnumerable<Company>>("Companies")
         .CheckEach(condition: c => c.Rating >= 0m, label: "rating should not be negative")
-        .Check(condition: rows => rows.Any(), label: "companies should not be empty")
+        .Check(
+          condition: r => r.RowCount().MustBeGreaterThan(0),
+          label: "companies should not be empty"
+        )
         .Bind(
           (env, b) =>
             env switch

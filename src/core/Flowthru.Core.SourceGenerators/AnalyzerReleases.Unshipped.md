@@ -15,6 +15,7 @@
 | FT1201  | Flowthru.Storage    | Error    | Format declares CanStream but does not stream                      |
 | FT1301  | Flowthru.Step       | Error    | Step extension misses minimum container support                    |
 | FT1303  | Flowthru.Step       | Error    | Step extension capability/marshaller mismatch                      |
+| FT1401  | Flowthru.Catalog    | Error    | Single-value Check on a row item                                   |
 | FT2001  | Flowthru.Validation | Error    | Single-producer invariant violated                                 |
 | FT2002  | Flowthru.Validation | Error    | Step type alignment violated                                       |
 | FT2010  | Flowthru.Validation | Warning  | Schema property uses a set type that may not round-trip correctly  |
