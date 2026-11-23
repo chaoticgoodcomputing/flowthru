@@ -58,6 +58,25 @@ public sealed class BindingContext
   public IStorageMediumResolver? Resolver { get; }
 
   /// <summary>
+  /// The label of the item whose adapter is being built, set by
+  /// <see cref="ForItem"/>; <c>null</c> on a context not yet scoped to an
+  /// item. Adapters use it to name the item in errors and validation results.
+  /// </summary>
+  public string? ItemLabel { get; private init; }
+
+  /// <summary>
+  /// This context scoped to item <paramref name="label"/>: the same
+  /// configuration, data root, services and resolver, with
+  /// <see cref="ItemLabel"/> set. Core passes it to
+  /// <see cref="IBinding{T}.CreateAdapter"/>.
+  /// </summary>
+  public BindingContext ForItem(string label)
+  {
+    ArgumentNullException.ThrowIfNull(label);
+    return new BindingContext(Configuration, DataRoot, Services, Resolver) { ItemLabel = label };
+  }
+
+  /// <summary>
   /// The effective description of item <paramref name="label"/>: each value
   /// overridden by <c>Flowthru:Catalog:&lt;label&gt;:&lt;Key&gt;</c> when
   /// configured (a configured list replaces the code's list whole; see

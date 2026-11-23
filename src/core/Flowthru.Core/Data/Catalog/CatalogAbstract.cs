@@ -223,7 +223,7 @@ public abstract class CatalogAbstract
     using var _scope = StorageMediumResolver.PushAmbient(context.Resolver ?? _resolver);
     return new Item<T>(
       item.Label,
-      binding.CreateAdapter(context),
+      binding.CreateAdapter(context.ForItem(item.Label)),
       item.Checks,
       context.Services?.GetService(typeof(ILogger)) as ILogger,
       binding.ResourceChecks,
