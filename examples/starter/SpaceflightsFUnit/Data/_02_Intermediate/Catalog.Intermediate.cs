@@ -5,8 +5,7 @@ using SpaceflightsFUnit.Data._02_Intermediate.Schemas;
 
 namespace SpaceflightsFUnit.Data;
 
-// PROTOTYPE — see /examples/starter/SpaceflightsFUnit/PROTOTYPE.md. Bindings and
-// checks compile; the rest is behind FLOWTHRU_PROTOTYPE_ILLUSTRATION.
+// PROTOTYPE — see /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
 
 /// <summary>
 /// Intermediate data layer: cleaned, typed versions of the raw inputs.
@@ -38,6 +37,17 @@ public partial class Catalog
         label: "ids should be unique",
         at: CheckAt.AfterWrite | CheckAt.OnDemand
       )
+
+      // Values about the data, recorded every run (after the write, since a
+      // flow writes this item) and printed by `flowthru check`. Unlike an
+      // Info check, an observation is a value ("mean rating: 0.76"), not an
+      // outcome.
+      .Observe(metric: rows => rows.Average(c => c.CompanyRating), label: "mean rating")
+      .Observe(
+        metric: rows => rows
+          .GroupBy(c => c.IataApproved)
+          .ToDictionary(g => g.Key, g => g.Average(c => c.CompanyRating)),
+        label: "mean rating by iata approval")
       .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_companies.parquet"))
     );
 
@@ -58,6 +68,12 @@ public partial class Catalog
   {
     [JsonFixture("Fixtures/preprocessed_companies_typical.json")]
     public void Typical_PassesEveryCheck() { }
+
+    // Observations are values, so they're asserted in the body, by label. (A
+    // `[Observes(label:, value:)]` attribute couldn't carry a decimal.)
+    [JsonFixture("Fixtures/preprocessed_companies_typical.json")]
+    public void Typical_MeanRating(ItemReport<PreprocessedCompanySchema> report) =>
+      Assert.That(report.Observed<decimal>(label: "mean rating"), Is.EqualTo(0.76m));
 
     // A rating of 100% parses to 1.0, the inclusive upper bound. [Passes] pins
     // that boundary, so nobody "fixes" the check to < 1m.

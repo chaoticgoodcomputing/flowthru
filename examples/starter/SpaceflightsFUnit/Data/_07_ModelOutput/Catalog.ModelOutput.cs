@@ -22,23 +22,37 @@ public partial class Catalog
       .Check(condition: m => m.MeanAbsoluteError >= 0m, label: "mean error should not be negative")
       .Check(condition: m => m.MaxError >= m.MeanAbsoluteError, label: "max error should be at least the mean error")
       .Check(condition: m => m.R2Score <= 1m, label: "r2 score should be at most 1")
+      // A single-value item observes the value itself.
+      .Observe(metric: m => m.R2Score, label: "r2 score")
       .Bind(b => b.Json().AtPath("_07_ModelOutput/Datasets/model_metrics.json")));
 
   public IItem<IEnumerable<ModelPredictions>> ModelPredictions =>
     Declare(Item.Of<IEnumerable<ModelPredictions>>("ModelPredictions")
       .Bind(b => b.Json().AtPath("_07_ModelOutput/Datasets/model_predictions.json")));
 
-#if FUNIT_ENABLED && FLOWTHRU_PROTOTYPE_ILLUSTRATION
-  // FUnit item tests: ticket 16.
+#if FUNIT_ENABLED
   [FUnitItemTests(nameof(ModelMetrics))]
   public class ModelMetricsTests : FUnitCatalogContext
   {
     [FUnitItemTest]
     public void MaxErrorBelowMean_FailsOrderingCheck()
     {
-      var report = Evaluate(new ModelMetrics { R2Score = 0.4m, MeanAbsoluteError = 10m, MaxError = 2m });
+      var report = EvaluateValue(new ModelMetrics { R2Score = 0.4m, MeanAbsoluteError = 10m, MaxError = 2m });
       Assert.That(report.FailedOnly(label: "max error should be at least the mean error"));
+      Assert.That(report.Observed<decimal>(label: "r2 score"), Is.EqualTo(0.4m));
     }
+
+    [FUnitItemTest]
+    public void NegativeMeanError_FailsTheSignCheck() =>
+      Assert.That(
+        EvaluateValue(new ModelMetrics { R2Score = 0.4m, MeanAbsoluteError = -1m, MaxError = 2m })
+          .Failed(label: "mean error should not be negative"));
+
+    [FUnitItemTest]
+    public void R2AboveOne_FailsTheBoundCheck() =>
+      Assert.That(
+        EvaluateValue(new ModelMetrics { R2Score = 1.2m, MeanAbsoluteError = 1m, MaxError = 2m })
+          .FailedOnly(label: "r2 score should be at most 1"));
   }
 #endif
 }
