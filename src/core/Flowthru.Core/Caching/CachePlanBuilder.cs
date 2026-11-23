@@ -134,14 +134,14 @@ public static class CachePlanBuilder
         continue;
       }
       // Cache-affecting deps only. A dep is cache-neutral when it's an
-      // ObservationOnly variant (e.g. ILogger — observation surfaces can't
+      // CacheNeutral variant (e.g. ILogger — observation surfaces can't
       // change output values) OR its resolved profile declares
       // AffectsOutputs=false (e.g. the Python worker, whose determinism is
       // captured by CodeVersion rather than its identity). Without this
       // filter, declaring such a dep would uncacheabilise the step and
       // cascade through every downstream consumer.
       var cacheAffectingDeps = step.ServiceDependencies
-        .Count(r => r is not ServiceDependency.ObservationOnly
+        .Count(r => r is not ServiceDependency.CacheNeutral
                     && serviceProfiles.Resolve(r).AffectsOutputs);
       if (cacheAffectingDeps > 0)
       {
