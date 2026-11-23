@@ -18,6 +18,13 @@ public static class ExcelExtensions
   public static ExcelBuilder<TRow> Excel<TRow>(this ItemAnchor<IEnumerable<TRow>> anchor)
     where TRow : notnull, IFlatSchema, ITextSerializable =>
     new(anchor.Label);
+
+  /// <summary>
+  /// Bind the item to a worksheet of a read-only Excel (.xlsx) workbook:
+  /// <c>.Bind(b =&gt; b.Excel().AtPath(…).WithSheet("Sheet1"))</c>.
+  /// </summary>
+  public static ExcelBinding<TRow> Excel<TRow>(this BindingBuilder<IEnumerable<TRow>> builder)
+    where TRow : notnull, IFlatSchema, ITextSerializable => new();
 }
 
 /// <summary>Tier-1 builder for an Excel catalog item (single file or, via lift, directory).</summary>
