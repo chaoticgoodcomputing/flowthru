@@ -88,6 +88,18 @@ public class ItemMetadataTests
   }
 
   [Test]
+  public void DocumentedDeclaredProperty_CarriesDescriptionAndCustomProperties()
+  {
+    var metadata = new MetadataCatalog().Declared.Metadata;
+
+    Assert.That(metadata.Description, Is.EqualTo("Companies declared from an anchor."));
+    Assert.That(
+      metadata.CustomProperties,
+      Is.EquivalentTo(new Dictionary<string, string> { ["owner"] = "data-platform" })
+    );
+  }
+
+  [Test]
   public void ItemOutsideACatalog_HasNoDescription()
   {
     var metadata = ItemFactory.Singleton.Memory<int>("loose").Metadata;
@@ -136,6 +148,11 @@ public partial class MetadataCatalog : CatalogAbstract
 
   public IItem<IEnumerable<MetadataReviewSchema>> Reviews =>
     CreateItem(() => ItemFactory.Enumerable.Memory<MetadataReviewSchema>("Reviews"));
+
+  /// <summary>Companies declared from an anchor.</summary>
+  /// <owner>data-platform</owner>
+  public IItem<IEnumerable<MetadataCompanyRow>> Declared =>
+    Declare(Item.Of<IEnumerable<MetadataCompanyRow>>("Declared"));
 
   public IItem<int> Undocumented =>
     CreateItem(() => ItemFactory.Singleton.Memory<int>("Undocumented"));

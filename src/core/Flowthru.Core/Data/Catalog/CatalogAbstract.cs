@@ -163,7 +163,12 @@ public abstract class CatalogAbstract
     where T : notnull
   {
     ArgumentNullException.ThrowIfNull(item);
-    return (IItem<T>)_propertyCache.GetOrAdd(propertyName, _ => Bind(item));
+    return (IItem<T>)_propertyCache.GetOrAdd(propertyName, _ =>
+    {
+      var bound = Bind(item);
+      CatalogItemMetadata.AttachRegistered(GetType(), propertyName, bound);
+      return bound;
+    });
   }
 
   private IItem<T> Bind<T, TEnv>(ItemAnchor<T, TEnv> item)
