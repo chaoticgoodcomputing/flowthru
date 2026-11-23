@@ -74,6 +74,17 @@ public class ItemReportTests
   }
 
   [Test]
+  public void ValueCheck_OnAValueTypeItem_JudgesTheValueItself()
+  {
+    var count = Item.Of<int>("Count")
+      .Check(condition: n => n == 42, label: "count should be the answer");
+
+    var report = count.Checks.EvaluateValue("Count", 42);
+
+    Assert.That(report.Passed(label: "count should be the answer"), Is.True);
+  }
+
+  [Test]
   public void Report_GroupsFailuresBySeverity()
   {
     var metrics = Item.Of<Metrics>("ModelMetrics")
@@ -109,21 +120,24 @@ public class ItemReportTests
   public void Conditions_CannotChangeWhatLaterChecksSee()
   {
     // A condition can only derive new records with `with`; the rows the next
-    // check reads are the rows that were loaded.
+    // check reads are the rows that were loaded, in a read-only snapshot.
     var anchor = Item.Of<IEnumerable<Company>>("Companies")
       .CheckEach(
         condition: c => (c with { Rating = -1m }).Rating < 0m,
         label: "a derived copy should be negative"
       )
       .CheckEach(condition: c => c.Rating >= 0m, label: "rating should not be negative")
-      .Check(
-        condition: rows => rows is not IList<Company> { IsReadOnly: false },
-        label: "the collection should be read-only"
-      );
+      .Check(condition: r => r.RowCount().MustBe(1), label: "should hold one row");
 
-    var report = anchor.Checks.EvaluateRows("Companies", new List<Company> { new("C1", 0.5m) });
+    var report = anchor.Checks.Evaluate(
+      "Companies",
+      new List<Company> { new("C1", 0.5m) },
+      out var checkedRows
+    );
 
     Assert.That(report.Failures, Is.Empty);
+    Assert.That(checkedRows, Is.InstanceOf<IList<Company>>());
+    Assert.That(((IList<Company>)checkedRows).IsReadOnly, Is.True);
   }
 
   [Test]

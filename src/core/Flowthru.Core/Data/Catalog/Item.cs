@@ -14,7 +14,7 @@ namespace Flowthru.Data.Catalog;
 /// directly.
 /// </summary>
 /// <typeparam name="T">The data type stored at this item.</typeparam>
-public sealed class Item<T> : IItem<T>, ICheckedItem
+public sealed class Item<T> : IItem<T>, ICheckedItem, IHasResourceChecks
 {
   private readonly IStorageAdapter<T> _storage;
   private readonly ILogger _logger;
@@ -26,8 +26,17 @@ public sealed class Item<T> : IItem<T>, ICheckedItem
   /// An item that evaluates <paramref name="checks"/> before every save and,
   /// through <see cref="ICheckedItem.RunChecks"/>, at pre-flight.
   /// </summary>
-  internal Item(string label, IStorageAdapter<T> storage, ItemChecks<T> checks, ILogger? logger)
+  internal Item(
+    string label,
+    IStorageAdapter<T> storage,
+    ItemChecks<T> checks,
+    ILogger? logger,
+    IReadOnlyList<ResourceCheck>? resourceChecks = null,
+    IReadOnlyList<ServiceDependency>? bindingDependencies = null
+  )
   {
+    ResourceChecks = resourceChecks ?? [];
+    BindingDependencies = bindingDependencies ?? [];
     Label = label ?? throw new ArgumentNullException(nameof(label));
     _storage = storage ?? throw new ArgumentNullException(nameof(storage));
     Checks = checks ?? throw new ArgumentNullException(nameof(checks));
@@ -48,6 +57,12 @@ public sealed class Item<T> : IItem<T>, ICheckedItem
 
   /// <inheritdoc/>
   public bool HasChecks => Checks.Count > 0;
+
+  /// <inheritdoc/>
+  public IReadOnlyList<ResourceCheck> ResourceChecks { get; }
+
+  /// <inheritdoc/>
+  public IReadOnlyList<ServiceDependency> BindingDependencies { get; }
 
   /// <inheritdoc/>
   public FlowIO<T> Load() => _storage.Load();
@@ -96,6 +111,23 @@ public sealed class Item<T> : IItem<T>, ICheckedItem
         LogWarnings(report);
         return report;
       });
+
+  /// <inheritdoc/>
+  public ItemReport SkipChecks(string detail) =>
+    new(
+      Label,
+      Checks
+        .Select(c => new CheckResult(
+          c.Id,
+          c.Label,
+          c.Severity,
+          CheckOutcome.Skipped,
+          detail,
+          c.ConditionSource,
+          []
+        ))
+        .ToArray()
+    );
 
   private void LogWarnings(ItemReport report)
   {

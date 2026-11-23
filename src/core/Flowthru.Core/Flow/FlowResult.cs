@@ -14,6 +14,21 @@ public sealed record FlowResult
     Duration = duration;
   }
 
+  /// <summary>
+  /// The check report of every input item pre-flight checked (ADR 0012):
+  /// built-in checks, then declared checks, with the checks after a failed
+  /// prerequisite marked <see cref="Data.Quality.CheckOutcome.Skipped"/>.
+  /// Empty when pre-flight was skipped or checked no items.
+  /// </summary>
+  public IReadOnlyList<Data.Quality.ItemReport> CheckReports { get; init; } = [];
+
+  /// <summary>
+  /// The outcome of every resource check pre-flight ran, one report per
+  /// shared resource with the items that depend on it. Empty when
+  /// pre-flight was skipped or no binding contributed resource checks.
+  /// </summary>
+  public IReadOnlyList<Data.Quality.ResourceReport> ResourceReports { get; init; } = [];
+
   /// <summary>Outcome for each step in declared order.</summary>
   public IReadOnlyList<StepResult> StepResults { get; }
 

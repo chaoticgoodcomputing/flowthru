@@ -1,4 +1,6 @@
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
+using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Data.Catalog;
 
@@ -173,11 +175,11 @@ public static class CatalogItemExtensions
 
 /// <summary>
 /// Item wrapper that carries a per-item inspection-depth cap. Delegates
-/// every operation to the wrapped item; only the
-/// <see cref="IItem.MaxInspectionLevel"/> property is overridden so
-/// the pre-flight pipeline can consult the cap.
+/// every operation to the wrapped item, including its declared and resource
+/// checks (ADR 0012); only the <see cref="IItem.MaxInspectionLevel"/>
+/// property is overridden so the pre-flight pipeline can consult the cap.
 /// </summary>
-internal sealed class InspectionCappedItem<T> : IItem<T>
+internal sealed class InspectionCappedItem<T> : IItem<T>, ICheckedItem, IHasResourceChecks
 {
   private readonly IItem<T> _inner;
 
@@ -203,4 +205,22 @@ internal sealed class InspectionCappedItem<T> : IItem<T>
   public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
   public FlowIO<FlowUnit> SaveUntyped(object data) => Save((T)data);
   public FlowIO<ValidationResult> Validate() => InspectShallow();
+
+  public bool HasChecks => _inner is ICheckedItem { HasChecks: true };
+
+  public FlowIO<ItemReport> RunChecks() =>
+    _inner is ICheckedItem checkedItem
+      ? checkedItem.RunChecks()
+      : FlowIO.Pure(new ItemReport(Label, []));
+
+  public ItemReport SkipChecks(string detail) =>
+    _inner is ICheckedItem checkedItem
+      ? checkedItem.SkipChecks(detail)
+      : new ItemReport(Label, []);
+
+  public IReadOnlyList<ServiceDependency> BindingDependencies =>
+    _inner is IHasResourceChecks bound ? bound.BindingDependencies : [];
+
+  public IReadOnlyList<ResourceCheck> ResourceChecks =>
+    _inner is IHasResourceChecks bound ? bound.ResourceChecks : [];
 }

@@ -30,10 +30,25 @@ public sealed class ItemChecks<T> : IReadOnlyList<ItemCheck<T>>
   /// This set with <paramref name="check"/> appended. Ids are unique per
   /// item, since reports and tests address checks by them.
   /// </summary>
-  /// <exception cref="ArgumentException">Another check already has the id.</exception>
+  /// <exception cref="ArgumentException">
+  /// Another check already has the id, or the check reuses a
+  /// <see cref="BuiltinChecks"/> label or id, which every item already reports.
+  /// </exception>
   internal ItemChecks<T> Add(ItemCheck<T> check)
   {
     ArgumentNullException.ThrowIfNull(check);
+    if (
+      BuiltinChecks.All.FirstOrDefault(b =>
+        b == check.Label || CheckIds.FromLabel(b) == check.Id
+      ) is { } builtin
+    )
+    {
+      throw new ArgumentException(
+        $"Check \"{check.Label}\" (id '{check.Id}') reuses the built-in check \"{builtin}\", "
+          + "which every item already reports. Reword the label, or pin a different id with id:.",
+        nameof(check)
+      );
+    }
     if (_checks.FirstOrDefault(c => c.Id == check.Id) is { } clash)
     {
       throw new ArgumentException(
@@ -65,7 +80,7 @@ public sealed class ItemChecks<T> : IReadOnlyList<ItemCheck<T>>
     evaluated = value;
     foreach (var check in _checks)
     {
-      if (check.Snapshot(value) is { } snapshot)
+      if (check.TrySnapshot(value, out var snapshot))
       {
         evaluated = snapshot;
         break;
