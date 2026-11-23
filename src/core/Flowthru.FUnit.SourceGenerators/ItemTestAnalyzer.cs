@@ -164,7 +164,7 @@ public sealed class ItemTestAnalyzer : DiagnosticAnalyzer
         )
       );
       var reported = new HashSet<string>();
-      foreach (var check in checks)
+      foreach (var check in checks.Where(c => !c.IsObservation))
       {
         if (failed.Contains(check.Label) || !reported.Add(check.Label))
           continue;
@@ -202,6 +202,7 @@ public sealed class ItemTestAnalyzer : DiagnosticAnalyzer
       )
     );
     var unnamed = (subject.Checks ?? ImmutableArray<DeclaredCheck>.Empty)
+      .Where(c => !c.IsObservation)
       .Select(c => c.Label)
       .Where(l => !named.Contains(l))
       .Distinct()
@@ -299,8 +300,10 @@ public sealed class ItemTestAnalyzer : DiagnosticAnalyzer
     var label = use.Label;
     if (subject.Checks is not { } checks)
       return;
-    var known = checks.Select(c => c.Label);
-    if (includeBuiltins)
+    // report.Observed(label:) names an observation; everything else a check.
+    var observed = use.Member == "Observed";
+    var known = checks.Where(c => c.IsObservation == observed).Select(c => c.Label);
+    if (includeBuiltins && !observed)
       known = known.Concat(subject.Builtins);
     var candidates = known.Distinct().ToList();
     if (candidates.Contains(label))

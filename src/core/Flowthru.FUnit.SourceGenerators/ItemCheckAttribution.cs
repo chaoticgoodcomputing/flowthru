@@ -7,8 +7,12 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Flowthru.FUnit.SourceGenerators;
 
-/// <summary>A check declared on an item: its label and where the label is written.</summary>
-internal sealed record DeclaredCheck(string Label, Location Location);
+/// <summary>
+/// A check declared on an item: its label and where the label is written.
+/// <paramref name="IsObservation"/> marks an observation (<c>.Observe</c>,
+/// ADR 0017), which is read by label like a check but never passes or fails.
+/// </summary>
+internal sealed record DeclaredCheck(string Label, Location Location, bool IsObservation = false);
 
 /// <summary>
 /// Reads the checks a catalog item declares from its property's source:
@@ -76,7 +80,7 @@ internal static class ItemCheckAttribution
         return null;
       if (model.GetConstantValue(argument, ct) is not { HasValue: true, Value: string text })
         return null;
-      checks.Add(new DeclaredCheck(text, argument.GetLocation()));
+      checks.Add(new DeclaredCheck(text, argument.GetLocation(), method.Name == "Observe"));
     }
     if (!startsAtOf)
       return null;

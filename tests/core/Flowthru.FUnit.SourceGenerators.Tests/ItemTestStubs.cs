@@ -48,6 +48,7 @@ internal static class ItemTestStubs
         public bool Failed(string label) => false;
         public bool Skipped(string label) => false;
         public bool FailedOnly(string label) => false;
+        public T Observed<T>(string label) => default!;
       }
 
       public sealed class ItemReport<TRow> : ItemReport
@@ -71,6 +72,7 @@ internal static class ItemTestStubs
       {
         public ItemAnchor<T, TEnv> Check(Func<T, bool> condition, string label, string? id = null) => this;
         public ItemAnchor<T, TEnv> Bind(Func<BindingBuilder<T>, object> bind) => this;
+        public ItemAnchor<T, TEnv> Observe<TValue>(Func<T, TValue> metric, string label) => this;
         public ItemAnchor<T, TEnv> CheckGroup(
           int at,
           Func<ItemAnchor<T, SingleEnvironment>, ItemAnchor<T, SingleEnvironment>> group) => this;
