@@ -160,17 +160,22 @@ public abstract record RuntimeError
 
   /// <summary>
   /// A check declared on an item failed with <c>CheckSeverity.Error</c>
-  /// while a step was writing it (ADR 0012), so nothing was written.
+  /// while a step was running (ADR 0012). What that stopped depends on
+  /// <paramref name="Timing"/> (ADR 0013): at <c>BeforeWrite</c> nothing was
+  /// written, at <c>AfterWrite</c> a staged write wasn't promoted (an unstaged
+  /// one stays in the store), at <c>BeforeRead</c> the step didn't run.
   /// </summary>
   /// <param name="ItemLabel">The item's catalog label.</param>
   /// <param name="CheckId">The check's id.</param>
   /// <param name="CheckLabel">The check's "should" label.</param>
   /// <param name="Detail">A short account of what failed.</param>
+  /// <param name="Timing">When the check ran.</param>
   public sealed record CheckFailed(
     string ItemLabel,
     string CheckId,
     string CheckLabel,
-    string Detail
+    string Detail,
+    Flowthru.Data.Quality.CheckAt Timing = Flowthru.Data.Quality.CheckAt.BeforeWrite
   ) : RuntimeError
   {
     public override string Message => $"{ItemLabel}: {CheckLabel} ({Detail})";

@@ -32,9 +32,11 @@ public sealed class Item<T> : IItem<T>, ICheckedItem, IHasResourceChecks
     ItemChecks<T> checks,
     ILogger? logger,
     IReadOnlyList<ResourceCheck>? resourceChecks = null,
-    IReadOnlyList<ServiceDependency>? bindingDependencies = null
+    IReadOnlyList<ServiceDependency>? bindingDependencies = null,
+    BindingTraits? bindingTraits = null
   )
   {
+    BindingTraits = bindingTraits ?? BindingTraits.Default;
     ResourceChecks = resourceChecks ?? [];
     BindingDependencies = bindingDependencies ?? [];
     Label = label ?? throw new ArgumentNullException(nameof(label));
@@ -58,6 +60,39 @@ public sealed class Item<T> : IItem<T>, ICheckedItem, IHasResourceChecks
   /// <inheritdoc/>
   public bool HasChecks => Checks.Count > 0;
 
+  /// <summary>
+  /// The traits of the binding the item was declared with, which decide when
+  /// its checks run (ADR 0013). Items built without a binding description
+  /// report <see cref="BindingTraits.Default"/>.
+  /// </summary>
+  public BindingTraits BindingTraits { get; }
+
+  /// <summary>The item's role in the current run (<see cref="CheckRunScope"/>).</summary>
+  internal ItemRole RoleWhen(bool writing) =>
+    CheckTimings.RoleOf(
+      BindingTraits,
+      writtenByRun: writing || CheckRunScope.Current?.Writes(Label) == true,
+      configuration: StorageKind == CheckTimings.ConfigurationStorageKind
+    );
+
+  /// <summary><c>true</c> when some check runs at <paramref name="timing"/> for an item in <paramref name="role"/>.</summary>
+  internal bool ChecksAt(CheckAt timing, ItemRole role) =>
+    Checks.Any(c => RunsAt(c, timing, role));
+
+  /// <summary>
+  /// Evaluate the checks that run at <paramref name="timing"/> for an item in
+  /// <paramref name="role"/>, returning the value they judged.
+  /// </summary>
+  internal ItemReport EvaluateAt(CheckAt timing, ItemRole role, T value, out T evaluated)
+  {
+    var report = Checks.Evaluate(Label, value, c => RunsAt(c, timing, role), out evaluated);
+    LogWarnings(report);
+    return report;
+  }
+
+  private bool RunsAt(ItemCheck<T> check, CheckAt timing, ItemRole role) =>
+    (CheckTimings.Resolve(check.Kind, check.At, role, BindingTraits).At & timing) != 0;
+
   /// <inheritdoc/>
   public IReadOnlyList<ResourceCheck> ResourceChecks { get; }
 
@@ -69,35 +104,15 @@ public sealed class Item<T> : IItem<T>, ICheckedItem, IHasResourceChecks
 
   /// <inheritdoc/>
   /// <remarks>
-  /// When the item declares checks, they run first against the value being
-  /// written. A failed <see cref="CheckSeverity.Error"/> check fails the save
-  /// with <see cref="RuntimeError.CheckFailed"/> and nothing is written.
-  /// Otherwise the checked snapshot is written, so a lazy sequence is
-  /// enumerated once.
+  /// Saves as a one-output step does (ADR 0013): the checks that run
+  /// <c>BeforeWrite</c> judge the value first, and a failed
+  /// <see cref="CheckSeverity.Error"/> check fails the save with
+  /// <see cref="RuntimeError.CheckFailed"/> and nothing is written. Otherwise
+  /// the checked snapshot is written (so a lazy sequence is enumerated once),
+  /// and the checks that run <c>AfterWrite</c> judge what the store holds.
   /// </remarks>
-  public FlowIO<FlowUnit> Save(T data)
-  {
-    if (!HasChecks)
-      return _storage.Save(data);
-    return FlowIO
-      .Lift(
-        () =>
-        {
-          var report = Checks.Evaluate(Label, data, out var evaluated);
-          return (Report: report, Evaluated: evaluated);
-        },
-        source: $"Item[{Label}].Checks"
-      )
-      .Bind(checkedValue =>
-      {
-        LogWarnings(checkedValue.Report);
-        return checkedValue.Report.Errors.FirstOrDefault() is { } error
-          ? FlowIO.Fail<FlowUnit>(
-            new RuntimeError.CheckFailed(Label, error.Id, error.Label, error.Detail ?? "")
-          )
-          : _storage.Save(checkedValue.Evaluated);
-      });
-  }
+  public FlowIO<FlowUnit> Save(T data) =>
+    HasChecks ? Step.StepOutputs.Save(Step.StepOutputs.Of(this, data)) : _storage.Save(data);
 
   /// <inheritdoc/>
   public FlowIO<ItemReport> RunChecks() =>
@@ -111,6 +126,43 @@ public sealed class Item<T> : IItem<T>, ICheckedItem, IHasResourceChecks
         LogWarnings(report);
         return report;
       });
+
+  /// <inheritdoc/>
+  public bool HasChecksAt(CheckAt timings) => ChecksAt(timings, RoleWhen(writing: false));
+
+  /// <inheritdoc/>
+  public FlowIO<ItemReport> RunChecksAt(CheckAt timings, int? sampleRows = null) =>
+    _storage
+      .Load()
+      .Bind(value =>
+        FlowIO.Lift(
+          () =>
+          {
+            var role = RoleWhen(writing: false);
+            var report = Checks.Evaluate(
+              Label,
+              value,
+              c => RunsAt(c, timings, role),
+              out _,
+              sampleRows
+            );
+            LogWarnings(report);
+            return report;
+          },
+          source: $"Item[{Label}].Checks"
+        )
+      );
+
+  /// <inheritdoc/>
+  public ItemReport SkipChecksAt(CheckAt timings, string detail)
+  {
+    var role = RoleWhen(writing: false);
+    var skipped = SkipChecks(detail);
+    return new ItemReport(
+      Label,
+      skipped.Results.Where((_, i) => RunsAt(Checks[i], timings, role)).ToArray()
+    );
+  }
 
   /// <inheritdoc/>
   public ItemReport SkipChecks(string detail) =>
@@ -129,7 +181,7 @@ public sealed class Item<T> : IItem<T>, ICheckedItem, IHasResourceChecks
         .ToArray()
     );
 
-  private void LogWarnings(ItemReport report)
+  internal void LogWarnings(ItemReport report)
   {
     foreach (var warning in report.Warnings)
     {

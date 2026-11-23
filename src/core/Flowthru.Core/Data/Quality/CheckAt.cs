@@ -121,12 +121,21 @@ public static class CheckTimings
   }
 
   /// <summary>
-  /// The role of an item: <see cref="ItemRole.Memory"/> when its binding keeps
-  /// it in memory, otherwise whether the run writes it.
+  /// The storage kind (<c>IItem.StorageKind</c>) of an item bound to
+  /// <c>IConfiguration</c>.
   /// </summary>
-  public static ItemRole RoleOf(BindingTraits traits, bool writtenByRun)
+  public const string ConfigurationStorageKind = "configuration";
+
+  /// <summary>
+  /// The role of an item: <see cref="ItemRole.Configuration"/> for a value
+  /// bound to configuration, <see cref="ItemRole.Memory"/> when its binding
+  /// keeps it in memory, otherwise whether the run writes it.
+  /// </summary>
+  public static ItemRole RoleOf(BindingTraits traits, bool writtenByRun, bool configuration = false)
   {
     ArgumentNullException.ThrowIfNull(traits);
+    if (configuration)
+      return ItemRole.Configuration;
     if (traits.InMemory)
       return ItemRole.Memory;
     return writtenByRun ? ItemRole.Written : ItemRole.Unwritten;

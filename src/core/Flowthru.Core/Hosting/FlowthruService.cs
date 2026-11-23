@@ -738,9 +738,18 @@ public sealed class FlowthruService : IFlowthruService
     // when no override is registered.
     var scheduler = _services.GetService<IFlowScheduler>()
       ?? ActivatorUtilities.CreateInstance<ParallelFlowScheduler>(_services);
-    var flowResult = await scheduler
-      .ExecuteAsync(effectiveFlow, options, cancellationToken)
-      .ConfigureAwait(false);
+    FlowResult flowResult;
+    using (
+      Flowthru.Data.Quality.CheckRunScope.Begin(
+        effectiveFlow,
+        _services.GetService<Flowthru.Data.Quality.IInvalidItemRecorder>()
+      )
+    )
+    {
+      flowResult = await scheduler
+        .ExecuteAsync(effectiveFlow, options, cancellationToken)
+        .ConfigureAwait(false);
+    }
     flowResult = flowResult with
     {
       CheckReports = checkReports,

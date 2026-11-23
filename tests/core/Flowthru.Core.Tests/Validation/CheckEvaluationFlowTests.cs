@@ -13,8 +13,8 @@ using Microsoft.Extensions.Logging;
 namespace Flowthru.Core.Tests.Validation;
 
 /// <summary>
-/// ADR 0012, with ticket 10's fixed scheduling: an input item's checks run at
-/// deep pre-flight, a written item's checks run before it is saved. An
+/// ADR 0012: an input item's checks (here pinned to the full pre-flight tier)
+/// run at deep pre-flight, a written item's checks run before it is saved. An
 /// <see cref="CheckSeverity.Error"/> failure stops the run or the step;
 /// <see cref="CheckSeverity.Warn"/> is logged; <see cref="CheckSeverity.Info"/>
 /// is neither.
@@ -39,6 +39,9 @@ public class CheckEvaluationFlowTests
           .CheckEach(
             condition: c => c.Rating >= 0m,
             label: "raw rating should not be negative",
+            // Pinned to the full pre-flight tier, so the copy step's own
+            // output check is what these tests see at run time.
+            at: CheckAt.PreFlightFull,
             severity: severity
           )
           .Bind(_ => new PreloadedBinding<IEnumerable<Company>>(BadRatings))
@@ -114,7 +117,7 @@ public class CheckEvaluationFlowTests
   [Test]
   public async Task InputChecks_DoNotRunAtShallowPreFlight()
   {
-    // Ticket 10 runs input checks at deep pre-flight only; the copy step then
+    // A PreFlightFull check runs at deep pre-flight only; the copy step then
     // fails on its own output check, proving the input check didn't stop it.
     var (sp, _) = Host(CheckSeverity.Error, out _);
     await using var _sp = sp;

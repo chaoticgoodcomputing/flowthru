@@ -82,13 +82,16 @@ public sealed class ItemChecks<T> : IReadOnlyList<ItemCheck<T>>
   /// order) against <paramref name="value"/>. Row and dataset checks are fed
   /// from one pass over a read-only snapshot of the rows; the snapshot is
   /// returned as <paramref name="evaluated"/> so a caller writes exactly what
-  /// was checked. With nothing selected, nothing is enumerated.
+  /// was checked. With nothing selected, nothing is enumerated. With
+  /// <paramref name="sampleRows"/>, only the first rows are judged (pre-flight's
+  /// sample tier).
   /// </summary>
   internal ItemReport Evaluate(
     string itemLabel,
     T value,
     Func<ItemCheck<T>, bool> include,
-    out T evaluated
+    out T evaluated,
+    int? sampleRows = null
   )
   {
     ArgumentNullException.ThrowIfNull(value);
@@ -98,17 +101,25 @@ public sealed class ItemChecks<T> : IReadOnlyList<ItemCheck<T>>
     var runs = selected.Select(c => c.BeginRows()).ToArray();
     if (runs.Any(r => r is not null))
     {
-      foreach (var check in selected)
+      // A sample is judged straight off the value (a lazy load reads only
+      // the sampled rows); nothing is written from it, so no snapshot.
+      if (sampleRows is null)
       {
-        if (check.TrySnapshot(value, out var snapshot))
+        foreach (var check in selected)
         {
-          evaluated = snapshot;
-          break;
+          if (check.TrySnapshot(value, out var snapshot))
+          {
+            evaluated = snapshot;
+            break;
+          }
         }
       }
       var active = runs.OfType<RowRun>().ToArray();
+      var remaining = sampleRows ?? int.MaxValue;
       foreach (var row in (IEnumerable)evaluated!)
       {
+        if (remaining-- <= 0)
+          break;
         foreach (var run in active)
           run.Add(row);
       }

@@ -25,4 +25,23 @@ public interface ICheckedItem
   /// reports when a prerequisite of the declared checks failed.
   /// </summary>
   ItemReport SkipChecks(string detail);
+
+  /// <summary>
+  /// <c>true</c> when some check runs at one of <paramref name="timings"/> on
+  /// this item as an input the run doesn't write (ADR 0013).
+  /// </summary>
+  bool HasChecksAt(CheckAt timings) => HasChecks;
+
+  /// <summary>
+  /// Load the stored value and evaluate the checks that run at one of
+  /// <paramref name="timings"/> on this item as an input the run doesn't
+  /// write. With <paramref name="sampleRows"/>, only the first rows are judged.
+  /// </summary>
+  FlowIO<ItemReport> RunChecksAt(CheckAt timings, int? sampleRows = null) => RunChecks();
+
+  /// <summary>
+  /// <see cref="SkipChecks"/>, for only the checks that run at one of
+  /// <paramref name="timings"/>.
+  /// </summary>
+  ItemReport SkipChecksAt(CheckAt timings, string detail) => SkipChecks(detail);
 }
