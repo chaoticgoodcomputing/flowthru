@@ -114,6 +114,61 @@ public class JsonCheckReportTests
     );
   }
 
+  [Test]
+  public async Task RunMetadata_ReportsEachObservedValue()
+  {
+    var input = ItemFactory.Singleton.Memory<int>("Orders");
+    var output = ItemFactory.Singleton.Memory<int>("Copy");
+    var flow = FlowBuilder.CreateFlow(
+      "observed",
+      b => b.AddStep<int, int>("copy", x => x, input, output)
+    );
+    var recordedAt = new DateTimeOffset(2026, 11, 23, 9, 0, 0, TimeSpan.Zero);
+    var result = new FlowResult([]) with
+    {
+      Observations =
+      [
+        new ObservationResult("Orders", "mean-total", "mean total", 0.76m, "0.76", recordedAt),
+        new ObservationResult(
+          "Orders",
+          "totals-by-region",
+          "totals by region",
+          null,
+          """{"north":2}""",
+          recordedAt
+        )
+        {
+          Reused = true,
+        },
+      ],
+    };
+    var provider = new JsonMetadataProviderBuilder()
+      .WithOutputDirectory(_root)
+      .WithRunFilenameTemplate("run")
+      .Build();
+
+    await ((IPostRunMetadataProvider)provider)
+      .Emit(
+        new FlowRunMetadataContext { Static = FlowMetadataContext.Unsliced(flow), Result = result }
+      )
+      .Run();
+
+    using var document = JsonDocument.Parse(
+      SysIO.File.ReadAllText(SysIO.Path.Combine(_root, "run.json"))
+    );
+    var observations = document.RootElement.GetProperty("result").GetProperty("observations");
+    Assert.That(observations.GetArrayLength(), Is.EqualTo(2));
+    var mean = observations[0];
+    Assert.That(mean.GetProperty("item").GetString(), Is.EqualTo("Orders"));
+    Assert.That(mean.GetProperty("label").GetString(), Is.EqualTo("mean total"));
+    Assert.That(mean.GetProperty("value").GetDecimal(), Is.EqualTo(0.76m));
+    Assert.That(mean.GetProperty("recordedAt").GetDateTimeOffset(), Is.EqualTo(recordedAt));
+    Assert.That(mean.GetProperty("cached").GetBoolean(), Is.False);
+    var byRegion = observations[1];
+    Assert.That(byRegion.GetProperty("value").GetProperty("north").GetInt32(), Is.EqualTo(2));
+    Assert.That(byRegion.GetProperty("cached").GetBoolean(), Is.True);
+  }
+
   private static CheckResult Result(string label, CheckOutcome outcome, string? detail) =>
     new(string.Join('-', label.Split(' ')), label, CheckSeverity.Error, outcome, detail, "", []);
 

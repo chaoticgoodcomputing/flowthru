@@ -6,9 +6,10 @@
 > (`FUnitItemTests`, `[CsvFixture]`/`[JsonFixture]`, `[Fails]`) are real and run under
 > `dotnet test`, and their build-time analyzers are real too: unknown label (FU200), untested
 > check (FU201) and format vs schema (FU202). Check timings (`at:`, `CheckAt`, `.CheckGroup(at:, …)`)
-> and configuration bindings (`b.FromConfiguration()`) are real. What's left behind
-> `#if FLOWTHRU_PROTOTYPE_ILLUSTRATION`, which no build defines, is the
-> hand-written generator output, the observation sketches and the `ModelMetrics` item tests.
+> and configuration bindings (`b.FromConfiguration()`) are real, and so are observations
+> (`.Observe(metric:, label:)`, asserted with `report.Observed<T>(label:)`). What's left behind
+> `#if FLOWTHRU_PROTOTYPE_ILLUSTRATION`, which no build defines, is the hand-written generator
+> output.
 
 > **ADRs:** the decisions here are drafted as `src/core/docs/adr/0011`–`0017` on branch
 > `adr/catalog-checks-and-binding`, held off `main` until implemented.
@@ -541,7 +542,8 @@ line. Still to come:
     - Where does the output go: run report, metadata, CLI?
     - Does a history of values over runs feed trend checks?
 
-    **Decided:** As sketched in `Sketches/Observations.sketch.cs`, with plain LINQ as the metric:
+    **Decided:** Now real (`Companies`, `PreprocessedCompanies` and `ModelMetrics` observe
+    values), with plain LINQ as the metric:
     `.Observe(metric: rows => rows.Average(c => c.CompanyRating), label: "mean rating")`.
     Observations record values (not outcomes), cache by fingerprint, use the same `at:` timings,
     and are asserted in FUnit test bodies (`report.Observed<T>(label: …)`). Because they never

@@ -29,6 +29,14 @@ public sealed record FlowResult
   /// </summary>
   public IReadOnlyList<Data.Quality.ResourceReport> ResourceReports { get; init; } = [];
 
+  /// <summary>
+  /// Every value the run observed (ADR 0017), latest per item and
+  /// observation, in the order first observed: at pre-flight, before a step
+  /// read an input, or before or after a step wrote an output. Values reused
+  /// from the check cache are marked <see cref="Data.Quality.ObservationResult.Reused"/>.
+  /// </summary>
+  public IReadOnlyList<Data.Quality.ObservationResult> Observations { get; init; } = [];
+
   /// <summary>Outcome for each step in declared order.</summary>
   public IReadOnlyList<StepResult> StepResults { get; }
 

@@ -142,7 +142,7 @@ public static class FlowthruCli
 
   /// <summary>
   /// <c>flowthru check</c> (ADR 0014): evaluate the <c>OnDemand</c> checks,
-  /// print each outcome, and exit <c>1</c> when an Error check failed, <c>2</c>
+  /// print each outcome and each observed value (ADR 0017), and exit <c>1</c> when an Error check failed, <c>2</c>
   /// when <c>--item</c> names an item no flow uses, <c>0</c> otherwise.
   /// </summary>
   private static async Task<int> RunChecksAsync(
@@ -194,6 +194,17 @@ public static class FlowthruCli
             ? Console.Error
             : Console.Out;
         await writer.WriteLineAsync(line).ConfigureAwait(false);
+      }
+      // Observations (ADR 0017) are values, not outcomes: printed, never gating.
+      foreach (var observation in item.Observations)
+      {
+        any = true;
+        await Console
+          .Out.WriteLineAsync(
+            $"◆ {item.ItemLabel}: {observation.Label} = {observation.Display}"
+              + (observation.Reused ? " (cached)" : "")
+          )
+          .ConfigureAwait(false);
       }
     }
     if (!any)

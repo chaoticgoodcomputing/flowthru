@@ -547,6 +547,11 @@ public sealed class FlowthruService : IFlowthruService
       );
     using var checkCacheScope = CheckCache.Use(checkCache);
 
+    // Every value observed from here on (pre-flight, step loads and saves)
+    // lands in the run's observation log (ADR 0017).
+    var observationLog = new ObservationLog();
+    using var observationScope = ObservationLog.Use(observationLog);
+
     if (options.ValidationDepth != ValidationDepth.None)
     {
       // Map the depth rung onto the pipeline's I/O boundary. Shallow/Deep
@@ -768,7 +773,9 @@ public sealed class FlowthruService : IFlowthruService
     {
       CheckReports = checkReports,
       ResourceReports = resourceReports,
+      Observations = observationLog.All,
     };
+    LogObservations(flowResult.Observations);
 
     // Cache manifest upsert — for every successfully-run step (real
     // or cached short-circuit), record its composite fingerprint with
@@ -871,6 +878,7 @@ public sealed class FlowthruService : IFlowthruService
       {
         CheckReports = checkReports,
         ResourceReports = resourceReports,
+        Observations = flowResult.Observations,
       };
       runActivity?.SetStatus(ActivityStatusCode.Error, postRunFailure.Error.Message);
       return augmentedResult;
@@ -881,6 +889,27 @@ public sealed class FlowthruService : IFlowthruService
       flowResult.FirstFailure?.Error.Message
     );
     return flowResult;
+  }
+
+  /// <summary>
+  /// Print the run's observations (ADR 0017), one line each, marking a value
+  /// reused from the check cache.
+  /// </summary>
+  private void LogObservations(IReadOnlyList<ObservationResult> observations)
+  {
+    if (observations.Count == 0)
+      return;
+    _logger.LogInformation("→ Observations");
+    foreach (var observation in observations)
+    {
+      _logger.LogInformation(
+        "  ◆ {Item}: {Observation} = {Value}{Cached}",
+        observation.ItemLabel,
+        observation.Label,
+        observation.Display,
+        observation.Reused ? " (cached)" : ""
+      );
+    }
   }
 
   /// <summary>
@@ -1061,7 +1090,7 @@ public sealed class FlowthruService : IFlowthruService
     var itemReports = new List<ItemReport>();
     foreach (var item in selected)
     {
-      if (item is not ICheckedItem { HasChecks: true } checkedItem)
+      if (item is not ICheckedItem checkedItem || !(checkedItem.HasChecks || checkedItem.HasObservations))
         continue;
       var checkedResult = await checkedItem
         .RunStoredChecks(CheckAt.OnDemand, writtenByRun: written.Contains(item.Label))
@@ -1073,7 +1102,7 @@ public sealed class FlowthruService : IFlowthruService
         EffResult<ItemReport>.Failure f => Unreadable(checkedItem, f.Error),
         _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
       };
-      if (report.Results.Count > 0)
+      if (report.Results.Count > 0 || report.Observations.Count > 0)
         itemReports.Add(report);
     }
 

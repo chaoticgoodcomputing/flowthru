@@ -31,12 +31,14 @@ public partial class ItemTestCatalog : CatalogAbstract
 {
   public const string RatingInRange = "rating should be between 0 and 1";
   public const string IdsUnique = "ids should be unique";
+  public const string MaxRating = "max rating";
 
   public IItem<IEnumerable<Company>> Companies =>
     Declare(
       Item.Of<IEnumerable<Company>>("Companies")
         .CheckEach(condition: c => c.Rating is >= 0m and <= 1m, label: RatingInRange)
         .Check(condition: r => r.DuplicateValues(c => c.Id).MustBe(0), label: IdsUnique)
+        .Observe(metric: rows => rows.Max(c => c.Rating), label: MaxRating)
         .Bind(b => b.Json().AtPath("/nonexistent/production/companies.json"))
     );
 
@@ -44,6 +46,7 @@ public partial class ItemTestCatalog : CatalogAbstract
     Declare(
       Item.Of<Settings>("RunSettings")
         .Check(condition: s => s.BatchSize > 0, label: "batch size should be positive")
+        .Observe(metric: s => s.BatchSize, label: "batch size")
         .Bind(b => b.Json().AtPath("/nonexistent/production/settings.json"))
     );
 
@@ -53,6 +56,11 @@ public partial class ItemTestCatalog : CatalogAbstract
   {
     [JsonFixture("Fixtures/companies_typical.json")]
     public void Typical_PassesEveryCheck() { }
+
+    // Observations are values, asserted in the body by label (ADR 0017).
+    [JsonFixture("Fixtures/companies_typical.json")]
+    public void Typical_MaxRating(ItemReport<Company> report) =>
+      Assert.That(report.Observed<decimal>(label: MaxRating), Is.EqualTo(0.9m));
 
     [JsonFixture("Fixtures/companies_duplicate_id.json")]
     [Fails(label: IdsUnique)]
@@ -100,6 +108,7 @@ public partial class ItemTestCatalog : CatalogAbstract
       var report = Evaluate(Samples.Of(new Company { Id = "C1", Rating = 2m }));
 
       Assert.That(report.FailedOnly(label: RatingInRange), Is.True);
+      Assert.That(report.Observed<decimal>(label: MaxRating), Is.EqualTo(2m));
     }
 
     [FUnitItemTest]
@@ -137,6 +146,13 @@ public partial class ItemTestCatalog : CatalogAbstract
         EvaluateValue(new Settings { BatchSize = 0 })
           .Failed(label: "batch size should be positive"),
         Is.True
+      );
+
+    [FUnitItemTest]
+    public void TheValue_IsObserved() =>
+      Assert.That(
+        EvaluateValue(new Settings { BatchSize = 64 }).Observed<int>(label: "batch size"),
+        Is.EqualTo(64)
       );
   }
 #endif

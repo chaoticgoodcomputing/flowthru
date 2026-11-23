@@ -144,7 +144,8 @@ public abstract class CatalogAbstract
       binding.CreateAdapter(context),
       item.Checks,
       logger: null,
-      structuralChecks: binding.StructuralChecks
+      structuralChecks: binding.StructuralChecks,
+      observations: item.Observations
     );
   }
 
@@ -206,7 +207,8 @@ public abstract class CatalogAbstract
       binding.ServiceDependencies,
       binding.Traits,
       item.Constraints,
-      binding.StructuralChecks
+      structuralChecks: binding.StructuralChecks,
+      observations: item.Observations
     );
   }
 

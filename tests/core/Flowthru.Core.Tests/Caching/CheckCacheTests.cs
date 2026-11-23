@@ -299,4 +299,36 @@ public class CheckCacheTests
     var cleared = new CheckCache(reloaded.ApplyTo(cache.ApplyTo(CacheManifest.Empty)), clock);
     Assert.That(cleared.InvalidMark("Companies"), Is.Null);
   }
+
+  // ── Observed values (ADR 0017) ─────────────────────────────────────────
+
+  [Test]
+  public void AnObservedValue_IsReused_OnlyForItsFingerprintAndDefinition()
+  {
+    var cache = new CheckCache(CacheManifest.Empty, new Clock(T0));
+    cache.RecordObservation("Companies", "mean-rating", "hash", "fp-1", "0.76", T0);
+    var reloaded = new CheckCache(cache.ApplyTo(CacheManifest.Empty), new Clock(T0));
+
+    var entry = reloaded.ReusableObservation("Companies", "mean-rating", "hash", "fp-1");
+    Assert.That(entry, Is.EqualTo(new ObservationCacheEntry("hash", "fp-1", "0.76", T0)));
+    Assert.That(reloaded.ReusableObservation("Companies", "mean-rating", "hash", "fp-2"), Is.Null);
+    Assert.That(reloaded.ReusableObservation("Companies", "mean-rating", "other", "fp-1"), Is.Null);
+    Assert.That(reloaded.ReusableObservation("Companies", "mean-rating", "hash", null), Is.Null);
+  }
+
+  [Test]
+  public void ObservedValues_MergeLastWriteWins_NextToCheckResults()
+  {
+    var older = new CheckCache(CacheManifest.Empty, new Clock(T0));
+    older.RecordObservation("Companies", "mean-rating", "hash", "fp-1", "0.5", T0);
+    var newer = new CheckCache(CacheManifest.Empty, new Clock(T0));
+    newer.RecordObservation("Companies", "mean-rating", "hash", "fp-2", "0.76", T0.AddMinutes(1));
+    newer.Record("Companies", "ids-should-be-unique", "hash", "fp-2", CheckOutcome.Passed);
+
+    var merged = older.ApplyTo(newer.ApplyTo(CacheManifest.Empty));
+
+    var entry = merged.Items["Companies"];
+    Assert.That(entry.Observations["mean-rating"].Value, Is.EqualTo("0.76"));
+    Assert.That(entry.Checks.ContainsKey("ids-should-be-unique"), Is.True);
+  }
 }

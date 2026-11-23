@@ -108,6 +108,82 @@ public class ItemTestAnalyzerTests
     Assert.That(diagnostics.WithId("FU200"), Is.Empty);
   }
 
+  [Test]
+  public async Task ObservedLabels_AreCheckedAgainstTheObservations()
+  {
+    var diagnostics = await Analyze(
+      ObservedCatalog(
+        """
+        [JsonFixture("a.json")]
+        [Fails(label: "rating should not be negative")]
+        public void Typical(ItemReport<Company> report)
+        {
+          report.Observed<decimal>(label: "mean rating");
+          report.Observed<decimal>(label: "mean ratin");
+          report.Observed<decimal>(label: "rating should not be negative");
+        }
+        """
+      )
+    );
+
+    AssertNoCompilerErrors(diagnostics);
+    var unknown = diagnostics.WithId("FU200").Select(d => d.GetMessage()).ToList();
+    Assert.That(unknown, Has.Count.EqualTo(2), string.Join("\n", unknown));
+    Assert.That(
+      unknown[0],
+      Does.Contain("\"mean ratin\"").And.Contain("did you mean \"mean rating\"")
+    );
+    Assert.That(unknown[1], Does.Contain("\"rating should not be negative\""));
+  }
+
+  [Test]
+  public async Task AnObservation_IsNotAnUntestedCheck_NorAnOutcomeLabel()
+  {
+    var diagnostics = await Analyze(
+      ObservedCatalog(
+        """
+        [JsonFixture("a.json")]
+        [Fails(label: "rating should not be negative")]
+        [Passes(label: "mean rating")]
+        public void Negative() { }
+        """
+      )
+    );
+
+    AssertNoCompilerErrors(diagnostics);
+    Assert.That(diagnostics.WithId("FU201"), Is.Empty);
+    Assert.That(diagnostics.WithId("FU200").Single().GetMessage(), Does.Contain("\"mean rating\""));
+  }
+
+  /// <summary>A catalog whose Companies item declares one check and one observation.</summary>
+  private static string ObservedCatalog(string tests) =>
+    $$"""
+      using System.Collections.Generic;
+      using System.Linq;
+      using Flowthru.Data.Catalog;
+      using Flowthru.Data.Quality;
+      using Flowthru.Step.Testing;
+
+      namespace Sample
+      {
+        public partial class Catalog : CatalogAbstract
+        {
+          public IItem<IEnumerable<Company>> Companies =>
+            Declare(
+              Item.Of<IEnumerable<Company>>("Companies")
+                .CheckEach(condition: c => c.Rating >= 0m, label: "rating should not be negative")
+                .Observe(metric: rows => rows.Count(), label: "mean rating")
+            );
+
+          [FUnitItemTests(nameof(Companies))]
+          public class CompaniesTests : FUnitCatalogContext
+          {
+      {{tests}}
+          }
+        }
+      }
+      """;
+
   // ── FU201: untested check ──────────────────────────────────────────────
 
   [Test]

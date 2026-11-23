@@ -100,6 +100,10 @@ public static class StepOutputs
       foreach (var output in outputs)
         await output.RecordAsync(cache, ct).ConfigureAwait(false);
     }
+
+    // Observations (ADR 0017) describe what was written; they never fail the save.
+    foreach (var output in outputs)
+      await output.ObserveAsync(ct).ConfigureAwait(false);
     return null;
   }
 
@@ -138,6 +142,12 @@ public abstract class StepOutput
   /// against the stored fingerprint and lift the item's invalid mark (ADR 0014).
   /// </summary>
   internal abstract Task RecordAsync(CheckCache cache, CancellationToken ct);
+
+  /// <summary>
+  /// Once every output is written: report the observations computed before
+  /// the write and compute the ones that run after it (ADR 0017). Never fails.
+  /// </summary>
+  internal abstract Task ObserveAsync(CancellationToken ct);
 }
 
 internal sealed class StepOutput<T> : StepOutput
@@ -151,6 +161,7 @@ internal sealed class StepOutput<T> : StepOutput
   private IStagedWrite<T>? _staged;
   private ItemReport? _beforeWrite;
   private ItemReport? _afterWrite;
+  private IReadOnlyList<ObservationResult> _observedBeforeWrite = [];
 
   internal StepOutput(IItem<T> item, T value)
   {
@@ -158,18 +169,27 @@ internal sealed class StepOutput<T> : StepOutput
     _value = value;
     // Only declared items carry timed checks; any other item saves (and
     // checks, if it does) through its own Save.
-    _checked = item is Item<T> { HasChecks: true } declared ? declared : null;
+    _checked = item is Item<T> { HasChecksOrObservations: true } declared ? declared : null;
     _role = _checked?.RoleWhen(writing: true) ?? ItemRole.Written;
   }
 
   internal override RuntimeError? CheckBeforeWrite()
   {
-    if (_checked is null || !_checked.ChecksAt(CheckAt.BeforeWrite, _role))
+    if (_checked is null)
       return null;
-    var report = _checked.EvaluateAt(CheckAt.BeforeWrite, _role, _value, out var evaluated);
-    _value = evaluated;
-    _beforeWrite = report;
-    return Failure(report, CheckAt.BeforeWrite);
+    if (_checked.ChecksAt(CheckAt.BeforeWrite, _role))
+    {
+      var report = _checked.EvaluateAt(CheckAt.BeforeWrite, _role, _value, out var evaluated);
+      _value = evaluated;
+      _beforeWrite = report;
+      if (Failure(report, CheckAt.BeforeWrite) is { } failed)
+        return failed;
+    }
+    // Observed on the snapshot about to be written, so the write and the
+    // observations see the same rows.
+    _observedBeforeWrite = _checked.ObserveAt(CheckAt.BeforeWrite, _role, _value, out var observed);
+    _value = observed;
+    return null;
   }
 
   private bool ChecksAfterWrite =>
@@ -248,6 +268,41 @@ internal sealed class StepOutput<T> : StepOutput
       cache.Record(before, _checked.Checks, fingerprint);
     if (_afterWrite is { } after)
       cache.Record(after, _checked.Checks, fingerprint);
+  }
+
+  internal override async Task ObserveAsync(CancellationToken ct)
+  {
+    if (_checked is null || !_checked.HasObservations)
+      return;
+    try
+    {
+      if (_observedBeforeWrite.Count > 0)
+      {
+        // Like a BeforeWrite pass, a value observed before the write speaks
+        // for the store only when it holds exactly what was observed.
+        var traits = _checked.BindingTraits;
+        var fingerprint =
+          CheckCache.Current is not null
+          && traits.WriteMode == WriteMode.Overwrite
+          && !traits.LossyRoundTrip
+            ? await _checked.FingerprintAsync(ct).ConfigureAwait(false)
+            : null;
+        _checked.Settle(
+          _checked.ObservationsAt(CheckAt.BeforeWrite, _role),
+          new Dictionary<ItemObservation<T>, ObservationResult>(),
+          _observedBeforeWrite,
+          fingerprint
+        );
+      }
+      await _checked.ObserveStoredAsync(CheckAt.AfterWrite, _role, ct).ConfigureAwait(false);
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+      // An observation gates nothing, not even through a bug of its own.
+      System.Diagnostics.Trace.TraceWarning(
+        $"Observations of item '{_item.Label}' failed: {ex.Message}"
+      );
+    }
   }
 
   private RuntimeError.CheckFailed? Failure(ItemReport report, CheckAt timing) =>

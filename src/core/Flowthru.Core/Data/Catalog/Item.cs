@@ -41,10 +41,12 @@ public sealed class Item<T>
     IReadOnlyList<ServiceDependency>? bindingDependencies = null,
     BindingTraits? bindingTraits = null,
     ItemConstraints? constraints = null,
-    StructuralChecks<T>? structuralChecks = null
+    StructuralChecks<T>? structuralChecks = null,
+    ItemObservations<T>? observations = null
   )
   {
     StructuralChecks = structuralChecks ?? StructuralChecks<T>.Standard;
+    Observations = observations ?? ItemObservations<T>.Empty;
     Constraints = constraints ?? ItemConstraints.Empty;
     BindingTraits =
       bindingTraits
@@ -71,6 +73,15 @@ public sealed class Item<T>
 
   /// <inheritdoc/>
   public bool HasChecks => Checks.Count > 0;
+
+  /// <summary>The observations declared on this item (ADR 0017).</summary>
+  public ItemObservations<T> Observations { get; }
+
+  /// <inheritdoc/>
+  public bool HasObservations => Observations.Count > 0;
+
+  /// <summary><c>true</c> when the item declares a check or an observation.</summary>
+  internal bool HasChecksOrObservations => HasChecks || HasObservations;
 
   /// <summary>
   /// The built-in checks the item's binding contributed (ADR 0012); items
@@ -119,6 +130,155 @@ public sealed class Item<T>
   private bool RunsAt(ItemCheck<T> check, CheckAt timing, ItemRole role) =>
     (CheckTimings.Resolve(check.Kind, check.At, role, BindingTraits).At & timing) != 0;
 
+  private bool RunsAt(ItemObservation<T> observation, CheckAt timing, ItemRole role) =>
+    (ObservationTimings.Resolve(observation.At, role, BindingTraits).At & timing) != 0;
+
+  /// <summary><c>true</c> when some observation runs at <paramref name="timing"/> for an item in <paramref name="role"/>.</summary>
+  internal bool ObservesAt(CheckAt timing, ItemRole role) =>
+    Observations.Any(o => RunsAt(o, timing, role));
+
+  /// <summary>
+  /// Compute the observations that run at <paramref name="timing"/> against a
+  /// value in hand (a step's output before it's written), returning the
+  /// snapshot they read. Nothing is reported until <see cref="Settle"/>.
+  /// </summary>
+  internal IReadOnlyList<ObservationResult> ObserveAt(
+    CheckAt timing,
+    ItemRole role,
+    T value,
+    out T evaluated
+  ) => Observations.Observe(Label, value, o => RunsAt(o, timing, role), out evaluated);
+
+  /// <summary>The observations that run at <paramref name="timing"/> for an item in <paramref name="role"/>.</summary>
+  internal ItemObservation<T>[] ObservationsAt(CheckAt timing, ItemRole role) =>
+    Observations.Where(o => RunsAt(o, timing, role)).ToArray();
+
+  /// <summary>
+  /// Compute the observations that run at <paramref name="timing"/> against
+  /// what's stored, through a separate read (after a write or a streamed
+  /// transfer), reusing values cached against the stored fingerprint. Never
+  /// fails: a read that fails yields results carrying the error.
+  /// </summary>
+  internal async Task<IReadOnlyList<ObservationResult>> ObserveStoredAsync(
+    CheckAt timing,
+    ItemRole role,
+    CancellationToken ct
+  )
+  {
+    var selected = ObservationsAt(timing, role);
+    if (selected.Length == 0)
+      return [];
+    var cache = Caching.CheckCache.Current;
+    var fingerprint = cache is null ? null : await FingerprintAsync(ct).ConfigureAwait(false);
+    var reused = ReusedObservations(selected, cache, fingerprint);
+    IReadOnlyList<ObservationResult> computed = [];
+    if (selected.Length > reused.Count)
+    {
+      var pending = selected.Where(o => !reused.ContainsKey(o)).ToHashSet();
+      try
+      {
+        computed = await _storage.Load().Run(ct).ConfigureAwait(false) switch
+        {
+          EffResult<T>.Success ok => Observations.Observe(Label, ok.Value, pending.Contains, out _),
+          EffResult<T>.Failure f => Unobserved(pending, f.Error.Message),
+          _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
+        };
+      }
+      catch (Exception ex) when (ex is not OperationCanceledException)
+      {
+        computed = Unobserved(pending, ex.Message);
+      }
+    }
+    return Settle(selected, reused, computed, fingerprint);
+  }
+
+  private IReadOnlyList<ObservationResult> Unobserved(
+    IEnumerable<ItemObservation<T>> observations,
+    string why
+  )
+  {
+    var now = DateTimeOffset.UtcNow;
+    return observations
+      .Select(o => new ObservationResult(Label, o.Id, o.Label, null, null, now)
+      {
+        Error = $"the stored data couldn't be read: {why}",
+      })
+      .ToArray();
+  }
+
+  /// <summary>The cached values that stand in for computing <paramref name="selected"/> (ADR 0017).</summary>
+  private Dictionary<ItemObservation<T>, ObservationResult> ReusedObservations(
+    IEnumerable<ItemObservation<T>> selected,
+    Caching.CheckCache? cache,
+    string? fingerprint
+  )
+  {
+    var reused = new Dictionary<ItemObservation<T>, ObservationResult>();
+    if (cache is null)
+      return reused;
+    foreach (var observation in selected)
+    {
+      if (
+        cache.ReusableObservation(Label, observation.Id, observation.DefinitionHash, fingerprint)
+        is { } entry
+      )
+        reused[observation] = new ObservationResult(
+          Label,
+          observation.Id,
+          observation.Label,
+          null,
+          entry.Value,
+          entry.RecordedAt
+        )
+        {
+          Reused = true,
+        };
+    }
+    return reused;
+  }
+
+  /// <summary>
+  /// Every selected observation's result in declaration order: the computed
+  /// ones recorded in the check cache against <paramref name="fingerprint"/>
+  /// (when the item has one), and all of them added to the run's
+  /// <see cref="ObservationLog"/>.
+  /// </summary>
+  internal IReadOnlyList<ObservationResult> Settle(
+    IReadOnlyList<ItemObservation<T>> selected,
+    IReadOnlyDictionary<ItemObservation<T>, ObservationResult> reused,
+    IReadOnlyList<ObservationResult> computed,
+    string? fingerprint
+  )
+  {
+    var results = selected
+      .Select(o =>
+        reused.TryGetValue(o, out var cached) ? cached : computed.FirstOrDefault(r => r.Id == o.Id)
+      )
+      .OfType<ObservationResult>()
+      .ToArray();
+    if (Caching.CheckCache.Current is { } cache && fingerprint is not null)
+    {
+      foreach (var result in computed)
+      {
+        if (
+          result is { Error: null, Json: { } json }
+          && selected.FirstOrDefault(o => o.Id == result.Id) is { } observation
+        )
+          cache.RecordObservation(
+            Label,
+            observation.Id,
+            observation.DefinitionHash,
+            fingerprint,
+            json,
+            result.RecordedAt
+          );
+      }
+    }
+    if (results.Length > 0)
+      ObservationLog.Current?.Add(results);
+    return results;
+  }
+
   /// <inheritdoc/>
   public IReadOnlyList<ResourceCheck> ResourceChecks { get; }
 
@@ -157,7 +317,9 @@ public sealed class Item<T>
   /// and the checks that run <c>AfterWrite</c> judge what the store holds.
   /// </remarks>
   public FlowIO<FlowUnit> Save(T data) =>
-    HasChecks ? Step.StepOutputs.Save(Step.StepOutputs.Of(this, data)) : WriteUnchecked(data);
+    HasChecksOrObservations
+      ? Step.StepOutputs.Save(Step.StepOutputs.Of(this, data))
+      : WriteUnchecked(data);
 
   /// <summary>
   /// Save <paramref name="data"/> without running checks, refusing when the
@@ -176,7 +338,18 @@ public sealed class Item<T>
     _storage
       .Load()
       .Bind(value =>
-        FlowIO.Lift(() => Checks.Evaluate(Label, value), source: $"Item[{Label}].Checks")
+        FlowIO.Lift(
+          () =>
+          {
+            var report = Checks.Evaluate(Label, value, _ => true, out var evaluated);
+            return new ItemReport(
+              Label,
+              report.Results,
+              Observations.Observe(Label, evaluated, _ => true, out _)
+            );
+          },
+          source: $"Item[{Label}].Checks"
+        )
       )
       .Map(report =>
       {
@@ -206,7 +379,8 @@ public sealed class Item<T>
   }
 
   /// <inheritdoc/>
-  public bool HasChecksAt(CheckAt timings) => ChecksAt(timings, RoleWhen(writing: false));
+  public bool HasChecksAt(CheckAt timings) =>
+    ChecksAt(timings, RoleWhen(writing: false)) || ObservesAt(timings, RoleWhen(writing: false));
 
   /// <inheritdoc/>
   public FlowIO<ItemReport> RunChecksAt(CheckAt timings, int? sampleRows = null) =>
@@ -243,7 +417,9 @@ public sealed class Item<T>
   /// a check whose pass was recorded against the stored fingerprint and its
   /// current definition doesn't run, and nothing is loaded when no check
   /// is left to run (unless <paramref name="needValue"/>). Outcomes judged on
-  /// every row are recorded; a sample's aren't.
+  /// every row are recorded; a sample's aren't. The observations that run at
+  /// <paramref name="timings"/> are computed on the same snapshot (never on a
+  /// sample), or reused from the cache the same way (ADR 0017).
   /// </summary>
   /// <returns>
   /// The value the checks judged (<c>default</c> when nothing was loaded) and
@@ -258,36 +434,58 @@ public sealed class Item<T>
   )
   {
     var selected = Checks.Where(c => RunsAt(c, timings, role)).ToArray();
+    // A sample doesn't describe the stored data, so nothing is observed on one.
+    var observing = sampleRows is null ? ObservationsAt(timings, role) : [];
     var cache = Caching.CheckCache.Current;
     var fingerprint =
-      cache is null || selected.Length == 0 ? null : await FingerprintAsync(ct).ConfigureAwait(false);
+      cache is null || selected.Length + observing.Length == 0
+        ? null
+        : await FingerprintAsync(ct).ConfigureAwait(false);
     var reused = selected
       .Where(c => cache?.CanReuse(Label, c.Id, c.DefinitionHash, fingerprint, c.Ttl) == true)
       .ToHashSet();
+    var reusedObservations = ReusedObservations(observing, cache, fingerprint);
+    var allReused =
+      selected.Length == reused.Count && observing.Length == reusedObservations.Count;
 
-    if (selected.Length == reused.Count && !needValue)
-      return new EffResult<(T, ItemReport)>.Success((default!, Report(new ItemReport(Label, []))));
+    if (allReused && !needValue)
+    {
+      var cached = Settle(observing, reusedObservations, [], fingerprint);
+      return new EffResult<(T, ItemReport)>.Success(
+        (default!, Report(new ItemReport(Label, []), cached))
+      );
+    }
 
     var load = await (needValue ? Load() : _storage.Load()).Run(ct).ConfigureAwait(false);
     if (load is not EffResult<T>.Success loaded)
       return new EffResult<(T, ItemReport)>.Failure(((EffResult<T>.Failure)load).Error);
-    if (selected.Length == reused.Count)
-      return new EffResult<(T, ItemReport)>.Success((loaded.Value, Report(new ItemReport(Label, []))));
 
-    var ran = Checks.Evaluate(
+    var evaluated = loaded.Value;
+    var ran = new ItemReport(Label, []);
+    if (selected.Length > reused.Count)
+    {
+      ran = Checks.Evaluate(
+        Label,
+        loaded.Value,
+        c => selected.Contains(c) && !reused.Contains(c),
+        out evaluated,
+        sampleRows
+      );
+      LogWarnings(ran);
+      if (sampleRows is null)
+        cache?.Record(ran, Checks, fingerprint);
+    }
+    var computed = Observations.Observe(
       Label,
-      loaded.Value,
-      c => selected.Contains(c) && !reused.Contains(c),
-      out var evaluated,
-      sampleRows
+      evaluated,
+      o => observing.Contains(o) && !reusedObservations.ContainsKey(o),
+      out evaluated
     );
-    LogWarnings(ran);
-    if (sampleRows is null)
-      cache?.Record(ran, Checks, fingerprint);
-    return new EffResult<(T, ItemReport)>.Success((evaluated, Report(ran)));
+    var observed = Settle(observing, reusedObservations, computed, fingerprint);
+    return new EffResult<(T, ItemReport)>.Success((evaluated, Report(ran, observed)));
 
     // Every selected check's result, in declaration order.
-    ItemReport Report(ItemReport ranReport) =>
+    ItemReport Report(ItemReport ranReport, IReadOnlyList<ObservationResult> observations) =>
       new(
         Label,
         selected
@@ -304,7 +502,8 @@ public sealed class Item<T>
               )
               : ranReport.Results.First(r => r.Id == c.Id)
           )
-          .ToArray()
+          .ToArray(),
+        observations
       );
   }
 

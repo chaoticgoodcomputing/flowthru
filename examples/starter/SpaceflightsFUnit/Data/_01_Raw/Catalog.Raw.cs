@@ -6,8 +6,7 @@ using SpaceflightsFUnit.Data._01_Raw.Schemas;
 
 namespace SpaceflightsFUnit.Data;
 
-// PROTOTYPE — see /examples/starter/SpaceflightsFUnit/PROTOTYPE.md. Bindings and
-// checks compile; the rest is behind FLOWTHRU_PROTOTYPE_ILLUSTRATION.
+// PROTOTYPE — see /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
 
 /// <summary>
 /// Raw data layer: immutable inputs exactly as received from upstream.
@@ -55,6 +54,19 @@ public partial class Catalog
           condition: r => r.InvalidValues(c => c.IataApproved, validValues: ["t", "f"])
             .MustBeLessOrEqualTo(0.1, unit: CheckUnit.Percent),
           label: "iata flag should almost always be present"))
+
+      // Observations record values, not outcomes: they never pass, fail or
+      // block anything. The metric is plain LINQ over the rows. Auto runs them
+      // where the value describes stored data: before a step reads this input,
+      // and in `flowthru check`. An unchanged file reports its cached values.
+      .Observe(metric: rows => rows.Count(), label: "row count")
+      .Observe(metric: rows => rows.Count(c => c.CompanyRating.Length == 0), label: "blank ratings")
+      .Observe(
+        metric: rows => rows
+          .CountBy(c => c.CompanyLocation)
+          .OrderByDescending(kv => kv.Value)
+          .Take(10),
+        label: "rows per location (top 10)")
       .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
 
   // Reviews and Shuttles leave timing to Auto. For an item no flow writes,

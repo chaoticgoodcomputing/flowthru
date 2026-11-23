@@ -31,10 +31,12 @@ public static class StepInputs
     ArgumentNullException.ThrowIfNull(item);
     if (CheckCache.Current?.InvalidMark(item.Label) is { } invalid)
       return FlowIO.Fail<T>(Refused(item.Label, invalid));
-    if (item is not Item<T> { HasChecks: true } declared)
+    if (item is not Item<T> { HasChecksOrObservations: true } declared)
       return item.Load();
     var role = declared.RoleWhen(writing: false);
-    if (!declared.ChecksAt(CheckAt.BeforeRead, role))
+    if (
+      !declared.ChecksAt(CheckAt.BeforeRead, role) && !declared.ObservesAt(CheckAt.BeforeRead, role)
+    )
       return item.Load();
     return FlowIO
       .LiftAsync(

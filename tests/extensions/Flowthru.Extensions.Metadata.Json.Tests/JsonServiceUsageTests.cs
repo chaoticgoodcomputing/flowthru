@@ -123,6 +123,10 @@ public class JsonServiceUsageTests
       Assert.That(s.GetProperty("writeCapacity").GetInt32(), Is.EqualTo(int.MaxValue));
       Assert.That(s.GetProperty("serializes").GetBoolean(), Is.False,
         "Without a finite capacity the service constrains nothing.");
+      // The cache-neutral flag isn't named "observation": that name belongs
+      // to item observations (ADR 0017).
+      Assert.That(s.GetProperty("cacheNeutral").GetBoolean(), Is.False);
+      Assert.That(s.TryGetProperty("observation", out _), Is.False);
     });
   }
 }

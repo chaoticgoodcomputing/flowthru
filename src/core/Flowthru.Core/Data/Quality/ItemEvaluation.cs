@@ -43,7 +43,8 @@ internal static class ItemEvaluation
     {
       EffResult<ItemReport>.Success ok => new ItemReport(
         item.Label,
-        [.. builtins, .. ok.Value.Results]
+        [.. builtins, .. ok.Value.Results],
+        ok.Value.Observations
       ),
       // Inspection passed but the load didn't: report it on the deserialize
       // check, the last link the declared checks depend on.

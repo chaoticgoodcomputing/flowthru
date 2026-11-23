@@ -17,7 +17,8 @@ namespace Flowthru.Step.Testing;
 /// <para>
 /// A test with fixture attributes runs once per fixture. For that run, the
 /// item is bound to the fixture instead of its own <c>.Bind</c>, every check
-/// is evaluated at full depth (the built-in checks, then the declared ones),
+/// is evaluated at full depth (the built-in checks, then the declared ones,
+/// with every observation computed for <c>report.Observed&lt;T&gt;(label:)</c>),
 /// the outcome attributes (<see cref="FailsAttribute"/>,
 /// <see cref="PassesAttribute"/>, <see cref="SkipsAttribute"/>) are checked
 /// against the report, and then the method body runs, receiving the typed
@@ -31,7 +32,7 @@ namespace Flowthru.Step.Testing;
 public class FUnitCatalogContext : FUnitContext
 {
   /// <summary>
-  /// Evaluate the item's declared checks against in-memory rows, for a
+  /// Evaluate the item's declared checks and observations against in-memory rows, for a
   /// <see cref="FUnitItemTestAttribute"/> test. The item's own binding is
   /// never used.
   /// </summary>
@@ -45,11 +46,18 @@ public class FUnitCatalogContext : FUnitContext
         $"{Describe()} holds {ItemTypeName(item)}, not rows of {typeof(TRow).Name}; "
           + "pass rows of the item's row type, or use EvaluateValue for a single-value item."
       );
-    return rowItem.Checks.EvaluateRows(rowItem.Label, rows);
+    var report = rowItem.Checks.EvaluateRows(rowItem.Label, rows);
+    return new ItemReport<TRow>(
+      new ItemReport(
+        report.ItemLabel,
+        report.Results,
+        rowItem.Observations.Evaluate(rowItem.Label, rows).Observations
+      )
+    );
   }
 
   /// <summary>
-  /// Evaluate a single-value item's declared checks against
+  /// Evaluate a single-value item's declared checks and observations against
   /// <paramref name="value"/>, for a <see cref="FUnitItemTestAttribute"/> test.
   /// </summary>
   /// <exception cref="InvalidOperationException">The item doesn't hold a <typeparamref name="T"/>.</exception>
@@ -62,7 +70,14 @@ public class FUnitCatalogContext : FUnitContext
       throw new InvalidOperationException(
         $"{Describe()} holds {ItemTypeName(item)}, not {typeof(T).Name}."
       );
-    return valueItem.Checks.EvaluateValue(valueItem.Label, value);
+    var report = valueItem.Checks.EvaluateValue(valueItem.Label, value);
+    return new ItemReport<T>(
+      new ItemReport(
+        report.ItemLabel,
+        report.Results,
+        valueItem.Observations.Evaluate(valueItem.Label, value).Observations
+      )
+    );
   }
 
   /// <summary>
