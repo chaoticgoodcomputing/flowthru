@@ -71,6 +71,9 @@ internal static class ItemTestStubs
       {
         public ItemAnchor<T, TEnv> Check(Func<T, bool> condition, string label, string? id = null) => this;
         public ItemAnchor<T, TEnv> Bind(Func<BindingBuilder<T>, object> bind) => this;
+        public ItemAnchor<T, TEnv> CheckGroup(
+          int at,
+          Func<ItemAnchor<T, SingleEnvironment>, ItemAnchor<T, SingleEnvironment>> group) => this;
       }
 
       public static class ItemAnchorCheckExtensions

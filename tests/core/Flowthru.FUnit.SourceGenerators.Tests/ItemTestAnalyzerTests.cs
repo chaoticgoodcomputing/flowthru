@@ -362,6 +362,51 @@ public class ItemTestAnalyzerTests
   }
 
   [Test]
+  public async Task ChecksDeclaredInACheckGroup_AreAttributed()
+  {
+    var diagnostics = await Analyze(
+      """
+      using System.Collections.Generic;
+      using Flowthru.Data.Catalog;
+      using Flowthru.Step.Testing;
+
+      namespace Sample
+      {
+        public partial class Catalog : CatalogAbstract
+        {
+          public IItem<IEnumerable<Company>> Companies =>
+            Declare(
+              Item.Of<IEnumerable<Company>>("Companies")
+                .CheckGroup(at: 1, group: g => g
+                  .CheckEach(condition: c => c.Rating >= 0m, label: "rating should not be negative")
+                  .Check(condition: r => r.RowCount(), label: "ids should be unique"))
+            );
+
+          [FUnitItemTests(nameof(Companies))]
+          public class CompaniesTests : FUnitCatalogContext
+          {
+            [JsonFixture("a.json")]
+            [Fails(label: "ids should be unique")]
+            [Skips(label: "rating should not be negativ")]
+            public void DuplicateId() { }
+          }
+        }
+      }
+      """
+    );
+
+    AssertNoCompilerErrors(diagnostics);
+    Assert.That(
+      diagnostics.WithId("FU200").Single().Properties[ItemTestAnalyzer.SuggestionProperty],
+      Is.EqualTo("rating should not be negative")
+    );
+    Assert.That(
+      diagnostics.WithId("FU201").Single().GetMessage(),
+      Does.Contain("rating should not be negative")
+    );
+  }
+
+  [Test]
   public async Task ChecksAddedByAHelperMethod_KeepTheAnalyzerQuiet()
   {
     var diagnostics = await Analyze(
