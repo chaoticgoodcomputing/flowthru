@@ -53,3 +53,13 @@ public sealed record BindingTraits
   /// <summary><c>true</c> when the value lives in process memory for the run.</summary>
   public bool InMemory { get; init; }
 }
+
+/// <summary>
+/// An item that knows the traits of the binding it was declared with, so the
+/// engine can resolve check timings without knowing the item's type.
+/// </summary>
+public interface IHasBindingTraits
+{
+  /// <summary>The traits of the item's binding in the selected environment.</summary>
+  BindingTraits BindingTraits { get; }
+}

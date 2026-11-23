@@ -14,7 +14,7 @@ namespace Flowthru.Data.Catalog;
 /// directly.
 /// </summary>
 /// <typeparam name="T">The data type stored at this item.</typeparam>
-public sealed class Item<T> : IItem<T>, ICheckedItem, IHasResourceChecks
+public sealed class Item<T> : IItem<T>, ICheckedItem, IHasResourceChecks, IHasBindingTraits
 {
   private readonly IStorageAdapter<T> _storage;
   private readonly ILogger _logger;
@@ -36,7 +36,9 @@ public sealed class Item<T> : IItem<T>, ICheckedItem, IHasResourceChecks
     BindingTraits? bindingTraits = null
   )
   {
-    BindingTraits = bindingTraits ?? BindingTraits.Default;
+    BindingTraits =
+      bindingTraits
+      ?? (storage is MemoryStorageAdapter<T> ? BindingTraits.Memory : BindingTraits.Default);
     ResourceChecks = resourceChecks ?? [];
     BindingDependencies = bindingDependencies ?? [];
     Label = label ?? throw new ArgumentNullException(nameof(label));
