@@ -486,48 +486,6 @@ public static class PreFlightPipeline
         }
         perInput.AddRange(await Task.WhenAll(tasks).ConfigureAwait(false));
       }
-      // Write targets (ADR 0013 places the built-in "write target should be
-      // reachable" at the sample tier of pre-flight, from shallow depth up):
-      // every item a step writes is probed once, so a run doesn't compute for
-      // an hour and then fail to save.
-      if (scope == PreFlightScope.Full)
-      {
-        var seenOutputs = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var output in flow.Steps.SelectMany(s => s.Outputs))
-        {
-          if (!seenOutputs.Add(output.Label)) continue;
-          if (output.MaxInspectionLevel == InspectionLevel.None) continue;
-          // An item kept in memory has no target to reach.
-          if (output is IHasBindingTraits { BindingTraits.InMemory: true }) continue;
-          perInput.Add(await InspectTargetOf(output).ConfigureAwait(false));
-        }
-      }
-
-      async Task<(Validated<PreFlightError, FlowUnit>, ItemReport?)> InspectTargetOf(IItem output)
-      {
-        if (blockedBy.TryGetValue(output.Label, out var failedResource))
-        {
-          return (
-            Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default),
-            new ItemReport(output.Label, BuiltinChecks.SkippedAt(InspectionLevel.Target, failedResource))
-          );
-        }
-        var probed = await output.InspectTarget().Run(ct).ConfigureAwait(false);
-        if (probed is not EffResult<ValidationResult>.Success { Value: var inspection })
-        {
-          var message = ((EffResult<ValidationResult>.Failure)probed).Error.Message;
-          return (
-            Validated<PreFlightError, FlowUnit>.Fail(new PreFlightError.InspectionFailed(output.Label, message)),
-            null
-          );
-        }
-        var builtins = BuiltinChecks.FromInspection(inspection, InspectionLevel.Target, out var failed);
-        return (
-          ToValidated(inspection, output.Label, InspectionLevel.Target, failed),
-          new ItemReport(output.Label, builtins)
-        );
-      }
-
       aggregated.AddRange(perInput.Select(p => p.Outcome));
       itemReports.AddRange(perInput.Where(p => p.Report is not null).Select(p => p.Report!));
 
