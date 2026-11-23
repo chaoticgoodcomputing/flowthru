@@ -114,6 +114,5 @@ public static class CheckMatrix
       ItemRole.Unwritten => "not written by the flows",
       ItemRole.Written => "written by the flows",
       ItemRole.Memory => "in memory",
-      _ => role.ToString(),
     };
 }

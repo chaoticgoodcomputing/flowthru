@@ -74,30 +74,36 @@ public class CheckMatrixTests
     Assert.That(
       rows.Select(r => (r.ItemLabel, r.CheckLabel, r.Role, r.Resolved.At, r.Resolved.Unhonored)),
       Is.EqualTo(
-        new[]
+        new (string, string, ItemRole, CheckAt, CheckAt)[]
         {
           (
             "Raw",
             "rating should not be negative",
-            ItemRole.Unwritten,
+            new ItemRole.Unwritten(),
             CheckAt.PreFlightSample | CheckAt.BeforeRead,
             CheckAt.Auto
           ),
           (
             "Raw",
             "ids should be unique",
-            ItemRole.Unwritten,
+            new ItemRole.Unwritten(),
             CheckAt.OnDemand,
             CheckAt.PreFlightSample
           ),
           (
             "Cleaned",
             "rating should be at most 1",
-            ItemRole.Written,
+            new ItemRole.Written(),
             CheckAt.Promise,
             CheckAt.Auto
           ),
-          ("Scratch", "id should not be blank", ItemRole.Memory, CheckAt.BeforeWrite, CheckAt.Auto),
+          (
+            "Scratch",
+            "id should not be blank",
+            new ItemRole.Memory(),
+            CheckAt.BeforeWrite,
+            CheckAt.Auto
+          ),
         }
       )
     );

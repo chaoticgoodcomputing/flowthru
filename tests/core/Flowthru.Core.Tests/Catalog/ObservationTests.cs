@@ -132,22 +132,22 @@ public class ObservationTests
   {
     var traits = BindingTraits.Default;
     Assert.That(
-      ObservationTimings.Resolve(CheckAt.Auto, ItemRole.Unwritten, traits).At,
+      ObservationTimings.Resolve(CheckAt.Auto, new ItemRole.Unwritten(), traits).At,
       Is.EqualTo(CheckAt.BeforeRead | CheckAt.OnDemand)
     );
     Assert.That(
-      ObservationTimings.Resolve(CheckAt.Auto, ItemRole.Written, traits).At,
+      ObservationTimings.Resolve(CheckAt.Auto, new ItemRole.Written(), traits).At,
       Is.EqualTo(CheckAt.AfterWrite | CheckAt.OnDemand)
     );
     Assert.That(
-      ObservationTimings.Resolve(CheckAt.Auto, ItemRole.Memory, BindingTraits.Memory).At,
+      ObservationTimings.Resolve(CheckAt.Auto, new ItemRole.Memory(), BindingTraits.Memory).At,
       Is.EqualTo(CheckAt.BeforeWrite)
     );
     // An explicit set is narrowed like a check's: no sample, since a sample
     // doesn't describe the stored data.
     Assert.That(
       ObservationTimings
-        .Resolve(CheckAt.PreFlightSample | CheckAt.OnDemand, ItemRole.Unwritten, traits)
+        .Resolve(CheckAt.PreFlightSample | CheckAt.OnDemand, new ItemRole.Unwritten(), traits)
         .At,
       Is.EqualTo(CheckAt.OnDemand)
     );
