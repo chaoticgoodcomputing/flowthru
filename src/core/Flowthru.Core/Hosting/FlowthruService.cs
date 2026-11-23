@@ -533,6 +533,20 @@ public sealed class FlowthruService : IFlowthruService
   {
     IReadOnlyList<ItemReport> checkReports = [];
     IReadOnlyList<ResourceReport> resourceReports = [];
+
+    // Check outcomes are cached per item fingerprint (ADR 0014): pre-flight,
+    // the cache plan, and every step's loads and saves read and record
+    // through the run's check cache. --no-cache re-runs every check but
+    // still records; invalid marks are honored either way.
+    var manifestItem = _services.GetService<IItem<CacheManifest>>();
+    var checkCache = manifestItem is null
+      ? null
+      : new CheckCache(
+        await CacheManifestStore.LoadAsync(manifestItem, cancellationToken).ConfigureAwait(false),
+        force: options.BypassCacheReads
+      );
+    using var checkCacheScope = CheckCache.Use(checkCache);
+
     if (options.ValidationDepth != ValidationDepth.None)
     {
       // Map the depth rung onto the pipeline's I/O boundary. Shallow/Deep
@@ -830,6 +844,10 @@ public sealed class FlowthruService : IFlowthruService
               DateTimeOffset.UtcNow,
               cancellationToken)
             .ConfigureAwait(false);
+        }
+        if (checkCache is not null)
+        {
+          await checkCache.SaveAsync(cacheItem, cancellationToken).ConfigureAwait(false);
         }
       }
     }

@@ -99,6 +99,19 @@ public sealed class ResourceCheck
   /// </summary>
   internal async Task<CheckResult> Evaluate(IServiceProvider? services, CancellationToken ct)
   {
+    // A resource has no fingerprint: a cached pass stands in for the probe
+    // only within the check's ttl (ADR 0014).
+    var cache = Caching.CheckCache.Current;
+    var resource = Resource.DisplayName;
+    if (cache?.CanReuseResource(resource, Id, DefinitionHash, Ttl) == true)
+      return new CheckResult(Id, Label, Severity, CheckOutcome.Passed, null, ConditionSource, []);
+    var result = await Probe(services, ct).ConfigureAwait(false);
+    cache?.RecordResource(resource, Id, DefinitionHash, result.Outcome);
+    return result;
+  }
+
+  private async Task<CheckResult> Probe(IServiceProvider? services, CancellationToken ct)
+  {
     string? detail;
     try
     {

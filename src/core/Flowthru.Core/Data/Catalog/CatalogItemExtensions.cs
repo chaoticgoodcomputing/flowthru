@@ -229,6 +229,15 @@ internal sealed class InspectionCappedItem<T> : IItem<T>, ICheckedItem, IHasReso
       ? checkedItem.RunChecksAt(timings, sampleRows)
       : FlowIO.Pure(new ItemReport(Label, []));
 
+  public FlowIO<ItemReport> RunStoredChecks(
+    CheckAt timings,
+    bool writtenByRun,
+    int? sampleRows = null
+  ) =>
+    _inner is ICheckedItem checkedItem
+      ? checkedItem.RunStoredChecks(timings, writtenByRun, sampleRows)
+      : FlowIO.Pure(new ItemReport(Label, []));
+
   public ItemReport SkipChecksAt(CheckAt timings, string detail) =>
     _inner is ICheckedItem checkedItem
       ? checkedItem.SkipChecksAt(timings, detail)
