@@ -127,8 +127,8 @@ JSON and Mermaid metadata the examples already generate.
 - **`CheckEach` vs `Check` instead of overloads of one `Check`.** The name says which depth a
   check can run at, and it avoids overload ambiguity between row predicates and dataset-check
   lambdas.
-- **`Declare(…)` instead of `CreateItem(anchor, bind:)`.** The binding is part of the item's
-  builder chain (`.Bind(…)`), so `Declare` takes the finished item.
+- **`Declare(…)` takes the finished item.** The binding is part of the item's
+  builder chain (`.Bind(…)`), not a separate argument.
 
 ## Compile spike (2026-11-19)
 
