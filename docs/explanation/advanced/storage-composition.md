@@ -141,28 +141,27 @@ public class EFCoreStorageAdapter<T> : IStorageAdapter<IEnumerable<T>>
 }
 ```
 
-## Catalog-Level Constraint Narrowing
+## Item-Level Constraints
 
-After adapter creation, pipeline authors can further constrain catalog entries using `Item<T>.Constrain()`:
-
-```csharp
-public IItem<IEnumerable<Company>> Companies => GetOrCreateEntry(() =>
-    ItemFactory.Enumerable.Csv<Company>("companies", "data/companies.csv")
-        .Constrain(traits => traits with { CanWrite = false })
-);
-```
-
-The `Constrain()` method enforces a **one-way ratchet**: you can only make entries *more* restrictive, never *less*. Attempting to grant capabilities the adapter doesn't support throws `InvalidOperationException` during catalog initialization:
+An item can require traits of its binding with `.Constrain(…)` on its builder chain, alongside `.Check(…)` and `.Bind(…)`:
 
 ```csharp
-// ❌ Runtime error: adapter doesn't support streaming
-csvEntry.Constrain(traits => traits with { CanStream = true })
-
-// ✅ Valid: narrowing constraint
-csvEntry.Constrain(traits => traits with { CanWrite = false })
+public IItem<IEnumerable<Company>> Companies =>
+  Declare(
+    Item.Of<IEnumerable<Company>>("Companies")
+      .Constrain(t => t with { CanWrite = false })
+      .Bind(b => b.Csv().AtPath("data/companies.csv"))
+  );
 ```
 
-This fail-fast behavior catches configuration errors during pipeline construction (pre-flight phase), not during node execution.
+A constraint is a requirement on the binding, not a wrapper around the adapter. Successive `.Constrain` calls compose in declaration order, and the item keeps its identity and checks.
+
+Hermetic pre-flight, which runs at every validation scope, compares the constraint with the traits of the storage the selected environment bound, and fails with `FT3010` (`ConstraintUnsatisfied`) when:
+
+- the constraint raises a trait above what the binding provides, such as `CanStream = true` over a CSV file or `IsPersistent = true` over memory;
+- a step writes an item constrained to `CanWrite = false`, or reads one constrained to `CanRead = false`.
+
+Lowering a trait (`CanWrite = false`, `WriteCapacity = 1`) always satisfies the binding, and it also governs runtime: a `CanWrite = false` item refuses `Save`, and withholds its bulk-import and streaming-sink write paths.
 
 ## Multiplicative Flexibility
 
@@ -186,7 +185,7 @@ Rather than a deep class hierarchy of storage adapters, Flowthru uses compositio
 
 ### 2. Fail-Fast Validation
 
-Trait constraints surface at catalog initialization, not at node execution. If a pipeline tries to write to a read-only source, it fails *before* processing any data.
+Trait constraints surface at hermetic pre-flight, not at step execution. If a flow tries to write to a read-only item, it fails *before* processing any data.
 
 ### 3. Explicit Over Implicit
 
@@ -204,7 +203,7 @@ The trait system solves all three:
 
 - **Composable**: Eight independent boolean flags
 - **Queryable**: `adapter.Traits.CanWrite` checked before operation
-- **Fail-fast**: `Item.Constrain()` validates at initialization
+- **Fail-fast**: `.Constrain(…)` on an item is checked at hermetic pre-flight
 
 The old interfaces remain as `[Obsolete]` for backward compatibility but have no effect on pipeline behavior.
 
