@@ -171,7 +171,7 @@ Spaceflights
 This file will already have a CSV catalog item from the minimal starter. We'll be creating three catalog items that look very similar to that one. The pattern for catalog items is:
 
 ```csharp
-using Flowthru.Data;
+using Flowthru.Data.Catalog;
 using Spaceflights.Data._01_Raw.Schemas;
 
 namespace Spaceflights.Data;
@@ -181,28 +181,28 @@ public partial class Catalog
   /// ...
 
   public IItem<IEnumerable<__SCHEMA__>> __NAME__ =>
-    CreateItem(() => Item.Of<IEnumerable<__SCHEMA__>>("__NAME__")
-      .__FORMAT__()
-      .AtPath("__PATH__")
-      .Build());
+    Declare(Item.Of<IEnumerable<__SCHEMA__>>("__NAME__")
+      .Bind(b => b.__FORMAT__().AtPath("__PATH__")));
   
   /// ...
 }
 ```
+
+`Item.Of` names the item and its type, `.Bind` says how and where it's stored, and `Declare` turns the finished declaration into the catalog item your Flows use.
 
 Let's break down what information we need, and where to put it:
 
 1. In the `__NAME__` sections, we'll put the name of the catalog item, as we want to reference it in our code, later
 2. In the `__SCHEMA__` sections, we'll use the name of the schema we created for the file
 3. In the `__FORMAT__` section, we'll say how our data is stored — in this case, CSV
-4. In the `__PATH__` section, we'll state where, in our project, the data is located.
+4. In the `__PATH__` section, we'll state where the data is located, relative to the project's `Data/` folder. `Program.cs` registers that folder as the data root with `UseDataRoot(…)`, so catalog paths start inside it.
 
 For our CompanySchema then:
 
 1. For the name, we'll simply name it Companies. Straightforward enough, right?
 2. For the schema, we'll use our CompanySchema that we created earlier.
 3. For the format, this data is stored as a CSV
-4. And, for the path, the data is located at `/Data/_01_Raw/Datasets/companies.csv`.
+4. And, for the path, the data is located at `/Data/_01_Raw/Datasets/companies.csv`, so its path under the data root is `_01_Raw/Datasets/companies.csv`.
 
 Our entry for Companies, then, will look like:
 
