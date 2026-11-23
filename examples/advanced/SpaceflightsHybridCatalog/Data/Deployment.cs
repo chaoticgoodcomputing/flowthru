@@ -1,3 +1,5 @@
+using Flowthru.Data.Catalog;
+
 namespace SpaceflightsHybridCatalog.Data;
 
 // PROTOTYPE — does not compile. See /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
@@ -34,8 +36,11 @@ namespace SpaceflightsHybridCatalog.Data;
 // The case type's name is the environment name: `--env Staging` (or
 // DOTNET_ENVIRONMENT=Staging) selects `Staging`. A name that matches no case
 // fails hermetic pre-flight.
+//
+// IClosedEnvironment marks it as an environment type: only anchors over one
+// offer the two-argument Bind, so a single-environment catalog can't call it.
 
-public abstract record Deployment
+public abstract record Deployment : IClosedEnvironment
 {
   private Deployment() { }
 
