@@ -85,6 +85,13 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf> : IBinding<T>
   public IReadOnlyList<ServiceDependency> ServiceDependencies =>
     [ServiceDependency.Of<IDbContextFactory<TContext>>()];
 
+  /// <summary>
+  /// The traits that decide when the item's checks run (ADR 0013). The
+  /// default save replaces the stored rows, losslessly, without staging. A
+  /// custom save function that merges rows isn't visible here.
+  /// </summary>
+  public virtual BindingTraits Traits => BindingTraits.Default;
+
   /// <summary>Allow the table to be empty during pre-flight inspection.</summary>
   public TSelf AllowEmpty() => (TSelf)(this with { AllowEmptyData = true });
 
