@@ -88,6 +88,10 @@ public class ColumnNewTypeGenerator : IIncrementalGenerator
     }
 
     var backingTypeName = backingType.ToDisplayString();
+    var definition = ctx.Attributes[0]
+      .NamedArguments.Where(a => a.Key == "Definition")
+      .Select(a => a.Value.Value as string)
+      .FirstOrDefault();
     var isValid = SchemaPropertyClassifier.IsFlatPropertyType(backingType);
 
     return new ColumnExtractionResult(
@@ -97,7 +101,8 @@ public class ColumnNewTypeGenerator : IIncrementalGenerator
       PropertyName: propertySymbol.Name,
       ContainingTypeName: containingType.Name,
       LocationInfo: locationInfo,
-      IsValidBackingType: isValid
+      IsValidBackingType: isValid,
+      Definition: string.IsNullOrEmpty(definition) ? null : definition
     );
   }
 
@@ -144,11 +149,17 @@ public class ColumnNewTypeGenerator : IIncrementalGenerator
         continue;
       }
 
-      EmitNewTypeStruct(ctx, first);
+      // The definition is written once, on any declaration of the NewType.
+      var definition = infos.Select(c => c.Definition).FirstOrDefault(d => d is not null);
+      EmitNewTypeStruct(ctx, first, definition);
     }
   }
 
-  private static void EmitNewTypeStruct(SourceProductionContext ctx, ColumnExtractionResult info)
+  private static void EmitNewTypeStruct(
+    SourceProductionContext ctx,
+    ColumnExtractionResult info,
+    string? definition
+  )
   {
     var sb = new StringBuilder();
 
@@ -165,6 +176,11 @@ public class ColumnNewTypeGenerator : IIncrementalGenerator
     sb.AppendLine($"/// Strong-typed wrapper around <see cref=\"{info.BackingTypeName}\"/>.");
     sb.AppendLine($"/// Generated from the <c>{info.PropertyName}</c> property of <c>{info.ContainingTypeName}</c>.");
     sb.AppendLine("/// </summary>");
+    if (definition is not null)
+    {
+      var literal = definition.Replace("\\", "\\\\").Replace("\"", "\\\"");
+      sb.AppendLine($"[global::Flowthru.Data.Schema.ColumnDefinition(\"{literal}\")]");
+    }
     sb.AppendLine($"public readonly record struct {info.NewTypeName}({info.BackingTypeName} Value)");
     sb.AppendLine($"    : {IScalarFullName};");
 
@@ -188,7 +204,8 @@ internal sealed record ColumnExtractionResult(
   string PropertyName,
   string ContainingTypeName,
   LocationInfo LocationInfo,
-  bool IsValidBackingType
+  bool IsValidBackingType,
+  string? Definition
 );
 
 /// <summary>
