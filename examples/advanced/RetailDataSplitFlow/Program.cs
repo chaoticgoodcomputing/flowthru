@@ -1,5 +1,4 @@
 using Flowthru.Cli;
-using Flowthru.Data.Storage;
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
 using Flowthru.Diagnostics.Mermaid;
@@ -77,7 +76,8 @@ public class Program
       // (Analysis:Parallelism) alongside the country list. Steps with
       // cross-dependencies still respect topological order.
       flowthru.ConfigureExecution(o =>
-        o.Parallelism = configuration.GetValue("Analysis:Parallelism", 8));
+        o.Parallelism = configuration.GetValue("Analysis:Parallelism", 8)
+      );
 
       // HTTP storage medium — routes https:// catalog item paths through
       // a cached HTTP client. Conditional GET avoids re-downloading the
@@ -100,10 +100,9 @@ public class Program
         python.VenvPath = outputPath;
       });
 
-      flowthru.RegisterCatalog<CoreCatalog>(sp => new CoreCatalog(
-        dataPath,
-        sp.GetRequiredService<IStorageMediumResolver>()
-      ));
+      // Relative AtPath(...) values in CoreCatalog resolve against this root.
+      flowthru.UseDataRoot(dataPath);
+      flowthru.RegisterCatalog<CoreCatalog>(_ => new CoreCatalog());
 
       flowthru
         .RegisterFlow<CoreCatalog>("DataIngestion", DataIngestionFlow.Create)
@@ -114,7 +113,10 @@ public class Program
         .WithDescription("Per-country weekly DTU computation (one step per country)");
 
       flowthru
-        .RegisterFlow<CoreCatalog>("Consolidation", core => ConsolidationFlow.Create(core, shardCatalogs))
+        .RegisterFlow<CoreCatalog>(
+          "Consolidation",
+          core => ConsolidationFlow.Create(core, shardCatalogs)
+        )
         .WithDescription("Variadic fan-in over all per-country shards");
 
       flowthru
