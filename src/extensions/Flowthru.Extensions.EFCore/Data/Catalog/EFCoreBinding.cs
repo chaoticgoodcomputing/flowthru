@@ -1,9 +1,7 @@
-using System.Globalization;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore;
 using Flowthru.Validation.Runtime;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Flowthru.Data.Catalog;
 
@@ -134,7 +132,7 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf> : IBinding<T>
   {
     ArgumentNullException.ThrowIfNull(values);
     var self = values.TryGetValue(AllowEmptyKey, out var allowEmpty)
-      ? (TSelf)(this with { AllowEmptyData = ParseBool(AllowEmptyKey, allowEmpty) })
+      ? (TSelf)(this with { AllowEmptyData = BindingValues.ParseBool(AllowEmptyKey, allowEmpty) })
       : (TSelf)this;
     return self.WithOptionValues(values);
   }
@@ -172,40 +170,10 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf> : IBinding<T>
   protected Func<DbContext, T, CancellationToken, Task>? UntypedSaveFunc =>
     SaveFunc is { } save ? (db, data, ct) => save((TContext)db, data, ct) : null;
 
-  /// <summary>Parse a boolean option, naming <paramref name="key"/> when malformed.</summary>
-  protected static bool ParseBool(string key, string text) =>
-    bool.TryParse(text.Trim(), out var value)
-      ? value
-      : throw new InvalidOperationException(
-        $"EF Core option '{key}' has the value '{text}', which isn't true or false."
-      );
-
-  /// <summary>Parse an integer option, naming <paramref name="key"/> when malformed.</summary>
-  protected static int ParseInt(string key, string text) =>
-    int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
-      ? value
-      : throw new InvalidOperationException(
-        $"EF Core option '{key}' has the value '{text}', which isn't an integer."
-      );
-
-  private static IDbContextFactory<TContext> ResolveContextFactory(BindingContext context)
-  {
-    var contextName = typeof(TContext).Name;
-    var item = context.ItemLabel is { } label ? $"Item '{label}'" : "An EF Core item";
-    if (context.Services is null)
-    {
-      throw new InvalidOperationException(
-        $"{item} binds to {contextName}, which needs the host's services to resolve "
-          + $"IDbContextFactory<{contextName}>. Declare it in a catalog registered with "
-          + "RegisterCatalog<TCatalog>()."
-      );
-    }
-    return context.Services.GetService<IDbContextFactory<TContext>>()
-      ?? throw new InvalidOperationException(
-        $"{item} binds to {contextName}, but no IDbContextFactory<{contextName}> is "
-          + $"registered. Register it with services.AddDbContextFactory<{contextName}>(…)."
-      );
-  }
+  private static IDbContextFactory<TContext> ResolveContextFactory(BindingContext context) =>
+    context.RequireService<IDbContextFactory<TContext>>(
+      $"Register it with services.AddDbContextFactory<{typeof(TContext).Name}>(…)."
+    );
 }
 
 /// <summary>

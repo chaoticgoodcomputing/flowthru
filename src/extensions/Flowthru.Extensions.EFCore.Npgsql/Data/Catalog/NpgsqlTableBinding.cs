@@ -44,7 +44,8 @@ public sealed record NpgsqlTableBinding<TRow, TContext>
   public override BindingTraits Traits =>
     new()
     {
-      WriteMode = ImportMode == NpgsqlBulkImportMode.Append ? WriteMode.Append : WriteMode.Overwrite,
+      WriteMode =
+        ImportMode == NpgsqlBulkImportMode.Append ? WriteMode.Append : WriteMode.Overwrite,
     };
 
   /// <summary>
@@ -100,12 +101,10 @@ public sealed record NpgsqlTableBinding<TRow, TContext>
     }
     if (values.TryGetValue(StreamingBatchSizeKey, out var size))
     {
-      var batchSize = ParseInt(StreamingBatchSizeKey, size);
-      if (batchSize < 1)
-        throw new InvalidOperationException(
-          $"EF Core option '{StreamingBatchSizeKey}' has the value '{size}'; it must be at least 1."
-        );
-      self = self with { StreamingBatchSize = batchSize };
+      self = self with
+      {
+        StreamingBatchSize = BindingValues.ParsePositiveInt(StreamingBatchSizeKey, size),
+      };
     }
     return self;
   }
@@ -128,8 +127,9 @@ public sealed record NpgsqlTableBinding<TRow, TContext>
     Enum.TryParse<NpgsqlBulkImportMode>(text.Trim(), ignoreCase: true, out var mode)
     && Enum.IsDefined(mode)
       ? mode
-      : throw new InvalidOperationException(
-        $"EF Core option '{ImportModeKey}' has the value '{text}', which isn't one of "
-          + $"{string.Join(", ", Enum.GetNames<NpgsqlBulkImportMode>())}."
+      : throw BindingValues.Malformed(
+        ImportModeKey,
+        text,
+        $"one of {string.Join(", ", Enum.GetNames<NpgsqlBulkImportMode>())}"
       );
 }
