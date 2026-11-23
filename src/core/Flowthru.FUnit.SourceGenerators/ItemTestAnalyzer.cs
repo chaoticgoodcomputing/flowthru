@@ -30,6 +30,11 @@ public sealed class ItemTestAnalyzer : DiagnosticAnalyzer
   /// <summary>Diagnostic property: the label FU200's code fix replaces an unknown one with.</summary>
   public const string SuggestionProperty = "Suggestion";
 
+  /// <summary>Diagnostic property: present when a <c>[JsonFixture]</c> could hold the item, for FU202's code fix.</summary>
+  public const string JsonFixtureHoldsProperty = "JsonFixtureHolds";
+
+  private const string JsonFixtureFullName = "Flowthru.Data.Catalog.JsonFixtureAttribute";
+
   /// <summary>Diagnostic property: the item's catalog property name, for FU201's code fix.</summary>
   public const string ItemNameProperty = "ItemName";
 
@@ -183,34 +188,62 @@ public sealed class ItemTestAnalyzer : DiagnosticAnalyzer
     if (subject is null)
       return;
 
-    foreach (var symbol in testClass.GetMembers().OfType<IMethodSymbol>())
+    var methods = testClass
+      .GetMembers()
+      .OfType<IMethodSymbol>()
+      .Where(m => m.MethodKind == MethodKind.Ordinary)
+      .Select(m => ItemTestMethod.Read(m, context.Compilation, context.CancellationToken))
+      .ToList();
+    // A reworded label is too far from its old text to look like a typo, but
+    // it's then the one declared check that no test names.
+    var named = new HashSet<string>(
+      methods.SelectMany(m =>
+        m.Outcomes.Select(o => o.Use.Label).Concat(m.BodyLabels.Select(u => u.Label))
+      )
+    );
+    var unnamed = (subject.Checks ?? ImmutableArray<DeclaredCheck>.Empty)
+      .Select(c => c.Label)
+      .Where(l => !named.Contains(l))
+      .Distinct()
+      .ToList();
+    var reworded = unnamed.Count == 1 ? unnamed[0] : null;
+    var json = context.Compilation.GetTypeByMetadataName(JsonFixtureFullName);
+
+    foreach (var method in methods)
     {
-      if (symbol.MethodKind != MethodKind.Ordinary)
-        continue;
-      var method = ItemTestMethod.Read(symbol, context.Compilation, context.CancellationToken);
       ReportShape(context, method);
       foreach (var fixture in method.Fixtures)
       {
-        if (FixtureRule.Violation(fixture.AttributeClass!, subject.ItemType) is { } reason)
-          context.ReportDiagnostic(
-            Diagnostic.Create(
-              Fu202,
-              fixture.ApplicationSyntaxReference?.GetSyntax(context.CancellationToken).GetLocation()
-                ?? Location.None,
-              ShortName(fixture.AttributeClass!),
-              subject.ItemName,
-              reason
-            )
-          );
+        if (FixtureRule.Violation(fixture.AttributeClass!, subject.ItemType) is not { } reason)
+          continue;
+        var properties = ImmutableDictionary<string, string?>.Empty;
+        if (
+          json is not null
+          && !SymbolEqualityComparer.Default.Equals(json, fixture.AttributeClass)
+          && FixtureRule.Violation(json, subject.ItemType) is null
+        )
+          properties = properties.Add(JsonFixtureHoldsProperty, "true");
+        context.ReportDiagnostic(
+          Diagnostic.Create(
+            Fu202,
+            fixture.ApplicationSyntaxReference?.GetSyntax(context.CancellationToken).GetLocation()
+              ?? Location.None,
+            properties,
+            ShortName(fixture.AttributeClass!),
+            subject.ItemName,
+            reason
+          )
+        );
       }
       foreach (var (_, use) in method.Outcomes)
-        ReportIfUnknown(context.ReportDiagnostic, subject, use, includeBuiltins: true);
+        ReportIfUnknown(context.ReportDiagnostic, subject, use, includeBuiltins: true, reworded);
       foreach (var use in method.BodyLabels)
         ReportIfUnknown(
           context.ReportDiagnostic,
           subject,
           use,
-          includeBuiltins: !method.IsInlineOnly
+          includeBuiltins: !method.IsInlineOnly,
+          reworded
         );
     }
   }
@@ -259,7 +292,8 @@ public sealed class ItemTestAnalyzer : DiagnosticAnalyzer
     System.Action<Diagnostic> report,
     ItemUnderTest subject,
     LabelUse use,
-    bool includeBuiltins
+    bool includeBuiltins,
+    string? reworded
   )
   {
     var label = use.Label;
@@ -272,7 +306,7 @@ public sealed class ItemTestAnalyzer : DiagnosticAnalyzer
     if (candidates.Contains(label))
       return;
 
-    var suggestion = LabelSuggestion.Closest(label, candidates);
+    var suggestion = LabelSuggestion.Closest(label, candidates) ?? reworded;
     var properties = ImmutableDictionary<string, string?>.Empty;
     if (suggestion is not null)
       properties = properties.Add(SuggestionProperty, suggestion);

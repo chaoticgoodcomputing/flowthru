@@ -442,6 +442,52 @@ public class ItemTestAnalyzerTests
   }
 
   [Test]
+  public async Task AReworkedLabel_SuggestsTheOnlyCheckNoTestNames()
+  {
+    // "rating should not be negative" was reworded to the check below: too far
+    // to be a typo, but it's the one check no test names any more.
+    var diagnostics = await Analyze(
+      """
+      using System.Collections.Generic;
+      using Flowthru.Data.Catalog;
+      using Flowthru.Step.Testing;
+
+      namespace Sample
+      {
+        public partial class Catalog : CatalogAbstract
+        {
+          public IItem<IEnumerable<Company>> Companies =>
+            Declare(
+              Item.Of<IEnumerable<Company>>("Companies")
+                .CheckEach(condition: c => c.Rating >= 0m, label: "every company rating should be zero or more")
+                .CheckEach(condition: c => c.Id.Length > 0, label: "ids should not be blank")
+            );
+
+          [FUnitItemTests(nameof(Companies))]
+          public class CompaniesTests : FUnitCatalogContext
+          {
+            [JsonFixture("a.json")]
+            [Fails(label: "rating should not be negative")]
+            public void NegativeRating() { }
+
+            [JsonFixture("b.json")]
+            [Fails(label: "ids should not be blank")]
+            public void BlankId() { }
+          }
+        }
+      }
+      """
+    );
+
+    AssertNoCompilerErrors(diagnostics);
+    var fu200 = diagnostics.WithId("FU200").Single();
+    Assert.That(
+      fu200.Properties[ItemTestAnalyzer.SuggestionProperty],
+      Is.EqualTo("every company rating should be zero or more")
+    );
+  }
+
+  [Test]
   public async Task LabelsInTheTestBody_AreCheckedToo()
   {
     var diagnostics = await Analyze(

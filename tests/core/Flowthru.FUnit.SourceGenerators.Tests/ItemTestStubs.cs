@@ -8,6 +8,7 @@ namespace FUnit.SourceGenerators.Tests;
 internal static class ItemTestStubs
 {
   public const string Source = """
+    #nullable enable
     using System;
     using System.Collections.Generic;
 
@@ -161,10 +162,19 @@ internal static class ItemTestStubs
     {
       using Flowthru.Data.Schema;
 
-      public sealed record Company(string Id, decimal Rating)
-        : IFlatSchema, ITextSerializable, IStructuredSerializable;
+      public sealed class Company : IFlatSchema, ITextSerializable, IStructuredSerializable
+      {
+        public Company(string id, decimal rating) { Id = id; Rating = rating; }
+        public string Id { get; }
+        public decimal Rating { get; }
+      }
 
-      public sealed record Order(string Id, Company Buyer) : INestedSchema, IStructuredSerializable;
+      public sealed class Order : INestedSchema, IStructuredSerializable
+      {
+        public Order(string id, Company buyer) { Id = id; Buyer = buyer; }
+        public string Id { get; }
+        public Company Buyer { get; }
+      }
     }
     """;
 }
