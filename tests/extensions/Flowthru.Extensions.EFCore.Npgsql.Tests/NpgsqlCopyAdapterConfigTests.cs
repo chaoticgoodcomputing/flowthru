@@ -209,8 +209,5 @@ public class NpgsqlCopyAdapterConfigTests
   }
 
   private static IItem<IEnumerable<TransferRecord>> BuildPgItem(string label) =>
-    Item.Of<IEnumerable<TransferRecord>>(label)
-      .NpgsqlTable<TransferRecord, TransferDbContext>()
-      .WithContextFactory(CreatePgContext)
-      .Build();
+    BoundNpgsqlItem.Of<TransferRecord, TransferDbContext>(label, CreatePgContext);
 }

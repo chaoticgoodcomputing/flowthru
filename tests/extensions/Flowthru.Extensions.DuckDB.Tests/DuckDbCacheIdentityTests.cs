@@ -383,10 +383,7 @@ public class DuckDbCacheIdentityTests
           if (withDownstream) fb.Add(BuildDownstreamStep(catalog));
         }));
       b.UseCacheStorage(_ =>
-        Item.Of<CacheManifest>("flowthru.cache")
-          .Json()
-          .AtPath(_cachePath)
-          .Build());
+        ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", _cachePath));
     });
 
     using var sp = services.BuildServiceProvider();
@@ -432,17 +429,17 @@ public class DuckDbCacheIdentityTests
 
     public CacheCatalog(string root) => _root = root;
 
-    public IItem<IEnumerable<EventRow>> Events => CreateItem(() =>
-      ItemFactory.Enumerable.Parquet<EventRow>(
-        "events", SysIO.Path.Combine(_root, "events.parquet")));
+    public IItem<IEnumerable<EventRow>> Events =>
+      Declare(Item.Of<IEnumerable<EventRow>>("events")
+        .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(_root, "events.parquet"))));
 
-    public IItem<IEnumerable<EventRow>> Sorted => CreateItem(() =>
-      ItemFactory.Enumerable.Parquet<EventRow>(
-        "sorted_events", SysIO.Path.Combine(_root, "sorted.parquet")));
+    public IItem<IEnumerable<EventRow>> Sorted =>
+      Declare(Item.Of<IEnumerable<EventRow>>("sorted_events")
+        .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(_root, "sorted.parquet"))));
 
-    public IItem<IEnumerable<EventRow>> Final => CreateItem(() =>
-      ItemFactory.Enumerable.Parquet<EventRow>(
-        "final_events", SysIO.Path.Combine(_root, "final.parquet")));
+    public IItem<IEnumerable<EventRow>> Final =>
+      Declare(Item.Of<IEnumerable<EventRow>>("final_events")
+        .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(_root, "final.parquet"))));
   }
 
   /// <summary>
