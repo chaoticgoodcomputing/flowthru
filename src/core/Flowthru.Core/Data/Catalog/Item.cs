@@ -17,6 +17,7 @@ namespace Flowthru.Data.Catalog;
 public sealed class Item<T>
   : IItem<T>,
     ICheckedItem,
+    IHasBuiltinChecks,
     IHasResourceChecks,
     IConstrainedItem,
     IHasBindingTraits
@@ -40,9 +41,11 @@ public sealed class Item<T>
     IReadOnlyList<ServiceDependency>? bindingDependencies = null,
     BindingTraits? bindingTraits = null,
     ItemConstraints? constraints = null,
+    StructuralChecks<T>? structuralChecks = null,
     ItemObservations<T>? observations = null
   )
   {
+    StructuralChecks = structuralChecks ?? StructuralChecks<T>.Standard;
     Observations = observations ?? ItemObservations<T>.Empty;
     Constraints = constraints ?? ItemConstraints.Empty;
     BindingTraits =
@@ -79,6 +82,13 @@ public sealed class Item<T>
 
   /// <summary><c>true</c> when the item declares a check or an observation.</summary>
   internal bool HasChecksOrObservations => HasChecks || HasObservations;
+
+  /// <summary>
+  /// The built-in checks the item's binding contributed (ADR 0012); items
+  /// built without a binding description get
+  /// <see cref="StructuralChecks{T}.Standard"/>.
+  /// </summary>
+  public StructuralChecks<T> StructuralChecks { get; }
 
   /// <summary>
   /// The traits of the binding the item was declared with, which decide when
@@ -549,17 +559,13 @@ public sealed class Item<T>
   public FlowIO<bool> Exists() => _storage.Exists();
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) =>
-    _storage.InspectShallow(sampleSize);
+  public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
+    StructuralChecks.Run(_storage, level, sampleSize);
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectDeep() => _storage.InspectDeep();
-
-  /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() => _storage.InspectTarget();
-
-  /// <inheritdoc/>
-  public FlowIO<ValidationResult> Validate() => InspectShallow();
+  /// <remarks>The built-in checks at <see cref="InspectionLevel.Shallow"/>.</remarks>
+  public FlowIO<ValidationResult> Validate() =>
+    RunBuiltinChecks(InspectionLevel.Shallow).Map(run => run.Probe);
 
   /// <inheritdoc/>
   public bool HasEfficientCount => _storage is IHasEfficientCount;

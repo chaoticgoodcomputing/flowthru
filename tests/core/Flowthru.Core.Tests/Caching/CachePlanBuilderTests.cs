@@ -784,14 +784,10 @@ public class CachePlanBuilderTests
     public FlowIO<FlowUnit> Save(T data) => FlowIO.Pure(FlowUnit.Default);
     public FlowIO<bool> Exists() => FlowIO.Pure(_exists);
 
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) =>
-      FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectDeep() => FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
 
     public FlowIO<object> LoadUntyped() => Load().Map(v => (object)v!);
     public FlowIO<FlowUnit> SaveUntyped(object data) => Save((T)data);
-    public FlowIO<ValidationResult> Validate() => InspectShallow();
+    public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
     public FlowIO<string>? TryGetFingerprint() =>
       _fingerprint is null ? null : FlowIO.Pure(_fingerprint);

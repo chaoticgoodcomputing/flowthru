@@ -62,7 +62,7 @@ public sealed class MemoryStorageAdapter<T> : IStorageAdapter<T>
     });
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
     FlowIO.Lift(() =>
     {
       lock (_lock)
@@ -79,9 +79,9 @@ public sealed class MemoryStorageAdapter<T> : IStorageAdapter<T>
     });
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectDeep() => InspectShallow(sampleSize: 0);
+  public FlowIO<ValidationResult> ProbeAllRows() => ProbeSample(sampleSize: 0);
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() =>
+  public FlowIO<ValidationResult> ProbeWriteTarget() =>
     FlowIO.Pure(ValidationResult.Success());
 }

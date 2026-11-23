@@ -1,3 +1,4 @@
+using Flowthru.Tests.Kits.Storage;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore;
@@ -129,11 +130,11 @@ public class EFCoreStorageAdapterTests
   // ── Inspection ───────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectShallow_EmptyTable_FailsByDefault()
+  public async Task ProbeSample_EmptyTable_FailsByDefault()
   {
     var item = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("items", _factory);
 
-    var inspect = await item.InspectShallow(10).Run();
+    var inspect = await item.BuiltinChecks(InspectionLevel.Shallow, 10).Run();
     var validation = ((EffResult<ValidationResult>.Success)inspect).Value;
 
     Assert.That(validation.IsValid, Is.False);
@@ -145,25 +146,25 @@ public class EFCoreStorageAdapterTests
   }
 
   [Test]
-  public async Task InspectShallow_AllowEmptyData_PassesOnEmpty()
+  public async Task ProbeSample_AllowEmptyData_PassesOnEmpty()
   {
     var item = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>(
       "items", _factory, allowEmptyData: true
     );
 
-    var inspect = await item.InspectShallow(10).Run();
+    var inspect = await item.BuiltinChecks(InspectionLevel.Shallow, 10).Run();
     var validation = ((EffResult<ValidationResult>.Success)inspect).Value;
     Assert.That(validation.IsValid, Is.True,
       "allowEmptyData: true should pass empty tables through pre-flight.");
   }
 
   [Test]
-  public async Task InspectShallow_PopulatedTable_Succeeds()
+  public async Task ProbeSample_PopulatedTable_Succeeds()
   {
     var item = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("items", _factory);
     await item.Save(new[] { new TestEntity { Id = 1, Name = "x", Value = 1.0 } }).Run();
 
-    var inspect = await item.InspectShallow(5).Run();
+    var inspect = await item.BuiltinChecks(InspectionLevel.Shallow, 5).Run();
     var validation = ((EffResult<ValidationResult>.Success)inspect).Value;
     Assert.That(validation.IsValid, Is.True);
   }

@@ -47,11 +47,23 @@ internal static class EFCoreShapeValidator
   /// Returns a successful <see cref="ValidationResult"/> on agreement
   /// or a SchemaMismatch / InspectionFailure on drift.
   /// </summary>
+  /// <param name="typeMismatch">
+  /// The error type a facet-only column-type mismatch (same base type, same
+  /// CLR type, different facets: <c>numeric(18,6)</c> against <c>numeric</c>,
+  /// <c>varchar(20)</c> against <c>varchar</c>) is reported as. Writes still
+  /// succeed against such a column, so write-target probes pass
+  /// <see cref="ValidationErrorType.TypeMismatch"/> and the binding reports
+  /// it as a warning; read probes keep
+  /// <see cref="ValidationErrorType.SchemaMismatch"/>. Every other type
+  /// mismatch (a different base type, which fails at INSERT) is always
+  /// <see cref="ValidationErrorType.SchemaMismatch"/>.
+  /// </param>
   public static async Task<ValidationResult> ValidateAsync(
     DbContext context,
     Type entityClrType,
     string catalogKey,
-    CancellationToken ct
+    CancellationToken ct,
+    ValidationErrorType typeMismatch = ValidationErrorType.SchemaMismatch
   )
   {
     var efEntityType = context.Model.FindEntityType(entityClrType);
@@ -172,26 +184,27 @@ internal static class EFCoreShapeValidator
           ExpectedClrType: expectedMapping.ClrType,
           ActualStoreType: actual.DataTypeName,
           ActualCanonical: actualMapping.StoreType,
-          ActualClrType: actualMapping.ClrType
+          ActualClrType: actualMapping.ClrType,
+          FacetOnly: IsFacetOnly(expectedMapping, actualMapping)
         ));
       }
     }
 
     if (typeMismatches.Count > 0)
     {
-      var summaries = typeMismatches.Select(m =>
-        $"{m.ColumnName} (entity: {m.ExpectedStoreType} → {m.ExpectedClrType.Name}; "
-          + $"database: {m.ActualStoreType} → {m.ActualClrType.Name})"
-      );
-      return ValidationResult.Failure(
-        catalogKey: catalogKey,
-        errorType: ValidationErrorType.SchemaMismatch,
-        message: $"Table '{FormatTableName(schema, tableName)}' column-type mismatch with entity '{entityClrType.Name}': "
-          + string.Join("; ", summaries),
-        details: $"Via {context.GetType().Name} on {GetConnectionDescription(context)}. "
-          + "EFCore's IProperty.GetColumnType() reports the provider-specific store type for the entity "
-          + "property; the schema reader's DataTypeName reports what the database actually has."
-      );
+      var errors = typeMismatches
+        .GroupBy(m => m.FacetOnly)
+        .OrderBy(g => g.Key) // base-type drift (the blocking error) first
+        .Select(g => new ValidationError(
+          catalogKey: catalogKey,
+          errorType: g.Key ? typeMismatch : ValidationErrorType.SchemaMismatch,
+          message: $"Table '{FormatTableName(schema, tableName)}' column-type mismatch with entity '{entityClrType.Name}': "
+            + string.Join("; ", g.Select(Summarize)),
+          details: $"Via {context.GetType().Name} on {GetConnectionDescription(context)}. "
+            + "EFCore's IProperty.GetColumnType() reports the provider-specific store type for the entity "
+            + "property; the schema reader's DataTypeName reports what the database actually has."
+        ));
+      return new ValidationResult(errors);
     }
 
     return ValidationResult.Success();
@@ -296,6 +309,31 @@ internal static class EFCoreShapeValidator
       || str == "1";
   }
 
+  private static string Summarize(TypeMismatch m) =>
+    $"{m.ColumnName} (entity: {m.ExpectedStoreType} → {m.ExpectedClrType.Name}; "
+      + $"database: {m.ActualStoreType} → {m.ActualClrType.Name})";
+
+  /// <summary>
+  /// True when the two mappings differ only in their facets (precision,
+  /// scale, length) or in an alias of the same base type: the provider maps
+  /// both through the same <see cref="RelationalTypeMapping"/> kind, to the
+  /// same CLR and <see cref="DbType"/>. Such drift, e.g. <c>numeric(18,6)</c>
+  /// against <c>numeric</c> or <c>varchar(20)</c> against
+  /// <c>character varying</c>, still accepts writes, and schema readers often
+  /// drop the facets anyway. A different base type (<c>integer</c> against
+  /// <c>text</c>, a native enum against <c>integer</c>) maps through a
+  /// different kind and isn't facet-only.
+  /// </summary>
+  /// <remarks>
+  /// Compared by mapping kind rather than by store-type name because the
+  /// provider keeps the name it was asked for (<c>varchar</c> and
+  /// <c>character varying</c> both resolve, each under its own name).
+  /// </remarks>
+  private static bool IsFacetOnly(RelationalTypeMapping expected, RelationalTypeMapping actual) =>
+    expected.GetType() == actual.GetType()
+    && expected.ClrType == actual.ClrType
+    && expected.DbType == actual.DbType;
+
   private static string FormatTableName(string? schema, string table) =>
     string.IsNullOrEmpty(schema) ? table : $"{schema}.{table}";
 
@@ -323,6 +361,7 @@ internal static class EFCoreShapeValidator
     Type ExpectedClrType,
     string ActualStoreType,
     string ActualCanonical,
-    Type ActualClrType
+    Type ActualClrType,
+    bool FacetOnly
   );
 }

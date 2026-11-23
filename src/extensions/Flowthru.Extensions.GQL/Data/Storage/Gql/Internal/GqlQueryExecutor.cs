@@ -299,7 +299,7 @@ internal static class GqlQueryExecutor
     return all;
   }
 
-  // ── Probe helpers (used by GqlQueryStorageAdapter.InspectShallow) ────
+  // ── Probe helpers (used by GqlQueryStorageAdapter.ProbeSample) ────
 
   internal static async Task<bool> ProbeAsync<TResult, T>(
     GqlQuery<TResult, T> query,

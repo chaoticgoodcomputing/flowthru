@@ -8,11 +8,11 @@ namespace Flowthru.Tests.Kits.Storage;
 /// <summary>
 /// Laws every schema-aware <see cref="IStorageAdapter{T}"/> implementer
 /// must satisfy to honor the partial-match contract codified on
-/// <c>IStorageAdapter.InspectShallow</c>: <em>data ⊇ schema</em>.
+/// <c>IStorageAdapter.ProbeSample</c>: <em>data ⊇ schema</em>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Replaces the prior <c>InspectShallowConformance&lt;TContainer&gt;</c>
+/// Replaces the prior <c>ProbeSampleConformance&lt;TContainer&gt;</c>
 /// kit. Behaves identically; renamed per §2.11 to align with the
 /// algebra-laws framing.
 /// </para>
@@ -23,7 +23,7 @@ namespace Flowthru.Tests.Kits.Storage;
 /// missing-required, multiple-missing, optional-absent — and asks the
 /// implementer to project each payload into the format under test
 /// (lap 1). The kit then constructs the adapter against the projected
-/// file and runs <c>InspectShallow</c> (lap 2). The implementer is
+/// file and runs <c>ProbeSample</c> (lap 2). The implementer is
 /// responsible for the projection only; every test case + assertion
 /// lives in the kit.
 /// </para>
@@ -35,7 +35,7 @@ namespace Flowthru.Tests.Kits.Storage;
 /// elements, etc.). For JSON adapters the projection is identity; for
 /// other text formats it's a parse-and-rewrite; for binary formats it
 /// requires more work and may be deferred via
-/// <see cref="EnforcesPartialMatchOnInspectShallow"/>.
+/// <see cref="EnforcesPartialMatchOnProbeSample"/>.
 /// </para>
 /// <para>
 /// <strong>Schema-less adapters.</strong> Adapters that store raw bytes
@@ -44,7 +44,7 @@ namespace Flowthru.Tests.Kits.Storage;
 /// </para>
 /// </remarks>
 [TestFixture]
-public abstract class IInspectShallowLaws<TContainer>
+public abstract class IProbeSampleLaws<TContainer>
 {
   // ── Canonical JSON fixtures (shared across every format) ───────────────
 
@@ -134,14 +134,14 @@ public abstract class IInspectShallowLaws<TContainer>
 
   /// <summary>
   /// True when the adapter enforces partial-match at the
-  /// <see cref="IStorageAdapter{T}.InspectShallow"/> boundary today.
+  /// <see cref="IStorageAdapter{T}.ProbeSample"/> boundary today.
   /// Adapters that haven't yet been brought into conformance set this
   /// to <c>false</c> with a documented reason — the gap is then visible
   /// as skipped tests in run summaries rather than hidden via a
   /// passing-but-non-conformant adapter. The flag should be removed
   /// (and the adapter brought into conformance) before a v1 release.
   /// </summary>
-  protected virtual bool EnforcesPartialMatchOnInspectShallow => true;
+  protected virtual bool EnforcesPartialMatchOnProbeSample => true;
 
   // ── Fixture lifecycle ──────────────────────────────────────────────────
 
@@ -150,13 +150,13 @@ public abstract class IInspectShallowLaws<TContainer>
   [SetUp]
   public void SetUp()
   {
-    if (!EnforcesPartialMatchOnInspectShallow)
+    if (!EnforcesPartialMatchOnProbeSample)
     {
       Assert.Ignore(
-        "Adapter does not yet honor the IStorageAdapter.InspectShallow "
+        "Adapter does not yet honor the IStorageAdapter.ProbeSample "
           + "partial-match contract (data ⊇ schema-required-fields, "
           + "extras tolerated, missing required → SchemaMismatch with diff). "
-          + "See EnforcesPartialMatchOnInspectShallow = false on the implementing fixture."
+          + "See EnforcesPartialMatchOnProbeSample = false on the implementing fixture."
       );
     }
     _tempDir = Path.Combine(Path.GetTempPath(), $"flowthru-inspect-shallow-{Guid.NewGuid():N}");
@@ -176,7 +176,7 @@ public abstract class IInspectShallowLaws<TContainer>
   // ── Tests — data ⊇ schema (passing cases) ─────────────────────────────
 
   [Test]
-  public async Task InspectShallow_DataIsSupersetOfSchema_Succeeds()
+  public async Task ProbeSample_DataIsSupersetOfSchema_Succeeds()
   {
     var result = await SeedAndInspect(JsonAllPresent, "all-present");
     Assert.That(result.IsValid, Is.True,
@@ -184,7 +184,7 @@ public abstract class IInspectShallowLaws<TContainer>
   }
 
   [Test]
-  public async Task InspectShallow_ExactRequiredMatch_Succeeds()
+  public async Task ProbeSample_ExactRequiredMatch_Succeeds()
   {
     var result = await SeedAndInspect(JsonExactRequired, "exact-required");
     Assert.That(result.IsValid, Is.True,
@@ -192,7 +192,7 @@ public abstract class IInspectShallowLaws<TContainer>
   }
 
   [Test]
-  public async Task InspectShallow_DataHasExtraFields_Succeeds()
+  public async Task ProbeSample_DataHasExtraFields_Succeeds()
   {
     var result = await SeedAndInspect(JsonExtraFields, "extras-only");
     Assert.That(result.IsValid, Is.True,
@@ -202,7 +202,7 @@ public abstract class IInspectShallowLaws<TContainer>
   // ── Tests — data ⊉ schema (SchemaMismatch with field-diff) ────────────
 
   [Test]
-  public async Task InspectShallow_MissingOneRequiredField_FailsWithSchemaMismatch()
+  public async Task ProbeSample_MissingOneRequiredField_FailsWithSchemaMismatch()
   {
     var result = await SeedAndInspect(JsonMissingOneRequired, "missing-one");
     Assert.That(result.IsValid, Is.False,
@@ -214,7 +214,7 @@ public abstract class IInspectShallowLaws<TContainer>
   }
 
   [Test]
-  public async Task InspectShallow_MissingMultipleRequiredFields_DiffListsAll()
+  public async Task ProbeSample_MissingMultipleRequiredFields_DiffListsAll()
   {
     var result = await SeedAndInspect(JsonMissingMultipleRequired, "missing-multi");
     Assert.That(result.IsValid, Is.False);
@@ -230,7 +230,7 @@ public abstract class IInspectShallowLaws<TContainer>
   /// <summary>
   /// Two-lap orchestration: project the canonical JSON into the format,
   /// write to a uniquely-named temp file, construct the adapter, run
-  /// <c>InspectShallow</c>, return the result.
+  /// <c>ProbeSample</c>, return the result.
   /// </summary>
   private async Task<ValidationResult> SeedAndInspect(string jsonPayload, string caseName)
   {
@@ -239,10 +239,10 @@ public abstract class IInspectShallowLaws<TContainer>
     await File.WriteAllBytesAsync(path, bytes);
 
     var adapter = CreateAdapter(path);
-    var effResult = await adapter.InspectShallow(sampleSize: 0).Run();
+    var effResult = await adapter.ProbeSample(sampleSize: 0).Run();
     // FT5002 fires on the kit-infrastructure throw below — the analyzer
     // correctly enforces fail-as-value, but here we're at the kit's
-    // assertion boundary: a FlowIO-level failure from an InspectShallow
+    // assertion boundary: a FlowIO-level failure from an ProbeSample
     // adapter is a kit-contract violation (adapters must surface
     // findings as ValidationResult values, not FlowIO failures), so we
     // throw to fail the conformance test. Suppression with rationale.
@@ -251,7 +251,7 @@ public abstract class IInspectShallowLaws<TContainer>
     {
       EffResult<ValidationResult>.Success ok => ok.Value,
       EffResult<ValidationResult>.Failure fail => throw new InvalidOperationException(
-        $"InspectShallow lifted to a FlowIO failure (expected fail-as-value): {fail.Error.Message}"
+        $"ProbeSample lifted to a FlowIO failure (expected fail-as-value): {fail.Error.Message}"
       ),
       _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
     };
@@ -265,14 +265,14 @@ public abstract class IInspectShallowLaws<TContainer>
 // ── Laws fixture (shared across every adapter) ─────────────────────────
 
 /// <summary>
-/// Row schema used by <see cref="IInspectShallowLaws{TContainer}"/>. Three
+/// Row schema used by <see cref="IProbeSampleLaws{TContainer}"/>. Three
 /// required fields, two optional. Field names align with the canonical
 /// JSON fixtures' property names verbatim — no <c>[SerializedLabel]</c>
 /// remapping, so the field-presence check works directly against the
 /// data's natural shape.
 /// </summary>
 [FlowthruSchema]
-public partial record InspectShallowKitRow
+public partial record ProbeSampleKitRow
 {
   /// <summary>Required — identifier.</summary>
   public required Guid Id { get; init; }

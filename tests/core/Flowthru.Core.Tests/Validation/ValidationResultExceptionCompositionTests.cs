@@ -5,7 +5,7 @@ namespace Flowthru.Core.Tests.Validation;
 /// <summary>
 /// Pins the public + internal API surface of <see cref="ValidationResult"/> —
 /// the storage-inspection container that adapters return from
-/// <see cref="IStorageAdapter{T}.InspectShallow"/> and friends.
+/// <see cref="IStorageAdapter{T}.ProbeSample"/> and friends.
 /// </summary>
 /// <remarks>
 /// <para>

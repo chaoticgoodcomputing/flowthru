@@ -229,7 +229,7 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
   /// per adapter instance so repeated inspections don't re-reflect.
   /// Case-insensitive comparison matches the planner's
   /// <see cref="PropertyMappingPlan{TRow}.ByFieldName"/> lookup policy
-  /// — if <c>Load</c> would find a field, <c>InspectShallow</c> reports
+  /// — if <c>Load</c> would find a field, <c>ProbeSample</c> reports
   /// it present.
   /// </summary>
   private static readonly IReadOnlySet<string> _requiredFieldNames =
@@ -248,10 +248,10 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
   ///   <item>Top-level is not an object → <c>SchemaMismatch</c>.</item>
   ///   <item>Required fields absent → <c>SchemaMismatch</c> with the missing-field diff.</item>
   ///   <item>All required fields present → <c>Success</c> (values are NOT
-  ///     value-validated; that's <c>InspectDeep</c>'s contract).</item>
+  ///     value-validated; that's <c>ProbeAllRows</c>'s contract).</item>
   /// </list>
   /// </remarks>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
     FlowIO.LiftAsync<ValidationResult>(async ct =>
     {
       var label = typeof(T).Name;
@@ -388,7 +388,7 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
   /// field names are present. Use for critical inputs; the cost
   /// scales with file size.
   /// </remarks>
-  public FlowIO<ValidationResult> InspectDeep() =>
+  public FlowIO<ValidationResult> ProbeAllRows() =>
     FlowIO.LiftAsync<ValidationResult>(async ct =>
     {
       var label = typeof(T).Name;
@@ -471,7 +471,7 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
     });
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() => _medium.InspectTarget();
+  public FlowIO<ValidationResult> ProbeWriteTarget() => _medium.ProbeWriteTarget();
 
   /// <inheritdoc/>
   /// <remarks>

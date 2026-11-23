@@ -5,7 +5,7 @@ using Flowthru.Prelude;
 namespace Flowthru.Core.Tests.Storage;
 
 /// <summary>
-/// Pins the <c>InspectTarget()</c> contract across every file-based storage
+/// Pins the <c>ProbeWriteTarget()</c> contract across every file-based storage
 /// adapter in core (<see cref="FileStorageMedium"/>,
 /// <see cref="TextFileStorageAdapter"/>,
 /// <see cref="BinaryFileStorageAdapter"/>,
@@ -13,7 +13,7 @@ namespace Flowthru.Core.Tests.Storage;
 /// </summary>
 /// <remarks>
 /// <para>
-/// All file-based adapters delegate <c>InspectTarget()</c> to
+/// All file-based adapters delegate <c>ProbeWriteTarget()</c> to
 /// <see cref="LocalFileWriteProbe.ProbeAsync"/> — the canonical
 /// write-probe pattern. The contract is:
 /// <list type="bullet">
@@ -25,7 +25,7 @@ namespace Flowthru.Core.Tests.Storage;
 /// </list>
 /// </para>
 /// <para>
-/// <strong>Why this matters.</strong> <c>InspectTarget()</c> is the
+/// <strong>Why this matters.</strong> <c>ProbeWriteTarget()</c> is the
 /// pre-flight contract for <em>output</em> items — it verifies the
 /// destination is ready to be written to before running. File-storage is
 /// the simplest case; future targets (EFCore tables, S3 buckets, etc.)
@@ -67,12 +67,12 @@ public class FileStorageTargetInspectionTests
   // ─────────────────────────────────────────────────────────────────────────
 
   [Test]
-  public async Task FileStorageMedium_InspectTarget_WritableDirectory_ReturnsSuccess()
+  public async Task FileStorageMedium_ProbeWriteTarget_WritableDirectory_ReturnsSuccess()
   {
     var path = Path.Combine(_tempDir, "output.bin");
     var medium = new FileStorageMedium(path);
 
-    var result = await medium.InspectTarget().Run();
+    var result = await medium.ProbeWriteTarget().Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;
@@ -81,7 +81,7 @@ public class FileStorageTargetInspectionTests
   }
 
   [Test]
-  public async Task FileStorageMedium_InspectTarget_MissingButCreatableDirectory_ReturnsSuccess()
+  public async Task FileStorageMedium_ProbeWriteTarget_MissingButCreatableDirectory_ReturnsSuccess()
   {
     // The parent directory does not yet exist, but _tempDir (the ancestor) does
     // and is writable. WriteStream() calls Directory.CreateDirectory() at
@@ -89,7 +89,7 @@ public class FileStorageTargetInspectionTests
     var path = Path.Combine(_tempDir, "nonexistent", "sub", "output.bin");
     var medium = new FileStorageMedium(path);
 
-    var result = await medium.InspectTarget().Run();
+    var result = await medium.ProbeWriteTarget().Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;
@@ -98,12 +98,12 @@ public class FileStorageTargetInspectionTests
   }
 
   [Test]
-  public async Task FileStorageMedium_InspectTarget_LeavesNoProbeFile()
+  public async Task FileStorageMedium_ProbeWriteTarget_LeavesNoProbeFile()
   {
     var path = Path.Combine(_tempDir, "output.bin");
     var medium = new FileStorageMedium(path);
 
-    await medium.InspectTarget().Run();
+    await medium.ProbeWriteTarget().Run();
 
     var probeFiles = Directory.GetFiles(_tempDir, ".flowthru-probe-*");
     Assert.That(probeFiles, Is.Empty,
@@ -115,12 +115,12 @@ public class FileStorageTargetInspectionTests
   // ─────────────────────────────────────────────────────────────────────────
 
   [Test]
-  public async Task TextFileStorageAdapter_InspectTarget_WritableDirectory_ReturnsSuccess()
+  public async Task TextFileStorageAdapter_ProbeWriteTarget_WritableDirectory_ReturnsSuccess()
   {
     var path = Path.Combine(_tempDir, "output.txt");
     var adapter = new TextFileStorageAdapter(path);
 
-    var result = await adapter.InspectTarget().Run();
+    var result = await adapter.ProbeWriteTarget().Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;
@@ -129,12 +129,12 @@ public class FileStorageTargetInspectionTests
   }
 
   [Test]
-  public async Task TextFileStorageAdapter_InspectTarget_MissingButCreatableDirectory_ReturnsSuccess()
+  public async Task TextFileStorageAdapter_ProbeWriteTarget_MissingButCreatableDirectory_ReturnsSuccess()
   {
     var path = Path.Combine(_tempDir, "nonexistent", "output.txt");
     var adapter = new TextFileStorageAdapter(path);
 
-    var result = await adapter.InspectTarget().Run();
+    var result = await adapter.ProbeWriteTarget().Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;
@@ -147,12 +147,12 @@ public class FileStorageTargetInspectionTests
   // ─────────────────────────────────────────────────────────────────────────
 
   [Test]
-  public async Task BinaryFileStorageAdapter_InspectTarget_WritableDirectory_ReturnsSuccess()
+  public async Task BinaryFileStorageAdapter_ProbeWriteTarget_WritableDirectory_ReturnsSuccess()
   {
     var path = Path.Combine(_tempDir, "output.bin");
     var adapter = new BinaryFileStorageAdapter(path);
 
-    var result = await adapter.InspectTarget().Run();
+    var result = await adapter.ProbeWriteTarget().Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;
@@ -161,12 +161,12 @@ public class FileStorageTargetInspectionTests
   }
 
   [Test]
-  public async Task BinaryFileStorageAdapter_InspectTarget_MissingButCreatableDirectory_ReturnsSuccess()
+  public async Task BinaryFileStorageAdapter_ProbeWriteTarget_MissingButCreatableDirectory_ReturnsSuccess()
   {
     var path = Path.Combine(_tempDir, "nonexistent", "output.bin");
     var adapter = new BinaryFileStorageAdapter(path);
 
-    var result = await adapter.InspectTarget().Run();
+    var result = await adapter.ProbeWriteTarget().Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;
@@ -179,12 +179,12 @@ public class FileStorageTargetInspectionTests
   // ─────────────────────────────────────────────────────────────────────────
 
   [Test]
-  public async Task SingletonJsonAdapter_InspectTarget_WritableDirectory_ReturnsSuccess()
+  public async Task SingletonJsonAdapter_ProbeWriteTarget_WritableDirectory_ReturnsSuccess()
   {
     var path = Path.Combine(_tempDir, "output.json");
     var adapter = new SingletonJsonAdapter<JsonPayload>(path);
 
-    var result = await adapter.InspectTarget().Run();
+    var result = await adapter.ProbeWriteTarget().Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;
@@ -193,12 +193,12 @@ public class FileStorageTargetInspectionTests
   }
 
   [Test]
-  public async Task SingletonJsonAdapter_InspectTarget_MissingButCreatableDirectory_ReturnsSuccess()
+  public async Task SingletonJsonAdapter_ProbeWriteTarget_MissingButCreatableDirectory_ReturnsSuccess()
   {
     var path = Path.Combine(_tempDir, "nonexistent", "output.json");
     var adapter = new SingletonJsonAdapter<JsonPayload>(path);
 
-    var result = await adapter.InspectTarget().Run();
+    var result = await adapter.ProbeWriteTarget().Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;

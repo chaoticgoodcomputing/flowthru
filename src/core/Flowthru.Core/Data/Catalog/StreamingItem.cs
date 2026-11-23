@@ -1,3 +1,4 @@
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
 using Flowthru.Validation.Runtime;
@@ -14,7 +15,7 @@ namespace Flowthru.Data.Catalog;
 /// backed by the same medium.
 /// </summary>
 /// <typeparam name="TRow">The row type produced by the stream.</typeparam>
-internal sealed class StreamingItem<TRow> : IReadOnlyItem<FlowSource<TRow>>
+internal sealed class StreamingItem<TRow> : IReadOnlyItem<FlowSource<TRow>>, IHasBuiltinChecks
   where TRow : notnull
 {
   private readonly ISupportsStreamingView<TRow> _source;
@@ -45,10 +46,9 @@ internal sealed class StreamingItem<TRow> : IReadOnlyItem<FlowSource<TRow>>
         + "Write through the eager item instead.")));
 
   public FlowIO<bool> Exists() => _origin.Exists();
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) => _origin.InspectShallow(sampleSize);
-  public FlowIO<ValidationResult> InspectDeep() => _origin.InspectDeep();
-  public FlowIO<ValidationResult> InspectTarget() => _origin.InspectTarget();
-  public FlowIO<ValidationResult> Validate() => _origin.InspectShallow();
+  public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
+    BuiltinCheckRuns.Of(_origin, level, sampleSize);
+  public FlowIO<ValidationResult> Validate() => _origin.Validate();
 
   public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
   public FlowIO<FlowUnit> SaveUntyped(object data) => Save((FlowSource<TRow>)data);

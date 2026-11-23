@@ -22,10 +22,10 @@ internal static class ItemEvaluation
   internal static async Task<ItemReport> FullyAsync(IItem item, CancellationToken ct = default)
   {
     ArgumentNullException.ThrowIfNull(item);
-    var inspection = await item.InspectDeep().Run(ct).ConfigureAwait(false) switch
+    var inspection = await BuiltinCheckRuns.Of(item, InspectionLevel.Deep).Run(ct).ConfigureAwait(false) switch
     {
-      EffResult<ValidationResult>.Success ok => ok.Value,
-      EffResult<ValidationResult>.Failure failure => ValidationResult.FromException(
+      EffResult<BuiltinCheckRun>.Success ok => ok.Value.Probe,
+      EffResult<BuiltinCheckRun>.Failure failure => ValidationResult.FromException(
         item.Label,
         new InvalidOperationException(failure.Error.Message)
       ),

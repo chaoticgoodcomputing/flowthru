@@ -203,11 +203,5 @@ public class CancellationTests
     public FlowIO<Flowthru.Data.Storage.ValidationResult> Validate() =>
       FlowIO.Pure(Flowthru.Data.Storage.ValidationResult.Success());
 
-    public FlowIO<Flowthru.Data.Storage.ValidationResult> InspectShallow(int sampleSize = 100) =>
-      FlowIO.Pure(Flowthru.Data.Storage.ValidationResult.Success());
-    public FlowIO<Flowthru.Data.Storage.ValidationResult> InspectDeep() =>
-      FlowIO.Pure(Flowthru.Data.Storage.ValidationResult.Success());
-    public FlowIO<Flowthru.Data.Storage.ValidationResult> InspectTarget() =>
-      FlowIO.Pure(Flowthru.Data.Storage.ValidationResult.Success());
   }
 }

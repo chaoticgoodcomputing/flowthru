@@ -17,9 +17,9 @@ namespace Flowthru.Data.Storage;
 /// <para>
 /// <strong>Inspection semantics.</strong>
 /// <list type="bullet">
-///   <item><see cref="InspectShallow"/> — file exists and opens.</item>
-///   <item><see cref="InspectDeep"/> — file reads cleanly end-to-end.</item>
-///   <item><see cref="InspectTarget"/> — write path is reachable
+///   <item><see cref="ProbeSample"/> — file exists and opens.</item>
+///   <item><see cref="ProbeAllRows"/> — file reads cleanly end-to-end.</item>
+///   <item><see cref="ProbeWriteTarget"/> — write path is reachable
 ///     (probes the nearest existing ancestor directory for write
 ///     permission via <see cref="LocalFileWriteProbe"/>).</item>
 /// </list>
@@ -62,7 +62,7 @@ public sealed class TextFileStorageAdapter : IStorageAdapter<string>, ISupportsF
   public FlowIO<bool> Exists() => FlowIO.Lift(() => File.Exists(_filePath));
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
     FlowIO.LiftAsync(async ct =>
     {
       if (!File.Exists(_filePath))
@@ -87,10 +87,10 @@ public sealed class TextFileStorageAdapter : IStorageAdapter<string>, ISupportsF
           details: ex.Message
         );
       }
-    }, source: $"TextFileStorageAdapter.InspectShallow[{_filePath}]");
+    }, source: $"TextFileStorageAdapter.ProbeSample[{_filePath}]");
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectDeep() =>
+  public FlowIO<ValidationResult> ProbeAllRows() =>
     FlowIO.LiftAsync(async ct =>
     {
       if (!File.Exists(_filePath))
@@ -114,12 +114,12 @@ public sealed class TextFileStorageAdapter : IStorageAdapter<string>, ISupportsF
           details: ex.Message
         );
       }
-    }, source: $"TextFileStorageAdapter.InspectDeep[{_filePath}]");
+    }, source: $"TextFileStorageAdapter.ProbeAllRows[{_filePath}]");
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() =>
+  public FlowIO<ValidationResult> ProbeWriteTarget() =>
     FlowIO.LiftAsync(ct => LocalFileWriteProbe.ProbeAsync(_filePath, ct),
-      source: $"TextFileStorageAdapter.InspectTarget[{_filePath}]");
+      source: $"TextFileStorageAdapter.ProbeWriteTarget[{_filePath}]");
 
   /// <inheritdoc/>
   /// <remarks>

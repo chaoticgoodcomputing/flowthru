@@ -86,6 +86,20 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf> : IBinding<T>
     [ServiceDependency.Of<IDbContextFactory<TContext>>()];
 
   /// <summary>
+  /// The database's resource checks (<see cref="EFCoreChecks.For{TContext}"/>):
+  /// reachable, and every entity keyed. Every EF Core binding over the same
+  /// context contributes them, and pre-flight runs them once.
+  /// </summary>
+  public IReadOnlyList<Quality.ResourceCheck> ResourceChecks => EFCoreChecks.For<TContext>();
+
+  /// <summary>
+  /// The built-in checks, with facet-only column-type drift on a write target
+  /// (<c>numeric(18,6)</c> against <c>numeric</c>) reported as the
+  /// <see cref="EFCoreChecks.WriteTargetColumnTypesShouldMatchTheModel"/> warning (<see cref="EFCoreChecks.Structural{T}"/>).
+  /// </summary>
+  public Quality.StructuralChecks<T> StructuralChecks => EFCoreChecks.Structural<T>();
+
+  /// <summary>
   /// The traits that decide when the item's checks run (ADR 0013). The
   /// default save replaces the stored rows, losslessly, without staging. A
   /// custom save function that merges rows isn't visible here.

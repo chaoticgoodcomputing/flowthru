@@ -249,19 +249,19 @@ public sealed class GoogleSheetsStorageAdapterTests
   }
 
   [Test]
-  public async Task InspectShallow_Succeeds_WhenAllRequiredColumnsPresent()
+  public async Task ProbeSample_Succeeds_WhenAllRequiredColumnsPresent()
   {
     var gateway = new InMemorySheetsGateway();
     gateway.Seed(SpreadsheetId, TableName, PersonSchema());
     var adapter = new GoogleSheetsStorageAdapter<Person>(SpreadsheetId, TableName, gateway);
 
-    var result = await Expect(adapter.InspectShallow(0));
+    var result = await Expect(adapter.ProbeSample(0));
 
     Assert.That(result.IsValid, Is.True);
   }
 
   [Test]
-  public async Task InspectShallow_FailsSchemaMismatch_WhenRequiredColumnMissing()
+  public async Task ProbeSample_FailsSchemaMismatch_WhenRequiredColumnMissing()
   {
     // Drop the required "Age" column; "Nickname" is nullable so its absence is fine.
     var schema = new TableSchema(new TableColumn[]
@@ -276,7 +276,7 @@ public sealed class GoogleSheetsStorageAdapterTests
     gateway.Seed(SpreadsheetId, TableName, schema);
     var adapter = new GoogleSheetsStorageAdapter<Person>(SpreadsheetId, TableName, gateway);
 
-    var result = await Expect(adapter.InspectShallow(0));
+    var result = await Expect(adapter.ProbeSample(0));
 
     Assert.That(result.HasErrors, Is.True);
     Assert.That(result.Errors[0].ErrorType, Is.EqualTo(ValidationErrorType.SchemaMismatch));
@@ -284,7 +284,7 @@ public sealed class GoogleSheetsStorageAdapterTests
   }
 
   [Test]
-  public async Task InspectShallow_FailsNotFound_WhenTableMissing_ButSpreadsheetPresent()
+  public async Task ProbeSample_FailsNotFound_WhenTableMissing_ButSpreadsheetPresent()
   {
     // Spreadsheet reachable, table absent → table-not-found (FTGS1603), distinct
     // from a missing spreadsheet.
@@ -292,28 +292,28 @@ public sealed class GoogleSheetsStorageAdapterTests
     gateway.RegisterSpreadsheet(SpreadsheetId);
     var adapter = new GoogleSheetsStorageAdapter<Person>(SpreadsheetId, "Nope", gateway);
 
-    var result = await Expect(adapter.InspectShallow(0));
+    var result = await Expect(adapter.ProbeSample(0));
 
     Assert.That(result.Errors[0].ErrorType, Is.EqualTo(ValidationErrorType.NotFound));
     Assert.That(result.Errors[0].Message, Does.Contain("FTGS1603"));
   }
 
   [Test]
-  public async Task InspectShallow_FailsNotFound_WhenSpreadsheetMissing()
+  public async Task ProbeSample_FailsNotFound_WhenSpreadsheetMissing()
   {
     // Unregistered spreadsheet → spreadsheet-not-found (FTGS1601), the hard
     // failure that #82 separates from table-not-found.
     var gateway = new InMemorySheetsGateway();
     var adapter = new GoogleSheetsStorageAdapter<Person>("ghost-sheet", TableName, gateway);
 
-    var result = await Expect(adapter.InspectShallow(0));
+    var result = await Expect(adapter.ProbeSample(0));
 
     Assert.That(result.Errors[0].ErrorType, Is.EqualTo(ValidationErrorType.NotFound));
     Assert.That(result.Errors[0].Message, Does.Contain("FTGS1601"));
   }
 
   [Test]
-  public async Task InspectShallow_FailsSchemaMismatch_WhenColumnTypeDisagreesWithRow()
+  public async Task ProbeSample_FailsSchemaMismatch_WhenColumnTypeDisagreesWithRow()
   {
     // Live "Age" is Text, but Person.Age (int) maps to Number via the same
     // SheetsSchemaBuilder mapping create-if-absent uses → column-type mismatch.
@@ -331,7 +331,7 @@ public sealed class GoogleSheetsStorageAdapterTests
     gateway.Seed(SpreadsheetId, TableName, schema);
     var adapter = new GoogleSheetsStorageAdapter<Person>(SpreadsheetId, TableName, gateway);
 
-    var result = await Expect(adapter.InspectShallow(0));
+    var result = await Expect(adapter.ProbeSample(0));
 
     Assert.That(result.HasErrors, Is.True);
     Assert.That(result.Errors[0].ErrorType, Is.EqualTo(ValidationErrorType.SchemaMismatch));
@@ -340,7 +340,7 @@ public sealed class GoogleSheetsStorageAdapterTests
   }
 
   [Test]
-  public async Task InspectDeep_Succeeds_WhenRowsDecode()
+  public async Task ProbeAllRows_Succeeds_WhenRowsDecode()
   {
     var gateway = new InMemorySheetsGateway();
     gateway.Seed(SpreadsheetId, TableName, PersonSchema(), new[]
@@ -349,13 +349,13 @@ public sealed class GoogleSheetsStorageAdapterTests
     });
     var adapter = new GoogleSheetsStorageAdapter<Person>(SpreadsheetId, TableName, gateway);
 
-    var result = await Expect(adapter.InspectDeep());
+    var result = await Expect(adapter.ProbeAllRows());
 
     Assert.That(result.IsValid, Is.True);
   }
 
   [Test]
-  public async Task InspectTarget_Passes_WhenTableAbsent_ForCreateIfAbsent()
+  public async Task ProbeWriteTarget_Passes_WhenTableAbsent_ForCreateIfAbsent()
   {
     // Write side: spreadsheet reachable, table absent → PASS, because Save's
     // create-if-absent will create the table from Person.
@@ -363,13 +363,13 @@ public sealed class GoogleSheetsStorageAdapterTests
     gateway.RegisterSpreadsheet(SpreadsheetId);
     var adapter = new GoogleSheetsStorageAdapter<Person>(SpreadsheetId, "WillBeCreated", gateway);
 
-    var result = await Expect(adapter.InspectTarget());
+    var result = await Expect(adapter.ProbeWriteTarget());
 
     Assert.That(result.IsValid, Is.True);
   }
 
   [Test]
-  public async Task InspectTarget_Validates_WhenTablePresent()
+  public async Task ProbeWriteTarget_Validates_WhenTablePresent()
   {
     // Write side: an existing table must fit Person — a type mismatch fails.
     var schema = new TableSchema(new TableColumn[]
@@ -386,21 +386,21 @@ public sealed class GoogleSheetsStorageAdapterTests
     gateway.Seed(SpreadsheetId, TableName, schema);
     var adapter = new GoogleSheetsStorageAdapter<Person>(SpreadsheetId, TableName, gateway);
 
-    var result = await Expect(adapter.InspectTarget());
+    var result = await Expect(adapter.ProbeWriteTarget());
 
     Assert.That(result.Errors[0].ErrorType, Is.EqualTo(ValidationErrorType.SchemaMismatch));
     Assert.That(result.Errors[0].Message, Does.Contain("FTGS1605"));
   }
 
   [Test]
-  public async Task InspectTarget_FailsNotFound_WhenSpreadsheetMissing()
+  public async Task ProbeWriteTarget_FailsNotFound_WhenSpreadsheetMissing()
   {
     // Write side: a missing spreadsheet fails — Flowthru creates tables, not
     // spreadsheets.
     var gateway = new InMemorySheetsGateway();
     var adapter = new GoogleSheetsStorageAdapter<Person>("ghost-sheet", TableName, gateway);
 
-    var result = await Expect(adapter.InspectTarget());
+    var result = await Expect(adapter.ProbeWriteTarget());
 
     Assert.That(result.Errors[0].ErrorType, Is.EqualTo(ValidationErrorType.NotFound));
     Assert.That(result.Errors[0].Message, Does.Contain("FTGS1601"));

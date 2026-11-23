@@ -47,11 +47,11 @@ internal sealed class ThrottledGqlAdapter<T> : IStorageAdapter<T>, IHasStorageKi
   public FlowIO<bool> Exists() => _inner.Exists();
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) => _inner.InspectShallow(sampleSize);
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) => _inner.ProbeSample(sampleSize);
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectDeep() => _inner.InspectDeep();
+  public FlowIO<ValidationResult> ProbeAllRows() => _inner.ProbeAllRows();
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() => _inner.InspectTarget();
+  public FlowIO<ValidationResult> ProbeWriteTarget() => _inner.ProbeWriteTarget();
 }

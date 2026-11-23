@@ -141,12 +141,11 @@ internal sealed class ConfigurationStorageAdapter<T>
 
   public FlowIO<bool> Exists() => _item.Exists();
 
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
-    _item.InspectShallow(sampleSize);
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) => _item.ProbeSample();
 
-  public FlowIO<ValidationResult> InspectDeep() => _item.InspectDeep();
+  public FlowIO<ValidationResult> ProbeAllRows() => _item.ProbeSample();
 
-  public FlowIO<ValidationResult> InspectTarget() => _item.InspectTarget();
+  public FlowIO<ValidationResult> ProbeWriteTarget() => _item.ProbeWriteTarget();
 
   public FlowIO<string> Fingerprint() => _item.TryGetFingerprint()!;
 }

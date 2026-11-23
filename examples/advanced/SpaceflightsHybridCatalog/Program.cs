@@ -112,18 +112,10 @@ public class Program
       // lists the valid names.
       flowthru.RegisterCatalog<Catalog>().SelectEnvironment(environment);
 
-      // The goal is no `if (hasDatabase) VerifyEFCore…()` block: connection
-      // reachability and EF model shape become built-in checks that EFCore
-      // bindings contribute, run exactly when the selected environment binds
-      // an item to EFCore. EFCore bindings don't contribute them yet, so the
-      // environments with a database verify explicitly meanwhile.
-#if !FLOWTHRU_PROTOTYPE_ILLUSTRATION
-      if (configuration.GetConnectionString("Spaceflights") is not null)
-      {
-        flowthru.VerifyEFCoreConnection<SpaceflightsDbContext>();
-        flowthru.VerifyEFCoreConfiguration<SpaceflightsDbContext>();
-      }
-#endif
+      // No `if (hasDatabase) VerifyEFCore…()` block: EFCore bindings
+      // contribute "database should be reachable" and "every entity should
+      // have a usable key" as resource checks, so they run, once, exactly when
+      // the selected environment binds an item to EFCore (Staging, Production).
 
       flowthru
         .RegisterFlow<Catalog>("DataProcessing", DataProcessingFlow.Create)

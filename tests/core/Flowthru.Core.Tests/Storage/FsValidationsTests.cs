@@ -6,7 +6,7 @@ namespace Flowthru.Core.Tests.Storage;
 /// <summary>
 /// Pins the filesystem-shaped validation helpers used by every file-based
 /// storage adapter — the building blocks for adapter
-/// <c>InspectTarget()</c>. On the FP rewrite the helpers consolidate into
+/// <c>ProbeWriteTarget()</c>. On the FP rewrite the helpers consolidate into
 /// <see cref="LocalFileWriteProbe.ProbeAsync"/> (write-probe) and
 /// <see cref="FileStorageMedium.Exists"/> (existence check); on the legacy
 /// branch they lived under <c>FsValidations.IsWritable</c> and
@@ -17,7 +17,7 @@ namespace Flowthru.Core.Tests.Storage;
 /// <remarks>
 /// <para>
 /// <strong>Why this matters.</strong> These helpers are the lowest-level
-/// invariant in the <c>InspectTarget()</c> / <c>Exists()</c> chain. If
+/// invariant in the <c>ProbeWriteTarget()</c> / <c>Exists()</c> chain. If
 /// they leak probe files, misreport access, or misclassify a missing
 /// intermediate directory as a pre-flight failure, every file-based
 /// adapter inherits the bug. Pinning the helpers directly catches

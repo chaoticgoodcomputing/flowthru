@@ -6,7 +6,7 @@ namespace Flowthru.Core.Tests.Storage;
 
 /// <summary>
 /// Per-adapter unit inspection for <see cref="SingletonJsonAdapter{T}"/>.
-/// Drills into <c>InspectShallow</c> / <c>InspectDeep</c> / <c>InspectTarget</c>
+/// Drills into <c>ProbeSample</c> / <c>ProbeAllRows</c> / <c>ProbeWriteTarget</c>
 /// / <c>Exists</c> / <c>Save</c> / <c>Load</c> for the singleton JSON adapter.
 /// </summary>
 /// <remarks>
@@ -39,30 +39,30 @@ public class SingletonJsonStorageAdapterTests
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // InspectShallow
+  // ProbeSample
   // ─────────────────────────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectShallow_FileExistsAndDeserializes_Succeeds()
+  public async Task ProbeSample_FileExistsAndDeserializes_Succeeds()
   {
     var path = await WriteSeed();
     var adapter = new SingletonJsonAdapter<SingletonRow>(path);
 
-    var result = await UnwrapInspectShallow(adapter);
+    var result = await UnwrapProbeSample(adapter);
     Assert.That(
       result.IsValid,
       Is.True,
-      $"Expected InspectShallow to succeed; got: {FormatFirstError(result)}"
+      $"Expected ProbeSample to succeed; got: {FormatFirstError(result)}"
     );
   }
 
   [Test]
-  public async Task InspectShallow_FileMissing_FailsWithNotFound()
+  public async Task ProbeSample_FileMissing_FailsWithNotFound()
   {
     var path = Path.Combine(_tempDir, "missing.json");
     var adapter = new SingletonJsonAdapter<SingletonRow>(path);
 
-    var result = await UnwrapInspectShallow(adapter);
+    var result = await UnwrapProbeSample(adapter);
     Assert.That(result.IsValid, Is.False);
     Assert.That(
       result.Errors,
@@ -72,13 +72,13 @@ public class SingletonJsonStorageAdapterTests
   }
 
   [Test]
-  public async Task InspectShallow_InvalidJson_FailsWithDeserializationError()
+  public async Task ProbeSample_InvalidJson_FailsWithDeserializationError()
   {
     var path = Path.Combine(_tempDir, "corrupt.json");
     await File.WriteAllTextAsync(path, "{ not valid json");
     var adapter = new SingletonJsonAdapter<SingletonRow>(path);
 
-    var result = await UnwrapInspectShallow(adapter);
+    var result = await UnwrapProbeSample(adapter);
     Assert.That(result.IsValid, Is.False);
     Assert.That(
       result.Errors,
@@ -88,13 +88,13 @@ public class SingletonJsonStorageAdapterTests
   }
 
   [Test]
-  public async Task InspectShallow_EmptyFile_FailsWithDeserializationError()
+  public async Task ProbeSample_EmptyFile_FailsWithDeserializationError()
   {
     var path = Path.Combine(_tempDir, "empty.json");
     await File.WriteAllTextAsync(path, string.Empty);
     var adapter = new SingletonJsonAdapter<SingletonRow>(path);
 
-    var result = await UnwrapInspectShallow(adapter);
+    var result = await UnwrapProbeSample(adapter);
     Assert.That(result.IsValid, Is.False);
     Assert.That(
       result.Errors,
@@ -104,12 +104,12 @@ public class SingletonJsonStorageAdapterTests
   }
 
   [Test]
-  public async Task InspectShallow_ErrorCarriesSchemaCatalogKey()
+  public async Task ProbeSample_ErrorCarriesSchemaCatalogKey()
   {
     var path = Path.Combine(_tempDir, "missing.json");
     var adapter = new SingletonJsonAdapter<SingletonRow>(path);
 
-    var result = await UnwrapInspectShallow(adapter);
+    var result = await UnwrapProbeSample(adapter);
     Assert.That(result.IsValid, Is.False);
     Assert.That(
       result.Errors[0].CatalogKey,
@@ -119,18 +119,18 @@ public class SingletonJsonStorageAdapterTests
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // InspectShallow — partial-match (data ⊇ schema) contract
+  // ProbeSample — partial-match (data ⊇ schema) contract
   //
   // Required fields per SingletonRow: "id", "name", "value".
   // Optional fields: "timestamp", "description".
   // ─────────────────────────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectShallow_DataIsSupersetOfSchema_Succeeds()
+  public async Task ProbeSample_DataIsSupersetOfSchema_Succeeds()
   {
     // Data has all 3 required fields + 2 unknown extras. The unknowns are
     // tolerated; presence of every required field is the only thing
-    // InspectShallow checks at this depth.
+    // ProbeSample checks at this depth.
     var path = Path.Combine(_tempDir, "superset.json");
     await File.WriteAllTextAsync(path,
       """
@@ -145,13 +145,13 @@ public class SingletonJsonStorageAdapterTests
     );
     var adapter = new SingletonJsonAdapter<SingletonRow>(path);
 
-    var result = await UnwrapInspectShallow(adapter);
+    var result = await UnwrapProbeSample(adapter);
     Assert.That(result.IsValid, Is.True,
       $"Data ⊇ schema must succeed (extras are tolerated). Got: {FormatFirstError(result)}");
   }
 
   [Test]
-  public async Task InspectShallow_DataIsExactMatchOfRequiredFields_Succeeds()
+  public async Task ProbeSample_DataIsExactMatchOfRequiredFields_Succeeds()
   {
     // Data has exactly the 3 required fields (no optionals, no extras).
     var path = Path.Combine(_tempDir, "exact.json");
@@ -166,13 +166,13 @@ public class SingletonJsonStorageAdapterTests
     );
     var adapter = new SingletonJsonAdapter<SingletonRow>(path);
 
-    var result = await UnwrapInspectShallow(adapter);
+    var result = await UnwrapProbeSample(adapter);
     Assert.That(result.IsValid, Is.True,
       $"Exact required-field match must succeed. Got: {FormatFirstError(result)}");
   }
 
   [Test]
-  public async Task InspectShallow_OptionalFieldsAbsent_Succeeds()
+  public async Task ProbeSample_OptionalFieldsAbsent_Succeeds()
   {
     // Same as exact-match: optional fields ("timestamp", "description")
     // may be absent. The required-field set is what matters.
@@ -188,13 +188,13 @@ public class SingletonJsonStorageAdapterTests
     );
     var adapter = new SingletonJsonAdapter<SingletonRow>(path);
 
-    var result = await UnwrapInspectShallow(adapter);
+    var result = await UnwrapProbeSample(adapter);
     Assert.That(result.IsValid, Is.True,
-      $"Absent optional fields must not block InspectShallow. Got: {FormatFirstError(result)}");
+      $"Absent optional fields must not block ProbeSample. Got: {FormatFirstError(result)}");
   }
 
   [Test]
-  public async Task InspectShallow_MissingRequiredField_FailsWithSchemaMismatch()
+  public async Task ProbeSample_MissingRequiredField_FailsWithSchemaMismatch()
   {
     // "value" is missing from the data — schema requires it.
     var path = Path.Combine(_tempDir, "missing-required.json");
@@ -208,7 +208,7 @@ public class SingletonJsonStorageAdapterTests
     );
     var adapter = new SingletonJsonAdapter<SingletonRow>(path);
 
-    var result = await UnwrapInspectShallow(adapter);
+    var result = await UnwrapProbeSample(adapter);
     Assert.That(result.IsValid, Is.False,
       "Missing required field must surface as SchemaMismatch, not silently default.");
     Assert.That(result.Errors.Single().ErrorType, Is.EqualTo(ValidationErrorType.SchemaMismatch));
@@ -217,7 +217,7 @@ public class SingletonJsonStorageAdapterTests
   }
 
   [Test]
-  public async Task InspectShallow_MultipleMissingRequiredFields_ListsAllInDiff()
+  public async Task ProbeSample_MultipleMissingRequiredFields_ListsAllInDiff()
   {
     // Two required fields missing — error must name BOTH.
     var path = Path.Combine(_tempDir, "missing-multiple.json");
@@ -230,7 +230,7 @@ public class SingletonJsonStorageAdapterTests
     );
     var adapter = new SingletonJsonAdapter<SingletonRow>(path);
 
-    var result = await UnwrapInspectShallow(adapter);
+    var result = await UnwrapProbeSample(adapter);
     Assert.That(result.IsValid, Is.False);
     Assert.That(result.Errors.Single().ErrorType, Is.EqualTo(ValidationErrorType.SchemaMismatch));
     var message = result.Errors.Single().Message;
@@ -240,7 +240,7 @@ public class SingletonJsonStorageAdapterTests
   }
 
   [Test]
-  public async Task InspectShallow_MissingFieldErrorDetailsListPresentAndRequiredSets()
+  public async Task ProbeSample_MissingFieldErrorDetailsListPresentAndRequiredSets()
   {
     // The Details field should make the diff self-explanatory — which
     // fields the schema requires vs. which the data provided. Helps the
@@ -256,7 +256,7 @@ public class SingletonJsonStorageAdapterTests
     );
     var adapter = new SingletonJsonAdapter<SingletonRow>(path);
 
-    var result = await UnwrapInspectShallow(adapter);
+    var result = await UnwrapProbeSample(adapter);
     Assert.That(result.IsValid, Is.False);
     var details = result.Errors.Single().Details!;
     Assert.That(details, Does.Contain("'cust_id'"),
@@ -267,7 +267,7 @@ public class SingletonJsonStorageAdapterTests
   }
 
   [Test]
-  public async Task InspectShallow_TopLevelArray_FailsWithSchemaMismatch()
+  public async Task ProbeSample_TopLevelArray_FailsWithSchemaMismatch()
   {
     // Singleton JSON expects a top-level object. An array (or any
     // non-object shape) is a SchemaMismatch.
@@ -275,38 +275,38 @@ public class SingletonJsonStorageAdapterTests
     await File.WriteAllTextAsync(path, "[{\"id\":\"x\"}]");
     var adapter = new SingletonJsonAdapter<SingletonRow>(path);
 
-    var result = await UnwrapInspectShallow(adapter);
+    var result = await UnwrapProbeSample(adapter);
     Assert.That(result.IsValid, Is.False);
     Assert.That(result.Errors.Single().ErrorType, Is.EqualTo(ValidationErrorType.SchemaMismatch));
     Assert.That(result.Errors.Single().Message, Does.Contain("object"));
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // InspectDeep — for singletons, equivalent to InspectShallow (must
+  // ProbeAllRows — for singletons, equivalent to ProbeSample (must
   // round-trip the entire document either way).
   // ─────────────────────────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectDeep_FileExistsAndDeserializes_Succeeds()
+  public async Task ProbeAllRows_FileExistsAndDeserializes_Succeeds()
   {
     var path = await WriteSeed();
     var adapter = new SingletonJsonAdapter<SingletonRow>(path);
 
-    var result = await UnwrapInspectDeep(adapter);
+    var result = await UnwrapProbeAllRows(adapter);
     Assert.That(
       result.IsValid,
       Is.True,
-      $"Expected InspectDeep to succeed; got: {FormatFirstError(result)}"
+      $"Expected ProbeAllRows to succeed; got: {FormatFirstError(result)}"
     );
   }
 
   [Test]
-  public async Task InspectDeep_FileMissing_FailsWithNotFound()
+  public async Task ProbeAllRows_FileMissing_FailsWithNotFound()
   {
     var path = Path.Combine(_tempDir, "missing.json");
     var adapter = new SingletonJsonAdapter<SingletonRow>(path);
 
-    var result = await UnwrapInspectDeep(adapter);
+    var result = await UnwrapProbeAllRows(adapter);
     Assert.That(result.IsValid, Is.False);
     Assert.That(
       result.Errors,
@@ -315,36 +315,36 @@ public class SingletonJsonStorageAdapterTests
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // InspectTarget
+  // ProbeWriteTarget
   // ─────────────────────────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectTarget_WritableDirectory_Succeeds()
+  public async Task ProbeWriteTarget_WritableDirectory_Succeeds()
   {
     var path = Path.Combine(_tempDir, "writable.json");
     var adapter = new SingletonJsonAdapter<SingletonRow>(path);
 
-    var result = await UnwrapInspectTarget(adapter);
+    var result = await UnwrapProbeWriteTarget(adapter);
     Assert.That(
       result.IsValid,
       Is.True,
-      $"Expected InspectTarget to succeed; got: {FormatFirstError(result)}"
+      $"Expected ProbeWriteTarget to succeed; got: {FormatFirstError(result)}"
     );
   }
 
   [Test]
-  public async Task InspectTarget_DoesNotLeaveProbeFile()
+  public async Task ProbeWriteTarget_DoesNotLeaveProbeFile()
   {
     var path = Path.Combine(_tempDir, "writable.json");
     var adapter = new SingletonJsonAdapter<SingletonRow>(path);
 
-    await UnwrapInspectTarget(adapter);
+    await UnwrapProbeWriteTarget(adapter);
 
     var leftovers = Directory.EnumerateFiles(_tempDir, ".flowthru-probe-*").ToList();
     Assert.That(
       leftovers,
       Is.Empty,
-      "InspectTarget must clean up its probe file even on success."
+      "ProbeWriteTarget must clean up its probe file even on success."
     );
   }
 
@@ -520,21 +520,21 @@ public class SingletonJsonStorageAdapterTests
     return path;
   }
 
-  private static async Task<ValidationResult> UnwrapInspectShallow<T>(IStorageAdapter<T> adapter)
+  private static async Task<ValidationResult> UnwrapProbeSample<T>(IStorageAdapter<T> adapter)
   {
-    var result = await adapter.InspectShallow(sampleSize: 10).Run();
+    var result = await adapter.ProbeSample(sampleSize: 10).Run();
     return ((EffResult<ValidationResult>.Success)result).Value;
   }
 
-  private static async Task<ValidationResult> UnwrapInspectDeep<T>(IStorageAdapter<T> adapter)
+  private static async Task<ValidationResult> UnwrapProbeAllRows<T>(IStorageAdapter<T> adapter)
   {
-    var result = await adapter.InspectDeep().Run();
+    var result = await adapter.ProbeAllRows().Run();
     return ((EffResult<ValidationResult>.Success)result).Value;
   }
 
-  private static async Task<ValidationResult> UnwrapInspectTarget<T>(IStorageAdapter<T> adapter)
+  private static async Task<ValidationResult> UnwrapProbeWriteTarget<T>(IStorageAdapter<T> adapter)
   {
-    var result = await adapter.InspectTarget().Run();
+    var result = await adapter.ProbeWriteTarget().Run();
     return ((EffResult<ValidationResult>.Success)result).Value;
   }
 

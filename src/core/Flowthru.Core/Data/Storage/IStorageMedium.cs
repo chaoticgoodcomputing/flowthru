@@ -50,7 +50,7 @@ public interface IStorageMedium
   /// Default: success. Override for mediums that can meaningfully probe
   /// write access ahead of execution (e.g., filesystem path checks).
   /// </summary>
-  FlowIO<ValidationResult> InspectTarget() =>
+  FlowIO<ValidationResult> ProbeWriteTarget() =>
     FlowIO<ValidationResult>.Pure(ValidationResult.Success());
 
   /// <summary>
