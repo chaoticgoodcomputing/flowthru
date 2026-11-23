@@ -103,6 +103,10 @@ public sealed class ItemAnchor<T, TEnv> : ItemAnchor<T>
   /// <param name="label">
   /// What should be true, as a sentence: <c>"r2 score should be at most 1"</c>.
   /// </param>
+  /// <param name="at">
+  /// The timings the check runs at; <see cref="CheckAt.Auto"/> lets the engine
+  /// derive them from the item's role and binding (ADR 0013).
+  /// </param>
   /// <param name="severity">What a failure does; <see cref="CheckSeverity.Error"/> by default.</param>
   /// <param name="id">
   /// Pins the check's id; by default it's the kebab-case <paramref name="label"/>.
@@ -111,10 +115,48 @@ public sealed class ItemAnchor<T, TEnv> : ItemAnchor<T>
   public ItemAnchor<T, TEnv> Check(
     Func<T, bool> condition,
     string label,
+    CheckAt at = CheckAt.Auto,
     CheckSeverity severity = CheckSeverity.Error,
     string? id = null,
     [CallerArgumentExpression(nameof(condition))] string conditionSource = ""
-  ) => WithCheck(new ValueCheck<T>(condition, label, id, severity, conditionSource));
+  ) => WithCheck(new ValueCheck<T>(condition, label, id, severity, conditionSource, at));
+
+  /// <summary>
+  /// Declare several checks that run at the same timings, so each is written
+  /// once (ADR 0013). Every check <paramref name="group"/> declares runs at
+  /// <paramref name="at"/>; one that declares its own <c>at:</c> runs at the
+  /// timings both sets share.
+  /// </summary>
+  /// <example>
+  /// <code>
+  /// .CheckGroup(at: CheckAt.PreFlightFull | CheckAt.BeforeRead | CheckAt.OnDemand, group: g =&gt; g
+  ///   .Check(condition: r =&gt; r.DuplicateValues(c =&gt; c.Id).MustBe(0), label: "ids should be unique")
+  ///   .Check(condition: r =&gt; r.RowCount().MustBeGreaterThan(0), label: "should not be empty"))
+  /// </code>
+  /// </example>
+  /// <param name="at">The timings every check in the group runs at.</param>
+  /// <param name="group">
+  /// Declares the group's checks on <c>g</c> with the usual check methods.
+  /// Only the checks it adds are kept; its binding, if any, is ignored.
+  /// </param>
+  public ItemAnchor<T, TEnv> CheckGroup(
+    CheckAt at,
+    Func<ItemAnchor<T, SingleEnvironment>, ItemAnchor<T, SingleEnvironment>> group
+  )
+  {
+    ArgumentNullException.ThrowIfNull(group);
+    // The group anchor's environment is irrelevant: checks never vary by
+    // environment, and only the checks it declares are kept.
+    var declared =
+      group(new ItemAnchor<T, SingleEnvironment>(Label))
+      ?? throw new InvalidOperationException(
+        $"Item '{Label}': the CheckGroup delegate returned null; return the group anchor."
+      );
+    var anchor = this;
+    foreach (var check in declared.Checks)
+      anchor = anchor.WithCheck(check.InGroup(at));
+    return anchor;
+  }
 
   /// <summary>A copy of this anchor with <paramref name="check"/> added.</summary>
   internal ItemAnchor<T, TEnv> WithCheck(ItemCheck<T> check) =>

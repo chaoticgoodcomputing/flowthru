@@ -1,0 +1,167 @@
+using Flowthru.Data.Catalog;
+
+namespace Flowthru.Data.Quality;
+
+/// <summary>
+/// The moments a check can run at (ADR 0013). A check runs at a set of them,
+/// declared with <c>at:</c>; without one it is <see cref="Auto"/> and the
+/// engine derives the set from the item's role and binding.
+/// </summary>
+[Flags]
+public enum CheckAt
+{
+  /// <summary>
+  /// No explicit set: the engine resolves the timings from the item's role in
+  /// the run and its binding's traits (<see cref="CheckTimings.Resolve"/>).
+  /// </summary>
+  Auto = 0,
+
+  /// <summary>Pre-flight, on a sample of the stored rows (<c>--depth shallow</c> and deeper).</summary>
+  PreFlightSample = 1 << 0,
+
+  /// <summary>Pre-flight, on every stored row (<c>--depth deep</c>).</summary>
+  PreFlightFull = 1 << 1,
+
+  /// <summary>The value a step returned, before anything is saved.</summary>
+  BeforeWrite = 1 << 2,
+
+  /// <summary>What the store holds after the save.</summary>
+  AfterWrite = 1 << 3,
+
+  /// <summary>What the store holds when a step loads it.</summary>
+  BeforeRead = 1 << 4,
+
+  /// <summary>Outside any run: <c>flowthru check</c>, run by cron or CI.</summary>
+  OnDemand = 1 << 5,
+
+  /// <summary>Shorthand for <see cref="BeforeWrite"/> | <see cref="AfterWrite"/>.</summary>
+  Promise = BeforeWrite | AfterWrite,
+}
+
+/// <summary>What a check judges: one row, the whole dataset, or a single value.</summary>
+public enum CheckKind
+{
+  /// <summary><c>.CheckEach(…)</c>: each row on its own.</summary>
+  Row = 0,
+
+  /// <summary><c>.Check(r =&gt; r.Metric()…)</c> on a row item: a fold over every row.</summary>
+  Dataset = 1,
+
+  /// <summary><c>.Check(value =&gt; …)</c> on a single-value item.</summary>
+  Value = 2,
+}
+
+/// <summary>An item's role in a run, which decides the timings that can happen.</summary>
+public enum ItemRole
+{
+  /// <summary>
+  /// A value already loaded into <c>IConfiguration</c>: checked at pre-flight,
+  /// from <c>Hermetic</c> depth up.
+  /// </summary>
+  Configuration = 0,
+
+  /// <summary>An item the run reads but no step writes (a raw input, a cached output).</summary>
+  Unwritten = 1,
+
+  /// <summary>An item a step in the run writes to a store.</summary>
+  Written = 2,
+
+  /// <summary>
+  /// An item bound in memory: every timing after the write sees the same
+  /// reference, so only <see cref="CheckAt.BeforeWrite"/> happens.
+  /// </summary>
+  Memory = 3,
+}
+
+/// <summary>
+/// A check's resolved timings: the cells it runs at, and the explicitly
+/// requested cells that can't happen for this item.
+/// </summary>
+/// <param name="At">The timings the check runs at.</param>
+/// <param name="Unhonored">
+/// Timings the check asked for with <c>at:</c> that the item's role or binding
+/// rules out; <see cref="CheckAt.Auto"/> (no flags) when every request is
+/// honored. The engine reports these instead of silently ignoring them.
+/// </param>
+public readonly record struct ResolvedTimings(CheckAt At, CheckAt Unhonored);
+
+/// <summary>Resolves a check's <c>at:</c> against an item's role and binding (ADR 0013).</summary>
+public static class CheckTimings
+{
+  /// <summary>Both pre-flight tiers.</summary>
+  public const CheckAt PreFlight = CheckAt.PreFlightSample | CheckAt.PreFlightFull;
+
+  /// <summary>
+  /// The timings a check runs at. <see cref="CheckAt.Auto"/> resolves per
+  /// ADR 0013's table; an explicit set is narrowed to the cells the item's
+  /// role and binding allow, and never widened.
+  /// </summary>
+  /// <param name="kind">What the check judges.</param>
+  /// <param name="declared">The check's <c>at:</c>.</param>
+  /// <param name="role">The item's role in the run.</param>
+  /// <param name="traits">The item's binding traits in the selected environment.</param>
+  public static ResolvedTimings Resolve(
+    CheckKind kind,
+    CheckAt declared,
+    ItemRole role,
+    BindingTraits traits
+  )
+  {
+    ArgumentNullException.ThrowIfNull(traits);
+    if (declared == CheckAt.Auto)
+      return new ResolvedTimings(Auto(kind, role, traits), CheckAt.Auto);
+
+    // A memory binding's later timings see the same reference the step
+    // returned, so they are its BeforeWrite.
+    if (role == ItemRole.Memory && (declared & (CheckAt.AfterWrite | CheckAt.BeforeRead)) != 0)
+      declared = (declared & ~(CheckAt.AfterWrite | CheckAt.BeforeRead)) | CheckAt.BeforeWrite;
+
+    var possible = Possible(kind, role);
+    return new ResolvedTimings(declared & possible, declared & ~possible);
+  }
+
+  /// <summary>
+  /// The role of an item: <see cref="ItemRole.Memory"/> when its binding keeps
+  /// it in memory, otherwise whether the run writes it.
+  /// </summary>
+  public static ItemRole RoleOf(BindingTraits traits, bool writtenByRun)
+  {
+    ArgumentNullException.ThrowIfNull(traits);
+    if (traits.InMemory)
+      return ItemRole.Memory;
+    return writtenByRun ? ItemRole.Written : ItemRole.Unwritten;
+  }
+
+  /// <summary>Every timing that can happen for a check of <paramref name="kind"/> on an item in <paramref name="role"/>.</summary>
+  public static CheckAt Possible(CheckKind kind, ItemRole role)
+  {
+    // A sample can show that duplicates exist, never that none do.
+    var preFlight = kind == CheckKind.Dataset ? CheckAt.PreFlightFull : PreFlight;
+    return role switch
+    {
+      ItemRole.Configuration => preFlight | CheckAt.BeforeRead | CheckAt.OnDemand,
+      ItemRole.Unwritten => preFlight | CheckAt.BeforeRead | CheckAt.OnDemand,
+      ItemRole.Written => CheckAt.BeforeWrite
+        | CheckAt.AfterWrite
+        | CheckAt.BeforeRead
+        | CheckAt.OnDemand,
+      ItemRole.Memory => CheckAt.BeforeWrite,
+      _ => throw new ArgumentOutOfRangeException(nameof(role), role, null),
+    };
+  }
+
+  private static CheckAt Auto(CheckKind kind, ItemRole role, BindingTraits traits)
+  {
+    var preFlight = kind == CheckKind.Dataset ? CheckAt.PreFlightFull : CheckAt.PreFlightSample;
+    return role switch
+    {
+      ItemRole.Configuration => preFlight,
+      ItemRole.Unwritten => preFlight | CheckAt.BeforeRead,
+      ItemRole.Written => traits.WriteMode != WriteMode.Overwrite || traits.LossyRoundTrip
+        ? CheckAt.Promise
+        : CheckAt.BeforeWrite,
+      ItemRole.Memory => CheckAt.BeforeWrite,
+      _ => throw new ArgumentOutOfRangeException(nameof(role), role, null),
+    };
+  }
+}

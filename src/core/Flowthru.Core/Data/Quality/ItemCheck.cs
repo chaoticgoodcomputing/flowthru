@@ -19,10 +19,12 @@ public abstract class ItemCheck<T>
     string label,
     string? id,
     CheckSeverity severity,
-    string conditionSource
+    string conditionSource,
+    CheckAt at
   )
   {
     ArgumentNullException.ThrowIfNull(label);
+    At = at;
     Label = label;
     Id = id is null ? CheckIds.FromLabel(label) : CheckIds.Pinned(id);
     Severity = severity;
@@ -43,6 +45,26 @@ public abstract class ItemCheck<T>
 
   /// <summary>What a failure of this check does.</summary>
   public CheckSeverity Severity { get; }
+
+  /// <summary>
+  /// The timings the check asked for with <c>at:</c>;
+  /// <see cref="CheckAt.Auto"/> when it asked for none (ADR 0013).
+  /// </summary>
+  public CheckAt At { get; private set; }
+
+  /// <summary>What the check judges: a row, the dataset, or a value.</summary>
+  public abstract CheckKind Kind { get; }
+
+  /// <summary>
+  /// This check with <paramref name="at"/> as its timings: a group's set,
+  /// narrowed by the check's own <c>at:</c> when it declared one.
+  /// </summary>
+  internal ItemCheck<T> InGroup(CheckAt at)
+  {
+    var copy = (ItemCheck<T>)MemberwiseClone();
+    copy.At = At == CheckAt.Auto ? at : At & at;
+    return copy;
+  }
 
   /// <summary>
   /// The condition's source text as written at the call site, captured with
@@ -104,14 +126,17 @@ internal sealed class RowCheck<TRow> : ItemCheck<IEnumerable<TRow>>
 {
   private readonly Func<TRow, bool> _condition;
 
+  public override CheckKind Kind => CheckKind.Row;
+
   internal RowCheck(
     Func<TRow, bool> condition,
     string label,
     string? id,
     CheckSeverity severity,
-    string conditionSource
+    string conditionSource,
+    CheckAt at = CheckAt.Auto
   )
-    : base(label, id, severity, conditionSource)
+    : base(label, id, severity, conditionSource, at)
   {
     _condition = condition ?? throw new ArgumentNullException(nameof(condition));
   }
@@ -145,14 +170,17 @@ internal sealed class DatasetCheck<TRow> : ItemCheck<IEnumerable<TRow>>
 {
   private readonly DatasetCondition<TRow> _condition;
 
+  public override CheckKind Kind => CheckKind.Dataset;
+
   internal DatasetCheck(
     Func<DatasetMetrics<TRow>, DatasetCondition<TRow>> condition,
     string label,
     string? id,
     CheckSeverity severity,
-    string conditionSource
+    string conditionSource,
+    CheckAt at = CheckAt.Auto
   )
-    : base(label, id, severity, conditionSource)
+    : base(label, id, severity, conditionSource, at)
   {
     ArgumentNullException.ThrowIfNull(condition);
     _condition =
@@ -196,14 +224,17 @@ internal sealed class ValueCheck<T> : ItemCheck<T>
 {
   private readonly Func<T, bool> _condition;
 
+  public override CheckKind Kind => CheckKind.Value;
+
   internal ValueCheck(
     Func<T, bool> condition,
     string label,
     string? id,
     CheckSeverity severity,
-    string conditionSource
+    string conditionSource,
+    CheckAt at = CheckAt.Auto
   )
-    : base(label, id, severity, conditionSource)
+    : base(label, id, severity, conditionSource, at)
   {
     _condition = condition ?? throw new ArgumentNullException(nameof(condition));
   }

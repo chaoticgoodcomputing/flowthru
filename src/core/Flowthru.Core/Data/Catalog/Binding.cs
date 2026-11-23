@@ -64,6 +64,13 @@ public interface IBinding<T>
   IReadOnlyList<Quality.ResourceCheck> ResourceChecks => [];
 
   /// <summary>
+  /// The traits that decide when the item's checks run (ADR 0013): write
+  /// mode, staged writes, a lossy round trip, memory. Defaults to an
+  /// overwriting, lossless, unstaged store.
+  /// </summary>
+  BindingTraits Traits => BindingTraits.Default;
+
+  /// <summary>
   /// Build the live storage adapter for this (already resolved) description.
   /// The only member allowed to touch I/O or services.
   /// </summary>
@@ -222,6 +229,9 @@ public sealed record MemoryBinding<T> : IBinding<T>
 
   /// <inheritdoc/>
   public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
+
+  /// <inheritdoc/>
+  public BindingTraits Traits => BindingTraits.Memory;
 
   /// <inheritdoc/>
   public IStorageAdapter<T> CreateAdapter(BindingContext context) => new MemoryStorageAdapter<T>();
