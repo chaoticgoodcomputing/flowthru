@@ -1,0 +1,483 @@
+using System.Collections.Immutable;
+using Flowthru.FUnit.SourceGenerators;
+using Microsoft.CodeAnalysis;
+
+namespace FUnit.SourceGenerators.Tests;
+
+/// <summary>
+/// Tests for <see cref="ItemTestAnalyzer"/>: the build-time checks on FUnit
+/// item tests (ADR 0015).
+/// </summary>
+[TestFixture]
+public class ItemTestAnalyzerTests
+{
+  private static async Task<ImmutableArray<Diagnostic>> Analyze(string consumer) =>
+    await AnalyzerTestHarness.RunAnalyzerAsync(
+      new ItemTestAnalyzer(),
+      new[] { ItemTestStubs.Source, consumer }
+    );
+
+  /// <summary>
+  /// A catalog whose Companies item declares two checks, with
+  /// <paramref name="tests"/> as the body of its item-test class.
+  /// </summary>
+  private static string Catalog(string tests) =>
+    $$"""
+      using System.Collections.Generic;
+      using Flowthru.Data.Catalog;
+      using Flowthru.Data.Quality;
+      using Flowthru.Step.Testing;
+
+      namespace Sample
+      {
+        public partial class Catalog : CatalogAbstract
+        {
+          public const string IdsUnique = "ids should be unique";
+
+          public IItem<IEnumerable<Company>> Companies =>
+            Declare(
+              Item.Of<IEnumerable<Company>>("Companies")
+                .CheckEach(condition: c => c.Rating >= 0m, label: "rating should not be negative")
+                .Check(condition: r => r.RowCount(), label: IdsUnique)
+            );
+
+          [FUnitItemTests(nameof(Companies))]
+          public class CompaniesTests : FUnitCatalogContext
+          {
+      {{tests}}
+          }
+        }
+      }
+      """;
+
+  private static void AssertNoCompilerErrors(ImmutableArray<Diagnostic> diagnostics) =>
+    Assert.That(
+      diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error && !d.Id.StartsWith("FU")),
+      Is.Empty
+    );
+
+  // ── FU200: unknown label ───────────────────────────────────────────────
+
+  [Test]
+  public async Task FailsNamingNoCheck_IsUnknownLabel()
+  {
+    var diagnostics = await Analyze(
+      Catalog(
+        """
+        [JsonFixture("a.json")]
+        [Fails(label: "ids should be uniqe")]
+        public void DuplicateId() { }
+        """
+      )
+    );
+
+    AssertNoCompilerErrors(diagnostics);
+    var fu200 = diagnostics.WithId("FU200").Single();
+    Assert.That(fu200.Severity, Is.EqualTo(DiagnosticSeverity.Error));
+    Assert.That(fu200.GetMessage(), Does.Contain("ids should be uniqe"));
+    Assert.That(fu200.GetMessage(), Does.Contain("ids should be unique"));
+    Assert.That(
+      fu200
+        .Location.SourceTree!.ToString()
+        .Substring(fu200.Location.SourceSpan.Start, fu200.Location.SourceSpan.Length),
+      Is.EqualTo("\"ids should be uniqe\"")
+    );
+  }
+
+  [Test]
+  public async Task OutcomesNamingDeclaredAndBuiltinChecks_AreKnown()
+  {
+    var diagnostics = await Analyze(
+      Catalog(
+        """
+        [JsonFixture("a.json")]
+        [Fails(label: "ids should be unique")]
+        [Passes(label: "rating should not be negative")]
+        public void DuplicateId() { }
+
+        [JsonFixture("b.json")]
+        [Fails(label: BuiltinChecks.ShouldConformToSchema)]
+        [Skips(label: IdsUnique)]
+        [Skips(label: "rating should not be negative")]
+        public void MissingColumn() { }
+        """
+      )
+    );
+
+    AssertNoCompilerErrors(diagnostics);
+    Assert.That(diagnostics.WithId("FU200"), Is.Empty);
+  }
+
+  // ── FU201: untested check ──────────────────────────────────────────────
+
+  [Test]
+  public async Task ACheckNoTestFails_IsReportedAtItsLabel()
+  {
+    var diagnostics = await Analyze(
+      Catalog(
+        """
+        [JsonFixture("a.json")]
+        [Fails(label: IdsUnique)]
+        [Passes(label: "rating should not be negative")]
+        public void DuplicateId() { }
+        """
+      )
+    );
+
+    AssertNoCompilerErrors(diagnostics);
+    var fu201 = diagnostics.WithId("FU201").Single();
+    Assert.That(fu201.Severity, Is.EqualTo(DiagnosticSeverity.Warning));
+    Assert.That(
+      fu201.GetMessage(),
+      Is.EqualTo("No test of item 'Companies' fails the check \"rating should not be negative\"")
+    );
+    Assert.That(
+      fu201
+        .Location.SourceTree!.ToString()
+        .Substring(fu201.Location.SourceSpan.Start, fu201.Location.SourceSpan.Length),
+      Is.EqualTo("\"rating should not be negative\"")
+    );
+  }
+
+  [Test]
+  public async Task AnInMemoryTestAssertingAFailure_CountsAsFailingTheCheck()
+  {
+    var diagnostics = await Analyze(
+      Catalog(
+        """
+        [JsonFixture("a.json")]
+        [Fails(label: IdsUnique)]
+        public void DuplicateId() { }
+
+        [FUnitItemTest]
+        public void NegativeRating() =>
+          _ = Evaluate(new[] { new Company("C1", -1m) }).FailedOnly(label: "rating should not be negative");
+        """
+      )
+    );
+
+    AssertNoCompilerErrors(diagnostics);
+    Assert.That(diagnostics.WithId("FU201"), Is.Empty);
+  }
+
+  [Test]
+  public async Task AnItemWithNoTestClass_IsNotReported()
+  {
+    var diagnostics = await Analyze(
+      """
+      using System.Collections.Generic;
+      using Flowthru.Data.Catalog;
+
+      namespace Sample
+      {
+        public partial class Catalog : CatalogAbstract
+        {
+          public IItem<IEnumerable<Company>> Companies =>
+            Declare(
+              Item.Of<IEnumerable<Company>>("Companies")
+                .CheckEach(condition: c => c.Rating >= 0m, label: "rating should not be negative")
+            );
+        }
+      }
+      """
+    );
+
+    AssertNoCompilerErrors(diagnostics);
+    Assert.That(diagnostics.WithId("FU201"), Is.Empty);
+  }
+
+  // ── FU202: fixture format can't hold the item ──────────────────────────
+
+  /// <summary>A catalog with an item of type <paramref name="itemType"/> and one test using <paramref name="fixture"/>.</summary>
+  private static string FormatCatalog(string itemType, string fixture) =>
+    $$"""
+      using System.Collections.Generic;
+      using Flowthru.Data.Catalog;
+      using Flowthru.Step.Testing;
+
+      namespace Sample
+      {
+        public sealed class Plain { }
+
+        [System.AttributeUsage(System.AttributeTargets.Method)]
+        public sealed class YamlFixtureAttribute : FixtureAttribute
+        {
+          public YamlFixtureAttribute(string path) : base(path, "") { }
+        }
+
+        public partial class Catalog : CatalogAbstract
+        {
+          public IItem<{{itemType}}> Subject => Declare(Item.Of<{{itemType}}>("Subject"));
+
+          [FUnitItemTests(nameof(Subject))]
+          public class SubjectTests : FUnitCatalogContext
+          {
+            {{fixture}}
+            public void Typical() { }
+          }
+        }
+      }
+      """;
+
+  [TestCase(
+    "IEnumerable<Order>",
+    "[CsvFixture(\"orders.csv\")]",
+    "CsvFixture can't hold item 'Subject': Order isn't a flat [FlowthruSchema] record"
+  )]
+  [TestCase(
+    "Company",
+    "[CsvFixture(\"company.csv\")]",
+    "CsvFixture can't hold item 'Subject': it holds rows, and the item holds a single Company"
+  )]
+  [TestCase(
+    "IEnumerable<Plain>",
+    "[JsonFixture(\"plain.json\")]",
+    "JsonFixture can't hold item 'Subject': Plain isn't a [FlowthruSchema] record"
+  )]
+  public async Task AFixtureFormatThatCantHoldTheItem_IsABuildError(
+    string itemType,
+    string fixture,
+    string message
+  )
+  {
+    var diagnostics = await Analyze(FormatCatalog(itemType, fixture));
+
+    AssertNoCompilerErrors(diagnostics);
+    var fu202 = diagnostics.WithId("FU202").Single();
+    Assert.That(fu202.Severity, Is.EqualTo(DiagnosticSeverity.Error));
+    Assert.That(fu202.GetMessage(), Is.EqualTo(message));
+  }
+
+  [TestCase("IEnumerable<Company>", "[CsvFixture(\"companies.csv\")]")]
+  [TestCase("IEnumerable<Order>", "[JsonFixture(\"orders.json\")]")]
+  [TestCase("Order", "[JsonFixture(\"order.json\")]")]
+  [TestCase("IEnumerable<Plain>", "[YamlFixture(\"plain.yaml\")]")]
+  public async Task AFixtureFormatThatCanHoldTheItem_OrDeclaresNoRule_IsQuiet(
+    string itemType,
+    string fixture
+  )
+  {
+    var diagnostics = await Analyze(FormatCatalog(itemType, fixture));
+
+    AssertNoCompilerErrors(diagnostics);
+    Assert.That(diagnostics.WithId("FU202"), Is.Empty);
+  }
+
+  // ── FU203–FU205: test shape ────────────────────────────────────────────
+
+  [Test]
+  public async Task APublicMethodWithNeitherFixtureNorInlineMarker_IsNotATest()
+  {
+    var diagnostics = await Analyze(
+      Catalog(
+        """
+        [JsonFixture("a.json")]
+        [Fails(label: IdsUnique)]
+        [Fails(label: "rating should not be negative")]
+        public void DuplicateId() { }
+
+        public void ForgotTheFixture() { }
+
+        [Fails(label: IdsUnique)]
+        internal void ForgotTheFixtureToo() { }
+
+        private static Company Helper() => new Company("C1", 0m);
+        public override string ToString() => "";
+        """
+      )
+    );
+
+    AssertNoCompilerErrors(diagnostics);
+    Assert.That(
+      diagnostics.WithId("FU203").Select(d => d.GetMessage()),
+      Is.EquivalentTo(
+        new[]
+        {
+          "'ForgotTheFixture' is not a test: add a fixture attribute ([JsonFixture], …) or [FUnitItemTest]",
+          "'ForgotTheFixtureToo' is not a test: add a fixture attribute ([JsonFixture], …) or [FUnitItemTest]",
+        }
+      )
+    );
+    Assert.That(
+      diagnostics.WithId("FU203").First().Severity,
+      Is.EqualTo(DiagnosticSeverity.Warning)
+    );
+  }
+
+  [Test]
+  public async Task AnInlineTestWithAFixture_IgnoresTheFixture()
+  {
+    var diagnostics = await Analyze(
+      Catalog(
+        """
+        [FUnitItemTest]
+        [JsonFixture("a.json")]
+        [Fails(label: IdsUnique)]
+        [Fails(label: "rating should not be negative")]
+        public void Both() { }
+        """
+      )
+    );
+
+    AssertNoCompilerErrors(diagnostics);
+    var fu204 = diagnostics.WithId("FU204").Single();
+    Assert.That(fu204.Severity, Is.EqualTo(DiagnosticSeverity.Warning));
+    Assert.That(
+      fu204.GetMessage(),
+      Is.EqualTo(
+        "'Both' is marked [FUnitItemTest], so its fixture attributes are ignored; remove [FUnitItemTest] to run it against the fixtures"
+      )
+    );
+    // The fix (dropping [FUnitItemTest]) also makes the outcomes count; one warning is enough.
+    Assert.That(diagnostics.WithId("FU205"), Is.Empty);
+  }
+
+  [Test]
+  public async Task OutcomeAttributesOnAnInlineTest_AreIgnored()
+  {
+    var diagnostics = await Analyze(
+      Catalog(
+        """
+        [JsonFixture("a.json")]
+        [Fails(label: IdsUnique)]
+        [Fails(label: "rating should not be negative")]
+        public void DuplicateId() { }
+
+        [FUnitItemTest]
+        [Fails(label: IdsUnique)]
+        public void InMemory() { }
+        """
+      )
+    );
+
+    AssertNoCompilerErrors(diagnostics);
+    var fu205 = diagnostics.WithId("FU205").Single();
+    Assert.That(fu205.Severity, Is.EqualTo(DiagnosticSeverity.Warning));
+    Assert.That(
+      fu205.GetMessage(),
+      Is.EqualTo(
+        "'InMemory' is marked [FUnitItemTest], so [Fails] is ignored; assert on the report Evaluate returns instead"
+      )
+    );
+  }
+
+  [Test]
+  public async Task ChecksAddedByAHelperMethod_KeepTheAnalyzerQuiet()
+  {
+    var diagnostics = await Analyze(
+      """
+      using System.Collections.Generic;
+      using Flowthru.Data.Catalog;
+      using Flowthru.Step.Testing;
+
+      namespace Sample
+      {
+        public static class SharedChecks
+        {
+          public static ItemAnchor<IEnumerable<Company>, TEnv> WithIdChecks<TEnv>(
+            this ItemAnchor<IEnumerable<Company>, TEnv> item) =>
+            item.CheckEach(condition: c => c.Id.Length > 0, label: "ids should not be blank");
+        }
+
+        public partial class Catalog : CatalogAbstract
+        {
+          public IItem<IEnumerable<Company>> Companies =>
+            Declare(
+              Item.Of<IEnumerable<Company>>("Companies")
+                .CheckEach(condition: c => c.Rating >= 0m, label: "rating should not be negative")
+                .WithIdChecks()
+            );
+
+          [FUnitItemTests(nameof(Companies))]
+          public class CompaniesTests : FUnitCatalogContext
+          {
+            [JsonFixture("a.json")]
+            [Fails(label: "ids should not be blank")]
+            public void BlankId() { }
+          }
+        }
+      }
+      """
+    );
+
+    AssertNoCompilerErrors(diagnostics);
+    Assert.That(diagnostics.Where(d => d.Id.StartsWith("FU2")), Is.Empty);
+  }
+
+  [Test]
+  public async Task ALabelThatIsNotAConstant_KeepsTheAnalyzerQuiet()
+  {
+    var diagnostics = await Analyze(
+      """
+      using System.Collections.Generic;
+      using Flowthru.Data.Catalog;
+      using Flowthru.Step.Testing;
+
+      namespace Sample
+      {
+        public partial class Catalog : CatalogAbstract
+        {
+          private static readonly string Threshold = "0";
+
+          public IItem<IEnumerable<Company>> Companies =>
+            Declare(
+              Item.Of<IEnumerable<Company>>("Companies")
+                .CheckEach(condition: c => c.Rating >= 0m, label: $"rating should be at least {Threshold}")
+            );
+
+          [FUnitItemTests(nameof(Companies))]
+          public class CompaniesTests : FUnitCatalogContext
+          {
+            [JsonFixture("a.json")]
+            [Fails(label: "rating should be at least 0")]
+            public void Negative() { }
+          }
+        }
+      }
+      """
+    );
+
+    AssertNoCompilerErrors(diagnostics);
+    Assert.That(diagnostics.Where(d => d.Id.StartsWith("FU2")), Is.Empty);
+  }
+
+  [Test]
+  public async Task LabelsInTheTestBody_AreCheckedToo()
+  {
+    var diagnostics = await Analyze(
+      Catalog(
+        """
+        [JsonFixture("a.json")]
+        [Fails(label: IdsUnique)]
+        public void DuplicateId(ItemReport<Company> report)
+        {
+          _ = report[label: "ids should be unique"];
+          _ = report[label: BuiltinChecks.ShouldExist];
+          _ = report.Skipped(label: "rating should not be negativ");
+        }
+
+        [FUnitItemTest]
+        public void InMemory()
+        {
+          var report = Evaluate(new[] { new Company("C1", -1m) });
+          _ = report.FailedOnly(label: "rating should not be negative");
+          _ = report.Passed(label: BuiltinChecks.ShouldExist);
+        }
+        """
+      )
+    );
+
+    AssertNoCompilerErrors(diagnostics);
+    // In-memory rows have no storage, so built-in checks aren't reported there.
+    Assert.That(
+      diagnostics.WithId("FU200").Select(d => d.GetMessage()),
+      Is.EquivalentTo(
+        new[]
+        {
+          "Item 'Companies' has no check labelled \"rating should not be negativ\"; did you mean \"rating should not be negative\"?",
+          "Item 'Companies' has no check labelled \"should exist\".",
+        }
+      )
+    );
+  }
+}

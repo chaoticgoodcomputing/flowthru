@@ -21,9 +21,13 @@ public partial class ItemTestCatalog
     [Fails(label: IdsUnique)]
     public void DeclaredFailureThatPasses() { }
 
+    // FU200 reports the typo at build time; this test is of the test-time
+    // backstop for items the analyzer can't attribute.
+#pragma warning disable FU200
     [JsonFixture("Fixtures/companies_duplicate_id.json")]
     [Fails(label: "ids shuold be unique")]
     public void MistypedLabel() { }
+#pragma warning restore FU200
 
     [JsonFixture("Fixtures/companies_missing_rating.json")]
     [Fails(label: BuiltinChecks.EveryRowShouldDeserialize)]
