@@ -91,10 +91,18 @@ public class ItemReport
   private readonly Dictionary<string, CheckResult> _byLabel;
 
   /// <summary>Create a report for item <paramref name="itemLabel"/>.</summary>
-  public ItemReport(string itemLabel, IReadOnlyList<CheckResult> results)
+  /// <param name="itemLabel">The item's catalog label.</param>
+  /// <param name="results">Every check's outcome, in order.</param>
+  /// <param name="observations">The item's observed values (ADR 0017), if any.</param>
+  public ItemReport(
+    string itemLabel,
+    IReadOnlyList<CheckResult> results,
+    IReadOnlyList<ObservationResult>? observations = null
+  )
   {
     ItemLabel = itemLabel ?? throw new ArgumentNullException(nameof(itemLabel));
     Results = results ?? throw new ArgumentNullException(nameof(results));
+    Observations = observations ?? [];
     _byLabel = new Dictionary<string, CheckResult>(StringComparer.Ordinal);
     foreach (var result in results)
       _byLabel.TryAdd(result.Label, result);
@@ -102,8 +110,11 @@ public class ItemReport
 
   /// <summary>Copy <paramref name="report"/>.</summary>
   protected ItemReport(ItemReport report)
-    : this((report ?? throw new ArgumentNullException(nameof(report))).ItemLabel, report.Results)
-  { }
+    : this(
+      (report ?? throw new ArgumentNullException(nameof(report))).ItemLabel,
+      report.Results,
+      report.Observations
+    ) { }
 
   /// <summary>The catalog label of the item the checks ran on.</summary>
   public string ItemLabel { get; }
@@ -113,6 +124,37 @@ public class ItemReport
   /// comes from pre-flight, then declared checks in declaration order.
   /// </summary>
   public IReadOnlyList<CheckResult> Results { get; }
+
+  /// <summary>
+  /// The item's observed values (ADR 0017), in declaration order. They never
+  /// pass or fail; read one with <see cref="Observed{T}"/>.
+  /// </summary>
+  public IReadOnlyList<ObservationResult> Observations { get; }
+
+  /// <summary>
+  /// The value of the observation declared with <paramref name="label"/>:
+  /// <c>report.Observed&lt;decimal&gt;(label: "mean rating")</c>.
+  /// </summary>
+  /// <exception cref="KeyNotFoundException">No observation on the item has that label.</exception>
+  /// <exception cref="InvalidOperationException">The observation's metric threw, so it has no value.</exception>
+  /// <exception cref="InvalidCastException">The value isn't a <typeparamref name="T"/>.</exception>
+  public T Observed<T>(string label)
+  {
+    ArgumentNullException.ThrowIfNull(label);
+    if (Observations.FirstOrDefault(o => o.Label == label) is { } observation)
+      return observation.Observed<T>();
+    var known =
+      Observations.Count == 0
+        ? "it reports no observations"
+        : "its observations are: " + string.Join(", ", Observations.Select(o => $"\"{o.Label}\""));
+    var suggestion = LabelSuggestion.Closest(label, Observations.Select(o => o.Label))
+      is { } closest
+      ? $" did you mean \"{closest}\"?"
+      : "";
+    throw new KeyNotFoundException(
+      $"Item '{ItemLabel}' has no observation labelled \"{label}\";{suggestion} {known}."
+    );
+  }
 
   /// <summary>The checks that failed, whatever their severity.</summary>
   public IReadOnlyList<CheckResult> Failures => Results.Where(r => r.Failed).ToArray();

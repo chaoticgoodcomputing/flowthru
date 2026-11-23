@@ -139,7 +139,13 @@ public abstract class CatalogAbstract
     var context = new BindingContext(resolver: _resolver).ForItem(item.Label);
     var binding = replacement.For<T>();
     using var _scope = StorageMediumResolver.PushAmbient(_resolver);
-    return new Item<T>(item.Label, binding.CreateAdapter(context), item.Checks, logger: null);
+    return new Item<T>(
+      item.Label,
+      binding.CreateAdapter(context),
+      item.Checks,
+      logger: null,
+      observations: item.Observations
+    );
   }
 
   /// <summary>
@@ -199,7 +205,8 @@ public abstract class CatalogAbstract
       binding.ResourceChecks,
       binding.ServiceDependencies,
       binding.Traits,
-      item.Constraints
+      item.Constraints,
+      item.Observations
     );
   }
 

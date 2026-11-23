@@ -51,6 +51,11 @@ public sealed class CheckCache
     string CheckId,
     CheckCacheEntry Entry
   )> _recorded = [];
+  private readonly List<(
+    string Item,
+    string ObservationId,
+    ObservationCacheEntry Entry
+  )> _observed = [];
   private readonly Dictionary<string, (InvalidItemMark? Mark, DateTimeOffset At)> _invalidity =
     new(StringComparer.Ordinal);
 
@@ -204,6 +209,54 @@ public sealed class CheckCache
   }
 
   /// <summary>
+  /// The value of observation <paramref name="observationId"/> on
+  /// <paramref name="itemLabel"/> recorded against the item's current
+  /// fingerprint and the observation's current definition (ADR 0017);
+  /// <c>null</c> when it must be computed.
+  /// </summary>
+  public ObservationCacheEntry? ReusableObservation(
+    string itemLabel,
+    string observationId,
+    string definitionHash,
+    string? itemFingerprint
+  )
+  {
+    if (Force || itemFingerprint is null)
+      return null;
+    lock (_gate)
+    {
+      return
+        _items.TryGetValue(itemLabel, out var item)
+        && item.Observations.TryGetValue(observationId, out var entry)
+        && entry.ItemFingerprint == itemFingerprint
+        && entry.DefinitionHash == definitionHash
+        ? entry
+        : null;
+    }
+  }
+
+  /// <summary>
+  /// Record an observed value of <paramref name="itemLabel"/>, computed at
+  /// <paramref name="recordedAt"/> from data with <paramref name="itemFingerprint"/>.
+  /// </summary>
+  public void RecordObservation(
+    string itemLabel,
+    string observationId,
+    string definitionHash,
+    string itemFingerprint,
+    string value,
+    DateTimeOffset recordedAt
+  )
+  {
+    var entry = new ObservationCacheEntry(definitionHash, itemFingerprint, value, recordedAt);
+    lock (_gate)
+    {
+      WithObservation(_items, itemLabel, observationId, entry);
+      _observed.Add((itemLabel, observationId, entry));
+    }
+  }
+
+  /// <summary>
   /// Mark <paramref name="itemLabel"/> invalid: its stored data failed an
   /// <c>AfterWrite</c> check that couldn't be withheld (ADR 0013). Readers
   /// refuse it until a step rewrites it and its checks pass.
@@ -268,6 +321,15 @@ public sealed class CheckCache
         )
           WithCheck(target, key, checkId, entry);
       }
+      foreach (var (key, observationId, entry) in _observed)
+      {
+        var existing = EntryOf(items, key);
+        if (
+          !existing.Observations.TryGetValue(observationId, out var prior)
+          || entry.RecordedAt >= prior.RecordedAt
+        )
+          WithObservation(items, key, observationId, entry);
+      }
       foreach (var (label, (mark, at)) in _invalidity)
       {
         var existing = EntryOf(items, label);
@@ -294,7 +356,7 @@ public sealed class CheckCache
     ArgumentNullException.ThrowIfNull(item);
     lock (_gate)
     {
-      if (_recorded.Count == 0 && _invalidity.Count == 0)
+      if (_recorded.Count == 0 && _observed.Count == 0 && _invalidity.Count == 0)
         return;
     }
     var onDisk = await CacheManifestStore.LoadAsync(item, cancellationToken).ConfigureAwait(false);
@@ -319,6 +381,24 @@ public sealed class CheckCache
       [checkId] = entry,
     };
     entries[key] = existing with { Checks = checks };
+  }
+
+  private static void WithObservation(
+    Dictionary<string, NodeFingerprint> entries,
+    string key,
+    string observationId,
+    ObservationCacheEntry entry
+  )
+  {
+    var existing = EntryOf(entries, key);
+    var observations = new Dictionary<string, ObservationCacheEntry>(
+      existing.Observations,
+      StringComparer.Ordinal
+    )
+    {
+      [observationId] = entry,
+    };
+    entries[key] = existing with { Observations = observations };
   }
 
   private sealed class Restore(CheckCache? previous) : IDisposable

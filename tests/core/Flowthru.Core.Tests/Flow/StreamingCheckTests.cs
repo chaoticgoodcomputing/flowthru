@@ -108,6 +108,25 @@ public class StreamingCheckTests
     Assert.That(sink.RolledBack, Is.False);
   }
 
+  [Test]
+  public async Task Observations_RunOnASeparateReadAfterTheStream()
+  {
+    // ADR 0017: a metric can't read a stream, so it reads what was stored.
+    var log = new ObservationLog();
+    using (ObservationLog.Use(log))
+    {
+      var (result, sink) = await Transfer(a =>
+        a.Observe(metric: rows => rows.Count(), label: "row count")
+      );
+      Assert.That(result.IsSuccess, Is.True, result.FirstFailure?.Error.Message);
+      Assert.That(sink.Committed, Is.True);
+    }
+
+    var observed = log.All.Single();
+    Assert.That(observed.ItemLabel, Is.EqualTo("warehouse"));
+    Assert.That(observed.Value, Is.EqualTo(Rows.Length));
+  }
+
   private sealed class TargetCatalog : CatalogAbstract
   {
     public IItem<IEnumerable<TestRow>> Bind(

@@ -30,6 +30,13 @@ public sealed record NodeFingerprint(string Value, DateTimeOffset RecordedAt)
     new Dictionary<string, CheckCacheEntry>(StringComparer.Ordinal);
 
   /// <summary>
+  /// An item's recorded observation values, by observation id (ADR 0017),
+  /// stored next to <see cref="Checks"/> and merged the same way.
+  /// </summary>
+  public IReadOnlyDictionary<string, ObservationCacheEntry> Observations { get; init; } =
+    new Dictionary<string, ObservationCacheEntry>(StringComparer.Ordinal);
+
+  /// <summary>
   /// Set when the item's stored data failed an <c>AfterWrite</c> check that
   /// couldn't be withheld (ADR 0013): readers refuse the item until a step
   /// rewrites it and its checks pass. <c>null</c> when the item is valid.
@@ -43,7 +50,9 @@ public sealed record NodeFingerprint(string Value, DateTimeOffset RecordedAt)
     && RecordedAt == other.RecordedAt
     && Invalid == other.Invalid
     && Checks.Count == other.Checks.Count
-    && Checks.All(c => other.Checks.TryGetValue(c.Key, out var o) && c.Value == o);
+    && Checks.All(c => other.Checks.TryGetValue(c.Key, out var o) && c.Value == o)
+    && Observations.Count == other.Observations.Count
+    && Observations.All(c => other.Observations.TryGetValue(c.Key, out var o) && c.Value == o);
 
   /// <inheritdoc/>
   public override int GetHashCode() => HashCode.Combine(Value, RecordedAt, Checks.Count, Invalid);
@@ -68,6 +77,22 @@ public sealed record CheckCacheEntry(
   string DefinitionHash,
   string? ItemFingerprint,
   CheckOutcome Outcome,
+  DateTimeOffset RecordedAt
+) : IStructuredSerializable;
+
+/// <summary>
+/// One observation's cached value (ADR 0017). Reused only for the exact
+/// (<paramref name="DefinitionHash"/>, <paramref name="ItemFingerprint"/>)
+/// pair it was recorded against.
+/// </summary>
+/// <param name="DefinitionHash">The observation's label plus its metric's source text, hashed.</param>
+/// <param name="ItemFingerprint">The item's storage fingerprint the value was computed from.</param>
+/// <param name="Value">The value as JSON.</param>
+/// <param name="RecordedAt">When the value was computed.</param>
+public sealed record ObservationCacheEntry(
+  string DefinitionHash,
+  string ItemFingerprint,
+  string Value,
   DateTimeOffset RecordedAt
 ) : IStructuredSerializable;
 

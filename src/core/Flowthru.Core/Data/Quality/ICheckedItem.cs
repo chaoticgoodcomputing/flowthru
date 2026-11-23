@@ -12,6 +12,9 @@ public interface ICheckedItem
   /// <summary>True when the item declares at least one check.</summary>
   bool HasChecks { get; }
 
+  /// <summary>True when the item declares at least one observation (ADR 0017).</summary>
+  bool HasObservations => false;
+
   /// <summary>
   /// Load the stored value and evaluate every check against it. Failed
   /// <see cref="CheckSeverity.Warn"/> checks are logged; deciding what an

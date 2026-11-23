@@ -52,9 +52,11 @@ public sealed class ItemAnchor<T, TEnv>
     IBinding<T>? binding = null,
     Func<TEnv, BindingBuilder<T>, IBinding<T>>? environmentBinding = null,
     ItemChecks<T>? checks = null,
-    ItemConstraints? constraints = null
+    ItemConstraints? constraints = null,
+    ItemObservations<T>? observations = null
   )
   {
+    Observations = observations ?? ItemObservations<T>.Empty;
     Label = label ?? throw new ArgumentNullException(nameof(label));
     Binding = binding;
     EnvironmentBinding = environmentBinding;
@@ -150,7 +152,50 @@ public sealed class ItemAnchor<T, TEnv>
 
   /// <summary>A copy of this anchor with <paramref name="check"/> added.</summary>
   internal ItemAnchor<T, TEnv> WithCheck(ItemCheck<T> check) =>
-    new(Label, Binding, EnvironmentBinding, Checks.Add(check), Constraints);
+    new(Label, Binding, EnvironmentBinding, Checks.Add(check), Constraints, Observations);
+
+  /// <summary>
+  /// The observations declared on this item, in declaration order (ADR 0017).
+  /// They don't vary by environment.
+  /// </summary>
+  public ItemObservations<T> Observations { get; }
+
+  /// <summary>
+  /// Observe a value about the item every time it runs: plain LINQ over the
+  /// rows (or over the value, for a single-value item), recorded and
+  /// reported, never passing, failing or blocking anything (ADR 0017).
+  /// </summary>
+  /// <example>
+  /// <code>
+  /// .Observe(metric: rows =&gt; rows.Average(c =&gt; c.CompanyRating), label: "mean rating")
+  /// </code>
+  /// </example>
+  /// <param name="metric">Computes the value from the loaded snapshot.</param>
+  /// <param name="label">What the value is: <c>"mean rating"</c>. Unique per item.</param>
+  /// <param name="at">
+  /// The timings it runs at; <see cref="CheckAt.Auto"/> runs it where the
+  /// value describes stored data (<see cref="ObservationTimings.Resolve"/>).
+  /// </param>
+  /// <param name="metricSource">Filled in by the compiler.</param>
+  /// <typeparam name="TValue">The observed value's type.</typeparam>
+  public ItemAnchor<T, TEnv> Observe<TValue>(
+    Func<T, TValue> metric,
+    string label,
+    CheckAt at = CheckAt.Auto,
+    [CallerArgumentExpression(nameof(metric))] string metricSource = ""
+  )
+  {
+    ArgumentNullException.ThrowIfNull(metric);
+    var observation = new ItemObservation<T>(value => metric(value), label, at, metricSource);
+    return new(
+      Label,
+      Binding,
+      EnvironmentBinding,
+      Checks,
+      Constraints,
+      Observations.Add(observation)
+    );
+  }
 
   /// <summary>
   /// The trait requirements declared with <see cref="Constrain"/> (ADR 0011).
@@ -170,7 +215,7 @@ public sealed class ItemAnchor<T, TEnv>
   public ItemAnchor<T, TEnv> Constrain(Func<StorageTraits, StorageTraits> narrow)
   {
     ArgumentNullException.ThrowIfNull(narrow);
-    return new(Label, Binding, EnvironmentBinding, Checks, Constraints.Then(narrow));
+    return new(Label, Binding, EnvironmentBinding, Checks, Constraints.Then(narrow), Observations);
   }
 
   /// <summary>
@@ -236,7 +281,13 @@ public sealed class ItemAnchor<T, TEnv>
       );
     // Carry every piece of anchor state forward, or a check or constraint
     // declared before .Bind would be dropped.
-    return new ItemAnchor<T, TEnv>(Label, binding, checks: Checks, constraints: Constraints);
+    return new ItemAnchor<T, TEnv>(
+      Label,
+      binding,
+      checks: Checks,
+      constraints: Constraints,
+      observations: Observations
+    );
   }
 }
 

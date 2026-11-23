@@ -71,7 +71,30 @@ internal sealed class BulkTransferTargetItem<T> : IItem<FlowSource<T>>, IBulkTra
   /// <see cref="ISupportsBulkImport"/> channel, and no row ever
   /// materialises in the CLR.
   /// </remarks>
-  public FlowIO<FlowUnit> Save(FlowSource<T> data) =>
+  public FlowIO<FlowUnit> Save(FlowSource<T> data) => Transfer(data).Bind(_ => ObserveTransferred());
+
+  /// <summary>
+  /// The target's observations (ADR 0017) can't read a stream, so they run on
+  /// a separate read of what the transfer stored. They never fail the transfer.
+  /// </summary>
+  private FlowIO<FlowUnit> ObserveTransferred()
+  {
+    if (_origin is not Item<IEnumerable<T>> { HasObservations: true } item)
+      return FlowIO.Pure(FlowUnit.Default);
+    var role = item.RoleWhen(writing: true);
+    return FlowIO.LiftAsync(
+      async ct =>
+      {
+        await item
+          .ObserveStoredAsync(CheckAt.BeforeWrite | CheckAt.AfterWrite, role, ct)
+          .ConfigureAwait(false);
+        return FlowUnit.Default;
+      },
+      source: $"BulkTransferTargetItem[{Label}].Observe"
+    );
+  }
+
+  private FlowIO<FlowUnit> Transfer(FlowSource<T> data) =>
     _negotiation.Value.Match(
       onValid: decision => decision.Rung switch
       {
