@@ -60,7 +60,8 @@ public sealed class BindingContext
   /// <summary>
   /// The effective description of item <paramref name="label"/>: each value
   /// overridden by <c>Flowthru:Catalog:&lt;label&gt;:&lt;Key&gt;</c> when
-  /// configured, then <see cref="BindingKeys.Path"/> resolved against
+  /// configured (a configured list replaces the code's list whole; see
+  /// <see cref="BindingValues"/>), then <see cref="BindingKeys.Path"/> resolved against
   /// <see cref="DataRoot"/>. Performs no I/O.
   /// </summary>
   public IBinding<T> Resolve<T>(string label, IBinding<T> binding)
@@ -78,6 +79,30 @@ public sealed class BindingContext
         if (child.Value is not null)
         {
           values[child.Key] = child.Value;
+          continue;
+        }
+        // A section is a list (BindingValues): the configured list replaces
+        // the code's list whole, not element by element.
+        var entries = child
+          .AsEnumerable(makePathsRelative: true)
+          .Where(e => e.Value is not null)
+          .ToList();
+        if (entries.Count == 0)
+        {
+          continue;
+        }
+        var prefix = child.Key + ":";
+        foreach (
+          var key in values
+            .Keys.Where(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .ToList()
+        )
+        {
+          values.Remove(key);
+        }
+        foreach (var (key, value) in entries)
+        {
+          values[prefix + key] = value!;
         }
       }
     }
