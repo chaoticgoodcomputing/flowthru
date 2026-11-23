@@ -1,3 +1,6 @@
+using System.Runtime.CompilerServices;
+using Flowthru.Data.Quality;
+
 namespace Flowthru.Data.Catalog;
 
 /// <summary>
@@ -66,10 +69,11 @@ public abstract class ItemAnchor<T>
 public sealed class ItemAnchor<T, TEnv> : ItemAnchor<T>
   where T : notnull
 {
-  internal ItemAnchor(string label, IBinding<T>? binding = null)
+  internal ItemAnchor(string label, IBinding<T>? binding = null, ItemChecks<T>? checks = null)
     : base(label)
   {
     Binding = binding;
+    Checks = checks ?? ItemChecks<T>.Empty;
   }
 
   /// <summary>
@@ -77,6 +81,37 @@ public sealed class ItemAnchor<T, TEnv> : ItemAnchor<T>
   /// <c>null</c> when it declared none (an implicit in-memory binding).
   /// </summary>
   public IBinding<T>? Binding { get; }
+
+  /// <summary>
+  /// The checks declared on this item, in declaration order (ADR 0012).
+  /// They don't vary by environment.
+  /// </summary>
+  public ItemChecks<T> Checks { get; }
+
+  /// <summary>
+  /// Check the item's value: on a single-value item, <paramref name="condition"/>
+  /// receives the value. Row items check each row with <c>.CheckEach</c>.
+  /// </summary>
+  /// <param name="condition">True when the value is right.</param>
+  /// <param name="label">
+  /// What should be true, as a sentence: <c>"r2 score should be at most 1"</c>.
+  /// </param>
+  /// <param name="severity">What a failure does; <see cref="CheckSeverity.Error"/> by default.</param>
+  /// <param name="id">
+  /// Pins the check's id; by default it's the kebab-case <paramref name="label"/>.
+  /// </param>
+  /// <param name="conditionSource">Filled in by the compiler.</param>
+  public ItemAnchor<T, TEnv> Check(
+    Func<T, bool> condition,
+    string label,
+    CheckSeverity severity = CheckSeverity.Error,
+    string? id = null,
+    [CallerArgumentExpression(nameof(condition))] string conditionSource = ""
+  ) => WithCheck(new ValueCheck<T>(condition, label, id, severity, conditionSource));
+
+  /// <summary>A copy of this anchor with <paramref name="check"/> added.</summary>
+  internal ItemAnchor<T, TEnv> WithCheck(ItemCheck<T> check) =>
+    new(Label, Binding, Checks.Add(check));
 
   /// <summary>
   /// Bind the item in every environment. The builder's members return
@@ -92,7 +127,9 @@ public sealed class ItemAnchor<T, TEnv> : ItemAnchor<T>
       ?? throw new InvalidOperationException(
         $"Item '{Label}': the Bind delegate returned null; return a binding description."
       );
-    return new ItemAnchor<T, TEnv>(Label, binding);
+    // Carry every piece of anchor state forward, or a check declared before
+    // .Bind would be dropped.
+    return new ItemAnchor<T, TEnv>(Label, binding, Checks);
   }
 }
 
