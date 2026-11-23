@@ -1,3 +1,6 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
 namespace Flowthru.Hosting;
 
 /// <summary>
@@ -7,6 +10,22 @@ namespace Flowthru.Hosting;
 /// </summary>
 public static class FlowthruBuilderExtensions
 {
+  /// <summary>
+  /// Set the directory that relative paths in item bindings
+  /// (<c>.Bind(b =&gt; b.Csv().AtPath("_01_Raw/companies.csv"))</c>) resolve
+  /// against. Absolute paths and URIs are used as written. Last call wins.
+  /// </summary>
+  /// <param name="builder">The builder.</param>
+  /// <param name="path">The data root directory.</param>
+  public static IFlowthruBuilder UseDataRoot(this IFlowthruBuilder builder, string path)
+  {
+    ArgumentNullException.ThrowIfNull(builder);
+    if (string.IsNullOrWhiteSpace(path))
+      throw new ArgumentException("Data root cannot be null or whitespace.", nameof(path));
+    builder.Services.Replace(ServiceDescriptor.Singleton(new DataRoot(path)));
+    return builder;
+  }
+
   /// <summary>
   /// Apply several catalog (and adjacent) registrations as a single
   /// fluent call. Each <paramref name="registrations"/> entry receives
@@ -70,3 +89,9 @@ public static class FlowthruBuilderExtensions
     return builder;
   }
 }
+
+/// <summary>
+/// The data root registered with
+/// <see cref="FlowthruBuilderExtensions.UseDataRoot"/>.
+/// </summary>
+internal sealed record DataRoot(string Path);

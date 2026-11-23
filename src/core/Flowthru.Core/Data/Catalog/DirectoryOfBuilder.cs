@@ -93,7 +93,7 @@ public static class DirectoryOfExtensions
     if (anchor is null) throw new ArgumentNullException(nameof(anchor));
     if (chooseFormat is null) throw new ArgumentNullException(nameof(chooseFormat));
 
-    var fileAnchor = new ItemAnchor<T>(anchor.Label);
+    var fileAnchor = new ItemAnchor<T, SingleEnvironment>(anchor.Label);
     var fileBuilder = chooseFormat(fileAnchor);
     if (fileBuilder is null)
       throw new InvalidOperationException(

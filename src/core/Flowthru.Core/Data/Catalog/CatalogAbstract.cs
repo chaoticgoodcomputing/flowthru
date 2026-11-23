@@ -41,6 +41,7 @@ public abstract class CatalogAbstract
 {
   private readonly ConcurrentDictionary<string, object> _propertyCache = new();
   private IStorageMediumResolver? _resolver;
+  private BindingContext? _bindingContext;
 
   /// <summary>The display label for this catalog instance — defaults to the type name.</summary>
   public string CatalogLabel { get; }
@@ -121,6 +122,65 @@ public abstract class CatalogAbstract
       using var _scope = StorageMediumResolver.PushAmbient(_resolver);
       return factory();
     });
+  }
+
+  /// <summary>
+  /// Install the <see cref="BindingContext"/> that <see cref="Declare{T, TEnv}"/>
+  /// resolves binding descriptions against. Called by the hosting layer when
+  /// the catalog is resolved from DI, before any item is declared.
+  /// </summary>
+  internal void AttachBindingContext(BindingContext context)
+  {
+    _bindingContext = context ?? throw new ArgumentNullException(nameof(context));
+  }
+
+  /// <summary>
+  /// When <c>true</c>, every item must declare a binding with <c>.Bind(…)</c>;
+  /// an item without one fails when declared instead of getting the implicit
+  /// in-memory binding. Defaults to <c>false</c>.
+  /// </summary>
+  protected virtual bool RequireExplicitBindings => false;
+
+  /// <summary>
+  /// Declare a catalog item from its finished anchor, caching it on first
+  /// access like <see cref="CreateItem{T}"/>. The anchor's binding description
+  /// is resolved (configuration overrides, data root) and turned into the live
+  /// storage adapter here; an anchor with no <c>.Bind</c> is bound in memory.
+  /// </summary>
+  /// <example>
+  /// <code>
+  /// public IItem&lt;IEnumerable&lt;CompanySchema&gt;&gt; Companies =&gt;
+  ///   Declare(Item.Of&lt;IEnumerable&lt;CompanySchema&gt;&gt;("Companies")
+  ///     .Bind(b =&gt; b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
+  /// </code>
+  /// </example>
+  protected IItem<T> Declare<T, TEnv>(
+    ItemAnchor<T, TEnv> item,
+    [CallerMemberName] string propertyName = ""
+  )
+    where T : notnull
+  {
+    ArgumentNullException.ThrowIfNull(item);
+    return (IItem<T>)_propertyCache.GetOrAdd(propertyName, _ => Bind(item));
+  }
+
+  private IItem<T> Bind<T, TEnv>(ItemAnchor<T, TEnv> item)
+    where T : notnull
+  {
+    if (item.Binding is null && RequireExplicitBindings)
+    {
+      throw new InvalidOperationException(
+        $"Catalog '{CatalogLabel}' requires explicit bindings, but item '{item.Label}' "
+          + "declares none. Add .Bind(b => …) to its declaration."
+      );
+    }
+    var context = _bindingContext ?? new BindingContext(resolver: _resolver);
+    var binding = context.Resolve(
+      item.Label,
+      item.Binding ?? BindingBuilder<T>.Instance.Memory()
+    );
+    using var _scope = StorageMediumResolver.PushAmbient(context.Resolver ?? _resolver);
+    return new Item<T>(item.Label, binding.CreateAdapter(context));
   }
 
   /// <summary>
