@@ -17,12 +17,12 @@ public class MultiCatalogEdgeCaseTests
 {
   public sealed class CatalogX : CatalogAbstract
   {
-    public IItem<int> Counter => CreateItem(() => ItemFactory.Singleton.Memory<int>("x-counter"));
+    public IItem<int> Counter => Declare(Item.Of<int>("x-counter").Bind(b => b.Memory()));
   }
 
   public sealed class CatalogY : CatalogAbstract
   {
-    public IItem<int> Counter => CreateItem(() => ItemFactory.Singleton.Memory<int>("y-counter"));
+    public IItem<int> Counter => Declare(Item.Of<int>("y-counter").Bind(b => b.Memory()));
   }
 
   public sealed record FlowConfig(int Multiplier);

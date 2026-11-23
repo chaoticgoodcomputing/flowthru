@@ -150,10 +150,7 @@ public class CacheEndToEndTests
         FlowBuilder.CreateFlow("cache-e2e", fb =>
           fb.Add(BuildCacheableStep(catalog))));
       b.UseCacheStorage(_ =>
-        Item.Of<CacheManifest>("flowthru.cache")
-          .Json()
-          .AtPath(_cachePath)
-          .Build());
+        ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", _cachePath));
     });
 
     using var sp = services.BuildServiceProvider();
@@ -187,9 +184,9 @@ public class CacheEndToEndTests
       _inputPath = inputPath;
       _outputPath = outputPath;
     }
-    public IItem<byte[]> Input => CreateItem(() =>
-      new Item<byte[]>("e2e-input", new BinaryFileStorageAdapter(_inputPath)));
-    public IItem<byte[]> Output => CreateItem(() =>
-      new Item<byte[]>("e2e-output", new BinaryFileStorageAdapter(_outputPath)));
+    public IItem<byte[]> Input =>
+      Declare(Item.Of<byte[]>("e2e-input").Bind(b => b.Binary().AtPath(_inputPath)));
+    public IItem<byte[]> Output =>
+      Declare(Item.Of<byte[]>("e2e-output").Bind(b => b.Binary().AtPath(_outputPath)));
   }
 }
