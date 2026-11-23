@@ -57,12 +57,28 @@ public abstract class ItemCheck<T>
 
   /// <summary>
   /// This check with <paramref name="at"/> as its timings: a group's set,
-  /// narrowed by the check's own <c>at:</c> when it declared one.
+  /// narrowed by the check's own <c>at:</c> when it declared one. An
+  /// <see cref="CheckAt.Auto"/> group leaves the check's own set alone.
   /// </summary>
+  /// <exception cref="ArgumentException">
+  /// The check's own set and the group's share no timing. The intersection
+  /// would be empty, and an empty <see cref="CheckAt"/> reads as
+  /// <see cref="CheckAt.Auto"/>, which would widen an explicit set (ADR 0013).
+  /// </exception>
   internal ItemCheck<T> InGroup(CheckAt at)
   {
+    var narrowed =
+      At == CheckAt.Auto ? at
+      : at == CheckAt.Auto ? At
+      : At & at;
+    if (At != CheckAt.Auto && at != CheckAt.Auto && narrowed == CheckAt.Auto)
+      throw new ArgumentException(
+        $"Check '{Label}' declares at: {At}, which shares no timing with its group's at: {at}; "
+          + "it would run nowhere. Drop one of the two sets or move the check out of the group.",
+        nameof(at)
+      );
     var copy = (ItemCheck<T>)MemberwiseClone();
-    copy.At = At == CheckAt.Auto ? at : At & at;
+    copy.At = narrowed;
     return copy;
   }
 
@@ -112,11 +128,7 @@ public abstract class ItemCheck<T>
   /// alone (a dataset check can fail with none, or tolerate some). A passing
   /// result carries no detail or offenders.
   /// </summary>
-  internal CheckResult Result(
-    bool passed,
-    IReadOnlyList<object?> offenders,
-    string detail
-  ) =>
+  internal CheckResult Result(bool passed, IReadOnlyList<object?> offenders, string detail) =>
     new(
       Id,
       Label,

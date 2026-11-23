@@ -128,7 +128,8 @@ public sealed class ItemAnchor<T, TEnv> : ItemAnchor<T>
   /// Declare several checks that run at the same timings, so each is written
   /// once (ADR 0013). Every check <paramref name="group"/> declares runs at
   /// <paramref name="at"/>; one that declares its own <c>at:</c> runs at the
-  /// timings both sets share.
+  /// timings both sets share, and declaring one that shares none throws
+  /// (an explicit set never widens).
   /// </summary>
   /// <example>
   /// <code>
