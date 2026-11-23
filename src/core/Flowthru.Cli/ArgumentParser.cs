@@ -32,6 +32,9 @@ namespace Flowthru.Cli;
 ///     a multi-environment catalog binds its items in. The host reads it with
 ///     <c>FlowthruEnvironment.Resolve(args)</c>; the parser records it in
 ///     <see cref="CliArguments.Environment"/>.</item>
+///   <item><c>check [--item &lt;labels&gt;] [--force]</c> — evaluate the <c>OnDemand</c>
+///     checks against stored data (ADR 0014); <c>--item</c> and <c>--force</c> are
+///     accepted only after <c>check</c>.</item>
 /// </list>
 /// </para>
 /// <para>
@@ -86,6 +89,18 @@ public sealed record CliArguments(
   /// (ADR 0013) instead of running.
   /// </summary>
   public bool ListCatalog { get; init; }
+
+  /// <summary>
+  /// <c>true</c> for <c>check</c>: evaluate the <c>OnDemand</c> checks against
+  /// stored data (ADR 0014) instead of running.
+  /// </summary>
+  public bool RunChecks { get; init; }
+
+  /// <summary>The <c>--item</c> labels of <c>check</c>; empty for every item.</summary>
+  public IReadOnlyList<string> CheckItems { get; init; } = [];
+
+  /// <summary><c>--force</c> on <c>check</c>: re-run every check, ignoring cached passes.</summary>
+  public bool ForceChecks { get; init; }
 }
 
 /// <summary>
@@ -113,8 +128,11 @@ public static class ArgumentParser
     var showHelp = false;
     string? environment = null;
     var listCatalog = args.Count >= 2 && args[0] == "catalog" && args[1] == "list";
+    var runChecks = args.Count >= 1 && args[0] == "check";
+    var checkItems = new List<string>();
+    var forceChecks = false;
 
-    for (var i = listCatalog ? 2 : 0; i < args.Count; i++)
+    for (var i = listCatalog ? 2 : runChecks ? 1 : 0; i < args.Count; i++)
     {
       switch (args[i])
       {
@@ -171,6 +189,14 @@ public static class ArgumentParser
         case "--no-cache":
           bypassCacheReads = true;
           break;
+        case "--item" when runChecks:
+          if (i + 1 >= args.Count)
+            throw new ArgumentException("--item requires a value (comma-separated item labels).");
+          checkItems.AddRange(SplitLabels(args[++i]));
+          break;
+        case "--force" when runChecks:
+          forceChecks = true;
+          break;
         case "--list":
           listFlows = true;
           break;
@@ -218,6 +244,9 @@ public static class ArgumentParser
     {
       Environment = environment,
       ListCatalog = listCatalog,
+      RunChecks = runChecks,
+      CheckItems = checkItems,
+      ForceChecks = forceChecks,
     };
   }
 
@@ -312,11 +341,16 @@ public static class ArgumentParser
   public const string HelpText =
     "Usage: <program> [options]\n"
     + "       <program> catalog list [--env <name>]\n"
+    + "       <program> check [--env <name>] [--item <labels>] [--force]\n"
     + "\n"
     + "Commands:\n"
     + "  catalog list                     Print each item check's resolved timings (where it\n"
     + "                                   runs, can run, or can't) in the environment; runs nothing\n"
-    + "\n"
+    + "  check                            Evaluate the OnDemand checks against stored data;\n"
+    + "                                   exits 1 when an Error check fails (for cron or CI)\n"
+    + "    --item <labels>                Only these items (comma-separated; repeatable)\n"
+    + "    --force                        Re-run every check, ignoring cached passes (after\n"
+    + "                                   editing code a condition calls)\n"    + "\n"
     + "Options:\n"
     + "  --flow <label>                   Name of the flow to run (slice to its outputs)\n"
     + "  --from <labels>                  Slice downstream from steps/items (comma-separated)\n"

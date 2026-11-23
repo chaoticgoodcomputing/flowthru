@@ -229,6 +229,24 @@ public static class CachePlanBuilder
         }
       }
 
+      // A reused output must still hold up to its checks (ADR 0014): it
+      // mustn't be marked invalid, and the checks that run when it's
+      // written are proven against what's stored. A cached pass for the
+      // stored fingerprint stands in for its check, so only checks added or
+      // changed since run, alone. An Error failure means the step must
+      // re-run, so its write-time checks decide at their usual timings.
+      if (manifestMatches && outputsExist && CheckCache.Current is { } checkCache)
+      {
+        foreach (var output in step.Outputs)
+        {
+          if (!await StillValidAsync(output, checkCache, cancellationToken).ConfigureAwait(false))
+          {
+            outputsExist = false;
+            break;
+          }
+        }
+      }
+
       if (manifestMatches && outputsExist)
       {
         fresh.Add(step.Label);
@@ -288,6 +306,23 @@ public static class CachePlanBuilder
     }
     var bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(builder.ToString()));
     return Convert.ToHexString(bytes).Substring(0, 16);
+  }
+
+  private static async Task<bool> StillValidAsync(
+    IItem output,
+    CheckCache checkCache,
+    CancellationToken cancellationToken
+  )
+  {
+    if (checkCache.InvalidMark(output.Label) is not null)
+      return false;
+    if (output is not Data.Quality.ICheckedItem { HasChecks: true } checkedItem)
+      return true;
+    var proven = await checkedItem
+      .RunStoredChecks(Data.Quality.CheckAt.Promise, writtenByRun: true)
+      .Run(cancellationToken)
+      .ConfigureAwait(false);
+    return proven is EffResult<Data.Quality.ItemReport>.Success ok && !ok.Value.Errors.Any();
   }
 
   private static async Task<string?> TryReadFingerprintAsync(

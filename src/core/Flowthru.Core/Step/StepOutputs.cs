@@ -1,3 +1,4 @@
+using Flowthru.Caching;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
@@ -91,6 +92,14 @@ public static class StepOutputs
       if (await output.Promote().Run(ct).ConfigureAwait(false) is EffResult<FlowUnit>.Failure f)
         return f.Error;
     }
+
+    // Every output is written and passed: record the outcomes against what
+    // the stores now hold, and lift any invalid mark (ADR 0014).
+    if (CheckCache.Current is { } cache)
+    {
+      foreach (var output in outputs)
+        await output.RecordAsync(cache, ct).ConfigureAwait(false);
+    }
     return null;
   }
 
@@ -123,6 +132,12 @@ public abstract class StepOutput
 
   /// <summary>Discard a staged write; a no-op otherwise.</summary>
   internal abstract FlowIO<FlowUnit> Discard();
+
+  /// <summary>
+  /// Once every output is written and passed: record the checks' outcomes
+  /// against the stored fingerprint and lift the item's invalid mark (ADR 0014).
+  /// </summary>
+  internal abstract Task RecordAsync(CheckCache cache, CancellationToken ct);
 }
 
 internal sealed class StepOutput<T> : StepOutput
@@ -134,6 +149,8 @@ internal sealed class StepOutput<T> : StepOutput
   private readonly ItemRole _role;
   private T _value;
   private IStagedWrite<T>? _staged;
+  private ItemReport? _beforeWrite;
+  private ItemReport? _afterWrite;
 
   internal StepOutput(IItem<T> item, T value)
   {
@@ -151,6 +168,7 @@ internal sealed class StepOutput<T> : StepOutput
       return null;
     var report = _checked.EvaluateAt(CheckAt.BeforeWrite, _role, _value, out var evaluated);
     _value = evaluated;
+    _beforeWrite = report;
     return Failure(report, CheckAt.BeforeWrite);
   }
 
@@ -188,15 +206,21 @@ internal sealed class StepOutput<T> : StepOutput
     return stored.Bind<RuntimeError?>(value =>
     {
       var report = item.EvaluateAt(CheckAt.AfterWrite, _role, value, out _);
+      _afterWrite = report;
       var failure = Failure(report, CheckAt.AfterWrite);
-      if (
-        failure is null
-        || _staged is not null
-        || CheckRunScope.Current?.Recorder is not { } recorder
-      )
+      if (failure is null || _staged is not null)
         return FlowIO.Pure<RuntimeError?>(failure);
-      // The write can't be withheld: the data stays, marked invalid.
-      return recorder.MarkInvalid(item.Label, report).Map<RuntimeError?>(_ => failure);
+      // The write can't be withheld: the data stays, marked invalid, and
+      // readers refuse it until a step rewrites it and it passes.
+      CheckCache.Current?.MarkInvalid(
+        item.Label,
+        failure.CheckId,
+        failure.CheckLabel,
+        failure.Detail
+      );
+      return CheckRunScope.Current?.Recorder is { } recorder
+        ? recorder.MarkInvalid(item.Label, report).Map<RuntimeError?>(_ => failure)
+        : FlowIO.Pure<RuntimeError?>(failure);
     });
   }
 
@@ -204,7 +228,29 @@ internal sealed class StepOutput<T> : StepOutput
 
   internal override FlowIO<FlowUnit> Discard() => _staged?.Discard() ?? Done;
 
-  private RuntimeError? Failure(ItemReport report, CheckAt timing) =>
+  internal override async Task RecordAsync(CheckCache cache, CancellationToken ct)
+  {
+    if (cache.InvalidMark(_item.Label) is not null)
+      cache.ClearInvalid(_item.Label);
+    if (_checked is null)
+      return;
+    var fingerprint = await _checked.FingerprintAsync(ct).ConfigureAwait(false);
+    if (fingerprint is null)
+      return;
+    // A BeforeWrite pass speaks for the store only when the store holds
+    // exactly the value: an overwrite through a lossless format.
+    var traits = _checked.BindingTraits;
+    if (
+      _beforeWrite is { } before
+      && traits.WriteMode == WriteMode.Overwrite
+      && !traits.LossyRoundTrip
+    )
+      cache.Record(before, _checked.Checks, fingerprint);
+    if (_afterWrite is { } after)
+      cache.Record(after, _checked.Checks, fingerprint);
+  }
+
+  private RuntimeError.CheckFailed? Failure(ItemReport report, CheckAt timing) =>
     report.Errors.FirstOrDefault() is { } error
       ? new RuntimeError.CheckFailed(_item.Label, error.Id, error.Label, error.Detail ?? "", timing)
       : null;

@@ -200,26 +200,110 @@ public sealed class Item<T>
 
   /// <inheritdoc/>
   public FlowIO<ItemReport> RunChecksAt(CheckAt timings, int? sampleRows = null) =>
-    _storage
-      .Load()
-      .Bind(value =>
-        FlowIO.Lift(
-          () =>
-          {
-            var role = RoleWhen(writing: false);
-            var report = Checks.Evaluate(
-              Label,
-              value,
-              c => RunsAt(c, timings, role),
-              out _,
-              sampleRows
-            );
-            LogWarnings(report);
-            return report;
-          },
-          source: $"Item[{Label}].Checks"
-        )
+    RunStoredChecks(timings, CheckRunScope.Current?.Writes(Label) == true, sampleRows);
+
+  /// <inheritdoc/>
+  public FlowIO<ItemReport> RunStoredChecks(
+    CheckAt timings,
+    bool writtenByRun,
+    int? sampleRows = null
+  ) =>
+    FlowIO
+      .LiftAsync(
+        ct =>
+          LoadCheckedAsync(
+            timings,
+            RoleWhen(writtenByRun),
+            sampleRows,
+            needValue: false,
+            ct
+          ),
+        source: $"Item[{Label}].Checks"
+      )
+      .Bind(loaded =>
+        loaded is EffResult<(T, ItemReport)>.Success ok
+          ? FlowIO.Pure(ok.Value.Item2)
+          : FlowIO.Fail<ItemReport>(((EffResult<(T, ItemReport)>.Failure)loaded).Error)
       );
+
+  /// <summary>
+  /// Load what's stored and judge it with the checks that run at
+  /// <paramref name="timings"/> for an item in <paramref name="role"/>,
+  /// reusing cached passes (ADR 0014): with a <see cref="CheckCache.Current"/>,
+  /// a check whose pass was recorded against the stored fingerprint and its
+  /// current definition doesn't run, and nothing is loaded when no check
+  /// is left to run (unless <paramref name="needValue"/>). Outcomes judged on
+  /// every row are recorded; a sample's aren't.
+  /// </summary>
+  /// <returns>
+  /// The value the checks judged (<c>default</c> when nothing was loaded) and
+  /// the report, with reused checks reported Passed; or the load's failure.
+  /// </returns>
+  internal async Task<EffResult<(T Value, ItemReport Report)>> LoadCheckedAsync(
+    CheckAt timings,
+    ItemRole role,
+    int? sampleRows,
+    bool needValue,
+    CancellationToken ct
+  )
+  {
+    var selected = Checks.Where(c => RunsAt(c, timings, role)).ToArray();
+    var cache = Caching.CheckCache.Current;
+    var fingerprint =
+      cache is null || selected.Length == 0 ? null : await FingerprintAsync(ct).ConfigureAwait(false);
+    var reused = selected
+      .Where(c => cache?.CanReuse(Label, c.Id, c.DefinitionHash, fingerprint, c.Ttl) == true)
+      .ToHashSet();
+
+    if (selected.Length == reused.Count && !needValue)
+      return new EffResult<(T, ItemReport)>.Success((default!, Report(new ItemReport(Label, []))));
+
+    var load = await (needValue ? Load() : _storage.Load()).Run(ct).ConfigureAwait(false);
+    if (load is not EffResult<T>.Success loaded)
+      return new EffResult<(T, ItemReport)>.Failure(((EffResult<T>.Failure)load).Error);
+    if (selected.Length == reused.Count)
+      return new EffResult<(T, ItemReport)>.Success((loaded.Value, Report(new ItemReport(Label, []))));
+
+    var ran = Checks.Evaluate(
+      Label,
+      loaded.Value,
+      c => selected.Contains(c) && !reused.Contains(c),
+      out var evaluated,
+      sampleRows
+    );
+    LogWarnings(ran);
+    if (sampleRows is null)
+      cache?.Record(ran, Checks, fingerprint);
+    return new EffResult<(T, ItemReport)>.Success((evaluated, Report(ran)));
+
+    // Every selected check's result, in declaration order.
+    ItemReport Report(ItemReport ranReport) =>
+      new(
+        Label,
+        selected
+          .Select(c =>
+            reused.Contains(c)
+              ? new CheckResult(
+                c.Id,
+                c.Label,
+                c.Severity,
+                CheckOutcome.Passed,
+                null,
+                c.ConditionSource,
+                []
+              )
+              : ranReport.Results.First(r => r.Id == c.Id)
+          )
+          .ToArray()
+      );
+  }
+
+  /// <summary>The stored data's fingerprint; <c>null</c> when the storage has none or the probe fails.</summary>
+  internal async Task<string?> FingerprintAsync(CancellationToken ct) =>
+    TryGetFingerprint() is { } probe
+    && await probe.Run(ct).ConfigureAwait(false) is EffResult<string>.Success ok
+      ? ok.Value
+      : null;
 
   /// <inheritdoc/>
   public ItemReport SkipChecksAt(CheckAt timings, string detail)
