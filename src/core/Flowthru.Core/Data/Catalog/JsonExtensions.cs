@@ -36,6 +36,20 @@ public static class JsonExtensions
   )
     where TRow : notnull, IStructuredSerializable =>
     new(anchor.Label);
+
+  /// <summary>
+  /// Bind the item to a JSON file holding one <typeparamref name="T"/>:
+  /// <c>.Bind(b =&gt; b.Json().AtPath(…))</c>.
+  /// </summary>
+  public static JsonBinding<T> Json<T>(this BindingBuilder<T> builder)
+    where T : notnull, IStructuredSerializable => new();
+
+  /// <summary>
+  /// Bind the item to a JSON file holding an array of
+  /// <typeparamref name="TRow"/>: <c>.Bind(b =&gt; b.Json().AtPath(…))</c>.
+  /// </summary>
+  public static JsonArrayBinding<TRow> Json<TRow>(this BindingBuilder<IEnumerable<TRow>> builder)
+    where TRow : notnull, IStructuredSerializable => new();
 }
 
 /// <summary>Tier-1 builder for a singleton-JSON catalog item (single document or, via lift, directory).</summary>

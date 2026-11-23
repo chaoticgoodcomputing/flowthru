@@ -1,6 +1,8 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Storage;
 using Flowthru.Extensions.Csv.Tests.Fixtures;
 using Flowthru.Prelude;
+using Microsoft.Extensions.Configuration;
 
 namespace Flowthru.Extensions.Csv.Tests;
 
@@ -73,6 +75,78 @@ public class CsvBindingTests
       () => binding.CreateAdapter(BindingContext.Empty),
       Throws.InvalidOperationException.With.Message.Contain("AtPath")
     );
+  }
+
+  [Test]
+  public void NullValues_AreDescribedAsAConfigurationArray()
+  {
+    var binding = Item.Of<IEnumerable<FlatRow>>("Rows")
+      .Bind(b => b.Csv().AtPath("rows.csv").WithNullValues(["", "NA"]))
+      .Binding!;
+
+    Assert.That(binding.Values["NullValues:0"], Is.EqualTo(""));
+    Assert.That(binding.Values["NullValues:1"], Is.EqualTo("NA"));
+  }
+
+  [Test]
+  public void ConfiguredNullValues_ReachTheAdapter()
+  {
+    File.WriteAllText(
+      Path.Combine(_root, "_01_Raw", "rows.csv"),
+      "id,nullable_name,non_nullable_name,nullable_value\n1,NA,x,-\n"
+    );
+    var configuration = new ConfigurationBuilder()
+      .AddInMemoryCollection(
+        new Dictionary<string, string?>
+        {
+          ["Flowthru:Catalog:Rows:NullValues:0"] = "NA",
+          ["Flowthru:Catalog:Rows:NullValues:1"] = "-",
+        }
+      )
+      .Build();
+    var context = new BindingContext(configuration: configuration, dataRoot: _root);
+    var binding = Item.Of<IEnumerable<NullableRow>>("Rows")
+      .Bind(b => b.Csv().AtPath("_01_Raw/rows.csv"))
+      .Binding!;
+
+    var loaded = context
+      .Resolve("Rows", binding)
+      .CreateAdapter(context)
+      .Load()
+      .Run()
+      .GetAwaiter()
+      .GetResult();
+
+    var row = ((EffResult<IEnumerable<NullableRow>>.Success)loaded).Value.Single();
+    Assert.That(row.NullableName, Is.Null);
+    Assert.That(row.NullableValue, Is.Null);
+  }
+
+  [Test]
+  public void DirectoryOfCsv_ReadsEveryFileWithTheFileOptions()
+  {
+    File.WriteAllText(Path.Combine(_root, "_01_Raw", "a.csv"), "Id,Name,Value\n1,alpha,1.5\n");
+    File.WriteAllText(Path.Combine(_root, "_01_Raw", "b.csv"), "Id,Name,Value\n2,beta,2.5\n");
+    var context = new BindingContext(dataRoot: _root);
+    var binding = Item.Of<DirectoryOf<IEnumerable<FlatRow>>>("Parts")
+      .Bind(b => b.Directory(f => f.Csv().WithNullValues(["NA"])).AtPath("_01_Raw"))
+      .Binding!;
+
+    Assert.That(binding.Values["FilePattern"], Is.EqualTo("*.csv"));
+    Assert.That(binding.Values["NullValues:0"], Is.EqualTo("NA"));
+    var loaded = context
+      .Resolve("Parts", binding)
+      .CreateAdapter(context)
+      .Load()
+      .Run()
+      .GetAwaiter()
+      .GetResult();
+
+    var names = ((EffResult<DirectoryOf<IEnumerable<FlatRow>>>.Success)loaded)
+      .Value.Values.SelectMany(rows => rows)
+      .Select(r => r.Name)
+      .Order();
+    Assert.That(names, Is.EqualTo(new[] { "alpha", "beta" }));
   }
 
   [TestCase("")]

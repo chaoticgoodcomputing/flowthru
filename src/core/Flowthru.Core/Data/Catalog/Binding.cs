@@ -66,6 +66,69 @@ public static class BindingKeys
 }
 
 /// <summary>
+/// Encoding helpers for <see cref="IBinding{T}.Values"/>.
+/// </summary>
+/// <remarks>
+/// A list-valued option is stored the way .NET configuration stores an
+/// array: one entry per element, keyed <c>&lt;Key&gt;:0</c>,
+/// <c>&lt;Key&gt;:1</c>, … So a JSON array in <c>appsettings.json</c>
+/// (<c>"NullValues": ["", "NA"]</c>) or indexed environment variables
+/// (<c>Flowthru__Catalog__Rows__NullValues__0</c>) override it. A configured
+/// list replaces the code's list as a whole; configuration can't express an
+/// empty list.
+/// </remarks>
+public static class BindingValues
+{
+  /// <summary>The entries that describe <paramref name="list"/> under <paramref name="key"/>.</summary>
+  public static IEnumerable<KeyValuePair<string, string>> List(
+    string key,
+    IReadOnlyList<string> list
+  )
+  {
+    ArgumentNullException.ThrowIfNull(key);
+    ArgumentNullException.ThrowIfNull(list);
+    for (var i = 0; i < list.Count; i++)
+    {
+      yield return new KeyValuePair<string, string>(
+        $"{key}:{i.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
+        list[i]
+      );
+    }
+  }
+
+  /// <summary>
+  /// The list stored under <paramref name="key"/> in <paramref name="values"/>,
+  /// ordered by index; <c>null</c> when there is none.
+  /// </summary>
+  public static IReadOnlyList<string>? GetList(
+    IReadOnlyDictionary<string, string> values,
+    string key
+  )
+  {
+    ArgumentNullException.ThrowIfNull(values);
+    ArgumentNullException.ThrowIfNull(key);
+    var prefix = key + ":";
+    var entries = new List<(int Index, string Value)>();
+    foreach (var (k, v) in values)
+    {
+      if (
+        k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+        && int.TryParse(
+          k.AsSpan(prefix.Length),
+          System.Globalization.NumberStyles.None,
+          System.Globalization.CultureInfo.InvariantCulture,
+          out var index
+        )
+      )
+      {
+        entries.Add((index, v));
+      }
+    }
+    return entries.Count == 0 ? null : entries.OrderBy(e => e.Index).Select(e => e.Value).ToList();
+  }
+}
+
+/// <summary>
 /// The receiver of <see cref="ItemAnchor{T, TEnv}.Bind"/>'s delegate. Its
 /// members, and the extension members format packages add to it, return
 /// <see cref="IBinding{T}"/> descriptions.
