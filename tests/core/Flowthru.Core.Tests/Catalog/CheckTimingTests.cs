@@ -106,6 +106,45 @@ public class CheckTimingTests
   }
 
   [Test]
+  public void AnExplicitSetDisjointFromItsGroup_IsRejectedAtDeclaration()
+  {
+    // ADR 0013: an explicit set never widens. The two sets share no timing,
+    // so the check could run nowhere; it must not fall back to Auto.
+    var anchor = Item.Of<IEnumerable<Company>>("Companies");
+
+    var thrown = Assert.Throws<ArgumentException>(
+      () =>
+        anchor.CheckGroup(
+          at: CheckAt.PreFlightFull,
+          group: g =>
+            g.Check(
+              condition: r => r.RowCount().MustBeGreaterThan(0),
+              label: "should not be empty",
+              at: CheckAt.OnDemand
+            )
+        )
+    );
+    Assert.That(thrown!.Message, Does.Contain("should not be empty"));
+  }
+
+  [Test]
+  public void AnAutoGroup_KeepsAnExplicitSetInside()
+  {
+    var anchor = Item.Of<IEnumerable<Company>>("Companies")
+      .CheckGroup(
+        at: CheckAt.Auto,
+        group: g =>
+          g.Check(
+            condition: r => r.RowCount().MustBeGreaterThan(0),
+            label: "should not be empty",
+            at: CheckAt.OnDemand
+          )
+      );
+
+    Assert.That(anchor.Checks.Single().At, Is.EqualTo(CheckAt.OnDemand));
+  }
+
+  [Test]
   public void AGroupsChecks_AreValidatedAgainstTheItemsOtherChecks()
   {
     var anchor = Item.Of<Metrics>("Metrics")

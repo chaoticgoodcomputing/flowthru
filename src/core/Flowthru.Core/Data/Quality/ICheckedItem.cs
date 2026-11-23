@@ -40,6 +40,16 @@ public interface ICheckedItem
   FlowIO<ItemReport> RunChecksAt(CheckAt timings, int? sampleRows = null) => RunChecks();
 
   /// <summary>
+  /// <see cref="RunChecksAt"/> for an item whose role in the run is given:
+  /// <paramref name="writtenByRun"/> when a step of the flow writes it. With
+  /// a <see cref="Caching.CheckCache.Current"/>, a check whose pass was
+  /// recorded against the stored fingerprint isn't re-run (ADR 0014). Used
+  /// for a cached step's outputs and by <c>flowthru check</c>.
+  /// </summary>
+  FlowIO<ItemReport> RunStoredChecks(CheckAt timings, bool writtenByRun, int? sampleRows = null) =>
+    RunChecksAt(timings, sampleRows);
+
+  /// <summary>
   /// <see cref="SkipChecks"/>, for only the checks that run at one of
   /// <paramref name="timings"/>.
   /// </summary>

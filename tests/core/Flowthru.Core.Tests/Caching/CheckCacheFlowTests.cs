@@ -1,0 +1,375 @@
+using Flowthru.Caching;
+using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
+using Flowthru.Data.Schema;
+using Flowthru.Data.Storage;
+using Flowthru.Flow;
+using Flowthru.Hosting;
+using Flowthru.Prelude;
+using Flowthru.Validation.Runtime;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Flowthru.Core.Tests.Caching;
+
+/// <summary>
+/// ADR 0014 through the host: check outcomes cached per item fingerprint
+/// spare re-checking unchanged data, a check added to a cached item runs
+/// alone, and an item whose stored data failed an unstaged <c>AfterWrite</c>
+/// check is refused by readers until it's rewritten and passes (ADR 0013).
+/// </summary>
+[TestFixture]
+[Category("Caching")]
+[NonParallelizable]
+public class CheckCacheFlowTests
+{
+  public sealed record Company(string Id, decimal Rating) : IStructuredSerializable;
+
+  private static readonly Company[] Good = [new("C1", 0.5m), new("C2", 0.25m)];
+
+  private string _dir = null!;
+  private string _cachePath = null!;
+
+  // Conditions count their evaluations, so a test can tell a reused pass
+  // from a re-run.
+  private static int _ratingChecks;
+  private static int _idChecks;
+
+  private static bool CountRating(Company c)
+  {
+    Interlocked.Increment(ref _ratingChecks);
+    return c.Rating >= 0m;
+  }
+
+  private static bool CountId(Company c)
+  {
+    Interlocked.Increment(ref _idChecks);
+    return c.Id.Length > 0;
+  }
+
+  [SetUp]
+  public void SetUp()
+  {
+    _dir = Path.Combine(Path.GetTempPath(), $"flowthru-check-cache-{Guid.NewGuid():N}");
+    Directory.CreateDirectory(_dir);
+    _cachePath = Path.Combine(_dir, "cache.json");
+    _ratingChecks = 0;
+    _idChecks = 0;
+    _copies = 0;
+  }
+
+  [TearDown]
+  public void TearDown()
+  {
+    try
+    {
+      Directory.Delete(_dir, recursive: true);
+    }
+    catch (IOException) { }
+  }
+
+  private string PathOf(string name) => Path.Combine(_dir, name);
+
+  private static void WriteJson(string path, IEnumerable<Company> rows) =>
+    File.WriteAllText(
+      path,
+      "[" + string.Join(",", rows.Select(r => $"{{\"Id\":\"{r.Id}\",\"Rating\":{r.Rating}}}")) + "]"
+    );
+
+  private async Task<FlowResult> RunAsync<TCatalog>(
+    Func<TCatalog> catalog,
+    Func<TCatalog, BuiltFlow> flow,
+    FlowSliceStrategy? slice = null
+  )
+    where TCatalog : CatalogAbstract
+  {
+    var services = new ServiceCollection();
+    services.AddFlowthru(b =>
+    {
+      b.RegisterCatalog(_ => catalog());
+      b.RegisterFlow<TCatalog>("main", flow);
+      b.UseCacheStorage(_ =>
+        ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", _cachePath)
+      );
+    });
+    using var sp = services.BuildServiceProvider();
+    var service = sp.GetRequiredService<IFlowthruService>();
+    return slice is null ? await service.RunAsync() : await service.RunAsync(slice);
+  }
+
+  // ── An unchanged input isn't re-checked ─────────────────────────────────
+
+  public sealed class InputCatalog(string input, string output) : CatalogAbstract
+  {
+    public IItem<IEnumerable<Company>> Companies =>
+      Declare(
+        Item.Of<IEnumerable<Company>>("Companies")
+          // Auto on an input: PreFlightSample + BeforeRead.
+          .CheckEach(condition: c => CountRating(c), label: "rating should not be negative")
+          .Bind(b => b.Json().AtPath(input))
+      );
+
+    public IItem<IEnumerable<Company>> Copy =>
+      Declare(Item.Of<IEnumerable<Company>>("Copy").Bind(b => b.Json().AtPath(output)));
+  }
+
+  private Task<FlowResult> RunInputFlow() =>
+    RunAsync(
+      () => new InputCatalog(PathOf("companies.json"), PathOf("copy.json")),
+      c =>
+        FlowBuilder.CreateFlow(
+          "main",
+          // Uncacheable, so the step reads its input on every run.
+          p =>
+            p.AddStep("copy", (IEnumerable<Company> r) => r, c.Companies, c.Copy, codeVersion: null)
+        )
+    );
+
+  [Test]
+  public async Task AnUnchangedInput_IsNotReChecked_UntilItsFingerprintChanges()
+  {
+    WriteJson(PathOf("companies.json"), Good);
+
+    var first = await RunInputFlow();
+    Assert.That(first.IsSuccess, Is.True, first.FirstFailure?.Error.Message);
+    Assert.That(_ratingChecks, Is.GreaterThan(0));
+
+    _ratingChecks = 0;
+    var second = await RunInputFlow();
+    Assert.That(second.IsSuccess, Is.True, second.FirstFailure?.Error.Message);
+    Assert.That(
+      _ratingChecks,
+      Is.EqualTo(0),
+      "the pass recorded against the fingerprint is reused"
+    );
+
+    Thread.Sleep(50);
+    WriteJson(PathOf("companies.json"), [.. Good, new Company("C3", 0.125m)]);
+    var third = await RunInputFlow();
+    Assert.That(third.IsSuccess, Is.True, third.FirstFailure?.Error.Message);
+    Assert.That(_ratingChecks, Is.GreaterThan(0), "a new fingerprint re-runs the check");
+  }
+
+  // ── A check added to a cached item runs alone ───────────────────────────
+
+  public sealed class OutputCatalog(string input, string output, bool withIdCheck) : CatalogAbstract
+  {
+    public IItem<IEnumerable<Company>> Companies =>
+      Declare(Item.Of<IEnumerable<Company>>("Companies").Bind(b => b.Json().AtPath(input)));
+
+    public IItem<IEnumerable<Company>> Copy =>
+      Declare(
+        withIdCheck
+          ? Item.Of<IEnumerable<Company>>("Copy")
+            .CheckEach(condition: c => CountRating(c), label: "rating should not be negative")
+            .CheckEach(condition: c => CountId(c), label: "ids should not be blank")
+            .Bind(b => b.Json().AtPath(output))
+          : Item.Of<IEnumerable<Company>>("Copy")
+            .CheckEach(condition: c => CountRating(c), label: "rating should not be negative")
+            .Bind(b => b.Json().AtPath(output))
+      );
+  }
+
+  private int _copies;
+
+  private Task<FlowResult> RunOutputFlow(bool withIdCheck) =>
+    RunAsync(
+      () => new OutputCatalog(PathOf("companies.json"), PathOf("copy.json"), withIdCheck),
+      c =>
+        FlowBuilder.CreateFlow(
+          "main",
+          p =>
+            p.AddStep(
+              "copy",
+              (IEnumerable<Company> r) =>
+              {
+                _copies++;
+                return r;
+              },
+              c.Companies,
+              c.Copy,
+              codeVersion: "copy-v1"
+            )
+        )
+    );
+
+  [Test]
+  public async Task ACheckAddedToACachedOutput_RunsAlone_AgainstTheCachedData()
+  {
+    WriteJson(PathOf("companies.json"), Good);
+    var first = await RunOutputFlow(withIdCheck: false);
+    Assert.That(first.IsSuccess, Is.True, first.FirstFailure?.Error.Message);
+    Assert.That(_copies, Is.EqualTo(1));
+
+    _ratingChecks = 0;
+    var second = await RunOutputFlow(withIdCheck: true);
+    Assert.That(second.IsSuccess, Is.True, second.FirstFailure?.Error.Message);
+    Assert.That(_copies, Is.EqualTo(1), "the step stays cached");
+    Assert.That(
+      second.StepResults.OfType<StepResult.Succeeded>().Single().Reason,
+      Is.EqualTo("cached")
+    );
+    Assert.That(_idChecks, Is.EqualTo(Good.Length), "the new check judged the cached rows");
+    Assert.That(_ratingChecks, Is.EqualTo(0), "the check that already passed is reused");
+
+    _idChecks = 0;
+    var third = await RunOutputFlow(withIdCheck: true);
+    Assert.That(third.IsSuccess, Is.True, third.FirstFailure?.Error.Message);
+    Assert.That(_idChecks, Is.EqualTo(0));
+    Assert.That(_ratingChecks, Is.EqualTo(0));
+  }
+
+  [Test]
+  public async Task ACheckAddedToACachedOutput_ThatFails_ReRunsTheProducingStep()
+  {
+    WriteJson(PathOf("companies.json"), [new Company("", 0.5m)]);
+    var first = await RunOutputFlow(withIdCheck: false);
+    Assert.That(first.IsSuccess, Is.True, first.FirstFailure?.Error.Message);
+
+    var second = await RunOutputFlow(withIdCheck: true);
+
+    Assert.That(
+      _copies,
+      Is.EqualTo(2),
+      "the cached output fails the new check, so the step re-runs"
+    );
+    var failed = second.StepResults.OfType<StepResult.Failed>().Single();
+    var cause = (RuntimeError.CheckFailed)((RuntimeError.StepFailed)failed.Error).Cause;
+    Assert.That(cause.CheckId, Is.EqualTo("ids-should-not-be-blank"));
+  }
+
+  // ── An invalid item is refused until it's rewritten and passes ──────────
+
+  public sealed class InvalidCatalog(
+    string input,
+    FingerprintedStore<IEnumerable<Company>> mid,
+    string output
+  ) : CatalogAbstract
+  {
+    public IItem<IEnumerable<Company>> Companies =>
+      Declare(Item.Of<IEnumerable<Company>>("Companies").Bind(b => b.Json().AtPath(input)));
+
+    public IItem<IEnumerable<Company>> Mid =>
+      Declare(
+        Item.Of<IEnumerable<Company>>("Mid")
+          .CheckEach(
+            condition: c => c.Rating >= 0m,
+            label: "rating should not be negative",
+            at: CheckAt.AfterWrite
+          )
+          .Bind(_ => mid.Binding())
+      );
+
+    public IItem<IEnumerable<Company>> Out =>
+      Declare(Item.Of<IEnumerable<Company>>("Out").Bind(b => b.Json().AtPath(output)));
+  }
+
+  [Test]
+  public async Task AnItemThatFailedAnUnstagedAfterWriteCheck_IsRefusedByReaders_UntilRewrittenAndPassing()
+  {
+    var mid = new FingerprintedStore<IEnumerable<Company>>();
+    var consumed = 0;
+    Task<FlowResult> Run(FlowSliceStrategy? slice = null) =>
+      RunAsync(
+        () => new InvalidCatalog(PathOf("companies.json"), mid, PathOf("out.json")),
+        c =>
+          FlowBuilder.CreateFlow(
+            "main",
+            p =>
+              p.AddStep(
+                  "produce",
+                  (IEnumerable<Company> r) => r,
+                  c.Companies,
+                  c.Mid,
+                  codeVersion: null
+                )
+                .AddStep(
+                  "consume",
+                  (IEnumerable<Company> r) =>
+                  {
+                    consumed++;
+                    return r;
+                  },
+                  c.Mid,
+                  c.Out,
+                  codeVersion: null
+                )
+          ),
+        slice
+      );
+    var onlyConsume = new FlowSliceStrategy.Only(new HashSet<string> { "consume" });
+
+    WriteJson(PathOf("companies.json"), [new Company("C1", -1m)]);
+    var bad = await Run();
+    var badCause = (RuntimeError.CheckFailed)
+      ((RuntimeError.StepFailed)bad.StepResults.OfType<StepResult.Failed>().Single().Error).Cause;
+    Assert.That(badCause.Timing, Is.EqualTo(CheckAt.AfterWrite));
+    Assert.That(mid.Has, Is.True, "the data stays in the store for inspection");
+
+    var refused = await Run(onlyConsume);
+    var refusal = refused.StepResults.OfType<StepResult.Failed>().Single();
+    Assert.That(refusal.StepLabel, Is.EqualTo("consume"));
+    var refusalCause = (RuntimeError.CheckFailed)((RuntimeError.StepFailed)refusal.Error).Cause;
+    Assert.That(refusalCause.ItemLabel, Is.EqualTo("Mid"));
+    Assert.That(refusalCause.Detail, Does.Contain("invalid"));
+    Assert.That(consumed, Is.EqualTo(0));
+
+    WriteJson(PathOf("companies.json"), Good);
+    var fixedRun = await Run();
+    Assert.That(fixedRun.IsSuccess, Is.True, fixedRun.FirstFailure?.Error.Message);
+
+    var accepted = await Run(onlyConsume);
+    Assert.That(accepted.IsSuccess, Is.True, accepted.FirstFailure?.Error.Message);
+    Assert.That(consumed, Is.EqualTo(2));
+  }
+
+  /// <summary>
+  /// An in-process store that doesn't stage writes and reports a fingerprint
+  /// that changes on every save.
+  /// </summary>
+  public sealed class FingerprintedStore<T> : IStorageAdapter<T>, ISupportsFingerprint
+    where T : notnull
+  {
+    private T? _stored;
+    private int _version;
+
+    public bool Has { get; private set; }
+
+    public IBinding<T> Binding() => new Described(this);
+
+    public StorageTraits Traits { get; } = new();
+
+    public FlowIO<T> Load() =>
+      FlowIO.Lift(() => Has ? _stored! : throw new InvalidOperationException("empty"));
+
+    public FlowIO<FlowUnit> Save(T data) =>
+      FlowIO.Lift(() =>
+      {
+        _stored = data is IEnumerable<Company> rows ? (T)(object)rows.ToArray() : data;
+        Has = true;
+        _version++;
+        return FlowUnit.Default;
+      });
+
+    public FlowIO<string> Fingerprint() => FlowIO.Pure($"v{_version}");
+
+    public FlowIO<bool> Exists() => FlowIO.Pure(Has);
+
+    public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+      FlowIO.Pure(ValidationResult.Success());
+
+    public FlowIO<ValidationResult> InspectDeep() => FlowIO.Pure(ValidationResult.Success());
+
+    public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
+
+    private sealed record Described(FingerprintedStore<T> Store) : IBinding<T>
+    {
+      public string Format => "test";
+
+      public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+
+      public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
+
+      public IStorageAdapter<T> CreateAdapter(BindingContext context) => Store;
+    }
+  }
+}
