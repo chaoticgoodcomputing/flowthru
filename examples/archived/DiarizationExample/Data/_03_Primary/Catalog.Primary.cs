@@ -11,11 +11,9 @@ public partial class Catalog
   /// audio hasn't changed.
   /// </summary>
   public IItem<IEnumerable<TranscriptSegmentSchema>> Transcripts =>
-    CreateItem(() =>
-      ItemFactory.Enumerable.Parquet<TranscriptSegmentSchema>(
-        label: "Transcripts",
-        filePath: $"{_basePath}/_03_Primary/transcripts.parquet"
-      )
+    Declare(
+      Item.Of<IEnumerable<TranscriptSegmentSchema>>("Transcripts")
+        .Bind(b => b.Parquet().AtPath("_03_Primary/transcripts.parquet"))
     );
 
   /// <summary>
@@ -24,10 +22,8 @@ public partial class Catalog
   /// cross-clip speaker identity is out of scope for this example.
   /// </summary>
   public IItem<IEnumerable<DiarizationSegmentSchema>> DiarizationTurns =>
-    CreateItem(() =>
-      ItemFactory.Enumerable.Parquet<DiarizationSegmentSchema>(
-        label: "DiarizationTurns",
-        filePath: $"{_basePath}/_03_Primary/diarization.parquet"
-      )
+    Declare(
+      Item.Of<IEnumerable<DiarizationSegmentSchema>>("DiarizationTurns")
+        .Bind(b => b.Parquet().AtPath("_03_Primary/diarization.parquet"))
     );
 }

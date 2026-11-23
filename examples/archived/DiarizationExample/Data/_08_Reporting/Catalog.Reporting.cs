@@ -8,11 +8,12 @@ public partial class Catalog
   /// Rendered transcripts (one Markdown file per clip) suitable for review.
   /// </summary>
   public IItem<DirectoryOf<byte[]>> RenderedTranscripts =>
-    CreateItem(() =>
-      ItemFactory.Enumerable.BinaryDirectory(
-        label: "RenderedTranscripts",
-        directoryPath: $"{_basePath}/_08_Reporting/transcripts",
-        filePattern: "*.md"
-      )
+    Declare(
+      Item.Of<DirectoryOf<byte[]>>("RenderedTranscripts")
+        .Bind(b =>
+          b.Directory(f => f.Binary())
+            .AtPath("_08_Reporting/transcripts")
+            .WithFilePattern("*.md")
+        )
     );
 }

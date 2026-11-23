@@ -11,10 +11,8 @@ public partial class Catalog
   /// "speaker-attributed transcript" output.
   /// </summary>
   public IItem<IEnumerable<AttributedSegmentSchema>> AttributedTranscript =>
-    CreateItem(() =>
-      ItemFactory.Enumerable.Parquet<AttributedSegmentSchema>(
-        label: "AttributedTranscript",
-        filePath: $"{_basePath}/_04_Feature/attributed_transcript.parquet"
-      )
+    Declare(
+      Item.Of<IEnumerable<AttributedSegmentSchema>>("AttributedTranscript")
+        .Bind(b => b.Parquet().AtPath("_04_Feature/attributed_transcript.parquet"))
     );
 }
