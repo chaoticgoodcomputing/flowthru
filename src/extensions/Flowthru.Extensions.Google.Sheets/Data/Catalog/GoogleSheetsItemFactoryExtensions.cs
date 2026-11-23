@@ -74,4 +74,24 @@ public static class GoogleSheetsItemFactoryExtensions
       label,
       new GoogleSheetsStorageAdapter<TRow>(spreadsheetId, tableName, gateway, saveFunc)
     );
+
+  /// <summary>
+  /// Bind the item to a Google Sheets table:
+  /// <c>.Bind(b =&gt; b.Using&lt;ISheetsGateway&gt;().GoogleSheets(spreadsheetId, tableName))</c>.
+  /// The gateway registered with <c>builder.AddGoogleSheets(…)</c> is
+  /// resolved when the item binds, so the catalog takes no constructor
+  /// arguments.
+  /// </summary>
+  /// <param name="service">The gateway step, <c>b.Using&lt;ISheetsGateway&gt;()</c>.</param>
+  /// <param name="spreadsheetId">The id of the spreadsheet the table lives in.</param>
+  /// <param name="tableName">
+  /// The native table name. Flowthru creates the table under this name on
+  /// first write if it is absent.
+  /// </param>
+  public static GoogleSheetsBinding<TRow> GoogleSheets<TRow>(
+    this ServiceBinding<IEnumerable<TRow>, ISheetsGateway> service,
+    string spreadsheetId,
+    string tableName
+  )
+    where TRow : notnull, IFlatSchema => new(spreadsheetId, tableName);
 }

@@ -25,6 +25,18 @@ public static class NpgsqlTableExtensions
     where TRow : class
     where TContext : DbContext =>
     new(anchor.Label);
+
+  /// <summary>
+  /// Bind the item to a PostgreSQL table with native bulk-transfer
+  /// capability: <c>.Bind(b =&gt; b.Using&lt;TContext&gt;().NpgsqlTable())</c>.
+  /// The context factory is resolved from DI when the item binds, and must
+  /// use the Npgsql provider.
+  /// </summary>
+  public static NpgsqlTableBinding<TRow, TContext> NpgsqlTable<TRow, TContext>(
+    this ServiceBinding<IEnumerable<TRow>, TContext> service
+  )
+    where TRow : class
+    where TContext : DbContext => new();
 }
 
 /// <summary>
