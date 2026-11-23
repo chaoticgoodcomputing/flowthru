@@ -5,7 +5,7 @@
 
 | Rule ID | Category            | Severity | Notes                                                              |
 | ------- | ------------------- | -------- | ------------------------------------------------------------------ |
-| FT0001  | Flowthru.Algebra    | Warning  | Switch over closed sum is missing case                             |
+| FT0001  | Flowthru.Algebra    | Error    | Switch over closed sum is missing case                             |
 | FT1001  | Flowthru.Schema     | Error    | FlowthruSchema type must be partial                                |
 | FT1002  | Flowthru.Schema     | Warning  | Conflicting manual schema interface                                |
 | FT1003  | Flowthru.Schema     | Error    | FlowthruColumn property has invalid backing type                   |
@@ -35,3 +35,9 @@
 | FT5001  | Flowthru.FUnit      | Warning  | FUnit context registered no fixtures                               |
 | FT5002  | Flowthru.FUnit      | Warning  | Core code attempts throw inside of method with IO/Eff return value |
 | FT5003  | Flowthru.Security   | Warning  | SecretText.Reveal() used in a log / interpolation / format position |
+
+### New Suppressors
+
+| Suppression ID | Suppresses | Notes                                                                       |
+| -------------- | ---------- | --------------------------------------------------------------------------- |
+| FTS0001        | CS8509     | Switch over a closed sum (private constructor) handles every case; see FT0001 |
