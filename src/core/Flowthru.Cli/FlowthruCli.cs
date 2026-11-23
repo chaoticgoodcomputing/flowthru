@@ -44,8 +44,10 @@ public static class FlowthruCli
     CancellationToken cancellationToken = default
   )
   {
-    if (args is null) throw new ArgumentNullException(nameof(args));
-    if (configureServices is null) throw new ArgumentNullException(nameof(configureServices));
+    if (args is null)
+      throw new ArgumentNullException(nameof(args));
+    if (configureServices is null)
+      throw new ArgumentNullException(nameof(configureServices));
 
     CliArguments parsed;
     try
@@ -69,22 +71,34 @@ public static class FlowthruCli
     configureServices(services);
 
     await using var provider = services.BuildServiceProvider();
-    var flowthru = provider.GetService<IFlowthruService>()
+    var flowthru =
+      provider.GetService<IFlowthruService>()
       ?? throw new InvalidOperationException(
         "IFlowthruService is not registered. "
-        + "Call services.AddFlowthru(b => …) inside the configureServices callback."
+          + "Call services.AddFlowthru(b => …) inside the configureServices callback."
       );
 
     if (parsed.ListCatalog)
     {
       var environment = parsed.Environment ?? FlowthruEnvironment.Resolve(args);
-      await Console.Out
-        .WriteLineAsync($"Check timings in environment '{environment}':")
+      await Console
+        .Out.WriteLineAsync($"Check timings in environment '{environment}':")
         .ConfigureAwait(false);
-      await Console.Out
-        .WriteAsync(Flowthru.Data.Quality.CheckMatrix.Render(flowthru.ResolveCheckTimings()))
+      await Console
+        .Out.WriteAsync(Flowthru.Data.Quality.CheckMatrix.Render(flowthru.ResolveCheckTimings()))
         .ConfigureAwait(false);
       return 0;
+    }
+
+    if (parsed.RunChecks)
+    {
+      return await RunChecksAsync(
+          flowthru,
+          parsed,
+          parsed.Environment ?? FlowthruEnvironment.Resolve(args),
+          cancellationToken
+        )
+        .ConfigureAwait(false);
     }
 
     if (parsed.ListFlows)
@@ -114,13 +128,81 @@ public static class FlowthruCli
     var defaults = provider.GetService<IOptions<ExecutionDefaults>>()?.Value;
     var options = defaults is null
       ? parsed.Options
-      : parsed.Options with { Parallelism = defaults.Parallelism };
+      : parsed.Options with
+      {
+        Parallelism = defaults.Parallelism,
+      };
 
     var result = parsed.Slice is not null
       ? await flowthru.RunAsync(parsed.Slice, options, cancellationToken).ConfigureAwait(false)
       : await flowthru.RunAsync(parsed.FlowLabel, options, cancellationToken).ConfigureAwait(false);
 
     return await RenderResult(result).ConfigureAwait(false);
+  }
+
+  /// <summary>
+  /// <c>flowthru check</c> (ADR 0014): evaluate the <c>OnDemand</c> checks,
+  /// print each outcome, and exit <c>1</c> when an Error check failed, <c>2</c>
+  /// when <c>--item</c> names an item no flow uses, <c>0</c> otherwise.
+  /// </summary>
+  private static async Task<int> RunChecksAsync(
+    IFlowthruService flowthru,
+    CliArguments parsed,
+    string environment,
+    CancellationToken cancellationToken
+  )
+  {
+    var report = await flowthru
+      .CheckAsync(parsed.CheckItems, parsed.ForceChecks, cancellationToken)
+      .ConfigureAwait(false);
+    if (report.UnknownItems.Count > 0)
+    {
+      await Console
+        .Error.WriteLineAsync(
+          $"No registered flow uses item(s): {string.Join(", ", report.UnknownItems)}."
+        )
+        .ConfigureAwait(false);
+      return 2;
+    }
+
+    await Console
+      .Out.WriteLineAsync($"On-demand checks in environment '{environment}':")
+      .ConfigureAwait(false);
+    var reports = report
+      .Resources.Select(r => new Flowthru.Data.Quality.ItemReport(
+        r.Resource.DisplayName,
+        r.Results
+      ))
+      .Concat(report.Items);
+    var any = false;
+    foreach (var item in reports)
+    {
+      foreach (var result in item.Results)
+      {
+        any = true;
+        var line = result.Outcome switch
+        {
+          Flowthru.Data.Quality.CheckOutcome.Passed => $"✓ {item.ItemLabel}: {result.Label}",
+          Flowthru.Data.Quality.CheckOutcome.Skipped =>
+            $"– {item.ItemLabel}: {result.Label} ({result.Detail})",
+          _ when result.Severity == Flowthru.Data.Quality.CheckSeverity.Error =>
+            $"✗ {item.ItemLabel}: {result.Label} ({result.Detail})",
+          _ => $"⚠ {item.ItemLabel}: {result.Label} ({result.Detail})",
+        };
+        var writer =
+          result.Failed && result.Severity == Flowthru.Data.Quality.CheckSeverity.Error
+            ? Console.Error
+            : Console.Out;
+        await writer.WriteLineAsync(line).ConfigureAwait(false);
+      }
+    }
+    if (!any)
+    {
+      await Console
+        .Out.WriteLineAsync("No check runs on demand (declare one with at: CheckAt.OnDemand).")
+        .ConfigureAwait(false);
+    }
+    return report.HasErrors ? 1 : 0;
   }
 
   private static async Task<int> RenderResult(FlowResult result)
@@ -133,14 +215,14 @@ public static class FlowthruCli
           await Console.Out.WriteLineAsync($"✓ {s.StepLabel}").ConfigureAwait(false);
           break;
         case StepResult.Skipped sk:
-          await Console.Out
-            .WriteLineAsync($"- {sk.StepLabel} (skipped: {sk.Reason})")
+          await Console
+            .Out.WriteLineAsync($"- {sk.StepLabel} (skipped: {sk.Reason})")
             .ConfigureAwait(false);
           break;
         case StepResult.Failed f:
           var report = RuntimeErrorClassifier.Classify(f.Error);
-          await Console.Error
-            .WriteLineAsync($"✗ {f.StepLabel}: {ConsoleErrorFormatter.Format(report)}")
+          await Console
+            .Error.WriteLineAsync($"✗ {f.StepLabel}: {ConsoleErrorFormatter.Format(report)}")
             .ConfigureAwait(false);
           break;
       }
