@@ -45,6 +45,40 @@ public static class EFCoreExtensions
     where TRow : class
     where TContext : DbContext =>
     new(anchor.Label);
+
+  /// <summary>
+  /// Bind the item to a single-row EF Core table:
+  /// <c>.Bind(b =&gt; b.Using&lt;TContext&gt;().EFCoreEntity())</c>. The
+  /// context factory is resolved from DI when the item binds.
+  /// </summary>
+  public static EFCoreEntityBinding<T, TContext> EFCoreEntity<T, TContext>(
+    this ServiceBinding<T, TContext> service
+  )
+    where T : class
+    where TContext : DbContext => new();
+
+  /// <summary>
+  /// Bind the item to a multi-row EF Core table, read eagerly:
+  /// <c>.Bind(b =&gt; b.Using&lt;TContext&gt;().EFCoreTable())</c>. The
+  /// context factory is resolved from DI when the item binds.
+  /// </summary>
+  public static EFCoreTableBinding<TRow, TContext> EFCoreTable<TRow, TContext>(
+    this ServiceBinding<IEnumerable<TRow>, TContext> service
+  )
+    where TRow : class
+    where TContext : DbContext => new();
+
+  /// <summary>
+  /// Bind the item to a multi-row EF Core table, read lazily through a
+  /// <see cref="DbQuery{T}"/> handle:
+  /// <c>.Bind(b =&gt; b.Using&lt;TContext&gt;().EFCoreQuery())</c>. The
+  /// context factory is resolved from DI when the item binds.
+  /// </summary>
+  public static EFCoreQueryBinding<TRow, TContext> EFCoreQuery<TRow, TContext>(
+    this ServiceBinding<IEnumerable<TRow>, TContext> service
+  )
+    where TRow : class
+    where TContext : DbContext => new();
 }
 
 /// <summary>Tier-1 builder for a single-row EF Core entity catalog item.</summary>
