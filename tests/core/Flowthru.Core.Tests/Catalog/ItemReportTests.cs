@@ -154,4 +154,31 @@ public class ItemReportTests
 
     Assert.That(enumerations, Is.EqualTo(1));
   }
+
+  [Test]
+  public void EveryCheck_IsFedFromOnePassOverTheRows()
+  {
+    var seen = new List<string>();
+    var anchor = Item.Of<IEnumerable<Company>>("Companies")
+      .CheckEach(
+        condition: c =>
+        {
+          seen.Add($"a:{c.Id}");
+          return true;
+        },
+        label: "first should hold"
+      )
+      .CheckEach(
+        condition: c =>
+        {
+          seen.Add($"b:{c.Id}");
+          return true;
+        },
+        label: "second should hold"
+      );
+
+    anchor.Checks.EvaluateRows("Companies", [new Company("C1", 1m), new Company("C2", 1m)]);
+
+    Assert.That(seen, Is.EqualTo(new[] { "a:C1", "b:C1", "a:C2", "b:C2" }));
+  }
 }
