@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
+using Flowthru.Data.Storage.EFCore;
 using Flowthru.Extensions.EFCore.Tests.Fixtures;
 using Flowthru.Flow;
 using Flowthru.Hosting;

@@ -1,9 +1,10 @@
+using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Validation.Runtime;
 using Microsoft.EntityFrameworkCore;
 
-namespace Flowthru.Data.Catalog;
+namespace Flowthru.Data.Storage.EFCore;
 
 /// <summary>
 /// The checks EF Core bindings contribute (ADR 0012): resource checks on the
