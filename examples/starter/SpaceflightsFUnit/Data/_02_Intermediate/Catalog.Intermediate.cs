@@ -51,8 +51,7 @@ public partial class Catalog
       .Check(condition: r => r.DuplicateValues(s => s.Id).MustBe(0), label: "ids should be unique")
       .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_shuttles.parquet")));
 
-#if FUNIT_ENABLED && FLOWTHRU_PROTOTYPE_ILLUSTRATION
-  // FUnit item tests: ticket 16.
+#if FUNIT_ENABLED
   // Production writes this item as Parquet; the fixtures are JSON. JSON is
   // hand-editable and, unlike CSV, keeps null distinct from "" and keeps
   // numeric types, so it's the recommended default fixture format.
@@ -79,7 +78,7 @@ public partial class Catalog
     // A required property missing from a JSON row is a built-in deserialization
     // failure, so the declared checks are skipped.
     [JsonFixture("Fixtures/preprocessed_companies_missing_rating.json")]
-    [Fails(label: BuiltinChecks.Deserializes)]
+    [Fails(label: BuiltinChecks.EveryRowShouldDeserialize)]
     public void MissingRequiredField_FailsDeserialization() { }
   }
 #endif

@@ -2,11 +2,12 @@
 
 > **Partly real.** The example builds and runs. Bindings (`Declare`, `Bind`, `UseDataRoot`) and
 > row, value and dataset checks (`CheckEach`, `Check`, `DuplicateValues(…).MustBe(0)`) are real
-> code; declared checks on inputs run at `--validation-depth deep`. Surface that later tickets add
-> sits behind `#if FLOWTHRU_PROTOTYPE_ILLUSTRATION`, which no build defines: check timings
-> (`at:`, `CheckAt`, `.Checks(at:, group:)`),
-> `.Constrain` on the item anchor, FUnit item tests (`FUnitItemTests`, fixtures, `[Fails]`), and
-> configuration bindings (`b.FromConfiguration()`). Until a configuration binding exists, the
+> code; declared checks on inputs run at `--validation-depth deep`. FUnit item tests
+> (`FUnitItemTests`, `[CsvFixture]`/`[JsonFixture]`, `[Fails]`) are real and run under
+> `dotnet test`; their build-time analyzers (unknown label, untested check, format vs schema) are
+> not built yet. Surface that later tickets add sits behind `#if FLOWTHRU_PROTOTYPE_ILLUSTRATION`,
+> which no build defines: check timings (`at:`, `CheckAt`, `.Checks(at:, group:)`),
+> `.Constrain` on the item anchor, and configuration bindings (`b.FromConfiguration()`). Until a configuration binding exists, the
 > real `Catalog` binds its options records with the configuration item builder and takes
 > `IConfiguration` from DI.
 
@@ -93,7 +94,7 @@ session scratchpad.
 | **Streaming** | Items aren't streaming-specific: streaming is a binding capability (`.AsStream()` over `ISupportsStreamingView`; `ISupportsStreamingSink` for writes), so it can differ per environment. Whether a *check* can run on a stream is a property of the check: `CheckEach` is row-local, and every dataset check in the builder vocabulary is a fold. Dataset checks stay limited to that vocabulary, with no escape hatch that needs the whole collection in memory. If one is ever added, pre-flight rejects streamed transfers of items that use it. |
 | **Check cache, TTL, CLI** | Check results are cached inside their item's cache entry. A check re-runs only when its definition changes, the item's fingerprint changes, or its optional `ttl:` expires. A check added to a cached item runs alone. `flowthru check --env <name>` evaluates checks against stored data (the `OnDemand` timing), honoring the cache. Scheduling is left to cron or CI. |
 | **Out of scope: relationships** | Cross-item checks (referential integrity) are out. ODCS isolates foreign keys in `relationships` (v3.1.0+) as contract metadata and defines no data-level checking for them; its `sql` rules have no multi-object placeholder. At most, foreign keys come back later as export metadata. |
-| **Item tests** | `[FUnitItemTests(nameof(Item))]` goes on a nested class. Each method names its fixture with a format attribute (`[CsvFixture]`, `[JsonFixture]`, …) Outcomes are declared Gherkin-style by exact message: `[Fails(label: "ids should be unique")]` (together, the exact failure set; none means nothing fails), `[Passes(label: "…")]` (ran and passed, for pinning boundaries), `[Skips(label: "…")]`. Built-in checks are `const string`s (`[Fails(label: BuiltinChecks.SchemaConforms)]`). A method body is optional; when present it receives an `ItemReport<TRow>` for extra assertions such as `report[label: "ids should be unique"].Offenders`. Stacked fixture attributes give one test case per file. `[FUnitItemTest]` + `Evaluate(Samples.Of(…))` is the inline form, asserting by message in the body. Unknown messages fail at test time with "did you mean"; an analyzer flags them at build time and finds checks that no test fails. No `Checks.*` symbols are generated. |
+| **Item tests** | `[FUnitItemTests(nameof(Item))]` goes on a nested class. Each method names its fixture with a format attribute (`[CsvFixture]`, `[JsonFixture]`, …) Outcomes are declared Gherkin-style by exact message: `[Fails(label: "ids should be unique")]` (together, the exact failure set; none means nothing fails), `[Passes(label: "…")]` (ran and passed, for pinning boundaries), `[Skips(label: "…")]`. Built-in checks are `const string`s (`[Fails(label: BuiltinChecks.ShouldConformToSchema)]`). A method body is optional; when present it receives an `ItemReport<TRow>` for extra assertions such as `report[label: "ids should be unique"].Offenders`. Stacked fixture attributes give one test case per file. `[FUnitItemTest]` + `Evaluate(Samples.Of(…))` is the inline form, asserting by message in the body. Unknown messages fail at test time with "did you mean"; an analyzer flags them at build time and finds checks that no test fails. No `Checks.*` symbols are generated. |
 
 ## Checks × timings: theory
 
