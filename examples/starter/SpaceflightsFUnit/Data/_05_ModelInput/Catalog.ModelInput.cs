@@ -3,7 +3,7 @@ using SpaceflightsFUnit.Data._05_ModelInput.Schemas;
 
 namespace SpaceflightsFUnit.Data;
 
-// PROTOTYPE — does not compile. See /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
+// PROTOTYPE — see /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
 
 /// <summary>
 /// Model input data layer: Joined feature tables ("master tables").

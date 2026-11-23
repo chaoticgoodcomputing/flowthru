@@ -10,15 +10,11 @@ public partial class Catalog
 {
   #region docs:item-efcore-table
   public IItem<IEnumerable<TrainingData>> TrainSplit =>
-    CreateItem(() => Item.Of<IEnumerable<TrainingData>>("XTrain")
-      .EFCoreTable<TrainingData, SpaceflightsDbContext>()
-      .WithContextFactory(_contextFactory)
-      .Build());
+    Declare(Item.Of<IEnumerable<TrainingData>>("XTrain")
+      .Bind(b => b.Using<SpaceflightsDbContext>().EFCoreTable()));
   #endregion
 
   public IItem<IEnumerable<TestData>> TestSplit =>
-    CreateItem(() => Item.Of<IEnumerable<TestData>>("XTest")
-      .EFCoreTable<TestData, SpaceflightsDbContext>()
-      .WithContextFactory(_contextFactory)
-      .Build());
+    Declare(Item.Of<IEnumerable<TestData>>("XTest")
+      .Bind(b => b.Using<SpaceflightsDbContext>().EFCoreTable()));
 }

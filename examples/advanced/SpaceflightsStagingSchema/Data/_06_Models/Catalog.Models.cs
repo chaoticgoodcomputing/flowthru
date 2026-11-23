@@ -10,8 +10,8 @@ public partial class ProductionCatalog
   /// save (no bulk needed for one row).
   /// </summary>
   public IItem<LinearRegressionModel> Regressor =>
-    CreateItem(() => Item.Of<LinearRegressionModel>("Regressor")
-      .EFCoreEntity<LinearRegressionModel, ProductionDbContext>()
-      .WithContextFactory(_contextFactory)
-      .Build());
+    Declare(
+      Item.Of<LinearRegressionModel>("Regressor")
+        .Bind(b => b.Using<ProductionDbContext>().EFCoreEntity())
+    );
 }

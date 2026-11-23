@@ -13,20 +13,22 @@ namespace SpaceflightsDistributed.DataScience.Data;
 /// </summary>
 public partial class DataScienceCatalog : CatalogAbstract
 {
-  private readonly string _basePath;
   private readonly IConfiguration _configuration;
 
-  public DataScienceCatalog(string basePath, IConfiguration configuration)
+  public DataScienceCatalog(IConfiguration configuration)
   {
-    _basePath = basePath;
     _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
   }
 
   /// <summary>Train/test split options sourced from <c>Flowthru:Flows:DataScience:ModelOptions</c>.</summary>
+  // Configuration-backed items have no `.Bind(b => …)` form yet, so this one
+  // still uses CreateItem and the FromConfiguration builder.
   public IItem<SplitDataStep.ModelOptions> ModelOptions =>
-    CreateItem(() =>
-      Item.Of<SplitDataStep.ModelOptions>("ModelOptions")
-        .FromConfiguration(_configuration)
-        .AtSection("Flowthru:Flows:DataScience:ModelOptions")
-        .Build());
+    CreateItem(
+      () =>
+        Item.Of<SplitDataStep.ModelOptions>("ModelOptions")
+          .FromConfiguration(_configuration)
+          .AtSection("Flowthru:Flows:DataScience:ModelOptions")
+          .Build()
+    );
 }

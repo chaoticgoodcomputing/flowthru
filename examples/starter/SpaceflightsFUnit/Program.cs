@@ -49,8 +49,8 @@ public class Program
       // (Phase 5/8 of the smart-caching RFC).
       flowthru.UseConfiguration(configuration);
 
-      // PROTOTYPE: relative AtPath(...) values in the Catalog's bindings
-      // resolve against this root. The Catalog itself takes no arguments.
+      // Relative AtPath(...) values in the Catalog's bindings resolve against
+      // this root. RegisterCatalog<Catalog>() builds the Catalog from DI.
       flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
       flowthru.RegisterCatalog<Catalog>();
 

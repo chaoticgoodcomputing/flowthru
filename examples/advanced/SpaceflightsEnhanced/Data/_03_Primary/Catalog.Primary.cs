@@ -7,48 +7,44 @@ public partial class Catalog
 {
   /// <summary>Model input table in Parquet format.</summary>
   public IItem<IEnumerable<ModelInputSchema>> ModelInputTable =>
-    CreateItem(() => Item.Of<IEnumerable<ModelInputSchema>>("ModelInputTable")
-      .Parquet()
-      .AtPath($"{_basePath}/_03_Primary/Datasets/model_input_table.parquet")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<ModelInputSchema>>("ModelInputTable")
+        .Bind(b => b.Parquet().AtPath("_03_Primary/Datasets/model_input_table.parquet"))
+    );
 
   /// <summary>Model input table exported as minified JSON.</summary>
   public IItem<IEnumerable<ModelInputSchema>> ModelInputTableJsonMinified =>
-    CreateItem(() => Item.Of<IEnumerable<ModelInputSchema>>("ModelInputTableJsonMinified")
-      .Json()
-      .AtPath($"{_basePath}/_03_Primary/Datasets/model_input_table.min.json")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<ModelInputSchema>>("ModelInputTableJsonMinified")
+        .Bind(b => b.Json().AtPath("_03_Primary/Datasets/model_input_table.min.json"))
+    );
 
   /// <summary>Model input table exported as CSV (for debugging).</summary>
   public IItem<IEnumerable<ModelInputSchema>> ModelInputTableCsv =>
-    CreateItem(() => Item.Of<IEnumerable<ModelInputSchema>>("ModelInputTableCsv")
-      .Csv()
-      .AtPath($"{_basePath}/_03_Primary/Datasets/model_input_table.csv")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<ModelInputSchema>>("ModelInputTableCsv")
+        .Bind(b => b.Csv().AtPath("_03_Primary/Datasets/model_input_table.csv"))
+    );
 
   /// <summary>Training features (X_train). Stored in memory.</summary>
   public IItem<IEnumerable<FeatureRow>> XTrain =>
-    CreateItem(() => Item.Of<IEnumerable<FeatureRow>>("XTrain")
-      .Memory()
-      .Build());
+    Declare(Item.Of<IEnumerable<FeatureRow>>("XTrain").Bind(b => b.Memory()));
 
   /// <summary>Testing features (X_test). Stored as Parquet for cross-pipeline usage.</summary>
   public IItem<IEnumerable<FeatureRow>> XTest =>
-    CreateItem(() => Item.Of<IEnumerable<FeatureRow>>("XTest")
-      .Parquet()
-      .AtPath($"{_basePath}/_03_Primary/Datasets/x_test.parquet")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<FeatureRow>>("XTest")
+        .Bind(b => b.Parquet().AtPath("_03_Primary/Datasets/x_test.parquet"))
+    );
 
   /// <summary>Training targets (y_train). Stored in memory.</summary>
   public IItem<IEnumerable<TargetValue>> YTrain =>
-    CreateItem(() => Item.Of<IEnumerable<TargetValue>>("YTrain")
-      .Memory()
-      .Build());
+    Declare(Item.Of<IEnumerable<TargetValue>>("YTrain").Bind(b => b.Memory()));
 
   /// <summary>Testing targets (y_test). Stored as Parquet for cross-pipeline usage.</summary>
   public IItem<IEnumerable<TargetValue>> YTest =>
-    CreateItem(() => Item.Of<IEnumerable<TargetValue>>("YTest")
-      .Parquet()
-      .AtPath($"{_basePath}/_03_Primary/Datasets/y_test.parquet")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<TargetValue>>("YTest")
+        .Bind(b => b.Parquet().AtPath("_03_Primary/Datasets/y_test.parquet"))
+    );
 }

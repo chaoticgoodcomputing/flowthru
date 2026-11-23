@@ -59,15 +59,11 @@ public class Program
     Console.WriteLine("→ Starting PostgreSQL container...");
     pg.StartAsync().GetAwaiter().GetResult();
     var connectionString = pg.GetConnectionString();
-    Console.WriteLine(
-      $"  ✓ PostgreSQL ready at {pg.Hostname}:{pg.GetMappedPublicPort(5432)}"
-    );
+    Console.WriteLine($"  ✓ PostgreSQL ready at {pg.Hostname}:{pg.GetMappedPublicPort(5432)}");
     services.AddSingleton<PostgreSqlContainer>(_ => pg);
 
     #region docs:register-efcore-npgsql
-    services.AddDbContextFactory<StagingDbContext>(options =>
-      options.UseNpgsql(connectionString)
-    );
+    services.AddDbContextFactory<StagingDbContext>(options => options.UseNpgsql(connectionString));
     #endregion
     services.AddDbContextFactory<ProductionDbContext>(options =>
       options.UseNpgsql(connectionString)
@@ -88,16 +84,14 @@ public class Program
       // factories no longer take a separate FlowConfig parameter
       // (Phase 5/8 of the smart-caching RFC).
       flowthru.UseConfiguration(configuration);
-      flowthru.RegisterCatalog(sp => new RawCatalog(
-        dataPath,
-        sp.GetRequiredService<IConfiguration>()
-      ));
+      // Relative AtPath(...) values in the catalogs resolve against this root.
+      flowthru.UseDataRoot(dataPath);
+      flowthru.RegisterCatalog(sp => new RawCatalog(sp.GetRequiredService<IConfiguration>()));
       flowthru.RegisterCatalog(sp => new StagingCatalog(
         contextFactory: sp.GetRequiredService<IDbContextFactory<StagingDbContext>>()
       ));
       flowthru.RegisterCatalog(sp => new ProductionCatalog(
         contextFactory: sp.GetRequiredService<IDbContextFactory<ProductionDbContext>>(),
-        basePath: dataPath,
         configuration: sp.GetRequiredService<IConfiguration>()
       ));
 
@@ -112,11 +106,15 @@ public class Program
 
       flowthru
         .RegisterFlow<RawCatalog, StagingCatalog>("DataProcessing", DataProcessingFlow.Create)
-        .WithDescription("Reads raw inputs and writes preprocessed/joined data to the ephemeral staging schema.");
+        .WithDescription(
+          "Reads raw inputs and writes preprocessed/joined data to the ephemeral staging schema."
+        );
 
       flowthru
         .RegisterFlow<StagingCatalog, ProductionCatalog>("Promotion", PromotionFlow.Create)
-        .WithDescription("Promotes staging tables into the production schema via fused INSERT-FROM-SELECT.");
+        .WithDescription(
+          "Promotes staging tables into the production schema via fused INSERT-FROM-SELECT."
+        );
 
       flowthru
         .RegisterFlow<ProductionCatalog>("DataScience", DataScienceFlow.Create)

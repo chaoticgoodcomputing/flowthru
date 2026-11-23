@@ -9,19 +9,15 @@ namespace FlowthruCoverage.Data;
 public partial class Catalog
 {
   public IItem<IEnumerable<PivotCoverageRow>> PivotCoverage =>
-    CreateItem(() =>
+    Declare(
       Item.Of<IEnumerable<PivotCoverageRow>>("PivotCoverage")
-        .Csv()
-        .AtPath($"{_basePath}/_04_Reporting/Datasets/coverage_heatmap.csv")
-        .Build()
+        .Bind(b => b.Csv().AtPath("_04_Reporting/Datasets/coverage_heatmap.csv"))
     );
 
   public IItem<byte[]> CoverageHeatmap =>
-    CreateItem(() =>
+    Declare(
       Item.Of<byte[]>("CoverageHeatmap")
-        .Binary()
-        .AtPath($"{_basePath}/_04_Reporting/Datasets/coverage_heatmap.png")
-        .Build()
+        .Bind(b => b.Binary().AtPath("_04_Reporting/Datasets/coverage_heatmap.png"))
     );
 
   /// <summary>
@@ -31,11 +27,9 @@ public partial class Catalog
   /// colour each tile by unit + integration + total coverage simultaneously.
   /// </summary>
   public IItem<IEnumerable<ProvenanceIcicleNode>> ProvenanceIcicleCoverage =>
-    CreateItem(() =>
+    Declare(
       Item.Of<IEnumerable<ProvenanceIcicleNode>>("ProvenanceIcicleCoverage")
-        .Csv()
-        .AtPath($"{_basePath}/_04_Reporting/Datasets/icicle_coverage_provenance.csv")
-        .Build()
+        .Bind(b => b.Csv().AtPath("_04_Reporting/Datasets/icicle_coverage_provenance.csv"))
     );
 
   /// <summary>
@@ -44,42 +38,39 @@ public partial class Catalog
   /// One file per src project.
   /// </summary>
   public IItem<DirectoryOf<byte[]>> ProvenanceCoverageIcicles =>
-    CreateItem(() =>
+    Declare(
       Item.Of<DirectoryOf<byte[]>>("ProvenanceCoverageIcicles")
-        .Directory(file => file.Binary())
-        .AtPath($"{_basePath}/_04_Reporting/Datasets/icicles_provenance")
-        .WithFilePattern("*.svg")
-        .Build()
+        .Bind(b =>
+          b.Directory(file => file.Binary())
+            .AtPath("_04_Reporting/Datasets/icicles_provenance")
+            .WithFilePattern("*.svg")
+        )
     );
 
   /// <summary>Methods with zero total hits — full-signature variant — pre remote-source filter.</summary>
   public IItem<IEnumerable<MethodHitSummaryRow>> UncoveredMethodHitsRaw =>
-    CreateItem(() =>
-      Item.Of<IEnumerable<MethodHitSummaryRow>>("UncoveredMethodHitsRaw").Memory().Build()
+    Declare(
+      Item.Of<IEnumerable<MethodHitSummaryRow>>("UncoveredMethodHitsRaw").Bind(b => b.Memory())
     );
 
   /// <summary>Methods with zero total hits — method-name variant — pre remote-source filter.</summary>
   public IItem<IEnumerable<MethodHitSummaryRow>> UncoveredMethodNamesRaw =>
-    CreateItem(() =>
-      Item.Of<IEnumerable<MethodHitSummaryRow>>("UncoveredMethodNamesRaw").Memory().Build()
+    Declare(
+      Item.Of<IEnumerable<MethodHitSummaryRow>>("UncoveredMethodNamesRaw").Bind(b => b.Memory())
     );
 
   /// <summary>Methods with zero total hits — full-signature variant.</summary>
   public IItem<IEnumerable<MethodHitSummaryRow>> UncoveredMethodHits =>
-    CreateItem(() =>
+    Declare(
       Item.Of<IEnumerable<MethodHitSummaryRow>>("UncoveredMethodHits")
-        .Csv()
-        .AtPath($"{_basePath}/_04_Reporting/Datasets/uncovered_method_hits.csv")
-        .Build()
+        .Bind(b => b.Csv().AtPath("_04_Reporting/Datasets/uncovered_method_hits.csv"))
     );
 
   /// <summary>Methods with zero total hits — method-name variant (overloads collapsed).</summary>
   public IItem<IEnumerable<MethodHitSummaryRow>> UncoveredMethodNames =>
-    CreateItem(() =>
+    Declare(
       Item.Of<IEnumerable<MethodHitSummaryRow>>("UncoveredMethodNames")
-        .Csv()
-        .AtPath($"{_basePath}/_04_Reporting/Datasets/uncovered_method_names.csv")
-        .Build()
+        .Bind(b => b.Csv().AtPath("_04_Reporting/Datasets/uncovered_method_names.csv"))
     );
 
   /// <summary>
@@ -89,19 +80,15 @@ public partial class Catalog
   /// "cold spots" (no coverage at all).
   /// </summary>
   public IItem<byte[]> UnitCoverageReport =>
-    CreateItem(() =>
+    Declare(
       Item.Of<byte[]>("UnitCoverageReport")
-        .Binary()
-        .AtPath($"{_basePath}/_04_Reporting/Datasets/unit_coverage_report.md")
-        .Build()
+        .Bind(b => b.Binary().AtPath("_04_Reporting/Datasets/unit_coverage_report.md"))
     );
 
   /// <summary>Per-source-package coverage rolled up to the maximum across test projects.</summary>
   public IItem<IEnumerable<PackageCoverageMaxRow>> PackageCoverageMax =>
-    CreateItem(() =>
+    Declare(
       Item.Of<IEnumerable<PackageCoverageMaxRow>>("PackageCoverageMax")
-        .Csv()
-        .AtPath($"{_basePath}/_04_Reporting/Datasets/package_coverage_max.csv")
-        .Build()
+        .Bind(b => b.Csv().AtPath("_04_Reporting/Datasets/package_coverage_max.csv"))
     );
 }

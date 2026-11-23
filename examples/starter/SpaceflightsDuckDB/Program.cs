@@ -53,7 +53,10 @@ public class Program
 
     services.AddFlowthru(flowthru =>
     {
-      flowthru.RegisterCatalog(sp => new Catalog(Path.Combine(basePath, "Data")));
+      // Relative paths in the Catalog's .Bind(…) declarations resolve against
+      // this data root.
+      flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
+      flowthru.RegisterCatalog<Catalog>();
 
       // UseDuckDb registers the embedded engine (tunable via the
       // Flowthru:DuckDb section of appsettings.json) and the pre-flight
