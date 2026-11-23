@@ -35,10 +35,8 @@ public partial class Catalog
       // lets `flowthru check` audit the stored table between runs.
       .Check(
         condition: r => r.DuplicateValues(c => c.Id).MustBe(0),
-        label: "ids should be unique"
-#if FLOWTHRU_PROTOTYPE_ILLUSTRATION // check timings: ticket 14
-        , at: CheckAt.AfterWrite | CheckAt.OnDemand
-#endif
+        label: "ids should be unique",
+        at: CheckAt.AfterWrite | CheckAt.OnDemand
       )
       .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_companies.parquet"))
     );

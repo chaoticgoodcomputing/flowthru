@@ -75,6 +75,18 @@ public static class FlowthruCli
         + "Call services.AddFlowthru(b => …) inside the configureServices callback."
       );
 
+    if (parsed.ListCatalog)
+    {
+      var environment = parsed.Environment ?? FlowthruEnvironment.Resolve(args);
+      await Console.Out
+        .WriteLineAsync($"Check timings in environment '{environment}':")
+        .ConfigureAwait(false);
+      await Console.Out
+        .WriteAsync(Flowthru.Data.Quality.CheckMatrix.Render(flowthru.ResolveCheckTimings()))
+        .ConfigureAwait(false);
+      return 0;
+    }
+
     if (parsed.ListFlows)
     {
       foreach (var label in flowthru.RegisteredFlowLabels)

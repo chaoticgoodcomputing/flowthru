@@ -16,6 +16,9 @@
 | FT1301  | Flowthru.Step       | Error    | Step extension misses minimum container support                    |
 | FT1303  | Flowthru.Step       | Error    | Step extension capability/marshaller mismatch                      |
 | FT1401  | Flowthru.Catalog    | Error    | Single-value Check on a row item                                   |
+| FT1402  | Flowthru.Catalog    | Error    | Dataset check on a pre-flight sample |
+| FT1403  | Flowthru.Catalog    | Error    | BeforeWrite/AfterWrite check on an item constrained CanWrite = false |
+| FT1404  | Flowthru.Catalog    | Error    | Resource check at a timing other than pre-flight or on-demand |
 | FT2001  | Flowthru.Validation | Error    | Single-producer invariant violated                                 |
 | FT2002  | Flowthru.Validation | Error    | Step type alignment violated                                       |
 | FT2010  | Flowthru.Validation | Warning  | Schema property uses a set type that may not round-trip correctly  |

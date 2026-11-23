@@ -37,6 +37,9 @@ namespace Flowthru.Validation.PreFlight;
 /// </remarks>
 public static class PreFlightPipeline
 {
+  /// <summary>How many rows the sample tier (<c>PreFlightSample</c>) judges.</summary>
+  public const int PreFlightSampleRows = 100;
+
   /// <summary>
   /// Run every layer for <paramref name="flow"/>. The adapter layer
   /// is always run; <paramref name="hooks"/>,
@@ -237,6 +240,9 @@ public static class PreFlightPipeline
       // dependent item's checks.
       var resourceReports = new List<ResourceReport>();
       var blockedBy = new Dictionary<string, CheckResult>(StringComparer.Ordinal);
+      var resourceTiers = inspectionLevel == InspectionLevel.Deep
+        ? CheckTimings.PreFlight
+        : CheckAt.PreFlightSample;
       if (scope == PreFlightScope.Full)
       {
         // Deduplicate on the bindings' ServiceDependencies: descriptions over
@@ -261,6 +267,10 @@ public static class PreFlightPipeline
           if (item is not IHasResourceChecks bound) continue;
           foreach (var check in bound.ResourceChecks)
           {
+            // A resource check runs at the pre-flight tiers this depth
+            // selects (ADR 0013); one pinned elsewhere waits for its tier
+            // or for `flowthru check`.
+            if ((check.ResolvedAt & resourceTiers) == 0) continue;
             contributed.TryAdd((check.Resource, check.Label), (check, boundThrough[check.Resource]));
           }
         }
@@ -315,12 +325,22 @@ public static class PreFlightPipeline
 
         // A failed resource check the item depends on skips all of its
         // checks; the resource check itself was reported once above.
+        // The declared checks pre-flight runs (ADR 0013): the sample tier at
+        // shallow depth, on the first rows; both tiers at deep, on every row.
+        var tiers = effectiveLevel switch
+        {
+          InspectionLevel.Deep => CheckTimings.PreFlight,
+          InspectionLevel.Shallow => CheckAt.PreFlightSample,
+          _ => CheckAt.Auto,
+        };
+        int? sampleRows = effectiveLevel == InspectionLevel.Shallow ? PreFlightSampleRows : null;
+
         if (blockedBy.TryGetValue(input.Label, out var failedResource))
         {
           var builtinsSkipped = BuiltinChecks.SkippedAt(effectiveLevel, failedResource);
           var declaredSkipped =
-            effectiveLevel == InspectionLevel.Deep && input is ICheckedItem { HasChecks: true } c
-              ? c.SkipChecks(Prerequisites.Because(failedResource.Label)).Results
+            tiers != CheckAt.Auto && input is ICheckedItem c && c.HasChecksAt(tiers)
+              ? c.SkipChecksAt(tiers, Prerequisites.Because(failedResource.Label)).Results
               : [];
           return (
             Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default),
@@ -355,32 +375,36 @@ public static class PreFlightPipeline
         var builtins = BuiltinChecks.FromInspection(inspection, effectiveLevel, out var failed);
         var checkedItem = input as ICheckedItem;
 
-        // Declared checks read every row, so they run at deep pre-flight
-        // (ticket 14 replaces this fixed timing with per-check timings), and
-        // only once the built-in checks passed.
-        if (effectiveLevel != InspectionLevel.Deep || checkedItem is not { HasChecks: true })
+        // Declared checks run at the tiers this depth selects, and only once
+        // the built-in checks passed.
+        if (tiers == CheckAt.Auto || checkedItem is null || !checkedItem.HasChecksAt(tiers))
         {
           return (ToValidated(inspection, input.Label, effectiveLevel, failed), new ItemReport(input.Label, builtins));
         }
         if (failed is not null)
         {
-          var skipped = checkedItem.SkipChecks(Prerequisites.Because(failed.Label));
+          var skipped = checkedItem.SkipChecksAt(tiers, Prerequisites.Because(failed.Label));
           return (
             ToValidated(inspection, input.Label, effectiveLevel, failed),
             new ItemReport(input.Label, [.. builtins, .. skipped.Results])
           );
         }
 
-        var (declaredOutcome, declared) = await RunChecks(checkedItem).ConfigureAwait(false);
+        var (declaredOutcome, declared) = await RunChecks(checkedItem, tiers, sampleRows)
+          .ConfigureAwait(false);
         return (
           declaredOutcome,
           new ItemReport(input.Label, [.. builtins, .. declared?.Results ?? []])
         );
       }
 
-      async Task<(Validated<PreFlightError, FlowUnit>, ItemReport?)> RunChecks(ICheckedItem item)
+      async Task<(Validated<PreFlightError, FlowUnit>, ItemReport?)> RunChecks(
+        ICheckedItem item,
+        CheckAt tiers,
+        int? sampleRows
+      )
       {
-        var result = await item.RunChecks().Run(ct).ConfigureAwait(false);
+        var result = await item.RunChecksAt(tiers, sampleRows).Run(ct).ConfigureAwait(false);
         return result switch
         {
           EffResult<ItemReport>.Success ok => (
@@ -405,6 +429,26 @@ public static class PreFlightPipeline
       }
 
       var perInput = new List<(Validated<PreFlightError, FlowUnit> Outcome, ItemReport? Report)>();
+
+      // Configuration items' checks run from Hermetic depth up (ADR 0013):
+      // their values were loaded into IConfiguration when the host was built,
+      // so checking them reaches nothing outside the process. At Full scope
+      // they go through the per-input path with every other input.
+      if (scope == PreFlightScope.Hermetic)
+      {
+        var seenConfiguration = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var step in flow.Steps)
+        {
+          foreach (var input in step.Inputs)
+          {
+            if (producedItemLabels.Contains(input.Label)) continue;
+            if (input.StorageKind != CheckTimings.ConfigurationStorageKind) continue;
+            if (input is not ICheckedItem configuration || !configuration.HasChecksAt(CheckTimings.PreFlight)) continue;
+            if (!seenConfiguration.Add(input.Label)) continue;
+            perInput.Add(await RunChecks(configuration, CheckTimings.PreFlight, null).ConfigureAwait(false));
+          }
+        }
+      }
       if (maxDegreeOfParallelism == 1 || externalInputs.Count <= 1)
       {
         // Sequential fast path — preserves deterministic ordering.

@@ -121,7 +121,7 @@ public class BuiltinCheckFlowTests
   }
 
   [Test]
-  public async Task ShallowPreFlight_ReportsOnlyTheShallowBuiltins()
+  public async Task ShallowPreFlight_ReportsTheShallowBuiltins_ThenTheSampleTier()
   {
     await using var sp = Host(ValidationResult.Success());
 
@@ -131,7 +131,15 @@ public class BuiltinCheckFlowTests
     var report = result.CheckReports.Single(r => r.ItemLabel == "Raw");
     Assert.That(
       report.Results.Select(r => r.Label),
-      Is.EqualTo(new[] { BuiltinChecks.ShouldExist, BuiltinChecks.ShouldConformToSchema })
+      Is.EqualTo(
+        new[]
+        {
+          BuiltinChecks.ShouldExist,
+          BuiltinChecks.ShouldConformToSchema,
+          // An Auto row check on an input runs on the pre-flight sample (ADR 0013).
+          "rating should not be negative",
+        }
+      )
     );
   }
 

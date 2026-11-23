@@ -32,6 +32,18 @@ public class CsvBindingTests
   }
 
   [Test]
+  public void ACsvRoundTrip_IsLossy_AndItsWritesAreStaged()
+  {
+    var binding = Item.Of<IEnumerable<FlatRow>>("Rows")
+      .Bind(b => b.Csv().AtPath("_01_Raw/rows.csv"))
+      .Binding!;
+
+    Assert.That(binding.Traits.LossyRoundTrip, Is.True);
+    Assert.That(binding.Traits.StagesWrites, Is.True);
+    Assert.That(binding.Traits.WriteMode, Is.EqualTo(WriteMode.Overwrite));
+  }
+
+  [Test]
   public void Description_ExposesFormatPathAndOptions_WithoutAnAdapter()
   {
     var binding = Item.Of<IEnumerable<FlatRow>>("Rows")

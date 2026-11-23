@@ -216,6 +216,32 @@ public class FileBindingTests
     Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Success>(), result.ToString());
   }
 
+  [Test]
+  public void ARowFileBinding_StagesWrites_AndIsLossless()
+  {
+    var binding = Item.Of<IEnumerable<JsonExtArrayRow>>("Rows")
+      .Bind(b => b.Json().AtPath("rows.json"))
+      .Binding!;
+
+    Assert.That(
+      binding.Traits,
+      Is.EqualTo(new BindingTraits { StagesWrites = true, LossyRoundTrip = false })
+    );
+  }
+
+  [Test]
+  public void ASingleValueFileBinding_DoesNotStageWrites()
+  {
+    Assert.That(
+      Item.Of<JsonExtSingletonRow>("Row").Bind(b => b.Json().AtPath("row.json")).Binding!.Traits.StagesWrites,
+      Is.False
+    );
+    Assert.That(
+      Item.Of<string>("Notes").Bind(b => b.Text().AtPath("notes.txt")).Binding!.Traits.StagesWrites,
+      Is.False
+    );
+  }
+
   private static T Load<T>(IStorageAdapter<T> adapter)
     where T : notnull
   {

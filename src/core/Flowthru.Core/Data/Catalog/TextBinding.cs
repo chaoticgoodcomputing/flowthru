@@ -16,6 +16,10 @@ public sealed record TextBinding : FileBinding<string, TextBinding>
   internal TextBinding() { }
 
   /// <inheritdoc/>
+  /// <remarks>The file adapter writes the file directly.</remarks>
+  protected override bool StagesWrites => false;
+
+  /// <inheritdoc/>
   public override string Format => "text";
 
   /// <inheritdoc/>
@@ -40,6 +44,10 @@ public sealed record TextBinding : FileBinding<string, TextBinding>
 public sealed record BinaryBinding : FileBinding<byte[], BinaryBinding>
 {
   internal BinaryBinding() { }
+
+  /// <inheritdoc/>
+  /// <remarks>The file adapter writes the file directly.</remarks>
+  protected override bool StagesWrites => false;
 
   /// <inheritdoc/>
   public override string Format => "binary";
