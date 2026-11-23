@@ -86,6 +86,55 @@ public class CheckDeclarationTests
     Assert.That(anchor.Binding, Is.Not.Null);
   }
 
+  public sealed class StageCatalog : CatalogAbstract<Stage>
+  {
+    public ItemAnchor<IEnumerable<Company>, Stage> CheckedThenBound =>
+      Item.Of<IEnumerable<Company>>("Companies")
+        .CheckEach(condition: c => c.Rating >= 0m, label: "rating should not be negative")
+        .Check(condition: rows => rows.Any(), label: "companies should not be empty")
+        .Bind(
+          (env, b) =>
+            env switch
+            {
+              Stage.Development => b.Memory(),
+              Stage.Staging => b.Memory(),
+            }
+        );
+
+    public ItemAnchor<IEnumerable<Company>, Stage> BoundThenChecked =>
+      Item.Of<IEnumerable<Company>>("Companies")
+        .Bind(
+          (env, b) =>
+            env switch
+            {
+              Stage.Development => b.Memory(),
+              Stage.Staging => b.Memory(),
+            }
+        )
+        .CheckEach(condition: c => c.Rating >= 0m, label: "rating should not be negative");
+  }
+
+  [Test]
+  public void Checks_SurviveALaterPerEnvironmentBind()
+  {
+    var anchor = new StageCatalog().CheckedThenBound;
+
+    Assert.That(
+      anchor.Checks.Select(c => c.Id),
+      Is.EqualTo(new[] { "rating-should-not-be-negative", "companies-should-not-be-empty" })
+    );
+    Assert.That(anchor.BindsPerEnvironment, Is.True);
+  }
+
+  [Test]
+  public void APerEnvironmentBinding_SurvivesALaterCheck()
+  {
+    var anchor = new StageCatalog().BoundThenChecked;
+
+    Assert.That(anchor.BindsPerEnvironment, Is.True);
+    Assert.That(anchor.Checks, Has.Count.EqualTo(1));
+  }
+
   [Test]
   public void Checks_AreImmutableAcrossTheChain()
   {
