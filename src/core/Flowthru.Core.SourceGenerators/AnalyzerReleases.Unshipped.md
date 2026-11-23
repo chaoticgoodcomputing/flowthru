@@ -28,6 +28,7 @@
 | FT3007  | Flowthru.Validation | Error    | Pre-flight: registration check failed                              |
 | FT3008  | Flowthru.Validation | Error    | Pre-flight: bulk transfer rung unavailable                         |
 | FT3009  | Flowthru.Validation | Error    | Pre-flight: item check failed                                      |
+| FT3010  | Flowthru.Validation | Error    | Pre-flight: item constraint unsatisfied                            |
 | FT4001  | Flowthru.Runtime    | Error    | Runtime: external failure                                          |
 | FT4002  | Flowthru.Runtime    | Error    | Runtime: step failed                                               |
 | FT4003  | Flowthru.Runtime    | Error    | Runtime: cancelled                                                 |

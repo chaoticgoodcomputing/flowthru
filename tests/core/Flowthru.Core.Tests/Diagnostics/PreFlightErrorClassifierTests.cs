@@ -37,6 +37,16 @@ public class PreFlightErrorClassifierTests
   }
 
   [Test]
+  public void Classify_ConstraintUnsatisfied_AssignsFT3010()
+  {
+    var report = PreFlightErrorClassifier.Classify(
+      new PreFlightError.ConstraintUnsatisfied("Companies", "CanWrite", "step 'copy' writes it")
+    );
+    Assert.That(report.DiagnosticCode, Is.EqualTo("FT3010"));
+    Assert.That(report.Category, Is.EqualTo("ConstraintUnsatisfied"));
+  }
+
+  [Test]
   public void Classify_CircularDependency_AssignsFT3002()
   {
     var report = PreFlightErrorClassifier.Classify(

@@ -165,6 +165,20 @@ public abstract record PreFlightError
   }
 
   /// <summary>
+  /// An item's <c>.Constrain(…)</c> requirement isn't met (ADR 0011): the
+  /// selected environment's binding can't provide a required trait, or the
+  /// flow writes or reads the item although the constraint forbids it.
+  /// </summary>
+  /// <param name="ItemId">The item's catalog label.</param>
+  /// <param name="Trait">The <c>StorageTraits</c> member at issue (<c>"CanWrite"</c>, …).</param>
+  /// <param name="Detail">What the binding or the flow does that the constraint forbids.</param>
+  public sealed record ConstraintUnsatisfied(string ItemId, string Trait, string Detail)
+    : PreFlightError
+  {
+    public override string Message => $"{ItemId}: constraint on {Trait} isn't met ({Detail})";
+  }
+
+  /// <summary>
   /// An extension-defined pre-flight failure. The wrapped
   /// <see cref="IExtensionPreFlightError"/> carries the extension's
   /// rendering data; Core's classifier and formatter dispatch to it
