@@ -74,20 +74,88 @@ public sealed class ItemChecks<T> : IReadOnlyList<ItemCheck<T>>
   /// checks read (or <paramref name="value"/> when no check needed one), so a
   /// caller about to write the value can write exactly what was checked.
   /// </summary>
-  internal ItemReport Evaluate(string itemLabel, T value, out T evaluated)
+  internal ItemReport Evaluate(string itemLabel, T value, out T evaluated) =>
+    Evaluate(itemLabel, value, _ => true, out evaluated);
+
+  /// <summary>
+  /// Evaluate the checks <paramref name="include"/> selects (in declaration
+  /// order) against <paramref name="value"/>. Row and dataset checks are fed
+  /// from one pass over a read-only snapshot of the rows; the snapshot is
+  /// returned as <paramref name="evaluated"/> so a caller writes exactly what
+  /// was checked. With nothing selected, nothing is enumerated. With
+  /// <paramref name="sampleRows"/>, only the first rows are judged (pre-flight's
+  /// sample tier).
+  /// </summary>
+  internal ItemReport Evaluate(
+    string itemLabel,
+    T value,
+    Func<ItemCheck<T>, bool> include,
+    out T evaluated,
+    int? sampleRows = null
+  )
   {
     ArgumentNullException.ThrowIfNull(value);
+    ArgumentNullException.ThrowIfNull(include);
     evaluated = value;
-    foreach (var check in _checks)
+    var selected = _checks.Where(include).ToArray();
+    var runs = selected.Select(c => c.BeginRows()).ToArray();
+    if (runs.Any(r => r is not null))
     {
-      if (check.TrySnapshot(value, out var snapshot))
+      // A sample is judged straight off the value (a lazy load reads only
+      // the sampled rows); nothing is written from it, so no snapshot.
+      if (sampleRows is null)
       {
-        evaluated = snapshot;
-        break;
+        foreach (var check in selected)
+        {
+          if (check.TrySnapshot(value, out var snapshot))
+          {
+            evaluated = snapshot;
+            break;
+          }
+        }
+      }
+      var active = runs.OfType<RowRun>().ToArray();
+      var remaining = sampleRows ?? int.MaxValue;
+      foreach (var row in (IEnumerable)evaluated!)
+      {
+        if (remaining-- <= 0)
+          break;
+        foreach (var run in active)
+          run.Add(row);
       }
     }
     var subject = evaluated;
-    return new ItemReport(itemLabel, _checks.Select(c => c.Evaluate(subject)).ToArray());
+    return new ItemReport(
+      itemLabel,
+      selected.Select((c, i) => runs[i]?.Settle() ?? c.Evaluate(subject)).ToArray()
+    );
+  }
+
+  /// <summary>
+  /// Start judging a stream of rows against the checks <paramref name="include"/>
+  /// selects: row checks judge each row as it arrives, dataset metrics settle
+  /// when <see cref="CheckStream.Settle"/> is called at the end of the stream.
+  /// A selected check that needs the whole value is reported Skipped.
+  /// </summary>
+  internal CheckStream BeginStream(string itemLabel, Func<ItemCheck<T>, bool> include)
+  {
+    ArgumentNullException.ThrowIfNull(include);
+    var selected = _checks.Where(include).ToArray();
+    return new CheckStream(
+      itemLabel,
+      selected
+        .Select(c => new CheckResult(
+          c.Id,
+          c.Label,
+          c.Severity,
+          CheckOutcome.Skipped,
+          "it needs the whole value, so it can't run on a stream",
+          c.ConditionSource,
+          []
+        ))
+        .ToArray(),
+      selected.Select(c => c.BeginRows()).ToArray()
+    );
   }
 
   /// <inheritdoc/>
@@ -95,6 +163,71 @@ public sealed class ItemChecks<T> : IReadOnlyList<ItemCheck<T>>
     ((IEnumerable<ItemCheck<T>>)_checks).GetEnumerator();
 
   IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+/// <summary>
+/// An item's checks judging a stream of rows (ADR 0013's streaming mode):
+/// rows are added as they arrive, and the report settles at end of stream.
+/// </summary>
+internal sealed class CheckStream
+{
+  private readonly string _itemLabel;
+  private readonly CheckResult[] _skipped;
+  private readonly RowRun?[] _runs;
+  private readonly RowRun[] _active;
+
+  /// <param name="itemLabel">The item's label, for the report.</param>
+  /// <param name="whenSkipped">
+  /// Each selected check's result if it can't run on a stream; used only for
+  /// checks with no <see cref="RowRun"/>.
+  /// </param>
+  /// <param name="runs">Each selected check's run, or <c>null</c>.</param>
+  internal CheckStream(string itemLabel, CheckResult[] whenSkipped, RowRun?[] runs)
+  {
+    _itemLabel = itemLabel;
+    _skipped = whenSkipped;
+    _runs = runs;
+    _active = runs.OfType<RowRun>().ToArray();
+  }
+
+  /// <summary><c>true</c> when some check is selected.</summary>
+  public bool HasChecks => _runs.Length > 0;
+
+  /// <summary>Feed one row to every row-reading check.</summary>
+  public void Add(object? row)
+  {
+    foreach (var run in _active)
+      run.Add(row);
+  }
+
+  /// <summary>
+  /// The first <see cref="CheckSeverity.Error"/> row check a row has already
+  /// failed, so the stream can stop before writing more.
+  /// </summary>
+  public CheckResult? FailingError
+  {
+    get
+    {
+      for (var i = 0; i < _runs.Length; i++)
+      {
+        if (_runs[i] is { Failing: true } run && _skipped[i].Severity == CheckSeverity.Error)
+          return run.Settle();
+      }
+      return null;
+    }
+  }
+
+  /// <summary>The label of the item the stream is being checked for.</summary>
+  public string ItemLabel => _itemLabel;
+
+  /// <summary>Every selected check's result over the rows added so far.</summary>
+  public ItemReport Settle() =>
+    new(
+      _itemLabel,
+      _runs
+        .Select((run, i) => run?.Settle() ?? _skipped[i])
+        .ToArray()
+    );
 }
 
 /// <summary>Typed evaluation of an item's checks.</summary>

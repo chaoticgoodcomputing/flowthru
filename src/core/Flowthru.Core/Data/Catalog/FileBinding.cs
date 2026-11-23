@@ -51,6 +51,30 @@ public abstract record FileBinding<T, TSelf> : IFileBinding<T>
   /// <inheritdoc/>
   public abstract string DefaultFilePattern { get; }
 
+  /// <inheritdoc/>
+  /// <remarks>
+  /// A file is overwritten whole. Whether it stages writes and whether its
+  /// round trip is lossy come from <see cref="StagesWrites"/> and
+  /// <see cref="LossyRoundTrip"/>, which a format overrides.
+  /// </remarks>
+  public BindingTraits Traits =>
+    new() { StagesWrites = StagesWrites, LossyRoundTrip = LossyRoundTrip };
+
+  /// <summary>
+  /// <c>true</c> when the format's adapter stages writes on a file medium
+  /// (temp file, then rename), as every row format built on
+  /// <see cref="ComposedStorageAdapter{TContainer, TRow}"/> does. A remote
+  /// medium that can't stage falls back to a direct write. Default <c>true</c>.
+  /// </summary>
+  protected virtual bool StagesWrites => true;
+
+  /// <summary>
+  /// <c>true</c> when the format's round trip can change values (CSV loses
+  /// decimal precision and the null-versus-empty distinction), so <c>Auto</c>
+  /// checks also run <c>AfterWrite</c> (ADR 0013). Default <c>false</c>.
+  /// </summary>
+  protected virtual bool LossyRoundTrip => false;
+
   /// <summary>The file path or URI; <c>null</c> until <see cref="AtPath"/>.</summary>
   public string? Path { get; private init; }
 

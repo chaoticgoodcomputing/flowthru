@@ -15,6 +15,6 @@ internal interface IConstrainedItem
   /// <summary>The requirements declared on the item's anchor.</summary>
   ItemConstraints Constraints { get; }
 
-  /// <summary>The traits of the selected environment's binding.</summary>
-  StorageTraits BindingTraits { get; }
+  /// <summary>The live storage adapter's traits in the selected environment.</summary>
+  StorageTraits AdapterTraits { get; }
 }

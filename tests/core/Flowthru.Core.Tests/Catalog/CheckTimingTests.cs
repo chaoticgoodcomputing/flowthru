@@ -1,0 +1,257 @@
+using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
+
+namespace Flowthru.Core.Tests.Catalog;
+
+/// <summary>
+/// ADR 0013: each check runs at a set of timings (<see cref="CheckAt"/>),
+/// declared with <c>at:</c> or derived (<c>Auto</c>) from the item's role in
+/// the run and its binding's traits.
+/// </summary>
+[TestFixture]
+[Category("Catalog")]
+public class CheckTimingTests
+{
+  public sealed record Company(string Id, decimal Rating);
+
+  public sealed record Metrics(decimal R2Score);
+
+  private static readonly BindingTraits Overwrites = BindingTraits.Default;
+
+  // ── Declaring timings ─────────────────────────────────────────────────
+
+  [Test]
+  public void ACheckWithoutAt_IsAuto()
+  {
+    var anchor = Item.Of<Metrics>("Metrics")
+      .Check(condition: m => m.R2Score <= 1m, label: "r2 score should be at most 1");
+
+    Assert.That(anchor.Checks.Single().At, Is.EqualTo(CheckAt.Auto));
+  }
+
+  [Test]
+  public void EveryCheckKind_TakesAnExplicitSet()
+  {
+    var anchor = Item.Of<IEnumerable<Company>>("Companies")
+      .CheckEach(
+        condition: c => c.Rating >= 0m,
+        label: "rating should not be negative",
+        at: CheckAt.PreFlightSample | CheckAt.BeforeRead
+      )
+      .Check(
+        condition: r => r.DuplicateValues(c => c.Id).MustBe(0),
+        label: "ids should be unique",
+        at: CheckAt.AfterWrite | CheckAt.OnDemand
+      );
+    var metrics = Item.Of<Metrics>("Metrics")
+      .Check(condition: m => m.R2Score <= 1m, label: "r2 should be at most 1", at: CheckAt.Promise);
+
+    Assert.That(
+      anchor.Checks.Select(c => (c.Kind, c.At)),
+      Is.EqualTo(
+        new[]
+        {
+          (CheckKind.Row, CheckAt.PreFlightSample | CheckAt.BeforeRead),
+          (CheckKind.Dataset, CheckAt.AfterWrite | CheckAt.OnDemand),
+        }
+      )
+    );
+    Assert.That(metrics.Checks.Single().Kind, Is.EqualTo(CheckKind.Value));
+    Assert.That(metrics.Checks.Single().At, Is.EqualTo(CheckAt.BeforeWrite | CheckAt.AfterWrite));
+  }
+
+  [Test]
+  public void AGroup_GivesItsSetToEveryCheckInside()
+  {
+    var anchor = Item.Of<IEnumerable<Company>>("Companies")
+      .CheckEach(condition: c => c.Rating >= 0m, label: "rating should not be negative")
+      .CheckGroup(
+        at: CheckAt.PreFlightFull | CheckAt.BeforeRead,
+        group: g =>
+          g.Check(
+              condition: r => r.DuplicateValues(c => c.Id).MustBe(0),
+              label: "ids should be unique"
+            )
+            .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty")
+      );
+
+    Assert.That(
+      anchor.Checks.Select(c => (c.Label, c.At)),
+      Is.EqualTo(
+        new[]
+        {
+          ("rating should not be negative", CheckAt.Auto),
+          ("ids should be unique", CheckAt.PreFlightFull | CheckAt.BeforeRead),
+          ("should not be empty", CheckAt.PreFlightFull | CheckAt.BeforeRead),
+        }
+      )
+    );
+  }
+
+  [Test]
+  public void AnExplicitSetInsideAGroup_NarrowsTheGroupsSet()
+  {
+    var anchor = Item.Of<IEnumerable<Company>>("Companies")
+      .CheckGroup(
+        at: CheckAt.PreFlightFull | CheckAt.BeforeRead,
+        group: g =>
+          g.Check(
+            condition: r => r.DuplicateValues(c => c.Id).MustBe(0),
+            label: "ids should be unique",
+            at: CheckAt.BeforeRead | CheckAt.OnDemand
+          )
+      );
+
+    Assert.That(anchor.Checks.Single().At, Is.EqualTo(CheckAt.BeforeRead));
+  }
+
+  [Test]
+  public void AGroupsChecks_AreValidatedAgainstTheItemsOtherChecks()
+  {
+    var anchor = Item.Of<Metrics>("Metrics")
+      .Check(condition: m => m.R2Score <= 1m, label: "r2 should be at most 1");
+
+    Assert.Throws<ArgumentException>(
+      () =>
+        anchor.CheckGroup(
+          at: CheckAt.OnDemand,
+          group: g => g.Check(condition: m => true, label: "r2 should be at most 1")
+        )
+    );
+  }
+
+  // ── Auto, per ADR 0013's table ────────────────────────────────────────
+
+  [TestCase(CheckKind.Value, CheckAt.PreFlightSample)]
+  [TestCase(CheckKind.Row, CheckAt.PreFlightSample)]
+  [TestCase(CheckKind.Dataset, CheckAt.PreFlightFull)]
+  public void Auto_OnAConfigurationItem_IsPreFlight(CheckKind kind, CheckAt expected)
+  {
+    var resolved = CheckTimings.Resolve(kind, CheckAt.Auto, ItemRole.Configuration, Overwrites);
+
+    Assert.That(resolved.At, Is.EqualTo(expected));
+    Assert.That(resolved.Unhonored, Is.EqualTo(CheckAt.Auto));
+  }
+
+  [TestCase(CheckKind.Value, CheckAt.PreFlightSample | CheckAt.BeforeRead)]
+  [TestCase(CheckKind.Row, CheckAt.PreFlightSample | CheckAt.BeforeRead)]
+  [TestCase(CheckKind.Dataset, CheckAt.PreFlightFull | CheckAt.BeforeRead)]
+  public void Auto_OnAnItemTheRunDoesNotWrite_IsPreFlightPlusBeforeRead(
+    CheckKind kind,
+    CheckAt expected
+  )
+  {
+    var resolved = CheckTimings.Resolve(kind, CheckAt.Auto, ItemRole.Unwritten, Overwrites);
+
+    Assert.That(resolved.At, Is.EqualTo(expected));
+  }
+
+  [Test]
+  public void Auto_OnAWrittenItemThatOverwritesLosslessly_IsBeforeWrite()
+  {
+    var resolved = CheckTimings.Resolve(
+      CheckKind.Dataset,
+      CheckAt.Auto,
+      ItemRole.Written,
+      Overwrites
+    );
+
+    Assert.That(resolved.At, Is.EqualTo(CheckAt.BeforeWrite));
+  }
+
+  [TestCase(WriteMode.Append, false)]
+  [TestCase(WriteMode.Merge, false)]
+  [TestCase(WriteMode.Overwrite, true)]
+  public void Auto_OnAWrittenItemThatAppendsMergesOrLoses_AddsAfterWrite(WriteMode mode, bool lossy)
+  {
+    var traits = new BindingTraits { WriteMode = mode, LossyRoundTrip = lossy };
+
+    var resolved = CheckTimings.Resolve(CheckKind.Row, CheckAt.Auto, ItemRole.Written, traits);
+
+    Assert.That(resolved.At, Is.EqualTo(CheckAt.Promise));
+  }
+
+  [Test]
+  public void Auto_OnAMemoryBoundItem_IsBeforeWriteOnly()
+  {
+    var resolved = CheckTimings.Resolve(
+      CheckKind.Row,
+      CheckAt.Auto,
+      ItemRole.Memory,
+      BindingTraits.Memory
+    );
+
+    Assert.That(resolved.At, Is.EqualTo(CheckAt.BeforeWrite));
+  }
+
+  // ── Explicit sets narrow ──────────────────────────────────────────────
+
+  [Test]
+  public void AnExplicitSet_KeepsOnlyThePossibleCells_AndReportsTheRest()
+  {
+    var resolved = CheckTimings.Resolve(
+      CheckKind.Row,
+      CheckAt.PreFlightSample | CheckAt.BeforeWrite | CheckAt.BeforeRead,
+      ItemRole.Unwritten,
+      Overwrites
+    );
+
+    Assert.That(resolved.At, Is.EqualTo(CheckAt.PreFlightSample | CheckAt.BeforeRead));
+    Assert.That(resolved.Unhonored, Is.EqualTo(CheckAt.BeforeWrite));
+  }
+
+  [Test]
+  public void ADatasetCheck_CannotRunOnASample()
+  {
+    var resolved = CheckTimings.Resolve(
+      CheckKind.Dataset,
+      CheckAt.PreFlightSample | CheckAt.OnDemand,
+      ItemRole.Unwritten,
+      Overwrites
+    );
+
+    Assert.That(resolved.At, Is.EqualTo(CheckAt.OnDemand));
+    Assert.That(resolved.Unhonored, Is.EqualTo(CheckAt.PreFlightSample));
+  }
+
+  [Test]
+  public void AWrittenItem_IsNotCheckedAtPreFlight()
+  {
+    var resolved = CheckTimings.Resolve(
+      CheckKind.Row,
+      CheckAt.PreFlightSample | CheckAt.AfterWrite,
+      ItemRole.Written,
+      Overwrites
+    );
+
+    Assert.That(resolved.At, Is.EqualTo(CheckAt.AfterWrite));
+    Assert.That(resolved.Unhonored, Is.EqualTo(CheckAt.PreFlightSample));
+  }
+
+  [Test]
+  public void OnAMemoryBinding_AfterWriteAndBeforeRead_CollapseIntoBeforeWrite()
+  {
+    var resolved = CheckTimings.Resolve(
+      CheckKind.Row,
+      CheckAt.AfterWrite | CheckAt.BeforeRead,
+      ItemRole.Memory,
+      BindingTraits.Memory
+    );
+
+    Assert.That(resolved.At, Is.EqualTo(CheckAt.BeforeWrite));
+    Assert.That(resolved.Unhonored, Is.EqualTo(CheckAt.Auto));
+  }
+
+  [Test]
+  public void AnExplicitSet_NeverAddsACell()
+  {
+    var resolved = CheckTimings.Resolve(
+      CheckKind.Row,
+      CheckAt.OnDemand,
+      ItemRole.Written,
+      new BindingTraits { WriteMode = WriteMode.Append }
+    );
+
+    Assert.That(resolved.At, Is.EqualTo(CheckAt.OnDemand));
+  }
+}

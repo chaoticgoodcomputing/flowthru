@@ -79,4 +79,11 @@ public interface IFlowthruService
 
   /// <summary>The labels of every registered flow in declaration order.</summary>
   IReadOnlyList<string> RegisteredFlowLabels { get; }
+
+  /// <summary>
+  /// The checks × timings matrix of the merged registered flows, resolved in
+  /// the selected environment (ADR 0013). Runs nothing and performs no I/O.
+  /// </summary>
+  /// <exception cref="InvalidOperationException">The registered flows don't merge into one DAG.</exception>
+  IReadOnlyList<Flowthru.Data.Quality.CheckTimingRow> ResolveCheckTimings() => [];
 }

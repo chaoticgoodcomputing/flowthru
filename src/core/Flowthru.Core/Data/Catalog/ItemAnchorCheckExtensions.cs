@@ -25,6 +25,10 @@ public static class ItemAnchorCheckExtensions
   /// What should be true of each row, as a sentence:
   /// <c>"rating should be a percentage or blank"</c>.
   /// </param>
+  /// <param name="at">
+  /// The timings the check runs at; <see cref="CheckAt.Auto"/> lets the engine
+  /// derive them from the item's role and binding (ADR 0013).
+  /// </param>
   /// <param name="severity">What a failure does; <see cref="CheckSeverity.Error"/> by default.</param>
   /// <param name="id">
   /// Pins the check's id; by default it's the kebab-case <paramref name="label"/>.
@@ -34,13 +38,14 @@ public static class ItemAnchorCheckExtensions
     this ItemAnchor<IEnumerable<TRow>, TEnv> item,
     Func<TRow, bool> condition,
     string label,
+    CheckAt at = CheckAt.Auto,
     CheckSeverity severity = CheckSeverity.Error,
     string? id = null,
     [CallerArgumentExpression(nameof(condition))] string conditionSource = ""
   )
   {
     ArgumentNullException.ThrowIfNull(item);
-    return item.WithCheck(new RowCheck<TRow>(condition, label, id, severity, conditionSource));
+    return item.WithCheck(new RowCheck<TRow>(condition, label, id, severity, conditionSource, at));
   }
 
   /// <summary>
@@ -61,6 +66,10 @@ public static class ItemAnchorCheckExtensions
   /// <param name="item">The row item's anchor.</param>
   /// <param name="condition">A metric and an ODCS operator, built from <c>r</c>.</param>
   /// <param name="label">What should be true of the dataset, as a sentence.</param>
+  /// <param name="at">
+  /// The timings the check runs at; <see cref="CheckAt.Auto"/> lets the engine
+  /// derive them from the item's role and binding (ADR 0013).
+  /// </param>
   /// <param name="severity">What a failure does; <see cref="CheckSeverity.Error"/> by default.</param>
   /// <param name="id">
   /// Pins the check's id; by default it's the kebab-case <paramref name="label"/>.
@@ -70,12 +79,13 @@ public static class ItemAnchorCheckExtensions
     this ItemAnchor<IEnumerable<TRow>, TEnv> item,
     Func<DatasetMetrics<TRow>, DatasetCondition<TRow>> condition,
     string label,
+    CheckAt at = CheckAt.Auto,
     CheckSeverity severity = CheckSeverity.Error,
     string? id = null,
     [CallerArgumentExpression(nameof(condition))] string conditionSource = ""
   )
   {
     ArgumentNullException.ThrowIfNull(item);
-    return item.WithCheck(new DatasetCheck<TRow>(condition, label, id, severity, conditionSource));
+    return item.WithCheck(new DatasetCheck<TRow>(condition, label, id, severity, conditionSource, at));
   }
 }

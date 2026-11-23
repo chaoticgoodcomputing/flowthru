@@ -28,9 +28,20 @@ public sealed class ResourceCheck
     string label,
     string? id,
     CheckSeverity severity,
-    string conditionSource
+    string conditionSource,
+    CheckAt at = CheckAt.Auto
   )
   {
+    if ((at & ~Possible) != 0)
+    {
+      throw new ArgumentException(
+        $"Resource check \"{label}\" asks to run at {at & ~Possible}, but a resource check "
+          + "runs only at pre-flight or on demand (ADR 0013): it probes a shared resource, "
+          + "not an item's data.",
+        nameof(at)
+      );
+    }
+    At = at;
     Resource = resource ?? throw new ArgumentNullException(nameof(resource));
     _condition = condition ?? throw new ArgumentNullException(nameof(condition));
     Label = label ?? throw new ArgumentNullException(nameof(label));
@@ -50,6 +61,18 @@ public sealed class ResourceCheck
 
   /// <summary>What a failure of this check does.</summary>
   public CheckSeverity Severity { get; }
+
+  /// <summary>
+  /// The timings the check asked for; <see cref="CheckAt.Auto"/> runs it from
+  /// the sample tier of pre-flight up (ADR 0013).
+  /// </summary>
+  public CheckAt At { get; }
+
+  /// <summary>The only timings a resource check can run at.</summary>
+  public const CheckAt Possible = CheckTimings.PreFlight | CheckAt.OnDemand;
+
+  /// <summary>The timings the check runs at, with <see cref="CheckAt.Auto"/> resolved.</summary>
+  public CheckAt ResolvedAt => At == CheckAt.Auto ? CheckAt.PreFlightSample : At;
 
   /// <summary>The condition's source text as written at the call site.</summary>
   public string ConditionSource { get; }
@@ -137,6 +160,7 @@ public sealed class ResourceChecks<THandle> : IReadOnlyList<ResourceCheck>
   public ResourceChecks<THandle> Check(
     Func<THandle, CancellationToken, Task<bool>> condition,
     string label,
+    CheckAt at = CheckAt.Auto,
     CheckSeverity severity = CheckSeverity.Error,
     string? id = null,
     [CallerArgumentExpression(nameof(condition))] string conditionSource = ""
@@ -154,7 +178,8 @@ public sealed class ResourceChecks<THandle> : IReadOnlyList<ResourceCheck>
       label,
       id,
       severity,
-      conditionSource
+      conditionSource,
+      at
     );
     return new ResourceChecks<THandle>(Resource, [.. _checks, check]);
   }

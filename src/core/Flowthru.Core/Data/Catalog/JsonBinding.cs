@@ -18,6 +18,10 @@ public sealed record JsonBinding<T> : FileBinding<T, JsonBinding<T>>
   internal JsonBinding() { }
 
   /// <inheritdoc/>
+  /// <remarks>The single-value adapter writes the file directly.</remarks>
+  protected override bool StagesWrites => false;
+
+  /// <inheritdoc/>
   public override string Format => "json";
 
   /// <inheritdoc/>

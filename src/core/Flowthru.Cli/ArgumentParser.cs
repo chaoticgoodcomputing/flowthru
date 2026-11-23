@@ -80,6 +80,12 @@ public sealed record CliArguments(
 
   /// <summary>The <c>--env</c> value, or <c>null</c> when none was given.</summary>
   public string? Environment { get; init; }
+
+  /// <summary>
+  /// <c>true</c> for <c>catalog list</c>: print the checks × timings matrix
+  /// (ADR 0013) instead of running.
+  /// </summary>
+  public bool ListCatalog { get; init; }
 }
 
 /// <summary>
@@ -106,8 +112,9 @@ public static class ArgumentParser
     var listFlows = false;
     var showHelp = false;
     string? environment = null;
+    var listCatalog = args.Count >= 2 && args[0] == "catalog" && args[1] == "list";
 
-    for (var i = 0; i < args.Count; i++)
+    for (var i = listCatalog ? 2 : 0; i < args.Count; i++)
     {
       switch (args[i])
       {
@@ -210,6 +217,7 @@ public static class ArgumentParser
     )
     {
       Environment = environment,
+      ListCatalog = listCatalog,
     };
   }
 
@@ -303,6 +311,11 @@ public static class ArgumentParser
   /// <summary>The <c>--help</c> output as a single string.</summary>
   public const string HelpText =
     "Usage: <program> [options]\n"
+    + "       <program> catalog list [--env <name>]\n"
+    + "\n"
+    + "Commands:\n"
+    + "  catalog list                     Print each item check's resolved timings (where it\n"
+    + "                                   runs, can run, or can't) in the environment; runs nothing\n"
     + "\n"
     + "Options:\n"
     + "  --flow <label>                   Name of the flow to run (slice to its outputs)\n"

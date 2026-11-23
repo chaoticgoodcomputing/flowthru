@@ -239,7 +239,7 @@ public sealed partial class FlowBuilder
       foreach (var item in inputsArr)
       {
         var captured = item;
-        acc = acc.Bind(list => captured.Load().Map<List<TIn>>(value =>
+        acc = acc.Bind(list => StepInputs.Load(captured).Map<List<TIn>>(value =>
         {
           list.Add(value);
           return list;
@@ -250,7 +250,8 @@ public sealed partial class FlowBuilder
 
     // saveOutputs: single-output, identical to the typed (N, 1) cell.
     var capturedOutput = outputs;
-    Func<TOut, FlowIO<FlowUnit>> saveOutputs = output => capturedOutput.Save(output);
+    Func<TOut, FlowIO<FlowUnit>> saveOutputs = output =>
+      StepOutputs.Save(StepOutputs.Of(capturedOutput, output));
 
     return Add(new Step<IEnumerable<TIn>, TOut>(
       label: label,

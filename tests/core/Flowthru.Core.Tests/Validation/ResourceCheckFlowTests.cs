@@ -31,7 +31,10 @@ public class ResourceCheckFlowTests
     public int Probes { get; set; }
   }
 
-  private static IReadOnlyList<ResourceCheck> WarehouseChecks(CheckSeverity severity) =>
+  private static IReadOnlyList<ResourceCheck> WarehouseChecks(
+    CheckSeverity severity,
+    CheckAt at = CheckAt.Auto
+  ) =>
     Resource
       .Of(ServiceDependency.Of<Warehouse>())
       .Using<Warehouse>()
@@ -42,21 +45,24 @@ public class ResourceCheckFlowTests
           return Task.FromResult(warehouse.Reachable);
         },
         label: "warehouse should be reachable",
+        at: at,
         severity: severity
       );
 
-  public sealed class WarehouseCatalog(CheckSeverity severity = CheckSeverity.Error)
-    : CatalogAbstract
+  public sealed class WarehouseCatalog(
+    CheckSeverity severity = CheckSeverity.Error,
+    CheckAt at = CheckAt.Auto
+  ) : CatalogAbstract
   {
     public IItem<string> Orders =>
       Declare(
         Item.Of<string>("Orders")
           .Check(condition: o => o.Length > 0, label: "orders should not be blank")
-          .Bind(_ => new WarehouseBinding<string>("O1", severity))
+          .Bind(_ => new WarehouseBinding<string>("O1", severity, At: at))
       );
 
     public IItem<string> Returns =>
-      Declare(Item.Of<string>("Returns").Bind(_ => new WarehouseBinding<string>("R1", severity)));
+      Declare(Item.Of<string>("Returns").Bind(_ => new WarehouseBinding<string>("R1", severity, At: at)));
 
     /// <summary>Bound through the warehouse, but its binding contributes no checks.</summary>
     public IItem<string> Audit =>
@@ -75,7 +81,8 @@ public class ResourceCheckFlowTests
   private static ServiceProvider Host(
     Warehouse warehouse,
     CheckSeverity severity = CheckSeverity.Error,
-    CapturingLoggerProvider? capture = null
+    CapturingLoggerProvider? capture = null,
+    CheckAt at = CheckAt.Auto
   )
   {
     var services = new ServiceCollection();
@@ -84,7 +91,7 @@ public class ResourceCheckFlowTests
       services.AddLogging(b => b.AddProvider(capture));
     services.AddFlowthru(b =>
     {
-      b.RegisterCatalog(_ => new WarehouseCatalog(severity));
+      b.RegisterCatalog(_ => new WarehouseCatalog(severity, at));
       b.RegisterFlow<WarehouseCatalog>(
         "main",
         c =>
@@ -117,6 +124,43 @@ public class ResourceCheckFlowTests
     Assert.That(resource.AffectedItems, Is.EquivalentTo(new[] { "Orders", "Returns", "Audit" }));
     Assert.That(resource.Results.Single().Label, Is.EqualTo("warehouse should be reachable"));
     Assert.That(resource.Results.Single().Passed, Is.True);
+  }
+
+  [TestCase(ValidationDepth.Shallow, 0)]
+  [TestCase(ValidationDepth.Deep, 1)]
+  public async Task AResourceCheckPinnedToTheFullTier_RunsOnlyAtDeepPreFlight(
+    ValidationDepth depth,
+    int probes
+  )
+  {
+    var warehouse = new Warehouse();
+    await using var sp = Host(warehouse, at: CheckAt.PreFlightFull);
+
+    await sp.GetRequiredService<IFlowthruService>()
+      .RunAsync("main", new ExecutionOptions { ValidationDepth = depth });
+
+    Assert.That(warehouse.Probes, Is.EqualTo(probes));
+  }
+
+  [Test]
+  public async Task AnOnDemandResourceCheck_DoesNotRunAtPreFlight()
+  {
+    var warehouse = new Warehouse();
+    await using var sp = Host(warehouse, at: CheckAt.OnDemand);
+
+    await sp.GetRequiredService<IFlowthruService>().RunAsync("main", Deep);
+
+    Assert.That(warehouse.Probes, Is.EqualTo(0));
+  }
+
+  [TestCase(CheckAt.BeforeWrite)]
+  [TestCase(CheckAt.AfterWrite)]
+  [TestCase(CheckAt.BeforeRead)]
+  [TestCase(CheckAt.PreFlightSample | CheckAt.BeforeRead)]
+  public void AResourceCheckAtANonPreFlightTiming_IsRejected(CheckAt at)
+  {
+    var error = Assert.Throws<ArgumentException>(() => WarehouseChecks(CheckSeverity.Error, at));
+    Assert.That(error!.Message, Does.Contain("warehouse should be reachable"));
   }
 
   [Test]
@@ -213,7 +257,8 @@ public class ResourceCheckFlowTests
   private sealed record WarehouseBinding<T>(
     T Value,
     CheckSeverity Severity,
-    bool ContributesChecks = true
+    bool ContributesChecks = true,
+    CheckAt At = CheckAt.Auto
   ) : IBinding<T>
     where T : notnull
   {
@@ -227,7 +272,7 @@ public class ResourceCheckFlowTests
       [ServiceDependency.Of<Warehouse>()];
 
     public IReadOnlyList<ResourceCheck> ResourceChecks =>
-      ContributesChecks ? WarehouseChecks(Severity) : [];
+      ContributesChecks ? WarehouseChecks(Severity, At) : [];
 
     public IStorageAdapter<T> CreateAdapter(BindingContext context)
     {

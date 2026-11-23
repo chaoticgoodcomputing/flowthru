@@ -31,6 +31,10 @@ public sealed record ExcelBinding<TRow> : FileBinding<IEnumerable<TRow>, ExcelBi
   public override string Format => "excel";
 
   /// <inheritdoc/>
+  /// <remarks>Excel stores numbers as doubles and blanks cells for null and empty alike. So <c>Auto</c> checks also run after write (ADR 0013).</remarks>
+  protected override bool LossyRoundTrip => true;
+
+  /// <inheritdoc/>
   public override string DefaultFilePattern => "*.xlsx";
 
   /// <summary>The worksheet name; <c>null</c> until <see cref="WithSheet"/>.</summary>

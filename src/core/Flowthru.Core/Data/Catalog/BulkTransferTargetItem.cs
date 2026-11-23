@@ -1,3 +1,4 @@
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 
 namespace Flowthru.Data.Catalog;
@@ -76,7 +77,7 @@ internal sealed class BulkTransferTargetItem<T> : IItem<FlowSource<T>>, IBulkTra
       {
         BulkTransferRung.Streaming =>
           BulkTransferNegotiation.ResolveStreamingSink(_origin) is { } sinkable
-            ? data.Compile().Into(sinkable.OpenStreamingSink())
+            ? data.Compile().Into(CheckedSink(sinkable.OpenStreamingSink())).MapError(CheckingSink<T>.Unwrap)
             : FlowIO.Fail<FlowUnit>(new RuntimeError.InvariantViolated(
                 $"BulkTransferTargetItem[{Label}].Save",
                 "negotiation selected the streaming rung but the target no longer resolves a "
@@ -95,6 +96,18 @@ internal sealed class BulkTransferTargetItem<T> : IItem<FlowSource<T>>, IBulkTra
       },
       onInvalid: errors => FlowIO.Fail<FlowUnit>(new RuntimeError.PreFlightFailed(errors[0]))
     );
+
+  /// <summary>
+  /// The target's sink, judging rows on their way in when the target declares
+  /// checks that run before write (ADR 0013's streaming mode).
+  /// </summary>
+  private IFlowSink<T> CheckedSink(IFlowSink<T> sink)
+  {
+    if (_origin is not Item<IEnumerable<T>> { HasChecks: true } item)
+      return sink;
+    var checks = item.BeginStreamAt(CheckAt.BeforeWrite, item.RoleWhen(writing: true));
+    return checks.HasChecks ? new CheckingSink<T>(sink, checks, item.LogWarnings) : sink;
+  }
 
   public FlowIO<bool> Exists() => _origin.Exists();
   public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) => _origin.InspectShallow(sampleSize);

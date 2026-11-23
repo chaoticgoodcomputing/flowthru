@@ -1,0 +1,185 @@
+using Flowthru.Core.Tests.Storage;
+using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
+using Flowthru.Data.Storage;
+using Flowthru.Flow;
+using Flowthru.Prelude;
+using Flowthru.Validation.Runtime;
+
+namespace Flowthru.Core.Tests.Flow;
+
+/// <summary>
+/// ADR 0013's streaming mode of <c>BeforeWrite</c>: when a transfer streams
+/// into a target, its row checks judge each row as it arrives, its dataset
+/// metrics settle at the end of the stream, and a failure rolls the sink back.
+/// </summary>
+[TestFixture]
+[Category("Flow")]
+public class StreamingCheckTests
+{
+  private string _tempDir = null!;
+
+  [SetUp]
+  public void SetUp()
+  {
+    _tempDir = Path.Combine(Path.GetTempPath(), $"flowthru-streaming-checks-{Guid.NewGuid():N}");
+    Directory.CreateDirectory(_tempDir);
+  }
+
+  [TearDown]
+  public void TearDown()
+  {
+    if (Directory.Exists(_tempDir))
+      Directory.Delete(_tempDir, recursive: true);
+  }
+
+  private static readonly TestRow[] Rows =
+  [
+    new() { Id = 1, Name = "alpha" },
+    new() { Id = 2, Name = "" },
+    new() { Id = 3, Name = "gamma" },
+    new() { Id = 3, Name = "delta" },
+  ];
+
+  private async Task<(FlowResult Result, TransactionalSink<TestRow> Sink)> Transfer(
+    Func<
+      ItemAnchor<IEnumerable<TestRow>, SingleEnvironment>,
+      ItemAnchor<IEnumerable<TestRow>, SingleEnvironment>
+    > checks
+  )
+  {
+    var source = ItemFactory.Enumerable.Json<TestRow>(
+      "orders",
+      Path.Combine(_tempDir, "orders.json")
+    );
+    await source.Save(Rows).Run();
+    var sink = new TransactionalSink<TestRow>(batchSize: 1);
+    var target = new TargetCatalog().Bind(
+      checks(Item.Of<IEnumerable<TestRow>>("warehouse")).Bind(_ => new SinkBinding<TestRow>(sink))
+    );
+    var flow = FlowBuilder.CreateFlow("transfer", p => p.AddBulkTransfer(source, target));
+    return (await flow.RunAsync(), sink);
+  }
+
+  private static RuntimeError.CheckFailed CheckFailure(FlowResult result) =>
+    (RuntimeError.CheckFailed)
+      (
+        (RuntimeError.StepFailed)result.StepResults.OfType<StepResult.Failed>().Single().Error
+      ).Cause;
+
+  [Test]
+  public async Task ARowCheck_StopsTheStreamAtTheFirstBadRow_AndTheSinkRollsBack()
+  {
+    var (result, sink) = await Transfer(a =>
+      a.CheckEach(condition: r => r.Name.Length > 0, label: "names should not be blank")
+    );
+
+    var failure = CheckFailure(result);
+    Assert.That(failure.CheckLabel, Is.EqualTo("names should not be blank"));
+    Assert.That(failure.Timing, Is.EqualTo(CheckAt.BeforeWrite));
+    Assert.That(sink.Written.Select(r => r.Id), Is.EqualTo(new[] { 1 }));
+    Assert.That(sink.Committed, Is.False);
+    Assert.That(sink.RolledBack, Is.True);
+  }
+
+  [Test]
+  public async Task ADatasetCheck_SettlesAtTheEndOfTheStream_AndTheSinkRollsBack()
+  {
+    var (result, sink) = await Transfer(a =>
+      a.Check(condition: r => r.DuplicateValues(o => o.Id).MustBe(0), label: "ids should be unique")
+    );
+
+    Assert.That(CheckFailure(result).CheckLabel, Is.EqualTo("ids should be unique"));
+    Assert.That(sink.Written, Has.Count.EqualTo(Rows.Length));
+    Assert.That(sink.Committed, Is.False);
+    Assert.That(sink.RolledBack, Is.True);
+  }
+
+  [Test]
+  public async Task PassingChecks_LetTheStreamCommit()
+  {
+    var (result, sink) = await Transfer(a =>
+      a.CheckEach(condition: r => r.Id > 0, label: "ids should be positive")
+        .Check(condition: r => r.RowCount().MustBe(4), label: "every row should arrive")
+    );
+
+    Assert.That(result.IsSuccess, Is.True);
+    Assert.That(sink.Committed, Is.True);
+    Assert.That(sink.RolledBack, Is.False);
+  }
+
+  private sealed class TargetCatalog : CatalogAbstract
+  {
+    public IItem<IEnumerable<TestRow>> Bind(
+      ItemAnchor<IEnumerable<TestRow>, SingleEnvironment> anchor
+    ) => Declare(anchor, "Warehouse");
+  }
+
+  private sealed record SinkBinding<T>(TransactionalSink<T> Sink) : IBinding<IEnumerable<T>>
+    where T : notnull
+  {
+    public string Format => "sink";
+
+    public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+
+    public IBinding<IEnumerable<T>> WithValues(IReadOnlyDictionary<string, string> values) => this;
+
+    public IStorageAdapter<IEnumerable<T>> CreateAdapter(BindingContext context) =>
+      new SinkAdapter<T>(Sink);
+  }
+
+  private sealed class SinkAdapter<T>(TransactionalSink<T> sink)
+    : IStorageAdapter<IEnumerable<T>>,
+      ISupportsStreamingSink<T>
+    where T : notnull
+  {
+    public StorageTraits Traits { get; } = new() { IsTransactional = true };
+
+    public IFlowSink<T> OpenStreamingSink() => sink;
+
+    public FlowIO<IEnumerable<T>> Load() => FlowIO.Pure<IEnumerable<T>>(sink.Written);
+
+    public FlowIO<FlowUnit> Save(IEnumerable<T> data) =>
+      FlowIO.Fail<FlowUnit>(
+        new RuntimeError.External("SinkAdapter.Save", new InvalidOperationException("sink only"))
+      );
+
+    public FlowIO<bool> Exists() => FlowIO.Pure(true);
+
+    public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+      FlowIO.Pure(ValidationResult.Success());
+
+    public FlowIO<ValidationResult> InspectDeep() => FlowIO.Pure(ValidationResult.Success());
+
+    public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
+  }
+
+  /// <summary>A sink that commits on completion and rolls back if disposed first.</summary>
+  private sealed class TransactionalSink<T>(int batchSize) : IFlowSink<T>
+  {
+    public List<T> Written { get; } = [];
+    public bool Committed { get; private set; }
+    public bool RolledBack { get; private set; }
+    public int BatchSize => batchSize;
+
+    public ValueTask OpenAsync(CancellationToken cancellationToken) => ValueTask.CompletedTask;
+
+    public ValueTask WriteBatchAsync(IReadOnlyList<T> batch, CancellationToken cancellationToken)
+    {
+      Written.AddRange(batch);
+      return ValueTask.CompletedTask;
+    }
+
+    public ValueTask CompleteAsync(CancellationToken cancellationToken)
+    {
+      Committed = true;
+      return ValueTask.CompletedTask;
+    }
+
+    public ValueTask DisposeAsync()
+    {
+      RolledBack = !Committed;
+      return ValueTask.CompletedTask;
+    }
+  }
+}

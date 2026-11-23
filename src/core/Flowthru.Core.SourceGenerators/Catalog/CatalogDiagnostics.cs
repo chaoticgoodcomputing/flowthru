@@ -31,4 +31,54 @@ public static class CatalogDiagnostics
         + ".Check(condition: rows => …) to the single-value overload, since no constraint can say "
         + "'T is not IEnumerable', so this analyzer rejects it."
     );
+
+  /// <summary>
+  /// FT1402: a dataset check asks to run on a pre-flight sample (ADR 0013).
+  /// </summary>
+  public static readonly DiagnosticDescriptor SampledDatasetCheck =
+    new(
+      id: "FT1402",
+      title: "Dataset check on a pre-flight sample",
+      messageFormat: "Dataset check \"{0}\" asks for CheckAt.PreFlightSample, but a sample can show a "
+        + "dataset metric failing, never passing (duplicates can hide outside the sample). Use "
+        + "CheckAt.PreFlightFull.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "ADR 0013: an explicit at: never forces an impossible cell, and the engine reports "
+        + "requests it can't honor. A dataset metric needs every row."
+    );
+
+  /// <summary>
+  /// FT1403: a check asks to run before or after write on an item constrained
+  /// <c>CanWrite = false</c> (ADR 0013).
+  /// </summary>
+  public static readonly DiagnosticDescriptor WriteTimingOnReadOnlyItem =
+    new(
+      id: "FT1403",
+      title: "Write timing on a read-only item",
+      messageFormat: "Check \"{0}\" asks for {1}, but the item is constrained CanWrite = false, so "
+        + "no step ever writes it. Check it at pre-flight or BeforeRead instead.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "ADR 0013: BeforeWrite and AfterWrite can't happen on an item that is never written."
+    );
+
+  /// <summary>
+  /// FT1404: a resource check asks to run outside pre-flight and on-demand
+  /// (ADR 0013).
+  /// </summary>
+  public static readonly DiagnosticDescriptor ResourceCheckTiming =
+    new(
+      id: "FT1404",
+      title: "Resource check outside pre-flight",
+      messageFormat: "Resource check \"{0}\" asks for {1}. A resource check probes a shared "
+        + "resource, not an item's data, so it runs only at PreFlightSample, PreFlightFull or "
+        + "OnDemand.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "ADR 0013: a resource check at a non-pre-flight timing is reported, not ignored."
+    );
 }

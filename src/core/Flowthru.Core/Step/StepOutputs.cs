@@ -1,0 +1,211 @@
+using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
+using Flowthru.Data.Storage;
+using Flowthru.Validation.Runtime;
+
+namespace Flowthru.Step;
+
+/// <summary>
+/// The engine's hook between a step returning and its outputs being saved
+/// (ADR 0013). Every output's <c>BeforeWrite</c> checks run before any output
+/// is saved, so a failure writes nothing. After the saves, the
+/// <c>AfterWrite</c> checks judge what the stores hold: staged writes are
+/// promoted only when every output passes.
+/// </summary>
+/// <remarks>
+/// <c>FlowBuilder.AddStep</c> wires every step's saves through
+/// <see cref="Save"/>; step code never calls it.
+/// </remarks>
+public static class StepOutputs
+{
+  /// <summary>One output of a step: <paramref name="value"/> bound for <paramref name="item"/>.</summary>
+  public static StepOutput Of<T>(IItem<T> item, T value)
+  {
+    ArgumentNullException.ThrowIfNull(item);
+    return new StepOutput<T>(item, value);
+  }
+
+  /// <summary>
+  /// Check and save a step's outputs. Fails with
+  /// <see cref="RuntimeError.CheckFailed"/> on the first failed
+  /// <see cref="CheckSeverity.Error"/> check: at <c>BeforeWrite</c> nothing
+  /// is saved; at <c>AfterWrite</c> staged writes are discarded, and an
+  /// unstaged write stays in its store and is reported to the run's
+  /// <see cref="IInvalidItemRecorder"/>.
+  /// </summary>
+  public static FlowIO<FlowUnit> Save(params StepOutput[] outputs)
+  {
+    ArgumentNullException.ThrowIfNull(outputs);
+    return FlowIO
+      .LiftAsync<RuntimeError?>(ct => SaveAsync(outputs, ct), source: "StepOutputs.Save")
+      .Bind(error => error is null ? FlowIO.Pure(FlowUnit.Default) : FlowIO.Fail<FlowUnit>(error));
+  }
+
+  private static async Task<RuntimeError?> SaveAsync(
+    IReadOnlyList<StepOutput> outputs,
+    CancellationToken ct
+  )
+  {
+    // BeforeWrite: every output, before any is saved.
+    foreach (var output in outputs)
+    {
+      if (output.CheckBeforeWrite() is { } failed)
+        return failed;
+    }
+
+    // Save (staging where AfterWrite checks can withhold the write).
+    var written = new List<StepOutput>();
+    foreach (var output in outputs)
+    {
+      if (await output.Write().Run(ct).ConfigureAwait(false) is EffResult<FlowUnit>.Failure f)
+      {
+        await DiscardAll(written, ct).ConfigureAwait(false);
+        return f.Error;
+      }
+      written.Add(output);
+    }
+
+    // AfterWrite: what the stores hold.
+    RuntimeError? afterWrite = null;
+    foreach (var output in outputs)
+    {
+      var checkedOutput = await output.CheckAfterWrite().Run(ct).ConfigureAwait(false);
+      switch (checkedOutput)
+      {
+        case EffResult<RuntimeError?>.Failure f:
+          afterWrite ??= f.Error;
+          break;
+        case EffResult<RuntimeError?>.Success { Value: { } failed }:
+          afterWrite ??= failed;
+          break;
+      }
+    }
+    if (afterWrite is not null)
+    {
+      await DiscardAll(written, ct).ConfigureAwait(false);
+      return afterWrite;
+    }
+
+    foreach (var output in outputs)
+    {
+      if (await output.Promote().Run(ct).ConfigureAwait(false) is EffResult<FlowUnit>.Failure f)
+        return f.Error;
+    }
+    return null;
+  }
+
+  private static async Task DiscardAll(IEnumerable<StepOutput> outputs, CancellationToken ct)
+  {
+    foreach (var output in outputs)
+      await output.Discard().Run(ct).ConfigureAwait(false);
+  }
+}
+
+/// <summary>
+/// One output of a step on its way to its item, built by
+/// <see cref="StepOutputs.Of{T}"/>.
+/// </summary>
+public abstract class StepOutput
+{
+  private protected StepOutput() { }
+
+  /// <summary>Run the BeforeWrite checks; the first failed Error check, if any.</summary>
+  internal abstract RuntimeError? CheckBeforeWrite();
+
+  /// <summary>Save the checked value, staged when AfterWrite checks can withhold it.</summary>
+  internal abstract FlowIO<FlowUnit> Write();
+
+  /// <summary>Run the AfterWrite checks against what the store holds; the first failure, if any.</summary>
+  internal abstract FlowIO<RuntimeError?> CheckAfterWrite();
+
+  /// <summary>Promote a staged write; a no-op otherwise.</summary>
+  internal abstract FlowIO<FlowUnit> Promote();
+
+  /// <summary>Discard a staged write; a no-op otherwise.</summary>
+  internal abstract FlowIO<FlowUnit> Discard();
+}
+
+internal sealed class StepOutput<T> : StepOutput
+{
+  private static readonly FlowIO<FlowUnit> Done = FlowIO.Pure(FlowUnit.Default);
+
+  private readonly IItem<T> _item;
+  private readonly Item<T>? _checked;
+  private readonly ItemRole _role;
+  private T _value;
+  private IStagedWrite<T>? _staged;
+
+  internal StepOutput(IItem<T> item, T value)
+  {
+    _item = item;
+    _value = value;
+    // Only declared items carry timed checks; any other item saves (and
+    // checks, if it does) through its own Save.
+    _checked = item is Item<T> { HasChecks: true } declared ? declared : null;
+    _role = _checked?.RoleWhen(writing: true) ?? ItemRole.Written;
+  }
+
+  internal override RuntimeError? CheckBeforeWrite()
+  {
+    if (_checked is null || !_checked.ChecksAt(CheckAt.BeforeWrite, _role))
+      return null;
+    var report = _checked.EvaluateAt(CheckAt.BeforeWrite, _role, _value, out var evaluated);
+    _value = evaluated;
+    return Failure(report, CheckAt.BeforeWrite);
+  }
+
+  private bool ChecksAfterWrite =>
+    _checked is not null && _checked.ChecksAt(CheckAt.AfterWrite, _role);
+
+  internal override FlowIO<FlowUnit> Write()
+  {
+    if (_checked is null)
+      return _item.Save(_value);
+    if (
+      ChecksAfterWrite
+      && _checked.PermitsWrite
+      && _checked.BindingTraits.StagesWrites
+      && _checked.Storage is ISupportsStagedWrite<T> { CanStage: true } stager
+    )
+    {
+      return stager
+        .Stage(_value)
+        .Map(staged =>
+        {
+          _staged = staged;
+          return FlowUnit.Default;
+        });
+    }
+    return _checked.WriteUnchecked(_value);
+  }
+
+  internal override FlowIO<RuntimeError?> CheckAfterWrite()
+  {
+    if (!ChecksAfterWrite)
+      return FlowIO.Pure<RuntimeError?>(null);
+    var item = _checked!;
+    var stored = _staged?.Load() ?? item.Storage.Load();
+    return stored.Bind<RuntimeError?>(value =>
+    {
+      var report = item.EvaluateAt(CheckAt.AfterWrite, _role, value, out _);
+      var failure = Failure(report, CheckAt.AfterWrite);
+      if (
+        failure is null
+        || _staged is not null
+        || CheckRunScope.Current?.Recorder is not { } recorder
+      )
+        return FlowIO.Pure<RuntimeError?>(failure);
+      // The write can't be withheld: the data stays, marked invalid.
+      return recorder.MarkInvalid(item.Label, report).Map<RuntimeError?>(_ => failure);
+    });
+  }
+
+  internal override FlowIO<FlowUnit> Promote() => _staged?.Promote() ?? Done;
+
+  internal override FlowIO<FlowUnit> Discard() => _staged?.Discard() ?? Done;
+
+  private RuntimeError? Failure(ItemReport report, CheckAt timing) =>
+    report.Errors.FirstOrDefault() is { } error
+      ? new RuntimeError.CheckFailed(_item.Label, error.Id, error.Label, error.Detail ?? "", timing)
+      : null;
+}

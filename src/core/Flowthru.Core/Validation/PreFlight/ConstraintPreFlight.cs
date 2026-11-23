@@ -33,7 +33,7 @@ internal static class ConstraintPreFlight
         continue;
       if (!seen.Add(constrained.Label))
         continue;
-      foreach (var trait in constrained.Constraints.Unsatisfied(constrained.BindingTraits))
+      foreach (var trait in constrained.Constraints.Unsatisfied(constrained.AdapterTraits))
       {
         yield return Fail(
           constrained.Label,
@@ -42,7 +42,7 @@ internal static class ConstraintPreFlight
         );
       }
 
-      var traits = constrained.Constraints.Apply(constrained.BindingTraits);
+      var traits = constrained.Constraints.Apply(constrained.AdapterTraits);
       foreach (var use in uses.Where(u => u.Item.Label == constrained.Label))
       {
         if (use.Writes && !traits.CanWrite)

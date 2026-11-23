@@ -24,6 +24,10 @@ public sealed record XmlBinding<T> : FileBinding<T, XmlBinding<T>>
   public override string Format => "xml";
 
   /// <inheritdoc/>
+  /// <remarks>XML stores every value as text, so null and empty can read back alike. So <c>Auto</c> checks also run after write (ADR 0013).</remarks>
+  protected override bool LossyRoundTrip => true;
+
+  /// <inheritdoc/>
   public override string DefaultFilePattern => "*.xml";
 
   /// <inheritdoc/>
