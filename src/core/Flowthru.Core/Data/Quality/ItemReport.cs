@@ -8,6 +8,12 @@ public enum CheckOutcome
 
   /// <summary>The check ran and its condition did not hold.</summary>
   Failed = 1,
+
+  /// <summary>
+  /// The check did not run because a check it depends on failed: a resource
+  /// check, or an earlier built-in check (ADR 0012's prerequisite chain).
+  /// </summary>
+  Skipped = 2,
 }
 
 /// <summary>
@@ -43,6 +49,9 @@ public record CheckResult(
 
   /// <summary>True when the check ran and its condition did not hold.</summary>
   public bool Failed => Outcome == CheckOutcome.Failed;
+
+  /// <summary>True when the check did not run because a prerequisite failed.</summary>
+  public bool Skipped => Outcome == CheckOutcome.Skipped;
 }
 
 /// <summary>
@@ -94,7 +103,10 @@ public class ItemReport
   /// <summary>The catalog label of the item the checks ran on.</summary>
   public string ItemLabel { get; }
 
-  /// <summary>Every check's outcome, in declaration order.</summary>
+  /// <summary>
+  /// Every check's outcome, in order: built-in checks first when the report
+  /// comes from pre-flight, then declared checks in declaration order.
+  /// </summary>
   public IReadOnlyList<CheckResult> Results { get; }
 
   /// <summary>The checks that failed, whatever their severity.</summary>
@@ -121,8 +133,14 @@ public class ItemReport
   public bool Failed(string label) => Find(label).Failed;
 
   /// <summary>
-  /// True when the check labelled <paramref name="label"/> failed and every
-  /// other check passed.
+  /// True when the check labelled <paramref name="label"/> did not run
+  /// because a prerequisite failed.
+  /// </summary>
+  public bool Skipped(string label) => Find(label).Skipped;
+
+  /// <summary>
+  /// True when the check labelled <paramref name="label"/> failed and no
+  /// other check did. Checks it caused to be skipped don't count as failures.
   /// </summary>
   public bool FailedOnly(string label)
   {

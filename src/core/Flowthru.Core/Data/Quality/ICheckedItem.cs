@@ -18,4 +18,11 @@ public interface ICheckedItem
   /// <see cref="CheckSeverity.Error"/> failure stops is the caller's job.
   /// </summary>
   FlowIO<ItemReport> RunChecks();
+
+  /// <summary>
+  /// A report of every declared check marked <see cref="CheckOutcome.Skipped"/>
+  /// with <paramref name="detail"/>, without loading anything: what pre-flight
+  /// reports when a prerequisite of the declared checks failed.
+  /// </summary>
+  ItemReport SkipChecks(string detail);
 }

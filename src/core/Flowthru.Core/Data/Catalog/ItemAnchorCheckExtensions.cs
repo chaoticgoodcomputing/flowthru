@@ -42,4 +42,40 @@ public static class ItemAnchorCheckExtensions
     ArgumentNullException.ThrowIfNull(item);
     return item.WithCheck(new RowCheck<TRow>(condition, label, id, severity, conditionSource));
   }
+
+  /// <summary>
+  /// Check the whole dataset through the ODCS-named metric builder. Every
+  /// metric is a fold, so the check can run on a stream (ADR 0012). Failures
+  /// of row-counting metrics list the rows counted (duplicates, invalid,
+  /// null or missing values).
+  /// </summary>
+  /// <example>
+  /// <code>
+  /// .Check(condition: r =&gt; r.DuplicateValues(c =&gt; c.Id).MustBe(0), label: "ids should be unique")
+  /// .Check(
+  ///   condition: r =&gt; r.InvalidValues(c =&gt; c.IataApproved, validValues: ["t", "f"])
+  ///     .MustBeLessOrEqualTo(0.1, unit: CheckUnit.Percent),
+  ///   label: "iata flag should almost always be present")
+  /// </code>
+  /// </example>
+  /// <param name="item">The row item's anchor.</param>
+  /// <param name="condition">A metric and an ODCS operator, built from <c>r</c>.</param>
+  /// <param name="label">What should be true of the dataset, as a sentence.</param>
+  /// <param name="severity">What a failure does; <see cref="CheckSeverity.Error"/> by default.</param>
+  /// <param name="id">
+  /// Pins the check's id; by default it's the kebab-case <paramref name="label"/>.
+  /// </param>
+  /// <param name="conditionSource">Filled in by the compiler.</param>
+  public static ItemAnchor<IEnumerable<TRow>, TEnv> Check<TRow, TEnv>(
+    this ItemAnchor<IEnumerable<TRow>, TEnv> item,
+    Func<DatasetMetrics<TRow>, DatasetCondition<TRow>> condition,
+    string label,
+    CheckSeverity severity = CheckSeverity.Error,
+    string? id = null,
+    [CallerArgumentExpression(nameof(condition))] string conditionSource = ""
+  )
+  {
+    ArgumentNullException.ThrowIfNull(item);
+    return item.WithCheck(new DatasetCheck<TRow>(condition, label, id, severity, conditionSource));
+  }
 }
