@@ -70,8 +70,11 @@ public interface IFlowthruBuilder
   /// runs once when <see cref="IFlowthruService"/> resolves the manifest
   /// item; pass any <see cref="IItem{T}"/> over
   /// <see cref="CacheManifest"/> — JSON (the default), SQLite, Postgres,
-  /// or any other backend. The default if this is never called is
-  /// <c>Item.Of&lt;CacheManifest&gt;("flowthru.cache").Json().AtPath(".flowthru/cache.json").Build()</c>.
+  /// or any other backend. Most hosts use the binding overload instead,
+  /// <c>UseCacheStorage(b =&gt; b.Json().AtPath(…))</c>
+  /// (<see cref="FlowthruBuilderExtensions.UseCacheStorage(IFlowthruBuilder, Func{BindingBuilder{CacheManifest}, IBinding{CacheManifest}})"/>).
+  /// The default if neither is called is the JSON file
+  /// <c>.flowthru/cache.json</c>, item label <c>flowthru.cache</c>.
   /// </summary>
   /// <remarks>
   /// <para>
