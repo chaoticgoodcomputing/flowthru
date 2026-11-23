@@ -164,10 +164,31 @@ public abstract class CatalogAbstract
     return (IItem<T>)_propertyCache.GetOrAdd(propertyName, _ => Bind(item));
   }
 
+  /// <summary>
+  /// The environment selected on a <see cref="CatalogAbstract{TEnv}"/>;
+  /// <c>null</c> for single-environment catalogs and before selection.
+  /// </summary>
+  private protected virtual object? SelectedEnvironmentValue => null;
+
+  /// <summary><c>true</c> once any item has been declared (and bound).</summary>
+  private protected bool HasDeclaredItems => !_propertyCache.IsEmpty;
+
   private IItem<T> Bind<T, TEnv>(ItemAnchor<T, TEnv> item)
     where T : notnull
   {
-    if (item.Binding is null && RequireExplicitBindings)
+    var declared = item.Binding;
+    if (item.BindsPerEnvironment)
+    {
+      if (SelectedEnvironmentValue is not TEnv environment)
+        throw new InvalidOperationException(
+          $"Catalog '{CatalogLabel}': item '{item.Label}' binds per environment, but no "
+            + "environment is selected. Register the catalog with "
+            + "RegisterCatalog<TCatalog>().SelectEnvironment(…), or call SelectEnvironment(…) "
+            + "before declaring items."
+        );
+      declared = item.BindingFor(environment);
+    }
+    if (declared is null && RequireExplicitBindings)
     {
       throw new InvalidOperationException(
         $"Catalog '{CatalogLabel}' requires explicit bindings, but item '{item.Label}' "
@@ -175,10 +196,7 @@ public abstract class CatalogAbstract
       );
     }
     var context = _bindingContext ?? new BindingContext(resolver: _resolver);
-    var binding = context.Resolve(
-      item.Label,
-      item.Binding ?? BindingBuilder<T>.Instance.Memory()
-    );
+    var binding = context.Resolve(item.Label, declared ?? BindingBuilder<T>.Instance.Memory());
     using var _scope = StorageMediumResolver.PushAmbient(context.Resolver ?? _resolver);
     return new Item<T>(item.Label, binding.CreateAdapter(context));
   }

@@ -1,4 +1,5 @@
 using Flowthru.Data.Storage;
+using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Data.Catalog;
 
@@ -47,6 +48,14 @@ public interface IBinding<T>
   IBinding<T> WithValues(IReadOnlyDictionary<string, string> values);
 
   /// <summary>
+  /// The services <see cref="CreateAdapter"/> resolves from
+  /// <see cref="BindingContext.Services"/>. A description built after
+  /// <see cref="BindingBuilder{T}.Using{TService}"/> names its service here.
+  /// Defaults to none.
+  /// </summary>
+  IReadOnlyList<ServiceDependency> ServiceDependencies => [];
+
+  /// <summary>
   /// Build the live storage adapter for this (already resolved) description.
   /// The only member allowed to touch I/O or services.
   /// </summary>
@@ -80,6 +89,46 @@ public sealed class BindingBuilder<T>
 
   /// <summary>Keep the item in process memory for the run.</summary>
   public MemoryBinding<T> Memory() => MemoryBinding<T>.Instance;
+
+  /// <summary>
+  /// Name the DI service a service-backed binding reads and writes through:
+  /// <c>b.Using&lt;SpaceflightsDbContext&gt;().EFCoreQuery()</c>. The service
+  /// is only resolved when the selected environment's description builds its
+  /// adapter.
+  /// </summary>
+  /// <remarks>
+  /// The service is named here rather than on the store member
+  /// (<c>b.EFCoreQuery&lt;TContext&gt;()</c>) because a C# 14 extension
+  /// member called with explicit type arguments must be given every type
+  /// argument, including the row type (ADR 0011).
+  /// </remarks>
+  public ServiceBinding<T, TService> Using<TService>()
+    where TService : class => ServiceBinding<T, TService>.Instance;
+}
+
+/// <summary>
+/// The receiver for service-backed store extensions, returned by
+/// <see cref="BindingBuilder{T}.Using{TService}"/>. Extension members on it
+/// infer <typeparamref name="T"/> and <typeparamref name="TService"/> from the
+/// receiver and return a description whose
+/// <see cref="IBinding{T}.ServiceDependencies"/> names
+/// <see cref="Dependency"/>.
+/// </summary>
+/// <typeparam name="T">The item's container type.</typeparam>
+/// <typeparam name="TService">The DI service the binding uses.</typeparam>
+public sealed class ServiceBinding<T, TService>
+  where T : notnull
+  where TService : class
+{
+  internal static ServiceBinding<T, TService> Instance { get; } = new();
+
+  private ServiceBinding() { }
+
+  /// <summary>The service type.</summary>
+  public Type ServiceType => typeof(TService);
+
+  /// <summary>The service as a dependency a description declares.</summary>
+  public ServiceDependency Dependency => ServiceDependency.Of<TService>();
 }
 
 /// <summary>

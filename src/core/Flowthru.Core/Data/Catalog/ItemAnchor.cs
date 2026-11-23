@@ -66,17 +66,70 @@ public abstract class ItemAnchor<T>
 public sealed class ItemAnchor<T, TEnv> : ItemAnchor<T>
   where T : notnull
 {
-  internal ItemAnchor(string label, IBinding<T>? binding = null)
+  internal ItemAnchor(
+    string label,
+    IBinding<T>? binding = null,
+    Func<TEnv, BindingBuilder<T>, IBinding<T>>? environmentBinding = null
+  )
     : base(label)
   {
     Binding = binding;
+    EnvironmentBinding = environmentBinding;
   }
 
   /// <summary>
   /// The binding description this item declared with <see cref="Bind"/>, or
-  /// <c>null</c> when it declared none (an implicit in-memory binding).
+  /// <c>null</c> when it declared none (an implicit in-memory binding) or
+  /// binds per environment (<see cref="BindsPerEnvironment"/>).
   /// </summary>
   public IBinding<T>? Binding { get; }
+
+  /// <summary>
+  /// The per-environment binding declared with
+  /// <c>Bind((env, b) =&gt; …)</c>, if any.
+  /// </summary>
+  internal Func<TEnv, BindingBuilder<T>, IBinding<T>>? EnvironmentBinding { get; }
+
+  /// <summary>
+  /// <c>true</c> when the item declared its binding per environment with
+  /// <c>Bind((env, b) =&gt; env switch { … })</c>.
+  /// </summary>
+  public bool BindsPerEnvironment => EnvironmentBinding is not null;
+
+  /// <summary>
+  /// The binding description this item has in <paramref name="environment"/>:
+  /// the matching arm of a per-environment binding, otherwise
+  /// <see cref="Binding"/>. Evaluating an arm performs no I/O and resolves no
+  /// services, so every environment can be inspected without a host.
+  /// </summary>
+  /// <exception cref="InvalidOperationException">
+  /// The per-environment binding has no arm for <paramref name="environment"/>
+  /// or returned <c>null</c>.
+  /// </exception>
+  public IBinding<T>? BindingFor(TEnv environment)
+  {
+    ArgumentNullException.ThrowIfNull(environment);
+    if (EnvironmentBinding is null)
+      return Binding;
+    IBinding<T>? binding;
+    try
+    {
+      binding = EnvironmentBinding(environment, BindingBuilder<T>.Instance);
+    }
+    catch (System.Runtime.CompilerServices.SwitchExpressionException ex)
+    {
+      throw new InvalidOperationException(
+        $"Item '{Label}': the Bind switch has no arm for environment "
+          + $"'{environment.GetType().Name}'.",
+        ex
+      );
+    }
+    return binding
+      ?? throw new InvalidOperationException(
+        $"Item '{Label}': the Bind delegate returned null for environment "
+          + $"'{environment.GetType().Name}'; return a binding description."
+      );
+  }
 
   /// <summary>
   /// Bind the item in every environment. The builder's members return
