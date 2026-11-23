@@ -185,42 +185,42 @@ public class XmlDirectoryAdapterTests
     Assert.That(byBase["b.xml"], Is.EqualTo("Beta"));
   }
 
-  // ── Inspect* ──────────────────────────────────────────────────────────────
+  // ── Probe* ──────────────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectShallow_MissingDirectory_ReturnsInvalidResult()
+  public async Task ProbeSample_MissingDirectory_ReturnsInvalidResult()
   {
-    var result = await Adapter("/nonexistent/path/xyz_flowthru").InspectShallow(5).Run();
+    var result = await Adapter("/nonexistent/path/xyz_flowthru").ProbeSample(5).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.False);
   }
 
   [Test]
-  public async Task InspectShallow_ValidFiles_ReturnsValidResult()
+  public async Task ProbeSample_ValidFiles_ReturnsValidResult()
   {
     WriteXml("a.xml", new XmlTestItem { Name = "Alpha", Count = 1 });
     WriteXml("b.xml", new XmlTestItem { Name = "Beta", Count = 2 });
-    var result = await Adapter(_tempDir).InspectShallow(5).Run();
+    var result = await Adapter(_tempDir).ProbeSample(5).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.True);
   }
 
   [Test]
-  public async Task InspectShallow_OneInvalidFile_ReturnsInvalidResult()
+  public async Task ProbeSample_OneInvalidFile_ReturnsInvalidResult()
   {
     WriteXml("a.xml", new XmlTestItem { Name = "Alpha", Count = 1 });
     SysIO.File.WriteAllText(SysIO.Path.Combine(_tempDir, "b.xml"), "<<<not valid xml>>>");
-    var result = await Adapter(_tempDir).InspectShallow(5).Run();
+    var result = await Adapter(_tempDir).ProbeSample(5).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.False);
   }
 
   [Test]
-  public async Task InspectDeep_ValidFiles_ReturnsValidResult()
+  public async Task ProbeAllRows_ValidFiles_ReturnsValidResult()
   {
     WriteXml("a.xml", new XmlTestItem { Name = "Alpha", Count = 1 });
     WriteXml("b.xml", new XmlTestItem { Name = "Beta", Count = 2 });
-    var result = await Adapter(_tempDir).InspectDeep().Run();
+    var result = await Adapter(_tempDir).ProbeAllRows().Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.True);
   }

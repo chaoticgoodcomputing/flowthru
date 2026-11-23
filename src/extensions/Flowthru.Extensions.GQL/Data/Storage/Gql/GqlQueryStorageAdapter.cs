@@ -12,7 +12,7 @@ namespace Flowthru.Data.Storage.Gql;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <see cref="InspectShallow"/> issues a single-page probe to
+/// <see cref="ProbeSample"/> issues a single-page probe to
 /// validate endpoint reachability and schema compatibility before
 /// pipeline execution begins; the full dataset is never fetched
 /// during pre-flight.
@@ -54,7 +54,7 @@ public sealed class GqlQueryStorageAdapter<TResult, T>
   public FlowIO<bool> Exists() => FlowIO.Lift(() => true);
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
     FlowIO.LiftAsync(async ct =>
     {
       try
@@ -74,10 +74,10 @@ public sealed class GqlQueryStorageAdapter<TResult, T>
       {
         return ValidationResult.FromException(_query.Label, ex);
       }
-    }, source: $"GqlQueryStorageAdapter.InspectShallow[{_query.Label}]");
+    }, source: $"GqlQueryStorageAdapter.ProbeSample[{_query.Label}]");
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectDeep() =>
+  public FlowIO<ValidationResult> ProbeAllRows() =>
     FlowIO.LiftAsync(async ct =>
     {
       try
@@ -89,10 +89,10 @@ public sealed class GqlQueryStorageAdapter<TResult, T>
       {
         return ValidationResult.FromException(_query.Label, ex);
       }
-    }, source: $"GqlQueryStorageAdapter.InspectDeep[{_query.Label}]");
+    }, source: $"GqlQueryStorageAdapter.ProbeAllRows[{_query.Label}]");
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
+  public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
 }
 
 /// <summary>
@@ -137,7 +137,7 @@ public sealed class GqlQueryStorageAdapter<TFilter, TResult, T>
   public FlowIO<bool> Exists() => FlowIO.Lift(() => true);
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
     FlowIO.LiftAsync(async ct =>
     {
       try
@@ -157,10 +157,10 @@ public sealed class GqlQueryStorageAdapter<TFilter, TResult, T>
       {
         return ValidationResult.FromException(_query.Label, ex);
       }
-    }, source: $"GqlQueryStorageAdapter.InspectShallow[{_query.Label}]");
+    }, source: $"GqlQueryStorageAdapter.ProbeSample[{_query.Label}]");
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectDeep() =>
+  public FlowIO<ValidationResult> ProbeAllRows() =>
     FlowIO.LiftAsync(async ct =>
     {
       try
@@ -172,8 +172,8 @@ public sealed class GqlQueryStorageAdapter<TFilter, TResult, T>
       {
         return ValidationResult.FromException(_query.Label, ex);
       }
-    }, source: $"GqlQueryStorageAdapter.InspectDeep[{_query.Label}]");
+    }, source: $"GqlQueryStorageAdapter.ProbeAllRows[{_query.Label}]");
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
+  public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
 }

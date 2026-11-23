@@ -153,10 +153,10 @@ public class GqlSingleStorageAdapterTests
     Assert.That(((EffResult<bool>.Success)result).Value, Is.False);
   }
 
-  // ── InspectShallow ────────────────────────────────────────────────────
+  // ── ProbeSample ────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectShallow_EndpointUnreachable_ReportsNotFound()
+  public async Task ProbeSample_EndpointUnreachable_ReportsNotFound()
   {
     var adapter = new GqlSingleStorageAdapter<TestSingleResult, TestUser>(
       label: "user",
@@ -164,14 +164,14 @@ public class GqlSingleStorageAdapterTests
       selectData: r => r.User!
     );
 
-    var result = await adapter.InspectShallow(0).Run();
+    var result = await adapter.ProbeSample(0).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.HasErrors, Is.True);
     Assert.That(validation.Errors[0].ErrorType, Is.EqualTo(ValidationErrorType.NotFound));
   }
 
   [Test]
-  public async Task InspectShallow_QueryReturnsErrors_ReportsInspectionFailure()
+  public async Task ProbeSample_QueryReturnsErrors_ReportsInspectionFailure()
   {
     var adapter = new GqlSingleStorageAdapter<TestSingleResult, TestUser>(
       label: "user",
@@ -181,47 +181,47 @@ public class GqlSingleStorageAdapterTests
       selectData: r => r.User!
     );
 
-    var result = await adapter.InspectShallow(0).Run();
+    var result = await adapter.ProbeSample(0).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.HasErrors, Is.True);
     Assert.That(validation.Errors[0].ErrorType, Is.EqualTo(ValidationErrorType.InspectionFailure));
   }
 
   [Test]
-  public async Task InspectShallow_NullDataDisallowed_ReportsEmptyDataset()
+  public async Task ProbeSample_NullDataDisallowed_ReportsEmptyDataset()
   {
     var adapter = ReadOnly(user: null, allowEmptyData: false);
-    var result = await adapter.InspectShallow(0).Run();
+    var result = await adapter.ProbeSample(0).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.HasErrors, Is.True);
     Assert.That(validation.Errors[0].ErrorType, Is.EqualTo(ValidationErrorType.EmptyDataset));
   }
 
   [Test]
-  public async Task InspectShallow_NullDataAllowed_Succeeds()
+  public async Task ProbeSample_NullDataAllowed_Succeeds()
   {
     var adapter = ReadOnly(user: null, allowEmptyData: true);
-    var result = await adapter.InspectShallow(0).Run();
+    var result = await adapter.ProbeSample(0).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.True);
   }
 
   [Test]
-  public async Task InspectShallow_SuccessfulQuery_Succeeds()
+  public async Task ProbeSample_SuccessfulQuery_Succeeds()
   {
     var adapter = ReadOnly(new TestUser { Id = 1, Name = "x" });
-    var result = await adapter.InspectShallow(0).Run();
+    var result = await adapter.ProbeSample(0).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.True);
   }
 
-  // ── InspectTarget ─────────────────────────────────────────────────────
+  // ── ProbeWriteTarget ─────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectTarget_AlwaysSucceeds()
+  public async Task ProbeWriteTarget_AlwaysSucceeds()
   {
     var adapter = ReadOnly(new TestUser { Id = 1, Name = "x" });
-    var result = await adapter.InspectTarget().Run();
+    var result = await adapter.ProbeWriteTarget().Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.True,
       "Mutation targets cannot be probed without side effects.");

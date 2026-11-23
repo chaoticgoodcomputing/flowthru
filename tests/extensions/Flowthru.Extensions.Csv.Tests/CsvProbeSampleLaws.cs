@@ -7,7 +7,7 @@ using Flowthru.Tests.Kits.Storage;
 namespace Flowthru.Extensions.Csv.Tests;
 
 /// <summary>
-/// Runs the <see cref="IInspectShallowLaws{TContainer}"/> kit
+/// Runs the <see cref="IProbeSampleLaws{TContainer}"/> kit
 /// against a <see cref="ComposedStorageAdapter{TContainer, TRow}"/>
 /// composed of <see cref="CsvFormatSerializer{TRow}"/> + a filesystem
 /// medium + an <see cref="EnumerableContainerAdapter{TRow}"/>. The
@@ -17,12 +17,12 @@ namespace Flowthru.Extensions.Csv.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <strong>Known gap: CSV's InspectShallow does not yet implement
+/// <strong>Known gap: CSV's ProbeSample does not yet implement
 /// partial-match.</strong> CsvHelper's default header-validation
 /// requires every schema column (including optionals) to be present
 /// in the data, and bails at the first missing header rather than
 /// emitting a complete diff. Both behaviors violate the
-/// <see cref="IStorageAdapter{T}.InspectShallow"/> contract:
+/// <see cref="IStorageAdapter{T}.ProbeSample"/> contract:
 /// </para>
 /// <list type="bullet">
 ///   <item>Optional fields ought to be tolerable when absent.</item>
@@ -31,18 +31,18 @@ namespace Flowthru.Extensions.Csv.Tests;
 ///     in one diff, not stop at the first one.</item>
 /// </list>
 /// <para>
-/// <see cref="EnforcesPartialMatchOnInspectShallow"/> is set to
+/// <see cref="EnforcesPartialMatchOnProbeSample"/> is set to
 /// <c>false</c> until the CSV adapter is brought into conformance —
 /// likely by walking the CSV header row up front, comparing to
 /// <see cref="Flowthru.Data.Schema.Mapping.PropertyMappingPlan{TRow}.RequiredFieldNames"/>,
 /// and emitting the diff before deferring to CsvHelper's row-iteration.
 /// </para>
 /// </remarks>
-public sealed class CsvInspectShallowLaws
-  : IInspectShallowLaws<IEnumerable<InspectShallowKitRow>>
+public sealed class CsvProbeSampleLaws
+  : IProbeSampleLaws<IEnumerable<ProbeSampleKitRow>>
 {
   /// <inheritdoc/>
-  protected override bool EnforcesPartialMatchOnInspectShallow => false;
+  protected override bool EnforcesPartialMatchOnProbeSample => false;
 
   /// <inheritdoc/>
   protected override Task<byte[]> ProjectJsonPayloadAsync(string jsonPayload)
@@ -69,11 +69,11 @@ public sealed class CsvInspectShallowLaws
   }
 
   /// <inheritdoc/>
-  protected override IStorageAdapter<IEnumerable<InspectShallowKitRow>> CreateAdapter(string filePath) =>
-    new ComposedStorageAdapter<IEnumerable<InspectShallowKitRow>, InspectShallowKitRow>(
+  protected override IStorageAdapter<IEnumerable<ProbeSampleKitRow>> CreateAdapter(string filePath) =>
+    new ComposedStorageAdapter<IEnumerable<ProbeSampleKitRow>, ProbeSampleKitRow>(
       new FileStorageMedium(filePath),
-      new CsvFormatSerializer<InspectShallowKitRow>(),
-      new EnumerableContainerAdapter<InspectShallowKitRow>()
+      new CsvFormatSerializer<ProbeSampleKitRow>(),
+      new EnumerableContainerAdapter<ProbeSampleKitRow>()
     );
 
   /// <inheritdoc/>

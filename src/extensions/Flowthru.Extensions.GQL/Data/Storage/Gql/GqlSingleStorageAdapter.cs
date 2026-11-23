@@ -35,7 +35,7 @@ namespace Flowthru.Data.Storage.Gql;
 /// <see cref="RuntimeError.External"/>.
 /// </para>
 /// <para>
-/// <strong>Pre-flight inspection.</strong> <see cref="InspectShallow"/>
+/// <strong>Pre-flight inspection.</strong> <see cref="ProbeSample"/>
 /// executes the full query against the live endpoint to validate
 /// reachability, authentication, and schema compatibility. For
 /// single-item queries the query itself is the minimal probe.
@@ -150,7 +150,7 @@ public sealed class GqlSingleStorageAdapter<TResult, T>
   /// validates endpoint reachability, authentication, and that the
   /// server accepts the query shape.
   /// </remarks>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
     FlowIO.LiftAsync(async ct =>
     {
       IOperationResult<TResult> result;
@@ -190,20 +190,20 @@ public sealed class GqlSingleStorageAdapter<TResult, T>
       }
 
       return ValidationResult.Success();
-    }, source: $"GqlSingleStorageAdapter.InspectShallow[{_label}]");
+    }, source: $"GqlSingleStorageAdapter.ProbeSample[{_label}]");
 
   /// <inheritdoc/>
   /// <remarks>
   /// For single-item queries, deep inspection is equivalent to shallow
   /// inspection — there is only one result to validate.
   /// </remarks>
-  public FlowIO<ValidationResult> InspectDeep() => InspectShallow(sampleSize: 0);
+  public FlowIO<ValidationResult> ProbeAllRows() => ProbeSample(sampleSize: 0);
 
   /// <inheritdoc/>
   /// <remarks>
   /// GQL mutations cannot be probed without side effects. Endpoint
-  /// reachability is already validated by <see cref="InspectShallow"/>
+  /// reachability is already validated by <see cref="ProbeSample"/>
   /// on the read-side query.
   /// </remarks>
-  public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
+  public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
 }
