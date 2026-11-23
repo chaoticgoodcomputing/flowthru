@@ -6,21 +6,14 @@ namespace SpaceflightsPython.Data;
 public partial class Catalog
 {
   public IItem<IEnumerable<CompanySchema>> Companies =>
-    CreateItem(() => Item.Of<IEnumerable<CompanySchema>>("Companies")
-      .Csv()
-      .AtPath($"{_basePath}/_01_Raw/Datasets/companies.csv")
-      .Build());
+    Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
+      .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
 
   public IItem<IEnumerable<ReviewSchema>> Reviews =>
-    CreateItem(() => Item.Of<IEnumerable<ReviewSchema>>("Reviews")
-      .Csv()
-      .AtPath($"{_basePath}/_01_Raw/Datasets/reviews.csv")
-      .Build());
+    Declare(Item.Of<IEnumerable<ReviewSchema>>("Reviews")
+      .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/reviews.csv")));
 
   public IItem<IEnumerable<ShuttleSchema>> Shuttles =>
-    CreateItem(() => Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
-      .Excel()
-      .AtPath($"{_basePath}/_01_Raw/Datasets/shuttles.xlsx")
-      .WithSheet("Sheet1")
-      .Build());
+    Declare(Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
+      .Bind(b => b.Excel().AtPath("_01_Raw/Datasets/shuttles.xlsx").WithSheet("Sheet1")));
 }

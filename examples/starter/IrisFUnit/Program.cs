@@ -62,9 +62,10 @@ public class Program
       // UseConfiguration registers the IConfiguration so the Catalog's
       // ConfigurationItem<T> bindings can resolve their sections.
       b.UseConfiguration(configuration);
-      b.RegisterCatalog(sp => new Catalog(
-        Path.Combine(basePath, "Data"),
-        sp.GetRequiredService<IConfiguration>()));
+      // Relative paths in the Catalog's .Bind(…) declarations resolve against
+      // this data root.
+      b.UseDataRoot(Path.Combine(basePath, "Data"));
+      b.RegisterCatalog<Catalog>();
 
       b.ConfigureMetadata(meta =>
       {

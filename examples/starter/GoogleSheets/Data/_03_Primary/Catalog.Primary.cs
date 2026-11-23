@@ -1,4 +1,5 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Storage.Sheets;
 using GoogleSheets.Data._03_Primary.Schemas;
 
 namespace GoogleSheets.Data;
@@ -14,9 +15,6 @@ public partial class Catalog
   /// dataset each run.
   /// </summary>
   public IItem<IEnumerable<DailyTotalSchema>> DailyTotals =>
-    CreateItem(() => ItemFactory.Enumerable.GoogleSheets<DailyTotalSchema>(
-      label: "DailyTotals",
-      spreadsheetId: _spreadsheetId,
-      tableName: "DailyTotals",
-      gateway: _sheets));
+    Declare(Item.Of<IEnumerable<DailyTotalSchema>>("DailyTotals")
+      .Bind(b => b.Using<ISheetsGateway>().GoogleSheets(SpreadsheetId, tableName: "DailyTotals")));
 }

@@ -9,8 +9,6 @@ namespace IrisFUnit.Data;
 public partial class Catalog
 {
   public IItem<MetricsSchema> Metrics =>
-    CreateItem(() => Item.Of<MetricsSchema>("Metrics")
-      .Json()
-      .AtPath($"{_basePath}/_08_Reporting/Datasets/metrics.json")
-      .Build());
+    Declare(Item.Of<MetricsSchema>("Metrics")
+      .Bind(b => b.Json().AtPath("_08_Reporting/Datasets/metrics.json")));
 }
