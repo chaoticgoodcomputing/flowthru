@@ -11,6 +11,12 @@ namespace Flowthru.Data.Storage;
 public interface ISupportsStagedWrite<T>
 {
   /// <summary>
+  /// <c>true</c> when this adapter can stage writes here (a composed adapter
+  /// can only when its medium can); otherwise the engine saves directly.
+  /// </summary>
+  bool CanStage { get; }
+
+  /// <summary>
   /// Write <paramref name="data"/> where it can be read back but isn't yet
   /// what <see cref="IStorageAdapter{T}.Load"/> returns.
   /// </summary>
@@ -28,5 +34,29 @@ public interface IStagedWrite<T>
   FlowIO<FlowUnit> Promote();
 
   /// <summary>Drop the staged write, leaving the stored data as it was.</summary>
+  FlowIO<FlowUnit> Discard();
+}
+
+/// <summary>
+/// Optional capability of a storage medium: write somewhere readable that
+/// isn't yet the medium's own location, then promote it there (a sibling temp
+/// file renamed over the target). Lets a composed adapter stage writes.
+/// </summary>
+public interface ISupportsStagedMedium
+{
+  /// <summary>Reserve a staging location for one write.</summary>
+  FlowIO<IStagedMedium> Stage();
+}
+
+/// <summary>A medium's staging location, promoted or discarded exactly once.</summary>
+public interface IStagedMedium
+{
+  /// <summary>The staging location, written and read like any medium.</summary>
+  IStorageMedium Medium { get; }
+
+  /// <summary>Replace the medium's data with what was written to <see cref="Medium"/>.</summary>
+  FlowIO<FlowUnit> Promote();
+
+  /// <summary>Remove the staging location, leaving the medium's data as it was.</summary>
   FlowIO<FlowUnit> Discard();
 }

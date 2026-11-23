@@ -164,7 +164,7 @@ internal sealed class StepOutput<T> : StepOutput
     if (
       ChecksAfterWrite
       && _checked.BindingTraits.StagesWrites
-      && _checked.Storage is ISupportsStagedWrite<T> stager
+      && _checked.Storage is ISupportsStagedWrite<T> { CanStage: true } stager
     )
     {
       return stager

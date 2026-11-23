@@ -24,7 +24,8 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
     ISupportsFingerprint,
     IHasServiceDependencies,
     ISupportsStreamingView<TRow>,
-    ISupportsByteLocation
+    ISupportsByteLocation,
+    ISupportsStagedWrite<TContainer>
   where TRow : notnull
 {
   private readonly IStorageMedium _medium;
@@ -225,6 +226,44 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() => _medium.Exists();
+
+  // ── ISupportsStagedWrite<TContainer> (ADR 0013's AfterWrite) ────────────
+
+  /// <inheritdoc/>
+  public bool CanStage => _medium is ISupportsStagedMedium;
+
+  /// <inheritdoc/>
+  public FlowIO<IStagedWrite<TContainer>> Stage(TContainer data)
+  {
+    if (_medium is not ISupportsStagedMedium stager)
+    {
+      return FlowIO.Fail<IStagedWrite<TContainer>>(new RuntimeError.External(
+        "ComposedStorageAdapter.Stage",
+        new InvalidOperationException(
+          $"Storage medium '{_medium.GetType().Name}' can't stage writes "
+          + "(it does not implement ISupportsStagedMedium); check CanStage first.")));
+    }
+    return stager.Stage().Bind(staged =>
+    {
+      var stagedAdapter = new ComposedStorageAdapter<TContainer, TRow>(
+        staged.Medium, _reader, _writer, _container);
+      return stagedAdapter
+        .Save(data)
+        .Map(_ => (IStagedWrite<TContainer>)new StagedWrite(stagedAdapter, staged));
+    });
+  }
+
+  private sealed class StagedWrite(
+    ComposedStorageAdapter<TContainer, TRow> staged,
+    IStagedMedium medium
+  ) : IStagedWrite<TContainer>
+  {
+    public FlowIO<TContainer> Load() => staged.Load();
+
+    public FlowIO<FlowUnit> Promote() => medium.Promote();
+
+    public FlowIO<FlowUnit> Discard() => medium.Discard();
+  }
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
