@@ -815,8 +815,8 @@ internal static class MermaidDiagramRenderer
   /// <see cref="IItem.StorageKind"/>. Decision order:
   /// <list type="bullet">
   ///   <item>
-  ///     <c>ConfigurationItem&lt;T&gt;</c> (any generic instantiation)
-  ///     renders as a hexagon — operator-tunable knob, not data.
+  ///     A configuration item (storage kind <c>configuration</c>, or a
+  ///     <c>ConfigurationItem&lt;T&gt;</c>) renders as a hexagon — operator-tunable knob, not data.
   ///   </item>
   ///   <item>
   ///     Known service-backed <c>StorageKind</c> values (<c>gql</c>,
@@ -943,14 +943,19 @@ internal static class MermaidDiagramRenderer
   }
 
   /// <summary>
-  /// True when <paramref name="item"/>'s runtime type is a closed or
-  /// open instantiation of
+  /// True when <paramref name="item"/> is bound to configuration
+  /// (<c>.Bind(b =&gt; b.FromConfiguration()…)</c>, storage kind
+  /// <c>configuration</c>), or its runtime type is an instantiation of
   /// <see cref="Flowthru.Data.Catalog.Configuration.ConfigurationItem{T}"/>.
   /// We walk the type chain so a subclass — should one ever exist —
   /// still matches.
   /// </summary>
   private static bool IsConfigurationItem(IItem item)
   {
+    if (item.StorageKind == "configuration")
+    {
+      return true;
+    }
     for (var t = item.GetType(); t is not null; t = t.BaseType)
     {
       if (t.IsGenericType
