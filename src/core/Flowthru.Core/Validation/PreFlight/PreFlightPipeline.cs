@@ -21,7 +21,7 @@ namespace Flowthru.Validation.PreFlight;
 ///   <see cref="ServiceDependency.External"/> refs, and
 ///   <see cref="IFlowValidationHook"/>s that self-classify as hermetic via
 ///   <see cref="IFlowValidationHook.MinimumDepth"/>.</item>
-///   <item><b>Full only</b>: adapter-internal inspections of every input
+///   <item><b>Full only</b>: the built-in and declared checks of every input
 ///   item, non-hermetic <see cref="IFlowValidationHook"/>s, caller-supplied
 ///   service inspections, and <c>dispatcher.Inspect</c> probes.</item>
 /// </list>
@@ -204,7 +204,7 @@ public static class PreFlightPipeline
       aggregated.AddRange(ConstraintPreFlight.Check(flow));
 
       // Layer 1 (Full scope only — reads each external input's storage
-      // medium, which is I/O) — adapter-internal inspection of every external
+      // medium, which is I/O) — the built-in checks of every external
       // input. An "external" input is one whose label is NOT produced by any
       // step in this flow — intermediate items that some upstream step writes
       // won't exist until the flow runs, so inspecting them at pre-flight
@@ -299,8 +299,9 @@ public static class PreFlightPipeline
         }
       }
 
-      // Per-input checks (ADR 0012) — the built-in checks, which delegate to
-      // the level-appropriate Inspect* IO, then the declared checks. They
+      // Per-input checks (ADR 0012) — the built-in checks the item's binding
+      // contributed, run at the level-appropriate probe, then the declared
+      // checks. They
       // form a prerequisite chain: a failed link skips every later check,
       // so one cause is reported once rather than as a wall of symptoms.
       async Task<(Validated<PreFlightError, FlowUnit> Outcome, ItemReport? Report)> InspectOne(
@@ -348,22 +349,16 @@ public static class PreFlightPipeline
           );
         }
 
-        var inspectIO = effectiveLevel switch
+        var runResult = await BuiltinCheckRuns.Of(input, effectiveLevel).Run(ct).ConfigureAwait(false);
+        var run = runResult switch
         {
-          InspectionLevel.Deep => input.InspectDeep(),
-          InspectionLevel.Target => input.InspectTarget(),
-          _ => input.InspectShallow(),
-        };
-        var inspectResult = await inspectIO.Run(ct).ConfigureAwait(false);
-        var inspection = inspectResult switch
-        {
-          EffResult<ValidationResult>.Success ok => ok.Value,
-          EffResult<ValidationResult>.Failure failure => null,
+          EffResult<BuiltinCheckRun>.Success ok => ok.Value,
+          EffResult<BuiltinCheckRun>.Failure failure => null,
           _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
         };
-        if (inspection is null)
+        if (run is null)
         {
-          var message = ((EffResult<ValidationResult>.Failure)inspectResult).Error.Message;
+          var message = ((EffResult<BuiltinCheckRun>.Failure)runResult).Error.Message;
           return (
             Validated<PreFlightError, FlowUnit>.Fail(
               new PreFlightError.InspectionFailed(input.Label, message)
@@ -372,7 +367,12 @@ public static class PreFlightPipeline
           );
         }
 
-        var builtins = BuiltinChecks.FromInspection(inspection, effectiveLevel, out var failed);
+        var inspection = run.Probe;
+        IReadOnlyList<CheckResult> builtins =
+        [
+          .. BuiltinChecks.FromInspection(inspection, effectiveLevel, out var failed),
+          .. run.Warnings,
+        ];
         var checkedItem = input as ICheckedItem;
 
         // Declared checks run at the tiers this depth selects, and only once
@@ -488,6 +488,54 @@ public static class PreFlightPipeline
       }
       aggregated.AddRange(perInput.Select(p => p.Outcome));
       itemReports.AddRange(perInput.Where(p => p.Report is not null).Select(p => p.Report!));
+
+      // Write targets (Full scope, shallow and deep) — "write target should be
+      // reachable" on every item the flow writes, apart from in-memory ones.
+      // An item a failed resource check blocks was reported with that check,
+      // and an item capped at None isn't probed.
+      if (
+        scope == PreFlightScope.Full
+        && inspectionLevel is InspectionLevel.Shallow or InspectionLevel.Deep
+      )
+      {
+        var seenOutputs = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var output in flow.Steps.SelectMany(s => s.Outputs))
+        {
+          if (!seenOutputs.Add(output.Label)) continue;
+          if (output is not IHasBuiltinChecks) continue;
+          if (output is not IHasBindingTraits { BindingTraits.InMemory: false }) continue;
+          if (output.MaxInspectionLevel == InspectionLevel.None) continue;
+          if (blockedBy.ContainsKey(output.Label)) continue;
+
+          var (outcome, report) = await ProbeWriteTarget(output).ConfigureAwait(false);
+          aggregated.Add(outcome);
+          if (report is not null) itemReports.Add(report);
+        }
+      }
+
+      async Task<(Validated<PreFlightError, FlowUnit>, ItemReport?)> ProbeWriteTarget(IItem output)
+      {
+        var result = await BuiltinCheckRuns.Of(output, InspectionLevel.Target).Run(ct).ConfigureAwait(false);
+        if (result is EffResult<BuiltinCheckRun>.Failure failure)
+        {
+          return (
+            Validated<PreFlightError, FlowUnit>.Fail(
+              new PreFlightError.InspectionFailed(output.Label, failure.Error.Message)
+            ),
+            null
+          );
+        }
+        var run = ((EffResult<BuiltinCheckRun>.Success)result).Value;
+        IReadOnlyList<CheckResult> builtins =
+        [
+          .. BuiltinChecks.FromInspection(run.Probe, InspectionLevel.Target, out var failed),
+          .. run.Warnings,
+        ];
+        return (
+          ToValidated(run.Probe, output.Label, InspectionLevel.Target, failed),
+          new ItemReport(output.Label, builtins)
+        );
+      }
 
       // Layer 2 — caller-supplied flow validation hooks. Hooks
       // self-classify on the I/O ladder via MinimumDepth: at Hermetic

@@ -5,8 +5,8 @@ namespace Flowthru.Data.Catalog;
 /// <summary>
 /// Catalog item — a typed place where data lives. The "place" archetype
 /// of <see cref="INode"/>: refines the umbrella with data operations
-/// (<see cref="Load"/>, <see cref="Save"/>, existence, three inspection
-/// levels) plus an untyped dispatch surface the engine uses to read and
+/// (<see cref="Load"/>, <see cref="Save"/>, existence) plus an untyped
+/// dispatch surface the engine uses to read and
 /// write items without naming their element type.
 /// </summary>
 /// <typeparam name="T">
@@ -88,15 +88,6 @@ public interface IItem : INode
 
   /// <summary>True if data currently exists at this item.</summary>
   FlowIO<bool> Exists();
-
-  /// <summary>Shallow inspection — existence + sample-size check.</summary>
-  FlowIO<ValidationResult> InspectShallow(int sampleSize = 100);
-
-  /// <summary>Deep inspection — full-dataset validation.</summary>
-  FlowIO<ValidationResult> InspectDeep();
-
-  /// <summary>Reachability check on a write target.</summary>
-  FlowIO<ValidationResult> InspectTarget();
 
   /// <summary>
   /// Optional per-item ceiling on pre-flight inspection depth. When

@@ -219,9 +219,9 @@ internal sealed class InspectedAdapter<T>(IStorageAdapter<T> inner, ValidationRe
 
   public FlowIO<bool> Exists() => inner.Exists();
 
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) => FlowIO.Pure(inspection);
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) => FlowIO.Pure(inspection);
 
-  public FlowIO<ValidationResult> InspectDeep() => FlowIO.Pure(inspection);
+  public FlowIO<ValidationResult> ProbeAllRows() => FlowIO.Pure(inspection);
 
-  public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(inspection);
+  public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(inspection);
 }

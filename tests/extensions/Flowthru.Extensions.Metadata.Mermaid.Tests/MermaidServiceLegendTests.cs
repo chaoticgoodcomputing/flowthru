@@ -171,8 +171,5 @@ public class MermaidServiceLegendTests
     public FlowIO<int> Load() => FlowIO.Pure(0);
     public FlowIO<FlowUnit> Save(int data) => FlowIO.Pure(FlowUnit.Default);
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) => FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectDeep() => FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
   }
 }

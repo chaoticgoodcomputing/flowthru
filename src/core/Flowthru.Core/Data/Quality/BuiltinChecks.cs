@@ -47,10 +47,10 @@ public static class BuiltinChecks
     };
 
   /// <summary>
-  /// Which built-in check an inspection error at <paramref name="level"/>
-  /// belongs to. Inspection (<c>InspectShallow</c>, <c>InspectDeep</c>,
-  /// <c>InspectTarget</c>) is what the built-in checks delegate to until
-  /// bindings contribute them directly.
+  /// Which built-in check a probe error at <paramref name="level"/> belongs
+  /// to. Bindings contribute the built-in checks as
+  /// <see cref="StructuralChecks{T}"/>, answered by the adapter's probes
+  /// (<c>ProbeSample</c>, <c>ProbeAllRows</c>, <c>ProbeWriteTarget</c>).
   /// </summary>
   internal static string Classify(ValidationErrorType error, InspectionLevel level) =>
     (level, error) switch

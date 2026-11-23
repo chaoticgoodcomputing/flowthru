@@ -1,4 +1,5 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
 using Flowthru.Validation.Runtime;
@@ -32,7 +33,9 @@ namespace StreamingBulkLoad.Flows.StreamingIngest.Steps;
 /// inner view, which delegates to the eager Parquet origin.
 /// </para>
 /// </remarks>
-public sealed class CleanTransactionStreamView : IReadOnlyItem<FlowSource<TransactionRecord>>
+public sealed class CleanTransactionStreamView
+  : IReadOnlyItem<FlowSource<TransactionRecord>>,
+    IHasBuiltinChecks
 {
   private readonly IReadOnlyItem<FlowSource<TransactionRecord>> _inner;
 
@@ -64,9 +67,10 @@ public sealed class CleanTransactionStreamView : IReadOnlyItem<FlowSource<Transa
         $"'{Label}' is a read-only streaming view — write through the eager Parquet item instead.")));
 
   public FlowIO<bool> Exists() => _inner.Exists();
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) => _inner.InspectShallow(sampleSize);
-  public FlowIO<ValidationResult> InspectDeep() => _inner.InspectDeep();
-  public FlowIO<ValidationResult> InspectTarget() => _inner.InspectTarget();
+
+  /// <summary>The raw view's built-in checks (exists, conforms to the schema, …).</summary>
+  public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
+    ((IHasBuiltinChecks)_inner).RunBuiltinChecks(level, sampleSize);
   public FlowIO<ValidationResult> Validate() => _inner.Validate();
 
   public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);

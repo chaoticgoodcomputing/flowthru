@@ -132,7 +132,7 @@ public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>
   public FlowIO<bool> Exists() => _medium.Exists();
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
     FlowIO.LiftAsync<ValidationResult>(async ct =>
     {
       ct.ThrowIfCancellationRequested();
@@ -183,8 +183,8 @@ public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>
     });
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectDeep() => InspectShallow(sampleSize: 0);
+  public FlowIO<ValidationResult> ProbeAllRows() => ProbeSample(sampleSize: 0);
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() => _medium.InspectTarget();
+  public FlowIO<ValidationResult> ProbeWriteTarget() => _medium.ProbeWriteTarget();
 }

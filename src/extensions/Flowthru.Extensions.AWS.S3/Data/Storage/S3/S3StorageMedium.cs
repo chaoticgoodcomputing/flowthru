@@ -97,7 +97,7 @@ public sealed class S3StorageMedium : IStorageMedium, ISupportsFingerprint, ISup
   /// <see cref="ValidationErrorType.WriteAccessDenied"/> result at pre-flight
   /// rather than a runtime exception. Fail-as-value: never throws.
   /// </remarks>
-  public FlowIO<ValidationResult> InspectTarget() =>
+  public FlowIO<ValidationResult> ProbeWriteTarget() =>
     FlowIO.LiftAsync(async ct =>
     {
       var probeKey = $"{_key}.flowthru-probe-{Guid.NewGuid():N}";

@@ -53,7 +53,7 @@ public abstract class IStorageAdapterLaws<T>
     {
       Assert.Pass(
         "Adapter is read-only (Traits.CanWrite=false); round-trip law is not applicable. "
-          + "Read-side behavior is exercised by InspectShallow_OnWellFormed_Succeeds."
+          + "Read-side behavior is exercised by ProbeSample_OnWellFormed_Succeeds."
       );
     }
 
@@ -75,9 +75,9 @@ public abstract class IStorageAdapterLaws<T>
 
   // ── Inspect-shallow laws ───────────────────────────────────────────────
 
-  /// <summary>InspectShallow on a well-formed source returns <c>IsValid = true</c>.</summary>
+  /// <summary>ProbeSample on a well-formed source returns <c>IsValid = true</c>.</summary>
   [Test]
-  public async Task InspectShallowOnWellFormedLaw()
+  public async Task ProbeSampleOnWellFormedLaw()
   {
     var adapter = CreateWellFormed();
 
@@ -87,25 +87,25 @@ public abstract class IStorageAdapterLaws<T>
       await adapter.Save(SampleData).Run();
     }
 
-    var result = await adapter.InspectShallow(sampleSize: 10).Run();
+    var result = await adapter.ProbeSample(sampleSize: 10).Run();
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.True,
-      $"InspectShallow on a well-formed source should succeed. "
+      $"ProbeSample on a well-formed source should succeed. "
         + $"Errors: {string.Join("; ", validation.Errors.Select(e => e.Message))}");
   }
 
-  /// <summary>InspectShallow on a missing source surfaces the expected error type.</summary>
+  /// <summary>ProbeSample on a missing source surfaces the expected error type.</summary>
   [Test]
-  public async Task InspectShallowOnMissingSourceLaw()
+  public async Task ProbeSampleOnMissingSourceLaw()
   {
     var adapter = CreateMissingSource();
 
-    var result = await adapter.InspectShallow(sampleSize: 10).Run();
+    var result = await adapter.ProbeSample(sampleSize: 10).Run();
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.False,
-      "InspectShallow on a missing source should produce an Invalid result.");
+      "ProbeSample on a missing source should produce an Invalid result.");
     Assert.That(validation.Errors, Has.Some.Matches<ValidationError>(e => e.ErrorType == MissingSourceErrorType),
       $"Expected error type {MissingSourceErrorType}. Got: "
         + $"{string.Join(", ", validation.Errors.Select(e => $"[{e.ErrorType}] {e.Message}"))}");
@@ -125,16 +125,16 @@ public abstract class IStorageAdapterLaws<T>
 
   // ── Inspect-target law ─────────────────────────────────────────────────
 
-  /// <summary>InspectTarget on a writable, well-formed adapter succeeds.</summary>
+  /// <summary>ProbeWriteTarget on a writable, well-formed adapter succeeds.</summary>
   [Test]
-  public async Task InspectTargetOnWritableLaw()
+  public async Task ProbeWriteTargetOnWritableLaw()
   {
     var adapter = CreateWellFormed();
-    var result = await adapter.InspectTarget().Run();
+    var result = await adapter.ProbeWriteTarget().Run();
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.True,
-      $"InspectTarget should succeed for a writable adapter. "
+      $"ProbeWriteTarget should succeed for a writable adapter. "
         + $"Errors: {string.Join("; ", validation.Errors.Select(e => e.Message))}");
   }
 }

@@ -146,12 +146,12 @@ public class StreamingCheckTests
 
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
 
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
       FlowIO.Pure(ValidationResult.Success());
 
-    public FlowIO<ValidationResult> InspectDeep() => FlowIO.Pure(ValidationResult.Success());
+    public FlowIO<ValidationResult> ProbeAllRows() => FlowIO.Pure(ValidationResult.Success());
 
-    public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
+    public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
   }
 
   /// <summary>A sink that commits on completion and rolls back if disposed first.</summary>

@@ -64,6 +64,15 @@ public interface IBinding<T>
   IReadOnlyList<Quality.ResourceCheck> ResourceChecks => [];
 
   /// <summary>
+  /// The built-in checks (ADR 0012) the description contributes for its items:
+  /// exists, conforms to the schema, every row deserializes, and write target
+  /// reachable, answered by the adapter's probes. Defaults to
+  /// <see cref="Quality.StructuralChecks{T}.Standard"/>; a store whose probes
+  /// report harmless findings moves them into checks of their own.
+  /// </summary>
+  Quality.StructuralChecks<T> StructuralChecks => Quality.StructuralChecks<T>.Standard;
+
+  /// <summary>
   /// The traits that decide when the item's checks run (ADR 0013): write
   /// mode, staged writes, a lossy round trip, memory. Defaults to an
   /// overwriting, lossless, unstaged store.

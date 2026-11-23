@@ -387,10 +387,6 @@ public class NpgsqlRawCopyTransferTests
       FlowIO.Fail<FlowUnit>(new RuntimeError.External(
         $"RecordingSinkItem[{Label}].Save", new InvalidOperationException("sink-only stub")));
     public FlowIO<bool> Exists() => FlowIO.Pure(false);
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) =>
-      FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectDeep() => FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
     public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
     private sealed class Sink : IFlowSink<TransferRecord>

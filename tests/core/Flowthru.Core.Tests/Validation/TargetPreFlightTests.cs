@@ -1,4 +1,5 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Prelude;
@@ -19,7 +20,7 @@ namespace Flowthru.Core.Tests.Validation;
 /// </para>
 /// <list type="bullet">
 /// <item><see cref="InspectionLevel.Target"/> — when set, the pipeline
-///   calls <c>InspectTarget()</c> instead of <c>InspectShallow()</c>
+///   calls <c>ProbeWriteTarget()</c> instead of <c>ProbeSample()</c>
 ///   for each external input.</item>
 /// <item><see cref="CatalogItemExtensions.WithMaxInspectionLevel{T}"/> —
 ///   per-item ceiling lets a catalog author opt an item down to
@@ -58,9 +59,9 @@ public class TargetPreFlightTests
   [Test]
   public async Task Run_WithFailingTarget_AggregatesAsInspectionFailed()
   {
-    // Arrange: external input whose InspectTarget returns a failure.
+    // Arrange: external input whose ProbeWriteTarget returns a failure.
     // Use InspectionLevel.Target so the pipeline dispatches to
-    // InspectTarget() on each external input.
+    // ProbeWriteTarget() on each external input.
     var input = MakeItem("input", new FailingTargetAdapter("input"));
     var output = ItemFactory.Singleton.Memory<int>("output");
 
@@ -129,7 +130,7 @@ public class TargetPreFlightTests
   {
     // Arrange: adapter that would fail target inspection, capped at None.
     // The cap is the FP-rewrite equivalent of CanInspect = false on the
-    // legacy StorageTraits: the pipeline must not call InspectTarget on
+    // legacy StorageTraits: the pipeline must not call ProbeWriteTarget on
     // an item whose effective level is None.
     var failing = MakeItem("failing", new FailingTargetAdapter("failing"))
       .WithMaxInspectionLevel(InspectionLevel.None);
@@ -272,7 +273,7 @@ public class TargetPreFlightTests
     // Full DAG: `mid` is INTERNAL — the pipeline must not probe its adapter.
     var fullResult = await PreFlightPipeline.Run(fullFlow).Run();
     Assert.That(((EffResult<Validated<PreFlightError, FlowUnit>>.Success)fullResult).Value.IsValid, Is.True);
-    Assert.That(midProbe.InspectShallowCount, Is.EqualTo(0),
+    Assert.That(midProbe.ProbeSampleCount, Is.EqualTo(0),
       "Under the full DAG, `mid` is internal (producer in slice) — its "
       + "adapter must not be probed at pre-flight time.");
 
@@ -291,8 +292,8 @@ public class TargetPreFlightTests
     midProbe.Reset();
     var slicedResult = await PreFlightPipeline.Run(slicedFlow).Run();
     Assert.That(((EffResult<Validated<PreFlightError, FlowUnit>>.Success)slicedResult).Value.IsValid, Is.True,
-      "midProbe.InspectShallow returns Success — slice should pass pre-flight.");
-    Assert.That(midProbe.InspectShallowCount, Is.EqualTo(1),
+      "midProbe.ProbeSample returns Success — slice should pass pre-flight.");
+    Assert.That(midProbe.ProbeSampleCount, Is.EqualTo(1),
       "Under the slice that drops `producer`, `mid` is external — its "
       + "adapter must be probed at pre-flight time.");
   }
@@ -395,7 +396,7 @@ public class TargetPreFlightTests
   private static IItem<int> MakeItem(string label, IStorageAdapter<int> adapter) =>
     new Item<int>(label, adapter);
 
-  /// <summary>Adapter whose <c>InspectTarget</c> always reports a failure.</summary>
+  /// <summary>Adapter whose <c>ProbeWriteTarget</c> always reports a failure.</summary>
   private sealed class FailingTargetAdapter : IStorageAdapter<int>
   {
     private readonly string _label;
@@ -410,13 +411,13 @@ public class TargetPreFlightTests
 
     public FlowIO<bool> Exists() => FlowIO.Pure(false);
 
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
       FlowIO.Pure(ValidationResult.Success());
 
-    public FlowIO<ValidationResult> InspectDeep() =>
+    public FlowIO<ValidationResult> ProbeAllRows() =>
       FlowIO.Pure(ValidationResult.Success());
 
-    public FlowIO<ValidationResult> InspectTarget() =>
+    public FlowIO<ValidationResult> ProbeWriteTarget() =>
       FlowIO.Pure(ValidationResult.Failure(
         _label,
         ValidationErrorType.WriteAccessDenied,
@@ -439,23 +440,23 @@ public class TargetPreFlightTests
 
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
 
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
       FlowIO.Pure(ValidationResult.Success());
 
-    public FlowIO<ValidationResult> InspectDeep() =>
+    public FlowIO<ValidationResult> ProbeAllRows() =>
       FlowIO.Pure(ValidationResult.Success());
 
-    public FlowIO<ValidationResult> InspectTarget() =>
+    public FlowIO<ValidationResult> ProbeWriteTarget() =>
       FlowIO.Pure(ValidationResult.Success());
   }
 
   /// <summary>
-  /// IItem that records how many times each Inspect* method was called.
+  /// IItem that records how many times each built-in check probe ran.
   /// Used to verify slice-aware external/internal reclassification —
   /// the pipeline must only probe items that are external to the slice
   /// being inspected.
   /// </summary>
-  private sealed class ProbeCountingItem<T> : IItem<T>
+  private sealed class ProbeCountingItem<T> : IItem<T>, IHasBuiltinChecks
   {
     public ProbeCountingItem(string label) { Label = label; }
 
@@ -463,41 +464,51 @@ public class TargetPreFlightTests
     public NodeTraits Traits => new() { CanInspect = true };
     public Type DataType => typeof(T);
 
-    public int InspectShallowCount { get; private set; }
-    public int InspectDeepCount { get; private set; }
-    public int InspectTargetCount { get; private set; }
+    public int ProbeSampleCount { get; private set; }
+    public int ProbeAllRowsCount { get; private set; }
+    public int ProbeWriteTargetCount { get; private set; }
 
     public void Reset()
     {
-      InspectShallowCount = 0;
-      InspectDeepCount = 0;
-      InspectTargetCount = 0;
+      ProbeSampleCount = 0;
+      ProbeAllRowsCount = 0;
+      ProbeWriteTargetCount = 0;
     }
 
     public FlowIO<T> Load() => FlowIO.Pure(default(T)!);
     public FlowIO<FlowUnit> Save(T data) => FlowIO.Pure(FlowUnit.Default);
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
 
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100)
+    public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
+      (
+        level switch
+        {
+          InspectionLevel.Deep => ProbeAllRows(),
+          InspectionLevel.Target => ProbeWriteTarget(),
+          _ => ProbeSample(sampleSize),
+        }
+      ).Map(probe => new BuiltinCheckRun(probe, []));
+
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize = 100)
     {
-      InspectShallowCount++;
+      ProbeSampleCount++;
       return FlowIO.Pure(ValidationResult.Success());
     }
 
-    public FlowIO<ValidationResult> InspectDeep()
+    public FlowIO<ValidationResult> ProbeAllRows()
     {
-      InspectDeepCount++;
+      ProbeAllRowsCount++;
       return FlowIO.Pure(ValidationResult.Success());
     }
 
-    public FlowIO<ValidationResult> InspectTarget()
+    public FlowIO<ValidationResult> ProbeWriteTarget()
     {
-      InspectTargetCount++;
+      ProbeWriteTargetCount++;
       return FlowIO.Pure(ValidationResult.Success());
     }
 
     public FlowIO<object> LoadUntyped() => Load().Map(v => (object)v!);
     public FlowIO<FlowUnit> SaveUntyped(object data) => Save((T)data);
-    public FlowIO<ValidationResult> Validate() => InspectShallow();
+    public FlowIO<ValidationResult> Validate() => ProbeSample();
   }
 }

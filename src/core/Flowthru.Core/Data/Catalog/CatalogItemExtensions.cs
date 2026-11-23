@@ -128,7 +128,11 @@ public static class CatalogItemExtensions
 /// checks (ADR 0012); only the <see cref="IItem.MaxInspectionLevel"/>
 /// property is overridden so the pre-flight pipeline can consult the cap.
 /// </summary>
-internal sealed class InspectionCappedItem<T> : IItem<T>, ICheckedItem, IHasResourceChecks
+internal sealed class InspectionCappedItem<T>
+  : IItem<T>,
+    ICheckedItem,
+    IHasBuiltinChecks,
+    IHasResourceChecks
 {
   private readonly IItem<T> _inner;
 
@@ -146,14 +150,12 @@ internal sealed class InspectionCappedItem<T> : IItem<T>, ICheckedItem, IHasReso
   public FlowIO<T> Load() => _inner.Load();
   public FlowIO<FlowUnit> Save(T data) => _inner.Save(data);
   public FlowIO<bool> Exists() => _inner.Exists();
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) =>
-    _inner.InspectShallow(sampleSize);
-  public FlowIO<ValidationResult> InspectDeep() => _inner.InspectDeep();
-  public FlowIO<ValidationResult> InspectTarget() => _inner.InspectTarget();
+  public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
+    BuiltinCheckRuns.Of(_inner, level, sampleSize);
 
   public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
   public FlowIO<FlowUnit> SaveUntyped(object data) => Save((T)data);
-  public FlowIO<ValidationResult> Validate() => InspectShallow();
+  public FlowIO<ValidationResult> Validate() => _inner.Validate();
 
   public bool HasChecks => _inner is ICheckedItem { HasChecks: true };
 

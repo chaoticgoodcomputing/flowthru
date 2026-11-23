@@ -234,10 +234,10 @@ public class GqlEnumerableStorageAdapterTests
     Assert.That(((EffResult<bool>.Success)result).Value, Is.False);
   }
 
-  // ── InspectShallow ────────────────────────────────────────────────────
+  // ── ProbeSample ────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectShallow_NetworkFailure_ReportsNotFound()
+  public async Task ProbeSample_NetworkFailure_ReportsNotFound()
   {
     var adapter = new GqlEnumerableStorageAdapter<TestPagedResult, TestUser>(
       label: "users",
@@ -245,14 +245,14 @@ public class GqlEnumerableStorageAdapterTests
       selectData: r => r.Nodes
     );
 
-    var result = await adapter.InspectShallow(0).Run();
+    var result = await adapter.ProbeSample(0).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.HasErrors, Is.True);
     Assert.That(validation.Errors[0].ErrorType, Is.EqualTo(ValidationErrorType.NotFound));
   }
 
   [Test]
-  public async Task InspectShallow_RelayPaginated_UsesProbeSizeOne()
+  public async Task ProbeSample_RelayPaginated_UsesProbeSizeOne()
   {
     int? observedPageSize = null;
     Task<IOperationResult<TestPagedResult>> Query(string? cursor, int pageSize, CancellationToken ct)
@@ -277,15 +277,15 @@ public class GqlEnumerableStorageAdapterTests
       pageSize: 100
     );
 
-    await adapter.InspectShallow(sampleSize: 0).Run();
+    await adapter.ProbeSample(sampleSize: 0).Run();
     Assert.That(observedPageSize, Is.EqualTo(1),
-      "InspectShallow should issue a probe with pageSize=1, ignoring the configured pageSize.");
+      "ProbeSample should issue a probe with pageSize=1, ignoring the configured pageSize.");
   }
 
-  // ── InspectDeep ───────────────────────────────────────────────────────
+  // ── ProbeAllRows ───────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectDeep_HappyPath_Succeeds()
+  public async Task ProbeAllRows_HappyPath_Succeeds()
   {
     var adapter = new GqlEnumerableStorageAdapter<TestPagedResult, TestUser>(
       label: "users",
@@ -295,13 +295,13 @@ public class GqlEnumerableStorageAdapterTests
       selectData: r => r.Nodes
     );
 
-    var result = await adapter.InspectDeep().Run();
+    var result = await adapter.ProbeAllRows().Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.True);
   }
 
   [Test]
-  public async Task InspectDeep_LoadFails_ReportsInspectionFailure()
+  public async Task ProbeAllRows_LoadFails_ReportsInspectionFailure()
   {
     var adapter = new GqlEnumerableStorageAdapter<TestPagedResult, TestUser>(
       label: "users",
@@ -311,7 +311,7 @@ public class GqlEnumerableStorageAdapterTests
       selectData: r => r.Nodes
     );
 
-    var result = await adapter.InspectDeep().Run();
+    var result = await adapter.ProbeAllRows().Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.HasErrors, Is.True);
     Assert.That(validation.Errors[0].ErrorType, Is.EqualTo(ValidationErrorType.InspectionFailure));

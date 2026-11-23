@@ -97,7 +97,7 @@ point that also lets tests run offline. For shared or production storage, use `U
 
 - **Atomic writes** — `WriteStream` is a single object PUT, all-or-nothing at the
   object level; a failed write never leaves a partial object.
-- **Pre-flight write-probe** — `InspectTarget()` PUTs and deletes a zero-byte sentinel
+- **Pre-flight write-probe** — `ProbeWriteTarget()` (behind the built-in check "write target should be reachable") PUTs and deletes a zero-byte sentinel
   beside the target key, so a missing bucket or denied `s3:PutObject` fails at
   pre-flight with a `WriteAccessDenied` diagnostic, not at runtime. (It briefly creates
   an object, which can fire bucket notifications — the same trade-off the filesystem

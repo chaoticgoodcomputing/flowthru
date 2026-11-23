@@ -4,15 +4,15 @@ using Flowthru.Prelude;
 namespace Flowthru.Core.Tests.Storage;
 
 /// <summary>
-/// Pins that <see cref="ComposedStorageAdapter{TContainer,TRow}.InspectTarget"/>
-/// delegates to the underlying <see cref="IStorageMedium.InspectTarget"/>.
+/// Pins that <see cref="ComposedStorageAdapter{TContainer,TRow}.ProbeWriteTarget"/>
+/// delegates to the underlying <see cref="IStorageMedium.ProbeWriteTarget"/>.
 /// </summary>
 /// <remarks>
 /// The composed adapter doesn't probe write access itself — that concern
 /// belongs to the medium. These tests prove the composed adapter
 /// propagates the medium's <see cref="ValidationResult"/> (both success
 /// and failure) through unchanged, so consumers can rely on a single
-/// well-defined <c>InspectTarget()</c> contract regardless of which
+/// well-defined <c>ProbeWriteTarget()</c> contract regardless of which
 /// segment authored the result.
 /// </remarks>
 [TestFixture]
@@ -23,11 +23,11 @@ public class ComposedStorageAdapterTargetInspectionTests
   // ─────────────────────────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectTarget_MediumReturnsSuccess_PropagatesSuccess()
+  public async Task ProbeWriteTarget_MediumReturnsSuccess_PropagatesSuccess()
   {
     var adapter = MakeAdapter(new StubMedium(ValidationResult.Success()));
 
-    var result = await adapter.InspectTarget().Run();
+    var result = await adapter.ProbeWriteTarget().Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;
@@ -35,7 +35,7 @@ public class ComposedStorageAdapterTargetInspectionTests
   }
 
   [Test]
-  public async Task InspectTarget_MediumReturnsFailure_PropagatesFailure()
+  public async Task ProbeWriteTarget_MediumReturnsFailure_PropagatesFailure()
   {
     var failure = ValidationResult.Failure(
       catalogKey: "row",
@@ -44,7 +44,7 @@ public class ComposedStorageAdapterTargetInspectionTests
     );
     var adapter = MakeAdapter(new StubMedium(failure));
 
-    var result = await adapter.InspectTarget().Run();
+    var result = await adapter.ProbeWriteTarget().Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;
@@ -66,7 +66,7 @@ public class ComposedStorageAdapterTargetInspectionTests
   private sealed record StubRow;
 
   /// <summary>
-  /// Medium stub that returns a fixed <see cref="InspectTarget"/> result.
+  /// Medium stub that returns a fixed <see cref="ProbeWriteTarget"/> result.
   /// </summary>
   private sealed class StubMedium : IStorageMedium
   {
@@ -82,7 +82,7 @@ public class ComposedStorageAdapterTargetInspectionTests
 
     public FlowIO<bool> Exists() => FlowIO.Pure(false);
 
-    public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(_targetResult);
+    public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(_targetResult);
   }
 
   private sealed class StubFormat : IFormatSerializer<StubRow>

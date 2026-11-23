@@ -382,12 +382,12 @@ public class CheckTimingFlowTests
 
       public FlowIO<bool> Exists() => FlowIO.Pure(true);
 
-      public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+      public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
         FlowIO.Pure(ValidationResult.Success());
 
-      public FlowIO<ValidationResult> InspectDeep() => FlowIO.Pure(ValidationResult.Success());
+      public FlowIO<ValidationResult> ProbeAllRows() => FlowIO.Pure(ValidationResult.Success());
 
-      public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
+      public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
     }
   }
 
@@ -488,12 +488,12 @@ public class CheckTimingFlowTests
 
     public FlowIO<bool> Exists() => FlowIO.Pure(_has);
 
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
       FlowIO.Pure(ValidationResult.Success());
 
-    public FlowIO<ValidationResult> InspectDeep() => FlowIO.Pure(ValidationResult.Success());
+    public FlowIO<ValidationResult> ProbeAllRows() => FlowIO.Pure(ValidationResult.Success());
 
-    public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
+    public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
 
     private sealed class Pending(TestStore<T> store, T value) : IStagedWrite<T>
     {

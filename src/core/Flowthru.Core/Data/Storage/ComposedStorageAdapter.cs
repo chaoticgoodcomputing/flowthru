@@ -266,19 +266,19 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
   }
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
     FlowIO.LiftAsync<ValidationResult>(async ct =>
       await InspectInternal(ct, sampleSize, full: false).ConfigureAwait(false)
     );
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectDeep() =>
+  public FlowIO<ValidationResult> ProbeAllRows() =>
     FlowIO.LiftAsync<ValidationResult>(async ct =>
       await InspectInternal(ct, sampleSize: 0, full: true).ConfigureAwait(false)
     );
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() => _medium.InspectTarget();
+  public FlowIO<ValidationResult> ProbeWriteTarget() => _medium.ProbeWriteTarget();
 
   /// <inheritdoc/>
   /// <remarks>

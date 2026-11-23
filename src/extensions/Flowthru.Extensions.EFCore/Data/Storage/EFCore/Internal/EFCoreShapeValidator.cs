@@ -47,11 +47,19 @@ internal static class EFCoreShapeValidator
   /// Returns a successful <see cref="ValidationResult"/> on agreement
   /// or a SchemaMismatch / InspectionFailure on drift.
   /// </summary>
+  /// <param name="typeMismatch">
+  /// The error type a column-type mismatch is reported as. Write-target
+  /// probes pass <see cref="ValidationErrorType.TypeMismatch"/> so the
+  /// binding can report column-type drift (often harmless, e.g.
+  /// <c>numeric(18,6)</c> against <c>numeric</c>) apart from an unreachable
+  /// table; read probes keep <see cref="ValidationErrorType.SchemaMismatch"/>.
+  /// </param>
   public static async Task<ValidationResult> ValidateAsync(
     DbContext context,
     Type entityClrType,
     string catalogKey,
-    CancellationToken ct
+    CancellationToken ct,
+    ValidationErrorType typeMismatch = ValidationErrorType.SchemaMismatch
   )
   {
     var efEntityType = context.Model.FindEntityType(entityClrType);
@@ -185,7 +193,7 @@ internal static class EFCoreShapeValidator
       );
       return ValidationResult.Failure(
         catalogKey: catalogKey,
-        errorType: ValidationErrorType.SchemaMismatch,
+        errorType: typeMismatch,
         message: $"Table '{FormatTableName(schema, tableName)}' column-type mismatch with entity '{entityClrType.Name}': "
           + string.Join("; ", summaries),
         details: $"Via {context.GetType().Name} on {GetConnectionDescription(context)}. "

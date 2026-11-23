@@ -76,20 +76,20 @@ public abstract class IStorageMediumLaws
   // ── Inspect-target law ─────────────────────────────────────────────────
 
   /// <summary>
-  /// Default <see cref="IStorageMedium.InspectTarget"/> should produce a
+  /// Default <see cref="IStorageMedium.ProbeWriteTarget"/> should produce a
   /// successful <see cref="ValidationResult"/> for a writable medium —
   /// either via the default-interface implementation (always-success) or
   /// via the medium's own probe.
   /// </summary>
   [Test]
-  public async Task InspectTargetReturnsValidForWritableMediumLaw()
+  public async Task ProbeWriteTargetReturnsValidForWritableMediumLaw()
   {
     var medium = CreateMedium();
-    var result = await medium.InspectTarget().Run();
+    var result = await medium.ProbeWriteTarget().Run();
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.True,
-      $"InspectTarget should succeed for a writable medium. "
+      $"ProbeWriteTarget should succeed for a writable medium. "
       + $"Errors: {string.Join("; ", validation.Errors.Select(e => e.Message))}");
   }
 }

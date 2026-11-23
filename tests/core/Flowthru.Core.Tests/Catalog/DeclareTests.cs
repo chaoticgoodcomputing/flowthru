@@ -167,12 +167,12 @@ public class DeclareTests
 
     public FlowIO<bool> Exists() => _inner.Exists();
 
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
-      _inner.InspectShallow(sampleSize);
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
+      _inner.ProbeSample(sampleSize);
 
-    public FlowIO<ValidationResult> InspectDeep() => _inner.InspectDeep();
+    public FlowIO<ValidationResult> ProbeAllRows() => _inner.ProbeAllRows();
 
-    public FlowIO<ValidationResult> InspectTarget() => _inner.InspectTarget();
+    public FlowIO<ValidationResult> ProbeWriteTarget() => _inner.ProbeWriteTarget();
   }
 
   public sealed class LabelCatalog : CatalogAbstract

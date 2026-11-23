@@ -8,8 +8,10 @@ namespace Flowthru.Validation.PreFlight;
 /// </summary>
 /// <param name="Outcome">Every pre-flight error, or valid.</param>
 /// <param name="Items">
-/// One report per checked input item, in flow order. Items that pre-flight
-/// did not check (hermetic scope, an inspection cap of None) have none.
+/// One report per checked input item, in flow order, then one per written
+/// item whose write target was probed ("write target should be reachable",
+/// shallow and deep depth, not in-memory items). Items that pre-flight did
+/// not check (hermetic scope, an inspection cap of None) have none.
 /// </param>
 /// <param name="Resources">One report per shared resource whose checks ran.</param>
 public sealed record PreFlightReport(
