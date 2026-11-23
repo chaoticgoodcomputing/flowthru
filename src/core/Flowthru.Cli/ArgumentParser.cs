@@ -28,6 +28,10 @@ namespace Flowthru.Cli;
 ///     for the next invocation.</item>
 ///   <item><c>--list</c> — print every registered flow label and exit.</item>
 ///   <item><c>--help</c>, <c>-h</c> — print usage and exit.</item>
+///   <item><c>--env &lt;name&gt;</c> (or <c>--env=&lt;name&gt;</c>) — the environment
+///     a multi-environment catalog binds its items in. The host reads it with
+///     <c>FlowthruEnvironment.Resolve(args)</c>; the parser records it in
+///     <see cref="CliArguments.Environment"/>.</item>
 /// </list>
 /// </para>
 /// <para>
@@ -73,6 +77,9 @@ public sealed record CliArguments(
     ListFlows: false,
     ShowHelp: false
   );
+
+  /// <summary>The <c>--env</c> value, or <c>null</c> when none was given.</summary>
+  public string? Environment { get; init; }
 }
 
 /// <summary>
@@ -98,6 +105,7 @@ public static class ArgumentParser
     var bypassCacheReads = false;
     var listFlows = false;
     var showHelp = false;
+    string? environment = null;
 
     for (var i = 0; i < args.Count; i++)
     {
@@ -163,6 +171,16 @@ public static class ArgumentParser
         case "-h":
           showHelp = true;
           break;
+        case "--env":
+          if (i + 1 >= args.Count || string.IsNullOrWhiteSpace(args[i + 1]))
+            throw new ArgumentException("--env requires a value (the environment name).");
+          environment = args[++i];
+          break;
+        case var arg when arg.StartsWith("--env=", StringComparison.Ordinal):
+          environment = arg["--env=".Length..];
+          if (string.IsNullOrWhiteSpace(environment))
+            throw new ArgumentException("--env requires a value (the environment name).");
+          break;
         default:
           throw new ArgumentException($"Unknown argument '{args[i]}'.");
       }
@@ -189,7 +207,10 @@ public static class ArgumentParser
       },
       listFlows,
       showHelp
-    );
+    )
+    {
+      Environment = environment,
+    };
   }
 
   /// <summary>
@@ -299,6 +320,9 @@ public static class ArgumentParser
     + "  --continue-on-error              Run independent steps after a failure\n"
     + "  --no-cache                       Skip the cache plan (every cacheable step runs);\n"
     + "                                   the manifest is still updated post-run\n"
+    + "  --env <name>                     Environment to bind catalog items in\n"
+    + "                                   (default: DOTNET_ENVIRONMENT, then\n"
+    + "                                   ASPNETCORE_ENVIRONMENT, then Development)\n"
     + "  --help, -h                       Show this message\n"
     + "\n"
     + "Slice flags accept step labels OR item labels and may use glob wildcards (*, ?).\n"
