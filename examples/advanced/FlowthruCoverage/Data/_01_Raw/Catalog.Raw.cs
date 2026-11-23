@@ -10,21 +10,17 @@ public partial class Catalog
   /// <summary>Staged Cobertura XML files, one per test or example project.</summary>
   #region docs:item-xml
   public IItem<DirectoryOf<CoberturaReport>> CoverageXmlFiles =>
-    CreateItem(() =>
+    Declare(
       Item.Of<DirectoryOf<CoberturaReport>>("CoverageXmlFiles")
-        .Directory(file => file.Xml())
-        .AtPath($"{_basePath}/_01_Raw/Datasets")
-        .Build()
+        .Bind(b => b.Directory(file => file.Xml()).AtPath("_01_Raw/Datasets"))
     );
   #endregion
 
   /// <summary>Repository project manifest mapping assemblies to ProjectType and Subgroup.</summary>
   public IItem<IEnumerable<ProjectManifestEntry>> ProjectManifest =>
-    CreateItem(() =>
+    Declare(
       Item.Of<IEnumerable<ProjectManifestEntry>>("ProjectManifest")
-        .Csv()
-        .AtPath($"{_basePath}/_01_Raw/Datasets/project_manifest.csv")
-        .Build()
+        .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/project_manifest.csv"))
     );
 
   /// <summary>
@@ -34,11 +30,9 @@ public partial class Catalog
   /// no coverage data still appear in the report (as 0%-coverage rows).
   /// </summary>
   public IItem<IEnumerable<SrcInventoryEntry>> SrcInventory =>
-    CreateItem(() =>
+    Declare(
       Item.Of<IEnumerable<SrcInventoryEntry>>("SrcInventory")
-        .Csv()
-        .AtPath($"{_basePath}/_01_Raw/Datasets/src_inventory.csv")
-        .Build()
+        .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/src_inventory.csv"))
     );
 
   /// <summary>
@@ -47,10 +41,8 @@ public partial class Catalog
   /// substitutes <c>{{token}}</c> placeholders with computed data fragments.
   /// </summary>
   public IItem<string> UnitCoverageReportTemplate =>
-    CreateItem(() =>
+    Declare(
       Item.Of<string>("UnitCoverageReportTemplate")
-        .Text()
-        .AtPath($"{_basePath}/_01_Raw/Templates/unit_coverage_report.md")
-        .Build()
+        .Bind(b => b.Text().AtPath("_01_Raw/Templates/unit_coverage_report.md"))
     );
 }
