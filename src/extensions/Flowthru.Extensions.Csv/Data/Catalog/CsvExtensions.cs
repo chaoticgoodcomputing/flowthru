@@ -20,6 +20,12 @@ public static class CsvExtensions
   public static CsvBuilder<TRow> Csv<TRow>(this ItemAnchor<IEnumerable<TRow>> anchor)
     where TRow : notnull, IFlatSchema, ITextSerializable =>
     new(anchor.Label);
+
+  /// <summary>
+  /// Bind the item to a CSV file: <c>.Bind(b =&gt; b.Csv().AtPath(…))</c>.
+  /// </summary>
+  public static CsvBinding<TRow> Csv<TRow>(this BindingBuilder<IEnumerable<TRow>> builder)
+    where TRow : notnull, IFlatSchema, ITextSerializable => new();
 }
 
 /// <summary>Tier-1 builder for a CSV catalog item (single file or, via lift, directory).</summary>
