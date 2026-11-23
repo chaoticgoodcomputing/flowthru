@@ -191,4 +191,14 @@ public interface IItem : INode
   /// </para>
   /// </remarks>
   string? StorageKind => null;
+
+  /// <summary>
+  /// Catalog metadata for this item
+  /// ([ADR-0016](/src/core/docs/adr/0016-catalog-metadata.md)): the
+  /// description and custom properties lifted from the catalog property's
+  /// XML doc comment, and the fields of the item's row type with their
+  /// authoritative definitions. An item created outside a catalog property
+  /// has no description and no custom properties.
+  /// </summary>
+  ItemMetadata Metadata => CatalogItemMetadata.Of(this);
 }
