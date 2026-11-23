@@ -103,6 +103,18 @@ public sealed record FlowMetadataContext
   public Flowthru.Validation.Runtime.IServiceProfileProvider? ServiceProfiles { get; init; }
 
   /// <summary>
+  /// The check report of every input item pre-flight checked (ADR 0012),
+  /// built-in checks included. Empty when pre-flight was skipped.
+  /// </summary>
+  public IReadOnlyList<Flowthru.Data.Quality.ItemReport> CheckReports { get; init; } = [];
+
+  /// <summary>
+  /// The outcome of every resource check pre-flight ran, one report per
+  /// shared resource. Empty when pre-flight was skipped.
+  /// </summary>
+  public IReadOnlyList<Flowthru.Data.Quality.ResourceReport> ResourceReports { get; init; } = [];
+
+  /// <summary>
   /// Build an unsliced context — every step in <paramref name="flow"/>
   /// is active, no slice was requested, and <see cref="MergedFlow"/>
   /// equals <see cref="EffectiveFlow"/>. Convenience for hosts that

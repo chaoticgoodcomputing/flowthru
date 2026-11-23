@@ -205,12 +205,29 @@ public abstract class CatalogAbstract
     }
     var context = _bindingContext ?? new BindingContext(resolver: _resolver);
     var binding = context.Resolve(item.Label, declared ?? BindingBuilder<T>.Instance.Memory());
+    // Resource checks are keyed by the services the binding declares, so a
+    // check on a service the binding doesn't name could never be matched to
+    // the items it affects (ADR 0012).
+    if (
+      binding.ResourceChecks.FirstOrDefault(c =>
+        !binding.ServiceDependencies.Contains(c.Resource)
+      ) is { } undeclared
+    )
+    {
+      throw new InvalidOperationException(
+        $"Item '{item.Label}': its {binding.Format} binding contributes the resource check "
+          + $"\"{undeclared.Label}\" on {undeclared.Resource.DisplayName}, but doesn't list "
+          + $"{undeclared.Resource.DisplayName} in its ServiceDependencies."
+      );
+    }
     using var _scope = StorageMediumResolver.PushAmbient(context.Resolver ?? _resolver);
     return new Item<T>(
       item.Label,
       binding.CreateAdapter(context.ForItem(item.Label)),
       item.Checks,
-      context.Services?.GetService(typeof(ILogger)) as ILogger
+      context.Services?.GetService(typeof(ILogger)) as ILogger,
+      binding.ResourceChecks,
+      binding.ServiceDependencies
     );
   }
 
