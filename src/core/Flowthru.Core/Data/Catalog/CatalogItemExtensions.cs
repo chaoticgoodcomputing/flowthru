@@ -28,15 +28,14 @@ public static class CatalogItemExtensions
   /// </remarks>
   public static IItem<T> WithMaxInspectionLevel<T>(this IItem<T> item, InspectionLevel max)
   {
-    if (item is null) throw new ArgumentNullException(nameof(item));
+    if (item is null)
+      throw new ArgumentNullException(nameof(item));
 
     // Tighter-of-two semantics: chained caps narrow rather than
     // overwrite. A consumer can call .WithMaxInspectionLevel(Deep)
     // on a Shallow-capped item and the cap stays Shallow.
     var existing = item.MaxInspectionLevel;
-    var effective = existing is null
-      ? max
-      : (InspectionLevel)Math.Min((int)existing, (int)max);
+    var effective = existing is null ? max : (InspectionLevel)Math.Min((int)existing, (int)max);
 
     return new InspectionCappedItem<T>(item, effective);
   }
@@ -57,7 +56,8 @@ public static class CatalogItemExtensions
   public static IReadOnlyItem<FlowSource<TRow>> AsStream<TRow>(this IItem<IEnumerable<TRow>> item)
     where TRow : notnull
   {
-    if (item is null) throw new ArgumentNullException(nameof(item));
+    if (item is null)
+      throw new ArgumentNullException(nameof(item));
 
     var adapter = ResolveStorageAdapter(item);
 
@@ -65,10 +65,10 @@ public static class CatalogItemExtensions
     {
       throw new ArgumentException(
         $"AsStream() requires item '{item.Label}' to be backed by a streaming-capable composed "
-        + $"format (an IFormatStreamReader<{typeof(TRow).Name}>). Its adapter "
-        + $"({adapter?.GetType().Name ?? "none"}) does not support streaming reads — direct "
-        + "adapters (EFCore, Sheets, GQL) and non-streaming formats cannot stream. Use the "
-        + "eager item, or a streaming-capable format.",
+          + $"format (an IFormatStreamReader<{typeof(TRow).Name}>). Its adapter "
+          + $"({adapter?.GetType().Name ?? "none"}) does not support streaming reads — direct "
+          + "adapters (EFCore, Sheets, GQL) and non-streaming formats cannot stream. Use the "
+          + "eager item, or a streaming-capable format.",
         nameof(item)
       );
     }
@@ -93,7 +93,8 @@ public static class CatalogItemExtensions
   /// </remarks>
   public static FlowIO<ByteLocation> LocateBytes<T>(this IItem<T> item)
   {
-    if (item is null) throw new ArgumentNullException(nameof(item));
+    if (item is null)
+      throw new ArgumentNullException(nameof(item));
 
     var adapter = ResolveStorageAdapter(item);
 
@@ -101,10 +102,10 @@ public static class CatalogItemExtensions
     {
       throw new ArgumentException(
         $"LocateBytes() requires item '{item.Label}' to be backed by a byte-addressable "
-        + $"adapter (a composed format over a file or object medium). Its adapter "
-        + $"({adapter?.GetType().Name ?? "none"}) cannot report where its bytes live — "
-        + "direct adapters (EFCore, Sheets, GQL) and in-memory storage have no byte "
-        + "location. Read the item through Load() instead.",
+          + $"adapter (a composed format over a file or object medium). Its adapter "
+          + $"({adapter?.GetType().Name ?? "none"}) cannot report where its bytes live — "
+          + "direct adapters (EFCore, Sheets, GQL) and in-memory storage have no byte "
+          + "location. Read the item through Load() instead.",
         nameof(item)
       );
     }
@@ -148,13 +149,18 @@ internal sealed class InspectionCappedItem<T>
   public InspectionLevel? MaxInspectionLevel { get; }
 
   public FlowIO<T> Load() => _inner.Load();
+
   public FlowIO<FlowUnit> Save(T data) => _inner.Save(data);
+
   public FlowIO<bool> Exists() => _inner.Exists();
+
   public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
     BuiltinCheckRuns.Of(_inner, level, sampleSize);
 
   public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
+
   public FlowIO<FlowUnit> SaveUntyped(object data) => Save((T)data);
+
   public FlowIO<ValidationResult> Validate() => _inner.Validate();
 
   public bool HasChecks => _inner is ICheckedItem { HasChecks: true };
@@ -165,9 +171,7 @@ internal sealed class InspectionCappedItem<T>
       : FlowIO.Pure(new ItemReport(Label, []));
 
   public ItemReport SkipChecks(string detail) =>
-    _inner is ICheckedItem checkedItem
-      ? checkedItem.SkipChecks(detail)
-      : new ItemReport(Label, []);
+    _inner is ICheckedItem checkedItem ? checkedItem.SkipChecks(detail) : new ItemReport(Label, []);
 
   public IReadOnlyList<CheckTimingRow> ResolveTimings(bool writtenByRun) =>
     _inner is ICheckedItem checkedItem ? checkedItem.ResolveTimings(writtenByRun) : [];

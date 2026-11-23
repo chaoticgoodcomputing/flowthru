@@ -50,11 +50,15 @@ internal sealed class BulkTransferTargetItem<T>
   public Validated<PreFlightError, BulkTransferDecision> Negotiation => _negotiation.Value;
 
   public FlowIO<FlowSource<T>> Load() =>
-    FlowIO.Fail<FlowSource<T>>(new RuntimeError.External(
-      $"BulkTransferTargetItem[{Label}].Load",
-      new InvalidOperationException(
-        $"Bulk transfer target '{Label}' is write-through only. "
-        + "Read through the target item instead.")));
+    FlowIO.Fail<FlowSource<T>>(
+      new RuntimeError.External(
+        $"BulkTransferTargetItem[{Label}].Load",
+        new InvalidOperationException(
+          $"Bulk transfer target '{Label}' is write-through only. "
+            + "Read through the target item instead."
+        )
+      )
+    );
 
   /// <summary>
   /// Execute the negotiated rung. A failed negotiation surfaces here as
@@ -74,7 +78,8 @@ internal sealed class BulkTransferTargetItem<T>
   /// <see cref="ISupportsBulkImport"/> channel, and no row ever
   /// materialises in the CLR.
   /// </remarks>
-  public FlowIO<FlowUnit> Save(FlowSource<T> data) => Transfer(data).Bind(_ => ObserveTransferred());
+  public FlowIO<FlowUnit> Save(FlowSource<T> data) =>
+    Transfer(data).Bind(_ => ObserveTransferred());
 
   /// <summary>
   /// The target's observations (ADR 0017) can't read a stream, so they run on
@@ -88,8 +93,7 @@ internal sealed class BulkTransferTargetItem<T>
     return FlowIO.LiftAsync(
       async ct =>
       {
-        await item
-          .ObserveStoredAsync(CheckAt.BeforeWrite | CheckAt.AfterWrite, role, ct)
+        await item.ObserveStoredAsync(CheckAt.BeforeWrite | CheckAt.AfterWrite, role, ct)
           .ConfigureAwait(false);
         return FlowUnit.Default;
       },
@@ -99,27 +103,42 @@ internal sealed class BulkTransferTargetItem<T>
 
   private FlowIO<FlowUnit> Transfer(FlowSource<T> data) =>
     _negotiation.Value.Match(
-      onValid: decision => decision.Rung switch
-      {
-        BulkTransferRung.Streaming =>
-          BulkTransferNegotiation.ResolveStreamingSink(_origin) is { } sinkable
-            ? data.Compile().Into(CheckedSink(sinkable.OpenStreamingSink())).MapError(CheckingSink<T>.Unwrap)
-            : FlowIO.Fail<FlowUnit>(new RuntimeError.InvariantViolated(
+      onValid: decision =>
+        decision.Rung switch
+        {
+          BulkTransferRung.Streaming => BulkTransferNegotiation.ResolveStreamingSink(_origin)
+            is { } sinkable
+            ? data.Compile()
+              .Into(CheckedSink(sinkable.OpenStreamingSink()))
+              .MapError(CheckingSink<T>.Unwrap)
+            : FlowIO.Fail<FlowUnit>(
+              new RuntimeError.InvariantViolated(
                 $"BulkTransferTargetItem[{Label}].Save",
                 "negotiation selected the streaming rung but the target no longer resolves a "
-                + "streaming sink — negotiation and execution must probe identically.")),
-        BulkTransferRung.Native =>
-          _sourceOrigin.TryGetBulkExport() is { } export && _origin.TryGetBulkImport() is { } import
+                  + "streaming sink — negotiation and execution must probe identically."
+              )
+            ),
+          BulkTransferRung.Native => _sourceOrigin.TryGetBulkExport() is { } export
+          && _origin.TryGetBulkImport() is { } import
             ? BulkTransferBytePump.Transfer(
-                export, import, source: $"BulkTransferTargetItem[{Label}].Save")
-            : FlowIO.Fail<FlowUnit>(new RuntimeError.InvariantViolated(
+              export,
+              import,
+              source: $"BulkTransferTargetItem[{Label}].Save"
+            )
+            : FlowIO.Fail<FlowUnit>(
+              new RuntimeError.InvariantViolated(
                 $"BulkTransferTargetItem[{Label}].Save",
                 "negotiation selected the native rung but the endpoints no longer resolve a "
-                + "bulk capability pair — negotiation and execution must probe identically.")),
-        _ => FlowIO.Fail<FlowUnit>(new RuntimeError.InvariantViolated(
-          $"BulkTransferTargetItem[{Label}].Save",
-          $"negotiation selected rung '{decision.Rung}', which this version cannot execute.")),
-      },
+                  + "bulk capability pair — negotiation and execution must probe identically."
+              )
+            ),
+          _ => FlowIO.Fail<FlowUnit>(
+            new RuntimeError.InvariantViolated(
+              $"BulkTransferTargetItem[{Label}].Save",
+              $"negotiation selected rung '{decision.Rung}', which this version cannot execute."
+            )
+          ),
+        },
       onInvalid: errors => FlowIO.Fail<FlowUnit>(new RuntimeError.PreFlightFailed(errors[0]))
     );
 
@@ -136,15 +155,20 @@ internal sealed class BulkTransferTargetItem<T>
   }
 
   public FlowIO<bool> Exists() => _origin.Exists();
+
   public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
     BuiltinCheckRuns.Of(_origin, level, sampleSize);
+
   public FlowIO<ValidationResult> Validate() =>
     BuiltinCheckRuns.Of(_origin, InspectionLevel.Target).Map(run => run.Probe);
 
   public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
+
   public FlowIO<FlowUnit> SaveUntyped(object data) => Save((FlowSource<T>)data);
 
   public FlowIO<string>? TryGetFingerprint() => _origin.TryGetFingerprint();
+
   public ISupportsBulkExport? TryGetBulkExport() => _origin.TryGetBulkExport();
+
   public ISupportsBulkImport? TryGetBulkImport() => _origin.TryGetBulkImport();
 }

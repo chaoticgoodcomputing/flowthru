@@ -159,6 +159,56 @@ public static class BindingValues
     }
     return entries.Count == 0 ? null : entries.OrderBy(e => e.Index).Select(e => e.Value).ToList();
   }
+
+  /// <summary>
+  /// Parse the boolean option <paramref name="key"/>, ignoring surrounding
+  /// whitespace and case.
+  /// </summary>
+  /// <exception cref="InvalidOperationException">
+  /// <paramref name="text"/> isn't <c>true</c> or <c>false</c>; the message names <paramref name="key"/>.
+  /// </exception>
+  public static bool ParseBool(string key, string text)
+  {
+    ArgumentNullException.ThrowIfNull(key);
+    ArgumentNullException.ThrowIfNull(text);
+    return bool.TryParse(text.Trim(), out var value)
+      ? value
+      : throw Malformed(key, text, "true or false");
+  }
+
+  /// <summary>Parse the option <paramref name="key"/> as an integer of at least 1.</summary>
+  /// <exception cref="InvalidOperationException">
+  /// <paramref name="text"/> isn't a positive integer; the message names <paramref name="key"/>.
+  /// </exception>
+  public static int ParsePositiveInt(string key, string text)
+  {
+    ArgumentNullException.ThrowIfNull(key);
+    ArgumentNullException.ThrowIfNull(text);
+    return
+      int.TryParse(
+        text.Trim(),
+        System.Globalization.NumberStyles.Integer,
+        System.Globalization.CultureInfo.InvariantCulture,
+        out var value
+      )
+      && value >= 1
+      ? value
+      : throw Malformed(key, text, "a positive integer");
+  }
+
+  /// <summary>
+  /// The error for a configured option whose <paramref name="text"/> isn't
+  /// <paramref name="expected"/>, naming <paramref name="key"/>. For a parse
+  /// the shared helpers don't cover (an enum, a non-blank string).
+  /// </summary>
+  public static InvalidOperationException Malformed(string key, string text, string expected)
+  {
+    ArgumentNullException.ThrowIfNull(key);
+    ArgumentNullException.ThrowIfNull(expected);
+    return new InvalidOperationException(
+      $"Binding option '{key}' has the value '{text}', which isn't {expected}."
+    );
+  }
 }
 
 /// <summary>

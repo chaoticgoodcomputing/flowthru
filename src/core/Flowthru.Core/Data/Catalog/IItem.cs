@@ -61,9 +61,7 @@ public interface IItem<T> : IItem
 /// </para>
 /// </remarks>
 /// <typeparam name="T">The data type stored at this item.</typeparam>
-public interface IReadOnlyItem<T> : IItem<T>
-{
-}
+public interface IReadOnlyItem<T> : IItem<T> { }
 
 /// <summary>
 /// Untyped item facet. The engine names this when reading inputs and
@@ -119,11 +117,15 @@ public interface IItem : INode
   /// <see cref="HasEfficientCount"/> first.
   /// </summary>
   FlowIO<int> GetCountAsync() =>
-    FlowIO.Fail<int>(new Validation.Runtime.RuntimeError.External(
-      "IItem.GetCountAsync",
-      new InvalidOperationException(
-        "Item's storage adapter does not implement IHasEfficientCount. "
-        + "Check IItem.HasEfficientCount before calling GetCountAsync.")));
+    FlowIO.Fail<int>(
+      new Validation.Runtime.RuntimeError.External(
+        "IItem.GetCountAsync",
+        new InvalidOperationException(
+          "Item's storage adapter does not implement IHasEfficientCount. "
+            + "Check IItem.HasEfficientCount before calling GetCountAsync."
+        )
+      )
+    );
 
   /// <summary>
   /// Returns a leaf fingerprint when this item's storage adapter (or

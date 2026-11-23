@@ -101,14 +101,18 @@ public abstract class CatalogAbstract
     where T : notnull
   {
     ArgumentNullException.ThrowIfNull(item);
-    return (IItem<T>)_propertyCache.GetOrAdd(propertyName, _ =>
-    {
-      var bound = _replacedBindings.TryGetValue(propertyName, out var replacement)
-        ? BindReplaced(item, replacement)
-        : Bind(item);
-      CatalogItemMetadata.AttachRegistered(GetType(), propertyName, bound);
-      return bound;
-    });
+    return (IItem<T>)
+      _propertyCache.GetOrAdd(
+        propertyName,
+        _ =>
+        {
+          var bound = _replacedBindings.TryGetValue(propertyName, out var replacement)
+            ? BindReplaced(item, replacement)
+            : Bind(item);
+          CatalogItemMetadata.AttachRegistered(GetType(), propertyName, bound);
+          return bound;
+        }
+      );
   }
 
   private readonly ConcurrentDictionary<string, IBindingReplacement> _replacedBindings = new();
@@ -188,7 +192,8 @@ public abstract class CatalogAbstract
     if (
       binding.ResourceChecks.FirstOrDefault(c =>
         !binding.ServiceDependencies.Contains(c.Resource)
-      ) is { } undeclared
+      ) is
+      { } undeclared
     )
     {
       throw new InvalidOperationException(

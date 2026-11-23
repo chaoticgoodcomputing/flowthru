@@ -39,21 +39,30 @@ internal sealed class StreamingItem<TRow> : IReadOnlyItem<FlowSource<TRow>>, IHa
   public FlowIO<FlowSource<TRow>> Load() => FlowIO.Pure(_source.OpenStreamingSource());
 
   public FlowIO<FlowUnit> Save(FlowSource<TRow> data) =>
-    FlowIO.Fail<FlowUnit>(new RuntimeError.External(
-      $"StreamingItem[{Label}].Save",
-      new InvalidOperationException(
-        $"Streaming item '{Label}' is read-only — .AsStream() produces an input-only view. "
-        + "Write through the eager item instead.")));
+    FlowIO.Fail<FlowUnit>(
+      new RuntimeError.External(
+        $"StreamingItem[{Label}].Save",
+        new InvalidOperationException(
+          $"Streaming item '{Label}' is read-only — .AsStream() produces an input-only view. "
+            + "Write through the eager item instead."
+        )
+      )
+    );
 
   public FlowIO<bool> Exists() => _origin.Exists();
+
   public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
     BuiltinCheckRuns.Of(_origin, level, sampleSize);
+
   public FlowIO<ValidationResult> Validate() => _origin.Validate();
 
   public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
+
   public FlowIO<FlowUnit> SaveUntyped(object data) => Save((FlowSource<TRow>)data);
 
   public FlowIO<string>? TryGetFingerprint() => _origin.TryGetFingerprint();
+
   public ISupportsBulkExport? TryGetBulkExport() => _origin.TryGetBulkExport();
+
   public ISupportsBulkImport? TryGetBulkImport() => _origin.TryGetBulkImport();
 }
