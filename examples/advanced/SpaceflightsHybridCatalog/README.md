@@ -4,7 +4,7 @@
 > How do I swap data backends at startup without rewriting my Flows?
 
 > [!WARNING]
-> **Partly prototype.** The bindings, environments and checks here compile and run. Three pieces of the intended surface don't exist yet and sit behind `#if FLOWTHRU_PROTOTYPE_ILLUSTRATION`, with today's equivalent in the build: configuration-backed items (`b.FromConfiguration()`; the build uses `CreateItem` with the `FromConfiguration` builder), read-only constraints on raw inputs (`.Constrain(…)`), and EFCore connection and model checks contributed by the bindings (the build calls `VerifyEFCoreConnection`/`VerifyEFCoreConfiguration` when a database is configured).
+> **Partly prototype.** The bindings, environments and checks here compile and run. Two pieces of the intended surface don't exist yet and sit behind `#if FLOWTHRU_PROTOTYPE_ILLUSTRATION`, with today's equivalent in the build: configuration-backed items (`b.FromConfiguration()`; the build uses `CreateItem` with the `FromConfiguration` builder) and EFCore connection and model checks contributed by the bindings (the build calls `VerifyEFCoreConnection`/`VerifyEFCoreConfiguration` when a database is configured).
 
 This project demonstrates a single Catalog whose Items run against either file-backed (Parquet/JSON) or EFCore-backed (SQLite) storage. The selected environment picks a case of [`Deployment`](./Data/Deployment.cs) at startup.
 

@@ -11,15 +11,12 @@ namespace SpaceflightsHybridCatalog.Data;
 /// </summary>
 public partial class Catalog
 {
-  // The raw files are read-only inputs. Declaring that on the anchor
-  // (`.Constrain(t => t with { CanWrite = false })`) has no binding-era form
-  // yet (ticket 22), so it stays behind FLOWTHRU_PROTOTYPE_ILLUSTRATION.
+  // The raw files are read-only inputs: hermetic pre-flight fails a flow that
+  // writes one, and a write at run time is refused.
   public IItem<IEnumerable<CompanySchema>> Companies =>
     Declare(
       Item.Of<IEnumerable<CompanySchema>>("Companies")
-#if FLOWTHRU_PROTOTYPE_ILLUSTRATION
         .Constrain(t => t with { CanWrite = false })
-#endif
         .Check(
           condition: r => r.DuplicateValues(c => c.Id).MustBe(0),
           label: "ids should be unique"
@@ -30,18 +27,14 @@ public partial class Catalog
   public IItem<IEnumerable<ReviewSchema>> Reviews =>
     Declare(
       Item.Of<IEnumerable<ReviewSchema>>("Reviews")
-#if FLOWTHRU_PROTOTYPE_ILLUSTRATION
         .Constrain(t => t with { CanWrite = false })
-#endif
         .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/reviews.csv"))
     );
 
   public IItem<IEnumerable<ShuttleSchema>> Shuttles =>
     Declare(
       Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
-#if FLOWTHRU_PROTOTYPE_ILLUSTRATION
         .Constrain(t => t with { CanWrite = false })
-#endif
         .Check(
           condition: r => r.DuplicateValues(s => s.Id).MustBe(0),
           label: "ids should be unique"
