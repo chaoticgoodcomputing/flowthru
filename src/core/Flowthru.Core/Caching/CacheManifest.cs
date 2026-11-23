@@ -39,6 +39,27 @@ public sealed record CacheManifest(
   IReadOnlyDictionary<string, NodeFingerprint> Items
 ) : IStructuredSerializable
 {
+  // The JSON binding builds this record without running its initializers
+  // (SchemaActivator), so a key missing from a stored manifest leaves the
+  // field null; the getters read that as empty.
+  private readonly IReadOnlyDictionary<string, NodeFingerprint>? _steps = Steps;
+  private readonly IReadOnlyDictionary<string, NodeFingerprint>? _items = Items;
+  private readonly IReadOnlyDictionary<string, NodeFingerprint>? _resources;
+
+  /// <summary>Each step's composite fingerprint, by step label.</summary>
+  public IReadOnlyDictionary<string, NodeFingerprint> Steps
+  {
+    get => _steps ?? CacheCollections.NoNodes;
+    init => _steps = value;
+  }
+
+  /// <summary>Each item's leaf fingerprint, check outcomes and observed values, by item label.</summary>
+  public IReadOnlyDictionary<string, NodeFingerprint> Items
+  {
+    get => _items ?? CacheCollections.NoNodes;
+    init => _items = value;
+  }
+
   /// <summary>An empty manifest at the current schema version.</summary>
   public static CacheManifest Empty { get; } =
     new(
@@ -65,8 +86,28 @@ public sealed record CacheManifest(
   /// display name; only <see cref="NodeFingerprint.Checks"/> is used, since a
   /// resource has no fingerprint. Only checks with a <c>ttl:</c> are reused.
   /// </summary>
-  public IReadOnlyDictionary<string, NodeFingerprint> Resources { get; init; } =
-    new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal);
+  public IReadOnlyDictionary<string, NodeFingerprint> Resources
+  {
+    get => _resources ?? CacheCollections.NoNodes;
+    init => _resources = value;
+  }
+}
+
+/// <summary>Shared empty maps for manifest fields a stored manifest leaves out.</summary>
+internal static class CacheCollections
+{
+  internal static readonly IReadOnlyDictionary<string, NodeFingerprint> NoNodes = new Dictionary<
+    string,
+    NodeFingerprint
+  >(StringComparer.Ordinal);
+
+  internal static readonly IReadOnlyDictionary<string, CheckCacheEntry> NoChecks = new Dictionary<
+    string,
+    CheckCacheEntry
+  >(StringComparer.Ordinal);
+
+  internal static readonly IReadOnlyDictionary<string, ObservationCacheEntry> NoObservations =
+    new Dictionary<string, ObservationCacheEntry>(StringComparer.Ordinal);
 }
 
 /// <summary>

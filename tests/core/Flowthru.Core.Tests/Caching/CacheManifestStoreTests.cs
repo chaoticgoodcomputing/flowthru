@@ -313,6 +313,59 @@ public class CacheManifestStoreTests
     Assert.That(loaded.Items["Companies"].Checks["ids-should-be-unique"], Is.EqualTo(entry));
   }
 
+  [Test]
+  public async Task AV3ManifestWithoutLaterKeys_LoadsWithEmptyCollections()
+  {
+    // Written before observations existed: no Observations, and here no
+    // Checks, Invalid or Resources either. The JSON binding builds records
+    // without running their initializers, so each must read as empty.
+    var t = new DateTimeOffset(2026, 11, 23, 19, 28, 39, TimeSpan.Zero);
+    File.WriteAllText(
+      Path.Combine(_tempDir, "v3.json"),
+      """
+      {
+        "SchemaVersion": 3,
+        "Steps": { "PreprocessCompanies": { "Value": "BFE1", "RecordedAt": "2026-11-23T19:28:39+00:00" } },
+        "Items": {
+          "Companies": {
+            "Value": "a4ea",
+            "RecordedAt": "2026-11-23T19:28:39+00:00",
+            "Checks": {
+              "ids-should-be-unique": {
+                "DefinitionHash": "FFF6",
+                "ItemFingerprint": "a4ea",
+                "Outcome": "passed",
+                "RecordedAt": "2026-11-23T19:28:39+00:00"
+              }
+            }
+          },
+          "Shuttles": { "Value": "b5fb", "RecordedAt": "2026-11-23T19:28:39+00:00" }
+        }
+      }
+      """
+    );
+
+    var loaded = await CacheManifestStore.LoadAsync(MakeManifestItem("v3.json"));
+
+    Assert.That(loaded.IsCurrentSchema(), Is.True);
+    Assert.That(loaded.Resources, Is.Empty);
+    var companies = loaded.Items["Companies"];
+    Assert.That(companies.Observations, Is.Empty);
+    Assert.That(companies.Invalid, Is.Null);
+    Assert.That(loaded.Items["Shuttles"].Checks, Is.Empty);
+    Assert.That(loaded.Steps["PreprocessCompanies"].Checks, Is.Empty);
+
+    // The check cache reads and merges such entries without throwing.
+    var cache = new CheckCache(loaded);
+    Assert.That(cache.CanReuse("Companies", "ids-should-be-unique", "FFF6", "a4ea", null), Is.True);
+    Assert.That(cache.ReusableObservation("Companies", "mean-rating", "hash", "a4ea"), Is.Null);
+    Assert.That(cache.InvalidMark("Shuttles"), Is.Null);
+    cache.RecordObservation("Companies", "mean-rating", "hash", "a4ea", "0.76", t);
+    var merged = cache.ApplyTo(loaded);
+    Assert.That(merged.Items["Companies"].Observations["mean-rating"].Value, Is.EqualTo("0.76"));
+    Assert.That(merged.Items["Shuttles"], Is.EqualTo(loaded.Items["Shuttles"]));
+  }
+
   private IItem<CacheManifest> MakeManifestItem(string filename) =>
     ItemFactory.Singleton.Json<CacheManifest>(
       $"cache-{filename}",

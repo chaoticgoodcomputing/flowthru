@@ -21,20 +21,32 @@ namespace Flowthru.Caching;
 public sealed record NodeFingerprint(string Value, DateTimeOffset RecordedAt)
   : IStructuredSerializable
 {
+  // The JSON binding builds this record without running its initializers
+  // (SchemaActivator), so a key missing from a stored manifest leaves the
+  // field null; the getters read that as empty.
+  private readonly IReadOnlyDictionary<string, CheckCacheEntry>? _checks;
+  private readonly IReadOnlyDictionary<string, ObservationCacheEntry>? _observations;
+
   /// <summary>
   /// An item's recorded check outcomes, by check id (ADR 0014). Empty for
   /// steps. Merged per check id, last write wins, independently of
   /// <see cref="Value"/>.
   /// </summary>
-  public IReadOnlyDictionary<string, CheckCacheEntry> Checks { get; init; } =
-    new Dictionary<string, CheckCacheEntry>(StringComparer.Ordinal);
+  public IReadOnlyDictionary<string, CheckCacheEntry> Checks
+  {
+    get => _checks ?? CacheCollections.NoChecks;
+    init => _checks = value;
+  }
 
   /// <summary>
   /// An item's recorded observation values, by observation id (ADR 0017),
   /// stored next to <see cref="Checks"/> and merged the same way.
   /// </summary>
-  public IReadOnlyDictionary<string, ObservationCacheEntry> Observations { get; init; } =
-    new Dictionary<string, ObservationCacheEntry>(StringComparer.Ordinal);
+  public IReadOnlyDictionary<string, ObservationCacheEntry> Observations
+  {
+    get => _observations ?? CacheCollections.NoObservations;
+    init => _observations = value;
+  }
 
   /// <summary>
   /// Set when the item's stored data failed an <c>AfterWrite</c> check that
