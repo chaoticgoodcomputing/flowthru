@@ -65,12 +65,11 @@ public static class Program
     services.AddFlowthru(flowthru =>
     {
       flowthru.UseDataRoot(dataDir);
-      flowthru.RegisterCatalog(sp => new Catalog(
-        sp.GetRequiredService<IDbContextFactory<TransactionsDbContext>>()
-      ));
+      flowthru.RegisterCatalog<Catalog>();
     });
     await using var provider = services.BuildServiceProvider();
     var catalog = provider.GetRequiredService<Catalog>();
+    var contexts = provider.GetRequiredService<IDbContextFactory<TransactionsDbContext>>();
 
     if (generateOnly || !File.Exists(parquetPath))
     {
@@ -81,13 +80,16 @@ public static class Program
       }
     }
 
-    EnsureDatabase(catalog);
+    EnsureDatabase(contexts);
 
     // Warm up the ingest code paths (JIT, Parquet reader, EF bulk) so the
     // first measured run isn't charged for one-time startup cost.
     Console.WriteLine("Warming up ingest paths...");
-    ClearTable(catalog);
-    await RunFlowOrThrow(StreamingIngestFlow.Create(catalog), "warmup streaming ingest");
+    ClearTable(contexts);
+    await RunFlowOrThrow(
+      StreamingIngestFlow.Create(catalog, contexts),
+      "warmup streaming ingest"
+    );
 
     Console.WriteLine(
       $"\nMeasuring ingest of {rows:N0} rows ({Catalog.WriteRowGroupSize:N0}-row Parquet groups, {Catalog.BulkBatchSize:N0}-row bulk batches)...\n"
@@ -95,14 +97,14 @@ public static class Program
 
     var streamingSample = await MeasureVariantAsync(
       "Streaming",
-      catalog,
-      () => StreamingIngestFlow.Create(catalog)
+      contexts,
+      () => StreamingIngestFlow.Create(catalog, contexts)
     );
     PrintSample(streamingSample);
 
     var eagerSample = await MeasureVariantAsync(
       "Eager",
-      catalog,
+      contexts,
       () => EagerIngestFlow.Create(catalog)
     );
     PrintSample(eagerSample);
@@ -124,11 +126,11 @@ public static class Program
 
   private static async Task<MemorySample> MeasureVariantAsync(
     string variant,
-    Catalog catalog,
+    IDbContextFactory<TransactionsDbContext> contexts,
     Func<BuiltFlow> buildFlow
   )
   {
-    ClearTable(catalog);
+    ClearTable(contexts);
 
     // Establish a clean managed baseline so the in-window peak reflects this
     // variant's own allocations.
@@ -153,7 +155,7 @@ public static class Program
       );
     }
 
-    var rowCount = CountRows(catalog);
+    var rowCount = CountRows(contexts);
 
     return new MemorySample
     {
@@ -270,21 +272,21 @@ public static class Program
 
   // ── SQLite helpers ───────────────────────────────────────────────────────
 
-  private static void EnsureDatabase(Catalog catalog)
+  private static void EnsureDatabase(IDbContextFactory<TransactionsDbContext> contexts)
   {
-    using var db = catalog.NewContext();
+    using var db = contexts.CreateDbContext();
     db.Database.EnsureCreated();
   }
 
-  private static void ClearTable(Catalog catalog)
+  private static void ClearTable(IDbContextFactory<TransactionsDbContext> contexts)
   {
-    using var db = catalog.NewContext();
+    using var db = contexts.CreateDbContext();
     db.Transactions.ExecuteDelete();
   }
 
-  private static int CountRows(Catalog catalog)
+  private static int CountRows(IDbContextFactory<TransactionsDbContext> contexts)
   {
-    using var db = catalog.NewContext();
+    using var db = contexts.CreateDbContext();
     return db.Transactions.Count();
   }
 

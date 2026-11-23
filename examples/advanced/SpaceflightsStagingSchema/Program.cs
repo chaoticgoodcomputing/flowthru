@@ -69,6 +69,18 @@ public class Program
       options.UseNpgsql(connectionString)
     );
 
+    // Create the production tables before pre-flight. Schema setup is the
+    // host's job, not a catalog-construction side effect: a catalog takes no
+    // constructor arguments. A real deployment would use EF Core migrations.
+    using (
+      var production = new ProductionDbContext(
+        new DbContextOptionsBuilder<ProductionDbContext>().UseNpgsql(connectionString).Options
+      )
+    )
+    {
+      production.Database.EnsureCreated();
+    }
+
     var configuration = new ConfigurationBuilder()
       .SetBasePath(basePath)
       .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
@@ -90,9 +102,7 @@ public class Program
       flowthru.RegisterCatalog(sp => new StagingCatalog(
         contextFactory: sp.GetRequiredService<IDbContextFactory<StagingDbContext>>()
       ));
-      flowthru.RegisterCatalog(sp => new ProductionCatalog(
-        contextFactory: sp.GetRequiredService<IDbContextFactory<ProductionDbContext>>()
-      ));
+      flowthru.RegisterCatalog<ProductionCatalog>();
 
       flowthru.VerifyEFCoreConnection<ProductionDbContext>();
 

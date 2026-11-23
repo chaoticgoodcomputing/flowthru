@@ -53,9 +53,12 @@ public partial class Catalog
   /// the write is O(batch). The streaming Flow's <c>AddBulkLoad</c> drives it.
   /// A fresh sink per call because a sink is single-use (it owns a transaction).
   /// </summary>
-  public IFlowSink<TransactionRecord> NewTransactionSink() =>
+  /// <param name="contextFactory">The host's factory, one context per operation.</param>
+  public static IFlowSink<TransactionRecord> NewTransactionSink(
+    IDbContextFactory<TransactionsDbContext> contextFactory
+  ) =>
     BulkSink.Insert<TransactionRecord, TransactionsDbContext>(
-      NewContext,
+      contextFactory.CreateDbContext,
       new BulkSaveOptions { BatchSize = BulkBatchSize }
     );
 }

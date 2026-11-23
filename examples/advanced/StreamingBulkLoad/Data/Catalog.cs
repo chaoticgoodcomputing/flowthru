@@ -13,9 +13,9 @@ namespace StreamingBulkLoad.Data;
 /// clear/count contexts — comes from the one <see cref="IDbContextFactory{TContext}"/>
 /// registered in <c>Program.cs</c>, so they all target the same SQLite file. The
 /// eager item takes it from DI through <c>b.Using&lt;TransactionsDbContext&gt;()</c>;
-/// <see cref="NewContext"/> exposes it for the factory-per-operation pattern rather
-/// than a shared instance. Relative paths resolve against the data root that
-/// <c>Program.cs</c> registers with <c>UseDataRoot</c>.
+/// the streaming sink takes it as an argument (<see cref="NewTransactionSink"/>), so
+/// the catalog itself takes no constructor arguments. Relative paths resolve against
+/// the data root that <c>Program.cs</c> registers with <c>UseDataRoot</c>.
 /// </remarks>
 public partial class Catalog : CatalogAbstract
 {
@@ -29,14 +29,4 @@ public partial class Catalog : CatalogAbstract
 
   /// <summary>Rows per bulk-insert batch — the write-side batch for both variants.</summary>
   public const int BulkBatchSize = 4_000;
-
-  private readonly IDbContextFactory<TransactionsDbContext> _contextFactory;
-
-  public Catalog(IDbContextFactory<TransactionsDbContext> contextFactory)
-  {
-    _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
-  }
-
-  /// <summary>A fresh context over the shared SQLite file — one per Load/Save/clear operation.</summary>
-  public TransactionsDbContext NewContext() => _contextFactory.CreateDbContext();
 }

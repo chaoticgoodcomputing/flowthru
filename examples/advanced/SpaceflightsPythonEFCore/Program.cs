@@ -63,6 +63,20 @@ public class Program
       options.UseSqlite($"Data Source={dbPath}")
     );
 
+    // Ensure the SQLite schema exists before pre-flight. This is a host
+    // concern, not a catalog-construction side effect: a catalog takes no
+    // constructor arguments. A real deployment would use EF Core migrations.
+    using (
+      var ctx = new SpaceflightsDbContext(
+        new DbContextOptionsBuilder<SpaceflightsDbContext>()
+          .UseSqlite($"Data Source={dbPath}")
+          .Options
+      )
+    )
+    {
+      ctx.Database.EnsureCreated();
+    }
+
     var configuration = new ConfigurationBuilder()
       .SetBasePath(basePath)
       .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
@@ -75,9 +89,7 @@ public class Program
       flowthru.UseConfiguration(configuration);
       // Relative AtPath(...) values in the catalog resolve against this root.
       flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
-      flowthru.RegisterCatalog(sp => new Catalog(
-        contextFactory: sp.GetRequiredService<IDbContextFactory<SpaceflightsDbContext>>()
-      ));
+      flowthru.RegisterCatalog<Catalog>();
 
       flowthru.ConfigureMetadata(meta =>
       {
