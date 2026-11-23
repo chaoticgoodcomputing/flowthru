@@ -158,6 +158,25 @@ public class BuiltinCheckFlowTests
     Assert.That(cause, Is.InstanceOf<PreFlightError.MissingInput>());
   }
 
+  [Test]
+  public async Task InspectionCappedItem_StillRunsItsDeclaredChecks()
+  {
+    var catalog = new CompaniesCatalog(ValidationResult.Success());
+    var raw = catalog.Raw.WithMaxInspectionLevel(InspectionLevel.Deep);
+    var copied = catalog.Copied;
+    var flow = FlowBuilder.CreateFlow(
+      "capped",
+      b => b.AddStep<IEnumerable<Company>, IEnumerable<Company>>("copy", r => r, raw, copied)
+    );
+
+    var result = await PreFlightPipeline
+      .RunWithReport(flow, inspectionLevel: InspectionLevel.Deep)
+      .Run();
+
+    var report = ((EffResult<PreFlightReport>.Success)result).Value.Items.Single();
+    Assert.That(report.Passed("rating should not be negative"), Is.True);
+  }
+
   /// <summary>
   /// A binding over an in-memory value whose shallow and deep inspection
   /// return <see cref="Inspection"/>, as a file with that defect would.
