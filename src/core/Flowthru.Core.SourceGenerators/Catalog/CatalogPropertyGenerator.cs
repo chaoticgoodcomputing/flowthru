@@ -40,6 +40,22 @@ public sealed class CatalogPropertyGenerator : IIncrementalGenerator
       grouped,
       static (ctx, items) => Emit(ctx, items)
     );
+
+    // Doc-comment metadata (ADR-0016): every documented IItem property on a
+    // CatalogAbstract subclass, whether or not it carries [JsonItem].
+    var documented = context
+      .SyntaxProvider.CreateSyntaxProvider(
+        predicate: static (node, _) => CatalogItemDocumentation.HasDocComment(node),
+        transform: static (ctx, ct) => CatalogItemDocumentation.Extract(ctx, ct)
+      )
+      .Where(static info => info != null)
+      .Select(static (info, _) => info!)
+      .Collect();
+
+    context.RegisterSourceOutput(
+      documented,
+      static (ctx, items) => CatalogItemDocumentation.Emit(ctx, items)
+    );
   }
 
   private static CatalogPropertyInfo? ExtractCatalogProperty(GeneratorAttributeSyntaxContext ctx)
