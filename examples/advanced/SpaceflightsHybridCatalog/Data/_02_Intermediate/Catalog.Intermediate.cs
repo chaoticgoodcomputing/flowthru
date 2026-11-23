@@ -1,11 +1,8 @@
 using Flowthru.Data.Catalog;
 using SpaceflightsHybridCatalog.Data._02_Intermediate.Schemas;
-
 using static SpaceflightsHybridCatalog.Data.Deployment;
 
 namespace SpaceflightsHybridCatalog.Data;
-
-// PROTOTYPE — does not compile. See /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
 
 /// <summary>
 /// Intermediate layer: Parquet in Development, SQLite tables in Staging and
@@ -24,25 +21,49 @@ public partial class Catalog
   // stays exhaustive: adding a fourth Deployment case still forces a decision
   // here. `Using<SpaceflightsDbContext>()` names the context; the row type
   // comes from the item. (A single `EFCoreQuery<SpaceflightsDbContext>()`
-  // can't infer the row type: see "Compile spike" in PROTOTYPE.md.) The
+  // can't infer the row type: see ADR 0011.) The
   // DbContextFactory is resolved from DI only when this arm is selected.
   public IItem<IEnumerable<PreprocessedCompanySchema>> PreprocessedCompanies =>
-    Declare(Item.Of<IEnumerable<PreprocessedCompanySchema>>("PreprocessedCompanies")
-      .CheckEach(condition: c => c.CompanyRating is >= 0m and <= 1m, label: "rating should be between 0 and 1")
-      .Check(condition: r => r.DuplicateValues(c => c.Id).MustBe(0), label: "ids should be unique")
-      .Bind((env, b) => env switch
-      {
-        Development => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_companies.parquet"),
-        Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreQuery(),
-      }));
+    Declare(
+      Item.Of<IEnumerable<PreprocessedCompanySchema>>("PreprocessedCompanies")
+        .CheckEach(
+          condition: c => c.CompanyRating is >= 0m and <= 1m,
+          label: "rating should be between 0 and 1"
+        )
+        .Check(
+          condition: r => r.DuplicateValues(c => c.Id).MustBe(0),
+          label: "ids should be unique"
+        )
+        .Bind(
+          (env, b) =>
+            env switch
+            {
+              Development => b.Parquet()
+                .AtPath("_02_Intermediate/Datasets/preprocessed_companies.parquet"),
+              Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreQuery(),
+            }
+        )
+    );
 
   public IItem<IEnumerable<PreprocessedShuttleSchema>> PreprocessedShuttles =>
-    Declare(Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
-      .CheckEach(condition: s => s.PassengerCapacity > 0, label: "passenger capacity should be positive")
-      .Check(condition: r => r.DuplicateValues(s => s.Id).MustBe(0), label: "ids should be unique")
-      .Bind((env, b) => env switch
-      {
-        Development => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_shuttles.parquet"),
-        Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreQuery(),
-      }));
+    Declare(
+      Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
+        .CheckEach(
+          condition: s => s.PassengerCapacity > 0,
+          label: "passenger capacity should be positive"
+        )
+        .Check(
+          condition: r => r.DuplicateValues(s => s.Id).MustBe(0),
+          label: "ids should be unique"
+        )
+        .Bind(
+          (env, b) =>
+            env switch
+            {
+              Development => b.Parquet()
+                .AtPath("_02_Intermediate/Datasets/preprocessed_shuttles.parquet"),
+              Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreQuery(),
+            }
+        )
+    );
 }

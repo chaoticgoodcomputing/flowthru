@@ -47,9 +47,10 @@ public class Program
       // factories no longer take a second FlowConfig parameter
       // (Phase 5/8 of the smart-caching RFC).
       flowthru.UseConfiguration(configuration);
-      flowthru.RegisterCatalog(sp => new Catalog(
-        Path.Combine(basePath, "Data"),
-        sp.GetRequiredService<IConfiguration>()));
+      // Relative paths in the Catalog's .Bind(…) declarations resolve against
+      // this data root.
+      flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
+      flowthru.RegisterCatalog<Catalog>();
 
       flowthru.ConfigureMetadata(meta =>
       {

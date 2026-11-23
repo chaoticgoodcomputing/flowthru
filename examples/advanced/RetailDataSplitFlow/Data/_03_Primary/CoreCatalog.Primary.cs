@@ -10,8 +10,8 @@ public partial class CoreCatalog
   /// Produced by the variadic-input fan-in step in ConsolidationFlow.
   /// </summary>
   public IItem<IEnumerable<WeeklyDtuSchema>> AllCountriesWeeklyDtu =>
-    CreateItem(() => Item.Of<IEnumerable<WeeklyDtuSchema>>("AllCountriesWeeklyDtu")
-      .Parquet()
-      .AtPath($"{_basePath}/_03_Primary/Datasets/all_countries_weekly_dtu.parquet")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<WeeklyDtuSchema>>("AllCountriesWeeklyDtu")
+        .Bind(b => b.Parquet().AtPath("_03_Primary/Datasets/all_countries_weekly_dtu.parquet"))
+    );
 }

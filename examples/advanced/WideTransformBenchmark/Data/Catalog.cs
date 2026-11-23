@@ -10,6 +10,11 @@ namespace WideTransformBenchmark.Data;
 /// fabricated dataset size, following the shard-catalog pattern from
 /// RetailDataSplitFlow.
 /// </summary>
+/// <remarks>
+/// The benchmark harness constructs both catalogs directly, outside the host's
+/// container, so they don't see a registered data root; their paths stay
+/// absolute, built from the base path they're given.
+/// </remarks>
 public partial class Catalog : CatalogAbstract
 {
   private readonly string _basePath;

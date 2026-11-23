@@ -13,20 +13,22 @@ namespace SpaceflightsDistributed.Reporting.Data;
 /// </summary>
 public partial class ReportingCatalog : CatalogAbstract
 {
-  private readonly string _basePath;
   private readonly IConfiguration _configuration;
 
-  public ReportingCatalog(string basePath, IConfiguration configuration)
+  public ReportingCatalog(IConfiguration configuration)
   {
-    _basePath = basePath;
     _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
   }
 
   /// <summary>Confusion-matrix options sourced from <c>Flowthru:Flows:Reporting:ConfusionMatrixOptions</c>.</summary>
+  // Configuration-backed items have no `.Bind(b => …)` form yet, so this one
+  // still uses CreateItem and the FromConfiguration builder.
   public IItem<CreateConfusionMatrixStep.Options> ConfusionMatrixOptions =>
-    CreateItem(() =>
-      Item.Of<CreateConfusionMatrixStep.Options>("ConfusionMatrixOptions")
-        .FromConfiguration(_configuration)
-        .AtSection("Flowthru:Flows:Reporting:ConfusionMatrixOptions")
-        .Build());
+    CreateItem(
+      () =>
+        Item.Of<CreateConfusionMatrixStep.Options>("ConfusionMatrixOptions")
+          .FromConfiguration(_configuration)
+          .AtSection("Flowthru:Flows:Reporting:ConfusionMatrixOptions")
+          .Build()
+    );
 }

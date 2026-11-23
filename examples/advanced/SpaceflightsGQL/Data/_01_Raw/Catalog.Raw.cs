@@ -13,36 +13,35 @@ public partial class Catalog
   /// Raw company data read from CSV. Used by the Ingest flow to seed the GQL server.
   /// </summary>
   public IItem<IEnumerable<CompanySchema>> SeedCompanies =>
-    CreateItem(() => Item.Of<IEnumerable<CompanySchema>>("SeedCompanies")
-      .Csv()
-      .AtPath($"{_basePath}/_01_Raw/Datasets/companies.csv")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<CompanySchema>>("SeedCompanies")
+        .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv"))
+    );
 
   /// <summary>
   /// Raw review data read from CSV. Used by the Ingest flow to seed the GQL server.
   /// </summary>
   public IItem<IEnumerable<ReviewSchema>> SeedReviews =>
-    CreateItem(() => Item.Of<IEnumerable<ReviewSchema>>("SeedReviews")
-      .Csv()
-      .AtPath($"{_basePath}/_01_Raw/Datasets/reviews.csv")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<ReviewSchema>>("SeedReviews")
+        .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/reviews.csv"))
+    );
 
   /// <summary>
   /// Raw shuttle data read from Excel. Used by the Ingest flow to seed the GQL server.
   /// </summary>
   public IItem<IEnumerable<ShuttleSchema>> SeedShuttles =>
-    CreateItem(() => Item.Of<IEnumerable<ShuttleSchema>>("SeedShuttles")
-      .Excel()
-      .AtPath($"{_basePath}/_01_Raw/Datasets/shuttles.xlsx")
-      .WithSheet("Sheet1")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<ShuttleSchema>>("SeedShuttles")
+        .Bind(b => b.Excel().AtPath("_01_Raw/Datasets/shuttles.xlsx").WithSheet("Sheet1"))
+    );
 
   /// <summary>
   /// In-memory flag written by the Ingest flow after all mutations succeed.
   /// Downstream flows depend on this via the DAG.
   /// </summary>
   public IItem<bool> GqlDatabaseSeeded =>
-    CreateItem(() => Item.Of<bool>("GqlDatabaseSeeded").Memory().Build());
+    Declare(Item.Of<bool>("GqlDatabaseSeeded").Bind(b => b.Memory()));
 
   // ── Raw GQL entries — consumed by the DataProcessing flow ───────────────
   //
@@ -50,6 +49,10 @@ public partial class Catalog
   // when the catalog is constructed or during pre-flight (beyond a lightweight connectivity
   // probe). The step that consumes these entries calls .ToList() to trigger the actual
   // GQL fetch — see CreateModelInputTableStep for the materialization point.
+  //
+  // `b.Using<ISpaceflightsClient>()` names the StrawberryShake-generated client; Flowthru
+  // resolves it from DI when the item binds. Swap in a real endpoint by pointing the named
+  // `HttpClient` in `Program.ConfigureServices` at your GQL server.
 
   /// <summary>
   /// Deferred GQL query handle for company data. The consuming step materializes this
@@ -57,12 +60,14 @@ public partial class Catalog
   /// </summary>
   #region docs:gql-usage
   public IItem<GqlQuery<IGetCompaniesResult, IGetCompanies_Companies>> Companies =>
-    CreateItem(() => Item.Of<GqlQuery<IGetCompaniesResult, IGetCompanies_Companies>>("GQLCompanies")
-      .GqlDeferred(
-        queryFunc: ct => _client.GetCompanies.ExecuteAsync(ct),
-        selectData: r => r.Companies)
-      .AllowEmpty()
-      .Build());
+    Declare(
+      Item.Of<GqlQuery<IGetCompaniesResult, IGetCompanies_Companies>>("GQLCompanies")
+        .Bind(b =>
+          b.Using<ISpaceflightsClient>()
+            .GqlDeferred((client, ct) => client.GetCompanies.ExecuteAsync(ct), r => r.Companies)
+            .AllowEmpty()
+        )
+    );
   #endregion
 
   /// <summary>
@@ -70,22 +75,26 @@ public partial class Catalog
   /// via <c>ToList()</c>, which fires the <c>GetShuttles</c> query against the server.
   /// </summary>
   public IItem<GqlQuery<IGetShuttlesResult, IGetShuttles_Shuttles>> Shuttles =>
-    CreateItem(() => Item.Of<GqlQuery<IGetShuttlesResult, IGetShuttles_Shuttles>>("GQLShuttles")
-      .GqlDeferred(
-        queryFunc: ct => _client.GetShuttles.ExecuteAsync(ct),
-        selectData: r => r.Shuttles)
-      .AllowEmpty()
-      .Build());
+    Declare(
+      Item.Of<GqlQuery<IGetShuttlesResult, IGetShuttles_Shuttles>>("GQLShuttles")
+        .Bind(b =>
+          b.Using<ISpaceflightsClient>()
+            .GqlDeferred((client, ct) => client.GetShuttles.ExecuteAsync(ct), r => r.Shuttles)
+            .AllowEmpty()
+        )
+    );
 
   /// <summary>
   /// Deferred GQL query handle for review data. The consuming step materializes this
   /// via <c>ToList()</c>, which fires the <c>GetReviews</c> query against the server.
   /// </summary>
   public IItem<GqlQuery<IGetReviewsResult, IGetReviews_Reviews>> Reviews =>
-    CreateItem(() => Item.Of<GqlQuery<IGetReviewsResult, IGetReviews_Reviews>>("GQLReviews")
-      .GqlDeferred(
-        queryFunc: ct => _client.GetReviews.ExecuteAsync(ct),
-        selectData: r => r.Reviews)
-      .AllowEmpty()
-      .Build());
+    Declare(
+      Item.Of<GqlQuery<IGetReviewsResult, IGetReviews_Reviews>>("GQLReviews")
+        .Bind(b =>
+          b.Using<ISpaceflightsClient>()
+            .GqlDeferred((client, ct) => client.GetReviews.ExecuteAsync(ct), r => r.Reviews)
+            .AllowEmpty()
+        )
+    );
 }
