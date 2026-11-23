@@ -117,6 +117,28 @@ public class ItemReportTests
   }
 
   [Test]
+  public void MistypedLabel_SuggestsTheClosestCheck()
+  {
+    var report = Companies.Checks.EvaluateRows("Companies", []);
+
+    var error = Assert.Throws<KeyNotFoundException>(
+      () => _ = report[label: "rating shuold not be negative"]
+    );
+    Assert.That(error!.Message, Does.Contain("did you mean \"rating should not be negative\"?"));
+  }
+
+  [Test]
+  public void UnrelatedLabel_SuggestsNothing()
+  {
+    var report = Companies.Checks.EvaluateRows("Companies", []);
+
+    var error = Assert.Throws<KeyNotFoundException>(
+      () => _ = report[label: "passenger capacity should be positive"]
+    );
+    Assert.That(error!.Message, Does.Not.Contain("did you mean"));
+  }
+
+  [Test]
   public void Conditions_CannotChangeWhatLaterChecksSee()
   {
     // A condition can only derive new records with `with`; the rows the next

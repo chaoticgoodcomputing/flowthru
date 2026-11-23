@@ -28,6 +28,8 @@
 
   <ItemGroup>
     <ProjectReference Include="$(RepoRoot)src/core/Flowthru.FUnit/Flowthru.FUnit.csproj" />
+    <!-- [CsvFixture] item tests: a fixture format other than the item's own. -->
+    <ProjectReference Include="$(RepoRoot)src/extensions/Flowthru.Extensions.Csv/Flowthru.Extensions.Csv.csproj" />
   </ItemGroup>
 
   <!--
