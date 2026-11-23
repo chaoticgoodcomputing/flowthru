@@ -92,8 +92,8 @@ public partial class Catalog
       .Check(condition: r => r.DuplicateValues(s => s.Id).MustBe(0), label: "ids should be unique")
       .Bind(b => b.Excel().AtPath("_01_Raw/Datasets/shuttles.xlsx").WithSheet("Sheet1")));
 
-#if FUNIT_ENABLED && FLOWTHRU_PROTOTYPE_ILLUSTRATION
-  // ── Item tests (ticket 16) ─────────────────────────────────────────────
+#if FUNIT_ENABLED
+  // ── Item tests ──────────────────────────────────────────────────────────
   //
   // One test class per item. The item is named once, on the class; each test
   // names the fixture file it loads and the format it's in. The fixture
@@ -113,9 +113,9 @@ public partial class Catalog
   // Checks are named by their exact message. There are no generated symbols.
   //   - Test run: FUnit knows every check registered on the item, so a message
   //     that matches none fails the test with "did you mean …?".
-  //   - Build: an analyzer flags unknown messages earlier. Attribute arguments
+  //   - Build (planned): an analyzer flags unknown messages earlier. Attribute arguments
   //     are constants, so it also finds checks that no test ever fails.
-  //   - Rewording: when a check's message changes, a code fix updates the
+  //   - Rewording (planned): when a check's message changes, a code fix updates the
   //     tests that name it.
   //
   // The method body is optional. Write one only for assertions the attributes
@@ -147,7 +147,7 @@ public partial class Catalog
     // a missing column, the schema check fails, and every check that depends on
     // loading rows is skipped rather than failed.
     [CsvFixture("Fixtures/companies_missing_iata_column.csv")]
-    [Fails(label: BuiltinChecks.SchemaConforms)]
+    [Fails(label: BuiltinChecks.ShouldConformToSchema)]
     [Skips(label: "ids should be unique")]
     public void MissingColumn_FailsSchemaConformance() { }
 
@@ -168,7 +168,7 @@ public partial class Catalog
 
   // Shuttles is bound to an Excel workbook, but its checks
   // don't care about format. A CSV fixture tests them just as well and stays
-  // diffable in review. The analyzer checks that CSV can represent
+  // diffable in review. An analyzer (planned) checks that CSV can represent
   // ShuttleSchema (flat row type: yes); a nested schema would be a build error.
   [FUnitItemTests(nameof(Shuttles))]
   public class ShuttlesTests : FUnitCatalogContext

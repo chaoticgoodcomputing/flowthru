@@ -103,10 +103,43 @@ public abstract class CatalogAbstract
     ArgumentNullException.ThrowIfNull(item);
     return (IItem<T>)_propertyCache.GetOrAdd(propertyName, _ =>
     {
-      var bound = Bind(item);
+      var bound = _replacedBindings.TryGetValue(propertyName, out var replacement)
+        ? BindReplaced(item, replacement)
+        : Bind(item);
       CatalogItemMetadata.AttachRegistered(GetType(), propertyName, bound);
       return bound;
     });
+  }
+
+  private readonly ConcurrentDictionary<string, IBindingReplacement> _replacedBindings = new();
+
+  /// <summary>
+  /// Bind the item declared by property <paramref name="propertyName"/>
+  /// through <paramref name="replacement"/> instead of its own <c>.Bind</c>,
+  /// whatever the environment: how FUnit binds an item to a fixture (ADR
+  /// 0015). The replacement binding ignores configuration overrides and the
+  /// data root. Call before the property is first read.
+  /// </summary>
+  /// <exception cref="InvalidOperationException">The item is already declared.</exception>
+  internal void ReplaceBinding(string propertyName, IBindingReplacement replacement)
+  {
+    ArgumentNullException.ThrowIfNull(propertyName);
+    ArgumentNullException.ThrowIfNull(replacement);
+    if (_propertyCache.ContainsKey(propertyName))
+      throw new InvalidOperationException(
+        $"Catalog '{CatalogLabel}': item '{propertyName}' is already declared, so its "
+          + "binding can no longer be replaced."
+      );
+    _replacedBindings[propertyName] = replacement;
+  }
+
+  private Item<T> BindReplaced<T, TEnv>(ItemAnchor<T, TEnv> item, IBindingReplacement replacement)
+    where T : notnull
+  {
+    var context = new BindingContext(resolver: _resolver).ForItem(item.Label);
+    var binding = replacement.For<T>();
+    using var _scope = StorageMediumResolver.PushAmbient(_resolver);
+    return new Item<T>(item.Label, binding.CreateAdapter(context), item.Checks, logger: null);
   }
 
   /// <summary>

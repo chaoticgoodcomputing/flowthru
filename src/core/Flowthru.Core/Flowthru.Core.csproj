@@ -29,6 +29,13 @@
     <InternalsVisibleTo Include="Flowthru.Core.Tests" />
   </ItemGroup>
 
+  <!-- FUnit is part of Core: its item tests replace an item's binding with a
+       fixture (CatalogAbstract.ReplaceBinding) and evaluate every check at
+       full depth (ItemEvaluation), neither of which is Catalog Developer API. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Flowthru.FUnit" />
+  </ItemGroup>
+
   <ItemGroup>
     <Using Include="Flowthru.Prelude" />
     <Using Include="Flowthru.Validation.PreFlight" />

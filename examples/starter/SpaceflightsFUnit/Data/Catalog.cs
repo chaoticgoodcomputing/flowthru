@@ -5,7 +5,7 @@ using SpaceflightsFUnit.Flows.Reporting.Steps;
 namespace SpaceflightsFUnit.Data;
 
 // PROTOTYPE — see /examples/starter/SpaceflightsFUnit/PROTOTYPE.md. The binding
-// code compiles; code that depends on later tickets (item tests, check timings)
+// code compiles; code that depends on a later ticket (check timings)
 // sits behind `#if FLOWTHRU_PROTOTYPE_ILLUSTRATION`, which no build defines.
 //
 // Each item is declared once, with everything about it in one place: what it

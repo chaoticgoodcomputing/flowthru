@@ -12,7 +12,7 @@ Data/**
 # Allow raw input dataset files
 !Data/_01_Raw/Datasets/*
 
-# Allow FUnit item-test fixtures (PROTOTYPE)
+# Allow FUnit item-test fixtures
 !Data/*/Fixtures/
 !Data/*/Fixtures/*
 
