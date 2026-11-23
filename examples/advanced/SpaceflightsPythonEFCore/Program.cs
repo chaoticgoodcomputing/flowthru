@@ -76,8 +76,7 @@ public class Program
       // Relative AtPath(...) values in the catalog resolve against this root.
       flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
       flowthru.RegisterCatalog(sp => new Catalog(
-        contextFactory: sp.GetRequiredService<IDbContextFactory<SpaceflightsDbContext>>(),
-        configuration: sp.GetRequiredService<IConfiguration>()
+        contextFactory: sp.GetRequiredService<IDbContextFactory<SpaceflightsDbContext>>()
       ));
 
       flowthru.ConfigureMetadata(meta =>

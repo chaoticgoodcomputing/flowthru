@@ -1,5 +1,4 @@
 using Flowthru.Data.Catalog;
-using Flowthru.Data.Catalog.Configuration;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
@@ -12,9 +11,8 @@ namespace Flowthru.Core.Tests.Hosting;
 /// Tests for the <c>FlowthruServiceBuilder.UseConfiguration(IConfiguration)</c>
 /// host integration surface. Per Phase 5 RFC: registering an
 /// <see cref="IConfiguration"/> through this method makes it resolvable
-/// from DI so <see cref="ConfigurationItem{T}"/> can be constructed inside
-/// catalog factories that take the configuration as a constructor
-/// parameter.
+/// from DI, and the configuration that catalog items bound with
+/// <c>b.FromConfiguration().AtSection(…)</c> read.
 /// </summary>
 [TestFixture]
 [Category("Hosting")]
@@ -29,19 +27,11 @@ public class UseConfigurationTests
 
   public sealed class ConfigCatalog : CatalogAbstract
   {
-    private readonly IConfiguration _configuration;
-
-    public ConfigCatalog(IConfiguration configuration)
-    {
-      _configuration = configuration;
-    }
-
     public IItem<FlowConfigPayload> FlowConfig =>
-      CreateItem(() =>
+      Declare(
         Item.Of<FlowConfigPayload>("flow-config")
-          .FromConfiguration(_configuration)
-          .AtSection("FlowConfig")
-          .Build());
+          .Bind(b => b.FromConfiguration().AtSection("FlowConfig"))
+      );
   }
 
   // ── UseConfiguration core wiring ──────────────────────────────────────
@@ -49,10 +39,9 @@ public class UseConfigurationTests
   [Test]
   public void UseConfiguration_RegistersIConfigurationAsSingleton()
   {
-    // The host calls UseConfiguration so downstream catalogs can take
-    // IConfiguration as a constructor parameter and build
-    // ConfigurationItems from it. DI must surface the same instance
-    // (singleton) every time.
+    // The host calls UseConfiguration so configuration-bound items (and
+    // anything else that takes IConfiguration) read it. DI must surface the
+    // same instance (singleton) every time.
     var config = new ConfigurationBuilder()
       .AddInMemoryCollection(new Dictionary<string, string?>
       {
@@ -64,7 +53,7 @@ public class UseConfigurationTests
     services.AddFlowthru(b =>
     {
       b.UseConfiguration(config);
-      b.RegisterCatalog(sp => new ConfigCatalog(sp.GetRequiredService<IConfiguration>()));
+      b.RegisterCatalog<ConfigCatalog>();
       b.RegisterFlow("noop", () => FlowBuilder.CreateFlow("noop", _ => { }));
     });
 
@@ -90,7 +79,7 @@ public class UseConfigurationTests
     services.AddFlowthru(b =>
     {
       b.UseConfiguration(config);
-      b.RegisterCatalog(sp => new ConfigCatalog(sp.GetRequiredService<IConfiguration>()));
+      b.RegisterCatalog<ConfigCatalog>();
       b.RegisterFlow("noop", () => FlowBuilder.CreateFlow("noop", _ => { }));
     });
 
@@ -98,8 +87,8 @@ public class UseConfigurationTests
     var catalog = sp.GetRequiredService<ConfigCatalog>();
 
     var configItem = catalog.FlowConfig;
-    Assert.That(configItem, Is.InstanceOf<IReadOnlyItem<FlowConfigPayload>>(),
-      "The catalog-built ConfigurationItem must surface the read-only marker.");
+    Assert.That(configItem.StorageKind, Is.EqualTo("configuration"),
+      "A configuration-bound item reports the configuration storage kind.");
 
     var loaded = await configItem.Load().Run();
     Assert.That(loaded, Is.InstanceOf<EffResult<FlowConfigPayload>.Success>());

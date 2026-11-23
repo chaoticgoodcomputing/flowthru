@@ -78,38 +78,17 @@ public class EFCoreConflictGatingTests
   [Test]
   public async Task ConstrainReadCapacityToOne_SerializesReads()
   {
-    // Tighten each read item's capacity to 1 via Constrain. Unconstrained
-    // these reads parallelize (the test above); constrained, the lowered
-    // capacity flows through ConstrainedStorageAdapter to the scheduler
-    // and they serialize — proving the ratchet reaches the conflict gate.
+    // Tighten each read item's capacity to 1 with an anchor-level
+    // Constrain. Unconstrained these reads parallelize (the test above);
+    // constrained, the lowered capacity flows through the item's service
+    // dependencies to the scheduler and they serialize — proving the
+    // constraint reaches the conflict gate.
     var maxConcurrent = await RunTwoReadsAsync(
       Gated,
-      constrain: item => item.Constrain(t => t with { ReadCapacity = 1 }));
+      constrain: item => ConstrainedItem.Of(item, t => t with { ReadCapacity = 1 }));
     Assert.That(maxConcurrent, Is.EqualTo(1),
       "Constraining read capacity to 1 must serialize reads that would otherwise parallelize."
     );
-  }
-
-  [Test]
-  public void Constrain_RaisingCapacityAboveProviderDeclaration_IsRejected()
-  {
-    var (factory, dbPath) = TestDbContextFactoryBuilder.Build();
-    try
-    {
-      var item = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("items", factory);
-
-      // SQLite declares write capacity 1; trying to widen it is a
-      // constraint-loosening attempt and must fail at the wire-up site.
-      Assert.That(
-        () => item.Constrain(t => t with { WriteCapacity = 8 }),
-        Throws.TypeOf<ArgumentException>(),
-        "Capacity is a one-way ratchet — a constraint can only lower concurrency, never raise it."
-      );
-    }
-    finally
-    {
-      TryDelete(dbPath);
-    }
   }
 
   [Test]

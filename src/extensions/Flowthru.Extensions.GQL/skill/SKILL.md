@@ -49,7 +49,7 @@ _(source: [`SpaceflightsGQL/Catalog.Raw.cs`](https://github.com/chaoticgoodcompu
 - **Eager collection** — `.Gql(...)`: the load materializes the whole result set. Add pagination (Relay cursor or offset) at declaration and the adapter walks every page into one flat `IEnumerable<T>`.
 - **Deferred handle** — `.GqlDeferred(...)`: the item carries a `GqlQuery<TResult,T>`; the *step* fires the call with `.ToList()` / `.ToListAsync()`. Use this when a step should decide when the network hit happens, or to join several queries at one materialization point (the step-level analog of a Spark `TypedFrame<T>.ToList()`).
 - **Read/write single item** — add `.WithMutation(...)` to a `.GqlSingle(...)` binding and the item becomes writable; the Flow persists back through the mutation.
-- **Typed filter** — the `GqlDeferredQuery<TFilter, TResult, T>` overloads take a filter input the step applies via `WithFilter(...)` before materializing.
+- **Typed filter** — type the item `GqlQuery<TFilter, TResult, T>` and bind it with `b.Using<TClient>().GqlDeferred((client, filter, ct) => …, r => …)`; the step applies a filter with `WithFilter(...)` before materializing (the filter is `null` until it does).
 
 To *write* many rows (seeding), you don't need a special item — a plain step can call the client's add-mutations directly (see `SeedGqlDatabaseStep`).
 

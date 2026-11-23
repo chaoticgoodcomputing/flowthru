@@ -173,6 +173,24 @@ public class ConstrainOnAnchorTests
     Assert.That(await item.Load().Run(), Is.EqualTo(new EffResult<int>.Success(7)));
   }
 
+  public sealed class WriteOnlyCatalog : CatalogAbstract
+  {
+    public IItem<int> Sink =>
+      Declare(Item.Of<int>("Sink").Constrain(t => t with { CanRead = false }).Bind(b => b.Memory()));
+  }
+
+  [Test]
+  public async Task ALoadFromACanReadFalseItem_IsRefused()
+  {
+    var item = new WriteOnlyCatalog().Sink;
+
+    Assert.That(await item.Save(3).Run(), Is.InstanceOf<EffResult<FlowUnit>.Success>());
+    var failure = (EffResult<int>.Failure)await item.Load().Run();
+    var violated = (RuntimeError.ConstraintViolated)failure.Error;
+    Assert.That(violated.Operation, Is.EqualTo("Load"));
+    Assert.That(violated.TraitName, Is.EqualTo(nameof(StorageTraits.CanRead)));
+  }
+
   public sealed class BulkCatalog : CatalogAbstract
   {
     public IItem<IEnumerable<Company>> Writable =>
@@ -266,5 +284,90 @@ public class ConstrainOnAnchorTests
           .Constrain(t => t with { CanWrite = false })
           .Bind(b => b.Literal(7))
       );
+  }
+  // ── Scheduler: constrained capacity reaches the conflict gate ────────
+
+  public sealed class CappedCatalog : CatalogAbstract
+  {
+    public IItem<int> Unconstrained =>
+      Declare(Item.Of<int>("Unconstrained").Bind(_ => new CapacityBinding()));
+
+    public IItem<int> SingleWriter =>
+      Declare(
+        Item.Of<int>("SingleWriter")
+          .Constrain(t => t with { WriteCapacity = 1, ReadCapacity = 3 })
+          .Bind(_ => new CapacityBinding())
+      );
+  }
+
+  [Test]
+  public void AnUnconstrainedItem_ReportsItsBindingsCapacity()
+  {
+    var dependency = new CappedCatalog().Unconstrained.ServiceDependencies.Single();
+
+    var capped = (CappedDependency)((ServiceDependency.External)dependency).Cause;
+    Assert.That(capped.WriteCapacity, Is.EqualTo(8));
+    Assert.That(capped.ReadCapacity, Is.EqualTo(int.MaxValue));
+  }
+
+  [Test]
+  public void AConstrainedCapacity_IsClampedIntoTheItemsServiceDependencies()
+  {
+    var dependency = new CappedCatalog().SingleWriter.ServiceDependencies.Single();
+
+    var capped = (CappedDependency)((ServiceDependency.External)dependency).Cause;
+    Assert.That(capped.WriteCapacity, Is.EqualTo(1));
+    Assert.That(capped.ReadCapacity, Is.EqualTo(3));
+  }
+
+  private sealed record CappedDependency(int WriteCapacity, int ReadCapacity)
+    : IExtensionServiceDependency,
+      ICapacityConstrainable
+  {
+    public string DagId => "capped";
+
+    public string DisplayName => "capped";
+
+    public string Category => "test";
+
+    public IExtensionServiceDependency ClampTo(int writeCapacity, int readCapacity) =>
+      new CappedDependency(
+        Math.Min(WriteCapacity, writeCapacity),
+        Math.Min(ReadCapacity, readCapacity)
+      );
+  }
+
+  private sealed record CapacityBinding : IBinding<int>
+  {
+    public string Format => "capacity";
+
+    public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+
+    public IBinding<int> WithValues(IReadOnlyDictionary<string, string> values) => this;
+
+    public IStorageAdapter<int> CreateAdapter(BindingContext context) => new CapacityAdapter();
+  }
+
+  private sealed class CapacityAdapter : IStorageAdapter<int>, IHasServiceDependencies
+  {
+    private readonly MemoryStorageAdapter<int> _inner = new();
+
+    public StorageTraits Traits => _inner.Traits with { WriteCapacity = 8 };
+
+    public IReadOnlyList<ServiceDependency> ServiceDependencies { get; } =
+      [new ServiceDependency.External(new CappedDependency(8, int.MaxValue))];
+
+    public FlowIO<int> Load() => _inner.Load();
+
+    public FlowIO<FlowUnit> Save(int data) => _inner.Save(data);
+
+    public FlowIO<bool> Exists() => _inner.Exists();
+
+    public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+      _inner.InspectShallow(sampleSize);
+
+    public FlowIO<ValidationResult> InspectDeep() => _inner.InspectDeep();
+
+    public FlowIO<ValidationResult> InspectTarget() => _inner.InspectTarget();
   }
 }

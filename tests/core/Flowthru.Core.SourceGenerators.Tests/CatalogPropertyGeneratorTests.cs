@@ -6,11 +6,9 @@ namespace Flowthru.Core.SourceGenerators.Tests;
 /// <summary>
 /// Behavioural tests for <see cref="CatalogPropertyGenerator"/>. The
 /// generator emits partial property bodies for catalog properties
-/// annotated with <c>[JsonItem("path")]</c>, wiring
-/// <c>ItemFactory.Enumerable.Json&lt;TRow&gt;</c> for
-/// <c>IItem&lt;IEnumerable&lt;T&gt;&gt;</c> properties or
-/// <c>ItemFactory.Singleton.Json&lt;T&gt;</c> for <c>IItem&lt;T&gt;</c>
-/// singletons.
+/// annotated with <c>[JsonItem("path")]</c> as a declared item bound to a
+/// JSON file: <c>Declare(Item.Of&lt;T&gt;("Name").Bind(b =&gt; b.Json().AtPath("path")))</c>,
+/// where <c>T</c> is the property's container type.
 /// </summary>
 [TestFixture]
 public class CatalogPropertyGeneratorTests
@@ -69,12 +67,13 @@ public class CatalogPropertyGeneratorTests
     var emitted = EmitFirstSource(source);
 
     Assert.That(emitted,
-      Does.Contain("global::Flowthru.Data.Catalog.ItemFactory.Enumerable.Json<global::Sample.Row>"),
-      "An IItem<IEnumerable<T>> property must wire to Enumerable.Json<T>.");
-    Assert.That(emitted, Does.Contain("\"Rows\""),
-      "The label argument should default to the property name.");
-    Assert.That(emitted, Does.Contain("\"data/rows.json\""),
-      "The path argument should propagate from the JsonItem attribute.");
+      Does.Contain(
+        "Declare(global::Flowthru.Data.Catalog.Item.Of<global::System.Collections.Generic.IEnumerable<global::Sample.Row>>(\"Rows\")"
+      ),
+      "An IItem<IEnumerable<T>> property must declare an IEnumerable<T> item labelled after the property.");
+    Assert.That(emitted, Does.Contain(".Bind(b => b.Json().AtPath(\"data/rows.json\")))"),
+      "The path should propagate from the JsonItem attribute into a JSON binding.");
+    Assert.That(emitted, Does.Not.Contain("CreateItem"));
   }
 
   // ── Singleton shape ───────────────────────────────────────────────────
@@ -98,10 +97,10 @@ public class CatalogPropertyGeneratorTests
     var emitted = EmitFirstSource(source);
 
     Assert.That(emitted,
-      Does.Contain("global::Flowthru.Data.Catalog.ItemFactory.Singleton.Json<global::Sample.Config>"),
-      "An IItem<T> property must wire to Singleton.Json<T>.");
-    Assert.That(emitted, Does.Not.Contain("Enumerable.Json"),
-      "A singleton property must not pick up the Enumerable.Json factory.");
+      Does.Contain("Declare(global::Flowthru.Data.Catalog.Item.Of<global::Sample.Config>(\"Config\")"),
+      "An IItem<T> property must declare a T item.");
+    Assert.That(emitted, Does.Not.Contain("IEnumerable"),
+      "A singleton property must not be declared as a collection.");
   }
 
   // ── Path escaping ─────────────────────────────────────────────────────
@@ -173,8 +172,8 @@ public class CatalogPropertyGeneratorTests
     var emitted = files[0].Source;
     Assert.That(emitted, Does.Contain("Rows"));
     Assert.That(emitted, Does.Contain("Config"));
-    Assert.That(emitted, Does.Contain("Enumerable.Json"));
-    Assert.That(emitted, Does.Contain("Singleton.Json"));
+    Assert.That(emitted, Does.Contain("IEnumerable<global::Sample.Row>>(\"Rows\")"));
+    Assert.That(emitted, Does.Contain("Item.Of<global::Sample.Config>(\"Config\")"));
   }
 
   // ── Hint-name / header ────────────────────────────────────────────────

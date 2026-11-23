@@ -1,6 +1,4 @@
 using Flowthru.Data.Catalog;
-using Flowthru.Data.Catalog.Configuration;
-using Microsoft.Extensions.Configuration;
 using SpaceflightsEnhanced.Flows.DataEvaluation.Steps;
 using SpaceflightsEnhanced.Flows.DataScience.Steps;
 
@@ -26,43 +24,19 @@ namespace SpaceflightsEnhanced.Data;
 /// </remarks>
 public partial class Catalog : CatalogAbstract
 {
-  private readonly IConfiguration _configuration;
-
-  /// <summary>
-  /// Initializes a new instance of the <see cref="Catalog"/> class.
-  /// </summary>
-  /// <param name="configuration">
-  /// The host's <see cref="IConfiguration"/>, sourced from <c>appsettings.json</c>.
-  /// Option records are bound from the <c>Flowthru:Flows:*</c> sections via
-  /// <see cref="ConfigurationItem{T}"/> so a change in the file invalidates the
-  /// affected downstream cache automatically.
-  /// </param>
-  public Catalog(IConfiguration configuration)
-  {
-    _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
-  }
-
   /// <summary>Train/test split options sourced from <c>Flowthru:Flows:DataScience:ModelParams</c>.</summary>
-  // Configuration-backed items have no `.Bind(b => …)` form yet, so this one
-  // still uses CreateItem and the FromConfiguration builder.
   public IItem<CreateTestTrainSplitStep.TestTrainSplitParams> ModelParams =>
-    CreateItem(
-      () =>
-        Item.Of<CreateTestTrainSplitStep.TestTrainSplitParams>("ModelParams")
-          .FromConfiguration(_configuration)
-          .AtSection("Flowthru:Flows:DataScience:ModelParams")
-          .Build()
+    Declare(
+      Item.Of<CreateTestTrainSplitStep.TestTrainSplitParams>("ModelParams")
+        .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataScience:ModelParams"))
     );
 
   /// <summary>Cross-validation options sourced from <c>Flowthru:Flows:DataEvaluation:CrossValidationParams</c>.</summary>
-  // Configuration-backed items have no `.Bind(b => …)` form yet, so this one
-  // still uses CreateItem and the FromConfiguration builder.
   public IItem<CrossValidateModelStep.Params> CrossValidationParams =>
-    CreateItem(
-      () =>
-        Item.Of<CrossValidateModelStep.Params>("CrossValidationParams")
-          .FromConfiguration(_configuration)
-          .AtSection("Flowthru:Flows:DataEvaluation:CrossValidationParams")
-          .Build()
+    Declare(
+      Item.Of<CrossValidateModelStep.Params>("CrossValidationParams")
+        .Bind(b =>
+          b.FromConfiguration().AtSection("Flowthru:Flows:DataEvaluation:CrossValidationParams")
+        )
     );
 }

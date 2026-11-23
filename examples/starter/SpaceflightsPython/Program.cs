@@ -1,4 +1,3 @@
-using Flowthru.Caching;
 using Flowthru.Cli;
 using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
@@ -78,11 +77,7 @@ public class Program
       // split_data Python step opts into caching via @step(cacheable=True)
       // and the framework auto-derives its CodeVersion from the .py
       // source + uv.lock + interpreter version.
-      flowthru.UseCacheStorage(_ =>
-        Item.Of<CacheManifest>("flowthru.cache")
-          .Json()
-          .AtPath(Path.Combine(basePath, ".flowthru", "cache.json"))
-          .Build());
+      flowthru.UseCacheStorage(b => b.Json().AtPath(Path.Combine(basePath, ".flowthru", "cache.json")));
 
       flowthru.ConfigureMetadata(meta =>
       {

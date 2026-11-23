@@ -473,3 +473,58 @@ public sealed record GqlDeferredBinding<TResult, TRow, TClient>
       new GqlQuery<TResult, TRow>(label, ct => Query(client, ct), SelectData, AllowEmptyData)
     );
 }
+
+/// <summary>
+/// A deferred GraphQL collection that takes a typed filter: the step receives
+/// a <see cref="GqlQuery{TFilter, TResult, TRow}"/> handle, applies a filter
+/// with <see cref="GqlQuery{TFilter, TResult, TRow}.WithFilter"/>, and decides
+/// when to run it. Built with
+/// <c>b.Using&lt;TClient&gt;().GqlDeferred((client, filter, ct) =&gt; …, r =&gt; …)</c>.
+/// </summary>
+/// <typeparam name="TFilter">The filter input.</typeparam>
+/// <typeparam name="TResult">The operation's result type.</typeparam>
+/// <typeparam name="TRow">The row type.</typeparam>
+/// <typeparam name="TClient">The GraphQL client.</typeparam>
+public sealed record GqlFilteredDeferredBinding<TFilter, TResult, TRow, TClient>
+  : GqlBinding<
+    GqlQuery<TFilter, TResult, TRow>,
+    TClient,
+    GqlFilteredDeferredBinding<TFilter, TResult, TRow, TClient>
+  >
+  where TFilter : class
+  where TResult : class
+  where TRow : class
+  where TClient : class
+{
+  internal GqlFilteredDeferredBinding(
+    Func<TClient, TFilter?, CancellationToken, Task<IOperationResult<TResult>>> query,
+    Func<TResult, IEnumerable<TRow>?> selectData
+  )
+  {
+    Query = query ?? throw new ArgumentNullException(nameof(query));
+    SelectData = selectData ?? throw new ArgumentNullException(nameof(selectData));
+  }
+
+  /// <inheritdoc/>
+  public override string Format => "gql-deferred";
+
+  /// <summary>The query operation; the filter is <c>null</c> until a step sets one.</summary>
+  public Func<TClient, TFilter?, CancellationToken, Task<IOperationResult<TResult>>> Query { get; }
+
+  /// <summary>Selects the rows from the result.</summary>
+  public Func<TResult, IEnumerable<TRow>?> SelectData { get; }
+
+  /// <inheritdoc/>
+  protected override IStorageAdapter<GqlQuery<TFilter, TResult, TRow>> CreateAdapter(
+    TClient client,
+    string label
+  ) =>
+    new GqlQueryStorageAdapter<TFilter, TResult, TRow>(
+      new GqlQuery<TFilter, TResult, TRow>(
+        label,
+        (filter, ct) => Query(client, filter, ct),
+        SelectData,
+        AllowEmptyData
+      )
+    );
+}

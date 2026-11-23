@@ -1,10 +1,6 @@
 using Flowthru.Data.Catalog;
 using SpaceflightsHybridCatalog.Flows.DataScience.Steps;
 using SpaceflightsHybridCatalog.Flows.Reporting.Steps;
-#if !FLOWTHRU_PROTOTYPE_ILLUSTRATION
-using Flowthru.Data.Catalog.Configuration;
-using Microsoft.Extensions.Configuration;
-#endif
 
 namespace SpaceflightsHybridCatalog.Data;
 
@@ -48,11 +44,6 @@ namespace SpaceflightsHybridCatalog.Data;
 /// </summary>
 public partial class Catalog : CatalogAbstract<Deployment>
 {
-  // Configuration-backed items have no `.Bind(b => b.FromConfiguration()…)`
-  // form yet (ticket 21). The intended shape stays behind
-  // FLOWTHRU_PROTOTYPE_ILLUSTRATION; the build uses CreateItem and the
-  // FromConfiguration builder meanwhile.
-#if FLOWTHRU_PROTOTYPE_ILLUSTRATION
   /// <summary>Train/test split options.</summary>
   public IItem<SplitDataStep.ModelOptions> ModelOptions =>
     Declare(
@@ -68,32 +59,4 @@ public partial class Catalog : CatalogAbstract<Deployment>
           b.FromConfiguration().AtSection("Flowthru:Flows:Reporting:ConfusionMatrixOptions")
         )
     );
-#else
-  private readonly IConfiguration _configuration;
-
-  public Catalog(IConfiguration configuration)
-  {
-    _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
-  }
-
-  /// <summary>Train/test split options.</summary>
-  public IItem<SplitDataStep.ModelOptions> ModelOptions =>
-    CreateItem(
-      () =>
-        Item.Of<SplitDataStep.ModelOptions>("ModelOptions")
-          .FromConfiguration(_configuration)
-          .AtSection("Flowthru:Flows:DataScience:ModelOptions")
-          .Build()
-    );
-
-  /// <summary>Confusion-matrix options.</summary>
-  public IItem<CreateConfusionMatrixStep.Options> ConfusionMatrixOptions =>
-    CreateItem(
-      () =>
-        Item.Of<CreateConfusionMatrixStep.Options>("ConfusionMatrixOptions")
-          .FromConfiguration(_configuration)
-          .AtSection("Flowthru:Flows:Reporting:ConfusionMatrixOptions")
-          .Build()
-    );
-#endif
 }
