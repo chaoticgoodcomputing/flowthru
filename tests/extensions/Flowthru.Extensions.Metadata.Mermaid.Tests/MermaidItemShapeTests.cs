@@ -1,7 +1,7 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Storage;
 using Flowthru.Diagnostics.Mermaid.Internal;
 using Flowthru.Prelude;
-using Flowthru.Data.Storage;
 
 namespace Flowthru.Extensions.Metadata.Mermaid.Tests;
 

@@ -44,8 +44,11 @@ public class CatalogAmbientResolverTests
     Assert.That(item.Label, Is.EqualTo("SingletonItem"));
 
     // After Declare returns, no ambient is left behind.
-    Assert.That(StorageMediumResolver.Current, Is.Null,
-      "No ambient scope may leak out of Declare.");
+    Assert.That(
+      StorageMediumResolver.Current,
+      Is.Null,
+      "No ambient scope may leak out of Declare."
+    );
   }
 
   [Test]
@@ -71,9 +74,11 @@ public class CatalogAmbientResolverTests
     // pick up the resolver from DI so .AtPath("custom://...") works.
     var services = new ServiceCollection();
     services.AddSingleton<IStorageMediumProvider>(new FakeMediumProvider("custom"));
-    services.AddFlowthru(b => b.RegisterCatalog<DIResolverAwareCatalog>(sp =>
-      new DIResolverAwareCatalog(sp.GetRequiredService<IStorageMediumResolver>())
-    ));
+    services.AddFlowthru(b =>
+      b.RegisterCatalog<DIResolverAwareCatalog>(sp => new DIResolverAwareCatalog(
+        sp.GetRequiredService<IStorageMediumResolver>()
+      ))
+    );
     var sp = services.BuildServiceProvider();
 
     var catalog = sp.GetRequiredService<DIResolverAwareCatalog>();
@@ -91,16 +96,24 @@ public class CatalogAmbientResolverTests
       : base(resolver: resolver) { }
 
     public IItem<AmbientRow> SingletonItem =>
-      Declare(Item.Of<AmbientRow>("SingletonItem").Bind(b => b.Json().AtPath("custom://endpoint/data.json")));
+      Declare(
+        Item.Of<AmbientRow>("SingletonItem")
+          .Bind(b => b.Json().AtPath("custom://endpoint/data.json"))
+      );
   }
 
   private sealed class ResolverlessCatalog : CatalogAbstract
   {
     public IItem<IEnumerable<AmbientRow>> LocalItem =>
-      Declare(Item.Of<IEnumerable<AmbientRow>>("LocalItem").Bind(b => b.Json().AtPath("/tmp/local.json")));
+      Declare(
+        Item.Of<IEnumerable<AmbientRow>>("LocalItem").Bind(b => b.Json().AtPath("/tmp/local.json"))
+      );
 
     public IItem<AmbientRow> RemoteItem =>
-      Declare(Item.Of<AmbientRow>("RemoteItem").Bind(b => b.Json().AtPath("https://example.com/data.json")));
+      Declare(
+        Item.Of<AmbientRow>("RemoteItem")
+          .Bind(b => b.Json().AtPath("https://example.com/data.json"))
+      );
   }
 
   private sealed class DIResolverAwareCatalog : CatalogAbstract
@@ -109,7 +122,9 @@ public class CatalogAmbientResolverTests
       : base(resolver: resolver) { }
 
     public IItem<AmbientRow> RemoteItem =>
-      Declare(Item.Of<AmbientRow>("RemoteItem").Bind(b => b.Json().AtPath("custom://endpoint/data.json")));
+      Declare(
+        Item.Of<AmbientRow>("RemoteItem").Bind(b => b.Json().AtPath("custom://endpoint/data.json"))
+      );
   }
 
   // ── Fakes ─────────────────────────────────────────────────────────────────
@@ -117,21 +132,29 @@ public class CatalogAmbientResolverTests
   private sealed class FakeMediumProvider : IStorageMediumProvider
   {
     private readonly string _scheme;
+
     public FakeMediumProvider(string scheme) => _scheme = scheme;
+
     public bool CanHandle(Uri uri) =>
       uri.Scheme.Equals(_scheme, StringComparison.OrdinalIgnoreCase);
+
     public IStorageMedium Create(Uri uri) => new FakeMedium(uri);
   }
 
   private sealed class FakeMedium : IStorageMedium
   {
     public Uri Uri { get; }
+
     public FakeMedium(Uri uri) => Uri = uri;
+
     public StorageTraits Traits => new();
+
     public FlowIO<Stream> ReadStream() =>
       FlowIO.LiftAsync<Stream>(_ => throw new NotImplementedException("Test fake."));
+
     public FlowIO<FlowUnit> WriteStream(Stream stream) =>
       FlowIO.LiftAsync<FlowUnit>(_ => throw new NotImplementedException());
+
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
   }
 }

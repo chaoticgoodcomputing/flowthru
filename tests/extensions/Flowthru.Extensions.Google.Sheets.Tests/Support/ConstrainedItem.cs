@@ -9,10 +9,7 @@ namespace Flowthru.Extensions.Google.Sheets.Tests.Support;
 /// </summary>
 internal static class ConstrainedItem
 {
-  public static IItem<T> Of<T>(
-    IItem<T> item,
-    Func<StorageTraits, StorageTraits> narrow
-  )
+  public static IItem<T> Of<T>(IItem<T> item, Func<StorageTraits, StorageTraits> narrow)
     where T : notnull => new Catalog<T>(item.Label, ((Item<T>)item).Storage, narrow).Item;
 
   private sealed class Catalog<T>(
@@ -24,7 +21,8 @@ internal static class ConstrainedItem
   {
     public IItem<T> Item =>
       Declare(
-        Flowthru.Data.Catalog.Item.Of<T>(label)
+        Flowthru
+          .Data.Catalog.Item.Of<T>(label)
           .Constrain(narrow)
           .Bind(_ => new AdapterBinding<T>(adapter))
       );

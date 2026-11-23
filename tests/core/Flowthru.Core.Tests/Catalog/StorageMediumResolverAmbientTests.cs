@@ -40,18 +40,27 @@ public class StorageMediumResolverAmbientTests
   [Test]
   public void PushAmbient_ScopeUnwinds_OnDispose()
   {
-    Assert.That(StorageMediumResolver.Current, Is.Null,
-      "No ambient resolver should leak across tests.");
+    Assert.That(
+      StorageMediumResolver.Current,
+      Is.Null,
+      "No ambient resolver should leak across tests."
+    );
 
     var inner = new StorageMediumResolver(Array.Empty<IStorageMediumProvider>());
     using (StorageMediumResolver.PushAmbient(inner))
     {
-      Assert.That(StorageMediumResolver.Current, Is.SameAs(inner),
-        "Current should reflect the most-recent push inside the scope.");
+      Assert.That(
+        StorageMediumResolver.Current,
+        Is.SameAs(inner),
+        "Current should reflect the most-recent push inside the scope."
+      );
     }
 
-    Assert.That(StorageMediumResolver.Current, Is.Null,
-      "Disposing the scope must clear the ambient slot.");
+    Assert.That(
+      StorageMediumResolver.Current,
+      Is.Null,
+      "Disposing the scope must clear the ambient slot."
+    );
   }
 
   [Test]
@@ -67,8 +76,11 @@ public class StorageMediumResolverAmbientTests
       {
         Assert.That(StorageMediumResolver.Current, Is.SameAs(inner));
       }
-      Assert.That(StorageMediumResolver.Current, Is.SameAs(outer),
-        "Disposing the inner scope must restore the previous ambient resolver.");
+      Assert.That(
+        StorageMediumResolver.Current,
+        Is.SameAs(outer),
+        "Disposing the inner scope must restore the previous ambient resolver."
+      );
     }
     Assert.That(StorageMediumResolver.Current, Is.Null);
   }
