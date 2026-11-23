@@ -86,6 +86,32 @@ public static class PreFlightPipeline
     int maxDegreeOfParallelism = 1,
     PreFlightScope scope = PreFlightScope.Full,
     IServiceProviderIsService? serviceProviderIsService = null
+  ) =>
+    RunWithReport(
+      flow,
+      hooks,
+      serviceProbes,
+      serviceRefDispatchers,
+      inspectionLevel,
+      maxDegreeOfParallelism,
+      scope,
+      serviceProviderIsService
+    ).Map(report => report.Outcome);
+
+  /// <summary>
+  /// <see cref="Run"/>, also returning the check report of every input item
+  /// pre-flight checked (ADR 0012): built-in checks first, then declared
+  /// checks, with the checks after a failed prerequisite marked Skipped.
+  /// </summary>
+  public static FlowIO<PreFlightReport> RunWithReport(
+    BuiltFlow flow,
+    IReadOnlyList<IFlowValidationHook>? hooks = null,
+    IReadOnlyList<FlowIO<Validated<PreFlightError, FlowUnit>>>? serviceProbes = null,
+    IReadOnlyList<IServiceDependencyDispatcher>? serviceRefDispatchers = null,
+    InspectionLevel inspectionLevel = InspectionLevel.Shallow,
+    int maxDegreeOfParallelism = 1,
+    PreFlightScope scope = PreFlightScope.Full,
+    IServiceProviderIsService? serviceProviderIsService = null
   )
   {
     if (flow is null) throw new ArgumentNullException(nameof(flow));
@@ -106,6 +132,7 @@ public static class PreFlightPipeline
       );
 
       var aggregated = new List<Validated<PreFlightError, FlowUnit>>();
+      var itemReports = new List<ItemReport>();
 
       // Layer 0 (hermetic — runs at every scope) — C# service-dependency DI
       // registration presence. Walk every step's ServiceDependencies, filter
@@ -191,9 +218,13 @@ public static class PreFlightPipeline
         }
       }
 
-      // Per-input inspection — runs the level-appropriate Inspect* IO
-      // and lifts the ValidationResult into a Validated.
-      async Task<Validated<PreFlightError, FlowUnit>> InspectOne(IItem input)
+      // Per-input checks (ADR 0012) — the built-in checks, which delegate to
+      // the level-appropriate Inspect* IO, then the declared checks. They
+      // form a prerequisite chain: a failed link skips every later check,
+      // so one cause is reported once rather than as a wall of symptoms.
+      async Task<(Validated<PreFlightError, FlowUnit> Outcome, ItemReport? Report)> InspectOne(
+        IItem input
+      )
       {
         // Per-item cap: when the item declares a ceiling via
         // IItem<T>.WithMaxInspectionLevel(...), the effective level
@@ -208,7 +239,7 @@ public static class PreFlightPipeline
         // don't probe" on a per-item basis.
         if (effectiveLevel == InspectionLevel.None)
         {
-          return Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default);
+          return (Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default), null);
         }
 
         var inspectIO = effectiveLevel switch
@@ -218,57 +249,82 @@ public static class PreFlightPipeline
           _ => input.InspectShallow(),
         };
         var inspectResult = await inspectIO.Run(ct).ConfigureAwait(false);
-        var inspected = inspectResult switch
+        var inspection = inspectResult switch
         {
-          EffResult<ValidationResult>.Success ok =>
-            ToValidated(ok.Value, input.Label),
-          EffResult<ValidationResult>.Failure failure =>
-            Validated<PreFlightError, FlowUnit>.Fail(
-              new PreFlightError.InspectionFailed(input.Label, failure.Error.Message)
-            ),
+          EffResult<ValidationResult>.Success ok => ok.Value,
+          EffResult<ValidationResult>.Failure failure => null,
           _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
         };
-
-        // Declared checks (ADR 0012) read every row, so they run at deep
-        // pre-flight, and only once the data inspected clean: a check over
-        // rows that don't load would only repeat the inspection failure.
-        // Ticket 14 replaces this fixed timing with per-check timings.
-        if (effectiveLevel == InspectionLevel.Deep
-            && inspected is Validated<PreFlightError, FlowUnit>.Valid
-            && input is ICheckedItem { HasChecks: true } checkedItem)
+        if (inspection is null)
         {
-          return await RunChecks(checkedItem).ConfigureAwait(false);
+          var message = ((EffResult<ValidationResult>.Failure)inspectResult).Error.Message;
+          return (
+            Validated<PreFlightError, FlowUnit>.Fail(
+              new PreFlightError.InspectionFailed(input.Label, message)
+            ),
+            null
+          );
         }
-        return inspected;
+
+        var builtins = BuiltinChecks.FromInspection(inspection, effectiveLevel, out var failed);
+        var checkedItem = input as ICheckedItem;
+
+        // Declared checks read every row, so they run at deep pre-flight
+        // (ticket 14 replaces this fixed timing with per-check timings), and
+        // only once the built-in checks passed.
+        if (effectiveLevel != InspectionLevel.Deep || checkedItem is not { HasChecks: true })
+        {
+          return (ToValidated(inspection, input.Label, effectiveLevel, failed), new ItemReport(input.Label, builtins));
+        }
+        if (failed is not null)
+        {
+          var skipped = checkedItem.SkipChecks(Prerequisites.Because(failed.Label));
+          return (
+            ToValidated(inspection, input.Label, effectiveLevel, failed),
+            new ItemReport(input.Label, [.. builtins, .. skipped.Results])
+          );
+        }
+
+        var (declaredOutcome, declared) = await RunChecks(checkedItem).ConfigureAwait(false);
+        return (
+          declaredOutcome,
+          new ItemReport(input.Label, [.. builtins, .. declared?.Results ?? []])
+        );
       }
 
-      async Task<Validated<PreFlightError, FlowUnit>> RunChecks(ICheckedItem item)
+      async Task<(Validated<PreFlightError, FlowUnit>, ItemReport?)> RunChecks(ICheckedItem item)
       {
         var result = await item.RunChecks().Run(ct).ConfigureAwait(false);
         return result switch
         {
-          EffResult<ItemReport>.Success ok => ok.Value.Errors.Count == 0
-            ? Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default)
-            : new Validated<PreFlightError, FlowUnit>.Invalid(
-              ok.Value.Errors
-                .Select(e => (PreFlightError)new PreFlightError.CheckFailed(
-                  item.Label, e.Id, e.Label, e.Detail ?? ""))
-                .ToList()
-            ),
-          EffResult<ItemReport>.Failure failure =>
+          EffResult<ItemReport>.Success ok => (
+            ok.Value.Errors.Count == 0
+              ? Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default)
+              : new Validated<PreFlightError, FlowUnit>.Invalid(
+                ok.Value.Errors
+                  .Select(e => (PreFlightError)new PreFlightError.CheckFailed(
+                    item.Label, e.Id, e.Label, e.Detail ?? ""))
+                  .ToList()
+              ),
+            ok.Value
+          ),
+          EffResult<ItemReport>.Failure failure => (
             Validated<PreFlightError, FlowUnit>.Fail(
               new PreFlightError.InspectionFailed(item.Label, failure.Error.Message)
             ),
+            null
+          ),
           _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
         };
       }
 
+      var perInput = new List<(Validated<PreFlightError, FlowUnit> Outcome, ItemReport? Report)>();
       if (maxDegreeOfParallelism == 1 || externalInputs.Count <= 1)
       {
         // Sequential fast path — preserves deterministic ordering.
         foreach (var input in externalInputs)
         {
-          aggregated.Add(await InspectOne(input).ConfigureAwait(false));
+          perInput.Add(await InspectOne(input).ConfigureAwait(false));
         }
       }
       else
@@ -279,7 +335,9 @@ public static class PreFlightPipeline
         // (each FlowIO awaits independently) and aggregate
         // every result regardless of failures elsewhere.
         var gate = new SemaphoreSlim(maxDegreeOfParallelism, maxDegreeOfParallelism);
-        var tasks = new List<Task<Validated<PreFlightError, FlowUnit>>>(externalInputs.Count);
+        var tasks = new List<Task<(Validated<PreFlightError, FlowUnit>, ItemReport?)>>(
+          externalInputs.Count
+        );
         foreach (var input in externalInputs)
         {
           var captured = input;
@@ -296,9 +354,10 @@ public static class PreFlightPipeline
             }
           }, ct));
         }
-        var perInput = await Task.WhenAll(tasks).ConfigureAwait(false);
-        aggregated.AddRange(perInput);
+        perInput.AddRange(await Task.WhenAll(tasks).ConfigureAwait(false));
       }
+      aggregated.AddRange(perInput.Select(p => p.Outcome));
+      itemReports.AddRange(perInput.Where(p => p.Report is not null).Select(p => p.Report!));
 
       // Layer 2 — caller-supplied flow validation hooks. Hooks
       // self-classify on the I/O ladder via MinimumDepth: at Hermetic
@@ -429,7 +488,7 @@ public static class PreFlightPipeline
       {
         activity?.SetStatus(ActivityStatusCode.Ok);
       }
-      return combined;
+      return new PreFlightReport(combined, itemReports);
     });
   }
 
@@ -440,13 +499,22 @@ public static class PreFlightPipeline
   /// <see cref="ValidationError"/> maps to the closest matching
   /// closed-sum case.
   /// </summary>
+  /// <remarks>
+  /// Only the errors of <paramref name="failed"/> (the first built-in check
+  /// that failed) are reported; the checks after it were skipped, so their
+  /// errors would only repeat the cause.
+  /// </remarks>
   private static Validated<PreFlightError, FlowUnit> ToValidated(
     ValidationResult result,
-    string itemLabel
+    string itemLabel,
+    InspectionLevel level,
+    CheckResult? failed
   )
   {
-    if (result.IsValid) return Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default);
-    var errors = result.Errors.Select<ValidationError, PreFlightError>(e => e.ErrorType switch
+    if (failed is null) return Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default);
+    var errors = result.Errors
+      .Where(e => BuiltinChecks.Classify(e.ErrorType, level) == failed.Label)
+      .Select<ValidationError, PreFlightError>(e => e.ErrorType switch
     {
       ValidationErrorType.NotFound =>
         new PreFlightError.MissingInput(itemLabel, e.Message),

@@ -97,6 +97,23 @@ public sealed class Item<T> : IItem<T>, ICheckedItem
         return report;
       });
 
+  /// <inheritdoc/>
+  public ItemReport SkipChecks(string detail) =>
+    new(
+      Label,
+      Checks
+        .Select(c => new CheckResult(
+          c.Id,
+          c.Label,
+          c.Severity,
+          CheckOutcome.Skipped,
+          detail,
+          c.ConditionSource,
+          []
+        ))
+        .ToArray()
+    );
+
   private void LogWarnings(ItemReport report)
   {
     foreach (var warning in report.Warnings)

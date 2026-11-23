@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Flowthru.Caching;
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Diagnostics;
 using Flowthru.Flow;
@@ -530,6 +531,7 @@ public sealed class FlowthruService : IFlowthruService
     CancellationToken cancellationToken
   )
   {
+    IReadOnlyList<ItemReport> checkReports = [];
     if (options.ValidationDepth != ValidationDepth.None)
     {
       // Map the depth rung onto the pipeline's I/O boundary. Shallow/Deep
@@ -585,7 +587,7 @@ public sealed class FlowthruService : IFlowthruService
       _logger.LogInformation("→ Pre-flight checks…");
       var preFlightStopwatch = Stopwatch.StartNew();
       var preFlightResult = await PreFlightPipeline
-        .Run(
+        .RunWithReport(
           effectiveFlow,
           hooks,
           probes,
@@ -599,10 +601,16 @@ public sealed class FlowthruService : IFlowthruService
         .ConfigureAwait(false);
       preFlightStopwatch.Stop();
 
+      if (preFlightResult is EffResult<PreFlightReport>.Success { Value: var preFlightReport })
+      {
+        checkReports = preFlightReport.Items;
+        metadataContext = metadataContext with { CheckReports = checkReports };
+        LogCheckReports(checkReports);
+      }
       var preFlightOutcome = preFlightResult switch
       {
-        EffResult<Validated<PreFlightError, FlowUnit>>.Success ok => ok.Value,
-        EffResult<Validated<PreFlightError, FlowUnit>>.Failure f =>
+        EffResult<PreFlightReport>.Success ok => ok.Value.Outcome,
+        EffResult<PreFlightReport>.Failure f =>
           Validated<PreFlightError, FlowUnit>.Fail(
             new PreFlightError.InspectionFailed("preflight", f.Error.Message)
           ),
@@ -615,7 +623,7 @@ public sealed class FlowthruService : IFlowthruService
           "  ✗ Pre-flight failed with {ErrorCount} error(s) in {Duration:F2} ms",
           invalid.Errors.Count, preFlightStopwatch.Elapsed.TotalMilliseconds
         );
-        return PreFlightFailuresToFlowResult(invalid.Errors);
+        return PreFlightFailuresToFlowResult(invalid.Errors) with { CheckReports = checkReports };
       }
 
       _logger.LogInformation(
@@ -715,6 +723,7 @@ public sealed class FlowthruService : IFlowthruService
     var flowResult = await scheduler
       .ExecuteAsync(effectiveFlow, options, cancellationToken)
       .ConfigureAwait(false);
+    flowResult = flowResult with { CheckReports = checkReports };
 
     // Cache manifest upsert — for every successfully-run step (real
     // or cached short-circuit), record its composite fingerprint with
@@ -809,7 +818,10 @@ public sealed class FlowthruService : IFlowthruService
       var augmented = flowResult.StepResults.ToList();
       augmented.Add(new StepResult.Failed(
         "metadata.postRun", postRunFailure.Error, TimeSpan.Zero));
-      var augmentedResult = new FlowResult(augmented, flowResult.Duration);
+      var augmentedResult = new FlowResult(augmented, flowResult.Duration)
+      {
+        CheckReports = checkReports,
+      };
       runActivity?.SetStatus(ActivityStatusCode.Error, postRunFailure.Error.Message);
       return augmentedResult;
     }
@@ -819,6 +831,39 @@ public sealed class FlowthruService : IFlowthruService
       flowResult.FirstFailure?.Error.Message
     );
     return flowResult;
+  }
+
+  /// <summary>
+  /// Print every pre-flight check the way the run reports any check: a failed
+  /// <see cref="CheckSeverity.Error"/> check as <c>✗</c>, a skipped one as
+  /// <c>–</c> with the prerequisite that failed, a passing one at debug level.
+  /// Failed <see cref="CheckSeverity.Warn"/> checks are logged by the item
+  /// itself; <see cref="CheckSeverity.Info"/> failures are never surfaced.
+  /// </summary>
+  private void LogCheckReports(IReadOnlyList<ItemReport> reports)
+  {
+    foreach (var report in reports)
+    {
+      foreach (var result in report.Results)
+      {
+        switch (result.Outcome)
+        {
+          case CheckOutcome.Passed:
+            _logger.LogDebug("  ✓ {Item}: {Check}", report.ItemLabel, result.Label);
+            break;
+          case CheckOutcome.Skipped:
+            _logger.LogInformation(
+              "  – {Item}: {Check} ({Detail})", report.ItemLabel, result.Label, result.Detail);
+            break;
+          case CheckOutcome.Failed when result.Severity == CheckSeverity.Error:
+            _logger.LogWarning(
+              "  ✗ {Item}: {Check} ({Detail})", report.ItemLabel, result.Label, result.Detail);
+            break;
+          case CheckOutcome.Failed:
+            break;
+        }
+      }
+    }
   }
 
   /// <summary>
