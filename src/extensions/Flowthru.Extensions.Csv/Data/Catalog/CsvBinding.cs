@@ -26,6 +26,10 @@ public sealed record CsvBinding<TRow> : FileBinding<IEnumerable<TRow>, CsvBindin
   public override string Format => "csv";
 
   /// <inheritdoc/>
+  /// <remarks>CSV stores every value as text: decimals lose precision and null reads back as empty (or as a null marker). So <c>Auto</c> checks also run after write (ADR 0013).</remarks>
+  protected override bool LossyRoundTrip => true;
+
+  /// <inheritdoc/>
   public override string DefaultFilePattern => "*.csv";
 
   /// <summary>
