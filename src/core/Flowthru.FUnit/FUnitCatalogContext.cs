@@ -2,6 +2,8 @@ using System.ComponentModel;
 using System.Reflection;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Flowthru.Step.Testing;
 
@@ -143,13 +145,15 @@ public class FUnitCatalogContext : FUnitContext
     CatalogAbstract catalog;
     try
     {
-      catalog = (CatalogAbstract)Activator.CreateInstance(catalogType, nonPublic: true)!;
+      catalog = (CatalogAbstract)
+        ActivatorUtilities.CreateInstance(new CatalogServices(ServiceProvider), catalogType);
     }
-    catch (MissingMethodException ex)
+    catch (InvalidOperationException ex)
     {
       throw new InvalidOperationException(
-        $"Item tests construct catalog {catalogType.Name} with a parameterless constructor, "
-          + "and it has none. Bindings resolve their dependencies late, so a catalog needs none.",
+        $"Item tests construct catalog {catalogType.Name} from the test's Services, and "
+          + $"couldn't: {ex.Message} Register its constructor's dependencies in a "
+          + "[FUnitStubContainer], or let bindings resolve them late so it needs none.",
         ex
       );
     }
@@ -170,6 +174,20 @@ public class FUnitCatalogContext : FUnitContext
         $"Catalog {catalogType.Name}.{itemName} isn't declared with Declare(Item.Of<…>(…)), "
           + "so FUnit can't replace its binding."
       );
+  }
+
+  /// <summary>
+  /// The test's services, plus an empty <see cref="IConfiguration"/> when the
+  /// test registers none: item tests ignore configuration overrides, but a
+  /// catalog may still take the host's configuration in its constructor.
+  /// </summary>
+  private sealed class CatalogServices(IServiceProvider services) : IServiceProvider
+  {
+    private static readonly IConfiguration EmptyConfiguration = new ConfigurationBuilder().Build();
+
+    public object? GetService(Type serviceType) =>
+      services.GetService(serviceType)
+      ?? (serviceType == typeof(IConfiguration) ? EmptyConfiguration : null);
   }
 
   private Type ItemTestsClass()
