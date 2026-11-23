@@ -1,32 +1,98 @@
 namespace Flowthru.Data.Catalog;
 
 /// <summary>
-/// Typed entry anchor returned by <see cref="Item.Of{T}(string)"/> —
-/// carries the catalog item's label and its container type
-/// <typeparamref name="T"/>. Format extensions hang off this anchor
-/// via extension methods, dispatching on <typeparamref name="T"/>'s
-/// shape (<c>IEnumerable&lt;TRow&gt;</c> for collection-shaped items,
-/// bare <c>T</c> for singletons) through generic-type-inference
-/// against the receiver type.
+/// The environment type of a catalog that runs in one environment. The static
+/// <see cref="Item.Of{T}(string)"/> entry point gives anchors this environment;
+/// single-environment catalogs derive from plain <see cref="CatalogAbstract"/>.
 /// </summary>
 /// <remarks>
-/// <para>
-/// The user never constructs <see cref="ItemAnchor{T}"/> directly; the
-/// constructor is internal. The public surface is
-/// <see cref="Item.Of{T}"/> at entry, then a chain of format-specific
-/// extension methods (<c>.Csv()</c>, <c>.Json()</c>,
-/// <c>.EFCoreEntity&lt;TContext&gt;()</c>, etc.) that each return a
-/// typed builder, terminating in <c>.Build()</c>.
-/// </para>
+/// It is deliberately not a closed sum of environments, so the
+/// environment-switching <c>Bind((env, b) => …)</c> overload doesn't apply to it.
 /// </remarks>
-public sealed class ItemAnchor<T> where T : notnull
+public sealed record SingleEnvironment
+{
+  private SingleEnvironment() { }
+
+  /// <summary>The one value of the single environment.</summary>
+  public static SingleEnvironment Instance { get; } = new();
+}
+
+/// <summary>
+/// Label-carrying base of <see cref="ItemAnchor{T, TEnv}"/>. It exists so the
+/// legacy format chain (<c>Item.Of&lt;T&gt;(…).Csv().AtPath(…).Build()</c>),
+/// whose extension methods take <c>ItemAnchor&lt;T&gt;</c>, keeps compiling
+/// while catalogs move to <see cref="ItemAnchor{T, TEnv}.Bind"/>.
+/// </summary>
+/// <remarks>
+/// The only concrete anchor is <see cref="ItemAnchor{T, TEnv}"/>; every chain
+/// method returns that type, so the environment is never lost. This base
+/// goes away with the legacy chain (ADR 0011).
+/// </remarks>
+public abstract class ItemAnchor<T>
+  where T : notnull
 {
   /// <summary>Catalog label for this item.</summary>
   public string Label { get; }
 
-  internal ItemAnchor(string label)
+  private protected ItemAnchor(string label)
   {
     Label = label ?? throw new ArgumentNullException(nameof(label));
+  }
+}
+
+/// <summary>
+/// Typed item declaration returned by <see cref="Item.Of{T}(string)"/>: the
+/// item's label, its container type <typeparamref name="T"/>, its environment
+/// type <typeparamref name="TEnv"/>, and its binding. A catalog turns the
+/// finished anchor into an <see cref="IItem{T}"/> with
+/// <see cref="CatalogAbstract.Declare{T, TEnv}"/>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Anchors are immutable: each chain method returns a new anchor. One anchor
+/// type carries the environment through the whole chain, so methods that add
+/// checks or constraints can be followed by an environment-aware
+/// <c>Bind</c> without losing <typeparamref name="TEnv"/> (ADR 0011).
+/// </para>
+/// <para>
+/// An anchor with no <see cref="Binding"/> is bound in memory when declared.
+/// </para>
+/// </remarks>
+/// <typeparam name="T">The item's container type.</typeparam>
+/// <typeparam name="TEnv">
+/// The catalog's environment type; <see cref="SingleEnvironment"/> for
+/// single-environment catalogs.
+/// </typeparam>
+public sealed class ItemAnchor<T, TEnv> : ItemAnchor<T>
+  where T : notnull
+{
+  internal ItemAnchor(string label, IBinding<T>? binding = null)
+    : base(label)
+  {
+    Binding = binding;
+  }
+
+  /// <summary>
+  /// The binding description this item declared with <see cref="Bind"/>, or
+  /// <c>null</c> when it declared none (an implicit in-memory binding).
+  /// </summary>
+  public IBinding<T>? Binding { get; }
+
+  /// <summary>
+  /// Bind the item in every environment. The builder's members return
+  /// binding descriptions (<c>b.Memory()</c>, <c>b.Csv().AtPath(…)</c>);
+  /// nothing here performs I/O or resolves services.
+  /// </summary>
+  public ItemAnchor<T, TEnv> Bind(Func<BindingBuilder<T>, IBinding<T>> bind)
+  {
+    if (bind is null)
+      throw new ArgumentNullException(nameof(bind));
+    var binding =
+      bind(BindingBuilder<T>.Instance)
+      ?? throw new InvalidOperationException(
+        $"Item '{Label}': the Bind delegate returned null; return a binding description."
+      );
+    return new ItemAnchor<T, TEnv>(Label, binding);
   }
 }
 
@@ -34,30 +100,26 @@ public sealed class ItemAnchor<T> where T : notnull
 /// Catalog-item entry point. <c>Item.Of&lt;T&gt;(label)</c> is the
 /// single canonical entry — the type parameter expresses the
 /// container shape (<c>IEnumerable&lt;TRow&gt;</c> for collections,
-/// bare <c>T</c> for single values) which downstream format
-/// extensions dispatch on.
+/// bare <c>T</c> for single values) which bindings dispatch on.
 /// </summary>
 /// <example>
 /// <code>
-/// // Single-value items
-/// Item.Of&lt;TrainedModel&gt;("model").Json().AtPath(p).Build();
-/// Item.Of&lt;string&gt;("template").Text().AtPath(p).Build();
+/// public IItem&lt;IEnumerable&lt;CompanySchema&gt;&gt; Companies =&gt;
+///   Declare(Item.Of&lt;IEnumerable&lt;CompanySchema&gt;&gt;("Companies")
+///     .Bind(b =&gt; b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
 ///
-/// // Collection items — the row type is inferred from IEnumerable&lt;TRow&gt;
-/// Item.Of&lt;IEnumerable&lt;CompaniesSchema&gt;&gt;("companies").Csv().AtPath(p).Build();
-/// Item.Of&lt;IEnumerable&lt;Shuttle&gt;&gt;("shuttles").EFCoreTable&lt;MyDbContext&gt;()
-///   .WithContextFactory(f).Build();
-///
-/// // List&lt;T&gt; etc. work too — anything implementing IEnumerable&lt;TRow&gt;
-/// Item.Of&lt;List&lt;X&gt;&gt;("xs").Json().AtPath(p).Build();
+/// // An intermediate with no Bind lives in memory.
+/// public IItem&lt;IEnumerable&lt;CompanySchema&gt;&gt; XTrain =&gt;
+///   Declare(Item.Of&lt;IEnumerable&lt;CompanySchema&gt;&gt;("XTrain"));
 /// </code>
 /// </example>
 public static partial class Item
 {
   /// <summary>
-  /// Begin a catalog-item declaration with a label. The type
-  /// parameter <typeparamref name="T"/> declares the container type;
-  /// downstream <c>.Format()</c> calls dispatch on its shape.
+  /// Begin a catalog-item declaration with a label, in a single-environment
+  /// catalog. The type parameter <typeparamref name="T"/> declares the
+  /// container type; bindings dispatch on its shape.
   /// </summary>
-  public static ItemAnchor<T> Of<T>(string label) where T : notnull => new(label);
+  public static ItemAnchor<T, SingleEnvironment> Of<T>(string label)
+    where T : notnull => new(label);
 }
