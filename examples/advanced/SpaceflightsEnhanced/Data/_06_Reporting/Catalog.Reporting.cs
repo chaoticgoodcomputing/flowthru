@@ -1,6 +1,6 @@
 using Flowthru.Data.Catalog;
-using SpaceflightsEnhanced.Data._06_Reporting.Schemas;
 using Plotly.NET;
+using SpaceflightsEnhanced.Data._06_Reporting.Schemas;
 
 namespace SpaceflightsEnhanced.Data;
 
@@ -8,67 +8,59 @@ public partial class Catalog
 {
   /// <summary>Cross-validation results with R² distribution analysis.</summary>
   public IItem<CrossValidationResults> CrossValidationResults =>
-    CreateItem(() => Item.Of<CrossValidationResults>("CrossValidationResults")
-      .Json()
-      .AtPath($"{_basePath}/_06_Reporting/Datasets/cross_validation_results.json")
-      .Build());
+    Declare(
+      Item.Of<CrossValidationResults>("CrossValidationResults")
+        .Bind(b => b.Json().AtPath("_06_Reporting/Datasets/cross_validation_results.json"))
+    );
 
   /// <summary>Cross-validation summary report in Markdown format.</summary>
   public IItem<string> CrossValidationReport =>
-    CreateItem(() => Item.Of<string>("CrossValidationReport")
-      .Text()
-      .AtPath($"{_basePath}/_06_Reporting/Datasets/cross_validation_report.md")
-      .Build());
+    Declare(
+      Item.Of<string>("CrossValidationReport")
+        .Bind(b => b.Text().AtPath("_06_Reporting/Datasets/cross_validation_report.md"))
+    );
 
   /// <summary>Shuttle passenger capacity bar chart (in-memory GenericChart).</summary>
   public IItem<GenericChart> ShuttlePassengerCapacityChart =>
-    CreateItem(() => Item.Of<GenericChart>("ShuttlePassengerCapacityChart")
-      .Memory()
-      .Build());
+    Declare(Item.Of<GenericChart>("ShuttlePassengerCapacityChart").Bind(b => b.Memory()));
 
   /// <summary>Shuttle passenger capacity visualization (Plotly JSON).</summary>
   public IItem<string> ShuttlePassengerCapacityPlot =>
-    CreateItem(() => Item.Of<string>("ShuttlePassengerCapacityPlot")
-      .Text()
-      .AtPath($"{_basePath}/_06_Reporting/Datasets/shuttle_passenger_capacity_plot.json")
-      .Build());
+    Declare(
+      Item.Of<string>("ShuttlePassengerCapacityPlot")
+        .Bind(b => b.Text().AtPath("_06_Reporting/Datasets/shuttle_passenger_capacity_plot.json"))
+    );
 
   /// <summary>Confusion matrix heatmap (in-memory GenericChart).</summary>
   public IItem<GenericChart> ConfusionMatrixChart =>
-    CreateItem(() => Item.Of<GenericChart>("ConfusionMatrixChart")
-      .Memory()
-      .Build());
+    Declare(Item.Of<GenericChart>("ConfusionMatrixChart").Bind(b => b.Memory()));
 
   /// <summary>Confusion matrix heatmap visualization (Plotly JSON).</summary>
   public IItem<string> ConfusionMatrixPlot =>
-    CreateItem(() => Item.Of<string>("ConfusionMatrixPlot")
-      .Text()
-      .AtPath($"{_basePath}/_06_Reporting/Datasets/confusion_matrix_plot.json")
-      .Build());
+    Declare(
+      Item.Of<string>("ConfusionMatrixPlot")
+        .Bind(b => b.Text().AtPath("_06_Reporting/Datasets/confusion_matrix_plot.json"))
+    );
 
   /// <summary>Cross-validation visualization chart (in-memory GenericChart).</summary>
   public IItem<GenericChart> CrossValidationChart =>
-    CreateItem(() => Item.Of<GenericChart>("CrossValidationChart")
-      .Memory()
-      .Build());
+    Declare(Item.Of<GenericChart>("CrossValidationChart").Bind(b => b.Memory()));
 
   /// <summary>Cross-validation visualization (Plotly JSON).</summary>
   public IItem<string> CrossValidationPlot =>
-    CreateItem(() => Item.Of<string>("CrossValidationPlot")
-      .Text()
-      .AtPath($"{_basePath}/_06_Reporting/Datasets/cross_validation_plot.json")
-      .Build());
+    Declare(
+      Item.Of<string>("CrossValidationPlot")
+        .Bind(b => b.Text().AtPath("_06_Reporting/Datasets/cross_validation_plot.json"))
+    );
 
   /// <summary>Prediction scatter plot chart (in-memory GenericChart).</summary>
   public IItem<GenericChart> PredictionScatterChart =>
-    CreateItem(() => Item.Of<GenericChart>("PredictionScatterChart")
-      .Memory()
-      .Build());
+    Declare(Item.Of<GenericChart>("PredictionScatterChart").Bind(b => b.Memory()));
 
   /// <summary>Prediction scatter plot visualization (Plotly JSON).</summary>
   public IItem<string> PredictionScatterPlot =>
-    CreateItem(() => Item.Of<string>("PredictionScatterPlot")
-      .Text()
-      .AtPath($"{_basePath}/_06_Reporting/Datasets/prediction_scatter_plot.json")
-      .Build());
+    Declare(
+      Item.Of<string>("PredictionScatterPlot")
+        .Bind(b => b.Text().AtPath("_06_Reporting/Datasets/prediction_scatter_plot.json"))
+    );
 }
