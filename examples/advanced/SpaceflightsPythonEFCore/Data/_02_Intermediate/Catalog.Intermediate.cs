@@ -10,14 +10,14 @@ namespace SpaceflightsPythonEFCore.Data;
 public partial class Catalog
 {
   public IItem<IEnumerable<PreprocessedCompanySchema>> PreprocessedCompanies =>
-    CreateItem(() => Item.Of<IEnumerable<PreprocessedCompanySchema>>("PreprocessedCompanies")
-      .EFCoreTable<PreprocessedCompanySchema, SpaceflightsDbContext>()
-      .WithContextFactory(_contextFactory)
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<PreprocessedCompanySchema>>("PreprocessedCompanies")
+        .Bind(b => b.Using<SpaceflightsDbContext>().EFCoreTable())
+    );
 
   public IItem<IEnumerable<PreprocessedShuttleSchema>> PreprocessedShuttles =>
-    CreateItem(() => Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
-      .EFCoreTable<PreprocessedShuttleSchema, SpaceflightsDbContext>()
-      .WithContextFactory(_contextFactory)
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
+        .Bind(b => b.Using<SpaceflightsDbContext>().EFCoreTable())
+    );
 }
