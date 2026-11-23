@@ -1,3 +1,4 @@
+using Flowthru.Core.Tests.Diagnostics;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
@@ -7,6 +8,7 @@ using Flowthru.Prelude;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Flowthru.Core.Tests.Validation;
 
@@ -29,7 +31,7 @@ public class ResourceCheckFlowTests
     public int Probes { get; set; }
   }
 
-  private static IReadOnlyList<ResourceCheck> WarehouseChecks =>
+  private static IReadOnlyList<ResourceCheck> WarehouseChecks(CheckSeverity severity) =>
     Resource
       .Of(ServiceDependency.Of<Warehouse>())
       .Using<Warehouse>()
@@ -39,26 +41,28 @@ public class ResourceCheckFlowTests
           warehouse.Probes++;
           return Task.FromResult(warehouse.Reachable);
         },
-        label: "warehouse should be reachable"
+        label: "warehouse should be reachable",
+        severity: severity
       );
 
-  public sealed class WarehouseCatalog : CatalogAbstract
+  public sealed class WarehouseCatalog(CheckSeverity severity = CheckSeverity.Error)
+    : CatalogAbstract
   {
     public IItem<string> Orders =>
       Declare(
         Item.Of<string>("Orders")
           .Check(condition: o => o.Length > 0, label: "orders should not be blank")
-          .Bind(_ => new WarehouseBinding<string>("O1"))
+          .Bind(_ => new WarehouseBinding<string>("O1", severity))
       );
 
     public IItem<string> Returns =>
-      Declare(Item.Of<string>("Returns").Bind(_ => new WarehouseBinding<string>("R1")));
+      Declare(Item.Of<string>("Returns").Bind(_ => new WarehouseBinding<string>("R1", severity)));
 
     /// <summary>Bound through the warehouse, but its binding contributes no checks.</summary>
     public IItem<string> Audit =>
       Declare(
         Item.Of<string>("Audit")
-          .Bind(_ => new WarehouseBinding<string>("A1", ContributesChecks: false))
+          .Bind(_ => new WarehouseBinding<string>("A1", severity, ContributesChecks: false))
       );
 
     public IItem<string> AuditCopy => Declare(Item.Of<string>("AuditCopy"));
@@ -68,13 +72,19 @@ public class ResourceCheckFlowTests
     public IItem<string> ReturnsCopy => Declare(Item.Of<string>("ReturnsCopy"));
   }
 
-  private static ServiceProvider Host(Warehouse warehouse)
+  private static ServiceProvider Host(
+    Warehouse warehouse,
+    CheckSeverity severity = CheckSeverity.Error,
+    CapturingLoggerProvider? capture = null
+  )
   {
     var services = new ServiceCollection();
     services.AddSingleton(warehouse);
+    if (capture is not null)
+      services.AddLogging(b => b.AddProvider(capture));
     services.AddFlowthru(b =>
     {
-      b.RegisterCatalog(_ => new WarehouseCatalog());
+      b.RegisterCatalog(_ => new WarehouseCatalog(severity));
       b.RegisterFlow<WarehouseCatalog>(
         "main",
         c =>
@@ -133,10 +143,29 @@ public class ResourceCheckFlowTests
 
     public IBinding<string> WithValues(IReadOnlyDictionary<string, string> values) => this;
 
-    public IReadOnlyList<ResourceCheck> ResourceChecks => WarehouseChecks;
+    public IReadOnlyList<ResourceCheck> ResourceChecks => WarehouseChecks(CheckSeverity.Error);
 
     public IStorageAdapter<string> CreateAdapter(BindingContext context) =>
       new MemoryStorageAdapter<string>();
+  }
+
+  [Test]
+  public async Task FailedWarnResourceCheck_IsLogged_AndSkipsNothing()
+  {
+    var capture = new CapturingLoggerProvider();
+    await using var sp = Host(new Warehouse { Reachable = false }, CheckSeverity.Warn, capture);
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("main", Deep);
+
+    Assert.That(result.IsSuccess, Is.True);
+    Assert.That(
+      result.CheckReports.SelectMany(r => r.Results).Select(r => r.Outcome),
+      Is.All.EqualTo(CheckOutcome.Passed)
+    );
+    Assert.That(
+      capture.Entries.Where(e => e.Level == LogLevel.Warning).Select(e => e.Message),
+      Has.Some.Contains("Warehouse: warehouse should be reachable")
+    );
   }
 
   [Test]
@@ -181,7 +210,11 @@ public class ResourceCheckFlowTests
   }
 
   /// <summary>An in-memory binding that declares it reads through <see cref="Warehouse"/>.</summary>
-  private sealed record WarehouseBinding<T>(T Value, bool ContributesChecks = true) : IBinding<T>
+  private sealed record WarehouseBinding<T>(
+    T Value,
+    CheckSeverity Severity,
+    bool ContributesChecks = true
+  ) : IBinding<T>
     where T : notnull
   {
     public string Format => "warehouse";
@@ -193,7 +226,8 @@ public class ResourceCheckFlowTests
     public IReadOnlyList<ServiceDependency> ServiceDependencies =>
       [ServiceDependency.Of<Warehouse>()];
 
-    public IReadOnlyList<ResourceCheck> ResourceChecks => ContributesChecks ? WarehouseChecks : [];
+    public IReadOnlyList<ResourceCheck> ResourceChecks =>
+      ContributesChecks ? WarehouseChecks(Severity) : [];
 
     public IStorageAdapter<T> CreateAdapter(BindingContext context)
     {

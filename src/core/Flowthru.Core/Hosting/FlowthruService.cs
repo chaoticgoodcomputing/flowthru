@@ -613,13 +613,13 @@ public sealed class FlowthruService : IFlowthruService
           ResourceReports = resourceReports,
         };
         // Resource checks print under the resource's name, ahead of the
-        // items whose chains they head.
+        // items whose chains they head. No item logs their Warn failures,
+        // so they're printed here too.
         LogCheckReports(
-          [
-            .. resourceReports.Select(r => new ItemReport(r.Resource.DisplayName, r.Results)),
-            .. checkReports,
-          ]
+          resourceReports.Select(r => new ItemReport(r.Resource.DisplayName, r.Results)).ToList(),
+          logWarnings: true
         );
+        LogCheckReports(checkReports, logWarnings: false);
       }
       var preFlightOutcome = preFlightResult switch
       {
@@ -860,10 +860,11 @@ public sealed class FlowthruService : IFlowthruService
   /// Print every pre-flight check the way the run reports any check: a failed
   /// <see cref="CheckSeverity.Error"/> check as <c>✗</c>, a skipped one as
   /// <c>–</c> with the prerequisite that failed, a passing one at debug level.
-  /// Failed <see cref="CheckSeverity.Warn"/> checks are logged by the item
-  /// itself; <see cref="CheckSeverity.Info"/> failures are never surfaced.
+  /// A failed <see cref="CheckSeverity.Warn"/> check prints as <c>⚠</c> when
+  /// <paramref name="logWarnings"/> is set (an item logs its own); a failed
+  /// <see cref="CheckSeverity.Info"/> check is never surfaced.
   /// </summary>
-  private void LogCheckReports(IReadOnlyList<ItemReport> reports)
+  private void LogCheckReports(IReadOnlyList<ItemReport> reports, bool logWarnings)
   {
     foreach (var report in reports)
     {
@@ -881,6 +882,10 @@ public sealed class FlowthruService : IFlowthruService
           case CheckOutcome.Failed when result.Severity == CheckSeverity.Error:
             _logger.LogWarning(
               "  ✗ {Item}: {Check} ({Detail})", report.ItemLabel, result.Label, result.Detail);
+            break;
+          case CheckOutcome.Failed when result.Severity == CheckSeverity.Warn && logWarnings:
+            _logger.LogWarning(
+              "  ⚠ {Item}: {Check} ({Detail})", report.ItemLabel, result.Label, result.Detail);
             break;
           case CheckOutcome.Failed:
             break;
