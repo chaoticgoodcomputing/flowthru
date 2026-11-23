@@ -1,11 +1,8 @@
 using Flowthru.Data.Catalog;
 using SpaceflightsHybridCatalog.Data._03_Primary.Schemas;
-
 using static SpaceflightsHybridCatalog.Data.Deployment;
 
 namespace SpaceflightsHybridCatalog.Data;
-
-// PROTOTYPE — does not compile. See /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
 
 /// <summary>
 /// Primary layer: Parquet in Development, a SQLite table in Staging and
@@ -14,13 +11,22 @@ namespace SpaceflightsHybridCatalog.Data;
 public partial class Catalog
 {
   public IItem<IEnumerable<ModelInputTableSchema>> ModelInputTable =>
-    Declare(Item.Of<IEnumerable<ModelInputTableSchema>>("ModelInputTable")
-      .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty")
-      .Check(condition: r => r.DuplicateValues(m => m.ShuttleId).MustBe(0), label: "shuttle ids should be unique")
-      .Bind((env, b) => env switch
-      {
-        Development => b.Parquet().AtPath("_03_Primary/Datasets/model_input_table.parquet"),
-        Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreTable()
-          .WithQuery(q => q.OrderBy(r => r.ShuttleId)),
-      }));
+    Declare(
+      Item.Of<IEnumerable<ModelInputTableSchema>>("ModelInputTable")
+        .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty")
+        .Check(
+          condition: r => r.DuplicateValues(m => m.ShuttleId).MustBe(0),
+          label: "shuttle ids should be unique"
+        )
+        .Bind(
+          (env, b) =>
+            env switch
+            {
+              Development => b.Parquet().AtPath("_03_Primary/Datasets/model_input_table.parquet"),
+              Staging or Production => b.Using<SpaceflightsDbContext>()
+                .EFCoreTable()
+                .WithQuery(q => q.OrderBy(r => r.ShuttleId)),
+            }
+        )
+    );
 }

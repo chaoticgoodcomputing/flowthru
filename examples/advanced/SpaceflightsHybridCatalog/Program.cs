@@ -47,13 +47,9 @@ public class Program
     return services.BuildServiceProvider();
   }
 
-  private static void ConfigureServices(
-    IServiceCollection services,
-    string basePath,
-    string[] args
-  )
+  private static void ConfigureServices(IServiceCollection services, string basePath, string[] args)
   {
-    // PROTOTYPE: --env, then DOTNET_ENVIRONMENT, then ASPNETCORE_ENVIRONMENT,
+    // --env, then DOTNET_ENVIRONMENT, then ASPNETCORE_ENVIRONMENT,
     // then "Development". Resolved once here because the appsettings file
     // and the catalog's environment must agree.
     var environment = FlowthruEnvironment.Resolve(args);
@@ -89,37 +85,45 @@ public class Program
 
     // Ensure the SQLite schema exists before pre-flight hooks run, for
     // environments that have a database. A real deployment would use EFCore
-    // migrations instead. PROTOTYPE: this still keys off a connection string
-    // being present; see open question 10 (profile/environment lifecycle).
+    // migrations instead. This keys off a connection string being present.
     if (configuration.GetConnectionString("Spaceflights") is { } connectionString)
     {
       Directory.CreateDirectory(dataPath);
-      var optionsBuilder = new DbContextOptionsBuilder<SpaceflightsDbContext>()
-        .UseSqlite(connectionString);
+      var optionsBuilder = new DbContextOptionsBuilder<SpaceflightsDbContext>().UseSqlite(
+        connectionString
+      );
       using var ctx = new SpaceflightsDbContext(optionsBuilder.Options);
       ctx.Database.EnsureCreated();
     }
 
     services.AddFlowthru(flowthru =>
     {
-      // UseConfiguration registers the IConfiguration that FromConfiguration()
-      // bindings and Flowthru:Catalog:<Label>:* overrides resolve against.
+      // UseConfiguration registers the IConfiguration that the options items
+      // and Flowthru:Catalog:<Label>:* overrides resolve against.
       flowthru.UseConfiguration(configuration);
 
       // Relative AtPath(...) values resolve against this root.
       flowthru.UseDataRoot(dataPath);
 
-      // ── Environment selection (PROTOTYPE) ───────────────────────────────
+      // ── Environment selection ───────────────────────────────────────────
       // One Catalog. Each item's .Bind(...) covers every Deployment case;
       // SelectEnvironment picks the case whose type name matches. A name that
-      // matches no case (e.g. "Prod") fails hermetic pre-flight and lists the
-      // valid names.
+      // matches no case (e.g. "Prod") fails when the catalog is resolved and
+      // lists the valid names.
       flowthru.RegisterCatalog<Catalog>().SelectEnvironment(environment);
 
-      // No `if (isProduction) VerifyEFCore…()` block. Connection reachability
-      // and EF model shape become built-in checks that EFCore bindings
-      // contribute (exists / schema-conforms / target-reachable). They run
-      // exactly when the selected environment binds an item to EFCore.
+      // The goal is no `if (hasDatabase) VerifyEFCore…()` block: connection
+      // reachability and EF model shape become built-in checks that EFCore
+      // bindings contribute, run exactly when the selected environment binds
+      // an item to EFCore. EFCore bindings don't contribute them yet, so the
+      // environments with a database verify explicitly meanwhile.
+#if !FLOWTHRU_PROTOTYPE_ILLUSTRATION
+      if (configuration.GetConnectionString("Spaceflights") is not null)
+      {
+        flowthru.VerifyEFCoreConnection<SpaceflightsDbContext>();
+        flowthru.VerifyEFCoreConfiguration<SpaceflightsDbContext>();
+      }
+#endif
 
       flowthru
         .RegisterFlow<Catalog>("DataProcessing", DataProcessingFlow.Create)
@@ -136,8 +140,7 @@ public class Program
       flowthru.ConfigureMetadata(meta =>
       {
         var metadataPath = Path.Combine(basePath, "Metadata");
-        meta
-          .AddJsonMetadata(opt => opt.WithOutputDirectory(metadataPath))
+        meta.AddJsonMetadata(opt => opt.WithOutputDirectory(metadataPath))
           .AddMermaidMetadata(opt => opt.WithOutputDirectory(metadataPath));
       });
     });
