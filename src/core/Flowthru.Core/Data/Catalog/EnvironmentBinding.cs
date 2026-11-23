@@ -54,7 +54,13 @@ public static class EnvironmentBindingExtensions
   {
     ArgumentNullException.ThrowIfNull(item);
     ArgumentNullException.ThrowIfNull(bind);
-    return new ItemAnchor<T, TEnv>(item.Label, binding: null, environmentBinding: bind);
+    // Carry the checks forward, or a check declared before .Bind is dropped.
+    return new ItemAnchor<T, TEnv>(
+      item.Label,
+      binding: null,
+      environmentBinding: bind,
+      checks: item.Checks
+    );
   }
 }
 

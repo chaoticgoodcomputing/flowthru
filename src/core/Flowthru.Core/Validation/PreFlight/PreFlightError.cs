@@ -150,6 +150,21 @@ public abstract record PreFlightError
   }
 
   /// <summary>
+  /// A check declared on an input item failed with
+  /// <c>CheckSeverity.Error</c> (ADR 0012). Reads as a sentence:
+  /// <c>Companies: ids should be unique (2 of 10 rows fail)</c>.
+  /// </summary>
+  /// <param name="ItemId">The item's catalog label.</param>
+  /// <param name="CheckId">The check's id.</param>
+  /// <param name="CheckLabel">The check's "should" label.</param>
+  /// <param name="Detail">A short account of what failed.</param>
+  public sealed record CheckFailed(string ItemId, string CheckId, string CheckLabel, string Detail)
+    : PreFlightError
+  {
+    public override string Message => $"{ItemId}: {CheckLabel} ({Detail})";
+  }
+
+  /// <summary>
   /// An extension-defined pre-flight failure. The wrapped
   /// <see cref="IExtensionPreFlightError"/> carries the extension's
   /// rendering data; Core's classifier and formatter dispatch to it

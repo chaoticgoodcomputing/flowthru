@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Diagnostics;
 using Flowthru.Flow;
@@ -217,13 +218,46 @@ public static class PreFlightPipeline
           _ => input.InspectShallow(),
         };
         var inspectResult = await inspectIO.Run(ct).ConfigureAwait(false);
-        return inspectResult switch
+        var inspected = inspectResult switch
         {
           EffResult<ValidationResult>.Success ok =>
             ToValidated(ok.Value, input.Label),
           EffResult<ValidationResult>.Failure failure =>
             Validated<PreFlightError, FlowUnit>.Fail(
               new PreFlightError.InspectionFailed(input.Label, failure.Error.Message)
+            ),
+          _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
+        };
+
+        // Declared checks (ADR 0012) read every row, so they run at deep
+        // pre-flight, and only once the data inspected clean: a check over
+        // rows that don't load would only repeat the inspection failure.
+        // Ticket 14 replaces this fixed timing with per-check timings.
+        if (effectiveLevel == InspectionLevel.Deep
+            && inspected is Validated<PreFlightError, FlowUnit>.Valid
+            && input is ICheckedItem { HasChecks: true } checkedItem)
+        {
+          return await RunChecks(checkedItem).ConfigureAwait(false);
+        }
+        return inspected;
+      }
+
+      async Task<Validated<PreFlightError, FlowUnit>> RunChecks(ICheckedItem item)
+      {
+        var result = await item.RunChecks().Run(ct).ConfigureAwait(false);
+        return result switch
+        {
+          EffResult<ItemReport>.Success ok => ok.Value.Errors.Count == 0
+            ? Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default)
+            : new Validated<PreFlightError, FlowUnit>.Invalid(
+              ok.Value.Errors
+                .Select(e => (PreFlightError)new PreFlightError.CheckFailed(
+                  item.Label, e.Id, e.Label, e.Detail ?? ""))
+                .ToList()
+            ),
+          EffResult<ItemReport>.Failure failure =>
+            Validated<PreFlightError, FlowUnit>.Fail(
+              new PreFlightError.InspectionFailed(item.Label, failure.Error.Message)
             ),
           _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
         };

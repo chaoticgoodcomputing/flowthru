@@ -1,4 +1,8 @@
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
+using Flowthru.Validation.Runtime;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Flowthru.Data.Catalog;
 
@@ -10,14 +14,24 @@ namespace Flowthru.Data.Catalog;
 /// directly.
 /// </summary>
 /// <typeparam name="T">The data type stored at this item.</typeparam>
-public sealed class Item<T> : IItem<T>
+public sealed class Item<T> : IItem<T>, ICheckedItem
 {
   private readonly IStorageAdapter<T> _storage;
+  private readonly ILogger _logger;
 
   public Item(string label, IStorageAdapter<T> storage)
+    : this(label, storage, ItemChecks<T>.Empty, logger: null) { }
+
+  /// <summary>
+  /// An item that evaluates <paramref name="checks"/> before every save and,
+  /// through <see cref="ICheckedItem.RunChecks"/>, at pre-flight.
+  /// </summary>
+  internal Item(string label, IStorageAdapter<T> storage, ItemChecks<T> checks, ILogger? logger)
   {
     Label = label ?? throw new ArgumentNullException(nameof(label));
     _storage = storage ?? throw new ArgumentNullException(nameof(storage));
+    Checks = checks ?? throw new ArgumentNullException(nameof(checks));
+    _logger = logger ?? NullLogger.Instance;
   }
 
   /// <inheritdoc/>
@@ -29,11 +43,72 @@ public sealed class Item<T> : IItem<T>
   /// <summary>The underlying storage adapter (exposed for advanced consumers).</summary>
   public IStorageAdapter<T> Storage => _storage;
 
+  /// <summary>The checks declared on this item (ADR 0012).</summary>
+  public ItemChecks<T> Checks { get; }
+
+  /// <inheritdoc/>
+  public bool HasChecks => Checks.Count > 0;
+
   /// <inheritdoc/>
   public FlowIO<T> Load() => _storage.Load();
 
   /// <inheritdoc/>
-  public FlowIO<FlowUnit> Save(T data) => _storage.Save(data);
+  /// <remarks>
+  /// When the item declares checks, they run first against the value being
+  /// written. A failed <see cref="CheckSeverity.Error"/> check fails the save
+  /// with <see cref="RuntimeError.CheckFailed"/> and nothing is written.
+  /// Otherwise the checked snapshot is written, so a lazy sequence is
+  /// enumerated once.
+  /// </remarks>
+  public FlowIO<FlowUnit> Save(T data)
+  {
+    if (!HasChecks)
+      return _storage.Save(data);
+    return FlowIO
+      .Lift(
+        () =>
+        {
+          var report = Checks.Evaluate(Label, data, out var evaluated);
+          return (Report: report, Evaluated: evaluated);
+        },
+        source: $"Item[{Label}].Checks"
+      )
+      .Bind(checkedValue =>
+      {
+        LogWarnings(checkedValue.Report);
+        return checkedValue.Report.Errors.FirstOrDefault() is { } error
+          ? FlowIO.Fail<FlowUnit>(
+            new RuntimeError.CheckFailed(Label, error.Id, error.Label, error.Detail ?? "")
+          )
+          : _storage.Save(checkedValue.Evaluated);
+      });
+  }
+
+  /// <inheritdoc/>
+  public FlowIO<ItemReport> RunChecks() =>
+    _storage
+      .Load()
+      .Bind(value =>
+        FlowIO.Lift(() => Checks.Evaluate(Label, value), source: $"Item[{Label}].Checks")
+      )
+      .Map(report =>
+      {
+        LogWarnings(report);
+        return report;
+      });
+
+  private void LogWarnings(ItemReport report)
+  {
+    foreach (var warning in report.Warnings)
+    {
+      _logger.LogWarning(
+        "  ⚠ {Item}: {Check} ({Detail})",
+        report.ItemLabel,
+        warning.Label,
+        warning.Detail
+      );
+    }
+  }
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() => _storage.Exists();
