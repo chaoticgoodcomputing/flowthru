@@ -50,14 +50,18 @@ public class SampleBuilder
     var adapter = fixture
       .CreateBinding<IEnumerable<TRow>>()
       .CreateAdapter(BindingContext.Empty.ForItem(fixture.Path));
-    return adapter.Load().Run().GetAwaiter().GetResult() switch
-    {
-      EffResult<IEnumerable<TRow>>.Success ok => new SampleRows<TRow>(ok.Value),
-      EffResult<IEnumerable<TRow>>.Failure failure => throw new InvalidOperationException(
-        $"Fixture \"{fixture.ResolvedPath}\" can't be read: {failure.Error.Message}"
-      ),
-      _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
-    };
+    return adapter
+      .Load()
+      .Run()
+      .GetAwaiter()
+      .GetResult()
+      .Match(
+        rows => new SampleRows<TRow>(rows),
+        error =>
+          throw new InvalidOperationException(
+            $"Fixture \"{fixture.ResolvedPath}\" can't be read: {error.Message}"
+          )
+      );
   }
 
   /// <summary>

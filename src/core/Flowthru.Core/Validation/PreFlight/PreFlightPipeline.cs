@@ -96,16 +96,17 @@ public static class PreFlightPipeline
     IServiceProvider? services = null
   ) =>
     RunWithReport(
-      flow,
-      hooks,
-      serviceProbes,
-      serviceRefDispatchers,
-      inspectionLevel,
-      maxDegreeOfParallelism,
-      scope,
-      serviceProviderIsService,
-      services
-    ).Map(report => report.Outcome);
+        flow,
+        hooks,
+        serviceProbes,
+        serviceRefDispatchers,
+        inspectionLevel,
+        maxDegreeOfParallelism,
+        scope,
+        serviceProviderIsService,
+        services
+      )
+      .Map(report => report.Outcome);
 
   /// <summary>
   /// <see cref="Run"/>, also returning the check report of every input item
@@ -124,7 +125,8 @@ public static class PreFlightPipeline
     IServiceProvider? services = null
   )
   {
-    if (flow is null) throw new ArgumentNullException(nameof(flow));
+    if (flow is null)
+      throw new ArgumentNullException(nameof(flow));
     if (maxDegreeOfParallelism < 1)
     {
       throw new ArgumentOutOfRangeException(
@@ -165,19 +167,24 @@ public static class PreFlightPipeline
               ServiceDependency.CacheNeutral cn => cn.ServiceType,
               _ => null,
             };
-            if (serviceType is null) continue;
-            if (!seenServiceTypes.Add(serviceType)) continue;
-            if (serviceProviderIsService.IsService(serviceType)) continue;
+            if (serviceType is null)
+              continue;
+            if (!seenServiceTypes.Add(serviceType))
+              continue;
+            if (serviceProviderIsService.IsService(serviceType))
+              continue;
 
-            aggregated.Add(Validated<PreFlightError, FlowUnit>.Fail(
-              new PreFlightError.RegistrationCheckFailed(
-                HookId: $"service-dep:{serviceType.FullName ?? serviceType.Name}",
-                CheckMessage: $"C# service dependency '{serviceType.Name}' "
-                  + $"(referenced by step '{step.Label}') is not registered in DI.",
-                Details: $"Register {serviceType.FullName ?? serviceType.Name} on the "
-                  + "host's service collection before AddFlowthru, or remove the dependency."
+            aggregated.Add(
+              Validated<PreFlightError, FlowUnit>.Fail(
+                new PreFlightError.RegistrationCheckFailed(
+                  HookId: $"service-dep:{serviceType.FullName ?? serviceType.Name}",
+                  CheckMessage: $"C# service dependency '{serviceType.Name}' "
+                    + $"(referenced by step '{step.Label}') is not registered in DI.",
+                  Details: $"Register {serviceType.FullName ?? serviceType.Name} on the "
+                    + "host's service collection before AddFlowthru, or remove the dependency."
+                )
               )
-            ));
+            );
           }
         }
       }
@@ -194,7 +201,8 @@ public static class PreFlightPipeline
       {
         foreach (var output in step.Outputs)
         {
-          if (output is not IBulkTransferEndpoint endpoint) continue;
+          if (output is not IBulkTransferEndpoint endpoint)
+            continue;
           aggregated.Add(endpoint.Negotiation.Map(_ => FlowUnit.Default));
         }
       }
@@ -225,8 +233,10 @@ public static class PreFlightPipeline
         {
           foreach (var input in step.Inputs)
           {
-            if (producedItemLabels.Contains(input.Label)) continue;
-            if (!seenInputLabels.Add(input.Label)) continue;
+            if (producedItemLabels.Contains(input.Label))
+              continue;
+            if (!seenInputLabels.Add(input.Label))
+              continue;
             externalInputs.Add(input);
           }
         }
@@ -240,38 +250,45 @@ public static class PreFlightPipeline
       // dependent item's checks.
       var resourceReports = new List<ResourceReport>();
       var blockedBy = new Dictionary<string, CheckResult>(StringComparer.Ordinal);
-      var resourceTiers = inspectionLevel == InspectionLevel.Deep
-        ? CheckTimings.PreFlight
-        : CheckAt.PreFlightSample;
+      var resourceTiers =
+        inspectionLevel == InspectionLevel.Deep ? CheckTimings.PreFlight : CheckAt.PreFlightSample;
       if (scope == PreFlightScope.Full)
       {
         // Deduplicate on the bindings' ServiceDependencies: descriptions over
         // the same service report equal values, so every item bound through
         // a resource is affected by its checks, whichever binding
         // contributed them.
-        var contributed = new Dictionary<(ServiceDependency, string), (ResourceCheck Check, List<string> Items)>();
+        var contributed =
+          new Dictionary<(ServiceDependency, string), (ResourceCheck Check, List<string> Items)>();
         var boundThrough = new Dictionary<ServiceDependency, List<string>>();
         var allItems = flow.Steps.SelectMany(s => s.Inputs.Concat(s.Outputs)).ToList();
         foreach (var item in allItems)
         {
-          if (item is not IHasResourceChecks bound) continue;
+          if (item is not IHasResourceChecks bound)
+            continue;
           foreach (var dependency in bound.BindingDependencies)
           {
             if (!boundThrough.TryGetValue(dependency, out var labels))
               boundThrough.Add(dependency, labels = new List<string>());
-            if (!labels.Contains(item.Label)) labels.Add(item.Label);
+            if (!labels.Contains(item.Label))
+              labels.Add(item.Label);
           }
         }
         foreach (var item in allItems)
         {
-          if (item is not IHasResourceChecks bound) continue;
+          if (item is not IHasResourceChecks bound)
+            continue;
           foreach (var check in bound.ResourceChecks)
           {
             // A resource check runs at the pre-flight tiers this depth
             // selects (ADR 0013); one pinned elsewhere waits for its tier
             // or for `flowthru check`.
-            if ((check.ResolvedAt & resourceTiers) == 0) continue;
-            contributed.TryAdd((check.Resource, check.Label), (check, boundThrough[check.Resource]));
+            if ((check.ResolvedAt & resourceTiers) == 0)
+              continue;
+            contributed.TryAdd(
+              (check.Resource, check.Label),
+              (check, boundThrough[check.Resource])
+            );
           }
         }
 
@@ -284,16 +301,20 @@ public static class PreFlightPipeline
             var result = await check.Evaluate(services, ct).ConfigureAwait(false);
             results.Add(result);
             affected.AddRange(items.Where(i => !affected.Contains(i)));
-            if (!Prerequisites.Blocks(result)) continue;
-            foreach (var item in items) blockedBy.TryAdd(item, result);
-            aggregated.Add(Validated<PreFlightError, FlowUnit>.Fail(
-              new PreFlightError.CheckFailed(
-                check.Resource.DisplayName,
-                result.Id,
-                result.Label,
-                $"{result.Detail}; affects {items.Count} item(s): {string.Join(", ", items)}"
+            if (!Prerequisites.Blocks(result))
+              continue;
+            foreach (var item in items)
+              blockedBy.TryAdd(item, result);
+            aggregated.Add(
+              Validated<PreFlightError, FlowUnit>.Fail(
+                new PreFlightError.CheckFailed(
+                  check.Resource.DisplayName,
+                  result.Id,
+                  result.Label,
+                  $"{result.Detail}; affects {items.Count} item(s): {string.Join(", ", items)}"
+                )
               )
-            ));
+            );
           }
           resourceReports.Add(new ResourceReport(byResource.Key, results, affected));
         }
@@ -349,12 +370,14 @@ public static class PreFlightPipeline
           );
         }
 
-        var runResult = await BuiltinCheckRuns.Of(input, effectiveLevel).Run(ct).ConfigureAwait(false);
+        var runResult = await BuiltinCheckRuns
+          .Of(input, effectiveLevel)
+          .Run(ct)
+          .ConfigureAwait(false);
         var run = runResult switch
         {
           EffResult<BuiltinCheckRun>.Success ok => ok.Value,
           EffResult<BuiltinCheckRun>.Failure failure => null,
-          _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
         };
         if (run is null)
         {
@@ -379,7 +402,10 @@ public static class PreFlightPipeline
         // the built-in checks passed.
         if (tiers == CheckAt.Auto || checkedItem is null || !checkedItem.HasChecksAt(tiers))
         {
-          return (ToValidated(inspection, input.Label, effectiveLevel, failed), new ItemReport(input.Label, builtins));
+          return (
+            ToValidated(inspection, input.Label, effectiveLevel, failed),
+            new ItemReport(input.Label, builtins)
+          );
         }
         if (failed is not null)
         {
@@ -411,9 +437,10 @@ public static class PreFlightPipeline
             ok.Value.Errors.Count == 0
               ? Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default)
               : new Validated<PreFlightError, FlowUnit>.Invalid(
-                ok.Value.Errors
-                  .Select(e => (PreFlightError)new PreFlightError.CheckFailed(
-                    item.Label, e.Id, e.Label, e.Detail ?? ""))
+                ok.Value.Errors.Select(e =>
+                    (PreFlightError)
+                      new PreFlightError.CheckFailed(item.Label, e.Id, e.Label, e.Detail ?? "")
+                  )
                   .ToList()
               ),
             ok.Value
@@ -424,7 +451,6 @@ public static class PreFlightPipeline
             ),
             null
           ),
-          _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
         };
       }
 
@@ -441,11 +467,20 @@ public static class PreFlightPipeline
         {
           foreach (var input in step.Inputs)
           {
-            if (producedItemLabels.Contains(input.Label)) continue;
-            if (input.StorageKind != CheckTimings.ConfigurationStorageKind) continue;
-            if (input is not ICheckedItem configuration || !configuration.HasChecksAt(CheckTimings.PreFlight)) continue;
-            if (!seenConfiguration.Add(input.Label)) continue;
-            perInput.Add(await RunChecks(configuration, CheckTimings.PreFlight, null).ConfigureAwait(false));
+            if (producedItemLabels.Contains(input.Label))
+              continue;
+            if (input.StorageKind != CheckTimings.ConfigurationStorageKind)
+              continue;
+            if (
+              input is not ICheckedItem configuration
+              || !configuration.HasChecksAt(CheckTimings.PreFlight)
+            )
+              continue;
+            if (!seenConfiguration.Add(input.Label))
+              continue;
+            perInput.Add(
+              await RunChecks(configuration, CheckTimings.PreFlight, null).ConfigureAwait(false)
+            );
           }
         }
       }
@@ -471,18 +506,23 @@ public static class PreFlightPipeline
         foreach (var input in externalInputs)
         {
           var captured = input;
-          tasks.Add(Task.Run(async () =>
-          {
-            await gate.WaitAsync(ct).ConfigureAwait(false);
-            try
-            {
-              return await InspectOne(captured).ConfigureAwait(false);
-            }
-            finally
-            {
-              gate.Release();
-            }
-          }, ct));
+          tasks.Add(
+            Task.Run(
+              async () =>
+              {
+                await gate.WaitAsync(ct).ConfigureAwait(false);
+                try
+                {
+                  return await InspectOne(captured).ConfigureAwait(false);
+                }
+                finally
+                {
+                  gate.Release();
+                }
+              },
+              ct
+            )
+          );
         }
         perInput.AddRange(await Task.WhenAll(tasks).ConfigureAwait(false));
       }
@@ -501,21 +541,30 @@ public static class PreFlightPipeline
         var seenOutputs = new HashSet<string>(StringComparer.Ordinal);
         foreach (var output in flow.Steps.SelectMany(s => s.Outputs))
         {
-          if (!seenOutputs.Add(output.Label)) continue;
-          if (output is not IHasBuiltinChecks) continue;
-          if (output is not IHasBindingTraits { BindingTraits.InMemory: false }) continue;
-          if (output.MaxInspectionLevel == InspectionLevel.None) continue;
-          if (blockedBy.ContainsKey(output.Label)) continue;
+          if (!seenOutputs.Add(output.Label))
+            continue;
+          if (output is not IHasBuiltinChecks)
+            continue;
+          if (output is not IHasBindingTraits { BindingTraits.InMemory: false })
+            continue;
+          if (output.MaxInspectionLevel == InspectionLevel.None)
+            continue;
+          if (blockedBy.ContainsKey(output.Label))
+            continue;
 
           var (outcome, report) = await ProbeWriteTarget(output).ConfigureAwait(false);
           aggregated.Add(outcome);
-          if (report is not null) itemReports.Add(report);
+          if (report is not null)
+            itemReports.Add(report);
         }
       }
 
       async Task<(Validated<PreFlightError, FlowUnit>, ItemReport?)> ProbeWriteTarget(IItem output)
       {
-        var result = await BuiltinCheckRuns.Of(output, InspectionLevel.Target).Run(ct).ConfigureAwait(false);
+        var result = await BuiltinCheckRuns
+          .Of(output, InspectionLevel.Target)
+          .Run(ct)
+          .ConfigureAwait(false);
         if (result is EffResult<BuiltinCheckRun>.Failure failure)
         {
           return (
@@ -548,22 +597,22 @@ public static class PreFlightPipeline
       {
         foreach (var hook in hooks)
         {
-          if (scope != PreFlightScope.Full
-              && hook.MinimumDepth > Flow.ValidationDepth.Hermetic)
+          if (scope != PreFlightScope.Full && hook.MinimumDepth > Flow.ValidationDepth.Hermetic)
           {
             continue;
           }
 
           var result = await hook.Validate(flow).Run(ct).ConfigureAwait(false);
-          aggregated.Add(result switch
-          {
-            EffResult<Validated<PreFlightError, FlowUnit>>.Success ok => ok.Value,
-            EffResult<Validated<PreFlightError, FlowUnit>>.Failure failure =>
-              Validated<PreFlightError, FlowUnit>.Fail(
-                new PreFlightError.InspectionFailed(hook.HookId, failure.Error.Message)
-              ),
-            _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
-          });
+          aggregated.Add(
+            result switch
+            {
+              EffResult<Validated<PreFlightError, FlowUnit>>.Success ok => ok.Value,
+              EffResult<Validated<PreFlightError, FlowUnit>>.Failure failure => Validated<
+                PreFlightError,
+                FlowUnit
+              >.Fail(new PreFlightError.InspectionFailed(hook.HookId, failure.Error.Message)),
+            }
+          );
         }
       }
 
@@ -574,15 +623,16 @@ public static class PreFlightPipeline
         foreach (var probe in serviceProbes)
         {
           var result = await probe.Run(ct).ConfigureAwait(false);
-          aggregated.Add(result switch
-          {
-            EffResult<Validated<PreFlightError, FlowUnit>>.Success ok => ok.Value,
-            EffResult<Validated<PreFlightError, FlowUnit>>.Failure failure =>
-              Validated<PreFlightError, FlowUnit>.Fail(
-                new PreFlightError.InspectionFailed("service-probe", failure.Error.Message)
-              ),
-            _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
-          });
+          aggregated.Add(
+            result switch
+            {
+              EffResult<Validated<PreFlightError, FlowUnit>>.Success ok => ok.Value,
+              EffResult<Validated<PreFlightError, FlowUnit>>.Failure failure => Validated<
+                PreFlightError,
+                FlowUnit
+              >.Fail(new PreFlightError.InspectionFailed("service-probe", failure.Error.Message)),
+            }
+          );
         }
       }
 
@@ -617,41 +667,49 @@ public static class PreFlightPipeline
         {
           foreach (var dependency in step.ServiceDependencies)
           {
-            if (dependency is not ServiceDependency.External external) continue;
-            if (!seenServiceDependencyIds.Add(external.Cause.DagId)) continue;
+            if (dependency is not ServiceDependency.External external)
+              continue;
+            if (!seenServiceDependencyIds.Add(external.Cause.DagId))
+              continue;
 
             // Presence check (hermetic — pure dictionary lookup, no I/O):
             // a referenced category with no registered dispatcher is a
             // wiring error surfaced at every scope.
             if (!dispatchersByCategory.TryGetValue(external.Cause.Category, out var dispatcher))
             {
-              aggregated.Add(Validated<PreFlightError, FlowUnit>.Fail(
-                new PreFlightError.RegistrationCheckFailed(
-                  HookId: $"service-ref-dispatch:{external.Cause.Category}",
-                  CheckMessage: $"No IServiceDependencyDispatcher registered for category "
-                    + $"'{external.Cause.Category}' (referenced by service ref "
-                    + $"'{external.Cause.DagId}' on step '{step.Label}').",
-                  Details: "Extensions that introduce a ServiceDependency.External category must also "
-                    + "register an IServiceDependencyDispatcher with that Category via DI."
+              aggregated.Add(
+                Validated<PreFlightError, FlowUnit>.Fail(
+                  new PreFlightError.RegistrationCheckFailed(
+                    HookId: $"service-ref-dispatch:{external.Cause.Category}",
+                    CheckMessage: $"No IServiceDependencyDispatcher registered for category "
+                      + $"'{external.Cause.Category}' (referenced by service ref "
+                      + $"'{external.Cause.DagId}' on step '{step.Label}').",
+                    Details: "Extensions that introduce a ServiceDependency.External category must also "
+                      + "register an IServiceDependencyDispatcher with that Category via DI."
+                  )
                 )
-              ));
+              );
               continue;
             }
 
             // Inspect probe (Full scope only — the dispatcher reaches the
             // live resource, e.g. probing the Python interpreter).
-            if (scope != PreFlightScope.Full) continue;
+            if (scope != PreFlightScope.Full)
+              continue;
 
             var result = await dispatcher.Inspect(external.Cause).Run(ct).ConfigureAwait(false);
-            aggregated.Add(result switch
-            {
-              EffResult<Validated<PreFlightError, FlowUnit>>.Success ok => ok.Value,
-              EffResult<Validated<PreFlightError, FlowUnit>>.Failure failure =>
-                Validated<PreFlightError, FlowUnit>.Fail(
+            aggregated.Add(
+              result switch
+              {
+                EffResult<Validated<PreFlightError, FlowUnit>>.Success ok => ok.Value,
+                EffResult<Validated<PreFlightError, FlowUnit>>.Failure failure => Validated<
+                  PreFlightError,
+                  FlowUnit
+                >.Fail(
                   new PreFlightError.InspectionFailed(external.Cause.DagId, failure.Error.Message)
                 ),
-              _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
-            });
+              }
+            );
           }
         }
       }
@@ -660,7 +718,10 @@ public static class PreFlightPipeline
       if (combined is Validated<PreFlightError, FlowUnit>.Invalid invalid)
       {
         activity?.SetTag(FlowthruActivitySource.TagPreFlightErrorCount, invalid.Errors.Count);
-        activity?.SetStatus(ActivityStatusCode.Error, $"{invalid.Errors.Count} pre-flight error(s)");
+        activity?.SetStatus(
+          ActivityStatusCode.Error,
+          $"{invalid.Errors.Count} pre-flight error(s)"
+        );
       }
       else
       {
@@ -689,18 +750,23 @@ public static class PreFlightPipeline
     CheckResult? failed
   )
   {
-    if (failed is null) return Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default);
-    var errors = result.Errors
-      .Where(e => BuiltinChecks.Classify(e.ErrorType, level) == failed.Label)
-      .Select<ValidationError, PreFlightError>(e => e.ErrorType switch
-    {
-      ValidationErrorType.NotFound =>
-        new PreFlightError.MissingInput(itemLabel, e.Message),
-      ValidationErrorType.SchemaMismatch =>
-        new PreFlightError.SchemaDrift(itemLabel, "expected schema", e.Message),
-      _ => new PreFlightError.InspectionFailed(itemLabel, e.Message),
-    }).ToList();
+    if (failed is null)
+      return Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default);
+    var errors = result
+      .Errors.Where(e => BuiltinChecks.Classify(e.ErrorType, level) == failed.Label)
+      .Select<ValidationError, PreFlightError>(e =>
+        e.ErrorType switch
+        {
+          ValidationErrorType.NotFound => new PreFlightError.MissingInput(itemLabel, e.Message),
+          ValidationErrorType.SchemaMismatch => new PreFlightError.SchemaDrift(
+            itemLabel,
+            "expected schema",
+            e.Message
+          ),
+          _ => new PreFlightError.InspectionFailed(itemLabel, e.Message),
+        }
+      )
+      .ToList();
     return new Validated<PreFlightError, FlowUnit>.Invalid(errors);
   }
 }
-

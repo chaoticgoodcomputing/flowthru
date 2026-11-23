@@ -58,7 +58,6 @@ public static class StepInputs
             )
           ),
           EffResult<(T Value, ItemReport Report)>.Success ok => FlowIO.Pure(ok.Value.Value),
-          _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
         }
       );
   }
