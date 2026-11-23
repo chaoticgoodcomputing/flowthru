@@ -77,6 +77,12 @@ public class CompaniesTests : FUnitCatalogContext
 - `[Fails]` is the exact set of failures (none means nothing fails), `[Passes]` requires the check
   ran and passed, and `[Skips]` requires it was skipped. Built-in checks are named through
   `BuiltinChecks` constants. A label that matches no check fails with "did you mean …?".
+- Analyzers catch mistakes at build time, each with a code fix: an unknown label (FU200; the fix
+  also updates every test naming a reworded check), a check no test fails (FU201, warning), a
+  fixture format that can't hold the item, such as `[CsvFixture]` on a nested schema (FU202), and
+  a method that silently isn't a test or whose attributes are ignored (FU203–FU205). They stay
+  quiet for an item whose checks come from a helper method or a non-constant label; the test run
+  still catches those. A format extension declares what its fixture holds with `[FixtureHolds]`.
 - Every check runs at full depth on a fresh catalog: no check timings, no check cache, no
   configuration overrides.
 - `Samples.FromFixture<TRow>(new JsonFixtureAttribute("…")).Append(…).Change(…)` builds in-memory
