@@ -25,7 +25,7 @@ Read the deep guides **on demand, not eagerly**: [flow-developers.md](flow-devel
 Flowthru requires **code shapes**, not folder layouts. The only structural requirements are:
 
 - A schema is a `[FlowthruSchema] public partial record`.
-- A catalog is a class deriving `CatalogAbstract`, exposing `IItem<T>` properties via `CreateItem(...)`.
+- A catalog is a class deriving `CatalogAbstract`, exposing `IItem<T>` properties via `Declare(Item.Of<T>("label").Bind(b => …))`.
 - A step is a `[FlowthruStep] public static class` with a `Create(deps) => input => output` method.
 - A flow is built with `FlowBuilder.CreateFlow(...)` and returns an immutable `BuiltFlow`.
 - Flows register in the host via `services.AddFlowthru(b => b.RegisterCatalog(...).RegisterFlow(...))`.

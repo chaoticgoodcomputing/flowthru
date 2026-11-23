@@ -26,12 +26,13 @@ Register the medium, then target S3 by writing an `s3://` path anywhere a path i
 services.AddFlowthru(b =>
 {
     b.UseS3();                       // credentials via the standard AWS chain
-    b.RegisterCatalog(sp => new Catalog(
-        basePath, sp.GetRequiredService<IStorageMediumResolver>()));
+    b.RegisterCatalog<Catalog>();    // the host hands the catalog the medium resolver
 });
 
-// Anywhere a path is accepted:
-ItemFactory.Enumerable.Csv<Order>("orders", "s3://my-bucket/raw/orders.csv", resolver);
+// In the Catalog — anywhere a path is accepted:
+public IItem<IEnumerable<Order>> Orders =>
+    Declare(Item.Of<IEnumerable<Order>>("Orders")
+        .Bind(b => b.Csv().AtPath("s3://my-bucket/raw/orders.csv")));
 ```
 
 Bare paths and `file://` still resolve to the local filesystem; only `s3://` routes

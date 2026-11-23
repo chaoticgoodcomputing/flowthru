@@ -10,11 +10,12 @@ public partial class Catalog
   /// can run in parallel without each redoing the same work.
   /// </summary>
   public IItem<DirectoryOf<byte[]>> NormalizedAudio =>
-    CreateItem(() =>
-      ItemFactory.Enumerable.BinaryDirectory(
-        label: "NormalizedAudio",
-        directoryPath: $"{_basePath}/_02_Intermediate/normalized",
-        filePattern: "*.wav"
-      )
+    Declare(
+      Item.Of<DirectoryOf<byte[]>>("NormalizedAudio")
+        .Bind(b =>
+          b.Directory(f => f.Binary())
+            .AtPath("_02_Intermediate/normalized")
+            .WithFilePattern("*.wav")
+        )
     );
 }

@@ -11,11 +11,8 @@ public partial class Catalog
   /// Contains no weight data — steps needing tensors join this against <see cref="Pieces"/> by PieceIndex.
   /// </summary>
   public IItem<IEnumerable<PieceMetadata>> PieceMetadata =>
-    CreateItem(
-      () =>
-        ItemFactory.Enumerable.Json<PieceMetadata>(
-          label: "PieceMetadata",
-          filePath: $"{_basePath}/_02_Intermediate/Datasets/piece_metadata.json"
-        )
+    Declare(
+      Item.Of<IEnumerable<PieceMetadata>>("PieceMetadata")
+        .Bind(b => b.Json().AtPath("_02_Intermediate/Datasets/piece_metadata.json"))
     );
 }

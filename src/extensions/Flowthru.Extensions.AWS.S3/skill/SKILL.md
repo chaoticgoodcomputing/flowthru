@@ -15,7 +15,7 @@ Adds the **S3 medium** to Flowthru's storage resolver. Medium is one axis of a C
 
 **Mental model:** an S3-backed Item is a remote object you read from and write to. The format code never learns it's talking to S3, and S3 never learns the bytes are Parquet; they meet through the medium resolver.
 
-**Target it by writing an `s3://` URI where a path is accepted.** Nothing else changes: `.Parquet().AtPath("s3://my-bucket/raw/orders.parquet")` round-trips to your `[FlowthruSchema]` exactly as a local file would. Bare paths and `file://` still resolve to the local filesystem; only `s3://` routes here.
+**Target it by writing an `s3://` URI where a path is accepted.** Nothing else changes: `.Bind(b => b.Parquet().AtPath("s3://my-bucket/raw/orders.parquet"))` round-trips to your `[FlowthruSchema]` exactly as a local file would. Bare paths and `file://` still resolve to the local filesystem; only `s3://` routes here.
 
 ## Register
 
@@ -23,18 +23,19 @@ Adds the **S3 medium** to Flowthru's storage resolver. Medium is one axis of a C
 dotnet add package Flowthru.Extensions.AWS.S3
 ```
 
-Enable the medium inside `AddFlowthru`. The Catalog must be built with the `IStorageMediumResolver` so an Item's `s3://` URI can be routed:
+Enable the medium inside `AddFlowthru`. The host hands every registered Catalog the `IStorageMediumResolver`, so an Item's `s3://` URI is routed without any constructor plumbing:
 
 ```csharp
 services.AddFlowthru(b =>
 {
     b.UseS3();                       // credentials via the standard AWS chain
-    b.RegisterCatalog(sp => new Catalog(
-        basePath, sp.GetRequiredService<IStorageMediumResolver>()));
+    b.RegisterCatalog<Catalog>();    // the host hands the catalog the medium resolver
 });
 
-// Anywhere a path is accepted:
-ItemFactory.Enumerable.Csv<Order>("orders", "s3://my-bucket/raw/orders.csv", resolver);
+// In the Catalog — anywhere a path is accepted:
+public IItem<IEnumerable<Order>> Orders =>
+    Declare(Item.Of<IEnumerable<Order>>("Orders")
+        .Bind(b => b.Csv().AtPath("s3://my-bucket/raw/orders.csv")));
 ```
 _(source: [Flowthru.Extensions.AWS.S3 README](https://github.com/chaoticgoodcomputing/flowthru/blob/main/src/extensions/Flowthru.Extensions.AWS.S3/README.md))_
 

@@ -56,10 +56,10 @@ public class StepLoggerInjectionTests
   public sealed class TestCatalog : CatalogAbstract
   {
     public IItem<IEnumerable<int>> Input =>
-      CreateItem(() => ItemFactory.Singleton.Memory<IEnumerable<int>>("sli-input"));
+      Declare(Item.Of<IEnumerable<int>>("sli-input").Bind(b => b.Memory()));
 
     public IItem<IEnumerable<int>> Output =>
-      CreateItem(() => ItemFactory.Singleton.Memory<IEnumerable<int>>("sli-output"));
+      Declare(Item.Of<IEnumerable<int>>("sli-output").Bind(b => b.Memory()));
   }
 
   [Test]

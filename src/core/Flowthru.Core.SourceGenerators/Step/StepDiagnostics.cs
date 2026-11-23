@@ -35,24 +35,26 @@ public static class StepDiagnostics
 
   /// <summary>
   /// FT1102: a step's <c>outputs:</c> argument is (or contains) a value
-  /// whose type implements <c>IReadOnlyItem&lt;T&gt;</c>. Read-only
-  /// items — the canonical example being
+  /// whose type implements <c>IReadOnlyItem&lt;T&gt;</c>, or a catalog
+  /// member declared in this compilation whose declaration binds it with
+  /// <c>FromConfiguration</c>. Read-only items — the canonical example being
   /// <c>Flowthru.Data.Catalog.Configuration.ConfigurationItem&lt;T&gt;</c> —
   /// always fail on <c>Save</c>, so wiring them as a step output is a
-  /// runtime failure the type system can catch at build time.
+  /// runtime failure the analyzer can catch at build time.
   /// </summary>
   public static readonly DiagnosticDescriptor ReadOnlyItemInOutputPosition =
     new(
       id: "FT1102",
       title: "Read-only catalog item used as step output",
-      messageFormat: "Item '{0}' implements IReadOnlyItem<T> and cannot be a step output. "
-        + "Read-only items (e.g. ConfigurationItem<T>) are inputs only — Save always fails. "
+      messageFormat: "Item '{0}' is read-only and cannot be a step output. "
+        + "Read-only items (IReadOnlyItem<T>, or items bound with b.FromConfiguration()) are "
+        + "inputs only — Save always fails. "
         + "Replace the outputs argument with a writable item, or remove the step's write side-effect.",
       category: Category,
       defaultSeverity: DiagnosticSeverity.Error,
       isEnabledByDefault: true,
       description: "Read-only catalog items declare their read-only contract via the IReadOnlyItem<T> "
-        + "marker. Passing one to FlowBuilder.AddStep's outputs parameter would only fail at runtime "
+        + "marker, or by being bound to configuration (b.FromConfiguration()). Passing one to FlowBuilder.AddStep's outputs parameter would only fail at runtime "
         + "during Save — the analyzer pushes that error to build-time so the user sees it as a "
         + "compile error, not a wasted pipeline run. To opt out of this check, narrow the item's "
         + "static type to IItem<T> before passing it."

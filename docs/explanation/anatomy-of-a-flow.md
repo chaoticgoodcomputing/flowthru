@@ -70,7 +70,7 @@ Each catalog item has three important details:
 
 1. **Schema:** the shape of the data it stores
 2. **Name:** the name of the entry in the catalog
-3. **Format:** the way the format is saved
+3. **Binding:** the format it's saved in and where it lives, declared with `.Bind(…)`
 
 In this example:
 
@@ -79,18 +79,14 @@ In this example:
 public partial class Catalog
 {
   public IItem<IEnumerable<IrisRawSchema>> IrisRaw =>
-    GetOrCreateEntry(() =>
-      ItemFactory.Enumerable.Csv<IrisRawSchema>(
-        label: "IrisRaw",
-        filePath: $"{_basePath}/_01_Raw/Datasets/iris.csv"
-      )
-    );
+    Declare(Item.Of<IEnumerable<IrisRawSchema>>("IrisRaw")
+      .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/iris.csv")));
 }
 ```
 
 1. The **schema** is a list (`IEnumerable`) of `IrisRawSchema` entries.
 2. The **name** is `IrisRaw`. You'd be able to reference this catalog item in your flows with `catalog.IrisRaw`.
-3. The **format** is `csv`, and the data will be stored in the Data directory at `Data/_01_Raw/Datasets/iris.csv`.
+3. The **binding** is CSV, and the data will be stored in the Data directory at `Data/_01_Raw/Datasets/iris.csv`. Paths are relative to the data root that `Program.cs` registers with `UseDataRoot(…)`.
 
 In this example:
 
@@ -99,18 +95,16 @@ In this example:
 public partial class Catalog
 {
   public IItem<IEnumerable<IrisFeatureSchema>> IrisFeatures =>
-    GetOrCreateEntry(() =>
-      ItemFactory.Enumerable.Parquet<IrisFeatureSchema>(
-        label: "IrisFeatures",
-        filePath: $"{_basePath}/_04_Feature/Datasets/iris_features.parquet"
-      )
-    );
+    Declare(Item.Of<IEnumerable<IrisFeatureSchema>>("IrisFeatures")
+      .Bind(b => b.Parquet().AtPath("_04_Feature/Datasets/iris_features.parquet")));
 }
 ```
 
 1. The **schema** is a list of `IrisFeatureSchema` entries
 2. The **name** is `IrisFeatures`, which you could reference in your flows as `catalog.IrisFeatures`
-3. The **format** is Parquet, located at `Data/_04_Feature/Datasets/iris_features.parquet`
+3. The **binding** is Parquet, located at `Data/_04_Feature/Datasets/iris_features.parquet`
+
+An item with no `.Bind(…)` is kept in memory for the length of the run, which suits intermediate results that no one needs to read afterwards.
 
 ### Data Layers
 
@@ -152,19 +146,10 @@ The root catalog file links together all of the layer-specific catalog item exte
 
 ```csharp
 // Data/Catalog.cs
-public partial class Catalog : CatalogAbstract
-  {
-    private readonly string _basePath;
-
-    public Catalog(string basePath)
-    {
-      _basePath = basePath;
-      InitializeCatalogProperties();  // Required!
-    }
-  }
+public partial class Catalog : CatalogAbstract { }
 ```
 
-This is a small file that you shouldn't need to update often if you're just adding, removing, or modified catalog items. It's primary purpose is to set up configuration used across all of your catalog items.
+This is a small file that you shouldn't need to update often if you're just adding, removing, or modifying catalog items. The catalog takes no constructor arguments: paths resolve against the data root, and anything a binding needs from the host (configuration values, database contexts) is resolved when the catalog is registered.
 
 ## Flows
 
@@ -244,7 +229,8 @@ private static void ConfigureServices(IServiceCollection services, string basePa
 {
     services.AddFlowthru(flowthru =>
     {
-        flowthru.RegisterCatalog(_ => new Catalog(basePath: "Data"));
+        flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
+        flowthru.RegisterCatalog<Catalog>();
 
         flowthru.RegisterFlow(
             label: "DataEngineering",

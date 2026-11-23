@@ -20,8 +20,8 @@ public class FlowthruServiceLoggingTests
 {
   public sealed class TestCatalog : CatalogAbstract
   {
-    public IItem<int> Input => CreateItem(() => ItemFactory.Singleton.Memory<int>("fsl-input"));
-    public IItem<int> Output => CreateItem(() => ItemFactory.Singleton.Memory<int>("fsl-output"));
+    public IItem<int> Input => Declare(Item.Of<int>("fsl-input").Bind(b => b.Memory()));
+    public IItem<int> Output => Declare(Item.Of<int>("fsl-output").Bind(b => b.Memory()));
   }
 
   private static (ServiceProvider Provider, CapturingLoggerProvider Capture) BuildHostWithCapture(

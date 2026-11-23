@@ -194,8 +194,8 @@ public class CacheManifestStoreTests
   }
 
   private IItem<CacheManifest> MakeManifestItem(string filename) =>
-    Item.Of<CacheManifest>($"cache-{filename}")
-      .Json()
-      .AtPath(Path.Combine(_tempDir, filename))
-      .Build();
+    ItemFactory.Singleton.Json<CacheManifest>(
+      $"cache-{filename}",
+      Path.Combine(_tempDir, filename)
+    );
 }

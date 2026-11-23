@@ -43,8 +43,8 @@ public class ServiceInspectionTests
 
   public sealed class CountingCatalog : CatalogAbstract
   {
-    public IItem<int> Input => CreateItem(() => ItemFactory.Singleton.Memory<int>("svc-input"));
-    public IItem<int> Output => CreateItem(() => ItemFactory.Singleton.Memory<int>("svc-output"));
+    public IItem<int> Input => Declare(Item.Of<int>("svc-input").Bind(b => b.Memory()));
+    public IItem<int> Output => Declare(Item.Of<int>("svc-output").Bind(b => b.Memory()));
   }
 
   /// <summary>Class-based inspector that records per-instance invocation counts (avoids static-state pollution under parallel test execution).</summary>

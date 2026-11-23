@@ -218,12 +218,16 @@ public sealed class HttpConflictGatingTests
     public ThrottledHttpCatalog(IStorageMediumResolver resolver) : base(resolver: resolver) { }
 
     public IItem<IEnumerable<HttpBackedRow>> RowsA =>
-      CreateItem(() => Item.Of<IEnumerable<HttpBackedRow>>("RowsA")
-        .Json().AtPath("https://throttled.example/a.json").Build());
+      Declare(
+        Item.Of<IEnumerable<HttpBackedRow>>("RowsA")
+          .Bind(b => b.Json().AtPath("https://throttled.example/a.json"))
+      );
 
     public IItem<IEnumerable<HttpBackedRow>> RowsB =>
-      CreateItem(() => Item.Of<IEnumerable<HttpBackedRow>>("RowsB")
-        .Json().AtPath("https://throttled.example/b.json").Build());
+      Declare(
+        Item.Of<IEnumerable<HttpBackedRow>>("RowsB")
+          .Bind(b => b.Json().AtPath("https://throttled.example/b.json"))
+      );
   }
 
   /// <summary>Handler that records peak concurrent in-flight requests and delays so overlap is observable.</summary>
