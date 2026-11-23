@@ -1,3 +1,4 @@
+using Flowthru.Core.Tests.Catalog;
 using Flowthru.Core.Tests.Diagnostics;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
@@ -62,7 +63,9 @@ public class ResourceCheckFlowTests
       );
 
     public IItem<string> Returns =>
-      Declare(Item.Of<string>("Returns").Bind(_ => new WarehouseBinding<string>("R1", severity, At: at)));
+      Declare(
+        Item.Of<string>("Returns").Bind(_ => new WarehouseBinding<string>("R1", severity, At: at))
+      );
 
     /// <summary>Bound through the warehouse, but its binding contributes no checks.</summary>
     public IItem<string> Audit =>
@@ -251,6 +254,45 @@ public class ResourceCheckFlowTests
       orders["orders should not be blank"].Detail,
       Is.EqualTo("skipped: \"warehouse should be reachable\" failed")
     );
+  }
+
+  /// <summary>Writes <c>Archive</c>, a store reached through the warehouse.</summary>
+  public sealed class ArchiveCatalog : CatalogAbstract
+  {
+    public IItem<string> Seed => Declare(Item.Of<string>("Seed").Bind(b => b.Literal("s")));
+
+    public IItem<string> Archive =>
+      Declare(
+        Item.Of<string>("Archive").Bind(_ => new WarehouseBinding<string>("A", CheckSeverity.Error))
+      );
+  }
+
+  [Test]
+  public async Task FailedResourceCheck_SkipsTheWriteTargetCheckOfAnItemTheFlowWrites()
+  {
+    var services = new ServiceCollection();
+    services.AddSingleton(new Warehouse { Reachable = false });
+    services.AddFlowthru(b =>
+    {
+      b.RegisterCatalog(_ => new ArchiveCatalog());
+      b.RegisterFlow<ArchiveCatalog>(
+        "main",
+        c =>
+          FlowBuilder.CreateFlow(
+            "main",
+            p => p.AddStep<string, string>("archive", s => s, c.Seed, c.Archive)
+          )
+      );
+    });
+    await using var sp = services.BuildServiceProvider();
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("main", Deep);
+
+    Assert.That(result.IsSuccess, Is.False);
+    var archive = result.CheckReports.Single(r => r.ItemLabel == "Archive");
+    var reachable = archive[BuiltinChecks.WriteTargetShouldBeReachable];
+    Assert.That(reachable.Outcome, Is.EqualTo(CheckOutcome.Skipped));
+    Assert.That(reachable.Detail, Is.EqualTo("skipped: \"warehouse should be reachable\" failed"));
   }
 
   /// <summary>An in-memory binding that declares it reads through <see cref="Warehouse"/>.</summary>

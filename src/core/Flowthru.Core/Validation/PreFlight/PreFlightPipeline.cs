@@ -531,8 +531,9 @@ public static class PreFlightPipeline
 
       // Write targets (Full scope, shallow and deep) — "write target should be
       // reachable" on every item the flow writes, apart from in-memory ones.
-      // An item a failed resource check blocks was reported with that check,
-      // and an item capped at None isn't probed.
+      // On an item a failed resource check blocks, the check is reported
+      // Skipped, naming that resource check; an item capped at None isn't
+      // probed.
       if (
         scope == PreFlightScope.Full
         && inspectionLevel is InspectionLevel.Shallow or InspectionLevel.Deep
@@ -549,8 +550,16 @@ public static class PreFlightPipeline
             continue;
           if (output.MaxInspectionLevel == InspectionLevel.None)
             continue;
-          if (blockedBy.ContainsKey(output.Label))
+          if (blockedBy.TryGetValue(output.Label, out var failedResource))
+          {
+            itemReports.Add(
+              new ItemReport(
+                output.Label,
+                BuiltinChecks.SkippedAt(InspectionLevel.Target, failedResource)
+              )
+            );
             continue;
+          }
 
           var (outcome, report) = await ProbeWriteTarget(output).ConfigureAwait(false);
           aggregated.Add(outcome);
