@@ -10,10 +10,9 @@ public partial class Catalog
   /// returning anything to the Flowthru protocol.
   /// </summary>
   public IItem<byte[]> ModelWeights =>
-    CreateItem(() => Item.Of<byte[]>("ModelWeights")
-      .Binary()
-      .AtPath($"{_basePath}/_06_Models/Datasets/model.pkl")
-      .Build());
+    Declare(
+      Item.Of<byte[]>("ModelWeights").Bind(b => b.Binary().AtPath("_06_Models/Datasets/model.pkl"))
+    );
 
   /// <summary>
   /// Verification output from a second distributed step — a pickled
@@ -24,8 +23,8 @@ public partial class Catalog
   /// pool.
   /// </summary>
   public IItem<byte[]> VerificationOutput =>
-    CreateItem(() => Item.Of<byte[]>("VerificationOutput")
-      .Binary()
-      .AtPath($"{_basePath}/_06_Models/Datasets/verification.pkl")
-      .Build());
+    Declare(
+      Item.Of<byte[]>("VerificationOutput")
+        .Bind(b => b.Binary().AtPath("_06_Models/Datasets/verification.pkl"))
+    );
 }

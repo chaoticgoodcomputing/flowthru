@@ -73,8 +73,9 @@ public class Program
     services.AddFlowthru(flowthru =>
     {
       flowthru.UseConfiguration(configuration);
+      // Relative AtPath(...) values in the catalog resolve against this root.
+      flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
       flowthru.RegisterCatalog(sp => new Catalog(
-        basePath: Path.Combine(basePath, "Data"),
         contextFactory: sp.GetRequiredService<IDbContextFactory<SpaceflightsDbContext>>(),
         configuration: sp.GetRequiredService<IConfiguration>()
       ));
@@ -103,7 +104,9 @@ public class Program
 
       flowthru
         .RegisterFlow<Catalog, IPythonExecutor>("Reporting", ReportingFlow.Create)
-        .WithDescription("Generates visualizations (Python); reads PreprocessedShuttles and ModelPredictions from EFCore");
+        .WithDescription(
+          "Generates visualizations (Python); reads PreprocessedShuttles and ModelPredictions from EFCore"
+        );
     });
   }
 }

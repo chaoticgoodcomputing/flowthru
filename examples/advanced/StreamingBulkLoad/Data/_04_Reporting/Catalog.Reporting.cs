@@ -10,9 +10,8 @@ public partial class Catalog
   /// and the comparison summary by <c>RenderMemoryReportStep</c>.
   /// </summary>
   public IItem<byte[]> MemoryReport =>
-    CreateItem(() =>
+    Declare(
       Item.Of<byte[]>("MemoryReport")
-        .Binary()
-        .AtPath($"{_basePath}/_04_Reporting/Datasets/memory_report.md")
-        .Build());
+        .Bind(b => b.Binary().AtPath("_04_Reporting/Datasets/memory_report.md"))
+    );
 }

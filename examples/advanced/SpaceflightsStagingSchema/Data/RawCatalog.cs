@@ -14,12 +14,10 @@ namespace SpaceflightsStagingSchema.Data;
 /// </summary>
 public partial class RawCatalog : CatalogAbstract
 {
-  private readonly string _basePath;
   private readonly IConfiguration _configuration;
 
-  public RawCatalog(string basePath, IConfiguration configuration)
+  public RawCatalog(IConfiguration configuration)
   {
-    _basePath = basePath;
     _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
   }
 
@@ -27,10 +25,14 @@ public partial class RawCatalog : CatalogAbstract
   /// Synthetic-data seeding options sourced from
   /// <c>Flowthru:Flows:DataProcessing:Seeding</c>.
   /// </summary>
+  // Configuration-backed items have no `.Bind(b => …)` form yet, so this one
+  // still uses CreateItem and the FromConfiguration builder.
   public IItem<SeedingOptions> SeedingOptions =>
-    CreateItem(() =>
-      Item.Of<SeedingOptions>("SeedingOptions")
-        .FromConfiguration(_configuration)
-        .AtSection("Flowthru:Flows:DataProcessing:Seeding")
-        .Build());
+    CreateItem(
+      () =>
+        Item.Of<SeedingOptions>("SeedingOptions")
+          .FromConfiguration(_configuration)
+          .AtSection("Flowthru:Flows:DataProcessing:Seeding")
+          .Build()
+    );
 }

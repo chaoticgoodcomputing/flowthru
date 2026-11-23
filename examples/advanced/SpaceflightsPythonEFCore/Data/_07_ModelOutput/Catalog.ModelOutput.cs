@@ -11,17 +11,16 @@ namespace SpaceflightsPythonEFCore.Data;
 public partial class Catalog
 {
   public IItem<ModelMetrics> ModelMetrics =>
-    CreateItem(() => Item.Of<ModelMetrics>("ModelMetrics")
-      .Json()
-      .AtPath($"{_basePath}/_07_ModelOutput/Datasets/model_metrics.json")
-      .Build());
+    Declare(
+      Item.Of<ModelMetrics>("ModelMetrics")
+        .Bind(b => b.Json().AtPath("_07_ModelOutput/Datasets/model_metrics.json"))
+    );
 
   public IItem<IEnumerable<ModelPredictions>> ModelPredictions =>
-    CreateItem(() => Item.Of<IEnumerable<ModelPredictions>>("ModelPredictions")
-      .EFCoreTable<ModelPredictions, SpaceflightsDbContext>()
-      .WithContextFactory(_contextFactory)
-      .WithSave(BulkSavePredictions)
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<ModelPredictions>>("ModelPredictions")
+        .Bind(b => b.Using<SpaceflightsDbContext>().EFCoreTable().WithSave(BulkSavePredictions))
+    );
 
   private static async Task BulkSavePredictions(
     SpaceflightsDbContext ctx,

@@ -10,12 +10,10 @@ namespace MnistDistributed.Data;
 /// </summary>
 public partial class Catalog : CatalogAbstract
 {
-  private readonly string _basePath;
   private readonly IConfiguration _configuration;
 
-  public Catalog(string basePath, IConfiguration configuration)
+  public Catalog(IConfiguration configuration)
   {
-    _basePath = basePath;
     _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
   }
 }
