@@ -10,41 +10,29 @@ namespace Flowthru.Data.Catalog;
 /// no I/O.
 /// </summary>
 /// <remarks>
-/// <see cref="Path"/> is configurable as <c>Flowthru:Catalog:&lt;Label&gt;:Path</c>.
+/// Configurable under <c>Flowthru:Catalog:&lt;Label&gt;</c>: <c>Path</c>, and
+/// <c>NullValues</c> as a configuration array (<c>NullValues:0</c>,
+/// <c>NullValues:1</c>, …), which replaces the code's list whole.
 /// </remarks>
-public sealed record CsvBinding<TRow> : IBinding<IEnumerable<TRow>>
+public sealed record CsvBinding<TRow> : FileBinding<IEnumerable<TRow>, CsvBinding<TRow>>
   where TRow : notnull, IFlatSchema, ITextSerializable
 {
+  /// <summary>Configuration key of <see cref="NullValues"/>.</summary>
+  public const string NullValuesKey = "NullValues";
+
   internal CsvBinding() { }
 
   /// <inheritdoc/>
-  public string Format => "csv";
+  public override string Format => "csv";
 
-  /// <summary>The file path or URI; <c>null</c> until <see cref="AtPath"/>.</summary>
-  public string? Path { get; private init; }
+  /// <inheritdoc/>
+  public override string DefaultFilePattern => "*.csv";
 
   /// <summary>
   /// Null sentinels for nullable properties; <c>null</c> means the default
   /// (<c>[""]</c>).
   /// </summary>
   public IReadOnlyList<string>? NullValues { get; private init; }
-
-  /// <inheritdoc/>
-  public IReadOnlyDictionary<string, string> Values =>
-    Path is null
-      ? new Dictionary<string, string>()
-      : new Dictionary<string, string> { [BindingKeys.Path] = Path };
-
-  /// <summary>
-  /// Set the file path or URI. A relative path resolves against the data root
-  /// registered with <c>UseDataRoot(…)</c>.
-  /// </summary>
-  public CsvBinding<TRow> AtPath(string path)
-  {
-    if (string.IsNullOrWhiteSpace(path))
-      throw new ArgumentException("Path cannot be null or whitespace.", nameof(path));
-    return this with { Path = path };
-  }
 
   /// <summary>
   /// Null sentinels for nullable properties. The first entry is also how a
@@ -57,24 +45,25 @@ public sealed record CsvBinding<TRow> : IBinding<IEnumerable<TRow>>
   }
 
   /// <inheritdoc/>
-  public IBinding<IEnumerable<TRow>> WithValues(IReadOnlyDictionary<string, string> values) =>
-    values.TryGetValue(BindingKeys.Path, out var path) ? this with { Path = path } : this;
+  protected override IEnumerable<KeyValuePair<string, string>> OptionValues() =>
+    NullValues is null ? [] : BindingValues.List(NullValuesKey, NullValues);
 
   /// <inheritdoc/>
-  public IStorageAdapter<IEnumerable<TRow>> CreateAdapter(BindingContext context)
+  protected override CsvBinding<TRow> WithOptionValues(
+    IReadOnlyDictionary<string, string> values
+  ) => this with { NullValues = BindingValues.GetList(values, NullValuesKey) ?? NullValues };
+
+  /// <inheritdoc/>
+  public override IStorageAdapter<IEnumerable<TRow>> CreateAdapterForFile(
+    string filePath,
+    BindingContext context
+  )
   {
-    ArgumentNullException.ThrowIfNull(context);
-    if (Path is null)
-      throw new InvalidOperationException(
-        "Csv binding requires AtPath(...): .Bind(b => b.Csv().AtPath(\"…\"))."
-      );
     var format = NullValues is null
       ? new CsvFormatSerializer<TRow>()
       : new CsvFormatSerializer<TRow>(NullValues);
-    var resolver =
-      context.Resolver ?? StorageMediumResolver.Current ?? StorageMediumResolver.Filesystem;
     return new ComposedStorageAdapter<IEnumerable<TRow>, TRow>(
-      resolver.Resolve(Path),
+      ResolveMedium(filePath, context),
       format,
       new EnumerableContainerAdapter<TRow>()
     );
