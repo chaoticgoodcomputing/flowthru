@@ -75,6 +75,7 @@ public class CheckCommandTests
             severity: severity,
             ttl: ttl
           )
+          .Observe(metric: rows => rows.Sum(o => o.Total), label: "total")
           .Bind(b => b.Json().AtPath(orders))
       );
 
@@ -176,6 +177,19 @@ public class CheckCommandTests
     Assert.That(_ids, Is.EqualTo(1));
     Assert.That(output.ToString(), Does.Contain("totals should not be negative"));
     Assert.That(File.Exists(Path.Combine(_dir, "copy.json")), Is.True, "no step ran over it");
+  }
+
+  [Test]
+  public async Task Check_PrintsEveryObservation()
+  {
+    Write("orders.json", new Order("O1", 5m), new Order("O2", 7m));
+    Write("copy.json", new Order("O1", 5m));
+    var output = new StringWriter();
+
+    var exit = await Check(new[] { "check" }, output: output);
+
+    Assert.That(exit, Is.EqualTo(0));
+    Assert.That(output.ToString(), Does.Contain("◆ Orders: total = 12"));
   }
 
   [Test]
