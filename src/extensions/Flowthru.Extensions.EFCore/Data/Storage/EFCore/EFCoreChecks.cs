@@ -25,9 +25,12 @@ public static class EFCoreChecks
 
   /// <summary>
   /// The warning beside <see cref="BuiltinChecks.WriteTargetShouldBeReachable"/>:
-  /// the table's column types match what the model maps. Drift such as
-  /// <c>numeric(18,6)</c> against <c>numeric</c> usually still accepts writes,
-  /// so it warns rather than fails.
+  /// the table's column types match what the model maps, facets included.
+  /// Only facet drift on the same base type (<c>numeric(18,6)</c> against
+  /// <c>numeric</c>, <c>varchar(20)</c> against <c>varchar</c>) lands here,
+  /// because writes still succeed against it. A different base type (a
+  /// native enum against <c>integer</c>) fails at INSERT, so it fails
+  /// <see cref="BuiltinChecks.WriteTargetShouldBeReachable"/> instead.
   /// </summary>
   public const string WriteTargetColumnTypesShouldMatchTheModel =
     "write target column types should match the model";
@@ -42,7 +45,7 @@ public static class EFCoreChecks
 
   /// <summary>
   /// The built-in checks of an EF Core item: <see cref="StructuralChecks{T}.Standard"/>,
-  /// with column-type drift on the write target moved into the
+  /// with facet-only column-type drift on the write target moved into the
   /// <see cref="WriteTargetColumnTypesShouldMatchTheModel"/> warning.
   /// </summary>
   public static StructuralChecks<T> Structural<T>() => StructuralOf<T>.Checks;

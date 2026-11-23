@@ -93,9 +93,9 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf> : IBinding<T>
   public IReadOnlyList<Quality.ResourceCheck> ResourceChecks => EFCoreChecks.For<TContext>();
 
   /// <summary>
-  /// The built-in checks, with column-type drift on a write target reported
-  /// as the <see cref="EFCoreChecks.WriteTargetColumnTypesShouldMatchTheModel"/>
-  /// warning (<see cref="EFCoreChecks.Structural{T}"/>).
+  /// The built-in checks, with facet-only column-type drift on a write target
+  /// (<c>numeric(18,6)</c> against <c>numeric</c>) reported as the
+  /// <see cref="EFCoreChecks.WriteTargetColumnTypesShouldMatchTheModel"/> warning (<see cref="EFCoreChecks.Structural{T}"/>).
   /// </summary>
   public Quality.StructuralChecks<T> StructuralChecks => EFCoreChecks.Structural<T>();
 
