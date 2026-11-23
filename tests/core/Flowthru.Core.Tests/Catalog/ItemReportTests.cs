@@ -74,6 +74,17 @@ public class ItemReportTests
   }
 
   [Test]
+  public void ValueCheck_OnAValueTypeItem_JudgesTheValueItself()
+  {
+    var count = Item.Of<int>("Count")
+      .Check(condition: n => n == 42, label: "count should be the answer");
+
+    var report = count.Checks.EvaluateValue("Count", 42);
+
+    Assert.That(report.Passed(label: "count should be the answer"), Is.True);
+  }
+
+  [Test]
   public void Report_GroupsFailuresBySeverity()
   {
     var metrics = Item.Of<Metrics>("ModelMetrics")

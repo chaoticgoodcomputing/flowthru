@@ -52,11 +52,16 @@ public abstract class ItemCheck<T>
 
   /// <summary>
   /// A read-only, materialized copy of <paramref name="value"/> to evaluate
-  /// against, or <c>null</c> when this kind of check needs none. Row checks
-  /// supply one so the rows are enumerated once and no condition can change
-  /// the collection the next check sees.
+  /// against, when this kind of check needs one. Row checks supply one so the
+  /// rows are enumerated once and no condition can change the collection the
+  /// next check sees. A <c>bool</c> rather than a nullable result, because on
+  /// a value-type item <c>default(T)</c> is a real value, not "none".
   /// </summary>
-  internal virtual T? Snapshot(T value) => default;
+  internal virtual bool TrySnapshot(T value, out T snapshot)
+  {
+    snapshot = value;
+    return false;
+  }
 
   /// <summary>Evaluate the check against <paramref name="value"/>.</summary>
   internal abstract CheckResult Evaluate(T value);
@@ -111,8 +116,11 @@ internal sealed class RowCheck<TRow> : ItemCheck<IEnumerable<TRow>>
     _condition = condition ?? throw new ArgumentNullException(nameof(condition));
   }
 
-  internal override IEnumerable<TRow>? Snapshot(IEnumerable<TRow> value) =>
-    Array.AsReadOnly(value.ToArray());
+  internal override bool TrySnapshot(IEnumerable<TRow> value, out IEnumerable<TRow> snapshot)
+  {
+    snapshot = Array.AsReadOnly(value.ToArray());
+    return true;
+  }
 
   internal override CheckResult Evaluate(IEnumerable<TRow> value)
   {
@@ -156,8 +164,11 @@ internal sealed class DatasetCheck<TRow> : ItemCheck<IEnumerable<TRow>>
       );
   }
 
-  internal override IEnumerable<TRow>? Snapshot(IEnumerable<TRow> value) =>
-    Array.AsReadOnly(value.ToArray());
+  internal override bool TrySnapshot(IEnumerable<TRow> value, out IEnumerable<TRow> snapshot)
+  {
+    snapshot = Array.AsReadOnly(value.ToArray());
+    return true;
+  }
 
   /// <summary>Start measuring this check's metric.</summary>
   internal IMetricFold<TRow> Begin() => _condition.Metric.Start();

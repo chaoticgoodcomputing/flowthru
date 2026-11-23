@@ -65,7 +65,7 @@ public sealed class ItemChecks<T> : IReadOnlyList<ItemCheck<T>>
     evaluated = value;
     foreach (var check in _checks)
     {
-      if (check.Snapshot(value) is { } snapshot)
+      if (check.TrySnapshot(value, out var snapshot))
       {
         evaluated = snapshot;
         break;
