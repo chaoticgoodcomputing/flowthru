@@ -164,17 +164,17 @@ public sealed class EFCoreSingleStorageAdapter<T> : IStorageAdapter<T>, IHasServ
     }, source: $"EFCoreSingleStorageAdapter.Exists[{typeof(T).Name}]");
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
     FlowIO.LiftAsync(async ct => await InspectInternal(ct).ConfigureAwait(false),
-      source: $"EFCoreSingleStorageAdapter.InspectShallow[{typeof(T).Name}]");
+      source: $"EFCoreSingleStorageAdapter.ProbeSample[{typeof(T).Name}]");
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectDeep() =>
+  public FlowIO<ValidationResult> ProbeAllRows() =>
     // Single-entity storage holds at most one row — deep == shallow.
-    InspectShallow(sampleSize: 0);
+    ProbeSample(sampleSize: 0);
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() =>
+  public FlowIO<ValidationResult> ProbeWriteTarget() =>
     FlowIO.LiftAsync(async ct =>
     {
       var context = GetContext();
@@ -195,14 +195,15 @@ public sealed class EFCoreSingleStorageAdapter<T> : IStorageAdapter<T>, IHasServ
         }
 
         return await EFCoreShapeValidator.ValidateAsync(
-          context, typeof(T), typeof(T).Name, ct
+          context, typeof(T), typeof(T).Name, ct,
+          typeMismatch: ValidationErrorType.TypeMismatch
         ).ConfigureAwait(false);
       }
       finally
       {
         if (_ownsContext && _contextFactory is not null) await context.DisposeAsync().ConfigureAwait(false);
       }
-    }, source: $"EFCoreSingleStorageAdapter.InspectTarget[{typeof(T).Name}]");
+    }, source: $"EFCoreSingleStorageAdapter.ProbeWriteTarget[{typeof(T).Name}]");
 
   /// <summary>
   /// Default save: <c>RemoveRange(existing) + Add(new) + SaveChanges</c>.

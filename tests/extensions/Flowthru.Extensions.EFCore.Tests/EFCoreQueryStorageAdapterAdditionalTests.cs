@@ -10,7 +10,7 @@ namespace Flowthru.Extensions.EFCore.Tests;
 /// <summary>
 /// Coverage-fill for the surfaces of <see cref="EFCoreQueryStorageAdapter{T}"/>
 /// not exercised by <see cref="EFCoreQueryStorageAdapterTests"/>:
-/// <c>InspectShallow</c>, <c>InspectDeep</c>, <c>InspectTarget</c>, and
+/// <c>ProbeSample</c>, <c>ProbeAllRows</c>, <c>ProbeWriteTarget</c>, and
 /// <c>IHasEfficientCount.GetCountAsync</c>.
 /// </summary>
 [TestFixture]
@@ -41,32 +41,32 @@ public class EFCoreQueryStorageAdapterAdditionalTests
   }
 
   [Test]
-  public async Task InspectShallow_PopulatedTable_Succeeds()
+  public async Task ProbeSample_PopulatedTable_Succeeds()
   {
     var adapter = new EFCoreQueryStorageAdapter<TestEntity>(
       () => _factory.CreateDbContext()
     );
-    var inspect = await adapter.InspectShallow(5).Run();
+    var inspect = await adapter.ProbeSample(5).Run();
     Assert.That(((EffResult<ValidationResult>.Success)inspect).Value.IsValid, Is.True);
   }
 
   [Test]
-  public async Task InspectDeep_PopulatedTable_Succeeds()
+  public async Task ProbeAllRows_PopulatedTable_Succeeds()
   {
     var adapter = new EFCoreQueryStorageAdapter<TestEntity>(
       () => _factory.CreateDbContext()
     );
-    var inspect = await adapter.InspectDeep().Run();
+    var inspect = await adapter.ProbeAllRows().Run();
     Assert.That(((EffResult<ValidationResult>.Success)inspect).Value.IsValid, Is.True);
   }
 
   [Test]
-  public async Task InspectTarget_ExistingTable_Succeeds()
+  public async Task ProbeWriteTarget_ExistingTable_Succeeds()
   {
     var adapter = new EFCoreQueryStorageAdapter<TestEntity>(
       () => _factory.CreateDbContext()
     );
-    var inspect = await adapter.InspectTarget().Run();
+    var inspect = await adapter.ProbeWriteTarget().Run();
     Assert.That(((EffResult<ValidationResult>.Success)inspect).Value.IsValid, Is.True);
   }
 
