@@ -18,6 +18,8 @@ public partial class Catalog : CatalogAbstract
   public IItem<SplitDataOptions> SplitDataOptions =>
     Declare(
       Item.Of<SplitDataOptions>("SplitDataOptions")
-        .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataEngineering:SplitDataOptions"))
+        .Bind(b =>
+          b.FromConfiguration().AtSection("Flowthru:Flows:DataEngineering:SplitDataOptions")
+        )
     );
 }

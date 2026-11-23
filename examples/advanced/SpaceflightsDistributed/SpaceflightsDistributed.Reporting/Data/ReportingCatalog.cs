@@ -15,6 +15,8 @@ public partial class ReportingCatalog : CatalogAbstract
   public IItem<CreateConfusionMatrixStep.Options> ConfusionMatrixOptions =>
     Declare(
       Item.Of<CreateConfusionMatrixStep.Options>("ConfusionMatrixOptions")
-        .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:Reporting:ConfusionMatrixOptions"))
+        .Bind(b =>
+          b.FromConfiguration().AtSection("Flowthru:Flows:Reporting:ConfusionMatrixOptions")
+        )
     );
 }

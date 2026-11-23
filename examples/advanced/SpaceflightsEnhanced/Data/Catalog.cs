@@ -35,6 +35,8 @@ public partial class Catalog : CatalogAbstract
   public IItem<CrossValidateModelStep.Params> CrossValidationParams =>
     Declare(
       Item.Of<CrossValidateModelStep.Params>("CrossValidationParams")
-        .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataEvaluation:CrossValidationParams"))
+        .Bind(b =>
+          b.FromConfiguration().AtSection("Flowthru:Flows:DataEvaluation:CrossValidationParams")
+        )
     );
 }
