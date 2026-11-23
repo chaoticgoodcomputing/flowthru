@@ -37,9 +37,6 @@ internal sealed class FlowSinkItem<T> : IItem<FlowSource<T>>
 
   // A sink has no pre-existing readable state; the write target is reachable.
   public FlowIO<bool> Exists() => FlowIO.Pure(false);
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) => FlowIO.Pure(ValidationResult.Success());
-  public FlowIO<ValidationResult> InspectDeep() => FlowIO.Pure(ValidationResult.Success());
-  public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
   public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
   public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);

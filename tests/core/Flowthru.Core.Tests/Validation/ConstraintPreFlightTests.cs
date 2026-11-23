@@ -164,11 +164,11 @@ public class ConstraintPreFlightTests
 
     public FlowIO<bool> Exists() => inner.Exists();
 
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
-      inner.InspectShallow(sampleSize);
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
+      inner.ProbeSample(sampleSize);
 
-    public FlowIO<ValidationResult> InspectDeep() => inner.InspectDeep();
+    public FlowIO<ValidationResult> ProbeAllRows() => inner.ProbeAllRows();
 
-    public FlowIO<ValidationResult> InspectTarget() => inner.InspectTarget();
+    public FlowIO<ValidationResult> ProbeWriteTarget() => inner.ProbeWriteTarget();
   }
 }

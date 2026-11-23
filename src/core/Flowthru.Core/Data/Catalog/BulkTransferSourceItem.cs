@@ -1,3 +1,4 @@
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 
 namespace Flowthru.Data.Catalog;
@@ -12,7 +13,7 @@ namespace Flowthru.Data.Catalog;
 /// conflict keys and cache identity for free.
 /// </summary>
 /// <typeparam name="T">The row type moving through the transfer.</typeparam>
-internal sealed class BulkTransferSourceItem<T> : IReadOnlyItem<FlowSource<T>>
+internal sealed class BulkTransferSourceItem<T> : IReadOnlyItem<FlowSource<T>>, IHasBuiltinChecks
   where T : notnull
 {
   private readonly IItem<IEnumerable<T>> _origin;
@@ -79,10 +80,9 @@ internal sealed class BulkTransferSourceItem<T> : IReadOnlyItem<FlowSource<T>>
         + "Write through the origin item instead.")));
 
   public FlowIO<bool> Exists() => _origin.Exists();
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) => _origin.InspectShallow(sampleSize);
-  public FlowIO<ValidationResult> InspectDeep() => _origin.InspectDeep();
-  public FlowIO<ValidationResult> InspectTarget() => _origin.InspectTarget();
-  public FlowIO<ValidationResult> Validate() => _origin.InspectShallow();
+  public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
+    BuiltinCheckRuns.Of(_origin, level, sampleSize);
+  public FlowIO<ValidationResult> Validate() => _origin.Validate();
 
   public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
   public FlowIO<FlowUnit> SaveUntyped(object data) => Save((FlowSource<T>)data);

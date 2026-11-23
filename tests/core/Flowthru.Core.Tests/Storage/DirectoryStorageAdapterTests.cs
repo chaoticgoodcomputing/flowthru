@@ -1,3 +1,4 @@
+using Flowthru.Tests.Kits.Storage;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Schema;
 using Flowthru.Data.Storage;
@@ -175,12 +176,12 @@ public class DirectoryStorageAdapterTests
   }
 
   [Test]
-  public async Task InspectShallow_OnMissingDirectory_ReturnsNotFound()
+  public async Task ProbeSample_OnMissingDirectory_ReturnsNotFound()
   {
     var missing = SysIO.Path.Combine(_root, "no-dir");
     var item = ItemFactory.Directory.JsonArrays<DirRow>("inspect-missing", missing, "*.json");
 
-    var result = await item.InspectShallow().Run();
+    var result = await item.BuiltinChecks(InspectionLevel.Shallow).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.False);
     Assert.That(
@@ -250,11 +251,11 @@ public class DirectoryStorageAdapterTests
     public FlowIO<int> Load() => FlowIO<int>.Fail(_sentinel);
     public FlowIO<FlowUnit> Save(int data) => FlowIO.Pure(FlowUnit.Default);
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) =>
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize = 100) =>
       FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectDeep() =>
+    public FlowIO<ValidationResult> ProbeAllRows() =>
       FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectTarget() =>
+    public FlowIO<ValidationResult> ProbeWriteTarget() =>
       FlowIO.Pure(ValidationResult.Success());
   }
 }

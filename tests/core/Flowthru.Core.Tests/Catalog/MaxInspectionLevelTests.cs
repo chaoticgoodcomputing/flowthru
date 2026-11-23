@@ -1,4 +1,5 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Flowthru.Data.Schema;
 using Flowthru.Data.Storage;
 using Flowthru.Flow;
@@ -94,7 +95,7 @@ public class MaxInspectionLevelTests
   // ── Pipeline integration ────────────────────────────────────────────
 
   [Test]
-  public async Task PreFlight_GlobalDeep_UncappedItem_RunsInspectDeep()
+  public async Task PreFlight_GlobalDeep_UncappedItem_RunsProbeAllRows()
   {
     var probe = new InspectionProbeItem<int>("uncapped");
 
@@ -102,14 +103,14 @@ public class MaxInspectionLevelTests
       .Run(BuildSingleStepFlow(probe), inspectionLevel: InspectionLevel.Deep)
       .Run();
 
-    Assert.That(probe.LastInvoked, Is.EqualTo("InspectDeep"),
-      "Without a cap, the global Deep level reaches the item's InspectDeep method.");
+    Assert.That(probe.LastInvoked, Is.EqualTo("ProbeAllRows"),
+      "Without a cap, the global Deep level reaches the item's ProbeAllRows method.");
   }
 
   [Test]
-  public async Task PreFlight_GlobalDeep_ItemCappedAtShallow_RunsInspectShallow()
+  public async Task PreFlight_GlobalDeep_ItemCappedAtShallow_RunsProbeSample()
   {
-    // The cap forces the pipeline to call InspectShallow even though
+    // The cap forces the pipeline to call ProbeSample even though
     // the global level is Deep. This is the load-bearing cap behaviour:
     // expensive items can opt down without changing the global setting.
     var probe = new InspectionProbeItem<int>("capped");
@@ -119,8 +120,8 @@ public class MaxInspectionLevelTests
       .Run(BuildSingleStepFlow(capped), inspectionLevel: InspectionLevel.Deep)
       .Run();
 
-    Assert.That(probe.LastInvoked, Is.EqualTo("InspectShallow"),
-      "The cap narrows Deep → Shallow for this item; InspectDeep is NOT called.");
+    Assert.That(probe.LastInvoked, Is.EqualTo("ProbeSample"),
+      "The cap narrows Deep → Shallow for this item; ProbeAllRows is NOT called.");
   }
 
   [Test]
@@ -134,12 +135,12 @@ public class MaxInspectionLevelTests
       .Run();
 
     Assert.That(probe.LastInvoked, Is.Null,
-      "A None cap should skip inspection entirely — the item's Inspect* methods are not called.");
+      "A None cap should skip inspection entirely — no built-in check runs.");
   }
 
   // ── Probe item that records which inspection method was invoked. ────
 
-  private sealed class InspectionProbeItem<T> : IItem<T>
+  private sealed class InspectionProbeItem<T> : IItem<T>, IHasBuiltinChecks
   {
     public InspectionProbeItem(string label) { Label = label; }
 
@@ -156,25 +157,35 @@ public class MaxInspectionLevelTests
     );
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
 
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100)
+    public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
+      (
+        level switch
+        {
+          InspectionLevel.Deep => ProbeAllRows(),
+          InspectionLevel.Target => ProbeWriteTarget(),
+          _ => ProbeSample(sampleSize),
+        }
+      ).Map(probe => new BuiltinCheckRun(probe, []));
+
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize = 100)
     {
-      LastInvoked = "InspectShallow";
+      LastInvoked = "ProbeSample";
       return FlowIO.Pure(ValidationResult.Success());
     }
-    public FlowIO<ValidationResult> InspectDeep()
+    public FlowIO<ValidationResult> ProbeAllRows()
     {
-      LastInvoked = "InspectDeep";
+      LastInvoked = "ProbeAllRows";
       return FlowIO.Pure(ValidationResult.Success());
     }
-    public FlowIO<ValidationResult> InspectTarget()
+    public FlowIO<ValidationResult> ProbeWriteTarget()
     {
-      LastInvoked = "InspectTarget";
+      LastInvoked = "ProbeWriteTarget";
       return FlowIO.Pure(ValidationResult.Success());
     }
 
     public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
     public FlowIO<FlowUnit> SaveUntyped(object data) => Save((T)data);
-    public FlowIO<ValidationResult> Validate() => InspectShallow();
+    public FlowIO<ValidationResult> Validate() => ProbeSample();
   }
 
   // ── Helpers ─────────────────────────────────────────────────────────

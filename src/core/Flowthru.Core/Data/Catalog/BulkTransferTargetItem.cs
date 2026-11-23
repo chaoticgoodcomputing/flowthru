@@ -17,7 +17,10 @@ namespace Flowthru.Data.Catalog;
 /// verdict into its aggregate and the host reports the selected rung.
 /// </summary>
 /// <typeparam name="T">The row type moving through the transfer.</typeparam>
-internal sealed class BulkTransferTargetItem<T> : IItem<FlowSource<T>>, IBulkTransferEndpoint
+internal sealed class BulkTransferTargetItem<T>
+  : IItem<FlowSource<T>>,
+    IBulkTransferEndpoint,
+    IHasBuiltinChecks
   where T : notnull
 {
   private readonly IItem<IEnumerable<T>> _origin;
@@ -110,10 +113,10 @@ internal sealed class BulkTransferTargetItem<T> : IItem<FlowSource<T>>, IBulkTra
   }
 
   public FlowIO<bool> Exists() => _origin.Exists();
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) => _origin.InspectShallow(sampleSize);
-  public FlowIO<ValidationResult> InspectDeep() => _origin.InspectDeep();
-  public FlowIO<ValidationResult> InspectTarget() => _origin.InspectTarget();
-  public FlowIO<ValidationResult> Validate() => _origin.InspectTarget();
+  public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
+    BuiltinCheckRuns.Of(_origin, level, sampleSize);
+  public FlowIO<ValidationResult> Validate() =>
+    BuiltinCheckRuns.Of(_origin, InspectionLevel.Target).Map(run => run.Probe);
 
   public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
   public FlowIO<FlowUnit> SaveUntyped(object data) => Save((FlowSource<T>)data);
