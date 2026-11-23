@@ -840,6 +840,7 @@ public sealed class FlowthruService : IFlowthruService
           PreFlightError.MissingInput mi => $"preflight:input:{mi.ItemId}",
           PreFlightError.SchemaDrift sd => $"preflight:input:{sd.ItemId}",
           PreFlightError.InspectionFailed iff => $"preflight:input:{iff.ItemId}",
+          PreFlightError.CheckFailed cf => $"preflight:input:{cf.ItemId}:{cf.CheckId}",
           PreFlightError.DuplicateProducer dp => $"preflight:dag:{dp.ItemId}",
           PreFlightError.CircularDependency => $"preflight:dag:cycle[{i}]",
           PreFlightError.DuplicateLabel dl => $"preflight:dag:label:{dl.Scope}:{dl.Label}",

@@ -14,7 +14,6 @@ namespace Flowthru.Data.Quality;
 /// </remarks>
 /// <typeparam name="T">The item's container type.</typeparam>
 public abstract class ItemCheck<T>
-  where T : notnull
 {
   private protected ItemCheck(
     string label,
@@ -111,7 +110,6 @@ internal sealed class RowCheck<TRow> : ItemCheck<IEnumerable<TRow>>
 
 /// <summary>A value check: <c>.Check(condition: value => bool, …)</c>.</summary>
 internal sealed class ValueCheck<T> : ItemCheck<T>
-  where T : notnull
 {
   private readonly Func<T, bool> _condition;
 

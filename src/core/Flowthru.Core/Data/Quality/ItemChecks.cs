@@ -9,7 +9,6 @@ namespace Flowthru.Data.Quality;
 /// </summary>
 /// <typeparam name="T">The item's container type.</typeparam>
 public sealed class ItemChecks<T> : IReadOnlyList<ItemCheck<T>>
-  where T : notnull
 {
   private readonly ItemCheck<T>[] _checks;
 
@@ -105,7 +104,6 @@ public static class ItemChecksExtensions
   /// with the offender typed as the value.
   /// </summary>
   public static ItemReport<T> EvaluateValue<T>(this ItemChecks<T> checks, string itemLabel, T value)
-    where T : notnull
   {
     ArgumentNullException.ThrowIfNull(checks);
     return new ItemReport<T>(checks.Evaluate(itemLabel, value));

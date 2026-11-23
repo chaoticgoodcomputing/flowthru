@@ -76,6 +76,12 @@ public static class PreFlightErrorClassifier
         b.Message,
         b
       ),
+      PreFlightError.CheckFailed cf => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightCheckFailed,
+        "CheckFailed",
+        cf.Message,
+        cf
+      ),
       PreFlightError.External e => new PreFlightErrorReport(
         e.Cause.DiagnosticCode,
         e.Cause.Category,
