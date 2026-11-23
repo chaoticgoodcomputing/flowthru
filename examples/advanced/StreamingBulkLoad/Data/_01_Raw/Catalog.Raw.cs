@@ -16,11 +16,16 @@ public partial class Catalog
   /// is identical on a local file.
   /// </summary>
   public IItem<IEnumerable<TransactionRecord>> RawTransactions =>
-    CreateItem(() =>
-      ItemFactory.Enumerable.Parquet<TransactionRecord>(
-        "RawTransactions",
-        $"{_basePath}/_01_Raw/Datasets/transactions.parquet",
-        options: new ParquetItemOptions<TransactionRecord> { RowGroupSize = WriteRowGroupSize }));
+    Declare(
+      Item.Of<IEnumerable<TransactionRecord>>("RawTransactions")
+        .Bind(b =>
+          b.Parquet()
+            .AtPath("_01_Raw/Datasets/transactions.parquet")
+            .WithOptions(
+              new ParquetItemOptions<TransactionRecord> { RowGroupSize = WriteRowGroupSize }
+            )
+        )
+    );
 
   /// <summary>
   /// The streaming, transformed view of <see cref="RawTransactions"/>:
@@ -35,17 +40,15 @@ public partial class Catalog
   /// ingest variant. A Raw CSV so the Reporting Flow reads it like any other input.
   /// </summary>
   public IItem<IEnumerable<MemorySample>> MemorySamples =>
-    CreateItem(() =>
+    Declare(
       Item.Of<IEnumerable<MemorySample>>("MemorySamples")
-        .Csv()
-        .AtPath($"{_basePath}/_01_Raw/Datasets/memory_samples.csv")
-        .Build());
+        .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/memory_samples.csv"))
+    );
 
   /// <summary>Markdown template for the memory report — <c>{{token}}</c> placeholders filled by the renderer step.</summary>
   public IItem<string> MemoryReportTemplate =>
-    CreateItem(() =>
+    Declare(
       Item.Of<string>("MemoryReportTemplate")
-        .Text()
-        .AtPath($"{_basePath}/_01_Raw/Templates/memory_report.md")
-        .Build());
+        .Bind(b => b.Text().AtPath("_01_Raw/Templates/memory_report.md"))
+    );
 }
