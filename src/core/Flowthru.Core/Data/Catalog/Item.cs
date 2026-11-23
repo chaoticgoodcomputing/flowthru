@@ -218,9 +218,29 @@ public sealed class Item<T> : IItem<T>, ICheckedItem, IHasResourceChecks, IConst
   /// rate-limited endpoint) so the scheduler can gate concurrent steps
   /// that share them. Adapters that don't implement the capability —
   /// every file-backed format — report none, and gating stays a no-op.
+  /// A <c>.Constrain</c> that lowers <see cref="StorageTraits.WriteCapacity"/>
+  /// or <see cref="StorageTraits.ReadCapacity"/> lowers each dependency that
+  /// implements <see cref="ICapacityConstrainable"/> to match, so the
+  /// scheduler honors the constrained capacity.
   /// </remarks>
-  public IReadOnlyList<Validation.Runtime.ServiceDependency> ServiceDependencies =>
-    _storage is IHasServiceDependencies declarer
-      ? declarer.ServiceDependencies
-      : Array.Empty<Validation.Runtime.ServiceDependency>();
+  public IReadOnlyList<ServiceDependency> ServiceDependencies
+  {
+    get
+    {
+      if (_storage is not IHasServiceDependencies declarer)
+        return [];
+      if (Constraints.IsEmpty)
+        return declarer.ServiceDependencies;
+      var traits = Constraints.Apply(_storage.Traits);
+      return declarer
+        .ServiceDependencies.Select(dependency =>
+          dependency is ServiceDependency.External { Cause: ICapacityConstrainable constrainable }
+            ? new ServiceDependency.External(
+              constrainable.ClampTo(traits.WriteCapacity, traits.ReadCapacity)
+            )
+            : dependency
+        )
+        .ToArray();
+    }
+  }
 }
