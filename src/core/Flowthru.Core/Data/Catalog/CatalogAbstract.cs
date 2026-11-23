@@ -185,7 +185,10 @@ public abstract class CatalogAbstract
       );
     }
     var context = _bindingContext ?? new BindingContext(resolver: _resolver);
-    var binding = context.Resolve(item.Label, declared ?? BindingBuilder<T>.Instance.Memory());
+    var binding = ItemBindingException.Wrap(
+      item.Label,
+      () => context.Resolve(item.Label, declared ?? BindingBuilder<T>.Instance.Memory())
+    );
     // Resource checks are keyed by the services the binding declares, so a
     // check on a service the binding doesn't name could never be matched to
     // the items it affects (ADR 0012).
@@ -203,9 +206,13 @@ public abstract class CatalogAbstract
       );
     }
     using var _scope = StorageMediumResolver.PushAmbient(context.Resolver ?? _resolver);
+    var adapter = ItemBindingException.Wrap(
+      item.Label,
+      () => binding.CreateAdapter(context.ForItem(item.Label))
+    );
     return new Item<T>(
       item.Label,
-      binding.CreateAdapter(context.ForItem(item.Label)),
+      adapter,
       item.Checks,
       context.Services?.GetService(typeof(ILogger)) as ILogger,
       binding.ResourceChecks,

@@ -30,7 +30,12 @@ public class PreFlightErrorClassifierTests
   public void Classify_CheckFailed_AssignsFT3009()
   {
     var report = PreFlightErrorClassifier.Classify(
-      new PreFlightError.CheckFailed("Companies", "ids-should-be-unique", "ids should be unique", "2 of 10 rows fail")
+      new PreFlightError.CheckFailed(
+        "Companies",
+        "ids-should-be-unique",
+        "ids should be unique",
+        "2 of 10 rows fail"
+      )
     );
     Assert.That(report.DiagnosticCode, Is.EqualTo("FT3009"));
     Assert.That(report.Category, Is.EqualTo("CheckFailed"));
@@ -44,6 +49,16 @@ public class PreFlightErrorClassifierTests
     );
     Assert.That(report.DiagnosticCode, Is.EqualTo("FT3010"));
     Assert.That(report.Category, Is.EqualTo("ConstraintUnsatisfied"));
+  }
+
+  [Test]
+  public void Classify_BindingFailed_AssignsFT3011()
+  {
+    var report = PreFlightErrorClassifier.Classify(
+      new PreFlightError.BindingFailed("Ticks", "Clock isn't registered")
+    );
+    Assert.That(report.DiagnosticCode, Is.EqualTo("FT3011"));
+    Assert.That(report.Category, Is.EqualTo("BindingFailed"));
   }
 
   [Test]
@@ -65,10 +80,7 @@ public class PreFlightErrorClassifierTests
     var report = PreFlightErrorClassifier.Classify(
       new PreFlightError.MissingInput("item.A", "/path/to/file.csv")
     );
-    Assert.That(
-      report.DiagnosticCode,
-      Is.EqualTo(FlowthruDiagnosticCodes.PreFlightMissingInput)
-    );
+    Assert.That(report.DiagnosticCode, Is.EqualTo(FlowthruDiagnosticCodes.PreFlightMissingInput));
     Assert.That(report.Category, Is.EqualTo("MissingInput"));
   }
 
@@ -78,10 +90,7 @@ public class PreFlightErrorClassifierTests
     var report = PreFlightErrorClassifier.Classify(
       new PreFlightError.SchemaDrift("item.A", Expected: "int", Actual: "string")
     );
-    Assert.That(
-      report.DiagnosticCode,
-      Is.EqualTo(FlowthruDiagnosticCodes.PreFlightSchemaDrift)
-    );
+    Assert.That(report.DiagnosticCode, Is.EqualTo(FlowthruDiagnosticCodes.PreFlightSchemaDrift));
     Assert.That(report.Category, Is.EqualTo("SchemaDrift"));
   }
 

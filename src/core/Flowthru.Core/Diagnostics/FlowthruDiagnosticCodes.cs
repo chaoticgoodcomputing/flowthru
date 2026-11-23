@@ -63,6 +63,7 @@ public static class FlowthruDiagnosticCodes
   public const string PreFlightBulkTransferRungUnavailable = "FT3008";
   public const string PreFlightCheckFailed = "FT3009";
   public const string PreFlightConstraintUnsatisfied = "FT3010";
+  public const string PreFlightBindingFailed = "FT3011";
 
   // ── FT4xxx — runtime failures ───────────────────────────────────────────
 

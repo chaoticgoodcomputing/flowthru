@@ -169,7 +169,7 @@ public class ConfigurationBindingTests
   {
     var catalog = new OptionsCatalog();
 
-    var error = Assert.Throws<InvalidOperationException>(() => _ = catalog.Split);
+    var error = Assert.Catch<InvalidOperationException>(() => _ = catalog.Split);
     Assert.That(error!.Message, Does.Contain("Split").And.Contain("UseConfiguration"));
   }
 }
