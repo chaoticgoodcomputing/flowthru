@@ -1,3 +1,4 @@
+using Flowthru.Data.Quality;
 using System.Runtime.CompilerServices;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
@@ -103,14 +104,25 @@ public class AsStreamTests
   }
 
   [Test]
-  public void AsStream_AfterConstrain_UnwrapsToTheComposedFormat()
+  public void AsStream_OnAReadOnlyItem_StreamsTheComposedFormat()
   {
-    var item = StreamingSource(new StubMedium(), new[] { 1 })
-      .Constrain(t => t with { CanWrite = false });
+    var item = ReadOnly(StreamingSource(new StubMedium(), new[] { 1 }));
 
-    // Does not throw — the .Constrain() wrapper is unwrapped to the composed format.
+    // Does not throw — a read-only constraint never affects reads.
     Assert.DoesNotThrow(() => item.AsStream());
   }
+
+  // An item whose anchor declared .Constrain(t => t with { CanWrite = false }).
+  private static IItem<IEnumerable<int>> ReadOnly(IItem<IEnumerable<int>> item) =>
+    new Item<IEnumerable<int>>(
+      item.Label,
+      ((Item<IEnumerable<int>>)item).Storage,
+      ItemChecks<IEnumerable<int>>.Empty,
+      logger: null,
+      constraints: Item.Of<IEnumerable<int>>(item.Label)
+        .Constrain(t => t with { CanWrite = false })
+        .Constraints
+    );
 
   // ── StreamingItem node-delegation ──────────────────────────────────────
 

@@ -173,6 +173,24 @@ public class ConstrainOnAnchorTests
     Assert.That(await item.Load().Run(), Is.EqualTo(new EffResult<int>.Success(7)));
   }
 
+  public sealed class WriteOnlyCatalog : CatalogAbstract
+  {
+    public IItem<int> Sink =>
+      Declare(Item.Of<int>("Sink").Constrain(t => t with { CanRead = false }).Bind(b => b.Memory()));
+  }
+
+  [Test]
+  public async Task ALoadFromACanReadFalseItem_IsRefused()
+  {
+    var item = new WriteOnlyCatalog().Sink;
+
+    Assert.That(await item.Save(3).Run(), Is.InstanceOf<EffResult<FlowUnit>.Success>());
+    var failure = (EffResult<int>.Failure)await item.Load().Run();
+    var violated = (RuntimeError.ConstraintViolated)failure.Error;
+    Assert.That(violated.Operation, Is.EqualTo("Load"));
+    Assert.That(violated.TraitName, Is.EqualTo(nameof(StorageTraits.CanRead)));
+  }
+
   public sealed class BulkCatalog : CatalogAbstract
   {
     public IItem<IEnumerable<Company>> Writable =>
