@@ -278,7 +278,25 @@ public class CheckTimingTests
   }
 
   [Test]
-  public void OnAMemoryBinding_AfterWriteAndBeforeRead_CollapseIntoBeforeWrite()
+  public void OnAMemoryBinding_AfterWrite_CollapsesIntoBeforeWrite()
+  {
+    var resolved = CheckTimings.Resolve(
+      CheckKind.Row,
+      CheckAt.AfterWrite,
+      new ItemRole.Memory(),
+      BindingTraits.Memory
+    );
+
+    Assert.That(resolved.At, Is.EqualTo(CheckAt.BeforeWrite));
+    Assert.That(resolved.Unhonored, Is.EqualTo(CheckAt.Auto));
+  }
+
+  /// <summary>
+  /// ADR 0013 collapses only <c>AfterWrite</c> on a memory binding; an explicit
+  /// <c>BeforeRead</c> can't happen there and is reported, not rewritten.
+  /// </summary>
+  [Test]
+  public void OnAMemoryBinding_AnExplicitBeforeRead_IsUnhonored()
   {
     var resolved = CheckTimings.Resolve(
       CheckKind.Row,
@@ -288,7 +306,7 @@ public class CheckTimingTests
     );
 
     Assert.That(resolved.At, Is.EqualTo(CheckAt.BeforeWrite));
-    Assert.That(resolved.Unhonored, Is.EqualTo(CheckAt.Auto));
+    Assert.That(resolved.Unhonored, Is.EqualTo(CheckAt.BeforeRead));
   }
 
   [Test]

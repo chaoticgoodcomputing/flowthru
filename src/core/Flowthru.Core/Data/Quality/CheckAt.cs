@@ -133,10 +133,12 @@ public static class CheckTimings
     if (declared == CheckAt.Auto)
       return new ResolvedTimings(Auto(kind, role, traits), CheckAt.Auto);
 
-    // A memory binding's later timings see the same reference the step
-    // returned, so they are its BeforeWrite.
-    if (role is ItemRole.Memory && (declared & (CheckAt.AfterWrite | CheckAt.BeforeRead)) != 0)
-      declared = (declared & ~(CheckAt.AfterWrite | CheckAt.BeforeRead)) | CheckAt.BeforeWrite;
+    // What a memory binding holds after the write is the reference the step
+    // returned, so its AfterWrite is its BeforeWrite. Only AfterWrite
+    // collapses (ADR 0013): an explicit BeforeRead stays a request the item
+    // can't honor, and is reported like any other.
+    if (role is ItemRole.Memory && (declared & CheckAt.AfterWrite) != 0)
+      declared = (declared & ~CheckAt.AfterWrite) | CheckAt.BeforeWrite;
 
     var possible = Possible(kind, role);
     return new ResolvedTimings(declared & possible, declared & ~possible);
