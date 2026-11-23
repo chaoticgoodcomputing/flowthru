@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Flowthru.Caching;
 using Flowthru.Data.Catalog;
@@ -201,7 +202,7 @@ internal sealed record ServiceProjection
   /// JSON consumers can do the same.
   /// </summary>
   [JsonPropertyOrder(6)]
-  public required bool Observation { get; init; }
+  public required bool CacheNeutral { get; init; }
 
   /// <summary>True when a finite capacity is exceeded by its users — the scheduler serializes them.</summary>
   [JsonPropertyOrder(7)]
@@ -219,7 +220,7 @@ internal sealed record ServiceProjection
     WriteCapacity = usage.WriteCapacity,
     ReadCapacity = usage.ReadCapacity,
     Cacheable = usage.Cacheable,
-    Observation = usage.IsCacheNeutral,
+    CacheNeutral = usage.IsCacheNeutral,
     Serializes = usage.Serializes,
     UsedBy = usage.UsedBy
       .Select(m => new ServiceMemberProjection { Step = m.StepLabel, Op = m.Op.ToString() })
@@ -451,6 +452,13 @@ internal sealed record RunResultProjection
   [JsonPropertyOrder(2)]
   public required IReadOnlyList<StepResultProjection> StepResults { get; init; }
 
+  /// <summary>
+  /// Every value the run observed (ADR 0017), in the order first observed.
+  /// Omitted when the run observed nothing.
+  /// </summary>
+  [JsonPropertyOrder(3)]
+  public IReadOnlyList<ObservationProjection>? Observations { get; init; }
+
   public static RunResultProjection From(FlowResult result, CachePlan? plan) => new()
   {
     Success = result.IsSuccess,
@@ -458,7 +466,63 @@ internal sealed record RunResultProjection
     StepResults = result.StepResults
       .Select(r => StepResultProjection.From(r, plan))
       .ToList(),
+    Observations = result.Observations.Count == 0
+      ? null
+      : result.Observations.Select(ObservationProjection.From).ToList(),
   };
+}
+
+/// <summary>
+/// One observed value (ADR 0017): the item and observation, the value as
+/// JSON, when it was computed, and whether this run reused it from the check
+/// cache. A metric that threw has no value and an <see cref="Error"/>.
+/// </summary>
+internal sealed record ObservationProjection
+{
+  [JsonPropertyOrder(0)]
+  public required string Item { get; init; }
+
+  [JsonPropertyOrder(1)]
+  public required string Id { get; init; }
+
+  [JsonPropertyOrder(2)]
+  public required string Label { get; init; }
+
+  [JsonPropertyOrder(3)]
+  public JsonElement? Value { get; init; }
+
+  [JsonPropertyOrder(4)]
+  public required DateTimeOffset RecordedAt { get; init; }
+
+  [JsonPropertyOrder(5)]
+  public required bool Cached { get; init; }
+
+  [JsonPropertyOrder(6)]
+  public string? Error { get; init; }
+
+  public static ObservationProjection From(ObservationResult observation) => new()
+  {
+    Item = observation.ItemLabel,
+    Id = observation.Id,
+    Label = observation.Label,
+    Value = observation.Json is { } json ? Parse(json) : null,
+    RecordedAt = observation.RecordedAt,
+    Cached = observation.Reused,
+    Error = observation.Error,
+  };
+
+  private static JsonElement Parse(string json)
+  {
+    try
+    {
+      using var document = JsonDocument.Parse(json);
+      return document.RootElement.Clone();
+    }
+    catch (JsonException)
+    {
+      return JsonSerializer.SerializeToElement(json);
+    }
+  }
 }
 
 /// <summary>
