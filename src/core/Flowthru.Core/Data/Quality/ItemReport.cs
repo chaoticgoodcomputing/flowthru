@@ -1,18 +1,23 @@
+using Flowthru.Data.Schema;
+
 namespace Flowthru.Data.Quality;
 
 /// <summary>How one check came out.</summary>
 public enum CheckOutcome
 {
   /// <summary>The check ran and its condition held.</summary>
+  [SerializedEnum("passed")]
   Passed = 0,
 
   /// <summary>The check ran and its condition did not hold.</summary>
+  [SerializedEnum("failed")]
   Failed = 1,
 
   /// <summary>
   /// The check did not run because a check it depends on failed: a resource
   /// check, or an earlier built-in check (ADR 0012's prerequisite chain).
   /// </summary>
+  [SerializedEnum("skipped")]
   Skipped = 2,
 }
 

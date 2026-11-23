@@ -89,6 +89,33 @@ public abstract class ItemCheck<T>
   public string ConditionSource { get; }
 
   /// <summary>
+  /// What a cached outcome of this check is keyed by, with the item's
+  /// fingerprint (ADR 0014): a hash of <see cref="Label"/> plus
+  /// <see cref="ConditionSource"/>. Code the condition calls (a regex defined
+  /// elsewhere, a helper method) isn't part of it; <c>flowthru check --force</c>
+  /// re-runs every check after editing such code.
+  /// </summary>
+  public string DefinitionHash => CheckIds.DefinitionHash(Label, ConditionSource);
+
+  /// <summary>
+  /// How long a cached pass stays good even when the data hasn't changed, for
+  /// a check whose result depends on more than the data (such as
+  /// <c>c =&gt; c.LaunchDate &lt;= today</c>); <c>null</c> keeps a pass for as
+  /// long as the item's fingerprint is unchanged (ADR 0014).
+  /// </summary>
+  public TimeSpan? Ttl { get; private set; }
+
+  /// <summary>This check with <paramref name="ttl"/> as its <see cref="Ttl"/>.</summary>
+  internal ItemCheck<T> WithTtl(TimeSpan? ttl)
+  {
+    if (ttl == Ttl)
+      return this;
+    var copy = (ItemCheck<T>)MemberwiseClone();
+    copy.Ttl = CheckIds.Ttl(ttl, Label);
+    return copy;
+  }
+
+  /// <summary>
   /// A read-only, materialized copy of <paramref name="value"/> to evaluate
   /// against, when this kind of check needs one. Row checks supply one so the
   /// rows are enumerated once and no condition can change the collection the
@@ -348,4 +375,28 @@ internal static class CheckIds
     string.IsNullOrWhiteSpace(id)
       ? throw new ArgumentException("A pinned check id must not be blank.", nameof(id))
       : id;
+
+  /// <summary>
+  /// A check's definition hash (ADR 0014): the label plus the condition's
+  /// source text as written at the call site. Code the condition calls isn't
+  /// part of it.
+  /// </summary>
+  internal static string DefinitionHash(string label, string conditionSource)
+  {
+    var bytes = System.Security.Cryptography.SHA256.HashData(
+      Encoding.UTF8.GetBytes($"{label}\n{conditionSource}")
+    );
+    return Convert.ToHexString(bytes)[..16];
+  }
+
+  /// <summary>A check's <c>ttl:</c>, which must be positive when given.</summary>
+  internal static TimeSpan? Ttl(TimeSpan? ttl, string label) =>
+    ttl is { } t && t <= TimeSpan.Zero
+      ? throw new ArgumentOutOfRangeException(
+        nameof(ttl),
+        t,
+        $"Check \"{label}\" has ttl: {t}; a ttl must be positive. Leave it out to reuse a "
+          + "pass for as long as the data is unchanged."
+      )
+      : ttl;
 }

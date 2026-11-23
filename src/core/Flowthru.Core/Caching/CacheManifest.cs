@@ -40,10 +40,12 @@ public sealed record CacheManifest(
 ) : IStructuredSerializable
 {
   /// <summary>An empty manifest at the current schema version.</summary>
-  public static CacheManifest Empty { get; } = new(
-    CacheManifestSchema.CurrentVersion,
-    new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal),
-    new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal));
+  public static CacheManifest Empty { get; } =
+    new(
+      CacheManifestSchema.CurrentVersion,
+      new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal),
+      new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal)
+    );
 
   /// <summary>
   /// True iff this manifest's schema matches
@@ -57,6 +59,14 @@ public sealed record CacheManifest(
   /// to set a derived getter-only value at deserialization.
   /// </remarks>
   public bool IsCurrentSchema() => SchemaVersion == CacheManifestSchema.CurrentVersion;
+
+  /// <summary>
+  /// Cached resource-check outcomes (ADR 0014), keyed by the resource's
+  /// display name; only <see cref="NodeFingerprint.Checks"/> is used, since a
+  /// resource has no fingerprint. Only checks with a <c>ttl:</c> are reused.
+  /// </summary>
+  public IReadOnlyDictionary<string, NodeFingerprint> Resources { get; init; } =
+    new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal);
 }
 
 /// <summary>
@@ -78,7 +88,10 @@ public static class CacheManifestSchema
   ///   <item><c>1</c> — Phase 6: single <c>Entries</c> dict of per-step composite hashes.</item>
   ///   <item><c>2</c> — Phase 8: split into <c>Steps</c> and <c>Items</c> so the
   ///     per-DAG-node fingerprinting design has a complete persisted view.</item>
+  ///   <item><c>3</c> — ADR 0014: each item entry nests its cached check outcomes
+  ///     (<see cref="NodeFingerprint.Checks"/>) and an invalid mark
+  ///     (<see cref="NodeFingerprint.Invalid"/>).</item>
   /// </list>
   /// </remarks>
-  public const int CurrentVersion = 2;
+  public const int CurrentVersion = 3;
 }

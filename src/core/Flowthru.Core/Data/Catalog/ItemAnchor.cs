@@ -114,6 +114,10 @@ public sealed class ItemAnchor<T, TEnv> : ItemAnchor<T>
   /// <param name="id">
   /// Pins the check's id; by default it's the kebab-case <paramref name="label"/>.
   /// </param>
+  /// <param name="ttl">
+  /// How long a cached pass stays good when the data is unchanged; by default,
+  /// for as long as the data is unchanged (ADR 0014).
+  /// </param>
   /// <param name="conditionSource">Filled in by the compiler.</param>
   public ItemAnchor<T, TEnv> Check(
     Func<T, bool> condition,
@@ -121,8 +125,10 @@ public sealed class ItemAnchor<T, TEnv> : ItemAnchor<T>
     CheckAt at = CheckAt.Auto,
     CheckSeverity severity = CheckSeverity.Error,
     string? id = null,
+    TimeSpan? ttl = null,
     [CallerArgumentExpression(nameof(condition))] string conditionSource = ""
-  ) => WithCheck(new ValueCheck<T>(condition, label, id, severity, conditionSource, at));
+  ) =>
+    WithCheck(new ValueCheck<T>(condition, label, id, severity, conditionSource, at).WithTtl(ttl));
 
   /// <summary>
   /// Declare several checks that run at the same timings, so each is written

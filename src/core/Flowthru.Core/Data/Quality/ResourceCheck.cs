@@ -29,7 +29,8 @@ public sealed class ResourceCheck
     string? id,
     CheckSeverity severity,
     string conditionSource,
-    CheckAt at = CheckAt.Auto
+    CheckAt at = CheckAt.Auto,
+    TimeSpan? ttl = null
   )
   {
     if ((at & ~Possible) != 0)
@@ -48,6 +49,7 @@ public sealed class ResourceCheck
     Id = id is null ? CheckIds.FromLabel(label) : CheckIds.Pinned(id);
     Severity = severity;
     ConditionSource = conditionSource ?? string.Empty;
+    Ttl = CheckIds.Ttl(ttl, label);
   }
 
   /// <summary>The shared resource the check is about; the deduplication key with <see cref="Label"/>.</summary>
@@ -76,6 +78,19 @@ public sealed class ResourceCheck
 
   /// <summary>The condition's source text as written at the call site.</summary>
   public string ConditionSource { get; }
+
+  /// <summary>
+  /// What a cached outcome is keyed by (ADR 0014): a hash of <see cref="Label"/>
+  /// plus <see cref="ConditionSource"/>.
+  /// </summary>
+  public string DefinitionHash => CheckIds.DefinitionHash(Label, ConditionSource);
+
+  /// <summary>
+  /// How long a cached pass stands in for probing the resource again. A
+  /// resource has no fingerprint, so without a ttl the check always runs
+  /// (ADR 0014).
+  /// </summary>
+  public TimeSpan? Ttl { get; }
 
   /// <summary>
   /// Run the condition. A condition that throws fails the check with the
@@ -163,6 +178,7 @@ public sealed class ResourceChecks<THandle> : IReadOnlyList<ResourceCheck>
     CheckAt at = CheckAt.Auto,
     CheckSeverity severity = CheckSeverity.Error,
     string? id = null,
+    TimeSpan? ttl = null,
     [CallerArgumentExpression(nameof(condition))] string conditionSource = ""
   )
   {
@@ -179,7 +195,8 @@ public sealed class ResourceChecks<THandle> : IReadOnlyList<ResourceCheck>
       id,
       severity,
       conditionSource,
-      at
+      at,
+      ttl
     );
     return new ResourceChecks<THandle>(Resource, [.. _checks, check]);
   }

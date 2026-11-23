@@ -33,6 +33,10 @@ public static class ItemAnchorCheckExtensions
   /// <param name="id">
   /// Pins the check's id; by default it's the kebab-case <paramref name="label"/>.
   /// </param>
+  /// <param name="ttl">
+  /// How long a cached pass stays good when the data is unchanged; by default,
+  /// for as long as the data is unchanged (ADR 0014).
+  /// </param>
   /// <param name="conditionSource">Filled in by the compiler.</param>
   public static ItemAnchor<IEnumerable<TRow>, TEnv> CheckEach<TRow, TEnv>(
     this ItemAnchor<IEnumerable<TRow>, TEnv> item,
@@ -41,11 +45,14 @@ public static class ItemAnchorCheckExtensions
     CheckAt at = CheckAt.Auto,
     CheckSeverity severity = CheckSeverity.Error,
     string? id = null,
+    TimeSpan? ttl = null,
     [CallerArgumentExpression(nameof(condition))] string conditionSource = ""
   )
   {
     ArgumentNullException.ThrowIfNull(item);
-    return item.WithCheck(new RowCheck<TRow>(condition, label, id, severity, conditionSource, at));
+    return item.WithCheck(
+      new RowCheck<TRow>(condition, label, id, severity, conditionSource, at).WithTtl(ttl)
+    );
   }
 
   /// <summary>
@@ -74,6 +81,10 @@ public static class ItemAnchorCheckExtensions
   /// <param name="id">
   /// Pins the check's id; by default it's the kebab-case <paramref name="label"/>.
   /// </param>
+  /// <param name="ttl">
+  /// How long a cached pass stays good when the data is unchanged; by default,
+  /// for as long as the data is unchanged (ADR 0014).
+  /// </param>
   /// <param name="conditionSource">Filled in by the compiler.</param>
   public static ItemAnchor<IEnumerable<TRow>, TEnv> Check<TRow, TEnv>(
     this ItemAnchor<IEnumerable<TRow>, TEnv> item,
@@ -82,10 +93,13 @@ public static class ItemAnchorCheckExtensions
     CheckAt at = CheckAt.Auto,
     CheckSeverity severity = CheckSeverity.Error,
     string? id = null,
+    TimeSpan? ttl = null,
     [CallerArgumentExpression(nameof(condition))] string conditionSource = ""
   )
   {
     ArgumentNullException.ThrowIfNull(item);
-    return item.WithCheck(new DatasetCheck<TRow>(condition, label, id, severity, conditionSource, at));
+    return item.WithCheck(
+      new DatasetCheck<TRow>(condition, label, id, severity, conditionSource, at).WithTtl(ttl)
+    );
   }
 }
