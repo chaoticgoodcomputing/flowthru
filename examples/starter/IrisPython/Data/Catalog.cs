@@ -1,7 +1,5 @@
 using Flowthru.Data.Catalog;
-using Flowthru.Data.Catalog.Configuration;
 using IrisPython.Flows.DataEngineering.Schemas;
-using Microsoft.Extensions.Configuration;
 
 namespace IrisPython.Data;
 
@@ -12,29 +10,14 @@ namespace IrisPython.Data;
 /// </summary>
 public partial class Catalog : CatalogAbstract
 {
-  private readonly IConfiguration _configuration;
-
-  /// <summary>
-  /// Initializes a new instance of the <see cref="Catalog"/> class.
-  /// </summary>
-  /// <param name="configuration">
-  /// Host configuration. Options records bind from <c>Flowthru:Flows:*</c>
-  /// sections via <see cref="ConfigurationItem{T}"/>.
-  /// </param>
-  public Catalog(IConfiguration configuration)
-  {
-    _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
-  }
-
   /// <summary>
   /// Train/test split options sourced from
   /// <c>Flowthru:Flows:DataEngineering:SplitDataOptions</c>. Flows
   /// into the Python <c>split_data</c> step as a JSON scalar.
   /// </summary>
   public IItem<SplitDataOptions> SplitDataOptions =>
-    CreateItem(() =>
+    Declare(
       Item.Of<SplitDataOptions>("SplitDataOptions")
-        .FromConfiguration(_configuration)
-        .AtSection("Flowthru:Flows:DataEngineering:SplitDataOptions")
-        .Build());
+        .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataEngineering:SplitDataOptions"))
+    );
 }

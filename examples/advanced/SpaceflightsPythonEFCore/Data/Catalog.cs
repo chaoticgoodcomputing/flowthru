@@ -1,7 +1,5 @@
 using Flowthru.Data.Catalog;
-using Flowthru.Data.Catalog.Configuration;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using SpaceflightsPythonEFCore.Flows.DataScience.Schemas;
 
 namespace SpaceflightsPythonEFCore.Data;
@@ -14,15 +12,8 @@ namespace SpaceflightsPythonEFCore.Data;
 /// </summary>
 public partial class Catalog : CatalogAbstract
 {
-  private readonly IConfiguration _configuration;
-
-  public Catalog(
-    IDbContextFactory<SpaceflightsDbContext> contextFactory,
-    IConfiguration configuration
-  )
+  public Catalog(IDbContextFactory<SpaceflightsDbContext> contextFactory)
   {
-    _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
-
     // The EFCore items take their context from DI (b.Using<SpaceflightsDbContext>());
     // the factory is only needed here to make sure the SQLite schema exists.
     using var ctx = contextFactory.CreateDbContext();
@@ -34,14 +25,9 @@ public partial class Catalog : CatalogAbstract
   /// <c>Flowthru:Flows:DataScience:SplitDataOptions</c>. Flows into the
   /// Python <c>split_data</c> step as a JSON scalar.
   /// </summary>
-  // Configuration-backed items have no `.Bind(b => …)` form yet, so this one
-  // still uses CreateItem and the FromConfiguration builder.
   public IItem<SplitDataOptions> SplitDataOptions =>
-    CreateItem(
-      () =>
-        Item.Of<SplitDataOptions>("SplitDataOptions")
-          .FromConfiguration(_configuration)
-          .AtSection("Flowthru:Flows:DataScience:SplitDataOptions")
-          .Build()
+    Declare(
+      Item.Of<SplitDataOptions>("SplitDataOptions")
+        .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataScience:SplitDataOptions"))
     );
 }

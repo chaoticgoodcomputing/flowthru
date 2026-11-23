@@ -64,6 +64,7 @@ public partial class Catalog
   /// <summary>Raw company records.</summary>
   public IItem<IEnumerable<CompanySchema>> Companies =>
     Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
+      .Constrain(t => t with { CanWrite = false })
       .CheckEach(condition: c => c.CompanyRating.Length == 0 || Percent.IsMatch(c.CompanyRating),
         label: "rating should be a percentage or blank")
       .Check(condition: r => r.DuplicateValues(c => c.Id).MustBe(0), label: "ids should be unique")

@@ -4,11 +4,8 @@
 > row, value and dataset checks (`CheckEach`, `Check`, `DuplicateValues(…).MustBe(0)`) are real
 > code; declared checks on inputs run at `--validation-depth deep`. Surface that later tickets add
 > sits behind `#if FLOWTHRU_PROTOTYPE_ILLUSTRATION`, which no build defines: check timings
-> (`at:`, `CheckAt`, `.Checks(at:, group:)`),
-> FUnit item tests (`FUnitItemTests`, fixtures, `[Fails]`), and
-> configuration bindings (`b.FromConfiguration()`). Until a configuration binding exists, the
-> real `Catalog` binds its options records with the configuration item builder and takes
-> `IConfiguration` from DI.
+> (`at:`, `CheckAt`, `.Checks(at:, group:)`)
+> and FUnit item tests (`FUnitItemTests`, fixtures, `[Fails]`).
 
 > **ADRs:** the decisions here are drafted as `src/core/docs/adr/0011`–`0017` on branch
 > `adr/catalog-checks-and-binding`, held off `main` until implemented.

@@ -69,7 +69,7 @@ public class Program
     services.AddFlowthru(b =>
     {
       // UseConfiguration registers the IConfiguration so the Catalog's
-      // ConfigurationItem<T> bindings can resolve their sections. Option
+      // configuration-bound options items can resolve their sections. Option
       // records are exposed on the catalog as ordinary inputs — flow
       // factories no longer take a second FlowConfig parameter
       // (Phase 5/8 of the smart-caching RFC).
