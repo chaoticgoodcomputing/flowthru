@@ -25,6 +25,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The item-test stubs (ADR 0015) are shared with the analyzer tests. -->
+    <Compile Include="../Flowthru.FUnit.SourceGenerators.Tests/ItemTestStubs.cs" Link="ItemTestStubs.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="$(RepoRoot)src/core/Flowthru.FUnit.CodeFixes/Flowthru.FUnit.CodeFixes.csproj"
                       ReferenceOutputAssembly="true" />
     <!-- ReferenceOutputAssembly="true" so the codefix's symbols are resolvable
