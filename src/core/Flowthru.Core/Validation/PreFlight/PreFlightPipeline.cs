@@ -199,6 +199,10 @@ public static class PreFlightPipeline
         }
       }
 
+      // Layer 0.75 (hermetic — runs at every scope) — item constraints
+      // (ADR 0011), compared against each item's bound traits.
+      aggregated.AddRange(ConstraintPreFlight.Check(flow));
+
       // Layer 1 (Full scope only — reads each external input's storage
       // medium, which is I/O) — adapter-internal inspection of every external
       // input. An "external" input is one whose label is NOT produced by any

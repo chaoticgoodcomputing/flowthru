@@ -158,8 +158,11 @@ public class ItemReport
       Results.Count == 0
         ? "it declares no checks"
         : "its checks are: " + string.Join(", ", Results.Select(r => $"\"{r.Label}\""));
+    var suggestion = LabelSuggestion.Closest(label, Results.Select(r => r.Label)) is { } closest
+      ? $" did you mean \"{closest}\"?"
+      : "";
     throw new KeyNotFoundException(
-      $"Item '{ItemLabel}' has no check labelled \"{label}\"; {known}."
+      $"Item '{ItemLabel}' has no check labelled \"{label}\";{suggestion} {known}."
     );
   }
 }

@@ -123,8 +123,8 @@ public class GoldenCatalog : CatalogAbstract
   /// <summary>Raw company records.</summary>
   /// <owner>data-platform</owner>
   public IItem<IEnumerable<GoldenCompany>> Companies =>
-    CreateItem(() => ItemFactory.Enumerable.Memory<GoldenCompany>("Companies"));
+    Declare(Item.Of<IEnumerable<GoldenCompany>>("Companies").Bind(b => b.Memory()));
 
   public IItem<int> CompanyCount =>
-    CreateItem(() => ItemFactory.Singleton.Memory<int>("CompanyCount"));
+    Declare(Item.Of<int>("CompanyCount").Bind(b => b.Memory()));
 }

@@ -1,4 +1,5 @@
 using Flowthru.Core.Data;
+using Flowthru.Core.Data.Storage;
 
 namespace DroppedNeuralNet.Data;
 
@@ -7,13 +8,21 @@ namespace DroppedNeuralNet.Data;
 /// Tracks layer pieces through progressive enrichment: raw blobs → classified layers →
 /// legal pairings → validated permutation solution.
 /// </summary>
+/// <remarks>
+/// Items bind relative paths, resolved against the data root that
+/// <c>Program.cs</c> registers with <c>UseDataRoot</c>.
+/// </remarks>
 public partial class Catalog : CatalogAbstract
 {
-  private readonly string _basePath;
-
-  public Catalog(string basePath)
+  /// <param name="piecesDirectory">
+  /// Absolute path of the directory holding the <c>piece_*.pth</c> files;
+  /// seeds <see cref="PiecesDirectory"/>.
+  /// </param>
+  public Catalog(string piecesDirectory)
   {
-    _basePath = basePath;
-    InitializeCatalogProperties();
+    PiecesDirectory = new Item<string>(
+      "PiecesDirectory",
+      new MemoryStorageAdapter<string>(piecesDirectory)
+    );
   }
 }

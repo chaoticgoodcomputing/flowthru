@@ -6,26 +6,26 @@ namespace RetailDataMultipipeline.Data;
 public partial class CoreCatalog
 {
   public IItem<IEnumerable<CountryTransactionSummarySchema>> CountryTransactionSummary =>
-    CreateItem(() => Item.Of<IEnumerable<CountryTransactionSummarySchema>>("CountryTransactionSummary")
-      .Csv()
-      .AtPath($"{_basePath}/_08_Reporting/Datasets/country_transaction_summary.csv")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<CountryTransactionSummarySchema>>("CountryTransactionSummary")
+        .Bind(b => b.Csv().AtPath("_08_Reporting/Datasets/country_transaction_summary.csv"))
+    );
 
   public IItem<byte[]> DollarsChart =>
-    CreateItem(() => Item.Of<byte[]>("DollarsChart")
-      .Binary()
-      .AtPath($"{_basePath}/_08_Reporting/Charts/dollars_chart.png")
-      .Build());
+    Declare(
+      Item.Of<byte[]>("DollarsChart")
+        .Bind(b => b.Binary().AtPath("_08_Reporting/Charts/dollars_chart.png"))
+    );
 
   public IItem<byte[]> TransactionsChart =>
-    CreateItem(() => Item.Of<byte[]>("TransactionsChart")
-      .Binary()
-      .AtPath($"{_basePath}/_08_Reporting/Charts/transactions_chart.png")
-      .Build());
+    Declare(
+      Item.Of<byte[]>("TransactionsChart")
+        .Bind(b => b.Binary().AtPath("_08_Reporting/Charts/transactions_chart.png"))
+    );
 
   public IItem<byte[]> UsersChart =>
-    CreateItem(() => Item.Of<byte[]>("UsersChart")
-      .Binary()
-      .AtPath($"{_basePath}/_08_Reporting/Charts/users_chart.png")
-      .Build());
+    Declare(
+      Item.Of<byte[]>("UsersChart")
+        .Bind(b => b.Binary().AtPath("_08_Reporting/Charts/users_chart.png"))
+    );
 }

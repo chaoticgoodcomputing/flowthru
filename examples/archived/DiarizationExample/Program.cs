@@ -64,7 +64,8 @@ public class Program
       configuration,
       flowthru =>
       {
-        flowthru.RegisterCatalog(_ => new Catalog(Path.Combine(basePath, "Data")));
+        flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
+        flowthru.RegisterCatalog<Catalog>();
 
         flowthru.ConfigureMetadata(meta =>
         {

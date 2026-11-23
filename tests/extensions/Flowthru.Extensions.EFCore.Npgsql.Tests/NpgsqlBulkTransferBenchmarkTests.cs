@@ -183,11 +183,11 @@ public class NpgsqlBulkTransferBenchmarkTests
   private static IItem<IEnumerable<TransferRecord>> PgItem(
     string label, DbContextOptions<TransferDbContext> options
   ) =>
-    Item.Of<IEnumerable<TransferRecord>>(label)
-      .NpgsqlTable<TransferRecord, TransferDbContext>()
-      .WithContextFactory(() => new TransferDbContext(options))
-      .WithStreamingBatchSize(5_000)
-      .Build();
+    BoundNpgsqlItem.Of<TransferRecord, TransferDbContext>(
+      label,
+      () => new TransferDbContext(options),
+      t => t.WithStreamingBatchSize(5_000)
+    );
 
   /// <summary>
   /// Delegating item that hides the bulk-import capability, so the same

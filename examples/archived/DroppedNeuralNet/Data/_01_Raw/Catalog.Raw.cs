@@ -1,6 +1,5 @@
 using DroppedNeuralNet.Data._01_Raw.Schemas;
 using Flowthru.Core.Data;
-using Flowthru.Core.Data.Storage;
 
 namespace DroppedNeuralNet.Data;
 
@@ -12,27 +11,19 @@ public partial class Catalog
   /// Used by the solver to validate candidate permutations against recorded outputs.
   /// </summary>
   public IItem<IEnumerable<MeasurementSchema>> HistoricalData =>
-    CreateItem(
-      () =>
-        ItemFactory.Enumerable.Csv<MeasurementSchema>(
-          label: "HistoricalData",
-          filePath: $"{_basePath}/_01_Raw/Datasets/historical_data.csv"
-        )
+    Declare(
+      Item.Of<IEnumerable<MeasurementSchema>>("HistoricalData")
+        .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/historical_data.csv"))
     );
 
   /// <summary>
   /// The file system path to the directory containing all piece_*.pth files.
   /// Pre-seeded from the constructor so it acts as a DAG root — load_pieces reads it,
   /// keeping the ingestion boundary explicit rather than side-loading via appsettings.
+  /// A seeded value has no binding description, so this item is built directly
+  /// rather than declared.
   /// </summary>
-  public IItem<string> PiecesDirectory =>
-    CreateItem(
-      () =>
-        new Item<string>(
-          "PiecesDirectory",
-          new MemoryStorageAdapter<string>($"{_basePath}/_01_Raw/Datasets/Pieces")
-        )
-    );
+  public IItem<string> PiecesDirectory { get; }
 
   /// <summary>
   /// Raw layer blobs loaded from the pieces directory.
@@ -41,11 +32,8 @@ public partial class Catalog
   /// re-executing DataPrep from scratch.
   /// </summary>
   public IItem<IEnumerable<PieceBlob>> Pieces =>
-    CreateItem(
-      () =>
-        ItemFactory.Enumerable.Json<PieceBlob>(
-          label: "Pieces",
-          filePath: $"{_basePath}/_01_Raw/Datasets/pieces.json"
-        )
+    Declare(
+      Item.Of<IEnumerable<PieceBlob>>("Pieces")
+        .Bind(b => b.Json().AtPath("_01_Raw/Datasets/pieces.json"))
     );
 }

@@ -1,11 +1,8 @@
 using Flowthru.Data.Catalog;
 using SpaceflightsHybridCatalog.Data._07_ModelOutput.Schemas;
-
 using static SpaceflightsHybridCatalog.Data.Deployment;
 
 namespace SpaceflightsHybridCatalog.Data;
-
-// PROTOTYPE — does not compile. See /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
 
 /// <summary>
 /// Model output layer: JSON in Development, SQLite in Staging and Production.
@@ -13,19 +10,29 @@ namespace SpaceflightsHybridCatalog.Data;
 public partial class Catalog
 {
   public IItem<ModelMetrics> ModelMetrics =>
-    Declare(Item.Of<ModelMetrics>("ModelMetrics")
-      .Check(condition: m => m.R2Score <= 1m, label: "r2 score should be at most 1")
-      .Bind((env, b) => env switch
-      {
-        Development => b.Json().AtPath("_07_ModelOutput/Datasets/model_metrics.json"),
-        Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreEntity(),
-      }));
+    Declare(
+      Item.Of<ModelMetrics>("ModelMetrics")
+        .Check(condition: m => m.R2Score <= 1m, label: "r2 score should be at most 1")
+        .Bind(
+          (env, b) =>
+            env switch
+            {
+              Development => b.Json().AtPath("_07_ModelOutput/Datasets/model_metrics.json"),
+              Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreEntity(),
+            }
+        )
+    );
 
   public IItem<IEnumerable<ModelPredictions>> ModelPredictions =>
-    Declare(Item.Of<IEnumerable<ModelPredictions>>("ModelPredictions")
-      .Bind((env, b) => env switch
-      {
-        Development => b.Json().AtPath("_07_ModelOutput/Datasets/model_predictions.json"),
-        Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreTable(),
-      }));
+    Declare(
+      Item.Of<IEnumerable<ModelPredictions>>("ModelPredictions")
+        .Bind(
+          (env, b) =>
+            env switch
+            {
+              Development => b.Json().AtPath("_07_ModelOutput/Datasets/model_predictions.json"),
+              Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreTable(),
+            }
+        )
+    );
 }

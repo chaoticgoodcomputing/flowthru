@@ -5,7 +5,8 @@ using SpaceflightsFUnit.Data._02_Intermediate.Schemas;
 
 namespace SpaceflightsFUnit.Data;
 
-// PROTOTYPE — does not compile. See /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
+// PROTOTYPE — see /examples/starter/SpaceflightsFUnit/PROTOTYPE.md. Bindings and
+// checks compile; the rest is behind FLOWTHRU_PROTOTYPE_ILLUSTRATION.
 
 /// <summary>
 /// Intermediate data layer: cleaned, typed versions of the raw inputs.
@@ -34,8 +35,10 @@ public partial class Catalog
       // lets `flowthru check` audit the stored table between runs.
       .Check(
         condition: r => r.DuplicateValues(c => c.Id).MustBe(0),
-        label: "ids should be unique",
-        at: CheckAt.AfterWrite | CheckAt.OnDemand
+        label: "ids should be unique"
+#if FLOWTHRU_PROTOTYPE_ILLUSTRATION // check timings: ticket 14
+        , at: CheckAt.AfterWrite | CheckAt.OnDemand
+#endif
       )
       .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_companies.parquet"))
     );
@@ -75,7 +78,7 @@ public partial class Catalog
     // A required property missing from a JSON row is a built-in deserialization
     // failure, so the declared checks are skipped.
     [JsonFixture("Fixtures/preprocessed_companies_missing_rating.json")]
-    [Fails(label: BuiltinChecks.Deserializes)]
+    [Fails(label: BuiltinChecks.EveryRowShouldDeserialize)]
     public void MissingRequiredField_FailsDeserialization() { }
   }
 #endif

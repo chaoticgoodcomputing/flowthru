@@ -128,4 +128,30 @@ public class JsonFormatSerializerEdgeCaseTests
     var loadResult = await item.Load().Run();
     Assert.That(loadResult, Is.InstanceOf<EffResult<IEnumerable<JsonEdge_Nullable>>.Failure>());
   }
+
+  [Test]
+  public async Task Load_RowMissingARequiredProperty_FailsNamingIt()
+  {
+    var path = SysIO.Path.Combine(_root, "missing-required.json");
+    await SysIO.File.WriteAllTextAsync(path, """[{ "Id": 1 }, { "Optional": "no id" }]""");
+    var item = ItemFactory.Enumerable.Json<JsonEdge_Nullable>("missing-required", path);
+
+    var loadResult = await item.Load().Run();
+
+    Assert.That(loadResult, Is.InstanceOf<EffResult<IEnumerable<JsonEdge_Nullable>>.Failure>());
+    var failure = (EffResult<IEnumerable<JsonEdge_Nullable>>.Failure)loadResult;
+    Assert.That(failure.Error.Message, Does.Contain("Id"));
+  }
+
+  [Test]
+  public async Task Load_RowMissingAnOptionalProperty_Succeeds()
+  {
+    var path = SysIO.Path.Combine(_root, "missing-optional.json");
+    await SysIO.File.WriteAllTextAsync(path, """[{ "Id": 1 }]""");
+    var item = ItemFactory.Enumerable.Json<JsonEdge_Nullable>("missing-optional", path);
+
+    var loadResult = await item.Load().Run();
+
+    Assert.That(loadResult, Is.InstanceOf<EffResult<IEnumerable<JsonEdge_Nullable>>.Success>());
+  }
 }

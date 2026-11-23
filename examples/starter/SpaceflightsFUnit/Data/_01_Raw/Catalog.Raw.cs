@@ -6,7 +6,8 @@ using SpaceflightsFUnit.Data._01_Raw.Schemas;
 
 namespace SpaceflightsFUnit.Data;
 
-// PROTOTYPE — does not compile. See /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
+// PROTOTYPE — see /examples/starter/SpaceflightsFUnit/PROTOTYPE.md. Bindings and
+// checks compile; the rest is behind FLOWTHRU_PROTOTYPE_ILLUSTRATION.
 
 /// <summary>
 /// Raw data layer: immutable inputs exactly as received from upstream.
@@ -15,6 +16,9 @@ public partial class Catalog
 {
   private static readonly Regex Percent = new(@"^\d{1,3}%$", RegexOptions.Compiled);
 
+#if FLOWTHRU_PROTOTYPE_ILLUSTRATION
+  // Target shape. Not yet available: check timings (`at:`,
+  // `.Checks(at:, group:)`; ticket 14).
   /// <summary>Raw company records.</summary>
   /// <remarks>
   /// Shows explicit check timings. Each check runs at a set of timings
@@ -55,6 +59,20 @@ public partial class Catalog
             .MustBeLessOrEqualTo(0.1, unit: CheckUnit.Percent),
           label: "iata flag should almost always be present"))
       .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
+#else
+  // What compiles today: the same checks, each at its Auto timing.
+  /// <summary>Raw company records.</summary>
+  public IItem<IEnumerable<CompanySchema>> Companies =>
+    Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
+      .CheckEach(condition: c => c.CompanyRating.Length == 0 || Percent.IsMatch(c.CompanyRating),
+        label: "rating should be a percentage or blank")
+      .Check(condition: r => r.DuplicateValues(c => c.Id).MustBe(0), label: "ids should be unique")
+      .Check(
+        condition: r => r.InvalidValues(c => c.IataApproved, validValues: ["t", "f"])
+          .MustBeLessOrEqualTo(0.1, unit: CheckUnit.Percent),
+        label: "iata flag should almost always be present")
+      .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
+#endif
 
   // Reviews and Shuttles leave timing to Auto. For an item no flow writes,
   // Auto means pre-flight (sample for row checks, full for dataset checks)
@@ -94,9 +112,9 @@ public partial class Catalog
   // Checks are named by their exact message. There are no generated symbols.
   //   - Test run: FUnit knows every check registered on the item, so a message
   //     that matches none fails the test with "did you mean …?".
-  //   - Build: an analyzer flags unknown messages earlier. Attribute arguments
+  //   - Build (planned): an analyzer flags unknown messages earlier. Attribute arguments
   //     are constants, so it also finds checks that no test ever fails.
-  //   - Rewording: when a check's message changes, a code fix updates the
+  //   - Rewording (planned): when a check's message changes, a code fix updates the
   //     tests that name it.
   //
   // The method body is optional. Write one only for assertions the attributes
@@ -128,7 +146,7 @@ public partial class Catalog
     // a missing column, the schema check fails, and every check that depends on
     // loading rows is skipped rather than failed.
     [CsvFixture("Fixtures/companies_missing_iata_column.csv")]
-    [Fails(label: BuiltinChecks.SchemaConforms)]
+    [Fails(label: BuiltinChecks.ShouldConformToSchema)]
     [Skips(label: "ids should be unique")]
     public void MissingColumn_FailsSchemaConformance() { }
 
@@ -149,7 +167,7 @@ public partial class Catalog
 
   // Shuttles is bound to an Excel workbook, but its checks
   // don't care about format. A CSV fixture tests them just as well and stays
-  // diffable in review. The analyzer checks that CSV can represent
+  // diffable in review. An analyzer (planned) checks that CSV can represent
   // ShuttleSchema (flat row type: yes); a nested schema would be a build error.
   [FUnitItemTests(nameof(Shuttles))]
   public class ShuttlesTests : FUnitCatalogContext

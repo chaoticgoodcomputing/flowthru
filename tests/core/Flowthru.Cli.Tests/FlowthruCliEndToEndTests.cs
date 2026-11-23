@@ -20,8 +20,8 @@ public class FlowthruCliEndToEndTests
 {
   public sealed class TestCatalog : CatalogAbstract
   {
-    public IItem<int> Input => CreateItem(() => ItemFactory.Singleton.Memory<int>("input"));
-    public IItem<int> Output => CreateItem(() => ItemFactory.Singleton.Memory<int>("output"));
+    public IItem<int> Input => Declare(Item.Of<int>("input").Bind(b => b.Memory()));
+    public IItem<int> Output => Declare(Item.Of<int>("output").Bind(b => b.Memory()));
   }
 
   [Test]

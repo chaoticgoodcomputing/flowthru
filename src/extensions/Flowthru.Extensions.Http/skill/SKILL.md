@@ -15,7 +15,7 @@ Adds the **HTTP(S) medium** to Flowthru's storage resolver. Medium is one axis o
 
 **Mental model:** an HTTP-backed Item is a remote *read* source. Bring the mental model of fetching a file over the web — a GET returns bytes, with an optional `User-Agent`, a timeout, and conditional-GET caching so a large file isn't re-downloaded every run. The format code never learns it's talking to HTTP, and this medium never learns the bytes are CSV; they meet through the medium resolver.
 
-**Target it by writing a URL where a path is accepted.** Nothing else changes: `.Csv().AtPath("https://…/data.csv")` reads and maps to your `[FlowthruSchema]` exactly as a local file would. Bare paths and `file://` still resolve to the local filesystem; only `http://`/`https://` route here.
+**Target it by writing a URL where a path is accepted.** Nothing else changes: `.Bind(b => b.Csv().AtPath("https://…/data.csv"))` reads and maps to your `[FlowthruSchema]` exactly as a local file would. Bare paths and `file://` still resolve to the local filesystem; only `http://`/`https://` route here.
 
 ## Register
 
@@ -39,18 +39,16 @@ flowthru.UseHttp(http =>
 _(source: [`RetailDataSplitFlow/Program.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/RetailDataSplitFlow/Program.cs))_
 <!-- flowthru:snippet:docs:register-http:end -->
 
-For the resolver to route an Item's `https://` URI, the Catalog must be constructed with the `IStorageMediumResolver` (`b.RegisterCatalog(sp => new Catalog(basePath, sp.GetRequiredService<IStorageMediumResolver>()))`), and the Item must carry that resolver.
+The host hands every registered Catalog the `IStorageMediumResolver` (`b.RegisterCatalog<Catalog>()` is enough), and bound Items resolve their `https://` URIs through it — no constructor plumbing.
 
 ## Use it
 
-Declare the Item's format as usual and point `AtPath` at the URL — the resolver routes it through the HTTP medium at runtime:
+Bind the Item's format as usual and point `AtPath` at the URL — the resolver routes it through the HTTP medium at runtime:
 
 ```csharp
 public IItem<IEnumerable<RetailTransactionSchema>> RetailTransactionsRaw =>
-  CreateItem(() => Item.Of<IEnumerable<RetailTransactionSchema>>("RetailTransactionsRaw")
-    .Csv()
-    .AtPath("https://example.com/data/online-retail-dataset.csv")
-    .Build());
+  Declare(Item.Of<IEnumerable<RetailTransactionSchema>>("RetailTransactionsRaw")
+    .Bind(b => b.Csv().AtPath("https://example.com/data/online-retail-dataset.csv")));
 ```
 _(source: [Flowthru.Extensions.Http README](https://github.com/chaoticgoodcomputing/flowthru/blob/main/src/extensions/Flowthru.Extensions.Http/README.md))_
 

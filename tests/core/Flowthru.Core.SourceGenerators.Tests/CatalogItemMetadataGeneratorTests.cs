@@ -33,7 +33,7 @@ public class CatalogItemMetadataGeneratorTests
         ///   records.
         /// </summary>
         public IItem<IEnumerable<Row>> Companies =>
-          CreateItem(() => ItemFactory.Enumerable.Memory<Row>("Companies"));
+          Declare(Item.Of<IEnumerable<Row>>("Companies").Bind(b => b.Memory()));
       }
       """
     );
@@ -65,7 +65,7 @@ public class CatalogItemMetadataGeneratorTests
         /// <classification>internal</classification>
         /// <remarks>Not metadata.</remarks>
         public IItem<IEnumerable<Row>> Companies =>
-          CreateItem(() => ItemFactory.Enumerable.Memory<Row>("Companies"));
+          Declare(Item.Of<IEnumerable<Row>>("Companies").Bind(b => b.Memory()));
       }
       """
     );
@@ -93,7 +93,7 @@ public class CatalogItemMetadataGeneratorTests
       {
         /// <summary>Settings for <see cref="Config"/> with <c>X</c> "quoted".</summary>
         public IItem<Config> Settings =>
-          CreateItem(() => ItemFactory.Singleton.Memory<Config>("Settings"));
+          Declare(Item.Of<Config>("Settings").Bind(b => b.Memory()));
       }
       """
     );
@@ -140,7 +140,7 @@ public class CatalogItemMetadataGeneratorTests
       public class Catalog : CatalogAbstract
       {
         public IItem<Config> Settings =>
-          CreateItem(() => ItemFactory.Singleton.Memory<Config>("Settings"));
+          Declare(Item.Of<Config>("Settings").Bind(b => b.Memory()));
       }
 
       public class NotACatalog
@@ -172,7 +172,7 @@ public class CatalogItemMetadataGeneratorTests
         /// <summary>Raw company records.</summary>
         /// <owner>data-platform</owner>
         public IItem<IEnumerable<Row>> Companies =>
-          CreateItem(() => ItemFactory.Enumerable.Memory<Row>("Companies"));
+          Declare(Item.Of<IEnumerable<Row>>("Companies").Bind(b => b.Memory()));
       }
       """,
       typeof(CatalogAbstract).Assembly

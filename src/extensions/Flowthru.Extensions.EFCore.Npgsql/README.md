@@ -31,16 +31,12 @@ Declare both transfer endpoints as Npgsql tables, then write the transfer as int
 ```csharp
 // In the Catalog — same shape as EFCoreTable, Npgsql provider required:
 public IItem<IEnumerable<Order>> StagingOrders =>
-    CreateItem(() => Item.Of<IEnumerable<Order>>("StagingOrders")
-        .NpgsqlTable<Order, StagingDbContext>()
-        .WithContextFactory(_stagingFactory)
-        .Build());
+    Declare(Item.Of<IEnumerable<Order>>("StagingOrders")
+        .Bind(b => b.Using<StagingDbContext>().NpgsqlTable()));
 
 public IItem<IEnumerable<Order>> ProductionOrders =>
-    CreateItem(() => Item.Of<IEnumerable<Order>>("ProductionOrders")
-        .NpgsqlTable<Order, ProductionDbContext>()
-        .WithContextFactory(_productionFactory)
-        .Build());
+    Declare(Item.Of<IEnumerable<Order>>("ProductionOrders")
+        .Bind(b => b.Using<ProductionDbContext>().NpgsqlTable()));
 
 // In the Flow — pre-flight reports the selected rung in the plan output:
 flow.AddBulkTransfer(catalog.StagingOrders, catalog.ProductionOrders);
@@ -67,11 +63,13 @@ the load, so the target ends up an exact copy of the source. This matches the mo
 case (cross-database promotion) and the base EF Core item's default save semantics.
 
 ```csharp
-.NpgsqlTable<Order, ProductionDbContext>()
-.WithContextFactory(_factory)
-.WithImportMode(NpgsqlBulkImportMode.Append) // keep existing rows instead
-.Build()
+.Bind(b => b.Using<ProductionDbContext>()
+    .NpgsqlTable()
+    .WithImportMode(NpgsqlBulkImportMode.Append)) // keep existing rows instead
 ```
+
+Configuration can set the mode per item without a rebuild, as
+`Flowthru:Catalog:<Label>:ImportMode` (`Replace` or `Append`).
 
 Both modes run inside a single transaction with the load itself — including the `TRUNCATE`.
 **A failed transfer rolls the target back to exactly its prior state**; there is no torn,
@@ -90,7 +88,8 @@ columns are excluded automatically. A mismatch fails the transfer at runtime —
 rather than corrupting data. Ordinary `Save` writes are unaffected by the import mode; they
 keep the base adapter's semantics (default replace, or your `WithSave(...)` delegate).
 
-`.NpgsqlTable` requires a context factory (`WithContextFactory`) — each transfer channel opens
-a dedicated connection for its duration. A non-Npgsql provider fails at `Build()` with the
-provider named: only PostgreSQL can honour the `postgresql/pgcopy-binary` pairing the item
-claims.
+`.NpgsqlTable()` resolves `IDbContextFactory<TContext>` from DI when the catalog binds the item —
+each transfer channel opens a dedicated connection for its duration. Register the factory as a
+singleton (`AddDbContextFactory` does): the catalog resolves it once. A non-Npgsql provider
+fails when the item binds, with the provider named: only PostgreSQL can honour the
+`postgresql/pgcopy-binary` pairing the item claims.

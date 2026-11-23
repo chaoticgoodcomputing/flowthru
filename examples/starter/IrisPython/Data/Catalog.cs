@@ -12,20 +12,17 @@ namespace IrisPython.Data;
 /// </summary>
 public partial class Catalog : CatalogAbstract
 {
-  private readonly string _basePath;
   private readonly IConfiguration _configuration;
 
   /// <summary>
   /// Initializes a new instance of the <see cref="Catalog"/> class.
   /// </summary>
-  /// <param name="basePath">The base path for data storage.</param>
   /// <param name="configuration">
   /// Host configuration. Options records bind from <c>Flowthru:Flows:*</c>
   /// sections via <see cref="ConfigurationItem{T}"/>.
   /// </param>
-  public Catalog(string basePath, IConfiguration configuration)
+  public Catalog(IConfiguration configuration)
   {
-    _basePath = basePath;
     _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
   }
 

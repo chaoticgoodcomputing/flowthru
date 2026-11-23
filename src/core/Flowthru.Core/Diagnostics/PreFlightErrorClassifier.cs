@@ -82,6 +82,12 @@ public static class PreFlightErrorClassifier
         cf.Message,
         cf
       ),
+      PreFlightError.ConstraintUnsatisfied cu => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightConstraintUnsatisfied,
+        "ConstraintUnsatisfied",
+        cu.Message,
+        cu
+      ),
       PreFlightError.External e => new PreFlightErrorReport(
         e.Cause.DiagnosticCode,
         e.Cause.Category,

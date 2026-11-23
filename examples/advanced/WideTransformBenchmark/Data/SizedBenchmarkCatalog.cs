@@ -38,21 +38,24 @@ public class SizedBenchmarkCatalog : CatalogAbstract
   /// transform paths read exactly this file.
   /// </summary>
   public IItem<IEnumerable<RawReadingRow>> RawReadings =>
-    CreateItem(() =>
-      ItemFactory.Enumerable.Parquet<RawReadingRow>(
-        $"raw_readings_{RowCount}", RawReadingsPath(_basePath, RowCount)));
+    Declare(
+      Item.Of<IEnumerable<RawReadingRow>>($"raw_readings_{RowCount}")
+        .Bind(b => b.Parquet().AtPath(RawReadingsPath(_basePath, RowCount)))
+    );
 
   /// <summary>The eager LINQ path's output for this size.</summary>
   public IItem<IEnumerable<OptimizedReadingRow>> EagerOptimized =>
-    CreateItem(() =>
-      ItemFactory.Enumerable.Parquet<OptimizedReadingRow>(
-        $"optimized_eager_{RowCount}", EagerOptimizedPath(_basePath, RowCount)));
+    Declare(
+      Item.Of<IEnumerable<OptimizedReadingRow>>($"optimized_eager_{RowCount}")
+        .Bind(b => b.Parquet().AtPath(EagerOptimizedPath(_basePath, RowCount)))
+    );
 
   /// <summary>The DuckDB engine path's output for this size.</summary>
   public IItem<IEnumerable<OptimizedReadingRow>> EngineOptimized =>
-    CreateItem(() =>
-      ItemFactory.Enumerable.Parquet<OptimizedReadingRow>(
-        $"optimized_engine_{RowCount}", EngineOptimizedPath(_basePath, RowCount)));
+    Declare(
+      Item.Of<IEnumerable<OptimizedReadingRow>>($"optimized_engine_{RowCount}")
+        .Bind(b => b.Parquet().AtPath(EngineOptimizedPath(_basePath, RowCount)))
+    );
 
   // Path builders are shared with the harness so "the file the item writes"
   // and "the file the harness deletes before a measured run" can never drift.

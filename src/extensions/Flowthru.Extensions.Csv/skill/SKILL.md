@@ -17,22 +17,20 @@ Adds the **CSV format** to the Catalog. This is one axis of a catalog item (form
 
 ## Use it
 
-Reference the package — there is **no `UseXxx()` call**. Once referenced, `.Csv()` is available on the item builder:
+Reference the package — there is **no `UseXxx()` call**. Once referenced, `.Csv()` is available on the binding builder, `.Bind(b => b.Csv())`:
 
 ```bash
 dotnet add package Flowthru.Extensions.Csv
 ```
 
-Declare a CSV-backed Item and point it at a path:
+Declare a CSV-backed Item and point it at a path under the host's data root (`UseDataRoot(…)`):
 
 <!-- flowthru:snippet:docs:catalog-raw-companies:start -->
 ```csharp
 /// <summary>Raw company data imported from external sources.</summary>
 public IItem<IEnumerable<CompanySchema>> Companies =>
-  CreateItem(() => Item.Of<IEnumerable<CompanySchema>>("Companies")
-    .Csv()
-    .AtPath($"{_basePath}/_01_Raw/Datasets/companies.csv")
-    .Build());
+  Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
+    .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
 ```
 _(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Data/_01_Raw/Catalog.Raw.cs))_
 <!-- flowthru:snippet:docs:catalog-raw-companies:end -->
@@ -42,4 +40,5 @@ _(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputin
 - **Container:** CSV backs row-sequence items (`IItem<IEnumerable<TSchema>>`). It maps your schema record to and from lines — one record per line, header row from the property names — so you don't hand-parse columns.
 - **Read and write:** unlike Excel (read-only), a CSV Item round-trips both ways. A Step can save its output to a `.csv` Item as well as load from one.
 - **Medium is orthogonal:** `.Csv()` doesn't care whether the bytes live on local disk, S3, or elsewhere (that's the medium's job). Combine with the Http or S3 medium (their own skills) to read/write remote CSV with the same declaration.
-- **Nulls:** if blank cells arrive as placeholder strings rather than empty, declare them with `.WithNullValues(...)` so they parse as `null` instead of literal text.
+- **Nulls:** if blank cells arrive as placeholder strings rather than empty, declare them with `.WithNullValues(...)` so they parse as `null` instead of literal text. Configuration can replace the list per item (`Flowthru:Catalog:<Label>:NullValues:0`, `:1`, …).
+- **Directories:** `b.Directory(f => f.Csv()).AtPath("…")` reads a folder of like files as one `IItem<DirectoryOf<IEnumerable<TSchema>>>`.

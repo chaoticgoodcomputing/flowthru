@@ -11,11 +11,10 @@ public partial class Catalog
   /// own right and the input to the report renderer.
   /// </summary>
   public IItem<IEnumerable<BenchmarkComparison>> BenchmarkSummary =>
-    CreateItem(() =>
+    Declare(
       Item.Of<IEnumerable<BenchmarkComparison>>("BenchmarkSummary")
-        .Csv()
-        .AtPath($"{_basePath}/_04_Reporting/Datasets/benchmark_summary.csv")
-        .Build());
+        .Bind(b => b.Csv().AtPath($"{_basePath}/_04_Reporting/Datasets/benchmark_summary.csv"))
+    );
 
   /// <summary>
   /// The headline artefact: a Markdown report with the per-size comparison
@@ -23,9 +22,8 @@ public partial class Catalog
   /// <c>RenderBenchmarkReportStep</c>.
   /// </summary>
   public IItem<byte[]> BenchmarkReport =>
-    CreateItem(() =>
+    Declare(
       Item.Of<byte[]>("BenchmarkReport")
-        .Binary()
-        .AtPath($"{_basePath}/_04_Reporting/Datasets/benchmark_report.md")
-        .Build());
+        .Bind(b => b.Binary().AtPath($"{_basePath}/_04_Reporting/Datasets/benchmark_report.md"))
+    );
 }

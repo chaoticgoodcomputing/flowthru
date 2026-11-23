@@ -163,6 +163,7 @@ internal sealed class StepOutput<T> : StepOutput
       return _item.Save(_value);
     if (
       ChecksAfterWrite
+      && _checked.PermitsWrite
       && _checked.BindingTraits.StagesWrites
       && _checked.Storage is ISupportsStagedWrite<T> { CanStage: true } stager
     )
@@ -175,7 +176,7 @@ internal sealed class StepOutput<T> : StepOutput
           return FlowUnit.Default;
         });
     }
-    return _checked.Storage.Save(_value);
+    return _checked.WriteUnchecked(_value);
   }
 
   internal override FlowIO<RuntimeError?> CheckAfterWrite()

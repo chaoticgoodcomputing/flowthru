@@ -10,14 +10,12 @@ namespace SpaceflightsEFCore.Data;
 public partial class Catalog
 {
   public IItem<IEnumerable<ShuttleCapacityReport>> ShuttleCapacityReport =>
-    CreateItem(() => Item.Of<IEnumerable<ShuttleCapacityReport>>("ShuttleCapacityReport")
-      .Json()
-      .AtPath($"{_basePath}/_08_Reporting/Datasets/shuttle_capacity_report.json")
-      .Build());
+    Declare(Item.Of<IEnumerable<ShuttleCapacityReport>>("ShuttleCapacityReport")
+      .Bind(b => b.Json().AtPath("_08_Reporting/Datasets/shuttle_capacity_report.json")));
 
   public IItem<GenericChart> ShuttlePassengerCapacityChart =>
-    CreateItem(() => Item.Of<GenericChart>("ShuttlePassengerCapacityChart").Memory().Build());
+    Declare(Item.Of<GenericChart>("ShuttlePassengerCapacityChart").Bind(b => b.Memory()));
 
   public IItem<GenericChart> ConfusionMatrixChart =>
-    CreateItem(() => Item.Of<GenericChart>("ConfusionMatrixChart").Memory().Build());
+    Declare(Item.Of<GenericChart>("ConfusionMatrixChart").Bind(b => b.Memory()));
 }

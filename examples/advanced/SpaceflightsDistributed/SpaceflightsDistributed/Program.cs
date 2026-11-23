@@ -52,15 +52,14 @@ public class Program
       // flow factories no longer take separate FlowConfig parameters
       // (Phase 5/8 of the smart-caching RFC).
       flowthru.UseConfiguration(configuration);
-      flowthru.RegisterCatalog(_ => new DataProcessingCatalog(dataPath));
+      // Relative AtPath(...) values in every subproject's catalog resolve
+      // against this root.
+      flowthru.UseDataRoot(dataPath);
+      flowthru.RegisterCatalog(_ => new DataProcessingCatalog());
       flowthru.RegisterCatalog(sp => new DataScienceCatalog(
-        dataPath,
         sp.GetRequiredService<IConfiguration>()
       ));
-      flowthru.RegisterCatalog(sp => new ReportingCatalog(
-        dataPath,
-        sp.GetRequiredService<IConfiguration>()
-      ));
+      flowthru.RegisterCatalog(sp => new ReportingCatalog(sp.GetRequiredService<IConfiguration>()));
 
       flowthru.ConfigureMetadata(meta =>
       {
@@ -75,13 +74,19 @@ public class Program
 
       flowthru
         .RegisterFlow<DataProcessingCatalog, DataScienceCatalog>(
-          "DataScience", DataScienceFlow.Create)
+          "DataScience",
+          DataScienceFlow.Create
+        )
         .WithDescription("Trains linear regression model for shuttle price prediction");
 
       flowthru
         .RegisterFlow<DataProcessingCatalog, DataScienceCatalog, ReportingCatalog>(
-          "Reporting", ReportingFlow.Create)
-        .WithDescription("Generates passenger capacity reports and confusion matrix visualizations");
+          "Reporting",
+          ReportingFlow.Create
+        )
+        .WithDescription(
+          "Generates passenger capacity reports and confusion matrix visualizations"
+        );
     });
 
     services.AddLogging(logging =>

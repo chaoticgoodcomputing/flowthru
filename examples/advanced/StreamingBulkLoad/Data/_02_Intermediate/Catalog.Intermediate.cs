@@ -18,24 +18,33 @@ public partial class Catalog
   /// how they talk to SQLite).
   /// </summary>
   public IItem<IEnumerable<TransactionRecord>> EagerTransactionsTable =>
-    CreateItem(() =>
-    {
-      var insert = BulkSave.Insert<TransactionRecord, TransactionsDbContext>(
-        new BulkSaveOptions { BatchSize = BulkBatchSize });
+    Declare(
+      Item.Of<IEnumerable<TransactionRecord>>("EagerTransactionsTable")
+        .Bind(b => b.Using<TransactionsDbContext>().EFCoreTable().WithSave(SaveEagerly))
+    );
 
-      return ItemFactory.Enumerable.EFCore<TransactionRecord, TransactionsDbContext>(
-        "EagerTransactionsTable",
-        contextFactory: NewContext,
-        saveFunc: async (db, data, ct) =>
-        {
-          // Materialise the whole file into memory (the eager cost), then one
-          // transactional bulk insert.
-          var all = data as IList<TransactionRecord> ?? data.ToList();
-          await using var transaction = await db.Database.BeginTransactionAsync(ct);
-          await insert(db, all, ct);
-          await transaction.CommitAsync(ct);
-        });
-    });
+  private static readonly Func<
+    TransactionsDbContext,
+    IEnumerable<TransactionRecord>,
+    CancellationToken,
+    Task
+  > BulkInsert = BulkSave.Insert<TransactionRecord, TransactionsDbContext>(
+    new BulkSaveOptions { BatchSize = BulkBatchSize }
+  );
+
+  private static async Task SaveEagerly(
+    TransactionsDbContext db,
+    IEnumerable<TransactionRecord> data,
+    CancellationToken ct
+  )
+  {
+    // Materialise the whole file into memory (the eager cost), then one
+    // transactional bulk insert.
+    var all = data as IList<TransactionRecord> ?? data.ToList();
+    await using var transaction = await db.Database.BeginTransactionAsync(ct);
+    await BulkInsert(db, all, ct);
+    await transaction.CommitAsync(ct);
+  }
 
   /// <summary>
   /// A fresh streaming bulk-insert sink over the same <c>Transactions</c> table.
@@ -47,5 +56,6 @@ public partial class Catalog
   public IFlowSink<TransactionRecord> NewTransactionSink() =>
     BulkSink.Insert<TransactionRecord, TransactionsDbContext>(
       NewContext,
-      new BulkSaveOptions { BatchSize = BulkBatchSize });
+      new BulkSaveOptions { BatchSize = BulkBatchSize }
+    );
 }

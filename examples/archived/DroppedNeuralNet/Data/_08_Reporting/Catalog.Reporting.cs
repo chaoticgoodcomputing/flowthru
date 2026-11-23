@@ -13,12 +13,9 @@ public partial class Catalog
   /// Persisted as JSON so reports survive process exit and can be inspected offline.
   /// </summary>
   public IItem<IEnumerable<DiagnosticEntry>> Diagnostics =>
-    CreateItem(
-      () =>
-        ItemFactory.Enumerable.Json<DiagnosticEntry>(
-          label: "Diagnostics",
-          filePath: $"{_basePath}/_08_Reporting/Datasets/diagnostics.json"
-        )
+    Declare(
+      Item.Of<IEnumerable<DiagnosticEntry>>("Diagnostics")
+        .Bind(b => b.Json().AtPath("_08_Reporting/Datasets/diagnostics.json"))
     );
 
   /// <summary>
@@ -27,11 +24,8 @@ public partial class Catalog
   /// picks the best entry to write to Solution.
   /// </summary>
   public IItem<IEnumerable<CandidateEvaluation>> CandidateEvaluations =>
-    CreateItem(
-      () =>
-        ItemFactory.Enumerable.Json<CandidateEvaluation>(
-          label: "CandidateEvaluations",
-          filePath: $"{_basePath}/_08_Reporting/Datasets/candidate_evaluations.json"
-        )
+    Declare(
+      Item.Of<IEnumerable<CandidateEvaluation>>("CandidateEvaluations")
+        .Bind(b => b.Json().AtPath("_08_Reporting/Datasets/candidate_evaluations.json"))
     );
 }

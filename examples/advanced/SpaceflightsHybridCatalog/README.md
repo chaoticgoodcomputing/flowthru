@@ -4,14 +4,14 @@
 > How do I swap data backends at startup without rewriting my Flows?
 
 > [!WARNING]
-> **Prototype surface.** This example has been rewritten to show the proposed identity/binding split. It does not compile yet. See [`SpaceflightsFUnit/PROTOTYPE.md`](../../starter/SpaceflightsFUnit/PROTOTYPE.md).
+> **Partly prototype.** The bindings, environments and checks here compile and run. Two pieces of the intended surface don't exist yet and sit behind `#if FLOWTHRU_PROTOTYPE_ILLUSTRATION`, with today's equivalent in the build: configuration-backed items (`b.FromConfiguration()`; the build uses `CreateItem` with the `FromConfiguration` builder) and EFCore connection and model checks contributed by the bindings (the build calls `VerifyEFCoreConnection`/`VerifyEFCoreConfiguration` when a database is configured).
 
 This project demonstrates a single Catalog whose Items run against either file-backed (Parquet/JSON) or EFCore-backed (SQLite) storage. The selected environment picks a case of [`Deployment`](./Data/Deployment.cs) at startup.
 
 This project:
 
 - Declares the environments once, as a closed set: an abstract `Deployment` record with nested `Development`, `Staging`, and `Production` cases. Flowthru's analyzers make a switch over it exhaustive, the way a C# union would be.
-- Declares each Item once, in the layer partials, with its label, type, constraints, quality checks, *and* binding. Items that are stored the same way everywhere use `.Bind(b => …)`. Items that differ use `.Bind((env, b) => env switch { … })`, and the compiler checks that every switch handles every environment.
+- Declares each Item once, in the layer partials, with its label, type, quality checks, *and* binding. Items that are stored the same way everywhere use `.Bind(b => …)`. Items that differ use `.Bind((env, b) => env switch { … })`, and the compiler checks that every switch handles every environment.
 - Keeps the *shape* of a binding in code (Parquet in Development, EFCore in Staging and Production) and its *values* in configuration: the connection string, and optional path overrides under `Flowthru:Catalog:<Label>`. Ops can repoint a dataset or database through appsettings or environment variables without a rebuild.
 - Keeps all three Flows and their Steps byte-identical to vanilla Spaceflights. They depend on `Catalog`, which no longer has subclasses.
 
@@ -36,7 +36,7 @@ In Staging or Production, first run creates an empty SQLite database via `Ensure
 - **[Checks that hold in every environment](./Data/_02_Intermediate/Catalog.Intermediate.cs):** "ids should be unique" on `PreprocessedCompanies` is enforced by the SQLite primary key in Staging and Production, but a Parquet file enforces nothing. Declaring the check on the Item gives Development the same guarantee.
 - **[Binding descriptions, not adapters](./Data/Catalog.cs):** a binding arm returns a description (store kind, location, context type). Only the selected environment's description becomes a live adapter, and the `DbContextFactory` is resolved from DI only then.
 - **[Configuration for values](./Program.cs):** the connection string comes from `ConnectionStrings:Spaceflights`; file paths can be overridden with `Flowthru:Catalog:<Label>:Path`. Environment variables override every JSON file.
-- **[Environment selection](./Program.cs):** `RegisterCatalog<Catalog>().SelectEnvironment(environment)`. EFCore connection and model checks come from the EFCore bindings as built-in checks, so there's no `if (isProduction)` verification block.
+- **[Environment selection](./Program.cs):** `RegisterCatalog<Catalog>().SelectEnvironment(environment)`. The goal is for EFCore connection and model checks to come from the EFCore bindings as built-in checks, with no verification block in `Program.cs`; until the bindings contribute them, `Program.cs` verifies explicitly when a database is configured.
 - **[Split serialization for the same Schema field](./Data/_01_Raw/Schemas/ShuttleSchema.cs):** `CheckStatus` is a single enum with two on-disk representations — `[SerializedEnum("t"/"f")]` rounds it through CSV cells, and the [`DbContext`'s `HasConversion<string>()`](./Data/SpaceflightsDbContext.cs) stores it as the enum member name in SQLite. The Schema is the single source of truth for the in-memory type; only the format-side attributes differ between backends, so domain code (Steps, downstream Schemas) stays format-agnostic.
 - **[Environment-keyed appsettings](./appsettings.Development.json):** standard ASP.NET Core `appsettings.<Environment>.json` conventions apply — [development settings](./appsettings.Development.json) lower the log level for iteration, [staging](./appsettings.Staging.json) and [production settings](./appsettings.Production.json) name the database and silence noisy EFCore warnings. Environment selection and the host configuration both key off the same resolved environment name.
 
