@@ -9,8 +9,6 @@ namespace IrisFUnit.Data;
 public partial class Catalog
 {
   public IItem<IEnumerable<IrisRawSchema>> IrisRaw =>
-    CreateItem(() => Item.Of<IEnumerable<IrisRawSchema>>("IrisRaw")
-      .Json()
-      .AtPath($"{_basePath}/_01_Raw/Datasets/iris.json")
-      .Build());
+    Declare(Item.Of<IEnumerable<IrisRawSchema>>("IrisRaw")
+      .Bind(b => b.Json().AtPath("_01_Raw/Datasets/iris.json")));
 }

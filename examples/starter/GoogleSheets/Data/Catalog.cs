@@ -4,30 +4,22 @@ using Flowthru.Data.Storage.Sheets;
 namespace GoogleSheets.Data;
 
 /// <summary>
-/// Data catalog for the Google Sheets pipeline. The catalog obtains its
-/// <see cref="ISheetsGateway"/> by injection — the same way the EF Core example's
-/// catalog takes an injected <c>DbContext</c> factory — so it never sees a
-/// credential and never references the Google SDK. The host decides which gateway
-/// to hand it: the offline <c>JsonFileSheetsGateway</c> here, or a live
-/// <c>SheetsService</c>-backed one in production, with no change to the catalog.
+/// Data catalog for the Google Sheets pipeline. Its items bind with
+/// <c>b.Using&lt;ISheetsGateway&gt;()</c>, which resolves the gateway the host
+/// registered with <c>AddGoogleSheets(…)</c>, so the catalog never sees a
+/// credential, never references the Google SDK, and takes no constructor
+/// arguments. The host decides which gateway to register: the offline
+/// <c>JsonFileSheetsGateway</c> here, or a live <c>SheetsService</c>-backed one
+/// in production, with no change to the catalog.
 /// </summary>
 public partial class Catalog : CatalogAbstract
 {
-  private readonly ISheetsGateway _sheets;
-  private readonly string _spreadsheetId;
-
   /// <summary>
-  /// Initializes a new instance of the <see cref="Catalog"/> class.
+  /// The id of the spreadsheet the tables live in. Offline this is just a key
+  /// in the JSON store; against the live API it is the id from the sheet's
+  /// URL. Operators can repoint an
+  /// item without a rebuild through
+  /// <c>Flowthru:Catalog:&lt;Label&gt;:SpreadsheetId</c> in configuration.
   /// </summary>
-  /// <param name="sheets">
-  /// The Sheets gateway, registered in the host via <c>AddGoogleSheets(...)</c>
-  /// and resolved out of DI. Carries the auth and client lifecycle; the catalog
-  /// only routes table reads/writes through it.
-  /// </param>
-  /// <param name="spreadsheetId">The id of the spreadsheet the tables live in.</param>
-  public Catalog(ISheetsGateway sheets, string spreadsheetId)
-  {
-    _sheets = sheets ?? throw new ArgumentNullException(nameof(sheets));
-    _spreadsheetId = spreadsheetId ?? throw new ArgumentNullException(nameof(spreadsheetId));
-  }
+  public const string SpreadsheetId = "example-spreadsheet";
 }

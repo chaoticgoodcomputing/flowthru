@@ -91,7 +91,10 @@ public class CheckDeclarationTests
     public ItemAnchor<IEnumerable<Company>, Stage> CheckedThenBound =>
       Item.Of<IEnumerable<Company>>("Companies")
         .CheckEach(condition: c => c.Rating >= 0m, label: "rating should not be negative")
-        .Check(condition: rows => rows.Any(), label: "companies should not be empty")
+        .Check(
+          condition: r => r.RowCount().MustBeGreaterThan(0),
+          label: "companies should not be empty"
+        )
         .Bind(
           (env, b) =>
             env switch
@@ -146,6 +149,18 @@ public class CheckDeclarationTests
 
     Assert.That(bare.Checks, Is.Empty);
     Assert.That(checkedAnchor.Checks, Has.Count.EqualTo(1));
+  }
+
+  [TestCase(BuiltinChecks.ShouldExist, null)]
+  [TestCase(BuiltinChecks.ShouldConformToSchema, null)]
+  [TestCase("rows should load", "every-row-should-deserialize")]
+  [TestCase(BuiltinChecks.WriteTargetShouldBeReachable, "target-ok")]
+  public void ADeclaredCheckReusingABuiltinCheck_IsRejected(string label, string? id)
+  {
+    var error = Assert.Throws<ArgumentException>(
+      () => Item.Of<Metrics>("Metrics").Check(condition: m => true, label: label, id: id)
+    );
+    Assert.That(error!.Message, Does.Contain("built-in"));
   }
 
   [Test]

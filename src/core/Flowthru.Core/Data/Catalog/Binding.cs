@@ -56,6 +56,14 @@ public interface IBinding<T>
   IReadOnlyList<ServiceDependency> ServiceDependencies => [];
 
   /// <summary>
+  /// Checks on the shared resources this description reads and writes
+  /// through, built with <c>Resource.Of(dependency).Using&lt;THandle&gt;().Check(…)</c>
+  /// (ADR 0012). Pre-flight runs each (resource, label) once however many
+  /// items contribute it. Defaults to none.
+  /// </summary>
+  IReadOnlyList<Quality.ResourceCheck> ResourceChecks => [];
+
+  /// <summary>
   /// Build the live storage adapter for this (already resolved) description.
   /// The only member allowed to touch I/O or services.
   /// </summary>
