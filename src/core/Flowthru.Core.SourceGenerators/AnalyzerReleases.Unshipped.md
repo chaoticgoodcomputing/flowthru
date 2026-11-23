@@ -26,12 +26,14 @@
 | FT3006  | Flowthru.Validation | Error    | Pre-flight: registration check failed                              |
 | FT3007  | Flowthru.Validation | Error    | Pre-flight: registration check failed                              |
 | FT3008  | Flowthru.Validation | Error    | Pre-flight: bulk transfer rung unavailable                         |
+| FT3009  | Flowthru.Validation | Error    | Pre-flight: item check failed                                      |
 | FT4001  | Flowthru.Runtime    | Error    | Runtime: external failure                                          |
 | FT4002  | Flowthru.Runtime    | Error    | Runtime: step failed                                               |
 | FT4003  | Flowthru.Runtime    | Error    | Runtime: cancelled                                                 |
 | FT4004  | Flowthru.Runtime    | Error    | Runtime: invariant violated                                        |
 | FT4005  | Flowthru.Runtime    | Error    | Runtime: schema mismatch                                           |
 | FT4006  | Flowthru.Runtime    | Error    | Runtime: constraint violated                                       |
+| FT4007  | Flowthru.Runtime    | Error    | Runtime: item check failed before write                            |
 | FT5001  | Flowthru.FUnit      | Warning  | FUnit context registered no fixtures                               |
 | FT5002  | Flowthru.FUnit      | Warning  | Core code attempts throw inside of method with IO/Eff return value |
 | FT5003  | Flowthru.Security   | Warning  | SecretText.Reveal() used in a log / interpolation / format position |

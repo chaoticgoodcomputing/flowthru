@@ -1,0 +1,166 @@
+namespace Flowthru.Data.Quality;
+
+/// <summary>How one check came out.</summary>
+public enum CheckOutcome
+{
+  /// <summary>The check ran and its condition held.</summary>
+  Passed = 0,
+
+  /// <summary>The check ran and its condition did not hold.</summary>
+  Failed = 1,
+}
+
+/// <summary>
+/// The outcome of one check, with the values that broke it. Read through
+/// <see cref="ItemReport"/>; <see cref="CheckResult{TRow}"/> types the
+/// offenders.
+/// </summary>
+/// <param name="Id">The check's id.</param>
+/// <param name="Label">The check's "should" label.</param>
+/// <param name="Severity">What a failure does.</param>
+/// <param name="Outcome">Whether the check passed.</param>
+/// <param name="Detail">
+/// A short account of a failure (<c>"2 of 10 rows fail"</c>); <c>null</c>
+/// when the check passed.
+/// </param>
+/// <param name="ConditionSource">The condition's source text.</param>
+/// <param name="OffendingValues">
+/// The rows (row checks) or value (value checks) that failed the condition,
+/// in input order; empty when the check passed.
+/// </param>
+public record CheckResult(
+  string Id,
+  string Label,
+  CheckSeverity Severity,
+  CheckOutcome Outcome,
+  string? Detail,
+  string ConditionSource,
+  IReadOnlyList<object?> OffendingValues
+)
+{
+  /// <summary>True when the check ran and its condition held.</summary>
+  public bool Passed => Outcome == CheckOutcome.Passed;
+
+  /// <summary>True when the check ran and its condition did not hold.</summary>
+  public bool Failed => Outcome == CheckOutcome.Failed;
+}
+
+/// <summary>
+/// A <see cref="CheckResult"/> whose offenders are typed as
+/// <typeparamref name="TRow"/>: the row type of a row item, or the value type
+/// of a single-value item.
+/// </summary>
+public sealed record CheckResult<TRow> : CheckResult
+{
+  /// <summary>Type the offenders of <paramref name="untyped"/>.</summary>
+  public CheckResult(CheckResult untyped)
+    : base(untyped)
+  {
+    Offenders = untyped.OffendingValues.OfType<TRow>().ToArray();
+  }
+
+  /// <summary>The rows or value that failed the condition, in input order.</summary>
+  public IReadOnlyList<TRow> Offenders { get; }
+}
+
+/// <summary>
+/// Every declared check's outcome for one item, in declaration order,
+/// looked up by label: <c>report[label: "ids should be unique"]</c>.
+/// </summary>
+/// <remarks>
+/// <see cref="ItemReport{TRow}"/> is the typed view test code asserts
+/// against. This untyped base is what the engine works with when it doesn't
+/// know the item's row type.
+/// </remarks>
+public class ItemReport
+{
+  private readonly Dictionary<string, CheckResult> _byLabel;
+
+  /// <summary>Create a report for item <paramref name="itemLabel"/>.</summary>
+  public ItemReport(string itemLabel, IReadOnlyList<CheckResult> results)
+  {
+    ItemLabel = itemLabel ?? throw new ArgumentNullException(nameof(itemLabel));
+    Results = results ?? throw new ArgumentNullException(nameof(results));
+    _byLabel = new Dictionary<string, CheckResult>(StringComparer.Ordinal);
+    foreach (var result in results)
+      _byLabel.TryAdd(result.Label, result);
+  }
+
+  /// <summary>Copy <paramref name="report"/>.</summary>
+  protected ItemReport(ItemReport report)
+    : this((report ?? throw new ArgumentNullException(nameof(report))).ItemLabel, report.Results)
+  { }
+
+  /// <summary>The catalog label of the item the checks ran on.</summary>
+  public string ItemLabel { get; }
+
+  /// <summary>Every check's outcome, in declaration order.</summary>
+  public IReadOnlyList<CheckResult> Results { get; }
+
+  /// <summary>The checks that failed, whatever their severity.</summary>
+  public IReadOnlyList<CheckResult> Failures => Results.Where(r => r.Failed).ToArray();
+
+  /// <summary>Failed <see cref="CheckSeverity.Error"/> checks: these stop the run or step.</summary>
+  public IReadOnlyList<CheckResult> Errors =>
+    Results.Where(r => r.Failed && r.Severity == CheckSeverity.Error).ToArray();
+
+  /// <summary>Failed <see cref="CheckSeverity.Warn"/> checks: reported, nothing stops.</summary>
+  public IReadOnlyList<CheckResult> Warnings =>
+    Results.Where(r => r.Failed && r.Severity == CheckSeverity.Warn).ToArray();
+
+  /// <summary>
+  /// The outcome of the check declared with <paramref name="label"/>.
+  /// </summary>
+  /// <exception cref="KeyNotFoundException">No check on the item has that label.</exception>
+  public CheckResult this[string label] => Find(label);
+
+  /// <summary>True when the check labelled <paramref name="label"/> ran and passed.</summary>
+  public bool Passed(string label) => Find(label).Passed;
+
+  /// <summary>True when the check labelled <paramref name="label"/> failed.</summary>
+  public bool Failed(string label) => Find(label).Failed;
+
+  /// <summary>
+  /// True when the check labelled <paramref name="label"/> failed and every
+  /// other check passed.
+  /// </summary>
+  public bool FailedOnly(string label)
+  {
+    var target = Find(label);
+    return target.Failed && Results.All(r => ReferenceEquals(r, target) || !r.Failed);
+  }
+
+  /// <summary>Resolve <paramref name="label"/> to its result.</summary>
+  protected CheckResult Find(string label)
+  {
+    ArgumentNullException.ThrowIfNull(label);
+    if (_byLabel.TryGetValue(label, out var result))
+      return result;
+    var known =
+      Results.Count == 0
+        ? "it declares no checks"
+        : "its checks are: " + string.Join(", ", Results.Select(r => $"\"{r.Label}\""));
+    throw new KeyNotFoundException(
+      $"Item '{ItemLabel}' has no check labelled \"{label}\"; {known}."
+    );
+  }
+}
+
+/// <summary>
+/// An <see cref="ItemReport"/> whose offenders are typed as
+/// <typeparamref name="TRow"/>: the row type of a row item, or the value type
+/// of a single-value item.
+/// </summary>
+public sealed class ItemReport<TRow> : ItemReport
+{
+  /// <summary>Type the offenders of <paramref name="report"/>.</summary>
+  public ItemReport(ItemReport report)
+    : base(report) { }
+
+  /// <summary>
+  /// The outcome of the check declared with <paramref name="label"/>, with
+  /// typed <see cref="CheckResult{TRow}.Offenders"/>.
+  /// </summary>
+  /// <exception cref="KeyNotFoundException">No check on the item has that label.</exception>
+  public new CheckResult<TRow> this[string label] => new(Find(label));
+}

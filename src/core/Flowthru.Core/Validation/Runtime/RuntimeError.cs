@@ -159,6 +159,24 @@ public abstract record RuntimeError
   }
 
   /// <summary>
+  /// A check declared on an item failed with <c>CheckSeverity.Error</c>
+  /// while a step was writing it (ADR 0012), so nothing was written.
+  /// </summary>
+  /// <param name="ItemLabel">The item's catalog label.</param>
+  /// <param name="CheckId">The check's id.</param>
+  /// <param name="CheckLabel">The check's "should" label.</param>
+  /// <param name="Detail">A short account of what failed.</param>
+  public sealed record CheckFailed(
+    string ItemLabel,
+    string CheckId,
+    string CheckLabel,
+    string Detail
+  ) : RuntimeError
+  {
+    public override string Message => $"{ItemLabel}: {CheckLabel} ({Detail})";
+  }
+
+  /// <summary>
   /// An extension-defined runtime failure. The wrapped
   /// <see cref="IExtensionRuntimeError"/> carries the extension's
   /// rendering data; Core's classifier and formatter dispatch to it

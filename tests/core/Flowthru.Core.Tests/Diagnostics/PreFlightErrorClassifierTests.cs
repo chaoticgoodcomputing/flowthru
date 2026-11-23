@@ -27,6 +27,16 @@ public class PreFlightErrorClassifierTests
   }
 
   [Test]
+  public void Classify_CheckFailed_AssignsFT3009()
+  {
+    var report = PreFlightErrorClassifier.Classify(
+      new PreFlightError.CheckFailed("Companies", "ids-should-be-unique", "ids should be unique", "2 of 10 rows fail")
+    );
+    Assert.That(report.DiagnosticCode, Is.EqualTo("FT3009"));
+    Assert.That(report.Category, Is.EqualTo("CheckFailed"));
+  }
+
+  [Test]
   public void Classify_CircularDependency_AssignsFT3002()
   {
     var report = PreFlightErrorClassifier.Classify(

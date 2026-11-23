@@ -27,6 +27,17 @@ public class RuntimeErrorClassifierTests
   }
 
   [Test]
+  public void Classify_CheckFailed_AssignsFT4007()
+  {
+    var report = RuntimeErrorClassifier.Classify(
+      new RuntimeError.CheckFailed("Companies", "ids-should-be-unique", "ids should be unique", "2 of 10 rows fail")
+    );
+    Assert.That(report.DiagnosticCode, Is.EqualTo("FT4007"));
+    Assert.That(report.Category, Is.EqualTo("CheckFailed"));
+    Assert.That(report.Message, Is.EqualTo("Companies: ids should be unique (2 of 10 rows fail)"));
+  }
+
+  [Test]
   public void Classify_Cancelled_AssignsFT4003()
   {
     var report = RuntimeErrorClassifier.Classify(new RuntimeError.Cancelled("user"));

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using Flowthru.Data.Storage;
+using Microsoft.Extensions.Logging;
 
 namespace Flowthru.Data.Catalog;
 
@@ -205,7 +206,12 @@ public abstract class CatalogAbstract
     var context = _bindingContext ?? new BindingContext(resolver: _resolver);
     var binding = context.Resolve(item.Label, declared ?? BindingBuilder<T>.Instance.Memory());
     using var _scope = StorageMediumResolver.PushAmbient(context.Resolver ?? _resolver);
-    return new Item<T>(item.Label, binding.CreateAdapter(context.ForItem(item.Label)));
+    return new Item<T>(
+      item.Label,
+      binding.CreateAdapter(context.ForItem(item.Label)),
+      item.Checks,
+      context.Services?.GetService(typeof(ILogger)) as ILogger
+    );
   }
 
   /// <summary>
