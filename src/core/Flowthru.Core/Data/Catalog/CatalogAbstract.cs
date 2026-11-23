@@ -119,7 +119,9 @@ public abstract class CatalogAbstract
     return (IItem<T>)_propertyCache.GetOrAdd(propertyName, _ =>
     {
       using var _scope = StorageMediumResolver.PushAmbient(_resolver);
-      return factory();
+      var item = factory();
+      CatalogItemMetadata.AttachRegistered(GetType(), propertyName, item);
+      return item;
     });
   }
 
