@@ -38,11 +38,9 @@ To read a whole **folder** of like documents as one Item, lift the format with t
 <!-- flowthru:snippet:docs:item-xml:start -->
 ```csharp
 public IItem<DirectoryOf<CoberturaReport>> CoverageXmlFiles =>
-  CreateItem(() =>
+  Declare(
     Item.Of<DirectoryOf<CoberturaReport>>("CoverageXmlFiles")
-      .Directory(file => file.Xml())
-      .AtPath($"{_basePath}/_01_Raw/Datasets")
-      .Build()
+      .Bind(b => b.Directory(file => file.Xml()).AtPath("_01_Raw/Datasets"))
   );
 ```
 _(source: [`FlowthruCoverage/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/FlowthruCoverage/Data/_01_Raw/Catalog.Raw.cs))_

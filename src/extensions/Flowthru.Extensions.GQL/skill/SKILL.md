@@ -32,12 +32,14 @@ Wire the client in host DI (`services.AddYourClient().ConfigureHttpClient(...)`)
 <!-- flowthru:snippet:docs:gql-usage:start -->
 ```csharp
 public IItem<GqlQuery<IGetCompaniesResult, IGetCompanies_Companies>> Companies =>
-  CreateItem(() => Item.Of<GqlQuery<IGetCompaniesResult, IGetCompanies_Companies>>("GQLCompanies")
-    .GqlDeferred(
-      queryFunc: ct => _client.GetCompanies.ExecuteAsync(ct),
-      selectData: r => r.Companies)
-    .AllowEmpty()
-    .Build());
+  Declare(
+    Item.Of<GqlQuery<IGetCompaniesResult, IGetCompanies_Companies>>("GQLCompanies")
+      .Bind(b =>
+        b.Using<ISpaceflightsClient>()
+          .GqlDeferred((client, ct) => client.GetCompanies.ExecuteAsync(ct), r => r.Companies)
+          .AllowEmpty()
+      )
+  );
 ```
 _(source: [`SpaceflightsGQL/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsGQL/Data/_01_Raw/Catalog.Raw.cs))_
 <!-- flowthru:snippet:docs:gql-usage:end -->

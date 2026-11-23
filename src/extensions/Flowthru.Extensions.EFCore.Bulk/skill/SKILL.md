@@ -37,12 +37,15 @@ Pick the strategy by the SQL semantics you want, then hand it to the binding's `
 <!-- flowthru:snippet:docs:item-efcore-bulk:start -->
 ```csharp
 public IItem<IEnumerable<ModelPredictions>> ModelPredictions =>
-  CreateItem(() => Item.Of<IEnumerable<ModelPredictions>>("ModelPredictions")
-    .EFCoreQuery<ModelPredictions, ProductionDbContext>()
-    .WithContextFactory(_contextFactory)
-    .WithSave(BulkSave.Insert<ModelPredictions, ProductionDbContext>())
-    .WithScope(DbScope.Explicit(StagingCatalog.SharedScope))
-    .Build());
+  Declare(
+    Item.Of<IEnumerable<ModelPredictions>>("ModelPredictions")
+      .Bind(b =>
+        b.Using<ProductionDbContext>()
+          .EFCoreQuery()
+          .WithSave(BulkSave.Insert<ModelPredictions, ProductionDbContext>())
+          .WithScope(DbScope.Explicit(StagingCatalog.SharedScope))
+      )
+  );
 ```
 _(source: [`SpaceflightsStagingSchema/Catalog.ModelOutput.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsStagingSchema/Data/_07_ModelOutput/Catalog.ModelOutput.cs))_
 <!-- flowthru:snippet:docs:item-efcore-bulk:end -->
