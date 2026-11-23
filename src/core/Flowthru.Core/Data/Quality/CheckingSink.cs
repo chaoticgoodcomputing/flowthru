@@ -10,6 +10,25 @@ namespace Flowthru.Data.Quality;
 /// completion reaches the inner sink, so the inner sink is disposed without
 /// completing and rolls back.
 /// </summary>
+/// <remarks>
+/// <para>
+/// <b>Why this throws.</b> A failed check is a <see cref="RuntimeError"/>
+/// value everywhere else, but <see cref="IFlowSink{T}"/>'s members return a
+/// bare <see cref="ValueTask"/>: the interface has no error channel, and the
+/// stream driver (<c>FlowSourceCompiler.Into</c>) stops pulling the source only
+/// when a member throws. Recording the failure and returning normally would
+/// read and judge the rest of the source (possibly millions of rows) before
+/// the transfer could fail, and <see cref="CompleteAsync"/> would still have to
+/// skip the inner sink's commit.
+/// </para>
+/// <para>
+/// So the exception is a private carrier that never leaves the transfer: the
+/// driver captures it as <see cref="RuntimeError.External"/>, and the one
+/// caller (<c>BulkTransferTargetItem</c>) maps it straight back to the
+/// <see cref="RuntimeError.CheckFailed"/> value with <see cref="Unwrap"/>.
+/// Giving <see cref="IFlowSink{T}"/> an error channel would retire it.
+/// </para>
+/// </remarks>
 internal sealed class CheckingSink<T>(
   IFlowSink<T> inner,
   CheckStream checks,
