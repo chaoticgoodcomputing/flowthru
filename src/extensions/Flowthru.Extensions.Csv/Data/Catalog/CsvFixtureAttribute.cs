@@ -16,6 +16,12 @@ namespace Flowthru.Data.Catalog;
 /// public void DuplicateId_FailsUniqueness() { }
 /// </code>
 /// </example>
+[FixtureHolds(
+  FixtureShapes.Rows,
+  typeof(IFlatSchema),
+  typeof(ITextSerializable),
+  Requirement = "a flat [FlowthruSchema] record"
+)]
 public sealed class CsvFixtureAttribute : FixtureAttribute
 {
   /// <summary>Name the CSV fixture at <paramref name="path"/>.</summary>
