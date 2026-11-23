@@ -49,8 +49,9 @@ namespace SpaceflightsHybridCatalog.Data;
 public partial class Catalog : CatalogAbstract<Deployment>
 {
   // Configuration-backed items have no `.Bind(b => b.FromConfiguration()…)`
-  // form yet. The intended shape stays behind FLOWTHRU_PROTOTYPE_ILLUSTRATION;
-  // the build uses CreateItem and the FromConfiguration builder meanwhile.
+  // form yet (ticket 21). The intended shape stays behind
+  // FLOWTHRU_PROTOTYPE_ILLUSTRATION; the build uses CreateItem and the
+  // FromConfiguration builder meanwhile.
 #if FLOWTHRU_PROTOTYPE_ILLUSTRATION
   /// <summary>Train/test split options.</summary>
   public IItem<SplitDataStep.ModelOptions> ModelOptions =>

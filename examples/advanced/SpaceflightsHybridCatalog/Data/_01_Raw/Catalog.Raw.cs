@@ -13,7 +13,7 @@ public partial class Catalog
 {
   // The raw files are read-only inputs. Declaring that on the anchor
   // (`.Constrain(t => t with { CanWrite = false })`) has no binding-era form
-  // yet, so it stays behind FLOWTHRU_PROTOTYPE_ILLUSTRATION.
+  // yet (ticket 22), so it stays behind FLOWTHRU_PROTOTYPE_ILLUSTRATION.
   public IItem<IEnumerable<CompanySchema>> Companies =>
     Declare(
       Item.Of<IEnumerable<CompanySchema>>("Companies")
