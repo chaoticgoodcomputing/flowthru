@@ -47,7 +47,7 @@ public class Program
     services.AddFlowthru(flowthru =>
     {
       // UseConfiguration registers the IConfiguration so each subproject's
-      // Catalog ConfigurationItem<T> bindings can resolve their sections.
+      // configuration-bound options items can resolve their sections.
       // Option records are exposed on the catalogs as ordinary inputs —
       // flow factories no longer take separate FlowConfig parameters
       // (Phase 5/8 of the smart-caching RFC).
@@ -56,10 +56,8 @@ public class Program
       // against this root.
       flowthru.UseDataRoot(dataPath);
       flowthru.RegisterCatalog(_ => new DataProcessingCatalog());
-      flowthru.RegisterCatalog(sp => new DataScienceCatalog(
-        sp.GetRequiredService<IConfiguration>()
-      ));
-      flowthru.RegisterCatalog(sp => new ReportingCatalog(sp.GetRequiredService<IConfiguration>()));
+      flowthru.RegisterCatalog(_ => new DataScienceCatalog());
+      flowthru.RegisterCatalog(_ => new ReportingCatalog());
 
       flowthru.ConfigureMetadata(meta =>
       {

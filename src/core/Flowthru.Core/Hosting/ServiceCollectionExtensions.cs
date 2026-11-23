@@ -88,11 +88,8 @@ public static class ServiceCollectionExtensions
     // UseCacheStorage(...) registration from the configure callback.
     // Phase 6 of the smart-caching RFC: framework-managed item, not
     // part of any user-visible DAG.
-    services.TryAddSingleton<IItem<CacheManifest>>(_ =>
-      Item.Of<CacheManifest>("flowthru.cache")
-        .Json()
-        .AtPath(".flowthru/cache.json")
-        .Build()
+    services.TryAddSingleton<IItem<CacheManifest>>(sp =>
+      CacheStorage.Bind(sp, CacheStorage.DefaultBinding)
     );
 
     services.AddSingleton(builder);

@@ -55,10 +55,9 @@ public interface IFlowthruBuilder
 
   /// <summary>
   /// Register an <see cref="IConfiguration"/> as a DI singleton, making
-  /// it resolvable by catalog factories. Reintroduces the pre-0.17
-  /// config-as-catalog pattern: configuration sections may be bound as
-  /// catalog items via
-  /// <c>Item.Of&lt;T&gt;("...").FromConfiguration(c).AtSection("...").Build()</c>,
+  /// it resolvable by catalog factories and the bindings they declare.
+  /// Configuration sections bind as catalog items via
+  /// <c>.Bind(b =&gt; b.FromConfiguration().AtSection("..."))</c>,
   /// and the framework treats them as fingerprintable inputs for
   /// caching. v1 captures the configuration at host construction;
   /// host-level reloads do not propagate into running flows.
@@ -70,8 +69,11 @@ public interface IFlowthruBuilder
   /// runs once when <see cref="IFlowthruService"/> resolves the manifest
   /// item; pass any <see cref="IItem{T}"/> over
   /// <see cref="CacheManifest"/> — JSON (the default), SQLite, Postgres,
-  /// or any other backend. The default if this is never called is
-  /// <c>Item.Of&lt;CacheManifest&gt;("flowthru.cache").Json().AtPath(".flowthru/cache.json").Build()</c>.
+  /// or any other backend. Most hosts use the binding overload instead,
+  /// <c>UseCacheStorage(b =&gt; b.Json().AtPath(…))</c>
+  /// (<see cref="FlowthruBuilderExtensions.UseCacheStorage(IFlowthruBuilder, Func{BindingBuilder{CacheManifest}, IBinding{CacheManifest}})"/>).
+  /// The default if neither is called is the JSON file
+  /// <c>.flowthru/cache.json</c>, item label <c>flowthru.cache</c>.
   /// </summary>
   /// <remarks>
   /// <para>

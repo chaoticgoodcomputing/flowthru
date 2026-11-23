@@ -89,7 +89,7 @@ public class Program
       flowthru.UseConfiguration(configuration);
       // Relative AtPath(...) values in the catalog resolve against this root.
       flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
-      flowthru.RegisterCatalog(sp => new Catalog(sp.GetRequiredService<IConfiguration>()));
+      flowthru.RegisterCatalog(_ => new Catalog());
 
       flowthru.UsePython(python =>
       {

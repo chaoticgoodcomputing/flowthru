@@ -1,6 +1,4 @@
 using Flowthru.Data.Catalog;
-using Flowthru.Data.Catalog.Configuration;
-using Microsoft.Extensions.Configuration;
 using SpaceflightsStagingSchema.Flows.DataProcessing;
 
 namespace SpaceflightsStagingSchema.Data;
@@ -14,25 +12,13 @@ namespace SpaceflightsStagingSchema.Data;
 /// </summary>
 public partial class RawCatalog : CatalogAbstract
 {
-  private readonly IConfiguration _configuration;
-
-  public RawCatalog(IConfiguration configuration)
-  {
-    _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
-  }
-
   /// <summary>
   /// Synthetic-data seeding options sourced from
   /// <c>Flowthru:Flows:DataProcessing:Seeding</c>.
   /// </summary>
-  // Configuration-backed items have no `.Bind(b => …)` form yet, so this one
-  // still uses CreateItem and the FromConfiguration builder.
   public IItem<SeedingOptions> SeedingOptions =>
-    CreateItem(
-      () =>
-        Item.Of<SeedingOptions>("SeedingOptions")
-          .FromConfiguration(_configuration)
-          .AtSection("Flowthru:Flows:DataProcessing:Seeding")
-          .Build()
+    Declare(
+      Item.Of<SeedingOptions>("SeedingOptions")
+        .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataProcessing:Seeding"))
     );
 }

@@ -1,3 +1,7 @@
+using Flowthru.Caching;
+using Flowthru.Data.Catalog;
+using Flowthru.Data.Storage;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -24,6 +28,32 @@ public static class FlowthruBuilderExtensions
       throw new ArgumentException("Data root cannot be null or whitespace.", nameof(path));
     builder.Services.Replace(ServiceDescriptor.Singleton(new DataRoot(path)));
     return builder;
+  }
+
+  /// <summary>
+  /// Store Flowthru's cache manifest where a binding description says, e.g.
+  /// <c>UseCacheStorage(b =&gt; b.Json().AtPath(".flowthru/cache.json"))</c>.
+  /// The item is labelled <see cref="CacheStorage.Label"/>, so its binding
+  /// values are overridable under
+  /// <c>Flowthru:Catalog:flowthru.cache:&lt;Key&gt;</c>. A relative path is
+  /// not resolved against the data root: the manifest belongs to the
+  /// project, not to its data. Last call wins.
+  /// </summary>
+  /// <param name="builder">The builder.</param>
+  /// <param name="bind">Returns the manifest's binding description.</param>
+  public static IFlowthruBuilder UseCacheStorage(
+    this IFlowthruBuilder builder,
+    Func<BindingBuilder<CacheManifest>, IBinding<CacheManifest>> bind
+  )
+  {
+    ArgumentNullException.ThrowIfNull(builder);
+    ArgumentNullException.ThrowIfNull(bind);
+    var binding =
+      bind(BindingBuilder<CacheManifest>.Instance)
+      ?? throw new InvalidOperationException(
+        "The UseCacheStorage delegate returned null; return a binding description."
+      );
+    return builder.UseCacheStorage(sp => CacheStorage.Bind(sp, binding));
   }
 
   /// <summary>
@@ -95,3 +125,32 @@ public static class FlowthruBuilderExtensions
 /// <see cref="FlowthruBuilderExtensions.UseDataRoot"/>.
 /// </summary>
 internal sealed record DataRoot(string Path);
+
+/// <summary>The framework-owned cache manifest item.</summary>
+internal static class CacheStorage
+{
+  /// <summary>The cache manifest item's label.</summary>
+  public const string Label = "flowthru.cache";
+
+  /// <summary>Where the manifest lives unless the host says otherwise.</summary>
+  public const string DefaultPath = ".flowthru/cache.json";
+
+  /// <summary>The default binding: <see cref="DefaultPath"/> as JSON.</summary>
+  public static IBinding<CacheManifest> DefaultBinding =>
+    BindingBuilder<CacheManifest>.Instance.Json().AtPath(DefaultPath);
+
+  /// <summary>
+  /// The manifest item over <paramref name="binding"/>, resolved against the
+  /// host's configuration, services and storage-medium resolver (no data root).
+  /// </summary>
+  public static IItem<CacheManifest> Bind(IServiceProvider services, IBinding<CacheManifest> binding)
+  {
+    var context = new BindingContext(
+      configuration: services.GetService<IConfiguration>(),
+      services: services,
+      resolver: services.GetService<IStorageMediumResolver>()
+    );
+    var resolved = context.Resolve(Label, binding);
+    return new Item<CacheManifest>(Label, resolved.CreateAdapter(context.ForItem(Label)));
+  }
+}

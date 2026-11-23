@@ -22,29 +22,6 @@ public sealed record SingleEnvironment
 }
 
 /// <summary>
-/// Label-carrying base of <see cref="ItemAnchor{T, TEnv}"/>. It exists so the
-/// legacy format chain (<c>Item.Of&lt;T&gt;(…).Csv().AtPath(…).Build()</c>),
-/// whose extension methods take <c>ItemAnchor&lt;T&gt;</c>, keeps compiling
-/// while catalogs move to <see cref="ItemAnchor{T, TEnv}.Bind"/>.
-/// </summary>
-/// <remarks>
-/// The only concrete anchor is <see cref="ItemAnchor{T, TEnv}"/>; every chain
-/// method returns that type, so the environment is never lost. This base
-/// goes away with the legacy chain (ADR 0011).
-/// </remarks>
-public abstract class ItemAnchor<T>
-  where T : notnull
-{
-  /// <summary>Catalog label for this item.</summary>
-  public string Label { get; }
-
-  private protected ItemAnchor(string label)
-  {
-    Label = label ?? throw new ArgumentNullException(nameof(label));
-  }
-}
-
-/// <summary>
 /// Typed item declaration returned by <see cref="Item.Of{T}(string)"/>: the
 /// item's label, its container type <typeparamref name="T"/>, its environment
 /// type <typeparamref name="TEnv"/>, and its binding. A catalog turns the
@@ -67,7 +44,7 @@ public abstract class ItemAnchor<T>
 /// The catalog's environment type; <see cref="SingleEnvironment"/> for
 /// single-environment catalogs.
 /// </typeparam>
-public sealed class ItemAnchor<T, TEnv> : ItemAnchor<T>
+public sealed class ItemAnchor<T, TEnv>
   where T : notnull
 {
   internal ItemAnchor(
@@ -77,13 +54,16 @@ public sealed class ItemAnchor<T, TEnv> : ItemAnchor<T>
     ItemChecks<T>? checks = null,
     ItemConstraints? constraints = null
   )
-    : base(label)
   {
+    Label = label ?? throw new ArgumentNullException(nameof(label));
     Binding = binding;
     EnvironmentBinding = environmentBinding;
     Checks = checks ?? ItemChecks<T>.Empty;
     Constraints = constraints ?? ItemConstraints.Empty;
   }
+
+  /// <summary>Catalog label for this item.</summary>
+  public string Label { get; }
 
   /// <summary>
   /// The binding description this item declared with <see cref="Bind"/>, or

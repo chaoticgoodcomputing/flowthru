@@ -196,9 +196,8 @@ public static class BulkTransferNegotiation
   /// <summary>
   /// Resolve the streaming-read capability behind <paramref name="source"/>,
   /// or null when it cannot stream. Mirrors the probe
-  /// <c>CatalogItemExtensions.AsStream</c> performs (including the
-  /// <c>Constrain()</c> unwrap, which never affects reads), and
-  /// additionally recognises items that implement the capability directly.
+  /// <c>CatalogItemExtensions.AsStream</c> performs, and additionally
+  /// recognises items that implement the capability directly.
   /// </summary>
   internal static ISupportsStreamingView<T>? ResolveStreamingView<T>(IItem<IEnumerable<T>> source)
     where T : notnull
@@ -206,10 +205,6 @@ public static class BulkTransferNegotiation
     if (source is ISupportsStreamingView<T> { SupportsStreaming: true } direct) return direct;
 
     var adapter = (source as Item<IEnumerable<T>>)?.Storage;
-    if (adapter is ConstrainedStorageAdapter<IEnumerable<T>> constrained)
-    {
-      adapter = constrained.Inner;
-    }
     return adapter is ISupportsStreamingView<T> { SupportsStreaming: true } view ? view : null;
   }
 

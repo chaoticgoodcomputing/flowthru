@@ -144,10 +144,10 @@ public class EFCoreStorageAdapterAdditionalTests
   [Test]
   public async Task Save_OnReadOnlyConstrainedItem_FailsWithExternalError()
   {
-    // Constrain narrows the underlying adapter's traits — CanWrite=false
-    // makes Save fail with a typed RuntimeError instead of touching the DB.
+    // A read-only constraint on the anchor makes Save fail with a typed
+    // RuntimeError instead of touching the DB.
     var item = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("items", _factory);
-    var readOnlyItem = item.Constrain(traits => traits with { CanWrite = false });
+    var readOnlyItem = ConstrainedItem.Of(item, traits => traits with { CanWrite = false });
 
     var save = await readOnlyItem.Save(new[]
     {

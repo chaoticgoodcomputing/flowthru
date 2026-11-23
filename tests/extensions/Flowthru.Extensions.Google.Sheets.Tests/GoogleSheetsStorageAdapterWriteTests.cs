@@ -1,3 +1,4 @@
+using Flowthru.Extensions.Google.Sheets.Tests.Support;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Schema;
 using Flowthru.Data.Storage;
@@ -225,10 +226,12 @@ public sealed class GoogleSheetsStorageAdapterWriteTests
     gateway.Seed(SpreadsheetId, TableName, PersonSchema());
     var adapter = new GoogleSheetsStorageAdapter<Person>(SpreadsheetId, TableName, gateway);
 
-    // The user-facing read-only path: constrain CanWrite to false. The
-    // constrained wrapper rejects Save before it reaches the gateway.
-    var readOnly = new Item<IEnumerable<Person>>("People", adapter)
-      .Constrain(t => t with { CanWrite = false });
+    // The user-facing read-only path: the anchor constrains CanWrite to
+    // false, and the item rejects Save before it reaches the gateway.
+    var readOnly = ConstrainedItem.Of<IEnumerable<Person>>(
+      new Item<IEnumerable<Person>>("People", adapter),
+      t => t with { CanWrite = false }
+    );
 
     var result = await readOnly.Save(new[] { SamplePerson() }).Run();
 

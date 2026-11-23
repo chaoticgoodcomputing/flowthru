@@ -14,45 +14,6 @@ namespace Flowthru.Data.Catalog;
 public static class CatalogItemExtensions
 {
   /// <summary>
-  /// Narrow the trait surface of a catalog item — e.g. mark it
-  /// read-only via <c>item.Constrain(t =&gt; t with { CanWrite = false })</c>.
-  /// </summary>
-  /// <remarks>
-  /// <para>
-  /// Constraints are a one-way ratchet: each trait can only narrow
-  /// (true → false), never widen (false → true). A widening attempt
-  /// throws at catalog wire-up time so misuses fail loud at the
-  /// declaration site, not mid-flow.
-  /// </para>
-  /// <para>
-  /// At runtime, operations the constraint forbids surface as
-  /// <see cref="RuntimeError.ConstraintViolated"/> rather than
-  /// reaching the underlying adapter — distinct from
-  /// <see cref="RuntimeError.External"/> (real system error) and
-  /// <see cref="RuntimeError.InvariantViolated"/> (Flowthru bug).
-  /// </para>
-  /// </remarks>
-  public static IItem<T> Constrain<T>(
-    this IItem<T> item,
-    Func<StorageTraits, StorageTraits> narrow
-  )
-  {
-    if (item is null) throw new ArgumentNullException(nameof(item));
-    if (narrow is null) throw new ArgumentNullException(nameof(narrow));
-
-    var inner = ResolveStorageAdapter(item)
-      ?? throw new ArgumentException(
-        $"Constrain requires the item to expose its underlying IStorageAdapter<{typeof(T).Name}>. "
-        + $"Item '{item.Label}' (type {item.GetType().Name}) does not expose one — wrap it in "
-        + "an Item<T> via the standard ItemFactory smart constructors before constraining.",
-        nameof(item)
-      );
-
-    var narrowed = narrow(inner.Traits);
-    return new Item<T>(item.Label, new ConstrainedStorageAdapter<T>(inner, narrowed, item.Label));
-  }
-
-  /// <summary>
   /// Cap pre-flight inspection at <paramref name="max"/> for this item.
   /// The pre-flight pipeline runs <c>min(globalLevel, max)</c> for
   /// this item; other items run at the global level. Use this to opt
@@ -91,8 +52,7 @@ public static class CatalogItemExtensions
   /// Read-only because composed streaming <em>writes</em> are out of scope
   /// ([ADR-0008](/src/core/docs/adr/0008-streaming-reads-as-catalog-item-type.md)). Gated to streaming-capable composed formats: calling this on a
   /// direct adapter (EFCore, Sheets, GQL) or a non-streaming format throws at
-  /// wire-up — a design-time error, never a silent O(file) materialise. A
-  /// <c>.Constrain()</c> wrapper is unwrapped to reach the composed format.
+  /// wire-up — a design-time error, never a silent O(file) materialise.
   /// </remarks>
   public static IReadOnlyItem<FlowSource<TRow>> AsStream<TRow>(this IItem<IEnumerable<TRow>> item)
     where TRow : notnull
@@ -100,10 +60,6 @@ public static class CatalogItemExtensions
     if (item is null) throw new ArgumentNullException(nameof(item));
 
     var adapter = ResolveStorageAdapter(item);
-    if (adapter is ConstrainedStorageAdapter<IEnumerable<TRow>> constrained)
-    {
-      adapter = constrained.Inner;
-    }
 
     if (adapter is not ISupportsStreamingView<TRow> streamable || !streamable.SupportsStreaming)
     {
@@ -131,9 +87,7 @@ public static class CatalogItemExtensions
   /// Gated to byte-addressable adapters: demanding the location of an item
   /// backed by a direct adapter (EFCore, Sheets, GQL), in-memory storage,
   /// or a non-addressable medium throws at wire-up — a loud error naming
-  /// the item, never a silent fallback that materialises rows. A
-  /// <c>.Constrain()</c> wrapper is unwrapped to reach the composed
-  /// adapter, mirroring <see cref="AsStream"/>. The returned effect is
+  /// the item, never a silent fallback that materialises rows. The returned effect is
   /// deferred: running it resolves the location and — for a remote
   /// location — mints the access handoff through the medium's gateway.
   /// </remarks>
@@ -142,10 +96,6 @@ public static class CatalogItemExtensions
     if (item is null) throw new ArgumentNullException(nameof(item));
 
     var adapter = ResolveStorageAdapter(item);
-    if (adapter is ConstrainedStorageAdapter<T> constrained)
-    {
-      adapter = constrained.Inner;
-    }
 
     if (adapter is not ISupportsByteLocation { IsAddressable: true } addressable)
     {
@@ -164,8 +114,7 @@ public static class CatalogItemExtensions
 
   /// <summary>
   /// Best-effort extraction of the underlying <see cref="IStorageAdapter{T}"/>
-  /// from a catalog item. Recognises <see cref="Item{T}"/> directly and
-  /// <see cref="ConstrainedStorageAdapter{T}"/>-wrapped items; falls back to
+  /// from a catalog item. Recognises <see cref="Item{T}"/>; falls back to
   /// <c>null</c> for custom <see cref="IItem{T}"/> implementations that
   /// don't expose an adapter.
   /// </summary>

@@ -10,14 +10,9 @@ public partial class Catalog
   /// Training hyperparameters from <c>Flowthru:Flows:Train:TrainingConfig</c>.
   /// Flows into the distributed-training Python step as a JSON singleton.
   /// </summary>
-  // Configuration-backed items have no `.Bind(b => …)` form yet, so this one
-  // still uses CreateItem and the FromConfiguration builder.
   public IItem<TrainingConfigSchema> TrainingConfig =>
-    CreateItem(
-      () =>
-        Item.Of<TrainingConfigSchema>("TrainingConfig")
-          .FromConfiguration(_configuration)
-          .AtSection("Flowthru:Flows:Train:TrainingConfig")
-          .Build()
+    Declare(
+      Item.Of<TrainingConfigSchema>("TrainingConfig")
+        .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:Train:TrainingConfig"))
     );
 }

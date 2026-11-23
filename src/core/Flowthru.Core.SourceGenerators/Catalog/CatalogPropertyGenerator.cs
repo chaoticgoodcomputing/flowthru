@@ -12,9 +12,9 @@ namespace Flowthru.Core.SourceGenerators.Catalog;
 /// <summary>
 /// Incremental source generator that emits <c>partial</c> property bodies
 /// for catalog properties annotated with <c>[JsonItem("path")]</c>. The
-/// generated body wires <c>ItemFactory.Enumerable.Json&lt;TRow&gt;</c>
-/// or <c>ItemFactory.Singleton.Json&lt;T&gt;</c> with the property's
-/// name as the label and the path from the attribute argument.
+/// generated body declares the item bound to a JSON file,
+/// <c>Declare(Item.Of&lt;T&gt;("Name").Bind(b =&gt; b.Json().AtPath("path")))</c>,
+/// with the property's name as the label and the path from the attribute.
 /// </summary>
 [Generator]
 public sealed class CatalogPropertyGenerator : IIncrementalGenerator
@@ -185,24 +185,15 @@ public sealed class CatalogPropertyGenerator : IIncrementalGenerator
       foreach (var item in group)
       {
         var pathLiteral = SymbolDisplayFormatExt.EscapeStringLiteral(item.Path);
-        if (item.IsEnumerable)
-        {
-          sb.AppendLine(
-            $"  public partial global::Flowthru.Data.Catalog.IItem<global::System.Collections.Generic.IEnumerable<{item.SchemaTypeFqn}>> {item.PropertyName} =>"
-          );
-          sb.AppendLine(
-            $"    CreateItem(() => global::Flowthru.Data.Catalog.ItemFactory.Enumerable.Json<{item.SchemaTypeFqn}>(\"{item.PropertyName}\", \"{pathLiteral}\"));"
-          );
-        }
-        else
-        {
-          sb.AppendLine(
-            $"  public partial global::Flowthru.Data.Catalog.IItem<{item.SchemaTypeFqn}> {item.PropertyName} =>"
-          );
-          sb.AppendLine(
-            $"    CreateItem(() => global::Flowthru.Data.Catalog.ItemFactory.Singleton.Json<{item.SchemaTypeFqn}>(\"{item.PropertyName}\", \"{pathLiteral}\"));"
-          );
-        }
+        var containerType = item.IsEnumerable
+          ? $"global::System.Collections.Generic.IEnumerable<{item.SchemaTypeFqn}>"
+          : item.SchemaTypeFqn;
+        sb.AppendLine(
+          $"  public partial global::Flowthru.Data.Catalog.IItem<{containerType}> {item.PropertyName} =>"
+        );
+        sb.AppendLine(
+          $"    Declare(global::Flowthru.Data.Catalog.Item.Of<{containerType}>(\"{item.PropertyName}\").Bind(b => b.Json().AtPath(\"{pathLiteral}\")));"
+        );
         sb.AppendLine();
       }
 

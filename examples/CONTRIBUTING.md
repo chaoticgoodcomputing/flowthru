@@ -301,5 +301,5 @@ _Avoid_: dry mode, preview mode, simulation
 _Avoid_: data layer (collides with three-tier/onion architecture), tier, zone, lake layer
 *Note*: the Core context's `DAG` entry uses "category" in the formal mathematical sense (objects + morphisms); here, "category" is the classification sense (Raw, Models, etc.). Context disambiguates.
 
-**Configuration Item**: A Catalog Item whose backing is a section of `IConfiguration` (typically `appsettings.json`) rather than a data file. Built via `Item.Of<T>(...).FromConfiguration(...).AtSection(...).Build()`; Steps consume Configuration Items the same way they consume any other input — the framework re-reads the bound section and re-invalidates dependent step caches when the config file changes.
+**Configuration Item**: A Catalog Item whose backing is a section of `IConfiguration` (typically `appsettings.json`) rather than a data file. Declared with `Declare(Item.Of<T>(...).Bind(b => b.FromConfiguration().AtSection(...)))`; Steps consume Configuration Items the same way they consume any other input — the framework re-reads the bound section and re-invalidates dependent step caches when the config file changes.
 _Avoid_: config, options object, settings

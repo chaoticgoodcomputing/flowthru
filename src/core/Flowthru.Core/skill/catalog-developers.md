@@ -74,20 +74,19 @@ A step's options are modeled as a catalog item too, bound from `appsettings.json
 <!-- flowthru:snippet:docs:item-config:start -->
 ```csharp
 public IItem<SplitAndEncodeStep.Options> SplitOptions =>
-  CreateItem(() =>
+  Declare(
     Item.Of<SplitAndEncodeStep.Options>("SplitOptions")
-      .FromConfiguration(_configuration)
-      .AtSection("Flowthru:Flows:DataEngineering:SplitOptions")
-      .Build());
+      .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataEngineering:SplitOptions"))
+  );
 ```
 _(source: [`IrisFUnit/Catalog.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/IrisFUnit/Data/Catalog.cs))_
 <!-- flowthru:snippet:docs:item-config:end -->
 
-For this to resolve, the host registers the configuration with `b.UseConfiguration(configuration)` and the catalog's constructor receives the `IConfiguration`.
+For this to resolve, the host registers the configuration with `b.UseConfiguration(configuration)`. The catalog takes no constructor arguments: the binding reads the host's configuration when the item binds, and `Flowthru:Catalog:<Label>:Section` can repoint the section.
 
 ## Older forms
 
-Projects written before bindings declare items as `CreateItem(() => Item.Of<T>("label").<Format>().AtPath(...).Build())` or `CreateItem(() => ItemFactory.<Container>.<Format><T>(...))`, with a base path passed into the catalog's constructor. Those forms are being removed: write new items with `Declare(…Bind(…))`, and move an existing catalog over whole rather than mixing the two.
+Projects written before bindings declared items with `CreateItem(…)` and a format chain ending in `.Build()`. Those forms no longer exist: every catalog item is `Declare(Item.Of<T>("label")…Bind(…))`, and `.Constrain(…)` sits on that chain, not on the built item. `ItemFactory.<Container>.<Format><T>(…)` still builds a standalone item outside any catalog (tests, one-off harnesses); don't use it for catalog items.
 
 ## Environments
 

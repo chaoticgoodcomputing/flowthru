@@ -168,11 +168,6 @@ public class EFCoreStorageAdapterTests
     Assert.That(validation.IsValid, Is.True);
   }
 
-  // Note: the legacy <c>Item.Constrain(traits =&gt; traits with { CanWrite = false })</c>
-  // surface is a Core-side carryover — the new IItem<T> interface
-  // doesn't expose Constrain yet. Once it returns, a read-only
-  // constraint test belongs here.
-
   // ── Configuration validation (pre-flight at adapter-construction) ────
 
   [Test]

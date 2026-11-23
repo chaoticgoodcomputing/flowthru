@@ -5,11 +5,10 @@
 > code; declared checks on inputs run at `--validation-depth deep`. FUnit item tests
 > (`FUnitItemTests`, `[CsvFixture]`/`[JsonFixture]`, `[Fails]`) are real and run under
 > `dotnet test`, and their build-time analyzers are real too: unknown label (FU200), untested
-> check (FU201) and format vs schema (FU202). Surface that later tickets add sits behind
-> `#if FLOWTHRU_PROTOTYPE_ILLUSTRATION`, which no build defines: check timings (`at:`, `CheckAt`, `.Checks(at:, group:)`), and
-> configuration bindings (`b.FromConfiguration()`). Until a configuration binding exists, the
-> real `Catalog` binds its options records with the configuration item builder and takes
-> `IConfiguration` from DI.
+> check (FU201) and format vs schema (FU202). Check timings (`at:`, `CheckAt`, `.CheckGroup(at:, …)`)
+> and configuration bindings (`b.FromConfiguration()`) are real. What's left behind
+> `#if FLOWTHRU_PROTOTYPE_ILLUSTRATION`, which no build defines, is the
+> hand-written generator output, the observation sketches and the `ModelMetrics` item tests.
 
 > **ADRs:** the decisions here are drafted as `src/core/docs/adr/0011`–`0017` on branch
 > `adr/catalog-checks-and-binding`, held off `main` until implemented.
@@ -131,8 +130,8 @@ JSON and Mermaid metadata the examples already generate.
 - **`CheckEach` vs `Check` instead of overloads of one `Check`.** The name says which depth a
   check can run at, and it avoids overload ambiguity between row predicates and dataset-check
   lambdas.
-- **`Declare(…)` instead of `CreateItem(anchor, bind:)`.** The binding is part of the item's
-  builder chain (`.Bind(…)`), so `Declare` takes the finished item.
+- **`Declare(…)` takes the finished item.** The binding is part of the item's
+  builder chain (`.Bind(…)`), not a separate argument.
 
 ## Compile spike (2026-11-19)
 

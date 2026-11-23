@@ -1,4 +1,3 @@
-using Flowthru.Caching;
 using Flowthru.Cli;
 using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
@@ -63,13 +62,12 @@ public class Program
 
     services.AddFlowthru(flowthru =>
     {
-      // ConfigurationItem<T> bindings on the Catalog need IConfiguration;
-      // UseConfiguration registers it as the singleton the Catalog ctor
-      // consumes (Phase 5/8 of the smart-caching RFC).
+      // UseConfiguration registers the IConfiguration that the Catalog's
+      // configuration-bound options items resolve their sections against.
       flowthru.UseConfiguration(configuration);
       // Relative AtPath(...) values in the catalog resolve against this root.
       flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
-      flowthru.RegisterCatalog(sp => new Catalog(sp.GetRequiredService<IConfiguration>()));
+      flowthru.RegisterCatalog(_ => new Catalog());
 
       // Persist the cache manifest under the project root so successive
       // runs from any working directory share the same state. The
@@ -77,12 +75,7 @@ public class Program
       // attributed with [FlowthruStep] over CSV-backed catalog items
       // automatically participate; Python steps and inline-Func steps
       // remain uncacheable (see ReportingFlow comments for why).
-      flowthru.UseCacheStorage(_ =>
-        Item.Of<CacheManifest>("flowthru.cache")
-          .Json()
-          .AtPath(Path.Combine(basePath, ".flowthru", "cache.json"))
-          .Build()
-      );
+      flowthru.UseCacheStorage(b => b.Json().AtPath(Path.Combine(basePath, ".flowthru", "cache.json")));
 
       flowthru.ConfigureMetadata(meta =>
       {

@@ -222,10 +222,9 @@ public sealed class ReadOnlyItemOutputAnalyzer : DiagnosticAnalyzer
   /// <summary>
   /// True when <paramref name="expression"/> names a property or field whose
   /// declaration, in this compilation, binds the item to configuration
-  /// (<c>b.FromConfiguration().AtSection(…)</c>, or the legacy
-  /// <c>Item.Of&lt;T&gt;(…).FromConfiguration(configuration)</c>). Such an
-  /// item is typed <c>IItem&lt;T&gt;</c> because <c>Declare</c> and
-  /// <c>CreateItem</c> return that, so its type can't mark it read-only.
+  /// (<c>b.FromConfiguration().AtSection(…)</c>). Such an item is typed
+  /// <c>IItem&lt;T&gt;</c> because <c>Declare</c> returns that, so its type
+  /// can't mark it read-only.
   /// </summary>
   /// <remarks>
   /// A catalog compiled in another assembly carries no declaration syntax,

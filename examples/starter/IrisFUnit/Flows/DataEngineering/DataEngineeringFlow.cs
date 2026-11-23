@@ -13,7 +13,7 @@ namespace IrisFUnit.Flows.DataEngineering;
 /// dataset and one-hot-encodes species labels. The single
 /// <c>SplitAndEncodeStep</c> has arity 2×5 — its inputs are the raw
 /// rows plus the configuration-bound <see cref="SplitAndEncodeStep.Options"/>
-/// (sourced from the catalog as a <c>ConfigurationItem&lt;T&gt;</c>) and
+/// (sourced from the catalog as a configuration-bound item) and
 /// it produces five outputs: features + train X/Y + test X/Y.
 /// </summary>
 public static class DataEngineeringFlow

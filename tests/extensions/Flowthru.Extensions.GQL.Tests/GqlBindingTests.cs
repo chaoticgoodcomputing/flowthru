@@ -26,6 +26,19 @@ public sealed class UsersClient
 
   public List<TestUser> Mutated { get; } = [];
 
+  public Task<IOperationResult<TestPagedResult>> GetUsersNamed(
+    NameFilter? filter,
+    CancellationToken ct
+  ) =>
+    Task.FromResult<IOperationResult<TestPagedResult>>(
+      StubOperationResult<TestPagedResult>.Success(
+        new TestPagedResult
+        {
+          Nodes = Users.Where(u => filter is null || u.Name.StartsWith(filter.Prefix)).ToList(),
+        }
+      )
+    );
+
   public Task<IOperationResult<TestPagedResult>> GetUsers(CancellationToken ct) =>
     Task.FromResult<IOperationResult<TestPagedResult>>(
       StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
@@ -79,6 +92,9 @@ public sealed class UsersClient
     );
   }
 }
+
+/// <summary>A typed filter a step applies to a deferred query.</summary>
+public sealed record NameFilter(string Prefix);
 
 /// <summary>
 /// ADR 0011: <c>.Bind(b =&gt; b.Using&lt;TClient&gt;().Gql(…))</c> describes a
@@ -140,6 +156,14 @@ public class GqlBindingTests
       Declare(
         Item.Of<GqlQuery<TestPagedResult, TestUser>>("DeferredUsers")
           .Bind(b => b.Using<UsersClient>().GqlDeferred((c, ct) => c.GetUsers(ct), r => r.Nodes))
+      );
+
+    public IItem<GqlQuery<NameFilter, TestPagedResult, TestUser>> FilteredUsers =>
+      Declare(
+        Item.Of<GqlQuery<NameFilter, TestPagedResult, TestUser>>("FilteredUsers")
+          .Bind(b =>
+            b.Using<UsersClient>().GqlDeferred((c, filter, ct) => c.GetUsersNamed(filter, ct), r => r.Nodes)
+          )
       );
 
     public IItem<IEnumerable<TestUser>> NoUsers =>
@@ -208,6 +232,21 @@ public class GqlBindingTests
     );
     var deferred = Value(await catalog.DeferredUsers.Load().Run());
     Assert.That(Names(await deferred.ToListAsync()), Is.EqualTo(new[] { "alice", "bob", "carol" }));
+  }
+
+  [Test]
+  public async Task DeferredWithAFilter_RunsTheQueryWithTheFilterTheStepApplies()
+  {
+    await using var sp = Host(new UsersClient());
+    var catalog = sp.GetRequiredService<GqlCatalog>();
+
+    var query = Value(await catalog.FilteredUsers.Load().Run());
+
+    Assert.That(Names(await query.ToListAsync()), Is.EqualTo(new[] { "alice", "bob", "carol" }));
+    Assert.That(
+      Names(await query.WithFilter(new NameFilter("b")).ToListAsync()),
+      Is.EqualTo(new[] { "bob" })
+    );
   }
 
   [Test]

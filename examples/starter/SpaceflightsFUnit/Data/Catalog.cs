@@ -1,17 +1,12 @@
 using Flowthru.Data.Catalog;
 using SpaceflightsFUnit.Flows.DataScience.Steps;
 using SpaceflightsFUnit.Flows.Reporting.Steps;
-#if !FLOWTHRU_PROTOTYPE_ILLUSTRATION
-using Flowthru.Data.Catalog.Configuration;
-using Microsoft.Extensions.Configuration;
-#endif
 
 namespace SpaceflightsFUnit.Data;
 
 // PROTOTYPE — see /examples/starter/SpaceflightsFUnit/PROTOTYPE.md. The binding
-// code compiles; code that depends on later tickets (item tests, check timings,
-// constraints on the anchor, configuration bindings) sits behind
-// `#if FLOWTHRU_PROTOTYPE_ILLUSTRATION`, which no build defines.
+// code compiles; code that depends on a later ticket (check timings)
+// sits behind `#if FLOWTHRU_PROTOTYPE_ILLUSTRATION`, which no build defines.
 //
 // Each item is declared once, with everything about it in one place: what it
 // is (label + type), how it may be used (.Constrain), what it promises
@@ -40,10 +35,8 @@ namespace SpaceflightsFUnit.Data;
 /// </summary>
 public partial class Catalog : CatalogAbstract
 {
-#if FLOWTHRU_PROTOTYPE_ILLUSTRATION
-  // Target shape: configuration is a binding like any other, so options
-  // records carry checks and the Catalog takes no IConfiguration. No
-  // configuration binding exists yet.
+  // Configuration is a binding like any other, so options records carry
+  // checks and the Catalog takes no IConfiguration.
 
   /// <summary>Train/test split options.</summary>
   public IItem<SplitDataStep.ModelOptions> ModelOptions =>
@@ -56,31 +49,4 @@ public partial class Catalog : CatalogAbstract
     Declare(Item.Of<CreateConfusionMatrixStep.Options>("ConfusionMatrixOptions")
       .Check(condition: o => o.NumBins >= 2, label: "bin count should be at least 2")
       .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:Reporting:ConfusionMatrixOptions")));
-#else
-  // Until configuration has a binding, options records use the configuration
-  // item builder, and the Catalog takes the host's IConfiguration from DI.
-  private readonly IConfiguration _configuration;
-
-  /// <summary>Creates the catalog over the host's configuration.</summary>
-  public Catalog(IConfiguration configuration)
-  {
-    _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
-  }
-
-  /// <summary>Train/test split options.</summary>
-  public IItem<SplitDataStep.ModelOptions> ModelOptions =>
-    CreateItem(() =>
-      Item.Of<SplitDataStep.ModelOptions>("ModelOptions")
-        .FromConfiguration(_configuration)
-        .AtSection("Flowthru:Flows:DataScience:ModelOptions")
-        .Build());
-
-  /// <summary>Confusion-matrix options.</summary>
-  public IItem<CreateConfusionMatrixStep.Options> ConfusionMatrixOptions =>
-    CreateItem(() =>
-      Item.Of<CreateConfusionMatrixStep.Options>("ConfusionMatrixOptions")
-        .FromConfiguration(_configuration)
-        .AtSection("Flowthru:Flows:Reporting:ConfusionMatrixOptions")
-        .Build());
-#endif
 }
