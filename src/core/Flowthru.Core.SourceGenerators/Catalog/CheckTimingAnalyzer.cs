@@ -13,8 +13,9 @@ namespace Flowthru.Core.SourceGenerators.Catalog;
 /// Reports explicit check timings (<c>at:</c>) the engine can't honor
 /// (ADR 0013): FT1402 for a dataset check on a pre-flight sample, FT1403 for
 /// <c>BeforeWrite</c>/<c>AfterWrite</c> on an item constrained
-/// <c>CanWrite = false</c>, and FT1404 for a resource check outside pre-flight
-/// and on-demand.
+/// <c>CanWrite = false</c>, FT1404 for a resource check outside pre-flight
+/// and on-demand, and FT1407 for a built-in check outside the timings it can
+/// run at (or a write target on a read-only item).
 /// </summary>
 /// <remarks>
 /// Only constant <c>at:</c> values are judged; the engine still drops the
@@ -40,7 +41,8 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
     ImmutableArray.Create(
       CatalogDiagnostics.SampledDatasetCheck,
       CatalogDiagnostics.WriteTimingOnReadOnlyItem,
-      CatalogDiagnostics.ResourceCheckTiming
+      CatalogDiagnostics.ResourceCheckTiming,
+      CatalogDiagnostics.BuiltinCheckTiming
     );
 
   /// <inheritdoc/>
@@ -99,6 +101,12 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
     if (!ReturnsAnchor(method, symbols))
       return;
 
+    if (BuiltinLabel(method.Name) is { } builtin)
+    {
+      AnalyzeBuiltin(context, invocation, builtin, at, atSyntax, symbols.CheckAt);
+      return;
+    }
+
     if (method.Name == "Check" && IsDatasetCheck(method, symbols))
     {
       var effective = Effective(invocation, at, symbols.CheckAt);
@@ -131,6 +139,79 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
         Describe(writes & (BeforeWrite | AfterWrite))
       );
     }
+  }
+
+  /// <summary>The label of the built-in check an anchor method declares, or null.</summary>
+  private static string? BuiltinLabel(string methodName) =>
+    methodName switch
+    {
+      "CheckExists" => "should exist",
+      "CheckConformsToSchema" => "should conform to the schema",
+      "CheckEveryRowDeserializes" => DeserializesLabel,
+      "CheckWriteTarget" => WriteTargetLabel,
+      _ => null,
+    };
+
+  private const string DeserializesLabel = "every row should deserialize";
+  private const string WriteTargetLabel = "write target should be reachable";
+
+  /// <summary>
+  /// FT1407: a built-in's effective timings (its <c>at:</c>, narrowed by its
+  /// group) outside the ones it can run at, or a write target on a read-only
+  /// item. The diagnostic's properties tell the code fix what to do:
+  /// <c>Fix=Narrow</c> with <c>Keep</c> (the honorable flags of the call's own
+  /// <c>at:</c>), or <c>Fix=Remove</c> (drop the call).
+  /// </summary>
+  private static void AnalyzeBuiltin(
+    OperationAnalysisContext context,
+    IInvocationOperation invocation,
+    string label,
+    int? own,
+    SyntaxNode? atSyntax,
+    INamedTypeSymbol checkAt
+  )
+  {
+    if (
+      label == WriteTargetLabel
+      && EnclosingGroup(invocation) is null
+      && ChainConstrainsReadOnly(invocation)
+    )
+    {
+      context.ReportDiagnostic(
+        Diagnostic.Create(
+          CatalogDiagnostics.BuiltinCheckTiming,
+          invocation.Syntax.GetLocation(),
+          ImmutableDictionary<string, string?>.Empty.Add("Fix", "Remove"),
+          label,
+          "the item is constrained CanWrite = false, so it has no write target to probe. "
+            + "Remove .CheckWriteTarget()."
+        )
+      );
+      return;
+    }
+
+    var allowed =
+      label == DeserializesLabel
+        ? PreFlightFull | OnDemand
+        : PreFlightSample | PreFlightFull | OnDemand;
+    if (Effective(invocation, own, checkAt) is not { } effective || (effective & ~allowed) == 0)
+      return;
+    var reason =
+      label == DeserializesLabel
+        ? "it reads every row, so it runs only at PreFlightFull or OnDemand"
+        : "it probes the store, so it runs only at PreFlightSample, PreFlightFull or OnDemand";
+    var properties = ImmutableDictionary<string, string?>.Empty;
+    if (atSyntax is not null && own is { } declared && declared != 0)
+      properties = properties.Add("Fix", "Narrow").Add("Keep", (declared & allowed).ToString());
+    context.ReportDiagnostic(
+      Diagnostic.Create(
+        CatalogDiagnostics.BuiltinCheckTiming,
+        (atSyntax ?? invocation.Syntax).GetLocation(),
+        properties,
+        label,
+        $"{reason}, not {Describe(effective & ~allowed)}."
+      )
+    );
   }
 
   private static bool ReturnsAnchor(IMethodSymbol method, Symbols symbols) =>
