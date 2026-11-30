@@ -95,7 +95,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 
 | ID | Title | Page |
 |----|-------|------|
-| FT0001 | Switch over closed sum is missing a case | no page yet |
+| FT0001 | Switch over closed sum is missing a case | [FT0001](./FT0001.md) |
 | FT1001 | FlowthruSchema type must be partial | no page yet |
 | FT1002 | Conflicting manual schema interface | no page yet |
 | FT1003 | FlowthruColumn property has an invalid backing type | no page yet |
