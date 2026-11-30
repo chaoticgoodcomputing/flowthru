@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { maskCode } from './lib/markdown-code.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const SECTIONS = ['docs/tutorials', 'docs/guides', 'docs/explanation'];
+const SECTIONS = ['docs/tutorials', 'docs/guides', 'docs/explanation', 'docs/diagnostics'];
 const LINK_RE = /\]\(([^)]+)\)/g;
 
 function walk(dir, out = []) {
