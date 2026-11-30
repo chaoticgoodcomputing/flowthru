@@ -336,7 +336,7 @@ public static class CachePlanBuilder
     return result switch
     {
       EffResult<string>.Success ok => ok.Value,
-      _ => null,
+      EffResult<string>.Failure => null,
     };
   }
 }

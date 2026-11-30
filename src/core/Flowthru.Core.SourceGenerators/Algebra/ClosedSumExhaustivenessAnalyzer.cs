@@ -34,8 +34,10 @@ namespace Flowthru.Core.SourceGenerators.Algebra;
 /// type is the closed-sum base. The analyzer walks the arms and
 /// reports, as an error, each nested <c>sealed record</c> case no
 /// unguarded arm matches unconditionally. <c>A or B</c> covers both
-/// cases. A <c>_</c> arm does not silence it (ADR 0011): a forgotten
-/// case must fail the build. User environment types
+/// cases. A <c>_</c> arm does not silence it, whether it throws or
+/// produces a value (ADR 0011): a forgotten case must fail the build,
+/// so a shared default is written as an or-pattern naming its cases.
+/// User environment types
 /// (<c>abstract record Deployment { private Deployment() { } … }</c>)
 /// have the same shape and are covered the same way.
 /// </para>
@@ -105,19 +107,17 @@ public sealed class ClosedSumExhaustivenessAnalyzer : DiagnosticAnalyzer
 /// <see cref="ExhaustiveClosedSumSuppressor"/>, so the analyzer and the
 /// suppressor can never disagree about whether a switch is complete.
 /// </summary>
-internal static class ClosedSum
+public static class ClosedSum
 {
   /// <summary>The closed sum a switch governs and the cases it leaves unhandled.</summary>
-  internal sealed record Coverage(INamedTypeSymbol Sum, IReadOnlyList<INamedTypeSymbol> Missing);
+  public sealed record Coverage(INamedTypeSymbol Sum, IReadOnlyList<INamedTypeSymbol> Missing);
 
   /// <summary>
   /// Returns the coverage of <paramref name="switchOperation"/> when its
   /// governing type is a closed sum, otherwise <c>null</c>. An arm with a
-  /// <c>when</c> guard covers nothing. A <c>_ =&gt; throw …</c> arm covers
-  /// nothing either: it is the unreachable workaround CS8509 forced, and
-  /// it must not hide a forgotten case. A <c>_</c> arm that produces a
-  /// value is a deliberate default for every other case, so the switch is
-  /// not checked (<c>null</c>).
+  /// <c>when</c> guard covers nothing. A <c>_</c> arm covers nothing
+  /// either, whether it throws or produces a value: a forgotten case must
+  /// fail the build, so every case is named (ADR 0011).
   /// </summary>
   public static Coverage? Analyze(ISwitchExpressionOperation switchOperation)
   {
@@ -126,8 +126,6 @@ internal static class ClosedSum
     var sum = governingType.OriginalDefinition;
     var cases = Cases(sum);
     if (cases.Count == 0)
-      return null;
-    if (switchOperation.Arms.Any(IsDeliberateDefault))
       return null;
 
     var covered = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
@@ -182,11 +180,6 @@ internal static class ClosedSum
       constructor.Parameters[0].Type.OriginalDefinition,
       sum
     );
-
-  private static bool IsDeliberateDefault(ISwitchExpressionArmOperation arm) =>
-    arm.Guard is null
-    && arm.Pattern is IDiscardPatternOperation
-    && arm.Syntax is SwitchExpressionArmSyntax { Expression: not ThrowExpressionSyntax };
 
   private static bool InheritsFrom(INamedTypeSymbol type, INamedTypeSymbol candidateBase)
   {
