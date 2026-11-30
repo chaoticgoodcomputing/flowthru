@@ -191,9 +191,19 @@ public static class FlowthruCli
     CancellationToken cancellationToken
   )
   {
-    var report = await flowthru
-      .CheckAsync(parsed.CheckItems, parsed.ForceChecks, cancellationToken)
-      .ConfigureAwait(false);
+    Flowthru.Data.Quality.OnDemandReport report;
+    try
+    {
+      report = await flowthru
+        .CheckAsync(parsed.CheckItems, parsed.ForceChecks, cancellationToken)
+        .ConfigureAwait(false);
+    }
+    catch (InvalidOperationException ex)
+    {
+      // The flows don't build (e.g. an unknown environment): report it.
+      await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(false);
+      return 1;
+    }
     if (report.UnknownItems.Count > 0)
     {
       await Console

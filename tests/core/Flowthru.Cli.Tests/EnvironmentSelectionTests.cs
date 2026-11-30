@@ -151,6 +151,15 @@ public class EnvironmentSelectionTests
   }
 
   [Test]
+  public async Task AnUnknownEnvironment_FailsCheck_ListingTheCases()
+  {
+    var exit = await FlowthruCli.RunStandaloneAsync(["check", "--env", "Prod"], Configure);
+
+    Assert.That(exit, Is.EqualTo(1));
+    Assert.That(_err.ToString(), Does.Contain("'Prod'").And.Contain("Development, Staging"));
+  }
+
+  [Test]
   public async Task AnUnknownEnvironment_FailsCatalogList_ListingTheCases()
   {
     var exit = await FlowthruCli.RunStandaloneAsync(
