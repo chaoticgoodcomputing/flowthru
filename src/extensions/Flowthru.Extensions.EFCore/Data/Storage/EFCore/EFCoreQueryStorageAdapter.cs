@@ -55,13 +55,17 @@ namespace Flowthru.Data.Storage.EFCore;
 public sealed class EFCoreQueryStorageAdapter<T>
   : IStorageAdapter<IEnumerable<T>>,
     IHasEfficientCount,
-    IHasServiceDependencies
+    IHasServiceDependencies,
+    ISupportsStagedWrite<IEnumerable<T>>
   where T : class
 {
   private readonly DbQuery<T> _handle;
   private readonly bool _allowEmptyData;
   private readonly Func<DbContext, IEnumerable<T>, CancellationToken, Task>? _saveFunc;
   private readonly IReadOnlyList<ServiceDependency> _serviceDependencies;
+  private readonly Func<DbContext>? _contextFactory;
+  private readonly bool _canStage;
+  private readonly string? _sharedIdentity;
 
   /// <summary>Adapter with an injected DbContext (caller owns lifetime).</summary>
   public EFCoreQueryStorageAdapter(
@@ -93,6 +97,9 @@ public sealed class EFCoreQueryStorageAdapter<T>
       ReadCapacity = conflict.ReadCapacity,
     };
     _serviceDependencies = new[] { conflict.Dependency };
+    _sharedIdentity = EFCoreStaging.SharedIdentity(conflict);
+    // The caller owns an injected context, and any transaction on it.
+    _canStage = false;
     ValidateEntityConfiguration(context);
     EFCoreCollectionShapeGuard.Validate(context, queryCustomizer);
   }
@@ -128,6 +135,9 @@ public sealed class EFCoreQueryStorageAdapter<T>
       ReadCapacity = conflict.ReadCapacity,
     };
     _serviceDependencies = new[] { conflict.Dependency };
+    _contextFactory = contextFactory;
+    _sharedIdentity = EFCoreStaging.SharedIdentity(conflict);
+    _canStage = EFCoreStaging.CanStage(ctx);
     ValidateEntityConfiguration(ctx);
     EFCoreCollectionShapeGuard.Validate(ctx, queryCustomizer);
   }
@@ -165,33 +175,77 @@ public sealed class EFCoreQueryStorageAdapter<T>
     return FlowIO.LiftAsync(
       async ct =>
       {
-        if (_saveFunc is not null)
+        var ctx = _handle.OpenContext();
+        // Within a save that staged over this single-writer database, write
+        // inside its transaction rather than wait on it.
+        var joined = _handle.OwnsContext && EFCoreStaging.TryJoinStaged(ctx, _sharedIdentity);
+        try
         {
-          var ctx = _handle.OpenContext();
-          try
-          {
-            await _saveFunc(ctx, data, ct).ConfigureAwait(false);
-          }
-          finally
-          {
-            if (_handle.OwnsContext)
-              await ctx.DisposeAsync().ConfigureAwait(false);
-          }
-          return FlowUnit.Default;
+          await SaveInto(ctx, data, ct).ConfigureAwait(false);
         }
-
-        if (data is DbQuery<T> query && query.Scope.IsSameDatabase(_handle.Scope))
+        finally
         {
-          await FusedSaveAsync(query, ct).ConfigureAwait(false);
+          if (_handle.OwnsContext && !joined)
+            await ctx.DisposeAsync().ConfigureAwait(false);
         }
-        else
-        {
-          await MaterialisedSaveAsync(data, ct).ConfigureAwait(false);
-        }
-
         return FlowUnit.Default;
       },
       source: $"EFCoreQueryStorageAdapter.Save[{typeof(T).Name}]"
+    );
+  }
+
+  /// <summary>
+  /// Write <paramref name="data"/> through <paramref name="ctx"/>: the custom
+  /// save, the fused <c>INSERT … SELECT</c> for a query over the same
+  /// database, or the materialised replace.
+  /// </summary>
+  private async Task SaveInto(DbContext ctx, IEnumerable<T> data, CancellationToken ct)
+  {
+    if (_saveFunc is not null)
+      await _saveFunc(ctx, data, ct).ConfigureAwait(false);
+    else if (data is DbQuery<T> query && query.Scope.IsSameDatabase(_handle.Scope))
+      await FusedSaveAsync(ctx, query, ct).ConfigureAwait(false);
+    else
+      await DefaultSave(ctx, data, ct).ConfigureAwait(false);
+  }
+
+  // ── ISupportsStagedWrite (ADR 0013's AfterWrite) ──────────────────────
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// <c>true</c> for an adapter over a context factory whose provider is
+  /// relational and doesn't retry on failure. An injected context belongs to
+  /// the caller, transactions included, so it never stages.
+  /// </remarks>
+  public bool CanStage => _canStage;
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// Runs the save inside a transaction: the fused <c>INSERT … SELECT</c>
+  /// nests in it behind a savepoint. The staged write reads the table inside
+  /// the transaction, materialised rather than deferred, since the
+  /// transaction ends at promotion. A custom save runs inside it too, so it
+  /// must not begin one of its own.
+  /// </remarks>
+  public FlowIO<IStagedWrite<IEnumerable<T>>> Stage(IEnumerable<T> data)
+  {
+    if (!_canStage || _contextFactory is null)
+    {
+      return FlowIO.Fail<IStagedWrite<IEnumerable<T>>>(
+        new RuntimeError.External(
+          $"EFCoreQueryStorageAdapter.Stage[{typeof(T).Name}]",
+          new InvalidOperationException(
+            "This EF Core adapter can't stage writes; check CanStage first."
+          )
+        )
+      );
+    }
+    return EFCoreStaging.Stage<IEnumerable<T>>(
+      _contextFactory,
+      _sharedIdentity,
+      (ctx, ct) => SaveInto(ctx, data, ct),
+      async (ctx, ct) => await _handle.BuildQuery(ctx).ToListAsync(ct).ConfigureAwait(false),
+      $"EFCoreQueryStorageAdapter.Stage[{typeof(T).Name}]"
     );
   }
 
@@ -375,86 +429,74 @@ public sealed class EFCoreQueryStorageAdapter<T>
     }
   }
 
-  private async Task FusedSaveAsync(DbQuery<T> source, CancellationToken ct)
+  private async Task FusedSaveAsync(DbContext context, DbQuery<T> source, CancellationToken ct)
   {
-    var context = _handle.OpenContext();
+    var entityType = context.Model.FindEntityType(typeof(T))!;
+    var tableName = entityType.GetTableName()!;
+    var schema = entityType.GetSchema();
+    var table = StoreObjectIdentifier.Table(tableName, schema);
+    var columns = FusedInsert.Columns(entityType, table);
+    var sourceQuery = source.BuildQuery(context);
+
+    // A query that reads the destination table would see it empty after
+    // the DELETE, so it takes the materialised path. So does a query whose
+    // projection can't be read back column by column.
+    var select = FusedInsert.ReadsTable(sourceQuery.Expression, context.Model, table)
+      ? null
+      : TrySelectColumns(sourceQuery, columns);
+    if (select is null)
+    {
+      await MaterialisedFallbackAsync(context, source, ct).ConfigureAwait(false);
+      return;
+    }
+
+    var sqlHelper = context.GetInfrastructure().GetRequiredService<ISqlGenerationHelper>();
+    var quotedTable = sqlHelper.DelimitIdentifier(tableName, schema);
+    // The SELECT lists the columns in this order (FusedInsert.SelectColumns).
+    var columnList = string.Join(", ", columns.Select(c => sqlHelper.DelimitIdentifier(c.Column)));
+    var insertSql = $"INSERT INTO {quotedTable} ({columnList}) {select.CommandText}";
+
+    await context.Database.OpenConnectionAsync(ct).ConfigureAwait(false);
     try
     {
-      var entityType = context.Model.FindEntityType(typeof(T))!;
-      var tableName = entityType.GetTableName()!;
-      var schema = entityType.GetSchema();
-      var table = StoreObjectIdentifier.Table(tableName, schema);
-      var columns = FusedInsert.Columns(entityType, table);
-      var sourceQuery = source.BuildQuery(context);
-
-      // A query that reads the destination table would see it empty after
-      // the DELETE, so it takes the materialised path. So does a query whose
-      // projection can't be read back column by column.
-      var select = FusedInsert.ReadsTable(sourceQuery.Expression, context.Model, table)
-        ? null
-        : TrySelectColumns(sourceQuery, columns);
-      if (select is null)
-      {
-        await MaterialisedFallbackAsync(source, ct).ConfigureAwait(false);
-        return;
-      }
-
-      var sqlHelper = context.GetInfrastructure().GetRequiredService<ISqlGenerationHelper>();
-      var quotedTable = sqlHelper.DelimitIdentifier(tableName, schema);
-      // The SELECT lists the columns in this order (FusedInsert.SelectColumns).
-      var columnList = string.Join(
-        ", ",
-        columns.Select(c => sqlHelper.DelimitIdentifier(c.Column))
-      );
-      var insertSql = $"INSERT INTO {quotedTable} ({columnList}) {select.CommandText}";
-
-      await context.Database.OpenConnectionAsync(ct).ConfigureAwait(false);
+      var conn = context.Database.GetDbConnection();
+      // A caller's open transaction owns the connection: every command
+      // enlists in it (some providers reject one that doesn't), and the
+      // save nests in it behind a savepoint, taken before the first
+      // command so a failure anywhere (the probe included) rolls back to
+      // it rather than aborting the caller's transaction.
+      var ambient = context.Database.CurrentTransaction;
+      var savepoint = ambient is { SupportsSavepoints: true } ? ambient : null;
+      if (savepoint is not null)
+        await savepoint.CreateSavepointAsync(FusedSavepoint, ct).ConfigureAwait(false);
+      bool fused;
       try
       {
-        var conn = context.Database.GetDbConnection();
-        // A caller's open transaction owns the connection: every command
-        // enlists in it (some providers reject one that doesn't), and the
-        // save nests in it behind a savepoint, taken before the first
-        // command so a failure anywhere (the probe included) rolls back to
-        // it rather than aborting the caller's transaction.
-        var ambient = context.Database.CurrentTransaction;
-        var savepoint = ambient is { SupportsSavepoints: true } ? ambient : null;
-        if (savepoint is not null)
-          await savepoint.CreateSavepointAsync(FusedSavepoint, ct).ConfigureAwait(false);
-        bool fused;
-        try
-        {
-          fused = await TryFusedWriteAsync(
-              context,
-              conn,
-              select,
-              insertSql,
-              columns.Count,
-              ambient,
-              ct
-            )
-            .ConfigureAwait(false);
-        }
-        catch
-        {
-          if (savepoint is not null)
-            await savepoint.RollbackToSavepointAsync(FusedSavepoint, ct).ConfigureAwait(false);
-          throw;
-        }
-        if (savepoint is not null)
-          await savepoint.ReleaseSavepointAsync(FusedSavepoint, ct).ConfigureAwait(false);
-        if (!fused)
-          await MaterialisedFallbackAsync(source, ct).ConfigureAwait(false);
+        fused = await TryFusedWriteAsync(
+            context,
+            conn,
+            select,
+            insertSql,
+            columns.Count,
+            ambient,
+            ct
+          )
+          .ConfigureAwait(false);
       }
-      finally
+      catch
       {
-        await context.Database.CloseConnectionAsync().ConfigureAwait(false);
+        if (savepoint is not null)
+          await savepoint.RollbackToSavepointAsync(FusedSavepoint, ct).ConfigureAwait(false);
+        throw;
       }
+      if (savepoint is not null)
+        await savepoint.ReleaseSavepointAsync(FusedSavepoint, ct).ConfigureAwait(false);
+      if (!fused)
+        await MaterialisedFallbackAsync(context, source, ct).ConfigureAwait(false);
     }
     finally
     {
-      if (_handle.OwnsContext)
-        await context.DisposeAsync().ConfigureAwait(false);
+      await context.Database.CloseConnectionAsync().ConfigureAwait(false);
     }
   }
 
@@ -570,24 +612,14 @@ public sealed class EFCoreQueryStorageAdapter<T>
     return command;
   }
 
-  private async Task MaterialisedFallbackAsync(DbQuery<T> source, CancellationToken ct)
+  private static async Task MaterialisedFallbackAsync(
+    DbContext context,
+    DbQuery<T> source,
+    CancellationToken ct
+  )
   {
     var rows = await source.ToListAsync(ct).ConfigureAwait(false);
-    await MaterialisedSaveAsync(rows, ct).ConfigureAwait(false);
-  }
-
-  private async Task MaterialisedSaveAsync(IEnumerable<T> data, CancellationToken ct)
-  {
-    var ctx = _handle.OpenContext();
-    try
-    {
-      await DefaultSave(ctx, data, ct).ConfigureAwait(false);
-    }
-    finally
-    {
-      if (_handle.OwnsContext)
-        await ctx.DisposeAsync().ConfigureAwait(false);
-    }
+    await DefaultSave(context, rows, ct).ConfigureAwait(false);
   }
 
   /// <summary>

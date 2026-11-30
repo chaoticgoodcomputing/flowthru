@@ -409,7 +409,7 @@ public sealed class Item<T>
       CheckKind.Builtin,
       b.At,
       builtinRole,
-      BuiltinChecks.Possible(b.Label, builtinRole),
+      BuiltinChecks.Possible(b.Kind, builtinRole),
       b.Resolve(builtinRole)
     ));
     var declared = Checks.Select(c => new CheckTimingRow(

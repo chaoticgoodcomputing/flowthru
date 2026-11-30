@@ -96,4 +96,42 @@ public class ItemTestShapeFixTests
       )
     );
   }
+
+  [Test]
+  public async Task Fu206_DropsTheParametersFUnitCantPass()
+  {
+    await ItemTestFixHarness.VerifyAsync<Fu206FixTestSignatureFix>(
+      Catalog(
+        """
+              [JsonFixture("b.json")]
+              public void {|FU206:Typical|}(int count, string name) { }
+        """
+      ),
+      Catalog(
+        """
+              [JsonFixture("b.json")]
+              public void Typical() { }
+        """
+      )
+    );
+  }
+
+  [Test]
+  public async Task Fu206_KeepsTheReportParameter()
+  {
+    await ItemTestFixHarness.VerifyAsync<Fu206FixTestSignatureFix>(
+      Catalog(
+        """
+              [JsonFixture("b.json")]
+              public void {|FU206:Typical|}(int count, Flowthru.Data.Quality.ItemReport<Company> report) { }
+        """
+      ),
+      Catalog(
+        """
+              [JsonFixture("b.json")]
+              public void Typical(Flowthru.Data.Quality.ItemReport<Company> report) { }
+        """
+      )
+    );
+  }
 }

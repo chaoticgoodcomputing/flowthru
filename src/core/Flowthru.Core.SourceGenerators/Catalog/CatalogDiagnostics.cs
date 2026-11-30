@@ -207,4 +207,24 @@ public static class CatalogDiagnostics
       description: "ADR 0016: an item's <summary> and custom doc elements (<owner>, …) become "
         + "its catalog metadata. A typo in a tag drops all of it; fix the XML."
     );
+
+  /// <summary>
+  /// FT1412: an environment case has no public parameterless constructor, so
+  /// the host can't create it when it selects the environment by name
+  /// (ADR 0011).
+  /// </summary>
+  public static readonly DiagnosticDescriptor EnvironmentCaseWithoutParameterlessConstructor =
+    new(
+      id: "FT1412",
+      title: "Environment case has no public parameterless constructor",
+      messageFormat: "Environment case '{0}' of '{1}' needs a public parameterless constructor: "
+        + "the host creates the case it selects by name, and environment cases carry no "
+        + "dependencies",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "ADR 0011: SelectEnvironment(name) finds the case of the closed environment "
+        + "type with that name and creates it with its public parameterless constructor. A case "
+        + "without one fails at startup; per-environment values belong in .Bind, not in the case."
+    );
 }

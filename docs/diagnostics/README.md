@@ -95,7 +95,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 
 | ID | Title | Page |
 |----|-------|------|
-| FT0001 | Switch over closed sum is missing a case | no page yet |
+| FT0001 | Switch over closed sum is missing a case | [FT0001](./FT0001.md) |
 | FT1001 | FlowthruSchema type must be partial | no page yet |
 | FT1002 | Conflicting manual schema interface | no page yet |
 | FT1003 | FlowthruColumn property has an invalid backing type | no page yet |
@@ -118,6 +118,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT1409 | Grouped check shares no timing with its group | [FT1409](./FT1409.md) |
 | FT1410 | Item declared without .Bind in a strict catalog | [FT1410](./FT1410.md) |
 | FT1411 | Catalog item doc comment is not well-formed XML | [FT1411](./FT1411.md) |
+| FT1412 | Environment case has no public parameterless constructor | [FT1412](./FT1412.md) |
 | FT2001 | Single-producer invariant violated | no page yet |
 | FT2002 | Step type alignment violated | no page yet |
 | FT2010 | Schema property uses a set type that may not round-trip | no page yet |
@@ -153,3 +154,4 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FU203 | Item-test method is not a test | [FU203](./FU203.md) |
 | FU204 | Inline item test ignores its fixtures | [FU204](./FU204.md) |
 | FU205 | Inline item test ignores outcome attributes | [FU205](./FU205.md) |
+| FU206 | Fixture test signature FUnit can't call | [FU206](./FU206.md) |

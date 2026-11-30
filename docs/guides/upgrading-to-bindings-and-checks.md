@@ -74,7 +74,7 @@ These diagnostics fail builds that compiled before:
 - **FT1406**: an item label must be a configuration key segment (no `:`, no `__`, no surrounding whitespace), or no `Flowthru:Catalog:<Label>` override could reach it.
 - **FT1102** also flags a configuration-bound item used as a step output.
 - **FT1410**: in a strict catalog (`RequireExplicitBindings => true`), an item without `.Bind` is a build error.
-- New check-timing and declaration errors: FT1006, FT1401–FT1404 and FT1407–FT1409. FT1411 warns about a malformed item doc comment. See the [diagnostics reference](/docs/diagnostics/README.md).
+- New check-timing and declaration errors: FT1006, FT1401–FT1404 and FT1407–FT1409. FT1411 warns about a malformed item doc comment. FT1412 reports an environment case the host can't create because it has no public parameterless constructor. See the [diagnostics reference](/docs/diagnostics/README.md).
 
 ### Rows must have their required members
 
@@ -97,6 +97,7 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **An unbound item the run only reads fails hermetic pre-flight.** The implicit in-memory binding is for intermediates only.
 - **A binding failure** (a missing service, a malformed override) is pre-flight error FT3011, reported for every unbindable item.
 - **Staged writes** use a hidden `.{name}.flowthru-staged-*` name, and pre-flight sweeps leftovers from a crash. Directory saves are staged and swapped in once every entry is written.
+- **EF Core saves stage as a transaction** when the item has `AfterWrite` checks. A failed check rolls the write back, where it used to stay committed and marked invalid. A custom `WithSave` runs inside that transaction, so it must not begin its own. Inside a transaction on SQLite, `BulkSave.TruncateAndInsert` empties the table with `DELETE`, because SQLite's truncate runs `VACUUM`.
 - **A hermetic dry run doesn't read the cache manifest.**
 - **EF Core read probes** warn, rather than fail, on facet-only column-type drift (`numeric(18,6)` against `numeric`), like write probes (#153).
 - **The EF Core fused `INSERT … SELECT` save** falls back to the materialised save for client-computed projections and inside a caller's open transaction.
@@ -112,7 +113,7 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **Check timings** (ADR 0013): `at:` with `CheckAt.PreFlightSample`, `PreFlightFull`, `BeforeWrite`, `AfterWrite`, `BeforeRead` and `OnDemand`. `Auto` resolves from the item's role and binding. `.CheckGroup(at:, group:)` shares one set of timings. Streamed paths run the timings the eager path runs.
 - **Cached check results** (ADR 0014): a pass is reused while the check's definition and the item's fingerprint are unchanged (within `ttl:`). An item whose Error check failed is marked invalid and refused until it is rewritten or a check run passes.
 - **`flowthru check`** evaluates `OnDemand` checks against stored data (`--item`, `--force`), and **`flowthru catalog list`** prints each check's resolved timings, observations and resource checks.
-- **FUnit item tests** (ADR 0015): test an item's checks against fixture files with `[JsonFixture]`, `[CsvFixture]`, `[ExcelFixture]`, `[ParquetFixture]` and `[XmlFixture]`, with build-time analyzers FU200–FU205 and their code fixes.
+- **FUnit item tests** (ADR 0015): test an item's checks against fixture files with `[JsonFixture]`, `[CsvFixture]`, `[ExcelFixture]`, `[ParquetFixture]` and `[XmlFixture]`, with build-time analyzers FU200–FU206 and their code fixes.
 - **Catalog metadata** (ADR 0016): item descriptions and owners lifted from XML doc comments, and `Definition` on `[FlowthruColumn]`.
 - **Observations** (ADR 0017): `.Observe(metric:, label:)` records a value every run, cached next to check results, printed by runs and `flowthru check`, and asserted in item tests with `report.Observed<T>`.
 - **Resource checks** contributed by bindings (for example "database should be reachable") run once per shared resource.

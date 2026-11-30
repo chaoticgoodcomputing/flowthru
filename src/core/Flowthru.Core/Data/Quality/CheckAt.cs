@@ -53,7 +53,7 @@ public enum CheckKind
   /// <summary>
   /// A built-in check (<c>.CheckExists()</c> and the like, ADR 0012), answered
   /// by the adapter's probes. Its timings depend on which built-in it is, so
-  /// they resolve through <see cref="BuiltinChecks.Resolve"/>, not
+  /// they resolve through <see cref="BuiltinChecks.Resolve(BuiltinCheckKind, CheckAt, ItemRole)"/>, not
   /// <see cref="CheckTimings.Resolve"/>.
   /// </summary>
   Builtin = 3,
@@ -176,7 +176,7 @@ public static class CheckTimings
 
   /// <summary>Every timing that can happen for a check of <paramref name="kind"/> on an item in <paramref name="role"/>.</summary>
   /// <exception cref="ArgumentException">
-  /// <paramref name="kind"/> is <see cref="CheckKind.Builtin"/>; use <see cref="BuiltinChecks.Possible"/>.
+  /// <paramref name="kind"/> is <see cref="CheckKind.Builtin"/>; use <see cref="BuiltinChecks.Possible(BuiltinCheckKind, ItemRole)"/>.
   /// </exception>
   public static CheckAt Possible(CheckKind kind, ItemRole role)
   {

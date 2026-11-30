@@ -28,6 +28,7 @@
 | FT1409  | Flowthru.Catalog    | Error    | Grouped check whose at: shares no timing with its group's                         |
 | FT1410  | Flowthru.Catalog    | Error    | Item declared without .Bind in a strict catalog                                   |
 | FT1411  | Flowthru.Catalog    | Warning  | Catalog item doc comment is not well-formed XML                                   |
+| FT1412  | Flowthru.Catalog    | Error    | Environment case has no public parameterless constructor                          |
 | FT2001  | Flowthru.Validation | Error    | Single-producer invariant violated                                                |
 | FT2002  | Flowthru.Validation | Error    | Step type alignment violated                                                      |
 | FT2010  | Flowthru.Validation | Warning  | Schema property uses a set type that may not round-trip correctly                 |

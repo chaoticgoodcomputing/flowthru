@@ -51,7 +51,8 @@ namespace Flowthru.Data.Storage.EFCore;
 public sealed class EFCoreStorageAdapter<T>
   : IStorageAdapter<IEnumerable<T>>,
     IHasEfficientCount,
-    IHasServiceDependencies
+    IHasServiceDependencies,
+    ISupportsStagedWrite<IEnumerable<T>>
   where T : class
 {
   private readonly DbContext? _injectedContext;
@@ -61,6 +62,8 @@ public sealed class EFCoreStorageAdapter<T>
   private readonly Func<IQueryable<T>, IQueryable<T>>? _queryCustomizer;
   private readonly Func<DbContext, IEnumerable<T>, CancellationToken, Task>? _saveFunc;
   private readonly IReadOnlyList<ServiceDependency> _serviceDependencies;
+  private readonly bool _canStage;
+  private readonly string? _sharedIdentity;
 
   /// <summary>Adapter with an injected DbContext (caller owns lifetime).</summary>
   public EFCoreStorageAdapter(
@@ -92,6 +95,9 @@ public sealed class EFCoreStorageAdapter<T>
       ReadCapacity = conflict.ReadCapacity,
     };
     _serviceDependencies = new[] { conflict.Dependency };
+    _sharedIdentity = EFCoreStaging.SharedIdentity(conflict);
+    // The caller owns an injected context, and any transaction on it.
+    _canStage = false;
 
     ValidateEntityConfiguration(context);
     EFCoreCollectionShapeGuard.Validate(context, queryCustomizer);
@@ -121,6 +127,8 @@ public sealed class EFCoreStorageAdapter<T>
       ReadCapacity = conflict.ReadCapacity,
     };
     _serviceDependencies = new[] { conflict.Dependency };
+    _sharedIdentity = EFCoreStaging.SharedIdentity(conflict);
+    _canStage = EFCoreStaging.CanStage(context);
 
     ValidateEntityConfiguration(context);
     EFCoreCollectionShapeGuard.Validate(context, queryCustomizer);
@@ -140,10 +148,7 @@ public sealed class EFCoreStorageAdapter<T>
         var context = GetContext();
         try
         {
-          var dbSet = context.Set<T>();
-          var query = _queryCustomizer is not null ? _queryCustomizer(dbSet) : dbSet.AsQueryable();
-          var data = await query.ToListAsync(ct).ConfigureAwait(false);
-          return data;
+          return await LoadFrom(context, ct).ConfigureAwait(false);
         }
         finally
         {
@@ -174,6 +179,9 @@ public sealed class EFCoreStorageAdapter<T>
       async ct =>
       {
         var context = GetContext();
+        // Within a save that staged over this single-writer database, write
+        // inside its transaction rather than wait on it.
+        var joined = _ownsContext && EFCoreStaging.TryJoinStaged(context, _sharedIdentity);
         try
         {
           await (_saveFunc ?? DefaultSave)(context, data, ct).ConfigureAwait(false);
@@ -181,12 +189,58 @@ public sealed class EFCoreStorageAdapter<T>
         }
         finally
         {
-          if (_ownsContext)
+          if (_ownsContext && !joined)
             await context.DisposeAsync().ConfigureAwait(false);
         }
       },
       source: $"EFCoreStorageAdapter.Save[{typeof(T).Name}]"
     );
+  }
+
+  // ── ISupportsStagedWrite (ADR 0013's AfterWrite) ──────────────────────
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// <c>true</c> for an adapter over a context factory whose provider is
+  /// relational and doesn't retry on failure. An injected context belongs to
+  /// the caller, transactions included, so it never stages.
+  /// </remarks>
+  public bool CanStage => _canStage;
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// Runs the save (the default replace, or the custom save) inside a
+  /// transaction; the staged write reads inside it, promotion commits and
+  /// discarding rolls back. A custom save runs inside that transaction, so
+  /// it must not begin one of its own.
+  /// </remarks>
+  public FlowIO<IStagedWrite<IEnumerable<T>>> Stage(IEnumerable<T> data)
+  {
+    if (!_canStage || _contextFactory is null)
+    {
+      return FlowIO.Fail<IStagedWrite<IEnumerable<T>>>(
+        new RuntimeError.External(
+          $"EFCoreStorageAdapter.Stage[{typeof(T).Name}]",
+          new InvalidOperationException(
+            "This EF Core adapter can't stage writes; check CanStage first."
+          )
+        )
+      );
+    }
+    return EFCoreStaging.Stage(
+      _contextFactory,
+      _sharedIdentity,
+      (context, ct) => (_saveFunc ?? DefaultSave)(context, data, ct),
+      LoadFrom,
+      $"EFCoreStorageAdapter.Stage[{typeof(T).Name}]"
+    );
+  }
+
+  private async Task<IEnumerable<T>> LoadFrom(DbContext context, CancellationToken ct)
+  {
+    var dbSet = context.Set<T>();
+    var query = _queryCustomizer is not null ? _queryCustomizer(dbSet) : dbSet.AsQueryable();
+    return await query.ToListAsync(ct).ConfigureAwait(false);
   }
 
   /// <inheritdoc/>

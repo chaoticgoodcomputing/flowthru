@@ -27,7 +27,7 @@ internal sealed class ItemTestMethod
   internal const string CheckOutcomeAttributeFullName =
     "Flowthru.Step.Testing.CheckOutcomeAttribute";
   internal const string FailsAttributeFullName = "Flowthru.Step.Testing.FailsAttribute";
-  private const string ItemReportFullName = "Flowthru.Data.Quality.ItemReport";
+  internal const string ItemReportFullName = "Flowthru.Data.Quality.ItemReport";
 
   private ItemTestMethod(
     IMethodSymbol symbol,

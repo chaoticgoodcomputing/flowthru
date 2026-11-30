@@ -168,7 +168,7 @@ public sealed class ItemAnchor<T, TEnv>
   /// <summary>
   /// The built-in checks this item declared (ADR 0012), in chain order. They
   /// are opt-in: an item runs only these, each at its resolved timings
-  /// (<see cref="BuiltinChecks.Resolve"/>). They don't vary by environment.
+  /// (<see cref="BuiltinChecks.Resolve(BuiltinCheckKind, CheckAt, ItemRole)"/>). They don't vary by environment.
   /// </summary>
   public BuiltinCheckSet Builtins { get; }
 
@@ -179,10 +179,10 @@ public sealed class ItemAnchor<T, TEnv>
   /// </summary>
   /// <param name="at">
   /// The timings it runs at, within pre-flight and on demand;
-  /// <see cref="CheckAt.Auto"/> derives them (<see cref="BuiltinChecks.Resolve"/>).
+  /// <see cref="CheckAt.Auto"/> derives them (<see cref="BuiltinChecks.Resolve(BuiltinCheckKind, CheckAt, ItemRole)"/>).
   /// </param>
   public ItemAnchor<T, TEnv> CheckExists(CheckAt at = CheckAt.Auto) =>
-    WithBuiltin(new BuiltinCheck(BuiltinChecks.ShouldExist, at));
+    WithBuiltin(new BuiltinCheck(BuiltinCheckKind.Exists, at));
 
   /// <summary>
   /// Check that the stored data has the fields and format the item's schema
@@ -193,10 +193,10 @@ public sealed class ItemAnchor<T, TEnv>
   /// </summary>
   /// <param name="at">
   /// The timings it runs at, within pre-flight and on demand;
-  /// <see cref="CheckAt.Auto"/> derives them (<see cref="BuiltinChecks.Resolve"/>).
+  /// <see cref="CheckAt.Auto"/> derives them (<see cref="BuiltinChecks.Resolve(BuiltinCheckKind, CheckAt, ItemRole)"/>).
   /// </param>
   public ItemAnchor<T, TEnv> CheckConformsToSchema(CheckAt at = CheckAt.Auto) =>
-    WithBuiltin(new BuiltinCheck(BuiltinChecks.ShouldConformToSchema, at));
+    WithBuiltin(new BuiltinCheck(BuiltinCheckKind.ConformsToSchema, at));
 
   /// <summary>
   /// Check that every stored row reads into the item's type:
@@ -207,10 +207,10 @@ public sealed class ItemAnchor<T, TEnv>
   /// <param name="at">
   /// The timings it runs at: <see cref="CheckAt.PreFlightFull"/> and
   /// <see cref="CheckAt.OnDemand"/> are possible; <see cref="CheckAt.Auto"/>
-  /// derives them (<see cref="BuiltinChecks.Resolve"/>).
+  /// derives them (<see cref="BuiltinChecks.Resolve(BuiltinCheckKind, CheckAt, ItemRole)"/>).
   /// </param>
   public ItemAnchor<T, TEnv> CheckEveryRowDeserializes(CheckAt at = CheckAt.Auto) =>
-    WithBuiltin(new BuiltinCheck(BuiltinChecks.EveryRowShouldDeserialize, at));
+    WithBuiltin(new BuiltinCheck(BuiltinCheckKind.EveryRowDeserializes, at));
 
   /// <summary>
   /// Check that the item's storage can be written to:
@@ -221,10 +221,10 @@ public sealed class ItemAnchor<T, TEnv>
   /// </summary>
   /// <param name="at">
   /// The timings it runs at, within pre-flight and on demand;
-  /// <see cref="CheckAt.Auto"/> derives them (<see cref="BuiltinChecks.Resolve"/>).
+  /// <see cref="CheckAt.Auto"/> derives them (<see cref="BuiltinChecks.Resolve(BuiltinCheckKind, CheckAt, ItemRole)"/>).
   /// </param>
   public ItemAnchor<T, TEnv> CheckWriteTarget(CheckAt at = CheckAt.Auto) =>
-    WithBuiltin(new BuiltinCheck(BuiltinChecks.WriteTargetShouldBeReachable, at));
+    WithBuiltin(new BuiltinCheck(BuiltinCheckKind.WriteTargetReachable, at));
 
   /// <summary>A copy of this anchor with the built-in <paramref name="check"/> declared.</summary>
   internal ItemAnchor<T, TEnv> WithBuiltin(BuiltinCheck check) =>

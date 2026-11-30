@@ -19,6 +19,7 @@ namespace Flowthru.FUnit.SourceGenerators;
 ///     nor <c>[FUnitItemTest]</c>, so it never runs.</item>
 ///   <item><c>FU204</c>: an <c>[FUnitItemTest]</c> method has fixtures, which are ignored.</item>
 ///   <item><c>FU205</c>: an <c>[FUnitItemTest]</c> method has outcome attributes, which are ignored.</item>
+///   <item><c>FU206</c>: a fixture test takes parameters other than one <c>ItemReport&lt;TRow&gt;</c>.</item>
 /// </list>
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
@@ -124,9 +125,23 @@ public sealed class ItemTestAnalyzer : DiagnosticAnalyzer
         + "no report to hold [Fails], [Passes] or [Skips] against."
     );
 
+  /// <summary>FU206: a fixture test's signature isn't one FUnit can call.</summary>
+  public static readonly DiagnosticDescriptor Fu206 =
+    new(
+      id: "FU206",
+      title: "Fixture test signature FUnit can't call",
+      messageFormat: "Fixture test '{0}' must take no parameters or one ItemReport<TRow>; FUnit has "
+        + "nothing else to pass it",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "FUnit runs a fixture test once per fixture and passes it the fixture's report, "
+        + "or nothing. Any other parameter would fail the test at run time."
+    );
+
   /// <inheritdoc/>
   public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
-    ImmutableArray.Create(Fu200, Fu201, Fu202, Fu203, Fu204, Fu205);
+    ImmutableArray.Create(Fu200, Fu201, Fu202, Fu203, Fu204, Fu205, Fu206);
 
   /// <inheritdoc/>
   public override void Initialize(AnalysisContext context)
@@ -270,18 +285,46 @@ public sealed class ItemTestAnalyzer : DiagnosticAnalyzer
       context.ReportDiagnostic(Diagnostic.Create(Fu204, name, symbol.Name));
       return;
     }
-    if (method.Inline is not null)
+    if (method.Inline is null)
     {
-      foreach (var (attribute, _) in method.Outcomes)
-      {
-        var location =
-          attribute.ApplicationSyntaxReference?.GetSyntax(context.CancellationToken).GetLocation()
-          ?? name;
-        context.ReportDiagnostic(
-          Diagnostic.Create(Fu205, location, symbol.Name, ShortName(attribute.AttributeClass!))
-        );
-      }
+      if (!HasCallableSignature(symbol))
+        context.ReportDiagnostic(Diagnostic.Create(Fu206, name, symbol.Name));
+      return;
     }
+    foreach (var (attribute, _) in method.Outcomes)
+    {
+      var location =
+        attribute.ApplicationSyntaxReference?.GetSyntax(context.CancellationToken).GetLocation()
+        ?? name;
+      context.ReportDiagnostic(
+        Diagnostic.Create(Fu205, location, symbol.Name, ShortName(attribute.AttributeClass!))
+      );
+    }
+  }
+
+  /// <summary>
+  /// Whether FUnit can call fixture test <paramref name="method"/>: no
+  /// parameters, or one by-value parameter that takes an <c>ItemReport</c>
+  /// (<c>ItemReport</c>, <c>ItemReport&lt;TRow&gt;</c>, or a base of it).
+  /// Mirrors <c>FUnitCatalogContext.RunItemTest</c>.
+  /// </summary>
+  internal static bool HasCallableSignature(IMethodSymbol method)
+  {
+    if (method.Parameters.Length == 0)
+      return true;
+    if (method.Parameters.Length != 1 || method.Parameters[0].RefKind != RefKind.None)
+      return false;
+    return IsReportParameter(method.Parameters[0].Type);
+  }
+
+  /// <summary>Whether a parameter of type <paramref name="type"/> can receive the fixture's report.</summary>
+  public static bool IsReportParameter(ITypeSymbol type)
+  {
+    if (type.SpecialType == SpecialType.System_Object)
+      return true;
+    var name = type.OriginalDefinition.ToDisplayString();
+    return name == ItemTestMethod.ItemReportFullName
+      || name.StartsWith(ItemTestMethod.ItemReportFullName + "<");
   }
 
   /// <summary>An attribute class's name as written in brackets: <c>CsvFixture</c>.</summary>

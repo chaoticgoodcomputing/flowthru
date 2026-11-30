@@ -44,7 +44,10 @@ public sealed record NpgsqlTableBinding<TRow, TContext>
   /// </remarks>
   public override BindingTraits Traits =>
     base.Traits.WriteMode == WriteMode.Overwrite && ImportMode == NpgsqlBulkImportMode.Append
-      ? new BindingTraits { WriteMode = WriteMode.Append }
+      ? base.Traits with
+      {
+        WriteMode = WriteMode.Append,
+      }
       : base.Traits;
 
   /// <summary>

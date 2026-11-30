@@ -60,15 +60,15 @@ public class NpgsqlTableBindingTests
   }
 
   [Test]
-  public void TheImportMode_IsTheWriteMode()
+  public void TheImportMode_IsTheWriteMode_AndEitherStages()
   {
     Assert.That(
       Describe(t => t).Traits,
-      Is.EqualTo(new BindingTraits { WriteMode = WriteMode.Overwrite })
+      Is.EqualTo(new BindingTraits { WriteMode = WriteMode.Overwrite, StagesWrites = true })
     );
     Assert.That(
-      Describe(t => t.WithImportMode(NpgsqlBulkImportMode.Append)).Traits.WriteMode,
-      Is.EqualTo(WriteMode.Append)
+      Describe(t => t.WithImportMode(NpgsqlBulkImportMode.Append)).Traits,
+      Is.EqualTo(new BindingTraits { WriteMode = WriteMode.Append, StagesWrites = true })
     );
   }
 

@@ -27,7 +27,10 @@ namespace Flowthru.Data.Storage.EFCore;
 /// — the table's invariant has been violated by some other writer.
 /// </para>
 /// </remarks>
-public sealed class EFCoreSingleStorageAdapter<T> : IStorageAdapter<T>, IHasServiceDependencies
+public sealed class EFCoreSingleStorageAdapter<T>
+  : IStorageAdapter<T>,
+    IHasServiceDependencies,
+    ISupportsStagedWrite<T>
   where T : class
 {
   private readonly DbContext? _injectedContext;
@@ -37,6 +40,8 @@ public sealed class EFCoreSingleStorageAdapter<T> : IStorageAdapter<T>, IHasServ
   private readonly Func<IQueryable<T>, IQueryable<T>>? _queryCustomizer;
   private readonly Func<DbContext, T, CancellationToken, Task>? _saveFunc;
   private readonly IReadOnlyList<ServiceDependency> _serviceDependencies;
+  private readonly bool _canStage;
+  private readonly string? _sharedIdentity;
 
   /// <summary>Adapter with an injected DbContext (caller owns lifetime).</summary>
   public EFCoreSingleStorageAdapter(
@@ -61,6 +66,9 @@ public sealed class EFCoreSingleStorageAdapter<T> : IStorageAdapter<T>, IHasServ
       ReadCapacity = conflict.ReadCapacity,
     };
     _serviceDependencies = new[] { conflict.Dependency };
+    _sharedIdentity = EFCoreStaging.SharedIdentity(conflict);
+    // The caller owns an injected context, and any transaction on it.
+    _canStage = false;
     EFCoreEntityValidation.Validate<T>(context);
     EFCoreCollectionShapeGuard.Validate(context, queryCustomizer);
   }
@@ -89,6 +97,8 @@ public sealed class EFCoreSingleStorageAdapter<T> : IStorageAdapter<T>, IHasServ
       ReadCapacity = conflict.ReadCapacity,
     };
     _serviceDependencies = new[] { conflict.Dependency };
+    _sharedIdentity = EFCoreStaging.SharedIdentity(conflict);
+    _canStage = EFCoreStaging.CanStage(context);
     EFCoreEntityValidation.Validate<T>(context);
     EFCoreCollectionShapeGuard.Validate(context, queryCustomizer);
   }
@@ -107,13 +117,7 @@ public sealed class EFCoreSingleStorageAdapter<T> : IStorageAdapter<T>, IHasServ
         var context = GetContext();
         try
         {
-          var dbSet = context.Set<T>();
-          var query = _queryCustomizer is not null ? _queryCustomizer(dbSet) : dbSet.AsQueryable();
-          var entity = await query.SingleAsync(ct).ConfigureAwait(false);
-          // Detach so the caller can mutate without disturbing the context's
-          // change tracker (and so the entity survives DbContext disposal).
-          context.Entry(entity).State = EntityState.Detached;
-          return entity;
+          return await LoadFrom(context, ct).ConfigureAwait(false);
         }
         finally
         {
@@ -145,6 +149,10 @@ public sealed class EFCoreSingleStorageAdapter<T> : IStorageAdapter<T>, IHasServ
       async ct =>
       {
         var context = GetContext();
+        // Within a save that staged over this single-writer database, write
+        // inside its transaction rather than wait on it.
+        var joined =
+          _contextFactory is not null && EFCoreStaging.TryJoinStaged(context, _sharedIdentity);
         try
         {
           await (_saveFunc ?? DefaultSave)(context, data, ct).ConfigureAwait(false);
@@ -152,12 +160,61 @@ public sealed class EFCoreSingleStorageAdapter<T> : IStorageAdapter<T>, IHasServ
         }
         finally
         {
-          if (_ownsContext && _contextFactory is not null)
+          if (_ownsContext && _contextFactory is not null && !joined)
             await context.DisposeAsync().ConfigureAwait(false);
         }
       },
       source: $"EFCoreSingleStorageAdapter.Save[{typeof(T).Name}]"
     );
+  }
+
+  // ── ISupportsStagedWrite (ADR 0013's AfterWrite) ──────────────────────
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// <c>true</c> for an adapter over a context factory whose provider is
+  /// relational and doesn't retry on failure. An injected context belongs to
+  /// the caller, transactions included, so it never stages.
+  /// </remarks>
+  public bool CanStage => _canStage;
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// Runs the save inside a transaction; the staged write reads inside it,
+  /// promotion commits and discarding rolls back. A custom save runs inside
+  /// that transaction, so it must not begin one of its own.
+  /// </remarks>
+  public FlowIO<IStagedWrite<T>> Stage(T data)
+  {
+    if (!_canStage || _contextFactory is null)
+    {
+      return FlowIO.Fail<IStagedWrite<T>>(
+        new RuntimeError.External(
+          $"EFCoreSingleStorageAdapter.Stage[{typeof(T).Name}]",
+          new InvalidOperationException(
+            "This EF Core adapter can't stage writes; check CanStage first."
+          )
+        )
+      );
+    }
+    return EFCoreStaging.Stage(
+      _contextFactory,
+      _sharedIdentity,
+      (context, ct) => (_saveFunc ?? DefaultSave)(context, data, ct),
+      LoadFrom,
+      $"EFCoreSingleStorageAdapter.Stage[{typeof(T).Name}]"
+    );
+  }
+
+  private async Task<T> LoadFrom(DbContext context, CancellationToken ct)
+  {
+    var dbSet = context.Set<T>();
+    var query = _queryCustomizer is not null ? _queryCustomizer(dbSet) : dbSet.AsQueryable();
+    var entity = await query.SingleAsync(ct).ConfigureAwait(false);
+    // Detach so the caller can mutate without disturbing the context's
+    // change tracker (and so the entity survives DbContext disposal).
+    context.Entry(entity).State = EntityState.Detached;
+    return entity;
   }
 
   /// <inheritdoc/>
