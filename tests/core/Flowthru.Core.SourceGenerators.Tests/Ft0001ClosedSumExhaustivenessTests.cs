@@ -93,11 +93,11 @@ public class Ft0001ClosedSumExhaustivenessTests
   }
 
   [Test]
-  public async Task SwitchExpressionWithValueDiscardArm_NoFt0001()
+  public async Task SwitchExpressionMissingACaseBehindValueDiscardArm_FiresFt0001()
   {
-    // A `_` arm that produces a value is a deliberate default for
-    // "every other case", so it still opts out of FT0001. Only a
-    // throwing `_` arm (the unreachable workaround) no longer does.
+    // ADR 0011: a missing case is an error "with or without a `_` arm".
+    // A `_` arm that produces a value hides a forgotten case just as
+    // `_ => throw` does, so it covers nothing.
     var source =
       SampleSumDeclaration
       + """
@@ -115,13 +115,42 @@ public class Ft0001ClosedSumExhaustivenessTests
         """;
 
     var diags = await AnalyzerTestHarness.RunAsync(new ClosedSumExhaustivenessAnalyzer(), source);
+    var missing = diags.Where("FT0001").Select(d => d.GetMessage()).ToList();
+    Assert.That(missing, Has.Count.EqualTo(2));
+    Assert.That(missing, Has.Some.Contains("'Loss'"));
+    Assert.That(missing, Has.Some.Contains("'Draw'"));
+  }
+
+  [Test]
+  public async Task SwitchExpressionWithEveryCaseAndValueDiscardArm_NoFt0001()
+  {
+    // A `_` arm is harmless when every case already has an arm.
+    var source =
+      SampleSumDeclaration
+      + """
+
+        namespace Sample;
+
+        public static class Consumer
+        {
+          public static int Score(Outcome o) => o switch
+          {
+            Outcome.Win w => w.Amount,
+            Outcome.Loss l => 0,
+            Outcome.Draw => 1,
+            _ => 2,
+          };
+        }
+        """;
+
+    var diags = await AnalyzerTestHarness.RunAsync(new ClosedSumExhaustivenessAnalyzer(), source);
     Assert.That(diags.Where("FT0001").ToList(), Is.Empty);
   }
 
   [Test]
   public async Task SwitchExpressionWithEveryCaseAndDiscardArm_NoFt0001()
   {
-    // A throwing `_` arm no longer opts out of FT0001 (ADR 0011), but
+    // A throwing `_` arm does not opt out of FT0001 (ADR 0011), but
     // it is harmless when every case already has an arm.
     var source =
       SampleSumDeclaration

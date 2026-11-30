@@ -271,7 +271,15 @@ public static class FlowSource
     err switch
     {
       RuntimeError.External { Cause: FlowSourceFailure fsf } => mapError(fsf.Error),
-      _ => mapError(err),
+      RuntimeError.External
+      or RuntimeError.StepFailed
+      or RuntimeError.Cancelled
+      or RuntimeError.InvariantViolated
+      or RuntimeError.PreFlightFailed
+      or RuntimeError.ConstraintViolated
+      or RuntimeError.SchemaMismatch
+      or RuntimeError.CheckFailed
+      or RuntimeError.ExtensionError => mapError(err),
     };
 
   internal static async IAsyncEnumerable<EffResult<A>> AttemptImpl<A>(
