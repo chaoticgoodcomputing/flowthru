@@ -272,6 +272,34 @@ public class EFCoreBindingTests
     Assert.That(saved, Is.EqualTo(new[] { 4 }));
   }
 
+  [Test]
+  public void WithSave_DeclaresItsWriteMode_SoAutoChecksRunAfterAMergingWrite()
+  {
+    static Task Upsert(TestDbContext db, IEnumerable<TestEntity> rows, CancellationToken ct) =>
+      Task.CompletedTask;
+    var replacing = Item.Of<IEnumerable<TestEntity>>("Items")
+      .Bind(b => b.Using<TestDbContext>().EFCoreTable().WithSave(Upsert))
+      .Binding!;
+    var merging = Item.Of<IEnumerable<TestEntity>>("Items")
+      .Bind(b => b.Using<TestDbContext>().EFCoreQuery().WithSave(Upsert, WriteMode.Merge))
+      .Binding!;
+    var appending = Item.Of<TestSingletonEntity>("Singleton")
+      .Bind(b =>
+        b.Using<TestDbContext>()
+          .EFCoreEntity()
+          .WithSave((db, row, ct) => Task.CompletedTask, WriteMode.Append)
+      )
+      .Binding!;
+
+    Assert.That(replacing.Traits, Is.EqualTo(BindingTraits.Default));
+    Assert.That(merging.Traits.WriteMode, Is.EqualTo(WriteMode.Merge));
+    Assert.That(appending.Traits.WriteMode, Is.EqualTo(WriteMode.Append));
+    Assert.That(
+      CheckTimings.Resolve(CheckKind.Row, CheckAt.Auto, new ItemRole.Written(), merging.Traits).At,
+      Is.EqualTo(CheckAt.BeforeWrite | CheckAt.AfterWrite)
+    );
+  }
+
   // ── Configuration and failure modes ───────────────────────────────────
 
   [Test]
