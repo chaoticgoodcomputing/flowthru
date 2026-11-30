@@ -72,8 +72,8 @@ public sealed class CleanTransactionStreamView
   public BuiltinCheckSet Builtins => ((IHasBuiltinChecks)_inner).Builtins;
 
   /// <summary>The raw view's built-in checks (exists, conforms to the schema, …).</summary>
-  public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
-    ((IHasBuiltinChecks)_inner).RunBuiltinChecks(level, sampleSize);
+  public FlowIO<BuiltinCheckRun> RunBuiltinChecks(BuiltinProbe probe, int sampleSize = 100) =>
+    ((IHasBuiltinChecks)_inner).RunBuiltinChecks(probe, sampleSize);
   public FlowIO<ValidationResult> Validate() => _inner.Validate();
 
   public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
