@@ -64,6 +64,9 @@ public class ArrowSchemaMapperTests
     public required Color Hue { get; init; }
   }
 
+  // Pins the mutable shapes the marshaller still reads and writes for a
+  // schema that suppresses FT1005; item schemas should use the read-only ones.
+#pragma warning disable FT1005
   [FlowthruSchema]
   public partial record ListSchema
   {
@@ -72,11 +75,12 @@ public class ArrowSchemaMapperTests
     public required IReadOnlyList<double> DoubleList { get; init; }
     public required IEnumerable<int> IntEnumerable { get; init; }
   }
+#pragma warning restore FT1005
 
   [FlowthruSchema]
   public partial record NestedListSchema
   {
-    public required List<List<int>> Matrix { get; init; }
+    public required IReadOnlyList<IReadOnlyList<int>> Matrix { get; init; }
   }
 
   [FlowthruSchema]
@@ -141,7 +145,7 @@ public class ArrowSchemaMapperTests
     public required DateTime NaiveTime { get; init; }
     public required DateTimeOffset UtcTime { get; init; }
     public required TimeSpan Span { get; init; }
-    public required List<int> Items { get; init; }
+    public required IReadOnlyList<int> Items { get; init; }
     public required decimal Amount { get; init; }
   }
 
