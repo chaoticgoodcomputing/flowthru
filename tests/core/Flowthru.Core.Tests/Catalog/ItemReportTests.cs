@@ -22,6 +22,34 @@ public class ItemReportTests
     .CheckEach(condition: c => c.Id.Length > 0, label: "id should not be blank");
 
   [Test]
+  public void ANullSingleValue_IsJudgedByItsChecks()
+  {
+    // A single-value item of a nullable type: null is a value its checks judge.
+    var metrics = Item.Of<Metrics>("Metrics")
+      .Check(condition: m => m is not null, label: "metrics should be present")
+      .Check(condition: m => m is null || m.R2Score <= 1m, label: "r2 score should be at most 1");
+
+    var report = metrics.Checks.Evaluate("Metrics", null!);
+
+    Assert.That(report.Failed("metrics should be present"), Is.True);
+    Assert.That(report.Passed("r2 score should be at most 1"), Is.True);
+  }
+
+  [Test]
+  public void ANullRowValue_HasNoRows()
+  {
+    var companies = Companies.Check(
+      condition: r => r.RowCount().MustBeGreaterThan(0),
+      label: "should not be empty"
+    );
+
+    var report = companies.Checks.Evaluate("Companies", null!);
+
+    Assert.That(report.Passed("rating should not be negative"), Is.True);
+    Assert.That(report.Failed("should not be empty"), Is.True);
+  }
+
+  [Test]
   public void RowCheck_ReportsTheOffendingRowsInOrder()
   {
     var rows = new[]

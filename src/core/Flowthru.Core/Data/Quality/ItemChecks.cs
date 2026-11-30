@@ -94,7 +94,8 @@ public sealed class ItemChecks<T> : IReadOnlyList<ItemCheck<T>>
   /// returned as <paramref name="evaluated"/> so a caller writes exactly what
   /// was checked. With nothing selected, nothing is enumerated. With
   /// <paramref name="sampleRows"/>, only the first rows are judged (pre-flight's
-  /// sample tier).
+  /// sample tier). A <c>null</c> value is one a single-value check's condition
+  /// judges; to row and dataset checks it has no rows.
   /// </summary>
   internal ItemReport Evaluate(
     string itemLabel,
@@ -104,12 +105,11 @@ public sealed class ItemChecks<T> : IReadOnlyList<ItemCheck<T>>
     int? sampleRows = null
   )
   {
-    ArgumentNullException.ThrowIfNull(value);
     ArgumentNullException.ThrowIfNull(include);
     evaluated = value;
     var selected = _checks.Where(include).ToArray();
     var runs = selected.Select(c => c.BeginRows()).ToArray();
-    if (runs.Any(r => r is not null))
+    if (value is not null && runs.Any(r => r is not null))
     {
       // A sample is judged straight off the value (a lazy load reads only
       // the sampled rows); nothing is written from it, so no snapshot.
