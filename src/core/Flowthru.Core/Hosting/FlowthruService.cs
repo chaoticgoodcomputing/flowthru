@@ -582,6 +582,10 @@ public sealed class FlowthruService : IFlowthruService
         .Concat(_services.GetServices<Flowthru.Validation.PreFlight.IFlowValidationHook>())
         .Where(h => h.MinimumDepth <= options.ValidationDepth)
         .ToList();
+      // A run that writes first clears the staging an earlier run left
+      // beside its outputs; a dry run writes nothing and touches nothing.
+      if (options.DryRun != DryRunOption.On)
+        hooks.Add(new Flowthru.Validation.PreFlight.StagedLeftoverCleanupHook());
 
       // Caller-supplied service probes are Full-scope only (they reach live
       // resources); pass null at Hermetic scope so the intent is explicit at

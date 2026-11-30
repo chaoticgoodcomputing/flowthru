@@ -65,4 +65,8 @@ internal sealed class StreamingItem<TRow> : IReadOnlyItem<FlowSource<TRow>>, IHa
   public ISupportsBulkExport? TryGetBulkExport() => _origin.TryGetBulkExport();
 
   public ISupportsBulkImport? TryGetBulkImport() => _origin.TryGetBulkImport();
+
+  /// <inheritdoc/>
+  public ISupportsStagedLeftoverCleanup? TryGetStagedLeftoverCleanup() =>
+    _origin.TryGetStagedLeftoverCleanup();
 }

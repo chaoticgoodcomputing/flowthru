@@ -3,11 +3,12 @@ using Flowthru.Data.Storage;
 namespace Flowthru.Core.Tests.Storage;
 
 /// <summary>
-/// Pins both instantiation strategies in <see cref="SchemaActivator"/>: the
+/// Pins the instantiation strategies in <see cref="SchemaActivator"/>: the
 /// fast path (compiled-expression-tree call to a public parameterless
-/// constructor) and the slow path (<c>RuntimeHelpers.GetUninitializedObject</c>
-/// for records with <c>required</c> members or positional constructors).
-/// Also pins the abstract-type and interface guards.
+/// constructor), the default-arguments constructor for positional records
+/// (so property initializers run), and the
+/// <c>RuntimeHelpers.GetUninitializedObject</c> fallback. Also pins the
+/// abstract-type and interface guards.
 /// </summary>
 [TestFixture]
 public class SchemaActivatorTests
@@ -36,7 +37,8 @@ public class SchemaActivatorTests
     Assert.That(first.GetType(), Is.EqualTo(second.GetType()));
   }
 
-  // Slow path — `required` members force allocation without ctor invocation.
+  // `required` members: the parameterless constructor still exists, and the
+  // activator calls it without setting them (the converter enforces them).
   public sealed record RequiredMembersRecord
   {
     public required int X { get; init; }
@@ -44,22 +46,75 @@ public class SchemaActivatorTests
   }
 
   [Test]
-  public void CreateInstance_RequiredMembersRecord_UsesUninitializedObjectPath()
+  public void CreateInstance_RequiredMembersRecord_AllocatesWithoutSettingThem()
   {
     var instance = SchemaActivator.CreateInstance<RequiredMembersRecord>();
     Assert.That(instance, Is.Not.Null);
     Assert.That(instance, Is.InstanceOf<RequiredMembersRecord>());
   }
 
-  // Slow path — positional record (no public parameterless constructor).
+  // Positional record (no public parameterless constructor): its constructor
+  // is called with default arguments.
   public sealed record PositionalRecord(int X, string Y);
 
   [Test]
-  public void CreateInstance_PositionalRecord_UsesUninitializedObjectPath()
+  public void CreateInstance_PositionalRecord_UsesDefaultArgumentsConstructor()
   {
     var instance = SchemaActivator.CreateInstance<PositionalRecord>();
     Assert.That(instance, Is.Not.Null);
     Assert.That(instance, Is.InstanceOf<PositionalRecord>());
+  }
+
+  // Property initializers must survive on the no-parameterless-constructor
+  // path too, so a key missing from stored data reads as the declared default.
+  public sealed record PositionalWithDefaults(string Name)
+  {
+    public IReadOnlyList<string> Tags { get; init; } = ["untagged"];
+    public int Retries { get; init; } = 3;
+  }
+
+  [Test]
+  public void CreateInstance_PositionalRecord_RunsPropertyInitializers()
+  {
+    var instance = SchemaActivator.CreateInstance<PositionalWithDefaults>();
+
+    Assert.That(instance.Tags, Is.EqualTo(new[] { "untagged" }));
+    Assert.That(instance.Retries, Is.EqualTo(3));
+  }
+
+  public sealed record RequiredWithDefaults
+  {
+    public required string Name { get; init; }
+    public IReadOnlyList<string> Tags { get; init; } = ["untagged"];
+  }
+
+  [Test]
+  public void CreateInstance_RequiredMembersRecord_RunsPropertyInitializers()
+  {
+    var instance = SchemaActivator.CreateInstance<RequiredWithDefaults>();
+
+    Assert.That(instance.Tags, Is.EqualTo(new[] { "untagged" }));
+  }
+
+  // A constructor that rejects default arguments still yields an instance.
+  public sealed record Guarded
+  {
+    public Guarded(string name)
+    {
+      ArgumentException.ThrowIfNullOrEmpty(name);
+      Name = name;
+    }
+
+    public string Name { get; init; }
+  }
+
+  [Test]
+  public void CreateInstance_ConstructorRejectingDefaults_FallsBackToUninitialized()
+  {
+    var instance = SchemaActivator.CreateInstance<Guarded>();
+
+    Assert.That(instance, Is.InstanceOf<Guarded>());
+    Assert.That(SchemaActivator.CreateInstance<Guarded>(), Is.InstanceOf<Guarded>());
   }
 
   // Guards.
@@ -70,8 +125,7 @@ public class SchemaActivatorTests
   {
     Assert.That(
       () => SchemaActivator.CreateInstance<AbstractRow>(),
-      Throws.TypeOf<InvalidOperationException>()
-        .With.Message.Contain("abstract type or interface")
+      Throws.TypeOf<InvalidOperationException>().With.Message.Contain("abstract type or interface")
     );
   }
 
@@ -82,8 +136,7 @@ public class SchemaActivatorTests
   {
     Assert.That(
       () => SchemaActivator.CreateInstance<IRow>(),
-      Throws.TypeOf<InvalidOperationException>()
-        .With.Message.Contain("abstract type or interface")
+      Throws.TypeOf<InvalidOperationException>().With.Message.Contain("abstract type or interface")
     );
   }
 }

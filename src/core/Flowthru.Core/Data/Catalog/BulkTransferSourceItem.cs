@@ -110,4 +110,8 @@ internal sealed class BulkTransferSourceItem<T> : IReadOnlyItem<FlowSource<T>>, 
   public ISupportsBulkExport? TryGetBulkExport() => _origin.TryGetBulkExport();
 
   public ISupportsBulkImport? TryGetBulkImport() => _origin.TryGetBulkImport();
+
+  /// <inheritdoc/>
+  public ISupportsStagedLeftoverCleanup? TryGetStagedLeftoverCleanup() =>
+    _origin.TryGetStagedLeftoverCleanup();
 }

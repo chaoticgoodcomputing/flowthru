@@ -16,7 +16,8 @@ public sealed class FileStorageMedium
   : IStorageMedium,
     ISupportsFingerprint,
     ISupportsByteLocation,
-    ISupportsStagedMedium
+    ISupportsStagedMedium,
+    ISupportsStagedLeftoverCleanup
 {
   private readonly string _filePath;
 
@@ -64,62 +65,40 @@ public sealed class FileStorageMedium
         throw new ArgumentNullException(nameof(stream));
       }
 
-      var directory = Path.GetDirectoryName(_filePath);
-      if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-      {
-        Directory.CreateDirectory(directory);
-      }
-
-      // Write to temp file first, then atomic rename — avoids partial
-      // writes on failure.
-      var tempPath = $"{_filePath}.tmp.{Guid.NewGuid():N}";
-      try
-      {
-        await using (
-          var fileStream = new FileStream(
-            tempPath,
-            FileMode.Create,
-            FileAccess.Write,
-            FileShare.None,
-            bufferSize: 4096,
-            useAsync: true
-          )
-        )
-        {
-          await stream.CopyToAsync(fileStream, ct).ConfigureAwait(false);
-          await fileStream.FlushAsync(ct).ConfigureAwait(false);
-        }
-        File.Move(tempPath, _filePath, overwrite: true);
-        return FlowUnit.Default;
-      }
-      catch
-      {
-        if (File.Exists(tempPath))
-        {
-          try
-          {
-            File.Delete(tempPath);
-          }
-          catch
-          {
-            // Cleanup failure is non-fatal.
-          }
-        }
-        throw;
-      }
+      // Write to a temp file first, then rename — avoids partial writes
+      // on failure.
+      await AtomicFileWrite
+        .WriteAsync(_filePath, (file, token) => stream.CopyToAsync(file, token), ct)
+        .ConfigureAwait(false);
+      return FlowUnit.Default;
     });
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() => FlowIO.Lift(() => File.Exists(_filePath));
 
   /// <summary>
-  /// Stage a write in a sibling temp file; promoting renames it over this
+  /// Stage a write in a hidden sibling file
+  /// (<c>.{name}.flowthru-staged-{guid}</c>); promoting renames it over this
   /// file, discarding deletes it (ADR 0013's staged writes).
   /// </summary>
   public FlowIO<IStagedMedium> Stage() =>
     FlowIO.Lift<IStagedMedium>(
-      () => new StagedFile(_filePath, $"{_filePath}.staged.{Guid.NewGuid():N}"),
+      () => new StagedFile(_filePath, StagedNames.ForFile(_filePath)),
       source: $"FileStorageMedium.Stage[{_filePath}]"
+    );
+
+  /// <summary>
+  /// Delete the hidden staging files an earlier write to this file left
+  /// behind (a crash between staging and promoting).
+  /// </summary>
+  public FlowIO<FlowUnit> RemoveStagedLeftovers() =>
+    FlowIO.Lift(
+      () =>
+      {
+        StagedNames.RemoveFileLeftovers(_filePath);
+        return FlowUnit.Default;
+      },
+      source: $"FileStorageMedium.RemoveStagedLeftovers[{_filePath}]"
     );
 
   private sealed class StagedFile(string target, string staging) : IStagedMedium

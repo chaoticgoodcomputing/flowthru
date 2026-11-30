@@ -68,8 +68,11 @@ public class SingletonXmlAdapterTests
   public async Task Save_CreatesParentDirectoryIfMissing()
   {
     var nestedPath = Path.Combine(_tempDir, "nested", "deeper", "item.xml");
-    Assert.That(Directory.Exists(Path.GetDirectoryName(nestedPath)!), Is.False,
-      "Precondition: parent directory must not exist yet.");
+    Assert.That(
+      Directory.Exists(Path.GetDirectoryName(nestedPath)!),
+      Is.False,
+      "Precondition: parent directory must not exist yet."
+    );
 
     var adapter = new SingletonXmlAdapter<XmlTestItem>(nestedPath);
     var result = await adapter.Save(new XmlTestItem { Name = "Deep", Count = 5 }).Run();
@@ -93,14 +96,14 @@ public class SingletonXmlAdapterTests
   [Test]
   public async Task ProbeSample_MissingFile_ReturnsInvalidResult()
   {
-    var adapter = new SingletonXmlAdapter<XmlTestItem>(
-      Path.Combine(_tempDir, "missing.xml")
-    );
+    var adapter = new SingletonXmlAdapter<XmlTestItem>(Path.Combine(_tempDir, "missing.xml"));
     var result = await adapter.ProbeSample(1).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.False);
-    Assert.That(validation.Errors, Has.Some.Matches<ValidationError>(
-      e => e.ErrorType == ValidationErrorType.NotFound));
+    Assert.That(
+      validation.Errors,
+      Has.Some.Matches<ValidationError>(e => e.ErrorType == ValidationErrorType.NotFound)
+    );
   }
 
   [Test]
@@ -112,8 +115,12 @@ public class SingletonXmlAdapterTests
     var result = await adapter.ProbeSample(1).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.False);
-    Assert.That(validation.Errors, Has.Some.Matches<ValidationError>(
-      e => e.ErrorType == ValidationErrorType.DeserializationError));
+    Assert.That(
+      validation.Errors,
+      Has.Some.Matches<ValidationError>(e =>
+        e.ErrorType == ValidationErrorType.DeserializationError
+      )
+    );
   }
 
   // ── ProbeWriteTarget ─────────────────────────────────────────────────────────
@@ -125,6 +132,53 @@ public class SingletonXmlAdapterTests
     var result = await adapter.ProbeWriteTarget().Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.True);
+  }
+
+  // ── required ─────────────────────────────────────────────────────────────
+
+  [Test]
+  public async Task Load_MissingRequiredElement_FailsInsteadOfDefaulting()
+  {
+    File.WriteAllText(
+      _filePath,
+      """<RequiredItem id="1"><display-name>a</display-name></RequiredItem>"""
+    );
+
+    var result = await new SingletonXmlAdapter<XmlRequiredItem>(_filePath).Load().Run();
+
+    Assert.That(result, Is.InstanceOf<EffResult<XmlRequiredItem>.Failure>());
+    Assert.That(((EffResult<XmlRequiredItem>.Failure)result).Error.Message, Does.Contain("Count"));
+  }
+
+  [Test]
+  public async Task Load_MissingRequiredAttribute_FailsInsteadOfDefaulting()
+  {
+    File.WriteAllText(
+      _filePath,
+      """<RequiredItem><display-name>a</display-name><Count>2</Count></RequiredItem>"""
+    );
+
+    var result = await new SingletonXmlAdapter<XmlRequiredItem>(_filePath).Load().Run();
+
+    Assert.That(result, Is.InstanceOf<EffResult<XmlRequiredItem>.Failure>());
+    Assert.That(((EffResult<XmlRequiredItem>.Failure)result).Error.Message, Does.Contain("id"));
+  }
+
+  [Test]
+  public async Task Load_AllRequiredPresent_LoadsWithoutTheOptionalOnes()
+  {
+    File.WriteAllText(
+      _filePath,
+      """<RequiredItem id="1"><display-name>a</display-name><Count>2</Count></RequiredItem>"""
+    );
+
+    var result = await new SingletonXmlAdapter<XmlRequiredItem>(_filePath).Load().Run();
+
+    var loaded = ((EffResult<XmlRequiredItem>.Success)result).Value;
+    Assert.That(
+      (loaded.Id, loaded.Name, loaded.Count, loaded.Note),
+      Is.EqualTo((1, "a", 2, (string?)null))
+    );
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────────

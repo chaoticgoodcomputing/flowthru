@@ -17,11 +17,13 @@ namespace Flowthru.Data.Storage;
 /// </typeparam>
 /// <remarks>
 /// <para>
-/// <strong>Save semantics:</strong> existing files matching the
-/// adapter's <c>filePattern</c> are deleted before write, then each
-/// entry is written via its per-file adapter. Re-runs are
-/// deterministic — the directory state after Save matches the
-/// <see cref="DirectoryOf{T}"/> that produced it.
+/// <strong>Save semantics:</strong> each entry is written via its
+/// per-file adapter into a hidden staging directory inside the bound
+/// directory; only once every entry is written are the existing files
+/// matching the adapter's <c>filePattern</c> replaced by them. A failed
+/// entry leaves the old contents. Re-runs are deterministic — the
+/// directory state after Save matches the <see cref="DirectoryOf{T}"/>
+/// that produced it. Every entry key must resolve inside the directory.
 /// </para>
 /// <para>
 /// <strong>Load semantics:</strong> files matching <c>filePattern</c>
@@ -31,7 +33,10 @@ namespace Flowthru.Data.Storage;
 /// </para>
 /// </remarks>
 public sealed class DirectoryStorageAdapter<T>
-  : IStorageAdapter<DirectoryOf<T>>, IHasEfficientCount, ISupportsFingerprint
+  : IStorageAdapter<DirectoryOf<T>>,
+    IHasEfficientCount,
+    ISupportsFingerprint,
+    ISupportsStagedLeftoverCleanup
 {
   private readonly string _directoryPath;
   private readonly string _filePattern;
@@ -76,12 +81,12 @@ public sealed class DirectoryStorageAdapter<T>
 
   /// <inheritdoc/>
   public FlowIO<DirectoryOf<T>> Load() =>
-    FlowIO.Lift(() => SysIO.Directory.Exists(_directoryPath))
+    FlowIO
+      .Lift(() => SysIO.Directory.Exists(_directoryPath))
       .Bind(exists =>
         !exists
           ? FlowIO.Pure(DirectoryOf<T>.Empty)
-          : FlowIO.Lift(() => EnumerateFiles().ToList())
-              .Bind(LoadAllFiles)
+          : FlowIO.Lift(() => EnumerateFiles().ToList()).Bind(LoadAllFiles)
       );
 
   /// <summary>
@@ -95,17 +100,17 @@ public sealed class DirectoryStorageAdapter<T>
   private FlowIO<DirectoryOf<T>> LoadAllFiles(IReadOnlyList<string> paths)
   {
     var seed = FlowIO.Pure(new Dictionary<string, T>(StringComparer.Ordinal));
-    var folded = paths.Aggregate(seed, (accIO, path) =>
-      from acc in accIO
-      from value in _perFileAdapter(path).Load()
-      select WithEntry(acc, path, value)
+    var folded = paths.Aggregate(
+      seed,
+      (accIO, path) =>
+        from acc in accIO
+        from value in _perFileAdapter(path).Load()
+        select WithEntry(acc, path, value)
     );
     return folded.Map(dict => new DirectoryOf<T>(dict));
   }
 
-  private static Dictionary<string, T> WithEntry(
-    Dictionary<string, T> dict, string key, T value
-  )
+  private static Dictionary<string, T> WithEntry(Dictionary<string, T> dict, string key, T value)
   {
     // Local mutation contained to the fold; the dictionary is built
     // up once and only observed at the end via Map.
@@ -116,63 +121,173 @@ public sealed class DirectoryStorageAdapter<T>
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Save(DirectoryOf<T> data)
   {
-    // Pre-IO setup (existence check, CanWrite probe, hard-delete of
-    // existing matching files) runs in a single Lift block; per-entry
-    // saves chain through Bind so each per-file Failure surfaces as
-    // a typed RuntimeError, not a wrapped IOException.
-    return FlowIO.Lift<FlowUnit>(() =>
-      {
-        if (!_traits.CanWrite)
+    // Validation (CanWrite, every key inside the directory) runs before any
+    // IO; the entries are then written into a hidden staging directory and
+    // swapped in only once every one has been written. Per-file failures
+    // surface as their typed RuntimeError, not a wrapped IOException.
+    return FlowIO
+      .Lift(
+        () =>
         {
-          throw new NotSupportedException(
-            $"DirectoryStorageAdapter at '{_directoryPath}' is read-only — its per-file "
-            + "adapter declares CanWrite = false."
-          );
-        }
-        SysIO.Directory.CreateDirectory(_directoryPath);
-        foreach (var existing in SysIO.Directory.EnumerateFiles(_directoryPath, _filePattern))
-        {
-          SysIO.File.Delete(existing);
-        }
-        return FlowUnit.Default;
-      },
-      source: $"DirectoryStorageAdapter.Save.PreIO[{_directoryPath}]"
-    ).Bind(_ => SaveAllEntries(data));
+          if (!_traits.CanWrite)
+          {
+            throw new NotSupportedException(
+              $"DirectoryStorageAdapter at '{_directoryPath}' is read-only — its per-file "
+                + "adapter declares CanWrite = false."
+            );
+          }
+          return data.Select(kvp => (Target: ResolveEntryPath(kvp.Key), Payload: kvp.Value))
+            .ToList();
+        },
+        source: $"DirectoryStorageAdapter.Save.Resolve[{_directoryPath}]"
+      )
+      .Bind(entries =>
+        FlowIO.LiftAsync<RuntimeError?>(
+          ct => StageAndSwapAsync(entries, ct),
+          source: $"DirectoryStorageAdapter.Save[{_directoryPath}]"
+        )
+      )
+      .Bind(error => error is null ? FlowIO.Pure(FlowUnit.Default) : FlowIO.Fail<FlowUnit>(error));
   }
 
   /// <summary>
-  /// Sequentially save each (path, payload) pair through its
-  /// per-file adapter. Per-file failures short-circuit the chain
-  /// and propagate the typed inner error verbatim.
+  /// Write every entry under a hidden staging directory inside the bound
+  /// directory, then swap: the old matching files (and any file an entry
+  /// replaces) move aside, the staged files move in, and the old files are
+  /// deleted. A failed entry discards the staging and leaves the directory
+  /// as it was; a failed swap moves the old files back (best effort).
   /// </summary>
-  private FlowIO<FlowUnit> SaveAllEntries(DirectoryOf<T> data) =>
-    data.Aggregate(
-      FlowIO.Pure(FlowUnit.Default),
-      (accIO, kvp) =>
-        from _ in accIO
-        from saved in SaveOneEntry(kvp.Key, kvp.Value)
-        select FlowUnit.Default
-    );
-
-  private FlowIO<FlowUnit> SaveOneEntry(string path, T payload)
+  private async Task<RuntimeError?> StageAndSwapAsync(
+    IReadOnlyList<(string Target, T Payload)> entries,
+    CancellationToken ct
+  )
   {
-    // Allow bare keys (foo.json) or full paths (/abs/dir/foo.json);
-    // both resolve into the configured directory. Parent-directory
-    // creation is sync IO done in Lift before delegating to the
-    // per-file adapter's Save.
-    var resolvedPath = SysIO.Path.IsPathRooted(path)
-      ? path
-      : SysIO.Path.Combine(_directoryPath, path);
+    var root = SysIO.Path.GetFullPath(_directoryPath);
+    SysIO.Directory.CreateDirectory(root);
+    var staging = StagedNames.ForDirectory(root);
+    var replacedDir = staging + StagedNames.ReplacedSuffix;
+    try
+    {
+      var staged = new List<(string Target, string Staged)>(entries.Count);
+      foreach (var (target, payload) in entries)
+      {
+        var stagedPath = SysIO.Path.Combine(staging, SysIO.Path.GetRelativePath(root, target));
+        SysIO.Directory.CreateDirectory(SysIO.Path.GetDirectoryName(stagedPath)!);
+        var saved = await _perFileAdapter(stagedPath).Save(payload).Run(ct).ConfigureAwait(false);
+        if (saved is EffResult<FlowUnit>.Failure failed)
+          return failed.Error;
+        staged.Add((target, stagedPath));
+      }
+      Swap(root, staged, replacedDir);
+      return null;
+    }
+    finally
+    {
+      TryDeleteDirectory(staging);
+      TryDeleteDirectory(replacedDir);
+    }
+  }
 
-    return FlowIO.Lift(
+  private void Swap(
+    string root,
+    IReadOnlyList<(string Target, string Staged)> staged,
+    string replacedDir
+  )
+  {
+    var replaced = new List<(string Target, string Aside)>();
+    var placed = new List<string>();
+    try
+    {
+      var old = SysIO
+        .Directory.EnumerateFiles(root, _filePattern)
+        .Concat(staged.Select(s => s.Target).Where(SysIO.File.Exists))
+        .Distinct(StringComparer.Ordinal)
+        .ToList();
+      foreach (var file in old)
+      {
+        var aside = SysIO.Path.Combine(replacedDir, SysIO.Path.GetRelativePath(root, file));
+        SysIO.Directory.CreateDirectory(SysIO.Path.GetDirectoryName(aside)!);
+        SysIO.File.Move(file, aside);
+        replaced.Add((file, aside));
+      }
+      foreach (var (target, stagedPath) in staged)
+      {
+        // A per-file adapter that wrote nothing for its entry leaves no file.
+        if (!SysIO.File.Exists(stagedPath))
+          continue;
+        SysIO.Directory.CreateDirectory(SysIO.Path.GetDirectoryName(target)!);
+        SysIO.File.Move(stagedPath, target);
+        placed.Add(target);
+      }
+    }
+    catch
+    {
+      foreach (var target in placed)
+        TryIO(() => SysIO.File.Delete(target));
+      foreach (var (target, aside) in replaced)
+        TryIO(() => SysIO.File.Move(aside, target, overwrite: true));
+      throw;
+    }
+  }
+
+  /// <summary>
+  /// Delete the hidden staging directories an earlier save left inside the
+  /// bound directory (a crash before the swap finished).
+  /// </summary>
+  public FlowIO<FlowUnit> RemoveStagedLeftovers() =>
+    FlowIO.Lift(
       () =>
       {
-        var parent = SysIO.Path.GetDirectoryName(resolvedPath);
-        if (!string.IsNullOrEmpty(parent)) SysIO.Directory.CreateDirectory(parent);
-        return resolvedPath;
+        StagedNames.RemoveDirectoryLeftovers(_directoryPath);
+        return FlowUnit.Default;
       },
-      source: $"DirectoryStorageAdapter.Save.MkParent[{resolvedPath}]"
-    ).Bind(p => _perFileAdapter(p).Save(payload));
+      source: $"DirectoryStorageAdapter.RemoveStagedLeftovers[{_directoryPath}]"
+    );
+
+  private static void TryDeleteDirectory(string path) =>
+    TryIO(() =>
+    {
+      if (SysIO.Directory.Exists(path))
+        SysIO.Directory.Delete(path, recursive: true);
+    });
+
+  private static void TryIO(Action io)
+  {
+    try
+    {
+      io();
+    }
+    catch (Exception ex) when (ex is SysIO.IOException or UnauthorizedAccessException)
+    {
+      // Cleanup is best effort; pre-flight sweeps leftover staging.
+    }
+  }
+
+  /// <summary>
+  /// The full path an entry key names: a relative key joins the directory,
+  /// a rooted key stands as given. Either way it must land inside the
+  /// directory; a rooted key elsewhere, or a <c>..</c> that climbs out, throws.
+  /// </summary>
+  private string ResolveEntryPath(string key)
+  {
+    var root = SysIO.Path.GetFullPath(_directoryPath);
+    var full = SysIO.Path.GetFullPath(SysIO.Path.Combine(root, key));
+    var relative = SysIO.Path.GetRelativePath(root, full);
+    var escapes =
+      relative == "."
+      || relative == ".."
+      || SysIO.Path.IsPathRooted(relative)
+      || relative.StartsWith(".." + SysIO.Path.DirectorySeparatorChar, StringComparison.Ordinal)
+      || relative.StartsWith(".." + SysIO.Path.AltDirectorySeparatorChar, StringComparison.Ordinal);
+    if (escapes)
+    {
+      throw new ArgumentException(
+        $"Directory entry key '{key}' resolves to '{full}', outside the bound directory "
+          + $"'{root}'. Entry keys must name a file inside the directory.",
+        nameof(key)
+      );
+    }
+    return full;
   }
 
   /// <inheritdoc/>
@@ -196,7 +311,8 @@ public sealed class DirectoryStorageAdapter<T>
         ct.ThrowIfCancellationRequested();
         var probeIO = _perFileAdapter(path).ProbeSample(sampleSize);
         var probe = await probeIO.Run(ct).ConfigureAwait(false);
-        if (probe is EffResult<ValidationResult>.Success ok && !ok.Value.IsValid) return ok.Value;
+        if (probe is EffResult<ValidationResult>.Success ok && !ok.Value.IsValid)
+          return ok.Value;
       }
       return ValidationResult.Success();
     });
@@ -217,7 +333,8 @@ public sealed class DirectoryStorageAdapter<T>
       {
         ct.ThrowIfCancellationRequested();
         var probe = await _perFileAdapter(path).ProbeAllRows().Run(ct).ConfigureAwait(false);
-        if (probe is EffResult<ValidationResult>.Success ok && !ok.Value.IsValid) return ok.Value;
+        if (probe is EffResult<ValidationResult>.Success ok && !ok.Value.IsValid)
+          return ok.Value;
       }
       return ValidationResult.Success();
     });
@@ -230,15 +347,16 @@ public sealed class DirectoryStorageAdapter<T>
 
   /// <inheritdoc/>
   public FlowIO<int> GetCountAsync() =>
-    FlowIO.Lift(() =>
-      SysIO.Directory.Exists(_directoryPath)
-        ? SysIO.Directory.EnumerateFiles(_directoryPath, _filePattern).Count()
-        : 0
+    FlowIO.Lift(
+      () =>
+        SysIO.Directory.Exists(_directoryPath)
+          ? SysIO.Directory.EnumerateFiles(_directoryPath, _filePattern).Count()
+          : 0
     );
 
   private IEnumerable<string> EnumerateFiles() =>
-    SysIO.Directory
-      .EnumerateFiles(_directoryPath, _filePattern)
+    SysIO
+      .Directory.EnumerateFiles(_directoryPath, _filePattern)
       .OrderBy(p => p, StringComparer.Ordinal);
 
   /// <inheritdoc/>

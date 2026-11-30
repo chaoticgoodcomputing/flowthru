@@ -172,38 +172,14 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
       var filePath = _filePath;
       return FlowIO.LiftAsync(async ct =>
       {
-        var directory = Path.GetDirectoryName(filePath);
-        if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-        {
-          Directory.CreateDirectory(directory);
-        }
-        var tempPath = $"{filePath}.tmp.{Guid.NewGuid():N}";
-        try
-        {
-          await using (
-            var fs = new FileStream(
-              tempPath,
-              FileMode.Create,
-              FileAccess.Write,
-              FileShare.None,
-              bufferSize: 4096,
-              useAsync: true
-            )
+        await AtomicFileWrite
+          .WriteAsync(
+            filePath,
+            (file, token) => JsonSerializer.SerializeAsync(file, data, _options, token),
+            ct
           )
-          {
-            await JsonSerializer.SerializeAsync(fs, data, _options, ct).ConfigureAwait(false);
-          }
-          File.Move(tempPath, filePath, overwrite: true);
-          return FlowUnit.Default;
-        }
-        catch
-        {
-          if (File.Exists(tempPath))
-          {
-            try { File.Delete(tempPath); } catch { /* cleanup best-effort */ }
-          }
-          throw;
-        }
+          .ConfigureAwait(false);
+        return FlowUnit.Default;
       });
     }
 
