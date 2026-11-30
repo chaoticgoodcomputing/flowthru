@@ -31,7 +31,9 @@ namespace Flowthru.Data.Storage;
 /// </para>
 /// </remarks>
 public sealed class DirectoryStorageAdapter<T>
-  : IStorageAdapter<DirectoryOf<T>>, IHasEfficientCount, ISupportsFingerprint
+  : IStorageAdapter<DirectoryOf<T>>,
+    IHasEfficientCount,
+    ISupportsFingerprint
 {
   private readonly string _directoryPath;
   private readonly string _filePattern;
@@ -76,12 +78,12 @@ public sealed class DirectoryStorageAdapter<T>
 
   /// <inheritdoc/>
   public FlowIO<DirectoryOf<T>> Load() =>
-    FlowIO.Lift(() => SysIO.Directory.Exists(_directoryPath))
+    FlowIO
+      .Lift(() => SysIO.Directory.Exists(_directoryPath))
       .Bind(exists =>
         !exists
           ? FlowIO.Pure(DirectoryOf<T>.Empty)
-          : FlowIO.Lift(() => EnumerateFiles().ToList())
-              .Bind(LoadAllFiles)
+          : FlowIO.Lift(() => EnumerateFiles().ToList()).Bind(LoadAllFiles)
       );
 
   /// <summary>
@@ -95,17 +97,17 @@ public sealed class DirectoryStorageAdapter<T>
   private FlowIO<DirectoryOf<T>> LoadAllFiles(IReadOnlyList<string> paths)
   {
     var seed = FlowIO.Pure(new Dictionary<string, T>(StringComparer.Ordinal));
-    var folded = paths.Aggregate(seed, (accIO, path) =>
-      from acc in accIO
-      from value in _perFileAdapter(path).Load()
-      select WithEntry(acc, path, value)
+    var folded = paths.Aggregate(
+      seed,
+      (accIO, path) =>
+        from acc in accIO
+        from value in _perFileAdapter(path).Load()
+        select WithEntry(acc, path, value)
     );
     return folded.Map(dict => new DirectoryOf<T>(dict));
   }
 
-  private static Dictionary<string, T> WithEntry(
-    Dictionary<string, T> dict, string key, T value
-  )
+  private static Dictionary<string, T> WithEntry(Dictionary<string, T> dict, string key, T value)
   {
     // Local mutation contained to the fold; the dictionary is built
     // up once and only observed at the end via Map.
@@ -120,24 +122,27 @@ public sealed class DirectoryStorageAdapter<T>
     // existing matching files) runs in a single Lift block; per-entry
     // saves chain through Bind so each per-file Failure surfaces as
     // a typed RuntimeError, not a wrapped IOException.
-    return FlowIO.Lift<FlowUnit>(() =>
-      {
-        if (!_traits.CanWrite)
+    return FlowIO
+      .Lift<FlowUnit>(
+        () =>
         {
-          throw new NotSupportedException(
-            $"DirectoryStorageAdapter at '{_directoryPath}' is read-only — its per-file "
-            + "adapter declares CanWrite = false."
-          );
-        }
-        SysIO.Directory.CreateDirectory(_directoryPath);
-        foreach (var existing in SysIO.Directory.EnumerateFiles(_directoryPath, _filePattern))
-        {
-          SysIO.File.Delete(existing);
-        }
-        return FlowUnit.Default;
-      },
-      source: $"DirectoryStorageAdapter.Save.PreIO[{_directoryPath}]"
-    ).Bind(_ => SaveAllEntries(data));
+          if (!_traits.CanWrite)
+          {
+            throw new NotSupportedException(
+              $"DirectoryStorageAdapter at '{_directoryPath}' is read-only — its per-file "
+                + "adapter declares CanWrite = false."
+            );
+          }
+          SysIO.Directory.CreateDirectory(_directoryPath);
+          foreach (var existing in SysIO.Directory.EnumerateFiles(_directoryPath, _filePattern))
+          {
+            SysIO.File.Delete(existing);
+          }
+          return FlowUnit.Default;
+        },
+        source: $"DirectoryStorageAdapter.Save.PreIO[{_directoryPath}]"
+      )
+      .Bind(_ => SaveAllEntries(data));
   }
 
   /// <summary>
@@ -157,22 +162,49 @@ public sealed class DirectoryStorageAdapter<T>
   private FlowIO<FlowUnit> SaveOneEntry(string path, T payload)
   {
     // Allow bare keys (foo.json) or full paths (/abs/dir/foo.json);
-    // both resolve into the configured directory. Parent-directory
-    // creation is sync IO done in Lift before delegating to the
-    // per-file adapter's Save.
-    var resolvedPath = SysIO.Path.IsPathRooted(path)
-      ? path
-      : SysIO.Path.Combine(_directoryPath, path);
+    // both resolve into the configured directory, and a key that resolves
+    // anywhere else fails. Parent-directory creation is sync IO done in
+    // Lift before delegating to the per-file adapter's Save.
+    return FlowIO
+      .Lift(
+        () =>
+        {
+          var resolvedPath = ResolveEntryPath(path);
+          var parent = SysIO.Path.GetDirectoryName(resolvedPath);
+          if (!string.IsNullOrEmpty(parent))
+            SysIO.Directory.CreateDirectory(parent);
+          return resolvedPath;
+        },
+        source: $"DirectoryStorageAdapter.Save.MkParent[{path}]"
+      )
+      .Bind(p => _perFileAdapter(p).Save(payload));
+  }
 
-    return FlowIO.Lift(
-      () =>
-      {
-        var parent = SysIO.Path.GetDirectoryName(resolvedPath);
-        if (!string.IsNullOrEmpty(parent)) SysIO.Directory.CreateDirectory(parent);
-        return resolvedPath;
-      },
-      source: $"DirectoryStorageAdapter.Save.MkParent[{resolvedPath}]"
-    ).Bind(p => _perFileAdapter(p).Save(payload));
+  /// <summary>
+  /// The full path an entry key names: a relative key joins the directory,
+  /// a rooted key stands as given. Either way it must land inside the
+  /// directory; a rooted key elsewhere, or a <c>..</c> that climbs out, throws.
+  /// </summary>
+  private string ResolveEntryPath(string key)
+  {
+    var root = SysIO.Path.GetFullPath(_directoryPath);
+    var full = SysIO.Path.GetFullPath(SysIO.Path.Combine(root, key));
+    var relative = SysIO.Path.GetRelativePath(root, full);
+    var escapes =
+      relative == "."
+      || relative == ".."
+      || SysIO.Path.IsPathRooted(relative)
+      || relative.StartsWith(".." + SysIO.Path.DirectorySeparatorChar, StringComparison.Ordinal)
+      || relative.StartsWith(".." + SysIO.Path.AltDirectorySeparatorChar, StringComparison.Ordinal);
+    if (escapes)
+    {
+      throw new ArgumentException(
+        $"Directory entry key '{key}' resolves to '{full}', outside the bound directory "
+          + $"'{root}'. Entry keys must name a file inside the directory.",
+        nameof(key)
+      );
+    }
+    return full;
   }
 
   /// <inheritdoc/>
@@ -196,7 +228,8 @@ public sealed class DirectoryStorageAdapter<T>
         ct.ThrowIfCancellationRequested();
         var probeIO = _perFileAdapter(path).ProbeSample(sampleSize);
         var probe = await probeIO.Run(ct).ConfigureAwait(false);
-        if (probe is EffResult<ValidationResult>.Success ok && !ok.Value.IsValid) return ok.Value;
+        if (probe is EffResult<ValidationResult>.Success ok && !ok.Value.IsValid)
+          return ok.Value;
       }
       return ValidationResult.Success();
     });
@@ -217,7 +250,8 @@ public sealed class DirectoryStorageAdapter<T>
       {
         ct.ThrowIfCancellationRequested();
         var probe = await _perFileAdapter(path).ProbeAllRows().Run(ct).ConfigureAwait(false);
-        if (probe is EffResult<ValidationResult>.Success ok && !ok.Value.IsValid) return ok.Value;
+        if (probe is EffResult<ValidationResult>.Success ok && !ok.Value.IsValid)
+          return ok.Value;
       }
       return ValidationResult.Success();
     });
@@ -230,15 +264,16 @@ public sealed class DirectoryStorageAdapter<T>
 
   /// <inheritdoc/>
   public FlowIO<int> GetCountAsync() =>
-    FlowIO.Lift(() =>
-      SysIO.Directory.Exists(_directoryPath)
-        ? SysIO.Directory.EnumerateFiles(_directoryPath, _filePattern).Count()
-        : 0
+    FlowIO.Lift(
+      () =>
+        SysIO.Directory.Exists(_directoryPath)
+          ? SysIO.Directory.EnumerateFiles(_directoryPath, _filePattern).Count()
+          : 0
     );
 
   private IEnumerable<string> EnumerateFiles() =>
-    SysIO.Directory
-      .EnumerateFiles(_directoryPath, _filePattern)
+    SysIO
+      .Directory.EnumerateFiles(_directoryPath, _filePattern)
       .OrderBy(p => p, StringComparer.Ordinal);
 
   /// <inheritdoc/>
