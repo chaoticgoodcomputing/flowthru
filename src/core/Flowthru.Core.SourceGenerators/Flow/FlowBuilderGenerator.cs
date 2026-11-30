@@ -61,12 +61,16 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
       .Where(static match => match)
       .Collect();
 
-    context.RegisterSourceOutput(hasFlowBuilder, static (ctx, matches) =>
-    {
-      if (matches.IsDefaultOrEmpty) return;
-      var src = EmitOverloads();
-      ctx.AddSource("FlowBuilder.AddStep.g.cs", SourceText.From(src, Encoding.UTF8));
-    });
+    context.RegisterSourceOutput(
+      hasFlowBuilder,
+      static (ctx, matches) =>
+      {
+        if (matches.IsDefaultOrEmpty)
+          return;
+        var src = EmitOverloads();
+        ctx.AddSource("FlowBuilder.AddStep.g.cs", SourceText.From(src, Encoding.UTF8));
+      }
+    );
   }
 
   private static string EmitOverloads()
@@ -105,10 +109,14 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     // dual-emission pattern for the typed matrix above.
     EmitSideEffectOverloadVariants(sb, advanced: false);
     EmitSideEffectOverloadVariants(sb, advanced: true);
-    for (var n = MinOutputs; n <= MaxOutputs; n++) EmitSourceOverloadVariants(sb, n, advanced: false);
-    for (var n = MinOutputs; n <= MaxOutputs; n++) EmitSourceOverloadVariants(sb, n, advanced: true);
-    for (var m = MinInputs; m <= MaxInputs; m++) EmitSinkOverloadVariants(sb, m, advanced: false);
-    for (var m = MinInputs; m <= MaxInputs; m++) EmitSinkOverloadVariants(sb, m, advanced: true);
+    for (var n = MinOutputs; n <= MaxOutputs; n++)
+      EmitSourceOverloadVariants(sb, n, advanced: false);
+    for (var n = MinOutputs; n <= MaxOutputs; n++)
+      EmitSourceOverloadVariants(sb, n, advanced: true);
+    for (var m = MinInputs; m <= MaxInputs; m++)
+      EmitSinkOverloadVariants(sb, m, advanced: false);
+    for (var m = MinInputs; m <= MaxInputs; m++)
+      EmitSinkOverloadVariants(sb, m, advanced: true);
 
     sb.AppendLine("}");
     return sb.ToString();
@@ -156,7 +164,8 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     var inputsParam = ItemTupleParam("TIn", m, "inputs");
     var outputsParam = ItemTupleParam("TOut", n, "outputs");
 
-    if (advanced) sb.AppendLine($"  {HiddenAttribute}");
+    if (advanced)
+      sb.AppendLine($"  {HiddenAttribute}");
     sb.AppendLine($"  public FlowBuilder AddStep<{typeParams}>(");
     sb.AppendLine("    string label,");
     sb.AppendLine($"    global::System.Func<{tinType}, {toutType}> transform,");
@@ -168,9 +177,15 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
       sb.AppendLine("    string? codeVersion)");
     }
     sb.AppendLine("  {");
-    EmitBody(sb, m, n, tinType, toutType,
+    EmitBody(
+      sb,
+      m,
+      n,
+      tinType,
+      toutType,
       codeVersionExpr: CodeVersionExpr(advanced),
-      transformInvocation: $"global::Flowthru.Prelude.FlowIO.Lift<{toutType}>(() => transform(input), \"step:\" + label)");
+      transformInvocation: $"global::Flowthru.Prelude.FlowIO.Lift<{toutType}>(() => transform(input), \"step:\" + label)"
+    );
     sb.AppendLine("  }");
     sb.AppendLine();
   }
@@ -184,10 +199,13 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     var inputsParam = ItemTupleParam("TIn", m, "inputs");
     var outputsParam = ItemTupleParam("TOut", n, "outputs");
 
-    if (advanced) sb.AppendLine($"  {HiddenAttribute}");
+    if (advanced)
+      sb.AppendLine($"  {HiddenAttribute}");
     sb.AppendLine($"  public FlowBuilder AddStep<{typeParams}>(");
     sb.AppendLine("    string label,");
-    sb.AppendLine($"    global::System.Func<{tinType}, global::System.Threading.Tasks.Task<{toutType}>> transform,");
+    sb.AppendLine(
+      $"    global::System.Func<{tinType}, global::System.Threading.Tasks.Task<{toutType}>> transform,"
+    );
     sb.AppendLine($"    {inputsParam},");
     sb.Append($"    {outputsParam}");
     sb.AppendLine(advanced ? "," : ")");
@@ -196,9 +214,15 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
       sb.AppendLine("    string? codeVersion)");
     }
     sb.AppendLine("  {");
-    EmitBody(sb, m, n, tinType, toutType,
+    EmitBody(
+      sb,
+      m,
+      n,
+      tinType,
+      toutType,
       codeVersionExpr: CodeVersionExpr(advanced),
-      transformInvocation: "global::Flowthru.Prelude.FlowIO.LiftAsync(_ => transform(input))");
+      transformInvocation: "global::Flowthru.Prelude.FlowIO.LiftAsync(_ => transform(input))"
+    );
     sb.AppendLine("  }");
     sb.AppendLine();
   }
@@ -212,10 +236,13 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     var inputsParam = ItemTupleParam("TIn", m, "inputs");
     var outputsParam = ItemTupleParam("TOut", n, "outputs");
 
-    if (advanced) sb.AppendLine($"  {HiddenAttribute}");
+    if (advanced)
+      sb.AppendLine($"  {HiddenAttribute}");
     sb.AppendLine($"  public FlowBuilder AddStep<{typeParams}>(");
     sb.AppendLine("    string label,");
-    sb.AppendLine($"    global::System.Func<{tinType}, global::System.Threading.CancellationToken, global::System.Threading.Tasks.Task<{toutType}>> transform,");
+    sb.AppendLine(
+      $"    global::System.Func<{tinType}, global::System.Threading.CancellationToken, global::System.Threading.Tasks.Task<{toutType}>> transform,"
+    );
     sb.AppendLine($"    {inputsParam},");
     sb.Append($"    {outputsParam}");
     sb.AppendLine(advanced ? "," : ")");
@@ -224,9 +251,15 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
       sb.AppendLine("    string? codeVersion)");
     }
     sb.AppendLine("  {");
-    EmitBody(sb, m, n, tinType, toutType,
+    EmitBody(
+      sb,
+      m,
+      n,
+      tinType,
+      toutType,
       codeVersionExpr: CodeVersionExpr(advanced),
-      transformInvocation: "global::Flowthru.Prelude.FlowIO.LiftAsync(ct => transform(input, ct))");
+      transformInvocation: "global::Flowthru.Prelude.FlowIO.LiftAsync(ct => transform(input, ct))"
+    );
     sb.AppendLine("  }");
     sb.AppendLine();
   }
@@ -241,8 +274,12 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
   {
     if (arity == 1)
       return $"global::Flowthru.Data.Catalog.IItem<{typeParamPrefix}1> {name}";
-    var inner = string.Join(", ",
-      Enumerable.Range(1, arity).Select(i => $"global::Flowthru.Data.Catalog.IItem<{typeParamPrefix}{i}>"));
+    var inner = string.Join(
+      ", ",
+      Enumerable
+        .Range(1, arity)
+        .Select(i => $"global::Flowthru.Data.Catalog.IItem<{typeParamPrefix}{i}>")
+    );
     return $"({inner}) {name}";
   }
 
@@ -254,7 +291,8 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
 
   private static string TupleOrSingle(string prefix, int arity)
   {
-    if (arity == 1) return $"{prefix}1";
+    if (arity == 1)
+      return $"{prefix}1";
     var inner = string.Join(", ", Enumerable.Range(1, arity).Select(i => $"{prefix}{i}"));
     return $"({inner})";
   }
@@ -289,7 +327,9 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     EmitOutputDestructuring(sb, n);
 
     // loadInputs closure — sequence inputs through bind
-    sb.AppendLine($"    global::System.Func<global::Flowthru.Prelude.FlowIO<{tinType}>> loadInputs = () =>");
+    sb.AppendLine(
+      $"    global::System.Func<global::Flowthru.Prelude.FlowIO<{tinType}>> loadInputs = () =>"
+    );
     if (m == 1)
     {
       sb.AppendLine("      global::Flowthru.Step.StepInputs.Load(i1);");
@@ -311,13 +351,13 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     }
 
     // saveOutputs closure — sequence saves through bind
-    sb.AppendLine($"    global::System.Func<{toutType}, global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> saveOutputs = output =>");
+    sb.AppendLine(
+      $"    global::System.Func<{toutType}, global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> saveOutputs = output =>"
+    );
     EmitSaveOutputs(sb, n);
 
-    var inputsArray = string.Join(", ",
-      Enumerable.Range(1, m).Select(i => $"i{i}"));
-    var outputsArray = string.Join(", ",
-      Enumerable.Range(1, n).Select(i => $"o{i}"));
+    var inputsArray = string.Join(", ", Enumerable.Range(1, m).Select(i => $"i{i}"));
+    var outputsArray = string.Join(", ", Enumerable.Range(1, n).Select(i => $"o{i}"));
 
     sb.AppendLine($"    return Add(new global::Flowthru.Step.Step<{tinType}, {toutType}>(");
     sb.AppendLine("      label,");
@@ -339,7 +379,9 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     // (hand-rolled lambdas, foreign-assembly delegates).
     sb.AppendLine("      saveOutputs,");
     sb.AppendLine($"      codeVersion: {codeVersionExpr},");
-    sb.AppendLine("      serviceDependencies: global::Flowthru.Step.StepMetadataResolver.ResolveServicesFromDelegate(transform)));");
+    sb.AppendLine(
+      "      serviceDependencies: global::Flowthru.Step.StepMetadataResolver.ResolveServicesFromDelegate(transform)));"
+    );
   }
 
   /// <summary>
@@ -352,7 +394,9 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
   /// </summary>
   private static void EmitTransformNullGuard(StringBuilder sb)
   {
-    sb.AppendLine("    if (transform is null) throw new global::System.ArgumentNullException(nameof(transform));");
+    sb.AppendLine(
+      "    if (transform is null) throw new global::System.ArgumentNullException(nameof(transform));"
+    );
   }
 
   /// <summary>Destructure the <c>inputs</c> parameter into <c>i1..iM</c> locals.</summary>
@@ -376,9 +420,11 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
   /// </summary>
   private static void EmitSaveOutputs(StringBuilder sb, int n)
   {
-    var outputs = n == 1
-      ? new[] { "global::Flowthru.Step.StepOutputs.Of(o1, output)" }
-      : Enumerable.Range(1, n)
+    var outputs =
+      n == 1
+        ? new[] { "global::Flowthru.Step.StepOutputs.Of(o1, output)" }
+        : Enumerable
+          .Range(1, n)
           .Select(i => $"global::Flowthru.Step.StepOutputs.Of(o{i}, output.Item{i})")
           .ToArray();
     sb.AppendLine($"      global::Flowthru.Step.StepOutputs.Save({string.Join(", ", outputs)});");
@@ -419,10 +465,14 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     var attr = advanced ? HiddenAttribute + " " : "";
 
     // Sync: Action.
-    if (advanced) sb.AppendLine($"  {HiddenAttribute}");
-    sb.AppendLine($"  public FlowBuilder AddStep(string label, global::System.Action transform{signatureCodeVersion})");
+    if (advanced)
+      sb.AppendLine($"  {HiddenAttribute}");
+    sb.AppendLine(
+      $"  public FlowBuilder AddStep(string label, global::System.Action transform{signatureCodeVersion})"
+    );
     sb.AppendLine("  {");
-    EmitZeroArityBody(sb,
+    EmitZeroArityBody(
+      sb,
       "FlowUnit",
       "FlowUnit",
       codeVersionExpr: CodeVersionExpr(advanced),
@@ -432,10 +482,14 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     sb.AppendLine();
 
     // Async: Func<Task>.
-    if (advanced) sb.AppendLine($"  {HiddenAttribute}");
-    sb.AppendLine($"  public FlowBuilder AddStep(string label, global::System.Func<global::System.Threading.Tasks.Task> transform{signatureCodeVersion})");
+    if (advanced)
+      sb.AppendLine($"  {HiddenAttribute}");
+    sb.AppendLine(
+      $"  public FlowBuilder AddStep(string label, global::System.Func<global::System.Threading.Tasks.Task> transform{signatureCodeVersion})"
+    );
     sb.AppendLine("  {");
-    EmitZeroArityBody(sb,
+    EmitZeroArityBody(
+      sb,
       "FlowUnit",
       "FlowUnit",
       codeVersionExpr: CodeVersionExpr(advanced),
@@ -445,10 +499,14 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     sb.AppendLine();
 
     // Async + CT: Func<CancellationToken, Task>.
-    if (advanced) sb.AppendLine($"  {HiddenAttribute}");
-    sb.AppendLine($"  public FlowBuilder AddStep(string label, global::System.Func<global::System.Threading.CancellationToken, global::System.Threading.Tasks.Task> transform{signatureCodeVersion})");
+    if (advanced)
+      sb.AppendLine($"  {HiddenAttribute}");
+    sb.AppendLine(
+      $"  public FlowBuilder AddStep(string label, global::System.Func<global::System.Threading.CancellationToken, global::System.Threading.Tasks.Task> transform{signatureCodeVersion})"
+    );
     sb.AppendLine("  {");
-    EmitZeroArityBody(sb,
+    EmitZeroArityBody(
+      sb,
       "FlowUnit",
       "FlowUnit",
       codeVersionExpr: CodeVersionExpr(advanced),
@@ -466,15 +524,20 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     var outputsParam = ItemTupleParam("TOut", n, "outputs");
 
     // Sync: Func<TOut>.
-    if (advanced) sb.AppendLine($"  {HiddenAttribute}");
+    if (advanced)
+      sb.AppendLine($"  {HiddenAttribute}");
     sb.AppendLine($"  public FlowBuilder AddStep<{toutTypeParams}>(");
     sb.AppendLine("    string label,");
     sb.AppendLine($"    global::System.Func<{toutType}> transform,");
     sb.Append($"    {outputsParam}");
     sb.AppendLine(advanced ? "," : ")");
-    if (advanced) sb.AppendLine("    string? codeVersion)");
+    if (advanced)
+      sb.AppendLine("    string? codeVersion)");
     sb.AppendLine("  {");
-    EmitSourceBody(sb, n, toutType,
+    EmitSourceBody(
+      sb,
+      n,
+      toutType,
       codeVersionExpr: CodeVersionExpr(advanced),
       transformInvocation: $"global::Flowthru.Prelude.FlowIO.Lift<{toutType}>(() => transform(), \"step:\" + label)"
     );
@@ -482,15 +545,22 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     sb.AppendLine();
 
     // Async: Func<Task<TOut>>.
-    if (advanced) sb.AppendLine($"  {HiddenAttribute}");
+    if (advanced)
+      sb.AppendLine($"  {HiddenAttribute}");
     sb.AppendLine($"  public FlowBuilder AddStep<{toutTypeParams}>(");
     sb.AppendLine("    string label,");
-    sb.AppendLine($"    global::System.Func<global::System.Threading.Tasks.Task<{toutType}>> transform,");
+    sb.AppendLine(
+      $"    global::System.Func<global::System.Threading.Tasks.Task<{toutType}>> transform,"
+    );
     sb.Append($"    {outputsParam}");
     sb.AppendLine(advanced ? "," : ")");
-    if (advanced) sb.AppendLine("    string? codeVersion)");
+    if (advanced)
+      sb.AppendLine("    string? codeVersion)");
     sb.AppendLine("  {");
-    EmitSourceBody(sb, n, toutType,
+    EmitSourceBody(
+      sb,
+      n,
+      toutType,
       codeVersionExpr: CodeVersionExpr(advanced),
       transformInvocation: $"global::Flowthru.Prelude.FlowIO.LiftAsync<{toutType}>(_ => transform(), \"step:\" + label)"
     );
@@ -498,15 +568,22 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     sb.AppendLine();
 
     // Async + CT: Func<CancellationToken, Task<TOut>>.
-    if (advanced) sb.AppendLine($"  {HiddenAttribute}");
+    if (advanced)
+      sb.AppendLine($"  {HiddenAttribute}");
     sb.AppendLine($"  public FlowBuilder AddStep<{toutTypeParams}>(");
     sb.AppendLine("    string label,");
-    sb.AppendLine($"    global::System.Func<global::System.Threading.CancellationToken, global::System.Threading.Tasks.Task<{toutType}>> transform,");
+    sb.AppendLine(
+      $"    global::System.Func<global::System.Threading.CancellationToken, global::System.Threading.Tasks.Task<{toutType}>> transform,"
+    );
     sb.Append($"    {outputsParam}");
     sb.AppendLine(advanced ? "," : ")");
-    if (advanced) sb.AppendLine("    string? codeVersion)");
+    if (advanced)
+      sb.AppendLine("    string? codeVersion)");
     sb.AppendLine("  {");
-    EmitSourceBody(sb, n, toutType,
+    EmitSourceBody(
+      sb,
+      n,
+      toutType,
       codeVersionExpr: CodeVersionExpr(advanced),
       transformInvocation: $"global::Flowthru.Prelude.FlowIO.LiftAsync<{toutType}>(ct => transform(ct), \"step:\" + label)"
     );
@@ -522,15 +599,20 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     var inputsParam = ItemTupleParam("TIn", m, "inputs");
 
     // Sync: Action<TIn>.
-    if (advanced) sb.AppendLine($"  {HiddenAttribute}");
+    if (advanced)
+      sb.AppendLine($"  {HiddenAttribute}");
     sb.AppendLine($"  public FlowBuilder AddStep<{tinTypeParams}>(");
     sb.AppendLine("    string label,");
     sb.AppendLine($"    global::System.Action<{tinType}> transform,");
     sb.Append($"    {inputsParam}");
     sb.AppendLine(advanced ? "," : ")");
-    if (advanced) sb.AppendLine("    string? codeVersion)");
+    if (advanced)
+      sb.AppendLine("    string? codeVersion)");
     sb.AppendLine("  {");
-    EmitSinkBody(sb, m, tinType,
+    EmitSinkBody(
+      sb,
+      m,
+      tinType,
       codeVersionExpr: CodeVersionExpr(advanced),
       transformInvocation: "global::Flowthru.Prelude.FlowIO.Lift<global::Flowthru.Prelude.FlowUnit>(() => { transform(input); return global::Flowthru.Prelude.FlowUnit.Default; }, \"step:\" + label)"
     );
@@ -538,15 +620,22 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     sb.AppendLine();
 
     // Async: Func<TIn, Task>.
-    if (advanced) sb.AppendLine($"  {HiddenAttribute}");
+    if (advanced)
+      sb.AppendLine($"  {HiddenAttribute}");
     sb.AppendLine($"  public FlowBuilder AddStep<{tinTypeParams}>(");
     sb.AppendLine("    string label,");
-    sb.AppendLine($"    global::System.Func<{tinType}, global::System.Threading.Tasks.Task> transform,");
+    sb.AppendLine(
+      $"    global::System.Func<{tinType}, global::System.Threading.Tasks.Task> transform,"
+    );
     sb.Append($"    {inputsParam}");
     sb.AppendLine(advanced ? "," : ")");
-    if (advanced) sb.AppendLine("    string? codeVersion)");
+    if (advanced)
+      sb.AppendLine("    string? codeVersion)");
     sb.AppendLine("  {");
-    EmitSinkBody(sb, m, tinType,
+    EmitSinkBody(
+      sb,
+      m,
+      tinType,
       codeVersionExpr: CodeVersionExpr(advanced),
       transformInvocation: "global::Flowthru.Prelude.FlowIO.LiftAsync<global::Flowthru.Prelude.FlowUnit>(async _ => { await transform(input).ConfigureAwait(false); return global::Flowthru.Prelude.FlowUnit.Default; }, \"step:\" + label)"
     );
@@ -554,15 +643,22 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     sb.AppendLine();
 
     // Async + CT: Func<TIn, CancellationToken, Task>.
-    if (advanced) sb.AppendLine($"  {HiddenAttribute}");
+    if (advanced)
+      sb.AppendLine($"  {HiddenAttribute}");
     sb.AppendLine($"  public FlowBuilder AddStep<{tinTypeParams}>(");
     sb.AppendLine("    string label,");
-    sb.AppendLine($"    global::System.Func<{tinType}, global::System.Threading.CancellationToken, global::System.Threading.Tasks.Task> transform,");
+    sb.AppendLine(
+      $"    global::System.Func<{tinType}, global::System.Threading.CancellationToken, global::System.Threading.Tasks.Task> transform,"
+    );
     sb.Append($"    {inputsParam}");
     sb.AppendLine(advanced ? "," : ")");
-    if (advanced) sb.AppendLine("    string? codeVersion)");
+    if (advanced)
+      sb.AppendLine("    string? codeVersion)");
     sb.AppendLine("  {");
-    EmitSinkBody(sb, m, tinType,
+    EmitSinkBody(
+      sb,
+      m,
+      tinType,
       codeVersionExpr: CodeVersionExpr(advanced),
       transformInvocation: "global::Flowthru.Prelude.FlowIO.LiftAsync<global::Flowthru.Prelude.FlowUnit>(async ct => { await transform(input, ct).ConfigureAwait(false); return global::Flowthru.Prelude.FlowUnit.Default; }, \"step:\" + label)"
     );
@@ -583,9 +679,15 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
   )
   {
     EmitTransformNullGuard(sb);
-    sb.AppendLine("    global::System.Func<global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> loadInputs = () => global::Flowthru.Prelude.FlowIO.Pure(global::Flowthru.Prelude.FlowUnit.Default);");
-    sb.AppendLine("    global::System.Func<global::Flowthru.Prelude.FlowUnit, global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> saveOutputs = _ => global::Flowthru.Prelude.FlowIO.Pure(global::Flowthru.Prelude.FlowUnit.Default);");
-    sb.AppendLine("    return Add(new global::Flowthru.Step.Step<global::Flowthru.Prelude.FlowUnit, global::Flowthru.Prelude.FlowUnit>(");
+    sb.AppendLine(
+      "    global::System.Func<global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> loadInputs = () => global::Flowthru.Prelude.FlowIO.Pure(global::Flowthru.Prelude.FlowUnit.Default);"
+    );
+    sb.AppendLine(
+      "    global::System.Func<global::Flowthru.Prelude.FlowUnit, global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> saveOutputs = _ => global::Flowthru.Prelude.FlowIO.Pure(global::Flowthru.Prelude.FlowUnit.Default);"
+    );
+    sb.AppendLine(
+      "    return Add(new global::Flowthru.Step.Step<global::Flowthru.Prelude.FlowUnit, global::Flowthru.Prelude.FlowUnit>("
+    );
     sb.AppendLine("      label,");
     sb.AppendLine($"      input => {transformInvocation},");
     sb.AppendLine("      global::System.Array.Empty<global::Flowthru.Data.Catalog.IItem>(),");
@@ -595,7 +697,9 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     // emitting `flowLabel: this.Label` here would duplicate that responsibility.
     sb.AppendLine("      saveOutputs,");
     sb.AppendLine($"      codeVersion: {codeVersionExpr},");
-    sb.AppendLine("      serviceDependencies: global::Flowthru.Step.StepMetadataResolver.ResolveServicesFromDelegate(transform)));");
+    sb.AppendLine(
+      "      serviceDependencies: global::Flowthru.Step.StepMetadataResolver.ResolveServicesFromDelegate(transform)));"
+    );
   }
 
   /// <summary>
@@ -612,12 +716,18 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
   {
     EmitTransformNullGuard(sb);
     EmitOutputDestructuring(sb, n);
-    sb.AppendLine("    global::System.Func<global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> loadInputs = () => global::Flowthru.Prelude.FlowIO.Pure(global::Flowthru.Prelude.FlowUnit.Default);");
-    sb.AppendLine($"    global::System.Func<{toutType}, global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> saveOutputs = output =>");
+    sb.AppendLine(
+      "    global::System.Func<global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> loadInputs = () => global::Flowthru.Prelude.FlowIO.Pure(global::Flowthru.Prelude.FlowUnit.Default);"
+    );
+    sb.AppendLine(
+      $"    global::System.Func<{toutType}, global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> saveOutputs = output =>"
+    );
     EmitSaveOutputs(sb, n);
 
     var outputsArray = string.Join(", ", Enumerable.Range(1, n).Select(i => $"o{i}"));
-    sb.AppendLine($"    return Add(new global::Flowthru.Step.Step<global::Flowthru.Prelude.FlowUnit, {toutType}>(");
+    sb.AppendLine(
+      $"    return Add(new global::Flowthru.Step.Step<global::Flowthru.Prelude.FlowUnit, {toutType}>("
+    );
     sb.AppendLine("      label,");
     sb.AppendLine($"      input => {transformInvocation},");
     sb.AppendLine("      global::System.Array.Empty<global::Flowthru.Data.Catalog.IItem>(),");
@@ -627,7 +737,9 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     // emitting `flowLabel: this.Label` here would duplicate that responsibility.
     sb.AppendLine("      saveOutputs,");
     sb.AppendLine($"      codeVersion: {codeVersionExpr},");
-    sb.AppendLine("      serviceDependencies: global::Flowthru.Step.StepMetadataResolver.ResolveServicesFromDelegate(transform)));");
+    sb.AppendLine(
+      "      serviceDependencies: global::Flowthru.Step.StepMetadataResolver.ResolveServicesFromDelegate(transform)));"
+    );
   }
 
   /// <summary>
@@ -644,7 +756,9 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
   {
     EmitTransformNullGuard(sb);
     EmitInputDestructuring(sb, m);
-    sb.AppendLine($"    global::System.Func<global::Flowthru.Prelude.FlowIO<{tinType}>> loadInputs = () =>");
+    sb.AppendLine(
+      $"    global::System.Func<global::Flowthru.Prelude.FlowIO<{tinType}>> loadInputs = () =>"
+    );
     if (m == 1)
     {
       sb.AppendLine("      global::Flowthru.Step.StepInputs.Load(i1);");
@@ -652,16 +766,22 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     else
     {
       sb.Append("      ");
-      for (var i = 1; i <= m; i++) sb.Append($"global::Flowthru.Step.StepInputs.Load(i{i}).Bind(v{i} =>\n      ");
+      for (var i = 1; i <= m; i++)
+        sb.Append($"global::Flowthru.Step.StepInputs.Load(i{i}).Bind(v{i} =>\n      ");
       var values = string.Join(", ", Enumerable.Range(1, m).Select(i => $"v{i}"));
       sb.Append($"global::Flowthru.Prelude.FlowIO.Pure<{tinType}>(({values}))");
-      for (var i = 1; i <= m; i++) sb.Append(")");
+      for (var i = 1; i <= m; i++)
+        sb.Append(")");
       sb.AppendLine(";");
     }
 
-    sb.AppendLine("    global::System.Func<global::Flowthru.Prelude.FlowUnit, global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> saveOutputs = _ => global::Flowthru.Prelude.FlowIO.Pure(global::Flowthru.Prelude.FlowUnit.Default);");
+    sb.AppendLine(
+      "    global::System.Func<global::Flowthru.Prelude.FlowUnit, global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> saveOutputs = _ => global::Flowthru.Prelude.FlowIO.Pure(global::Flowthru.Prelude.FlowUnit.Default);"
+    );
     var inputsArray = string.Join(", ", Enumerable.Range(1, m).Select(i => $"i{i}"));
-    sb.AppendLine($"    return Add(new global::Flowthru.Step.Step<{tinType}, global::Flowthru.Prelude.FlowUnit>(");
+    sb.AppendLine(
+      $"    return Add(new global::Flowthru.Step.Step<{tinType}, global::Flowthru.Prelude.FlowUnit>("
+    );
     sb.AppendLine("      label,");
     sb.AppendLine($"      input => {transformInvocation},");
     sb.AppendLine($"      new global::Flowthru.Data.Catalog.IItem[] {{ {inputsArray} }},");
@@ -671,6 +791,8 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     // emitting `flowLabel: this.Label` here would duplicate that responsibility.
     sb.AppendLine("      saveOutputs,");
     sb.AppendLine($"      codeVersion: {codeVersionExpr},");
-    sb.AppendLine("      serviceDependencies: global::Flowthru.Step.StepMetadataResolver.ResolveServicesFromDelegate(transform)));");
+    sb.AppendLine(
+      "      serviceDependencies: global::Flowthru.Step.StepMetadataResolver.ResolveServicesFromDelegate(transform)));"
+    );
   }
 }

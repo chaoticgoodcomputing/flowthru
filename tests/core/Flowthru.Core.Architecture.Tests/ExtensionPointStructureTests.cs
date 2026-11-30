@@ -56,16 +56,28 @@ public class ExtensionPointStructureTests
   )
   {
     var caseType = umbrella.GetNestedType(caseTypeName);
-    Assert.That(caseType, Is.Not.Null,
-      $"{umbrella.Name} should declare a nested case named '{caseTypeName}' as the extension variant.");
-    Assert.That(caseType!.IsSealed, Is.True,
-      $"{umbrella.Name}.{caseTypeName} should be a sealed record (closed-sum case shape).");
+    Assert.That(
+      caseType,
+      Is.Not.Null,
+      $"{umbrella.Name} should declare a nested case named '{caseTypeName}' as the extension variant."
+    );
+    Assert.That(
+      caseType!.IsSealed,
+      Is.True,
+      $"{umbrella.Name}.{caseTypeName} should be a sealed record (closed-sum case shape)."
+    );
 
     var ctor = caseType.GetConstructors().FirstOrDefault(c => c.GetParameters().Length == 1);
-    Assert.That(ctor, Is.Not.Null,
-      $"{umbrella.Name}.{caseTypeName} should take exactly one ctor parameter (the extension payload).");
+    Assert.That(
+      ctor,
+      Is.Not.Null,
+      $"{umbrella.Name}.{caseTypeName} should take exactly one ctor parameter (the extension payload)."
+    );
     var paramType = ctor!.GetParameters()[0].ParameterType;
-    Assert.That(paramType, Is.EqualTo(expectedPayloadInterface),
-      $"{umbrella.Name}.{caseTypeName} ctor parameter must be of type {expectedPayloadInterface.Name}.");
+    Assert.That(
+      paramType,
+      Is.EqualTo(expectedPayloadInterface),
+      $"{umbrella.Name}.{caseTypeName} ctor parameter must be of type {expectedPayloadInterface.Name}."
+    );
   }
 }

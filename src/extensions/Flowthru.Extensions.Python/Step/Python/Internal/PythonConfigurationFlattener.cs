@@ -82,6 +82,8 @@ internal sealed class PythonConfigurationFlattener : IPythonConfigurationFlatten
     }
   }
 
-  private static readonly IReadOnlyDictionary<string, string> _emptyEnv =
-    new Dictionary<string, string>(StringComparer.Ordinal);
+  private static readonly IReadOnlyDictionary<string, string> _emptyEnv = new Dictionary<
+    string,
+    string
+  >(StringComparer.Ordinal);
 }

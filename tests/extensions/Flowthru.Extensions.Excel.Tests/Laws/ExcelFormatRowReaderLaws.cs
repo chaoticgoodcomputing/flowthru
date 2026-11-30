@@ -22,12 +22,28 @@ public class ExcelFormatRowReaderLaws_ProductRow : IFormatRowReaderLaws<ProductR
   protected override IFormatRowReader<ProductRow> CreateReader() =>
     new ExcelFormatSerializer<ProductRow>(SheetName);
 
-  protected override IEnumerable<ProductRow> ExpectedRows => new[]
-  {
-    new ProductRow { Id = 1, Name = "Widget", Price = 9.99 },
-    new ProductRow { Id = 2, Name = "Gadget", Price = 19.99 },
-    new ProductRow { Id = 3, Name = "Gizmo", Price = 29.99 },
-  };
+  protected override IEnumerable<ProductRow> ExpectedRows =>
+    new[]
+    {
+      new ProductRow
+      {
+        Id = 1,
+        Name = "Widget",
+        Price = 9.99,
+      },
+      new ProductRow
+      {
+        Id = 2,
+        Name = "Gadget",
+        Price = 19.99,
+      },
+      new ProductRow
+      {
+        Id = 3,
+        Name = "Gizmo",
+        Price = 29.99,
+      },
+    };
 
   protected override Stream CreateFixtureStream()
   {
@@ -71,11 +87,12 @@ public class ExcelFormatRowReaderLaws_CheckStatusRow : IFormatRowReaderLaws<Chec
   protected override IFormatRowReader<CheckStatusRow> CreateReader() =>
     new ExcelFormatSerializer<CheckStatusRow>(SheetName);
 
-  protected override IEnumerable<CheckStatusRow> ExpectedRows => new[]
-  {
-    new CheckStatusRow { Id = Id1, Status = CheckStatus.Complete },
-    new CheckStatusRow { Id = Id2, Status = CheckStatus.Incomplete },
-  };
+  protected override IEnumerable<CheckStatusRow> ExpectedRows =>
+    new[]
+    {
+      new CheckStatusRow { Id = Id1, Status = CheckStatus.Complete },
+      new CheckStatusRow { Id = Id2, Status = CheckStatus.Incomplete },
+    };
 
   protected override Stream CreateFixtureStream()
   {

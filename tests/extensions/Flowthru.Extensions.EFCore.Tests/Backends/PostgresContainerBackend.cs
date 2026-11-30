@@ -46,9 +46,7 @@ public sealed class PostgresContainerBackend : IEphemeralResourceBackend<Backend
 
   public async Task InitializeAsync()
   {
-    var c = new PostgreSqlBuilder()
-      .WithImage("postgres:16-alpine")
-      .Build();
+    var c = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
     await c.StartAsync();
     _container = c;
   }
@@ -69,16 +67,19 @@ public sealed class PostgresContainerBackend : IEphemeralResourceBackend<Backend
     _schemasToDrop.Add(schema);
 
     var factory = BuildFactory(_container);
-    var inner = factory.EphemeralSchema(schema, opts =>
-    {
-      opts.PreserveOnFailure = preserveOnFailure;
-      // The laws verify schema acquire/release lifecycle, not table
-      // contents. Replace the model DDL with a no-op so the model's
-      // tables don't pollute the connection's default schema across
-      // calls. Empty string would crash Npgsql's ExecuteNonQuery; a
-      // SELECT keeps the round trip valid.
-      opts.DdlFilter = _ => "SELECT 1;";
-    });
+    var inner = factory.EphemeralSchema(
+      schema,
+      opts =>
+      {
+        opts.PreserveOnFailure = preserveOnFailure;
+        // The laws verify schema acquire/release lifecycle, not table
+        // contents. Replace the model DDL with a no-op so the model's
+        // tables don't pollute the connection's default schema across
+        // calls. Empty string would crash Npgsql's ExecuteNonQuery; a
+        // SELECT keeps the round trip valid.
+        opts.DdlFilter = _ => "SELECT 1;";
+      }
+    );
 
     return FlowResource.Make<BackendScope<DbScope>>(
       acquire: inner.Acquire.Map(scope => new BackendScope<DbScope>(scope, schema)),
@@ -89,13 +90,15 @@ public sealed class PostgresContainerBackend : IEphemeralResourceBackend<Backend
   public async Task<bool> ResourceExists()
   {
     var schema = _lastSchema;
-    if (schema is null || _container is null) return false;
+    if (schema is null || _container is null)
+      return false;
     return await SchemaExistsAsync(_container, schema);
   }
 
   public async Task SeedLeftoverState()
   {
-    if (_container is null) return;
+    if (_container is null)
+      return;
     var schema = GenerateFreshSchemaName();
     await using (var conn = new Npgsql.NpgsqlConnection(_container.GetConnectionString()))
     {
@@ -111,7 +114,8 @@ public sealed class PostgresContainerBackend : IEphemeralResourceBackend<Backend
 
   public async Task<IPeerStateProbe?> CreatePeerState()
   {
-    if (_container is null) return null;
+    if (_container is null)
+      return null;
     var peerSchema = GenerateFreshSchemaName("peer");
     await using (var conn = new Npgsql.NpgsqlConnection(_container.GetConnectionString()))
     {
@@ -137,7 +141,9 @@ public sealed class PostgresContainerBackend : IEphemeralResourceBackend<Backend
           cmd.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE;";
           await cmd.ExecuteNonQueryAsync();
         }
-        catch { /* best effort */ }
+        catch
+        { /* best effort */
+        }
       }
       await _container.DisposeAsync();
       _container = null;
@@ -197,7 +203,9 @@ public sealed class PostgresContainerBackend : IEphemeralResourceBackend<Backend
         cmd.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE;";
         await cmd.ExecuteNonQueryAsync();
       }
-      catch { /* best effort */ }
+      catch
+      { /* best effort */
+      }
     }
   }
 }

@@ -31,7 +31,9 @@ public class DuckDbS3ConflictKeyTests
   public void SetUp()
   {
     _root = SysIO.Path.Combine(
-      SysIO.Path.GetTempPath(), $"flowthru-duckdb-s3keys-{Guid.NewGuid():N}");
+      SysIO.Path.GetTempPath(),
+      $"flowthru-duckdb-s3keys-{Guid.NewGuid():N}"
+    );
     SysIO.Directory.CreateDirectory(_root);
   }
 
@@ -40,8 +42,13 @@ public class DuckDbS3ConflictKeyTests
   {
     if (SysIO.Directory.Exists(_root))
     {
-      try { SysIO.Directory.Delete(_root, recursive: true); }
-      catch { /* best effort */ }
+      try
+      {
+        SysIO.Directory.Delete(_root, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -59,20 +66,29 @@ public class DuckDbS3ConflictKeyTests
       engine: new NullEngine()
     );
 
-    var keys = ConflictKeys.Of(step)
+    var keys = ConflictKeys
+      .Of(step)
       .Select(pair => ConflictKeys.KeyFor(pair.Dep, pair.Op))
       .ToList();
 
     Assert.Multiple(() =>
     {
-      Assert.That(keys, Does.Contain("Read:s3:read"),
-        "The S3-backed input must surface the medium's s3:read cap under the Read op.");
-      Assert.That(keys, Does.Contain("Write:s3:read"),
-        "The S3-backed output surfaces the same dependency under the Write op — a "
-        + "distinct key, so bounding reads never serializes writes.");
       Assert.That(
-        keys, Does.Contain($"Use:{typeof(IDuckDbEngine).FullName}"),
-        "The engine's own service dependency must survive alongside the inherited keys.");
+        keys,
+        Does.Contain("Read:s3:read"),
+        "The S3-backed input must surface the medium's s3:read cap under the Read op."
+      );
+      Assert.That(
+        keys,
+        Does.Contain("Write:s3:read"),
+        "The S3-backed output surfaces the same dependency under the Write op — a "
+          + "distinct key, so bounding reads never serializes writes."
+      );
+      Assert.That(
+        keys,
+        Does.Contain($"Use:{typeof(IDuckDbEngine).FullName}"),
+        "The engine's own service dependency must survive alongside the inherited keys."
+      );
     });
   }
 
@@ -83,7 +99,9 @@ public class DuckDbS3ConflictKeyTests
     // dependency, so the scheduler's default behaviour is unchanged.
     var input = S3Item("s3_events", "in/events.parquet", readCapacity: int.MaxValue);
     var output = ItemFactory.Enumerable.Parquet<EventRow>(
-      "sorted", SysIO.Path.Combine(_root, "sorted.parquet"));
+      "sorted",
+      SysIO.Path.Combine(_root, "sorted.parquet")
+    );
 
     var step = new DuckDbTransformStep<EventRow>(
       label: "sort_uncapped",
@@ -93,7 +111,8 @@ public class DuckDbS3ConflictKeyTests
       engine: new NullEngine()
     );
 
-    var keys = ConflictKeys.Of(step)
+    var keys = ConflictKeys
+      .Of(step)
       .Select(pair => ConflictKeys.KeyFor(pair.Dep, pair.Op))
       .ToList();
 
@@ -111,8 +130,7 @@ public class DuckDbS3ConflictKeyTests
     new Item<IEnumerable<EventRow>>(
       label,
       new ComposedStorageAdapter<IEnumerable<EventRow>, EventRow>(
-        new S3StorageMedium(
-          new LocalFileS3Gateway(_root), "test-bucket", key, readCapacity),
+        new S3StorageMedium(new LocalFileS3Gateway(_root), "test-bucket", key, readCapacity),
         new ParquetFormatSerializer<EventRow>(),
         new EnumerableContainerAdapter<EventRow>()
       )

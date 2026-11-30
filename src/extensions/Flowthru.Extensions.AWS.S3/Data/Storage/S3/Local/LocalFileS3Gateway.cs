@@ -56,7 +56,10 @@ public sealed class LocalFileS3Gateway : IS3Gateway
   {
     if (string.IsNullOrWhiteSpace(rootDirectory))
     {
-      throw new ArgumentException("Root directory cannot be null or whitespace.", nameof(rootDirectory));
+      throw new ArgumentException(
+        "Root directory cannot be null or whitespace.",
+        nameof(rootDirectory)
+      );
     }
     _root = Path.GetFullPath(rootDirectory);
   }
@@ -77,15 +80,21 @@ public sealed class LocalFileS3Gateway : IS3Gateway
       throw new FileNotFoundException($"No object at s3://{bucket}/{key}.", path);
     }
     var file = new FileStream(
-      path, FileMode.Open, FileAccess.Read, FileShare.Read,
-      bufferSize: 4096, useAsync: true);
+      path,
+      FileMode.Open,
+      FileAccess.Read,
+      FileShare.Read,
+      bufferSize: 4096,
+      useAsync: true
+    );
     return Task.FromResult<Stream>(new ForwardOnlyStream(file));
   }
 
   /// <inheritdoc/>
   public async Task PutObject(string bucket, string key, Stream content, CancellationToken ct)
   {
-    if (content is null) throw new ArgumentNullException(nameof(content));
+    if (content is null)
+      throw new ArgumentNullException(nameof(content));
     var path = ResolvePath(bucket, key);
 
     var directory = Path.GetDirectoryName(path);
@@ -98,9 +107,16 @@ public sealed class LocalFileS3Gateway : IS3Gateway
     var tempPath = $"{path}.tmp.{Guid.NewGuid():N}";
     try
     {
-      await using (var fileStream = new FileStream(
-        tempPath, FileMode.Create, FileAccess.Write, FileShare.None,
-        bufferSize: 4096, useAsync: true))
+      await using (
+        var fileStream = new FileStream(
+          tempPath,
+          FileMode.Create,
+          FileAccess.Write,
+          FileShare.None,
+          bufferSize: 4096,
+          useAsync: true
+        )
+      )
       {
         await content.CopyToAsync(fileStream, ct).ConfigureAwait(false);
         await fileStream.FlushAsync(ct).ConfigureAwait(false);
@@ -111,7 +127,13 @@ public sealed class LocalFileS3Gateway : IS3Gateway
     {
       if (File.Exists(tempPath))
       {
-        try { File.Delete(tempPath); } catch { /* cleanup is non-fatal */ }
+        try
+        {
+          File.Delete(tempPath);
+        }
+        catch
+        { /* cleanup is non-fatal */
+        }
       }
       throw;
     }
@@ -140,11 +162,17 @@ public sealed class LocalFileS3Gateway : IS3Gateway
   public async Task<string?> GetETag(string bucket, string key, CancellationToken ct)
   {
     var path = ResolvePath(bucket, key);
-    if (!File.Exists(path)) return null;
+    if (!File.Exists(path))
+      return null;
 
     await using var stream = new FileStream(
-      path, FileMode.Open, FileAccess.Read, FileShare.Read,
-      bufferSize: 4096, useAsync: true);
+      path,
+      FileMode.Open,
+      FileAccess.Read,
+      FileShare.Read,
+      bufferSize: 4096,
+      useAsync: true
+    );
     var hash = await SHA256.HashDataAsync(stream, ct).ConfigureAwait(false);
     return Convert.ToHexString(hash).ToLowerInvariant();
   }
@@ -183,7 +211,9 @@ public sealed class LocalFileS3Gateway : IS3Gateway
     if (!combined.StartsWith(rootWithSep, StringComparison.Ordinal))
     {
       throw new ArgumentException(
-        $"Key '{key}' on bucket '{bucket}' resolves outside the gateway root.", nameof(key));
+        $"Key '{key}' on bucket '{bucket}' resolves outside the gateway root.",
+        nameof(key)
+      );
     }
     return combined;
   }
@@ -200,7 +230,8 @@ public sealed class LocalFileS3Gateway : IS3Gateway
     public override bool CanRead => inner.CanRead;
     public override bool CanSeek => false;
     public override bool CanWrite => false;
-    public override long Length => throw new NotSupportedException("S3 object reads are forward-only.");
+    public override long Length =>
+      throw new NotSupportedException("S3 object reads are forward-only.");
     public override long Position
     {
       get => throw new NotSupportedException("S3 object reads are forward-only.");
@@ -210,8 +241,12 @@ public sealed class LocalFileS3Gateway : IS3Gateway
     public override int Read(byte[] buffer, int offset, int count) =>
       inner.Read(buffer, offset, count);
 
-    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) =>
-      inner.ReadAsync(buffer, offset, count, ct);
+    public override Task<int> ReadAsync(
+      byte[] buffer,
+      int offset,
+      int count,
+      CancellationToken ct
+    ) => inner.ReadAsync(buffer, offset, count, ct);
 
     public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) =>
       inner.ReadAsync(buffer, ct);

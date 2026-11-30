@@ -29,8 +29,11 @@ public class ConfigureExecutionTests
     var services = new ServiceCollection();
     services.AddFlowthru(_ => { });
 
-    Assert.That(ResolveDefaults(services).Parallelism, Is.EqualTo(1),
-      "Absent ConfigureExecution, the host default must stay sequential (Parallelism = 1).");
+    Assert.That(
+      ResolveDefaults(services).Parallelism,
+      Is.EqualTo(1),
+      "Absent ConfigureExecution, the host default must stay sequential (Parallelism = 1)."
+    );
   }
 
   [Test]
@@ -39,8 +42,11 @@ public class ConfigureExecutionTests
     var services = new ServiceCollection();
     services.AddFlowthru(b => b.ConfigureExecution(o => o.Parallelism = 4));
 
-    Assert.That(ResolveDefaults(services).Parallelism, Is.EqualTo(4),
-      "ConfigureExecution must surface through IOptions<ExecutionDefaults>.");
+    Assert.That(
+      ResolveDefaults(services).Parallelism,
+      Is.EqualTo(4),
+      "ConfigureExecution must surface through IOptions<ExecutionDefaults>."
+    );
   }
 
   [Test]
@@ -55,8 +61,11 @@ public class ConfigureExecutionTests
       b.ConfigureExecution(o => o.Parallelism = 8);
     });
 
-    Assert.That(ResolveDefaults(services).Parallelism, Is.EqualTo(8),
-      "The most-recent ConfigureExecution assignment must win.");
+    Assert.That(
+      ResolveDefaults(services).Parallelism,
+      Is.EqualTo(8),
+      "The most-recent ConfigureExecution assignment must win."
+    );
   }
 
   [Test]
@@ -70,7 +79,8 @@ public class ConfigureExecutionTests
     using var sp = services.BuildServiceProvider();
     Assert.Throws<OptionsValidationException>(
       () => _ = sp.GetRequiredService<IOptions<ExecutionDefaults>>().Value,
-      "Parallelism < 1 must fail validation rather than be silently corrected.");
+      "Parallelism < 1 must fail validation rather than be silently corrected."
+    );
   }
 
   [Test]
@@ -78,6 +88,7 @@ public class ConfigureExecutionTests
   {
     var services = new ServiceCollection();
     Assert.Throws<ArgumentNullException>(
-      () => services.AddFlowthru(b => b.ConfigureExecution(null!)));
+      () => services.AddFlowthru(b => b.ConfigureExecution(null!))
+    );
   }
 }

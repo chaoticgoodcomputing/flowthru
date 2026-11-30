@@ -62,8 +62,10 @@ public class ParquetOverS3ConcurrencyTests
   [OneTimeSetUp]
   public async Task SeedEndpoint()
   {
-    Assume.That(TestCapabilities.AwsS3.IsAvailable(),
-      $"[{TestCapabilities.AwsS3.Name}] {TestCapabilities.AwsS3.MissingMessage}");
+    Assume.That(
+      TestCapabilities.AwsS3.IsAvailable(),
+      $"[{TestCapabilities.AwsS3.Name}] {TestCapabilities.AwsS3.MissingMessage}"
+    );
 
     _bucket = Environment.GetEnvironmentVariable("FLOWTHRU_S3_TEST_BUCKET")!;
     _serviceUrl = Environment.GetEnvironmentVariable("FLOWTHRU_S3_TEST_SERVICE_URL");
@@ -73,26 +75,34 @@ public class ParquetOverS3ConcurrencyTests
     _codec = Enum.Parse<CompressionMethod>(Env("FLOWTHRU_REPRO_CODEC", "Snappy"), ignoreCase: true);
 
     using var admin = new AmazonS3Client(BuildConfig());
-    try { await admin.PutBucketAsync(_bucket); }
-    catch (AmazonS3Exception) { /* already exists (or a real AWS bucket) */ }
+    try
+    {
+      await admin.PutBucketAsync(_bucket);
+    }
+    catch (AmazonS3Exception)
+    { /* already exists (or a real AWS bucket) */
+    }
 
     var bytes = await BuildParquetBytes(_rows, _codec);
     foreach (var i in Enumerable.Range(0, _objects))
     {
       using var body = new MemoryStream(bytes, writable: false);
-      await admin.PutObjectAsync(new PutObjectRequest
-      {
-        BucketName = _bucket,
-        Key = ObjectKey(i),
-        InputStream = body,
-        AutoCloseStream = false,
-      });
+      await admin.PutObjectAsync(
+        new PutObjectRequest
+        {
+          BucketName = _bucket,
+          Key = ObjectKey(i),
+          InputStream = body,
+          AutoCloseStream = false,
+        }
+      );
     }
 
     TestContext.Out.WriteLine(
       $"[s3-concurrency] seeded {_objects} objects x {_rows} rows, codec={_codec}, "
-      + $"{bytes.Length:N0} bytes/object into '{_bucket}'"
-      + (_serviceUrl is null ? " (AWS)" : $" ({_serviceUrl})"));
+        + $"{bytes.Length:N0} bytes/object into '{_bucket}'"
+        + (_serviceUrl is null ? " (AWS)" : $" ({_serviceUrl})")
+    );
   }
 
   [Test]
@@ -102,19 +112,30 @@ public class ParquetOverS3ConcurrencyTests
     services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
     // The real production wiring: gateway from S3Options, credentials via the AWS
     // chain — the path a deployed flow takes, not a hand-built client.
-    services.AddFlowthru(b => b.UseS3(s3 =>
-    {
-      if (!string.IsNullOrWhiteSpace(_serviceUrl)) { s3.ServiceUrl = _serviceUrl; s3.ForcePathStyle = true; }
-      if (!string.IsNullOrWhiteSpace(_region)) s3.Region = _region;
-    }));
+    services.AddFlowthru(b =>
+      b.UseS3(s3 =>
+      {
+        if (!string.IsNullOrWhiteSpace(_serviceUrl))
+        {
+          s3.ServiceUrl = _serviceUrl;
+          s3.ForcePathStyle = true;
+        }
+        if (!string.IsNullOrWhiteSpace(_region))
+          s3.Region = _region;
+      })
+    );
     using var sp = services.BuildServiceProvider();
     var resolver = sp.GetRequiredService<IStorageMediumResolver>();
 
-    var items = Enumerable.Range(0, _objects)
-      .Select(i => ItemFactory.Enumerable.Parquet<PqRow>(
-        label: $"obj{i}",
-        filePath: $"s3://{_bucket}/{ObjectKey(i)}",
-        resolver: resolver))
+    var items = Enumerable
+      .Range(0, _objects)
+      .Select(i =>
+        ItemFactory.Enumerable.Parquet<PqRow>(
+          label: $"obj{i}",
+          filePath: $"s3://{_bucket}/{ObjectKey(i)}",
+          resolver: resolver
+        )
+      )
       .ToList();
 
     var maxPar = int.Parse(Env("FLOWTHRU_REPRO_MAXPAR", _objects.ToString()));
@@ -148,15 +169,23 @@ public class ParquetOverS3ConcurrencyTests
     var wrongCount = results.Where(r => r.Error is null && r.Count != _rows).ToList();
     TestContext.Out.WriteLine(
       $"[s3-concurrency] maxPar={maxPar} ok={results.Count(r => r.Error is null && r.Count == _rows)}/{_objects} "
-      + $"failed={failures.Count} wrongCount={wrongCount.Count}");
+        + $"failed={failures.Count} wrongCount={wrongCount.Count}"
+    );
     foreach (var f in failures.Take(5))
     {
       TestContext.Out.WriteLine($"[s3-concurrency]   FAIL {f.Label}: {f.Error}");
     }
 
-    Assert.That(failures, Is.Empty,
-      $"Concurrent S3 Parquet loads produced {failures.Count} integrity/decode/OOM failures (issue #111).");
-    Assert.That(wrongCount, Is.Empty, "Some loads returned the wrong row count (silent corruption).");
+    Assert.That(
+      failures,
+      Is.Empty,
+      $"Concurrent S3 Parquet loads produced {failures.Count} integrity/decode/OOM failures (issue #111)."
+    );
+    Assert.That(
+      wrongCount,
+      Is.Empty,
+      "Some loads returned the wrong row count (silent corruption)."
+    );
   }
 
   private AmazonS3Config BuildConfig()
@@ -175,7 +204,8 @@ public class ParquetOverS3ConcurrencyTests
   private static async Task<byte[]> BuildParquetBytes(int rows, CompressionMethod codec)
   {
     var serializer = new ParquetFormatSerializer<PqRow>(
-      new ParquetItemOptions<PqRow> { CompressionMethod = codec });
+      new ParquetItemOptions<PqRow> { CompressionMethod = codec }
+    );
     using var ms = new MemoryStream();
     await serializer.SerializeRows(ms, Generate(rows));
     return ms.ToArray();
@@ -196,7 +226,8 @@ public class ParquetOverS3ConcurrencyTests
         Flags = i % 7,
         Payload = new string((char)('a' + (i % 26)), 64),
       };
-      if ((i & 4095) == 0) await Task.Yield();
+      if ((i & 4095) == 0)
+        await Task.Yield();
     }
   }
 }

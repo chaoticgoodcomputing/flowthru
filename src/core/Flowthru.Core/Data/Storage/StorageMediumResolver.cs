@@ -39,7 +39,8 @@ public sealed class StorageMediumResolver : IStorageMediumResolver
 
   public StorageMediumResolver(IEnumerable<IStorageMediumProvider> providers)
   {
-    if (providers is null) throw new ArgumentNullException(nameof(providers));
+    if (providers is null)
+      throw new ArgumentNullException(nameof(providers));
     _providers = providers.ToList();
   }
 
@@ -89,34 +90,33 @@ public sealed class StorageMediumResolver : IStorageMediumResolver
   {
     if (string.IsNullOrWhiteSpace(pathOrUri))
     {
-      throw new ArgumentException(
-        "Path or URI must be a non-empty string.", nameof(pathOrUri)
-      );
+      throw new ArgumentException("Path or URI must be a non-empty string.", nameof(pathOrUri));
     }
 
     // Try to parse as an absolute URI. Bare paths (relative or
     // platform-rooted like /foo or C:\foo) fall through to file
     // medium without going through the provider list.
-    if (Uri.TryCreate(pathOrUri, UriKind.Absolute, out var uri)
-        && !string.IsNullOrEmpty(uri.Scheme)
-        && !uri.IsFile)
+    if (
+      Uri.TryCreate(pathOrUri, UriKind.Absolute, out var uri)
+      && !string.IsNullOrEmpty(uri.Scheme)
+      && !uri.IsFile
+    )
     {
       foreach (var provider in _providers)
       {
-        if (provider.CanHandle(uri)) return provider.Create(uri);
+        if (provider.CanHandle(uri))
+          return provider.Create(uri);
       }
 
       throw new InvalidOperationException(
         $"No IStorageMediumProvider is registered for URI scheme '{uri.Scheme}://'. "
-        + $"Either register the corresponding extension (e.g. builder.UseHttp() for "
-        + $"http/https) or pass a bare file path. Got: '{pathOrUri}'."
+          + $"Either register the corresponding extension (e.g. builder.UseHttp() for "
+          + $"http/https) or pass a bare file path. Got: '{pathOrUri}'."
       );
     }
 
     // Bare path or file:// — resolve via the built-in file provider.
-    return uri is { IsFile: true }
-      ? _fileProvider.Create(uri)
-      : new FileStorageMedium(pathOrUri);
+    return uri is { IsFile: true } ? _fileProvider.Create(uri) : new FileStorageMedium(pathOrUri);
   }
 
   private sealed class AmbientScope : IDisposable
@@ -131,7 +131,8 @@ public sealed class StorageMediumResolver : IStorageMediumResolver
 
     public void Dispose()
     {
-      if (_disposed) return;
+      if (_disposed)
+        return;
       _disposed = true;
       _ambient.Value = _previous;
     }

@@ -16,12 +16,15 @@ public sealed class LocalSheetsStoreBehaviorTests
   private const string SpreadsheetId = "sheet-1";
   private const string TableName = "RawData";
 
-  private static TableSchema Schema() => new(new[]
-  {
-    new TableColumn("Name", ColumnType.Text),
-    new TableColumn("Amount", ColumnType.Number),
-    new TableColumn("Active", ColumnType.Bool),
-  });
+  private static TableSchema Schema() =>
+    new(
+      new[]
+      {
+        new TableColumn("Name", ColumnType.Text),
+        new TableColumn("Amount", ColumnType.Number),
+        new TableColumn("Active", ColumnType.Bool),
+      }
+    );
 
   private static IReadOnlyList<FieldValue> Row(string name, double amount, bool active) =>
     new[] { FieldValue.Text(name), FieldValue.Number(amount), FieldValue.Bool(active) };
@@ -39,11 +42,10 @@ public sealed class LocalSheetsStoreBehaviorTests
     Assert.That(created.Range.EndRowIndex, Is.EqualTo(1));
     Assert.That(created.Range.EndColumnIndex, Is.EqualTo(3));
 
-    var data = new TableData(created.Schema, new[]
-    {
-      Row("alice", 1.5, true),
-      Row("bob", 2.0, false),
-    });
+    var data = new TableData(
+      created.Schema,
+      new[] { Row("alice", 1.5, true), Row("bob", 2.0, false) }
+    );
     await gateway.ReplaceRows(SpreadsheetId, created, data, default);
 
     var resolved = await gateway.ResolveTable(SpreadsheetId, TableName, default);
@@ -66,10 +68,18 @@ public sealed class LocalSheetsStoreBehaviorTests
     var created = await gateway.AddTable(SpreadsheetId, TableName, Schema(), default);
 
     await gateway.ReplaceRows(
-      SpreadsheetId, created, new TableData(created.Schema, new[] { Row("a", 1, true) }), default);
+      SpreadsheetId,
+      created,
+      new TableData(created.Schema, new[] { Row("a", 1, true) }),
+      default
+    );
     // Replace wholesale with a different row set; old rows must be gone.
     await gateway.ReplaceRows(
-      SpreadsheetId, created, new TableData(created.Schema, new[] { Row("z", 9, false) }), default);
+      SpreadsheetId,
+      created,
+      new TableData(created.Schema, new[] { Row("z", 9, false) }),
+      default
+    );
 
     var read = await gateway.ReadRows(SpreadsheetId, created, default);
     Assert.That(read.RowCount, Is.EqualTo(1));
@@ -85,7 +95,11 @@ public sealed class LocalSheetsStoreBehaviorTests
     gateway.RegisterSpreadsheet(SpreadsheetId);
     var created = await gateway.AddTable(SpreadsheetId, TableName, Schema(), default);
     await gateway.ReplaceRows(
-      SpreadsheetId, created, new TableData(created.Schema, new[] { Row("a", 1, true) }), default);
+      SpreadsheetId,
+      created,
+      new TableData(created.Schema, new[] { Row("a", 1, true) }),
+      default
+    );
 
     await gateway.ReplaceRows(SpreadsheetId, created, TableData.Empty(created.Schema), default);
 
@@ -101,7 +115,8 @@ public sealed class LocalSheetsStoreBehaviorTests
     // (the offline analogue of Google's 404), not a null.
     var gateway = new InMemorySheetsGateway();
     var ex = Assert.ThrowsAsync<SheetsSpreadsheetAccessException>(
-      async () => await gateway.ResolveTable("never-seen", "nope", default));
+      async () => await gateway.ResolveTable("never-seen", "nope", default)
+    );
     Assert.That(ex!.SpreadsheetId, Is.EqualTo("never-seen"));
     Assert.That(ex.Failure, Is.EqualTo(SheetsSpreadsheetAccessFailure.NotFound));
   }
@@ -125,7 +140,8 @@ public sealed class LocalSheetsStoreBehaviorTests
     // implicit create.
     var gateway = new InMemorySheetsGateway();
     Assert.ThrowsAsync<SheetsSpreadsheetAccessException>(
-      async () => await gateway.AddTable(SpreadsheetId, TableName, Schema(), default));
+      async () => await gateway.AddTable(SpreadsheetId, TableName, Schema(), default)
+    );
   }
 
   [Test]
@@ -137,7 +153,8 @@ public sealed class LocalSheetsStoreBehaviorTests
 
     Assert.That(
       async () => await gateway.AddTable(SpreadsheetId, TableName, Schema(), default),
-      Throws.InstanceOf<InvalidOperationException>());
+      Throws.InstanceOf<InvalidOperationException>()
+    );
   }
 
   [Test]
@@ -158,11 +175,12 @@ public sealed class LocalSheetsStoreBehaviorTests
   public async Task JsonSeedAndDump_RoundTrips()
   {
     var source = new InMemorySheetsGateway();
-    source.Seed(SpreadsheetId, TableName, Schema(), new[]
-    {
-      Row("alice", 1.5, true),
-      Row("bob", 2.0, false),
-    });
+    source.Seed(
+      SpreadsheetId,
+      TableName,
+      Schema(),
+      new[] { Row("alice", 1.5, true), Row("bob", 2.0, false) }
+    );
 
     var json = source.ToJson();
 
@@ -189,10 +207,12 @@ public sealed class LocalSheetsStoreBehaviorTests
     var schema = new TableSchema(new[] { new TableColumn("When", ColumnType.DateTime) });
     var when = new DateTime(2024, 6, 1, 12, 0, 0);
     var gateway = new InMemorySheetsGateway();
-    gateway.Seed(SpreadsheetId, "Events", schema, new[]
-    {
-      new[] { FieldValue.Temporal(when, TemporalKind.DateTime) },
-    });
+    gateway.Seed(
+      SpreadsheetId,
+      "Events",
+      schema,
+      new[] { new[] { FieldValue.Temporal(when, TemporalKind.DateTime) } }
+    );
 
     var loaded = new InMemorySheetsGateway(LocalSheetsStore.FromJson(gateway.ToJson()));
     var resolved = await loaded.ResolveTable(SpreadsheetId, "Events", default);

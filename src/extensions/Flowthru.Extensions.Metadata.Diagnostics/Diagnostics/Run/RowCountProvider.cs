@@ -43,53 +43,76 @@ public sealed class RowCountProvider : IPostRunMetadataProvider
 
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Emit(FlowRunMetadataContext ctx) =>
-    FlowIO.LiftAsync(async cancellationToken =>
-    {
-      if (!_options.Enabled || _logger is null) return FlowUnit.Default;
-      if (ctx.Result.PreFlightFailed)
+    FlowIO.LiftAsync(
+      async cancellationToken =>
       {
-        // No step ran: there is nothing new to count, and counting would
-        // probe stores pre-flight may just have found unreachable.
-        _logger.LogInformation(
-          "Diagnostics.RowCounts — not run: pre-flight failed, so no step ran.");
+        if (!_options.Enabled || _logger is null)
+          return FlowUnit.Default;
+        if (ctx.Result.PreFlightFailed)
+        {
+          // No step ran: there is nothing new to count, and counting would
+          // probe stores pre-flight may just have found unreachable.
+          _logger.LogInformation(
+            "Diagnostics.RowCounts — not run: pre-flight failed, so no step ran."
+          );
+          return FlowUnit.Default;
+        }
+
+        var rows = new List<(string StepLabel, string ItemLabel, string Direction, string Count)>();
+        foreach (var step in ctx.Static.MergedFlow.Steps)
+        {
+          // Only counts for steps that actually ran in this slice.
+          if (!ctx.Static.ActiveStepLabels.Contains(step.Label))
+            continue;
+
+          if (_options.IncludeOutputs)
+          {
+            foreach (var output in step.Outputs)
+            {
+              rows.Add(
+                (
+                  step.Label,
+                  output.Label,
+                  "→",
+                  await FormatCountAsync(output, cancellationToken).ConfigureAwait(false)
+                )
+              );
+            }
+          }
+          if (_options.IncludeInputs)
+          {
+            foreach (var input in step.Inputs)
+            {
+              rows.Add(
+                (
+                  step.Label,
+                  input.Label,
+                  "←",
+                  await FormatCountAsync(input, cancellationToken).ConfigureAwait(false)
+                )
+              );
+            }
+          }
+        }
+
+        if (rows.Count == 0)
+          return FlowUnit.Default;
+
+        _logger.LogInformation("Diagnostics.RowCounts — per-step item row counts:");
+        foreach (var (stepLabel, itemLabel, direction, count) in rows)
+        {
+          _logger.LogInformation(
+            "  {StepLabel,-40} {Direction} {ItemLabel,-30} {Count}",
+            stepLabel,
+            direction,
+            itemLabel,
+            count
+          );
+        }
         return FlowUnit.Default;
-      }
-
-      var rows = new List<(string StepLabel, string ItemLabel, string Direction, string Count)>();
-      foreach (var step in ctx.Static.MergedFlow.Steps)
-      {
-        // Only counts for steps that actually ran in this slice.
-        if (!ctx.Static.ActiveStepLabels.Contains(step.Label)) continue;
-
-        if (_options.IncludeOutputs)
-        {
-          foreach (var output in step.Outputs)
-          {
-            rows.Add((step.Label, output.Label, "→",
-              await FormatCountAsync(output, cancellationToken).ConfigureAwait(false)));
-          }
-        }
-        if (_options.IncludeInputs)
-        {
-          foreach (var input in step.Inputs)
-          {
-            rows.Add((step.Label, input.Label, "←",
-              await FormatCountAsync(input, cancellationToken).ConfigureAwait(false)));
-          }
-        }
-      }
-
-      if (rows.Count == 0) return FlowUnit.Default;
-
-      _logger.LogInformation("Diagnostics.RowCounts — per-step item row counts:");
-      foreach (var (stepLabel, itemLabel, direction, count) in rows)
-      {
-        _logger.LogInformation(
-          "  {StepLabel,-40} {Direction} {ItemLabel,-30} {Count}",
-          stepLabel, direction, itemLabel, count);
-      }
-      return FlowUnit.Default;
-    }, source: "Diagnostics.RowCounts");
+      },
+      source: "Diagnostics.RowCounts"
+    );
 
   private async Task<string> FormatCountAsync(IItem item, CancellationToken ct)
   {

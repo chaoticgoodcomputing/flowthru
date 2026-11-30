@@ -29,7 +29,9 @@ public class DuckDbNoRowMaterializationTests
   public void SetUp()
   {
     _root = SysIO.Path.Combine(
-      SysIO.Path.GetTempPath(), $"flowthru-duckdb-norows-{Guid.NewGuid():N}");
+      SysIO.Path.GetTempPath(),
+      $"flowthru-duckdb-norows-{Guid.NewGuid():N}"
+    );
     SysIO.Directory.CreateDirectory(_root);
   }
 
@@ -38,8 +40,13 @@ public class DuckDbNoRowMaterializationTests
   {
     if (SysIO.Directory.Exists(_root))
     {
-      try { SysIO.Directory.Delete(_root, recursive: true); }
-      catch { /* best effort */ }
+      try
+      {
+        SysIO.Directory.Delete(_root, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -51,8 +58,14 @@ public class DuckDbNoRowMaterializationTests
 
     // Seed through the uninstrumented twin so the counter stays clean.
     var seed = ItemFactory.Enumerable.Parquet<PlainRow>("seed", inputPath);
-    var seedRows = Enumerable.Range(1, 5_000)
-      .Select(i => new PlainRow { Id = i, Country = i % 2 == 0 ? "AU" : "NZ", Value = i * 0.5 })
+    var seedRows = Enumerable
+      .Range(1, 5_000)
+      .Select(i => new PlainRow
+      {
+        Id = i,
+        Country = i % 2 == 0 ? "AU" : "NZ",
+        Value = i * 0.5,
+      })
       .ToList();
     var seeded = await seed.Save(seedRows).Run();
     Assert.That(seeded, Is.InstanceOf<EffResult<FlowUnit>.Success>());
@@ -63,20 +76,30 @@ public class DuckDbNoRowMaterializationTests
 
     RowMaterializationCounter.Reset();
 
-    var flow = FlowBuilder.CreateFlow("duckdb-norows", f => f.AddDuckDbTransform(
-      label: "sort_rows",
-      input: input,
-      output: output,
-      sql: "SELECT * FROM rows ORDER BY Country, Id",
-      engine: new InProcessDuckDbEngine()
-    ));
+    var flow = FlowBuilder.CreateFlow(
+      "duckdb-norows",
+      f =>
+        f.AddDuckDbTransform(
+          label: "sort_rows",
+          input: input,
+          output: output,
+          sql: "SELECT * FROM rows ORDER BY Country, Id",
+          engine: new InProcessDuckDbEngine()
+        )
+    );
     var result = await flow.RunAsync();
 
-    Assert.That(result.IsSuccess, Is.True,
-      string.Join("; ", result.StepResults.Select(r => r.ToString())));
-    Assert.That(RowMaterializationCounter.Count, Is.Zero,
+    Assert.That(
+      result.IsSuccess,
+      Is.True,
+      string.Join("; ", result.StepResults.Select(r => r.ToString()))
+    );
+    Assert.That(
+      RowMaterializationCounter.Count,
+      Is.Zero,
       "The engine-delegated transform must not materialize a single row in the CLR — "
-      + "a non-zero count means some path loaded or constructed InstrumentedRow values.");
+        + "a non-zero count means some path loaded or constructed InstrumentedRow values."
+    );
 
     // Verify correctness through the uninstrumented twin: the counter
     // assertion above must not be satisfied by an empty or wrong output.
@@ -88,12 +111,19 @@ public class DuckDbNoRowMaterializationTests
     Assert.That(rows, Has.Count.EqualTo(seedRows.Count));
     Assert.That(
       rows.Select(r => (r.Country, r.Id)),
-      Is.EqualTo(seedRows.Select(r => (r.Country, r.Id))
-        .OrderBy(t => t.Country, StringComparer.Ordinal).ThenBy(t => t.Id)),
+      Is.EqualTo(
+        seedRows
+          .Select(r => (r.Country, r.Id))
+          .OrderBy(t => t.Country, StringComparer.Ordinal)
+          .ThenBy(t => t.Id)
+      ),
       "The transform must have produced the composite-key sort."
     );
-    Assert.That(RowMaterializationCounter.Count, Is.Zero,
-      "Verification used the PlainRow twin — the instrumented counter must still be zero.");
+    Assert.That(
+      RowMaterializationCounter.Count,
+      Is.Zero,
+      "Verification used the PlainRow twin — the instrumented counter must still be zero."
+    );
   }
 
   [Test]
@@ -104,11 +134,24 @@ public class DuckDbNoRowMaterializationTests
     // this control fails, the zero assertion above proves nothing.
     var path = SysIO.Path.Combine(_root, "control.parquet");
     var seed = ItemFactory.Enumerable.Parquet<PlainRow>("seed_ctl", path);
-    await seed.Save(new[]
-    {
-      new PlainRow { Id = 1, Country = "AU", Value = 1.0 },
-      new PlainRow { Id = 2, Country = "NZ", Value = 2.0 },
-    }).Run();
+    await seed.Save(
+        new[]
+        {
+          new PlainRow
+          {
+            Id = 1,
+            Country = "AU",
+            Value = 1.0,
+          },
+          new PlainRow
+          {
+            Id = 2,
+            Country = "NZ",
+            Value = 2.0,
+          },
+        }
+      )
+      .Run();
 
     RowMaterializationCounter.Reset();
     var instrumented = ItemFactory.Enumerable.Parquet<InstrumentedRow>("rows_ctl", path);
@@ -116,8 +159,11 @@ public class DuckDbNoRowMaterializationTests
 
     Assert.That(loaded, Is.InstanceOf<EffResult<IEnumerable<InstrumentedRow>>.Success>());
     _ = ((EffResult<IEnumerable<InstrumentedRow>>.Success)loaded).Value.ToList();
-    Assert.That(RowMaterializationCounter.Count, Is.EqualTo(2),
+    Assert.That(
+      RowMaterializationCounter.Count,
+      Is.EqualTo(2),
       "The eager row path must bump the counter once per row — proving the "
-      + "instrument observes exactly what the transform is asserted not to do.");
+        + "instrument observes exactly what the transform is asserted not to do."
+    );
   }
 }

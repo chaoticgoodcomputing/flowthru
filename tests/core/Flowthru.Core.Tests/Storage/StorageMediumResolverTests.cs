@@ -28,8 +28,11 @@ public class StorageMediumResolverTests
   {
     var medium = StorageMediumResolver.Filesystem.Resolve("file:///tmp/data.csv");
     Assert.That(medium, Is.InstanceOf<FileStorageMedium>());
-    Assert.That(((FileStorageMedium)medium).FilePath, Is.EqualTo("/tmp/data.csv"),
-      "file:// URI should round-trip through Uri.LocalPath.");
+    Assert.That(
+      ((FileStorageMedium)medium).FilePath,
+      Is.EqualTo("/tmp/data.csv"),
+      "file:// URI should round-trip through Uri.LocalPath."
+    );
   }
 
   [Test]
@@ -42,12 +45,15 @@ public class StorageMediumResolverTests
   [Test]
   public void Filesystem_UnknownScheme_Throws()
   {
-    var ex = Assert.Throws<InvalidOperationException>(() =>
-      StorageMediumResolver.Filesystem.Resolve("https://example.com/data.csv")
+    var ex = Assert.Throws<InvalidOperationException>(
+      () => StorageMediumResolver.Filesystem.Resolve("https://example.com/data.csv")
     );
     Assert.That(ex!.Message, Does.Contain("https"));
-    Assert.That(ex.Message, Does.Contain("UseHttp"),
-      "The diagnostic should hint at the corresponding extension registration.");
+    Assert.That(
+      ex.Message,
+      Does.Contain("UseHttp"),
+      "The diagnostic should hint at the corresponding extension registration."
+    );
   }
 
   [Test]
@@ -80,8 +86,11 @@ public class StorageMediumResolverTests
 
     var medium = (FakeMedium)resolver.Resolve("custom://x");
 
-    Assert.That(medium.Source.Tag, Is.EqualTo("first"),
-      "Registration order matters; first matching provider wins.");
+    Assert.That(
+      medium.Source.Tag,
+      Is.EqualTo("first"),
+      "Registration order matters; first matching provider wins."
+    );
   }
 
   [Test]
@@ -96,8 +105,7 @@ public class StorageMediumResolverTests
     var medium = resolver.Resolve("/tmp/data.csv");
 
     Assert.That(medium, Is.InstanceOf<FileStorageMedium>());
-    Assert.That(observed, Is.Empty,
-      "Provider list should not be consulted for bare paths.");
+    Assert.That(observed, Is.Empty, "Provider list should not be consulted for bare paths.");
   }
 
   // ── DI integration via AddFlowthru ──────────────────────────────────
@@ -113,8 +121,11 @@ public class StorageMediumResolverTests
     var resolver = sp.GetRequiredService<IStorageMediumResolver>();
     var medium = resolver.Resolve("custom://target");
 
-    Assert.That(medium, Is.InstanceOf<FakeMedium>(),
-      "Providers registered before AddFlowthru should be reachable through the resolved IStorageMediumResolver.");
+    Assert.That(
+      medium,
+      Is.InstanceOf<FakeMedium>(),
+      "Providers registered before AddFlowthru should be reachable through the resolved IStorageMediumResolver."
+    );
   }
 
   [Test]
@@ -161,14 +172,19 @@ public class StorageMediumResolverTests
     }
 
     public StorageTraits Traits => new();
+
     // FlowIO.LiftAsync is the standard lifting boundary — the throw is
     // captured by the lifter and turned into a FlowIO failure, which is
     // exactly the behavior we want for a "not-exercised" stub. Keeps
     // FT5002 silent on test-fake methods.
     public FlowIO<Stream> ReadStream() =>
-      FlowIO.LiftAsync<Stream>(_ => throw new NotImplementedException("Test fake — read path not exercised here."));
+      FlowIO.LiftAsync<Stream>(_ =>
+        throw new NotImplementedException("Test fake — read path not exercised here.")
+      );
+
     public FlowIO<FlowUnit> WriteStream(Stream stream) =>
       FlowIO.LiftAsync<FlowUnit>(_ => throw new NotImplementedException());
+
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
   }
 }

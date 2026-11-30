@@ -1,7 +1,7 @@
 using Flowthru.Data.Schema;
 using Flowthru.Data.Storage.Sheets;
-using Flowthru.Data.Storage.Sheets.Internal;
 using Flowthru.Data.Storage.Sheets.InMemory;
+using Flowthru.Data.Storage.Sheets.Internal;
 using Flowthru.Prelude;
 
 namespace Flowthru.Extensions.Google.Sheets.Tests;
@@ -49,29 +49,40 @@ public sealed class FieldValueCodecTests
     var schema = new TableSchema(new[] { new TableColumn("SoldOn", ColumnType.Date) });
 
     var temporalGateway = new InMemorySheetsGateway();
-    temporalGateway.Seed(SpreadsheetId, TableName, schema, new[]
-    {
-      new[] { FieldValue.Temporal(asDateTime, TemporalKind.Date) },
-    });
+    temporalGateway.Seed(
+      SpreadsheetId,
+      TableName,
+      schema,
+      new[] { new[] { FieldValue.Temporal(asDateTime, TemporalKind.Date) } }
+    );
 
     var numberGateway = new InMemorySheetsGateway();
-    numberGateway.Seed(SpreadsheetId, TableName, schema, new[]
-    {
-      new[] { FieldValue.Number(serial) },
-    });
+    numberGateway.Seed(
+      SpreadsheetId,
+      TableName,
+      schema,
+      new[] { new[] { FieldValue.Number(serial) } }
+    );
 
-    var fromTemporal = (await Expect(
-      new GoogleSheetsStorageAdapter<DatedRow>(SpreadsheetId, TableName, temporalGateway).Load()))
-      .Single();
-    var fromNumber = (await Expect(
-      new GoogleSheetsStorageAdapter<DatedRow>(SpreadsheetId, TableName, numberGateway).Load()))
-      .Single();
+    var fromTemporal = (
+      await Expect(
+        new GoogleSheetsStorageAdapter<DatedRow>(SpreadsheetId, TableName, temporalGateway).Load()
+      )
+    ).Single();
+    var fromNumber = (
+      await Expect(
+        new GoogleSheetsStorageAdapter<DatedRow>(SpreadsheetId, TableName, numberGateway).Load()
+      )
+    ).Single();
 
     Assert.Multiple(() =>
     {
       Assert.That(fromTemporal.SoldOn, Is.EqualTo(soldOn));
-      Assert.That(fromNumber.SoldOn, Is.EqualTo(soldOn),
-        "the #94 acceptance: both seedings round-trip to the same DateOnly");
+      Assert.That(
+        fromNumber.SoldOn,
+        Is.EqualTo(soldOn),
+        "the #94 acceptance: both seedings round-trip to the same DateOnly"
+      );
     });
   }
 
@@ -91,20 +102,36 @@ public sealed class FieldValueCodecTests
     var gateway = new InMemorySheetsGateway();
     gateway.RegisterSpreadsheet(SpreadsheetId);
 
-    var adapter = new GoogleSheetsStorageAdapter<ScalarStructRow>(SpreadsheetId, TableName, gateway);
-    await Expect(adapter.Save(new[] { new ScalarStructRow { Id = id, Elapsed = elapsed } }));
+    var adapter = new GoogleSheetsStorageAdapter<ScalarStructRow>(
+      SpreadsheetId,
+      TableName,
+      gateway
+    );
+    await Expect(
+      adapter.Save(
+        new[]
+        {
+          new ScalarStructRow { Id = id, Elapsed = elapsed },
+        }
+      )
+    );
 
     var read = (await Expect(adapter.Load())).Single();
     Assert.Multiple(() =>
     {
       Assert.That(read.Id, Is.EqualTo(id), "a Guid encodes to its canonical text and parses back");
-      Assert.That(read.Elapsed, Is.EqualTo(elapsed), "a TimeSpan round-trips through its text form");
+      Assert.That(
+        read.Elapsed,
+        Is.EqualTo(elapsed),
+        "a TimeSpan round-trips through its text form"
+      );
     });
   }
 
   // ── IScalar (NewType) wrapper unwraps to its backing primitive ────────────
 
   public readonly record struct CustomerId(string Value) : IScalar;
+
   public readonly record struct Quantity(int Value) : IScalar;
 
   public sealed class ScalarRow : IFlatSchema
@@ -120,10 +147,14 @@ public sealed class FieldValueCodecTests
     gateway.RegisterSpreadsheet(SpreadsheetId);
 
     var adapter = new GoogleSheetsStorageAdapter<ScalarRow>(SpreadsheetId, TableName, gateway);
-    await Expect(adapter.Save(new[]
-    {
-      new ScalarRow { Customer = new CustomerId("acme"), Count = new Quantity(7) },
-    }));
+    await Expect(
+      adapter.Save(
+        new[]
+        {
+          new ScalarRow { Customer = new CustomerId("acme"), Count = new Quantity(7) },
+        }
+      )
+    );
 
     // The number-backed NewType must be created as a Number column, not text.
     var resolved = await gateway.ResolveTable(SpreadsheetId, TableName, default);
@@ -142,8 +173,11 @@ public sealed class FieldValueCodecTests
 
   public enum Tier
   {
-    [SerializedEnum("free")] Free,
-    [SerializedEnum("pro")] Pro,
+    [SerializedEnum("free")]
+    Free,
+
+    [SerializedEnum("pro")]
+    Pro,
   }
 
   public sealed class EnumRow : IFlatSchema
@@ -158,16 +192,16 @@ public sealed class FieldValueCodecTests
     // member, so the decode throws and the adapter surfaces a Load failure.
     var schema = new TableSchema(new[] { new TableColumn("Plan", ColumnType.Text) });
     var gateway = new InMemorySheetsGateway();
-    gateway.Seed(SpreadsheetId, TableName, schema, new[]
-    {
-      new[] { FieldValue.Text("platinum") },
-    });
+    gateway.Seed(SpreadsheetId, TableName, schema, new[] { new[] { FieldValue.Text("platinum") } });
 
     var adapter = new GoogleSheetsStorageAdapter<EnumRow>(SpreadsheetId, TableName, gateway);
     var result = await RunFor(adapter.Load());
 
-    Assert.That(result, Is.InstanceOf<EffResult<IEnumerable<EnumRow>>.Failure>(),
-      "an unmapped enum label cannot decode, so Load fails rather than guessing");
+    Assert.That(
+      result,
+      Is.InstanceOf<EffResult<IEnumerable<EnumRow>>.Failure>(),
+      "an unmapped enum label cannot decode, so Load fails rather than guessing"
+    );
   }
 
   [Test]
@@ -175,10 +209,7 @@ public sealed class FieldValueCodecTests
   {
     var schema = new TableSchema(new[] { new TableColumn("Plan", ColumnType.Text) });
     var gateway = new InMemorySheetsGateway();
-    gateway.Seed(SpreadsheetId, TableName, schema, new[]
-    {
-      new[] { FieldValue.Text("pro") },
-    });
+    gateway.Seed(SpreadsheetId, TableName, schema, new[] { new[] { FieldValue.Text("pro") } });
 
     var adapter = new GoogleSheetsStorageAdapter<EnumRow>(SpreadsheetId, TableName, gateway);
     var read = (await Expect(adapter.Load())).Single();
@@ -212,12 +243,18 @@ public sealed class FieldValueCodecTests
     var resolved = await gateway.ResolveTable(SpreadsheetId, TableName, default);
     Assert.Multiple(() =>
     {
-      Assert.That(resolved!.Schema.Columns.Single(c => c.Name == "At").Type,
-        Is.EqualTo(ColumnType.DateTime));
-      Assert.That(resolved.Schema.Columns.Single(c => c.Name == "On").Type,
-        Is.EqualTo(ColumnType.Date));
-      Assert.That(resolved.Schema.Columns.Single(c => c.Name == "Clock").Type,
-        Is.EqualTo(ColumnType.Time));
+      Assert.That(
+        resolved!.Schema.Columns.Single(c => c.Name == "At").Type,
+        Is.EqualTo(ColumnType.DateTime)
+      );
+      Assert.That(
+        resolved.Schema.Columns.Single(c => c.Name == "On").Type,
+        Is.EqualTo(ColumnType.Date)
+      );
+      Assert.That(
+        resolved.Schema.Columns.Single(c => c.Name == "Clock").Type,
+        Is.EqualTo(ColumnType.Time)
+      );
     });
 
     var read = (await Expect(adapter.Load())).Single();
@@ -229,7 +266,8 @@ public sealed class FieldValueCodecTests
       // TimeOnly has no NUnit tolerance overload — compare at second resolution.
       Assert.That(
         read.Clock.ToTimeSpan().TotalSeconds,
-        Is.EqualTo(row.Clock.ToTimeSpan().TotalSeconds).Within(0.5));
+        Is.EqualTo(row.Clock.ToTimeSpan().TotalSeconds).Within(0.5)
+      );
     });
   }
 
@@ -244,20 +282,26 @@ public sealed class FieldValueCodecTests
   [Test]
   public async Task Load_EmptyField_LeavesNullableNull_AndKeepsDefault()
   {
-    var schema = new TableSchema(new[]
-    {
-      new TableColumn("Name", ColumnType.Text),
-      new TableColumn("Maybe", ColumnType.Number),
-    });
+    var schema = new TableSchema(
+      new[]
+      {
+        new TableColumn("Name", ColumnType.Text),
+        new TableColumn("Maybe", ColumnType.Number),
+      }
+    );
     var gateway = new InMemorySheetsGateway();
-    gateway.Seed(SpreadsheetId, TableName, schema, new[]
-    {
-      new[] { FieldValue.Text("x"), FieldValue.Empty },
-    });
+    gateway.Seed(
+      SpreadsheetId,
+      TableName,
+      schema,
+      new[] { new[] { FieldValue.Text("x"), FieldValue.Empty } }
+    );
 
-    var read = (await Expect(
-      new GoogleSheetsStorageAdapter<OptionalRow>(SpreadsheetId, TableName, gateway).Load()))
-      .Single();
+    var read = (
+      await Expect(
+        new GoogleSheetsStorageAdapter<OptionalRow>(SpreadsheetId, TableName, gateway).Load()
+      )
+    ).Single();
     Assert.Multiple(() =>
     {
       Assert.That(read.Name, Is.EqualTo("x"));
@@ -272,7 +316,8 @@ public sealed class FieldValueCodecTests
   // decode failure.
   public enum PartlyLabeled
   {
-    [SerializedEnum("ok")] Ok,
+    [SerializedEnum("ok")]
+    Ok,
     Unlabeled,
   }
 
@@ -286,12 +331,20 @@ public sealed class FieldValueCodecTests
   {
     var gateway = new InMemorySheetsGateway();
     gateway.RegisterSpreadsheet(SpreadsheetId);
-    var adapter = new GoogleSheetsStorageAdapter<PartlyLabeledRow>(SpreadsheetId, TableName, gateway);
+    var adapter = new GoogleSheetsStorageAdapter<PartlyLabeledRow>(
+      SpreadsheetId,
+      TableName,
+      gateway
+    );
 
     var result = await RunFor(
-      adapter.Save(new[] { new PartlyLabeledRow { State = PartlyLabeled.Unlabeled } }));
+      adapter.Save(new[] { new PartlyLabeledRow { State = PartlyLabeled.Unlabeled } })
+    );
 
-    Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Failure>(),
-      "an enum value with no serialized form cannot be written");
+    Assert.That(
+      result,
+      Is.InstanceOf<EffResult<FlowUnit>.Failure>(),
+      "an enum value with no serialized form cannot be written"
+    );
   }
 }

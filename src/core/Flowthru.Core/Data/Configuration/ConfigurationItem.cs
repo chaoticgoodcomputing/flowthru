@@ -94,16 +94,18 @@ internal sealed class ConfigurationItem<T> : IReadOnlyItem<T>, IHasBuiltinChecks
   /// invocation that escapes the build-time check.
   /// </summary>
   public FlowIO<FlowUnit> Save(T data) =>
-    FlowIO.Fail<FlowUnit>(new RuntimeError.External(
-      $"ConfigurationItem[{Label}].Save",
-      new InvalidOperationException(
-        $"Configuration item '{Label}' is read-only — flows must not write to "
-        + "configuration. ConfigurationItem<T> implements IReadOnlyItem<T>; the "
-        + "FT1102 analyzer normally catches this at build time. If you reached "
-        + "this error at runtime, the analyzer was suppressed or the item was "
-        + "bound to an output position via reflection."
+    FlowIO.Fail<FlowUnit>(
+      new RuntimeError.External(
+        $"ConfigurationItem[{Label}].Save",
+        new InvalidOperationException(
+          $"Configuration item '{Label}' is read-only — flows must not write to "
+            + "configuration. ConfigurationItem<T> implements IReadOnlyItem<T>; the "
+            + "FT1102 analyzer normally catches this at build time. If you reached "
+            + "this error at runtime, the analyzer was suppressed or the item was "
+            + "bound to an output position via reflection."
+        )
       )
-    ));
+    );
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() =>
@@ -126,9 +128,10 @@ internal sealed class ConfigurationItem<T> : IReadOnlyItem<T>, IHasBuiltinChecks
   /// <summary>"should exist": the section is present in the bound configuration.</summary>
   internal FlowIO<ValidationResult> ProbeSample() =>
     FlowIO.Lift(
-      () => _section.Exists()
-        ? ValidationResult.Success()
-        : ValidationResult.Failure(
+      () =>
+        _section.Exists()
+          ? ValidationResult.Success()
+          : ValidationResult.Failure(
             Label,
             ValidationErrorType.NotFound,
             $"Configuration section '{_section.Path}' for item '{Label}' is not present in the bound IConfiguration."
@@ -165,7 +168,10 @@ internal sealed class ConfigurationItem<T> : IReadOnlyItem<T>, IHasBuiltinChecks
   /// not perturb the fingerprint.
   /// </remarks>
   public FlowIO<string>? TryGetFingerprint() =>
-    FlowIO.Lift(() => ComputeFingerprint(_section), source: $"ConfigurationItem[{Label}].Fingerprint");
+    FlowIO.Lift(
+      () => ComputeFingerprint(_section),
+      source: $"ConfigurationItem[{Label}].Fingerprint"
+    );
 
   private static string ComputeFingerprint(IConfigurationSection section)
   {
@@ -190,7 +196,9 @@ internal sealed class ConfigurationItem<T> : IReadOnlyItem<T>, IHasBuiltinChecks
   /// itself iterates over and means every observable input to the
   /// binder participates in the hash.
   /// </summary>
-  private static IEnumerable<(string Key, string? Value)> EnumerateLeaves(IConfigurationSection root)
+  private static IEnumerable<(string Key, string? Value)> EnumerateLeaves(
+    IConfigurationSection root
+  )
   {
     // Path-relative keys: strip the root prefix so renaming the root
     // doesn't perturb the fingerprint. Sort case-insensitively to
@@ -199,17 +207,22 @@ internal sealed class ConfigurationItem<T> : IReadOnlyItem<T>, IHasBuiltinChecks
     var collected = new List<(string Key, string? Value)>();
     Walk(root, collected);
     return collected
-      .Select(kv => (
-        Key: kv.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-          ? kv.Key.Substring(prefix.Length)
-          : kv.Key,
-        kv.Value
-      ))
+      .Select(kv =>
+        (
+          Key: kv.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? kv.Key.Substring(prefix.Length)
+            : kv.Key,
+          kv.Value
+        )
+      )
       .OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
       .ToList();
   }
 
-  private static void Walk(IConfigurationSection section, List<(string Key, string? Value)> accumulator)
+  private static void Walk(
+    IConfigurationSection section,
+    List<(string Key, string? Value)> accumulator
+  )
   {
     var children = section.GetChildren().ToList();
     if (children.Count == 0)

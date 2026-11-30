@@ -35,11 +35,7 @@ public static class XmlItemFactoryExtensions
   /// <param name="_">The factory anchor — discriminates extension target.</param>
   /// <param name="label">Catalog label for DAG resolution.</param>
   /// <param name="filePath">Path to the XML file.</param>
-  public static IItem<T> Xml<T>(
-    this SingletonItemFactory _,
-    string label,
-    string filePath
-  )
+  public static IItem<T> Xml<T>(this SingletonItemFactory _, string label, string filePath)
     where T : notnull, IStructuredSerializable =>
     new Item<T>(label, new SingletonXmlAdapter<T>(filePath));
 

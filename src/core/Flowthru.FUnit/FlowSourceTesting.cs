@@ -87,12 +87,13 @@ public sealed class TrackingSource<T>
           Interlocked.Increment(ref _acquireCount);
           return 0;
         }),
-        release: (_, error) => FlowIO.Lift(() =>
-        {
-          Interlocked.Increment(ref _releaseCount);
-          _lastReleaseError = error;
-          return FlowUnit.Default;
-        })
+        release: (_, error) =>
+          FlowIO.Lift(() =>
+          {
+            Interlocked.Increment(ref _releaseCount);
+            _lastReleaseError = error;
+            return FlowUnit.Default;
+          })
       ),
       (_, ct) => Pull(ct)
     );

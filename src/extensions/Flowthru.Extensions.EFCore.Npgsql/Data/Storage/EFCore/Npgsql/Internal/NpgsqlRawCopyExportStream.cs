@@ -39,29 +39,39 @@ internal sealed class NpgsqlRawCopyExportStream : Stream
   public override int Read(byte[] buffer, int offset, int count)
   {
     var read = _copy.Read(buffer, offset, count);
-    if (read == 0) _drained = true;
+    if (read == 0)
+      _drained = true;
     return read;
   }
 
   public override async Task<int> ReadAsync(
-    byte[] buffer, int offset, int count, CancellationToken cancellationToken
+    byte[] buffer,
+    int offset,
+    int count,
+    CancellationToken cancellationToken
   )
   {
-    var read = await _copy.ReadAsync(buffer, offset, count, cancellationToken).ConfigureAwait(false);
-    if (read == 0) _drained = true;
+    var read = await _copy
+      .ReadAsync(buffer, offset, count, cancellationToken)
+      .ConfigureAwait(false);
+    if (read == 0)
+      _drained = true;
     return read;
   }
 
   public override async ValueTask<int> ReadAsync(
-    Memory<byte> buffer, CancellationToken cancellationToken = default
+    Memory<byte> buffer,
+    CancellationToken cancellationToken = default
   )
   {
     var read = await _copy.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-    if (read == 0) _drained = true;
+    if (read == 0)
+      _drained = true;
     return read;
   }
 
-  public override void Flush() { /* read-only stream — nothing to flush */ }
+  public override void Flush() { /* read-only stream — nothing to flush */
+  }
 
   public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
 
@@ -72,7 +82,8 @@ internal sealed class NpgsqlRawCopyExportStream : Stream
 
   public override async ValueTask DisposeAsync()
   {
-    if (_disposed) return;
+    if (_disposed)
+      return;
     _disposed = true;
 
     try
@@ -81,12 +92,22 @@ internal sealed class NpgsqlRawCopyExportStream : Stream
       {
         // Aborting mid-export: cancel the server-side COPY rather than
         // draining the rest of a potentially enormous payload.
-        try { await _copy.CancelAsync().ConfigureAwait(false); }
-        catch { /* the operation may already be broken */ }
+        try
+        {
+          await _copy.CancelAsync().ConfigureAwait(false);
+        }
+        catch
+        { /* the operation may already be broken */
+        }
       }
 
-      try { await _copy.DisposeAsync().ConfigureAwait(false); }
-      catch { /* post-cancel disposal noise; connection teardown follows */ }
+      try
+      {
+        await _copy.DisposeAsync().ConfigureAwait(false);
+      }
+      catch
+      { /* post-cancel disposal noise; connection teardown follows */
+      }
     }
     finally
     {

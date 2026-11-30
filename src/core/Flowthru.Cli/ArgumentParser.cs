@@ -74,13 +74,14 @@ public sealed record CliArguments(
   bool ShowHelp
 )
 {
-  public static CliArguments Default { get; } = new(
-    FlowLabel: null,
-    Slice: null,
-    Options: ExecutionOptions.Default,
-    ListFlows: false,
-    ShowHelp: false
-  );
+  public static CliArguments Default { get; } =
+    new(
+      FlowLabel: null,
+      Slice: null,
+      Options: ExecutionOptions.Default,
+      ListFlows: false,
+      ShowHelp: false
+    );
 
   /// <summary>The <c>--env</c> value, or <c>null</c> when none was given.</summary>
   public string? Environment { get; init; }
@@ -114,7 +115,8 @@ public static class ArgumentParser
   /// <summary>Parse <paramref name="args"/> into a <see cref="CliArguments"/>.</summary>
   public static CliArguments Parse(IReadOnlyList<string> args)
   {
-    if (args is null) throw new ArgumentNullException(nameof(args));
+    if (args is null)
+      throw new ArgumentNullException(nameof(args));
 
     string? flowLabel = null;
     var fromLabels = new List<string>();
@@ -135,7 +137,14 @@ public static class ArgumentParser
     var checkItems = new List<string>();
     var forceChecks = false;
 
-    for (var i = listCatalog ? 2 : runChecks ? 1 : 0; i < args.Count; i++)
+    for (
+      var i =
+        listCatalog ? 2
+        : runChecks ? 1
+        : 0;
+      i < args.Count;
+      i++
+    )
     {
       switch (args[i])
       {
@@ -163,7 +172,7 @@ public static class ArgumentParser
           if (i + 1 >= args.Count)
             throw new ArgumentException(
               "--exclude requires a value (comma-separated label list). "
-              + "Use the flows: prefix to match by flow label (e.g. --exclude flows:Ingest)."
+                + "Use the flows: prefix to match by flow label (e.g. --exclude flows:Ingest)."
             );
           excludePatterns.AddRange(SplitLabels(args[++i]));
           break;
@@ -222,7 +231,7 @@ public static class ArgumentParser
     {
       throw new ArgumentException(
         "--flow cannot be combined with --from / --to / --only / --exclude. "
-        + "Use one or the other."
+          + "Use one or the other."
       );
     }
 
@@ -298,12 +307,11 @@ public static class ArgumentParser
     // Not via Or composition. The rest-side defaults to All when no
     // other slice flag is present so the user can write
     // `--exclude flows:Ingest` without --from/--to/--only.
-    var excludeStrategies = excludes
-      .Select(ResolveExcludePattern)
-      .ToList();
-    var excludeUnion = excludeStrategies.Count == 1
-      ? excludeStrategies[0]
-      : excludeStrategies.Aggregate((acc, next) => new FlowSliceStrategy.Or(acc, next));
+    var excludeStrategies = excludes.Select(ResolveExcludePattern).ToList();
+    var excludeUnion =
+      excludeStrategies.Count == 1
+        ? excludeStrategies[0]
+        : excludeStrategies.Aggregate((acc, next) => new FlowSliceStrategy.Or(acc, next));
     var negation = new FlowSliceStrategy.Not(excludeUnion);
     return new FlowSliceStrategy.And(rest ?? new FlowSliceStrategy.All(), negation);
   }

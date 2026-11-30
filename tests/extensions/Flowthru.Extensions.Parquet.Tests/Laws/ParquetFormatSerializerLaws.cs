@@ -17,12 +17,28 @@ public class ParquetFormatSerializerLaws_FlatRow : IFormatSerializerLaws<FlatRow
   protected override IFormatSerializer<FlatRow> CreateSerializer() =>
     new ParquetFormatSerializer<FlatRow>();
 
-  protected override IEnumerable<FlatRow> SampleRows => new[]
-  {
-    new FlatRow { Id = 1, Name = "Alice", Value = 1.5 },
-    new FlatRow { Id = 2, Name = "Bob",   Value = 2.5 },
-    new FlatRow { Id = 3, Name = "Carol", Value = 3.5 },
-  };
+  protected override IEnumerable<FlatRow> SampleRows =>
+    new[]
+    {
+      new FlatRow
+      {
+        Id = 1,
+        Name = "Alice",
+        Value = 1.5,
+      },
+      new FlatRow
+      {
+        Id = 2,
+        Name = "Bob",
+        Value = 2.5,
+      },
+      new FlatRow
+      {
+        Id = 3,
+        Name = "Carol",
+        Value = 3.5,
+      },
+    };
 }
 
 /// <summary>
@@ -37,9 +53,10 @@ public class ParquetFormatSerializerLaws_LabeledRow : IFormatSerializerLaws<Labe
   protected override IFormatSerializer<LabeledRow> CreateSerializer() =>
     new ParquetFormatSerializer<LabeledRow>();
 
-  protected override IEnumerable<LabeledRow> SampleRows => new[]
-  {
-    new LabeledRow { CompanyId = 42, CompanyName = "Acme" },
-    new LabeledRow { CompanyId = 99, CompanyName = "TestCo" },
-  };
+  protected override IEnumerable<LabeledRow> SampleRows =>
+    new[]
+    {
+      new LabeledRow { CompanyId = 42, CompanyName = "Acme" },
+      new LabeledRow { CompanyId = 99, CompanyName = "TestCo" },
+    };
 }

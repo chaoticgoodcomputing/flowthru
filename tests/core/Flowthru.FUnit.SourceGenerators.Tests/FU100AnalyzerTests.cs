@@ -99,9 +99,12 @@ public class FU100AnalyzerTests
       new FUnitDiagnosticAnalyzer(),
       new[] { Stubs, consumer }
     );
-    Assert.That(diags.WithId("FU100").ToList(), Is.Empty,
+    Assert.That(
+      diags.WithId("FU100").ToList(),
+      Is.Empty,
       "FU100 should not fire when every service param has a stub registration. Got: "
-      + string.Join(", ", diags.Select(d => d.Id)));
+        + string.Join(", ", diags.Select(d => d.Id))
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -145,9 +148,13 @@ public class FU100AnalyzerTests
       new FUnitDiagnosticAnalyzer(),
       new[] { Stubs, consumer }
     );
-    Assert.That(diags.WithId("FU100").ToList(), Is.Not.Empty,
+    Assert.That(
+      diags.WithId("FU100").ToList(),
+      Is.Not.Empty,
       "FU100 should fire when a [FUnitStepTest]'s step has an unstubbed service dep. "
-      + "Got: " + string.Join(", ", diags.Select(d => d.Id)));
+        + "Got: "
+        + string.Join(", ", diags.Select(d => d.Id))
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -206,9 +213,13 @@ public class FU100AnalyzerTests
       new FUnitDiagnosticAnalyzer(),
       new[] { Stubs, consumer }
     );
-    Assert.That(diags.WithId("FU100").ToList(), Is.Empty,
+    Assert.That(
+      diags.WithId("FU100").ToList(),
+      Is.Empty,
       "FU100 should not fire when service registrations are split across multiple "
-      + "[FUnitStubContainer] classes. Got: " + string.Join(", ", diags.Select(d => d.Id)));
+        + "[FUnitStubContainer] classes. Got: "
+        + string.Join(", ", diags.Select(d => d.Id))
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -243,8 +254,11 @@ public class FU100AnalyzerTests
       new FUnitDiagnosticAnalyzer(),
       new[] { Stubs, consumer }
     );
-    Assert.That(diags.WithId("FU100").ToList(), Is.Empty,
-      "FU100 should not fire for steps without service-typed Create() params.");
+    Assert.That(
+      diags.WithId("FU100").ToList(),
+      Is.Empty,
+      "FU100 should not fire for steps without service-typed Create() params."
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -281,8 +295,11 @@ public class FU100AnalyzerTests
       new FUnitDiagnosticAnalyzer(),
       new[] { Stubs, consumer }
     );
-    Assert.That(diags.WithId("FU100").ToList(), Is.Not.Empty,
-      "FU100 should fire when no [FUnitStubContainer] exists and the step needs services.");
+    Assert.That(
+      diags.WithId("FU100").ToList(),
+      Is.Not.Empty,
+      "FU100 should fire when no [FUnitStubContainer] exists and the step needs services."
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -330,7 +347,10 @@ public class FU100AnalyzerTests
       new FUnitDiagnosticAnalyzer(),
       new[] { Stubs, consumer }
     );
-    Assert.That(diags.WithId("FU100").ToList(), Is.Not.Empty,
-      "FU100 should fire because the registration is outside any [FUnitStubContainer].");
+    Assert.That(
+      diags.WithId("FU100").ToList(),
+      Is.Not.Empty,
+      "FU100 should fire because the registration is outside any [FUnitStubContainer]."
+    );
   }
 }

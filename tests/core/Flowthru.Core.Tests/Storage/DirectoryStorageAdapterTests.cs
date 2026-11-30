@@ -1,9 +1,9 @@
-using Flowthru.Tests.Kits.Storage;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
 using Flowthru.Data.Schema;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Storage;
 using SysIO = System.IO;
 
 namespace Flowthru.Core.Tests.Storage;
@@ -45,8 +45,13 @@ public class DirectoryStorageAdapterTests
   {
     if (SysIO.Directory.Exists(_root))
     {
-      try { SysIO.Directory.Delete(_root, recursive: true); }
-      catch { /* best effort */ }
+      try
+      {
+        SysIO.Directory.Delete(_root, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -63,18 +68,20 @@ public class DirectoryStorageAdapterTests
 
     var fileA = SysIO.Path.Combine(_root, "a.json");
     var fileB = SysIO.Path.Combine(_root, "b.json");
-    var input = new DirectoryOf<IEnumerable<DirRow>>(new Dictionary<string, IEnumerable<DirRow>>
-    {
-      [fileA] = new[]
+    var input = new DirectoryOf<IEnumerable<DirRow>>(
+      new Dictionary<string, IEnumerable<DirRow>>
       {
-        new DirRow { Id = 1, Name = "alpha" },
-        new DirRow { Id = 2, Name = "beta" },
-      },
-      [fileB] = new[]
-      {
-        new DirRow { Id = 3, Name = "gamma" },
-      },
-    });
+        [fileA] = new[]
+        {
+          new DirRow { Id = 1, Name = "alpha" },
+          new DirRow { Id = 2, Name = "beta" },
+        },
+        [fileB] = new[]
+        {
+          new DirRow { Id = 3, Name = "gamma" },
+        },
+      }
+    );
 
     var saveResult = await item.Save(input).Run();
     Assert.That(saveResult, Is.InstanceOf<EffResult<FlowUnit>.Success>());
@@ -96,15 +103,22 @@ public class DirectoryStorageAdapterTests
     await SysIO.File.WriteAllTextAsync(stale, "[]");
     Assert.That(SysIO.File.Exists(stale), Is.True);
 
-    var newDir = new DirectoryOf<IEnumerable<DirRow>>(new Dictionary<string, IEnumerable<DirRow>>
-    {
-      [SysIO.Path.Combine(_root, "fresh.json")] =
-        new[] { new DirRow { Id = 9, Name = "fresh" } },
-    });
+    var newDir = new DirectoryOf<IEnumerable<DirRow>>(
+      new Dictionary<string, IEnumerable<DirRow>>
+      {
+        [SysIO.Path.Combine(_root, "fresh.json")] = new[]
+        {
+          new DirRow { Id = 9, Name = "fresh" },
+        },
+      }
+    );
     await item.Save(newDir).Run();
 
-    Assert.That(SysIO.File.Exists(stale), Is.False,
-      "Save should hard-delete stale files matching the pattern so post-Save state matches the saved DirectoryOf<T>.");
+    Assert.That(
+      SysIO.File.Exists(stale),
+      Is.False,
+      "Save should hard-delete stale files matching the pattern so post-Save state matches the saved DirectoryOf<T>."
+    );
   }
 
   [Test]
@@ -131,22 +145,27 @@ public class DirectoryStorageAdapterTests
   public async Task JsonArrays_NonMatchingFiles_AreIsolatedFromLoad()
   {
     var item = ItemFactory.Directory.JsonArrays<DirRow>("isolated", _root, "*.json");
-    await SysIO.File.WriteAllTextAsync(
-      SysIO.Path.Combine(_root, "noise.txt"),
-      "this is not json"
-    );
+    await SysIO.File.WriteAllTextAsync(SysIO.Path.Combine(_root, "noise.txt"), "this is not json");
 
     var fileA = SysIO.Path.Combine(_root, "data.json");
-    var input = new DirectoryOf<IEnumerable<DirRow>>(new Dictionary<string, IEnumerable<DirRow>>
-    {
-      [fileA] = new[] { new DirRow { Id = 1, Name = "ok" } },
-    });
+    var input = new DirectoryOf<IEnumerable<DirRow>>(
+      new Dictionary<string, IEnumerable<DirRow>>
+      {
+        [fileA] = new[]
+        {
+          new DirRow { Id = 1, Name = "ok" },
+        },
+      }
+    );
     await item.Save(input).Run();
 
     var loadResult = await item.Load().Run();
     var loaded = ((EffResult<DirectoryOf<IEnumerable<DirRow>>>.Success)loadResult).Value;
-    Assert.That(loaded.Count, Is.EqualTo(1),
-      "Files that don't match filePattern should be invisible to Load.");
+    Assert.That(
+      loaded.Count,
+      Is.EqualTo(1),
+      "Files that don't match filePattern should be invisible to Load."
+    );
   }
 
   // ── JsonDocuments — directory of single-doc files ─────────────────────
@@ -154,17 +173,17 @@ public class DirectoryStorageAdapterTests
   [Test]
   public async Task JsonDocuments_RoundTrip_PreservesOneDocPerFile()
   {
-    var item = ItemFactory.Directory.JsonDocuments<DirDoc>(
-      "docs", _root, "*.json"
-    );
+    var item = ItemFactory.Directory.JsonDocuments<DirDoc>("docs", _root, "*.json");
 
     var first = SysIO.Path.Combine(_root, "first.json");
     var second = SysIO.Path.Combine(_root, "second.json");
-    var input = new DirectoryOf<DirDoc>(new Dictionary<string, DirDoc>
-    {
-      [first] = new DirDoc { Title = "first-title", Score = 10 },
-      [second] = new DirDoc { Title = "second-title", Score = 20 },
-    });
+    var input = new DirectoryOf<DirDoc>(
+      new Dictionary<string, DirDoc>
+      {
+        [first] = new DirDoc { Title = "first-title", Score = 10 },
+        [second] = new DirDoc { Title = "second-title", Score = 20 },
+      }
+    );
 
     await item.Save(input).Run();
 
@@ -196,12 +215,19 @@ public class DirectoryStorageAdapterTests
   public async Task BareKeysInSavePath_ResolveIntoDirectory()
   {
     var item = ItemFactory.Directory.JsonArrays<DirRow>("bare-keys", _root, "*.json");
-    var input = new DirectoryOf<IEnumerable<DirRow>>(new Dictionary<string, IEnumerable<DirRow>>
-    {
-      ["bare.json"] = new[] { new DirRow { Id = 7, Name = "bare-key" } },
-    });
+    var input = new DirectoryOf<IEnumerable<DirRow>>(
+      new Dictionary<string, IEnumerable<DirRow>>
+      {
+        ["bare.json"] = new[]
+        {
+          new DirRow { Id = 7, Name = "bare-key" },
+        },
+      }
+    );
     await item.Save(input).Run();
-    Assert.That(SysIO.File.Exists(SysIO.Path.Combine(_root, "bare.json")), Is.True,
+    Assert.That(
+      SysIO.File.Exists(SysIO.Path.Combine(_root, "bare.json")),
+      Is.True,
       "Bare keys (without absolute paths) should resolve into the configured directory."
     );
   }
@@ -215,7 +241,8 @@ public class DirectoryStorageAdapterTests
     // original RuntimeError so downstream consumers can still
     // pattern-match its closed-sum variant.
     var sentinel = new Flowthru.Validation.Runtime.RuntimeError.InvariantViolated(
-      "sentinel-check", "sentinel-detail"
+      "sentinel-check",
+      "sentinel-detail"
     );
     var directoryAdapter = new DirectoryStorageAdapter<int>(
       _root,
@@ -231,9 +258,11 @@ public class DirectoryStorageAdapterTests
     Assert.That(loadResult, Is.InstanceOf<EffResult<DirectoryOf<int>>.Failure>());
     var failure = (EffResult<DirectoryOf<int>>.Failure)loadResult;
 
-    Assert.That(failure.Error, Is.SameAs(sentinel),
+    Assert.That(
+      failure.Error,
+      Is.SameAs(sentinel),
       "Per-file adapter's typed RuntimeError should propagate verbatim — "
-      + "not be wrapped in an External by a throw-recapture at the directory boundary."
+        + "not be wrapped in an External by a throw-recapture at the directory boundary."
     );
   }
 
@@ -244,19 +273,25 @@ public class DirectoryStorageAdapterTests
   private sealed class FailingPerFileAdapter : IStorageAdapter<int>
   {
     private readonly Flowthru.Validation.Runtime.RuntimeError _sentinel;
+
     public FailingPerFileAdapter(Flowthru.Validation.Runtime.RuntimeError sentinel)
     {
       _sentinel = sentinel;
     }
+
     public StorageTraits Traits => new();
+
     public FlowIO<int> Load() => FlowIO<int>.Fail(_sentinel);
+
     public FlowIO<FlowUnit> Save(int data) => FlowIO.Pure(FlowUnit.Default);
+
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
+
     public FlowIO<ValidationResult> ProbeSample(int sampleSize = 100) =>
       FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> ProbeAllRows() =>
-      FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> ProbeWriteTarget() =>
-      FlowIO.Pure(ValidationResult.Success());
+
+    public FlowIO<ValidationResult> ProbeAllRows() => FlowIO.Pure(ValidationResult.Success());
+
+    public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
   }
 }

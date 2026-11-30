@@ -14,43 +14,43 @@ namespace SpaceflightsDistributed.DataScience.Flows.DataScience;
 /// </summary>
 public static class DataScienceFlow
 {
-  public static BuiltFlow Create(
-    DataProcessingCatalog dp,
-    DataScienceCatalog ds
-  )
+  public static BuiltFlow Create(DataProcessingCatalog dp, DataScienceCatalog ds)
   {
-    return FlowBuilder.CreateFlow("DataScience", pipeline =>
-    {
-      pipeline.AddStep<
-        IEnumerable<ModelInputTableSchema>,
-        SplitDataStep.ModelOptions,
-        IEnumerable<TrainingData>,
-        IEnumerable<TestData>
-      >(
-        label: "SplitData",
-        transform: SplitDataStep.Create(),
-        inputs: (dp.ModelInputTable, ds.ModelOptions),
-        outputs: (ds.TrainSplit, ds.TestSplit)
-      );
+    return FlowBuilder.CreateFlow(
+      "DataScience",
+      pipeline =>
+      {
+        pipeline.AddStep<
+          IEnumerable<ModelInputTableSchema>,
+          SplitDataStep.ModelOptions,
+          IEnumerable<TrainingData>,
+          IEnumerable<TestData>
+        >(
+          label: "SplitData",
+          transform: SplitDataStep.Create(),
+          inputs: (dp.ModelInputTable, ds.ModelOptions),
+          outputs: (ds.TrainSplit, ds.TestSplit)
+        );
 
-      pipeline.AddStep<IEnumerable<TrainingData>, LinearRegressionModel>(
-        label: "TrainModel",
-        transform: TrainModelStep.Create(),
-        inputs: ds.TrainSplit,
-        outputs: ds.Regressor
-      );
+        pipeline.AddStep<IEnumerable<TrainingData>, LinearRegressionModel>(
+          label: "TrainModel",
+          transform: TrainModelStep.Create(),
+          inputs: ds.TrainSplit,
+          outputs: ds.Regressor
+        );
 
-      pipeline.AddStep<
-        LinearRegressionModel,
-        IEnumerable<TestData>,
-        ModelMetrics,
-        IEnumerable<ModelPredictions>
-      >(
-        label: "EvaluateModel",
-        transform: EvaluateModelStep.Create(),
-        inputs: (ds.Regressor, ds.TestSplit),
-        outputs: (ds.ModelMetrics, ds.ModelPredictions)
-      );
-    });
+        pipeline.AddStep<
+          LinearRegressionModel,
+          IEnumerable<TestData>,
+          ModelMetrics,
+          IEnumerable<ModelPredictions>
+        >(
+          label: "EvaluateModel",
+          transform: EvaluateModelStep.Create(),
+          inputs: (ds.Regressor, ds.TestSplit),
+          outputs: (ds.ModelMetrics, ds.ModelPredictions)
+        );
+      }
+    );
   }
 }

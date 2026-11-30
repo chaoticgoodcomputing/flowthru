@@ -68,16 +68,17 @@ public class Program
       services.AddSingleton<IRemoteTimeService, TimeApiClient>();
 
     services.AddFlowthru(flowthru =>
-      {
-        // Relative paths in the Catalog's .Bind(…) declarations resolve against
-        // this data root.
-        flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
-        flowthru.RegisterCatalog<Catalog>();
+    {
+      // Relative paths in the Catalog's .Bind(…) declarations resolve against
+      // this data root.
+      flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
+      flowthru.RegisterCatalog<Catalog>();
 
-        // Pre-flight inspector — function-shape overload. Returns
-        // Inspect.Pass()/Fail(...); the framework wraps to the internal
-        // Validated<PreFlightError, FlowUnit> at the dispatcher boundary.
-        flowthru.AddFlowServiceInspector<IRemoteTimeService>(async (svc, ct) =>
+      // Pre-flight inspector — function-shape overload. Returns
+      // Inspect.Pass()/Fail(...); the framework wraps to the internal
+      // Validated<PreFlightError, FlowUnit> at the dispatcher boundary.
+      flowthru.AddFlowServiceInspector<IRemoteTimeService>(
+        async (svc, ct) =>
         {
           if (svc is TimeApiClient apiClient && !await apiClient.PingAsync(ct))
             return Inspect.Fail(
@@ -85,32 +86,33 @@ public class Program
               source: "RemoteTime"
             );
           return Inspect.Pass();
-        });
+        }
+      );
 
-        flowthru.ConfigureMetadata(meta =>
-        {
-          var metadataPath = Path.Combine(basePath, "Metadata");
-          meta.AddJsonMetadata(opt => opt.WithOutputDirectory(metadataPath));
-          meta.AddMermaidMetadata(opt => opt.WithOutputDirectory(metadataPath));
-          // Diagnostics: register the curated default provider set
-          // (StepTimings + RunSummary, both free post-run computations).
-          // RowCounts and OutputExistence remain opt-in via the configure
-          // lambda when an example wants the heavier observation.
-          #region docs:register-diagnostics
-          meta.UseDiagnostics();
-          #endregion
-        });
-
-        flowthru
-          .RegisterFlow<Catalog, IRemoteTimeService, ILogger>(
-            label: "ReportTime",
-            factory: ReportTimeFlow.Create
-          )
-          .WithDescription(
-            "Fetches the current UTC time from a public service and writes a "
-              + "formatted report. Demonstrates the effect-as-step pattern."
-          );
+      flowthru.ConfigureMetadata(meta =>
+      {
+        var metadataPath = Path.Combine(basePath, "Metadata");
+        meta.AddJsonMetadata(opt => opt.WithOutputDirectory(metadataPath));
+        meta.AddMermaidMetadata(opt => opt.WithOutputDirectory(metadataPath));
+        // Diagnostics: register the curated default provider set
+        // (StepTimings + RunSummary, both free post-run computations).
+        // RowCounts and OutputExistence remain opt-in via the configure
+        // lambda when an example wants the heavier observation.
+        #region docs:register-diagnostics
+        meta.UseDiagnostics();
+        #endregion
       });
+
+      flowthru
+        .RegisterFlow<Catalog, IRemoteTimeService, ILogger>(
+          label: "ReportTime",
+          factory: ReportTimeFlow.Create
+        )
+        .WithDescription(
+          "Fetches the current UTC time from a public service and writes a "
+            + "formatted report. Demonstrates the effect-as-step pattern."
+        );
+    });
 
     services.AddLogging(logging =>
     {

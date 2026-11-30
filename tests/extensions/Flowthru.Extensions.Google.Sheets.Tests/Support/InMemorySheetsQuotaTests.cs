@@ -18,8 +18,7 @@ public sealed class InMemorySheetsQuotaTests
   private const string SpreadsheetId = "sheet-1";
   private const string TableName = "RawData";
 
-  private static TableSchema Schema() =>
-    new(new[] { new TableColumn("Name", ColumnType.Text) });
+  private static TableSchema Schema() => new(new[] { new TableColumn("Name", ColumnType.Text) });
 
   private static TableData OneRow(TableSchema schema) =>
     new(schema, new[] { new[] { FieldValue.Text("x") } });
@@ -45,7 +44,8 @@ public sealed class InMemorySheetsQuotaTests
   {
     var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
     var gateway = new InMemorySheetsGateway(
-      new InMemorySheetsOptions { WritesPerMinute = 3, Clock = clock });
+      new InMemorySheetsOptions { WritesPerMinute = 3, Clock = clock }
+    );
     gateway.RegisterSpreadsheet(SpreadsheetId);
 
     // AddTable counts as a write (#1).
@@ -56,7 +56,8 @@ public sealed class InMemorySheetsQuotaTests
 
     // The 4th write within the same minute breaches the quota.
     var ex = Assert.ThrowsAsync<SheetsRateLimitException>(
-      async () => await gateway.ReplaceRows(SpreadsheetId, created, OneRow(created.Schema), default));
+      async () => await gateway.ReplaceRows(SpreadsheetId, created, OneRow(created.Schema), default)
+    );
     Assert.That(ex!.RetryAfter, Is.Not.Null);
     Assert.That(ex.RetryAfter, Is.GreaterThan(TimeSpan.Zero));
   }
@@ -66,14 +67,16 @@ public sealed class InMemorySheetsQuotaTests
   {
     var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
     var gateway = new InMemorySheetsGateway(
-      new InMemorySheetsOptions { WritesPerMinute = 1, Clock = clock });
+      new InMemorySheetsOptions { WritesPerMinute = 1, Clock = clock }
+    );
     gateway.RegisterSpreadsheet(SpreadsheetId);
 
     // AddTable is write #1; it exhausts the quota for the window.
     var created = await gateway.AddTable(SpreadsheetId, TableName, Schema(), default);
 
     Assert.ThrowsAsync<SheetsRateLimitException>(
-      async () => await gateway.ReplaceRows(SpreadsheetId, created, OneRow(created.Schema), default));
+      async () => await gateway.ReplaceRows(SpreadsheetId, created, OneRow(created.Schema), default)
+    );
 
     // The rejected write must not have torn the table's data.
     var read = await gateway.ReadRows(SpreadsheetId, created, default);
@@ -85,20 +88,23 @@ public sealed class InMemorySheetsQuotaTests
   {
     var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
     var gateway = new InMemorySheetsGateway(
-      new InMemorySheetsOptions { WritesPerMinute = 2, Clock = clock });
+      new InMemorySheetsOptions { WritesPerMinute = 2, Clock = clock }
+    );
     gateway.RegisterSpreadsheet(SpreadsheetId);
 
     var created = await gateway.AddTable(SpreadsheetId, TableName, Schema(), default); // #1
     await gateway.ReplaceRows(SpreadsheetId, created, OneRow(created.Schema), default); // #2
 
     Assert.ThrowsAsync<SheetsRateLimitException>(
-      async () => await gateway.ReplaceRows(SpreadsheetId, created, OneRow(created.Schema), default));
+      async () => await gateway.ReplaceRows(SpreadsheetId, created, OneRow(created.Schema), default)
+    );
 
     // Advance past the rolling 60s window so the earlier writes age out.
     clock.Advance(TimeSpan.FromSeconds(61));
 
     Assert.DoesNotThrowAsync(
-      async () => await gateway.ReplaceRows(SpreadsheetId, created, OneRow(created.Schema), default));
+      async () => await gateway.ReplaceRows(SpreadsheetId, created, OneRow(created.Schema), default)
+    );
   }
 
   [Test]
@@ -106,7 +112,8 @@ public sealed class InMemorySheetsQuotaTests
   {
     var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
     var gateway = new InMemorySheetsGateway(
-      new InMemorySheetsOptions { WritesPerMinute = 2, Clock = clock });
+      new InMemorySheetsOptions { WritesPerMinute = 2, Clock = clock }
+    );
     gateway.RegisterSpreadsheet(SpreadsheetId);
 
     var created = await gateway.AddTable(SpreadsheetId, TableName, Schema(), default); // #1 @ t=0
@@ -117,9 +124,11 @@ public sealed class InMemorySheetsQuotaTests
     // write is free; the one after that breaches again.
     clock.Advance(TimeSpan.FromSeconds(30)); // t=70
     Assert.DoesNotThrowAsync(
-      async () => await gateway.ReplaceRows(SpreadsheetId, created, OneRow(created.Schema), default)); // #3 @ t=70
+      async () => await gateway.ReplaceRows(SpreadsheetId, created, OneRow(created.Schema), default)
+    ); // #3 @ t=70
     Assert.ThrowsAsync<SheetsRateLimitException>(
-      async () => await gateway.ReplaceRows(SpreadsheetId, created, OneRow(created.Schema), default));
+      async () => await gateway.ReplaceRows(SpreadsheetId, created, OneRow(created.Schema), default)
+    );
   }
 
   [Test]

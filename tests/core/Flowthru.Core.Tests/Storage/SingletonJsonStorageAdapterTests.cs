@@ -33,8 +33,13 @@ public class SingletonJsonStorageAdapterTests
   {
     if (Directory.Exists(_tempDir))
     {
-      try { Directory.Delete(_tempDir, recursive: true); }
-      catch { /* best-effort */ }
+      try
+      {
+        Directory.Delete(_tempDir, recursive: true);
+      }
+      catch
+      { /* best-effort */
+      }
     }
   }
 
@@ -82,7 +87,9 @@ public class SingletonJsonStorageAdapterTests
     Assert.That(result.IsValid, Is.False);
     Assert.That(
       result.Errors,
-      Has.Some.Matches<ValidationError>(e => e.ErrorType == ValidationErrorType.DeserializationError),
+      Has.Some.Matches<ValidationError>(e =>
+        e.ErrorType == ValidationErrorType.DeserializationError
+      ),
       "Corrupt JSON should surface DeserializationError, not NotFound."
     );
   }
@@ -98,7 +105,9 @@ public class SingletonJsonStorageAdapterTests
     Assert.That(result.IsValid, Is.False);
     Assert.That(
       result.Errors,
-      Has.Some.Matches<ValidationError>(e => e.ErrorType == ValidationErrorType.DeserializationError),
+      Has.Some.Matches<ValidationError>(e =>
+        e.ErrorType == ValidationErrorType.DeserializationError
+      ),
       "Empty file is not the same as a missing file — must surface DeserializationError."
     );
   }
@@ -132,7 +141,8 @@ public class SingletonJsonStorageAdapterTests
     // tolerated; presence of every required field is the only thing
     // ProbeSample checks at this depth.
     var path = Path.Combine(_tempDir, "superset.json");
-    await File.WriteAllTextAsync(path,
+    await File.WriteAllTextAsync(
+      path,
       """
       {
         "id": "11111111-2222-3333-4444-555555555555",
@@ -146,8 +156,11 @@ public class SingletonJsonStorageAdapterTests
     var adapter = new SingletonJsonAdapter<SingletonRow>(path);
 
     var result = await UnwrapProbeSample(adapter);
-    Assert.That(result.IsValid, Is.True,
-      $"Data ⊇ schema must succeed (extras are tolerated). Got: {FormatFirstError(result)}");
+    Assert.That(
+      result.IsValid,
+      Is.True,
+      $"Data ⊇ schema must succeed (extras are tolerated). Got: {FormatFirstError(result)}"
+    );
   }
 
   [Test]
@@ -155,7 +168,8 @@ public class SingletonJsonStorageAdapterTests
   {
     // Data has exactly the 3 required fields (no optionals, no extras).
     var path = Path.Combine(_tempDir, "exact.json");
-    await File.WriteAllTextAsync(path,
+    await File.WriteAllTextAsync(
+      path,
       """
       {
         "id": "11111111-2222-3333-4444-555555555555",
@@ -167,8 +181,11 @@ public class SingletonJsonStorageAdapterTests
     var adapter = new SingletonJsonAdapter<SingletonRow>(path);
 
     var result = await UnwrapProbeSample(adapter);
-    Assert.That(result.IsValid, Is.True,
-      $"Exact required-field match must succeed. Got: {FormatFirstError(result)}");
+    Assert.That(
+      result.IsValid,
+      Is.True,
+      $"Exact required-field match must succeed. Got: {FormatFirstError(result)}"
+    );
   }
 
   [Test]
@@ -177,7 +194,8 @@ public class SingletonJsonStorageAdapterTests
     // Same as exact-match: optional fields ("timestamp", "description")
     // may be absent. The required-field set is what matters.
     var path = Path.Combine(_tempDir, "no-optionals.json");
-    await File.WriteAllTextAsync(path,
+    await File.WriteAllTextAsync(
+      path,
       """
       {
         "id": "11111111-2222-3333-4444-555555555555",
@@ -189,8 +207,11 @@ public class SingletonJsonStorageAdapterTests
     var adapter = new SingletonJsonAdapter<SingletonRow>(path);
 
     var result = await UnwrapProbeSample(adapter);
-    Assert.That(result.IsValid, Is.True,
-      $"Absent optional fields must not block ProbeSample. Got: {FormatFirstError(result)}");
+    Assert.That(
+      result.IsValid,
+      Is.True,
+      $"Absent optional fields must not block ProbeSample. Got: {FormatFirstError(result)}"
+    );
   }
 
   [Test]
@@ -198,7 +219,8 @@ public class SingletonJsonStorageAdapterTests
   {
     // "value" is missing from the data — schema requires it.
     var path = Path.Combine(_tempDir, "missing-required.json");
-    await File.WriteAllTextAsync(path,
+    await File.WriteAllTextAsync(
+      path,
       """
       {
         "id": "11111111-2222-3333-4444-555555555555",
@@ -209,11 +231,17 @@ public class SingletonJsonStorageAdapterTests
     var adapter = new SingletonJsonAdapter<SingletonRow>(path);
 
     var result = await UnwrapProbeSample(adapter);
-    Assert.That(result.IsValid, Is.False,
-      "Missing required field must surface as SchemaMismatch, not silently default.");
+    Assert.That(
+      result.IsValid,
+      Is.False,
+      "Missing required field must surface as SchemaMismatch, not silently default."
+    );
     Assert.That(result.Errors.Single().ErrorType, Is.EqualTo(ValidationErrorType.SchemaMismatch));
-    Assert.That(result.Errors.Single().Message, Does.Contain("'value'"),
-      "Error message must name the missing field so the user can locate it.");
+    Assert.That(
+      result.Errors.Single().Message,
+      Does.Contain("'value'"),
+      "Error message must name the missing field so the user can locate it."
+    );
   }
 
   [Test]
@@ -221,7 +249,8 @@ public class SingletonJsonStorageAdapterTests
   {
     // Two required fields missing — error must name BOTH.
     var path = Path.Combine(_tempDir, "missing-multiple.json");
-    await File.WriteAllTextAsync(path,
+    await File.WriteAllTextAsync(
+      path,
       """
       {
         "id": "11111111-2222-3333-4444-555555555555"
@@ -234,8 +263,11 @@ public class SingletonJsonStorageAdapterTests
     Assert.That(result.IsValid, Is.False);
     Assert.That(result.Errors.Single().ErrorType, Is.EqualTo(ValidationErrorType.SchemaMismatch));
     var message = result.Errors.Single().Message;
-    Assert.That(message, Does.Contain("'name'"),
-      "Multi-missing diff must name every missing required field.");
+    Assert.That(
+      message,
+      Does.Contain("'name'"),
+      "Multi-missing diff must name every missing required field."
+    );
     Assert.That(message, Does.Contain("'value'"));
   }
 
@@ -246,7 +278,8 @@ public class SingletonJsonStorageAdapterTests
     // fields the schema requires vs. which the data provided. Helps the
     // user diagnose upstream schema drift (e.g., a column rename).
     var path = Path.Combine(_tempDir, "diff-details.json");
-    await File.WriteAllTextAsync(path,
+    await File.WriteAllTextAsync(
+      path,
       """
       {
         "id": "11111111-2222-3333-4444-555555555555",
@@ -259,8 +292,11 @@ public class SingletonJsonStorageAdapterTests
     var result = await UnwrapProbeSample(adapter);
     Assert.That(result.IsValid, Is.False);
     var details = result.Errors.Single().Details!;
-    Assert.That(details, Does.Contain("'cust_id'"),
-      "Details should report what fields the data actually provided.");
+    Assert.That(
+      details,
+      Does.Contain("'cust_id'"),
+      "Details should report what fields the data actually provided."
+    );
     Assert.That(details, Does.Contain("'id'"));
     Assert.That(details, Does.Contain("'name'"));
     Assert.That(details, Does.Contain("'value'"));
@@ -439,15 +475,23 @@ public class SingletonJsonStorageAdapterTests
     var path = Path.Combine(_tempDir, "shape.json");
     var adapter = new SingletonJsonAdapter<SingletonRow>(path);
 
-    await adapter.Save(new SingletonRow
-    {
-      Id = Guid.NewGuid(),
-      Name = "shape-check",
-      Value = 1,
-    }).Run();
+    await adapter
+      .Save(
+        new SingletonRow
+        {
+          Id = Guid.NewGuid(),
+          Name = "shape-check",
+          Value = 1,
+        }
+      )
+      .Run();
 
     var contents = (await File.ReadAllTextAsync(path)).TrimStart();
-    Assert.That(contents.StartsWith("{"), Is.True, "Singleton wire format must begin with '{', not '['.");
+    Assert.That(
+      contents.StartsWith("{"),
+      Is.True,
+      "Singleton wire format must begin with '{', not '['."
+    );
   }
 
   [Test]
@@ -458,12 +502,16 @@ public class SingletonJsonStorageAdapterTests
     var path = Path.Combine(_tempDir, "label.json");
     var adapter = new SingletonJsonAdapter<SingletonRow>(path);
 
-    await adapter.Save(new SingletonRow
-    {
-      Id = Guid.NewGuid(),
-      Name = "labelled",
-      Value = 7,
-    }).Run();
+    await adapter
+      .Save(
+        new SingletonRow
+        {
+          Id = Guid.NewGuid(),
+          Name = "labelled",
+          Value = 7,
+        }
+      )
+      .Run();
 
     var json = await File.ReadAllTextAsync(path);
     Assert.That(json, Does.Contain("\"id\""));
@@ -477,12 +525,16 @@ public class SingletonJsonStorageAdapterTests
     var nested = Path.Combine(_tempDir, "nested", "deep", "path.json");
     var adapter = new SingletonJsonAdapter<SingletonRow>(nested);
 
-    var result = await adapter.Save(new SingletonRow
-    {
-      Id = Guid.NewGuid(),
-      Name = "deep",
-      Value = 1,
-    }).Run();
+    var result = await adapter
+      .Save(
+        new SingletonRow
+        {
+          Id = Guid.NewGuid(),
+          Name = "deep",
+          Value = 1,
+        }
+      )
+      .Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Success>());
     Assert.That(File.Exists(nested), Is.True);
@@ -511,12 +563,16 @@ public class SingletonJsonStorageAdapterTests
   {
     var path = Path.Combine(_tempDir, "seed.json");
     var adapter = new SingletonJsonAdapter<SingletonRow>(path);
-    await adapter.Save(new SingletonRow
-    {
-      Id = Guid.NewGuid(),
-      Name = "seed",
-      Value = 1,
-    }).Run();
+    await adapter
+      .Save(
+        new SingletonRow
+        {
+          Id = Guid.NewGuid(),
+          Name = "seed",
+          Value = 1,
+        }
+      )
+      .Run();
     return path;
   }
 

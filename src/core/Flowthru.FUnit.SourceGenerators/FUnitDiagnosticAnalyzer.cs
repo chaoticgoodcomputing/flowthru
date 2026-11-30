@@ -36,16 +36,17 @@ public sealed class FUnitDiagnosticAnalyzer : DiagnosticAnalyzer
   internal const string FUnitEnabledGuard = "FUNIT_ENABLED";
 
   // Service-collection registration method names recognised by the FU100 scan.
-  private static readonly HashSet<string> RegistrationMethodNames = new()
-  {
-    "AddSingleton",
-    "AddScoped",
-    "AddTransient",
-    "AddFlowthruInspect",
-    "TryAddSingleton",
-    "TryAddScoped",
-    "TryAddTransient",
-  };
+  private static readonly HashSet<string> RegistrationMethodNames =
+    new()
+    {
+      "AddSingleton",
+      "AddScoped",
+      "AddTransient",
+      "AddFlowthruInspect",
+      "TryAddSingleton",
+      "TryAddScoped",
+      "TryAddTransient",
+    };
 
   // Universal infrastructure interfaces — DI auto-registers but not service candidates.
   private static readonly string[] InfrastructureAllowList =
@@ -55,28 +56,28 @@ public sealed class FUnitDiagnosticAnalyzer : DiagnosticAnalyzer
   };
 
   /// <summary>FU001: a <c>[FlowthruStep]</c> class has no <c>[FUnitStepTest]</c> coverage.</summary>
-  public static readonly DiagnosticDescriptor Fu001 = new(
-    id: "FU001",
-    title: "Step has no tests",
-    messageFormat:
-      "'{0}' is annotated with [FlowthruStep] but has no [FUnitStepTest] methods in this project. "
+  public static readonly DiagnosticDescriptor Fu001 =
+    new(
+      id: "FU001",
+      title: "Step has no tests",
+      messageFormat: "'{0}' is annotated with [FlowthruStep] but has no [FUnitStepTest] methods in this project. "
         + "Pure function nodes without tests are potential failure hotspots.",
-    category: "Flowthru.FUnit",
-    defaultSeverity: DiagnosticSeverity.Warning,
-    isEnabledByDefault: true
-  );
+      category: "Flowthru.FUnit",
+      defaultSeverity: DiagnosticSeverity.Warning,
+      isEnabledByDefault: true
+    );
 
   /// <summary>FU002: a <c>FUnitContext</c> subclass is not guarded by <c>#if FUNIT_ENABLED</c>.</summary>
-  public static readonly DiagnosticDescriptor Fu002 = new(
-    id: "FU002",
-    title: "FUnitContext subclass not guarded by #if FUNIT_ENABLED",
-    messageFormat:
-      "'{0}' inherits from FUnitContext but is not inside a '#if FUNIT_ENABLED' block. "
+  public static readonly DiagnosticDescriptor Fu002 =
+    new(
+      id: "FU002",
+      title: "FUnitContext subclass not guarded by #if FUNIT_ENABLED",
+      messageFormat: "'{0}' inherits from FUnitContext but is not inside a '#if FUNIT_ENABLED' block. "
         + "Without this guard, the class cannot be excluded from Release builds.",
-    category: "Flowthru.FUnit",
-    defaultSeverity: DiagnosticSeverity.Warning,
-    isEnabledByDefault: true
-  );
+      category: "Flowthru.FUnit",
+      defaultSeverity: DiagnosticSeverity.Warning,
+      isEnabledByDefault: true
+    );
 
   /// <summary>
   /// FU100: a <c>[FUnitStepTest]</c>'s step has a service-typed <c>Create(...)</c>
@@ -85,21 +86,21 @@ public sealed class FUnitDiagnosticAnalyzer : DiagnosticAnalyzer
   /// (or worse, hit production endpoints) — the diagnostic surfaces the gap at
   /// compile time.
   /// </summary>
-  public static readonly DiagnosticDescriptor Fu100 = new(
-    id: "FU100",
-    title: "Step service has no registered stub for FUnit test",
-    messageFormat:
-      "[FUnitStepTest] for '{0}' references step '{1}' which takes service parameter '{2}', but no "
+  public static readonly DiagnosticDescriptor Fu100 =
+    new(
+      id: "FU100",
+      title: "Step service has no registered stub for FUnit test",
+      messageFormat: "[FUnitStepTest] for '{0}' references step '{1}' which takes service parameter '{2}', but no "
         + "[FUnitStubContainer] in this project registers it. Add a registration in a stub "
         + "container's Configure(IServiceCollection) method, or inject directly via Services.",
-    category: "Flowthru.FUnit",
-    defaultSeverity: DiagnosticSeverity.Warning,
-    isEnabledByDefault: true,
-    description: "Best-effort scan — registrations factored into helper methods or guarded by "
-      + "conditional code may produce false positives. The runtime DI resolution at "
-      + "GetRequiredService time will throw if the service is genuinely unregistered.",
-    customTags: WellKnownDiagnosticTags.CompilationEnd
-  );
+      category: "Flowthru.FUnit",
+      defaultSeverity: DiagnosticSeverity.Warning,
+      isEnabledByDefault: true,
+      description: "Best-effort scan — registrations factored into helper methods or guarded by "
+        + "conditional code may produce false positives. The runtime DI resolution at "
+        + "GetRequiredService time will throw if the service is genuinely unregistered.",
+      customTags: WellKnownDiagnosticTags.CompilationEnd
+    );
 
   /// <inheritdoc/>
   public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
@@ -151,12 +152,13 @@ public sealed class FUnitDiagnosticAnalyzer : DiagnosticAnalyzer
       var hasTests = GetAllTypes(typeSymbol.ContainingModule.GlobalNamespace)
         .SelectMany(t => t.GetMembers().OfType<IMethodSymbol>())
         .Any(m =>
-          m.GetAttributes().Any(a =>
-            a.AttributeClass?.ToDisplayString() == StepTestAttributeFullName
-            && a.ConstructorArguments.Length > 0
-            && a.ConstructorArguments[0].Value is INamedTypeSymbol target
-            && SymbolEqualityComparer.Default.Equals(target, typeSymbol)
-          )
+          m.GetAttributes()
+            .Any(a =>
+              a.AttributeClass?.ToDisplayString() == StepTestAttributeFullName
+              && a.ConstructorArguments.Length > 0
+              && a.ConstructorArguments[0].Value is INamedTypeSymbol target
+              && SymbolEqualityComparer.Default.Equals(target, typeSymbol)
+            )
         );
       if (!hasTests)
       {
@@ -177,10 +179,12 @@ public sealed class FUnitDiagnosticAnalyzer : DiagnosticAnalyzer
       }
       baseType = baseType.BaseType;
     }
-    if (!isFUnitContextSubclass) return;
+    if (!isFUnitContextSubclass)
+      return;
 
     var syntaxRef = typeSymbol.DeclaringSyntaxReferences.FirstOrDefault();
-    if (syntaxRef?.GetSyntax() is not ClassDeclarationSyntax classDecl) return;
+    if (syntaxRef?.GetSyntax() is not ClassDeclarationSyntax classDecl)
+      return;
 
     if (!FUnitSyntaxHelpers.IsInsidePreprocessorGuard(classDecl, FUnitEnabledGuard))
     {
@@ -253,10 +257,7 @@ public sealed class FUnitDiagnosticAnalyzer : DiagnosticAnalyzer
     System.Threading.CancellationToken ct
   )
   {
-    var enclosingType = node
-      .Ancestors()
-      .OfType<TypeDeclarationSyntax>()
-      .FirstOrDefault();
+    var enclosingType = node.Ancestors().OfType<TypeDeclarationSyntax>().FirstOrDefault();
     if (enclosingType is null)
     {
       return false;
@@ -331,9 +332,7 @@ public sealed class FUnitDiagnosticAnalyzer : DiagnosticAnalyzer
         {
           if (
             IsServiceCandidate(param.Type)
-            && !serviceCandidates.Any(t =>
-              SymbolEqualityComparer.Default.Equals(t, param.Type)
-            )
+            && !serviceCandidates.Any(t => SymbolEqualityComparer.Default.Equals(t, param.Type))
           )
           {
             serviceCandidates.Add(param.Type);
@@ -349,8 +348,7 @@ public sealed class FUnitDiagnosticAnalyzer : DiagnosticAnalyzer
       var location = testMethod.Locations.FirstOrDefault() ?? Location.None;
       foreach (var candidate in serviceCandidates)
       {
-        bool isRegistered =
-          candidate is INamedTypeSymbol named && registeredSet.Contains(named);
+        bool isRegistered = candidate is INamedTypeSymbol named && registeredSet.Contains(named);
         if (!isRegistered)
         {
           // Stash the service type's full name in diagnostic properties so the
@@ -420,11 +418,13 @@ public sealed class FUnitDiagnosticAnalyzer : DiagnosticAnalyzer
     {
       if (member is INamedTypeSymbol type)
       {
-        foreach (var t in GetAllTypes(type)) yield return t;
+        foreach (var t in GetAllTypes(type))
+          yield return t;
       }
       else if (member is INamespaceSymbol nested)
       {
-        foreach (var t in GetAllTypes(nested)) yield return t;
+        foreach (var t in GetAllTypes(nested))
+          yield return t;
       }
     }
   }
@@ -434,7 +434,8 @@ public sealed class FUnitDiagnosticAnalyzer : DiagnosticAnalyzer
     yield return type;
     foreach (var nested in type.GetTypeMembers())
     {
-      foreach (var t in GetAllTypes(nested)) yield return t;
+      foreach (var t in GetAllTypes(nested))
+        yield return t;
     }
   }
 }

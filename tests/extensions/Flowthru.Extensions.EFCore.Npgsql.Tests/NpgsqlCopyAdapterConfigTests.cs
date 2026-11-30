@@ -24,14 +24,13 @@ public class NpgsqlCopyAdapterConfigTests
     "Host=localhost;Port=1;Database=flowthru_offline;Username=nobody;Password=nothing";
 
   private static TransferDbContext CreatePgContext() =>
-    new(new DbContextOptionsBuilder<TransferDbContext>()
-      .UseNpgsql(OfflineConnectionString)
-      .Options);
+    new(
+      new DbContextOptionsBuilder<TransferDbContext>().UseNpgsql(OfflineConnectionString).Options
+    );
 
   private static NpgsqlCopyStorageAdapter<TransferRecord> CreatePgAdapter(
     NpgsqlBulkImportMode importMode = NpgsqlBulkImportMode.Replace
-  ) =>
-    new(CreatePgContext, importMode);
+  ) => new(CreatePgContext, importMode);
 
   // ===========================================================================
   // Provider feature detection
@@ -44,14 +43,21 @@ public class NpgsqlCopyAdapterConfigTests
       .UseSqlite("Data Source=:memory:")
       .Options;
 
-    var ex = Assert.Throws<InvalidOperationException>(() =>
-      _ = new NpgsqlCopyStorageAdapter<TransferRecord>(
-        () => new SqliteTransferDbContext(options)));
+    var ex = Assert.Throws<InvalidOperationException>(
+      () =>
+        _ = new NpgsqlCopyStorageAdapter<TransferRecord>(() => new SqliteTransferDbContext(options))
+    );
 
-    Assert.That(ex!.Message, Does.Contain("Npgsql"),
-      "The error must say what provider is required.");
-    Assert.That(ex.Message, Does.Contain("Sqlite"),
-      "The error must name the provider actually found.");
+    Assert.That(
+      ex!.Message,
+      Does.Contain("Npgsql"),
+      "The error must say what provider is required."
+    );
+    Assert.That(
+      ex.Message,
+      Does.Contain("Sqlite"),
+      "The error must name the provider actually found."
+    );
   }
 
   [Test]
@@ -73,9 +79,15 @@ public class NpgsqlCopyAdapterConfigTests
     var adapter = CreatePgAdapter();
 
     Assert.That(((Data.Storage.ISupportsBulkExport)adapter).BulkProvider, Is.EqualTo("postgresql"));
-    Assert.That(((Data.Storage.ISupportsBulkExport)adapter).BulkWireFormat, Is.EqualTo("pgcopy-binary"));
+    Assert.That(
+      ((Data.Storage.ISupportsBulkExport)adapter).BulkWireFormat,
+      Is.EqualTo("pgcopy-binary")
+    );
     Assert.That(((Data.Storage.ISupportsBulkImport)adapter).BulkProvider, Is.EqualTo("postgresql"));
-    Assert.That(((Data.Storage.ISupportsBulkImport)adapter).BulkWireFormat, Is.EqualTo("pgcopy-binary"));
+    Assert.That(
+      ((Data.Storage.ISupportsBulkImport)adapter).BulkWireFormat,
+      Is.EqualTo("pgcopy-binary")
+    );
   }
 
   // ===========================================================================
@@ -88,12 +100,21 @@ public class NpgsqlCopyAdapterConfigTests
     var adapter = CreatePgAdapter();
     var target = adapter.CopyTarget;
 
-    Assert.That(target.QualifiedTable, Is.EqualTo("\"transfer_records\""),
-      "The physical table name comes from ToTable(), not the CLR type name.");
-    Assert.That(target.Columns, Does.Contain("amount_value"),
-      "The renamed column must resolve to its physical name.");
-    Assert.That(target.Columns, Does.Not.Contain("Amount"),
-      "The CLR property name must never leak into the COPY statement.");
+    Assert.That(
+      target.QualifiedTable,
+      Is.EqualTo("\"transfer_records\""),
+      "The physical table name comes from ToTable(), not the CLR type name."
+    );
+    Assert.That(
+      target.Columns,
+      Does.Contain("amount_value"),
+      "The renamed column must resolve to its physical name."
+    );
+    Assert.That(
+      target.Columns,
+      Does.Not.Contain("Amount"),
+      "The CLR property name must never leak into the COPY statement."
+    );
     Assert.That(target.ExportSql, Does.StartWith("COPY \"transfer_records\" ("));
     Assert.That(target.ExportSql, Does.EndWith(") TO STDOUT (FORMAT BINARY)"));
     Assert.That(target.ImportSql, Does.EndWith(") FROM STDIN (FORMAT BINARY)"));
@@ -107,12 +128,17 @@ public class NpgsqlCopyAdapterConfigTests
       .UseNpgsql(OfflineConnectionString)
       .Options;
     var adapter = new NpgsqlCopyStorageAdapter<TransferRecord>(
-      () => new SchemaQualifiedDbContext(options));
+      () => new SchemaQualifiedDbContext(options)
+    );
 
-    Assert.That(adapter.CopyTarget.QualifiedTable,
-      Is.EqualTo("\"analytics\".\"transfer_records\""));
-    Assert.That(adapter.CopyTarget.ExportSql,
-      Does.StartWith("COPY \"analytics\".\"transfer_records\" ("));
+    Assert.That(
+      adapter.CopyTarget.QualifiedTable,
+      Is.EqualTo("\"analytics\".\"transfer_records\"")
+    );
+    Assert.That(
+      adapter.CopyTarget.ExportSql,
+      Does.StartWith("COPY \"analytics\".\"transfer_records\" (")
+    );
   }
 
   [Test]
@@ -143,8 +169,11 @@ public class NpgsqlCopyAdapterConfigTests
     Assert.That(negotiation.IsValid, Is.True);
     var decision = ((Validated<PreFlightError, BulkTransferDecision>.Valid)negotiation).Value;
     Assert.That(decision.Rung, Is.EqualTo(BulkTransferRung.Native));
-    Assert.That(decision.Reason, Does.Contain("postgresql/pgcopy-binary"),
-      "The plan-visible reason must name the matched pairing.");
+    Assert.That(
+      decision.Reason,
+      Does.Contain("postgresql/pgcopy-binary"),
+      "The plan-visible reason must name the matched pairing."
+    );
   }
 
   [Test]
@@ -156,39 +185,58 @@ public class NpgsqlCopyAdapterConfigTests
       new BulkTransferOptions { RequireNative = true }
     );
 
-    Assert.That(negotiation.IsValid, Is.True,
-      "RequireNative must pass for a homogeneous Postgres pair.");
+    Assert.That(
+      negotiation.IsValid,
+      Is.True,
+      "RequireNative must pass for a homogeneous Postgres pair."
+    );
   }
 
   [Test]
   public void Negotiate_HeterogeneousPair_FallsBackToStreaming_Visibly()
   {
     var jsonSource = ItemFactory.Enumerable.Json<TransferRecord>(
-      "orders_json", Path.Combine(Path.GetTempPath(), "flowthru-npgsql-nonexistent.json"));
+      "orders_json",
+      Path.Combine(Path.GetTempPath(), "flowthru-npgsql-nonexistent.json")
+    );
     var pgTarget = BuildPgItem("production_records");
 
     var negotiation = BulkTransferNegotiation.Negotiate(jsonSource, pgTarget);
 
-    Assert.That(negotiation.IsValid, Is.True,
-      "A JSON→Postgres pairing must be streamable: the Npgsql item is sink-capable.");
+    Assert.That(
+      negotiation.IsValid,
+      Is.True,
+      "A JSON→Postgres pairing must be streamable: the Npgsql item is sink-capable."
+    );
     var decision = ((Validated<PreFlightError, BulkTransferDecision>.Valid)negotiation).Value;
     Assert.That(decision.Rung, Is.EqualTo(BulkTransferRung.Streaming));
-    Assert.That(decision.Reason, Does.Contain("no native capability pair"),
-      "The fallback must say why native was unavailable — never silent.");
+    Assert.That(
+      decision.Reason,
+      Does.Contain("no native capability pair"),
+      "The fallback must say why native was unavailable — never silent."
+    );
   }
 
   [Test]
   public void Negotiate_HeterogeneousPair_RequireNative_FailsPreFlight()
   {
     var jsonSource = ItemFactory.Enumerable.Json<TransferRecord>(
-      "orders_json", Path.Combine(Path.GetTempPath(), "flowthru-npgsql-nonexistent.json"));
+      "orders_json",
+      Path.Combine(Path.GetTempPath(), "flowthru-npgsql-nonexistent.json")
+    );
     var pgTarget = BuildPgItem("production_records");
 
     var negotiation = BulkTransferNegotiation.Negotiate(
-      jsonSource, pgTarget, new BulkTransferOptions { RequireNative = true });
+      jsonSource,
+      pgTarget,
+      new BulkTransferOptions { RequireNative = true }
+    );
 
-    Assert.That(negotiation.IsValid, Is.False,
-      "RequireNative must fail for a heterogeneous pairing.");
+    Assert.That(
+      negotiation.IsValid,
+      Is.False,
+      "RequireNative must fail for a heterogeneous pairing."
+    );
     var errors = ((Validated<PreFlightError, BulkTransferDecision>.Invalid)negotiation).Errors;
     Assert.That(errors.Single(), Is.InstanceOf<PreFlightError.BulkTransferRungUnavailable>());
   }

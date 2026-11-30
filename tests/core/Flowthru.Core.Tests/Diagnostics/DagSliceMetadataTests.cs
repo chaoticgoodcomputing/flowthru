@@ -51,20 +51,26 @@ public class DagSliceMetadataTests
     // equal to MergedFlow.
     var input = ItemFactory.Singleton.Memory<int>("unsliced-input");
     var output = ItemFactory.Singleton.Memory<int>("unsliced-output");
-    var flow = FlowBuilder.CreateFlow("only", b =>
-      b.AddStep<int, int>("step", x => x, input, output)
+    var flow = FlowBuilder.CreateFlow(
+      "only",
+      b => b.AddStep<int, int>("step", x => x, input, output)
     );
 
     var ctx = FlowMetadataContext.Unsliced(flow);
 
     Assert.Multiple(() =>
     {
-      Assert.That(ctx.RequestedFlowLabel, Is.Null,
-        "Unsliced context has no requested flow label.");
-      Assert.That(ctx.EffectiveFlow, Is.SameAs(ctx.MergedFlow),
-        "Unsliced context: EffectiveFlow and MergedFlow are the same instance.");
-      Assert.That(ctx.ActiveStepLabels, Is.EquivalentTo(new[] { "step" }),
-        "Every step in the merged flow is active when no slice is applied.");
+      Assert.That(ctx.RequestedFlowLabel, Is.Null, "Unsliced context has no requested flow label.");
+      Assert.That(
+        ctx.EffectiveFlow,
+        Is.SameAs(ctx.MergedFlow),
+        "Unsliced context: EffectiveFlow and MergedFlow are the same instance."
+      );
+      Assert.That(
+        ctx.ActiveStepLabels,
+        Is.EquivalentTo(new[] { "step" }),
+        "Every step in the merged flow is active when no slice is applied."
+      );
     });
   }
 
@@ -85,12 +91,22 @@ public class DagSliceMetadataTests
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
     {
-      b.RegisterFlow("Upstream", () => FlowBuilder.CreateFlow("Upstream", p =>
-        p.AddStep<int, int>("u-step", x => x + 1, stage1, stage2)
-      ));
-      b.RegisterFlow("Downstream", () => FlowBuilder.CreateFlow("Downstream", p =>
-        p.AddStep<int, int>("d-step", x => x * 2, stage2, stage3)
-      ));
+      b.RegisterFlow(
+        "Upstream",
+        () =>
+          FlowBuilder.CreateFlow(
+            "Upstream",
+            p => p.AddStep<int, int>("u-step", x => x + 1, stage1, stage2)
+          )
+      );
+      b.RegisterFlow(
+        "Downstream",
+        () =>
+          FlowBuilder.CreateFlow(
+            "Downstream",
+            p => p.AddStep<int, int>("d-step", x => x * 2, stage2, stage3)
+          )
+      );
       b.ConfigureMetadata(m => m.AddProvider(new CapturingContextProvider(captured)));
     });
 
@@ -102,15 +118,26 @@ public class DagSliceMetadataTests
     var ctx = captured.Single();
     Assert.Multiple(() =>
     {
-      Assert.That(ctx.RequestedFlowLabel, Is.EqualTo("Upstream"),
-        "Single-flow slice should record the user's requested label.");
-      Assert.That(ctx.EffectiveFlow.Label, Is.EqualTo("Upstream"),
-        "EffectiveFlow.Label tracks the requested slice key.");
-      Assert.That(ctx.ActiveStepLabels, Is.EquivalentTo(new[] { "u-step" }),
-        "Slicing to Upstream should expose only its step as active.");
-      Assert.That(ctx.MergedFlow.Steps.Select(s => s.Label),
+      Assert.That(
+        ctx.RequestedFlowLabel,
+        Is.EqualTo("Upstream"),
+        "Single-flow slice should record the user's requested label."
+      );
+      Assert.That(
+        ctx.EffectiveFlow.Label,
+        Is.EqualTo("Upstream"),
+        "EffectiveFlow.Label tracks the requested slice key."
+      );
+      Assert.That(
+        ctx.ActiveStepLabels,
+        Is.EquivalentTo(new[] { "u-step" }),
+        "Slicing to Upstream should expose only its step as active."
+      );
+      Assert.That(
+        ctx.MergedFlow.Steps.Select(s => s.Label),
         Is.EquivalentTo(new[] { "u-step", "d-step" }),
-        "MergedFlow remains the full union — consumers can render the full graph with the slice highlighted.");
+        "MergedFlow remains the full union — consumers can render the full graph with the slice highlighted."
+      );
     });
   }
 
@@ -131,12 +158,22 @@ public class DagSliceMetadataTests
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
     {
-      b.RegisterFlow("FlowA", () => FlowBuilder.CreateFlow("FlowA", p =>
-        p.AddStep<int, int>("a-step", x => x + 1, stage1, stage2)
-      ));
-      b.RegisterFlow("FlowB", () => FlowBuilder.CreateFlow("FlowB", p =>
-        p.AddStep<int, int>("b-step", x => x * 2, stage2, stage3)
-      ));
+      b.RegisterFlow(
+        "FlowA",
+        () =>
+          FlowBuilder.CreateFlow(
+            "FlowA",
+            p => p.AddStep<int, int>("a-step", x => x + 1, stage1, stage2)
+          )
+      );
+      b.RegisterFlow(
+        "FlowB",
+        () =>
+          FlowBuilder.CreateFlow(
+            "FlowB",
+            p => p.AddStep<int, int>("b-step", x => x * 2, stage2, stage3)
+          )
+      );
       b.ConfigureMetadata(m => m.AddProvider(new CapturingContextProvider(captured)));
     });
 
@@ -148,11 +185,12 @@ public class DagSliceMetadataTests
     var ctx = captured.Single();
     Assert.Multiple(() =>
     {
-      Assert.That(ctx.RequestedFlowLabel, Is.Null,
-        "Merged-DAG run has no requested flow label.");
-      Assert.That(ctx.ActiveStepLabels,
+      Assert.That(ctx.RequestedFlowLabel, Is.Null, "Merged-DAG run has no requested flow label.");
+      Assert.That(
+        ctx.ActiveStepLabels,
         Is.EquivalentTo(new[] { "a-step", "b-step" }),
-        "Every registered flow's steps are active under a merged-DAG run.");
+        "Every registered flow's steps are active under a merged-DAG run."
+      );
     });
   }
 
@@ -175,12 +213,22 @@ public class DagSliceMetadataTests
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
     {
-      b.RegisterFlow("Upstream", () => FlowBuilder.CreateFlow("Upstream", p =>
-        p.AddStep<int, int>("u-step", x => x + 1, stage1, stage2)
-      ));
-      b.RegisterFlow("Downstream", () => FlowBuilder.CreateFlow("Downstream", p =>
-        p.AddStep<int, int>("d-step", x => x * 2, stage2, stage3)
-      ));
+      b.RegisterFlow(
+        "Upstream",
+        () =>
+          FlowBuilder.CreateFlow(
+            "Upstream",
+            p => p.AddStep<int, int>("u-step", x => x + 1, stage1, stage2)
+          )
+      );
+      b.RegisterFlow(
+        "Downstream",
+        () =>
+          FlowBuilder.CreateFlow(
+            "Downstream",
+            p => p.AddStep<int, int>("d-step", x => x * 2, stage2, stage3)
+          )
+      );
       b.ConfigureMetadata(m => m.AddProvider(new CapturingContextProvider(captured)));
     });
 
@@ -190,9 +238,11 @@ public class DagSliceMetadataTests
     Assert.That(result.IsSuccess, Is.True);
 
     var ctx = captured.Single();
-    Assert.That(ctx.ActiveStepLabels,
+    Assert.That(
+      ctx.ActiveStepLabels,
       Is.EquivalentTo(new[] { "u-step", "d-step" }),
-      "Slicing to Downstream must pull in its upstream producer (no 'producer-out-of-slice' surprises).");
+      "Slicing to Downstream must pull in its upstream producer (no 'producer-out-of-slice' surprises)."
+    );
   }
 
   // ── Slice consistency: ActiveStepLabels == EffectiveFlow.Steps labels ──
@@ -214,12 +264,22 @@ public class DagSliceMetadataTests
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
     {
-      b.RegisterFlow("A", () => FlowBuilder.CreateFlow("A", p =>
-        p.AddStep<int, int>("a-step", x => x + 1, stage1, stage2)
-      ));
-      b.RegisterFlow("B", () => FlowBuilder.CreateFlow("B", p =>
-        p.AddStep<int, int>("b-step", x => x * 2, stage2, stage3)
-      ));
+      b.RegisterFlow(
+        "A",
+        () =>
+          FlowBuilder.CreateFlow(
+            "A",
+            p => p.AddStep<int, int>("a-step", x => x + 1, stage1, stage2)
+          )
+      );
+      b.RegisterFlow(
+        "B",
+        () =>
+          FlowBuilder.CreateFlow(
+            "B",
+            p => p.AddStep<int, int>("b-step", x => x * 2, stage2, stage3)
+          )
+      );
       b.ConfigureMetadata(m => m.AddProvider(new CapturingContextProvider(captured)));
     });
 
@@ -229,9 +289,14 @@ public class DagSliceMetadataTests
     Assert.That(result.IsSuccess, Is.True);
 
     var ctx = captured.Single();
-    var effectiveLabels = ctx.EffectiveFlow.Steps.Select(s => s.Label).ToHashSet(StringComparer.Ordinal);
-    Assert.That(ctx.ActiveStepLabels, Is.EquivalentTo(effectiveLabels),
-      "ActiveStepLabels must agree with EffectiveFlow.Steps' labels — divergence would scramble JSON / Mermaid slice membership.");
+    var effectiveLabels = ctx
+      .EffectiveFlow.Steps.Select(s => s.Label)
+      .ToHashSet(StringComparer.Ordinal);
+    Assert.That(
+      ctx.ActiveStepLabels,
+      Is.EquivalentTo(effectiveLabels),
+      "ActiveStepLabels must agree with EffectiveFlow.Steps' labels — divergence would scramble JSON / Mermaid slice membership."
+    );
   }
 
   // ── Slice keeps merged-DAG visibility (full graph remains accessible) ──
@@ -251,12 +316,22 @@ public class DagSliceMetadataTests
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
     {
-      b.RegisterFlow("Upstream", () => FlowBuilder.CreateFlow("Upstream", p =>
-        p.AddStep<int, int>("u-step", x => x + 1, stage1, stage2)
-      ));
-      b.RegisterFlow("Downstream", () => FlowBuilder.CreateFlow("Downstream", p =>
-        p.AddStep<int, int>("d-step", x => x * 2, stage2, stage3)
-      ));
+      b.RegisterFlow(
+        "Upstream",
+        () =>
+          FlowBuilder.CreateFlow(
+            "Upstream",
+            p => p.AddStep<int, int>("u-step", x => x + 1, stage1, stage2)
+          )
+      );
+      b.RegisterFlow(
+        "Downstream",
+        () =>
+          FlowBuilder.CreateFlow(
+            "Downstream",
+            p => p.AddStep<int, int>("d-step", x => x * 2, stage2, stage3)
+          )
+      );
       b.ConfigureMetadata(m => m.AddProvider(new CapturingContextProvider(captured)));
     });
 
@@ -268,12 +343,16 @@ public class DagSliceMetadataTests
     var ctx = captured.Single();
     Assert.Multiple(() =>
     {
-      Assert.That(ctx.MergedFlow.Steps.Select(s => s.Label),
+      Assert.That(
+        ctx.MergedFlow.Steps.Select(s => s.Label),
         Is.EquivalentTo(new[] { "u-step", "d-step" }),
-        "MergedFlow.Steps must remain the full union regardless of slicing.");
-      Assert.That(ctx.EffectiveFlow.Steps.Select(s => s.Label),
+        "MergedFlow.Steps must remain the full union regardless of slicing."
+      );
+      Assert.That(
+        ctx.EffectiveFlow.Steps.Select(s => s.Label),
         Is.EquivalentTo(new[] { "u-step" }),
-        "EffectiveFlow.Steps shrinks to the slice.");
+        "EffectiveFlow.Steps shrinks to the slice."
+      );
     });
   }
 
@@ -300,12 +379,22 @@ public class DagSliceMetadataTests
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
     {
-      b.RegisterFlow("DataEngineering", () => FlowBuilder.CreateFlow("DataEngineering", p =>
-        p.AddStep<int, int>("de-step", x => x + 1, stage1, stage2)
-      ));
-      b.RegisterFlow("DataScience", () => FlowBuilder.CreateFlow("DataScience", p =>
-        p.AddStep<int, int>("ds-step", x => x * 2, stage2, stage3)
-      ));
+      b.RegisterFlow(
+        "DataEngineering",
+        () =>
+          FlowBuilder.CreateFlow(
+            "DataEngineering",
+            p => p.AddStep<int, int>("de-step", x => x + 1, stage1, stage2)
+          )
+      );
+      b.RegisterFlow(
+        "DataScience",
+        () =>
+          FlowBuilder.CreateFlow(
+            "DataScience",
+            p => p.AddStep<int, int>("ds-step", x => x * 2, stage2, stage3)
+          )
+      );
       b.ConfigureMetadata(m => m.AddProvider(new CapturingContextProvider(captured)));
     });
 
@@ -316,32 +405,62 @@ public class DagSliceMetadataTests
 
     var ctx = captured.Single();
 
-    var mergedAttribution = ctx.MergedFlow.Steps
-      .ToDictionary(s => s.Label, s => s.FlowLabel, StringComparer.Ordinal);
-    var effectiveAttribution = ctx.EffectiveFlow.Steps
-      .ToDictionary(s => s.Label, s => s.FlowLabel, StringComparer.Ordinal);
+    var mergedAttribution = ctx.MergedFlow.Steps.ToDictionary(
+      s => s.Label,
+      s => s.FlowLabel,
+      StringComparer.Ordinal
+    );
+    var effectiveAttribution = ctx.EffectiveFlow.Steps.ToDictionary(
+      s => s.Label,
+      s => s.FlowLabel,
+      StringComparer.Ordinal
+    );
 
     Assert.Multiple(() =>
     {
-      Assert.That(mergedAttribution["de-step"], Is.EqualTo("DataEngineering"),
-        "MergedFlow's de-step must still attribute to its pre-merge flow.");
-      Assert.That(mergedAttribution["ds-step"], Is.EqualTo("DataScience"),
-        "MergedFlow's ds-step must still attribute to its pre-merge flow.");
-      Assert.That(effectiveAttribution["de-step"], Is.EqualTo("DataEngineering"),
-        "EffectiveFlow's de-step (pulled in by upstream walk) must still attribute to DataEngineering — not 'merged' or 'DataScience'.");
-      Assert.That(effectiveAttribution["ds-step"], Is.EqualTo("DataScience"),
-        "EffectiveFlow's ds-step must still attribute to DataScience.");
+      Assert.That(
+        mergedAttribution["de-step"],
+        Is.EqualTo("DataEngineering"),
+        "MergedFlow's de-step must still attribute to its pre-merge flow."
+      );
+      Assert.That(
+        mergedAttribution["ds-step"],
+        Is.EqualTo("DataScience"),
+        "MergedFlow's ds-step must still attribute to its pre-merge flow."
+      );
+      Assert.That(
+        effectiveAttribution["de-step"],
+        Is.EqualTo("DataEngineering"),
+        "EffectiveFlow's de-step (pulled in by upstream walk) must still attribute to DataEngineering — not 'merged' or 'DataScience'."
+      );
+      Assert.That(
+        effectiveAttribution["ds-step"],
+        Is.EqualTo("DataScience"),
+        "EffectiveFlow's ds-step must still attribute to DataScience."
+      );
 
       // Sentinel checks for the phantom-merged-flow bug, in both the
       // merged and the effective (sliced) views.
-      Assert.That(mergedAttribution.Values, Has.None.EqualTo("__merged__"),
-        "MergedFlow must never attribute any step to '__merged__' — that's the merged-DAG's own label, not a step's flow of origin.");
-      Assert.That(effectiveAttribution.Values, Has.None.EqualTo("__merged__"),
-        "EffectiveFlow must never attribute any step to '__merged__' — slicing must not synthesize merged attribution.");
-      Assert.That(mergedAttribution.Values, Has.None.EqualTo("merged"),
-        "MergedFlow must never attribute any step to 'merged' — phantom-merged-flow regression sentinel.");
-      Assert.That(effectiveAttribution.Values, Has.None.EqualTo("merged"),
-        "EffectiveFlow must never attribute any step to 'merged' — phantom-merged-flow regression sentinel.");
+      Assert.That(
+        mergedAttribution.Values,
+        Has.None.EqualTo("__merged__"),
+        "MergedFlow must never attribute any step to '__merged__' — that's the merged-DAG's own label, not a step's flow of origin."
+      );
+      Assert.That(
+        effectiveAttribution.Values,
+        Has.None.EqualTo("__merged__"),
+        "EffectiveFlow must never attribute any step to '__merged__' — slicing must not synthesize merged attribution."
+      );
+      Assert.That(
+        mergedAttribution.Values,
+        Has.None.EqualTo("merged"),
+        "MergedFlow must never attribute any step to 'merged' — phantom-merged-flow regression sentinel."
+      );
+      Assert.That(
+        effectiveAttribution.Values,
+        Has.None.EqualTo("merged"),
+        "EffectiveFlow must never attribute any step to 'merged' — phantom-merged-flow regression sentinel."
+      );
     });
   }
 
@@ -367,15 +486,30 @@ public class DagSliceMetadataTests
     services.AddFlowthru(b =>
     {
       // Three-flow topology: A → B → C.
-      b.RegisterFlow("A", () => FlowBuilder.CreateFlow("A", p =>
-        p.AddStep<int, int>("a-step", x => x + 1, stage1, stage2)
-      ));
-      b.RegisterFlow("B", () => FlowBuilder.CreateFlow("B", p =>
-        p.AddStep<int, int>("b-step", x => x * 2, stage2, stage3)
-      ));
-      b.RegisterFlow("C", () => FlowBuilder.CreateFlow("C", p =>
-        p.AddStep<int, int>("c-step", x => x - 3, stage3, stage4)
-      ));
+      b.RegisterFlow(
+        "A",
+        () =>
+          FlowBuilder.CreateFlow(
+            "A",
+            p => p.AddStep<int, int>("a-step", x => x + 1, stage1, stage2)
+          )
+      );
+      b.RegisterFlow(
+        "B",
+        () =>
+          FlowBuilder.CreateFlow(
+            "B",
+            p => p.AddStep<int, int>("b-step", x => x * 2, stage2, stage3)
+          )
+      );
+      b.RegisterFlow(
+        "C",
+        () =>
+          FlowBuilder.CreateFlow(
+            "C",
+            p => p.AddStep<int, int>("c-step", x => x - 3, stage3, stage4)
+          )
+      );
       b.ConfigureMetadata(m => m.AddProvider(new CapturingContextProvider(captured)));
     });
 
@@ -391,12 +525,16 @@ public class DagSliceMetadataTests
     Assert.Multiple(() =>
     {
       Assert.That(ctx.RequestedFlowLabel, Is.EqualTo("B"));
-      Assert.That(ctx.ActiveStepLabels,
+      Assert.That(
+        ctx.ActiveStepLabels,
         Is.EquivalentTo(new[] { "a-step", "b-step" }),
-        "Composed slice (B + its upstream walk) should activate A's and B's steps but not C's.");
-      Assert.That(ctx.MergedFlow.Steps.Select(s => s.Label),
+        "Composed slice (B + its upstream walk) should activate A's and B's steps but not C's."
+      );
+      Assert.That(
+        ctx.MergedFlow.Steps.Select(s => s.Label),
         Is.EquivalentTo(new[] { "a-step", "b-step", "c-step" }),
-        "MergedFlow still carries the full three-flow topology, so consumers can render the full graph with the slice highlighted.");
+        "MergedFlow still carries the full three-flow topology, so consumers can render the full graph with the slice highlighted."
+      );
     });
   }
 }

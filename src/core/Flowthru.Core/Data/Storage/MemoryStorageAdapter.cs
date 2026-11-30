@@ -70,11 +70,11 @@ public sealed class MemoryStorageAdapter<T> : IStorageAdapter<T>
         return _hasData
           ? ValidationResult.Success()
           : ValidationResult.Failure(
-              catalogKey: typeof(T).Name,
-              errorType: ValidationErrorType.NotFound,
-              message: $"In-memory adapter for '{typeof(T).Name}' has no data — Save() must be called before inspection succeeds.",
-              details: "Memory adapters are not pre-populated; a fresh instance inspects as missing until written."
-            );
+            catalogKey: typeof(T).Name,
+            errorType: ValidationErrorType.NotFound,
+            message: $"In-memory adapter for '{typeof(T).Name}' has no data — Save() must be called before inspection succeeds.",
+            details: "Memory adapters are not pre-populated; a fresh instance inspects as missing until written."
+          );
       }
     });
 
@@ -82,6 +82,5 @@ public sealed class MemoryStorageAdapter<T> : IStorageAdapter<T>
   public FlowIO<ValidationResult> ProbeAllRows() => ProbeSample(sampleSize: 0);
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> ProbeWriteTarget() =>
-    FlowIO.Pure(ValidationResult.Success());
+  public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
 }

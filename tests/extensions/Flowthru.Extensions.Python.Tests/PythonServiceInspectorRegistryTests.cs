@@ -74,8 +74,11 @@ public class PythonServiceInspectorRegistryTests
     // After construction, mutate the underlying options.
     opts.RegisterService("Services.B", svc => svc.WithInspector("Services.b_inspector"));
 
-    Assert.That(registry.Registrations, Has.Count.EqualTo(1),
-      "Registry should snapshot at construction; later registry mutations don't leak in.");
+    Assert.That(
+      registry.Registrations,
+      Has.Count.EqualTo(1),
+      "Registry should snapshot at construction; later registry mutations don't leak in."
+    );
     Assert.That(registry.TryGet("Services.B", out _), Is.False);
   }
 }

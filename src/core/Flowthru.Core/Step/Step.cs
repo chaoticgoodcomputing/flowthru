@@ -85,8 +85,7 @@ public sealed class Step<TIn, TOut> : IStepNode<TIn, TOut>
   public string? CodeVersion { get; }
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> Validate() =>
-    FlowIO.Pure(ValidationResult.Success());
+  public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Execute() =>

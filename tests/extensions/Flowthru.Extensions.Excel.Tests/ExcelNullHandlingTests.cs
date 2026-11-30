@@ -76,10 +76,12 @@ public class ExcelNullHandlingTests
     Assert.That(rows, Has.Count.EqualTo(2));
     Assert.That(rows[0].OptionalName, Is.EqualTo("Alice"));
     Assert.That(rows[0].OptionalCount, Is.EqualTo(7));
-    Assert.That(rows[1].OptionalName, Is.Null,
-      "Empty cell should deserialize to null for string?.");
-    Assert.That(rows[1].OptionalCount, Is.Null,
-      "Empty cell should deserialize to null for int?.");
+    Assert.That(
+      rows[1].OptionalName,
+      Is.Null,
+      "Empty cell should deserialize to null for string?."
+    );
+    Assert.That(rows[1].OptionalCount, Is.Null, "Empty cell should deserialize to null for int?.");
   }
 
   [Test]
@@ -95,13 +97,17 @@ public class ExcelNullHandlingTests
     );
 
     var serializer = new ExcelFormatSerializer<NullableProductRow>(
-      "Data", nullValues: new[] { string.Empty, "NA", "N/A" }
+      "Data",
+      nullValues: new[] { string.Empty, "NA", "N/A" }
     );
     var rows = await ToList(serializer.DeserializeRows(xlsx));
 
     Assert.That(rows, Has.Count.EqualTo(2));
-    Assert.That(rows[0].OptionalName, Is.Null,
-      "'NA' should be treated as null when configured as a sentinel.");
+    Assert.That(
+      rows[0].OptionalName,
+      Is.Null,
+      "'NA' should be treated as null when configured as a sentinel."
+    );
     Assert.That(rows[1].OptionalName, Is.EqualTo("Charlie"));
     Assert.That(rows[1].OptionalCount, Is.EqualTo(7));
   }

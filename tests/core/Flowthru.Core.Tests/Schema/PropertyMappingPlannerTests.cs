@@ -128,10 +128,7 @@ public class PropertyMappingPlannerTests
   [Test]
   public void Build_NullableProperties_CarryConfiguredNullSentinels()
   {
-    var options = new PropertyMappingPlannerOptions
-    {
-      NullSentinels = new[] { "", "NA", "N/A" },
-    };
+    var options = new PropertyMappingPlannerOptions { NullSentinels = new[] { "", "NA", "N/A" } };
     var plan = PropertyMappingPlanner.Build<NullablePropertySchema>(options);
 
     foreach (var binding in plan.Bindings)
@@ -144,10 +141,7 @@ public class PropertyMappingPlannerTests
   [Test]
   public void Build_NonNullableProperties_HaveEmptyNullSentinels()
   {
-    var options = new PropertyMappingPlannerOptions
-    {
-      NullSentinels = new[] { "", "NA" },
-    };
+    var options = new PropertyMappingPlannerOptions { NullSentinels = new[] { "", "NA" } };
     var plan = PropertyMappingPlanner.Build<AllPrimitivesSchema>(options);
 
     foreach (var binding in plan.Bindings)

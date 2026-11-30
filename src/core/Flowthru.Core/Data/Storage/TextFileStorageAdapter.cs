@@ -41,85 +41,100 @@ public sealed class TextFileStorageAdapter : IStorageAdapter<string>, ISupportsF
 
   /// <inheritdoc/>
   public FlowIO<string> Load() =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      if (!File.Exists(_filePath))
-        throw new FileNotFoundException($"Text file not found: {_filePath}");
-      return await File.ReadAllTextAsync(_filePath, ct).ConfigureAwait(false);
-    }, source: $"TextFileStorageAdapter.Load[{_filePath}]");
+    FlowIO.LiftAsync(
+      async ct =>
+      {
+        if (!File.Exists(_filePath))
+          throw new FileNotFoundException($"Text file not found: {_filePath}");
+        return await File.ReadAllTextAsync(_filePath, ct).ConfigureAwait(false);
+      },
+      source: $"TextFileStorageAdapter.Load[{_filePath}]"
+    );
 
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Save(string data) =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      var directory = Path.GetDirectoryName(_filePath);
-      if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-      await File.WriteAllTextAsync(_filePath, data, ct).ConfigureAwait(false);
-      return FlowUnit.Default;
-    }, source: $"TextFileStorageAdapter.Save[{_filePath}]");
+    FlowIO.LiftAsync(
+      async ct =>
+      {
+        var directory = Path.GetDirectoryName(_filePath);
+        if (!string.IsNullOrEmpty(directory))
+          Directory.CreateDirectory(directory);
+        await File.WriteAllTextAsync(_filePath, data, ct).ConfigureAwait(false);
+        return FlowUnit.Default;
+      },
+      source: $"TextFileStorageAdapter.Save[{_filePath}]"
+    );
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() => FlowIO.Lift(() => File.Exists(_filePath));
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      if (!File.Exists(_filePath))
-        return ValidationResult.Failure(
-          catalogKey: Path.GetFileName(_filePath),
-          errorType: ValidationErrorType.NotFound,
-          message: $"Text file not found: {_filePath}",
-          details: "File does not exist or is not accessible"
-        );
+    FlowIO.LiftAsync(
+      async ct =>
+      {
+        if (!File.Exists(_filePath))
+          return ValidationResult.Failure(
+            catalogKey: Path.GetFileName(_filePath),
+            errorType: ValidationErrorType.NotFound,
+            message: $"Text file not found: {_filePath}",
+            details: "File does not exist or is not accessible"
+          );
 
-      try
-      {
-        await using var stream = File.OpenRead(_filePath);
-        return ValidationResult.Success();
-      }
-      catch (Exception ex)
-      {
-        return ValidationResult.Failure(
-          catalogKey: Path.GetFileName(_filePath),
-          errorType: ValidationErrorType.NotFound,
-          message: $"Text file is not accessible: {_filePath}",
-          details: ex.Message
-        );
-      }
-    }, source: $"TextFileStorageAdapter.ProbeSample[{_filePath}]");
+        try
+        {
+          await using var stream = File.OpenRead(_filePath);
+          return ValidationResult.Success();
+        }
+        catch (Exception ex)
+        {
+          return ValidationResult.Failure(
+            catalogKey: Path.GetFileName(_filePath),
+            errorType: ValidationErrorType.NotFound,
+            message: $"Text file is not accessible: {_filePath}",
+            details: ex.Message
+          );
+        }
+      },
+      source: $"TextFileStorageAdapter.ProbeSample[{_filePath}]"
+    );
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeAllRows() =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      if (!File.Exists(_filePath))
-        return ValidationResult.Failure(
-          catalogKey: Path.GetFileName(_filePath),
-          errorType: ValidationErrorType.NotFound,
-          message: $"Text file not found: {_filePath}"
-        );
+    FlowIO.LiftAsync(
+      async ct =>
+      {
+        if (!File.Exists(_filePath))
+          return ValidationResult.Failure(
+            catalogKey: Path.GetFileName(_filePath),
+            errorType: ValidationErrorType.NotFound,
+            message: $"Text file not found: {_filePath}"
+          );
 
-      try
-      {
-        await File.ReadAllTextAsync(_filePath, ct).ConfigureAwait(false);
-        return ValidationResult.Success();
-      }
-      catch (Exception ex)
-      {
-        return ValidationResult.Failure(
-          catalogKey: Path.GetFileName(_filePath),
-          errorType: ValidationErrorType.DeserializationError,
-          message: $"Failed to read text file: {_filePath}",
-          details: ex.Message
-        );
-      }
-    }, source: $"TextFileStorageAdapter.ProbeAllRows[{_filePath}]");
+        try
+        {
+          await File.ReadAllTextAsync(_filePath, ct).ConfigureAwait(false);
+          return ValidationResult.Success();
+        }
+        catch (Exception ex)
+        {
+          return ValidationResult.Failure(
+            catalogKey: Path.GetFileName(_filePath),
+            errorType: ValidationErrorType.DeserializationError,
+            message: $"Failed to read text file: {_filePath}",
+            details: ex.Message
+          );
+        }
+      },
+      source: $"TextFileStorageAdapter.ProbeAllRows[{_filePath}]"
+    );
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeWriteTarget() =>
-    FlowIO.LiftAsync(ct => LocalFileWriteProbe.ProbeAsync(_filePath, ct),
-      source: $"TextFileStorageAdapter.ProbeWriteTarget[{_filePath}]");
+    FlowIO.LiftAsync(
+      ct => LocalFileWriteProbe.ProbeAsync(_filePath, ct),
+      source: $"TextFileStorageAdapter.ProbeWriteTarget[{_filePath}]"
+    );
 
   /// <inheritdoc/>
   /// <remarks>

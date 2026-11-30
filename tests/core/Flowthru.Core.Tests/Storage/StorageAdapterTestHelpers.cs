@@ -19,8 +19,11 @@ internal static class StorageAdapterTestHelpers
   public static async Task<T> UnwrapSuccess<T>(FlowIO<T> effect)
   {
     var result = await effect.Run();
-    Assert.That(result, Is.InstanceOf<EffResult<T>.Success>(),
-      $"Effect failed: {(result as EffResult<T>.Failure)?.Error}");
+    Assert.That(
+      result,
+      Is.InstanceOf<EffResult<T>.Success>(),
+      $"Effect failed: {(result as EffResult<T>.Failure)?.Error}"
+    );
     return ((EffResult<T>.Success)result).Value;
   }
 

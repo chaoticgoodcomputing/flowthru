@@ -25,7 +25,8 @@ public sealed class TabularVocabularyTests
     Assert.That(empty, Is.EqualTo(alsoEmpty));
     Assert.That(
       FieldValue.Temporal(new DateTime(2020, 1, 1), TemporalKind.Date),
-      Is.Not.EqualTo(FieldValue.Temporal(new DateTime(2020, 1, 1), TemporalKind.DateTime)));
+      Is.Not.EqualTo(FieldValue.Temporal(new DateTime(2020, 1, 1), TemporalKind.DateTime))
+    );
   }
 
   [Test]
@@ -51,12 +52,14 @@ public sealed class TabularVocabularyTests
   [Test]
   public void TableSchema_PreservesColumnOrderAndCount()
   {
-    var schema = new TableSchema(new[]
-    {
-      new TableColumn("Name", ColumnType.Text),
-      new TableColumn("Amount", ColumnType.Number),
-      new TableColumn("When", ColumnType.DateTime),
-    });
+    var schema = new TableSchema(
+      new[]
+      {
+        new TableColumn("Name", ColumnType.Text),
+        new TableColumn("Amount", ColumnType.Number),
+        new TableColumn("When", ColumnType.DateTime),
+      }
+    );
 
     Assert.That(schema.ColumnCount, Is.EqualTo(3));
     Assert.That(schema.Columns[0].Name, Is.EqualTo("Name"));

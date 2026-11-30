@@ -15,18 +15,23 @@ namespace StreamingBulkLoad.Flows.Reporting;
 public static class ReportingFlow
 {
   public static BuiltFlow Create(Catalog catalog) =>
-    FlowBuilder.CreateFlow("Reporting", flow =>
-    {
-      flow.AddStep<IEnumerable<MemorySample>, IEnumerable<MemoryComparison>>(
-        label: "SummarizeMemory",
-        transform: SummarizeMemoryStep.Create(),
-        inputs: catalog.MemorySamples,
-        outputs: catalog.MemoryComparisonSummary);
+    FlowBuilder.CreateFlow(
+      "Reporting",
+      flow =>
+      {
+        flow.AddStep<IEnumerable<MemorySample>, IEnumerable<MemoryComparison>>(
+          label: "SummarizeMemory",
+          transform: SummarizeMemoryStep.Create(),
+          inputs: catalog.MemorySamples,
+          outputs: catalog.MemoryComparisonSummary
+        );
 
-      flow.AddStep<IEnumerable<MemoryComparison>, string, byte[]>(
-        label: "RenderMemoryReport",
-        transform: RenderMemoryReportStep.Create(),
-        inputs: (catalog.MemoryComparisonSummary, catalog.MemoryReportTemplate),
-        outputs: catalog.MemoryReport);
-    });
+        flow.AddStep<IEnumerable<MemoryComparison>, string, byte[]>(
+          label: "RenderMemoryReport",
+          transform: RenderMemoryReportStep.Create(),
+          inputs: (catalog.MemoryComparisonSummary, catalog.MemoryReportTemplate),
+          outputs: catalog.MemoryReport
+        );
+      }
+    );
 }

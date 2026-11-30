@@ -67,28 +67,14 @@ public class ExtensionNamespaceMirrorTests
       new ExtensionMirror(
         Name: "Flowthru.Extensions.Csv",
         ProbeType: typeof(CsvFormatSerializer<>),
-        AllowedNamespacePrefixes: new[]
-        {
-          "Flowthru.Data.Storage.Csv",
-          "Flowthru.Data.Catalog",
-        },
-        ForbiddenAlgebraRoots: new[]
-        {
-          "Flowthru.Data.Storage",
-        }
+        AllowedNamespacePrefixes: new[] { "Flowthru.Data.Storage.Csv", "Flowthru.Data.Catalog" },
+        ForbiddenAlgebraRoots: new[] { "Flowthru.Data.Storage" }
       ),
       new ExtensionMirror(
         Name: "Flowthru.Extensions.Excel",
         ProbeType: typeof(ExcelFormatSerializer<>),
-        AllowedNamespacePrefixes: new[]
-        {
-          "Flowthru.Data.Storage.Excel",
-          "Flowthru.Data.Catalog",
-        },
-        ForbiddenAlgebraRoots: new[]
-        {
-          "Flowthru.Data.Storage",
-        }
+        AllowedNamespacePrefixes: new[] { "Flowthru.Data.Storage.Excel", "Flowthru.Data.Catalog" },
+        ForbiddenAlgebraRoots: new[] { "Flowthru.Data.Storage" }
       ),
       new ExtensionMirror(
         Name: "Flowthru.Extensions.Parquet",
@@ -98,29 +84,18 @@ public class ExtensionNamespaceMirrorTests
           "Flowthru.Data.Storage.Parquet",
           "Flowthru.Data.Catalog",
         },
-        ForbiddenAlgebraRoots: new[]
-        {
-          "Flowthru.Data.Storage",
-        }
+        ForbiddenAlgebraRoots: new[] { "Flowthru.Data.Storage" }
       ),
       new ExtensionMirror(
         Name: "Flowthru.Extensions.Metadata.Json",
         ProbeType: typeof(JsonMetadataProvider),
-        AllowedNamespacePrefixes: new[]
-        {
-          "Flowthru.Diagnostics.Json",
-          "Flowthru.Diagnostics",
-        },
+        AllowedNamespacePrefixes: new[] { "Flowthru.Diagnostics.Json", "Flowthru.Diagnostics" },
         ForbiddenAlgebraRoots: Array.Empty<string>()
       ),
       new ExtensionMirror(
         Name: "Flowthru.Extensions.Metadata.Mermaid",
         ProbeType: typeof(MermaidMetadataProvider),
-        AllowedNamespacePrefixes: new[]
-        {
-          "Flowthru.Diagnostics.Mermaid",
-          "Flowthru.Diagnostics",
-        },
+        AllowedNamespacePrefixes: new[] { "Flowthru.Diagnostics.Mermaid", "Flowthru.Diagnostics" },
         ForbiddenAlgebraRoots: Array.Empty<string>()
       ),
       new ExtensionMirror(
@@ -141,23 +116,13 @@ public class ExtensionNamespaceMirrorTests
           // sums — same placement as Python's PythonServiceDependency.
           "Flowthru.Validation.Runtime.EFCore",
         },
-        ForbiddenAlgebraRoots: new[]
-        {
-          "Flowthru.Data.Storage",
-        }
+        ForbiddenAlgebraRoots: new[] { "Flowthru.Data.Storage" }
       ),
       new ExtensionMirror(
         Name: "Flowthru.Extensions.Xml",
         ProbeType: typeof(SingletonXmlAdapter<>),
-        AllowedNamespacePrefixes: new[]
-        {
-          "Flowthru.Data.Storage.Xml",
-          "Flowthru.Data.Catalog",
-        },
-        ForbiddenAlgebraRoots: new[]
-        {
-          "Flowthru.Data.Storage",
-        }
+        AllowedNamespacePrefixes: new[] { "Flowthru.Data.Storage.Xml", "Flowthru.Data.Catalog" },
+        ForbiddenAlgebraRoots: new[] { "Flowthru.Data.Storage" }
       ),
       new ExtensionMirror(
         Name: "Flowthru.Extensions.Http",
@@ -174,19 +139,12 @@ public class ExtensionNamespaceMirrorTests
           // Validation.Runtime closed sums.
           "Flowthru.Validation.Runtime.Http",
         },
-        ForbiddenAlgebraRoots: new[]
-        {
-          "Flowthru.Data.Storage",
-        }
+        ForbiddenAlgebraRoots: new[] { "Flowthru.Data.Storage" }
       ),
       new ExtensionMirror(
         Name: "Flowthru.Extensions.Metadata.Diagnostics",
         ProbeType: typeof(StepTimingProvider),
-        AllowedNamespacePrefixes: new[]
-        {
-          "Flowthru.Diagnostics.Run",
-          "Flowthru.Diagnostics",
-        },
+        AllowedNamespacePrefixes: new[] { "Flowthru.Diagnostics.Run", "Flowthru.Diagnostics" },
         ForbiddenAlgebraRoots: Array.Empty<string>()
       ),
       new ExtensionMirror(
@@ -203,10 +161,7 @@ public class ExtensionNamespaceMirrorTests
           // live alongside Core's Validation.Runtime closed sums.
           "Flowthru.Validation.Runtime.Gql",
         },
-        ForbiddenAlgebraRoots: new[]
-        {
-          "Flowthru.Data.Storage",
-        }
+        ForbiddenAlgebraRoots: new[] { "Flowthru.Data.Storage" }
       ),
       new ExtensionMirror(
         Name: "Flowthru.Extensions.DuckDB",
@@ -281,21 +236,24 @@ public class ExtensionNamespaceMirrorTests
   [TestCaseSource(nameof(MigratedExtensions))]
   public void PublicTypes_LiveInAllowedNamespaces(ExtensionMirror ext)
   {
-    var publicTypes = SafeGetTypes(ext.ProbeType.Assembly)
-      .Where(t => t.IsPublic)
-      .ToList();
+    var publicTypes = SafeGetTypes(ext.ProbeType.Assembly).Where(t => t.IsPublic).ToList();
 
     var offenders = publicTypes
-      .Where(t => !ext.AllowedNamespacePrefixes.Any(prefix =>
-        (t.Namespace ?? string.Empty) == prefix
-        || (t.Namespace ?? string.Empty).StartsWith(prefix + ".")
-      ))
+      .Where(t =>
+        !ext.AllowedNamespacePrefixes.Any(prefix =>
+          (t.Namespace ?? string.Empty) == prefix
+          || (t.Namespace ?? string.Empty).StartsWith(prefix + ".")
+        )
+      )
       .ToList();
 
-    Assert.That(offenders, Is.Empty,
+    Assert.That(
+      offenders,
+      Is.Empty,
       $"{ext.Name}'s public types must live in one of: "
-      + $"[{string.Join(", ", ext.AllowedNamespacePrefixes)}]. Offenders: "
-      + string.Join(", ", offenders.Select(t => t.FullName)));
+        + $"[{string.Join(", ", ext.AllowedNamespacePrefixes)}]. Offenders: "
+        + string.Join(", ", offenders.Select(t => t.FullName))
+    );
   }
 
   /// <summary>
@@ -332,34 +290,38 @@ public class ExtensionNamespaceMirrorTests
       .ToList();
 
     var offenders = internalTypes
-      .Where(t => !ext.AllowedNamespacePrefixes.Any(prefix =>
-        (t.Namespace ?? string.Empty) == prefix
-        || (t.Namespace ?? string.Empty).StartsWith(prefix + ".")
-      ))
+      .Where(t =>
+        !ext.AllowedNamespacePrefixes.Any(prefix =>
+          (t.Namespace ?? string.Empty) == prefix
+          || (t.Namespace ?? string.Empty).StartsWith(prefix + ".")
+        )
+      )
       .ToList();
 
-    Assert.That(offenders, Is.Empty,
+    Assert.That(
+      offenders,
+      Is.Empty,
       $"{ext.Name}'s internal types must live in one of: "
-      + $"[{string.Join(", ", ext.AllowedNamespacePrefixes)}]. Offenders: "
-      + string.Join(", ", offenders.Select(t => t.FullName)));
+        + $"[{string.Join(", ", ext.AllowedNamespacePrefixes)}]. Offenders: "
+        + string.Join(", ", offenders.Select(t => t.FullName))
+    );
   }
 
   [TestCaseSource(nameof(MigratedExtensions))]
   public void NoTypesLeakIntoUnscopedAlgebraRoot(ExtensionMirror ext)
   {
-    var publicTypes = SafeGetTypes(ext.ProbeType.Assembly)
-      .Where(t => t.IsPublic)
-      .ToList();
+    var publicTypes = SafeGetTypes(ext.ProbeType.Assembly).Where(t => t.IsPublic).ToList();
 
     foreach (var algebraRoot in ext.ForbiddenAlgebraRoots)
     {
-      var leaks = publicTypes
-        .Where(t => t.Namespace == algebraRoot)
-        .ToList();
-      Assert.That(leaks, Is.Empty,
+      var leaks = publicTypes.Where(t => t.Namespace == algebraRoot).ToList();
+      Assert.That(
+        leaks,
+        Is.Empty,
         $"{ext.Name} interpreters must live in a sub-namespace, not "
-        + $"directly under '{algebraRoot}'. Offenders: "
-        + string.Join(", ", leaks.Select(t => t.FullName)));
+          + $"directly under '{algebraRoot}'. Offenders: "
+          + string.Join(", ", leaks.Select(t => t.FullName))
+      );
     }
   }
 
@@ -367,15 +329,15 @@ public class ExtensionNamespaceMirrorTests
   public void SmartConstructorsExposedAsExtensionMethodsOnAlgebraBuilder(ExtensionMirror ext)
   {
     var assembly = ext.ProbeType.Assembly;
-    var algebraNamespaces = ext.AllowedNamespacePrefixes
-      .Where(p =>
+    var algebraNamespaces = ext
+      .AllowedNamespacePrefixes.Where(p =>
         // Algebra-root namespaces (no further dot) hold smart-constructor
         // extension-method classes; sub-namespaces hold interpreters.
         p == "Flowthru.Data.Catalog"
-          || p == "Flowthru.Step"
-          || p == "Flowthru.Flow"           // step extensions: AddXxx on FlowBuilder
-          || p == "Flowthru.Diagnostics"
-          || p == "Flowthru.Hosting"
+        || p == "Flowthru.Step"
+        || p == "Flowthru.Flow" // step extensions: AddXxx on FlowBuilder
+        || p == "Flowthru.Diagnostics"
+        || p == "Flowthru.Hosting"
       )
       .ToHashSet();
 
@@ -384,20 +346,27 @@ public class ExtensionNamespaceMirrorTests
       .Where(t => algebraNamespaces.Contains(t.Namespace ?? string.Empty))
       .ToList();
 
-    Assert.That(extensionMethodClasses, Is.Not.Empty,
+    Assert.That(
+      extensionMethodClasses,
+      Is.Not.Empty,
       $"{ext.Name} must declare at least one static class in an algebra root "
-      + $"({string.Join(", ", algebraNamespaces)}) hosting extension-method "
-      + "smart constructors. None found.");
+        + $"({string.Join(", ", algebraNamespaces)}) hosting extension-method "
+        + "smart constructors. None found."
+    );
 
     foreach (var cls in extensionMethodClasses)
     {
-      var extensionMethods = cls
-        .GetMethods(BindingFlags.Public | BindingFlags.Static)
-        .Where(m => m.IsDefined(typeof(System.Runtime.CompilerServices.ExtensionAttribute), inherit: false))
+      var extensionMethods = cls.GetMethods(BindingFlags.Public | BindingFlags.Static)
+        .Where(m =>
+          m.IsDefined(typeof(System.Runtime.CompilerServices.ExtensionAttribute), inherit: false)
+        )
         .ToList();
-      Assert.That(extensionMethods, Is.Not.Empty,
+      Assert.That(
+        extensionMethods,
+        Is.Not.Empty,
         $"{cls.FullName} must declare at least one extension method "
-        + $"contributing a smart constructor.");
+          + $"contributing a smart constructor."
+      );
     }
   }
 }

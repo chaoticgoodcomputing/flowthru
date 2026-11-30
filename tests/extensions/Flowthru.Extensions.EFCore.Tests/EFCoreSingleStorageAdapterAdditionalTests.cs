@@ -29,8 +29,13 @@ public class EFCoreSingleStorageAdapterAdditionalTests
   {
     if (File.Exists(_dbPath))
     {
-      try { File.Delete(_dbPath); }
-      catch { /* best effort */ }
+      try
+      {
+        File.Delete(_dbPath);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 

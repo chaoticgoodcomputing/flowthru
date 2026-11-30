@@ -101,10 +101,7 @@ public static class FlowResource
   /// default catalog override when no resource is needed.
   /// </summary>
   public static FlowResource<FlowUnit> Empty { get; } =
-    new(
-      FlowIO<FlowUnit>.Pure(FlowUnit.Default),
-      (_, _) => FlowIO<FlowUnit>.Pure(FlowUnit.Default)
-    );
+    new(FlowIO<FlowUnit>.Pure(FlowUnit.Default), (_, _) => FlowIO<FlowUnit>.Pure(FlowUnit.Default));
 
   /// <summary>Builds a resource from explicit acquire and release effects.</summary>
   public static FlowResource<TScope> Make<TScope>(
@@ -116,8 +113,5 @@ public static class FlowResource
   /// Builds a resource that returns a precomputed value with no release work.
   /// </summary>
   public static FlowResource<TScope> Pure<TScope>(TScope value) =>
-    new(
-      FlowIO<TScope>.Pure(value),
-      (_, _) => FlowIO<FlowUnit>.Pure(FlowUnit.Default)
-    );
+    new(FlowIO<TScope>.Pure(value), (_, _) => FlowIO<FlowUnit>.Pure(FlowUnit.Default));
 }

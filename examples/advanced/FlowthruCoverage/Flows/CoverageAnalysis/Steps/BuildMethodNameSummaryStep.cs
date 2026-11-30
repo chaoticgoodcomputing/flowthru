@@ -78,13 +78,13 @@ public static class BuildMethodNameSummaryStep
           // SourceFile collapses across overloads — they all live in the same class file.
           // Take the first non-empty value to handle the rare case where Cobertura omits
           // filename for some overloads but not others.
-          var sourceFile = g.Select(t => t.SourceFile).FirstOrDefault(s => !string.IsNullOrEmpty(s));
+          var sourceFile = g.Select(t => t.SourceFile)
+            .FirstOrDefault(s => !string.IsNullOrEmpty(s));
 
           // LineCount sums across collapsed overloads (Bar() + Bar(int) → combined size),
           // but only once per distinct overload signature so cross-test-project rows
           // don't inflate the count.
-          var lineCount = g
-            .GroupBy(t => t.MethodSignature)
+          var lineCount = g.GroupBy(t => t.MethodSignature)
             .Sum(sigGroup => sigGroup.First().LineCount);
 
           return new MethodHitSummaryRow
@@ -136,8 +136,10 @@ public static class BuildMethodNameSummaryStep
         Subgroup = subgroup,
       };
 
-    private static MethodCoverage Method(string sig, params (string Project, int Hits)[] projects) =>
-      Method(sig, sourceFile: "src/Stub.cs", lineCount: 1, projects);
+    private static MethodCoverage Method(
+      string sig,
+      params (string Project, int Hits)[] projects
+    ) => Method(sig, sourceFile: "src/Stub.cs", lineCount: 1, projects);
 
     private static MethodCoverage Method(
       string sig,
@@ -184,9 +186,7 @@ public static class BuildMethodNameSummaryStep
     {
       var reports = new[]
       {
-        Report("Pkg", "Ns", "Foo",
-          Method("Bar()", ("T", 3)),
-          Method("Bar(int)", ("T", 7))),
+        Report("Pkg", "Ns", "Foo", Method("Bar()", ("T", 3)), Method("Bar(int)", ("T", 7))),
       };
       var manifest = new[] { Manifest("Pkg", "Core") };
 
@@ -206,9 +206,13 @@ public static class BuildMethodNameSummaryStep
     {
       var reports = new[]
       {
-        Report("Pkg", "Ns", "Foo",
+        Report(
+          "Pkg",
+          "Ns",
+          "Foo",
           Method("Bar()", ("TestA", 1), ("TestB", 0)),
-          Method("Bar(int)", ("TestA", 0), ("TestB", 1))),
+          Method("Bar(int)", ("TestA", 0), ("TestB", 1))
+        ),
       };
       var manifest = new[] { Manifest("Pkg", "Core") };
 
@@ -236,7 +240,10 @@ public static class BuildMethodNameSummaryStep
       var result = Invoke(BuildMethodNameSummaryStep.Create(), (reports, manifest)).ToList();
 
       Assert.That(result, Has.Count.EqualTo(2));
-      Assert.That(result.Select(r => r.Id), Is.EquivalentTo(new[] { "Ns.FooA.Bar", "Ns.FooB.Bar" }));
+      Assert.That(
+        result.Select(r => r.Id),
+        Is.EquivalentTo(new[] { "Ns.FooA.Bar", "Ns.FooB.Bar" })
+      );
     }
 
     /// <summary>
@@ -251,11 +258,7 @@ public static class BuildMethodNameSummaryStep
         Report("Misc", "Misc", "C", Method("M()", ("T", 1))),
         Report("Core", "Core", "C", Method("M()", ("T", 5))),
       };
-      var manifest = new[]
-      {
-        Manifest("Core", "Core"),
-        Manifest("Misc", "Misc"),
-      };
+      var manifest = new[] { Manifest("Core", "Core"), Manifest("Misc", "Misc") };
 
       var result = Invoke(BuildMethodNameSummaryStep.Create(), (reports, manifest)).ToList();
 
@@ -272,9 +275,13 @@ public static class BuildMethodNameSummaryStep
     {
       var reports = new[]
       {
-        Report("Pkg", "Ns", "Foo",
+        Report(
+          "Pkg",
+          "Ns",
+          "Foo",
           Method("Bar()", sourceFile: "src/Foo.cs", lineCount: 5, ("TestA", 1), ("TestB", 0)),
-          Method("Bar(int)", sourceFile: "src/Foo.cs", lineCount: 7, ("TestA", 0), ("TestB", 1))),
+          Method("Bar(int)", sourceFile: "src/Foo.cs", lineCount: 7, ("TestA", 0), ("TestB", 1))
+        ),
       };
       var manifest = new[] { Manifest("Pkg", "Core") };
 
@@ -293,9 +300,13 @@ public static class BuildMethodNameSummaryStep
     {
       var reports = new[]
       {
-        Report("Pkg", "Ns", "Foo",
+        Report(
+          "Pkg",
+          "Ns",
+          "Foo",
           Method("Bar()", sourceFile: null, lineCount: 1, ("T", 1)),
-          Method("Bar(int)", sourceFile: "src/Foo.cs", lineCount: 1, ("T", 1))),
+          Method("Bar(int)", sourceFile: "src/Foo.cs", lineCount: 1, ("T", 1))
+        ),
       };
       var manifest = new[] { Manifest("Pkg", "Core") };
 

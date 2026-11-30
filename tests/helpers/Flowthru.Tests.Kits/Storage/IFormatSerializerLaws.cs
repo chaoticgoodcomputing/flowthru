@@ -24,8 +24,7 @@ public abstract class IFormatSerializerLaws<TRow>
   protected abstract IEnumerable<TRow> SampleRows { get; }
 
   /// <summary>Equality predicate for two rows. Defaults to <see cref="EqualityComparer{TRow}.Default"/>.</summary>
-  protected virtual bool RowsEqual(TRow a, TRow b) =>
-    EqualityComparer<TRow>.Default.Equals(a, b);
+  protected virtual bool RowsEqual(TRow a, TRow b) => EqualityComparer<TRow>.Default.Equals(a, b);
 
   // ── Round-trip law ─────────────────────────────────────────────────────
 
@@ -51,12 +50,18 @@ public abstract class IFormatSerializerLaws<TRow>
       output.Add(row);
     }
 
-    Assert.That(output, Has.Count.EqualTo(input.Count),
-      "Deserialized row count should equal serialized row count.");
+    Assert.That(
+      output,
+      Has.Count.EqualTo(input.Count),
+      "Deserialized row count should equal serialized row count."
+    );
     for (int i = 0; i < input.Count; i++)
     {
-      Assert.That(RowsEqual(output[i], input[i]), Is.True,
-        $"Row {i} differs after round-trip. Expected {input[i]}, got {output[i]}.");
+      Assert.That(
+        RowsEqual(output[i], input[i]),
+        Is.True,
+        $"Row {i} differs after round-trip. Expected {input[i]}, got {output[i]}."
+      );
     }
   }
 
@@ -79,12 +84,14 @@ public abstract class IFormatSerializerLaws<TRow>
   {
     var serializer = CreateSerializer();
     var declaresStreamReader = serializer is IFormatStreamReader<TRow>;
-    Assert.That(serializer.Traits.CanStream, Is.EqualTo(declaresStreamReader),
+    Assert.That(
+      serializer.Traits.CanStream,
+      Is.EqualTo(declaresStreamReader),
       $"Traits.CanStream ({serializer.Traits.CanStream}) must agree with "
-      + $"IFormatStreamReader<{typeof(TRow).Name}> implementation ({declaresStreamReader}). "
-      + "If the format genuinely streams row-by-row off a forward-only cursor, "
-      + "implement IFormatStreamReader<TRow> AND set Traits.CanStream = true. "
-      + "Otherwise, implement only IFormatRowReader<TRow> AND leave Traits.CanStream = false."
+        + $"IFormatStreamReader<{typeof(TRow).Name}> implementation ({declaresStreamReader}). "
+        + "If the format genuinely streams row-by-row off a forward-only cursor, "
+        + "implement IFormatStreamReader<TRow> AND set Traits.CanStream = true. "
+        + "Otherwise, implement only IFormatRowReader<TRow> AND leave Traits.CanStream = false."
     );
   }
 
@@ -112,7 +119,11 @@ public abstract class IFormatSerializerLaws<TRow>
       count++;
     }
 
-    Assert.That(count, Is.EqualTo(0), "Empty serialization should round-trip to empty deserialization.");
+    Assert.That(
+      count,
+      Is.EqualTo(0),
+      "Empty serialization should round-trip to empty deserialization."
+    );
   }
 
   // ── Non-seekable-input law ─────────────────────────────────────────────
@@ -139,7 +150,11 @@ public abstract class IFormatSerializerLaws<TRow>
     seekable.Position = 0;
 
     using var forwardOnly = new NonSeekableStream(seekable);
-    Assert.That(forwardOnly.CanSeek, Is.False, "Precondition: the input stream must be non-seekable.");
+    Assert.That(
+      forwardOnly.CanSeek,
+      Is.False,
+      "Precondition: the input stream must be non-seekable."
+    );
 
     var output = new List<TRow>();
     await foreach (var row in serializer.DeserializeRows(forwardOnly))
@@ -147,12 +162,18 @@ public abstract class IFormatSerializerLaws<TRow>
       output.Add(row);
     }
 
-    Assert.That(output, Has.Count.EqualTo(input.Count),
-      "Deserializing a non-seekable stream must yield the same row count as a seekable one.");
+    Assert.That(
+      output,
+      Has.Count.EqualTo(input.Count),
+      "Deserializing a non-seekable stream must yield the same row count as a seekable one."
+    );
     for (int i = 0; i < input.Count; i++)
     {
-      Assert.That(RowsEqual(output[i], input[i]), Is.True,
-        $"Row {i} differs after a non-seekable round-trip. Expected {input[i]}, got {output[i]}.");
+      Assert.That(
+        RowsEqual(output[i], input[i]),
+        Is.True,
+        $"Row {i} differs after a non-seekable round-trip. Expected {input[i]}, got {output[i]}."
+      );
     }
   }
 

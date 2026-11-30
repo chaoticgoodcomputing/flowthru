@@ -10,11 +10,15 @@ public partial class Catalog
 {
   /// <summary>Per-company summary rows aggregated from the model input table.</summary>
   public IItem<IEnumerable<CompanySummarySchema>> CompanySummaries =>
-    Declare(Item.Of<IEnumerable<CompanySummarySchema>>("CompanySummaries")
-      .Bind(b => b.Parquet().AtPath("_08_Reporting/Datasets/company_summaries.parquet")));
+    Declare(
+      Item.Of<IEnumerable<CompanySummarySchema>>("CompanySummaries")
+        .Bind(b => b.Parquet().AtPath("_08_Reporting/Datasets/company_summaries.parquet"))
+    );
 
   /// <summary>Top-rated companies report.</summary>
   public IItem<IEnumerable<CompanyRatingReport>> CompanyRatingReport =>
-    Declare(Item.Of<IEnumerable<CompanyRatingReport>>("CompanyRatingReport")
-      .Bind(b => b.Json().AtPath("_08_Reporting/Datasets/company_rating_report.json")));
+    Declare(
+      Item.Of<IEnumerable<CompanyRatingReport>>("CompanyRatingReport")
+        .Bind(b => b.Json().AtPath("_08_Reporting/Datasets/company_rating_report.json"))
+    );
 }

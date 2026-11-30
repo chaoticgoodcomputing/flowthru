@@ -18,6 +18,5 @@ internal static class DuckDbSql
     $"\"{identifier.Replace("\"", "\"\"")}\"";
 
   /// <summary>Quote a string literal (file path, setting), doubling embedded quotes.</summary>
-  public static string QuoteLiteral(string value) =>
-    $"'{value.Replace("'", "''")}'";
+  public static string QuoteLiteral(string value) => $"'{value.Replace("'", "''")}'";
 }

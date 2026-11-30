@@ -36,8 +36,10 @@ public static class SummarizeMemoryStep
           StreamingPeakManagedMb = Round(streamingManagedMb),
           EagerPeakWorkingSetMb = Round(eagerWorkingSetMb),
           StreamingPeakWorkingSetMb = Round(streamingWorkingSetMb),
-          ManagedRatioPct = eagerManagedMb > 0 ? Round(100.0 * streamingManagedMb / eagerManagedMb) : 0,
-          WorkingSetRatioPct = eagerWorkingSetMb > 0 ? Round(100.0 * streamingWorkingSetMb / eagerWorkingSetMb) : 0,
+          ManagedRatioPct =
+            eagerManagedMb > 0 ? Round(100.0 * streamingManagedMb / eagerManagedMb) : 0,
+          WorkingSetRatioPct =
+            eagerWorkingSetMb > 0 ? Round(100.0 * streamingWorkingSetMb / eagerWorkingSetMb) : 0,
           EagerDurationMs = eager.DurationMs,
           StreamingDurationMs = streaming.DurationMs,
         },

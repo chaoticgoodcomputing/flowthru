@@ -30,8 +30,11 @@ public class InspectionLevelDispatchTests
       .Run(BuildSingleStepFlow(probe), inspectionLevel: InspectionLevel.Shallow)
       .Run();
 
-    Assert.That(probe.LastInvoked, Is.EqualTo("ProbeSample"),
-      "A global Shallow level must route to ProbeSample.");
+    Assert.That(
+      probe.LastInvoked,
+      Is.EqualTo("ProbeSample"),
+      "A global Shallow level must route to ProbeSample."
+    );
   }
 
   [Test]
@@ -43,8 +46,11 @@ public class InspectionLevelDispatchTests
       .Run(BuildSingleStepFlow(probe), inspectionLevel: InspectionLevel.Deep)
       .Run();
 
-    Assert.That(probe.LastInvoked, Is.EqualTo("ProbeAllRows"),
-      "A global Deep level must route to ProbeAllRows.");
+    Assert.That(
+      probe.LastInvoked,
+      Is.EqualTo("ProbeAllRows"),
+      "A global Deep level must route to ProbeAllRows."
+    );
   }
 
   [Test]
@@ -62,18 +68,18 @@ public class InspectionLevelDispatchTests
       .Run(BuildSingleStepFlow(probe), inspectionLevel: InspectionLevel.Shallow)
       .Run();
 
-    Assert.That(probe.LastInvoked, Is.EqualTo("ProbeWriteTarget"),
-      "An Auto write-target check runs in the sample tier.");
+    Assert.That(
+      probe.LastInvoked,
+      Is.EqualTo("ProbeWriteTarget"),
+      "An Auto write-target check runs in the sample tier."
+    );
   }
 
   [Test]
   public void InspectionLevel_IsOnlyTheRunDepth()
   {
     // The write-target rung (Target) became BuiltinProbe.WriteTarget (33g).
-    Assert.That(
-      Enum.GetNames<InspectionLevel>(),
-      Is.EqualTo(new[] { "None", "Shallow", "Deep" })
-    );
+    Assert.That(Enum.GetNames<InspectionLevel>(), Is.EqualTo(new[] { "None", "Shallow", "Deep" }));
   }
 
   [Test]
@@ -96,13 +102,20 @@ public class InspectionLevelDispatchTests
     public NodeTraits Traits => inner.Traits;
     public Type DataType => inner.DataType;
     public BuiltinCheckSet Builtins => BuiltinCheckSet.Empty;
+
     public FlowIO<T> Load() => inner.Load();
+
     public FlowIO<FlowUnit> Save(T data) => inner.Save(data);
+
     public FlowIO<bool> Exists() => inner.Exists();
+
     public FlowIO<BuiltinCheckRun> RunBuiltinChecks(BuiltinProbe probe, int sampleSize = 100) =>
       inner.RunBuiltinChecks(probe, sampleSize);
+
     public FlowIO<object> LoadUntyped() => inner.LoadUntyped();
+
     public FlowIO<FlowUnit> SaveUntyped(object data) => inner.SaveUntyped(data);
+
     public FlowIO<ValidationResult> Validate() => inner.Validate();
   }
 
@@ -115,8 +128,11 @@ public class InspectionLevelDispatchTests
       .Run(BuildSingleStepFlow(probe), inspectionLevel: InspectionLevel.None)
       .Run();
 
-    Assert.That(probe.LastInvoked, Is.Null,
-      "A global None level must skip inspection on every input — no built-in check runs.");
+    Assert.That(
+      probe.LastInvoked,
+      Is.Null,
+      "A global None level must skip inspection on every input — no built-in check runs."
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -146,12 +162,22 @@ public class InspectionLevelDispatchTests
     public Type DataType => typeof(T);
     public string? LastInvoked { get; private set; }
 
-    public FlowIO<T> Load() => FlowIO.Fail<T>(
-      new Flowthru.Validation.Runtime.RuntimeError.External("probe-load", new NotImplementedException())
-    );
-    public FlowIO<FlowUnit> Save(T data) => FlowIO.Fail<FlowUnit>(
-      new Flowthru.Validation.Runtime.RuntimeError.External("probe-save", new NotImplementedException())
-    );
+    public FlowIO<T> Load() =>
+      FlowIO.Fail<T>(
+        new Flowthru.Validation.Runtime.RuntimeError.External(
+          "probe-load",
+          new NotImplementedException()
+        )
+      );
+
+    public FlowIO<FlowUnit> Save(T data) =>
+      FlowIO.Fail<FlowUnit>(
+        new Flowthru.Validation.Runtime.RuntimeError.External(
+          "probe-save",
+          new NotImplementedException()
+        )
+      );
+
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
 
     public FlowIO<BuiltinCheckRun> RunBuiltinChecks(BuiltinProbe probe, int sampleSize = 100) =>
@@ -169,11 +195,13 @@ public class InspectionLevelDispatchTests
       LastInvoked = "ProbeSample";
       return FlowIO.Pure(ValidationResult.Success());
     }
+
     public FlowIO<ValidationResult> ProbeAllRows()
     {
       LastInvoked = "ProbeAllRows";
       return FlowIO.Pure(ValidationResult.Success());
     }
+
     public FlowIO<ValidationResult> ProbeWriteTarget()
     {
       LastInvoked = "ProbeWriteTarget";
@@ -181,12 +209,12 @@ public class InspectionLevelDispatchTests
     }
 
     public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
+
     public FlowIO<FlowUnit> SaveUntyped(object data) => Save((T)data);
+
     public FlowIO<ValidationResult> Validate() => ProbeSample();
   }
 
   private static BuiltFlow BuildSingleStepFlow<T>(IItem<T> input) =>
-    FlowBuilder.CreateFlow("dispatch-test", b =>
-      b.AddStep<T>("consume", _ => { }, input)
-    );
+    FlowBuilder.CreateFlow("dispatch-test", b => b.AddStep<T>("consume", _ => { }, input));
 }

@@ -25,7 +25,8 @@ public class ParquetFormatSerializerTests
   private static async Task<List<T>> ToList<T>(IAsyncEnumerable<T> source)
   {
     var list = new List<T>();
-    await foreach (var item in source) list.Add(item);
+    await foreach (var item in source)
+      list.Add(item);
     return list;
   }
 
@@ -34,14 +35,18 @@ public class ParquetFormatSerializerTests
   [Test]
   public void Traits_CanStream_IsTrue()
   {
-    Assert.That(new ParquetFormatSerializer<FlatRow>().Traits.CanStream, Is.True,
-      "Parquet's row-group cursor enables genuine streaming for early-break consumers.");
+    Assert.That(
+      new ParquetFormatSerializer<FlatRow>().Traits.CanStream,
+      Is.True,
+      "Parquet's row-group cursor enables genuine streaming for early-break consumers."
+    );
   }
 
   [Test]
   public void Type_ImplementsStreamReaderMarker()
   {
-    Assert.That(new ParquetFormatSerializer<FlatRow>(),
+    Assert.That(
+      new ParquetFormatSerializer<FlatRow>(),
       Is.AssignableTo<IFormatStreamReader<FlatRow>>(),
       "Parquet streams row groups; structural marker should match the runtime trait."
     );
@@ -54,9 +59,24 @@ public class ParquetFormatSerializerTests
   {
     var rows = new[]
     {
-      new FlatRow { Id = 1, Name = "Alice", Value = 1.5 },
-      new FlatRow { Id = 2, Name = "Bob",   Value = 2.5 },
-      new FlatRow { Id = 3, Name = "Carol", Value = 3.5 },
+      new FlatRow
+      {
+        Id = 1,
+        Name = "Alice",
+        Value = 1.5,
+      },
+      new FlatRow
+      {
+        Id = 2,
+        Name = "Bob",
+        Value = 2.5,
+      },
+      new FlatRow
+      {
+        Id = 3,
+        Name = "Carol",
+        Value = 3.5,
+      },
     };
 
     var serializer = new ParquetFormatSerializer<FlatRow>();
@@ -95,8 +115,18 @@ public class ParquetFormatSerializerTests
   {
     var rows = new[]
     {
-      new NullableRow { Id = 1, OptionalName = "Alice", OptionalCount = 7 },
-      new NullableRow { Id = 2, OptionalName = null,    OptionalCount = null },
+      new NullableRow
+      {
+        Id = 1,
+        OptionalName = "Alice",
+        OptionalCount = 7,
+      },
+      new NullableRow
+      {
+        Id = 2,
+        OptionalName = null,
+        OptionalCount = null,
+      },
     };
 
     var serializer = new ParquetFormatSerializer<NullableRow>();
@@ -118,8 +148,11 @@ public class ParquetFormatSerializerTests
     var serializer = new ParquetFormatSerializer<FlatRow>();
     using var stream = new MemoryStream();
     await serializer.SerializeRows(stream, AsAsync(Array.Empty<FlatRow>()));
-    Assert.That(stream.Length, Is.GreaterThan(0),
-      "Even empty Parquet writes a footer/schema, not zero bytes.");
+    Assert.That(
+      stream.Length,
+      Is.GreaterThan(0),
+      "Even empty Parquet writes a footer/schema, not zero bytes."
+    );
 
     stream.Position = 0;
     var loaded = await ToList(serializer.DeserializeRows(stream));
@@ -140,10 +173,17 @@ public class ParquetFormatSerializerTests
     var fat = new ParquetFormatSerializer<MismatchFat>();
 
     using var stream = new MemoryStream();
-    slim.SerializeRows(stream, AsAsync(new[]
-    {
-      new MismatchSlim { Id = 1, Name = "Alice" },
-    })).GetAwaiter().GetResult();
+    slim.SerializeRows(
+        stream,
+        AsAsync(
+          new[]
+          {
+            new MismatchSlim { Id = 1, Name = "Alice" },
+          }
+        )
+      )
+      .GetAwaiter()
+      .GetResult();
     stream.Position = 0;
 
     Assert.ThrowsAsync<SchemaMismatchException>(

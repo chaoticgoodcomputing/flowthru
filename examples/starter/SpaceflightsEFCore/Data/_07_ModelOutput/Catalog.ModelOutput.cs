@@ -9,12 +9,16 @@ namespace SpaceflightsEFCore.Data;
 public partial class Catalog
 {
   public IItem<ModelMetrics> ModelMetrics =>
-    Declare(Item.Of<ModelMetrics>("ModelMetrics")
-      .CheckWriteTarget()
-      .Bind(b => b.Using<SpaceflightsDbContext>().EFCoreEntity()));
+    Declare(
+      Item.Of<ModelMetrics>("ModelMetrics")
+        .CheckWriteTarget()
+        .Bind(b => b.Using<SpaceflightsDbContext>().EFCoreEntity())
+    );
 
   public IItem<IEnumerable<ModelPredictions>> ModelPredictions =>
-    Declare(Item.Of<IEnumerable<ModelPredictions>>("ModelPredictions")
-      .CheckWriteTarget()
-      .Bind(b => b.Using<SpaceflightsDbContext>().EFCoreTable()));
+    Declare(
+      Item.Of<IEnumerable<ModelPredictions>>("ModelPredictions")
+        .CheckWriteTarget()
+        .Bind(b => b.Using<SpaceflightsDbContext>().EFCoreTable())
+    );
 }

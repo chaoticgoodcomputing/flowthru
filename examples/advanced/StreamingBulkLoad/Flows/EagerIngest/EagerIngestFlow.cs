@@ -14,10 +14,14 @@ namespace StreamingBulkLoad.Flows.EagerIngest;
 public static class EagerIngestFlow
 {
   public static BuiltFlow Create(Catalog catalog) =>
-    FlowBuilder.CreateFlow("EagerIngest", flow =>
-      flow.AddStep<IEnumerable<TransactionRecord>, IEnumerable<TransactionRecord>>(
-        label: "NormalizeAndLoadEager",
-        transform: NormalizeTransactionsStep.Create(),
-        inputs: catalog.RawTransactions,
-        outputs: catalog.EagerTransactionsTable));
+    FlowBuilder.CreateFlow(
+      "EagerIngest",
+      flow =>
+        flow.AddStep<IEnumerable<TransactionRecord>, IEnumerable<TransactionRecord>>(
+          label: "NormalizeAndLoadEager",
+          transform: NormalizeTransactionsStep.Create(),
+          inputs: catalog.RawTransactions,
+          outputs: catalog.EagerTransactionsTable
+        )
+    );
 }

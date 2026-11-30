@@ -22,12 +22,14 @@ namespace Flowthru.Extensions.Metadata.Mermaid.Tests;
 public class MermaidServiceLegendTests
 {
   private interface IExecutorMarker { }
+
   private interface ILoggerMarker { }
 
   /// <summary>Capacity 1, cache-neutral for <see cref="IExecutorMarker"/>.</summary>
   private sealed class ExecutorProfileProvider : IServiceProfileProvider
   {
     private static readonly string Id = ServiceDependency.Of<IExecutorMarker>().DagId;
+
     public ServiceProfile Resolve(ServiceDependency dependency) =>
       dependency.DagId == Id
         ? new ServiceProfile { Capacity = 1, AffectsOutputs = false }
@@ -39,36 +41,60 @@ public class MermaidServiceLegendTests
   {
     var root = ItemFactory.Singleton.Memory<int>("leg-root");
     var output = ItemFactory.Singleton.Memory<int>("leg-out");
-    var step = new PythonishStep("transform", root, output,
-      new[] { ServiceDependency.Of<IExecutorMarker>() });
+    var step = new PythonishStep(
+      "transform",
+      root,
+      output,
+      new[] { ServiceDependency.Of<IExecutorMarker>() }
+    );
 
     var flow = FlowBuilder.CreateFlow("legend-demo", b => b.Add(step));
-    var ctx = FlowMetadataContext.Unsliced(flow) with { ServiceProfiles = new ExecutorProfileProvider() };
+    var ctx = FlowMetadataContext.Unsliced(flow) with
+    {
+      ServiceProfiles = new ExecutorProfileProvider(),
+    };
 
     var diagram = MermaidDiagramRenderer.RenderDag(
-      ctx, showFullDag: true,
+      ctx,
+      showFullDag: true,
       direction: MermaidFlowchartDirection.TopToBottom,
-      theme: MermaidDiagramRenderer.Theme.Default);
+      theme: MermaidDiagramRenderer.Theme.Default
+    );
 
     Assert.Multiple(() =>
     {
       // Inline compartment on the step (membership).
-      Assert.That(diagram, Does.Contain("<br>──<br>IExecutorMarker"),
-        "The step node keeps its inline service compartment.");
+      Assert.That(
+        diagram,
+        Does.Contain("<br>──<br>IExecutorMarker"),
+        "The step node keeps its inline service compartment."
+      );
       // Legend subgraph (metadata key).
-      Assert.That(diagram, Does.Contain("subgraph service_legend[\"services\"]"),
-        "A services legend subgraph is emitted.");
+      Assert.That(
+        diagram,
+        Does.Contain("subgraph service_legend[\"services\"]"),
+        "A services legend subgraph is emitted."
+      );
       Assert.That(diagram, Does.Contain("• cap: 1"), "The legend node shows the capacity bullet.");
-      Assert.That(diagram, Does.Contain("• cache: neutral"),
-        "A cache-neutral service shows 'cache: neutral'.");
+      Assert.That(
+        diagram,
+        Does.Contain("• cache: neutral"),
+        "A cache-neutral service shows 'cache: neutral'."
+      );
       // Configurable legend colour applied.
-      Assert.That(diagram, Does.Contain("style service_legend fill:"),
-        "The legend subgraph carries the configurable accent fill.");
+      Assert.That(
+        diagram,
+        Does.Contain("style service_legend fill:"),
+        "The legend subgraph carries the configurable accent fill."
+      );
       // No step→service edges (implicit name-join).
       Assert.That(diagram, Does.Not.Contain("-.uses.->"), "No step→service edges.");
       // Source-language parenthetical collapsed.
-      Assert.That(diagram, Does.Not.Contain("(python)"),
-        "The (python) source-language tag is collapsed — read from the executor service instead.");
+      Assert.That(
+        diagram,
+        Does.Not.Contain("(python)"),
+        "The (python) source-language tag is collapsed — read from the executor service instead."
+      );
     });
 
     TestContext.Out.WriteLine(diagram);
@@ -81,25 +107,38 @@ public class MermaidServiceLegendTests
     var output = ItemFactory.Singleton.Memory<int>("obs-out");
     // Step uses a real service plus a cache-neutral one (the ILogger
     // shape). Only the real service should show inline and in the legend.
-    var step = new PythonishStep("transform", root, output, new ServiceDependency[]
-    {
-      ServiceDependency.Of<IExecutorMarker>(),
-      new ServiceDependency.CacheNeutral(typeof(ILoggerMarker)),
-    });
+    var step = new PythonishStep(
+      "transform",
+      root,
+      output,
+      new ServiceDependency[]
+      {
+        ServiceDependency.Of<IExecutorMarker>(),
+        new ServiceDependency.CacheNeutral(typeof(ILoggerMarker)),
+      }
+    );
 
     var flow = FlowBuilder.CreateFlow("obs-demo", b => b.Add(step));
-    var ctx = FlowMetadataContext.Unsliced(flow) with { ServiceProfiles = new ExecutorProfileProvider() };
+    var ctx = FlowMetadataContext.Unsliced(flow) with
+    {
+      ServiceProfiles = new ExecutorProfileProvider(),
+    };
 
     var diagram = MermaidDiagramRenderer.RenderDag(
-      ctx, showFullDag: true,
+      ctx,
+      showFullDag: true,
       direction: MermaidFlowchartDirection.TopToBottom,
-      theme: MermaidDiagramRenderer.Theme.Default);
+      theme: MermaidDiagramRenderer.Theme.Default
+    );
 
     Assert.Multiple(() =>
     {
       Assert.That(diagram, Does.Contain("IExecutorMarker"), "The real service still renders.");
-      Assert.That(diagram, Does.Not.Contain("ILoggerMarker"),
-        "Cache-neutral services (loggers) are excluded from both the inline compartment and the legend.");
+      Assert.That(
+        diagram,
+        Does.Not.Contain("ILoggerMarker"),
+        "Cache-neutral services (loggers) are excluded from both the inline compartment and the legend."
+      );
     });
   }
 
@@ -110,20 +149,28 @@ public class MermaidServiceLegendTests
     // the legend keys nodes by DagId, so all of it must reduce to a valid id.
     var id = MermaidDiagramRenderer.SanitizeId("efcore:Microsoft.Sqlite|/tmp/x.db/main");
     Assert.That(id, Is.EqualTo("efcore_Microsoft_Sqlite__tmp_x_db_main"));
-    Assert.That(System.Text.RegularExpressions.Regex.IsMatch(id, "^[A-Za-z0-9_]+$"), Is.True,
-      "A sanitized id must be Mermaid-safe (alphanumerics and underscores only).");
+    Assert.That(
+      System.Text.RegularExpressions.Regex.IsMatch(id, "^[A-Za-z0-9_]+$"),
+      Is.True,
+      "A sanitized id must be Mermaid-safe (alphanumerics and underscores only)."
+    );
   }
 
   [Test]
   public void ItemNodeSyntax_ItemWithServiceDependency_AnnotatesResourceNodeGenerically()
   {
-    var item = new ResourceBackedItem("Catalog.Metrics",
-      new ServiceDependency.External(new FakeResourceDependency("metrics.db")));
+    var item = new ResourceBackedItem(
+      "Catalog.Metrics",
+      new ServiceDependency.External(new FakeResourceDependency("metrics.db"))
+    );
 
     var syntax = MermaidDiagramRenderer.ItemNodeSyntax("Catalog.Metrics", item);
 
-    Assert.That(syntax, Does.Contain("<br>──<br>db:metrics.db"),
-      "An item backed by a shared resource carries the same inline compartment a step does.");
+    Assert.That(
+      syntax,
+      Does.Contain("<br>──<br>db:metrics.db"),
+      "An item backed by a shared resource carries the same inline compartment a step does."
+    );
     Assert.That(syntax, Does.Contain("[("), "It still renders with the data (cylinder) shape.");
   }
 
@@ -132,8 +179,12 @@ public class MermaidServiceLegendTests
   /// <summary>A step that reports a source language — to prove the tag is collapsed.</summary>
   private sealed class PythonishStep : IStepNode<int, int>
   {
-    public PythonishStep(string label, IItem<int> input, IItem<int> output,
-      IReadOnlyList<ServiceDependency> deps)
+    public PythonishStep(
+      string label,
+      IItem<int> input,
+      IItem<int> output,
+      IReadOnlyList<ServiceDependency> deps
+    )
     {
       Label = label;
       Inputs = new IItem[] { input };
@@ -148,7 +199,9 @@ public class MermaidServiceLegendTests
     public IReadOnlyList<IItem> Outputs { get; }
     public string? SourceLanguage => "python";
     public Func<int, FlowIO<int>> Transform => x => FlowIO.Pure(x);
+
     public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
+
     public FlowIO<FlowUnit> Execute() => FlowIO.Pure(FlowUnit.Default);
   }
 
@@ -163,13 +216,23 @@ public class MermaidServiceLegendTests
   private sealed class ResourceBackedItem : IItem<int>
   {
     private readonly IReadOnlyList<ServiceDependency> _deps;
-    public ResourceBackedItem(string label, ServiceDependency dep) { Label = label; _deps = new[] { dep }; }
+
+    public ResourceBackedItem(string label, ServiceDependency dep)
+    {
+      Label = label;
+      _deps = new[] { dep };
+    }
+
     public string Label { get; }
     public NodeTraits Traits { get; } = new();
     public IReadOnlyList<ServiceDependency> ServiceDependencies => _deps;
+
     public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
+
     public FlowIO<int> Load() => FlowIO.Pure(0);
+
     public FlowIO<FlowUnit> Save(int data) => FlowIO.Pure(FlowUnit.Default);
+
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
   }
 }

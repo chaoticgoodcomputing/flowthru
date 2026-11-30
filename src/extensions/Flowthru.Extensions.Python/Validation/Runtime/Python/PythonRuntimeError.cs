@@ -44,8 +44,8 @@ public abstract record PythonRuntimeError : IExtensionRuntimeError
   public sealed record ModuleNotFound(string Module, string Detail) : PythonRuntimeError
   {
     /// <inheritdoc/>
-    public override string Message =>
-      $"Python module '{Module}' could not be imported: {Detail}";
+    public override string Message => $"Python module '{Module}' could not be imported: {Detail}";
+
     /// <inheritdoc/>
     public override string DiagnosticCode => "FTPY4007";
   }
@@ -58,6 +58,7 @@ public abstract record PythonRuntimeError : IExtensionRuntimeError
     /// <inheritdoc/>
     public override string Message =>
       $"Python function '{Function}' not found in module '{Module}'.";
+
     /// <inheritdoc/>
     public override string DiagnosticCode => "FTPY4008";
   }
@@ -73,8 +74,9 @@ public abstract record PythonRuntimeError : IExtensionRuntimeError
     /// <inheritdoc/>
     public override string Message =>
       $"Python function '{Module}.{Function}' is missing the @step decorator. "
-        + "Decorate the function with @flowthru.step(inputs=[...], outputs=[...]) "
-        + "to make it callable from a Flowthru pipeline.";
+      + "Decorate the function with @flowthru.step(inputs=[...], outputs=[...]) "
+      + "to make it callable from a Flowthru pipeline.";
+
     /// <inheritdoc/>
     public override string DiagnosticCode => "FTPY4009";
   }
@@ -87,8 +89,8 @@ public abstract record PythonRuntimeError : IExtensionRuntimeError
     : PythonRuntimeError
   {
     /// <inheritdoc/>
-    public override string Message =>
-      $"Python step '{Module}.{Function}' raised: {PythonMessage}";
+    public override string Message => $"Python step '{Module}.{Function}' raised: {PythonMessage}";
+
     /// <inheritdoc/>
     public override string DiagnosticCode => "FTPY4010";
   }
@@ -100,8 +102,8 @@ public abstract record PythonRuntimeError : IExtensionRuntimeError
   public sealed record MarshallingFailed(string Source, string Detail) : PythonRuntimeError
   {
     /// <inheritdoc/>
-    public override string Message =>
-      $"Python marshalling failure in {Source}: {Detail}";
+    public override string Message => $"Python marshalling failure in {Source}: {Detail}";
+
     /// <inheritdoc/>
     public override string DiagnosticCode => "FTPY4011";
   }
@@ -114,8 +116,8 @@ public abstract record PythonRuntimeError : IExtensionRuntimeError
   public sealed record WorkerCrashed(string Detail) : PythonRuntimeError
   {
     /// <inheritdoc/>
-    public override string Message =>
-      $"Python subprocess worker crashed: {Detail}";
+    public override string Message => $"Python subprocess worker crashed: {Detail}";
+
     /// <inheritdoc/>
     public override string DiagnosticCode => "FTPY4012";
   }

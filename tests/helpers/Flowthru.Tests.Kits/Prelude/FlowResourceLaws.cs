@@ -50,10 +50,7 @@ public abstract class FlowResourceLaws<TBackend, TScope>
     Backend = new TBackend();
     foreach (var capability in Backend.RequiredCapabilities)
     {
-      Assume.That(
-        capability.IsAvailable(),
-        $"[{capability.Name}] {capability.MissingMessage}"
-      );
+      Assume.That(capability.IsAvailable(), $"[{capability.Name}] {capability.MissingMessage}");
     }
     await Backend.InitializeAsync();
   }
@@ -82,12 +79,13 @@ public abstract class FlowResourceLaws<TBackend, TScope>
   {
     var resource = Backend.CreateResource();
 
-    var result = await resource.Use(scope =>
-      FlowIO<TScope>.Pure(scope)
-    ).Run();
+    var result = await resource.Use(scope => FlowIO<TScope>.Pure(scope)).Run();
 
-    Assert.That(result, Is.InstanceOf<EffResult<TScope>.Success>(),
-      $"Use over a well-formed body should produce Success. Got: {DescribeResult(result)}");
+    Assert.That(
+      result,
+      Is.InstanceOf<EffResult<TScope>.Success>(),
+      $"Use over a well-formed body should produce Success. Got: {DescribeResult(result)}"
+    );
   }
 
   /// <summary>
@@ -100,20 +98,34 @@ public abstract class FlowResourceLaws<TBackend, TScope>
     var resource = Backend.CreateResource();
 
     var existsInsideBody = false;
-    var result = await resource.Use(scope =>
-      FlowIO.LiftAsync(async _ =>
-      {
-        existsInsideBody = await Backend.ResourceExists();
-        return scope;
-      }, source: nameof(AcquireCreatesAndReleaseDropsExternalStateLaw))
-    ).Run();
+    var result = await resource
+      .Use(scope =>
+        FlowIO.LiftAsync(
+          async _ =>
+          {
+            existsInsideBody = await Backend.ResourceExists();
+            return scope;
+          },
+          source: nameof(AcquireCreatesAndReleaseDropsExternalStateLaw)
+        )
+      )
+      .Run();
 
-    Assert.That(result, Is.InstanceOf<EffResult<TScope>.Success>(),
-      $"Body should succeed. Got: {DescribeResult(result)}");
-    Assert.That(existsInsideBody, Is.True,
-      "External state should exist during the body — acquire must create it.");
-    Assert.That(await Backend.ResourceExists(), Is.False,
-      "External state should be gone after Use returns — release must drop it.");
+    Assert.That(
+      result,
+      Is.InstanceOf<EffResult<TScope>.Success>(),
+      $"Body should succeed. Got: {DescribeResult(result)}"
+    );
+    Assert.That(
+      existsInsideBody,
+      Is.True,
+      "External state should exist during the body — acquire must create it."
+    );
+    Assert.That(
+      await Backend.ResourceExists(),
+      Is.False,
+      "External state should be gone after Use returns — release must drop it."
+    );
   }
 
   /// <summary>
@@ -126,27 +138,35 @@ public abstract class FlowResourceLaws<TBackend, TScope>
     var resource = Backend.CreateResource();
     var sentinel = new InvalidOperationException("intentional body failure");
 
-    var result = await resource.Use<TScope>(_ =>
-      FlowIO.Fail<TScope>(new RuntimeError.External(
-        nameof(BodyFailurePropagatesAndStillReleasesLaw),
-        sentinel
-      ))
-    ).Run();
+    var result = await resource
+      .Use<TScope>(_ =>
+        FlowIO.Fail<TScope>(
+          new RuntimeError.External(nameof(BodyFailurePropagatesAndStillReleasesLaw), sentinel)
+        )
+      )
+      .Run();
 
-    Assert.That(result, Is.InstanceOf<EffResult<TScope>.Failure>(),
-      "Use should surface the body error.");
-    Assert.That(await Backend.ResourceExists(), Is.False,
-      "Release must run on failure paths — external state should be gone.");
+    Assert.That(
+      result,
+      Is.InstanceOf<EffResult<TScope>.Failure>(),
+      "Use should surface the body error."
+    );
+    Assert.That(
+      await Backend.ResourceExists(),
+      Is.False,
+      "Release must run on failure paths — external state should be gone."
+    );
   }
 
   // ── Diagnostic helpers ────────────────────────────────────────────────
 
-  private static string DescribeResult(EffResult<TScope> result) => result switch
-  {
-    EffResult<TScope>.Success s => $"Success({s.Value})",
-    EffResult<TScope>.Failure f => $"Failure({f.Error.GetType().Name}: {f.Error})",
-    _ => result.ToString() ?? "<null>",
-  };
+  private static string DescribeResult(EffResult<TScope> result) =>
+    result switch
+    {
+      EffResult<TScope>.Success s => $"Success({s.Value})",
+      EffResult<TScope>.Failure f => $"Failure({f.Error.GetType().Name}: {f.Error})",
+      _ => result.ToString() ?? "<null>",
+    };
 
   // ── Re-entrancy / isolation law ───────────────────────────────────────
 
@@ -171,29 +191,32 @@ public abstract class FlowResourceLaws<TBackend, TScope>
     );
 
     // Acquire all of them so each resource's scope is materialised.
-    var acquireResults = await Task.WhenAll(
-      resources.Select(r => r.Acquire.Run())
-    );
+    var acquireResults = await Task.WhenAll(resources.Select(r => r.Acquire.Run()));
 
-    var successes = acquireResults
-      .OfType<EffResult<TScope>.Success>()
-      .ToArray();
+    var successes = acquireResults.OfType<EffResult<TScope>.Success>().ToArray();
 
     try
     {
-      Assert.That(successes, Has.Length.EqualTo(N),
+      Assert.That(
+        successes,
+        Has.Length.EqualTo(N),
         "All concurrent acquires should succeed. Failures suggest a non-thread-safe "
           + "backend or a shared external resource that can't be acquired concurrently.\n"
-          + "First failure: " + acquireResults
+          + "First failure: "
+          + acquireResults
             .Select(DescribeResult)
-            .FirstOrDefault(s => s.StartsWith("Failure"), "(no acquire failures detected)"));
+            .FirstOrDefault(s => s.StartsWith("Failure"), "(no acquire failures detected)")
+      );
 
       var identifiers = successes.Select(s => Backend.ExternalStateIdentifier(s.Value)).ToArray();
-      Assert.That(identifiers.Distinct().Count(), Is.EqualTo(N),
+      Assert.That(
+        identifiers.Distinct().Count(),
+        Is.EqualTo(N),
         "Concurrent CreateResource() calls produced overlapping external state — "
           + "ExternalStateIdentifier collided. Backend likely holds shared mutable state; "
           + "make CreateResource() stateless or thread-safe.\n"
-          + $"Identifiers seen: [{string.Join(", ", identifiers)}]");
+          + $"Identifiers seen: [{string.Join(", ", identifiers)}]"
+      );
     }
     finally
     {

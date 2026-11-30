@@ -7,6 +7,4 @@ namespace MnistDistributed.Data;
 /// training config (singleton, configuration-bound) and the trained
 /// model (binary blob, on-disk file).
 /// </summary>
-public partial class Catalog : CatalogAbstract
-{
-}
+public partial class Catalog : CatalogAbstract { }

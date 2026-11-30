@@ -15,6 +15,4 @@ namespace Flowthru.Data.Schema;
 /// for formats that <em>do</em> support nested data (JSON, Parquet, XML).
 /// </para>
 /// </remarks>
-public interface ISupportsNested
-{
-}
+public interface ISupportsNested { }

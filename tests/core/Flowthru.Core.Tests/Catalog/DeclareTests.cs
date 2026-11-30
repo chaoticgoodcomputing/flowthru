@@ -171,8 +171,7 @@ public class DeclareTests
 
     public FlowIO<bool> Exists() => _inner.Exists();
 
-    public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
-      _inner.ProbeSample(sampleSize);
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize) => _inner.ProbeSample(sampleSize);
 
     public FlowIO<ValidationResult> ProbeAllRows() => _inner.ProbeAllRows();
 

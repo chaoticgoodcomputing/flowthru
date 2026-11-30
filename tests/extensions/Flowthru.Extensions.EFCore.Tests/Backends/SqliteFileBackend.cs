@@ -94,8 +94,13 @@ public sealed class SqliteFileBackend : IEphemeralResourceBackend<BackendScope<D
     {
       if (path is not null && File.Exists(path))
       {
-        try { File.Delete(path); }
-        catch { /* best effort */ }
+        try
+        {
+          File.Delete(path);
+        }
+        catch
+        { /* best effort */
+        }
       }
     }
     _lastPath = null;
@@ -122,8 +127,13 @@ public sealed class SqliteFileBackend : IEphemeralResourceBackend<BackendScope<D
     {
       if (File.Exists(path))
       {
-        try { File.Delete(path); }
-        catch { /* best effort */ }
+        try
+        {
+          File.Delete(path);
+        }
+        catch
+        { /* best effort */
+        }
       }
       return ValueTask.CompletedTask;
     }

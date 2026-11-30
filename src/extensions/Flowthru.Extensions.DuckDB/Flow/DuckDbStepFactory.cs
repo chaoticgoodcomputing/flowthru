@@ -72,7 +72,8 @@ public static class DuckDbStepFactory
     where TIn : notnull
     where TOut : notnull
   {
-    if (input is null) throw new ArgumentNullException(nameof(input));
+    if (input is null)
+      throw new ArgumentNullException(nameof(input));
 
     return builder.AddDuckDbTransform(
       label,
@@ -109,7 +110,8 @@ public static class DuckDbStepFactory
   )
     where TOut : notnull
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
     if (string.IsNullOrWhiteSpace(label))
       throw new ArgumentException("Label cannot be null or whitespace.", nameof(label));
 

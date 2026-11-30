@@ -45,16 +45,16 @@ pipeline.AddDuckDbTransform(
   input: catalog.ModelInputTable,
   output: catalog.CompanySummaries,
   sql: """
-    SELECT
-      company_id,
-      COUNT(*)                                   AS shuttle_count,
-      CAST(AVG(price) AS DOUBLE)                 AS avg_price,
-      CAST(AVG(review_scores_rating) AS DOUBLE)  AS avg_review_score,
-      CAST(SUM(passenger_capacity) AS BIGINT)    AS total_passenger_capacity
-    FROM ModelInputTable
-    GROUP BY company_id
-    ORDER BY avg_review_score DESC, company_id
-    """,
+  SELECT
+    company_id,
+    COUNT(*)                                   AS shuttle_count,
+    CAST(AVG(price) AS DOUBLE)                 AS avg_price,
+    CAST(AVG(review_scores_rating) AS DOUBLE)  AS avg_review_score,
+    CAST(SUM(passenger_capacity) AS BIGINT)    AS total_passenger_capacity
+  FROM ModelInputTable
+  GROUP BY company_id
+  ORDER BY avg_review_score DESC, company_id
+  """,
   engine: engine
 );
 ```

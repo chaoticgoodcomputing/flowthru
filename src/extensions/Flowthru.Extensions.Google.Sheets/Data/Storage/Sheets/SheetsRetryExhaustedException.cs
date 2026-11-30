@@ -30,10 +30,11 @@ public sealed class SheetsRetryExhaustedException : Exception
   public SheetsRetryExhaustedException(int attempts, SheetsRateLimitException lastTransient)
     : base(
       $"[{Code}] The Sheets write quota was still exceeded after {attempts} "
-      + "attempt(s) with exponential backoff. The per-user write quota "
-      + "(~60 writes/min) may be saturated; reduce write frequency or retry the "
-      + "run later.",
-      lastTransient)
+        + "attempt(s) with exponential backoff. The per-user write quota "
+        + "(~60 writes/min) may be saturated; reduce write frequency or retry the "
+        + "run later.",
+      lastTransient
+    )
   {
     Attempts = attempts;
   }

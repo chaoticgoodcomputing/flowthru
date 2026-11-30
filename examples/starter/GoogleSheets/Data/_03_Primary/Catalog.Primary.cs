@@ -15,7 +15,9 @@ public partial class Catalog
   /// dataset each run.
   /// </summary>
   public IItem<IEnumerable<DailyTotalSchema>> DailyTotals =>
-    Declare(Item.Of<IEnumerable<DailyTotalSchema>>("DailyTotals")
-      .CheckWriteTarget()
-      .Bind(b => b.Using<ISheetsGateway>().GoogleSheets(SpreadsheetId, tableName: "DailyTotals")));
+    Declare(
+      Item.Of<IEnumerable<DailyTotalSchema>>("DailyTotals")
+        .CheckWriteTarget()
+        .Bind(b => b.Using<ISheetsGateway>().GoogleSheets(SpreadsheetId, tableName: "DailyTotals"))
+    );
 }

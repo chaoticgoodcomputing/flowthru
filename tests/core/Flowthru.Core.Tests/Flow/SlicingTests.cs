@@ -51,12 +51,15 @@ public class SlicingTests
     var c = ItemFactory.Singleton.Memory<int>("slice-linear-c");
     var d = ItemFactory.Singleton.Memory<int>("slice-linear-d");
 
-    var flow = FlowBuilder.CreateFlow("linear", builder =>
-    {
-      builder.AddStep<int, int>("StepA", x => x, a, b);
-      builder.AddStep<int, int>("StepB", x => x, b, c);
-      builder.AddStep<int, int>("StepC", x => x, c, d);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "linear",
+      builder =>
+      {
+        builder.AddStep<int, int>("StepA", x => x, a, b);
+        builder.AddStep<int, int>("StepB", x => x, b, c);
+        builder.AddStep<int, int>("StepC", x => x, c, d);
+      }
+    );
 
     var sliced = FlowSlicing.SliceTo(
       flow.Steps,
@@ -64,9 +67,11 @@ public class SlicingTests
       new[] { "slice-linear-c" }
     );
 
-    Assert.That(sliced.Select(s => s.Label),
+    Assert.That(
+      sliced.Select(s => s.Label),
       Is.EqualTo(new[] { "StepA", "StepB" }),
-      "Slicing to item 'slice-linear-c' (StepB's output) should include StepA and StepB upstream.");
+      "Slicing to item 'slice-linear-c' (StepB's output) should include StepA and StepB upstream."
+    );
   }
 
   [Test]
@@ -80,12 +85,15 @@ public class SlicingTests
     var midB = ItemFactory.Singleton.Memory<int>("slice-order-mid-b");
     var sink = ItemFactory.Singleton.Memory<int>("slice-order-sink");
 
-    var flow = FlowBuilder.CreateFlow("order", builder =>
-    {
-      builder.AddStep<int, int>("first", x => x, srcA, midA);
-      builder.AddStep<int, int>("second", x => x, srcB, midB);
-      builder.AddStep<int, int, int>("merge", t => t.Item1 + t.Item2, (midA, midB), sink);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "order",
+      builder =>
+      {
+        builder.AddStep<int, int>("first", x => x, srcA, midA);
+        builder.AddStep<int, int>("second", x => x, srcB, midB);
+        builder.AddStep<int, int, int>("merge", t => t.Item1 + t.Item2, (midA, midB), sink);
+      }
+    );
 
     var orderedAllLabels = flow.Steps.Select(s => s.Label).ToList();
     var sliced = FlowSlicing.SliceTo(
@@ -98,8 +106,11 @@ public class SlicingTests
     // topological order — not the user-supplied target order.
     var slicedLabels = sliced.Select(s => s.Label).ToList();
     var expectedSubsequence = orderedAllLabels.Where(slicedLabels.Contains).ToList();
-    Assert.That(slicedLabels, Is.EqualTo(expectedSubsequence),
-      "Sliced steps must appear in the same topological order as the input list.");
+    Assert.That(
+      slicedLabels,
+      Is.EqualTo(expectedSubsequence),
+      "Sliced steps must appear in the same topological order as the input list."
+    );
   }
 
   [Test]
@@ -112,11 +123,14 @@ public class SlicingTests
     var mainOut = ItemFactory.Singleton.Memory<int>("slice-branch-main");
     var sideOut = ItemFactory.Singleton.Memory<int>("slice-branch-side");
 
-    var flow = FlowBuilder.CreateFlow("branch", builder =>
-    {
-      builder.AddStep<int, int>("main", x => x + 1, src, mainOut);
-      builder.AddStep<int, int>("side", x => x + 100, src, sideOut);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "branch",
+      builder =>
+      {
+        builder.AddStep<int, int>("main", x => x + 1, src, mainOut);
+        builder.AddStep<int, int>("side", x => x + 100, src, sideOut);
+      }
+    );
 
     var sliced = FlowSlicing.SliceTo(
       flow.Steps,
@@ -124,9 +138,11 @@ public class SlicingTests
       new[] { "slice-branch-main" }
     );
 
-    Assert.That(sliced.Select(s => s.Label),
+    Assert.That(
+      sliced.Select(s => s.Label),
       Is.EqualTo(new[] { "main" }),
-      "Slice to mainOut should drop the side branch.");
+      "Slice to mainOut should drop the side branch."
+    );
   }
 
   [Test]
@@ -139,11 +155,14 @@ public class SlicingTests
     var aOut = ItemFactory.Singleton.Memory<int>("slice-union-a");
     var bOut = ItemFactory.Singleton.Memory<int>("slice-union-b");
 
-    var flow = FlowBuilder.CreateFlow("union", builder =>
-    {
-      builder.AddStep<int, int>("a-step", x => x, src, aOut);
-      builder.AddStep<int, int>("b-step", x => x, src, bOut);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "union",
+      builder =>
+      {
+        builder.AddStep<int, int>("a-step", x => x, src, aOut);
+        builder.AddStep<int, int>("b-step", x => x, src, bOut);
+      }
+    );
 
     var sliced = FlowSlicing.SliceTo(
       flow.Steps,
@@ -151,9 +170,11 @@ public class SlicingTests
       new[] { "slice-union-a", "slice-union-b" }
     );
 
-    Assert.That(sliced.Select(s => s.Label),
+    Assert.That(
+      sliced.Select(s => s.Label),
       Is.EquivalentTo(new[] { "a-step", "b-step" }),
-      "Multiple targets should union their upstream cones.");
+      "Multiple targets should union their upstream cones."
+    );
   }
 
   [Test]
@@ -167,12 +188,15 @@ public class SlicingTests
     var midA = ItemFactory.Singleton.Memory<int>("slice-shared-midA");
     var midB = ItemFactory.Singleton.Memory<int>("slice-shared-midB");
 
-    var flow = FlowBuilder.CreateFlow("shared", builder =>
-    {
-      builder.AddStep<int, int>("shared", x => x, src, shared);
-      builder.AddStep<int, int>("branch-a", x => x, shared, midA);
-      builder.AddStep<int, int>("branch-b", x => x, shared, midB);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "shared",
+      builder =>
+      {
+        builder.AddStep<int, int>("shared", x => x, src, shared);
+        builder.AddStep<int, int>("branch-a", x => x, shared, midA);
+        builder.AddStep<int, int>("branch-b", x => x, shared, midB);
+      }
+    );
 
     var sliced = FlowSlicing.SliceTo(
       flow.Steps,
@@ -180,9 +204,11 @@ public class SlicingTests
       new[] { "slice-shared-midA", "slice-shared-midB" }
     );
 
-    Assert.That(sliced.Select(s => s.Label),
+    Assert.That(
+      sliced.Select(s => s.Label),
       Is.EquivalentTo(new[] { "shared", "branch-a", "branch-b" }),
-      "Shared upstream steps should appear once in the slice, not duplicated per target.");
+      "Shared upstream steps should appear once in the slice, not duplicated per target."
+    );
   }
 
   [Test]
@@ -195,8 +221,9 @@ public class SlicingTests
     var src = ItemFactory.Singleton.Memory<int>("slice-unknown-src");
     var sink = ItemFactory.Singleton.Memory<int>("slice-unknown-sink");
 
-    var flow = FlowBuilder.CreateFlow("unknown", builder =>
-      builder.AddStep<int, int>("only", x => x, src, sink)
+    var flow = FlowBuilder.CreateFlow(
+      "unknown",
+      builder => builder.AddStep<int, int>("only", x => x, src, sink)
     );
 
     var sliced = FlowSlicing.SliceTo(
@@ -205,8 +232,11 @@ public class SlicingTests
       new[] { "does_not_exist" }
     );
 
-    Assert.That(sliced, Is.Empty,
-      "Unknown labels should yield an empty slice — no producer, no upstream.");
+    Assert.That(
+      sliced,
+      Is.Empty,
+      "Unknown labels should yield an empty slice — no producer, no upstream."
+    );
   }
 
   [Test]
@@ -217,18 +247,18 @@ public class SlicingTests
     var seed = ItemFactory.Singleton.Memory<int>("slice-seed");
     var sink = ItemFactory.Singleton.Memory<int>("slice-seed-sink");
 
-    var flow = FlowBuilder.CreateFlow("seed", builder =>
-      builder.AddStep<int, int>("consume", x => x, seed, sink)
+    var flow = FlowBuilder.CreateFlow(
+      "seed",
+      builder => builder.AddStep<int, int>("consume", x => x, seed, sink)
     );
 
-    var sliced = FlowSlicing.SliceTo(
-      flow.Steps,
-      BuildProducerMap(flow),
-      new[] { "slice-seed" }
-    );
+    var sliced = FlowSlicing.SliceTo(flow.Steps, BuildProducerMap(flow), new[] { "slice-seed" });
 
-    Assert.That(sliced, Is.Empty,
-      "An external seed input is not produced by any step — slicing to it yields nothing.");
+    Assert.That(
+      sliced,
+      Is.Empty,
+      "An external seed input is not produced by any step — slicing to it yields nothing."
+    );
   }
 
   [Test]
@@ -236,18 +266,14 @@ public class SlicingTests
   {
     var src = ItemFactory.Singleton.Memory<int>("slice-empty-src");
     var sink = ItemFactory.Singleton.Memory<int>("slice-empty-sink");
-    var flow = FlowBuilder.CreateFlow("empty", builder =>
-      builder.AddStep<int, int>("only", x => x, src, sink)
+    var flow = FlowBuilder.CreateFlow(
+      "empty",
+      builder => builder.AddStep<int, int>("only", x => x, src, sink)
     );
 
-    var sliced = FlowSlicing.SliceTo(
-      flow.Steps,
-      BuildProducerMap(flow),
-      Array.Empty<string>()
-    );
+    var sliced = FlowSlicing.SliceTo(flow.Steps, BuildProducerMap(flow), Array.Empty<string>());
 
-    Assert.That(sliced, Is.Empty,
-      "No targets means no steps need to run — empty slice.");
+    Assert.That(sliced, Is.Empty, "No targets means no steps need to run — empty slice.");
   }
 
   [Test]
@@ -255,17 +281,19 @@ public class SlicingTests
   {
     var src = ItemFactory.Singleton.Memory<int>("slice-null-src");
     var sink = ItemFactory.Singleton.Memory<int>("slice-null-sink");
-    var flow = FlowBuilder.CreateFlow("null", builder =>
-      builder.AddStep<int, int>("only", x => x, src, sink)
+    var flow = FlowBuilder.CreateFlow(
+      "null",
+      builder => builder.AddStep<int, int>("only", x => x, src, sink)
     );
     var producer = BuildProducerMap(flow);
 
-    Assert.Throws<ArgumentNullException>(() =>
-      FlowSlicing.SliceTo(null!, producer, new[] { "slice-null-sink" }));
-    Assert.Throws<ArgumentNullException>(() =>
-      FlowSlicing.SliceTo(flow.Steps, null!, new[] { "slice-null-sink" }));
-    Assert.Throws<ArgumentNullException>(() =>
-      FlowSlicing.SliceTo(flow.Steps, producer, null!));
+    Assert.Throws<ArgumentNullException>(
+      () => FlowSlicing.SliceTo(null!, producer, new[] { "slice-null-sink" })
+    );
+    Assert.Throws<ArgumentNullException>(
+      () => FlowSlicing.SliceTo(flow.Steps, null!, new[] { "slice-null-sink" })
+    );
+    Assert.Throws<ArgumentNullException>(() => FlowSlicing.SliceTo(flow.Steps, producer, null!));
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -280,21 +308,29 @@ public class SlicingTests
     var sideOut = ItemFactory.Singleton.Memory<int>("rsa-side");
     await raw.Save(10).Run();
 
-    var flow = FlowBuilder.CreateFlow("multi", builder =>
-    {
-      builder.AddStep<int, int>("main", x => x + 1, raw, mainOut);
-      builder.AddStep<int, int>("side", x => x + 1000, raw, sideOut);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "multi",
+      builder =>
+      {
+        builder.AddStep<int, int>("main", x => x + 1, raw, mainOut);
+        builder.AddStep<int, int>("side", x => x + 1000, raw, sideOut);
+      }
+    );
 
     var result = await flow.RunSliceAsync(new[] { "rsa-main" });
     Assert.That(result.IsSuccess, Is.True);
-    Assert.That(result.StepResults.Select(r => r.StepLabel),
+    Assert.That(
+      result.StepResults.Select(r => r.StepLabel),
       Is.EquivalentTo(new[] { "main" }),
-      "Slice should run only the 'main' step.");
+      "Slice should run only the 'main' step."
+    );
 
     var sideExists = await sideOut.Exists().Run();
-    Assert.That(((EffResult<bool>.Success)sideExists).Value, Is.False,
-      "Side branch should be untouched by the slice.");
+    Assert.That(
+      ((EffResult<bool>.Success)sideExists).Value,
+      Is.False,
+      "Side branch should be untouched by the slice."
+    );
   }
 
   [Test]
@@ -308,18 +344,23 @@ public class SlicingTests
     var d = ItemFactory.Singleton.Memory<int>("rsa-trans-d");
     await a.Save(1).Run();
 
-    var flow = FlowBuilder.CreateFlow("chain", builder =>
-    {
-      builder.AddStep<int, int>("StepA", x => x + 1, a, b);
-      builder.AddStep<int, int>("StepB", x => x + 1, b, c);
-      builder.AddStep<int, int>("StepC", x => x + 1, c, d);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "chain",
+      builder =>
+      {
+        builder.AddStep<int, int>("StepA", x => x + 1, a, b);
+        builder.AddStep<int, int>("StepB", x => x + 1, b, c);
+        builder.AddStep<int, int>("StepC", x => x + 1, c, d);
+      }
+    );
 
     var result = await flow.RunSliceAsync(new[] { "rsa-trans-d" });
     Assert.That(result.IsSuccess, Is.True);
-    Assert.That(result.StepResults.Select(r => r.StepLabel),
+    Assert.That(
+      result.StepResults.Select(r => r.StepLabel),
       Is.EquivalentTo(new[] { "StepA", "StepB", "StepC" }),
-      "Slicing to 'd' should walk back through every transitive dependency.");
+      "Slicing to 'd' should walk back through every transitive dependency."
+    );
 
     Assert.That(((EffResult<int>.Success)await d.Load().Run()).Value, Is.EqualTo(4));
   }
@@ -333,18 +374,25 @@ public class SlicingTests
     var sink = ItemFactory.Singleton.Memory<int>("rsa-unknown-sink");
     await src.Save(7).Run();
 
-    var flow = FlowBuilder.CreateFlow("ghost", builder =>
-      builder.AddStep<int, int>("only", x => x, src, sink)
+    var flow = FlowBuilder.CreateFlow(
+      "ghost",
+      builder => builder.AddStep<int, int>("only", x => x, src, sink)
     );
 
     var result = await flow.RunSliceAsync(new[] { "no_such_item" });
-    Assert.That(result.IsSuccess, Is.True,
-      "Unknown targets reduce the slice to zero steps — still a successful (empty) run.");
+    Assert.That(
+      result.IsSuccess,
+      Is.True,
+      "Unknown targets reduce the slice to zero steps — still a successful (empty) run."
+    );
     Assert.That(result.StepResults, Is.Empty);
 
     var sinkExists = await sink.Exists().Run();
-    Assert.That(((EffResult<bool>.Success)sinkExists).Value, Is.False,
-      "Sink should remain unwritten — zero steps ran.");
+    Assert.That(
+      ((EffResult<bool>.Success)sinkExists).Value,
+      Is.False,
+      "Sink should remain unwritten — zero steps ran."
+    );
   }
 
   [Test]
@@ -356,14 +404,18 @@ public class SlicingTests
     var sink = ItemFactory.Singleton.Memory<int>("rsa-label-sink");
     await src.Save(1).Run();
 
-    var flow = FlowBuilder.CreateFlow("identity-flow", builder =>
-      builder.AddStep<int, int>("only", x => x, src, sink)
+    var flow = FlowBuilder.CreateFlow(
+      "identity-flow",
+      builder => builder.AddStep<int, int>("only", x => x, src, sink)
     );
 
     var result = await flow.RunSliceAsync(new[] { "rsa-label-sink" });
     Assert.That(result.IsSuccess, Is.True);
-    Assert.That(flow.Label, Is.EqualTo("identity-flow"),
-      "Original BuiltFlow's Label should not be mutated by RunSliceAsync.");
+    Assert.That(
+      flow.Label,
+      Is.EqualTo("identity-flow"),
+      "Original BuiltFlow's Label should not be mutated by RunSliceAsync."
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -380,22 +432,24 @@ public class SlicingTests
     var b = ItemFactory.Singleton.Memory<int>("attr-b");
     var c = ItemFactory.Singleton.Memory<int>("attr-c");
 
-    var flow = FlowBuilder.CreateFlow("Ingest", builder =>
-    {
-      builder.AddStep<int, int>("step-one", x => x, raw, b);
-      builder.AddStep<int, int>("step-two", x => x, b, c);
-    });
-
-    var sliced = FlowSlicing.SliceTo(
-      flow.Steps,
-      BuildProducerMap(flow),
-      new[] { "attr-c" }
+    var flow = FlowBuilder.CreateFlow(
+      "Ingest",
+      builder =>
+      {
+        builder.AddStep<int, int>("step-one", x => x, raw, b);
+        builder.AddStep<int, int>("step-two", x => x, b, c);
+      }
     );
+
+    var sliced = FlowSlicing.SliceTo(flow.Steps, BuildProducerMap(flow), new[] { "attr-c" });
 
     foreach (var step in sliced)
     {
-      Assert.That(step.FlowLabel, Is.EqualTo("Ingest"),
-        $"Step '{step.Label}' should still be attributed to its defining flow 'Ingest', not a phantom 'merged' label.");
+      Assert.That(
+        step.FlowLabel,
+        Is.EqualTo("Ingest"),
+        $"Step '{step.Label}' should still be attributed to its defining flow 'Ingest', not a phantom 'merged' label."
+      );
     }
   }
 
@@ -414,29 +468,46 @@ public class SlicingTests
     services.AddFlowthru(b =>
     {
       b.RegisterCatalog(_ => new MarkerCatalog());
-      b.RegisterFlow("upstream", () => FlowBuilder.CreateFlow("upstream", p =>
-        p.AddStep<int, int>("u-step", x => x + 1, stage1, stage2)
-      ));
-      b.RegisterFlow("downstream", () => FlowBuilder.CreateFlow("downstream", p =>
-        p.AddStep<int, int>("d-step", x => x * 10, stage2, stage3)
-      ));
+      b.RegisterFlow(
+        "upstream",
+        () =>
+          FlowBuilder.CreateFlow(
+            "upstream",
+            p => p.AddStep<int, int>("u-step", x => x + 1, stage1, stage2)
+          )
+      );
+      b.RegisterFlow(
+        "downstream",
+        () =>
+          FlowBuilder.CreateFlow(
+            "downstream",
+            p => p.AddStep<int, int>("d-step", x => x * 10, stage2, stage3)
+          )
+      );
     });
 
     await using var sp = services.BuildServiceProvider();
     var flowthru = sp.GetRequiredService<IFlowthruService>();
     var result = await flowthru.RunAsync("downstream");
-    Assert.That(result.IsSuccess, Is.True,
-      "Slicing the merged DAG to 'downstream' should pull in 'upstream' as a dependency and run.");
+    Assert.That(
+      result.IsSuccess,
+      Is.True,
+      "Slicing the merged DAG to 'downstream' should pull in 'upstream' as a dependency and run."
+    );
 
     // Verify the slice ran both steps — and that each step's FlowLabel
     // still references the flow that defined it (not "__merged__").
-    Assert.That(result.StepResults.Select(r => r.StepLabel),
+    Assert.That(
+      result.StepResults.Select(r => r.StepLabel),
       Is.EquivalentTo(new[] { "u-step", "d-step" }),
-      "Slice to 'downstream' should run upstream's step too.");
+      "Slice to 'downstream' should run upstream's step too."
+    );
 
-    Assert.That(((EffResult<int>.Success)await stage3.Load().Run()).Value,
+    Assert.That(
+      ((EffResult<int>.Success)await stage3.Load().Run()).Value,
       Is.EqualTo(30),
-      "End-to-end value: (2 + 1) * 10 — the merged slice executed both flows' steps.");
+      "End-to-end value: (2 + 1) * 10 — the merged slice executed both flows' steps."
+    );
   }
 
   [Test]
@@ -458,19 +529,31 @@ public class SlicingTests
     services.AddFlowthru(b =>
     {
       b.RegisterCatalog(_ => new MarkerCatalog());
-      b.RegisterFlow("flow-alpha", () => FlowBuilder.CreateFlow("flow-alpha", p =>
-        p.AddStep<int, int>("alpha-step", x => x, stage1, stage2)
-      ));
-      b.RegisterFlow("flow-beta", () => FlowBuilder.CreateFlow("flow-beta", p =>
-        p.AddStep<int, int>("beta-step", x => x, stage2, stage3)
-      ));
+      b.RegisterFlow(
+        "flow-alpha",
+        () =>
+          FlowBuilder.CreateFlow(
+            "flow-alpha",
+            p => p.AddStep<int, int>("alpha-step", x => x, stage1, stage2)
+          )
+      );
+      b.RegisterFlow(
+        "flow-beta",
+        () =>
+          FlowBuilder.CreateFlow(
+            "flow-beta",
+            p => p.AddStep<int, int>("beta-step", x => x, stage2, stage3)
+          )
+      );
       b.ConfigureMetadata(m => m.AddProvider(capture));
     });
 
     await using var sp = services.BuildServiceProvider();
     var flowthru = sp.GetRequiredService<IFlowthruService>();
-    Assert.That(flowthru.RegisteredFlowLabels,
-      Is.EquivalentTo(new[] { "flow-alpha", "flow-beta" }));
+    Assert.That(
+      flowthru.RegisteredFlowLabels,
+      Is.EquivalentTo(new[] { "flow-alpha", "flow-beta" })
+    );
 
     // RunAsync(null) drives the whole merged DAG — exercises the same
     // BuildMergedFlow path that produces the "__merged__"-labelled BuiltFlow.
@@ -480,20 +563,31 @@ public class SlicingTests
     // The metadata provider captured the merged BuiltFlow's steps from
     // FlowMetadataContext.MergedFlow. Each step's FlowLabel must still
     // reference its pre-merge defining flow, never the synthetic merged key.
-    Assert.That(capture.Captured, Is.Not.Empty,
-      "Pre-run metadata provider should have been invoked with the merged DAG.");
+    Assert.That(
+      capture.Captured,
+      Is.Not.Empty,
+      "Pre-run metadata provider should have been invoked with the merged DAG."
+    );
 
-    var labelsByStep = capture.Captured
-      .ToDictionary(c => c.StepLabel, c => c.FlowLabel);
-    Assert.That(labelsByStep["alpha-step"], Is.EqualTo("flow-alpha"),
-      "Phantom-merged-flow regression: 'alpha-step' must remain attributed to 'flow-alpha'.");
-    Assert.That(labelsByStep["beta-step"], Is.EqualTo("flow-beta"),
-      "Phantom-merged-flow regression: 'beta-step' must remain attributed to 'flow-beta'.");
+    var labelsByStep = capture.Captured.ToDictionary(c => c.StepLabel, c => c.FlowLabel);
+    Assert.That(
+      labelsByStep["alpha-step"],
+      Is.EqualTo("flow-alpha"),
+      "Phantom-merged-flow regression: 'alpha-step' must remain attributed to 'flow-alpha'."
+    );
+    Assert.That(
+      labelsByStep["beta-step"],
+      Is.EqualTo("flow-beta"),
+      "Phantom-merged-flow regression: 'beta-step' must remain attributed to 'flow-beta'."
+    );
 
     foreach (var captured in capture.Captured)
     {
-      Assert.That(captured.FlowLabel, Is.Not.EqualTo("__merged__"),
-        $"Step '{captured.StepLabel}' leaked the synthetic merged-DAG label '__merged__'.");
+      Assert.That(
+        captured.FlowLabel,
+        Is.Not.EqualTo("__merged__"),
+        $"Step '{captured.StepLabel}' leaked the synthetic merged-DAG label '__merged__'."
+      );
     }
   }
 
@@ -515,12 +609,22 @@ public class SlicingTests
     services.AddFlowthru(b =>
     {
       b.RegisterCatalog(_ => new MarkerCatalog());
-      b.RegisterFlow("source-flow", () => FlowBuilder.CreateFlow("source-flow", p =>
-        p.AddStep<int, int>("source-step", x => x + 1, stage1, stage2)
-      ));
-      b.RegisterFlow("sink-flow", () => FlowBuilder.CreateFlow("sink-flow", p =>
-        p.AddStep<int, int>("sink-step", x => x * 2, stage2, stage3)
-      ));
+      b.RegisterFlow(
+        "source-flow",
+        () =>
+          FlowBuilder.CreateFlow(
+            "source-flow",
+            p => p.AddStep<int, int>("source-step", x => x + 1, stage1, stage2)
+          )
+      );
+      b.RegisterFlow(
+        "sink-flow",
+        () =>
+          FlowBuilder.CreateFlow(
+            "sink-flow",
+            p => p.AddStep<int, int>("sink-step", x => x * 2, stage2, stage3)
+          )
+      );
       b.ConfigureMetadata(m => m.AddProvider(capture));
     });
 
@@ -533,16 +637,21 @@ public class SlicingTests
     // FlowMetadataContext exposes both the full merged DAG and the effective
     // slice. Verify the metadata provider saw both, and that both views
     // attribute each step to its defining flow.
-    Assert.That(capture.MergedFlowLabel, Is.EqualTo("__merged__"),
-      "The merged BuiltFlow itself is labelled with the synthetic key — that's fine; what matters is the per-step attribution.");
-    Assert.That(capture.EffectiveFlowLabel, Is.EqualTo("sink-flow"),
-      "The effective (sliced) BuiltFlow takes the requested flow label.");
+    Assert.That(
+      capture.MergedFlowLabel,
+      Is.EqualTo("__merged__"),
+      "The merged BuiltFlow itself is labelled with the synthetic key — that's fine; what matters is the per-step attribution."
+    );
+    Assert.That(
+      capture.EffectiveFlowLabel,
+      Is.EqualTo("sink-flow"),
+      "The effective (sliced) BuiltFlow takes the requested flow label."
+    );
 
     // Step attribution reflects the *defining* flow, not the *requested* flow:
     // even with RunAsync("sink-flow"), 'source-step' stays attributed to
     // 'source-flow'.
-    var labelsByStep = capture.Captured
-      .ToDictionary(c => c.StepLabel, c => c.FlowLabel);
+    var labelsByStep = capture.Captured.ToDictionary(c => c.StepLabel, c => c.FlowLabel);
     Assert.That(labelsByStep["source-step"], Is.EqualTo("source-flow"));
     Assert.That(labelsByStep["sink-step"], Is.EqualTo("sink-flow"));
   }
@@ -567,12 +676,22 @@ public class SlicingTests
     services.AddFlowthru(b =>
     {
       b.RegisterCatalog(_ => new MarkerCatalog());
-      b.RegisterFlow("first", () => FlowBuilder.CreateFlow("first", p =>
-        p.AddStep<int, int>("first-step", x => x + 1, src1, sink1)
-      ));
-      b.RegisterFlow("second", () => FlowBuilder.CreateFlow("second", p =>
-        p.AddStep<int, int>("second-step", x => x + 100, src2, sink2)
-      ));
+      b.RegisterFlow(
+        "first",
+        () =>
+          FlowBuilder.CreateFlow(
+            "first",
+            p => p.AddStep<int, int>("first-step", x => x + 1, src1, sink1)
+          )
+      );
+      b.RegisterFlow(
+        "second",
+        () =>
+          FlowBuilder.CreateFlow(
+            "second",
+            p => p.AddStep<int, int>("second-step", x => x + 100, src2, sink2)
+          )
+      );
     });
 
     await using var sp = services.BuildServiceProvider();
@@ -580,13 +699,18 @@ public class SlicingTests
 
     var result = await flowthru.RunAsync("first");
     Assert.That(result.IsSuccess, Is.True);
-    Assert.That(result.StepResults.Select(r => r.StepLabel),
+    Assert.That(
+      result.StepResults.Select(r => r.StepLabel),
       Is.EquivalentTo(new[] { "first-step" }),
-      "Slicing to flow 'first' should not run independent flow 'second'.");
+      "Slicing to flow 'first' should not run independent flow 'second'."
+    );
 
     var sink2Exists = await sink2.Exists().Run();
-    Assert.That(((EffResult<bool>.Success)sink2Exists).Value, Is.False,
-      "Independent flow's sink should not be written.");
+    Assert.That(
+      ((EffResult<bool>.Success)sink2Exists).Value,
+      Is.False,
+      "Independent flow's sink should not be written."
+    );
   }
 
   [Test]
@@ -604,12 +728,22 @@ public class SlicingTests
     services.AddFlowthru(b =>
     {
       b.RegisterCatalog(_ => new MarkerCatalog());
-      b.RegisterFlow("upstream", () => FlowBuilder.CreateFlow("upstream", p =>
-        p.AddStep<int, int>("u-step", x => x + 1, stage1, stage2)
-      ));
-      b.RegisterFlow("downstream", () => FlowBuilder.CreateFlow("downstream", p =>
-        p.AddStep<int, int>("d-step", x => x * 10, stage2, stage3)
-      ));
+      b.RegisterFlow(
+        "upstream",
+        () =>
+          FlowBuilder.CreateFlow(
+            "upstream",
+            p => p.AddStep<int, int>("u-step", x => x + 1, stage1, stage2)
+          )
+      );
+      b.RegisterFlow(
+        "downstream",
+        () =>
+          FlowBuilder.CreateFlow(
+            "downstream",
+            p => p.AddStep<int, int>("d-step", x => x * 10, stage2, stage3)
+          )
+      );
     });
 
     await using var sp = services.BuildServiceProvider();
@@ -617,13 +751,17 @@ public class SlicingTests
 
     var result = await flowthru.RunAsync("downstream");
     Assert.That(result.IsSuccess, Is.True);
-    Assert.That(result.StepResults.Select(r => r.StepLabel),
+    Assert.That(
+      result.StepResults.Select(r => r.StepLabel),
       Is.EquivalentTo(new[] { "u-step", "d-step" }),
-      "Slicing to 'downstream' should pull in 'upstream' as a cross-flow dependency.");
+      "Slicing to 'downstream' should pull in 'upstream' as a cross-flow dependency."
+    );
 
-    Assert.That(((EffResult<int>.Success)await stage3.Load().Run()).Value,
+    Assert.That(
+      ((EffResult<int>.Success)await stage3.Load().Run()).Value,
       Is.EqualTo(30),
-      "Cross-flow data dependency was honoured: (2 + 1) * 10 = 30.");
+      "Cross-flow data dependency was honoured: (2 + 1) * 10 = 30."
+    );
   }
 
   [Test]
@@ -636,9 +774,11 @@ public class SlicingTests
     services.AddFlowthru(b =>
     {
       b.RegisterCatalog(_ => new MarkerCatalog());
-      b.RegisterFlow("only", () => FlowBuilder.CreateFlow("only", p =>
-        p.AddStep<int, int>("only-step", x => x, src, sink)
-      ));
+      b.RegisterFlow(
+        "only",
+        () =>
+          FlowBuilder.CreateFlow("only", p => p.AddStep<int, int>("only-step", x => x, src, sink))
+      );
     });
 
     var sp = services.BuildServiceProvider();
@@ -646,7 +786,8 @@ public class SlicingTests
 
     Assert.ThrowsAsync<InvalidOperationException>(
       () => flowthru.RunAsync("not-registered"),
-      "Unlike SliceTo, RunAsync(flowLabel) is the registered-label entry point and rejects unknown labels eagerly.");
+      "Unlike SliceTo, RunAsync(flowLabel) is the registered-label entry point and rejects unknown labels eagerly."
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -665,19 +806,25 @@ public class SlicingTests
     var memOut = ItemFactory.Singleton.Memory<int>("mem-only-out");
     await memSrc.Save(5).Run();
 
-    var flow = FlowBuilder.CreateFlow("mem-only", builder =>
-    {
-      builder.AddStep<int, int>("first", x => x + 1, memSrc, memMid);
-      builder.AddStep<int, int>("second", x => x + 1, memMid, memOut);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "mem-only",
+      builder =>
+      {
+        builder.AddStep<int, int>("first", x => x + 1, memSrc, memMid);
+        builder.AddStep<int, int>("second", x => x + 1, memMid, memOut);
+      }
+    );
 
     // Slice to just the second step's output. The 'first' step is in scope,
     // so memMid is intermediate (no external probe). memSrc remains external
     // but is in memory — pre-flight's shallow inspection on the memory
     // adapter returns Success.
     var result = await flow.RunSliceAsync(new[] { "mem-only-out" });
-    Assert.That(result.IsSuccess, Is.True,
-      "Memory-only inputs should pass pre-flight without filesystem checks.");
+    Assert.That(
+      result.IsSuccess,
+      Is.True,
+      "Memory-only inputs should pass pre-flight without filesystem checks."
+    );
     Assert.That(((EffResult<int>.Success)await memOut.Load().Run()).Value, Is.EqualTo(7));
   }
 
@@ -693,13 +840,17 @@ public class SlicingTests
     var cOutput = ItemFactory.Singleton.Memory<int>("rsa-ext-out");
     await bIntermediate.Save(99).Run();
 
-    var lastOnlyFlow = FlowBuilder.CreateFlow("ext-last-only", builder =>
-      builder.AddStep<int, int>("last-only", x => x + 1, bIntermediate, cOutput)
+    var lastOnlyFlow = FlowBuilder.CreateFlow(
+      "ext-last-only",
+      builder => builder.AddStep<int, int>("last-only", x => x + 1, bIntermediate, cOutput)
     );
 
     var result = await lastOnlyFlow.RunAsync();
-    Assert.That(result.IsSuccess, Is.True,
-      "Producer-sliced-out: pre-flight inspects the intermediate as external; the memory adapter Succeeds because we seeded it.");
+    Assert.That(
+      result.IsSuccess,
+      Is.True,
+      "Producer-sliced-out: pre-flight inspects the intermediate as external; the memory adapter Succeeds because we seeded it."
+    );
     Assert.That(((EffResult<int>.Success)await cOutput.Load().Run()).Value, Is.EqualTo(100));
   }
 
@@ -714,18 +865,24 @@ public class SlicingTests
     var src = ItemFactory.Singleton.Memory<int>("strat-to-src");
     var mid = ItemFactory.Singleton.Memory<int>("strat-to-mid");
     var sink = ItemFactory.Singleton.Memory<int>("strat-to-sink");
-    var flow = FlowBuilder.CreateFlow("to", b =>
-    {
-      b.AddStep<int, int>("A", x => x, src, mid);
-      b.AddStep<int, int>("B", x => x, mid, sink);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "to",
+      b =>
+      {
+        b.AddStep<int, int>("A", x => x, src, mid);
+        b.AddStep<int, int>("B", x => x, mid, sink);
+      }
+    );
 
     var fromStrategy = FlowSliceStrategy
       .ToLabels("strat-to-mid")
       .Apply(flow.Steps, BuildProducerMap(flow));
 
-    Assert.That(fromStrategy.Select(s => s.Label), Is.EqualTo(new[] { "A" }),
-      "To(mid) selects only the producer of 'mid' — equivalent to SliceTo.");
+    Assert.That(
+      fromStrategy.Select(s => s.Label),
+      Is.EqualTo(new[] { "A" }),
+      "To(mid) selects only the producer of 'mid' — equivalent to SliceTo."
+    );
   }
 
   [Test]
@@ -734,18 +891,24 @@ public class SlicingTests
     var src = ItemFactory.Singleton.Memory<int>("strat-from-src");
     var mid = ItemFactory.Singleton.Memory<int>("strat-from-mid");
     var sink = ItemFactory.Singleton.Memory<int>("strat-from-sink");
-    var flow = FlowBuilder.CreateFlow("from", b =>
-    {
-      b.AddStep<int, int>("A", x => x, src, mid);
-      b.AddStep<int, int>("B", x => x, mid, sink);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "from",
+      b =>
+      {
+        b.AddStep<int, int>("A", x => x, src, mid);
+        b.AddStep<int, int>("B", x => x, mid, sink);
+      }
+    );
 
     var sliced = FlowSliceStrategy
       .FromLabels("strat-from-src")
       .Apply(flow.Steps, BuildProducerMap(flow));
 
-    Assert.That(sliced.Select(s => s.Label), Is.EqualTo(new[] { "A", "B" }),
-      "From(src) seeds at A (producer of src) and walks forward to B.");
+    Assert.That(
+      sliced.Select(s => s.Label),
+      Is.EqualTo(new[] { "A", "B" }),
+      "From(src) seeds at A (producer of src) and walks forward to B."
+    );
   }
 
   [Test]
@@ -754,18 +917,22 @@ public class SlicingTests
     var src = ItemFactory.Singleton.Memory<int>("only-src");
     var mid = ItemFactory.Singleton.Memory<int>("only-mid");
     var sink = ItemFactory.Singleton.Memory<int>("only-sink");
-    var flow = FlowBuilder.CreateFlow("only", b =>
-    {
-      b.AddStep<int, int>("A", x => x, src, mid);
-      b.AddStep<int, int>("B", x => x, mid, sink);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "only",
+      b =>
+      {
+        b.AddStep<int, int>("A", x => x, src, mid);
+        b.AddStep<int, int>("B", x => x, mid, sink);
+      }
+    );
 
-    var sliced = FlowSliceStrategy
-      .OnlySteps("B")
-      .Apply(flow.Steps, BuildProducerMap(flow));
+    var sliced = FlowSliceStrategy.OnlySteps("B").Apply(flow.Steps, BuildProducerMap(flow));
 
-    Assert.That(sliced.Select(s => s.Label), Is.EqualTo(new[] { "B" }),
-      "Only('B') selects exactly the matching step — no upstream expansion.");
+    Assert.That(
+      sliced.Select(s => s.Label),
+      Is.EqualTo(new[] { "B" }),
+      "Only('B') selects exactly the matching step — no upstream expansion."
+    );
   }
 
   [Test]
@@ -776,20 +943,27 @@ public class SlicingTests
     var srcB = ItemFactory.Singleton.Memory<int>("flowsel-b-src");
     var sinkB = ItemFactory.Singleton.Memory<int>("flowsel-b-sink");
     // Each FlowBuilder.CreateFlow stamps its Label onto every step's FlowLabel.
-    var alpha = FlowBuilder.CreateFlow("Alpha", b => b.AddStep<int, int>("aStep", x => x, srcA, sinkA));
-    var beta = FlowBuilder.CreateFlow("Beta", b => b.AddStep<int, int>("bStep", x => x, srcB, sinkB));
+    var alpha = FlowBuilder.CreateFlow(
+      "Alpha",
+      b => b.AddStep<int, int>("aStep", x => x, srcA, sinkA)
+    );
+    var beta = FlowBuilder.CreateFlow(
+      "Beta",
+      b => b.AddStep<int, int>("bStep", x => x, srcB, sinkB)
+    );
     // Merge by concatenating the step lists into a synthetic flow.
     var mergedSteps = alpha.Steps.Concat(beta.Steps).ToList();
     var producerMap = mergedSteps
       .SelectMany(s => s.Outputs.Select(o => (o.Label, Step: s)))
       .ToDictionary(t => t.Label, t => t.Step);
 
-    var sliced = FlowSliceStrategy
-      .InFlows("Alpha")
-      .Apply(mergedSteps, producerMap);
+    var sliced = FlowSliceStrategy.InFlows("Alpha").Apply(mergedSteps, producerMap);
 
-    Assert.That(sliced.Select(s => s.Label), Is.EqualTo(new[] { "aStep" }),
-      "Flows('Alpha') selects only steps whose FlowLabel matches.");
+    Assert.That(
+      sliced.Select(s => s.Label),
+      Is.EqualTo(new[] { "aStep" }),
+      "Flows('Alpha') selects only steps whose FlowLabel matches."
+    );
   }
 
   [Test]
@@ -798,17 +972,22 @@ public class SlicingTests
     var src = ItemFactory.Singleton.Memory<int>("all-src");
     var mid = ItemFactory.Singleton.Memory<int>("all-mid");
     var sink = ItemFactory.Singleton.Memory<int>("all-sink");
-    var flow = FlowBuilder.CreateFlow("all", b =>
-    {
-      b.AddStep<int, int>("A", x => x, src, mid);
-      b.AddStep<int, int>("B", x => x, mid, sink);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "all",
+      b =>
+      {
+        b.AddStep<int, int>("A", x => x, src, mid);
+        b.AddStep<int, int>("B", x => x, mid, sink);
+      }
+    );
 
-    var sliced = new FlowSliceStrategy.All()
-      .Apply(flow.Steps, BuildProducerMap(flow));
+    var sliced = new FlowSliceStrategy.All().Apply(flow.Steps, BuildProducerMap(flow));
 
-    Assert.That(sliced.Select(s => s.Label), Is.EqualTo(new[] { "A", "B" }),
-      "All is the identity slice.");
+    Assert.That(
+      sliced.Select(s => s.Label),
+      Is.EqualTo(new[] { "A", "B" }),
+      "All is the identity slice."
+    );
   }
 
   [Test]
@@ -816,12 +995,9 @@ public class SlicingTests
   {
     var src = ItemFactory.Singleton.Memory<int>("none-src");
     var sink = ItemFactory.Singleton.Memory<int>("none-sink");
-    var flow = FlowBuilder.CreateFlow("none", b =>
-      b.AddStep<int, int>("A", x => x, src, sink)
-    );
+    var flow = FlowBuilder.CreateFlow("none", b => b.AddStep<int, int>("A", x => x, src, sink));
 
-    var sliced = new FlowSliceStrategy.None()
-      .Apply(flow.Steps, BuildProducerMap(flow));
+    var sliced = new FlowSliceStrategy.None().Apply(flow.Steps, BuildProducerMap(flow));
 
     Assert.That(sliced, Is.Empty, "None is the empty slice.");
   }
@@ -831,18 +1007,23 @@ public class SlicingTests
   {
     var src = ItemFactory.Singleton.Memory<int>("glob-src");
     var sink = ItemFactory.Singleton.Memory<int>("glob-sink");
-    var flow = FlowBuilder.CreateFlow("glob", b =>
-    {
-      b.AddStep<int, int>("transform.A.normalize", x => x, src, sink);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "glob",
+      b =>
+      {
+        b.AddStep<int, int>("transform.A.normalize", x => x, src, sink);
+      }
+    );
 
     var sliced = FlowSliceStrategy
       .OnlySteps("transform.*")
       .Apply(flow.Steps, BuildProducerMap(flow));
 
-    Assert.That(sliced.Select(s => s.Label),
+    Assert.That(
+      sliced.Select(s => s.Label),
       Is.EqualTo(new[] { "transform.A.normalize" }),
-      "Glob '*' matches any sequence — 'transform.*' should match 'transform.A.normalize'.");
+      "Glob '*' matches any sequence — 'transform.*' should match 'transform.A.normalize'."
+    );
   }
 
   [Test]
@@ -851,21 +1032,26 @@ public class SlicingTests
     var srcA = ItemFactory.Singleton.Memory<int>("data.region.us");
     var srcB = ItemFactory.Singleton.Memory<int>("data.region.eu");
     var srcOther = ItemFactory.Singleton.Memory<int>("metrics.region.us");
-    var flow = FlowBuilder.CreateFlow("globitem", b =>
-    {
-      b.AddStep<int>("aux-A", () => 0, srcA);
-      b.AddStep<int>("aux-B", () => 0, srcB);
-      b.AddStep<int>("aux-Other", () => 0, srcOther);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "globitem",
+      b =>
+      {
+        b.AddStep<int>("aux-A", () => 0, srcA);
+        b.AddStep<int>("aux-B", () => 0, srcB);
+        b.AddStep<int>("aux-Other", () => 0, srcOther);
+      }
+    );
 
     var sliced = FlowSliceStrategy
       .ToLabels("data.region.*")
       .Apply(flow.Steps, BuildProducerMap(flow));
 
-    Assert.That(sliced.Select(s => s.Label).OrderBy(s => s),
+    Assert.That(
+      sliced.Select(s => s.Label).OrderBy(s => s),
       Is.EqualTo(new[] { "aux-A", "aux-B" }),
       "Glob 'data.region.*' should expand to all matching item-label producers, "
-        + "skipping 'metrics.region.us'.");
+        + "skipping 'metrics.region.us'."
+    );
   }
 
   [Test]
@@ -877,20 +1063,26 @@ public class SlicingTests
     var mid = ItemFactory.Singleton.Memory<int>("and-mid");
     var midB = ItemFactory.Singleton.Memory<int>("and-midB");
     var sink = ItemFactory.Singleton.Memory<int>("and-sink");
-    var flow = FlowBuilder.CreateFlow("and", b =>
-    {
-      b.AddStep<int, int>("A", x => x, src, mid);
-      b.AddStep<int, int>("B", x => x, mid, midB);
-      b.AddStep<int, int>("C", x => x, midB, sink);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "and",
+      b =>
+      {
+        b.AddStep<int, int>("A", x => x, src, mid);
+        b.AddStep<int, int>("B", x => x, mid, midB);
+        b.AddStep<int, int>("C", x => x, midB, sink);
+      }
+    );
 
     var sliced = new FlowSliceStrategy.And(
       FlowSliceStrategy.FromLabels("and-src"),
       FlowSliceStrategy.OnlySteps("B")
     ).Apply(flow.Steps, BuildProducerMap(flow));
 
-    Assert.That(sliced.Select(s => s.Label), Is.EqualTo(new[] { "B" }),
-      "And(From(src), Only(B)) ∩ {A,B,C} ∩ {B} = {B}.");
+    Assert.That(
+      sliced.Select(s => s.Label),
+      Is.EqualTo(new[] { "B" }),
+      "And(From(src), Only(B)) ∩ {A,B,C} ∩ {B} = {B}."
+    );
   }
 
   [Test]
@@ -900,20 +1092,26 @@ public class SlicingTests
     var mid = ItemFactory.Singleton.Memory<int>("or-mid");
     var midB = ItemFactory.Singleton.Memory<int>("or-midB");
     var sink = ItemFactory.Singleton.Memory<int>("or-sink");
-    var flow = FlowBuilder.CreateFlow("or", b =>
-    {
-      b.AddStep<int, int>("A", x => x, src, mid);
-      b.AddStep<int, int>("B", x => x, mid, midB);
-      b.AddStep<int, int>("C", x => x, midB, sink);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "or",
+      b =>
+      {
+        b.AddStep<int, int>("A", x => x, src, mid);
+        b.AddStep<int, int>("B", x => x, mid, midB);
+        b.AddStep<int, int>("C", x => x, midB, sink);
+      }
+    );
 
     var sliced = new FlowSliceStrategy.Or(
       FlowSliceStrategy.OnlySteps("A"),
       FlowSliceStrategy.OnlySteps("C")
     ).Apply(flow.Steps, BuildProducerMap(flow));
 
-    Assert.That(sliced.Select(s => s.Label), Is.EqualTo(new[] { "A", "C" }),
-      "Or(Only(A), Only(C)) ∪ {A} ∪ {C} = {A, C}, topo order preserved.");
+    Assert.That(
+      sliced.Select(s => s.Label),
+      Is.EqualTo(new[] { "A", "C" }),
+      "Or(Only(A), Only(C)) ∪ {A} ∪ {C} = {A, C}, topo order preserved."
+    );
   }
 
   [Test]
@@ -926,13 +1124,16 @@ public class SlicingTests
     var mid2 = ItemFactory.Singleton.Memory<int>("topo-mid2");
     var mid3 = ItemFactory.Singleton.Memory<int>("topo-mid3");
     var sink = ItemFactory.Singleton.Memory<int>("topo-sink");
-    var flow = FlowBuilder.CreateFlow("topo", b =>
-    {
-      b.AddStep<int, int>("A", x => x, src, mid1);
-      b.AddStep<int, int>("B", x => x, mid1, mid2);
-      b.AddStep<int, int>("C", x => x, mid2, mid3);
-      b.AddStep<int, int>("D", x => x, mid3, sink);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "topo",
+      b =>
+      {
+        b.AddStep<int, int>("A", x => x, src, mid1);
+        b.AddStep<int, int>("B", x => x, mid1, mid2);
+        b.AddStep<int, int>("C", x => x, mid2, mid3);
+        b.AddStep<int, int>("D", x => x, mid3, sink);
+      }
+    );
 
     var sliced = new FlowSliceStrategy.Or(
       FlowSliceStrategy.OnlySteps("D"),
@@ -940,9 +1141,12 @@ public class SlicingTests
     ).Apply(flow.Steps, BuildProducerMap(flow));
 
     // Or sub-args reversed alphabetically — but slice preserves topo order.
-    Assert.That(sliced.Select(s => s.Label), Is.EqualTo(new[] { "A", "D" }),
+    Assert.That(
+      sliced.Select(s => s.Label),
+      Is.EqualTo(new[] { "A", "D" }),
       "Slicing preserves topological order of the source list regardless of "
-        + "the order in which sub-strategies match.");
+        + "the order in which sub-strategies match."
+    );
   }
 
   [Test]
@@ -953,11 +1157,14 @@ public class SlicingTests
     var sink = ItemFactory.Singleton.Memory<int>("runslice-sink");
     await src.Save(7).Run();
 
-    var flow = FlowBuilder.CreateFlow("runslice", b =>
-    {
-      b.AddStep<int, int>("A", x => x * 2, src, mid);
-      b.AddStep<int, int>("B", x => x + 1, mid, sink);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "runslice",
+      b =>
+      {
+        b.AddStep<int, int>("A", x => x * 2, src, mid);
+        b.AddStep<int, int>("B", x => x + 1, mid, sink);
+      }
+    );
 
     // Slicing to "B" only should execute B but not A. We seed mid manually
     // so B has its input.
@@ -965,8 +1172,11 @@ public class SlicingTests
 
     var result = await flow.RunSliceAsync(FlowSliceStrategy.OnlySteps("B"));
     Assert.That(result.IsSuccess, Is.True);
-    Assert.That(((EffResult<int>.Success)await sink.Load().Run()).Value, Is.EqualTo(101),
-      "Only(B) ran B with our manually-seeded mid; A was skipped.");
+    Assert.That(
+      ((EffResult<int>.Success)await sink.Load().Run()).Value,
+      Is.EqualTo(101),
+      "Only(B) ran B with our manually-seeded mid; A was skipped."
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -981,18 +1191,26 @@ public class SlicingTests
     var midAB = ItemFactory.Singleton.Memory<int>("not-only-midAB");
     var midBC = ItemFactory.Singleton.Memory<int>("not-only-midBC");
     var sink = ItemFactory.Singleton.Memory<int>("not-only-sink");
-    var flow = FlowBuilder.CreateFlow("not-only", b =>
-    {
-      b.AddStep<int, int>("A", x => x, src, midAB);
-      b.AddStep<int, int>("B", x => x, midAB, midBC);
-      b.AddStep<int, int>("C", x => x, midBC, sink);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "not-only",
+      b =>
+      {
+        b.AddStep<int, int>("A", x => x, src, midAB);
+        b.AddStep<int, int>("B", x => x, midAB, midBC);
+        b.AddStep<int, int>("C", x => x, midBC, sink);
+      }
+    );
 
-    var sliced = new FlowSliceStrategy.Not(FlowSliceStrategy.OnlySteps("B"))
-      .Apply(flow.Steps, BuildProducerMap(flow));
+    var sliced = new FlowSliceStrategy.Not(FlowSliceStrategy.OnlySteps("B")).Apply(
+      flow.Steps,
+      BuildProducerMap(flow)
+    );
 
-    Assert.That(sliced.Select(s => s.Label), Is.EqualTo(new[] { "A", "C" }),
-      "Not(Only(B)) over a 3-step flow should yield the other two steps in topo order.");
+    Assert.That(
+      sliced.Select(s => s.Label),
+      Is.EqualTo(new[] { "A", "C" }),
+      "Not(Only(B)) over a 3-step flow should yield the other two steps in topo order."
+    );
   }
 
   [Test]
@@ -1002,11 +1220,14 @@ public class SlicingTests
     var src = ItemFactory.Singleton.Memory<int>("not-not-src");
     var mid = ItemFactory.Singleton.Memory<int>("not-not-mid");
     var sink = ItemFactory.Singleton.Memory<int>("not-not-sink");
-    var flow = FlowBuilder.CreateFlow("not-not", b =>
-    {
-      b.AddStep<int, int>("A", x => x, src, mid);
-      b.AddStep<int, int>("B", x => x, mid, sink);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "not-not",
+      b =>
+      {
+        b.AddStep<int, int>("A", x => x, src, mid);
+        b.AddStep<int, int>("B", x => x, mid, sink);
+      }
+    );
     var producerMap = BuildProducerMap(flow);
 
     var inner = FlowSliceStrategy.OnlySteps("A");
@@ -1016,8 +1237,11 @@ public class SlicingTests
       .Select(s => s.Label)
       .ToList();
 
-    Assert.That(roundTripped, Is.EqualTo(direct),
-      "Not(Not(X)) must yield the same step set (and topo order) as X.");
+    Assert.That(
+      roundTripped,
+      Is.EqualTo(direct),
+      "Not(Not(X)) must yield the same step set (and topo order) as X."
+    );
   }
 
   [Test]
@@ -1027,11 +1251,14 @@ public class SlicingTests
     var src = ItemFactory.Singleton.Memory<int>("diff-src");
     var mid = ItemFactory.Singleton.Memory<int>("diff-mid");
     var sink = ItemFactory.Singleton.Memory<int>("diff-sink");
-    var flow = FlowBuilder.CreateFlow("diff", b =>
-    {
-      b.AddStep<int, int>("A", x => x, src, mid);
-      b.AddStep<int, int>("B", x => x, mid, sink);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "diff",
+      b =>
+      {
+        b.AddStep<int, int>("A", x => x, src, mid);
+        b.AddStep<int, int>("B", x => x, mid, sink);
+      }
+    );
     var producerMap = BuildProducerMap(flow);
 
     var x = FlowSliceStrategy.OnlySteps("B");
@@ -1046,8 +1273,11 @@ public class SlicingTests
       .Select(s => s.Label)
       .ToList();
 
-    Assert.That(differenceResult, Is.EqualTo(notResult),
-      "Difference(All, X) must equal Not(X) as a step set in topo order.");
+    Assert.That(
+      differenceResult,
+      Is.EqualTo(notResult),
+      "Difference(All, X) must equal Not(X) as a step set in topo order."
+    );
   }
 
   [Test]
@@ -1056,9 +1286,7 @@ public class SlicingTests
     // Excluding(...) is the static convenience constructor for Not.
     var src = ItemFactory.Singleton.Memory<int>("excl-src");
     var sink = ItemFactory.Singleton.Memory<int>("excl-sink");
-    var flow = FlowBuilder.CreateFlow("excl", b =>
-      b.AddStep<int, int>("A", x => x, src, sink)
-    );
+    var flow = FlowBuilder.CreateFlow("excl", b => b.AddStep<int, int>("A", x => x, src, sink));
 
     var strat = FlowSliceStrategy.Excluding(FlowSliceStrategy.OnlySteps("A"));
     Assert.That(strat, Is.InstanceOf<FlowSliceStrategy.Not>());
@@ -1076,11 +1304,13 @@ public class SlicingTests
     var sink = ItemFactory.Singleton.Memory<int>("af-sink");
 
     // Two flows: "Ingest" produces midA from srcA; "Score" consumes midA → sink.
-    var ingest = FlowBuilder.CreateFlow("Ingest", b =>
-      b.AddStep<int, int>("ingest-step", x => x, srcA, midA)
+    var ingest = FlowBuilder.CreateFlow(
+      "Ingest",
+      b => b.AddStep<int, int>("ingest-step", x => x, srcA, midA)
     );
-    var score = FlowBuilder.CreateFlow("Score", b =>
-      b.AddStep<int, int>("score-step", x => x, midA, sink)
+    var score = FlowBuilder.CreateFlow(
+      "Score",
+      b => b.AddStep<int, int>("score-step", x => x, midA, sink)
     );
     var mergedSteps = ingest.Steps.Concat(score.Steps).ToList();
     var producerMap = mergedSteps
@@ -1093,8 +1323,11 @@ public class SlicingTests
     );
     var sliced = strategy.Apply(mergedSteps, producerMap);
 
-    Assert.That(sliced.Select(s => s.Label), Is.EqualTo(new[] { "score-step" }),
-      "And(To(sink), Not(Flows(Ingest))) should keep score-step and drop ingest-step.");
+    Assert.That(
+      sliced.Select(s => s.Label),
+      Is.EqualTo(new[] { "score-step" }),
+      "And(To(sink), Not(Flows(Ingest))) should keep score-step and drop ingest-step."
+    );
   }
 
   [Test]
@@ -1103,12 +1336,12 @@ public class SlicingTests
     // Edge: Not(All) ≡ None.
     var src = ItemFactory.Singleton.Memory<int>("notall-src");
     var sink = ItemFactory.Singleton.Memory<int>("notall-sink");
-    var flow = FlowBuilder.CreateFlow("notall", b =>
-      b.AddStep<int, int>("A", x => x, src, sink)
-    );
+    var flow = FlowBuilder.CreateFlow("notall", b => b.AddStep<int, int>("A", x => x, src, sink));
 
-    var sliced = new FlowSliceStrategy.Not(new FlowSliceStrategy.All())
-      .Apply(flow.Steps, BuildProducerMap(flow));
+    var sliced = new FlowSliceStrategy.Not(new FlowSliceStrategy.All()).Apply(
+      flow.Steps,
+      BuildProducerMap(flow)
+    );
 
     Assert.That(sliced, Is.Empty, "Not(All) must be empty.");
   }
@@ -1120,17 +1353,25 @@ public class SlicingTests
     var src = ItemFactory.Singleton.Memory<int>("notnone-src");
     var mid = ItemFactory.Singleton.Memory<int>("notnone-mid");
     var sink = ItemFactory.Singleton.Memory<int>("notnone-sink");
-    var flow = FlowBuilder.CreateFlow("notnone", b =>
-    {
-      b.AddStep<int, int>("A", x => x, src, mid);
-      b.AddStep<int, int>("B", x => x, mid, sink);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "notnone",
+      b =>
+      {
+        b.AddStep<int, int>("A", x => x, src, mid);
+        b.AddStep<int, int>("B", x => x, mid, sink);
+      }
+    );
 
-    var sliced = new FlowSliceStrategy.Not(new FlowSliceStrategy.None())
-      .Apply(flow.Steps, BuildProducerMap(flow));
+    var sliced = new FlowSliceStrategy.Not(new FlowSliceStrategy.None()).Apply(
+      flow.Steps,
+      BuildProducerMap(flow)
+    );
 
-    Assert.That(sliced.Select(s => s.Label), Is.EqualTo(new[] { "A", "B" }),
-      "Not(None) must be every step in topo order.");
+    Assert.That(
+      sliced.Select(s => s.Label),
+      Is.EqualTo(new[] { "A", "B" }),
+      "Not(None) must be every step in topo order."
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -1163,9 +1404,7 @@ public class SlicingTests
   /// host indirectly via item factories rather than the catalog property
   /// surface.
   /// </summary>
-  public sealed class MarkerCatalog : CatalogAbstract
-  {
-  }
+  public sealed class MarkerCatalog : CatalogAbstract { }
 
   /// <summary>
   /// Pre-run metadata provider that snapshots every step's <c>FlowLabel</c>

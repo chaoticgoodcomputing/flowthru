@@ -27,7 +27,13 @@ public class HttpStorageMediumProviderTests
   {
     if (Directory.Exists(_cacheDir))
     {
-      try { Directory.Delete(_cacheDir, recursive: true); } catch { /* best effort */ }
+      try
+      {
+        Directory.Delete(_cacheDir, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 

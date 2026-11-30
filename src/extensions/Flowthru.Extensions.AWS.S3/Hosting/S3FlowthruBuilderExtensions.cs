@@ -50,10 +50,11 @@ public static class S3FlowthruBuilderExtensions
   /// </example>
   public static IFlowthruBuilder UseS3(this IFlowthruBuilder builder)
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
 
-    builder.Services
-      .AddOptions<S3Options>()
+    builder
+      .Services.AddOptions<S3Options>()
       .Configure<IConfiguration>((opts, cfg) => cfg.GetSection("Flowthru:S3").Bind(opts))
       .ValidateOnStart();
 
@@ -76,13 +77,12 @@ public static class S3FlowthruBuilderExtensions
   /// });
   /// </code>
   /// </example>
-  public static IFlowthruBuilder UseS3(
-    this IFlowthruBuilder builder,
-    Action<S3Options> configure
-  )
+  public static IFlowthruBuilder UseS3(this IFlowthruBuilder builder, Action<S3Options> configure)
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
-    if (configure is null) throw new ArgumentNullException(nameof(configure));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
+    if (configure is null)
+      throw new ArgumentNullException(nameof(configure));
 
     builder.UseS3();
     builder.Services.PostConfigure(configure);
@@ -97,13 +97,12 @@ public static class S3FlowthruBuilderExtensions
   /// </summary>
   /// <param name="builder">The Flowthru builder.</param>
   /// <param name="gateway">The gateway every <c>s3://</c> item routes through.</param>
-  public static IFlowthruBuilder UseS3(
-    this IFlowthruBuilder builder,
-    IS3Gateway gateway
-  )
+  public static IFlowthruBuilder UseS3(this IFlowthruBuilder builder, IS3Gateway gateway)
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
-    if (gateway is null) throw new ArgumentNullException(nameof(gateway));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
+    if (gateway is null)
+      throw new ArgumentNullException(nameof(gateway));
 
     builder.Services.AddSingleton(gateway);
     return RegisterProvider(builder);
@@ -116,12 +115,10 @@ public static class S3FlowthruBuilderExtensions
   /// <c>{rootDirectory}/{bucket}/{key}</c>. For local development, demos, and
   /// tests; not for shared or production storage.
   /// </summary>
-  public static IFlowthruBuilder UseLocalS3(
-    this IFlowthruBuilder builder,
-    string rootDirectory
-  )
+  public static IFlowthruBuilder UseLocalS3(this IFlowthruBuilder builder, string rootDirectory)
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
     return builder.UseS3(new LocalFileS3Gateway(rootDirectory));
   }
 
@@ -131,12 +128,13 @@ public static class S3FlowthruBuilderExtensions
     // ([ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md), #111). Registered on every UseS3 path; a no-op until a finite
     // MaxConcurrentReads is declared, so default behaviour is unchanged.
     builder.Services.TryAddEnumerable(
-      ServiceDescriptor.Singleton<IServiceProfileContributor, S3ReadProfileContributor>());
+      ServiceDescriptor.Singleton<IServiceProfileContributor, S3ReadProfileContributor>()
+    );
 
-    builder.Services.AddSingleton<IStorageMediumProvider>(sp =>
-      new S3StorageMediumProvider(
-        sp.GetRequiredService<IS3Gateway>(),
-        sp.GetService<IOptions<S3Options>>()?.Value.MaxConcurrentReads ?? int.MaxValue));
+    builder.Services.AddSingleton<IStorageMediumProvider>(sp => new S3StorageMediumProvider(
+      sp.GetRequiredService<IS3Gateway>(),
+      sp.GetService<IOptions<S3Options>>()?.Value.MaxConcurrentReads ?? int.MaxValue
+    ));
     return builder;
   }
 }

@@ -53,12 +53,21 @@ public class CatalogPropertyGeneratorTests
     var item2 = catalog.Numbers;
 
     Assert.That(item1, Is.Not.Null, "Generated property should produce an IItem.");
-    Assert.That(ReferenceEquals(item1, item2), Is.True,
-      "Repeated property access should return the SAME instance — object identity is load-bearing for the DAG.");
-    Assert.That(item1.Label, Is.EqualTo("Numbers"),
-      "Label should be inferred from the property name.");
-    Assert.That(item1.DataType, Is.EqualTo(typeof(IEnumerable<NumberRow>)),
-      "DataType should reflect the property's container type.");
+    Assert.That(
+      ReferenceEquals(item1, item2),
+      Is.True,
+      "Repeated property access should return the SAME instance — object identity is load-bearing for the DAG."
+    );
+    Assert.That(
+      item1.Label,
+      Is.EqualTo("Numbers"),
+      "Label should be inferred from the property name."
+    );
+    Assert.That(
+      item1.DataType,
+      Is.EqualTo(typeof(IEnumerable<NumberRow>)),
+      "DataType should reflect the property's container type."
+    );
   }
 
   [Test]
@@ -67,14 +76,20 @@ public class CatalogPropertyGeneratorTests
     var catalog = new TestCatalog();
     var item = catalog.Numbers;
 
-    var saveResult = await item.Save(new[]
-    {
-      new NumberRow { Value = 10 },
-      new NumberRow { Value = 20 },
-      new NumberRow { Value = 30 },
-    }).Run();
-    Assert.That(saveResult, Is.InstanceOf<EffResult<FlowUnit>.Success>(),
-      "Save through the [JsonItem]-generated property should succeed.");
+    var saveResult = await item.Save(
+        new[]
+        {
+          new NumberRow { Value = 10 },
+          new NumberRow { Value = 20 },
+          new NumberRow { Value = 30 },
+        }
+      )
+      .Run();
+    Assert.That(
+      saveResult,
+      Is.InstanceOf<EffResult<FlowUnit>.Success>(),
+      "Save through the [JsonItem]-generated property should succeed."
+    );
 
     var loadResult = await item.Load().Run();
     Assert.That(loadResult, Is.InstanceOf<EffResult<IEnumerable<NumberRow>>.Success>());
@@ -105,8 +120,11 @@ public class CatalogPropertyGeneratorTests
     var item1 = catalog.ManuallyCreatedItem;
     var item2 = catalog.ManuallyCreatedItem;
 
-    Assert.That(ReferenceEquals(item1, item2), Is.True,
-      "A manual Declare next to generated properties should preserve the identity caching.");
+    Assert.That(
+      ReferenceEquals(item1, item2),
+      Is.True,
+      "A manual Declare next to generated properties should preserve the identity caching."
+    );
     Assert.That(item1.Label, Is.EqualTo("ManuallyCreatedItem"));
   }
 }
@@ -133,6 +151,7 @@ public partial class TestCatalog : CatalogAbstract
 
   public IItem<IEnumerable<NumberRow>> ManuallyCreatedItem =>
     Declare(
-      Item.Of<IEnumerable<NumberRow>>("ManuallyCreatedItem").Bind(b => b.Json().AtPath("manual.json"))
+      Item.Of<IEnumerable<NumberRow>>("ManuallyCreatedItem")
+        .Bind(b => b.Json().AtPath("manual.json"))
     );
 }

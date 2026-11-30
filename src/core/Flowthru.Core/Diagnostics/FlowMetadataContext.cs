@@ -122,14 +122,13 @@ public sealed record FlowMetadataContext
   /// </summary>
   public static FlowMetadataContext Unsliced(BuiltFlow flow)
   {
-    if (flow is null) throw new ArgumentNullException(nameof(flow));
+    if (flow is null)
+      throw new ArgumentNullException(nameof(flow));
     return new FlowMetadataContext
     {
       MergedFlow = flow,
       EffectiveFlow = flow,
-      ActiveStepLabels = flow.Steps
-        .Select(s => s.Label)
-        .ToHashSet(StringComparer.Ordinal),
+      ActiveStepLabels = flow.Steps.Select(s => s.Label).ToHashSet(StringComparer.Ordinal),
       RequestedFlowLabel = null,
     };
   }

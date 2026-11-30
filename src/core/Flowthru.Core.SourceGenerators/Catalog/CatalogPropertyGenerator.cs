@@ -36,10 +36,7 @@ public sealed class CatalogPropertyGenerator : IIncrementalGenerator
     // Group emissions by containing class so we emit one partial per class.
     var grouped = candidates.Collect();
 
-    context.RegisterSourceOutput(
-      grouped,
-      static (ctx, items) => Emit(ctx, items)
-    );
+    context.RegisterSourceOutput(grouped, static (ctx, items) => Emit(ctx, items));
 
     // Doc-comment metadata (ADR-0016): every documented IItem property on a
     // CatalogAbstract subclass, whether or not it carries [JsonItem].
@@ -120,7 +117,9 @@ public sealed class CatalogPropertyGenerator : IIncrementalGenerator
     )
     {
       isEnumerable = true;
-      schemaTypeFqn = innerNamed.TypeArguments[0].ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+      schemaTypeFqn = innerNamed
+        .TypeArguments[0]
+        .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
     }
     else
     {
@@ -164,7 +163,9 @@ public sealed class CatalogPropertyGenerator : IIncrementalGenerator
     }
 
     // Group by containing type so each class gets one generated partial file.
-    var byType = items.GroupBy(i => (i.ContainingNamespace, i.ContainingTypeName, i.ContainingTypeKind));
+    var byType = items.GroupBy(i =>
+      (i.ContainingNamespace, i.ContainingTypeName, i.ContainingTypeKind)
+    );
     foreach (var group in byType)
     {
       var (ns, typeName, typeKind) = group.Key;

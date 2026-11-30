@@ -33,11 +33,12 @@ public static class DependencyAnalyzer
     }
 
     /// <summary>Two or more steps declare the same item as an output.</summary>
-    public sealed record DuplicateProducer(string ItemLabel, IReadOnlyList<string> StepLabels) : Result
+    public sealed record DuplicateProducer(string ItemLabel, IReadOnlyList<string> StepLabels)
+      : Result
     {
       public string Message =>
-        $"Item '{ItemLabel}' has {StepLabels.Count} producers ({string.Join(", ", StepLabels)}); " +
-        "single-producer law (§2.4) requires at most one.";
+        $"Item '{ItemLabel}' has {StepLabels.Count} producers ({string.Join(", ", StepLabels)}); "
+        + "single-producer law (§2.4) requires at most one.";
     }
   }
 
@@ -49,7 +50,8 @@ public static class DependencyAnalyzer
   /// </summary>
   public static Result Analyse(IReadOnlyList<IStepNode> steps)
   {
-    if (steps is null) throw new ArgumentNullException(nameof(steps));
+    if (steps is null)
+      throw new ArgumentNullException(nameof(steps));
     if (steps.Count == 0)
     {
       return new Result.Ok(Array.Empty<IStepNode>(), new Dictionary<string, IStepNode>());
@@ -100,9 +102,11 @@ public static class DependencyAnalyzer
       var step = steps[i];
       foreach (var input in step.Inputs)
       {
-        if (producerByItemLabel.TryGetValue(input.Label, out var producer)
-            && indexByStep.TryGetValue(producer, out var producerIndex)
-            && producerIndex != i)
+        if (
+          producerByItemLabel.TryGetValue(input.Label, out var producer)
+          && indexByStep.TryGetValue(producer, out var producerIndex)
+          && producerIndex != i
+        )
         {
           dependencies[producerIndex].Add(i);
           inDegree[i]++;
@@ -114,7 +118,8 @@ public static class DependencyAnalyzer
     var ready = new Queue<int>();
     for (var i = 0; i < steps.Count; i++)
     {
-      if (inDegree[i] == 0) ready.Enqueue(i);
+      if (inDegree[i] == 0)
+        ready.Enqueue(i);
     }
     var order = new List<IStepNode>(steps.Count);
     while (ready.Count > 0)
@@ -123,7 +128,8 @@ public static class DependencyAnalyzer
       order.Add(steps[i]);
       foreach (var j in dependencies[i])
       {
-        if (--inDegree[j] == 0) ready.Enqueue(j);
+        if (--inDegree[j] == 0)
+          ready.Enqueue(j);
       }
     }
     if (order.Count < steps.Count)
@@ -146,9 +152,14 @@ public static class DependencyAnalyzer
     var start = -1;
     for (var i = 0; i < steps.Count; i++)
     {
-      if (inDegree[i] > 0) { start = i; break; }
+      if (inDegree[i] > 0)
+      {
+        start = i;
+        break;
+      }
     }
-    if (start == -1) return Array.Empty<string>();
+    if (start == -1)
+      return Array.Empty<string>();
 
     var visited = new Dictionary<int, int>();
     var path = new List<int>();
@@ -160,9 +171,14 @@ public static class DependencyAnalyzer
       var next = -1;
       foreach (var n in dependencies[current])
       {
-        if (inDegree[n] > 0) { next = n; break; }
+        if (inDegree[n] > 0)
+        {
+          next = n;
+          break;
+        }
       }
-      if (next == -1) break;
+      if (next == -1)
+        break;
       current = next;
     }
     var cycleStart = visited.TryGetValue(current, out var i0) ? i0 : 0;

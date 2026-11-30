@@ -31,9 +31,7 @@ public record LinearRegressionModel : INestedSchema, IStructuredSerializable
   {
     if (features.Length != Coefficients.Count)
     {
-      throw new ArgumentException(
-        $"Expected {Coefficients.Count} features, got {features.Length}"
-      );
+      throw new ArgumentException($"Expected {Coefficients.Count} features, got {features.Length}");
     }
 
     var prediction = Intercept;

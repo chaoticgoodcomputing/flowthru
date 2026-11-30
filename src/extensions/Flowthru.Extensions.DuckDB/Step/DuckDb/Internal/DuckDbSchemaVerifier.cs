@@ -46,22 +46,24 @@ internal static class DuckDbSchemaVerifier
       {
         problems.Add(
           $"column '{column.Name}' is {duckDbType} in the result but the declared schema "
-          + $"expects {column.ClrType.Name} "
-          + $"(accepts {DuckDbTypeMap.DescribeAccepted(column.ClrType)}) — "
-          + "add an explicit CAST in the transform SQL"
+            + $"expects {column.ClrType.Name} "
+            + $"(accepts {DuckDbTypeMap.DescribeAccepted(column.ClrType)}) — "
+            + "add an explicit CAST in the transform SQL"
         );
       }
     }
 
     var expectedNames = new HashSet<string>(
-      expected.Select(c => c.Name), StringComparer.OrdinalIgnoreCase);
+      expected.Select(c => c.Name),
+      StringComparer.OrdinalIgnoreCase
+    );
     foreach (var (name, duckDbType) in actual)
     {
       if (!expectedNames.Contains(name))
       {
         problems.Add(
           $"result produces column '{name}' ({duckDbType}) that the declared schema "
-          + "doesn't have — drop it from the SELECT list or add it to the schema"
+            + "doesn't have — drop it from the SELECT list or add it to the schema"
         );
       }
     }

@@ -32,9 +32,12 @@ public static class FlowBuilderStreamingExtensions
   )
     where T : notnull
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
-    if (source is null) throw new ArgumentNullException(nameof(source));
-    if (sink is null) throw new ArgumentNullException(nameof(sink));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
+    if (source is null)
+      throw new ArgumentNullException(nameof(source));
+    if (sink is null)
+      throw new ArgumentNullException(nameof(sink));
 
     var output = new FlowSinkItem<T>(sinkLabel ?? $"{source.Label}.sink", sink);
     return builder.AddStep<FlowSource<T>, FlowSource<T>>(

@@ -171,7 +171,11 @@ public static class ClassifyCoverageStep
   /// <summary>FUnit tests for <see cref="ClassifyCoverageStep"/>.</summary>
   public class Tests : FUnitContext
   {
-    private static ProjectManifestEntry Manifest(string assemblyName, string projectType, string subgroup) =>
+    private static ProjectManifestEntry Manifest(
+      string assemblyName,
+      string projectType,
+      string subgroup
+    ) =>
       new()
       {
         AssemblyName = assemblyName,
@@ -196,11 +200,7 @@ public static class ClassifyCoverageStep
     [FUnitStepTest(typeof(ClassifyCoverageStep))]
     public void NonLibrarySrcPackage_IsExcluded()
     {
-      var rows = new[]
-      {
-        Row("Pkg.Tests", "Pkg", 50.0),
-        Row("Pkg.Tests", "NotALibrary", 50.0),
-      };
+      var rows = new[] { Row("Pkg.Tests", "Pkg", 50.0), Row("Pkg.Tests", "NotALibrary", 50.0) };
       var manifest = new[]
       {
         Manifest("Pkg", "Library", "Core"),
@@ -221,10 +221,7 @@ public static class ClassifyCoverageStep
     [FUnitStepTest(typeof(ClassifyCoverageStep))]
     public void AllZeroTestProject_IsDemotedToGhost()
     {
-      var rows = new[]
-      {
-        Row("Pkg.Tests", "Pkg", 0.0),
-      };
+      var rows = new[] { Row("Pkg.Tests", "Pkg", 0.0) };
       var manifest = new[]
       {
         Manifest("Pkg", "Library", "Core"),
@@ -297,11 +294,7 @@ public static class ClassifyCoverageStep
     [FUnitStepTest(typeof(ClassifyCoverageStep))]
     public void Output_IsSortedBySectionThenSubgroupThenProject()
     {
-      var rows = new[]
-      {
-        Row("Ext.Tests", "Ext", 50.0),
-        Row("Core.Tests", "Core", 50.0),
-      };
+      var rows = new[] { Row("Ext.Tests", "Ext", 50.0), Row("Core.Tests", "Core", 50.0) };
       var manifest = new[]
       {
         Manifest("Core", "Library", "Core"),

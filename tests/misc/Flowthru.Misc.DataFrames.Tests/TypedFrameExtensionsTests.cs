@@ -44,10 +44,7 @@ public class TypedFrameExtensionsTests
   public void Where_NullPredicate_Throws()
   {
     var frame = NewRootFrame(out _);
-    Assert.That(
-      () => frame.Where(predicate: null!),
-      Throws.TypeOf<ArgumentNullException>()
-    );
+    Assert.That(() => frame.Where(predicate: null!), Throws.TypeOf<ArgumentNullException>());
   }
 
   [Test]
@@ -109,7 +106,10 @@ public class TypedFrameExtensionsTests
     Assert.That(names.ElementType, Is.EqualTo(typeof(string)));
     var mce = (MethodCallExpression)provider.CreateQueryCalls.Single();
     Assert.That(mce.Method.Name, Is.EqualTo(nameof(TypedFrameExtensions.Select)));
-    Assert.That(mce.Method.GetGenericArguments(), Is.EqualTo(new[] { typeof(Person), typeof(string) }));
+    Assert.That(
+      mce.Method.GetGenericArguments(),
+      Is.EqualTo(new[] { typeof(Person), typeof(string) })
+    );
   }
 
   // ──────────────────────────────────────────────
@@ -157,15 +157,33 @@ public class TypedFrameExtensionsTests
     var inner = new TypedFrame<Department>(provider);
 
     Assert.That(
-      () => outer.Join<Person, Department, string, string>(inner, null!, d => d.Code, (p, d) => d.Title),
+      () =>
+        outer.Join<Person, Department, string, string>(
+          inner,
+          null!,
+          d => d.Code,
+          (p, d) => d.Title
+        ),
       Throws.TypeOf<ArgumentNullException>()
     );
     Assert.That(
-      () => outer.Join<Person, Department, string, string>(inner, p => p.Department, null!, (p, d) => d.Title),
+      () =>
+        outer.Join<Person, Department, string, string>(
+          inner,
+          p => p.Department,
+          null!,
+          (p, d) => d.Title
+        ),
       Throws.TypeOf<ArgumentNullException>()
     );
     Assert.That(
-      () => outer.Join<Person, Department, string, string>(inner, p => p.Department, d => d.Code, null!),
+      () =>
+        outer.Join<Person, Department, string, string>(
+          inner,
+          p => p.Department,
+          d => d.Code,
+          null!
+        ),
       Throws.TypeOf<ArgumentNullException>()
     );
   }
@@ -373,10 +391,7 @@ public class TypedFrameExtensionsTests
   public void Union_NullOther_Throws()
   {
     var frame = NewRootFrame(out _);
-    Assert.That(
-      () => frame.Union(other: null!),
-      Throws.TypeOf<ArgumentNullException>()
-    );
+    Assert.That(() => frame.Union(other: null!), Throws.TypeOf<ArgumentNullException>());
   }
 
   [Test]
@@ -443,8 +458,8 @@ public class TypedFrameExtensionsTests
   [Test]
   public void SelectOver_NullSource_Throws()
   {
-    Expression<Func<Person, WindowContext<Person>, long>> selector =
-      (p, win) => win.Rank(FrameWindowSpec<Person>.PartitionBy(x => x.Department).OrderBy(x => x.Salary));
+    Expression<Func<Person, WindowContext<Person>, long>> selector = (p, win) =>
+      win.Rank(FrameWindowSpec<Person>.PartitionBy(x => x.Department).OrderBy(x => x.Salary));
     Assert.That(
       () => TypedFrameExtensions.SelectOver<Person, long>(source: null!, selector),
       Throws.TypeOf<ArgumentNullException>()

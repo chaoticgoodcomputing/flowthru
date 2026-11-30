@@ -31,8 +31,11 @@ public class UseS3DispatchTests
     var resolver = sp.GetRequiredService<IStorageMediumResolver>();
 
     var medium = resolver.Resolve("s3://my-bucket/data.csv");
-    Assert.That(medium, Is.InstanceOf<S3StorageMedium>(),
-      "Resolver should dispatch s3:// URIs to S3StorageMedium after UseLocalS3.");
+    Assert.That(
+      medium,
+      Is.InstanceOf<S3StorageMedium>(),
+      "Resolver should dispatch s3:// URIs to S3StorageMedium after UseLocalS3."
+    );
   }
 
   [Test]
@@ -42,8 +45,11 @@ public class UseS3DispatchTests
     var resolver = sp.GetRequiredService<IStorageMediumResolver>();
 
     var medium = resolver.Resolve("s3://my-bucket/data.parquet");
-    Assert.That(medium, Is.InstanceOf<S3StorageMedium>(),
-      "The AWS-backed UseS3() path should also dispatch s3:// URIs to S3StorageMedium.");
+    Assert.That(
+      medium,
+      Is.InstanceOf<S3StorageMedium>(),
+      "The AWS-backed UseS3() path should also dispatch s3:// URIs to S3StorageMedium."
+    );
   }
 
   [Test]
@@ -53,8 +59,11 @@ public class UseS3DispatchTests
     var resolver = sp.GetRequiredService<IStorageMediumResolver>();
 
     var medium = resolver.Resolve("/tmp/data.csv");
-    Assert.That(medium, Is.InstanceOf<FileStorageMedium>(),
-      "UseLocalS3 should not affect bare-path dispatch.");
+    Assert.That(
+      medium,
+      Is.InstanceOf<FileStorageMedium>(),
+      "UseLocalS3 should not affect bare-path dispatch."
+    );
   }
 
   [Test]
@@ -64,7 +73,10 @@ public class UseS3DispatchTests
     var resolver = sp.GetRequiredService<IStorageMediumResolver>();
 
     var medium = resolver.Resolve("file:///tmp/data.csv");
-    Assert.That(medium, Is.InstanceOf<FileStorageMedium>(),
-      "file:// URIs should still resolve to the file medium.");
+    Assert.That(
+      medium,
+      Is.InstanceOf<FileStorageMedium>(),
+      "file:// URIs should still resolve to the file medium."
+    );
   }
 }

@@ -1,5 +1,5 @@
-using Flowthru.Data.Schema;
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Schema;
 
 namespace SpaceflightsEnhanced.Data._03_Primary.Schemas;
 

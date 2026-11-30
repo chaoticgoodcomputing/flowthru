@@ -19,7 +19,8 @@ namespace Flowthru.Data.Storage.Gql;
 /// </para>
 /// </remarks>
 public sealed class GqlQueryStorageAdapter<TResult, T>
-  : IStorageAdapter<GqlQuery<TResult, T>>, IHasStorageKind
+  : IStorageAdapter<GqlQuery<TResult, T>>,
+    IHasStorageKind
   where TResult : class
   where T : class
 {
@@ -44,52 +45,61 @@ public sealed class GqlQueryStorageAdapter<TResult, T>
 
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Save(GqlQuery<TResult, T> data) =>
-    FlowIO.Fail<FlowUnit>(new RuntimeError.External(
-      $"GqlQueryStorageAdapter.Save[{_query.Label}]",
-      new NotSupportedException(
-        $"GQL query catalog items are read-only. '{_query.Label}' does not support Save()."
-      )));
+    FlowIO.Fail<FlowUnit>(
+      new RuntimeError.External(
+        $"GqlQueryStorageAdapter.Save[{_query.Label}]",
+        new NotSupportedException(
+          $"GQL query catalog items are read-only. '{_query.Label}' does not support Save()."
+        )
+      )
+    );
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() => FlowIO.Lift(() => true);
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      try
+    FlowIO.LiftAsync(
+      async ct =>
       {
-        var reachable = await GqlQueryExecutor.ProbeAsync(_query, ct).ConfigureAwait(false);
+        try
+        {
+          var reachable = await GqlQueryExecutor.ProbeAsync(_query, ct).ConfigureAwait(false);
 
-        return reachable
-          ? ValidationResult.Success()
-          : ValidationResult.Failure(
-            catalogKey: _query.Label,
-            errorType: ValidationErrorType.NotFound,
-            message: $"GraphQL endpoint for '{_query.Label}' is unreachable or returned no data.",
-            details: "Verify the endpoint URL, authentication, and that the query is valid."
-          );
-      }
-      catch (Exception ex)
-      {
-        return ValidationResult.FromException(_query.Label, ex);
-      }
-    }, source: $"GqlQueryStorageAdapter.ProbeSample[{_query.Label}]");
+          return reachable
+            ? ValidationResult.Success()
+            : ValidationResult.Failure(
+              catalogKey: _query.Label,
+              errorType: ValidationErrorType.NotFound,
+              message: $"GraphQL endpoint for '{_query.Label}' is unreachable or returned no data.",
+              details: "Verify the endpoint URL, authentication, and that the query is valid."
+            );
+        }
+        catch (Exception ex)
+        {
+          return ValidationResult.FromException(_query.Label, ex);
+        }
+      },
+      source: $"GqlQueryStorageAdapter.ProbeSample[{_query.Label}]"
+    );
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeAllRows() =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      try
+    FlowIO.LiftAsync(
+      async ct =>
       {
-        await _query.ToListAsync(ct).ConfigureAwait(false);
-        return ValidationResult.Success();
-      }
-      catch (Exception ex)
-      {
-        return ValidationResult.FromException(_query.Label, ex);
-      }
-    }, source: $"GqlQueryStorageAdapter.ProbeAllRows[{_query.Label}]");
+        try
+        {
+          await _query.ToListAsync(ct).ConfigureAwait(false);
+          return ValidationResult.Success();
+        }
+        catch (Exception ex)
+        {
+          return ValidationResult.FromException(_query.Label, ex);
+        }
+      },
+      source: $"GqlQueryStorageAdapter.ProbeAllRows[{_query.Label}]"
+    );
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
@@ -102,7 +112,8 @@ public sealed class GqlQueryStorageAdapter<TResult, T>
 /// independently of any runtime-supplied filter value.
 /// </summary>
 public sealed class GqlQueryStorageAdapter<TFilter, TResult, T>
-  : IStorageAdapter<GqlQuery<TFilter, TResult, T>>, IHasStorageKind
+  : IStorageAdapter<GqlQuery<TFilter, TResult, T>>,
+    IHasStorageKind
   where TFilter : class
   where TResult : class
   where T : class
@@ -127,52 +138,63 @@ public sealed class GqlQueryStorageAdapter<TFilter, TResult, T>
 
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Save(GqlQuery<TFilter, TResult, T> data) =>
-    FlowIO.Fail<FlowUnit>(new RuntimeError.External(
-      $"GqlQueryStorageAdapter.Save[{_query.Label}]",
-      new NotSupportedException(
-        $"GQL query catalog items are read-only. '{_query.Label}' does not support Save()."
-      )));
+    FlowIO.Fail<FlowUnit>(
+      new RuntimeError.External(
+        $"GqlQueryStorageAdapter.Save[{_query.Label}]",
+        new NotSupportedException(
+          $"GQL query catalog items are read-only. '{_query.Label}' does not support Save()."
+        )
+      )
+    );
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() => FlowIO.Lift(() => true);
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      try
+    FlowIO.LiftAsync(
+      async ct =>
       {
-        var reachable = await GqlQueryExecutor.FilteredProbeAsync(_query, ct).ConfigureAwait(false);
+        try
+        {
+          var reachable = await GqlQueryExecutor
+            .FilteredProbeAsync(_query, ct)
+            .ConfigureAwait(false);
 
-        return reachable
-          ? ValidationResult.Success()
-          : ValidationResult.Failure(
-            catalogKey: _query.Label,
-            errorType: ValidationErrorType.NotFound,
-            message: $"GraphQL endpoint for '{_query.Label}' is unreachable or returned no data.",
-            details: "Verify the endpoint URL, authentication, and that the query is valid."
-          );
-      }
-      catch (Exception ex)
-      {
-        return ValidationResult.FromException(_query.Label, ex);
-      }
-    }, source: $"GqlQueryStorageAdapter.ProbeSample[{_query.Label}]");
+          return reachable
+            ? ValidationResult.Success()
+            : ValidationResult.Failure(
+              catalogKey: _query.Label,
+              errorType: ValidationErrorType.NotFound,
+              message: $"GraphQL endpoint for '{_query.Label}' is unreachable or returned no data.",
+              details: "Verify the endpoint URL, authentication, and that the query is valid."
+            );
+        }
+        catch (Exception ex)
+        {
+          return ValidationResult.FromException(_query.Label, ex);
+        }
+      },
+      source: $"GqlQueryStorageAdapter.ProbeSample[{_query.Label}]"
+    );
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeAllRows() =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      try
+    FlowIO.LiftAsync(
+      async ct =>
       {
-        await _query.ToListAsync(ct).ConfigureAwait(false);
-        return ValidationResult.Success();
-      }
-      catch (Exception ex)
-      {
-        return ValidationResult.FromException(_query.Label, ex);
-      }
-    }, source: $"GqlQueryStorageAdapter.ProbeAllRows[{_query.Label}]");
+        try
+        {
+          await _query.ToListAsync(ct).ConfigureAwait(false);
+          return ValidationResult.Success();
+        }
+        catch (Exception ex)
+        {
+          return ValidationResult.FromException(_query.Label, ex);
+        }
+      },
+      source: $"GqlQueryStorageAdapter.ProbeAllRows[{_query.Label}]"
+    );
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());

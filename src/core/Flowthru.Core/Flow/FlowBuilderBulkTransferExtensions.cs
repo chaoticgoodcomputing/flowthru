@@ -42,9 +42,12 @@ public static class FlowBuilderBulkTransferExtensions
   )
     where T : notnull
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
-    if (source is null) throw new ArgumentNullException(nameof(source));
-    if (target is null) throw new ArgumentNullException(nameof(target));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
+    if (source is null)
+      throw new ArgumentNullException(nameof(source));
+    if (target is null)
+      throw new ArgumentNullException(nameof(target));
 
     // One negotiation per transfer, computed lazily and shared by both
     // endpoints: pre-flight forces it (and reports it); the endpoints

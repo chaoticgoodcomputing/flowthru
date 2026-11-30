@@ -35,8 +35,11 @@ public class StepMetadataGeneratorCodeVersionTests
       """;
 
     var emitted = EmitFirstSource(source);
-    Assert.That(emitted, Does.Match(@"public const string CodeVersion = ""[A-Fa-f0-9]+"";"),
-      "Companion should declare a hex CodeVersion constant.");
+    Assert.That(
+      emitted,
+      Does.Match(@"public const string CodeVersion = ""[A-Fa-f0-9]+"";"),
+      "Companion should declare a hex CodeVersion constant."
+    );
   }
 
   [Test]
@@ -56,10 +59,12 @@ public class StepMetadataGeneratorCodeVersionTests
     var emitted = EmitFirstSource(source);
     var version = ExtractCodeVersion(emitted);
     Assert.That(version, Is.Not.Null);
-    Assert.That(version!.Length, Is.GreaterThanOrEqualTo(8),
-      "CodeVersion should be at least 8 hex characters (32 bits of SHA256 prefix).");
-    Assert.That(version, Does.Match("^[0-9a-f]+$"),
-      "CodeVersion should be lowercase hex.");
+    Assert.That(
+      version!.Length,
+      Is.GreaterThanOrEqualTo(8),
+      "CodeVersion should be at least 8 hex characters (32 bits of SHA256 prefix)."
+    );
+    Assert.That(version, Does.Match("^[0-9a-f]+$"), "CodeVersion should be lowercase hex.");
   }
 
   // ── Override ───────────────────────────────────────────────────────────
@@ -79,8 +84,11 @@ public class StepMetadataGeneratorCodeVersionTests
       """;
 
     var emitted = EmitFirstSource(source);
-    Assert.That(emitted, Does.Contain("public const string CodeVersion = \"v2\";"),
-      "An explicit CodeVersion override should replace the computed hash verbatim.");
+    Assert.That(
+      emitted,
+      Does.Contain("public const string CodeVersion = \"v2\";"),
+      "An explicit CodeVersion override should replace the computed hash verbatim."
+    );
   }
 
   // ── Stability under cosmetic edits ────────────────────────────────────
@@ -116,9 +124,12 @@ public class StepMetadataGeneratorCodeVersionTests
     var versionA = ExtractCodeVersion(EmitFirstSource(sourceA));
     var versionB = ExtractCodeVersion(EmitFirstSource(sourceB));
 
-    Assert.That(versionB, Is.EqualTo(versionA),
+    Assert.That(
+      versionB,
+      Is.EqualTo(versionA),
       "Whitespace-only differences must not change CodeVersion: the source "
-      + "generator strips trivia before hashing.");
+        + "generator strips trivia before hashing."
+    );
   }
 
   [Test]
@@ -151,8 +162,11 @@ public class StepMetadataGeneratorCodeVersionTests
     var versionA = ExtractCodeVersion(EmitFirstSource(sourceA));
     var versionB = ExtractCodeVersion(EmitFirstSource(sourceB));
 
-    Assert.That(versionB, Is.EqualTo(versionA),
-      "Comment-only differences must not change CodeVersion.");
+    Assert.That(
+      versionB,
+      Is.EqualTo(versionA),
+      "Comment-only differences must not change CodeVersion."
+    );
   }
 
   // ── Sensitivity to body changes ───────────────────────────────────────
@@ -185,8 +199,11 @@ public class StepMetadataGeneratorCodeVersionTests
     var versionA = ExtractCodeVersion(EmitFirstSource(sourceA));
     var versionB = ExtractCodeVersion(EmitFirstSource(sourceB));
 
-    Assert.That(versionB, Is.Not.EqualTo(versionA),
-      "Body changes (transform logic differs) must produce a different CodeVersion.");
+    Assert.That(
+      versionB,
+      Is.Not.EqualTo(versionA),
+      "Body changes (transform logic differs) must produce a different CodeVersion."
+    );
   }
 
   [Test]
@@ -215,12 +232,17 @@ public class StepMetadataGeneratorCodeVersionTests
       typeof(FlowthruStepAttribute).Assembly
     );
 
-    var emissions = result.GeneratedSources.Where(g => g.HintName.EndsWith("_Metadata.g.cs")).ToList();
+    var emissions = result
+      .GeneratedSources.Where(g => g.HintName.EndsWith("_Metadata.g.cs"))
+      .ToList();
     Assert.That(emissions, Has.Count.EqualTo(2));
 
     var versions = emissions.Select(e => ExtractCodeVersion(e.Source)).ToList();
-    Assert.That(versions.Distinct().Count(), Is.EqualTo(2),
-      "Distinct step classes with different bodies must yield distinct CodeVersions.");
+    Assert.That(
+      versions.Distinct().Count(),
+      Is.EqualTo(2),
+      "Distinct step classes with different bodies must yield distinct CodeVersions."
+    );
   }
 
   // ── helpers ───────────────────────────────────────────────────────────
@@ -232,9 +254,12 @@ public class StepMetadataGeneratorCodeVersionTests
       source,
       typeof(FlowthruStepAttribute).Assembly
     );
-    Assert.That(result.GeneratedSources, Is.Not.Empty,
+    Assert.That(
+      result.GeneratedSources,
+      Is.Not.Empty,
       "Expected at least one generated metadata companion. Diagnostics: "
-      + string.Join("; ", result.Diagnostics.Select(d => d.GetMessage())));
+        + string.Join("; ", result.Diagnostics.Select(d => d.GetMessage()))
+    );
     return result.GeneratedSources[0].Source;
   }
 

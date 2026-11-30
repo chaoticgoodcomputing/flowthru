@@ -41,9 +41,7 @@ namespace Flowthru.Step.Python;
   inputs: StepContainerKind.Singleton | StepContainerKind.Enumerable,
   outputs: StepContainerKind.Singleton | StepContainerKind.Enumerable
 )]
-public sealed class PythonStepExtension :
-  IStepExtension,
-  IContainerMarshaller<PythonStepExtension>
+public sealed class PythonStepExtension : IStepExtension, IContainerMarshaller<PythonStepExtension>
 {
   private PythonStepExtension() { }
 }

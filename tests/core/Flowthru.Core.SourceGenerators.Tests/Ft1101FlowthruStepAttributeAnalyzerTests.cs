@@ -74,8 +74,11 @@ public class Ft1101FlowthruStepAttributeAnalyzerTests
       new FlowthruStepAttributeAnalyzer(),
       new[] { Stubs, consumer }
     );
-    Assert.That(diags.Where("FT1101").ToList(), Is.Empty,
-      "Lambda transforms should not trigger FT1101.");
+    Assert.That(
+      diags.Where("FT1101").ToList(),
+      Is.Empty,
+      "Lambda transforms should not trigger FT1101."
+    );
   }
 
   [Test]
@@ -95,8 +98,11 @@ public class Ft1101FlowthruStepAttributeAnalyzerTests
       new FlowthruStepAttributeAnalyzer(),
       new[] { Stubs, consumer }
     );
-    Assert.That(diags.Where("FT1101").ToList(), Is.Empty,
-      "Anonymous-method transforms should also be exempted.");
+    Assert.That(
+      diags.Where("FT1101").ToList(),
+      Is.Empty,
+      "Anonymous-method transforms should also be exempted."
+    );
   }
 
   // ── Named-class factory branches ──────────────────────────────────────
@@ -127,10 +133,16 @@ public class Ft1101FlowthruStepAttributeAnalyzerTests
     );
 
     var ft1101 = diags.Where("FT1101").ToList();
-    Assert.That(ft1101, Is.Not.Empty,
-      "A named step factory class lacking [FlowthruStep] should fire FT1101.");
-    Assert.That(ft1101[0].GetMessage(), Does.Contain("MyStep"),
-      "FT1101 message should name the missing-attribute class. Got: " + ft1101[0].GetMessage());
+    Assert.That(
+      ft1101,
+      Is.Not.Empty,
+      "A named step factory class lacking [FlowthruStep] should fire FT1101."
+    );
+    Assert.That(
+      ft1101[0].GetMessage(),
+      Does.Contain("MyStep"),
+      "FT1101 message should name the missing-attribute class. Got: " + ft1101[0].GetMessage()
+    );
   }
 
   [Test]
@@ -156,8 +168,11 @@ public class Ft1101FlowthruStepAttributeAnalyzerTests
       new FlowthruStepAttributeAnalyzer(),
       new[] { Stubs, consumer }
     );
-    Assert.That(diags.Where("FT1101").ToList(), Is.Empty,
-      "FT1101 must stay silent when the named-class factory carries [FlowthruStep].");
+    Assert.That(
+      diags.Where("FT1101").ToList(),
+      Is.Empty,
+      "FT1101 must stay silent when the named-class factory carries [FlowthruStep]."
+    );
   }
 
   [Test]
@@ -186,8 +201,11 @@ public class Ft1101FlowthruStepAttributeAnalyzerTests
       new FlowthruStepAttributeAnalyzer(),
       new[] { Stubs, consumer }
     );
-    Assert.That(diags.Where("FT1101").ToList(), Is.Not.Empty,
-      "Method-group transforms on undecorated classes should also fire FT1101.");
+    Assert.That(
+      diags.Where("FT1101").ToList(),
+      Is.Not.Empty,
+      "Method-group transforms on undecorated classes should also fire FT1101."
+    );
   }
 
   [Test]
@@ -214,8 +232,11 @@ public class Ft1101FlowthruStepAttributeAnalyzerTests
       new FlowthruStepAttributeAnalyzer(),
       new[] { Stubs, consumer }
     );
-    Assert.That(diags.Where("FT1101").ToList(), Is.Not.Empty,
-      "A bare-identifier `Create()` should resolve via the enclosing-type branch and fire FT1101.");
+    Assert.That(
+      diags.Where("FT1101").ToList(),
+      Is.Not.Empty,
+      "A bare-identifier `Create()` should resolve via the enclosing-type branch and fire FT1101."
+    );
   }
 
   // ── Named-argument handling ───────────────────────────────────────────
@@ -245,8 +266,11 @@ public class Ft1101FlowthruStepAttributeAnalyzerTests
       new FlowthruStepAttributeAnalyzer(),
       new[] { Stubs, consumer }
     );
-    Assert.That(diags.Where("FT1101").ToList(), Is.Not.Empty,
-      "FT1101 should fire regardless of named-argument ordering — the named lookup must find `transform:`.");
+    Assert.That(
+      diags.Where("FT1101").ToList(),
+      Is.Not.Empty,
+      "FT1101 should fire regardless of named-argument ordering — the named lookup must find `transform:`."
+    );
   }
 
   // ── Receiver-type gating ──────────────────────────────────────────────
@@ -277,8 +301,11 @@ public class Ft1101FlowthruStepAttributeAnalyzerTests
       new FlowthruStepAttributeAnalyzer(),
       new[] { Stubs, consumer }
     );
-    Assert.That(diags.Where("FT1101").ToList(), Is.Empty,
-      "FT1101 must not fire when AddStep is declared on a non-FlowBuilder receiver.");
+    Assert.That(
+      diags.Where("FT1101").ToList(),
+      Is.Empty,
+      "FT1101 must not fire when AddStep is declared on a non-FlowBuilder receiver."
+    );
   }
 
   [Test]
@@ -300,8 +327,11 @@ public class Ft1101FlowthruStepAttributeAnalyzerTests
       new FlowthruStepAttributeAnalyzer(),
       new[] { Stubs, consumer }
     );
-    Assert.That(diags.Where("FT1101").ToList(), Is.Empty,
-      "Non-AddStep invocations on FlowBuilder should bypass the analyzer cheaply.");
+    Assert.That(
+      diags.Where("FT1101").ToList(),
+      Is.Empty,
+      "Non-AddStep invocations on FlowBuilder should bypass the analyzer cheaply."
+    );
   }
 
   // ── SupportedDiagnostics ──────────────────────────────────────────────
@@ -312,8 +342,10 @@ public class Ft1101FlowthruStepAttributeAnalyzerTests
     // Tooling reads SupportedDiagnostics to decide whether to run the
     // analyzer; FT1101 must appear there or the analyzer is invisible.
     var analyzer = new FlowthruStepAttributeAnalyzer();
-    Assert.That(analyzer.SupportedDiagnostics.Select(d => d.Id),
+    Assert.That(
+      analyzer.SupportedDiagnostics.Select(d => d.Id),
       Has.Member("FT1101"),
-      "Analyzer must advertise FT1101 in SupportedDiagnostics.");
+      "Analyzer must advertise FT1101 in SupportedDiagnostics."
+    );
   }
 }

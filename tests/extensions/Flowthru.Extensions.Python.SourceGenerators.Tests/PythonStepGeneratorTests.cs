@@ -28,8 +28,11 @@ public class PythonStepGeneratorTests
       assemblyName: "SomeConsumerProject"
     );
 
-    Assert.That(result.GeneratedSources, Is.Empty,
-      "PythonStepGenerator must skip consumer-project compilations.");
+    Assert.That(
+      result.GeneratedSources,
+      Is.Empty,
+      "PythonStepGenerator must skip consumer-project compilations."
+    );
     Assert.That(result.Diagnostics, Is.Empty);
   }
 
@@ -44,8 +47,11 @@ public class PythonStepGeneratorTests
       assemblyName: "Flowthru.Extensions.Python"
     );
 
-    Assert.That(result.GeneratedSources, Does.ContainKey("PythonStepFactory.Generated.cs"),
-      "Generator should add the matrix file under the expected hint name.");
+    Assert.That(
+      result.GeneratedSources,
+      Does.ContainKey("PythonStepFactory.Generated.cs"),
+      "Generator should add the matrix file under the expected hint name."
+    );
   }
 
   // ── Matrix shape ──────────────────────────────────────────────────────
@@ -67,13 +73,15 @@ public class PythonStepGeneratorTests
     // The 1×2 overload (one input, two outputs) is the first cell
     // after the skipped 1×1 — its presence proves the loop ran past
     // the skip without also emitting the skipped cell.
-    Assert.That(emitted, Does.Contain("<TIn1, TOut1, TOut2>"),
-      "The 1x2 overload should exist.");
+    Assert.That(emitted, Does.Contain("<TIn1, TOut1, TOut2>"), "The 1x2 overload should exist.");
     // A 1×1 signature with exactly these two type parameters would
     // look like `<TIn1, TOut1>(` — keep an eye that the matrix doesn't
     // accidentally re-emit it.
-    Assert.That(emitted, Does.Not.Contain("<TIn1, TOut1>("),
-      "The 1x1 cell is hand-written elsewhere; the generated matrix must skip it.");
+    Assert.That(
+      emitted,
+      Does.Not.Contain("<TIn1, TOut1>("),
+      "The 1x1 cell is hand-written elsewhere; the generated matrix must skip it."
+    );
   }
 
   [Test]
@@ -88,15 +96,21 @@ public class PythonStepGeneratorTests
     var emitted = result.GeneratedSources["PythonStepFactory.Generated.cs"];
 
     // 8×8 corner — proves MaxInputs and MaxOutputs are both 8.
-    Assert.That(emitted,
-      Does.Contain("<TIn1, TIn2, TIn3, TIn4, TIn5, TIn6, TIn7, TIn8, TOut1, TOut2, TOut3, TOut4, TOut5, TOut6, TOut7, TOut8>"),
-      "The 8x8 overload should be emitted at the matrix bound.");
+    Assert.That(
+      emitted,
+      Does.Contain(
+        "<TIn1, TIn2, TIn3, TIn4, TIn5, TIn6, TIn7, TIn8, TOut1, TOut2, TOut3, TOut4, TOut5, TOut6, TOut7, TOut8>"
+      ),
+      "The 8x8 overload should be emitted at the matrix bound."
+    );
 
     // 8×1 — proves we don't skip non-1×1 cells where input or output
     // arity happens to be 1.
-    Assert.That(emitted,
+    Assert.That(
+      emitted,
       Does.Contain("<TIn1, TIn2, TIn3, TIn4, TIn5, TIn6, TIn7, TIn8, TOut1>"),
-      "The 8x1 overload should be emitted.");
+      "The 8x1 overload should be emitted."
+    );
   }
 
   [Test]
@@ -113,8 +127,7 @@ public class PythonStepGeneratorTests
 
     var emitted = result.GeneratedSources["PythonStepFactory.Generated.cs"];
     var count = CountOccurrences(emitted, "public static FlowBuilder AddPythonStep<");
-    Assert.That(count, Is.EqualTo(63),
-      "Expected 8x8 minus the skipped 1x1 = 63 overloads.");
+    Assert.That(count, Is.EqualTo(63), "Expected 8x8 minus the skipped 1x1 = 63 overloads.");
   }
 
   // ── Generated header / namespace ──────────────────────────────────────
@@ -174,7 +187,8 @@ public class PythonStepGeneratorTests
     Assert.That(
       CountOccurrences(emitted, "return builder.Add(step);"),
       Is.EqualTo(63),
-      "Every emitted overload should end with `return builder.Add(step);`.");
+      "Every emitted overload should end with `return builder.Add(step);`."
+    );
   }
 
   // ── Tuple deconstruction shape ────────────────────────────────────────
@@ -190,8 +204,11 @@ public class PythonStepGeneratorTests
 
     var emitted = result.GeneratedSources["PythonStepFactory.Generated.cs"];
     // 2×1 overload's deconstruction line.
-    Assert.That(emitted, Does.Contain("var (input1, input2) = input;"),
-      "Multi-input overloads must deconstruct the tuple parameter.");
+    Assert.That(
+      emitted,
+      Does.Contain("var (input1, input2) = input;"),
+      "Multi-input overloads must deconstruct the tuple parameter."
+    );
   }
 
   [Test]
@@ -205,15 +222,19 @@ public class PythonStepGeneratorTests
 
     var emitted = result.GeneratedSources["PythonStepFactory.Generated.cs"];
     // 1×2 overload's output deconstruction line.
-    Assert.That(emitted, Does.Contain("var (output1, output2) = output;"),
-      "Multi-output overloads must deconstruct the tuple parameter.");
+    Assert.That(
+      emitted,
+      Does.Contain("var (output1, output2) = output;"),
+      "Multi-output overloads must deconstruct the tuple parameter."
+    );
   }
 
   // ── helper ────────────────────────────────────────────────────────────
 
   private static int CountOccurrences(string haystack, string needle)
   {
-    if (string.IsNullOrEmpty(needle)) return 0;
+    if (string.IsNullOrEmpty(needle))
+      return 0;
     var count = 0;
     var index = 0;
     while ((index = haystack.IndexOf(needle, index, StringComparison.Ordinal)) != -1)

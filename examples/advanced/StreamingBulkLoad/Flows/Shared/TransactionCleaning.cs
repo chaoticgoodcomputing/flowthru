@@ -22,7 +22,10 @@ public static class TransactionCleaning
   /// record — pure, allocation-per-row, no shared state.
   /// </summary>
   public static TransactionRecord Normalize(TransactionRecord row) =>
-    row with { Category = (row.Category ?? string.Empty).Trim().ToUpperInvariant() };
+    row with
+    {
+      Category = (row.Category ?? string.Empty).Trim().ToUpperInvariant(),
+    };
 
   /// <summary>
   /// Drop rows a downstream consumer would reject: zero-amount placeholders and

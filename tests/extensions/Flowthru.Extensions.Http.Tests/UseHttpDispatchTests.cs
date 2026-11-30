@@ -28,8 +28,11 @@ public class UseHttpDispatchTests
     var resolver = sp.GetRequiredService<IStorageMediumResolver>();
 
     var medium = resolver.Resolve("https://example.com/data.csv");
-    Assert.That(medium, Is.InstanceOf<HttpStorageMedium>(),
-      "Resolver should dispatch https URIs to HttpStorageMedium after UseHttp.");
+    Assert.That(
+      medium,
+      Is.InstanceOf<HttpStorageMedium>(),
+      "Resolver should dispatch https URIs to HttpStorageMedium after UseHttp."
+    );
   }
 
   [Test]
@@ -55,8 +58,11 @@ public class UseHttpDispatchTests
     var resolver = sp.GetRequiredService<IStorageMediumResolver>();
 
     var medium = resolver.Resolve("/tmp/data.csv");
-    Assert.That(medium, Is.InstanceOf<FileStorageMedium>(),
-      "UseHttp should not affect bare-path or file:// dispatch.");
+    Assert.That(
+      medium,
+      Is.InstanceOf<FileStorageMedium>(),
+      "UseHttp should not affect bare-path or file:// dispatch."
+    );
   }
 
   [Test]
@@ -67,22 +73,33 @@ public class UseHttpDispatchTests
     {
       var services = new ServiceCollection();
       services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
-      services.AddFlowthru(b => b.UseHttp(http =>
-      {
-        http.Cache = new HttpCacheOptions { Directory = cacheDir };
-      }));
+      services.AddFlowthru(b =>
+        b.UseHttp(http =>
+        {
+          http.Cache = new HttpCacheOptions { Directory = cacheDir };
+        })
+      );
       var sp = services.BuildServiceProvider();
       var resolver = sp.GetRequiredService<IStorageMediumResolver>();
 
       var medium = resolver.Resolve("https://example.com/data.csv");
-      Assert.That(medium, Is.InstanceOf<CachedHttpStorageMedium>(),
-        "When HttpOptions.Cache is set, resolver should yield a CachedHttpStorageMedium.");
+      Assert.That(
+        medium,
+        Is.InstanceOf<CachedHttpStorageMedium>(),
+        "When HttpOptions.Cache is set, resolver should yield a CachedHttpStorageMedium."
+      );
     }
     finally
     {
       if (Directory.Exists(cacheDir))
       {
-        try { Directory.Delete(cacheDir, recursive: true); } catch { /* best effort */ }
+        try
+        {
+          Directory.Delete(cacheDir, recursive: true);
+        }
+        catch
+        { /* best effort */
+        }
       }
     }
   }

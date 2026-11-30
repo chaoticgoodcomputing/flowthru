@@ -52,10 +52,16 @@ public abstract class ISupportsFingerprintLaws
     var first = await probe.Fingerprint().Run();
     var second = await probe.Fingerprint().Run();
 
-    Assert.That(first, Is.InstanceOf<EffResult<string>.Success>(),
-      "Well-formed probe should fingerprint successfully on the first call.");
-    Assert.That(second, Is.InstanceOf<EffResult<string>.Success>(),
-      "Repeat fingerprint call against an unchanged probe should also succeed.");
+    Assert.That(
+      first,
+      Is.InstanceOf<EffResult<string>.Success>(),
+      "Well-formed probe should fingerprint successfully on the first call."
+    );
+    Assert.That(
+      second,
+      Is.InstanceOf<EffResult<string>.Success>(),
+      "Repeat fingerprint call against an unchanged probe should also succeed."
+    );
     Assert.That(
       ((EffResult<string>.Success)second).Value,
       Is.EqualTo(((EffResult<string>.Success)first).Value),
@@ -102,8 +108,11 @@ public abstract class ISupportsFingerprintLaws
     var result = await probe.Fingerprint().Run();
     Assert.That(result, Is.InstanceOf<EffResult<string>.Success>());
     var value = ((EffResult<string>.Success)result).Value;
-    Assert.That(value, Has.Length.EqualTo(64),
-      "Fingerprint values are SHA-256 hex digests (64 lowercase hex characters).");
+    Assert.That(
+      value,
+      Has.Length.EqualTo(64),
+      "Fingerprint values are SHA-256 hex digests (64 lowercase hex characters)."
+    );
     Assert.That(value, Does.Match("^[0-9a-f]{64}$"));
   }
 }

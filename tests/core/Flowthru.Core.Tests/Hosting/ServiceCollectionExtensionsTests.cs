@@ -42,8 +42,11 @@ public class ServiceCollectionExtensionsTests
 
     using var sp = services.BuildServiceProvider();
     var service = sp.GetService<IFlowthruService>();
-    Assert.That(service, Is.Not.Null,
-      "AddFlowthru must register IFlowthruService in the host's DI container.");
+    Assert.That(
+      service,
+      Is.Not.Null,
+      "AddFlowthru must register IFlowthruService in the host's DI container."
+    );
   }
 
   [Test]
@@ -62,8 +65,11 @@ public class ServiceCollectionExtensionsTests
     var resolved = sp.GetService<TestCatalog>();
 
     Assert.That(resolved, Is.Not.Null);
-    Assert.That(resolved, Is.SameAs(catalog),
-      "RegisterCatalog's factory should be wired as the singleton — calling code must get back the same instance.");
+    Assert.That(
+      resolved,
+      Is.SameAs(catalog),
+      "RegisterCatalog's factory should be wired as the singleton — calling code must get back the same instance."
+    );
   }
 
   [Test]
@@ -83,13 +89,20 @@ public class ServiceCollectionExtensionsTests
     });
 
     using var sp = services.BuildServiceProvider();
-    Assert.That(calls, Is.EqualTo(0),
-      "Factory must not run during AddFlowthru — registration is description-only.");
+    Assert.That(
+      calls,
+      Is.EqualTo(0),
+      "Factory must not run during AddFlowthru — registration is description-only."
+    );
 
     var first = sp.GetRequiredService<TestCatalog>();
     var second = sp.GetRequiredService<TestCatalog>();
 
-    Assert.That(calls, Is.EqualTo(1), "Factory should run exactly once even on repeated resolution.");
+    Assert.That(
+      calls,
+      Is.EqualTo(1),
+      "Factory should run exactly once even on repeated resolution."
+    );
     Assert.That(first, Is.SameAs(second), "Catalog is registered as a DI singleton.");
   }
 
@@ -101,10 +114,13 @@ public class ServiceCollectionExtensionsTests
     services.AddFlowthru(b =>
     {
       b.RegisterCatalog(_ => new TestCatalog());
-      b.RegisterFlow<TestCatalog>("main", catalog =>
-        FlowBuilder.CreateFlow("main", p =>
-          p.AddStep<int, int>("identity", x => x, catalog.Input, catalog.Output)
-        )
+      b.RegisterFlow<TestCatalog>(
+        "main",
+        catalog =>
+          FlowBuilder.CreateFlow(
+            "main",
+            p => p.AddStep<int, int>("identity", x => x, catalog.Input, catalog.Output)
+          )
       );
     });
 
@@ -136,11 +152,12 @@ public class ServiceCollectionExtensionsTests
   {
     var services = new ServiceCollection();
 
-    Assert.Throws<ArgumentNullException>(() =>
-      services.AddFlowthru(b =>
-      {
-        b.RegisterCatalog<TestCatalog>(factory: null!);
-      })
+    Assert.Throws<ArgumentNullException>(
+      () =>
+        services.AddFlowthru(b =>
+        {
+          b.RegisterCatalog<TestCatalog>(factory: null!);
+        })
     );
   }
 
@@ -149,12 +166,13 @@ public class ServiceCollectionExtensionsTests
   {
     var services = new ServiceCollection();
 
-    Assert.Throws<ArgumentNullException>(() =>
-      services.AddFlowthru(b =>
-      {
-        b.RegisterCatalog(_ => new TestCatalog());
-        b.RegisterFlow("oops", factory: (Func<BuiltFlow>)null!);
-      })
+    Assert.Throws<ArgumentNullException>(
+      () =>
+        services.AddFlowthru(b =>
+        {
+          b.RegisterCatalog(_ => new TestCatalog());
+          b.RegisterFlow("oops", factory: (Func<BuiltFlow>)null!);
+        })
     );
   }
 
@@ -163,12 +181,13 @@ public class ServiceCollectionExtensionsTests
   {
     var services = new ServiceCollection();
 
-    Assert.Throws<ArgumentException>(() =>
-      services.AddFlowthru(b =>
-      {
-        b.RegisterCatalog(_ => new TestCatalog());
-        b.RegisterFlow("", () => FlowBuilder.CreateFlow("x", _ => { }));
-      })
+    Assert.Throws<ArgumentException>(
+      () =>
+        services.AddFlowthru(b =>
+        {
+          b.RegisterCatalog(_ => new TestCatalog());
+          b.RegisterFlow("", () => FlowBuilder.CreateFlow("x", _ => { }));
+        })
     );
   }
 
@@ -190,8 +209,11 @@ public class ServiceCollectionExtensionsTests
     using var sp = services.BuildServiceProvider();
     var metadataBuilder = sp.GetService<FlowthruServiceBuilder>()?.MetadataBuilder;
 
-    Assert.That(metadataBuilder, Is.Not.Null,
-      "AddFlowthru should make the FlowthruServiceBuilder (and thus the metadata builder) DI-resolvable.");
+    Assert.That(
+      metadataBuilder,
+      Is.Not.Null,
+      "AddFlowthru should make the FlowthruServiceBuilder (and thus the metadata builder) DI-resolvable."
+    );
     Assert.That(metadataBuilder!.PreRunProviders, Has.Count.EqualTo(1));
     Assert.That(metadataBuilder.PreRunProviders[0], Is.SameAs(stubProvider));
   }
@@ -211,8 +233,11 @@ public class ServiceCollectionExtensionsTests
     var first = sp.GetRequiredService<IFlowthruService>();
     var second = sp.GetRequiredService<IFlowthruService>();
 
-    Assert.That(first, Is.SameAs(second),
-      "IFlowthruService must be registered as a singleton — every resolution returns the same instance.");
+    Assert.That(
+      first,
+      Is.SameAs(second),
+      "IFlowthruService must be registered as a singleton — every resolution returns the same instance."
+    );
   }
 
   [Test]
@@ -228,16 +253,22 @@ public class ServiceCollectionExtensionsTests
       b.RegisterCatalog(_ => new TestCatalog());
 
       // Each RegisterFlow call adds an independent label to the merged DAG.
-      b.RegisterFlow("first", () =>
-        FlowBuilder.CreateFlow("first", p =>
-          p.AddStep<int, int>("first-step", x => x + 1, stage1, stage2)
-        )
+      b.RegisterFlow(
+        "first",
+        () =>
+          FlowBuilder.CreateFlow(
+            "first",
+            p => p.AddStep<int, int>("first-step", x => x + 1, stage1, stage2)
+          )
       );
 
-      b.RegisterFlow("second", () =>
-        FlowBuilder.CreateFlow("second", p =>
-          p.AddStep<int, int>("second-step", x => x * 2, stage2, stage3)
-        )
+      b.RegisterFlow(
+        "second",
+        () =>
+          FlowBuilder.CreateFlow(
+            "second",
+            p => p.AddStep<int, int>("second-step", x => x * 2, stage2, stage3)
+          )
       );
     });
 
@@ -245,8 +276,11 @@ public class ServiceCollectionExtensionsTests
     var service = sp.GetRequiredService<IFlowthruService>();
 
     Assert.That(service.RegisteredFlowLabels, Has.Count.EqualTo(2));
-    Assert.That(service.RegisteredFlowLabels, Is.EquivalentTo(new[] { "first", "second" }),
-      "Successive RegisterFlow calls accumulate — both labels must appear on the service.");
+    Assert.That(
+      service.RegisteredFlowLabels,
+      Is.EquivalentTo(new[] { "first", "second" }),
+      "Successive RegisterFlow calls accumulate — both labels must appear on the service."
+    );
   }
 
   // ── Stub provider used by ConfigureMetadata test ─────────────────────
@@ -255,6 +289,7 @@ public class ServiceCollectionExtensionsTests
   private sealed class StubMetadataProvider : IMetadataProvider
   {
     public string ProviderId => "stub";
+
     public FlowIO<FlowUnit> Emit(FlowMetadataContext ctx) => FlowIO.Pure(FlowUnit.Default);
   }
 }

@@ -57,15 +57,16 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
   // because the factory's signature uses <c>object</c> for unresolved
   // type parameters — that downstream error is the actionable one,
   // so FTPY2007 here serves as advisory rather than build-breaking.
-  private static readonly DiagnosticDescriptor SchemaNotFound = new(
-    id: "FTPY2007",
-    title: "Python decorator references unknown schema",
-    // `{{X}}` escapes a literal `{X}` for string.Format — without the escape the formatter trips on `{X}` (X isn't a valid argument index), the substitution throws, and Roslyn surfaces the raw unformatted template so consumers see a literal `{0}` instead of the schema name. Reported by MagicAtlas in 0.18.2.
-    messageFormat: "Schema '{0}' referenced in @step decorator is not a [FlowthruSchema]-decorated type in the consuming compilation. Named-factory consumers (PythonSteps.{{X}}) will see a downstream compile error.",
-    category: "Flowthru.Python",
-    DiagnosticSeverity.Warning,
-    isEnabledByDefault: true
-  );
+  private static readonly DiagnosticDescriptor SchemaNotFound =
+    new(
+      id: "FTPY2007",
+      title: "Python decorator references unknown schema",
+      // `{{X}}` escapes a literal `{X}` for string.Format — without the escape the formatter trips on `{X}` (X isn't a valid argument index), the substitution throws, and Roslyn surfaces the raw unformatted template so consumers see a literal `{0}` instead of the schema name. Reported by MagicAtlas in 0.18.2.
+      messageFormat: "Schema '{0}' referenced in @step decorator is not a [FlowthruSchema]-decorated type in the consuming compilation. Named-factory consumers (PythonSteps.{{X}}) will see a downstream compile error.",
+      category: "Flowthru.Python",
+      DiagnosticSeverity.Warning,
+      isEnabledByDefault: true
+    );
 
   /// <summary>
   /// Flags <c>[FlowthruSchema]</c> properties whose CLR type the
@@ -75,14 +76,15 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
   /// into a compile-time diagnostic — the gold-standard placement under
   /// CONTRIBUTING.md's three-error-phase model.
   /// </summary>
-  private static readonly DiagnosticDescriptor SchemaUnmarshallable = new(
-    id: "FTPY2008",
-    title: "Python step schema contains a property type Arrow cannot marshal",
-    messageFormat: "Schema '{0}' (used by Python step '{1}') has property '{2}' of type '{3}', which is not supported by the Python extension's Arrow marshaller. Supported types: int, long, float, double, bool, string, DateTime, DateTimeOffset, TimeSpan, Guid, byte[], enum, list/array of any supported type, and their nullable variants.",
-    category: "Flowthru.Python",
-    DiagnosticSeverity.Error,
-    isEnabledByDefault: true
-  );
+  private static readonly DiagnosticDescriptor SchemaUnmarshallable =
+    new(
+      id: "FTPY2008",
+      title: "Python step schema contains a property type Arrow cannot marshal",
+      messageFormat: "Schema '{0}' (used by Python step '{1}') has property '{2}' of type '{3}', which is not supported by the Python extension's Arrow marshaller. Supported types: int, long, float, double, bool, string, DateTime, DateTimeOffset, TimeSpan, Guid, byte[], enum, list/array of any supported type, and their nullable variants.",
+      category: "Flowthru.Python",
+      DiagnosticSeverity.Error,
+      isEnabledByDefault: true
+    );
 
   /// <summary>
   /// Closes the same loop as <see cref="SchemaUnmarshallable"/>, but
@@ -93,14 +95,15 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
   /// <c>NotSupportedException</c>. Flagging it at the call site keeps
   /// CONTRIBUTING.md's "if it compiles, Arrow can encode it" promise.
   /// </summary>
-  private static readonly DiagnosticDescriptor AddPythonStepUnmarshallable = new(
-    id: "FTPY2009",
-    title: "Python step type argument contains a property type Arrow cannot marshal",
-    messageFormat: "Type argument '{0}' on AddPythonStep contains property '{1}' of type '{2}', which the Python extension's Arrow marshaller cannot encode. Supported types: int, long, float, double, bool, string, DateTime, DateTimeOffset, TimeSpan, Guid, byte[], enum, list/array of any supported type, and their nullable variants.",
-    category: "Flowthru.Python",
-    DiagnosticSeverity.Error,
-    isEnabledByDefault: true
-  );
+  private static readonly DiagnosticDescriptor AddPythonStepUnmarshallable =
+    new(
+      id: "FTPY2009",
+      title: "Python step type argument contains a property type Arrow cannot marshal",
+      messageFormat: "Type argument '{0}' on AddPythonStep contains property '{1}' of type '{2}', which the Python extension's Arrow marshaller cannot encode. Supported types: int, long, float, double, bool, string, DateTime, DateTimeOffset, TimeSpan, Guid, byte[], enum, list/array of any supported type, and their nullable variants.",
+      category: "Flowthru.Python",
+      DiagnosticSeverity.Error,
+      isEnabledByDefault: true
+    );
 
   /// <inheritdoc/>
   public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -108,74 +111,81 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
     // Discover all .py AdditionalFiles in the consuming project. Each
     // file can host multiple @step decorators, so the select stage
     // flattens by returning every step found in the file.
-    var pythonSteps = context.AdditionalTextsProvider
-      .Where(file => file.Path.EndsWith(".py"))
-      .SelectMany((file, ct) =>
-      {
-        var content = file.GetText(ct)?.ToString();
-        if (string.IsNullOrEmpty(content)) return ImmutableArray<PythonStepInfo>.Empty;
-        return ImmutableArray.CreateRange(ParsePythonSteps(file.Path, content!));
-      })
+    var pythonSteps = context
+      .AdditionalTextsProvider.Where(file => file.Path.EndsWith(".py"))
+      .SelectMany(
+        (file, ct) =>
+        {
+          var content = file.GetText(ct)?.ToString();
+          if (string.IsNullOrEmpty(content))
+            return ImmutableArray<PythonStepInfo>.Empty;
+          return ImmutableArray.CreateRange(ParsePythonSteps(file.Path, content!));
+        }
+      )
       .Collect();
 
     // Combine with the compilation's [FlowthruSchema] type registry.
     var combined = context.CompilationProvider.Combine(pythonSteps);
 
-    context.RegisterSourceOutput(combined, (ctx, pair) =>
-    {
-      var (compilation, steps) = pair;
-      if (steps.Length == 0) return;
-
-      var schemaIndex = BuildSchemaIndex(compilation);
-      var sb = new StringBuilder();
-      sb.AppendLine(
-        """
-        // <auto-generated/>
-        #nullable enable
-
-        using global::Flowthru.Data.Catalog;
-        using global::Flowthru.Step.Python;
-        using global::Flowthru.Validation.Runtime;
-
-        namespace Flowthru.Extensions.Python.Generated;
-
-        /// <summary>
-        /// Compile-time-discovered factory methods for Python steps.
-        /// Each method returns a <c>PythonStep&lt;TIn,TOut&gt;</c> ready
-        /// to add to a <c>FlowBuilder</c> via <c>builder.Add(step)</c>.
-        /// Schemas referenced in the @step decorator are resolved
-        /// against the consuming project's [FlowthruSchema] types; a
-        /// missing schema is a build error.
-        /// </summary>
-        public static class PythonSteps
-        {
-        """
-      );
-
-      foreach (var step in steps)
+    context.RegisterSourceOutput(
+      combined,
+      (ctx, pair) =>
       {
-        EmitFactory(ctx, sb, step!, schemaIndex);
+        var (compilation, steps) = pair;
+        if (steps.Length == 0)
+          return;
+
+        var schemaIndex = BuildSchemaIndex(compilation);
+        var sb = new StringBuilder();
+        sb.AppendLine(
+          """
+          // <auto-generated/>
+          #nullable enable
+
+          using global::Flowthru.Data.Catalog;
+          using global::Flowthru.Step.Python;
+          using global::Flowthru.Validation.Runtime;
+
+          namespace Flowthru.Extensions.Python.Generated;
+
+          /// <summary>
+          /// Compile-time-discovered factory methods for Python steps.
+          /// Each method returns a <c>PythonStep&lt;TIn,TOut&gt;</c> ready
+          /// to add to a <c>FlowBuilder</c> via <c>builder.Add(step)</c>.
+          /// Schemas referenced in the @step decorator are resolved
+          /// against the consuming project's [FlowthruSchema] types; a
+          /// missing schema is a build error.
+          /// </summary>
+          public static class PythonSteps
+          {
+          """
+        );
+
+        foreach (var step in steps)
+        {
+          EmitFactory(ctx, sb, step!, schemaIndex);
+        }
+
+        sb.AppendLine("}");
+
+        // Emit a `[ModuleInitializer]` companion class that populates
+        // PythonStepCacheRegistry for every @step(cacheable=True) discovered
+        // in the project. The matrix-generated AddPythonStep overloads
+        // consult the registry to decide whether to auto-derive a
+        // CodeVersion. Registration is idempotent, so re-running the
+        // initializer (e.g. across multiple test fixtures) is safe.
+        EmitCacheRegistration(sb, steps);
+
+        ctx.AddSource("PythonSteps.g.cs", SourceText.From(sb.ToString(), Encoding.UTF8));
       }
-
-      sb.AppendLine("}");
-
-      // Emit a `[ModuleInitializer]` companion class that populates
-      // PythonStepCacheRegistry for every @step(cacheable=True) discovered
-      // in the project. The matrix-generated AddPythonStep overloads
-      // consult the registry to decide whether to auto-derive a
-      // CodeVersion. Registration is idempotent, so re-running the
-      // initializer (e.g. across multiple test fixtures) is safe.
-      EmitCacheRegistration(sb, steps);
-
-      ctx.AddSource("PythonSteps.g.cs", SourceText.From(sb.ToString(), Encoding.UTF8));
-    });
+    );
 
     // FTPY2009: walk every call site of AddPythonStep<...>(...) in the
     // consuming compilation and report unmarshallable property types
     // reachable from TIn or TOut. This is the C#-escape-hatch twin of
     // FTPY2008 (which flags the @step-decorator path).
-    var addPythonStepInvocations = context.SyntaxProvider
-      .CreateSyntaxProvider(
+    var addPythonStepInvocations = context
+      .SyntaxProvider.CreateSyntaxProvider(
         predicate: static (node, _) =>
           node is InvocationExpressionSyntax inv && InvocationNameMatchesAddPythonStep(inv),
         transform: static (gsc, _) => (InvocationExpressionSyntax)gsc.Node
@@ -184,12 +194,16 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
 
     var addPythonStepCombined = context.CompilationProvider.Combine(addPythonStepInvocations);
 
-    context.RegisterSourceOutput(addPythonStepCombined, (ctx, pair) =>
-    {
-      var (compilation, invocations) = pair;
-      if (invocations.IsDefaultOrEmpty) return;
-      AnalyzeAddPythonStepCallSites(ctx, compilation, invocations);
-    });
+    context.RegisterSourceOutput(
+      addPythonStepCombined,
+      (ctx, pair) =>
+      {
+        var (compilation, invocations) = pair;
+        if (invocations.IsDefaultOrEmpty)
+          return;
+        AnalyzeAddPythonStepCallSites(ctx, compilation, invocations);
+      }
+    );
   }
 
   /// <summary>
@@ -264,7 +278,8 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
       // decorator when both live in the same file.
       var searchStart = decoratorMatch.Index + decoratorMatch.Length;
       var functionMatch = Regex.Match(content.Substring(searchStart), functionPattern);
-      if (!functionMatch.Success) continue;
+      if (!functionMatch.Success)
+        continue;
 
       var functionName = functionMatch.Groups[1].Value;
       // Groups 1 + 2 → inputs (bracketed list or bare string). Group 3 + 4
@@ -277,7 +292,9 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
       var cacheableRaw = decoratorMatch.Groups[5].Value;
 
       var inputsRaw = !string.IsNullOrEmpty(inputsBracketed) ? inputsBracketed : inputsBareString;
-      var outputsRaw = !string.IsNullOrEmpty(outputsBracketed) ? outputsBracketed : outputsBareString;
+      var outputsRaw = !string.IsNullOrEmpty(outputsBracketed)
+        ? outputsBracketed
+        : outputsBareString;
 
       // Both inputs and outputs collapse to an empty schema list when the
       // captured text is empty — the only way that happens is the
@@ -292,10 +309,21 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
       // project root. Without this, a consumer with N broken decorators
       // sees N project-level warnings with no file/line to navigate to.
       var decoratorLocation = ComputeLocation(
-        filePath, content, decoratorMatch.Index, decoratorMatch.Length);
+        filePath,
+        content,
+        decoratorMatch.Index,
+        decoratorMatch.Length
+      );
 
       yield return new PythonStepInfo(
-        functionName, modulePath, inputs, outputs, cacheable, filePath, decoratorLocation);
+        functionName,
+        modulePath,
+        inputs,
+        outputs,
+        cacheable,
+        filePath,
+        decoratorLocation
+      );
     }
   }
 
@@ -317,15 +345,25 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
     var startColumn = 0;
     for (var i = 0; i < start; i++)
     {
-      if (content[i] == '\n') { startLine++; startColumn = 0; }
-      else startColumn++;
+      if (content[i] == '\n')
+      {
+        startLine++;
+        startColumn = 0;
+      }
+      else
+        startColumn++;
     }
     var endLine = startLine;
     var endColumn = startColumn;
     for (var i = start; i < start + length; i++)
     {
-      if (content[i] == '\n') { endLine++; endColumn = 0; }
-      else endColumn++;
+      if (content[i] == '\n')
+      {
+        endLine++;
+        endColumn = 0;
+      }
+      else
+        endColumn++;
     }
 
     return Location.Create(
@@ -356,13 +394,15 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
       if (m.Groups[1].Success)
       {
         var s = m.Groups[1].Value;
-        if (!string.IsNullOrWhiteSpace(s)) result.Add(s);
+        if (!string.IsNullOrWhiteSpace(s))
+          result.Add(s);
       }
       else if (m.Groups[2].Success)
       {
         var s = m.Groups[2].Value;
         // Skip None and reserved-ish words.
-        if (s == "None" || s == "True" || s == "False") continue;
+        if (s == "None" || s == "True" || s == "False")
+          continue;
         // Take the rightmost segment so `Module.Schema` resolves to `Schema`.
         var dotIdx = s.LastIndexOf('.');
         result.Add(dotIdx < 0 ? s : s.Substring(dotIdx + 1));
@@ -383,8 +423,10 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
       if (part == "Flows" || capturing)
       {
         capturing = true;
-        if (part.EndsWith(".py")) relevant.Add(part.Substring(0, part.Length - 3));
-        else if (!string.IsNullOrEmpty(part)) relevant.Add(part);
+        if (part.EndsWith(".py"))
+          relevant.Add(part.Substring(0, part.Length - 3));
+        else if (!string.IsNullOrEmpty(part))
+          relevant.Add(part);
       }
     }
     return string.Join(".", relevant);
@@ -403,8 +445,11 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
   private static Dictionary<string, INamedTypeSymbol> BuildSchemaIndex(Compilation compilation)
   {
     var index = new Dictionary<string, INamedTypeSymbol>(StringComparer.Ordinal);
-    var attrType = compilation.GetTypeByMetadataName("Flowthru.Data.Schema.FlowthruSchemaAttribute");
-    if (attrType is null) return index;
+    var attrType = compilation.GetTypeByMetadataName(
+      "Flowthru.Data.Schema.FlowthruSchemaAttribute"
+    );
+    if (attrType is null)
+      return index;
 
     foreach (var type in EnumerateAllTypes(compilation.GlobalNamespace))
     {
@@ -426,12 +471,14 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
     {
       if (member is INamespaceSymbol ns)
       {
-        foreach (var inner in EnumerateAllTypes(ns)) yield return inner;
+        foreach (var inner in EnumerateAllTypes(ns))
+          yield return inner;
       }
       else if (member is INamedTypeSymbol nt)
       {
         yield return nt;
-        foreach (var nested in nt.GetTypeMembers()) yield return nested;
+        foreach (var nested in nt.GetTypeMembers())
+          yield return nested;
       }
     }
   }
@@ -446,10 +493,14 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
   /// construction time to decide whether to auto-derive a CodeVersion.
   /// Skipped entirely when no step opted in.
   /// </summary>
-  private static void EmitCacheRegistration(StringBuilder sb, System.Collections.Immutable.ImmutableArray<PythonStepInfo> steps)
+  private static void EmitCacheRegistration(
+    StringBuilder sb,
+    System.Collections.Immutable.ImmutableArray<PythonStepInfo> steps
+  )
   {
     var cacheable = steps.Where(s => s.Cacheable).ToList();
-    if (cacheable.Count == 0) return;
+    if (cacheable.Count == 0)
+      return;
 
     sb.AppendLine();
     sb.AppendLine(
@@ -503,7 +554,14 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
   /// </remarks>
   private static List<string> ComposeLockfileCandidates(string pyFilePath)
   {
-    var names = new[] { "uv.lock", "poetry.lock", "requirements.txt", "Pipfile.lock", "pyproject.toml" };
+    var names = new[]
+    {
+      "uv.lock",
+      "poetry.lock",
+      "requirements.txt",
+      "Pipfile.lock",
+      "pyproject.toml",
+    };
     var paths = new List<string>();
     var dir = Path.GetDirectoryName(pyFilePath);
     // Cap traversal at 10 levels — generous for any realistic repo and
@@ -516,7 +574,8 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
         paths.Add(Path.Combine(dir!, name));
       }
       var parent = Path.GetDirectoryName(dir);
-      if (parent == dir || string.IsNullOrEmpty(parent)) break;
+      if (parent == dir || string.IsNullOrEmpty(parent))
+        break;
       dir = parent;
     }
     return paths;
@@ -544,7 +603,12 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
     foreach (var schemaName in step.Inputs)
     {
       var typeRef = ResolveSchemaReference(
-        ctx, schemaName, schemaIndex, step.DecoratorLocation, ref anyMissing);
+        ctx,
+        schemaName,
+        schemaIndex,
+        step.DecoratorLocation,
+        ref anyMissing
+      );
       inputTypes.Add(typeRef);
       ReportUnmarshallableProperties(ctx, schemaName, step.FunctionName, schemaIndex);
     }
@@ -552,11 +616,17 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
     foreach (var schemaName in step.Outputs)
     {
       var typeRef = ResolveSchemaReference(
-        ctx, schemaName, schemaIndex, step.DecoratorLocation, ref anyMissing);
+        ctx,
+        schemaName,
+        schemaIndex,
+        step.DecoratorLocation,
+        ref anyMissing
+      );
       outputTypes.Add(typeRef);
       ReportUnmarshallableProperties(ctx, schemaName, step.FunctionName, schemaIndex);
     }
-    if (anyMissing) return; // Diagnostics already emitted; skip generation.
+    if (anyMissing)
+      return; // Diagnostics already emitted; skip generation.
 
     var inputTuple = JoinAsTupleOrSingle(inputTypes);
     var outputTuple = JoinAsTupleOrSingle(outputTypes);
@@ -564,33 +634,39 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
 
     sb.AppendLine(
       $$"""
-        /// <summary>
-        /// Compile-time factory for the Python step <c>{{step.ModulePath}}.{{step.FunctionName}}</c>.
-        /// Schemas resolved at build time against [FlowthruSchema] types in this compilation.
-        /// </summary>
-        public static global::Flowthru.Step.Python.PythonStep<{{inputTuple}}, {{outputTuple}}> {{methodName}}(
-          string label,
-          global::Flowthru.Step.Python.IPythonExecutor executor,
-          {{EmitInputItemParameters(inputTypes)}},
-          {{EmitOutputItemParameters(outputTypes)}},
-          System.Collections.Generic.IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency>? services = null,
-          string? codeVersion = null
-        )
-        {
-          return new global::Flowthru.Step.Python.PythonStep<{{inputTuple}}, {{outputTuple}}>(
-            label: label,
-            moduleName: "{{step.ModulePath}}",
-            functionName: "{{step.FunctionName}}",
-            transform: tin => executor.Invoke<{{inputTuple}}, {{outputTuple}}>("{{step.ModulePath}}", "{{step.FunctionName}}", tin),
-            inputs: new global::Flowthru.Data.Catalog.IItem[] { {{string.Join(", ", Enumerable.Range(1, inputTypes.Count).Select(i => $"input{i}"))}} },
-            outputs: new global::Flowthru.Data.Catalog.IItem[] { {{string.Join(", ", Enumerable.Range(1, outputTypes.Count).Select(i => $"output{i}"))}} },
-            loadInputs: () => {{LoadInputsExpr(inputTypes.Count)}},
-            saveOutputs: {{SaveOutputsExpr(outputTypes.Count)}},
-            serviceDependencies: services,
-            codeVersion: codeVersion
-          );
-        }
-        """
+      /// <summary>
+      /// Compile-time factory for the Python step <c>{{step.ModulePath}}.{{step.FunctionName}}</c>.
+      /// Schemas resolved at build time against [FlowthruSchema] types in this compilation.
+      /// </summary>
+      public static global::Flowthru.Step.Python.PythonStep<{{inputTuple}}, {{outputTuple}}> {{methodName}}(
+        string label,
+        global::Flowthru.Step.Python.IPythonExecutor executor,
+        {{EmitInputItemParameters(inputTypes)}},
+        {{EmitOutputItemParameters(outputTypes)}},
+        System.Collections.Generic.IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency>? services = null,
+        string? codeVersion = null
+      )
+      {
+        return new global::Flowthru.Step.Python.PythonStep<{{inputTuple}}, {{outputTuple}}>(
+          label: label,
+          moduleName: "{{step.ModulePath}}",
+          functionName: "{{step.FunctionName}}",
+          transform: tin => executor.Invoke<{{inputTuple}}, {{outputTuple}}>("{{step.ModulePath}}", "{{step.FunctionName}}", tin),
+          inputs: new global::Flowthru.Data.Catalog.IItem[] { {{string.Join(
+        ", ",
+        Enumerable.Range(1, inputTypes.Count).Select(i => $"input{i}")
+      )}} },
+          outputs: new global::Flowthru.Data.Catalog.IItem[] { {{string.Join(
+        ", ",
+        Enumerable.Range(1, outputTypes.Count).Select(i => $"output{i}")
+      )}} },
+          loadInputs: () => {{LoadInputsExpr(inputTypes.Count)}},
+          saveOutputs: {{SaveOutputsExpr(outputTypes.Count)}},
+          serviceDependencies: services,
+          codeVersion: codeVersion
+        );
+      }
+      """
     );
     sb.AppendLine();
   }
@@ -604,12 +680,18 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
   )
   {
     // Wire-format primitives the user can write directly; map to canonical C# types.
-    if (schemaName == "bytes") return "byte[]";
-    if (schemaName == "str") return "string";
-    if (schemaName == "int") return "int";
-    if (schemaName == "float") return "double";
-    if (schemaName == "bool") return "bool";
-    if (schemaName == "object") return "object";
+    if (schemaName == "bytes")
+      return "byte[]";
+    if (schemaName == "str")
+      return "string";
+    if (schemaName == "int")
+      return "int";
+    if (schemaName == "float")
+      return "double";
+    if (schemaName == "bool")
+      return "bool";
+    if (schemaName == "object")
+      return "object";
 
     if (!schemaIndex.TryGetValue(schemaName, out var symbol))
     {
@@ -627,37 +709,49 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
 
   private static string JoinAsTupleOrSingle(List<string> types)
   {
-    if (types.Count == 0) return "object";
-    if (types.Count == 1) return types[0];
+    if (types.Count == 0)
+      return "object";
+    if (types.Count == 1)
+      return types[0];
     return $"({string.Join(", ", types)})";
   }
 
   private static string EmitInputItemParameters(List<string> inputTypes) =>
-    string.Join(", ", inputTypes.Select((t, i) => $"global::Flowthru.Data.Catalog.IItem<{t}> input{i + 1}"));
+    string.Join(
+      ", ",
+      inputTypes.Select((t, i) => $"global::Flowthru.Data.Catalog.IItem<{t}> input{i + 1}")
+    );
 
   private static string EmitOutputItemParameters(List<string> outputTypes) =>
-    string.Join(", ", outputTypes.Select((t, i) => $"global::Flowthru.Data.Catalog.IItem<{t}> output{i + 1}"));
+    string.Join(
+      ", ",
+      outputTypes.Select((t, i) => $"global::Flowthru.Data.Catalog.IItem<{t}> output{i + 1}")
+    );
 
   private static string LoadInputsExpr(int n)
   {
-    if (n == 1) return "input1.Load()";
+    if (n == 1)
+      return "input1.Load()";
     var letters = Enumerable.Range(1, n).Select(i => $"v{i}").ToArray();
     var sb = new StringBuilder();
-    for (int i = 1; i <= n; i++) sb.Append($"from {letters[i - 1]} in input{i}.Load() ");
+    for (int i = 1; i <= n; i++)
+      sb.Append($"from {letters[i - 1]} in input{i}.Load() ");
     sb.Append($"select ({string.Join(", ", letters)})");
     return sb.ToString();
   }
 
   private static string SaveOutputsExpr(int n)
   {
-    if (n == 1) return "out_ => output1.Save(out_)";
+    if (n == 1)
+      return "out_ => output1.Save(out_)";
     var letters = Enumerable.Range(1, n).Select(i => $"o{i}").ToArray();
     var dummies = Enumerable.Range(1, n).Select(i => $"_x{i}").ToArray();
     var sb = new StringBuilder();
     sb.Append("out_ => { var (");
     sb.Append(string.Join(", ", letters));
     sb.Append(") = out_; return ");
-    for (int i = 1; i <= n; i++) sb.Append($"from {dummies[i - 1]} in output{i}.Save({letters[i - 1]}) ");
+    for (int i = 1; i <= n; i++)
+      sb.Append($"from {dummies[i - 1]} in output{i}.Save({letters[i - 1]}) ");
     sb.Append("select global::Flowthru.Prelude.FlowUnit.Default; }");
     return sb.ToString();
   }
@@ -679,16 +773,22 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
   {
     // Wire-format primitives don't resolve to a [FlowthruSchema] symbol;
     // their property surface isn't ours to validate.
-    if (!schemaIndex.TryGetValue(schemaName, out var symbol)) return;
+    if (!schemaIndex.TryGetValue(schemaName, out var symbol))
+      return;
 
     foreach (var member in symbol.GetMembers())
     {
-      if (member is not IPropertySymbol property) continue;
-      if (property.IsIndexer) continue;
-      if (property.DeclaredAccessibility != Accessibility.Public) continue;
-      if (property.IsStatic) continue;
+      if (member is not IPropertySymbol property)
+        continue;
+      if (property.IsIndexer)
+        continue;
+      if (property.DeclaredAccessibility != Accessibility.Public)
+        continue;
+      if (property.IsStatic)
+        continue;
 
-      if (IsMarshallable(property.Type)) continue;
+      if (IsMarshallable(property.Type))
+        continue;
 
       var location = property.Locations.Length > 0 ? property.Locations[0] : Location.None;
       ctx.ReportDiagnostic(
@@ -716,15 +816,19 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
   /// </summary>
   private static bool IsMarshallable(ITypeSymbol type)
   {
-    if (type is INamedTypeSymbol named
-        && named.ConstructedFrom?.SpecialType == SpecialType.System_Nullable_T)
+    if (
+      type is INamedTypeSymbol named
+      && named.ConstructedFrom?.SpecialType == SpecialType.System_Nullable_T
+    )
     {
       return IsMarshallable(named.TypeArguments[0]);
     }
 
-    if (type.TypeKind == TypeKind.Enum) return true;
+    if (type.TypeKind == TypeKind.Enum)
+      return true;
 
-    if (_marshallableLeafNames.Contains(CanonicalLeafName(type))) return true;
+    if (_marshallableLeafNames.Contains(CanonicalLeafName(type)))
+      return true;
 
     if (type is IArrayTypeSymbol arr && arr.Rank == 1)
     {
@@ -756,17 +860,25 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
   {
     switch (type.SpecialType)
     {
-      case SpecialType.System_Int32: return "System.Int32";
-      case SpecialType.System_Int64: return "System.Int64";
-      case SpecialType.System_Single: return "System.Single";
-      case SpecialType.System_Double: return "System.Double";
-      case SpecialType.System_Boolean: return "System.Boolean";
-      case SpecialType.System_String: return "System.String";
+      case SpecialType.System_Int32:
+        return "System.Int32";
+      case SpecialType.System_Int64:
+        return "System.Int64";
+      case SpecialType.System_Single:
+        return "System.Single";
+      case SpecialType.System_Double:
+        return "System.Double";
+      case SpecialType.System_Boolean:
+        return "System.Boolean";
+      case SpecialType.System_String:
+        return "System.String";
     }
 
-    if (type is IArrayTypeSymbol arr
-        && arr.Rank == 1
-        && arr.ElementType.SpecialType == SpecialType.System_Byte)
+    if (
+      type is IArrayTypeSymbol arr
+      && arr.Rank == 1
+      && arr.ElementType.SpecialType == SpecialType.System_Byte
+    )
     {
       return "System.Byte[]";
     }
@@ -790,7 +902,9 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
 
     foreach (var iface in type.AllInterfaces)
     {
-      if (iface.ConstructedFrom?.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)
+      if (
+        iface.ConstructedFrom?.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T
+      )
       {
         return iface.TypeArguments[0];
       }
@@ -802,7 +916,10 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
   private static string ToPascalCase(string snakeCase)
   {
     var parts = snakeCase.Split('_');
-    return string.Join("", parts.Select(p => p.Length == 0 ? p : char.ToUpperInvariant(p[0]) + p.Substring(1)));
+    return string.Join(
+      "",
+      parts.Select(p => p.Length == 0 ? p : char.ToUpperInvariant(p[0]) + p.Substring(1))
+    );
   }
 
   // ── FTPY2009: AddPythonStep<TIn, TOut>(...) call-site analysis ─────────
@@ -823,24 +940,29 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
     // factory symbol, nothing to do (e.g. analyzer running in a project
     // that pulled in the source-gen but not the runtime).
     var factoryType = compilation.GetTypeByMetadataName("Flowthru.Flow.PythonStepFactory");
-    if (factoryType is null) return;
+    if (factoryType is null)
+      return;
 
     foreach (var invocation in invocations)
     {
       var model = compilation.GetSemanticModel(invocation.SyntaxTree);
       var symbolInfo = model.GetSymbolInfo(invocation);
-      var method = symbolInfo.Symbol as IMethodSymbol
+      var method =
+        symbolInfo.Symbol as IMethodSymbol
         ?? symbolInfo.CandidateSymbols.OfType<IMethodSymbol>().FirstOrDefault();
-      if (method is null) continue;
+      if (method is null)
+        continue;
 
       // For extension-method calls Roslyn reports the ReducedFrom symbol;
       // walk back to the original definition so we can match against the
       // factory's container.
       var owner = (method.ReducedFrom ?? method.OriginalDefinition).ContainingType;
-      if (!SymbolEqualityComparer.Default.Equals(owner, factoryType)) continue;
+      if (!SymbolEqualityComparer.Default.Equals(owner, factoryType))
+        continue;
 
       var typeArguments = method.TypeArguments;
-      if (typeArguments.IsDefaultOrEmpty) continue;
+      if (typeArguments.IsDefaultOrEmpty)
+        continue;
 
       var typeArgumentSyntaxNodes = GetTypeArgumentSyntax(invocation);
 
@@ -848,9 +970,10 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
       {
         var typeArg = typeArguments[i];
         var slotLabel = method.TypeParameters[i].Name;
-        var location = i < typeArgumentSyntaxNodes.Count
-          ? typeArgumentSyntaxNodes[i].GetLocation()
-          : invocation.GetLocation();
+        var location =
+          i < typeArgumentSyntaxNodes.Count
+            ? typeArgumentSyntaxNodes[i].GetLocation()
+            : invocation.GetLocation();
 
         ReportUnmarshallableSchemaProperties(ctx, typeArg, slotLabel, location);
       }
@@ -864,7 +987,9 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
   /// list when the type arguments were inferred (no
   /// <c>GenericNameSyntax</c> to read).
   /// </summary>
-  private static IReadOnlyList<TypeSyntax> GetTypeArgumentSyntax(InvocationExpressionSyntax invocation)
+  private static IReadOnlyList<TypeSyntax> GetTypeArgumentSyntax(
+    InvocationExpressionSyntax invocation
+  )
   {
     GenericNameSyntax? generic = invocation.Expression switch
     {
@@ -897,12 +1022,17 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
     {
       foreach (var member in schema.GetMembers())
       {
-        if (member is not IPropertySymbol property) continue;
-        if (property.IsIndexer) continue;
-        if (property.DeclaredAccessibility != Accessibility.Public) continue;
-        if (property.IsStatic) continue;
+        if (member is not IPropertySymbol property)
+          continue;
+        if (property.IsIndexer)
+          continue;
+        if (property.DeclaredAccessibility != Accessibility.Public)
+          continue;
+        if (property.IsStatic)
+          continue;
 
-        if (IsMarshallable(property.Type)) continue;
+        if (IsMarshallable(property.Type))
+          continue;
 
         ctx.ReportDiagnostic(
           Diagnostic.Create(
@@ -928,8 +1058,10 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
     HashSet<ISymbol> visited
   )
   {
-    if (type is null) yield break;
-    if (!visited.Add(type)) yield break;
+    if (type is null)
+      yield break;
+    if (!visited.Add(type))
+      yield break;
 
     if (type is INamedTypeSymbol named)
     {
@@ -948,9 +1080,11 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
         yield break;
       }
 
-      if (named.IsGenericType
-          && named.ConstructedFrom is { } ctor
-          && ctor.ToDisplayString() == "Flowthru.Data.Storage.DirectoryOf<T>")
+      if (
+        named.IsGenericType
+        && named.ConstructedFrom is { } ctor
+        && ctor.ToDisplayString() == "Flowthru.Data.Storage.DirectoryOf<T>"
+      )
       {
         foreach (var s in EnumerateFlowthruSchemaLeaves(named.TypeArguments[0], visited))
           yield return s;
@@ -984,7 +1118,8 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
     foreach (var attr in type.GetAttributes())
     {
       var attrClass = attr.AttributeClass;
-      if (attrClass is null) continue;
+      if (attrClass is null)
+        continue;
       if (attrClass.ToDisplayString() == "Flowthru.Data.Schema.FlowthruSchemaAttribute")
         return true;
     }
@@ -998,12 +1133,14 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
     public string ModulePath { get; }
     public List<string> Inputs { get; }
     public List<string> Outputs { get; }
+
     /// <summary>
     /// True when the <c>@step(...)</c> decorator declares
     /// <c>cacheable=True</c>. Drives whether the generator emits a
     /// <c>PythonStepCacheRegistry.Register</c> entry for this step.
     /// </summary>
     public bool Cacheable { get; }
+
     /// <summary>
     /// Absolute path to the <c>.py</c> file containing this step.
     /// Captured at generation time and baked into the emitted

@@ -23,9 +23,9 @@ dotnet add package Flowthru.Extensions.Metadata.Mermaid
 
 <!-- flowthru:snippet:docs:register-metadata-mermaid:start -->
 ```csharp
-meta.AddMermaidMetadata(opt => opt
-  .WithOutputDirectory(metadataPath)
-  .WithShowFullDag(false));
+meta.AddMermaidMetadata(opt =>
+  opt.WithOutputDirectory(metadataPath).WithShowFullDag(false)
+);
 ```
 _(source: [`Spaceflights/Program.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Program.cs))_
 <!-- flowthru:snippet:docs:register-metadata-mermaid:end -->

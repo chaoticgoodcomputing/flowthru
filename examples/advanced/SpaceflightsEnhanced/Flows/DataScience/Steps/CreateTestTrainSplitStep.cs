@@ -39,57 +39,58 @@ public static class CreateTestTrainSplitStep
       IEnumerable<TargetValue> YTrain,
       IEnumerable<TargetValue> YTest
     )>
-  > Create() => async input =>
-  {
-    var (rawInput, config) = input;
-    var data = rawInput.ToList();
-
-    // Convert to feature rows and extract prices in a single pass
-    var featureRowsAndPrices = data.Select(row =>
-        (
-          Features: new FeatureRow
-          {
-            Engines = (float)row.Engines,
-            PassengerCapacity = (float)row.PassengerCapacity,
-            Crew = (float)row.Crew,
-            DCheckComplete = row.DCheckComplete,
-            IataApproved = row.IataApproved,
-            CompanyRating = (float)row.CompanyRating,
-            ReviewScoresRating = (float)row.ReviewScoresRating,
-            Price = (float)row.Price,
-          },
-          Price: row.Price
-        )
-      )
-      .ToList();
-
-    // Perform train/test split using Fisher-Yates shuffle
-    var random = new Random(config.RandomState);
-    var shuffled = featureRowsAndPrices.ToList();
-
-    // In-place Fisher-Yates shuffle
-    for (int i = shuffled.Count - 1; i > 0; i--)
+  > Create() =>
+    async input =>
     {
-      int j = random.Next(i + 1);
-      (shuffled[i], shuffled[j]) = (shuffled[j], shuffled[i]);
-    }
+      var (rawInput, config) = input;
+      var data = rawInput.ToList();
 
-    var testCount = (int)(shuffled.Count * config.TestSize);
-    var trainCount = shuffled.Count - testCount;
+      // Convert to feature rows and extract prices in a single pass
+      var featureRowsAndPrices = data.Select(row =>
+          (
+            Features: new FeatureRow
+            {
+              Engines = (float)row.Engines,
+              PassengerCapacity = (float)row.PassengerCapacity,
+              Crew = (float)row.Crew,
+              DCheckComplete = row.DCheckComplete,
+              IataApproved = row.IataApproved,
+              CompanyRating = (float)row.CompanyRating,
+              ReviewScoresRating = (float)row.ReviewScoresRating,
+              Price = (float)row.Price,
+            },
+            Price: row.Price
+          )
+        )
+        .ToList();
 
-    var trainData = shuffled.Take(trainCount).ToList();
-    var testData = shuffled.Skip(trainCount).ToList();
+      // Perform train/test split using Fisher-Yates shuffle
+      var random = new Random(config.RandomState);
+      var shuffled = featureRowsAndPrices.ToList();
 
-    // Create multi-output result as tuple (not wrapped in IEnumerable)
-    var result = (
-      XTrain: (IEnumerable<FeatureRow>)trainData.Select(x => x.Features).ToList(),
-      XTest: (IEnumerable<FeatureRow>)testData.Select(x => x.Features).ToList(),
-      YTrain: (IEnumerable<TargetValue>)
-        trainData.Select(x => new TargetValue { Price = x.Price }).ToList(),
-      YTest: (IEnumerable<TargetValue>)
-        testData.Select(x => new TargetValue { Price = x.Price }).ToList()
-    );
+      // In-place Fisher-Yates shuffle
+      for (int i = shuffled.Count - 1; i > 0; i--)
+      {
+        int j = random.Next(i + 1);
+        (shuffled[i], shuffled[j]) = (shuffled[j], shuffled[i]);
+      }
 
-    return await Task.FromResult(result);
-  };
+      var testCount = (int)(shuffled.Count * config.TestSize);
+      var trainCount = shuffled.Count - testCount;
+
+      var trainData = shuffled.Take(trainCount).ToList();
+      var testData = shuffled.Skip(trainCount).ToList();
+
+      // Create multi-output result as tuple (not wrapped in IEnumerable)
+      var result = (
+        XTrain: (IEnumerable<FeatureRow>)trainData.Select(x => x.Features).ToList(),
+        XTest: (IEnumerable<FeatureRow>)testData.Select(x => x.Features).ToList(),
+        YTrain: (IEnumerable<TargetValue>)
+          trainData.Select(x => new TargetValue { Price = x.Price }).ToList(),
+        YTest: (IEnumerable<TargetValue>)
+          testData.Select(x => new TargetValue { Price = x.Price }).ToList()
+      );
+
+      return await Task.FromResult(result);
+    };
 }

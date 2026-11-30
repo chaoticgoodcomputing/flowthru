@@ -38,8 +38,7 @@ namespace Flowthru.Extensions.Csv.Tests;
 /// and emitting the diff before deferring to CsvHelper's row-iteration.
 /// </para>
 /// </remarks>
-public sealed class CsvProbeSampleLaws
-  : IProbeSampleLaws<IEnumerable<ProbeSampleKitRow>>
+public sealed class CsvProbeSampleLaws : IProbeSampleLaws<IEnumerable<ProbeSampleKitRow>>
 {
   /// <inheritdoc/>
   protected override bool EnforcesPartialMatchOnProbeSample => false;
@@ -69,7 +68,9 @@ public sealed class CsvProbeSampleLaws
   }
 
   /// <inheritdoc/>
-  protected override IStorageAdapter<IEnumerable<ProbeSampleKitRow>> CreateAdapter(string filePath) =>
+  protected override IStorageAdapter<IEnumerable<ProbeSampleKitRow>> CreateAdapter(
+    string filePath
+  ) =>
     new ComposedStorageAdapter<IEnumerable<ProbeSampleKitRow>, ProbeSampleKitRow>(
       new FileStorageMedium(filePath),
       new CsvFormatSerializer<ProbeSampleKitRow>(),

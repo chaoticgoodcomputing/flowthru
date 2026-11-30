@@ -35,25 +35,36 @@ namespace Flowthru.Core.SourceGenerators.Security;
 public sealed class RevealInSensitivePositionAnalyzer : DiagnosticAnalyzer
 {
   /// <summary>FT5003 diagnostic descriptor.</summary>
-  public static readonly DiagnosticDescriptor Ft5003 = new(
-    id: "FT5003",
-    title: "SecretText.Reveal() in a disclosure-prone position",
-    messageFormat:
-      "SecretText.Reveal() is used in a {0} position — a revealed credential must not be "
+  public static readonly DiagnosticDescriptor Ft5003 =
+    new(
+      id: "FT5003",
+      title: "SecretText.Reveal() in a disclosure-prone position",
+      messageFormat: "SecretText.Reveal() is used in a {0} position — a revealed credential must not be "
         + "interpolated, logged, or formatted in place. Pass the value only to the boundary "
         + "that consumes it, and scrub that reveal site's own failures.",
-    category: "Flowthru.Security",
-    defaultSeverity: DiagnosticSeverity.Warning,
-    isEnabledByDefault: true,
-    description:
-      "SecretText holds a credential's plaintext, reachable only through Reveal(). "
+      category: "Flowthru.Security",
+      defaultSeverity: DiagnosticSeverity.Warning,
+      isEnabledByDefault: true,
+      description: "SecretText holds a credential's plaintext, reachable only through Reveal(). "
         + "Interpolating or logging that result would defeat the containment. This is a "
         + "syntactic position check ([ADR-0010](/src/core/docs/adr/0010-typed-access-handoff-and-secret-containment.md)), not full taint tracking."
-  );
+    );
 
   private static readonly ImmutableHashSet<string> LoggingSinkNames = ImmutableHashSet.Create(
-    "Log", "LogInformation", "LogWarning", "LogError", "LogDebug", "LogTrace", "LogCritical",
-    "WriteLine", "Write", "Format", "TraceInformation", "TraceError", "TraceWarning", "Print"
+    "Log",
+    "LogInformation",
+    "LogWarning",
+    "LogError",
+    "LogDebug",
+    "LogTrace",
+    "LogCritical",
+    "WriteLine",
+    "Write",
+    "Format",
+    "TraceInformation",
+    "TraceError",
+    "TraceWarning",
+    "Print"
   );
 
   /// <inheritdoc/>
@@ -73,19 +84,26 @@ public sealed class RevealInSensitivePositionAnalyzer : DiagnosticAnalyzer
     var invocation = (InvocationExpressionSyntax)context.Node;
 
     // Must be a `<receiver>.Reveal()` with no arguments.
-    if (invocation.Expression is not MemberAccessExpressionSyntax memberAccess) return;
-    if (memberAccess.Name.Identifier.ValueText != "Reveal") return;
-    if (invocation.ArgumentList.Arguments.Count != 0) return;
+    if (invocation.Expression is not MemberAccessExpressionSyntax memberAccess)
+      return;
+    if (memberAccess.Name.Identifier.ValueText != "Reveal")
+      return;
+    if (invocation.ArgumentList.Arguments.Count != 0)
+      return;
 
     // The receiver must be Flowthru.Data.Storage.SecretText.
-    if (context.SemanticModel.GetSymbolInfo(invocation).Symbol is not IMethodSymbol method) return;
+    if (context.SemanticModel.GetSymbolInfo(invocation).Symbol is not IMethodSymbol method)
+      return;
     var containing = method.ContainingType;
-    if (containing is null || containing.Name != "SecretText") return;
+    if (containing is null || containing.Name != "SecretText")
+      return;
     var ns = containing.ContainingNamespace?.ToDisplayString() ?? string.Empty;
-    if (ns != "Flowthru.Data.Storage") return;
+    if (ns != "Flowthru.Data.Storage")
+      return;
 
     var position = ClassifyPosition(invocation);
-    if (position is null) return;
+    if (position is null)
+      return;
 
     context.ReportDiagnostic(Diagnostic.Create(Ft5003, invocation.GetLocation(), position));
   }
@@ -115,9 +133,9 @@ public sealed class RevealInSensitivePositionAnalyzer : DiagnosticAnalyzer
 
         // A direct argument to a logging / console / format invocation.
         case ArgumentSyntax arg
-            when arg.Parent is ArgumentListSyntax argList
-              && argList.Parent is InvocationExpressionSyntax outer
-              && NamesLoggingSink(outer):
+          when arg.Parent is ArgumentListSyntax argList
+            && argList.Parent is InvocationExpressionSyntax outer
+            && NamesLoggingSink(outer):
           return "logging-argument";
       }
     }

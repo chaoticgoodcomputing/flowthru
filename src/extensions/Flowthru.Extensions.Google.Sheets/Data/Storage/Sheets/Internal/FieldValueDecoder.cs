@@ -54,25 +54,27 @@ internal static class FieldValueDecoder
 
   // Lower a field to its native CLR payload (double / bool / string), losing the
   // FieldKind tag — from here the binding's declared type drives interpretation.
-  private static object? Unwrap(FieldValue field) => field.Kind switch
-  {
-    FieldKind.Number => field.NumberValue,
-    FieldKind.Bool => field.BoolValue,
-    FieldKind.Text => field.TextValue,
-    // Temporal is a write-side kind; if one ever arrives on read, honour it.
-    FieldKind.Temporal => field.TemporalValue,
-    _ => null,
-  };
+  private static object? Unwrap(FieldValue field) =>
+    field.Kind switch
+    {
+      FieldKind.Number => field.NumberValue,
+      FieldKind.Bool => field.BoolValue,
+      FieldKind.Text => field.TextValue,
+      // Temporal is a write-side kind; if one ever arrives on read, honour it.
+      FieldKind.Temporal => field.TemporalValue,
+      _ => null,
+    };
 
-  private static object Convert(object raw, PropertyBinding binding) => binding.Kind switch
-  {
-    PropertyKind.Enum => DecodeEnum(raw, binding),
-    PropertyKind.IScalar => binding.IScalar!.WrappingConstructor.Invoke(
-      new[] { System.Convert.ChangeType(raw, binding.IScalar.BackingType) }
-    ),
-    // Primitive covers CLR primitives, byte[], and BCL scalar structs.
-    _ => ConvertPrimitive(raw, binding.EffectiveType),
-  };
+  private static object Convert(object raw, PropertyBinding binding) =>
+    binding.Kind switch
+    {
+      PropertyKind.Enum => DecodeEnum(raw, binding),
+      PropertyKind.IScalar => binding.IScalar!.WrappingConstructor.Invoke(
+        new[] { System.Convert.ChangeType(raw, binding.IScalar.BackingType) }
+      ),
+      // Primitive covers CLR primitives, byte[], and BCL scalar structs.
+      _ => ConvertPrimitive(raw, binding.EffectiveType),
+    };
 
   private static object ConvertPrimitive(object raw, Type targetType)
   {
@@ -96,10 +98,12 @@ internal static class FieldValueDecoder
 
   private static object DecodeEnum(object raw, PropertyBinding binding)
   {
-    var serialized = raw.ToString()
+    var serialized =
+      raw.ToString()
       ?? throw new SchemaMismatchException(
         $"Null value for enum field '{binding.FieldName}' "
-        + $"(type '{binding.EffectiveType.Name}').");
+          + $"(type '{binding.EffectiveType.Name}')."
+      );
 
     if (binding.Enum!.Reverse.TryGetValue(serialized, out var enumValue))
     {
@@ -108,14 +112,13 @@ internal static class FieldValueDecoder
 
     throw new SchemaMismatchException(
       $"'{serialized}' is not a valid serialized value for enum "
-      + $"'{binding.EffectiveType.Name}' (field '{binding.FieldName}'). "
-      + $"Valid values: {string.Join(", ", binding.Enum.Reverse.Keys.Select(k => $"'{k}'"))}.");
+        + $"'{binding.EffectiveType.Name}' (field '{binding.FieldName}'). "
+        + $"Valid values: {string.Join(", ", binding.Enum.Reverse.Keys.Select(k => $"'{k}'"))}."
+    );
   }
 
   private static bool IsTemporalTarget(Type type) =>
-    type == typeof(DateTime)
-    || type == typeof(DateOnly)
-    || type == typeof(TimeOnly);
+    type == typeof(DateTime) || type == typeof(DateOnly) || type == typeof(TimeOnly);
 
   private static object CoerceTemporal(DateTime dateTime, Type targetType)
   {

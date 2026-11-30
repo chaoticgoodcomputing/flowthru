@@ -39,12 +39,13 @@ namespace Flowthru.Data.Storage.Sheets.Local;
 /// </remarks>
 public sealed class LocalSheetsStore
 {
-  private static readonly JsonSerializerOptions JsonOptions = new()
-  {
-    WriteIndented = true,
-    // Deterministic enum rendering (Kind/Type as names, not ints).
-    Converters = { new JsonStringEnumConverter() },
-  };
+  private static readonly JsonSerializerOptions JsonOptions =
+    new()
+    {
+      WriteIndented = true,
+      // Deterministic enum rendering (Kind/Type as names, not ints).
+      Converters = { new JsonStringEnumConverter() },
+    };
 
   private readonly LocalSheetsData _data;
 
@@ -54,16 +55,13 @@ public sealed class LocalSheetsStore
 
   /// <summary>Build a store over a fresh, empty data set.</summary>
   public LocalSheetsStore()
-    : this(new LocalSheetsData())
-  {
-  }
+    : this(new LocalSheetsData()) { }
 
   private LocalSheetsStore(LocalSheetsData data)
   {
     _data = data ?? throw new ArgumentNullException(nameof(data));
-    _nextSheetId = _data.Spreadsheets.Count == 0
-      ? 0
-      : _data.Spreadsheets.Values.Max(s => s.SheetId) + 1;
+    _nextSheetId =
+      _data.Spreadsheets.Count == 0 ? 0 : _data.Spreadsheets.Values.Max(s => s.SheetId) + 1;
   }
 
   // ── JSON de/serialize ─────────────────────────────────────────────────────
@@ -79,7 +77,8 @@ public sealed class LocalSheetsStore
   /// </summary>
   public static LocalSheetsStore FromJson(string json)
   {
-    var data = JsonSerializer.Deserialize<LocalSheetsData>(json, JsonOptions)
+    var data =
+      JsonSerializer.Deserialize<LocalSheetsData>(json, JsonOptions)
       ?? throw new ArgumentException("JSON deserialized to a null store.", nameof(json));
     return new LocalSheetsStore(data);
   }
@@ -112,14 +111,16 @@ public sealed class LocalSheetsStore
     string spreadsheetId,
     string tableName,
     TableSchema schema,
-    IEnumerable<IReadOnlyList<FieldValue>>? rows = null)
+    IEnumerable<IReadOnlyList<FieldValue>>? rows = null
+  )
   {
     ArgumentNullException.ThrowIfNull(schema);
     var spreadsheet = GetOrCreateSpreadsheet(spreadsheetId);
     if (spreadsheet.Tables.ContainsKey(tableName))
     {
       throw new InvalidOperationException(
-        $"Table '{tableName}' already exists in spreadsheet '{spreadsheetId}'.");
+        $"Table '{tableName}' already exists in spreadsheet '{spreadsheetId}'."
+      );
     }
 
     spreadsheet.Tables[tableName] = new LocalSheetsTable
@@ -168,8 +169,8 @@ public sealed class LocalSheetsStore
     var stored = RequireTable(spreadsheetId, table.Name);
 
     var columns = table.Schema.Columns;
-    var rows = stored.Rows
-      .Select(r => (IReadOnlyList<FieldValue>)NormalizeRow(r, columns))
+    var rows = stored
+      .Rows.Select(r => (IReadOnlyList<FieldValue>)NormalizeRow(r, columns))
       .ToList();
     return new TableData(table.Schema, rows);
   }
@@ -208,7 +209,8 @@ public sealed class LocalSheetsStore
     {
       // Mirror the real API's unique-name rule: creating a duplicate is an error.
       throw new InvalidOperationException(
-        $"Table '{tableName}' already exists in spreadsheet '{spreadsheetId}'.");
+        $"Table '{tableName}' already exists in spreadsheet '{spreadsheetId}'."
+      );
     }
 
     var table = new LocalSheetsTable
@@ -228,7 +230,9 @@ public sealed class LocalSheetsStore
   // was seeded as Temporal (convert via ToSerial) or already as a Number/serial
   // (passed through). Non-temporal columns are copied verbatim.
   private static List<FieldValue> NormalizeRow(
-    IReadOnlyList<FieldValue> row, IReadOnlyList<TableColumn> columns)
+    IReadOnlyList<FieldValue> row,
+    IReadOnlyList<TableColumn> columns
+  )
   {
     var normalized = new List<FieldValue>(row.Count);
     for (var c = 0; c < row.Count; c++)
@@ -247,11 +251,12 @@ public sealed class LocalSheetsStore
   // A Temporal is converted to its serial; a Number is already a serial and
   // passes through; anything else (Empty, or a mis-typed cell) is left as-is so
   // the schema-driven decoder reports it the same way it would for live data.
-  private static FieldValue ToSerialNumber(FieldValue field) => field.Kind switch
-  {
-    FieldKind.Temporal => FieldValue.Number(SheetsTranslator.ToSerial(field.TemporalValue)),
-    _ => field,
-  };
+  private static FieldValue ToSerialNumber(FieldValue field) =>
+    field.Kind switch
+    {
+      FieldKind.Temporal => FieldValue.Number(SheetsTranslator.ToSerial(field.TemporalValue)),
+      _ => field,
+    };
 
   private LocalSheetsTable RequireTable(string spreadsheetId, string tableName)
   {
@@ -261,7 +266,8 @@ public sealed class LocalSheetsStore
     return spreadsheet.Tables.TryGetValue(tableName, out var table)
       ? table
       : throw new InvalidOperationException(
-        $"Table '{tableName}' does not exist in spreadsheet '{spreadsheetId}'.");
+        $"Table '{tableName}' does not exist in spreadsheet '{spreadsheetId}'."
+      );
   }
 
   // Look up a spreadsheet that must already be registered; an unknown id is a
@@ -278,7 +284,8 @@ public sealed class LocalSheetsStore
       spreadsheetId,
       SheetsSpreadsheetAccessFailure.NotFound,
       $"Spreadsheet '{spreadsheetId}' does not exist. Register it with "
-      + $"{nameof(RegisterSpreadsheet)} or {nameof(Seed)} before using it.");
+        + $"{nameof(RegisterSpreadsheet)} or {nameof(Seed)} before using it."
+    );
   }
 
   private LocalSheetsSpreadsheet GetOrCreateSpreadsheet(string spreadsheetId)
@@ -294,7 +301,10 @@ public sealed class LocalSheetsStore
   }
 
   private static ResolvedTable Resolve(
-    LocalSheetsSpreadsheet spreadsheet, string tableName, LocalSheetsTable table)
+    LocalSheetsSpreadsheet spreadsheet,
+    string tableName,
+    LocalSheetsTable table
+  )
   {
     var schema = table.ToSchema();
     // Synthetic range: header row at 0, data rows beneath, columns 0..width.
@@ -304,7 +314,8 @@ public sealed class LocalSheetsStore
       StartRowIndex: 0,
       EndRowIndex: 1 + table.Rows.Count,
       StartColumnIndex: 0,
-      EndColumnIndex: schema.ColumnCount);
+      EndColumnIndex: schema.ColumnCount
+    );
     return new ResolvedTable(tableName, schema, range);
   }
 }

@@ -46,7 +46,8 @@ public sealed class FakeHandler : HttpMessageHandler
     {
       Content = new StringContent(_defaultBody, Encoding.UTF8),
     };
-    if (_etag is not null) response.Headers.ETag = new EntityTagHeaderValue(_etag);
+    if (_etag is not null)
+      response.Headers.ETag = new EntityTagHeaderValue(_etag);
     return Task.FromResult(response);
   }
 }

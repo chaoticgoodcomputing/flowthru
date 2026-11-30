@@ -73,13 +73,19 @@ public sealed class S3GatewayLaws<TBackend>
     var ctx = Fresh();
     var key = ctx.Key("exists.bin");
 
-    Assert.That(await ctx.Gateway.ObjectExists(ctx.Bucket, key, default), Is.False,
-      "A key with no object should not exist.");
+    Assert.That(
+      await ctx.Gateway.ObjectExists(ctx.Bucket, key, default),
+      Is.False,
+      "A key with no object should not exist."
+    );
 
     await ctx.Gateway.PutObject(ctx.Bucket, key, new MemoryStream(Bytes("x")), default);
 
-    Assert.That(await ctx.Gateway.ObjectExists(ctx.Bucket, key, default), Is.True,
-      "After a PUT the object should exist.");
+    Assert.That(
+      await ctx.Gateway.ObjectExists(ctx.Bucket, key, default),
+      Is.True,
+      "After a PUT the object should exist."
+    );
   }
 
   // ── Overwrite ───────────────────────────────────────────────────────────────
@@ -93,8 +99,11 @@ public sealed class S3GatewayLaws<TBackend>
     await ctx.Gateway.PutObject(ctx.Bucket, key, new MemoryStream(Bytes("first")), default);
     await ctx.Gateway.PutObject(ctx.Bucket, key, new MemoryStream(Bytes("second")), default);
 
-    Assert.That(await ReadAll(ctx, key), Is.EqualTo(Bytes("second")),
-      "A second PUT to the same key should replace the object.");
+    Assert.That(
+      await ReadAll(ctx, key),
+      Is.EqualTo(Bytes("second")),
+      "A second PUT to the same key should replace the object."
+    );
   }
 
   // ── Delete ──────────────────────────────────────────────────────────────────
@@ -107,11 +116,17 @@ public sealed class S3GatewayLaws<TBackend>
     await ctx.Gateway.PutObject(ctx.Bucket, key, new MemoryStream(Bytes("bye")), default);
 
     await ctx.Gateway.DeleteObject(ctx.Bucket, key, default);
-    Assert.That(await ctx.Gateway.ObjectExists(ctx.Bucket, key, default), Is.False,
-      "After delete the object should be gone.");
+    Assert.That(
+      await ctx.Gateway.ObjectExists(ctx.Bucket, key, default),
+      Is.False,
+      "After delete the object should be gone."
+    );
 
-    Assert.That(async () => await ctx.Gateway.DeleteObject(ctx.Bucket, key, default),
-      Throws.Nothing, "Deleting an absent object should be a no-op, not a throw.");
+    Assert.That(
+      async () => await ctx.Gateway.DeleteObject(ctx.Bucket, key, default),
+      Throws.Nothing,
+      "Deleting an absent object should be a no-op, not a throw."
+    );
   }
 
   // ── Not-found read ──────────────────────────────────────────────────────────
@@ -123,7 +138,8 @@ public sealed class S3GatewayLaws<TBackend>
     Assert.That(
       async () => await ctx.Gateway.GetObject(ctx.Bucket, ctx.Key("nope.bin"), default),
       Throws.Exception,
-      "Reading an absent object should throw (the medium lifts this into a FlowIO failure).");
+      "Reading an absent object should throw (the medium lifts this into a FlowIO failure)."
+    );
   }
 
   // ── ETag fingerprint source ───────────────────────────────────────────────────
@@ -134,8 +150,11 @@ public sealed class S3GatewayLaws<TBackend>
     var ctx = Fresh();
     var key = ctx.Key("etag.bin");
 
-    Assert.That(await ctx.Gateway.GetETag(ctx.Bucket, key, default), Is.Null,
-      "An absent object has no ETag.");
+    Assert.That(
+      await ctx.Gateway.GetETag(ctx.Bucket, key, default),
+      Is.Null,
+      "An absent object has no ETag."
+    );
 
     await ctx.Gateway.PutObject(ctx.Bucket, key, new MemoryStream(Bytes("alpha")), default);
     var first = await ctx.Gateway.GetETag(ctx.Bucket, key, default);
@@ -144,11 +163,19 @@ public sealed class S3GatewayLaws<TBackend>
     Assert.That(first, Is.Not.Null.And.Not.Empty, "A present object should have an ETag.");
     Assert.That(second, Is.EqualTo(first), "Repeat ETag reads without a change should be stable.");
 
-    await ctx.Gateway.PutObject(ctx.Bucket, key, new MemoryStream(Bytes("beta-different")), default);
+    await ctx.Gateway.PutObject(
+      ctx.Bucket,
+      key,
+      new MemoryStream(Bytes("beta-different")),
+      default
+    );
     var afterChange = await ctx.Gateway.GetETag(ctx.Bucket, key, default);
 
-    Assert.That(afterChange, Is.Not.EqualTo(first),
-      "Changing the object content should change the ETag.");
+    Assert.That(
+      afterChange,
+      Is.Not.EqualTo(first),
+      "Changing the object content should change the ETag."
+    );
   }
 
   // ── Helpers ─────────────────────────────────────────────────────────────────

@@ -87,7 +87,8 @@ public sealed class JsonFileSheetsGateway : ISheetsGateway, IFlowResourceProvide
     string spreadsheetId,
     string tableName,
     TableSchema schema,
-    IEnumerable<IReadOnlyList<FieldValue>>? rows = null)
+    IEnumerable<IReadOnlyList<FieldValue>>? rows = null
+  )
   {
     _store.Seed(spreadsheetId, tableName, schema, rows);
     Flush();
@@ -96,7 +97,11 @@ public sealed class JsonFileSheetsGateway : ISheetsGateway, IFlowResourceProvide
   // ── ISheetsGateway ──────────────────────────────────────────────────────────
 
   /// <inheritdoc/>
-  public Task<ResolvedTable?> ResolveTable(string spreadsheetId, string tableName, CancellationToken ct)
+  public Task<ResolvedTable?> ResolveTable(
+    string spreadsheetId,
+    string tableName,
+    CancellationToken ct
+  )
   {
     ct.ThrowIfCancellationRequested();
     return Task.FromResult(_store.ResolveTable(spreadsheetId, tableName));
@@ -110,7 +115,12 @@ public sealed class JsonFileSheetsGateway : ISheetsGateway, IFlowResourceProvide
   }
 
   /// <inheritdoc/>
-  public Task ReplaceRows(string spreadsheetId, ResolvedTable table, TableData rows, CancellationToken ct)
+  public Task ReplaceRows(
+    string spreadsheetId,
+    ResolvedTable table,
+    TableData rows,
+    CancellationToken ct
+  )
   {
     ct.ThrowIfCancellationRequested();
     _store.ReplaceRows(spreadsheetId, table, rows);
@@ -120,7 +130,11 @@ public sealed class JsonFileSheetsGateway : ISheetsGateway, IFlowResourceProvide
 
   /// <inheritdoc/>
   public Task<ResolvedTable> AddTable(
-    string spreadsheetId, string tableName, TableSchema schema, CancellationToken ct)
+    string spreadsheetId,
+    string tableName,
+    TableSchema schema,
+    CancellationToken ct
+  )
   {
     ct.ThrowIfCancellationRequested();
     var created = _store.AddTable(spreadsheetId, tableName, schema);

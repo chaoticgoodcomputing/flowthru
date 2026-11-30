@@ -56,10 +56,7 @@ public class EffResultTests
   public void Match_DispatchesToSuccessBranch()
   {
     EffResult<int> result = new EffResult<int>.Success(13);
-    var matched = result.Match(
-      onSuccess: v => $"got:{v}",
-      onFailure: e => $"err:{e.Message}"
-    );
+    var matched = result.Match(onSuccess: v => $"got:{v}", onFailure: e => $"err:{e.Message}");
     Assert.That(matched, Is.EqualTo("got:13"));
   }
 
@@ -69,10 +66,7 @@ public class EffResultTests
     EffResult<int> result = new EffResult<int>.Failure(
       new RuntimeError.InvariantViolated("check.A", "saw nothing")
     );
-    var matched = result.Match(
-      onSuccess: v => $"got:{v}",
-      onFailure: e => $"err:{e.Message}"
-    );
+    var matched = result.Match(onSuccess: v => $"got:{v}", onFailure: e => $"err:{e.Message}");
     Assert.That(matched, Does.StartWith("err:"));
     Assert.That(matched, Does.Contain("saw nothing"));
   }

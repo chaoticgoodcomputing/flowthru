@@ -26,7 +26,13 @@ public class FileStorageMediumByteLocationLaws : ISupportsByteLocationLaws
   {
     if (Directory.Exists(_tempDir))
     {
-      try { Directory.Delete(_tempDir, recursive: true); } catch { /* best effort */ }
+      try
+      {
+        Directory.Delete(_tempDir, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -64,7 +70,13 @@ public class ComposedStorageAdapterByteLocationLaws : ISupportsByteLocationLaws
   {
     if (Directory.Exists(_tempDir))
     {
-      try { Directory.Delete(_tempDir, recursive: true); } catch { /* best effort */ }
+      try
+      {
+        Directory.Delete(_tempDir, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -93,7 +105,8 @@ public class ComposedStorageAdapterByteLocationLaws : ISupportsByteLocationLaws
 
     public async IAsyncEnumerable<TRow> DeserializeRows(
       Stream stream,
-      [EnumeratorCancellation] CancellationToken cancellationToken = default)
+      [EnumeratorCancellation] CancellationToken cancellationToken = default
+    )
     {
       await Task.CompletedTask.ConfigureAwait(false);
       yield break;

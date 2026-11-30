@@ -34,12 +34,22 @@ public class ExcelItemFactoryExtensionsTests
   {
     if (SysIO.Directory.Exists(_root))
     {
-      try { SysIO.Directory.Delete(_root, recursive: true); }
-      catch { /* best effort */ }
+      try
+      {
+        SysIO.Directory.Delete(_root, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
-  private static void WriteXlsx(string path, string sheetName, string[] headers, IEnumerable<object?[]> rows)
+  private static void WriteXlsx(
+    string path,
+    string sheetName,
+    string[] headers,
+    IEnumerable<object?[]> rows
+  )
   {
     using var workbook = new XLWorkbook();
     var ws = workbook.Worksheets.Add(sheetName);
@@ -65,10 +75,15 @@ public class ExcelItemFactoryExtensionsTests
   public async Task EnumerableExcel_LoadsThroughComposedAdapter()
   {
     var path = SysIO.Path.Combine(_root, "products.xlsx");
-    WriteXlsx(path, "Products", ["Id", "Name", "Price"], [
-      [1, "Widget", 9.99],
-      [2, "Gadget", 19.99],
-    ]);
+    WriteXlsx(
+      path,
+      "Products",
+      ["Id", "Name", "Price"],
+      [
+        [1, "Widget", 9.99],
+        [2, "Gadget", 19.99],
+      ]
+    );
 
     var item = ItemFactory.Enumerable.Excel<ProductRow>("products", path, "Products");
 
@@ -93,12 +108,22 @@ public class ExcelItemFactoryExtensionsTests
     var path = SysIO.Path.Combine(_root, "products.xlsx");
     var item = ItemFactory.Enumerable.Excel<ProductRow>("products", path, "Sheet1");
 
-    var saveResult = await item.Save(new[]
-    {
-      new ProductRow { Id = 1, Name = "x", Price = 1.0 },
-    }).Run();
+    var saveResult = await item.Save(
+        new[]
+        {
+          new ProductRow
+          {
+            Id = 1,
+            Name = "x",
+            Price = 1.0,
+          },
+        }
+      )
+      .Run();
 
-    Assert.That(saveResult, Is.InstanceOf<EffResult<FlowUnit>.Failure>(),
+    Assert.That(
+      saveResult,
+      Is.InstanceOf<EffResult<FlowUnit>.Failure>(),
       "Excel format is structurally read-only — Save must fail fast at the "
         + "composed adapter's CanWrite gate, not silently succeed."
     );
@@ -108,14 +133,23 @@ public class ExcelItemFactoryExtensionsTests
   public async Task EnumerableExcel_SheetNotFound_SurfacesTypedSchemaMismatch()
   {
     var path = SysIO.Path.Combine(_root, "wrong-sheet.xlsx");
-    WriteXlsx(path, "DifferentSheet", ["Id", "Name", "Price"], [[1, "X", 1.0]]);
+    WriteXlsx(
+      path,
+      "DifferentSheet",
+      ["Id", "Name", "Price"],
+      [
+        [1, "X", 1.0],
+      ]
+    );
 
     var item = ItemFactory.Enumerable.Excel<ProductRow>("products", path, "Products");
     var loadResult = await item.Load().Run();
 
     Assert.That(loadResult, Is.InstanceOf<EffResult<IEnumerable<ProductRow>>.Failure>());
     var failure = (EffResult<IEnumerable<ProductRow>>.Failure)loadResult;
-    Assert.That(failure.Error, Is.InstanceOf<RuntimeError.SchemaMismatch>(),
+    Assert.That(
+      failure.Error,
+      Is.InstanceOf<RuntimeError.SchemaMismatch>(),
       "Missing sheet must surface as the typed RuntimeError.SchemaMismatch — "
         + "ExcelFormatSerializer throws SchemaMismatchException; the composed "
         + "adapter's MapError lifts it to the typed variant."
@@ -127,10 +161,22 @@ public class ExcelItemFactoryExtensionsTests
   [Test]
   public async Task DirectoryExcel_LoadsOneFilePerEntry()
   {
-    WriteXlsx(SysIO.Path.Combine(_root, "a.xlsx"), "Products", ["Id", "Name", "Price"],
-      [[1, "Alice", 1.5]]);
-    WriteXlsx(SysIO.Path.Combine(_root, "b.xlsx"), "Products", ["Id", "Name", "Price"],
-      [[2, "Bob", 2.5]]);
+    WriteXlsx(
+      SysIO.Path.Combine(_root, "a.xlsx"),
+      "Products",
+      ["Id", "Name", "Price"],
+      [
+        [1, "Alice", 1.5],
+      ]
+    );
+    WriteXlsx(
+      SysIO.Path.Combine(_root, "b.xlsx"),
+      "Products",
+      ["Id", "Name", "Price"],
+      [
+        [2, "Bob", 2.5],
+      ]
+    );
 
     var item = ItemFactory.Directory.Excel<ProductRow>("dir", _root, "Products");
     var loadResult = await item.Load().Run();

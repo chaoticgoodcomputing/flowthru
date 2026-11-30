@@ -63,7 +63,8 @@ namespace Flowthru.Data.Storage.Parquet;
 /// </para>
 /// </remarks>
 public sealed class ParquetFormatSerializer<TRow>
-  : IFormatSerializer<TRow>, IFormatStreamReader<TRow>
+  : IFormatSerializer<TRow>,
+    IFormatStreamReader<TRow>
   where TRow : notnull, IFlatSchema, IBinarySerializable
 {
   private readonly ParquetItemOptions<TRow>? _options;
@@ -78,7 +79,8 @@ public sealed class ParquetFormatSerializer<TRow>
   /// <inheritdoc/>
   public async IAsyncEnumerable<TRow> DeserializeRows(
     Stream stream,
-    [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    [EnumeratorCancellation] CancellationToken cancellationToken = default
+  )
   {
     if (stream is null)
     {
@@ -94,7 +96,9 @@ public sealed class ParquetFormatSerializer<TRow>
     // source passes through untouched. This does not contradict Traits.CanStream:
     // streaming describes incremental row-group *consumption*, not seekability of
     // the underlying byte source.
-    await using var spill = await SeekableSpill.CreateAsync(stream, cancellationToken).ConfigureAwait(false);
+    await using var spill = await SeekableSpill
+      .CreateAsync(stream, cancellationToken)
+      .ConfigureAwait(false);
     var seekable = spill.Stream;
 
     var readOptions = _options?.ToReadOptions();
@@ -121,8 +125,8 @@ public sealed class ParquetFormatSerializer<TRow>
     {
       throw new SchemaMismatchException(
         $"Parquet file is missing column(s) declared by schema '{typeof(TRow).Name}': "
-        + $"[{string.Join(", ", missing)}]. "
-        + $"File columns: [{string.Join(", ", fileColumns)}]."
+          + $"[{string.Join(", ", missing)}]. "
+          + $"File columns: [{string.Join(", ", fileColumns)}]."
       );
     }
 
@@ -134,7 +138,9 @@ public sealed class ParquetFormatSerializer<TRow>
     {
       cancellationToken.ThrowIfCancellationRequested();
       seekable.Position = 0;
-      var dtos = await adapter.DeserializeRowGroup(seekable, rgi, readOptions).ConfigureAwait(false);
+      var dtos = await adapter
+        .DeserializeRowGroup(seekable, rgi, readOptions)
+        .ConfigureAwait(false);
       foreach (var dto in dtos)
       {
         yield return adapter.FromDto(dto);
@@ -145,15 +151,19 @@ public sealed class ParquetFormatSerializer<TRow>
   /// <inheritdoc/>
   public async Task SerializeRows(Stream stream, IAsyncEnumerable<TRow> rows)
   {
-    if (stream is null) throw new ArgumentNullException(nameof(stream));
-    if (rows is null) throw new ArgumentNullException(nameof(rows));
+    if (stream is null)
+      throw new ArgumentNullException(nameof(stream));
+    if (rows is null)
+      throw new ArgumentNullException(nameof(rows));
 
     var adapter = new ParquetAdapter<TRow>(parquetSchema: null);
-    await adapter.SerializeToParquetAsync(
-      stream,
-      rows,
-      writeOptions: _options?.ToWriteOptions(),
-      rowGroupSize: _options?.RowGroupSize ?? 1_000_000
-    ).ConfigureAwait(false);
+    await adapter
+      .SerializeToParquetAsync(
+        stream,
+        rows,
+        writeOptions: _options?.ToWriteOptions(),
+        rowGroupSize: _options?.RowGroupSize ?? 1_000_000
+      )
+      .ConfigureAwait(false);
   }
 }

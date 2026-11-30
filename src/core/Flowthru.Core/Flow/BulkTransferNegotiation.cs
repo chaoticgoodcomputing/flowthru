@@ -40,11 +40,7 @@ public enum BulkTransferRung
 /// <param name="StepLabel">The transfer step the decision belongs to.</param>
 /// <param name="Rung">The selected execution rung.</param>
 /// <param name="Reason">Human-readable selection rationale.</param>
-public sealed record BulkTransferDecision(
-  string StepLabel,
-  BulkTransferRung Rung,
-  string Reason
-);
+public sealed record BulkTransferDecision(string StepLabel, BulkTransferRung Rung, string Reason);
 
 /// <summary>
 /// Pre-flight rung negotiation for
@@ -90,8 +86,10 @@ public static class BulkTransferNegotiation
   )
     where T : notnull
   {
-    if (source is null) throw new ArgumentNullException(nameof(source));
-    if (target is null) throw new ArgumentNullException(nameof(target));
+    if (source is null)
+      throw new ArgumentNullException(nameof(source));
+    if (target is null)
+      throw new ArgumentNullException(nameof(target));
 
     var label = stepLabel ?? DefaultStepLabel(source, target);
     var effectiveOptions = options ?? BulkTransferOptions.Default;
@@ -133,7 +131,7 @@ public static class BulkTransferNegotiation
           label,
           BulkTransferRung.Native,
           $"native rung selected — capability pair matched "
-          + $"({export.BulkProvider}/{export.BulkWireFormat})"
+            + $"({export.BulkProvider}/{export.BulkWireFormat})"
         )
       );
     }
@@ -144,8 +142,8 @@ public static class BulkTransferNegotiation
         new PreFlightError.BulkTransferRungUnavailable(
           label,
           $"RequireNative is set but no native path is available — {pairStatus}. "
-          + "Pair the endpoints on the same provider-native capability (equal provider "
-          + "and wire format), or unset RequireNative to allow the streaming fallback."
+            + "Pair the endpoints on the same provider-native capability (equal provider "
+            + "and wire format), or unset RequireNative to allow the streaming fallback."
         )
       );
     }
@@ -156,21 +154,25 @@ public static class BulkTransferNegotiation
     var errors = new List<PreFlightError>();
     if (ResolveStreamingView(source) is null)
     {
-      errors.Add(new PreFlightError.BulkTransferRungUnavailable(
-        label,
-        $"the streaming fallback needs a streaming-capable source, but '{source.Label}' cannot "
-        + "stream reads. Use a streaming-capable format for the source, or wire an ordinary "
-        + "step for the eager path."
-      ));
+      errors.Add(
+        new PreFlightError.BulkTransferRungUnavailable(
+          label,
+          $"the streaming fallback needs a streaming-capable source, but '{source.Label}' cannot "
+            + "stream reads. Use a streaming-capable format for the source, or wire an ordinary "
+            + "step for the eager path."
+        )
+      );
     }
     if (ResolveStreamingSink(target) is null)
     {
-      errors.Add(new PreFlightError.BulkTransferRungUnavailable(
-        label,
-        $"the streaming fallback needs a sink-capable target, but '{target.Label}' cannot "
-        + "receive a batch sink. Use a sink-capable target, or wire an ordinary step for "
-        + "the eager path."
-      ));
+      errors.Add(
+        new PreFlightError.BulkTransferRungUnavailable(
+          label,
+          $"the streaming fallback needs a sink-capable target, but '{target.Label}' cannot "
+            + "receive a batch sink. Use a sink-capable target, or wire an ordinary step for "
+            + "the eager path."
+        )
+      );
     }
     if (errors.Count > 0)
     {
@@ -202,7 +204,8 @@ public static class BulkTransferNegotiation
   internal static ISupportsStreamingView<T>? ResolveStreamingView<T>(IItem<IEnumerable<T>> source)
     where T : notnull
   {
-    if (source is ISupportsStreamingView<T> { SupportsStreaming: true } direct) return direct;
+    if (source is ISupportsStreamingView<T> { SupportsStreaming: true } direct)
+      return direct;
 
     var adapter = (source as Item<IEnumerable<T>>)?.Storage;
     return adapter is ISupportsStreamingView<T> { SupportsStreaming: true } view ? view : null;
@@ -218,7 +221,8 @@ public static class BulkTransferNegotiation
   internal static ISupportsStreamingSink<T>? ResolveStreamingSink<T>(IItem<IEnumerable<T>> target)
     where T : notnull
   {
-    if (target is ISupportsStreamingSink<T> direct) return direct;
+    if (target is ISupportsStreamingSink<T> direct)
+      return direct;
     // The same holds for an anchor-level constraint (ADR 0011).
     return target is Item<IEnumerable<T>> { PermitsWrite: true } item
       ? item.Storage as ISupportsStreamingSink<T>

@@ -39,6 +39,7 @@ public class ServiceInspectionTests
   // ── Test fixtures ───────────────────────────────────────────────────
 
   public interface IFakeService { }
+
   public sealed class FakeService : IFakeService { }
 
   public sealed class CountingCatalog : CatalogAbstract
@@ -73,11 +74,13 @@ public class ServiceInspectionTests
     await using var sp = BuildHost(b =>
     {
       b.Services.AddSingleton<IFakeService>(new FakeService());
-      b.AddFlowServiceInspector<IFakeService>((svc, ct) =>
-      {
-        Interlocked.Increment(ref probeCount);
-        return Task.FromResult(Inspect.Pass());
-      });
+      b.AddFlowServiceInspector<IFakeService>(
+        (svc, ct) =>
+        {
+          Interlocked.Increment(ref probeCount);
+          return Task.FromResult(Inspect.Pass());
+        }
+      );
       RegisterDoubleFlow(b);
     });
 
@@ -85,8 +88,16 @@ public class ServiceInspectionTests
 
     Assert.Multiple(() =>
     {
-      Assert.That(result.IsSuccess, Is.True, "Pre-flight should pass when the inspector reports success.");
-      Assert.That(probeCount, Is.EqualTo(1), "The inspector probe should run exactly once per RunAsync call.");
+      Assert.That(
+        result.IsSuccess,
+        Is.True,
+        "Pre-flight should pass when the inspector reports success."
+      );
+      Assert.That(
+        probeCount,
+        Is.EqualTo(1),
+        "The inspector probe should run exactly once per RunAsync call."
+      );
     });
   }
 
@@ -118,8 +129,8 @@ public class ServiceInspectionTests
     await using var sp = BuildHost(b =>
     {
       b.Services.AddSingleton<IFakeService>(new FakeService());
-      b.AddFlowServiceInspector<IFakeService>((svc, ct) =>
-        throw new InvalidOperationException("simulated probe failure")
+      b.AddFlowServiceInspector<IFakeService>(
+        (svc, ct) => throw new InvalidOperationException("simulated probe failure")
       );
       RegisterDoubleFlow(b);
     });
@@ -130,13 +141,22 @@ public class ServiceInspectionTests
     {
       Assert.That(result.HasFailures, Is.True);
       var failed = result.FirstFailure!;
-      Assert.That(failed.StepLabel, Does.StartWith("preflight:"),
-        "Pre-flight failures surface as per-error StepResult.Faileds prefixed with 'preflight:'.");
-      Assert.That(failed.Error, Is.InstanceOf<RuntimeError.PreFlightFailed>(),
+      Assert.That(
+        failed.StepLabel,
+        Does.StartWith("preflight:"),
+        "Pre-flight failures surface as per-error StepResult.Faileds prefixed with 'preflight:'."
+      );
+      Assert.That(
+        failed.Error,
+        Is.InstanceOf<RuntimeError.PreFlightFailed>(),
         "Inspector exceptions become PreFlightFailed (FT3xxx via classifier delegation), "
-          + "NOT InvariantViolated (FT4004 'bug in Flowthru'). The user can fix their service.");
-      Assert.That(failed.Error.Message, Does.Contain("simulated probe failure"),
-        "The probe's exception message must reach the formatted pre-flight summary.");
+          + "NOT InvariantViolated (FT4004 'bug in Flowthru'). The user can fix their service."
+      );
+      Assert.That(
+        failed.Error.Message,
+        Does.Contain("simulated probe failure"),
+        "The probe's exception message must reach the formatted pre-flight summary."
+      );
     });
   }
 
@@ -154,11 +174,13 @@ public class ServiceInspectionTests
     await using var sp = BuildHost(b =>
     {
       b.Services.AddSingleton<IFakeService>(new FakeService());
-      b.AddFlowServiceInspector<IFakeService>((svc, ct) =>
-      {
-        Interlocked.Increment(ref probeCount);
-        return Task.FromResult(Inspect.Pass());
-      });
+      b.AddFlowServiceInspector<IFakeService>(
+        (svc, ct) =>
+        {
+          Interlocked.Increment(ref probeCount);
+          return Task.FromResult(Inspect.Pass());
+        }
+      );
       RegisterChainedFlow(b);
     });
 
@@ -167,8 +189,11 @@ public class ServiceInspectionTests
     Assert.Multiple(() =>
     {
       Assert.That(result.IsSuccess, Is.True);
-      Assert.That(probeCount, Is.EqualTo(1),
-        "An inspector registration should fire exactly once per RunAsync, not once per step that depends on it.");
+      Assert.That(
+        probeCount,
+        Is.EqualTo(1),
+        "An inspector registration should fire exactly once per RunAsync, not once per step that depends on it."
+      );
     });
   }
 
@@ -190,8 +215,11 @@ public class ServiceInspectionTests
     Assert.Multiple(() =>
     {
       Assert.That(result.IsSuccess, Is.True);
-      Assert.That(instance.InvocationCount, Is.EqualTo(1),
-        "An IFlowServiceInspector<T> instance registered via AddFlowServiceInspector should be invoked once.");
+      Assert.That(
+        instance.InvocationCount,
+        Is.EqualTo(1),
+        "An IFlowServiceInspector<T> instance registered via AddFlowServiceInspector should be invoked once."
+      );
     });
   }
 
@@ -206,18 +234,23 @@ public class ServiceInspectionTests
     await using var sp = BuildHost(b =>
     {
       b.Services.AddSingleton<IFakeService>(fake);
-      b.AddFlowServiceInspector<IFakeService>((svc, ct) =>
-      {
-        captured = svc;
-        return Task.FromResult(Inspect.Pass());
-      });
+      b.AddFlowServiceInspector<IFakeService>(
+        (svc, ct) =>
+        {
+          captured = svc;
+          return Task.FromResult(Inspect.Pass());
+        }
+      );
       RegisterDoubleFlow(b);
     });
 
     await sp.GetRequiredService<IFlowthruService>().RunAsync("svc");
 
-    Assert.That(captured, Is.SameAs(fake),
-      "The probe must receive the DI-resolved service instance, not a fresh / wrapped object.");
+    Assert.That(
+      captured,
+      Is.SameAs(fake),
+      "The probe must receive the DI-resolved service instance, not a fresh / wrapped object."
+    );
   }
 
   // ── (7) Two registrations for the same service both run ─────────────
@@ -236,16 +269,20 @@ public class ServiceInspectionTests
     await using var sp = BuildHost(b =>
     {
       b.Services.AddSingleton<IFakeService>(new FakeService());
-      b.AddFlowServiceInspector<IFakeService>((svc, ct) =>
-      {
-        firstRan = true;
-        return Task.FromResult(Inspect.Pass());
-      });
-      b.AddFlowServiceInspector<IFakeService>((svc, ct) =>
-      {
-        secondRan = true;
-        return Task.FromResult(Inspect.Pass());
-      });
+      b.AddFlowServiceInspector<IFakeService>(
+        (svc, ct) =>
+        {
+          firstRan = true;
+          return Task.FromResult(Inspect.Pass());
+        }
+      );
+      b.AddFlowServiceInspector<IFakeService>(
+        (svc, ct) =>
+        {
+          secondRan = true;
+          return Task.FromResult(Inspect.Pass());
+        }
+      );
       RegisterDoubleFlow(b);
     });
 
@@ -255,8 +292,11 @@ public class ServiceInspectionTests
     {
       Assert.That(result.IsSuccess, Is.True);
       Assert.That(firstRan, Is.True, "First registered inspector should run.");
-      Assert.That(secondRan, Is.True,
-        "Second registered inspector should also run — registrations are additive, not override.");
+      Assert.That(
+        secondRan,
+        Is.True,
+        "Second registered inspector should also run — registrations are additive, not override."
+      );
     });
   }
 
@@ -286,8 +326,8 @@ public class ServiceInspectionTests
     await using var sp = BuildHost(b =>
     {
       b.Services.AddSingleton<IFakeService>(new FakeService());
-      b.AddFlowServiceInspector<IFakeService>((svc, ct) =>
-        Task.FromResult(Inspect.Fail("service is unreachable", source: "IFakeService"))
+      b.AddFlowServiceInspector<IFakeService>(
+        (svc, ct) => Task.FromResult(Inspect.Fail("service is unreachable", source: "IFakeService"))
       );
       RegisterDoubleFlow(b);
     });
@@ -300,8 +340,11 @@ public class ServiceInspectionTests
       var failed = result.FirstFailure!;
       Assert.That(failed.StepLabel, Does.StartWith("preflight:"));
       Assert.That(failed.Error, Is.InstanceOf<RuntimeError.PreFlightFailed>());
-      Assert.That(failed.Error.Message, Does.Contain("unreachable"),
-        "Inspect.Fail's message must reach the formatted pre-flight summary.");
+      Assert.That(
+        failed.Error.Message,
+        Does.Contain("unreachable"),
+        "Inspect.Fail's message must reach the formatted pre-flight summary."
+      );
     });
   }
 
@@ -318,13 +361,17 @@ public class ServiceInspectionTests
   private static void RegisterDoubleFlow(IFlowthruBuilder b)
   {
     b.RegisterCatalog(_ => new CountingCatalog());
-    b.RegisterFlow<CountingCatalog>("svc", catalog =>
-    {
-      catalog.Input.Save(21).Run().GetAwaiter().GetResult();
-      return FlowBuilder.CreateFlow("svc", p =>
-        p.AddStep<int, int>("double", x => x * 2, catalog.Input, catalog.Output)
-      );
-    });
+    b.RegisterFlow<CountingCatalog>(
+      "svc",
+      catalog =>
+      {
+        catalog.Input.Save(21).Run().GetAwaiter().GetResult();
+        return FlowBuilder.CreateFlow(
+          "svc",
+          p => p.AddStep<int, int>("double", x => x * 2, catalog.Input, catalog.Output)
+        );
+      }
+    );
   }
 
   /// <summary>Two chained steps that both depend on the same conceptual service.</summary>
@@ -336,10 +383,17 @@ public class ServiceInspectionTests
     stage1.Save(7).Run().GetAwaiter().GetResult();
 
     b.RegisterCatalog(_ => new CountingCatalog());
-    b.RegisterFlow("chain", () => FlowBuilder.CreateFlow("chain", p =>
-    {
-      p.AddStep<int, int>("first", x => x + 1, stage1, stage2);
-      p.AddStep<int, int>("second", x => x * 2, stage2, stage3);
-    }));
+    b.RegisterFlow(
+      "chain",
+      () =>
+        FlowBuilder.CreateFlow(
+          "chain",
+          p =>
+          {
+            p.AddStep<int, int>("first", x => x + 1, stage1, stage2);
+            p.AddStep<int, int>("second", x => x * 2, stage2, stage3);
+          }
+        )
+    );
   }
 }

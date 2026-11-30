@@ -14,8 +14,9 @@ public sealed class S3CredentialResolutionException : Exception
   public S3CredentialResolutionException(string bucket, string key, string causeType)
     : base(
       $"Could not resolve AWS credentials for s3://{bucket}/{key} "
-      + $"(resolution failed with {causeType}). Verify the credential chain — "
-      + "environment variables, the shared profile, or an instance role.")
+        + $"(resolution failed with {causeType}). Verify the credential chain — "
+        + "environment variables, the shared profile, or an instance role."
+    )
   {
     Bucket = bucket;
     Key = key;

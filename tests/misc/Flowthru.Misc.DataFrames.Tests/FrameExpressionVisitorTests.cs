@@ -101,10 +101,10 @@ public class FrameExpressionVisitorTests
     public new static string ResolveColumnName(MemberInfo member) =>
       FrameExpressionVisitor.ResolveColumnName(member);
 
-    public new static LambdaExpression Unquote(Expression expression) =>
+    public static new LambdaExpression Unquote(Expression expression) =>
       FrameExpressionVisitor.Unquote(expression);
 
-    public new static object? EvaluateConstant(Expression expression) =>
+    public static new object? EvaluateConstant(Expression expression) =>
       FrameExpressionVisitor.EvaluateConstant(expression);
   }
 
@@ -151,7 +151,10 @@ public class FrameExpressionVisitorTests
   [Test]
   public void Dispatch_Where_HitsTranslateWhere()
   {
-    var node = BuildCall<Person>(f => { _ = f.Where(p => p.Age >= 18); });
+    var node = BuildCall<Person>(f =>
+    {
+      _ = f.Where(p => p.Age >= 18);
+    });
     var visitor = new RecordingVisitor();
     var result = visitor.CompileExpression(node);
     Assert.That(visitor.Calls, Is.EqualTo(new[] { "Where" }));
@@ -161,7 +164,10 @@ public class FrameExpressionVisitorTests
   [Test]
   public void Dispatch_Select_HitsTranslateSelect()
   {
-    var node = BuildCall<Person>(f => { _ = f.Select(p => p.Name); });
+    var node = BuildCall<Person>(f =>
+    {
+      _ = f.Select(p => p.Name);
+    });
     var visitor = new RecordingVisitor();
     visitor.CompileExpression(node);
     Assert.That(visitor.Calls, Is.EqualTo(new[] { "Select" }));
@@ -184,7 +190,10 @@ public class FrameExpressionVisitorTests
   [Test]
   public void Dispatch_OrderBy_AscendingFlag()
   {
-    var node = BuildCall<Person>(f => { _ = f.OrderBy(p => p.Age); });
+    var node = BuildCall<Person>(f =>
+    {
+      _ = f.OrderBy(p => p.Age);
+    });
     var visitor = new RecordingVisitor();
     visitor.CompileExpression(node);
     Assert.That(visitor.Calls, Is.EqualTo(new[] { "OrderBy(desc=False)" }));
@@ -193,7 +202,10 @@ public class FrameExpressionVisitorTests
   [Test]
   public void Dispatch_OrderByDescending_DescendingFlag()
   {
-    var node = BuildCall<Person>(f => { _ = f.OrderByDescending(p => p.Age); });
+    var node = BuildCall<Person>(f =>
+    {
+      _ = f.OrderByDescending(p => p.Age);
+    });
     var visitor = new RecordingVisitor();
     visitor.CompileExpression(node);
     Assert.That(visitor.Calls, Is.EqualTo(new[] { "OrderBy(desc=True)" }));
@@ -202,7 +214,10 @@ public class FrameExpressionVisitorTests
   [Test]
   public void Dispatch_Take_HitsTranslateTake()
   {
-    var node = BuildCall<Person>(f => { _ = f.Take(5); });
+    var node = BuildCall<Person>(f =>
+    {
+      _ = f.Take(5);
+    });
     var visitor = new RecordingVisitor();
     visitor.CompileExpression(node);
     Assert.That(visitor.Calls, Is.EqualTo(new[] { "Take" }));
@@ -225,7 +240,10 @@ public class FrameExpressionVisitorTests
   [Test]
   public void Dispatch_Distinct_HitsTranslateDistinct()
   {
-    var node = BuildCall<Person>(f => { _ = f.Distinct(); });
+    var node = BuildCall<Person>(f =>
+    {
+      _ = f.Distinct();
+    });
     var visitor = new RecordingVisitor();
     visitor.CompileExpression(node);
     Assert.That(visitor.Calls, Is.EqualTo(new[] { "Distinct" }));
@@ -264,7 +282,11 @@ public class FrameExpressionVisitorTests
   {
     var provider = new RecordingFrameQueryProvider();
     var grouped = new TypedFrame<Person>(provider).GroupBy(p => p.Department);
-    _ = grouped.Aggregate(ctx => new PersonSummary { Department = ctx.Key, Headcount = ctx.Count() });
+    _ = grouped.Aggregate(ctx => new PersonSummary
+    {
+      Department = ctx.Key,
+      Headcount = ctx.Count(),
+    });
     var node = (MethodCallExpression)provider.CreateQueryCalls.Single();
 
     var visitor = new RecordingVisitor();
@@ -285,7 +307,9 @@ public class FrameExpressionVisitorTests
       .FirstOrDefault(m => m.Name != "Aggregate");
     if (fakeMethod is null)
     {
-      Assert.Pass("No non-Aggregate methods on GroupedFrameExtensions; can't exercise this branch.");
+      Assert.Pass(
+        "No non-Aggregate methods on GroupedFrameExtensions; can't exercise this branch."
+      );
       return;
     }
 
@@ -412,7 +436,10 @@ public class FrameExpressionVisitorTests
   [Test]
   public void EvaluateConstant_OnStringConstant_ReturnsString()
   {
-    Assert.That(RecordingVisitor.EvaluateConstant(Expression.Constant("hello")), Is.EqualTo("hello"));
+    Assert.That(
+      RecordingVisitor.EvaluateConstant(Expression.Constant("hello")),
+      Is.EqualTo("hello")
+    );
   }
 
   [Test]

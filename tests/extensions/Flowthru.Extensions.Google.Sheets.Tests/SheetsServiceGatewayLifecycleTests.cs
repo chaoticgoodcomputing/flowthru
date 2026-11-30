@@ -8,9 +8,13 @@ internal static class FlowIoTestExtensions
 {
   /// <summary>Run an effect and unwrap its success value (failing the test on error).</summary>
   public static A RunValue<A>(this FlowIO<A> io) =>
-    io.Run().GetAwaiter().GetResult().Match(
-      onSuccess: v => v,
-      onFailure: e => throw new AssertionException($"Effect failed: {e}"));
+    io.Run()
+      .GetAwaiter()
+      .GetResult()
+      .Match(
+        onSuccess: v => v,
+        onFailure: e => throw new AssertionException($"Effect failed: {e}")
+      );
 
   /// <summary>Run an effect and return whether it succeeded.</summary>
   public static bool RunSucceeds<A>(this FlowIO<A> io) =>
@@ -58,7 +62,11 @@ public sealed class SheetsServiceGatewayLifecycleTests
 
     // Acquire: factory invoked exactly once.
     var acquired = resource.AcquireUntyped().RunValue();
-    Assert.That(ReferenceEquals(acquired, last), Is.True, "acquire returns the factory-built client");
+    Assert.That(
+      ReferenceEquals(acquired, last),
+      Is.True,
+      "acquire returns the factory-built client"
+    );
     Assert.That(created, Is.EqualTo(1));
 
     // Release: disposes the acquired client and the release effect succeeds.
@@ -92,7 +100,8 @@ public sealed class SheetsServiceGatewayLifecycleTests
 
     // No resource acquired: the gateway has no active client to delegate to.
     var ex = Assert.ThrowsAsync<InvalidOperationException>(
-      async () => await gateway.ResolveTable("spreadsheet-id", "AnyTable", CancellationToken.None));
+      async () => await gateway.ResolveTable("spreadsheet-id", "AnyTable", CancellationToken.None)
+    );
     Assert.That(ex!.Message, Does.Contain("no active SheetsService"));
   }
 
@@ -100,6 +109,8 @@ public sealed class SheetsServiceGatewayLifecycleTests
   public void Constructors_RejectNullArguments()
   {
     Assert.Throws<ArgumentNullException>(() => new SheetsServiceGateway((SheetsService)null!));
-    Assert.Throws<ArgumentNullException>(() => new SheetsServiceGateway((Func<SheetsService>)null!));
+    Assert.Throws<ArgumentNullException>(
+      () => new SheetsServiceGateway((Func<SheetsService>)null!)
+    );
   }
 }

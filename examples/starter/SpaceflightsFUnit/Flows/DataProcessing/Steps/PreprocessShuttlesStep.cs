@@ -21,13 +21,13 @@ public static class PreprocessShuttlesStep
   /// Records with invalid numeric fields or currency values are filtered out.
   /// </returns>
   public static Func<IEnumerable<ShuttleSchema>, IEnumerable<PreprocessedShuttleSchema>> Create(
-    ILogger logger)
+    ILogger logger
+  )
   {
     return (input) =>
     {
       var rows = input.ToList();
-      var processed = rows
-        .Select(raw => Parse(raw))
+      var processed = rows.Select(raw => Parse(raw))
         .Where(item => item != null)
         .Cast<PreprocessedShuttleSchema>()
         .ToList();
@@ -37,7 +37,8 @@ public static class PreprocessShuttlesStep
       {
         logger.LogWarning(
           "Dropped {Dropped}/{Total} shuttle rows with invalid numeric/currency fields",
-          dropped, rows.Count
+          dropped,
+          rows.Count
         );
       }
       else

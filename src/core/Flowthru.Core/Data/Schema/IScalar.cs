@@ -29,6 +29,4 @@ namespace Flowthru.Data.Schema;
 /// pairing at the smart-constructor call site.
 /// </para>
 /// </remarks>
-public interface IScalar
-{
-}
+public interface IScalar { }

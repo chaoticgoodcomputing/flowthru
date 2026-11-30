@@ -94,8 +94,8 @@ public abstract record ServiceDependency
   }
 
   /// <summary>Build a <see cref="CSharp"/> ref from a generic type parameter.</summary>
-  public static ServiceDependency Of<TService>() where TService : class =>
-    new CSharp(typeof(TService));
+  public static ServiceDependency Of<TService>()
+    where TService : class => new CSharp(typeof(TService));
 
   /// <summary>Build a <see cref="CSharp"/> ref from a runtime <see cref="Type"/>.</summary>
   public static ServiceDependency Of(Type serviceType) => new CSharp(serviceType);

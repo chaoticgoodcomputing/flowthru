@@ -176,7 +176,9 @@ public class ConstrainOnAnchorTests
   public sealed class WriteOnlyCatalog : CatalogAbstract
   {
     public IItem<int> Sink =>
-      Declare(Item.Of<int>("Sink").Constrain(t => t with { CanRead = false }).Bind(b => b.Memory()));
+      Declare(
+        Item.Of<int>("Sink").Constrain(t => t with { CanRead = false }).Bind(b => b.Memory())
+      );
   }
 
   [Test]
@@ -249,8 +251,7 @@ public class ConstrainOnAnchorTests
 
     public FlowIO<bool> Exists() => _inner.Exists();
 
-    public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
-      _inner.ProbeSample(sampleSize);
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize) => _inner.ProbeSample(sampleSize);
 
     public FlowIO<ValidationResult> ProbeAllRows() => _inner.ProbeAllRows();
 
@@ -285,6 +286,7 @@ public class ConstrainOnAnchorTests
           .Bind(b => b.Literal(7))
       );
   }
+
   // ── Scheduler: constrained capacity reaches the conflict gate ────────
 
   public sealed class CappedCatalog : CatalogAbstract
@@ -363,8 +365,7 @@ public class ConstrainOnAnchorTests
 
     public FlowIO<bool> Exists() => _inner.Exists();
 
-    public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
-      _inner.ProbeSample(sampleSize);
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize) => _inner.ProbeSample(sampleSize);
 
     public FlowIO<ValidationResult> ProbeAllRows() => _inner.ProbeAllRows();
 

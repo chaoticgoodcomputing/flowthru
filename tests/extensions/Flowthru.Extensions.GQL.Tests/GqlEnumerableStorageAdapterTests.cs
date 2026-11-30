@@ -28,9 +28,10 @@ public class GqlEnumerableStorageAdapterTests
   {
     var adapter = new GqlEnumerableStorageAdapter<TestPagedResult, TestUser>(
       label: "users",
-      queryFunc: _ => Task.FromResult<IOperationResult<TestPagedResult>>(
-        StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
-      ),
+      queryFunc: _ =>
+        Task.FromResult<IOperationResult<TestPagedResult>>(
+          StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
+        ),
       selectData: r => r.Nodes
     );
 
@@ -45,9 +46,10 @@ public class GqlEnumerableStorageAdapterTests
   {
     var adapter = new GqlEnumerableStorageAdapter<TestPagedResult, TestUser>(
       label: "users",
-      queryFunc: _ => Task.FromResult<IOperationResult<TestPagedResult>>(
-        StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
-      ),
+      queryFunc: _ =>
+        Task.FromResult<IOperationResult<TestPagedResult>>(
+          StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
+        ),
       selectData: r => r.Nodes
     );
 
@@ -62,9 +64,10 @@ public class GqlEnumerableStorageAdapterTests
   {
     var adapter = new GqlEnumerableStorageAdapter<TestPagedResult, TestUser>(
       label: "users",
-      queryFunc: _ => Task.FromResult<IOperationResult<TestPagedResult>>(
-        StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
-      ),
+      queryFunc: _ =>
+        Task.FromResult<IOperationResult<TestPagedResult>>(
+          StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
+        ),
       selectData: r => r.Nodes
     );
 
@@ -79,9 +82,12 @@ public class GqlEnumerableStorageAdapterTests
   {
     var adapter = new GqlEnumerableStorageAdapter<TestPagedResult, TestUser>(
       label: "users",
-      queryFunc: _ => Task.FromResult<IOperationResult<TestPagedResult>>(
-        StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Array.Empty<TestUser>() })
-      ),
+      queryFunc: _ =>
+        Task.FromResult<IOperationResult<TestPagedResult>>(
+          StubOperationResult<TestPagedResult>.Success(
+            new TestPagedResult { Nodes = Array.Empty<TestUser>() }
+          )
+        ),
       selectData: r => r.Nodes,
       allowEmptyData: false
     );
@@ -95,9 +101,12 @@ public class GqlEnumerableStorageAdapterTests
   {
     var adapter = new GqlEnumerableStorageAdapter<TestPagedResult, TestUser>(
       label: "users",
-      queryFunc: _ => Task.FromResult<IOperationResult<TestPagedResult>>(
-        StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Array.Empty<TestUser>() })
-      ),
+      queryFunc: _ =>
+        Task.FromResult<IOperationResult<TestPagedResult>>(
+          StubOperationResult<TestPagedResult>.Success(
+            new TestPagedResult { Nodes = Array.Empty<TestUser>() }
+          )
+        ),
       selectData: r => r.Nodes,
       allowEmptyData: true
     );
@@ -120,15 +129,21 @@ public class GqlEnumerableStorageAdapterTests
     };
 
     var pageIndex = 0;
-    Task<IOperationResult<TestPagedResult>> Query(string? cursor, int pageSize, CancellationToken ct)
+    Task<IOperationResult<TestPagedResult>> Query(
+      string? cursor,
+      int pageSize,
+      CancellationToken ct
+    )
     {
       var (nodes, end, hasNext) = pages[pageIndex++];
       return Task.FromResult<IOperationResult<TestPagedResult>>(
-        StubOperationResult<TestPagedResult>.Success(new TestPagedResult
-        {
-          Nodes = nodes,
-          PageInfo = new StubPageInfo { HasNextPage = hasNext, EndCursor = end },
-        })
+        StubOperationResult<TestPagedResult>.Success(
+          new TestPagedResult
+          {
+            Nodes = nodes,
+            PageInfo = new StubPageInfo { HasNextPage = hasNext, EndCursor = end },
+          }
+        )
       );
     }
 
@@ -152,7 +167,11 @@ public class GqlEnumerableStorageAdapterTests
   public async Task Load_RelayPaginated_ErrorMidStream_FailsWithExternalError()
   {
     var pageIndex = 0;
-    Task<IOperationResult<TestPagedResult>> Query(string? cursor, int pageSize, CancellationToken ct)
+    Task<IOperationResult<TestPagedResult>> Query(
+      string? cursor,
+      int pageSize,
+      CancellationToken ct
+    )
     {
       pageIndex++;
       if (pageIndex == 2)
@@ -162,11 +181,13 @@ public class GqlEnumerableStorageAdapterTests
         );
       }
       return Task.FromResult<IOperationResult<TestPagedResult>>(
-        StubOperationResult<TestPagedResult>.Success(new TestPagedResult
-        {
-          Nodes = new[] { Users[0] },
-          PageInfo = new StubPageInfo { HasNextPage = true, EndCursor = "c" },
-        })
+        StubOperationResult<TestPagedResult>.Success(
+          new TestPagedResult
+          {
+            Nodes = new[] { Users[0] },
+            PageInfo = new StubPageInfo { HasNextPage = true, EndCursor = "c" },
+          }
+        )
       );
     }
 
@@ -255,15 +276,21 @@ public class GqlEnumerableStorageAdapterTests
   public async Task ProbeSample_RelayPaginated_UsesProbeSizeOne()
   {
     int? observedPageSize = null;
-    Task<IOperationResult<TestPagedResult>> Query(string? cursor, int pageSize, CancellationToken ct)
+    Task<IOperationResult<TestPagedResult>> Query(
+      string? cursor,
+      int pageSize,
+      CancellationToken ct
+    )
     {
       observedPageSize ??= pageSize;
       return Task.FromResult<IOperationResult<TestPagedResult>>(
-        StubOperationResult<TestPagedResult>.Success(new TestPagedResult
-        {
-          Nodes = new[] { Users[0] },
-          PageInfo = new StubPageInfo { HasNextPage = false, EndCursor = null },
-        })
+        StubOperationResult<TestPagedResult>.Success(
+          new TestPagedResult
+          {
+            Nodes = new[] { Users[0] },
+            PageInfo = new StubPageInfo { HasNextPage = false, EndCursor = null },
+          }
+        )
       );
     }
 
@@ -278,8 +305,11 @@ public class GqlEnumerableStorageAdapterTests
     );
 
     await adapter.ProbeSample(sampleSize: 0).Run();
-    Assert.That(observedPageSize, Is.EqualTo(1),
-      "ProbeSample should issue a probe with pageSize=1, ignoring the configured pageSize.");
+    Assert.That(
+      observedPageSize,
+      Is.EqualTo(1),
+      "ProbeSample should issue a probe with pageSize=1, ignoring the configured pageSize."
+    );
   }
 
   // ── ProbeAllRows ───────────────────────────────────────────────────────
@@ -289,9 +319,10 @@ public class GqlEnumerableStorageAdapterTests
   {
     var adapter = new GqlEnumerableStorageAdapter<TestPagedResult, TestUser>(
       label: "users",
-      queryFunc: _ => Task.FromResult<IOperationResult<TestPagedResult>>(
-        StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
-      ),
+      queryFunc: _ =>
+        Task.FromResult<IOperationResult<TestPagedResult>>(
+          StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
+        ),
       selectData: r => r.Nodes
     );
 
@@ -305,9 +336,10 @@ public class GqlEnumerableStorageAdapterTests
   {
     var adapter = new GqlEnumerableStorageAdapter<TestPagedResult, TestUser>(
       label: "users",
-      queryFunc: _ => Task.FromResult<IOperationResult<TestPagedResult>>(
-        StubOperationResult<TestPagedResult>.WithErrors("server error")
-      ),
+      queryFunc: _ =>
+        Task.FromResult<IOperationResult<TestPagedResult>>(
+          StubOperationResult<TestPagedResult>.WithErrors("server error")
+        ),
       selectData: r => r.Nodes
     );
 

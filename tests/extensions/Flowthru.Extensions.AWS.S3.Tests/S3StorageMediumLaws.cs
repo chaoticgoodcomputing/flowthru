@@ -27,10 +27,20 @@ public class S3StorageMediumLaws : IStorageMediumLaws
   {
     if (Directory.Exists(_root))
     {
-      try { Directory.Delete(_root, recursive: true); } catch { /* best effort */ }
+      try
+      {
+        Directory.Delete(_root, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
   protected override IStorageMedium CreateMedium() =>
-    new S3StorageMedium(new LocalFileS3Gateway(_root), "laws-bucket", $"medium-{Guid.NewGuid():N}.bin");
+    new S3StorageMedium(
+      new LocalFileS3Gateway(_root),
+      "laws-bucket",
+      $"medium-{Guid.NewGuid():N}.bin"
+    );
 }

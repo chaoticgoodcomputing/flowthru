@@ -144,10 +144,8 @@ public abstract record FlowSliceStrategy
   /// <paramref name="left"/> includes that <paramref name="right"/>
   /// does not."
   /// </summary>
-  public static FlowSliceStrategy Difference(
-    FlowSliceStrategy left,
-    FlowSliceStrategy right
-  ) => new And(left, new Not(right));
+  public static FlowSliceStrategy Difference(FlowSliceStrategy left, FlowSliceStrategy right) =>
+    new And(left, new Not(right));
 
   // ── Resolution ───────────────────────────────────────────────────────
 
@@ -162,8 +160,10 @@ public abstract record FlowSliceStrategy
     IReadOnlyDictionary<string, IStepNode> producerByItemLabel
   )
   {
-    if (orderedSteps is null) throw new ArgumentNullException(nameof(orderedSteps));
-    if (producerByItemLabel is null) throw new ArgumentNullException(nameof(producerByItemLabel));
+    if (orderedSteps is null)
+      throw new ArgumentNullException(nameof(orderedSteps));
+    if (producerByItemLabel is null)
+      throw new ArgumentNullException(nameof(producerByItemLabel));
 
     var ctx = new ResolutionContext(orderedSteps, producerByItemLabel);
     var keep = ApplyToSet(ctx);

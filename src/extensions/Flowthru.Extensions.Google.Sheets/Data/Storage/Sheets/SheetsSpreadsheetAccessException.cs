@@ -37,7 +37,8 @@ public sealed class SheetsSpreadsheetAccessException : Exception
   public SheetsSpreadsheetAccessException(
     string spreadsheetId,
     SheetsSpreadsheetAccessFailure failure,
-    string message)
+    string message
+  )
     : base(message)
   {
     SpreadsheetId = spreadsheetId ?? throw new ArgumentNullException(nameof(spreadsheetId));
@@ -49,7 +50,8 @@ public sealed class SheetsSpreadsheetAccessException : Exception
     string spreadsheetId,
     SheetsSpreadsheetAccessFailure failure,
     string message,
-    Exception innerException)
+    Exception innerException
+  )
     : base(message, innerException)
   {
     SpreadsheetId = spreadsheetId ?? throw new ArgumentNullException(nameof(spreadsheetId));

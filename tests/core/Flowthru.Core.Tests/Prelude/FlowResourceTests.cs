@@ -15,17 +15,28 @@ public class FlowResourceTests
   {
     var sequence = new List<string>();
     var resource = FlowResource.Make(
-      acquire: FlowIO.Lift(() => { sequence.Add("acquire"); return 42; }),
-      release: (scope, _) => FlowIO.Lift(() =>
+      acquire: FlowIO.Lift(() =>
       {
-        sequence.Add($"release({scope})");
-        return FlowUnit.Default;
-      })
+        sequence.Add("acquire");
+        return 42;
+      }),
+      release: (scope, _) =>
+        FlowIO.Lift(() =>
+        {
+          sequence.Add($"release({scope})");
+          return FlowUnit.Default;
+        })
     );
 
-    var result = await resource.Use(scope =>
-      FlowIO.Lift(() => { sequence.Add($"body({scope})"); return scope * 2; })
-    ).Run();
+    var result = await resource
+      .Use(scope =>
+        FlowIO.Lift(() =>
+        {
+          sequence.Add($"body({scope})");
+          return scope * 2;
+        })
+      )
+      .Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<int>.Success>());
     Assert.That(((EffResult<int>.Success)result).Value, Is.EqualTo(84));
@@ -35,14 +46,23 @@ public class FlowResourceTests
   [Test]
   public async Task Use_BodySucceeds_ReleaseSeesNullError()
   {
-    RuntimeError? capturedError = "sentinel" is var _ ? new RuntimeError.Cancelled("sentinel") : null;
+    RuntimeError? capturedError = "sentinel" is var _
+      ? new RuntimeError.Cancelled("sentinel")
+      : null;
     var resource = FlowResource.Make(
       acquire: FlowIO.Pure(1),
-      release: (_, error) => FlowIO.Lift(() => { capturedError = error; return FlowUnit.Default; })
+      release: (_, error) =>
+        FlowIO.Lift(() =>
+        {
+          capturedError = error;
+          return FlowUnit.Default;
+        })
     );
 
     await resource.Use(scope => FlowIO.Pure(scope + 1)).Run();
-    Assert.That(capturedError, Is.Null,
+    Assert.That(
+      capturedError,
+      Is.Null,
       "Body succeeded → release receives null bodyError per the contract."
     );
   }
@@ -53,7 +73,12 @@ public class FlowResourceTests
     RuntimeError? captured = null;
     var resource = FlowResource.Make(
       acquire: FlowIO.Pure(1),
-      release: (_, error) => FlowIO.Lift(() => { captured = error; return FlowUnit.Default; })
+      release: (_, error) =>
+        FlowIO.Lift(() =>
+        {
+          captured = error;
+          return FlowUnit.Default;
+        })
     );
 
     var bodyError = new RuntimeError.External("test", new Exception("boom"));
@@ -74,7 +99,15 @@ public class FlowResourceTests
       release: (_, _) => FlowIO.Pure(FlowUnit.Default)
     );
 
-    var result = await resource.Use(_ => FlowIO.Lift(() => { bodyRan = true; return 1; })).Run();
+    var result = await resource
+      .Use(_ =>
+        FlowIO.Lift(() =>
+        {
+          bodyRan = true;
+          return 1;
+        })
+      )
+      .Run();
 
     Assert.That(bodyRan, Is.False);
     Assert.That(result, Is.InstanceOf<EffResult<int>.Failure>());
@@ -113,7 +146,12 @@ public class FlowResourceTests
     var releasedScope = -1;
     var resource = FlowResource.Make(
       acquire: FlowIO.Pure(7),
-      release: (scope, _) => FlowIO.Lift(() => { releasedScope = scope; return FlowUnit.Default; })
+      release: (scope, _) =>
+        FlowIO.Lift(() =>
+        {
+          releasedScope = scope;
+          return FlowUnit.Default;
+        })
     );
     IFlowResource erased = resource;
 

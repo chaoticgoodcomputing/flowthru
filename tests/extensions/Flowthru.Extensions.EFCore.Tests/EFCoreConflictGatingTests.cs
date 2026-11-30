@@ -24,14 +24,13 @@ namespace Flowthru.Extensions.EFCore.Tests;
 [Category("EFCore")]
 public class EFCoreConflictGatingTests
 {
-  private static readonly IServiceProfileProvider Gated =
-    new CompositeServiceProfileProvider(new IServiceProfileContributor[]
-    {
-      new EFCoreDatabaseProfileContributor(),
-    });
+  private static readonly IServiceProfileProvider Gated = new CompositeServiceProfileProvider(
+    new IServiceProfileContributor[] { new EFCoreDatabaseProfileContributor() }
+  );
 
-  private static readonly IServiceProfileProvider Ungated =
-    new CompositeServiceProfileProvider(Array.Empty<IServiceProfileContributor>());
+  private static readonly IServiceProfileProvider Ungated = new CompositeServiceProfileProvider(
+    Array.Empty<IServiceProfileContributor>()
+  );
 
   // ── Acceptance: write serialization ────────────────────────────────────
 
@@ -39,9 +38,11 @@ public class EFCoreConflictGatingTests
   public async Task ConcurrentWritesToOneSqliteDatabase_Serialize()
   {
     var maxConcurrent = await RunTwoWritesAsync(Gated);
-    Assert.That(maxConcurrent, Is.EqualTo(1),
+    Assert.That(
+      maxConcurrent,
+      Is.EqualTo(1),
       "Two steps writing to one single-writer SQLite database must serialize at Parallelism=4 — "
-      + "the database's write capacity is 1."
+        + "the database's write capacity is 1."
     );
   }
 
@@ -53,9 +54,11 @@ public class EFCoreConflictGatingTests
     // shape) and that the harness genuinely observes overlap, so the
     // serialized assertion above is meaningful.
     var maxConcurrent = await RunTwoWritesAsync(Ungated);
-    Assert.That(maxConcurrent, Is.EqualTo(2),
+    Assert.That(
+      maxConcurrent,
+      Is.EqualTo(2),
       "Without the EFCore contributor the database resolves to unbounded capacity, so the two "
-      + "writes co-run — confirming gating, not DAG precedence, is what serializes them."
+        + "writes co-run — confirming gating, not DAG precedence, is what serializes them."
     );
   }
 
@@ -67,9 +70,11 @@ public class EFCoreConflictGatingTests
     // Same database, same contributor — but reads are unbounded, so two
     // steps reading it co-run even while writes to it would serialize.
     var maxConcurrent = await RunTwoReadsAsync(Gated);
-    Assert.That(maxConcurrent, Is.EqualTo(2),
+    Assert.That(
+      maxConcurrent,
+      Is.EqualTo(2),
       "Concurrent reads of one SQLite database must parallelize — read capacity is unbounded, "
-      + "distinct from the single-writer write key."
+        + "distinct from the single-writer write key."
     );
   }
 
@@ -85,8 +90,11 @@ public class EFCoreConflictGatingTests
     // constraint reaches the conflict gate.
     var maxConcurrent = await RunTwoReadsAsync(
       Gated,
-      constrain: item => ConstrainedItem.Of(item, t => t with { ReadCapacity = 1 }));
-    Assert.That(maxConcurrent, Is.EqualTo(1),
+      constrain: item => ConstrainedItem.Of(item, t => t with { ReadCapacity = 1 })
+    );
+    Assert.That(
+      maxConcurrent,
+      Is.EqualTo(1),
       "Constraining read capacity to 1 must serialize reads that would otherwise parallelize."
     );
   }
@@ -94,15 +102,24 @@ public class EFCoreConflictGatingTests
   [Test]
   public void Dependency_ClampTo_LowersOnly_NeverRaises()
   {
-    var dep = new EFCoreDatabaseDependency("id", "disp", WriteCapacity: 8, ReadCapacity: int.MaxValue);
+    var dep = new EFCoreDatabaseDependency(
+      "id",
+      "disp",
+      WriteCapacity: 8,
+      ReadCapacity: int.MaxValue
+    );
 
     var lowered = (EFCoreDatabaseDependency)dep.ClampTo(writeCapacity: 2, readCapacity: 4);
     Assert.That(lowered.WriteCapacity, Is.EqualTo(2), "Write capacity lowers to the clamp.");
     Assert.That(lowered.ReadCapacity, Is.EqualTo(4), "Read capacity lowers to the clamp.");
 
-    var unraised = (EFCoreDatabaseDependency)dep.ClampTo(writeCapacity: 16, readCapacity: int.MaxValue);
-    Assert.That(unraised.WriteCapacity, Is.EqualTo(8),
-      "A clamp above the declared capacity keeps the lower declared value — clamping never raises.");
+    var unraised = (EFCoreDatabaseDependency)
+      dep.ClampTo(writeCapacity: 16, readCapacity: int.MaxValue);
+    Assert.That(
+      unraised.WriteCapacity,
+      Is.EqualTo(8),
+      "A clamp above the declared capacity keeps the lower declared value — clamping never raises."
+    );
   }
 
   // ── Contributor translation ─────────────────────────────────────────────
@@ -111,13 +128,23 @@ public class EFCoreConflictGatingTests
   public void Contributor_MapsEFCoreDependency_ToDeclaredCapacities()
   {
     var dep = new ServiceDependency.External(
-      new EFCoreDatabaseDependency("sqlite|/tmp/x.db/main", "/tmp/x.db/main", WriteCapacity: 1, ReadCapacity: int.MaxValue));
+      new EFCoreDatabaseDependency(
+        "sqlite|/tmp/x.db/main",
+        "/tmp/x.db/main",
+        WriteCapacity: 1,
+        ReadCapacity: int.MaxValue
+      )
+    );
 
     var profile = new EFCoreDatabaseProfileContributor().Contribute(dep);
 
     Assert.That(profile, Is.Not.Null);
     Assert.That(profile!.Capacity, Is.EqualTo(1), "Write capacity flows from the dependency.");
-    Assert.That(profile.ReadCapacity, Is.EqualTo(int.MaxValue), "Read capacity flows from the dependency.");
+    Assert.That(
+      profile.ReadCapacity,
+      Is.EqualTo(int.MaxValue),
+      "Read capacity flows from the dependency."
+    );
   }
 
   [Test]
@@ -140,18 +167,27 @@ public class EFCoreConflictGatingTests
     {
       var item = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("items", factory);
 
-      var efcoreDep = item.ServiceDependencies
-        .OfType<ServiceDependency.External>()
+      var efcoreDep = item
+        .ServiceDependencies.OfType<ServiceDependency.External>()
         .Select(e => e.Cause)
         .OfType<EFCoreDatabaseDependency>()
         .SingleOrDefault();
 
-      Assert.That(efcoreDep, Is.Not.Null,
-        "A SQLite-backed EFCore item must declare its database as a conflict resource.");
-      Assert.That(efcoreDep!.WriteCapacity, Is.EqualTo(1),
-        "SQLite is single-writer — the declared write capacity is 1.");
-      Assert.That(efcoreDep.ReadCapacity, Is.EqualTo(int.MaxValue),
-        "SQLite allows many readers — read capacity is unbounded.");
+      Assert.That(
+        efcoreDep,
+        Is.Not.Null,
+        "A SQLite-backed EFCore item must declare its database as a conflict resource."
+      );
+      Assert.That(
+        efcoreDep!.WriteCapacity,
+        Is.EqualTo(1),
+        "SQLite is single-writer — the declared write capacity is 1."
+      );
+      Assert.That(
+        efcoreDep.ReadCapacity,
+        Is.EqualTo(int.MaxValue),
+        "SQLite allows many readers — read capacity is unbounded."
+      );
       Assert.That(efcoreDep.Category, Is.EqualTo("efcore"));
     }
     finally
@@ -197,8 +233,11 @@ public class EFCoreConflictGatingTests
 
     var count = sp.GetServices<IServiceProfileContributor>()
       .Count(c => c is EFCoreDatabaseProfileContributor);
-    Assert.That(count, Is.EqualTo(1),
-      "Repeated UseEFCore() calls must not stack duplicate contributors (TryAddEnumerable semantics).");
+    Assert.That(
+      count,
+      Is.EqualTo(1),
+      "Repeated UseEFCore() calls must not stack duplicate contributors (TryAddEnumerable semantics)."
+    );
   }
 
   // ── Harness ──────────────────────────────────────────────────────────────
@@ -212,37 +251,68 @@ public class EFCoreConflictGatingTests
       await root.Save(0).Run();
 
       var (recordEntry, recordExit, max) = MakeConcurrencyMeter();
-      Func<TestDbContext, IEnumerable<TestEntity>, CancellationToken, Task> recordingSave =
-        async (_, _, ct) =>
-        {
-          recordEntry();
-          await Task.Delay(60, ct).ConfigureAwait(false); // window for overlap to surface
-          recordExit();
-        };
+      Func<TestDbContext, IEnumerable<TestEntity>, CancellationToken, Task> recordingSave = async (
+        _,
+        _,
+        ct
+      ) =>
+      {
+        recordEntry();
+        await Task.Delay(60, ct).ConfigureAwait(false); // window for overlap to surface
+        recordExit();
+      };
 
       // Two output items backed by the SAME SQLite file → same write
       // conflict key. The recording save measures whether their writes
       // overlapped; it intentionally performs no DB write so the test
       // isolates scheduler gating from SQLite's own locking.
-      var outA = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("efw-a", factory, saveFunc: recordingSave);
-      var outB = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("efw-b", factory, saveFunc: recordingSave);
+      var outA = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>(
+        "efw-a",
+        factory,
+        saveFunc: recordingSave
+      );
+      var outB = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>(
+        "efw-b",
+        factory,
+        saveFunc: recordingSave
+      );
 
       Func<int, FlowIO<IEnumerable<TestEntity>>> transform = x =>
-        FlowIO.Pure<IEnumerable<TestEntity>>(new[] { new TestEntity { Id = x, Name = "x", Value = 0 } });
+        FlowIO.Pure<IEnumerable<TestEntity>>(
+          new[]
+          {
+            new TestEntity
+            {
+              Id = x,
+              Name = "x",
+              Value = 0,
+            },
+          }
+        );
 
       IStepNode Step(string label, IItem<IEnumerable<TestEntity>> output) =>
         new Step<int, IEnumerable<TestEntity>>(
-          label, transform, new IItem[] { root }, new IItem[] { output },
-          loadInputs: () => root.Load(), saveOutputs: v => output.Save(v));
+          label,
+          transform,
+          new IItem[] { root },
+          new IItem[] { output },
+          loadInputs: () => root.Load(),
+          saveOutputs: v => output.Save(v)
+        );
 
-      var flow = FlowBuilder.CreateFlow("efcore-writes", b =>
-      {
-        b.Add(Step("efw-step-a", outA));
-        b.Add(Step("efw-step-b", outB));
-      });
+      var flow = FlowBuilder.CreateFlow(
+        "efcore-writes",
+        b =>
+        {
+          b.Add(Step("efw-step-a", outA));
+          b.Add(Step("efw-step-b", outB));
+        }
+      );
 
-      var result = await new ParallelFlowScheduler(profiles: provider)
-        .ExecuteAsync(flow, new ExecutionOptions { Parallelism = 4 });
+      var result = await new ParallelFlowScheduler(profiles: provider).ExecuteAsync(
+        flow,
+        new ExecutionOptions { Parallelism = 4 }
+      );
 
       Assert.That(result.IsSuccess, Is.True, "both write steps should succeed");
       return max();
@@ -255,7 +325,8 @@ public class EFCoreConflictGatingTests
 
   private static async Task<int> RunTwoReadsAsync(
     IServiceProfileProvider provider,
-    Func<IItem<IEnumerable<TestEntity>>, IItem<IEnumerable<TestEntity>>>? constrain = null)
+    Func<IItem<IEnumerable<TestEntity>>, IItem<IEnumerable<TestEntity>>>? constrain = null
+  )
   {
     constrain ??= item => item;
     var (factory, dbPath) = TestDbContextFactoryBuilder.Build();
@@ -265,33 +336,57 @@ public class EFCoreConflictGatingTests
       var outB = ItemFactory.Singleton.Memory<int>($"efr-b-{Guid.NewGuid():N}");
 
       // Two input items backed by the same SQLite file → same read key.
-      var inA = constrain(ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("efr-in-a", factory, allowEmptyData: true));
-      var inB = constrain(ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("efr-in-b", factory, allowEmptyData: true));
+      var inA = constrain(
+        ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>(
+          "efr-in-a",
+          factory,
+          allowEmptyData: true
+        )
+      );
+      var inB = constrain(
+        ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>(
+          "efr-in-b",
+          factory,
+          allowEmptyData: true
+        )
+      );
 
       var (recordEntry, recordExit, max) = MakeConcurrencyMeter();
-      Func<IEnumerable<TestEntity>, FlowIO<int>> transform = _ => FlowIO.LiftAsync(
-        async ct =>
-        {
-          recordEntry();
-          await Task.Delay(60, ct).ConfigureAwait(false);
-          recordExit();
-          return 0;
-        },
-        source: "efr:track");
+      Func<IEnumerable<TestEntity>, FlowIO<int>> transform = _ =>
+        FlowIO.LiftAsync(
+          async ct =>
+          {
+            recordEntry();
+            await Task.Delay(60, ct).ConfigureAwait(false);
+            recordExit();
+            return 0;
+          },
+          source: "efr:track"
+        );
 
       IStepNode Step(string label, IItem<IEnumerable<TestEntity>> input, IItem<int> output) =>
         new Step<IEnumerable<TestEntity>, int>(
-          label, transform, new IItem[] { input }, new IItem[] { output },
-          loadInputs: () => input.Load(), saveOutputs: v => output.Save(v));
+          label,
+          transform,
+          new IItem[] { input },
+          new IItem[] { output },
+          loadInputs: () => input.Load(),
+          saveOutputs: v => output.Save(v)
+        );
 
-      var flow = FlowBuilder.CreateFlow("efcore-reads", b =>
-      {
-        b.Add(Step("efr-step-a", inA, outA));
-        b.Add(Step("efr-step-b", inB, outB));
-      });
+      var flow = FlowBuilder.CreateFlow(
+        "efcore-reads",
+        b =>
+        {
+          b.Add(Step("efr-step-a", inA, outA));
+          b.Add(Step("efr-step-b", inB, outB));
+        }
+      );
 
-      var result = await new ParallelFlowScheduler(profiles: provider)
-        .ExecuteAsync(flow, new ExecutionOptions { Parallelism = 4 });
+      var result = await new ParallelFlowScheduler(profiles: provider).ExecuteAsync(
+        flow,
+        new ExecutionOptions { Parallelism = 4 }
+      );
 
       Assert.That(result.IsSuccess, Is.True, "both read steps should succeed");
       return max();
@@ -311,10 +406,15 @@ public class EFCoreConflictGatingTests
     void Entry()
     {
       var now = Interlocked.Increment(ref running);
-      lock (gate) max = Math.Max(max, now);
+      lock (gate)
+        max = Math.Max(max, now);
     }
     void Exit() => Interlocked.Decrement(ref running);
-    int Max() { lock (gate) return max; }
+    int Max()
+    {
+      lock (gate)
+        return max;
+    }
     return (Entry, Exit, Max);
   }
 
@@ -322,8 +422,13 @@ public class EFCoreConflictGatingTests
   {
     if (File.Exists(path))
     {
-      try { File.Delete(path); }
-      catch { /* best effort */ }
+      try
+      {
+        File.Delete(path);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 

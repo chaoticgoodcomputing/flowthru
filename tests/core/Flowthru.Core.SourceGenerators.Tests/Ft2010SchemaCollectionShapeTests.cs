@@ -50,12 +50,21 @@ public class Ft2010SchemaCollectionShapeTests
       typeof(FlowthruSchemaAttribute).Assembly
     );
     var hits = diags.Where("FT2010").ToList();
-    Assert.That(hits, Is.Not.Empty,
-      "HashSet<T> is the canonical MagicAtlas case — FT2010 must flag it.");
-    Assert.That(hits[0].GetMessage(), Does.Contain("Types"),
-      "Diagnostic message must name the offending property.");
-    Assert.That(hits[0].GetMessage(), Does.Contain("HashSet"),
-      "Diagnostic message must name the offending type.");
+    Assert.That(
+      hits,
+      Is.Not.Empty,
+      "HashSet<T> is the canonical MagicAtlas case — FT2010 must flag it."
+    );
+    Assert.That(
+      hits[0].GetMessage(),
+      Does.Contain("Types"),
+      "Diagnostic message must name the offending property."
+    );
+    Assert.That(
+      hits[0].GetMessage(),
+      Does.Contain("HashSet"),
+      "Diagnostic message must name the offending type."
+    );
   }
 
   [Test]
@@ -79,8 +88,11 @@ public class Ft2010SchemaCollectionShapeTests
       source,
       typeof(FlowthruSchemaAttribute).Assembly
     );
-    Assert.That(diags.Where("FT2010").ToList(), Is.Not.Empty,
-      "SortedSet<T> shares HashSet's STJ converter-dispatch hazard.");
+    Assert.That(
+      diags.Where("FT2010").ToList(),
+      Is.Not.Empty,
+      "SortedSet<T> shares HashSet's STJ converter-dispatch hazard."
+    );
   }
 
   [Test]
@@ -106,8 +118,11 @@ public class Ft2010SchemaCollectionShapeTests
       source,
       typeof(FlowthruSchemaAttribute).Assembly
     );
-    Assert.That(diags.Where("FT2010").ToList(), Is.Not.Empty,
-      "ISet<T> is set-shaped at the interface level — same hazard.");
+    Assert.That(
+      diags.Where("FT2010").ToList(),
+      Is.Not.Empty,
+      "ISet<T> is set-shaped at the interface level — same hazard."
+    );
   }
 
   [Test]
@@ -131,8 +146,11 @@ public class Ft2010SchemaCollectionShapeTests
       source,
       typeof(FlowthruSchemaAttribute).Assembly
     );
-    Assert.That(diags.Where("FT2010").ToList(), Is.Not.Empty,
-      "IReadOnlySet<T> is set-shaped — read-only-ness doesn't fix the dispatch hazard.");
+    Assert.That(
+      diags.Where("FT2010").ToList(),
+      Is.Not.Empty,
+      "IReadOnlySet<T> is set-shaped — read-only-ness doesn't fix the dispatch hazard."
+    );
   }
 
   [Test]
@@ -157,8 +175,11 @@ public class Ft2010SchemaCollectionShapeTests
       typeof(FlowthruSchemaAttribute).Assembly,
       typeof(System.Collections.Immutable.ImmutableHashSet<>).Assembly
     );
-    Assert.That(diags.Where("FT2010").ToList(), Is.Not.Empty,
-      "ImmutableHashSet<T> is still set-shaped at the STJ-converter layer.");
+    Assert.That(
+      diags.Where("FT2010").ToList(),
+      Is.Not.Empty,
+      "ImmutableHashSet<T> is still set-shaped at the STJ-converter layer."
+    );
   }
 
   // ── Non-set collections — no diagnostic ───────────────────────────────
@@ -184,8 +205,11 @@ public class Ft2010SchemaCollectionShapeTests
       source,
       typeof(FlowthruSchemaAttribute).Assembly
     );
-    Assert.That(diags.Where("FT2010").ToList(), Is.Empty,
-      "T[] is round-trip-safe under STJ — FT2010 is set-shaped only.");
+    Assert.That(
+      diags.Where("FT2010").ToList(),
+      Is.Empty,
+      "T[] is round-trip-safe under STJ — FT2010 is set-shaped only."
+    );
   }
 
   [Test]
@@ -209,8 +233,11 @@ public class Ft2010SchemaCollectionShapeTests
       source,
       typeof(FlowthruSchemaAttribute).Assembly
     );
-    Assert.That(diags.Where("FT2010").ToList(), Is.Empty,
-      "List<T> uses STJ's collection converter unambiguously.");
+    Assert.That(
+      diags.Where("FT2010").ToList(),
+      Is.Empty,
+      "List<T> uses STJ's collection converter unambiguously."
+    );
   }
 
   [Test]
@@ -338,10 +365,12 @@ public class Ft2010SchemaCollectionShapeTests
       typeof(FlowthruSchemaAttribute).Assembly
     );
     var hits = diags.Where("FT2010").ToList();
-    Assert.That(hits, Is.Not.Empty,
-      "Outer IReadOnlyList is fine, but inner HashSet must surface.");
-    Assert.That(hits[0].GetMessage(), Does.Contain("HashSet"),
-      "Diagnostic must name the inner offending type.");
+    Assert.That(hits, Is.Not.Empty, "Outer IReadOnlyList is fine, but inner HashSet must surface.");
+    Assert.That(
+      hits[0].GetMessage(),
+      Does.Contain("HashSet"),
+      "Diagnostic must name the inner offending type."
+    );
   }
 
   [Test]
@@ -365,8 +394,11 @@ public class Ft2010SchemaCollectionShapeTests
       source,
       typeof(FlowthruSchemaAttribute).Assembly
     );
-    Assert.That(diags.Where("FT2010").ToList(), Is.Not.Empty,
-      "T[] is safe but a set element under it must still surface.");
+    Assert.That(
+      diags.Where("FT2010").ToList(),
+      Is.Not.Empty,
+      "T[] is safe but a set element under it must still surface."
+    );
   }
 
   // ── Nullable wrappers — unwrap and check the underlying ───────────────
@@ -395,8 +427,11 @@ public class Ft2010SchemaCollectionShapeTests
       source,
       typeof(FlowthruSchemaAttribute).Assembly
     );
-    Assert.That(diags.Where("FT2010").ToList(), Is.Not.Empty,
-      "Nullable wrapper must not hide the set-shaped underlying type.");
+    Assert.That(
+      diags.Where("FT2010").ToList(),
+      Is.Not.Empty,
+      "Nullable wrapper must not hide the set-shaped underlying type."
+    );
   }
 
   // ── Non-collection properties — no false positives ────────────────────
@@ -440,11 +475,11 @@ public class Ft2010SchemaCollectionShapeTests
       public record PlainPoco(HashSet<string> Tags);
       """;
 
-    var diags = await AnalyzerTestHarness.RunAsync(
-      new SchemaCollectionShapeAnalyzer(),
-      source
+    var diags = await AnalyzerTestHarness.RunAsync(new SchemaCollectionShapeAnalyzer(), source);
+    Assert.That(
+      diags.Where("FT2010").ToList(),
+      Is.Empty,
+      "Non-[FlowthruSchema] types are out of scope for FT2010."
     );
-    Assert.That(diags.Where("FT2010").ToList(), Is.Empty,
-      "Non-[FlowthruSchema] types are out of scope for FT2010.");
   }
 }

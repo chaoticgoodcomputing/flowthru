@@ -69,10 +69,10 @@ internal static class DuckDbDeclaredSchema
         default:
           return DuckDbSchemaProjection.Failed(
             $"Schema property '{typeof(TRow).Name}.{binding.Property.Name}' is "
-            + $"classified as {binding.Kind}, which the DuckDB transform's schema "
-            + "checks don't support yet — they cover primitive and enum columns. "
-            + "Widen the property to a primitive, or transform into an intermediate "
-            + "schema and map it in an ordinary step."
+              + $"classified as {binding.Kind}, which the DuckDB transform's schema "
+              + "checks don't support yet — they cover primitive and enum columns. "
+              + "Widen the property to a primitive, or transform into an intermediate "
+              + "schema and map it in an ordinary step."
           );
       }
 
@@ -80,9 +80,9 @@ internal static class DuckDbDeclaredSchema
       {
         return DuckDbSchemaProjection.Failed(
           $"Schema property '{typeof(TRow).Name}.{binding.Property.Name}' has type "
-          + $"{clrType.Name}, which the DuckDB transform's schema checks don't "
-          + "know how to model. Use a supported primitive type, or map the data in "
-          + "an ordinary step."
+            + $"{clrType.Name}, which the DuckDB transform's schema checks don't "
+            + "know how to model. Use a supported primitive type, or map the data in "
+            + "an ordinary step."
         );
       }
 

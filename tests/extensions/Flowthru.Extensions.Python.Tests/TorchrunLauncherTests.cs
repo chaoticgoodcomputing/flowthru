@@ -70,11 +70,7 @@ public class TorchrunLauncherTests
   [Test]
   public void Build_HonorsExplicitRedirectsOverride()
   {
-    var launcher = new TorchrunLauncher
-    {
-      NProcPerNode = 4,
-      RedirectsFlag = "1:3,2:3,3:3",
-    };
+    var launcher = new TorchrunLauncher { NProcPerNode = 4, RedirectsFlag = "1:3,2:3,3:3" };
     var psi = launcher.Build("/p", "/w.py", EmptyEnv);
 
     Assert.That(psi.ArgumentList, Does.Contain("--redirects=1:3,2:3,3:3"));
@@ -84,11 +80,7 @@ public class TorchrunLauncherTests
   public void Build_EmptyRedirectsFlagDisablesArg()
   {
     // Escape hatch: explicit empty string disables --redirects entirely.
-    var launcher = new TorchrunLauncher
-    {
-      NProcPerNode = 4,
-      RedirectsFlag = string.Empty,
-    };
+    var launcher = new TorchrunLauncher { NProcPerNode = 4, RedirectsFlag = string.Empty };
     var psi = launcher.Build("/p", "/w.py", EmptyEnv);
 
     Assert.That(psi.ArgumentList.Any(a => a.StartsWith("--redirects=")), Is.False);
@@ -98,10 +90,7 @@ public class TorchrunLauncherTests
   public void Build_AppliesEnvVarsToPsi()
   {
     var launcher = new TorchrunLauncher { NProcPerNode = 1 };
-    var env = new Dictionary<string, string>
-    {
-      ["FLOWTHRU__SOMETHING"] = "value",
-    };
+    var env = new Dictionary<string, string> { ["FLOWTHRU__SOMETHING"] = "value" };
     var psi = launcher.Build("/p", "/w.py", env);
 
     Assert.That(psi.EnvironmentVariables["FLOWTHRU__SOMETHING"], Is.EqualTo("value"));
@@ -147,10 +136,7 @@ public class TorchrunLauncherTests
   [Test]
   public void Probe_FailsWhenBinaryMissing()
   {
-    var launcher = new TorchrunLauncher
-    {
-      BinaryPath = "/definitely/not/a/real/path/torchrun",
-    };
+    var launcher = new TorchrunLauncher { BinaryPath = "/definitely/not/a/real/path/torchrun" };
     var result = launcher.Probe();
     AssertInvalidWithDetail(result, "torchrun binary not found");
   }
@@ -163,13 +149,10 @@ public class TorchrunLauncherTests
     // Windows where /bin/sh isn't a thing — TorchrunLauncher itself
     // works on Windows but exercising the probe there needs a
     // different stand-in.
-    if (OperatingSystem.IsWindows()) Assert.Ignore("Probe exercise uses /bin/sh, not present on Windows.");
+    if (OperatingSystem.IsWindows())
+      Assert.Ignore("Probe exercise uses /bin/sh, not present on Windows.");
 
-    var launcher = new TorchrunLauncher
-    {
-      NProcPerNode = 1,
-      BinaryPath = "/bin/sh",
-    };
+    var launcher = new TorchrunLauncher { NProcPerNode = 1, BinaryPath = "/bin/sh" };
     var result = launcher.Probe();
     Assert.That(result.IsValid, Is.True);
   }
@@ -184,12 +167,15 @@ public class TorchrunLauncherTests
     Assert.That(result.IsValid, Is.False);
     if (result is Validated<PreFlightError, FlowUnit>.Invalid invalid)
     {
-      var anyMatch = invalid.Errors
-        .OfType<PreFlightError.External>()
+      var anyMatch = invalid
+        .Errors.OfType<PreFlightError.External>()
         .Any(e => e.Cause.Message.Contains(expectedSubstring));
-      Assert.That(anyMatch, Is.True,
+      Assert.That(
+        anyMatch,
+        Is.True,
         $"Expected at least one error containing '{expectedSubstring}', got: "
-          + string.Join("; ", invalid.Errors.Select(e => e.Message)));
+          + string.Join("; ", invalid.Errors.Select(e => e.Message))
+      );
     }
     else
     {

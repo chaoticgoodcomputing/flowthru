@@ -41,10 +41,11 @@ public static class HttpFlowthruBuilderExtensions
   /// </example>
   public static IFlowthruBuilder UseHttp(this IFlowthruBuilder builder)
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
 
-    builder.Services
-      .AddOptions<HttpOptions>()
+    builder
+      .Services.AddOptions<HttpOptions>()
       .Configure<IConfiguration>((opts, cfg) => cfg.GetSection("Flowthru:Http").Bind(opts))
       .ValidateOnStart();
 
@@ -55,7 +56,8 @@ public static class HttpFlowthruBuilderExtensions
     // enforced capacity. A no-op unless a cap is set — HTTP is unbounded
     // and parallel-safe by default. TryAddEnumerable keeps it idempotent.
     builder.Services.TryAddEnumerable(
-      ServiceDescriptor.Singleton<IServiceProfileContributor, HttpEndpointProfileContributor>());
+      ServiceDescriptor.Singleton<IServiceProfileContributor, HttpEndpointProfileContributor>()
+    );
 
     return builder;
   }
@@ -80,8 +82,10 @@ public static class HttpFlowthruBuilderExtensions
     Action<HttpOptions> configure
   )
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
-    if (configure is null) throw new ArgumentNullException(nameof(configure));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
+    if (configure is null)
+      throw new ArgumentNullException(nameof(configure));
 
     builder.UseHttp();
     builder.Services.PostConfigure(configure);

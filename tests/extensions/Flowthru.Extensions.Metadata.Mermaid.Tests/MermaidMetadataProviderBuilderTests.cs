@@ -50,10 +50,7 @@ public class MermaidMetadataProviderBuilderTests
   public void WithDirection_LeftToRight_ReturnsBuilder()
   {
     var builder = new MermaidMetadataProviderBuilder();
-    Assert.That(
-      builder.WithDirection(MermaidFlowchartDirection.LeftToRight),
-      Is.SameAs(builder)
-    );
+    Assert.That(builder.WithDirection(MermaidFlowchartDirection.LeftToRight), Is.SameAs(builder));
   }
 
   [Test]

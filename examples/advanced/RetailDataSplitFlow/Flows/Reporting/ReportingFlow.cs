@@ -13,14 +13,20 @@ public static class ReportingFlow
 {
   public static BuiltFlow Create(CoreCatalog catalog)
   {
-    return FlowBuilder.CreateFlow("Reporting", pipeline =>
-    {
-      pipeline.AddStep<IEnumerable<RetailTransactionIntermediateSchema>, IEnumerable<CountryTransactionSummarySchema>>(
-        label: "SummarizeByCountry",
-        transform: SummarizeByCountryStep.Create(),
-        inputs: catalog.AllRetailTransactions,
-        outputs: catalog.CountryTransactionSummary
-      );
-    });
+    return FlowBuilder.CreateFlow(
+      "Reporting",
+      pipeline =>
+      {
+        pipeline.AddStep<
+          IEnumerable<RetailTransactionIntermediateSchema>,
+          IEnumerable<CountryTransactionSummarySchema>
+        >(
+          label: "SummarizeByCountry",
+          transform: SummarizeByCountryStep.Create(),
+          inputs: catalog.AllRetailTransactions,
+          outputs: catalog.CountryTransactionSummary
+        );
+      }
+    );
   }
 }

@@ -1,6 +1,6 @@
-using Flowthru.Extensions.Csv.Tests.Fixtures;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
+using Flowthru.Extensions.Csv.Tests.Fixtures;
 using Flowthru.Prelude;
 using Flowthru.Validation.Runtime;
 using SysIO = System.IO;
@@ -34,8 +34,13 @@ public class CsvItemFactoryExtensionsTests
   {
     if (SysIO.Directory.Exists(_root))
     {
-      try { SysIO.Directory.Delete(_root, recursive: true); }
-      catch { /* best effort */ }
+      try
+      {
+        SysIO.Directory.Delete(_root, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -49,8 +54,18 @@ public class CsvItemFactoryExtensionsTests
 
     var input = new[]
     {
-      new FlatRow { Id = 1, Name = "Alice", Value = 1.5 },
-      new FlatRow { Id = 2, Name = "Bob", Value = 2.5 },
+      new FlatRow
+      {
+        Id = 1,
+        Name = "Alice",
+        Value = 1.5,
+      },
+      new FlatRow
+      {
+        Id = 2,
+        Name = "Bob",
+        Value = 2.5,
+      },
     };
 
     var saveResult = await item.Save(input).Run();
@@ -77,22 +92,28 @@ public class CsvItemFactoryExtensionsTests
     var path = SysIO.Path.Combine(_root, "null-sentinels.csv");
     await SysIO.File.WriteAllTextAsync(
       path,
-      "id,nullable_name,non_nullable_name,nullable_value\n" +
-        "1,NA,X,7\n" +
-        "2,Y,Z,NA\n"
+      "id,nullable_name,non_nullable_name,nullable_value\n" + "1,NA,X,7\n" + "2,Y,Z,NA\n"
     );
 
     var item = ItemFactory.Enumerable.Csv<NullableRow>(
-      "rows", path, nullValues: new[] { "", "NA" }
+      "rows",
+      path,
+      nullValues: new[] { "", "NA" }
     );
 
     var loadResult = await item.Load().Run();
     var rows = ((EffResult<IEnumerable<NullableRow>>.Success)loadResult).Value.ToList();
 
-    Assert.That(rows[0].NullableName, Is.Null,
-      "'NA' under custom null-values should deserialize to null.");
-    Assert.That(rows[1].NullableValue, Is.Null,
-      "'NA' for nullable int should deserialize to null.");
+    Assert.That(
+      rows[0].NullableName,
+      Is.Null,
+      "'NA' under custom null-values should deserialize to null."
+    );
+    Assert.That(
+      rows[1].NullableValue,
+      Is.Null,
+      "'NA' for nullable int should deserialize to null."
+    );
   }
 
   // ── Directory.Csv<T> ─────────────────────────────────────────────────
@@ -105,10 +126,24 @@ public class CsvItemFactoryExtensionsTests
     var input = new DirectoryOf<IEnumerable<FlatRow>>(
       new Dictionary<string, IEnumerable<FlatRow>>
       {
-        [SysIO.Path.Combine(_root, "a.csv")] =
-          new[] { new FlatRow { Id = 1, Name = "Alice", Value = 1.5 } },
-        [SysIO.Path.Combine(_root, "b.csv")] =
-          new[] { new FlatRow { Id = 2, Name = "Bob", Value = 2.5 } },
+        [SysIO.Path.Combine(_root, "a.csv")] = new[]
+        {
+          new FlatRow
+          {
+            Id = 1,
+            Name = "Alice",
+            Value = 1.5,
+          },
+        },
+        [SysIO.Path.Combine(_root, "b.csv")] = new[]
+        {
+          new FlatRow
+          {
+            Id = 2,
+            Name = "Bob",
+            Value = 2.5,
+          },
+        },
       }
     );
 
@@ -129,14 +164,25 @@ public class CsvItemFactoryExtensionsTests
     var fresh = new DirectoryOf<IEnumerable<FlatRow>>(
       new Dictionary<string, IEnumerable<FlatRow>>
       {
-        ["fresh.csv"] = new[] { new FlatRow { Id = 1, Name = "Fresh", Value = 1.0 } },
+        ["fresh.csv"] = new[]
+        {
+          new FlatRow
+          {
+            Id = 1,
+            Name = "Fresh",
+            Value = 1.0,
+          },
+        },
       }
     );
 
     await item.Save(fresh).Run();
 
-    Assert.That(SysIO.File.Exists(stale), Is.False,
-      "Save should hard-delete existing matching files before writing.");
+    Assert.That(
+      SysIO.File.Exists(stale),
+      Is.False,
+      "Save should hard-delete existing matching files before writing."
+    );
     Assert.That(SysIO.File.Exists(SysIO.Path.Combine(_root, "fresh.csv")), Is.True);
   }
 
@@ -159,20 +205,22 @@ public class CsvItemFactoryExtensionsTests
     // Asserting end-to-end that the typed variant reaches the FlowIO
     // boundary — not a generic External wrapping CsvHelper's error.
     var path = SysIO.Path.Combine(_root, "wrong-headers.csv");
-    await SysIO.File.WriteAllTextAsync(
-      path, "WrongCol,AlsoWrong,VeryWrong\n1,2,3\n"
-    );
+    await SysIO.File.WriteAllTextAsync(path, "WrongCol,AlsoWrong,VeryWrong\n1,2,3\n");
 
     var item = ItemFactory.Enumerable.Csv<FlatRow>("rows", path);
     var loadResult = await item.Load().Run();
 
-    Assert.That(loadResult, Is.InstanceOf<EffResult<IEnumerable<FlatRow>>.Failure>(),
+    Assert.That(
+      loadResult,
+      Is.InstanceOf<EffResult<IEnumerable<FlatRow>>.Failure>(),
       "Loading a CSV with mismatched headers should fail."
     );
     var failure = (EffResult<IEnumerable<FlatRow>>.Failure)loadResult;
-    Assert.That(failure.Error, Is.InstanceOf<RuntimeError.SchemaMismatch>(),
+    Assert.That(
+      failure.Error,
+      Is.InstanceOf<RuntimeError.SchemaMismatch>(),
       "End-to-end translation: CsvHelper HeaderValidationException → "
-      + "SchemaMismatchException → typed RuntimeError.SchemaMismatch."
+        + "SchemaMismatchException → typed RuntimeError.SchemaMismatch."
     );
   }
 }

@@ -24,30 +24,39 @@ internal static class DuckDbTypeMap
   /// timestamp precision variant via the prefix rule in
   /// <see cref="IsCompatible"/>.
   /// </summary>
-  private static readonly Dictionary<Type, string[]> Accepted = new()
-  {
-    [typeof(bool)] = ["BOOLEAN"],
-    [typeof(sbyte)] = ["TINYINT"],
-    [typeof(byte)] = ["UTINYINT"],
-    [typeof(short)] = ["SMALLINT", "TINYINT", "UTINYINT"],
-    [typeof(ushort)] = ["USMALLINT", "UTINYINT"],
-    [typeof(int)] = ["INTEGER", "SMALLINT", "TINYINT", "USMALLINT", "UTINYINT"],
-    [typeof(uint)] = ["UINTEGER", "USMALLINT", "UTINYINT"],
-    [typeof(long)] =
-      ["BIGINT", "INTEGER", "SMALLINT", "TINYINT", "UINTEGER", "USMALLINT", "UTINYINT"],
-    [typeof(ulong)] = ["UBIGINT", "UINTEGER", "USMALLINT", "UTINYINT"],
-    [typeof(float)] = ["FLOAT", "REAL"],
-    [typeof(double)] = ["DOUBLE", "FLOAT", "REAL"],
-    [typeof(decimal)] = ["DECIMAL"],
-    [typeof(string)] = ["VARCHAR"],
-    [typeof(DateTime)] = ["TIMESTAMP"],
-    [typeof(DateTimeOffset)] = ["TIMESTAMP WITH TIME ZONE", "TIMESTAMP"],
-    [typeof(DateOnly)] = ["DATE"],
-    [typeof(TimeOnly)] = ["TIME"],
-    [typeof(TimeSpan)] = ["INTERVAL"],
-    [typeof(Guid)] = ["UUID", "BLOB", "VARCHAR"],
-    [typeof(byte[])] = ["BLOB"],
-  };
+  private static readonly Dictionary<Type, string[]> Accepted =
+    new()
+    {
+      [typeof(bool)] = ["BOOLEAN"],
+      [typeof(sbyte)] = ["TINYINT"],
+      [typeof(byte)] = ["UTINYINT"],
+      [typeof(short)] = ["SMALLINT", "TINYINT", "UTINYINT"],
+      [typeof(ushort)] = ["USMALLINT", "UTINYINT"],
+      [typeof(int)] = ["INTEGER", "SMALLINT", "TINYINT", "USMALLINT", "UTINYINT"],
+      [typeof(uint)] = ["UINTEGER", "USMALLINT", "UTINYINT"],
+      [typeof(long)] =
+      [
+        "BIGINT",
+        "INTEGER",
+        "SMALLINT",
+        "TINYINT",
+        "UINTEGER",
+        "USMALLINT",
+        "UTINYINT",
+      ],
+      [typeof(ulong)] = ["UBIGINT", "UINTEGER", "USMALLINT", "UTINYINT"],
+      [typeof(float)] = ["FLOAT", "REAL"],
+      [typeof(double)] = ["DOUBLE", "FLOAT", "REAL"],
+      [typeof(decimal)] = ["DECIMAL"],
+      [typeof(string)] = ["VARCHAR"],
+      [typeof(DateTime)] = ["TIMESTAMP"],
+      [typeof(DateTimeOffset)] = ["TIMESTAMP WITH TIME ZONE", "TIMESTAMP"],
+      [typeof(DateOnly)] = ["DATE"],
+      [typeof(TimeOnly)] = ["TIME"],
+      [typeof(TimeSpan)] = ["INTERVAL"],
+      [typeof(Guid)] = ["UUID", "BLOB", "VARCHAR"],
+      [typeof(byte[])] = ["BLOB"],
+    };
 
   /// <summary>
   /// True when a result column of DuckDB type
@@ -56,15 +65,18 @@ internal static class DuckDbTypeMap
   /// </summary>
   public static bool IsCompatible(Type clrType, string duckDbType)
   {
-    if (!Accepted.TryGetValue(clrType, out var accepted)) return false;
+    if (!Accepted.TryGetValue(clrType, out var accepted))
+      return false;
 
     var normalized = Normalize(duckDbType);
     foreach (var candidate in accepted)
     {
-      if (normalized.Equals(candidate, StringComparison.Ordinal)) return true;
+      if (normalized.Equals(candidate, StringComparison.Ordinal))
+        return true;
       // Parametric / precision variants: DECIMAL(18,3), TIMESTAMP_NS,
       // TIME WITH TIME ZONE, etc. match on the accepted name as prefix.
-      if (normalized.StartsWith(candidate, StringComparison.Ordinal)) return true;
+      if (normalized.StartsWith(candidate, StringComparison.Ordinal))
+        return true;
     }
     return false;
   }
@@ -92,10 +104,7 @@ internal static class DuckDbTypeMap
   /// messages ("expected BIGINT/INTEGER/...").
   /// </summary>
   public static string DescribeAccepted(Type clrType) =>
-    Accepted.TryGetValue(clrType, out var accepted)
-      ? string.Join("/", accepted)
-      : "(unsupported)";
+    Accepted.TryGetValue(clrType, out var accepted) ? string.Join("/", accepted) : "(unsupported)";
 
-  private static string Normalize(string duckDbType) =>
-    duckDbType.Trim().ToUpperInvariant();
+  private static string Normalize(string duckDbType) => duckDbType.Trim().ToUpperInvariant();
 }

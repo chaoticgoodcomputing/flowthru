@@ -49,8 +49,10 @@ public class ComposedStorageAdapterTargetInspectionTests
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validationResult.IsValid, Is.False);
-    Assert.That(validationResult.Errors[0].ErrorType,
-      Is.EqualTo(ValidationErrorType.WriteAccessDenied));
+    Assert.That(
+      validationResult.Errors[0].ErrorType,
+      Is.EqualTo(ValidationErrorType.WriteAccessDenied)
+    );
     Assert.That(validationResult.Errors[0].Message, Is.EqualTo("Medium says no write"));
   }
 
@@ -60,8 +62,7 @@ public class ComposedStorageAdapterTargetInspectionTests
 
   private static ComposedStorageAdapter<IEnumerable<StubRow>, StubRow> MakeAdapter(
     IStorageMedium medium
-  ) =>
-    new(medium, new StubFormat(), new StubContainer());
+  ) => new(medium, new StubFormat(), new StubContainer());
 
   private sealed record StubRow;
 
@@ -91,11 +92,10 @@ public class ComposedStorageAdapterTargetInspectionTests
 
     public IAsyncEnumerable<StubRow> DeserializeRows(
       Stream stream,
-      CancellationToken cancellationToken = default) =>
-      AsyncEnumerable.Empty<StubRow>();
+      CancellationToken cancellationToken = default
+    ) => AsyncEnumerable.Empty<StubRow>();
 
-    public Task SerializeRows(Stream stream, IAsyncEnumerable<StubRow> rows) =>
-      Task.CompletedTask;
+    public Task SerializeRows(Stream stream, IAsyncEnumerable<StubRow> rows) => Task.CompletedTask;
   }
 
   private sealed class StubContainer : IContainerAdapter<IEnumerable<StubRow>, StubRow>

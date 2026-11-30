@@ -51,8 +51,11 @@ public class S3GatewayCredentialContainmentTests
   public void ToS3Credentials_MintedValues_DoNotLeakThroughToString()
   {
     var creds = AmazonS3Gateway.ToS3Credentials(new ImmutableCredentials(KeyId, Secret, Token));
-    Assert.That(creds!.ToString(), Does.Not.Contain(Secret),
-      "The minted credentials must redact by composition through their record ToString.");
+    Assert.That(
+      creds!.ToString(),
+      Does.Not.Contain(Secret),
+      "The minted credentials must redact by composition through their record ToString."
+    );
   }
 
   // ── Resolution-failure containment ─────────────────────────────────────
@@ -60,16 +63,26 @@ public class S3GatewayCredentialContainmentTests
   [Test]
   public void S3CredentialResolutionException_CarriesNoRawCause_AndNoSecret()
   {
-    var ex = new S3CredentialResolutionException("my-bucket", "path/key.parquet", "SomeSdkException");
+    var ex = new S3CredentialResolutionException(
+      "my-bucket",
+      "path/key.parquet",
+      "SomeSdkException"
+    );
 
     Assert.Multiple(() =>
     {
-      Assert.That(ex.InnerException, Is.Null,
-        "Reveal-site containment: the raw SDK exception is dropped, not retained.");
+      Assert.That(
+        ex.InnerException,
+        Is.Null,
+        "Reveal-site containment: the raw SDK exception is dropped, not retained."
+      );
       Assert.That(ex.Message, Does.Contain("my-bucket"));
       Assert.That(ex.Message, Does.Contain("path/key.parquet"));
-      Assert.That(ex.Message, Does.Contain("SomeSdkException"),
-        "The cause type name is safe to surface for diagnosis.");
+      Assert.That(
+        ex.Message,
+        Does.Contain("SomeSdkException"),
+        "The cause type name is safe to surface for diagnosis."
+      );
       Assert.That(ex.Bucket, Is.EqualTo("my-bucket"));
       Assert.That(ex.Key, Is.EqualTo("path/key.parquet"));
       Assert.That(ex.CauseType, Is.EqualTo("SomeSdkException"));

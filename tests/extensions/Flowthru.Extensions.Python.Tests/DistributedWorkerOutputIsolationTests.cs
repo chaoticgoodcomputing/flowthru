@@ -62,7 +62,7 @@ public class DistributedWorkerOutputIsolationTests
     {
       Assert.Ignore(
         $"flowthru_worker.py not found at '{PythonHermeticVenv.WorkerScriptPath}'. "
-        + "Check the test csproj's <Content> wiring."
+          + "Check the test csproj's <Content> wiring."
       );
     }
 
@@ -105,7 +105,10 @@ public class DistributedWorkerOutputIsolationTests
 
     // The sequenced messages rank 0 would have published.
     File.WriteAllText(Path.Combine(bcastDir, "0001.json"), InitMessage(moduleDir).ToJsonString());
-    File.WriteAllText(Path.Combine(bcastDir, "0002.json"), InvokeMessage(transitDir).ToJsonString());
+    File.WriteAllText(
+      Path.Combine(bcastDir, "0002.json"),
+      InvokeMessage(transitDir).ToJsonString()
+    );
     File.WriteAllText(Path.Combine(bcastDir, "0003.json"), ShutdownMessage().ToJsonString());
 
     var env = BaseEnv(tmpDir, sentinel);
@@ -121,10 +124,16 @@ public class DistributedWorkerOutputIsolationTests
     Assert.Multiple(() =>
     {
       Assert.That(exitCode, Is.EqualTo(0), $"worker exited non-zero.\nstderr:\n{stderr}");
-      Assert.That(File.Exists(sentinel), Is.True,
-        "non-rank-0 step body must still execute for collective coordination — sentinel missing.");
-      Assert.That(File.Exists(outputFile), Is.False,
-        "non-rank-0 worker must NOT write the shared transit output file — it races rank 0's real result.");
+      Assert.That(
+        File.Exists(sentinel),
+        Is.True,
+        "non-rank-0 step body must still execute for collective coordination — sentinel missing."
+      );
+      Assert.That(
+        File.Exists(outputFile),
+        Is.False,
+        "non-rank-0 worker must NOT write the shared transit output file — it races rank 0's real result."
+      );
     });
   }
 
@@ -147,9 +156,12 @@ public class DistributedWorkerOutputIsolationTests
     // Single-rank path speaks the stdin protocol: init → ready, then
     // invoke → ok, then shutdown.
     var stdin = new StringBuilder()
-      .Append(InitMessage(moduleDir).ToJsonString()).Append('\n')
-      .Append(InvokeMessage(transitDir).ToJsonString()).Append('\n')
-      .Append(ShutdownMessage().ToJsonString()).Append('\n')
+      .Append(InitMessage(moduleDir).ToJsonString())
+      .Append('\n')
+      .Append(InvokeMessage(transitDir).ToJsonString())
+      .Append('\n')
+      .Append(ShutdownMessage().ToJsonString())
+      .Append('\n')
       .ToString();
 
     var env = BaseEnv(tmpDir, sentinel); // no RANK/WORLD_SIZE → single-rank mode
@@ -161,29 +173,31 @@ public class DistributedWorkerOutputIsolationTests
     {
       Assert.That(exitCode, Is.EqualTo(0), $"worker exited non-zero.\nstderr:\n{stderr}");
       Assert.That(File.Exists(sentinel), Is.True, "single-rank step body must execute.");
-      Assert.That(File.Exists(outputFile), Is.True, "single-rank worker must write its output normally.");
+      Assert.That(
+        File.Exists(outputFile),
+        Is.True,
+        "single-rank worker must write its output normally."
+      );
       Assert.That(File.ReadAllBytes(outputFile), Is.EqualTo(FixtureBytes));
     });
   }
 
   // ── Protocol message builders ───────────────────────────────────────
 
-  private static JsonObject InitMessage(string moduleDir) => new()
-  {
-    ["type"] = "init",
-    ["sys_path"] = new JsonArray(moduleDir),
-  };
+  private static JsonObject InitMessage(string moduleDir) =>
+    new() { ["type"] = "init", ["sys_path"] = new JsonArray(moduleDir) };
 
-  private static JsonObject InvokeMessage(string transitDir) => new()
-  {
-    ["type"] = "invoke",
-    ["module"] = "regression_step",
-    ["function"] = "make_bytes",
-    ["input_type"] = "scalar",
-    ["input"] = "null", // json.loads("null") → None; the step ignores its arg
-    ["output_type"] = "bytes",
-    ["transit_dir"] = transitDir,
-  };
+  private static JsonObject InvokeMessage(string transitDir) =>
+    new()
+    {
+      ["type"] = "invoke",
+      ["module"] = "regression_step",
+      ["function"] = "make_bytes",
+      ["input_type"] = "scalar",
+      ["input"] = "null", // json.loads("null") → None; the step ignores its arg
+      ["output_type"] = "bytes",
+      ["transit_dir"] = transitDir,
+    };
 
   private static JsonObject ShutdownMessage() => new() { ["type"] = "shutdown" };
 
@@ -197,7 +211,8 @@ public class DistributedWorkerOutputIsolationTests
   /// detectable file.
   /// </summary>
   private static void WriteFixtureModule(string moduleDir) =>
-    File.WriteAllText(Path.Combine(moduleDir, "regression_step.py"),
+    File.WriteAllText(
+      Path.Combine(moduleDir, "regression_step.py"),
       $"""
       import os
 
@@ -210,25 +225,28 @@ public class DistributedWorkerOutputIsolationTests
               with open(sentinel, "w") as f:
                   f.write("ran")
           return FIXTURE_BYTES
-      """);
+      """
+    );
 
   private static string ToPythonByteLiteral(string ascii) => $"b\"{ascii}\"";
 
-  private Dictionary<string, string> BaseEnv(string tmpDir, string sentinel) => new()
-  {
-    // tempfile.gettempdir() consults TMPDIR/TEMP/TMP in order — pin all
-    // three so the worker's broadcast dir lands where we seeded it.
-    ["TMPDIR"] = tmpDir,
-    ["TEMP"] = tmpDir,
-    ["TMP"] = tmpDir,
-    ["FLOWTHRU_TEST_SENTINEL"] = sentinel,
-    ["PYTHONDONTWRITEBYTECODE"] = "1",
-  };
+  private Dictionary<string, string> BaseEnv(string tmpDir, string sentinel) =>
+    new()
+    {
+      // tempfile.gettempdir() consults TMPDIR/TEMP/TMP in order — pin all
+      // three so the worker's broadcast dir lands where we seeded it.
+      ["TMPDIR"] = tmpDir,
+      ["TEMP"] = tmpDir,
+      ["TMP"] = tmpDir,
+      ["FLOWTHRU_TEST_SENTINEL"] = sentinel,
+      ["PYTHONDONTWRITEBYTECODE"] = "1",
+    };
 
   private (int exitCode, string stdout, string stderr) RunWorker(
     IReadOnlyDictionary<string, string> env,
     string? stdinPayload,
-    int timeoutMs = 30_000)
+    int timeoutMs = 30_000
+  )
   {
     var psi = new ProcessStartInfo
     {
@@ -245,7 +263,8 @@ public class DistributedWorkerOutputIsolationTests
       psi.EnvironmentVariables[key] = value;
     }
 
-    using var proc = Process.Start(psi)
+    using var proc =
+      Process.Start(psi)
       ?? throw new InvalidOperationException("Process.Start returned null for the worker.");
 
     if (stdinPayload is not null)
@@ -260,11 +279,21 @@ public class DistributedWorkerOutputIsolationTests
 
     if (!proc.WaitForExit(timeoutMs))
     {
-      try { proc.Kill(entireProcessTree: true); } catch { /* best effort */ }
+      try
+      {
+        proc.Kill(entireProcessTree: true);
+      }
+      catch
+      { /* best effort */
+      }
       Assert.Fail($"worker did not exit within {timeoutMs}ms.");
     }
 
-    return (proc.ExitCode, stdoutTask.GetAwaiter().GetResult(), stderrTask.GetAwaiter().GetResult());
+    return (
+      proc.ExitCode,
+      stdoutTask.GetAwaiter().GetResult(),
+      stderrTask.GetAwaiter().GetResult()
+    );
   }
 
   private string NewTempDir(string prefix)
@@ -296,9 +325,11 @@ public class DistributedWorkerOutputIsolationTests
       };
       psi.ArgumentList.Add("python3");
       using var proc = Process.Start(psi);
-      if (proc is null) return string.Empty;
+      if (proc is null)
+        return string.Empty;
       var path = proc.StandardOutput.ReadToEnd().Trim();
-      if (!proc.WaitForExit(5_000)) return string.Empty;
+      if (!proc.WaitForExit(5_000))
+        return string.Empty;
       return proc.ExitCode == 0 && File.Exists(path) ? path : string.Empty;
     }
     catch

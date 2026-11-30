@@ -25,7 +25,8 @@ public sealed class HttpStorageMediumProvider : IStorageMediumProvider
 
   public HttpStorageMediumProvider(IOptions<HttpOptions> options)
   {
-    if (options is null) throw new ArgumentNullException(nameof(options));
+    if (options is null)
+      throw new ArgumentNullException(nameof(options));
     var opts = options.Value;
     _httpClient = opts.CreateClient();
     _cache = opts.Cache;
@@ -41,7 +42,8 @@ public sealed class HttpStorageMediumProvider : IStorageMediumProvider
   public HttpStorageMediumProvider(
     HttpClient httpClient,
     HttpCacheOptions? cache = null,
-    int maxConcurrentRequestsPerHost = int.MaxValue)
+    int maxConcurrentRequestsPerHost = int.MaxValue
+  )
   {
     _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
     _cache = cache;
@@ -55,6 +57,12 @@ public sealed class HttpStorageMediumProvider : IStorageMediumProvider
   /// <inheritdoc/>
   public IStorageMedium Create(Uri uri) =>
     _cache is not null
-      ? new CachedHttpStorageMedium(uri, _httpClient, _cache.Directory, _cache.MaxAge, _maxConcurrentRequestsPerHost)
+      ? new CachedHttpStorageMedium(
+        uri,
+        _httpClient,
+        _cache.Directory,
+        _cache.MaxAge,
+        _maxConcurrentRequestsPerHost
+      )
       : new HttpStorageMedium(uri, _httpClient, _maxConcurrentRequestsPerHost);
 }

@@ -1,7 +1,7 @@
 using Flowthru.Step;
-using SpaceflightsGQL.Data._07_ModelOutput.Schemas;
 using Plotly.NET;
 using Plotly.NET.LayoutObjects;
+using SpaceflightsGQL.Data._07_ModelOutput.Schemas;
 using CSharpChart = Plotly.NET.CSharp.Chart;
 
 namespace SpaceflightsGQL.Flows.Reporting.Steps;
@@ -46,67 +46,70 @@ public static class CreateConfusionMatrixStep
   /// <c>Flowthru:Flows:Reporting:ConfusionMatrixOptions</c> in
   /// <c>appsettings.json</c> invalidates this step's cached output.
   /// </summary>
-  public static Func<(IEnumerable<ModelPredictions>, Options), GenericChart> Create() => input =>
-  {
-    var (data, options) = input;
-    var predictions = data.ToList();
-
-    if (!predictions.Any())
+  public static Func<(IEnumerable<ModelPredictions>, Options), GenericChart> Create() =>
+    input =>
     {
-      throw new InvalidOperationException("Cannot create confusion matrix from empty predictions");
-    }
+      var (data, options) = input;
+      var predictions = data.ToList();
 
-    // Calculate percentile thresholds based on actual values
-    var sortedActuals = predictions.Select(p => p.Actual).OrderBy(v => v).ToList();
-    var thresholds = CalculatePercentileThresholds(sortedActuals, options.NumBins);
-
-    // Bin predictions into classes
-    var binnedPredictions = predictions
-      .Select(p =>
-        (Actual: AssignBin(p.Actual, thresholds), Predicted: AssignBin(p.Predicted, thresholds))
-      )
-      .ToList();
-
-    // Build NxN confusion matrix
-    var matrix = new int[options.NumBins, options.NumBins];
-    foreach (var (actual, predicted) in binnedPredictions)
-    {
-      matrix[actual, predicted]++;
-    }
-
-    // Convert to format for Plotly heatmap (list of lists)
-    var zData = new List<List<int>>();
-    for (int i = 0; i < options.NumBins; i++)
-    {
-      var row = new List<int>();
-      for (int j = 0; j < options.NumBins; j++)
+      if (!predictions.Any())
       {
-        row.Add(matrix[i, j]);
+        throw new InvalidOperationException(
+          "Cannot create confusion matrix from empty predictions"
+        );
       }
-      zData.Add(row);
-    }
 
-    // Generate labels based on percentile ranges
-    var labels = GeneratePercentileLabels(options.NumBins);
-    var xLabels = labels.Select(l => $"Pred {l}").ToArray();
-    var yLabels = labels.Select(l => $"Actual {l}").ToArray();
+      // Calculate percentile thresholds based on actual values
+      var sortedActuals = predictions.Select(p => p.Actual).OrderBy(v => v).ToList();
+      var thresholds = CalculatePercentileThresholds(sortedActuals, options.NumBins);
 
-    // Create heatmap using Plotly.NET.CSharp API
-    var binName = options.NumBins switch
-    {
-      2 => "Median Split",
-      3 => "Tertiles",
-      4 => "Quartiles",
-      5 => "Quintiles",
-      10 => "Deciles",
-      _ => $"{options.NumBins} Bins",
+      // Bin predictions into classes
+      var binnedPredictions = predictions
+        .Select(p =>
+          (Actual: AssignBin(p.Actual, thresholds), Predicted: AssignBin(p.Predicted, thresholds))
+        )
+        .ToList();
+
+      // Build NxN confusion matrix
+      var matrix = new int[options.NumBins, options.NumBins];
+      foreach (var (actual, predicted) in binnedPredictions)
+      {
+        matrix[actual, predicted]++;
+      }
+
+      // Convert to format for Plotly heatmap (list of lists)
+      var zData = new List<List<int>>();
+      for (int i = 0; i < options.NumBins; i++)
+      {
+        var row = new List<int>();
+        for (int j = 0; j < options.NumBins; j++)
+        {
+          row.Add(matrix[i, j]);
+        }
+        zData.Add(row);
+      }
+
+      // Generate labels based on percentile ranges
+      var labels = GeneratePercentileLabels(options.NumBins);
+      var xLabels = labels.Select(l => $"Pred {l}").ToArray();
+      var yLabels = labels.Select(l => $"Actual {l}").ToArray();
+
+      // Create heatmap using Plotly.NET.CSharp API
+      var binName = options.NumBins switch
+      {
+        2 => "Median Split",
+        3 => "Tertiles",
+        4 => "Quartiles",
+        5 => "Quintiles",
+        10 => "Deciles",
+        _ => $"{options.NumBins} Bins",
+      };
+
+      return CSharpChart
+        .Heatmap<int, string, string, int>(zData, X: xLabels, Y: yLabels, ShowScale: true)
+        .WithTitle($"Confusion Matrix ({binName})")
+        .WithSize(Math.Max(600, options.NumBins * 80), Math.Max(600, options.NumBins * 80));
     };
-
-    return CSharpChart
-      .Heatmap<int, string, string, int>(zData, X: xLabels, Y: yLabels, ShowScale: true)
-      .WithTitle($"Confusion Matrix ({binName})")
-      .WithSize(Math.Max(600, options.NumBins * 80), Math.Max(600, options.NumBins * 80));
-  };
 
   /// <summary>
   /// Calculates percentile threshold values for binning.

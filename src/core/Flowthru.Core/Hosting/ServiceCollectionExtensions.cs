@@ -29,8 +29,10 @@ public static class ServiceCollectionExtensions
     Action<IFlowthruBuilder> configure
   )
   {
-    if (services is null) throw new ArgumentNullException(nameof(services));
-    if (configure is null) throw new ArgumentNullException(nameof(configure));
+    if (services is null)
+      throw new ArgumentNullException(nameof(services));
+    if (configure is null)
+      throw new ArgumentNullException(nameof(configure));
 
     var builder = new FlowthruServiceBuilder(services);
     configure(builder);
@@ -59,8 +61,9 @@ public static class ServiceCollectionExtensions
     // no contributors it returns Unbounded for everything, so conflict
     // gating is a no-op until an extension declares a resource's capacity.
     // TryAdd preserves any provider a host registered ahead of AddFlowthru.
-    services.TryAddSingleton<IServiceProfileProvider>(sp =>
-      new CompositeServiceProfileProvider(sp.GetServices<IServiceProfileContributor>()));
+    services.TryAddSingleton<IServiceProfileProvider>(sp => new CompositeServiceProfileProvider(
+      sp.GetServices<IServiceProfileContributor>()
+    ));
 
     // Execution defaults (Parallelism, …) flow through the standard
     // Options pipeline so they can be set via ConfigureExecution(...)
@@ -69,7 +72,8 @@ public static class ServiceCollectionExtensions
     // resolved, before any flow logic runs) instead of the scheduler
     // silently clamping it at runtime. ValidateOnStart upgrades that to
     // host-startup time under a generic host.
-    services.AddOptions<ExecutionDefaults>()
+    services
+      .AddOptions<ExecutionDefaults>()
       .Validate(d => d.Parallelism >= 1, "Flowthru: ExecutionDefaults.Parallelism must be >= 1.")
       .ValidateOnStart();
 
@@ -80,9 +84,9 @@ public static class ServiceCollectionExtensions
     // host that doesn't register any provider still gets a working
     // resolver. TryAdd preserves the override-before-AddFlowthru
     // pattern.
-    services.TryAddSingleton<IStorageMediumResolver>(sp =>
-      new StorageMediumResolver(sp.GetServices<IStorageMediumProvider>())
-    );
+    services.TryAddSingleton<IStorageMediumResolver>(sp => new StorageMediumResolver(
+      sp.GetServices<IStorageMediumProvider>()
+    ));
 
     // Default cache manifest storage — TryAdd preserves any prior
     // UseCacheStorage(...) registration from the configure callback.
@@ -93,13 +97,11 @@ public static class ServiceCollectionExtensions
     );
 
     services.AddSingleton(builder);
-    services.AddSingleton<IFlowthruService>(sp =>
-      new FlowthruService(
-        sp,
-        sp.GetRequiredService<FlowthruServiceBuilder>(),
-        sp.GetRequiredService<ILogger>()
-      )
-    );
+    services.AddSingleton<IFlowthruService>(sp => new FlowthruService(
+      sp,
+      sp.GetRequiredService<FlowthruServiceBuilder>(),
+      sp.GetRequiredService<ILogger>()
+    ));
     return services;
   }
 }

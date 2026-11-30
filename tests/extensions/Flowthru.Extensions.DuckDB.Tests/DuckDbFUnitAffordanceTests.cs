@@ -20,16 +20,16 @@ namespace Flowthru.Extensions.DuckDB.Tests;
 public class DuckDbFUnitAffordanceTests : FUnitContext
 {
   private static readonly string Root = SysIO.Path.Combine(
-    SysIO.Path.GetTempPath(), $"flowthru-duckdb-funit-{Guid.NewGuid():N}");
+    SysIO.Path.GetTempPath(),
+    $"flowthru-duckdb-funit-{Guid.NewGuid():N}"
+  );
 
   [Test]
   public async Task Validate_BrokenTransform_FailsWithFullDiagnostics()
   {
-    var result = await Validate(MakeStep(
-      "SELECT Id, Country, 1 AS Extra FROM events"));
+    var result = await Validate(MakeStep("SELECT Id, Country, 1 AS Extra FROM events"));
 
-    Assert.That(result.IsValid, Is.False,
-      "A schema-breaking SQL edit must fail the unit test.");
+    Assert.That(result.IsValid, Is.False, "A schema-breaking SQL edit must fail the unit test.");
     var error = result.Errors.Single();
     Assert.Multiple(() =>
     {
@@ -45,8 +45,7 @@ public class DuckDbFUnitAffordanceTests : FUnitContext
   public async Task Validate_HealthyTransform_Passes()
   {
     var result = await Validate(MakeStep("SELECT * FROM events"));
-    Assert.That(result.IsValid, Is.True,
-      string.Join("; ", result.Errors.Select(e => e.Message)));
+    Assert.That(result.IsValid, Is.True, string.Join("; ", result.Errors.Select(e => e.Message)));
   }
 
   private static DuckDbTransformStep<EventRow> MakeStep(string sql) =>
@@ -55,11 +54,17 @@ public class DuckDbFUnitAffordanceTests : FUnitContext
       sql: sql,
       inputs: new[]
       {
-        DuckDbInputRelation.From(ItemFactory.Enumerable.Parquet<EventRow>(
-          "events", SysIO.Path.Combine(Root, "events.parquet"))),
+        DuckDbInputRelation.From(
+          ItemFactory.Enumerable.Parquet<EventRow>(
+            "events",
+            SysIO.Path.Combine(Root, "events.parquet")
+          )
+        ),
       },
       output: ItemFactory.Enumerable.Parquet<EventRow>(
-        "sorted_events", SysIO.Path.Combine(Root, "sorted.parquet")),
+        "sorted_events",
+        SysIO.Path.Combine(Root, "sorted.parquet")
+      ),
       engine: new InProcessDuckDbEngine()
     );
 }

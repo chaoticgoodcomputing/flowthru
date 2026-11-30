@@ -20,9 +20,7 @@ public class ZeroArityStepTests
   public async Task SideEffect_Sync_RunsOnce()
   {
     var counter = 0;
-    var flow = FlowBuilder.CreateFlow("tick", b =>
-      b.AddStep("tick", () => counter++)
-    );
+    var flow = FlowBuilder.CreateFlow("tick", b => b.AddStep("tick", () => counter++));
     var result = await flow.RunAsync();
     Assert.That(result.IsSuccess, Is.True);
     Assert.That(counter, Is.EqualTo(1));
@@ -32,12 +30,17 @@ public class ZeroArityStepTests
   public async Task SideEffect_Async_AwaitsAndRuns()
   {
     var counter = 0;
-    var flow = FlowBuilder.CreateFlow("tick-async", b =>
-      b.AddStep("tick-async", async () =>
-      {
-        await Task.Yield();
-        counter++;
-      })
+    var flow = FlowBuilder.CreateFlow(
+      "tick-async",
+      b =>
+        b.AddStep(
+          "tick-async",
+          async () =>
+          {
+            await Task.Yield();
+            counter++;
+          }
+        )
     );
     var result = await flow.RunAsync();
     Assert.That(result.IsSuccess, Is.True);
@@ -48,12 +51,17 @@ public class ZeroArityStepTests
   public async Task SideEffect_AsyncWithToken_PassesCancellationToken()
   {
     CancellationToken? captured = null;
-    var flow = FlowBuilder.CreateFlow("tick-ct", b =>
-      b.AddStep("tick-ct", async (CancellationToken ct) =>
-      {
-        captured = ct;
-        await Task.Yield();
-      })
+    var flow = FlowBuilder.CreateFlow(
+      "tick-ct",
+      b =>
+        b.AddStep(
+          "tick-ct",
+          async (CancellationToken ct) =>
+          {
+            captured = ct;
+            await Task.Yield();
+          }
+        )
     );
     using var cts = new CancellationTokenSource();
     var result = await flow.RunAsync(ExecutionOptions.Default, cts.Token);
@@ -67,8 +75,9 @@ public class ZeroArityStepTests
   public async Task Source_OneOutput_Sync_WritesValue()
   {
     var output = ItemFactory.Singleton.Memory<int>("source-1");
-    var flow = FlowBuilder.CreateFlow("produce-one", b =>
-      b.AddStep<int>("produce", () => 42, output)
+    var flow = FlowBuilder.CreateFlow(
+      "produce-one",
+      b => b.AddStep<int>("produce", () => 42, output)
     );
     var result = await flow.RunAsync();
     Assert.That(result.IsSuccess, Is.True);
@@ -80,12 +89,18 @@ public class ZeroArityStepTests
   public async Task Source_OneOutput_Async_WritesValue()
   {
     var output = ItemFactory.Singleton.Memory<int>("source-async");
-    var flow = FlowBuilder.CreateFlow("produce-async", b =>
-      b.AddStep<int>(
-        "produce",
-        async () => { await Task.Yield(); return 99; },
-        output
-      )
+    var flow = FlowBuilder.CreateFlow(
+      "produce-async",
+      b =>
+        b.AddStep<int>(
+          "produce",
+          async () =>
+          {
+            await Task.Yield();
+            return 99;
+          },
+          output
+        )
     );
     var result = await flow.RunAsync();
     Assert.That(result.IsSuccess, Is.True);
@@ -98,12 +113,9 @@ public class ZeroArityStepTests
   {
     var a = ItemFactory.Singleton.Memory<int>("source-a");
     var b = ItemFactory.Singleton.Memory<string>("source-b");
-    var flow = FlowBuilder.CreateFlow("produce-two", builder =>
-      builder.AddStep<int, string>(
-        "produce",
-        () => (123, "hello"),
-        (a, b)
-      )
+    var flow = FlowBuilder.CreateFlow(
+      "produce-two",
+      builder => builder.AddStep<int, string>("produce", () => (123, "hello"), (a, b))
     );
     var result = await flow.RunAsync();
     Assert.That(result.IsSuccess, Is.True);
@@ -120,8 +132,9 @@ public class ZeroArityStepTests
     await input.Save(7).Run();
 
     var collected = -1;
-    var flow = FlowBuilder.CreateFlow("consume-one", b =>
-      b.AddStep<int>("consume", x => collected = x, input)
+    var flow = FlowBuilder.CreateFlow(
+      "consume-one",
+      b => b.AddStep<int>("consume", x => collected = x, input)
     );
     var result = await flow.RunAsync();
     Assert.That(result.IsSuccess, Is.True);
@@ -135,12 +148,18 @@ public class ZeroArityStepTests
     await input.Save(11).Run();
 
     var collected = -1;
-    var flow = FlowBuilder.CreateFlow("consume-async", b =>
-      b.AddStep<int>(
-        "consume-async",
-        async x => { await Task.Yield(); collected = x; },
-        input
-      )
+    var flow = FlowBuilder.CreateFlow(
+      "consume-async",
+      b =>
+        b.AddStep<int>(
+          "consume-async",
+          async x =>
+          {
+            await Task.Yield();
+            collected = x;
+          },
+          input
+        )
     );
     var result = await flow.RunAsync();
     Assert.That(result.IsSuccess, Is.True);
@@ -156,12 +175,17 @@ public class ZeroArityStepTests
     await b.Save(4).Run();
 
     var sum = 0;
-    var flow = FlowBuilder.CreateFlow("consume-two", builder =>
-      builder.AddStep<int, int>(
-        "consume-two",
-        pair => { sum = pair.Item1 + pair.Item2; },
-        (a, b)
-      )
+    var flow = FlowBuilder.CreateFlow(
+      "consume-two",
+      builder =>
+        builder.AddStep<int, int>(
+          "consume-two",
+          pair =>
+          {
+            sum = pair.Item1 + pair.Item2;
+          },
+          (a, b)
+        )
     );
     var result = await flow.RunAsync();
     Assert.That(result.IsSuccess, Is.True);
@@ -173,17 +197,19 @@ public class ZeroArityStepTests
   {
     var output = ItemFactory.Singleton.Memory<int>("source-ct");
     CancellationToken? captured = null;
-    var flow = FlowBuilder.CreateFlow("produce-ct", b =>
-      b.AddStep<int>(
-        "produce-ct",
-        async (CancellationToken ct) =>
-        {
-          captured = ct;
-          await Task.Yield();
-          return 7;
-        },
-        output
-      )
+    var flow = FlowBuilder.CreateFlow(
+      "produce-ct",
+      b =>
+        b.AddStep<int>(
+          "produce-ct",
+          async (CancellationToken ct) =>
+          {
+            captured = ct;
+            await Task.Yield();
+            return 7;
+          },
+          output
+        )
     );
     using var cts = new CancellationTokenSource();
     var result = await flow.RunAsync(ExecutionOptions.Default, cts.Token);
@@ -197,12 +223,18 @@ public class ZeroArityStepTests
   {
     var a = ItemFactory.Singleton.Memory<int>("source-2async-a");
     var b = ItemFactory.Singleton.Memory<string>("source-2async-b");
-    var flow = FlowBuilder.CreateFlow("produce-two-async", builder =>
-      builder.AddStep<int, string>(
-        "produce",
-        async () => { await Task.Yield(); return (5, "five"); },
-        (a, b)
-      )
+    var flow = FlowBuilder.CreateFlow(
+      "produce-two-async",
+      builder =>
+        builder.AddStep<int, string>(
+          "produce",
+          async () =>
+          {
+            await Task.Yield();
+            return (5, "five");
+          },
+          (a, b)
+        )
     );
     var result = await flow.RunAsync();
     Assert.That(result.IsSuccess, Is.True);
@@ -216,12 +248,9 @@ public class ZeroArityStepTests
     var a = ItemFactory.Singleton.Memory<int>("source-3a");
     var b = ItemFactory.Singleton.Memory<int>("source-3b");
     var c = ItemFactory.Singleton.Memory<int>("source-3c");
-    var flow = FlowBuilder.CreateFlow("produce-three", builder =>
-      builder.AddStep<int, int, int>(
-        "produce-three",
-        () => (1, 2, 3),
-        (a, b, c)
-      )
+    var flow = FlowBuilder.CreateFlow(
+      "produce-three",
+      builder => builder.AddStep<int, int, int>("produce-three", () => (1, 2, 3), (a, b, c))
     );
     var result = await flow.RunAsync();
     Assert.That(result.IsSuccess, Is.True);
@@ -240,17 +269,19 @@ public class ZeroArityStepTests
 
     CancellationToken? captured = null;
     var collected = -1;
-    var flow = FlowBuilder.CreateFlow("consume-ct", b =>
-      b.AddStep<int>(
-        "consume-ct",
-        async (int x, CancellationToken ct) =>
-        {
-          captured = ct;
-          collected = x;
-          await Task.Yield();
-        },
-        input
-      )
+    var flow = FlowBuilder.CreateFlow(
+      "consume-ct",
+      b =>
+        b.AddStep<int>(
+          "consume-ct",
+          async (int x, CancellationToken ct) =>
+          {
+            captured = ct;
+            collected = x;
+            await Task.Yield();
+          },
+          input
+        )
     );
     using var cts = new CancellationTokenSource();
     var result = await flow.RunAsync(ExecutionOptions.Default, cts.Token);
@@ -268,12 +299,18 @@ public class ZeroArityStepTests
     await b.Save(20).Run();
 
     var sum = 0;
-    var flow = FlowBuilder.CreateFlow("consume-two-async", builder =>
-      builder.AddStep<int, int>(
-        "consume-two-async",
-        async pair => { await Task.Yield(); sum = pair.Item1 + pair.Item2; },
-        (a, b)
-      )
+    var flow = FlowBuilder.CreateFlow(
+      "consume-two-async",
+      builder =>
+        builder.AddStep<int, int>(
+          "consume-two-async",
+          async pair =>
+          {
+            await Task.Yield();
+            sum = pair.Item1 + pair.Item2;
+          },
+          (a, b)
+        )
     );
     var result = await flow.RunAsync();
     Assert.That(result.IsSuccess, Is.True);
@@ -291,12 +328,17 @@ public class ZeroArityStepTests
     await c.Save(3).Run();
 
     var sum = 0;
-    var flow = FlowBuilder.CreateFlow("consume-three", builder =>
-      builder.AddStep<int, int, int>(
-        "consume-three",
-        triple => { sum = triple.Item1 + triple.Item2 + triple.Item3; },
-        (a, b, c)
-      )
+    var flow = FlowBuilder.CreateFlow(
+      "consume-three",
+      builder =>
+        builder.AddStep<int, int, int>(
+          "consume-three",
+          triple =>
+          {
+            sum = triple.Item1 + triple.Item2 + triple.Item3;
+          },
+          (a, b, c)
+        )
     );
     var result = await flow.RunAsync();
     Assert.That(result.IsSuccess, Is.True);
@@ -308,13 +350,17 @@ public class ZeroArityStepTests
   [Test]
   public async Task SideEffect_TransformThrows_SurfacesAsFailure()
   {
-    var flow = FlowBuilder.CreateFlow("throwing-tick", b =>
-      b.AddStep("throwing-tick", () => throw new InvalidOperationException("boom"))
+    var flow = FlowBuilder.CreateFlow(
+      "throwing-tick",
+      b => b.AddStep("throwing-tick", () => throw new InvalidOperationException("boom"))
     );
     var result = await flow.RunAsync();
-    Assert.That(result.HasFailures, Is.True,
+    Assert.That(
+      result.HasFailures,
+      Is.True,
       "A throwing zero-arity transform must surface as a step failure, "
-        + "not silently complete or escape the FlowIO boundary.");
+        + "not silently complete or escape the FlowIO boundary."
+    );
   }
 
   [Test]
@@ -322,15 +368,19 @@ public class ZeroArityStepTests
   {
     var output = ItemFactory.Singleton.Memory<int>("throw-source");
     Func<int> bomb = () => throw new InvalidOperationException("source bombed");
-    var flow = FlowBuilder.CreateFlow("throwing-source", b =>
-      b.AddStep<int>("throwing-source", bomb, output)
+    var flow = FlowBuilder.CreateFlow(
+      "throwing-source",
+      b => b.AddStep<int>("throwing-source", bomb, output)
     );
     var result = await flow.RunAsync();
     Assert.That(result.HasFailures, Is.True);
     var loaded = await output.Load().Run();
-    Assert.That(loaded, Is.InstanceOf<EffResult<int>.Failure>(),
+    Assert.That(
+      loaded,
+      Is.InstanceOf<EffResult<int>.Failure>(),
       "Throwing source must not partially-commit its output — the memory adapter "
-        + "stays empty when the transform throws.");
+        + "stays empty when the transform throws."
+    );
   }
 
   [Test]
@@ -339,8 +389,9 @@ public class ZeroArityStepTests
     var input = ItemFactory.Singleton.Memory<int>("throw-sink-in");
     await input.Save(42).Run();
     Action<int> bomb = _ => throw new InvalidOperationException("sink bombed");
-    var flow = FlowBuilder.CreateFlow("throwing-sink", b =>
-      b.AddStep<int>("throwing-sink", bomb, input)
+    var flow = FlowBuilder.CreateFlow(
+      "throwing-sink",
+      b => b.AddStep<int>("throwing-sink", bomb, input)
     );
     var result = await flow.RunAsync();
     Assert.That(result.HasFailures, Is.True);
@@ -354,11 +405,14 @@ public class ZeroArityStepTests
     var produced = ItemFactory.Singleton.Memory<int>("composed-mid");
     var collected = -1;
 
-    var flow = FlowBuilder.CreateFlow("source-then-sink", b =>
-    {
-      b.AddStep<int>("produce-15", () => 15, produced);
-      b.AddStep<int>("read-15", x => collected = x, produced);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "source-then-sink",
+      b =>
+      {
+        b.AddStep<int>("produce-15", () => 15, produced);
+        b.AddStep<int>("read-15", x => collected = x, produced);
+      }
+    );
 
     var result = await flow.RunAsync();
     Assert.That(result.IsSuccess, Is.True);
@@ -375,13 +429,28 @@ public class ZeroArityStepTests
     var mid = ItemFactory.Singleton.Memory<int>("mixed-mid");
     var sideEffectRan = false;
 
-    var flow = FlowBuilder.CreateFlow("mixed-arity", b =>
-    {
-      b.AddStep("warm-up", () => { sideEffectRan = true; });            // (0, 0)
-      b.AddStep<int>("seed", () => 10, src);                            // (0, 1)
-      b.AddStep<int, int>("double", x => x * 2, src, mid);              // (1, 1)
-      b.AddStep<int>("consume", _ => { /* sink, no output */ }, mid);   // (1, 0)
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "mixed-arity",
+      b =>
+      {
+        b.AddStep(
+          "warm-up",
+          () =>
+          {
+            sideEffectRan = true;
+          }
+        ); // (0, 0)
+        b.AddStep<int>("seed", () => 10, src); // (0, 1)
+        b.AddStep<int, int>("double", x => x * 2, src, mid); // (1, 1)
+        b.AddStep<int>(
+          "consume",
+          _ =>
+          { /* sink, no output */
+          },
+          mid
+        ); // (1, 0)
+      }
+    );
 
     var result = await flow.RunAsync();
     Assert.That(result.IsSuccess, Is.True);
@@ -396,9 +465,7 @@ public class ZeroArityStepTests
   {
     Action nullTransform = null!;
     Assert.That(
-      () => FlowBuilder.CreateFlow("null-action", b =>
-        b.AddStep("tick", nullTransform)
-      ),
+      () => FlowBuilder.CreateFlow("null-action", b => b.AddStep("tick", nullTransform)),
       Throws.TypeOf<ArgumentNullException>()
     );
   }
@@ -409,9 +476,8 @@ public class ZeroArityStepTests
     var output = ItemFactory.Singleton.Memory<int>("null-source");
     Func<int> nullTransform = null!;
     Assert.That(
-      () => FlowBuilder.CreateFlow("null-source", b =>
-        b.AddStep<int>("seed", nullTransform, output)
-      ),
+      () =>
+        FlowBuilder.CreateFlow("null-source", b => b.AddStep<int>("seed", nullTransform, output)),
       Throws.TypeOf<ArgumentNullException>()
     );
   }
@@ -422,9 +488,8 @@ public class ZeroArityStepTests
     var input = ItemFactory.Singleton.Memory<int>("null-sink");
     Action<int> nullTransform = null!;
     Assert.That(
-      () => FlowBuilder.CreateFlow("null-sink", b =>
-        b.AddStep<int>("consume", nullTransform, input)
-      ),
+      () =>
+        FlowBuilder.CreateFlow("null-sink", b => b.AddStep<int>("consume", nullTransform, input)),
       Throws.TypeOf<ArgumentNullException>()
     );
   }

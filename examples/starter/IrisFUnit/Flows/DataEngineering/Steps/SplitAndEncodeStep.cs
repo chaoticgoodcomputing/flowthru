@@ -72,7 +72,10 @@ public static class SplitAndEncodeStep
 
       logger.LogInformation(
         "Encoded {Total} iris rows; split {Train} train / {Test} test ({Ratio:P0})",
-        totalCount, trainData.Count, testData.Count, testDataRatio
+        totalCount,
+        trainData.Count,
+        testData.Count,
+        testDataRatio
       );
 
       var trainX = trainData.Select(row => new FeatureVectorSchema
@@ -153,7 +156,10 @@ public static class SplitAndEncodeStep
         }
       );
 
-      var (features, _, _, _, _) = Invoke(Create(NullLogger.Instance), (rawData, new Options { TestDataRatio = 0.0 }));
+      var (features, _, _, _, _) = Invoke(
+        Create(NullLogger.Instance),
+        (rawData, new Options { TestDataRatio = 0.0 })
+      );
       var feature = features.Single();
 
       Assert.That(feature.Setosa, Is.EqualTo(1.0));

@@ -44,15 +44,18 @@ public sealed class FlowthruStepAttributeAnalyzer : DiagnosticAnalyzer
 
     // Confirm semantically that this is FlowBuilder.AddStep, not some other AddStep.
     var symbolInfo = context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken);
-    var methodSymbol = symbolInfo.Symbol as IMethodSymbol
+    var methodSymbol =
+      symbolInfo.Symbol as IMethodSymbol
       ?? symbolInfo.CandidateSymbols.OfType<IMethodSymbol>().FirstOrDefault();
     if (methodSymbol is null)
     {
       return;
     }
 
-    if (methodSymbol.ContainingType?.ToDisplayString() != FlowBuilderFullName
-      || methodSymbol.Name != AddStepMethodName)
+    if (
+      methodSymbol.ContainingType?.ToDisplayString() != FlowBuilderFullName
+      || methodSymbol.Name != AddStepMethodName
+    )
     {
       return;
     }
@@ -65,16 +68,18 @@ public sealed class FlowthruStepAttributeAnalyzer : DiagnosticAnalyzer
 
     // Inline lambdas / anonymous methods are exempted — users extract to step classes
     // when the transform is non-trivial, and we don't second-guess that.
-    if (transformArg.Expression is LambdaExpressionSyntax
-      or AnonymousMethodExpressionSyntax)
+    if (transformArg.Expression is LambdaExpressionSyntax or AnonymousMethodExpressionSyntax)
     {
       return;
     }
 
     // Resolve the receiver type (the "step factory class") via the syntax shape.
     // Accepts both `SomeStep.Create()` (invocation) and `SomeStep.Create` (method group).
-    var receiverType = ResolveReceiverType(transformArg.Expression, context.SemanticModel,
-      context.CancellationToken);
+    var receiverType = ResolveReceiverType(
+      transformArg.Expression,
+      context.SemanticModel,
+      context.CancellationToken
+    );
     if (receiverType is null)
     {
       return;
@@ -125,7 +130,8 @@ public sealed class FlowthruStepAttributeAnalyzer : DiagnosticAnalyzer
     // Prefer named-argument lookup — AddStep is overload-heavy and consumers typically
     // pass `transform: …` by name.
     var named = args.FirstOrDefault(a =>
-      a.NameColon?.Name.Identifier.Text == TransformParameterName);
+      a.NameColon?.Name.Identifier.Text == TransformParameterName
+    );
     if (named is not null)
     {
       return named;
@@ -173,14 +179,16 @@ public sealed class FlowthruStepAttributeAnalyzer : DiagnosticAnalyzer
     // Shape now: `SomeStep.Create` (member access) or `Create` (bare identifier — same class).
     return expression switch
     {
-      MemberAccessExpressionSyntax ma =>
-        semanticModel.GetTypeInfo(ma.Expression, cancellationToken).Type as INamedTypeSymbol
-          ?? semanticModel.GetSymbolInfo(ma.Expression, cancellationToken).Symbol as INamedTypeSymbol,
+      MemberAccessExpressionSyntax ma => semanticModel
+        .GetTypeInfo(ma.Expression, cancellationToken)
+        .Type as INamedTypeSymbol
+        ?? semanticModel.GetSymbolInfo(ma.Expression, cancellationToken).Symbol as INamedTypeSymbol,
       IdentifierNameSyntax id =>
-        // Bare identifier: method on the enclosing type. Walk up to find that type.
-        semanticModel.GetSymbolInfo(id, cancellationToken).Symbol is IMethodSymbol method
-          ? method.ContainingType
-          : null,
+      // Bare identifier: method on the enclosing type. Walk up to find that type.
+      semanticModel.GetSymbolInfo(id, cancellationToken).Symbol
+        is IMethodSymbol method
+        ? method.ContainingType
+        : null,
       _ => null,
     };
   }

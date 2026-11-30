@@ -31,7 +31,13 @@ public class HttpStorageMediumFingerprintTests
   {
     if (Directory.Exists(_cacheDir))
     {
-      try { Directory.Delete(_cacheDir, recursive: true); } catch { /* best effort */ }
+      try
+      {
+        Directory.Delete(_cacheDir, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -66,18 +72,23 @@ public class HttpStorageMediumFingerprintTests
   {
     var v1Handler = new FakeHandler(HttpStatusCode.OK, "", etag: "\"v1\"");
     var v1Medium = new HttpStorageMedium(
-      new Uri("https://example.com/data.csv"), new HttpClient(v1Handler)
+      new Uri("https://example.com/data.csv"),
+      new HttpClient(v1Handler)
     );
     var before = ((EffResult<string>.Success)await v1Medium.Fingerprint().Run()).Value;
 
     var v2Handler = new FakeHandler(HttpStatusCode.OK, "", etag: "\"v2\"");
     var v2Medium = new HttpStorageMedium(
-      new Uri("https://example.com/data.csv"), new HttpClient(v2Handler)
+      new Uri("https://example.com/data.csv"),
+      new HttpClient(v2Handler)
     );
     var after = ((EffResult<string>.Success)await v2Medium.Fingerprint().Run()).Value;
 
-    Assert.That(after, Is.Not.EqualTo(before),
-      "Server-side ETag change must yield a different fingerprint.");
+    Assert.That(
+      after,
+      Is.Not.EqualTo(before),
+      "Server-side ETag change must yield a different fingerprint."
+    );
   }
 
   [Test]
@@ -90,9 +101,12 @@ public class HttpStorageMediumFingerprintTests
     );
 
     var result = await medium.Fingerprint().Run();
-    Assert.That(result, Is.InstanceOf<EffResult<string>.Failure>(),
+    Assert.That(
+      result,
+      Is.InstanceOf<EffResult<string>.Failure>(),
       "Servers that provide neither ETag nor Last-Modified are uncacheable — "
-      + "fingerprint surfaces a FlowIO failure; the cache plan records 'unknown'.");
+        + "fingerprint surfaces a FlowIO failure; the cache plan records 'unknown'."
+    );
   }
 
   [Test]
@@ -104,8 +118,11 @@ public class HttpStorageMediumFingerprintTests
     );
 
     var result = await medium.Fingerprint().Run();
-    Assert.That(result, Is.InstanceOf<EffResult<string>.Failure>(),
-      "Transient network errors surface as FlowIO failures, not exceptions.");
+    Assert.That(
+      result,
+      Is.InstanceOf<EffResult<string>.Failure>(),
+      "Transient network errors surface as FlowIO failures, not exceptions."
+    );
   }
 
   // ── CachedHttpStorageMedium ───────────────────────────────────────────
@@ -140,8 +157,11 @@ public class HttpStorageMediumFingerprintTests
 
     var fpResult = await medium.Fingerprint().Run();
     Assert.That(fpResult, Is.InstanceOf<EffResult<string>.Success>());
-    Assert.That(handler.Requests, Has.Count.EqualTo(requestsBeforeFingerprint),
-      "Cache-hit fingerprint must NOT issue a network request — validator is already in .meta.json.");
+    Assert.That(
+      handler.Requests,
+      Has.Count.EqualTo(requestsBeforeFingerprint),
+      "Cache-hit fingerprint must NOT issue a network request — validator is already in .meta.json."
+    );
   }
 
   [Test]
@@ -157,8 +177,11 @@ public class HttpStorageMediumFingerprintTests
 
     var fpResult = await medium.Fingerprint().Run();
     Assert.That(fpResult, Is.InstanceOf<EffResult<string>.Success>());
-    Assert.That(handler.Requests, Has.Count.AtLeast(1),
-      "Cold-cache fingerprint must reach the server to obtain the validator.");
+    Assert.That(
+      handler.Requests,
+      Has.Count.AtLeast(1),
+      "Cold-cache fingerprint must reach the server to obtain the validator."
+    );
   }
 
   [Test]
@@ -172,8 +195,11 @@ public class HttpStorageMediumFingerprintTests
     );
 
     var fpResult = await medium.Fingerprint().Run();
-    Assert.That(fpResult, Is.InstanceOf<EffResult<string>.Failure>(),
-      "Server returning neither ETag nor Last-Modified ⇒ FlowIO failure.");
+    Assert.That(
+      fpResult,
+      Is.InstanceOf<EffResult<string>.Failure>(),
+      "Server returning neither ETag nor Last-Modified ⇒ FlowIO failure."
+    );
   }
 
   [Test]
@@ -195,7 +221,10 @@ public class HttpStorageMediumFingerprintTests
     );
 
     var result = await medium.Fingerprint().Run();
-    Assert.That(result, Is.InstanceOf<EffResult<string>.Success>(),
-      "Last-Modified alone is a valid fingerprint source.");
+    Assert.That(
+      result,
+      Is.InstanceOf<EffResult<string>.Success>(),
+      "Last-Modified alone is a valid fingerprint source."
+    );
   }
 }

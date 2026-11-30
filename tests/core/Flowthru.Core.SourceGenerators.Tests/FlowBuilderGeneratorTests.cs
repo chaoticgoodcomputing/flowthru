@@ -40,9 +40,13 @@ public class FlowBuilderGeneratorTests
       "namespace Sample { public class NotFlowBuilder { } }"
     );
 
-    Assert.That(result.GeneratedSources, Is.Empty,
+    Assert.That(
+      result.GeneratedSources,
+      Is.Empty,
       "Generator should not emit unless a partial class Flowthru.Flow.FlowBuilder is in source. "
-      + "Generated: " + string.Join(", ", result.GeneratedSources.Select(g => g.HintName)));
+        + "Generated: "
+        + string.Join(", ", result.GeneratedSources.Select(g => g.HintName))
+    );
   }
 
   [Test]
@@ -60,9 +64,12 @@ public class FlowBuilderGeneratorTests
 
     var result = AnalyzerTestHarness.RunGenerator(new FlowBuilderGenerator(), source);
 
-    Assert.That(result.GeneratedSources, Is.Empty,
+    Assert.That(
+      result.GeneratedSources,
+      Is.Empty,
       "Only Flowthru.Flow.FlowBuilder should trigger emission. Generated: "
-      + string.Join(", ", result.GeneratedSources.Select(g => g.HintName)));
+        + string.Join(", ", result.GeneratedSources.Select(g => g.HintName))
+    );
   }
 
   [Test]
@@ -73,9 +80,12 @@ public class FlowBuilderGeneratorTests
       FlowBuilderPartialStub
     );
 
-    Assert.That(result.GeneratedSources.Select(g => g.HintName), Has.Member("FlowBuilder.AddStep.g.cs"),
+    Assert.That(
+      result.GeneratedSources.Select(g => g.HintName),
+      Has.Member("FlowBuilder.AddStep.g.cs"),
       "Generator should add the overload matrix under the expected hint name. Generated: "
-      + string.Join(", ", result.GeneratedSources.Select(g => g.HintName)));
+        + string.Join(", ", result.GeneratedSources.Select(g => g.HintName))
+    );
   }
 
   // ── Header / namespace ────────────────────────────────────────────────
@@ -106,8 +116,11 @@ public class FlowBuilderGeneratorTests
     // 108 × 2 = 216 generated overload signatures total.
     var emitted = Emit();
     var count = CountOccurrences(emitted, "public FlowBuilder AddStep");
-    Assert.That(count, Is.EqualTo(216),
-      "Expected (5x5x3 + 3 + 5x3 + 5x3) × 2 = 216 AddStep overloads (visible + hidden).");
+    Assert.That(
+      count,
+      Is.EqualTo(216),
+      "Expected (5x5x3 + 3 + 5x3 + 5x3) × 2 = 216 AddStep overloads (visible + hidden)."
+    );
   }
 
   [Test]
@@ -117,19 +130,27 @@ public class FlowBuilderGeneratorTests
 
     // 1×1 sync overload (no tuple parens — arity-1 collapses to the
     // underlying type both as TIn/TOut and as parameter shape).
-    Assert.That(emitted,
+    Assert.That(
+      emitted,
       Does.Contain("public FlowBuilder AddStep<TIn1, TOut1>("),
-      "The 1x1 overload should be emitted.");
+      "The 1x1 overload should be emitted."
+    );
 
     // 5×5 corner — proves MaxInputs and MaxOutputs are both 5.
-    Assert.That(emitted,
-      Does.Contain("public FlowBuilder AddStep<TIn1, TIn2, TIn3, TIn4, TIn5, TOut1, TOut2, TOut3, TOut4, TOut5>("),
-      "The 5x5 overload should be emitted at the matrix bound.");
+    Assert.That(
+      emitted,
+      Does.Contain(
+        "public FlowBuilder AddStep<TIn1, TIn2, TIn3, TIn4, TIn5, TOut1, TOut2, TOut3, TOut4, TOut5>("
+      ),
+      "The 5x5 overload should be emitted at the matrix bound."
+    );
 
     // Mixed arity — 2x3 — proves the rectangular cells are emitted too.
-    Assert.That(emitted,
+    Assert.That(
+      emitted,
       Does.Contain("public FlowBuilder AddStep<TIn1, TIn2, TOut1, TOut2, TOut3>("),
-      "The 2x3 overload should be emitted.");
+      "The 2x3 overload should be emitted."
+    );
   }
 
   [Test]
@@ -138,11 +159,17 @@ public class FlowBuilderGeneratorTests
     var emitted = Emit();
 
     // The 2×N overloads destructure `inputs` into i1, i2 locals.
-    Assert.That(emitted, Does.Contain("var (i1, i2) = inputs;"),
-      "Multi-input overloads must destructure the inputs tuple.");
+    Assert.That(
+      emitted,
+      Does.Contain("var (i1, i2) = inputs;"),
+      "Multi-input overloads must destructure the inputs tuple."
+    );
     // The N×2 overloads destructure `outputs` into o1, o2 locals.
-    Assert.That(emitted, Does.Contain("var (o1, o2) = outputs;"),
-      "Multi-output overloads must destructure the outputs tuple.");
+    Assert.That(
+      emitted,
+      Does.Contain("var (o1, o2) = outputs;"),
+      "Multi-output overloads must destructure the outputs tuple."
+    );
   }
 
   [Test]
@@ -153,10 +180,16 @@ public class FlowBuilderGeneratorTests
     // Arity-1 inputs collapse to `var i1 = inputs;` rather than a
     // tuple deconstruction — the parameter is a bare IItem<TIn1>, not
     // a 1-tuple.
-    Assert.That(emitted, Does.Contain("var i1 = inputs;"),
-      "Arity-1 input overloads should assign directly, not destructure.");
-    Assert.That(emitted, Does.Contain("var o1 = outputs;"),
-      "Arity-1 output overloads should assign directly, not destructure.");
+    Assert.That(
+      emitted,
+      Does.Contain("var i1 = inputs;"),
+      "Arity-1 input overloads should assign directly, not destructure."
+    );
+    Assert.That(
+      emitted,
+      Does.Contain("var o1 = outputs;"),
+      "Arity-1 output overloads should assign directly, not destructure."
+    );
   }
 
   // ── Transform-shape variants ──────────────────────────────────────────
@@ -167,18 +200,29 @@ public class FlowBuilderGeneratorTests
     var emitted = Emit();
 
     // Sync: Func<TIn, TOut> — bare function signature.
-    Assert.That(emitted, Does.Contain("global::System.Func<TIn1, TOut1> transform"),
-      "Sync overload should expose a Func<TIn, TOut> transform parameter.");
+    Assert.That(
+      emitted,
+      Does.Contain("global::System.Func<TIn1, TOut1> transform"),
+      "Sync overload should expose a Func<TIn, TOut> transform parameter."
+    );
 
     // Async: Func<TIn, Task<TOut>>.
-    Assert.That(emitted,
-      Does.Contain("global::System.Func<TIn1, global::System.Threading.Tasks.Task<TOut1>> transform"),
-      "Async overload should expose a Func<TIn, Task<TOut>> transform.");
+    Assert.That(
+      emitted,
+      Does.Contain(
+        "global::System.Func<TIn1, global::System.Threading.Tasks.Task<TOut1>> transform"
+      ),
+      "Async overload should expose a Func<TIn, Task<TOut>> transform."
+    );
 
     // Async + CT: Func<TIn, CancellationToken, Task<TOut>>.
-    Assert.That(emitted,
-      Does.Contain("global::System.Func<TIn1, global::System.Threading.CancellationToken, global::System.Threading.Tasks.Task<TOut1>> transform"),
-      "Async-with-CT overload should accept a CancellationToken before the Task<TOut>.");
+    Assert.That(
+      emitted,
+      Does.Contain(
+        "global::System.Func<TIn1, global::System.Threading.CancellationToken, global::System.Threading.Tasks.Task<TOut1>> transform"
+      ),
+      "Async-with-CT overload should accept a CancellationToken before the Task<TOut>."
+    );
   }
 
   [Test]
@@ -187,10 +231,16 @@ public class FlowBuilderGeneratorTests
     var emitted = Emit();
     // The body of every sync overload wraps the user transform in
     // FlowIO.Lift with a "step:" + label call.
-    Assert.That(emitted, Does.Contain("global::Flowthru.Prelude.FlowIO.Lift"),
-      "Sync overload bodies should wrap the transform via FlowIO.Lift.");
-    Assert.That(emitted, Does.Contain("\"step:\" + label"),
-      "The lifted scope should embed the step label.");
+    Assert.That(
+      emitted,
+      Does.Contain("global::Flowthru.Prelude.FlowIO.Lift"),
+      "Sync overload bodies should wrap the transform via FlowIO.Lift."
+    );
+    Assert.That(
+      emitted,
+      Does.Contain("\"step:\" + label"),
+      "The lifted scope should embed the step label."
+    );
   }
 
   // ── Zero-arity special cases ──────────────────────────────────────────
@@ -202,19 +252,29 @@ public class FlowBuilderGeneratorTests
 
     // (0, 0) sync visible: plain Action — no codeVersion (resolved
     // implicitly via StepMetadataResolver per Phase 8).
-    Assert.That(emitted,
+    Assert.That(
+      emitted,
       Does.Contain("AddStep(string label, global::System.Action transform)"),
-      "(0,0) side-effect visible overload should accept an Action transform.");
+      "(0,0) side-effect visible overload should accept an Action transform."
+    );
 
     // (0, 0) async visible: Func<Task>.
-    Assert.That(emitted,
-      Does.Contain("AddStep(string label, global::System.Func<global::System.Threading.Tasks.Task> transform)"),
-      "(0,0) async visible overload should accept a Func<Task> transform.");
+    Assert.That(
+      emitted,
+      Does.Contain(
+        "AddStep(string label, global::System.Func<global::System.Threading.Tasks.Task> transform)"
+      ),
+      "(0,0) async visible overload should accept a Func<Task> transform."
+    );
 
     // (0, 0) async + CT visible: Func<CancellationToken, Task>.
-    Assert.That(emitted,
-      Does.Contain("AddStep(string label, global::System.Func<global::System.Threading.CancellationToken, global::System.Threading.Tasks.Task> transform)"),
-      "(0,0) async-with-CT visible overload should accept Func<CancellationToken, Task>.");
+    Assert.That(
+      emitted,
+      Does.Contain(
+        "AddStep(string label, global::System.Func<global::System.Threading.CancellationToken, global::System.Threading.Tasks.Task> transform)"
+      ),
+      "(0,0) async-with-CT visible overload should accept Func<CancellationToken, Task>."
+    );
   }
 
   [Test]
@@ -222,9 +282,11 @@ public class FlowBuilderGeneratorTests
   {
     var emitted = Emit();
     // The (0,0) body plugs both IItem arrays with Array.Empty<IItem>().
-    Assert.That(emitted,
+    Assert.That(
+      emitted,
       Does.Contain("global::System.Array.Empty<global::Flowthru.Data.Catalog.IItem>()"),
-      "Zero-arity bodies must use Array.Empty<IItem>() for the missing side.");
+      "Zero-arity bodies must use Array.Empty<IItem>() for the missing side."
+    );
   }
 
   [Test]
@@ -233,8 +295,11 @@ public class FlowBuilderGeneratorTests
     var emitted = Emit();
 
     // (0, 1) sync: Func<TOut1> — no input parameter.
-    Assert.That(emitted, Does.Contain("global::System.Func<TOut1> transform"),
-      "(0,n) source overload should expose Func<TOut> with no input parameter.");
+    Assert.That(
+      emitted,
+      Does.Contain("global::System.Func<TOut1> transform"),
+      "(0,n) source overload should expose Func<TOut> with no input parameter."
+    );
   }
 
   [Test]
@@ -243,8 +308,11 @@ public class FlowBuilderGeneratorTests
     var emitted = Emit();
 
     // (1, 0) sync: Action<TIn1>.
-    Assert.That(emitted, Does.Contain("global::System.Action<TIn1> transform"),
-      "(m,0) sink overload should expose Action<TIn> with no output parameter.");
+    Assert.That(
+      emitted,
+      Does.Contain("global::System.Action<TIn1> transform"),
+      "(m,0) sink overload should expose Action<TIn> with no output parameter."
+    );
   }
 
   // ── Null-arg guard ────────────────────────────────────────────────────
@@ -258,8 +326,11 @@ public class FlowBuilderGeneratorTests
       "if (transform is null) throw new global::System.ArgumentNullException(nameof(transform));"
     );
     // Visible + hidden = 216 overloads, each guards a null transform.
-    Assert.That(guardCount, Is.EqualTo(216),
-      "Every emitted overload (visible + hidden) should guard a null transform.");
+    Assert.That(
+      guardCount,
+      Is.EqualTo(216),
+      "Every emitted overload (visible + hidden) should guard a null transform."
+    );
   }
 
   // ── CodeVersion threading (Phase 4) ───────────────────────────────────
@@ -281,8 +352,11 @@ public class FlowBuilderGeneratorTests
     // side-effect cells) without false positives — visible overloads
     // omit the parameter entirely.
     var hiddenCount = CountOccurrences(emitted, "string? codeVersion)");
-    Assert.That(hiddenCount, Is.EqualTo(108),
-      "Every hidden AddStep overload (108 of 216 total) should accept the explicit codeVersion parameter.");
+    Assert.That(
+      hiddenCount,
+      Is.EqualTo(108),
+      "Every hidden AddStep overload (108 of 216 total) should accept the explicit codeVersion parameter."
+    );
   }
 
   [Test]
@@ -295,8 +369,11 @@ public class FlowBuilderGeneratorTests
     // step as cache-miss — exactly the failure mode the threading
     // exists to prevent.
     var threadCount = CountOccurrences(emitted, "codeVersion: codeVersion");
-    Assert.That(threadCount, Is.EqualTo(108),
-      "Every emitted body should pass codeVersion: codeVersion to the Step constructor.");
+    Assert.That(
+      threadCount,
+      Is.EqualTo(108),
+      "Every emitted body should pass codeVersion: codeVersion to the Step constructor."
+    );
   }
 
   // ── helpers ───────────────────────────────────────────────────────────
@@ -307,17 +384,22 @@ public class FlowBuilderGeneratorTests
       new FlowBuilderGenerator(),
       FlowBuilderPartialStub
     );
-    var match = result.GeneratedSources
-      .FirstOrDefault(g => g.HintName == "FlowBuilder.AddStep.g.cs");
-    Assert.That(match.Source, Is.Not.Null,
+    var match = result.GeneratedSources.FirstOrDefault(g =>
+      g.HintName == "FlowBuilder.AddStep.g.cs"
+    );
+    Assert.That(
+      match.Source,
+      Is.Not.Null,
       "FlowBuilder.AddStep.g.cs should be emitted under the canonical hint name. Got: "
-      + string.Join(", ", result.GeneratedSources.Select(g => g.HintName)));
+        + string.Join(", ", result.GeneratedSources.Select(g => g.HintName))
+    );
     return match.Source;
   }
 
   private static int CountOccurrences(string haystack, string needle)
   {
-    if (string.IsNullOrEmpty(needle)) return 0;
+    if (string.IsNullOrEmpty(needle))
+      return 0;
     var count = 0;
     var index = 0;
     while ((index = haystack.IndexOf(needle, index, StringComparison.Ordinal)) != -1)

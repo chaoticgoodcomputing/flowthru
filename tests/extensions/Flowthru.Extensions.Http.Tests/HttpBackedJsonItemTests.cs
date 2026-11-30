@@ -59,9 +59,9 @@ public class HttpBackedJsonItemTests
       new HttpStorageMediumProvider(new HttpClient(fake))
     );
     services.AddFlowthru(b =>
-      b.RegisterCatalog<HttpArrayCatalog>(sp =>
-        new HttpArrayCatalog(sp.GetRequiredService<IStorageMediumResolver>())
-      )
+      b.RegisterCatalog<HttpArrayCatalog>(sp => new HttpArrayCatalog(
+        sp.GetRequiredService<IStorageMediumResolver>()
+      ))
     );
     var sp = services.BuildServiceProvider();
 
@@ -70,16 +70,18 @@ public class HttpBackedJsonItemTests
 
     Assert.That(loadResult, Is.InstanceOf<EffResult<IEnumerable<HttpBackedRow>>>());
     var success = loadResult as EffResult<IEnumerable<HttpBackedRow>>.Success;
-    Assert.That(success, Is.Not.Null,
-      $"Load should succeed end-to-end. Got: {loadResult}");
+    Assert.That(success, Is.Not.Null, $"Load should succeed end-to-end. Got: {loadResult}");
     var rows = success!.Value.ToList();
     Assert.That(rows, Has.Count.EqualTo(2));
     Assert.That(rows[0].Id, Is.EqualTo(1));
     Assert.That(rows[0].Name, Is.EqualTo("Alice"));
     Assert.That(rows[1].Id, Is.EqualTo(2));
     Assert.That(rows[1].Name, Is.EqualTo("Bob"));
-    Assert.That(fake.Requests, Has.Count.GreaterThanOrEqualTo(1),
-      "The fake handler should have received at least one GET.");
+    Assert.That(
+      fake.Requests,
+      Has.Count.GreaterThanOrEqualTo(1),
+      "The fake handler should have received at least one GET."
+    );
   }
 
   [Test]
@@ -96,17 +98,20 @@ public class HttpBackedJsonItemTests
       new HttpStorageMediumProvider(new HttpClient(fake))
     );
     services.AddFlowthru(b =>
-      b.RegisterCatalog<HttpSingletonCatalog>(sp =>
-        new HttpSingletonCatalog(sp.GetRequiredService<IStorageMediumResolver>())
-      )
+      b.RegisterCatalog<HttpSingletonCatalog>(sp => new HttpSingletonCatalog(
+        sp.GetRequiredService<IStorageMediumResolver>()
+      ))
     );
     var sp = services.BuildServiceProvider();
 
     var catalog = sp.GetRequiredService<HttpSingletonCatalog>();
     var loadResult = await catalog.Item.Load().Run();
 
-    Assert.That(loadResult, Is.InstanceOf<EffResult<HttpBackedSingletonRow>.Success>(),
-      $"Singleton load should succeed end-to-end. Got: {loadResult}");
+    Assert.That(
+      loadResult,
+      Is.InstanceOf<EffResult<HttpBackedSingletonRow>.Success>(),
+      $"Singleton load should succeed end-to-end. Got: {loadResult}"
+    );
     var value = ((EffResult<HttpBackedSingletonRow>.Success)loadResult).Value;
     Assert.That(value.Id, Is.EqualTo(42));
     Assert.That(value.Title, Is.EqualTo("Hello"));
@@ -133,7 +138,8 @@ public class HttpBackedJsonItemTests
 
     public IItem<HttpBackedSingletonRow> Item =>
       Declare(
-        Flowthru.Data.Catalog.Item.Of<HttpBackedSingletonRow>("Item")
+        Flowthru
+          .Data.Catalog.Item.Of<HttpBackedSingletonRow>("Item")
           .Bind(b => b.Json().AtPath("https://example.com/item.json"))
       );
   }

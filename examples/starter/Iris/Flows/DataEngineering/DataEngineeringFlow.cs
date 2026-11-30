@@ -15,22 +15,31 @@ public static class DataEngineeringFlow
 {
   public static BuiltFlow Create(Catalog catalog, ILogger logger)
   {
-    return FlowBuilder.CreateFlow("DataEngineering", pipeline =>
-    {
-      pipeline.AddStep<
-        IEnumerable<IrisRawSchema>,
-        SplitAndEncodeStep.Options,
-        IEnumerable<IrisFeatureSchema>,
-        IEnumerable<FeatureVectorSchema>,
-        IEnumerable<TargetLabelSchema>,
-        IEnumerable<FeatureVectorSchema>,
-        IEnumerable<TargetLabelSchema>
-      >(
-        label: "SplitAndEncode",
-        transform: SplitAndEncodeStep.Create(logger),
-        inputs: (catalog.IrisRaw, catalog.SplitOptions),
-        outputs: (catalog.IrisFeatures, catalog.TrainX, catalog.TrainY, catalog.TestX, catalog.TestY)
-      );
-    });
+    return FlowBuilder.CreateFlow(
+      "DataEngineering",
+      pipeline =>
+      {
+        pipeline.AddStep<
+          IEnumerable<IrisRawSchema>,
+          SplitAndEncodeStep.Options,
+          IEnumerable<IrisFeatureSchema>,
+          IEnumerable<FeatureVectorSchema>,
+          IEnumerable<TargetLabelSchema>,
+          IEnumerable<FeatureVectorSchema>,
+          IEnumerable<TargetLabelSchema>
+        >(
+          label: "SplitAndEncode",
+          transform: SplitAndEncodeStep.Create(logger),
+          inputs: (catalog.IrisRaw, catalog.SplitOptions),
+          outputs: (
+            catalog.IrisFeatures,
+            catalog.TrainX,
+            catalog.TrainY,
+            catalog.TestX,
+            catalog.TestY
+          )
+        );
+      }
+    );
   }
 }

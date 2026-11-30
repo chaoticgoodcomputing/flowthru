@@ -54,7 +54,9 @@ public class Program
 
       flowthru
         .RegisterFlow<Catalog>("Greetings", GreetingsFlow.Create)
-        .WithDescription("A minimal pipeline demonstrating name transformation into multiple greeting formats");
+        .WithDescription(
+          "A minimal pipeline demonstrating name transformation into multiple greeting formats"
+        );
     });
     #endregion
 

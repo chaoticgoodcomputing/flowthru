@@ -28,15 +28,14 @@ public sealed class PropertyMappingPlan<TRow>
   {
     Bindings = bindings;
     ByFieldName = byFieldName;
-    RequiredFieldNames = bindings
-      .Where(b => !b.IsNullable)
-      .Select(b => b.FieldName)
-      .ToList();
+    RequiredFieldNames = bindings.Where(b => !b.IsNullable).Select(b => b.FieldName).ToList();
   }
 
   /// <summary>Try to look up a binding by external field name (case-insensitive).</summary>
-  public bool TryGetByFieldName(string fieldName, [NotNullWhen(true)] out PropertyBinding? binding) =>
-    ByFieldName.TryGetValue(fieldName, out binding);
+  public bool TryGetByFieldName(
+    string fieldName,
+    [NotNullWhen(true)] out PropertyBinding? binding
+  ) => ByFieldName.TryGetValue(fieldName, out binding);
 
   /// <summary>
   /// External field names of every required (non-nullable) property in

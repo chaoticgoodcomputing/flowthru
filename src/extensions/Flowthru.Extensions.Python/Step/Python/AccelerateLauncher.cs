@@ -72,14 +72,15 @@ public sealed class AccelerateLauncher : IPythonLauncher
   /// to reflect attributes here for the same DRY guarantee — slice 4
   /// keeps it explicit for readability.
   /// </remarks>
-  public IReadOnlyList<PythonPackageRequirement> Requirements { get; } = new[]
-  {
-    new PythonPackageRequirement(
-      Package: "accelerate",
-      VersionConstraint: ">=0.30",
-      Reason: "Required by AccelerateLauncher (HuggingFace meta-launcher entry point)"
-    ),
-  };
+  public IReadOnlyList<PythonPackageRequirement> Requirements { get; } =
+    new[]
+    {
+      new PythonPackageRequirement(
+        Package: "accelerate",
+        VersionConstraint: ">=0.30",
+        Reason: "Required by AccelerateLauncher (HuggingFace meta-launcher entry point)"
+      ),
+    };
 
   /// <inheritdoc/>
   public ProcessStartInfo Build(
@@ -88,10 +89,8 @@ public sealed class AccelerateLauncher : IPythonLauncher
     IReadOnlyDictionary<string, string> envVars
   )
   {
-    var binary = BinaryPath ?? Path.Combine(
-      Path.GetDirectoryName(pyExe) ?? string.Empty,
-      "accelerate"
-    );
+    var binary =
+      BinaryPath ?? Path.Combine(Path.GetDirectoryName(pyExe) ?? string.Empty, "accelerate");
 
     var psi = new ProcessStartInfo
     {
@@ -147,21 +146,25 @@ public sealed class AccelerateLauncher : IPythonLauncher
     if (!IsBinaryAvailable(binary))
     {
       return Validated<PreFlightError, FlowUnit>.Fail(
-        new PreFlightError.External(new PythonPreFlightError.ServiceInspectionFailed(
-          ServiceClassPath: "AccelerateLauncher",
-          Detail: $"accelerate binary not found at '{binary}'. "
-            + "Install via `uv add accelerate` or set AccelerateLauncher.BinaryPath."
-        ))
+        new PreFlightError.External(
+          new PythonPreFlightError.ServiceInspectionFailed(
+            ServiceClassPath: "AccelerateLauncher",
+            Detail: $"accelerate binary not found at '{binary}'. "
+              + "Install via `uv add accelerate` or set AccelerateLauncher.BinaryPath."
+          )
+        )
       );
     }
 
     if (!string.IsNullOrWhiteSpace(ConfigFile) && !File.Exists(ConfigFile))
     {
       return Validated<PreFlightError, FlowUnit>.Fail(
-        new PreFlightError.External(new PythonPreFlightError.ServiceInspectionFailed(
-          ServiceClassPath: "AccelerateLauncher",
-          Detail: $"Configured accelerate config file does not exist: '{ConfigFile}'."
-        ))
+        new PreFlightError.External(
+          new PythonPreFlightError.ServiceInspectionFailed(
+            ServiceClassPath: "AccelerateLauncher",
+            Detail: $"Configured accelerate config file does not exist: '{ConfigFile}'."
+          )
+        )
       );
     }
 
@@ -170,7 +173,8 @@ public sealed class AccelerateLauncher : IPythonLauncher
 
   private static bool IsBinaryAvailable(string path)
   {
-    if (Path.IsPathRooted(path)) return File.Exists(path);
+    if (Path.IsPathRooted(path))
+      return File.Exists(path);
 
     var lookup = OperatingSystem.IsWindows() ? "where" : "which";
     try
@@ -185,8 +189,10 @@ public sealed class AccelerateLauncher : IPythonLauncher
       };
       psi.ArgumentList.Add(path);
       using var proc = Process.Start(psi);
-      if (proc is null) return false;
-      if (!proc.WaitForExit(TimeSpan.FromSeconds(2))) return false;
+      if (proc is null)
+        return false;
+      if (!proc.WaitForExit(TimeSpan.FromSeconds(2)))
+        return false;
       return proc.ExitCode == 0;
     }
     catch

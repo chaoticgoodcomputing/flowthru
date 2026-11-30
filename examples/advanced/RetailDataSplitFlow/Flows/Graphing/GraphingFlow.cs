@@ -13,34 +13,37 @@ public static class GraphingFlow
 {
   public static BuiltFlow Create(CoreCatalog catalog, IPythonExecutor executor)
   {
-    return FlowBuilder.CreateFlow("Graphing", pipeline =>
-    {
-      pipeline.AddPythonStep(
-        label: "PlotDollarsChart",
-        module: "Flows.Graphing.Steps.plot_dtu_charts",
-        function: "plot_dollars_chart",
-        input: catalog.AllCountriesWeeklyDtu,
-        output: catalog.DollarsChart,
-        executor: executor
-      );
+    return FlowBuilder.CreateFlow(
+      "Graphing",
+      pipeline =>
+      {
+        pipeline.AddPythonStep(
+          label: "PlotDollarsChart",
+          module: "Flows.Graphing.Steps.plot_dtu_charts",
+          function: "plot_dollars_chart",
+          input: catalog.AllCountriesWeeklyDtu,
+          output: catalog.DollarsChart,
+          executor: executor
+        );
 
-      pipeline.AddPythonStep(
-        label: "PlotTransactionsChart",
-        module: "Flows.Graphing.Steps.plot_dtu_charts",
-        function: "plot_transactions_chart",
-        input: catalog.AllCountriesWeeklyDtu,
-        output: catalog.TransactionsChart,
-        executor: executor
-      );
+        pipeline.AddPythonStep(
+          label: "PlotTransactionsChart",
+          module: "Flows.Graphing.Steps.plot_dtu_charts",
+          function: "plot_transactions_chart",
+          input: catalog.AllCountriesWeeklyDtu,
+          output: catalog.TransactionsChart,
+          executor: executor
+        );
 
-      pipeline.AddPythonStep(
-        label: "PlotUsersChart",
-        module: "Flows.Graphing.Steps.plot_dtu_charts",
-        function: "plot_users_chart",
-        input: catalog.AllCountriesWeeklyDtu,
-        output: catalog.UsersChart,
-        executor: executor
-      );
-    });
+        pipeline.AddPythonStep(
+          label: "PlotUsersChart",
+          module: "Flows.Graphing.Steps.plot_dtu_charts",
+          function: "plot_users_chart",
+          input: catalog.AllCountriesWeeklyDtu,
+          output: catalog.UsersChart,
+          executor: executor
+        );
+      }
+    );
   }
 }

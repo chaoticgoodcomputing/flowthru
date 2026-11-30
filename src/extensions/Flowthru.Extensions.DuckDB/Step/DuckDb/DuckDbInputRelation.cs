@@ -87,13 +87,15 @@ public sealed class DuckDbInputRelation
   )
     where TRow : notnull
   {
-    if (item is null) throw new ArgumentNullException(nameof(item));
+    if (item is null)
+      throw new ArgumentNullException(nameof(item));
 
     var name = relationName ?? item.Label;
     if (string.IsNullOrWhiteSpace(name))
     {
       throw new ArgumentException(
-        "Relation name cannot be null or whitespace.", nameof(relationName)
+        "Relation name cannot be null or whitespace.",
+        nameof(relationName)
       );
     }
 

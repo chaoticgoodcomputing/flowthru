@@ -37,10 +37,7 @@ public class JsonMetadataBuilderExtensionsTests
   public void AddJsonMetadata_ConfigureCallback_AppliedBeforeBuild()
   {
     var builder = new FlowthruMetadataBuilder();
-    builder.AddJsonMetadata(opt => opt
-      .WithOutputDirectory("custom-dir")
-      .UseCompactFormat()
-    );
+    builder.AddJsonMetadata(opt => opt.WithOutputDirectory("custom-dir").UseCompactFormat());
 
     var provider = (JsonMetadataProvider)builder.PreRunProviders[0];
     Assert.That(provider.OutputDirectory, Is.EqualTo("custom-dir"));

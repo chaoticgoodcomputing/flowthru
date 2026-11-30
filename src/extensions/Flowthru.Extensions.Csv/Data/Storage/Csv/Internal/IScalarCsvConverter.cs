@@ -25,19 +25,21 @@ internal sealed class IScalarCsvConverter<TScalar, TBacking> : DefaultTypeConver
       typeof(TScalar).GetProperty(valuePropertyName, BindingFlags.Public | BindingFlags.Instance)
       ?? throw new InvalidOperationException(
         $"IScalar type '{typeof(TScalar).Name}' does not expose a public "
-        + $"'{valuePropertyName}' property."
+          + $"'{valuePropertyName}' property."
       );
 
     _wrappingConstructor =
       typeof(TScalar).GetConstructor(new[] { typeof(TBacking) })
       ?? throw new InvalidOperationException(
         $"IScalar type '{typeof(TScalar).Name}' does not expose a constructor taking a "
-        + $"single '{typeof(TBacking).Name}' argument."
+          + $"single '{typeof(TBacking).Name}' argument."
       );
   }
 
   public override object? ConvertFromString(
-    string? text, IReaderRow row, MemberMapData memberMapData
+    string? text,
+    IReaderRow row,
+    MemberMapData memberMapData
   )
   {
     var backingConverter = row.Context.TypeConverterCache.GetConverter(typeof(TBacking));
@@ -46,7 +48,9 @@ internal sealed class IScalarCsvConverter<TScalar, TBacking> : DefaultTypeConver
   }
 
   public override string? ConvertToString(
-    object? value, IWriterRow row, MemberMapData memberMapData
+    object? value,
+    IWriterRow row,
+    MemberMapData memberMapData
   )
   {
     if (value is null)

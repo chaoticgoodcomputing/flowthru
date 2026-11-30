@@ -38,7 +38,8 @@ public static class DiagnosticsMetadataExtensions
     ILogger? logger = null
   )
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
 
     var options = new DiagnosticsOptions();
     configure?.Invoke(options);
@@ -62,7 +63,8 @@ public static class DiagnosticsMetadataExtensions
     ILogger? logger = null
   )
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
     var options = new StepTimingOptions();
     configure?.Invoke(options);
     return builder.AddProvider(new StepTimingProvider(options, logger));
@@ -75,7 +77,8 @@ public static class DiagnosticsMetadataExtensions
     ILogger? logger = null
   )
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
     var options = new RunSummaryOptions();
     configure?.Invoke(options);
     return builder.AddProvider(new RunSummaryProvider(options, logger));
@@ -88,7 +91,8 @@ public static class DiagnosticsMetadataExtensions
     ILogger? logger = null
   )
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
     var options = new RowCountOptions();
     configure?.Invoke(options);
     return builder.AddProvider(new RowCountProvider(options, logger));
@@ -101,7 +105,8 @@ public static class DiagnosticsMetadataExtensions
     ILogger? logger = null
   )
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
     var options = new OutputExistenceOptions();
     configure?.Invoke(options);
     return builder.AddProvider(new OutputExistenceProvider(options, logger));

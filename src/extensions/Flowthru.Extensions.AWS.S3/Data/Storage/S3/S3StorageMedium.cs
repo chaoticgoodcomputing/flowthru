@@ -31,7 +31,12 @@ public sealed class S3StorageMedium : IStorageMedium, ISupportsFingerprint, ISup
   private readonly string _key;
   private readonly IReadOnlyList<ServiceDependency> _serviceDependencies;
 
-  public S3StorageMedium(IS3Gateway gateway, string bucket, string key, int readCapacity = int.MaxValue)
+  public S3StorageMedium(
+    IS3Gateway gateway,
+    string bucket,
+    string key,
+    int readCapacity = int.MaxValue
+  )
   {
     _gateway = gateway ?? throw new ArgumentNullException(nameof(gateway));
     if (string.IsNullOrWhiteSpace(bucket))
@@ -48,9 +53,13 @@ public sealed class S3StorageMedium : IStorageMedium, ISupportsFingerprint, ISup
     // Only attach the memory-domain read dependency when a finite cap is
     // declared ([ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md) opt-in). Unbounded reads carry no dependency, so the
     // scheduler's default behaviour is unchanged. See S3ReadDependency (#111).
-    _serviceDependencies = readCapacity >= int.MaxValue
-      ? Array.Empty<ServiceDependency>()
-      : new ServiceDependency[] { new ServiceDependency.External(new S3ReadDependency(readCapacity)) };
+    _serviceDependencies =
+      readCapacity >= int.MaxValue
+        ? Array.Empty<ServiceDependency>()
+        : new ServiceDependency[]
+        {
+          new ServiceDependency.External(new S3ReadDependency(readCapacity)),
+        };
   }
 
   /// <inheritdoc/>
@@ -64,12 +73,13 @@ public sealed class S3StorageMedium : IStorageMedium, ISupportsFingerprint, ISup
   /// reasoning the Sheets adapter uses. <see cref="StorageTraits.CanAppend"/>
   /// stays <c>false</c>: S3 has no in-place append.
   /// </remarks>
-  public StorageTraits Traits => new()
-  {
-    IsPersistent = true,
-    CanStream = true,
-    IsTransactional = true,
-  };
+  public StorageTraits Traits =>
+    new()
+    {
+      IsPersistent = true,
+      CanStream = true,
+      IsTransactional = true,
+    };
 
   /// <inheritdoc/>
   public FlowIO<Stream> ReadStream() =>
@@ -79,14 +89,14 @@ public sealed class S3StorageMedium : IStorageMedium, ISupportsFingerprint, ISup
   public FlowIO<FlowUnit> WriteStream(Stream stream) =>
     FlowIO.LiftAsync(async ct =>
     {
-      if (stream is null) throw new ArgumentNullException(nameof(stream));
+      if (stream is null)
+        throw new ArgumentNullException(nameof(stream));
       await _gateway.PutObject(_bucket, _key, stream, ct).ConfigureAwait(false);
       return FlowUnit.Default;
     });
 
   /// <inheritdoc/>
-  public FlowIO<bool> Exists() =>
-    FlowIO.LiftAsync(ct => _gateway.ObjectExists(_bucket, _key, ct));
+  public FlowIO<bool> Exists() => FlowIO.LiftAsync(ct => _gateway.ObjectExists(_bucket, _key, ct));
 
   /// <inheritdoc/>
   /// <remarks>
@@ -121,7 +131,9 @@ public sealed class S3StorageMedium : IStorageMedium, ISupportsFingerprint, ISup
       {
         try
         {
-          await _gateway.DeleteObject(_bucket, probeKey, CancellationToken.None).ConfigureAwait(false);
+          await _gateway
+            .DeleteObject(_bucket, probeKey, CancellationToken.None)
+            .ConfigureAwait(false);
         }
         catch
         {
@@ -166,7 +178,8 @@ public sealed class S3StorageMedium : IStorageMedium, ISupportsFingerprint, ISup
         {
           throw new InvalidOperationException(
             $"Cannot fingerprint s3://{_bucket}/{_key}: no object exists at this key "
-            + "(or the store exposes no ETag). The dependent step is treated as a cache miss.");
+              + "(or the store exposes no ETag). The dependent step is treated as a cache miss."
+          );
         }
         return etag;
       },

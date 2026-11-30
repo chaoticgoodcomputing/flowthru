@@ -9,7 +9,9 @@ namespace SpaceflightsEFCore.Data;
 public partial class Catalog
 {
   public IItem<LinearRegressionModel> Regressor =>
-    Declare(Item.Of<LinearRegressionModel>("Regressor")
-      .CheckWriteTarget()
-      .Bind(b => b.Using<SpaceflightsDbContext>().EFCoreEntity()));
+    Declare(
+      Item.Of<LinearRegressionModel>("Regressor")
+        .CheckWriteTarget()
+        .Bind(b => b.Using<SpaceflightsDbContext>().EFCoreEntity())
+    );
 }

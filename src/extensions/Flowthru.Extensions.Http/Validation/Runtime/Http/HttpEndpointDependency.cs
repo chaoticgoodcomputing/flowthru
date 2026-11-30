@@ -18,10 +18,9 @@ namespace Flowthru.Validation.Runtime.Http;
 /// write conflict keys (HTTP is read-only today, but the symmetry keeps
 /// the cap honest if a writable medium adopts this).
 /// </remarks>
-internal sealed record HttpEndpointDependency(
-  string Authority,
-  int MaxConcurrency
-) : IExtensionServiceDependency, ICapacityConstrainable
+internal sealed record HttpEndpointDependency(string Authority, int MaxConcurrency)
+  : IExtensionServiceDependency,
+    ICapacityConstrainable
 {
   /// <inheritdoc/>
   public string DagId => $"http:{Authority}";
@@ -34,5 +33,8 @@ internal sealed record HttpEndpointDependency(
 
   /// <inheritdoc/>
   public IExtensionServiceDependency ClampTo(int writeCapacity, int readCapacity) =>
-    this with { MaxConcurrency = Math.Min(MaxConcurrency, Math.Min(writeCapacity, readCapacity)) };
+    this with
+    {
+      MaxConcurrency = Math.Min(MaxConcurrency, Math.Min(writeCapacity, readCapacity)),
+    };
 }

@@ -13,6 +13,4 @@ namespace Flowthru.Data.Schema;
 /// Because every schema is structurally compatible with hierarchical
 /// formats, this is the broadest of the format-family markers.
 /// </remarks>
-public interface IStructuredSerializable
-{
-}
+public interface IStructuredSerializable { }

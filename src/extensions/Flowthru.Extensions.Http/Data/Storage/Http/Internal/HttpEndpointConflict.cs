@@ -17,8 +17,12 @@ internal static class HttpEndpointConflict
     maxConcurrentRequestsPerHost >= int.MaxValue
       ? Array.Empty<ServiceDependency>()
       : new ServiceDependency[]
-        {
-          new ServiceDependency.External(new HttpEndpointDependency(
-            uri.GetLeftPart(UriPartial.Authority), maxConcurrentRequestsPerHost)),
-        };
+      {
+        new ServiceDependency.External(
+          new HttpEndpointDependency(
+            uri.GetLeftPart(UriPartial.Authority),
+            maxConcurrentRequestsPerHost
+          )
+        ),
+      };
 }

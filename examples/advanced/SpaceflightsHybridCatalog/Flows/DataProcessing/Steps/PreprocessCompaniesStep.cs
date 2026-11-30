@@ -44,10 +44,12 @@ public static class PreprocessCompaniesStep
   private static bool TryParsePercentage(string value, out decimal result)
   {
     result = 0;
-    if (string.IsNullOrWhiteSpace(value)) return false;
+    if (string.IsNullOrWhiteSpace(value))
+      return false;
 
     var cleaned = value.Replace("%", "").Trim();
-    if (!decimal.TryParse(cleaned, out var parsed)) return false;
+    if (!decimal.TryParse(cleaned, out var parsed))
+      return false;
 
     result = parsed / 100m;
     return true;

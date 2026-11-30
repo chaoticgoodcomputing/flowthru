@@ -108,21 +108,23 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
   /// </remarks>
   public FlowIO<TContainer> Load() =>
     from stream in _medium.ReadStream()
-    from container in FlowIO.LiftAsync(
-      async ct =>
-      {
-        try
+    from container in FlowIO
+      .LiftAsync(
+        async ct =>
         {
-          var rows = _reader.DeserializeRows(stream, ct);
-          return await _container.FromRows(rows).ConfigureAwait(false);
-        }
-        finally
-        {
-          stream.Dispose();
-        }
-      },
-      source: $"ComposedStorageAdapter.Load[{typeof(TRow).Name}]"
-    ).MapError(TranslateSchemaMismatch)
+          try
+          {
+            var rows = _reader.DeserializeRows(stream, ct);
+            return await _container.FromRows(rows).ConfigureAwait(false);
+          }
+          finally
+          {
+            stream.Dispose();
+          }
+        },
+        source: $"ComposedStorageAdapter.Load[{typeof(TRow).Name}]"
+      )
+      .MapError(TranslateSchemaMismatch)
     select container;
 
   /// <summary>
@@ -134,10 +136,10 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
   private static RuntimeError TranslateSchemaMismatch(RuntimeError error) =>
     error is RuntimeError.External external && external.Cause is SchemaMismatchException smx
       ? new RuntimeError.SchemaMismatch(
-          Source: external.Source,
-          Detail: smx.Message,
-          InnerExceptionInfo: smx.InnerException?.ToString()
-        )
+        Source: external.Source,
+        Detail: smx.Message,
+        InnerExceptionInfo: smx.InnerException?.ToString()
+      )
       : error;
 
   // ── ISupportsStreamingView<TRow> (the .AsStream() seam) ────────────────
@@ -152,8 +154,8 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
     {
       throw new InvalidOperationException(
         $"Format '{_reader.GetType().Name}' does not support streaming reads for "
-        + $"'{typeof(TRow).Name}' (it is not an IFormatStreamReader<{typeof(TRow).Name}>). "
-        + "Use the eager Load() path, or bind a streaming-capable format."
+          + $"'{typeof(TRow).Name}' (it is not an IFormatStreamReader<{typeof(TRow).Name}>). "
+          + "Use the eager Load() path, or bind a streaming-capable format."
       );
     }
 
@@ -166,7 +168,12 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
     var reader = _reader;
     var resource = FlowResource.Make<Stream>(
       acquire: _medium.ReadStream(),
-      release: (stream, _) => FlowIO.Lift(() => { stream.Dispose(); return FlowUnit.Default; })
+      release: (stream, _) =>
+        FlowIO.Lift(() =>
+        {
+          stream.Dispose();
+          return FlowUnit.Default;
+        })
     );
     return FlowSource
       .Bracket(resource, (stream, ct) => reader.DeserializeRows(stream, ct))
@@ -189,13 +196,16 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
   public FlowIO<ByteLocation> LocateBytes() =>
     _medium is ISupportsByteLocation { IsAddressable: true } addressable
       ? addressable.LocateBytes()
-      : FlowIO.Fail<ByteLocation>(new RuntimeError.External(
+      : FlowIO.Fail<ByteLocation>(
+        new RuntimeError.External(
           $"ComposedStorageAdapter.LocateBytes[{typeof(TRow).Name}]",
           new InvalidOperationException(
             $"Underlying storage medium '{_medium.GetType().Name}' is not byte-addressable "
-            + "(it does not implement ISupportsByteLocation); this composed adapter cannot "
-            + "report where its bytes live."
-          )));
+              + "(it does not implement ISupportsByteLocation); this composed adapter cannot "
+              + "report where its bytes live."
+          )
+        )
+      );
 
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Save(TContainer data)
@@ -238,20 +248,30 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
   {
     if (_medium is not ISupportsStagedMedium stager)
     {
-      return FlowIO.Fail<IStagedWrite<TContainer>>(new RuntimeError.External(
-        "ComposedStorageAdapter.Stage",
-        new InvalidOperationException(
-          $"Storage medium '{_medium.GetType().Name}' can't stage writes "
-          + "(it does not implement ISupportsStagedMedium); check CanStage first.")));
+      return FlowIO.Fail<IStagedWrite<TContainer>>(
+        new RuntimeError.External(
+          "ComposedStorageAdapter.Stage",
+          new InvalidOperationException(
+            $"Storage medium '{_medium.GetType().Name}' can't stage writes "
+              + "(it does not implement ISupportsStagedMedium); check CanStage first."
+          )
+        )
+      );
     }
-    return stager.Stage().Bind(staged =>
-    {
-      var stagedAdapter = new ComposedStorageAdapter<TContainer, TRow>(
-        staged.Medium, _reader, _writer, _container);
-      return stagedAdapter
-        .Save(data)
-        .Map(_ => (IStagedWrite<TContainer>)new StagedWrite(stagedAdapter, staged));
-    });
+    return stager
+      .Stage()
+      .Bind(staged =>
+      {
+        var stagedAdapter = new ComposedStorageAdapter<TContainer, TRow>(
+          staged.Medium,
+          _reader,
+          _writer,
+          _container
+        );
+        return stagedAdapter
+          .Save(data)
+          .Map(_ => (IStagedWrite<TContainer>)new StagedWrite(stagedAdapter, staged));
+      });
   }
 
   /// <inheritdoc/>
@@ -302,12 +322,15 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
   public FlowIO<string> Fingerprint() =>
     _medium is ISupportsFingerprint fingerprintable
       ? fingerprintable.Fingerprint()
-      : FlowIO.Fail<string>(new RuntimeError.External(
+      : FlowIO.Fail<string>(
+        new RuntimeError.External(
           $"ComposedStorageAdapter.Fingerprint[{typeof(TRow).Name}]",
           new InvalidOperationException(
             $"Underlying storage medium '{_medium.GetType().Name}' does not implement "
-            + "ISupportsFingerprint; this composed adapter cannot produce a leaf fingerprint."
-          )));
+              + "ISupportsFingerprint; this composed adapter cannot produce a leaf fingerprint."
+          )
+        )
+      );
 
   // ── Inspection core ────────────────────────────────────────────────────
 

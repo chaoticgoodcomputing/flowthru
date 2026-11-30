@@ -46,7 +46,8 @@ namespace Flowthru.Data.Storage.Sheets;
 /// </para>
 /// </remarks>
 public sealed class GoogleSheetsStorageAdapter<TRow>
-  : IStorageAdapter<IEnumerable<TRow>>, IHasServiceDependencies
+  : IStorageAdapter<IEnumerable<TRow>>,
+    IHasServiceDependencies
   where TRow : notnull, IFlatSchema
 {
   /// <summary>
@@ -60,7 +61,14 @@ public sealed class GoogleSheetsStorageAdapter<TRow>
   private readonly string _spreadsheetId;
   private readonly string _tableName;
   private readonly ISheetsGateway _gateway;
-  private readonly Func<ISheetsGateway, string, string, IReadOnlyList<TRow>, CancellationToken, Task>? _saveFunc;
+  private readonly Func<
+    ISheetsGateway,
+    string,
+    string,
+    IReadOnlyList<TRow>,
+    CancellationToken,
+    Task
+  >? _saveFunc;
   private readonly IReadOnlyList<ServiceDependency> _serviceDependencies;
 
   /// <summary>
@@ -82,7 +90,9 @@ public sealed class GoogleSheetsStorageAdapter<TRow>
     string spreadsheetId,
     string tableName,
     ISheetsGateway gateway,
-    Func<ISheetsGateway, string, string, IReadOnlyList<TRow>, CancellationToken, Task>? saveFunc = null)
+    Func<ISheetsGateway, string, string, IReadOnlyList<TRow>, CancellationToken, Task>? saveFunc =
+      null
+  )
   {
     _spreadsheetId = spreadsheetId ?? throw new ArgumentNullException(nameof(spreadsheetId));
     _tableName = tableName ?? throw new ArgumentNullException(nameof(tableName));
@@ -90,57 +100,75 @@ public sealed class GoogleSheetsStorageAdapter<TRow>
     _saveFunc = saveFunc;
     _serviceDependencies = new ServiceDependency[]
     {
-      new ServiceDependency.External(new SheetsSpreadsheetDependency(
-        _spreadsheetId, WriteCapacity: SpreadsheetWriteCapacity, ReadCapacity: int.MaxValue)),
+      new ServiceDependency.External(
+        new SheetsSpreadsheetDependency(
+          _spreadsheetId,
+          WriteCapacity: SpreadsheetWriteCapacity,
+          ReadCapacity: int.MaxValue
+        )
+      ),
     };
   }
 
   /// <inheritdoc/>
-  public StorageTraits Traits => new()
-  {
-    // A Save replaces the table's rows in one atomic batchUpdate (the seam
-    // contract), so the transactional claim is honest. No read cursor.
-    IsTransactional = true,
-    CanStream = false,
-    // The spreadsheet is the conflict resource: concurrent writers
-    // serialize ([ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md)), readers parallelize.
-    WriteCapacity = SpreadsheetWriteCapacity,
-    ReadCapacity = int.MaxValue,
-  };
+  public StorageTraits Traits =>
+    new()
+    {
+      // A Save replaces the table's rows in one atomic batchUpdate (the seam
+      // contract), so the transactional claim is honest. No read cursor.
+      IsTransactional = true,
+      CanStream = false,
+      // The spreadsheet is the conflict resource: concurrent writers
+      // serialize ([ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md)), readers parallelize.
+      WriteCapacity = SpreadsheetWriteCapacity,
+      ReadCapacity = int.MaxValue,
+    };
 
   /// <inheritdoc/>
   public IReadOnlyList<ServiceDependency> ServiceDependencies => _serviceDependencies;
 
   /// <inheritdoc/>
   public FlowIO<IEnumerable<TRow>> Load() =>
-    FlowIO.LiftAsync<IEnumerable<TRow>>(async ct =>
-    {
-      var table = await ResolveOrThrow(ct).ConfigureAwait(false);
-      var data = await _gateway.ReadRows(_spreadsheetId, table, ct).ConfigureAwait(false);
-      return DecodeRows(data);
-    }, source: Source("Load"));
+    FlowIO.LiftAsync<IEnumerable<TRow>>(
+      async ct =>
+      {
+        var table = await ResolveOrThrow(ct).ConfigureAwait(false);
+        var data = await _gateway.ReadRows(_spreadsheetId, table, ct).ConfigureAwait(false);
+        return DecodeRows(data);
+      },
+      source: Source("Load")
+    );
 
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Save(IEnumerable<TRow> data)
   {
     if (!Traits.CanWrite)
     {
-      return FlowIO.Fail<FlowUnit>(new RuntimeError.External(
-        Source("Save"),
-        new InvalidOperationException(
-          "Cannot write to a read-only Google Sheets adapter. Verify "
-          + "StorageTraits.CanWrite before calling Save() — typically the catalog "
-          + "item was Constrain()'d.")));
+      return FlowIO.Fail<FlowUnit>(
+        new RuntimeError.External(
+          Source("Save"),
+          new InvalidOperationException(
+            "Cannot write to a read-only Google Sheets adapter. Verify "
+              + "StorageTraits.CanWrite before calling Save() — typically the catalog "
+              + "item was Constrain()'d."
+          )
+        )
+      );
     }
 
-    return FlowIO.LiftAsync(async ct =>
-    {
-      var rows = data as IReadOnlyList<TRow> ?? data.ToList();
-      await (_saveFunc is null
-        ? DefaultSave(_gateway, _spreadsheetId, _tableName, rows, ct)
-        : _saveFunc(_gateway, _spreadsheetId, _tableName, rows, ct)).ConfigureAwait(false);
-      return FlowUnit.Default;
-    }, source: Source("Save"));
+    return FlowIO.LiftAsync(
+      async ct =>
+      {
+        var rows = data as IReadOnlyList<TRow> ?? data.ToList();
+        await (
+          _saveFunc is null
+            ? DefaultSave(_gateway, _spreadsheetId, _tableName, rows, ct)
+            : _saveFunc(_gateway, _spreadsheetId, _tableName, rows, ct)
+        ).ConfigureAwait(false);
+        return FlowUnit.Default;
+      },
+      source: Source("Save")
+    );
   }
 
   /// <summary>
@@ -156,7 +184,8 @@ public sealed class GoogleSheetsStorageAdapter<TRow>
     string spreadsheetId,
     string tableName,
     IReadOnlyList<TRow> rows,
-    CancellationToken ct)
+    CancellationToken ct
+  )
   {
     // Resolve once. Absent → create from TRow, so Flowthru owns the table the
     // way EFCore owns its schema. The created table is then the replace target.
@@ -196,9 +225,7 @@ public sealed class GoogleSheetsStorageAdapter<TRow>
       for (int i = 0; i < columns.Count; i++)
       {
         var binding = bindingByColumn[i];
-        fields[i] = binding is null
-          ? FieldValue.Empty
-          : FieldValueEncoder.Encode(row, binding);
+        fields[i] = binding is null ? FieldValue.Empty : FieldValueEncoder.Encode(row, binding);
       }
       encoded.Add(fields);
     }
@@ -208,122 +235,138 @@ public sealed class GoogleSheetsStorageAdapter<TRow>
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      var table = await _gateway.ResolveTable(_spreadsheetId, _tableName, ct).ConfigureAwait(false);
-      return table is not null;
-    }, source: Source("Exists"));
+    FlowIO.LiftAsync(
+      async ct =>
+      {
+        var table = await _gateway
+          .ResolveTable(_spreadsheetId, _tableName, ct)
+          .ConfigureAwait(false);
+        return table is not null;
+      },
+      source: Source("Exists")
+    );
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      // Read-side pre-flight: spreadsheet reachable → table present → required
-      // columns present → column types fit. Each gate is the actionable root
-      // cause for the next, so a failure short-circuits rather than piling on
-      // downstream noise.
-      ResolvedTable? table;
-      try
+    FlowIO.LiftAsync(
+      async ct =>
       {
-        table = await _gateway.ResolveTable(_spreadsheetId, _tableName, ct).ConfigureAwait(false);
-      }
-      catch (SheetsSpreadsheetAccessException ex)
-      {
-        return SpreadsheetUnreachable(ex);
-      }
-
-      if (table is null)
-      {
-        return TableNotFound();
-      }
-
-      var shape = ValidateShape(table);
-      if (shape.HasErrors) return shape;
-
-      // Optional sample-decode: a column-type fit can still hide a value that
-      // won't coerce (a malformed serial date, say). Probe sampleSize rows.
-      if (sampleSize > 0)
-      {
+        // Read-side pre-flight: spreadsheet reachable → table present → required
+        // columns present → column types fit. Each gate is the actionable root
+        // cause for the next, so a failure short-circuits rather than piling on
+        // downstream noise.
+        ResolvedTable? table;
         try
         {
-          var data = await _gateway.ReadRows(_spreadsheetId, table, ct).ConfigureAwait(false);
-          _ = DecodeRows(Take(data, sampleSize));
+          table = await _gateway.ResolveTable(_spreadsheetId, _tableName, ct).ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (SheetsSpreadsheetAccessException ex)
         {
-          return DeserializationFailure("sample", ex);
+          return SpreadsheetUnreachable(ex);
         }
-      }
 
-      return ValidationResult.Success();
-    }, source: Source("ProbeSample"));
+        if (table is null)
+        {
+          return TableNotFound();
+        }
+
+        var shape = ValidateShape(table);
+        if (shape.HasErrors)
+          return shape;
+
+        // Optional sample-decode: a column-type fit can still hide a value that
+        // won't coerce (a malformed serial date, say). Probe sampleSize rows.
+        if (sampleSize > 0)
+        {
+          try
+          {
+            var data = await _gateway.ReadRows(_spreadsheetId, table, ct).ConfigureAwait(false);
+            _ = DecodeRows(Take(data, sampleSize));
+          }
+          catch (Exception ex)
+          {
+            return DeserializationFailure("sample", ex);
+          }
+        }
+
+        return ValidationResult.Success();
+      },
+      source: Source("ProbeSample")
+    );
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeAllRows() =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      ResolvedTable? table;
-      try
+    FlowIO.LiftAsync(
+      async ct =>
       {
-        table = await _gateway.ResolveTable(_spreadsheetId, _tableName, ct).ConfigureAwait(false);
-      }
-      catch (SheetsSpreadsheetAccessException ex)
-      {
-        return SpreadsheetUnreachable(ex);
-      }
+        ResolvedTable? table;
+        try
+        {
+          table = await _gateway.ResolveTable(_spreadsheetId, _tableName, ct).ConfigureAwait(false);
+        }
+        catch (SheetsSpreadsheetAccessException ex)
+        {
+          return SpreadsheetUnreachable(ex);
+        }
 
-      if (table is null)
-      {
-        return TableNotFound();
-      }
+        if (table is null)
+        {
+          return TableNotFound();
+        }
 
-      // Shape gates the full-decode probe: a column-type mismatch is the root
-      // cause, and a decode failure underneath one is noise.
-      var shape = ValidateShape(table);
-      if (shape.HasErrors) return shape;
+        // Shape gates the full-decode probe: a column-type mismatch is the root
+        // cause, and a decode failure underneath one is noise.
+        var shape = ValidateShape(table);
+        if (shape.HasErrors)
+          return shape;
 
-      // Full-decode probe: every row must coerce into TRow.
-      try
-      {
-        var data = await _gateway.ReadRows(_spreadsheetId, table, ct).ConfigureAwait(false);
-        _ = DecodeRows(data);
-      }
-      catch (Exception ex)
-      {
-        return DeserializationFailure("all", ex);
-      }
+        // Full-decode probe: every row must coerce into TRow.
+        try
+        {
+          var data = await _gateway.ReadRows(_spreadsheetId, table, ct).ConfigureAwait(false);
+          _ = DecodeRows(data);
+        }
+        catch (Exception ex)
+        {
+          return DeserializationFailure("all", ex);
+        }
 
-      return ValidationResult.Success();
-    }, source: Source("ProbeAllRows"));
+        return ValidationResult.Success();
+      },
+      source: Source("ProbeAllRows")
+    );
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeWriteTarget() =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      // Write-side pre-flight. The spreadsheet must be reachable — Flowthru
-      // creates tables, not spreadsheets. If the table is absent, that PASSES:
-      // create-if-absent (DefaultSave) will create it from TRow via the same
-      // SheetsSchemaBuilder mapping, so a Flowthru-created table always fits. If
-      // the table already exists (externally created/edited), its column types
-      // must be compatible with TRow.
-      ResolvedTable? table;
-      try
+    FlowIO.LiftAsync(
+      async ct =>
       {
-        table = await _gateway.ResolveTable(_spreadsheetId, _tableName, ct).ConfigureAwait(false);
-      }
-      catch (SheetsSpreadsheetAccessException ex)
-      {
-        return SpreadsheetUnreachable(ex);
-      }
+        // Write-side pre-flight. The spreadsheet must be reachable — Flowthru
+        // creates tables, not spreadsheets. If the table is absent, that PASSES:
+        // create-if-absent (DefaultSave) will create it from TRow via the same
+        // SheetsSchemaBuilder mapping, so a Flowthru-created table always fits. If
+        // the table already exists (externally created/edited), its column types
+        // must be compatible with TRow.
+        ResolvedTable? table;
+        try
+        {
+          table = await _gateway.ResolveTable(_spreadsheetId, _tableName, ct).ConfigureAwait(false);
+        }
+        catch (SheetsSpreadsheetAccessException ex)
+        {
+          return SpreadsheetUnreachable(ex);
+        }
 
-      if (table is null)
-      {
-        // Absent table is fine on the write side — Save will create it.
-        return ValidationResult.Success();
-      }
+        if (table is null)
+        {
+          // Absent table is fine on the write side — Save will create it.
+          return ValidationResult.Success();
+        }
 
-      return ValidateShape(table);
-    }, source: Source("ProbeWriteTarget"));
+        return ValidateShape(table);
+      },
+      source: Source("ProbeWriteTarget")
+    );
 
   // ── Internals ─────────────────────────────────────────────────────────────
 
@@ -354,9 +397,7 @@ public sealed class GoogleSheetsStorageAdapter<TRow>
     }
 
     // 1) Required-column presence. Extra live columns are tolerated.
-    var missing = RequiredColumns(plan)
-      .Where(name => !liveByName.ContainsKey(name))
-      .ToList();
+    var missing = RequiredColumns(plan).Where(name => !liveByName.ContainsKey(name)).ToList();
     if (missing.Count > 0)
     {
       return ValidationResult.Failure(
@@ -365,7 +406,8 @@ public sealed class GoogleSheetsStorageAdapter<TRow>
         message: $"[{FtgsMissingColumn}] Table '{table.Name}' is missing required "
           + $"column(s) for schema '{typeof(TRow).Name}'.",
         details: $"{FtgsMissingColumn}: absent column(s) "
-          + $"{string.Join(", ", missing.Select(m => $"'{m}'"))}.");
+          + $"{string.Join(", ", missing.Select(m => $"'{m}'"))}."
+      );
     }
 
     // 2) Column-type fit. For every binding whose column is present, the live
@@ -390,7 +432,8 @@ public sealed class GoogleSheetsStorageAdapter<TRow>
           details: $"{FtgsColumnTypeMismatch}: column '{binding.FieldName}' expected "
             + $"{expected}, found {liveColumn.Type}. A Flowthru-created table always "
             + "matches; a mismatch means the table was created or edited outside "
-            + "Flowthru.");
+            + "Flowthru."
+        );
       }
     }
 
@@ -401,8 +444,10 @@ public sealed class GoogleSheetsStorageAdapter<TRow>
   {
     var (errorType, code) = ex.Failure switch
     {
-      SheetsSpreadsheetAccessFailure.AccessDenied =>
-        (ValidationErrorType.WriteAccessDenied, FtgsSpreadsheetAccessDenied),
+      SheetsSpreadsheetAccessFailure.AccessDenied => (
+        ValidationErrorType.WriteAccessDenied,
+        FtgsSpreadsheetAccessDenied
+      ),
       _ => (ValidationErrorType.NotFound, FtgsSpreadsheetNotFound),
     };
 
@@ -412,7 +457,8 @@ public sealed class GoogleSheetsStorageAdapter<TRow>
       message: $"[{code}] {ex.Message}",
       details: $"{code}: spreadsheet '{_spreadsheetId}' is unreachable "
         + $"({ex.Failure}). The spreadsheet must exist and be accessible to the "
-        + "configured credentials; Flowthru creates tables, not spreadsheets.");
+        + "configured credentials; Flowthru creates tables, not spreadsheets."
+    );
   }
 
   private ValidationResult DeserializationFailure(string scope, Exception ex) =>
@@ -421,7 +467,8 @@ public sealed class GoogleSheetsStorageAdapter<TRow>
       errorType: ValidationErrorType.DeserializationError,
       message: $"[{FtgsDeserialization}] Failed to decode {scope} rows from table "
         + $"'{_tableName}' into '{typeof(TRow).Name}'.",
-      details: $"{FtgsDeserialization}: {ex.Message}");
+      details: $"{FtgsDeserialization}: {ex.Message}"
+    );
 
   // Shallow copy of the first n rows under the same schema, for the sample probe.
   private static TableData Take(TableData data, int n) =>
@@ -430,8 +477,10 @@ public sealed class GoogleSheetsStorageAdapter<TRow>
   private async Task<ResolvedTable> ResolveOrThrow(CancellationToken ct)
   {
     var table = await _gateway.ResolveTable(_spreadsheetId, _tableName, ct).ConfigureAwait(false);
-    return table ?? throw new InvalidOperationException(
-      $"Table '{_tableName}' not found in spreadsheet '{_spreadsheetId}'.");
+    return table
+      ?? throw new InvalidOperationException(
+        $"Table '{_tableName}' not found in spreadsheet '{_spreadsheetId}'."
+      );
   }
 
   // Decode every row by matching the table's columns to TRow properties by name,
@@ -468,8 +517,7 @@ public sealed class GoogleSheetsStorageAdapter<TRow>
         b.Property.IsDefined(
           typeof(System.Runtime.CompilerServices.RequiredMemberAttribute),
           inherit: true
-        )
-        && !present.Contains(b.FieldName)
+        ) && !present.Contains(b.FieldName)
       )
       .Select(b => $"'{b.FieldName}'")
       .ToList();
@@ -526,7 +574,8 @@ public sealed class GoogleSheetsStorageAdapter<TRow>
       message: $"[{FtgsTableNotFound}] Table '{_tableName}' not found in spreadsheet "
         + $"'{_spreadsheetId}'.",
       details: $"{FtgsTableNotFound}: the spreadsheet is reachable but has no table "
-        + $"named '{_tableName}'. Resolve the table name, or create the table first.");
+        + $"named '{_tableName}'. Resolve the table name, or create the table first."
+    );
 
   private string Source(string operation) =>
     $"GoogleSheetsStorageAdapter.{operation}[{typeof(TRow).Name}]";

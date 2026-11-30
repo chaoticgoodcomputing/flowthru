@@ -53,6 +53,5 @@ internal sealed class TimestampConfiguration
   }
 
   /// <summary>Produce a timestamp string per the current configuration, or <c>null</c> when disabled.</summary>
-  public string? GenerateTimestamp() =>
-    IncludeTimestamp ? DateTime.Now.ToString(Format) : null;
+  public string? GenerateTimestamp() => IncludeTimestamp ? DateTime.Now.ToString(Format) : null;
 }

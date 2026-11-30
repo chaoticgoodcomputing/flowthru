@@ -15,7 +15,8 @@ namespace Flowthru.Data.Storage;
 /// </remarks>
 public sealed class SchemaMismatchException : Exception
 {
-  public SchemaMismatchException(string message) : base(message) { }
+  public SchemaMismatchException(string message)
+    : base(message) { }
 
   public SchemaMismatchException(string message, Exception innerException)
     : base(message, innerException) { }

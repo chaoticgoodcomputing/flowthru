@@ -1,6 +1,6 @@
 using Flowthru.Data.Catalog;
-using Spaceflights.Data._08_Reporting.Schemas;
 using Plotly.NET;
+using Spaceflights.Data._08_Reporting.Schemas;
 
 namespace Spaceflights.Data;
 
@@ -11,16 +11,16 @@ public partial class Catalog
 {
   /// <summary>Passenger capacity analysis report grouped by shuttle type.</summary>
   public IItem<IEnumerable<ShuttleCapacityReport>> ShuttleCapacityReport =>
-    Declare(Item.Of<IEnumerable<ShuttleCapacityReport>>("ShuttleCapacityReport")
-      .Bind(b => b.Json().AtPath("_08_Reporting/Datasets/shuttle_capacity_report.json")));
+    Declare(
+      Item.Of<IEnumerable<ShuttleCapacityReport>>("ShuttleCapacityReport")
+        .Bind(b => b.Json().AtPath("_08_Reporting/Datasets/shuttle_capacity_report.json"))
+    );
 
   /// <summary>Shuttle passenger capacity bar chart (in-memory GenericChart).</summary>
   public IItem<GenericChart> ShuttlePassengerCapacityChart =>
-    Declare(Item.Of<GenericChart>("ShuttlePassengerCapacityChart")
-      .Bind(b => b.Memory()));
+    Declare(Item.Of<GenericChart>("ShuttlePassengerCapacityChart").Bind(b => b.Memory()));
 
   /// <summary>Confusion matrix heatmap (in-memory GenericChart).</summary>
   public IItem<GenericChart> ConfusionMatrixChart =>
-    Declare(Item.Of<GenericChart>("ConfusionMatrixChart")
-      .Bind(b => b.Memory()));
+    Declare(Item.Of<GenericChart>("ConfusionMatrixChart").Bind(b => b.Memory()));
 }

@@ -74,8 +74,10 @@ public static class PythonCodeVersion
   /// </returns>
   public static string? Derive(string? pyPath, string? interpreterVersion, string? requirementsPath)
   {
-    if (string.IsNullOrWhiteSpace(pyPath)) return null;
-    if (!File.Exists(pyPath)) return null;
+    if (string.IsNullOrWhiteSpace(pyPath))
+      return null;
+    if (!File.Exists(pyPath))
+      return null;
 
     byte[] pySource;
     try
@@ -122,7 +124,8 @@ public static class PythonCodeVersion
     {
       sb.Append(hash[i].ToString("x2"));
     }
-    if (sb.Length > HexLength) sb.Length = HexLength;
+    if (sb.Length > HexLength)
+      sb.Length = HexLength;
     return sb.ToString();
   }
 

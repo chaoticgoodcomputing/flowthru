@@ -37,7 +37,9 @@ public class DuckDbCacheIdentityTests
   public void SetUp()
   {
     _root = SysIO.Path.Combine(
-      SysIO.Path.GetTempPath(), $"flowthru-duckdb-cache-{Guid.NewGuid():N}");
+      SysIO.Path.GetTempPath(),
+      $"flowthru-duckdb-cache-{Guid.NewGuid():N}"
+    );
     SysIO.Directory.CreateDirectory(_root);
     _cachePath = SysIO.Path.Combine(_root, "cache.json");
     _downstreamInvoked = false;
@@ -48,8 +50,13 @@ public class DuckDbCacheIdentityTests
   {
     if (SysIO.Directory.Exists(_root))
     {
-      try { SysIO.Directory.Delete(_root, recursive: true); }
-      catch { /* best effort */ }
+      try
+      {
+        SysIO.Directory.Delete(_root, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -62,13 +69,22 @@ public class DuckDbCacheIdentityTests
 
     Assert.Multiple(() =>
     {
-      Assert.That(((IStepNode)step).DeclaredUncacheableReason, Is.Null,
-        "The #135 uncacheable stopgap must be gone — the SQL is in the key now.");
-      Assert.That(((IStepNode)step).CodeVersion, Is.Not.Null,
+      Assert.That(
+        ((IStepNode)step).DeclaredUncacheableReason,
+        Is.Null,
+        "The #135 uncacheable stopgap must be gone — the SQL is in the key now."
+      );
+      Assert.That(
+        ((IStepNode)step).CodeVersion,
+        Is.Not.Null,
         "The transform machinery's identity must be declared so the step passes "
-        + "cache-plan eligibility.");
-      Assert.That(((IStepNode)step).DeclaredCacheIdentity, Is.Not.Null.And.Not.Empty,
-        "The wire-up data must be declared into the cache identity.");
+          + "cache-plan eligibility."
+      );
+      Assert.That(
+        ((IStepNode)step).DeclaredCacheIdentity,
+        Is.Not.Null.And.Not.Empty,
+        "The wire-up data must be declared into the cache identity."
+      );
     });
   }
 
@@ -78,22 +94,35 @@ public class DuckDbCacheIdentityTests
     await SeedEventsAsync();
     var engine = new InProcessDuckDbEngine();
     var catalog = new CacheCatalog(_root);
-    var flow = FlowBuilder.CreateFlow("duckdb-cacheable", f => f.AddDuckDbTransform(
-      "sort_events", catalog.Events, catalog.Sorted,
-      "SELECT * FROM events ORDER BY Id", engine));
+    var flow = FlowBuilder.CreateFlow(
+      "duckdb-cacheable",
+      f =>
+        f.AddDuckDbTransform(
+          "sort_events",
+          catalog.Events,
+          catalog.Sorted,
+          "SELECT * FROM events ORDER BY Id",
+          engine
+        )
+    );
 
-    var profiles = new CompositeServiceProfileProvider(new IServiceProfileContributor[]
-    {
-      new DuckDbEngineProfileContributor(engine),
-    });
+    var profiles = new CompositeServiceProfileProvider(
+      new IServiceProfileContributor[] { new DuckDbEngineProfileContributor(engine) }
+    );
     var plan = await CachePlanBuilder.BuildAsync(flow, CacheManifest.Empty, profiles);
 
     Assert.Multiple(() =>
     {
-      Assert.That(plan.UncacheableStepLabels, Is.Empty,
-        "Engine transforms must no longer appear in uncacheable reporting.");
-      Assert.That(plan.StaleStepLabels, Does.Contain("sort_events"),
-        "First sight of the step (empty manifest) is an ordinary stale miss.");
+      Assert.That(
+        plan.UncacheableStepLabels,
+        Is.Empty,
+        "Engine transforms must no longer appear in uncacheable reporting."
+      );
+      Assert.That(
+        plan.StaleStepLabels,
+        Does.Contain("sort_events"),
+        "First sight of the step (empty manifest) is an ordinary stale miss."
+      );
     });
   }
 
@@ -105,11 +134,17 @@ public class DuckDbCacheIdentityTests
 
     Assert.Multiple(() =>
     {
-      Assert.That(first.EngineVersion, Does.Match(@"^v?\d+\.\d+"),
+      Assert.That(
+        first.EngineVersion,
+        Does.Match(@"^v?\d+\.\d+"),
         "The version must come from the embedded library (e.g. \"v1.5.3\") — it is "
-        + "cache-identity data, not a placeholder.");
-      Assert.That(second.EngineVersion, Is.EqualTo(first.EngineVersion),
-        "Probed once per process: every in-process engine shares one native library.");
+          + "cache-identity data, not a placeholder."
+      );
+      Assert.That(
+        second.EngineVersion,
+        Is.EqualTo(first.EngineVersion),
+        "Probed once per process: every in-process engine shares one native library."
+      );
     });
   }
 
@@ -118,9 +153,12 @@ public class DuckDbCacheIdentityTests
   [Test]
   public void Identity_IsStable_ForIdenticalWireUp()
   {
-    Assert.That(IdentityOf(MakeStep("a")), Is.EqualTo(IdentityOf(MakeStep("b"))),
+    Assert.That(
+      IdentityOf(MakeStep("a")),
+      Is.EqualTo(IdentityOf(MakeStep("b"))),
       "Same SQL, same bindings, same engine, same options → same identity, "
-      + "regardless of step label or instance.");
+        + "regardless of step label or instance."
+    );
   }
 
   [Test]
@@ -130,13 +168,18 @@ public class DuckDbCacheIdentityTests
 
     Assert.Multiple(() =>
     {
-      Assert.That(IdentityOf(MakeStep("s", sql: "SELECT * FROM events ORDER BY Id")),
-        Is.Not.EqualTo(baseline), "A semantic edit must invalidate.");
-      Assert.That(IdentityOf(MakeStep("s", sql: "SELECT  *  FROM events")),
+      Assert.That(
+        IdentityOf(MakeStep("s", sql: "SELECT * FROM events ORDER BY Id")),
+        Is.Not.EqualTo(baseline),
+        "A semantic edit must invalidate."
+      );
+      Assert.That(
+        IdentityOf(MakeStep("s", sql: "SELECT  *  FROM events")),
         Is.Not.EqualTo(baseline),
         "The SQL is hashed over its exact bytes — no normalization, so even a "
-        + "whitespace-only edit invalidates rather than risking a stale hit on a "
-        + "change a normalizer misjudged.");
+          + "whitespace-only edit invalidates rather than risking a stale hit on a "
+          + "change a normalizer misjudged."
+      );
     });
   }
 
@@ -146,27 +189,41 @@ public class DuckDbCacheIdentityTests
     var v1 = IdentityOf(MakeStep("s", engine: new FixedVersionEngine("v1.5.3")));
     var v2 = IdentityOf(MakeStep("s", engine: new FixedVersionEngine("v1.6.0")));
 
-    Assert.That(v1, Is.Not.EqualTo(v2),
+    Assert.That(
+      v1,
+      Is.Not.EqualTo(v2),
       "An engine version bump must invalidate — query semantics and the engine's "
-      + "Parquet writer can change between releases.");
+        + "Parquet writer can change between releases."
+    );
   }
 
   [Test]
   public void Identity_ChangesWithOutputAffectingOptions()
   {
     var defaults = IdentityOf(MakeStep("s"));
-    var zstd = IdentityOf(MakeStep(
-      "s", options: new DuckDbTransformOptions { Compression = DuckDbParquetCompression.Zstd }));
-    var rowGroups = IdentityOf(MakeStep(
-      "s", options: new DuckDbTransformOptions { RowGroupSize = 10_000 }));
+    var zstd = IdentityOf(
+      MakeStep(
+        "s",
+        options: new DuckDbTransformOptions { Compression = DuckDbParquetCompression.Zstd }
+      )
+    );
+    var rowGroups = IdentityOf(
+      MakeStep("s", options: new DuckDbTransformOptions { RowGroupSize = 10_000 })
+    );
 
     Assert.Multiple(() =>
     {
-      Assert.That(zstd, Is.Not.EqualTo(defaults),
-        "The compression codec changes the output file's bytes — it belongs in the key.");
-      Assert.That(rowGroups, Is.Not.EqualTo(defaults),
+      Assert.That(
+        zstd,
+        Is.Not.EqualTo(defaults),
+        "The compression codec changes the output file's bytes — it belongs in the key."
+      );
+      Assert.That(
+        rowGroups,
+        Is.Not.EqualTo(defaults),
         "The row-group size changes the output file's layout (and downstream "
-        + "streaming behaviour) — it belongs in the key.");
+          + "streaming behaviour) — it belongs in the key."
+      );
     });
   }
 
@@ -178,44 +235,56 @@ public class DuckDbCacheIdentityTests
     // Input fingerprints can't see this; the identity must.
     var events = ParquetItem("events", "bind-events.parquet");
     var regions = ItemFactory.Enumerable.Parquet<CountryRegionRow>(
-      "regions", SysIO.Path.Combine(_root, "bind-regions.parquet"));
+      "regions",
+      SysIO.Path.Combine(_root, "bind-regions.parquet")
+    );
     var output = ParquetItem("bound_out", "bind-out.parquet");
     const string sql = "SELECT * FROM a JOIN b USING (Country)";
 
     string? IdentityWith(string eventsRelation, string regionsRelation) =>
-      IdentityOf(new DuckDbTransformStep<EventRow>(
-        "bind", sql,
-        new[]
-        {
-          DuckDbInputRelation.From(events, eventsRelation),
-          DuckDbInputRelation.From(regions, regionsRelation),
-        },
-        output, new FixedVersionEngine("v1")));
+      IdentityOf(
+        new DuckDbTransformStep<EventRow>(
+          "bind",
+          sql,
+          new[]
+          {
+            DuckDbInputRelation.From(events, eventsRelation),
+            DuckDbInputRelation.From(regions, regionsRelation),
+          },
+          output,
+          new FixedVersionEngine("v1")
+        )
+      );
 
-    Assert.That(IdentityWith("a", "b"), Is.Not.EqualTo(IdentityWith("b", "a")),
+    Assert.That(
+      IdentityWith("a", "b"),
+      Is.Not.EqualTo(IdentityWith("b", "a")),
       "Rebinding the same items to different relation names changes what the same "
-      + "SQL reads — the binding map is output-affecting wire-up data.");
+        + "SQL reads — the binding map is output-affecting wire-up data."
+    );
   }
 
   [Test]
   public void Identity_IgnoresEngineTuning()
   {
-    var frugal = new InProcessDuckDbEngine(new DuckDbEngineOptions
-    {
-      MemoryLimit = "512MB",
-      Threads = 1,
-    });
-    var roomy = new InProcessDuckDbEngine(new DuckDbEngineOptions
-    {
-      MemoryLimit = "8GB",
-      Threads = 8,
-      MaxConcurrentTransforms = 4,
-    });
+    var frugal = new InProcessDuckDbEngine(
+      new DuckDbEngineOptions { MemoryLimit = "512MB", Threads = 1 }
+    );
+    var roomy = new InProcessDuckDbEngine(
+      new DuckDbEngineOptions
+      {
+        MemoryLimit = "8GB",
+        Threads = 8,
+        MaxConcurrentTransforms = 4,
+      }
+    );
 
-    Assert.That(IdentityOf(MakeStep("s", engine: frugal)),
+    Assert.That(
+      IdentityOf(MakeStep("s", engine: frugal)),
       Is.EqualTo(IdentityOf(MakeStep("s", engine: roomy))),
       "Memory limits, thread counts, and concurrency are operational tuning — they "
-      + "can't change output values, so re-tuning a host must never bust caches.");
+        + "can't change output values, so re-tuning a host must never bust caches."
+    );
   }
 
   // ── End-to-end: hit, each invalidation axis, downstream cascade ────────
@@ -228,13 +297,19 @@ public class DuckDbCacheIdentityTests
 
     var first = await RunFlowAsync(sql);
     Assert.That(first.IsSuccess, Is.True, Describe(first));
-    Assert.That(StepOf(first, "sort_events").Reason, Is.Null,
-      "First run is a cold miss — the transform really executes.");
+    Assert.That(
+      StepOf(first, "sort_events").Reason,
+      Is.Null,
+      "First run is a cold miss — the transform really executes."
+    );
 
     var second = await RunFlowAsync(sql);
     Assert.That(second.IsSuccess, Is.True, Describe(second));
-    Assert.That(StepOf(second, "sort_events").Reason, Is.EqualTo("cached"),
-      "Unchanged SQL + unchanged inputs + existing output → the step skips.");
+    Assert.That(
+      StepOf(second, "sort_events").Reason,
+      Is.EqualTo("cached"),
+      "Unchanged SQL + unchanged inputs + existing output → the step skips."
+    );
   }
 
   [Test]
@@ -246,9 +321,12 @@ public class DuckDbCacheIdentityTests
     var rerun = await RunFlowAsync("SELECT * FROM events ORDER BY Id");
 
     Assert.That(rerun.IsSuccess, Is.True, Describe(rerun));
-    Assert.That(StepOf(rerun, "sort_events").Reason, Is.Null,
+    Assert.That(
+      StepOf(rerun, "sort_events").Reason,
+      Is.Null,
       "An edited query must re-execute — serving the previous output would be "
-      + "exactly the silent-stale failure the identity exists to kill.");
+        + "exactly the silent-stale failure the identity exists to kill."
+    );
   }
 
   [Test]
@@ -258,14 +336,17 @@ public class DuckDbCacheIdentityTests
     const string sql = "SELECT * FROM events ORDER BY Country, Id";
 
     await RunFlowAsync(sql);
-    var rerun = await RunFlowAsync(sql, new DuckDbTransformOptions
-    {
-      Compression = DuckDbParquetCompression.Zstd,
-    });
+    var rerun = await RunFlowAsync(
+      sql,
+      new DuckDbTransformOptions { Compression = DuckDbParquetCompression.Zstd }
+    );
 
     Assert.That(rerun.IsSuccess, Is.True, Describe(rerun));
-    Assert.That(StepOf(rerun, "sort_events").Reason, Is.Null,
-      "Changing an output-affecting option must rewrite the output file.");
+    Assert.That(
+      StepOf(rerun, "sort_events").Reason,
+      Is.Null,
+      "Changing an output-affecting option must rewrite the output file."
+    );
   }
 
   [Test]
@@ -277,16 +358,23 @@ public class DuckDbCacheIdentityTests
 
     await RunFlowAsync(sql, engine: new VersionSpoofingEngine(realEngine, "v1.5.3"));
     var sameVersion = await RunFlowAsync(
-      sql, engine: new VersionSpoofingEngine(realEngine, "v1.5.3"));
-    Assert.That(StepOf(sameVersion, "sort_events").Reason, Is.EqualTo("cached"),
-      "Control: an unchanged engine version stays a hit.");
+      sql,
+      engine: new VersionSpoofingEngine(realEngine, "v1.5.3")
+    );
+    Assert.That(
+      StepOf(sameVersion, "sort_events").Reason,
+      Is.EqualTo("cached"),
+      "Control: an unchanged engine version stays a hit."
+    );
 
-    var bumped = await RunFlowAsync(
-      sql, engine: new VersionSpoofingEngine(realEngine, "v1.6.0"));
+    var bumped = await RunFlowAsync(sql, engine: new VersionSpoofingEngine(realEngine, "v1.6.0"));
     Assert.That(bumped.IsSuccess, Is.True, Describe(bumped));
-    Assert.That(StepOf(bumped, "sort_events").Reason, Is.Null,
+    Assert.That(
+      StepOf(bumped, "sort_events").Reason,
+      Is.Null,
       "A different engine version must re-execute — cached output from another "
-      + "engine version is not the output this engine would produce.");
+        + "engine version is not the output this engine would produce."
+    );
   }
 
   [Test]
@@ -304,21 +392,29 @@ public class DuckDbCacheIdentityTests
     Assert.Multiple(() =>
     {
       Assert.That(StepOf(second, "sort_events").Reason, Is.EqualTo("cached"));
-      Assert.That(StepOf(second, "downstream").Reason, Is.EqualTo("cached"),
+      Assert.That(
+        StepOf(second, "downstream").Reason,
+        Is.EqualTo("cached"),
         "A fresh engine parent leaves its CLR child cacheable — the engine step "
-        + "participates in the cascade like any other step.");
+          + "participates in the cascade like any other step."
+      );
       Assert.That(_downstreamInvoked, Is.False);
     });
 
     _downstreamInvoked = false;
-    var edited = await RunFlowAsync(
-      "SELECT * FROM events ORDER BY Id", withDownstream: true);
+    var edited = await RunFlowAsync("SELECT * FROM events ORDER BY Id", withDownstream: true);
     Assert.Multiple(() =>
     {
-      Assert.That(StepOf(edited, "sort_events").Reason, Is.Null,
-        "The SQL edit invalidates the engine step…");
-      Assert.That(StepOf(edited, "downstream").Reason, Is.Null,
-        "…and the existing cascade rule carries the invalidation to its consumer.");
+      Assert.That(
+        StepOf(edited, "sort_events").Reason,
+        Is.Null,
+        "The SQL edit invalidates the engine step…"
+      );
+      Assert.That(
+        StepOf(edited, "downstream").Reason,
+        Is.Null,
+        "…and the existing cascade rule carries the invalidation to its consumer."
+      );
       Assert.That(_downstreamInvoked, Is.True);
     });
   }
@@ -335,26 +431,42 @@ public class DuckDbCacheIdentityTests
     string sql = "SELECT * FROM events",
     IDuckDbEngine? engine = null,
     DuckDbTransformOptions? options = null
-  ) => new(
-    label: label,
-    sql: sql,
-    inputs: new[] { DuckDbInputRelation.From(ParquetItem("events", "events.parquet")) },
-    output: ParquetItem("sorted_events", "sorted.parquet"),
-    engine: engine ?? new FixedVersionEngine("v-fixed"),
-    options: options
-  );
+  ) =>
+    new(
+      label: label,
+      sql: sql,
+      inputs: new[] { DuckDbInputRelation.From(ParquetItem("events", "events.parquet")) },
+      output: ParquetItem("sorted_events", "sorted.parquet"),
+      engine: engine ?? new FixedVersionEngine("v-fixed"),
+      options: options
+    );
 
   private async Task SeedEventsAsync()
   {
     var events = ParquetItem("events", "events.parquet");
     var rows = new[]
     {
-      new EventRow { Id = 2, Country = "NZ", OccurredAt = new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc), Value = 20.0 },
-      new EventRow { Id = 1, Country = "AU", OccurredAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), Value = 10.0 },
+      new EventRow
+      {
+        Id = 2,
+        Country = "NZ",
+        OccurredAt = new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc),
+        Value = 20.0,
+      },
+      new EventRow
+      {
+        Id = 1,
+        Country = "AU",
+        OccurredAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+        Value = 10.0,
+      },
     };
     var outcome = await events.Save(rows).Run();
-    Assert.That(outcome, Is.InstanceOf<EffResult<FlowUnit>.Success>(),
-      $"Seeding events failed: {outcome}");
+    Assert.That(
+      outcome,
+      Is.InstanceOf<EffResult<FlowUnit>.Success>(),
+      $"Seeding events failed: {outcome}"
+    );
   }
 
   private async Task<FlowResult> RunFlowAsync(
@@ -375,15 +487,29 @@ public class DuckDbCacheIdentityTests
     {
       b.RegisterCatalog(_ => new CacheCatalog(_root));
       b.UseDuckDb();
-      b.RegisterFlow<CacheCatalog, IDuckDbEngine>("duckdb-cache-e2e", (catalog, eng) =>
-        FlowBuilder.CreateFlow("duckdb-cache-e2e", fb =>
-        {
-          fb.AddDuckDbTransform(
-            "sort_events", catalog.Events, catalog.Sorted, sql, eng, options);
-          if (withDownstream) fb.Add(BuildDownstreamStep(catalog));
-        }));
+      b.RegisterFlow<CacheCatalog, IDuckDbEngine>(
+        "duckdb-cache-e2e",
+        (catalog, eng) =>
+          FlowBuilder.CreateFlow(
+            "duckdb-cache-e2e",
+            fb =>
+            {
+              fb.AddDuckDbTransform(
+                "sort_events",
+                catalog.Events,
+                catalog.Sorted,
+                sql,
+                eng,
+                options
+              );
+              if (withDownstream)
+                fb.Add(BuildDownstreamStep(catalog));
+            }
+          )
+      );
       b.UseCacheStorage(_ =>
-        ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", _cachePath));
+        ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", _cachePath)
+      );
     });
 
     using var sp = services.BuildServiceProvider();
@@ -392,31 +518,37 @@ public class DuckDbCacheIdentityTests
 
   private Step<IEnumerable<EventRow>, IEnumerable<EventRow>> BuildDownstreamStep(
     CacheCatalog catalog
-  ) => new(
-    label: "downstream",
-    transform: rows =>
-    {
-      _downstreamInvoked = true;
-      return FlowIO.Pure(rows);
-    },
-    inputs: new IItem[] { catalog.Sorted },
-    outputs: new IItem[] { catalog.Final },
-    loadInputs: () => catalog.Sorted.Load(),
-    saveOutputs: rows => catalog.Final.Save(rows),
-    codeVersion: "downstream-v1"
-  );
+  ) =>
+    new(
+      label: "downstream",
+      transform: rows =>
+      {
+        _downstreamInvoked = true;
+        return FlowIO.Pure(rows);
+      },
+      inputs: new IItem[] { catalog.Sorted },
+      outputs: new IItem[] { catalog.Final },
+      loadInputs: () => catalog.Sorted.Load(),
+      saveOutputs: rows => catalog.Final.Save(rows),
+      codeVersion: "downstream-v1"
+    );
 
   private static StepResult.Succeeded StepOf(FlowResult result, string label) =>
     result.StepResults.OfType<StepResult.Succeeded>().Single(s => s.StepLabel == label);
 
   private static string Describe(FlowResult result) =>
-    string.Join("; ", result.StepResults.Select(r => r switch
-    {
-      StepResult.Failed f => $"{f.StepLabel}: FAILED {f.Error.Message}",
-      StepResult.Skipped s => $"{s.StepLabel}: skipped ({s.Reason})",
-      StepResult.Succeeded ok => $"{ok.StepLabel}: ok ({ok.Reason ?? "ran"})",
-      _ => $"{r.StepLabel}: {r.GetType().Name}",
-    }));
+    string.Join(
+      "; ",
+      result.StepResults.Select(r =>
+        r switch
+        {
+          StepResult.Failed f => $"{f.StepLabel}: FAILED {f.Error.Message}",
+          StepResult.Skipped s => $"{s.StepLabel}: skipped ({s.Reason})",
+          StepResult.Succeeded ok => $"{ok.StepLabel}: ok ({ok.Reason ?? "ran"})",
+          _ => $"{r.StepLabel}: {r.GetType().Name}",
+        }
+      )
+    );
 
   /// <summary>
   /// The parquet endpoints the e2e flows are wired between. Fresh
@@ -430,16 +562,22 @@ public class DuckDbCacheIdentityTests
     public CacheCatalog(string root) => _root = root;
 
     public IItem<IEnumerable<EventRow>> Events =>
-      Declare(Item.Of<IEnumerable<EventRow>>("events")
-        .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(_root, "events.parquet"))));
+      Declare(
+        Item.Of<IEnumerable<EventRow>>("events")
+          .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(_root, "events.parquet")))
+      );
 
     public IItem<IEnumerable<EventRow>> Sorted =>
-      Declare(Item.Of<IEnumerable<EventRow>>("sorted_events")
-        .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(_root, "sorted.parquet"))));
+      Declare(
+        Item.Of<IEnumerable<EventRow>>("sorted_events")
+          .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(_root, "sorted.parquet")))
+      );
 
     public IItem<IEnumerable<EventRow>> Final =>
-      Declare(Item.Of<IEnumerable<EventRow>>("final_events")
-        .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(_root, "final.parquet"))));
+      Declare(
+        Item.Of<IEnumerable<EventRow>>("final_events")
+          .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(_root, "final.parquet")))
+      );
   }
 
   /// <summary>

@@ -41,13 +41,17 @@ public class FlowthruServiceLoggingTests
     var (sp, capture) = BuildHostWithCapture(b =>
     {
       b.RegisterCatalog(_ => new TestCatalog());
-      b.RegisterFlow<TestCatalog>("only", catalog =>
-      {
-        catalog.Input.Save(7).Run().GetAwaiter().GetResult();
-        return FlowBuilder.CreateFlow("only", p =>
-          p.AddStep<int, int>("noop", x => x, catalog.Input, catalog.Output)
-        );
-      });
+      b.RegisterFlow<TestCatalog>(
+        "only",
+        catalog =>
+        {
+          catalog.Input.Save(7).Run().GetAwaiter().GetResult();
+          return FlowBuilder.CreateFlow(
+            "only",
+            p => p.AddStep<int, int>("noop", x => x, catalog.Input, catalog.Output)
+          );
+        }
+      );
     });
     await using var _ = sp;
 
@@ -76,13 +80,17 @@ public class FlowthruServiceLoggingTests
     var (sp, capture) = BuildHostWithCapture(b =>
     {
       b.RegisterCatalog(_ => new TestCatalog());
-      b.RegisterFlow<TestCatalog>("sliced", catalog =>
-      {
-        catalog.Input.Save(7).Run().GetAwaiter().GetResult();
-        return FlowBuilder.CreateFlow("sliced", p =>
-          p.AddStep<int, int>("noop", x => x, catalog.Input, catalog.Output)
-        );
-      });
+      b.RegisterFlow<TestCatalog>(
+        "sliced",
+        catalog =>
+        {
+          catalog.Input.Save(7).Run().GetAwaiter().GetResult();
+          return FlowBuilder.CreateFlow(
+            "sliced",
+            p => p.AddStep<int, int>("noop", x => x, catalog.Input, catalog.Output)
+          );
+        }
+      );
     });
     await using var _ = sp;
 
@@ -92,8 +100,8 @@ public class FlowthruServiceLoggingTests
     var entries = capture.Entries.ToList();
     Assert.That(
       entries.Any(e =>
-        e.Message.Contains("→ Running flow 'sliced'")
-        && e.Message.Contains("after slicing")),
+        e.Message.Contains("→ Running flow 'sliced'") && e.Message.Contains("after slicing")
+      ),
       Is.True,
       "Sliced run should log \"→ Running flow '{label}' (N step(s) after slicing)\". Got: "
         + string.Join(" | ", entries.Select(e => e.Message))
@@ -106,13 +114,17 @@ public class FlowthruServiceLoggingTests
     var (sp, capture) = BuildHostWithCapture(b =>
     {
       b.RegisterCatalog(_ => new TestCatalog());
-      b.RegisterFlow<TestCatalog>("pf", catalog =>
-      {
-        catalog.Input.Save(1).Run().GetAwaiter().GetResult();
-        return FlowBuilder.CreateFlow("pf", p =>
-          p.AddStep<int, int>("noop", x => x, catalog.Input, catalog.Output)
-        );
-      });
+      b.RegisterFlow<TestCatalog>(
+        "pf",
+        catalog =>
+        {
+          catalog.Input.Save(1).Run().GetAwaiter().GetResult();
+          return FlowBuilder.CreateFlow(
+            "pf",
+            p => p.AddStep<int, int>("noop", x => x, catalog.Input, catalog.Output)
+          );
+        }
+      );
     });
     await using var _ = sp;
 
@@ -127,9 +139,7 @@ public class FlowthruServiceLoggingTests
         + string.Join(" | ", entries.Select(e => e.Message))
     );
     Assert.That(
-      entries.Any(e =>
-        e.Message.Contains("✓ Pre-flight passed")
-        && e.Message.Contains("ms")),
+      entries.Any(e => e.Message.Contains("✓ Pre-flight passed") && e.Message.Contains("ms")),
       Is.True,
       "Pre-flight success should log '✓ Pre-flight passed ({ms} ms)'. Got: "
         + string.Join(" | ", entries.Select(e => e.Message))
@@ -142,23 +152,31 @@ public class FlowthruServiceLoggingTests
     var (sp, capture) = BuildHostWithCapture(b =>
     {
       b.RegisterCatalog(_ => new TestCatalog());
-      b.RegisterFlow<TestCatalog>("boom", catalog =>
-      {
-        catalog.Input.Save(0).Run().GetAwaiter().GetResult();
-        return FlowBuilder.CreateFlow("boom", p =>
-          p.AddStep<int, int>("explode", x => 100 / x, catalog.Input, catalog.Output)
-        );
-      });
+      b.RegisterFlow<TestCatalog>(
+        "boom",
+        catalog =>
+        {
+          catalog.Input.Save(0).Run().GetAwaiter().GetResult();
+          return FlowBuilder.CreateFlow(
+            "boom",
+            p => p.AddStep<int, int>("explode", x => 100 / x, catalog.Input, catalog.Output)
+          );
+        }
+      );
     });
     await using var _ = sp;
 
     var flowthru = sp.GetRequiredService<IFlowthruService>();
     await flowthru.RunAsync();
 
-    var warnings = capture.Entries
-      .Where(e => e.Level == LogLevel.Warning && e.Message.Contains("finished with failures"))
+    var warnings = capture
+      .Entries.Where(e =>
+        e.Level == LogLevel.Warning && e.Message.Contains("finished with failures")
+      )
       .ToList();
-    Assert.That(warnings, Is.Not.Empty,
+    Assert.That(
+      warnings,
+      Is.Not.Empty,
       "Failed run should log a Warning 'Flow run finished with failures in {ms} ms: …'. Got: "
         + string.Join(" | ", capture.Entries.Select(e => $"[{e.Level}] {e.Message}"))
     );
@@ -175,21 +193,28 @@ public class FlowthruServiceLoggingTests
     services.AddFlowthru(b =>
     {
       b.RegisterCatalog(_ => new TestCatalog());
-      b.RegisterFlow<TestCatalog>("silent", catalog =>
-      {
-        catalog.Input.Save(1).Run().GetAwaiter().GetResult();
-        return FlowBuilder.CreateFlow("silent", p =>
-          p.AddStep<int, int>("noop", x => x, catalog.Input, catalog.Output)
-        );
-      });
+      b.RegisterFlow<TestCatalog>(
+        "silent",
+        catalog =>
+        {
+          catalog.Input.Save(1).Run().GetAwaiter().GetResult();
+          return FlowBuilder.CreateFlow(
+            "silent",
+            p => p.AddStep<int, int>("noop", x => x, catalog.Input, catalog.Output)
+          );
+        }
+      );
     });
 
     await using var sp = services.BuildServiceProvider();
     var flowthru = sp.GetRequiredService<IFlowthruService>();
     var result = await flowthru.RunAsync();
 
-    Assert.That(result.IsSuccess, Is.True,
+    Assert.That(
+      result.IsSuccess,
+      Is.True,
       "Host that didn't call AddLogging() must still resolve IFlowthruService "
-      + "via the NullLoggerFactory fallback and run flows successfully.");
+        + "via the NullLoggerFactory fallback and run flows successfully."
+    );
   }
 }

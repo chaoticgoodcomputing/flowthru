@@ -35,7 +35,8 @@ public class SchemaMismatchTranslationTests
 
     public async IAsyncEnumerable<SmTestRow> DeserializeRows(
       SysIO.Stream stream,
-      CancellationToken cancellationToken = default)
+      CancellationToken cancellationToken = default
+    )
     {
       await Task.Yield();
       throw new SchemaMismatchException(
@@ -56,10 +57,12 @@ public class SchemaMismatchTranslationTests
   {
     private readonly ThrowingReader _reader = new();
     public StorageTraits Traits => _reader.Traits;
+
     public IAsyncEnumerable<SmTestRow> DeserializeRows(
       SysIO.Stream stream,
-      CancellationToken cancellationToken = default) =>
-      _reader.DeserializeRows(stream, cancellationToken);
+      CancellationToken cancellationToken = default
+    ) => _reader.DeserializeRows(stream, cancellationToken);
+
     public Task SerializeRows(SysIO.Stream stream, IAsyncEnumerable<SmTestRow> rows) =>
       Task.CompletedTask;
   }
@@ -67,9 +70,7 @@ public class SchemaMismatchTranslationTests
   [Test]
   public async Task Load_SchemaMismatchThrownFromReader_SurfacesTypedRuntimeError()
   {
-    var path = SysIO.Path.Combine(
-      SysIO.Path.GetTempPath(), $"flowthru-sm-{Guid.NewGuid():N}.bin"
-    );
+    var path = SysIO.Path.Combine(SysIO.Path.GetTempPath(), $"flowthru-sm-{Guid.NewGuid():N}.bin");
     try
     {
       // Reader doesn't actually parse, so any non-empty file works.
@@ -86,21 +87,28 @@ public class SchemaMismatchTranslationTests
       Assert.That(loadResult, Is.InstanceOf<EffResult<IEnumerable<SmTestRow>>.Failure>());
       var failure = (EffResult<IEnumerable<SmTestRow>>.Failure)loadResult;
 
-      Assert.That(failure.Error, Is.InstanceOf<RuntimeError.SchemaMismatch>(),
+      Assert.That(
+        failure.Error,
+        Is.InstanceOf<RuntimeError.SchemaMismatch>(),
         "ComposedStorageAdapter must translate SchemaMismatchException into the typed "
-        + "RuntimeError.SchemaMismatch variant — not leave it wrapped as External."
+          + "RuntimeError.SchemaMismatch variant — not leave it wrapped as External."
       );
       var sm = (RuntimeError.SchemaMismatch)failure.Error;
-      Assert.That(sm.Detail, Does.Contain("Expected column 'foo'"),
+      Assert.That(
+        sm.Detail,
+        Does.Contain("Expected column 'foo'"),
         "Detail should preserve the message verbatim from the provider exception."
       );
-      Assert.That(sm.InnerExceptionInfo, Does.Contain("upstream provider details"),
+      Assert.That(
+        sm.InnerExceptionInfo,
+        Does.Contain("upstream provider details"),
         "InnerExceptionInfo should carry the inner-exception's diagnostic surface."
       );
     }
     finally
     {
-      if (SysIO.File.Exists(path)) SysIO.File.Delete(path);
+      if (SysIO.File.Exists(path))
+        SysIO.File.Delete(path);
     }
   }
 
@@ -111,7 +119,8 @@ public class SchemaMismatchTranslationTests
     // SchemaMismatch. Other exceptions still surface as External so
     // we don't accidentally over-classify.
     var missingPath = SysIO.Path.Combine(
-      SysIO.Path.GetTempPath(), $"flowthru-sm-missing-{Guid.NewGuid():N}.bin"
+      SysIO.Path.GetTempPath(),
+      $"flowthru-sm-missing-{Guid.NewGuid():N}.bin"
     );
 
     var adapter = new ComposedStorageAdapter<IEnumerable<SmTestRow>, SmTestRow>(
@@ -124,9 +133,11 @@ public class SchemaMismatchTranslationTests
     Assert.That(loadResult, Is.InstanceOf<EffResult<IEnumerable<SmTestRow>>.Failure>());
     var failure = (EffResult<IEnumerable<SmTestRow>>.Failure)loadResult;
 
-    Assert.That(failure.Error, Is.InstanceOf<RuntimeError.External>(),
+    Assert.That(
+      failure.Error,
+      Is.InstanceOf<RuntimeError.External>(),
       "Non-schema-mismatch failures (here: file-not-found from the medium) "
-      + "must surface as External, not get up-classified to SchemaMismatch."
+        + "must surface as External, not get up-classified to SchemaMismatch."
     );
   }
 }

@@ -83,8 +83,11 @@ public class Ft1201StreamingTraitHonestyTests
       new StreamingTraitHonestyAnalyzer(),
       new[] { Stubs, consumer }
     );
-    Assert.That(diags.Where("FT1201").ToList(), Is.Empty,
-      "An honest streaming reader (marker + incremental yield) must not fire FT1201.");
+    Assert.That(
+      diags.Where("FT1201").ToList(),
+      Is.Empty,
+      "An honest streaming reader (marker + incremental yield) must not fire FT1201."
+    );
   }
 
   // ── Marker honesty branch ────────────────────────────────────────────
@@ -237,8 +240,11 @@ public class Ft1201StreamingTraitHonestyTests
       new StreamingTraitHonestyAnalyzer(),
       new[] { Stubs, consumer }
     );
-    Assert.That(diags.Where("FT1201").ToList(), Is.Empty,
-      "A bounded ToList over metadata (not the input stream) must not fire FT1201.");
+    Assert.That(
+      diags.Where("FT1201").ToList(),
+      Is.Empty,
+      "A bounded ToList over metadata (not the input stream) must not fire FT1201."
+    );
   }
 
   // ── CanStream not declared: body is not policed ──────────────────────
@@ -273,8 +279,11 @@ public class Ft1201StreamingTraitHonestyTests
       new StreamingTraitHonestyAnalyzer(),
       new[] { Stubs, consumer }
     );
-    Assert.That(diags.Where("FT1201").ToList(), Is.Empty,
-      "A buffering reader that honestly leaves CanStream = false must not fire FT1201.");
+    Assert.That(
+      diags.Where("FT1201").ToList(),
+      Is.Empty,
+      "A buffering reader that honestly leaves CanStream = false must not fire FT1201."
+    );
   }
 
   // ── Non-format types are out of scope ────────────────────────────────
@@ -299,15 +308,17 @@ public class Ft1201StreamingTraitHonestyTests
       new StreamingTraitHonestyAnalyzer(),
       new[] { Stubs, consumer }
     );
-    Assert.That(diags.Where("FT1201").ToList(), Is.Empty,
-      "A non-IFormatRowReader type must not fire FT1201 even with CanStream = true.");
+    Assert.That(
+      diags.Where("FT1201").ToList(),
+      Is.Empty,
+      "A non-IFormatRowReader type must not fire FT1201 even with CanStream = true."
+    );
   }
 
   [Test]
   public void SupportedDiagnostics_ExposesFt1201()
   {
     var analyzer = new StreamingTraitHonestyAnalyzer();
-    Assert.That(analyzer.SupportedDiagnostics.Select(d => d.Id),
-      Has.Member("FT1201"));
+    Assert.That(analyzer.SupportedDiagnostics.Select(d => d.Id), Has.Member("FT1201"));
   }
 }

@@ -1,5 +1,5 @@
-using Flowthru.Step.Testing;
 using Flowthru.FUnit.Tests.Fixtures;
+using Flowthru.Step.Testing;
 
 namespace Flowthru.FUnit.Tests;
 

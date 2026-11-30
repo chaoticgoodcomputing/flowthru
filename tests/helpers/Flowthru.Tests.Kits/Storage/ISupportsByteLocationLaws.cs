@@ -51,12 +51,18 @@ public abstract class ISupportsByteLocationLaws
   {
     var probe = CreateProbe();
 
-    Assert.That(probe.IsAddressable, Is.True,
-      "A probe built for these laws must declare itself addressable.");
+    Assert.That(
+      probe.IsAddressable,
+      Is.True,
+      "A probe built for these laws must declare itself addressable."
+    );
 
     var located = await probe.LocateBytes().Run();
-    Assert.That(located, Is.InstanceOf<EffResult<ByteLocation>.Success>(),
-      "Honesty law: an addressable probe must resolve a location successfully.");
+    Assert.That(
+      located,
+      Is.InstanceOf<EffResult<ByteLocation>.Success>(),
+      "Honesty law: an addressable probe must resolve a location successfully."
+    );
   }
 
   // ── Address-stability law ─────────────────────────────────────────────
@@ -74,10 +80,16 @@ public abstract class ISupportsByteLocationLaws
     var first = await probe.LocateBytes().Run();
     var second = await probe.LocateBytes().Run();
 
-    Assert.That(first, Is.InstanceOf<EffResult<ByteLocation>.Success>(),
-      "Well-formed probe should locate successfully on the first call.");
-    Assert.That(second, Is.InstanceOf<EffResult<ByteLocation>.Success>(),
-      "Repeat locate call against an unchanged probe should also succeed.");
+    Assert.That(
+      first,
+      Is.InstanceOf<EffResult<ByteLocation>.Success>(),
+      "Well-formed probe should locate successfully on the first call."
+    );
+    Assert.That(
+      second,
+      Is.InstanceOf<EffResult<ByteLocation>.Success>(),
+      "Repeat locate call against an unchanged probe should also succeed."
+    );
     AssertSameAddress(
       ((EffResult<ByteLocation>.Success)first).Value,
       ((EffResult<ByteLocation>.Success)second).Value
@@ -97,9 +109,12 @@ public abstract class ISupportsByteLocationLaws
     var probe = CreateAbsentProbe();
     var located = await probe.LocateBytes().Run();
 
-    Assert.That(located, Is.InstanceOf<EffResult<ByteLocation>.Success>(),
+    Assert.That(
+      located,
+      Is.InstanceOf<EffResult<ByteLocation>.Success>(),
       "Write-target law: absence is Exists()'s question, not LocateBytes()'s — "
-      + "an addressable target must locate before anything has been written.");
+        + "an addressable target must locate before anything has been written."
+    );
   }
 
   // ── Shared assertion ──────────────────────────────────────────────────
@@ -112,8 +127,11 @@ public abstract class ISupportsByteLocationLaws
       (ByteLocation.RemoteUri a, ByteLocation.RemoteUri b) => a.Uri == b.Uri,
       _ => false,
     };
-    Assert.That(sameAddress, Is.True,
+    Assert.That(
+      sameAddress,
+      Is.True,
       "Stability law: repeat locate calls must address the same place "
-      + $"(first: {first}; second: {second}).");
+        + $"(first: {first}; second: {second})."
+    );
   }
 }

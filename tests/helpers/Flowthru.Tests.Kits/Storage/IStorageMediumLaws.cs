@@ -24,8 +24,11 @@ public abstract class IStorageMediumLaws
     var medium = CreateMedium();
     var result = await medium.Exists().Run();
     Assert.That(result, Is.InstanceOf<EffResult<bool>.Success>());
-    Assert.That(((EffResult<bool>.Success)result).Value, Is.False,
-      "A fresh medium with no prior write should report Exists() = false.");
+    Assert.That(
+      ((EffResult<bool>.Success)result).Value,
+      Is.False,
+      "A fresh medium with no prior write should report Exists() = false."
+    );
   }
 
   /// <summary>After <see cref="IStorageMedium.WriteStream"/>, <see cref="IStorageMedium.Exists"/> returns <c>true</c>.</summary>
@@ -37,13 +40,19 @@ public abstract class IStorageMediumLaws
     using var input = new MemoryStream(payload);
 
     var writeResult = await medium.WriteStream(input).Run();
-    Assert.That(writeResult, Is.InstanceOf<EffResult<FlowUnit>.Success>(),
-      "WriteStream should succeed for a writable medium.");
+    Assert.That(
+      writeResult,
+      Is.InstanceOf<EffResult<FlowUnit>.Success>(),
+      "WriteStream should succeed for a writable medium."
+    );
 
     var existsResult = await medium.Exists().Run();
     Assert.That(existsResult, Is.InstanceOf<EffResult<bool>.Success>());
-    Assert.That(((EffResult<bool>.Success)existsResult).Value, Is.True,
-      "After WriteStream succeeds, Exists() should return true.");
+    Assert.That(
+      ((EffResult<bool>.Success)existsResult).Value,
+      Is.True,
+      "After WriteStream succeeds, Exists() should return true."
+    );
   }
 
   // ── Round-trip law ─────────────────────────────────────────────────────
@@ -68,8 +77,7 @@ public abstract class IStorageMediumLaws
       using var ms = new MemoryStream();
       await readStream.CopyToAsync(ms);
       var roundTripped = ms.ToArray();
-      Assert.That(roundTripped, Is.EqualTo(payload),
-        "Bytes read should equal bytes written.");
+      Assert.That(roundTripped, Is.EqualTo(payload), "Bytes read should equal bytes written.");
     }
   }
 
@@ -88,8 +96,11 @@ public abstract class IStorageMediumLaws
     var result = await medium.ProbeWriteTarget().Run();
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
-    Assert.That(validation.IsValid, Is.True,
+    Assert.That(
+      validation.IsValid,
+      Is.True,
       $"ProbeWriteTarget should succeed for a writable medium. "
-      + $"Errors: {string.Join("; ", validation.Errors.Select(e => e.Message))}");
+        + $"Errors: {string.Join("; ", validation.Errors.Select(e => e.Message))}"
+    );
   }
 }

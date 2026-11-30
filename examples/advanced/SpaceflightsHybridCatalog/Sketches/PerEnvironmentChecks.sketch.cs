@@ -28,21 +28,25 @@
 public partial class Catalog
 {
   public IItem<IEnumerable<ModelInputTableSchema>> ModelInputTable =>
-    Declare(Item.Of<IEnumerable<ModelInputTableSchema>>("ModelInputTable")
-      .Check(
-        condition: r => r.RowCount().MustBeGreaterThan(5000),
-        label: "should have production-scale volume",
-        // An overload of `severity:` takes Func<TEnv, CheckSeverity>.
-        // Exhaustive like Bind: adding an environment forces a decision.
-        // `CheckSeverity.Off` would be a new level, needed for "disable".
-        severity: env => env switch
-        {
-          Development => CheckSeverity.Off,
-          Staging => CheckSeverity.Warn,
-          Production => CheckSeverity.Error,
-        }
-      )
-      .Bind(/* … */));
+    Declare(
+      Item.Of<IEnumerable<ModelInputTableSchema>>("ModelInputTable")
+        .Check(
+          condition: r => r.RowCount().MustBeGreaterThan(5000),
+          label: "should have production-scale volume",
+          // An overload of `severity:` takes Func<TEnv, CheckSeverity>.
+          // Exhaustive like Bind: adding an environment forces a decision.
+          // `CheckSeverity.Off` would be a new level, needed for "disable".
+          severity: env =>
+            env switch
+            {
+              Development => CheckSeverity.Off,
+              Staging => CheckSeverity.Warn,
+              Production => CheckSeverity.Error,
+            }
+        )
+        .Bind( /* … */
+        )
+    );
 }
 
 // Costs:
@@ -59,14 +63,17 @@ public partial class Catalog
 public static class ProgramSketchC
 {
   public static void Register(IFlowthruBuilder flowthru, string environment) =>
-    flowthru.RegisterCatalog<Catalog>()
+    flowthru
+      .RegisterCatalog<Catalog>()
       .SelectEnvironment(environment)
       // Applies to every check in the selected environment.
-      .WithCheckPolicy(env => env switch
-      {
-        Development => CheckPolicy.DowngradeErrorsTo(CheckSeverity.Warn),
-        Staging or Production => CheckPolicy.AsDeclared,
-      });
+      .WithCheckPolicy(env =>
+        env switch
+        {
+          Development => CheckPolicy.DowngradeErrorsTo(CheckSeverity.Warn),
+          Staging or Production => CheckPolicy.AsDeclared,
+        }
+      );
 }
 
 // Costs:

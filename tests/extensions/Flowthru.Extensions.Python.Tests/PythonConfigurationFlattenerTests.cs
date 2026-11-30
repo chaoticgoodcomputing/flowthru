@@ -64,10 +64,7 @@ public class PythonConfigurationFlattenerTests
   [Test]
   public void Flatten_NonExistentSection_ReturnsEmpty()
   {
-    var values = new Dictionary<string, string?>
-    {
-      ["Other:Foo"] = "bar",
-    };
+    var values = new Dictionary<string, string?> { ["Other:Foo"] = "bar" };
     var flat = Build(values, section: "Missing").Flatten();
     Assert.That(flat, Is.Empty);
   }

@@ -10,6 +10,4 @@ namespace Flowthru.Data.Schema;
 /// etc.) constrain their generic parameter
 /// <c>where TRow : IBinarySerializable</c> to require this marker.
 /// </remarks>
-public interface IBinarySerializable
-{
-}
+public interface IBinarySerializable { }

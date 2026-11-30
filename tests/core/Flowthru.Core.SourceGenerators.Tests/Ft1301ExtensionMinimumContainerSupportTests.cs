@@ -75,8 +75,11 @@ public class Ft1301ExtensionMinimumContainerSupportTests
       new ExtensionMinimumContainerSupportAnalyzer(),
       new[] { Stubs, consumer }
     );
-    Assert.That(diags.Where("FT1301").ToList(), Is.Empty,
-      "An extension declaring full Singleton | Enumerable on both sides must not fire FT1301.");
+    Assert.That(
+      diags.Where("FT1301").ToList(),
+      Is.Empty,
+      "An extension declaring full Singleton | Enumerable on both sides must not fire FT1301."
+    );
   }
 
   // ── Failure modes: missing kinds fire FT1301 ──────────────────────────
@@ -101,10 +104,12 @@ public class Ft1301ExtensionMinimumContainerSupportTests
     );
 
     var ft1301 = diags.Where("FT1301").ToList();
-    Assert.That(ft1301, Is.Not.Empty,
-      "Missing Singleton on the inputs side must fire FT1301.");
-    Assert.That(ft1301[0].Severity, Is.EqualTo(DiagnosticSeverity.Error),
-      "Without Status = InDevelopment the diagnostic must fire as Error.");
+    Assert.That(ft1301, Is.Not.Empty, "Missing Singleton on the inputs side must fire FT1301.");
+    Assert.That(
+      ft1301[0].Severity,
+      Is.EqualTo(DiagnosticSeverity.Error),
+      "Without Status = InDevelopment the diagnostic must fire as Error."
+    );
     Assert.That(ft1301[0].GetMessage(), Does.Contain("Inputs"));
   }
 
@@ -149,8 +154,11 @@ public class Ft1301ExtensionMinimumContainerSupportTests
       new[] { Stubs, consumer }
     );
 
-    Assert.That(diags.Where("FT1301").Count(), Is.EqualTo(2),
-      "An extension declaring None on both sides must fire one FT1301 per slot.");
+    Assert.That(
+      diags.Where("FT1301").Count(),
+      Is.EqualTo(2),
+      "An extension declaring None on both sides must fire one FT1301 per slot."
+    );
   }
 
   // ── Status = InDevelopment downgrades severity ───────────────────────
@@ -176,10 +184,16 @@ public class Ft1301ExtensionMinimumContainerSupportTests
     );
 
     var ft1301 = diags.Where("FT1301").ToList();
-    Assert.That(ft1301, Is.Not.Empty,
-      "Missing Singleton must still fire FT1301 even when in development.");
-    Assert.That(ft1301.All(d => d.Severity == DiagnosticSeverity.Warning), Is.True,
-      "Status = InDevelopment must downgrade every FT1301 instance to Warning.");
+    Assert.That(
+      ft1301,
+      Is.Not.Empty,
+      "Missing Singleton must still fire FT1301 even when in development."
+    );
+    Assert.That(
+      ft1301.All(d => d.Severity == DiagnosticSeverity.Warning),
+      Is.True,
+      "Status = InDevelopment must downgrade every FT1301 instance to Warning."
+    );
   }
 
   // ── Class without IStepExtension marker is silent ────────────────────
@@ -233,7 +247,6 @@ public class Ft1301ExtensionMinimumContainerSupportTests
   public void SupportedDiagnostics_ExposesFt1301()
   {
     var analyzer = new ExtensionMinimumContainerSupportAnalyzer();
-    Assert.That(analyzer.SupportedDiagnostics.Select(d => d.Id),
-      Has.Member("FT1301"));
+    Assert.That(analyzer.SupportedDiagnostics.Select(d => d.Id), Has.Member("FT1301"));
   }
 }

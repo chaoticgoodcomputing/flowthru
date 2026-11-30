@@ -20,44 +20,46 @@ public static class DataProcessingFlow
 {
   public static BuiltFlow Create(Catalog catalog, IDuckDbEngine engine, ILogger logger)
   {
-    return FlowBuilder.CreateFlow("DataProcessing", pipeline =>
-    {
-      pipeline.AddStep<IEnumerable<CompanySchema>, IEnumerable<PreprocessedCompanySchema>>(
-        label: "PreprocessCompanies",
-        transform: PreprocessCompaniesStep.Create(logger),
-        inputs: catalog.Companies,
-        outputs: catalog.PreprocessedCompanies
-      );
+    return FlowBuilder.CreateFlow(
+      "DataProcessing",
+      pipeline =>
+      {
+        pipeline.AddStep<IEnumerable<CompanySchema>, IEnumerable<PreprocessedCompanySchema>>(
+          label: "PreprocessCompanies",
+          transform: PreprocessCompaniesStep.Create(logger),
+          inputs: catalog.Companies,
+          outputs: catalog.PreprocessedCompanies
+        );
 
-      pipeline.AddStep<IEnumerable<ShuttleSchema>, IEnumerable<PreprocessedShuttleSchema>>(
-        label: "PreprocessShuttles",
-        transform: PreprocessShuttlesStep.Create(logger),
-        inputs: catalog.Shuttles,
-        outputs: catalog.PreprocessedShuttles
-      );
+        pipeline.AddStep<IEnumerable<ShuttleSchema>, IEnumerable<PreprocessedShuttleSchema>>(
+          label: "PreprocessShuttles",
+          transform: PreprocessShuttlesStep.Create(logger),
+          inputs: catalog.Shuttles,
+          outputs: catalog.PreprocessedShuttles
+        );
 
-      pipeline.AddStep<IEnumerable<ReviewSchema>, IEnumerable<PreprocessedReviewSchema>>(
-        label: "PreprocessReviews",
-        transform: PreprocessReviewsStep.Create(logger),
-        inputs: catalog.Reviews,
-        outputs: catalog.PreprocessedReviews
-      );
+        pipeline.AddStep<IEnumerable<ReviewSchema>, IEnumerable<PreprocessedReviewSchema>>(
+          label: "PreprocessReviews",
+          transform: PreprocessReviewsStep.Create(logger),
+          inputs: catalog.Reviews,
+          outputs: catalog.PreprocessedReviews
+        );
 
-      // The three-way join runs as SQL inside the embedded DuckDB engine: each
-      // input Item binds to a relation name, the query is the step body, and
-      // the result is written straight to the output Item's Parquet file. The
-      // joined rows never enter this process. Column names in the SQL are the
-      // Schemas' serialized labels (the names in the Parquet files).
-      pipeline.AddDuckDbTransform(
-        label: "CreateModelInputTable",
-        inputs:
-        [
-          DuckDbInputRelation.From(catalog.PreprocessedShuttles, "shuttles"),
-          DuckDbInputRelation.From(catalog.PreprocessedCompanies, "companies"),
-          DuckDbInputRelation.From(catalog.PreprocessedReviews, "reviews"),
-        ],
-        output: catalog.ModelInputTable,
-        sql: """
+        // The three-way join runs as SQL inside the embedded DuckDB engine: each
+        // input Item binds to a relation name, the query is the step body, and
+        // the result is written straight to the output Item's Parquet file. The
+        // joined rows never enter this process. Column names in the SQL are the
+        // Schemas' serialized labels (the names in the Parquet files).
+        pipeline.AddDuckDbTransform(
+          label: "CreateModelInputTable",
+          inputs:
+          [
+            DuckDbInputRelation.From(catalog.PreprocessedShuttles, "shuttles"),
+            DuckDbInputRelation.From(catalog.PreprocessedCompanies, "companies"),
+            DuckDbInputRelation.From(catalog.PreprocessedReviews, "reviews"),
+          ],
+          output: catalog.ModelInputTable,
+          sql: """
           SELECT
             shuttles.id AS shuttle_id,
             shuttles.shuttle_type,
@@ -79,9 +81,10 @@ public static class DataProcessingFlow
           JOIN reviews   ON reviews.shuttle_id = shuttles.id
           JOIN companies ON companies.id = shuttles.company_id
           """,
-        engine: engine
-      );
-    });
+          engine: engine
+        );
+      }
+    );
   }
 
 #if FUNIT_ENABLED
@@ -100,8 +103,7 @@ public static class DataProcessingFlow
 
       var result = await flow.ValidateDuckDbTransforms();
 
-      Assert.That(result.IsValid, Is.True,
-        string.Join("\n", result.Errors.Select(e => e.Message)));
+      Assert.That(result.IsValid, Is.True, string.Join("\n", result.Errors.Select(e => e.Message)));
     }
   }
 #endif

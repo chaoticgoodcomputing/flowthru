@@ -51,14 +51,16 @@ internal sealed class PythonServiceDependencyDispatcher : IServiceDependencyDisp
     {
       // Defensive: Category="python" should only ever produce PythonServiceDependency
       // values; mismatch is a programming error in whoever constructed the ref.
-      return FlowIO.Pure(Validated<PreFlightError, FlowUnit>.Fail(
-        new PreFlightError.External(
-          new PythonPreFlightError.ServiceInspectionFailed(
-            ServiceClassPath: serviceRef.DagId,
-            Detail: $"Expected PythonServiceDependency but got {serviceRef.GetType().Name}."
+      return FlowIO.Pure(
+        Validated<PreFlightError, FlowUnit>.Fail(
+          new PreFlightError.External(
+            new PythonPreFlightError.ServiceInspectionFailed(
+              ServiceClassPath: serviceRef.DagId,
+              Detail: $"Expected PythonServiceDependency but got {serviceRef.GetType().Name}."
+            )
           )
         )
-      ));
+      );
     }
 
     if (!_registry.TryGet(python.ClassPath, out var registration) || registration is null)

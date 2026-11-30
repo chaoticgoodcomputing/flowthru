@@ -37,7 +37,8 @@ namespace Flowthru.Step;
 /// </remarks>
 public static class StepMetadataResolver
 {
-  private static readonly IReadOnlyList<ServiceDependency> _noServices = Array.Empty<ServiceDependency>();
+  private static readonly IReadOnlyList<ServiceDependency> _noServices =
+    Array.Empty<ServiceDependency>();
 
   /// <summary>
   /// Walk the delegate's declaring-type chain looking for a registered
@@ -58,16 +59,18 @@ public static class StepMetadataResolver
 
   private static StepMetadataRegistry.Entry? WalkForEntry(Delegate? transform)
   {
-    if (transform is null) return null;
+    if (transform is null)
+      return null;
     var declaringType = transform.Method.DeclaringType;
     while (declaringType is not null)
     {
       // Canonicalize closed generic types to their open generic definition
       // — the registry is keyed on typedef, so every instantiation of
       // SomeStep<T> shares one entry.
-      var lookupType = declaringType.IsGenericType && !declaringType.IsGenericTypeDefinition
-        ? declaringType.GetGenericTypeDefinition()
-        : declaringType;
+      var lookupType =
+        declaringType.IsGenericType && !declaringType.IsGenericTypeDefinition
+          ? declaringType.GetGenericTypeDefinition()
+          : declaringType;
       if (StepMetadataRegistry.TryGetEntry(lookupType) is { } entry)
       {
         return entry;

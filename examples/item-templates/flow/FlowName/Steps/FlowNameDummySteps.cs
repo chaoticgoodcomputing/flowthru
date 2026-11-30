@@ -15,8 +15,7 @@ public static class FlowNameDummyStep
   /// </returns>
   public static Action Create()
   {
-    return () =>
-    {
+    return () => {
       // TODO: Replace this dummy node with actual transformation logic.
       // Typical shape:
       //   public static Func<IEnumerable<InputSchema>, IEnumerable<OutputSchema>> Create()

@@ -21,13 +21,13 @@ public static class PreprocessCompaniesStep
   /// Records with invalid rating percentages are filtered out.
   /// </returns>
   public static Func<IEnumerable<CompanySchema>, IEnumerable<PreprocessedCompanySchema>> Create(
-    ILogger logger)
+    ILogger logger
+  )
   {
     return (input) =>
     {
       var rows = input.ToList();
-      var processed = rows
-        .Select(raw => Parse(raw))
+      var processed = rows.Select(raw => Parse(raw))
         .Where(item => item != null)
         .Cast<PreprocessedCompanySchema>()
         .ToList();
@@ -37,7 +37,8 @@ public static class PreprocessCompaniesStep
       {
         logger.LogWarning(
           "Dropped {Dropped}/{Total} company rows with invalid rating percentages",
-          dropped, rows.Count
+          dropped,
+          rows.Count
         );
       }
       else

@@ -55,13 +55,19 @@ public class ComposedStorageAdapterRoundTripTests
     };
 
     var saveResult = await adapter.Save(input).Run();
-    Assert.That(saveResult, Is.InstanceOf<EffResult<FlowUnit>.Success>(),
-      "Save should succeed against a writable file path.");
+    Assert.That(
+      saveResult,
+      Is.InstanceOf<EffResult<FlowUnit>.Success>(),
+      "Save should succeed against a writable file path."
+    );
     Assert.That(File.Exists(path), Is.True, "File should exist after Save.");
 
     var loadResult = await adapter.Load().Run();
-    Assert.That(loadResult, Is.InstanceOf<EffResult<IEnumerable<TestRow>>.Success>(),
-      "Load should succeed against the saved file.");
+    Assert.That(
+      loadResult,
+      Is.InstanceOf<EffResult<IEnumerable<TestRow>>.Success>(),
+      "Load should succeed against the saved file."
+    );
     var loaded = ((EffResult<IEnumerable<TestRow>>.Success)loadResult).Value.ToList();
     Assert.That(loaded, Has.Count.EqualTo(3));
     Assert.That(loaded[0].Id, Is.EqualTo(1));
@@ -99,13 +105,23 @@ public class ComposedStorageAdapterRoundTripTests
     var path = Path.Combine(_tempDir, "well-formed.json");
     var adapter = MakeAdapter(path);
 
-    await adapter.Save(new[] { new TestRow { Id = 1, Name = "x" } }).Run();
+    await adapter
+      .Save(
+        new[]
+        {
+          new TestRow { Id = 1, Name = "x" },
+        }
+      )
+      .Run();
 
     var result = await adapter.ProbeSample(sampleSize: 10).Run();
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;
-    Assert.That(validationResult.IsValid, Is.True,
-      $"Expected valid, got: {string.Join(", ", validationResult.Errors.Select(e => e.Message))}");
+    Assert.That(
+      validationResult.IsValid,
+      Is.True,
+      $"Expected valid, got: {string.Join(", ", validationResult.Errors.Select(e => e.Message))}"
+    );
   }
 
   [Test]
@@ -117,8 +133,11 @@ public class ComposedStorageAdapterRoundTripTests
     var result = await adapter.ProbeWriteTarget().Run();
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;
-    Assert.That(validationResult.IsValid, Is.True,
-      "ProbeWriteTarget should succeed against a writable temp directory.");
+    Assert.That(
+      validationResult.IsValid,
+      Is.True,
+      "ProbeWriteTarget should succeed against a writable temp directory."
+    );
   }
 
   [Test]
@@ -136,9 +155,19 @@ public class ComposedStorageAdapterRoundTripTests
 
     Assert.That(adapter.Traits.CanWrite, Is.False);
 
-    var result = await adapter.Save(new[] { new TestRow { Id = 1, Name = "x" } }).Run();
-    Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Failure>(),
-      "Save on a read-only adapter should fail at the FlowIO level.");
+    var result = await adapter
+      .Save(
+        new[]
+        {
+          new TestRow { Id = 1, Name = "x" },
+        }
+      )
+      .Run();
+    Assert.That(
+      result,
+      Is.InstanceOf<EffResult<FlowUnit>.Failure>(),
+      "Save on a read-only adapter should fail at the FlowIO level."
+    );
   }
 
   private static ComposedStorageAdapter<IEnumerable<TestRow>, TestRow> MakeAdapter(string path) =>

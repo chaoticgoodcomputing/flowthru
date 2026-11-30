@@ -39,11 +39,15 @@ public class CircularDependencyTests
     // steps where the output replaces the input.
     var item = ItemFactory.Singleton.Memory<int>("self-loop-item");
 
-    Assert.DoesNotThrow(() =>
-      FlowBuilder.CreateFlow("self-loop", builder =>
-      {
-        builder.AddStep<int, int>("update-in-place", x => x + 1, item, item);
-      })
+    Assert.DoesNotThrow(
+      () =>
+        FlowBuilder.CreateFlow(
+          "self-loop",
+          builder =>
+          {
+            builder.AddStep<int, int>("update-in-place", x => x + 1, item, item);
+          }
+        )
     );
   }
 
@@ -53,12 +57,16 @@ public class CircularDependencyTests
     var a = ItemFactory.Singleton.Memory<int>("two-cycle-a");
     var b = ItemFactory.Singleton.Memory<int>("two-cycle-b");
 
-    var ex = Assert.Throws<FlowBuildException>(() =>
-      FlowBuilder.CreateFlow("two-cycle", builder =>
-      {
-        builder.AddStep<int, int>("a-to-b", x => x, a, b);
-        builder.AddStep<int, int>("b-to-a", x => x, b, a);
-      })
+    var ex = Assert.Throws<FlowBuildException>(
+      () =>
+        FlowBuilder.CreateFlow(
+          "two-cycle",
+          builder =>
+          {
+            builder.AddStep<int, int>("a-to-b", x => x, a, b);
+            builder.AddStep<int, int>("b-to-a", x => x, b, a);
+          }
+        )
     );
     Assert.That(ex!.Message, Does.Contain("Cycle detected"));
     Assert.That(ex.Message, Does.Contain("a-to-b"));
@@ -74,13 +82,17 @@ public class CircularDependencyTests
     var b = ItemFactory.Singleton.Memory<int>("three-cycle-b");
     var c = ItemFactory.Singleton.Memory<int>("three-cycle-c");
 
-    var ex = Assert.Throws<FlowBuildException>(() =>
-      FlowBuilder.CreateFlow("three-cycle", builder =>
-      {
-        builder.AddStep<int, int>("step-a", x => x, a, b);
-        builder.AddStep<int, int>("step-b", x => x, b, c);
-        builder.AddStep<int, int>("step-c", x => x, c, a);
-      })
+    var ex = Assert.Throws<FlowBuildException>(
+      () =>
+        FlowBuilder.CreateFlow(
+          "three-cycle",
+          builder =>
+          {
+            builder.AddStep<int, int>("step-a", x => x, a, b);
+            builder.AddStep<int, int>("step-b", x => x, b, c);
+            builder.AddStep<int, int>("step-c", x => x, c, a);
+          }
+        )
     );
     Assert.That(ex!.Message, Does.Contain("Cycle detected"));
     Assert.That(ex.Message, Does.Contain("step-a"));
@@ -98,14 +110,20 @@ public class CircularDependencyTests
     var stepTwo = ItemFactory.Singleton.Memory<int>("linear-step-two");
     var output = ItemFactory.Singleton.Memory<int>("linear-output");
 
-    var flow = FlowBuilder.CreateFlow("linear", builder =>
-    {
-      builder.AddStep<int, int>("a", x => x + 1, input, stepOne);
-      builder.AddStep<int, int>("b", x => x + 1, stepOne, stepTwo);
-      builder.AddStep<int, int>("c", x => x + 1, stepTwo, output);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "linear",
+      builder =>
+      {
+        builder.AddStep<int, int>("a", x => x + 1, input, stepOne);
+        builder.AddStep<int, int>("b", x => x + 1, stepOne, stepTwo);
+        builder.AddStep<int, int>("c", x => x + 1, stepTwo, output);
+      }
+    );
 
-    Assert.That(flow.Steps.Select(s => s.Label), Is.EqualTo(new[] { "a", "b", "c" }),
-      "Topological order should follow the data-flow direction.");
+    Assert.That(
+      flow.Steps.Select(s => s.Label),
+      Is.EqualTo(new[] { "a", "b", "c" }),
+      "Topological order should follow the data-flow direction."
+    );
   }
 }

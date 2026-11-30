@@ -9,6 +9,8 @@ namespace SpaceflightsPython.Data;
 public partial class Catalog
 {
   public IItem<IEnumerable<ModelInputTableSchema>> ModelInputTable =>
-    Declare(Item.Of<IEnumerable<ModelInputTableSchema>>("ModelInputTable")
-      .Bind(b => b.Parquet().AtPath("_03_Primary/Datasets/model_input_table.parquet")));
+    Declare(
+      Item.Of<IEnumerable<ModelInputTableSchema>>("ModelInputTable")
+        .Bind(b => b.Parquet().AtPath("_03_Primary/Datasets/model_input_table.parquet"))
+    );
 }

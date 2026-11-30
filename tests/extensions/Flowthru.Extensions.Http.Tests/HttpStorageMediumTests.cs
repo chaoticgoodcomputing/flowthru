@@ -42,8 +42,11 @@ public class HttpStorageMediumTests
     );
 
     var result = await medium.WriteStream(new MemoryStream()).Run();
-    Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Failure>(),
-      "Write attempts on read-only HTTP medium should be Failure, not Success.");
+    Assert.That(
+      result,
+      Is.InstanceOf<EffResult<FlowUnit>.Failure>(),
+      "Write attempts on read-only HTTP medium should be Failure, not Success."
+    );
   }
 
   // ── ReadStream ────────────────────────────────────────────────────
@@ -73,15 +76,24 @@ public class HttpStorageMediumTests
     // here must do its own buffering (the contract the format laws enforce). The
     // default StringContent buffers into a seekable MemoryStream and would hide this.
     const string body = "Id,Name\n1,Alice\n";
-    var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ForwardOnlyContent(body) };
+    var response = new HttpResponseMessage(HttpStatusCode.OK)
+    {
+      Content = new ForwardOnlyContent(body),
+    };
     var handler = new FakeHandler(HttpStatusCode.OK, "") { NextResponse = response };
-    var medium = new HttpStorageMedium(new Uri("https://example.com/data.csv"), new HttpClient(handler));
+    var medium = new HttpStorageMedium(
+      new Uri("https://example.com/data.csv"),
+      new HttpClient(handler)
+    );
 
     var result = await medium.ReadStream().Run();
     using var stream = ((EffResult<Stream>.Success)result).Value;
 
-    Assert.That(stream.CanSeek, Is.False,
-      "HTTP reads must surface as forward-only, matching the production response body.");
+    Assert.That(
+      stream.CanSeek,
+      Is.False,
+      "HTTP reads must surface as forward-only, matching the production response body."
+    );
 
     // Still fully readable forward — the bytes arrive intact.
     using var reader = new StreamReader(stream);
@@ -97,8 +109,11 @@ public class HttpStorageMediumTests
     );
 
     var result = await medium.ReadStream().Run();
-    Assert.That(result, Is.InstanceOf<EffResult<Stream>.Failure>(),
-      "5xx response should surface as a typed failure rather than propagating.");
+    Assert.That(
+      result,
+      Is.InstanceOf<EffResult<Stream>.Failure>(),
+      "5xx response should surface as a typed failure rather than propagating."
+    );
   }
 
   // ── Exists ────────────────────────────────────────────────────────
@@ -136,8 +151,11 @@ public class HttpStorageMediumTests
     );
 
     var result = await medium.Exists().Run();
-    Assert.That(result, Is.InstanceOf<EffResult<bool>.Success>(),
-      "Network failures during Exists should resolve to Success(false), not Failure.");
+    Assert.That(
+      result,
+      Is.InstanceOf<EffResult<bool>.Success>(),
+      "Network failures during Exists should resolve to Success(false), not Failure."
+    );
     Assert.That(((EffResult<bool>.Success)result).Value, Is.False);
   }
 }

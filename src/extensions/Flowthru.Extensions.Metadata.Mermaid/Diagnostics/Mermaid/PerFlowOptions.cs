@@ -46,7 +46,9 @@ public sealed class PerFlowOptions
     if (minFlows < 1)
     {
       throw new ArgumentOutOfRangeException(
-        nameof(minFlows), minFlows, "Threshold must be at least 1."
+        nameof(minFlows),
+        minFlows,
+        "Threshold must be at least 1."
       );
     }
     AutoThreshold = minFlows;
@@ -62,7 +64,9 @@ public sealed class PerFlowOptions
     if (level < 1 || level > 6)
     {
       throw new ArgumentOutOfRangeException(
-        nameof(level), level, "Heading level must be between 1 and 6."
+        nameof(level),
+        level,
+        "Heading level must be between 1 and 6."
       );
     }
     HeadingLevel = level;

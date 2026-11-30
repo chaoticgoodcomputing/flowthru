@@ -30,7 +30,13 @@ public class ParquetFingerprintTests
   {
     if (Directory.Exists(_tempDir))
     {
-      try { Directory.Delete(_tempDir, recursive: true); } catch { /* best effort */ }
+      try
+      {
+        Directory.Delete(_tempDir, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -40,14 +46,25 @@ public class ParquetFingerprintTests
     var path = Path.Combine(_tempDir, "rows.parquet");
     var item = ItemFactory.Enumerable.Parquet<FlatRow>("rows", path);
 
-    await item.Save(new[]
-    {
-      new FlatRow { Id = 1, Name = "alpha", Value = 1.0 },
-    }).Run();
+    await item.Save(
+        new[]
+        {
+          new FlatRow
+          {
+            Id = 1,
+            Name = "alpha",
+            Value = 1.0,
+          },
+        }
+      )
+      .Run();
 
     var io = item.TryGetFingerprint();
-    Assert.That(io, Is.Not.Null,
-      "Parquet over filesystem composes a fingerprintable medium — TryGetFingerprint must be non-null.");
+    Assert.That(
+      io,
+      Is.Not.Null,
+      "Parquet over filesystem composes a fingerprintable medium — TryGetFingerprint must be non-null."
+    );
     var result = await io!.Run();
     Assert.That(result, Is.InstanceOf<EffResult<string>.Success>());
   }
@@ -58,22 +75,51 @@ public class ParquetFingerprintTests
     var path = Path.Combine(_tempDir, "rows.parquet");
     var item = ItemFactory.Enumerable.Parquet<FlatRow>("rows", path);
 
-    await item.Save(new[]
-    {
-      new FlatRow { Id = 1, Name = "alpha", Value = 1.0 },
-    }).Run();
+    await item.Save(
+        new[]
+        {
+          new FlatRow
+          {
+            Id = 1,
+            Name = "alpha",
+            Value = 1.0,
+          },
+        }
+      )
+      .Run();
     var before = ((EffResult<string>.Success)await item.TryGetFingerprint()!.Run()).Value;
 
     // Re-write with strictly more rows to ensure size differs.
-    await item.Save(new[]
-    {
-      new FlatRow { Id = 1, Name = "alpha", Value = 1.0 },
-      new FlatRow { Id = 2, Name = "beta",  Value = 2.0 },
-      new FlatRow { Id = 3, Name = "gamma", Value = 3.0 },
-    }).Run();
+    await item.Save(
+        new[]
+        {
+          new FlatRow
+          {
+            Id = 1,
+            Name = "alpha",
+            Value = 1.0,
+          },
+          new FlatRow
+          {
+            Id = 2,
+            Name = "beta",
+            Value = 2.0,
+          },
+          new FlatRow
+          {
+            Id = 3,
+            Name = "gamma",
+            Value = 3.0,
+          },
+        }
+      )
+      .Run();
     var after = ((EffResult<string>.Success)await item.TryGetFingerprint()!.Run()).Value;
 
-    Assert.That(after, Is.Not.EqualTo(before),
-      "Re-writing the parquet file with different content must produce a new fingerprint.");
+    Assert.That(
+      after,
+      Is.Not.EqualTo(before),
+      "Re-writing the parquet file with different content must produce a new fingerprint."
+    );
   }
 }

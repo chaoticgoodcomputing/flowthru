@@ -31,10 +31,11 @@ public static class RenderBenchmarkReportStep
       {
         table.AppendLine(
           $"| {c.InputRows.ToString("N0", ci)} | {c.OutputRows.ToString("N0", ci)} "
-          + $"| {c.EagerMs.ToString("N0", ci)} | {c.EngineMs.ToString("N0", ci)} "
-          + $"| {c.SpeedupX.ToString("0.00", ci)}x "
-          + $"| {c.EagerAllocatedMb.ToString("N1", ci)} | {c.EngineAllocatedMb.ToString("0.00", ci)} "
-          + $"| {c.AllocationRatioX.ToString("0.0", ci)}x |");
+            + $"| {c.EagerMs.ToString("N0", ci)} | {c.EngineMs.ToString("N0", ci)} "
+            + $"| {c.SpeedupX.ToString("0.00", ci)}x "
+            + $"| {c.EagerAllocatedMb.ToString("N1", ci)} | {c.EngineAllocatedMb.ToString("0.00", ci)} "
+            + $"| {c.AllocationRatioX.ToString("0.0", ci)}x |"
+        );
       }
 
       var largest = rows[^1];
@@ -94,7 +95,8 @@ public static class RenderBenchmarkReportStep
       var comparisons = new[] { Row(10_000, 0.5), Row(40_000, 2.0) };
 
       var rendered = Encoding.UTF8.GetString(
-        Invoke(RenderBenchmarkReportStep.Create(), (comparisons, EchoTemplate)));
+        Invoke(RenderBenchmarkReportStep.Create(), (comparisons, EchoTemplate))
+      );
 
       Assert.That(rendered, Does.Contain("sizes=10,000, 40,000"));
       Assert.That(rendered, Does.Not.Contain("{{"));
@@ -108,7 +110,8 @@ public static class RenderBenchmarkReportStep
       var comparisons = new[] { Row(10_000, 0.5), Row(40_000, 1.4), Row(160_000, 3.0) };
 
       var rendered = Encoding.UTF8.GetString(
-        Invoke(RenderBenchmarkReportStep.Create(), (comparisons, EchoTemplate)));
+        Invoke(RenderBenchmarkReportStep.Create(), (comparisons, EchoTemplate))
+      );
 
       Assert.That(rendered, Does.Contain("pays off from 40,000 rows"));
       Assert.That(rendered, Does.Contain("**3.00x** faster"));
@@ -120,7 +123,8 @@ public static class RenderBenchmarkReportStep
       var comparisons = new[] { Row(10_000, 0.4), Row(40_000, 0.8) };
 
       var rendered = Encoding.UTF8.GetString(
-        Invoke(RenderBenchmarkReportStep.Create(), (comparisons, EchoTemplate)));
+        Invoke(RenderBenchmarkReportStep.Create(), (comparisons, EchoTemplate))
+      );
 
       Assert.That(rendered, Does.Contain("eager Step won at every measured size"));
     }

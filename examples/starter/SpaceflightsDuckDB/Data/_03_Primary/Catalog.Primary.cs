@@ -11,6 +11,8 @@ public partial class Catalog
 {
   /// <summary>Unified model input table combining shuttle, company, and review data.</summary>
   public IItem<IEnumerable<ModelInputTableSchema>> ModelInputTable =>
-    Declare(Item.Of<IEnumerable<ModelInputTableSchema>>("ModelInputTable")
-      .Bind(b => b.Parquet().AtPath("_03_Primary/Datasets/model_input_table.parquet")));
+    Declare(
+      Item.Of<IEnumerable<ModelInputTableSchema>>("ModelInputTable")
+        .Bind(b => b.Parquet().AtPath("_03_Primary/Datasets/model_input_table.parquet"))
+    );
 }

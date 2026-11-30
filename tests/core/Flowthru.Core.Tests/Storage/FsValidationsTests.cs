@@ -64,8 +64,11 @@ public class FsValidationsTests
 
     var result = await LocalFileWriteProbe.ProbeAsync(path, CancellationToken.None);
 
-    Assert.That(result.IsValid, Is.True,
-      $"Expected valid against writable temp dir, got: {FormatErrors(result)}");
+    Assert.That(
+      result.IsValid,
+      Is.True,
+      $"Expected valid against writable temp dir, got: {FormatErrors(result)}"
+    );
   }
 
   [Test]
@@ -81,8 +84,11 @@ public class FsValidationsTests
 
     var result = await LocalFileWriteProbe.ProbeAsync(path, CancellationToken.None);
 
-    Assert.That(result.IsValid, Is.True,
-      $"Expected valid for missing-but-creatable path, got: {FormatErrors(result)}");
+    Assert.That(
+      result.IsValid,
+      Is.True,
+      $"Expected valid for missing-but-creatable path, got: {FormatErrors(result)}"
+    );
   }
 
   [Test]
@@ -96,10 +102,15 @@ public class FsValidationsTests
     // level.
     var result = await LocalFileWriteProbe.ProbeAsync(string.Empty, CancellationToken.None);
 
-    Assert.That(result.IsValid, Is.False,
-      "Empty path must surface as a ValidationResult.Failure, not throw.");
-    Assert.That(result.Errors.Single().ErrorType,
-      Is.EqualTo(ValidationErrorType.WriteAccessDenied));
+    Assert.That(
+      result.IsValid,
+      Is.False,
+      "Empty path must surface as a ValidationResult.Failure, not throw."
+    );
+    Assert.That(
+      result.Errors.Single().ErrorType,
+      Is.EqualTo(ValidationErrorType.WriteAccessDenied)
+    );
     Assert.That(result.Errors.Single().Message, Does.Contain("empty"));
   }
 
@@ -111,8 +122,10 @@ public class FsValidationsTests
     var result = await LocalFileWriteProbe.ProbeAsync("   ", CancellationToken.None);
 
     Assert.That(result.IsValid, Is.False);
-    Assert.That(result.Errors.Single().ErrorType,
-      Is.EqualTo(ValidationErrorType.WriteAccessDenied));
+    Assert.That(
+      result.Errors.Single().ErrorType,
+      Is.EqualTo(ValidationErrorType.WriteAccessDenied)
+    );
   }
 
   [Test]
@@ -123,8 +136,11 @@ public class FsValidationsTests
     await LocalFileWriteProbe.ProbeAsync(path, CancellationToken.None);
 
     var leftovers = Directory.GetFiles(_tempDir, ".flowthru-probe-*");
-    Assert.That(leftovers, Is.Empty,
-      "Probe sentinel file must be cleaned up after a successful probe.");
+    Assert.That(
+      leftovers,
+      Is.Empty,
+      "Probe sentinel file must be cleaned up after a successful probe."
+    );
   }
 
   [Test]
@@ -137,8 +153,11 @@ public class FsValidationsTests
     await LocalFileWriteProbe.ProbeAsync(path, CancellationToken.None);
 
     var leftovers = Directory.GetFiles(_tempDir, ".flowthru-probe-*");
-    Assert.That(leftovers, Is.Empty,
-      "Probe sentinel must be cleaned up in the walked-to ancestor.");
+    Assert.That(
+      leftovers,
+      Is.Empty,
+      "Probe sentinel must be cleaned up in the walked-to ancestor."
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────

@@ -39,6 +39,7 @@ public abstract class DbScope
   private sealed class InferredDbScope : DbScope
   {
     private readonly object _factory;
+
     internal InferredDbScope(object factory) => _factory = factory;
 
     internal override bool IsSameDatabase(DbScope other) =>
@@ -53,6 +54,7 @@ public abstract class DbScope
   private sealed class ExplicitDbScope : DbScope
   {
     private readonly string _name;
+
     internal ExplicitDbScope(string name) => _name = name;
 
     internal override bool IsSameDatabase(DbScope other) =>

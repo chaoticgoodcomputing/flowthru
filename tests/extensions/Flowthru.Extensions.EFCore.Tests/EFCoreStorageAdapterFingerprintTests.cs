@@ -32,7 +32,13 @@ public class EFCoreStorageAdapterFingerprintTests
   {
     if (File.Exists(_dbPath))
     {
-      try { File.Delete(_dbPath); } catch { /* best effort */ }
+      try
+      {
+        File.Delete(_dbPath);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -45,18 +51,24 @@ public class EFCoreStorageAdapterFingerprintTests
   public void BareAdapter_DoesNotImplement_ISupportsFingerprint()
   {
     var adapter = BareAdapter();
-    Assert.That(adapter, Is.Not.InstanceOf<ISupportsFingerprint>(),
+    Assert.That(
+      adapter,
+      Is.Not.InstanceOf<ISupportsFingerprint>(),
       "EF Core adapters without WithFingerprintColumn(...) remain uncacheable — "
-      + "the cache plan must not silently observe a fingerprint on tables the "
-      + "catalog author didn't opt in.");
+        + "the cache plan must not silently observe a fingerprint on tables the "
+        + "catalog author didn't opt in."
+    );
   }
 
   [Test]
   public void WithFingerprintColumn_ReturnsFingerprintingAdapter()
   {
     var fp = BareAdapter().WithFingerprintColumn(e => e.UpdatedAt);
-    Assert.That(fp, Is.InstanceOf<ISupportsFingerprint>(),
-      "The configurator returns an adapter that opts into ISupportsFingerprint.");
+    Assert.That(
+      fp,
+      Is.InstanceOf<ISupportsFingerprint>(),
+      "The configurator returns an adapter that opts into ISupportsFingerprint."
+    );
     Assert.That(fp.FingerprintColumnName, Is.EqualTo(nameof(TimestampedEntity.UpdatedAt)));
   }
 
@@ -94,15 +106,25 @@ public class EFCoreStorageAdapterFingerprintTests
     var before = ((EffResult<string>.Success)await fp.Fingerprint().Run()).Value;
 
     await adapter
-      .Save(new[]
-      {
-        new TimestampedEntity { Id = 1, Name = "a", UpdatedAt = DateTime.UtcNow },
-      })
+      .Save(
+        new[]
+        {
+          new TimestampedEntity
+          {
+            Id = 1,
+            Name = "a",
+            UpdatedAt = DateTime.UtcNow,
+          },
+        }
+      )
       .Run();
     var after = ((EffResult<string>.Success)await fp.Fingerprint().Run()).Value;
 
-    Assert.That(after, Is.Not.EqualTo(before),
-      "Adding a row must change the fingerprint (COUNT increases).");
+    Assert.That(
+      after,
+      Is.Not.EqualTo(before),
+      "Adding a row must change the fingerprint (COUNT increases)."
+    );
   }
 
   [Test]
@@ -113,24 +135,41 @@ public class EFCoreStorageAdapterFingerprintTests
 
     var t0 = new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc);
     await adapter
-      .Save(new[]
-      {
-        new TimestampedEntity { Id = 1, Name = "a", UpdatedAt = t0 },
-      })
+      .Save(
+        new[]
+        {
+          new TimestampedEntity
+          {
+            Id = 1,
+            Name = "a",
+            UpdatedAt = t0,
+          },
+        }
+      )
       .Run();
     var before = ((EffResult<string>.Success)await fp.Fingerprint().Run()).Value;
 
     // Replace the row with a newer UpdatedAt — count stays at 1, but MAX advances.
     await adapter
-      .Save(new[]
-      {
-        new TimestampedEntity { Id = 1, Name = "a", UpdatedAt = t0.AddDays(1) },
-      })
+      .Save(
+        new[]
+        {
+          new TimestampedEntity
+          {
+            Id = 1,
+            Name = "a",
+            UpdatedAt = t0.AddDays(1),
+          },
+        }
+      )
       .Run();
     var after = ((EffResult<string>.Success)await fp.Fingerprint().Run()).Value;
 
-    Assert.That(after, Is.Not.EqualTo(before),
-      "Bumping MAX(UpdatedAt) must change the fingerprint even when COUNT is constant.");
+    Assert.That(
+      after,
+      Is.Not.EqualTo(before),
+      "Bumping MAX(UpdatedAt) must change the fingerprint even when COUNT is constant."
+    );
   }
 
   [Test]
@@ -139,11 +178,23 @@ public class EFCoreStorageAdapterFingerprintTests
     var adapter = BareAdapter();
     var fp = adapter.WithFingerprintColumn(e => e.UpdatedAt);
     await adapter
-      .Save(new[]
-      {
-        new TimestampedEntity { Id = 1, Name = "x", UpdatedAt = DateTime.UtcNow },
-        new TimestampedEntity { Id = 2, Name = "y", UpdatedAt = DateTime.UtcNow },
-      })
+      .Save(
+        new[]
+        {
+          new TimestampedEntity
+          {
+            Id = 1,
+            Name = "x",
+            UpdatedAt = DateTime.UtcNow,
+          },
+          new TimestampedEntity
+          {
+            Id = 2,
+            Name = "y",
+            UpdatedAt = DateTime.UtcNow,
+          },
+        }
+      )
       .Run();
 
     var first = ((EffResult<string>.Success)await fp.Fingerprint().Run()).Value;
@@ -170,8 +221,11 @@ public class EFCoreStorageAdapterFingerprintTests
   public void Item_OverBareEFCoreAdapter_TryGetFingerprint_ReturnsNull()
   {
     var item = new Item<IEnumerable<TimestampedEntity>>("ts", BareAdapter());
-    Assert.That(item.TryGetFingerprint(), Is.Null,
+    Assert.That(
+      item.TryGetFingerprint(),
+      Is.Null,
       "Without WithFingerprintColumn(...), the EF Core item is uncacheable; "
-      + "TryGetFingerprint must return null so the cache plan downgrades dependents.");
+        + "TryGetFingerprint must return null so the cache plan downgrades dependents."
+    );
   }
 }

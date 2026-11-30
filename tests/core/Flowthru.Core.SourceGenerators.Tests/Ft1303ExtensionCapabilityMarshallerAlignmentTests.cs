@@ -79,8 +79,11 @@ public class Ft1303ExtensionCapabilityMarshallerAlignmentTests
       new ExtensionCapabilityMarshallerAlignmentAnalyzer(),
       new[] { Stubs, consumer }
     );
-    Assert.That(diags.Where("FT1303").ToList(), Is.Empty,
-      "An aligned extension (floor + IContainerMarshaller) must not fire FT1303.");
+    Assert.That(
+      diags.Where("FT1303").ToList(),
+      Is.Empty,
+      "An aligned extension (floor + IContainerMarshaller) must not fire FT1303."
+    );
   }
 
   [Test]
@@ -133,8 +136,10 @@ public class Ft1303ExtensionCapabilityMarshallerAlignmentTests
 
     var ft1303 = diags.Where("FT1303").ToList();
     Assert.That(ft1303, Is.Not.Empty);
-    Assert.That(string.Join("\n", ft1303.Select(d => d.GetMessage())),
-      Does.Contain("Singleton").Or.Contain("Enumerable"));
+    Assert.That(
+      string.Join("\n", ft1303.Select(d => d.GetMessage())),
+      Does.Contain("Singleton").Or.Contain("Enumerable")
+    );
   }
 
   // ── Queryable alignment ──────────────────────────────────────────────
@@ -278,7 +283,6 @@ public class Ft1303ExtensionCapabilityMarshallerAlignmentTests
   public void SupportedDiagnostics_ExposesFt1303()
   {
     var analyzer = new ExtensionCapabilityMarshallerAlignmentAnalyzer();
-    Assert.That(analyzer.SupportedDiagnostics.Select(d => d.Id),
-      Has.Member("FT1303"));
+    Assert.That(analyzer.SupportedDiagnostics.Select(d => d.Id), Has.Member("FT1303"));
   }
 }

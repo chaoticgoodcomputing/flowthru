@@ -44,8 +44,11 @@ public class BulkTransferBytePumpTests
 
     Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Success>());
     Assert.That(import.Channel.Bytes, Is.Empty);
-    Assert.That(import.Channel.Completed, Is.True,
-      "An empty table is a legal transfer; the import must still be finalized.");
+    Assert.That(
+      import.Channel.Completed,
+      Is.True,
+      "An empty table is a legal transfer; the import must still be finalized."
+    );
   }
 
   [Test]
@@ -57,8 +60,11 @@ public class BulkTransferBytePumpTests
     var result = await BulkTransferBytePump.Transfer(export, import, "test").Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Failure>());
-    Assert.That(import.Channel.Completed, Is.False,
-      "A failed pump must never complete (commit) the import.");
+    Assert.That(
+      import.Channel.Completed,
+      Is.False,
+      "A failed pump must never complete (commit) the import."
+    );
     Assert.That(import.Channel.Disposed, Is.True);
     Assert.That(export.Stream!.Disposed, Is.True);
   }
@@ -81,8 +87,11 @@ public class BulkTransferBytePumpTests
   public async Task Transfer_Cancellation_AbortsWithoutCompleting_AndDisposesBoth()
   {
     using var cts = new CancellationTokenSource();
-    var export = new StubExport(new byte[BulkTransferBytePump.BufferBytes * 8],
-      cancelAfterBytes: BulkTransferBytePump.BufferBytes * 2, cts: cts);
+    var export = new StubExport(
+      new byte[BulkTransferBytePump.BufferBytes * 8],
+      cancelAfterBytes: BulkTransferBytePump.BufferBytes * 2,
+      cts: cts
+    );
     var import = new StubImport();
 
     var result = await BulkTransferBytePump.Transfer(export, import, "test").Run(cts.Token);
@@ -90,8 +99,11 @@ public class BulkTransferBytePumpTests
     Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Failure>());
     var failure = (EffResult<FlowUnit>.Failure)result;
     Assert.That(failure.Error, Is.InstanceOf<RuntimeError.Cancelled>());
-    Assert.That(import.Channel.Completed, Is.False,
-      "A cancelled pump must never complete (commit) the import.");
+    Assert.That(
+      import.Channel.Completed,
+      Is.False,
+      "A cancelled pump must never complete (commit) the import."
+    );
     Assert.That(import.Channel.Disposed, Is.True);
     Assert.That(export.Stream!.Disposed, Is.True);
   }
@@ -105,10 +117,16 @@ public class BulkTransferBytePumpTests
     var result = await BulkTransferBytePump.Transfer(export, import, "test").Run();
 
     var failure = (EffResult<FlowUnit>.Failure)result;
-    Assert.That(failure.Error.Message, Does.Contain("export refused"),
-      "The export capability's typed error must survive unchanged.");
-    Assert.That(import.Channel.Disposed, Is.False,
-      "The import side must never open when the export side refused.");
+    Assert.That(
+      failure.Error.Message,
+      Does.Contain("export refused"),
+      "The export capability's typed error must survive unchanged."
+    );
+    Assert.That(
+      import.Channel.Disposed,
+      Is.False,
+      "The import side must never open when the export side refused."
+    );
   }
 
   [Test]
@@ -121,8 +139,11 @@ public class BulkTransferBytePumpTests
 
     var failure = (EffResult<FlowUnit>.Failure)result;
     Assert.That(failure.Error.Message, Does.Contain("import refused"));
-    Assert.That(export.Stream!.Disposed, Is.True,
-      "The already-open export stream must be released when the import fails to open.");
+    Assert.That(
+      export.Stream!.Disposed,
+      Is.True,
+      "The already-open export stream must be released when the import fails to open."
+    );
   }
 
   [Test]
@@ -134,10 +155,16 @@ public class BulkTransferBytePumpTests
     var result = await BulkTransferBytePump.Transfer(export, import, "test").Run();
 
     var failure = (EffResult<FlowUnit>.Failure)result;
-    Assert.That(failure.Error.Message, Does.Contain("export channel broke"),
-      "The pump's own error must win over a secondary disposal failure.");
-    Assert.That(export.Stream!.Disposed, Is.True,
-      "A throwing import disposal must not prevent the export stream's disposal.");
+    Assert.That(
+      failure.Error.Message,
+      Does.Contain("export channel broke"),
+      "The pump's own error must win over a secondary disposal failure."
+    );
+    Assert.That(
+      export.Stream!.Disposed,
+      Is.True,
+      "A throwing import disposal must not prevent the export stream's disposal."
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -174,10 +201,12 @@ public class BulkTransferBytePumpTests
 
     public FlowIO<Stream> OpenBulkExport() =>
       _failOnOpen
-        ? FlowIO.Fail<Stream>(new RuntimeError.External(
-            "StubExport", new InvalidOperationException("export refused")))
-        : FlowIO.Lift<Stream>(() =>
-            Stream = new TrackingStream(_payload, _failAfterBytes, _cancelAfterBytes, _cts));
+        ? FlowIO.Fail<Stream>(
+          new RuntimeError.External("StubExport", new InvalidOperationException("export refused"))
+        )
+        : FlowIO.Lift<Stream>(
+          () => Stream = new TrackingStream(_payload, _failAfterBytes, _cancelAfterBytes, _cts)
+        );
   }
 
   private sealed class StubImport : ISupportsBulkImport
@@ -197,8 +226,9 @@ public class BulkTransferBytePumpTests
 
     public FlowIO<BulkImportChannel> OpenBulkImport() =>
       _failOnOpen
-        ? FlowIO.Fail<BulkImportChannel>(new RuntimeError.External(
-            "StubImport", new InvalidOperationException("import refused")))
+        ? FlowIO.Fail<BulkImportChannel>(
+          new RuntimeError.External("StubImport", new InvalidOperationException("import refused"))
+        )
         : FlowIO.Pure<BulkImportChannel>(Channel);
   }
 
@@ -235,13 +265,18 @@ public class BulkTransferBytePumpTests
     }
 
     public override void Flush() { }
-    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    public override int Read(byte[] buffer, int offset, int count) =>
+      throw new NotSupportedException();
+
     public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
     public override void SetLength(long value) => throw new NotSupportedException();
 
     public override void Write(byte[] buffer, int offset, int count)
     {
-      if (_failWrites) throw new IOException("import channel refused the write");
+      if (_failWrites)
+        throw new IOException("import channel refused the write");
       _buffer.Write(buffer, offset, count);
     }
 
@@ -249,13 +284,15 @@ public class BulkTransferBytePumpTests
     {
       Disposed = true;
       base.Dispose(disposing);
-      if (_failDispose) throw new IOException("import channel teardown failed");
+      if (_failDispose)
+        throw new IOException("import channel teardown failed");
     }
 
     public override ValueTask DisposeAsync()
     {
       Disposed = true;
-      if (_failDispose) throw new IOException("import channel teardown failed");
+      if (_failDispose)
+        throw new IOException("import channel teardown failed");
       return base.DisposeAsync();
     }
   }
@@ -308,16 +345,21 @@ public class BulkTransferBytePumpTests
       }
 
       var remaining = (int)Math.Min(count, _payload.Length - _position);
-      if (remaining <= 0) return 0;
+      if (remaining <= 0)
+        return 0;
       Array.Copy(_payload, _position, buffer, offset, remaining);
       _position += remaining;
       return remaining;
     }
 
     public override void Flush() { }
+
     public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
     public override void SetLength(long value) => throw new NotSupportedException();
-    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    public override void Write(byte[] buffer, int offset, int count) =>
+      throw new NotSupportedException();
 
     protected override void Dispose(bool disposing)
     {

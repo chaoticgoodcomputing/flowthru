@@ -29,7 +29,10 @@ namespace Flowthru.Data.Storage;
 /// </remarks>
 /// <typeparam name="TRow">The row schema type.</typeparam>
 public sealed class JsonFormatSerializer<TRow>
-  : IFormatSerializer<TRow>, IFormatStreamReader<TRow>, ISupportsIScalar, ISupportsNested
+  : IFormatSerializer<TRow>,
+    IFormatStreamReader<TRow>,
+    ISupportsIScalar,
+    ISupportsNested
   where TRow : notnull, IStructuredSerializable
 {
   private readonly JsonSerializerOptions _options;
@@ -76,16 +79,19 @@ public sealed class JsonFormatSerializer<TRow>
   /// <inheritdoc/>
   public async IAsyncEnumerable<TRow> DeserializeRows(
     Stream stream,
-    [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    [EnumeratorCancellation] CancellationToken cancellationToken = default
+  )
   {
     if (stream is null)
     {
       throw new ArgumentNullException(nameof(stream));
     }
 
-    await foreach (var item in JsonSerializer
-      .DeserializeAsyncEnumerable<TRow>(stream, _options, cancellationToken)
-      .ConfigureAwait(false))
+    await foreach (
+      var item in JsonSerializer
+        .DeserializeAsyncEnumerable<TRow>(stream, _options, cancellationToken)
+        .ConfigureAwait(false)
+    )
     {
       if (item is null)
       {

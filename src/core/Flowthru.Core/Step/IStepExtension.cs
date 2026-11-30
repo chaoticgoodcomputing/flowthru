@@ -21,6 +21,4 @@ namespace Flowthru.Step;
 /// single class that anchors their extension's capability surface.
 /// </para>
 /// </remarks>
-public interface IStepExtension
-{
-}
+public interface IStepExtension { }

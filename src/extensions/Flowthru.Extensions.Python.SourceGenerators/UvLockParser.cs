@@ -26,7 +26,9 @@ internal static class UvLockParser
     if (string.IsNullOrWhiteSpace(content))
       return ImmutableDictionary<string, string>.Empty;
 
-    var builder = ImmutableDictionary.CreateBuilder<string, string>(System.StringComparer.OrdinalIgnoreCase);
+    var builder = ImmutableDictionary.CreateBuilder<string, string>(
+      System.StringComparer.OrdinalIgnoreCase
+    );
 
     // The lockfile uses [[package]] section headers, with name / version
     // keys directly under each. Walk line-by-line; a [[package]] header
@@ -41,7 +43,8 @@ internal static class UvLockParser
     while ((line = reader.ReadLine()) != null)
     {
       var trimmed = line.Trim();
-      if (trimmed.Length == 0 || trimmed[0] == '#') continue;
+      if (trimmed.Length == 0 || trimmed[0] == '#')
+        continue;
 
       if (trimmed.StartsWith("[[package]]", System.StringComparison.Ordinal))
       {
@@ -58,10 +61,13 @@ internal static class UvLockParser
         continue;
       }
 
-      if (!inPackageSection) continue;
+      if (!inPackageSection)
+        continue;
 
-      if (TryParseKey(trimmed, "name", out var name)) currentName = name;
-      else if (TryParseKey(trimmed, "version", out var version)) currentVersion = version;
+      if (TryParseKey(trimmed, "name", out var name))
+        currentName = name;
+      else if (TryParseKey(trimmed, "version", out var version))
+        currentVersion = version;
     }
 
     EmitIfComplete(builder, ref currentName, ref currentVersion);
@@ -93,18 +99,22 @@ internal static class UvLockParser
   private static bool TryParseKey(string line, string key, out string value)
   {
     value = string.Empty;
-    if (!line.StartsWith(key, System.StringComparison.Ordinal)) return false;
+    if (!line.StartsWith(key, System.StringComparison.Ordinal))
+      return false;
 
     var rest = line.Substring(key.Length).TrimStart();
-    if (rest.Length == 0 || rest[0] != '=') return false;
+    if (rest.Length == 0 || rest[0] != '=')
+      return false;
     rest = rest.Substring(1).TrimStart();
-    if (rest.Length == 0) return false;
+    if (rest.Length == 0)
+      return false;
 
     var first = rest[0];
     if (first == '"' || first == '\'')
     {
       var closing = rest.IndexOf(first, 1);
-      if (closing < 0) return false;
+      if (closing < 0)
+        return false;
       value = rest.Substring(1, closing - 1);
       return true;
     }

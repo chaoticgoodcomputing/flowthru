@@ -10,8 +10,10 @@ namespace SpaceflightsEFCore.Data;
 public partial class Catalog
 {
   public IItem<IEnumerable<ShuttleCapacityReport>> ShuttleCapacityReport =>
-    Declare(Item.Of<IEnumerable<ShuttleCapacityReport>>("ShuttleCapacityReport")
-      .Bind(b => b.Json().AtPath("_08_Reporting/Datasets/shuttle_capacity_report.json")));
+    Declare(
+      Item.Of<IEnumerable<ShuttleCapacityReport>>("ShuttleCapacityReport")
+        .Bind(b => b.Json().AtPath("_08_Reporting/Datasets/shuttle_capacity_report.json"))
+    );
 
   public IItem<GenericChart> ShuttlePassengerCapacityChart =>
     Declare(Item.Of<GenericChart>("ShuttlePassengerCapacityChart").Bind(b => b.Memory()));

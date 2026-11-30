@@ -12,8 +12,10 @@ public enum ConflictOp
 {
   /// <summary>A service injected into the step's transform.</summary>
   Use,
+
   /// <summary>A resource read via an input item.</summary>
   Read,
+
   /// <summary>A resource written via an output item.</summary>
   Write,
 }
@@ -66,8 +68,7 @@ public sealed record ServiceProfile
   public bool AffectsOutputs { get; init; } = true;
 
   /// <summary>The capacity governing <paramref name="op"/>.</summary>
-  public int CapacityFor(ConflictOp op) =>
-    op == ConflictOp.Read ? ReadCapacity : Capacity;
+  public int CapacityFor(ConflictOp op) => op == ConflictOp.Read ? ReadCapacity : Capacity;
 
   /// <summary>The permissive default — unbounded concurrency, cache-affecting.</summary>
   public static ServiceProfile Unbounded { get; } = new();

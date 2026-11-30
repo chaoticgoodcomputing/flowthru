@@ -36,7 +36,8 @@ public sealed class AmazonS3Gateway : IS3Gateway, IDisposable
   /// <summary>Build a gateway from configuration options (the production path).</summary>
   public AmazonS3Gateway(IOptions<S3Options> options)
   {
-    if (options is null) throw new ArgumentNullException(nameof(options));
+    if (options is null)
+      throw new ArgumentNullException(nameof(options));
     _client = CreateClient(options.Value);
     _ownsClient = true;
   }
@@ -80,14 +81,19 @@ public sealed class AmazonS3Gateway : IS3Gateway, IDisposable
     }
     catch (AmazonS3Exception ex) when (IsNotFound(ex))
     {
-      throw new FileNotFoundException($"No object at s3://{bucket}/{key}.", $"s3://{bucket}/{key}", ex);
+      throw new FileNotFoundException(
+        $"No object at s3://{bucket}/{key}.",
+        $"s3://{bucket}/{key}",
+        ex
+      );
     }
   }
 
   /// <inheritdoc/>
   public async Task PutObject(string bucket, string key, Stream content, CancellationToken ct)
   {
-    if (content is null) throw new ArgumentNullException(nameof(content));
+    if (content is null)
+      throw new ArgumentNullException(nameof(content));
 
     // The SDK needs a seekable stream (or a known length) to sign and size the
     // upload. Format serializers hand a seekable MemoryStream, so the common
@@ -203,7 +209,11 @@ public sealed class AmazonS3Gateway : IS3Gateway, IDisposable
     }
 
     var access = new RemoteAccess.S3Compatible(
-      region, endpoint, forcePathStyle, ToS3Credentials(resolved));
+      region,
+      endpoint,
+      forcePathStyle,
+      ToS3Credentials(resolved)
+    );
     return new ByteLocation.RemoteUri(new Uri($"s3://{bucket}/{key}"), access);
   }
 
@@ -217,9 +227,10 @@ public sealed class AmazonS3Gateway : IS3Gateway, IDisposable
   internal static S3Credentials? ToS3Credentials(Amazon.Runtime.ImmutableCredentials resolved) =>
     !string.IsNullOrEmpty(resolved.AccessKey) && !string.IsNullOrEmpty(resolved.SecretKey)
       ? new S3Credentials(
-          new SecretText(resolved.AccessKey),
-          new SecretText(resolved.SecretKey),
-          resolved.UseToken ? new SecretText(resolved.Token) : null)
+        new SecretText(resolved.AccessKey),
+        new SecretText(resolved.SecretKey),
+        resolved.UseToken ? new SecretText(resolved.Token) : null
+      )
       : null;
 
   /// <inheritdoc/>
@@ -240,7 +251,8 @@ public sealed class AmazonS3Gateway : IS3Gateway, IDisposable
 
   private static string? NormalizeETag(string? etag)
   {
-    if (string.IsNullOrEmpty(etag)) return null;
+    if (string.IsNullOrEmpty(etag))
+      return null;
     return etag.Trim('"');
   }
 }

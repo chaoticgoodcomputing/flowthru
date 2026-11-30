@@ -10,17 +10,20 @@ public static class PreprocessShuttlesStep
   public static Func<
     (IEnumerable<ShuttleSchema>, SeedingOptions),
     IEnumerable<PreprocessedShuttleSchema>
-  > Create() => input =>
-  {
-    var (raw, options) = input;
-    var real = raw.Select(Parse).Where(item => item is not null).Cast<PreprocessedShuttleSchema>();
-    var synthetic = SyntheticDataSeeder.Shuttles(
-      options.SyntheticShuttles,
-      options.SyntheticCompanies,
-      options.RandomSeed
-    );
-    return real.Concat(synthetic);
-  };
+  > Create() =>
+    input =>
+    {
+      var (raw, options) = input;
+      var real = raw.Select(Parse)
+        .Where(item => item is not null)
+        .Cast<PreprocessedShuttleSchema>();
+      var synthetic = SyntheticDataSeeder.Shuttles(
+        options.SyntheticShuttles,
+        options.SyntheticCompanies,
+        options.RandomSeed
+      );
+      return real.Concat(synthetic);
+    };
 
   private static PreprocessedShuttleSchema? Parse(ShuttleSchema raw)
   {

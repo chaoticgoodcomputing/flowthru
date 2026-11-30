@@ -108,7 +108,11 @@ public sealed class FlowSource<A>
   /// the stream stops (fs2 <c>attempt</c> semantics).
   /// </summary>
   public FlowSource<EffResult<A>> Attempt() =>
-    new(_resource, (scope, ct) => FlowSource.AttemptImpl(_pull(scope, ct), _mapError, ct), FlowSource.Id);
+    new(
+      _resource,
+      (scope, ct) => FlowSource.AttemptImpl(_pull(scope, ct), _mapError, ct),
+      FlowSource.Id
+    );
 
   /// <summary>The sole consumption path — lands the stream back in a <see cref="FlowIO{A}"/>.</summary>
   public FlowSourceCompiler<A> Compile() => new(this);
@@ -138,30 +142,39 @@ public readonly struct FlowSourceCompiler<A>
     return FlowSource.BracketUse(
       source.Resource,
       scope =>
-        FlowIO.LiftAsync(
-          async ct =>
-          {
-            var acc = seed;
-            await foreach (var a in source.Pull(scope, ct).WithCancellation(ct).ConfigureAwait(false))
+        FlowIO
+          .LiftAsync(
+            async ct =>
             {
-              acc = step(acc, a);
-            }
+              var acc = seed;
+              await foreach (
+                var a in source.Pull(scope, ct).WithCancellation(ct).ConfigureAwait(false)
+              )
+              {
+                acc = step(acc, a);
+              }
 
-            return acc;
-          },
-          source: "FlowSource"
-        )
-        .MapError(err => FlowSource.UnwrapFailure(err, source.MapErr))
+              return acc;
+            },
+            source: "FlowSource"
+          )
+          .MapError(err => FlowSource.UnwrapFailure(err, source.MapErr))
     );
   }
 
   /// <summary>Run the stream for its effects, discarding elements.</summary>
-  public FlowIO<FlowUnit> Drain() =>
-    Fold(FlowUnit.Default, static (unit, _) => unit);
+  public FlowIO<FlowUnit> Drain() => Fold(FlowUnit.Default, static (unit, _) => unit);
 
   /// <summary>Materialise the whole stream into a list. This is O(dataset) by intent — the visible way to collect.</summary>
   public FlowIO<IReadOnlyList<A>> ToList() =>
-    Fold(new List<A>(), static (list, a) => { list.Add(a); return list; })
+    Fold(
+        new List<A>(),
+        static (list, a) =>
+        {
+          list.Add(a);
+          return list;
+        }
+      )
       .Map(static list => (IReadOnlyList<A>)list);
 
   /// <summary>
@@ -178,42 +191,45 @@ public readonly struct FlowSourceCompiler<A>
     return FlowSource.BracketUse(
       source.Resource,
       scope =>
-        FlowIO.LiftAsync(
-          async ct =>
-          {
-            var buffer = new List<A>(batchSize);
-            try
+        FlowIO
+          .LiftAsync(
+            async ct =>
             {
-              await sink.OpenAsync(ct).ConfigureAwait(false);
-              await foreach (var a in source.Pull(scope, ct).WithCancellation(ct).ConfigureAwait(false))
+              var buffer = new List<A>(batchSize);
+              try
               {
-                buffer.Add(a);
-                if (buffer.Count >= batchSize)
+                await sink.OpenAsync(ct).ConfigureAwait(false);
+                await foreach (
+                  var a in source.Pull(scope, ct).WithCancellation(ct).ConfigureAwait(false)
+                )
+                {
+                  buffer.Add(a);
+                  if (buffer.Count >= batchSize)
+                  {
+                    await sink.WriteBatchAsync(buffer, ct).ConfigureAwait(false);
+                    buffer.Clear();
+                  }
+                }
+
+                if (buffer.Count > 0)
                 {
                   await sink.WriteBatchAsync(buffer, ct).ConfigureAwait(false);
-                  buffer.Clear();
                 }
-              }
 
-              if (buffer.Count > 0)
+                await sink.CompleteAsync(ct).ConfigureAwait(false);
+                return FlowUnit.Default;
+              }
+              finally
               {
-                await sink.WriteBatchAsync(buffer, ct).ConfigureAwait(false);
+                // The finally guarantees disposal on every path: success (cleanup
+                // after commit) and failure/cancellation (abort/rollback, since
+                // CompleteAsync was not reached).
+                await sink.DisposeAsync().ConfigureAwait(false);
               }
-
-              await sink.CompleteAsync(ct).ConfigureAwait(false);
-              return FlowUnit.Default;
-            }
-            finally
-            {
-              // The finally guarantees disposal on every path: success (cleanup
-              // after commit) and failure/cancellation (abort/rollback, since
-              // CompleteAsync was not reached).
-              await sink.DisposeAsync().ConfigureAwait(false);
-            }
-          },
-          source: "FlowSource.Into"
-        )
-        .MapError(err => FlowSource.UnwrapFailure(err, source.MapErr))
+            },
+            source: "FlowSource.Into"
+          )
+          .MapError(err => FlowSource.UnwrapFailure(err, source.MapErr))
     );
   }
 }
@@ -238,12 +254,10 @@ public static class FlowSource
   public static FlowSource<A> Bracket<TScope, A>(
     FlowResource<TScope> resource,
     Func<TScope, CancellationToken, IAsyncEnumerable<A>> pull
-  ) =>
-    new(resource, (scope, ct) => pull((TScope)scope!, ct), Id);
+  ) => new(resource, (scope, ct) => pull((TScope)scope!, ct), Id);
 
   /// <summary>The empty stream.</summary>
-  public static FlowSource<A> Empty<A>() =>
-    Lift<A>(static _ => AsyncEnumerable.Empty<A>());
+  public static FlowSource<A> Empty<A>() => Lift<A>(static _ => AsyncEnumerable.Empty<A>());
 
   /// <summary>Build a source from an in-memory sequence (test/sample convenience).</summary>
   public static FlowSource<A> FromEnumerable<A>(IEnumerable<A> items) =>
@@ -257,16 +271,21 @@ public static class FlowSource
   /// view: acquire → body → release-on-every-path, body error wins.
   /// </summary>
   internal static FlowIO<S> BracketUse<S>(IFlowResource resource, Func<object?, FlowIO<S>> body) =>
-    resource.AcquireUntyped().Bind(scope =>
-      body(scope)
-        .Catch(bodyError =>
-          // Release must run even when cancellation is what aborted the body,
-          // so suppress cancellation on the release effect.
-          resource.ReleaseUntyped(scope, bodyError).Uncancellable()
-            .Catch(static _ => FlowIO<FlowUnit>.Pure(FlowUnit.Default))
-            .Bind<S>(_ => FlowIO<S>.Fail(bodyError)))
-        .Bind(value =>
-          resource.ReleaseUntyped(scope, null).Uncancellable().Map(_ => value)));
+    resource
+      .AcquireUntyped()
+      .Bind(scope =>
+        body(scope)
+          .Catch(bodyError =>
+            // Release must run even when cancellation is what aborted the body,
+            // so suppress cancellation on the release effect.
+            resource
+              .ReleaseUntyped(scope, bodyError)
+              .Uncancellable()
+              .Catch(static _ => FlowIO<FlowUnit>.Pure(FlowUnit.Default))
+              .Bind<S>(_ => FlowIO<S>.Fail(bodyError))
+          )
+          .Bind(value => resource.ReleaseUntyped(scope, null).Uncancellable().Map(_ => value))
+      );
 
   /// <summary>
   /// Unwrap the driver's boundary error. <see cref="FlowIO{A}.LiftAsync"/>
@@ -274,7 +293,10 @@ public static class FlowSource
   /// <see cref="FlowSourceFailure"/> carries an already-typed inner error to
   /// restore, and the source's own translator is applied last.
   /// </summary>
-  internal static RuntimeError UnwrapFailure(RuntimeError err, Func<RuntimeError, RuntimeError> mapError) =>
+  internal static RuntimeError UnwrapFailure(
+    RuntimeError err,
+    Func<RuntimeError, RuntimeError> mapError
+  ) =>
     err switch
     {
       RuntimeError.External { Cause: FlowSourceFailure fsf } => mapError(fsf.Error),
@@ -380,7 +402,11 @@ public static class FlowSourceErrorBridges
     this FlowSource<EffResult<X>> source,
     Action<RuntimeError>? onError = null
   ) =>
-    new(source.Resource, (scope, ct) => SkipErrorsImpl(source.Pull(scope, ct), onError, ct), source.MapErr);
+    new(
+      source.Resource,
+      (scope, ct) => SkipErrorsImpl(source.Pull(scope, ct), onError, ct),
+      source.MapErr
+    );
 
   private static async IAsyncEnumerable<X> RethrowImpl<X>(
     IAsyncEnumerable<EffResult<X>> source,

@@ -125,7 +125,11 @@ public class NpgsqlWriteTargetDriftTests
 
     var result = await item.RunBuiltinChecks(BuiltinProbe.WriteTarget).Run();
 
-    Assert.That(result, Is.InstanceOf<EffResult<BuiltinCheckRun>.Success>(), () => result.ToString());
+    Assert.That(
+      result,
+      Is.InstanceOf<EffResult<BuiltinCheckRun>.Success>(),
+      () => result.ToString()
+    );
     return ((EffResult<BuiltinCheckRun>.Success)result).Value;
   }
 

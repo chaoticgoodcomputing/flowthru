@@ -51,7 +51,8 @@ public sealed class DuckDbTransformValidationHook : IFlowValidationHook
   /// <inheritdoc/>
   public FlowIO<Validated<PreFlightError, FlowUnit>> Validate(BuiltFlow flow)
   {
-    if (flow is null) throw new ArgumentNullException(nameof(flow));
+    if (flow is null)
+      throw new ArgumentNullException(nameof(flow));
 
     return FlowIO.LiftAsync<Validated<PreFlightError, FlowUnit>>(
       async ct =>
@@ -59,22 +60,23 @@ public sealed class DuckDbTransformValidationHook : IFlowValidationHook
         var perStep = new List<Validated<PreFlightError, FlowUnit>>();
         foreach (var step in flow.Steps)
         {
-          if (step is not IDuckDbTransformDescriptor transform) continue;
+          if (step is not IDuckDbTransformDescriptor transform)
+            continue;
 
-          var failures = await DuckDbSqlSchemaCheck.RunAsync(transform, ct)
-            .ConfigureAwait(false);
-          perStep.Add(failures.Count == 0
-            ? Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default)
-            : Validated<PreFlightError, FlowUnit>.Fail(
+          var failures = await DuckDbSqlSchemaCheck.RunAsync(transform, ct).ConfigureAwait(false);
+          perStep.Add(
+            failures.Count == 0
+              ? Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default)
+              : Validated<PreFlightError, FlowUnit>.Fail(
                 failures.Select(f => (PreFlightError)new PreFlightError.External(f)).ToList()
-              ));
+              )
+          );
         }
 
         // Accumulate every step's outcome into a single result. Empty
         // input list is the identity (Pure(FlowUnit)); ZipAll accumulates
         // failures across siblings without short-circuiting.
-        return Validated.ZipAll<PreFlightError, FlowUnit>(perStep)
-          .Map(_ => FlowUnit.Default);
+        return Validated.ZipAll<PreFlightError, FlowUnit>(perStep).Map(_ => FlowUnit.Default);
       },
       source: HookId
     );

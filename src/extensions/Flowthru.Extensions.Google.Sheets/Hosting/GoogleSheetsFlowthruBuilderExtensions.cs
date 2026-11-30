@@ -48,8 +48,10 @@ public static class GoogleSheetsFlowthruBuilderExtensions
     SheetsService service
   )
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
-    if (service is null) throw new ArgumentNullException(nameof(service));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
+    if (service is null)
+      throw new ArgumentNullException(nameof(service));
 
     return builder.AddGoogleSheets(new SheetsServiceGateway(service));
   }
@@ -71,8 +73,10 @@ public static class GoogleSheetsFlowthruBuilderExtensions
     Func<SheetsService> serviceFactory
   )
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
-    if (serviceFactory is null) throw new ArgumentNullException(nameof(serviceFactory));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
+    if (serviceFactory is null)
+      throw new ArgumentNullException(nameof(serviceFactory));
 
     return builder.AddGoogleSheets(new SheetsServiceGateway(serviceFactory));
   }
@@ -107,8 +111,10 @@ public static class GoogleSheetsFlowthruBuilderExtensions
     SheetsRetryOptions? retryOptions = null
   )
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
-    if (gateway is null) throw new ArgumentNullException(nameof(gateway));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
+    if (gateway is null)
+      throw new ArgumentNullException(nameof(gateway));
 
     // Wrap by default so production gets backoff automatically. The decorator
     // forwards the inner gateway's FlowResource, so registering it (rather than
@@ -129,8 +135,10 @@ public static class GoogleSheetsFlowthruBuilderExtensions
     ISheetsGateway gateway
   )
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
-    if (gateway is null) throw new ArgumentNullException(nameof(gateway));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
+    if (gateway is null)
+      throw new ArgumentNullException(nameof(gateway));
 
     return RegisterGateway(builder, gateway);
   }
@@ -157,7 +165,8 @@ public static class GoogleSheetsFlowthruBuilderExtensions
     // the single chokepoint every AddGoogleSheets* overload funnels
     // through. TryAddEnumerable keeps it idempotent across repeated calls.
     builder.Services.TryAddEnumerable(
-      ServiceDescriptor.Singleton<IServiceProfileContributor, SheetsSpreadsheetProfileContributor>());
+      ServiceDescriptor.Singleton<IServiceProfileContributor, SheetsSpreadsheetProfileContributor>()
+    );
 
     return builder;
   }

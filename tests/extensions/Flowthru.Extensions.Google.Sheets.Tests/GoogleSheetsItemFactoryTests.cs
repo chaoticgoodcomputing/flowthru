@@ -44,12 +44,26 @@ public sealed class GoogleSheetsItemFactoryTests
     gateway.RegisterSpreadsheet(SpreadsheetId);
 
     var item = ItemFactory.Enumerable.GoogleSheets<Widget>(
-      "widgets", SpreadsheetId, TableName, gateway);
+      "widgets",
+      SpreadsheetId,
+      TableName,
+      gateway
+    );
 
     var written = new[]
     {
-      new Widget { Name = "bolt", Quantity = 12, Price = 0.25 },
-      new Widget { Name = "nut", Quantity = 30, Price = 0.10 },
+      new Widget
+      {
+        Name = "bolt",
+        Quantity = 12,
+        Price = 0.25,
+      },
+      new Widget
+      {
+        Name = "nut",
+        Quantity = 30,
+        Price = 0.10,
+      },
     };
 
     // Save creates the table from TRow (it is absent) then replaces its rows.
@@ -69,7 +83,11 @@ public sealed class GoogleSheetsItemFactoryTests
   {
     var gateway = new InMemorySheetsGateway();
     var item = ItemFactory.Enumerable.GoogleSheets<Widget>(
-      "my-label", SpreadsheetId, TableName, gateway);
+      "my-label",
+      SpreadsheetId,
+      TableName,
+      gateway
+    );
 
     Assert.That(item.Label, Is.EqualTo("my-label"));
   }
@@ -82,17 +100,37 @@ public sealed class GoogleSheetsItemFactoryTests
 
     var saveFuncCalled = false;
     var item = ItemFactory.Enumerable.GoogleSheets<Widget>(
-      "widgets", SpreadsheetId, TableName, gateway,
+      "widgets",
+      SpreadsheetId,
+      TableName,
+      gateway,
       saveFunc: (gw, ssId, table, rows, ct) =>
       {
         saveFuncCalled = true;
         // Compose on top of the default create-if-absent + replace.
         return GoogleSheetsStorageAdapter<Widget>.DefaultSave(gw, ssId, table, rows, ct);
-      });
+      }
+    );
 
-    await Expect(item.Save(new[] { new Widget { Name = "gear", Quantity = 1, Price = 9.99 } }));
+    await Expect(
+      item.Save(
+        new[]
+        {
+          new Widget
+          {
+            Name = "gear",
+            Quantity = 1,
+            Price = 9.99,
+          },
+        }
+      )
+    );
 
-    Assert.That(saveFuncCalled, Is.True, "the custom saveFunc should be invoked instead of the default");
+    Assert.That(
+      saveFuncCalled,
+      Is.True,
+      "the custom saveFunc should be invoked instead of the default"
+    );
     var read = (await Expect(item.Load())).ToList();
     Assert.That(read.Single().Name, Is.EqualTo("gear"));
   }

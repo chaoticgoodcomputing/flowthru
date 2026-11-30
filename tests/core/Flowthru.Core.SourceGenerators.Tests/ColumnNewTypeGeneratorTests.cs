@@ -33,13 +33,21 @@ public class ColumnNewTypeGeneratorTests
 
     var emitted = EmitFirstSource(source);
 
-    Assert.That(emitted,
+    Assert.That(
+      emitted,
       Does.Contain("public readonly record struct ShuttleId(int Value)"),
-      "Emission shape should be a positional record struct over the backing type.");
-    Assert.That(emitted, Does.Contain("global::Flowthru.Data.Schema.IScalar"),
-      "Generated NewType should implement IScalar.");
-    Assert.That(emitted, Does.Contain("namespace Sample;"),
-      "Generated NewType should live in the schema's containing namespace.");
+      "Emission shape should be a positional record struct over the backing type."
+    );
+    Assert.That(
+      emitted,
+      Does.Contain("global::Flowthru.Data.Schema.IScalar"),
+      "Generated NewType should implement IScalar."
+    );
+    Assert.That(
+      emitted,
+      Does.Contain("namespace Sample;"),
+      "Generated NewType should live in the schema's containing namespace."
+    );
   }
 
   [Test]
@@ -60,10 +68,16 @@ public class ColumnNewTypeGeneratorTests
       """;
 
     var result = RunGenerator(source);
-    Assert.That(result.Diagnostics.Where("FT1003").ToList(), Is.Empty,
-      "Guid is a recognized BCL scalar — FT1003 must not fire.");
-    Assert.That(result.GeneratedSources, Is.Not.Empty,
-      "A valid backing type should produce a NewType.");
+    Assert.That(
+      result.Diagnostics.Where("FT1003").ToList(),
+      Is.Empty,
+      "Guid is a recognized BCL scalar — FT1003 must not fire."
+    );
+    Assert.That(
+      result.GeneratedSources,
+      Is.Not.Empty,
+      "A valid backing type should produce a NewType."
+    );
   }
 
   [Test]
@@ -84,12 +98,19 @@ public class ColumnNewTypeGeneratorTests
 
     var result = RunGenerator(source);
 
-    Assert.That(result.Diagnostics, Is.Empty,
-      string.Join("; ", result.Diagnostics.Select(d => d.GetMessage())));
-    Assert.That(result.GeneratedSources.Select(g => g.HintName),
-      Is.EqualTo(new[] { "Sample.CompanyId.NewType.g.cs" }));
-    Assert.That(result.GeneratedSources[0].Source,
-      Does.Contain("public readonly record struct CompanyId(string Value)"));
+    Assert.That(
+      result.Diagnostics,
+      Is.Empty,
+      string.Join("; ", result.Diagnostics.Select(d => d.GetMessage()))
+    );
+    Assert.That(
+      result.GeneratedSources.Select(g => g.HintName),
+      Is.EqualTo(new[] { "Sample.CompanyId.NewType.g.cs" })
+    );
+    Assert.That(
+      result.GeneratedSources[0].Source,
+      Does.Contain("public readonly record struct CompanyId(string Value)")
+    );
   }
 
   // ── FT1003: invalid backing type ──────────────────────────────────────
@@ -113,8 +134,11 @@ public class ColumnNewTypeGeneratorTests
       """;
 
     var result = RunGenerator(source);
-    Assert.That(result.Diagnostics.Where("FT1003").ToList(), Is.Not.Empty,
-      "FT1003 should fire for non-scalar backing types.");
+    Assert.That(
+      result.Diagnostics.Where("FT1003").ToList(),
+      Is.Not.Empty,
+      "FT1003 should fire for non-scalar backing types."
+    );
   }
 
   // ── FT1004: conflicting backing types ─────────────────────────────────
@@ -147,8 +171,11 @@ public class ColumnNewTypeGeneratorTests
 
     var result = RunGenerator(source);
 
-    Assert.That(result.Diagnostics.Where("FT1004").ToList(), Is.Not.Empty,
-      "FT1004 should fire when conflicting backing types are declared for the same NewType.");
+    Assert.That(
+      result.Diagnostics.Where("FT1004").ToList(),
+      Is.Not.Empty,
+      "FT1004 should fire when conflicting backing types are declared for the same NewType."
+    );
     Assert.That(
       result.GeneratedSources.Any(g => g.HintName.Contains("ShuttleId")),
       Is.False,
@@ -182,11 +209,14 @@ public class ColumnNewTypeGeneratorTests
       """;
 
     var result = RunGenerator(source);
-    var shuttleIdFiles = result.GeneratedSources
-      .Where(g => g.HintName.Contains("ShuttleId"))
+    var shuttleIdFiles = result
+      .GeneratedSources.Where(g => g.HintName.Contains("ShuttleId"))
       .ToList();
-    Assert.That(shuttleIdFiles, Has.Count.EqualTo(1),
-      "Two agreeing [FlowthruColumn] declarations of the same NewType should yield exactly one emission.");
+    Assert.That(
+      shuttleIdFiles,
+      Has.Count.EqualTo(1),
+      "Two agreeing [FlowthruColumn] declarations of the same NewType should yield exactly one emission."
+    );
   }
 
   // ── Hint-name shape ───────────────────────────────────────────────────
@@ -207,11 +237,15 @@ public class ColumnNewTypeGeneratorTests
       """;
 
     var result = RunGenerator(source);
-    var match = result.GeneratedSources
-      .FirstOrDefault(g => g.HintName == "My_Schemas.ShuttleId.NewType.g.cs");
-    Assert.That(match.Source, Is.Not.Null,
+    var match = result.GeneratedSources.FirstOrDefault(g =>
+      g.HintName == "My_Schemas.ShuttleId.NewType.g.cs"
+    );
+    Assert.That(
+      match.Source,
+      Is.Not.Null,
       "Hint name should be `{Namespace-with-underscores}.{NewType}.NewType.g.cs`. Generated: "
-      + string.Join(", ", result.GeneratedSources.Select(g => g.HintName)));
+        + string.Join(", ", result.GeneratedSources.Select(g => g.HintName))
+    );
     Assert.That(match.Source, Does.Contain("// <auto-generated/>"));
     Assert.That(match.Source, Does.Contain("#nullable enable"));
   }
@@ -235,8 +269,12 @@ public class ColumnNewTypeGeneratorTests
 
     var emitted = EmitFirstSource(source);
 
-    Assert.That(emitted,
-      Does.Contain("[global::Flowthru.Data.Schema.ColumnDefinition(\"https://ontology.example/CompanyId\")]"));
+    Assert.That(
+      emitted,
+      Does.Contain(
+        "[global::Flowthru.Data.Schema.ColumnDefinition(\"https://ontology.example/CompanyId\")]"
+      )
+    );
   }
 
   [Test]
@@ -300,9 +338,12 @@ public class ColumnNewTypeGeneratorTests
   private static string EmitFirstSource(string source)
   {
     var result = RunGenerator(source);
-    Assert.That(result.GeneratedSources, Is.Not.Empty,
+    Assert.That(
+      result.GeneratedSources,
+      Is.Not.Empty,
       "Expected at least one generated file. Diagnostics: "
-      + string.Join("; ", result.Diagnostics.Select(d => d.GetMessage())));
+        + string.Join("; ", result.Diagnostics.Select(d => d.GetMessage()))
+    );
     return result.GeneratedSources[0].Source;
   }
 }

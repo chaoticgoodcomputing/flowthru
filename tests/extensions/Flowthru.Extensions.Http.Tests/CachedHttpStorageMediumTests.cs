@@ -26,7 +26,13 @@ public class CachedHttpStorageMediumTests
   {
     if (Directory.Exists(_cacheDir))
     {
-      try { Directory.Delete(_cacheDir, recursive: true); } catch { /* best effort */ }
+      try
+      {
+        Directory.Delete(_cacheDir, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -48,8 +54,11 @@ public class CachedHttpStorageMediumTests
     var content = await reader.ReadToEndAsync();
 
     Assert.That(content, Is.EqualTo(body));
-    Assert.That(handler.Requests, Has.Count.EqualTo(1),
-      "First access should issue exactly one network request.");
+    Assert.That(
+      handler.Requests,
+      Has.Count.EqualTo(1),
+      "First access should issue exactly one network request."
+    );
 
     var datFiles = Directory.GetFiles(_cacheDir, "*.dat");
     var metaFiles = Directory.GetFiles(_cacheDir, "*.meta.json");
@@ -81,8 +90,11 @@ public class CachedHttpStorageMediumTests
     var content = await reader.ReadToEndAsync();
 
     Assert.That(content, Is.EqualTo(body));
-    Assert.That(handler.Requests, Has.Count.EqualTo(1),
-      "TTL-fresh cache hits should NOT issue a network request.");
+    Assert.That(
+      handler.Requests,
+      Has.Count.EqualTo(1),
+      "TTL-fresh cache hits should NOT issue a network request."
+    );
   }
 
   [Test]
@@ -103,7 +115,10 @@ public class CachedHttpStorageMediumTests
     // Exists should not call HEAD when cache is populated.
     var existsResult = await medium.Exists().Run();
     Assert.That(((EffResult<bool>.Success)existsResult).Value, Is.True);
-    Assert.That(handler.Requests, Has.Count.EqualTo(0),
-      "Exists should short-circuit to true without a HEAD request when cached.");
+    Assert.That(
+      handler.Requests,
+      Has.Count.EqualTo(0),
+      "Exists should short-circuit to true without a HEAD request when cached."
+    );
   }
 }

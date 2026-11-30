@@ -34,10 +34,16 @@ public sealed class GoogleSheetsFlowthruBuilderExtensionsTests
     var sp = BuildHost(b => b.AddGoogleSheets(gateway));
 
     var resolved = sp.GetRequiredService<ISheetsGateway>();
-    Assert.That(resolved, Is.InstanceOf<RetryingSheetsGateway>(),
-      "production gets backoff automatically: the gateway is wrapped by default");
-    Assert.That(((RetryingSheetsGateway)resolved).Inner, Is.SameAs(gateway),
-      "the wrapped decorator delegates to the supplied gateway");
+    Assert.That(
+      resolved,
+      Is.InstanceOf<RetryingSheetsGateway>(),
+      "production gets backoff automatically: the gateway is wrapped by default"
+    );
+    Assert.That(
+      ((RetryingSheetsGateway)resolved).Inner,
+      Is.SameAs(gateway),
+      "the wrapped decorator delegates to the supplied gateway"
+    );
   }
 
   [Test]
@@ -48,8 +54,11 @@ public sealed class GoogleSheetsFlowthruBuilderExtensionsTests
     var sp = BuildHost(b => b.AddGoogleSheetsWithoutRetry(gateway));
 
     var resolved = sp.GetRequiredService<ISheetsGateway>();
-    Assert.That(resolved, Is.SameAs(gateway),
-      "the opt-out path registers the gateway directly, no decorator");
+    Assert.That(
+      resolved,
+      Is.SameAs(gateway),
+      "the opt-out path registers the gateway directly, no decorator"
+    );
   }
 
   [Test]
@@ -84,13 +93,19 @@ public sealed class GoogleSheetsFlowthruBuilderExtensionsTests
     var sp = BuildHost(b => b.AddGoogleSheets(() => new SheetsService()));
 
     var providers = sp.GetServices<IFlowResourceProvider>().ToList();
-    Assert.That(providers, Has.Some.InstanceOf<RetryingSheetsGateway>(),
-      "the wrapping decorator is registered as IFlowResourceProvider");
+    Assert.That(
+      providers,
+      Has.Some.InstanceOf<RetryingSheetsGateway>(),
+      "the wrapping decorator is registered as IFlowResourceProvider"
+    );
 
     var gateway = (RetryingSheetsGateway)sp.GetRequiredService<ISheetsGateway>();
     Assert.That(gateway.Inner, Is.InstanceOf<SheetsServiceGateway>());
-    Assert.That(gateway.FlowResource, Is.Not.Null,
-      "factory-mode FlowResource is forwarded through the decorator to bracket per run");
+    Assert.That(
+      gateway.FlowResource,
+      Is.Not.Null,
+      "factory-mode FlowResource is forwarded through the decorator to bracket per run"
+    );
   }
 
   [Test]

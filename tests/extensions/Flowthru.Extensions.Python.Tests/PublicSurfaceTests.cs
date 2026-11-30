@@ -38,11 +38,17 @@ public class PublicSurfaceTests
       new PythonRuntimeError.MarshallingFailed("s", "d").DiagnosticCode,
       new PythonRuntimeError.WorkerCrashed("d").DiagnosticCode,
     };
-    Assert.That(codes.Distinct().Count(), Is.EqualTo(codes.Length),
-      "Each PythonRuntimeError case must have a unique FT-code.");
+    Assert.That(
+      codes.Distinct().Count(),
+      Is.EqualTo(codes.Length),
+      "Each PythonRuntimeError case must have a unique FT-code."
+    );
     foreach (var code in codes)
-      Assert.That(code, Does.StartWith("FTPY40"),
-        "PythonRuntimeError codes live in the FTPY40xx range (runtime).");
+      Assert.That(
+        code,
+        Does.StartWith("FTPY40"),
+        "PythonRuntimeError codes live in the FTPY40xx range (runtime)."
+      );
   }
 
   [Test]
@@ -50,15 +56,29 @@ public class PublicSurfaceTests
   {
     var codes = new[]
     {
-      new PythonPreFlightError.SchemaCountMismatch("s", PythonSchemaSide.Input, 1, 2).DiagnosticCode,
-      new PythonPreFlightError.SchemaNameMismatch("s", PythonSchemaSide.Output, 0, "A", "B").DiagnosticCode,
+      new PythonPreFlightError.SchemaCountMismatch(
+        "s",
+        PythonSchemaSide.Input,
+        1,
+        2
+      ).DiagnosticCode,
+      new PythonPreFlightError.SchemaNameMismatch(
+        "s",
+        PythonSchemaSide.Output,
+        0,
+        "A",
+        "B"
+      ).DiagnosticCode,
       new PythonPreFlightError.ArityMismatch("s", "m", "f", 1, 2).DiagnosticCode,
       new PythonPreFlightError.ServiceInspectionFailed("svc", "detail").DiagnosticCode,
     };
     Assert.That(codes.Distinct().Count(), Is.EqualTo(codes.Length));
     foreach (var code in codes)
-      Assert.That(code, Does.StartWith("FTPY30"),
-        "PythonPreFlightError codes live in the FTPY30xx range (pre-flight).");
+      Assert.That(
+        code,
+        Does.StartWith("FTPY30"),
+        "PythonPreFlightError codes live in the FTPY30xx range (pre-flight)."
+      );
   }
 
   // ── ServiceDependency wrapping ───────────────────────────────────────────────

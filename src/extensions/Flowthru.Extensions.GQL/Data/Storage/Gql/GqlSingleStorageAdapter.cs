@@ -41,8 +41,7 @@ namespace Flowthru.Data.Storage.Gql;
 /// single-item queries the query itself is the minimal probe.
 /// </para>
 /// </remarks>
-public sealed class GqlSingleStorageAdapter<TResult, T>
-  : IStorageAdapter<T>, IHasStorageKind
+public sealed class GqlSingleStorageAdapter<TResult, T> : IStorageAdapter<T>, IHasStorageKind
   where TResult : class
   where T : class
 {
@@ -79,11 +78,7 @@ public sealed class GqlSingleStorageAdapter<TResult, T>
     _mutationFunc = mutationFunc;
     _allowEmptyData = allowEmptyData;
 
-    Traits = new StorageTraits
-    {
-      CanWrite = mutationFunc is not null,
-      IsPersistent = false,
-    };
+    Traits = new StorageTraits { CanWrite = mutationFunc is not null, IsPersistent = false };
   }
 
   /// <inheritdoc/>
@@ -91,57 +86,69 @@ public sealed class GqlSingleStorageAdapter<TResult, T>
 
   /// <inheritdoc/>
   public FlowIO<T> Load() =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      var result = await _queryFunc(ct).ConfigureAwait(false);
-      result.EnsureNoErrors();
-
-      if (result.Data is null)
+    FlowIO.LiftAsync(
+      async ct =>
       {
-        throw new InvalidOperationException(
-          $"GraphQL query for '{_label}' returned null data with no errors. "
-            + "Verify the query returns a non-null field, or set allowEmptyData: true."
-        );
-      }
+        var result = await _queryFunc(ct).ConfigureAwait(false);
+        result.EnsureNoErrors();
 
-      return _selectData(result.Data);
-    }, source: $"GqlSingleStorageAdapter.Load[{_label}]");
+        if (result.Data is null)
+        {
+          throw new InvalidOperationException(
+            $"GraphQL query for '{_label}' returned null data with no errors. "
+              + "Verify the query returns a non-null field, or set allowEmptyData: true."
+          );
+        }
+
+        return _selectData(result.Data);
+      },
+      source: $"GqlSingleStorageAdapter.Load[{_label}]"
+    );
 
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Save(T data)
   {
     if (_mutationFunc is null)
     {
-      return FlowIO.Fail<FlowUnit>(new RuntimeError.External(
-        $"GqlSingleStorageAdapter.Save[{_label}]",
-        new InvalidOperationException(
-          $"Cannot write to GQL adapter '{_label}': no mutation delegate was provided. "
-            + "Supply a mutationFunc when creating the catalog item, or constrain the item with CanWrite = false."
-        )));
+      return FlowIO.Fail<FlowUnit>(
+        new RuntimeError.External(
+          $"GqlSingleStorageAdapter.Save[{_label}]",
+          new InvalidOperationException(
+            $"Cannot write to GQL adapter '{_label}': no mutation delegate was provided. "
+              + "Supply a mutationFunc when creating the catalog item, or constrain the item with CanWrite = false."
+          )
+        )
+      );
     }
 
-    return FlowIO.LiftAsync(async ct =>
-    {
-      var result = await _mutationFunc(data, ct).ConfigureAwait(false);
-      result.EnsureNoErrors();
-      return FlowUnit.Default;
-    }, source: $"GqlSingleStorageAdapter.Save[{_label}]");
+    return FlowIO.LiftAsync(
+      async ct =>
+      {
+        var result = await _mutationFunc(data, ct).ConfigureAwait(false);
+        result.EnsureNoErrors();
+        return FlowUnit.Default;
+      },
+      source: $"GqlSingleStorageAdapter.Save[{_label}]"
+    );
   }
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      try
+    FlowIO.LiftAsync(
+      async ct =>
       {
-        var result = await _queryFunc(ct).ConfigureAwait(false);
-        return !result.Errors.Any() && result.Data is not null;
-      }
-      catch
-      {
-        return false;
-      }
-    }, source: $"GqlSingleStorageAdapter.Exists[{_label}]");
+        try
+        {
+          var result = await _queryFunc(ct).ConfigureAwait(false);
+          return !result.Errors.Any() && result.Data is not null;
+        }
+        catch
+        {
+          return false;
+        }
+      },
+      source: $"GqlSingleStorageAdapter.Exists[{_label}]"
+    );
 
   /// <inheritdoc/>
   /// <remarks>
@@ -151,46 +158,49 @@ public sealed class GqlSingleStorageAdapter<TResult, T>
   /// server accepts the query shape.
   /// </remarks>
   public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      IOperationResult<TResult> result;
-      try
+    FlowIO.LiftAsync(
+      async ct =>
       {
-        result = await _queryFunc(ct).ConfigureAwait(false);
-      }
-      catch (Exception ex)
-      {
-        return ValidationResult.Failure(
-          catalogKey: _label,
-          errorType: ValidationErrorType.NotFound,
-          message: $"GraphQL endpoint for '{_label}' is unreachable.",
-          details: ex.Message
-        );
-      }
+        IOperationResult<TResult> result;
+        try
+        {
+          result = await _queryFunc(ct).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+          return ValidationResult.Failure(
+            catalogKey: _label,
+            errorType: ValidationErrorType.NotFound,
+            message: $"GraphQL endpoint for '{_label}' is unreachable.",
+            details: ex.Message
+          );
+        }
 
-      if (result.Errors.Any())
-      {
-        var details = string.Join("; ", result.Errors.Select(e => e.Message));
-        return ValidationResult.Failure(
-          catalogKey: _label,
-          errorType: ValidationErrorType.InspectionFailure,
-          message: $"GraphQL query for '{_label}' returned errors.",
-          details: details
-        );
-      }
+        if (result.Errors.Any())
+        {
+          var details = string.Join("; ", result.Errors.Select(e => e.Message));
+          return ValidationResult.Failure(
+            catalogKey: _label,
+            errorType: ValidationErrorType.InspectionFailure,
+            message: $"GraphQL query for '{_label}' returned errors.",
+            details: details
+          );
+        }
 
-      if (result.Data is null && !_allowEmptyData)
-      {
-        return ValidationResult.Failure(
-          catalogKey: _label,
-          errorType: ValidationErrorType.EmptyDataset,
-          message: $"GraphQL query for '{_label}' returned null data.",
-          details: "Set allowEmptyData: true when creating the catalog item if null data is valid for this query."
-        );
-      }
+        if (result.Data is null && !_allowEmptyData)
+        {
+          return ValidationResult.Failure(
+            catalogKey: _label,
+            errorType: ValidationErrorType.EmptyDataset,
+            message: $"GraphQL query for '{_label}' returned null data.",
+            details: "Set allowEmptyData: true when creating the catalog item if null data is valid for this query."
+          );
+        }
 
-      return ValidationResult.Success();
-    }, source: $"GqlSingleStorageAdapter.ProbeSample[{_label}]");
+        return ValidationResult.Success();
+      },
+      source: $"GqlSingleStorageAdapter.ProbeSample[{_label}]"
+    );
 
   /// <inheritdoc/>
   /// <remarks>

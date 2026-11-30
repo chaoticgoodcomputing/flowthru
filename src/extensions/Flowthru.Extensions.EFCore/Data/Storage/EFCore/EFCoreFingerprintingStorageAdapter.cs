@@ -31,7 +31,10 @@ namespace Flowthru.Data.Storage.EFCore;
 /// </remarks>
 /// <typeparam name="T">Entity type — must match the wrapped adapter's element type.</typeparam>
 public sealed class EFCoreFingerprintingStorageAdapter<T>
-  : IStorageAdapter<IEnumerable<T>>, IHasEfficientCount, ISupportsFingerprint, IHasServiceDependencies
+  : IStorageAdapter<IEnumerable<T>>,
+    IHasEfficientCount,
+    ISupportsFingerprint,
+    IHasServiceDependencies
   where T : class
 {
   private readonly EFCoreStorageAdapter<T> _inner;
@@ -69,8 +72,7 @@ public sealed class EFCoreFingerprintingStorageAdapter<T>
   public FlowIO<bool> Exists() => _inner.Exists();
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
-    _inner.ProbeSample(sampleSize);
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) => _inner.ProbeSample(sampleSize);
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeAllRows() => _inner.ProbeAllRows();
@@ -79,8 +81,7 @@ public sealed class EFCoreFingerprintingStorageAdapter<T>
   public FlowIO<ValidationResult> ProbeWriteTarget() => _inner.ProbeWriteTarget();
 
   /// <inheritdoc/>
-  FlowIO<int> IHasEfficientCount.GetCountAsync() =>
-    ((IHasEfficientCount)_inner).GetCountAsync();
+  FlowIO<int> IHasEfficientCount.GetCountAsync() => ((IHasEfficientCount)_inner).GetCountAsync();
 
   /// <inheritdoc/>
   /// <remarks>
@@ -107,19 +108,21 @@ public sealed class EFCoreFingerprintingStorageAdapter<T>
     // Must be a property access rooted in the lambda's parameter —
     // i.e. `e => e.UpdatedAt`. Reject static accesses like
     // `DateTime.UtcNow` and computed expressions outright.
-    if (body is MemberExpression member
-        && member.Member is PropertyInfo property
-        && member.Expression is ParameterExpression parameter
-        && selector.Parameters.Count == 1
-        && parameter == selector.Parameters[0])
+    if (
+      body is MemberExpression member
+      && member.Member is PropertyInfo property
+      && member.Expression is ParameterExpression parameter
+      && selector.Parameters.Count == 1
+      && parameter == selector.Parameters[0]
+    )
     {
       return property.Name;
     }
 
     throw new ArgumentException(
       $"WithFingerprintColumn expects a simple property selector like "
-      + $"'e => e.UpdatedAt' but received: {selector}. Nested expressions, "
-      + $"method calls, and computed values are not supported.",
+        + $"'e => e.UpdatedAt' but received: {selector}. Nested expressions, "
+        + $"method calls, and computed values are not supported.",
       nameof(selector)
     );
   }
