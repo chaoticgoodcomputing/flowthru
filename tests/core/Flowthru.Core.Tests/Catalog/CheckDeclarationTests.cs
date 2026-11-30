@@ -175,6 +175,31 @@ public class CheckDeclarationTests
     Assert.That(error!.Message, Does.Contain("r2-score-should-be-at-most-1"));
   }
 
+  [Test]
+  public void TwoChecksWithTheSameLabel_AreRejected_EvenWithDifferentPinnedIds()
+  {
+    // A report addresses checks by label too (report[label: …]); the second
+    // could never be reached.
+    var anchor = Item.Of<Metrics>("Metrics")
+      .Check(condition: m => m.R2Score <= 1m, label: "r2 score should be sane", id: "r2-a");
+
+    var error = Assert.Throws<ArgumentException>(
+      () =>
+        anchor.Check(condition: m => m.R2Score >= 0m, label: "r2 score should be sane", id: "r2-b")
+    );
+    Assert.That(error!.Message, Does.Contain("r2 score should be sane"));
+  }
+
+  [Test]
+  public void TwoObservationsWithTheSameLabel_AreRejected()
+  {
+    var anchor = Item.Of<Metrics>("Metrics").Observe(metric: m => m.R2Score, label: "r2 score");
+
+    Assert.Throws<ArgumentException>(
+      () => anchor.Observe(metric: m => m.R2Score * 2, label: "r2 score")
+    );
+  }
+
   [TestCase("")]
   [TestCase("  ")]
   [TestCase("!!!")]
