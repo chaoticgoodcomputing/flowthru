@@ -645,11 +645,17 @@ public sealed class FlowthruService : IFlowthruService
           "  ✗ Pre-flight failed with {ErrorCount} error(s) in {Duration:F2} ms",
           invalid.Errors.Count, preFlightStopwatch.Elapsed.TotalMilliseconds
         );
-        return PreFlightFailuresToFlowResult(invalid.Errors) with
-    {
-      CheckReports = checkReports,
-      ResourceReports = resourceReports,
-    };
+        // No step runs, but the run still reports itself: post-run metadata
+        // (the JSON run file) gets the errors and the recorded check results.
+        var preFlightFailed = PreFlightFailuresToFlowResult(invalid.Errors) with
+        {
+          CheckReports = checkReports,
+          ResourceReports = resourceReports,
+          Observations = observationLog.All,
+        };
+        return await EmitPostRunAsync(
+          metadataContext, preFlightFailed, runActivity, cancellationToken
+        ).ConfigureAwait(false);
       }
 
       _logger.LogInformation(
@@ -848,7 +854,21 @@ public sealed class FlowthruService : IFlowthruService
       }
     }
 
-    // Post-run metadata — same static context plus the run result.
+    return await EmitPostRunAsync(metadataContext, flowResult, runActivity, cancellationToken)
+      .ConfigureAwait(false);
+  }
+
+  /// <summary>
+  /// Post-run metadata: the same static context plus the run result. A
+  /// provider failure is appended to the result as <c>metadata.postRun</c>.
+  /// </summary>
+  private async Task<FlowResult> EmitPostRunAsync(
+    FlowMetadataContext metadataContext,
+    FlowResult flowResult,
+    Activity? runActivity,
+    CancellationToken cancellationToken
+  )
+  {
     var runMetadataContext = new FlowRunMetadataContext
     {
       Static = metadataContext,
@@ -865,8 +885,8 @@ public sealed class FlowthruService : IFlowthruService
         "metadata.postRun", postRunFailure.Error, TimeSpan.Zero));
       var augmentedResult = new FlowResult(augmented, flowResult.Duration)
       {
-        CheckReports = checkReports,
-        ResourceReports = resourceReports,
+        CheckReports = flowResult.CheckReports,
+        ResourceReports = flowResult.ResourceReports,
         Observations = flowResult.Observations,
       };
       runActivity?.SetStatus(ActivityStatusCode.Error, postRunFailure.Error.Message);
