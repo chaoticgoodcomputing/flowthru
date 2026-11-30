@@ -56,31 +56,30 @@ internal static class FusedInsert
   }
 
   /// <summary>
-  /// Order <paramref name="query"/> by each property in turn. EF Core
-  /// evaluates a final projection's untranslatable values on the client but
-  /// must translate an ordering to SQL, so translating this query throws
-  /// <see cref="InvalidOperationException"/> when any property's value is
-  /// client-computed. Only translated, never run.
+  /// Filter <paramref name="query"/> to rows where any property is null.
+  /// EF Core evaluates a final projection's untranslatable values on the
+  /// client but must translate a filter to SQL, so translating this query
+  /// throws <see cref="InvalidOperationException"/> when any property's
+  /// value is client-computed. A null test translates for every column type
+  /// (an ordering or a comparison doesn't: SQLite can't sort
+  /// <c>DateTimeOffset</c>, <c>TimeSpan</c> or <c>ulong</c>). Only
+  /// translated, never run.
   /// </summary>
-  internal static IQueryable<T> OrderByEach<T>(
+  internal static IQueryable<T> WhereAnyIsNull<T>(
     IQueryable<T> query,
     IReadOnlyList<IProperty> properties
   )
   {
     var row = Expression.Parameter(typeof(T), "row");
-    var ordered = query.Expression;
-    for (var i = 0; i < properties.Count; i++)
+    var tests = properties.Select(p =>
     {
-      var key = ReadProperty(row, properties[i]);
-      ordered = Expression.Call(
-        typeof(Queryable),
-        i == 0 ? nameof(Queryable.OrderBy) : nameof(Queryable.ThenBy),
-        [typeof(T), key.Type],
-        ordered,
-        Expression.Quote(Expression.Lambda(key, row))
-      );
-    }
-    return query.Provider.CreateQuery<T>(ordered);
+      var value = ReadProperty(row, p);
+      if (value.Type.IsValueType && Nullable.GetUnderlyingType(value.Type) is null)
+        value = Expression.Convert(value, typeof(Nullable<>).MakeGenericType(value.Type));
+      return (Expression)Expression.Equal(value, Expression.Constant(null, value.Type));
+    });
+    var predicate = Expression.Lambda<Func<T, bool>>(tests.Aggregate(Expression.OrElse), row);
+    return query.Where(predicate);
   }
 
   /// <summary>
