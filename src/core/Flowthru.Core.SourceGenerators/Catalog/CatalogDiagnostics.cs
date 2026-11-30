@@ -102,6 +102,44 @@ public static class CatalogDiagnostics
     );
 
   /// <summary>
+  /// FT1408: an observation asks for a timing it can't run at (ADR 0017): a
+  /// pre-flight sample, or a write timing on an item constrained
+  /// <c>CanWrite = false</c>.
+  /// </summary>
+  public static readonly DiagnosticDescriptor ObservationTiming =
+    new(
+      id: "FT1408",
+      title: "Observation at a timing it can't run at",
+      messageFormat: "Observation \"{0}\" can't run as declared: {1}",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "ADR 0017: an observation takes the same at: as a check and is narrowed like a "
+        + "dataset check's. A pre-flight sample doesn't describe the stored data, and an item "
+        + "constrained CanWrite = false is never written, so those timings would be dropped "
+        + "silently."
+    );
+
+  /// <summary>
+  /// FT1409: a check inside <c>CheckGroup(at: …)</c> declares its own
+  /// <c>at:</c> that shares no timing with the group's (ADR 0013).
+  /// </summary>
+  public static readonly DiagnosticDescriptor GroupedCheckSharesNoTiming =
+    new(
+      id: "FT1409",
+      title: "Grouped check shares no timing with its group",
+      messageFormat: "Check \"{0}\" declares {1}, which shares no timing with its group's {2}, so "
+        + "it would run nowhere. Drop its at: to run at the group's timings, or move it out of "
+        + "the group.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "ADR 0013: a check in a group runs at the timings its own at: shares with the "
+        + "group's, and an explicit set never widens. An empty intersection would read as Auto, "
+        + "so the declaration throws when the catalog is first read; this reports it at build time."
+    );
+
+  /// <summary>
   /// FT1405: a check or observation passes its label positionally (ADR 0012).
   /// </summary>
   public static readonly DiagnosticDescriptor CheckLabelNotNamed =

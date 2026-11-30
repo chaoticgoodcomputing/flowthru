@@ -1,69 +1,80 @@
 # Flowthru Diagnostics
 
-This directory documents every diagnostic ID emitted by Flowthru's analyzers
-and source generators. Each ID has its own `FT____.md` page describing what
-triggers it, why the rule exists, the minimal fix, and any auto-fix available.
+This directory documents the diagnostic IDs Flowthru emits: compile-time
+analyzer and source-generator diagnostics, and the codes carried by
+pre-flight and runtime error values. Each documented ID has its own page
+(`FT____.md`, `FU___.md`, `FTS____.md`) describing what triggers it, why the
+rule exists, the minimal fix, and any auto-fix available.
+
+`docs/diagnostics/` is repo-internal: it is not ingested or served by the
+website.
 
 ## Diagnostic taxonomy
 
-Flowthru uses a single `FT` prefix with reserved ranges. Each range maps to
-a layer of the architecture, which in turn maps to the audience most likely
-to encounter it.
+Core uses the bare `FT` prefix with ranges by the phase in which a
+diagnostic fires. The phase tells the reader what they were doing when it
+fired, before they read the message.
 
-| Range      | Layer                       | Audience                  | Default severity |
-|------------|-----------------------------|---------------------------|------------------|
-| `FT0xxx`   | Algebra (`Flowthru.Prelude`) | All contributors          | Error            |
-| `FT1xxx`   | Capability shape            | Extension Developers      | Error            |
-| `FT2xxx`   | Host satisfaction           | Host integrators          | Error            |
-| `FT3xxx`   | Pre-flight algebra          | Core / Extension Developers | Error          |
-| `FT4xxx`   | Runtime ADT                 | Core / consumers          | Error            |
-| `FT5xxx`   | Test trenchcoat (FUnit)     | Test authors              | Warning          |
+| Range    | Phase                         | Where it comes from                                   | Audience                       | Default severity |
+|----------|-------------------------------|-------------------------------------------------------|--------------------------------|------------------|
+| `FT0xxx` | Compile time: algebra         | Analyzers over `Flowthru.Prelude` and closed sums     | All contributors               | Error            |
+| `FT1xxx` | Compile time: authoring       | Analyzers and source generators, one hundred per area | Flow, Catalog and Extension Developers | Error    |
+| `FT2xxx` | Composition and wiring        | Flow-graph rules (single producer, type alignment, schema/format fit) | Flow Developers, host integrators | Error |
+| `FT3xxx` | Pre-flight                    | `PreFlightError` values, reported before any step runs | Flow and Catalog Developers    | Error            |
+| `FT4xxx` | Runtime                       | `RuntimeError` values, reported while steps run       | Flow and Catalog Developers    | Error            |
+| `FT5xxx` | Compile time: warnings        | Discipline and safety analyzers (fail-as-value, secrets, FUnit context) | Core contributors, all developers | Warning |
 
-The range a diagnostic falls into tells the developer their role at the
-moment the diagnostic fires, before they even read the message:
+`FT1xxx` is split into areas of one hundred IDs each:
 
-- `FT2xxx` — you are configuring the host. A required capability isn't
-  registered.
-- `FT3xxx` — you are writing pre-flight logic. Validation is being misused.
-- `FT5xxx` — you are in test code. Coverage or stub configuration is missing.
+| Sub-range | Area                 | Category            |
+|-----------|----------------------|---------------------|
+| `FT10xx`  | Schemas              | `Flowthru.Schema`   |
+| `FT11xx`  | Steps                | `Flowthru.Step`     |
+| `FT12xx`  | Storage and formats  | `Flowthru.Storage`  |
+| `FT13xx`  | Step extensions      | `Flowthru.Step`     |
+| `FT14xx`  | Catalog items, checks and observations | `Flowthru.Catalog` |
+
+Other prefixes:
+
+| Prefix          | Owner                                  | Notes |
+|-----------------|----------------------------------------|-------|
+| `FU0xx`–`FU2xx` | FUnit analyzers (`Flowthru.FUnit.SourceGenerators`) | `FU0xx` step-test coverage and guards, `FU1xx` stub registration, `FU2xx` item tests (ADR 0015). Mostly warnings: FUnit is opt-in. |
+| `FTS____`       | Core diagnostic suppressors            | Hide a compiler diagnostic Flowthru proves wrong (`FTS0001` hides `CS8509` on complete closed-sum switches). |
+| `FT<suffix>____` | Extensions (`FTPY`, `FTGS`, `FTDDB`, …) | Each extension owns a prefix and numbers within it using the ranges above; see [src/extensions/CONTRIBUTING.md](/src/extensions/CONTRIBUTING.md#diagnostic-id-namespaces). |
 
 ## Conventions
 
 - **One ID, one rule.** Diagnostic IDs are stable identifiers; once
   published, an ID never changes meaning. New rules get new IDs in the
   appropriate range.
-- **Severity defaults are by range.** Per-diagnostic severity overrides are
-  the exception, not the norm. `FT0xxx`–`FT4xxx` are errors because the
-  algebra and runtime contracts are non-negotiable; `FT5xxx` is a warning
-  because FUnit is opt-in via `#if FUNIT_ENABLED` and missing test coverage
-  is a quality concern, not a correctness one.
-- **Every ID maps to a docs page.** When you add a new diagnostic, add the
-  corresponding `docs/diagnostics/FT____.md` page in the same change. A
-  build-time analyzer will (in Phase 3) fail the build if a new ID lacks
-  its docs page.
-- **Help links point here.** Each `DiagnosticDescriptor` sets
-  `helpLinkUri` to the corresponding docs page so IDE quick-fixes can take
-  the user directly to the explanation.
+- **Severity defaults are by range.** Per-diagnostic overrides are the
+  exception (an `FT1xxx` that only warns, like FT1002 or FT1101, says why in
+  its description).
+- **Every compile-time diagnostic ships with a code fix** (see
+  [src/core/CONTRIBUTING.md](/src/core/CONTRIBUTING.md#source-generators-and-code-fixes)).
+  A page's "Auto-fix" section names it, or says why a rule has none.
+- **Every new ID gets a page.** When you add a diagnostic, add its page here
+  in the same change. Nothing enforces this yet; older IDs without a page
+  are marked "no page yet" below.
+- **Analyzer release tracking.** New analyzer rules are also listed in the
+  project's `AnalyzerReleases.Unshipped.md`.
 
 ## Per-page format
-
-Each `FT____.md` page follows this template:
 
 ```markdown
 # FTxxxx — Short title
 
-**Severity:** Error | Warning | Info
-**Category:** Algebra | Capability | Host | Pre-flight | Runtime | Test
-**Introduced:** Phase X
+**Severity:** Error | Warning | Info | Suppression
+**Category:** Algebra | Schema | Step | Storage | Catalog | Pre-flight | Runtime | Test
+**Introduced:** ADR or change that introduced it
 
 ## What triggers this
 
-(One-paragraph description of the code shape that produces the diagnostic.)
+(The code shape, or the run-time situation, that produces the diagnostic.)
 
 ## Why this rule exists
 
-(One or two paragraphs explaining the FP concept or invariant being enforced,
-and the failure mode the rule prevents.)
+(The invariant being enforced and the failure mode the rule prevents.)
 
 ## How to fix
 
@@ -71,65 +82,70 @@ and the failure mode the rule prevents.)
 
 ## Auto-fix
 
-(If a code-fix provider exists for this diagnostic, document it here.
-Otherwise: "No auto-fix; manual change required.")
+(The code fix and what it does, or "None" with the reason.)
 
 ## Related diagnostics
 
-(Cross-links to siblings in the same range or related rules.)
+(Links to siblings and related rules.)
 ```
-
-## Range-by-range conceptual map
-
-### `FT0xxx` — Algebra
-
-Rules that enforce the integrity of the FP foundations in
-`Flowthru.Prelude`: that `Eff` values aren't discarded, that `RuntimeError`
-remains a closed sum, that pattern-matching against `RuntimeError` /
-`PreFlightError` / `EffResult` / `Validated` covers every case.
-
-### `FT1xxx` — Capability shape
-
-Rules that enforce the structural correctness of capability declarations
-and interpreter implementations: that types marked `[FlowthruInterpreter]`
-implement the capability they claim, that capability traits are sealed
-correctly, that the Conformance Kit pattern is followed.
-
-### `FT2xxx` — Host satisfaction
-
-Rules that fire at host configuration sites: a flow declares a
-`[RequiresCapability]` (or, equivalently, a `Has<TRuntime, TCapability>`
-constraint) that the host's registered runtime doesn't satisfy. The C#
-generic constraint solver does most of this work natively; analyzers in
-this range produce the friendly error message and migration hints.
-
-### `FT3xxx` — Pre-flight algebra
-
-Rules that enforce correct use of `Validated<E, T>` in pre-flight code:
-no thrown exceptions in `[PreFlightCheck]` methods, no discarded
-`Validated` results, no monadic short-circuit where applicative
-accumulation is expected.
-
-### `FT4xxx` — Runtime ADT
-
-Rules that enforce correct handling of `RuntimeError` in runtime code:
-exhaustive pattern matching, no silent `catch {}` blocks in `Eff` lift
-sites, the `RuntimeError` hierarchy stays closed.
-
-### `FT5xxx` — Test trenchcoat (FUnit)
-
-Rules that enforce FUnit's coverage and configuration contracts: every
-`[FlowthruStep]` has at least one `[StepTest]`, every
-`[FlowthruInterpreter]` has at least one `[InterpreterTest]`,
-`[FUnitStubContainer]` registrations match the capabilities flows under
-test require. Replaces the legacy `FU0xx` / `FU1xx` ranges from the
-pre-rewrite FUnit.
 
 ## Currently active IDs
 
-No diagnostics are active yet. Phase 1 of the FP rewrite will introduce
-the first IDs; this list will be kept in sync from that point forward.
+Core and FUnit IDs. Extension IDs are documented with their extension.
 
-| ID | Title | Introduced |
-|----|-------|------------|
-| _(none yet)_ | | |
+| ID | Title | Page |
+|----|-------|------|
+| FT0001 | Switch over closed sum is missing a case | no page yet |
+| FT1001 | FlowthruSchema type must be partial | no page yet |
+| FT1002 | Conflicting manual schema interface | no page yet |
+| FT1003 | FlowthruColumn property has an invalid backing type | no page yet |
+| FT1004 | FlowthruColumn properties have inconsistent backing types | no page yet |
+| FT1005 | Item schema property has a set accessor | [FT1005](./FT1005.md) |
+| FT1101 | Step factory class missing [FlowthruStep] | no page yet |
+| FT1102 | Read-only catalog item used as step output | no page yet |
+| FT1201 | Format declares CanStream but does not stream | no page yet |
+| FT1301 | Step extension misses minimum container support | no page yet |
+| FT1303 | Step extension capability/marshaller mismatch | no page yet |
+| FT1401 | Single-value Check on a row item | [FT1401](./FT1401.md) |
+| FT1402 | Dataset check on a pre-flight sample | [FT1402](./FT1402.md) |
+| FT1403 | Write timing on a read-only item | [FT1403](./FT1403.md) |
+| FT1404 | Resource check outside pre-flight | [FT1404](./FT1404.md) |
+| FT1405 | Check label passed positionally | [FT1405](./FT1405.md) |
+| FT1406 | Item label is not a valid configuration key | [FT1406](./FT1406.md) |
+| FT1407 | Built-in check at a timing it can't run at | [FT1407](./FT1407.md) |
+| FT1408 | Observation at a timing it can't run at | [FT1408](./FT1408.md) |
+| FT1409 | Grouped check shares no timing with its group | [FT1409](./FT1409.md) |
+| FT2001 | Single-producer invariant violated | no page yet |
+| FT2002 | Step type alignment violated | no page yet |
+| FT2010 | Schema property uses a set type that may not round-trip | no page yet |
+| FT3001 | Pre-flight: duplicate producer | no page yet |
+| FT3002 | Pre-flight: circular dependency | no page yet |
+| FT3003 | Pre-flight: missing input | no page yet |
+| FT3004 | Pre-flight: schema drift | no page yet |
+| FT3005 | Pre-flight: inspection failed | no page yet |
+| FT3006 | Pre-flight: registration check failed | no page yet |
+| FT3007 | Pre-flight: duplicate label | no page yet |
+| FT3008 | Pre-flight: bulk transfer rung unavailable | no page yet |
+| FT3009 | Pre-flight: item check failed | [FT3009](./FT3009.md) |
+| FT3010 | Pre-flight: item constraint unsatisfied | [FT3010](./FT3010.md) |
+| FT3011 | Pre-flight: item binding failed | [FT3011](./FT3011.md) |
+| FT4001 | Runtime: external failure | no page yet |
+| FT4002 | Runtime: step failed | no page yet |
+| FT4003 | Runtime: cancelled | no page yet |
+| FT4004 | Runtime: invariant violated | no page yet |
+| FT4005 | Runtime: schema mismatch | no page yet |
+| FT4006 | Runtime: constraint violated | no page yet |
+| FT4007 | Runtime: item check failed | [FT4007](./FT4007.md) |
+| FT5001 | FUnit context registered no fixtures | no page yet |
+| FT5002 | Throw inside a method with an IO/Eff return value | no page yet |
+| FT5003 | SecretText.Reveal() in a log, interpolation or format position | no page yet |
+| FTS0001 | Complete switch over a closed sum (suppresses CS8509) | [FTS0001](./FTS0001.md) |
+| FU001 | [FlowthruStep] class has no [FUnitStepTest] coverage | no page yet |
+| FU002 | FUnitContext subclass not guarded by #if FUNIT_ENABLED | no page yet |
+| FU100 | [FUnitStepTest] step has an unregistered service dependency | no page yet |
+| FU200 | Unknown check label | [FU200](./FU200.md) |
+| FU201 | Check no test fails | [FU201](./FU201.md) |
+| FU202 | Fixture format can't hold the item | [FU202](./FU202.md) |
+| FU203 | Item-test method is not a test | [FU203](./FU203.md) |
+| FU204 | Inline item test ignores its fixtures | [FU204](./FU204.md) |
+| FU205 | Inline item test ignores outcome attributes | [FU205](./FU205.md) |

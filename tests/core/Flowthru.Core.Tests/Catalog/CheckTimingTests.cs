@@ -110,8 +110,10 @@ public class CheckTimingTests
   {
     // ADR 0013: an explicit set never widens. The two sets share no timing,
     // so the check could run nowhere; it must not fall back to Auto.
+    // FT1409 reports this at build time; the runtime guard still has to hold.
     var anchor = Item.Of<IEnumerable<Company>>("Companies");
 
+#pragma warning disable FT1409
     var thrown = Assert.Throws<ArgumentException>(
       () =>
         anchor.CheckGroup(
@@ -124,6 +126,7 @@ public class CheckTimingTests
             )
         )
     );
+#pragma warning restore FT1409
     Assert.That(thrown!.Message, Does.Contain("should not be empty"));
   }
 
