@@ -108,9 +108,7 @@ internal sealed class BulkTransferTargetItem<T>
         {
           BulkTransferRung.Streaming => BulkTransferNegotiation.ResolveStreamingSink(_origin)
             is { } sinkable
-            ? data.Compile()
-              .Into(CheckedSink(sinkable.OpenStreamingSink()))
-              .MapError(CheckingSink<T>.Unwrap)
+            ? Stream(data, CheckedSink(sinkable.OpenStreamingSink()))
             : FlowIO.Fail<FlowUnit>(
               new RuntimeError.InvariantViolated(
                 $"BulkTransferTargetItem[{Label}].Save",
@@ -141,6 +139,44 @@ internal sealed class BulkTransferTargetItem<T>
         },
       onInvalid: errors => FlowIO.Fail<FlowUnit>(new RuntimeError.PreFlightFailed(errors[0]))
     );
+
+  private FlowIO<FlowUnit> Stream(FlowSource<T> data, IFlowSink<T> sink) =>
+    data.Compile()
+      .Into(sink)
+      .MapError(CheckingSink<T>.Unwrap)
+      .Bind(done =>
+        sink is CheckingSink<T> { Settled: { } settled }
+          ? RecordStreamed(settled)
+          : FlowIO.Pure(done)
+      );
+
+  /// <summary>
+  /// Record the outcomes the checking sink settled against what the target
+  /// now stores (ADR 0014), like an eager <c>BeforeWrite</c> pass: only when
+  /// the store holds exactly the streamed rows, an overwrite through a
+  /// lossless binding.
+  /// </summary>
+  private FlowIO<FlowUnit> RecordStreamed(ItemReport settled)
+  {
+    if (
+      _origin is not Item<IEnumerable<T>> item
+      || item.BindingTraits.WriteMode != WriteMode.Overwrite
+      || item.BindingTraits.LossyRoundTrip
+    )
+      return FlowIO.Pure(FlowUnit.Default);
+    return FlowIO.LiftAsync(
+      async ct =>
+      {
+        if (
+          Caching.CheckCache.Current is { } cache
+          && await item.FingerprintAsync(ct).ConfigureAwait(false) is { } fingerprint
+        )
+          cache.Record(settled, item.Checks, fingerprint);
+        return FlowUnit.Default;
+      },
+      source: $"BulkTransferTargetItem[{Label}].Record"
+    );
+  }
 
   /// <summary>
   /// The target's sink, judging rows on their way in when the target declares

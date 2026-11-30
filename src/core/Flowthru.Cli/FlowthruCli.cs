@@ -182,7 +182,8 @@ public static class FlowthruCli
         any = true;
         var line = result.Outcome switch
         {
-          Flowthru.Data.Quality.CheckOutcome.Passed => $"✓ {item.ItemLabel}: {result.Label}",
+          Flowthru.Data.Quality.CheckOutcome.Passed => $"✓ {item.ItemLabel}: {result.Label}"
+            + (result.Reused ? " (cached)" : ""),
           Flowthru.Data.Quality.CheckOutcome.Skipped =>
             $"– {item.ItemLabel}: {result.Label} ({result.Detail})",
           _ when result.Severity == Flowthru.Data.Quality.CheckSeverity.Error =>
@@ -206,6 +207,12 @@ public static class FlowthruCli
           )
           .ConfigureAwait(false);
       }
+    }
+    foreach (var label in report.LiftedInvalidMarks)
+    {
+      await Console
+        .Out.WriteLineAsync($"↺ {label}: invalid mark lifted (its checks pass on what's stored)")
+        .ConfigureAwait(false);
     }
     if (!any)
     {
