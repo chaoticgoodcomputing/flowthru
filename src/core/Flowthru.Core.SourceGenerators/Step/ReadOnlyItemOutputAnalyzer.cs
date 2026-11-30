@@ -11,9 +11,8 @@ namespace Flowthru.Core.SourceGenerators.Step;
 /// <summary>
 /// Analyzer that emits <c>FT1102</c> when a <c>FlowBuilder.AddStep</c>
 /// invocation supplies an <c>outputs:</c> argument whose static type
-/// implements <c>IReadOnlyItem&lt;T&gt;</c>. Per the Phase 5 RFC, the
-/// canonical implementer is
-/// <c>Flowthru.Data.Catalog.Configuration.ConfigurationItem&lt;T&gt;</c> —
+/// implements <c>IReadOnlyItem&lt;T&gt;</c>, or names a catalog item bound
+/// to configuration (<c>.Bind(b =&gt; b.FromConfiguration().AtSection(…))</c>):
 /// configuration items must be inputs only.
 /// </summary>
 /// <remarks>
@@ -33,6 +32,8 @@ public sealed class ReadOnlyItemOutputAnalyzer : DiagnosticAnalyzer
   internal const string AddStepMethodName = "AddStep";
   internal const string OutputsParameterName = "outputs";
   internal const string ConfigurationBindingMethodName = "FromConfiguration";
+  internal const string ConfigurationBindingBuilderFullName =
+    "Flowthru.Data.Catalog.ConfigurationBindingBuilder<T>";
 
   /// <inheritdoc/>
   public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
@@ -245,17 +246,15 @@ public sealed class ReadOnlyItemOutputAnalyzer : DiagnosticAnalyzer
     foreach (var reference in symbol.DeclaringSyntaxReferences)
     {
       var declaration = reference.GetSyntax(cancellationToken);
+      var declarationModel =
+        declaration.SyntaxTree == model.SyntaxTree
+          ? model
+          : model.Compilation.GetSemanticModel(declaration.SyntaxTree);
       if (
         declaration
           .DescendantNodes()
           .OfType<InvocationExpressionSyntax>()
-          .Any(i =>
-            i.Expression
-              is MemberAccessExpressionSyntax
-              {
-                Name.Identifier.Text: ConfigurationBindingMethodName,
-              }
-          )
+          .Any(i => IsConfigurationBinding(declarationModel, i, cancellationToken))
       )
       {
         return true;
@@ -263,6 +262,23 @@ public sealed class ReadOnlyItemOutputAnalyzer : DiagnosticAnalyzer
     }
     return false;
   }
+
+  /// <summary>
+  /// True when <paramref name="invocation"/> is Flowthru's
+  /// <c>FromConfiguration()</c>: a method of that name that returns
+  /// <c>Flowthru.Data.Catalog.ConfigurationBindingBuilder&lt;T&gt;</c>, not
+  /// one that only shares the name.
+  /// </summary>
+  private static bool IsConfigurationBinding(
+    SemanticModel model,
+    InvocationExpressionSyntax invocation,
+    System.Threading.CancellationToken cancellationToken
+  ) =>
+    invocation.Expression
+      is MemberAccessExpressionSyntax { Name.Identifier.Text: ConfigurationBindingMethodName }
+    && model.GetSymbolInfo(invocation, cancellationToken).Symbol
+      is IMethodSymbol { ReturnType: INamedTypeSymbol returned }
+    && returned.OriginalDefinition.ToDisplayString() == ConfigurationBindingBuilderFullName;
 
   private static string DisplayName(ExpressionSyntax expression, ITypeSymbol resolvedType) =>
     expression switch
