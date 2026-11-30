@@ -18,9 +18,6 @@ The split mirrors the Diátaxis quadrants documented in [/docs/CONTRIBUTING.md](
 
 - **`examples/starter/`** — *tutorials.* A single Flowthru concept demonstrated end-to-end in a runnable project. Answers "where do I start?" Each starter should be cloneable: copy the directory, rename the project, modify. No reference to repo-internal paths, no shared infrastructure, no assumptions only valid inside Flowthru's own repo.
 - **`examples/advanced/`** — *how-to-guides.* A composition of multiple concepts or a non-default pattern (DI, distributed, GraphQL, Python interop, environment-based catalogs, library/harness). Answers "how do I do X?" Less templatable; assumes the reader has worked through the relevant starters and is building toward a specific production shape.
-- **`examples/archived/`** — *staging area.* In-progress or half-baked examples that aren't ready to land in `starter/` or `advanced/` yet. Not a graveyard — completed examples move out of `archived/` into the appropriate Diátaxis-aligned dir.
-
-If you're building an example and aren't sure where it lands, start it in `archived/`. Decide on tutorial vs how-to-guide at promotion time.
 
 ## Per-Example Requirements
 

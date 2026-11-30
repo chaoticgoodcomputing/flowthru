@@ -11,7 +11,7 @@ This project:
 - Instruments itself: a background working-set sampler wraps each ingest variant and records peak memory to a Raw CSV, which a pure-Flowthru **Reporting** Flow reads back to render `memory_report.md` — the example proves its own thesis.
 - Frames the production shape: the constrained-host story where the eager path OOMs and the streaming path survives, and where the Parquet would arrive forward-only from S3.
 
-**This is not a template** — `dotnet new` does not scaffold it, and the harness in `Program.cs` is bespoke self-measurement rather than the standard CLI host. It is the runnable, teachable form of the downstream case that motivated the streaming milestone ([#111](https://github.com/chaoticgoodcomputing/flowthru/issues/111)). Assumes you've worked through [SpaceflightsEFCore](../../starter/SpaceflightsEFCore/) and [FlowthruCoverage](../FlowthruCoverage/).
+**This is not a template** — `dotnet new` does not scaffold it, and the harness in `Program.cs` is bespoke self-measurement rather than the standard CLI host. (`Program.ConfigureServices` is the hosted seam the example integration tests run: it stages the dataset and measurements, then hosts the StreamingIngest and Reporting Flows.) It is the runnable, teachable form of the downstream case that motivated the streaming milestone ([#111](https://github.com/chaoticgoodcomputing/flowthru/issues/111)). Assumes you've worked through [SpaceflightsEFCore](../../starter/SpaceflightsEFCore/) and [FlowthruCoverage](../FlowthruCoverage/).
 
 ## Getting Started
 

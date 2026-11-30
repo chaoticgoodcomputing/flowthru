@@ -17,15 +17,16 @@ namespace Flowthru.Validation.PreFlight.Python;
 /// </summary>
 /// <remarks>
 /// <para>
-/// One subprocess invocation total: <c>python -m pip list
-/// --format=json</c> against the configured venv. The result is
+/// One subprocess invocation total: the configured venv's
+/// interpreter lists its installed distributions via
+/// <c>importlib.metadata</c> (no <c>pip</c> needed). The result is
 /// folded against every package-level requirement in one pass; the
 /// hook accumulates failures rather than short-circuiting so the user
 /// sees every missing or wrong-version dep at once.
 /// </para>
 /// <para>
-/// When the probe cannot run (venv missing / broken interpreter / pip
-/// not present), the hook reports a single
+/// When the probe cannot run (venv missing / broken interpreter /
+/// subprocess failure), the hook reports a single
 /// <see cref="PythonPreFlightError.ServiceInspectionFailed"/>
 /// describing the gap rather than emitting per-requirement failures
 /// — the underlying environment is broken in a way that precedes any
@@ -70,7 +71,8 @@ public sealed class PythonRequirementsValidationHook : IFlowValidationHook
   /// <inheritdoc/>
   public FlowIO<Validated<PreFlightError, FlowUnit>> Validate(BuiltFlow flow)
   {
-    if (flow is null) throw new ArgumentNullException(nameof(flow));
+    if (flow is null)
+      throw new ArgumentNullException(nameof(flow));
 
     return FlowIO.LiftAsync<Validated<PreFlightError, FlowUnit>>(
       ct => Task.Run(() => ValidateCore(), ct),
@@ -103,11 +105,13 @@ public sealed class PythonRequirementsValidationHook : IFlowValidationHook
       // resolves by fixing the venv, not by chasing 13 separate
       // missing-package diagnostics.
       return Validated<PreFlightError, FlowUnit>.Fail(
-        new PreFlightError.External(new PythonPreFlightError.ServiceInspectionFailed(
-          ServiceClassPath: "(venv)",
-          Detail: "Could not probe installed packages via `python -m pip list --format=json`. "
-            + "Check that the configured venv path is valid and `pip` is installed."
-        ))
+        new PreFlightError.External(
+          new PythonPreFlightError.ServiceInspectionFailed(
+            ServiceClassPath: "(venv)",
+            Detail: "Could not probe installed packages via the venv interpreter (`importlib.metadata`). "
+              + "Check that the configured venv path is valid and its Python interpreter runs."
+          )
+        )
       );
     }
 
@@ -118,17 +122,22 @@ public sealed class PythonRequirementsValidationHook : IFlowValidationHook
 
       if (!installed.TryGetValue(req.Package, out var installedRaw))
       {
-        failures.Add(new PreFlightError.External(new PythonPreFlightError.MissingRequirement(
-          Package: req.Package,
-          RequiredConstraint: req.Constraint.ToString(),
-          Declarers: declarers
-        )));
+        failures.Add(
+          new PreFlightError.External(
+            new PythonPreFlightError.MissingRequirement(
+              Package: req.Package,
+              RequiredConstraint: req.Constraint.ToString(),
+              Declarers: declarers
+            )
+          )
+        );
         continue;
       }
 
       // Empty constraint always satisfies — the declarer asked for
       // "any version", and we found a version, so we're done.
-      if (req.Constraint.Clauses.Length == 0) continue;
+      if (req.Constraint.Clauses.Length == 0)
+        continue;
 
       if (!PythonVersion.TryParse(installedRaw, out var installedVersion))
       {
@@ -143,14 +152,16 @@ public sealed class PythonRequirementsValidationHook : IFlowValidationHook
 
       if (!req.Constraint.Satisfies(installedVersion))
       {
-        failures.Add(new PreFlightError.External(
-          new PythonPreFlightError.VersionConstraintNotSatisfied(
-            Package: req.Package,
-            InstalledVersion: installedRaw,
-            RequiredConstraint: req.Constraint.ToString(),
-            Declarers: declarers
+        failures.Add(
+          new PreFlightError.External(
+            new PythonPreFlightError.VersionConstraintNotSatisfied(
+              Package: req.Package,
+              InstalledVersion: installedRaw,
+              RequiredConstraint: req.Constraint.ToString(),
+              Declarers: declarers
+            )
           )
-        ));
+        );
       }
     }
 
