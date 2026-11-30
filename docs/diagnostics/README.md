@@ -129,6 +129,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT3009 | Pre-flight: item check failed | [FT3009](./FT3009.md) |
 | FT3010 | Pre-flight: item constraint unsatisfied | [FT3010](./FT3010.md) |
 | FT3011 | Pre-flight: item binding failed | [FT3011](./FT3011.md) |
+| FT3012 | Pre-flight: unknown environment | [FT3012](./FT3012.md) |
 | FT4001 | Runtime: external failure | no page yet |
 | FT4002 | Runtime: step failed | no page yet |
 | FT4003 | Runtime: cancelled | no page yet |
