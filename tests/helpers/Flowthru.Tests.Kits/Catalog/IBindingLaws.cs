@@ -104,6 +104,33 @@ public abstract class IBindingLaws<T>
     Assert.That(revalued.Values, Is.EquivalentTo(binding.Values));
   }
 
+  // ── Resource-check law ────────────────────────────────────────────────
+
+  /// <summary>
+  /// Every resource check the description contributes is on a service it
+  /// lists in <see cref="IBinding{T}.ServiceDependencies"/> (ADR 0012).
+  /// Resource checks are matched to the items they affect by those services,
+  /// so a check on an unlisted service could never reach its items.
+  /// <c>Declare(…)</c> also throws at run time as a backstop.
+  /// </summary>
+  [Test]
+  public void ResourceChecksNameDeclaredServicesLaw()
+  {
+    var binding = CreateBinding();
+    var declared = binding.ServiceDependencies;
+
+    var undeclared = binding
+      .ResourceChecks.Where(c => !declared.Contains(c.Resource))
+      .Select(c => $"\"{c.Label}\" on {c.Resource.DisplayName}")
+      .ToList();
+
+    Assert.That(
+      undeclared,
+      Is.Empty,
+      "Every resource check must be on a service listed in ServiceDependencies."
+    );
+  }
+
   // ── No-I/O law ────────────────────────────────────────────────────────
 
   /// <summary>

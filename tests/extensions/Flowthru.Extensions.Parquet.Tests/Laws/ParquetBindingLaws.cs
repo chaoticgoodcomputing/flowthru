@@ -1,0 +1,34 @@
+using Flowthru.Data.Catalog;
+using Flowthru.Data.Storage.Parquet;
+using Flowthru.Extensions.Parquet.Tests.Fixtures;
+using Flowthru.Tests.Kits.Catalog;
+
+namespace Flowthru.Extensions.Parquet.Tests.Laws;
+
+/// <summary>
+/// Runs <see cref="IBindingLaws{T}"/> against <see cref="ParquetBinding{TRow}"/>.
+/// The description starts with options set, so every option key is in its
+/// values and the round trip covers parsing changed ones back.
+/// </summary>
+[TestFixture]
+public class ParquetBindingLaws : IBindingLaws<IEnumerable<FlatRow>>
+{
+  protected override IBinding<IEnumerable<FlatRow>> CreateBinding() =>
+    Item.Of<IEnumerable<FlatRow>>("Rows")
+      .Bind(b =>
+        b.Parquet()
+          .AtPath(Path.Combine(Scratch, "missing", "rows.parquet"))
+          .WithOptions(new ParquetItemOptions<FlatRow>())
+      )
+      .Binding!;
+
+  protected override IReadOnlyDictionary<string, string> ChangedValues() =>
+    new Dictionary<string, string>
+    {
+      [BindingKeys.Path] = Path.Combine(Scratch, "elsewhere", "rows.parquet"),
+      ["RowGroupSize"] = "500",
+      ["CompressionMethod"] = "Zstd",
+      ["UseDictionaryEncoding"] = "false",
+      ["DictionaryEncodingThreshold"] = "0.25",
+    };
+}
