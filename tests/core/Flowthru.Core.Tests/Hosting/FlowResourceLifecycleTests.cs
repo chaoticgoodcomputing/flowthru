@@ -1,4 +1,3 @@
-using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
@@ -9,27 +8,27 @@ namespace Flowthru.Core.Tests.Hosting;
 
 /// <summary>
 /// Integration tests verifying that <see cref="FlowthruService"/>
-/// acquires every registered catalog's <see cref="IFlowResource"/>
-/// before pre-flight, runs the flow, and releases LIFO afterwards —
-/// the bracket invariant from §2.6 / Phase 1.
+/// acquires every registered <see cref="IFlowResourceProvider"/>'s
+/// <see cref="IFlowResource"/> before pre-flight, runs the flow, and
+/// releases LIFO afterwards — the bracket invariant from §2.6 / Phase 1.
+/// Resource setup is the host's job (ADR 0011), so catalogs declare none.
 /// </summary>
 [TestFixture]
-public class CatalogResourceLifecycleTests
+public class FlowResourceLifecycleTests
 {
   [Test]
-  public async Task RegisteredCatalogsWithResources_AcquireBeforeRun_ReleaseLifoAfter()
+  public async Task RegisteredProviders_AcquireBeforeRun_ReleaseLifoAfter()
   {
     var sequence = new List<string>();
 
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
     {
-      b.RegisterCatalog(_ => new CatalogA(sequence));
-      b.RegisterCatalog(_ => new CatalogB(sequence));
-      b.RegisterFlow("noop", () =>
-        FlowBuilder.CreateFlow("noop", p =>
-          p.AddStep("step", () => sequence.Add("step"))
-        )
+      b.Services.AddSingleton<IFlowResourceProvider>(new TracedProvider("catalogA", sequence));
+      b.Services.AddSingleton<IFlowResourceProvider>(new TracedProvider("catalogB", sequence));
+      b.RegisterFlow(
+        "noop",
+        () => FlowBuilder.CreateFlow("noop", p => p.AddStep("step", () => sequence.Add("step")))
       );
     });
 
@@ -40,14 +39,20 @@ public class CatalogResourceLifecycleTests
     Assert.That(result.IsSuccess, Is.True);
 
     // Acquire order = registration order; release order = reverse (LIFO).
-    Assert.That(sequence, Is.EqualTo(new[]
-    {
-      "acquire(catalogA)",
-      "acquire(catalogB)",
-      "step",
-      "release(catalogB)",
-      "release(catalogA)",
-    }), "Catalog resources should acquire in registration order, release LIFO.");
+    Assert.That(
+      sequence,
+      Is.EqualTo(
+        new[]
+        {
+          "acquire(catalogA)",
+          "acquire(catalogB)",
+          "step",
+          "release(catalogB)",
+          "release(catalogA)",
+        }
+      ),
+      "Resources should acquire in registration order, release LIFO."
+    );
   }
 
   [Test]
@@ -57,15 +62,22 @@ public class CatalogResourceLifecycleTests
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
     {
-      b.RegisterCatalog(_ => new CatalogA(sequence));
-      b.RegisterFlow("boom", () =>
-        FlowBuilder.CreateFlow("boom", p =>
-          p.AddStep("explode", () =>
-          {
-            sequence.Add("step");
-            throw new InvalidOperationException("kaboom");
-          })
-        )
+      b.Services.AddSingleton<IFlowResourceProvider>(new TracedProvider("catalogA", sequence));
+      b.RegisterFlow(
+        "boom",
+        () =>
+          FlowBuilder.CreateFlow(
+            "boom",
+            p =>
+              p.AddStep(
+                "explode",
+                () =>
+                {
+                  sequence.Add("step");
+                  throw new InvalidOperationException("kaboom");
+                }
+              )
+          )
       );
     });
 
@@ -74,7 +86,9 @@ public class CatalogResourceLifecycleTests
 
     var result = await flowthru.RunAsync();
     Assert.That(result.HasFailures, Is.True);
-    Assert.That(sequence.Last(), Is.EqualTo("release(catalogA)"),
+    Assert.That(
+      sequence.Last(),
+      Is.EqualTo("release(catalogA)"),
       "Resource must release even when the flow fails — bracket invariant per §2.6."
     );
   }
@@ -90,11 +104,14 @@ public class CatalogResourceLifecycleTests
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
     {
-      b.RegisterCatalog(_ => new ErrorObservingCatalog(captured));
-      b.RegisterFlow("boom", () =>
-        FlowBuilder.CreateFlow("boom", p =>
-          p.AddStep("explode", () => throw new InvalidOperationException("body kaboom"))
-        )
+      b.Services.AddSingleton<IFlowResourceProvider>(new ErrorObservingProvider(captured));
+      b.RegisterFlow(
+        "boom",
+        () =>
+          FlowBuilder.CreateFlow(
+            "boom",
+            p => p.AddStep("explode", () => throw new InvalidOperationException("body kaboom"))
+          )
       );
     });
 
@@ -105,7 +122,9 @@ public class CatalogResourceLifecycleTests
     Assert.That(result.HasFailures, Is.True);
 
     Assert.That(captured, Has.Count.EqualTo(1));
-    Assert.That(captured[0], Is.Not.Null,
+    Assert.That(
+      captured[0],
+      Is.Not.Null,
       "Release closure must receive the body's RuntimeError, not null, when the flow failed."
     );
     Assert.That(captured[0], Is.InstanceOf<RuntimeError.StepFailed>());
@@ -121,22 +140,24 @@ public class CatalogResourceLifecycleTests
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
     {
-      b.RegisterCatalog(_ => new FailingReleaseCatalog());
-      b.RegisterFlow("ok", () =>
-        FlowBuilder.CreateFlow("ok", p => p.AddStep("noop", () => { }))
-      );
+      b.Services.AddSingleton<IFlowResourceProvider>(new FailingReleaseProvider());
+      b.RegisterFlow("ok", () => FlowBuilder.CreateFlow("ok", p => p.AddStep("noop", () => { })));
     });
 
     await using var sp = services.BuildServiceProvider();
     var flowthru = sp.GetRequiredService<IFlowthruService>();
 
     var result = await flowthru.RunAsync();
-    Assert.That(result.HasFailures, Is.True,
+    Assert.That(
+      result.HasFailures,
+      Is.True,
       "Release failure on body-success path should be visible in the FlowResult."
     );
     var failure = result.StepResults.OfType<StepResult.Failed>().FirstOrDefault();
     Assert.That(failure, Is.Not.Null);
-    Assert.That(failure!.StepLabel, Does.StartWith("resource.release"),
+    Assert.That(
+      failure!.StepLabel,
+      Does.StartWith("resource.release"),
       "Release failure should be labelled distinctly so consumers can see it came from cleanup."
     );
     Assert.That(failure.Error.Message, Does.Contain("release-kaboom"));
@@ -152,11 +173,14 @@ public class CatalogResourceLifecycleTests
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
     {
-      b.RegisterCatalog(_ => new FailingReleaseCatalog());
-      b.RegisterFlow("boom", () =>
-        FlowBuilder.CreateFlow("boom", p =>
-          p.AddStep("explode", () => throw new InvalidOperationException("body kaboom"))
-        )
+      b.Services.AddSingleton<IFlowResourceProvider>(new FailingReleaseProvider());
+      b.RegisterFlow(
+        "boom",
+        () =>
+          FlowBuilder.CreateFlow(
+            "boom",
+            p => p.AddStep("explode", () => throw new InvalidOperationException("body kaboom"))
+          )
       );
     });
 
@@ -180,18 +204,18 @@ public class CatalogResourceLifecycleTests
   }
 
   [Test]
-  public async Task CatalogWithoutResource_NoAcquireOrReleaseEvents()
+  public async Task ProviderWithoutResource_NoAcquireOrReleaseEvents()
   {
-    // CatalogAbstract.Resource defaults to null — most catalogs hold
-    // no managed resources (in-memory items, JSON files, etc.).
-    // Verify the runtime doesn't try to acquire anything in that case.
+    // A provider may have nothing to bracket for this run (FlowResource
+    // returns null). Verify the runtime doesn't try to acquire anything.
     var sequence = new List<string>();
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
     {
-      b.RegisterCatalog(_ => new ResourcelessCatalog());
-      b.RegisterFlow("plain", () =>
-        FlowBuilder.CreateFlow("plain", p => p.AddStep("step", () => sequence.Add("step")))
+      b.Services.AddSingleton<IFlowResourceProvider>(new ResourcelessProvider());
+      b.RegisterFlow(
+        "plain",
+        () => FlowBuilder.CreateFlow("plain", p => p.AddStep("step", () => sequence.Add("step")))
       );
     });
 
@@ -200,85 +224,75 @@ public class CatalogResourceLifecycleTests
     var result = await flowthru.RunAsync();
 
     Assert.That(result.IsSuccess, Is.True);
-    Assert.That(sequence, Is.EqualTo(new[] { "step" }),
-      "Catalogs returning Resource = null contribute no acquire/release events.");
-  }
-
-  /// <summary>
-  /// A catalog whose <see cref="Resource"/> records acquire/release
-  /// events into the supplied trace list. Subclassed so each
-  /// catalog gets its own DI-singleton slot (DI keys by type).
-  /// </summary>
-  private abstract class TracedCatalog : CatalogAbstract
-  {
-    private readonly string _name;
-    private readonly List<string> _trace;
-
-    protected TracedCatalog(string name, List<string> trace)
-    {
-      _name = name;
-      _trace = trace;
-    }
-
-    public override IFlowResource? Resource => FlowResource.Make<string>(
-      acquire: FlowIO.Lift(() => { _trace.Add($"acquire({_name})"); return _name; }),
-      release: (scope, _) => FlowIO.Lift(() =>
-      {
-        _trace.Add($"release({scope})");
-        return FlowUnit.Default;
-      })
-    );
-  }
-
-  private sealed class ResourcelessCatalog : CatalogAbstract { }
-
-  private sealed class CatalogA : TracedCatalog
-  {
-    public CatalogA(List<string> trace) : base("catalogA", trace) { }
-  }
-
-  private sealed class CatalogB : TracedCatalog
-  {
-    public CatalogB(List<string> trace) : base("catalogB", trace) { }
-  }
-
-  /// <summary>
-  /// A catalog whose release closure captures the
-  /// <c>bodyError</c> argument it receives — used to verify the
-  /// runtime forwards the actual body error to release.
-  /// </summary>
-  private sealed class ErrorObservingCatalog : CatalogAbstract
-  {
-    private readonly List<RuntimeError?> _capturedBodyErrors;
-
-    public ErrorObservingCatalog(List<RuntimeError?> capturedBodyErrors)
-    {
-      _capturedBodyErrors = capturedBodyErrors;
-    }
-
-    public override IFlowResource? Resource => FlowResource.Make<int>(
-      acquire: FlowIO.Pure(0),
-      release: (_, error) => FlowIO.Lift(() =>
-      {
-        _capturedBodyErrors.Add(error);
-        return FlowUnit.Default;
-      })
+    Assert.That(
+      sequence,
+      Is.EqualTo(new[] { "step" }),
+      "Providers returning FlowResource = null contribute no acquire/release events."
     );
   }
 
   /// <summary>
-  /// A catalog whose release effect always fails with a typed
+  /// A provider whose resource records acquire/release events into the
+  /// supplied trace list.
+  /// </summary>
+  private sealed class TracedProvider(string name, List<string> trace) : IFlowResourceProvider
+  {
+    public IFlowResource? FlowResource =>
+      Flowthru.Prelude.FlowResource.Make<string>(
+        acquire: FlowIO.Lift(() =>
+        {
+          trace.Add($"acquire({name})");
+          return name;
+        }),
+        release: (scope, _) =>
+          FlowIO.Lift(() =>
+          {
+            trace.Add($"release({scope})");
+            return FlowUnit.Default;
+          })
+      );
+  }
+
+  private sealed class ResourcelessProvider : IFlowResourceProvider
+  {
+    public IFlowResource? FlowResource => null;
+  }
+
+  /// <summary>
+  /// A provider whose release closure captures the <c>bodyError</c>
+  /// argument it receives — used to verify the runtime forwards the
+  /// actual body error to release.
+  /// </summary>
+  private sealed class ErrorObservingProvider(List<RuntimeError?> capturedBodyErrors)
+    : IFlowResourceProvider
+  {
+    public IFlowResource? FlowResource =>
+      Flowthru.Prelude.FlowResource.Make<int>(
+        acquire: FlowIO.Pure(0),
+        release: (_, error) =>
+          FlowIO.Lift(() =>
+          {
+            capturedBodyErrors.Add(error);
+            return FlowUnit.Default;
+          })
+      );
+  }
+
+  /// <summary>
+  /// A provider whose release effect always fails with a typed
   /// <see cref="RuntimeError.External"/> wrapping a known sentinel —
   /// used to verify release-error surfacing on body success and
   /// suppression on body failure.
   /// </summary>
-  private sealed class FailingReleaseCatalog : CatalogAbstract
+  private sealed class FailingReleaseProvider : IFlowResourceProvider
   {
-    public override IFlowResource? Resource => FlowResource.Make<int>(
-      acquire: FlowIO.Pure(0),
-      release: (_, _) => FlowIO<FlowUnit>.Fail(
-        new RuntimeError.External("release", new Exception("release-kaboom"))
-      )
-    );
+    public IFlowResource? FlowResource =>
+      Flowthru.Prelude.FlowResource.Make<int>(
+        acquire: FlowIO.Pure(0),
+        release: (_, _) =>
+          FlowIO<FlowUnit>.Fail(
+            new RuntimeError.External("release", new Exception("release-kaboom"))
+          )
+      );
   }
 }

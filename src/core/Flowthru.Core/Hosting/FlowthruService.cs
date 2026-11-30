@@ -251,7 +251,8 @@ public sealed class FlowthruService : IFlowthruService
     }
     var runStopwatch = Stopwatch.StartNew();
 
-    // Acquire FlowResources declared on registered catalogs.
+    // Acquire FlowResources declared by IFlowResourceProvider services
+    // (resource setup is the host's job, ADR 0011: catalogs declare none).
     // Per §2.6 / FlowResource.Use's bracket spec, this runs BEFORE
     // pre-flight (so probes can exercise live handles) and releases
     // AFTER post-run metadata, LIFO. The release closure is fed:
@@ -275,34 +276,6 @@ public sealed class FlowthruService : IFlowthruService
       options.DryRun != DryRunOption.On
       || options.ValidationDepth >= ValidationDepth.Shallow;
     var acquired = new List<(IFlowResource Resource, object? Scope)>();
-    var catalogTypesToAcquire = acquireResources
-      ? _registry.CatalogTypes
-      : Enumerable.Empty<Type>();
-    foreach (var catalogType in catalogTypesToAcquire)
-    {
-      if (_services.GetService(catalogType) is CatalogAbstract catalog
-          && catalog.Resource is { } resource)
-      {
-        var acquireResult = await resource.AcquireUntyped().Run(cancellationToken).ConfigureAwait(false);
-        if (acquireResult is EffResult<object?>.Failure acquireFailure)
-        {
-          // Acquire failed — release already-acquired LIFO, feeding
-          // the acquire error as bodyError so any release closures
-          // see the failure context.
-          await ReleaseLifoAsync(acquired, acquireFailure.Error, cancellationToken).ConfigureAwait(false);
-          runActivity?.SetStatus(ActivityStatusCode.Error, acquireFailure.Error.Message);
-          return new FlowResult(new[]
-          {
-            (StepResult)new StepResult.Failed("resource.acquire", acquireFailure.Error, TimeSpan.Zero),
-          });
-        }
-        acquired.Add((resource, ((EffResult<object?>.Success)acquireResult).Value));
-      }
-    }
-
-    // Acquire FlowResources declared by IFlowResourceProvider services.
-    // Same bracket contract — and same acquisition gate — as catalog
-    // resources above.
     var resourceProvidersToAcquire = acquireResources
       ? _services.GetServices<IFlowResourceProvider>()
       : Enumerable.Empty<IFlowResourceProvider>();
