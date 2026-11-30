@@ -29,9 +29,10 @@ namespace Flowthru.Cli;
 ///   <item><c>--list</c> — print every registered flow label and exit.</item>
 ///   <item><c>--help</c>, <c>-h</c> — print usage and exit.</item>
 ///   <item><c>--env &lt;name&gt;</c> (or <c>--env=&lt;name&gt;</c>) — the environment
-///     a multi-environment catalog binds its items in. The host reads it with
-///     <c>FlowthruEnvironment.Resolve(args)</c>; the parser records it in
-///     <see cref="CliArguments.Environment"/>.</item>
+///     a multi-environment catalog binds its items in, parsed by
+///     <c>FlowthruEnvironment.FromArgs</c> and recorded in
+///     <see cref="CliArguments.Environment"/>. <see cref="FlowthruCli"/> resolves
+///     it (with the environment variables) and passes the name to the host.</item>
 ///   <item><c>check [--item &lt;labels&gt;] [--force]</c> — evaluate the <c>OnDemand</c>
 ///     checks against stored data (ADR 0014); <c>--item</c> and <c>--force</c> are
 ///     accepted only after <c>check</c>.</item>
@@ -126,7 +127,9 @@ public static class ArgumentParser
     var bypassCacheReads = false;
     var listFlows = false;
     var showHelp = false;
-    string? environment = null;
+    // FlowthruEnvironment owns the --env rules (both spellings, last wins,
+    // a value is required); the loop below only skips its tokens.
+    var environment = FlowthruEnvironment.FromArgs(args);
     var listCatalog = args.Count >= 2 && args[0] == "catalog" && args[1] == "list";
     var runChecks = args.Count >= 1 && args[0] == "check";
     var checkItems = new List<string>();
@@ -204,15 +207,10 @@ public static class ArgumentParser
         case "-h":
           showHelp = true;
           break;
-        case "--env":
-          if (i + 1 >= args.Count || string.IsNullOrWhiteSpace(args[i + 1]))
-            throw new ArgumentException("--env requires a value (the environment name).");
-          environment = args[++i];
+        case FlowthruEnvironment.Flag:
+          i++;
           break;
-        case var arg when arg.StartsWith("--env=", StringComparison.Ordinal):
-          environment = arg["--env=".Length..];
-          if (string.IsNullOrWhiteSpace(environment))
-            throw new ArgumentException("--env requires a value (the environment name).");
+        case var arg when arg.StartsWith(FlowthruEnvironment.Flag + "=", StringComparison.Ordinal):
           break;
         default:
           throw new ArgumentException($"Unknown argument '{args[i]}'.");
