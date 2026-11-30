@@ -33,10 +33,10 @@ public partial record HttpBackedSingletonRow
 /// <summary>
 /// Phase 1 of the smart-caching-and-slicing RFC. Verifies that with
 /// <c>UseHttp()</c> registered, a catalog declaring
-/// <c>Item.Of&lt;T&gt;("x").Json().AtPath("https://…").Build()</c>
+/// <c>Item.Of&lt;T&gt;("x").Bind(b =&gt; b.Json().AtPath("https://…"))</c>
 /// loads end-to-end through the resolver-dispatched
-/// <see cref="HttpStorageMedium"/> — no per-item <c>.WithResolver(...)</c>
-/// required.
+/// <see cref="HttpStorageMedium"/>: the host attaches the resolver, so the
+/// item names none.
 /// </summary>
 [TestFixture]
 [Category("Http")]

@@ -21,7 +21,7 @@ public partial record S3Order
 /// <summary>
 /// The headline acceptance test: a Catalog Item declared at an <c>s3://</c> path
 /// round-trips a Flow Item end-to-end through the resolver-dispatched
-/// <see cref="S3StorageMedium"/> — no per-item <c>.WithResolver(...)</c> required.
+/// <see cref="S3StorageMedium"/>: the host attaches the resolver, so the item names none.
 /// Runs offline over the shipped local stub, so it exercises the full
 /// write→read path (and the s3:// path mapping) with no Docker or AWS account.
 /// </summary>
