@@ -107,10 +107,10 @@ public sealed class ClosedSumExhaustivenessAnalyzer : DiagnosticAnalyzer
 /// <see cref="ExhaustiveClosedSumSuppressor"/>, so the analyzer and the
 /// suppressor can never disagree about whether a switch is complete.
 /// </summary>
-internal static class ClosedSum
+public static class ClosedSum
 {
   /// <summary>The closed sum a switch governs and the cases it leaves unhandled.</summary>
-  internal sealed record Coverage(INamedTypeSymbol Sum, IReadOnlyList<INamedTypeSymbol> Missing);
+  public sealed record Coverage(INamedTypeSymbol Sum, IReadOnlyList<INamedTypeSymbol> Missing);
 
   /// <summary>
   /// Returns the coverage of <paramref name="switchOperation"/> when its
