@@ -113,6 +113,10 @@ For this to resolve, the host registers the configuration with `b.UseConfigurati
 
 Projects written before bindings declared items with `CreateItem(…)` and a format chain ending in `.Build()`. Those forms no longer exist: every catalog item is `Declare(Item.Of<T>("label")…Bind(…))`, and `.Constrain(…)` sits on that chain, not on the built item. Older projects also got every structural check automatically; built-ins are now declared per item (see above), so add `.CheckExists().CheckConformsToSchema()` to inputs when migrating. `ItemFactory.<Container>.<Format><T>(…)` still builds a standalone item outside any catalog (tests, one-off harnesses); don't use it for catalog items.
 
+## Outside a host
+
+A catalog constructed directly (`new ShardCatalog(…)`, not resolved from DI) gets no data root, services or configuration from a host. Give it them with `.WithBindingContext(new BindingContext(dataRoot: dataPath, services: provider, configuration: config))` before reading any item; relative `AtPath(…)` values then resolve against the data root and `b.Using<TService>()` bindings resolve their service. A standalone item declared with the anchor surface binds with `ItemFactory.Bind(Item.Of<T>("label").CheckExists().Bind(…), context)`. An item from `ItemFactory.<Container>.<Format><T>(…)` or `new Item<T>(…)` declares no built-ins; add them with `.WithChecks(c => c.CheckExists().CheckConformsToSchema())`.
+
 ## Environments
 
 A catalog that runs against different stores per environment derives from `CatalogAbstract<TEnv>`, where `TEnv` is a closed set of cases (`public abstract record Deployment : IClosedEnvironment` with a private constructor and nested `sealed record Development : Deployment`, …). Items that differ use the two-argument `Bind`, switching over the environment; items that don't differ keep the one-argument form:
