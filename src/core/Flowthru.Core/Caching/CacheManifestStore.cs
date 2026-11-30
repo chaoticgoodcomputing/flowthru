@@ -292,7 +292,7 @@ public static class CacheManifestStore
     return result switch
     {
       EffResult<string>.Success ok => ok.Value,
-      _ => null,
+      EffResult<string>.Failure => null,
     };
   }
 }

@@ -165,7 +165,7 @@ public static class PreFlightPipeline
             {
               ServiceDependency.CSharp cs => cs.ServiceType,
               ServiceDependency.CacheNeutral cn => cn.ServiceType,
-              _ => null,
+              ServiceDependency.External => null,
             };
             if (serviceType is null)
               continue;
