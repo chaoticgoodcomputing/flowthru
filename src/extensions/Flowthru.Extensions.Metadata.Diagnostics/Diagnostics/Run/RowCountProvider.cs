@@ -21,6 +21,11 @@ namespace Flowthru.Diagnostics.Run;
 /// <see cref="RowCountOptions.ForceCountAll"/> to <c>true</c> only
 /// after measuring the cost.
 /// </para>
+/// <para>
+/// After a failed pre-flight
+/// (<see cref="Flowthru.Flow.FlowResult.PreFlightFailed"/>) no step ran, so
+/// it counts nothing and says it didn't run.
+/// </para>
 /// </remarks>
 public sealed class RowCountProvider : IPostRunMetadataProvider
 {
@@ -41,6 +46,14 @@ public sealed class RowCountProvider : IPostRunMetadataProvider
     FlowIO.LiftAsync(async cancellationToken =>
     {
       if (!_options.Enabled || _logger is null) return FlowUnit.Default;
+      if (ctx.Result.PreFlightFailed)
+      {
+        // No step ran: there is nothing new to count, and counting would
+        // probe stores pre-flight may just have found unreachable.
+        _logger.LogInformation(
+          "Diagnostics.RowCounts — not run: pre-flight failed, so no step ran.");
+        return FlowUnit.Default;
+      }
 
       var rows = new List<(string StepLabel, string ItemLabel, string Direction, string Count)>();
       foreach (var step in ctx.Static.MergedFlow.Steps)

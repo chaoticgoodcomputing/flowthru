@@ -126,6 +126,53 @@ public class OutputExistenceProviderTests
       "Inactive steps' outputs should not be probed — they didn't run.");
   }
 
+  [Test]
+  public async Task Emit_AfterAFailedPreFlight_SaysNotRun_InsteadOfReportingMissingOutputs()
+  {
+    var logger = new RecordingLogger();
+    var provider = new OutputExistenceProvider(
+      new OutputExistenceOptions { ReportMissingOnly = false }, logger);
+
+    // Never saved: no step ran, so it is absent, but that is not news.
+    var output = ItemFactory.Singleton.Memory<int>("never-written");
+    var flow = FlowBuilder.CreateFlow("flow", b =>
+    {
+      b.AddStep<int>("seed", () => 7, output);
+    });
+
+    await provider.Emit(PreFlightFailedContext(flow)).Run();
+
+    Assert.That(logger.Entries, Has.None.Matches<(LogLevel Level, string Message)>(
+      e => e.Level == LogLevel.Warning));
+    Assert.That(logger.Messages, Has.None.Contains("never-written"));
+    Assert.That(logger.Messages, Has.Some.Contains("not run"));
+  }
+
+  private static FlowRunMetadataContext PreFlightFailedContext(BuiltFlow flow) =>
+    new()
+    {
+      Static = new FlowMetadataContext
+      {
+        MergedFlow = flow,
+        EffectiveFlow = flow,
+        ActiveStepLabels = flow.Steps.Select(s => s.Label).ToHashSet(StringComparer.Ordinal),
+        RequestedFlowLabel = null,
+      },
+      Result = new FlowResult(new[]
+      {
+        (StepResult)new StepResult.Failed(
+          "preflight:input:raw",
+          new Flowthru.Validation.Runtime.RuntimeError.PreFlightFailed(
+            new Flowthru.Validation.PreFlight.PreFlightError.MissingInput("raw", "absent")
+          ),
+          TimeSpan.Zero
+        ),
+      })
+      {
+        PreFlightFailed = true,
+      },
+    };
+
   // ── Helpers ─────────────────────────────────────────────────────────
 
   private static FlowRunMetadataContext Build(BuiltFlow flow, StepResult[] results)

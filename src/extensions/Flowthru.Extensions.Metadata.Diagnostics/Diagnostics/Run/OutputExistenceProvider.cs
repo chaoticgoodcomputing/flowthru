@@ -14,7 +14,10 @@ namespace Flowthru.Diagnostics.Run;
 /// <remarks>
 /// <c>Exists()</c> is typically a cheap probe (HEAD request,
 /// file-stat, <c>SELECT 1</c>) — far cheaper than a row count. The
-/// provider issues one such call per output of every active step.
+/// provider issues one such call per output of every active step. It
+/// probes nothing after a failed pre-flight
+/// (<see cref="Flowthru.Flow.FlowResult.PreFlightFailed"/>): no step ran,
+/// so it says it didn't run instead.
 /// </remarks>
 public sealed class OutputExistenceProvider : IPostRunMetadataProvider
 {
@@ -38,6 +41,14 @@ public sealed class OutputExistenceProvider : IPostRunMetadataProvider
     FlowIO.LiftAsync(async cancellationToken =>
     {
       if (!_options.Enabled || _logger is null) return FlowUnit.Default;
+      if (ctx.Result.PreFlightFailed)
+      {
+        // No step ran, so every output being absent is expected, and
+        // probing the stores would only add noise to the pre-flight errors.
+        _logger.LogInformation(
+          "Diagnostics.OutputExistence — not run: pre-flight failed, so no step wrote an output.");
+        return FlowUnit.Default;
+      }
 
       var checks = new List<(string StepLabel, string ItemLabel, bool Exists)>();
       foreach (var step in ctx.Static.MergedFlow.Steps)
