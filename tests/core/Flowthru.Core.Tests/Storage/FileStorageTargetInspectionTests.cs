@@ -76,8 +76,47 @@ public class FileStorageTargetInspectionTests
 
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;
-    Assert.That(validationResult.IsValid, Is.True,
-      $"Expected valid, got: {FormatErrors(validationResult)}");
+    Assert.That(
+      validationResult.IsValid,
+      Is.True,
+      $"Expected valid, got: {FormatErrors(validationResult)}"
+    );
+  }
+
+  [Test]
+  public async Task LocalFileWriteProbe_ReadOnlyFileAtTheTarget_Fails()
+  {
+    if (Environment.UserName == "root")
+      Assert.Ignore("root writes through read-only file modes.");
+    var path = Path.Combine(_tempDir, "locked.json");
+    File.WriteAllText(path, "{}");
+    File.SetAttributes(path, FileAttributes.ReadOnly);
+    try
+    {
+      var result = await LocalFileWriteProbe.ProbeAsync(path, CancellationToken.None);
+
+      Assert.That(result.IsValid, Is.False);
+      Assert.That(
+        result.Errors.Single().ErrorType,
+        Is.EqualTo(ValidationErrorType.WriteAccessDenied)
+      );
+    }
+    finally
+    {
+      File.SetAttributes(path, FileAttributes.Normal);
+    }
+  }
+
+  [Test]
+  public async Task LocalFileWriteProbe_WritableFileAtTheTarget_PassesAndKeepsItsContent()
+  {
+    var path = Path.Combine(_tempDir, "existing.json");
+    File.WriteAllText(path, "{\"kept\":true}");
+
+    var result = await LocalFileWriteProbe.ProbeAsync(path, CancellationToken.None);
+
+    Assert.That(result.IsValid, Is.True, FormatErrors(result));
+    Assert.That(File.ReadAllText(path), Is.EqualTo("{\"kept\":true}"));
   }
 
   [Test]
@@ -93,8 +132,11 @@ public class FileStorageTargetInspectionTests
 
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;
-    Assert.That(validationResult.IsValid, Is.True,
-      $"Expected valid, got: {FormatErrors(validationResult)}");
+    Assert.That(
+      validationResult.IsValid,
+      Is.True,
+      $"Expected valid, got: {FormatErrors(validationResult)}"
+    );
   }
 
   [Test]
@@ -106,8 +148,7 @@ public class FileStorageTargetInspectionTests
     await medium.ProbeWriteTarget().Run();
 
     var probeFiles = Directory.GetFiles(_tempDir, ".flowthru-probe-*");
-    Assert.That(probeFiles, Is.Empty,
-      "Probe file must be cleaned up after inspection.");
+    Assert.That(probeFiles, Is.Empty, "Probe file must be cleaned up after inspection.");
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -124,8 +165,11 @@ public class FileStorageTargetInspectionTests
 
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;
-    Assert.That(validationResult.IsValid, Is.True,
-      $"Expected valid, got: {FormatErrors(validationResult)}");
+    Assert.That(
+      validationResult.IsValid,
+      Is.True,
+      $"Expected valid, got: {FormatErrors(validationResult)}"
+    );
   }
 
   [Test]
@@ -138,8 +182,11 @@ public class FileStorageTargetInspectionTests
 
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;
-    Assert.That(validationResult.IsValid, Is.True,
-      $"Expected valid, got: {FormatErrors(validationResult)}");
+    Assert.That(
+      validationResult.IsValid,
+      Is.True,
+      $"Expected valid, got: {FormatErrors(validationResult)}"
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -156,8 +203,11 @@ public class FileStorageTargetInspectionTests
 
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;
-    Assert.That(validationResult.IsValid, Is.True,
-      $"Expected valid, got: {FormatErrors(validationResult)}");
+    Assert.That(
+      validationResult.IsValid,
+      Is.True,
+      $"Expected valid, got: {FormatErrors(validationResult)}"
+    );
   }
 
   [Test]
@@ -170,8 +220,11 @@ public class FileStorageTargetInspectionTests
 
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;
-    Assert.That(validationResult.IsValid, Is.True,
-      $"Expected valid, got: {FormatErrors(validationResult)}");
+    Assert.That(
+      validationResult.IsValid,
+      Is.True,
+      $"Expected valid, got: {FormatErrors(validationResult)}"
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -188,8 +241,11 @@ public class FileStorageTargetInspectionTests
 
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;
-    Assert.That(validationResult.IsValid, Is.True,
-      $"Expected valid, got: {FormatErrors(validationResult)}");
+    Assert.That(
+      validationResult.IsValid,
+      Is.True,
+      $"Expected valid, got: {FormatErrors(validationResult)}"
+    );
   }
 
   [Test]
@@ -202,8 +258,11 @@ public class FileStorageTargetInspectionTests
 
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;
-    Assert.That(validationResult.IsValid, Is.True,
-      $"Expected valid, got: {FormatErrors(validationResult)}");
+    Assert.That(
+      validationResult.IsValid,
+      Is.True,
+      $"Expected valid, got: {FormatErrors(validationResult)}"
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
