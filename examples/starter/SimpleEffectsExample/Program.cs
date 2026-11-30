@@ -53,11 +53,19 @@ public class Program
       .SetBasePath(basePath)
       .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
       .AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false)
+      .AddEnvironmentVariables()
       .Build();
     services.AddSingleton<IConfiguration>(configuration);
 
     // ── External service registration ─────────────────────────────────────
-    services.AddSingleton<IRemoteTimeService, TimeApiClient>();
+    // RemoteTime:Source picks the implementation: "TimeApi" (the default)
+    // calls timeapi.io; "SystemClock" reads the local clock, for offline runs.
+    // The Steps depend only on IRemoteTimeService, so they don't change.
+    var timeSource = configuration["RemoteTime:Source"];
+    if (string.Equals(timeSource, "SystemClock", StringComparison.OrdinalIgnoreCase))
+      services.AddSingleton<IRemoteTimeService, SystemClockTimeService>();
+    else
+      services.AddSingleton<IRemoteTimeService, TimeApiClient>();
 
     services.AddFlowthru(flowthru =>
       {
