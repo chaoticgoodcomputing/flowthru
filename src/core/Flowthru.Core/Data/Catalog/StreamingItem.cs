@@ -36,7 +36,14 @@ internal sealed class StreamingItem<TRow> : IReadOnlyItem<FlowSource<TRow>>, IHa
   public string? StorageKind => _origin.StorageKind;
   public IReadOnlyList<ServiceDependency> ServiceDependencies => _origin.ServiceDependencies;
 
-  public FlowIO<FlowSource<TRow>> Load() => FlowIO.Pure(_source.OpenStreamingSource());
+  /// <summary>
+  /// The stream, or a refusal when the origin is marked invalid (ADR 0013):
+  /// checked here as well as at the step, since a view wrapping this one can
+  /// carry its own label.
+  /// </summary>
+  public FlowIO<FlowSource<TRow>> Load() =>
+    Step.StepInputs.RefuseIfInvalid<FlowSource<TRow>>(_origin.Label)
+    ?? FlowIO.Pure(_source.OpenStreamingSource());
 
   public FlowIO<FlowUnit> Save(FlowSource<TRow> data) =>
     FlowIO.Fail<FlowUnit>(

@@ -37,6 +37,7 @@
 | FT3009  | Flowthru.Validation | Error    | Pre-flight: item check failed                                      |
 | FT3010  | Flowthru.Validation | Error    | Pre-flight: item constraint unsatisfied                            |
 | FT3011  | Flowthru.Validation | Error    | Pre-flight: item binding failed (missing service, malformed override) |
+| FT3012  | Flowthru.Validation | Error    | Pre-flight: selected environment matches no case                   |
 | FT4001  | Flowthru.Runtime    | Error    | Runtime: external failure                                          |
 | FT4002  | Flowthru.Runtime    | Error    | Runtime: step failed                                               |
 | FT4003  | Flowthru.Runtime    | Error    | Runtime: cancelled                                                 |

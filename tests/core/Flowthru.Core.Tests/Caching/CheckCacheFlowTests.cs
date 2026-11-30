@@ -322,6 +322,114 @@ public class CheckCacheFlowTests
     Assert.That(consumed, Is.EqualTo(2));
   }
 
+  // ── A passing flowthru check lifts the invalid mark ─────────────────────
+
+  private async Task<OnDemandReport> CheckAsync<TCatalog>(
+    Func<TCatalog> catalog,
+    Func<TCatalog, BuiltFlow> flow
+  )
+    where TCatalog : CatalogAbstract
+  {
+    var services = new ServiceCollection();
+    services.AddFlowthru(b =>
+    {
+      b.RegisterCatalog(_ => catalog());
+      b.RegisterFlow<TCatalog>("main", flow);
+      b.UseCacheStorage(_ =>
+        ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", _cachePath)
+      );
+    });
+    using var sp = services.BuildServiceProvider();
+    return await sp.GetRequiredService<IFlowthruService>().CheckAsync();
+  }
+
+  [Test]
+  public async Task AFlowthruCheck_ThatFindsTheFailedCheckPassing_LiftsTheInvalidMark()
+  {
+    var mid = new FingerprintedStore<IEnumerable<Company>>();
+    var consumed = 0;
+    InvalidCatalog Catalog() => new(PathOf("companies.json"), mid, PathOf("out.json"));
+    BuiltFlow Flow(InvalidCatalog c) =>
+      FlowBuilder.CreateFlow(
+        "main",
+        p =>
+          p.AddStep("produce", (IEnumerable<Company> r) => r, c.Companies, c.Mid, codeVersion: null)
+            .AddStep(
+              "consume",
+              (IEnumerable<Company> r) =>
+              {
+                consumed++;
+                return r;
+              },
+              c.Mid,
+              c.Out,
+              codeVersion: null
+            )
+      );
+    var onlyConsume = new FlowSliceStrategy.Only(new HashSet<string> { "consume" });
+
+    WriteJson(PathOf("companies.json"), [new Company("C1", -1m)]);
+    var bad = await RunAsync(Catalog, Flow);
+    Assert.That(bad.IsSuccess, Is.False);
+
+    // Still bad: the check runs, fails again, and the mark stands.
+    var stillBad = await CheckAsync(Catalog, Flow);
+    Assert.That(stillBad.HasErrors, Is.True);
+    Assert.That(
+      stillBad.Items.Single(i => i.ItemLabel == "Mid").Failed("rating should not be negative"),
+      Is.True
+    );
+    Assert.That(stillBad.LiftedInvalidMarks, Is.Empty);
+    var refused = await RunAsync(Catalog, Flow, onlyConsume);
+    Assert.That(refused.IsSuccess, Is.False, "the mark still stands");
+
+    // Fixed out of band: no step rewrites it, but flowthru check finds it passing.
+    mid.Put([.. Good]);
+    var check = await CheckAsync(Catalog, Flow);
+    Assert.That(check.HasErrors, Is.False);
+    var midReport = check.Items.Single(i => i.ItemLabel == "Mid");
+    Assert.That(midReport.Passed("rating should not be negative"), Is.True);
+    Assert.That(midReport["rating should not be negative"].Reused, Is.False);
+    Assert.That(check.LiftedInvalidMarks, Is.EqualTo(new[] { "Mid" }));
+
+    var accepted = await RunAsync(Catalog, Flow, onlyConsume);
+    Assert.That(accepted.IsSuccess, Is.True, accepted.FirstFailure?.Error.Message);
+    Assert.That(consumed, Is.EqualTo(1));
+  }
+
+  [Test]
+  public async Task ACheckReusedFromTheCache_IsReportedAsReused()
+  {
+    WriteJson(PathOf("companies.json"), Good);
+    InputCatalog Catalog() => new(PathOf("companies.json"), PathOf("copy.json"));
+    BuiltFlow Flow(InputCatalog c) =>
+      FlowBuilder.CreateFlow(
+        "main",
+        p =>
+          p.AddStep("copy", (IEnumerable<Company> r) => r, c.Companies, c.Copy, codeVersion: null)
+      );
+    var first = await RunAsync(Catalog, Flow);
+    Assert.That(first.IsSuccess, Is.True, first.FirstFailure?.Error.Message);
+
+    // The input's check ran before read and its pass was cached against the
+    // file's fingerprint: judging the unchanged file again reuses it, and says so.
+    var item = Catalog().Companies;
+    var cache = new CheckCache(
+      await CacheManifestStore.LoadAsync(
+        ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", _cachePath)
+      )
+    );
+    using (CheckCache.Use(cache))
+    {
+      var report = await ((ICheckedItem)item)
+        .RunStoredChecks(CheckAt.BeforeRead, writtenByRun: false)
+        .Run();
+      var result = ((EffResult<ItemReport>.Success)report).Value["rating should not be negative"];
+      Assert.That(result.Passed, Is.True);
+      Assert.That(result.Reused, Is.True);
+    }
+  }
+
   /// <summary>
   /// An in-process store that doesn't stage writes and reports a fingerprint
   /// that changes on every save.
@@ -351,6 +459,14 @@ public class CheckCacheFlowTests
       });
 
     public FlowIO<string> Fingerprint() => FlowIO.Pure($"v{_version}");
+
+    /// <summary>Replace what's stored out of band, as a fix outside any step would.</summary>
+    public void Put(T data)
+    {
+      _stored = data;
+      Has = true;
+      _version++;
+    }
 
     public FlowIO<bool> Exists() => FlowIO.Pure(Has);
 

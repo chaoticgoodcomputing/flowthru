@@ -33,6 +33,19 @@ public static Task<int> Main(string[] args) =>
 The callback runs against a fresh `IServiceCollection`, so the same `AddFlowthru(...)` wiring you
 would use under any host works here unchanged.
 
+A Catalog with several environments takes the two-argument callback. The CLI resolves the
+environment once (`--env`, then `DOTNET_ENVIRONMENT`, then `ASPNETCORE_ENVIRONMENT`, then
+`Development`) and passes the name in, so runs, `catalog list` and `check` all use the same one:
+
+```csharp
+public static Task<int> Main(string[] args) =>
+    FlowthruCli.RunStandaloneAsync(args, (services, environment) =>
+        services.AddFlowthru(flowthru =>
+            flowthru.RegisterCatalog<Catalog>().SelectEnvironment(environment)));
+```
+
+A name that matches no environment fails pre-flight with `FT3012` and lists the valid names.
+
 ## Checking stored data on demand
 
 Checks declared with `at: CheckAt.OnDemand` run outside any Flow run, against what the
