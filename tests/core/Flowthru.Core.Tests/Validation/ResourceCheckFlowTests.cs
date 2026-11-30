@@ -181,7 +181,7 @@ public class ResourceCheckFlowTests
   {
     var catalog = new UndeclaredResourceCatalog();
 
-    var ex = Assert.Throws<InvalidOperationException>(() => _ = catalog.Orders);
+    var ex = Assert.Throws<ItemBindingException>(() => _ = catalog.Orders);
     Assert.That(ex!.Message, Does.Contain("Orders").And.Contain("Warehouse"));
   }
 
@@ -189,6 +189,93 @@ public class ResourceCheckFlowTests
   {
     public IItem<string> Orders =>
       Declare(Item.Of<string>("Orders").Bind(_ => new UndeclaredBinding()));
+
+    public IItem<string> OrdersCopy => Declare(Item.Of<string>("OrdersCopy"));
+  }
+
+  [Test]
+  public async Task ResourceCheckOnAServiceTheBindingDoesNotDeclare_IsABindingFailure_InAHost()
+  {
+    var services = new ServiceCollection();
+    services.AddSingleton(new Warehouse());
+    services.AddFlowthru(b =>
+    {
+      b.RegisterCatalog(_ => new UndeclaredResourceCatalog());
+      b.RegisterFlow<UndeclaredResourceCatalog>(
+        "main",
+        c =>
+          FlowBuilder.CreateFlow(
+            "main",
+            p => p.AddStep<string, string>("copy", o => o, c.Orders, c.OrdersCopy)
+          )
+      );
+    });
+    await using var sp = services.BuildServiceProvider();
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("main", Deep);
+
+    Assert.That(result.IsSuccess, Is.False);
+    var cause = (
+      (RuntimeError.PreFlightFailed)result.StepResults.OfType<StepResult.Failed>().Single().Error
+    ).Cause;
+    Assert.That(cause, Is.InstanceOf<PreFlightError.BindingFailed>());
+    Assert.That(((PreFlightError.BindingFailed)cause).ItemId, Is.EqualTo("Orders"));
+  }
+
+  /// <summary>
+  /// An item built without a catalog binding, whose resource checks name a
+  /// service its binding dependencies leave out: nothing validated it at bind.
+  /// </summary>
+  public sealed class UnlistedResourceCatalog : CatalogAbstract
+  {
+    public IItem<string> Orders { get; } =
+      new Item<string>(
+        "Orders",
+        Saved("O1"),
+        ItemChecks<string>.Empty,
+        logger: null,
+        resourceChecks: WarehouseChecks(CheckSeverity.Error),
+        bindingDependencies: []
+      );
+
+    public IItem<string> OrdersCopy => Declare(Item.Of<string>("OrdersCopy"));
+
+    private static MemoryStorageAdapter<string> Saved(string value)
+    {
+      var adapter = new MemoryStorageAdapter<string>();
+      adapter.Save(value).Run().GetAwaiter().GetResult();
+      return adapter;
+    }
+  }
+
+  [Test]
+  public async Task AResourceCheckOnAnUnlistedResource_AffectsTheItemThatContributedIt()
+  {
+    var services = new ServiceCollection();
+    services.AddSingleton(new Warehouse { Reachable = false });
+    services.AddFlowthru(b =>
+    {
+      b.RegisterCatalog(_ => new UnlistedResourceCatalog());
+      b.RegisterFlow<UnlistedResourceCatalog>(
+        "main",
+        c =>
+          FlowBuilder.CreateFlow(
+            "main",
+            p => p.AddStep<string, string>("copy", o => o, c.Orders, c.OrdersCopy)
+          )
+      );
+    });
+    await using var sp = services.BuildServiceProvider();
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("main", Deep);
+
+    Assert.That(result.IsSuccess, Is.False);
+    var failure = (PreFlightError.CheckFailed)
+      (
+        (RuntimeError.PreFlightFailed)result.StepResults.OfType<StepResult.Failed>().Single().Error
+      ).Cause;
+    Assert.That(failure.CheckLabel, Is.EqualTo("warehouse should be reachable"));
+    Assert.That(failure.Message, Does.Contain("Orders"));
   }
 
   /// <summary>Contributes warehouse checks without naming the warehouse as a dependency.</summary>

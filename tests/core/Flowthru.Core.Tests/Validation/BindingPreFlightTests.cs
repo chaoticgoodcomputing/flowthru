@@ -108,6 +108,49 @@ public class BindingPreFlightTests
     Assert.That(ran, Is.True);
   }
 
+  public sealed class TwoClocksCatalog : CatalogAbstract
+  {
+    public IItem<int> Ticks => Declare(Item.Of<int>("Ticks").Bind(_ => new ClockBinding()));
+
+    public IItem<int> Tocks => Declare(Item.Of<int>("Tocks").Bind(_ => new ClockBinding()));
+  }
+
+  [Test]
+  public async Task EveryUnbindableItemOfAFlow_IsReported_NotJustTheFirst()
+  {
+    var collection = new ServiceCollection();
+    collection.AddFlowthru(b =>
+    {
+      b.RegisterCatalog<TwoClocksCatalog>();
+      b.RegisterFlow<TwoClocksCatalog>(
+        "main",
+        c =>
+          FlowBuilder.CreateFlow("main", p => p.AddStep<int, int>("tick", x => x, c.Ticks, c.Tocks))
+      );
+    });
+
+    var result = await collection
+      .BuildServiceProvider()
+      .GetRequiredService<IFlowthruService>()
+      .RunAsync("main", Hermetic);
+
+    Assert.That(result.IsSuccess, Is.False);
+    var causes = result
+      .StepResults.OfType<StepResult.Failed>()
+      .Select(f => ((RuntimeError.PreFlightFailed)f.Error).Cause)
+      .OfType<PreFlightError.BindingFailed>()
+      .Select(e => e.ItemId);
+    Assert.That(causes, Is.EquivalentTo(new[] { "Ticks", "Tocks" }));
+  }
+
+  [Test]
+  public void OutsideAHost_AnUnbindableItem_StillThrowsWhenRead()
+  {
+    var catalog = new TwoClocksCatalog();
+
+    Assert.Throws<ItemBindingException>(() => _ = catalog.Ticks);
+  }
+
   public sealed class Clock;
 
   /// <summary>A binding that needs a <see cref="Clock"/> and has one option, <c>Strict</c>.</summary>

@@ -1193,14 +1193,24 @@ public sealed class FlowthruService : IFlowthruService
       // Resolving a flow reads its catalog items, which binds them: an item
       // whose binding can't resolve (a missing service, a malformed
       // override) is a pre-flight error, not an exception out of the run.
-      BuiltFlow perFlow;
+      // Every such item of the flow is reported, not only the first read.
+      BuiltFlow? perFlow;
+      IReadOnlyList<ItemBindingException> unbound;
       try
       {
-        perFlow = registration.Resolver(_services);
+        (perFlow, unbound) = ItemBindingException.Collecting(
+          () => registration.Resolver(_services)
+        );
       }
       catch (ItemBindingException ex)
       {
-        labelErrors.Add(new PreFlightError.BindingFailed(ex.ItemLabel, ex.Message));
+        (perFlow, unbound) = (null, [ex]);
+      }
+      if (unbound.Count > 0 || perFlow is null)
+      {
+        labelErrors.AddRange(
+          unbound.Select(ex => new PreFlightError.BindingFailed(ex.ItemLabel, ex.Message))
+        );
         continue;
       }
       if (!outputsByLabel.TryAdd(registration.Label, Array.Empty<string>()))

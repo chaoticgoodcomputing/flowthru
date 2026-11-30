@@ -266,7 +266,13 @@ public static class PreFlightPipeline
         {
           if (item is not IHasResourceChecks bound)
             continue;
-          foreach (var dependency in bound.BindingDependencies)
+          // An item depends on what its own resource checks probe, listed or
+          // not: catalogs reject an unlisted one at bind, but an
+          // IHasResourceChecks built elsewhere may contribute one.
+          var resources = bound.BindingDependencies.Concat(
+            bound.ResourceChecks.Select(c => c.Resource)
+          );
+          foreach (var dependency in resources)
           {
             if (!boundThrough.TryGetValue(dependency, out var labels))
               boundThrough.Add(dependency, labels = new List<string>());
