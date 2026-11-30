@@ -89,6 +89,19 @@ public class EFCoreChecksTests
   }
 
   [Test]
+  public void Bindings_ReportReadColumnTypeDriftAsAWarning()
+  {
+    var binding = Item.Of<IEnumerable<TestEntity>>("Items")
+      .Bind(b => b.Using<TestDbContext>().EFCoreTable())
+      .Binding!;
+
+    Assert.That(
+      binding.StructuralChecks.ReadWarnings,
+      Is.EqualTo(new[] { EFCoreChecks.ColumnTypesShouldMatchTheModel })
+    );
+  }
+
+  [Test]
   public async Task PreFlight_RunsTheResourceChecksOnce_ForEveryItemOfTheContext()
   {
     await using var sp = Host(_factory);

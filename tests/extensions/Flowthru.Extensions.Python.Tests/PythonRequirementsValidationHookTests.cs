@@ -223,7 +223,7 @@ public class PythonRequirementsValidationHookTests
       .Select(ext => ext.Cause)
       .OfType<PythonPreFlightError>()
       .ToList(),
-    _ => Array.Empty<PythonPreFlightError>(),
+    Validated<PreFlightError, FlowUnit>.Valid => Array.Empty<PythonPreFlightError>(),
   };
 
   // ── Stubs ───────────────────────────────────────────────────────────

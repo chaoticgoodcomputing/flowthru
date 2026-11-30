@@ -9,8 +9,7 @@ namespace Flowthru.Data.Storage.EFCore;
 /// <summary>
 /// The checks EF Core bindings contribute (ADR 0012): resource checks on the
 /// <see cref="DbContext"/> every item bound through it shares, and the
-/// built-in checks with column-type drift on a write target reported as a
-/// warning.
+/// built-in checks with facet-only column-type drift reported as a warning.
 /// </summary>
 public static class EFCoreChecks
 {
@@ -36,6 +35,16 @@ public static class EFCoreChecks
     "write target column types should match the model";
 
   /// <summary>
+  /// The warning beside <see cref="BuiltinChecks.ShouldConformToSchema"/>:
+  /// the stored table's column types match what the model maps, facets
+  /// included. Only facet drift on the same base type (<c>numeric(18,6)</c>
+  /// against <c>numeric</c>) lands here, because rows still read through it
+  /// (issue #153). A different base type fails
+  /// <see cref="BuiltinChecks.ShouldConformToSchema"/> instead.
+  /// </summary>
+  public const string ColumnTypesShouldMatchTheModel = "column types should match the model";
+
+  /// <summary>
   /// The resource checks on <typeparamref name="TContext"/>'s database,
   /// keyed by the context factory every EF Core binding over it names. Run
   /// once per pre-flight however many items bind through the context.
@@ -45,18 +54,24 @@ public static class EFCoreChecks
 
   /// <summary>
   /// The built-in checks of an EF Core item: <see cref="StructuralChecks{T}.Standard"/>,
-  /// with facet-only column-type drift on the write target moved into the
-  /// <see cref="WriteTargetColumnTypesShouldMatchTheModel"/> warning.
+  /// with facet-only column-type drift moved into a warning: on the write
+  /// target <see cref="WriteTargetColumnTypesShouldMatchTheModel"/>, on the
+  /// stored table <see cref="ColumnTypesShouldMatchTheModel"/>. Declared EF
+  /// Core items get them from their binding, <c>ItemFactory</c>-built ones
+  /// from their constructor.
   /// </summary>
   public static StructuralChecks<T> Structural<T>() => StructuralOf<T>.Checks;
 
   private static class StructuralOf<T>
   {
-    internal static readonly StructuralChecks<T> Checks =
-      StructuralChecks<T>.Standard.WithWriteTargetWarning(
-        WriteTargetColumnTypesShouldMatchTheModel,
-        error => error.ErrorType == ValidationErrorType.TypeMismatch
-      );
+    internal static readonly StructuralChecks<T> Checks = StructuralChecks<T>
+      .Standard.WithWriteTargetWarning(WriteTargetColumnTypesShouldMatchTheModel, IsFacetDrift)
+      .WithReadWarning(ColumnTypesShouldMatchTheModel, IsFacetDrift);
+
+    // The shape validator reports only facet-only column-type drift as
+    // TypeMismatch.
+    private static bool IsFacetDrift(ValidationError error) =>
+      error.ErrorType == ValidationErrorType.TypeMismatch;
   }
 
   private static class ResourceChecksOf<TContext>

@@ -16,10 +16,12 @@ namespace Flowthru.Data.Quality;
 /// <para>
 /// A binding returns <see cref="Standard"/> unless its store needs a probe's
 /// errors read differently. EF Core, for example, reports column-type drift
-/// on a write target that writes still succeed against, so its bindings move
-/// that drift out of <see cref="BuiltinChecks.WriteTargetShouldBeReachable"/>
-/// into a <see cref="CheckSeverity.Warn"/> check of their own
-/// (<see cref="WithWriteTargetWarning"/>).
+/// that writes and reads still succeed against (a facet such as precision or
+/// length), so its bindings move that drift out of
+/// <see cref="BuiltinChecks.WriteTargetShouldBeReachable"/> and
+/// <see cref="BuiltinChecks.ShouldConformToSchema"/> into
+/// <see cref="CheckSeverity.Warn"/> checks of their own
+/// (<see cref="WithWriteTargetWarning"/>, <see cref="WithReadWarning"/>).
 /// </para>
 /// <para>
 /// Immutable: every <c>With…</c> member returns a new set.
@@ -28,16 +30,11 @@ namespace Flowthru.Data.Quality;
 /// <typeparam name="T">The item's container type.</typeparam>
 public sealed class StructuralChecks<T>
 {
-  private readonly IReadOnlyList<(
-    string Label,
-    Func<ValidationError, bool> Matches
-  )> _writeTargetWarnings;
+  private readonly IReadOnlyList<Warning> _warnings;
 
-  private StructuralChecks(
-    IReadOnlyList<(string Label, Func<ValidationError, bool> Matches)> writeTargetWarnings
-  )
+  private StructuralChecks(IReadOnlyList<Warning> warnings)
   {
-    _writeTargetWarnings = writeTargetWarnings;
+    _warnings = warnings;
   }
 
   /// <summary>
@@ -51,7 +48,16 @@ public sealed class StructuralChecks<T>
   /// beside <see cref="BuiltinChecks.WriteTargetShouldBeReachable"/>.
   /// </summary>
   public IReadOnlyList<string> WriteTargetWarnings =>
-    _writeTargetWarnings.Select(w => w.Label).ToArray();
+    _warnings.Where(w => w.OnWriteTarget).Select(w => w.Label).ToArray();
+
+  /// <summary>
+  /// The labels of the <see cref="CheckSeverity.Warn"/> checks this set adds
+  /// beside the read-side built-in checks (<see cref="BuiltinChecks.ShouldExist"/>,
+  /// <see cref="BuiltinChecks.ShouldConformToSchema"/>,
+  /// <see cref="BuiltinChecks.EveryRowShouldDeserialize"/>).
+  /// </summary>
+  public IReadOnlyList<string> ReadWarnings =>
+    _warnings.Where(w => !w.OnWriteTarget).Select(w => w.Label).ToArray();
 
   /// <summary>
   /// This set, with the write-target probe's errors that
@@ -65,6 +71,24 @@ public sealed class StructuralChecks<T>
   public StructuralChecks<T> WithWriteTargetWarning(
     string label,
     Func<ValidationError, bool> matches
+  ) => With(label, matches, onWriteTarget: true);
+
+  /// <summary>
+  /// This set, with the read probes' errors (<see cref="InspectionLevel.Shallow"/>
+  /// and <see cref="InspectionLevel.Deep"/>) that <paramref name="matches"/>
+  /// accepts reported as a <see cref="CheckSeverity.Warn"/> check labelled
+  /// <paramref name="label"/> rather than failing the read-side built-in
+  /// check they belong to.
+  /// </summary>
+  /// <param name="label">A "should" sentence, like every check label.</param>
+  /// <param name="matches">Selects the probe errors the warning covers.</param>
+  public StructuralChecks<T> WithReadWarning(string label, Func<ValidationError, bool> matches) =>
+    With(label, matches, onWriteTarget: false);
+
+  private StructuralChecks<T> With(
+    string label,
+    Func<ValidationError, bool> matches,
+    bool onWriteTarget
   )
   {
     ArgumentException.ThrowIfNullOrWhiteSpace(label);
@@ -72,11 +96,11 @@ public sealed class StructuralChecks<T>
     if (BuiltinChecks.All.Contains(label, StringComparer.Ordinal))
     {
       throw new ArgumentException(
-        $"\"{label}\" is a built-in check's label; a write-target warning needs its own.",
+        $"\"{label}\" is a built-in check's label; a warning needs its own.",
         nameof(label)
       );
     }
-    return new([.. _writeTargetWarnings, (label, matches)]);
+    return new([.. _warnings, new Warning(label, matches, onWriteTarget)]);
   }
 
   /// <summary>
@@ -99,26 +123,32 @@ public sealed class StructuralChecks<T>
       InspectionLevel.Target => adapter.ProbeWriteTarget(),
       _ => throw new ArgumentOutOfRangeException(nameof(level), level, null),
     };
+    var onWriteTarget = level == InspectionLevel.Target;
+    var warnings =
+      level == InspectionLevel.None
+        ? []
+        : _warnings.Where(w => w.OnWriteTarget == onWriteTarget).ToArray();
     return probe.Map(result =>
-      level == InspectionLevel.Target && _writeTargetWarnings.Count > 0
-        ? SplitWarnings(result)
-        : new BuiltinCheckRun(result, [])
+      warnings.Length > 0 ? SplitWarnings(result, warnings) : new BuiltinCheckRun(result, [])
     );
   }
 
-  private BuiltinCheckRun SplitWarnings(ValidationResult result)
+  private static BuiltinCheckRun SplitWarnings(
+    ValidationResult result,
+    IReadOnlyList<Warning> warnings
+  )
   {
     var blocking = new List<ValidationError>();
-    var warned = _writeTargetWarnings.ToDictionary(w => w.Label, _ => new List<ValidationError>());
+    var warned = warnings.ToDictionary(w => w.Label, _ => new List<ValidationError>());
     foreach (var error in result.Errors)
     {
-      var warning = _writeTargetWarnings.FirstOrDefault(w => w.Matches(error));
-      if (warning.Label is null)
+      var warning = warnings.FirstOrDefault(w => w.Matches(error));
+      if (warning is null)
         blocking.Add(error);
       else
         warned[warning.Label].Add(error);
     }
-    var warnings = _writeTargetWarnings
+    var checks = warnings
       .Select(w =>
       {
         var errors = warned[w.Label];
@@ -133,8 +163,14 @@ public sealed class StructuralChecks<T>
         );
       })
       .ToArray();
-    return new BuiltinCheckRun(new ValidationResult(blocking), warnings);
+    return new BuiltinCheckRun(new ValidationResult(blocking), checks);
   }
+
+  private sealed record Warning(
+    string Label,
+    Func<ValidationError, bool> Matches,
+    bool OnWriteTarget
+  );
 }
 
 /// <summary>
@@ -147,8 +183,8 @@ public sealed class StructuralChecks<T>
 /// </param>
 /// <param name="Warnings">
 /// The <see cref="CheckSeverity.Warn"/> checks the binding added beside the
-/// built-in ones (<see cref="StructuralChecks{T}.WithWriteTargetWarning"/>),
-/// passed or failed.
+/// built-in ones (<see cref="StructuralChecks{T}.WithWriteTargetWarning"/>,
+/// <see cref="StructuralChecks{T}.WithReadWarning"/>), passed or failed.
 /// </param>
 public sealed record BuiltinCheckRun(ValidationResult Probe, IReadOnlyList<CheckResult> Warnings)
 {

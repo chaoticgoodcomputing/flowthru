@@ -30,8 +30,8 @@ namespace Flowthru.Extensions.AWS.S3.Tests;
 /// (<c>FLOWTHRU_S3_TEST_BUCKET</c> plus optional
 /// <c>FLOWTHRU_S3_TEST_SERVICE_URL</c> / <c>FLOWTHRU_S3_TEST_REGION</c>;
 /// credentials via the standard AWS chain). Reports Inconclusive when no endpoint
-/// is configured, so the default CI flow stays green. A containerized MinIO tier is
-/// available via <see cref="Backends.MinioContainerBackend"/>.
+/// is configured, so the default CI flow stays green. A containerized S3Mock tier is
+/// available via <see cref="Backends.S3MockContainerBackend"/>.
 /// </para>
 /// <para>
 /// <strong>The memory ceiling is where #111 actually reproduces.</strong> On an

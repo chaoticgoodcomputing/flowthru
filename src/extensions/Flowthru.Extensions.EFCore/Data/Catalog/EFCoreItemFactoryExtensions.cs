@@ -44,13 +44,17 @@ public static class EFCoreItemFactoryExtensions
     where TContext : DbContext
   {
     Func<DbContext> baseFactory = () => contextFactory.CreateDbContext();
-    Func<DbContext, IEnumerable<T>, CancellationToken, Task>? baseSaveFunc =
-      saveFunc is not null ? (db, data, ct) => saveFunc((TContext)db, data, ct) : null;
+    Func<DbContext, IEnumerable<T>, CancellationToken, Task>? baseSaveFunc = saveFunc is not null
+      ? (db, data, ct) => saveFunc((TContext)db, data, ct)
+      : null;
 
     var adapter = new EFCoreStorageAdapter<T>(
-      baseFactory, allowEmptyData, queryCustomizer, baseSaveFunc
+      baseFactory,
+      allowEmptyData,
+      queryCustomizer,
+      baseSaveFunc
     );
-    return new Item<IEnumerable<T>>(label, adapter);
+    return new Item<IEnumerable<T>>(label, adapter, EFCoreChecks.Structural<IEnumerable<T>>());
   }
 
   /// <summary>
@@ -69,13 +73,17 @@ public static class EFCoreItemFactoryExtensions
     where TContext : DbContext
   {
     Func<DbContext> baseFactory = () => contextFactory();
-    Func<DbContext, IEnumerable<T>, CancellationToken, Task>? baseSaveFunc =
-      saveFunc is not null ? (db, data, ct) => saveFunc((TContext)db, data, ct) : null;
+    Func<DbContext, IEnumerable<T>, CancellationToken, Task>? baseSaveFunc = saveFunc is not null
+      ? (db, data, ct) => saveFunc((TContext)db, data, ct)
+      : null;
 
     var adapter = new EFCoreStorageAdapter<T>(
-      baseFactory, allowEmptyData, queryCustomizer, baseSaveFunc
+      baseFactory,
+      allowEmptyData,
+      queryCustomizer,
+      baseSaveFunc
     );
-    return new Item<IEnumerable<T>>(label, adapter);
+    return new Item<IEnumerable<T>>(label, adapter, EFCoreChecks.Structural<IEnumerable<T>>());
   }
 
   /// <summary>
@@ -94,10 +102,8 @@ public static class EFCoreItemFactoryExtensions
   )
     where T : class
   {
-    var adapter = new EFCoreStorageAdapter<T>(
-      context, allowEmptyData, queryCustomizer, saveFunc
-    );
-    return new Item<IEnumerable<T>>(label, adapter);
+    var adapter = new EFCoreStorageAdapter<T>(context, allowEmptyData, queryCustomizer, saveFunc);
+    return new Item<IEnumerable<T>>(label, adapter, EFCoreChecks.Structural<IEnumerable<T>>());
   }
 
   // ── Singleton.EFCore<T, TContext> ────────────────────────────────────
@@ -119,13 +125,17 @@ public static class EFCoreItemFactoryExtensions
     where TContext : DbContext
   {
     Func<DbContext> baseFactory = () => contextFactory.CreateDbContext();
-    Func<DbContext, T, CancellationToken, Task>? baseSaveFunc =
-      saveFunc is not null ? (db, data, ct) => saveFunc((TContext)db, data, ct) : null;
+    Func<DbContext, T, CancellationToken, Task>? baseSaveFunc = saveFunc is not null
+      ? (db, data, ct) => saveFunc((TContext)db, data, ct)
+      : null;
 
     var adapter = new EFCoreSingleStorageAdapter<T>(
-      baseFactory, allowEmptyData, queryCustomizer, baseSaveFunc
+      baseFactory,
+      allowEmptyData,
+      queryCustomizer,
+      baseSaveFunc
     );
-    return new Item<T>(label, adapter);
+    return new Item<T>(label, adapter, EFCoreChecks.Structural<T>());
   }
 
   /// <summary>Single EF Core entity with a typed factory delegate.</summary>
@@ -141,13 +151,17 @@ public static class EFCoreItemFactoryExtensions
     where TContext : DbContext
   {
     Func<DbContext> baseFactory = () => contextFactory();
-    Func<DbContext, T, CancellationToken, Task>? baseSaveFunc =
-      saveFunc is not null ? (db, data, ct) => saveFunc((TContext)db, data, ct) : null;
+    Func<DbContext, T, CancellationToken, Task>? baseSaveFunc = saveFunc is not null
+      ? (db, data, ct) => saveFunc((TContext)db, data, ct)
+      : null;
 
     var adapter = new EFCoreSingleStorageAdapter<T>(
-      baseFactory, allowEmptyData, queryCustomizer, baseSaveFunc
+      baseFactory,
+      allowEmptyData,
+      queryCustomizer,
+      baseSaveFunc
     );
-    return new Item<T>(label, adapter);
+    return new Item<T>(label, adapter, EFCoreChecks.Structural<T>());
   }
 
   /// <summary>Single EF Core entity bound to an injected DbContext (caller-owned).</summary>
@@ -162,9 +176,13 @@ public static class EFCoreItemFactoryExtensions
     where T : class
   {
     var adapter = new EFCoreSingleStorageAdapter<T>(
-      context, ownsContext: false, allowEmptyData, queryCustomizer, saveFunc
+      context,
+      ownsContext: false,
+      allowEmptyData,
+      queryCustomizer,
+      saveFunc
     );
-    return new Item<T>(label, adapter);
+    return new Item<T>(label, adapter, EFCoreChecks.Structural<T>());
   }
 
   // ── Enumerable.EFCoreQuery<T, TContext> ──────────────────────────────
@@ -194,8 +212,9 @@ public static class EFCoreItemFactoryExtensions
     where TContext : DbContext
   {
     Func<DbContext> baseFactory = () => contextFactory.CreateDbContext();
-    Func<DbContext, IEnumerable<T>, CancellationToken, Task>? baseSaveFunc =
-      saveFunc is not null ? (db, data, ct) => saveFunc((TContext)db, data, ct) : null;
+    Func<DbContext, IEnumerable<T>, CancellationToken, Task>? baseSaveFunc = saveFunc is not null
+      ? (db, data, ct) => saveFunc((TContext)db, data, ct)
+      : null;
 
     var adapter = new EFCoreQueryStorageAdapter<T>(
       baseFactory,
@@ -204,7 +223,7 @@ public static class EFCoreItemFactoryExtensions
       baseSaveFunc,
       scope ?? DbScope.Inferred(contextFactory)
     );
-    return new Item<IEnumerable<T>>(label, adapter);
+    return new Item<IEnumerable<T>>(label, adapter, EFCoreChecks.Structural<IEnumerable<T>>());
   }
 
   /// <summary>
@@ -224,13 +243,18 @@ public static class EFCoreItemFactoryExtensions
     where TContext : DbContext
   {
     Func<DbContext> baseFactory = () => contextFactory();
-    Func<DbContext, IEnumerable<T>, CancellationToken, Task>? baseSaveFunc =
-      saveFunc is not null ? (db, data, ct) => saveFunc((TContext)db, data, ct) : null;
+    Func<DbContext, IEnumerable<T>, CancellationToken, Task>? baseSaveFunc = saveFunc is not null
+      ? (db, data, ct) => saveFunc((TContext)db, data, ct)
+      : null;
 
     var adapter = new EFCoreQueryStorageAdapter<T>(
-      baseFactory, allowEmptyData, queryCustomizer, baseSaveFunc, scope
+      baseFactory,
+      allowEmptyData,
+      queryCustomizer,
+      baseSaveFunc,
+      scope
     );
-    return new Item<IEnumerable<T>>(label, adapter);
+    return new Item<IEnumerable<T>>(label, adapter, EFCoreChecks.Structural<IEnumerable<T>>());
   }
 
   /// <summary>
@@ -250,8 +274,12 @@ public static class EFCoreItemFactoryExtensions
     where T : class
   {
     var adapter = new EFCoreQueryStorageAdapter<T>(
-      context, allowEmptyData, queryCustomizer, saveFunc, scope
+      context,
+      allowEmptyData,
+      queryCustomizer,
+      saveFunc,
+      scope
     );
-    return new Item<IEnumerable<T>>(label, adapter);
+    return new Item<IEnumerable<T>>(label, adapter, EFCoreChecks.Structural<IEnumerable<T>>());
   }
 }

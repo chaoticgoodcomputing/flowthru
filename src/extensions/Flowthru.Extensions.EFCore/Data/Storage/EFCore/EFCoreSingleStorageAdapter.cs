@@ -195,8 +195,7 @@ public sealed class EFCoreSingleStorageAdapter<T> : IStorageAdapter<T>, IHasServ
         }
 
         return await EFCoreShapeValidator.ValidateAsync(
-          context, typeof(T), typeof(T).Name, ct,
-          typeMismatch: ValidationErrorType.TypeMismatch
+          context, typeof(T), typeof(T).Name, ct
         ).ConfigureAwait(false);
       }
       finally
@@ -245,46 +244,54 @@ public sealed class EFCoreSingleStorageAdapter<T> : IStorageAdapter<T>, IHasServ
       var shapeResult = await EFCoreShapeValidator.ValidateAsync(
         context, typeof(T), typeof(T).Name, ct
       ).ConfigureAwait(false);
-      if (shapeResult.HasErrors) return shapeResult;
+      // Facet-only drift (numeric(18,6) against numeric) still reads, so the
+      // row checks run beside it; the binding reports it as a warning.
+      if (EFCoreShapeValidator.BlocksReads(shapeResult)) return shapeResult;
+      return EFCoreShapeValidator.WithFacetDrift(
+        shapeResult, await InspectRows().ConfigureAwait(false)
+      );
 
-      if (count == 0 && !_allowEmptyData)
+      async Task<ValidationResult> InspectRows()
       {
-        return ValidationResult.Failure(
-          catalogKey: typeof(T).Name,
-          errorType: ValidationErrorType.EmptyDataset,
-          message: $"Table '{typeof(T).Name}' is empty",
-          details: "Single-entity storage requires exactly one row."
-        );
-      }
+        if (count == 0 && !_allowEmptyData)
+        {
+          return ValidationResult.Failure(
+            catalogKey: typeof(T).Name,
+            errorType: ValidationErrorType.EmptyDataset,
+            message: $"Table '{typeof(T).Name}' is empty",
+            details: "Single-entity storage requires exactly one row."
+          );
+        }
 
-      if (count > 1)
-      {
-        return ValidationResult.Failure(
-          catalogKey: typeof(T).Name,
-          errorType: ValidationErrorType.DeserializationError,
-          message: $"Table '{typeof(T).Name}' contains {count} rows",
-          details: "Single-entity storage requires exactly one row."
-        );
-      }
+        if (count > 1)
+        {
+          return ValidationResult.Failure(
+            catalogKey: typeof(T).Name,
+            errorType: ValidationErrorType.DeserializationError,
+            message: $"Table '{typeof(T).Name}' contains {count} rows",
+            details: "Single-entity storage requires exactly one row."
+          );
+        }
 
-      if (count == 0) return ValidationResult.Success();
+        if (count == 0) return ValidationResult.Success();
 
-      try
-      {
-        var entity = await dbSet.SingleAsync(ct).ConfigureAwait(false);
-        context.Entry(entity).State = EntityState.Detached;
-      }
-      catch (Exception ex)
-      {
-        return ValidationResult.Failure(
-          catalogKey: typeof(T).Name,
-          errorType: ValidationErrorType.DeserializationError,
-          message: $"Failed to load entity from table '{typeof(T).Name}'",
-          details: $"Via {context.GetType().Name} on {GetConnectionDescription(context)}: {ex.Message}"
-        );
-      }
+        try
+        {
+          var entity = await dbSet.SingleAsync(ct).ConfigureAwait(false);
+          context.Entry(entity).State = EntityState.Detached;
+        }
+        catch (Exception ex)
+        {
+          return ValidationResult.Failure(
+            catalogKey: typeof(T).Name,
+            errorType: ValidationErrorType.DeserializationError,
+            message: $"Failed to load entity from table '{typeof(T).Name}'",
+            details: $"Via {context.GetType().Name} on {GetConnectionDescription(context)}: {ex.Message}"
+          );
+        }
 
-      return ValidationResult.Success();
+        return ValidationResult.Success();
+      }
     }
     finally
     {
