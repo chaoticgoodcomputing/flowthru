@@ -742,4 +742,76 @@ public class ItemTestAnalyzerTests
       )
     );
   }
+
+  // ── FU206: fixture test signature ──────────────────────────────────────
+
+  [TestCase("")]
+  [TestCase("ItemReport<Company> report")]
+  [TestCase("ItemReport report")]
+  public async Task AFixtureTestTakingNothingOrTheReport_IsQuiet(string parameters)
+  {
+    var diagnostics = await Analyze(
+      Catalog(
+        $$"""
+        [JsonFixture("a.json")]
+        [Fails(label: IdsUnique)]
+        [Fails(label: "rating should not be negative")]
+        public void DuplicateId({{parameters}}) { }
+        """
+      )
+    );
+
+    AssertNoCompilerErrors(diagnostics);
+    Assert.That(diagnostics.WithId("FU206"), Is.Empty);
+  }
+
+  [TestCase("int count")]
+  [TestCase("string name")]
+  [TestCase("ItemReport<Company> report, int count")]
+  [TestCase("ref ItemReport report")]
+  public async Task AFixtureTestWithAnyOtherSignature_IsReported(string parameters)
+  {
+    var diagnostics = await Analyze(
+      Catalog(
+        $$"""
+        [JsonFixture("a.json")]
+        [Fails(label: IdsUnique)]
+        [Fails(label: "rating should not be negative")]
+        public void DuplicateId({{parameters}}) { }
+        """
+      )
+    );
+
+    AssertNoCompilerErrors(diagnostics);
+    var fu206 = diagnostics.WithId("FU206").Single();
+    Assert.That(fu206.Severity, Is.EqualTo(DiagnosticSeverity.Error));
+    Assert.That(
+      fu206.GetMessage(),
+      Is.EqualTo(
+        "Fixture test 'DuplicateId' must take no parameters or one ItemReport<TRow>; FUnit has nothing else to pass it"
+      )
+    );
+  }
+
+  [Test]
+  public async Task AnInlineTestWithParameters_IsNotFu206()
+  {
+    // The generated runner calls an inline test with no arguments, so a
+    // parameter there is already a compile error.
+    var diagnostics = await Analyze(
+      Catalog(
+        """
+        [JsonFixture("a.json")]
+        [Fails(label: IdsUnique)]
+        [Fails(label: "rating should not be negative")]
+        public void DuplicateId() { }
+
+        [FUnitItemTest]
+        public void InMemory(int count) { }
+        """
+      )
+    );
+
+    Assert.That(diagnostics.WithId("FU206"), Is.Empty);
+  }
 }
