@@ -42,6 +42,7 @@ public class EFCoreChecksTests
     public IItem<IEnumerable<TestEntity>> Items =>
       Declare(
         Item.Of<IEnumerable<TestEntity>>("Items")
+          .CheckExists()
           .Bind(b => b.Using<TestDbContext>().EFCoreTable().AllowEmpty())
       );
 
