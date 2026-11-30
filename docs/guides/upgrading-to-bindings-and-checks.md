@@ -112,7 +112,7 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **Check timings** (ADR 0013): `at:` with `CheckAt.PreFlightSample`, `PreFlightFull`, `BeforeWrite`, `AfterWrite`, `BeforeRead` and `OnDemand`. `Auto` resolves from the item's role and binding. `.CheckGroup(at:, group:)` shares one set of timings. Streamed paths run the timings the eager path runs.
 - **Cached check results** (ADR 0014): a pass is reused while the check's definition and the item's fingerprint are unchanged (within `ttl:`). An item whose Error check failed is marked invalid and refused until it is rewritten or a check run passes.
 - **`flowthru check`** evaluates `OnDemand` checks against stored data (`--item`, `--force`), and **`flowthru catalog list`** prints each check's resolved timings, observations and resource checks.
-- **FUnit item tests** (ADR 0015): test an item's checks against fixture files with `[JsonFixture]`, `[CsvFixture]`, `[ExcelFixture]`, `[ParquetFixture]` and `[XmlFixture]`, with build-time analyzers FU200–FU205 and their code fixes.
+- **FUnit item tests** (ADR 0015): test an item's checks against fixture files with `[JsonFixture]`, `[CsvFixture]`, `[ExcelFixture]`, `[ParquetFixture]` and `[XmlFixture]`, with build-time analyzers FU200–FU206 and their code fixes.
 - **Catalog metadata** (ADR 0016): item descriptions and owners lifted from XML doc comments, and `Definition` on `[FlowthruColumn]`.
 - **Observations** (ADR 0017): `.Observe(metric:, label:)` records a value every run, cached next to check results, printed by runs and `flowthru check`, and asserted in item tests with `report.Observed<T>`.
 - **Resource checks** contributed by bindings (for example "database should be reachable") run once per shared resource.
