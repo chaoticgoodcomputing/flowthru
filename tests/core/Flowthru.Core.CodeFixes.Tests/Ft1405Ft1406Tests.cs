@@ -140,4 +140,35 @@ public class Ft1405Ft1406Tests
       ConsumerWith("\" Raw\"", """Item.Of<int>("RawCount")""")
     );
   }
+
+  private static string WithSharedUse(string source) =>
+    source.Replace(
+      "public object Count =>",
+      "public string Path => Prefix + \"Path\";\n\n        public object Count =>"
+    );
+
+  [Test]
+  public async Task AConstantSharedWithANonLabelUse_IsLeftAlone_AndTheLabelInlined()
+  {
+    await VerifyFt1406(
+      WithSharedUse(Consumer("""Item.Of<int>({|FT1406:Prefix + "Count"|})""")),
+      WithSharedUse(Consumer("""Item.Of<int>("Raw.Count")"""))
+    );
+  }
+
+  [Test]
+  public async Task AConstantReadOnlyByLabelConstants_IsRepaired()
+  {
+    var source = Consumer("""Item.Of<int>({|FT1406:Section + "Count"|})""")
+      .Replace(
+        "private const string Prefix = \"Raw:\";",
+        "private const string Prefix = \"Raw:\";\n        private const string Section = Prefix + \"Daily:\";"
+      );
+    var fixedSource = Consumer("""Item.Of<int>(Section + "Count")""")
+      .Replace(
+        "private const string Prefix = \"Raw:\";",
+        "private const string Prefix = \"Raw.\";\n        private const string Section = Prefix + \"Daily.\";"
+      );
+    await VerifyFt1406(source, fixedSource);
+  }
 }
