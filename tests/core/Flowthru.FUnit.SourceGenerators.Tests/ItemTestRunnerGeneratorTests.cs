@@ -41,7 +41,7 @@ public class ItemTestRunnerGeneratorTests
 
       public class FUnitCatalogContext
       {
-        protected void RunItemTest(string methodName, string fixturePath) { }
+        protected void RunItemTest(string methodName, int fixtureIndex, string fixturePath) { }
       }
     }
 
@@ -91,7 +91,7 @@ public class ItemTestRunnerGeneratorTests
     Assert.That(
       runner,
       Does.Contain(
-        "public new void Typical() => RunItemTest(\"Typical\", \"Fixtures/typical.json\");"
+        "public new void Typical() => RunItemTest(\"Typical\", 0, \"Fixtures/typical.json\");"
       ),
       runner
     );
@@ -125,14 +125,14 @@ public class ItemTestRunnerGeneratorTests
     Assert.That(
       runner,
       Does.Contain(
-        "public void OutOfRange__rating_over_one() => RunItemTest(\"OutOfRange\", \"Fixtures/rating_over_one.json\");"
+        "public void OutOfRange__rating_over_one() => RunItemTest(\"OutOfRange\", 0, \"Fixtures/rating_over_one.json\");"
       ),
       runner
     );
     Assert.That(
       runner,
       Does.Contain(
-        "public void OutOfRange__negative_rating() => RunItemTest(\"OutOfRange\", \"Fixtures/negative-rating.json\");"
+        "public void OutOfRange__negative_rating() => RunItemTest(\"OutOfRange\", 1, \"Fixtures/negative-rating.json\");"
       ),
       runner
     );
@@ -163,7 +163,7 @@ public class ItemTestRunnerGeneratorTests
 
     Assert.That(
       runner,
-      Does.Contain("public void Duplicate() => RunItemTest(\"Duplicate\", \"Fixtures/dup.json\");"),
+      Does.Contain("public void Duplicate() => RunItemTest(\"Duplicate\", 0, \"Fixtures/dup.json\");"),
       runner
     );
   }

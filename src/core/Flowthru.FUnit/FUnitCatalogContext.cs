@@ -81,12 +81,13 @@ public class FUnitCatalogContext : FUnitContext
   }
 
   /// <summary>
-  /// Run the fixture test <paramref name="methodName"/> against the fixture
-  /// at <paramref name="fixturePath"/> (as written in its attribute). Called
-  /// by the generated test runner.
+  /// Run the fixture test <paramref name="methodName"/> against its fixture
+  /// attribute at <paramref name="fixtureIndex"/> (in declaration order), whose
+  /// path is <paramref name="fixturePath"/> as written. The index tells apart
+  /// stacked fixtures that name one file. Called by the generated test runner.
   /// </summary>
   [EditorBrowsable(EditorBrowsableState.Never)]
-  protected void RunItemTest(string methodName, string fixturePath)
+  protected void RunItemTest(string methodName, int fixtureIndex, string fixturePath)
   {
     var testClass = ItemTestsClass();
     var method =
@@ -98,10 +99,13 @@ public class FUnitCatalogContext : FUnitContext
           | BindingFlags.DeclaredOnly
       ) ?? throw new MissingMethodException(testClass.FullName, methodName);
     var fixture =
-      method.GetCustomAttributes<FixtureAttribute>().FirstOrDefault(f => f.Path == fixturePath)
-      ?? throw new InvalidOperationException(
-        $"{testClass.Name}.{methodName} has no fixture attribute for \"{fixturePath}\"."
-      );
+      method.GetCustomAttributes<FixtureAttribute>().ElementAtOrDefault(fixtureIndex) is { } indexed
+      && indexed.Path == fixturePath
+        ? indexed
+        : throw new InvalidOperationException(
+          $"{testClass.Name}.{methodName} has no fixture attribute #{fixtureIndex} for "
+            + $"\"{fixturePath}\"; rebuild so the generated runner matches the attributes."
+        );
 
     var item = DeclareItem(BindingReplacement.To(fixture));
     var report = ItemEvaluation.FullyAsync(item).GetAwaiter().GetResult();
