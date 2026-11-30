@@ -26,8 +26,7 @@ public sealed class OfflineSheetsBackend : ISheetsGatewayBackend
   public SheetsGatewayContext CreateResource()
   {
     var n = Interlocked.Increment(ref _counter);
-    var path = Path.Combine(
-      Path.GetTempPath(), $"flowthru-sheets-laws-{Guid.NewGuid():N}.json");
+    var path = Path.Combine(Path.GetTempPath(), $"flowthru-sheets-laws-{Guid.NewGuid():N}.json");
     lock (_gate)
     {
       _paths.Add(path);
@@ -43,7 +42,8 @@ public sealed class OfflineSheetsBackend : ISheetsGatewayBackend
     return new SheetsGatewayContext(
       Gateway: gateway,
       SpreadsheetId: spreadsheetId,
-      TableNamePrefix: $"T{n}_{Guid.NewGuid():N}_");
+      TableNamePrefix: $"T{n}_{Guid.NewGuid():N}_"
+    );
   }
 
   public Task Cleanup()
@@ -54,8 +54,13 @@ public sealed class OfflineSheetsBackend : ISheetsGatewayBackend
       {
         if (File.Exists(path))
         {
-          try { File.Delete(path); }
-          catch { /* best effort */ }
+          try
+          {
+            File.Delete(path);
+          }
+          catch
+          { /* best effort */
+          }
         }
       }
       _paths.Clear();

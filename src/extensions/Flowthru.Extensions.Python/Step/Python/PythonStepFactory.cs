@@ -80,16 +80,20 @@ public static partial class PythonStepFactory
     where TIn : notnull
     where TOut : notnull
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
     if (string.IsNullOrWhiteSpace(label))
       throw new ArgumentException("Label cannot be null or whitespace.", nameof(label));
     if (string.IsNullOrWhiteSpace(module))
       throw new ArgumentException("Module name cannot be null or whitespace.", nameof(module));
     if (string.IsNullOrWhiteSpace(function))
       throw new ArgumentException("Function name cannot be null or whitespace.", nameof(function));
-    if (input is null) throw new ArgumentNullException(nameof(input));
-    if (output is null) throw new ArgumentNullException(nameof(output));
-    if (executor is null) throw new ArgumentNullException(nameof(executor));
+    if (input is null)
+      throw new ArgumentNullException(nameof(input));
+    if (output is null)
+      throw new ArgumentNullException(nameof(output));
+    if (executor is null)
+      throw new ArgumentNullException(nameof(executor));
 
     // Auto-derive a CodeVersion when the @step(cacheable=True)
     // decorator opted this step in (the source generator emits a

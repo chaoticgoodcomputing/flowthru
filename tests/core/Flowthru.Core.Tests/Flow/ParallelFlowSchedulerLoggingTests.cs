@@ -28,8 +28,9 @@ public class ParallelFlowSchedulerLoggingTests
     var output = ItemFactory.Singleton.Memory<int>("psl-ok-out");
     await input.Save(21).Run();
 
-    var flow = FlowBuilder.CreateFlow("psl-ok", b =>
-      b.AddStep<int, int>("double", x => x * 2, input, output)
+    var flow = FlowBuilder.CreateFlow(
+      "psl-ok",
+      b => b.AddStep<int, int>("double", x => x * 2, input, output)
     );
 
     var result = await scheduler.ExecuteAsync(flow, ExecutionOptions.Default);
@@ -46,7 +47,8 @@ public class ParallelFlowSchedulerLoggingTests
       entries.Any(e =>
         e.Level == LogLevel.Information
         && e.Message.Contains("✓ double")
-        && e.Message.Contains("ms")),
+        && e.Message.Contains("ms")
+      ),
       Is.True,
       "Per-step completion should emit '✓ {Label} ({Duration} ms)'. Got: "
         + string.Join(" | ", entries.Select(e => $"[{e.Level}] {e.Message}"))
@@ -63,16 +65,19 @@ public class ParallelFlowSchedulerLoggingTests
     var output = ItemFactory.Singleton.Memory<int>("psl-fail-out");
     await input.Save(0).Run();
 
-    var flow = FlowBuilder.CreateFlow("psl-fail", b =>
-      b.AddStep<int, int>("explode", x => 100 / x, input, output)
+    var flow = FlowBuilder.CreateFlow(
+      "psl-fail",
+      b => b.AddStep<int, int>("explode", x => 100 / x, input, output)
     );
 
     await scheduler.ExecuteAsync(flow, ExecutionOptions.Default);
 
-    var warnings = capture.Entries
-      .Where(e => e.Level == LogLevel.Warning && e.Message.Contains("✗ explode"))
+    var warnings = capture
+      .Entries.Where(e => e.Level == LogLevel.Warning && e.Message.Contains("✗ explode"))
       .ToList();
-    Assert.That(warnings, Is.Not.Empty,
+    Assert.That(
+      warnings,
+      Is.Not.Empty,
       "Failed step should emit a Warning-level '✗ {Label}' line with the failure reason. Got: "
         + string.Join(" | ", capture.Entries.Select(e => $"[{e.Level}] {e.Message}"))
     );
@@ -91,12 +96,16 @@ public class ParallelFlowSchedulerLoggingTests
     var output = ItemFactory.Singleton.Memory<int>("psl-null-out");
     await input.Save(3).Run();
 
-    var flow = FlowBuilder.CreateFlow("psl-null", b =>
-      b.AddStep<int, int>("noop", x => x, input, output)
+    var flow = FlowBuilder.CreateFlow(
+      "psl-null",
+      b => b.AddStep<int, int>("noop", x => x, input, output)
     );
 
     var result = await scheduler.ExecuteAsync(flow, ExecutionOptions.Default);
-    Assert.That(result.IsSuccess, Is.True,
-      "Parameterless scheduler ctor must run flows successfully with the NullLogger fallback.");
+    Assert.That(
+      result.IsSuccess,
+      Is.True,
+      "Parameterless scheduler ctor must run flows successfully with the NullLogger fallback."
+    );
   }
 }

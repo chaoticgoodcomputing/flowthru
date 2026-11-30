@@ -65,11 +65,7 @@ public class ValidationResultExceptionCompositionTests
   public void AddError_AppendsToErrorsList()
   {
     var result = new ValidationResult();
-    var error = new ValidationError(
-      "catalog-item",
-      ValidationErrorType.NotFound,
-      "Test message"
-    );
+    var error = new ValidationError("catalog-item", ValidationErrorType.NotFound, "Test message");
 
     result.AddError(error);
 
@@ -89,21 +85,24 @@ public class ValidationResultExceptionCompositionTests
   [Test]
   public void Merge_AppendsErrorsFromOther_PreservingOrder()
   {
-    var first = new ValidationResult(new[]
-    {
-      new ValidationError("item-A", ValidationErrorType.NotFound, "A missing"),
-    });
-    var second = new ValidationResult(new[]
-    {
-      new ValidationError("item-A", ValidationErrorType.SchemaMismatch, "A bad schema"),
-      new ValidationError("item-B", ValidationErrorType.NotFound, "B missing"),
-    });
+    var first = new ValidationResult(
+      new[] { new ValidationError("item-A", ValidationErrorType.NotFound, "A missing") }
+    );
+    var second = new ValidationResult(
+      new[]
+      {
+        new ValidationError("item-A", ValidationErrorType.SchemaMismatch, "A bad schema"),
+        new ValidationError("item-B", ValidationErrorType.NotFound, "B missing"),
+      }
+    );
 
     first.Merge(second);
 
     Assert.That(first.ErrorCount, Is.EqualTo(3));
-    Assert.That(first.Errors.Select(e => e.Message),
-      Is.EqualTo(new[] { "A missing", "A bad schema", "B missing" }));
+    Assert.That(
+      first.Errors.Select(e => e.Message),
+      Is.EqualTo(new[] { "A missing", "A bad schema", "B missing" })
+    );
   }
 
   [Test]
@@ -136,9 +135,12 @@ public class ValidationResultExceptionCompositionTests
     var result = ValidationResult.FromException("widget", ex);
 
     var error = result.Errors.Single();
-    Assert.That(error.ErrorType, Is.EqualTo(ValidationErrorType.InspectionFailure),
-      "Unrecognised exception types must fall through to InspectionFailure — " +
-      "the catch-all category for adapter failures Core can't classify further.");
+    Assert.That(
+      error.ErrorType,
+      Is.EqualTo(ValidationErrorType.InspectionFailure),
+      "Unrecognised exception types must fall through to InspectionFailure — "
+        + "the catch-all category for adapter failures Core can't classify further."
+    );
     Assert.That(error.Message, Is.EqualTo("adapter went bang"));
   }
 
@@ -159,8 +161,11 @@ public class ValidationResultExceptionCompositionTests
 
     mutable.Add(new ValidationError("item-B", ValidationErrorType.NotFound, "second"));
 
-    Assert.That(result.ErrorCount, Is.EqualTo(1),
-      "ValidationResult should snapshot the input enumerable so adapter " +
-      "code can mutate the source list without corrupting prior results.");
+    Assert.That(
+      result.ErrorCount,
+      Is.EqualTo(1),
+      "ValidationResult should snapshot the input enumerable so adapter "
+        + "code can mutate the source list without corrupting prior results."
+    );
   }
 }

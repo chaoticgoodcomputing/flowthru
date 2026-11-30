@@ -110,10 +110,23 @@ public static class EFCoreEphemeralResourceExtensions
   {
     // Concurrent first runs share one build: a second build would provision
     // a second database or schema that the first run's release never drops.
-    private readonly Lazy<IFlowResource> _resource =
-      new(() => Build(services, build, source), LazyThreadSafetyMode.ExecutionAndPublication);
+    // Only a success is kept: a Lazy<T> would cache an exception from
+    // resolving the factory and fail every later run with it.
+    private readonly object _gate = new();
+    private volatile IFlowResource? _resource;
 
-    public IFlowResource FlowResource => _resource.Value;
+    public IFlowResource FlowResource
+    {
+      get
+      {
+        if (_resource is { } built)
+          return built;
+        lock (_gate)
+        {
+          return _resource ??= Build(services, build, source);
+        }
+      }
+    }
 
     private static IFlowResource Build(
       IServiceProvider services,

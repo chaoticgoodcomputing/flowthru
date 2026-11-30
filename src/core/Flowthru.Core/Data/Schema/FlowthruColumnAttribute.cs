@@ -24,11 +24,7 @@ namespace Flowthru.Data.Schema;
 /// </para>
 /// </remarks>
 [ExcludeFromCodeCoverage]
-[AttributeUsage(
-  AttributeTargets.Property,
-  Inherited = false,
-  AllowMultiple = false
-)]
+[AttributeUsage(AttributeTargets.Property, Inherited = false, AllowMultiple = false)]
 public sealed class FlowthruColumnAttribute : Attribute
 {
   /// <summary>The CLR type wrapped by the generated NewType.</summary>

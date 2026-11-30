@@ -24,7 +24,8 @@ public static class RuntimeErrorClassifier
   /// </summary>
   public static RuntimeErrorReport Classify(RuntimeError error)
   {
-    if (error is null) throw new ArgumentNullException(nameof(error));
+    if (error is null)
+      throw new ArgumentNullException(nameof(error));
     return error switch
     {
       RuntimeError.External e => new RuntimeErrorReport(

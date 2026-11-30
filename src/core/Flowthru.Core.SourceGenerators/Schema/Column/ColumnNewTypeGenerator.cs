@@ -2,11 +2,11 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
+using Flowthru.Core.SourceGenerators.Schema;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
-using Flowthru.Core.SourceGenerators.Schema;
 
 namespace Flowthru.Core.SourceGenerators.Schema.Column;
 
@@ -86,7 +86,10 @@ public class ColumnNewTypeGenerator : IIncrementalGenerator
     }
 
     var backingTypeArg = ctx.Attributes[0].ConstructorArguments[0];
-    if (backingTypeArg.Kind != TypedConstantKind.Type || backingTypeArg.Value is not ITypeSymbol backingType)
+    if (
+      backingTypeArg.Kind != TypedConstantKind.Type
+      || backingTypeArg.Value is not ITypeSymbol backingType
+    )
     {
       return null;
     }
@@ -178,14 +181,18 @@ public class ColumnNewTypeGenerator : IIncrementalGenerator
 
     sb.AppendLine("/// <summary>");
     sb.AppendLine($"/// Strong-typed wrapper around <see cref=\"{info.BackingTypeName}\"/>.");
-    sb.AppendLine($"/// Generated from the <c>{info.PropertyName}</c> property of <c>{info.ContainingTypeName}</c>.");
+    sb.AppendLine(
+      $"/// Generated from the <c>{info.PropertyName}</c> property of <c>{info.ContainingTypeName}</c>."
+    );
     sb.AppendLine("/// </summary>");
     if (definition is not null)
     {
       var literal = definition.Replace("\\", "\\\\").Replace("\"", "\\\"");
       sb.AppendLine($"[global::Flowthru.Data.Schema.ColumnDefinition(\"{literal}\")]");
     }
-    sb.AppendLine($"public readonly record struct {info.NewTypeName}({info.BackingTypeName} Value)");
+    sb.AppendLine(
+      $"public readonly record struct {info.NewTypeName}({info.BackingTypeName} Value)"
+    );
     sb.AppendLine($"    : {IScalarFullName};");
 
     var source = SourceText.From(sb.ToString(), Encoding.UTF8);
@@ -219,7 +226,11 @@ internal sealed record ColumnExtractionResult(
 /// captures the file path and span so a fresh <see cref="Location"/> can be
 /// recreated when needed for diagnostic reporting.
 /// </summary>
-internal readonly record struct LocationInfo(string FilePath, TextSpan TextSpan, LinePositionSpan LineSpan)
+internal readonly record struct LocationInfo(
+  string FilePath,
+  TextSpan TextSpan,
+  LinePositionSpan LineSpan
+)
 {
   public static LocationInfo From(Location location)
   {

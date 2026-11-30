@@ -15,33 +15,36 @@ public static class DataProcessingFlow
 {
   public static BuiltFlow Create(DataProcessingCatalog catalog)
   {
-    return FlowBuilder.CreateFlow("DataProcessing", pipeline =>
-    {
-      pipeline.AddStep<IEnumerable<CompanySchema>, IEnumerable<PreprocessedCompanySchema>>(
-        label: "PreprocessCompanies",
-        transform: PreprocessCompaniesStep.Create(),
-        inputs: catalog.Companies,
-        outputs: catalog.PreprocessedCompanies
-      );
+    return FlowBuilder.CreateFlow(
+      "DataProcessing",
+      pipeline =>
+      {
+        pipeline.AddStep<IEnumerable<CompanySchema>, IEnumerable<PreprocessedCompanySchema>>(
+          label: "PreprocessCompanies",
+          transform: PreprocessCompaniesStep.Create(),
+          inputs: catalog.Companies,
+          outputs: catalog.PreprocessedCompanies
+        );
 
-      pipeline.AddStep<IEnumerable<ShuttleSchema>, IEnumerable<PreprocessedShuttleSchema>>(
-        label: "PreprocessShuttles",
-        transform: PreprocessShuttlesStep.Create(),
-        inputs: catalog.Shuttles,
-        outputs: catalog.PreprocessedShuttles
-      );
+        pipeline.AddStep<IEnumerable<ShuttleSchema>, IEnumerable<PreprocessedShuttleSchema>>(
+          label: "PreprocessShuttles",
+          transform: PreprocessShuttlesStep.Create(),
+          inputs: catalog.Shuttles,
+          outputs: catalog.PreprocessedShuttles
+        );
 
-      pipeline.AddStep<
-        IEnumerable<PreprocessedShuttleSchema>,
-        IEnumerable<PreprocessedCompanySchema>,
-        IEnumerable<ReviewSchema>,
-        IEnumerable<ModelInputTableSchema>
-      >(
-        label: "CreateModelInputTable",
-        transform: CreateModelInputTableStep.Create(),
-        inputs: (catalog.PreprocessedShuttles, catalog.PreprocessedCompanies, catalog.Reviews),
-        outputs: catalog.ModelInputTable
-      );
-    });
+        pipeline.AddStep<
+          IEnumerable<PreprocessedShuttleSchema>,
+          IEnumerable<PreprocessedCompanySchema>,
+          IEnumerable<ReviewSchema>,
+          IEnumerable<ModelInputTableSchema>
+        >(
+          label: "CreateModelInputTable",
+          transform: CreateModelInputTableStep.Create(),
+          inputs: (catalog.PreprocessedShuttles, catalog.PreprocessedCompanies, catalog.Reviews),
+          outputs: catalog.ModelInputTable
+        );
+      }
+    );
   }
 }

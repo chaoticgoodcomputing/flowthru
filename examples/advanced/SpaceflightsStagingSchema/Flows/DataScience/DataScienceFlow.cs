@@ -18,50 +18,53 @@ public static class DataScienceFlow
 {
   public static BuiltFlow Create(ProductionCatalog production)
   {
-    return FlowBuilder.CreateFlow("DataScience", pipeline =>
-    {
-      pipeline.AddStep<
-        IEnumerable<PreprocessedShuttleSchema>,
-        IEnumerable<PreprocessedCompanySchema>,
-        IEnumerable<PreprocessedReviewSchema>,
-        IEnumerable<ModelInputTableSchema>
-      >(
-        label: "BuildModelInputTable",
-        transform: Steps.BuildModelInputTableStep.Create(),
-        inputs: (production.Shuttles, production.Companies, production.Reviews),
-        outputs: production.ModelInputTable
-      );
+    return FlowBuilder.CreateFlow(
+      "DataScience",
+      pipeline =>
+      {
+        pipeline.AddStep<
+          IEnumerable<PreprocessedShuttleSchema>,
+          IEnumerable<PreprocessedCompanySchema>,
+          IEnumerable<PreprocessedReviewSchema>,
+          IEnumerable<ModelInputTableSchema>
+        >(
+          label: "BuildModelInputTable",
+          transform: Steps.BuildModelInputTableStep.Create(),
+          inputs: (production.Shuttles, production.Companies, production.Reviews),
+          outputs: production.ModelInputTable
+        );
 
-      pipeline.AddStep<
-        IEnumerable<ModelInputTableSchema>,
-        Steps.SplitDataStep.ModelOptions,
-        IEnumerable<TrainingData>,
-        IEnumerable<TestData>
-      >(
-        label: "SplitData",
-        transform: Steps.SplitDataStep.Create(),
-        inputs: (production.ModelInputTable, production.ModelOptions),
-        outputs: (production.TrainSplit, production.TestSplit)
-      );
+        pipeline.AddStep<
+          IEnumerable<ModelInputTableSchema>,
+          Steps.SplitDataStep.ModelOptions,
+          IEnumerable<TrainingData>,
+          IEnumerable<TestData>
+        >(
+          label: "SplitData",
+          transform: Steps.SplitDataStep.Create(),
+          inputs: (production.ModelInputTable, production.ModelOptions),
+          outputs: (production.TrainSplit, production.TestSplit)
+        );
 
-      pipeline.AddStep<IEnumerable<TrainingData>, LinearRegressionModel>(
-        label: "TrainModel",
-        transform: Steps.TrainModelStep.Create(),
-        inputs: production.TrainSplit,
-        outputs: production.Regressor
-      );
+        pipeline.AddStep<IEnumerable<TrainingData>, LinearRegressionModel>(
+          label: "TrainModel",
+          transform: Steps.TrainModelStep.Create(),
+          inputs: production.TrainSplit,
+          outputs: production.Regressor
+        );
 
-      pipeline.AddStep<
-        LinearRegressionModel,
-        IEnumerable<TestData>,
-        ModelMetrics,
-        IEnumerable<ModelPredictions>
-      >(
-        label: "EvaluateModel",
-        transform: Steps.EvaluateModelStep.Create(),
-        inputs: (production.Regressor, production.TestSplit),
-        outputs: (production.ModelMetrics, production.ModelPredictions)
-      );
-    });
+        pipeline.AddStep<
+          LinearRegressionModel,
+          IEnumerable<TestData>,
+          ModelMetrics,
+          IEnumerable<ModelPredictions>
+        >(
+          label: "EvaluateModel",
+          transform: Steps.EvaluateModelStep.Create(),
+          inputs: (production.Regressor, production.TestSplit),
+          outputs: (production.ModelMetrics, production.ModelPredictions)
+        );
+      }
+    );
   }
 }

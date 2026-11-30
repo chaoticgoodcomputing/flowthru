@@ -152,8 +152,7 @@ public sealed class PythonStep<TIn, TOut> : IStepNode<TIn, TOut>
   public string? SourceLanguage => "python";
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> Validate() =>
-    FlowIO.Pure(ValidationResult.Success());
+  public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Execute() =>

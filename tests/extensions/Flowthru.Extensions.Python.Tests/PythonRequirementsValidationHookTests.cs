@@ -33,21 +33,26 @@ public class PythonRequirementsValidationHookTests
     var result = await Validate(hook);
 
     Assert.That(result.IsValid, Is.True);
-    Assert.That(probe.CallCount, Is.EqualTo(0),
-      "Hook must not probe the venv when nothing was declared.");
+    Assert.That(
+      probe.CallCount,
+      Is.EqualTo(0),
+      "Hook must not probe the venv when nothing was declared."
+    );
   }
 
   [Test]
   public async Task AllRequirementsSatisfied_PassesValidation()
   {
-    var probe = new RecordingProbe(returnValue: ImmutableDictionary.CreateRange(
-      StringComparer.OrdinalIgnoreCase,
-      new[]
-      {
-        KeyValuePair.Create("pyarrow", "15.0.0"),
-        KeyValuePair.Create("accelerate", "0.31.0"),
-      }
-    ));
+    var probe = new RecordingProbe(
+      returnValue: ImmutableDictionary.CreateRange(
+        StringComparer.OrdinalIgnoreCase,
+        new[]
+        {
+          KeyValuePair.Create("pyarrow", "15.0.0"),
+          KeyValuePair.Create("accelerate", "0.31.0"),
+        }
+      )
+    );
     var hook = NewHook(
       probe,
       capabilities: new[] { new StubCapability(("pyarrow", ">=14", "base")) },
@@ -85,10 +90,12 @@ public class PythonRequirementsValidationHookTests
   [Test]
   public async Task InstalledButWrongVersion_EmitsFtpy3012()
   {
-    var probe = new RecordingProbe(returnValue: ImmutableDictionary.CreateRange(
-      StringComparer.OrdinalIgnoreCase,
-      new[] { KeyValuePair.Create("pyarrow", "13.0.0") }
-    ));
+    var probe = new RecordingProbe(
+      returnValue: ImmutableDictionary.CreateRange(
+        StringComparer.OrdinalIgnoreCase,
+        new[] { KeyValuePair.Create("pyarrow", "13.0.0") }
+      )
+    );
     var hook = NewHook(
       probe,
       capabilities: new[] { new StubCapability(("pyarrow", ">=14", "base")) },
@@ -113,10 +120,12 @@ public class PythonRequirementsValidationHookTests
     // The hook doesn't symbolically detect "unsatisfiable" in slice 2;
     // it emits VersionConstraintNotSatisfied with both contributing
     // clauses in the constraint string and both declarers named.
-    var probe = new RecordingProbe(returnValue: ImmutableDictionary.CreateRange(
-      StringComparer.OrdinalIgnoreCase,
-      new[] { KeyValuePair.Create("pyarrow", "14.5.0") }
-    ));
+    var probe = new RecordingProbe(
+      returnValue: ImmutableDictionary.CreateRange(
+        StringComparer.OrdinalIgnoreCase,
+        new[] { KeyValuePair.Create("pyarrow", "14.5.0") }
+      )
+    );
     var hook = NewHook(
       probe,
       capabilities: new[]
@@ -142,7 +151,7 @@ public class PythonRequirementsValidationHookTests
   [Test]
   public async Task ProbeFails_EmitsSingleInspectionFailedRatherThanPerRequirementFanOut()
   {
-    var probe = new RecordingProbe(returnValue: null);  // probe couldn't run
+    var probe = new RecordingProbe(returnValue: null); // probe couldn't run
     var hook = NewHook(
       probe,
       capabilities: new[]
@@ -151,7 +160,7 @@ public class PythonRequirementsValidationHookTests
           ("pyarrow", ">=14", "base"),
           ("flowthru", null, "base"),
           ("accelerate", ">=0.30", "launcher")
-        )
+        ),
       },
       launcher: new DirectPythonLauncher()
     );
@@ -160,8 +169,11 @@ public class PythonRequirementsValidationHookTests
 
     Assert.That(result.IsValid, Is.False);
     var errors = ExtractPythonErrors(result);
-    Assert.That(errors, Has.Count.EqualTo(1),
-      "Broken venv must surface as one inspection-failed error, not N per-requirement.");
+    Assert.That(
+      errors,
+      Has.Count.EqualTo(1),
+      "Broken venv must surface as one inspection-failed error, not N per-requirement."
+    );
     Assert.That(errors[0], Is.TypeOf<PythonPreFlightError.ServiceInspectionFailed>());
   }
 
@@ -171,10 +183,12 @@ public class PythonRequirementsValidationHookTests
     // pip reports versions with post/dev/local tails our subset
     // doesn't model — lenient pass so we don't fabricate a failure
     // the user can't act on.
-    var probe = new RecordingProbe(returnValue: ImmutableDictionary.CreateRange(
-      StringComparer.OrdinalIgnoreCase,
-      new[] { KeyValuePair.Create("pyarrow", "1!2.0+local") }
-    ));
+    var probe = new RecordingProbe(
+      returnValue: ImmutableDictionary.CreateRange(
+        StringComparer.OrdinalIgnoreCase,
+        new[] { KeyValuePair.Create("pyarrow", "1!2.0+local") }
+      )
+    );
     var hook = NewHook(
       probe,
       capabilities: new[] { new StubCapability(("pyarrow", ">=14", "base")) },
@@ -191,14 +205,16 @@ public class PythonRequirementsValidationHookTests
   {
     // pip and uv report "typing_extensions" / "Ruamel.Yaml"; requirements say
     // "typing-extensions" / "ruamel-yaml". PEP 503 makes them the same name.
-    var probe = new RecordingProbe(returnValue: ImmutableDictionary.CreateRange(
-      StringComparer.OrdinalIgnoreCase,
-      new[]
-      {
-        KeyValuePair.Create("typing_extensions", "4.12.0"),
-        KeyValuePair.Create("Ruamel.Yaml", "0.18.0"),
-      }
-    ));
+    var probe = new RecordingProbe(
+      returnValue: ImmutableDictionary.CreateRange(
+        StringComparer.OrdinalIgnoreCase,
+        new[]
+        {
+          KeyValuePair.Create("typing_extensions", "4.12.0"),
+          KeyValuePair.Create("Ruamel.Yaml", "0.18.0"),
+        }
+      )
+    );
     var hook = NewHook(
       probe,
       capabilities: new[]
@@ -228,30 +244,35 @@ public class PythonRequirementsValidationHookTests
     var flow = BuildEmptyFlow();
     var io = hook.Validate(flow);
     var effResult = await io.Run();
-    if (effResult is EffResult<Validated<PreFlightError, FlowUnit>>.Success ok) return ok.Value;
+    if (effResult is EffResult<Validated<PreFlightError, FlowUnit>>.Success ok)
+      return ok.Value;
     Assert.Fail("Hook FlowIO did not resolve to Success");
     return default!;
   }
 
   private static BuiltFlow BuildEmptyFlow() =>
-    FlowBuilder.CreateFlow("requirements-test", b =>
-    {
-      var input = ItemFactory.Singleton.Memory<int>("input");
-      var output = ItemFactory.Singleton.Memory<int>("output");
-      b.AddStep<int, int>("plain", x => x + 1, input, output);
-    });
+    FlowBuilder.CreateFlow(
+      "requirements-test",
+      b =>
+      {
+        var input = ItemFactory.Singleton.Memory<int>("input");
+        var output = ItemFactory.Singleton.Memory<int>("output");
+        b.AddStep<int, int>("plain", x => x + 1, input, output);
+      }
+    );
 
   private static IReadOnlyList<PythonPreFlightError> ExtractPythonErrors(
     Validated<PreFlightError, FlowUnit> result
-  ) => result switch
-  {
-    Validated<PreFlightError, FlowUnit>.Invalid invalid => invalid.Errors
-      .OfType<PreFlightError.External>()
-      .Select(ext => ext.Cause)
-      .OfType<PythonPreFlightError>()
-      .ToList(),
-    Validated<PreFlightError, FlowUnit>.Valid => Array.Empty<PythonPreFlightError>(),
-  };
+  ) =>
+    result switch
+    {
+      Validated<PreFlightError, FlowUnit>.Invalid invalid => invalid
+        .Errors.OfType<PreFlightError.External>()
+        .Select(ext => ext.Cause)
+        .OfType<PythonPreFlightError>()
+        .ToList(),
+      Validated<PreFlightError, FlowUnit>.Valid => Array.Empty<PythonPreFlightError>(),
+    };
 
   // ── Stubs ───────────────────────────────────────────────────────────
 
@@ -278,8 +299,11 @@ public class PythonRequirementsValidationHookTests
 
     public StubCapability(params (string Package, string? Constraint, string Reason)[] reqs)
     {
-      Requirements = reqs
-        .Select(r => new PythonPackageRequirement(r.Package, r.Constraint, r.Reason))
+      Requirements = reqs.Select(r => new PythonPackageRequirement(
+          r.Package,
+          r.Constraint,
+          r.Reason
+        ))
         .ToList();
     }
   }
@@ -290,8 +314,11 @@ public class PythonRequirementsValidationHookTests
 
     public StubLauncher(params (string Package, string? Constraint, string Reason)[] reqs)
     {
-      Requirements = reqs
-        .Select(r => new PythonPackageRequirement(r.Package, r.Constraint, r.Reason))
+      Requirements = reqs.Select(r => new PythonPackageRequirement(
+          r.Package,
+          r.Constraint,
+          r.Reason
+        ))
         .ToList();
     }
 

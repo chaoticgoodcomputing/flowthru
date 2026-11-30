@@ -12,10 +12,10 @@ public sealed class StubOperationResult<T> : IOperationResult<T>
 {
   public T? Data { get; init; }
   public IReadOnlyList<IClientError> Errors { get; init; } = Array.Empty<IClientError>();
-  public IReadOnlyDictionary<string, object?> Extensions { get; init; }
-    = new Dictionary<string, object?>();
-  public IReadOnlyDictionary<string, object?> ContextData { get; init; }
-    = new Dictionary<string, object?>();
+  public IReadOnlyDictionary<string, object?> Extensions { get; init; } =
+    new Dictionary<string, object?>();
+  public IReadOnlyDictionary<string, object?> ContextData { get; init; } =
+    new Dictionary<string, object?>();
 
   object? IOperationResult.Data => Data;
   Type IOperationResult.DataType => typeof(T);
@@ -37,6 +37,7 @@ public sealed class StubOperationResult<T> : IOperationResult<T>
 public sealed class StubClientError : IClientError
 {
   public StubClientError(string message) => Message = message;
+
   public string Message { get; }
   public string? Code => null;
   public IReadOnlyList<object>? Path => null;
@@ -49,6 +50,7 @@ internal sealed class NullDataFactory : IOperationResultDataFactory
 {
   public static readonly NullDataFactory Instance = new();
   public Type ResultType => typeof(object);
+
   public object Create(IOperationResultDataInfo dataInfo, IEntityStoreSnapshot? snapshot = null) =>
     null!;
 }
@@ -58,8 +60,10 @@ internal sealed class NullDataFactory<T> : IOperationResultDataFactory<T>
 {
   public static readonly NullDataFactory<T> Instance = new();
   public Type ResultType => typeof(T);
+
   public T Create(IOperationResultDataInfo dataInfo, IEntityStoreSnapshot? snapshot = null) =>
     null!;
+
   object IOperationResultDataFactory.Create(
     IOperationResultDataInfo dataInfo,
     IEntityStoreSnapshot? snapshot

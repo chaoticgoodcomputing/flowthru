@@ -53,7 +53,8 @@ public sealed class PythonStepValidationHook : IFlowValidationHook
   /// <inheritdoc/>
   public FlowIO<Validated<PreFlightError, FlowUnit>> Validate(BuiltFlow flow)
   {
-    if (flow is null) throw new ArgumentNullException(nameof(flow));
+    if (flow is null)
+      throw new ArgumentNullException(nameof(flow));
 
     return FlowIO.LiftAsync<Validated<PreFlightError, FlowUnit>>(
       async ct =>
@@ -61,15 +62,15 @@ public sealed class PythonStepValidationHook : IFlowValidationHook
         var perStep = new List<Validated<PreFlightError, FlowUnit>>();
         foreach (var step in flow.Steps)
         {
-          if (!TryGetPythonStepDescriptor(step, out var descriptor)) continue;
+          if (!TryGetPythonStepDescriptor(step, out var descriptor))
+            continue;
           perStep.Add(await ValidateStepAsync(descriptor, ct).ConfigureAwait(false));
         }
 
         // Accumulate every step's outcome into a single result. Empty
         // input list is the identity (Pure(FlowUnit)). ZipAll
         // accumulates failures across siblings without short-circuiting.
-        return Validated.ZipAll<PreFlightError, FlowUnit>(perStep)
-          .Map(_ => FlowUnit.Default);
+        return Validated.ZipAll<PreFlightError, FlowUnit>(perStep).Map(_ => FlowUnit.Default);
       },
       source: HookId
     );
@@ -112,10 +113,12 @@ public sealed class PythonStepValidationHook : IFlowValidationHook
       _ => error.Message,
     };
     return Validated<PreFlightError, FlowUnit>.Fail(
-      new PreFlightError.External(new PythonPreFlightError.ServiceInspectionFailed(
-        ServiceClassPath: $"{descriptor.ModuleName}.{descriptor.FunctionName}",
-        Detail: detail
-      ))
+      new PreFlightError.External(
+        new PythonPreFlightError.ServiceInspectionFailed(
+          ServiceClassPath: $"{descriptor.ModuleName}.{descriptor.FunctionName}",
+          Detail: detail
+        )
+      )
     );
   }
 
@@ -136,11 +139,35 @@ public sealed class PythonStepValidationHook : IFlowValidationHook
     var csInputNames = ExtractSchemaNames(descriptor.InputType);
     var csOutputNames = ExtractSchemaNames(descriptor.OutputType);
 
-    AppendCountMismatch(failures, label, PythonSchemaSide.Input, csInputNames.Count, metadata.Inputs.Count);
-    AppendCountMismatch(failures, label, PythonSchemaSide.Output, csOutputNames.Count, metadata.Outputs.Count);
+    AppendCountMismatch(
+      failures,
+      label,
+      PythonSchemaSide.Input,
+      csInputNames.Count,
+      metadata.Inputs.Count
+    );
+    AppendCountMismatch(
+      failures,
+      label,
+      PythonSchemaSide.Output,
+      csOutputNames.Count,
+      metadata.Outputs.Count
+    );
 
-    AppendPositionalMismatches(failures, label, PythonSchemaSide.Input, csInputNames, metadata.Inputs);
-    AppendPositionalMismatches(failures, label, PythonSchemaSide.Output, csOutputNames, metadata.Outputs);
+    AppendPositionalMismatches(
+      failures,
+      label,
+      PythonSchemaSide.Input,
+      csInputNames,
+      metadata.Inputs
+    );
+    AppendPositionalMismatches(
+      failures,
+      label,
+      PythonSchemaSide.Output,
+      csOutputNames,
+      metadata.Outputs
+    );
 
     // Function arity vs declared input count — the decorator's input
     // arity must match the function's parameter count exactly. We
@@ -149,13 +176,17 @@ public sealed class PythonStepValidationHook : IFlowValidationHook
     // above to pass; if it didn't, we'd already have flagged it.
     if (metadata.Inputs.Count != csInputNames.Count)
     {
-      failures.Add(new PreFlightError.External(new PythonPreFlightError.ArityMismatch(
-        StepLabel: label,
-        Module: descriptor.ModuleName,
-        Function: descriptor.FunctionName,
-        Expected: csInputNames.Count,
-        Actual: metadata.Inputs.Count
-      )));
+      failures.Add(
+        new PreFlightError.External(
+          new PythonPreFlightError.ArityMismatch(
+            StepLabel: label,
+            Module: descriptor.ModuleName,
+            Function: descriptor.FunctionName,
+            Expected: csInputNames.Count,
+            Actual: metadata.Inputs.Count
+          )
+        )
+      );
     }
 
     return failures.Count == 0
@@ -171,13 +202,18 @@ public sealed class PythonStepValidationHook : IFlowValidationHook
     int actual
   )
   {
-    if (expected == actual) return;
-    failures.Add(new PreFlightError.External(new PythonPreFlightError.SchemaCountMismatch(
-      StepLabel: stepLabel,
-      Side: side,
-      Expected: expected,
-      Actual: actual
-    )));
+    if (expected == actual)
+      return;
+    failures.Add(
+      new PreFlightError.External(
+        new PythonPreFlightError.SchemaCountMismatch(
+          StepLabel: stepLabel,
+          Side: side,
+          Expected: expected,
+          Actual: actual
+        )
+      )
+    );
   }
 
   private static void AppendPositionalMismatches(
@@ -193,14 +229,19 @@ public sealed class PythonStepValidationHook : IFlowValidationHook
     {
       // A null entry is a non-schema payload position (byte[] artifact,
       // directory, scalar): arity is still checked, names are not.
-      if (csNames[i] is null || csNames[i] == declaredNames[i]) continue;
-      failures.Add(new PreFlightError.External(new PythonPreFlightError.SchemaNameMismatch(
-        StepLabel: stepLabel,
-        Side: side,
-        Position: i,
-        ExpectedName: csNames[i]!,
-        ActualName: declaredNames[i]
-      )));
+      if (csNames[i] is null || csNames[i] == declaredNames[i])
+        continue;
+      failures.Add(
+        new PreFlightError.External(
+          new PythonPreFlightError.SchemaNameMismatch(
+            StepLabel: stepLabel,
+            Side: side,
+            Position: i,
+            ExpectedName: csNames[i]!,
+            ActualName: declaredNames[i]
+          )
+        )
+      );
     }
   }
 
@@ -212,12 +253,17 @@ public sealed class PythonStepValidationHook : IFlowValidationHook
   /// fields needed for validation. Returns <c>false</c> when
   /// <paramref name="step"/> is not a Python step.
   /// </summary>
-  private static bool TryGetPythonStepDescriptor(IStepNode step, out PythonStepDescriptor descriptor)
+  private static bool TryGetPythonStepDescriptor(
+    IStepNode step,
+    out PythonStepDescriptor descriptor
+  )
   {
     descriptor = default!;
     var stepType = step.GetType();
-    if (!stepType.IsGenericType) return false;
-    if (stepType.GetGenericTypeDefinition() != typeof(PythonStep<,>)) return false;
+    if (!stepType.IsGenericType)
+      return false;
+    if (stepType.GetGenericTypeDefinition() != typeof(PythonStep<,>))
+      return false;
 
     var args = stepType.GetGenericArguments();
     var moduleNameProp = stepType.GetProperty(nameof(PythonStep<int, int>.ModuleName))!;
@@ -256,9 +302,10 @@ public sealed class PythonStepValidationHook : IFlowValidationHook
 
   private static string? ExtractSingleSchemaName(Type type)
   {
-    var underlying = type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IEnumerable<>)
-      ? type.GetGenericArguments()[0]
-      : type;
+    var underlying =
+      type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IEnumerable<>)
+        ? type.GetGenericArguments()[0]
+        : type;
     return underlying.IsDefined(typeof(FlowthruSchemaAttribute), inherit: false)
       ? underlying.Name
       : null;
@@ -266,11 +313,10 @@ public sealed class PythonStepValidationHook : IFlowValidationHook
 
   private static bool IsValueTuple(Type type)
   {
-    if (!type.IsValueType || !type.IsGenericType) return false;
-    return type.GetGenericTypeDefinition().FullName?.StartsWith(
-      "System.ValueTuple`",
-      StringComparison.Ordinal
-    ) ?? false;
+    if (!type.IsValueType || !type.IsGenericType)
+      return false;
+    return type.GetGenericTypeDefinition()
+        .FullName?.StartsWith("System.ValueTuple`", StringComparison.Ordinal) ?? false;
   }
 
   /// <summary>

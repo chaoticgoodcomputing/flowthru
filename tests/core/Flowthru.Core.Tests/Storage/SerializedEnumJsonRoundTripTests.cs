@@ -83,9 +83,7 @@ public class SerializedEnumJsonRoundTripTests
   [SetUp]
   public void SetUp()
   {
-    _tempDir = SysIO.Path.Combine(
-      SysIO.Path.GetTempPath(), $"flowthru-enum-rt-{Guid.NewGuid():N}"
-    );
+    _tempDir = SysIO.Path.Combine(SysIO.Path.GetTempPath(), $"flowthru-enum-rt-{Guid.NewGuid():N}");
     SysIO.Directory.CreateDirectory(_tempDir);
   }
 
@@ -94,8 +92,13 @@ public class SerializedEnumJsonRoundTripTests
   {
     if (SysIO.Directory.Exists(_tempDir))
     {
-      try { SysIO.Directory.Delete(_tempDir, recursive: true); }
-      catch { /* best-effort */ }
+      try
+      {
+        SysIO.Directory.Delete(_tempDir, recursive: true);
+      }
+      catch
+      { /* best-effort */
+      }
     }
   }
 
@@ -109,7 +112,9 @@ public class SerializedEnumJsonRoundTripTests
   public void EnumBinding_CheckStatusSchema_ProducesExpectedForwardMappings()
   {
     var plan = PropertyMappingPlanner.Build<SeJsonRtCheckStatusSchema>();
-    var binding = plan.Bindings.Single(b => b.Property.Name == nameof(SeJsonRtCheckStatusSchema.Status));
+    var binding = plan.Bindings.Single(b =>
+      b.Property.Name == nameof(SeJsonRtCheckStatusSchema.Status)
+    );
 
     Assert.That(binding.Kind, Is.EqualTo(PropertyKind.Enum));
     Assert.That(binding.Enum, Is.Not.Null);
@@ -121,7 +126,9 @@ public class SerializedEnumJsonRoundTripTests
   public void EnumBinding_CheckStatusSchema_ProducesExpectedReverseMappings()
   {
     var plan = PropertyMappingPlanner.Build<SeJsonRtCheckStatusSchema>();
-    var binding = plan.Bindings.Single(b => b.Property.Name == nameof(SeJsonRtCheckStatusSchema.Status));
+    var binding = plan.Bindings.Single(b =>
+      b.Property.Name == nameof(SeJsonRtCheckStatusSchema.Status)
+    );
 
     Assert.That(binding.Enum!.Reverse["t"], Is.EqualTo(SeJsonCheckStatus.Complete));
     Assert.That(binding.Enum.Reverse["f"], Is.EqualTo(SeJsonCheckStatus.Incomplete));
@@ -132,8 +139,12 @@ public class SerializedEnumJsonRoundTripTests
   {
     var plan = PropertyMappingPlanner.Build<SeJsonRtMultiEnumSchema>();
 
-    var primary = plan.Bindings.Single(b => b.Property.Name == nameof(SeJsonRtMultiEnumSchema.PrimaryStatus));
-    var rarity = plan.Bindings.Single(b => b.Property.Name == nameof(SeJsonRtMultiEnumSchema.Rarity));
+    var primary = plan.Bindings.Single(b =>
+      b.Property.Name == nameof(SeJsonRtMultiEnumSchema.PrimaryStatus)
+    );
+    var rarity = plan.Bindings.Single(b =>
+      b.Property.Name == nameof(SeJsonRtMultiEnumSchema.Rarity)
+    );
 
     Assert.That(primary.Enum!.EnumType, Is.EqualTo(typeof(SeJsonCheckStatus)));
     Assert.That(rarity.Enum!.EnumType, Is.EqualTo(typeof(SeJsonRarity)));
@@ -150,7 +161,9 @@ public class SerializedEnumJsonRoundTripTests
   public void EnumBinding_OptionalEnumSchema_NullableEnumIsBoundWithIsNullableTrue()
   {
     var plan = PropertyMappingPlanner.Build<SeJsonRtOptionalEnumSchema>();
-    var binding = plan.Bindings.Single(b => b.Property.Name == nameof(SeJsonRtOptionalEnumSchema.Status));
+    var binding = plan.Bindings.Single(b =>
+      b.Property.Name == nameof(SeJsonRtOptionalEnumSchema.Status)
+    );
 
     Assert.That(binding.Kind, Is.EqualTo(PropertyKind.Enum));
     Assert.That(binding.IsNullable, Is.True);
@@ -162,7 +175,9 @@ public class SerializedEnumJsonRoundTripTests
   public void EnumBinding_RaritySchema_SnakeCaseMappingPreserved()
   {
     var plan = PropertyMappingPlanner.Build<SeJsonRtMultiEnumSchema>();
-    var rarity = plan.Bindings.Single(b => b.Property.Name == nameof(SeJsonRtMultiEnumSchema.Rarity));
+    var rarity = plan.Bindings.Single(b =>
+      b.Property.Name == nameof(SeJsonRtMultiEnumSchema.Rarity)
+    );
 
     Assert.That(rarity.Enum!.Forward[SeJsonRarity.MythicRare], Is.EqualTo("mythic_rare"));
     Assert.That(rarity.Enum.Reverse["mythic_rare"], Is.EqualTo(SeJsonRarity.MythicRare));
@@ -178,7 +193,11 @@ public class SerializedEnumJsonRoundTripTests
   {
     var path = SysIO.Path.Combine(_tempDir, "check-status.json");
     var adapter = new SingletonJsonAdapter<SeJsonRtCheckStatusSchema>(path);
-    var data = new SeJsonRtCheckStatusSchema { Id = Guid.NewGuid(), Status = SeJsonCheckStatus.Complete };
+    var data = new SeJsonRtCheckStatusSchema
+    {
+      Id = Guid.NewGuid(),
+      Status = SeJsonCheckStatus.Complete,
+    };
 
     await adapter.Save(data).Run();
     var loadResult = await adapter.Load().Run();
@@ -214,7 +233,11 @@ public class SerializedEnumJsonRoundTripTests
   {
     var path = SysIO.Path.Combine(_tempDir, "optional-enum-present.json");
     var adapter = new SingletonJsonAdapter<SeJsonRtOptionalEnumSchema>(path);
-    var data = new SeJsonRtOptionalEnumSchema { Id = Guid.NewGuid(), Status = SeJsonCheckStatus.Complete };
+    var data = new SeJsonRtOptionalEnumSchema
+    {
+      Id = Guid.NewGuid(),
+      Status = SeJsonCheckStatus.Complete,
+    };
 
     await adapter.Save(data).Run();
     var loadResult = await adapter.Load().Run();
@@ -249,7 +272,11 @@ public class SerializedEnumJsonRoundTripTests
   {
     var path = SysIO.Path.Combine(_tempDir, "wire-format.json");
     var adapter = new SingletonJsonAdapter<SeJsonRtCheckStatusSchema>(path);
-    var data = new SeJsonRtCheckStatusSchema { Id = Guid.NewGuid(), Status = SeJsonCheckStatus.Complete };
+    var data = new SeJsonRtCheckStatusSchema
+    {
+      Id = Guid.NewGuid(),
+      Status = SeJsonCheckStatus.Complete,
+    };
 
     await adapter.Save(data).Run();
     var fileContent = await SysIO.File.ReadAllTextAsync(path);

@@ -26,8 +26,11 @@ public class AccelerateLauncherTests
     var psi = launcher.Build("/opt/venv/bin/python", "/some/flowthru_worker.py", EmptyEnv);
 
     Assert.That(psi.FileName, Is.EqualTo("/opt/venv/bin/accelerate"));
-    Assert.That(psi.ArgumentList[0], Is.EqualTo("launch"),
-      "accelerate's first arg is the subcommand 'launch'.");
+    Assert.That(
+      psi.ArgumentList[0],
+      Is.EqualTo("launch"),
+      "accelerate's first arg is the subcommand 'launch'."
+    );
     Assert.That(psi.ArgumentList, Does.Contain("--num_processes=2"));
     Assert.That(psi.ArgumentList, Does.Contain("/some/flowthru_worker.py"));
   }
@@ -35,10 +38,7 @@ public class AccelerateLauncherTests
   [Test]
   public void Build_HonorsBinaryPathOverride()
   {
-    var launcher = new AccelerateLauncher
-    {
-      BinaryPath = "/opt/lab/bin/lab-accelerate",
-    };
+    var launcher = new AccelerateLauncher { BinaryPath = "/opt/lab/bin/lab-accelerate" };
     var psi = launcher.Build("/opt/venv/bin/python", "/w.py", EmptyEnv);
 
     Assert.That(psi.FileName, Is.EqualTo("/opt/lab/bin/lab-accelerate"));
@@ -57,10 +57,7 @@ public class AccelerateLauncherTests
   [Test]
   public void Build_IncludesConfigFileWhenSet()
   {
-    var launcher = new AccelerateLauncher
-    {
-      ConfigFile = "/etc/accelerate/config.yaml",
-    };
+    var launcher = new AccelerateLauncher { ConfigFile = "/etc/accelerate/config.yaml" };
     var psi = launcher.Build("/p", "/w.py", EmptyEnv);
 
     Assert.That(psi.ArgumentList, Does.Contain("--config_file=/etc/accelerate/config.yaml"));
@@ -70,10 +67,7 @@ public class AccelerateLauncherTests
   public void Build_AppliesEnvVarsToPsi()
   {
     var launcher = new AccelerateLauncher();
-    var env = new Dictionary<string, string>
-    {
-      ["FLOWTHRU__X"] = "v",
-    };
+    var env = new Dictionary<string, string> { ["FLOWTHRU__X"] = "v" };
     var psi = launcher.Build("/p", "/w.py", env);
 
     Assert.That(psi.EnvironmentVariables["FLOWTHRU__X"], Is.EqualTo("v"));
@@ -125,8 +119,11 @@ public class AccelerateLauncherTests
       .ToList();
     var runtime = new AccelerateLauncher().Requirements;
 
-    Assert.That(attrs, Has.Count.EqualTo(runtime.Count),
-      "Same number of declarations on attribute and runtime sides.");
+    Assert.That(
+      attrs,
+      Has.Count.EqualTo(runtime.Count),
+      "Same number of declarations on attribute and runtime sides."
+    );
     foreach (var attr in attrs)
     {
       var match = runtime.FirstOrDefault(r => r.Package == attr.Package);
@@ -140,10 +137,7 @@ public class AccelerateLauncherTests
   [Test]
   public void Probe_FailsWhenBinaryMissing()
   {
-    var launcher = new AccelerateLauncher
-    {
-      BinaryPath = "/definitely/not/a/real/path/accelerate",
-    };
+    var launcher = new AccelerateLauncher { BinaryPath = "/definitely/not/a/real/path/accelerate" };
     var result = launcher.Probe();
     AssertInvalidWithDetail(result, "accelerate binary not found");
   }
@@ -151,11 +145,12 @@ public class AccelerateLauncherTests
   [Test]
   public void Probe_FailsWhenConfigFileMissing()
   {
-    if (OperatingSystem.IsWindows()) Assert.Ignore("Probe exercise uses /bin/sh, not present on Windows.");
+    if (OperatingSystem.IsWindows())
+      Assert.Ignore("Probe exercise uses /bin/sh, not present on Windows.");
 
     var launcher = new AccelerateLauncher
     {
-      BinaryPath = "/bin/sh",  // pretend binary
+      BinaryPath = "/bin/sh", // pretend binary
       ConfigFile = "/definitely/not/a/real/path/config.yaml",
     };
     var result = launcher.Probe();
@@ -165,16 +160,13 @@ public class AccelerateLauncherTests
   [Test]
   public void Probe_PassesWhenBinaryAndConfigBothExist()
   {
-    if (OperatingSystem.IsWindows()) Assert.Ignore("Probe exercise uses /bin/sh, not present on Windows.");
+    if (OperatingSystem.IsWindows())
+      Assert.Ignore("Probe exercise uses /bin/sh, not present on Windows.");
 
     // Use this test file itself as a stand-in for an existing config —
     // we only check existence, not contents.
     var thisFile = new System.Diagnostics.StackTrace(true).GetFrame(0)!.GetFileName()!;
-    var launcher = new AccelerateLauncher
-    {
-      BinaryPath = "/bin/sh",
-      ConfigFile = thisFile,
-    };
+    var launcher = new AccelerateLauncher { BinaryPath = "/bin/sh", ConfigFile = thisFile };
     var result = launcher.Probe();
     Assert.That(result.IsValid, Is.True);
   }
@@ -189,12 +181,15 @@ public class AccelerateLauncherTests
     Assert.That(result.IsValid, Is.False);
     if (result is Validated<PreFlightError, FlowUnit>.Invalid invalid)
     {
-      var anyMatch = invalid.Errors
-        .OfType<PreFlightError.External>()
+      var anyMatch = invalid
+        .Errors.OfType<PreFlightError.External>()
         .Any(e => e.Cause.Message.Contains(expectedSubstring));
-      Assert.That(anyMatch, Is.True,
+      Assert.That(
+        anyMatch,
+        Is.True,
         $"Expected at least one error containing '{expectedSubstring}', got: "
-          + string.Join("; ", invalid.Errors.Select(e => e.Message)));
+          + string.Join("; ", invalid.Errors.Select(e => e.Message))
+      );
     }
     else
     {

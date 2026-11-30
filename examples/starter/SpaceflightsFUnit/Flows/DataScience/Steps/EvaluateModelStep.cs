@@ -57,7 +57,10 @@ public static class EvaluateModelStep
 
       logger.LogInformation(
         "Evaluated on {Count} test rows: R²={R2:F3}, MAE={MAE:F2}, MaxError={MaxError:F2}",
-        data.Count, r2, mae, maxError
+        data.Count,
+        r2,
+        mae,
+        maxError
       );
 
       // Create prediction pairs for visualization
@@ -196,7 +199,10 @@ public static class EvaluateModelStep
     public void EmptyInput_ReturnsZeroMetrics()
     {
       // Apply
-      var (metrics, predictions) = Invoke(Create(NullLogger.Instance), (IdentityModel, Enumerable.Empty<TestData>()));
+      var (metrics, predictions) = Invoke(
+        Create(NullLogger.Instance),
+        (IdentityModel, Enumerable.Empty<TestData>())
+      );
 
       // Assert
       Assert.That(metrics.R2Score, Is.EqualTo(0m));

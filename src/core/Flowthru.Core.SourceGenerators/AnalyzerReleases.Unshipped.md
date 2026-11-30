@@ -3,59 +3,59 @@
 
 ### New Rules
 
-| Rule ID | Category            | Severity | Notes                                                              |
-| ------- | ------------------- | -------- | ------------------------------------------------------------------ |
-| FT0001  | Flowthru.Algebra    | Error    | Switch over closed sum is missing case                             |
-| FT1001  | Flowthru.Schema     | Error    | FlowthruSchema type must be partial                                |
-| FT1002  | Flowthru.Schema     | Warning  | Conflicting manual schema interface                                |
-| FT1003  | Flowthru.Schema     | Error    | FlowthruColumn property has invalid backing type                   |
-| FT1004  | Flowthru.Schema     | Error    | FlowthruColumn properties have inconsistent backing types          |
-| FT1005  | Flowthru.Schema     | Error    | Item schema property is mutable                                    |
-| FT1006  | Flowthru.Schema     | Error    | FlowthruColumn declarations give a NewType conflicting Definitions |
-| FT1101  | Flowthru.Step       | Warning  | Step factory class missing [FlowthruStep] attribute                |
-| FT1102  | Flowthru.Step       | Error    | Read-only catalog item used as step output                         |
-| FT1201  | Flowthru.Storage    | Error    | Format declares CanStream but does not stream                      |
-| FT1301  | Flowthru.Step       | Error    | Step extension misses minimum container support                    |
-| FT1303  | Flowthru.Step       | Error    | Step extension capability/marshaller mismatch                      |
-| FT1401  | Flowthru.Catalog    | Error    | Single-value Check on a row item                                   |
-| FT1402  | Flowthru.Catalog    | Error    | Dataset check on a pre-flight sample |
-| FT1403  | Flowthru.Catalog    | Error    | BeforeWrite/AfterWrite check on an item constrained CanWrite = false |
-| FT1404  | Flowthru.Catalog    | Error    | Resource check at a timing other than pre-flight or on-demand |
-| FT1405  | Flowthru.Catalog    | Error    | Check or observation label passed positionally instead of as label: |
-| FT1406  | Flowthru.Catalog    | Error    | Item label is not a valid configuration key                        |
+| Rule ID | Category            | Severity | Notes                                                                             |
+| ------- | ------------------- | -------- | --------------------------------------------------------------------------------- |
+| FT0001  | Flowthru.Algebra    | Error    | Switch over closed sum is missing case                                            |
+| FT1001  | Flowthru.Schema     | Error    | FlowthruSchema type must be partial                                               |
+| FT1002  | Flowthru.Schema     | Warning  | Conflicting manual schema interface                                               |
+| FT1003  | Flowthru.Schema     | Error    | FlowthruColumn property has invalid backing type                                  |
+| FT1004  | Flowthru.Schema     | Error    | FlowthruColumn properties have inconsistent backing types                         |
+| FT1005  | Flowthru.Schema     | Error    | Item schema property is mutable                                                   |
+| FT1006  | Flowthru.Schema     | Error    | FlowthruColumn declarations give a NewType conflicting Definitions                |
+| FT1101  | Flowthru.Step       | Warning  | Step factory class missing [FlowthruStep] attribute                               |
+| FT1102  | Flowthru.Step       | Error    | Read-only catalog item used as step output                                        |
+| FT1201  | Flowthru.Storage    | Error    | Format declares CanStream but does not stream                                     |
+| FT1301  | Flowthru.Step       | Error    | Step extension misses minimum container support                                   |
+| FT1303  | Flowthru.Step       | Error    | Step extension capability/marshaller mismatch                                     |
+| FT1401  | Flowthru.Catalog    | Error    | Single-value Check on a row item                                                  |
+| FT1402  | Flowthru.Catalog    | Error    | Dataset check on a pre-flight sample                                              |
+| FT1403  | Flowthru.Catalog    | Error    | BeforeWrite/AfterWrite check on an item constrained CanWrite = false              |
+| FT1404  | Flowthru.Catalog    | Error    | Resource check at a timing other than pre-flight or on-demand                     |
+| FT1405  | Flowthru.Catalog    | Error    | Check or observation label passed positionally instead of as label:               |
+| FT1406  | Flowthru.Catalog    | Error    | Item label is not a valid configuration key                                       |
 | FT1407  | Flowthru.Catalog    | Error    | Built-in check at a timing it can't run at, or a write target on a read-only item |
-| FT1408  | Flowthru.Catalog    | Error    | Observation at a timing it can't run at (sample, or write on a read-only item) |
-| FT1409  | Flowthru.Catalog    | Error    | Grouped check whose at: shares no timing with its group's          |
-| FT1410  | Flowthru.Catalog    | Error    | Item declared without .Bind in a strict catalog                    |
-| FT1411  | Flowthru.Catalog    | Warning  | Catalog item doc comment is not well-formed XML                    |
-| FT2001  | Flowthru.Validation | Error    | Single-producer invariant violated                                 |
-| FT2002  | Flowthru.Validation | Error    | Step type alignment violated                                       |
-| FT2010  | Flowthru.Validation | Warning  | Schema property uses a set type that may not round-trip correctly  |
-| FT3001  | Flowthru.Validation | Error    | Pre-flight: duplicate producer                                     |
-| FT3002  | Flowthru.Validation | Error    | Pre-flight: circular dependency                                    |
-| FT3003  | Flowthru.Validation | Error    | Pre-flight: missing input                                          |
-| FT3004  | Flowthru.Validation | Error    | Pre-flight: schema drift                                           |
-| FT3005  | Flowthru.Validation | Error    | Pre-flight: inspection failed                                      |
-| FT3006  | Flowthru.Validation | Error    | Pre-flight: registration check failed                              |
-| FT3007  | Flowthru.Validation | Error    | Pre-flight: registration check failed                              |
-| FT3008  | Flowthru.Validation | Error    | Pre-flight: bulk transfer rung unavailable                         |
-| FT3009  | Flowthru.Validation | Error    | Pre-flight: item check failed                                      |
-| FT3010  | Flowthru.Validation | Error    | Pre-flight: item constraint unsatisfied                            |
-| FT3011  | Flowthru.Validation | Error    | Pre-flight: item binding failed (missing service, malformed override) |
-| FT3012  | Flowthru.Validation | Error    | Pre-flight: selected environment matches no case                   |
-| FT4001  | Flowthru.Runtime    | Error    | Runtime: external failure                                          |
-| FT4002  | Flowthru.Runtime    | Error    | Runtime: step failed                                               |
-| FT4003  | Flowthru.Runtime    | Error    | Runtime: cancelled                                                 |
-| FT4004  | Flowthru.Runtime    | Error    | Runtime: invariant violated                                        |
-| FT4005  | Flowthru.Runtime    | Error    | Runtime: schema mismatch                                           |
-| FT4006  | Flowthru.Runtime    | Error    | Runtime: constraint violated                                       |
-| FT4007  | Flowthru.Runtime    | Error    | Runtime: item check failed before write                            |
-| FT5001  | Flowthru.FUnit      | Warning  | FUnit context registered no fixtures                               |
-| FT5002  | Flowthru.FUnit      | Warning  | Core code attempts throw inside of method with IO/Eff return value |
-| FT5003  | Flowthru.Security   | Warning  | SecretText.Reveal() used in a log / interpolation / format position |
+| FT1408  | Flowthru.Catalog    | Error    | Observation at a timing it can't run at (sample, or write on a read-only item)    |
+| FT1409  | Flowthru.Catalog    | Error    | Grouped check whose at: shares no timing with its group's                         |
+| FT1410  | Flowthru.Catalog    | Error    | Item declared without .Bind in a strict catalog                                   |
+| FT1411  | Flowthru.Catalog    | Warning  | Catalog item doc comment is not well-formed XML                                   |
+| FT2001  | Flowthru.Validation | Error    | Single-producer invariant violated                                                |
+| FT2002  | Flowthru.Validation | Error    | Step type alignment violated                                                      |
+| FT2010  | Flowthru.Validation | Warning  | Schema property uses a set type that may not round-trip correctly                 |
+| FT3001  | Flowthru.Validation | Error    | Pre-flight: duplicate producer                                                    |
+| FT3002  | Flowthru.Validation | Error    | Pre-flight: circular dependency                                                   |
+| FT3003  | Flowthru.Validation | Error    | Pre-flight: missing input                                                         |
+| FT3004  | Flowthru.Validation | Error    | Pre-flight: schema drift                                                          |
+| FT3005  | Flowthru.Validation | Error    | Pre-flight: inspection failed                                                     |
+| FT3006  | Flowthru.Validation | Error    | Pre-flight: registration check failed                                             |
+| FT3007  | Flowthru.Validation | Error    | Pre-flight: duplicate label                                                       |
+| FT3008  | Flowthru.Validation | Error    | Pre-flight: bulk transfer rung unavailable                                        |
+| FT3009  | Flowthru.Validation | Error    | Pre-flight: item check failed                                                     |
+| FT3010  | Flowthru.Validation | Error    | Pre-flight: item constraint unsatisfied                                           |
+| FT3011  | Flowthru.Validation | Error    | Pre-flight: item binding failed (missing service, malformed override)             |
+| FT3012  | Flowthru.Validation | Error    | Pre-flight: selected environment matches no case                                  |
+| FT4001  | Flowthru.Runtime    | Error    | Runtime: external failure                                                         |
+| FT4002  | Flowthru.Runtime    | Error    | Runtime: step failed                                                              |
+| FT4003  | Flowthru.Runtime    | Error    | Runtime: cancelled                                                                |
+| FT4004  | Flowthru.Runtime    | Error    | Runtime: invariant violated                                                       |
+| FT4005  | Flowthru.Runtime    | Error    | Runtime: schema mismatch                                                          |
+| FT4006  | Flowthru.Runtime    | Error    | Runtime: constraint violated                                                      |
+| FT4007  | Flowthru.Runtime    | Error    | Runtime: item check failed before write                                           |
+| FT5001  | Flowthru.FUnit      | Warning  | FUnit context registered no fixtures                                              |
+| FT5002  | Flowthru.FUnit      | Warning  | Core code attempts throw inside of method with IO/Eff return value                |
+| FT5003  | Flowthru.Security   | Warning  | SecretText.Reveal() used in a log / interpolation / format position               |
 
 ### New Suppressors
 
-| Suppression ID | Suppresses | Notes                                                                       |
-| -------------- | ---------- | --------------------------------------------------------------------------- |
+| Suppression ID | Suppresses | Notes                                                                         |
+| -------------- | ---------- | ----------------------------------------------------------------------------- |
 | FTS0001        | CS8509     | Switch over a closed sum (private constructor) handles every case; see FT0001 |

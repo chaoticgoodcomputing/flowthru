@@ -131,7 +131,8 @@ public sealed class ItemAnchor<T, TEnv>
   /// <param name="at">The timings every check in the group runs at.</param>
   /// <param name="group">
   /// Declares the group's checks on <c>g</c> with the usual check methods.
-  /// Only the checks it adds are kept; its binding, if any, is ignored.
+  /// Only the checks it adds are kept; its binding, if any, is ignored, and
+  /// an observation declared on it throws.
   /// </param>
   public ItemAnchor<T, TEnv> CheckGroup(
     CheckAt at,
@@ -145,6 +146,12 @@ public sealed class ItemAnchor<T, TEnv>
       group(new ItemAnchor<T, SingleEnvironment>(Label))
       ?? throw new InvalidOperationException(
         $"Item '{Label}': the CheckGroup delegate returned null; return the group anchor."
+      );
+    if (declared.Observations.Count > 0)
+      throw new InvalidOperationException(
+        $"Item '{Label}': CheckGroup keeps only checks, but its group declares "
+          + $"Observe(label: \"{declared.Observations[0].Label}\"). "
+          + "Declare observations on the item, outside the group."
       );
     var anchor = this;
     foreach (var builtin in declared.Builtins)

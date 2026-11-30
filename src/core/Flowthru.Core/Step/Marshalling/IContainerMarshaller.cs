@@ -35,9 +35,8 @@ namespace Flowthru.Step.Marshalling;
 /// <see cref="IStepExtension"/>). Self-referencing typically — e.g.
 /// <c>PythonStepExtension : IContainerMarshaller&lt;PythonStepExtension&gt;</c>.
 /// </typeparam>
-public interface IContainerMarshaller<TExtension> where TExtension : IStepExtension
-{
-}
+public interface IContainerMarshaller<TExtension>
+  where TExtension : IStepExtension { }
 
 /// <summary>
 /// Marker interface declaring that <typeparamref name="TExtension"/>
@@ -49,6 +48,5 @@ public interface IContainerMarshaller<TExtension> where TExtension : IStepExtens
 /// <typeparam name="TExtension">
 /// The step extension's descriptor class.
 /// </typeparam>
-public interface IQueryableMarshaller<TExtension> where TExtension : IStepExtension
-{
-}
+public interface IQueryableMarshaller<TExtension>
+  where TExtension : IStepExtension { }

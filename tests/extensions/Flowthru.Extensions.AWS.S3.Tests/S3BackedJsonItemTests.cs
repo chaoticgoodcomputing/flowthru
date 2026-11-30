@@ -21,7 +21,7 @@ public partial record S3Order
 /// <summary>
 /// The headline acceptance test: a Catalog Item declared at an <c>s3://</c> path
 /// round-trips a Flow Item end-to-end through the resolver-dispatched
-/// <see cref="S3StorageMedium"/> — no per-item <c>.WithResolver(...)</c> required.
+/// <see cref="S3StorageMedium"/>: the host attaches the resolver, so the item names none.
 /// Runs offline over the shipped local stub, so it exercises the full
 /// write→read path (and the s3:// path mapping) with no Docker or AWS account.
 /// </summary>
@@ -43,19 +43,31 @@ public class S3BackedJsonItemTests
   {
     if (Directory.Exists(_root))
     {
-      try { Directory.Delete(_root, recursive: true); } catch { /* best effort */ }
+      try
+      {
+        Directory.Delete(_root, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
-  private ServiceProvider BuildProvider<TCatalog>() where TCatalog : class
+  private ServiceProvider BuildProvider<TCatalog>()
+    where TCatalog : class
   {
     var services = new ServiceCollection();
     services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
     services.AddFlowthru(b =>
     {
       b.UseLocalS3(_root);
-      b.RegisterCatalog<TCatalog>(sp => (TCatalog)Activator.CreateInstance(
-        typeof(TCatalog), sp.GetRequiredService<IStorageMediumResolver>())!);
+      b.RegisterCatalog<TCatalog>(sp =>
+        (TCatalog)
+          Activator.CreateInstance(
+            typeof(TCatalog),
+            sp.GetRequiredService<IStorageMediumResolver>()
+          )!
+      );
     });
     return services.BuildServiceProvider();
   }
@@ -73,12 +85,18 @@ public class S3BackedJsonItemTests
     };
 
     var saveResult = await catalog.Orders.Save(input).Run();
-    Assert.That(saveResult, Is.InstanceOf<EffResult<FlowUnit>.Success>(),
-      $"Save through the s3:// medium should succeed. Got: {saveResult}");
+    Assert.That(
+      saveResult,
+      Is.InstanceOf<EffResult<FlowUnit>.Success>(),
+      $"Save through the s3:// medium should succeed. Got: {saveResult}"
+    );
 
     // The object really landed via the s3:// → {root}/{bucket}/{key} mapping.
-    Assert.That(File.Exists(Path.Combine(_root, "demo", "orders.json")), Is.True,
-      "The saved object should land at the mapped local-stub path.");
+    Assert.That(
+      File.Exists(Path.Combine(_root, "demo", "orders.json")),
+      Is.True,
+      "The saved object should land at the mapped local-stub path."
+    );
 
     var loadResult = await catalog.Orders.Load().Run();
     var loaded = ((EffResult<IEnumerable<S3Order>>.Success)loadResult).Value.ToList();
@@ -96,7 +114,8 @@ public class S3BackedJsonItemTests
     Directory.CreateDirectory(seedDir);
     await File.WriteAllTextAsync(
       Path.Combine(seedDir, "seed.json"),
-      """[ { "id": 7, "sku": "SEED" } ]""");
+      """[ { "id": 7, "sku": "SEED" } ]"""
+    );
 
     using var sp = BuildProvider<S3SeedCatalog>();
     var catalog = sp.GetRequiredService<S3SeedCatalog>();
@@ -113,7 +132,8 @@ public class S3BackedJsonItemTests
 
   private sealed class S3OrdersCatalog : CatalogAbstract
   {
-    public S3OrdersCatalog(IStorageMediumResolver resolver) : base(resolver: resolver) { }
+    public S3OrdersCatalog(IStorageMediumResolver resolver)
+      : base(resolver: resolver) { }
 
     public IItem<IEnumerable<S3Order>> Orders =>
       Declare(
@@ -123,7 +143,8 @@ public class S3BackedJsonItemTests
 
   private sealed class S3SeedCatalog : CatalogAbstract
   {
-    public S3SeedCatalog(IStorageMediumResolver resolver) : base(resolver: resolver) { }
+    public S3SeedCatalog(IStorageMediumResolver resolver)
+      : base(resolver: resolver) { }
 
     public IItem<IEnumerable<S3Order>> Rows =>
       Declare(

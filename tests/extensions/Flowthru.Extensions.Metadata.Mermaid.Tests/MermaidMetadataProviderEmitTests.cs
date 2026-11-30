@@ -22,9 +22,7 @@ public class MermaidMetadataProviderEmitTests
   [SetUp]
   public void SetUp()
   {
-    _root = SysIO.Path.Combine(
-      SysIO.Path.GetTempPath(), $"flowthru-mermaid-{Guid.NewGuid():N}"
-    );
+    _root = SysIO.Path.Combine(SysIO.Path.GetTempPath(), $"flowthru-mermaid-{Guid.NewGuid():N}");
     SysIO.Directory.CreateDirectory(_root);
   }
 
@@ -33,8 +31,13 @@ public class MermaidMetadataProviderEmitTests
   {
     if (SysIO.Directory.Exists(_root))
     {
-      try { SysIO.Directory.Delete(_root, recursive: true); }
-      catch { /* best effort */ }
+      try
+      {
+        SysIO.Directory.Delete(_root, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -49,11 +52,14 @@ public class MermaidMetadataProviderEmitTests
     var stage1 = ItemFactory.Singleton.Memory<int>("stage1");
     var stage2 = ItemFactory.Singleton.Memory<int>("stage2");
 
-    var flow = FlowBuilder.CreateFlow(label, b =>
-    {
-      b.AddStep<int, int>("scale",   x => x * 2,  raw,    stage1);
-      b.AddStep<int, int>("offset",  x => x + 10, stage1, stage2);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      label,
+      b =>
+      {
+        b.AddStep<int, int>("scale", x => x * 2, raw, stage1);
+        b.AddStep<int, int>("offset", x => x + 10, stage1, stage2);
+      }
+    );
     return (flow, raw);
   }
 
@@ -75,19 +81,33 @@ public class MermaidMetadataProviderEmitTests
     Assert.That(SysIO.Path.GetFileName(written), Is.EqualTo("dag-sample-flow.md"));
 
     var content = SysIO.File.ReadAllText(written);
-    Assert.That(content, Does.StartWith("```mermaid"),
-      "File must open with the Mermaid code fence.");
-    Assert.That(content, Does.Contain("flowchart TB"),
-      "Default direction is top-to-bottom (TB).");
-    Assert.That(content, Does.Contain("subgraph sample_flow"),
-      "Flow label should drive the subgraph id (with non-id chars sanitized).");
-    Assert.That(content, Does.Contain("scale"),
-      "Both step labels should appear in the diagram body.");
+    Assert.That(
+      content,
+      Does.StartWith("```mermaid"),
+      "File must open with the Mermaid code fence."
+    );
+    Assert.That(content, Does.Contain("flowchart TB"), "Default direction is top-to-bottom (TB).");
+    Assert.That(
+      content,
+      Does.Contain("subgraph sample_flow"),
+      "Flow label should drive the subgraph id (with non-id chars sanitized)."
+    );
+    Assert.That(
+      content,
+      Does.Contain("scale"),
+      "Both step labels should appear in the diagram body."
+    );
     Assert.That(content, Does.Contain("offset"));
-    Assert.That(content, Does.Contain("stage1 --> offset"),
-      "Internal edges should connect produced items to their consumers.");
-    Assert.That(content, Does.Contain("raw --> scale"),
-      "External-to-step edges should appear below the subgraph.");
+    Assert.That(
+      content,
+      Does.Contain("stage1 --> offset"),
+      "Internal edges should connect produced items to their consumers."
+    );
+    Assert.That(
+      content,
+      Does.Contain("raw --> scale"),
+      "External-to-step edges should appear below the subgraph."
+    );
   }
 
   [Test]
@@ -112,9 +132,7 @@ public class MermaidMetadataProviderEmitTests
     var nested = SysIO.Path.Combine(_root, "nested", "deeper");
     Assert.That(SysIO.Directory.Exists(nested), Is.False, "Precondition: nested dir absent.");
 
-    var provider = new MermaidMetadataProviderBuilder()
-      .WithOutputDirectory(nested)
-      .Build();
+    var provider = new MermaidMetadataProviderBuilder().WithOutputDirectory(nested).Build();
 
     var (flow, _) = BuildSampleFlow();
     await ((IMetadataProvider)provider).Emit(FlowMetadataContext.Unsliced(flow)).Run();
@@ -142,12 +160,19 @@ public class MermaidMetadataProviderEmitTests
     await raw.Save(7).Run();
 
     var result = await flow.RunAsync();
-    var emit = await ((IPostRunMetadataProvider)provider).Emit(new FlowRunMetadataContext { Static = FlowMetadataContext.Unsliced(flow), Result = result }).Run();
+    var emit = await ((IPostRunMetadataProvider)provider)
+      .Emit(
+        new FlowRunMetadataContext { Static = FlowMetadataContext.Unsliced(flow), Result = result }
+      )
+      .Run();
     Assert.That(emit, Is.InstanceOf<EffResult<FlowUnit>.Success>());
 
     var content = SysIO.File.ReadAllText(SysIO.Directory.GetFiles(_root, "run-*.md").Single());
-    Assert.That(content, Does.Match(@"style scale fill:#[0-9A-F]{6}"),
-      "Each succeeded step should still get a fill style — colour is now heat-map-driven.");
+    Assert.That(
+      content,
+      Does.Match(@"style scale fill:#[0-9A-F]{6}"),
+      "Each succeeded step should still get a fill style — colour is now heat-map-driven."
+    );
     Assert.That(content, Does.Match(@"style offset fill:#[0-9A-F]{6}"));
   }
 
@@ -169,25 +194,40 @@ public class MermaidMetadataProviderEmitTests
     var stage2 = ItemFactory.Singleton.Memory<int>("stage2");
     await raw.Save(0).Run(); // 100/0 → triggers failure in step 'explode'
 
-    var flow = FlowBuilder.CreateFlow("fail-flow", b =>
-    {
-      b.AddStep<int, int>("explode",   x => 100 / x,   raw,    stage1);
-      b.AddStep<int, int>("downstream", x => x + 1,    stage1, stage2);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "fail-flow",
+      b =>
+      {
+        b.AddStep<int, int>("explode", x => 100 / x, raw, stage1);
+        b.AddStep<int, int>("downstream", x => x + 1, stage1, stage2);
+      }
+    );
     var result = await flow.RunAsync();
 
     Assert.That(result.IsSuccess, Is.False, "Precondition: the run should have failed.");
 
-    await ((IPostRunMetadataProvider)provider).Emit(new FlowRunMetadataContext { Static = FlowMetadataContext.Unsliced(flow), Result = result }).Run();
+    await ((IPostRunMetadataProvider)provider)
+      .Emit(
+        new FlowRunMetadataContext { Static = FlowMetadataContext.Unsliced(flow), Result = result }
+      )
+      .Run();
 
     var content = SysIO.File.ReadAllText(SysIO.Directory.GetFiles(_root, "run-*.md").Single());
-    Assert.That(content,
+    Assert.That(
+      content,
       Does.Contain("classDef failed stroke:#C62828,stroke-width:3px,font-weight:bold"),
-      "Failed-step decoration should be emitted as a Mermaid classDef referencing the configured failed colour.");
-    Assert.That(content, Does.Contain("class explode failed"),
-      "The failed step's id should be assigned the `failed` class.");
-    Assert.That(content, Does.Contain("explode[\"explode (failed)\"]"),
-      "The failed step's label should be suffixed with ' (failed)' for grayscale legibility.");
+      "Failed-step decoration should be emitted as a Mermaid classDef referencing the configured failed colour."
+    );
+    Assert.That(
+      content,
+      Does.Contain("class explode failed"),
+      "The failed step's id should be assigned the `failed` class."
+    );
+    Assert.That(
+      content,
+      Does.Contain("explode[\"explode (failed)\"]"),
+      "The failed step's label should be suffixed with ' (failed)' for grayscale legibility."
+    );
   }
 
   [Test]
@@ -207,19 +247,29 @@ public class MermaidMetadataProviderEmitTests
     var stage2 = ItemFactory.Singleton.Memory<int>("stage2");
     await raw.Save(0).Run();
 
-    var flow = FlowBuilder.CreateFlow("skip-flow", b =>
-    {
-      b.AddStep<int, int>("explode",    x => 100 / x, raw,    stage1);
-      b.AddStep<int, int>("downstream", x => x + 1,   stage1, stage2);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "skip-flow",
+      b =>
+      {
+        b.AddStep<int, int>("explode", x => 100 / x, raw, stage1);
+        b.AddStep<int, int>("downstream", x => x + 1, stage1, stage2);
+      }
+    );
     var result = await flow.RunAsync();
 
-    await ((IPostRunMetadataProvider)provider).Emit(new FlowRunMetadataContext { Static = FlowMetadataContext.Unsliced(flow), Result = result }).Run();
+    await ((IPostRunMetadataProvider)provider)
+      .Emit(
+        new FlowRunMetadataContext { Static = FlowMetadataContext.Unsliced(flow), Result = result }
+      )
+      .Run();
 
     var content = SysIO.File.ReadAllText(SysIO.Directory.GetFiles(_root, "run-*.md").Single());
-    Assert.That(content, Does.Contain("style downstream fill:#757575"),
+    Assert.That(
+      content,
+      Does.Contain("style downstream fill:#757575"),
       "A step that was skipped because an upstream step failed should be coloured "
-      + "with the skipped-step colour.");
+        + "with the skipped-step colour."
+    );
   }
 
   // ── Provider identity ────────────────────────────────────────────────
@@ -227,9 +277,7 @@ public class MermaidMetadataProviderEmitTests
   [Test]
   public void ProviderId_IsStable()
   {
-    var provider = new MermaidMetadataProviderBuilder()
-      .WithOutputDirectory(_root)
-      .Build();
+    var provider = new MermaidMetadataProviderBuilder().WithOutputDirectory(_root).Build();
 
     Assert.That(((IMetadataProvider)provider).ProviderId, Is.EqualTo("Flowthru.Mermaid"));
   }

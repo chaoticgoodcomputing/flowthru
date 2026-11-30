@@ -45,13 +45,13 @@ namespace Flowthru.Data.Storage.Gql;
 /// </para>
 /// </remarks>
 public sealed class GqlEnumerableStorageAdapter<TResult, T>
-  : IStorageAdapter<IEnumerable<T>>, IHasStorageKind
+  : IStorageAdapter<IEnumerable<T>>,
+    IHasStorageKind
   where TResult : class
   where T : class
 {
   /// <inheritdoc/>
   public string StorageKind => "gql";
-
 
   // Non-paginated
   private readonly Func<CancellationToken, Task<IOperationResult<TResult>>>? _queryFunc;
@@ -137,21 +137,24 @@ public sealed class GqlEnumerableStorageAdapter<TResult, T>
 
   /// <inheritdoc/>
   public FlowIO<IEnumerable<T>> Load() =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      if (_queryFunc is not null && _selectData is not null)
-        return await LoadNonPaged(ct).ConfigureAwait(false);
+    FlowIO.LiftAsync(
+      async ct =>
+      {
+        if (_queryFunc is not null && _selectData is not null)
+          return await LoadNonPaged(ct).ConfigureAwait(false);
 
-      if (_relayQueryFunc is not null && _relayPagination is not null)
-        return await LoadRelayPaged(ct).ConfigureAwait(false);
+        if (_relayQueryFunc is not null && _relayPagination is not null)
+          return await LoadRelayPaged(ct).ConfigureAwait(false);
 
-      if (_offsetQueryFunc is not null && _offsetPagination is not null)
-        return await LoadOffsetPaged(ct).ConfigureAwait(false);
+        if (_offsetQueryFunc is not null && _offsetPagination is not null)
+          return await LoadOffsetPaged(ct).ConfigureAwait(false);
 
-      throw new InvalidOperationException(
-        $"GQL adapter '{_label}' is in an invalid state: no query delegate configured."
-      );
-    }, source: $"GqlEnumerableStorageAdapter.Load[{_label}]");
+        throw new InvalidOperationException(
+          $"GQL adapter '{_label}' is in an invalid state: no query delegate configured."
+        );
+      },
+      source: $"GqlEnumerableStorageAdapter.Load[{_label}]"
+    );
 
   private async Task<IEnumerable<T>> LoadNonPaged(CancellationToken ct)
   {
@@ -202,14 +205,17 @@ public sealed class GqlEnumerableStorageAdapter<TResult, T>
         );
       }
 
-      if (result.Data is null) break;
+      if (result.Data is null)
+        break;
 
       var pageInfo = _relayPagination!.GetPageInfo(result.Data);
       var nodes = _relayPagination.GetNodes(result.Data);
 
-      if (nodes is not null) all.AddRange(nodes);
+      if (nodes is not null)
+        all.AddRange(nodes);
 
-      if (pageInfo is null || !pageInfo.HasNextPage) break;
+      if (pageInfo is null || !pageInfo.HasNextPage)
+        break;
 
       cursor = pageInfo.EndCursor;
     }
@@ -257,17 +263,20 @@ public sealed class GqlEnumerableStorageAdapter<TResult, T>
         );
       }
 
-      if (result.Data is null) break;
+      if (result.Data is null)
+        break;
 
       total ??= _offsetPagination!.GetTotal(result.Data);
 
       var items = _offsetPagination!.GetItems(result.Data);
-      if (items is null || !items.Any()) break;
+      if (items is null || !items.Any())
+        break;
 
       all.AddRange(items);
       offset += _pageSize;
 
-      if (total.HasValue && all.Count >= total.Value) break;
+      if (total.HasValue && all.Count >= total.Value)
+        break;
     }
 
     if (all.Count == 0 && !_allowEmptyData)
@@ -283,44 +292,50 @@ public sealed class GqlEnumerableStorageAdapter<TResult, T>
 
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Save(IEnumerable<T> data) =>
-    FlowIO.Fail<FlowUnit>(new RuntimeError.External(
-      $"GqlEnumerableStorageAdapter.Save[{_label}]",
-      new NotSupportedException(
-        $"GQL collection items are read-only. '{_label}' does not support Save(). "
-          + "Use a mutation-enabled GqlSingleStorageAdapter for write operations."
-      )));
+    FlowIO.Fail<FlowUnit>(
+      new RuntimeError.External(
+        $"GqlEnumerableStorageAdapter.Save[{_label}]",
+        new NotSupportedException(
+          $"GQL collection items are read-only. '{_label}' does not support Save(). "
+            + "Use a mutation-enabled GqlSingleStorageAdapter for write operations."
+        )
+      )
+    );
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      try
+    FlowIO.LiftAsync(
+      async ct =>
       {
-        if (_queryFunc is not null)
+        try
         {
-          var result = await _queryFunc(ct).ConfigureAwait(false);
-          return !result.Errors.Any() && result.Data is not null;
-        }
+          if (_queryFunc is not null)
+          {
+            var result = await _queryFunc(ct).ConfigureAwait(false);
+            return !result.Errors.Any() && result.Data is not null;
+          }
 
-        if (_relayQueryFunc is not null)
+          if (_relayQueryFunc is not null)
+          {
+            var result = await _relayQueryFunc(null, 1, ct).ConfigureAwait(false);
+            return !result.Errors.Any() && result.Data is not null;
+          }
+
+          if (_offsetQueryFunc is not null)
+          {
+            var result = await _offsetQueryFunc(0, 1, ct).ConfigureAwait(false);
+            return !result.Errors.Any() && result.Data is not null;
+          }
+
+          return false;
+        }
+        catch
         {
-          var result = await _relayQueryFunc(null, 1, ct).ConfigureAwait(false);
-          return !result.Errors.Any() && result.Data is not null;
+          return false;
         }
-
-        if (_offsetQueryFunc is not null)
-        {
-          var result = await _offsetQueryFunc(0, 1, ct).ConfigureAwait(false);
-          return !result.Errors.Any() && result.Data is not null;
-        }
-
-        return false;
-      }
-      catch
-      {
-        return false;
-      }
-    }, source: $"GqlEnumerableStorageAdapter.Exists[{_label}]");
+      },
+      source: $"GqlEnumerableStorageAdapter.Exists[{_label}]"
+    );
 
   /// <inheritdoc/>
   /// <remarks>
@@ -329,17 +344,20 @@ public sealed class GqlEnumerableStorageAdapter<TResult, T>
   /// transfer during pre-flight.
   /// </remarks>
   public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      try
+    FlowIO.LiftAsync(
+      async ct =>
       {
-        return await ProbeEndpoint(probeSize: Math.Max(sampleSize, 1), ct).ConfigureAwait(false);
-      }
-      catch (Exception ex)
-      {
-        return ValidationResult.FromException(_label, ex);
-      }
-    }, source: $"GqlEnumerableStorageAdapter.ProbeSample[{_label}]");
+        try
+        {
+          return await ProbeEndpoint(probeSize: Math.Max(sampleSize, 1), ct).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+          return ValidationResult.FromException(_label, ex);
+        }
+      },
+      source: $"GqlEnumerableStorageAdapter.ProbeSample[{_label}]"
+    );
 
   /// <inheritdoc/>
   /// <remarks>
@@ -349,21 +367,24 @@ public sealed class GqlEnumerableStorageAdapter<TResult, T>
   /// pre-flight validation.
   /// </remarks>
   public FlowIO<ValidationResult> ProbeAllRows() =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      var loadResult = await Load().Run(ct).ConfigureAwait(false);
-      return loadResult switch
+    FlowIO.LiftAsync(
+      async ct =>
       {
-        EffResult<IEnumerable<T>>.Success => ValidationResult.Success(),
-        EffResult<IEnumerable<T>>.Failure f => ValidationResult.Failure(
-          catalogKey: _label,
-          errorType: ValidationErrorType.InspectionFailure,
-          message: $"Deep inspection of '{_label}' failed.",
-          details: f.Error.ToString()
-        ),
-        _ => ValidationResult.Success(),
-      };
-    }, source: $"GqlEnumerableStorageAdapter.ProbeAllRows[{_label}]");
+        var loadResult = await Load().Run(ct).ConfigureAwait(false);
+        return loadResult switch
+        {
+          EffResult<IEnumerable<T>>.Success => ValidationResult.Success(),
+          EffResult<IEnumerable<T>>.Failure f => ValidationResult.Failure(
+            catalogKey: _label,
+            errorType: ValidationErrorType.InspectionFailure,
+            message: $"Deep inspection of '{_label}' failed.",
+            details: f.Error.ToString()
+          ),
+          _ => ValidationResult.Success(),
+        };
+      },
+      source: $"GqlEnumerableStorageAdapter.ProbeAllRows[{_label}]"
+    );
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
@@ -375,7 +396,8 @@ public sealed class GqlEnumerableStorageAdapter<TResult, T>
     {
       result =
         _queryFunc is not null ? await _queryFunc(ct).ConfigureAwait(false)
-        : _relayQueryFunc is not null ? await _relayQueryFunc(null, probeSize, ct).ConfigureAwait(false)
+        : _relayQueryFunc is not null
+          ? await _relayQueryFunc(null, probeSize, ct).ConfigureAwait(false)
         : await _offsetQueryFunc!(0, probeSize, ct).ConfigureAwait(false);
     }
     catch (Exception ex)

@@ -51,15 +51,18 @@ public class NpgsqlBulkTransferBenchmarkTests
   public async Task StartContainer()
   {
     var external = Environment.GetEnvironmentVariable(
-      NpgsqlRawCopyTransferTests.ExternalServerVariable);
+      NpgsqlRawCopyTransferTests.ExternalServerVariable
+    );
     if (!string.IsNullOrWhiteSpace(external))
     {
       _adminConnectionString = external;
       return;
     }
 
-    Assume.That(TestCapabilities.Docker.IsAvailable(),
-      $"[{TestCapabilities.Docker.Name}] {TestCapabilities.Docker.MissingMessage}");
+    Assume.That(
+      TestCapabilities.Docker.IsAvailable(),
+      $"[{TestCapabilities.Docker.Name}] {TestCapabilities.Docker.MissingMessage}"
+    );
     _container = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
     await _container.StartAsync();
     _adminConnectionString = _container.GetConnectionString();
@@ -68,7 +71,8 @@ public class NpgsqlBulkTransferBenchmarkTests
   [OneTimeTearDown]
   public async Task StopContainer()
   {
-    if (_container is not null) await _container.DisposeAsync();
+    if (_container is not null)
+      await _container.DisposeAsync();
   }
 
   [Test]
@@ -91,17 +95,29 @@ public class NpgsqlBulkTransferBenchmarkTests
     var nativeElapsed = await TimeTransfer("NativeLeg", source, nativeTarget);
     var streamingElapsed = await TimeTransfer("StreamingLeg", source, streamingTarget);
 
-    Assert.That(await CountAsync(nativeTargetOptions), Is.EqualTo(rows),
-      "The native rung must land every row.");
-    Assert.That(await CountAsync(streamingTargetOptions), Is.EqualTo(rows),
-      "The streaming rung must land every row.");
+    Assert.That(
+      await CountAsync(nativeTargetOptions),
+      Is.EqualTo(rows),
+      "The native rung must land every row."
+    );
+    Assert.That(
+      await CountAsync(streamingTargetOptions),
+      Is.EqualTo(rows),
+      "The streaming rung must land every row."
+    );
 
     TestContext.Out.WriteLine($"Rows:           {rows:N0}");
-    TestContext.Out.WriteLine($"Native rung:    {nativeElapsed.TotalMilliseconds:F0} ms "
-      + $"({rows / Math.Max(nativeElapsed.TotalSeconds, 0.001):N0} rows/s)");
-    TestContext.Out.WriteLine($"Streaming rung: {streamingElapsed.TotalMilliseconds:F0} ms "
-      + $"({rows / Math.Max(streamingElapsed.TotalSeconds, 0.001):N0} rows/s)");
-    TestContext.Out.WriteLine($"Speedup:        {streamingElapsed.TotalMilliseconds / Math.Max(nativeElapsed.TotalMilliseconds, 0.001):F1}x");
+    TestContext.Out.WriteLine(
+      $"Native rung:    {nativeElapsed.TotalMilliseconds:F0} ms "
+        + $"({rows / Math.Max(nativeElapsed.TotalSeconds, 0.001):N0} rows/s)"
+    );
+    TestContext.Out.WriteLine(
+      $"Streaming rung: {streamingElapsed.TotalMilliseconds:F0} ms "
+        + $"({rows / Math.Max(streamingElapsed.TotalSeconds, 0.001):N0} rows/s)"
+    );
+    TestContext.Out.WriteLine(
+      $"Speedup:        {streamingElapsed.TotalMilliseconds / Math.Max(nativeElapsed.TotalMilliseconds, 0.001):F1}x"
+    );
   }
 
   // ===========================================================================
@@ -129,8 +145,15 @@ public class NpgsqlBulkTransferBenchmarkTests
     var stopwatch = Stopwatch.StartNew();
     var result = await flow.RunAsync();
     stopwatch.Stop();
-    Assert.That(result.IsSuccess, Is.True, "Failures: " + string.Join(" | ",
-      result.StepResults.OfType<StepResult.Failed>().Select(f => f.Error.Message)));
+    Assert.That(
+      result.IsSuccess,
+      Is.True,
+      "Failures: "
+        + string.Join(
+          " | ",
+          result.StepResults.OfType<StepResult.Failed>().Select(f => f.Error.Message)
+        )
+    );
     return stopwatch.Elapsed;
   }
 
@@ -148,10 +171,7 @@ public class NpgsqlBulkTransferBenchmarkTests
       }
     }
 
-    var builder = new NpgsqlConnectionStringBuilder(_adminConnectionString)
-    {
-      Database = dbName,
-    };
+    var builder = new NpgsqlConnectionStringBuilder(_adminConnectionString) { Database = dbName };
     var options = new DbContextOptionsBuilder<TransferDbContext>()
       .UseNpgsql(builder.ConnectionString)
       .Options;
@@ -166,13 +186,15 @@ public class NpgsqlBulkTransferBenchmarkTests
   /// benchmark measures the transfer, not the CLR-side seeding.
   /// </summary>
   private static async Task SeedServerSideAsync(
-    DbContextOptions<TransferDbContext> options, int rows
+    DbContextOptions<TransferDbContext> options,
+    int rows
   )
   {
     await using var context = new TransferDbContext(options);
     await context.Database.ExecuteSqlRawAsync(
       "INSERT INTO transfer_records (\"Id\", \"Name\", amount_value, \"Active\") "
-      + $"SELECT g, 'name_' || g, g * 1.5, g % 2 = 0 FROM generate_series(1, {rows}) g");
+        + $"SELECT g, 'name_' || g, g * 1.5, g % 2 = 0 FROM generate_series(1, {rows}) g"
+    );
   }
 
   private static async Task<int> CountAsync(DbContextOptions<TransferDbContext> options)
@@ -182,7 +204,8 @@ public class NpgsqlBulkTransferBenchmarkTests
   }
 
   private static IItem<IEnumerable<TransferRecord>> PgItem(
-    string label, DbContextOptions<TransferDbContext> options
+    string label,
+    DbContextOptions<TransferDbContext> options
   ) =>
     BoundNpgsqlItem.Of<TransferRecord, TransferDbContext>(
       label,
@@ -207,7 +230,8 @@ public class NpgsqlBulkTransferBenchmarkTests
     public HiddenImportItem(IItem<IEnumerable<TransferRecord>> inner)
     {
       _inner = inner;
-      _sinkable = (ISupportsStreamingSink<TransferRecord>)((Item<IEnumerable<TransferRecord>>)inner).Storage;
+      _sinkable =
+        (ISupportsStreamingSink<TransferRecord>)((Item<IEnumerable<TransferRecord>>)inner).Storage;
     }
 
     public string Label => _inner.Label;
@@ -216,11 +240,16 @@ public class NpgsqlBulkTransferBenchmarkTests
     public IFlowSink<TransferRecord> OpenStreamingSink() => _sinkable.OpenStreamingSink();
 
     public FlowIO<IEnumerable<TransferRecord>> Load() => _inner.Load();
+
     public FlowIO<FlowUnit> Save(IEnumerable<TransferRecord> data) => _inner.Save(data);
+
     public FlowIO<bool> Exists() => _inner.Exists();
+
     public BuiltinCheckSet Builtins => ((IHasBuiltinChecks)_inner).Builtins;
+
     public FlowIO<BuiltinCheckRun> RunBuiltinChecks(BuiltinProbe probe, int sampleSize = 100) =>
       ((IHasBuiltinChecks)_inner).RunBuiltinChecks(probe, sampleSize);
+
     public FlowIO<ValidationResult> Validate() => _inner.Validate();
 
     public ISupportsBulkImport? TryGetBulkImport() => null; // the deliberate hiding

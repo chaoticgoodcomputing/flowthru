@@ -13,17 +13,18 @@ public static class PreprocessReviewsStep
   public static Func<
     (IEnumerable<ReviewSchema>, SeedingOptions),
     IEnumerable<PreprocessedReviewSchema>
-  > Create() => input =>
-  {
-    var (raw, options) = input;
-    var real = raw.Select(Parse).Where(item => item is not null).Cast<PreprocessedReviewSchema>();
-    var synthetic = SyntheticDataSeeder.Reviews(
-      options.SyntheticReviews,
-      options.SyntheticShuttles,
-      options.RandomSeed
-    );
-    return real.Concat(synthetic);
-  };
+  > Create() =>
+    input =>
+    {
+      var (raw, options) = input;
+      var real = raw.Select(Parse).Where(item => item is not null).Cast<PreprocessedReviewSchema>();
+      var synthetic = SyntheticDataSeeder.Reviews(
+        options.SyntheticReviews,
+        options.SyntheticShuttles,
+        options.RandomSeed
+      );
+      return real.Concat(synthetic);
+    };
 
   private static PreprocessedReviewSchema? Parse(ReviewSchema raw)
   {
@@ -32,10 +33,6 @@ public static class PreprocessReviewsStep
     if (!decimal.TryParse(raw.ReviewScoresRating, out var score))
       return null;
 
-    return new PreprocessedReviewSchema
-    {
-      ShuttleId = raw.ShuttleId,
-      ReviewScoresRating = score,
-    };
+    return new PreprocessedReviewSchema { ShuttleId = raw.ShuttleId, ReviewScoresRating = score };
   }
 }

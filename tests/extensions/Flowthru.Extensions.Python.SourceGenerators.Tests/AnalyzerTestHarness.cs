@@ -58,10 +58,7 @@ internal static class AnalyzerTestHarness
       ? new AnalyzerOptions(ImmutableArray<AdditionalText>.Empty)
       : new AnalyzerOptions(additionalFiles.ToImmutableArray());
 
-    var withAnalyzers = compilation.WithAnalyzers(
-      ImmutableArray.Create(analyzer),
-      options
-    );
+    var withAnalyzers = compilation.WithAnalyzers(ImmutableArray.Create(analyzer), options);
 
     return await withAnalyzers.GetAllDiagnosticsAsync().ConfigureAwait(false);
   }
@@ -81,16 +78,19 @@ internal static class AnalyzerTestHarness
       MetadataReference.CreateFromFile(typeof(Task).Assembly.Location),
       MetadataReference.CreateFromFile(typeof(Attribute).Assembly.Location),
     };
-    foreach (var name in new[]
+    foreach (
+      var name in new[]
+      {
+        "System.Runtime",
+        "System.Collections",
+        "System.Linq",
+        "netstandard",
+        "System.Threading.Tasks",
+      }
+    )
     {
-      "System.Runtime",
-      "System.Collections",
-      "System.Linq",
-      "netstandard",
-      "System.Threading.Tasks",
-    })
-    {
-      var asm = AppDomain.CurrentDomain.GetAssemblies()
+      var asm = AppDomain
+        .CurrentDomain.GetAssemblies()
         .FirstOrDefault(a => a.GetName().Name == name);
       if (asm is not null && !string.IsNullOrEmpty(asm.Location))
       {

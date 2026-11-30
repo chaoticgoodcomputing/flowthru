@@ -22,10 +22,7 @@ namespace FlowthruCoverage.Flows.Reporting.Steps;
 [FlowthruStep]
 public static class FilterRemoteSourceFilesStep
 {
-  public static Func<
-    IEnumerable<MethodHitSummaryRow>,
-    IEnumerable<MethodHitSummaryRow>
-  > Create()
+  public static Func<IEnumerable<MethodHitSummaryRow>, IEnumerable<MethodHitSummaryRow>> Create()
   {
     return rows => rows.Where(r => !IsRemote(r.SourceFile));
   }

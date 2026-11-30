@@ -23,79 +23,95 @@ public partial class Catalog
   /// <c>at:</c> are <c>Auto</c> (see Reviews and Shuttles below).
   /// </remarks>
   public IItem<IEnumerable<CompanySchema>> Companies =>
-    Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
-      // Raw data is never written by a flow. The constraint is checked against
-      // the binding at hermetic pre-flight. It also rules out BeforeWrite and
-      // AfterWrite for every check below; asking for either would be an
-      // analyzer error.
-      .Constrain(t => t with { CanWrite = false })
-
-      // Built-in checks are opt-in. These two probe the stored file on the
-      // pre-flight sample: the file should be there, and its header should
-      // carry every column CompanySchema declares. When one fails, the checks
-      // after it are skipped rather than failed.
-      .CheckExists()
-      .CheckConformsToSchema()
-
-      // Row check: cheap, so it's worth running on a sample in every pre-flight,
-      // and again before a step reads the data if the stored file has changed
-      // since (the check cache compares fingerprints, so an unchanged file
-      // isn't re-checked).
-      // About half of upstream ratings are blank (the step drops those rows), so
-      // blank is allowed here, but a non-blank rating has to be a percentage.
-      .CheckEach(condition: c => c.CompanyRating.Length == 0 || Percent.IsMatch(c.CompanyRating),
-        label: "rating should be a percentage or blank",
-        at: CheckAt.PreFlightSample | CheckAt.BeforeRead)
-
-      // Dataset checks need every row, so they can't run on a pre-flight sample
-      // (a sample can show duplicates exist, never that none do). These two
-      // share a timing set, so they're grouped. OnDemand also lets
-      // `flowthru check --env …` audit the upstream file between runs.
-      .CheckGroup(at: CheckAt.PreFlightFull | CheckAt.BeforeRead | CheckAt.OnDemand, group: g => g
-        .Check(condition: r => r.DuplicateValues(c => c.Id).MustBe(0), label: "ids should be unique")
-
-        // Upstream has two blank iata_approved values in ~10k rows, and the
-        // preprocessing step reads blank as `false`. Tolerated, but bounded: if
-        // blanks become common, that silent default stops being harmless.
-        .Check(
-          condition: r => r.InvalidValues(c => c.IataApproved, validValues: ["t", "f"])
-            .MustBeLessOrEqualTo(0.1, unit: CheckUnit.Percent),
-          label: "iata flag should almost always be present"))
-
-      // Observations record values, not outcomes: they never pass, fail or
-      // block anything. The metric is plain LINQ over the rows. Auto runs them
-      // where the value describes stored data: before a step reads this input,
-      // and in `flowthru check`. An unchanged file reports its cached values.
-      .Observe(metric: rows => rows.Count(), label: "row count")
-      .Observe(metric: rows => rows.Count(c => c.CompanyRating.Length == 0), label: "blank ratings")
-      .Observe(
-        metric: rows => rows
-          .CountBy(c => c.CompanyLocation)
-          .OrderByDescending(kv => kv.Value)
-          .Take(10),
-        label: "rows per location (top 10)")
-      .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
+    Declare(
+      Item.Of<IEnumerable<CompanySchema>>("Companies")
+        // Raw data is never written by a flow. The constraint is checked against
+        // the binding at hermetic pre-flight. It also rules out BeforeWrite and
+        // AfterWrite for every check below; asking for either would be an
+        // analyzer error.
+        .Constrain(t => t with { CanWrite = false })
+        // Built-in checks are opt-in. These two probe the stored file on the
+        // pre-flight sample: the file should be there, and its header should
+        // carry every column CompanySchema declares. When one fails, the checks
+        // after it are skipped rather than failed.
+        .CheckExists()
+        .CheckConformsToSchema()
+        // Row check: cheap, so it's worth running on a sample in every pre-flight,
+        // and again before a step reads the data if the stored file has changed
+        // since (the check cache compares fingerprints, so an unchanged file
+        // isn't re-checked).
+        // About half of upstream ratings are blank (the step drops those rows), so
+        // blank is allowed here, but a non-blank rating has to be a percentage.
+        .CheckEach(
+          condition: c => c.CompanyRating.Length == 0 || Percent.IsMatch(c.CompanyRating),
+          label: "rating should be a percentage or blank",
+          at: CheckAt.PreFlightSample | CheckAt.BeforeRead
+        )
+        // Dataset checks need every row, so they can't run on a pre-flight sample
+        // (a sample can show duplicates exist, never that none do). These two
+        // share a timing set, so they're grouped. OnDemand also lets
+        // `flowthru check --env …` audit the upstream file between runs.
+        .CheckGroup(
+          at: CheckAt.PreFlightFull | CheckAt.BeforeRead | CheckAt.OnDemand,
+          group: g =>
+            g.Check(
+                condition: r => r.DuplicateValues(c => c.Id).MustBe(0),
+                label: "ids should be unique"
+              )
+              // Upstream has two blank iata_approved values in ~10k rows, and the
+              // preprocessing step reads blank as `false`. Tolerated, but bounded: if
+              // blanks become common, that silent default stops being harmless.
+              .Check(
+                condition: r =>
+                  r.InvalidValues(c => c.IataApproved, validValues: ["t", "f"])
+                    .MustBeLessOrEqualTo(0.1, unit: CheckUnit.Percent),
+                label: "iata flag should almost always be present"
+              )
+        )
+        // Observations record values, not outcomes: they never pass, fail or
+        // block anything. The metric is plain LINQ over the rows. Auto runs them
+        // where the value describes stored data: before a step reads this input,
+        // and in `flowthru check`. An unchanged file reports its cached values.
+        .Observe(metric: rows => rows.Count(), label: "row count")
+        .Observe(
+          metric: rows => rows.Count(c => c.CompanyRating.Length == 0),
+          label: "blank ratings"
+        )
+        .Observe(
+          metric: rows =>
+            rows.CountBy(c => c.CompanyLocation).OrderByDescending(kv => kv.Value).Take(10),
+          label: "rows per location (top 10)"
+        )
+        .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv"))
+    );
 
   // Reviews and Shuttles leave timing to Auto. For an item no flow writes,
   // Auto means pre-flight (sample for row checks, full for dataset checks)
   // plus BeforeRead.
   /// <summary>Raw shuttle review records.</summary>
   public IItem<IEnumerable<ReviewSchema>> Reviews =>
-    Declare(Item.Of<IEnumerable<ReviewSchema>>("Reviews")
-      .Constrain(t => t with { CanWrite = false })
-      .CheckExists()
-      .CheckConformsToSchema()
-      .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty")
-      .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/reviews.csv")));
+    Declare(
+      Item.Of<IEnumerable<ReviewSchema>>("Reviews")
+        .Constrain(t => t with { CanWrite = false })
+        .CheckExists()
+        .CheckConformsToSchema()
+        .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty")
+        .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/reviews.csv"))
+    );
 
   /// <summary>Raw shuttle records. Stored as Excel, but tested with CSV fixtures.</summary>
   public IItem<IEnumerable<ShuttleSchema>> Shuttles =>
-    Declare(Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
-      .Constrain(t => t with { CanWrite = false })
-      .CheckExists()
-      .CheckConformsToSchema()
-      .Check(condition: r => r.DuplicateValues(s => s.Id).MustBe(0), label: "ids should be unique")
-      .Bind(b => b.Excel().AtPath("_01_Raw/Datasets/shuttles.xlsx").WithSheet("Sheet1")));
+    Declare(
+      Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
+        .Constrain(t => t with { CanWrite = false })
+        .CheckExists()
+        .CheckConformsToSchema()
+        .Check(
+          condition: r => r.DuplicateValues(s => s.Id).MustBe(0),
+          label: "ids should be unique"
+        )
+        .Bind(b => b.Excel().AtPath("_01_Raw/Datasets/shuttles.xlsx").WithSheet("Sheet1"))
+    );
 
 #if FUNIT_ENABLED
   // ── Item tests ──────────────────────────────────────────────────────────
@@ -140,7 +156,8 @@ public partial class Catalog
     public void DuplicateId_FailsUniqueness(ItemReport<CompanySchema> report) =>
       Assert.That(
         report[label: "ids should be unique"].Offenders.Select(c => c.Id).Distinct(),
-        Is.EqualTo(new[] { "3888" }));
+        Is.EqualTo(new[] { "3888" })
+      );
 
     [CsvFixture("Fixtures/companies_malformed_rating.csv")]
     [Fails(label: "rating should be a percentage or blank")]
@@ -164,10 +181,17 @@ public partial class Catalog
     [FUnitItemTest]
     public void BlankRating_IsAllowed()
     {
-      var report = Evaluate(Samples.Of(new CompanySchema
-      {
-        Id = "C1", CompanyRating = "", IataApproved = "t", CompanyLocation = "Mars",
-      }));
+      var report = Evaluate(
+        Samples.Of(
+          new CompanySchema
+          {
+            Id = "C1",
+            CompanyRating = "",
+            IataApproved = "t",
+            CompanyLocation = "Mars",
+          }
+        )
+      );
 
       Assert.That(report.Passed(label: "rating should be a percentage or blank"));
     }

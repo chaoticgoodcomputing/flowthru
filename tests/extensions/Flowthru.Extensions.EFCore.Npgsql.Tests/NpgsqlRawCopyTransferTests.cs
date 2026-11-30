@@ -45,9 +45,11 @@ public class NpgsqlRawCopyTransferTests
       return;
     }
 
-    Assume.That(TestCapabilities.Docker.IsAvailable(),
+    Assume.That(
+      TestCapabilities.Docker.IsAvailable(),
       $"[{TestCapabilities.Docker.Name}] {TestCapabilities.Docker.MissingMessage} "
-      + $"(or point {ExternalServerVariable} at an existing PostgreSQL server)");
+        + $"(or point {ExternalServerVariable} at an existing PostgreSQL server)"
+    );
     _container = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
     await _container.StartAsync();
     _adminConnectionString = _container.GetConnectionString();
@@ -56,7 +58,8 @@ public class NpgsqlRawCopyTransferTests
   [OneTimeTearDown]
   public async Task StopContainer()
   {
-    if (_container is not null) await _container.DisposeAsync();
+    if (_container is not null)
+      await _container.DisposeAsync();
   }
 
   // ===========================================================================
@@ -85,10 +88,16 @@ public class NpgsqlRawCopyTransferTests
 
     Assert.That(result.IsSuccess, Is.True, FailureReport(result));
     var landed = await ReadAllAsync(targetOptions);
-    Assert.That(landed, Has.Count.EqualTo(500),
-      "Replace semantics: the stale target rows must be gone; only source rows remain.");
-    Assert.That(landed.Select(r => r.Id), Is.EqualTo(Enumerable.Range(1, 500)),
-      "Every source row must arrive, byte-identical through the binary COPY.");
+    Assert.That(
+      landed,
+      Has.Count.EqualTo(500),
+      "Replace semantics: the stale target rows must be gone; only source rows remain."
+    );
+    Assert.That(
+      landed.Select(r => r.Id),
+      Is.EqualTo(Enumerable.Range(1, 500)),
+      "Every source row must arrive, byte-identical through the binary COPY."
+    );
     Assert.That(landed[0].Name, Is.EqualTo("name_1"));
     Assert.That(landed[0].Amount, Is.EqualTo(1.5));
   }
@@ -109,8 +118,11 @@ public class NpgsqlRawCopyTransferTests
 
     Assert.That(result.IsSuccess, Is.True, FailureReport(result));
     var landed = await ReadAllAsync(targetOptions);
-    Assert.That(landed, Has.Count.EqualTo(110),
-      "Append semantics: pre-existing rows stay, incoming rows land beside them.");
+    Assert.That(
+      landed,
+      Has.Count.EqualTo(110),
+      "Append semantics: pre-existing rows stay, incoming rows land beside them."
+    );
   }
 
   [Test]
@@ -123,8 +135,10 @@ public class NpgsqlRawCopyTransferTests
     var source = PgItem("staging_records", sourceOptions);
     var target = PgItem("production_records", targetOptions);
 
-    var flow = FlowBuilder.CreateFlow("RequireNativePromotion", p =>
-      p.AddBulkTransfer(source, target, new BulkTransferOptions { RequireNative = true }));
+    var flow = FlowBuilder.CreateFlow(
+      "RequireNativePromotion",
+      p => p.AddBulkTransfer(source, target, new BulkTransferOptions { RequireNative = true })
+    );
     var result = await flow.RunAsync();
 
     Assert.That(result.IsSuccess, Is.True, FailureReport(result));
@@ -160,12 +174,18 @@ public class NpgsqlRawCopyTransferTests
     var import = ((Item<IEnumerable<WideTransferRecord>>)target).Storage as ISupportsBulkImport;
     var outcome = await Pump(export!, import!);
 
-    Assert.That(outcome, Is.InstanceOf<EffResult<FlowUnit>.Failure>(),
-      "A column-shape mismatch must fail the transfer.");
+    Assert.That(
+      outcome,
+      Is.InstanceOf<EffResult<FlowUnit>.Failure>(),
+      "A column-shape mismatch must fail the transfer."
+    );
     await using var check = new WideTransferDbContext(targetOptions);
     var survivors = await check.Records.OrderBy(r => r.Id).ToListAsync();
-    Assert.That(survivors, Has.Count.EqualTo(5),
-      "The failed transfer must roll back the TRUNCATE — no torn or emptied table.");
+    Assert.That(
+      survivors,
+      Has.Count.EqualTo(5),
+      "The failed transfer must roll back the TRUNCATE — no torn or emptied table."
+    );
   }
 
   [Test]
@@ -182,11 +202,17 @@ public class NpgsqlRawCopyTransferTests
     var flow = FlowBuilder.CreateFlow("CollidingAppend", p => p.AddBulkTransfer(source, target));
     var result = await flow.RunAsync();
 
-    Assert.That(result.HasFailures, Is.True,
-      "A primary-key collision mid-COPY must fail the transfer.");
+    Assert.That(
+      result.HasFailures,
+      Is.True,
+      "A primary-key collision mid-COPY must fail the transfer."
+    );
     var landed = await ReadAllAsync(targetOptions);
-    Assert.That(landed, Has.Count.EqualTo(1),
-      "Rollback must leave the target exactly as it was — no partial batch.");
+    Assert.That(
+      landed,
+      Has.Count.EqualTo(1),
+      "Rollback must leave the target exactly as it was — no partial batch."
+    );
     Assert.That(landed[0].Id, Is.EqualTo(1));
   }
 
@@ -209,8 +235,11 @@ public class NpgsqlRawCopyTransferTests
     {
       var negotiation = BulkTransferNegotiation.Negotiate(jsonSource, target);
       var decision = ((Validated<PreFlightError, BulkTransferDecision>.Valid)negotiation).Value;
-      Assert.That(decision.Rung, Is.EqualTo(BulkTransferRung.Streaming),
-        "A heterogeneous pairing must select the streaming fallback.");
+      Assert.That(
+        decision.Rung,
+        Is.EqualTo(BulkTransferRung.Streaming),
+        "A heterogeneous pairing must select the streaming fallback."
+      );
       Assert.That(decision.Reason, Does.Contain("no native capability pair"));
 
       var flow = FlowBuilder.CreateFlow("JsonToPg", p => p.AddBulkTransfer(jsonSource, target));
@@ -218,8 +247,11 @@ public class NpgsqlRawCopyTransferTests
 
       Assert.That(result.IsSuccess, Is.True, FailureReport(result));
       var landed = await ReadAllAsync(targetOptions);
-      Assert.That(landed, Has.Count.EqualTo(200),
-        "Replace semantics must hold on the streaming rung too.");
+      Assert.That(
+        landed,
+        Has.Count.EqualTo(200),
+        "Replace semantics must hold on the streaming rung too."
+      );
       Assert.That(landed.Select(r => r.Id), Is.EqualTo(Enumerable.Range(1, 200)));
     }
     finally
@@ -245,8 +277,11 @@ public class NpgsqlRawCopyTransferTests
     var result = await flow.RunAsync();
 
     Assert.That(result.IsSuccess, Is.True, FailureReport(result));
-    Assert.That(target.Rows.Select(r => r.Id), Is.EquivalentTo(Enumerable.Range(1, 150)),
-      "The Npgsql item must stream all rows out through its streaming view.");
+    Assert.That(
+      target.Rows.Select(r => r.Id),
+      Is.EquivalentTo(Enumerable.Range(1, 150)),
+      "The Npgsql item must stream all rows out through its streaming view."
+    );
   }
 
   // ===========================================================================
@@ -254,7 +289,8 @@ public class NpgsqlRawCopyTransferTests
   // ===========================================================================
 
   internal static IReadOnlyList<TransferRecord> MakeRows(int firstId, int count) =>
-    Enumerable.Range(firstId, count)
+    Enumerable
+      .Range(firstId, count)
       .Select(i => new TransferRecord
       {
         Id = i,
@@ -279,10 +315,7 @@ public class NpgsqlRawCopyTransferTests
       }
     }
 
-    var builder = new NpgsqlConnectionStringBuilder(_adminConnectionString)
-    {
-      Database = dbName,
-    };
+    var builder = new NpgsqlConnectionStringBuilder(_adminConnectionString) { Database = dbName };
     var options = new DbContextOptionsBuilder<TContext>()
       .UseNpgsql(builder.ConnectionString)
       .Options;
@@ -302,17 +335,24 @@ public class NpgsqlRawCopyTransferTests
     await context.SaveChangesAsync();
   }
 
-  private static async Task SeedWideAsync(DbContextOptions<WideTransferDbContext> options, int count)
+  private static async Task SeedWideAsync(
+    DbContextOptions<WideTransferDbContext> options,
+    int count
+  )
   {
     await using var context = new WideTransferDbContext(options);
-    context.Records.AddRange(Enumerable.Range(1, count).Select(i => new WideTransferRecord
-    {
-      Id = i,
-      Name = $"wide_{i}",
-      Amount = i,
-      Active = false,
-      Extra = "keep-me",
-    }));
+    context.Records.AddRange(
+      Enumerable
+        .Range(1, count)
+        .Select(i => new WideTransferRecord
+        {
+          Id = i,
+          Name = $"wide_{i}",
+          Amount = i,
+          Active = false,
+          Extra = "keep-me",
+        })
+    );
     await context.SaveChangesAsync();
   }
 
@@ -339,29 +379,42 @@ public class NpgsqlRawCopyTransferTests
     ISupportsBulkExport export,
     ISupportsBulkImport import
   ) =>
-    await export.OpenBulkExport().Bind(exportStream =>
-      FlowIO.LiftAsync(async ct =>
-      {
-        BulkImportChannel? channel = null;
-        try
-        {
-          var opened = await import.OpenBulkImport().Run(ct);
-          channel = ((EffResult<BulkImportChannel>.Success)opened).Value;
-          await exportStream.CopyToAsync(channel, ct);
-          await channel.FlushAsync(ct);
-          await channel.CompleteAsync(ct);
-          return FlowUnit.Default;
-        }
-        finally
-        {
-          if (channel is not null) await channel.DisposeAsync();
-          await exportStream.DisposeAsync();
-        }
-      }, source: "test-pump")).Run();
+    await export
+      .OpenBulkExport()
+      .Bind(exportStream =>
+        FlowIO.LiftAsync(
+          async ct =>
+          {
+            BulkImportChannel? channel = null;
+            try
+            {
+              var opened = await import.OpenBulkImport().Run(ct);
+              channel = ((EffResult<BulkImportChannel>.Success)opened).Value;
+              await exportStream.CopyToAsync(channel, ct);
+              await channel.FlushAsync(ct);
+              await channel.CompleteAsync(ct);
+              return FlowUnit.Default;
+            }
+            finally
+            {
+              if (channel is not null)
+                await channel.DisposeAsync();
+              await exportStream.DisposeAsync();
+            }
+          },
+          source: "test-pump"
+        )
+      )
+      .Run();
 
   private static string FailureReport(FlowResult result) =>
-    "Failures: " + string.Join(" | ",
-      result.StepResults.OfType<StepResult.Failed>().Select(f => $"{f.StepLabel}: {f.Error.Message}"));
+    "Failures: "
+    + string.Join(
+      " | ",
+      result
+        .StepResults.OfType<StepResult.Failed>()
+        .Select(f => $"{f.StepLabel}: {f.Error.Message}")
+    );
 
   /// <summary>
   /// A sink-capable, non-Postgres target double — the heterogeneous
@@ -369,7 +422,8 @@ public class NpgsqlRawCopyTransferTests
   /// streaming rung.
   /// </summary>
   private sealed class RecordingSinkItem
-    : IItem<IEnumerable<TransferRecord>>, ISupportsStreamingSink<TransferRecord>
+    : IItem<IEnumerable<TransferRecord>>,
+      ISupportsStreamingSink<TransferRecord>
   {
     private readonly Sink _sink = new();
 
@@ -383,24 +437,38 @@ public class NpgsqlRawCopyTransferTests
 
     public FlowIO<IEnumerable<TransferRecord>> Load() =>
       FlowIO.Pure<IEnumerable<TransferRecord>>(_sink.Rows);
+
     public FlowIO<FlowUnit> Save(IEnumerable<TransferRecord> data) =>
-      FlowIO.Fail<FlowUnit>(new RuntimeError.External(
-        $"RecordingSinkItem[{Label}].Save", new InvalidOperationException("sink-only stub")));
+      FlowIO.Fail<FlowUnit>(
+        new RuntimeError.External(
+          $"RecordingSinkItem[{Label}].Save",
+          new InvalidOperationException("sink-only stub")
+        )
+      );
+
     public FlowIO<bool> Exists() => FlowIO.Pure(false);
+
     public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
     private sealed class Sink : IFlowSink<TransferRecord>
     {
       public List<TransferRecord> Rows { get; } = new();
       public int BatchSize => 64;
+
       public ValueTask OpenAsync(CancellationToken cancellationToken) => ValueTask.CompletedTask;
+
       public ValueTask WriteBatchAsync(
-        IReadOnlyList<TransferRecord> batch, CancellationToken cancellationToken)
+        IReadOnlyList<TransferRecord> batch,
+        CancellationToken cancellationToken
+      )
       {
         Rows.AddRange(batch);
         return ValueTask.CompletedTask;
       }
-      public ValueTask CompleteAsync(CancellationToken cancellationToken) => ValueTask.CompletedTask;
+
+      public ValueTask CompleteAsync(CancellationToken cancellationToken) =>
+        ValueTask.CompletedTask;
+
       public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
   }

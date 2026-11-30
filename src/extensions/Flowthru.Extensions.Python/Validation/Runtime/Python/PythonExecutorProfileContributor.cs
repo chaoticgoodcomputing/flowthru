@@ -47,10 +47,6 @@ internal sealed class PythonExecutorProfileContributor : IServiceProfileContribu
   /// <inheritdoc/>
   public ServiceProfile? Contribute(ServiceDependency dependency) =>
     dependency is ServiceDependency.CSharp cs && cs.ServiceType == typeof(IPythonExecutor)
-      ? new ServiceProfile
-        {
-          Capacity = _executor.MaxConcurrency,
-          AffectsOutputs = false,
-        }
+      ? new ServiceProfile { Capacity = _executor.MaxConcurrency, AffectsOutputs = false }
       : null;
 }

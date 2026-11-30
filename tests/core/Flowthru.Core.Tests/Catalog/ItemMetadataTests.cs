@@ -154,6 +154,5 @@ public partial class MetadataCatalog : CatalogAbstract
   public IItem<IEnumerable<MetadataCompanyRow>> Declared =>
     Declare(Item.Of<IEnumerable<MetadataCompanyRow>>("Declared"));
 
-  public IItem<int> Undocumented =>
-    Declare(Item.Of<int>("Undocumented").Bind(b => b.Memory()));
+  public IItem<int> Undocumented => Declare(Item.Of<int>("Undocumented").Bind(b => b.Memory()));
 }

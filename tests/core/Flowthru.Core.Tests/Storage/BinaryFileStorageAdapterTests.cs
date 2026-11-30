@@ -31,8 +31,13 @@ public class BinaryFileStorageAdapterTests
   {
     if (Directory.Exists(_tempDir))
     {
-      try { Directory.Delete(_tempDir, recursive: true); }
-      catch { /* best effort */ }
+      try
+      {
+        Directory.Delete(_tempDir, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -43,10 +48,15 @@ public class BinaryFileStorageAdapterTests
   {
     var path = await WriteSeed();
 
-    var inspection = await UnwrapSuccess(new BinaryFileStorageAdapter(path).ProbeSample(sampleSize: 10));
+    var inspection = await UnwrapSuccess(
+      new BinaryFileStorageAdapter(path).ProbeSample(sampleSize: 10)
+    );
 
-    Assert.That(inspection.IsValid, Is.True,
-      $"Expected ProbeSample to succeed on a written file. First error: {FormatFirstError(inspection)}");
+    Assert.That(
+      inspection.IsValid,
+      Is.True,
+      $"Expected ProbeSample to succeed on a written file. First error: {FormatFirstError(inspection)}"
+    );
   }
 
   [Test]
@@ -54,13 +64,17 @@ public class BinaryFileStorageAdapterTests
   {
     var path = Path.Combine(_tempDir, "missing.bin");
 
-    var inspection = await UnwrapSuccess(new BinaryFileStorageAdapter(path).ProbeSample(sampleSize: 10));
+    var inspection = await UnwrapSuccess(
+      new BinaryFileStorageAdapter(path).ProbeSample(sampleSize: 10)
+    );
 
     Assert.That(inspection.IsValid, Is.False, "ProbeSample on a missing file must fail.");
-    Assert.That(inspection.Errors,
+    Assert.That(
+      inspection.Errors,
       Has.Some.Matches<ValidationError>(e => e.ErrorType == ValidationErrorType.NotFound),
       "Adapter must classify missing-file as NotFound — pre-flight maps "
-        + "ValidationErrorType.NotFound to PreFlightError.MissingInput.");
+        + "ValidationErrorType.NotFound to PreFlightError.MissingInput."
+    );
   }
 
   // ── ProbeAllRows ───────────────────────────────────────────────────────
@@ -72,8 +86,11 @@ public class BinaryFileStorageAdapterTests
 
     var inspection = await UnwrapSuccess(new BinaryFileStorageAdapter(path).ProbeAllRows());
 
-    Assert.That(inspection.IsValid, Is.True,
-      $"Expected ProbeAllRows to succeed on a written file. First error: {FormatFirstError(inspection)}");
+    Assert.That(
+      inspection.IsValid,
+      Is.True,
+      $"Expected ProbeAllRows to succeed on a written file. First error: {FormatFirstError(inspection)}"
+    );
   }
 
   // ── ProbeWriteTarget ─────────────────────────────────────────────────────
@@ -85,9 +102,12 @@ public class BinaryFileStorageAdapterTests
 
     var inspection = await UnwrapSuccess(new BinaryFileStorageAdapter(path).ProbeWriteTarget());
 
-    Assert.That(inspection.IsValid, Is.True,
+    Assert.That(
+      inspection.IsValid,
+      Is.True,
       $"Expected ProbeWriteTarget to succeed for a writable temp directory. "
-        + $"First error: {FormatFirstError(inspection)}");
+        + $"First error: {FormatFirstError(inspection)}"
+    );
   }
 
   // ── Exists ────────────────────────────────────────────────────────────
@@ -124,8 +144,11 @@ public class BinaryFileStorageAdapterTests
     await UnwrapSuccess(adapter.Save(data));
     var loaded = await UnwrapSuccess(adapter.Load());
 
-    Assert.That(loaded, Is.EqualTo(data).AsCollection,
-      "Round-trip should preserve byte-for-byte content.");
+    Assert.That(
+      loaded,
+      Is.EqualTo(data).AsCollection,
+      "Round-trip should preserve byte-for-byte content."
+    );
   }
 
   // ── Pre-flight integration: adapter NotFound -> MissingInput ─────────
@@ -142,22 +165,35 @@ public class BinaryFileStorageAdapterTests
   public async Task PreFlight_AdapterReportsNotFound_EmitsMissingInput()
   {
     var missingPath = Path.Combine(_tempDir, "absent.bin");
-    var input = new Item<byte[]>("binary-input", new BinaryFileStorageAdapter(missingPath)).Declaring();
+    var input = new Item<byte[]>(
+      "binary-input",
+      new BinaryFileStorageAdapter(missingPath)
+    ).Declaring();
     var output = ItemFactory.Singleton.Memory<byte[]>("binary-output");
 
-    var flow = FlowBuilder.CreateFlow("binary-missing", b =>
-      b.AddStep<byte[], byte[]>("identity", x => x, input, output)
+    var flow = FlowBuilder.CreateFlow(
+      "binary-missing",
+      b => b.AddStep<byte[], byte[]>("identity", x => x, input, output)
     );
 
     var validated = await UnwrapSuccess(PreFlightPipeline.Run(flow));
 
-    Assert.That(validated, Is.InstanceOf<Validated<PreFlightError, FlowUnit>.Invalid>(),
-      "Pre-flight must surface an Invalid when the bound adapter reports NotFound.");
+    Assert.That(
+      validated,
+      Is.InstanceOf<Validated<PreFlightError, FlowUnit>.Invalid>(),
+      "Pre-flight must surface an Invalid when the bound adapter reports NotFound."
+    );
     var errors = ((Validated<PreFlightError, FlowUnit>.Invalid)validated).Errors;
-    Assert.That(errors, Has.Some.InstanceOf<PreFlightError.MissingInput>(),
-      "Adapter NotFound must translate to PreFlightError.MissingInput (not InspectionFailed).");
-    Assert.That(errors.OfType<PreFlightError.MissingInput>().Any(e => e.ItemId == "binary-input"),
-      Is.True, "MissingInput must name the failing item label.");
+    Assert.That(
+      errors,
+      Has.Some.InstanceOf<PreFlightError.MissingInput>(),
+      "Adapter NotFound must translate to PreFlightError.MissingInput (not InspectionFailed)."
+    );
+    Assert.That(
+      errors.OfType<PreFlightError.MissingInput>().Any(e => e.ItemId == "binary-input"),
+      Is.True,
+      "MissingInput must name the failing item label."
+    );
   }
 
   private async Task<string> WriteSeed()

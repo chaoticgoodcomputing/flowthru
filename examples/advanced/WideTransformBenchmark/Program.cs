@@ -1,12 +1,12 @@
 using System.Globalization;
 using Flowthru.Cli;
 using Flowthru.Data.Catalog;
-using Microsoft.Extensions.Configuration;
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
 using Flowthru.Diagnostics.Mermaid;
 using Flowthru.Hosting;
 using Flowthru.Step.DuckDb;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using WideTransformBenchmark.Benchmark;
@@ -47,7 +47,8 @@ public static class Program
     {
       return await FlowthruCli.RunStandaloneAsync(
         args,
-        services => ConfigureServices(services, basePath));
+        services => ConfigureServices(services, basePath)
+      );
     }
 
     return await RunBenchmarkAsync(basePath);
@@ -77,7 +78,9 @@ public static class Program
     // sizes), run the measured benchmark once to produce it. Sync-over-async
     // is confined to this configure-time seam; Task.Run keeps it safe under
     // test hosts that install a SynchronizationContext.
-    Task.Run(() => BenchmarkRunner.EnsureStagedAsync(dataPath, sizes)).GetAwaiter().GetResult();
+    Task.Run(() => BenchmarkRunner.EnsureStagedAsync(dataPath, sizes))
+      .GetAwaiter()
+      .GetResult();
 
     // UseDuckDb binds its engine options from the Flowthru:DuckDb section, so
     // an IConfiguration must exist. No file is required — drop an optional
@@ -115,9 +118,10 @@ public static class Program
         meta.AddJsonMetadata(opt => opt.WithOutputDirectory(metadataPath));
         // One merged diagram (rather than per-flow) — the shared raw items
         // feeding both transform paths are the picture worth drawing here.
-        meta.AddMermaidMetadata(opt => opt
-          .WithOutputDirectory(metadataPath)
-          .WithPerFlow(perFlow => perFlow.WithMode(PerFlowMode.Disabled)));
+        meta.AddMermaidMetadata(opt =>
+          opt.WithOutputDirectory(metadataPath)
+            .WithPerFlow(perFlow => perFlow.WithMode(PerFlowMode.Disabled))
+        );
       });
 
       foreach (var size in sizes)
@@ -133,14 +137,16 @@ public static class Program
         flowthru
           .RegisterFlow<Catalog, IDuckDbEngine>(
             $"EngineOptimize_{size}",
-            (_, engine) => EngineOptimizeFlow.Create(sized, engine))
+            (_, engine) => EngineOptimizeFlow.Create(sized, engine)
+          )
           .WithDescription($"Optimize pass over {size:N0} rows as a DuckDB engine transform");
       }
 
       flowthru
         .RegisterFlow<Catalog>("Analyze", AnalyzeFlow.Create)
         .WithDescription(
-          "Ingests the staged measurement rows and renders benchmark_summary.csv + benchmark_report.md");
+          "Ingests the staged measurement rows and renders benchmark_summary.csv + benchmark_report.md"
+        );
     });
   }
 
@@ -154,7 +160,8 @@ public static class Program
 
     Console.WriteLine(
       $"Wide-transform benchmark: sizes [{string.Join(", ", sizes.Select(s => s.ToString("N0", CultureInfo.InvariantCulture)))}]"
-      + $" (override via {BenchmarkRunner.SizesEnvVar})\n");
+        + $" (override via {BenchmarkRunner.SizesEnvVar})\n"
+    );
 
     // Measure fresh every run — a benchmark that reuses yesterday's numbers
     // isn't one. Fabrication is the only thing reused across runs (the
@@ -185,12 +192,17 @@ public static class Program
     foreach (var c in success.Value.OrderBy(c => c.InputRows))
     {
       Console.WriteLine(
-        $"  {c.InputRows,10:N0}   {c.OutputRows,11:N0}   {c.EagerMs,8:N0}   {c.EngineMs,9:N0}"
-        + $"   {c.SpeedupX.ToString("0.00", ci),6}x   {c.AllocationRatioX.ToString("0.0", ci),9}x");
+        $"  {c.InputRows, 10:N0}   {c.OutputRows, 11:N0}   {c.EagerMs, 8:N0}   {c.EngineMs, 9:N0}"
+          + $"   {c.SpeedupX.ToString("0.00", ci), 6}x   {c.AllocationRatioX.ToString("0.0", ci), 9}x"
+      );
     }
     Console.WriteLine("──────────────────────────────────────────────────────────────────────────");
-    Console.WriteLine($"  Report:  {Path.Combine(dataPath, "_04_Reporting", "Datasets", "benchmark_report.md")}");
-    Console.WriteLine($"  Summary: {Path.Combine(dataPath, "_04_Reporting", "Datasets", "benchmark_summary.csv")}");
+    Console.WriteLine(
+      $"  Report:  {Path.Combine(dataPath, "_04_Reporting", "Datasets", "benchmark_report.md")}"
+    );
+    Console.WriteLine(
+      $"  Summary: {Path.Combine(dataPath, "_04_Reporting", "Datasets", "benchmark_summary.csv")}"
+    );
     Console.WriteLine();
   }
 }

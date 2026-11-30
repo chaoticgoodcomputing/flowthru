@@ -50,10 +50,6 @@ internal sealed class DuckDbEngineProfileContributor : IServiceProfileContributo
   /// <inheritdoc/>
   public ServiceProfile? Contribute(ServiceDependency dependency) =>
     dependency is ServiceDependency.CSharp cs && cs.ServiceType == typeof(IDuckDbEngine)
-      ? new ServiceProfile
-        {
-          Capacity = _engine.MaxConcurrency,
-          AffectsOutputs = false,
-        }
+      ? new ServiceProfile { Capacity = _engine.MaxConcurrency, AffectsOutputs = false }
       : null;
 }

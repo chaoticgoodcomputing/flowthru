@@ -49,17 +49,13 @@ public static class CodeFixTestHelper
     var document = project.AddDocument("Source.cs", sourceCode);
     project = document.Project;
 
-    var compilation = await project
-      .GetCompilationAsync()
-      .ConfigureAwait(false);
+    var compilation = await project.GetCompilationAsync().ConfigureAwait(false);
     if (compilation is null)
     {
       throw new InvalidOperationException("Failed to obtain compilation from project.");
     }
 
-    var compilationWithAnalyzers = compilation.WithAnalyzers(
-      ImmutableArray.Create(analyzer)
-    );
+    var compilationWithAnalyzers = compilation.WithAnalyzers(ImmutableArray.Create(analyzer));
     var diagnostics = await compilationWithAnalyzers
       .GetAnalyzerDiagnosticsAsync()
       .ConfigureAwait(false);
@@ -122,9 +118,9 @@ public static class CodeFixTestHelper
 
   private static IEnumerable<MetadataReference> StandardReferences(Assembly[] extra)
   {
-    var tpa = ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))?.Split(
-      Path.PathSeparator
-    ) ?? Array.Empty<string>();
+    var tpa =
+      ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))?.Split(Path.PathSeparator)
+      ?? Array.Empty<string>();
     foreach (var path in tpa)
     {
       if (!string.IsNullOrEmpty(path))

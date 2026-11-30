@@ -10,6 +10,4 @@ namespace Flowthru.Data.Schema;
 /// to require this marker. Schemas with nested structure cannot be text-
 /// serialized and do not receive this marker.
 /// </remarks>
-public interface ITextSerializable
-{
-}
+public interface ITextSerializable { }

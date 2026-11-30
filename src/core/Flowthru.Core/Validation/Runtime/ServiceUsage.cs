@@ -56,12 +56,14 @@ public sealed record ServiceUsage
   /// declared-but-uncontended case (members within capacity) is false.
   /// </summary>
   public bool Serializes =>
-    UsedBy.GroupBy(m => m.Op).Any(g =>
-    {
-      var capacity = g.Key == ConflictOp.Read ? ReadCapacity : WriteCapacity;
-      return capacity < int.MaxValue
-        && g.Select(m => m.StepLabel).Distinct(StringComparer.Ordinal).Count() > capacity;
-    });
+    UsedBy
+      .GroupBy(m => m.Op)
+      .Any(g =>
+      {
+        var capacity = g.Key == ConflictOp.Read ? ReadCapacity : WriteCapacity;
+        return capacity < int.MaxValue
+          && g.Select(m => m.StepLabel).Distinct(StringComparer.Ordinal).Count() > capacity;
+      });
 }
 
 /// <summary>
@@ -79,9 +81,13 @@ public static class ServiceUsageAnalyzer
   /// <paramref name="profiles"/>, ordered by resource identity. Empty when
   /// the flow declares no service dependencies.
   /// </summary>
-  public static IReadOnlyList<ServiceUsage> Analyze(BuiltFlow flow, IServiceProfileProvider profiles)
+  public static IReadOnlyList<ServiceUsage> Analyze(
+    BuiltFlow flow,
+    IServiceProfileProvider profiles
+  )
   {
-    if (flow is null) throw new ArgumentNullException(nameof(flow));
+    if (flow is null)
+      throw new ArgumentNullException(nameof(flow));
     return Analyze(flow.Steps, profiles);
   }
 
@@ -91,10 +97,14 @@ public static class ServiceUsageAnalyzer
   /// steps in a per-flow diagram.
   /// </summary>
   public static IReadOnlyList<ServiceUsage> Analyze(
-    IEnumerable<IStepNode> steps, IServiceProfileProvider profiles)
+    IEnumerable<IStepNode> steps,
+    IServiceProfileProvider profiles
+  )
   {
-    if (steps is null) throw new ArgumentNullException(nameof(steps));
-    if (profiles is null) throw new ArgumentNullException(nameof(profiles));
+    if (steps is null)
+      throw new ArgumentNullException(nameof(steps));
+    if (profiles is null)
+      throw new ArgumentNullException(nameof(profiles));
 
     var byId = new Dictionary<string, Builder>(StringComparer.Ordinal);
 
@@ -117,7 +127,8 @@ public static class ServiceUsageAnalyzer
         }
         b.Ops.Add(op);
         b.Members.Add(new ServiceUsageMember(step.Label, op));
-        if (dep is ServiceDependency.CacheNeutral) b.IsCacheNeutral = true;
+        if (dep is ServiceDependency.CacheNeutral)
+          b.IsCacheNeutral = true;
         if (op == ConflictOp.Use)
         {
           // Cacheability only applies to step-injected services. Cache-
@@ -129,8 +140,8 @@ public static class ServiceUsageAnalyzer
       }
     }
 
-    return byId.Values
-      .OrderBy(b => b.DagId, StringComparer.Ordinal)
+    return byId
+      .Values.OrderBy(b => b.DagId, StringComparer.Ordinal)
       .Select(b => new ServiceUsage
       {
         DagId = b.DagId,
@@ -140,15 +151,20 @@ public static class ServiceUsageAnalyzer
         ReadCapacity = b.ReadCapacity,
         Cacheable = b.Cacheable,
         IsCacheNeutral = b.IsCacheNeutral,
-        UsedBy = b.Members
-          .OrderBy(m => m.StepLabel, StringComparer.Ordinal)
+        UsedBy = b
+          .Members.OrderBy(m => m.StepLabel, StringComparer.Ordinal)
           .ThenBy(m => m.Op)
           .ToList(),
       })
       .ToList();
   }
 
-  private sealed class Builder(string dagId, string displayName, int writeCapacity, int readCapacity)
+  private sealed class Builder(
+    string dagId,
+    string displayName,
+    int writeCapacity,
+    int readCapacity
+  )
   {
     public string DagId { get; } = dagId;
     public string DisplayName { get; } = displayName;

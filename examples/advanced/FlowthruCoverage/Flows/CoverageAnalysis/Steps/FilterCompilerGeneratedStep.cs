@@ -16,10 +16,7 @@ namespace FlowthruCoverage.Flows.Coverage.Steps;
 [FlowthruStep]
 public static class FilterCompilerGeneratedStep
 {
-  public static Func<
-    IEnumerable<LineCoverageRow>,
-    IEnumerable<LineCoverageRow>
-  > Create()
+  public static Func<IEnumerable<LineCoverageRow>, IEnumerable<LineCoverageRow>> Create()
   {
     return rows =>
       rows.Where(r => !CompilerGeneratedFilter.IsCompilerGenerated(r.ClassName, r.MethodName));
@@ -46,7 +43,10 @@ public static class FilterCompilerGeneratedStep
     [FUnitStepTest(typeof(FilterCompilerGeneratedStep))]
     public void EmptyInput_YieldsEmptyOutput()
     {
-      var result = Invoke(FilterCompilerGeneratedStep.Create(), Enumerable.Empty<LineCoverageRow>());
+      var result = Invoke(
+        FilterCompilerGeneratedStep.Create(),
+        Enumerable.Empty<LineCoverageRow>()
+      );
 
       Assert.That(result, Is.Empty);
     }

@@ -116,10 +116,7 @@ public class SubprocessPythonExecutorHelperTests
   [Test]
   public void ClassifyType_PairValueTuple_IsMulti()
   {
-    Assert.That(
-      SubprocessPythonExecutor.ClassifyType(typeof((int, string))),
-      Is.EqualTo("multi")
-    );
+    Assert.That(SubprocessPythonExecutor.ClassifyType(typeof((int, string))), Is.EqualTo("multi"));
   }
 
   [Test]
@@ -212,7 +209,10 @@ public class SubprocessPythonExecutorHelperTests
   [Test]
   public void LooksLikeMarshalling_Arrow_True()
   {
-    Assert.That(SubprocessPythonExecutor.LooksLikeMarshalling("Arrow IPC buffer too short"), Is.True);
+    Assert.That(
+      SubprocessPythonExecutor.LooksLikeMarshalling("Arrow IPC buffer too short"),
+      Is.True
+    );
   }
 
   [Test]
@@ -255,7 +255,9 @@ public class SubprocessPythonExecutorHelperTests
   public void ClassifyInvokeFailure_MarshalLikeMessage_MapsToMarshallingFailed()
   {
     var err = SubprocessPythonExecutor.ClassifyInvokeFailure(
-      "module", "func", "Failed to marshal dtype int32"
+      "module",
+      "func",
+      "Failed to marshal dtype int32"
     );
 
     Assert.That(err, Is.InstanceOf<PythonRuntimeError.MarshallingFailed>());
@@ -267,9 +269,7 @@ public class SubprocessPythonExecutorHelperTests
   [Test]
   public void ClassifyInvokeFailure_GenericMessage_MapsToWorkerError()
   {
-    var err = SubprocessPythonExecutor.ClassifyInvokeFailure(
-      "module", "func", "KeyError: 'x'"
-    );
+    var err = SubprocessPythonExecutor.ClassifyInvokeFailure("module", "func", "KeyError: 'x'");
 
     Assert.That(err, Is.InstanceOf<PythonRuntimeError.WorkerError>());
     var we = (PythonRuntimeError.WorkerError)err;
@@ -284,7 +284,9 @@ public class SubprocessPythonExecutorHelperTests
   public void ClassifyValidateFailure_ImportError_MapsToModuleNotFound()
   {
     var err = SubprocessPythonExecutor.ClassifyValidateFailure(
-      "demo", "step", "ImportError: no module named X"
+      "demo",
+      "step",
+      "ImportError: no module named X"
     );
 
     Assert.That(err, Is.InstanceOf<PythonRuntimeError.ModuleNotFound>());
@@ -294,7 +296,9 @@ public class SubprocessPythonExecutorHelperTests
   public void ClassifyValidateFailure_ModuleNotFoundError_MapsToModuleNotFound()
   {
     var err = SubprocessPythonExecutor.ClassifyValidateFailure(
-      "demo", "step", "ModuleNotFoundError: ..."
+      "demo",
+      "step",
+      "ModuleNotFoundError: ..."
     );
 
     Assert.That(err, Is.InstanceOf<PythonRuntimeError.ModuleNotFound>());
@@ -304,7 +308,9 @@ public class SubprocessPythonExecutorHelperTests
   public void ClassifyValidateFailure_CouldNotBeImported_MapsToModuleNotFound()
   {
     var err = SubprocessPythonExecutor.ClassifyValidateFailure(
-      "demo", "step", "demo could not be imported"
+      "demo",
+      "step",
+      "demo could not be imported"
     );
 
     Assert.That(err, Is.InstanceOf<PythonRuntimeError.ModuleNotFound>());
@@ -314,7 +320,9 @@ public class SubprocessPythonExecutorHelperTests
   public void ClassifyValidateFailure_AttributeError_MapsToFunctionMissing()
   {
     var err = SubprocessPythonExecutor.ClassifyValidateFailure(
-      "demo", "step", "AttributeError: module has no attribute 'step'"
+      "demo",
+      "step",
+      "AttributeError: module has no attribute 'step'"
     );
 
     Assert.That(err, Is.InstanceOf<PythonRuntimeError.FunctionMissing>());
@@ -324,7 +332,9 @@ public class SubprocessPythonExecutorHelperTests
   public void ClassifyValidateFailure_NotFoundInModule_MapsToFunctionMissing()
   {
     var err = SubprocessPythonExecutor.ClassifyValidateFailure(
-      "demo", "step", "function 'step' not found in module 'demo'"
+      "demo",
+      "step",
+      "function 'step' not found in module 'demo'"
     );
 
     Assert.That(err, Is.InstanceOf<PythonRuntimeError.FunctionMissing>());
@@ -334,7 +344,9 @@ public class SubprocessPythonExecutorHelperTests
   public void ClassifyValidateFailure_HasNoAttribute_MapsToFunctionMissing()
   {
     var err = SubprocessPythonExecutor.ClassifyValidateFailure(
-      "demo", "step", "module 'demo' has no attribute 'step'"
+      "demo",
+      "step",
+      "module 'demo' has no attribute 'step'"
     );
 
     Assert.That(err, Is.InstanceOf<PythonRuntimeError.FunctionMissing>());
@@ -344,7 +356,9 @@ public class SubprocessPythonExecutorHelperTests
   public void ClassifyValidateFailure_StepDecoratorMissing_MapsToDecoratorAbsent()
   {
     var err = SubprocessPythonExecutor.ClassifyValidateFailure(
-      "demo", "step", "@step decorator missing"
+      "demo",
+      "step",
+      "@step decorator missing"
     );
 
     Assert.That(err, Is.InstanceOf<PythonRuntimeError.DecoratorAbsent>());
@@ -354,7 +368,9 @@ public class SubprocessPythonExecutorHelperTests
   public void ClassifyValidateFailure_FlowthruInputsMissing_MapsToDecoratorAbsent()
   {
     var err = SubprocessPythonExecutor.ClassifyValidateFailure(
-      "demo", "step", "__flowthru_inputs__ missing"
+      "demo",
+      "step",
+      "__flowthru_inputs__ missing"
     );
 
     Assert.That(err, Is.InstanceOf<PythonRuntimeError.DecoratorAbsent>());
@@ -364,7 +380,9 @@ public class SubprocessPythonExecutorHelperTests
   public void ClassifyValidateFailure_DecoratorNotFound_MapsToDecoratorAbsent()
   {
     var err = SubprocessPythonExecutor.ClassifyValidateFailure(
-      "demo", "step", "decorator not found"
+      "demo",
+      "step",
+      "decorator not found"
     );
 
     Assert.That(err, Is.InstanceOf<PythonRuntimeError.DecoratorAbsent>());
@@ -373,9 +391,7 @@ public class SubprocessPythonExecutorHelperTests
   [Test]
   public void ClassifyValidateFailure_UnrelatedMessage_MapsToWorkerError()
   {
-    var err = SubprocessPythonExecutor.ClassifyValidateFailure(
-      "demo", "step", "unrelated message"
-    );
+    var err = SubprocessPythonExecutor.ClassifyValidateFailure("demo", "step", "unrelated message");
 
     Assert.That(err, Is.InstanceOf<PythonRuntimeError.WorkerError>());
   }
@@ -476,10 +492,7 @@ public class SubprocessPythonExecutorHelperTests
   [Test]
   public void ExtractStringList_ArrayOfStrings_ReturnsValues()
   {
-    var root = new JsonObject
-    {
-      ["inputs"] = new JsonArray("A", "B"),
-    };
+    var root = new JsonObject { ["inputs"] = new JsonArray("A", "B") };
 
     var list = SubprocessPythonExecutor.ExtractStringList(root, "inputs");
 
@@ -519,10 +532,7 @@ public class SubprocessPythonExecutorHelperTests
   [Test]
   public void ExtractStringList_FiltersNullAndEmptyEntries()
   {
-    var root = new JsonObject
-    {
-      ["inputs"] = new JsonArray("A", null, ""),
-    };
+    var root = new JsonObject { ["inputs"] = new JsonArray("A", null, "") };
 
     var list = SubprocessPythonExecutor.ExtractStringList(root, "inputs");
 
@@ -550,9 +560,12 @@ public class SubprocessPythonExecutorHelperTests
 
     var detail = SubprocessPythonExecutor.FormatInnerExceptionDetail(outer);
 
-    Assert.That(detail, Is.EqualTo(
-      "InvalidOperationException: io-fail → NotSupportedException: ns-fail → ArgumentException: arg-fail"
-    ));
+    Assert.That(
+      detail,
+      Is.EqualTo(
+        "InvalidOperationException: io-fail → NotSupportedException: ns-fail → ArgumentException: arg-fail"
+      )
+    );
   }
 
   // ── BuildDtypeSpecJson ────────────────────────────────────────────
@@ -569,8 +582,11 @@ public class SubprocessPythonExecutorHelperTests
     // don't assume any particular casing, just that pandas dtype
     // strings carry through correctly.
     var keys = obj.Select(kv => kv.Key).ToList();
-    Assert.That(keys, Has.Count.EqualTo(3),
-      "Spec should have exactly one entry per property on MyRecord.");
+    Assert.That(
+      keys,
+      Has.Count.EqualTo(3),
+      "Spec should have exactly one entry per property on MyRecord."
+    );
 
     // Find each column by case-insensitive match on the property name.
     string FindKey(string propName) =>
@@ -592,8 +608,11 @@ public class SubprocessPythonExecutorHelperTests
     );
 
     Assert.That(spec["inner_kind"]!.GetValue<string>(), Is.EqualTo("tabular"));
-    Assert.That(spec.ContainsKey("dtype_spec"), Is.True,
-      "Tabular inner must carry a dtype_spec for the worker to coerce types.");
+    Assert.That(
+      spec.ContainsKey("dtype_spec"),
+      Is.True,
+      "Tabular inner must carry a dtype_spec for the worker to coerce types."
+    );
     Assert.That(spec["dtype_spec"], Is.InstanceOf<JsonObject>());
   }
 
@@ -603,8 +622,11 @@ public class SubprocessPythonExecutorHelperTests
     var spec = SubprocessPythonExecutor.BuildDirectorySpecJson(typeof(DirectoryOf<int>));
 
     Assert.That(spec["inner_kind"]!.GetValue<string>(), Is.EqualTo("scalar"));
-    Assert.That(spec.ContainsKey("dtype_spec"), Is.False,
-      "Scalar inner needs no dtype coercion — the key should be absent.");
+    Assert.That(
+      spec.ContainsKey("dtype_spec"),
+      Is.False,
+      "Scalar inner needs no dtype coercion — the key should be absent."
+    );
   }
 
   // ── BuildMultiElementSpecs ────────────────────────────────────────
@@ -633,7 +655,13 @@ public class SubprocessPythonExecutorHelperTests
   [Test]
   public void EncodeDecode_ScalarInt_RoundTrip()
   {
-    var encoded = SubprocessPythonExecutor.EncodeValue(42, typeof(int), "scalar", _transitDir, "input");
+    var encoded = SubprocessPythonExecutor.EncodeValue(
+      42,
+      typeof(int),
+      "scalar",
+      _transitDir,
+      "input"
+    );
     Assert.That(encoded, Is.EqualTo("42"));
 
     var decoded = SubprocessPythonExecutor.DecodeValue<int>(encoded, typeof(int), "scalar");
@@ -643,7 +671,13 @@ public class SubprocessPythonExecutorHelperTests
   [Test]
   public void EncodeDecode_ScalarString_RoundTrip()
   {
-    var encoded = SubprocessPythonExecutor.EncodeValue("hello", typeof(string), "scalar", _transitDir, "input");
+    var encoded = SubprocessPythonExecutor.EncodeValue(
+      "hello",
+      typeof(string),
+      "scalar",
+      _transitDir,
+      "input"
+    );
     Assert.That(encoded, Is.EqualTo("\"hello\""));
 
     var decoded = SubprocessPythonExecutor.DecodeValue<string>(encoded, typeof(string), "scalar");
@@ -657,7 +691,13 @@ public class SubprocessPythonExecutorHelperTests
   {
     var input = new byte[] { 0x00, 0x01, 0x10, 0x7F, 0xFF };
 
-    var encoded = SubprocessPythonExecutor.EncodeValue(input, typeof(byte[]), "bytes", _transitDir, "input");
+    var encoded = SubprocessPythonExecutor.EncodeValue(
+      input,
+      typeof(byte[]),
+      "bytes",
+      _transitDir,
+      "input"
+    );
     // Encoded value is a file path; the file must contain the raw bytes.
     Assert.That(File.Exists(encoded), Is.True);
     Assert.That(File.ReadAllBytes(encoded), Is.EqualTo(input));
@@ -674,7 +714,13 @@ public class SubprocessPythonExecutorHelperTests
     var tuple = (7, "seven");
     var tupleType = typeof((int, string));
 
-    var encoded = SubprocessPythonExecutor.EncodeValue(tuple, tupleType, "multi", _transitDir, "input");
+    var encoded = SubprocessPythonExecutor.EncodeValue(
+      tuple,
+      tupleType,
+      "multi",
+      _transitDir,
+      "input"
+    );
 
     // The envelope is a JSON array of {kind, value} entries.
     var arr = JsonNode.Parse(encoded)!.AsArray();
@@ -692,15 +738,17 @@ public class SubprocessPythonExecutorHelperTests
   [Test]
   public void EncodeDecode_DirectoryOfInt_RoundTrip()
   {
-    var dict = new Dictionary<string, int>
-    {
-      ["a.txt"] = 1,
-      ["b.txt"] = 2,
-    };
+    var dict = new Dictionary<string, int> { ["a.txt"] = 1, ["b.txt"] = 2 };
     var dir = new DirectoryOf<int>(dict);
     var dirType = typeof(DirectoryOf<int>);
 
-    var encoded = SubprocessPythonExecutor.EncodeValue(dir, dirType, "directory", _transitDir, "input");
+    var encoded = SubprocessPythonExecutor.EncodeValue(
+      dir,
+      dirType,
+      "directory",
+      _transitDir,
+      "input"
+    );
 
     var envelope = JsonNode.Parse(encoded)!.AsObject();
     Assert.That(envelope["inner_kind"]!.GetValue<string>(), Is.EqualTo("scalar"));
@@ -709,7 +757,11 @@ public class SubprocessPythonExecutorHelperTests
     Assert.That(entries.ContainsKey("a.txt"), Is.True);
     Assert.That(entries.ContainsKey("b.txt"), Is.True);
 
-    var decoded = SubprocessPythonExecutor.DecodeValue<DirectoryOf<int>>(encoded, dirType, "directory");
+    var decoded = SubprocessPythonExecutor.DecodeValue<DirectoryOf<int>>(
+      encoded,
+      dirType,
+      "directory"
+    );
     Assert.That(decoded.Count, Is.EqualTo(2));
     Assert.That(decoded["a.txt"], Is.EqualTo(1));
     Assert.That(decoded["b.txt"], Is.EqualTo(2));
@@ -726,19 +778,35 @@ public class SubprocessPythonExecutorHelperTests
     // round-trip.
     var rows = new[]
     {
-      new MyRecord { Id = 1, Name = "alpha", Score = 1.5 },
-      new MyRecord { Id = 2, Name = "beta",  Score = 2.5 },
+      new MyRecord
+      {
+        Id = 1,
+        Name = "alpha",
+        Score = 1.5,
+      },
+      new MyRecord
+      {
+        Id = 2,
+        Name = "beta",
+        Score = 2.5,
+      },
     };
     var collectionType = typeof(IEnumerable<MyRecord>);
 
-    var encoded = SubprocessPythonExecutor.EncodeTabular(rows, collectionType, _transitDir, "input");
+    var encoded = SubprocessPythonExecutor.EncodeTabular(
+      rows,
+      collectionType,
+      _transitDir,
+      "input"
+    );
 
     // Encoding must produce a file path to a valid Arrow IPC file.
     Assert.That(File.Exists(encoded), Is.True);
     Assert.That(new FileInfo(encoded).Length, Is.GreaterThan(0));
 
     var decoded = SubprocessPythonExecutor.DecodeTabular<IEnumerable<MyRecord>>(
-      encoded, collectionType
+      encoded,
+      collectionType
     );
     var list = decoded.ToList();
     Assert.That(list, Has.Count.EqualTo(2));

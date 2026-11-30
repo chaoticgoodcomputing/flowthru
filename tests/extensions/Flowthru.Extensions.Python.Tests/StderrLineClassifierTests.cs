@@ -21,10 +21,7 @@ public class StderrLineClassifierTests
   [TestCase("WARNING", LogLevel.Warning)]
   [TestCase("ERROR", LogLevel.Error)]
   [TestCase("CRITICAL", LogLevel.Critical)]
-  public void StructuredFrame_MapsPythonLevelToILoggerLevel(
-    string pythonLevel,
-    LogLevel expected
-  )
+  public void StructuredFrame_MapsPythonLevelToILoggerLevel(string pythonLevel, LogLevel expected)
   {
     var frame =
       $"__flowthru_log__:{{\"level\":\"{pythonLevel}\",\"logger\":\"my.module\",\"msg\":\"hello\"}}";
@@ -41,9 +38,12 @@ public class StderrLineClassifierTests
 
     var (_, message) = StderrLineClassifier.Classify(frame);
 
-    Assert.That(message, Is.EqualTo("[my.module] hi"),
+    Assert.That(
+      message,
+      Is.EqualTo("[my.module] hi"),
       "Logger names should be surfaced as a bracketed prefix so the host log keeps "
-      + "per-module context Python developers rely on.");
+        + "per-module context Python developers rely on."
+    );
   }
 
   [Test]
@@ -67,9 +67,12 @@ public class StderrLineClassifierTests
 
     Assert.That(level, Is.EqualTo(LogLevel.Error));
     Assert.That(message, Does.Contain("oops"));
-    Assert.That(message, Does.Contain("Traceback (most recent call last):"),
+    Assert.That(
+      message,
+      Does.Contain("Traceback (most recent call last):"),
       "exc_info on the Python side carries the formatted traceback; "
-      + "the classifier should preserve it so the host log shows the cause.");
+        + "the classifier should preserve it so the host log shows the cause."
+    );
   }
 
   [Test]

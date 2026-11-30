@@ -51,8 +51,7 @@ public class PythonServiceBuilderTests
     var opts = new PythonRuntimeOptions();
     Assert.That(
       () => opts.RegisterService(classPath!, _ => { }),
-      Throws.TypeOf<ArgumentException>()
-        .With.Message.Contain("Service class path")
+      Throws.TypeOf<ArgumentException>().With.Message.Contain("Service class path")
     );
   }
 
@@ -73,7 +72,13 @@ public class PythonServiceBuilderTests
   {
     var opts = new PythonRuntimeOptions();
     Assert.That(
-      () => opts.RegisterService("Services.Foo", _ => { /* no WithInspector call */ }),
+      () =>
+        opts.RegisterService(
+          "Services.Foo",
+          _ =>
+          { /* no WithInspector call */
+          }
+        ),
       Throws.TypeOf<InvalidOperationException>()
     );
   }
@@ -82,24 +87,29 @@ public class PythonServiceBuilderTests
   public void RegisterService_WithInspector_PopulatesRegistration()
   {
     var opts = new PythonRuntimeOptions();
-    opts.RegisterService("Services.PyannoteDiarizer", svc =>
-      svc.WithInspector("Services.pyannote_diarizer_inspector")
+    opts.RegisterService(
+      "Services.PyannoteDiarizer",
+      svc => svc.WithInspector("Services.pyannote_diarizer_inspector")
     );
 
     Assert.That(opts.ServiceRegistrations, Has.Count.EqualTo(1));
     var reg = opts.ServiceRegistrations["Services.PyannoteDiarizer"];
     Assert.That(reg.ServiceClassPath, Is.EqualTo("Services.PyannoteDiarizer"));
     Assert.That(reg.InspectorModule, Is.EqualTo("Services.pyannote_diarizer_inspector"));
-    Assert.That(reg.InspectorFunction, Is.EqualTo("inspect"),
-      "Default inspector function name is 'inspect'.");
+    Assert.That(
+      reg.InspectorFunction,
+      Is.EqualTo("inspect"),
+      "Default inspector function name is 'inspect'."
+    );
   }
 
   [Test]
   public void RegisterService_WithCustomInspectorFunction_PreservesFunctionName()
   {
     var opts = new PythonRuntimeOptions();
-    opts.RegisterService("Services.X", svc =>
-      svc.WithInspector("Services.x_inspector", function: "probe")
+    opts.RegisterService(
+      "Services.X",
+      svc => svc.WithInspector("Services.x_inspector", function: "probe")
     );
 
     var reg = opts.ServiceRegistrations["Services.X"];
@@ -114,8 +124,10 @@ public class PythonServiceBuilderTests
     opts.RegisterService("Services.B", svc => svc.WithInspector("Services.b_inspector"));
 
     Assert.That(opts.ServiceRegistrations, Has.Count.EqualTo(2));
-    Assert.That(opts.ServiceRegistrations.Keys,
-      Is.EquivalentTo(new[] { "Services.A", "Services.B" }));
+    Assert.That(
+      opts.ServiceRegistrations.Keys,
+      Is.EquivalentTo(new[] { "Services.A", "Services.B" })
+    );
   }
 
   [Test]
@@ -126,8 +138,10 @@ public class PythonServiceBuilderTests
     opts.RegisterService("Services.X", svc => svc.WithInspector("Services.x_second"));
 
     Assert.That(opts.ServiceRegistrations, Has.Count.EqualTo(1));
-    Assert.That(opts.ServiceRegistrations["Services.X"].InspectorModule,
-      Is.EqualTo("Services.x_second"));
+    Assert.That(
+      opts.ServiceRegistrations["Services.X"].InspectorModule,
+      Is.EqualTo("Services.x_second")
+    );
   }
 
   [Test]
@@ -150,8 +164,7 @@ public class PythonServiceBuilderTests
     var opts = new PythonRuntimeOptions();
     Assert.That(
       () => opts.RegisterService("Services.X", svc => svc.WithInspector(module!)),
-      Throws.TypeOf<ArgumentException>()
-        .With.Message.Contain("Inspector module")
+      Throws.TypeOf<ArgumentException>().With.Message.Contain("Inspector module")
     );
   }
 
@@ -162,11 +175,12 @@ public class PythonServiceBuilderTests
   {
     var opts = new PythonRuntimeOptions();
     Assert.That(
-      () => opts.RegisterService("Services.X", svc =>
-        svc.WithInspector("Services.x_inspector", function: function!)
-      ),
-      Throws.TypeOf<ArgumentException>()
-        .With.Message.Contain("Inspector function")
+      () =>
+        opts.RegisterService(
+          "Services.X",
+          svc => svc.WithInspector("Services.x_inspector", function: function!)
+        ),
+      Throws.TypeOf<ArgumentException>().With.Message.Contain("Inspector function")
     );
   }
 
@@ -187,7 +201,9 @@ public class PythonServiceBuilderTests
   public void ServiceRegistration_ServiceClass_ExtractsAfterLastDot()
   {
     var reg = new PythonServiceRegistration(
-      "Services.Sub.PyannoteDiarizer", "Services.x_inspector", "inspect"
+      "Services.Sub.PyannoteDiarizer",
+      "Services.x_inspector",
+      "inspect"
     );
     Assert.That(reg.ServiceClass, Is.EqualTo("PyannoteDiarizer"));
   }
@@ -195,9 +211,7 @@ public class PythonServiceBuilderTests
   [Test]
   public void ServiceRegistration_NoDot_ServiceModuleEmpty_ServiceClassWhole()
   {
-    var reg = new PythonServiceRegistration(
-      "PyannoteDiarizer", "Services.x_inspector", "inspect"
-    );
+    var reg = new PythonServiceRegistration("PyannoteDiarizer", "Services.x_inspector", "inspect");
     Assert.That(reg.ServiceModule, Is.EqualTo(string.Empty));
     Assert.That(reg.ServiceClass, Is.EqualTo("PyannoteDiarizer"));
   }

@@ -32,15 +32,23 @@ public class S3ByteLocationLaws : ISupportsByteLocationLaws
   {
     if (Directory.Exists(_root))
     {
-      try { Directory.Delete(_root, recursive: true); } catch { /* best effort */ }
+      try
+      {
+        Directory.Delete(_root, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
   protected override ISupportsByteLocation CreateProbe()
   {
     var key = $"probe-{Guid.NewGuid():N}.bin";
-    _gateway.PutObject(Bucket, key, new MemoryStream([1, 2, 3, 4]), default)
-      .GetAwaiter().GetResult();
+    _gateway
+      .PutObject(Bucket, key, new MemoryStream([1, 2, 3, 4]), default)
+      .GetAwaiter()
+      .GetResult();
     return new S3StorageMedium(_gateway, Bucket, key);
   }
 

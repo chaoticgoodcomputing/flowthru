@@ -60,8 +60,10 @@ public static class CachePlanBuilder
     CancellationToken cancellationToken = default
   )
   {
-    if (flow is null) throw new ArgumentNullException(nameof(flow));
-    if (manifest is null) throw new ArgumentNullException(nameof(manifest));
+    if (flow is null)
+      throw new ArgumentNullException(nameof(flow));
+    if (manifest is null)
+      throw new ArgumentNullException(nameof(manifest));
 
     var serviceProfiles = profiles ?? new DefaultServiceProfileProvider();
 
@@ -105,10 +107,12 @@ public static class CachePlanBuilder
     var itemFingerprints = new Dictionary<string, string?>(StringComparer.Ordinal);
     async Task<string?> FingerprintOnce(IItem item)
     {
-      if (itemFingerprints.TryGetValue(item.Label, out var cached)) return cached;
+      if (itemFingerprints.TryGetValue(item.Label, out var cached))
+        return cached;
       var fp = await TryReadFingerprintAsync(item, cancellationToken).ConfigureAwait(false);
       itemFingerprints[item.Label] = fp;
-      if (fp is not null) newItemFingerprints[item.Label] = fp;
+      if (fp is not null)
+        newItemFingerprints[item.Label] = fp;
       return fp;
     }
 
@@ -140,14 +144,15 @@ public static class CachePlanBuilder
       // captured by CodeVersion rather than its identity). Without this
       // filter, declaring such a dep would uncacheabilise the step and
       // cascade through every downstream consumer.
-      var cacheAffectingDeps = step.ServiceDependencies
-        .Count(r => r is not ServiceDependency.CacheNeutral
-                    && serviceProfiles.Resolve(r).AffectsOutputs);
+      var cacheAffectingDeps = step.ServiceDependencies.Count(r =>
+        r is not ServiceDependency.CacheNeutral && serviceProfiles.Resolve(r).AffectsOutputs
+      );
       if (cacheAffectingDeps > 0)
       {
         uncacheable.Add(step.Label);
         uncacheableReasons[step.Label] = new StepUncacheableReason.HasServiceDependencies(
-          cacheAffectingDeps);
+          cacheAffectingDeps
+        );
         continue;
       }
 
@@ -211,7 +216,10 @@ public static class CachePlanBuilder
 
       // Phase 3 — derive the step's composite identity.
       var composite = ComposeStepFingerprint(
-        step.CodeVersion!, inputContributions, step.DeclaredCacheIdentity);
+        step.CodeVersion!,
+        inputContributions,
+        step.DeclaredCacheIdentity
+      );
 
       // Phase 4 — fresh iff manifest entry matches AND every output exists.
       var manifestMatches =
@@ -225,7 +233,11 @@ public static class CachePlanBuilder
         {
           var existsResult = await output.Exists().Run(cancellationToken).ConfigureAwait(false);
           var exists = existsResult is EffResult<bool>.Success ok && ok.Value;
-          if (!exists) { outputsExist = false; break; }
+          if (!exists)
+          {
+            outputsExist = false;
+            break;
+          }
         }
       }
 
@@ -269,7 +281,14 @@ public static class CachePlanBuilder
       }
     }
 
-    return new CachePlan(fresh, stale, uncacheable, newStepFingerprints, newItemFingerprints, uncacheableReasons);
+    return new CachePlan(
+      fresh,
+      stale,
+      uncacheable,
+      newStepFingerprints,
+      newItemFingerprints,
+      uncacheableReasons
+    );
   }
 
   /// <summary>
@@ -336,7 +355,8 @@ public static class CachePlanBuilder
   )
   {
     var fingerprintIO = input.TryGetFingerprint();
-    if (fingerprintIO is null) return null;
+    if (fingerprintIO is null)
+      return null;
     var result = await fingerprintIO.Run(cancellationToken).ConfigureAwait(false);
     return result switch
     {

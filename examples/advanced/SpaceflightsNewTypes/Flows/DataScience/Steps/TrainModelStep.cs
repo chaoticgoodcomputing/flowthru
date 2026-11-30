@@ -1,8 +1,8 @@
 using Flowthru.Step;
+using MathNet.Numerics.LinearRegression;
 using SpaceflightsNewTypes.Data._02_Intermediate.Schemas;
 using SpaceflightsNewTypes.Data._05_ModelInput.Schemas;
 using SpaceflightsNewTypes.Data._06_Models.Schemas;
-using MathNet.Numerics.LinearRegression;
 
 namespace SpaceflightsNewTypes.Flows.DataScience.Steps;
 

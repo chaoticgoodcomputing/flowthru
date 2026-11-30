@@ -44,21 +44,20 @@ namespace Flowthru.Core.SourceGenerators.Validation;
 public sealed class FailAsValueThrowAnalyzer : DiagnosticAnalyzer
 {
   /// <summary>FT5002 diagnostic descriptor.</summary>
-  public static readonly DiagnosticDescriptor Ft5002 = new(
-    id: "FT5002",
-    title: "Throw in fail-as-value method",
-    messageFormat:
-      "Method '{0}' returns '{1}' and participates in Flowthru's fail-as-value surface — "
+  public static readonly DiagnosticDescriptor Ft5002 =
+    new(
+      id: "FT5002",
+      title: "Throw in fail-as-value method",
+      messageFormat: "Method '{0}' returns '{1}' and participates in Flowthru's fail-as-value surface — "
         + "thrown exceptions bypass pre-flight aggregation. Return a failure value "
         + "(e.g. ValidationResult.Failure, Validated.Fail, EffResult.Failure) instead.",
-    category: "Flowthru.Discipline",
-    defaultSeverity: DiagnosticSeverity.Warning,
-    isEnabledByDefault: true,
-    description:
-      "Flowthru's validation pipeline aggregates errors as typed values so the user sees an "
+      category: "Flowthru.Discipline",
+      defaultSeverity: DiagnosticSeverity.Warning,
+      isEnabledByDefault: true,
+      description: "Flowthru's validation pipeline aggregates errors as typed values so the user sees an "
         + "FT3xxx diagnostic, not a stack trace. Methods that return Validated, FlowIO, EffResult, "
         + "or ValidationResult must surface every failure as a value of that type."
-  );
+    );
 
   private static readonly ImmutableHashSet<string> FailAsValueTypeNames = ImmutableHashSet.Create(
     "Validated",
@@ -86,7 +85,8 @@ public sealed class FailAsValueThrowAnalyzer : DiagnosticAnalyzer
 
     // Bare `throw;` rethrow inside a catch block — that's a no-op for the
     // type system and doesn't introduce a new exception path. Skip it.
-    if (throwStatement.Expression is null) return;
+    if (throwStatement.Expression is null)
+      return;
 
     AnalyzeThrow(context, throwStatement, throwStatement.Expression);
   }
@@ -109,7 +109,8 @@ public sealed class FailAsValueThrowAnalyzer : DiagnosticAnalyzer
     // converts it to a typed failure, so the throw never escapes the
     // fail-as-value carrier. Skipping lambda-internal throws avoids the
     // common false-positive without losing protection at the API boundary.
-    if (IsInsideLambdaBoundary(throwNode)) return;
+    if (IsInsideLambdaBoundary(throwNode))
+      return;
 
     // Resolve the enclosing method-shaped declaration (method, local
     // function). We only flag methods whose explicit return type signals
@@ -118,21 +119,21 @@ public sealed class FailAsValueThrowAnalyzer : DiagnosticAnalyzer
     var enclosingLocalFunction = throwNode.FirstAncestorOrSelf<LocalFunctionStatementSyntax>();
 
     TypeSyntax? returnType = enclosingMethod?.ReturnType ?? enclosingLocalFunction?.ReturnType;
-    string? methodName = enclosingMethod?.Identifier.ValueText ?? enclosingLocalFunction?.Identifier.ValueText;
-    if (returnType is null || methodName is null) return;
+    string? methodName =
+      enclosingMethod?.Identifier.ValueText ?? enclosingLocalFunction?.Identifier.ValueText;
+    if (returnType is null || methodName is null)
+      return;
 
-    if (!ReturnTypeNamesFailAsValue(context, returnType, out var failAsValueTypeName)) return;
+    if (!ReturnTypeNamesFailAsValue(context, returnType, out var failAsValueTypeName))
+      return;
 
-    if (IsUnreachableClosedSumFallthrough(thrown)) return;
+    if (IsUnreachableClosedSumFallthrough(thrown))
+      return;
 
-    if (IsArgumentPreconditionGuard(thrown)) return;
+    if (IsArgumentPreconditionGuard(thrown))
+      return;
 
-    var diag = Diagnostic.Create(
-      Ft5002,
-      throwNode.GetLocation(),
-      methodName,
-      failAsValueTypeName
-    );
+    var diag = Diagnostic.Create(Ft5002, throwNode.GetLocation(), methodName, failAsValueTypeName);
     context.ReportDiagnostic(diag);
   }
 
@@ -172,24 +173,32 @@ public sealed class FailAsValueThrowAnalyzer : DiagnosticAnalyzer
   {
     matchedTypeName = string.Empty;
     var symbol = context.SemanticModel.GetSymbolInfo(returnType).Symbol as INamedTypeSymbol;
-    if (symbol is null) return false;
+    if (symbol is null)
+      return false;
 
     // Unwrap Task<T> / ValueTask<T>.
-    if (symbol.OriginalDefinition.ToDisplayString() is "System.Threading.Tasks.Task<TResult>"
-        or "System.Threading.Tasks.ValueTask<TResult>")
+    if (
+      symbol.OriginalDefinition.ToDisplayString()
+      is "System.Threading.Tasks.Task<TResult>"
+        or "System.Threading.Tasks.ValueTask<TResult>"
+    )
     {
-      if (symbol.TypeArguments.Length != 1) return false;
+      if (symbol.TypeArguments.Length != 1)
+        return false;
       symbol = symbol.TypeArguments[0] as INamedTypeSymbol;
-      if (symbol is null) return false;
+      if (symbol is null)
+        return false;
     }
 
     var unboundName = symbol.OriginalDefinition.Name;
-    if (!FailAsValueTypeNames.Contains(unboundName)) return false;
+    if (!FailAsValueTypeNames.Contains(unboundName))
+      return false;
 
     // Namespace guard — match only Flowthru.* carriers (avoid colliding
     // with similarly named types from other libraries).
     var ns = symbol.ContainingNamespace?.ToDisplayString() ?? string.Empty;
-    if (!ns.StartsWith("Flowthru", System.StringComparison.Ordinal)) return false;
+    if (!ns.StartsWith("Flowthru", System.StringComparison.Ordinal))
+      return false;
 
     matchedTypeName = unboundName;
     return true;
@@ -206,13 +215,14 @@ public sealed class FailAsValueThrowAnalyzer : DiagnosticAnalyzer
   /// </summary>
   private static bool IsArgumentPreconditionGuard(ExpressionSyntax thrown)
   {
-    if (thrown is not ObjectCreationExpressionSyntax oce) return false;
+    if (thrown is not ObjectCreationExpressionSyntax oce)
+      return false;
     var typeText = oce.Type.ToString();
     // Match unqualified or fully-qualified names ending in one of the
     // argument-validation exception names.
     return typeText.EndsWith("ArgumentNullException", System.StringComparison.Ordinal)
-        || typeText.EndsWith("ArgumentOutOfRangeException", System.StringComparison.Ordinal)
-        || typeText.EndsWith("ArgumentException", System.StringComparison.Ordinal);
+      || typeText.EndsWith("ArgumentOutOfRangeException", System.StringComparison.Ordinal)
+      || typeText.EndsWith("ArgumentException", System.StringComparison.Ordinal);
   }
 
   /// <summary>
@@ -223,9 +233,12 @@ public sealed class FailAsValueThrowAnalyzer : DiagnosticAnalyzer
   /// </summary>
   private static bool IsUnreachableClosedSumFallthrough(ExpressionSyntax thrown)
   {
-    if (thrown is not ObjectCreationExpressionSyntax oce) return false;
-    if (oce.Type is not IdentifierNameSyntax idType
-        || idType.Identifier.ValueText != "InvalidOperationException")
+    if (thrown is not ObjectCreationExpressionSyntax oce)
+      return false;
+    if (
+      oce.Type is not IdentifierNameSyntax idType
+      || idType.Identifier.ValueText != "InvalidOperationException"
+    )
     {
       // Could also be a fully-qualified name. Cheap match: ends with InvalidOperationException.
       var typeText = oce.Type.ToString();
@@ -234,8 +247,10 @@ public sealed class FailAsValueThrowAnalyzer : DiagnosticAnalyzer
     }
 
     var firstArg = oce.ArgumentList?.Arguments.FirstOrDefault();
-    if (firstArg?.Expression is not LiteralExpressionSyntax literal) return false;
-    if (!literal.IsKind(SyntaxKind.StringLiteralExpression)) return false;
+    if (firstArg?.Expression is not LiteralExpressionSyntax literal)
+      return false;
+    if (!literal.IsKind(SyntaxKind.StringLiteralExpression))
+      return false;
 
     var text = literal.Token.ValueText;
     return text.StartsWith("Unreachable", System.StringComparison.Ordinal);

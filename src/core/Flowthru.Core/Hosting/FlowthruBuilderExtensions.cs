@@ -102,8 +102,10 @@ public static class FlowthruBuilderExtensions
     params Action<IFlowthruBuilder>[] registrations
   )
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
-    if (registrations is null) throw new ArgumentNullException(nameof(registrations));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
+    if (registrations is null)
+      throw new ArgumentNullException(nameof(registrations));
     for (var i = 0; i < registrations.Length; i++)
     {
       var register = registrations[i];
@@ -143,7 +145,10 @@ internal static class CacheStorage
   /// The manifest item over <paramref name="binding"/>, resolved against the
   /// host's configuration, services and storage-medium resolver (no data root).
   /// </summary>
-  public static IItem<CacheManifest> Bind(IServiceProvider services, IBinding<CacheManifest> binding)
+  public static IItem<CacheManifest> Bind(
+    IServiceProvider services,
+    IBinding<CacheManifest> binding
+  )
   {
     var context = new BindingContext(
       configuration: services.GetService<IConfiguration>(),

@@ -129,21 +129,25 @@ public abstract class ValidatedLaws<TError, TValue>
 
     // Valid path: continuation runs.
     var validCalled = false;
-    var validBound = Validated<TError, TValue>.Pure(value).Bind(_ =>
-    {
-      validCalled = true;
-      return Validated<TError, TValue>.Pure(value);
-    });
+    var validBound = Validated<TError, TValue>
+      .Pure(value)
+      .Bind(_ =>
+      {
+        validCalled = true;
+        return Validated<TError, TValue>.Pure(value);
+      });
     Assert.That(validCalled, Is.True, "Bind should call continuation on Valid");
     Assert.That(validBound, Is.InstanceOf<Validated<TError, TValue>.Valid>());
 
     // Invalid path: continuation does not run.
     var invalidCalled = false;
-    var invalidBound = Validated<TError, TValue>.Fail(error).Bind(_ =>
-    {
-      invalidCalled = true;
-      return Validated<TError, TValue>.Pure(value);
-    });
+    var invalidBound = Validated<TError, TValue>
+      .Fail(error)
+      .Bind(_ =>
+      {
+        invalidCalled = true;
+        return Validated<TError, TValue>.Pure(value);
+      });
     Assert.That(invalidCalled, Is.False, "Bind should short-circuit on Invalid");
     Assert.That(invalidBound, Is.InstanceOf<Validated<TError, TValue>.Invalid>());
   }

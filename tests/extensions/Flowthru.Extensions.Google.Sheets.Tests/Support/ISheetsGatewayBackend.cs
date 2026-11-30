@@ -100,7 +100,8 @@ public interface ISheetsGatewayBackend
 public sealed record SheetsGatewayContext(
   ISheetsGateway Gateway,
   string SpreadsheetId,
-  string TableNamePrefix)
+  string TableNamePrefix
+)
 {
   /// <summary>Qualify a logical table name with this context's unique prefix.</summary>
   public string Table(string logicalName) => $"{TableNamePrefix}{logicalName}";

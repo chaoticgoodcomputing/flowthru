@@ -131,6 +131,23 @@ public class CheckTimingTests
   }
 
   [Test]
+  public void AnObservationInsideAGroup_IsRejectedAtDeclaration()
+  {
+    // A group keeps only checks and built-ins; an observation declared in it
+    // would otherwise vanish without a word.
+    var anchor = Item.Of<IEnumerable<Company>>("Companies");
+
+    var thrown = Assert.Throws<InvalidOperationException>(
+      () =>
+        anchor.CheckGroup(
+          at: CheckAt.PreFlightFull,
+          group: g => g.Observe(metric: r => r.Count(), label: "row count")
+        )
+    );
+    Assert.That(thrown!.Message, Does.Contain("row count").And.Contain("Observe"));
+  }
+
+  [Test]
   public void AnAutoGroup_KeepsAnExplicitSetInside()
   {
     var anchor = Item.Of<IEnumerable<Company>>("Companies")

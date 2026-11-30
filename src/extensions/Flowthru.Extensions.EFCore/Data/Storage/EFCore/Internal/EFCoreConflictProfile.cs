@@ -25,8 +25,14 @@ internal static class EFCoreConflictProfile
   public static EFCoreConflictInfo Probe(DbContext context)
   {
     string providerName;
-    try { providerName = context.Database.ProviderName ?? "unknown"; }
-    catch { providerName = "unknown"; }
+    try
+    {
+      providerName = context.Database.ProviderName ?? "unknown";
+    }
+    catch
+    {
+      providerName = "unknown";
+    }
 
     var isSqlite = providerName.Contains("Sqlite", StringComparison.OrdinalIgnoreCase);
 
@@ -62,7 +68,8 @@ internal static class EFCoreConflictProfile
     const int readCapacity = int.MaxValue;
 
     var dependency = new ServiceDependency.External(
-      new EFCoreDatabaseDependency(identity, display, writeCapacity, readCapacity));
+      new EFCoreDatabaseDependency(identity, display, writeCapacity, readCapacity)
+    );
     return new EFCoreConflictInfo(dependency, writeCapacity, readCapacity);
   }
 }

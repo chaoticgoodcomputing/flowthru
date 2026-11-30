@@ -40,16 +40,20 @@ internal sealed record NpgsqlCopyTarget(
   /// </exception>
   internal static NpgsqlCopyTarget Resolve(DbContext context, Type entityClrType)
   {
-    var entityType = context.Model.FindEntityType(entityClrType)
+    var entityType =
+      context.Model.FindEntityType(entityClrType)
       ?? throw new InvalidOperationException(
         $"Entity type '{entityClrType.Name}' is not configured in DbContext "
-        + $"'{context.GetType().Name}'.");
+          + $"'{context.GetType().Name}'."
+      );
 
-    var tableName = entityType.GetTableName()
+    var tableName =
+      entityType.GetTableName()
       ?? throw new InvalidOperationException(
         $"Entity type '{entityClrType.Name}' in DbContext '{context.GetType().Name}' is not "
-        + "mapped to a table, so it cannot participate in a raw binary COPY transfer. "
-        + "View- and query-mapped entities have no physical table to COPY.");
+          + "mapped to a table, so it cannot participate in a raw binary COPY transfer. "
+          + "View- and query-mapped entities have no physical table to COPY."
+      );
 
     var schema = entityType.GetSchema();
     var storeObject = StoreObjectIdentifier.Table(tableName, schema);
@@ -58,20 +62,21 @@ internal sealed record NpgsqlCopyTarget(
     foreach (var property in entityType.GetProperties())
     {
       var columnName = property.GetColumnName(storeObject);
-      if (columnName is null) continue; // property not mapped to this table
-      if (property.GetComputedColumnSql(storeObject) is not null) continue; // store-computed
+      if (columnName is null)
+        continue; // property not mapped to this table
+      if (property.GetComputedColumnSql(storeObject) is not null)
+        continue; // store-computed
       columns.Add(columnName);
     }
 
     if (columns.Count == 0)
     {
       throw new InvalidOperationException(
-        $"Entity type '{entityClrType.Name}' maps no copyable columns on table '{tableName}'.");
+        $"Entity type '{entityClrType.Name}' maps no copyable columns on table '{tableName}'."
+      );
     }
 
-    var qualifiedTable = schema is null
-      ? Quote(tableName)
-      : $"{Quote(schema)}.{Quote(tableName)}";
+    var qualifiedTable = schema is null ? Quote(tableName) : $"{Quote(schema)}.{Quote(tableName)}";
     var columnList = string.Join(", ", columns.Select(Quote));
 
     return new NpgsqlCopyTarget(
@@ -84,6 +89,5 @@ internal sealed record NpgsqlCopyTarget(
   }
 
   /// <summary>PostgreSQL identifier quoting: wrap in double quotes, double any embedded quote.</summary>
-  private static string Quote(string identifier) =>
-    "\"" + identifier.Replace("\"", "\"\"") + "\"";
+  private static string Quote(string identifier) => "\"" + identifier.Replace("\"", "\"\"") + "\"";
 }

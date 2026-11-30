@@ -103,6 +103,5 @@ public interface IPythonLauncher
   /// container and enforced by the requirements algebra.
   /// Default: empty.
   /// </summary>
-  IReadOnlyList<PythonPackageRequirement> Requirements =>
-    Array.Empty<PythonPackageRequirement>();
+  IReadOnlyList<PythonPackageRequirement> Requirements => Array.Empty<PythonPackageRequirement>();
 }

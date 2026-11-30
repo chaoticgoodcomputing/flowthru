@@ -17,24 +17,27 @@ public static class AnalysisFlow
 {
   public static BuiltFlow Create(CoreCatalog core, IReadOnlyList<CountryShardCatalog> shards)
   {
-    return FlowBuilder.CreateFlow("Analysis", pipeline =>
-    {
-      foreach (var shard in shards)
+    return FlowBuilder.CreateFlow(
+      "Analysis",
+      pipeline =>
       {
-        var captured = shard;
-        pipeline.AddStep<
-          IEnumerable<RetailTransactionIntermediateSchema>,
-          IEnumerable<CountryCurrencySchema>,
-          IEnumerable<OfxRateResponseSchema>,
-          IEnumerable<WeeklyDtuSchema>
-        >(
-          label: $"Analyze_{Slugify(captured.Country)}",
-          transform: ComputeWeeklyDtuStep.Create(captured.Country),
-          inputs: (core.AllRetailTransactions, core.CountryCurrencies, core.OfxRates),
-          outputs: captured.WeeklyDtu
-        );
+        foreach (var shard in shards)
+        {
+          var captured = shard;
+          pipeline.AddStep<
+            IEnumerable<RetailTransactionIntermediateSchema>,
+            IEnumerable<CountryCurrencySchema>,
+            IEnumerable<OfxRateResponseSchema>,
+            IEnumerable<WeeklyDtuSchema>
+          >(
+            label: $"Analyze_{Slugify(captured.Country)}",
+            transform: ComputeWeeklyDtuStep.Create(captured.Country),
+            inputs: (core.AllRetailTransactions, core.CountryCurrencies, core.OfxRates),
+            outputs: captured.WeeklyDtu
+          );
+        }
       }
-    });
+    );
   }
 
   private static string Slugify(string country) =>

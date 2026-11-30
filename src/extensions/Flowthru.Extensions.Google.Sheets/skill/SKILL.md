@@ -45,10 +45,12 @@ Bind the item with `.Bind(b => b.Using<ISheetsGateway>().GoogleSheets(spreadshee
 <!-- flowthru:snippet:docs:item-google-sheets:start -->
 ```csharp
 public IItem<IEnumerable<RawSaleSchema>> RawSales =>
-  Declare(Item.Of<IEnumerable<RawSaleSchema>>("RawSales")
-    .CheckExists()
-    .CheckConformsToSchema()
-    .Bind(b => b.Using<ISheetsGateway>().GoogleSheets(SpreadsheetId, tableName: "RawSales")));
+  Declare(
+    Item.Of<IEnumerable<RawSaleSchema>>("RawSales")
+      .CheckExists()
+      .CheckConformsToSchema()
+      .Bind(b => b.Using<ISheetsGateway>().GoogleSheets(SpreadsheetId, tableName: "RawSales"))
+  );
 ```
 _(source: [`GoogleSheets/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/GoogleSheets/Data/_01_Raw/Catalog.Raw.cs))_
 <!-- flowthru:snippet:docs:item-google-sheets:end -->

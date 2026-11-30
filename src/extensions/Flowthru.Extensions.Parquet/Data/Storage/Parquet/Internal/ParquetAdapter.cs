@@ -139,18 +139,17 @@ internal sealed class ParquetAdapter<TRow>
     ParquetSerializerOptions? opts;
     if (!isFirstBatch)
     {
-      opts =
-        writeOptions is not null
-          ? new ParquetSerializerOptions
-          {
-            Append = true,
-            CompressionMethod = writeOptions.CompressionMethod,
-            CompressionLevel = writeOptions.CompressionLevel,
-            RowGroupSize = writeOptions.RowGroupSize,
-            PropertyNameCaseInsensitive = writeOptions.PropertyNameCaseInsensitive,
-            ParquetOptions = writeOptions.ParquetOptions,
-          }
-          : new ParquetSerializerOptions { Append = true };
+      opts = writeOptions is not null
+        ? new ParquetSerializerOptions
+        {
+          Append = true,
+          CompressionMethod = writeOptions.CompressionMethod,
+          CompressionLevel = writeOptions.CompressionLevel,
+          RowGroupSize = writeOptions.RowGroupSize,
+          PropertyNameCaseInsensitive = writeOptions.PropertyNameCaseInsensitive,
+          ParquetOptions = writeOptions.ParquetOptions,
+        }
+        : new ParquetSerializerOptions { Append = true };
     }
     else
     {
@@ -175,10 +174,11 @@ internal sealed class ParquetAdapter<TRow>
     ParquetSerializerOptions? readOptions
   )
   {
-    var task = (Task)_deserializeRowGroupMethod.Invoke(
-      null,
-      [stream, rowGroupIndex, readOptions, CancellationToken.None]
-    )!;
+    var task = (Task)
+      _deserializeRowGroupMethod.Invoke(
+        null,
+        [stream, rowGroupIndex, readOptions, CancellationToken.None]
+      )!;
     await task.ConfigureAwait(false);
 
     var resultProperty = task.GetType().GetProperty("Result")!;
@@ -256,8 +256,7 @@ internal sealed class ParquetAdapter<TRow>
   private static bool HasParameterlessConstructor(Type type) =>
     type.GetConstructors().Any(c => c.IsPublic && c.GetParameters().Length == 0);
 
-  private bool HasSerializedLabelAttributes() =>
-    _propertyNameMap.Any(kvp => kvp.Key != kvp.Value);
+  private bool HasSerializedLabelAttributes() => _propertyNameMap.Any(kvp => kvp.Key != kvp.Value);
 
   /// <summary>
   /// True when every on-disk column type (nullability-widened per
@@ -279,7 +278,9 @@ internal sealed class ParquetAdapter<TRow>
       return true;
     }
 
-    foreach (var property in typeof(TRow).GetProperties(BindingFlags.Public | BindingFlags.Instance))
+    foreach (
+      var property in typeof(TRow).GetProperties(BindingFlags.Public | BindingFlags.Instance)
+    )
     {
       if (!property.CanRead)
       {
@@ -314,7 +315,8 @@ internal sealed class ParquetAdapter<TRow>
   {
     var assemblyName = new AssemblyName($"ParquetDto_{typeof(TRow).Name}_{Guid.NewGuid():N}");
     var assemblyBuilder = AssemblyBuilder.DefineDynamicAssembly(
-      assemblyName, AssemblyBuilderAccess.Run
+      assemblyName,
+      AssemblyBuilderAccess.Run
     );
     var moduleBuilder = assemblyBuilder.DefineDynamicModule("MainModule");
     return moduleBuilder.DefineType(
@@ -326,7 +328,9 @@ internal sealed class ParquetAdapter<TRow>
   private static void AddParameterlessConstructor(TypeBuilder typeBuilder)
   {
     var constructorBuilder = typeBuilder.DefineConstructor(
-      MethodAttributes.Public, CallingConventions.Standard, Type.EmptyTypes
+      MethodAttributes.Public,
+      CallingConventions.Standard,
+      Type.EmptyTypes
     );
     var il = constructorBuilder.GetILGenerator();
     il.Emit(OpCodes.Ldarg_0);
@@ -373,15 +377,22 @@ internal sealed class ParquetAdapter<TRow>
   }
 
   private static void EmitAutoProperty(
-    TypeBuilder typeBuilder, string propertyName, Type propertyType
+    TypeBuilder typeBuilder,
+    string propertyName,
+    Type propertyType
   )
   {
     var backingField = typeBuilder.DefineField(
-      $"<{propertyName}>k__BackingField", propertyType, FieldAttributes.Private
+      $"<{propertyName}>k__BackingField",
+      propertyType,
+      FieldAttributes.Private
     );
 
     var propertyBuilder = typeBuilder.DefineProperty(
-      propertyName, PropertyAttributes.HasDefault, propertyType, null
+      propertyName,
+      PropertyAttributes.HasDefault,
+      propertyType,
+      null
     );
 
     EmitPropertyGetter(typeBuilder, propertyBuilder, backingField, propertyName, propertyType);
@@ -399,7 +410,8 @@ internal sealed class ParquetAdapter<TRow>
     var getterBuilder = typeBuilder.DefineMethod(
       $"get_{propertyName}",
       MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.HideBySig,
-      propertyType, Type.EmptyTypes
+      propertyType,
+      Type.EmptyTypes
     );
     var il = getterBuilder.GetILGenerator();
     il.Emit(OpCodes.Ldarg_0);
@@ -419,7 +431,8 @@ internal sealed class ParquetAdapter<TRow>
     var setterBuilder = typeBuilder.DefineMethod(
       $"set_{propertyName}",
       MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.HideBySig,
-      null, [propertyType]
+      null,
+      [propertyType]
     );
     var il = setterBuilder.GetILGenerator();
     il.Emit(OpCodes.Ldarg_0);
@@ -449,11 +462,13 @@ internal sealed class ParquetAdapter<TRow>
     var properties = typeof(TRow).GetProperties(BindingFlags.Public | BindingFlags.Instance);
     foreach (var srcProperty in properties)
     {
-      if (!srcProperty.CanRead) continue;
+      if (!srcProperty.CanRead)
+        continue;
 
       var dtoPropertyName = _propertyNameMap[srcProperty.Name];
       var dstProperty = _dtoType.GetProperty(dtoPropertyName);
-      if (dstProperty is null || !dstProperty.CanWrite) continue;
+      if (dstProperty is null || !dstProperty.CanWrite)
+        continue;
 
       Expression propertyValue = Expression.Property(rowParam, srcProperty);
       if (srcProperty.PropertyType != dstProperty.PropertyType)
@@ -483,11 +498,13 @@ internal sealed class ParquetAdapter<TRow>
 
       foreach (var dstProperty in properties)
       {
-        if (!dstProperty.CanWrite) continue;
+        if (!dstProperty.CanWrite)
+          continue;
 
         var dtoPropertyName = _propertyNameMap[dstProperty.Name];
         var srcProperty = _dtoType.GetProperty(dtoPropertyName);
-        if (srcProperty is null || !srcProperty.CanRead) continue;
+        if (srcProperty is null || !srcProperty.CanRead)
+          continue;
 
         var value = srcProperty.GetValue(dto);
 
@@ -506,9 +523,9 @@ internal sealed class ParquetAdapter<TRow>
           {
             throw new SchemaMismatchException(
               $"Parquet field '{dtoPropertyName}' contains null but schema property "
-              + $"'{dstProperty.Name}' is non-nullable ({dstProperty.PropertyType.Name}). "
-              + "Either widen the schema property to nullable or ensure the file "
-              + "carries no nulls for this column."
+                + $"'{dstProperty.Name}' is non-nullable ({dstProperty.PropertyType.Name}). "
+                + "Either widen the schema property to nullable or ensure the file "
+                + "carries no nulls for this column."
             );
           }
         }
@@ -540,7 +557,7 @@ internal sealed class ParquetAdapter<TRow>
             {
               throw new SchemaMismatchException(
                 $"Parquet field '{dtoPropertyName}' is type {sourceType.Name} but schema "
-                + $"property '{dstProperty.Name}' expects {targetType.Name}.",
+                  + $"property '{dstProperty.Name}' expects {targetType.Name}.",
                 ex
               );
             }

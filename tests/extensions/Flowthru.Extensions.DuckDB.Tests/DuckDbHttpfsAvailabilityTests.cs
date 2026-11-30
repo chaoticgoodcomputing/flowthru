@@ -29,7 +29,9 @@ public class DuckDbHttpfsAvailabilityTests
   public void SetUp()
   {
     _root = SysIO.Path.Combine(
-      SysIO.Path.GetTempPath(), $"flowthru-duckdb-httpfs-{Guid.NewGuid():N}");
+      SysIO.Path.GetTempPath(),
+      $"flowthru-duckdb-httpfs-{Guid.NewGuid():N}"
+    );
     SysIO.Directory.CreateDirectory(_root);
   }
 
@@ -38,8 +40,13 @@ public class DuckDbHttpfsAvailabilityTests
   {
     if (SysIO.Directory.Exists(_root))
     {
-      try { SysIO.Directory.Delete(_root, recursive: true); }
-      catch { /* best effort */ }
+      try
+      {
+        SysIO.Directory.Delete(_root, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -51,27 +58,38 @@ public class DuckDbHttpfsAvailabilityTests
     // downloads disabled the engine must not fall back to the network.
     var emptyExtensionDir = SysIO.Path.Combine(_root, "extensions");
     SysIO.Directory.CreateDirectory(emptyExtensionDir);
-    var engine = new InProcessDuckDbEngine(new DuckDbEngineOptions
-    {
-      ExtensionDirectory = emptyExtensionDir,
-      AllowExtensionDownload = false,
-    });
+    var engine = new InProcessDuckDbEngine(
+      new DuckDbEngineOptions
+      {
+        ExtensionDirectory = emptyExtensionDir,
+        AllowExtensionDownload = false,
+      }
+    );
 
     var outcome = await engine.ExecuteTransform(S3Request("s3_offline")).Run();
 
     Assert.That(outcome, Is.InstanceOf<EffResult<DuckDbTransformResult>.Failure>());
     var error = ((EffResult<DuckDbTransformResult>.Failure)outcome).Error;
-    Assert.That(error, Is.InstanceOf<RuntimeError.ExtensionError>(),
-      $"Expected the typed httpfs-unavailable error, got: {error}");
+    Assert.That(
+      error,
+      Is.InstanceOf<RuntimeError.ExtensionError>(),
+      $"Expected the typed httpfs-unavailable error, got: {error}"
+    );
     var cause = ((RuntimeError.ExtensionError)error).Cause;
     Assert.That(cause, Is.InstanceOf<DuckDbRuntimeError.HttpfsUnavailable>());
     Assert.Multiple(() =>
     {
       Assert.That(cause.DiagnosticCode, Is.EqualTo("FTDDB4003"));
-      Assert.That(cause.Message, Does.Contain("AllowExtensionDownload"),
-        "The error must name the switch that would change the behaviour.");
-      Assert.That(cause.Message, Does.Contain("INSTALL httpfs"),
-        "The error must carry the pre-provisioning remedy.");
+      Assert.That(
+        cause.Message,
+        Does.Contain("AllowExtensionDownload"),
+        "The error must name the switch that would change the behaviour."
+      );
+      Assert.That(
+        cause.Message,
+        Does.Contain("INSTALL httpfs"),
+        "The error must carry the pre-provisioning remedy."
+      );
     });
   }
 
@@ -90,7 +108,9 @@ public class DuckDbHttpfsAvailabilityTests
           "rows",
           new ByteLocation.RemoteUri(
             new Uri("https://example.com/rows.parquet"),
-            new RemoteAccess.Anonymous())),
+            new RemoteAccess.Anonymous()
+          )
+        ),
       },
       Sql: "SELECT * FROM rows",
       OutputLocation: new ByteLocation.LocalFile(SysIO.Path.Combine(_root, "out.parquet")),
@@ -118,8 +138,13 @@ public class DuckDbHttpfsAvailabilityTests
           new ByteLocation.RemoteUri(
             new Uri("s3://bucket/in.parquet"),
             new RemoteAccess.S3Compatible(
-              "us-east-1", null, false,
-              new S3Credentials(new SecretText("key-id"), new SecretText("secret-value"), null)))),
+              "us-east-1",
+              null,
+              false,
+              new S3Credentials(new SecretText("key-id"), new SecretText("secret-value"), null)
+            )
+          )
+        ),
       },
       Sql: "SELECT * FROM rows",
       OutputLocation: new ByteLocation.LocalFile(SysIO.Path.Combine(_root, "out.parquet")),

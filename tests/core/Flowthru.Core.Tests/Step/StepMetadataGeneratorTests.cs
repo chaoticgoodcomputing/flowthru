@@ -15,8 +15,11 @@ public class StepMetadataGeneratorTests
   public void DefaultStep_HasGeneratedCompanion_WithDefaultTraits()
   {
     Assert.That(BareStep_Metadata.ClassName, Is.EqualTo("BareStep"));
-    Assert.That(BareStep_Metadata.Label, Is.EqualTo("BareStep"),
-      "Label defaults to the step class name when not overridden.");
+    Assert.That(
+      BareStep_Metadata.Label,
+      Is.EqualTo("BareStep"),
+      "Label defaults to the step class name when not overridden."
+    );
     Assert.That(BareStep_Metadata.Traits.IsIdempotent, Is.False);
     Assert.That(BareStep_Metadata.Traits.HasSideEffects, Is.False);
   }
@@ -25,8 +28,11 @@ public class StepMetadataGeneratorTests
   public void StepWithAttributeArguments_HasGeneratedCompanionReflectingThem()
   {
     Assert.That(ConfiguredStep_Metadata.ClassName, Is.EqualTo("ConfiguredStep"));
-    Assert.That(ConfiguredStep_Metadata.Label, Is.EqualTo("custom-label"),
-      "Explicit Label = should flow into the companion.");
+    Assert.That(
+      ConfiguredStep_Metadata.Label,
+      Is.EqualTo("custom-label"),
+      "Explicit Label = should flow into the companion."
+    );
     Assert.That(ConfiguredStep_Metadata.Traits.IsIdempotent, Is.True);
     Assert.That(ConfiguredStep_Metadata.Traits.HasSideEffects, Is.True);
   }

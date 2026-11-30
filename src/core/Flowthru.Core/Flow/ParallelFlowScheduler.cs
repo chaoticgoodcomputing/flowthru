@@ -4,8 +4,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Flowthru.Flow;
 
-
-
 /// <summary>
 /// Core's shipped <see cref="IFlowScheduler"/> — runs a built flow
 /// sequentially when <see cref="ExecutionOptions.Parallelism"/> is
@@ -59,10 +57,7 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
   /// the permissive <see cref="DefaultServiceProfileProvider"/> is used,
   /// so conflict gating is a no-op until a resource declares a capacity.
   /// </summary>
-  public ParallelFlowScheduler(
-    ILogger? logger = null,
-    IServiceProfileProvider? profiles = null
-  )
+  public ParallelFlowScheduler(ILogger? logger = null, IServiceProfileProvider? profiles = null)
   {
     _logger = logger ?? NullLogger.Instance;
     _profiles = profiles ?? new DefaultServiceProfileProvider();
@@ -75,8 +70,10 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
     CancellationToken cancellationToken = default
   )
   {
-    if (flow is null) throw new ArgumentNullException(nameof(flow));
-    if (options is null) throw new ArgumentNullException(nameof(options));
+    if (flow is null)
+      throw new ArgumentNullException(nameof(flow));
+    if (options is null)
+      throw new ArgumentNullException(nameof(options));
 
     // Item checks need to know which items this run writes (ADR 0013).
     using var checkScope = Flowthru.Data.Quality.CheckRunScope.Begin(flow);
@@ -93,7 +90,8 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
 
     // ── Build dependency adjacency ────────────────────────────────────
     var indexByStep = new Dictionary<IStepNode, int>(ReferenceEqualityComparer.Instance);
-    for (var i = 0; i < orderedSteps.Count; i++) indexByStep[orderedSteps[i]] = i;
+    for (var i = 0; i < orderedSteps.Count; i++)
+      indexByStep[orderedSteps[i]] = i;
 
     var producerByItemLabel = new Dictionary<string, int>(StringComparer.Ordinal);
     for (var i = 0; i < orderedSteps.Count; i++)
@@ -108,13 +106,13 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
 
     var dependents = new List<int>[orderedSteps.Count];
     var pendingDeps = new int[orderedSteps.Count];
-    for (var i = 0; i < orderedSteps.Count; i++) dependents[i] = new List<int>();
+    for (var i = 0; i < orderedSteps.Count; i++)
+      dependents[i] = new List<int>();
     for (var i = 0; i < orderedSteps.Count; i++)
     {
       foreach (var input in orderedSteps[i].Inputs)
       {
-        if (producerByItemLabel.TryGetValue(input.Label, out var producerIdx)
-            && producerIdx != i)
+        if (producerByItemLabel.TryGetValue(input.Label, out var producerIdx) && producerIdx != i)
         {
           dependents[producerIdx].Add(i);
           pendingDeps[i]++;
@@ -139,7 +137,8 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
       foreach (var (dep, op) in ConflictKeys.Of(orderedSteps[i]))
       {
         var capacity = _profiles.Resolve(dep).CapacityFor(op);
-        if (capacity >= int.MaxValue) continue; // unbounded for this op — no conflict
+        if (capacity >= int.MaxValue)
+          continue; // unbounded for this op — no conflict
         // The op-class is part of the key, so read:X and write:X are
         // distinct (concurrent readers don't conflict with one writer).
         var key = ConflictKeys.KeyFor(dep, op);
@@ -158,7 +157,8 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
     // on a full key and still dispatch a later, unblocked one.
     var ready = new List<int>();
     for (var i = 0; i < orderedSteps.Count; i++)
-      if (pendingDeps[i] == 0) ready.Add(i);
+      if (pendingDeps[i] == 0)
+        ready.Add(i);
 
     var stopAcceptingNew = false;
     var inFlight = new Dictionary<Task<(int Index, StepResult Result)>, byte>();
@@ -168,7 +168,8 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
     bool KeysAvailable(string[] keys)
     {
       foreach (var key in keys)
-        if (inFlightByKey.GetValueOrDefault(key) >= capacityByKey[key]) return false;
+        if (inFlightByKey.GetValueOrDefault(key) >= capacityByKey[key])
+          return false;
       return true;
     }
 
@@ -196,12 +197,17 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
             Reason = "cached",
           };
           foreach (var dependent in dependents[idx])
-            if (--pendingDeps[dependent] == 0) ready.Add(dependent);
+            if (--pendingDeps[dependent] == 0)
+              ready.Add(dependent);
           continue; // list shifted left; re-evaluate the same index
         }
 
         // Conflict gate: only dispatch when every key has free capacity.
-        if (!KeysAvailable(keysByStep[idx])) { r++; continue; }
+        if (!KeysAvailable(keysByStep[idx]))
+        {
+          r++;
+          continue;
+        }
 
         foreach (var key in keysByStep[idx])
           inFlightByKey[key] = inFlightByKey.GetValueOrDefault(key) + 1;
@@ -210,7 +216,8 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
         // list shifted; the same index now points at the next ready step
       }
 
-      if (inFlight.Count == 0) break;
+      if (inFlight.Count == 0)
+        break;
 
       var completed = await Task.WhenAny(inFlight.Keys).ConfigureAwait(false);
       inFlight.Remove(completed);
@@ -231,7 +238,8 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
       {
         foreach (var dependent in dependents[idx2])
         {
-          if (--pendingDeps[dependent] == 0) ready.Add(dependent);
+          if (--pendingDeps[dependent] == 0)
+            ready.Add(dependent);
         }
       }
     }
@@ -267,11 +275,14 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
   {
     if (cancellationToken.IsCancellationRequested)
     {
-      return (index, new StepResult.Failed(
-        step.Label,
-        new RuntimeError.Cancelled("Cancellation requested before step execution"),
-        TimeSpan.Zero
-      ));
+      return (
+        index,
+        new StepResult.Failed(
+          step.Label,
+          new RuntimeError.Cancelled("Cancellation requested before step execution"),
+          TimeSpan.Zero
+        )
+      );
     }
 
     if (options.DryRun == DryRunOption.On)
@@ -302,7 +313,9 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
       EffResult<FlowUnit>.Success => (StepResult)new StepResult.Succeeded(step.Label, sw.Elapsed),
       EffResult<FlowUnit>.Failure f => new StepResult.Failed(
         step.Label,
-        f.Error is RuntimeError.StepFailed ? f.Error : new RuntimeError.StepFailed(step.Label, f.Error),
+        f.Error is RuntimeError.StepFailed
+          ? f.Error
+          : new RuntimeError.StepFailed(step.Label, f.Error),
         sw.Elapsed
       ),
       _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
@@ -313,7 +326,9 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
     {
       _logger.LogWarning(
         "  ✗ {StepLabel} failed in {Duration:F2} ms: {Reason}",
-        step.Label, ms, failed.Error.Message
+        step.Label,
+        ms,
+        failed.Error.Message
       );
     }
     else

@@ -15,6 +15,5 @@ public partial class Catalog
   public IItem<IEnumerable<TrainingData>> TrainSplit =>
     Declare(Item.Of<IEnumerable<TrainingData>>("XTrain"));
 
-  public IItem<IEnumerable<TestData>> TestSplit =>
-    Declare(Item.Of<IEnumerable<TestData>>("XTest"));
+  public IItem<IEnumerable<TestData>> TestSplit => Declare(Item.Of<IEnumerable<TestData>>("XTest"));
 }

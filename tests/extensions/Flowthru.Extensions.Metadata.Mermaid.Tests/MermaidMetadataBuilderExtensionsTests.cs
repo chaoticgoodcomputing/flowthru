@@ -35,9 +35,8 @@ public class MermaidMetadataBuilderExtensionsTests
   public void AddMermaidMetadata_ConfigureCallback_AppliedBeforeBuild()
   {
     var builder = new FlowthruMetadataBuilder();
-    builder.AddMermaidMetadata(opt => opt
-      .WithOutputDirectory("custom-dir")
-      .WithDirection(MermaidFlowchartDirection.RightToLeft)
+    builder.AddMermaidMetadata(opt =>
+      opt.WithOutputDirectory("custom-dir").WithDirection(MermaidFlowchartDirection.RightToLeft)
     );
 
     var provider = (MermaidMetadataProvider)builder.PreRunProviders[0];

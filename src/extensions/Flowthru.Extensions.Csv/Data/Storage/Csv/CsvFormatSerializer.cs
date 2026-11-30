@@ -50,7 +50,9 @@ namespace Flowthru.Data.Storage.Csv;
 /// </para>
 /// </remarks>
 public sealed class CsvFormatSerializer<TRow>
-  : IFormatSerializer<TRow>, IFormatStreamReader<TRow>, ISupportsIScalar
+  : IFormatSerializer<TRow>,
+    IFormatStreamReader<TRow>,
+    ISupportsIScalar
   where TRow : notnull, IFlatSchema, ITextSerializable
 {
   private readonly CsvConfiguration _configuration;
@@ -96,7 +98,8 @@ public sealed class CsvFormatSerializer<TRow>
   /// <inheritdoc/>
   public async IAsyncEnumerable<TRow> DeserializeRows(
     Stream stream,
-    [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    [EnumeratorCancellation] CancellationToken cancellationToken = default
+  )
   {
     if (stream is null)
     {
@@ -108,7 +111,8 @@ public sealed class CsvFormatSerializer<TRow>
 
     csv.Context.RegisterClassMap(new SerializedLabelClassMap<TRow>(_nullValues));
 
-    var enumerator = csv.GetRecordsAsync<TRow>(cancellationToken).GetAsyncEnumerator(cancellationToken);
+    var enumerator = csv.GetRecordsAsync<TRow>(cancellationToken)
+      .GetAsyncEnumerator(cancellationToken);
     try
     {
       while (true)

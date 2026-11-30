@@ -32,15 +32,13 @@ internal static class ArrowMarshallingRegistry
       _rules.Keys.Select(t => t.FullName ?? t.Name),
       StringComparer.Ordinal
     );
-    var missing = PythonMarshallableTypeNames.All
-      .Where(n => !registryNames.Contains(n))
-      .ToArray();
+    var missing = PythonMarshallableTypeNames.All.Where(n => !registryNames.Contains(n)).ToArray();
     if (missing.Length > 0)
     {
       throw new InvalidOperationException(
         "PythonMarshallableTypeNames.All advertises type(s) the ArrowMarshallingRegistry "
-        + $"has no rule for: [{string.Join(", ", missing)}]. "
-        + "Add the matching IArrowMarshallingRule or remove the name from the shared list."
+          + $"has no rule for: [{string.Join(", ", missing)}]. "
+          + "Add the matching IArrowMarshallingRule or remove the name from the shared list."
       );
     }
   }
@@ -83,16 +81,17 @@ internal static class ArrowMarshallingRegistry
       var builder = new Int32Array.Builder();
       foreach (var value in values)
       {
-        if (value is null) builder.AppendNull();
-        else builder.Append((int)value);
+        if (value is null)
+          builder.AppendNull();
+        else
+          builder.Append((int)value);
       }
       return builder.Build();
     }
 
     public bool Matches(IArrowArray array) => array is Int32Array;
 
-    public object? Decode(IArrowArray array, int index) =>
-      ((Int32Array)array).GetValue(index);
+    public object? Decode(IArrowArray array, int index) => ((Int32Array)array).GetValue(index);
   }
 
   private sealed class Int64Rule : IArrowMarshallingRule
@@ -108,16 +107,17 @@ internal static class ArrowMarshallingRegistry
       var builder = new Int64Array.Builder();
       foreach (var value in values)
       {
-        if (value is null) builder.AppendNull();
-        else builder.Append((long)value);
+        if (value is null)
+          builder.AppendNull();
+        else
+          builder.Append((long)value);
       }
       return builder.Build();
     }
 
     public bool Matches(IArrowArray array) => array is Int64Array;
 
-    public object? Decode(IArrowArray array, int index) =>
-      ((Int64Array)array).GetValue(index);
+    public object? Decode(IArrowArray array, int index) => ((Int64Array)array).GetValue(index);
   }
 
   private sealed class FloatRule : IArrowMarshallingRule
@@ -133,16 +133,17 @@ internal static class ArrowMarshallingRegistry
       var builder = new FloatArray.Builder();
       foreach (var value in values)
       {
-        if (value is null) builder.AppendNull();
-        else builder.Append((float)value);
+        if (value is null)
+          builder.AppendNull();
+        else
+          builder.Append((float)value);
       }
       return builder.Build();
     }
 
     public bool Matches(IArrowArray array) => array is FloatArray;
 
-    public object? Decode(IArrowArray array, int index) =>
-      ((FloatArray)array).GetValue(index);
+    public object? Decode(IArrowArray array, int index) => ((FloatArray)array).GetValue(index);
   }
 
   private sealed class DoubleRule : IArrowMarshallingRule
@@ -158,16 +159,17 @@ internal static class ArrowMarshallingRegistry
       var builder = new DoubleArray.Builder();
       foreach (var value in values)
       {
-        if (value is null) builder.AppendNull();
-        else builder.Append((double)value);
+        if (value is null)
+          builder.AppendNull();
+        else
+          builder.Append((double)value);
       }
       return builder.Build();
     }
 
     public bool Matches(IArrowArray array) => array is DoubleArray;
 
-    public object? Decode(IArrowArray array, int index) =>
-      ((DoubleArray)array).GetValue(index);
+    public object? Decode(IArrowArray array, int index) => ((DoubleArray)array).GetValue(index);
   }
 
   private sealed class BooleanRule : IArrowMarshallingRule
@@ -183,16 +185,17 @@ internal static class ArrowMarshallingRegistry
       var builder = new BooleanArray.Builder();
       foreach (var value in values)
       {
-        if (value is null) builder.AppendNull();
-        else builder.Append((bool)value);
+        if (value is null)
+          builder.AppendNull();
+        else
+          builder.Append((bool)value);
       }
       return builder.Build();
     }
 
     public bool Matches(IArrowArray array) => array is BooleanArray;
 
-    public object? Decode(IArrowArray array, int index) =>
-      ((BooleanArray)array).GetValue(index);
+    public object? Decode(IArrowArray array, int index) => ((BooleanArray)array).GetValue(index);
   }
 
   private sealed class StringRule : IArrowMarshallingRule
@@ -208,22 +211,25 @@ internal static class ArrowMarshallingRegistry
       var builder = new StringArray.Builder();
       foreach (var value in values)
       {
-        if (value is null) builder.AppendNull();
-        else builder.Append((string)value);
+        if (value is null)
+          builder.AppendNull();
+        else
+          builder.Append((string)value);
       }
       return builder.Build();
     }
 
     public bool Matches(IArrowArray array) => array is StringArray or LargeStringArray;
 
-    public object? Decode(IArrowArray array, int index) => array switch
-    {
-      StringArray s => s.GetString(index),
-      LargeStringArray ls => ls.GetString(index),
-      _ => throw new NotSupportedException(
-        $"Cannot convert Arrow array of type '{array.Data.DataType.Name}' to C# type 'String'."
-      ),
-    };
+    public object? Decode(IArrowArray array, int index) =>
+      array switch
+      {
+        StringArray s => s.GetString(index),
+        LargeStringArray ls => ls.GetString(index),
+        _ => throw new NotSupportedException(
+          $"Cannot convert Arrow array of type '{array.Data.DataType.Name}' to C# type 'String'."
+        ),
+      };
   }
 
   private sealed class DateTimeRule : IArrowMarshallingRule
@@ -277,8 +283,10 @@ internal static class ArrowMarshallingRegistry
       var builder = new TimestampArray.Builder((TimestampType)arrowType);
       foreach (var value in values)
       {
-        if (value is null) builder.AppendNull();
-        else builder.Append(((DateTimeOffset)value).ToUniversalTime());
+        if (value is null)
+          builder.AppendNull();
+        else
+          builder.Append(((DateTimeOffset)value).ToUniversalTime());
       }
       return builder.Build();
     }
@@ -302,8 +310,10 @@ internal static class ArrowMarshallingRegistry
       var builder = new DurationArray.Builder(DurationType.Microsecond);
       foreach (var value in values)
       {
-        if (value is null) builder.AppendNull();
-        else builder.Append((TimeSpan)value);
+        if (value is null)
+          builder.AppendNull();
+        else
+          builder.Append((TimeSpan)value);
       }
       return builder.Build();
     }
@@ -327,8 +337,10 @@ internal static class ArrowMarshallingRegistry
       var builder = new GuidArray.Builder();
       foreach (var value in values)
       {
-        if (value is null) builder.AppendNull();
-        else builder.Append((Guid)value);
+        if (value is null)
+          builder.AppendNull();
+        else
+          builder.Append((Guid)value);
       }
       return builder.Build();
     }
@@ -350,23 +362,23 @@ internal static class ArrowMarshallingRegistry
         case FixedSizeBinaryArray fsb:
           return GuidArray.RFC4122ToGuid(fsb.GetBytes(index));
         case BinaryArray b:
-          {
-            var bytes = b.GetBytes(index);
-            if (bytes.Length != 16)
-              throw new InvalidOperationException(
-                $"Binary column declared as Guid has cell of {bytes.Length} bytes; expected 16."
-              );
-            return GuidArray.RFC4122ToGuid(bytes);
-          }
+        {
+          var bytes = b.GetBytes(index);
+          if (bytes.Length != 16)
+            throw new InvalidOperationException(
+              $"Binary column declared as Guid has cell of {bytes.Length} bytes; expected 16."
+            );
+          return GuidArray.RFC4122ToGuid(bytes);
+        }
         case LargeBinaryArray lb:
-          {
-            var bytes = lb.GetBytes(index);
-            if (bytes.Length != 16)
-              throw new InvalidOperationException(
-                $"LargeBinary column declared as Guid has cell of {bytes.Length} bytes; expected 16."
-              );
-            return GuidArray.RFC4122ToGuid(bytes);
-          }
+        {
+          var bytes = lb.GetBytes(index);
+          if (bytes.Length != 16)
+            throw new InvalidOperationException(
+              $"LargeBinary column declared as Guid has cell of {bytes.Length} bytes; expected 16."
+            );
+          return GuidArray.RFC4122ToGuid(bytes);
+        }
         default:
           throw new NotSupportedException(
             $"Cannot convert Arrow array of type '{array.Data.DataType.Name}' to C# type 'Guid'."
@@ -401,8 +413,10 @@ internal static class ArrowMarshallingRegistry
       var builder = new Decimal128Array.Builder((Decimal128Type)arrowType);
       foreach (var value in values)
       {
-        if (value is null) builder.AppendNull();
-        else builder.Append((decimal)value);
+        if (value is null)
+          builder.AppendNull();
+        else
+          builder.Append((decimal)value);
       }
       return builder.Build();
     }
@@ -429,19 +443,22 @@ internal static class ArrowMarshallingRegistry
       var builder = new BinaryArray.Builder();
       foreach (var value in values)
       {
-        if (value is null) builder.AppendNull();
-        else builder.Append((byte[])value);
+        if (value is null)
+          builder.AppendNull();
+        else
+          builder.Append((byte[])value);
       }
       return builder.Build();
     }
 
     public bool Matches(IArrowArray array) => array is BinaryArray or LargeBinaryArray;
 
-    public object? Decode(IArrowArray array, int index) => array switch
-    {
-      BinaryArray b => b.GetBytes(index).ToArray(),
-      LargeBinaryArray lb => lb.GetBytes(index).ToArray(),
-      _ => null,
-    };
+    public object? Decode(IArrowArray array, int index) =>
+      array switch
+      {
+        BinaryArray b => b.GetBytes(index).ToArray(),
+        LargeBinaryArray lb => lb.GetBytes(index).ToArray(),
+        _ => null,
+      };
   }
 }

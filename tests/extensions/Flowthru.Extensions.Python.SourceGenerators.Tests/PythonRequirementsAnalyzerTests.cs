@@ -69,7 +69,7 @@ public class PythonRequirementsAnalyzerTests
   {
     var diagnostics = await RunWithReferences(
       source: "namespace Sample; public class Bare { }",
-      uvLock: UvLock(("flowthru", "0.20.0"))  // no pyarrow
+      uvLock: UvLock(("flowthru", "0.20.0")) // no pyarrow
     );
 
     var ftpy1501s = diagnostics.Where("FTPY1501").ToList();
@@ -114,14 +114,20 @@ public class PythonRequirementsAnalyzerTests
       """;
     var diagnostics = await RunWithReferences(
       source,
-      uvLock: UvLock(("pyarrow", "15.0.0"), ("flowthru", "0.20.0"))  // no accelerate
+      uvLock: UvLock(("pyarrow", "15.0.0"), ("flowthru", "0.20.0")) // no accelerate
     );
 
     var ftpy1501s = diagnostics.Where("FTPY1501").ToList();
-    Assert.That(ftpy1501s.Any(d => d.GetMessage().Contains("accelerate")), Is.True,
-      "FTPY1501 must fire for the attribute-declared accelerate dep when uv.lock doesn't have it.");
-    Assert.That(ftpy1501s.Any(d => d.GetMessage().Contains("MyLauncher")), Is.True,
-      "Diagnostic message must name the declaring capability.");
+    Assert.That(
+      ftpy1501s.Any(d => d.GetMessage().Contains("accelerate")),
+      Is.True,
+      "FTPY1501 must fire for the attribute-declared accelerate dep when uv.lock doesn't have it."
+    );
+    Assert.That(
+      ftpy1501s.Any(d => d.GetMessage().Contains("MyLauncher")),
+      Is.True,
+      "Diagnostic message must name the declaring capability."
+    );
   }
 
   [Test]
@@ -140,11 +146,7 @@ public class PythonRequirementsAnalyzerTests
       """;
     var diagnostics = await RunWithReferences(
       source,
-      uvLock: UvLock(
-        ("pyarrow", "15.0.0"),
-        ("flowthru", "0.20.0"),
-        ("accelerate", "0.31.0")
-      )
+      uvLock: UvLock(("pyarrow", "15.0.0"), ("flowthru", "0.20.0"), ("accelerate", "0.31.0"))
     );
 
     Assert.That(diagnostics.Where("FTPY1501"), Is.Empty);
@@ -175,10 +177,16 @@ public class PythonRequirementsAnalyzerTests
     var ftpy1502s = diagnostics.Where("FTPY1502").ToList();
     Assert.That(ftpy1502s, Has.Count.EqualTo(1));
     var msg = ftpy1502s[0].GetMessage();
-    Assert.That(msg, Does.Contain("PythonStepExtension"),
-      "Base declarer (PythonStepExtension Arrow IPC) must be named.");
-    Assert.That(msg, Does.Contain("BadLauncher"),
-      "User declarer must also be named so the conflict is diagnosable.");
+    Assert.That(
+      msg,
+      Does.Contain("PythonStepExtension"),
+      "Base declarer (PythonStepExtension Arrow IPC) must be named."
+    );
+    Assert.That(
+      msg,
+      Does.Contain("BadLauncher"),
+      "User declarer must also be named so the conflict is diagnosable."
+    );
   }
 
   // ── Reference-chain capabilities — only folded when used ────────────
@@ -199,7 +207,7 @@ public class PythonRequirementsAnalyzerTests
       """;
     var diagnostics = await RunWithReferences(
       source,
-      uvLock: UvLock(("pyarrow", "15.0.0"))  // no accelerate, no torch — only base
+      uvLock: UvLock(("pyarrow", "15.0.0")) // no accelerate, no torch — only base
     );
 
     Assert.That(
@@ -231,7 +239,7 @@ public class PythonRequirementsAnalyzerTests
       """;
     var diagnostics = await RunWithReferences(
       source,
-      uvLock: UvLock(("pyarrow", "15.0.0"))  // accelerate missing
+      uvLock: UvLock(("pyarrow", "15.0.0")) // accelerate missing
     );
 
     Assert.That(
@@ -280,8 +288,10 @@ public class PythonRequirementsAnalyzerTests
 
   // ── Helpers ──────────────────────────────────────────────────────────
 
-  private static Task<System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.Diagnostic>>
-    RunWithReferences(string source, AnalyzerTestHarness.InMemoryAdditionalText uvLock) =>
+  private static Task<System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.Diagnostic>> RunWithReferences(
+    string source,
+    AnalyzerTestHarness.InMemoryAdditionalText uvLock
+  ) =>
     AnalyzerTestHarness.RunAsync(
       new PythonRequirementsAnalyzer(),
       source,
@@ -289,8 +299,10 @@ public class PythonRequirementsAnalyzerTests
       extraReferences: typeof(IPythonCapability).Assembly
     );
 
-  private static AnalyzerTestHarness.InMemoryAdditionalText UvLock(string package, string version) =>
-    UvLock((package, version));
+  private static AnalyzerTestHarness.InMemoryAdditionalText UvLock(
+    string package,
+    string version
+  ) => UvLock((package, version));
 
   private static AnalyzerTestHarness.InMemoryAdditionalText UvLock(
     params (string Package, string Version)[] packages

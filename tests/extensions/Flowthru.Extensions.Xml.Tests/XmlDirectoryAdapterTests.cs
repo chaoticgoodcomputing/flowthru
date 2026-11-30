@@ -104,10 +104,7 @@ public class XmlDirectoryAdapterTests
     var dir = ((EffResult<DirectoryOf<XmlTestItem>>.Success)result).Value;
 
     Assert.That(dir.Count, Is.EqualTo(3));
-    var byBase = dir.ToDictionary(
-      kvp => SysIO.Path.GetFileName(kvp.Key),
-      kvp => kvp.Value.Name
-    );
+    var byBase = dir.ToDictionary(kvp => SysIO.Path.GetFileName(kvp.Key), kvp => kvp.Value.Name);
     Assert.That(byBase["a.xml"], Is.EqualTo("Alpha"));
     Assert.That(byBase["b.xml"], Is.EqualTo("Beta"));
     Assert.That(byBase["c.xml"], Is.EqualTo("Gamma"));
@@ -129,15 +126,18 @@ public class XmlDirectoryAdapterTests
   [Test]
   public async Task Save_WritesOneFilePerEntry()
   {
-    var dir = new DirectoryOf<XmlTestItem>(new Dictionary<string, XmlTestItem>
-    {
-      ["alpha.xml"] = new XmlTestItem { Name = "Alpha", Count = 1 },
-      ["beta.xml"] = new XmlTestItem { Name = "Beta", Count = 2 },
-    });
+    var dir = new DirectoryOf<XmlTestItem>(
+      new Dictionary<string, XmlTestItem>
+      {
+        ["alpha.xml"] = new XmlTestItem { Name = "Alpha", Count = 1 },
+        ["beta.xml"] = new XmlTestItem { Name = "Beta", Count = 2 },
+      }
+    );
 
     await Adapter(_tempDir).Save(dir).Run();
 
-    var files = SysIO.Directory.EnumerateFiles(_tempDir, "*.xml")
+    var files = SysIO
+      .Directory.EnumerateFiles(_tempDir, "*.xml")
       .Select(SysIO.Path.GetFileName)
       .OrderBy(n => n)
       .ToList();
@@ -149,14 +149,17 @@ public class XmlDirectoryAdapterTests
   {
     WriteXml("stale.xml", new XmlTestItem { Name = "Stale", Count = 99 });
 
-    var dir = new DirectoryOf<XmlTestItem>(new Dictionary<string, XmlTestItem>
-    {
-      ["fresh.xml"] = new XmlTestItem { Name = "Fresh", Count = 1 },
-    });
+    var dir = new DirectoryOf<XmlTestItem>(
+      new Dictionary<string, XmlTestItem>
+      {
+        ["fresh.xml"] = new XmlTestItem { Name = "Fresh", Count = 1 },
+      }
+    );
 
     await Adapter(_tempDir).Save(dir).Run();
 
-    var files = SysIO.Directory.EnumerateFiles(_tempDir, "*.xml")
+    var files = SysIO
+      .Directory.EnumerateFiles(_tempDir, "*.xml")
       .Select(SysIO.Path.GetFileName)
       .ToList();
     Assert.That(files, Is.EqualTo(new[] { "fresh.xml" }));
@@ -165,11 +168,13 @@ public class XmlDirectoryAdapterTests
   [Test]
   public async Task SaveLoad_RoundTrips()
   {
-    var input = new DirectoryOf<XmlTestItem>(new Dictionary<string, XmlTestItem>
-    {
-      ["a.xml"] = new XmlTestItem { Name = "Alpha", Count = 1 },
-      ["b.xml"] = new XmlTestItem { Name = "Beta", Count = 2 },
-    });
+    var input = new DirectoryOf<XmlTestItem>(
+      new Dictionary<string, XmlTestItem>
+      {
+        ["a.xml"] = new XmlTestItem { Name = "Alpha", Count = 1 },
+        ["b.xml"] = new XmlTestItem { Name = "Beta", Count = 2 },
+      }
+    );
 
     var adapter = Adapter(_tempDir);
     await adapter.Save(input).Run();
@@ -177,10 +182,7 @@ public class XmlDirectoryAdapterTests
     var loaded = ((EffResult<DirectoryOf<XmlTestItem>>.Success)loadResult).Value;
 
     Assert.That(loaded.Count, Is.EqualTo(2));
-    var byBase = loaded.ToDictionary(
-      kvp => SysIO.Path.GetFileName(kvp.Key),
-      kvp => kvp.Value.Name
-    );
+    var byBase = loaded.ToDictionary(kvp => SysIO.Path.GetFileName(kvp.Key), kvp => kvp.Value.Name);
     Assert.That(byBase["a.xml"], Is.EqualTo("Alpha"));
     Assert.That(byBase["b.xml"], Is.EqualTo("Beta"));
   }

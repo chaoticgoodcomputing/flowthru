@@ -52,8 +52,11 @@ public abstract class IStepNodeLaws<TIn, TOut>
   public void LabelLaw()
   {
     var step = CreateStep();
-    Assert.That(step.Label, Is.Not.Null.And.Not.Empty,
-      "Every step must declare a non-empty label — the dependency analyzer keys off it.");
+    Assert.That(
+      step.Label,
+      Is.Not.Null.And.Not.Empty,
+      "Every step must declare a non-empty label — the dependency analyzer keys off it."
+    );
   }
 
   /// <summary>The step's <see cref="IStepNode.Transform"/> is not null.</summary>
@@ -61,8 +64,11 @@ public abstract class IStepNodeLaws<TIn, TOut>
   public void TransformPresentLaw()
   {
     var step = CreateStep();
-    Assert.That(step.Transform, Is.Not.Null,
-      "Transform delegate must be non-null — the engine cannot dispatch a null arrow.");
+    Assert.That(
+      step.Transform,
+      Is.Not.Null,
+      "Transform delegate must be non-null — the engine cannot dispatch a null arrow."
+    );
   }
 
   /// <summary>The step exposes a non-null <see cref="IStepNode.Inputs"/> collection.</summary>
@@ -70,8 +76,11 @@ public abstract class IStepNodeLaws<TIn, TOut>
   public void InputsCollectionLaw()
   {
     var step = CreateStep();
-    Assert.That(step.Inputs, Is.Not.Null,
-      "Inputs must be a non-null collection — empty is allowed (source steps), null is not.");
+    Assert.That(
+      step.Inputs,
+      Is.Not.Null,
+      "Inputs must be a non-null collection — empty is allowed (source steps), null is not."
+    );
   }
 
   /// <summary>The step exposes a non-null <see cref="IStepNode.Outputs"/> collection.</summary>
@@ -79,8 +88,11 @@ public abstract class IStepNodeLaws<TIn, TOut>
   public void OutputsCollectionLaw()
   {
     var step = CreateStep();
-    Assert.That(step.Outputs, Is.Not.Null,
-      "Outputs must be a non-null collection — empty is allowed (sink steps), null is not.");
+    Assert.That(
+      step.Outputs,
+      Is.Not.Null,
+      "Outputs must be a non-null collection — empty is allowed (sink steps), null is not."
+    );
   }
 
   /// <summary>The step exposes a non-null <see cref="IStepNode.ServiceDependencies"/> collection.</summary>
@@ -88,8 +100,11 @@ public abstract class IStepNodeLaws<TIn, TOut>
   public void ServiceDependenciesCollectionLaw()
   {
     var step = CreateStep();
-    Assert.That(step.ServiceDependencies, Is.Not.Null,
-      "ServiceDependencies must be a non-null collection — extensions iterate it without a null check.");
+    Assert.That(
+      step.ServiceDependencies,
+      Is.Not.Null,
+      "ServiceDependencies must be a non-null collection — extensions iterate it without a null check."
+    );
   }
 
   // ── Behavioural laws ───────────────────────────────────────────────────
@@ -111,22 +126,34 @@ public abstract class IStepNodeLaws<TIn, TOut>
     var first = await step.Transform(SampleInput).Run();
     var second = await step.Transform(SampleInput).Run();
 
-    Assert.That(first, Is.InstanceOf<EffResult<TOut>.Success>(),
-      "First Transform call should succeed for the supplied SampleInput.");
-    Assert.That(second, Is.InstanceOf<EffResult<TOut>.Success>(),
-      "Second Transform call should succeed identically.");
+    Assert.That(
+      first,
+      Is.InstanceOf<EffResult<TOut>.Success>(),
+      "First Transform call should succeed for the supplied SampleInput."
+    );
+    Assert.That(
+      second,
+      Is.InstanceOf<EffResult<TOut>.Success>(),
+      "Second Transform call should succeed identically."
+    );
 
     var v1 = ((EffResult<TOut>.Success)first).Value;
     var v2 = ((EffResult<TOut>.Success)second).Value;
     if (Comparer is not null)
     {
-      Assert.That(Comparer.Equals(v1, v2), Is.True,
-        "Determinism: two calls with the same input should compare equal under the supplied comparer.");
+      Assert.That(
+        Comparer.Equals(v1, v2),
+        Is.True,
+        "Determinism: two calls with the same input should compare equal under the supplied comparer."
+      );
     }
     else
     {
-      Assert.That(v2, Is.EqualTo(v1),
-        "Determinism: two calls with the same input should compare equal.");
+      Assert.That(
+        v2,
+        Is.EqualTo(v1),
+        "Determinism: two calls with the same input should compare equal."
+      );
     }
   }
 }

@@ -24,7 +24,10 @@ public class ParquetItemFactoryExtensionsTests
   [SetUp]
   public void SetUp()
   {
-    _root = SysIO.Path.Combine(SysIO.Path.GetTempPath(), $"flowthru-parquet-ife-{Guid.NewGuid():N}");
+    _root = SysIO.Path.Combine(
+      SysIO.Path.GetTempPath(),
+      $"flowthru-parquet-ife-{Guid.NewGuid():N}"
+    );
     SysIO.Directory.CreateDirectory(_root);
   }
 
@@ -33,8 +36,13 @@ public class ParquetItemFactoryExtensionsTests
   {
     if (SysIO.Directory.Exists(_root))
     {
-      try { SysIO.Directory.Delete(_root, recursive: true); }
-      catch { /* best effort */ }
+      try
+      {
+        SysIO.Directory.Delete(_root, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -48,8 +56,18 @@ public class ParquetItemFactoryExtensionsTests
 
     var input = new[]
     {
-      new FlatRow { Id = 1, Name = "Alice", Value = 1.5 },
-      new FlatRow { Id = 2, Name = "Bob",   Value = 2.5 },
+      new FlatRow
+      {
+        Id = 1,
+        Name = "Alice",
+        Value = 1.5,
+      },
+      new FlatRow
+      {
+        Id = 2,
+        Name = "Bob",
+        Value = 2.5,
+      },
     };
 
     var saveResult = await item.Save(input).Run();
@@ -77,12 +95,18 @@ public class ParquetItemFactoryExtensionsTests
 
     // Write under the slim schema...
     var slim = ItemFactory.Enumerable.Parquet<MismatchSlim>("slim", path);
-    var saveResult = await slim.Save(new[]
-    {
-      new MismatchSlim { Id = 1, Name = "Alice" },
-    }).Run();
-    Assert.That(saveResult, Is.InstanceOf<EffResult<FlowUnit>.Success>(),
-      "Precondition: the slim file must write successfully.");
+    var saveResult = await slim.Save(
+        new[]
+        {
+          new MismatchSlim { Id = 1, Name = "Alice" },
+        }
+      )
+      .Run();
+    Assert.That(
+      saveResult,
+      Is.InstanceOf<EffResult<FlowUnit>.Success>(),
+      "Precondition: the slim file must write successfully."
+    );
 
     // ...then try to load it under a wider schema. The composed adapter
     // should surface this as the typed RuntimeError.SchemaMismatch
@@ -92,10 +116,12 @@ public class ParquetItemFactoryExtensionsTests
 
     Assert.That(loadResult, Is.InstanceOf<EffResult<IEnumerable<MismatchFat>>.Failure>());
     var failure = (EffResult<IEnumerable<MismatchFat>>.Failure)loadResult;
-    Assert.That(failure.Error, Is.InstanceOf<RuntimeError.SchemaMismatch>(),
+    Assert.That(
+      failure.Error,
+      Is.InstanceOf<RuntimeError.SchemaMismatch>(),
       "Missing-column detection must round-trip as the typed variant — "
-      + "ParquetFormatSerializer throws SchemaMismatchException; "
-      + "ComposedStorageAdapter's MapError lifts it past the FlowIO boundary."
+        + "ParquetFormatSerializer throws SchemaMismatchException; "
+        + "ComposedStorageAdapter's MapError lifts it past the FlowIO boundary."
     );
   }
 
@@ -109,10 +135,24 @@ public class ParquetItemFactoryExtensionsTests
     var input = new DirectoryOf<IEnumerable<FlatRow>>(
       new Dictionary<string, IEnumerable<FlatRow>>
       {
-        [SysIO.Path.Combine(_root, "a.parquet")] =
-          new[] { new FlatRow { Id = 1, Name = "Alice", Value = 1.5 } },
-        [SysIO.Path.Combine(_root, "b.parquet")] =
-          new[] { new FlatRow { Id = 2, Name = "Bob", Value = 2.5 } },
+        [SysIO.Path.Combine(_root, "a.parquet")] = new[]
+        {
+          new FlatRow
+          {
+            Id = 1,
+            Name = "Alice",
+            Value = 1.5,
+          },
+        },
+        [SysIO.Path.Combine(_root, "b.parquet")] = new[]
+        {
+          new FlatRow
+          {
+            Id = 2,
+            Name = "Bob",
+            Value = 2.5,
+          },
+        },
       }
     );
 
@@ -129,21 +169,43 @@ public class ParquetItemFactoryExtensionsTests
     var stale = SysIO.Path.Combine(_root, "stale.parquet");
     // Pre-seed a stale file via the single-file smart constructor.
     var pre = ItemFactory.Enumerable.Parquet<FlatRow>("pre", stale);
-    await pre.Save(new[] { new FlatRow { Id = 99, Name = "stale", Value = 9.9 } }).Run();
+    await pre.Save(
+        new[]
+        {
+          new FlatRow
+          {
+            Id = 99,
+            Name = "stale",
+            Value = 9.9,
+          },
+        }
+      )
+      .Run();
     Assert.That(SysIO.File.Exists(stale), Is.True);
 
     var item = ItemFactory.Directory.Parquet<FlatRow>("dir", _root);
     var fresh = new DirectoryOf<IEnumerable<FlatRow>>(
       new Dictionary<string, IEnumerable<FlatRow>>
       {
-        ["fresh.parquet"] = new[] { new FlatRow { Id = 1, Name = "Fresh", Value = 1.0 } },
+        ["fresh.parquet"] = new[]
+        {
+          new FlatRow
+          {
+            Id = 1,
+            Name = "Fresh",
+            Value = 1.0,
+          },
+        },
       }
     );
     await item.Save(fresh).Run();
 
-    Assert.That(SysIO.File.Exists(stale), Is.False,
+    Assert.That(
+      SysIO.File.Exists(stale),
+      Is.False,
       "DirectoryStorageAdapter.Save deletes existing matching files first; "
-      + "Parquet inherits this re-run-deterministic behavior.");
+        + "Parquet inherits this re-run-deterministic behavior."
+    );
     Assert.That(SysIO.File.Exists(SysIO.Path.Combine(_root, "fresh.parquet")), Is.True);
   }
 

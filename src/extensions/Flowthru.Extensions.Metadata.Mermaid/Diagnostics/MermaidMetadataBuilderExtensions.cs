@@ -30,7 +30,8 @@ public static class MermaidMetadataBuilderExtensions
     Action<MermaidMetadataProviderBuilder>? configure = null
   )
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
 
     var providerBuilder = new MermaidMetadataProviderBuilder();
     configure?.Invoke(providerBuilder);

@@ -25,7 +25,8 @@ public partial record TransferRecord
 /// </summary>
 public sealed class TransferDbContext : DbContext
 {
-  public TransferDbContext(DbContextOptions<TransferDbContext> options) : base(options) { }
+  public TransferDbContext(DbContextOptions<TransferDbContext> options)
+    : base(options) { }
 
   public DbSet<TransferRecord> Records => Set<TransferRecord>();
 
@@ -46,7 +47,8 @@ public sealed class TransferDbContext : DbContext
 /// </summary>
 public sealed class SchemaQualifiedDbContext : DbContext
 {
-  public SchemaQualifiedDbContext(DbContextOptions<SchemaQualifiedDbContext> options) : base(options) { }
+  public SchemaQualifiedDbContext(DbContextOptions<SchemaQualifiedDbContext> options)
+    : base(options) { }
 
   public DbSet<TransferRecord> Records => Set<TransferRecord>();
 
@@ -84,7 +86,8 @@ public partial record WideTransferRecord
 /// </summary>
 public sealed class WideTransferDbContext : DbContext
 {
-  public WideTransferDbContext(DbContextOptions<WideTransferDbContext> options) : base(options) { }
+  public WideTransferDbContext(DbContextOptions<WideTransferDbContext> options)
+    : base(options) { }
 
   public DbSet<WideTransferRecord> Records => Set<WideTransferRecord>();
 
@@ -105,7 +108,8 @@ public sealed class WideTransferDbContext : DbContext
 /// </summary>
 public sealed class SqliteTransferDbContext : DbContext
 {
-  public SqliteTransferDbContext(DbContextOptions<SqliteTransferDbContext> options) : base(options) { }
+  public SqliteTransferDbContext(DbContextOptions<SqliteTransferDbContext> options)
+    : base(options) { }
 
   public DbSet<TransferRecord> Records => Set<TransferRecord>();
 

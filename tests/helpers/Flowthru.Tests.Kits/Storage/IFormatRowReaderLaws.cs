@@ -49,8 +49,7 @@ public abstract class IFormatRowReaderLaws<TRow>
   protected abstract IEnumerable<TRow> ExpectedRows { get; }
 
   /// <summary>Equality predicate for two rows. Defaults to <see cref="EqualityComparer{TRow}.Default"/>.</summary>
-  protected virtual bool RowsEqual(TRow a, TRow b) =>
-    EqualityComparer<TRow>.Default.Equals(a, b);
+  protected virtual bool RowsEqual(TRow a, TRow b) => EqualityComparer<TRow>.Default.Equals(a, b);
 
   // ── Read-only structural law ──────────────────────────────────────────
 
@@ -66,11 +65,15 @@ public abstract class IFormatRowReaderLaws<TRow>
   public void IsStructurallyReadOnlyLaw()
   {
     var reader = CreateReader();
-    Assert.That(reader, Is.Not.InstanceOf<IFormatRowWriter<TRow>>(),
+    Assert.That(
+      reader,
+      Is.Not.InstanceOf<IFormatRowWriter<TRow>>(),
       "Read-only format must not implement IFormatRowWriter<TRow>; "
-      + "use IFormatSerializerLaws<TRow> for full-duplex formats."
+        + "use IFormatSerializerLaws<TRow> for full-duplex formats."
     );
-    Assert.That(reader.Traits.CanWrite, Is.False,
+    Assert.That(
+      reader.Traits.CanWrite,
+      Is.False,
       "Read-only format must report Traits.CanWrite = false."
     );
   }
@@ -89,9 +92,11 @@ public abstract class IFormatRowReaderLaws<TRow>
   {
     var reader = CreateReader();
     var declaresStreamReader = reader is IFormatStreamReader<TRow>;
-    Assert.That(reader.Traits.CanStream, Is.EqualTo(declaresStreamReader),
+    Assert.That(
+      reader.Traits.CanStream,
+      Is.EqualTo(declaresStreamReader),
       $"Traits.CanStream ({reader.Traits.CanStream}) must agree with "
-      + $"IFormatStreamReader<{typeof(TRow).Name}> implementation ({declaresStreamReader})."
+        + $"IFormatStreamReader<{typeof(TRow).Name}> implementation ({declaresStreamReader})."
     );
   }
 
@@ -116,12 +121,18 @@ public abstract class IFormatRowReaderLaws<TRow>
       output.Add(row);
     }
 
-    Assert.That(output, Has.Count.EqualTo(expected.Count),
-      "Deserialized row count should equal the fixture's encoded row count.");
+    Assert.That(
+      output,
+      Has.Count.EqualTo(expected.Count),
+      "Deserialized row count should equal the fixture's encoded row count."
+    );
     for (int i = 0; i < expected.Count; i++)
     {
-      Assert.That(RowsEqual(output[i], expected[i]), Is.True,
-        $"Row {i} differs from fixture. Expected {expected[i]}, got {output[i]}.");
+      Assert.That(
+        RowsEqual(output[i], expected[i]),
+        Is.True,
+        $"Row {i} differs from fixture. Expected {expected[i]}, got {output[i]}."
+      );
     }
   }
 
@@ -144,7 +155,11 @@ public abstract class IFormatRowReaderLaws<TRow>
 
     using var fixture = CreateFixtureStream();
     using var forwardOnly = new NonSeekableStream(fixture);
-    Assert.That(forwardOnly.CanSeek, Is.False, "Precondition: the input stream must be non-seekable.");
+    Assert.That(
+      forwardOnly.CanSeek,
+      Is.False,
+      "Precondition: the input stream must be non-seekable."
+    );
 
     var output = new List<TRow>();
     await foreach (var row in reader.DeserializeRows(forwardOnly))
@@ -152,12 +167,18 @@ public abstract class IFormatRowReaderLaws<TRow>
       output.Add(row);
     }
 
-    Assert.That(output, Has.Count.EqualTo(expected.Count),
-      "Deserializing a non-seekable fixture must yield the same row count as a seekable one.");
+    Assert.That(
+      output,
+      Has.Count.EqualTo(expected.Count),
+      "Deserializing a non-seekable fixture must yield the same row count as a seekable one."
+    );
     for (int i = 0; i < expected.Count; i++)
     {
-      Assert.That(RowsEqual(output[i], expected[i]), Is.True,
-        $"Row {i} differs after a non-seekable read. Expected {expected[i]}, got {output[i]}.");
+      Assert.That(
+        RowsEqual(output[i], expected[i]),
+        Is.True,
+        $"Row {i} differs after a non-seekable read. Expected {expected[i]}, got {output[i]}."
+      );
     }
   }
 }

@@ -54,10 +54,7 @@ public static class Inspect
     new()
     {
       Internal = Validated<PreFlightError, FlowUnit>.Fail(
-        new PreFlightError.InspectionFailed(
-          ItemId: source ?? "service",
-          Detail: message
-        )
+        new PreFlightError.InspectionFailed(ItemId: source ?? "service", Detail: message)
       ),
     };
 
@@ -67,9 +64,6 @@ public static class Inspect
   /// returns <see cref="Fail(string, string?)"/> with
   /// <paramref name="message"/>.
   /// </summary>
-  public static InspectionResult FailIf(
-    bool condition,
-    string message,
-    string? source = null
-  ) => condition ? Fail(message, source) : Pass();
+  public static InspectionResult FailIf(bool condition, string message, string? source = null) =>
+    condition ? Fail(message, source) : Pass();
 }

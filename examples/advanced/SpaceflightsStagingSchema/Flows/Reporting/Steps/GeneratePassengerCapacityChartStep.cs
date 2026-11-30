@@ -27,8 +27,7 @@ public static class GeneratePassengerCapacityChartStep
         rows.Count
       );
 
-      var aggregated = rows
-        .GroupBy(s => s.ShuttleType)
+      var aggregated = rows.GroupBy(s => s.ShuttleType)
         .Select(g => new
         {
           ShuttleType = g.Key,

@@ -43,6 +43,5 @@ public class MemoryStorageAdapterLaws : IStorageAdapterLaws<int>
   // skipped. We override the error-type to whatever Memory actually
   // produces if it ever did fail (it doesn't; a fresh adapter inspects
   // valid).
-  protected override ValidationErrorType MissingSourceErrorType =>
-    ValidationErrorType.NotFound;
+  protected override ValidationErrorType MissingSourceErrorType => ValidationErrorType.NotFound;
 }

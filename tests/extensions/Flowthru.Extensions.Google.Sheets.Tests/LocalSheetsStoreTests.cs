@@ -37,7 +37,10 @@ public sealed class LocalSheetsStoreTests
 
     // A ResolvedTable that names a table not actually in the store: the read must
     // surface the missing-table failure rather than silently returning rows.
-    var ghost = created with { Name = "Absent" };
+    var ghost = created with
+    {
+      Name = "Absent",
+    };
     Assert.Throws<InvalidOperationException>(() => store.ReadRows(SpreadsheetId, ghost));
   }
 

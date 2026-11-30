@@ -30,10 +30,8 @@ public class MultiCatalogRegistrationTests
 
   public sealed class UpstreamCatalog : CatalogAbstract
   {
-    public IItem<int> UpstreamInput =>
-      Declare(Item.Of<int>("up.input").Bind(b => b.Memory()));
-    public IItem<int> UpstreamOutput =>
-      Declare(Item.Of<int>("up.output").Bind(b => b.Memory()));
+    public IItem<int> UpstreamInput => Declare(Item.Of<int>("up.input").Bind(b => b.Memory()));
+    public IItem<int> UpstreamOutput => Declare(Item.Of<int>("up.output").Bind(b => b.Memory()));
   }
 
   public sealed class DownstreamCatalog : CatalogAbstract
@@ -44,8 +42,7 @@ public class MultiCatalogRegistrationTests
 
   public sealed class ThirdCatalog : CatalogAbstract
   {
-    public IItem<int> FinalOutput =>
-      Declare(Item.Of<int>("third.final").Bind(b => b.Memory()));
+    public IItem<int> FinalOutput => Declare(Item.Of<int>("third.final").Bind(b => b.Memory()));
   }
 
   // ── Iterative catalog registration (RegisterCatalogs analogue) ───────
@@ -78,9 +75,15 @@ public class MultiCatalogRegistrationTests
         // pattern-matches each instance to its typed factory call.
         switch (catalog)
         {
-          case UpstreamCatalog up: b.RegisterCatalog(_ => up); break;
-          case DownstreamCatalog down: b.RegisterCatalog(_ => down); break;
-          case ThirdCatalog t: b.RegisterCatalog(_ => t); break;
+          case UpstreamCatalog up:
+            b.RegisterCatalog(_ => up);
+            break;
+          case DownstreamCatalog down:
+            b.RegisterCatalog(_ => down);
+            break;
+          case ThirdCatalog t:
+            b.RegisterCatalog(_ => t);
+            break;
         }
       }
       b.RegisterFlow("noop", () => FlowBuilder.CreateFlow("noop", _ => { }));
@@ -116,9 +119,12 @@ public class MultiCatalogRegistrationTests
     using var sp = services.BuildServiceProvider();
     var resolved = sp.GetRequiredService<ConfigurableCatalog>();
 
-    Assert.That(resolved.Multiplier, Is.EqualTo(11),
+    Assert.That(
+      resolved.Multiplier,
+      Is.EqualTo(11),
       "Factory-registered catalog must receive the host's IServiceProvider "
-      + "and resolve dependencies through it.");
+        + "and resolve dependencies through it."
+    );
   }
 
   [Test]
@@ -141,10 +147,16 @@ public class MultiCatalogRegistrationTests
 
     using var sp = services.BuildServiceProvider();
 
-    Assert.That(sp.GetRequiredService<UpstreamCatalog>(), Is.SameAs(direct),
-      "Direct-factory registration must produce the captured instance.");
-    Assert.That(sp.GetRequiredService<ConfigurableCatalog>().Multiplier, Is.EqualTo(3),
-      "SP-resolving factory must be invoked with the host's provider.");
+    Assert.That(
+      sp.GetRequiredService<UpstreamCatalog>(),
+      Is.SameAs(direct),
+      "Direct-factory registration must produce the captured instance."
+    );
+    Assert.That(
+      sp.GetRequiredService<ConfigurableCatalog>().Multiplier,
+      Is.EqualTo(3),
+      "SP-resolving factory must be invoked with the host's provider."
+    );
   }
 
   // Test helpers for the factory-overload + mixed-registration tests.
@@ -158,6 +170,7 @@ public class MultiCatalogRegistrationTests
   public sealed class ConfigurableCatalog : CatalogAbstract
   {
     public int Multiplier { get; }
+
     public ConfigurableCatalog(ICatalogConfig config)
     {
       Multiplier = config.Multiplier;
@@ -184,16 +197,22 @@ public class MultiCatalogRegistrationTests
       b.RegisterCatalog(_ => upstream);
       b.RegisterCatalog(_ => downstream);
 
-      b.RegisterFlow<UpstreamCatalog>("Upstream", up =>
-        FlowBuilder.CreateFlow("Upstream", p =>
-          p.AddStep<int, int>("Process", x => x + 1, up.UpstreamInput, up.UpstreamOutput)
-        )
+      b.RegisterFlow<UpstreamCatalog>(
+        "Upstream",
+        up =>
+          FlowBuilder.CreateFlow(
+            "Upstream",
+            p => p.AddStep<int, int>("Process", x => x + 1, up.UpstreamInput, up.UpstreamOutput)
+          )
       );
 
-      b.RegisterFlow<UpstreamCatalog, DownstreamCatalog>("Bridge", (up, down) =>
-        FlowBuilder.CreateFlow("Bridge", p =>
-          p.AddStep<int, int>("Bridge", x => x * 2, up.UpstreamOutput, down.DownstreamOutput)
-        )
+      b.RegisterFlow<UpstreamCatalog, DownstreamCatalog>(
+        "Bridge",
+        (up, down) =>
+          FlowBuilder.CreateFlow(
+            "Bridge",
+            p => p.AddStep<int, int>("Bridge", x => x * 2, up.UpstreamOutput, down.DownstreamOutput)
+          )
       );
     });
 
@@ -203,14 +222,22 @@ public class MultiCatalogRegistrationTests
     // Run the entire merged DAG — both flows must execute and the
     // cross-flow edge must carry data end-to-end.
     var result = await service.RunAsync();
-    Assert.That(result.IsSuccess, Is.True,
-      "Merged DAG across two catalogs must execute cleanly when the producing flow runs first.");
-    Assert.That(result.StepResults.Select(r => r.StepLabel),
-      Is.EquivalentTo(new[] { "Process", "Bridge" }));
+    Assert.That(
+      result.IsSuccess,
+      Is.True,
+      "Merged DAG across two catalogs must execute cleanly when the producing flow runs first."
+    );
+    Assert.That(
+      result.StepResults.Select(r => r.StepLabel),
+      Is.EquivalentTo(new[] { "Process", "Bridge" })
+    );
 
     var final = await downstream.DownstreamOutput.Load().Run();
-    Assert.That(((EffResult<int>.Success)final).Value, Is.EqualTo(16),
-      "End-to-end: (7 + 1) * 2 = 16 — proves the cross-catalog edge carried data through the merged DAG.");
+    Assert.That(
+      ((EffResult<int>.Success)final).Value,
+      Is.EqualTo(16),
+      "End-to-end: (7 + 1) * 2 = 16 — proves the cross-catalog edge carried data through the merged DAG."
+    );
   }
 
   // ── 3-catalog DAG cross-edge resolution ───────────────────────────────
@@ -233,16 +260,22 @@ public class MultiCatalogRegistrationTests
       b.RegisterCatalog(_ => downstream);
       b.RegisterCatalog(_ => third);
 
-      b.RegisterFlow<UpstreamCatalog>("Upstream", up =>
-        FlowBuilder.CreateFlow("Upstream", p =>
-          p.AddStep<int, int>("Process", x => x + 1, up.UpstreamInput, up.UpstreamOutput)
-        )
+      b.RegisterFlow<UpstreamCatalog>(
+        "Upstream",
+        up =>
+          FlowBuilder.CreateFlow(
+            "Upstream",
+            p => p.AddStep<int, int>("Process", x => x + 1, up.UpstreamInput, up.UpstreamOutput)
+          )
       );
 
-      b.RegisterFlow<UpstreamCatalog, DownstreamCatalog>("Bridge", (up, down) =>
-        FlowBuilder.CreateFlow("Bridge", p =>
-          p.AddStep<int, int>("Bridge", x => x * 2, up.UpstreamOutput, down.DownstreamOutput)
-        )
+      b.RegisterFlow<UpstreamCatalog, DownstreamCatalog>(
+        "Bridge",
+        (up, down) =>
+          FlowBuilder.CreateFlow(
+            "Bridge",
+            p => p.AddStep<int, int>("Bridge", x => x * 2, up.UpstreamOutput, down.DownstreamOutput)
+          )
       );
 
       // Three-catalog flow: takes Upstream + Downstream + Third, but
@@ -251,8 +284,9 @@ public class MultiCatalogRegistrationTests
       b.RegisterFlow<UpstreamCatalog, DownstreamCatalog, ThirdCatalog>(
         "Merge",
         (_, down, t) =>
-          FlowBuilder.CreateFlow("Merge", p =>
-            p.AddStep<int, int>("Merge", x => x + 10, down.DownstreamOutput, t.FinalOutput)
+          FlowBuilder.CreateFlow(
+            "Merge",
+            p => p.AddStep<int, int>("Merge", x => x + 10, down.DownstreamOutput, t.FinalOutput)
           )
       );
     });
@@ -262,12 +296,18 @@ public class MultiCatalogRegistrationTests
 
     var result = await service.RunAsync();
     Assert.That(result.IsSuccess, Is.True);
-    Assert.That(result.StepResults, Has.Count.EqualTo(3),
-      "All three flows must execute when the merged DAG runs.");
+    Assert.That(
+      result.StepResults,
+      Has.Count.EqualTo(3),
+      "All three flows must execute when the merged DAG runs."
+    );
 
     var finalEff = await third.FinalOutput.Load().Run();
-    Assert.That(((EffResult<int>.Success)finalEff).Value, Is.EqualTo(18),
-      "End-to-end: ((3 + 1) * 2) + 10 = 18 — proves the full 3-catalog dependency chain resolved correctly.");
+    Assert.That(
+      ((EffResult<int>.Success)finalEff).Value,
+      Is.EqualTo(18),
+      "End-to-end: ((3 + 1) * 2) + 10 = 18 — proves the full 3-catalog dependency chain resolved correctly."
+    );
   }
 
   // ── Shared-entry object identity ──────────────────────────────────────
@@ -292,21 +332,29 @@ public class MultiCatalogRegistrationTests
       b.RegisterCatalog(_ => upstream);
       b.RegisterCatalog(_ => downstream);
 
-      b.RegisterFlow<UpstreamCatalog>("Upstream", up =>
-      {
-        upstreamBuilt = FlowBuilder.CreateFlow("Upstream", p =>
-          p.AddStep<int, int>("Process", x => x, up.UpstreamInput, up.UpstreamOutput)
-        );
-        return upstreamBuilt;
-      });
+      b.RegisterFlow<UpstreamCatalog>(
+        "Upstream",
+        up =>
+        {
+          upstreamBuilt = FlowBuilder.CreateFlow(
+            "Upstream",
+            p => p.AddStep<int, int>("Process", x => x, up.UpstreamInput, up.UpstreamOutput)
+          );
+          return upstreamBuilt;
+        }
+      );
 
-      b.RegisterFlow<UpstreamCatalog, DownstreamCatalog>("Bridge", (up, down) =>
-      {
-        bridgeBuilt = FlowBuilder.CreateFlow("Bridge", p =>
-          p.AddStep<int, int>("Bridge", x => x, up.UpstreamOutput, down.DownstreamOutput)
-        );
-        return bridgeBuilt;
-      });
+      b.RegisterFlow<UpstreamCatalog, DownstreamCatalog>(
+        "Bridge",
+        (up, down) =>
+        {
+          bridgeBuilt = FlowBuilder.CreateFlow(
+            "Bridge",
+            p => p.AddStep<int, int>("Bridge", x => x, up.UpstreamOutput, down.DownstreamOutput)
+          );
+          return bridgeBuilt;
+        }
+      );
     });
 
     using var sp = services.BuildServiceProvider();
@@ -319,9 +367,11 @@ public class MultiCatalogRegistrationTests
     var producerOutput = upstreamBuilt!.Steps.Single(s => s.Label == "Process").Outputs[0];
     var consumerInput = bridgeBuilt!.Steps.Single(s => s.Label == "Bridge").Inputs[0];
 
-    Assert.That(producerOutput, Is.SameAs(consumerInput),
+    Assert.That(
+      producerOutput,
+      Is.SameAs(consumerInput),
       "The shared catalog item must be the SAME object instance across flow factories — "
-      + "DependencyAnalyzer relies on reference equality to resolve cross-flow edges."
+        + "DependencyAnalyzer relies on reference equality to resolve cross-flow edges."
     );
   }
 
@@ -338,11 +388,13 @@ public class MultiCatalogRegistrationTests
       b.RegisterCatalog(_ => new UpstreamCatalog());
       b.RegisterCatalog(_ => new DownstreamCatalog());
 
-      registration = b
-        .RegisterFlow<UpstreamCatalog, DownstreamCatalog>("Bridge", (up, down) =>
-          FlowBuilder.CreateFlow("Bridge", p =>
-            p.AddStep<int, int>("B", x => x, up.UpstreamOutput, down.DownstreamOutput)
-          )
+      registration = b.RegisterFlow<UpstreamCatalog, DownstreamCatalog>(
+          "Bridge",
+          (up, down) =>
+            FlowBuilder.CreateFlow(
+              "Bridge",
+              p => p.AddStep<int, int>("B", x => x, up.UpstreamOutput, down.DownstreamOutput)
+            )
         )
         .WithDescription("Bridges upstream → downstream domain");
     });
@@ -353,8 +405,10 @@ public class MultiCatalogRegistrationTests
     Assert.That(registration, Is.Not.Null);
     Assert.That(registration!.Label, Is.EqualTo("Bridge"));
     // WithDescription returns the same registration object — fluent chain.
-    Assert.That(((FlowthruServiceBuilder.FlowRegistration)registration).Description,
-      Is.EqualTo("Bridges upstream → downstream domain"));
+    Assert.That(
+      ((FlowthruServiceBuilder.FlowRegistration)registration).Description,
+      Is.EqualTo("Bridges upstream → downstream domain")
+    );
   }
 
   // ── RegisterCatalogs bulk-register extension ──────────────────────────
@@ -372,8 +426,11 @@ public class MultiCatalogRegistrationTests
     });
 
     using var sp = services.BuildServiceProvider();
-    Assert.That(sp.GetService<UpstreamCatalog>(), Is.Not.Null,
-      "Each Action<IFlowthruBuilder> passed to RegisterCatalogs must run with the builder.");
+    Assert.That(
+      sp.GetService<UpstreamCatalog>(),
+      Is.Not.Null,
+      "Each Action<IFlowthruBuilder> passed to RegisterCatalogs must run with the builder."
+    );
     Assert.That(sp.GetService<DownstreamCatalog>(), Is.Not.Null);
   }
 
@@ -403,13 +460,17 @@ public class MultiCatalogRegistrationTests
     // Zero registrations is a valid no-op — the call returns the builder
     // so the caller's fluent chain isn't broken.
     var services = new ServiceCollection();
-    Assert.DoesNotThrow(() =>
-      services.AddFlowthru(b =>
-      {
-        var returned = b.RegisterCatalogs();
-        Assert.That(returned, Is.SameAs(b),
-          "Empty RegisterCatalogs must return the same builder for fluent chaining.");
-      })
+    Assert.DoesNotThrow(
+      () =>
+        services.AddFlowthru(b =>
+        {
+          var returned = b.RegisterCatalogs();
+          Assert.That(
+            returned,
+            Is.SameAs(b),
+            "Empty RegisterCatalogs must return the same builder for fluent chaining."
+          );
+        })
     );
   }
 
@@ -419,11 +480,8 @@ public class MultiCatalogRegistrationTests
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
     {
-      b
-        .RegisterCatalog(_ => new UpstreamCatalog())
-        .RegisterCatalogs(
-          bb => bb.RegisterCatalog(_ => new DownstreamCatalog())
-        );
+      b.RegisterCatalog(_ => new UpstreamCatalog())
+        .RegisterCatalogs(bb => bb.RegisterCatalog(_ => new DownstreamCatalog()));
     });
 
     using var sp = services.BuildServiceProvider();
@@ -446,10 +504,10 @@ public class MultiCatalogRegistrationTests
   {
     var services = new ServiceCollection();
     Assert.That(
-      () => services.AddFlowthru(b => b.RegisterCatalogs(
-        bb => bb.RegisterCatalog(_ => new UpstreamCatalog()),
-        null!
-      )),
+      () =>
+        services.AddFlowthru(b =>
+          b.RegisterCatalogs(bb => bb.RegisterCatalog(_ => new UpstreamCatalog()), null!)
+        ),
       Throws.TypeOf<ArgumentNullException>(),
       "Null entries must throw — silent skip would hide a typo'd bundle entry."
     );

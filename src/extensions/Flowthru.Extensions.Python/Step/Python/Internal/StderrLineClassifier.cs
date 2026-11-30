@@ -66,9 +66,7 @@ internal static class StderrLineClassifier
           var msg = obj["msg"]?.GetValue<string>() ?? string.Empty;
           var exc = obj["exc"]?.GetValue<string>();
 
-          var rendered = string.IsNullOrEmpty(loggerName)
-            ? msg
-            : $"[{loggerName}] {msg}";
+          var rendered = string.IsNullOrEmpty(loggerName) ? msg : $"[{loggerName}] {msg}";
           if (!string.IsNullOrEmpty(exc))
           {
             rendered = rendered + "\n" + exc;
@@ -103,13 +101,14 @@ internal static class StderrLineClassifier
   /// stderr bridge is best-effort observation, not a contract that
   /// can refuse work.
   /// </summary>
-  internal static LogLevel MapLevel(string? pythonLevelName) => pythonLevelName switch
-  {
-    "DEBUG" => LogLevel.Debug,
-    "INFO" => LogLevel.Information,
-    "WARNING" => LogLevel.Warning,
-    "ERROR" => LogLevel.Error,
-    "CRITICAL" => LogLevel.Critical,
-    _ => LogLevel.Information,
-  };
+  internal static LogLevel MapLevel(string? pythonLevelName) =>
+    pythonLevelName switch
+    {
+      "DEBUG" => LogLevel.Debug,
+      "INFO" => LogLevel.Information,
+      "WARNING" => LogLevel.Warning,
+      "ERROR" => LogLevel.Error,
+      "CRITICAL" => LogLevel.Critical,
+      _ => LogLevel.Information,
+    };
 }

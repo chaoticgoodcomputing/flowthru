@@ -45,8 +45,10 @@ public sealed class BuiltFlow
     new ParallelFlowScheduler().ExecuteAsync(this, ExecutionOptions.Default, cancellationToken);
 
   /// <summary>Run the entire flow under <paramref name="options"/> via the default scheduler.</summary>
-  public Task<FlowResult> RunAsync(ExecutionOptions options, CancellationToken cancellationToken = default) =>
-    new ParallelFlowScheduler().ExecuteAsync(this, options, cancellationToken);
+  public Task<FlowResult> RunAsync(
+    ExecutionOptions options,
+    CancellationToken cancellationToken = default
+  ) => new ParallelFlowScheduler().ExecuteAsync(this, options, cancellationToken);
 
   /// <summary>
   /// Run only the subgraph that produces the items named in
@@ -89,7 +91,8 @@ public sealed class BuiltFlow
     CancellationToken cancellationToken = default
   )
   {
-    if (strategy is null) throw new ArgumentNullException(nameof(strategy));
+    if (strategy is null)
+      throw new ArgumentNullException(nameof(strategy));
     var sliced = new BuiltFlow(
       Label,
       strategy.Apply(_orderedSteps, _producerByItemLabel),

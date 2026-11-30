@@ -15,14 +15,17 @@ public static class SalesFlow
 {
   public static BuiltFlow Create(Catalog catalog)
   {
-    return FlowBuilder.CreateFlow("Sales", pipeline =>
-    {
-      pipeline.AddStep<IEnumerable<RawSaleSchema>, IEnumerable<DailyTotalSchema>>(
-        label: "SummarizeSales",
-        transform: SummarizeSalesStep.Create(),
-        inputs: catalog.RawSales,
-        outputs: catalog.DailyTotals
-      );
-    });
+    return FlowBuilder.CreateFlow(
+      "Sales",
+      pipeline =>
+      {
+        pipeline.AddStep<IEnumerable<RawSaleSchema>, IEnumerable<DailyTotalSchema>>(
+          label: "SummarizeSales",
+          transform: SummarizeSalesStep.Create(),
+          inputs: catalog.RawSales,
+          outputs: catalog.DailyTotals
+        );
+      }
+    );
   }
 }

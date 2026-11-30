@@ -222,6 +222,44 @@ public class FusedSaveTests
   }
 
   [Test]
+  public async Task ClientComputedValueTypeProperty_FallsBackToTheMaterialisedSave()
+  {
+    // The value-type branch of the client-evaluation probe: EF Core selects
+    // s."Id" raw and runs Twice on the client, so a fused INSERT would write
+    // the raw id where the doubled one belongs.
+    var factory = await CreateDatabaseAsync();
+    await using (var seed = factory.CreateDbContext())
+    {
+      seed.Set<FusedSource>()
+        .Add(
+          new FusedSource
+          {
+            Id = 1,
+            Name = "name-1",
+            Label = "label-1",
+          }
+        );
+      await seed.SaveChangesAsync();
+    }
+    var projected = (await LoadAsync<FusedSource>(factory)).Project(ctx =>
+      ctx.Set<FusedSource>()
+        .Select(s => new FusedTarget
+        {
+          Id = Twice(s.Id),
+          Zeta = s.Label,
+          Alpha = s.Name,
+        })
+    );
+
+    var materialised = await SaveAsync(factory, projected);
+
+    Assert.That(materialised, Is.True);
+    await using var check = factory.CreateDbContext();
+    var row = await check.Set<FusedTarget>().AsNoTracking().SingleAsync();
+    Assert.That(row.Id, Is.EqualTo(2));
+  }
+
+  [Test]
   public async Task InsideTheCallersOpenTransaction_TakesTheFusedPathInThatTransaction()
   {
     var factory = await CreateDatabaseAsync();
@@ -363,6 +401,8 @@ public class FusedSaveTests
   }
 
   private static string Shout(string value) => value.ToUpperInvariant();
+
+  private static int Twice(int value) => value * 2;
 
   [Test]
   public async Task RawSqlThatReadsTheDestination_FallsBackToTheMaterialisedSave()

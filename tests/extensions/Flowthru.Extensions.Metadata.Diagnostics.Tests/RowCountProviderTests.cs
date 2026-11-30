@@ -21,10 +21,13 @@ public class RowCountProviderTests
     // Singleton.Memory uses MemoryStorageAdapter which doesn't
     // implement IHasEfficientCount.
     var output = ItemFactory.Singleton.Memory<int>("opaque");
-    var flow = FlowBuilder.CreateFlow("flow", b =>
-    {
-      b.AddStep<int>("seed", () => 1, output);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "flow",
+      b =>
+      {
+        b.AddStep<int>("seed", () => 1, output);
+      }
+    );
 
     await provider.Emit(Build(flow, "seed")).Run();
 
@@ -48,20 +51,34 @@ public class RowCountProviderTests
       var provider = new RowCountProvider(new RowCountOptions(), logger);
 
       var item = ItemFactory.Directory.JsonDocuments<RowCountSchema>("dir-item", dir);
-      var flow = FlowBuilder.CreateFlow("flow", b =>
-      {
-        b.AddStep<DirectoryOf<RowCountSchema>>(
-          "seed", () => DirectoryOf<RowCountSchema>.Empty, item);
-      });
+      var flow = FlowBuilder.CreateFlow(
+        "flow",
+        b =>
+        {
+          b.AddStep<DirectoryOf<RowCountSchema>>(
+            "seed",
+            () => DirectoryOf<RowCountSchema>.Empty,
+            item
+          );
+        }
+      );
 
       await provider.Emit(Build(flow, "seed")).Run();
 
-      Assert.That(logger.Messages, Has.Some.Matches<string>(
-        m => m.Contains("dir-item") && m.Contains("3")));
+      Assert.That(
+        logger.Messages,
+        Has.Some.Matches<string>(m => m.Contains("dir-item") && m.Contains("3"))
+      );
     }
     finally
     {
-      try { Directory.Delete(dir, recursive: true); } catch { /* best effort */ }
+      try
+      {
+        Directory.Delete(dir, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -69,14 +86,16 @@ public class RowCountProviderTests
   public async Task Emit_Disabled_NoOutput()
   {
     var logger = new RecordingLogger();
-    var provider = new RowCountProvider(
-      new RowCountOptions { Enabled = false }, logger);
+    var provider = new RowCountProvider(new RowCountOptions { Enabled = false }, logger);
 
     var output = ItemFactory.Singleton.Memory<int>("x");
-    var flow = FlowBuilder.CreateFlow("flow", b =>
-    {
-      b.AddStep<int>("seed", () => 1, output);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "flow",
+      b =>
+      {
+        b.AddStep<int>("seed", () => 1, output);
+      }
+    );
     await provider.Emit(Build(flow, "seed")).Run();
     Assert.That(logger.Entries, Is.Empty);
   }
@@ -90,11 +109,14 @@ public class RowCountProviderTests
     var inactiveOut = ItemFactory.Singleton.Memory<int>("inactive-out");
     var activeOut = ItemFactory.Singleton.Memory<int>("active-out");
 
-    var flow = FlowBuilder.CreateFlow("merged", b =>
-    {
-      b.AddStep<int>("inactive-step", () => 0, inactiveOut);
-      b.AddStep<int>("active-step", () => 1, activeOut);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "merged",
+      b =>
+      {
+        b.AddStep<int>("inactive-step", () => 0, inactiveOut);
+        b.AddStep<int>("active-step", () => 1, activeOut);
+      }
+    );
     var ctx = new FlowRunMetadataContext
     {
       Static = new FlowMetadataContext
@@ -104,10 +126,10 @@ public class RowCountProviderTests
         ActiveStepLabels = new HashSet<string>(new[] { "active-step" }, StringComparer.Ordinal),
         RequestedFlowLabel = null,
       },
-      Result = new FlowResult(new[]
-      {
-        (StepResult)new StepResult.Succeeded("active-step", TimeSpan.FromMilliseconds(1)),
-      }, TimeSpan.FromMilliseconds(1)),
+      Result = new FlowResult(
+        new[] { (StepResult)new StepResult.Succeeded("active-step", TimeSpan.FromMilliseconds(1)) },
+        TimeSpan.FromMilliseconds(1)
+      ),
     };
 
     await provider.Emit(ctx).Run();
@@ -115,6 +137,55 @@ public class RowCountProviderTests
     Assert.That(logger.Messages, Has.Some.Contains("active-out"));
     Assert.That(logger.Messages, Has.None.Contains("inactive-out"));
   }
+
+  [Test]
+  public async Task Emit_AfterAFailedPreFlight_SaysNotRun_InsteadOfCounting()
+  {
+    var logger = new RecordingLogger();
+    var provider = new RowCountProvider(new RowCountOptions { IncludeInputs = true }, logger);
+
+    var output = ItemFactory.Singleton.Memory<int>("never-written");
+    var flow = FlowBuilder.CreateFlow(
+      "flow",
+      b =>
+      {
+        b.AddStep<int>("seed", () => 7, output);
+      }
+    );
+
+    await provider.Emit(PreFlightFailedContext(flow)).Run();
+
+    Assert.That(logger.Messages, Has.None.Contains("never-written"));
+    Assert.That(logger.Messages, Has.Some.Contains("not run"));
+  }
+
+  private static FlowRunMetadataContext PreFlightFailedContext(BuiltFlow flow) =>
+    new()
+    {
+      Static = new FlowMetadataContext
+      {
+        MergedFlow = flow,
+        EffectiveFlow = flow,
+        ActiveStepLabels = flow.Steps.Select(s => s.Label).ToHashSet(StringComparer.Ordinal),
+        RequestedFlowLabel = null,
+      },
+      Result = new FlowResult(
+        new[]
+        {
+          (StepResult)
+            new StepResult.Failed(
+              "preflight:input:raw",
+              new Flowthru.Validation.Runtime.RuntimeError.PreFlightFailed(
+                new Flowthru.Validation.PreFlight.PreFlightError.MissingInput("raw", "absent")
+              ),
+              TimeSpan.Zero
+            ),
+        }
+      )
+      {
+        PreFlightFailed = true,
+      },
+    };
 
   // ── Helpers ─────────────────────────────────────────────────────────
 
@@ -129,10 +200,10 @@ public class RowCountProviderTests
         ActiveStepLabels = new HashSet<string>(new[] { activeStep }, StringComparer.Ordinal),
         RequestedFlowLabel = null,
       },
-      Result = new FlowResult(new[]
-      {
-        (StepResult)new StepResult.Succeeded(activeStep, TimeSpan.FromMilliseconds(1)),
-      }, TimeSpan.FromMilliseconds(10)),
+      Result = new FlowResult(
+        new[] { (StepResult)new StepResult.Succeeded(activeStep, TimeSpan.FromMilliseconds(1)) },
+        TimeSpan.FromMilliseconds(10)
+      ),
     };
   }
 }

@@ -25,8 +25,8 @@ namespace Flowthru.Data.Storage;
 /// <strong>Ambient resolver slot.</strong> <see cref="Current"/> exposes
 /// the resolver currently in scope on this async-flow, set by
 /// <see cref="PushAmbient(IStorageMediumResolver)"/> at catalog
-/// materialization time. Catalog item builders consult this slot when
-/// no explicit <c>.WithResolver(...)</c> is supplied, so end-users do
+/// materialization time. A file binding uses the resolver the host
+/// attached to the catalog and falls back to this slot, so end-users do
 /// not need to thread a resolver through every catalog property.
 /// </para>
 /// </remarks>
@@ -39,7 +39,8 @@ public sealed class StorageMediumResolver : IStorageMediumResolver
 
   public StorageMediumResolver(IEnumerable<IStorageMediumProvider> providers)
   {
-    if (providers is null) throw new ArgumentNullException(nameof(providers));
+    if (providers is null)
+      throw new ArgumentNullException(nameof(providers));
     _providers = providers.ToList();
   }
 
@@ -55,8 +56,8 @@ public sealed class StorageMediumResolver : IStorageMediumResolver
   /// <summary>
   /// The <see cref="IStorageMediumResolver"/> currently in scope on the
   /// active async-flow, or <c>null</c> if no ambient resolver has been
-  /// pushed. Catalog item builders read this value when no explicit
-  /// resolver is supplied to <c>.WithResolver(...)</c>.
+  /// pushed. A file binding (and <see cref="Flowthru.Data.Catalog.ItemFactory"/>)
+  /// reads this value when it was given no resolver of its own.
   /// </summary>
   /// <remarks>
   /// The slot is backed by <see cref="System.Threading.AsyncLocal{T}"/>,
@@ -89,34 +90,33 @@ public sealed class StorageMediumResolver : IStorageMediumResolver
   {
     if (string.IsNullOrWhiteSpace(pathOrUri))
     {
-      throw new ArgumentException(
-        "Path or URI must be a non-empty string.", nameof(pathOrUri)
-      );
+      throw new ArgumentException("Path or URI must be a non-empty string.", nameof(pathOrUri));
     }
 
     // Try to parse as an absolute URI. Bare paths (relative or
     // platform-rooted like /foo or C:\foo) fall through to file
     // medium without going through the provider list.
-    if (Uri.TryCreate(pathOrUri, UriKind.Absolute, out var uri)
-        && !string.IsNullOrEmpty(uri.Scheme)
-        && !uri.IsFile)
+    if (
+      Uri.TryCreate(pathOrUri, UriKind.Absolute, out var uri)
+      && !string.IsNullOrEmpty(uri.Scheme)
+      && !uri.IsFile
+    )
     {
       foreach (var provider in _providers)
       {
-        if (provider.CanHandle(uri)) return provider.Create(uri);
+        if (provider.CanHandle(uri))
+          return provider.Create(uri);
       }
 
       throw new InvalidOperationException(
         $"No IStorageMediumProvider is registered for URI scheme '{uri.Scheme}://'. "
-        + $"Either register the corresponding extension (e.g. builder.UseHttp() for "
-        + $"http/https) or pass a bare file path. Got: '{pathOrUri}'."
+          + $"Either register the corresponding extension (e.g. builder.UseHttp() for "
+          + $"http/https) or pass a bare file path. Got: '{pathOrUri}'."
       );
     }
 
     // Bare path or file:// — resolve via the built-in file provider.
-    return uri is { IsFile: true }
-      ? _fileProvider.Create(uri)
-      : new FileStorageMedium(pathOrUri);
+    return uri is { IsFile: true } ? _fileProvider.Create(uri) : new FileStorageMedium(pathOrUri);
   }
 
   private sealed class AmbientScope : IDisposable
@@ -131,7 +131,8 @@ public sealed class StorageMediumResolver : IStorageMediumResolver
 
     public void Dispose()
     {
-      if (_disposed) return;
+      if (_disposed)
+        return;
       _disposed = true;
       _ambient.Value = _previous;
     }

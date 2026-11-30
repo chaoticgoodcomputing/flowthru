@@ -42,11 +42,7 @@ public interface IPythonExecutor
   /// </param>
   /// <param name="functionName">Function name within the module.</param>
   /// <param name="input">Typed input value.</param>
-  FlowIO<TOutput> Invoke<TInput, TOutput>(
-    string moduleName,
-    string functionName,
-    TInput input
-  );
+  FlowIO<TOutput> Invoke<TInput, TOutput>(string moduleName, string functionName, TInput input);
 
   /// <summary>
   /// Validate that a Python step exists, satisfies the <c>@step</c>

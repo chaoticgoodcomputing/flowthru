@@ -54,7 +54,7 @@ internal static class PythonHermeticVenv
     {
       Assert.Ignore(
         $"flowthru_worker.py not found at '{WorkerScriptPath}'. "
-        + "Check that the test csproj's <Content> items propagated to the output directory."
+          + "Check that the test csproj's <Content> items propagated to the output directory."
       );
     }
 
@@ -103,8 +103,13 @@ internal static class PythonHermeticVenv
     {
       return;
     }
-    try { Directory.Delete(tempDir, recursive: true); }
-    catch { /* advisory */ }
+    try
+    {
+      Directory.Delete(tempDir, recursive: true);
+    }
+    catch
+    { /* advisory */
+    }
   }
 
   /// <summary>
@@ -129,7 +134,11 @@ internal static class PythonHermeticVenv
         CreateNoWindow = true,
       };
       using var process = Process.Start(psi);
-      if (process == null) { stderr = "Process.Start returned null"; return false; }
+      if (process == null)
+      {
+        stderr = "Process.Start returned null";
+        return false;
+      }
       stderr = process.StandardError.ReadToEnd();
       _ = process.StandardOutput.ReadToEnd();
       process.WaitForExit(120_000);

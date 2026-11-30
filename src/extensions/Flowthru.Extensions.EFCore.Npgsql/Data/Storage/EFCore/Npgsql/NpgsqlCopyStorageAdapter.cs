@@ -167,24 +167,27 @@ public sealed class NpgsqlCopyStorageAdapter<T>
   /// and cancels the COPY if disposed before end-of-stream.
   /// </remarks>
   public FlowIO<Stream> OpenBulkExport() =>
-    FlowIO.LiftAsync<Stream>(async ct =>
-    {
-      var context = _contextFactory();
-      try
+    FlowIO.LiftAsync<Stream>(
+      async ct =>
       {
-        var connection = (NpgsqlConnection)context.Database.GetDbConnection();
-        await connection.OpenAsync(ct).ConfigureAwait(false);
-        var copy = await connection
-          .BeginRawBinaryCopyAsync(_copyTarget.ExportSql, ct)
-          .ConfigureAwait(false);
-        return new NpgsqlRawCopyExportStream(copy, context);
-      }
-      catch
-      {
-        await context.DisposeAsync().ConfigureAwait(false);
-        throw;
-      }
-    }, source: $"NpgsqlCopyStorageAdapter.OpenBulkExport[{typeof(T).Name}]");
+        var context = _contextFactory();
+        try
+        {
+          var connection = (NpgsqlConnection)context.Database.GetDbConnection();
+          await connection.OpenAsync(ct).ConfigureAwait(false);
+          var copy = await connection
+            .BeginRawBinaryCopyAsync(_copyTarget.ExportSql, ct)
+            .ConfigureAwait(false);
+          return new NpgsqlRawCopyExportStream(copy, context);
+        }
+        catch
+        {
+          await context.DisposeAsync().ConfigureAwait(false);
+          throw;
+        }
+      },
+      source: $"NpgsqlCopyStorageAdapter.OpenBulkExport[{typeof(T).Name}]"
+    );
 
   /// <inheritdoc/>
   /// <remarks>
@@ -197,43 +200,56 @@ public sealed class NpgsqlCopyStorageAdapter<T>
   /// completion cancels the COPY and rolls everything back.
   /// </remarks>
   public FlowIO<BulkImportChannel> OpenBulkImport() =>
-    FlowIO.LiftAsync<BulkImportChannel>(async ct =>
-    {
-      var context = _contextFactory();
-      NpgsqlTransaction? transaction = null;
-      try
+    FlowIO.LiftAsync<BulkImportChannel>(
+      async ct =>
       {
-        var connection = (NpgsqlConnection)context.Database.GetDbConnection();
-        await connection.OpenAsync(ct).ConfigureAwait(false);
-        transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
-
-        if (_importMode == NpgsqlBulkImportMode.Replace)
+        var context = _contextFactory();
+        NpgsqlTransaction? transaction = null;
+        try
         {
-          var truncate = new NpgsqlCommand(_copyTarget.TruncateSql, connection, transaction);
-          await using (truncate.ConfigureAwait(false))
+          var connection = (NpgsqlConnection)context.Database.GetDbConnection();
+          await connection.OpenAsync(ct).ConfigureAwait(false);
+          transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+
+          if (_importMode == NpgsqlBulkImportMode.Replace)
           {
-            await truncate.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            var truncate = new NpgsqlCommand(_copyTarget.TruncateSql, connection, transaction);
+            await using (truncate.ConfigureAwait(false))
+            {
+              await truncate.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
           }
-        }
 
-        var copy = await connection
-          .BeginRawBinaryCopyAsync(_copyTarget.ImportSql, ct)
-          .ConfigureAwait(false);
-        return new NpgsqlRawCopyImportChannel(copy, transaction, context);
-      }
-      catch
-      {
-        if (transaction is not null)
-        {
-          try { await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false); }
-          catch { /* connection teardown below aborts server-side */ }
-          try { await transaction.DisposeAsync().ConfigureAwait(false); }
-          catch { /* best-effort */ }
+          var copy = await connection
+            .BeginRawBinaryCopyAsync(_copyTarget.ImportSql, ct)
+            .ConfigureAwait(false);
+          return new NpgsqlRawCopyImportChannel(copy, transaction, context);
         }
-        await context.DisposeAsync().ConfigureAwait(false);
-        throw;
-      }
-    }, source: $"NpgsqlCopyStorageAdapter.OpenBulkImport[{typeof(T).Name}]");
+        catch
+        {
+          if (transaction is not null)
+          {
+            try
+            {
+              await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch
+            { /* connection teardown below aborts server-side */
+            }
+            try
+            {
+              await transaction.DisposeAsync().ConfigureAwait(false);
+            }
+            catch
+            { /* best-effort */
+            }
+          }
+          await context.DisposeAsync().ConfigureAwait(false);
+          throw;
+        }
+      },
+      source: $"NpgsqlCopyStorageAdapter.OpenBulkImport[{typeof(T).Name}]"
+    );
 
   // ── Streaming rung capabilities ───────────────────────────────────────
 
@@ -250,7 +266,12 @@ public sealed class NpgsqlCopyStorageAdapter<T>
 
   /// <inheritdoc/>
   public IFlowSink<T> OpenStreamingSink() =>
-    new NpgsqlStreamingSink<T>(_contextFactory, _importMode, _copyTarget.TruncateSql, _streamingBatchSize);
+    new NpgsqlStreamingSink<T>(
+      _contextFactory,
+      _importMode,
+      _copyTarget.TruncateSql,
+      _streamingBatchSize
+    );
 
   // ── Internals ─────────────────────────────────────────────────────────
 
@@ -260,7 +281,8 @@ public sealed class NpgsqlCopyStorageAdapter<T>
     await using var _ = context.ConfigureAwait(false);
 
     IQueryable<T> query = context.Set<T>().AsNoTracking();
-    if (_queryCustomizer is not null) query = _queryCustomizer(query);
+    if (_queryCustomizer is not null)
+      query = _queryCustomizer(query);
 
     await foreach (var row in query.AsAsyncEnumerable().WithCancellation(ct).ConfigureAwait(false))
     {
@@ -276,8 +298,14 @@ public sealed class NpgsqlCopyStorageAdapter<T>
   private static void EnsureNpgsqlProvider(DbContext context)
   {
     string providerName;
-    try { providerName = context.Database.ProviderName ?? "unknown"; }
-    catch { providerName = "unknown"; }
+    try
+    {
+      providerName = context.Database.ProviderName ?? "unknown";
+    }
+    catch
+    {
+      providerName = "unknown";
+    }
 
     System.Data.Common.DbConnection connection;
     try
@@ -288,18 +316,21 @@ public sealed class NpgsqlCopyStorageAdapter<T>
     {
       throw new InvalidOperationException(
         $"NpgsqlCopyStorageAdapter<{typeof(T).Name}> requires a relational, Npgsql-backed "
-        + $"DbContext, but '{context.GetType().Name}' (provider '{providerName}') exposes no "
-        + "relational connection.", ex);
+          + $"DbContext, but '{context.GetType().Name}' (provider '{providerName}') exposes no "
+          + "relational connection.",
+        ex
+      );
     }
 
     if (connection is not NpgsqlConnection)
     {
       throw new InvalidOperationException(
         $"NpgsqlCopyStorageAdapter<{typeof(T).Name}> requires a DbContext backed by the Npgsql "
-        + $"PostgreSQL provider, but '{context.GetType().Name}' uses '{providerName}' "
-        + $"(connection type '{connection.GetType().Name}'). Only PostgreSQL can honour the "
-        + $"'{PostgresProvider}/{PgCopyBinaryWireFormat}' bulk-transfer pairing this adapter "
-        + "claims — use the base EFCore item for other providers.");
+          + $"PostgreSQL provider, but '{context.GetType().Name}' uses '{providerName}' "
+          + $"(connection type '{connection.GetType().Name}'). Only PostgreSQL can honour the "
+          + $"'{PostgresProvider}/{PgCopyBinaryWireFormat}' bulk-transfer pairing this adapter "
+          + "claims — use the base EFCore item for other providers."
+      );
     }
   }
 }

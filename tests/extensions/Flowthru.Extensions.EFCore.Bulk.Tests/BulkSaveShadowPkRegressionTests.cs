@@ -95,8 +95,7 @@ public class BulkSaveShadowPkRegressionTests
   {
     private readonly DbContextOptions<ShadowPkContext> _options;
 
-    public ShadowPkContextFactory(DbContextOptions<ShadowPkContext> options) =>
-      _options = options;
+    public ShadowPkContextFactory(DbContextOptions<ShadowPkContext> options) => _options = options;
 
     public ShadowPkContext CreateDbContext() => new(_options);
   }

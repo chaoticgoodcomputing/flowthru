@@ -9,6 +9,8 @@ namespace IrisPython.Data;
 public partial class Catalog
 {
   public IItem<AccuracyReportSchema> AccuracyReport =>
-    Declare(Item.Of<AccuracyReportSchema>("AccuracyReport")
-      .Bind(b => b.Json().AtPath("_08_Reporting/Datasets/accuracy_report.json")));
+    Declare(
+      Item.Of<AccuracyReportSchema>("AccuracyReport")
+        .Bind(b => b.Json().AtPath("_08_Reporting/Datasets/accuracy_report.json"))
+    );
 }

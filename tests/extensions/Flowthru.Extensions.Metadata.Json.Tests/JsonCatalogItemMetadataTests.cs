@@ -125,6 +125,5 @@ public class GoldenCatalog : CatalogAbstract
   public IItem<IEnumerable<GoldenCompany>> Companies =>
     Declare(Item.Of<IEnumerable<GoldenCompany>>("Companies").Bind(b => b.Memory()));
 
-  public IItem<int> CompanyCount =>
-    Declare(Item.Of<int>("CompanyCount").Bind(b => b.Memory()));
+  public IItem<int> CompanyCount => Declare(Item.Of<int>("CompanyCount").Bind(b => b.Memory()));
 }

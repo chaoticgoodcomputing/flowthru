@@ -51,10 +51,10 @@ namespace Flowthru.Data.Quality
   // iata_approved)".
   public static class BuiltinChecks
   {
-    public const string Exists = "should exist";                               // Shallow
-    public const string SchemaConforms = "should conform to the schema";       // Shallow: header / file schema ⊇ declared fields
-    public const string Deserializes = "every row should deserialize";         // Shallow on a sample, Deep on every row
-    public const string TargetReachable = "write target should be reachable";  // Shallow, write targets only
+    public const string Exists = "should exist"; // Shallow
+    public const string SchemaConforms = "should conform to the schema"; // Shallow: header / file schema ⊇ declared fields
+    public const string Deserializes = "every row should deserialize"; // Shallow on a sample, Deep on every row
+    public const string TargetReachable = "write target should be reachable"; // Shallow, write targets only
   }
 }
 
@@ -80,11 +80,11 @@ namespace Flowthru.Data.Quality
     Auto = 0,
 
     PreFlightSample = 1 << 0, // pre-flight on a sample (was Shallow); row checks only
-    PreFlightFull   = 1 << 1, // pre-flight on every row (was Deep)
-    BeforeWrite     = 1 << 2, // the value a step returned, before Save
-    AfterWrite      = 1 << 3, // what the store holds after Save (a gate if the binding can stage writes)
-    BeforeRead      = 1 << 4, // what the store holds when a step loads it
-    OnDemand        = 1 << 5, // `flowthru check --env …`, run by cron / CI
+    PreFlightFull = 1 << 1, // pre-flight on every row (was Deep)
+    BeforeWrite = 1 << 2, // the value a step returned, before Save
+    AfterWrite = 1 << 3, // what the store holds after Save (a gate if the binding can stage writes)
+    BeforeRead = 1 << 4, // what the store holds when a step loads it
+    OnDemand = 1 << 5, // `flowthru check --env …`, run by cron / CI
 
     Promise = BeforeWrite | AfterWrite,
   }

@@ -56,11 +56,10 @@ internal static class DuckDbS3SecretSql
   /// for one object is a wiring bug, and silently picking one would be a
   /// MagicAtlas-shaped failure.
   /// </summary>
-  public static IReadOnlyList<PlannedSecret> Plan(
-    IEnumerable<ByteLocation.RemoteUri> endpoints
-  )
+  public static IReadOnlyList<PlannedSecret> Plan(IEnumerable<ByteLocation.RemoteUri> endpoints)
   {
-    if (endpoints is null) throw new ArgumentNullException(nameof(endpoints));
+    if (endpoints is null)
+      throw new ArgumentNullException(nameof(endpoints));
 
     var seen = new Dictionary<string, RemoteAccess.S3Compatible>(StringComparer.Ordinal);
     var planned = new List<PlannedSecret>();
@@ -83,8 +82,8 @@ internal static class DuckDbS3SecretSql
         {
           throw new InvalidOperationException(
             $"Two endpoints locate the same object '{scope}' with different access "
-            + "handoffs — one object cannot carry two credential sets in a single "
-            + "transform. Check the endpoints' gateway wiring."
+              + "handoffs — one object cannot carry two credential sets in a single "
+              + "transform. Check the endpoints' gateway wiring."
           );
         }
         continue;
@@ -106,11 +105,10 @@ internal static class DuckDbS3SecretSql
   /// credential vocabulary; values below <see cref="MinScrubLength"/> are
   /// excluded (a degenerate needle would corrupt benign text).
   /// </summary>
-  public static IReadOnlyList<string> SensitiveValues(
-    IEnumerable<ByteLocation.RemoteUri> endpoints
-  )
+  public static IReadOnlyList<string> SensitiveValues(IEnumerable<ByteLocation.RemoteUri> endpoints)
   {
-    if (endpoints is null) throw new ArgumentNullException(nameof(endpoints));
+    if (endpoints is null)
+      throw new ArgumentNullException(nameof(endpoints));
 
     var values = new HashSet<string>(StringComparer.Ordinal);
     foreach (var endpoint in endpoints)
@@ -137,8 +135,10 @@ internal static class DuckDbS3SecretSql
   /// </summary>
   public static string Redact(string message, IReadOnlyList<string> sensitiveValues)
   {
-    if (message is null) throw new ArgumentNullException(nameof(message));
-    if (sensitiveValues is null) throw new ArgumentNullException(nameof(sensitiveValues));
+    if (message is null)
+      throw new ArgumentNullException(nameof(message));
+    if (sensitiveValues is null)
+      throw new ArgumentNullException(nameof(sensitiveValues));
 
     var redacted = message;
     foreach (var value in sensitiveValues.OrderByDescending(v => v.Length))
@@ -159,7 +159,8 @@ internal static class DuckDbS3SecretSql
   /// </summary>
   internal static string ScopeFor(Uri uri)
   {
-    if (uri is null) throw new ArgumentNullException(nameof(uri));
+    if (uri is null)
+      throw new ArgumentNullException(nameof(uri));
     return $"s3://{uri.Host}{uri.AbsolutePath}";
   }
 
@@ -171,11 +172,7 @@ internal static class DuckDbS3SecretSql
   {
     // Temporary (in-memory) secret by design: it lives exactly as long as the
     // transform's private database instance and is never persisted.
-    var clauses = new List<string>
-    {
-      "TYPE s3",
-      $"SCOPE {QuoteLiteral(scope)}",
-    };
+    var clauses = new List<string> { "TYPE s3", $"SCOPE {QuoteLiteral(scope)}" };
 
     if (access.Credentials is { } credentials)
     {
@@ -226,6 +223,5 @@ internal static class DuckDbS3SecretSql
   }
 
   /// <summary>Quote a string literal, doubling embedded quotes.</summary>
-  private static string QuoteLiteral(string value) =>
-    $"'{value.Replace("'", "''")}'";
+  private static string QuoteLiteral(string value) => $"'{value.Replace("'", "''")}'";
 }

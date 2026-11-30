@@ -192,9 +192,11 @@ public abstract class FrameExpressionVisitor
     foreach (var attr in member.GetCustomAttributes())
     {
       var attrType = attr.GetType();
-      if (attrType.Name != "SerializedLabelAttribute") continue;
+      if (attrType.Name != "SerializedLabelAttribute")
+        continue;
       var labelProp = attrType.GetProperty("Label");
-      if (labelProp is null) continue;
+      if (labelProp is null)
+        continue;
       if (labelProp.GetValue(attr) is string label && !string.IsNullOrEmpty(label))
         return label;
     }

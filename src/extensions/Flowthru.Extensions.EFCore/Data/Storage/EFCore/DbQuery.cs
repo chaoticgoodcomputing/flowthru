@@ -67,6 +67,7 @@ public sealed class DbQuery<T> : IEnumerable<T>
   }
 
   internal DbContext OpenContext() => _contextFactory();
+
   internal bool OwnsContext => _ownsContext;
 
   // ── Fluent LINQ composition ────────────────────────────────────────
@@ -98,8 +99,7 @@ public sealed class DbQuery<T> : IEnumerable<T>
   /// upstream tables) that should be saved into a different DbSet.
   /// </summary>
   public DbQuery<TResult> Project<TResult>(Func<DbContext, IQueryable<TResult>> buildProjection)
-    where TResult : class =>
-    new(Label, Scope, _contextFactory, _ownsContext, buildProjection);
+    where TResult : class => new(Label, Scope, _contextFactory, _ownsContext, buildProjection);
 
   // ── Materialisation ────────────────────────────────────────────────
 
@@ -113,11 +113,15 @@ public sealed class DbQuery<T> : IEnumerable<T>
     var context = _contextFactory();
     try
     {
-      return await BuildQuery(context).AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+      return await BuildQuery(context)
+        .AsNoTracking()
+        .ToListAsync(cancellationToken)
+        .ConfigureAwait(false);
     }
     finally
     {
-      if (_ownsContext) await context.DisposeAsync().ConfigureAwait(false);
+      if (_ownsContext)
+        await context.DisposeAsync().ConfigureAwait(false);
     }
   }
 
@@ -127,8 +131,7 @@ public sealed class DbQuery<T> : IEnumerable<T>
   /// <see cref="ToListAsync(CancellationToken)"/> in async step bodies
   /// to avoid blocking a thread on database I/O.
   /// </remarks>
-  public IEnumerator<T> GetEnumerator() =>
-    ToListAsync().GetAwaiter().GetResult().GetEnumerator();
+  public IEnumerator<T> GetEnumerator() => ToListAsync().GetAwaiter().GetResult().GetEnumerator();
 
   [ExcludeFromCodeCoverage]
   IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();

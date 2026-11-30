@@ -18,7 +18,8 @@ namespace Flowthru.Core.SourceGenerators.Step;
 public sealed class ExtensionMinimumContainerSupportAnalyzer : DiagnosticAnalyzer
 {
   internal const string StepExtensionInterfaceFullName = "Flowthru.Step.IStepExtension";
-  internal const string CapabilitiesAttributeFullName = "Flowthru.Step.StepExtensionCapabilitiesAttribute";
+  internal const string CapabilitiesAttributeFullName =
+    "Flowthru.Step.StepExtensionCapabilitiesAttribute";
 
   // Mirrors the StepContainerKind enum's bit layout.
   private const int Singleton = 1;
@@ -44,34 +45,50 @@ public sealed class ExtensionMinimumContainerSupportAnalyzer : DiagnosticAnalyze
   private static void AnalyzeNamedType(SymbolAnalysisContext context)
   {
     var type = (INamedTypeSymbol)context.Symbol;
-    if (type.TypeKind != TypeKind.Class) return;
+    if (type.TypeKind != TypeKind.Class)
+      return;
 
     // Must implement IStepExtension — the marker is what makes this a
     // step extension descriptor as opposed to some other annotated
     // class.
-    if (!ImplementsInterface(type, StepExtensionInterfaceFullName)) return;
+    if (!ImplementsInterface(type, StepExtensionInterfaceFullName))
+      return;
 
-    var capabilitiesAttr = type.GetAttributes().FirstOrDefault(a =>
-      a.AttributeClass?.ToDisplayString() == CapabilitiesAttributeFullName);
-    if (capabilitiesAttr is null) return;
+    var capabilitiesAttr = type.GetAttributes()
+      .FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == CapabilitiesAttributeFullName);
+    if (capabilitiesAttr is null)
+      return;
 
     if (!TryReadCapabilities(capabilitiesAttr, out var inputs, out var outputs, out var status))
     {
       return;
     }
 
-    var effectiveSeverity = status == StatusInDevelopment
-      ? DiagnosticSeverity.Warning
-      : DiagnosticSeverity.Error;
+    var effectiveSeverity =
+      status == StatusInDevelopment ? DiagnosticSeverity.Warning : DiagnosticSeverity.Error;
 
     if ((inputs & MinimumFloor) != MinimumFloor)
     {
-      Report(context, capabilitiesAttr, type.Name, "Inputs", DescribeKinds(inputs), effectiveSeverity);
+      Report(
+        context,
+        capabilitiesAttr,
+        type.Name,
+        "Inputs",
+        DescribeKinds(inputs),
+        effectiveSeverity
+      );
     }
 
     if ((outputs & MinimumFloor) != MinimumFloor)
     {
-      Report(context, capabilitiesAttr, type.Name, "Outputs", DescribeKinds(outputs), effectiveSeverity);
+      Report(
+        context,
+        capabilitiesAttr,
+        type.Name,
+        "Outputs",
+        DescribeKinds(outputs),
+        effectiveSeverity
+      );
     }
   }
 
@@ -84,7 +101,8 @@ public sealed class ExtensionMinimumContainerSupportAnalyzer : DiagnosticAnalyze
     DiagnosticSeverity severity
   )
   {
-    var location = attr.ApplicationSyntaxReference?.GetSyntax(context.CancellationToken).GetLocation()
+    var location =
+      attr.ApplicationSyntaxReference?.GetSyntax(context.CancellationToken).GetLocation()
       ?? Location.None;
 
     var descriptor = StepDiagnostics.ExtensionMissesMinimumContainerSupport;
@@ -111,12 +129,15 @@ public sealed class ExtensionMinimumContainerSupportAnalyzer : DiagnosticAnalyze
     outputs = 0;
     status = StatusProduction;
 
-    if (attr.ConstructorArguments.Length < 2) return false;
+    if (attr.ConstructorArguments.Length < 2)
+      return false;
 
     var inputArg = attr.ConstructorArguments[0];
     var outputArg = attr.ConstructorArguments[1];
-    if (inputArg.Value is not int inputInt) return false;
-    if (outputArg.Value is not int outputInt) return false;
+    if (inputArg.Value is not int inputInt)
+      return false;
+    if (outputArg.Value is not int outputInt)
+      return false;
 
     inputs = inputInt;
     outputs = outputInt;
@@ -137,13 +158,18 @@ public sealed class ExtensionMinimumContainerSupportAnalyzer : DiagnosticAnalyze
 
   private static string DescribeKinds(int bits)
   {
-    if (bits == 0) return "None";
+    if (bits == 0)
+      return "None";
 
     var parts = new System.Collections.Generic.List<string>();
-    if ((bits & Singleton) != 0) parts.Add("Singleton");
-    if ((bits & Enumerable) != 0) parts.Add("Enumerable");
-    if ((bits & (1 << 2)) != 0) parts.Add("Queryable");
-    if ((bits & (1 << 3)) != 0) parts.Add("Source");
+    if ((bits & Singleton) != 0)
+      parts.Add("Singleton");
+    if ((bits & Enumerable) != 0)
+      parts.Add("Enumerable");
+    if ((bits & (1 << 2)) != 0)
+      parts.Add("Queryable");
+    if ((bits & (1 << 3)) != 0)
+      parts.Add("Source");
 
     return parts.Count == 0 ? $"0x{bits:X}" : string.Join(" | ", parts);
   }

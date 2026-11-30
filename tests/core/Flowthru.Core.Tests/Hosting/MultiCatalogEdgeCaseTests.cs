@@ -44,7 +44,9 @@ public class MultiCatalogEdgeCaseTests
     await using var sp = services.BuildServiceProvider();
     var first = sp.GetRequiredService<CatalogX>();
     var second = sp.GetRequiredService<CatalogX>();
-    Assert.That(first, Is.SameAs(second),
+    Assert.That(
+      first,
+      Is.SameAs(second),
       "Two registrations of the same catalog type collapse to one DI singleton — last writer wins."
     );
   }
@@ -59,30 +61,44 @@ public class MultiCatalogEdgeCaseTests
 
       // Both flows take the same catalog type; the framework resolves
       // it once and passes the same instance to both factories.
-      b.RegisterFlow<CatalogX>("write-1", catalog =>
-        FlowBuilder.CreateFlow("write-1", p =>
-          p.AddStep<int>("write-1-step", () => 1, catalog.Counter)
-        )
+      b.RegisterFlow<CatalogX>(
+        "write-1",
+        catalog =>
+          FlowBuilder.CreateFlow(
+            "write-1",
+            p => p.AddStep<int>("write-1-step", () => 1, catalog.Counter)
+          )
       );
-      b.RegisterFlow<CatalogX>("read-and-double", catalog =>
-        FlowBuilder.CreateFlow("read-and-double", p =>
-          p.AddStep<int>("read", x =>
-          {
-            // Just read — the test only cares that catalog.Counter
-            // points at the same item for both flow factories.
-          }, catalog.Counter)
-        )
+      b.RegisterFlow<CatalogX>(
+        "read-and-double",
+        catalog =>
+          FlowBuilder.CreateFlow(
+            "read-and-double",
+            p =>
+              p.AddStep<int>(
+                "read",
+                x =>
+                {
+                  // Just read — the test only cares that catalog.Counter
+                  // points at the same item for both flow factories.
+                },
+                catalog.Counter
+              )
+          )
       );
     });
 
     await using var sp = services.BuildServiceProvider();
     var flowthru = sp.GetRequiredService<IFlowthruService>();
-    Assert.That(flowthru.RegisteredFlowLabels,
+    Assert.That(
+      flowthru.RegisteredFlowLabels,
       Is.EquivalentTo(new[] { "write-1", "read-and-double" })
     );
 
     var result = await flowthru.RunAsync();
-    Assert.That(result.IsSuccess, Is.True,
+    Assert.That(
+      result.IsSuccess,
+      Is.True,
       "Two flows sharing one catalog should compose into a single merged DAG without duplicate-producer errors."
     );
   }
@@ -95,17 +111,16 @@ public class MultiCatalogEdgeCaseTests
     {
       b.RegisterCatalog(_ => new CatalogX());
       // No CatalogY registered, but the flow needs one.
-      b.RegisterFlow<CatalogY>("needs-y", catalog =>
-        FlowBuilder.CreateFlow("needs-y", p => p.AddStep("noop", () => { }))
+      b.RegisterFlow<CatalogY>(
+        "needs-y",
+        catalog => FlowBuilder.CreateFlow("needs-y", p => p.AddStep("noop", () => { }))
       );
     });
 
     using var sp = services.BuildServiceProvider();
     var flowthru = sp.GetRequiredService<IFlowthruService>();
 
-    Assert.ThrowsAsync<InvalidOperationException>(async () =>
-      await flowthru.RunAsync()
-    );
+    Assert.ThrowsAsync<InvalidOperationException>(async () => await flowthru.RunAsync());
   }
 
   [Test]
@@ -114,10 +129,7 @@ public class MultiCatalogEdgeCaseTests
     // A non-CatalogAbstract reference type that takes IConfiguration —
     // mirrors the FlowConfig pattern used in IrisFUnit / SpaceflightsDistributed.
     var configuration = new ConfigurationBuilder()
-      .AddInMemoryCollection(new Dictionary<string, string?>
-      {
-        ["MyApp:Multiplier"] = "7",
-      })
+      .AddInMemoryCollection(new Dictionary<string, string?> { ["MyApp:Multiplier"] = "7" })
       .Build();
 
     var services = new ServiceCollection();
@@ -129,10 +141,13 @@ public class MultiCatalogEdgeCaseTests
         sp.GetRequiredService<IConfiguration>().GetValue<int>("MyApp:Multiplier")
       ));
 
-      b.RegisterFlow<CatalogX, FlowConfig>("multiply", (catalog, cfg) =>
-        FlowBuilder.CreateFlow("multiply", p =>
-          p.AddStep<int>("seed", () => cfg.Multiplier, catalog.Counter)
-        )
+      b.RegisterFlow<CatalogX, FlowConfig>(
+        "multiply",
+        (catalog, cfg) =>
+          FlowBuilder.CreateFlow(
+            "multiply",
+            p => p.AddStep<int>("seed", () => cfg.Multiplier, catalog.Counter)
+          )
       );
     });
 
@@ -143,7 +158,9 @@ public class MultiCatalogEdgeCaseTests
     var result = await flowthru.RunAsync();
     Assert.That(result.IsSuccess, Is.True);
     var loaded = await catalog.Counter.Load().Run();
-    Assert.That(((EffResult<int>.Success)loaded).Value, Is.EqualTo(7),
+    Assert.That(
+      ((EffResult<int>.Success)loaded).Value,
+      Is.EqualTo(7),
       "Config-bound multiplier should flow through DI into the flow's transform."
     );
   }

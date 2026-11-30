@@ -57,15 +57,18 @@ internal static class DuckDbSqlSchemaCheck
       }
       else
       {
-        inputProblems.Add(new DuckDbPreFlightError.InputSchemaUnsupported(
-          StepLabel: transform.Label,
-          RelationName: relation.RelationName,
-          ItemLabel: relation.Item.Label,
-          Detail: relation.DeclaredSchema.Problem!
-        ));
+        inputProblems.Add(
+          new DuckDbPreFlightError.InputSchemaUnsupported(
+            StepLabel: transform.Label,
+            RelationName: relation.RelationName,
+            ItemLabel: relation.Item.Label,
+            Detail: relation.DeclaredSchema.Problem!
+          )
+        );
       }
     }
-    if (inputProblems.Count > 0) return inputProblems;
+    if (inputProblems.Count > 0)
+      return inputProblems;
 
     var sql = DuckDbSql.TrimTerminator(transform.Sql);
 
@@ -78,12 +81,14 @@ internal static class DuckDbSqlSchemaCheck
     // same type map the verifier checks against.
     foreach (var (relationName, columns) in tables)
     {
-      var columnDdl = string.Join(", ", columns.Select(c =>
-        $"{DuckDbSql.QuoteIdentifier(c.Name)} {DuckDbTypeMap.CanonicalDdlType(c.ClrType)}"
-      ));
+      var columnDdl = string.Join(
+        ", ",
+        columns.Select(c =>
+          $"{DuckDbSql.QuoteIdentifier(c.Name)} {DuckDbTypeMap.CanonicalDdlType(c.ClrType)}"
+        )
+      );
       using var create = connection.CreateCommand();
-      create.CommandText =
-        $"CREATE TABLE {DuckDbSql.QuoteIdentifier(relationName)} ({columnDdl})";
+      create.CommandText = $"CREATE TABLE {DuckDbSql.QuoteIdentifier(relationName)} ({columnDdl})";
       await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -96,8 +101,7 @@ internal static class DuckDbSqlSchemaCheck
       using var describe = connection.CreateCommand();
       describe.CommandText = $"DESCRIBE {sql}";
       var columns = new List<(string, string)>();
-      using var reader = await describe.ExecuteReaderAsync(cancellationToken)
-        .ConfigureAwait(false);
+      using var reader = await describe.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
       while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
       {
         columns.Add((reader.GetString(0), reader.GetString(1)));

@@ -105,8 +105,10 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
   {
     Label = label ?? throw new ArgumentNullException(nameof(label));
     Sql = sql ?? throw new ArgumentNullException(nameof(sql));
-    if (inputs is null) throw new ArgumentNullException(nameof(inputs));
-    if (output is null) throw new ArgumentNullException(nameof(output));
+    if (inputs is null)
+      throw new ArgumentNullException(nameof(inputs));
+    if (output is null)
+      throw new ArgumentNullException(nameof(output));
     _engine = engine ?? throw new ArgumentNullException(nameof(engine));
     _options = options ?? DuckDbTransformOptions.Default;
 
@@ -117,7 +119,8 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
     if (inputs.Count == 0)
     {
       throw new ArgumentException(
-        "A DuckDB transform needs at least one input relation.", nameof(inputs)
+        "A DuckDB transform needs at least one input relation.",
+        nameof(inputs)
       );
     }
 
@@ -128,7 +131,7 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
       {
         throw new ArgumentException(
           $"Relation name '{relation.RelationName}' is bound more than once. Give each "
-          + "input a distinct name via DuckDbInputRelation.From(item, relationName).",
+            + "input a distinct name via DuckDbInputRelation.From(item, relationName).",
           nameof(inputs)
         );
       }
@@ -145,10 +148,10 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
     // the author's call site, so it throws here rather than surfacing
     // later as a confusing runtime mismatch.
     var outputProjection = DuckDbDeclaredSchema.Project<TOut>();
-    _expectedColumns = outputProjection.Columns
+    _expectedColumns =
+      outputProjection.Columns
       ?? throw new ArgumentException(
-        $"Output schema for this DuckDB transform can't be verified: "
-        + outputProjection.Problem,
+        $"Output schema for this DuckDB transform can't be verified: " + outputProjection.Problem,
         nameof(output)
       );
 
@@ -264,8 +267,8 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
         return failures.Count == 0
           ? ValidationResult.Success()
           : new ValidationResult(
-              failures.Select(f => DuckDbSqlSchemaCheck.ToValidationError(Label, f))
-            );
+            failures.Select(f => DuckDbSqlSchemaCheck.ToValidationError(Label, f))
+          );
       },
       source: $"DuckDbTransformStep[{Label}].Validate"
     );
@@ -292,14 +295,16 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
   public FlowIO<FlowUnit> Execute() =>
     from relations in ResolveRelations()
     from outputLocation in ResolveEndpoint(Output.Label, _outputLocation)
-    from result in _engine.ExecuteTransform(new DuckDbTransformRequest(
-      StepLabel: Label,
-      Relations: relations,
-      Sql: Sql,
-      OutputLocation: outputLocation,
-      ExpectedColumns: _expectedColumns,
-      Options: _options
-    ))
+    from result in _engine.ExecuteTransform(
+      new DuckDbTransformRequest(
+        StepLabel: Label,
+        Relations: relations,
+        Sql: Sql,
+        OutputLocation: outputLocation,
+        ExpectedColumns: _expectedColumns,
+        Options: _options
+      )
+    )
     select FlowUnit.Default;
 
   // ── Cache identity ──────────────────────────────────────────────────────
@@ -313,9 +318,12 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
   private string ComposeCacheIdentity()
   {
     var sqlHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Sql)));
-    var bindings = string.Join(",", _relations
-      .OrderBy(r => r.RelationName, StringComparer.Ordinal)
-      .Select(r => $"{r.RelationName}={r.Item.Label}"));
+    var bindings = string.Join(
+      ",",
+      _relations
+        .OrderBy(r => r.RelationName, StringComparer.Ordinal)
+        .Select(r => $"{r.RelationName}={r.Item.Label}")
+    );
     var rowGroupSize = _options.RowGroupSize is { } size
       ? size.ToString(CultureInfo.InvariantCulture)
       : "engine-default";
@@ -360,15 +368,17 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
     string itemLabel,
     FlowIO<ByteLocation> location
   ) =>
-    location.Bind(resolved => resolved.Match(
-      onLocalFile: local => FlowIO.Pure<ByteLocation>(local),
-      onRemoteUri: remote =>
-        string.Equals(remote.Uri.Scheme, "s3", StringComparison.OrdinalIgnoreCase)
-          ? FlowIO.Pure<ByteLocation>(remote)
-          : FlowIO.Fail<ByteLocation>(
+    location.Bind(resolved =>
+      resolved.Match(
+        onLocalFile: local => FlowIO.Pure<ByteLocation>(local),
+        onRemoteUri: remote =>
+          string.Equals(remote.Uri.Scheme, "s3", StringComparison.OrdinalIgnoreCase)
+            ? FlowIO.Pure<ByteLocation>(remote)
+            : FlowIO.Fail<ByteLocation>(
               new RuntimeError.ExtensionError(
                 new DuckDbRuntimeError.RemoteBytesUnsupported(itemLabel, remote.Uri)
-              ))
-    ));
-
+              )
+            )
+      )
+    );
 }

@@ -38,18 +38,26 @@ public class ConfigurationItemTests
   [Test]
   public async Task Load_BindsSectionToTypedValue()
   {
-    var config = BuildConfig(new Dictionary<string, string?>
-    {
-      ["FeatureFlags:UseV2"] = "true",
-      ["FeatureFlags:RetryCount"] = "5",
-      ["FeatureFlags:Region"] = "us-east-1",
-    });
+    var config = BuildConfig(
+      new Dictionary<string, string?>
+      {
+        ["FeatureFlags:UseV2"] = "true",
+        ["FeatureFlags:RetryCount"] = "5",
+        ["FeatureFlags:Region"] = "us-east-1",
+      }
+    );
 
-    var item = new ConfigurationItem<FeatureFlagsConfig>("flags", config.GetSection("FeatureFlags"));
+    var item = new ConfigurationItem<FeatureFlagsConfig>(
+      "flags",
+      config.GetSection("FeatureFlags")
+    );
 
     var loaded = await item.Load().Run();
-    Assert.That(loaded, Is.InstanceOf<EffResult<FeatureFlagsConfig>.Success>(),
-      $"Load failed: {(loaded as EffResult<FeatureFlagsConfig>.Failure)?.Error.Message}");
+    Assert.That(
+      loaded,
+      Is.InstanceOf<EffResult<FeatureFlagsConfig>.Success>(),
+      $"Load failed: {(loaded as EffResult<FeatureFlagsConfig>.Failure)?.Error.Message}"
+    );
 
     var value = ((EffResult<FeatureFlagsConfig>.Success)loaded).Value;
     Assert.That(value.UseV2, Is.True);
@@ -81,20 +89,26 @@ public class ConfigurationItemTests
   [Test]
   public async Task Save_AlwaysFails_WithReadOnlyDiagnostic()
   {
-    var config = BuildConfig(new Dictionary<string, string?>
-    {
-      ["FeatureFlags:UseV2"] = "true",
-    });
-    var item = new ConfigurationItem<FeatureFlagsConfig>("flags", config.GetSection("FeatureFlags"));
+    var config = BuildConfig(new Dictionary<string, string?> { ["FeatureFlags:UseV2"] = "true" });
+    var item = new ConfigurationItem<FeatureFlagsConfig>(
+      "flags",
+      config.GetSection("FeatureFlags")
+    );
 
     var result = await item.Save(new FeatureFlagsConfig { UseV2 = false }).Run();
 
-    Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Failure>(),
-      "Save on a ConfigurationItem must always fail — configuration is read-only.");
+    Assert.That(
+      result,
+      Is.InstanceOf<EffResult<FlowUnit>.Failure>(),
+      "Save on a ConfigurationItem must always fail — configuration is read-only."
+    );
 
     var error = ((EffResult<FlowUnit>.Failure)result).Error;
-    Assert.That(error.Message, Does.Contain("read-only").IgnoreCase,
-      "Diagnostic must call out the read-only nature of configuration items.");
+    Assert.That(
+      error.Message,
+      Does.Contain("read-only").IgnoreCase,
+      "Diagnostic must call out the read-only nature of configuration items."
+    );
   }
 
   // ── Exists() reflects the underlying section ──────────────────────────
@@ -102,11 +116,11 @@ public class ConfigurationItemTests
   [Test]
   public async Task Exists_ReturnsTrue_ForPopulatedSection()
   {
-    var config = BuildConfig(new Dictionary<string, string?>
-    {
-      ["FeatureFlags:UseV2"] = "true",
-    });
-    var item = new ConfigurationItem<FeatureFlagsConfig>("flags", config.GetSection("FeatureFlags"));
+    var config = BuildConfig(new Dictionary<string, string?> { ["FeatureFlags:UseV2"] = "true" });
+    var item = new ConfigurationItem<FeatureFlagsConfig>(
+      "flags",
+      config.GetSection("FeatureFlags")
+    );
 
     var exists = await item.Exists().Run();
     Assert.That(exists, Is.InstanceOf<EffResult<bool>.Success>());
@@ -131,15 +145,18 @@ public class ConfigurationItemTests
   {
     // ConfigurationItem opts into fingerprinting — Phase 6's cache plan
     // consumes this to invalidate downstream steps when config changes.
-    var config = BuildConfig(new Dictionary<string, string?>
-    {
-      ["FeatureFlags:UseV2"] = "true",
-    });
-    var item = new ConfigurationItem<FeatureFlagsConfig>("flags", config.GetSection("FeatureFlags"));
+    var config = BuildConfig(new Dictionary<string, string?> { ["FeatureFlags:UseV2"] = "true" });
+    var item = new ConfigurationItem<FeatureFlagsConfig>(
+      "flags",
+      config.GetSection("FeatureFlags")
+    );
 
     var fingerprint = item.TryGetFingerprint();
-    Assert.That(fingerprint, Is.Not.Null,
-      "ConfigurationItem must surface a fingerprint to participate in cache planning.");
+    Assert.That(
+      fingerprint,
+      Is.Not.Null,
+      "ConfigurationItem must surface a fingerprint to participate in cache planning."
+    );
   }
 
   [Test]
@@ -148,20 +165,28 @@ public class ConfigurationItemTests
     // Two consecutive fingerprint computations on the same unchanging
     // section must return the same value — otherwise cache plans would
     // false-miss on every run.
-    var config = BuildConfig(new Dictionary<string, string?>
-    {
-      ["FeatureFlags:UseV2"] = "true",
-      ["FeatureFlags:RetryCount"] = "3",
-    });
-    var item = new ConfigurationItem<FeatureFlagsConfig>("flags", config.GetSection("FeatureFlags"));
+    var config = BuildConfig(
+      new Dictionary<string, string?>
+      {
+        ["FeatureFlags:UseV2"] = "true",
+        ["FeatureFlags:RetryCount"] = "3",
+      }
+    );
+    var item = new ConfigurationItem<FeatureFlagsConfig>(
+      "flags",
+      config.GetSection("FeatureFlags")
+    );
 
     var firstResult = await item.TryGetFingerprint()!.Run();
     var secondResult = await item.TryGetFingerprint()!.Run();
     var first = ((EffResult<string>.Success)firstResult).Value;
     var second = ((EffResult<string>.Success)secondResult).Value;
 
-    Assert.That(second, Is.EqualTo(first),
-      "Repeat fingerprint reads on an unchanged section must be stable.");
+    Assert.That(
+      second,
+      Is.EqualTo(first),
+      "Repeat fingerprint reads on an unchanged section must be stable."
+    );
   }
 
   [Test]
@@ -171,25 +196,26 @@ public class ConfigurationItemTests
     // produce a different fingerprint so Phase 6 can invalidate cache.
     var itemBefore = new ConfigurationItem<FeatureFlagsConfig>(
       "flags",
-      BuildConfig(new Dictionary<string, string?>
-      {
-        ["FeatureFlags:UseV2"] = "true",
-      }).GetSection("FeatureFlags"));
+      BuildConfig(new Dictionary<string, string?> { ["FeatureFlags:UseV2"] = "true" })
+        .GetSection("FeatureFlags")
+    );
 
     var itemAfter = new ConfigurationItem<FeatureFlagsConfig>(
       "flags",
-      BuildConfig(new Dictionary<string, string?>
-      {
-        ["FeatureFlags:UseV2"] = "false",
-      }).GetSection("FeatureFlags"));
+      BuildConfig(new Dictionary<string, string?> { ["FeatureFlags:UseV2"] = "false" })
+        .GetSection("FeatureFlags")
+    );
 
     var beforeResult = await itemBefore.TryGetFingerprint()!.Run();
     var afterResult = await itemAfter.TryGetFingerprint()!.Run();
     var before = ((EffResult<string>.Success)beforeResult).Value;
     var after = ((EffResult<string>.Success)afterResult).Value;
 
-    Assert.That(after, Is.Not.EqualTo(before),
-      "Fingerprint must change when a config value changes — otherwise downstream cache won't invalidate.");
+    Assert.That(
+      after,
+      Is.Not.EqualTo(before),
+      "Fingerprint must change when a config value changes — otherwise downstream cache won't invalidate."
+    );
   }
 
   [Test]
@@ -197,26 +223,32 @@ public class ConfigurationItemTests
   {
     var itemBefore = new ConfigurationItem<FeatureFlagsConfig>(
       "flags",
-      BuildConfig(new Dictionary<string, string?>
-      {
-        ["FeatureFlags:UseV2"] = "true",
-      }).GetSection("FeatureFlags"));
+      BuildConfig(new Dictionary<string, string?> { ["FeatureFlags:UseV2"] = "true" })
+        .GetSection("FeatureFlags")
+    );
 
     var itemAfter = new ConfigurationItem<FeatureFlagsConfig>(
       "flags",
-      BuildConfig(new Dictionary<string, string?>
-      {
-        ["FeatureFlags:UseV2"] = "true",
-        ["FeatureFlags:RetryCount"] = "7",
-      }).GetSection("FeatureFlags"));
+      BuildConfig(
+          new Dictionary<string, string?>
+          {
+            ["FeatureFlags:UseV2"] = "true",
+            ["FeatureFlags:RetryCount"] = "7",
+          }
+        )
+        .GetSection("FeatureFlags")
+    );
 
     var beforeResult = await itemBefore.TryGetFingerprint()!.Run();
     var afterResult = await itemAfter.TryGetFingerprint()!.Run();
     var before = ((EffResult<string>.Success)beforeResult).Value;
     var after = ((EffResult<string>.Success)afterResult).Value;
 
-    Assert.That(after, Is.Not.EqualTo(before),
-      "Adding a new key under the section must change the fingerprint.");
+    Assert.That(
+      after,
+      Is.Not.EqualTo(before),
+      "Adding a new key under the section must change the fingerprint."
+    );
   }
 
   // ── IReadOnlyItem marker ─────────────────────────────────────────────
@@ -229,15 +261,21 @@ public class ConfigurationItemTests
     var config = new ConfigurationBuilder().Build();
     var item = new ConfigurationItem<FeatureFlagsConfig>("flags", config.GetSection("any"));
 
-    Assert.That(item, Is.AssignableTo<IReadOnlyItem<FeatureFlagsConfig>>(),
-      "ConfigurationItem<T> must implement IReadOnlyItem<T> so the output-rejection analyzer can recognize it.");
+    Assert.That(
+      item,
+      Is.AssignableTo<IReadOnlyItem<FeatureFlagsConfig>>(),
+      "ConfigurationItem<T> must implement IReadOnlyItem<T> so the output-rejection analyzer can recognize it."
+    );
   }
 
   [Test]
   public void Label_ReflectsConstructorArgument()
   {
     var config = new ConfigurationBuilder().Build();
-    var item = new ConfigurationItem<FeatureFlagsConfig>("my-flags", config.GetSection("FeatureFlags"));
+    var item = new ConfigurationItem<FeatureFlagsConfig>(
+      "my-flags",
+      config.GetSection("FeatureFlags")
+    );
     Assert.That(item.Label, Is.EqualTo("my-flags"));
   }
 
@@ -245,7 +283,10 @@ public class ConfigurationItemTests
   public void DataType_IsBoundType()
   {
     var config = new ConfigurationBuilder().Build();
-    IItem item = new ConfigurationItem<FeatureFlagsConfig>("flags", config.GetSection("FeatureFlags"));
+    IItem item = new ConfigurationItem<FeatureFlagsConfig>(
+      "flags",
+      config.GetSection("FeatureFlags")
+    );
     Assert.That(item.DataType, Is.EqualTo(typeof(FeatureFlagsConfig)));
   }
 }

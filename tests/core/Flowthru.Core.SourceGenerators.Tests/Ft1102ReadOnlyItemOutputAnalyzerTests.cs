@@ -348,6 +348,46 @@ public class Ft1102ReadOnlyItemOutputAnalyzerTests
   }
 
   [Test]
+  public async Task AnUnrelatedFromConfigurationCall_InTheDeclaration_Silent()
+  {
+    // A method that merely shares the name isn't Flowthru's configuration
+    // binding; the item it declares is memory-bound and writable.
+    var consumer = """
+      namespace Sample;
+
+      using Flowthru.Data.Catalog;
+
+      public class Options { }
+
+      public static class Settings
+      {
+        public static string FromConfiguration(this string key) => key;
+      }
+
+      public class OptionsCatalog : CatalogAbstract
+      {
+        public IItem<Options> Copy =>
+          Declare(new Anchor<Options>().Bind(b => { "Copy".FromConfiguration(); return b.Memory(); }));
+      }
+
+      public class C
+      {
+        public void M(Flowthru.Flow.FlowBuilder b, OptionsCatalog catalog)
+        {
+          b.AddStep<Options, Options>("step", o => o, inputs: catalog.Copy, outputs: catalog.Copy);
+        }
+      }
+      """;
+
+    var diags = await AnalyzerTestHarness.RunAsync(
+      new ReadOnlyItemOutputAnalyzer(),
+      new[] { Stubs, BindingStubs, consumer }
+    );
+
+    Assert.That(diags.Where("FT1102").ToList(), Is.Empty);
+  }
+
+  [Test]
   public void SupportedDiagnostics_ExposesFt1102()
   {
     var analyzer = new ReadOnlyItemOutputAnalyzer();

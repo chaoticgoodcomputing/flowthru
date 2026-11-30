@@ -64,10 +64,10 @@ public sealed class MermaidMetadataProvider : IMetadataProvider, IPostRunMetadat
   )
   {
     _outputDirectory = outputDirectory ?? throw new ArgumentNullException(nameof(outputDirectory));
-    _dagFilenameTemplate = dagFilenameTemplate
-      ?? throw new ArgumentNullException(nameof(dagFilenameTemplate));
-    _runFilenameTemplate = runFilenameTemplate
-      ?? throw new ArgumentNullException(nameof(runFilenameTemplate));
+    _dagFilenameTemplate =
+      dagFilenameTemplate ?? throw new ArgumentNullException(nameof(dagFilenameTemplate));
+    _runFilenameTemplate =
+      runFilenameTemplate ?? throw new ArgumentNullException(nameof(runFilenameTemplate));
     _timestampConfig = timestampConfig ?? throw new ArgumentNullException(nameof(timestampConfig));
     _direction = direction;
     _theme = theme ?? throw new ArgumentNullException(nameof(theme));
@@ -84,66 +84,85 @@ public sealed class MermaidMetadataProvider : IMetadataProvider, IPostRunMetadat
 
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Emit(FlowMetadataContext ctx) =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      var timestamp = _timestampConfig.GenerateTimestamp();
-      var filename = FilenameTemplateParser.Render(
-        ctx.EffectiveFlow.Label, _dagFilenameTemplate, timestamp
-      ) + ".md";
-      var filePath = Path.Combine(_outputDirectory, filename);
+    FlowIO.LiftAsync(
+      async ct =>
+      {
+        var timestamp = _timestampConfig.GenerateTimestamp();
+        var filename =
+          FilenameTemplateParser.Render(ctx.EffectiveFlow.Label, _dagFilenameTemplate, timestamp)
+          + ".md";
+        var filePath = Path.Combine(_outputDirectory, filename);
 
-      _logger?.LogInformation("Exporting Mermaid DAG diagram to {FilePath}", filePath);
+        _logger?.LogInformation("Exporting Mermaid DAG diagram to {FilePath}", filePath);
 
-      Directory.CreateDirectory(_outputDirectory);
-      var topology = _showFullDag ? ctx.MergedFlow : ctx.EffectiveFlow;
-      var perFlow = ShouldEmitPerFlow(topology);
-      var diagram = perFlow
-        ? MermaidDiagramRenderer.RenderDagPerFlow(
-            ctx, _showFullDag, _direction, _theme, _perFlow.HeadingLevel)
-        : MermaidDiagramRenderer.RenderDag(ctx, _showFullDag, _direction, _theme);
-      await AtomicWriteFile(filePath, diagram, ct).ConfigureAwait(false);
+        Directory.CreateDirectory(_outputDirectory);
+        var topology = _showFullDag ? ctx.MergedFlow : ctx.EffectiveFlow;
+        var perFlow = ShouldEmitPerFlow(topology);
+        var diagram = perFlow
+          ? MermaidDiagramRenderer.RenderDagPerFlow(
+            ctx,
+            _showFullDag,
+            _direction,
+            _theme,
+            _perFlow.HeadingLevel
+          )
+          : MermaidDiagramRenderer.RenderDag(ctx, _showFullDag, _direction, _theme);
+        await AtomicWriteFile(filePath, diagram, ct).ConfigureAwait(false);
 
-      _logger?.LogInformation(
-        "Exported Mermaid DAG diagram ({Steps} steps, fullDag={FullDag}, perFlow={PerFlow})",
-        topology.Steps.Count,
-        _showFullDag,
-        perFlow
-      );
+        _logger?.LogInformation(
+          "Exported Mermaid DAG diagram ({Steps} steps, fullDag={FullDag}, perFlow={PerFlow})",
+          topology.Steps.Count,
+          _showFullDag,
+          perFlow
+        );
 
-      return FlowUnit.Default;
-    }, source: $"MermaidMetadataProvider.Emit[Dag,{ctx.EffectiveFlow.Label}]");
+        return FlowUnit.Default;
+      },
+      source: $"MermaidMetadataProvider.Emit[Dag,{ctx.EffectiveFlow.Label}]"
+    );
 
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Emit(FlowRunMetadataContext ctx) =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      var timestamp = _timestampConfig.GenerateTimestamp();
-      var filename = FilenameTemplateParser.Render(
-        ctx.Static.EffectiveFlow.Label, _runFilenameTemplate, timestamp
-      ) + ".md";
-      var filePath = Path.Combine(_outputDirectory, filename);
+    FlowIO.LiftAsync(
+      async ct =>
+      {
+        var timestamp = _timestampConfig.GenerateTimestamp();
+        var filename =
+          FilenameTemplateParser.Render(
+            ctx.Static.EffectiveFlow.Label,
+            _runFilenameTemplate,
+            timestamp
+          ) + ".md";
+        var filePath = Path.Combine(_outputDirectory, filename);
 
-      _logger?.LogInformation("Exporting Mermaid run diagram to {FilePath}", filePath);
+        _logger?.LogInformation("Exporting Mermaid run diagram to {FilePath}", filePath);
 
-      Directory.CreateDirectory(_outputDirectory);
-      var topology = _showFullDag ? ctx.Static.MergedFlow : ctx.Static.EffectiveFlow;
-      var perFlow = ShouldEmitPerFlow(topology);
-      var diagram = perFlow
-        ? MermaidDiagramRenderer.RenderRunPerFlow(
-            ctx, _showFullDag, _direction, _theme, _perFlow.HeadingLevel)
-        : MermaidDiagramRenderer.RenderRun(ctx, _showFullDag, _direction, _theme);
-      await AtomicWriteFile(filePath, diagram, ct).ConfigureAwait(false);
+        Directory.CreateDirectory(_outputDirectory);
+        var topology = _showFullDag ? ctx.Static.MergedFlow : ctx.Static.EffectiveFlow;
+        var perFlow = ShouldEmitPerFlow(topology);
+        var diagram = perFlow
+          ? MermaidDiagramRenderer.RenderRunPerFlow(
+            ctx,
+            _showFullDag,
+            _direction,
+            _theme,
+            _perFlow.HeadingLevel
+          )
+          : MermaidDiagramRenderer.RenderRun(ctx, _showFullDag, _direction, _theme);
+        await AtomicWriteFile(filePath, diagram, ct).ConfigureAwait(false);
 
-      _logger?.LogInformation(
-        "Exported Mermaid run diagram (success={Success}, steps={Steps}, fullDag={FullDag}, perFlow={PerFlow})",
-        ctx.Result.IsSuccess,
-        ctx.Result.StepResults.Count,
-        _showFullDag,
-        perFlow
-      );
+        _logger?.LogInformation(
+          "Exported Mermaid run diagram (success={Success}, steps={Steps}, fullDag={FullDag}, perFlow={PerFlow})",
+          ctx.Result.IsSuccess,
+          ctx.Result.StepResults.Count,
+          _showFullDag,
+          perFlow
+        );
 
-      return FlowUnit.Default;
-    }, source: $"MermaidMetadataProvider.Emit[Run,{ctx.Static.EffectiveFlow.Label}]");
+        return FlowUnit.Default;
+      },
+      source: $"MermaidMetadataProvider.Emit[Run,{ctx.Static.EffectiveFlow.Label}]"
+    );
 
   /// <summary>
   /// Per-flow emission gate. <see cref="PerFlowMode.Auto"/> counts
@@ -154,17 +173,18 @@ public sealed class MermaidMetadataProvider : IMetadataProvider, IPostRunMetadat
   /// keeps the threshold consistent with the per-flow document's
   /// actual block count.
   /// </summary>
-  private bool ShouldEmitPerFlow(BuiltFlow topology) => _perFlow.Mode switch
-  {
-    PerFlowMode.Disabled => false,
-    PerFlowMode.Enabled => true,
-    PerFlowMode.Auto => CountDistinctFlows(topology) >= _perFlow.AutoThreshold,
-    _ => false,
-  };
+  private bool ShouldEmitPerFlow(BuiltFlow topology) =>
+    _perFlow.Mode switch
+    {
+      PerFlowMode.Disabled => false,
+      PerFlowMode.Enabled => true,
+      PerFlowMode.Auto => CountDistinctFlows(topology) >= _perFlow.AutoThreshold,
+      _ => false,
+    };
 
   private static int CountDistinctFlows(BuiltFlow topology) =>
-    topology.Steps
-      .Select(s => string.IsNullOrEmpty(s.FlowLabel) ? topology.Label : s.FlowLabel)
+    topology
+      .Steps.Select(s => string.IsNullOrEmpty(s.FlowLabel) ? topology.Label : s.FlowLabel)
       .Distinct(StringComparer.Ordinal)
       .Count();
 
@@ -174,15 +194,21 @@ public sealed class MermaidMetadataProvider : IMetadataProvider, IPostRunMetadat
     try
     {
       await File.WriteAllTextAsync(tempPath, content, ct).ConfigureAwait(false);
-      if (File.Exists(filePath)) File.Delete(filePath);
+      if (File.Exists(filePath))
+        File.Delete(filePath);
       File.Move(tempPath, filePath);
     }
     finally
     {
       if (File.Exists(tempPath))
       {
-        try { File.Delete(tempPath); }
-        catch { /* best-effort cleanup */ }
+        try
+        {
+          File.Delete(tempPath);
+        }
+        catch
+        { /* best-effort cleanup */
+        }
       }
     }
   }

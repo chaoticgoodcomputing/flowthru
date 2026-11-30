@@ -34,7 +34,11 @@ public sealed class HttpStorageMedium : IStorageMedium, ISupportsFingerprint
   private readonly HttpClient _httpClient;
   private readonly IReadOnlyList<ServiceDependency> _serviceDependencies;
 
-  public HttpStorageMedium(Uri uri, HttpClient httpClient, int maxConcurrentRequestsPerHost = int.MaxValue)
+  public HttpStorageMedium(
+    Uri uri,
+    HttpClient httpClient,
+    int maxConcurrentRequestsPerHost = int.MaxValue
+  )
   {
     _uri = uri ?? throw new ArgumentNullException(nameof(uri));
     _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
@@ -42,11 +46,7 @@ public sealed class HttpStorageMedium : IStorageMedium, ISupportsFingerprint
   }
 
   /// <inheritdoc/>
-  public StorageTraits Traits => new()
-  {
-    CanWrite = false,
-    CanStream = true,
-  };
+  public StorageTraits Traits => new() { CanWrite = false, CanStream = true };
 
   /// <inheritdoc/>
   /// <remarks>
@@ -59,9 +59,9 @@ public sealed class HttpStorageMedium : IStorageMedium, ISupportsFingerprint
   public FlowIO<Stream> ReadStream() =>
     FlowIO.LiftAsync(async ct =>
     {
-      var response = await _httpClient.GetAsync(
-        _uri, HttpCompletionOption.ResponseHeadersRead, ct
-      ).ConfigureAwait(false);
+      var response = await _httpClient
+        .GetAsync(_uri, HttpCompletionOption.ResponseHeadersRead, ct)
+        .ConfigureAwait(false);
       response.EnsureSuccessStatusCode();
       return await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
     });
@@ -76,10 +76,12 @@ public sealed class HttpStorageMedium : IStorageMedium, ISupportsFingerprint
   /// constraint surfaces at wire-up rather than at first save.
   /// </remarks>
   public FlowIO<FlowUnit> WriteStream(Stream stream) =>
-    FlowIO.Fail<FlowUnit>(new RuntimeError.External(
-      $"HttpStorageMedium.WriteStream[{_uri}]",
-      new InvalidOperationException(
-        $"HttpStorageMedium is read-only; cannot write to '{_uri}'.")));
+    FlowIO.Fail<FlowUnit>(
+      new RuntimeError.External(
+        $"HttpStorageMedium.WriteStream[{_uri}]",
+        new InvalidOperationException($"HttpStorageMedium is read-only; cannot write to '{_uri}'.")
+      )
+    );
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() =>
@@ -91,7 +93,10 @@ public sealed class HttpStorageMedium : IStorageMedium, ISupportsFingerprint
         var response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
         return response.IsSuccessStatusCode;
       }
-      catch (HttpRequestException) { return false; }
+      catch (HttpRequestException)
+      {
+        return false;
+      }
     });
 
   /// <inheritdoc/>
@@ -126,8 +131,8 @@ public sealed class HttpStorageMedium : IStorageMedium, ISupportsFingerprint
         {
           throw new InvalidOperationException(
             $"HTTP server at '{_uri}' returned neither an ETag nor a Last-Modified header. "
-            + "HttpStorageMedium cannot derive a fingerprint without one of these "
-            + "validators; the dependent step will be treated as uncacheable."
+              + "HttpStorageMedium cannot derive a fingerprint without one of these "
+              + "validators; the dependent step will be treated as uncacheable."
           );
         }
 

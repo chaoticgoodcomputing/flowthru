@@ -60,19 +60,13 @@ public static class BuildMethodCoverageStep
                         .Select(projGroup => new TestProjectHits
                         {
                           TestProjectName = projGroup.Key,
-                          TotalHits = projGroup
-                            .OrderBy(r => r.LineNumber)
-                            .First()
-                            .Hits,
+                          TotalHits = projGroup.OrderBy(r => r.LineNumber).First().Hits,
                         })
                         .ToList();
 
                       // Distinct line numbers — Cobertura emits one <line> per instrumented
                       // line per test project, so deduplicating gives the true method size.
-                      var distinctLines = methodGroup
-                        .Select(r => r.LineNumber)
-                        .Distinct()
-                        .Count();
+                      var distinctLines = methodGroup.Select(r => r.LineNumber).Distinct().Count();
 
                       // SourceFile is uniform within a (className, methodName, signature)
                       // group — every contributing line came from the same Cobertura
@@ -229,7 +223,10 @@ public static class BuildMethodCoverageStep
     [FUnitStepTest(typeof(BuildMethodCoverageStep))]
     public void SourceFile_PassesThroughFromUnderlyingLines()
     {
-      var rows = new[] { Row("T", "Pkg", "Pkg.Foo", "Bar", "()", 1, 1, sourceFile: "src/Pkg/Foo.cs") };
+      var rows = new[]
+      {
+        Row("T", "Pkg", "Pkg.Foo", "Bar", "()", 1, 1, sourceFile: "src/Pkg/Foo.cs"),
+      };
 
       var method = Invoke(BuildMethodCoverageStep.Create(), rows)
         .Single()

@@ -43,10 +43,9 @@ public class UseConfigurationTests
     // anything else that takes IConfiguration) read it. DI must surface the
     // same instance (singleton) every time.
     var config = new ConfigurationBuilder()
-      .AddInMemoryCollection(new Dictionary<string, string?>
-      {
-        ["FlowConfig:Region"] = "eu-west-1",
-      })
+      .AddInMemoryCollection(
+        new Dictionary<string, string?> { ["FlowConfig:Region"] = "eu-west-1" }
+      )
       .Build();
 
     var services = new ServiceCollection();
@@ -59,20 +58,25 @@ public class UseConfigurationTests
 
     using var sp = services.BuildServiceProvider();
     var resolved = sp.GetService<IConfiguration>();
-    Assert.That(resolved, Is.SameAs(config),
+    Assert.That(
+      resolved,
+      Is.SameAs(config),
       "UseConfiguration must register the supplied IConfiguration as a singleton, "
-      + "resolvable by DI without wrapping.");
+        + "resolvable by DI without wrapping."
+    );
   }
 
   [Test]
   public async Task UseConfiguration_ConfigurationItemUsableInCatalog()
   {
     var config = new ConfigurationBuilder()
-      .AddInMemoryCollection(new Dictionary<string, string?>
-      {
-        ["FlowConfig:Region"] = "eu-west-1",
-        ["FlowConfig:MaxConcurrency"] = "4",
-      })
+      .AddInMemoryCollection(
+        new Dictionary<string, string?>
+        {
+          ["FlowConfig:Region"] = "eu-west-1",
+          ["FlowConfig:MaxConcurrency"] = "4",
+        }
+      )
       .Build();
 
     var services = new ServiceCollection();
@@ -87,8 +91,11 @@ public class UseConfigurationTests
     var catalog = sp.GetRequiredService<ConfigCatalog>();
 
     var configItem = catalog.FlowConfig;
-    Assert.That(configItem.StorageKind, Is.EqualTo("configuration"),
-      "A configuration-bound item reports the configuration storage kind.");
+    Assert.That(
+      configItem.StorageKind,
+      Is.EqualTo("configuration"),
+      "A configuration-bound item reports the configuration storage kind."
+    );
 
     var loaded = await configItem.Load().Run();
     Assert.That(loaded, Is.InstanceOf<EffResult<FlowConfigPayload>.Success>());
@@ -101,8 +108,8 @@ public class UseConfigurationTests
   public void UseConfiguration_NullConfiguration_Throws()
   {
     var services = new ServiceCollection();
-    Assert.Throws<ArgumentNullException>(() =>
-      services.AddFlowthru(b => b.UseConfiguration(null!))
+    Assert.Throws<ArgumentNullException>(
+      () => services.AddFlowthru(b => b.UseConfiguration(null!))
     );
   }
 
@@ -115,10 +122,7 @@ public class UseConfigurationTests
     // should compose them into a single IConfiguration before calling.
     var first = new ConfigurationBuilder().Build();
     var second = new ConfigurationBuilder()
-      .AddInMemoryCollection(new Dictionary<string, string?>
-      {
-        ["x"] = "1",
-      })
+      .AddInMemoryCollection(new Dictionary<string, string?> { ["x"] = "1" })
       .Build();
 
     var services = new ServiceCollection();
@@ -131,7 +135,10 @@ public class UseConfigurationTests
 
     using var sp = services.BuildServiceProvider();
     var resolved = sp.GetService<IConfiguration>();
-    Assert.That(resolved, Is.SameAs(second),
-      "The most-recent UseConfiguration call must win — standard DI replace semantics.");
+    Assert.That(
+      resolved,
+      Is.SameAs(second),
+      "The most-recent UseConfiguration call must win — standard DI replace semantics."
+    );
   }
 }

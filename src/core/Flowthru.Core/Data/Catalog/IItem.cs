@@ -37,8 +37,8 @@ public interface IItem<T> : IItem
 /// <summary>
 /// Marker interface for catalog items whose <see cref="IItem{T}.Save"/>
 /// always fails — i.e. items that participate in flows only as inputs.
-/// Canonical implementer is
-/// <see cref="Flowthru.Data.Catalog.Configuration.ConfigurationItem{T}"/>; any
+/// Configuration storage is the canonical case (an item bound with
+/// <c>.Bind(b =&gt; b.FromConfiguration()…)</c> refuses writes); any
 /// catalog item whose backing source is logically read-only (a remote
 /// service status feed, a frozen reference table, etc.) may opt in by
 /// implementing this interface.

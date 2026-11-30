@@ -41,7 +41,8 @@ public class PythonStepGenerator : IIncrementalGenerator
       context.CompilationProvider,
       (ctx, compilation) =>
       {
-        if (compilation.AssemblyName != "Flowthru.Extensions.Python") return;
+        if (compilation.AssemblyName != "Flowthru.Extensions.Python")
+          return;
         EmitMatrix(ctx);
       }
     );
@@ -71,14 +72,18 @@ public class PythonStepGenerator : IIncrementalGenerator
     {
       for (int outputs = 1; outputs <= MaxOutputs; outputs++)
       {
-        if (inputs == 1 && outputs == 1) continue;
+        if (inputs == 1 && outputs == 1)
+          continue;
         EmitOverload(sb, inputs, outputs);
         sb.AppendLine();
       }
     }
 
     sb.AppendLine("}");
-    context.AddSource("PythonStepFactory.Generated.cs", SourceText.From(sb.ToString(), Encoding.UTF8));
+    context.AddSource(
+      "PythonStepFactory.Generated.cs",
+      SourceText.From(sb.ToString(), Encoding.UTF8)
+    );
   }
 
   private static void EmitOverload(StringBuilder sb, int inputCount, int outputCount)
@@ -93,45 +98,45 @@ public class PythonStepGenerator : IIncrementalGenerator
 
     sb.AppendLine(
       $$"""
-        public static FlowBuilder AddPythonStep<{{typeParams}}>(
-          this FlowBuilder builder,
-          string label,
-          string module,
-          string function,
-          {{inputParam}} input,
-          {{outputParam}} output,
-          IPythonExecutor executor,
-          System.Collections.Generic.IReadOnlyList<ServiceDependency>? services = null,
-          string? codeVersion = null
-        )
-        {
-          if (builder == null) throw new System.ArgumentNullException(nameof(builder));
-          if (string.IsNullOrWhiteSpace(label))
-            throw new System.ArgumentException("Label cannot be null or whitespace.", nameof(label));
-          if (string.IsNullOrWhiteSpace(module))
-            throw new System.ArgumentException("Module name cannot be null or whitespace.", nameof(module));
-          if (string.IsNullOrWhiteSpace(function))
-            throw new System.ArgumentException("Function name cannot be null or whitespace.", nameof(function));
-          if (executor == null) throw new System.ArgumentNullException(nameof(executor));
+      public static FlowBuilder AddPythonStep<{{typeParams}}>(
+        this FlowBuilder builder,
+        string label,
+        string module,
+        string function,
+        {{inputParam}} input,
+        {{outputParam}} output,
+        IPythonExecutor executor,
+        System.Collections.Generic.IReadOnlyList<ServiceDependency>? services = null,
+        string? codeVersion = null
+      )
+      {
+        if (builder == null) throw new System.ArgumentNullException(nameof(builder));
+        if (string.IsNullOrWhiteSpace(label))
+          throw new System.ArgumentException("Label cannot be null or whitespace.", nameof(label));
+        if (string.IsNullOrWhiteSpace(module))
+          throw new System.ArgumentException("Module name cannot be null or whitespace.", nameof(module));
+        if (string.IsNullOrWhiteSpace(function))
+          throw new System.ArgumentException("Function name cannot be null or whitespace.", nameof(function));
+        if (executor == null) throw new System.ArgumentNullException(nameof(executor));
 
-          // Auto-derive a CodeVersion when the @step(cacheable=True)
-          // decorator opted this step in (the source generator emits a
-          // PythonStepCacheRegistry registration at module load). An
-          // explicit codeVersion argument always wins, so power users
-          // who want a custom identity keep that escape hatch.
-          if (codeVersion is null)
+        // Auto-derive a CodeVersion when the @step(cacheable=True)
+        // decorator opted this step in (the source generator emits a
+        // PythonStepCacheRegistry registration at module load). An
+        // explicit codeVersion argument always wins, so power users
+        // who want a custom identity keep that escape hatch.
+        if (codeVersion is null)
+        {
+          var cacheEntry = global::Flowthru.Step.Python.PythonStepCacheRegistry.Lookup(module, function);
+          if (cacheEntry is not null)
           {
-            var cacheEntry = global::Flowthru.Step.Python.PythonStepCacheRegistry.Lookup(module, function);
-            if (cacheEntry is not null)
-            {
-              codeVersion = global::Flowthru.Step.Python.PythonCodeVersion.Derive(
-                pyPath: cacheEntry.PyFilePath,
-                interpreterVersion: executor.GetInterpreterVersion(),
-                requirementsPath: cacheEntry.ResolveLockfile()
-              );
-            }
+            codeVersion = global::Flowthru.Step.Python.PythonCodeVersion.Derive(
+              pyPath: cacheEntry.PyFilePath,
+              interpreterVersion: executor.GetInterpreterVersion(),
+              requirementsPath: cacheEntry.ResolveLockfile()
+            );
           }
-        """
+        }
+      """
     );
 
     EmitInputDeconstruction(sb, inputCount);
@@ -170,44 +175,52 @@ public class PythonStepGenerator : IIncrementalGenerator
   private static string TypeParams(int inputCount, int outputCount)
   {
     var parts = new List<string>();
-    for (int i = 1; i <= inputCount; i++) parts.Add($"TIn{i}");
-    for (int i = 1; i <= outputCount; i++) parts.Add($"TOut{i}");
+    for (int i = 1; i <= inputCount; i++)
+      parts.Add($"TIn{i}");
+    for (int i = 1; i <= outputCount; i++)
+      parts.Add($"TOut{i}");
     return string.Join(", ", parts);
   }
 
   private static string InputParameter(int inputCount)
   {
-    if (inputCount == 1) return "IItem<TIn1>";
+    if (inputCount == 1)
+      return "IItem<TIn1>";
     var types = string.Join(", ", Enumerable.Range(1, inputCount).Select(i => $"IItem<TIn{i}>"));
     return $"({types})";
   }
 
   private static string OutputParameter(int outputCount)
   {
-    if (outputCount == 1) return "IItem<TOut1>";
+    if (outputCount == 1)
+      return "IItem<TOut1>";
     var types = string.Join(", ", Enumerable.Range(1, outputCount).Select(i => $"IItem<TOut{i}>"));
     return $"({types})";
   }
 
   private static string InputTupleType(int inputCount)
   {
-    if (inputCount == 1) return "TIn1";
+    if (inputCount == 1)
+      return "TIn1";
     return $"({string.Join(", ", Enumerable.Range(1, inputCount).Select(i => $"TIn{i}"))})";
   }
 
   private static string OutputTupleType(int outputCount)
   {
-    if (outputCount == 1) return "TOut1";
+    if (outputCount == 1)
+      return "TOut1";
     return $"({string.Join(", ", Enumerable.Range(1, outputCount).Select(i => $"TOut{i}"))})";
   }
 
   private static void EmitInputDeconstruction(StringBuilder sb, int inputCount)
   {
-    if (inputCount <= 1) return;
+    if (inputCount <= 1)
+      return;
     sb.Append("    var (");
     for (int i = 1; i <= inputCount; i++)
     {
-      if (i > 1) sb.Append(", ");
+      if (i > 1)
+        sb.Append(", ");
       sb.Append($"input{i}");
     }
     sb.AppendLine(") = input;");
@@ -215,11 +228,13 @@ public class PythonStepGenerator : IIncrementalGenerator
 
   private static void EmitOutputDeconstruction(StringBuilder sb, int outputCount)
   {
-    if (outputCount <= 1) return;
+    if (outputCount <= 1)
+      return;
     sb.Append("    var (");
     for (int i = 1; i <= outputCount; i++)
     {
-      if (i > 1) sb.Append(", ");
+      if (i > 1)
+        sb.Append(", ");
       sb.Append($"output{i}");
     }
     sb.AppendLine(") = output;");
@@ -227,13 +242,15 @@ public class PythonStepGenerator : IIncrementalGenerator
 
   private static string InputsListExpression(int inputCount)
   {
-    if (inputCount == 1) return "input";
+    if (inputCount == 1)
+      return "input";
     return string.Join(", ", Enumerable.Range(1, inputCount).Select(i => $"input{i}"));
   }
 
   private static string OutputsListExpression(int outputCount)
   {
-    if (outputCount == 1) return "output";
+    if (outputCount == 1)
+      return "output";
     return string.Join(", ", Enumerable.Range(1, outputCount).Select(i => $"output{i}"));
   }
 
@@ -245,7 +262,8 @@ public class PythonStepGenerator : IIncrementalGenerator
   /// </summary>
   private static string LoadInputsExpression(int inputCount)
   {
-    if (inputCount == 1) return "input.Load()";
+    if (inputCount == 1)
+      return "input.Load()";
 
     // from a in input1.Load() from b in input2.Load() ... select (a, b, ...)
     var sb = new StringBuilder();
@@ -266,7 +284,8 @@ public class PythonStepGenerator : IIncrementalGenerator
   /// </summary>
   private static string SaveOutputsExpression(int outputCount, string outputTupleType)
   {
-    if (outputCount == 1) return "out_ => output.Save(out_)";
+    if (outputCount == 1)
+      return "out_ => output.Save(out_)";
 
     // out_ => { var (o1, o2, ...) = out_; return from _ in output1.Save(o1) from __ in output2.Save(o2) ... select FlowUnit.Default; }
     var letters = Enumerable.Range(0, outputCount).Select(i => $"o{i + 1}").ToArray();
@@ -290,14 +309,18 @@ public class PythonStepGenerator : IIncrementalGenerator
     sb.AppendLine(
       $"""
         /// <summary>
-        /// Adds a Python step with {inputCount} input{(inputCount == 1 ? "" : "s")} and {outputCount} output{(outputCount == 1 ? "" : "s")}.
+        /// Adds a Python step with {inputCount} input{(
+        inputCount == 1 ? "" : "s"
+      )} and {outputCount} output{(outputCount == 1 ? "" : "s")}.
         /// Construction is pure — module-import, decorator-presence, and schema-agreement
         /// checks are deferred to the pre-flight <c>PythonStepValidationHook</c>.
         /// </summary>
       """
     );
-    for (int i = 1; i <= inputCount; i++) sb.AppendLine($"  /// <typeparam name=\"TIn{i}\">Input type {i}.</typeparam>");
-    for (int i = 1; i <= outputCount; i++) sb.AppendLine($"  /// <typeparam name=\"TOut{i}\">Output type {i}.</typeparam>");
+    for (int i = 1; i <= inputCount; i++)
+      sb.AppendLine($"  /// <typeparam name=\"TIn{i}\">Input type {i}.</typeparam>");
+    for (int i = 1; i <= outputCount; i++)
+      sb.AppendLine($"  /// <typeparam name=\"TOut{i}\">Output type {i}.</typeparam>");
     sb.AppendLine(
       """
         /// <param name="builder">Flow builder.</param>

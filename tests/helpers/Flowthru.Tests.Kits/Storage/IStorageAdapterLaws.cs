@@ -58,18 +58,27 @@ public abstract class IStorageAdapterLaws<T>
     }
 
     var saveResult = await adapter.Save(SampleData).Run();
-    Assert.That(saveResult, Is.InstanceOf<EffResult<FlowUnit>.Success>(),
-      "Save should succeed against the well-formed adapter.");
+    Assert.That(
+      saveResult,
+      Is.InstanceOf<EffResult<FlowUnit>.Success>(),
+      "Save should succeed against the well-formed adapter."
+    );
 
     var loadResult = await adapter.Load().Run();
-    Assert.That(loadResult, Is.InstanceOf<EffResult<T>.Success>(),
-      "Load should succeed after a successful Save.");
+    Assert.That(
+      loadResult,
+      Is.InstanceOf<EffResult<T>.Success>(),
+      "Load should succeed after a successful Save."
+    );
 
     var loaded = ((EffResult<T>.Success)loadResult).Value;
     if (Comparer is not null)
     {
-      Assert.That(Comparer.Equals(loaded, SampleData), Is.True,
-        "Loaded data should equal saved data per the supplied comparer.");
+      Assert.That(
+        Comparer.Equals(loaded, SampleData),
+        Is.True,
+        "Loaded data should equal saved data per the supplied comparer."
+      );
     }
   }
 
@@ -90,9 +99,12 @@ public abstract class IStorageAdapterLaws<T>
     var result = await adapter.ProbeSample(sampleSize: 10).Run();
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
-    Assert.That(validation.IsValid, Is.True,
+    Assert.That(
+      validation.IsValid,
+      Is.True,
       $"ProbeSample on a well-formed source should succeed. "
-        + $"Errors: {string.Join("; ", validation.Errors.Select(e => e.Message))}");
+        + $"Errors: {string.Join("; ", validation.Errors.Select(e => e.Message))}"
+    );
   }
 
   /// <summary>ProbeSample on a missing source surfaces the expected error type.</summary>
@@ -104,11 +116,17 @@ public abstract class IStorageAdapterLaws<T>
     var result = await adapter.ProbeSample(sampleSize: 10).Run();
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
-    Assert.That(validation.IsValid, Is.False,
-      "ProbeSample on a missing source should produce an Invalid result.");
-    Assert.That(validation.Errors, Has.Some.Matches<ValidationError>(e => e.ErrorType == MissingSourceErrorType),
+    Assert.That(
+      validation.IsValid,
+      Is.False,
+      "ProbeSample on a missing source should produce an Invalid result."
+    );
+    Assert.That(
+      validation.Errors,
+      Has.Some.Matches<ValidationError>(e => e.ErrorType == MissingSourceErrorType),
       $"Expected error type {MissingSourceErrorType}. Got: "
-        + $"{string.Join(", ", validation.Errors.Select(e => $"[{e.ErrorType}] {e.Message}"))}");
+        + $"{string.Join(", ", validation.Errors.Select(e => $"[{e.ErrorType}] {e.Message}"))}"
+    );
   }
 
   // ── Existence laws ─────────────────────────────────────────────────────
@@ -133,8 +151,11 @@ public abstract class IStorageAdapterLaws<T>
     var result = await adapter.ProbeWriteTarget().Run();
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
-    Assert.That(validation.IsValid, Is.True,
+    Assert.That(
+      validation.IsValid,
+      Is.True,
       $"ProbeWriteTarget should succeed for a writable adapter. "
-        + $"Errors: {string.Join("; ", validation.Errors.Select(e => e.Message))}");
+        + $"Errors: {string.Join("; ", validation.Errors.Select(e => e.Message))}"
+    );
   }
 }

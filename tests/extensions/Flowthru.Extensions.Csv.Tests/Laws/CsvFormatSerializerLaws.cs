@@ -1,6 +1,6 @@
-using Flowthru.Extensions.Csv.Tests.Fixtures;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Csv;
+using Flowthru.Extensions.Csv.Tests.Fixtures;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Extensions.Csv.Tests.Laws;
@@ -20,9 +20,24 @@ public class CsvFormatSerializerLaws_FlatRow : IFormatSerializerLaws<FlatRow>
   protected override IEnumerable<FlatRow> SampleRows =>
     new[]
     {
-      new FlatRow { Id = 1, Name = "Alice", Value = 1.5 },
-      new FlatRow { Id = 2, Name = "Bob", Value = 2.5 },
-      new FlatRow { Id = 3, Name = "Charlie", Value = 3.5 },
+      new FlatRow
+      {
+        Id = 1,
+        Name = "Alice",
+        Value = 1.5,
+      },
+      new FlatRow
+      {
+        Id = 2,
+        Name = "Bob",
+        Value = 2.5,
+      },
+      new FlatRow
+      {
+        Id = 3,
+        Name = "Charlie",
+        Value = 3.5,
+      },
     };
 }
 

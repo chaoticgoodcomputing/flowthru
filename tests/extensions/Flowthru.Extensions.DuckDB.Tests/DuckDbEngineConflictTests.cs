@@ -29,7 +29,9 @@ public class DuckDbEngineConflictTests
   public void SetUp()
   {
     _root = SysIO.Path.Combine(
-      SysIO.Path.GetTempPath(), $"flowthru-duckdb-conflict-{Guid.NewGuid():N}");
+      SysIO.Path.GetTempPath(),
+      $"flowthru-duckdb-conflict-{Guid.NewGuid():N}"
+    );
     SysIO.Directory.CreateDirectory(_root);
   }
 
@@ -38,8 +40,13 @@ public class DuckDbEngineConflictTests
   {
     if (SysIO.Directory.Exists(_root))
     {
-      try { SysIO.Directory.Delete(_root, recursive: true); }
-      catch { /* best effort */ }
+      try
+      {
+        SysIO.Directory.Delete(_root, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -52,8 +59,9 @@ public class DuckDbEngineConflictTests
 
     Assert.That(
       step.ServiceDependencies,
-      Has.Some.Matches<ServiceDependency>(
-        d => d is ServiceDependency.CSharp cs && cs.ServiceType == typeof(IDuckDbEngine)),
+      Has.Some.Matches<ServiceDependency>(d =>
+        d is ServiceDependency.CSharp cs && cs.ServiceType == typeof(IDuckDbEngine)
+      ),
       "Every DuckDB transform must declare IDuckDbEngine so the scheduler can gate it."
     );
   }
@@ -68,11 +76,17 @@ public class DuckDbEngineConflictTests
     var profile = contributor.Contribute(ServiceDependency.Of<IDuckDbEngine>());
 
     Assert.That(profile, Is.Not.Null, "The contributor must recognise the engine dependency.");
-    Assert.That(profile!.Capacity, Is.EqualTo(3),
-      "Capacity must reflect the resolved engine's MaxConcurrency, not a hardcoded value.");
-    Assert.That(profile.AffectsOutputs, Is.False,
+    Assert.That(
+      profile!.Capacity,
+      Is.EqualTo(3),
+      "Capacity must reflect the resolved engine's MaxConcurrency, not a hardcoded value."
+    );
+    Assert.That(
+      profile.AffectsOutputs,
+      Is.False,
       "The engine is cache-neutral — a transform's determinism lives in its SQL and "
-      + "inputs, not the engine instance's identity.");
+        + "inputs, not the engine instance's identity."
+    );
   }
 
   [Test]
@@ -84,7 +98,7 @@ public class DuckDbEngineConflictTests
       contributor.Contribute(ServiceDependency.Of<IDisposable>()),
       Is.Null,
       "A contributor speaks only for its own resource — null lets the composite provider "
-      + "fall through."
+        + "fall through."
     );
   }
 
@@ -94,7 +108,9 @@ public class DuckDbEngineConflictTests
   public async Task Transforms_SharingSerialEngine_SerializeUnderParallelism()
   {
     var maxConcurrent = await RunTwoIndependentTransformsAsync(maxConcurrency: 1);
-    Assert.That(maxConcurrent, Is.EqualTo(1),
+    Assert.That(
+      maxConcurrent,
+      Is.EqualTo(1),
       "A capacity-1 engine must hold two independent transforms apart even at Parallelism=4."
     );
   }
@@ -107,7 +123,9 @@ public class DuckDbEngineConflictTests
     // dynamically, and that the harness genuinely observes overlap (so
     // the serial assertion above is real).
     var maxConcurrent = await RunTwoIndependentTransformsAsync(maxConcurrency: 2);
-    Assert.That(maxConcurrent, Is.EqualTo(2),
+    Assert.That(
+      maxConcurrent,
+      Is.EqualTo(2),
       "An engine declaring MaxConcurrency=2 must let two transforms co-run."
     );
   }
@@ -118,18 +136,22 @@ public class DuckDbEngineConflictTests
   {
     var engine = new RecordingEngine(maxConcurrency);
 
-    var flow = FlowBuilder.CreateFlow($"duckdb-cg-{maxConcurrency}", b =>
-    {
-      b.Add(MakeStep("transform-a", engine, $"cg-a-{maxConcurrency}"));
-      b.Add(MakeStep("transform-b", engine, $"cg-b-{maxConcurrency}"));
-    });
+    var flow = FlowBuilder.CreateFlow(
+      $"duckdb-cg-{maxConcurrency}",
+      b =>
+      {
+        b.Add(MakeStep("transform-a", engine, $"cg-a-{maxConcurrency}"));
+        b.Add(MakeStep("transform-b", engine, $"cg-b-{maxConcurrency}"));
+      }
+    );
 
-    var profiles = new CompositeServiceProfileProvider(new IServiceProfileContributor[]
-    {
-      new DuckDbEngineProfileContributor(engine),
-    });
-    var result = await new ParallelFlowScheduler(profiles: profiles)
-      .ExecuteAsync(flow, new ExecutionOptions { Parallelism = 4 });
+    var profiles = new CompositeServiceProfileProvider(
+      new IServiceProfileContributor[] { new DuckDbEngineProfileContributor(engine) }
+    );
+    var result = await new ParallelFlowScheduler(profiles: profiles).ExecuteAsync(
+      flow,
+      new ExecutionOptions { Parallelism = 4 }
+    );
 
     Assert.That(result.IsSuccess, Is.True, "both transforms should succeed");
     return engine.MaxObserved;
@@ -140,13 +162,19 @@ public class DuckDbEngineConflictTests
   /// the recording engine never touches the files, so nothing is seeded.
   /// </summary>
   private DuckDbTransformStep<EventRow> MakeStep(
-    string label, IDuckDbEngine engine, string filePrefix
+    string label,
+    IDuckDbEngine engine,
+    string filePrefix
   )
   {
     var input = ItemFactory.Enumerable.Parquet<EventRow>(
-      $"{filePrefix}-in", SysIO.Path.Combine(_root, $"{filePrefix}-in.parquet"));
+      $"{filePrefix}-in",
+      SysIO.Path.Combine(_root, $"{filePrefix}-in.parquet")
+    );
     var output = ItemFactory.Enumerable.Parquet<EventRow>(
-      $"{filePrefix}-out", SysIO.Path.Combine(_root, $"{filePrefix}-out.parquet"));
+      $"{filePrefix}-out",
+      SysIO.Path.Combine(_root, $"{filePrefix}-out.parquet")
+    );
 
     return new DuckDbTransformStep<EventRow>(
       label: label,
@@ -175,14 +203,22 @@ public class DuckDbEngineConflictTests
 
     public int MaxConcurrency => _maxConcurrency;
     public string EngineVersion => "recording-engine-v1";
-    public int MaxObserved { get { lock (_gate) return _max; } }
+    public int MaxObserved
+    {
+      get
+      {
+        lock (_gate)
+          return _max;
+      }
+    }
 
     public FlowIO<DuckDbTransformResult> ExecuteTransform(DuckDbTransformRequest request) =>
       FlowIO.LiftAsync(
         async ct =>
         {
           var now = Interlocked.Increment(ref _running);
-          lock (_gate) _max = Math.Max(_max, now);
+          lock (_gate)
+            _max = Math.Max(_max, now);
           await Task.Delay(60, ct).ConfigureAwait(false); // window for overlap to surface
           Interlocked.Decrement(ref _running);
           return new DuckDbTransformResult(0, Array.Empty<(string, string)>());

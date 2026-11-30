@@ -37,6 +37,14 @@ public sealed record FlowResult
   /// </summary>
   public IReadOnlyList<Data.Quality.ObservationResult> Observations { get; init; } = [];
 
+  /// <summary>
+  /// True when the run stopped at pre-flight (an unknown environment, an
+  /// invalid merged DAG, a failed registration check or failed pre-flight
+  /// checks), so no step ran and <see cref="StepResults"/> holds only the
+  /// pre-flight errors. Post-run providers that probe outputs skip such a run.
+  /// </summary>
+  public bool PreFlightFailed { get; init; }
+
   /// <summary>Outcome for each step in declared order.</summary>
   public IReadOnlyList<StepResult> StepResults { get; }
 

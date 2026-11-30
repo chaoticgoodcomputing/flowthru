@@ -12,16 +12,24 @@ namespace Flowthru.Extensions.Google.Sheets.Tests;
 public sealed class ReplaceBatchTests
 {
   private static TableSchema Schema(int columns) =>
-    new(Enumerable.Range(0, columns)
-      .Select(i => new TableColumn($"c{i}", ColumnType.Text))
-      .ToList());
+    new(
+      Enumerable.Range(0, columns).Select(i => new TableColumn($"c{i}", ColumnType.Text)).ToList()
+    );
 
   // A table on sheet 1234, columns [0,3), rows [0,11): header at row 0, data
   // rows [1,11).
   private static ResolvedTable Table(
-    int sheetId = 1234, int startRow = 0, int endRow = 11, int startCol = 0, int endCol = 3) =>
-    new("T", Schema(endCol - startCol),
-      new TableRange(sheetId, startRow, endRow, startCol, endCol));
+    int sheetId = 1234,
+    int startRow = 0,
+    int endRow = 11,
+    int startCol = 0,
+    int endCol = 3
+  ) =>
+    new(
+      "T",
+      Schema(endCol - startCol),
+      new TableRange(sheetId, startRow, endRow, startCol, endCol)
+    );
 
   private static TableData Rows(ResolvedTable table, params FieldValue[][] rows) =>
     new(table.Schema, rows.Select(r => (IReadOnlyList<FieldValue>)r).ToList());
@@ -30,8 +38,10 @@ public sealed class ReplaceBatchTests
   public void BuildReplaceBatch_ClearAndWrite_AreScopedToSingleSheetId()
   {
     var table = Table(sheetId: 1234);
-    var rows = Rows(table,
-      new[] { FieldValue.Number(1), FieldValue.Number(2), FieldValue.Number(3) });
+    var rows = Rows(
+      table,
+      new[] { FieldValue.Number(1), FieldValue.Number(2), FieldValue.Number(3) }
+    );
 
     var batch = SheetsTranslator.BuildReplaceBatch(table, rows);
 
@@ -41,8 +51,11 @@ public sealed class ReplaceBatchTests
       var range = req.UpdateCells.Range;
       var start = req.UpdateCells.Start;
       var resolvedSheetId = range?.SheetId ?? start?.SheetId;
-      Assert.That(resolvedSheetId, Is.EqualTo(1234),
-        "every request targets the resolved table's sheet, never a sibling");
+      Assert.That(
+        resolvedSheetId,
+        Is.EqualTo(1234),
+        "every request targets the resolved table's sheet, never a sibling"
+      );
     }
   }
 
@@ -50,8 +63,10 @@ public sealed class ReplaceBatchTests
   public void BuildReplaceBatch_ClearRequest_CoversDataRegionBelowHeader()
   {
     var table = Table(sheetId: 7, startRow: 0, endRow: 8, startCol: 0, endCol: 3);
-    var batch = SheetsTranslator.BuildReplaceBatch(table,
-      Rows(table, new[] { FieldValue.Text("x"), FieldValue.Text("y"), FieldValue.Text("z") }));
+    var batch = SheetsTranslator.BuildReplaceBatch(
+      table,
+      Rows(table, new[] { FieldValue.Text("x"), FieldValue.Text("y"), FieldValue.Text("z") })
+    );
 
     var clear = batch.Requests[0].UpdateCells;
     // Data region starts one row below the header (row 0), runs to EndRowIndex.
@@ -68,8 +83,10 @@ public sealed class ReplaceBatchTests
   {
     // Table not at the origin: header at row 2, columns [1,3).
     var table = Table(sheetId: 7, startRow: 2, endRow: 5, startCol: 1, endCol: 3);
-    var batch = SheetsTranslator.BuildReplaceBatch(table,
-      Rows(table, new[] { FieldValue.Text("a"), FieldValue.Number(2) }));
+    var batch = SheetsTranslator.BuildReplaceBatch(
+      table,
+      Rows(table, new[] { FieldValue.Text("a"), FieldValue.Number(2) })
+    );
 
     var write = batch.Requests[1].UpdateCells;
     Assert.That(write.Start.RowIndex, Is.EqualTo(3), "data starts one row below the header");
@@ -84,8 +101,10 @@ public sealed class ReplaceBatchTests
   {
     // Header-only table (endRow == startRow + 1): no data region to clear.
     var table = Table(sheetId: 7, startRow: 0, endRow: 1, startCol: 0, endCol: 1);
-    var batch = SheetsTranslator.BuildReplaceBatch(table,
-      Rows(table, new[] { FieldValue.Text("a") }));
+    var batch = SheetsTranslator.BuildReplaceBatch(
+      table,
+      Rows(table, new[] { FieldValue.Text("a") })
+    );
 
     Assert.That(batch.Requests, Has.Count.EqualTo(1));
     Assert.That(batch.Requests[0].UpdateCells.Start, Is.Not.Null, "the sole request is the write");
@@ -115,11 +134,13 @@ public sealed class ReplaceBatchTests
   [Test]
   public void BuildAddTableBatch_CarriesOneAddTableRequestFromSchema()
   {
-    var schema = new TableSchema(new[]
-    {
-      new TableColumn("Name", ColumnType.Text),
-      new TableColumn("Amount", ColumnType.Number),
-    });
+    var schema = new TableSchema(
+      new[]
+      {
+        new TableColumn("Name", ColumnType.Text),
+        new TableColumn("Amount", ColumnType.Number),
+      }
+    );
 
     var batch = SheetsTranslator.BuildAddTableBatch("Created", schema, sheetId: 9);
 

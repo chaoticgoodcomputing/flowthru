@@ -15,10 +15,14 @@ namespace WideTransformBenchmark.Flows.EagerOptimize;
 public static class EagerOptimizeFlow
 {
   public static BuiltFlow Create(SizedBenchmarkCatalog catalog) =>
-    FlowBuilder.CreateFlow($"EagerOptimize_{catalog.RowCount}", flow =>
-      flow.AddStep<IEnumerable<RawReadingRow>, IEnumerable<OptimizedReadingRow>>(
-        label: $"OptimizeReadingsEager_{catalog.RowCount}",
-        transform: OptimizeReadingsEagerStep.Create(),
-        inputs: catalog.RawReadings,
-        outputs: catalog.EagerOptimized));
+    FlowBuilder.CreateFlow(
+      $"EagerOptimize_{catalog.RowCount}",
+      flow =>
+        flow.AddStep<IEnumerable<RawReadingRow>, IEnumerable<OptimizedReadingRow>>(
+          label: $"OptimizeReadingsEager_{catalog.RowCount}",
+          transform: OptimizeReadingsEagerStep.Create(),
+          inputs: catalog.RawReadings,
+          outputs: catalog.EagerOptimized
+        )
+    );
 }

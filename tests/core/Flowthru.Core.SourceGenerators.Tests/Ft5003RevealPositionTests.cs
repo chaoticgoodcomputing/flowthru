@@ -39,11 +39,16 @@ public class Ft5003RevealPositionTests
       """;
 
     var diags = await AnalyzerTestHarness.RunAsync(
-      new RevealInSensitivePositionAnalyzer(), new[] { SecretTextStub, consumer });
+      new RevealInSensitivePositionAnalyzer(),
+      new[] { SecretTextStub, consumer }
+    );
 
-    Assert.That(diags.Where("FT5003").ToList(), Is.Not.Empty,
+    Assert.That(
+      diags.Where("FT5003").ToList(),
+      Is.Not.Empty,
       "Reveal() inside a string interpolation must fire FT5003. Got: "
-      + string.Join(", ", diags.Select(d => d.Id)));
+        + string.Join(", ", diags.Select(d => d.Id))
+    );
   }
 
   [Test]
@@ -60,7 +65,9 @@ public class Ft5003RevealPositionTests
       """;
 
     var diags = await AnalyzerTestHarness.RunAsync(
-      new RevealInSensitivePositionAnalyzer(), new[] { SecretTextStub, consumer });
+      new RevealInSensitivePositionAnalyzer(),
+      new[] { SecretTextStub, consumer }
+    );
 
     Assert.That(diags.Where("FT5003").ToList(), Is.Not.Empty);
   }
@@ -79,7 +86,9 @@ public class Ft5003RevealPositionTests
       """;
 
     var diags = await AnalyzerTestHarness.RunAsync(
-      new RevealInSensitivePositionAnalyzer(), new[] { SecretTextStub, consumer });
+      new RevealInSensitivePositionAnalyzer(),
+      new[] { SecretTextStub, consumer }
+    );
 
     Assert.That(diags.Where("FT5003").ToList(), Is.Not.Empty);
   }
@@ -100,7 +109,9 @@ public class Ft5003RevealPositionTests
       """;
 
     var diags = await AnalyzerTestHarness.RunAsync(
-      new RevealInSensitivePositionAnalyzer(), new[] { SecretTextStub, consumer });
+      new RevealInSensitivePositionAnalyzer(),
+      new[] { SecretTextStub, consumer }
+    );
 
     Assert.That(diags.Where("FT5003").ToList(), Is.Not.Empty);
   }
@@ -126,11 +137,16 @@ public class Ft5003RevealPositionTests
       """;
 
     var diags = await AnalyzerTestHarness.RunAsync(
-      new RevealInSensitivePositionAnalyzer(), new[] { SecretTextStub, consumer });
+      new RevealInSensitivePositionAnalyzer(),
+      new[] { SecretTextStub, consumer }
+    );
 
-    Assert.That(diags.Where("FT5003").ToList(), Is.Empty,
+    Assert.That(
+      diags.Where("FT5003").ToList(),
+      Is.Empty,
       "A Reveal() assigned to a local (not interpolated/logged in place) is the "
-      + "documented non-taint-tracking boundary — must not fire.");
+        + "documented non-taint-tracking boundary — must not fire."
+    );
   }
 
   [Test]
@@ -148,10 +164,15 @@ public class Ft5003RevealPositionTests
       """;
 
     var diags = await AnalyzerTestHarness.RunAsync(
-      new RevealInSensitivePositionAnalyzer(), new[] { SecretTextStub, consumer });
+      new RevealInSensitivePositionAnalyzer(),
+      new[] { SecretTextStub, consumer }
+    );
 
-    Assert.That(diags.Where("FT5003").ToList(), Is.Empty,
+    Assert.That(
+      diags.Where("FT5003").ToList(),
+      Is.Empty,
       "Passing Reveal() to a non-logging consumer (e.g. SQL quoting) is the legitimate "
-      + "reveal-site use — must not fire.");
+        + "reveal-site use — must not fire."
+    );
   }
 }

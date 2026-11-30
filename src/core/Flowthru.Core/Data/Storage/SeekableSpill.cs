@@ -41,7 +41,8 @@ public sealed class SeekableSpill : IAsyncDisposable
     CancellationToken cancellationToken = default
   )
   {
-    if (source is null) throw new ArgumentNullException(nameof(source));
+    if (source is null)
+      throw new ArgumentNullException(nameof(source));
 
     if (source.CanSeek)
     {

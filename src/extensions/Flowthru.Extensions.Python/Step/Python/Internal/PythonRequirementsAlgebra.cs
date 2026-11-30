@@ -42,12 +42,18 @@ internal static class PythonRequirementsAlgebra
     //    raw-constraint-string-for-display)).
     var byPackage = new Dictionary<
       string,
-      (string Name, PythonVersionConstraint Constraint, List<DeclarerNote> Declarers, string? UnparseableSource)
+      (
+        string Name,
+        PythonVersionConstraint Constraint,
+        List<DeclarerNote> Declarers,
+        string? UnparseableSource
+      )
     >(StringComparer.OrdinalIgnoreCase);
 
     foreach (var req in requirements)
     {
-      if (string.IsNullOrWhiteSpace(req.Package)) continue;
+      if (string.IsNullOrWhiteSpace(req.Package))
+        continue;
       var key = req.Package.Trim();
       var canonical = key.ToLowerInvariant();
 
@@ -124,7 +130,5 @@ internal sealed record EffectiveRequirement(
 internal readonly record struct DeclarerNote(string Reason, string? RawConstraint)
 {
   public override string ToString() =>
-    string.IsNullOrWhiteSpace(RawConstraint)
-      ? Reason
-      : $"{Reason} (declared `{RawConstraint}`)";
+    string.IsNullOrWhiteSpace(RawConstraint) ? Reason : $"{Reason} (declared `{RawConstraint}`)";
 }

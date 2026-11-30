@@ -80,11 +80,13 @@ public class Ft1005Tests
     }.RunAsync();
 
   [Test]
-  public async Task AList_BecomesIReadOnlyList_AndItsTargetTypedNewBecomesEmpty()
+  public async Task AList_BecomesIReadOnlyList_AndItsTargetTypedNewIsSpelledOut()
   {
+    // Not `[]`: a collection expression typed as IReadOnlyList<T> is fixed
+    // size, which EF Core owned collections reject when they load.
     await VerifyCollection(
       Schema("public {|FT1005:List<int>|} Values { get; init; } = new();"),
-      Schema("public IReadOnlyList<int> Values { get; init; } = [];")
+      Schema("public IReadOnlyList<int> Values { get; init; } = new List<int>();")
     );
   }
 

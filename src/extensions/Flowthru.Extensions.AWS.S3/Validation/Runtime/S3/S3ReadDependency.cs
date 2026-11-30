@@ -29,7 +29,8 @@ namespace Flowthru.Validation.Runtime.S3;
 /// </para>
 /// </remarks>
 internal sealed record S3ReadDependency(int ReadCapacity)
-  : IExtensionServiceDependency, ICapacityConstrainable
+  : IExtensionServiceDependency,
+    ICapacityConstrainable
 {
   /// <inheritdoc/>
   public string DagId => "s3:read";
@@ -45,5 +46,8 @@ internal sealed record S3ReadDependency(int ReadCapacity)
 
   /// <inheritdoc/>
   public IExtensionServiceDependency ClampTo(int writeCapacity, int readCapacity) =>
-    this with { ReadCapacity = Math.Min(ReadCapacity, readCapacity) };
+    this with
+    {
+      ReadCapacity = Math.Min(ReadCapacity, readCapacity),
+    };
 }

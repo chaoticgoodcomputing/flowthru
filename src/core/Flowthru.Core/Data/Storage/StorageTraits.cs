@@ -14,10 +14,12 @@ namespace Flowthru.Data.Storage;
 /// (e.g., writing to a read-only source).
 /// </para>
 /// <para>
-/// Catalog authors can further constrain an adapter's traits via
-/// <c>Item.Constrain()</c> at catalog construction time. Constraints can
-/// only tighten — never loosen — relative to what the adapter declared
-/// (one-way ratchet).
+/// Catalog authors state what an item requires of its binding with
+/// <c>.Constrain(t =&gt; t with { … })</c> on the item anchor (ADR 0011). That
+/// is a requirement, not a wrapper: hermetic pre-flight checks the selected
+/// environment's binding against it and reports one the binding can't meet,
+/// and the declared item refuses the operations it forbids
+/// (<see cref="Flowthru.Data.Catalog.ItemConstraints"/>).
 /// </para>
 /// </remarks>
 public record StorageTraits
@@ -53,7 +55,8 @@ public record StorageTraits
   /// declares <c>1</c>; a pooled server declares its pool size. The
   /// scheduler serializes steps whose output items share a finite-capacity
   /// resource (see <see cref="Flowthru.Validation.Runtime.ServiceProfile.Capacity"/>).
-  /// Narrows only (a <c>Constrain</c> can lower it, never raise it).
+  /// An item's <c>.Constrain</c> may require a lower value; requiring a
+  /// higher one than the binding declares fails hermetic pre-flight.
   /// </summary>
   public int WriteCapacity { get; init; } = int.MaxValue;
 
@@ -61,8 +64,8 @@ public record StorageTraits
   /// Maximum number of concurrent <em>readers</em> the medium tolerates.
   /// <see cref="int.MaxValue"/> (the default) is unbounded — concurrent
   /// reads of one resource usually don't conflict (SQLite allows many
-  /// readers). A medium that can't be read concurrently lowers this.
-  /// Narrows only.
+  /// readers). A medium that can't be read concurrently lowers this. As with
+  /// <see cref="WriteCapacity"/>, a <c>.Constrain</c> may only require less.
   /// </summary>
   public int ReadCapacity { get; init; } = int.MaxValue;
 }

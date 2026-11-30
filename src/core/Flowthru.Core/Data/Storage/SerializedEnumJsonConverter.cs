@@ -37,8 +37,7 @@ namespace Flowthru.Data.Storage;
 public sealed class SerializedEnumJsonConverterFactory : JsonConverterFactory
 {
   /// <inheritdoc/>
-  public override bool CanConvert(System.Type typeToConvert) =>
-    typeToConvert.IsEnum;
+  public override bool CanConvert(System.Type typeToConvert) => typeToConvert.IsEnum;
 
   /// <inheritdoc/>
   public override JsonConverter CreateConverter(
@@ -105,11 +104,7 @@ public sealed class SerializedEnumJsonConverter<TEnum> : JsonConverter<TEnum>
   }
 
   /// <inheritdoc/>
-  public override void Write(
-    Utf8JsonWriter writer,
-    TEnum value,
-    JsonSerializerOptions options
-  )
+  public override void Write(Utf8JsonWriter writer, TEnum value, JsonSerializerOptions options)
   {
     if (!_forward.TryGetValue(value, out var serialized))
     {

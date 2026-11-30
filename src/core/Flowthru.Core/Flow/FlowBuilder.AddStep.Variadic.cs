@@ -66,10 +66,14 @@ public sealed partial class FlowBuilder
     IItem<TOut> outputs
   )
   {
-    if (label is null) throw new ArgumentNullException(nameof(label));
-    if (transform is null) throw new ArgumentNullException(nameof(transform));
-    if (inputs is null) throw new ArgumentNullException(nameof(inputs));
-    if (outputs is null) throw new ArgumentNullException(nameof(outputs));
+    if (label is null)
+      throw new ArgumentNullException(nameof(label));
+    if (transform is null)
+      throw new ArgumentNullException(nameof(transform));
+    if (inputs is null)
+      throw new ArgumentNullException(nameof(inputs));
+    if (outputs is null)
+      throw new ArgumentNullException(nameof(outputs));
 
     return AddVariadicStep(
       label,
@@ -91,10 +95,14 @@ public sealed partial class FlowBuilder
     IItem<TOut> outputs
   )
   {
-    if (label is null) throw new ArgumentNullException(nameof(label));
-    if (transform is null) throw new ArgumentNullException(nameof(transform));
-    if (inputs is null) throw new ArgumentNullException(nameof(inputs));
-    if (outputs is null) throw new ArgumentNullException(nameof(outputs));
+    if (label is null)
+      throw new ArgumentNullException(nameof(label));
+    if (transform is null)
+      throw new ArgumentNullException(nameof(transform));
+    if (inputs is null)
+      throw new ArgumentNullException(nameof(inputs));
+    if (outputs is null)
+      throw new ArgumentNullException(nameof(outputs));
 
     return AddVariadicStep(
       label,
@@ -115,10 +123,14 @@ public sealed partial class FlowBuilder
     IItem<TOut> outputs
   )
   {
-    if (label is null) throw new ArgumentNullException(nameof(label));
-    if (transform is null) throw new ArgumentNullException(nameof(transform));
-    if (inputs is null) throw new ArgumentNullException(nameof(inputs));
-    if (outputs is null) throw new ArgumentNullException(nameof(outputs));
+    if (label is null)
+      throw new ArgumentNullException(nameof(label));
+    if (transform is null)
+      throw new ArgumentNullException(nameof(transform));
+    if (inputs is null)
+      throw new ArgumentNullException(nameof(inputs));
+    if (outputs is null)
+      throw new ArgumentNullException(nameof(outputs));
 
     return AddVariadicStep(
       label,
@@ -148,10 +160,14 @@ public sealed partial class FlowBuilder
     string? codeVersion
   )
   {
-    if (label is null) throw new ArgumentNullException(nameof(label));
-    if (transform is null) throw new ArgumentNullException(nameof(transform));
-    if (inputs is null) throw new ArgumentNullException(nameof(inputs));
-    if (outputs is null) throw new ArgumentNullException(nameof(outputs));
+    if (label is null)
+      throw new ArgumentNullException(nameof(label));
+    if (transform is null)
+      throw new ArgumentNullException(nameof(transform));
+    if (inputs is null)
+      throw new ArgumentNullException(nameof(inputs));
+    if (outputs is null)
+      throw new ArgumentNullException(nameof(outputs));
 
     return AddVariadicStep(
       label,
@@ -172,10 +188,14 @@ public sealed partial class FlowBuilder
     string? codeVersion
   )
   {
-    if (label is null) throw new ArgumentNullException(nameof(label));
-    if (transform is null) throw new ArgumentNullException(nameof(transform));
-    if (inputs is null) throw new ArgumentNullException(nameof(inputs));
-    if (outputs is null) throw new ArgumentNullException(nameof(outputs));
+    if (label is null)
+      throw new ArgumentNullException(nameof(label));
+    if (transform is null)
+      throw new ArgumentNullException(nameof(transform));
+    if (inputs is null)
+      throw new ArgumentNullException(nameof(inputs));
+    if (outputs is null)
+      throw new ArgumentNullException(nameof(outputs));
 
     return AddVariadicStep(
       label,
@@ -196,10 +216,14 @@ public sealed partial class FlowBuilder
     string? codeVersion
   )
   {
-    if (label is null) throw new ArgumentNullException(nameof(label));
-    if (transform is null) throw new ArgumentNullException(nameof(transform));
-    if (inputs is null) throw new ArgumentNullException(nameof(inputs));
-    if (outputs is null) throw new ArgumentNullException(nameof(outputs));
+    if (label is null)
+      throw new ArgumentNullException(nameof(label));
+    if (transform is null)
+      throw new ArgumentNullException(nameof(transform));
+    if (inputs is null)
+      throw new ArgumentNullException(nameof(inputs));
+    if (outputs is null)
+      throw new ArgumentNullException(nameof(outputs));
 
     return AddVariadicStep(
       label,
@@ -224,8 +248,12 @@ public sealed partial class FlowBuilder
     var inputsArr = new IItem<TIn>[inputs.Count];
     for (var i = 0; i < inputs.Count; i++)
     {
-      var item = inputs[i] ?? throw new ArgumentException(
-        $"Variadic AddStep '{label}': inputs[{i}] is null.", nameof(inputs));
+      var item =
+        inputs[i]
+        ?? throw new ArgumentException(
+          $"Variadic AddStep '{label}': inputs[{i}] is null.",
+          nameof(inputs)
+        );
       inputsArr[i] = item;
     }
 
@@ -239,11 +267,15 @@ public sealed partial class FlowBuilder
       foreach (var item in inputsArr)
       {
         var captured = item;
-        acc = acc.Bind(list => StepInputs.Load(captured).Map<List<TIn>>(value =>
-        {
-          list.Add(value);
-          return list;
-        }));
+        acc = acc.Bind(list =>
+          StepInputs
+            .Load(captured)
+            .Map<List<TIn>>(value =>
+            {
+              list.Add(value);
+              return list;
+            })
+        );
       }
       return acc.Map<IEnumerable<TIn>>(list => list);
     };
@@ -253,16 +285,20 @@ public sealed partial class FlowBuilder
     Func<TOut, FlowIO<FlowUnit>> saveOutputs = output =>
       StepOutputs.Save(StepOutputs.Of(capturedOutput, output));
 
-    return Add(new Step<IEnumerable<TIn>, TOut>(
-      label: label,
-      transform: transformIO,
-      inputs: inputsArr.Cast<IItem>().ToArray(),
-      outputs: new IItem[] { outputs },
-      loadInputs: loadInputs,
-      saveOutputs: saveOutputs,
-      flowLabel: this.Label,
-      codeVersion: codeVersion,
-      serviceDependencies: Flowthru.Step.StepMetadataResolver.ResolveServicesFromDelegate(transformIO)
-    ));
+    return Add(
+      new Step<IEnumerable<TIn>, TOut>(
+        label: label,
+        transform: transformIO,
+        inputs: inputsArr.Cast<IItem>().ToArray(),
+        outputs: new IItem[] { outputs },
+        loadInputs: loadInputs,
+        saveOutputs: saveOutputs,
+        flowLabel: this.Label,
+        codeVersion: codeVersion,
+        serviceDependencies: Flowthru.Step.StepMetadataResolver.ResolveServicesFromDelegate(
+          transformIO
+        )
+      )
+    );
   }
 }

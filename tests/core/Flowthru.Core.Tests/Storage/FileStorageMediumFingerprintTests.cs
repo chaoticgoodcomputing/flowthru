@@ -28,7 +28,13 @@ public class FileStorageMediumFingerprintTests
   {
     if (Directory.Exists(_tempDir))
     {
-      try { Directory.Delete(_tempDir, recursive: true); } catch { /* best effort */ }
+      try
+      {
+        Directory.Delete(_tempDir, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -36,8 +42,11 @@ public class FileStorageMediumFingerprintTests
   public void Implements_ISupportsFingerprint()
   {
     var medium = new FileStorageMedium(Path.Combine(_tempDir, "x.txt"));
-    Assert.That(medium, Is.InstanceOf<ISupportsFingerprint>(),
-      "FileStorageMedium opts into the cache-plan capability per the smart-caching RFC.");
+    Assert.That(
+      medium,
+      Is.InstanceOf<ISupportsFingerprint>(),
+      "FileStorageMedium opts into the cache-plan capability per the smart-caching RFC."
+    );
   }
 
   [Test]
@@ -50,8 +59,11 @@ public class FileStorageMediumFingerprintTests
     var first = ((EffResult<string>.Success)await medium.Fingerprint().Run()).Value;
     var second = ((EffResult<string>.Success)await medium.Fingerprint().Run()).Value;
 
-    Assert.That(second, Is.EqualTo(first),
-      "Repeat calls without intervening file change must return the same fingerprint.");
+    Assert.That(
+      second,
+      Is.EqualTo(first),
+      "Repeat calls without intervening file change must return the same fingerprint."
+    );
   }
 
   [Test]
@@ -65,8 +77,11 @@ public class FileStorageMediumFingerprintTests
     File.WriteAllText(path, "hello, world");
     var after = ((EffResult<string>.Success)await medium.Fingerprint().Run()).Value;
 
-    Assert.That(after, Is.Not.EqualTo(before),
-      "A length-changing edit must produce a different fingerprint.");
+    Assert.That(
+      after,
+      Is.Not.EqualTo(before),
+      "A length-changing edit must produce a different fingerprint."
+    );
   }
 
   [Test]
@@ -82,8 +97,11 @@ public class FileStorageMediumFingerprintTests
     File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(60));
     var after = ((EffResult<string>.Success)await medium.Fingerprint().Run()).Value;
 
-    Assert.That(after, Is.Not.EqualTo(before),
-      "A mtime-only change must produce a different fingerprint.");
+    Assert.That(
+      after,
+      Is.Not.EqualTo(before),
+      "A mtime-only change must produce a different fingerprint."
+    );
   }
 
   [Test]
@@ -105,10 +123,13 @@ public class FileStorageMediumFingerprintTests
     File.SetLastWriteTimeUtc(path, pinnedMtime);
     var after = ((EffResult<string>.Success)await medium.Fingerprint().Run()).Value;
 
-    Assert.That(after, Is.EqualTo(before),
+    Assert.That(
+      after,
+      Is.EqualTo(before),
       "Documented limitation: mtime+size-preserving in-place edits produce a false hit. "
-      + "If this test starts failing because the fingerprint now detects the change, "
-      + "the limitation has been resolved — update the RFC's risks section.");
+        + "If this test starts failing because the fingerprint now detects the change, "
+        + "the limitation has been resolved — update the RFC's risks section."
+    );
   }
 
   [Test]
@@ -117,9 +138,12 @@ public class FileStorageMediumFingerprintTests
     var medium = new FileStorageMedium(Path.Combine(_tempDir, "does-not-exist.txt"));
     var result = await medium.Fingerprint().Run();
 
-    Assert.That(result, Is.InstanceOf<EffResult<string>.Failure>(),
+    Assert.That(
+      result,
+      Is.InstanceOf<EffResult<string>.Failure>(),
       "Fingerprinting a missing file surfaces a FlowIO failure so the cache plan "
-      + "records 'fingerprint unknown' and treats the dependent step as a miss.");
+        + "records 'fingerprint unknown' and treats the dependent step as a miss."
+    );
   }
 
   [Test]
@@ -130,8 +154,11 @@ public class FileStorageMediumFingerprintTests
     var medium = new FileStorageMedium(path);
     var value = ((EffResult<string>.Success)await medium.Fingerprint().Run()).Value;
 
-    Assert.That(value, Has.Length.EqualTo(64),
-      "SHA-256 hex digest is exactly 64 lowercase hex characters.");
+    Assert.That(
+      value,
+      Has.Length.EqualTo(64),
+      "SHA-256 hex digest is exactly 64 lowercase hex characters."
+    );
     Assert.That(value, Does.Match("^[0-9a-f]{64}$"));
   }
 }

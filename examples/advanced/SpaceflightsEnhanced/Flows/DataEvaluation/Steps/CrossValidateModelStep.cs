@@ -1,8 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 using Flowthru.Step;
+using Microsoft.ML;
 using SpaceflightsEnhanced.Data._03_Primary.Schemas;
 using SpaceflightsEnhanced.Data._06_Reporting.Schemas;
-using Microsoft.ML;
 
 namespace SpaceflightsEnhanced.Flows.DataEvaluation.Steps;
 
@@ -52,111 +52,115 @@ public static class CrossValidateModelStep
   public static Func<
     (IEnumerable<ModelInputSchema> Data, Params Options),
     Task<CrossValidationResults>
-  > Create() => async input =>
-  {
-    var (rawInput, config) = input;
-    var data = rawInput.ToList();
+  > Create() =>
+    async input =>
+    {
+      var (rawInput, config) = input;
+      var data = rawInput.ToList();
 
-    // Convert to feature rows
-    var featureRows = data.Select(row => new FeatureRow
-      {
-        Engines = (float)row.Engines,
-        PassengerCapacity = (float)row.PassengerCapacity,
-        Crew = (float)row.Crew,
-        DCheckComplete = row.DCheckComplete,
-        IataApproved = row.IataApproved,
-        CompanyRating = (float)row.CompanyRating,
-        ReviewScoresRating = (float)row.ReviewScoresRating,
-        Price = (float)row.Price,
-      })
-      .ToList();
+      // Convert to feature rows
+      var featureRows = data.Select(row => new FeatureRow
+        {
+          Engines = (float)row.Engines,
+          PassengerCapacity = (float)row.PassengerCapacity,
+          Crew = (float)row.Crew,
+          DCheckComplete = row.DCheckComplete,
+          IataApproved = row.IataApproved,
+          CompanyRating = (float)row.CompanyRating,
+          ReviewScoresRating = (float)row.ReviewScoresRating,
+          Price = (float)row.Price,
+        })
+        .ToList();
 
-    var mlContext = new MLContext(seed: config.BaseSeed);
-    var allData = mlContext.Data.LoadFromEnumerable(featureRows);
+      var mlContext = new MLContext(seed: config.BaseSeed);
+      var allData = mlContext.Data.LoadFromEnumerable(featureRows);
 
-    // Define the ML pipeline (same as TrainModelStep)
-    var pipeline = mlContext
-      .Transforms.CopyColumns(outputColumnName: "Label", inputColumnName: nameof(FeatureRow.Price))
-      .Append(
-        mlContext.Transforms.Categorical.OneHotEncoding(
-          outputColumnName: "DCheckCompleteEncoded",
-          inputColumnName: nameof(FeatureRow.DCheckComplete)
+      // Define the ML pipeline (same as TrainModelStep)
+      var pipeline = mlContext
+        .Transforms.CopyColumns(
+          outputColumnName: "Label",
+          inputColumnName: nameof(FeatureRow.Price)
         )
-      )
-      .Append(
-        mlContext.Transforms.Categorical.OneHotEncoding(
-          outputColumnName: "IataApprovedEncoded",
-          inputColumnName: nameof(FeatureRow.IataApproved)
+        .Append(
+          mlContext.Transforms.Categorical.OneHotEncoding(
+            outputColumnName: "DCheckCompleteEncoded",
+            inputColumnName: nameof(FeatureRow.DCheckComplete)
+          )
         )
-      )
-      .Append(
-        mlContext.Transforms.Concatenate(
-          "Features",
-          nameof(FeatureRow.Engines),
-          nameof(FeatureRow.PassengerCapacity),
-          nameof(FeatureRow.Crew),
-          "DCheckCompleteEncoded",
-          "IataApprovedEncoded",
-          nameof(FeatureRow.CompanyRating),
-          nameof(FeatureRow.ReviewScoresRating)
+        .Append(
+          mlContext.Transforms.Categorical.OneHotEncoding(
+            outputColumnName: "IataApprovedEncoded",
+            inputColumnName: nameof(FeatureRow.IataApproved)
+          )
         )
-      )
-      .Append(mlContext.Transforms.NormalizeMinMax("Features"))
-      .Append(
-        mlContext.Regression.Trainers.OnlineGradientDescent(
-          labelColumnName: "Label",
-          featureColumnName: "Features",
-          numberOfIterations: config.MlNetIterations
+        .Append(
+          mlContext.Transforms.Concatenate(
+            "Features",
+            nameof(FeatureRow.Engines),
+            nameof(FeatureRow.PassengerCapacity),
+            nameof(FeatureRow.Crew),
+            "DCheckCompleteEncoded",
+            "IataApprovedEncoded",
+            nameof(FeatureRow.CompanyRating),
+            nameof(FeatureRow.ReviewScoresRating)
+          )
         )
+        .Append(mlContext.Transforms.NormalizeMinMax("Features"))
+        .Append(
+          mlContext.Regression.Trainers.OnlineGradientDescent(
+            labelColumnName: "Label",
+            featureColumnName: "Features",
+            numberOfIterations: config.MlNetIterations
+          )
+        );
+
+      // Perform cross-validation
+      var cvResults = mlContext.Regression.CrossValidate(
+        allData,
+        pipeline,
+        numberOfFolds: config.NumFolds,
+        labelColumnName: "Label"
       );
 
-    // Perform cross-validation
-    var cvResults = mlContext.Regression.CrossValidate(
-      allData,
-      pipeline,
-      numberOfFolds: config.NumFolds,
-      labelColumnName: "Label"
-    );
+      // Extract metrics from each fold
+      var foldMetrics = cvResults
+        .Select(
+          (result, index) =>
+            new FoldMetric
+            {
+              FoldNumber = index + 1,
+              R2Score = result.Metrics.RSquared,
+              MeanAbsoluteError = result.Metrics.MeanAbsoluteError,
+              RootMeanSquaredError = result.Metrics.RootMeanSquaredError,
+              LossFunctionValue = result.Metrics.LossFunction,
+            }
+        )
+        .ToList();
 
-    // Extract metrics from each fold
-    var foldMetrics = cvResults
-      .Select(
-        (result, index) =>
-          new FoldMetric
-          {
-            FoldNumber = index + 1,
-            R2Score = result.Metrics.RSquared,
-            MeanAbsoluteError = result.Metrics.MeanAbsoluteError,
-            RootMeanSquaredError = result.Metrics.RootMeanSquaredError,
-            LossFunctionValue = result.Metrics.LossFunction,
-          }
-      )
-      .ToList();
+      // Calculate statistics
+      var r2Scores = foldMetrics.Select(f => f.R2Score).ToList();
+      var meanR2 = r2Scores.Average();
+      var stdDevR2 = Math.Sqrt(r2Scores.Select(x => Math.Pow(x - meanR2, 2)).Average());
+      var minR2 = r2Scores.Min();
+      var maxR2 = r2Scores.Max();
 
-    // Calculate statistics
-    var r2Scores = foldMetrics.Select(f => f.R2Score).ToList();
-    var meanR2 = r2Scores.Average();
-    var stdDevR2 = Math.Sqrt(r2Scores.Select(x => Math.Pow(x - meanR2, 2)).Average());
-    var minR2 = r2Scores.Min();
-    var maxR2 = r2Scores.Max();
+      foreach (var fold in foldMetrics)
+      {
+        _ = fold; // suppress unused warning if needed
+      }
 
-    foreach (var fold in foldMetrics)
-    {
-      _ = fold; // suppress unused warning if needed
-    }
+      var results = new CrossValidationResults
+      {
+        FoldMetrics = foldMetrics,
+        MeanR2Score = meanR2,
+        StdDevR2Score = stdDevR2,
+        MinR2Score = minR2,
+        MaxR2Score = maxR2,
+        NumFolds = config.NumFolds,
+        KedroR2Score = config.KedroReferenceR2Score,
+        DifferenceFromKedro = Math.Abs(meanR2 - config.KedroReferenceR2Score),
+      };
 
-    var results = new CrossValidationResults
-    {
-      FoldMetrics = foldMetrics,
-      MeanR2Score = meanR2,
-      StdDevR2Score = stdDevR2,
-      MinR2Score = minR2,
-      MaxR2Score = maxR2,
-      NumFolds = config.NumFolds,
-      KedroR2Score = config.KedroReferenceR2Score,
-      DifferenceFromKedro = Math.Abs(meanR2 - config.KedroReferenceR2Score),
+      return results;
     };
-
-    return results;
-  };
 }

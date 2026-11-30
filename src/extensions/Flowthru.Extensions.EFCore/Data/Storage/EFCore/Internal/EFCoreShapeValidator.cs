@@ -178,9 +178,11 @@ internal static class EFCoreShapeValidator
 
       if (
         !string.Equals(
-          expectedMapping.StoreType, actualMapping.StoreType,
+          expectedMapping.StoreType,
+          actualMapping.StoreType,
           StringComparison.OrdinalIgnoreCase
-        ) || expectedMapping.ClrType != actualMapping.ClrType
+        )
+        || expectedMapping.ClrType != actualMapping.ClrType
       )
       {
         var facetOnly = IsFacetOnly(expectedMapping, actualMapping);
@@ -192,16 +194,18 @@ internal static class EFCoreShapeValidator
         {
           continue;
         }
-        typeMismatches.Add(new TypeMismatch(
-          ColumnName: expected.Name,
-          ExpectedStoreType: expected.StoreType,
-          ExpectedCanonical: expectedMapping.StoreType,
-          ExpectedClrType: expectedMapping.ClrType,
-          ActualStoreType: actual.Facets?.Describe(actual.DataTypeName) ?? actual.DataTypeName,
-          ActualCanonical: actualMapping.StoreType,
-          ActualClrType: actualMapping.ClrType,
-          FacetOnly: facetOnly
-        ));
+        typeMismatches.Add(
+          new TypeMismatch(
+            ColumnName: expected.Name,
+            ExpectedStoreType: expected.StoreType,
+            ExpectedCanonical: expectedMapping.StoreType,
+            ExpectedClrType: expectedMapping.ClrType,
+            ActualStoreType: actual.Facets?.Describe(actual.DataTypeName) ?? actual.DataTypeName,
+            ActualCanonical: actualMapping.StoreType,
+            ActualClrType: actualMapping.ClrType,
+            FacetOnly: facetOnly
+          )
+        );
       }
     }
 
@@ -274,9 +278,10 @@ internal static class EFCoreShapeValidator
       // pg_attribute.attnotnull. SQLite and SqlClient tolerate it
       // without behaviour change.
       await using var reader = await cmd.ExecuteReaderAsync(
-        CommandBehavior.SchemaOnly | CommandBehavior.SingleResult | CommandBehavior.KeyInfo,
-        ct
-      ).ConfigureAwait(false);
+          CommandBehavior.SchemaOnly | CommandBehavior.SingleResult | CommandBehavior.KeyInfo,
+          ct
+        )
+        .ConfigureAwait(false);
 
       return BuildColumnDictionary(reader);
     }
@@ -312,7 +317,8 @@ internal static class EFCoreShapeValidator
     foreach (DataRow row in schemaTable.Rows)
     {
       var nameObj = row["ColumnName"];
-      if (nameObj is null || nameObj == DBNull.Value) continue;
+      if (nameObj is null || nameObj == DBNull.Value)
+        continue;
       var name = nameObj.ToString()!;
       var isNullable = ParseAllowDbNull(
         schemaTable.Columns.Contains("AllowDBNull") ? row["AllowDBNull"] : null
@@ -361,8 +367,10 @@ internal static class EFCoreShapeValidator
     // When AllowDBNull is unreadable, treat the column as NOT NULL so
     // the nullability check is a safe no-op. The opposite default
     // would reliably false-flag every non-nullable entity property.
-    if (value is null || value == DBNull.Value) return false;
-    if (value is bool b) return b;
+    if (value is null || value == DBNull.Value)
+      return false;
+    if (value is bool b)
+      return b;
     var str = value.ToString() ?? string.Empty;
     return str.Equals("YES", StringComparison.OrdinalIgnoreCase)
       || str.Equals("TRUE", StringComparison.OrdinalIgnoreCase)
@@ -371,7 +379,7 @@ internal static class EFCoreShapeValidator
 
   private static string Summarize(TypeMismatch m) =>
     $"{m.ColumnName} (entity: {m.ExpectedStoreType} → {m.ExpectedClrType.Name}; "
-      + $"database: {m.ActualStoreType} → {m.ActualClrType.Name})";
+    + $"database: {m.ActualStoreType} → {m.ActualClrType.Name})";
 
   /// <summary>
   /// True when the two mappings differ only in their facets (precision,
@@ -413,6 +421,7 @@ internal static class EFCoreShapeValidator
   }
 
   private record ExpectedColumn(string Name, bool IsNullable, string? StoreType);
+
   private record ActualColumn(
     string Name,
     bool IsNullable,
@@ -442,6 +451,7 @@ internal static class EFCoreShapeValidator
         _ => dataTypeName,
       };
   }
+
   private record TypeMismatch(
     string ColumnName,
     string ExpectedStoreType,

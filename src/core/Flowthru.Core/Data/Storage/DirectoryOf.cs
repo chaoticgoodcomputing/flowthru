@@ -37,15 +37,18 @@ public sealed class DirectoryOf<T> : IReadOnlyDictionary<string, T>
 
   public DirectoryOf(IDictionary<string, T> entries)
   {
-    if (entries is null) throw new ArgumentNullException(nameof(entries));
+    if (entries is null)
+      throw new ArgumentNullException(nameof(entries));
     _entries = new Dictionary<string, T>(entries, StringComparer.Ordinal);
   }
 
   public DirectoryOf(IEnumerable<KeyValuePair<string, T>> entries)
   {
-    if (entries is null) throw new ArgumentNullException(nameof(entries));
+    if (entries is null)
+      throw new ArgumentNullException(nameof(entries));
     _entries = new Dictionary<string, T>(StringComparer.Ordinal);
-    foreach (var kvp in entries) _entries.Add(kvp.Key, kvp.Value);
+    foreach (var kvp in entries)
+      _entries.Add(kvp.Key, kvp.Value);
   }
 
   public static DirectoryOf<T> Empty { get; } =
@@ -55,8 +58,12 @@ public sealed class DirectoryOf<T> : IReadOnlyDictionary<string, T>
   public IEnumerable<string> Keys => _entries.Keys;
   public IEnumerable<T> Values => _entries.Values;
   public int Count => _entries.Count;
+
   public bool ContainsKey(string key) => _entries.ContainsKey(key);
+
   public bool TryGetValue(string key, out T value) => _entries.TryGetValue(key, out value!);
+
   public IEnumerator<KeyValuePair<string, T>> GetEnumerator() => _entries.GetEnumerator();
+
   IEnumerator IEnumerable.GetEnumerator() => _entries.GetEnumerator();
 }

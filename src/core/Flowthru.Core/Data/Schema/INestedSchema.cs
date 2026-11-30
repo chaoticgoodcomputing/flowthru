@@ -18,6 +18,4 @@ namespace Flowthru.Data.Schema;
 /// flat-only formats (CSV, Excel) accept only <see cref="IFlatSchema"/>.
 /// </para>
 /// </remarks>
-public interface INestedSchema
-{
-}
+public interface INestedSchema { }

@@ -37,9 +37,8 @@ public static class StepDiagnostics
   /// FT1102: a step's <c>outputs:</c> argument is (or contains) a value
   /// whose type implements <c>IReadOnlyItem&lt;T&gt;</c>, or a catalog
   /// member declared in this compilation whose declaration binds it with
-  /// <c>FromConfiguration</c>. Read-only items — the canonical example being
-  /// <c>Flowthru.Data.Catalog.Configuration.ConfigurationItem&lt;T&gt;</c> —
-  /// always fail on <c>Save</c>, so wiring them as a step output is a
+  /// Flowthru's <c>FromConfiguration</c>. Read-only items (configuration
+  /// items are the canonical example) always fail on <c>Save</c>, so wiring them as a step output is a
   /// runtime failure the analyzer can catch at build time.
   /// </summary>
   public static readonly DiagnosticDescriptor ReadOnlyItemInOutputPosition =
@@ -82,7 +81,7 @@ public static class StepDiagnostics
       isEnabledByDefault: true,
       description: "Per Phase 9 of the smart-caching/extensibility RFCs, step extensions that ship "
         + "to NuGet must cover Singleton and Enumerable container shapes at minimum so that catalog "
-        + "items of either shape (including ConfigurationItem<T> scalars) can flow into the extension. "
+        + "items of either shape (including configuration-bound scalars) can flow into the extension. "
         + "Authors iterating on a new extension can set Status = InDevelopment to downgrade the "
         + "diagnostic to a warning until the extension's algebra is complete."
     );

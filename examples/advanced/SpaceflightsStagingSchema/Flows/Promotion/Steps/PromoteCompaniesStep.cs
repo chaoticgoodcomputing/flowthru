@@ -11,6 +11,8 @@ namespace SpaceflightsStagingSchema.Flows.Promotion.Steps;
 [FlowthruStep]
 public static class PromoteCompaniesStep
 {
-  public static Func<IEnumerable<PreprocessedCompanySchema>, IEnumerable<PreprocessedCompanySchema>> Create() =>
-    rows => rows;
+  public static Func<
+    IEnumerable<PreprocessedCompanySchema>,
+    IEnumerable<PreprocessedCompanySchema>
+  > Create() => rows => rows;
 }

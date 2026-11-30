@@ -34,15 +34,19 @@ public static class EngineOptimizeFlow
     """;
 
   public static BuiltFlow Create(SizedBenchmarkCatalog catalog, IDuckDbEngine engine) =>
-    FlowBuilder.CreateFlow($"EngineOptimize_{catalog.RowCount}", flow =>
-      flow.AddDuckDbTransform(
-        label: $"OptimizeReadingsEngine_{catalog.RowCount}",
-        // Bind the per-size item to a fixed relation name so one SQL constant
-        // serves every dataset size.
-        inputs: [DuckDbInputRelation.From(catalog.RawReadings, "readings")],
-        output: catalog.EngineOptimized,
-        sql: OptimizePassSql,
-        engine: engine));
+    FlowBuilder.CreateFlow(
+      $"EngineOptimize_{catalog.RowCount}",
+      flow =>
+        flow.AddDuckDbTransform(
+          label: $"OptimizeReadingsEngine_{catalog.RowCount}",
+          // Bind the per-size item to a fixed relation name so one SQL constant
+          // serves every dataset size.
+          inputs: [DuckDbInputRelation.From(catalog.RawReadings, "readings")],
+          output: catalog.EngineOptimized,
+          sql: OptimizePassSql,
+          engine: engine
+        )
+    );
 
 #if FUNIT_ENABLED
   /// <summary>Design-time checks for this Flow's engine-side SQL.</summary>
@@ -57,13 +61,11 @@ public static class EngineOptimizeFlow
     [Test]
     public async Task TransformSqlAgreesWithDeclaredSchemas()
     {
-      var flow = Create(
-        SizedBenchmarkCatalog.Under("Data", 10_000), new InProcessDuckDbEngine());
+      var flow = Create(SizedBenchmarkCatalog.Under("Data", 10_000), new InProcessDuckDbEngine());
 
       var result = await flow.ValidateDuckDbTransforms();
 
-      Assert.That(result.IsValid, Is.True,
-        string.Join("\n", result.Errors.Select(e => e.Message)));
+      Assert.That(result.IsValid, Is.True, string.Join("\n", result.Errors.Select(e => e.Message)));
     }
   }
 #endif

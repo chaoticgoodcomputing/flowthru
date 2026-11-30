@@ -49,9 +49,7 @@ public sealed class InMemorySheetsGateway : ISheetsGateway, IFlowResourceProvide
 
   /// <summary>Build a gateway over a fresh, empty store.</summary>
   public InMemorySheetsGateway(InMemorySheetsOptions? options = null)
-    : this(new LocalSheetsStore(), options)
-  {
-  }
+    : this(new LocalSheetsStore(), options) { }
 
   /// <summary>
   /// Build a gateway over an existing <paramref name="store"/> — e.g. one loaded
@@ -88,7 +86,8 @@ public sealed class InMemorySheetsGateway : ISheetsGateway, IFlowResourceProvide
     string spreadsheetId,
     string tableName,
     TableSchema schema,
-    IEnumerable<IReadOnlyList<FieldValue>>? rows = null)
+    IEnumerable<IReadOnlyList<FieldValue>>? rows = null
+  )
   {
     lock (_gate)
     {
@@ -108,7 +107,11 @@ public sealed class InMemorySheetsGateway : ISheetsGateway, IFlowResourceProvide
   // ── ISheetsGateway ──────────────────────────────────────────────────────────
 
   /// <inheritdoc/>
-  public Task<ResolvedTable?> ResolveTable(string spreadsheetId, string tableName, CancellationToken ct)
+  public Task<ResolvedTable?> ResolveTable(
+    string spreadsheetId,
+    string tableName,
+    CancellationToken ct
+  )
   {
     ct.ThrowIfCancellationRequested();
     lock (_gate)
@@ -128,7 +131,12 @@ public sealed class InMemorySheetsGateway : ISheetsGateway, IFlowResourceProvide
   }
 
   /// <inheritdoc/>
-  public Task ReplaceRows(string spreadsheetId, ResolvedTable table, TableData rows, CancellationToken ct)
+  public Task ReplaceRows(
+    string spreadsheetId,
+    ResolvedTable table,
+    TableData rows,
+    CancellationToken ct
+  )
   {
     ct.ThrowIfCancellationRequested();
     lock (_gate)
@@ -144,7 +152,11 @@ public sealed class InMemorySheetsGateway : ISheetsGateway, IFlowResourceProvide
 
   /// <inheritdoc/>
   public Task<ResolvedTable> AddTable(
-    string spreadsheetId, string tableName, TableSchema schema, CancellationToken ct)
+    string spreadsheetId,
+    string tableName,
+    TableSchema schema,
+    CancellationToken ct
+  )
   {
     ct.ThrowIfCancellationRequested();
     lock (_gate)
@@ -165,7 +177,8 @@ public sealed class InMemorySheetsGateway : ISheetsGateway, IFlowResourceProvide
   // than the rolling window, then reject if the window is already full.
   private void ThrowIfQuotaExceeded()
   {
-    if (_options.WritesPerMinute is not { } limit) return;
+    if (_options.WritesPerMinute is not { } limit)
+      return;
 
     var now = _options.Clock.GetUtcNow();
     EvictExpired(now);
@@ -176,13 +189,15 @@ public sealed class InMemorySheetsGateway : ISheetsGateway, IFlowResourceProvide
       var retryAfter = oldest + QuotaWindow - now;
       throw new SheetsRateLimitException(
         $"In-memory Sheets write quota of {limit}/min exceeded.",
-        retryAfter > TimeSpan.Zero ? retryAfter : TimeSpan.Zero);
+        retryAfter > TimeSpan.Zero ? retryAfter : TimeSpan.Zero
+      );
     }
   }
 
   private void RecordWrite()
   {
-    if (_options.WritesPerMinute is null) return;
+    if (_options.WritesPerMinute is null)
+      return;
     _writeTimes.Enqueue(_options.Clock.GetUtcNow());
   }
 

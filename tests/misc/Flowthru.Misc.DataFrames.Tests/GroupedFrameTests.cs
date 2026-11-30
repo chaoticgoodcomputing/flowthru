@@ -15,7 +15,9 @@ namespace Flowthru.Misc.DataFrames.Tests;
 [TestFixture]
 public class GroupedFrameTests
 {
-  private static GroupedFrame<string, Person> NewGroupedFrame(out RecordingFrameQueryProvider provider)
+  private static GroupedFrame<string, Person> NewGroupedFrame(
+    out RecordingFrameQueryProvider provider
+  )
   {
     provider = new RecordingFrameQueryProvider();
     return new TypedFrame<Person>(provider).GroupBy(p => p.Department);
@@ -39,10 +41,8 @@ public class GroupedFrameTests
     Expression<Func<AggregationContext<string, Person>, PersonSummary>> selector =
       ctx => new PersonSummary { Department = ctx.Key, Headcount = ctx.Count() };
     Assert.That(
-      () => GroupedFrameExtensions.Aggregate<string, Person, PersonSummary>(
-        source: null!,
-        selector
-      ),
+      () =>
+        GroupedFrameExtensions.Aggregate<string, Person, PersonSummary>(source: null!, selector),
       Throws.TypeOf<ArgumentNullException>()
     );
   }

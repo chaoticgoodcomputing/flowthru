@@ -43,8 +43,8 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
 
   /// <summary>
   /// Register an <see cref="IConfiguration"/> as a DI singleton, making
-  /// it resolvable by catalog factories that consume it through
-  /// <see cref="Flowthru.Data.Catalog.Configuration.ConfigurationItem{T}"/>.
+  /// it the configuration that items bound with
+  /// <c>.Bind(b =&gt; b.FromConfiguration().AtSection(…))</c> read.
   /// </summary>
   /// <remarks>
   /// <para>
@@ -84,7 +84,8 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
   /// </exception>
   public IFlowthruBuilder UseConfiguration(IConfiguration configuration)
   {
-    if (configuration is null) throw new ArgumentNullException(nameof(configuration));
+    if (configuration is null)
+      throw new ArgumentNullException(nameof(configuration));
     Services.Replace(ServiceDescriptor.Singleton(configuration));
     return this;
   }
@@ -92,7 +93,8 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
   /// <inheritdoc/>
   public IFlowthruBuilder UseCacheStorage(Func<IServiceProvider, IItem<CacheManifest>> factory)
   {
-    if (factory is null) throw new ArgumentNullException(nameof(factory));
+    if (factory is null)
+      throw new ArgumentNullException(nameof(factory));
     Services.Replace(ServiceDescriptor.Singleton<IItem<CacheManifest>>(factory));
     return this;
   }
@@ -101,7 +103,8 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
   public IFlowthruBuilder RegisterCatalog<TCatalog>(Func<IServiceProvider, TCatalog> factory)
     where TCatalog : class
   {
-    if (factory is null) throw new ArgumentNullException(nameof(factory));
+    if (factory is null)
+      throw new ArgumentNullException(nameof(factory));
     // Wrap the user-supplied factory so any catalog that derives from
     // CatalogAbstract picks up the DI-resolved IStorageMediumResolver
     // automatically — even if the user's constructor didn't thread one
@@ -179,10 +182,7 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
     where T2 : class
   {
     Validate(label, factory);
-    return Add(label, sp => factory(
-      sp.GetRequiredService<T1>(),
-      sp.GetRequiredService<T2>()
-    ));
+    return Add(label, sp => factory(sp.GetRequiredService<T1>(), sp.GetRequiredService<T2>()));
   }
 
   /// <inheritdoc/>
@@ -195,11 +195,15 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
     where T3 : class
   {
     Validate(label, factory);
-    return Add(label, sp => factory(
-      sp.GetRequiredService<T1>(),
-      sp.GetRequiredService<T2>(),
-      sp.GetRequiredService<T3>()
-    ));
+    return Add(
+      label,
+      sp =>
+        factory(
+          sp.GetRequiredService<T1>(),
+          sp.GetRequiredService<T2>(),
+          sp.GetRequiredService<T3>()
+        )
+    );
   }
 
   /// <inheritdoc/>
@@ -213,12 +217,16 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
     where T4 : class
   {
     Validate(label, factory);
-    return Add(label, sp => factory(
-      sp.GetRequiredService<T1>(),
-      sp.GetRequiredService<T2>(),
-      sp.GetRequiredService<T3>(),
-      sp.GetRequiredService<T4>()
-    ));
+    return Add(
+      label,
+      sp =>
+        factory(
+          sp.GetRequiredService<T1>(),
+          sp.GetRequiredService<T2>(),
+          sp.GetRequiredService<T3>(),
+          sp.GetRequiredService<T4>()
+        )
+    );
   }
 
   /// <inheritdoc/>
@@ -233,13 +241,17 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
     where T5 : class
   {
     Validate(label, factory);
-    return Add(label, sp => factory(
-      sp.GetRequiredService<T1>(),
-      sp.GetRequiredService<T2>(),
-      sp.GetRequiredService<T3>(),
-      sp.GetRequiredService<T4>(),
-      sp.GetRequiredService<T5>()
-    ));
+    return Add(
+      label,
+      sp =>
+        factory(
+          sp.GetRequiredService<T1>(),
+          sp.GetRequiredService<T2>(),
+          sp.GetRequiredService<T3>(),
+          sp.GetRequiredService<T4>(),
+          sp.GetRequiredService<T5>()
+        )
+    );
   }
 
   // ── Hooks / inspectors / metadata ──────────────────────────────────────
@@ -247,7 +259,8 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
   /// <inheritdoc/>
   public IFlowthruBuilder RegisterValidationHook(IFlowValidationHook hook)
   {
-    if (hook is null) throw new ArgumentNullException(nameof(hook));
+    if (hook is null)
+      throw new ArgumentNullException(nameof(hook));
     _validationHooks.Add(hook);
     return this;
   }
@@ -255,7 +268,8 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
   /// <inheritdoc/>
   public IFlowthruBuilder RegisterValidationHook(IRegistrationValidationHook hook)
   {
-    if (hook is null) throw new ArgumentNullException(nameof(hook));
+    if (hook is null)
+      throw new ArgumentNullException(nameof(hook));
     _registrationHooks.Add(hook);
     return this;
   }
@@ -269,7 +283,8 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
   {
     if (string.IsNullOrWhiteSpace(hookId))
       throw new ArgumentException("Hook id required.", nameof(hookId));
-    if (validate is null) throw new ArgumentNullException(nameof(validate));
+    if (validate is null)
+      throw new ArgumentNullException(nameof(validate));
     _registrationHooks.Add(new FunctionRegistrationValidationHook(hookId, validate, minimumDepth));
     return this;
   }
@@ -277,6 +292,7 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
   private sealed class FunctionRegistrationValidationHook : IRegistrationValidationHook
   {
     private readonly Func<IServiceProvider, FlowIO<Validated<PreFlightError, FlowUnit>>> _validate;
+
     public FunctionRegistrationValidationHook(
       string hookId,
       Func<IServiceProvider, FlowIO<Validated<PreFlightError, FlowUnit>>> validate,
@@ -287,20 +303,25 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
       _validate = validate;
       MinimumDepth = minimumDepth;
     }
+
     public string HookId { get; }
     public ValidationDepth MinimumDepth { get; }
+
     public FlowIO<Validated<PreFlightError, FlowUnit>> Validate(IServiceProvider services) =>
       _validate(services);
   }
 
   /// <inheritdoc/>
-  public IFlowthruBuilder AddFlowServiceInspector<TService>(IFlowServiceInspector<TService> inspector)
+  public IFlowthruBuilder AddFlowServiceInspector<TService>(
+    IFlowServiceInspector<TService> inspector
+  )
     where TService : class
   {
-    if (inspector is null) throw new ArgumentNullException(nameof(inspector));
-    _inspectors.Add(BuildInspectorRegistration<TService>(
-      (svc, ct) => inspector.InspectAsync(svc, ct)
-    ));
+    if (inspector is null)
+      throw new ArgumentNullException(nameof(inspector));
+    _inspectors.Add(
+      BuildInspectorRegistration<TService>((svc, ct) => inspector.InspectAsync(svc, ct))
+    );
     return this;
   }
 
@@ -310,7 +331,8 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
   )
     where TService : class
   {
-    if (probe is null) throw new ArgumentNullException(nameof(probe));
+    if (probe is null)
+      throw new ArgumentNullException(nameof(probe));
     _inspectors.Add(BuildInspectorRegistration(probe));
     return this;
   }
@@ -326,28 +348,34 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
   )
     where TService : class
   {
-    return new InspectorRegistration(typeof(TService), sp =>
-      FlowIO.LiftAsync<Validated<PreFlightError, FlowUnit>>(
-        async ct =>
-        {
-          var service = sp.GetService<TService>()
-            ?? throw new InvalidOperationException(
-              $"Inspector for service type '{typeof(TService).FullName}' was registered, "
-              + "but the service itself is not registered in DI. "
-              + "Call services.AddSingleton<" + typeof(TService).Name + ">(...) before AddFlowthru."
-            );
-          var result = await probe(service, ct).ConfigureAwait(false);
-          return result.Internal;
-        },
-        source: $"FlowServiceInspector[{typeof(TService).Name}]"
-      )
+    return new InspectorRegistration(
+      typeof(TService),
+      sp =>
+        FlowIO.LiftAsync<Validated<PreFlightError, FlowUnit>>(
+          async ct =>
+          {
+            var service =
+              sp.GetService<TService>()
+              ?? throw new InvalidOperationException(
+                $"Inspector for service type '{typeof(TService).FullName}' was registered, "
+                  + "but the service itself is not registered in DI. "
+                  + "Call services.AddSingleton<"
+                  + typeof(TService).Name
+                  + ">(...) before AddFlowthru."
+              );
+            var result = await probe(service, ct).ConfigureAwait(false);
+            return result.Internal;
+          },
+          source: $"FlowServiceInspector[{typeof(TService).Name}]"
+        )
     );
   }
 
   /// <inheritdoc/>
   public IFlowthruBuilder ConfigureMetadata(Action<FlowthruMetadataBuilder> configure)
   {
-    if (configure is null) throw new ArgumentNullException(nameof(configure));
+    if (configure is null)
+      throw new ArgumentNullException(nameof(configure));
     configure(_metadataBuilder);
     return this;
   }
@@ -355,7 +383,8 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
   /// <inheritdoc/>
   public IFlowthruBuilder ConfigureExecution(Action<ExecutionDefaults> configure)
   {
-    if (configure is null) throw new ArgumentNullException(nameof(configure));
+    if (configure is null)
+      throw new ArgumentNullException(nameof(configure));
     // Defer to the standard Options pipeline so this composes with any
     // appsettings binding and with the validator registered in
     // AddFlowthru. Multiple ConfigureExecution calls stack as ordered
@@ -377,7 +406,8 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
   {
     if (string.IsNullOrEmpty(label))
       throw new ArgumentException("Flow label must be non-empty.", nameof(label));
-    if (factory is null) throw new ArgumentNullException(nameof(factory));
+    if (factory is null)
+      throw new ArgumentNullException(nameof(factory));
   }
 
   private FlowRegistration Add(string label, Func<IServiceProvider, BuiltFlow> resolver)
@@ -401,7 +431,8 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
 
     public IFlowRegistration WithDescription(string description)
     {
-      if (description is null) throw new ArgumentNullException(nameof(description));
+      if (description is null)
+        throw new ArgumentNullException(nameof(description));
       Description = description;
       return this;
     }

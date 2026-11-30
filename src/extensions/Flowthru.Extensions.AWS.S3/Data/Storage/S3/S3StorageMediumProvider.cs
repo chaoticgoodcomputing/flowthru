@@ -35,12 +35,14 @@ public sealed class S3StorageMediumProvider : IStorageMediumProvider
     if (string.IsNullOrWhiteSpace(bucket))
     {
       throw new InvalidOperationException(
-        $"S3 URI '{uri}' has no bucket; expected s3://bucket/key.");
+        $"S3 URI '{uri}' has no bucket; expected s3://bucket/key."
+      );
     }
     if (string.IsNullOrWhiteSpace(key))
     {
       throw new InvalidOperationException(
-        $"S3 URI '{uri}' has no object key; expected s3://bucket/key.");
+        $"S3 URI '{uri}' has no object key; expected s3://bucket/key."
+      );
     }
 
     return new S3StorageMedium(_gateway, bucket, key, _readCapacity);

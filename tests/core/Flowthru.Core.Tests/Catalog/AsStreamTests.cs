@@ -1,6 +1,6 @@
-using Flowthru.Data.Quality;
 using System.Runtime.CompilerServices;
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
 using Flowthru.Validation.Runtime;
@@ -33,7 +33,11 @@ public class AsStreamTests
     var item = StreamingSource(medium, new[] { 1, 2 }).AsStream();
 
     var source = await LoadSource(item);
-    Assert.That(medium.ReadStreamCalls, Is.EqualTo(0), "Load returns a description; nothing opens yet.");
+    Assert.That(
+      medium.ReadStreamCalls,
+      Is.EqualTo(0),
+      "Load returns a description; nothing opens yet."
+    );
 
     await source.Compile().Drain().Run();
     Assert.That(medium.ReadStreamCalls, Is.EqualTo(1));
@@ -186,7 +190,8 @@ public class AsStreamTests
 
     protected override void Dispose(bool disposing)
     {
-      if (disposing) Disposed = true;
+      if (disposing)
+        Disposed = true;
       base.Dispose(disposing);
     }
   }
@@ -213,8 +218,7 @@ public class AsStreamTests
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
   }
 
-  private sealed class StubStreamingReader<TRow>
-    : IFormatRowReader<TRow>, IFormatStreamReader<TRow>
+  private sealed class StubStreamingReader<TRow> : IFormatRowReader<TRow>, IFormatStreamReader<TRow>
     where TRow : notnull
   {
     private readonly IReadOnlyList<TRow> _rows;
@@ -230,7 +234,8 @@ public class AsStreamTests
 
     public async IAsyncEnumerable<TRow> DeserializeRows(
       Stream stream,
-      [EnumeratorCancellation] CancellationToken cancellationToken = default)
+      [EnumeratorCancellation] CancellationToken cancellationToken = default
+    )
     {
       await Task.CompletedTask.ConfigureAwait(false);
       if (_throwSchemaMismatch)
@@ -256,7 +261,8 @@ public class AsStreamTests
 
     public async IAsyncEnumerable<TRow> DeserializeRows(
       Stream stream,
-      [EnumeratorCancellation] CancellationToken cancellationToken = default)
+      [EnumeratorCancellation] CancellationToken cancellationToken = default
+    )
     {
       await Task.CompletedTask.ConfigureAwait(false);
       yield break;

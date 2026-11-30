@@ -1,15 +1,15 @@
 using Flowthru.Cli;
-using Flowthru.Hosting;
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
 using Flowthru.Diagnostics.Mermaid;
+using Flowthru.Hosting;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Spaceflights.Data;
 using Spaceflights.Flows.DataProcessing;
 using Spaceflights.Flows.DataScience;
 using Spaceflights.Flows.Reporting;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace Spaceflights;
 
@@ -71,9 +71,9 @@ public class Program
         meta.AddJsonMetadata(opt => opt.WithOutputDirectory(metadataPath));
         #endregion
         #region docs:register-metadata-mermaid
-        meta.AddMermaidMetadata(opt => opt
-          .WithOutputDirectory(metadataPath)
-          .WithShowFullDag(false));
+        meta.AddMermaidMetadata(opt =>
+          opt.WithOutputDirectory(metadataPath).WithShowFullDag(false)
+        );
         #endregion
       });
 

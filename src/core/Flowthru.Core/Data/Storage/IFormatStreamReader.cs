@@ -16,6 +16,4 @@ namespace Flowthru.Data.Storage;
 /// segment.
 /// </remarks>
 public interface IFormatStreamReader<TRow> : IFormatRowReader<TRow>
-  where TRow : notnull
-{
-}
+  where TRow : notnull { }

@@ -110,11 +110,7 @@ public abstract record RemoteAccess
 /// <param name="KeyId">The access key id.</param>
 /// <param name="SecretKey">The secret access key.</param>
 /// <param name="SessionToken">The session token for temporary credentials, or null for long-lived ones.</param>
-public sealed record S3Credentials(
-  SecretText KeyId,
-  SecretText SecretKey,
-  SecretText? SessionToken
-)
+public sealed record S3Credentials(SecretText KeyId, SecretText SecretKey, SecretText? SessionToken)
 {
   /// <summary>
   /// Every credential value, for a reveal site's scrub-list. The reflection law
@@ -122,7 +118,5 @@ public sealed record S3Credentials(
   /// record, so a value can never silently escape redaction.
   /// </summary>
   public IReadOnlyList<SecretText> Secrets =>
-    SessionToken is null
-      ? new[] { KeyId, SecretKey }
-      : new[] { KeyId, SecretKey, SessionToken };
+    SessionToken is null ? new[] { KeyId, SecretKey } : new[] { KeyId, SecretKey, SessionToken };
 }

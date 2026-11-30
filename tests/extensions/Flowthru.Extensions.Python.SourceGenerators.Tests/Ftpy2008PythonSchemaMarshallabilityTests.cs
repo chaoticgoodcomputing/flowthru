@@ -20,9 +20,8 @@ public class Ftpy2008PythonSchemaMarshallabilityTests
     // (nullable, enum, array, IEnumerable<>).
     var py = new GeneratorTestHarness.InMemoryAdditionalText(
       path: "Flows/Sales/aggregate.py",
-      text:
-        "@step(inputs=[SaleSchema], outputs=[SaleSchema])\n" +
-        "def aggregate(rows):\n    return rows\n"
+      text: "@step(inputs=[SaleSchema], outputs=[SaleSchema])\n"
+        + "def aggregate(rows):\n    return rows\n"
     );
 
     var consumerSource = """
@@ -47,15 +46,24 @@ public class Ftpy2008PythonSchemaMarshallabilityTests
     );
 
     var ft2008 = result.Diagnostics.Where("FTPY2008").ToList();
-    Assert.That(ft2008, Is.Not.Empty,
-      "FTPY2008 must fire when a Python-step schema declares a property the marshaller can't handle.");
-    Assert.That(ft2008[0].GetMessage(), Does.Contain("Handle"),
-      "Diagnostic must name the offending property.");
+    Assert.That(
+      ft2008,
+      Is.Not.Empty,
+      "FTPY2008 must fire when a Python-step schema declares a property the marshaller can't handle."
+    );
+    Assert.That(
+      ft2008[0].GetMessage(),
+      Does.Contain("Handle"),
+      "Diagnostic must name the offending property."
+    );
     // Roslyn's default ToDisplayString renders IntPtr as the C# alias
     // `nint`; either rendering is acceptable as a fix-path signal.
     var typeFragment = ft2008[0].GetMessage();
-    Assert.That(typeFragment, Does.Contain("nint").IgnoreCase.Or.Contain("IntPtr").IgnoreCase,
-      "Diagnostic must name the offending type so the fix path is obvious.");
+    Assert.That(
+      typeFragment,
+      Does.Contain("nint").IgnoreCase.Or.Contain("IntPtr").IgnoreCase,
+      "Diagnostic must name the offending type so the fix path is obvious."
+    );
   }
 
   [Test]
@@ -66,9 +74,8 @@ public class Ftpy2008PythonSchemaMarshallabilityTests
     // now it's a supported type and FTPY2008 must stay silent.
     var py = new GeneratorTestHarness.InMemoryAdditionalText(
       path: "Flows/Clustering/labels.py",
-      text:
-        "@step(inputs=[ClusterLabel], outputs=[ClusterLabel])\n" +
-        "def label(rows):\n    return rows\n"
+      text: "@step(inputs=[ClusterLabel], outputs=[ClusterLabel])\n"
+        + "def label(rows):\n    return rows\n"
     );
 
     var consumerSource = """
@@ -93,8 +100,11 @@ public class Ftpy2008PythonSchemaMarshallabilityTests
       extraReferences: typeof(FlowthruSchemaAttribute).Assembly
     );
 
-    Assert.That(result.Diagnostics.Where("FTPY2008").ToList(), Is.Empty,
-      "string[] must round-trip through ListArray<String> without raising FTPY2008.");
+    Assert.That(
+      result.Diagnostics.Where("FTPY2008").ToList(),
+      Is.Empty,
+      "string[] must round-trip through ListArray<String> without raising FTPY2008."
+    );
   }
 
   [Test]
@@ -104,9 +114,8 @@ public class Ftpy2008PythonSchemaMarshallabilityTests
     // and both must satisfy the marshallable set.
     var py = new GeneratorTestHarness.InMemoryAdditionalText(
       path: "Flows/Matrix/build.py",
-      text:
-        "@step(inputs=[MatrixRow], outputs=[MatrixRow])\n" +
-        "def build(rows):\n    return rows\n"
+      text: "@step(inputs=[MatrixRow], outputs=[MatrixRow])\n"
+        + "def build(rows):\n    return rows\n"
     );
 
     var consumerSource = """
@@ -130,7 +139,10 @@ public class Ftpy2008PythonSchemaMarshallabilityTests
       extraReferences: typeof(FlowthruSchemaAttribute).Assembly
     );
 
-    Assert.That(result.Diagnostics.Where("FTPY2008").ToList(), Is.Empty,
-      "Nested lists of supported scalar elements must satisfy FTPY2008's check.");
+    Assert.That(
+      result.Diagnostics.Where("FTPY2008").ToList(),
+      Is.Empty,
+      "Nested lists of supported scalar elements must satisfy FTPY2008's check."
+    );
   }
 }

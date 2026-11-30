@@ -50,15 +50,21 @@ public class HermeticValidationTests
     {
       b.RegisterCatalog(_ => new EmptyCatalog());
       b.RegisterFlow("noop", () => FlowBuilder.CreateFlow("noop", _ => { }));
-      b.RegisterValidationHook("live-probe", _ =>
-      {
-        probeRan++;
-        return FlowIO.Pure(Validated<PreFlightError, FlowUnit>.Fail(
-          new PreFlightError.RegistrationCheckFailed(
-            HookId: "live-probe", CheckMessage: "DB unreachable"
-          )
-        ));
-      });
+      b.RegisterValidationHook(
+        "live-probe",
+        _ =>
+        {
+          probeRan++;
+          return FlowIO.Pure(
+            Validated<PreFlightError, FlowUnit>.Fail(
+              new PreFlightError.RegistrationCheckFailed(
+                HookId: "live-probe",
+                CheckMessage: "DB unreachable"
+              )
+            )
+          );
+        }
+      );
     });
 
     var service = services.GetRequiredService<IFlowthruService>();
@@ -69,10 +75,16 @@ public class HermeticValidationTests
 
     Assert.Multiple(() =>
     {
-      Assert.That(result.HasFailures, Is.False,
-        "Hermetic must skip the Shallow registration probe, so the run passes offline.");
-      Assert.That(probeRan, Is.Zero,
-        "A Shallow-classified registration hook must not run at Hermetic depth.");
+      Assert.That(
+        result.HasFailures,
+        Is.False,
+        "Hermetic must skip the Shallow registration probe, so the run passes offline."
+      );
+      Assert.That(
+        probeRan,
+        Is.Zero,
+        "A Shallow-classified registration hook must not run at Hermetic depth."
+      );
     });
   }
 
@@ -86,11 +98,18 @@ public class HermeticValidationTests
     {
       b.RegisterCatalog(_ => new EmptyCatalog());
       b.RegisterFlow("noop", () => FlowBuilder.CreateFlow("noop", _ => { }));
-      b.RegisterValidationHook("live-probe", _ => FlowIO.Pure(
-        Validated<PreFlightError, FlowUnit>.Fail(new PreFlightError.RegistrationCheckFailed(
-          HookId: "live-probe", CheckMessage: "DB unreachable"
-        ))
-      ));
+      b.RegisterValidationHook(
+        "live-probe",
+        _ =>
+          FlowIO.Pure(
+            Validated<PreFlightError, FlowUnit>.Fail(
+              new PreFlightError.RegistrationCheckFailed(
+                HookId: "live-probe",
+                CheckMessage: "DB unreachable"
+              )
+            )
+          )
+      );
     });
 
     var service = services.GetRequiredService<IFlowthruService>();
@@ -99,8 +118,11 @@ public class HermeticValidationTests
       new ExecutionOptions { ValidationDepth = ValidationDepth.Shallow, DryRun = DryRunOption.On }
     );
 
-    Assert.That(result.HasFailures, Is.True,
-      "At Shallow the live registration probe runs and its failure blocks the run.");
+    Assert.That(
+      result.HasFailures,
+      Is.True,
+      "At Shallow the live registration probe runs and its failure blocks the run."
+    );
   }
 
   [Test]
@@ -115,21 +137,31 @@ public class HermeticValidationTests
     {
       b.RegisterCatalog(_ => new EmptyCatalog());
       b.RegisterFlow("noop", () => FlowBuilder.CreateFlow("noop", _ => { }));
-      b.RegisterValidationHook("counted-probe", _ =>
-      {
-        probeRan++;
-        return FlowIO.Pure(Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default));
-      });
+      b.RegisterValidationHook(
+        "counted-probe",
+        _ =>
+        {
+          probeRan++;
+          return FlowIO.Pure(Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default));
+        }
+      );
     });
 
     var service = services.GetRequiredService<IFlowthruService>();
-    await service.RunAsync(flowLabel: null,
-      new ExecutionOptions { ValidationDepth = ValidationDepth.Hermetic, DryRun = DryRunOption.On });
-    await service.RunAsync(flowLabel: null,
-      new ExecutionOptions { ValidationDepth = ValidationDepth.Shallow, DryRun = DryRunOption.On });
+    await service.RunAsync(
+      flowLabel: null,
+      new ExecutionOptions { ValidationDepth = ValidationDepth.Hermetic, DryRun = DryRunOption.On }
+    );
+    await service.RunAsync(
+      flowLabel: null,
+      new ExecutionOptions { ValidationDepth = ValidationDepth.Shallow, DryRun = DryRunOption.On }
+    );
 
-    Assert.That(probeRan, Is.EqualTo(1),
-      "Hermetic must not poison the cache: the Shallow run still runs the probe exactly once.");
+    Assert.That(
+      probeRan,
+      Is.EqualTo(1),
+      "Hermetic must not poison the cache: the Shallow run still runs the probe exactly once."
+    );
   }
 
   // ── Structural failures surface as data, not exceptions ──────────────
@@ -146,22 +178,31 @@ public class HermeticValidationTests
     var services = BuildHost(host =>
     {
       host.RegisterCatalog(_ => new EmptyCatalog());
-      host.RegisterFlow("a2b", () =>
-        FlowBuilder.CreateFlow("a2b", fb => fb.AddStep<int, int>("a-to-b", x => x, a, b)));
-      host.RegisterFlow("b2a", () =>
-        FlowBuilder.CreateFlow("b2a", fb => fb.AddStep<int, int>("b-to-a", x => x, b, a)));
+      host.RegisterFlow(
+        "a2b",
+        () => FlowBuilder.CreateFlow("a2b", fb => fb.AddStep<int, int>("a-to-b", x => x, a, b))
+      );
+      host.RegisterFlow(
+        "b2a",
+        () => FlowBuilder.CreateFlow("b2a", fb => fb.AddStep<int, int>("b-to-a", x => x, b, a))
+      );
     });
 
     var service = services.GetRequiredService<IFlowthruService>();
     var result = await service.RunAsync(
-      flowLabel: null, new ExecutionOptions { ValidationDepth = ValidationDepth.Hermetic });
+      flowLabel: null,
+      new ExecutionOptions { ValidationDepth = ValidationDepth.Hermetic }
+    );
 
     Assert.Multiple(() =>
     {
       Assert.That(result.HasFailures, Is.True);
       var failed = (StepResult.Failed)result.StepResults[0];
-      Assert.That(failed.StepLabel, Does.StartWith("preflight:dag:"),
-        "A merged-DAG cycle is a structural pre-flight failure, labelled preflight:dag:*.");
+      Assert.That(
+        failed.StepLabel,
+        Does.StartWith("preflight:dag:"),
+        "A merged-DAG cycle is a structural pre-flight failure, labelled preflight:dag:*."
+      );
       Assert.That(failed.Error, Is.InstanceOf<RuntimeError.PreFlightFailed>());
       var cause = ((RuntimeError.PreFlightFailed)failed.Error).Cause;
       Assert.That(cause, Is.InstanceOf<PreFlightError.CircularDependency>());
@@ -178,21 +219,38 @@ public class HermeticValidationTests
     var services = BuildHost(host =>
     {
       host.RegisterCatalog(_ => new EmptyCatalog());
-      host.RegisterFlow("p1", () =>
-        FlowBuilder.CreateFlow("p1", fb => fb.AddStep<int, int>("producer-1", x => x, srcA, shared)));
-      host.RegisterFlow("p2", () =>
-        FlowBuilder.CreateFlow("p2", fb => fb.AddStep<int, int>("producer-2", x => x, srcB, shared)));
+      host.RegisterFlow(
+        "p1",
+        () =>
+          FlowBuilder.CreateFlow(
+            "p1",
+            fb => fb.AddStep<int, int>("producer-1", x => x, srcA, shared)
+          )
+      );
+      host.RegisterFlow(
+        "p2",
+        () =>
+          FlowBuilder.CreateFlow(
+            "p2",
+            fb => fb.AddStep<int, int>("producer-2", x => x, srcB, shared)
+          )
+      );
     });
 
     var service = services.GetRequiredService<IFlowthruService>();
     var result = await service.RunAsync(
-      flowLabel: null, new ExecutionOptions { ValidationDepth = ValidationDepth.Hermetic });
+      flowLabel: null,
+      new ExecutionOptions { ValidationDepth = ValidationDepth.Hermetic }
+    );
 
     var failed = (StepResult.Failed)result.StepResults[0];
     var cause = ((RuntimeError.PreFlightFailed)failed.Error).Cause;
-    Assert.That(cause, Is.InstanceOf<PreFlightError.DuplicateProducer>(),
+    Assert.That(
+      cause,
+      Is.InstanceOf<PreFlightError.DuplicateProducer>(),
       "An item produced by two steps across the merged DAG is a single-producer violation, "
-      + "surfaced as data at Hermetic depth.");
+        + "surfaced as data at Hermetic depth."
+    );
   }
 
   [Test]
@@ -201,15 +259,21 @@ public class HermeticValidationTests
     var services = BuildHost(host =>
     {
       host.RegisterCatalog(_ => new EmptyCatalog());
-      host.RegisterFlow("flow-x", () =>
-        FlowBuilder.CreateFlow("flow-x", fb => fb.AddStep("shared-step", () => { })));
-      host.RegisterFlow("flow-y", () =>
-        FlowBuilder.CreateFlow("flow-y", fb => fb.AddStep("shared-step", () => { })));
+      host.RegisterFlow(
+        "flow-x",
+        () => FlowBuilder.CreateFlow("flow-x", fb => fb.AddStep("shared-step", () => { }))
+      );
+      host.RegisterFlow(
+        "flow-y",
+        () => FlowBuilder.CreateFlow("flow-y", fb => fb.AddStep("shared-step", () => { }))
+      );
     });
 
     var service = services.GetRequiredService<IFlowthruService>();
     var result = await service.RunAsync(
-      flowLabel: null, new ExecutionOptions { ValidationDepth = ValidationDepth.Hermetic });
+      flowLabel: null,
+      new ExecutionOptions { ValidationDepth = ValidationDepth.Hermetic }
+    );
 
     var failed = (StepResult.Failed)result.StepResults[0];
     var cause = ((RuntimeError.PreFlightFailed)failed.Error).Cause;
@@ -245,13 +309,20 @@ public class HermeticValidationTests
 
     var service = services.GetRequiredService<IFlowthruService>();
     var result = await service.RunAsync(
-      flowLabel: null, new ExecutionOptions { ValidationDepth = ValidationDepth.Hermetic, DryRun = DryRunOption.On });
+      flowLabel: null,
+      new ExecutionOptions { ValidationDepth = ValidationDepth.Hermetic, DryRun = DryRunOption.On }
+    );
 
     Assert.That(result.HasFailures, Is.True);
-    var cause = ((RuntimeError.PreFlightFailed)((StepResult.Failed)result.StepResults[0]).Error).Cause;
+    var cause = (
+      (RuntimeError.PreFlightFailed)((StepResult.Failed)result.StepResults[0]).Error
+    ).Cause;
     Assert.That(cause, Is.InstanceOf<PreFlightError.RegistrationCheckFailed>());
-    Assert.That(cause.Message, Does.Contain(nameof(IUnregisteredService)),
-      "The failure should name the unregistered service so it is actionable.");
+    Assert.That(
+      cause.Message,
+      Does.Contain(nameof(IUnregisteredService)),
+      "The failure should name the unregistered service so it is actionable."
+    );
   }
 
   [Test]
@@ -283,10 +354,14 @@ public class HermeticValidationTests
 
     var service = services.GetRequiredService<IFlowthruService>();
     var result = await service.RunAsync(
-      flowLabel: null, new ExecutionOptions { ValidationDepth = ValidationDepth.Hermetic, DryRun = DryRunOption.On });
+      flowLabel: null,
+      new ExecutionOptions { ValidationDepth = ValidationDepth.Hermetic, DryRun = DryRunOption.On }
+    );
 
     Assert.That(result.HasFailures, Is.True);
-    var cause = ((RuntimeError.PreFlightFailed)((StepResult.Failed)result.StepResults[0]).Error).Cause;
+    var cause = (
+      (RuntimeError.PreFlightFailed)((StepResult.Failed)result.StepResults[0]).Error
+    ).Cause;
     Assert.That(cause, Is.InstanceOf<PreFlightError.RegistrationCheckFailed>());
     Assert.That(cause.Message, Does.Contain("no-such-category"));
   }

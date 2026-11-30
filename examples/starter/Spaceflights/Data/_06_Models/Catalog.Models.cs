@@ -11,6 +11,8 @@ public partial class Catalog
 {
   /// <summary>Trained linear regression model with coefficients and feature names.</summary>
   public IItem<LinearRegressionModel> Regressor =>
-    Declare(Item.Of<LinearRegressionModel>("Regressor")
-      .Bind(b => b.Json().AtPath("_06_Models/Datasets/regressor.json")));
+    Declare(
+      Item.Of<LinearRegressionModel>("Regressor")
+        .Bind(b => b.Json().AtPath("_06_Models/Datasets/regressor.json"))
+    );
 }

@@ -72,8 +72,10 @@ public class DuckDbS3TransformTests
   [OneTimeSetUp]
   public async Task ConfigureEndpoint()
   {
-    Assume.That(TestCapabilities.AwsS3.IsAvailable(),
-      $"[{TestCapabilities.AwsS3.Name}] {TestCapabilities.AwsS3.MissingMessage}");
+    Assume.That(
+      TestCapabilities.AwsS3.IsAvailable(),
+      $"[{TestCapabilities.AwsS3.Name}] {TestCapabilities.AwsS3.MissingMessage}"
+    );
 
     _bucket = Environment.GetEnvironmentVariable("FLOWTHRU_S3_TEST_BUCKET")!;
     _serviceUrl = Environment.GetEnvironmentVariable("FLOWTHRU_S3_TEST_SERVICE_URL");
@@ -84,51 +86,75 @@ public class DuckDbS3TransformTests
     // the AWS chain — the exact path a deployed flow's LocateBytes takes.
     var services = new ServiceCollection();
     services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
-    services.AddFlowthru(b => b.UseS3(s3 =>
-    {
-      if (!string.IsNullOrWhiteSpace(_serviceUrl))
+    services.AddFlowthru(b =>
+      b.UseS3(s3 =>
       {
-        s3.ServiceUrl = _serviceUrl;
-        s3.ForcePathStyle = true;
-      }
-      if (!string.IsNullOrWhiteSpace(_region)) s3.Region = _region;
-    }));
+        if (!string.IsNullOrWhiteSpace(_serviceUrl))
+        {
+          s3.ServiceUrl = _serviceUrl;
+          s3.ForcePathStyle = true;
+        }
+        if (!string.IsNullOrWhiteSpace(_region))
+          s3.Region = _region;
+      })
+    );
     _provider = services.BuildServiceProvider();
     _resolver = _provider.GetRequiredService<IStorageMediumResolver>();
     _engine = new InProcessDuckDbEngine();
 
     _localRoot = SysIO.Path.Combine(
-      SysIO.Path.GetTempPath(), $"flowthru-duckdb-s3-{Guid.NewGuid():N}");
+      SysIO.Path.GetTempPath(),
+      $"flowthru-duckdb-s3-{Guid.NewGuid():N}"
+    );
     SysIO.Directory.CreateDirectory(_localRoot);
 
     using var admin = BuildClient();
-    try { await admin.PutBucketAsync(_bucket); }
-    catch (AmazonS3Exception) { /* already exists (or a real AWS bucket) */ }
+    try
+    {
+      await admin.PutBucketAsync(_bucket);
+    }
+    catch (AmazonS3Exception)
+    { /* already exists (or a real AWS bucket) */
+    }
   }
 
   [OneTimeTearDown]
   public async Task CleanupEndpoint()
   {
-    if (_provider is null) return; // gate never cleared
+    if (_provider is null)
+      return; // gate never cleared
 
     try
     {
       using var admin = BuildClient();
       var listed = await admin.ListObjectsV2Async(
-        new ListObjectsV2Request { BucketName = _bucket, Prefix = _prefix });
+        new ListObjectsV2Request { BucketName = _bucket, Prefix = _prefix }
+      );
       foreach (var obj in listed.S3Objects ?? [])
       {
-        try { await admin.DeleteObjectAsync(_bucket, obj.Key); }
-        catch { /* best effort */ }
+        try
+        {
+          await admin.DeleteObjectAsync(_bucket, obj.Key);
+        }
+        catch
+        { /* best effort */
+        }
       }
     }
-    catch { /* best effort */ }
+    catch
+    { /* best effort */
+    }
 
     _provider.Dispose();
     if (SysIO.Directory.Exists(_localRoot))
     {
-      try { SysIO.Directory.Delete(_localRoot, recursive: true); }
-      catch { /* best effort */ }
+      try
+      {
+        SysIO.Directory.Delete(_localRoot, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -138,31 +164,39 @@ public class DuckDbS3TransformTests
   public async Task S3ToS3_Transform_SortsInsideEngine()
   {
     var events = S3Parquet<EventRow>("events", "in/events.parquet");
-    await Save(events, new[]
-    {
-      MakeEvent(3, "NZ", 30.0),
-      MakeEvent(1, "AU", 10.0),
-      MakeEvent(4, "AU", 40.0),
-      MakeEvent(2, "NZ", 20.0),
-    });
+    await Save(
+      events,
+      new[]
+      {
+        MakeEvent(3, "NZ", 30.0),
+        MakeEvent(1, "AU", 10.0),
+        MakeEvent(4, "AU", 40.0),
+        MakeEvent(2, "NZ", 20.0),
+      }
+    );
     var sorted = S3Parquet<EventRow>("sorted_events", "out/sorted.parquet");
 
-    var flow = FlowBuilder.CreateFlow("duckdb-s3-sort", f => f.AddDuckDbTransform(
-      label: "sort_events",
-      input: events,
-      output: sorted,
-      sql: "SELECT * FROM events ORDER BY Country, Id",
-      engine: _engine
-    ));
+    var flow = FlowBuilder.CreateFlow(
+      "duckdb-s3-sort",
+      f =>
+        f.AddDuckDbTransform(
+          label: "sort_events",
+          input: events,
+          output: sorted,
+          sql: "SELECT * FROM events ORDER BY Country, Id",
+          engine: _engine
+        )
+    );
 
     var result = await flow.RunAsync();
     Assert.That(result.IsSuccess, Is.True, Describe(result));
 
     var rows = await LoadRows(sorted);
-    Assert.That(rows.Select(r => (r.Country, r.Id)), Is.EqualTo(new[]
-    {
-      ("AU", 1L), ("AU", 4L), ("NZ", 2L), ("NZ", 3L),
-    }), "The engine-side ORDER BY over s3:// endpoints must produce the sort.");
+    Assert.That(
+      rows.Select(r => (r.Country, r.Id)),
+      Is.EqualTo(new[] { ("AU", 1L), ("AU", 4L), ("NZ", 2L), ("NZ", 3L) }),
+      "The engine-side ORDER BY over s3:// endpoints must produce the sort."
+    );
   }
 
   // ── Mixed local + S3 inputs ─────────────────────────────────────────────
@@ -174,39 +208,49 @@ public class DuckDbS3TransformTests
     await Save(s3Events, new[] { MakeEvent(1, "AU", 10.0), MakeEvent(2, "NZ", 20.0) });
 
     var localRegions = ItemFactory.Enumerable.Parquet<CountryRegionRow>(
-      "country_regions", SysIO.Path.Combine(_localRoot, "regions.parquet"));
-    await Save(localRegions, new[]
-    {
-      new CountryRegionRow { Country = "AU", Region = "Oceania" },
-      new CountryRegionRow { Country = "NZ", Region = "Oceania" },
-    });
+      "country_regions",
+      SysIO.Path.Combine(_localRoot, "regions.parquet")
+    );
+    await Save(
+      localRegions,
+      new[]
+      {
+        new CountryRegionRow { Country = "AU", Region = "Oceania" },
+        new CountryRegionRow { Country = "NZ", Region = "Oceania" },
+      }
+    );
 
     var enriched = S3Parquet<EnrichedEventRow>("enriched", "out/enriched.parquet");
 
-    var flow = FlowBuilder.CreateFlow("duckdb-s3-mixed", f => f.AddDuckDbTransform(
-      label: "enrich_events",
-      inputs: new[]
-      {
-        DuckDbInputRelation.From(s3Events, "ev"),
-        DuckDbInputRelation.From(localRegions, "region_lookup"),
-      },
-      output: enriched,
-      sql: """
-        SELECT ev.Id, ev.Country, region_lookup.Region
-        FROM ev JOIN region_lookup USING (Country)
-        ORDER BY ev.Id
-        """,
-      engine: _engine
-    ));
+    var flow = FlowBuilder.CreateFlow(
+      "duckdb-s3-mixed",
+      f =>
+        f.AddDuckDbTransform(
+          label: "enrich_events",
+          inputs: new[]
+          {
+            DuckDbInputRelation.From(s3Events, "ev"),
+            DuckDbInputRelation.From(localRegions, "region_lookup"),
+          },
+          output: enriched,
+          sql: """
+          SELECT ev.Id, ev.Country, region_lookup.Region
+          FROM ev JOIN region_lookup USING (Country)
+          ORDER BY ev.Id
+          """,
+          engine: _engine
+        )
+    );
 
     var result = await flow.RunAsync();
     Assert.That(result.IsSuccess, Is.True, Describe(result));
 
     var rows = await LoadRows(enriched);
-    Assert.That(rows.Select(r => (r.Id, r.Region)), Is.EqualTo(new[]
-    {
-      (1L, "Oceania"), (2L, "Oceania"),
-    }), "A local file and an s3 object must be joinable in one transform body.");
+    Assert.That(
+      rows.Select(r => (r.Id, r.Region)),
+      Is.EqualTo(new[] { (1L, "Oceania"), (2L, "Oceania") }),
+      "A local file and an s3 object must be joinable in one transform body."
+    );
   }
 
   // ── Per-endpoint secret scoping ─────────────────────────────────────────
@@ -225,31 +269,36 @@ public class DuckDbS3TransformTests
 
     var combined = S3Parquet<EventRow>("combined_events", "out/scope-combined.parquet");
 
-    var flow = FlowBuilder.CreateFlow("duckdb-s3-scopes", f => f.AddDuckDbTransform(
-      label: "union_events",
-      inputs: new[]
-      {
-        DuckDbInputRelation.From(current, "current"),
-        DuckDbInputRelation.From(historic, "historic"),
-      },
-      output: combined,
-      sql: """
-        SELECT * FROM current
-        UNION ALL
-        SELECT * FROM historic
-        ORDER BY Id
-        """,
-      engine: _engine
-    ));
+    var flow = FlowBuilder.CreateFlow(
+      "duckdb-s3-scopes",
+      f =>
+        f.AddDuckDbTransform(
+          label: "union_events",
+          inputs: new[]
+          {
+            DuckDbInputRelation.From(current, "current"),
+            DuckDbInputRelation.From(historic, "historic"),
+          },
+          output: combined,
+          sql: """
+          SELECT * FROM current
+          UNION ALL
+          SELECT * FROM historic
+          ORDER BY Id
+          """,
+          engine: _engine
+        )
+    );
 
     var result = await flow.RunAsync();
     Assert.That(result.IsSuccess, Is.True, Describe(result));
 
     var rows = await LoadRows(combined);
-    Assert.That(rows.Select(r => (r.Id, r.Country)), Is.EqualTo(new[]
-    {
-      (1L, "AU"), (2L, "NZ"),
-    }), "Every endpoint must have read/written through its own scoped secret.");
+    Assert.That(
+      rows.Select(r => (r.Id, r.Country)),
+      Is.EqualTo(new[] { (1L, "AU"), (2L, "NZ") }),
+      "Every endpoint must have read/written through its own scoped secret."
+    );
   }
 
   // ── The structural guarantee extends to S3 ──────────────────────────────
@@ -259,8 +308,14 @@ public class DuckDbS3TransformTests
   {
     // Seed through the uninstrumented twin so the counter stays clean.
     var seed = S3Parquet<PlainRow>("seed", "in/norows.parquet");
-    var seedRows = Enumerable.Range(1, 2_000)
-      .Select(i => new PlainRow { Id = i, Country = i % 2 == 0 ? "AU" : "NZ", Value = i * 0.5 })
+    var seedRows = Enumerable
+      .Range(1, 2_000)
+      .Select(i => new PlainRow
+      {
+        Id = i,
+        Country = i % 2 == 0 ? "AU" : "NZ",
+        Value = i * 0.5,
+      })
       .ToList();
     await Save(seed, seedRows);
 
@@ -270,20 +325,27 @@ public class DuckDbS3TransformTests
 
     RowMaterializationCounter.Reset();
 
-    var flow = FlowBuilder.CreateFlow("duckdb-s3-norows", f => f.AddDuckDbTransform(
-      label: "sort_rows",
-      input: input,
-      output: output,
-      sql: "SELECT * FROM rows ORDER BY Country, Id",
-      engine: _engine
-    ));
+    var flow = FlowBuilder.CreateFlow(
+      "duckdb-s3-norows",
+      f =>
+        f.AddDuckDbTransform(
+          label: "sort_rows",
+          input: input,
+          output: output,
+          sql: "SELECT * FROM rows ORDER BY Country, Id",
+          engine: _engine
+        )
+    );
     var result = await flow.RunAsync();
 
     Assert.That(result.IsSuccess, Is.True, Describe(result));
-    Assert.That(RowMaterializationCounter.Count, Is.Zero,
+    Assert.That(
+      RowMaterializationCounter.Count,
+      Is.Zero,
       "An s3://→s3:// engine transform must not materialize a single row in the "
-      + "CLR — a non-zero count means some path loaded or constructed "
-      + "InstrumentedRow values.");
+        + "CLR — a non-zero count means some path loaded or constructed "
+        + "InstrumentedRow values."
+    );
 
     // Verify correctness through the uninstrumented twin: the counter
     // assertion above must not be satisfied by an empty or wrong output.
@@ -292,21 +354,30 @@ public class DuckDbS3TransformTests
     Assert.That(rows, Has.Count.EqualTo(seedRows.Count));
     Assert.That(
       rows.Select(r => (r.Country, r.Id)),
-      Is.EqualTo(seedRows.Select(r => (r.Country, r.Id))
-        .OrderBy(t => t.Country, StringComparer.Ordinal).ThenBy(t => t.Id)),
+      Is.EqualTo(
+        seedRows
+          .Select(r => (r.Country, r.Id))
+          .OrderBy(t => t.Country, StringComparer.Ordinal)
+          .ThenBy(t => t.Id)
+      ),
       "The transform must have produced the composite-key sort."
     );
-    Assert.That(RowMaterializationCounter.Count, Is.Zero,
-      "Verification used the PlainRow twin — the instrumented counter must still be zero.");
+    Assert.That(
+      RowMaterializationCounter.Count,
+      Is.Zero,
+      "Verification used the PlainRow twin — the instrumented counter must still be zero."
+    );
   }
 
   // ── Harness ─────────────────────────────────────────────────────────────
 
   private IItem<IEnumerable<TRow>> S3Parquet<TRow>(string label, string key)
-    where TRow : notnull, IFlatSchema, IBinarySerializable
-    =>
+    where TRow : notnull, IFlatSchema, IBinarySerializable =>
     ItemFactory.Enumerable.Parquet<TRow>(
-      label, $"s3://{_bucket}/{_prefix}/{key}", resolver: _resolver);
+      label,
+      $"s3://{_bucket}/{_prefix}/{key}",
+      resolver: _resolver
+    );
 
   private AmazonS3Client BuildClient()
   {
@@ -319,36 +390,48 @@ public class DuckDbS3TransformTests
     return new AmazonS3Client(config);
   }
 
-  private static EventRow MakeEvent(long id, string country, double value) => new()
-  {
-    Id = id,
-    Country = country,
-    OccurredAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddDays(id),
-    Value = value,
-  };
+  private static EventRow MakeEvent(long id, string country, double value) =>
+    new()
+    {
+      Id = id,
+      Country = country,
+      OccurredAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddDays(id),
+      Value = value,
+    };
 
   private static async Task Save<TRow>(IItem<IEnumerable<TRow>> item, IReadOnlyList<TRow> rows)
   {
     var outcome = await item.Save(rows).Run();
-    Assert.That(outcome, Is.InstanceOf<EffResult<FlowUnit>.Success>(),
-      $"Seeding item '{item.Label}' failed: {outcome}");
+    Assert.That(
+      outcome,
+      Is.InstanceOf<EffResult<FlowUnit>.Success>(),
+      $"Seeding item '{item.Label}' failed: {outcome}"
+    );
   }
 
   private static async Task<List<TRow>> LoadRows<TRow>(IItem<IEnumerable<TRow>> item)
   {
     var outcome = await item.Load().Run();
-    Assert.That(outcome, Is.InstanceOf<EffResult<IEnumerable<TRow>>.Success>(),
-      $"Loading item '{item.Label}' failed: {outcome}");
+    Assert.That(
+      outcome,
+      Is.InstanceOf<EffResult<IEnumerable<TRow>>.Success>(),
+      $"Loading item '{item.Label}' failed: {outcome}"
+    );
     return ((EffResult<IEnumerable<TRow>>.Success)outcome).Value.ToList();
   }
 
   private static string Describe(FlowResult result) =>
-    string.Join("; ", result.StepResults.Select(r => r switch
-    {
-      StepResult.Failed f => $"{f.StepLabel}: FAILED {f.Error.Message}",
-      StepResult.Skipped s => $"{s.StepLabel}: skipped ({s.Reason})",
-      StepResult.Succeeded ok => $"{ok.StepLabel}: ok",
-    }));
+    string.Join(
+      "; ",
+      result.StepResults.Select(r =>
+        r switch
+        {
+          StepResult.Failed f => $"{f.StepLabel}: FAILED {f.Error.Message}",
+          StepResult.Skipped s => $"{s.StepLabel}: skipped ({s.Reason})",
+          StepResult.Succeeded ok => $"{ok.StepLabel}: ok",
+        }
+      )
+    );
 }
 
 /// <summary>
@@ -371,7 +454,9 @@ public class DuckDbLocalS3StubTransformTests
   public void SetUp()
   {
     _root = SysIO.Path.Combine(
-      SysIO.Path.GetTempPath(), $"flowthru-duckdb-s3stub-{Guid.NewGuid():N}");
+      SysIO.Path.GetTempPath(),
+      $"flowthru-duckdb-s3stub-{Guid.NewGuid():N}"
+    );
     SysIO.Directory.CreateDirectory(_root);
   }
 
@@ -380,8 +465,13 @@ public class DuckDbLocalS3StubTransformTests
   {
     if (SysIO.Directory.Exists(_root))
     {
-      try { SysIO.Directory.Delete(_root, recursive: true); }
-      catch { /* best effort */ }
+      try
+      {
+        SysIO.Directory.Delete(_root, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -395,41 +485,65 @@ public class DuckDbLocalS3StubTransformTests
     var resolver = provider.GetRequiredService<IStorageMediumResolver>();
 
     var events = ItemFactory.Enumerable.Parquet<EventRow>(
-      "events", "s3://stub-bucket/in/events.parquet", resolver: resolver);
-    var saved = await events.Save(new[]
-    {
-      new EventRow
-      {
-        Id = 2, Country = "NZ",
-        OccurredAt = new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc), Value = 2.0,
-      },
-      new EventRow
-      {
-        Id = 1, Country = "AU",
-        OccurredAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), Value = 1.0,
-      },
-    }).Run();
+      "events",
+      "s3://stub-bucket/in/events.parquet",
+      resolver: resolver
+    );
+    var saved = await events
+      .Save(
+        new[]
+        {
+          new EventRow
+          {
+            Id = 2,
+            Country = "NZ",
+            OccurredAt = new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc),
+            Value = 2.0,
+          },
+          new EventRow
+          {
+            Id = 1,
+            Country = "AU",
+            OccurredAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            Value = 1.0,
+          },
+        }
+      )
+      .Run();
     Assert.That(saved, Is.InstanceOf<EffResult<FlowUnit>.Success>());
 
     var sorted = ItemFactory.Enumerable.Parquet<EventRow>(
-      "sorted", "s3://stub-bucket/out/sorted.parquet", resolver: resolver);
+      "sorted",
+      "s3://stub-bucket/out/sorted.parquet",
+      resolver: resolver
+    );
 
-    var flow = FlowBuilder.CreateFlow("duckdb-s3stub", f => f.AddDuckDbTransform(
-      label: "sort_events",
-      input: events,
-      output: sorted,
-      sql: "SELECT * FROM events ORDER BY Id",
-      engine: new InProcessDuckDbEngine()
-    ));
+    var flow = FlowBuilder.CreateFlow(
+      "duckdb-s3stub",
+      f =>
+        f.AddDuckDbTransform(
+          label: "sort_events",
+          input: events,
+          output: sorted,
+          sql: "SELECT * FROM events ORDER BY Id",
+          engine: new InProcessDuckDbEngine()
+        )
+    );
     var result = await flow.RunAsync();
 
-    Assert.That(result.IsSuccess, Is.True,
-      string.Join("; ", result.StepResults.Select(r => r.ToString())));
+    Assert.That(
+      result.IsSuccess,
+      Is.True,
+      string.Join("; ", result.StepResults.Select(r => r.ToString()))
+    );
 
     var loaded = await sorted.Load().Run();
     Assert.That(loaded, Is.InstanceOf<EffResult<IEnumerable<EventRow>>.Success>());
     var rows = ((EffResult<IEnumerable<EventRow>>.Success)loaded).Value.ToList();
-    Assert.That(rows.Select(r => r.Id), Is.EqualTo(new[] { 1L, 2L }),
-      "The stub-backed s3 items must transform exactly like local files.");
+    Assert.That(
+      rows.Select(r => r.Id),
+      Is.EqualTo(new[] { 1L, 2L }),
+      "The stub-backed s3 items must transform exactly like local files."
+    );
   }
 }

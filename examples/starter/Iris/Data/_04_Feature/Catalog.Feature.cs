@@ -9,6 +9,8 @@ namespace Iris.Data;
 public partial class Catalog
 {
   public IItem<IEnumerable<IrisFeatureSchema>> IrisFeatures =>
-    Declare(Item.Of<IEnumerable<IrisFeatureSchema>>("IrisFeatures")
-      .Bind(b => b.Json().AtPath("_04_Feature/Datasets/iris_features.json")));
+    Declare(
+      Item.Of<IEnumerable<IrisFeatureSchema>>("IrisFeatures")
+        .Bind(b => b.Json().AtPath("_04_Feature/Datasets/iris_features.json"))
+    );
 }

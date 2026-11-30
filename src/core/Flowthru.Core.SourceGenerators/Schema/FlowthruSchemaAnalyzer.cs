@@ -66,11 +66,7 @@ public sealed class FlowthruSchemaAnalyzer : DiagnosticAnalyzer
     if (!isPartial)
     {
       context.ReportDiagnostic(
-        Diagnostic.Create(
-          SchemaGeneratorDiagnostics.TypeMustBePartial,
-          location,
-          typeSymbol.Name
-        )
+        Diagnostic.Create(SchemaGeneratorDiagnostics.TypeMustBePartial, location, typeSymbol.Name)
       );
       // Continue checking FT1002 even when not partial.
     }
@@ -85,7 +81,9 @@ public sealed class FlowthruSchemaAnalyzer : DiagnosticAnalyzer
     var manual = new List<string>();
     foreach (var syntaxRef in typeSymbol.DeclaringSyntaxReferences)
     {
-      if (syntaxRef.SyntaxTree.FilePath.EndsWith(".g.cs", System.StringComparison.OrdinalIgnoreCase))
+      if (
+        syntaxRef.SyntaxTree.FilePath.EndsWith(".g.cs", System.StringComparison.OrdinalIgnoreCase)
+      )
       {
         continue;
       }

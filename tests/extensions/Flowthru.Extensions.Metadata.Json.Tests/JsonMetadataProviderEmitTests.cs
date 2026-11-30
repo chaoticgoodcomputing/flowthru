@@ -23,9 +23,7 @@ public class JsonMetadataProviderEmitTests
   [SetUp]
   public void SetUp()
   {
-    _root = SysIO.Path.Combine(
-      SysIO.Path.GetTempPath(), $"flowthru-json-meta-{Guid.NewGuid():N}"
-    );
+    _root = SysIO.Path.Combine(SysIO.Path.GetTempPath(), $"flowthru-json-meta-{Guid.NewGuid():N}");
     SysIO.Directory.CreateDirectory(_root);
   }
 
@@ -34,8 +32,13 @@ public class JsonMetadataProviderEmitTests
   {
     if (SysIO.Directory.Exists(_root))
     {
-      try { SysIO.Directory.Delete(_root, recursive: true); }
-      catch { /* best effort */ }
+      try
+      {
+        SysIO.Directory.Delete(_root, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -47,10 +50,13 @@ public class JsonMetadataProviderEmitTests
   private static BuiltFlow BuildSampleFlow(string label = "sample-flow")
   {
     var output = ItemFactory.Singleton.Memory<int>("computed");
-    return FlowBuilder.CreateFlow(label, b =>
-    {
-      b.AddStep<int>("compute", () => 42, output);
-    });
+    return FlowBuilder.CreateFlow(
+      label,
+      b =>
+      {
+        b.AddStep<int>("compute", () => 42, output);
+      }
+    );
   }
 
   // ── Pre-run emission ─────────────────────────────────────────────────
@@ -74,10 +80,16 @@ public class JsonMetadataProviderEmitTests
     var root = document.RootElement;
     Assert.That(root.GetProperty("flowName").GetString(), Is.EqualTo("sample-flow"));
     Assert.That(root.GetProperty("steps").GetArrayLength(), Is.EqualTo(1));
-    Assert.That(root.GetProperty("steps")[0].GetProperty("label").GetString(), Is.EqualTo("compute"));
+    Assert.That(
+      root.GetProperty("steps")[0].GetProperty("label").GetString(),
+      Is.EqualTo("compute")
+    );
     Assert.That(root.GetProperty("catalogItems").GetArrayLength(), Is.EqualTo(1));
-    Assert.That(root.GetProperty("edges").GetArrayLength(), Is.EqualTo(1),
-      "One step + one output ⇒ exactly one output edge.");
+    Assert.That(
+      root.GetProperty("edges").GetArrayLength(),
+      Is.EqualTo(1),
+      "One step + one output ⇒ exactly one output edge."
+    );
   }
 
   [Test]
@@ -86,14 +98,15 @@ public class JsonMetadataProviderEmitTests
     var nested = SysIO.Path.Combine(_root, "nested", "deeper");
     Assert.That(SysIO.Directory.Exists(nested), Is.False, "Precondition: nested dir absent.");
 
-    var provider = new JsonMetadataProviderBuilder()
-      .WithOutputDirectory(nested)
-      .Build();
+    var provider = new JsonMetadataProviderBuilder().WithOutputDirectory(nested).Build();
 
     await ((IMetadataProvider)provider).Emit(FlowMetadataContext.Unsliced(BuildSampleFlow())).Run();
 
-    Assert.That(SysIO.Directory.Exists(nested), Is.True,
-      "Provider should create the output directory on first emit.");
+    Assert.That(
+      SysIO.Directory.Exists(nested),
+      Is.True,
+      "Provider should create the output directory on first emit."
+    );
   }
 
   [Test]
@@ -109,8 +122,11 @@ public class JsonMetadataProviderEmitTests
 
     var written = SysIO.Directory.GetFiles(_root, "compact-*.json").Single();
     var json = SysIO.File.ReadAllText(written);
-    Assert.That(json, Does.Not.Contain("\n  "),
-      "Compact format should have no indented child properties.");
+    Assert.That(
+      json,
+      Does.Not.Contain("\n  "),
+      "Compact format should have no indented child properties."
+    );
   }
 
   [Test]
@@ -127,8 +143,11 @@ public class JsonMetadataProviderEmitTests
     var files = SysIO.Directory.GetFiles(_root, "dag-sample-flow-*.json");
     Assert.That(files, Has.Length.EqualTo(1));
     var name = SysIO.Path.GetFileName(files[0]);
-    Assert.That(name, Does.Match(@"dag-sample-flow-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}\.json"),
-      $"Timestamped filename should include the formatted timestamp. Got: {name}");
+    Assert.That(
+      name,
+      Does.Match(@"dag-sample-flow-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}\.json"),
+      $"Timestamped filename should include the formatted timestamp. Got: {name}"
+    );
   }
 
   // ── Post-run emission ────────────────────────────────────────────────
@@ -144,22 +163,30 @@ public class JsonMetadataProviderEmitTests
     var flow = BuildSampleFlow();
     var runResult = await flow.RunAsync();
 
-    var emitResult = await ((IPostRunMetadataProvider)provider).Emit(new FlowRunMetadataContext
-    {
-      Static = FlowMetadataContext.Unsliced(flow),
-      Result = runResult,
-    }).Run();
+    var emitResult = await ((IPostRunMetadataProvider)provider)
+      .Emit(
+        new FlowRunMetadataContext
+        {
+          Static = FlowMetadataContext.Unsliced(flow),
+          Result = runResult,
+        }
+      )
+      .Run();
     Assert.That(emitResult, Is.InstanceOf<EffResult<FlowUnit>.Success>());
 
     var written = SysIO.Directory.GetFiles(_root, "run-*.json").Single();
     using var document = JsonDocument.Parse(SysIO.File.ReadAllText(written));
     var root = document.RootElement;
 
-    Assert.That(root.GetProperty("dag").GetProperty("flowName").GetString(),
-      Is.EqualTo("sample-flow"));
+    Assert.That(
+      root.GetProperty("dag").GetProperty("flowName").GetString(),
+      Is.EqualTo("sample-flow")
+    );
     Assert.That(root.GetProperty("result").GetProperty("success").GetBoolean(), Is.True);
-    Assert.That(root.GetProperty("result").GetProperty("stepResults").GetArrayLength(),
-      Is.EqualTo(1));
+    Assert.That(
+      root.GetProperty("result").GetProperty("stepResults").GetArrayLength(),
+      Is.EqualTo(1)
+    );
     Assert.That(
       root.GetProperty("result").GetProperty("stepResults")[0].GetProperty("status").GetString(),
       Is.EqualTo("succeeded")
@@ -171,11 +198,12 @@ public class JsonMetadataProviderEmitTests
   [Test]
   public void ProviderId_IsStable()
   {
-    var provider = new JsonMetadataProviderBuilder()
-      .WithOutputDirectory(_root)
-      .Build();
+    var provider = new JsonMetadataProviderBuilder().WithOutputDirectory(_root).Build();
 
-    Assert.That(((IMetadataProvider)provider).ProviderId, Is.EqualTo("Flowthru.Json"),
-      "ProviderId is the dispatcher key the host uses to label this provider.");
+    Assert.That(
+      ((IMetadataProvider)provider).ProviderId,
+      Is.EqualTo("Flowthru.Json"),
+      "ProviderId is the dispatcher key the host uses to label this provider."
+    );
   }
 }

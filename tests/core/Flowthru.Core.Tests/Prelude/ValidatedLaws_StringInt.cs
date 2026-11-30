@@ -11,8 +11,7 @@ namespace Flowthru.Core.Tests.Prelude;
 [TestFixture]
 public class ValidatedLaws_StringInt : ValidatedLaws<string, int>
 {
-  protected override IEnumerable<int> SampleValues =>
-    new[] { 0, 1, -1, 42, int.MaxValue };
+  protected override IEnumerable<int> SampleValues => new[] { 0, 1, -1, 42, int.MaxValue };
 
   protected override IEnumerable<string> SampleErrors =>
     new[] { "missing-input", "schema-drift", "duplicate-producer", "circular-dependency" };

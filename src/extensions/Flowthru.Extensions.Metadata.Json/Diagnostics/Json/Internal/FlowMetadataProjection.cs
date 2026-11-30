@@ -85,12 +85,14 @@ internal sealed record DagMetadataProjection
     var merged = ctx.MergedFlow;
     var active = ctx.ActiveStepLabels;
     var plan = ctx.CachePlan;
-    var steps = merged.Steps
-      .Select(s => StepProjection.From(
-        s,
-        active.Contains(s.Label),
-        CacheStatusProjection.PreRun(s.Label, plan)
-      ))
+    var steps = merged
+      .Steps.Select(s =>
+        StepProjection.From(
+          s,
+          active.Contains(s.Label),
+          CacheStatusProjection.PreRun(s.Label, plan)
+        )
+      )
       .ToList();
 
     var reportsByLabel = new Dictionary<string, ItemReport>(StringComparer.Ordinal);
@@ -125,21 +127,25 @@ internal sealed record DagMetadataProjection
     {
       foreach (var input in step.Inputs)
       {
-        edges.Add(new EdgeProjection
-        {
-          Source = input.Label,
-          Sink = step.Label,
-          Kind = "input",
-        });
+        edges.Add(
+          new EdgeProjection
+          {
+            Source = input.Label,
+            Sink = step.Label,
+            Kind = "input",
+          }
+        );
       }
       foreach (var output in step.Outputs)
       {
-        edges.Add(new EdgeProjection
-        {
-          Source = step.Label,
-          Sink = output.Label,
-          Kind = "output",
-        });
+        edges.Add(
+          new EdgeProjection
+          {
+            Source = step.Label,
+            Sink = output.Label,
+            Kind = "output",
+          }
+        );
       }
     }
 
@@ -154,9 +160,7 @@ internal sealed record DagMetadataProjection
       RequestedFlowLabel = ctx.RequestedFlowLabel,
       ActiveStepLabels = active.OrderBy(l => l, StringComparer.Ordinal).ToList(),
       Steps = steps,
-      CatalogItems = itemsByLabel.Values
-        .OrderBy(i => i.Label, StringComparer.Ordinal)
-        .ToList(),
+      CatalogItems = itemsByLabel.Values.OrderBy(i => i.Label, StringComparer.Ordinal).ToList(),
       Edges = edges,
       CachePlan = CachePlanProjection.From(plan, ctx.BypassCacheReads),
       Services = services,
@@ -212,20 +216,25 @@ internal sealed record ServiceProjection
   [JsonPropertyOrder(8)]
   public required IReadOnlyList<ServiceMemberProjection> UsedBy { get; init; }
 
-  public static ServiceProjection From(ServiceUsage usage) => new()
-  {
-    Resource = usage.DisplayName,
-    DagId = usage.DagId,
-    Ops = usage.Ops.Select(o => o.ToString()).ToList(),
-    WriteCapacity = usage.WriteCapacity,
-    ReadCapacity = usage.ReadCapacity,
-    Cacheable = usage.Cacheable,
-    CacheNeutral = usage.IsCacheNeutral,
-    Serializes = usage.Serializes,
-    UsedBy = usage.UsedBy
-      .Select(m => new ServiceMemberProjection { Step = m.StepLabel, Op = m.Op.ToString() })
-      .ToList(),
-  };
+  public static ServiceProjection From(ServiceUsage usage) =>
+    new()
+    {
+      Resource = usage.DisplayName,
+      DagId = usage.DagId,
+      Ops = usage.Ops.Select(o => o.ToString()).ToList(),
+      WriteCapacity = usage.WriteCapacity,
+      ReadCapacity = usage.ReadCapacity,
+      Cacheable = usage.Cacheable,
+      CacheNeutral = usage.IsCacheNeutral,
+      Serializes = usage.Serializes,
+      UsedBy = usage
+        .UsedBy.Select(m => new ServiceMemberProjection
+        {
+          Step = m.StepLabel,
+          Op = m.Op.ToString(),
+        })
+        .ToList(),
+    };
 }
 
 /// <summary>One step's use of a service, with the op it uses.</summary>
@@ -279,15 +288,16 @@ internal sealed record StepProjection
   [JsonPropertyOrder(5)]
   public required CacheStatusProjection Cache { get; init; }
 
-  public static StepProjection From(IStepNode step, bool active, CacheStatusProjection cache) => new()
-  {
-    Label = step.Label,
-    FlowOfOrigin = step.FlowLabel,
-    Active = active,
-    Inputs = step.Inputs.Select(i => i.Label).ToList(),
-    Outputs = step.Outputs.Select(o => o.Label).ToList(),
-    Cache = cache,
-  };
+  public static StepProjection From(IStepNode step, bool active, CacheStatusProjection cache) =>
+    new()
+    {
+      Label = step.Label,
+      FlowOfOrigin = step.FlowLabel,
+      Active = active,
+      Inputs = step.Inputs.Select(i => i.Label).ToList(),
+      Outputs = step.Outputs.Select(o => o.Label).ToList(),
+      Cache = cache,
+    };
 }
 
 /// <summary>
@@ -328,17 +338,19 @@ internal sealed record CatalogItemProjection
     {
       Label = item.Label,
       Description = metadata.Description,
-      CustomProperties = metadata.CustomProperties.Count == 0
-        ? null
-        : new SortedDictionary<string, string>(
-          metadata.CustomProperties.ToDictionary(p => p.Key, p => p.Value),
-          StringComparer.Ordinal
-        ),
-      Fields = metadata.Fields.Count == 0
-        ? null
-        : metadata.Fields
-          .Select(f => new FieldProjection { Name = f.Name, Definition = f.Definition })
-          .ToList(),
+      CustomProperties =
+        metadata.CustomProperties.Count == 0
+          ? null
+          : new SortedDictionary<string, string>(
+            metadata.CustomProperties.ToDictionary(p => p.Key, p => p.Value),
+            StringComparer.Ordinal
+          ),
+      Fields =
+        metadata.Fields.Count == 0
+          ? null
+          : metadata
+            .Fields.Select(f => new FieldProjection { Name = f.Name, Definition = f.Definition })
+            .ToList(),
       Checks = report?.Results.Select(CheckResultProjection.From).ToList(),
     };
   }
@@ -427,11 +439,12 @@ internal sealed record RunMetadataProjection
   [JsonPropertyOrder(1)]
   public required RunResultProjection Result { get; init; }
 
-  public static RunMetadataProjection From(FlowRunMetadataContext ctx) => new()
-  {
-    Dag = DagMetadataProjection.From(ctx.Static),
-    Result = RunResultProjection.From(ctx.Result, ctx.Static.CachePlan),
-  };
+  public static RunMetadataProjection From(FlowRunMetadataContext ctx) =>
+    new()
+    {
+      Dag = DagMetadataProjection.From(ctx.Static),
+      Result = RunResultProjection.From(ctx.Result, ctx.Static.CachePlan),
+    };
 }
 
 /// <summary>Result projection: per-step outcome + overall success flag + run duration.</summary>
@@ -459,17 +472,17 @@ internal sealed record RunResultProjection
   [JsonPropertyOrder(3)]
   public IReadOnlyList<ObservationProjection>? Observations { get; init; }
 
-  public static RunResultProjection From(FlowResult result, CachePlan? plan) => new()
-  {
-    Success = result.IsSuccess,
-    DurationSeconds = result.Duration.TotalSeconds,
-    StepResults = result.StepResults
-      .Select(r => StepResultProjection.From(r, plan))
-      .ToList(),
-    Observations = result.Observations.Count == 0
-      ? null
-      : result.Observations.Select(ObservationProjection.From).ToList(),
-  };
+  public static RunResultProjection From(FlowResult result, CachePlan? plan) =>
+    new()
+    {
+      Success = result.IsSuccess,
+      DurationSeconds = result.Duration.TotalSeconds,
+      StepResults = result.StepResults.Select(r => StepResultProjection.From(r, plan)).ToList(),
+      Observations =
+        result.Observations.Count == 0
+          ? null
+          : result.Observations.Select(ObservationProjection.From).ToList(),
+    };
 }
 
 /// <summary>
@@ -500,16 +513,17 @@ internal sealed record ObservationProjection
   [JsonPropertyOrder(6)]
   public string? Error { get; init; }
 
-  public static ObservationProjection From(ObservationResult observation) => new()
-  {
-    Item = observation.ItemLabel,
-    Id = observation.Id,
-    Label = observation.Label,
-    Value = observation.Json is { } json ? Parse(json) : null,
-    RecordedAt = observation.RecordedAt,
-    Cached = observation.Reused,
-    Error = observation.Error,
-  };
+  public static ObservationProjection From(ObservationResult observation) =>
+    new()
+    {
+      Item = observation.ItemLabel,
+      Id = observation.Id,
+      Label = observation.Label,
+      Value = observation.Json is { } json ? Parse(json) : null,
+      RecordedAt = observation.RecordedAt,
+      Cached = observation.Reused,
+      Error = observation.Error,
+    };
 
   private static JsonElement Parse(string json)
   {
@@ -542,34 +556,40 @@ internal sealed record StepResultProjection
   public string? SkipReason { get; init; }
   public required CacheStatusProjection Cache { get; init; }
 
-  public static StepResultProjection From(StepResult result, CachePlan? plan) => result switch
-  {
-    StepResult.Succeeded s => new StepResultProjection
+  public static StepResultProjection From(StepResult result, CachePlan? plan) =>
+    result switch
     {
-      StepLabel = s.StepLabel,
-      Status = "succeeded",
-      DurationSeconds = s.Duration.TotalSeconds,
-      Cache = CacheStatusProjection.PostRun(s.StepLabel, plan, ran: !IsCacheHit(s), reason: s.Reason),
-    },
-    StepResult.Skipped s => new StepResultProjection
-    {
-      StepLabel = s.StepLabel,
-      Status = "skipped",
-      SkipReason = s.Reason,
-      Cache = CacheStatusProjection.PostRun(s.StepLabel, plan, ran: false, reason: null),
-    },
-    StepResult.Failed f => new StepResultProjection
-    {
-      StepLabel = f.StepLabel,
-      Status = "failed",
-      DurationSeconds = f.Duration.TotalSeconds,
-      FailureMessage = f.Error.Message,
-      Cache = CacheStatusProjection.PostRun(f.StepLabel, plan, ran: true, reason: null),
-    },
-    _ => throw new InvalidOperationException(
-      $"Unreachable: StepResult is a closed sum, got {result.GetType().Name}."
-    ),
-  };
+      StepResult.Succeeded s => new StepResultProjection
+      {
+        StepLabel = s.StepLabel,
+        Status = "succeeded",
+        DurationSeconds = s.Duration.TotalSeconds,
+        Cache = CacheStatusProjection.PostRun(
+          s.StepLabel,
+          plan,
+          ran: !IsCacheHit(s),
+          reason: s.Reason
+        ),
+      },
+      StepResult.Skipped s => new StepResultProjection
+      {
+        StepLabel = s.StepLabel,
+        Status = "skipped",
+        SkipReason = s.Reason,
+        Cache = CacheStatusProjection.PostRun(s.StepLabel, plan, ran: false, reason: null),
+      },
+      StepResult.Failed f => new StepResultProjection
+      {
+        StepLabel = f.StepLabel,
+        Status = "failed",
+        DurationSeconds = f.Duration.TotalSeconds,
+        FailureMessage = f.Error.Message,
+        Cache = CacheStatusProjection.PostRun(f.StepLabel, plan, ran: true, reason: null),
+      },
+      _ => throw new InvalidOperationException(
+        $"Unreachable: StepResult is a closed sum, got {result.GetType().Name}."
+      ),
+    };
 
   /// <summary>
   /// True when a succeeded step was short-circuited by the cache plan.
@@ -612,11 +632,7 @@ internal sealed record CacheStatusProjection
 
   /// <summary>Build the pre-flight projection for one step.</summary>
   public static CacheStatusProjection PreRun(string stepLabel, CachePlan? plan) =>
-    new()
-    {
-      Status = ClassifyStatus(stepLabel, plan),
-      Reason = UncacheableReason(stepLabel, plan),
-    };
+    new() { Status = ClassifyStatus(stepLabel, plan), Reason = UncacheableReason(stepLabel, plan) };
 
   /// <summary>Build the post-run projection for one step.</summary>
   public static CacheStatusProjection PostRun(
@@ -624,29 +640,35 @@ internal sealed record CacheStatusProjection
     CachePlan? plan,
     bool ran,
     string? reason
-  ) => new()
-  {
-    Status = ClassifyStatus(stepLabel, plan),
-    Ran = ran,
-    // Prefer the scheduler's post-run reason (e.g., "cached") when set;
-    // otherwise fall back to the cache-plan uncacheable reason so the
-    // post-run record carries the same per-step diagnostic the pre-run
-    // record did.
-    Reason = reason ?? UncacheableReason(stepLabel, plan),
-  };
+  ) =>
+    new()
+    {
+      Status = ClassifyStatus(stepLabel, plan),
+      Ran = ran,
+      // Prefer the scheduler's post-run reason (e.g., "cached") when set;
+      // otherwise fall back to the cache-plan uncacheable reason so the
+      // post-run record carries the same per-step diagnostic the pre-run
+      // record did.
+      Reason = reason ?? UncacheableReason(stepLabel, plan),
+    };
 
   private static string ClassifyStatus(string stepLabel, CachePlan? plan)
   {
-    if (plan is null) return "unplanned";
-    if (plan.FreshStepLabels.Contains(stepLabel)) return "fresh";
-    if (plan.StaleStepLabels.Contains(stepLabel)) return "stale";
-    if (plan.UncacheableStepLabels.Contains(stepLabel)) return "uncacheable";
+    if (plan is null)
+      return "unplanned";
+    if (plan.FreshStepLabels.Contains(stepLabel))
+      return "fresh";
+    if (plan.StaleStepLabels.Contains(stepLabel))
+      return "stale";
+    if (plan.UncacheableStepLabels.Contains(stepLabel))
+      return "uncacheable";
     return "unplanned";
   }
 
   private static string? UncacheableReason(string stepLabel, CachePlan? plan)
   {
-    if (plan is null) return null;
+    if (plan is null)
+      return null;
     return plan.UncacheableReasons.TryGetValue(stepLabel, out var reason)
       ? reason.Describe()
       : null;

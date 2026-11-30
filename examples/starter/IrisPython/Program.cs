@@ -90,7 +90,9 @@ public class Program
 
       flowthru
         .RegisterFlow<Catalog, IPythonExecutor>("DataScience", DataScienceFlow.Create)
-        .WithDescription("Trains multi-class logistic regression model and evaluates predictions using Python");
+        .WithDescription(
+          "Trains multi-class logistic regression model and evaluates predictions using Python"
+        );
     });
   }
 }

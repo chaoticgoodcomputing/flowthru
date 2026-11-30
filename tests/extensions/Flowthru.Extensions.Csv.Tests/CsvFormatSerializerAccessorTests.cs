@@ -1,7 +1,7 @@
 using System.Globalization;
 using CsvHelper.Configuration;
-using Flowthru.Extensions.Csv.Tests.Fixtures;
 using Flowthru.Data.Storage.Csv;
+using Flowthru.Extensions.Csv.Tests.Fixtures;
 
 namespace Flowthru.Extensions.Csv.Tests;
 

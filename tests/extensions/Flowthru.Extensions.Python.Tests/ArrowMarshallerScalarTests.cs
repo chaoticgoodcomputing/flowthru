@@ -49,6 +49,7 @@ public class ArrowMarshallerScalarTests
     public required float? FloatField { get; init; }
     public required double? DoubleField { get; init; }
     public required bool? BoolField { get; init; }
+
     // string is reference-typed; nullable on the CLR side is annotation-only
     public required string? StringField { get; init; }
     public required DateTime? DateTimeField { get; init; }
@@ -100,14 +101,21 @@ public class ArrowMarshallerScalarTests
   // a single bad enum would poison later happy-path tests.
   public enum HappyEnum
   {
-    [SerializedEnum("R")] Red,
-    [SerializedEnum("G")] Green,
-    [SerializedEnum("B")] Blue,
+    [SerializedEnum("R")]
+    Red,
+
+    [SerializedEnum("G")]
+    Green,
+
+    [SerializedEnum("B")]
+    Blue,
   }
 
   public enum MissingAttrEnum
   {
-    [SerializedEnum("A")] Alpha,
+    [SerializedEnum("A")]
+    Alpha,
+
     // Intentionally missing [SerializedEnum] — triggers the runtime
     // InvalidOperationException in GetSerializedEnumMap.
     Beta,
@@ -115,7 +123,8 @@ public class ArrowMarshallerScalarTests
 
   public enum UnknownStringEnum
   {
-    [SerializedEnum("ok")] Ok,
+    [SerializedEnum("ok")]
+    Ok,
   }
 
   [FlowthruSchema]
@@ -158,6 +167,7 @@ public class ArrowMarshallerScalarTests
   public partial record NullableListRow
   {
     public required int Id { get; init; }
+
     // The whole list is nullable — this exercises BuildListArray's
     // "listValue is null" branch on encode and ListArray.IsNull on decode.
     public required IReadOnlyList<int>? Items { get; init; }
@@ -264,10 +274,16 @@ public class ArrowMarshallerScalarTests
     var ex = Assert.Throws<InvalidOperationException>(
       () => ArrowMarshaller.FromRecordBatch<SingleDateTimeRow>(batch).ToList()
     );
-    Assert.That(ex!.Message, Does.Contain("When"),
-      "Diagnostic must name the missing field so developers can locate the schema drift.");
-    Assert.That(ex.Message, Does.Contain("SingleDateTimeRow"),
-      "Diagnostic must name the target type so the offending property is unambiguous.");
+    Assert.That(
+      ex!.Message,
+      Does.Contain("When"),
+      "Diagnostic must name the missing field so developers can locate the schema drift."
+    );
+    Assert.That(
+      ex.Message,
+      Does.Contain("SingleDateTimeRow"),
+      "Diagnostic must name the target type so the offending property is unambiguous."
+    );
   }
 
   // ──────────────────────────────────────────────────────────────
@@ -318,10 +334,16 @@ public class ArrowMarshallerScalarTests
   {
     var row = new AllScalars
     {
-      IntField = 1, LongField = 2L, FloatField = 3f, DoubleField = 4d,
-      BoolField = false, StringField = "x",
-      DateTimeField = DateTime.UnixEpoch, DateTimeOffsetField = DateTimeOffset.UnixEpoch,
-      TimeSpanField = TimeSpan.Zero, GuidField = Guid.Empty,
+      IntField = 1,
+      LongField = 2L,
+      FloatField = 3f,
+      DoubleField = 4d,
+      BoolField = false,
+      StringField = "x",
+      DateTimeField = DateTime.UnixEpoch,
+      DateTimeOffsetField = DateTimeOffset.UnixEpoch,
+      TimeSpanField = TimeSpan.Zero,
+      GuidField = Guid.Empty,
       BinaryField = System.Array.Empty<byte>(),
     };
 
@@ -342,8 +364,11 @@ public class ArrowMarshallerScalarTests
       nameof(AllScalars.BinaryField),
     };
     var actual = batch.Schema.FieldsList.Select(f => f.Name).ToArray();
-    Assert.That(actual, Is.EqualTo(expected),
-      "Arrow column order must follow the schema's declared property order.");
+    Assert.That(
+      actual,
+      Is.EqualTo(expected),
+      "Arrow column order must follow the schema's declared property order."
+    );
   }
 
   [Test]
@@ -388,8 +413,12 @@ public class ArrowMarshallerScalarTests
     {
       new AllNullableScalars
       {
-        IntField = 7, LongField = 70L, FloatField = 0.5f, DoubleField = 0.25,
-        BoolField = true, StringField = "yes",
+        IntField = 7,
+        LongField = 70L,
+        FloatField = 0.5f,
+        DoubleField = 0.25,
+        BoolField = true,
+        StringField = "yes",
         DateTimeField = new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc),
         DateTimeOffsetField = new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero),
         TimeSpanField = TimeSpan.FromSeconds(30),
@@ -398,9 +427,16 @@ public class ArrowMarshallerScalarTests
       },
       new AllNullableScalars
       {
-        IntField = null, LongField = null, FloatField = null, DoubleField = null,
-        BoolField = null, StringField = null, DateTimeField = null,
-        DateTimeOffsetField = null, TimeSpanField = null, GuidField = null,
+        IntField = null,
+        LongField = null,
+        FloatField = null,
+        DoubleField = null,
+        BoolField = null,
+        StringField = null,
+        DateTimeField = null,
+        DateTimeOffsetField = null,
+        TimeSpanField = null,
+        GuidField = null,
         BinaryField = null,
       },
     };
@@ -465,7 +501,9 @@ public class ArrowMarshallerScalarTests
     var unspecified = new DateTime(2024, 3, 10, 15, 0, 0, DateTimeKind.Unspecified);
     var expectedUtc = unspecified.ToUniversalTime();
 
-    var batch = ArrowMarshaller.ToRecordBatch(new[] { new SingleDateTimeRow { When = unspecified } });
+    var batch = ArrowMarshaller.ToRecordBatch(
+      new[] { new SingleDateTimeRow { When = unspecified } }
+    );
     var recovered = ArrowMarshaller.FromRecordBatch<SingleDateTimeRow>(batch).Single();
 
     Assert.That(recovered.When, Is.EqualTo(expectedUtc));
@@ -483,8 +521,11 @@ public class ArrowMarshallerScalarTests
 
     // Same instant, expressed in UTC
     Assert.That(recovered.When.UtcDateTime, Is.EqualTo(withOffset.UtcDateTime));
-    Assert.That(recovered.When.Offset, Is.EqualTo(TimeSpan.Zero),
-      "Arrow timezone is UTC; the offset round-trips as Zero.");
+    Assert.That(
+      recovered.When.Offset,
+      Is.EqualTo(TimeSpan.Zero),
+      "Arrow timezone is UTC; the offset round-trips as Zero."
+    );
   }
 
   // ──────────────────────────────────────────────────────────────
@@ -510,11 +551,17 @@ public class ArrowMarshallerScalarTests
     var guid = Guid.Parse("12345678-1234-1234-1234-123456789abc");
     var batch = ArrowMarshaller.ToRecordBatch(new[] { new SingleGuidRow { Id = guid } });
 
-    Assert.That(batch.Schema.GetFieldByName("Id").DataType, Is.InstanceOf<GuidType>(),
-      "Schema field must be the canonical arrow.uuid extension type.");
+    Assert.That(
+      batch.Schema.GetFieldByName("Id").DataType,
+      Is.InstanceOf<GuidType>(),
+      "Schema field must be the canonical arrow.uuid extension type."
+    );
     var column = batch.Column(0);
-    Assert.That(column, Is.InstanceOf<GuidArray>(),
-      "Encoded column must be a GuidArray (FixedSizeBinary(16) storage)).");
+    Assert.That(
+      column,
+      Is.InstanceOf<GuidArray>(),
+      "Encoded column must be a GuidArray (FixedSizeBinary(16) storage))."
+    );
     Assert.That(((GuidArray)column).GetGuid(0), Is.EqualTo(guid));
   }
 
@@ -585,8 +632,10 @@ public class ArrowMarshallerScalarTests
     var batch = ArrowMarshaller.ToRecordBatch(rows);
     var recovered = ArrowMarshaller.FromRecordBatch<HappyEnumRow>(batch).ToList();
 
-    Assert.That(recovered.Select(r => r.Color),
-      Is.EqualTo(new[] { HappyEnum.Red, HappyEnum.Green, HappyEnum.Blue }));
+    Assert.That(
+      recovered.Select(r => r.Color),
+      Is.EqualTo(new[] { HappyEnum.Red, HappyEnum.Green, HappyEnum.Blue })
+    );
   }
 
   [Test]
@@ -596,7 +645,10 @@ public class ArrowMarshallerScalarTests
     // not the C# member name. A future regression to nameof(value) would
     // silently break Python-side comparisons against the contracted strings.
     var batch = ArrowMarshaller.ToRecordBatch(
-      new[] { new HappyEnumRow { Id = 1, Color = HappyEnum.Green } }
+      new[]
+      {
+        new HappyEnumRow { Id = 1, Color = HappyEnum.Green },
+      }
     );
     var column = (StringArray)batch.Column(1);
     Assert.That(column.GetString(0), Is.EqualTo("G"));
@@ -609,13 +661,17 @@ public class ArrowMarshallerScalarTests
     // GetSerializedEnumMap eagerly iterates every member of the enum type
     // (the missing attribute is a build-time-equivalent contract bug, not
     // a per-value lookup miss).
-    var rows = new[] { new MissingAttrEnumRow { Id = 1, Choice = MissingAttrEnum.Alpha } };
+    var rows = new[]
+    {
+      new MissingAttrEnumRow { Id = 1, Choice = MissingAttrEnum.Alpha },
+    };
 
-    var ex = Assert.Throws<InvalidOperationException>(
-      () => ArrowMarshaller.ToRecordBatch(rows)
+    var ex = Assert.Throws<InvalidOperationException>(() => ArrowMarshaller.ToRecordBatch(rows));
+    Assert.That(
+      ex!.Message,
+      Does.Contain("Beta"),
+      "The error must name the offending enum member so the fix is one [SerializedEnum] attribute away."
     );
-    Assert.That(ex!.Message, Does.Contain("Beta"),
-      "The error must name the offending enum member so the fix is one [SerializedEnum] attribute away.");
   }
 
   [Test]
@@ -641,10 +697,16 @@ public class ArrowMarshallerScalarTests
     var ex = Assert.Throws<InvalidOperationException>(
       () => ArrowMarshaller.FromRecordBatch<UnknownStringEnumRow>(batch).ToList()
     );
-    Assert.That(ex!.Message, Does.Contain("R"),
-      "The error must echo the unrecognized string so the data-quality issue is locatable.");
-    Assert.That(ex.Message, Does.Contain(nameof(UnknownStringEnum)),
-      "The error must name the enum type whose mapping the value failed against.");
+    Assert.That(
+      ex!.Message,
+      Does.Contain("R"),
+      "The error must echo the unrecognized string so the data-quality issue is locatable."
+    );
+    Assert.That(
+      ex.Message,
+      Does.Contain(nameof(UnknownStringEnum)),
+      "The error must name the enum type whose mapping the value failed against."
+    );
   }
 
   // ──────────────────────────────────────────────────────────────
@@ -660,17 +722,27 @@ public class ArrowMarshallerScalarTests
     // than returning -1, so we inspect FieldsList directly to assert
     // the absence of "Value" without trapping the throw.
     var fieldNames = batch.Schema.FieldsList.Select(f => f.Name).ToList();
-    Assert.That(fieldNames, Contains.Item("custom_name"),
-      "[SerializedLabel(\"custom_name\")] must produce the labeled field name.");
-    Assert.That(fieldNames, Does.Not.Contain("Value"),
-      "The property's C# name must NOT appear when a [SerializedLabel] overrides it.");
+    Assert.That(
+      fieldNames,
+      Contains.Item("custom_name"),
+      "[SerializedLabel(\"custom_name\")] must produce the labeled field name."
+    );
+    Assert.That(
+      fieldNames,
+      Does.Not.Contain("Value"),
+      "The property's C# name must NOT appear when a [SerializedLabel] overrides it."
+    );
   }
 
   [Test]
   public void Roundtrip_With_SerializedLabel_Preserves_Property_Value()
   {
     var batch = ArrowMarshaller.ToRecordBatch(
-      new[] { new LabeledRow { Value = 99 }, new LabeledRow { Value = 100 } }
+      new[]
+      {
+        new LabeledRow { Value = 99 },
+        new LabeledRow { Value = 100 },
+      }
     );
     var recovered = ArrowMarshaller.FromRecordBatch<LabeledRow>(batch).ToList();
     Assert.That(recovered.Select(r => r.Value), Is.EqualTo(new[] { 99, 100 }));
@@ -689,7 +761,11 @@ public class ArrowMarshallerScalarTests
     // ListArray.IsNull(rowIndex) check on the decode side.
     var rows = new[]
     {
-      new NullableListRow { Id = 1, Items = new List<int> { 1, 2, 3 } },
+      new NullableListRow
+      {
+        Id = 1,
+        Items = new List<int> { 1, 2, 3 },
+      },
       new NullableListRow { Id = 2, Items = null },
       new NullableListRow { Id = 3, Items = new List<int>() },
     };
@@ -699,10 +775,13 @@ public class ArrowMarshallerScalarTests
 
     Assert.That(recovered, Has.Count.EqualTo(3));
     Assert.That(recovered[0].Items, Is.EqualTo(new[] { 1, 2, 3 }));
-    Assert.That(recovered[1].Items, Is.Null,
+    Assert.That(
+      recovered[1].Items,
+      Is.Null,
       "A null list payload must round-trip as null, not as an empty list — distinguishing "
-      + "\"no value supplied\" from \"value is an empty collection\" is part of the schema's "
-      + "expressivity contract.");
+        + "\"no value supplied\" from \"value is an empty collection\" is part of the schema's "
+        + "expressivity contract."
+    );
     Assert.That(recovered[2].Items, Is.Not.Null);
     Assert.That(recovered[2].Items, Is.Empty);
   }
@@ -728,11 +807,7 @@ public class ArrowMarshallerScalarTests
   [Test]
   public void FromRecordBatch_Coerces_Int32_Column_To_Double_Property()
   {
-    var batch = BuildSingleColumnBatch(
-      "Value",
-      Int32Type.Default,
-      BuildInt32(new int?[] { 3, 4 })
-    );
+    var batch = BuildSingleColumnBatch("Value", Int32Type.Default, BuildInt32(new int?[] { 3, 4 }));
 
     var recovered = ArrowMarshaller.FromRecordBatch<DoubleValueRow>(batch).ToList();
 
@@ -791,8 +866,10 @@ public class ArrowMarshallerScalarTests
     var builder = new Int32Array.Builder();
     foreach (var v in values)
     {
-      if (v is null) builder.AppendNull();
-      else builder.Append(v.Value);
+      if (v is null)
+        builder.AppendNull();
+      else
+        builder.Append(v.Value);
     }
     return builder.Build();
   }
@@ -802,8 +879,10 @@ public class ArrowMarshallerScalarTests
     var builder = new Int64Array.Builder();
     foreach (var v in values)
     {
-      if (v is null) builder.AppendNull();
-      else builder.Append(v.Value);
+      if (v is null)
+        builder.AppendNull();
+      else
+        builder.Append(v.Value);
     }
     return builder.Build();
   }
@@ -813,8 +892,10 @@ public class ArrowMarshallerScalarTests
     var builder = new FloatArray.Builder();
     foreach (var v in values)
     {
-      if (v is null) builder.AppendNull();
-      else builder.Append(v.Value);
+      if (v is null)
+        builder.AppendNull();
+      else
+        builder.Append(v.Value);
     }
     return builder.Build();
   }
@@ -829,8 +910,11 @@ public class ArrowMarshallerScalarTests
     var rows = new[] { new DecimalRow { Amount = 1234.5678m } };
     var batch = ArrowMarshaller.ToRecordBatch(rows);
 
-    Assert.That(batch.Schema.GetFieldByName("Amount").DataType, Is.InstanceOf<Decimal128Type>(),
-      "Decimal columns must surface as the canonical Decimal128 type.");
+    Assert.That(
+      batch.Schema.GetFieldByName("Amount").DataType,
+      Is.InstanceOf<Decimal128Type>(),
+      "Decimal columns must surface as the canonical Decimal128 type."
+    );
     var declared = (Decimal128Type)batch.Schema.GetFieldByName("Amount").DataType;
     Assert.That(declared.Precision, Is.EqualTo(28));
     Assert.That(declared.Scale, Is.EqualTo(9));
@@ -866,8 +950,11 @@ public class ArrowMarshallerScalarTests
     );
 
     var declared = (Decimal128Type)batch.Schema.GetFieldByName("Amount").DataType;
-    Assert.That(declared.Precision, Is.EqualTo(20),
-      "[ArrowDecimal(20, 4)] must propagate into the Arrow field type.");
+    Assert.That(
+      declared.Precision,
+      Is.EqualTo(20),
+      "[ArrowDecimal(20, 4)] must propagate into the Arrow field type."
+    );
     Assert.That(declared.Scale, Is.EqualTo(4));
 
     var recovered = ArrowMarshaller.FromRecordBatch<ExplicitPrecisionDecimalRow>(batch).Single();
@@ -899,10 +986,7 @@ public class ArrowMarshallerScalarTests
     // 99999.99 fits inside (5,2) precision (5 total digits with 2 after the
     // point). 1234567.89 does NOT — Arrow must reject it rather than
     // silently truncate, otherwise the wire-format contract is meaningless.
-    var rows = new[]
-    {
-      new TightPrecisionDecimalRow { Amount = 1234567.89m },
-    };
+    var rows = new[] { new TightPrecisionDecimalRow { Amount = 1234567.89m } };
 
     Assert.That(
       () => ArrowMarshaller.ToRecordBatch(rows),
@@ -934,25 +1018,43 @@ public class ArrowMarshallerScalarTests
     {
       new AllNullableScalars
       {
-        IntField = null, LongField = null, FloatField = null, DoubleField = null,
-        BoolField = null, StringField = null, DateTimeField = null,
-        DateTimeOffsetField = null, TimeSpanField = null,
+        IntField = null,
+        LongField = null,
+        FloatField = null,
+        DoubleField = null,
+        BoolField = null,
+        StringField = null,
+        DateTimeField = null,
+        DateTimeOffsetField = null,
+        TimeSpanField = null,
         GuidField = Guid.Empty,
         BinaryField = null,
       },
       new AllNullableScalars
       {
-        IntField = null, LongField = null, FloatField = null, DoubleField = null,
-        BoolField = null, StringField = null, DateTimeField = null,
-        DateTimeOffsetField = null, TimeSpanField = null,
+        IntField = null,
+        LongField = null,
+        FloatField = null,
+        DoubleField = null,
+        BoolField = null,
+        StringField = null,
+        DateTimeField = null,
+        DateTimeOffsetField = null,
+        TimeSpanField = null,
         GuidField = null,
         BinaryField = null,
       },
       new AllNullableScalars
       {
-        IntField = null, LongField = null, FloatField = null, DoubleField = null,
-        BoolField = null, StringField = null, DateTimeField = null,
-        DateTimeOffsetField = null, TimeSpanField = null,
+        IntField = null,
+        LongField = null,
+        FloatField = null,
+        DoubleField = null,
+        BoolField = null,
+        StringField = null,
+        DateTimeField = null,
+        DateTimeOffsetField = null,
+        TimeSpanField = null,
         GuidField = arbitrary,
         BinaryField = null,
       },
@@ -971,13 +1073,14 @@ public class ArrowMarshallerScalarTests
   {
     // Regression guard: this test fails loudly if the wire encoding
     // silently reverts to StringType (the pre-Phase B representation).
-    var batch = ArrowMarshaller.ToRecordBatch(
-      new[] { new SingleGuidRow { Id = Guid.NewGuid() } }
-    );
+    var batch = ArrowMarshaller.ToRecordBatch(new[] { new SingleGuidRow { Id = Guid.NewGuid() } });
 
     var dataType = batch.Schema.GetFieldByName("Id").DataType;
-    Assert.That(dataType, Is.InstanceOf<GuidType>(),
-      "Guid columns must travel as the canonical arrow.uuid extension type — never StringType.");
+    Assert.That(
+      dataType,
+      Is.InstanceOf<GuidType>(),
+      "Guid columns must travel as the canonical arrow.uuid extension type — never StringType."
+    );
     Assert.That(dataType, Is.Not.InstanceOf<StringType>());
   }
 }

@@ -76,10 +76,12 @@ public sealed class LiveGoogleSheetsBackend : ISheetsGatewayBackend
 
   public async Task InitializeAsync()
   {
-    _spreadsheetId = Environment.GetEnvironmentVariable("FLOWTHRU_SHEETS_TEST_SPREADSHEET_ID")
+    _spreadsheetId =
+      Environment.GetEnvironmentVariable("FLOWTHRU_SHEETS_TEST_SPREADSHEET_ID")
       ?? throw new InvalidOperationException(
         "FLOWTHRU_SHEETS_TEST_SPREADSHEET_ID must be set. The capability gate "
-        + "should have prevented this path when it is absent.");
+          + "should have prevented this path when it is absent."
+      );
 
     var initializer = await BuildInitializerAsync().ConfigureAwait(false);
     _service = new SheetsService(initializer);
@@ -91,19 +93,22 @@ public sealed class LiveGoogleSheetsBackend : ISheetsGatewayBackend
     {
       throw new InvalidOperationException(
         "LiveGoogleSheetsBackend.CreateResource() called before InitializeAsync(). "
-        + "The laws kit's OneTimeSetUp wires this after the capability gate clears.");
+          + "The laws kit's OneTimeSetUp wires this after the capability gate clears."
+      );
     }
 
     var n = Interlocked.Increment(ref _counter);
     return new SheetsGatewayContext(
       Gateway: new SheetsServiceGateway(_service),
       SpreadsheetId: _spreadsheetId,
-      TableNamePrefix: $"{_runPrefix}r{n}_");
+      TableNamePrefix: $"{_runPrefix}r{n}_"
+    );
   }
 
   public async Task Cleanup()
   {
-    if (_service is null || _spreadsheetId is null) return;
+    if (_service is null || _spreadsheetId is null)
+      return;
 
     try
     {
@@ -119,9 +124,11 @@ public sealed class LiveGoogleSheetsBackend : ISheetsGatewayBackend
       {
         foreach (var table in sheet.Tables ?? [])
         {
-          if (table.Name is { } name
+          if (
+            table.Name is { } name
             && name.StartsWith(_runPrefix, StringComparison.Ordinal)
-            && table.TableId is { } id)
+            && table.TableId is { } id
+          )
           {
             deletions.Add(new Request { DeleteTable = new DeleteTableRequest { TableId = id } });
           }
@@ -130,8 +137,11 @@ public sealed class LiveGoogleSheetsBackend : ISheetsGatewayBackend
 
       if (deletions.Count > 0)
       {
-        await _service.Spreadsheets
-          .BatchUpdate(new BatchUpdateSpreadsheetRequest { Requests = deletions }, _spreadsheetId)
+        await _service
+          .Spreadsheets.BatchUpdate(
+            new BatchUpdateSpreadsheetRequest { Requests = deletions },
+            _spreadsheetId
+          )
           .ExecuteAsync()
           .ConfigureAwait(false);
       }
@@ -168,13 +178,18 @@ public sealed class LiveGoogleSheetsBackend : ISheetsGatewayBackend
       // Desktop/installed app: opens a browser for consent on first run, then
       // caches the token in the FileDataStore so later runs are non-interactive.
       await using var secretStream = File.OpenRead(oauthSecret);
-      var secrets = (await GoogleClientSecrets.FromStreamAsync(secretStream).ConfigureAwait(false)).Secrets;
-      var credential = await GoogleWebAuthorizationBroker.AuthorizeAsync(
-        secrets,
-        Scopes,
-        user: "flowthru-laws",
-        CancellationToken.None,
-        new FileDataStore(TokenStore)).ConfigureAwait(false);
+      var secrets = (
+        await GoogleClientSecrets.FromStreamAsync(secretStream).ConfigureAwait(false)
+      ).Secrets;
+      var credential = await GoogleWebAuthorizationBroker
+        .AuthorizeAsync(
+          secrets,
+          Scopes,
+          user: "flowthru-laws",
+          CancellationToken.None,
+          new FileDataStore(TokenStore)
+        )
+        .ConfigureAwait(false);
       return new BaseClientService.Initializer
       {
         HttpClientInitializer = credential,
@@ -184,7 +199,8 @@ public sealed class LiveGoogleSheetsBackend : ISheetsGatewayBackend
 
     throw new InvalidOperationException(
       "No usable Google credential found. The capability gate should have "
-      + "prevented this path. Set FLOWTHRU_SHEETS_SA_KEY or "
-      + "FLOWTHRU_SHEETS_OAUTH_CLIENT_SECRET to an existing file.");
+        + "prevented this path. Set FLOWTHRU_SHEETS_SA_KEY or "
+        + "FLOWTHRU_SHEETS_OAUTH_CLIENT_SECRET to an existing file."
+    );
   }
 }

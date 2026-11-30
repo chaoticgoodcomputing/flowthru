@@ -30,8 +30,11 @@ public class Ft1001Ft1002SchemaAnalyzerTests
       source,
       typeof(FlowthruSchemaAttribute).Assembly
     );
-    Assert.That(diags.Where("FT1001").ToList(), Is.Not.Empty,
-      "FT1001 should fire when a [FlowthruSchema] record isn't declared partial.");
+    Assert.That(
+      diags.Where("FT1001").ToList(),
+      Is.Not.Empty,
+      "FT1001 should fire when a [FlowthruSchema] record isn't declared partial."
+    );
   }
 
   [Test]
@@ -51,8 +54,11 @@ public class Ft1001Ft1002SchemaAnalyzerTests
       source,
       typeof(FlowthruSchemaAttribute).Assembly
     );
-    Assert.That(diags.Where("FT1001").ToList(), Is.Empty,
-      "FT1001 should be silent on a properly-declared partial record.");
+    Assert.That(
+      diags.Where("FT1001").ToList(),
+      Is.Empty,
+      "FT1001 should be silent on a properly-declared partial record."
+    );
   }
 
   // ── FT1002: conflicting manual schema marker ───────────────────────────
@@ -78,8 +84,11 @@ public class Ft1001Ft1002SchemaAnalyzerTests
       source,
       typeof(FlowthruSchemaAttribute).Assembly
     );
-    Assert.That(diags.Where("FT1002").ToList(), Is.Not.Empty,
-      "FT1002 should fire when a [FlowthruSchema] type manually applies a marker interface.");
+    Assert.That(
+      diags.Where("FT1002").ToList(),
+      Is.Not.Empty,
+      "FT1002 should fire when a [FlowthruSchema] type manually applies a marker interface."
+    );
   }
 
   [Test]
@@ -102,7 +111,10 @@ public class Ft1001Ft1002SchemaAnalyzerTests
       source,
       typeof(FlowthruSchemaAttribute).Assembly
     );
-    Assert.That(diags.Where("FT1002").ToList(), Is.Empty,
-      "FT1002 should be silent when no manual marker interface is applied.");
+    Assert.That(
+      diags.Where("FT1002").ToList(),
+      Is.Empty,
+      "FT1002 should be silent when no manual marker interface is applied."
+    );
   }
 }

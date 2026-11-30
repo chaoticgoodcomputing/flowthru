@@ -23,28 +23,38 @@ public class ServiceDependencyDispatcherIntegrationTests
 {
   // ── Test-only extension types (parallel to ServiceDependencyDispatcherTests) ─
 
-  private sealed record FakeExtensionServiceDependency(string DagId, string DisplayName, string Category)
-    : IExtensionServiceDependency;
+  private sealed record FakeExtensionServiceDependency(
+    string DagId,
+    string DisplayName,
+    string Category
+  ) : IExtensionServiceDependency;
 
   private sealed class RecordingDispatcher : IServiceDependencyDispatcher
   {
     private readonly bool _fail;
+
     public RecordingDispatcher(string category, bool fail = false)
     {
       Category = category;
       _fail = fail;
     }
+
     public string Category { get; }
     public int InvokeCount { get; private set; }
     public List<string> InvokedDagIds { get; } = new();
 
-    public FlowIO<Validated<PreFlightError, FlowUnit>> Inspect(IExtensionServiceDependency serviceRef)
+    public FlowIO<Validated<PreFlightError, FlowUnit>> Inspect(
+      IExtensionServiceDependency serviceRef
+    )
     {
       InvokeCount++;
       InvokedDagIds.Add(serviceRef.DagId);
       return _fail
-        ? FlowIO.Pure(Validated<PreFlightError, FlowUnit>.Fail(
-            new PreFlightError.InspectionFailed(serviceRef.DagId, "simulated")))
+        ? FlowIO.Pure(
+          Validated<PreFlightError, FlowUnit>.Fail(
+            new PreFlightError.InspectionFailed(serviceRef.DagId, "simulated")
+          )
+        )
         : FlowIO.Pure(Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default));
     }
   }
@@ -61,20 +71,23 @@ public class ServiceDependencyDispatcherIntegrationTests
   {
     // The step must declare at least one output for slicing-by-flow-label
     // to retain it. A memory sentinel works without adapter wiring.
-    return FlowBuilder.CreateFlow(flowLabel, b =>
-    {
-      var output = ItemFactory.Singleton.Memory<int>($"{stepLabel}.out");
-      var step = new Step<FlowUnit, int>(
-        label: stepLabel,
-        transform: _ => FlowIO.Pure(0),
-        inputs: System.Array.Empty<IItem>(),
-        outputs: new IItem[] { output },
-        loadInputs: () => FlowIO.Pure(FlowUnit.Default),
-        saveOutputs: value => output.Save(value),
-        serviceDependencies: new[] { (ServiceDependency)new ServiceDependency.External(extRef) }
-      );
-      b.Add(step);
-    });
+    return FlowBuilder.CreateFlow(
+      flowLabel,
+      b =>
+      {
+        var output = ItemFactory.Singleton.Memory<int>($"{stepLabel}.out");
+        var step = new Step<FlowUnit, int>(
+          label: stepLabel,
+          transform: _ => FlowIO.Pure(0),
+          inputs: System.Array.Empty<IItem>(),
+          outputs: new IItem[] { output },
+          loadInputs: () => FlowIO.Pure(FlowUnit.Default),
+          saveOutputs: value => output.Save(value),
+          serviceDependencies: new[] { (ServiceDependency)new ServiceDependency.External(extRef) }
+        );
+        b.Add(step);
+      }
+    );
   }
 
   // ── Integration: dispatcher invoked when step declares matching ref ───
@@ -86,16 +99,21 @@ public class ServiceDependencyDispatcherIntegrationTests
     var extRef = new FakeExtensionServiceDependency("ext.python.MyService", "MyService", "python");
     var flow = FlowWithStepCarryingRef("step.A", extRef);
 
-    var result = await PreFlightPipeline.Run(
-      flow,
-      serviceRefDispatchers: new IServiceDependencyDispatcher[] { dispatcher }
-    ).Run();
+    var result = await PreFlightPipeline
+      .Run(flow, serviceRefDispatchers: new IServiceDependencyDispatcher[] { dispatcher })
+      .Run();
 
     var validated = ((EffResult<Validated<PreFlightError, FlowUnit>>.Success)result).Value;
-    Assert.That(validated, Is.InstanceOf<Validated<PreFlightError, FlowUnit>.Valid>(),
-      "Dispatcher returned Pass; pre-flight should be valid end-to-end.");
-    Assert.That(dispatcher.InvokeCount, Is.EqualTo(1),
-      "The dispatcher's Inspect must run exactly once when its category matches.");
+    Assert.That(
+      validated,
+      Is.InstanceOf<Validated<PreFlightError, FlowUnit>.Valid>(),
+      "Dispatcher returned Pass; pre-flight should be valid end-to-end."
+    );
+    Assert.That(
+      dispatcher.InvokeCount,
+      Is.EqualTo(1),
+      "The dispatcher's Inspect must run exactly once when its category matches."
+    );
     Assert.That(dispatcher.InvokedDagIds.Single(), Is.EqualTo("ext.python.MyService"));
   }
 
@@ -103,20 +121,25 @@ public class ServiceDependencyDispatcherIntegrationTests
   public async Task PreFlight_DispatcherFails_PreFlightCarriesInspectionFailed()
   {
     var dispatcher = new RecordingDispatcher(category: "python", fail: true);
-    var extRef = new FakeExtensionServiceDependency("ext.python.BadService", "BadService", "python");
+    var extRef = new FakeExtensionServiceDependency(
+      "ext.python.BadService",
+      "BadService",
+      "python"
+    );
     var flow = FlowWithStepCarryingRef("step.B", extRef);
 
-    var result = await PreFlightPipeline.Run(
-      flow,
-      serviceRefDispatchers: new IServiceDependencyDispatcher[] { dispatcher }
-    ).Run();
+    var result = await PreFlightPipeline
+      .Run(flow, serviceRefDispatchers: new IServiceDependencyDispatcher[] { dispatcher })
+      .Run();
 
     var validated = ((EffResult<Validated<PreFlightError, FlowUnit>>.Success)result).Value;
     var invalid = (Validated<PreFlightError, FlowUnit>.Invalid)validated;
     Assert.That(invalid.Errors, Has.Count.EqualTo(1));
     Assert.That(invalid.Errors[0], Is.InstanceOf<PreFlightError.InspectionFailed>());
-    Assert.That(((PreFlightError.InspectionFailed)invalid.Errors[0]).ItemId,
-      Is.EqualTo("ext.python.BadService"));
+    Assert.That(
+      ((PreFlightError.InspectionFailed)invalid.Errors[0]).ItemId,
+      Is.EqualTo("ext.python.BadService")
+    );
   }
 
   [Test]
@@ -129,23 +152,34 @@ public class ServiceDependencyDispatcherIntegrationTests
     var extRef = new FakeExtensionServiceDependency("ext.python.Svc", "Svc", "python");
     var flow = FlowWithStepCarryingRef("step.C", extRef);
 
-    var result = await PreFlightPipeline.Run(
-      flow,
-      serviceRefDispatchers: new IServiceDependencyDispatcher[] { sqlDispatcher }
-    ).Run();
+    var result = await PreFlightPipeline
+      .Run(flow, serviceRefDispatchers: new IServiceDependencyDispatcher[] { sqlDispatcher })
+      .Run();
 
     var validated = ((EffResult<Validated<PreFlightError, FlowUnit>>.Success)result).Value;
     var invalid = (Validated<PreFlightError, FlowUnit>.Invalid)validated;
     Assert.That(invalid.Errors, Has.Count.EqualTo(1));
     var rcf = (PreFlightError.RegistrationCheckFailed)invalid.Errors[0];
-    Assert.That(rcf.HookId, Does.Contain("python"),
-      "RegistrationCheckFailed must name the unregistered category.");
-    Assert.That(rcf.CheckMessage, Does.Contain("ext.python.Svc"),
-      "Error must name the specific ref so the user can locate the call site.");
-    Assert.That(rcf.CheckMessage, Does.Contain("step.C"),
-      "Error must name the step that carries the unresolved ref.");
-    Assert.That(sqlDispatcher.InvokeCount, Is.EqualTo(0),
-      "Wrong-category dispatchers must not be invoked.");
+    Assert.That(
+      rcf.HookId,
+      Does.Contain("python"),
+      "RegistrationCheckFailed must name the unregistered category."
+    );
+    Assert.That(
+      rcf.CheckMessage,
+      Does.Contain("ext.python.Svc"),
+      "Error must name the specific ref so the user can locate the call site."
+    );
+    Assert.That(
+      rcf.CheckMessage,
+      Does.Contain("step.C"),
+      "Error must name the step that carries the unresolved ref."
+    );
+    Assert.That(
+      sqlDispatcher.InvokeCount,
+      Is.EqualTo(0),
+      "Wrong-category dispatchers must not be invoked."
+    );
   }
 
   [Test]
@@ -158,37 +192,48 @@ public class ServiceDependencyDispatcherIntegrationTests
     var dispatcher = new RecordingDispatcher(category: "ext");
     var sharedRef = new FakeExtensionServiceDependency("ext.shared.Svc", "Svc", "ext");
 
-    var flow = FlowBuilder.CreateFlow("test", b =>
-    {
-      var stepA = new Step<FlowUnit, FlowUnit>(
-        label: "A",
-        transform: _ => FlowIO.Pure(FlowUnit.Default),
-        inputs: System.Array.Empty<IItem>(),
-        outputs: System.Array.Empty<IItem>(),
-        loadInputs: () => FlowIO.Pure(FlowUnit.Default),
-        saveOutputs: _ => FlowIO.Pure(FlowUnit.Default),
-        serviceDependencies: new[] { (ServiceDependency)new ServiceDependency.External(sharedRef) }
-      );
-      var stepB = new Step<FlowUnit, FlowUnit>(
-        label: "B",
-        transform: _ => FlowIO.Pure(FlowUnit.Default),
-        inputs: System.Array.Empty<IItem>(),
-        outputs: System.Array.Empty<IItem>(),
-        loadInputs: () => FlowIO.Pure(FlowUnit.Default),
-        saveOutputs: _ => FlowIO.Pure(FlowUnit.Default),
-        serviceDependencies: new[] { (ServiceDependency)new ServiceDependency.External(sharedRef) }
-      );
-      b.Add(stepA);
-      b.Add(stepB);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "test",
+      b =>
+      {
+        var stepA = new Step<FlowUnit, FlowUnit>(
+          label: "A",
+          transform: _ => FlowIO.Pure(FlowUnit.Default),
+          inputs: System.Array.Empty<IItem>(),
+          outputs: System.Array.Empty<IItem>(),
+          loadInputs: () => FlowIO.Pure(FlowUnit.Default),
+          saveOutputs: _ => FlowIO.Pure(FlowUnit.Default),
+          serviceDependencies: new[]
+          {
+            (ServiceDependency)new ServiceDependency.External(sharedRef),
+          }
+        );
+        var stepB = new Step<FlowUnit, FlowUnit>(
+          label: "B",
+          transform: _ => FlowIO.Pure(FlowUnit.Default),
+          inputs: System.Array.Empty<IItem>(),
+          outputs: System.Array.Empty<IItem>(),
+          loadInputs: () => FlowIO.Pure(FlowUnit.Default),
+          saveOutputs: _ => FlowIO.Pure(FlowUnit.Default),
+          serviceDependencies: new[]
+          {
+            (ServiceDependency)new ServiceDependency.External(sharedRef),
+          }
+        );
+        b.Add(stepA);
+        b.Add(stepB);
+      }
+    );
 
-    await PreFlightPipeline.Run(
-      flow,
-      serviceRefDispatchers: new IServiceDependencyDispatcher[] { dispatcher }
-    ).Run();
+    await PreFlightPipeline
+      .Run(flow, serviceRefDispatchers: new IServiceDependencyDispatcher[] { dispatcher })
+      .Run();
 
-    Assert.That(dispatcher.InvokeCount, Is.EqualTo(1),
-      "Same DagId across multiple steps must produce one Inspect call total.");
+    Assert.That(
+      dispatcher.InvokeCount,
+      Is.EqualTo(1),
+      "Same DagId across multiple steps must produce one Inspect call total."
+    );
   }
 
   [Test]
@@ -197,25 +242,31 @@ public class ServiceDependencyDispatcherIntegrationTests
     // A flow with only ServiceDependency.CSharp (no Externals) and no
     // dispatchers registered must pre-flight successfully — the
     // dispatcher layer is opt-in via External refs.
-    var flow = FlowBuilder.CreateFlow("test", b =>
-    {
-      var step = new Step<FlowUnit, FlowUnit>(
-        label: "csharp-only",
-        transform: _ => FlowIO.Pure(FlowUnit.Default),
-        inputs: System.Array.Empty<IItem>(),
-        outputs: System.Array.Empty<IItem>(),
-        loadInputs: () => FlowIO.Pure(FlowUnit.Default),
-        saveOutputs: _ => FlowIO.Pure(FlowUnit.Default),
-        serviceDependencies: new[] { ServiceDependency.Of<EmptyCatalog>() }
-      );
-      b.Add(step);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "test",
+      b =>
+      {
+        var step = new Step<FlowUnit, FlowUnit>(
+          label: "csharp-only",
+          transform: _ => FlowIO.Pure(FlowUnit.Default),
+          inputs: System.Array.Empty<IItem>(),
+          outputs: System.Array.Empty<IItem>(),
+          loadInputs: () => FlowIO.Pure(FlowUnit.Default),
+          saveOutputs: _ => FlowIO.Pure(FlowUnit.Default),
+          serviceDependencies: new[] { ServiceDependency.Of<EmptyCatalog>() }
+        );
+        b.Add(step);
+      }
+    );
 
     var result = await PreFlightPipeline.Run(flow).Run();
 
     var validated = ((EffResult<Validated<PreFlightError, FlowUnit>>.Success)result).Value;
-    Assert.That(validated, Is.InstanceOf<Validated<PreFlightError, FlowUnit>.Valid>(),
-      "CSharp-only ServiceDependencies must not require the dispatcher layer.");
+    Assert.That(
+      validated,
+      Is.InstanceOf<Validated<PreFlightError, FlowUnit>.Valid>(),
+      "CSharp-only ServiceDependencies must not require the dispatcher layer."
+    );
   }
 
   // ── End-to-end via FlowthruService (DI-resolved dispatchers) ──────────
@@ -241,10 +292,16 @@ public class ServiceDependencyDispatcherIntegrationTests
     var flowthru = sp.GetRequiredService<IFlowthruService>();
 
     var result = await flowthru.RunAsync("ext-flow");
-    Assert.That(result.IsSuccess, Is.True,
-      "Dispatcher returned Pass; flow should run successfully end-to-end.");
-    Assert.That(dispatcher.InvokeCount, Is.EqualTo(1),
-      "FlowthruService must resolve IServiceDependencyDispatcher from DI and pass to pre-flight.");
+    Assert.That(
+      result.IsSuccess,
+      Is.True,
+      "Dispatcher returned Pass; flow should run successfully end-to-end."
+    );
+    Assert.That(
+      dispatcher.InvokeCount,
+      Is.EqualTo(1),
+      "FlowthruService must resolve IServiceDependencyDispatcher from DI and pass to pre-flight."
+    );
   }
 
   [Test]
@@ -267,8 +324,11 @@ public class ServiceDependencyDispatcherIntegrationTests
     var result = await flowthru.RunAsync("orphan-flow");
     Assert.That(result.HasFailures, Is.True);
     var failure = result.FirstFailure!;
-    Assert.That(failure.StepLabel, Does.StartWith("preflight:registration:"),
-      "Unregistered dispatcher category surfaces as a preflight:registration:* failure.");
+    Assert.That(
+      failure.StepLabel,
+      Does.StartWith("preflight:registration:"),
+      "Unregistered dispatcher category surfaces as a preflight:registration:* failure."
+    );
     var pff = (RuntimeError.PreFlightFailed)failure.Error;
     Assert.That(pff.Cause, Is.InstanceOf<PreFlightError.RegistrationCheckFailed>());
   }

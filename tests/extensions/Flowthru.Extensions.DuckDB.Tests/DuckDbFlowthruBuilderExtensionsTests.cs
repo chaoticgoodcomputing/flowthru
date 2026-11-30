@@ -50,10 +50,7 @@ public class DuckDbFlowthruBuilderExtensionsTests
   public void UseDuckDb_NullConfigureDelegate_Throws()
   {
     var (builder, _) = MakeBuilder();
-    Assert.That(
-      () => builder.UseDuckDb(configure: null!),
-      Throws.TypeOf<ArgumentNullException>()
-    );
+    Assert.That(() => builder.UseDuckDb(configure: null!), Throws.TypeOf<ArgumentNullException>());
   }
 
   // ── Registrations ───────────────────────────────────────────────────────
@@ -68,8 +65,11 @@ public class DuckDbFlowthruBuilderExtensionsTests
     var engine = provider.GetRequiredService<IDuckDbEngine>();
 
     Assert.That(engine, Is.InstanceOf<InProcessDuckDbEngine>());
-    Assert.That(provider.GetRequiredService<IDuckDbEngine>(), Is.SameAs(engine),
-      "The engine is the flow-wide conflict resource — it must be a singleton.");
+    Assert.That(
+      provider.GetRequiredService<IDuckDbEngine>(),
+      Is.SameAs(engine),
+      "The engine is the flow-wide conflict resource — it must be a singleton."
+    );
   }
 
   [Test]
@@ -81,8 +81,11 @@ public class DuckDbFlowthruBuilderExtensionsTests
     using var provider = services.BuildServiceProvider();
     var contributors = provider.GetServices<IServiceProfileContributor>().ToList();
 
-    Assert.That(contributors, Has.Some.InstanceOf<DuckDbEngineProfileContributor>(),
-      "Without the contributor the scheduler would treat the engine as unbounded.");
+    Assert.That(
+      contributors,
+      Has.Some.InstanceOf<DuckDbEngineProfileContributor>(),
+      "Without the contributor the scheduler would treat the engine as unbounded."
+    );
   }
 
   [Test]
@@ -93,19 +96,25 @@ public class DuckDbFlowthruBuilderExtensionsTests
     builder.UseDuckDb(); // idempotent — no duplicate findings
 
     using var provider = services.BuildServiceProvider();
-    var hooks = provider.GetServices<IFlowValidationHook>()
+    var hooks = provider
+      .GetServices<IFlowValidationHook>()
       .OfType<DuckDbTransformValidationHook>()
       .ToList();
 
     Assert.Multiple(() =>
     {
-      Assert.That(hooks, Has.Count.EqualTo(1),
+      Assert.That(
+        hooks,
+        Has.Count.EqualTo(1),
         "TryAddEnumerable semantics: repeated UseDuckDb() calls must not stack "
-        + "duplicate hooks, or every finding would report twice.");
-      Assert.That(hooks.Single().MinimumDepth,
+          + "duplicate hooks, or every finding would report twice."
+      );
+      Assert.That(
+        hooks.Single().MinimumDepth,
         Is.EqualTo(Flowthru.Flow.ValidationDepth.Hermetic),
         "The SQL schema check reaches nothing outside the process, so it "
-        + "participates in offline smoke tests.");
+          + "participates in offline smoke tests."
+      );
     });
   }
 
@@ -119,8 +128,11 @@ public class DuckDbFlowthruBuilderExtensionsTests
     builder.UseDuckDb();
     using var provider = services.BuildServiceProvider();
 
-    Assert.That(provider.GetRequiredService<IDuckDbEngine>(), Is.SameAs(stub),
-      "TryAddSingleton semantics: test doubles registered earlier take precedence.");
+    Assert.That(
+      provider.GetRequiredService<IDuckDbEngine>(),
+      Is.SameAs(stub),
+      "TryAddSingleton semantics: test doubles registered earlier take precedence."
+    );
   }
 
   // ── Option binding ──────────────────────────────────────────────────────
@@ -128,14 +140,18 @@ public class DuckDbFlowthruBuilderExtensionsTests
   [Test]
   public void UseDuckDb_BindsOptions_FromTheFlowthruDuckDbSection()
   {
-    var (builder, services) = MakeBuilder(ConfigFrom(new Dictionary<string, string?>
-    {
-      ["Flowthru:DuckDb:MaxConcurrentTransforms"] = "3",
-      ["Flowthru:DuckDb:MemoryLimit"] = "2GB",
-      ["Flowthru:DuckDb:Threads"] = "4",
-      ["Flowthru:DuckDb:ExtensionDirectory"] = "/opt/duckdb-extensions",
-      ["Flowthru:DuckDb:AllowExtensionDownload"] = "false",
-    }));
+    var (builder, services) = MakeBuilder(
+      ConfigFrom(
+        new Dictionary<string, string?>
+        {
+          ["Flowthru:DuckDb:MaxConcurrentTransforms"] = "3",
+          ["Flowthru:DuckDb:MemoryLimit"] = "2GB",
+          ["Flowthru:DuckDb:Threads"] = "4",
+          ["Flowthru:DuckDb:ExtensionDirectory"] = "/opt/duckdb-extensions",
+          ["Flowthru:DuckDb:AllowExtensionDownload"] = "false",
+        }
+      )
+    );
     builder.UseDuckDb();
 
     using var provider = services.BuildServiceProvider();
@@ -146,8 +162,11 @@ public class DuckDbFlowthruBuilderExtensionsTests
       Assert.That(options.MaxConcurrentTransforms, Is.EqualTo(3));
       Assert.That(options.MemoryLimit, Is.EqualTo("2GB"));
       Assert.That(options.Threads, Is.EqualTo(4));
-      Assert.That(options.ExtensionDirectory, Is.EqualTo("/opt/duckdb-extensions"),
-        "The httpfs provisioning knobs must bind from configuration like every other option.");
+      Assert.That(
+        options.ExtensionDirectory,
+        Is.EqualTo("/opt/duckdb-extensions"),
+        "The httpfs provisioning knobs must bind from configuration like every other option."
+      );
       Assert.That(options.AllowExtensionDownload, Is.False);
     });
   }
@@ -155,11 +174,15 @@ public class DuckDbFlowthruBuilderExtensionsTests
   [Test]
   public void UseDuckDb_ConfigureOverload_RunsAfterSectionBinding()
   {
-    var (builder, services) = MakeBuilder(ConfigFrom(new Dictionary<string, string?>
-    {
-      ["Flowthru:DuckDb:MaxConcurrentTransforms"] = "3",
-      ["Flowthru:DuckDb:MemoryLimit"] = "2GB",
-    }));
+    var (builder, services) = MakeBuilder(
+      ConfigFrom(
+        new Dictionary<string, string?>
+        {
+          ["Flowthru:DuckDb:MaxConcurrentTransforms"] = "3",
+          ["Flowthru:DuckDb:MemoryLimit"] = "2GB",
+        }
+      )
+    );
     builder.UseDuckDb(opts => opts.MaxConcurrentTransforms = 5);
 
     using var provider = services.BuildServiceProvider();
@@ -167,20 +190,27 @@ public class DuckDbFlowthruBuilderExtensionsTests
 
     Assert.Multiple(() =>
     {
-      Assert.That(options.MaxConcurrentTransforms, Is.EqualTo(5),
-        "Code-first overrides run after the configuration binding.");
-      Assert.That(options.MemoryLimit, Is.EqualTo("2GB"),
-        "Values the override doesn't touch keep their bound values.");
+      Assert.That(
+        options.MaxConcurrentTransforms,
+        Is.EqualTo(5),
+        "Code-first overrides run after the configuration binding."
+      );
+      Assert.That(
+        options.MemoryLimit,
+        Is.EqualTo("2GB"),
+        "Values the override doesn't touch keep their bound values."
+      );
     });
   }
 
   [Test]
   public void UseDuckDb_EngineHonoursBoundConcurrency()
   {
-    var (builder, services) = MakeBuilder(ConfigFrom(new Dictionary<string, string?>
-    {
-      ["Flowthru:DuckDb:MaxConcurrentTransforms"] = "2",
-    }));
+    var (builder, services) = MakeBuilder(
+      ConfigFrom(
+        new Dictionary<string, string?> { ["Flowthru:DuckDb:MaxConcurrentTransforms"] = "2" }
+      )
+    );
     builder.UseDuckDb();
 
     using var provider = services.BuildServiceProvider();
@@ -200,6 +230,7 @@ public class DuckDbFlowthruBuilderExtensionsTests
   {
     public int MaxConcurrency => 1;
     public string EngineVersion => "stub-engine-v1";
+
     public FlowIO<DuckDbTransformResult> ExecuteTransform(DuckDbTransformRequest request) =>
       FlowIO.Pure(new DuckDbTransformResult(0, Array.Empty<(string, string)>()));
   }

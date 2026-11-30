@@ -44,13 +44,17 @@ public class FlowthruServiceTests
     services.AddFlowthru(b =>
     {
       b.RegisterCatalog(_ => new TestCatalog());
-      b.RegisterFlow<TestCatalog>("main", catalog =>
-      {
-        catalog.Input.Save(21).Run().GetAwaiter().GetResult();
-        return FlowBuilder.CreateFlow("main", p =>
-          p.AddStep<int, int>("double", x => x * 2, catalog.Input, catalog.Output)
-        );
-      });
+      b.RegisterFlow<TestCatalog>(
+        "main",
+        catalog =>
+        {
+          catalog.Input.Save(21).Run().GetAwaiter().GetResult();
+          return FlowBuilder.CreateFlow(
+            "main",
+            p => p.AddStep<int, int>("double", x => x * 2, catalog.Input, catalog.Output)
+          );
+        }
+      );
     });
 
     await using var sp = services.BuildServiceProvider();
@@ -77,13 +81,10 @@ public class FlowthruServiceTests
         (primary, secondary, cfg) =>
         {
           primary.Input.Save(2).Run().GetAwaiter().GetResult();
-          return FlowBuilder.CreateFlow("multi", p =>
-            p.AddStep<int, int>(
-              "scale",
-              x => x * cfg.Multiplier,
-              primary.Input,
-              secondary.Sink
-            )
+          return FlowBuilder.CreateFlow(
+            "multi",
+            p =>
+              p.AddStep<int, int>("scale", x => x * cfg.Multiplier, primary.Input, secondary.Sink)
           );
         }
       );
@@ -97,8 +98,11 @@ public class FlowthruServiceTests
     Assert.That(result.IsSuccess, Is.True);
 
     var loaded = await secondary.Sink.Load().Run();
-    Assert.That(((EffResult<int>.Success)loaded).Value, Is.EqualTo(10),
-      "Cross-catalog flow should write to the secondary catalog using the config-supplied multiplier.");
+    Assert.That(
+      ((EffResult<int>.Success)loaded).Value,
+      Is.EqualTo(10),
+      "Cross-catalog flow should write to the secondary catalog using the config-supplied multiplier."
+    );
   }
 
   [Test]
@@ -116,12 +120,22 @@ public class FlowthruServiceTests
     services.AddFlowthru(b =>
     {
       b.RegisterCatalog(_ => new TestCatalog());
-      b.RegisterFlow("flowA", () => FlowBuilder.CreateFlow("flowA", p =>
-        p.AddStep<int, int>("a-step", x => x + 1, stage1, stage2)
-      ));
-      b.RegisterFlow("flowB", () => FlowBuilder.CreateFlow("flowB", p =>
-        p.AddStep<int, int>("b-step", x => x * 2, stage2, stage3)
-      ));
+      b.RegisterFlow(
+        "flowA",
+        () =>
+          FlowBuilder.CreateFlow(
+            "flowA",
+            p => p.AddStep<int, int>("a-step", x => x + 1, stage1, stage2)
+          )
+      );
+      b.RegisterFlow(
+        "flowB",
+        () =>
+          FlowBuilder.CreateFlow(
+            "flowB",
+            p => p.AddStep<int, int>("b-step", x => x * 2, stage2, stage3)
+          )
+      );
     });
 
     await using var sp = services.BuildServiceProvider();
@@ -129,13 +143,18 @@ public class FlowthruServiceTests
 
     var result = await flowthru.RunAsync(); // No label → run merged DAG.
     Assert.That(result.IsSuccess, Is.True);
-    Assert.That(result.StepResults.Select(r => r.StepLabel),
+    Assert.That(
+      result.StepResults.Select(r => r.StepLabel),
       Is.EquivalentTo(new[] { "a-step", "b-step" }),
-      "Merged DAG should run every step across registered flows.");
+      "Merged DAG should run every step across registered flows."
+    );
 
     var final = await stage3.Load().Run();
-    Assert.That(((EffResult<int>.Success)final).Value, Is.EqualTo(22),
-      "End-to-end value: (10 + 1) * 2 = 22 — proves the cross-flow data dependency was honoured.");
+    Assert.That(
+      ((EffResult<int>.Success)final).Value,
+      Is.EqualTo(22),
+      "End-to-end value: (10 + 1) * 2 = 22 — proves the cross-flow data dependency was honoured."
+    );
   }
 
   [Test]
@@ -153,12 +172,22 @@ public class FlowthruServiceTests
     services.AddFlowthru(b =>
     {
       b.RegisterCatalog(_ => new TestCatalog());
-      b.RegisterFlow("upstream", () => FlowBuilder.CreateFlow("upstream", p =>
-        p.AddStep<int, int>("upstream-step", x => x + 1, stage1, stage2)
-      ));
-      b.RegisterFlow("downstream", () => FlowBuilder.CreateFlow("downstream", p =>
-        p.AddStep<int, int>("downstream-step", x => x * 2, stage2, stage3)
-      ));
+      b.RegisterFlow(
+        "upstream",
+        () =>
+          FlowBuilder.CreateFlow(
+            "upstream",
+            p => p.AddStep<int, int>("upstream-step", x => x + 1, stage1, stage2)
+          )
+      );
+      b.RegisterFlow(
+        "downstream",
+        () =>
+          FlowBuilder.CreateFlow(
+            "downstream",
+            p => p.AddStep<int, int>("downstream-step", x => x * 2, stage2, stage3)
+          )
+      );
     });
 
     await using var sp = services.BuildServiceProvider();
@@ -167,13 +196,18 @@ public class FlowthruServiceTests
     // Slice to "upstream" — should run upstream-step but NOT downstream-step.
     var result = await flowthru.RunAsync("upstream");
     Assert.That(result.IsSuccess, Is.True);
-    Assert.That(result.StepResults.Select(r => r.StepLabel),
+    Assert.That(
+      result.StepResults.Select(r => r.StepLabel),
       Is.EquivalentTo(new[] { "upstream-step" }),
-      "Slice to 'upstream' should run only upstream-step.");
+      "Slice to 'upstream' should run only upstream-step."
+    );
 
     var stage3Existed = await stage3.Exists().Run();
-    Assert.That(((EffResult<bool>.Success)stage3Existed).Value, Is.False,
-      "stage3 should not be written by the upstream-only slice.");
+    Assert.That(
+      ((EffResult<bool>.Success)stage3Existed).Value,
+      Is.False,
+      "stage3 should not be written by the upstream-only slice."
+    );
   }
 
   [Test]
@@ -192,12 +226,22 @@ public class FlowthruServiceTests
     services.AddFlowthru(b =>
     {
       b.RegisterCatalog(_ => new TestCatalog());
-      b.RegisterFlow("upstream", () => FlowBuilder.CreateFlow("upstream", p =>
-        p.AddStep<int, int>("u-step", x => x + 1, stage1, stage2)
-      ));
-      b.RegisterFlow("downstream", () => FlowBuilder.CreateFlow("downstream", p =>
-        p.AddStep<int, int>("d-step", x => x * 2, stage2, stage3)
-      ));
+      b.RegisterFlow(
+        "upstream",
+        () =>
+          FlowBuilder.CreateFlow(
+            "upstream",
+            p => p.AddStep<int, int>("u-step", x => x + 1, stage1, stage2)
+          )
+      );
+      b.RegisterFlow(
+        "downstream",
+        () =>
+          FlowBuilder.CreateFlow(
+            "downstream",
+            p => p.AddStep<int, int>("d-step", x => x * 2, stage2, stage3)
+          )
+      );
     });
 
     await using var sp = services.BuildServiceProvider();
@@ -205,9 +249,11 @@ public class FlowthruServiceTests
 
     var result = await flowthru.RunAsync("downstream");
     Assert.That(result.IsSuccess, Is.True);
-    Assert.That(result.StepResults.Select(r => r.StepLabel),
+    Assert.That(
+      result.StepResults.Select(r => r.StepLabel),
       Is.EquivalentTo(new[] { "u-step", "d-step" }),
-      "Slicing to 'downstream' should pull in 'upstream' too — its outputs feed downstream's inputs.");
+      "Slicing to 'downstream' should pull in 'upstream' too — its outputs feed downstream's inputs."
+    );
   }
 
   [Test]
@@ -218,11 +264,13 @@ public class FlowthruServiceTests
     services.AddFlowthru(b =>
     {
       b.RegisterCatalog(_ => new TestCatalog());
-      registration = b
-        .RegisterFlow<TestCatalog>("main", catalog =>
-          FlowBuilder.CreateFlow("main", p =>
-            p.AddStep<int, int>("noop", x => x, catalog.Input, catalog.Output)
-          )
+      registration = b.RegisterFlow<TestCatalog>(
+          "main",
+          catalog =>
+            FlowBuilder.CreateFlow(
+              "main",
+              p => p.AddStep<int, int>("noop", x => x, catalog.Input, catalog.Output)
+            )
         )
         .WithDescription("Smoke test flow");
     });
@@ -239,10 +287,13 @@ public class FlowthruServiceTests
     {
       b.RegisterCatalog(_ => new TestCatalog());
       // No Save on CheckedInput → MissingInput / NotFound from its "should exist".
-      b.RegisterFlow<TestCatalog>("missing", catalog =>
-        FlowBuilder.CreateFlow("missing", p =>
-          p.AddStep<int, int>("double", x => x * 2, catalog.CheckedInput, catalog.Output)
-        )
+      b.RegisterFlow<TestCatalog>(
+        "missing",
+        catalog =>
+          FlowBuilder.CreateFlow(
+            "missing",
+            p => p.AddStep<int, int>("double", x => x * 2, catalog.CheckedInput, catalog.Output)
+          )
       );
     });
 
@@ -253,12 +304,18 @@ public class FlowthruServiceTests
     Assert.That(result.HasFailures, Is.True);
     var failure = result.FirstFailure;
     Assert.That(failure, Is.Not.Null);
-    Assert.That(failure!.StepLabel, Does.StartWith("preflight:input:"),
-      "Pre-flight failures must surface with per-error labels prefixed by 'preflight:'.");
-    Assert.That(failure!.Error, Is.InstanceOf<RuntimeError.PreFlightFailed>(),
+    Assert.That(
+      failure!.StepLabel,
+      Does.StartWith("preflight:input:"),
+      "Pre-flight failures must surface with per-error labels prefixed by 'preflight:'."
+    );
+    Assert.That(
+      failure!.Error,
+      Is.InstanceOf<RuntimeError.PreFlightFailed>(),
       "Pre-flight outcomes must NOT be wrapped in InvariantViolated — that's reserved "
         + "for actual Flowthru bugs. Legitimate user-actionable pre-flight failures "
-        + "use the PreFlightFailed variant so the classifier surfaces FT3xxx, not FT4004.");
+        + "use the PreFlightFailed variant so the classifier surfaces FT3xxx, not FT4004."
+    );
     var pff = (RuntimeError.PreFlightFailed)failure.Error;
     Assert.That(pff.Cause, Is.InstanceOf<PreFlightError.MissingInput>());
   }
@@ -286,13 +343,17 @@ public class FlowthruServiceTests
     services.AddFlowthru(b =>
     {
       b.RegisterCatalog(_ => new TestCatalog());
-      b.RegisterFlow<TestCatalog>("skip-pf", catalog =>
-      {
-        catalog.Input.Save(2).Run().GetAwaiter().GetResult();
-        return FlowBuilder.CreateFlow("skip-pf", p =>
-          p.AddStep<int, int>("double", x => x * 2, catalog.Input, catalog.Output)
-        );
-      });
+      b.RegisterFlow<TestCatalog>(
+        "skip-pf",
+        catalog =>
+        {
+          catalog.Input.Save(2).Run().GetAwaiter().GetResult();
+          return FlowBuilder.CreateFlow(
+            "skip-pf",
+            p => p.AddStep<int, int>("double", x => x * 2, catalog.Input, catalog.Output)
+          );
+        }
+      );
     });
 
     await using var sp = services.BuildServiceProvider();
@@ -312,8 +373,10 @@ public class FlowthruServiceTests
     public IReadOnlyList<IItem> Inputs => Array.Empty<IItem>();
     public IReadOnlyList<IItem> Outputs => Array.Empty<IItem>();
     public IReadOnlyList<ServiceDependency> ServiceDependencies => Array.Empty<ServiceDependency>();
+
     public FlowIO<Flowthru.Data.Storage.ValidationResult> Validate() =>
       FlowIO.Pure(Flowthru.Data.Storage.ValidationResult.Success());
+
     public FlowIO<FlowUnit> Execute() => FlowIO.Pure(FlowUnit.Default);
   }
 }

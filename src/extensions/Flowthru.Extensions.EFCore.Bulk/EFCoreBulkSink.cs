@@ -101,7 +101,9 @@ public sealed class EFCoreBulkSink<T, TContext> : IFlowSink<T>
   )
   {
     if (_context is null)
-      throw new InvalidOperationException("EFCoreBulkSink.WriteBatchAsync called before OpenAsync.");
+      throw new InvalidOperationException(
+        "EFCoreBulkSink.WriteBatchAsync called before OpenAsync."
+      );
 
     // The batch is valid only for this call; BulkInsertAsync consumes it
     // synchronously, so no copy is needed.

@@ -55,8 +55,7 @@ public abstract class IProbeSampleLaws<TContainer>
   // remap; the kit's canonical fixtures stay portable.
 
   /// <summary>All three required fields + two optionals + one extra. Tests data⊇schema with optionals.</summary>
-  protected const string JsonAllPresent =
-    """
+  protected const string JsonAllPresent = """
     {
       "Id": "00000000-0000-0000-0000-000000000001",
       "Name": "alpha",
@@ -68,8 +67,7 @@ public abstract class IProbeSampleLaws<TContainer>
     """;
 
   /// <summary>Exactly the three required fields. Tests minimum-conformant data.</summary>
-  protected const string JsonExactRequired =
-    """
+  protected const string JsonExactRequired = """
     {
       "Id": "00000000-0000-0000-0000-000000000002",
       "Name": "beta",
@@ -78,8 +76,7 @@ public abstract class IProbeSampleLaws<TContainer>
     """;
 
   /// <summary>All required fields + extras only. Tests that extras don't break inspection.</summary>
-  protected const string JsonExtraFields =
-    """
+  protected const string JsonExtraFields = """
     {
       "Id": "00000000-0000-0000-0000-000000000003",
       "Name": "gamma",
@@ -90,8 +87,7 @@ public abstract class IProbeSampleLaws<TContainer>
     """;
 
   /// <summary>One required field absent ("Value"). Tests SchemaMismatch with single-field diff.</summary>
-  protected const string JsonMissingOneRequired =
-    """
+  protected const string JsonMissingOneRequired = """
     {
       "Id": "00000000-0000-0000-0000-000000000004",
       "Name": "delta"
@@ -99,8 +95,7 @@ public abstract class IProbeSampleLaws<TContainer>
     """;
 
   /// <summary>Two required fields absent ("Name", "Value"). Tests multi-field diff.</summary>
-  protected const string JsonMissingMultipleRequired =
-    """
+  protected const string JsonMissingMultipleRequired = """
     {
       "Id": "00000000-0000-0000-0000-000000000005"
     }
@@ -168,8 +163,13 @@ public abstract class IProbeSampleLaws<TContainer>
   {
     if (Directory.Exists(_tempDir))
     {
-      try { Directory.Delete(_tempDir, recursive: true); }
-      catch { /* best-effort */ }
+      try
+      {
+        Directory.Delete(_tempDir, recursive: true);
+      }
+      catch
+      { /* best-effort */
+      }
     }
   }
 
@@ -179,24 +179,33 @@ public abstract class IProbeSampleLaws<TContainer>
   public async Task ProbeSample_DataIsSupersetOfSchema_Succeeds()
   {
     var result = await SeedAndInspect(JsonAllPresent, "all-present");
-    Assert.That(result.IsValid, Is.True,
-      $"Data ⊇ schema with optionals + extras must succeed. Got: {FormatErrors(result)}");
+    Assert.That(
+      result.IsValid,
+      Is.True,
+      $"Data ⊇ schema with optionals + extras must succeed. Got: {FormatErrors(result)}"
+    );
   }
 
   [Test]
   public async Task ProbeSample_ExactRequiredMatch_Succeeds()
   {
     var result = await SeedAndInspect(JsonExactRequired, "exact-required");
-    Assert.That(result.IsValid, Is.True,
-      $"Exact required-field match (no optionals, no extras) must succeed. Got: {FormatErrors(result)}");
+    Assert.That(
+      result.IsValid,
+      Is.True,
+      $"Exact required-field match (no optionals, no extras) must succeed. Got: {FormatErrors(result)}"
+    );
   }
 
   [Test]
   public async Task ProbeSample_DataHasExtraFields_Succeeds()
   {
     var result = await SeedAndInspect(JsonExtraFields, "extras-only");
-    Assert.That(result.IsValid, Is.True,
-      $"Extra fields beyond the schema must be tolerated, not rejected. Got: {FormatErrors(result)}");
+    Assert.That(
+      result.IsValid,
+      Is.True,
+      $"Extra fields beyond the schema must be tolerated, not rejected. Got: {FormatErrors(result)}"
+    );
   }
 
   // ── Tests — data ⊉ schema (SchemaMismatch with field-diff) ────────────
@@ -205,12 +214,18 @@ public abstract class IProbeSampleLaws<TContainer>
   public async Task ProbeSample_MissingOneRequiredField_FailsWithSchemaMismatch()
   {
     var result = await SeedAndInspect(JsonMissingOneRequired, "missing-one");
-    Assert.That(result.IsValid, Is.False,
-      "Missing required field must surface as SchemaMismatch, not silently default.");
+    Assert.That(
+      result.IsValid,
+      Is.False,
+      "Missing required field must surface as SchemaMismatch, not silently default."
+    );
     Assert.That(result.Errors.Single().ErrorType, Is.EqualTo(ValidationErrorType.SchemaMismatch));
-    Assert.That(result.Errors.Single().Message, Does.Contain("value").IgnoreCase,
+    Assert.That(
+      result.Errors.Single().Message,
+      Does.Contain("value").IgnoreCase,
       "Error message must name the missing field so the user can locate it. "
-        + "Casing is implementer-defined (CLR vs. external label).");
+        + "Casing is implementer-defined (CLR vs. external label)."
+    );
   }
 
   [Test]
@@ -220,8 +235,11 @@ public abstract class IProbeSampleLaws<TContainer>
     Assert.That(result.IsValid, Is.False);
     Assert.That(result.Errors.Single().ErrorType, Is.EqualTo(ValidationErrorType.SchemaMismatch));
     var message = result.Errors.Single().Message;
-    Assert.That(message, Does.Contain("name").IgnoreCase,
-      "Multi-missing diff must name every missing required field.");
+    Assert.That(
+      message,
+      Does.Contain("name").IgnoreCase,
+      "Multi-missing diff must name every missing required field."
+    );
     Assert.That(message, Does.Contain("value").IgnoreCase);
   }
 
@@ -276,12 +294,16 @@ public partial record ProbeSampleKitRow
 {
   /// <summary>Required — identifier.</summary>
   public required Guid Id { get; init; }
+
   /// <summary>Required — display name.</summary>
   public required string Name { get; init; }
+
   /// <summary>Required — integer value.</summary>
   public required int Value { get; init; }
+
   /// <summary>Optional — free-form comment.</summary>
   public string? Comment { get; init; }
+
   /// <summary>Optional — tag identifier.</summary>
   public string? Tag { get; init; }
 }

@@ -9,13 +9,17 @@ public partial class Catalog
   /// Farewell greetings with "Goodbye" prefix.
   /// </summary>
   public IItem<IEnumerable<GoodbyeSchema>> Goodbyes =>
-    Declare(Item.Of<IEnumerable<GoodbyeSchema>>("Goodbyes")
-      .Bind(b => b.Csv().AtPath("_03_Primary/Datasets/goodbyes.csv")));
+    Declare(
+      Item.Of<IEnumerable<GoodbyeSchema>>("Goodbyes")
+        .Bind(b => b.Csv().AtPath("_03_Primary/Datasets/goodbyes.csv"))
+    );
 
   /// <summary>
   /// Farewell greetings with "So long" prefix.
   /// </summary>
   public IItem<IEnumerable<SoLongSchema>> SoLongs =>
-    Declare(Item.Of<IEnumerable<SoLongSchema>>("SoLongs")
-      .Bind(b => b.Csv().AtPath("_03_Primary/Datasets/solongs.csv")));
+    Declare(
+      Item.Of<IEnumerable<SoLongSchema>>("SoLongs")
+        .Bind(b => b.Csv().AtPath("_03_Primary/Datasets/solongs.csv"))
+    );
 }

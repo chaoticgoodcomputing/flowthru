@@ -16,10 +16,9 @@ public class StepTimingProviderTests
   public async Task Emit_NoLogger_NoSideEffect()
   {
     var provider = new StepTimingProvider(); // no logger
-    var ctx = ContextWith(new[]
-    {
-      (StepResult)new StepResult.Succeeded("a", TimeSpan.FromMilliseconds(10)),
-    });
+    var ctx = ContextWith(
+      new[] { (StepResult)new StepResult.Succeeded("a", TimeSpan.FromMilliseconds(10)) }
+    );
 
     var result = await provider.Emit(ctx).Run();
     Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Success>());
@@ -29,15 +28,16 @@ public class StepTimingProviderTests
   public async Task Emit_TopSlowest_ReportsSlowestFirst()
   {
     var logger = new RecordingLogger();
-    var provider = new StepTimingProvider(
-      new StepTimingOptions { TopSlowest = 2 }, logger);
+    var provider = new StepTimingProvider(new StepTimingOptions { TopSlowest = 2 }, logger);
 
-    var ctx = ContextWith(new[]
-    {
-      (StepResult)new StepResult.Succeeded("fast", TimeSpan.FromMilliseconds(1)),
-      new StepResult.Succeeded("medium", TimeSpan.FromMilliseconds(10)),
-      new StepResult.Succeeded("slow", TimeSpan.FromMilliseconds(100)),
-    });
+    var ctx = ContextWith(
+      new[]
+      {
+        (StepResult)new StepResult.Succeeded("fast", TimeSpan.FromMilliseconds(1)),
+        new StepResult.Succeeded("medium", TimeSpan.FromMilliseconds(10)),
+        new StepResult.Succeeded("slow", TimeSpan.FromMilliseconds(100)),
+      }
+    );
 
     await provider.Emit(ctx).Run();
     var lines = logger.Messages.ToList();
@@ -50,8 +50,11 @@ public class StepTimingProviderTests
     var medIdx = slowestSection.IndexOf("medium");
     Assert.That(slowIdx, Is.GreaterThanOrEqualTo(0));
     Assert.That(medIdx, Is.GreaterThanOrEqualTo(0));
-    Assert.That(slowIdx, Is.LessThan(medIdx),
-      "Slowest step should be reported before the medium one.");
+    Assert.That(
+      slowIdx,
+      Is.LessThan(medIdx),
+      "Slowest step should be reported before the medium one."
+    );
   }
 
   [Test]
@@ -59,37 +62,44 @@ public class StepTimingProviderTests
   {
     var logger = new RecordingLogger();
     var provider = new StepTimingProvider(
-      new StepTimingOptions
-      {
-        TopSlowest = 0,
-        SlowThreshold = TimeSpan.FromMilliseconds(50),
-      }, logger);
+      new StepTimingOptions { TopSlowest = 0, SlowThreshold = TimeSpan.FromMilliseconds(50) },
+      logger
+    );
 
-    var ctx = ContextWith(new[]
-    {
-      (StepResult)new StepResult.Succeeded("ok",   TimeSpan.FromMilliseconds(10)),
-      new StepResult.Succeeded("slow", TimeSpan.FromMilliseconds(75)),
-    });
+    var ctx = ContextWith(
+      new[]
+      {
+        (StepResult)new StepResult.Succeeded("ok", TimeSpan.FromMilliseconds(10)),
+        new StepResult.Succeeded("slow", TimeSpan.FromMilliseconds(75)),
+      }
+    );
     await provider.Emit(ctx).Run();
 
-    Assert.That(logger.Entries, Has.Some.Matches<(LogLevel Level, string Message)>(
-      e => e.Level == LogLevel.Warning && e.Message.Contains("slow")
-        && e.Message.Contains("exceeded threshold")));
-    Assert.That(logger.Entries, Has.None.Matches<(LogLevel Level, string Message)>(
-      e => e.Level == LogLevel.Warning && e.Message.Contains("ok ")),
-      "Steps under the threshold should not warn.");
+    Assert.That(
+      logger.Entries,
+      Has.Some.Matches<(LogLevel Level, string Message)>(e =>
+        e.Level == LogLevel.Warning
+        && e.Message.Contains("slow")
+        && e.Message.Contains("exceeded threshold")
+      )
+    );
+    Assert.That(
+      logger.Entries,
+      Has.None.Matches<(LogLevel Level, string Message)>(e =>
+        e.Level == LogLevel.Warning && e.Message.Contains("ok ")
+      ),
+      "Steps under the threshold should not warn."
+    );
   }
 
   [Test]
   public async Task Emit_Disabled_NoOutput()
   {
     var logger = new RecordingLogger();
-    var provider = new StepTimingProvider(
-      new StepTimingOptions { Enabled = false }, logger);
-    var ctx = ContextWith(new[]
-    {
-      (StepResult)new StepResult.Succeeded("a", TimeSpan.FromMilliseconds(10)),
-    });
+    var provider = new StepTimingProvider(new StepTimingOptions { Enabled = false }, logger);
+    var ctx = ContextWith(
+      new[] { (StepResult)new StepResult.Succeeded("a", TimeSpan.FromMilliseconds(10)) }
+    );
     await provider.Emit(ctx).Run();
 
     Assert.That(logger.Entries, Is.Empty);

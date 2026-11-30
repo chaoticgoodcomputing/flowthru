@@ -13,14 +13,20 @@ public static class DataIngestionFlow
 {
   public static BuiltFlow Create(CoreCatalog catalog)
   {
-    return FlowBuilder.CreateFlow("DataIngestion", pipeline =>
-    {
-      pipeline.AddStep<IEnumerable<RetailTransactionSchema>, IEnumerable<RetailTransactionIntermediateSchema>>(
-        label: "ValidateCsvTransactions",
-        transform: ValidateCsvStep.Create(),
-        inputs: catalog.RetailTransactionsRaw,
-        outputs: catalog.AllRetailTransactions
-      );
-    });
+    return FlowBuilder.CreateFlow(
+      "DataIngestion",
+      pipeline =>
+      {
+        pipeline.AddStep<
+          IEnumerable<RetailTransactionSchema>,
+          IEnumerable<RetailTransactionIntermediateSchema>
+        >(
+          label: "ValidateCsvTransactions",
+          transform: ValidateCsvStep.Create(),
+          inputs: catalog.RetailTransactionsRaw,
+          outputs: catalog.AllRetailTransactions
+        );
+      }
+    );
   }
 }

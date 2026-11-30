@@ -55,10 +55,7 @@ public class FrameWindowSpecTests
   public void ThenPartitionBy_NullKey_Throws()
   {
     var spec = FrameWindowSpec<Person>.PartitionBy(p => p.Department);
-    Assert.That(
-      () => spec.ThenPartitionBy<int>(null!),
-      Throws.TypeOf<ArgumentNullException>()
-    );
+    Assert.That(() => spec.ThenPartitionBy<int>(null!), Throws.TypeOf<ArgumentNullException>());
   }
 
   [Test]

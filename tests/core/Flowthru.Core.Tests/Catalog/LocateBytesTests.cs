@@ -1,6 +1,6 @@
-using Flowthru.Data.Quality;
 using System.Runtime.CompilerServices;
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
 using Flowthru.Validation.Runtime;
@@ -30,7 +30,13 @@ public class LocateBytesTests
   {
     if (Directory.Exists(_tempDir))
     {
-      try { Directory.Delete(_tempDir, recursive: true); } catch { /* best effort */ }
+      try
+      {
+        Directory.Delete(_tempDir, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -73,20 +79,28 @@ public class LocateBytesTests
     var item = new Item<IEnumerable<int>>("non-addressable", adapter);
 
     var ex = Assert.Throws<ArgumentException>(() => item.LocateBytes());
-    Assert.That(ex!.Message, Does.Contain("non-addressable"),
-      "The wire-up error must name the item.");
+    Assert.That(
+      ex!.Message,
+      Does.Contain("non-addressable"),
+      "The wire-up error must name the item."
+    );
   }
 
   [Test]
   public void LocateBytes_OnDirectAdapter_ThrowsAtWireUp()
   {
-    var item = new Item<IEnumerable<int>>("in-memory", new MemoryStorageAdapter<IEnumerable<int>>());
+    var item = new Item<IEnumerable<int>>(
+      "in-memory",
+      new MemoryStorageAdapter<IEnumerable<int>>()
+    );
 
     var ex = Assert.Throws<ArgumentException>(() => item.LocateBytes());
-    Assert.That(ex!.Message, Does.Contain("in-memory"),
-      "The wire-up error must name the item.");
-    Assert.That(ex.Message, Does.Contain(nameof(MemoryStorageAdapter<IEnumerable<int>>)),
-      "The wire-up error must name the incapable adapter as the reason.");
+    Assert.That(ex!.Message, Does.Contain("in-memory"), "The wire-up error must name the item.");
+    Assert.That(
+      ex.Message,
+      Does.Contain(nameof(MemoryStorageAdapter<IEnumerable<int>>)),
+      "The wire-up error must name the incapable adapter as the reason."
+    );
   }
 
   [Test]
@@ -109,7 +123,10 @@ public class LocateBytesTests
   {
     Assert.Multiple(() =>
     {
-      Assert.That(ComposedOver(new FileStorageMedium(Path.Combine(_tempDir, "a.json"))).IsAddressable, Is.True);
+      Assert.That(
+        ComposedOver(new FileStorageMedium(Path.Combine(_tempDir, "a.json"))).IsAddressable,
+        Is.True
+      );
       Assert.That(ComposedOver(new NonAddressableMedium()).IsAddressable, Is.False);
     });
   }
@@ -124,8 +141,11 @@ public class LocateBytesTests
     Assert.That(located, Is.InstanceOf<EffResult<ByteLocation>.Failure>());
     var error = ((EffResult<ByteLocation>.Failure)located).Error;
     Assert.That(error, Is.InstanceOf<RuntimeError.External>());
-    Assert.That(error.Message, Does.Contain(nameof(NonAddressableMedium)),
-      "The failure must name the non-addressable medium as the reason.");
+    Assert.That(
+      error.Message,
+      Does.Contain(nameof(NonAddressableMedium)),
+      "The failure must name the non-addressable medium as the reason."
+    );
   }
 
   // ── helpers ────────────────────────────────────────────────────────────
@@ -145,18 +165,20 @@ public class LocateBytesTests
   private static IItem<IEnumerable<int>> FileBackedItem(string path) =>
     new Item<IEnumerable<int>>("file-backed", ComposedOver(new FileStorageMedium(path)));
 
-  private static ComposedStorageAdapter<IEnumerable<int>, int> ComposedOver(IStorageMedium medium) =>
-    new(medium, new StubReader<int>(), writer: null, new EnumerableContainerAdapter<int>());
+  private static ComposedStorageAdapter<IEnumerable<int>, int> ComposedOver(
+    IStorageMedium medium
+  ) => new(medium, new StubReader<int>(), writer: null, new EnumerableContainerAdapter<int>());
 
   private sealed class NonAddressableMedium : IStorageMedium
   {
     public StorageTraits Traits => new();
 
-    public FlowIO<Stream> ReadStream() =>
-      FlowIO.Lift<Stream>(() => new MemoryStream());
+    public FlowIO<Stream> ReadStream() => FlowIO.Lift<Stream>(() => new MemoryStream());
 
     public FlowIO<FlowUnit> WriteStream(Stream stream) =>
-      FlowIO.Fail<FlowUnit>(new RuntimeError.External("NonAddressableMedium", new NotSupportedException()));
+      FlowIO.Fail<FlowUnit>(
+        new RuntimeError.External("NonAddressableMedium", new NotSupportedException())
+      );
 
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
   }
@@ -168,7 +190,8 @@ public class LocateBytesTests
 
     public async IAsyncEnumerable<TRow> DeserializeRows(
       Stream stream,
-      [EnumeratorCancellation] CancellationToken cancellationToken = default)
+      [EnumeratorCancellation] CancellationToken cancellationToken = default
+    )
     {
       await Task.CompletedTask.ConfigureAwait(false);
       yield break;

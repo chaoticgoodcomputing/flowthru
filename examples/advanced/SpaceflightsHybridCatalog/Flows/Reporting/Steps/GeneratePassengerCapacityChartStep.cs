@@ -41,7 +41,10 @@ public static class GeneratePassengerCapacityChartStep
         .WithTitle("Shuttle Passenger Capacity Rankings")
         .WithSize(1000, 600);
 
-      logger?.LogInformation("Generated passenger capacity bar chart with {Count} categories", aggregated.Count);
+      logger?.LogInformation(
+        "Generated passenger capacity bar chart with {Count} categories",
+        aggregated.Count
+      );
 
       return chart;
     };

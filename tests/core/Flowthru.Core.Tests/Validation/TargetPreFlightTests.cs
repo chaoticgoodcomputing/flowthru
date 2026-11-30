@@ -65,14 +65,13 @@ public class TargetPreFlightTests
       .Declaring(BuiltinChecks.WriteTargetShouldBeReachable);
     var output = ItemFactory.Singleton.Memory<int>("output");
 
-    var flow = FlowBuilder.CreateFlow("target-failure", b =>
-      b.AddStep<int, int>("step", x => x, input, output)
+    var flow = FlowBuilder.CreateFlow(
+      "target-failure",
+      b => b.AddStep<int, int>("step", x => x, input, output)
     );
 
     // Act
-    var result = await PreFlightPipeline
-      .Run(flow, inspectionLevel: InspectionLevel.Shallow)
-      .Run();
+    var result = await PreFlightPipeline.Run(flow, inspectionLevel: InspectionLevel.Shallow).Run();
 
     // Assert
     var inner = ((EffResult<Validated<PreFlightError, FlowUnit>>.Success)result).Value;
@@ -101,16 +100,17 @@ public class TargetPreFlightTests
     var outA = ItemFactory.Singleton.Memory<int>("outA");
     var outB = ItemFactory.Singleton.Memory<int>("outB");
 
-    var flow = FlowBuilder.CreateFlow("healthy-and-failing", b =>
-    {
-      b.AddStep<int, int>("a", x => x, healthy, outA);
-      b.AddStep<int, int>("b", x => x, failing, outB);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "healthy-and-failing",
+      b =>
+      {
+        b.AddStep<int, int>("a", x => x, healthy, outA);
+        b.AddStep<int, int>("b", x => x, failing, outB);
+      }
+    );
 
     // Act
-    var result = await PreFlightPipeline
-      .Run(flow, inspectionLevel: InspectionLevel.Shallow)
-      .Run();
+    var result = await PreFlightPipeline.Run(flow, inspectionLevel: InspectionLevel.Shallow).Run();
     var inner = ((EffResult<Validated<PreFlightError, FlowUnit>>.Success)result).Value;
 
     // Assert: exactly one error, attributed to the failing item.
@@ -135,20 +135,22 @@ public class TargetPreFlightTests
     var failing = MakeItem("failing", new FailingTargetAdapter("failing"));
     var output = ItemFactory.Singleton.Memory<int>("output");
 
-    var flow = FlowBuilder.CreateFlow("skip-via-cap", b =>
-      b.AddStep<int, int>("step", x => x, failing, output)
+    var flow = FlowBuilder.CreateFlow(
+      "skip-via-cap",
+      b => b.AddStep<int, int>("step", x => x, failing, output)
     );
 
     // Act
-    var result = await PreFlightPipeline
-      .Run(flow, inspectionLevel: InspectionLevel.Shallow)
-      .Run();
+    var result = await PreFlightPipeline.Run(flow, inspectionLevel: InspectionLevel.Shallow).Run();
     var inner = ((EffResult<Validated<PreFlightError, FlowUnit>>.Success)result).Value;
 
     // Assert: nothing declared, nothing probed, no errors.
-    Assert.That(inner.IsValid, Is.True,
+    Assert.That(
+      inner.IsValid,
+      Is.True,
       "An item that declares no built-in must skip the adapter probe entirely — "
-      + "the replacement for the legacy CanInspect = false escape hatch.");
+        + "the replacement for the legacy CanInspect = false escape hatch."
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -166,22 +168,26 @@ public class TargetPreFlightTests
     var outA = ItemFactory.Singleton.Memory<int>("outA");
     var outB = ItemFactory.Singleton.Memory<int>("outB");
 
-    var flow = FlowBuilder.CreateFlow("escape-hatch", b =>
-    {
-      b.AddStep<int, int>("opt-out", x => x, failing, outA);
-      b.AddStep<int, int>("opt-in", x => x, healthy, outB);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "escape-hatch",
+      b =>
+      {
+        b.AddStep<int, int>("opt-out", x => x, failing, outA);
+        b.AddStep<int, int>("opt-in", x => x, healthy, outB);
+      }
+    );
 
     // Act
-    var result = await PreFlightPipeline
-      .Run(flow, inspectionLevel: InspectionLevel.Shallow)
-      .Run();
+    var result = await PreFlightPipeline.Run(flow, inspectionLevel: InspectionLevel.Shallow).Run();
     var inner = ((EffResult<Validated<PreFlightError, FlowUnit>>.Success)result).Value;
 
     // Assert
-    Assert.That(inner.IsValid, Is.True,
+    Assert.That(
+      inner.IsValid,
+      Is.True,
       "Leaving the check undeclared on one item suppresses its "
-      + "target-inspection failure without affecting other items.");
+        + "target-inspection failure without affecting other items."
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -208,26 +214,27 @@ public class TargetPreFlightTests
     // Save raw so the "consumer" path passes shallow inspection.
     await raw.Save(1).Run();
 
-    var fullFlow = FlowBuilder.CreateFlow("slice-mem-only", b =>
-    {
-      b.AddStep<int, int>("producer", x => x + 1, raw, mid);
-      b.AddStep<int, int>("consumer", x => x * 2, mid, mainOut);
-      b.AddStep<int, int>("side", x => x + 1000, raw, sideOnly);
-    });
+    var fullFlow = FlowBuilder.CreateFlow(
+      "slice-mem-only",
+      b =>
+      {
+        b.AddStep<int, int>("producer", x => x + 1, raw, mid);
+        b.AddStep<int, int>("consumer", x => x * 2, mid, mainOut);
+        b.AddStep<int, int>("side", x => x + 1000, raw, sideOnly);
+      }
+    );
 
     // Build the slice manually via FlowSliceStrategy so the test can
     // reason about pre-flight on the sliced topology directly.
-    var producerByLabel = fullFlow.Steps
-      .SelectMany(s => s.Outputs.Select(o => (o.Label, Step: s)))
+    var producerByLabel = fullFlow
+      .Steps.SelectMany(s => s.Outputs.Select(o => (o.Label, Step: s)))
       .ToDictionary(t => t.Label, t => t.Step);
-    var slicedSteps = FlowSlicing.SliceTo(
-      fullFlow.Steps,
-      producerByLabel,
-      new[] { "mainOut" }
-    );
-    Assert.That(slicedSteps.Select(s => s.Label),
+    var slicedSteps = FlowSlicing.SliceTo(fullFlow.Steps, producerByLabel, new[] { "mainOut" });
+    Assert.That(
+      slicedSteps.Select(s => s.Label),
       Is.EquivalentTo(new[] { "producer", "consumer" }),
-      "Slice should drop the 'side' step.");
+      "Slice should drop the 'side' step."
+    );
 
     var slicedFlow = new BuiltFlow("slice-mem-only", slicedSteps, producerByLabel);
 
@@ -238,9 +245,12 @@ public class TargetPreFlightTests
     // Assert: pre-flight passes — `sideOnly` (would fail because empty)
     // is dropped by the slice and `mid` is internal to the slice (not
     // probed). Only `raw` is external and it was saved.
-    Assert.That(inner.IsValid, Is.True,
+    Assert.That(
+      inner.IsValid,
+      Is.True,
       "A slice whose external inputs are all readable must pass pre-flight "
-      + "without probing adapters outside the slice.");
+        + "without probing adapters outside the slice."
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -263,23 +273,32 @@ public class TargetPreFlightTests
 
     await raw.Save(1).Run();
 
-    var fullFlow = FlowBuilder.CreateFlow("reclass-full", b =>
-    {
-      b.AddStep<int, int>("producer", x => x, raw, midProbe);
-      b.AddStep<int, int>("consumer", x => x, midProbe, final);
-    });
+    var fullFlow = FlowBuilder.CreateFlow(
+      "reclass-full",
+      b =>
+      {
+        b.AddStep<int, int>("producer", x => x, raw, midProbe);
+        b.AddStep<int, int>("consumer", x => x, midProbe, final);
+      }
+    );
 
     // Full DAG: `mid` is INTERNAL — the pipeline must not probe its adapter.
     var fullResult = await PreFlightPipeline.Run(fullFlow).Run();
-    Assert.That(((EffResult<Validated<PreFlightError, FlowUnit>>.Success)fullResult).Value.IsValid, Is.True);
-    Assert.That(midProbe.ProbeSampleCount, Is.EqualTo(0),
+    Assert.That(
+      ((EffResult<Validated<PreFlightError, FlowUnit>>.Success)fullResult).Value.IsValid,
+      Is.True
+    );
+    Assert.That(
+      midProbe.ProbeSampleCount,
+      Is.EqualTo(0),
       "Under the full DAG, `mid` is internal (producer in slice) — its "
-      + "adapter must not be probed at pre-flight time.");
+        + "adapter must not be probed at pre-flight time."
+    );
 
     // Now slice to keep only the consumer step. `mid` is now EXTERNAL
     // — the pipeline MUST probe its adapter.
-    var producerByLabel = fullFlow.Steps
-      .SelectMany(s => s.Outputs.Select(o => (o.Label, Step: s)))
+    var producerByLabel = fullFlow
+      .Steps.SelectMany(s => s.Outputs.Select(o => (o.Label, Step: s)))
       .ToDictionary(t => t.Label, t => t.Step);
     var consumerOnly = FlowSlicing.SliceTo(
       fullFlow.Steps.Where(s => s.Label == "consumer").ToList(),
@@ -290,11 +309,17 @@ public class TargetPreFlightTests
 
     midProbe.Reset();
     var slicedResult = await PreFlightPipeline.Run(slicedFlow).Run();
-    Assert.That(((EffResult<Validated<PreFlightError, FlowUnit>>.Success)slicedResult).Value.IsValid, Is.True,
-      "midProbe.ProbeSample returns Success — slice should pass pre-flight.");
-    Assert.That(midProbe.ProbeSampleCount, Is.EqualTo(1),
+    Assert.That(
+      ((EffResult<Validated<PreFlightError, FlowUnit>>.Success)slicedResult).Value.IsValid,
+      Is.True,
+      "midProbe.ProbeSample returns Success — slice should pass pre-flight."
+    );
+    Assert.That(
+      midProbe.ProbeSampleCount,
+      Is.EqualTo(1),
       "Under the slice that drops `producer`, `mid` is external — its "
-      + "adapter must be probed at pre-flight time.");
+        + "adapter must be probed at pre-flight time."
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -313,26 +338,28 @@ public class TargetPreFlightTests
     var mid = ItemFactory.Singleton.Memory<int>("mid");
     var final = ItemFactory.Singleton.Memory<int>("final");
 
-    var flow = FlowBuilder.CreateFlow("etl-pipeline", b =>
-    {
-      b.AddStep<int, int>("producer", x => x, raw, mid);
-      b.AddStep<int, int>("consumer", x => x, mid, final);
-    });
-
-    var producerByLabel = flow.Steps
-      .SelectMany(s => s.Outputs.Select(o => (o.Label, Step: s)))
-      .ToDictionary(t => t.Label, t => t.Step);
-    var slicedSteps = FlowSlicing.SliceTo(
-      flow.Steps,
-      producerByLabel,
-      new[] { "final" }
+    var flow = FlowBuilder.CreateFlow(
+      "etl-pipeline",
+      b =>
+      {
+        b.AddStep<int, int>("producer", x => x, raw, mid);
+        b.AddStep<int, int>("consumer", x => x, mid, final);
+      }
     );
+
+    var producerByLabel = flow
+      .Steps.SelectMany(s => s.Outputs.Select(o => (o.Label, Step: s)))
+      .ToDictionary(t => t.Label, t => t.Step);
+    var slicedSteps = FlowSlicing.SliceTo(flow.Steps, producerByLabel, new[] { "final" });
 
     foreach (var step in slicedSteps)
     {
-      Assert.That(step.FlowLabel, Is.EqualTo("etl-pipeline"),
+      Assert.That(
+        step.FlowLabel,
+        Is.EqualTo("etl-pipeline"),
         $"Sliced step '{step.Label}' must keep its defining flow label "
-        + "('etl-pipeline'), never a phantom 'merged' attribution.");
+          + "('etl-pipeline'), never a phantom 'merged' attribution."
+      );
     }
   }
 
@@ -354,11 +381,13 @@ public class TargetPreFlightTests
     var rawB = ItemFactory.Singleton.Memory<int>("rawB");
     var outB = ItemFactory.Singleton.Memory<int>("outB");
 
-    var flowA = FlowBuilder.CreateFlow("alpha", b =>
-      b.AddStep<int, int>("a-step", x => x, rawA, outA)
+    var flowA = FlowBuilder.CreateFlow(
+      "alpha",
+      b => b.AddStep<int, int>("a-step", x => x, rawA, outA)
     );
-    var flowB = FlowBuilder.CreateFlow("beta", b =>
-      b.AddStep<int, int>("b-step", x => x, rawB, outB)
+    var flowB = FlowBuilder.CreateFlow(
+      "beta",
+      b => b.AddStep<int, int>("b-step", x => x, rawB, outB)
     );
 
     // Pre-merge: each step is attributed to its defining flow.
@@ -376,12 +405,18 @@ public class TargetPreFlightTests
     // FlowLabel must STILL name its defining flow — never the merged
     // container, never any "merged" sentinel.
     var stepByLabel = merged.Steps.ToDictionary(s => s.Label);
-    Assert.That(stepByLabel["a-step"].FlowLabel, Is.EqualTo("alpha"),
+    Assert.That(
+      stepByLabel["a-step"].FlowLabel,
+      Is.EqualTo("alpha"),
       "a-step was defined under flow 'alpha'; merge must not rewrite its "
-      + "FlowLabel to 'merged' or '__merged__' (phantom-merged-flow bug).");
-    Assert.That(stepByLabel["b-step"].FlowLabel, Is.EqualTo("beta"),
+        + "FlowLabel to 'merged' or '__merged__' (phantom-merged-flow bug)."
+    );
+    Assert.That(
+      stepByLabel["b-step"].FlowLabel,
+      Is.EqualTo("beta"),
       "b-step was defined under flow 'beta'; merge must not rewrite its "
-      + "FlowLabel to 'merged' or '__merged__' (phantom-merged-flow bug).");
+        + "FlowLabel to 'merged' or '__merged__' (phantom-merged-flow bug)."
+    );
     Assert.That(stepByLabel["a-step"].FlowLabel, Is.Not.EqualTo("merged"));
     Assert.That(stepByLabel["a-step"].FlowLabel, Is.Not.EqualTo("__merged__"));
     Assert.That(stepByLabel["b-step"].FlowLabel, Is.Not.EqualTo("merged"));
@@ -413,15 +448,16 @@ public class TargetPreFlightTests
     public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
       FlowIO.Pure(ValidationResult.Success());
 
-    public FlowIO<ValidationResult> ProbeAllRows() =>
-      FlowIO.Pure(ValidationResult.Success());
+    public FlowIO<ValidationResult> ProbeAllRows() => FlowIO.Pure(ValidationResult.Success());
 
     public FlowIO<ValidationResult> ProbeWriteTarget() =>
-      FlowIO.Pure(ValidationResult.Failure(
-        _label,
-        ValidationErrorType.WriteAccessDenied,
-        $"Simulated write-destination failure for '{_label}'"
-      ));
+      FlowIO.Pure(
+        ValidationResult.Failure(
+          _label,
+          ValidationErrorType.WriteAccessDenied,
+          $"Simulated write-destination failure for '{_label}'"
+        )
+      );
   }
 
   /// <summary>Adapter whose every inspection method reports success.</summary>
@@ -442,11 +478,9 @@ public class TargetPreFlightTests
     public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
       FlowIO.Pure(ValidationResult.Success());
 
-    public FlowIO<ValidationResult> ProbeAllRows() =>
-      FlowIO.Pure(ValidationResult.Success());
+    public FlowIO<ValidationResult> ProbeAllRows() => FlowIO.Pure(ValidationResult.Success());
 
-    public FlowIO<ValidationResult> ProbeWriteTarget() =>
-      FlowIO.Pure(ValidationResult.Success());
+    public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
   }
 
   /// <summary>
@@ -457,13 +491,17 @@ public class TargetPreFlightTests
   /// </summary>
   private sealed class ProbeCountingItem<T> : IItem<T>, IHasBuiltinChecks
   {
-    public ProbeCountingItem(string label) { Label = label; }
+    public ProbeCountingItem(string label)
+    {
+      Label = label;
+    }
 
     // Built-ins are opt-in: the probe declares the read-side ones.
-    public BuiltinCheckSet Builtins { get; } = BuiltinCheckSet.Empty
-      .Add(new BuiltinCheck(BuiltinChecks.ShouldExist, CheckAt.Auto))
-      .Add(new BuiltinCheck(BuiltinChecks.ShouldConformToSchema, CheckAt.Auto))
-      .Add(new BuiltinCheck(BuiltinChecks.EveryRowShouldDeserialize, CheckAt.Auto));
+    public BuiltinCheckSet Builtins { get; } =
+      BuiltinCheckSet
+        .Empty.Add(new BuiltinCheck(BuiltinChecks.ShouldExist, CheckAt.Auto))
+        .Add(new BuiltinCheck(BuiltinChecks.ShouldConformToSchema, CheckAt.Auto))
+        .Add(new BuiltinCheck(BuiltinChecks.EveryRowShouldDeserialize, CheckAt.Auto));
 
     public string Label { get; }
     public NodeTraits Traits => new() { CanInspect = true };
@@ -481,7 +519,9 @@ public class TargetPreFlightTests
     }
 
     public FlowIO<T> Load() => FlowIO.Pure(default(T)!);
+
     public FlowIO<FlowUnit> Save(T data) => FlowIO.Pure(FlowUnit.Default);
+
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
 
     public FlowIO<BuiltinCheckRun> RunBuiltinChecks(BuiltinProbe probe, int sampleSize = 100) =>
@@ -513,7 +553,9 @@ public class TargetPreFlightTests
     }
 
     public FlowIO<object> LoadUntyped() => Load().Map(v => (object)v!);
+
     public FlowIO<FlowUnit> SaveUntyped(object data) => Save((T)data);
+
     public FlowIO<ValidationResult> Validate() => ProbeSample();
   }
 }

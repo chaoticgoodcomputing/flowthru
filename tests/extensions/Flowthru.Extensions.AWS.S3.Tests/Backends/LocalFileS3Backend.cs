@@ -32,7 +32,8 @@ public sealed class LocalFileS3Backend : IS3GatewayBackend
     return new S3GatewayContext(
       Gateway: new LocalFileS3Gateway(root),
       Bucket: "laws-bucket",
-      KeyPrefix: $"k{n}/{Guid.NewGuid():N}/");
+      KeyPrefix: $"k{n}/{Guid.NewGuid():N}/"
+    );
   }
 
   public Task Cleanup()
@@ -43,8 +44,13 @@ public sealed class LocalFileS3Backend : IS3GatewayBackend
       {
         if (Directory.Exists(root))
         {
-          try { Directory.Delete(root, recursive: true); }
-          catch { /* best effort */ }
+          try
+          {
+            Directory.Delete(root, recursive: true);
+          }
+          catch
+          { /* best effort */
+          }
         }
       }
       _roots.Clear();

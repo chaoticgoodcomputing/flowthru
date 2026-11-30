@@ -17,8 +17,7 @@ public sealed class RetryingSheetsGatewayTests
   private const string SpreadsheetId = "sheet-1";
   private const string TableName = "RawData";
 
-  private static TableSchema Schema() =>
-    new(new[] { new TableColumn("Name", ColumnType.Text) });
+  private static TableSchema Schema() => new(new[] { new TableColumn("Name", ColumnType.Text) });
 
   private static TableData OneRow(TableSchema schema) =>
     new(schema, new[] { new[] { FieldValue.Text("x") } });
@@ -27,7 +26,10 @@ public sealed class RetryingSheetsGatewayTests
   // small steps until the task settles, so Task.Delay(.., TimeProvider, ..) fires
   // without a real wait. Returns the completed task (faulted or successful).
   private static async Task<Task> PumpToCompletion(
-    Task operation, FakeTimeProvider clock, TimeSpan step)
+    Task operation,
+    FakeTimeProvider clock,
+    TimeSpan step
+  )
   {
     var guard = 0;
     while (!operation.IsCompleted)
@@ -52,7 +54,8 @@ public sealed class RetryingSheetsGatewayTests
     // first ReplaceRows hits a 429; once the window rolls past 60s the retry
     // succeeds.
     var inner = new InMemorySheetsGateway(
-      new InMemorySheetsOptions { WritesPerMinute = 1, Clock = clock });
+      new InMemorySheetsOptions { WritesPerMinute = 1, Clock = clock }
+    );
     inner.RegisterSpreadsheet(SpreadsheetId);
     var created = await inner.AddTable(SpreadsheetId, TableName, Schema(), default);
 
@@ -64,13 +67,17 @@ public sealed class RetryingSheetsGatewayTests
         BaseDelay = TimeSpan.FromSeconds(30),
         MaxDelay = TimeSpan.FromSeconds(120),
       },
-      clock);
+      clock
+    );
 
     var write = gateway.ReplaceRows(SpreadsheetId, created, OneRow(created.Schema), default);
     var settled = await PumpToCompletion(write, clock, TimeSpan.FromSeconds(5));
 
-    Assert.That(settled.IsCompletedSuccessfully, Is.True,
-      "the retried write should succeed once the quota window rolls past");
+    Assert.That(
+      settled.IsCompletedSuccessfully,
+      Is.True,
+      "the retried write should succeed once the quota window rolls past"
+    );
     var read = await inner.ReadRows(SpreadsheetId, created, default);
     Assert.That(read.RowCount, Is.EqualTo(1));
   }
@@ -82,7 +89,8 @@ public sealed class RetryingSheetsGatewayTests
     // A quota that never recovers within the backoff horizon: 1 write/min, but the
     // backoff caps well under 60s so the window never rolls — every attempt 429s.
     var inner = new InMemorySheetsGateway(
-      new InMemorySheetsOptions { WritesPerMinute = 1, Clock = clock });
+      new InMemorySheetsOptions { WritesPerMinute = 1, Clock = clock }
+    );
     inner.RegisterSpreadsheet(SpreadsheetId);
     var created = await inner.AddTable(SpreadsheetId, TableName, Schema(), default);
 
@@ -95,20 +103,27 @@ public sealed class RetryingSheetsGatewayTests
         BaseDelay = TimeSpan.FromSeconds(1),
         MaxDelay = TimeSpan.FromSeconds(2),
       },
-      clock);
+      clock
+    );
 
     var write = gateway.ReplaceRows(SpreadsheetId, created, OneRow(created.Schema), default);
     var settled = await PumpToCompletion(write, clock, TimeSpan.FromMilliseconds(500));
 
     Assert.That(settled.IsFaulted, Is.True);
     var ex = settled.Exception!.InnerException;
-    Assert.That(ex, Is.InstanceOf<SheetsRetryExhaustedException>(),
-      "exhausted retries surface a clear, non-transient failure");
+    Assert.That(
+      ex,
+      Is.InstanceOf<SheetsRetryExhaustedException>(),
+      "exhausted retries surface a clear, non-transient failure"
+    );
     var exhausted = (SheetsRetryExhaustedException)ex!;
     Assert.That(exhausted.Attempts, Is.EqualTo(maxAttempts));
     Assert.That(exhausted.Message, Does.Contain("FTGS1607"));
-    Assert.That(exhausted.InnerException, Is.InstanceOf<SheetsRateLimitException>(),
-      "the last transient cause is chained");
+    Assert.That(
+      exhausted.InnerException,
+      Is.InstanceOf<SheetsRateLimitException>(),
+      "the last transient cause is chained"
+    );
   }
 
   [Test]
@@ -117,7 +132,8 @@ public sealed class RetryingSheetsGatewayTests
     var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
     // No spreadsheet registered → ResolveTable throws a permanent access failure.
     var inner = new InMemorySheetsGateway(
-      new InMemorySheetsOptions { WritesPerMinute = 1, Clock = clock });
+      new InMemorySheetsOptions { WritesPerMinute = 1, Clock = clock }
+    );
 
     var gateway = new RetryingSheetsGateway(inner, timeProvider: clock);
 
@@ -125,12 +141,16 @@ public sealed class RetryingSheetsGatewayTests
     // loop, so the task faults without any clock advance.
     var resolve = gateway.ResolveTable(SpreadsheetId, TableName, default);
 
-    Assert.That(resolve.IsFaulted, Is.True,
-      "a permanent failure faults immediately, never awaiting a backoff delay");
+    Assert.That(
+      resolve.IsFaulted,
+      Is.True,
+      "a permanent failure faults immediately, never awaiting a backoff delay"
+    );
     Assert.That(
       resolve.Exception!.InnerException,
       Is.InstanceOf<SheetsSpreadsheetAccessException>(),
-      "the permanent exception propagates unchanged, not wrapped as exhausted");
+      "the permanent exception propagates unchanged, not wrapped as exhausted"
+    );
   }
 
   [Test]
@@ -142,13 +162,15 @@ public sealed class RetryingSheetsGatewayTests
     // exponential base, so a backoff base larger than the window still resolves
     // once the hint's window passes.
     var inner = new InMemorySheetsGateway(
-      new InMemorySheetsOptions { WritesPerMinute = 1, Clock = clock });
+      new InMemorySheetsOptions { WritesPerMinute = 1, Clock = clock }
+    );
     inner.RegisterSpreadsheet(SpreadsheetId);
     var created = await inner.AddTable(SpreadsheetId, TableName, Schema(), default);
 
     // Confirm the hint is actually present on the raw transient failure.
     var raw = Assert.ThrowsAsync<SheetsRateLimitException>(
-      async () => await inner.ReplaceRows(SpreadsheetId, created, OneRow(created.Schema), default));
+      async () => await inner.ReplaceRows(SpreadsheetId, created, OneRow(created.Schema), default)
+    );
     Assert.That(raw!.RetryAfter, Is.Not.Null.And.GreaterThan(TimeSpan.Zero));
 
     var gateway = new RetryingSheetsGateway(
@@ -162,13 +184,17 @@ public sealed class RetryingSheetsGatewayTests
         BaseDelay = TimeSpan.FromSeconds(1),
         MaxDelay = TimeSpan.FromMinutes(10),
       },
-      clock);
+      clock
+    );
 
     var write = gateway.ReplaceRows(SpreadsheetId, created, OneRow(created.Schema), default);
     var settled = await PumpToCompletion(write, clock, TimeSpan.FromSeconds(5));
 
-    Assert.That(settled.IsCompletedSuccessfully, Is.True,
-      "honoring the RetryAfter hint lets the retry land just past the quota window");
+    Assert.That(
+      settled.IsCompletedSuccessfully,
+      Is.True,
+      "honoring the RetryAfter hint lets the retry land just past the quota window"
+    );
   }
 
   [Test]
@@ -192,15 +218,22 @@ public sealed class RetryingSheetsGatewayTests
         BaseDelay = TimeSpan.FromSeconds(1),
         MaxDelay = TimeSpan.FromSeconds(60),
       },
-      clock);
+      clock
+    );
 
     var write = gateway.ReplaceRows(SpreadsheetId, Resolved(), OneRow(Schema()), default);
     var settled = await PumpToCompletion(write, clock, TimeSpan.FromMilliseconds(250));
 
-    Assert.That(settled.IsCompletedSuccessfully, Is.True,
-      "the hint-less transient is ridden out by the decorator's own exponential backoff");
-    Assert.That(inner.Attempts, Is.EqualTo(4),
-      "three transient failures, then success on the fourth attempt");
+    Assert.That(
+      settled.IsCompletedSuccessfully,
+      Is.True,
+      "the hint-less transient is ridden out by the decorator's own exponential backoff"
+    );
+    Assert.That(
+      inner.Attempts,
+      Is.EqualTo(4),
+      "three transient failures, then success on the fourth attempt"
+    );
   }
 
   [Test]
@@ -212,7 +245,8 @@ public sealed class RetryingSheetsGatewayTests
     // later — proving the rolling per-minute window, not a one-shot, governs the
     // backoff's eventual success.
     var inner = new InMemorySheetsGateway(
-      new InMemorySheetsOptions { WritesPerMinute = 2, Clock = clock });
+      new InMemorySheetsOptions { WritesPerMinute = 2, Clock = clock }
+    );
     inner.RegisterSpreadsheet(SpreadsheetId);
     var created = await inner.AddTable(SpreadsheetId, TableName, Schema(), default); // #1 @ t=0
     await inner.ReplaceRows(SpreadsheetId, created, OneRow(created.Schema), default); // #2 @ t=0
@@ -225,13 +259,17 @@ public sealed class RetryingSheetsGatewayTests
         BaseDelay = TimeSpan.FromSeconds(20),
         MaxDelay = TimeSpan.FromSeconds(120),
       },
-      clock);
+      clock
+    );
 
     var write = gateway.ReplaceRows(SpreadsheetId, created, OneRow(created.Schema), default);
     var settled = await PumpToCompletion(write, clock, TimeSpan.FromSeconds(5));
 
-    Assert.That(settled.IsCompletedSuccessfully, Is.True,
-      "the retry lands only once the rolling window frees a write slot");
+    Assert.That(
+      settled.IsCompletedSuccessfully,
+      Is.True,
+      "the retry lands only once the rolling window frees a write slot"
+    );
   }
 
   [Test]
@@ -239,7 +277,8 @@ public sealed class RetryingSheetsGatewayTests
   {
     var inner = new InMemorySheetsGateway();
     Assert.Throws<ArgumentOutOfRangeException>(
-      () => new RetryingSheetsGateway(inner, new SheetsRetryOptions { MaxAttempts = 0 }));
+      () => new RetryingSheetsGateway(inner, new SheetsRetryOptions { MaxAttempts = 0 })
+    );
   }
 
   [Test]
@@ -284,7 +323,12 @@ public sealed class RetryingSheetsGatewayTests
 
     public int Attempts { get; private set; }
 
-    public Task ReplaceRows(string spreadsheetId, ResolvedTable table, TableData rows, CancellationToken ct)
+    public Task ReplaceRows(
+      string spreadsheetId,
+      ResolvedTable table,
+      TableData rows,
+      CancellationToken ct
+    )
     {
       Attempts++;
       if (Attempts <= _failuresBeforeSuccess)
@@ -295,14 +339,23 @@ public sealed class RetryingSheetsGatewayTests
       return Task.CompletedTask;
     }
 
-    public Task<ResolvedTable?> ResolveTable(string spreadsheetId, string tableName, CancellationToken ct) =>
-      Task.FromResult<ResolvedTable?>(Resolved());
+    public Task<ResolvedTable?> ResolveTable(
+      string spreadsheetId,
+      string tableName,
+      CancellationToken ct
+    ) => Task.FromResult<ResolvedTable?>(Resolved());
 
-    public Task<TableData> ReadRows(string spreadsheetId, ResolvedTable table, CancellationToken ct) =>
-      Task.FromResult(TableData.Empty(table.Schema));
+    public Task<TableData> ReadRows(
+      string spreadsheetId,
+      ResolvedTable table,
+      CancellationToken ct
+    ) => Task.FromResult(TableData.Empty(table.Schema));
 
     public Task<ResolvedTable> AddTable(
-      string spreadsheetId, string tableName, TableSchema schema, CancellationToken ct) =>
-      Task.FromResult(Resolved());
+      string spreadsheetId,
+      string tableName,
+      TableSchema schema,
+      CancellationToken ct
+    ) => Task.FromResult(Resolved());
   }
 }

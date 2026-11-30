@@ -52,8 +52,13 @@ public class JsonFormatSerializerEdgeCaseTests
   {
     if (SysIO.Directory.Exists(_root))
     {
-      try { SysIO.Directory.Delete(_root, recursive: true); }
-      catch { /* best effort */ }
+      try
+      {
+        SysIO.Directory.Delete(_root, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -65,8 +70,18 @@ public class JsonFormatSerializerEdgeCaseTests
 
     var input = new[]
     {
-      new JsonEdge_Nullable { Id = 1, Optional = "alpha", OptionalTimestamp = new DateTime(2025, 1, 1) },
-      new JsonEdge_Nullable { Id = 2, Optional = null, OptionalTimestamp = null },
+      new JsonEdge_Nullable
+      {
+        Id = 1,
+        Optional = "alpha",
+        OptionalTimestamp = new DateTime(2025, 1, 1),
+      },
+      new JsonEdge_Nullable
+      {
+        Id = 2,
+        Optional = null,
+        OptionalTimestamp = null,
+      },
     };
 
     var saveResult = await item.Save(input).Run();

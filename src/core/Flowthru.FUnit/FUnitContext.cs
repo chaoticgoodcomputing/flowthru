@@ -83,8 +83,8 @@ public class FUnitContext : IDisposable
   /// Resolve a required service from the test's DI container. Sugar
   /// for <c>ServiceProvider.GetRequiredService&lt;T&gt;()</c>.
   /// </summary>
-  protected T GetRequiredService<T>() where T : notnull =>
-    ServiceProvider.GetRequiredService<T>();
+  protected T GetRequiredService<T>()
+    where T : notnull => ServiceProvider.GetRequiredService<T>();
 
   /// <summary>Invoke a synchronous step transform with the given input.</summary>
   protected TOutput Invoke<TInput, TOutput>(Func<TInput, TOutput> step, TInput input) =>
@@ -129,8 +129,9 @@ public class FUnitContext : IDisposable
     return result switch
     {
       EffResult<IReadOnlyList<A>>.Success ok => ok.Value,
-      EffResult<IReadOnlyList<A>>.Failure failure =>
-        throw new InvalidOperationException(failure.Error.Message),
+      EffResult<IReadOnlyList<A>>.Failure failure => throw new InvalidOperationException(
+        failure.Error.Message
+      ),
       _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
     };
   }
@@ -196,8 +197,7 @@ public class FUnitContext : IDisposable
     IItem<IEnumerable<T>> target,
     BulkTransferOptions? options = null
   )
-    where T : notnull =>
-    BulkTransferNegotiation.Negotiate(source, target, options);
+    where T : notnull => BulkTransferNegotiation.Negotiate(source, target, options);
 
   /// <summary>
   /// Run pre-flight <see cref="INode.Validate"/> on any DAG node and
@@ -214,8 +214,10 @@ public class FUnitContext : IDisposable
     return result switch
     {
       EffResult<ValidationResult>.Success ok => ok.Value,
-      EffResult<ValidationResult>.Failure failure =>
-        ValidationResult.FromException(node.Label, new InvalidOperationException(failure.Error.Message)),
+      EffResult<ValidationResult>.Failure failure => ValidationResult.FromException(
+        node.Label,
+        new InvalidOperationException(failure.Error.Message)
+      ),
       _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
     };
   }
@@ -244,7 +246,8 @@ public class FUnitContext : IDisposable
 
     foreach (var type in types)
     {
-      if (type.GetCustomAttribute<FUnitStubContainerAttribute>() is null) continue;
+      if (type.GetCustomAttribute<FUnitStubContainerAttribute>() is null)
+        continue;
 
       var configureMethod = type.GetMethod(
         name: "Configure",
@@ -253,7 +256,8 @@ public class FUnitContext : IDisposable
         types: new[] { typeof(IServiceCollection) },
         modifiers: null
       );
-      if (configureMethod is null) continue;
+      if (configureMethod is null)
+        continue;
 
       configureMethod.Invoke(null, new object[] { _services });
     }
@@ -269,8 +273,10 @@ public class FUnitContext : IDisposable
   /// <summary>Standard dispose pattern.</summary>
   protected virtual void Dispose(bool disposing)
   {
-    if (_disposed) return;
-    if (disposing && _serviceProvider is IDisposable disposable) disposable.Dispose();
+    if (_disposed)
+      return;
+    if (disposing && _serviceProvider is IDisposable disposable)
+      disposable.Dispose();
     _disposed = true;
   }
 }

@@ -24,9 +24,13 @@ public static class StreamingIngestFlow
     Catalog catalog,
     IDbContextFactory<TransactionsDbContext> contextFactory
   ) =>
-    FlowBuilder.CreateFlow("StreamingIngest", flow =>
-      flow.AddBulkLoad(
-        source: catalog.CleanTransactionStream,
-        sink: Catalog.NewTransactionSink(contextFactory),
-        label: "StreamTransactionsToSqlite"));
+    FlowBuilder.CreateFlow(
+      "StreamingIngest",
+      flow =>
+        flow.AddBulkLoad(
+          source: catalog.CleanTransactionStream,
+          sink: Catalog.NewTransactionSink(contextFactory),
+          label: "StreamTransactionsToSqlite"
+        )
+    );
 }

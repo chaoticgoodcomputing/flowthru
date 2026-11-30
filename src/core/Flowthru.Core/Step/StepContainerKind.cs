@@ -37,8 +37,7 @@ public enum StepContainerKind
   /// <summary>
   /// A bare <c>T</c> — single value, neither enumerable nor queryable.
   /// Required for any extension consuming
-  /// <c>Flowthru.Data.Catalog.Configuration.ConfigurationItem&lt;T&gt;</c>
-  /// (scalar options records) or other singleton-shaped items.
+  /// configuration-bound items (scalar options records) or other singleton-shaped items.
   /// </summary>
   Singleton = 1 << 0,
 

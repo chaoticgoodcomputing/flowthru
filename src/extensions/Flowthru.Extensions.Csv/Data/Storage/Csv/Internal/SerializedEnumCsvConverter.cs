@@ -24,13 +24,16 @@ internal sealed class SerializedEnumCsvConverter<TEnum> : DefaultTypeConverter
 
   public SerializedEnumCsvConverter(EnumBindingInfo binding)
   {
-    if (binding is null) throw new ArgumentNullException(nameof(binding));
+    if (binding is null)
+      throw new ArgumentNullException(nameof(binding));
     _forward = binding.Forward;
     _reverse = binding.Reverse;
   }
 
   public override object? ConvertFromString(
-    string? text, IReaderRow row, MemberMapData memberMapData
+    string? text,
+    IReaderRow row,
+    MemberMapData memberMapData
   )
   {
     // CsvHelper auto-applies NullValues for built-in nullable converters
@@ -56,14 +59,19 @@ internal sealed class SerializedEnumCsvConverter<TEnum> : DefaultTypeConverter
     }
 
     throw new TypeConverterException(
-      this, memberMapData, text, row.Context,
+      this,
+      memberMapData,
+      text,
+      row.Context,
       $"'{text}' is not a valid serialized value for enum '{typeof(TEnum).Name}'. "
         + $"Valid values: {string.Join(", ", _reverse.Keys.Select(k => $"'{k}'"))}."
     );
   }
 
   public override string? ConvertToString(
-    object? value, IWriterRow row, MemberMapData memberMapData
+    object? value,
+    IWriterRow row,
+    MemberMapData memberMapData
   )
   {
     if (value is null)
@@ -77,7 +85,10 @@ internal sealed class SerializedEnumCsvConverter<TEnum> : DefaultTypeConverter
     }
 
     throw new TypeConverterException(
-      this, memberMapData, value, row.Context,
+      this,
+      memberMapData,
+      value,
+      row.Context,
       $"Enum value '{value}' of type '{typeof(TEnum).Name}' is not defined or lacks "
         + "a [SerializedEnum] attribute."
     );

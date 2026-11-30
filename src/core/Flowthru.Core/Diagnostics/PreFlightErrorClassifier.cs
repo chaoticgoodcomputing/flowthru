@@ -25,7 +25,8 @@ public static class PreFlightErrorClassifier
   /// </summary>
   public static PreFlightErrorReport Classify(PreFlightError error)
   {
-    if (error is null) throw new ArgumentNullException(nameof(error));
+    if (error is null)
+      throw new ArgumentNullException(nameof(error));
     return error switch
     {
       PreFlightError.DuplicateProducer d => new PreFlightErrorReport(

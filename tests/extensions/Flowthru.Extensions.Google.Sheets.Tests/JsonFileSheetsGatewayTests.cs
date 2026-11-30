@@ -28,11 +28,11 @@ public sealed class JsonFileSheetsGatewayTests
   [TearDown]
   public void TearDown()
   {
-    if (File.Exists(_path)) File.Delete(_path);
+    if (File.Exists(_path))
+      File.Delete(_path);
   }
 
-  private static TableSchema Schema() =>
-    new(new[] { new TableColumn("Name", ColumnType.Text) });
+  private static TableSchema Schema() => new(new[] { new TableColumn("Name", ColumnType.Text) });
 
   private static TableData OneRow(TableSchema schema) =>
     new(schema, new[] { new[] { FieldValue.Text("x") } });
@@ -46,7 +46,8 @@ public sealed class JsonFileSheetsGatewayTests
     // file is created just by reading.
     Assert.That(File.Exists(_path), Is.False);
     Assert.ThrowsAsync<SheetsSpreadsheetAccessException>(
-      async () => await gateway.ResolveTable(SpreadsheetId, TableName, default));
+      async () => await gateway.ResolveTable(SpreadsheetId, TableName, default)
+    );
   }
 
   [Test]
@@ -89,10 +90,12 @@ public sealed class JsonFileSheetsGatewayTests
   public async Task Seed_FlushesToFile_AndIsReadableByFreshGateway()
   {
     var gateway = new JsonFileSheetsGateway(_path);
-    gateway.Seed(SpreadsheetId, TableName, Schema(), new[]
-    {
-      (IReadOnlyList<FieldValue>)new[] { FieldValue.Text("seeded") },
-    });
+    gateway.Seed(
+      SpreadsheetId,
+      TableName,
+      Schema(),
+      new[] { (IReadOnlyList<FieldValue>)new[] { FieldValue.Text("seeded") } }
+    );
 
     var reloaded = new JsonFileSheetsGateway(_path);
     var resolved = await reloaded.ResolveTable(SpreadsheetId, TableName, default);
@@ -104,10 +107,12 @@ public sealed class JsonFileSheetsGatewayTests
   public async Task Reads_ServeFromSnapshot_NotRereadingFilePerOp()
   {
     var gateway = new JsonFileSheetsGateway(_path);
-    gateway.Seed(SpreadsheetId, TableName, Schema(), new[]
-    {
-      (IReadOnlyList<FieldValue>)new[] { FieldValue.Text("original") },
-    });
+    gateway.Seed(
+      SpreadsheetId,
+      TableName,
+      Schema(),
+      new[] { (IReadOnlyList<FieldValue>)new[] { FieldValue.Text("original") } }
+    );
 
     // Corrupt the file out from under the gateway. Because reads serve from the
     // in-memory snapshot loaded on construct (not a per-op re-read), the gateway
@@ -126,11 +131,17 @@ public sealed class JsonFileSheetsGatewayTests
     gateway.RegisterSpreadsheet(SpreadsheetId);
     var created = await gateway.AddTable(SpreadsheetId, TableName, Schema(), default);
     await gateway.ReplaceRows(
-      SpreadsheetId, created,
-      new TableData(created.Schema, new[] { new[] { FieldValue.Text("a") } }), default);
+      SpreadsheetId,
+      created,
+      new TableData(created.Schema, new[] { new[] { FieldValue.Text("a") } }),
+      default
+    );
     await gateway.ReplaceRows(
-      SpreadsheetId, created,
-      new TableData(created.Schema, new[] { new[] { FieldValue.Text("b") } }), default);
+      SpreadsheetId,
+      created,
+      new TableData(created.Schema, new[] { new[] { FieldValue.Text("b") } }),
+      default
+    );
 
     var reloaded = new JsonFileSheetsGateway(_path);
     var resolved = await reloaded.ResolveTable(SpreadsheetId, TableName, default);

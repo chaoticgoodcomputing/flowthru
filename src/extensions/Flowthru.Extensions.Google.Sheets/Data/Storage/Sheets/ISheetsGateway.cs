@@ -68,5 +68,10 @@ public interface ISheetsGateway
   /// <see cref="ResolveTable"/> returns <see langword="null"/>. Returns the
   /// created table resolved to its schema and range.
   /// </summary>
-  Task<ResolvedTable> AddTable(string spreadsheetId, string tableName, TableSchema schema, CancellationToken ct);
+  Task<ResolvedTable> AddTable(
+    string spreadsheetId,
+    string tableName,
+    TableSchema schema,
+    CancellationToken ct
+  );
 }

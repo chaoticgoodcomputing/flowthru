@@ -26,13 +26,13 @@ public static class PreprocessReviewsStep
   /// Records with non-numeric rating scores are filtered out.
   /// </returns>
   public static Func<IEnumerable<ReviewSchema>, IEnumerable<PreprocessedReviewSchema>> Create(
-    ILogger logger)
+    ILogger logger
+  )
   {
     return (input) =>
     {
       var rows = input.ToList();
-      var processed = rows
-        .Select(raw => Parse(raw))
+      var processed = rows.Select(raw => Parse(raw))
         .Where(item => item != null)
         .Cast<PreprocessedReviewSchema>()
         .ToList();
@@ -42,7 +42,8 @@ public static class PreprocessReviewsStep
       {
         logger.LogWarning(
           "Dropped {Dropped}/{Total} review rows with non-numeric rating scores",
-          dropped, rows.Count
+          dropped,
+          rows.Count
         );
       }
       else
@@ -68,11 +69,7 @@ public static class PreprocessReviewsStep
       return null;
     }
 
-    return new PreprocessedReviewSchema
-    {
-      ShuttleId = raw.ShuttleId,
-      ReviewScoresRating = score,
-    };
+    return new PreprocessedReviewSchema { ShuttleId = raw.ShuttleId, ReviewScoresRating = score };
   }
 
 #if FUNIT_ENABLED
@@ -86,8 +83,7 @@ public static class PreprocessReviewsStep
     public void NumericScore_Parses()
     {
       // Arrange
-      var reviews = Samples.Of(
-        new ReviewSchema { ShuttleId = "S1", ReviewScoresRating = "91.0" });
+      var reviews = Samples.Of(new ReviewSchema { ShuttleId = "S1", ReviewScoresRating = "91.0" });
 
       // Apply
       var result = Invoke(Create(NullLogger.Instance), reviews).ToList();
@@ -105,7 +101,8 @@ public static class PreprocessReviewsStep
     {
       // Arrange
       var reviews = Samples.Of(
-        new ReviewSchema { ShuttleId = "S1", ReviewScoresRating = "not-a-number" });
+        new ReviewSchema { ShuttleId = "S1", ReviewScoresRating = "not-a-number" }
+      );
 
       // Apply
       var result = Invoke(Create(NullLogger.Instance), reviews).ToList();

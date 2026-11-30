@@ -35,12 +35,15 @@ public class WindowContextTests
   {
     // Confirms the marker-type design: callers cannot accidentally
     // instantiate a WindowContext and rely on its methods at runtime.
-    var publicCtors = typeof(WindowContext<Person>).GetConstructors(BindingFlags.Public | BindingFlags.Instance);
+    var publicCtors = typeof(WindowContext<Person>).GetConstructors(
+      BindingFlags.Public | BindingFlags.Instance
+    );
     Assert.That(publicCtors, Is.Empty);
   }
 
-  private static readonly FrameWindowSpec<Person> AnySpec =
-    FrameWindowSpec<Person>.PartitionBy(p => p.Department);
+  private static readonly FrameWindowSpec<Person> AnySpec = FrameWindowSpec<Person>.PartitionBy(p =>
+    p.Department
+  );
 
   [Test]
   public void RowNumber_Throws()

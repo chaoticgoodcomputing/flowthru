@@ -47,6 +47,5 @@ public class MermaidItemShapeTests
     public FlowIO<FlowUnit> Save(int data) => FlowIO.Pure(FlowUnit.Default);
 
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
-
   }
 }

@@ -36,7 +36,8 @@ internal sealed class CapturingLoggerProvider : ILoggerProvider
       _sink = sink;
     }
 
-    public IDisposable BeginScope<TState>(TState state) where TState : notnull => NullScope.Instance;
+    public IDisposable BeginScope<TState>(TState state)
+      where TState : notnull => NullScope.Instance;
 
     public bool IsEnabled(LogLevel logLevel) => true;
 
@@ -54,6 +55,7 @@ internal sealed class CapturingLoggerProvider : ILoggerProvider
     private sealed class NullScope : IDisposable
     {
       public static readonly NullScope Instance = new();
+
       public void Dispose() { }
     }
   }

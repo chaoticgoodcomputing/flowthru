@@ -56,10 +56,7 @@ public sealed class StepExtensionCapabilitiesAttribute : Attribute
   /// </summary>
   /// <param name="inputs">Container kinds accepted as inputs.</param>
   /// <param name="outputs">Container kinds emitted as outputs.</param>
-  public StepExtensionCapabilitiesAttribute(
-    StepContainerKind inputs,
-    StepContainerKind outputs
-  )
+  public StepExtensionCapabilitiesAttribute(StepContainerKind inputs, StepContainerKind outputs)
   {
     Inputs = inputs;
     Outputs = outputs;

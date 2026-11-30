@@ -20,8 +20,4 @@ namespace Flowthru.Tests.Kits.Prelude;
 /// Human-readable diagnostic surfaced as the <c>Assume.That</c> reason
 /// when the dependency is missing. Should include install instructions.
 /// </param>
-public sealed record TestCapability(
-  string Name,
-  Func<bool> IsAvailable,
-  string MissingMessage
-);
+public sealed record TestCapability(string Name, Func<bool> IsAvailable, string MissingMessage);

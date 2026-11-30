@@ -87,14 +87,19 @@ public abstract record StepUncacheableReason
   /// structured information accessible without a switch at every call
   /// site.
   /// </summary>
-  public string Describe() => this switch
-  {
-    NoCodeVersion => "no CodeVersion (mark @step(cacheable=True) or add [FlowthruStep] to the factory class)",
-    HasServiceDependencies sd => $"declares {sd.Count} service dependency(ies) — service state can't be fingerprinted",
-    CascadeFromStep cs => $"cascaded from uncacheable parent step '{cs.ParentStepLabel}'",
-    UnfingerprintableInput ui => $"input '{ui.ItemLabel}' is unfingerprintable (likely a .Memory() adapter)",
-    DeclaredByStep db => db.Reason,
-    _ => throw new InvalidOperationException(
-      $"Unreachable: StepUncacheableReason is a closed sum, got {GetType().Name}."),
-  };
+  public string Describe() =>
+    this switch
+    {
+      NoCodeVersion =>
+        "no CodeVersion (mark @step(cacheable=True) or add [FlowthruStep] to the factory class)",
+      HasServiceDependencies sd =>
+        $"declares {sd.Count} service dependency(ies) — service state can't be fingerprinted",
+      CascadeFromStep cs => $"cascaded from uncacheable parent step '{cs.ParentStepLabel}'",
+      UnfingerprintableInput ui =>
+        $"input '{ui.ItemLabel}' is unfingerprintable (likely a .Memory() adapter)",
+      DeclaredByStep db => db.Reason,
+      _ => throw new InvalidOperationException(
+        $"Unreachable: StepUncacheableReason is a closed sum, got {GetType().Name}."
+      ),
+    };
 }

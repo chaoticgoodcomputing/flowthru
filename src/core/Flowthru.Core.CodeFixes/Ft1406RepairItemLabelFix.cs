@@ -10,6 +10,8 @@ using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.FindSymbols;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace Flowthru.Core.CodeFixes;
 
@@ -22,9 +24,12 @@ namespace Flowthru.Core.CodeFixes;
 /// A label built from constants (<c>Prefix + "Companies"</c>,
 /// <c>$"{Prefix}:Companies"</c>) has its separators repaired where they are
 /// written: in the string pieces of the label and of the constants it reads,
-/// so the constant stays shared. When that doesn't make the label valid (a
-/// separator split across pieces, surrounding whitespace), the label is
-/// replaced with the repaired literal. One with nothing valid left gets no fix.
+/// so the constant stays shared. A constant is only rewritten when every use
+/// of it is an item label (directly, or through another such constant): one
+/// shared with anything else may be a real configuration path, so the label
+/// is replaced with the repaired literal instead. So is a label the piecewise
+/// repair doesn't make valid (a separator split across pieces, surrounding
+/// whitespace). One with nothing valid left gets no fix.
 /// </remarks>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(Ft1406RepairItemLabelFix)), Shared]
 public sealed class Ft1406RepairItemLabelFix : CodeFixProvider
@@ -108,8 +113,12 @@ public sealed class Ft1406RepairItemLabelFix : CodeFixProvider
   {
     var solution = document.Project.Solution;
     var pieces = new Dictionary<SyntaxTree, List<SyntaxNode>>();
-    Collect(label, model, pieces, new HashSet<ISymbol>(SymbolEqualityComparer.Default), ct);
-    if (pieces.Count == 0)
+    var constants = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+    Collect(label, model, pieces, constants, ct);
+    if (
+      pieces.Count == 0
+      || !await OnlyLabelsUseAsync(solution, constants, ct).ConfigureAwait(false)
+    )
       return Inline(document, root, label, repaired);
 
     var marker = new SyntaxAnnotation();
@@ -198,6 +207,79 @@ public sealed class Ft1406RepairItemLabelFix : CodeFixProvider
           break;
       }
     }
+  }
+
+  /// <summary>
+  /// Whether every reference to each of <paramref name="constants"/> folds
+  /// into an item label, either directly or through the initializer of
+  /// another constant in the set.
+  /// </summary>
+  private static async Task<bool> OnlyLabelsUseAsync(
+    Solution solution,
+    HashSet<ISymbol> constants,
+    CancellationToken ct
+  )
+  {
+    foreach (var constant in constants)
+    {
+      var references = await SymbolFinder
+        .FindReferencesAsync(constant, solution, ct)
+        .ConfigureAwait(false);
+      foreach (var location in references.SelectMany(r => r.Locations))
+      {
+        if (location.Document is not { } referencing)
+          return false;
+        var treeRoot = await referencing.GetSyntaxRootAsync(ct).ConfigureAwait(false);
+        var model = await referencing.GetSemanticModelAsync(ct).ConfigureAwait(false);
+        if (
+          treeRoot is null
+          || model is null
+          || !FoldsIntoLabel(treeRoot.FindNode(location.Location.SourceSpan), model, constants, ct)
+        )
+          return false;
+      }
+    }
+    return true;
+  }
+
+  /// <summary>
+  /// Whether the constant read at <paramref name="reference"/> only feeds an
+  /// item label argument or the initializer of one of <paramref name="constants"/>,
+  /// through nothing but concatenation, interpolation and parentheses.
+  /// </summary>
+  private static bool FoldsIntoLabel(
+    SyntaxNode reference,
+    SemanticModel model,
+    HashSet<ISymbol> constants,
+    CancellationToken ct
+  )
+  {
+    for (var node = reference.Parent; node is not null; node = node.Parent)
+    {
+      switch (node)
+      {
+        case BinaryExpressionSyntax
+        or ParenthesizedExpressionSyntax
+        or InterpolationSyntax
+        or InterpolatedStringExpressionSyntax
+        or EqualsValueClauseSyntax:
+          continue;
+        case ArgumentSyntax argument:
+          return model.GetOperation(argument, ct)
+              is IArgumentOperation
+              {
+                Parameter.Name: "label",
+                Parent: IInvocationOperation invocation
+              }
+            && ItemLabelConfigurationKeyAnalyzer.IsItemDeclaration(invocation.TargetMethod);
+        case VariableDeclaratorSyntax declarator:
+          return model.GetDeclaredSymbol(declarator, ct) is { } declared
+            && constants.Contains(declared);
+        default:
+          return false;
+      }
+    }
+    return false;
   }
 
   private static void Add(Dictionary<SyntaxTree, List<SyntaxNode>> pieces, SyntaxNode node)

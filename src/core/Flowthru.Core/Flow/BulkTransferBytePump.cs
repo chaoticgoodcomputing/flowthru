@@ -45,31 +45,37 @@ internal static class BulkTransferBytePump
     ISupportsBulkImport import,
     string source
   ) =>
-    FlowIO.LiftAsync(async ct =>
-      {
-        Stream? exportStream = null;
-        BulkImportChannel? importChannel = null;
-        try
+    FlowIO
+      .LiftAsync(
+        async ct =>
         {
-          exportStream = Unwrap(await export.OpenBulkExport().Run(ct).ConfigureAwait(false));
-          importChannel = Unwrap(await import.OpenBulkImport().Run(ct).ConfigureAwait(false));
+          Stream? exportStream = null;
+          BulkImportChannel? importChannel = null;
+          try
+          {
+            exportStream = Unwrap(await export.OpenBulkExport().Run(ct).ConfigureAwait(false));
+            importChannel = Unwrap(await import.OpenBulkImport().Run(ct).ConfigureAwait(false));
 
-          await PumpAsync(exportStream, importChannel, ct).ConfigureAwait(false);
+            await PumpAsync(exportStream, importChannel, ct).ConfigureAwait(false);
 
-          await importChannel.FlushAsync(ct).ConfigureAwait(false);
-          await importChannel.CompleteAsync(ct).ConfigureAwait(false);
-          return FlowUnit.Default;
-        }
-        finally
-        {
-          // Import first: when the pump did not reach CompleteAsync, this
-          // disposal is the abort signal (rollback) and must fire before
-          // the export side is torn down. Disposal failures never mask
-          // the pump's own outcome.
-          if (importChannel is not null) await DisposeQuietly(importChannel).ConfigureAwait(false);
-          if (exportStream is not null) await DisposeQuietly(exportStream).ConfigureAwait(false);
-        }
-      }, source)
+            await importChannel.FlushAsync(ct).ConfigureAwait(false);
+            await importChannel.CompleteAsync(ct).ConfigureAwait(false);
+            return FlowUnit.Default;
+          }
+          finally
+          {
+            // Import first: when the pump did not reach CompleteAsync, this
+            // disposal is the abort signal (rollback) and must fire before
+            // the export side is torn down. Disposal failures never mask
+            // the pump's own outcome.
+            if (importChannel is not null)
+              await DisposeQuietly(importChannel).ConfigureAwait(false);
+            if (exportStream is not null)
+              await DisposeQuietly(exportStream).ConfigureAwait(false);
+          }
+        },
+        source
+      )
       .MapError(err => FlowSource.UnwrapFailure(err, FlowSource.Id));
 
   /// <summary>
@@ -86,9 +92,13 @@ internal static class BulkTransferBytePump
     try
     {
       int read;
-      while ((read = await exportStream
-        .ReadAsync(buffer.AsMemory(0, BufferBytes), ct)
-        .ConfigureAwait(false)) > 0)
+      while (
+        (
+          read = await exportStream
+            .ReadAsync(buffer.AsMemory(0, BufferBytes), ct)
+            .ConfigureAwait(false)
+        ) > 0
+      )
       {
         await importChannel.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
       }

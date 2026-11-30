@@ -118,6 +118,7 @@ public class ArrowSchemaMapperTests
   public partial record UnsupportedMapperSchema
   {
     public required int Id { get; init; }
+
     // DateOnly is recognized by FlowthruSchema as a flat scalar but is
     // not in the Arrow marshaller's supported leaf set.
     public required DateOnly Day { get; init; }
@@ -247,8 +248,11 @@ public class ArrowSchemaMapperTests
   {
     var schema = ArrowSchemaMapper.BuildArrowSchema<SpecialTypesSchema>();
     var dataType = schema.GetFieldByName("Id").DataType;
-    Assert.That(dataType, Is.InstanceOf<GuidType>(),
-      "Guid columns must surface as the canonical arrow.uuid extension type, not StringType.");
+    Assert.That(
+      dataType,
+      Is.InstanceOf<GuidType>(),
+      "Guid columns must surface as the canonical arrow.uuid extension type, not StringType."
+    );
     Assert.That(((GuidType)dataType).Name, Is.EqualTo("arrow.uuid"));
   }
 
@@ -422,10 +426,16 @@ public class ArrowSchemaMapperTests
       () => ArrowSchemaMapper.BuildArrowSchema<UnsupportedMapperSchema>()
     );
 
-    Assert.That(ex!.Message, Does.Contain("Day"),
-      "Diagnostic must name the offending property so developers know where to look.");
-    Assert.That(ex.Message, Does.Contain("DateOnly"),
-      "Diagnostic must name the offending type so the fix is obvious.");
+    Assert.That(
+      ex!.Message,
+      Does.Contain("Day"),
+      "Diagnostic must name the offending property so developers know where to look."
+    );
+    Assert.That(
+      ex.Message,
+      Does.Contain("DateOnly"),
+      "Diagnostic must name the offending type so the fix is obvious."
+    );
   }
 
   [Test]
@@ -543,18 +553,24 @@ public class ArrowSchemaMapperTests
   public void BuildDtypeSpecDictionary_Maps_List_Columns_To_Object()
   {
     var spec = ArrowSchemaMapper.BuildDtypeSpecDictionary<MixedDtypeSchema>();
-    Assert.That(spec["Items"], Is.EqualTo("object"),
+    Assert.That(
+      spec["Items"],
+      Is.EqualTo("object"),
       "Pandas materializes list columns as object-dtype Series of Python lists; the canonical element "
-      + "type is already on the Arrow schema field, so dtype coercion would only fight pyarrow.");
+        + "type is already on the Arrow schema field, so dtype coercion would only fight pyarrow."
+    );
   }
 
   [Test]
   public void BuildDtypeSpecDictionary_Uses_SerializedLabel_As_Dictionary_Key()
   {
     var spec = ArrowSchemaMapper.BuildDtypeSpecDictionary<RenamedColumnSchema>();
-    Assert.That(spec.ContainsKey("renamed"), Is.True,
+    Assert.That(
+      spec.ContainsKey("renamed"),
+      Is.True,
       "[SerializedLabel] must propagate into the dtype dictionary because the Python worker keys "
-      + "its DataFrame columns by the external (serialized) name, not the C# property name.");
+        + "its DataFrame columns by the external (serialized) name, not the C# property name."
+    );
     Assert.That(spec.ContainsKey("X"), Is.False);
     Assert.That(spec["renamed"], Is.EqualTo("int32"));
   }

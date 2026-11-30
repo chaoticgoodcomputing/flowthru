@@ -31,7 +31,13 @@ public class S3ByteLocationTests
   {
     if (Directory.Exists(_root))
     {
-      try { Directory.Delete(_root, recursive: true); } catch { /* best effort */ }
+      try
+      {
+        Directory.Delete(_root, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -46,11 +52,17 @@ public class S3ByteLocationTests
     var located = await medium.LocateBytes().Run();
 
     var location = ((EffResult<ByteLocation>.Success)located).Value;
-    Assert.That(location, Is.InstanceOf<ByteLocation.LocalFile>(),
-      "The stub's honest answer is the backing file itself.");
+    Assert.That(
+      location,
+      Is.InstanceOf<ByteLocation.LocalFile>(),
+      "The stub's honest answer is the backing file itself."
+    );
     var path = ((ByteLocation.LocalFile)location).Path;
-    Assert.That(await File.ReadAllBytesAsync(path), Is.EqualTo(payload),
-      "The located path must hold the object's actual bytes — a native reader opens it directly.");
+    Assert.That(
+      await File.ReadAllBytesAsync(path),
+      Is.EqualTo(payload),
+      "The located path must hold the object's actual bytes — a native reader opens it directly."
+    );
   }
 
   [Test]
@@ -60,8 +72,11 @@ public class S3ByteLocationTests
       new ByteLocation.RemoteUri(
         new Uri($"s3://{Bucket}/orders/2026.json"),
         new RemoteAccess.S3Compatible(
-          "eu-west-1", null, false,
-          new S3Credentials(new SecretText("AKIATEST"), new SecretText("shh-secret"), null))
+          "eu-west-1",
+          null,
+          false,
+          new S3Credentials(new SecretText("AKIATEST"), new SecretText("shh-secret"), null)
+        )
       )
     );
     var adapter = new ComposedStorageAdapter<IEnumerable<S3Order>, S3Order>(
@@ -77,14 +92,26 @@ public class S3ByteLocationTests
     Assert.Multiple(() =>
     {
       Assert.That(location.Uri, Is.EqualTo(new Uri($"s3://{Bucket}/orders/2026.json")));
-      Assert.That(location.Access, Is.InstanceOf<RemoteAccess.S3Compatible>(),
-        "The access handoff must be exactly what the gateway minted.");
-      Assert.That(((RemoteAccess.S3Compatible)location.Access).Region, Is.EqualTo("eu-west-1"),
-        "The access handoff must be exactly what the gateway minted.");
-      Assert.That(gateway.LocateCalls, Is.EqualTo(new[] { (Bucket, "orders/2026.json") }),
-        "The medium must delegate to the gateway seam — the credential owner — not ambient state.");
-      Assert.That(gateway.GetObjectCalls, Is.Zero,
-        "Locating bytes must not transfer the object body.");
+      Assert.That(
+        location.Access,
+        Is.InstanceOf<RemoteAccess.S3Compatible>(),
+        "The access handoff must be exactly what the gateway minted."
+      );
+      Assert.That(
+        ((RemoteAccess.S3Compatible)location.Access).Region,
+        Is.EqualTo("eu-west-1"),
+        "The access handoff must be exactly what the gateway minted."
+      );
+      Assert.That(
+        gateway.LocateCalls,
+        Is.EqualTo(new[] { (Bucket, "orders/2026.json") }),
+        "The medium must delegate to the gateway seam — the credential owner — not ambient state."
+      );
+      Assert.That(
+        gateway.GetObjectCalls,
+        Is.Zero,
+        "Locating bytes must not transfer the object body."
+      );
     });
   }
 
@@ -128,8 +155,7 @@ public class S3ByteLocationTests
     public Task<bool> ObjectExists(string bucket, string key, CancellationToken ct) =>
       Task.FromResult(true);
 
-    public Task DeleteObject(string bucket, string key, CancellationToken ct) =>
-      Task.CompletedTask;
+    public Task DeleteObject(string bucket, string key, CancellationToken ct) => Task.CompletedTask;
 
     public Task<string?> GetETag(string bucket, string key, CancellationToken ct) =>
       Task.FromResult<string?>(null);

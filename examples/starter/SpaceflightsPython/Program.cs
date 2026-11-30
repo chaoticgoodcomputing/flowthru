@@ -5,13 +5,13 @@ using Flowthru.Diagnostics.Json;
 using Flowthru.Diagnostics.Mermaid;
 using Flowthru.Hosting;
 using Flowthru.Step.Python;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using SpaceflightsPython.Data;
 using SpaceflightsPython.Flows.DataProcessing;
 using SpaceflightsPython.Flows.DataScience;
 using SpaceflightsPython.Flows.Reporting;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace SpaceflightsPython;
 
@@ -77,7 +77,9 @@ public class Program
       // split_data Python step opts into caching via @step(cacheable=True)
       // and the framework auto-derives its CodeVersion from the .py
       // source + uv.lock + interpreter version.
-      flowthru.UseCacheStorage(b => b.Json().AtPath(Path.Combine(basePath, ".flowthru", "cache.json")));
+      flowthru.UseCacheStorage(b =>
+        b.Json().AtPath(Path.Combine(basePath, ".flowthru", "cache.json"))
+      );
 
       flowthru.ConfigureMetadata(meta =>
       {
@@ -101,11 +103,15 @@ public class Program
 
       flowthru
         .RegisterFlow<Catalog, IPythonExecutor>("DataScience", DataScienceFlow.Create)
-        .WithDescription("Trains linear regression model for price prediction using Python/scikit-learn");
+        .WithDescription(
+          "Trains linear regression model for price prediction using Python/scikit-learn"
+        );
 
       flowthru
         .RegisterFlow<Catalog, IPythonExecutor>("Reporting", ReportingFlow.Create)
-        .WithDescription("Generates visualization outputs including passenger capacity plots and confusion matrix");
+        .WithDescription(
+          "Generates visualization outputs including passenger capacity plots and confusion matrix"
+        );
     });
   }
 }

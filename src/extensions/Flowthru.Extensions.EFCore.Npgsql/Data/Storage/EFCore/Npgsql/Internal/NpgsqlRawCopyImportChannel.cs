@@ -87,11 +87,17 @@ internal sealed class NpgsqlRawCopyImportChannel : BulkImportChannel
 
   public override void Write(ReadOnlySpan<byte> buffer) => _copy.Write(buffer);
 
-  public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
-    _copy.WriteAsync(buffer, offset, count, cancellationToken);
+  public override Task WriteAsync(
+    byte[] buffer,
+    int offset,
+    int count,
+    CancellationToken cancellationToken
+  ) => _copy.WriteAsync(buffer, offset, count, cancellationToken);
 
-  public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
-    _copy.WriteAsync(buffer, cancellationToken);
+  public override ValueTask WriteAsync(
+    ReadOnlyMemory<byte> buffer,
+    CancellationToken cancellationToken = default
+  ) => _copy.WriteAsync(buffer, cancellationToken);
 
   public override void Flush() => _copy.Flush();
 
@@ -109,7 +115,8 @@ internal sealed class NpgsqlRawCopyImportChannel : BulkImportChannel
 
   public override async ValueTask DisposeAsync()
   {
-    if (_disposed) return;
+    if (_disposed)
+      return;
     _disposed = true;
 
     try
@@ -121,8 +128,13 @@ internal sealed class NpgsqlRawCopyImportChannel : BulkImportChannel
     }
     finally
     {
-      try { await _transaction.DisposeAsync().ConfigureAwait(false); }
-      catch { /* connection teardown below still aborts server-side */ }
+      try
+      {
+        await _transaction.DisposeAsync().ConfigureAwait(false);
+      }
+      catch
+      { /* connection teardown below still aborts server-side */
+      }
       await _context.DisposeAsync().ConfigureAwait(false);
     }
 
@@ -152,13 +164,28 @@ internal sealed class NpgsqlRawCopyImportChannel : BulkImportChannel
     if (!_copyFinished)
     {
       _copyFinished = true;
-      try { await _copy.CancelAsync().ConfigureAwait(false); }
-      catch { /* the operation may already be broken; rollback below still applies */ }
-      try { await _copy.DisposeAsync().ConfigureAwait(false); }
-      catch { /* post-cancel disposal noise */ }
+      try
+      {
+        await _copy.CancelAsync().ConfigureAwait(false);
+      }
+      catch
+      { /* the operation may already be broken; rollback below still applies */
+      }
+      try
+      {
+        await _copy.DisposeAsync().ConfigureAwait(false);
+      }
+      catch
+      { /* post-cancel disposal noise */
+      }
     }
 
-    try { await _transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false); }
-    catch { /* the provider may have already aborted the transaction */ }
+    try
+    {
+      await _transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+    }
+    catch
+    { /* the provider may have already aborted the transaction */
+    }
   }
 }

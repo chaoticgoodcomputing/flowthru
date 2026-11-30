@@ -1,7 +1,7 @@
 using System.Text;
-using Flowthru.Extensions.Csv.Tests.Fixtures;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Csv;
+using Flowthru.Extensions.Csv.Tests.Fixtures;
 
 namespace Flowthru.Extensions.Csv.Tests;
 
@@ -49,10 +49,8 @@ public class CsvNullHandlingTests
     Assert.That(rows, Has.Count.EqualTo(2));
     Assert.That(rows[0].NullableName, Is.EqualTo("Alice"));
     Assert.That(rows[0].NullableValue, Is.EqualTo(42));
-    Assert.That(rows[1].NullableName, Is.Null,
-      "Empty cell should deserialize to null for string?");
-    Assert.That(rows[1].NullableValue, Is.Null,
-      "Empty cell should deserialize to null for int?");
+    Assert.That(rows[1].NullableName, Is.Null, "Empty cell should deserialize to null for string?");
+    Assert.That(rows[1].NullableValue, Is.Null, "Empty cell should deserialize to null for int?");
   }
 
   [Test]
@@ -66,8 +64,11 @@ public class CsvNullHandlingTests
 
     var rows = await Deserialize(serializer, csv);
 
-    Assert.That(rows[0].NonNullableName, Is.EqualTo(string.Empty),
-      "Non-nullable string field should preserve empty-string semantics, not become null.");
+    Assert.That(
+      rows[0].NonNullableName,
+      Is.EqualTo(string.Empty),
+      "Non-nullable string field should preserve empty-string semantics, not become null."
+    );
   }
 
   [Test]
@@ -96,9 +97,7 @@ public class CsvNullHandlingTests
   [Test]
   public async Task CustomNullValues_NonNullableStringStillEmptyOnEmptyCell()
   {
-    var serializer = new CsvFormatSerializer<NullableRow>(
-      nullValues: new[] { string.Empty, "NA" }
-    );
+    var serializer = new CsvFormatSerializer<NullableRow>(nullValues: new[] { string.Empty, "NA" });
     var csv = """
       id,nullable_name,non_nullable_name,nullable_value
       1,Alice,,42
@@ -106,8 +105,11 @@ public class CsvNullHandlingTests
 
     var rows = await Deserialize(serializer, csv);
 
-    Assert.That(rows[0].NonNullableName, Is.EqualTo(string.Empty),
-      "Custom null-values should not affect non-nullable string properties.");
+    Assert.That(
+      rows[0].NonNullableName,
+      Is.EqualTo(string.Empty),
+      "Custom null-values should not affect non-nullable string properties."
+    );
   }
 
   [Test]

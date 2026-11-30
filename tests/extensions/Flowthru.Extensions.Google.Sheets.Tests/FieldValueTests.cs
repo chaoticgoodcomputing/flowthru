@@ -14,14 +14,15 @@ public sealed class FieldValueTests
 {
   private static readonly DateTime When = new(2024, 1, 2, 3, 4, 5);
 
-  private static IEnumerable<FieldValue> EachKind() => new[]
-  {
-    FieldValue.Empty,
-    FieldValue.Number(1.5),
-    FieldValue.Bool(true),
-    FieldValue.Text("hi"),
-    FieldValue.Temporal(When, TemporalKind.DateTime),
-  };
+  private static IEnumerable<FieldValue> EachKind() =>
+    new[]
+    {
+      FieldValue.Empty,
+      FieldValue.Number(1.5),
+      FieldValue.Bool(true),
+      FieldValue.Text("hi"),
+      FieldValue.Temporal(When, TemporalKind.DateTime),
+    };
 
   [Test]
   public void Equals_SameKindAndPayload_AreEqual_AndHashAlike()
@@ -55,9 +56,12 @@ public sealed class FieldValueTests
       Assert.That(FieldValue.Bool(true).Equals(FieldValue.Bool(false)), Is.False);
       Assert.That(FieldValue.Text("a").Equals(FieldValue.Text("b")), Is.False);
       Assert.That(
-        FieldValue.Temporal(When, TemporalKind.Date)
+        FieldValue
+          .Temporal(When, TemporalKind.Date)
           .Equals(FieldValue.Temporal(When, TemporalKind.Time)),
-        Is.False, "the temporal kind is part of identity");
+        Is.False,
+        "the temporal kind is part of identity"
+      );
     });
   }
 
@@ -69,8 +73,11 @@ public sealed class FieldValueTests
     {
       for (var j = i + 1; j < kinds.Count; j++)
       {
-        Assert.That(kinds[i].Equals(kinds[j]), Is.False,
-          $"{kinds[i].Kind} must not equal {kinds[j].Kind}");
+        Assert.That(
+          kinds[i].Equals(kinds[j]),
+          Is.False,
+          $"{kinds[i].Kind} must not equal {kinds[j].Kind}"
+        );
       }
     }
   }
@@ -92,7 +99,8 @@ public sealed class FieldValueTests
       Assert.That(FieldValue.Text("hi").ToString(), Does.Contain("Text").And.Contains("hi"));
       Assert.That(
         FieldValue.Temporal(When, TemporalKind.DateTime).ToString(),
-        Does.Contain("Temporal").And.Contains("DateTime"));
+        Does.Contain("Temporal").And.Contains("DateTime")
+      );
     });
   }
 }

@@ -120,11 +120,8 @@ public abstract record RuntimeError
   /// <param name="ItemLabel">Catalog label of the item the operation targeted.</param>
   /// <param name="Operation">Which operation was blocked (<c>"Load"</c>, <c>"Save"</c>, etc.).</param>
   /// <param name="TraitName">Which trait constraint blocked it (<c>"CanRead"</c>, <c>"CanWrite"</c>, etc.).</param>
-  public sealed record ConstraintViolated(
-    string ItemLabel,
-    string Operation,
-    string TraitName
-  ) : RuntimeError
+  public sealed record ConstraintViolated(string ItemLabel, string Operation, string TraitName)
+    : RuntimeError
   {
     public override string Message =>
       $"Operation '{Operation}' on item '{ItemLabel}' is blocked: "
@@ -152,8 +149,11 @@ public abstract record RuntimeError
   /// end while accommodating that the row iterator throws (rather
   /// than failing the <c>FlowIO</c> from inside <c>yield return</c>).
   /// </remarks>
-  public sealed record SchemaMismatch(string Source, string Detail, string? InnerExceptionInfo = null)
-    : RuntimeError
+  public sealed record SchemaMismatch(
+    string Source,
+    string Detail,
+    string? InnerExceptionInfo = null
+  ) : RuntimeError
   {
     public override string Message => $"Schema mismatch in '{Source}': {Detail}";
   }

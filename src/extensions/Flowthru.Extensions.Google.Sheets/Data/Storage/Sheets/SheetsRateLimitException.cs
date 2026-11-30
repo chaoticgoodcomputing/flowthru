@@ -32,15 +32,11 @@ public sealed class SheetsRateLimitException : Exception
 
   /// <summary>Build a rate-limit failure with a default message.</summary>
   public SheetsRateLimitException()
-    : base("The Sheets write quota was exceeded; the request is retryable after a short wait.")
-  {
-  }
+    : base("The Sheets write quota was exceeded; the request is retryable after a short wait.") { }
 
   /// <summary>Build a rate-limit failure with an explanatory message.</summary>
   public SheetsRateLimitException(string message)
-    : base(message)
-  {
-  }
+    : base(message) { }
 
   /// <summary>Build a rate-limit failure with a message and a retry-after hint.</summary>
   public SheetsRateLimitException(string message, TimeSpan? retryAfter)
@@ -51,7 +47,5 @@ public sealed class SheetsRateLimitException : Exception
 
   /// <summary>Build a rate-limit failure wrapping an underlying cause.</summary>
   public SheetsRateLimitException(string message, Exception innerException)
-    : base(message, innerException)
-  {
-  }
+    : base(message, innerException) { }
 }

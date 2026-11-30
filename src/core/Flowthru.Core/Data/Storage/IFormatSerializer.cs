@@ -10,8 +10,5 @@ namespace Flowthru.Data.Storage;
 /// <see cref="IFormatRowReader{TRow}"/> only.
 /// </summary>
 /// <typeparam name="TRow">The row type the format handles.</typeparam>
-public interface IFormatSerializer<TRow>
-  : IFormatRowReader<TRow>, IFormatRowWriter<TRow>
-  where TRow : notnull
-{
-}
+public interface IFormatSerializer<TRow> : IFormatRowReader<TRow>, IFormatRowWriter<TRow>
+  where TRow : notnull { }

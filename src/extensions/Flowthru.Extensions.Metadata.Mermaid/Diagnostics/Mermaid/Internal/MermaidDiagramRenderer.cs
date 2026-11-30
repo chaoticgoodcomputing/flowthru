@@ -78,24 +78,29 @@ internal static class MermaidDiagramRenderer
     string ServiceLegendStroke = "#3B6FB0"
   )
   {
-    public static Theme Default => new(
-      ActiveStepColor: "#2E7D32",
-      ActiveDataColor: "#2E7D32",
-      FailedStepColor: "#C62828",
-      SkippedStepColor: "#757575"
-    );
+    public static Theme Default =>
+      new(
+        ActiveStepColor: "#2E7D32",
+        ActiveDataColor: "#2E7D32",
+        FailedStepColor: "#C62828",
+        SkippedStepColor: "#757575"
+      );
   }
 
   /// <summary>Render the DAG-only diagram (pre-run).</summary>
   public static string RenderDag(
-    FlowMetadataContext ctx, bool showFullDag,
-    MermaidFlowchartDirection direction, Theme theme
+    FlowMetadataContext ctx,
+    bool showFullDag,
+    MermaidFlowchartDirection direction,
+    Theme theme
   ) => Render(ctx, result: null, showFullDag, direction, theme);
 
   /// <summary>Render the DAG diagram with run-result coloring (post-run).</summary>
   public static string RenderRun(
-    FlowRunMetadataContext ctx, bool showFullDag,
-    MermaidFlowchartDirection direction, Theme theme
+    FlowRunMetadataContext ctx,
+    bool showFullDag,
+    MermaidFlowchartDirection direction,
+    Theme theme
   ) => Render(ctx.Static, ctx.Result, showFullDag, direction, theme);
 
   /// <summary>
@@ -108,8 +113,11 @@ internal static class MermaidDiagramRenderer
   /// heading the document context provides.
   /// </summary>
   public static string RenderDagPerFlow(
-    FlowMetadataContext ctx, bool showFullDag,
-    MermaidFlowchartDirection direction, Theme theme, int headingLevel
+    FlowMetadataContext ctx,
+    bool showFullDag,
+    MermaidFlowchartDirection direction,
+    Theme theme,
+    int headingLevel
   ) => RenderPerFlow(ctx, result: null, showFullDag, direction, theme, headingLevel);
 
   /// <summary>
@@ -120,13 +128,19 @@ internal static class MermaidDiagramRenderer
   /// between per-flow blocks.
   /// </summary>
   public static string RenderRunPerFlow(
-    FlowRunMetadataContext ctx, bool showFullDag,
-    MermaidFlowchartDirection direction, Theme theme, int headingLevel
+    FlowRunMetadataContext ctx,
+    bool showFullDag,
+    MermaidFlowchartDirection direction,
+    Theme theme,
+    int headingLevel
   ) => RenderPerFlow(ctx.Static, ctx.Result, showFullDag, direction, theme, headingLevel);
 
   private static string Render(
-    FlowMetadataContext ctx, FlowResult? result, bool showFullDag,
-    MermaidFlowchartDirection direction, Theme theme
+    FlowMetadataContext ctx,
+    FlowResult? result,
+    bool showFullDag,
+    MermaidFlowchartDirection direction,
+    Theme theme
   )
   {
     var sb = new StringBuilder();
@@ -157,8 +171,8 @@ internal static class MermaidDiagramRenderer
 
     var allItemLabels = new HashSet<string>(StringComparer.Ordinal);
     // Label → IItem map so external-item and per-step-output emissions
-    // can consult the concrete item's StorageKind and runtime type
-    // (e.g. ConfigurationItem<_>) to pick a non-default shape. First
+    // can consult the concrete item's StorageKind (e.g. configuration)
+    // to pick a non-default shape. First
     // occurrence wins on label collision — flow merging keys items by
     // label, so collisions should already be resolved upstream.
     var itemByLabel = new Dictionary<string, IItem>(StringComparer.Ordinal);
@@ -187,14 +201,20 @@ internal static class MermaidDiagramRenderer
     var activeItemLabels = new HashSet<string>(StringComparer.Ordinal);
     foreach (var step in topology.Steps)
     {
-      if (!active.Contains(step.Label)) continue;
-      foreach (var item in step.Inputs) activeItemLabels.Add(item.Label);
-      foreach (var item in step.Outputs) activeItemLabels.Add(item.Label);
+      if (!active.Contains(step.Label))
+        continue;
+      foreach (var item in step.Inputs)
+        activeItemLabels.Add(item.Label);
+      foreach (var item in step.Outputs)
+        activeItemLabels.Add(item.Label);
     }
 
     // Lookup table for run-result coloring.
-    var resultsByLabel = result?.StepResults
-      .ToDictionary(r => r.StepLabel, r => r, StringComparer.Ordinal);
+    var resultsByLabel = result?.StepResults.ToDictionary(
+      r => r.StepLabel,
+      r => r,
+      StringComparer.Ordinal
+    );
 
     // Heat-map normalisation — the slowest *non-cached* succeeded step
     // pins the red endpoint; faster non-cached steps interpolate
@@ -204,8 +224,8 @@ internal static class MermaidDiagramRenderer
     // don't get accidentally drawn as "fast and green". Skipped /
     // Failed steps are also excluded. Null when no run result is
     // present (pre-run diagram).
-    var ranSucceededDurations = result?.StepResults
-      .OfType<StepResult.Succeeded>()
+    var ranSucceededDurations = result
+      ?.StepResults.OfType<StepResult.Succeeded>()
       .Where(s => !IsCacheHit(s))
       .Select(s => s.Duration)
       .ToList();
@@ -228,9 +248,11 @@ internal static class MermaidDiagramRenderer
     // one subgraph per distinct flow label. Steps with empty FlowLabel
     // (hand-rolled implementations that didn't tag themselves) fall
     // back to the BuiltFlow's label.
-    var stepsByFlow = topology.Steps
-      .GroupBy(s => string.IsNullOrEmpty(s.FlowLabel) ? topology.Label : s.FlowLabel,
-        StringComparer.Ordinal)
+    var stepsByFlow = topology
+      .Steps.GroupBy(
+        s => string.IsNullOrEmpty(s.FlowLabel) ? topology.Label : s.FlowLabel,
+        StringComparer.Ordinal
+      )
       .OrderBy(g => g.Key, StringComparer.Ordinal)
       .ToList();
 
@@ -246,7 +268,7 @@ internal static class MermaidDiagramRenderer
         {
           sb.AppendLine(
             $"    style {SanitizeId(label)} fill:{theme.InactiveDataColor},"
-            + $"stroke:{theme.InactiveTextColor},color:{theme.InactiveTextColor}"
+              + $"stroke:{theme.InactiveTextColor},color:{theme.InactiveTextColor}"
           );
         }
       }
@@ -298,18 +320,15 @@ internal static class MermaidDiagramRenderer
         {
           sb.AppendLine(
             $"        style {stepId} fill:{theme.InactiveStepColor},"
-            + $"stroke:{theme.InactiveTextColor},color:{theme.InactiveTextColor}"
+              + $"stroke:{theme.InactiveTextColor},color:{theme.InactiveTextColor}"
           );
         }
-        else if (cachePlanFreshLabels is not null
-          && cachePlanFreshLabels.Contains(step.Label))
+        else if (cachePlanFreshLabels is not null && cachePlanFreshLabels.Contains(step.Label))
         {
           // Pre-flight: cache plan predicts this step will be skipped.
           // Render it in blue so users can see the cache hit before the
           // run starts.
-          sb.AppendLine(
-            $"        style {stepId} fill:{theme.CachedStepColor},color:#FFFFFF"
-          );
+          sb.AppendLine($"        style {stepId} fill:{theme.CachedStepColor},color:#FFFFFF");
         }
 
         foreach (var output in step.Outputs)
@@ -319,7 +338,7 @@ internal static class MermaidDiagramRenderer
           {
             sb.AppendLine(
               $"        style {SanitizeId(output.Label)} fill:{theme.InactiveDataColor},"
-              + $"stroke:{theme.InactiveTextColor},color:{theme.InactiveTextColor}"
+                + $"stroke:{theme.InactiveTextColor},color:{theme.InactiveTextColor}"
             );
           }
         }
@@ -336,8 +355,12 @@ internal static class MermaidDiagramRenderer
     // the legend says what cap/cache that implies). ([ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md) #100 s7.)
     RenderServiceLegend(
       sb,
-      ServiceUsageAnalyzer.Analyze(topology, ctx.ServiceProfiles ?? new DefaultServiceProfileProvider()),
-      theme);
+      ServiceUsageAnalyzer.Analyze(
+        topology,
+        ctx.ServiceProfiles ?? new DefaultServiceProfileProvider()
+      ),
+      theme
+    );
 
     // ── Edges ──────────────────────────────────────────────────────────
     // Emit all input → step and step → output edges at the top level.
@@ -376,15 +399,17 @@ internal static class MermaidDiagramRenderer
     // colliding with the per-step fill colour set above.
     if (resultsByLabel is not null)
     {
-      var failedIds = topology.Steps
-        .Where(s => resultsByLabel.TryGetValue(s.Label, out var r) && r is StepResult.Failed)
+      var failedIds = topology
+        .Steps.Where(s => resultsByLabel.TryGetValue(s.Label, out var r) && r is StepResult.Failed)
         .Select(s => SanitizeId(s.Label))
         .ToList();
       if (failedIds.Count > 0)
       {
         sb.AppendLine();
-        sb.AppendLine($"    classDef failed stroke:{theme.FailedStepColor},"
-          + "stroke-width:3px,font-weight:bold");
+        sb.AppendLine(
+          $"    classDef failed stroke:{theme.FailedStepColor},"
+            + "stroke-width:3px,font-weight:bold"
+        );
         sb.AppendLine($"    class {string.Join(",", failedIds)} failed");
       }
     }
@@ -400,14 +425,20 @@ internal static class MermaidDiagramRenderer
   /// and Items at full fidelity, with neighbor Flows collapsed.
   /// </summary>
   private static string RenderPerFlow(
-    FlowMetadataContext ctx, FlowResult? result, bool showFullDag,
-    MermaidFlowchartDirection direction, Theme theme, int headingLevel
+    FlowMetadataContext ctx,
+    FlowResult? result,
+    bool showFullDag,
+    MermaidFlowchartDirection direction,
+    Theme theme,
+    int headingLevel
   )
   {
     if (headingLevel < 1 || headingLevel > 6)
     {
       throw new ArgumentOutOfRangeException(
-        nameof(headingLevel), headingLevel, "Heading level must be between 1 and 6."
+        nameof(headingLevel),
+        headingLevel,
+        "Heading level must be between 1 and 6."
       );
     }
     var headingPrefix = new string('#', headingLevel);
@@ -431,13 +462,16 @@ internal static class MermaidDiagramRenderer
       }
     }
 
-    var resultsByLabel = result?.StepResults
-      .ToDictionary(r => r.StepLabel, r => r, StringComparer.Ordinal);
+    var resultsByLabel = result?.StepResults.ToDictionary(
+      r => r.StepLabel,
+      r => r,
+      StringComparer.Ordinal
+    );
 
     // Heat-map normaliser — same rule as Render(): exclude cache hits
     // and only normalise when 2+ non-cached succeeded steps ran.
-    var ranSucceededDurations = result?.StepResults
-      .OfType<StepResult.Succeeded>()
+    var ranSucceededDurations = result
+      ?.StepResults.OfType<StepResult.Succeeded>()
       .Where(s => !IsCacheHit(s))
       .Select(s => s.Duration)
       .ToList();
@@ -453,31 +487,36 @@ internal static class MermaidDiagramRenderer
     // uses for subgraphs. The auto-threshold check in the provider also
     // counts distinct FlowLabels off this topology, so the threshold
     // and the rendered block count always agree.
-    var stepsByFlow = topology.Steps
-      .GroupBy(s => string.IsNullOrEmpty(s.FlowLabel) ? topology.Label : s.FlowLabel,
-        StringComparer.Ordinal)
+    var stepsByFlow = topology
+      .Steps.GroupBy(
+        s => string.IsNullOrEmpty(s.FlowLabel) ? topology.Label : s.FlowLabel,
+        StringComparer.Ordinal
+      )
       .OrderBy(g => g.Key, StringComparer.Ordinal)
       .ToList();
 
     var sb = new StringBuilder();
     foreach (var group in stepsByFlow)
     {
-      if (sb.Length > 0) sb.AppendLine();
-      sb.Append(RenderSingleFlowBlock(
-        flowLabel: group.Key,
-        localSteps: group.ToList(),
-        topology: topology,
-        producerByLabel: producerByLabel,
-        itemByLabel: itemByLabel,
-        resultsByLabel: resultsByLabel,
-        heatMapMax: heatMapMax,
-        cachePlanFreshLabels: cachePlanFreshLabels,
-        active: active,
-        profiles: profiles,
-        direction: direction,
-        theme: theme,
-        headingPrefix: headingPrefix
-      ));
+      if (sb.Length > 0)
+        sb.AppendLine();
+      sb.Append(
+        RenderSingleFlowBlock(
+          flowLabel: group.Key,
+          localSteps: group.ToList(),
+          topology: topology,
+          producerByLabel: producerByLabel,
+          itemByLabel: itemByLabel,
+          resultsByLabel: resultsByLabel,
+          heatMapMax: heatMapMax,
+          cachePlanFreshLabels: cachePlanFreshLabels,
+          active: active,
+          profiles: profiles,
+          direction: direction,
+          theme: theme,
+          headingPrefix: headingPrefix
+        )
+      );
     }
     return sb.ToString();
   }
@@ -507,7 +546,8 @@ internal static class MermaidDiagramRenderer
   )
   {
     var localStepLabels = new HashSet<string>(
-      localSteps.Select(s => s.Label), StringComparer.Ordinal
+      localSteps.Select(s => s.Label),
+      StringComparer.Ordinal
     );
     var localItemLabels = new HashSet<string>(
       localSteps.SelectMany(s => s.Outputs).Select(o => o.Label),
@@ -521,11 +561,13 @@ internal static class MermaidDiagramRenderer
     {
       foreach (var input in step.Inputs)
       {
-        if (localItemLabels.Contains(input.Label)) continue;
+        if (localItemLabels.Contains(input.Label))
+          continue;
         if (producerByLabel.TryGetValue(input.Label, out var producer))
         {
           var producerFlow = string.IsNullOrEmpty(producer.FlowLabel)
-            ? topology.Label : producer.FlowLabel;
+            ? topology.Label
+            : producer.FlowLabel;
           if (!upstreamByFlow.TryGetValue(producerFlow, out var items))
           {
             items = new List<string>();
@@ -551,11 +593,12 @@ internal static class MermaidDiagramRenderer
     var downstreamByFlow = new SortedDictionary<string, List<IStepNode>>(StringComparer.Ordinal);
     foreach (var step in topology.Steps)
     {
-      if (localStepLabels.Contains(step.Label)) continue;
+      if (localStepLabels.Contains(step.Label))
+        continue;
       var consumesLocal = step.Inputs.Any(i => localItemLabels.Contains(i.Label));
-      if (!consumesLocal) continue;
-      var consumerFlow = string.IsNullOrEmpty(step.FlowLabel)
-        ? topology.Label : step.FlowLabel;
+      if (!consumesLocal)
+        continue;
+      var consumerFlow = string.IsNullOrEmpty(step.FlowLabel) ? topology.Label : step.FlowLabel;
       if (!downstreamByFlow.TryGetValue(consumerFlow, out var steps))
       {
         steps = new List<IStepNode>();
@@ -631,15 +674,12 @@ internal static class MermaidDiagramRenderer
       {
         sb.AppendLine(
           $"        style {stepId} fill:{theme.InactiveStepColor},"
-          + $"stroke:{theme.InactiveTextColor},color:{theme.InactiveTextColor}"
+            + $"stroke:{theme.InactiveTextColor},color:{theme.InactiveTextColor}"
         );
       }
-      else if (cachePlanFreshLabels is not null
-        && cachePlanFreshLabels.Contains(step.Label))
+      else if (cachePlanFreshLabels is not null && cachePlanFreshLabels.Contains(step.Label))
       {
-        sb.AppendLine(
-          $"        style {stepId} fill:{theme.CachedStepColor},color:#FFFFFF"
-        );
+        sb.AppendLine($"        style {stepId} fill:{theme.CachedStepColor},color:#FFFFFF");
       }
 
       foreach (var output in step.Outputs)
@@ -699,7 +739,8 @@ internal static class MermaidDiagramRenderer
         var stepId = SanitizeId(step.Label);
         foreach (var input in step.Inputs)
         {
-          if (!localItemLabels.Contains(input.Label)) continue;
+          if (!localItemLabels.Contains(input.Label))
+            continue;
           sb.AppendLine($"    {SanitizeId(input.Label)} --> {stepId}");
         }
       }
@@ -723,8 +764,10 @@ internal static class MermaidDiagramRenderer
       if (failedIds.Count > 0)
       {
         sb.AppendLine();
-        sb.AppendLine($"    classDef failed stroke:{theme.FailedStepColor},"
-          + "stroke-width:3px,font-weight:bold");
+        sb.AppendLine(
+          $"    classDef failed stroke:{theme.FailedStepColor},"
+            + "stroke-width:3px,font-weight:bold"
+        );
         sb.AppendLine($"    class {string.Join(",", failedIds)} failed");
       }
     }
@@ -743,16 +786,17 @@ internal static class MermaidDiagramRenderer
   /// (red stroke, bold text, "(failed)" suffix) carries the failure
   /// signal so timing stays legible on the failed cell.
   /// </summary>
-  private static string ColorFor(StepResult result, Theme theme, TimeSpan? heatMapMax) => result switch
-  {
-    StepResult.Failed f => HeatMapColor(f.Duration, heatMapMax, theme),
-    StepResult.Skipped => theme.SkippedStepColor,
-    StepResult.Succeeded s when IsCacheHit(s) => theme.CachedStepColor,
-    StepResult.Succeeded s => HeatMapColor(s.Duration, heatMapMax, theme),
-    _ => throw new InvalidOperationException(
-      $"Unreachable: StepResult is a closed sum, got {result.GetType().Name}."
-    ),
-  };
+  private static string ColorFor(StepResult result, Theme theme, TimeSpan? heatMapMax) =>
+    result switch
+    {
+      StepResult.Failed f => HeatMapColor(f.Duration, heatMapMax, theme),
+      StepResult.Skipped => theme.SkippedStepColor,
+      StepResult.Succeeded s when IsCacheHit(s) => theme.CachedStepColor,
+      StepResult.Succeeded s => HeatMapColor(s.Duration, heatMapMax, theme),
+      _ => throw new InvalidOperationException(
+        $"Unreachable: StepResult is a closed sum, got {result.GetType().Name}."
+      ),
+    };
 
   /// <summary>
   /// True when a succeeded step was short-circuited by the cache plan.
@@ -789,8 +833,10 @@ internal static class MermaidDiagramRenderer
   /// </summary>
   internal static string InterpolateHex(string from, string to, double t)
   {
-    if (!TryParseHex(from, out var fr, out var fg, out var fb)
-        || !TryParseHex(to, out var tr, out var tg, out var tb))
+    if (
+      !TryParseHex(from, out var fr, out var fg, out var fb)
+      || !TryParseHex(to, out var tr, out var tg, out var tb)
+    )
     {
       return from;
     }
@@ -803,10 +849,11 @@ internal static class MermaidDiagramRenderer
   private static bool TryParseHex(string hex, out int r, out int g, out int b)
   {
     r = g = b = 0;
-    if (string.IsNullOrEmpty(hex) || hex.Length != 7 || hex[0] != '#') return false;
+    if (string.IsNullOrEmpty(hex) || hex.Length != 7 || hex[0] != '#')
+      return false;
     return int.TryParse(hex.AsSpan(1, 2), System.Globalization.NumberStyles.HexNumber, null, out r)
-        && int.TryParse(hex.AsSpan(3, 2), System.Globalization.NumberStyles.HexNumber, null, out g)
-        && int.TryParse(hex.AsSpan(5, 2), System.Globalization.NumberStyles.HexNumber, null, out b);
+      && int.TryParse(hex.AsSpan(3, 2), System.Globalization.NumberStyles.HexNumber, null, out g)
+      && int.TryParse(hex.AsSpan(5, 2), System.Globalization.NumberStyles.HexNumber, null, out b);
   }
 
   /// <summary>
@@ -815,8 +862,7 @@ internal static class MermaidDiagramRenderer
   /// <see cref="IItem.StorageKind"/>. Decision order:
   /// <list type="bullet">
   ///   <item>
-  ///     A configuration item (storage kind <c>configuration</c>, or a
-  ///     <c>ConfigurationItem&lt;T&gt;</c>) renders as a hexagon — operator-tunable knob, not data.
+  ///     A configuration item (storage kind <c>configuration</c>) renders as a hexagon — operator-tunable knob, not data.
   ///   </item>
   ///   <item>
   ///     Known service-backed <c>StorageKind</c> values (<c>gql</c>,
@@ -838,9 +884,7 @@ internal static class MermaidDiagramRenderer
     // divider-rule compartment a step uses for its services. The shape
     // (cylinder / stadium / hexagon) still says "this is data"; the
     // compartment says "on this resource" — look it up in the legend.
-    var displayLabel = item is not null
-      ? AppendServices(label, item.ServiceDependencies)
-      : label;
+    var displayLabel = item is not null ? AppendServices(label, item.ServiceDependencies) : label;
     var escaped = EscapeLabel(displayLabel);
 
     if (item is not null && IsConfigurationItem(item))
@@ -883,13 +927,17 @@ internal static class MermaidDiagramRenderer
   /// uses no services.
   /// </summary>
   private static void RenderServiceLegend(
-    StringBuilder sb, IReadOnlyList<ServiceUsage> services, Theme theme)
+    StringBuilder sb,
+    IReadOnlyList<ServiceUsage> services,
+    Theme theme
+  )
   {
     // Cache-neutral surfaces (e.g. ILogger) are excluded — see
     // AppendServices. They never appear inline, so the legend mustn't list
     // them either.
     var shown = services.Where(s => !s.IsCacheNeutral).ToList();
-    if (shown.Count == 0) return;
+    if (shown.Count == 0)
+      return;
 
     sb.AppendLine("    %% Service legend");
     sb.AppendLine("    subgraph service_legend[\"services\"]");
@@ -902,9 +950,11 @@ internal static class MermaidDiagramRenderer
     }
     sb.AppendLine("    end");
     sb.AppendLine(
-      $"    style service_legend fill:{theme.ServiceLegendColor},stroke:{theme.ServiceLegendStroke}");
+      $"    style service_legend fill:{theme.ServiceLegendColor},stroke:{theme.ServiceLegendStroke}"
+    );
     sb.AppendLine(
-      $"    classDef serviceNode fill:{theme.ServiceLegendColor},stroke:{theme.ServiceLegendStroke}");
+      $"    classDef serviceNode fill:{theme.ServiceLegendColor},stroke:{theme.ServiceLegendStroke}"
+    );
     sb.AppendLine($"    class {string.Join(",", ids)} serviceNode");
     sb.AppendLine();
   }
@@ -945,28 +995,9 @@ internal static class MermaidDiagramRenderer
   /// <summary>
   /// True when <paramref name="item"/> is bound to configuration
   /// (<c>.Bind(b =&gt; b.FromConfiguration()…)</c>, storage kind
-  /// <c>configuration</c>), or its runtime type is an instantiation of
-  /// <see cref="Flowthru.Data.Catalog.Configuration.ConfigurationItem{T}"/>.
-  /// We walk the type chain so a subclass — should one ever exist —
-  /// still matches.
+  /// <c>configuration</c>).
   /// </summary>
-  private static bool IsConfigurationItem(IItem item)
-  {
-    if (item.StorageKind == "configuration")
-    {
-      return true;
-    }
-    for (var t = item.GetType(); t is not null; t = t.BaseType)
-    {
-      if (t.IsGenericType
-          && t.GetGenericTypeDefinition()
-            == typeof(Flowthru.Data.Catalog.Configuration.ConfigurationItem<>))
-      {
-        return true;
-      }
-    }
-    return false;
-  }
+  private static bool IsConfigurationItem(IItem item) => item.StorageKind == "configuration";
 
   /// <summary>
   /// Known service-backed storage kinds — items whose data lives
@@ -975,13 +1006,14 @@ internal static class MermaidDiagramRenderer
   /// default cylinder shape rather than rendering as a stadium by
   /// accident; new service kinds opt in by adding to the set.
   /// </summary>
-  private static bool IsServiceBackedKind(string kind) => kind switch
-  {
-    "gql" => true,
-    "http" => true,
-    "database" => true,
-    _ => false,
-  };
+  private static bool IsServiceBackedKind(string kind) =>
+    kind switch
+    {
+      "gql" => true,
+      "http" => true,
+      "database" => true,
+      _ => false,
+    };
 
   /// <summary>
   /// Reduce an arbitrary label or resource id to a Mermaid-safe node id.
@@ -995,12 +1027,13 @@ internal static class MermaidDiagramRenderer
 
   internal static string EscapeLabel(string label) => label.Replace("\"", "\\\"");
 
-  private static string DirectionCode(MermaidFlowchartDirection direction) => direction switch
-  {
-    MermaidFlowchartDirection.TopToBottom => "TB",
-    MermaidFlowchartDirection.LeftToRight => "LR",
-    MermaidFlowchartDirection.BottomToTop => "BT",
-    MermaidFlowchartDirection.RightToLeft => "RL",
-    _ => "TB",
-  };
+  private static string DirectionCode(MermaidFlowchartDirection direction) =>
+    direction switch
+    {
+      MermaidFlowchartDirection.TopToBottom => "TB",
+      MermaidFlowchartDirection.LeftToRight => "LR",
+      MermaidFlowchartDirection.BottomToTop => "BT",
+      MermaidFlowchartDirection.RightToLeft => "RL",
+      _ => "TB",
+    };
 }

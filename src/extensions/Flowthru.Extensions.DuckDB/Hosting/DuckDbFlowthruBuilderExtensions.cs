@@ -39,18 +39,19 @@ public static class DuckDbFlowthruBuilderExtensions
   /// </example>
   public static IFlowthruBuilder UseDuckDb(this IFlowthruBuilder builder)
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
 
-    builder.Services
-      .AddOptions<DuckDbEngineOptions>()
+    builder
+      .Services.AddOptions<DuckDbEngineOptions>()
       .Configure<IConfiguration>((opts, cfg) => cfg.GetSection("Flowthru:DuckDb").Bind(opts))
       .ValidateOnStart();
 
     // The embedded engine. TryAddSingleton semantics let test doubles
     // or user overrides registered earlier take precedence.
-    builder.Services.TryAddSingleton<IDuckDbEngine>(sp =>
-      new InProcessDuckDbEngine(sp.GetRequiredService<IOptions<DuckDbEngineOptions>>().Value)
-    );
+    builder.Services.TryAddSingleton<IDuckDbEngine>(sp => new InProcessDuckDbEngine(
+      sp.GetRequiredService<IOptions<DuckDbEngineOptions>>().Value
+    ));
 
     // Conflict profile: every DuckDB transform step depends on the
     // shared engine, and each transform may use the engine's full
@@ -59,8 +60,8 @@ public static class DuckDbFlowthruBuilderExtensions
     // the ParallelFlowScheduler holds concurrent transforms to it. It's
     // cache-neutral (AffectsOutputs=false) — a transform's determinism
     // lives in its SQL and inputs, not the engine instance's identity.
-    builder.Services.AddSingleton<IServiceProfileContributor>(sp =>
-      new DuckDbEngineProfileContributor(sp.GetRequiredService<IDuckDbEngine>())
+    builder.Services.AddSingleton<IServiceProfileContributor>(
+      sp => new DuckDbEngineProfileContributor(sp.GetRequiredService<IDuckDbEngine>())
     );
 
     // Pre-flight hook: the hermetic SQL schema check for every DuckDB
@@ -72,7 +73,8 @@ public static class DuckDbFlowthruBuilderExtensions
     // TryAddEnumerable keeps repeated UseDuckDb() calls from stacking
     // duplicate hooks (and duplicate findings).
     builder.Services.TryAddEnumerable(
-      ServiceDescriptor.Singleton<IFlowValidationHook, DuckDbTransformValidationHook>());
+      ServiceDescriptor.Singleton<IFlowValidationHook, DuckDbTransformValidationHook>()
+    );
 
     return builder;
   }
@@ -96,8 +98,10 @@ public static class DuckDbFlowthruBuilderExtensions
     Action<DuckDbEngineOptions> configure
   )
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
-    if (configure is null) throw new ArgumentNullException(nameof(configure));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
+    if (configure is null)
+      throw new ArgumentNullException(nameof(configure));
 
     builder.UseDuckDb();
     builder.Services.PostConfigure(configure);

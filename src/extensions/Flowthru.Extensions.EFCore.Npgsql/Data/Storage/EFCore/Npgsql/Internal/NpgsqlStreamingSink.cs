@@ -63,19 +63,24 @@ internal sealed class NpgsqlStreamingSink<T> : IFlowSink<T>
       // Same TRUNCATE, same in-transaction placement as the native
       // rung's Replace path — a failed stream rolls the old rows back.
 #pragma warning disable EF1002 // SQL is built from EF-model-resolved, quoted identifiers — no user input.
-      await _context.Database
-        .ExecuteSqlRawAsync(_truncateSql, cancellationToken)
+      await _context
+        .Database.ExecuteSqlRawAsync(_truncateSql, cancellationToken)
         .ConfigureAwait(false);
 #pragma warning restore EF1002
     }
   }
 
   /// <inheritdoc/>
-  public async ValueTask WriteBatchAsync(IReadOnlyList<T> batch, CancellationToken cancellationToken)
+  public async ValueTask WriteBatchAsync(
+    IReadOnlyList<T> batch,
+    CancellationToken cancellationToken
+  )
   {
     if (_context is null)
     {
-      throw new InvalidOperationException("NpgsqlStreamingSink.WriteBatchAsync called before OpenAsync.");
+      throw new InvalidOperationException(
+        "NpgsqlStreamingSink.WriteBatchAsync called before OpenAsync."
+      );
     }
 
     _context.Set<T>().AddRange(batch);
@@ -89,7 +94,9 @@ internal sealed class NpgsqlStreamingSink<T> : IFlowSink<T>
   {
     if (_transaction is null)
     {
-      throw new InvalidOperationException("NpgsqlStreamingSink.CompleteAsync called before OpenAsync.");
+      throw new InvalidOperationException(
+        "NpgsqlStreamingSink.CompleteAsync called before OpenAsync."
+      );
     }
 
     await _transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -105,8 +112,13 @@ internal sealed class NpgsqlStreamingSink<T> : IFlowSink<T>
       {
         // Uncancellable rollback: disposal often runs because the
         // ambient token fired, and the rollback must still happen.
-        try { await _transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false); }
-        catch { /* the provider may have already aborted the transaction */ }
+        try
+        {
+          await _transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch
+        { /* the provider may have already aborted the transaction */
+        }
       }
 
       await _transaction.DisposeAsync().ConfigureAwait(false);

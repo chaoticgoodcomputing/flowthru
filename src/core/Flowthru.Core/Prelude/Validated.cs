@@ -50,8 +50,7 @@ public abstract record Validated<TError, TValue>
   public static Validated<TError, TValue> Fail(TError error) => new Invalid([error]);
 
   /// <summary>Construct a failed Validated with one or more errors.</summary>
-  public static Validated<TError, TValue> Fail(IReadOnlyList<TError> errors) =>
-    new Invalid(errors);
+  public static Validated<TError, TValue> Fail(IReadOnlyList<TError> errors) => new Invalid(errors);
 
   // ───────────────────────────────────────────────────────────────────────
   // Combinators
@@ -63,9 +62,7 @@ public abstract record Validated<TError, TValue>
     {
       Valid v => new Validated<TError, TNext>.Valid(f(v.Value)),
       Invalid i => new Validated<TError, TNext>.Invalid(i.Errors),
-      _ => throw new InvalidOperationException(
-        "Unreachable: Validated is a closed sum"
-      ),
+      _ => throw new InvalidOperationException("Unreachable: Validated is a closed sum"),
     };
 
   /// <summary>
@@ -77,16 +74,18 @@ public abstract record Validated<TError, TValue>
   public Validated<TError, (TValue, TOther)> Zip<TOther>(Validated<TError, TOther> other) =>
     (this, other) switch
     {
-      (Valid a, Validated<TError, TOther>.Valid b) =>
-        new Validated<TError, (TValue, TOther)>.Valid((a.Value, b.Value)),
-      (Invalid a, Validated<TError, TOther>.Invalid b) =>
-        new Validated<TError, (TValue, TOther)>.Invalid([.. a.Errors, .. b.Errors]),
-      (Invalid a, _) => new Validated<TError, (TValue, TOther)>.Invalid(a.Errors),
-      (_, Validated<TError, TOther>.Invalid b) =>
-        new Validated<TError, (TValue, TOther)>.Invalid(b.Errors),
-      _ => throw new InvalidOperationException(
-        "Unreachable: Validated is a closed sum"
+      (Valid a, Validated<TError, TOther>.Valid b) => new Validated<TError, (TValue, TOther)>.Valid(
+        (a.Value, b.Value)
       ),
+      (Invalid a, Validated<TError, TOther>.Invalid b) => new Validated<
+        TError,
+        (TValue, TOther)
+      >.Invalid([.. a.Errors, .. b.Errors]),
+      (Invalid a, _) => new Validated<TError, (TValue, TOther)>.Invalid(a.Errors),
+      (_, Validated<TError, TOther>.Invalid b) => new Validated<TError, (TValue, TOther)>.Invalid(
+        b.Errors
+      ),
+      _ => throw new InvalidOperationException("Unreachable: Validated is a closed sum"),
     };
 
   /// <summary>
@@ -100,9 +99,7 @@ public abstract record Validated<TError, TValue>
     {
       Valid v => f(v.Value),
       Invalid i => new Validated<TError, TNext>.Invalid(i.Errors),
-      _ => throw new InvalidOperationException(
-        "Unreachable: Validated is a closed sum"
-      ),
+      _ => throw new InvalidOperationException("Unreachable: Validated is a closed sum"),
     };
 
   /// <summary>
@@ -117,9 +114,7 @@ public abstract record Validated<TError, TValue>
     {
       Valid v => onValid(v.Value),
       Invalid i => onInvalid(i.Errors),
-      _ => throw new InvalidOperationException(
-        "Unreachable: Validated is a closed sum"
-      ),
+      _ => throw new InvalidOperationException("Unreachable: Validated is a closed sum"),
     };
 
   // ───────────────────────────────────────────────────────────────────────

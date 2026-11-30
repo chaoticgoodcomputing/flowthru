@@ -35,10 +35,7 @@ internal sealed class PythonServiceInspectorRegistry : IPythonServiceInspectorRe
   public IReadOnlyCollection<PythonServiceRegistration> Registrations => _byPath.Values;
 
   /// <inheritdoc />
-  public bool TryGet(
-    string serviceClassPath,
-    out PythonServiceRegistration? registration
-  )
+  public bool TryGet(string serviceClassPath, out PythonServiceRegistration? registration)
   {
     if (_byPath.TryGetValue(serviceClassPath, out var found))
     {

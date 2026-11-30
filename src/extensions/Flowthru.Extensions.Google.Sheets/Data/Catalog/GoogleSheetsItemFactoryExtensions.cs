@@ -67,7 +67,8 @@ public static class GoogleSheetsItemFactoryExtensions
     string spreadsheetId,
     string tableName,
     ISheetsGateway gateway,
-    Func<ISheetsGateway, string, string, IReadOnlyList<TRow>, CancellationToken, Task>? saveFunc = null
+    Func<ISheetsGateway, string, string, IReadOnlyList<TRow>, CancellationToken, Task>? saveFunc =
+      null
   )
     where TRow : notnull, IFlatSchema =>
     new Item<IEnumerable<TRow>>(

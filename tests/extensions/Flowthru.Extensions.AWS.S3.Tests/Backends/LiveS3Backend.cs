@@ -38,8 +38,11 @@ public sealed class LiveS3Backend : IS3GatewayBackend
 
   public Task InitializeAsync()
   {
-    _bucket = Environment.GetEnvironmentVariable("FLOWTHRU_S3_TEST_BUCKET")
-      ?? throw new InvalidOperationException("FLOWTHRU_S3_TEST_BUCKET must be set for the live S3 backend.");
+    _bucket =
+      Environment.GetEnvironmentVariable("FLOWTHRU_S3_TEST_BUCKET")
+      ?? throw new InvalidOperationException(
+        "FLOWTHRU_S3_TEST_BUCKET must be set for the live S3 backend."
+      );
 
     var serviceUrl = Environment.GetEnvironmentVariable("FLOWTHRU_S3_TEST_SERVICE_URL");
     var region = Environment.GetEnvironmentVariable("FLOWTHRU_S3_TEST_REGION");
@@ -64,7 +67,8 @@ public sealed class LiveS3Backend : IS3GatewayBackend
     if (_client is null)
     {
       throw new InvalidOperationException(
-        "LiveS3Backend.CreateResource() called before InitializeAsync().");
+        "LiveS3Backend.CreateResource() called before InitializeAsync()."
+      );
     }
 
     var n = Interlocked.Increment(ref _counter);
@@ -77,12 +81,14 @@ public sealed class LiveS3Backend : IS3GatewayBackend
     return new S3GatewayContext(
       Gateway: new AmazonS3Gateway(_client),
       Bucket: _bucket,
-      KeyPrefix: prefix);
+      KeyPrefix: prefix
+    );
   }
 
   public async Task Cleanup()
   {
-    if (_client is null) return;
+    if (_client is null)
+      return;
 
     string[] prefixes;
     lock (_gate)
@@ -96,14 +102,22 @@ public sealed class LiveS3Backend : IS3GatewayBackend
       try
       {
         var listed = await _client.ListObjectsV2Async(
-          new ListObjectsV2Request { BucketName = _bucket, Prefix = prefix });
+          new ListObjectsV2Request { BucketName = _bucket, Prefix = prefix }
+        );
         foreach (var obj in listed.S3Objects ?? [])
         {
-          try { await _client.DeleteObjectAsync(_bucket, obj.Key); }
-          catch { /* best effort */ }
+          try
+          {
+            await _client.DeleteObjectAsync(_bucket, obj.Key);
+          }
+          catch
+          { /* best effort */
+          }
         }
       }
-      catch { /* best effort */ }
+      catch
+      { /* best effort */
+      }
     }
 
     _client.Dispose();

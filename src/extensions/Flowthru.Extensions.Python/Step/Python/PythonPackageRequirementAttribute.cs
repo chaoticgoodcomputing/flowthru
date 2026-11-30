@@ -44,7 +44,11 @@ namespace Flowthru.Step.Python;
 /// </code>
 /// </example>
 /// </remarks>
-[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, AllowMultiple = true, Inherited = false)]
+[AttributeUsage(
+  AttributeTargets.Class | AttributeTargets.Struct,
+  AllowMultiple = true,
+  Inherited = false
+)]
 public sealed class PythonPackageRequirementAttribute : Attribute
 {
   /// <summary>
@@ -77,11 +81,7 @@ public sealed class PythonPackageRequirementAttribute : Attribute
   /// <param name="reason">
   /// Human-readable provenance. Surfaced in error messages.
   /// </param>
-  public PythonPackageRequirementAttribute(
-    string package,
-    string? versionConstraint,
-    string reason
-  )
+  public PythonPackageRequirementAttribute(string package, string? versionConstraint, string reason)
   {
     if (string.IsNullOrWhiteSpace(package))
       throw new ArgumentException("Package name cannot be null or whitespace.", nameof(package));

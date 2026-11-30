@@ -44,58 +44,63 @@ public static class SplitDataStep
   public static Func<
     (IEnumerable<ModelInputTableSchema>, ModelOptions),
     (IEnumerable<TrainingData>, IEnumerable<TestData>)
-  > Create(ILogger logger) => input =>
-  {
-    var (rawData, options) = input;
-    var data = rawData.ToList();
+  > Create(ILogger logger) =>
+    input =>
+    {
+      var (rawData, options) = input;
+      var data = rawData.ToList();
 
-    // Use random state for reproducibility
-    var random = new Random(options.RandomState);
-    var shuffled = data.OrderBy(_ => random.Next()).ToList();
+      // Use random state for reproducibility
+      var random = new Random(options.RandomState);
+      var shuffled = data.OrderBy(_ => random.Next()).ToList();
 
-    var splitIndex = (int)(shuffled.Count * (1 - options.TestSize));
+      var splitIndex = (int)(shuffled.Count * (1 - options.TestSize));
 
-    logger.LogInformation(
-      "Split {Total} rows: {Train} train / {Test} test ({Ratio:P0} test, seed={Seed})",
-      shuffled.Count, splitIndex, shuffled.Count - splitIndex, options.TestSize, options.RandomState
-    );
+      logger.LogInformation(
+        "Split {Total} rows: {Train} train / {Test} test ({Ratio:P0} test, seed={Seed})",
+        shuffled.Count,
+        splitIndex,
+        shuffled.Count - splitIndex,
+        options.TestSize,
+        options.RandomState
+      );
 
-    var trainData = shuffled
-      .Take(splitIndex)
-      .Select(row => new TrainingData
-      {
-        Features = new FeatureVector
+      var trainData = shuffled
+        .Take(splitIndex)
+        .Select(row => new TrainingData
         {
-          Engines = row.Engines,
-          PassengerCapacity = row.PassengerCapacity,
-          Crew = row.Crew,
-          DCheckComplete = row.DCheckComplete,
-          MoonClearanceComplete = row.MoonClearanceComplete,
-          IataApproved = row.IataApproved,
-          CompanyRating = row.CompanyRating,
-          ReviewScoresRating = row.ReviewScoresRating,
-        },
-        Label = row.Price,
-      });
+          Features = new FeatureVector
+          {
+            Engines = row.Engines,
+            PassengerCapacity = row.PassengerCapacity,
+            Crew = row.Crew,
+            DCheckComplete = row.DCheckComplete,
+            MoonClearanceComplete = row.MoonClearanceComplete,
+            IataApproved = row.IataApproved,
+            CompanyRating = row.CompanyRating,
+            ReviewScoresRating = row.ReviewScoresRating,
+          },
+          Label = row.Price,
+        });
 
-    var testData = shuffled
-      .Skip(splitIndex)
-      .Select(row => new TestData
-      {
-        Features = new FeatureVector
+      var testData = shuffled
+        .Skip(splitIndex)
+        .Select(row => new TestData
         {
-          Engines = row.Engines,
-          PassengerCapacity = row.PassengerCapacity,
-          Crew = row.Crew,
-          DCheckComplete = row.DCheckComplete,
-          MoonClearanceComplete = row.MoonClearanceComplete,
-          IataApproved = row.IataApproved,
-          CompanyRating = row.CompanyRating,
-          ReviewScoresRating = row.ReviewScoresRating,
-        },
-        Label = row.Price,
-      });
+          Features = new FeatureVector
+          {
+            Engines = row.Engines,
+            PassengerCapacity = row.PassengerCapacity,
+            Crew = row.Crew,
+            DCheckComplete = row.DCheckComplete,
+            MoonClearanceComplete = row.MoonClearanceComplete,
+            IataApproved = row.IataApproved,
+            CompanyRating = row.CompanyRating,
+            ReviewScoresRating = row.ReviewScoresRating,
+          },
+          Label = row.Price,
+        });
 
-    return (trainData, testData);
-  };
+      return (trainData, testData);
+    };
 }

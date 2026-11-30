@@ -43,7 +43,10 @@ public sealed class CleanTransactionStreamView
   /// Wrap a raw streaming view (from <c>rawParquetItem.AsStream()</c>) with the
   /// normalise-then-filter transform.
   /// </summary>
-  public CleanTransactionStreamView(string label, IReadOnlyItem<FlowSource<TransactionRecord>> inner)
+  public CleanTransactionStreamView(
+    string label,
+    IReadOnlyItem<FlowSource<TransactionRecord>> inner
+  )
   {
     Label = label ?? throw new ArgumentNullException(nameof(label));
     _inner = inner ?? throw new ArgumentNullException(nameof(inner));
@@ -55,16 +58,19 @@ public sealed class CleanTransactionStreamView
 
   /// <summary>Describe the transformed stream — the streaming combinators applied lazily.</summary>
   public FlowIO<FlowSource<TransactionRecord>> Load() =>
-    _inner.Load().Map(source =>
-      source
-        .Map(TransactionCleaning.Normalize)
-        .Where(TransactionCleaning.IsValid));
+    _inner
+      .Load()
+      .Map(source => source.Map(TransactionCleaning.Normalize).Where(TransactionCleaning.IsValid));
 
   public FlowIO<FlowUnit> Save(FlowSource<TransactionRecord> data) =>
-    FlowIO.Fail<FlowUnit>(new RuntimeError.External(
-      $"CleanTransactionStreamView[{Label}].Save",
-      new InvalidOperationException(
-        $"'{Label}' is a read-only streaming view — write through the eager Parquet item instead.")));
+    FlowIO.Fail<FlowUnit>(
+      new RuntimeError.External(
+        $"CleanTransactionStreamView[{Label}].Save",
+        new InvalidOperationException(
+          $"'{Label}' is a read-only streaming view — write through the eager Parquet item instead."
+        )
+      )
+    );
 
   public FlowIO<bool> Exists() => _inner.Exists();
 
@@ -74,8 +80,10 @@ public sealed class CleanTransactionStreamView
   /// <summary>The raw view's built-in checks (exists, conforms to the schema, …).</summary>
   public FlowIO<BuiltinCheckRun> RunBuiltinChecks(BuiltinProbe probe, int sampleSize = 100) =>
     ((IHasBuiltinChecks)_inner).RunBuiltinChecks(probe, sampleSize);
+
   public FlowIO<ValidationResult> Validate() => _inner.Validate();
 
   public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
+
   public FlowIO<FlowUnit> SaveUntyped(object data) => Save((FlowSource<TransactionRecord>)data);
 }

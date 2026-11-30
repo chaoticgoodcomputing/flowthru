@@ -55,7 +55,8 @@ namespace Flowthru.Extensions.EFCore
 
   public static class EFCoreResourceChecks
   {
-    public static ResourceChecks For<TContext>() where TContext : DbContext =>
+    public static ResourceChecks For<TContext>()
+      where TContext : DbContext =>
       Resource
         .Of(new ServiceDependency.CSharp(typeof(IDbContextFactory<TContext>)))
         // The resource handle is resolved from DI only if the selected
@@ -73,7 +74,8 @@ namespace Flowthru.Extensions.EFCore
           at: CheckAt.PreFlightSample | CheckAt.OnDemand
         )
         .Check(
-          condition: async (factory, ct) => (await EFCoreModelDiff.CompareAsync(factory, ct)).IsEmpty,
+          condition: async (factory, ct) =>
+            (await EFCoreModelDiff.CompareAsync(factory, ct)).IsEmpty,
           label: "database schema should match the EF model",
           at: CheckAt.PreFlightSample | CheckAt.OnDemand
         );

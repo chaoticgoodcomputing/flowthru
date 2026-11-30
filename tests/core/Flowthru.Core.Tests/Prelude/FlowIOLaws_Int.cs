@@ -10,6 +10,5 @@ namespace Flowthru.Core.Tests.Prelude;
 [TestFixture]
 public class FlowIOLaws_Int : FlowIOLaws<int>
 {
-  protected override IEnumerable<int> SampleValues =>
-    new[] { 0, 1, -1, 42, int.MaxValue };
+  protected override IEnumerable<int> SampleValues => new[] { 0, 1, -1, 42, int.MaxValue };
 }

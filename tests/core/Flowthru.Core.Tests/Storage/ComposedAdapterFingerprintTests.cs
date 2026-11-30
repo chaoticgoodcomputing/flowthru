@@ -31,7 +31,13 @@ public class ComposedAdapterFingerprintTests
   {
     if (Directory.Exists(_tempDir))
     {
-      try { Directory.Delete(_tempDir, recursive: true); } catch { /* best effort */ }
+      try
+      {
+        Directory.Delete(_tempDir, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -44,13 +50,27 @@ public class ComposedAdapterFingerprintTests
       format: new JsonFormatSerializer<TestRow>(),
       container: new EnumerableContainerAdapter<TestRow>()
     );
-    Assert.That(adapter, Is.InstanceOf<ISupportsFingerprint>(),
-      "Composed adapters expose the capability; delegation lives in Fingerprint().");
+    Assert.That(
+      adapter,
+      Is.InstanceOf<ISupportsFingerprint>(),
+      "Composed adapters expose the capability; delegation lives in Fingerprint()."
+    );
 
-    await adapter.Save(new[] { new TestRow { Id = 1, Name = "alpha" } }).Run();
+    await adapter
+      .Save(
+        new[]
+        {
+          new TestRow { Id = 1, Name = "alpha" },
+        }
+      )
+      .Run();
 
-    var first = ((EffResult<string>.Success)await ((ISupportsFingerprint)adapter).Fingerprint().Run()).Value;
-    var second = ((EffResult<string>.Success)await ((ISupportsFingerprint)adapter).Fingerprint().Run()).Value;
+    var first = (
+      (EffResult<string>.Success)await ((ISupportsFingerprint)adapter).Fingerprint().Run()
+    ).Value;
+    var second = (
+      (EffResult<string>.Success)await ((ISupportsFingerprint)adapter).Fingerprint().Run()
+    ).Value;
     Assert.That(second, Is.EqualTo(first), "Composed fingerprint must be stable.");
   }
 
@@ -64,26 +84,35 @@ public class ComposedAdapterFingerprintTests
     );
 
     var result = await ((ISupportsFingerprint)adapter).Fingerprint().Run();
-    Assert.That(result, Is.InstanceOf<EffResult<string>.Failure>(),
+    Assert.That(
+      result,
+      Is.InstanceOf<EffResult<string>.Failure>(),
       "When the inner medium lacks ISupportsFingerprint, the composed adapter surfaces "
-      + "a FlowIO failure so the cache plan can record 'fingerprint unknown'.");
+        + "a FlowIO failure so the cache plan can record 'fingerprint unknown'."
+    );
   }
 
   [Test]
   public void MemoryStorageAdapter_DoesNotImplement_ISupportsFingerprint()
   {
     var adapter = new MemoryStorageAdapter<int>();
-    Assert.That(adapter, Is.Not.InstanceOf<ISupportsFingerprint>(),
-      "In-memory adapters have no cross-run identity and explicitly opt out.");
+    Assert.That(
+      adapter,
+      Is.Not.InstanceOf<ISupportsFingerprint>(),
+      "In-memory adapters have no cross-run identity and explicitly opt out."
+    );
   }
 
   [Test]
   public void Item_OverMemoryStorage_TryGetFingerprint_ReturnsNull()
   {
     var item = new Item<int>("mem", new MemoryStorageAdapter<int>());
-    Assert.That(item.TryGetFingerprint(), Is.Null,
+    Assert.That(
+      item.TryGetFingerprint(),
+      Is.Null,
       "Items whose storage adapter doesn't implement ISupportsFingerprint return null — "
-      + "the cache plan treats consuming steps as uncacheable.");
+        + "the cache plan treats consuming steps as uncacheable."
+    );
   }
 
   [Test]
@@ -103,8 +132,11 @@ public class ComposedAdapterFingerprintTests
   private sealed class NonFingerprintMedium : IStorageMedium
   {
     public StorageTraits Traits => new();
+
     public FlowIO<Stream> ReadStream() => FlowIO.Pure<Stream>(new MemoryStream());
+
     public FlowIO<FlowUnit> WriteStream(Stream stream) => FlowIO.Pure(FlowUnit.Default);
+
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
   }
 }

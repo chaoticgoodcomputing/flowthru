@@ -40,8 +40,11 @@ public class ComposedStorageAdapterFailureTests
     );
 
     var validation = await RunInspect(adapter.ProbeSample(sampleSize: 3));
-    Assert.That(validation.IsValid, Is.True,
-      "ProbeSample should succeed when the medium exists and deserialization yields rows.");
+    Assert.That(
+      validation.IsValid,
+      Is.True,
+      "ProbeSample should succeed when the medium exists and deserialization yields rows."
+    );
   }
 
   [Test]
@@ -69,11 +72,16 @@ public class ComposedStorageAdapterFailureTests
     );
 
     var validation = await RunInspect(adapter.ProbeSample(sampleSize: 10));
-    Assert.That(validation.IsValid, Is.False,
-      "Deserialization failure must surface as an ProbeSample failure, not throw.");
+    Assert.That(
+      validation.IsValid,
+      Is.False,
+      "Deserialization failure must surface as an ProbeSample failure, not throw."
+    );
     Assert.That(
       validation.Errors,
-      Has.Some.Matches<ValidationError>(e => e.ErrorType == ValidationErrorType.DeserializationError)
+      Has.Some.Matches<ValidationError>(e =>
+        e.ErrorType == ValidationErrorType.DeserializationError
+      )
     );
   }
 
@@ -93,8 +101,11 @@ public class ComposedStorageAdapterFailureTests
     );
 
     var validation = await RunInspect(adapter.ProbeAllRows());
-    Assert.That(validation.IsValid, Is.True,
-      "ProbeAllRows should succeed when every row deserializes without error.");
+    Assert.That(
+      validation.IsValid,
+      Is.True,
+      "ProbeAllRows should succeed when every row deserializes without error."
+    );
   }
 
   [Test]
@@ -124,11 +135,16 @@ public class ComposedStorageAdapterFailureTests
     );
 
     var validation = await RunInspect(adapter.ProbeAllRows());
-    Assert.That(validation.IsValid, Is.False,
-      "ProbeAllRows must surface a thrown deserialization error as a validation failure.");
+    Assert.That(
+      validation.IsValid,
+      Is.False,
+      "ProbeAllRows must surface a thrown deserialization error as a validation failure."
+    );
     Assert.That(
       validation.Errors,
-      Has.Some.Matches<ValidationError>(e => e.ErrorType == ValidationErrorType.DeserializationError)
+      Has.Some.Matches<ValidationError>(e =>
+        e.ErrorType == ValidationErrorType.DeserializationError
+      )
     );
   }
 
@@ -146,15 +162,19 @@ public class ComposedStorageAdapterFailureTests
     var input = ItemFactory.Singleton.Memory<int>("missing-input").Declaring();
     var output = ItemFactory.Singleton.Memory<int>("output");
 
-    var flow = FlowBuilder.CreateFlow("missing-pin", b =>
-      b.AddStep<int, int>("noop", x => x, input, output)
+    var flow = FlowBuilder.CreateFlow(
+      "missing-pin",
+      b => b.AddStep<int, int>("noop", x => x, input, output)
     );
 
     var result = await PreFlightPipeline.Run(flow).Run();
     var validated = ((EffResult<Validated<PreFlightError, FlowUnit>>.Success)result).Value;
     var invalid = validated as Validated<PreFlightError, FlowUnit>.Invalid;
-    Assert.That(invalid, Is.Not.Null,
-      "Memory adapter without Save should fail pre-flight with an Invalid result.");
+    Assert.That(
+      invalid,
+      Is.Not.Null,
+      "Memory adapter without Save should fail pre-flight with an Invalid result."
+    );
     Assert.That(
       invalid!.Errors,
       Has.Some.Matches<PreFlightError>(e => e is PreFlightError.MissingInput),
@@ -213,7 +233,8 @@ public class ComposedStorageAdapterFailureTests
 
     public IAsyncEnumerable<StubRow> DeserializeRows(
       Stream stream,
-      CancellationToken cancellationToken = default)
+      CancellationToken cancellationToken = default
+    )
     {
       if (_throwOnDeserialize)
       {
@@ -222,8 +243,7 @@ public class ComposedStorageAdapterFailureTests
       return YieldRows(_rowsToYield);
     }
 
-    public Task SerializeRows(Stream stream, IAsyncEnumerable<StubRow> rows) =>
-      Task.CompletedTask;
+    public Task SerializeRows(Stream stream, IAsyncEnumerable<StubRow> rows) => Task.CompletedTask;
 
     private static async IAsyncEnumerable<StubRow> YieldRows(int count)
     {

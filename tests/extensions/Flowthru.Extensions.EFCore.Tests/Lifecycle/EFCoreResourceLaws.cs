@@ -27,7 +27,5 @@ namespace Flowthru.Extensions.EFCore.Tests.Lifecycle;
 [TestFixture(typeof(PostgresContainerBackend))]
 [Category("EFCore")]
 [Category("Laws")]
-public class EFCoreResourceLaws<TBackend>
-  : EphemeralResourceLaws<TBackend, BackendScope<DbScope>>
-  where TBackend : IEphemeralResourceBackend<BackendScope<DbScope>>, new()
-{ }
+public class EFCoreResourceLaws<TBackend> : EphemeralResourceLaws<TBackend, BackendScope<DbScope>>
+  where TBackend : IEphemeralResourceBackend<BackendScope<DbScope>>, new() { }

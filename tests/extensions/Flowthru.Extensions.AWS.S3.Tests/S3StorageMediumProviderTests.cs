@@ -29,12 +29,17 @@ public class S3StorageMediumProviderTests
   {
     if (Directory.Exists(_root))
     {
-      try { Directory.Delete(_root, recursive: true); } catch { /* best effort */ }
+      try
+      {
+        Directory.Delete(_root, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
-  private S3StorageMediumProvider Provider() =>
-    new(new LocalFileS3Gateway(_root));
+  private S3StorageMediumProvider Provider() => new(new LocalFileS3Gateway(_root));
 
   // ── CanHandle ───────────────────────────────────────────────────────────────
 
@@ -60,8 +65,11 @@ public class S3StorageMediumProviderTests
     var medium = Provider().Create(new Uri("s3://my-bucket/nested/path/file.bin"));
     await WriteThrough(medium, [7, 7, 7]);
 
-    Assert.That(File.Exists(Path.Combine(_root, "my-bucket", "nested", "path", "file.bin")), Is.True,
-      "A nested key should map to a nested path under {root}/{bucket}/.");
+    Assert.That(
+      File.Exists(Path.Combine(_root, "my-bucket", "nested", "path", "file.bin")),
+      Is.True,
+      "A nested key should map to a nested path under {root}/{bucket}/."
+    );
   }
 
   [Test]
@@ -70,8 +78,11 @@ public class S3StorageMediumProviderTests
     var medium = Provider().Create(new Uri("s3://my.bucket.name/key.bin"));
     await WriteThrough(medium, [1]);
 
-    Assert.That(File.Exists(Path.Combine(_root, "my.bucket.name", "key.bin")), Is.True,
-      "A dotted bucket name should be used verbatim as the bucket.");
+    Assert.That(
+      File.Exists(Path.Combine(_root, "my.bucket.name", "key.bin")),
+      Is.True,
+      "A dotted bucket name should be used verbatim as the bucket."
+    );
   }
 
   [Test]
@@ -80,8 +91,11 @@ public class S3StorageMediumProviderTests
     var medium = Provider().Create(new Uri("s3://bucket/my%20key.bin"));
     await WriteThrough(medium, [2]);
 
-    Assert.That(File.Exists(Path.Combine(_root, "bucket", "my key.bin")), Is.True,
-      "A percent-encoded space in the key should be decoded to a literal space.");
+    Assert.That(
+      File.Exists(Path.Combine(_root, "bucket", "my key.bin")),
+      Is.True,
+      "A percent-encoded space in the key should be decoded to a literal space."
+    );
   }
 
   // ── Invalid addresses ──────────────────────────────────────────────────────────
@@ -90,16 +104,21 @@ public class S3StorageMediumProviderTests
   [TestCase("s3://bucket/")]
   public void Create_NoKey_Throws(string uri)
   {
-    Assert.That(() => Provider().Create(new Uri(uri)),
+    Assert.That(
+      () => Provider().Create(new Uri(uri)),
       Throws.InstanceOf<InvalidOperationException>(),
-      "An s3:// URI with no object key is an invalid address and should fail early.");
+      "An s3:// URI with no object key is an invalid address and should fail early."
+    );
   }
 
   private static async Task WriteThrough(IStorageMedium medium, byte[] bytes)
   {
     using var input = new MemoryStream(bytes);
     var result = await medium.WriteStream(input).Run();
-    Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Success>(),
-      $"WriteStream should succeed. Got: {result}");
+    Assert.That(
+      result,
+      Is.InstanceOf<EffResult<FlowUnit>.Success>(),
+      $"WriteStream should succeed. Got: {result}"
+    );
   }
 }

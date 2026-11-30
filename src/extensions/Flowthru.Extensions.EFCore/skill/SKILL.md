@@ -52,9 +52,11 @@ services.AddFlowthru(b =>
 <!-- flowthru:snippet:docs:item-efcore-table:start -->
 ```csharp
 public IItem<IEnumerable<TrainingData>> TrainSplit =>
-  Declare(Item.Of<IEnumerable<TrainingData>>("XTrain")
-    .CheckWriteTarget()
-    .Bind(b => b.Using<SpaceflightsDbContext>().EFCoreTable()));
+  Declare(
+    Item.Of<IEnumerable<TrainingData>>("XTrain")
+      .CheckWriteTarget()
+      .Bind(b => b.Using<SpaceflightsDbContext>().EFCoreTable())
+  );
 ```
 _(source: [`SpaceflightsEFCore/Catalog.ModelInput.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/SpaceflightsEFCore/Data/_05_ModelInput/Catalog.ModelInput.cs))_
 <!-- flowthru:snippet:docs:item-efcore-table:end -->

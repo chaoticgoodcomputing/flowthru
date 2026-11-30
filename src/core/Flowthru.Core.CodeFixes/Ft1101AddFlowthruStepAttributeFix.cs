@@ -40,9 +40,7 @@ public sealed class Ft1101AddFlowthruStepAttributeFix : CodeFixProvider
     var diagnostic = context.Diagnostics.First();
     var document = context.Document;
 
-    var root = await document
-      .GetSyntaxRootAsync(context.CancellationToken)
-      .ConfigureAwait(false);
+    var root = await document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
     if (root is null)
     {
       return;
@@ -75,8 +73,7 @@ public sealed class Ft1101AddFlowthruStepAttributeFix : CodeFixProvider
     context.RegisterCodeFix(
       CodeAction.Create(
         title: $"Add [FlowthruStep] attribute to '{className}'",
-        createChangedSolution: ct =>
-          AddAttributeAsync(document.Project.Solution, declRef, ct),
+        createChangedSolution: ct => AddAttributeAsync(document.Project.Solution, declRef, ct),
         equivalenceKey: nameof(Ft1101AddFlowthruStepAttributeFix)
       ),
       diagnostic
@@ -96,15 +93,16 @@ public sealed class Ft1101AddFlowthruStepAttributeFix : CodeFixProvider
       return solution;
     }
 
-    var classRoot = await classDoc
-      .GetSyntaxRootAsync(cancellationToken)
-      .ConfigureAwait(false) as CompilationUnitSyntax;
+    var classRoot =
+      await classDoc.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false)
+      as CompilationUnitSyntax;
     if (classRoot is null)
     {
       return solution;
     }
 
-    var classNode = (await declRef.GetSyntaxAsync(cancellationToken).ConfigureAwait(false))
+    var classNode =
+      (await declRef.GetSyntaxAsync(cancellationToken).ConfigureAwait(false))
       as TypeDeclarationSyntax;
     if (classNode is null)
     {
@@ -137,13 +135,9 @@ public sealed class Ft1101AddFlowthruStepAttributeFix : CodeFixProvider
     return solution.WithDocumentSyntaxRoot(classDoc.Id, newRoot);
   }
 
-  private static CompilationUnitSyntax EnsureUsing(
-    CompilationUnitSyntax root,
-    string namespaceName
-  )
+  private static CompilationUnitSyntax EnsureUsing(CompilationUnitSyntax root, string namespaceName)
   {
-    bool alreadyPresent = root
-      .Usings.Any(u => u.Name?.ToString() == namespaceName);
+    bool alreadyPresent = root.Usings.Any(u => u.Name?.ToString() == namespaceName);
     if (alreadyPresent)
     {
       return root;
@@ -175,14 +169,14 @@ public sealed class Ft1101AddFlowthruStepAttributeFix : CodeFixProvider
 
     return expr switch
     {
-      MemberAccessExpressionSyntax ma =>
-        semanticModel.GetTypeInfo(ma.Expression, cancellationToken).Type as INamedTypeSymbol
-          ?? semanticModel.GetSymbolInfo(ma.Expression, cancellationToken).Symbol
-            as INamedTypeSymbol,
-      IdentifierNameSyntax id =>
-        semanticModel.GetSymbolInfo(id, cancellationToken).Symbol is IMethodSymbol method
-          ? method.ContainingType
-          : null,
+      MemberAccessExpressionSyntax ma => semanticModel
+        .GetTypeInfo(ma.Expression, cancellationToken)
+        .Type as INamedTypeSymbol
+        ?? semanticModel.GetSymbolInfo(ma.Expression, cancellationToken).Symbol as INamedTypeSymbol,
+      IdentifierNameSyntax id => semanticModel.GetSymbolInfo(id, cancellationToken).Symbol
+        is IMethodSymbol method
+        ? method.ContainingType
+        : null,
       _ => null,
     };
   }

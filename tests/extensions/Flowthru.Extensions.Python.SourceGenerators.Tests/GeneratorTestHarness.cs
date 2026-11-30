@@ -82,16 +82,19 @@ internal static class GeneratorTestHarness
       MetadataReference.CreateFromFile(typeof(Console).Assembly.Location),
       MetadataReference.CreateFromFile(typeof(Task).Assembly.Location),
     };
-    foreach (var name in new[]
+    foreach (
+      var name in new[]
+      {
+        "System.Runtime",
+        "System.Collections",
+        "System.Linq",
+        "netstandard",
+        "System.Threading.Tasks",
+      }
+    )
     {
-      "System.Runtime",
-      "System.Collections",
-      "System.Linq",
-      "netstandard",
-      "System.Threading.Tasks",
-    })
-    {
-      var asm = AppDomain.CurrentDomain.GetAssemblies()
+      var asm = AppDomain
+        .CurrentDomain.GetAssemblies()
         .FirstOrDefault(a => a.GetName().Name == name);
       if (asm is not null && !string.IsNullOrEmpty(asm.Location))
       {
@@ -117,11 +120,7 @@ internal static class GeneratorTestHarness
         : additionalFiles.ToImmutableArray()
     );
 
-    driver = driver.RunGeneratorsAndUpdateCompilation(
-      compilation,
-      out _,
-      out var diagnostics
-    );
+    driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out _, out var diagnostics);
 
     var runResult = driver.GetRunResult();
     var generated = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -141,6 +140,8 @@ internal static class GeneratorTestHarness
   /// Same convenience extension as the analyzer harness in
   /// <c>Flowthru.Core.SourceGenerators.Tests</c>.
   /// </summary>
-  public static IEnumerable<Diagnostic> Where(this IEnumerable<Diagnostic> diagnostics, string diagnosticId) =>
-    diagnostics.Where(d => d.Id == diagnosticId);
+  public static IEnumerable<Diagnostic> Where(
+    this IEnumerable<Diagnostic> diagnostics,
+    string diagnosticId
+  ) => diagnostics.Where(d => d.Id == diagnosticId);
 }

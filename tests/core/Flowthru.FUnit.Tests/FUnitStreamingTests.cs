@@ -51,8 +51,8 @@ public class FUnitStreamingTests : FUnitContext
   [Test]
   public async Task InvokeStream_Step_TransformsLazily()
   {
-    Func<FlowSource<NumberRow>, FlowSource<NumberRow>> doubler =
-      src => src.Where(r => r.Value > 0).Map(r => r with { Value = r.Value * 2 });
+    Func<FlowSource<NumberRow>, FlowSource<NumberRow>> doubler = src =>
+      src.Where(r => r.Value > 0).Map(r => r with { Value = r.Value * 2 });
 
     var result = await InvokeStream(
       doubler,
@@ -100,7 +100,10 @@ public class FUnitStreamingTests : FUnitContext
     var result = await RunStream(Samples.Source(1, 2, 3));
 
     Assert.That(result, Is.InstanceOf<EffResult<IReadOnlyList<int>>.Success>());
-    Assert.That(((EffResult<IReadOnlyList<int>>.Success)result).Value, Is.EqualTo(new[] { 1, 2, 3 }));
+    Assert.That(
+      ((EffResult<IReadOnlyList<int>>.Success)result).Value,
+      Is.EqualTo(new[] { 1, 2, 3 })
+    );
   }
 
   // ===========================================================================
@@ -166,18 +169,31 @@ public class FUnitStreamingTests : FUnitContext
     // Cancel after the second element is pulled — a mid-stream cancellation.
     var tracked = new TrackingSource<int>(
       new[] { 1, 2, 3, 4, 5 },
-      onPulled: index => { if (index == 2) cts.Cancel(); }
+      onPulled: index =>
+      {
+        if (index == 2)
+          cts.Cancel();
+      }
     );
 
     var result = await RunStream(tracked.Source, cts.Token);
 
     Assert.That(result, Is.InstanceOf<EffResult<IReadOnlyList<int>>.Failure>());
-    Assert.That(((EffResult<IReadOnlyList<int>>.Failure)result).Error,
-      Is.InstanceOf<RuntimeError.Cancelled>());
-    Assert.That(tracked.Released, Is.True, "The bracket must release even when cancelled mid-stream.");
+    Assert.That(
+      ((EffResult<IReadOnlyList<int>>.Failure)result).Error,
+      Is.InstanceOf<RuntimeError.Cancelled>()
+    );
+    Assert.That(
+      tracked.Released,
+      Is.True,
+      "The bracket must release even when cancelled mid-stream."
+    );
     Assert.That(tracked.LastReleaseError, Is.InstanceOf<RuntimeError.Cancelled>());
-    Assert.That(tracked.PulledCount, Is.LessThan(5),
-      "A mid-stream cancel must stop the read before draining every element.");
+    Assert.That(
+      tracked.PulledCount,
+      Is.LessThan(5),
+      "A mid-stream cancel must stop the read before draining every element."
+    );
   }
 
   // ===========================================================================
@@ -193,7 +209,10 @@ public class FUnitStreamingTests : FUnitContext
 
     Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Success>());
     Assert.That(sink.Written, Is.EqualTo(new[] { 1, 2, 3, 4, 5 }));
-    Assert.That(sink.Events, Is.EqualTo(new[] { "open", "write(2)", "write(2)", "write(1)", "complete", "dispose" }));
+    Assert.That(
+      sink.Events,
+      Is.EqualTo(new[] { "open", "write(2)", "write(2)", "write(1)", "complete", "dispose" })
+    );
     Assert.That(sink.Completed, Is.True);
     Assert.That(sink.Disposed, Is.True);
   }

@@ -19,30 +19,34 @@ public static class BuildComparisonStep
 
   public static Func<IEnumerable<BenchmarkMeasurement>, IEnumerable<BenchmarkComparison>> Create()
   {
-    return measurements => measurements
-      .GroupBy(m => m.InputRows)
-      .OrderBy(g => g.Key)
-      .Select(g =>
-      {
-        var eager = g.Single(m =>
-          string.Equals(m.TransformPath, "Eager", StringComparison.OrdinalIgnoreCase));
-        var engine = g.Single(m =>
-          string.Equals(m.TransformPath, "Engine", StringComparison.OrdinalIgnoreCase));
-
-        return new BenchmarkComparison
+    return measurements =>
+      measurements
+        .GroupBy(m => m.InputRows)
+        .OrderBy(g => g.Key)
+        .Select(g =>
         {
-          InputRows = g.Key,
-          OutputRows = eager.OutputRows,
-          EagerMs = eager.ElapsedMs,
-          EngineMs = engine.ElapsedMs,
-          SpeedupX = Round2((double)eager.ElapsedMs / Math.Max(1, engine.ElapsedMs)),
-          EagerAllocatedMb = Round2(eager.AllocatedBytes / BytesPerMb),
-          EngineAllocatedMb = Round2(engine.AllocatedBytes / BytesPerMb),
-          AllocationRatioX = Round2(
-            (double)eager.AllocatedBytes / Math.Max(1, engine.AllocatedBytes)),
-        };
-      })
-      .ToList();
+          var eager = g.Single(m =>
+            string.Equals(m.TransformPath, "Eager", StringComparison.OrdinalIgnoreCase)
+          );
+          var engine = g.Single(m =>
+            string.Equals(m.TransformPath, "Engine", StringComparison.OrdinalIgnoreCase)
+          );
+
+          return new BenchmarkComparison
+          {
+            InputRows = g.Key,
+            OutputRows = eager.OutputRows,
+            EagerMs = eager.ElapsedMs,
+            EngineMs = engine.ElapsedMs,
+            SpeedupX = Round2((double)eager.ElapsedMs / Math.Max(1, engine.ElapsedMs)),
+            EagerAllocatedMb = Round2(eager.AllocatedBytes / BytesPerMb),
+            EngineAllocatedMb = Round2(engine.AllocatedBytes / BytesPerMb),
+            AllocationRatioX = Round2(
+              (double)eager.AllocatedBytes / Math.Max(1, engine.AllocatedBytes)
+            ),
+          };
+        })
+        .ToList();
   }
 
   private static double Round2(double value) => Math.Round(value, 2);
@@ -52,7 +56,10 @@ public static class BuildComparisonStep
   public class Tests : FUnitContext
   {
     private static BenchmarkMeasurement Row(
-      string path, int inputRows, long elapsedMs, long allocatedBytes
+      string path,
+      int inputRows,
+      long elapsedMs,
+      long allocatedBytes
     ) =>
       new()
       {

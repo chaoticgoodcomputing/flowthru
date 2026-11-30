@@ -63,10 +63,7 @@ public interface IS3GatewayBackend
 /// <param name="Gateway">The <see cref="IS3Gateway"/> under test.</param>
 /// <param name="Bucket">The bucket the laws address.</param>
 /// <param name="KeyPrefix">A unique-per-resource prefix the laws prepend to every key they touch.</param>
-public sealed record S3GatewayContext(
-  IS3Gateway Gateway,
-  string Bucket,
-  string KeyPrefix)
+public sealed record S3GatewayContext(IS3Gateway Gateway, string Bucket, string KeyPrefix)
 {
   /// <summary>Qualify a logical key with this context's unique prefix.</summary>
   public string Key(string logicalName) => $"{KeyPrefix}{logicalName}";

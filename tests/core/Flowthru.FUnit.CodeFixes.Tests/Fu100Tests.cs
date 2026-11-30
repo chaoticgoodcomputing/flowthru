@@ -100,10 +100,7 @@ public class Fu100Tests
 
     // The codefix registers exactly the "scaffold new container" action.
     Assert.That(result.RegisteredCodeFixTitles.Length, Is.EqualTo(1));
-    Assert.That(
-      result.RegisteredCodeFixTitles[0],
-      Does.Contain("Create [FUnitStubContainer]")
-    );
+    Assert.That(result.RegisteredCodeFixTitles[0], Does.Contain("Create [FUnitStubContainer]"));
 
     // Applying the fix mutates exactly one document (the source itself —
     // there's no other doc since no container existed).
@@ -111,7 +108,10 @@ public class Fu100Tests
     var fixedText = result.ChangedDocuments.Single().Value;
     Assert.That(fixedText, Does.Contain("[global::Flowthru.Step.Testing.FUnitStubContainer]"));
     Assert.That(fixedText, Does.Contain("internal static class TestStubs"));
-    Assert.That(fixedText, Does.Contain("services.AddSingleton<global::TestProject.IMyService, TODO_StubImpl>()"));
+    Assert.That(
+      fixedText,
+      Does.Contain("services.AddSingleton<global::TestProject.IMyService, TODO_StubImpl>()")
+    );
   }
 
   [Test]
@@ -158,10 +158,7 @@ public class Fu100Tests
       sourceCode: source
     );
 
-    Assert.That(
-      result.InitialDiagnostics.Where(d => d.Id == "FU100").ToList(),
-      Is.Not.Empty
-    );
+    Assert.That(result.InitialDiagnostics.Where(d => d.Id == "FU100").ToList(), Is.Not.Empty);
 
     Assert.That(
       result.RegisteredCodeFixTitles[0],
@@ -176,8 +173,11 @@ public class Fu100Tests
     );
     // The registration must end up inside the existing Configure body, not as
     // a new container scaffold.
-    Assert.That(fixedText, Does.Not.Contain("internal static class TestStubs"),
-      "Should append into the existing TestStubs, not scaffold a new container.");
+    Assert.That(
+      fixedText,
+      Does.Not.Contain("internal static class TestStubs"),
+      "Should append into the existing TestStubs, not scaffold a new container."
+    );
   }
 
   [Test]

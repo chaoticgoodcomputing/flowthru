@@ -75,7 +75,9 @@ public class Program
       // attributed with [FlowthruStep] over CSV-backed catalog items
       // automatically participate; Python steps and inline-Func steps
       // remain uncacheable (see ReportingFlow comments for why).
-      flowthru.UseCacheStorage(b => b.Json().AtPath(Path.Combine(basePath, ".flowthru", "cache.json")));
+      flowthru.UseCacheStorage(b =>
+        b.Json().AtPath(Path.Combine(basePath, ".flowthru", "cache.json"))
+      );
 
       flowthru.ConfigureMetadata(meta =>
       {

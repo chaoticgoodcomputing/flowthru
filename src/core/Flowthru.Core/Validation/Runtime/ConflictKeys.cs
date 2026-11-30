@@ -21,12 +21,16 @@ public static class ConflictKeys
   /// </summary>
   public static IEnumerable<(ServiceDependency Dep, ConflictOp Op)> Of(IStepNode step)
   {
-    if (step is null) throw new ArgumentNullException(nameof(step));
-    foreach (var dep in step.ServiceDependencies) yield return (dep, ConflictOp.Use);
+    if (step is null)
+      throw new ArgumentNullException(nameof(step));
+    foreach (var dep in step.ServiceDependencies)
+      yield return (dep, ConflictOp.Use);
     foreach (var input in step.Inputs)
-      foreach (var dep in input.ServiceDependencies) yield return (dep, ConflictOp.Read);
+    foreach (var dep in input.ServiceDependencies)
+      yield return (dep, ConflictOp.Read);
     foreach (var output in step.Outputs)
-      foreach (var dep in output.ServiceDependencies) yield return (dep, ConflictOp.Write);
+    foreach (var dep in output.ServiceDependencies)
+      yield return (dep, ConflictOp.Write);
   }
 
   /// <summary>

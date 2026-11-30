@@ -50,7 +50,8 @@ public sealed class RetryingSheetsGateway : ISheetsGateway, IFlowResourceProvide
   public RetryingSheetsGateway(
     ISheetsGateway inner,
     SheetsRetryOptions? options = null,
-    TimeProvider? timeProvider = null)
+    TimeProvider? timeProvider = null
+  )
   {
     _inner = inner ?? throw new ArgumentNullException(nameof(inner));
     _options = options ?? new SheetsRetryOptions();
@@ -61,7 +62,8 @@ public sealed class RetryingSheetsGateway : ISheetsGateway, IFlowResourceProvide
       throw new ArgumentOutOfRangeException(
         nameof(options),
         _options.MaxAttempts,
-        $"{nameof(SheetsRetryOptions.MaxAttempts)} must be at least 1.");
+        $"{nameof(SheetsRetryOptions.MaxAttempts)} must be at least 1."
+      );
     }
   }
 
@@ -71,31 +73,47 @@ public sealed class RetryingSheetsGateway : ISheetsGateway, IFlowResourceProvide
   // ── IFlowResourceProvider (forwarded from the inner gateway) ─────────────
 
   /// <inheritdoc/>
-  public IFlowResource? FlowResource =>
-    (_inner as IFlowResourceProvider)?.FlowResource;
+  public IFlowResource? FlowResource => (_inner as IFlowResourceProvider)?.FlowResource;
 
   // ── ISheetsGateway ───────────────────────────────────────────────────────
 
   /// <inheritdoc/>
-  public Task<ResolvedTable?> ResolveTable(string spreadsheetId, string tableName, CancellationToken ct) =>
-    Retry(() => _inner.ResolveTable(spreadsheetId, tableName, ct), ct);
+  public Task<ResolvedTable?> ResolveTable(
+    string spreadsheetId,
+    string tableName,
+    CancellationToken ct
+  ) => Retry(() => _inner.ResolveTable(spreadsheetId, tableName, ct), ct);
 
   /// <inheritdoc/>
-  public Task<TableData> ReadRows(string spreadsheetId, ResolvedTable table, CancellationToken ct) =>
-    Retry(() => _inner.ReadRows(spreadsheetId, table, ct), ct);
+  public Task<TableData> ReadRows(
+    string spreadsheetId,
+    ResolvedTable table,
+    CancellationToken ct
+  ) => Retry(() => _inner.ReadRows(spreadsheetId, table, ct), ct);
 
   /// <inheritdoc/>
-  public Task ReplaceRows(string spreadsheetId, ResolvedTable table, TableData rows, CancellationToken ct) =>
-    Retry(async () =>
-    {
-      await _inner.ReplaceRows(spreadsheetId, table, rows, ct).ConfigureAwait(false);
-      return FlowUnit.Default;
-    }, ct);
+  public Task ReplaceRows(
+    string spreadsheetId,
+    ResolvedTable table,
+    TableData rows,
+    CancellationToken ct
+  ) =>
+    Retry(
+      async () =>
+      {
+        await _inner.ReplaceRows(spreadsheetId, table, rows, ct).ConfigureAwait(false);
+        return FlowUnit.Default;
+      },
+      ct
+    );
 
   /// <inheritdoc/>
   public Task<ResolvedTable> AddTable(
-    string spreadsheetId, string tableName, TableSchema schema, CancellationToken ct) =>
-    Retry(() => _inner.AddTable(spreadsheetId, tableName, schema, ct), ct);
+    string spreadsheetId,
+    string tableName,
+    TableSchema schema,
+    CancellationToken ct
+  ) => Retry(() => _inner.AddTable(spreadsheetId, tableName, schema, ct), ct);
 
   // ── Retry core ─────────────────────────────────────────────────────────
 
@@ -149,7 +167,8 @@ public sealed class RetryingSheetsGateway : ISheetsGateway, IFlowResourceProvide
 
   private TimeSpan Clamp(TimeSpan delay)
   {
-    if (delay < TimeSpan.Zero) return TimeSpan.Zero;
+    if (delay < TimeSpan.Zero)
+      return TimeSpan.Zero;
     return delay > _options.MaxDelay ? _options.MaxDelay : delay;
   }
 }

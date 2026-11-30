@@ -163,7 +163,9 @@ public class ItemTestRunnerGeneratorTests
 
     Assert.That(
       runner,
-      Does.Contain("public void Duplicate() => RunItemTest(\"Duplicate\", 0, \"Fixtures/dup.json\");"),
+      Does.Contain(
+        "public void Duplicate() => RunItemTest(\"Duplicate\", 0, \"Fixtures/dup.json\");"
+      ),
       runner
     );
   }

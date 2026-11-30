@@ -81,6 +81,17 @@ public sealed class ItemLabelConfigurationKeyAnalyzer : DiagnosticAnalyzer
   }
 
   /// <summary>
+  /// Whether <paramref name="method"/> declares an item from a label:
+  /// <c>Item.Of&lt;T&gt;</c> or <c>EnvironmentItem&lt;TEnv&gt;.Of&lt;T&gt;</c>.
+  /// </summary>
+  public static bool IsItemDeclaration(IMethodSymbol method) =>
+    method.Name == OfMethodName
+    && method.ContainingType?.OriginalDefinition is { } containing
+    && DeclaringTypes.Contains(
+      $"{containing.ContainingNamespace.ToDisplayString()}.{containing.MetadataName}"
+    );
+
+  /// <summary>
   /// Why <paramref name="label"/> isn't a configuration key segment, or
   /// <c>null</c> when it is.
   /// </summary>

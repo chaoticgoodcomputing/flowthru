@@ -10,16 +10,16 @@ public static class PreprocessCompaniesStep
   public static Func<
     (IEnumerable<CompanySchema>, SeedingOptions),
     IEnumerable<PreprocessedCompanySchema>
-  > Create() => input =>
-  {
-    var (raw, options) = input;
-    var real = raw.Select(Parse).Where(item => item is not null).Cast<PreprocessedCompanySchema>();
-    var synthetic = SyntheticDataSeeder.Companies(
-      options.SyntheticCompanies,
-      options.RandomSeed
-    );
-    return real.Concat(synthetic);
-  };
+  > Create() =>
+    input =>
+    {
+      var (raw, options) = input;
+      var real = raw.Select(Parse)
+        .Where(item => item is not null)
+        .Cast<PreprocessedCompanySchema>();
+      var synthetic = SyntheticDataSeeder.Companies(options.SyntheticCompanies, options.RandomSeed);
+      return real.Concat(synthetic);
+    };
 
   private static PreprocessedCompanySchema? Parse(CompanySchema raw)
   {

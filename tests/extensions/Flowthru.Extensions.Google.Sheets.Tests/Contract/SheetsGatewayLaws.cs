@@ -53,9 +53,7 @@ public sealed class SheetsGatewayLaws<TBackend>
     _backend = new TBackend();
     foreach (var capability in _backend.RequiredCapabilities)
     {
-      Assume.That(
-        capability.IsAvailable(),
-        $"[{capability.Name}] {capability.MissingMessage}");
+      Assume.That(capability.IsAvailable(), $"[{capability.Name}] {capability.MissingMessage}");
     }
     await _backend.InitializeAsync();
   }
@@ -90,7 +88,11 @@ public sealed class SheetsGatewayLaws<TBackend>
     Assert.That(resolved, Is.Not.Null, "A created table should resolve.");
     Assert.That(resolved!.Name, Is.EqualTo(name));
 
-    var absent = await ctx.Gateway.ResolveTable(ctx.SpreadsheetId, ctx.Table("NoSuchTable"), default);
+    var absent = await ctx.Gateway.ResolveTable(
+      ctx.SpreadsheetId,
+      ctx.Table("NoSuchTable"),
+      default
+    );
     Assert.That(absent, Is.Null, "An absent table should resolve to null, not throw.");
   }
 
@@ -103,20 +105,22 @@ public sealed class SheetsGatewayLaws<TBackend>
   {
     var ctx = Fresh();
     var name = ctx.Table("Dup");
-    var schema = new TableSchema(new[]
-    {
-      new TableColumn("Name", ColumnType.Text),
-      new TableColumn("Amount", ColumnType.Number),
-    });
+    var schema = new TableSchema(
+      new[]
+      {
+        new TableColumn("Name", ColumnType.Text),
+        new TableColumn("Amount", ColumnType.Number),
+      }
+    );
 
     var created = await ctx.Gateway.AddTable(ctx.SpreadsheetId, name, schema, default);
-    Assert.That(created.Schema.Columns.Select(c => c.Name),
-      Is.EqualTo(new[] { "Name", "Amount" }));
+    Assert.That(created.Schema.Columns.Select(c => c.Name), Is.EqualTo(new[] { "Name", "Amount" }));
 
     Assert.That(
       async () => await ctx.Gateway.AddTable(ctx.SpreadsheetId, name, schema, default),
       Throws.Exception,
-      "Creating a duplicate-named table should throw.");
+      "Creating a duplicate-named table should throw."
+    );
   }
 
   /// <summary>
@@ -132,26 +136,35 @@ public sealed class SheetsGatewayLaws<TBackend>
     var schema = TextSchema("Name");
     var created = await ctx.Gateway.AddTable(ctx.SpreadsheetId, name, schema, default);
 
-    await ctx.Gateway.ReplaceRows(ctx.SpreadsheetId, created,
-      new TableData(schema, new[]
-      {
-        Row(FieldValue.Text("a")),
-        Row(FieldValue.Text("b")),
-        Row(FieldValue.Text("c")),
-      }), default);
+    await ctx.Gateway.ReplaceRows(
+      ctx.SpreadsheetId,
+      created,
+      new TableData(
+        schema,
+        new[] { Row(FieldValue.Text("a")), Row(FieldValue.Text("b")), Row(FieldValue.Text("c")) }
+      ),
+      default
+    );
 
     // Re-resolve so the range reflects the now-larger table before shrinking it.
     var afterThree = await ctx.Gateway.ResolveTable(ctx.SpreadsheetId, name, default);
-    await ctx.Gateway.ReplaceRows(ctx.SpreadsheetId, afterThree!,
-      new TableData(afterThree!.Schema, new[] { Row(FieldValue.Text("only")) }), default);
+    await ctx.Gateway.ReplaceRows(
+      ctx.SpreadsheetId,
+      afterThree!,
+      new TableData(afterThree!.Schema, new[] { Row(FieldValue.Text("only")) }),
+      default
+    );
 
     var resolved = await ctx.Gateway.ResolveTable(ctx.SpreadsheetId, name, default);
     var read = await ctx.Gateway.ReadRows(ctx.SpreadsheetId, resolved!, default);
 
     Assert.That(read.RowCount, Is.EqualTo(1), "Stale trailing rows should be gone.");
     Assert.That(read.Rows[0][0], Is.EqualTo(FieldValue.Text("only")));
-    Assert.That(resolved!.Schema.Columns.Select(c => c.Name),
-      Is.EqualTo(new[] { "Name" }), "Header / columns should be preserved by a replace.");
+    Assert.That(
+      resolved!.Schema.Columns.Select(c => c.Name),
+      Is.EqualTo(new[] { "Name" }),
+      "Header / columns should be preserved by a replace."
+    );
   }
 
   /// <summary>
@@ -164,25 +177,35 @@ public sealed class SheetsGatewayLaws<TBackend>
   {
     var ctx = Fresh();
     var name = ctx.Table("Typed");
-    var schema = new TableSchema(new[]
-    {
-      new TableColumn("Name", ColumnType.Text),
-      new TableColumn("Amount", ColumnType.Number),
-      new TableColumn("Flag", ColumnType.Bool),
-      new TableColumn("When", ColumnType.Date),
-    });
+    var schema = new TableSchema(
+      new[]
+      {
+        new TableColumn("Name", ColumnType.Text),
+        new TableColumn("Amount", ColumnType.Number),
+        new TableColumn("Flag", ColumnType.Bool),
+        new TableColumn("When", ColumnType.Date),
+      }
+    );
     var created = await ctx.Gateway.AddTable(ctx.SpreadsheetId, name, schema, default);
 
     var date = new DateTime(2026, 1, 15, 0, 0, 0, DateTimeKind.Unspecified);
-    await ctx.Gateway.ReplaceRows(ctx.SpreadsheetId, created,
-      new TableData(schema, new[]
-      {
-        Row(
-          FieldValue.Text("alpha"),
-          FieldValue.Number(12.5),
-          FieldValue.Bool(true),
-          FieldValue.Temporal(date, TemporalKind.Date)),
-      }), default);
+    await ctx.Gateway.ReplaceRows(
+      ctx.SpreadsheetId,
+      created,
+      new TableData(
+        schema,
+        new[]
+        {
+          Row(
+            FieldValue.Text("alpha"),
+            FieldValue.Number(12.5),
+            FieldValue.Bool(true),
+            FieldValue.Temporal(date, TemporalKind.Date)
+          ),
+        }
+      ),
+      default
+    );
 
     var resolved = await ctx.Gateway.ResolveTable(ctx.SpreadsheetId, name, default);
     var read = await ctx.Gateway.ReadRows(ctx.SpreadsheetId, resolved!, default);
@@ -196,10 +219,16 @@ public sealed class SheetsGatewayLaws<TBackend>
     // The contract: a Date column reads back as a serial Number, never a
     // Temporal. The serial is Flowthru's own epoch math (SheetsTranslator.ToSerial),
     // which the write path uses, so write→read is self-consistent across backends.
-    Assert.That(row[3].Kind, Is.EqualTo(FieldKind.Number),
-      "A Date column should read back as a serial Number, not a Temporal.");
-    Assert.That(row[3].NumberValue, Is.EqualTo(SheetsTranslator.ToSerial(date)),
-      "The serial should be the value the write path emitted.");
+    Assert.That(
+      row[3].Kind,
+      Is.EqualTo(FieldKind.Number),
+      "A Date column should read back as a serial Number, not a Temporal."
+    );
+    Assert.That(
+      row[3].NumberValue,
+      Is.EqualTo(SheetsTranslator.ToSerial(date)),
+      "The serial should be the value the write path emitted."
+    );
   }
 
   /// <summary>
@@ -212,19 +241,23 @@ public sealed class SheetsGatewayLaws<TBackend>
   {
     var ctx = Fresh();
     var name = ctx.Table("Types");
-    var schema = new TableSchema(new[]
-    {
-      new TableColumn("Name", ColumnType.Text),
-      new TableColumn("Amount", ColumnType.Number),
-      new TableColumn("When", ColumnType.DateTime),
-    });
+    var schema = new TableSchema(
+      new[]
+      {
+        new TableColumn("Name", ColumnType.Text),
+        new TableColumn("Amount", ColumnType.Number),
+        new TableColumn("When", ColumnType.DateTime),
+      }
+    );
 
     await ctx.Gateway.AddTable(ctx.SpreadsheetId, name, schema, default);
     var resolved = await ctx.Gateway.ResolveTable(ctx.SpreadsheetId, name, default);
 
     Assert.That(resolved, Is.Not.Null);
-    Assert.That(resolved!.Schema.Columns.Select(c => c.Type),
-      Is.EqualTo(new[] { ColumnType.Text, ColumnType.Number, ColumnType.DateTime }));
+    Assert.That(
+      resolved!.Schema.Columns.Select(c => c.Type),
+      Is.EqualTo(new[] { ColumnType.Text, ColumnType.Number, ColumnType.DateTime })
+    );
   }
 
   // ── Helpers ─────────────────────────────────────────────────────────────────

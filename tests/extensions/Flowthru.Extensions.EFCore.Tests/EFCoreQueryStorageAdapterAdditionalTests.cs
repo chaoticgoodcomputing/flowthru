@@ -26,7 +26,15 @@ public class EFCoreQueryStorageAdapterAdditionalTests
     (_factory, _dbPath) = TestDbContextFactoryBuilder.Build();
     // Pre-populate with one row so default-disallow-empty inspections succeed.
     using var ctx = _factory.CreateDbContext();
-    ctx.Set<TestEntity>().Add(new TestEntity { Id = 1, Name = "seed", Value = 1.0 });
+    ctx.Set<TestEntity>()
+      .Add(
+        new TestEntity
+        {
+          Id = 1,
+          Name = "seed",
+          Value = 1.0,
+        }
+      );
     ctx.SaveChanges();
   }
 
@@ -35,17 +43,20 @@ public class EFCoreQueryStorageAdapterAdditionalTests
   {
     if (File.Exists(_dbPath))
     {
-      try { File.Delete(_dbPath); }
-      catch { /* best effort */ }
+      try
+      {
+        File.Delete(_dbPath);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
   [Test]
   public async Task ProbeSample_PopulatedTable_Succeeds()
   {
-    var adapter = new EFCoreQueryStorageAdapter<TestEntity>(
-      () => _factory.CreateDbContext()
-    );
+    var adapter = new EFCoreQueryStorageAdapter<TestEntity>(() => _factory.CreateDbContext());
     var inspect = await adapter.ProbeSample(5).Run();
     Assert.That(((EffResult<ValidationResult>.Success)inspect).Value.IsValid, Is.True);
   }
@@ -53,9 +64,7 @@ public class EFCoreQueryStorageAdapterAdditionalTests
   [Test]
   public async Task ProbeAllRows_PopulatedTable_Succeeds()
   {
-    var adapter = new EFCoreQueryStorageAdapter<TestEntity>(
-      () => _factory.CreateDbContext()
-    );
+    var adapter = new EFCoreQueryStorageAdapter<TestEntity>(() => _factory.CreateDbContext());
     var inspect = await adapter.ProbeAllRows().Run();
     Assert.That(((EffResult<ValidationResult>.Success)inspect).Value.IsValid, Is.True);
   }
@@ -63,9 +72,7 @@ public class EFCoreQueryStorageAdapterAdditionalTests
   [Test]
   public async Task ProbeWriteTarget_ExistingTable_Succeeds()
   {
-    var adapter = new EFCoreQueryStorageAdapter<TestEntity>(
-      () => _factory.CreateDbContext()
-    );
+    var adapter = new EFCoreQueryStorageAdapter<TestEntity>(() => _factory.CreateDbContext());
     var inspect = await adapter.ProbeWriteTarget().Run();
     Assert.That(((EffResult<ValidationResult>.Success)inspect).Value.IsValid, Is.True);
   }
@@ -73,9 +80,7 @@ public class EFCoreQueryStorageAdapterAdditionalTests
   [Test]
   public async Task GetCountAsync_ReportsRowCount()
   {
-    var adapter = new EFCoreQueryStorageAdapter<TestEntity>(
-      () => _factory.CreateDbContext()
-    );
+    var adapter = new EFCoreQueryStorageAdapter<TestEntity>(() => _factory.CreateDbContext());
     var hasCount = (IHasEfficientCount)adapter;
     var result = await hasCount.GetCountAsync().Run();
     Assert.That(((EffResult<int>.Success)result).Value, Is.EqualTo(1));

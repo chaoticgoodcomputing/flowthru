@@ -69,9 +69,13 @@ public class FUnitDiagnosticAnalyzerTests
       new FUnitDiagnosticAnalyzer(),
       new[] { FlowthruStepStub, consumer }
     );
-    Assert.That(diags.WithId("FU001").ToList(), Is.Not.Empty,
+    Assert.That(
+      diags.WithId("FU001").ToList(),
+      Is.Not.Empty,
       "FU001 should fire on a [FlowthruStep] class with no [FUnitStepTest] anywhere. "
-      + "Got: " + string.Join(", ", diags.Select(d => d.Id)));
+        + "Got: "
+        + string.Join(", ", diags.Select(d => d.Id))
+    );
   }
 
   [Test]
@@ -94,8 +98,11 @@ public class FUnitDiagnosticAnalyzerTests
       new FUnitDiagnosticAnalyzer(),
       new[] { FlowthruStepStub, consumer }
     );
-    Assert.That(diags.WithId("FU001").ToList(), Is.Empty,
-      "FU001 should be silent when a [FUnitStepTest] method targets the step.");
+    Assert.That(
+      diags.WithId("FU001").ToList(),
+      Is.Empty,
+      "FU001 should be silent when a [FUnitStepTest] method targets the step."
+    );
   }
 
   [Test]
@@ -124,8 +131,11 @@ public class FUnitDiagnosticAnalyzerTests
       new[] { FlowthruStepStub, consumer }
     );
     var fu001 = diags.WithId("FU001").ToList();
-    Assert.That(fu001, Is.Not.Empty,
-      "FU001 should fire for OrphanStep even when CoveredStep has a test.");
+    Assert.That(
+      fu001,
+      Is.Not.Empty,
+      "FU001 should fire for OrphanStep even when CoveredStep has a test."
+    );
     Assert.That(
       fu001.Any(d => d.GetMessage().Contains("OrphanStep")),
       Is.True,
@@ -167,8 +177,11 @@ public class FUnitDiagnosticAnalyzerTests
       new[] { FlowthruStepStub, consumer }
     );
     var fu002 = diags.WithId("FU002").ToList();
-    Assert.That(fu002, Is.Not.Empty,
-      "FU002 should fire on an FUnitContext subclass not wrapped in #if FUNIT_ENABLED.");
+    Assert.That(
+      fu002,
+      Is.Not.Empty,
+      "FU002 should fire on an FUnitContext subclass not wrapped in #if FUNIT_ENABLED."
+    );
     Assert.That(
       fu002.Any(d => d.GetMessage().Contains("UnguardedTests")),
       Is.True,
@@ -192,8 +205,11 @@ public class FUnitDiagnosticAnalyzerTests
       new FUnitDiagnosticAnalyzer(),
       new[] { FlowthruStepStub, consumer }
     );
-    Assert.That(diags.WithId("FU002").ToList(), Is.Empty,
-      "FU002 should be silent when the subclass sits inside #if FUNIT_ENABLED.");
+    Assert.That(
+      diags.WithId("FU002").ToList(),
+      Is.Empty,
+      "FU002 should be silent when the subclass sits inside #if FUNIT_ENABLED."
+    );
   }
 
   [Test]
@@ -232,8 +248,11 @@ public class FUnitDiagnosticAnalyzerTests
     var fu002 = diags.WithId("FU002").ToList();
     // Both IntermediateContext and DeepUnguardedTests inherit from
     // FUnitContext (directly and transitively). Each should trigger.
-    Assert.That(fu002, Is.Not.Empty,
-      "FU002 should fire on transitively-derived FUnitContext subclasses too.");
+    Assert.That(
+      fu002,
+      Is.Not.Empty,
+      "FU002 should fire on transitively-derived FUnitContext subclasses too."
+    );
     Assert.That(
       fu002.Select(d => d.GetMessage()).Any(m => m.Contains("DeepUnguardedTests")),
       Is.True,

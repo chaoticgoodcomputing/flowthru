@@ -91,7 +91,8 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
 
   private static JsonSerializerOptions ConfigureConverters(JsonSerializerOptions options)
   {
-    if (options is null) throw new ArgumentNullException(nameof(options));
+    if (options is null)
+      throw new ArgumentNullException(nameof(options));
     options.Converters.Add(new SerializedLabelJsonConverterFactory());
     // [SerializedEnum]-decorated enum properties honor their declared
     // mapping (parallel to JsonFormatSerializer). Without this, enums
@@ -126,7 +127,9 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
           bufferSize: 4096,
           useAsync: true
         );
-        var value = await JsonSerializer.DeserializeAsync<T>(stream, _options, ct).ConfigureAwait(false);
+        var value = await JsonSerializer
+          .DeserializeAsync<T>(stream, _options, ct)
+          .ConfigureAwait(false);
         if (value is null)
         {
           throw new InvalidOperationException(
@@ -144,7 +147,9 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
         {
           try
           {
-            var loaded = await JsonSerializer.DeserializeAsync<T>(stream, _options, ct).ConfigureAwait(false);
+            var loaded = await JsonSerializer
+              .DeserializeAsync<T>(stream, _options, ct)
+              .ConfigureAwait(false);
             if (loaded is null)
             {
               throw new InvalidOperationException(
@@ -210,9 +215,9 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
   /// — if <c>Load</c> would find a field, <c>ProbeSample</c> reports
   /// it present.
   /// </summary>
-  private static readonly IReadOnlySet<string> _requiredFieldNames =
-    PropertyMappingPlanner.Build<T>().RequiredFieldNames
-      .ToHashSet(StringComparer.OrdinalIgnoreCase);
+  private static readonly IReadOnlySet<string> _requiredFieldNames = PropertyMappingPlanner
+    .Build<T>()
+    .RequiredFieldNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
   /// <inheritdoc/>
   /// <remarks>
@@ -300,7 +305,9 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
           stream = ((EffResult<Stream>.Success)streamResult).Value;
         }
 
-        document = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+        document = await JsonDocument
+          .ParseAsync(stream, cancellationToken: ct)
+          .ConfigureAwait(false);
       }
       catch (Exception ex)
       {
@@ -462,10 +469,13 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
   public FlowIO<string> Fingerprint() =>
     _medium is ISupportsFingerprint fingerprintable
       ? fingerprintable.Fingerprint()
-      : FlowIO.Fail<string>(new RuntimeError.External(
+      : FlowIO.Fail<string>(
+        new RuntimeError.External(
           $"SingletonJsonAdapter.Fingerprint[{typeof(T).Name}]",
           new InvalidOperationException(
             $"Underlying storage medium '{_medium.GetType().Name}' does not implement "
-            + "ISupportsFingerprint; this singleton JSON adapter cannot produce a leaf fingerprint."
-          )));
+              + "ISupportsFingerprint; this singleton JSON adapter cannot produce a leaf fingerprint."
+          )
+        )
+      );
 }

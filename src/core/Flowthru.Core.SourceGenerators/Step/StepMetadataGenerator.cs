@@ -68,10 +68,7 @@ public sealed class StepMetadataGenerator : IIncrementalGenerator
   /// opt-in mechanism for user-defined observability services.
   /// </summary>
   private static readonly System.Collections.Generic.HashSet<string> _cacheNeutralFqns =
-    new(System.StringComparer.Ordinal)
-    {
-      "global::Microsoft.Extensions.Logging.ILogger",
-    };
+    new(System.StringComparer.Ordinal) { "global::Microsoft.Extensions.Logging.ILogger" };
 
   /// <inheritdoc/>
   public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -90,13 +87,16 @@ public sealed class StepMetadataGenerator : IIncrementalGenerator
 
   private static StepInfo? ExtractStepInfo(GeneratorAttributeSyntaxContext ctx)
   {
-    if (ctx.TargetSymbol is not INamedTypeSymbol typeSymbol) return null;
-    if (ctx.TargetNode is not ClassDeclarationSyntax classDecl) return null;
+    if (ctx.TargetSymbol is not INamedTypeSymbol typeSymbol)
+      return null;
+    if (ctx.TargetNode is not ClassDeclarationSyntax classDecl)
+      return null;
 
     var attribute = typeSymbol
       .GetAttributes()
       .FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == AttributeFullName);
-    if (attribute is null) return null;
+    if (attribute is null)
+      return null;
 
     string? label = null;
     var isIdempotent = false;
@@ -163,20 +163,26 @@ public sealed class StepMetadataGenerator : IIncrementalGenerator
   /// configuration closures, not services.
   /// </summary>
   private static System.Collections.Generic.IReadOnlyList<string> ExtractServiceDependencies(
-    INamedTypeSymbol typeSymbol)
+    INamedTypeSymbol typeSymbol
+  )
   {
     var seen = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
     var ordered = new System.Collections.Generic.List<string>();
     foreach (var member in typeSymbol.GetMembers("Create"))
     {
-      if (member is not IMethodSymbol method) continue;
-      if (!method.IsStatic) continue;
-      if (method.DeclaredAccessibility != Accessibility.Public) continue;
+      if (member is not IMethodSymbol method)
+        continue;
+      if (!method.IsStatic)
+        continue;
+      if (method.DeclaredAccessibility != Accessibility.Public)
+        continue;
       foreach (var param in method.Parameters)
       {
-        if (param.Type.TypeKind != TypeKind.Interface) continue;
+        if (param.Type.TypeKind != TypeKind.Interface)
+          continue;
         var fqn = param.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        if (seen.Add(fqn)) ordered.Add(fqn);
+        if (seen.Add(fqn))
+          ordered.Add(fqn);
       }
     }
     return ordered;
@@ -233,7 +239,9 @@ public sealed class StepMetadataGenerator : IIncrementalGenerator
       sb.AppendLine($"namespace {info.Namespace};");
       sb.AppendLine();
     }
-    sb.AppendLine($"/// <summary>Generated metadata companion for <see cref=\"{info.ClassName}\"/>.</summary>");
+    sb.AppendLine(
+      $"/// <summary>Generated metadata companion for <see cref=\"{info.ClassName}\"/>.</summary>"
+    );
     sb.AppendLine($"public static class {info.ClassName}_Metadata");
     sb.AppendLine("{");
     sb.AppendLine($"  public const string ClassName = \"{Escape(info.ClassName)}\";");
@@ -252,12 +260,15 @@ public sealed class StepMetadataGenerator : IIncrementalGenerator
     // this array to populate IStepNode.ServiceDependencies at
     // FlowBuilder.AddStep time.
     sb.AppendLine(
-      "  public static readonly global::Flowthru.Validation.Runtime.ServiceDependency[] ServiceDependencies = new global::Flowthru.Validation.Runtime.ServiceDependency[]");
+      "  public static readonly global::Flowthru.Validation.Runtime.ServiceDependency[] ServiceDependencies = new global::Flowthru.Validation.Runtime.ServiceDependency[]"
+    );
     sb.AppendLine("  {");
     foreach (var fqn in info.ServiceTypeFqns)
     {
       var variant = _cacheNeutralFqns.Contains(fqn) ? "CacheNeutral" : "CSharp";
-      sb.AppendLine($"    new global::Flowthru.Validation.Runtime.ServiceDependency.{variant}(typeof({fqn})),");
+      sb.AppendLine(
+        $"    new global::Flowthru.Validation.Runtime.ServiceDependency.{variant}(typeof({fqn})),"
+      );
     }
     sb.AppendLine("  };");
     sb.AppendLine("}");
@@ -273,15 +284,20 @@ public sealed class StepMetadataGenerator : IIncrementalGenerator
     // register the open generic typedef — the StepMetadataResolver
     // canonicalizes to the open generic on lookup so every constructed
     // instantiation resolves to the same recorded CodeVersion.
-    var typeofExpr = info.TypeArity == 0
-      ? info.ClassName
-      : info.ClassName + "<" + new string(',', info.TypeArity - 1) + ">";
-    sb.AppendLine($"/// <summary>Auto-registers <see cref=\"{info.ClassName}\"/> with StepMetadataRegistry at module load.</summary>");
+    var typeofExpr =
+      info.TypeArity == 0
+        ? info.ClassName
+        : info.ClassName + "<" + new string(',', info.TypeArity - 1) + ">";
+    sb.AppendLine(
+      $"/// <summary>Auto-registers <see cref=\"{info.ClassName}\"/> with StepMetadataRegistry at module load.</summary>"
+    );
     sb.AppendLine($"internal static class {info.ClassName}_Registration");
     sb.AppendLine("{");
     sb.AppendLine("  [global::System.Runtime.CompilerServices.ModuleInitializer]");
     sb.AppendLine("  internal static void Register() =>");
-    sb.AppendLine($"    global::Flowthru.Step.StepMetadataRegistry.Register(typeof({typeofExpr}), {info.ClassName}_Metadata.CodeVersion, {info.ClassName}_Metadata.ServiceDependencies);");
+    sb.AppendLine(
+      $"    global::Flowthru.Step.StepMetadataRegistry.Register(typeof({typeofExpr}), {info.ClassName}_Metadata.CodeVersion, {info.ClassName}_Metadata.ServiceDependencies);"
+    );
     sb.AppendLine("}");
 
     var fileName = string.IsNullOrEmpty(info.Namespace)
@@ -290,8 +306,7 @@ public sealed class StepMetadataGenerator : IIncrementalGenerator
     ctx.AddSource(fileName, SourceText.From(sb.ToString(), Encoding.UTF8));
   }
 
-  private static string Escape(string value) =>
-    value.Replace("\\", "\\\\").Replace("\"", "\\\"");
+  private static string Escape(string value) => value.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
   /// <summary>
   /// <see cref="CSharpSyntaxRewriter"/> that drops every trivia node —

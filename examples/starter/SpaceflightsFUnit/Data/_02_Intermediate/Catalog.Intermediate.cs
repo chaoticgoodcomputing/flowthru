@@ -19,52 +19,62 @@ public partial class Catalog
   /// before the run only the declared write-target built-in applies.
   /// </remarks>
   public IItem<IEnumerable<PreprocessedCompanySchema>> PreprocessedCompanies =>
-    Declare(Item.Of<IEnumerable<PreprocessedCompanySchema>>("PreprocessedCompanies")
-      // Built-ins this item opts into. The write-target probe runs at
-      // pre-flight, so an unwritable output directory fails before any step
-      // runs. Every stored row reading back is a property of data the run
-      // writes, so on this item it runs on demand (`flowthru check`).
-      .CheckWriteTarget()
-      .CheckEveryRowDeserializes()
-
-      // Auto. For an item a flow writes, that means BeforeWrite: the step's
-      // returned value is checked before it's saved, so a broken promise never
-      // lands. Add AfterWrite only when the binding says it loses information
-      // (a property of the format: CSV, for instance, drops decimal precision).
-      // Parquet doesn't, so this check runs once per write.
-      .CheckEach(condition: c => c.CompanyRating is >= 0m and <= 1m, label: "rating should be between 0 and 1")
-
-      // Explicit. Uniqueness is only meaningful over what's stored: if a
-      // binding appends or upserts (as a warehouse table might), checking the
-      // step's output before the write only sees the new rows. So it's checked
-      // AfterWrite, at the cost of a re-read with this Parquet binding. OnDemand
-      // lets `flowthru check` audit the stored table between runs.
-      .Check(
-        condition: r => r.DuplicateValues(c => c.Id).MustBe(0),
-        label: "ids should be unique",
-        at: CheckAt.AfterWrite | CheckAt.OnDemand
-      )
-
-      // Values about the data, recorded every run (after the write, since a
-      // flow writes this item) and printed by `flowthru check`. Unlike an
-      // Info check, an observation is a value ("mean rating: 0.76"), not an
-      // outcome.
-      .Observe(metric: rows => rows.Average(c => c.CompanyRating), label: "mean rating")
-      .Observe(
-        metric: rows => rows
-          .GroupBy(c => c.IataApproved)
-          .ToDictionary(g => g.Key, g => g.Average(c => c.CompanyRating)),
-        label: "mean rating by iata approval")
-      .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_companies.parquet"))
+    Declare(
+      Item.Of<IEnumerable<PreprocessedCompanySchema>>("PreprocessedCompanies")
+        // Built-ins this item opts into. The write-target probe runs at
+        // pre-flight, so an unwritable output directory fails before any step
+        // runs. Every stored row reading back is a property of data the run
+        // writes, so on this item it runs on demand (`flowthru check`).
+        .CheckWriteTarget()
+        .CheckEveryRowDeserializes()
+        // Auto. For an item a flow writes, that means BeforeWrite: the step's
+        // returned value is checked before it's saved, so a broken promise never
+        // lands. Add AfterWrite only when the binding says it loses information
+        // (a property of the format: CSV, for instance, drops decimal precision).
+        // Parquet doesn't, so this check runs once per write.
+        .CheckEach(
+          condition: c => c.CompanyRating is >= 0m and <= 1m,
+          label: "rating should be between 0 and 1"
+        )
+        // Explicit. Uniqueness is only meaningful over what's stored: if a
+        // binding appends or upserts (as a warehouse table might), checking the
+        // step's output before the write only sees the new rows. So it's checked
+        // AfterWrite, at the cost of a re-read with this Parquet binding. OnDemand
+        // lets `flowthru check` audit the stored table between runs.
+        .Check(
+          condition: r => r.DuplicateValues(c => c.Id).MustBe(0),
+          label: "ids should be unique",
+          at: CheckAt.AfterWrite | CheckAt.OnDemand
+        )
+        // Values about the data, recorded every run (after the write, since a
+        // flow writes this item) and printed by `flowthru check`. Unlike an
+        // Info check, an observation is a value ("mean rating: 0.76"), not an
+        // outcome.
+        .Observe(metric: rows => rows.Average(c => c.CompanyRating), label: "mean rating")
+        .Observe(
+          metric: rows =>
+            rows.GroupBy(c => c.IataApproved)
+              .ToDictionary(g => g.Key, g => g.Average(c => c.CompanyRating)),
+          label: "mean rating by iata approval"
+        )
+        .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_companies.parquet"))
     );
 
   /// <summary>Shuttles with parsed numeric and boolean fields.</summary>
   public IItem<IEnumerable<PreprocessedShuttleSchema>> PreprocessedShuttles =>
-    Declare(Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
-      .CheckEach(condition: s => s.PassengerCapacity > 0, label: "passenger capacity should be positive")
-      .CheckEach(condition: s => s.Price >= 0m, label: "price should not be negative")
-      .Check(condition: r => r.DuplicateValues(s => s.Id).MustBe(0), label: "ids should be unique")
-      .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_shuttles.parquet")));
+    Declare(
+      Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
+        .CheckEach(
+          condition: s => s.PassengerCapacity > 0,
+          label: "passenger capacity should be positive"
+        )
+        .CheckEach(condition: s => s.Price >= 0m, label: "price should not be negative")
+        .Check(
+          condition: r => r.DuplicateValues(s => s.Id).MustBe(0),
+          label: "ids should be unique"
+        )
+        .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_shuttles.parquet"))
+    );
 
 #if FUNIT_ENABLED
   // Production writes this item as Parquet; the fixtures are JSON. JSON is
@@ -94,7 +104,10 @@ public partial class Catalog
     [JsonFixture("Fixtures/preprocessed_companies_negative_rating.json")]
     [Fails(label: "rating should be between 0 and 1")]
     public void OutOfRangeRating_FailsRatioCheck(ItemReport<PreprocessedCompanySchema> report) =>
-      Assert.That(report[label: "rating should be between 0 and 1"].Offenders, Has.Count.EqualTo(1));
+      Assert.That(
+        report[label: "rating should be between 0 and 1"].Offenders,
+        Has.Count.EqualTo(1)
+      );
 
     // Item tests evaluate every check, whatever its timing: the AfterWrite
     // uniqueness check is tested here like any other. Without a test that
@@ -104,7 +117,8 @@ public partial class Catalog
     public void DuplicateId_FailsUniqueness(ItemReport<PreprocessedCompanySchema> report) =>
       Assert.That(
         report[label: "ids should be unique"].Offenders.Select(c => c.Id).Distinct(),
-        Is.EqualTo(new[] { "3888" }));
+        Is.EqualTo(new[] { "3888" })
+      );
 
     // A required property missing from a JSON row fails the declared
     // deserialization built-in, so the other checks are skipped.

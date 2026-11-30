@@ -31,10 +31,16 @@ public class FUnitBulkTransferTests : FUnitContext
 
     Assert.That(negotiation.IsValid, Is.True);
     var decision = ((Validated<PreFlightError, BulkTransferDecision>.Valid)negotiation).Value;
-    Assert.That(decision.Rung, Is.EqualTo(BulkTransferRung.Streaming),
-      "A pair with no native capabilities must negotiate the streaming fallback.");
-    Assert.That(decision.Reason, Does.Contain("streaming fallback"),
-      "The reported rung must carry its selection rationale.");
+    Assert.That(
+      decision.Rung,
+      Is.EqualTo(BulkTransferRung.Streaming),
+      "A pair with no native capabilities must negotiate the streaming fallback."
+    );
+    Assert.That(
+      decision.Reason,
+      Does.Contain("streaming fallback"),
+      "The reported rung must carry its selection rationale."
+    );
   }
 
   [Test]
@@ -46,8 +52,11 @@ public class FUnitBulkTransferTests : FUnitContext
       new BulkTransferOptions { RequireNative = true }
     );
 
-    Assert.That(negotiation.IsValid, Is.False,
-      "RequireNative must fail negotiation for a pairing with no native capability pair.");
+    Assert.That(
+      negotiation.IsValid,
+      Is.False,
+      "RequireNative must fail negotiation for a pairing with no native capability pair."
+    );
     var errors = ((Validated<PreFlightError, BulkTransferDecision>.Invalid)negotiation).Errors;
     Assert.That(errors.Single(), Is.InstanceOf<PreFlightError.BulkTransferRungUnavailable>());
   }
@@ -66,11 +75,15 @@ public class FUnitBulkTransferTests : FUnitContext
     public NodeTraits Traits => new();
 
     public bool SupportsStreaming => true;
+
     public FlowSource<T> OpenStreamingSource() => FlowSource.FromEnumerable(Array.Empty<T>());
 
     public FlowIO<IEnumerable<T>> Load() => FlowIO.Pure(Enumerable.Empty<T>());
+
     public FlowIO<FlowUnit> Save(IEnumerable<T> data) => FlowIO.Pure(FlowUnit.Default);
+
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
+
     public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
   }
 
@@ -85,8 +98,11 @@ public class FUnitBulkTransferTests : FUnitContext
     public IFlowSink<T> OpenStreamingSink() => new RecordingSink<T>();
 
     public FlowIO<IEnumerable<T>> Load() => FlowIO.Pure(Enumerable.Empty<T>());
+
     public FlowIO<FlowUnit> Save(IEnumerable<T> data) => FlowIO.Pure(FlowUnit.Default);
+
     public FlowIO<bool> Exists() => FlowIO.Pure(false);
+
     public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
   }
 }

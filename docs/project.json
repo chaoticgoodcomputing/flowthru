@@ -84,6 +84,7 @@
         "{workspaceRoot}/docs/tutorials/**/*.md",
         "{workspaceRoot}/docs/guides/**/*.md",
         "{workspaceRoot}/docs/explanation/**/*.md",
+        "{workspaceRoot}/docs/diagnostics/**/*.md",
         "{workspaceRoot}/scripts/lint-doc-links.mjs"
       ],
       "outputs": [],

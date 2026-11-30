@@ -25,14 +25,16 @@ public class GqlAdapterAdditionalTests
     new() { Id = 2, Name = "Bob" },
   };
 
-  private static GqlQuery<TestPagedResult, TestUser> NonPagedQuery() => new(
-    label: "users",
-    queryFunc: _ => Task.FromResult<IOperationResult<TestPagedResult>>(
-      StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
-    ),
-    selectData: r => r.Nodes,
-    allowEmptyData: false
-  );
+  private static GqlQuery<TestPagedResult, TestUser> NonPagedQuery() =>
+    new(
+      label: "users",
+      queryFunc: _ =>
+        Task.FromResult<IOperationResult<TestPagedResult>>(
+          StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
+        ),
+      selectData: r => r.Nodes,
+      allowEmptyData: false
+    );
 
   // ── GqlQuery (non-filtered) — sync materialisation paths ────────────
 
@@ -94,9 +96,7 @@ public class GqlAdapterAdditionalTests
       {
         seenFilters.Add(f);
         return Task.FromResult<IOperationResult<TestPagedResult>>(
-          StubOperationResult<TestPagedResult>.Success(
-            new TestPagedResult { Nodes = Users }
-          )
+          StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
         );
       },
       selectData: r => r.Nodes,
@@ -118,9 +118,10 @@ public class GqlAdapterAdditionalTests
   {
     var query = new GqlQuery<TestFilter, TestPagedResult, TestUser>(
       label: "filtered",
-      queryFunc: (_, _) => Task.FromResult<IOperationResult<TestPagedResult>>(
-        StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
-      ),
+      queryFunc: (_, _) =>
+        Task.FromResult<IOperationResult<TestPagedResult>>(
+          StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
+        ),
       selectData: r => r.Nodes,
       allowEmptyData: false
     );
@@ -140,11 +141,10 @@ public class GqlAdapterAdditionalTests
   {
     var adapter = new GqlSingleStorageAdapter<TestSingleResult, TestUser>(
       label: "user",
-      queryFunc: _ => Task.FromResult<IOperationResult<TestSingleResult>>(
-        StubOperationResult<TestSingleResult>.Success(
-          new TestSingleResult { User = Users[0] }
-        )
-      ),
+      queryFunc: _ =>
+        Task.FromResult<IOperationResult<TestSingleResult>>(
+          StubOperationResult<TestSingleResult>.Success(new TestSingleResult { User = Users[0] })
+        ),
       selectData: r => r.User!,
       mutationFunc: null,
       allowEmptyData: false
@@ -160,9 +160,10 @@ public class GqlAdapterAdditionalTests
   {
     var adapter = new GqlEnumerableStorageAdapter<TestPagedResult, TestUser>(
       label: "users",
-      queryFunc: _ => Task.FromResult<IOperationResult<TestPagedResult>>(
-        StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
-      ),
+      queryFunc: _ =>
+        Task.FromResult<IOperationResult<TestPagedResult>>(
+          StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
+        ),
       selectData: r => r.Nodes,
       allowEmptyData: false
     );

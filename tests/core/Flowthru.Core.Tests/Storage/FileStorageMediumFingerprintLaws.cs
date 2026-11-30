@@ -26,7 +26,13 @@ public class FileStorageMediumFingerprintLaws : ISupportsFingerprintLaws
   {
     if (Directory.Exists(_tempDir))
     {
-      try { Directory.Delete(_tempDir, recursive: true); } catch { /* best effort */ }
+      try
+      {
+        Directory.Delete(_tempDir, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -39,7 +45,8 @@ public class FileStorageMediumFingerprintLaws : ISupportsFingerprintLaws
 
   protected override Task Mutate(ISupportsFingerprint probe)
   {
-    if (_currentPath is null) throw new InvalidOperationException("CreateProbe was not called.");
+    if (_currentPath is null)
+      throw new InvalidOperationException("CreateProbe was not called.");
     var bytes = File.ReadAllBytes(_currentPath);
     File.WriteAllBytes(_currentPath, [.. bytes, 9]); // append → size changes
     return Task.CompletedTask;
@@ -69,7 +76,13 @@ public class DirectoryStorageAdapterFingerprintLaws : ISupportsFingerprintLaws
   {
     if (Directory.Exists(_tempDir))
     {
-      try { Directory.Delete(_tempDir, recursive: true); } catch { /* best effort */ }
+      try
+      {
+        Directory.Delete(_tempDir, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -82,10 +95,7 @@ public class DirectoryStorageAdapterFingerprintLaws : ISupportsFingerprintLaws
 
   protected override Task Mutate(ISupportsFingerprint probe)
   {
-    File.WriteAllBytes(
-      Path.Combine(_tempDir, $"added-{Guid.NewGuid():N}.bin"),
-      new byte[] { 99 }
-    );
+    File.WriteAllBytes(Path.Combine(_tempDir, $"added-{Guid.NewGuid():N}.bin"), new byte[] { 99 });
     return Task.CompletedTask;
   }
 }

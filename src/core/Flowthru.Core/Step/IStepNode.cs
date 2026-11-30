@@ -57,7 +57,10 @@ public interface IStepNode : INode
   /// The defining flow's label, supplied by the
   /// <c>FlowBuilder</c> appending this step.
   /// </param>
-  void OnAddedToFlow(string flowLabel) { /* default: no-op */ }
+  void OnAddedToFlow(
+    string flowLabel
+  ) { /* default: no-op */
+  }
 
   /// <summary>
   /// Build-time identity of the step's transform logic. Source-generated

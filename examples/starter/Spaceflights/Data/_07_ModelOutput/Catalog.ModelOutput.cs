@@ -10,14 +10,18 @@ public partial class Catalog
 {
   /// <summary>Evaluation metrics for the trained regression model.</summary>
   public IItem<ModelMetrics> ModelMetrics =>
-    Declare(Item.Of<ModelMetrics>("ModelMetrics")
-      .Bind(b => b.Json().AtPath("_07_ModelOutput/Datasets/model_metrics.json")));
+    Declare(
+      Item.Of<ModelMetrics>("ModelMetrics")
+        .Bind(b => b.Json().AtPath("_07_ModelOutput/Datasets/model_metrics.json"))
+    );
 
   /// <summary>
   /// Model predictions containing actual and predicted values from the test set.
   /// Used for generating confusion matrices and prediction accuracy visualizations.
   /// </summary>
   public IItem<IEnumerable<ModelPredictions>> ModelPredictions =>
-    Declare(Item.Of<IEnumerable<ModelPredictions>>("ModelPredictions")
-      .Bind(b => b.Json().AtPath("_07_ModelOutput/Datasets/model_predictions.json")));
+    Declare(
+      Item.Of<IEnumerable<ModelPredictions>>("ModelPredictions")
+        .Bind(b => b.Json().AtPath("_07_ModelOutput/Datasets/model_predictions.json"))
+    );
 }

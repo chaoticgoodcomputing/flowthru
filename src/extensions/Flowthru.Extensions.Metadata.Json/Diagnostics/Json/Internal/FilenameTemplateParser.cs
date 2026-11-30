@@ -32,16 +32,19 @@ internal static class FilenameTemplateParser
   /// <summary>Render <paramref name="template"/> against <paramref name="flowName"/> + <paramref name="timestamp"/>.</summary>
   public static string Render(string flowName, string template, string? timestamp)
   {
-    var result = _tokenPattern.Replace(template, match =>
-    {
-      var token = match.Groups[1].Value;
-      return token switch
+    var result = _tokenPattern.Replace(
+      template,
+      match =>
       {
-        "FlowName" => SanitizeFilename(flowName),
-        "Timestamp" => timestamp ?? string.Empty,
-        _ => match.Value, // unknown tokens left as-is
-      };
-    });
+        var token = match.Groups[1].Value;
+        return token switch
+        {
+          "FlowName" => SanitizeFilename(flowName),
+          "Timestamp" => timestamp ?? string.Empty,
+          _ => match.Value, // unknown tokens left as-is
+        };
+      }
+    );
 
     return CollapseEmptySeparators(result);
   }

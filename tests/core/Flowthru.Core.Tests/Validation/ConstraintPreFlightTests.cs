@@ -164,8 +164,7 @@ public class ConstraintPreFlightTests
 
     public FlowIO<bool> Exists() => inner.Exists();
 
-    public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
-      inner.ProbeSample(sampleSize);
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize) => inner.ProbeSample(sampleSize);
 
     public FlowIO<ValidationResult> ProbeAllRows() => inner.ProbeAllRows();
 

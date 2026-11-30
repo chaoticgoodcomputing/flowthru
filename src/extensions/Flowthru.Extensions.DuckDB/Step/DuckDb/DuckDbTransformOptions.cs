@@ -31,10 +31,13 @@ public enum DuckDbParquetCompression
 {
   /// <summary>Snappy — fast, moderate ratio; the ecosystem default.</summary>
   Snappy,
+
   /// <summary>Zstandard — slower writes, better ratio.</summary>
   Zstd,
+
   /// <summary>Gzip — widest compatibility, slowest.</summary>
   Gzip,
+
   /// <summary>No compression.</summary>
   Uncompressed,
 }
