@@ -17,9 +17,10 @@ namespace Flowthru.Core.CodeFixes;
 /// the other list-shaped collections) and <c>T[]</c> become
 /// <c>IReadOnlyList&lt;T&gt;</c>, and a dictionary becomes
 /// <c>IReadOnlyDictionary&lt;TKey, TValue&gt;</c>. A target-typed
-/// <c>new()</c> initializer, which an interface can't satisfy, becomes
-/// <c>[]</c> for a list and an explicit <c>new Dictionary&lt;…&gt;()</c> for a
-/// dictionary. Sets get no fix (see FT2010). Arrays aren't offered
+/// <c>new()</c> initializer, which an interface can't satisfy, is spelled out
+/// with the original type (<c>new List&lt;T&gt;()</c>,
+/// <c>new Dictionary&lt;…&gt;()</c>), not <c>[]</c>, whose fixed-size result
+/// EF Core owned collections reject on load. Sets get no fix (see FT2010). Arrays aren't offered
 /// <c>ImmutableArray&lt;T&gt;</c>: EF Core can't store it, while
 /// <c>IReadOnlyList&lt;T&gt;</c> holds in every serializer that holds a
 /// collection.
@@ -119,37 +120,32 @@ public sealed class Ft1005UseReadOnlyCollectionFix : CodeFixProvider
     if (declaration is not null)
     {
       var tracked = newRoot.GetCurrentNode(declaration)!;
-      if (
-        tracked.Initializer?.Value is ImplicitObjectCreationExpressionSyntax implicitNew
-        && FixedInitializer(implicitNew, original, replacementName) is { } fixedValue
-      )
-        newRoot = newRoot.ReplaceNode(implicitNew, fixedValue.WithTriviaFrom(implicitNew));
+      if (tracked.Initializer?.Value is ImplicitObjectCreationExpressionSyntax implicitNew)
+        newRoot = newRoot.ReplaceNode(
+          implicitNew,
+          FixedInitializer(implicitNew, original).WithTriviaFrom(implicitNew)
+        );
     }
     newRoot = newRoot.ReplaceNode(newRoot.GetCurrentNode(original)!, replacement);
 
     return document.WithSyntaxRoot(newRoot);
   }
 
-  private static ExpressionSyntax? FixedInitializer(
+  /// <summary>
+  /// The target-typed <c>new()</c> spelled out with the original collection
+  /// type. Not <c>[]</c>: a collection expression typed as an interface is
+  /// fixed size, which EF Core owned collections reject when they load.
+  /// </summary>
+  private static ExpressionSyntax FixedInitializer(
     ImplicitObjectCreationExpressionSyntax implicitNew,
-    TypeSyntax original,
-    string replacementName
-  )
-  {
-    if (
-      replacementName != "IReadOnlyDictionary"
-      && implicitNew.ArgumentList.Arguments.Count == 0
-      && implicitNew.Initializer is null
-    )
-      return SyntaxFactory.CollectionExpression();
-
-    return SyntaxFactory.ObjectCreationExpression(
+    TypeSyntax original
+  ) =>
+    SyntaxFactory.ObjectCreationExpression(
       SyntaxFactory.Token(SyntaxKind.NewKeyword).WithTrailingTrivia(SyntaxFactory.Space),
       original.WithoutTrivia(),
       implicitNew.ArgumentList,
       implicitNew.Initializer
     );
-  }
 
   private static SeparatedSyntaxList<TypeSyntax>? GenericArguments(TypeSyntax syntax) =>
     syntax switch
