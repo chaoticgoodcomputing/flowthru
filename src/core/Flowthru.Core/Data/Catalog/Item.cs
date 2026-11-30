@@ -29,6 +29,23 @@ public sealed class Item<T>
     : this(label, storage, ItemChecks<T>.Empty, logger: null) { }
 
   /// <summary>
+  /// An item built without a binding description whose adapter's probes are
+  /// read through <paramref name="structuralChecks"/> rather than
+  /// <see cref="StructuralChecks{T}.Standard"/>: how a store's
+  /// <c>ItemFactory</c> constructor gives its items the built-in checks its
+  /// bindings contribute.
+  /// </summary>
+  public Item(string label, IStorageAdapter<T> storage, StructuralChecks<T> structuralChecks)
+    : this(
+      label,
+      storage,
+      ItemChecks<T>.Empty,
+      logger: null,
+      structuralChecks: structuralChecks
+        ?? throw new ArgumentNullException(nameof(structuralChecks))
+    ) { }
+
+  /// <summary>
   /// An item that evaluates <paramref name="checks"/> before every save and,
   /// through <see cref="ICheckedItem.RunChecks"/>, at pre-flight.
   /// </summary>

@@ -31,17 +31,18 @@ namespace Flowthru.Extensions.DuckDB.Tests;
 /// (<c>FLOWTHRU_S3_TEST_BUCKET</c> plus optional
 /// <c>FLOWTHRU_S3_TEST_SERVICE_URL</c> / <c>FLOWTHRU_S3_TEST_REGION</c>;
 /// credentials via the standard AWS chain, e.g.
-/// <c>AWS_ACCESS_KEY_ID</c> / <c>AWS_SECRET_ACCESS_KEY</c> for MinIO).
+/// <c>AWS_ACCESS_KEY_ID</c> / <c>AWS_SECRET_ACCESS_KEY</c>).
 /// Reports Inconclusive when no endpoint is configured, so the default
-/// CI flow stays green. Example against a local MinIO:
+/// CI flow stays green. Example against a local Adobe S3Mock (which
+/// pre-creates the bucket and accepts any credentials):
 /// </para>
 /// <code>
-/// podman run -d --name minio -p 9000:9000 \
-///   -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin \
-///   quay.io/minio/minio server /data
+/// podman run -d --name s3mock -p 9090:9090 \
+///   -e COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS=flowthru-duckdb \
+///   adobe/s3mock:5.2.3
 /// FLOWTHRU_S3_TEST_BUCKET=flowthru-duckdb \
-///   FLOWTHRU_S3_TEST_SERVICE_URL=http://localhost:9000 \
-///   AWS_ACCESS_KEY_ID=minioadmin AWS_SECRET_ACCESS_KEY=minioadmin \
+///   FLOWTHRU_S3_TEST_SERVICE_URL=http://localhost:9090 \
+///   AWS_ACCESS_KEY_ID=s3mock AWS_SECRET_ACCESS_KEY=s3mock \
 ///   dotnet test tests/extensions/Flowthru.Extensions.DuckDB.Tests \
 ///   --filter FullyQualifiedName~DuckDbS3TransformTests
 /// </code>
@@ -346,7 +347,7 @@ public class DuckDbS3TransformTests
     {
       StepResult.Failed f => $"{f.StepLabel}: FAILED {f.Error.Message}",
       StepResult.Skipped s => $"{s.StepLabel}: skipped ({s.Reason})",
-      _ => $"{r.StepLabel}: ok",
+      StepResult.Succeeded ok => $"{ok.StepLabel}: ok",
     }));
 }
 

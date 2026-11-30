@@ -22,18 +22,25 @@ internal static class ItemEvaluation
   internal static async Task<ItemReport> FullyAsync(IItem item, CancellationToken ct = default)
   {
     ArgumentNullException.ThrowIfNull(item);
-    var inspection = await BuiltinCheckRuns
+    var run = await BuiltinCheckRuns
       .Of(item, InspectionLevel.Deep)
       .Run(ct)
       .ConfigureAwait(false) switch
     {
-      EffResult<BuiltinCheckRun>.Success ok => ok.Value.Probe,
-      EffResult<BuiltinCheckRun>.Failure failure => ValidationResult.FromException(
-        item.Label,
-        new InvalidOperationException(failure.Error.Message)
+      EffResult<BuiltinCheckRun>.Success ok => ok.Value,
+      EffResult<BuiltinCheckRun>.Failure failure => new BuiltinCheckRun(
+        ValidationResult.FromException(
+          item.Label,
+          new InvalidOperationException(failure.Error.Message)
+        ),
+        []
       ),
     };
-    var builtins = BuiltinChecks.FromInspection(inspection, InspectionLevel.Deep, out var failed);
+    IReadOnlyList<CheckResult> builtins =
+    [
+      .. BuiltinChecks.FromInspection(run.Probe, InspectionLevel.Deep, out var failed),
+      .. run.Warnings,
+    ];
     if (item is not ICheckedItem checkedItem)
       return new ItemReport(item.Label, builtins);
     if (failed is not null)
