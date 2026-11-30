@@ -108,14 +108,14 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf> : IBinding<T>
 
   /// <summary>
   /// The traits that decide when the item's checks run (ADR 0013). The
-  /// default save replaces the stored rows, losslessly, without staging; a
-  /// custom save reports the write mode declared to <see cref="WithSave"/>,
-  /// so <c>Auto</c> checks also run after a write that appends or merges.
+  /// default save replaces the stored rows, losslessly; a custom save reports
+  /// the write mode declared to <see cref="WithSave"/>, so <c>Auto</c> checks
+  /// also run after a write that appends or merges. Every save stages as a
+  /// transaction, so a failed <c>AfterWrite</c> check rolls it back; a context
+  /// whose provider can't hold one (not relational, or retrying on failure)
+  /// saves directly instead, and the write is marked invalid.
   /// </summary>
-  public virtual BindingTraits Traits =>
-    SaveWriteMode == WriteMode.Overwrite
-      ? BindingTraits.Default
-      : new BindingTraits { WriteMode = SaveWriteMode };
+  public virtual BindingTraits Traits => new() { WriteMode = SaveWriteMode, StagesWrites = true };
 
   /// <summary>Allow the table to be empty during pre-flight inspection.</summary>
   public TSelf AllowEmpty() => (TSelf)(this with { AllowEmptyData = true });

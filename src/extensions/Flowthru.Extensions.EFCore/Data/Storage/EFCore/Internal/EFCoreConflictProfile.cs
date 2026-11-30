@@ -70,13 +70,17 @@ internal static class EFCoreConflictProfile
     var dependency = new ServiceDependency.External(
       new EFCoreDatabaseDependency(identity, display, writeCapacity, readCapacity)
     );
-    return new EFCoreConflictInfo(dependency, writeCapacity, readCapacity);
+    return new EFCoreConflictInfo(dependency, writeCapacity, readCapacity, identity);
   }
 }
 
-/// <summary>The probe result: the conflict dependency plus the capacities to stamp onto <see cref="StorageTraits"/>.</summary>
+/// <summary>
+/// The probe result: the conflict dependency plus the capacities to stamp onto
+/// <see cref="StorageTraits"/>, and the database identity the dependency keys on.
+/// </summary>
 internal readonly record struct EFCoreConflictInfo(
   ServiceDependency Dependency,
   int WriteCapacity,
-  int ReadCapacity
+  int ReadCapacity,
+  string Identity
 );

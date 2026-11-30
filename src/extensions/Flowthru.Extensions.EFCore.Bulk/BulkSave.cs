@@ -47,6 +47,11 @@ public static class BulkSave
   /// This is a full-replacement strategy equivalent to the common pattern of
   /// <c>TRUNCATE TABLE ... ; INSERT ...</c> but using the provider's bulk-load path.
   /// </summary>
+  /// <remarks>
+  /// Inside a transaction (a staged write, ADR 0013) SQLite empties the table
+  /// with <c>DELETE</c>: its truncate also runs <c>VACUUM</c>, which SQLite
+  /// refuses inside a transaction. Other providers truncate transactionally.
+  /// </remarks>
   /// <typeparam name="T">The entity type.</typeparam>
   /// <typeparam name="TContext">The DbContext type.</typeparam>
   /// <param name="options">Optional bulk operation configuration.</param>
@@ -60,7 +65,10 @@ public static class BulkSave
   {
     return async (db, data, ct) =>
     {
-      await db.TruncateAsync<T>(cancellationToken: ct);
+      if (db.Database.CurrentTransaction is not null && IsSqlite(db))
+        await db.Set<T>().ExecuteDeleteAsync(ct);
+      else
+        await db.TruncateAsync<T>(cancellationToken: ct);
       var config = BulkConfigMapper.ToBulkConfig(options);
       await db.BulkInsertAsync(data, config, progress: options?.OnProgress, cancellationToken: ct);
     };
@@ -117,4 +125,7 @@ public static class BulkSave
       );
     };
   }
+
+  private static bool IsSqlite(DbContext db) =>
+    db.Database.ProviderName?.Contains("Sqlite", StringComparison.OrdinalIgnoreCase) == true;
 }

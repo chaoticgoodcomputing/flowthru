@@ -60,6 +60,13 @@ resolves it once, when it binds the item.
 database (e.g. SQLite) when running at `Parallelism > 1`; reads and pooled-server writes stay
 parallel.
 
+A step's save runs inside a transaction when the item has `AfterWrite` checks, such as a
+`.WithSave(…, WriteMode.Merge)` upsert. The checks read the merged rows inside that transaction,
+and a failure rolls the write back. The previous rows stay in place, unchanged. Outputs over one
+SQLite file share the transaction. A custom save must not begin a transaction of its own. A
+context with a retrying execution strategy, or a non-relational provider, saves directly instead:
+a failed write stays in the table, marked invalid.
+
 ## Collection properties
 
 An item schema's read-only collections (FT1005) map like this:
