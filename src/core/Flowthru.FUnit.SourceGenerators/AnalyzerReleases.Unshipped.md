@@ -14,3 +14,4 @@
 | FU203   | Flowthru.FUnit | Warning  | Item-test method has neither a fixture nor [FUnitItemTest]          |
 | FU204   | Flowthru.FUnit | Warning  | [FUnitItemTest] method's fixture attributes are ignored             |
 | FU205   | Flowthru.FUnit | Warning  | [FUnitItemTest] method's outcome attributes are ignored             |
+| FU206   | Flowthru.FUnit | Error    | Fixture test signature FUnit can't call                             |
