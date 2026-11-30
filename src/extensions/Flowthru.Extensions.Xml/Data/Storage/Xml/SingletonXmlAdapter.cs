@@ -1,3 +1,6 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Xml.Linq;
 using System.Xml.Serialization;
 using Flowthru.Data.Schema;
 using Flowthru.Prelude;
@@ -74,10 +77,7 @@ public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>
         bufferSize: 4096,
         useAsync: true
       );
-      // XmlSerializer is sync-only; no async deserialise on the
-      // framework API. The FileStream is async-capable so the buffer
-      // reads are non-blocking, but the XML parse runs synchronously.
-      var value = (T?)_serializer.Deserialize(stream);
+      var value = await DeserializeAsync(stream, ct).ConfigureAwait(false);
       if (value is null)
       {
         throw new InvalidOperationException(
@@ -91,7 +91,8 @@ public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>
   public FlowIO<FlowUnit> Save(T data) =>
     FlowIO.LiftAsync(async ct =>
     {
-      if (data is null) throw new ArgumentNullException(nameof(data));
+      if (data is null)
+        throw new ArgumentNullException(nameof(data));
       ct.ThrowIfCancellationRequested();
 
       var directory = Path.GetDirectoryName(_filePath);
@@ -122,7 +123,13 @@ public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>
       {
         if (File.Exists(tempPath))
         {
-          try { File.Delete(tempPath); } catch { /* cleanup best-effort */ }
+          try
+          {
+            File.Delete(tempPath);
+          }
+          catch
+          { /* cleanup best-effort */
+          }
         }
         throw;
       }
@@ -155,8 +162,17 @@ public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>
           bufferSize: 4096,
           useAsync: true
         );
-        _ = _serializer.Deserialize(stream);
+        _ = await DeserializeAsync(stream, ct).ConfigureAwait(false);
         return ValidationResult.Success();
+      }
+      catch (SchemaMismatchException ex)
+      {
+        return ValidationResult.Failure(
+          catalogKey: label,
+          errorType: ValidationErrorType.SchemaMismatch,
+          message: $"Singleton XML for '{label}' does not match its schema",
+          details: ex.Message
+        );
       }
       catch (InvalidOperationException ex)
       {
@@ -184,6 +200,71 @@ public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeAllRows() => ProbeSample(sampleSize: 0);
+
+  /// <summary>
+  /// Parse the document, check every C# <c>required</c> member is present
+  /// (XmlSerializer leaves a missing one at its default, so a missing
+  /// required value would load silently), then deserialize it.
+  /// </summary>
+  private async Task<T?> DeserializeAsync(Stream stream, CancellationToken ct)
+  {
+    var document = await XDocument.LoadAsync(stream, LoadOptions.None, ct).ConfigureAwait(false);
+    var root = document.Root;
+    if (root is not null)
+    {
+      var missing = RequiredXmlNames
+        .Where(r =>
+          r.IsAttribute
+            ? root.Attributes().All(a => a.Name.LocalName != r.Name)
+            : root.Elements().All(e => e.Name.LocalName != r.Name)
+        )
+        .Select(r => r.IsAttribute ? $"attribute '{r.Name}'" : $"element '{r.Name}'")
+        .ToList();
+      if (missing.Count > 0)
+      {
+        throw new SchemaMismatchException(
+          $"Singleton XML file at '{_filePath}' is missing required "
+            + string.Join(", ", missing)
+            + $" for schema '{typeof(T).Name}'."
+        );
+      }
+    }
+    // XmlSerializer is sync-only; the document is already in memory.
+    using var reader = document.CreateReader();
+    return (T?)_serializer.Deserialize(reader);
+  }
+
+  /// <summary>
+  /// The XML name of each C# <c>required</c> member of <typeparamref name="T"/>:
+  /// an attribute for <see cref="XmlAttributeAttribute"/>, otherwise a child
+  /// element named by <see cref="XmlElementAttribute"/> /
+  /// <see cref="XmlArrayAttribute"/> or the property name. Ignored and
+  /// text-content members aren't checked.
+  /// </summary>
+  private static readonly IReadOnlyList<(string Name, bool IsAttribute)> RequiredXmlNames =
+    typeof(T)
+      .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+      .Where(p =>
+        p.IsDefined(typeof(RequiredMemberAttribute), inherit: true)
+        && !p.IsDefined(typeof(XmlIgnoreAttribute), inherit: true)
+        && !p.IsDefined(typeof(XmlTextAttribute), inherit: true)
+      )
+      .Select(p =>
+        p.GetCustomAttribute<XmlAttributeAttribute>() is { } attribute
+          ? (NameOr(attribute.AttributeName, p.Name), true)
+          : (
+            NameOr(
+              p.GetCustomAttribute<XmlElementAttribute>()?.ElementName
+                ?? p.GetCustomAttribute<XmlArrayAttribute>()?.ElementName,
+              p.Name
+            ),
+            false
+          )
+      )
+      .ToList();
+
+  private static string NameOr(string? name, string fallback) =>
+    string.IsNullOrEmpty(name) ? fallback : name;
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeWriteTarget() => _medium.ProbeWriteTarget();
