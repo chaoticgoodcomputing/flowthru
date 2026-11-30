@@ -151,16 +151,19 @@ public class EnvironmentSelectionTests
   }
 
   [Test]
-  public async Task AnUnknownEnvironment_FailsCheck_ListingTheCases()
+  public async Task AnUnknownEnvironment_FailsCheckWithFT3012_ListingTheCases()
   {
     var exit = await FlowthruCli.RunStandaloneAsync(["check", "--env", "Prod"], Configure);
 
     Assert.That(exit, Is.EqualTo(1));
-    Assert.That(_err.ToString(), Does.Contain("'Prod'").And.Contain("Development, Staging"));
+    Assert.That(
+      _err.ToString(),
+      Does.Contain("FT3012").And.Contain("'Prod'").And.Contain("Development, Staging")
+    );
   }
 
   [Test]
-  public async Task AnUnknownEnvironment_FailsCatalogList_ListingTheCases()
+  public async Task AnUnknownEnvironment_FailsCatalogListWithFT3012_ListingTheCases()
   {
     var exit = await FlowthruCli.RunStandaloneAsync(
       ["catalog", "list", "--env", "Prod"],
@@ -168,6 +171,9 @@ public class EnvironmentSelectionTests
     );
 
     Assert.That(exit, Is.EqualTo(1));
-    Assert.That(_err.ToString(), Does.Contain("'Prod'").And.Contain("Development, Staging"));
+    Assert.That(
+      _err.ToString(),
+      Does.Contain("FT3012").And.Contain("'Prod'").And.Contain("Development, Staging")
+    );
   }
 }
