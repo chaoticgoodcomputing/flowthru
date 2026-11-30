@@ -57,6 +57,13 @@ public record CheckResult(
 
   /// <summary>True when the check did not run because a prerequisite failed.</summary>
   public bool Skipped => Outcome == CheckOutcome.Skipped;
+
+  /// <summary>
+  /// <c>true</c> when the check didn't run: a pass the check cache recorded
+  /// against the same data and definition stands in for it (ADR 0014).
+  /// <c>false</c> when the check was evaluated.
+  /// </summary>
+  public bool Reused { get; init; }
 }
 
 /// <summary>
