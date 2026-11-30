@@ -1028,10 +1028,8 @@ public sealed class FlowthruService : IFlowthruService
     {
       Validated<PreFlightError, MergedFlow>.Valid valid =>
         Flowthru.Data.Quality.CheckMatrix.Of(valid.Value.Flow),
-      Validated<PreFlightError, MergedFlow>.Invalid invalid => throw new InvalidOperationException(
-        "The registered flows don't merge into one DAG: "
-          + string.Join("; ", invalid.Errors.Select(e => e.Message))
-      ),
+      Validated<PreFlightError, MergedFlow>.Invalid invalid =>
+        throw new PreFlightFailedException(invalid.Errors),
       _ => throw new InvalidOperationException("Unreachable: Validated is a closed sum"),
     };
 
@@ -1045,10 +1043,8 @@ public sealed class FlowthruService : IFlowthruService
     var flow = _merged.Value switch
     {
       Validated<PreFlightError, MergedFlow>.Valid valid => valid.Value.Flow,
-      Validated<PreFlightError, MergedFlow>.Invalid invalid => throw new InvalidOperationException(
-        "The registered flows don't merge into one DAG: "
-          + string.Join("; ", invalid.Errors.Select(e => e.Message))
-      ),
+      Validated<PreFlightError, MergedFlow>.Invalid invalid =>
+        throw new PreFlightFailedException(invalid.Errors),
       _ => throw new InvalidOperationException("Unreachable: Validated is a closed sum"),
     };
 
