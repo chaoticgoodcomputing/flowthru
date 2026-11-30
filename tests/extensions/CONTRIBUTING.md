@@ -43,7 +43,7 @@ The pattern: a generic [[Laws kit]] subclass parameterizes over multiple backend
 
 The canonical example lives in [/tests/extensions/Flowthru.Extensions.EFCore.Tests/Lifecycle/EFCoreResourceLaws.cs](/tests/extensions/Flowthru.Extensions.EFCore.Tests/Lifecycle/EFCoreResourceLaws.cs): one generic subclass, two `[TestFixture(typeof(...))]` attributes binding [SqliteFileBackend](/tests/extensions/Flowthru.Extensions.EFCore.Tests/Backends/SqliteFileBackend.cs) (in-process, runs always) and [PostgresContainerBackend](/tests/extensions/Flowthru.Extensions.EFCore.Tests/Backends/PostgresContainerBackend.cs) (Testcontainers-driven, gated on Docker availability). Both fixtures run by default; the Postgres tier reports Inconclusive on environments without Docker rather than failing — see [[Test capability gate]] below.
 
-The S3 gateway laws ([S3GatewayLaws](/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Contract/S3GatewayLaws.cs)) are a second instance, over three tiers: [LocalFileS3Backend](/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Backends/LocalFileS3Backend.cs) (offline stub, always runs), [MinioContainerBackend](/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Backends/MinioContainerBackend.cs) (Testcontainers-driven real MinIO, gated on Docker), and [LiveS3Backend](/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Backends/LiveS3Backend.cs) (an external S3 / S3-compatible bucket via `FLOWTHRU_S3_TEST_*`, gated on a [[Test capability gate]] via `TestCapabilities.AwsS3`). The MinIO tier makes the shipped `LocalFileS3Gateway` stub a *verified* stand-in against a real S3 server with no AWS account.
+The S3 gateway laws ([S3GatewayLaws](/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Contract/S3GatewayLaws.cs)) are a second instance, over three tiers: [LocalFileS3Backend](/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Backends/LocalFileS3Backend.cs) (offline stub, always runs), [S3MockContainerBackend](/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Backends/S3MockContainerBackend.cs) (Testcontainers-driven Adobe S3Mock, a real S3 HTTP server, gated on Docker), and [LiveS3Backend](/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Backends/LiveS3Backend.cs) (an external S3 / S3-compatible bucket via `FLOWTHRU_S3_TEST_*`, gated on a [[Test capability gate]] via `TestCapabilities.AwsS3`). The S3Mock tier makes the shipped `LocalFileS3Gateway` stub a *verified* stand-in against a real S3 server with no AWS account.
 
 ### Re-entrancy contract
 
@@ -79,7 +79,7 @@ The convention: a resource-sensitive integration test asserts the invariant plai
 
 ```bash
 # Reproduces #111: concurrent s3:// Parquet reads exhaust memory under a 1 GB ceiling.
-# Green unconstrained; fails under the cap. MinIO runs as a sidecar; the *test process* is capped.
+# Green unconstrained; fails under the cap. An S3-compatible server (e.g. adobe/s3mock) runs as a sidecar; the *test process* is capped.
 podman run --rm --network=host --memory=1g --cpus=0.5 -v "$PWD":/work -w /work \
   -e FLOWTHRU_S3_TEST_BUCKET=... -e FLOWTHRU_S3_TEST_SERVICE_URL=http://localhost:19000 \
   -e AWS_ACCESS_KEY_ID=... -e AWS_SECRET_ACCESS_KEY=... \
@@ -94,13 +94,13 @@ podman run --rm --network=host --memory=1g --cpus=0.5 -v "$PWD":/work -w /work \
 
 The eager tier above proves the *cap holds* for whole-object reads (bounded fan-out). The streaming tier proves the streaming-read remedy: a `.AsStream()` read of a **multi-row-group** `s3://` Parquet object is O(one row group), so a *single* streaming read of an arbitrarily large object — and a whole layer of concurrent ones — survives a cap that whole-object buffering would blow. [StreamingParquetOverS3Tests](/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/StreamingParquetOverS3Tests.cs) is the reference case: it asserts only correctness (every streamed read returns all seeded rows, in order, checksum-verified); the **flat-RSS invariant is the job's to enforce** — crank `FLOWTHRU_STREAM_ROWS` and the capped test process's RSS must not track it.
 
-This tier self-provisions MinIO via Testcontainers (gated on `TestCapabilities.Docker`), so — unlike the sidecar pattern above — MinIO is launched as a **sibling container on the host socket**, outside the cap; only the *test process* is memory-limited:
+This tier self-provisions a pinned `adobe/s3mock` image via Testcontainers (gated on `TestCapabilities.Docker`; readiness is an HTTP wait, since exec-based probes fail under podman), so — unlike the sidecar pattern above — S3Mock is launched as a **sibling container on the host socket**, outside the cap; only the *test process* is memory-limited:
 
 ```bash
 # Streaming O(row group) regression (#124): a multi-row-group s3:// Parquet object
 # streamed back through .AsStream(). RSS of the *capped test process* stays FLAT as
 # FLOWTHRU_STREAM_ROWS grows; the eager whole-object path would blow the 1 GB cap.
-# Testcontainers launches MinIO as a sibling on the mounted host socket — the MinIO
+# Testcontainers launches S3Mock as a sibling on the mounted host socket — the S3Mock
 # container is NOT counted against --memory; only the test process is. A `docker`
 # shim is needed for the capability probe (`which docker`) when the runtime is podman.
 podman run --rm --network=host --memory=1g --cpus=0.5 -v "$PWD":/work -w /work \
