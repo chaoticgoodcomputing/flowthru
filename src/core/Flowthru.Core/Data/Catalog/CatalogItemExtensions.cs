@@ -171,6 +171,8 @@ internal sealed class InspectionCappedItem<T>
 
   public bool HasChecks => _inner is ICheckedItem { HasChecks: true };
 
+  public bool HasObservations => _inner is ICheckedItem { HasObservations: true };
+
   public FlowIO<ItemReport> RunChecks() =>
     _inner is ICheckedItem checkedItem
       ? checkedItem.RunChecks()

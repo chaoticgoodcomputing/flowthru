@@ -1,5 +1,6 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
+using Flowthru.Data.Storage;
 
 namespace Flowthru.Core.Tests.Catalog;
 
@@ -45,6 +46,21 @@ public class ObservationTests
       report.Observed<IEnumerable<KeyValuePair<string, int>>>(label: "rows per location"),
       Is.EqualTo(new[] { KeyValuePair.Create("Mars", 2), KeyValuePair.Create("Moon", 1) })
     );
+  }
+
+  public sealed class ObservedCatalog : CatalogAbstract
+  {
+    public IItem<Metrics> ModelMetrics =>
+      Declare(Item.Of<Metrics>("ModelMetrics").Observe(metric: m => m.R2Score, label: "r2 score"));
+  }
+
+  [Test]
+  public void AnInspectionCappedItem_StillHasItsObservations()
+  {
+    // `flowthru check` skips an item whose wrapper reports no observations.
+    var capped = new ObservedCatalog().ModelMetrics.WithMaxInspectionLevel(InspectionLevel.Shallow);
+
+    Assert.That(((ICheckedItem)capped).HasObservations, Is.True);
   }
 
   [Test]
