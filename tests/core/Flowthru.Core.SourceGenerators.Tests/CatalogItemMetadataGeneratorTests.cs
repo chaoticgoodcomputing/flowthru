@@ -178,7 +178,7 @@ public class CatalogItemMetadataGeneratorTests
       typeof(CatalogAbstract).Assembly
     );
 
-    var warning = result.Diagnostics.Single(d => d.Id == "FT1410");
+    var warning = result.Diagnostics.Single(d => d.Id == "FT1411");
     Assert.That(warning.Severity, Is.EqualTo(DiagnosticSeverity.Warning));
     Assert.That(warning.GetMessage(), Does.Contain("Companies"));
     // Reported on the property's name.
