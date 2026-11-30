@@ -25,6 +25,7 @@
 | FT1407  | Flowthru.Catalog    | Error    | Built-in check at a timing it can't run at, or a write target on a read-only item |
 | FT1408  | Flowthru.Catalog    | Error    | Observation at a timing it can't run at (sample, or write on a read-only item) |
 | FT1409  | Flowthru.Catalog    | Error    | Grouped check whose at: shares no timing with its group's          |
+| FT1410  | Flowthru.Catalog    | Error    | Item declared without .Bind in a strict catalog                    |
 | FT2001  | Flowthru.Validation | Error    | Single-producer invariant violated                                 |
 | FT2002  | Flowthru.Validation | Error    | Step type alignment violated                                       |
 | FT2010  | Flowthru.Validation | Warning  | Schema property uses a set type that may not round-trip correctly  |

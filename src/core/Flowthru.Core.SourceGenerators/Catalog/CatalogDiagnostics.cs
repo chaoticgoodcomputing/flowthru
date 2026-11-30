@@ -172,4 +172,22 @@ public static class CatalogDiagnostics
         + "not blank, no ':' (and no '__', which environment variables turn into ':'), and no "
         + "surrounding whitespace."
     );
+
+  /// <summary>
+  /// FT1410: an item declared without <c>.Bind(…)</c> in a catalog in strict
+  /// mode (<c>RequireExplicitBindings =&gt; true</c>, ADR 0011).
+  /// </summary>
+  public static readonly DiagnosticDescriptor MissingBindInStrictCatalog =
+    new(
+      id: "FT1410",
+      title: "Item declared without .Bind in a strict catalog",
+      messageFormat: "Item \"{0}\" has no .Bind, but its catalog requires explicit bindings "
+        + "(RequireExplicitBindings => true). Add .Bind(b => …) to choose where the item lives.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "ADR 0011: an item with no .Bind gets an in-memory binding, which only suits an "
+        + "intermediate written and read within the run. A catalog in strict mode makes every "
+        + "binding a deliberate choice, so a missing .Bind is a build error."
+    );
 }

@@ -115,6 +115,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT1407 | Built-in check at a timing it can't run at | [FT1407](./FT1407.md) |
 | FT1408 | Observation at a timing it can't run at | [FT1408](./FT1408.md) |
 | FT1409 | Grouped check shares no timing with its group | [FT1409](./FT1409.md) |
+| FT1410 | Item declared without .Bind in a strict catalog | [FT1410](./FT1410.md) |
 | FT2001 | Single-producer invariant violated | no page yet |
 | FT2002 | Step type alignment violated | no page yet |
 | FT2010 | Schema property uses a set type that may not round-trip | no page yet |

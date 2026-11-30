@@ -83,7 +83,9 @@ public abstract class CatalogAbstract
   /// <summary>
   /// When <c>true</c>, every item must declare a binding with <c>.Bind(…)</c>;
   /// an item without one fails when declared instead of getting the implicit
-  /// in-memory binding. Defaults to <c>false</c>.
+  /// in-memory binding. Defaults to <c>false</c>. Analyzer FT1410 reports an
+  /// unbound item at build time; this throw is the backstop for anchors it
+  /// can't see.
   /// </summary>
   protected virtual bool RequireExplicitBindings => false;
 
@@ -229,6 +231,9 @@ public abstract class CatalogAbstract
       structuralChecks: binding.StructuralChecks,
       observations: item.Observations,
       builtins: item.Builtins
-    );
+    )
+    {
+      BoundImplicitly = declared is null,
+    };
   }
 }
