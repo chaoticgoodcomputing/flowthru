@@ -347,7 +347,7 @@ public class DuckDbS3TransformTests
     {
       StepResult.Failed f => $"{f.StepLabel}: FAILED {f.Error.Message}",
       StepResult.Skipped s => $"{s.StepLabel}: skipped ({s.Reason})",
-      _ => $"{r.StepLabel}: ok",
+      StepResult.Succeeded ok => $"{ok.StepLabel}: ok",
     }));
 }
 
