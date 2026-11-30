@@ -65,7 +65,11 @@ public class ColumnNewTypeGenerator : IIncrementalGenerator
     var containingType = propertySymbol.ContainingType;
 
     // Extract the property's type name from syntax (works even if the type doesn't exist yet).
-    var newTypeName = propertyDeclaration.Type.ToString();
+    // An optional column is declared `CompanyId?`; the NewType is still `CompanyId`.
+    var typeSyntax = propertyDeclaration.Type is NullableTypeSyntax nullable
+      ? nullable.ElementType
+      : propertyDeclaration.Type;
+    var newTypeName = typeSyntax.ToString();
 
     // The NewType is emitted in the schema's containing namespace — same convention as
     // System.Text.Json's JsonSerializable, the LoggerMessage source generator, etc.

@@ -66,6 +66,32 @@ public class ColumnNewTypeGeneratorTests
       "A valid backing type should produce a NewType.");
   }
 
+  [Test]
+  public void ANullableNewTypeProperty_EmitsTheNewTypeItself()
+  {
+    // An optional column: the property is CompanyId?, the NewType is CompanyId.
+    var source = """
+      using Flowthru.Data.Schema;
+      namespace Sample;
+
+      [FlowthruSchema]
+      public partial record Company
+      {
+        [FlowthruColumn(typeof(string))]
+        public CompanyId? ParentId { get; init; }
+      }
+      """;
+
+    var result = RunGenerator(source);
+
+    Assert.That(result.Diagnostics, Is.Empty,
+      string.Join("; ", result.Diagnostics.Select(d => d.GetMessage())));
+    Assert.That(result.GeneratedSources.Select(g => g.HintName),
+      Is.EqualTo(new[] { "Sample.CompanyId.NewType.g.cs" }));
+    Assert.That(result.GeneratedSources[0].Source,
+      Does.Contain("public readonly record struct CompanyId(string Value)"));
+  }
+
   // ── FT1003: invalid backing type ──────────────────────────────────────
 
   [Test]
