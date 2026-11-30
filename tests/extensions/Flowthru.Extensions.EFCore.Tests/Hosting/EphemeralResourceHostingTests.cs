@@ -123,6 +123,31 @@ public class EphemeralResourceHostingTests
   }
 
   [Test]
+  public void AFailedFactoryResolution_IsNotCached_SoTheNextUseRetries()
+  {
+    // The first resolution throws (a transient fault in the factory's own
+    // construction); a cached exception would fail every later run too.
+    var attempts = 0;
+    var services = new ServiceCollection();
+    services.AddTransient<IDbContextFactory<TestDbContext>>(_ =>
+    {
+      if (Interlocked.Increment(ref attempts) == 1)
+        throw new InvalidOperationException("transient factory fault");
+      return new TestSqliteFactory(
+        new DbContextOptionsBuilder<TestDbContext>().UseSqlite($"Data Source={_dbPath}").Options
+      );
+    });
+    services.AddFlowthru(b => b.UseEphemeralDatabase<TestDbContext>(_dbPath));
+    using var sp = services.BuildServiceProvider();
+    var provider = sp.GetServices<IFlowResourceProvider>().Single();
+
+    Assert.That(() => provider.FlowResource, Throws.InvalidOperationException);
+    Assert.That(provider.FlowResource, Is.Not.Null);
+    Assert.That(provider.FlowResource, Is.SameAs(provider.FlowResource), "a success is cached");
+    Assert.That(attempts, Is.EqualTo(2));
+  }
+
+  [Test]
   public void UseEphemeralSchema_RejectsAnEmptySchemaName()
   {
     var services = new ServiceCollection();
