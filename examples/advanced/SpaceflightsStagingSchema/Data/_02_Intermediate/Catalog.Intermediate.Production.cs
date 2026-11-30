@@ -14,6 +14,7 @@ public partial class ProductionCatalog
   public IItem<IEnumerable<PreprocessedCompanySchema>> Companies =>
     Declare(
       Item.Of<IEnumerable<PreprocessedCompanySchema>>("ProductionCompanies")
+        .CheckWriteTarget()
         .Bind(b =>
           b.Using<ProductionDbContext>()
             .EFCoreQuery()
@@ -28,6 +29,7 @@ public partial class ProductionCatalog
   public IItem<IEnumerable<PreprocessedShuttleSchema>> Shuttles =>
     Declare(
       Item.Of<IEnumerable<PreprocessedShuttleSchema>>("ProductionShuttles")
+        .CheckWriteTarget()
         .Bind(b =>
           b.Using<ProductionDbContext>()
             .EFCoreQuery()
@@ -42,6 +44,7 @@ public partial class ProductionCatalog
   public IItem<IEnumerable<PreprocessedReviewSchema>> Reviews =>
     Declare(
       Item.Of<IEnumerable<PreprocessedReviewSchema>>("ProductionReviews")
+        .CheckWriteTarget()
         .Bind(b =>
           b.Using<ProductionDbContext>()
             .EFCoreQuery()

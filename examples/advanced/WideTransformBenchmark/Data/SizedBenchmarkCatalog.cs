@@ -40,6 +40,8 @@ public class SizedBenchmarkCatalog : CatalogAbstract
   public IItem<IEnumerable<RawReadingRow>> RawReadings =>
     Declare(
       Item.Of<IEnumerable<RawReadingRow>>($"raw_readings_{RowCount}")
+        .CheckExists()
+        .CheckConformsToSchema()
         .Bind(b => b.Parquet().AtPath(RawReadingsPath(_basePath, RowCount)))
     );
 

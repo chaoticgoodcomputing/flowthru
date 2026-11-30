@@ -16,6 +16,8 @@ public partial class Catalog
   #region docs:item-google-sheets
   public IItem<IEnumerable<RawSaleSchema>> RawSales =>
     Declare(Item.Of<IEnumerable<RawSaleSchema>>("RawSales")
+      .CheckExists()
+      .CheckConformsToSchema()
       .Bind(b => b.Using<ISheetsGateway>().GoogleSheets(SpreadsheetId, tableName: "RawSales")));
   #endregion
 }

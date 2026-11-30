@@ -13,6 +13,7 @@ public partial class Catalog
   public IItem<IEnumerable<TrainingData>> TrainSplit =>
     Declare(
       Item.Of<IEnumerable<TrainingData>>("XTrain")
+        .CheckWriteTarget()
         .Bind(
           (env, b) =>
             env switch
@@ -26,6 +27,7 @@ public partial class Catalog
   public IItem<IEnumerable<TestData>> TestSplit =>
     Declare(
       Item.Of<IEnumerable<TestData>>("XTest")
+        .CheckWriteTarget()
         .Bind(
           (env, b) =>
             env switch
