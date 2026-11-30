@@ -13,7 +13,7 @@ public partial record PackageCoverageReport
   public required string Package { get; init; }
 
   /// <summary>Coverage breakdown by namespace within this package.</summary>
-  public required List<NamespaceCoverage> Namespaces { get; init; }
+  public required IReadOnlyList<NamespaceCoverage> Namespaces { get; init; }
 }
 
 /// <summary>Coverage data for one namespace within a package.</summary>
@@ -27,7 +27,7 @@ public partial record NamespaceCoverage
   public required string Namespace { get; init; }
 
   /// <summary>Coverage breakdown by class within this namespace.</summary>
-  public required List<ClassCoverage> Classes { get; init; }
+  public required IReadOnlyList<ClassCoverage> Classes { get; init; }
 }
 
 /// <summary>Coverage data for one class within a namespace.</summary>
@@ -41,7 +41,7 @@ public partial record ClassCoverage
   public required string? ClassName { get; init; }
 
   /// <summary>Coverage breakdown by method within this class.</summary>
-  public required List<MethodCoverage> Methods { get; init; }
+  public required IReadOnlyList<MethodCoverage> Methods { get; init; }
 }
 
 /// <summary>Coverage data for one method, aggregated across all test projects.</summary>
@@ -71,7 +71,7 @@ public partial record MethodCoverage
   public required int TotalHits { get; init; }
 
   /// <summary>Per-test-project breakdown of hits for this method.</summary>
-  public required List<TestProjectHits> TestProjects { get; init; }
+  public required IReadOnlyList<TestProjectHits> TestProjects { get; init; }
 }
 
 /// <summary>Hit count for a specific method from a specific test project's run.</summary>

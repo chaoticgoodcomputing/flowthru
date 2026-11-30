@@ -105,7 +105,7 @@ public static class EvaluateModelStep
       (double)features.ReviewScoresRating,
     };
 
-    for (int i = 0; i < model.Coefficients.Length; i++)
+    for (int i = 0; i < model.Coefficients.Count; i++)
     {
       prediction += model.Coefficients[i] * featureValues[i];
     }

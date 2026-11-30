@@ -15,7 +15,7 @@ public partial record ModelWeightsSchema
   /// Each column represents the weights for one species classifier.
   /// </summary>
   [SerializedLabel("weights")]
-  public required double[] Weights { get; init; }
+  public required IReadOnlyList<double> Weights { get; init; }
 
   /// <summary>
   /// Number of features (excluding bias term).
