@@ -11,6 +11,7 @@
 | FT1003  | Flowthru.Schema     | Error    | FlowthruColumn property has invalid backing type                   |
 | FT1004  | Flowthru.Schema     | Error    | FlowthruColumn properties have inconsistent backing types          |
 | FT1005  | Flowthru.Schema     | Error    | Item schema property has a set accessor                            |
+| FT1006  | Flowthru.Schema     | Error    | FlowthruColumn declarations give a NewType conflicting Definitions |
 | FT1101  | Flowthru.Step       | Warning  | Step factory class missing [FlowthruStep] attribute                |
 | FT1102  | Flowthru.Step       | Error    | Read-only catalog item used as step output                         |
 | FT1201  | Flowthru.Storage    | Error    | Format declares CanStream but does not stream                      |
