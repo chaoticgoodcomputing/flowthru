@@ -151,7 +151,9 @@ public sealed class FlowthruService : IFlowthruService
     // a catalog or any flow is built, at every depth.
     if (_registry.UnknownEnvironments() is { Count: > 0 } unknownEnvironments)
     {
-      return PreFlightFailuresToFlowResult(unknownEnvironments);
+      return await EmitEarlyPreFlightFailureAsync(
+        PreFlightFailuresToFlowResult(unknownEnvironments), flowLabel, options, cancellationToken
+      ).ConfigureAwait(false);
     }
 
     // Registration validation runs before any flow touches data, gated by
@@ -181,7 +183,12 @@ public sealed class FlowthruService : IFlowthruService
           );
         })
         .ToList();
-      return new FlowResult(registrationFailures);
+      return await EmitEarlyPreFlightFailureAsync(
+        new FlowResult(registrationFailures) { PreFlightFailed = true },
+        flowLabel,
+        options,
+        cancellationToken
+      ).ConfigureAwait(false);
     }
 
     // Plan-build precondition: a structurally invalid merged DAG (cycle,
@@ -190,7 +197,9 @@ public sealed class FlowthruService : IFlowthruService
     // other pre-flight failure, and inspectable by a Hermetic smoke test.
     if (_merged.Value is Validated<PreFlightError, MergedFlow>.Invalid mergedInvalid)
     {
-      return PreFlightFailuresToFlowResult(mergedInvalid.Errors);
+      return await EmitEarlyPreFlightFailureAsync(
+        PreFlightFailuresToFlowResult(mergedInvalid.Errors), flowLabel, options, cancellationToken
+      ).ConfigureAwait(false);
     }
     var merged = ((Validated<PreFlightError, MergedFlow>.Valid)_merged.Value).Value;
 
@@ -888,6 +897,7 @@ public sealed class FlowthruService : IFlowthruService
         CheckReports = flowResult.CheckReports,
         ResourceReports = flowResult.ResourceReports,
         Observations = flowResult.Observations,
+        PreFlightFailed = flowResult.PreFlightFailed,
       };
       runActivity?.SetStatus(ActivityStatusCode.Error, postRunFailure.Error.Message);
       return augmentedResult;
@@ -898,6 +908,35 @@ public sealed class FlowthruService : IFlowthruService
       flowResult.FirstFailure?.Error.Message
     );
     return flowResult;
+  }
+
+  /// <summary>
+  /// Post-run metadata for a run that failed pre-flight before a flow was
+  /// built (an unknown environment, a failed registration check, an invalid
+  /// merged DAG): the context holds an empty flow, since none is built yet,
+  /// so the run still leaves its trail (the JSON run file among it).
+  /// </summary>
+  private Task<FlowResult> EmitEarlyPreFlightFailureAsync(
+    FlowResult failed,
+    string? flowLabel,
+    ExecutionOptions options,
+    CancellationToken cancellationToken
+  )
+  {
+    var empty = new BuiltFlow(
+      label: flowLabel ?? "(merged)",
+      orderedSteps: [],
+      producerByItemLabel: new Dictionary<string, IStepNode>(StringComparer.Ordinal)
+    );
+    var context = new FlowMetadataContext
+    {
+      MergedFlow = empty,
+      EffectiveFlow = empty,
+      ActiveStepLabels = new HashSet<string>(StringComparer.Ordinal),
+      RequestedFlowLabel = flowLabel,
+      BypassCacheReads = options.BypassCacheReads,
+    };
+    return EmitPostRunAsync(context, failed, runActivity: null, cancellationToken);
   }
 
   /// <summary>
@@ -1003,7 +1042,7 @@ public sealed class FlowthruService : IFlowthruService
         );
       })
       .ToList();
-    return new FlowResult(failures);
+    return new FlowResult(failures) { PreFlightFailed = true };
   }
 
   /// <summary>

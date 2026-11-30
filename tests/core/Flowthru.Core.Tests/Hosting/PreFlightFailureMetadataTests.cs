@@ -1,3 +1,4 @@
+using Flowthru.Core.Tests.Catalog;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
 using Flowthru.Data.Schema;
@@ -5,6 +6,7 @@ using Flowthru.Diagnostics;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
+using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -107,5 +109,75 @@ public class PreFlightFailureMetadataTests
     );
     Assert.That(emitted.Result.CheckReports, Is.EqualTo(emitted.Static.CheckReports));
     Assert.That(File.Exists(Path.Combine(_dir, "copy.json")), Is.False, "no step ran");
+    Assert.That(emitted.Result.PreFlightFailed, Is.True);
+  }
+
+  [Test]
+  public async Task AnUnknownEnvironment_StillEmitsPostRunMetadata_WithoutBuildingAFlow()
+  {
+    var flowBuilt = false;
+    var capture = new CapturingPostRunProvider();
+    var services = new ServiceCollection();
+    services.AddFlowthru(b =>
+    {
+      b.RegisterCatalog<BindPerEnvironmentTests.StageCatalog>().SelectEnvironment("Prod");
+      b.RegisterFlow<BindPerEnvironmentTests.StageCatalog>(
+        "main",
+        c =>
+        {
+          flowBuilt = true;
+          return FlowBuilder.CreateFlow(
+            "main",
+            p => p.AddStep<int, int>("double", x => x * 2, c.Seed, c.Result)
+          );
+        }
+      );
+      b.ConfigureMetadata(m => m.AddProvider(capture));
+    });
+    await using var sp = services.BuildServiceProvider();
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync();
+
+    Assert.That(result.HasFailures, Is.True);
+    Assert.That(capture.Received, Has.Count.EqualTo(1), "post-run metadata is emitted once");
+    var emitted = capture.Received[0];
+    Assert.That(emitted.Result.StepResults, Is.EqualTo(result.StepResults));
+    Assert.That(emitted.Result.PreFlightFailed, Is.True);
+    Assert.That(emitted.Static.MergedFlow.Steps, Is.Empty);
+    Assert.That(flowBuilt, Is.False, "the environment is still validated before flows are built");
+  }
+
+  [Test]
+  public async Task AnInvalidMergedFlow_StillEmitsPostRunMetadata()
+  {
+    var capture = new CapturingPostRunProvider();
+    var services = new ServiceCollection();
+    services.AddFlowthru(b =>
+    {
+      var input = Path.Combine(_dir, "companies.json");
+      b.RegisterCatalog(_ => new Catalog(input, Path.Combine(_dir, "copy.json")));
+      // Two flows produce Copy: a duplicate producer, un-runnable at any depth.
+      foreach (var label in new[] { "first", "second" })
+        b.RegisterFlow<Catalog>(
+          label,
+          c =>
+            FlowBuilder.CreateFlow(
+              label,
+              p => p.AddStep($"copy-{label}", (IEnumerable<Company> r) => r, c.Companies, c.Copy)
+            )
+        );
+      b.ConfigureMetadata(m => m.AddProvider(capture));
+    });
+    using var sp = services.BuildServiceProvider();
+
+    var result = await sp.GetRequiredService<IFlowthruService>()
+      .RunAsync(options: new ExecutionOptions { ValidationDepth = ValidationDepth.None });
+
+    Assert.That(
+      result.StepResults.OfType<StepResult.Failed>().Select(f => f.StepLabel),
+      Has.Some.StartWith("preflight:dag:")
+    );
+    Assert.That(capture.Received, Has.Count.EqualTo(1), "post-run metadata is emitted once");
+    Assert.That(capture.Received[0].Result.PreFlightFailed, Is.True);
   }
 }
