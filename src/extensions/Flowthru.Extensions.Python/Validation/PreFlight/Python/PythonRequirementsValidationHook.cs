@@ -115,12 +115,19 @@ public sealed class PythonRequirementsValidationHook : IFlowValidationHook
       );
     }
 
+    // Match under PEP 503 normalization: the probe reports "typing_extensions"
+    // where a requirement says "typing-extensions". A probe that reports one
+    // name twice under two spellings keeps the first.
+    var byName = new Dictionary<string, string>(StringComparer.Ordinal);
+    foreach (var (name, version) in installed)
+      byName.TryAdd(PythonPackageNames.Normalize(name), version);
+
     var failures = new List<PreFlightError>();
     foreach (var req in folded)
     {
       var declarers = req.Declarers.Select(d => d.ToString()).ToList();
 
-      if (!installed.TryGetValue(req.Package, out var installedRaw))
+      if (!byName.TryGetValue(PythonPackageNames.Normalize(req.Package), out var installedRaw))
       {
         failures.Add(
           new PreFlightError.External(
