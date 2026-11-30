@@ -80,8 +80,26 @@ public abstract record GqlBinding<T, TClient, TSelf> : IBinding<T>
     }
   }
 
-  /// <summary>The client the adapter resolves from DI.</summary>
-  public IReadOnlyList<ServiceDependency> ServiceDependencies => [ServiceDependency.Of<TClient>()];
+  /// <summary>
+  /// The client the adapter resolves from DI and, with
+  /// <see cref="WithConcurrency"/>, the throttled endpoint the scheduler caps
+  /// concurrent calls to.
+  /// </summary>
+  public IReadOnlyList<ServiceDependency> ServiceDependencies =>
+    EndpointDependency is { } endpoint
+      ? [ServiceDependency.Of<TClient>(), endpoint]
+      : [ServiceDependency.Of<TClient>()];
+
+  /// <summary>
+  /// The throttled endpoint as a conflict resource; <c>null</c> when the item
+  /// is unthrottled.
+  /// </summary>
+  private ServiceDependency? EndpointDependency =>
+    MaxConcurrency is { } max
+      ? new ServiceDependency.External(
+        new GqlEndpointDependency(Endpoint ?? typeof(TClient).FullName ?? typeof(TClient).Name, max)
+      )
+      : null;
 
   /// <summary>Treat an empty or null result as valid (default: false).</summary>
   public TSelf AllowEmpty() => (TSelf)(this with { AllowEmptyData = true });
@@ -136,12 +154,9 @@ public abstract record GqlBinding<T, TClient, TSelf> : IBinding<T>
   {
     ArgumentNullException.ThrowIfNull(context);
     var adapter = CreateAdapter(ResolveClient(context), context.ItemLabel ?? Format);
-    if (MaxConcurrency is not { } max)
-      return adapter;
-    var dependency = new ServiceDependency.External(
-      new GqlEndpointDependency(Endpoint ?? typeof(TClient).FullName ?? typeof(TClient).Name, max)
-    );
-    return new ThrottledGqlAdapter<T>(adapter, dependency);
+    return EndpointDependency is { } endpoint
+      ? new ThrottledGqlAdapter<T>(adapter, endpoint)
+      : adapter;
   }
 
   /// <summary>
