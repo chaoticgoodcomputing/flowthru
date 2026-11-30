@@ -48,6 +48,8 @@ public class Ft1407Tests
             public ItemAnchor<T, TEnv> CheckExists(CheckAt at = CheckAt.Auto) => this;
             public ItemAnchor<T, TEnv> CheckEveryRowDeserializes(CheckAt at = CheckAt.Auto) => this;
             public ItemAnchor<T, TEnv> CheckWriteTarget(CheckAt at = CheckAt.Auto) => this;
+            public ItemAnchor<T, TEnv> CheckGroup(
+                CheckAt at, Func<ItemAnchor<T, SingleEnvironment>, ItemAnchor<T, SingleEnvironment>> group) => this;
         }
 
         public static class Item
@@ -120,6 +122,19 @@ public class Ft1407Tests
         """{|FT1407:Item.Of<int>("Companies").Constrain(t => t with { CanWrite = false }).CheckWriteTarget()|}"""
       ),
       Consumer("""Item.Of<int>("Companies").Constrain(t => t with { CanWrite = false })""")
+    );
+  }
+
+  [Test]
+  public async Task AWriteTargetInAGroupOnAReadOnlyItem_IsRemoved()
+  {
+    await Verify(
+      Consumer(
+        """Item.Of<int>("Companies").Constrain(t => t with { CanWrite = false }).CheckGroup(at: CheckAt.PreFlightFull, group: g => {|FT1407:g.CheckExists().CheckWriteTarget()|})"""
+      ),
+      Consumer(
+        """Item.Of<int>("Companies").Constrain(t => t with { CanWrite = false }).CheckGroup(at: CheckAt.PreFlightFull, group: g => g.CheckExists())"""
+      )
     );
   }
 }

@@ -63,6 +63,8 @@ public class CheckTimingAnalyzerTests
         public ItemAnchor<T, TEnv> CheckConformsToSchema(CheckAt at = CheckAt.Auto) => this;
         public ItemAnchor<T, TEnv> CheckEveryRowDeserializes(CheckAt at = CheckAt.Auto) => this;
         public ItemAnchor<T, TEnv> CheckWriteTarget(CheckAt at = CheckAt.Auto) => this;
+        public ItemAnchor<T, TEnv> Observe<TValue>(
+          Func<T, TValue> metric, string label, CheckAt at = CheckAt.Auto) => this;
       }
 
       public static class Item
@@ -95,7 +97,10 @@ public class CheckTimingAnalyzerTests
       Is.Empty,
       "The fixture itself must compile."
     );
-    return diags.Where(d => d.Id.StartsWith("FT14")).ToList();
+    return diags
+      .Where(d => d.Id.StartsWith("FT14"))
+      .OrderBy(d => d.Location.SourceSpan.Start)
+      .ToList();
   }
 
   private static string Catalog(string body) =>
@@ -167,7 +172,7 @@ public class CheckTimingAnalyzerTests
           Item.Of<IEnumerable<Company>>("Companies")
             .CheckEach(condition: c => c.Id.Length > 0, label: "id should not be blank", at: CheckAt.PreFlightSample)
             .Check(condition: r => r.RowCount().MustBe(1), label: "should hold one company", at: CheckAt.PreFlightFull)
-            .CheckGroup(at: CheckAt.PreFlightSample, group: g => g
+            .CheckGroup(at: CheckAt.PreFlightSample | CheckAt.OnDemand, group: g => g
               .Check(condition: r => r.RowCount().MustBe(1), label: "should hold just one", at: CheckAt.OnDemand));
         """
       )
@@ -363,6 +368,236 @@ public class CheckTimingAnalyzerTests
             .CheckWriteTarget(at: CheckAt.OnDemand)
             .CheckGroup(at: CheckAt.PreFlightFull | CheckAt.BeforeRead, group: g => g
               .CheckEveryRowDeserializes(at: CheckAt.PreFlightFull));
+        """
+      )
+    );
+
+    Assert.That(diags, Is.Empty);
+  }
+
+  // ── Code-fix properties (Keep: the call's own at: once it's honorable) ──
+
+  [Test]
+  public async Task Ft1402_KeepsTheFullTierInsteadOfTheSample()
+  {
+    var diags = await Analyze(
+      Catalog(
+        """
+        public object Companies =>
+          Item.Of<IEnumerable<Company>>("Companies")
+            .Check(
+              condition: r => r.RowCount().MustBe(1),
+              label: "should hold one company",
+              at: CheckAt.PreFlightSample | CheckAt.BeforeRead);
+        """
+      )
+    );
+
+    // PreFlightFull | BeforeRead
+    Assert.That(diags[0].Properties["Keep"], Is.EqualTo("18"));
+  }
+
+  [Test]
+  public async Task Ft1402_FromTheGroupOnly_OffersNoKeep()
+  {
+    var diags = await Analyze(
+      Catalog(
+        """
+        public object Companies =>
+          Item.Of<IEnumerable<Company>>("Companies")
+            .CheckGroup(at: CheckAt.PreFlightSample, group: g => g
+              .Check(condition: r => r.RowCount().MustBe(1), label: "should hold one company"));
+        """
+      )
+    );
+
+    Assert.That(diags.Select(d => d.Id), Is.EqualTo(new[] { "FT1402" }));
+    Assert.That(diags[0].Properties.ContainsKey("Keep"), Is.False);
+  }
+
+  [Test]
+  public async Task Ft1403_KeepsTheNonWriteTimings()
+  {
+    var diags = await Analyze(
+      Catalog(
+        """
+        public object Companies =>
+          Item.Of<IEnumerable<Company>>("Companies")
+            .Constrain(t => t with { CanWrite = false })
+            .CheckEach(condition: c => c.Id != "", label: "ids should be set",
+              at: CheckAt.BeforeWrite | CheckAt.BeforeRead);
+        """
+      )
+    );
+
+    Assert.That(diags.Select(d => d.Id), Is.EqualTo(new[] { "FT1403" }));
+    Assert.That(diags[0].Properties["Keep"], Is.EqualTo("16"));
+  }
+
+  [Test]
+  public async Task Ft1403_ACheckWithItsOwnWriteTimingInAnAutoGroup_Fires()
+  {
+    var diags = await Analyze(
+      Catalog(
+        """
+        public object Companies =>
+          Item.Of<IEnumerable<Company>>("Companies")
+            .Constrain(t => t with { CanWrite = false })
+            .CheckGroup(at: CheckAt.Auto, group: g => g
+              .CheckEach(condition: c => c.Id != "", label: "ids should be set", at: CheckAt.AfterWrite));
+        """
+      )
+    );
+
+    Assert.That(diags.Select(d => d.Id), Is.EqualTo(new[] { "FT1403" }));
+    Assert.That(diags[0].GetMessage(), Does.Contain("ids should be set"));
+    Assert.That(diags[0].Properties["Keep"], Is.EqualTo("0"));
+  }
+
+  [Test]
+  public async Task Ft1404_KeepsThePreFlightAndOnDemandTimings()
+  {
+    var diags = await Analyze(
+      Catalog(
+        """
+        public object Reachable(ResourceChecks<Warehouse> r) =>
+          r.Check(condition: (w, ct) => Task.FromResult(true), label: "warehouse should answer",
+            at: CheckAt.PreFlightFull | CheckAt.BeforeRead);
+        """
+      )
+    );
+
+    Assert.That(diags.Select(d => d.Id), Is.EqualTo(new[] { "FT1404" }));
+    Assert.That(diags[0].Properties["Keep"], Is.EqualTo("2"));
+  }
+
+  // ── FT1407 inside a group ─────────────────────────────────────────────
+
+  [Test]
+  public async Task AWriteTargetInAGroupOnAReadOnlyItem_FiresFt1407()
+  {
+    var diags = await Analyze(
+      Catalog(
+        """
+        public object Companies =>
+          Item.Of<IEnumerable<Company>>("Companies")
+            .Constrain(t => t with { CanWrite = false })
+            .CheckGroup(at: CheckAt.PreFlightFull, group: g => g.CheckExists().CheckWriteTarget());
+        """
+      )
+    );
+
+    Assert.That(diags.Select(d => d.Id), Is.EqualTo(new[] { "FT1407" }));
+    Assert.That(diags[0].Properties["Fix"], Is.EqualTo("Remove"));
+  }
+
+  // ── FT1408 ────────────────────────────────────────────────────────────
+
+  [Test]
+  public async Task AnObservationOnAPreFlightSample_FiresFt1408()
+  {
+    var diags = await Analyze(
+      Catalog(
+        """
+        public object Companies =>
+          Item.Of<IEnumerable<Company>>("Companies")
+            .Observe(metric: rows => 1, label: "row count",
+              at: CheckAt.PreFlightSample | CheckAt.OnDemand);
+        """
+      )
+    );
+
+    Assert.That(diags.Select(d => d.Id), Is.EqualTo(new[] { "FT1408" }));
+    Assert.That(
+      diags[0].GetMessage(),
+      Does.Contain("row count").And.Contain("PreFlightSample").And.Contain("PreFlightFull")
+    );
+    // PreFlightFull | OnDemand
+    Assert.That(diags[0].Properties["Keep"], Is.EqualTo("34"));
+  }
+
+  [Test]
+  public async Task AnObservationAtAWriteTimingOnAReadOnlyItem_FiresFt1408()
+  {
+    var diags = await Analyze(
+      Catalog(
+        """
+        public object Companies =>
+          Item.Of<IEnumerable<Company>>("Companies")
+            .Constrain(t => t with { CanWrite = false })
+            .Observe(metric: rows => 1, label: "row count", at: CheckAt.AfterWrite);
+        """
+      )
+    );
+
+    Assert.That(diags.Select(d => d.Id), Is.EqualTo(new[] { "FT1408" }));
+    Assert.That(diags[0].GetMessage(), Does.Contain("CanWrite = false"));
+    Assert.That(diags[0].Properties["Keep"], Is.EqualTo("0"));
+  }
+
+  [Test]
+  public async Task ObservationsAtTimingsTheyCanRunAt_AreSilent()
+  {
+    var diags = await Analyze(
+      Catalog(
+        """
+        public object Companies =>
+          Item.Of<IEnumerable<Company>>("Companies")
+            .Observe(metric: rows => 1, label: "row count")
+            .Observe(metric: rows => 2, label: "written", at: CheckAt.AfterWrite | CheckAt.OnDemand);
+
+        public object Suppliers =>
+          Item.Of<IEnumerable<Company>>("Suppliers")
+            .Constrain(t => t with { CanWrite = false })
+            .Observe(metric: rows => 3, label: "read", at: CheckAt.PreFlightFull | CheckAt.BeforeRead);
+        """
+      )
+    );
+
+    Assert.That(diags, Is.Empty);
+  }
+
+  // ── FT1409 ────────────────────────────────────────────────────────────
+
+  [Test]
+  public async Task AGroupedCheckSharingNoTimingWithItsGroup_FiresFt1409()
+  {
+    var diags = await Analyze(
+      Catalog(
+        """
+        public object Companies =>
+          Item.Of<IEnumerable<Company>>("Companies")
+            .CheckGroup(at: CheckAt.PreFlightFull | CheckAt.BeforeRead, group: g => g
+              .CheckEach(condition: c => c.Id != "", label: "ids should be set", at: CheckAt.AfterWrite)
+              .CheckExists(at: CheckAt.OnDemand));
+        """
+      )
+    );
+
+    Assert.That(diags.Select(d => d.Id), Is.EqualTo(new[] { "FT1409", "FT1409" }));
+    Assert.That(
+      diags[0].GetMessage(),
+      Does.Contain("ids should be set")
+        .And.Contain("AfterWrite")
+        .And.Contain("PreFlightFull | BeforeRead")
+    );
+    Assert.That(diags[1].GetMessage(), Does.Contain("should exist"));
+    Assert.That(diags[0].Properties["Keep"], Is.EqualTo("0"));
+  }
+
+  [Test]
+  public async Task GroupedChecksSharingATiming_OrInAnAutoGroup_AreSilent()
+  {
+    var diags = await Analyze(
+      Catalog(
+        """
+        public object Companies =>
+          Item.Of<IEnumerable<Company>>("Companies")
+            .CheckGroup(at: CheckAt.PreFlightFull | CheckAt.BeforeRead, group: g => g
+              .CheckEach(condition: c => c.Id != "", label: "ids should be set",
+                at: CheckAt.BeforeRead | CheckAt.AfterWrite))
+            .CheckGroup(at: CheckAt.Auto, group: g => g
+              .CheckEach(condition: c => c.Id != "", label: "ids should be short", at: CheckAt.AfterWrite));
         """
       )
     );

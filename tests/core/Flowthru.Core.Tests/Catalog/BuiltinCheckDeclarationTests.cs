@@ -86,11 +86,14 @@ public class BuiltinCheckDeclarationTests
   [Test]
   public void ABuiltin_InAGroupItSharesNoTimingWith_Throws()
   {
+    // FT1409 reports this at build time; the runtime guard still has to hold.
+#pragma warning disable FT1409
     Assert.Throws<ArgumentException>(
       () =>
         Item.Of<IEnumerable<Company>>("Companies")
           .CheckGroup(at: CheckAt.BeforeRead, group: g => g.CheckExists(at: CheckAt.OnDemand))
     );
+#pragma warning restore FT1409
   }
 
   [Test]
