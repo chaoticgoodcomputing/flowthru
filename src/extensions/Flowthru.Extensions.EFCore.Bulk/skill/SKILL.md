@@ -39,6 +39,7 @@ Pick the strategy by the SQL semantics you want, then hand it to the binding's `
 public IItem<IEnumerable<ModelPredictions>> ModelPredictions =>
   Declare(
     Item.Of<IEnumerable<ModelPredictions>>("ModelPredictions")
+      .CheckWriteTarget()
       .Bind(b =>
         b.Using<ProductionDbContext>()
           .EFCoreQuery()
