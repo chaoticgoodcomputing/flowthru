@@ -11,19 +11,13 @@ namespace WideTransformBenchmark.Data;
 /// RetailDataSplitFlow.
 /// </summary>
 /// <remarks>
-/// The benchmark harness constructs both catalogs directly, outside the host's
-/// container, so they don't see a registered data root; their paths stay
-/// absolute, built from the base path they're given.
+/// Paths are relative to the <c>Data/</c> tree. Hosted runs register the
+/// catalog with <c>UseDataRoot</c>; the benchmark harness constructs both
+/// catalogs directly and gives them the same root with
+/// <c>WithBindingContext(new BindingContext(dataRoot: …))</c>.
 /// </remarks>
 public partial class Catalog : CatalogAbstract
 {
-  private readonly string _basePath;
-
-  public Catalog(string basePath)
-  {
-    _basePath = basePath ?? throw new ArgumentNullException(nameof(basePath));
-  }
-
-  /// <summary>Root of the <c>Data/</c> tree this catalog binds under (used by the harness).</summary>
-  public string DataPath => _basePath;
+  /// <summary>Path of <see cref="Measurements"/>, relative to the data root.</summary>
+  public const string MeasurementsPath = "_01_Raw/Datasets/benchmark_measurements.csv";
 }

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
@@ -51,9 +52,16 @@ public static class Program
       return 0;
     }
 
-    await using var provider = BuildProvider(dataDir);
-    var catalog = provider.GetRequiredService<Catalog>();
-    var contexts = provider.GetRequiredService<IDbContextFactory<TransactionsDbContext>>();
+    // No host here: the harness runs its flows directly, so the catalog is
+    // built by hand and given the data root and the context factory its
+    // eager EFCore item takes from services.
+    await using var services = new ServiceCollection()
+      .AddTransactionsDb(dataDir)
+      .BuildServiceProvider();
+    var catalog = new Catalog().WithBindingContext(
+      new BindingContext(dataRoot: dataDir, services: services)
+    );
+    var contexts = services.GetRequiredService<IDbContextFactory<TransactionsDbContext>>();
 
     if (generateOnly || !File.Exists(ParquetPath(dataDir)))
     {
@@ -90,46 +98,39 @@ public static class Program
     var dataDir = Path.Combine(basePath ?? Directory.GetCurrentDirectory(), "Data");
     EnsureDirectories(dataDir);
 
-    var provider = BuildProvider(
-      dataDir,
-      flowthru =>
-      {
-        flowthru
-          .RegisterFlow<Catalog, IDbContextFactory<TransactionsDbContext>>(
-            "StreamingIngest",
-            StreamingIngestFlow.Create
-          )
-          .WithDescription("Streams the Parquet dataset into SQLite one row group at a time");
-        flowthru
-          .RegisterFlow<Catalog>("Reporting", ReportingFlow.Create)
-          .WithDescription("Renders memory_report.md from the measured memory samples");
-      }
-    );
+    var services = new ServiceCollection().AddTransactionsDb(dataDir);
+    services.AddFlowthru(flowthru =>
+    {
+      flowthru.UseDataRoot(dataDir);
+      flowthru.RegisterCatalog<Catalog>();
+      flowthru
+        .RegisterFlow<Catalog, IDbContextFactory<TransactionsDbContext>>(
+          "StreamingIngest",
+          StreamingIngestFlow.Create
+        )
+        .WithDescription("Streams the Parquet dataset into SQLite one row group at a time");
+      flowthru
+        .RegisterFlow<Catalog>("Reporting", ReportingFlow.Create)
+        .WithDescription("Renders memory_report.md from the measured memory samples");
+    });
+    var provider = services.BuildServiceProvider();
 
     Task.Run(() => StageAsync(provider, dataDir, ResolveRowCount([]))).GetAwaiter().GetResult();
     return provider;
   }
 
-  // The catalog comes from a host container so its items bind in place:
-  // relative paths resolve against the data root, and the eager EFCore item
-  // takes its context factory from DI.
-  private static ServiceProvider BuildProvider(
-    string dataDir,
-    Action<IFlowthruBuilder>? registerFlows = null
+  // The one context factory every SQLite context comes from: the eager EFCore
+  // item's (through the catalog's services), the streaming sink's, and the
+  // harness's clear/count contexts.
+  private static IServiceCollection AddTransactionsDb(
+    this IServiceCollection services,
+    string dataDir
   )
   {
     var dbPath = Path.Combine(dataDir, "_02_Intermediate", "transactions.db");
-    var services = new ServiceCollection();
-    services.AddDbContextFactory<TransactionsDbContext>(options =>
+    return services.AddDbContextFactory<TransactionsDbContext>(options =>
       options.UseSqlite($"Data Source={dbPath}")
     );
-    services.AddFlowthru(flowthru =>
-    {
-      flowthru.UseDataRoot(dataDir);
-      flowthru.RegisterCatalog<Catalog>();
-      registerFlows?.Invoke(flowthru);
-    });
-    return services.BuildServiceProvider();
   }
 
   private static async Task StageAsync(IServiceProvider provider, string dataDir, int rows)
