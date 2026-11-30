@@ -173,9 +173,13 @@ public static class BuiltinChecks
       var run = await BuiltinCheckRuns.Of(item, level, sampleSize).Run(ct).ConfigureAwait(false);
       if (run is EffResult<BuiltinCheckRun>.Failure readFailure)
         return BuiltinOutcome.ProbeFailed(readFailure.Error.Message);
-      var errors = ((EffResult<BuiltinCheckRun>.Success)run).Value.Probe.Errors;
+      var readRun = ((EffResult<BuiltinCheckRun>.Success)run).Value;
+      var errors = readRun.Probe.Errors;
       foreach (var label in read)
         Settle(label, errors.Where(e => Owner(e, level, read) == label).ToArray());
+      // The binding's read warnings (StructuralChecks.WithReadWarning) report
+      // beside the read-side built-ins that ran the probe.
+      results.AddRange(readRun.Warnings);
     }
 
     if (labels.Contains(WriteTargetShouldBeReachable))
@@ -272,7 +276,8 @@ public static class BuiltinChecks
 
 /// <summary>What running an item's declared built-in checks found.</summary>
 /// <param name="Results">
-/// Each built-in's result in chain order, then the binding's write-target warnings.
+/// Each built-in's result in chain order, the binding's read warnings after the
+/// read-side ones and its write-target warnings after the write target.
 /// </param>
 /// <param name="Failed">The first built-in that failed; <c>null</c> when none did.</param>
 /// <param name="FailedErrors">The probe errors that failed <paramref name="Failed"/>.</param>
