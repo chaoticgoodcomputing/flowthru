@@ -125,7 +125,9 @@ public class ExcelFormatSerializerTests
     using var xlsx = CreateXlsx(
       "Data",
       ["product_id", "product_name"],
-      [[42, "Acme Widget"]]
+      [
+        [42, "Acme Widget"],
+      ]
     );
     var serializer = new ExcelFormatSerializer<LabeledProductRow>("Data");
 
@@ -175,7 +177,9 @@ public class ExcelFormatSerializerTests
     var xlsx = CreateXlsx(
       "Sheet1",
       ["Id", "Name", "Price"],
-      [[1, "X", 1.0]]
+      [
+        [1, "X", 1.0],
+      ]
     );
     var serializer = new ExcelFormatSerializer<ProductRow>("NonExistent");
 
@@ -201,7 +205,10 @@ public class ExcelFormatSerializerTests
     using var xlsx = CreateXlsx(
       "Status",
       ["Id", "Status"],
-      [[id1.ToString(), "t"], [id2.ToString(), "f"]]
+      [
+        [id1.ToString(), "t"],
+        [id2.ToString(), "f"],
+      ]
     );
 
     var serializer = new ExcelFormatSerializer<CheckStatusRow>("Status");
@@ -210,5 +217,45 @@ public class ExcelFormatSerializerTests
     Assert.That(rows, Has.Count.EqualTo(2));
     Assert.That(rows[0].Status, Is.EqualTo(CheckStatus.Complete));
     Assert.That(rows[1].Status, Is.EqualTo(CheckStatus.Incomplete));
+  }
+
+  // ── required ────────────────────────────────────────────────────────
+
+  [Test]
+  public void Deserialize_MissingRequiredColumn_FailsAsSchemaMismatch()
+  {
+    // ProductRow's Price is `required`: a sheet without it is a row that
+    // doesn't deserialize, not a row with Price = 0 (the gap JSON had).
+    using var xlsx = CreateXlsx(
+      "Sheet1",
+      ["Id", "Name"],
+      [
+        [1, "Widget"],
+      ]
+    );
+    var serializer = new ExcelFormatSerializer<ProductRow>("Sheet1");
+
+    Assert.That(
+      async () => await ToList(serializer.DeserializeRows(xlsx)),
+      Throws.TypeOf<SchemaMismatchException>().With.Message.Contain("Price")
+    );
+  }
+
+  [Test]
+  public async Task Deserialize_MissingOptionalColumn_StillLoads()
+  {
+    using var xlsx = CreateXlsx(
+      "Sheet1",
+      ["Id"],
+      [
+        [7],
+      ]
+    );
+    var serializer = new ExcelFormatSerializer<NullableProductRow>("Sheet1");
+
+    var rows = await ToList(serializer.DeserializeRows(xlsx));
+
+    Assert.That(rows.Single().Id, Is.EqualTo(7));
+    Assert.That(rows.Single().OptionalName, Is.Null);
   }
 }
