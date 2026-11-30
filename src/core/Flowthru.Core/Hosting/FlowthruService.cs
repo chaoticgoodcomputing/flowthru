@@ -1093,6 +1093,7 @@ public sealed class FlowthruService : IFlowthruService
     }
 
     var itemReports = new List<ItemReport>();
+    var loadFailures = new List<ItemLoadFailure>();
     foreach (var item in selected)
     {
       // The built-ins the item declared at OnDemand run first, as the head of
@@ -1144,7 +1145,7 @@ public sealed class FlowthruService : IFlowthruService
       var report = checkedResult switch
       {
         EffResult<ItemReport>.Success ok => ok.Value,
-        EffResult<ItemReport>.Failure f => Unreadable(checkedItem, f.Error),
+        EffResult<ItemReport>.Failure f => Unreadable(checkedItem, f.Error, loadFailures),
         _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
       };
       if (builtins.Count > 0)
@@ -1155,29 +1156,21 @@ public sealed class FlowthruService : IFlowthruService
 
     if (checkCache is not null && manifestItem is not null)
       await checkCache.SaveAsync(manifestItem, cancellationToken).ConfigureAwait(false);
-    return new OnDemandReport(itemReports, resourceReports, []);
+    return new OnDemandReport(itemReports, resourceReports, []) { LoadFailures = loadFailures };
 
-    // The stored data couldn't be loaded: its on-demand checks can't run.
-    static ItemReport Unreadable(ICheckedItem item, RuntimeError error)
+    // The stored data couldn't be loaded: its on-demand checks can't run. The
+    // failure is reported as a load failure, not as a built-in check the
+    // item may never have declared.
+    static ItemReport Unreadable(
+      ICheckedItem item,
+      RuntimeError error,
+      List<ItemLoadFailure> loadFailures
+    )
     {
       var skipped = item.SkipChecksAt(CheckAt.OnDemand, "the stored data couldn't be loaded");
-      return skipped.Results.Count == 0
-        ? skipped
-        : new ItemReport(
-          item.Label,
-          [
-            new CheckResult(
-              CheckIds.FromLabel(BuiltinChecks.ShouldExist),
-              BuiltinChecks.ShouldExist,
-              CheckSeverity.Error,
-              CheckOutcome.Failed,
-              error.Message,
-              "",
-              []
-            ),
-            .. skipped.Results,
-          ]
-        );
+      if (skipped.Results.Count > 0)
+        loadFailures.Add(new ItemLoadFailure(item.Label, error.Message));
+      return skipped;
     }
   }
 
