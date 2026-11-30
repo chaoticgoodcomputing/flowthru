@@ -61,7 +61,7 @@ internal static class ItemCheckAttribution
         continue;
       if (model.GetSymbolInfo(invocation, ct).Symbol is not IMethodSymbol method)
         continue;
-      if (!IsFlowthru(method))
+      if (!IsFlowthru(method, compilation))
       {
         if (TouchesCatalogBuilder(method))
           return null;
@@ -135,10 +135,19 @@ internal static class ItemCheckAttribution
     return false;
   }
 
-  private static bool IsFlowthru(IMethodSymbol method)
+  /// <summary>
+  /// True for a method of one of Flowthru's own assemblies. Keyed on the
+  /// assembly, not the namespace: a user's helper in a <c>Flowthru.*</c>
+  /// namespace is still the user's, and may add checks the analyzer can't see.
+  /// </summary>
+  private static bool IsFlowthru(IMethodSymbol method, Compilation compilation)
   {
-    var ns = method.ContainingNamespace?.ToDisplayString() ?? "";
-    return ns == "Flowthru" || ns.StartsWith("Flowthru.");
+    var assembly = method.ContainingAssembly;
+    if (assembly is null || SymbolEqualityComparer.Default.Equals(assembly, compilation.Assembly))
+      return false;
+    var name = assembly.Name;
+    return name is "Flowthru.Core" or "Flowthru.FUnit"
+      || name.StartsWith("Flowthru.Extensions.", System.StringComparison.Ordinal);
   }
 
   private static ExpressionSyntax? ArgumentFor(
