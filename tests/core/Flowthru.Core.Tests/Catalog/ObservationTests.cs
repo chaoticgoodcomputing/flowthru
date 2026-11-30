@@ -55,15 +55,6 @@ public class ObservationTests
   }
 
   [Test]
-  public void AnInspectionCappedItem_StillHasItsObservations()
-  {
-    // `flowthru check` skips an item whose wrapper reports no observations.
-    var capped = new ObservedCatalog().ModelMetrics.WithMaxInspectionLevel(InspectionLevel.Shallow);
-
-    Assert.That(((ICheckedItem)capped).HasObservations, Is.True);
-  }
-
-  [Test]
   public void SingleValueItem_ObservesTheValue()
   {
     var metrics = Item.Of<Metrics>("ModelMetrics")

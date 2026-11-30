@@ -219,8 +219,8 @@ public class NpgsqlBulkTransferBenchmarkTests
     public FlowIO<FlowUnit> Save(IEnumerable<TransferRecord> data) => _inner.Save(data);
     public FlowIO<bool> Exists() => _inner.Exists();
     public BuiltinCheckSet Builtins => ((IHasBuiltinChecks)_inner).Builtins;
-    public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
-      ((IHasBuiltinChecks)_inner).RunBuiltinChecks(level, sampleSize);
+    public FlowIO<BuiltinCheckRun> RunBuiltinChecks(BuiltinProbe probe, int sampleSize = 100) =>
+      ((IHasBuiltinChecks)_inner).RunBuiltinChecks(probe, sampleSize);
     public FlowIO<ValidationResult> Validate() => _inner.Validate();
 
     public ISupportsBulkImport? TryGetBulkImport() => null; // the deliberate hiding

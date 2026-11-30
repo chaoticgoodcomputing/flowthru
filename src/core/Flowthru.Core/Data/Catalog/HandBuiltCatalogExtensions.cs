@@ -78,7 +78,7 @@ public static class HandBuiltCatalogExtensions
   /// </param>
   /// <exception cref="ArgumentException">
   /// <paramref name="item"/> isn't an <see cref="Item{T}"/> (a derived view
-  /// such as <c>AsStream()</c> or <c>WithMaxInspectionLevel</c>).
+  /// such as <c>AsStream()</c>).
   /// </exception>
   /// <exception cref="InvalidOperationException">
   /// <paramref name="declare"/> returned <c>null</c> or declared a binding.

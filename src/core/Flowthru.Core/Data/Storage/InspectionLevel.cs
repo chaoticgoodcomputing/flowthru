@@ -21,10 +21,4 @@ public enum InspectionLevel
   /// significant overhead; opt-in by the catalog author for critical data.
   /// </summary>
   Deep = 2,
-
-  /// <summary>
-  /// Reachability check on a write target — "can this output land here?"
-  /// Used for produced items rather than consumed ones.
-  /// </summary>
-  Target = 3,
 }

@@ -31,7 +31,6 @@ internal sealed class StreamingItem<TRow> : IReadOnlyItem<FlowSource<TRow>>, IHa
   public string Label { get; }
   public NodeTraits Traits => _origin.Traits;
   public Type DataType => typeof(FlowSource<TRow>);
-  public InspectionLevel? MaxInspectionLevel => _origin.MaxInspectionLevel;
   public bool HasEfficientCount => _origin.HasEfficientCount;
   public string? StorageKind => _origin.StorageKind;
   public IReadOnlyList<ServiceDependency> ServiceDependencies => _origin.ServiceDependencies;
@@ -65,8 +64,8 @@ internal sealed class StreamingItem<TRow> : IReadOnlyItem<FlowSource<TRow>>, IHa
 
   public BuiltinCheckSet Builtins => BuiltinCheckRuns.DeclaredBy(_origin);
 
-  public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
-    BuiltinCheckRuns.Of(_origin, level, sampleSize);
+  public FlowIO<BuiltinCheckRun> RunBuiltinChecks(BuiltinProbe probe, int sampleSize = 100) =>
+    BuiltinCheckRuns.Of(_origin, probe, sampleSize);
 
   public FlowIO<ValidationResult> Validate() => _origin.Validate();
 

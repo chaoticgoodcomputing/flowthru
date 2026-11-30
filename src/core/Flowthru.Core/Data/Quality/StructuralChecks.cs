@@ -74,8 +74,8 @@ public sealed class StructuralChecks<T>
   ) => With(label, matches, onWriteTarget: true);
 
   /// <summary>
-  /// This set, with the read probes' errors (<see cref="InspectionLevel.Shallow"/>
-  /// and <see cref="InspectionLevel.Deep"/>) that <paramref name="matches"/>
+  /// This set, with the read probes' errors (<see cref="BuiltinProbe.Sample"/>
+  /// and <see cref="BuiltinProbe.AllRows"/>) that <paramref name="matches"/>
   /// accepts reported as a <see cref="CheckSeverity.Warn"/> check labelled
   /// <paramref name="label"/> rather than failing the read-side built-in
   /// check they belong to.
@@ -104,31 +104,25 @@ public sealed class StructuralChecks<T>
   }
 
   /// <summary>
-  /// Run the probe <paramref name="level"/> selects against
-  /// <paramref name="adapter"/>. <see cref="InspectionLevel.None"/> runs
-  /// nothing.
+  /// Run <paramref name="probe"/> against <paramref name="adapter"/>.
   /// </summary>
   internal FlowIO<BuiltinCheckRun> Run(
     IStorageAdapter<T> adapter,
-    InspectionLevel level,
+    BuiltinProbe probe,
     int sampleSize
   )
   {
     ArgumentNullException.ThrowIfNull(adapter);
-    var probe = level switch
+    var run = probe switch
     {
-      InspectionLevel.None => FlowIO.Pure(ValidationResult.Success()),
-      InspectionLevel.Shallow => adapter.ProbeSample(sampleSize),
-      InspectionLevel.Deep => adapter.ProbeAllRows(),
-      InspectionLevel.Target => adapter.ProbeWriteTarget(),
-      _ => throw new ArgumentOutOfRangeException(nameof(level), level, null),
+      BuiltinProbe.Sample => adapter.ProbeSample(sampleSize),
+      BuiltinProbe.AllRows => adapter.ProbeAllRows(),
+      BuiltinProbe.WriteTarget => adapter.ProbeWriteTarget(),
+      _ => throw new ArgumentOutOfRangeException(nameof(probe), probe, null),
     };
-    var onWriteTarget = level == InspectionLevel.Target;
-    var warnings =
-      level == InspectionLevel.None
-        ? []
-        : _warnings.Where(w => w.OnWriteTarget == onWriteTarget).ToArray();
-    return probe.Map(result =>
+    var onWriteTarget = probe == BuiltinProbe.WriteTarget;
+    var warnings = _warnings.Where(w => w.OnWriteTarget == onWriteTarget).ToArray();
+    return run.Map(result =>
       warnings.Length > 0 ? SplitWarnings(result, warnings) : new BuiltinCheckRun(result, [])
     );
   }
@@ -179,7 +173,7 @@ public sealed class StructuralChecks<T>
 /// <param name="Probe">
 /// The errors that fail built-in checks. Each belongs to one check by its
 /// <see cref="ValidationErrorType"/>; an empty result means every built-in
-/// check at the run's level passed.
+/// check the run's probe answers passed.
 /// </param>
 /// <param name="Warnings">
 /// The <see cref="CheckSeverity.Warn"/> checks the binding added beside the
@@ -190,6 +184,34 @@ public sealed record BuiltinCheckRun(ValidationResult Probe, IReadOnlyList<Check
 {
   /// <summary>A run in which every built-in check passed.</summary>
   public static BuiltinCheckRun Passed { get; } = new(ValidationResult.Success(), []);
+}
+
+/// <summary>
+/// Which store probe answers an item's built-in checks (ADR 0012); the
+/// selector <see cref="IHasBuiltinChecks.RunBuiltinChecks"/> takes. The
+/// engine picks it from the built-ins an item declares, so it is not a depth:
+/// a run's depth is <see cref="InspectionLevel"/>, which picks the pre-flight
+/// tiers.
+/// </summary>
+public enum BuiltinProbe
+{
+  /// <summary>
+  /// "Should exist" and "should conform to the schema", on a sample of rows
+  /// (<see cref="IStorageAdapter{T}.ProbeSample"/>).
+  /// </summary>
+  Sample = 0,
+
+  /// <summary>
+  /// The sample's checks plus "every row should deserialize", over every row
+  /// (<see cref="IStorageAdapter{T}.ProbeAllRows"/>).
+  /// </summary>
+  AllRows = 1,
+
+  /// <summary>
+  /// "Write target should be reachable" alone
+  /// (<see cref="IStorageAdapter{T}.ProbeWriteTarget"/>).
+  /// </summary>
+  WriteTarget = 2,
 }
 
 /// <summary>
@@ -209,32 +231,30 @@ public interface IHasBuiltinChecks
   BuiltinCheckSet Builtins { get; }
 
   /// <summary>
-  /// Probe the store for the built-in checks <paramref name="level"/> selects,
+  /// Probe the store for the built-in checks <paramref name="probe"/> answers,
   /// whether or not the item declares them (the engine decides which results
-  /// count, from <see cref="Builtins"/>):
-  /// <see cref="InspectionLevel.Shallow"/> runs "should exist" and "should
-  /// conform to the schema" on at most <paramref name="sampleSize"/> rows,
-  /// <see cref="InspectionLevel.Deep"/> adds "every row should deserialize",
-  /// and <see cref="InspectionLevel.Target"/> runs "write target should be
-  /// reachable" alone. A failed effect means the probe itself couldn't run.
+  /// count, from <see cref="Builtins"/>). A failed effect means the probe
+  /// itself couldn't run.
   /// </summary>
-  FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100);
+  /// <param name="probe">Which probe to run (see <see cref="BuiltinProbe"/>).</param>
+  /// <param name="sampleSize">The most rows <see cref="BuiltinProbe.Sample"/> reads.</param>
+  FlowIO<BuiltinCheckRun> RunBuiltinChecks(BuiltinProbe probe, int sampleSize = 100);
 }
 
 /// <summary>Runs an item's built-in checks without knowing its type.</summary>
 internal static class BuiltinCheckRuns
 {
   /// <summary>
-  /// <paramref name="item"/>'s built-in checks at <paramref name="level"/>;
-  /// an item that reports none passes them.
+  /// <paramref name="item"/>'s built-in checks that <paramref name="probe"/>
+  /// answers; an item that reports none passes them.
   /// </summary>
   internal static FlowIO<BuiltinCheckRun> Of(
     object item,
-    InspectionLevel level,
+    BuiltinProbe probe,
     int sampleSize = 100
   ) =>
     item is IHasBuiltinChecks reporting
-      ? reporting.RunBuiltinChecks(level, sampleSize)
+      ? reporting.RunBuiltinChecks(probe, sampleSize)
       : FlowIO.Pure(BuiltinCheckRun.Passed);
 
   /// <summary>The built-in checks <paramref name="item"/> declared; none for an item that reports none.</summary>

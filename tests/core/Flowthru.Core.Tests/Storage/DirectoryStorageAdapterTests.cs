@@ -1,5 +1,6 @@
 using Flowthru.Tests.Kits.Storage;
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Flowthru.Data.Schema;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
@@ -181,7 +182,7 @@ public class DirectoryStorageAdapterTests
     var missing = SysIO.Path.Combine(_root, "no-dir");
     var item = ItemFactory.Directory.JsonArrays<DirRow>("inspect-missing", missing, "*.json");
 
-    var result = await item.BuiltinChecks(InspectionLevel.Shallow).Run();
+    var result = await item.BuiltinChecks(BuiltinProbe.Sample).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.False);
     Assert.That(

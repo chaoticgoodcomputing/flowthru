@@ -1,5 +1,6 @@
 using Flowthru.Tests.Kits.Storage;
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Extensions.EFCore.Tests.Fixtures;
 using Flowthru.Prelude;
@@ -76,7 +77,7 @@ public class EFCoreSingleStorageAdapterTests
       "single", _factory
     );
 
-    var inspect = await item.BuiltinChecks(InspectionLevel.Shallow, 0).Run();
+    var inspect = await item.BuiltinChecks(BuiltinProbe.Sample, 0).Run();
     var validation = ((EffResult<ValidationResult>.Success)inspect).Value;
     Assert.That(validation.IsValid, Is.False);
     Assert.That(
@@ -103,7 +104,7 @@ public class EFCoreSingleStorageAdapterTests
     var item = ItemFactory.Singleton.EFCore<TestSingletonEntity, TestDbContext>(
       "single", _factory
     );
-    var inspect = await item.BuiltinChecks(InspectionLevel.Shallow, 0).Run();
+    var inspect = await item.BuiltinChecks(BuiltinProbe.Sample, 0).Run();
     var validation = ((EffResult<ValidationResult>.Success)inspect).Value;
     Assert.That(validation.IsValid, Is.False);
     Assert.That(
@@ -123,7 +124,7 @@ public class EFCoreSingleStorageAdapterTests
       "single", _factory, allowEmptyData: true
     );
 
-    var inspect = await item.BuiltinChecks(InspectionLevel.Shallow, 0).Run();
+    var inspect = await item.BuiltinChecks(BuiltinProbe.Sample, 0).Run();
     var validation = ((EffResult<ValidationResult>.Success)inspect).Value;
     Assert.That(validation.IsValid, Is.True);
   }
