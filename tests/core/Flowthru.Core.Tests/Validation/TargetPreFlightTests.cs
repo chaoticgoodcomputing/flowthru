@@ -19,12 +19,11 @@ namespace Flowthru.Core.Tests.Validation;
 /// behaviour reaches the surface through:
 /// </para>
 /// <list type="bullet">
-/// <item><see cref="InspectionLevel.Target"/> — when set, the pipeline
-///   calls <c>ProbeWriteTarget()</c> instead of <c>ProbeSample()</c>
-///   for each external input.</item>
-/// <item><see cref="CatalogItemExtensions.WithMaxInspectionLevel{T}"/> —
-///   per-item ceiling lets a catalog author opt an item down to
-///   <see cref="InspectionLevel.None"/> (the equivalent of the legacy
+/// <item>Declaring <see cref="BuiltinChecks.WriteTargetShouldBeReachable"/>
+///   — the pipeline calls <c>ProbeWriteTarget()</c> on an item that
+///   declares it.</item>
+/// <item>Not declaring it — built-ins are opt-in, so an item that leaves
+///   it out is never probed (the equivalent of the legacy
 ///   <c>SkipTargetInspection()</c> escape hatch).</item>
 /// <item>Slicing — items become "external" or "internal" depending on
 ///   whether their producer is part of the slice.</item>
@@ -60,9 +59,8 @@ public class TargetPreFlightTests
   public async Task Run_WithFailingTarget_AggregatesAsInspectionFailed()
   {
     // Arrange: external input whose ProbeWriteTarget returns a failure.
-    // Use InspectionLevel.Target so the pipeline dispatches to
-    // ProbeWriteTarget() on each external input.
-    // Built-ins are opt-in: the input declares its write target.
+    // Built-ins are opt-in: the input declares its write target, so the
+    // pipeline dispatches to ProbeWriteTarget() in the sample tier.
     var input = MakeItem("input", new FailingTargetAdapter("input"))
       .Declaring(BuiltinChecks.WriteTargetShouldBeReachable);
     var output = ItemFactory.Singleton.Memory<int>("output");
@@ -73,7 +71,7 @@ public class TargetPreFlightTests
 
     // Act
     var result = await PreFlightPipeline
-      .Run(flow, inspectionLevel: InspectionLevel.Target)
+      .Run(flow, inspectionLevel: InspectionLevel.Shallow)
       .Run();
 
     // Assert
@@ -93,8 +91,8 @@ public class TargetPreFlightTests
   [Test]
   public async Task Run_HealthySource_FailingTarget_OnlyTargetErrorSurfaces()
   {
-    // Arrange: passing item alongside a failing-target item; both probed
-    // under InspectionLevel.Target. The passing one contributes no
+    // Arrange: passing item alongside a failing-target item; both declare
+    // their write target. The passing one contributes no
     // errors; the failing one contributes exactly one.
     var healthy = MakeItem("healthy", new PassingAdapter("healthy"))
       .Declaring(BuiltinChecks.WriteTargetShouldBeReachable);
@@ -111,7 +109,7 @@ public class TargetPreFlightTests
 
     // Act
     var result = await PreFlightPipeline
-      .Run(flow, inspectionLevel: InspectionLevel.Target)
+      .Run(flow, inspectionLevel: InspectionLevel.Shallow)
       .Run();
     var inner = ((EffResult<Validated<PreFlightError, FlowUnit>>.Success)result).Value;
 
@@ -124,20 +122,17 @@ public class TargetPreFlightTests
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // (3) CanInspect-equivalent: WithMaxInspectionLevel(None) skips probing.
-  // The new API expresses "this item is non-inspectable" via the cap
-  // rather than the legacy StorageTraits.CanInspect flag.
+  // (3) CanInspect-equivalent: an item that declares no built-in isn't
+  // probed. Opt-in built-ins replace the legacy StorageTraits.CanInspect
+  // flag (and the per-item inspection cap that followed it).
   // ─────────────────────────────────────────────────────────────────────────
 
   [Test]
-  public async Task Run_ItemCappedAtNone_TargetInspectionIsSkipped()
+  public async Task Run_ItemDeclaringNoBuiltin_TargetInspectionIsSkipped()
   {
-    // Arrange: adapter that would fail target inspection, capped at None.
-    // The cap is the FP-rewrite equivalent of CanInspect = false on the
-    // legacy StorageTraits: the pipeline must not call ProbeWriteTarget on
-    // an item whose effective level is None.
-    var failing = MakeItem("failing", new FailingTargetAdapter("failing"))
-      .WithMaxInspectionLevel(InspectionLevel.None);
+    // Arrange: adapter that would fail target inspection, declaring no
+    // built-in: the pipeline must not call ProbeWriteTarget on it.
+    var failing = MakeItem("failing", new FailingTargetAdapter("failing"));
     var output = ItemFactory.Singleton.Memory<int>("output");
 
     var flow = FlowBuilder.CreateFlow("skip-via-cap", b =>
@@ -146,26 +141,25 @@ public class TargetPreFlightTests
 
     // Act
     var result = await PreFlightPipeline
-      .Run(flow, inspectionLevel: InspectionLevel.Target)
+      .Run(flow, inspectionLevel: InspectionLevel.Shallow)
       .Run();
     var inner = ((EffResult<Validated<PreFlightError, FlowUnit>>.Success)result).Value;
 
-    // Assert: cap honoured, no errors.
+    // Assert: nothing declared, nothing probed, no errors.
     Assert.That(inner.IsValid, Is.True,
-      "WithMaxInspectionLevel(None) must skip the adapter probe entirely — the "
-      + "FP-rewrite replacement for the legacy CanInspect = false escape hatch.");
+      "An item that declares no built-in must skip the adapter probe entirely — "
+      + "the replacement for the legacy CanInspect = false escape hatch.");
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // (4) SkipTargetInspection-equivalent: per-item escape hatch via cap.
+  // (4) SkipTargetInspection-equivalent: per-item opt-out by not declaring.
   // ─────────────────────────────────────────────────────────────────────────
 
   [Test]
-  public async Task Run_SkipTargetInspection_ViaCap_SuppressesFailure()
+  public async Task Run_SkipTargetInspection_ByNotDeclaring_SuppressesFailure()
   {
-    // Arrange: opt one of two items out via the per-item cap.
-    var failing = MakeItem("failing", new FailingTargetAdapter("failing"))
-      .WithMaxInspectionLevel(InspectionLevel.None);
+    // Arrange: one of two items leaves the write-target check undeclared.
+    var failing = MakeItem("failing", new FailingTargetAdapter("failing"));
     var healthy = MakeItem("healthy", new PassingAdapter("healthy"))
       .Declaring(BuiltinChecks.WriteTargetShouldBeReachable);
 
@@ -180,13 +174,13 @@ public class TargetPreFlightTests
 
     // Act
     var result = await PreFlightPipeline
-      .Run(flow, inspectionLevel: InspectionLevel.Target)
+      .Run(flow, inspectionLevel: InspectionLevel.Shallow)
       .Run();
     var inner = ((EffResult<Validated<PreFlightError, FlowUnit>>.Success)result).Value;
 
     // Assert
     Assert.That(inner.IsValid, Is.True,
-      "Opting a single item down to InspectionLevel.None suppresses its "
+      "Leaving the check undeclared on one item suppresses its "
       + "target-inspection failure without affecting other items.");
   }
 
@@ -490,15 +484,15 @@ public class TargetPreFlightTests
     public FlowIO<FlowUnit> Save(T data) => FlowIO.Pure(FlowUnit.Default);
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
 
-    public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
+    public FlowIO<BuiltinCheckRun> RunBuiltinChecks(BuiltinProbe probe, int sampleSize = 100) =>
       (
-        level switch
+        probe switch
         {
-          InspectionLevel.Deep => ProbeAllRows(),
-          InspectionLevel.Target => ProbeWriteTarget(),
+          BuiltinProbe.AllRows => ProbeAllRows(),
+          BuiltinProbe.WriteTarget => ProbeWriteTarget(),
           _ => ProbeSample(sampleSize),
         }
-      ).Map(probe => new BuiltinCheckRun(probe, []));
+      ).Map(result => new BuiltinCheckRun(result, []));
 
     public FlowIO<ValidationResult> ProbeSample(int sampleSize = 100)
     {

@@ -88,17 +88,6 @@ public class WriteTargetPreFlightTests
   }
 
   [Test]
-  public async Task OutputCappedAtNone_IsNotProbed()
-  {
-    var report = await Run(
-      Output(Unreachable).WithMaxInspectionLevel(InspectionLevel.None),
-      InspectionLevel.Shallow
-    );
-
-    Assert.That(report.Outcome.IsValid, Is.True);
-  }
-
-  [Test]
   public async Task WriteTargetWarning_ReportsDriftAsAWarningAndPasses()
   {
     var checks = StructuralChecks<int>.Standard.WithWriteTargetWarning(

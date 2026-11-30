@@ -77,11 +77,11 @@ public class NpgsqlReadDriftTests
       await _container.DisposeAsync();
   }
 
-  [TestCase(InspectionLevel.Shallow)]
-  [TestCase(InspectionLevel.Deep)]
-  public async Task FacetOnlyDrift_IsAWarning_AndTheReadPasses(InspectionLevel depth)
+  [TestCase(BuiltinProbe.Sample)]
+  [TestCase(BuiltinProbe.AllRows)]
+  public async Task FacetOnlyDrift_IsAWarning_AndTheReadPasses(BuiltinProbe probe)
   {
-    var run = await RunDeclared(FacetOnly, depth);
+    var run = await RunDeclared(FacetOnly, probe);
 
     Assert.That(run.Probe.IsValid, Is.True, () => Describe(run.Probe));
     var warning = run.Warnings.Single();
@@ -91,11 +91,11 @@ public class NpgsqlReadDriftTests
     Assert.That(warning.Detail, Does.Contain("price").And.Contain("code"));
   }
 
-  [TestCase(InspectionLevel.Shallow)]
-  [TestCase(InspectionLevel.Deep)]
-  public async Task BaseTypeDrift_FailsSchemaConformance(InspectionLevel depth)
+  [TestCase(BuiltinProbe.Sample)]
+  [TestCase(BuiltinProbe.AllRows)]
+  public async Task BaseTypeDrift_FailsSchemaConformance(BuiltinProbe probe)
   {
-    var run = await RunDeclared(BaseType, depth);
+    var run = await RunDeclared(BaseType, probe);
 
     var error = run.Probe.Errors.Single();
     Assert.That(error.ErrorType, Is.EqualTo(ValidationErrorType.SchemaMismatch));
@@ -107,11 +107,11 @@ public class NpgsqlReadDriftTests
     );
   }
 
-  [TestCase(InspectionLevel.Shallow)]
-  [TestCase(InspectionLevel.Deep)]
-  public async Task MixedDrift_FailsOnTheBaseTypeAndWarnsOnTheFacets(InspectionLevel depth)
+  [TestCase(BuiltinProbe.Sample)]
+  [TestCase(BuiltinProbe.AllRows)]
+  public async Task MixedDrift_FailsOnTheBaseTypeAndWarnsOnTheFacets(BuiltinProbe probe)
   {
-    var run = await RunDeclared(Mixed, depth);
+    var run = await RunDeclared(Mixed, probe);
 
     var blocking = run.Probe.Errors.Single();
     Assert.That(blocking.ErrorType, Is.EqualTo(ValidationErrorType.SchemaMismatch));
@@ -121,10 +121,10 @@ public class NpgsqlReadDriftTests
     Assert.That(warning.Detail, Does.Contain("price").And.Not.Contain("status"));
   }
 
-  [TestCase(InspectionLevel.Shallow)]
-  [TestCase(InspectionLevel.Deep)]
-  [TestCase(InspectionLevel.Target)]
-  public async Task TableCreatedFromTheModel_ReportsNoDrift(InspectionLevel depth)
+  [TestCase(BuiltinProbe.Sample)]
+  [TestCase(BuiltinProbe.AllRows)]
+  [TestCase(BuiltinProbe.WriteTarget)]
+  public async Task TableCreatedFromTheModel_ReportsNoDrift(BuiltinProbe probe)
   {
     // Issue #153's repro: the schema reader reports numeric(18,6) as
     // "numeric" and varchar(20) as "character varying", so a table that
@@ -145,7 +145,7 @@ public class NpgsqlReadDriftTests
       await context.SaveChangesAsync();
     }
 
-    var run = await RunBuiltinChecks(DeclaredItem(connectionString), depth);
+    var run = await RunBuiltinChecks(DeclaredItem(connectionString), probe);
 
     Assert.That(run.Probe.IsValid, Is.True, () => Describe(run.Probe));
     Assert.That(
@@ -160,7 +160,7 @@ public class NpgsqlReadDriftTests
   {
     var connectionString = await CreateDatabaseAsync(FacetOnly, seed: false);
 
-    var run = await RunBuiltinChecks(DeclaredItem(connectionString), InspectionLevel.Shallow);
+    var run = await RunBuiltinChecks(DeclaredItem(connectionString), BuiltinProbe.Sample);
 
     Assert.That(run.Probe.Errors.Single().ErrorType, Is.EqualTo(ValidationErrorType.EmptyDataset));
     Assert.That(run.Warnings.Single().Outcome, Is.EqualTo(CheckOutcome.Failed));
@@ -175,7 +175,7 @@ public class NpgsqlReadDriftTests
       () => NewContext(connectionString)
     );
 
-    var run = await RunBuiltinChecks((IHasBuiltinChecks)item, InspectionLevel.Shallow);
+    var run = await RunBuiltinChecks((IHasBuiltinChecks)item, BuiltinProbe.Sample);
 
     Assert.That(run.Probe.Errors.Single().Message, Does.Contain("status"));
     Assert.That(
@@ -194,7 +194,7 @@ public class NpgsqlReadDriftTests
       () => NewContext(connectionString)
     );
 
-    var run = await RunBuiltinChecks((IHasBuiltinChecks)item, InspectionLevel.Target);
+    var run = await RunBuiltinChecks((IHasBuiltinChecks)item, BuiltinProbe.WriteTarget);
 
     Assert.That(run.Probe.IsValid, Is.True, () => Describe(run.Probe));
     Assert.That(
@@ -213,14 +213,14 @@ public class NpgsqlReadDriftTests
       () => NewContext(connectionString)
     );
 
-    var run = await RunBuiltinChecks((IHasBuiltinChecks)item, InspectionLevel.Shallow);
+    var run = await RunBuiltinChecks((IHasBuiltinChecks)item, BuiltinProbe.Sample);
 
     Assert.That(run.Probe.IsValid, Is.True, () => Describe(run.Probe));
     Assert.That(run.Warnings.Single().Outcome, Is.EqualTo(CheckOutcome.Failed));
   }
 
-  private async Task<BuiltinCheckRun> RunDeclared(string columns, InspectionLevel depth) =>
-    await RunBuiltinChecks(DeclaredItem(await CreateDatabaseAsync(columns)), depth);
+  private async Task<BuiltinCheckRun> RunDeclared(string columns, BuiltinProbe probe) =>
+    await RunBuiltinChecks(DeclaredItem(await CreateDatabaseAsync(columns)), probe);
 
   private static IHasBuiltinChecks DeclaredItem(string connectionString)
   {
@@ -233,10 +233,10 @@ public class NpgsqlReadDriftTests
 
   private static async Task<BuiltinCheckRun> RunBuiltinChecks(
     IHasBuiltinChecks item,
-    InspectionLevel depth
+    BuiltinProbe probe
   )
   {
-    var result = await item.RunBuiltinChecks(depth).Run();
+    var result = await item.RunBuiltinChecks(probe).Run();
     Assert.That(
       result,
       Is.InstanceOf<EffResult<BuiltinCheckRun>.Success>(),

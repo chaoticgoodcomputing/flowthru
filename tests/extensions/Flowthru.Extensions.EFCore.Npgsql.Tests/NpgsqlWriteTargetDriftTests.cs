@@ -123,7 +123,7 @@ public class NpgsqlWriteTargetDriftTests
     await using var sp = services.BuildServiceProvider();
     var item = (IHasBuiltinChecks)sp.GetRequiredService<DriftCatalog>().Records;
 
-    var result = await item.RunBuiltinChecks(InspectionLevel.Target).Run();
+    var result = await item.RunBuiltinChecks(BuiltinProbe.WriteTarget).Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<BuiltinCheckRun>.Success>(), () => result.ToString());
     return ((EffResult<BuiltinCheckRun>.Success)result).Value;

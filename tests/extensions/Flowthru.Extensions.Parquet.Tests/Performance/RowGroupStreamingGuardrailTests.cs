@@ -1,6 +1,7 @@
 using Flowthru.Tests.Kits.Storage;
 using System.Diagnostics;
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Parquet;
 using Flowthru.Extensions.Parquet.Tests.Fixtures;
@@ -83,7 +84,7 @@ public class RowGroupStreamingGuardrailTests
     // implementation reads one row group's worth of rows then breaks.
     var probeItem = ItemFactory.Enumerable.Parquet<PerfRow>("probe", path);
     var sw = Stopwatch.StartNew();
-    var inspectResult = await probeItem.BuiltinChecks(InspectionLevel.Shallow, SampleSize).Run();
+    var inspectResult = await probeItem.BuiltinChecks(BuiltinProbe.Sample, SampleSize).Run();
     sw.Stop();
 
     Assert.That(inspectResult, Is.InstanceOf<EffResult<ValidationResult>.Success>());

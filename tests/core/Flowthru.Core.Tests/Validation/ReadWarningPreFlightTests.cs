@@ -69,7 +69,7 @@ public class ReadWarningPreFlightTests
     var checks = StructuralChecks<int>.Standard.WithReadWarning(DriftLabel, _ => true);
     var item = (IHasBuiltinChecks)Input(Drifted, checks, target: Drifted);
 
-    var run = Value(await item.RunBuiltinChecks(InspectionLevel.Target).Run());
+    var run = Value(await item.RunBuiltinChecks(BuiltinProbe.WriteTarget).Run());
 
     Assert.That(run.Probe.IsValid, Is.False);
     Assert.That(run.Warnings, Is.Empty);
@@ -81,7 +81,7 @@ public class ReadWarningPreFlightTests
     var checks = StructuralChecks<int>.Standard.WithWriteTargetWarning(DriftLabel, _ => true);
     var item = (IHasBuiltinChecks)Input(Drifted, checks);
 
-    var run = Value(await item.RunBuiltinChecks(InspectionLevel.Shallow).Run());
+    var run = Value(await item.RunBuiltinChecks(BuiltinProbe.Sample).Run());
 
     Assert.That(run.Probe.IsValid, Is.False);
     Assert.That(run.Warnings, Is.Empty);
