@@ -113,9 +113,14 @@ public abstract class CatalogAbstract<TEnv> : CatalogAbstract, IEnvironmentCatal
 
   private protected override object? SelectedEnvironmentValue => _environment;
 
+  // Cases are nested in the environment type (ADR 0011). Scanning only the
+  // nested types keeps a type that fails to load elsewhere in the user's
+  // assembly from breaking selection.
   private static IEnumerable<Type> Cases() =>
     typeof(TEnv)
-      .Assembly.GetTypes()
+      .GetNestedTypes(
+        System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic
+      )
       .Where(t =>
         t != typeof(TEnv) && t.IsClass && !t.IsAbstract && typeof(TEnv).IsAssignableFrom(t)
       )

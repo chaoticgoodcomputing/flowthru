@@ -74,6 +74,9 @@ public class CompaniesTests : FUnitCatalogContext
 - The fixture attribute replaces the item's binding for that test, so a Parquet or database item
   is tested from a JSON or CSV file. Paths resolve against the source file. Stacked fixture
   attributes run the test once per file.
+- Each format ships its fixture attribute: `[JsonFixture]` with Core, then `[CsvFixture]`,
+  `[ExcelFixture("…", Sheet = "…")]` and `[ParquetFixture]` for row items, and `[XmlFixture]` for
+  a single-value item, each in its format's extension package.
 - `[Fails]` is the exact set of failures (none means nothing fails), `[Passes]` requires the check
   ran and passed, and `[Skips]` requires it was skipped. Built-in checks are named through
   `BuiltinChecks` constants, and only the ones the item declares (`.CheckExists()`,

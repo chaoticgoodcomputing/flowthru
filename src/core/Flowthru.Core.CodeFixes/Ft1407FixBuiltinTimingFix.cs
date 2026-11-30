@@ -22,17 +22,6 @@ namespace Flowthru.Core.CodeFixes;
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(Ft1407FixBuiltinTimingFix)), Shared]
 public sealed class Ft1407FixBuiltinTimingFix : CodeFixProvider
 {
-  // CheckAt's flag values (Flowthru.Data.Quality.CheckAt), in declaration order.
-  private static readonly (int Flag, string Name)[] Flags =
-  [
-    (1, "PreFlightSample"),
-    (2, "PreFlightFull"),
-    (4, "BeforeWrite"),
-    (8, "AfterWrite"),
-    (16, "BeforeRead"),
-    (32, "OnDemand"),
-  ];
-
   /// <inheritdoc/>
   public override ImmutableArray<string> FixableDiagnosticIds =>
     ImmutableArray.Create(CatalogDiagnostics.BuiltinCheckTiming.Id);
@@ -81,7 +70,7 @@ public sealed class Ft1407FixBuiltinTimingFix : CodeFixProvider
       || !diagnostic.Properties.TryGetValue("Keep", out var keepText)
       || !int.TryParse(keepText, out var keep)
       || node.AncestorsAndSelf().OfType<ArgumentSyntax>().FirstOrDefault()
-        is not { Parent: ArgumentListSyntax list } argument
+        is not { Parent: ArgumentListSyntax } argument
     )
       return;
 
@@ -91,61 +80,14 @@ public sealed class Ft1407FixBuiltinTimingFix : CodeFixProvider
           ? "Remove at: (run at the derived timings)"
           : "Keep only the timings it can run at",
         createChangedDocument: _ =>
-        {
-          var changed =
-            keep == 0
-              ? root.ReplaceNode(list, list.WithArguments(list.Arguments.Remove(argument)))
-              : root.ReplaceNode(
-                argument,
-                argument.WithExpression(
-                  Timings(keep, Qualifier(argument.Expression)).WithTriviaFrom(argument.Expression)
-                )
-              );
-          return Task.FromResult(context.Document.WithSyntaxRoot(changed));
-        },
+          Task.FromResult(
+            context.Document.WithSyntaxRoot(
+              CheckAtSyntax.Narrow(root, argument, keep, required: false)
+            )
+          ),
         equivalenceKey: nameof(Ft1407FixBuiltinTimingFix) + ".Narrow"
       ),
       diagnostic
     );
-  }
-
-  /// <summary>How the original <c>at:</c> spelled the enum (<c>CheckAt</c> or a qualified name).</summary>
-  private static ExpressionSyntax Qualifier(ExpressionSyntax original) =>
-    original
-      .DescendantNodesAndSelf()
-      .OfType<MemberAccessExpressionSyntax>()
-      .FirstOrDefault(m =>
-        Flags.Any(f => f.Name == m.Name.Identifier.ValueText)
-        || m.Name.Identifier.ValueText == "Promise"
-      )
-      ?.Expression.WithoutTrivia() ?? SyntaxFactory.IdentifierName("CheckAt");
-
-  /// <summary><paramref name="flags"/> as <c>CheckAt.A | CheckAt.B</c>.</summary>
-  private static ExpressionSyntax Timings(int flags, ExpressionSyntax qualifier)
-  {
-    var members = new List<ExpressionSyntax>();
-    foreach (var (flag, name) in Flags)
-    {
-      if ((flags & flag) != 0)
-        members.Add(
-          SyntaxFactory.MemberAccessExpression(
-            SyntaxKind.SimpleMemberAccessExpression,
-            qualifier,
-            SyntaxFactory.IdentifierName(name)
-          )
-        );
-    }
-    return members
-      .Skip(1)
-      .Aggregate(
-        members[0],
-        (left, right) =>
-          SyntaxFactory.BinaryExpression(
-            SyntaxKind.BitwiseOrExpression,
-            left.WithTrailingTrivia(SyntaxFactory.Space),
-            SyntaxFactory.Token(SyntaxKind.BarToken).WithTrailingTrivia(SyntaxFactory.Space),
-            right
-          )
-      );
   }
 }

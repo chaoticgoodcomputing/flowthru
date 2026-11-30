@@ -125,7 +125,7 @@ A catalog that runs against different stores per environment derives from `Catal
 })
 ```
 
-Partials that switch add `using static <Namespace>.Deployment;` so arms read `Development =>`. Every case must be handled (FT0001 reports a missing one; no `_` arm is needed). The host selects the environment: `b.RegisterCatalog<Catalog>().SelectEnvironment(FlowthruEnvironment.Resolve(args))`, which reads `--env`, then `DOTNET_ENVIRONMENT`, then `ASPNETCORE_ENVIRONMENT`, then defaults to `Development`.
+Partials that switch add `using static <Namespace>.Deployment;` so arms read `Development =>`. Every case must be handled (FT0001 reports a missing one; no `_` arm is needed). The host selects the environment: `FlowthruCli.RunStandaloneAsync(args, (services, environment) => services.AddFlowthru(b => b.RegisterCatalog<Catalog>().SelectEnvironment(environment)))`. The CLI resolves `environment` from `--env`, then `DOTNET_ENVIRONMENT`, then `ASPNETCORE_ENVIRONMENT`, then `Development` (a host without the CLI calls `FlowthruEnvironment.Resolve(args)`). A name that matches no case fails pre-flight with FT3012, listing the valid names, before any step runs.
 
 ## Registration
 

@@ -71,6 +71,36 @@ public abstract class FixtureAttribute : Attribute
       : null;
 
   /// <summary>
+  /// The schema type of <typeparamref name="T"/>: its row type for a row item,
+  /// otherwise <typeparamref name="T"/> itself. Checks it first against the
+  /// rule this fixture's <see cref="FixtureHoldsAttribute"/> declares, the
+  /// same rule FUnit's analyzer reports as FU202, so a fixture's binding
+  /// needn't restate it. A fixture that declares no rule holds anything.
+  /// </summary>
+  /// <exception cref="NotSupportedException">
+  /// The format can't hold <typeparamref name="T"/>.
+  /// </exception>
+  protected Type SchemaTypeOf<T>()
+  {
+    var row = RowTypeOf<T>();
+    var schema = row ?? typeof(T);
+    if (GetType().GetCustomAttribute<FixtureHoldsAttribute>() is not { } rule)
+      return schema;
+    if (row is not null && !rule.Shapes.HasFlag(FixtureShapes.Rows))
+      throw Unsupported<T>($"it holds a single value, and the item holds rows of {row.Name}");
+    if (row is null && !rule.Shapes.HasFlag(FixtureShapes.Value))
+      throw Unsupported<T>($"it holds rows, and the item holds a single {schema.Name}");
+    var missing = rule.SchemaInterfaces.FirstOrDefault(i => !i.IsAssignableFrom(schema));
+    if (missing is not null)
+      throw Unsupported<T>(
+        rule.Requirement is null
+          ? $"{schema.Name} doesn't implement {missing.Name}"
+          : $"{schema.Name} isn't {rule.Requirement}"
+      );
+    return schema;
+  }
+
+  /// <summary>
   /// Call the static generic method <paramref name="name"/> declared on
   /// <paramref name="owner"/>, closed over <paramref name="typeArgument"/>.
   /// Lets a fixture build a binding whose type constraints it can only check
@@ -132,20 +162,13 @@ public sealed class JsonFixtureAttribute : FixtureAttribute
   /// <inheritdoc/>
   public override IBinding<T> CreateBinding<T>()
   {
-    if (RowTypeOf<T>() is { } row)
-    {
-      return typeof(IStructuredSerializable).IsAssignableFrom(row)
-        ? InvokeGeneric<IBinding<T>>(typeof(JsonFixtureAttribute), nameof(Rows), row, ResolvedPath)
-        : throw Unsupported<T>($"{row.Name} isn't a [FlowthruSchema] record");
-    }
-    return typeof(IStructuredSerializable).IsAssignableFrom(typeof(T))
-      ? InvokeGeneric<IBinding<T>>(
-        typeof(JsonFixtureAttribute),
-        nameof(Document),
-        typeof(T),
-        ResolvedPath
-      )
-      : throw Unsupported<T>($"{typeof(T).Name} isn't a [FlowthruSchema] record");
+    var schema = SchemaTypeOf<T>();
+    return InvokeGeneric<IBinding<T>>(
+      typeof(JsonFixtureAttribute),
+      RowTypeOf<T>() is null ? nameof(Document) : nameof(Rows),
+      schema,
+      ResolvedPath
+    );
   }
 
   private static IBinding<IEnumerable<TRow>> Rows<TRow>(string path)
