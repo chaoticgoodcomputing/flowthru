@@ -12,6 +12,7 @@ public partial class Catalog
   public IItem<IEnumerable<ModelInputTableSchema>> ModelInputTable =>
     Declare(
       Item.Of<IEnumerable<ModelInputTableSchema>>("ModelInputTable")
+        .CheckWriteTarget()
         .Bind(b =>
           b.Using<SpaceflightsDbContext>().EFCoreTable().WithQuery(q => q.OrderBy(r => r.ShuttleId))
         )

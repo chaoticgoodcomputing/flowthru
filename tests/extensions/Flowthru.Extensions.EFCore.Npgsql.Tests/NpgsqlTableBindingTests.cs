@@ -73,6 +73,18 @@ public class NpgsqlTableBindingTests
   }
 
   [Test]
+  public void AMergingSave_IsTheWriteMode_WhateverTheImportMode()
+  {
+    Assert.That(
+      Describe(t =>
+        t.WithImportMode(NpgsqlBulkImportMode.Append)
+          .WithSave((db, rows, ct) => Task.CompletedTask, WriteMode.Merge)
+      ).Traits.WriteMode,
+      Is.EqualTo(WriteMode.Merge)
+    );
+  }
+
+  [Test]
   public void ConfiguredOptions_OverrideTheCode()
   {
     var configuration = new ConfigurationBuilder()

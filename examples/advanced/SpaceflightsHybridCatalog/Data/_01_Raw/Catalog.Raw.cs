@@ -16,6 +16,8 @@ public partial class Catalog
   public IItem<IEnumerable<CompanySchema>> Companies =>
     Declare(
       Item.Of<IEnumerable<CompanySchema>>("Companies")
+        .CheckExists()
+        .CheckConformsToSchema()
         .Constrain(t => t with { CanWrite = false })
         .Check(
           condition: r => r.DuplicateValues(c => c.Id).MustBe(0),
@@ -27,6 +29,8 @@ public partial class Catalog
   public IItem<IEnumerable<ReviewSchema>> Reviews =>
     Declare(
       Item.Of<IEnumerable<ReviewSchema>>("Reviews")
+        .CheckExists()
+        .CheckConformsToSchema()
         .Constrain(t => t with { CanWrite = false })
         .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/reviews.csv"))
     );
@@ -34,6 +38,8 @@ public partial class Catalog
   public IItem<IEnumerable<ShuttleSchema>> Shuttles =>
     Declare(
       Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
+        .CheckExists()
+        .CheckConformsToSchema()
         .Constrain(t => t with { CanWrite = false })
         .Check(
           condition: r => r.DuplicateValues(s => s.Id).MustBe(0),

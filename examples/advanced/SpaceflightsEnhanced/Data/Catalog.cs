@@ -28,6 +28,7 @@ public partial class Catalog : CatalogAbstract
   public IItem<CreateTestTrainSplitStep.TestTrainSplitParams> ModelParams =>
     Declare(
       Item.Of<CreateTestTrainSplitStep.TestTrainSplitParams>("ModelParams")
+        .CheckExists()
         .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataScience:ModelParams"))
     );
 
@@ -35,6 +36,7 @@ public partial class Catalog : CatalogAbstract
   public IItem<CrossValidateModelStep.Params> CrossValidationParams =>
     Declare(
       Item.Of<CrossValidateModelStep.Params>("CrossValidationParams")
+        .CheckExists()
         .Bind(b =>
           b.FromConfiguration().AtSection("Flowthru:Flows:DataEvaluation:CrossValidationParams")
         )

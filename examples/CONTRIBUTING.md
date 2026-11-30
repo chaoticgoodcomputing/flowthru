@@ -118,6 +118,23 @@ This is the escape hatch, not the default — most flows are fine with the singl
 
 The full rationale is recorded in the architecture decision records under [`src/core/docs/adr/`](/src/core/docs/adr).
 
+## Built-in Checks on Catalog Items
+
+Built-in checks are opt-in: a Catalog Item runs only the ones it declares on its `Item.Of<…>(…)` chain, and an Item that declares none gets no pre-flight structural validation. Examples declare them so each one shows the pre-flight behaviour a downstream project should copy:
+
+- **Inputs** (Items no Flow writes: raw datasets, templates, HTTP/GQL/Sheets sources) declare `.CheckExists()` and `.CheckConformsToSchema()`, so a missing file or a dropped column fails pre-flight.
+- **Configuration Items** declare `.CheckExists()`, so a missing `appsettings` section fails pre-flight instead of silently binding defaults.
+- **Outputs to a database or remote store** (EF Core tables, Google Sheets, S3) declare `.CheckWriteTarget()`. Its probe has side effects and, for EF Core, also checks the table's columns against the entity. Local file outputs leave it off unless the example is about it.
+- `.CheckEveryRowDeserializes()` reads every row, so it runs only at `--depth deep` or on demand; declare it where an example demonstrates that depth.
+
+```csharp
+public IItem<IEnumerable<CompanySchema>> Companies =>
+  Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
+    .CheckExists()
+    .CheckConformsToSchema()
+    .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
+```
+
 ## README Standards
 
 Every example README follows a three-section skeleton: `## Getting Started`, `## Concepts`, `## Structure`. Structural conformance is enforced by the README meta-test (see [§ Meta-test scope](#meta-test-scope)); deviations fail the build.
@@ -289,10 +306,13 @@ _Avoid_: node, slot
 **DAG**: The graph structure of a Flow — directed (data flows one way), acyclic (no cycles), and bipartite between Steps and Items. Edges run only between Steps and Items (never Step-to-Step or Item-to-Item), so connecting two Steps requires routing through an intermediate Item.
 _Avoid_: pipeline, workflow graph
 
-**Dry-run mode**: Execution mode that runs all pre-flight checks (DAG validation, external input inspection, etc.) without invoking any Step's actual logic. The result tells you whether the Flow *would* succeed if run for real — no compute, no writes.
+**Dry-run mode**: Execution mode that runs all pre-flight checks (DAG validation, the [[Built-in check|built-in checks]] Items declare, etc.) without invoking any Step's actual logic. The result tells you whether the Flow *would* succeed if run for real — no compute, no writes.
 _Avoid_: dry mode, preview mode, simulation
 
 ### Catalog Developer Vocabulary
+
+**Built-in check**: A structural check the Item's binding answers by probing the store — `.CheckExists()` ("should exist"), `.CheckConformsToSchema()` ("should conform to the schema"), `.CheckEveryRowDeserializes()` ("every row should deserialize") and `.CheckWriteTarget()` ("write target should be reachable"). Opt-in: declared on the Item like any check, each with an optional `at:`, and run only at pre-flight or on demand. A failed one marks the checks after it Skipped.
+_Avoid_: inspection, InspectShallow/InspectDeep (the pre-check names)
 
 **Data category**: A directory under `Data/` indicating where in the Flow lifecycle a Catalog Item sits — `_01_Raw`, `_02_Intermediate`, `_03_Primary`, `_04_Feature`, `_05_ModelInput`, `_06_Models`, `_07_ModelOutput`, `_08_Reporting`. The Catalog is split into `Catalog.{Category}.cs` partial files per category; not every project uses all eight.
 _Avoid_: data layer (collides with three-tier/onion architecture), tier, zone, lake layer

@@ -31,7 +31,7 @@ public class StagingDbContext : DbContext
     base.OnModelCreating(modelBuilder);
 
     // All staging tables live under the staging schema. The
-    // EphemeralSchema lifecycle hook DROPs/CREATEs this schema each run.
+    // host's UseEphemeralSchema lifecycle DROPs/CREATEs this schema each run.
     modelBuilder.HasDefaultSchema(SchemaName);
 
     modelBuilder.Entity<PreprocessedCompanySchema>(entity =>

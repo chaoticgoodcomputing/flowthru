@@ -12,6 +12,7 @@ public partial class Catalog
   public IItem<ModelMetrics> ModelMetrics =>
     Declare(
       Item.Of<ModelMetrics>("ModelMetrics")
+        .CheckWriteTarget()
         .Check(condition: m => m.R2Score <= 1m, label: "r2 score should be at most 1")
         .Bind(
           (env, b) =>
@@ -26,6 +27,7 @@ public partial class Catalog
   public IItem<IEnumerable<ModelPredictions>> ModelPredictions =>
     Declare(
       Item.Of<IEnumerable<ModelPredictions>>("ModelPredictions")
+        .CheckWriteTarget()
         .Bind(
           (env, b) =>
             env switch

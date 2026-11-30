@@ -93,7 +93,11 @@ public interface IFlowthruService
   /// bindings, and the <c>OnDemand</c> resource checks of their bindings. Runs
   /// no step. Honors the check cache and each check's <c>ttl:</c>
   /// (ADR 0014) and records what it evaluates; <paramref name="force"/>
-  /// re-runs every check. Behind <c>flowthru check</c>.
+  /// re-runs every check. An item marked invalid is also judged by its
+  /// <c>AfterWrite</c> checks; when the check that set the mark and every
+  /// other Error check pass on what's stored now, the mark is lifted
+  /// (<see cref="Flowthru.Data.Quality.OnDemandReport.LiftedInvalidMarks"/>).
+  /// Behind <c>flowthru check</c>.
   /// </summary>
   /// <param name="items">
   /// Only these items' checks (and their bindings' resource checks); every

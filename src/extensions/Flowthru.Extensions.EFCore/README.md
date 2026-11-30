@@ -36,9 +36,9 @@ services.AddFlowthru(b =>
     // binding, and the factory is resolved from DI when the item binds.
     b.RegisterCatalog<Catalog>();
 
-    // Optional pre-flight hooks — surface a bad connection string or a
-    // misconfigured model at host startup, not at first flow run.
-    b.VerifyEFCoreConnection<SpaceflightsDbContext>();
+    // Optional pre-flight hook: builds the model offline, so a misconfigured
+    // entity fails even a Hermetic smoke test. (Each EF Core item already
+    // checks that its database is reachable at pre-flight.)
     b.VerifyEFCoreConfiguration<SpaceflightsDbContext>();
 });
 
@@ -51,7 +51,9 @@ public IItem<IEnumerable<ModelInputTableSchema>> ModelInputTable =>
 ```
 
 `b.Using<TContext>()` names the context; `.EFCoreTable()`, `.EFCoreEntity()` and `.EFCoreQuery()`
-pick the shape. Register the factory as a singleton (`AddDbContextFactory` does): the catalog
+pick the shape. Built-in checks are opt-in: declare `.CheckWriteTarget()` on a table a Flow writes
+so pre-flight confirms it's reachable and its columns match the entity, and
+`.CheckExists().CheckConformsToSchema()` on a table no Flow writes. Register the factory as a singleton (`AddDbContextFactory` does): the catalog
 resolves it once, when it binds the item.
 
 `UseEFCore()` is the opt-in scheduler gate that serializes concurrent writes to a single-writer

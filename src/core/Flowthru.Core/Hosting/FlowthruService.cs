@@ -146,6 +146,14 @@ public sealed class FlowthruService : IFlowthruService
     // flow logic runs.
     options ??= BuildDefaultOptions();
 
+    // An environment name that matches no case of its catalog (ADR 0011) is
+    // found from the registrations alone: report it before any hook resolves
+    // a catalog or any flow is built, at every depth.
+    if (_registry.UnknownEnvironments() is { Count: > 0 } unknownEnvironments)
+    {
+      return PreFlightFailuresToFlowResult(unknownEnvironments);
+    }
+
     // Registration validation runs before any flow touches data, gated by
     // the run's depth: None skips it (no validation requested), Hermetic
     // runs only the zero-I/O wiring hooks, Shallow+ runs every hook. The
@@ -251,7 +259,8 @@ public sealed class FlowthruService : IFlowthruService
     }
     var runStopwatch = Stopwatch.StartNew();
 
-    // Acquire FlowResources declared on registered catalogs.
+    // Acquire FlowResources declared by IFlowResourceProvider services
+    // (resource setup is the host's job, ADR 0011: catalogs declare none).
     // Per §2.6 / FlowResource.Use's bracket spec, this runs BEFORE
     // pre-flight (so probes can exercise live handles) and releases
     // AFTER post-run metadata, LIFO. The release closure is fed:
@@ -275,34 +284,6 @@ public sealed class FlowthruService : IFlowthruService
       options.DryRun != DryRunOption.On
       || options.ValidationDepth >= ValidationDepth.Shallow;
     var acquired = new List<(IFlowResource Resource, object? Scope)>();
-    var catalogTypesToAcquire = acquireResources
-      ? _registry.CatalogTypes
-      : Enumerable.Empty<Type>();
-    foreach (var catalogType in catalogTypesToAcquire)
-    {
-      if (_services.GetService(catalogType) is CatalogAbstract catalog
-          && catalog.Resource is { } resource)
-      {
-        var acquireResult = await resource.AcquireUntyped().Run(cancellationToken).ConfigureAwait(false);
-        if (acquireResult is EffResult<object?>.Failure acquireFailure)
-        {
-          // Acquire failed — release already-acquired LIFO, feeding
-          // the acquire error as bodyError so any release closures
-          // see the failure context.
-          await ReleaseLifoAsync(acquired, acquireFailure.Error, cancellationToken).ConfigureAwait(false);
-          runActivity?.SetStatus(ActivityStatusCode.Error, acquireFailure.Error.Message);
-          return new FlowResult(new[]
-          {
-            (StepResult)new StepResult.Failed("resource.acquire", acquireFailure.Error, TimeSpan.Zero),
-          });
-        }
-        acquired.Add((resource, ((EffResult<object?>.Success)acquireResult).Value));
-      }
-    }
-
-    // Acquire FlowResources declared by IFlowResourceProvider services.
-    // Same bracket contract — and same acquisition gate — as catalog
-    // resources above.
     var resourceProvidersToAcquire = acquireResources
       ? _services.GetServices<IFlowResourceProvider>()
       : Enumerable.Empty<IFlowResourceProvider>();
@@ -933,7 +914,12 @@ public sealed class FlowthruService : IFlowthruService
         switch (result.Outcome)
         {
           case CheckOutcome.Passed:
-            _logger.LogDebug("  ✓ {Item}: {Check}", report.ItemLabel, result.Label);
+            _logger.LogDebug(
+              "  ✓ {Item}: {Check}{Cached}",
+              report.ItemLabel,
+              result.Label,
+              result.Reused ? " (cached)" : ""
+            );
             break;
           case CheckOutcome.Skipped:
             _logger.LogInformation(
@@ -977,6 +963,7 @@ public sealed class FlowthruService : IFlowthruService
           PreFlightError.ConstraintUnsatisfied cu =>
             $"preflight:constraint:{cu.ItemId}:{cu.Trait}",
           PreFlightError.BindingFailed bf => $"preflight:binding:{bf.ItemId}",
+          PreFlightError.UnknownEnvironment ue => $"preflight:environment:{ue.Catalog}",
           PreFlightError.DuplicateProducer dp => $"preflight:dag:{dp.ItemId}",
           PreFlightError.CircularDependency => $"preflight:dag:cycle[{i}]",
           PreFlightError.DuplicateLabel dl => $"preflight:dag:label:{dl.Scope}:{dl.Label}",
@@ -1094,6 +1081,7 @@ public sealed class FlowthruService : IFlowthruService
 
     var itemReports = new List<ItemReport>();
     var loadFailures = new List<ItemLoadFailure>();
+    var lifted = new List<string>();
     foreach (var item in selected)
     {
       // The built-ins the item declared at OnDemand run first, as the head of
@@ -1138,8 +1126,14 @@ public sealed class FlowthruService : IFlowthruService
         itemReports.Add(new ItemReport(item.Label, [.. builtins, .. skipped.Results]));
         continue;
       }
+      // An item marked invalid (ADR 0013) is also judged by its AfterWrite
+      // checks, the ones that can set the mark, so a pass can lift it.
+      var invalid = checkCache?.InvalidMark(item.Label);
       var checkedResult = await checkedItem
-        .RunStoredChecks(CheckAt.OnDemand, writtenByRun: written.Contains(item.Label))
+        .RunStoredChecks(
+          invalid is null ? CheckAt.OnDemand : CheckAt.OnDemand | CheckAt.AfterWrite,
+          writtenByRun: invalid is not null || written.Contains(item.Label)
+        )
         .Run(cancellationToken)
         .ConfigureAwait(false);
       var report = checkedResult switch
@@ -1152,11 +1146,30 @@ public sealed class FlowthruService : IFlowthruService
         report = new ItemReport(item.Label, [.. builtins, .. report.Results], report.Observations);
       if (report.Results.Count > 0 || report.Observations.Count > 0)
         itemReports.Add(report);
+      if (invalid is not null && LiftsMark(invalid, report))
+      {
+        checkCache!.ClearInvalid(item.Label);
+        lifted.Add(item.Label);
+        _logger.LogInformation(
+          "Lifted the invalid mark on {Item}: \"{Check}\" now passes",
+          item.Label,
+          invalid.CheckLabel
+        );
+      }
     }
 
     if (checkCache is not null && manifestItem is not null)
       await checkCache.SaveAsync(manifestItem, cancellationToken).ConfigureAwait(false);
-    return new OnDemandReport(itemReports, resourceReports, []) { LoadFailures = loadFailures };
+    return new OnDemandReport(itemReports, resourceReports, [])
+    {
+      LoadFailures = loadFailures,
+      LiftedInvalidMarks = lifted,
+    };
+
+    // The check that set the mark passed on what's stored now, and so did
+    // every other Error check judged with it.
+    static bool LiftsMark(InvalidItemMark invalid, ItemReport report) =>
+      report.Results.Any(r => r.Id == invalid.CheckId && r.Passed) && report.Errors.Count == 0;
 
     // The stored data couldn't be loaded: its on-demand checks can't run. The
     // failure is reported as a load failure, not as a built-in check the
@@ -1180,6 +1193,13 @@ public sealed class FlowthruService : IFlowthruService
     var outputsByLabel = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
     var stepLabelsSeen = new HashSet<string>(StringComparer.Ordinal);
     var labelErrors = new List<PreFlightError>();
+
+    // Resolving a catalog selects its environment, which throws on an unknown
+    // name; report it as a value instead (catalog list, check).
+    if (_registry.UnknownEnvironments() is { Count: > 0 } unknownEnvironments)
+    {
+      return Validated<PreFlightError, MergedFlow>.Fail(unknownEnvironments);
+    }
 
     foreach (var registration in _registry.Flows)
     {

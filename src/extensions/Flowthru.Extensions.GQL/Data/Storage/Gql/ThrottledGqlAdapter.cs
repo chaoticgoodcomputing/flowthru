@@ -11,13 +11,15 @@ namespace Flowthru.Data.Storage.Gql;
 /// endpoint concurrency cap so the scheduler throttles concurrent calls.
 /// </summary>
 /// <remarks>
-/// Constructed via a GQL binding's <c>.WithConcurrency(...)</c> or the
-/// legacy <c>IItem&lt;T&gt;.WithGqlConcurrency(...)</c>, as a decorator over
-/// the item's adapter. Forwards
+/// Constructed via a GQL binding's <c>.WithConcurrency(...)</c>, as a
+/// decorator over the item's adapter. Forwards
 /// <see cref="IHasStorageKind"/> so the wrapped item keeps its
 /// <c>"gql"</c> metadata shape.
 /// </remarks>
-internal sealed class ThrottledGqlAdapter<T> : IStorageAdapter<T>, IHasStorageKind, IHasServiceDependencies
+internal sealed class ThrottledGqlAdapter<T>
+  : IStorageAdapter<T>,
+    IHasStorageKind,
+    IHasServiceDependencies
 {
   private readonly IStorageAdapter<T> _inner;
   private readonly IReadOnlyList<ServiceDependency> _serviceDependencies;

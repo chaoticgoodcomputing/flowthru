@@ -14,6 +14,7 @@ public partial class Catalog : CatalogAbstract
   public IItem<BuildUnitCoverageReportStep.Options> UnitCoverageReportOptions =>
     Declare(
       Item.Of<BuildUnitCoverageReportStep.Options>("UnitCoverageReportOptions")
+        .CheckExists()
         .Bind(b =>
           b.FromConfiguration().AtSection("Flowthru:Flows:Reporting:UnitCoverageReportOptions")
         )

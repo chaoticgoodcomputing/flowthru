@@ -13,5 +13,7 @@ public partial class Catalog
   /// </summary>
   public IItem<IEnumerable<IrisRawSchema>> IrisRaw =>
     Declare(Item.Of<IEnumerable<IrisRawSchema>>("IrisRaw")
+      .CheckExists()
+      .CheckConformsToSchema()
       .Bind(b => b.Json().AtPath("_01_Raw/Datasets/iris.json")));
 }

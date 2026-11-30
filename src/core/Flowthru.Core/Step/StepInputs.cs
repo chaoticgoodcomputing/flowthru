@@ -29,8 +29,8 @@ public static class StepInputs
   public static FlowIO<T> Load<T>(IItem<T> item)
   {
     ArgumentNullException.ThrowIfNull(item);
-    if (CheckCache.Current?.InvalidMark(item.Label) is { } invalid)
-      return FlowIO.Fail<T>(Refused(item.Label, invalid));
+    if (RefuseIfInvalid<T>(item.Label) is { } refused)
+      return refused;
     if (item is not Item<T> { HasChecksOrObservations: true } declared)
       return item.Load();
     var role = declared.RoleWhen(writing: false);
@@ -62,13 +62,24 @@ public static class StepInputs
       );
   }
 
+  /// <summary>
+  /// A failed read when <see cref="CheckCache.Current"/> marks
+  /// <paramref name="itemLabel"/> invalid; <c>null</c> otherwise. Streamed
+  /// reads call it too, since a streaming view can carry its own label.
+  /// </summary>
+  internal static FlowIO<T>? RefuseIfInvalid<T>(string itemLabel) =>
+    CheckCache.Current?.InvalidMark(itemLabel) is { } invalid
+      ? FlowIO.Fail<T>(Refused(itemLabel, invalid))
+      : null;
+
   private static RuntimeError.CheckFailed Refused(string itemLabel, InvalidItemMark invalid) =>
     new(
       itemLabel,
       invalid.CheckId,
       invalid.CheckLabel,
       $"the item is marked invalid: its stored data failed this check after it was written "
-        + $"({invalid.Detail}); a step must rewrite it so its checks pass before it can be read",
+        + $"({invalid.Detail}); a step must rewrite it so its checks pass, or `flowthru check` "
+        + "must find them passing, before it can be read",
       CheckAt.AfterWrite
     );
 }

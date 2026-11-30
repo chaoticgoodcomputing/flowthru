@@ -223,6 +223,75 @@ public class CheckCommandTests
   }
 
   [Test]
+  public async Task Check_MarksAReusedPass_AsCached()
+  {
+    Write("orders.json", new Order("O1", 5m));
+    Write("copy.json", new Order("O1", 5m));
+
+    var first = new StringWriter();
+    await Check(new[] { "check" }, output: first);
+    var second = new StringWriter();
+    await Check(new[] { "check" }, output: second);
+
+    Assert.That(first.ToString(), Does.Not.Contain("totals should not be negative (cached)"));
+    Assert.That(
+      second.ToString(),
+      Does.Contain("✓ Orders: totals should not be negative (cached)")
+    );
+  }
+
+  private async Task MarkInvalid(string itemLabel, string checkLabel)
+  {
+    var manifestItem = ItemFactory.Singleton.Json<CacheManifest>(
+      "flowthru.cache",
+      Path.Combine(_dir, "cache.json")
+    );
+    var cache = new CheckCache(await CacheManifestStore.LoadAsync(manifestItem));
+    cache.MarkInvalid(itemLabel, checkLabel.Replace(' ', '-'), checkLabel, "1 of 1 rows fail");
+    await cache.SaveAsync(manifestItem);
+  }
+
+  private async Task<bool> IsMarkedInvalid(string itemLabel)
+  {
+    var manifestItem = ItemFactory.Singleton.Json<CacheManifest>(
+      "flowthru.cache",
+      Path.Combine(_dir, "cache.json")
+    );
+    return new CheckCache(await CacheManifestStore.LoadAsync(manifestItem)).InvalidMark(itemLabel)
+      is not null;
+  }
+
+  [Test]
+  public async Task Check_LiftsAnInvalidMark_WhenTheCheckThatSetItNowPasses()
+  {
+    Write("orders.json", new Order("O1", 5m));
+    Write("copy.json", new Order("O1", 5m));
+    await MarkInvalid("Copy", "ids should not be blank");
+    var output = new StringWriter();
+
+    var exit = await Check(new[] { "check" }, output: output);
+
+    Assert.That(exit, Is.EqualTo(0));
+    Assert.That(output.ToString(), Does.Contain("Copy: invalid mark lifted"));
+    Assert.That(await IsMarkedInvalid("Copy"), Is.False);
+  }
+
+  [Test]
+  public async Task Check_KeepsAnInvalidMark_WhileTheCheckThatSetItStillFails()
+  {
+    Write("orders.json", new Order("O1", 5m));
+    Write("copy.json", new Order("", 5m));
+    await MarkInvalid("Copy", "ids should not be blank");
+    var output = new StringWriter();
+
+    var exit = await Check(new[] { "check" }, output: output);
+
+    Assert.That(exit, Is.EqualTo(1));
+    Assert.That(output.ToString(), Does.Not.Contain("invalid mark lifted"));
+    Assert.That(await IsMarkedInvalid("Copy"), Is.True);
+  }
+
+  [Test]
   public async Task Check_ReRunsAPassOlderThanItsTtl()
   {
     Write("orders.json", new Order("O1", 5m));

@@ -38,9 +38,41 @@ public static class FlowthruCli
   /// <paramref name="args"/>, dispatch to the matching flow, and
   /// return a process exit code.
   /// </summary>
-  public static async Task<int> RunStandaloneAsync(
+  public static Task<int> RunStandaloneAsync(
     string[] args,
     Action<IServiceCollection> configureServices,
+    CancellationToken cancellationToken = default
+  )
+  {
+    if (configureServices is null)
+      throw new ArgumentNullException(nameof(configureServices));
+    return RunStandaloneAsync(
+      args,
+      (services, _) => configureServices(services),
+      cancellationToken
+    );
+  }
+
+  /// <summary>
+  /// As <see cref="RunStandaloneAsync(string[], Action{IServiceCollection}, CancellationToken)"/>,
+  /// passing <paramref name="configureServices"/> the environment name the CLI
+  /// resolved (ADR 0011): <c>--env</c>, then <c>DOTNET_ENVIRONMENT</c>, then
+  /// <c>ASPNETCORE_ENVIRONMENT</c>, then <c>Development</c>. The host selects
+  /// it with <c>RegisterCatalog&lt;TCatalog&gt;().SelectEnvironment(environment)</c>
+  /// and needn't parse <paramref name="args"/> itself, so <c>catalog list</c>,
+  /// <c>check</c> and runs name the environment the catalog was bound in.
+  /// </summary>
+  /// <example>
+  /// <code>
+  /// public static Task&lt;int&gt; Main(string[] args) =&gt;
+  ///   FlowthruCli.RunStandaloneAsync(args, (services, environment) =&gt;
+  ///     services.AddFlowthru(b =&gt;
+  ///       b.RegisterCatalog&lt;Catalog&gt;().SelectEnvironment(environment)));
+  /// </code>
+  /// </example>
+  public static async Task<int> RunStandaloneAsync(
+    string[] args,
+    Action<IServiceCollection, string> configureServices,
     CancellationToken cancellationToken = default
   )
   {
@@ -67,8 +99,9 @@ public static class FlowthruCli
       return 0;
     }
 
+    var environment = FlowthruEnvironment.FromArgumentOrVariables(parsed.Environment);
     var services = new ServiceCollection();
-    configureServices(services);
+    configureServices(services, environment);
 
     await using var provider = services.BuildServiceProvider();
     var flowthru =
@@ -80,24 +113,30 @@ public static class FlowthruCli
 
     if (parsed.ListCatalog)
     {
-      var environment = parsed.Environment ?? FlowthruEnvironment.Resolve(args);
+      IReadOnlyList<Flowthru.Data.Quality.CheckTimingRow> timings;
+      try
+      {
+        timings = flowthru.ResolveCheckTimings();
+      }
+      catch (InvalidOperationException ex)
+      {
+        // The flows don't build (an unknown environment, a binding that
+        // can't resolve, a structural error): report it, not a stack trace.
+        await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(false);
+        return 1;
+      }
       await Console
         .Out.WriteLineAsync($"Check timings in environment '{environment}':")
         .ConfigureAwait(false);
       await Console
-        .Out.WriteAsync(Flowthru.Data.Quality.CheckMatrix.Render(flowthru.ResolveCheckTimings()))
+        .Out.WriteAsync(Flowthru.Data.Quality.CheckMatrix.Render(timings))
         .ConfigureAwait(false);
       return 0;
     }
 
     if (parsed.RunChecks)
     {
-      return await RunChecksAsync(
-          flowthru,
-          parsed,
-          parsed.Environment ?? FlowthruEnvironment.Resolve(args),
-          cancellationToken
-        )
+      return await RunChecksAsync(flowthru, parsed, environment, cancellationToken)
         .ConfigureAwait(false);
     }
 
@@ -152,9 +191,19 @@ public static class FlowthruCli
     CancellationToken cancellationToken
   )
   {
-    var report = await flowthru
-      .CheckAsync(parsed.CheckItems, parsed.ForceChecks, cancellationToken)
-      .ConfigureAwait(false);
+    Flowthru.Data.Quality.OnDemandReport report;
+    try
+    {
+      report = await flowthru
+        .CheckAsync(parsed.CheckItems, parsed.ForceChecks, cancellationToken)
+        .ConfigureAwait(false);
+    }
+    catch (InvalidOperationException ex)
+    {
+      // The flows don't build (e.g. an unknown environment): report it.
+      await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(false);
+      return 1;
+    }
     if (report.UnknownItems.Count > 0)
     {
       await Console
@@ -182,7 +231,8 @@ public static class FlowthruCli
         any = true;
         var line = result.Outcome switch
         {
-          Flowthru.Data.Quality.CheckOutcome.Passed => $"✓ {item.ItemLabel}: {result.Label}",
+          Flowthru.Data.Quality.CheckOutcome.Passed => $"✓ {item.ItemLabel}: {result.Label}"
+            + (result.Reused ? " (cached)" : ""),
           Flowthru.Data.Quality.CheckOutcome.Skipped =>
             $"– {item.ItemLabel}: {result.Label} ({result.Detail})",
           _ when result.Severity == Flowthru.Data.Quality.CheckSeverity.Error =>
@@ -214,6 +264,12 @@ public static class FlowthruCli
         .Error.WriteLineAsync(
           $"✗ {failure.ItemLabel}: couldn't load the stored data ({failure.Detail})"
         )
+        .ConfigureAwait(false);
+    }
+    foreach (var label in report.LiftedInvalidMarks)
+    {
+      await Console
+        .Out.WriteLineAsync($"↺ {label}: invalid mark lifted (its checks pass on what's stored)")
         .ConfigureAwait(false);
     }
     if (!any)

@@ -15,13 +15,17 @@ public partial class Catalog
   public IItem<IEnumerable<BenchmarkMeasurement>> Measurements =>
     Declare(
       Item.Of<IEnumerable<BenchmarkMeasurement>>("Measurements")
-        .Bind(b => b.Csv().AtPath($"{_basePath}/_01_Raw/Datasets/benchmark_measurements.csv"))
+        .CheckExists()
+        .CheckConformsToSchema()
+        .Bind(b => b.Csv().AtPath(MeasurementsPath))
     );
 
   /// <summary>Markdown template for the benchmark report — <c>{{token}}</c> placeholders filled by the renderer Step.</summary>
   public IItem<string> BenchmarkReportTemplate =>
     Declare(
       Item.Of<string>("BenchmarkReportTemplate")
-        .Bind(b => b.Text().AtPath($"{_basePath}/_01_Raw/Templates/benchmark_report.md"))
+        .CheckExists()
+        .CheckConformsToSchema()
+        .Bind(b => b.Text().AtPath("_01_Raw/Templates/benchmark_report.md"))
     );
 }

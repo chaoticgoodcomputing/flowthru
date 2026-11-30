@@ -74,9 +74,13 @@ public class CompaniesTests : FUnitCatalogContext
 - The fixture attribute replaces the item's binding for that test, so a Parquet or database item
   is tested from a JSON or CSV file. Paths resolve against the source file. Stacked fixture
   attributes run the test once per file.
+- Each format ships its fixture attribute: `[JsonFixture]` with Core, then `[CsvFixture]`,
+  `[ExcelFixture("…", Sheet = "…")]` and `[ParquetFixture]` for row items, and `[XmlFixture]` for
+  a single-value item, each in its format's extension package.
 - `[Fails]` is the exact set of failures (none means nothing fails), `[Passes]` requires the check
   ran and passed, and `[Skips]` requires it was skipped. Built-in checks are named through
-  `BuiltinChecks` constants. A label that matches no check fails with "did you mean …?".
+  `BuiltinChecks` constants, and only the ones the item declares (`.CheckExists()`,
+  `.CheckConformsToSchema()`, …) are evaluated. A label that matches no check fails with "did you mean …?".
 - Analyzers catch mistakes at build time, each with a code fix: an unknown label (FU200; the fix
   also updates every test naming a reworded check), a check no test fails (FU201, warning), a
   fixture format that can't hold the item, such as `[CsvFixture]` on a nested schema (FU202), and

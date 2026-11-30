@@ -58,7 +58,7 @@ public static class EngineOptimizeFlow
     public async Task TransformSqlAgreesWithDeclaredSchemas()
     {
       var flow = Create(
-        new SizedBenchmarkCatalog("Data", 10_000), new InProcessDuckDbEngine());
+        SizedBenchmarkCatalog.Under("Data", 10_000), new InProcessDuckDbEngine());
 
       var result = await flow.ValidateDuckDbTransforms();
 

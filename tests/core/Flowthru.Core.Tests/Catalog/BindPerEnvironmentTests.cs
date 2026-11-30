@@ -3,6 +3,7 @@ using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
+using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using static Flowthru.Core.Tests.Catalog.Stage;
@@ -18,6 +19,22 @@ public abstract record Stage : IClosedEnvironment
 
   public sealed record Staging : Stage;
 }
+
+/// <summary>
+/// An environment type whose constructor is protected, so a type outside it
+/// can derive from it too; only its nested records are cases.
+/// </summary>
+public abstract record Tier : IClosedEnvironment
+{
+  protected Tier() { }
+
+  public sealed record Gold : Tier;
+
+  public sealed record Silver : Tier;
+}
+
+/// <summary>Derives from <see cref="Tier"/> but isn't nested in it: not a case.</summary>
+public sealed record OutsideTier : Tier;
 
 /// <summary>A service a Staging binding reads its value from.</summary>
 public sealed record SeedService(int Value);
@@ -128,6 +145,90 @@ public class BindPerEnvironmentTests
       error!.Message,
       Does.Contain("'Prod'").And.Contain("Development").And.Contain("Staging")
     );
+  }
+
+  [TestCase(ValidationDepth.None)]
+  [TestCase(ValidationDepth.Hermetic)]
+  [TestCase(ValidationDepth.Shallow)]
+  public async Task UnknownEnvironmentName_FailsPreFlight_ListingTheCases_AndRunsNoStep(
+    ValidationDepth depth
+  )
+  {
+    var flowBuilt = false;
+    var ran = false;
+    var services = new ServiceCollection();
+    services.AddFlowthru(b =>
+    {
+      b.RegisterCatalog<StageCatalog>().SelectEnvironment("Prod");
+      b.RegisterFlow<StageCatalog>(
+        "main",
+        catalog =>
+        {
+          flowBuilt = true;
+          return FlowBuilder.CreateFlow(
+            "main",
+            p =>
+              p.AddStep<int, int>(
+                "double",
+                x =>
+                {
+                  ran = true;
+                  return x * 2;
+                },
+                catalog.Seed,
+                catalog.Result
+              )
+          );
+        }
+      );
+    });
+    await using var sp = services.BuildServiceProvider();
+
+    var result = await sp.GetRequiredService<IFlowthruService>()
+      .RunAsync("main", new ExecutionOptions { ValidationDepth = depth });
+
+    Assert.That(result.IsSuccess, Is.False);
+    var failed = result.StepResults.OfType<StepResult.Failed>().Single();
+    var error = (PreFlightError.UnknownEnvironment)
+      ((RuntimeError.PreFlightFailed)failed.Error).Cause;
+    Assert.That(error.Name, Is.EqualTo("Prod"));
+    Assert.That(error.ValidNames, Is.EqualTo(new[] { "Development", "Staging" }));
+    Assert.That(
+      error.Message,
+      Does.Contain("'Prod'").And.Contain("Development").And.Contain("Staging")
+    );
+    Assert.That(flowBuilt, Is.False, "the environment is validated before flows are built");
+    Assert.That(ran, Is.False);
+  }
+
+  [Test]
+  public void UnknownEnvironmentName_FailsResolveCheckTimings_NamingTheCases()
+  {
+    var services = new ServiceCollection();
+    services.AddFlowthru(b =>
+    {
+      b.RegisterCatalog<StageCatalog>().SelectEnvironment("Prod");
+      b.RegisterFlow<StageCatalog>(
+        "main",
+        catalog =>
+          FlowBuilder.CreateFlow(
+            "main",
+            p => p.AddStep<int, int>("double", x => x * 2, catalog.Seed, catalog.Result)
+          )
+      );
+    });
+    using var sp = services.BuildServiceProvider();
+
+    var error = Assert.Throws<InvalidOperationException>(
+      () => sp.GetRequiredService<IFlowthruService>().ResolveCheckTimings()
+    );
+    Assert.That(error!.Message, Does.Contain("'Prod'").And.Contain("Development"));
+  }
+
+  [Test]
+  public void EnvironmentCases_AreTheNestedCases_NotEverySubtypeInTheAssembly()
+  {
+    Assert.That(CatalogAbstract<Tier>.EnvironmentNames, Is.EqualTo(new[] { "Gold", "Silver" }));
   }
 
   [Test]

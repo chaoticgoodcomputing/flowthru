@@ -15,6 +15,8 @@ public partial class Catalog
   public IItem<IEnumerable<CompanySchema>> SeedCompanies =>
     Declare(
       Item.Of<IEnumerable<CompanySchema>>("SeedCompanies")
+        .CheckExists()
+        .CheckConformsToSchema()
         .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv"))
     );
 
@@ -24,6 +26,8 @@ public partial class Catalog
   public IItem<IEnumerable<ReviewSchema>> SeedReviews =>
     Declare(
       Item.Of<IEnumerable<ReviewSchema>>("SeedReviews")
+        .CheckExists()
+        .CheckConformsToSchema()
         .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/reviews.csv"))
     );
 
@@ -33,6 +37,8 @@ public partial class Catalog
   public IItem<IEnumerable<ShuttleSchema>> SeedShuttles =>
     Declare(
       Item.Of<IEnumerable<ShuttleSchema>>("SeedShuttles")
+        .CheckExists()
+        .CheckConformsToSchema()
         .Bind(b => b.Excel().AtPath("_01_Raw/Datasets/shuttles.xlsx").WithSheet("Sheet1"))
     );
 
@@ -62,6 +68,8 @@ public partial class Catalog
   public IItem<GqlQuery<IGetCompaniesResult, IGetCompanies_Companies>> Companies =>
     Declare(
       Item.Of<GqlQuery<IGetCompaniesResult, IGetCompanies_Companies>>("GQLCompanies")
+        .CheckExists()
+        .CheckConformsToSchema()
         .Bind(b =>
           b.Using<ISpaceflightsClient>()
             .GqlDeferred((client, ct) => client.GetCompanies.ExecuteAsync(ct), r => r.Companies)
@@ -77,6 +85,8 @@ public partial class Catalog
   public IItem<GqlQuery<IGetShuttlesResult, IGetShuttles_Shuttles>> Shuttles =>
     Declare(
       Item.Of<GqlQuery<IGetShuttlesResult, IGetShuttles_Shuttles>>("GQLShuttles")
+        .CheckExists()
+        .CheckConformsToSchema()
         .Bind(b =>
           b.Using<ISpaceflightsClient>()
             .GqlDeferred((client, ct) => client.GetShuttles.ExecuteAsync(ct), r => r.Shuttles)
@@ -91,6 +101,8 @@ public partial class Catalog
   public IItem<GqlQuery<IGetReviewsResult, IGetReviews_Reviews>> Reviews =>
     Declare(
       Item.Of<GqlQuery<IGetReviewsResult, IGetReviews_Reviews>>("GQLReviews")
+        .CheckExists()
+        .CheckConformsToSchema()
         .Bind(b =>
           b.Using<ISpaceflightsClient>()
             .GqlDeferred((client, ct) => client.GetReviews.ExecuteAsync(ct), r => r.Reviews)

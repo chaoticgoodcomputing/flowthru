@@ -162,7 +162,8 @@ public class GqlBindingTests
       Declare(
         Item.Of<GqlQuery<NameFilter, TestPagedResult, TestUser>>("FilteredUsers")
           .Bind(b =>
-            b.Using<UsersClient>().GqlDeferred((c, filter, ct) => c.GetUsersNamed(filter, ct), r => r.Nodes)
+            b.Using<UsersClient>()
+              .GqlDeferred((c, filter, ct) => c.GetUsersNamed(filter, ct), r => r.Nodes)
           )
       );
 
@@ -335,6 +336,39 @@ public class GqlBindingTests
     Assert.That(binding.Values["MaxConcurrency"], Is.EqualTo("4"));
     Assert.That(dependency.Endpoint, Is.EqualTo(typeof(UsersClient).FullName));
     Assert.That(dependency.MaxConcurrency, Is.EqualTo(4));
+  }
+
+  [Test]
+  public void WithConcurrency_TheDescriptionDeclaresTheEndpoint()
+  {
+    var configuration = new ConfigurationBuilder()
+      .AddInMemoryCollection(
+        new Dictionary<string, string?> { ["Flowthru:Catalog:Users:MaxConcurrency"] = "2" }
+      )
+      .Build();
+    var binding = Item.Of<IEnumerable<TestUser>>("Users")
+      .Bind(b =>
+        b.Using<UsersClient>()
+          .Gql((c, ct) => c.GetUsers(ct), r => r.Nodes)
+          .WithConcurrency(8, endpoint: "users-api")
+      )
+      .Binding!;
+    var resolved = new BindingContext(configuration: configuration).Resolve("Users", binding);
+
+    Assert.That(
+      binding.ServiceDependencies,
+      Is.EqualTo(
+        new[]
+        {
+          ServiceDependency.Of<UsersClient>(),
+          new ServiceDependency.External(new GqlEndpointDependency("users-api", 8)),
+        }
+      )
+    );
+    Assert.That(
+      resolved.ServiceDependencies,
+      Does.Contain(new ServiceDependency.External(new GqlEndpointDependency("users-api", 2)))
+    );
   }
 
   [Test]

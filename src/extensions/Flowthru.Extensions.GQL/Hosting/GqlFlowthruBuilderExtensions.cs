@@ -18,9 +18,9 @@ public static class GqlFlowthruBuilderExtensions
   /// <summary>
   /// Enable GraphQL scheduler conflict gating. Registers the contributor
   /// that resolves an endpoint throttle declared via
-  /// <c>IItem&lt;T&gt;.WithGqlConcurrency(...)</c> into an enforced
+  /// a GQL binding's <c>.WithConcurrency(...)</c> into an enforced
   /// capacity. Call it once when a catalog throttles a rate-limited GQL
-  /// endpoint; without it, <c>WithGqlConcurrency</c> declarations resolve
+  /// endpoint; without it, <c>WithConcurrency</c> declarations resolve
   /// to unbounded and the cap is a no-op (default GQL behaviour).
   /// </summary>
   /// <remarks>
@@ -31,10 +31,12 @@ public static class GqlFlowthruBuilderExtensions
   /// <param name="builder">The Flowthru builder.</param>
   public static IFlowthruBuilder UseGql(this IFlowthruBuilder builder)
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
 
     builder.Services.TryAddEnumerable(
-      ServiceDescriptor.Singleton<IServiceProfileContributor, GqlEndpointProfileContributor>());
+      ServiceDescriptor.Singleton<IServiceProfileContributor, GqlEndpointProfileContributor>()
+    );
 
     return builder;
   }

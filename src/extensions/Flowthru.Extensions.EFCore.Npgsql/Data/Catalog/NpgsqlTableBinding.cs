@@ -39,14 +39,13 @@ public sealed record NpgsqlTableBinding<TRow, TContext>
   /// <inheritdoc/>
   /// <remarks>
   /// <see cref="NpgsqlBulkImportMode.Append"/> keeps the rows already in the
-  /// table, so <c>Auto</c> checks also run after write.
+  /// table, so <c>Auto</c> checks also run after write. A custom save that
+  /// appends or merges (declared to <c>WithSave</c>) does the same.
   /// </remarks>
   public override BindingTraits Traits =>
-    new()
-    {
-      WriteMode =
-        ImportMode == NpgsqlBulkImportMode.Append ? WriteMode.Append : WriteMode.Overwrite,
-    };
+    base.Traits.WriteMode == WriteMode.Overwrite && ImportMode == NpgsqlBulkImportMode.Append
+      ? new BindingTraits { WriteMode = WriteMode.Append }
+      : base.Traits;
 
   /// <summary>
   /// What a bulk transfer does to rows already in the table. Defaults to

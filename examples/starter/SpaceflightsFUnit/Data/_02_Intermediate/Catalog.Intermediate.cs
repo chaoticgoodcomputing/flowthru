@@ -16,10 +16,17 @@ public partial class Catalog
   /// <remarks>
   /// These checks are <em>promises</em>: PreprocessCompanies writes this item.
   /// Pre-flight can't check them against data the run hasn't produced yet, so
-  /// before the run only the built-in target-reachable check applies.
+  /// before the run only the declared write-target built-in applies.
   /// </remarks>
   public IItem<IEnumerable<PreprocessedCompanySchema>> PreprocessedCompanies =>
     Declare(Item.Of<IEnumerable<PreprocessedCompanySchema>>("PreprocessedCompanies")
+      // Built-ins this item opts into. The write-target probe runs at
+      // pre-flight, so an unwritable output directory fails before any step
+      // runs. Every stored row reading back is a property of data the run
+      // writes, so on this item it runs on demand (`flowthru check`).
+      .CheckWriteTarget()
+      .CheckEveryRowDeserializes()
+
       // Auto. For an item a flow writes, that means BeforeWrite: the step's
       // returned value is checked before it's saved, so a broken promise never
       // lands. Add AfterWrite only when the binding says it loses information
@@ -99,8 +106,8 @@ public partial class Catalog
         report[label: "ids should be unique"].Offenders.Select(c => c.Id).Distinct(),
         Is.EqualTo(new[] { "3888" }));
 
-    // A required property missing from a JSON row is a built-in deserialization
-    // failure, so the declared checks are skipped.
+    // A required property missing from a JSON row fails the declared
+    // deserialization built-in, so the other checks are skipped.
     [JsonFixture("Fixtures/preprocessed_companies_missing_rating.json")]
     [Fails(label: BuiltinChecks.EveryRowShouldDeserialize)]
     public void MissingRequiredField_FailsDeserialization() { }

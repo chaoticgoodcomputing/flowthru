@@ -8,23 +8,24 @@ namespace Flowthru.Data.Storage.EFCore;
 
 /// <summary>
 /// Extension methods on <see cref="IDbContextFactory{TContext}"/> that
-/// build catalog-attachable <see cref="FlowResource{TScope}"/> values
-/// for EF Core lifecycle scenarios — provisioning an ephemeral
-/// database or schema for the duration of a flow run.
+/// build <see cref="FlowResource{TScope}"/> values for EF Core lifecycle
+/// scenarios — provisioning an ephemeral database or schema for the
+/// duration of a flow run.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Catalogs override <c>Resource</c> to declare a lifecycle:
+/// A host declares the lifecycle in <c>Program.cs</c>, with the context
+/// factory resolved from DI
+/// (<see cref="Flowthru.Hosting.EFCoreEphemeralResourceExtensions"/>):
 /// </para>
 /// <code>
-/// public override IFlowResource Resource =&gt;
-///   _factory.EphemeralDatabase("staging.db");
+/// services.AddFlowthru(b =&gt; b.UseEphemeralDatabase&lt;StagingDbContext&gt;("staging.db"));
 /// </code>
 /// <para>
-/// Provider-agnostic: acquisition runs <c>EnsureDeletedAsync</c>
-/// followed by <c>EnsureCreatedAsync</c> (database mode) or
-/// <c>DROP / CREATE SCHEMA</c> followed by the model's CREATE script
-/// (schema mode). The release signature receives the body's primary
+/// Database mode is provider-agnostic: acquisition runs
+/// <c>EnsureDeletedAsync</c> followed by <c>EnsureCreatedAsync</c>. Schema
+/// mode is PostgreSQL only: <c>DROP / CREATE SCHEMA</c> followed by the
+/// model's CREATE script. The release signature receives the body's primary
 /// <see cref="RuntimeError"/> so <c>PreserveOnFailure</c> can keep
 /// state for inspection on a failed run.
 /// </para>
@@ -64,38 +65,44 @@ public static class EFCoreLifecycleExtensions
     configure?.Invoke(options);
 
     return FlowResource.Make<DbScope>(
-      acquire: FlowIO.LiftAsync<DbScope>(async ct =>
-      {
-        await using var ctx = await contextFactory
-          .CreateDbContextAsync(ct).ConfigureAwait(false);
-
-        // Idempotent fresh start. Safe even if a previous run preserved
-        // a debugging copy — EF Core's provider handles connection
-        // pooling, file deletion, or DROP DATABASE depending on the
-        // backend.
-        await ctx.Database.EnsureDeletedAsync(ct).ConfigureAwait(false);
-        await ctx.Database.EnsureCreatedAsync(ct).ConfigureAwait(false);
-
-        return DbScope.Inferred(contextFactory);
-      }, source: $"EphemeralDatabase[{typeof(TContext).Name}].acquire"),
-      release: (_, bodyError) =>
-        FlowIO.LiftAsync<FlowUnit>(async _ =>
+      acquire: FlowIO.LiftAsync<DbScope>(
+        async ct =>
         {
-          // PreserveOnFailure: if the body produced an error and the
-          // user opted in, keep the database for inspection.
-          // Successful runs always drop.
-          if (bodyError is not null && options.PreserveOnFailure)
-          {
-            return FlowUnit.Default;
-          }
+          await using var ctx = await contextFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
 
-          // CancellationToken.None on cleanup: the bracket guarantee
-          // says release runs even if the body cancelled.
-          await using var ctx = await contextFactory
-            .CreateDbContextAsync(CancellationToken.None).ConfigureAwait(false);
-          await ctx.Database.EnsureDeletedAsync(CancellationToken.None).ConfigureAwait(false);
-          return FlowUnit.Default;
-        }, source: $"EphemeralDatabase[{typeof(TContext).Name}].release")
+          // Idempotent fresh start. Safe even if a previous run preserved
+          // a debugging copy — EF Core's provider handles connection
+          // pooling, file deletion, or DROP DATABASE depending on the
+          // backend.
+          await ctx.Database.EnsureDeletedAsync(ct).ConfigureAwait(false);
+          await ctx.Database.EnsureCreatedAsync(ct).ConfigureAwait(false);
+
+          return DbScope.Inferred(contextFactory);
+        },
+        source: $"EphemeralDatabase[{typeof(TContext).Name}].acquire"
+      ),
+      release: (_, bodyError) =>
+        FlowIO.LiftAsync<FlowUnit>(
+          async _ =>
+          {
+            // PreserveOnFailure: if the body produced an error and the
+            // user opted in, keep the database for inspection.
+            // Successful runs always drop.
+            if (bodyError is not null && options.PreserveOnFailure)
+            {
+              return FlowUnit.Default;
+            }
+
+            // CancellationToken.None on cleanup: the bracket guarantee
+            // says release runs even if the body cancelled.
+            await using var ctx = await contextFactory
+              .CreateDbContextAsync(CancellationToken.None)
+              .ConfigureAwait(false);
+            await ctx.Database.EnsureDeletedAsync(CancellationToken.None).ConfigureAwait(false);
+            return FlowUnit.Default;
+          },
+          source: $"EphemeralDatabase[{typeof(TContext).Name}].release"
+        )
     );
   }
 
@@ -123,10 +130,14 @@ public static class EFCoreLifecycleExtensions
   /// failed run is wiped before a new run begins.
   /// </para>
   /// <para>
-  /// <strong>Provider support</strong>: requires a relational provider
-  /// that honours <c>CREATE SCHEMA</c> — PostgreSQL, SQL Server,
-  /// Oracle. SQLite does not support schemas; use
-  /// <see cref="EphemeralDatabase"/> for SQLite-backed catalogs.
+  /// <strong>Provider support</strong>: PostgreSQL only (the Npgsql
+  /// provider). The reset is PostgreSQL DDL (<c>DROP SCHEMA … CASCADE</c>),
+  /// so acquire fails on any other provider before running a statement.
+  /// SQLite has no schemas; use <see cref="EphemeralDatabase"/> there.
+  /// </para>
+  /// <para>
+  /// The schema name is quoted as one identifier (embedded double quotes
+  /// are doubled), so it can't end the identifier and run further SQL.
   /// </para>
   /// </remarks>
   public static FlowResource<DbScope> EphemeralSchema<TContext>(
@@ -144,61 +155,93 @@ public static class EFCoreLifecycleExtensions
 
     var options = new EphemeralSchemaOptions();
     configure?.Invoke(options);
+    var quotedSchema = QuotePostgresIdentifier(schemaName);
 
     return FlowResource.Make<DbScope>(
-      acquire: FlowIO.LiftAsync<DbScope>(async ct =>
-      {
-        await using var ctx = await contextFactory
-          .CreateDbContextAsync(ct).ConfigureAwait(false);
-        var conn = ctx.Database.GetDbConnection();
-        await conn.OpenAsync(ct).ConfigureAwait(false);
-
-        // 1) Reset the schema. CASCADE drops any tables left from a
-        //    prior PreserveOnFailure run before the model's DDL fires.
-        await using (var resetCmd = conn.CreateCommand())
+      acquire: FlowIO.LiftAsync<DbScope>(
+        async ct =>
         {
-          resetCmd.CommandText =
-            $"DROP SCHEMA IF EXISTS \"{schemaName}\" CASCADE; "
-            + $"CREATE SCHEMA \"{schemaName}\";";
-          await resetCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-        }
+          await using var ctx = await contextFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+          RequirePostgres(ctx, schemaName);
+          var conn = ctx.Database.GetDbConnection();
+          await conn.OpenAsync(ct).ConfigureAwait(false);
 
-        // 2) Materialise the model's tables inside the new schema.
-        //    GenerateCreateScript bypasses EnsureCreatedAsync's
-        //    short-circuit when *any* table exists in the database
-        //    (the normal state when production schemas already exist).
-        var creator = (RelationalDatabaseCreator)ctx.GetService<IDatabaseCreator>();
-        var ddl = creator.GenerateCreateScript();
-        if (options.DdlFilter is not null)
-        {
-          ddl = options.DdlFilter(ddl);
-        }
-
-        await using (var ddlCmd = conn.CreateCommand())
-        {
-          ddlCmd.CommandText = ddl;
-          await ddlCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-        }
-
-        return DbScope.Inferred(contextFactory);
-      }, source: $"EphemeralSchema[{typeof(TContext).Name},{schemaName}].acquire"),
-      release: (_, bodyError) =>
-        FlowIO.LiftAsync<FlowUnit>(async _ =>
-        {
-          if (bodyError is not null && options.PreserveOnFailure)
+          // 1) Reset the schema. CASCADE drops any tables left from a
+          //    prior PreserveOnFailure run before the model's DDL fires.
+          await using (var resetCmd = conn.CreateCommand())
           {
-            return FlowUnit.Default;
+            resetCmd.CommandText =
+              $"DROP SCHEMA IF EXISTS {quotedSchema} CASCADE; CREATE SCHEMA {quotedSchema};";
+            await resetCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
           }
 
-          await using var ctx = await contextFactory
-            .CreateDbContextAsync(CancellationToken.None).ConfigureAwait(false);
-          var conn = ctx.Database.GetDbConnection();
-          await conn.OpenAsync(CancellationToken.None).ConfigureAwait(false);
-          await using var cmd = conn.CreateCommand();
-          cmd.CommandText = $"DROP SCHEMA IF EXISTS \"{schemaName}\" CASCADE;";
-          await cmd.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
-          return FlowUnit.Default;
-        }, source: $"EphemeralSchema[{typeof(TContext).Name},{schemaName}].release")
+          // 2) Materialise the model's tables inside the new schema.
+          //    GenerateCreateScript bypasses EnsureCreatedAsync's
+          //    short-circuit when *any* table exists in the database
+          //    (the normal state when production schemas already exist).
+          var creator = (RelationalDatabaseCreator)ctx.GetService<IDatabaseCreator>();
+          var ddl = creator.GenerateCreateScript();
+          if (options.DdlFilter is not null)
+          {
+            ddl = options.DdlFilter(ddl);
+          }
+
+          await using (var ddlCmd = conn.CreateCommand())
+          {
+            ddlCmd.CommandText = ddl;
+            await ddlCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+          }
+
+          return DbScope.Inferred(contextFactory);
+        },
+        source: $"EphemeralSchema[{typeof(TContext).Name},{schemaName}].acquire"
+      ),
+      release: (_, bodyError) =>
+        FlowIO.LiftAsync<FlowUnit>(
+          async _ =>
+          {
+            if (bodyError is not null && options.PreserveOnFailure)
+            {
+              return FlowUnit.Default;
+            }
+
+            await using var ctx = await contextFactory
+              .CreateDbContextAsync(CancellationToken.None)
+              .ConfigureAwait(false);
+            RequirePostgres(ctx, schemaName);
+            var conn = ctx.Database.GetDbConnection();
+            await conn.OpenAsync(CancellationToken.None).ConfigureAwait(false);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"DROP SCHEMA IF EXISTS {quotedSchema} CASCADE;";
+            await cmd.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+            return FlowUnit.Default;
+          },
+          source: $"EphemeralSchema[{typeof(TContext).Name},{schemaName}].release"
+        )
+    );
+  }
+
+  private const string NpgsqlProviderName = "Npgsql.EntityFrameworkCore.PostgreSQL";
+
+  /// <summary>
+  /// Quote <paramref name="identifier"/> as one PostgreSQL identifier:
+  /// wrap it in double quotes and double any embedded double quote.
+  /// </summary>
+  internal static string QuotePostgresIdentifier(string identifier) =>
+    "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+
+  private static void RequirePostgres(DbContext context, string schemaName)
+  {
+    var provider = context.Database.ProviderName;
+    if (string.Equals(provider, NpgsqlProviderName, StringComparison.Ordinal))
+    {
+      return;
+    }
+
+    throw new NotSupportedException(
+      $"EphemeralSchema(\"{schemaName}\") runs PostgreSQL DDL (DROP SCHEMA … CASCADE), "
+        + $"but {context.GetType().Name} uses the provider '{provider ?? "(none)"}'. "
+        + "Use EphemeralDatabase for other providers."
     );
   }
 }

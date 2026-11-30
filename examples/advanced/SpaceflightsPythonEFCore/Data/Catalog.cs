@@ -24,6 +24,7 @@ public partial class Catalog : CatalogAbstract
   public IItem<SplitDataOptions> SplitDataOptions =>
     Declare(
       Item.Of<SplitDataOptions>("SplitDataOptions")
+        .CheckExists()
         .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataScience:SplitDataOptions"))
     );
 }

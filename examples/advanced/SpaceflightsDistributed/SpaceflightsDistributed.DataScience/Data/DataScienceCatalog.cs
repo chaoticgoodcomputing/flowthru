@@ -15,6 +15,7 @@ public partial class DataScienceCatalog : CatalogAbstract
   public IItem<SplitDataStep.ModelOptions> ModelOptions =>
     Declare(
       Item.Of<SplitDataStep.ModelOptions>("ModelOptions")
+        .CheckExists()
         .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataScience:ModelOptions"))
     );
 }
