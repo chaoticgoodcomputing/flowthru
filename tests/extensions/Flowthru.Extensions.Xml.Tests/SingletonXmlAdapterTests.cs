@@ -181,6 +181,31 @@ public class SingletonXmlAdapterTests
     );
   }
 
+  [Test]
+  public async Task Load_ARequiredChoice_IsSatisfiedByAnyOfItsElements()
+  {
+    File.WriteAllText(_filePath, """<Owner><Dog><Name>Rex</Name></Dog></Owner>""");
+
+    var result = await new SingletonXmlAdapter<XmlChoiceItem>(_filePath).Load().Run();
+
+    var loaded = ((EffResult<XmlChoiceItem>.Success)result).Value;
+    Assert.That(loaded.Pet, Is.InstanceOf<XmlDog>());
+  }
+
+  [Test]
+  public async Task Load_ARequiredChoiceWithNoneOfItsElements_Fails()
+  {
+    File.WriteAllText(_filePath, """<Owner />""");
+
+    var result = await new SingletonXmlAdapter<XmlChoiceItem>(_filePath).Load().Run();
+
+    Assert.That(result, Is.InstanceOf<EffResult<XmlChoiceItem>.Failure>());
+    Assert.That(
+      ((EffResult<XmlChoiceItem>.Failure)result).Error.Message,
+      Does.Contain("Cat").And.Contain("Dog")
+    );
+  }
+
   // ── Helpers ───────────────────────────────────────────────────────────────
 
   private void WriteXml(XmlTestItem item)
