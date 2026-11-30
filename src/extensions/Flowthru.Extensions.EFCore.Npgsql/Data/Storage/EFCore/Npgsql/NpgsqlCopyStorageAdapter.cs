@@ -56,7 +56,8 @@ public sealed class NpgsqlCopyStorageAdapter<T>
     ISupportsBulkExport,
     ISupportsBulkImport,
     ISupportsStreamingView<T>,
-    ISupportsStreamingSink<T>
+    ISupportsStreamingSink<T>,
+    ISupportsStagedWrite<IEnumerable<T>>
   where T : class
 {
   /// <summary>The provider identity this adapter pairs on: <c>"postgresql"</c>.</summary>
@@ -134,6 +135,18 @@ public sealed class NpgsqlCopyStorageAdapter<T>
 
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Save(IEnumerable<T> data) => _inner.Save(data);
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// A step's write stages through the base EF Core adapter, as a
+  /// transaction. Bulk transfers (<c>COPY</c> and the streaming sink) don't
+  /// go through a step's save: they already load in one transaction and roll
+  /// it back when a streamed check fails.
+  /// </remarks>
+  public bool CanStage => _inner.CanStage;
+
+  /// <inheritdoc/>
+  public FlowIO<IStagedWrite<IEnumerable<T>>> Stage(IEnumerable<T> data) => _inner.Stage(data);
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() => _inner.Exists();
