@@ -12,6 +12,9 @@ Data/**
 !Data/*/Schemas/
 !Data/_01_Raw/Datasets/
 
+# Allow raw input dataset files
+!Data/_01_Raw/Datasets/*
+
 # Allow all schema and catalog .cs files
 !Data/**/*.cs
 
