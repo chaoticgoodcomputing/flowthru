@@ -100,7 +100,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT1002 | Conflicting manual schema interface | no page yet |
 | FT1003 | FlowthruColumn property has an invalid backing type | no page yet |
 | FT1004 | FlowthruColumn properties have inconsistent backing types | no page yet |
-| FT1005 | Item schema property has a set accessor | [FT1005](./FT1005.md) |
+| FT1005 | Item schema property is mutable | [FT1005](./FT1005.md) |
 | FT1101 | Step factory class missing [FlowthruStep] | no page yet |
 | FT1102 | Read-only catalog item used as step output | no page yet |
 | FT1201 | Format declares CanStream but does not stream | no page yet |

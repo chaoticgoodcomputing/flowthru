@@ -160,7 +160,7 @@ public class ArrowMarshallerScalarTests
     public required int Id { get; init; }
     // The whole list is nullable — this exercises BuildListArray's
     // "listValue is null" branch on encode and ListArray.IsNull on decode.
-    public required List<int>? Items { get; init; }
+    public required IReadOnlyList<int>? Items { get; init; }
   }
 
   // Decimal probe schemas — default precision/scale, explicit attribute, nullable.

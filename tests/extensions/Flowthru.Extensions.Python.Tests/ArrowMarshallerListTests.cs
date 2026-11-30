@@ -13,6 +13,13 @@ namespace Flowthru.Extensions.Python.Tests;
 /// <c>TargetInvocationException</c>; now they round-trip through Arrow's
 /// <see cref="ListType"/> the same way the scalar columns do.
 /// </summary>
+/// <remarks>
+/// These schemas keep the mutable <c>List&lt;T&gt;</c> and <c>T[]</c> shapes
+/// on purpose (FT1005 suppressed): the marshaller still supports them.
+/// <see cref="ArrowMarshallerReadOnlyCollectionTests"/> covers the read-only
+/// shapes item schemas should use.
+/// </remarks>
+#pragma warning disable FT1005
 [TestFixture]
 [Category("Python")]
 public class ArrowMarshallerListTests

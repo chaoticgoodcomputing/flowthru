@@ -27,5 +27,5 @@ public partial record SplitDataOptions
   public int RandomState { get; init; } = 3;
 
   /// <summary>Feature columns extracted from the model input table.</summary>
-  public string[] Features { get; init; } = Array.Empty<string>();
+  public IReadOnlyList<string> Features { get; init; } = [];
 }

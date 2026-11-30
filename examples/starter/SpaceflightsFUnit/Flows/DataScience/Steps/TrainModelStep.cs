@@ -139,7 +139,7 @@ public static class TrainModelStep
       var model = Invoke(Create(NullLogger.Instance), input);
 
       // Assert
-      Assert.That(model.Coefficients.Length, Is.EqualTo(model.FeatureNames.Length));
+      Assert.That(model.Coefficients.Count, Is.EqualTo(model.FeatureNames.Count));
     }
   }
 #endif

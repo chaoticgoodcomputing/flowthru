@@ -66,4 +66,89 @@ public class Ft1005Tests
       Schema("public int Count { get; private init; }")
     );
   }
+
+  private static Task VerifyCollection(
+    string source,
+    string fixedSource,
+    string? equivalenceKey = null
+  ) =>
+    new CSharpCodeFixTest<MutableSchemaAnalyzer, Ft1005UseReadOnlyCollectionFix, NUnit4Verifier>
+    {
+      TestCode = source,
+      FixedCode = fixedSource,
+      CodeActionEquivalenceKey = equivalenceKey,
+    }.RunAsync();
+
+  [Test]
+  public async Task AList_BecomesIReadOnlyList_AndItsTargetTypedNewBecomesEmpty()
+  {
+    await VerifyCollection(
+      Schema("public {|FT1005:List<int>|} Values { get; init; } = new();"),
+      Schema("public IReadOnlyList<int> Values { get; init; } = [];")
+    );
+  }
+
+  [Test]
+  public async Task AnExplicitListInitializer_IsKept()
+  {
+    await VerifyCollection(
+      Schema("public {|FT1005:List<int>|} Values { get; init; } = new List<int> { 1 };"),
+      Schema("public IReadOnlyList<int> Values { get; init; } = new List<int> { 1 };")
+    );
+  }
+
+  [Test]
+  public async Task ADictionary_BecomesIReadOnlyDictionary_AndItsTargetTypedNewIsSpelledOut()
+  {
+    await VerifyCollection(
+      Schema("public {|FT1005:Dictionary<string, int>|} Counts { get; init; } = new();"),
+      Schema(
+        "public IReadOnlyDictionary<string, int> Counts { get; init; } = new Dictionary<string, int>();"
+      )
+    );
+  }
+
+  [Test]
+  public async Task AnArray_BecomesIReadOnlyList()
+  {
+    await VerifyCollection(
+      Schema("public {|FT1005:double[]|} Coefficients { get; init; } = new double[0];"),
+      Schema("public IReadOnlyList<double> Coefficients { get; init; } = new double[0];"),
+      "Ft1005UseReadOnlyCollectionFix:IReadOnlyList"
+    );
+  }
+
+  [Test]
+  public async Task AnArray_BecomesImmutableArray_AddingTheUsing()
+  {
+    await VerifyCollection(
+      Schema("public {|FT1005:double[]|} Coefficients { get; init; }"),
+      Schema("public ImmutableArray<double> Coefficients { get; init; }")
+        .Replace(
+          "using System.Collections.Generic;\n",
+          "using System.Collections.Generic;\n    using System.Collections.Immutable;\n"
+        ),
+      "Ft1005UseReadOnlyCollectionFix:ImmutableArray"
+    );
+  }
+
+  [Test]
+  public async Task ANestedList_BecomesIReadOnlyList()
+  {
+    await VerifyCollection(
+      Schema(
+        "public IReadOnlyList<{|FT1005:List<int>|}> Rows { get; init; } = new List<List<int>>();"
+      ),
+      Schema(
+        "public IReadOnlyList<IReadOnlyList<int>> Rows { get; init; } = new List<List<int>>();"
+      )
+    );
+  }
+
+  [Test]
+  public async Task ASet_HasNoFix()
+  {
+    var source = Schema("public {|FT1005:HashSet<int>|} Ids { get; init; } = new();");
+    await VerifyCollection(source, source);
+  }
 }

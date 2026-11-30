@@ -11,7 +11,7 @@ public partial record LinearRegressionModel
   /// <summary>
   /// Regression coefficients for each feature (excluding intercept).
   /// </summary>
-  public double[] Coefficients { get; init; } = Array.Empty<double>();
+  public IReadOnlyList<double> Coefficients { get; init; } = [];
 
   /// <summary>
   /// Intercept term (bias) of the regression model.
@@ -21,5 +21,5 @@ public partial record LinearRegressionModel
   /// <summary>
   /// Names of features corresponding to each coefficient.
   /// </summary>
-  public string[] FeatureNames { get; init; } = Array.Empty<string>();
+  public IReadOnlyList<string> FeatureNames { get; init; } = [];
 }

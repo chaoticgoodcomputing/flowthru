@@ -165,12 +165,12 @@ public static class BuildMethodNameSummaryStep
       new()
       {
         Package = package,
-        Namespaces = new()
+        Namespaces = new List<NamespaceCoverage>()
         {
           new()
           {
             Namespace = ns,
-            Classes = new() { new() { ClassName = className, Methods = methods.ToList() } },
+            Classes = [new() { ClassName = className, Methods = methods.ToList() }],
           },
         },
       };

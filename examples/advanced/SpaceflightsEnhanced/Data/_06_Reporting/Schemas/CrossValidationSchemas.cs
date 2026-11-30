@@ -14,7 +14,7 @@ public partial record CrossValidationResults
   /// Metrics for each fold
   /// </summary>
   [SerializedLabel("fold_metrics")]
-  public List<FoldMetric> FoldMetrics { get; init; } = new();
+  public IReadOnlyList<FoldMetric> FoldMetrics { get; init; } = [];
 
   /// <summary>
   /// Mean R² across all folds

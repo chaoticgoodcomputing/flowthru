@@ -112,17 +112,17 @@ public static class BuildMethodHitSummaryStep
       new()
       {
         Package = package,
-        Namespaces = new()
+        Namespaces = new List<NamespaceCoverage>()
         {
           new()
           {
             Namespace = ns,
-            Classes = new()
+            Classes = new List<ClassCoverage>()
             {
               new()
               {
                 ClassName = className,
-                Methods = new()
+                Methods = new List<MethodCoverage>()
                 {
                   new()
                   {

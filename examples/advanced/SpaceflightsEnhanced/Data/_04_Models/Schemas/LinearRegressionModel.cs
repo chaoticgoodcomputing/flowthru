@@ -17,22 +17,22 @@ public record LinearRegressionModel : INestedSchema, IStructuredSerializable
   /// <summary>
   /// Feature coefficients in order of features
   /// </summary>
-  public double[] Coefficients { get; init; } = Array.Empty<double>();
+  public IReadOnlyList<double> Coefficients { get; init; } = [];
 
   /// <summary>
   /// Feature names corresponding to coefficients
   /// </summary>
-  public string[] FeatureNames { get; init; } = Array.Empty<string>();
+  public IReadOnlyList<string> FeatureNames { get; init; } = [];
 
   /// <summary>
   /// Predict a single value given feature values
   /// </summary>
   public double Predict(double[] features)
   {
-    if (features.Length != Coefficients.Length)
+    if (features.Length != Coefficients.Count)
     {
       throw new ArgumentException(
-        $"Expected {Coefficients.Length} features, got {features.Length}"
+        $"Expected {Coefficients.Count} features, got {features.Length}"
       );
     }
 

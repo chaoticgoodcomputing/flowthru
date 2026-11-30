@@ -172,7 +172,7 @@ public static class TrainModelStep
 
       Assert.That(model.NumFeatures, Is.EqualTo(4));
       Assert.That(model.NumClasses, Is.EqualTo(3));
-      Assert.That(model.Weights.Length, Is.EqualTo((4 + 1) * 3));
+      Assert.That(model.Weights.Count, Is.EqualTo((4 + 1) * 3));
     }
 
     [FUnitStepTest(typeof(TrainModelStep))]
