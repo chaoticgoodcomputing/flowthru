@@ -101,4 +101,101 @@ public class JsonPreFlightFailureTests
       .Single(c => c.GetProperty("label").GetString() == "rating should not be negative");
     Assert.That(check.GetProperty("outcome").GetString(), Is.EqualTo("failed"));
   }
+
+  public abstract record Stage : IClosedEnvironment
+  {
+    private Stage() { }
+
+    public sealed record Development : Stage;
+  }
+
+  public sealed class StageCatalog : CatalogAbstract<Stage>
+  {
+    public IItem<int> Seed => Declare(Item.Of<int>("Seed").Bind(b => b.Memory()));
+
+    public IItem<int> Result => Declare(Item.Of<int>("Result").Bind(b => b.Memory()));
+  }
+
+  private JsonElement ReadRun(string metadata)
+  {
+    var runFile = SysIO.Path.Combine(metadata, "run.json");
+    Assert.That(SysIO.File.Exists(runFile), Is.True, "the run file is written");
+    using var document = JsonDocument.Parse(SysIO.File.ReadAllText(runFile));
+    return document.RootElement.GetProperty("result").Clone();
+  }
+
+  [Test]
+  public async Task AnUnknownEnvironment_WritesTheRunFile()
+  {
+    var metadata = SysIO.Path.Combine(_root, "metadata");
+    var services = new ServiceCollection();
+    services.AddFlowthru(b =>
+    {
+      b.RegisterCatalog<StageCatalog>().SelectEnvironment("Prod");
+      b.RegisterFlow<StageCatalog>(
+        "main",
+        c =>
+          FlowBuilder.CreateFlow(
+            "main",
+            p => p.AddStep<int, int>("double", x => x * 2, c.Seed, c.Result)
+          )
+      );
+      b.ConfigureMetadata(m =>
+        m.AddJsonMetadata(opt => opt.WithOutputDirectory(metadata).WithRunFilenameTemplate("run"))
+      );
+    });
+    await using var sp = services.BuildServiceProvider();
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync();
+
+    Assert.That(result.HasFailures, Is.True);
+    var run = ReadRun(metadata);
+    Assert.That(run.GetProperty("success").GetBoolean(), Is.False);
+    var failure = run.GetProperty("stepResults").EnumerateArray().Single();
+    Assert.That(
+      failure.GetProperty("stepLabel").GetString(),
+      Does.StartWith("preflight:environment:")
+    );
+    Assert.That(failure.GetProperty("failureMessage").GetString(), Does.Contain("Prod"));
+  }
+
+  [Test]
+  public async Task AnInvalidMergedFlow_WritesTheRunFile()
+  {
+    var metadata = SysIO.Path.Combine(_root, "metadata");
+    var services = new ServiceCollection();
+    services.AddFlowthru(b =>
+    {
+      b.RegisterCatalog(_ => new Catalog(
+        SysIO.Path.Combine(_root, "companies.json"),
+        SysIO.Path.Combine(_root, "copy.json")
+      ));
+      // Two flows produce Copy: a duplicate producer.
+      foreach (var label in new[] { "first", "second" })
+        b.RegisterFlow<Catalog>(
+          label,
+          c =>
+            FlowBuilder.CreateFlow(
+              label,
+              p => p.AddStep($"copy-{label}", (IEnumerable<Company> r) => r, c.Companies, c.Copy)
+            )
+        );
+      b.ConfigureMetadata(m =>
+        m.AddJsonMetadata(opt => opt.WithOutputDirectory(metadata).WithRunFilenameTemplate("run"))
+      );
+    });
+    using var sp = services.BuildServiceProvider();
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync();
+
+    Assert.That(result.HasFailures, Is.True);
+    var run = ReadRun(metadata);
+    Assert.That(run.GetProperty("success").GetBoolean(), Is.False);
+    Assert.That(
+      run.GetProperty("stepResults")
+        .EnumerateArray()
+        .Select(r => r.GetProperty("stepLabel").GetString()),
+      Has.Some.StartWith("preflight:dag:")
+    );
+  }
 }
