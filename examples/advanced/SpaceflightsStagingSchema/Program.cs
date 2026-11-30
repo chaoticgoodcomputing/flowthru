@@ -98,13 +98,16 @@ public class Program
       flowthru.UseConfiguration(configuration);
       // Relative AtPath(...) values in the catalogs resolve against this root.
       flowthru.UseDataRoot(dataPath);
+      // The ephemeral staging schema and its tables: created before each run
+      // from StagingDbContext's model, dropped after it. PreserveOnFailure
+      // keeps the schema for inspection when the run fails.
+      flowthru.UseEphemeralSchema<StagingDbContext>(
+        StagingDbContext.SchemaName,
+        o => o.PreserveOnFailure = true
+      );
       flowthru.RegisterCatalog(_ => new RawCatalog());
-      flowthru.RegisterCatalog(sp => new StagingCatalog(
-        contextFactory: sp.GetRequiredService<IDbContextFactory<StagingDbContext>>()
-      ));
+      flowthru.RegisterCatalog<StagingCatalog>();
       flowthru.RegisterCatalog<ProductionCatalog>();
-
-      flowthru.VerifyEFCoreConnection<ProductionDbContext>();
 
       flowthru.ConfigureMetadata(meta =>
       {

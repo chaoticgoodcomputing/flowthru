@@ -1,14 +1,13 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage.EFCore;
-using Flowthru.Prelude;
-using Microsoft.EntityFrameworkCore;
 
 namespace SpaceflightsStagingSchema.Data;
 
 /// <summary>
 /// Catalog of intermediate tables in the ephemeral PostgreSQL <c>staging</c>
-/// schema. The schema is provisioned in pre-flight via the catalog's
-/// <see cref="Resource"/> override and dropped on flow completion.
+/// schema. The host provisions the schema before each run and drops it after
+/// (<c>UseEphemeralSchema&lt;StagingDbContext&gt;</c> in <c>Program.cs</c>), so
+/// the catalog itself takes no constructor arguments.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -26,23 +25,4 @@ public partial class StagingCatalog : CatalogAbstract
   /// Shared <see cref="DbScope"/> name for staging and production items.
   /// </summary>
   public const string SharedScope = "spaceflights";
-
-  private readonly IDbContextFactory<StagingDbContext> _contextFactory;
-
-  public StagingCatalog(IDbContextFactory<StagingDbContext> contextFactory)
-  {
-    _contextFactory = contextFactory;
-  }
-
-  /// <summary>
-  /// Ephemeral resource: the <c>staging</c> schema and its tables. Acquire
-  /// drops any leftover schema and recreates it with tables generated from
-  /// <see cref="StagingDbContext"/>'s model. Release drops the schema, unless
-  /// <c>PreserveOnFailure</c> is set and the flow body threw.
-  /// </summary>
-  public override IFlowResource Resource =>
-    _contextFactory.EphemeralSchema(StagingDbContext.SchemaName, o =>
-    {
-      o.PreserveOnFailure = true;
-    });
 }
