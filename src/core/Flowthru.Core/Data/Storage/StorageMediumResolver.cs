@@ -25,8 +25,8 @@ namespace Flowthru.Data.Storage;
 /// <strong>Ambient resolver slot.</strong> <see cref="Current"/> exposes
 /// the resolver currently in scope on this async-flow, set by
 /// <see cref="PushAmbient(IStorageMediumResolver)"/> at catalog
-/// materialization time. Catalog item builders consult this slot when
-/// no explicit <c>.WithResolver(...)</c> is supplied, so end-users do
+/// materialization time. A file binding uses the resolver the host
+/// attached to the catalog and falls back to this slot, so end-users do
 /// not need to thread a resolver through every catalog property.
 /// </para>
 /// </remarks>
@@ -55,8 +55,8 @@ public sealed class StorageMediumResolver : IStorageMediumResolver
   /// <summary>
   /// The <see cref="IStorageMediumResolver"/> currently in scope on the
   /// active async-flow, or <c>null</c> if no ambient resolver has been
-  /// pushed. Catalog item builders read this value when no explicit
-  /// resolver is supplied to <c>.WithResolver(...)</c>.
+  /// pushed. A file binding (and <see cref="Flowthru.Data.Catalog.ItemFactory"/>)
+  /// reads this value when it was given no resolver of its own.
   /// </summary>
   /// <remarks>
   /// The slot is backed by <see cref="System.Threading.AsyncLocal{T}"/>,

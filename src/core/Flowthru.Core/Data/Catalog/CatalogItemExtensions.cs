@@ -5,11 +5,12 @@ using Flowthru.Validation.Runtime;
 namespace Flowthru.Data.Catalog;
 
 /// <summary>
-/// Pure-function combinators on <see cref="IItem{T}"/>. Each method
-/// returns a new <see cref="IItem{T}"/> with the requested
-/// transformation applied; the original item is unchanged. The
-/// FP-aligned shape lets catalog authors compose item adjustments
-/// inline at the catalog declaration site.
+/// Views derived from a declared <see cref="IItem{T}"/>, for consumers
+/// that read its storage some other way than <c>Load()</c>: a streaming
+/// read (<see cref="AsStream{TRow}"/>) and the location of its bytes
+/// (<see cref="LocateBytes{T}"/>). The item itself is unchanged. Trait
+/// requirements are declared on the item anchor with <c>.Constrain</c>, not
+/// here.
 /// </summary>
 public static class CatalogItemExtensions
 {

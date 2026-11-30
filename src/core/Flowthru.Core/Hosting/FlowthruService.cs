@@ -1045,22 +1045,6 @@ public sealed class FlowthruService : IFlowthruService
     return new FlowResult(failures) { PreFlightFailed = true };
   }
 
-  /// <summary>
-  /// Materialise every registered flow's <see cref="BuiltFlow"/>,
-  /// then merge the union of their steps into a single
-  /// <see cref="BuiltFlow"/>. Each registration's output items are
-  /// stored under its label so <c>RunAsync</c> can slice
-  /// when called with that label.
-  /// </summary>
-  /// <remarks>
-  /// Returns the structural violations as <see cref="PreFlightError"/>
-  /// data rather than throwing — assembling the merged DAG is a plan-build
-  /// precondition (a cyclic / duplicate-producer / duplicate-label graph is
-  /// un-runnable), so the caller surfaces it uniformly through
-  /// <c>FlowResult</c>. Label-uniqueness violations accumulate across all
-  /// registrations and short-circuit the dependency analysis (a duplicate
-  /// label makes the analyzer's output unreliable).
-  /// </remarks>
   /// <inheritdoc/>
   public IReadOnlyList<Flowthru.Data.Quality.CheckTimingRow> ResolveCheckTimings() =>
     _merged.Value switch
@@ -1246,6 +1230,22 @@ public sealed class FlowthruService : IFlowthruService
     }
   }
 
+  /// <summary>
+  /// Materialise every registered flow's <see cref="BuiltFlow"/>,
+  /// then merge the union of their steps into a single
+  /// <see cref="BuiltFlow"/>. Each registration's output items are
+  /// stored under its label so <c>RunAsync</c> can slice
+  /// when called with that label.
+  /// </summary>
+  /// <remarks>
+  /// Returns the structural violations as <see cref="PreFlightError"/>
+  /// data rather than throwing — assembling the merged DAG is a plan-build
+  /// precondition (a cyclic / duplicate-producer / duplicate-label graph is
+  /// un-runnable), so the caller surfaces it uniformly through
+  /// <c>FlowResult</c>. Label-uniqueness violations accumulate across all
+  /// registrations and short-circuit the dependency analysis (a duplicate
+  /// label makes the analyzer's output unreliable).
+  /// </remarks>
   private Validated<PreFlightError, MergedFlow> BuildMergedFlow()
   {
     var allSteps = new List<IStepNode>();
