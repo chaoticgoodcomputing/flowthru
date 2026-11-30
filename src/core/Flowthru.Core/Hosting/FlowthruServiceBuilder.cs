@@ -43,8 +43,8 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
 
   /// <summary>
   /// Register an <see cref="IConfiguration"/> as a DI singleton, making
-  /// it resolvable by catalog factories that consume it through
-  /// <see cref="Flowthru.Data.Catalog.Configuration.ConfigurationItem{T}"/>.
+  /// it the configuration that items bound with
+  /// <c>.Bind(b =&gt; b.FromConfiguration().AtSection(…))</c> read.
   /// </summary>
   /// <remarks>
   /// <para>

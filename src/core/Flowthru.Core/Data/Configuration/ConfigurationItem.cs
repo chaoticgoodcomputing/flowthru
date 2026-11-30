@@ -10,7 +10,10 @@ using Microsoft.Extensions.Configuration;
 namespace Flowthru.Data.Catalog.Configuration;
 
 /// <summary>
-/// A catalog item backed by an <see cref="IConfigurationSection"/>.
+/// A catalog item backed by an <see cref="IConfigurationSection"/>: the
+/// storage behind <c>.Bind(b =&gt; b.FromConfiguration().AtSection(…))</c>
+/// (through <c>ConfigurationStorageAdapter&lt;T&gt;</c>). Internal: a catalog
+/// declares configuration items with that binding, never by constructing one.
 /// Phase 5 of the smart-caching-and-slicing RFC re-introduces the
 /// pre-0.17 config-as-catalog pattern on the FP foundation: an
 /// <see cref="IConfiguration"/> section becomes a typed, fingerprintable
@@ -56,7 +59,7 @@ namespace Flowthru.Data.Catalog.Configuration;
 /// distinct fingerprint).
 /// </para>
 /// </remarks>
-public sealed class ConfigurationItem<T> : IReadOnlyItem<T>, IHasBuiltinChecks
+internal sealed class ConfigurationItem<T> : IReadOnlyItem<T>, IHasBuiltinChecks
   where T : class, new()
 {
   private readonly IConfigurationSection _section;
