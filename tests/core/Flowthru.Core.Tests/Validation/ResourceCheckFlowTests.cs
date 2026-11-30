@@ -58,19 +58,29 @@ public class ResourceCheckFlowTests
     public IItem<string> Orders =>
       Declare(
         Item.Of<string>("Orders")
+          .CheckExists()
+          .CheckConformsToSchema()
+          .CheckEveryRowDeserializes()
           .Check(condition: o => o.Length > 0, label: "orders should not be blank")
           .Bind(_ => new WarehouseBinding<string>("O1", severity, At: at))
       );
 
     public IItem<string> Returns =>
       Declare(
-        Item.Of<string>("Returns").Bind(_ => new WarehouseBinding<string>("R1", severity, At: at))
+        Item.Of<string>("Returns")
+          .CheckExists()
+          .CheckConformsToSchema()
+          .CheckEveryRowDeserializes()
+          .Bind(_ => new WarehouseBinding<string>("R1", severity, At: at))
       );
 
     /// <summary>Bound through the warehouse, but its binding contributes no checks.</summary>
     public IItem<string> Audit =>
       Declare(
         Item.Of<string>("Audit")
+          .CheckExists()
+          .CheckConformsToSchema()
+          .CheckEveryRowDeserializes()
           .Bind(_ => new WarehouseBinding<string>("A1", severity, ContributesChecks: false))
       );
 
@@ -263,7 +273,9 @@ public class ResourceCheckFlowTests
 
     public IItem<string> Archive =>
       Declare(
-        Item.Of<string>("Archive").Bind(_ => new WarehouseBinding<string>("A", CheckSeverity.Error))
+        Item.Of<string>("Archive")
+          .CheckWriteTarget()
+          .Bind(_ => new WarehouseBinding<string>("A", CheckSeverity.Error))
       );
   }
 

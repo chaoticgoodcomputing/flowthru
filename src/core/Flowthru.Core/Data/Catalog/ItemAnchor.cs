@@ -53,10 +53,12 @@ public sealed class ItemAnchor<T, TEnv>
     Func<TEnv, BindingBuilder<T>, IBinding<T>>? environmentBinding = null,
     ItemChecks<T>? checks = null,
     ItemConstraints? constraints = null,
-    ItemObservations<T>? observations = null
+    ItemObservations<T>? observations = null,
+    BuiltinCheckSet? builtins = null
   )
   {
     Observations = observations ?? ItemObservations<T>.Empty;
+    Builtins = builtins ?? BuiltinCheckSet.Empty;
     Label = label ?? throw new ArgumentNullException(nameof(label));
     Binding = binding;
     EnvironmentBinding = environmentBinding;
@@ -145,6 +147,8 @@ public sealed class ItemAnchor<T, TEnv>
         $"Item '{Label}': the CheckGroup delegate returned null; return the group anchor."
       );
     var anchor = this;
+    foreach (var builtin in declared.Builtins)
+      anchor = anchor.WithBuiltin(builtin.InGroup(at));
     foreach (var check in declared.Checks)
       anchor = anchor.WithCheck(check.InGroup(at));
     return anchor;
@@ -152,7 +156,72 @@ public sealed class ItemAnchor<T, TEnv>
 
   /// <summary>A copy of this anchor with <paramref name="check"/> added.</summary>
   internal ItemAnchor<T, TEnv> WithCheck(ItemCheck<T> check) =>
-    new(Label, Binding, EnvironmentBinding, Checks.Add(check), Constraints, Observations);
+    new(Label, Binding, EnvironmentBinding, Checks.Add(check), Constraints, Observations, Builtins);
+
+  /// <summary>
+  /// The built-in checks this item declared (ADR 0012), in chain order. They
+  /// are opt-in: an item runs only these, each at its resolved timings
+  /// (<see cref="BuiltinChecks.Resolve"/>). They don't vary by environment.
+  /// </summary>
+  public BuiltinCheckSet Builtins { get; }
+
+  /// <summary>
+  /// Check that the stored data is there to read:
+  /// <see cref="BuiltinChecks.ShouldExist"/>. Without <paramref name="at"/>, it
+  /// runs on the pre-flight sample of an item the run reads.
+  /// </summary>
+  /// <param name="at">
+  /// The timings it runs at, within pre-flight and on demand;
+  /// <see cref="CheckAt.Auto"/> derives them (<see cref="BuiltinChecks.Resolve"/>).
+  /// </param>
+  public ItemAnchor<T, TEnv> CheckExists(CheckAt at = CheckAt.Auto) =>
+    WithBuiltin(new BuiltinCheck(BuiltinChecks.ShouldExist, at));
+
+  /// <summary>
+  /// Check that the stored data has the fields and format the item's schema
+  /// declares, on a sample of its rows:
+  /// <see cref="BuiltinChecks.ShouldConformToSchema"/>. Without
+  /// <paramref name="at"/>, it runs on the pre-flight sample of an item the
+  /// run reads.
+  /// </summary>
+  /// <param name="at">
+  /// The timings it runs at, within pre-flight and on demand;
+  /// <see cref="CheckAt.Auto"/> derives them (<see cref="BuiltinChecks.Resolve"/>).
+  /// </param>
+  public ItemAnchor<T, TEnv> CheckConformsToSchema(CheckAt at = CheckAt.Auto) =>
+    WithBuiltin(new BuiltinCheck(BuiltinChecks.ShouldConformToSchema, at));
+
+  /// <summary>
+  /// Check that every stored row reads into the item's type:
+  /// <see cref="BuiltinChecks.EveryRowShouldDeserialize"/>. It reads every row,
+  /// so it runs at <see cref="CheckAt.PreFlightFull"/> (<c>--depth deep</c>) or
+  /// on demand, never on the sample.
+  /// </summary>
+  /// <param name="at">
+  /// The timings it runs at: <see cref="CheckAt.PreFlightFull"/> and
+  /// <see cref="CheckAt.OnDemand"/> are possible; <see cref="CheckAt.Auto"/>
+  /// derives them (<see cref="BuiltinChecks.Resolve"/>).
+  /// </param>
+  public ItemAnchor<T, TEnv> CheckEveryRowDeserializes(CheckAt at = CheckAt.Auto) =>
+    WithBuiltin(new BuiltinCheck(BuiltinChecks.EveryRowShouldDeserialize, at));
+
+  /// <summary>
+  /// Check that the item's storage can be written to:
+  /// <see cref="BuiltinChecks.WriteTargetShouldBeReachable"/>. The probe has
+  /// side effects (a sentinel file, an S3 PUT and DELETE), so it runs only on
+  /// items that declare it. Without <paramref name="at"/>, it runs on the
+  /// pre-flight sample tier (<c>--depth shallow</c> and deeper).
+  /// </summary>
+  /// <param name="at">
+  /// The timings it runs at, within pre-flight and on demand;
+  /// <see cref="CheckAt.Auto"/> derives them (<see cref="BuiltinChecks.Resolve"/>).
+  /// </param>
+  public ItemAnchor<T, TEnv> CheckWriteTarget(CheckAt at = CheckAt.Auto) =>
+    WithBuiltin(new BuiltinCheck(BuiltinChecks.WriteTargetShouldBeReachable, at));
+
+  /// <summary>A copy of this anchor with the built-in <paramref name="check"/> declared.</summary>
+  internal ItemAnchor<T, TEnv> WithBuiltin(BuiltinCheck check) =>
+    new(Label, Binding, EnvironmentBinding, Checks, Constraints, Observations, Builtins.Add(check));
 
   /// <summary>
   /// The observations declared on this item, in declaration order (ADR 0017).
@@ -193,7 +262,8 @@ public sealed class ItemAnchor<T, TEnv>
       EnvironmentBinding,
       Checks,
       Constraints,
-      Observations.Add(observation)
+      Observations.Add(observation),
+      Builtins
     );
   }
 
@@ -215,7 +285,15 @@ public sealed class ItemAnchor<T, TEnv>
   public ItemAnchor<T, TEnv> Constrain(Func<StorageTraits, StorageTraits> narrow)
   {
     ArgumentNullException.ThrowIfNull(narrow);
-    return new(Label, Binding, EnvironmentBinding, Checks, Constraints.Then(narrow), Observations);
+    return new(
+      Label,
+      Binding,
+      EnvironmentBinding,
+      Checks,
+      Constraints.Then(narrow),
+      Observations,
+      Builtins
+    );
   }
 
   /// <summary>
@@ -286,7 +364,8 @@ public sealed class ItemAnchor<T, TEnv>
       binding,
       checks: Checks,
       constraints: Constraints,
-      observations: Observations
+      observations: Observations,
+      builtins: Builtins
     );
   }
 }

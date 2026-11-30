@@ -188,7 +188,7 @@ public class ParallelPreFlightTests
   // ─────────────────────────────────────────────────────────────────────────
 
   private static IItem<int> MakeItem(string label, IStorageAdapter<int> adapter) =>
-    new Item<int>(label, adapter);
+    new Item<int>(label, adapter).Declaring();
 
   /// <summary>
   /// Adapter whose <see cref="ProbeSample"/> always returns a failing

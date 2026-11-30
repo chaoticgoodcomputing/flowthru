@@ -144,6 +144,12 @@ public class MaxInspectionLevelTests
   {
     public InspectionProbeItem(string label) { Label = label; }
 
+    // Built-ins are opt-in: the probe declares the read-side ones.
+    public BuiltinCheckSet Builtins { get; } = BuiltinCheckSet.Empty
+      .Add(new BuiltinCheck(BuiltinChecks.ShouldExist, CheckAt.Auto))
+      .Add(new BuiltinCheck(BuiltinChecks.ShouldConformToSchema, CheckAt.Auto))
+      .Add(new BuiltinCheck(BuiltinChecks.EveryRowShouldDeserialize, CheckAt.Auto));
+
     public string Label { get; }
     public NodeTraits Traits => new() { CanInspect = true };
     public Type DataType => typeof(T);

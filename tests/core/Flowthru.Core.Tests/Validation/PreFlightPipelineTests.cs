@@ -35,7 +35,7 @@ public class PreFlightPipelineTests
   public async Task MissingInput_FromAdapterInspection_ReportsAsPreFlightError()
   {
     // Memory adapter returns NotFound when no Save has happened yet.
-    var input = ItemFactory.Singleton.Memory<int>("input");
+    var input = ItemFactory.Singleton.Memory<int>("input").Declaring();
     var output = ItemFactory.Singleton.Memory<int>("output");
 
     var flow = FlowBuilder.CreateFlow("missing", b =>

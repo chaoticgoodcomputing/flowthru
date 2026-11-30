@@ -23,25 +23,53 @@ public class BuiltinCheckFlowTests
 
   private static readonly Company[] Rows = [new("C1", 0.5m), new("C2", 1m)];
 
-  /// <summary>A catalog whose input is stored with the given inspection outcome.</summary>
-  public sealed class CompaniesCatalog(ValidationResult stored) : CatalogAbstract
+  /// <summary>
+  /// A catalog whose input is stored with the given inspection outcome and
+  /// declares the built-ins <paramref name="builtins"/> adds (all three
+  /// read-side ones by default).
+  /// </summary>
+  public sealed class CompaniesCatalog(
+    ValidationResult stored,
+    Func<
+      ItemAnchor<IEnumerable<Company>, SingleEnvironment>,
+      ItemAnchor<IEnumerable<Company>, SingleEnvironment>
+    >? builtins = null,
+    ValidationResult? copiedTarget = null
+  ) : CatalogAbstract
   {
     public IItem<IEnumerable<Company>> Raw =>
       Declare(
-        Item.Of<IEnumerable<Company>>("Raw")
+        (builtins ?? AllReadSide)(Item.Of<IEnumerable<Company>>("Raw"))
           .CheckEach(condition: c => c.Rating >= 0m, label: "rating should not be negative")
           .Bind(_ => new InspectedBinding<IEnumerable<Company>>(Rows, stored))
       );
 
-    public IItem<IEnumerable<Company>> Copied => Declare(Item.Of<IEnumerable<Company>>("Copied"));
+    public IItem<IEnumerable<Company>> Copied =>
+      copiedTarget is null
+        ? Declare(Item.Of<IEnumerable<Company>>("Copied"))
+        : Declare(
+          Item.Of<IEnumerable<Company>>("Copied")
+            .Bind(_ => new InspectedBinding<IEnumerable<Company>>([], copiedTarget))
+        );
+
+    private static ItemAnchor<IEnumerable<Company>, SingleEnvironment> AllReadSide(
+      ItemAnchor<IEnumerable<Company>, SingleEnvironment> item
+    ) => item.CheckExists().CheckConformsToSchema().CheckEveryRowDeserializes();
   }
 
-  private static ServiceProvider Host(ValidationResult stored)
+  private static ServiceProvider Host(
+    ValidationResult stored,
+    Func<
+      ItemAnchor<IEnumerable<Company>, SingleEnvironment>,
+      ItemAnchor<IEnumerable<Company>, SingleEnvironment>
+    >? builtins = null,
+    ValidationResult? copiedTarget = null
+  )
   {
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
     {
-      b.RegisterCatalog(_ => new CompaniesCatalog(stored));
+      b.RegisterCatalog(_ => new CompaniesCatalog(stored, builtins, copiedTarget));
       b.RegisterFlow<CompaniesCatalog>(
         "main",
         c =>
@@ -183,6 +211,109 @@ public class BuiltinCheckFlowTests
 
     var report = ((EffResult<PreFlightReport>.Success)result).Value.Items.Single();
     Assert.That(report.Passed("rating should not be negative"), Is.True);
+  }
+
+  // ── Opt-in (maintainer decision 2026-11-30) ───────────────────────────
+
+  private static readonly ValidationResult Missing = ValidationResult.Failure(
+    "Raw",
+    ValidationErrorType.NotFound,
+    "no file at raw.csv"
+  );
+
+  [Test]
+  public async Task AnItemThatDeclaresNoBuiltin_RunsNone()
+  {
+    // The probe would report the input missing, but nothing asked for it.
+    await using var sp = Host(Missing, builtins: item => item);
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("main", Deep);
+
+    Assert.That(result.IsSuccess, Is.True);
+    var report = result.CheckReports.Single(r => r.ItemLabel == "Raw");
+    Assert.That(
+      report.Results.Select(r => r.Label),
+      Is.EqualTo(new[] { "rating should not be negative" })
+    );
+  }
+
+  [Test]
+  public async Task TheChain_HoldsAmongDeclaredBuiltins_AnUndeclaredLinksFailureFallsToTheNext()
+  {
+    // Only "every row should deserialize" is declared, so the missing file
+    // (an exists failure) fails it, and the declared check is skipped.
+    await using var sp = Host(Missing, builtins: item => item.CheckEveryRowDeserializes());
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("main", Deep);
+
+    Assert.That(result.IsSuccess, Is.False);
+    var report = result.CheckReports.Single(r => r.ItemLabel == "Raw");
+    Assert.That(
+      report.Results.Select(r => (r.Label, r.Outcome)),
+      Is.EqualTo(
+        new[]
+        {
+          (BuiltinChecks.EveryRowShouldDeserialize, CheckOutcome.Failed),
+          ("rating should not be negative", CheckOutcome.Skipped),
+        }
+      )
+    );
+    var cause = ((RuntimeError.PreFlightFailed)result.FirstFailure!.Error).Cause;
+    Assert.That(cause, Is.InstanceOf<PreFlightError.MissingInput>());
+  }
+
+  [Test]
+  public async Task DepthSelectsBuiltinTiers_DeserializesWaitsForDeep()
+  {
+    await using var sp = Host(ValidationResult.Success());
+    var service = sp.GetRequiredService<IFlowthruService>();
+
+    var shallow = await service.RunAsync(
+      "main",
+      new ExecutionOptions { ValidationDepth = ValidationDepth.Shallow }
+    );
+    var deep = await service.RunAsync("main", Deep);
+
+    Assert.That(
+      shallow.CheckReports.Single(r => r.ItemLabel == "Raw").Results.Select(r => r.Label),
+      Does.Not.Contain(BuiltinChecks.EveryRowShouldDeserialize)
+    );
+    Assert.That(
+      deep.CheckReports.Single(r => r.ItemLabel == "Raw").Results.Select(r => r.Label),
+      Does.Contain(BuiltinChecks.EveryRowShouldDeserialize)
+    );
+  }
+
+  [Test]
+  public async Task ABuiltinPinnedOnDemand_DoesNotRunAtPreFlight()
+  {
+    await using var sp = Host(Missing, builtins: item => item.CheckExists(at: CheckAt.OnDemand));
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("main", Deep);
+
+    Assert.That(result.IsSuccess, Is.True);
+    var check = await sp.GetRequiredService<IFlowthruService>().CheckAsync();
+    Assert.That(check.HasErrors, Is.True);
+    Assert.That(
+      check.Items.Single(i => i.ItemLabel == "Raw").Results.Select(r => (r.Label, r.Outcome)),
+      Is.EqualTo(new[] { (BuiltinChecks.ShouldExist, CheckOutcome.Failed) })
+    );
+  }
+
+  [Test]
+  public async Task AnOutputThatDeclaresNoWriteTarget_IsNotProbed()
+  {
+    var unreachable = ValidationResult.Failure(
+      "Copied",
+      ValidationErrorType.WriteAccessDenied,
+      "read-only bucket"
+    );
+    await using var sp = Host(ValidationResult.Success(), copiedTarget: unreachable);
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("main", Deep);
+
+    Assert.That(result.IsSuccess, Is.True);
+    Assert.That(result.CheckReports.Any(r => r.ItemLabel == "Copied"), Is.False);
   }
 
   /// <summary>

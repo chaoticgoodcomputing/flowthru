@@ -107,6 +107,10 @@ public sealed class ConfigurationItem<T> : IReadOnlyItem<T>, IHasBuiltinChecks
     FlowIO.Lift(() => _section.Exists(), source: $"ConfigurationItem[{Label}].Exists");
 
   /// <inheritdoc/>
+  /// <remarks>None: a standalone configuration item declares no built-in checks.</remarks>
+  public BuiltinCheckSet Builtins => BuiltinCheckSet.Empty;
+
+  /// <inheritdoc/>
   public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
     (
       level switch
