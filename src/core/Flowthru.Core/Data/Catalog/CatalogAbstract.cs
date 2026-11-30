@@ -225,29 +225,4 @@ public abstract class CatalogAbstract
       builtins: item.Builtins
     );
   }
-
-  /// <summary>
-  /// Optional managed resource owned by this catalog. The runtime
-  /// acquires the resource before flow execution and releases it
-  /// LIFO afterwards (across every registered catalog). Default
-  /// returns <c>null</c> — most catalogs hold no managed resources
-  /// (in-memory items, JSON files, etc., do not need acquire/release).
-  /// </summary>
-  /// <remarks>
-  /// <para>
-  /// Override when a catalog wraps a connection, transaction, or
-  /// other handle that needs lifecycle management — e.g., a Postgres
-  /// catalog opens a pooled connection in acquire, returns it to the
-  /// pool in release. <see cref="FlowResource{TScope}"/> bundles the
-  /// pair so a catalog cannot publish acquire without release.
-  /// </para>
-  /// <para>
-  /// Resources acquire <em>before</em> pre-flight runs so probes can
-  /// exercise the live handle; they release <em>after</em> post-run
-  /// metadata. On failure the release closure receives the body's
-  /// <see cref="RuntimeError"/> so it can apply policies like
-  /// "preserve on failure."
-  /// </para>
-  /// </remarks>
-  public virtual IFlowResource? Resource => null;
 }

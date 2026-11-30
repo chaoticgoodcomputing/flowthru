@@ -59,6 +59,13 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf> : IBinding<T>
   /// </summary>
   public Func<TContext, T, CancellationToken, Task>? SaveFunc { get; private init; }
 
+  /// <summary>
+  /// How <see cref="SaveFunc"/> treats the rows already stored, as declared
+  /// to <see cref="WithSave"/>. The default save replaces them
+  /// (<see cref="WriteMode.Overwrite"/>).
+  /// </summary>
+  public WriteMode SaveWriteMode { get; private init; } = WriteMode.Overwrite;
+
   /// <inheritdoc/>
   public IReadOnlyDictionary<string, string> Values
   {
@@ -101,10 +108,14 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf> : IBinding<T>
 
   /// <summary>
   /// The traits that decide when the item's checks run (ADR 0013). The
-  /// default save replaces the stored rows, losslessly, without staging. A
-  /// custom save function that merges rows isn't visible here.
+  /// default save replaces the stored rows, losslessly, without staging; a
+  /// custom save reports the write mode declared to <see cref="WithSave"/>,
+  /// so <c>Auto</c> checks also run after a write that appends or merges.
   /// </summary>
-  public virtual BindingTraits Traits => BindingTraits.Default;
+  public virtual BindingTraits Traits =>
+    SaveWriteMode == WriteMode.Overwrite
+      ? BindingTraits.Default
+      : new BindingTraits { WriteMode = SaveWriteMode };
 
   /// <summary>Allow the table to be empty during pre-flight inspection.</summary>
   public TSelf AllowEmpty() => (TSelf)(this with { AllowEmptyData = true });
@@ -123,10 +134,23 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf> : IBinding<T>
   /// Replace the default save (remove the existing rows, add the new ones,
   /// <c>SaveChanges</c>) with <paramref name="saveFunc"/>.
   /// </summary>
-  public TSelf WithSave(Func<TContext, T, CancellationToken, Task> saveFunc)
+  /// <param name="saveFunc">The write.</param>
+  /// <param name="writeMode">
+  /// What <paramref name="saveFunc"/> does to the rows already stored:
+  /// <see cref="WriteMode.Overwrite"/> (the default) replaces them,
+  /// <see cref="WriteMode.Append"/> keeps them and adds the new rows
+  /// (<c>BulkSave.Insert</c>), <see cref="WriteMode.Merge"/> upserts
+  /// (<c>BulkSave.InsertOrUpdate</c>). A save that appends or merges stores
+  /// something other than what the step returned, so the item's
+  /// <c>Auto</c> checks also run after the write.
+  /// </param>
+  public TSelf WithSave(
+    Func<TContext, T, CancellationToken, Task> saveFunc,
+    WriteMode writeMode = WriteMode.Overwrite
+  )
   {
     ArgumentNullException.ThrowIfNull(saveFunc);
-    return (TSelf)(this with { SaveFunc = saveFunc });
+    return (TSelf)(this with { SaveFunc = saveFunc, SaveWriteMode = writeMode });
   }
 
   /// <inheritdoc/>

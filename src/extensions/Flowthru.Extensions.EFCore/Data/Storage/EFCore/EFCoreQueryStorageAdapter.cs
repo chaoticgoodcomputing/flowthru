@@ -5,6 +5,7 @@ using Flowthru.Prelude;
 using Flowthru.Validation.Runtime;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -29,14 +30,24 @@ namespace Flowthru.Data.Storage.EFCore;
 /// requiring step-body changes.
 /// </para>
 /// <para>
-/// <strong>Self-referential guard.</strong> If the SELECT plan
-/// references the destination table, the fused path would receive 0
-/// rows after the preceding DELETE. The adapter detects this and
-/// silently falls back to the materialised path.
+/// <strong>Self-referential guard.</strong> If the query reads the
+/// destination table (as its source, in a subquery, through a
+/// navigation, or in raw SQL it can't see into), the fused path would
+/// receive 0 rows after the preceding DELETE. The adapter detects this
+/// from the query's expression and falls back to the materialised path.
+/// </para>
+/// <para>
+/// <strong>Column order.</strong> The fused INSERT names the
+/// destination's columns and selects the query's values for them in
+/// that same order, so a projection may assign properties in any order.
+/// A projection that leaves a destination property unassigned, or maps
+/// two properties to one source column, takes the materialised path.
 /// </para>
 /// </remarks>
 public sealed class EFCoreQueryStorageAdapter<T>
-  : IStorageAdapter<IEnumerable<T>>, IHasEfficientCount, IHasServiceDependencies
+  : IStorageAdapter<IEnumerable<T>>,
+    IHasEfficientCount,
+    IHasServiceDependencies
   where T : class
 {
   private readonly DbQuery<T> _handle;
@@ -53,7 +64,8 @@ public sealed class EFCoreQueryStorageAdapter<T>
     DbScope? scope = null
   )
   {
-    if (context is null) throw new ArgumentNullException(nameof(context));
+    if (context is null)
+      throw new ArgumentNullException(nameof(context));
     var effectiveScope = scope ?? DbScope.Inferred(context);
     _handle = new DbQuery<T>(
       typeof(T).Name,
@@ -85,7 +97,8 @@ public sealed class EFCoreQueryStorageAdapter<T>
     DbScope? scope = null
   )
   {
-    if (contextFactory is null) throw new ArgumentNullException(nameof(contextFactory));
+    if (contextFactory is null)
+      throw new ArgumentNullException(nameof(contextFactory));
     var effectiveScope = scope ?? DbScope.Inferred(contextFactory);
     _handle = new DbQuery<T>(
       typeof(T).Name,
@@ -118,107 +131,134 @@ public sealed class EFCoreQueryStorageAdapter<T>
   /// <inheritdoc/>
   /// <remarks>Returns the deferred handle — no database I/O yet.</remarks>
   public FlowIO<IEnumerable<T>> Load() =>
-    FlowIO.Lift<IEnumerable<T>>(() => _handle, source: $"EFCoreQueryStorageAdapter.Load[{typeof(T).Name}]");
+    FlowIO.Lift<IEnumerable<T>>(
+      () => _handle,
+      source: $"EFCoreQueryStorageAdapter.Load[{typeof(T).Name}]"
+    );
 
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Save(IEnumerable<T> data)
   {
     if (!Traits.CanWrite)
     {
-      return FlowIO.Fail<FlowUnit>(new RuntimeError.External(
-        $"EFCoreQueryStorageAdapter.Save[{typeof(T).Name}]",
-        new InvalidOperationException(
-          "Cannot write to a read-only EFCoreQuery adapter. The catalog "
-          + "item was Constrain()'d — verify StorageTraits.CanWrite first."
+      return FlowIO.Fail<FlowUnit>(
+        new RuntimeError.External(
+          $"EFCoreQueryStorageAdapter.Save[{typeof(T).Name}]",
+          new InvalidOperationException(
+            "Cannot write to a read-only EFCoreQuery adapter. The catalog "
+              + "item was Constrain()'d — verify StorageTraits.CanWrite first."
+          )
         )
-      ));
+      );
     }
 
-    return FlowIO.LiftAsync(async ct =>
-    {
-      if (_saveFunc is not null)
+    return FlowIO.LiftAsync(
+      async ct =>
       {
-        var ctx = _handle.OpenContext();
-        try
+        if (_saveFunc is not null)
         {
-          await _saveFunc(ctx, data, ct).ConfigureAwait(false);
+          var ctx = _handle.OpenContext();
+          try
+          {
+            await _saveFunc(ctx, data, ct).ConfigureAwait(false);
+          }
+          finally
+          {
+            if (_handle.OwnsContext)
+              await ctx.DisposeAsync().ConfigureAwait(false);
+          }
+          return FlowUnit.Default;
         }
-        finally
+
+        if (data is DbQuery<T> query && query.Scope.IsSameDatabase(_handle.Scope))
         {
-          if (_handle.OwnsContext) await ctx.DisposeAsync().ConfigureAwait(false);
+          await FusedSaveAsync(query, ct).ConfigureAwait(false);
         }
+        else
+        {
+          await MaterialisedSaveAsync(data, ct).ConfigureAwait(false);
+        }
+
         return FlowUnit.Default;
-      }
-
-      if (data is DbQuery<T> query && query.Scope.IsSameDatabase(_handle.Scope))
-      {
-        await FusedSaveAsync(query, ct).ConfigureAwait(false);
-      }
-      else
-      {
-        await MaterialisedSaveAsync(data, ct).ConfigureAwait(false);
-      }
-
-      return FlowUnit.Default;
-    }, source: $"EFCoreQueryStorageAdapter.Save[{typeof(T).Name}]");
+      },
+      source: $"EFCoreQueryStorageAdapter.Save[{typeof(T).Name}]"
+    );
   }
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      var ctx = _handle.OpenContext();
-      try
+    FlowIO.LiftAsync(
+      async ct =>
       {
-        try { return await ctx.Set<T>().AnyAsync(ct).ConfigureAwait(false); }
-        catch { return false; }
-      }
-      finally
-      {
-        if (_handle.OwnsContext) await ctx.DisposeAsync().ConfigureAwait(false);
-      }
-    }, source: $"EFCoreQueryStorageAdapter.Exists[{typeof(T).Name}]");
+        var ctx = _handle.OpenContext();
+        try
+        {
+          try
+          {
+            return await ctx.Set<T>().AnyAsync(ct).ConfigureAwait(false);
+          }
+          catch
+          {
+            return false;
+          }
+        }
+        finally
+        {
+          if (_handle.OwnsContext)
+            await ctx.DisposeAsync().ConfigureAwait(false);
+        }
+      },
+      source: $"EFCoreQueryStorageAdapter.Exists[{typeof(T).Name}]"
+    );
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
-    FlowIO.LiftAsync(async ct => await InspectInternal(sampleSize, full: false, ct).ConfigureAwait(false),
-      source: $"EFCoreQueryStorageAdapter.ProbeSample[{typeof(T).Name}]");
+    FlowIO.LiftAsync(
+      async ct => await InspectInternal(sampleSize, full: false, ct).ConfigureAwait(false),
+      source: $"EFCoreQueryStorageAdapter.ProbeSample[{typeof(T).Name}]"
+    );
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeAllRows() =>
-    FlowIO.LiftAsync(async ct => await InspectInternal(sampleSize: 0, full: true, ct).ConfigureAwait(false),
-      source: $"EFCoreQueryStorageAdapter.ProbeAllRows[{typeof(T).Name}]");
+    FlowIO.LiftAsync(
+      async ct => await InspectInternal(sampleSize: 0, full: true, ct).ConfigureAwait(false),
+      source: $"EFCoreQueryStorageAdapter.ProbeAllRows[{typeof(T).Name}]"
+    );
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeWriteTarget() =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      var ctx = _handle.OpenContext();
-      try
+    FlowIO.LiftAsync(
+      async ct =>
       {
+        var ctx = _handle.OpenContext();
         try
         {
-          await ctx.Set<T>().AnyAsync(ct).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-          return ValidationResult.Failure(
-            catalogKey: typeof(T).Name,
-            errorType: ValidationErrorType.NotFound,
-            message: $"Write target '{typeof(T).Name}' does not exist or is not accessible",
-            details: $"Via {ctx.GetType().Name} on {GetConnectionDescription(ctx)}: {ex.Message}"
-          );
-        }
+          try
+          {
+            await ctx.Set<T>().AnyAsync(ct).ConfigureAwait(false);
+          }
+          catch (Exception ex)
+          {
+            return ValidationResult.Failure(
+              catalogKey: typeof(T).Name,
+              errorType: ValidationErrorType.NotFound,
+              message: $"Write target '{typeof(T).Name}' does not exist or is not accessible",
+              details: $"Via {ctx.GetType().Name} on {GetConnectionDescription(ctx)}: {ex.Message}"
+            );
+          }
 
-        return await EFCoreShapeValidator.ValidateAsync(
-          ctx, typeof(T), typeof(T).Name, ct
-        ).ConfigureAwait(false);
-      }
-      finally
-      {
-        if (_handle.OwnsContext) await ctx.DisposeAsync().ConfigureAwait(false);
-      }
-    }, source: $"EFCoreQueryStorageAdapter.ProbeWriteTarget[{typeof(T).Name}]");
+          return await EFCoreShapeValidator
+            .ValidateAsync(ctx, typeof(T), typeof(T).Name, ct)
+            .ConfigureAwait(false);
+        }
+        finally
+        {
+          if (_handle.OwnsContext)
+            await ctx.DisposeAsync().ConfigureAwait(false);
+        }
+      },
+      source: $"EFCoreQueryStorageAdapter.ProbeWriteTarget[{typeof(T).Name}]"
+    );
 
   /// <inheritdoc/>
   /// <remarks>
@@ -226,22 +266,30 @@ public sealed class EFCoreQueryStorageAdapter<T>
   /// are returned to the host.
   /// </remarks>
   FlowIO<int> IHasEfficientCount.GetCountAsync() =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      var ctx = _handle.OpenContext();
-      try
+    FlowIO.LiftAsync(
+      async ct =>
       {
-        return await _handle.BuildQuery(ctx).CountAsync(ct).ConfigureAwait(false);
-      }
-      finally
-      {
-        if (_handle.OwnsContext) await ctx.DisposeAsync().ConfigureAwait(false);
-      }
-    }, source: $"EFCoreQueryStorageAdapter.GetCountAsync[{typeof(T).Name}]");
+        var ctx = _handle.OpenContext();
+        try
+        {
+          return await _handle.BuildQuery(ctx).CountAsync(ct).ConfigureAwait(false);
+        }
+        finally
+        {
+          if (_handle.OwnsContext)
+            await ctx.DisposeAsync().ConfigureAwait(false);
+        }
+      },
+      source: $"EFCoreQueryStorageAdapter.GetCountAsync[{typeof(T).Name}]"
+    );
 
   // ── Internals ────────────────────────────────────────────────────
 
-  private async Task<ValidationResult> InspectInternal(int sampleSize, bool full, CancellationToken ct)
+  private async Task<ValidationResult> InspectInternal(
+    int sampleSize,
+    bool full,
+    CancellationToken ct
+  )
   {
     var ctx = _handle.OpenContext();
     try
@@ -249,7 +297,10 @@ public sealed class EFCoreQueryStorageAdapter<T>
       var dbSet = ctx.Set<T>();
 
       bool hasData;
-      try { hasData = await dbSet.AnyAsync(ct).ConfigureAwait(false); }
+      try
+      {
+        hasData = await dbSet.AnyAsync(ct).ConfigureAwait(false);
+      }
       catch (Exception ex)
       {
         return ValidationResult.Failure(
@@ -260,14 +311,16 @@ public sealed class EFCoreQueryStorageAdapter<T>
         );
       }
 
-      var shapeResult = await EFCoreShapeValidator.ValidateAsync(
-        ctx, typeof(T), typeof(T).Name, ct
-      ).ConfigureAwait(false);
+      var shapeResult = await EFCoreShapeValidator
+        .ValidateAsync(ctx, typeof(T), typeof(T).Name, ct)
+        .ConfigureAwait(false);
       // Facet-only drift (numeric(18,6) against numeric) still reads, so the
       // row checks run beside it; the binding reports it as a warning.
-      if (EFCoreShapeValidator.BlocksReads(shapeResult)) return shapeResult;
+      if (EFCoreShapeValidator.BlocksReads(shapeResult))
+        return shapeResult;
       return EFCoreShapeValidator.WithFacetDrift(
-        shapeResult, await InspectRows().ConfigureAwait(false)
+        shapeResult,
+        await InspectRows().ConfigureAwait(false)
       );
 
       async Task<ValidationResult> InspectRows()
@@ -287,7 +340,8 @@ public sealed class EFCoreQueryStorageAdapter<T>
           try
           {
             IQueryable<T> probe = dbSet.AsNoTracking();
-            if (!full) probe = probe.Take(sampleSize);
+            if (!full)
+              probe = probe.Take(sampleSize);
             await probe.ToListAsync(ct).ConfigureAwait(false);
           }
           catch (Exception ex)
@@ -306,7 +360,8 @@ public sealed class EFCoreQueryStorageAdapter<T>
     }
     finally
     {
-      if (_handle.OwnsContext) await ctx.DisposeAsync().ConfigureAwait(false);
+      if (_handle.OwnsContext)
+        await ctx.DisposeAsync().ConfigureAwait(false);
     }
   }
 
@@ -315,65 +370,73 @@ public sealed class EFCoreQueryStorageAdapter<T>
     var context = _handle.OpenContext();
     try
     {
-      var dbCommand = source.BuildQuery(context).CreateDbCommand();
-
       var entityType = context.Model.FindEntityType(typeof(T))!;
       var tableName = entityType.GetTableName()!;
       var schema = entityType.GetSchema();
+      var table = StoreObjectIdentifier.Table(tableName, schema);
+      var columns = FusedInsert.Columns(entityType, table);
+      var sourceQuery = source.BuildQuery(context);
 
-      var sqlHelper = context.GetInfrastructure().GetRequiredService<ISqlGenerationHelper>();
-
-      var quotedTable =
-        schema is not null
-          ? $"{sqlHelper.DelimitIdentifier(schema)}.{sqlHelper.DelimitIdentifier(tableName)}"
-          : sqlHelper.DelimitIdentifier(tableName);
-
-      var columnList = string.Join(
-        ", ",
-        entityType.GetProperties().Select(p => sqlHelper.DelimitIdentifier(p.GetColumnName()))
-      );
-
-      var insertSql = $"INSERT INTO {quotedTable} ({columnList}) {dbCommand.CommandText}";
-
-      // If the SELECT references the destination table, the fused
-      // path would observe 0 rows after the preceding DELETE.
-      // Materialise + RemoveRange/AddRange instead.
-      if (dbCommand.CommandText.Contains(quotedTable, StringComparison.Ordinal))
+      // A query that reads the destination table would see it empty after
+      // the DELETE, so it takes the materialised path. So does a query whose
+      // projection can't be read back column by column.
+      var select = FusedInsert.ReadsTable(sourceQuery.Expression, context.Model, table)
+        ? null
+        : TrySelectColumns(sourceQuery, columns);
+      if (select is null)
       {
-        var rows = await source.ToListAsync(ct).ConfigureAwait(false);
-        await MaterialisedSaveAsync(rows, ct).ConfigureAwait(false);
+        await MaterialisedFallbackAsync(source, ct).ConfigureAwait(false);
         return;
       }
 
+      var sqlHelper = context.GetInfrastructure().GetRequiredService<ISqlGenerationHelper>();
+      var quotedTable = sqlHelper.DelimitIdentifier(tableName, schema);
+      // The SELECT lists the columns in this order (FusedInsert.SelectColumns).
+      var columnList = string.Join(
+        ", ",
+        columns.Select(c => sqlHelper.DelimitIdentifier(c.Column))
+      );
+      var insertSql = $"INSERT INTO {quotedTable} ({columnList}) {select.CommandText}";
+
       await context.Database.OpenConnectionAsync(ct).ConfigureAwait(false);
-      await using var tx = await context.Database.BeginTransactionAsync(
-        IsolationLevel.ReadCommitted, ct
-      ).ConfigureAwait(false);
       try
       {
-        await context.Set<T>().ExecuteDeleteAsync(ct).ConfigureAwait(false);
-
         var conn = context.Database.GetDbConnection();
-        using var insertCmd = conn.CreateCommand();
-        insertCmd.CommandText = insertSql;
-        insertCmd.Transaction = tx.GetDbTransaction();
 
-        foreach (DbParameter src in dbCommand.Parameters)
+        // EF Core selects a column once when two values translate to it, which
+        // would shift every later value; only an exact column count is safe.
+        int selected;
+        using (var probe = CopyCommand(conn, select, select.CommandText, transaction: null))
+        await using (
+          var reader = await probe
+            .ExecuteReaderAsync(CommandBehavior.SchemaOnly, ct)
+            .ConfigureAwait(false)
+        )
         {
-          var p = insertCmd.CreateParameter();
-          p.ParameterName = src.ParameterName;
-          p.Value = src.Value;
-          p.DbType = src.DbType;
-          insertCmd.Parameters.Add(p);
+          selected = reader.FieldCount;
+        }
+        if (selected != columns.Count)
+        {
+          await MaterialisedFallbackAsync(source, ct).ConfigureAwait(false);
+          return;
         }
 
-        await insertCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-        await tx.CommitAsync(ct).ConfigureAwait(false);
-      }
-      catch
-      {
-        await tx.RollbackAsync(ct).ConfigureAwait(false);
-        throw;
+        await using var tx = await context
+          .Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct)
+          .ConfigureAwait(false);
+        try
+        {
+          await context.Set<T>().ExecuteDeleteAsync(ct).ConfigureAwait(false);
+
+          using var insertCmd = CopyCommand(conn, select, insertSql, tx.GetDbTransaction());
+          await insertCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+          await tx.CommitAsync(ct).ConfigureAwait(false);
+        }
+        catch
+        {
+          await tx.RollbackAsync(ct).ConfigureAwait(false);
+          throw;
+        }
       }
       finally
       {
@@ -382,8 +445,55 @@ public sealed class EFCoreQueryStorageAdapter<T>
     }
     finally
     {
-      if (_handle.OwnsContext) await context.DisposeAsync().ConfigureAwait(false);
+      if (_handle.OwnsContext)
+        await context.DisposeAsync().ConfigureAwait(false);
     }
+  }
+
+  private static DbCommand? TrySelectColumns(
+    IQueryable<T> query,
+    IReadOnlyList<(IProperty Property, string Column)> columns
+  )
+  {
+    try
+    {
+      return FusedInsert
+        .SelectColumns(query, columns.Select(c => c.Property).ToList())
+        .CreateDbCommand();
+    }
+    catch (InvalidOperationException)
+    {
+      // The projection doesn't expose a destination property EF Core can
+      // translate (an unassigned member, a client-side computation).
+      return null;
+    }
+  }
+
+  private static DbCommand CopyCommand(
+    DbConnection connection,
+    DbCommand source,
+    string commandText,
+    DbTransaction? transaction
+  )
+  {
+    var command = connection.CreateCommand();
+    command.CommandText = commandText;
+    command.Transaction = transaction;
+    foreach (DbParameter src in source.Parameters)
+    {
+      var p = command.CreateParameter();
+      p.ParameterName = src.ParameterName;
+      p.Value = src.Value;
+      p.DbType = src.DbType;
+      command.Parameters.Add(p);
+    }
+    return command;
+  }
+
+  private async Task MaterialisedFallbackAsync(DbQuery<T> source, CancellationToken ct)
+  {
+    var rows = await source.ToListAsync(ct).ConfigureAwait(false);
+    await MaterialisedSaveAsync(rows, ct).ConfigureAwait(false);
   }
 
   private async Task MaterialisedSaveAsync(IEnumerable<T> data, CancellationToken ct)
@@ -395,7 +505,8 @@ public sealed class EFCoreQueryStorageAdapter<T>
     }
     finally
     {
-      if (_handle.OwnsContext) await ctx.DisposeAsync().ConfigureAwait(false);
+      if (_handle.OwnsContext)
+        await ctx.DisposeAsync().ConfigureAwait(false);
     }
   }
 
@@ -420,7 +531,7 @@ public sealed class EFCoreQueryStorageAdapter<T>
     {
       throw new InvalidOperationException(
         $"Entity type '{typeof(T).Name}' is not configured in DbContext '{context.GetType().Name}'. "
-        + "Ensure the entity is added to the DbContext model."
+          + "Ensure the entity is added to the DbContext model."
       );
     }
 
@@ -429,7 +540,7 @@ public sealed class EFCoreQueryStorageAdapter<T>
     {
       throw new InvalidOperationException(
         $"Entity type '{typeof(T).Name}' in DbContext '{context.GetType().Name}' has no primary key. "
-        + "Configure one via HasKey() in OnModelCreating."
+          + "Configure one via HasKey() in OnModelCreating."
       );
     }
 
@@ -438,7 +549,7 @@ public sealed class EFCoreQueryStorageAdapter<T>
     {
       throw new InvalidOperationException(
         $"Property '{arrayProperty.Name}' on entity '{typeof(T).Name}' uses array type '{arrayProperty.ClrType.Name}', "
-        + "which cannot be used as an EF Core entity key."
+          + "which cannot be used as an EF Core entity key."
       );
     }
   }

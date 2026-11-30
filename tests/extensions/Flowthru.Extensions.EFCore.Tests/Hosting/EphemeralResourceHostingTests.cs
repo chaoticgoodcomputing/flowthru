@@ -1,0 +1,99 @@
+using Flowthru.Extensions.EFCore.Tests.Fixtures;
+using Flowthru.Flow;
+using Flowthru.Hosting;
+using Flowthru.Prelude;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Flowthru.Extensions.EFCore.Tests.Hosting;
+
+/// <summary>
+/// <c>UseEphemeralDatabase&lt;TContext&gt;</c> and
+/// <c>UseEphemeralSchema&lt;TContext&gt;</c>: the host provisions an ephemeral
+/// database or schema around each run, with the context factory resolved
+/// from DI, so no catalog holds a connection (ADR 0011).
+/// </summary>
+[TestFixture]
+[Category("EFCore")]
+[Category("Lifecycle")]
+public class EphemeralResourceHostingTests
+{
+  private string _dbPath = null!;
+
+  [SetUp]
+  public void SetUp()
+  {
+    _dbPath = Path.Combine(Path.GetTempPath(), $"flowthru-efcore-host-{Guid.NewGuid():N}.db");
+  }
+
+  [TearDown]
+  public void TearDown()
+  {
+    if (File.Exists(_dbPath))
+    {
+      try
+      {
+        File.Delete(_dbPath);
+      }
+      catch
+      { /* best effort */
+      }
+    }
+  }
+
+  [Test]
+  public async Task UseEphemeralDatabase_ProvisionsTheDatabaseForTheRun_AndDropsItAfter()
+  {
+    var existedDuringRun = false;
+    var services = new ServiceCollection();
+    services.AddDbContextFactory<TestDbContext>(o => o.UseSqlite($"Data Source={_dbPath}"));
+    services.AddFlowthru(b =>
+    {
+      b.UseEphemeralDatabase<TestDbContext>(_dbPath);
+      b.RegisterFlow(
+        "probe",
+        () =>
+          FlowBuilder.CreateFlow(
+            "probe",
+            p => p.AddStep("check", () => existedDuringRun = File.Exists(_dbPath))
+          )
+      );
+    });
+    await using var sp = services.BuildServiceProvider();
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync();
+
+    Assert.That(result.IsSuccess, Is.True, () => string.Join("; ", result.StepResults));
+    Assert.That(existedDuringRun, Is.True, "Acquire creates the database before the run.");
+    Assert.That(File.Exists(_dbPath), Is.False, "Release drops it after a successful run.");
+  }
+
+  [Test]
+  public async Task UseEphemeralSchema_WithoutAFactory_FailsTheRunSayingHowToRegisterIt()
+  {
+    var services = new ServiceCollection();
+    services.AddFlowthru(b =>
+    {
+      b.UseEphemeralSchema<TestDbContext>("staging");
+      b.RegisterFlow("noop", () => FlowBuilder.CreateFlow("noop", p => p.AddStep("s", () => { })));
+    });
+    await using var sp = services.BuildServiceProvider();
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync();
+
+    var failure = result.StepResults.OfType<StepResult.Failed>().Single();
+    Assert.That(failure.StepLabel, Is.EqualTo("resource.acquire"));
+    Assert.That(failure.Error.ToString(), Does.Contain("AddDbContextFactory"));
+  }
+
+  [Test]
+  public void UseEphemeralSchema_RejectsAnEmptySchemaName()
+  {
+    var services = new ServiceCollection();
+
+    Assert.That(
+      () => services.AddFlowthru(b => b.UseEphemeralSchema<TestDbContext>(" ")),
+      Throws.ArgumentException
+    );
+  }
+}

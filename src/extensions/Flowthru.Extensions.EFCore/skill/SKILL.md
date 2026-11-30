@@ -40,9 +40,9 @@ services.AddFlowthru(b =>
     // binding, and the factory is resolved from DI when the item binds.
     b.RegisterCatalog<Catalog>();
 
-    // Optional pre-flight hooks: surface a bad connection string or a
-    // misconfigured model at host startup, not at first flow run.
-    b.VerifyEFCoreConnection<SpaceflightsDbContext>();
+    // Optional pre-flight hook: builds the model offline, so a misconfigured
+    // entity fails even a Hermetic smoke test. (Each EF Core item already
+    // checks that its database is reachable at pre-flight.)
     b.VerifyEFCoreConfiguration<SpaceflightsDbContext>();
 });
 ```
@@ -59,7 +59,7 @@ public IItem<IEnumerable<TrainingData>> TrainSplit =>
 _(source: [`SpaceflightsEFCore/Catalog.ModelInput.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/SpaceflightsEFCore/Data/_05_ModelInput/Catalog.ModelInput.cs))_
 <!-- flowthru:snippet:docs:item-efcore-table:end -->
 
-Add `.WithQuery(q => q.OrderBy(…))` to shape or order the read, `.WithSave(…)` to replace the default save, and `.AllowEmpty()` for a table that may legitimately be empty.
+Add `.WithQuery(q => q.OrderBy(…))` to shape or order the read, `.WithSave(…)` to replace the default save (pass `WriteMode.Append` or `WriteMode.Merge` when it keeps existing rows, so `Auto` checks also run after the write), and `.AllowEmpty()` for a table that may legitimately be empty.
 
 Built-in checks are opt-in. `.CheckWriteTarget()` on a table a Flow writes makes pre-flight confirm the table is reachable and its columns match the entity (the item above declares it). On a table no Flow writes, declare `.CheckExists().CheckConformsToSchema()` to compare the live columns with the entity on a sample of rows.
 

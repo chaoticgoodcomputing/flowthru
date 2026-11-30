@@ -6,7 +6,7 @@ namespace Flowthru.Validation.Runtime.Gql;
 /// parallel-safe by default — reads are idempotent and there's no shared
 /// mutable state — so this dependency only exists when a catalog author
 /// caps concurrency against a rate-limited endpoint via
-/// <c>WithGqlConcurrency</c>. Surfaced through Core's
+/// the binding's <c>WithConcurrency</c>. Surfaced through Core's
 /// <see cref="ServiceDependency.External"/> so the scheduler limits
 /// concurrent calls (query or mutation) to the named endpoint.
 /// </summary>
@@ -19,10 +19,9 @@ namespace Flowthru.Validation.Runtime.Gql;
 /// the same capacity governs reads and writes alike.
 /// </para>
 /// </remarks>
-internal sealed record GqlEndpointDependency(
-  string Endpoint,
-  int MaxConcurrency
-) : IExtensionServiceDependency, ICapacityConstrainable
+internal sealed record GqlEndpointDependency(string Endpoint, int MaxConcurrency)
+  : IExtensionServiceDependency,
+    ICapacityConstrainable
 {
   /// <inheritdoc/>
   public string DagId => $"gql:{Endpoint}";
@@ -35,5 +34,8 @@ internal sealed record GqlEndpointDependency(
 
   /// <inheritdoc/>
   public IExtensionServiceDependency ClampTo(int writeCapacity, int readCapacity) =>
-    this with { MaxConcurrency = Math.Min(MaxConcurrency, Math.Min(writeCapacity, readCapacity)) };
+    this with
+    {
+      MaxConcurrency = Math.Min(MaxConcurrency, Math.Min(writeCapacity, readCapacity)),
+    };
 }
