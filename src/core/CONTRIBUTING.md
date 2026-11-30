@@ -38,6 +38,10 @@ Flow and Catalog Developers must keep the experience they're promised: a ceremon
 
 The two principles work in concert: Core uses FP precisely *so that less precision is required of the developer surface*. Slack in one shows up as ceremony in the other.
 
+### Friend assemblies
+
+`InternalsVisibleTo` names test projects only (`<Project>.Tests`), with one exception: `Flowthru.Core` grants it to `Flowthru.FUnit`, because FUnit is part of Core. Its item tests swap an item's binding for a fixture (`CatalogAbstract.ReplaceBinding`) and evaluate every check at full depth (`ItemEvaluation`), and neither belongs on the Catalog Developer surface. Don't extend the exception to extensions or other packages. An extension that needs a Core internal is asking for a public API (or an [[Extension surface]] seam), so design one instead.
+
 ## Source Generators and Code Fixes
 
 Source generators and code fixes are Core concerns, not a specialty:
