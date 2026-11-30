@@ -61,6 +61,7 @@ public static class BuiltinChecks
       (
         _,
         ValidationErrorType.SchemaMismatch
+          or ValidationErrorType.TypeMismatch
           or ValidationErrorType.InvalidFormat
           or ValidationErrorType.EmptyDataset
       ) => ShouldConformToSchema,
