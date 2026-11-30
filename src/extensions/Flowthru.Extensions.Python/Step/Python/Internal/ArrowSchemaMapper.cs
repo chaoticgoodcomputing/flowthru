@@ -129,8 +129,15 @@ public static class ArrowSchemaMapper
       return MapNonNullableType(underlyingType, property);
     }
 
-    // Reference types are nullable by default in Arrow
-    nullable = !clrType.IsValueType;
+    // Reference types are nullable by default in Arrow. So is ImmutableArray<T>:
+    // the marshaller writes a default (uninitialized) one as a null cell.
+    nullable =
+      !clrType.IsValueType
+      || (
+        clrType.IsGenericType
+        && clrType.GetGenericTypeDefinition()
+          == typeof(System.Collections.Immutable.ImmutableArray<>)
+      );
 
     return MapNonNullableType(clrType, property);
   }
@@ -164,7 +171,11 @@ public static class ArrowSchemaMapper
       // Recursively map element type. Element nullability is preserved through
       // the recursive Nullable<T> unwrap inside MapToArrowType, but element-list
       // fields are conventionally nullable so each inner element can be null.
-      var elementArrowType = MapToArrowType(listElementType, property: null, out var elementNullable);
+      var elementArrowType = MapToArrowType(
+        listElementType,
+        property: null,
+        out var elementNullable
+      );
       var elementField = new Field("item", elementArrowType, elementNullable);
       return new ListType(elementField);
     }
@@ -187,7 +198,8 @@ public static class ArrowSchemaMapper
   /// </summary>
   internal static Type? TryGetListElementType(Type type)
   {
-    if (type == typeof(string) || type == typeof(byte[])) return null;
+    if (type == typeof(string) || type == typeof(byte[]))
+      return null;
 
     if (type.IsArray && type.GetArrayRank() == 1)
     {
@@ -199,7 +211,9 @@ public static class ArrowSchemaMapper
     // match wins; nested IEnumerable<T> (e.g. List<List<int>>) is handled by
     // the recursive call in MapNonNullableType.
     var ienum = type.GetInterfaces()
-      .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>));
+      .FirstOrDefault(i =>
+        i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>)
+      );
     if (ienum is not null)
     {
       return ienum.GetGenericArguments()[0];
@@ -237,8 +251,7 @@ public static class ArrowSchemaMapper
   {
     var type = typeof(T);
     var schema = BuildArrowSchema(type);
-    var properties = type
-      .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+    var properties = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
       .Where(p => p.GetIndexParameters().Length == 0)
       .ToList();
 
@@ -258,5 +271,4 @@ public static class ArrowSchemaMapper
     }
     return dict;
   }
-
 }
