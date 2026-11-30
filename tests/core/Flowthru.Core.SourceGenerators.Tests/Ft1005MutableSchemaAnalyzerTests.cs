@@ -71,15 +71,85 @@ public class Ft1005MutableSchemaAnalyzerTests
     Assert.That(await Ft1005(member), Is.Empty);
   }
 
-  /// <summary>
-  /// ADR 0012 also rules out mutable collections, but they aren't reported
-  /// yet: the Python Arrow marshaller supports <c>List&lt;T&gt;</c> and
-  /// <c>T[]</c>, not the read-only collection types.
-  /// </summary>
-  [TestCase("public List<int> Values { get; init; } = new();")]
-  [TestCase("public double[] Coefficients { get; init; } = [];")]
-  public async Task AMutableCollection_IsNotYetReported(string member)
+  [TestCase("public List<int> Values { get; init; } = new();", "List<int>")]
+  [TestCase("public IList<int> Values { get; init; } = new List<int>();", "IList<int>")]
+  [TestCase("public ICollection<int> Values { get; init; } = new List<int>();", "ICollection<int>")]
+  [TestCase("public Collection<int> Values { get; init; } = new();", "Collection<int>")]
+  [TestCase("public double[] Coefficients { get; init; } = [];", "double[]")]
+  [TestCase("public string[,] Grid { get; init; } = new string[0, 0];", "string[,]")]
+  [TestCase(
+    "public Dictionary<string, int> Counts { get; init; } = new();",
+    "Dictionary<string, int>"
+  )]
+  [TestCase(
+    "public IDictionary<string, int> Counts { get; init; } = new Dictionary<string, int>();",
+    "IDictionary<string, int>"
+  )]
+  [TestCase("public HashSet<int> Ids { get; init; } = new();", "HashSet<int>")]
+  [TestCase("public List<int>? Values { get; init; }", "List<int>")]
+  public async Task AMutableCollection_FiresFt1005OnTheType(string member, string flagged)
   {
-    Assert.That(await Ft1005(member), Is.Empty);
+    var diags = await Ft1005(member);
+
+    Assert.That(diags, Has.Count.EqualTo(1));
+    Assert.That(
+      diags[0]
+        .Location.SourceTree!.ToString()
+        .Substring(diags[0].Location.SourceSpan.Start, diags[0].Location.SourceSpan.Length),
+      Is.EqualTo(flagged)
+    );
+    Assert.That(diags[0].GetMessage(), Does.Contain(flagged).And.Contain("mutable collection"));
+  }
+
+  [Test]
+  public async Task AMutableCollection_NestedInAReadOnlyOne_FiresOnTheInnerType()
+  {
+    var diags = await Ft1005("public IReadOnlyList<List<int>> Rows { get; init; } = [];");
+
+    Assert.That(diags, Has.Count.EqualTo(1));
+    var span = diags[0].Location.SourceSpan;
+    Assert.That(
+      diags[0].Location.SourceTree!.ToString().Substring(span.Start, span.Length),
+      Is.EqualTo("List<int>")
+    );
+  }
+
+  [Test]
+  public async Task AMutableCollection_InAPositionalRecordParameter_Fires()
+  {
+    var diags = await AnalyzerTestHarness.RunAsync(
+      new MutableSchemaAnalyzer(),
+      """
+      using System.Collections.Generic;
+      using Flowthru.Data.Schema;
+
+      namespace Sample;
+
+      [FlowthruSchema]
+      public partial record Row(List<int> Values);
+      """,
+      typeof(FlowthruSchemaAttribute).Assembly
+    );
+
+    Assert.That(diags.Where("FT1005").ToList(), Has.Count.EqualTo(1));
+  }
+
+  /// <summary>
+  /// <c>byte[]</c> is a binary scalar column (FlowthruColumn, Arrow
+  /// <c>Binary</c>, EF Core <c>bytea</c>), not a collection of items.
+  /// </summary>
+  [Test]
+  public async Task AByteArray_IsQuiet()
+  {
+    Assert.That(await Ft1005("public byte[] Payload { get; init; } = [];"), Is.Empty);
+  }
+
+  [Test]
+  public async Task AMutableCollectionWithASetter_FiresTwice()
+  {
+    Assert.That(
+      await Ft1005("public List<int> Values { get; set; } = new();"),
+      Has.Count.EqualTo(2)
+    );
   }
 }

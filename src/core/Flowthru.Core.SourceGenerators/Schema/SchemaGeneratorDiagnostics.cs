@@ -99,18 +99,20 @@ public static class SchemaGeneratorDiagnostics
     );
 
   /// <summary>
-  /// FT1005: an item schema property has a <c>set</c> accessor (ADR 0012).
+  /// FT1005: an item schema property has a <c>set</c> accessor or a mutable
+  /// collection type (ADR 0012).
   /// </summary>
   public static readonly DiagnosticDescriptor MutableSchema =
     new(
       id: "FT1005",
-      title: "Item schema property has a set accessor",
-      messageFormat: "Schema '{0}' property '{1}' has a set accessor. Checks and steps share loaded "
-        + "data, so an item schema must be immutable. Use init.",
+      title: "Item schema property is mutable",
+      messageFormat: "Schema '{0}' property '{1}' {2}. Checks and steps share loaded data, so an "
+        + "item schema must be immutable. {3}.",
       category: Category,
       defaultSeverity: DiagnosticSeverity.Error,
       isEnabledByDefault: true,
-      description: "ADR 0012: item schemas must be immutable, so a check or a downstream step can't "
-        + "change what the others see."
+      description: "ADR 0012: item schemas must be deeply immutable, so a check or a downstream "
+        + "step can't change what the others see. Use init accessors and read-only collection "
+        + "types (IReadOnlyList<T>, ImmutableArray<T>, IReadOnlyDictionary<TKey, TValue>)."
     );
 }
