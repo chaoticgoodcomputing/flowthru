@@ -182,6 +182,8 @@ public partial class Catalog
 
   public IItem<IEnumerable<__SCHEMA__>> __NAME__ =>
     Declare(Item.Of<IEnumerable<__SCHEMA__>>("__NAME__")
+      .CheckExists()
+      .CheckConformsToSchema()
       .Bind(b => b.__FORMAT__().AtPath("__PATH__")));
   
   /// ...
@@ -189,6 +191,8 @@ public partial class Catalog
 ```
 
 `Item.Of` names the item and its type, `.Bind` says how and where it's stored, and `Declare` turns the finished declaration into the catalog item your Flows use.
+
+The two `.Check…()` lines are **built-in checks**. Flowthru runs them before any Step does (at *pre-flight*), so a missing file or a file without the columns your schema expects stops the run with a clear message instead of failing halfway through. Built-in checks are opt-in: an item runs only the ones it declares. For raw inputs like these, declare at least `.CheckExists()` (the file is there) and `.CheckConformsToSchema()` (its columns match the schema).
 
 Let's break down what information we need, and where to put it:
 
@@ -211,6 +215,8 @@ Our entry for Companies, then, will look like:
 /// <summary>Raw company data imported from external sources.</summary>
 public IItem<IEnumerable<CompanySchema>> Companies =>
   Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
+    .CheckExists()
+    .CheckConformsToSchema()
     .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
 ```
 _(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Data/_01_Raw/Catalog.Raw.cs))_
@@ -230,16 +236,22 @@ public partial class Catalog
   /// <summary>Raw company data imported from external sources.</summary>
   public IItem<IEnumerable<CompanySchema>> Companies =>
     Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
+      .CheckExists()
+      .CheckConformsToSchema()
       .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
 
   /// <summary>Raw review data imported from external sources.</summary>
   public IItem<IEnumerable<ReviewSchema>> Reviews =>
     Declare(Item.Of<IEnumerable<ReviewSchema>>("Reviews")
+      .CheckExists()
+      .CheckConformsToSchema()
       .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/reviews.csv")));
 
   /// <summary>Raw shuttle data imported from external sources (Excel).</summary>
   public IItem<IEnumerable<ShuttleSchema>> Shuttles =>
     Declare(Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
+      .CheckExists()
+      .CheckConformsToSchema()
       .Bind(b => b.Excel().AtPath("_01_Raw/Datasets/shuttles.xlsx").WithSheet("Sheet1")));
 }
 ```

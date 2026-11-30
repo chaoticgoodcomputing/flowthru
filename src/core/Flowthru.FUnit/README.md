@@ -76,7 +76,8 @@ public class CompaniesTests : FUnitCatalogContext
   attributes run the test once per file.
 - `[Fails]` is the exact set of failures (none means nothing fails), `[Passes]` requires the check
   ran and passed, and `[Skips]` requires it was skipped. Built-in checks are named through
-  `BuiltinChecks` constants. A label that matches no check fails with "did you mean …?".
+  `BuiltinChecks` constants, and only the ones the item declares (`.CheckExists()`,
+  `.CheckConformsToSchema()`, …) are evaluated. A label that matches no check fails with "did you mean …?".
 - Analyzers catch mistakes at build time, each with a code fix: an unknown label (FU200; the fix
   also updates every test naming a reworded check), a check no test fails (FU201, warning), a
   fixture format that can't hold the item, such as `[CsvFixture]` on a nested schema (FU202), and

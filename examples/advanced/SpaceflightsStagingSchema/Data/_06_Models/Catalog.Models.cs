@@ -12,6 +12,7 @@ public partial class ProductionCatalog
   public IItem<LinearRegressionModel> Regressor =>
     Declare(
       Item.Of<LinearRegressionModel>("Regressor")
+        .CheckWriteTarget()
         .Bind(b => b.Using<ProductionDbContext>().EFCoreEntity())
     );
 }

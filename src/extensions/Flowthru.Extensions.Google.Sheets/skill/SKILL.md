@@ -46,6 +46,8 @@ Bind the item with `.Bind(b => b.Using<ISheetsGateway>().GoogleSheets(spreadshee
 ```csharp
 public IItem<IEnumerable<RawSaleSchema>> RawSales =>
   Declare(Item.Of<IEnumerable<RawSaleSchema>>("RawSales")
+    .CheckExists()
+    .CheckConformsToSchema()
     .Bind(b => b.Using<ISheetsGateway>().GoogleSheets(SpreadsheetId, tableName: "RawSales")));
 ```
 _(source: [`GoogleSheets/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/GoogleSheets/Data/_01_Raw/Catalog.Raw.cs))_
@@ -53,7 +55,7 @@ _(source: [`GoogleSheets/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputin
 
 ## Gotchas (FTGS diagnostics)
 
-These fire at **pre-flight** (before Step logic runs) — the codes are grep-able in build/run output:
+These fire at **pre-flight** (before Step logic runs) from the built-in checks the Item declares — `.CheckExists().CheckConformsToSchema()` on a table a Flow reads, `.CheckWriteTarget()` on one it writes; built-ins are opt-in, so an Item that declares none isn't probed. The codes are grep-able in build/run output:
 
 - **`FTGS1601` spreadsheet not found / `FTGS1602` access denied** — bad `spreadsheetId` or the auth principal lacks access. Share the sheet with your service account's email.
 - **`FTGS1603` table not found** — the spreadsheet is reachable but has no tab named `tableName`. A *read* fails here; a *write* creates the table instead. Names are matched case-insensitively.

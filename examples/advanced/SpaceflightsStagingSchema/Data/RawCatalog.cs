@@ -19,6 +19,7 @@ public partial class RawCatalog : CatalogAbstract
   public IItem<SeedingOptions> SeedingOptions =>
     Declare(
       Item.Of<SeedingOptions>("SeedingOptions")
+        .CheckExists()
         .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataProcessing:Seeding"))
     );
 }

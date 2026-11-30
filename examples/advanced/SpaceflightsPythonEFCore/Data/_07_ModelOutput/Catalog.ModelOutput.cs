@@ -19,6 +19,7 @@ public partial class Catalog
   public IItem<IEnumerable<ModelPredictions>> ModelPredictions =>
     Declare(
       Item.Of<IEnumerable<ModelPredictions>>("ModelPredictions")
+        .CheckWriteTarget()
         .Bind(b => b.Using<SpaceflightsDbContext>().EFCoreTable().WithSave(BulkSavePredictions))
     );
 
