@@ -145,37 +145,75 @@ internal sealed class BulkTransferTargetItem<T>
       .Into(sink)
       .MapError(CheckingSink<T>.Unwrap)
       .Bind(done =>
-        sink is CheckingSink<T> { Settled: { } settled }
-          ? RecordStreamed(settled)
+        _origin is Item<IEnumerable<T>> { HasChecks: true } item
+          ? FlowIO
+            .LiftAsync(
+              ct => AfterStreamAsync(item, (sink as CheckingSink<T>)?.Settled, ct),
+              source: $"BulkTransferTargetItem[{Label}].Checks"
+            )
+            .Bind(failed => failed is null ? FlowIO.Pure(done) : FlowIO.Fail<FlowUnit>(failed))
           : FlowIO.Pure(done)
       );
 
   /// <summary>
-  /// Record the outcomes the checking sink settled against what the target
-  /// now stores (ADR 0014), like an eager <c>BeforeWrite</c> pass: only when
-  /// the store holds exactly the streamed rows, an overwrite through a
-  /// lossless binding.
+  /// Once the stream committed: the target's <c>AfterWrite</c> checks judge
+  /// what it stores, as after an eager write (ADR 0013). A streamed write
+  /// can't be withheld, so a failure leaves the data in place, marked invalid.
+  /// On a pass the outcomes are recorded against the stored fingerprint and
+  /// any invalid mark is lifted (ADR 0014); the outcomes the checking sink
+  /// settled count only when the store holds exactly the streamed rows, an
+  /// overwrite through a lossless binding.
   /// </summary>
-  private FlowIO<FlowUnit> RecordStreamed(ItemReport settled)
+  /// <returns>The first failed Error check or failed read; <c>null</c> on a pass.</returns>
+  private async Task<RuntimeError?> AfterStreamAsync(
+    Item<IEnumerable<T>> item,
+    ItemReport? settled,
+    CancellationToken ct
+  )
   {
-    if (
-      _origin is not Item<IEnumerable<T>> item
-      || item.BindingTraits.WriteMode != WriteMode.Overwrite
-      || item.BindingTraits.LossyRoundTrip
-    )
-      return FlowIO.Pure(FlowUnit.Default);
-    return FlowIO.LiftAsync(
-      async ct =>
+    var role = item.RoleWhen(writing: true);
+    var cache = Caching.CheckCache.Current;
+    ItemReport? afterWrite = null;
+    if (item.ChecksAt(CheckAt.AfterWrite, role))
+    {
+      var stored = await item.Storage.Load().Run(ct).ConfigureAwait(false);
+      if (stored is not EffResult<IEnumerable<T>>.Success read)
+        return ((EffResult<IEnumerable<T>>.Failure)stored).Error;
+      afterWrite = item.EvaluateAt(CheckAt.AfterWrite, role, read.Value, out _);
+      if (afterWrite.Errors.FirstOrDefault() is { } error)
       {
+        var failure = new RuntimeError.CheckFailed(
+          Label,
+          error.Id,
+          error.Label,
+          error.Detail ?? "",
+          CheckAt.AfterWrite
+        );
+        cache?.MarkInvalid(Label, failure.CheckId, failure.CheckLabel, failure.Detail);
         if (
-          Caching.CheckCache.Current is { } cache
-          && await item.FingerprintAsync(ct).ConfigureAwait(false) is { } fingerprint
+          CheckRunScope.Current?.Recorder is { } recorder
+          && await recorder.MarkInvalid(Label, afterWrite).Run(ct).ConfigureAwait(false)
+            is EffResult<FlowUnit>.Failure recording
         )
-          cache.Record(settled, item.Checks, fingerprint);
-        return FlowUnit.Default;
-      },
-      source: $"BulkTransferTargetItem[{Label}].Record"
-    );
+          return recording.Error;
+        return failure;
+      }
+    }
+    if (cache is null)
+      return null;
+    if (cache.InvalidMark(Label) is not null)
+      cache.ClearInvalid(Label);
+    if (await item.FingerprintAsync(ct).ConfigureAwait(false) is not { } fingerprint)
+      return null;
+    if (
+      settled is not null
+      && item.BindingTraits.WriteMode == WriteMode.Overwrite
+      && !item.BindingTraits.LossyRoundTrip
+    )
+      cache.Record(settled, item.Checks, fingerprint);
+    if (afterWrite is not null)
+      cache.Record(afterWrite, item.Checks, fingerprint);
+    return null;
   }
 
   /// <summary>

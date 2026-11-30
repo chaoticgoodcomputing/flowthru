@@ -1,0 +1,392 @@
+using Flowthru.Caching;
+using Flowthru.Core.Tests.Storage;
+using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
+using Flowthru.Data.Storage;
+using Flowthru.Flow;
+using Flowthru.Prelude;
+using Flowthru.Validation.Runtime;
+
+namespace Flowthru.Core.Tests.Flow;
+
+/// <summary>
+/// Streamed paths run the timings the eager path runs (ADR 0013): a streamed
+/// transfer judges what its target stores after the stream (<c>AfterWrite</c>),
+/// and a read through <c>.AsStream()</c> judges each row as it's pulled
+/// (<c>BeforeRead</c>), using the check cache (ADR 0014) like an eager read.
+/// </summary>
+[TestFixture]
+[Category("Flow")]
+public class StreamedCheckTimingTests
+{
+  private string _dir = null!;
+
+  [SetUp]
+  public void SetUp()
+  {
+    _dir = Path.Combine(Path.GetTempPath(), $"flowthru-streamed-timings-{Guid.NewGuid():N}");
+    Directory.CreateDirectory(_dir);
+  }
+
+  [TearDown]
+  public void TearDown()
+  {
+    if (Directory.Exists(_dir))
+      Directory.Delete(_dir, recursive: true);
+  }
+
+  private static readonly TestRow[] Rows =
+  [
+    new() { Id = 1, Name = "alpha" },
+    new() { Id = 2, Name = "beta" },
+    new() { Id = 3, Name = "" },
+    new() { Id = 4, Name = "delta" },
+  ];
+
+  private static RuntimeError.CheckFailed CheckFailure(FlowResult result) =>
+    (RuntimeError.CheckFailed)
+      (
+        (RuntimeError.StepFailed)result.StepResults.OfType<StepResult.Failed>().Single().Error
+      ).Cause;
+
+  private static CheckCache MarkedInvalid(string itemLabel)
+  {
+    var cache = new CheckCache(CacheManifest.Empty);
+    cache.MarkInvalid(itemLabel, "earlier-check", "earlier check", "it failed before");
+    return cache;
+  }
+
+  // ── AfterWrite on a streamed transfer ──────────────────────────────────
+
+  private async Task<IItem<IEnumerable<TestRow>>> Source()
+  {
+    var source = ItemFactory.Enumerable.Json<TestRow>("orders", Path.Combine(_dir, "orders.json"));
+    await source.Save(Rows).Run();
+    return source;
+  }
+
+  private static IItem<IEnumerable<TestRow>> Target(
+    AppendingStore<TestRow> store,
+    BindingTraits traits,
+    Func<
+      ItemAnchor<IEnumerable<TestRow>, SingleEnvironment>,
+      ItemAnchor<IEnumerable<TestRow>, SingleEnvironment>
+    > checks
+  ) =>
+    new TargetCatalog().Bind(
+      checks(Item.Of<IEnumerable<TestRow>>("warehouse"))
+        .Bind(_ => new StoreBinding<TestRow>(store, traits))
+    );
+
+  private static readonly BindingTraits Appending = new() { WriteMode = WriteMode.Append };
+
+  [Test]
+  public async Task AnAppendingTarget_JudgesWhatItStores_AfterTheStream()
+  {
+    // The stream alone holds four rows (passes BeforeWrite); with the row
+    // already stored, the target holds five.
+    var store = new AppendingStore<TestRow>([new() { Id = 0, Name = "kept" }]);
+    var target = Target(
+      store,
+      Appending,
+      a => a.Check(condition: r => r.RowCount().MustBeLessOrEqualTo(4), label: "at most four rows")
+    );
+    var cache = new CheckCache(CacheManifest.Empty);
+    var source = await Source();
+
+    FlowResult result;
+    using (CheckCache.Use(cache))
+      result = await FlowBuilder
+        .CreateFlow("transfer", p => p.AddBulkTransfer(source, target))
+        .RunAsync();
+
+    var failure = CheckFailure(result);
+    Assert.That(failure.CheckLabel, Is.EqualTo("at most four rows"));
+    Assert.That(failure.Timing, Is.EqualTo(CheckAt.AfterWrite));
+    // An unstaged write stays in the store, marked invalid.
+    Assert.That(store.Stored, Has.Count.EqualTo(5));
+    Assert.That(cache.InvalidMark("warehouse")?.CheckLabel, Is.EqualTo("at most four rows"));
+  }
+
+  [Test]
+  public async Task AnAppendingTargetThatPasses_RecordsItsOutcome_AndLiftsTheMark()
+  {
+    var store = new AppendingStore<TestRow>([]);
+    var target = Target(
+      store,
+      Appending,
+      a => a.Check(condition: r => r.RowCount().MustBeLessOrEqualTo(4), label: "at most four rows")
+    );
+    var cache = MarkedInvalid("warehouse");
+    var source = await Source();
+
+    FlowResult result;
+    using (CheckCache.Use(cache))
+      result = await FlowBuilder
+        .CreateFlow("transfer", p => p.AddBulkTransfer(source, target))
+        .RunAsync();
+
+    Assert.That(result.IsSuccess, Is.True, result.FirstFailure?.Error.Message);
+    Assert.That(cache.InvalidMark("warehouse"), Is.Null);
+    var recorded = cache.ApplyTo(CacheManifest.Empty).Items["warehouse"].Checks;
+    Assert.That(recorded["at-most-four-rows"].Outcome, Is.EqualTo(CheckOutcome.Passed));
+    Assert.That(recorded["at-most-four-rows"].ItemFingerprint, Is.EqualTo("v1"));
+  }
+
+  [Test]
+  public async Task AnExplicitAfterWriteCheck_RunsOnALosslessTarget()
+  {
+    var store = new AppendingStore<TestRow>([new() { Id = 0, Name = "kept" }]);
+    var target = Target(
+      store,
+      BindingTraits.Default,
+      a =>
+        a.Check(
+          condition: r => r.RowCount().MustBeLessOrEqualTo(4),
+          label: "at most four rows",
+          at: CheckAt.AfterWrite
+        )
+    );
+    var source = await Source();
+
+    var result = await FlowBuilder
+      .CreateFlow("transfer", p => p.AddBulkTransfer(source, target))
+      .RunAsync();
+
+    Assert.That(CheckFailure(result).Timing, Is.EqualTo(CheckAt.AfterWrite));
+  }
+
+  // ── BeforeRead on .AsStream() ──────────────────────────────────────────
+
+  private async Task<IItem<IEnumerable<TestRow>>> Declared(
+    Func<
+      ItemAnchor<IEnumerable<TestRow>, SingleEnvironment>,
+      ItemAnchor<IEnumerable<TestRow>, SingleEnvironment>
+    > checks
+  )
+  {
+    var path = Path.Combine(_dir, "orders.json");
+    await ItemFactory.Enumerable.Json<TestRow>("seed", path).Save(Rows).Run();
+    return new SourceCatalog().Bind(
+      checks(Item.Of<IEnumerable<TestRow>>("orders")).Bind(b => b.Json().AtPath(path))
+    );
+  }
+
+  [Test]
+  public async Task AStreamedRead_JudgesEachRow_AndStopsAtTheFirstBadOne()
+  {
+    var orders = await Declared(a =>
+      a.CheckEach(
+        condition: r => r.Name.Length > 0,
+        label: "names should not be blank",
+        at: CheckAt.BeforeRead
+      )
+    );
+    var sink = new CollectingSink<TestRow>(batchSize: 1);
+
+    var result = await FlowBuilder
+      .CreateFlow("load", p => p.AddBulkLoad(orders.AsStream(), sink))
+      .RunAsync();
+
+    var failure = CheckFailure(result);
+    Assert.That(failure.ItemLabel, Is.EqualTo("orders"));
+    Assert.That(failure.CheckLabel, Is.EqualTo("names should not be blank"));
+    Assert.That(failure.Timing, Is.EqualTo(CheckAt.BeforeRead));
+    // The bad row never reaches the consumer, and the consumer never completes.
+    Assert.That(sink.Rows.Select(r => r.Id), Is.EqualTo(new[] { 1, 2 }));
+    Assert.That(sink.Completed, Is.False);
+  }
+
+  [Test]
+  public async Task AStreamedRead_SettlesDatasetChecks_AtTheEndOfTheStream()
+  {
+    var orders = await Declared(a =>
+      a.Check(
+        condition: r => r.RowCount().MustBeGreaterThan(10),
+        label: "should hold many rows",
+        at: CheckAt.BeforeRead
+      )
+    );
+    var sink = new CollectingSink<TestRow>(batchSize: 10);
+
+    var result = await FlowBuilder
+      .CreateFlow("load", p => p.AddBulkLoad(orders.AsStream(), sink))
+      .RunAsync();
+
+    Assert.That(CheckFailure(result).CheckLabel, Is.EqualTo("should hold many rows"));
+    Assert.That(sink.Completed, Is.False);
+  }
+
+  [Test]
+  public async Task AStreamedReadThatPasses_RecordsItsOutcomes_AndAReadAgainReusesThem()
+  {
+    var orders = await Declared(a =>
+      a.CheckEach(condition: r => r.Id > 0, label: "ids should be positive", at: CheckAt.BeforeRead)
+    );
+    var cache = new CheckCache(CacheManifest.Empty);
+    var sink = new CollectingSink<TestRow>(batchSize: 10);
+
+    FlowResult result;
+    using (CheckCache.Use(cache))
+      result = await FlowBuilder
+        .CreateFlow("load", p => p.AddBulkLoad(orders.AsStream(), sink))
+        .RunAsync();
+
+    Assert.That(result.IsSuccess, Is.True, result.FirstFailure?.Error.Message);
+    Assert.That(sink.Rows, Has.Count.EqualTo(Rows.Length));
+    var recorded = cache.ApplyTo(CacheManifest.Empty).Items["orders"].Checks;
+    Assert.That(recorded["ids-should-be-positive"].Outcome, Is.EqualTo(CheckOutcome.Passed));
+    Assert.That(recorded["ids-should-be-positive"].ItemFingerprint, Is.Not.Null);
+  }
+
+  [Test]
+  public async Task AStreamedRead_ReusesACachedPass_InsteadOfJudgingAgain()
+  {
+    // The rows fail the check, but a pass is recorded against what's stored:
+    // the read trusts the cache (ADR 0014), as an eager read does.
+    var orders = await Declared(a =>
+      a.CheckEach(
+        condition: r => r.Name.Length > 0,
+        label: "names should not be blank",
+        at: CheckAt.BeforeRead
+      )
+    );
+    var declared = (Item<IEnumerable<TestRow>>)orders;
+    var cache = new CheckCache(CacheManifest.Empty);
+    cache.Record(
+      "orders",
+      declared.Checks[0].Id,
+      declared.Checks[0].DefinitionHash,
+      await declared.FingerprintAsync(CancellationToken.None),
+      CheckOutcome.Passed
+    );
+    var sink = new CollectingSink<TestRow>(batchSize: 10);
+
+    FlowResult result;
+    using (CheckCache.Use(cache))
+      result = await FlowBuilder
+        .CreateFlow("load", p => p.AddBulkLoad(orders.AsStream(), sink))
+        .RunAsync();
+
+    Assert.That(result.IsSuccess, Is.True, result.FirstFailure?.Error.Message);
+    Assert.That(sink.Rows, Has.Count.EqualTo(Rows.Length));
+  }
+
+  // ── Fixtures ───────────────────────────────────────────────────────────
+
+  private sealed class TargetCatalog : CatalogAbstract
+  {
+    public IItem<IEnumerable<TestRow>> Bind(
+      ItemAnchor<IEnumerable<TestRow>, SingleEnvironment> anchor
+    ) => Declare(anchor, "Warehouse");
+  }
+
+  private sealed class SourceCatalog : CatalogAbstract
+  {
+    public IItem<IEnumerable<TestRow>> Bind(
+      ItemAnchor<IEnumerable<TestRow>, SingleEnvironment> anchor
+    ) => Declare(anchor, "Orders");
+  }
+
+  private sealed class CollectingSink<T>(int batchSize) : IFlowSink<T>
+  {
+    public List<T> Rows { get; } = [];
+    public bool Completed { get; private set; }
+    public int BatchSize => batchSize;
+
+    public ValueTask OpenAsync(CancellationToken cancellationToken) => ValueTask.CompletedTask;
+
+    public ValueTask WriteBatchAsync(IReadOnlyList<T> batch, CancellationToken cancellationToken)
+    {
+      Rows.AddRange(batch);
+      return ValueTask.CompletedTask;
+    }
+
+    public ValueTask CompleteAsync(CancellationToken cancellationToken)
+    {
+      Completed = true;
+      return ValueTask.CompletedTask;
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+  }
+
+  /// <summary>
+  /// A store a streaming sink appends to on commit, with a fingerprint that
+  /// changes on every committed stream.
+  /// </summary>
+  private sealed class AppendingStore<T>(List<T> stored) : IFlowSink<T>
+  {
+    private readonly List<T> _pending = [];
+
+    public List<T> Stored { get; } = stored;
+    public int Version { get; private set; }
+    public int BatchSize => 10;
+
+    public ValueTask OpenAsync(CancellationToken cancellationToken)
+    {
+      _pending.Clear();
+      return ValueTask.CompletedTask;
+    }
+
+    public ValueTask WriteBatchAsync(IReadOnlyList<T> batch, CancellationToken cancellationToken)
+    {
+      _pending.AddRange(batch);
+      return ValueTask.CompletedTask;
+    }
+
+    public ValueTask CompleteAsync(CancellationToken cancellationToken)
+    {
+      Stored.AddRange(_pending);
+      Version++;
+      return ValueTask.CompletedTask;
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+  }
+
+  private sealed record StoreBinding<T>(AppendingStore<T> Store, BindingTraits StoreTraits)
+    : IBinding<IEnumerable<T>>
+    where T : notnull
+  {
+    public string Format => "store";
+
+    public BindingTraits Traits => StoreTraits;
+
+    public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+
+    public IBinding<IEnumerable<T>> WithValues(IReadOnlyDictionary<string, string> values) => this;
+
+    public IStorageAdapter<IEnumerable<T>> CreateAdapter(BindingContext context) =>
+      new StoreAdapter<T>(Store);
+  }
+
+  private sealed class StoreAdapter<T>(AppendingStore<T> store)
+    : IStorageAdapter<IEnumerable<T>>,
+      ISupportsStreamingSink<T>,
+      ISupportsFingerprint
+    where T : notnull
+  {
+    public StorageTraits Traits { get; } = new() { IsTransactional = true };
+
+    public IFlowSink<T> OpenStreamingSink() => store;
+
+    public FlowIO<string> Fingerprint() => FlowIO.Pure($"v{store.Version}");
+
+    public FlowIO<IEnumerable<T>> Load() => FlowIO.Pure<IEnumerable<T>>(store.Stored.ToArray());
+
+    public FlowIO<FlowUnit> Save(IEnumerable<T> data) =>
+      FlowIO.Fail<FlowUnit>(
+        new RuntimeError.External("StoreAdapter.Save", new InvalidOperationException("sink only"))
+      );
+
+    public FlowIO<bool> Exists() => FlowIO.Pure(true);
+
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
+      FlowIO.Pure(ValidationResult.Success());
+
+    public FlowIO<ValidationResult> ProbeAllRows() => FlowIO.Pure(ValidationResult.Success());
+
+    public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
+  }
+}
