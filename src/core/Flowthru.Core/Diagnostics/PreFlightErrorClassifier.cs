@@ -94,6 +94,12 @@ public static class PreFlightErrorClassifier
         bf.Message,
         bf
       ),
+      PreFlightError.UnknownEnvironment ue => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightUnknownEnvironment,
+        "UnknownEnvironment",
+        ue.Message,
+        ue
+      ),
       PreFlightError.External e => new PreFlightErrorReport(
         e.Cause.DiagnosticCode,
         e.Cause.Category,

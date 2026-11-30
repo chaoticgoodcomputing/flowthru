@@ -33,27 +33,34 @@ namespace SpaceflightsHybridCatalog;
 /// </remarks>
 public class Program
 {
+  // The CLI resolves the environment (--env, then DOTNET_ENVIRONMENT, then
+  // ASPNETCORE_ENVIRONMENT, then "Development") and passes it in, so the
+  // appsettings file, the catalog and `catalog list` all name the same one.
   public static Task<int> Main(string[] args) =>
     FlowthruCli.RunStandaloneAsync(
       args,
-      services => ConfigureServices(services, Directory.GetCurrentDirectory(), args)
+      (services, environment) =>
+        ConfigureServices(services, Directory.GetCurrentDirectory(), environment)
     );
 
   /// <summary>Build a service provider for tests / external host adapters.</summary>
   public static IServiceProvider ConfigureServices(string? basePath = null)
   {
     var services = new ServiceCollection();
-    ConfigureServices(services, basePath ?? Directory.GetCurrentDirectory(), args: []);
+    ConfigureServices(
+      services,
+      basePath ?? Directory.GetCurrentDirectory(),
+      FlowthruEnvironment.Resolve([])
+    );
     return services.BuildServiceProvider();
   }
 
-  private static void ConfigureServices(IServiceCollection services, string basePath, string[] args)
+  private static void ConfigureServices(
+    IServiceCollection services,
+    string basePath,
+    string environment
+  )
   {
-    // --env, then DOTNET_ENVIRONMENT, then ASPNETCORE_ENVIRONMENT,
-    // then "Development". Resolved once here because the appsettings file
-    // and the catalog's environment must agree.
-    var environment = FlowthruEnvironment.Resolve(args);
-
     var dataPath = Path.Combine(basePath, "Data");
 
     // Environment variables are added last, so they override every JSON file.
@@ -108,8 +115,8 @@ public class Program
       // ── Environment selection ───────────────────────────────────────────
       // One Catalog. Each item's .Bind(...) covers every Deployment case;
       // SelectEnvironment picks the case whose type name matches. A name that
-      // matches no case (e.g. "Prod") fails when the catalog is resolved and
-      // lists the valid names.
+      // matches no case (e.g. "Prod") fails pre-flight (FT3012) before any
+      // step runs, listing the valid names.
       flowthru.RegisterCatalog<Catalog>().SelectEnvironment(environment);
 
       // No `if (hasDatabase) VerifyEFCore…()` block: EFCore bindings

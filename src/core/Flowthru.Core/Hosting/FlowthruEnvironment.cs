@@ -42,10 +42,27 @@ public static class FlowthruEnvironment
   {
     ArgumentNullException.ThrowIfNull(args);
     ArgumentNullException.ThrowIfNull(getVariable);
+    return FromArgumentOrVariables(FromArgs(args), getVariable);
+  }
 
-    var fromArgs = FromArgs(args);
-    if (fromArgs is not null)
-      return fromArgs;
+  /// <summary>
+  /// Resolve the environment name from an already-parsed <c>--env</c> value
+  /// (<paramref name="argument"/>, <c>null</c> when none was given) and the
+  /// process environment variables. A host that parses its arguments once
+  /// (<c>FlowthruCli</c>) uses this rather than re-reading them.
+  /// </summary>
+  public static string FromArgumentOrVariables(string? argument) =>
+    FromArgumentOrVariables(argument, Environment.GetEnvironmentVariable);
+
+  /// <summary>
+  /// Resolve the environment name from an already-parsed <c>--env</c> value
+  /// and <paramref name="getVariable"/> (an environment-variable lookup).
+  /// </summary>
+  public static string FromArgumentOrVariables(string? argument, Func<string, string?> getVariable)
+  {
+    ArgumentNullException.ThrowIfNull(getVariable);
+    if (!string.IsNullOrWhiteSpace(argument))
+      return argument.Trim();
 
     foreach (var variable in Variables)
     {

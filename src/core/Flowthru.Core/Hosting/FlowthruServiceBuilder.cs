@@ -30,6 +30,7 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
   private readonly List<IRegistrationValidationHook> _registrationHooks = new();
   private readonly List<InspectorRegistration> _inspectors = new();
   private readonly List<Type> _catalogTypes = new();
+  private readonly List<IEnvironmentSelection> _environmentSelections = new();
   private readonly FlowthruMetadataBuilder _metadataBuilder = new();
 
   public FlowthruServiceBuilder(IServiceCollection services)
@@ -134,6 +135,26 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
     _catalogTypes.Add(typeof(TCatalog));
     return this;
   }
+
+  internal void AddEnvironmentSelection(IEnvironmentSelection selection) =>
+    _environmentSelections.Add(selection);
+
+  /// <summary>
+  /// Every selected environment name that matches no case of its catalog's
+  /// environment type. Read from the registrations alone, so the host can
+  /// report it before any catalog is constructed or flow built.
+  /// </summary>
+  internal IReadOnlyList<PreFlightError> UnknownEnvironments() =>
+    _environmentSelections
+      .Where(s =>
+        s.EnvironmentName is { } name
+        && !s.ValidNames.Contains(name, StringComparer.OrdinalIgnoreCase)
+      )
+      .Select(s =>
+        (PreFlightError)
+          new PreFlightError.UnknownEnvironment(s.CatalogName, s.EnvironmentName!, s.ValidNames)
+      )
+      .ToList();
 
   // ── RegisterFlow arity overloads ────────────────────────────────────────
 
