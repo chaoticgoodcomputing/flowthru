@@ -263,6 +263,57 @@ public class BuiltinCheckFlowTests
   }
 
   [Test]
+  public async Task AProbeThatThrew_FailsTheFirstDeclaredBuiltin_EvenWhenItIsOnlyExists()
+  {
+    // An exception in the probe can't be classified; it must not pass silently.
+    var threw = ValidationResult.FromException("Raw", new InvalidOperationException("boom"));
+    await using var sp = Host(threw, builtins: item => item.CheckExists());
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("main", Deep);
+
+    Assert.That(result.IsSuccess, Is.False);
+    var report = result.CheckReports.Single(r => r.ItemLabel == "Raw");
+    Assert.That(
+      report.Results.Select(r => (r.Label, r.Outcome)),
+      Is.EqualTo(
+        new[]
+        {
+          (BuiltinChecks.ShouldExist, CheckOutcome.Failed),
+          ("rating should not be negative", CheckOutcome.Skipped),
+        }
+      )
+    );
+    Assert.That(report[BuiltinChecks.ShouldExist].Detail, Does.Contain("boom"));
+  }
+
+  [Test]
+  public async Task AnErrorPastTheLastDeclaredBuiltin_IsDropped()
+  {
+    // Only exists is declared; a schema mismatch belongs to a link nobody asked for.
+    var missingColumn = ValidationResult.Failure(
+      "Raw",
+      ValidationErrorType.SchemaMismatch,
+      "column 'rating' is missing"
+    );
+    await using var sp = Host(missingColumn, builtins: item => item.CheckExists());
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("main", Deep);
+
+    Assert.That(result.IsSuccess, Is.True);
+    var report = result.CheckReports.Single(r => r.ItemLabel == "Raw");
+    Assert.That(
+      report.Results.Select(r => (r.Label, r.Outcome)),
+      Is.EqualTo(
+        new[]
+        {
+          (BuiltinChecks.ShouldExist, CheckOutcome.Passed),
+          ("rating should not be negative", CheckOutcome.Passed),
+        }
+      )
+    );
+  }
+
+  [Test]
   public async Task DepthSelectsBuiltinTiers_DeserializesWaitsForDeep()
   {
     await using var sp = Host(ValidationResult.Success());
