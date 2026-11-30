@@ -8,17 +8,18 @@ namespace Flowthru.Data.Storage.EFCore;
 
 /// <summary>
 /// Extension methods on <see cref="IDbContextFactory{TContext}"/> that
-/// build catalog-attachable <see cref="FlowResource{TScope}"/> values
-/// for EF Core lifecycle scenarios — provisioning an ephemeral
-/// database or schema for the duration of a flow run.
+/// build <see cref="FlowResource{TScope}"/> values for EF Core lifecycle
+/// scenarios — provisioning an ephemeral database or schema for the
+/// duration of a flow run.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Catalogs override <c>Resource</c> to declare a lifecycle:
+/// A host declares the lifecycle in <c>Program.cs</c>, with the context
+/// factory resolved from DI
+/// (<see cref="Flowthru.Hosting.EFCoreEphemeralResourceExtensions"/>):
 /// </para>
 /// <code>
-/// public override IFlowResource Resource =&gt;
-///   _factory.EphemeralDatabase("staging.db");
+/// services.AddFlowthru(b =&gt; b.UseEphemeralDatabase&lt;StagingDbContext&gt;("staging.db"));
 /// </code>
 /// <para>
 /// Database mode is provider-agnostic: acquisition runs
