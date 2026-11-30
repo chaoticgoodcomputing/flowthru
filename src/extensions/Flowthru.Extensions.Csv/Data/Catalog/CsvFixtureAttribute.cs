@@ -37,23 +37,14 @@ public sealed class CsvFixtureAttribute : FixtureAttribute
   public string[]? NullValues { get; set; }
 
   /// <inheritdoc/>
-  public override IBinding<T> CreateBinding<T>()
-  {
-    var row =
-      RowTypeOf<T>()
-      ?? throw Unsupported<T>("CSV holds rows, so the item must be IEnumerable<TRow>");
-    if (
-      !typeof(IFlatSchema).IsAssignableFrom(row) || !typeof(ITextSerializable).IsAssignableFrom(row)
-    )
-      throw Unsupported<T>($"{row.Name} must be a flat [FlowthruSchema] record");
-    return InvokeGeneric<IBinding<T>>(
+  public override IBinding<T> CreateBinding<T>() =>
+    InvokeGeneric<IBinding<T>>(
       typeof(CsvFixtureAttribute),
       nameof(Rows),
-      row,
+      SchemaTypeOf<T>(),
       ResolvedPath,
       NullValues
     );
-  }
 
   private static IBinding<IEnumerable<TRow>> Rows<TRow>(string path, string[]? nullValues)
     where TRow : notnull, IFlatSchema, ITextSerializable

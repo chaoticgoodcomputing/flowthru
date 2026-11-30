@@ -17,7 +17,7 @@ public partial class Catalog
       Item.Of<IEnumerable<BenchmarkMeasurement>>("Measurements")
         .CheckExists()
         .CheckConformsToSchema()
-        .Bind(b => b.Csv().AtPath($"{_basePath}/_01_Raw/Datasets/benchmark_measurements.csv"))
+        .Bind(b => b.Csv().AtPath(MeasurementsPath))
     );
 
   /// <summary>Markdown template for the benchmark report — <c>{{token}}</c> placeholders filled by the renderer Step.</summary>
@@ -26,6 +26,6 @@ public partial class Catalog
       Item.Of<string>("BenchmarkReportTemplate")
         .CheckExists()
         .CheckConformsToSchema()
-        .Bind(b => b.Text().AtPath($"{_basePath}/_01_Raw/Templates/benchmark_report.md"))
+        .Bind(b => b.Text().AtPath("_01_Raw/Templates/benchmark_report.md"))
     );
 }

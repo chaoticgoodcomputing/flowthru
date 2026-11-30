@@ -15,7 +15,9 @@ namespace StreamingBulkLoad.Data;
 /// eager item takes it from DI through <c>b.Using&lt;TransactionsDbContext&gt;()</c>;
 /// the streaming sink takes it as an argument (<see cref="NewTransactionSink"/>), so
 /// the catalog itself takes no constructor arguments. Relative paths resolve against
-/// the data root that <c>Program.cs</c> registers with <c>UseDataRoot</c>.
+/// the data root: the hosted run registers it with <c>UseDataRoot</c>, and the
+/// self-measuring harness, which builds the catalog by hand, passes it with
+/// <c>WithBindingContext(…)</c>.
 /// </remarks>
 public partial class Catalog : CatalogAbstract
 {

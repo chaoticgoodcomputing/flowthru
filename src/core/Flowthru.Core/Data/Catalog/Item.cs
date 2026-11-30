@@ -81,6 +81,9 @@ public sealed class Item<T>
   /// <inheritdoc/>
   public string Label { get; }
 
+  /// <summary>The logger the item reports check results to.</summary>
+  internal ILogger Logger => _logger;
+
   /// <inheritdoc/>
   public NodeTraits Traits => new() { CanInspect = true };
 

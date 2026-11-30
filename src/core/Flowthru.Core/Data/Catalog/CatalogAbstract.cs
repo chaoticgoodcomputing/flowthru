@@ -75,6 +75,12 @@ public abstract class CatalogAbstract
   }
 
   /// <summary>
+  /// <c>true</c> once any item has been declared (and bound), after which the
+  /// binding context can no longer change.
+  /// </summary>
+  internal bool HasBoundItems => !_propertyCache.IsEmpty;
+
+  /// <summary>
   /// When <c>true</c>, every item must declare a binding with <c>.Bind(…)</c>;
   /// an item without one fails when declared instead of getting the implicit
   /// in-memory binding. Defaults to <c>false</c>.
