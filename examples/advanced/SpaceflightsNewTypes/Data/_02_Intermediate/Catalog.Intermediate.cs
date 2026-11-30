@@ -12,7 +12,7 @@ public partial class Catalog
   // a `ShuttleId`-typed column to Parquet silently drops it. The starter
   // Spaceflights example uses Parquet here because it stores raw `string`s.
   // Once the Parquet IScalar gap is closed, these can be reverted to
-  // `Item.Of<...>(...).Parquet()` without changing the schemas.
+  // `.Bind(b => b.Parquet().AtPath(…))` without changing the schemas.
   // ─────────────────────────────────────────────────────────────────────────
 
   /// <summary>Preprocessed company data with validated and strongly-typed fields.</summary>

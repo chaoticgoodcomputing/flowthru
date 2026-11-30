@@ -63,7 +63,7 @@ services.AddFlowthru(flowthru =>
 });
 ```
 
-Set `Catalog.SpreadsheetId` to the id from the sheet's URL (or override it per item with `Flowthru:Catalog:<Label>:SpreadsheetId` in configuration) (`docs.google.com/spreadsheets/d/<id>/edit`) and drop the `raw.json` → `working.json` copy — the real sheet already holds the `RawSales` data (add a header row + rows on a tab, or let an upstream Flow write it). `DailyTotals` is still created-if-absent on the first write.
+Set `Catalog.SpreadsheetId` to the id from the sheet's URL (`docs.google.com/spreadsheets/d/<id>/edit`), or override it per item with `Flowthru:Catalog:<Label>:SpreadsheetId` in configuration, and drop the `raw.json` → `working.json` copy — the real sheet already holds the `RawSales` data (add a header row + rows on a tab, or let an upstream Flow write it). `DailyTotals` is still created-if-absent on the first write.
 
 > **Other credential sources.** Because the extension just consumes a `SheetsService`, anything that builds one works: OAuth user credentials (`GoogleWebAuthorizationBroker`) for an individual without a service account, or Application Default Credentials on GCP infrastructure (no key file). `GoogleCredential.FromFile` is being deprecated in newer SDKs in favor of `CredentialFactory` — use whichever your SDK version exposes.
 
