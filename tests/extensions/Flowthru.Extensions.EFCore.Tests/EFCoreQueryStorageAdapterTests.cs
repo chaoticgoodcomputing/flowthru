@@ -31,7 +31,13 @@ public class EFCoreQueryStorageAdapterTests
   {
     if (File.Exists(_dbPath))
     {
-      try { File.Delete(_dbPath); } catch { /* best effort */ }
+      try
+      {
+        File.Delete(_dbPath);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -48,24 +54,47 @@ public class EFCoreQueryStorageAdapterTests
   public async Task Load_ReturnsDbQueryHandle_NotMaterialised()
   {
     await SeedAsync(
-      new TestEntity { Id = 1, Name = "a", Value = 1.0 },
-      new TestEntity { Id = 2, Name = "b", Value = 2.0 }
+      new TestEntity
+      {
+        Id = 1,
+        Name = "a",
+        Value = 1.0,
+      },
+      new TestEntity
+      {
+        Id = 2,
+        Name = "b",
+        Value = 2.0,
+      }
     );
 
     var item = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>("q", _factory);
     var load = await item.Load().Run();
     var value = ((EffResult<IEnumerable<TestEntity>>.Success)load).Value;
 
-    Assert.That(value, Is.InstanceOf<DbQuery<TestEntity>>(),
-      "Load() must return the deferred handle, not a materialised list.");
+    Assert.That(
+      value,
+      Is.InstanceOf<DbQuery<TestEntity>>(),
+      "Load() must return the deferred handle, not a materialised list."
+    );
   }
 
   [Test]
   public async Task Load_ThenToListAsync_FetchesRows()
   {
     await SeedAsync(
-      new TestEntity { Id = 1, Name = "a", Value = 1.0 },
-      new TestEntity { Id = 2, Name = "b", Value = 2.0 }
+      new TestEntity
+      {
+        Id = 1,
+        Name = "a",
+        Value = 1.0,
+      },
+      new TestEntity
+      {
+        Id = 2,
+        Name = "b",
+        Value = 2.0,
+      }
     );
 
     var item = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>("q", _factory);
@@ -80,9 +109,24 @@ public class EFCoreQueryStorageAdapterTests
   public async Task DbQuery_LinqComposition_FiltersRows()
   {
     await SeedAsync(
-      new TestEntity { Id = 1, Name = "low",  Value = 1.0 },
-      new TestEntity { Id = 2, Name = "med",  Value = 2.5 },
-      new TestEntity { Id = 3, Name = "high", Value = 5.0 }
+      new TestEntity
+      {
+        Id = 1,
+        Name = "low",
+        Value = 1.0,
+      },
+      new TestEntity
+      {
+        Id = 2,
+        Name = "med",
+        Value = 2.5,
+      },
+      new TestEntity
+      {
+        Id = 3,
+        Name = "high",
+        Value = 5.0,
+      }
     );
 
     var item = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>("q", _factory);
@@ -97,10 +141,30 @@ public class EFCoreQueryStorageAdapterTests
   public async Task DbQuery_TakeAndSkip_PageRows()
   {
     await SeedAsync(
-      new TestEntity { Id = 1, Name = "a", Value = 1.0 },
-      new TestEntity { Id = 2, Name = "b", Value = 2.0 },
-      new TestEntity { Id = 3, Name = "c", Value = 3.0 },
-      new TestEntity { Id = 4, Name = "d", Value = 4.0 }
+      new TestEntity
+      {
+        Id = 1,
+        Name = "a",
+        Value = 1.0,
+      },
+      new TestEntity
+      {
+        Id = 2,
+        Name = "b",
+        Value = 2.0,
+      },
+      new TestEntity
+      {
+        Id = 3,
+        Name = "c",
+        Value = 3.0,
+      },
+      new TestEntity
+      {
+        Id = 4,
+        Name = "d",
+        Value = 4.0,
+      }
     );
 
     var item = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>("q", _factory);
@@ -117,9 +181,24 @@ public class EFCoreQueryStorageAdapterTests
   public async Task QueryCustomizer_AppliedBeforeStepCompositions()
   {
     await SeedAsync(
-      new TestEntity { Id = 1, Name = "low",  Value = 1.0 },
-      new TestEntity { Id = 2, Name = "med",  Value = 2.5 },
-      new TestEntity { Id = 3, Name = "high", Value = 5.0 }
+      new TestEntity
+      {
+        Id = 1,
+        Name = "low",
+        Value = 1.0,
+      },
+      new TestEntity
+      {
+        Id = 2,
+        Name = "med",
+        Value = 2.5,
+      },
+      new TestEntity
+      {
+        Id = 3,
+        Name = "high",
+        Value = 5.0,
+      }
     );
 
     var item = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>(
@@ -143,13 +222,21 @@ public class EFCoreQueryStorageAdapterTests
     // Source and destination share the same factory (same DbScope) but
     // are different DbSets — Items → Singleton. Trigger the fused path.
     await SeedAsync(
-      new TestEntity { Id = 1, Name = "a", Value = 1.0 },
-      new TestEntity { Id = 2, Name = "b", Value = 2.0 }
+      new TestEntity
+      {
+        Id = 1,
+        Name = "a",
+        Value = 1.0,
+      },
+      new TestEntity
+      {
+        Id = 2,
+        Name = "b",
+        Value = 2.0,
+      }
     );
 
-    var source = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>(
-      "items", _factory
-    );
+    var source = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>("items", _factory);
 
     // Build a destination over a different table with a compatible
     // shape via projection.
@@ -160,19 +247,19 @@ public class EFCoreQueryStorageAdapterTests
     );
 
     var loaded = await source.Load().Run();
-    var sourceQuery = (DbQuery<TestEntity>)((EffResult<IEnumerable<TestEntity>>.Success)loaded).Value;
+    var sourceQuery =
+      (DbQuery<TestEntity>)((EffResult<IEnumerable<TestEntity>>.Success)loaded).Value;
 
     var projected = sourceQuery.Project<TestSingletonEntity>(ctx =>
-      ctx.Set<TestEntity>().Select(e => new TestSingletonEntity
-      {
-        Id = e.Id,
-        Description = e.Name,
-      })
+      ctx.Set<TestEntity>().Select(e => new TestSingletonEntity { Id = e.Id, Description = e.Name })
     );
 
     var saveResult = await destination.Save(projected).Run();
-    Assert.That(saveResult, Is.InstanceOf<EffResult<FlowUnit>.Success>(),
-      "Fused INSERT-FROM-SELECT path must succeed.");
+    Assert.That(
+      saveResult,
+      Is.InstanceOf<EffResult<FlowUnit>.Success>(),
+      "Fused INSERT-FROM-SELECT path must succeed."
+    );
 
     using var ctx = _factory.CreateDbContext();
     var rows = await ctx.Singleton.OrderBy(e => e.Id).ToListAsync();
@@ -187,8 +274,18 @@ public class EFCoreQueryStorageAdapterTests
 
     var input = new[]
     {
-      new TestEntity { Id = 1, Name = "a", Value = 1.0 },
-      new TestEntity { Id = 2, Name = "b", Value = 2.0 },
+      new TestEntity
+      {
+        Id = 1,
+        Name = "a",
+        Value = 1.0,
+      },
+      new TestEntity
+      {
+        Id = 2,
+        Name = "b",
+        Value = 2.0,
+      },
     };
 
     var saveResult = await item.Save(input).Run();
@@ -206,8 +303,18 @@ public class EFCoreQueryStorageAdapterTests
     // would receive 0 rows after the DELETE; adapter must fall back
     // to RemoveRange + AddRange.
     await SeedAsync(
-      new TestEntity { Id = 1, Name = "a", Value = 1.0 },
-      new TestEntity { Id = 2, Name = "b", Value = 2.0 }
+      new TestEntity
+      {
+        Id = 1,
+        Name = "a",
+        Value = 1.0,
+      },
+      new TestEntity
+      {
+        Id = 2,
+        Name = "b",
+        Value = 2.0,
+      }
     );
 
     var item = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>("q", _factory);
@@ -215,13 +322,67 @@ public class EFCoreQueryStorageAdapterTests
     var query = (DbQuery<TestEntity>)((EffResult<IEnumerable<TestEntity>>.Success)loaded).Value;
 
     var saveResult = await item.Save(query).Run();
-    Assert.That(saveResult, Is.InstanceOf<EffResult<FlowUnit>.Success>(),
-      "Self-referential save should silently fall back to materialised path, not 0-row out.");
+    Assert.That(
+      saveResult,
+      Is.InstanceOf<EffResult<FlowUnit>.Success>(),
+      "Self-referential save should silently fall back to materialised path, not 0-row out."
+    );
 
     using var ctx = _factory.CreateDbContext();
     var rows = await ctx.Items.OrderBy(e => e.Id).ToListAsync();
-    Assert.That(rows, Has.Count.EqualTo(2),
-      "Materialised fallback must preserve all rows — 0-row truncation is the bug we're avoiding.");
+    Assert.That(
+      rows,
+      Has.Count.EqualTo(2),
+      "Materialised fallback must preserve all rows — 0-row truncation is the bug we're avoiding."
+    );
+  }
+
+  [Test]
+  public async Task Save_SubqueryReadsTheDestination_FallsBackToMaterialised()
+  {
+    // The source is another table, but a subquery reads the destination:
+    // the fused DELETE would empty what the subquery reads.
+    await SeedAsync(
+      new TestEntity
+      {
+        Id = 1,
+        Name = "a",
+        Value = 1.0,
+      },
+      new TestEntity
+      {
+        Id = 2,
+        Name = "b",
+        Value = 2.0,
+      }
+    );
+    using (var seed = _factory.CreateDbContext())
+    {
+      seed.Singleton.Add(new TestSingletonEntity { Id = 1, Description = "keep" });
+      await seed.SaveChangesAsync();
+    }
+
+    var source = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>("items", _factory);
+    var loaded = await source.Load().Run();
+    var sourceQuery =
+      (DbQuery<TestEntity>)((EffResult<IEnumerable<TestEntity>>.Success)loaded).Value;
+    var projected = sourceQuery.Project<TestSingletonEntity>(ctx =>
+      ctx.Set<TestEntity>()
+        .Where(e => ctx.Set<TestSingletonEntity>().Any(s => s.Id == e.Id))
+        .Select(e => new TestSingletonEntity { Id = e.Id, Description = e.Name })
+    );
+    var destination = new EFCoreQueryStorageAdapter<TestSingletonEntity>(
+      () => _factory.CreateDbContext(),
+      allowEmptyData: true,
+      scope: DbScope.Inferred(_factory)
+    );
+
+    var saveResult = await destination.Save(projected).Run();
+
+    Assert.That(saveResult, Is.InstanceOf<EffResult<FlowUnit>.Success>());
+    using var ctx = _factory.CreateDbContext();
+    var rows = await ctx.Singleton.ToListAsync();
+    Assert.That(rows.Select(r => (r.Id, r.Description)), Is.EqualTo(new[] { (1, "a") }));
   }
 
   // ── Round-trip + Exists ──────────────────────────────────────────────
@@ -231,10 +392,18 @@ public class EFCoreQueryStorageAdapterTests
   {
     var item = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>("q", _factory);
 
-    var saved = await item.Save(new[]
-    {
-      new TestEntity { Id = 1, Name = "x", Value = 1.5 },
-    }).Run();
+    var saved = await item.Save(
+        new[]
+        {
+          new TestEntity
+          {
+            Id = 1,
+            Name = "x",
+            Value = 1.5,
+          },
+        }
+      )
+      .Run();
     Assert.That(saved, Is.InstanceOf<EffResult<FlowUnit>.Success>());
 
     var load = await item.Load().Run();
@@ -246,7 +415,14 @@ public class EFCoreQueryStorageAdapterTests
   [Test]
   public async Task Exists_TrueWhenRowsPresent()
   {
-    await SeedAsync(new TestEntity { Id = 1, Name = "a", Value = 1.0 });
+    await SeedAsync(
+      new TestEntity
+      {
+        Id = 1,
+        Name = "a",
+        Value = 1.0,
+      }
+    );
 
     var item = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>("q", _factory);
     var existsResult = await item.Exists().Run();
