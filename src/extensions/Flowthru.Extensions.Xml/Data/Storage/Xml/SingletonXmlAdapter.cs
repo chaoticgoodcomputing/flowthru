@@ -28,7 +28,11 @@ namespace Flowthru.Data.Storage.Xml;
 /// <strong>Serialisation.</strong> Uses <see cref="XmlSerializer"/>.
 /// Decorate <typeparamref name="T"/> with
 /// <see cref="XmlRootAttribute"/> / <see cref="XmlElementAttribute"/> /
-/// <see cref="XmlAttributeAttribute"/> as required.
+/// <see cref="XmlAttributeAttribute"/> as required. The schema's own
+/// read-only collections (<c>IReadOnlyList&lt;E&gt;</c>,
+/// <c>ImmutableArray&lt;E&gt;</c>), which <see cref="XmlSerializer"/> can't
+/// hold, are written alongside it in the native array layout
+/// (see <see cref="XmlDocumentSerializer{T}"/>).
 /// </para>
 /// <para>
 /// <strong>Atomic writes.</strong> Save streams to a temp file
@@ -48,7 +52,7 @@ public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>
 {
   private readonly string _filePath;
   private readonly FileStorageMedium _medium;
-  private readonly XmlSerializer _serializer;
+  private readonly XmlDocumentSerializer<T> _serializer;
 
   public SingletonXmlAdapter(string filePath)
   {
@@ -58,7 +62,7 @@ public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>
     }
     _filePath = filePath;
     _medium = new FileStorageMedium(filePath);
-    _serializer = new XmlSerializer(typeof(T));
+    _serializer = XmlDocumentSerializer<T>.Instance;
   }
 
   /// <inheritdoc/>
@@ -230,8 +234,7 @@ public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>
       }
     }
     // XmlSerializer is sync-only; the document is already in memory.
-    using var reader = document.CreateReader();
-    return (T?)_serializer.Deserialize(reader);
+    return _serializer.Deserialize(document);
   }
 
   /// <summary>
