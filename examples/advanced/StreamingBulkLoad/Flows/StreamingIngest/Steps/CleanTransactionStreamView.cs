@@ -68,6 +68,9 @@ public sealed class CleanTransactionStreamView
 
   public FlowIO<bool> Exists() => _inner.Exists();
 
+  /// <summary>The raw view's declared built-in checks.</summary>
+  public BuiltinCheckSet Builtins => ((IHasBuiltinChecks)_inner).Builtins;
+
   /// <summary>The raw view's built-in checks (exists, conforms to the schema, …).</summary>
   public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
     ((IHasBuiltinChecks)_inner).RunBuiltinChecks(level, sampleSize);
