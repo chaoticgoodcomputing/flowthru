@@ -1,8 +1,11 @@
 using Flowthru.Data.Storage.EFCore;
 using Flowthru.Extensions.EFCore.Npgsql.Tests.Fixtures;
+using Flowthru.Flow;
+using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.Tests.Kits.Prelude;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Testcontainers.PostgreSql;
 
@@ -84,6 +87,71 @@ public class EphemeralSchemaTests
       Is.False,
       "Release drops the literal schema."
     );
+  }
+
+  [Test]
+  public async Task UseEphemeralSchema_ProvisionsTheSchemaAndItsTablesAroundTheRun()
+  {
+    var connectionString = await CreateDatabaseAsync();
+    var tablesDuringRun = -1L;
+    var services = new ServiceCollection();
+    services.AddDbContextFactory<StagingSchemaContext>(o => o.UseNpgsql(connectionString));
+    services.AddFlowthru(b =>
+    {
+      b.UseEphemeralSchema<StagingSchemaContext>(StagingSchemaContext.SchemaName);
+      b.RegisterFlow(
+        "probe",
+        () =>
+          FlowBuilder.CreateFlow(
+            "probe",
+            p =>
+              p.AddStep(
+                "count",
+                () =>
+                  tablesDuringRun = CountTables(connectionString, StagingSchemaContext.SchemaName)
+              )
+          )
+      );
+    });
+    await using var sp = services.BuildServiceProvider();
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync();
+
+    Assert.That(result.IsSuccess, Is.True, () => string.Join("; ", result.StepResults));
+    Assert.That(tablesDuringRun, Is.EqualTo(1), "The model's table exists in the schema.");
+    Assert.That(
+      await SchemaExistsAsync(connectionString, StagingSchemaContext.SchemaName),
+      Is.False
+    );
+  }
+
+  /// <summary>A context whose tables live in the <c>staging</c> schema.</summary>
+  public sealed class StagingSchemaContext(DbContextOptions<StagingSchemaContext> options)
+    : DbContext(options)
+  {
+    public const string SchemaName = "staging";
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+      modelBuilder.HasDefaultSchema(SchemaName);
+      modelBuilder.Entity<TransferRecord>(e =>
+      {
+        e.HasKey(r => r.Id);
+        e.ToTable("transfer_records");
+      });
+    }
+  }
+
+  private static long CountTables(string connectionString, string schema)
+  {
+    using var connection = new NpgsqlConnection(connectionString);
+    connection.Open();
+    using var command = new NpgsqlCommand(
+      "SELECT count(*) FROM information_schema.tables WHERE table_schema = @s",
+      connection
+    );
+    command.Parameters.AddWithValue("s", schema);
+    return (long)command.ExecuteScalar()!;
   }
 
   private static IDbContextFactory<TransferDbContext> Factory(string connectionString) =>
