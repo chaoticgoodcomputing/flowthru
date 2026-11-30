@@ -10,5 +10,7 @@ public partial class Catalog
   /// </summary>
   public IItem<IEnumerable<NameSchema>> Names =>
     Declare(Item.Of<IEnumerable<NameSchema>>("Names")
+      .CheckExists()
+      .CheckConformsToSchema()
       .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/names.csv")));
 }

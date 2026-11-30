@@ -30,6 +30,13 @@ public partial class Catalog
       // analyzer error.
       .Constrain(t => t with { CanWrite = false })
 
+      // Built-in checks are opt-in. These two probe the stored file on the
+      // pre-flight sample: the file should be there, and its header should
+      // carry every column CompanySchema declares. When one fails, the checks
+      // after it are skipped rather than failed.
+      .CheckExists()
+      .CheckConformsToSchema()
+
       // Row check: cheap, so it's worth running on a sample in every pre-flight,
       // and again before a step reads the data if the stored file has changed
       // since (the check cache compares fingerprints, so an unchanged file
@@ -76,6 +83,8 @@ public partial class Catalog
   public IItem<IEnumerable<ReviewSchema>> Reviews =>
     Declare(Item.Of<IEnumerable<ReviewSchema>>("Reviews")
       .Constrain(t => t with { CanWrite = false })
+      .CheckExists()
+      .CheckConformsToSchema()
       .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty")
       .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/reviews.csv")));
 
@@ -83,6 +92,8 @@ public partial class Catalog
   public IItem<IEnumerable<ShuttleSchema>> Shuttles =>
     Declare(Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
       .Constrain(t => t with { CanWrite = false })
+      .CheckExists()
+      .CheckConformsToSchema()
       .Check(condition: r => r.DuplicateValues(s => s.Id).MustBe(0), label: "ids should be unique")
       .Bind(b => b.Excel().AtPath("_01_Raw/Datasets/shuttles.xlsx").WithSheet("Sheet1")));
 
@@ -140,8 +151,8 @@ public partial class Catalog
     public void ManyBlankIataFlags_FailsTolerance() { }
 
     // Built-in checks are named the same way, through framework constants. With
-    // a missing column, the schema check fails, and every check that depends on
-    // loading rows is skipped rather than failed.
+    // a missing column, the declared schema check fails, and every check that
+    // depends on loading rows is skipped rather than failed.
     [CsvFixture("Fixtures/companies_missing_iata_column.csv")]
     [Fails(label: BuiltinChecks.ShouldConformToSchema)]
     [Skips(label: "ids should be unique")]

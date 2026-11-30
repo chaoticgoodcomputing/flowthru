@@ -33,6 +33,8 @@ A **catalog item** is a typed handle to a piece of stored data — `IItem<T>`, w
 ```csharp
 public IItem<IEnumerable<CompanySchema>> Companies =>
   Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
+    .CheckExists()
+    .CheckConformsToSchema()
     .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
 
 public IItem<IEnumerable<CompanySchema>> CleanedCompanies =>
@@ -48,12 +50,34 @@ The project's own example:
 /// <summary>Raw company data imported from external sources.</summary>
 public IItem<IEnumerable<CompanySchema>> Companies =>
   Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
+    .CheckExists()
+    .CheckConformsToSchema()
     .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
 ```
 _(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Data/_01_Raw/Catalog.Raw.cs))_
 <!-- flowthru:snippet:docs:catalog-raw-companies:end -->
 
 The `"label"` is the item's identity in the DAG and diagnostics; keep it stable. Many projects split the catalog across `partial class` files (one per data layer) — that's starter convention, not a requirement; a single catalog class works identically.
+
+## Built-in checks are opt-in
+
+The binding can answer four structural questions about the stored data, but an item asks only the ones it declares on its chain. Nothing runs automatically: an item with no built-in declared gets no pre-flight structural validation.
+
+| Anchor method | Label (`BuiltinChecks.*`) | Runs by default (`at: CheckAt.Auto`) |
+|---|---|---|
+| `.CheckExists()` | `"should exist"` | pre-flight sample tier (`--depth shallow`, the default), on an item the run doesn't write |
+| `.CheckConformsToSchema()` | `"should conform to the schema"` | pre-flight sample tier (`--depth shallow`, the default), on an item the run doesn't write |
+| `.CheckEveryRowDeserializes()` | `"every row should deserialize"` | pre-flight full tier (`--depth deep`) — it reads every row |
+| `.CheckWriteTarget()` | `"write target should be reachable"` | pre-flight sample tier; the probe has side effects (a sentinel file, an S3 PUT/DELETE), so declare it only where you want it |
+
+Rules of thumb:
+
+- **Raw inputs** (anything no flow writes) declare at least `.CheckExists().CheckConformsToSchema()`, so a missing file or a dropped column fails pre-flight instead of mid-run.
+- **Configuration items** declare `.CheckExists()` to catch a missing `appsettings` section; the configuration binding has no schema probe.
+- **Outputs to a database or remote store** declare `.CheckWriteTarget()`; for EF Core it also checks the table's shape against the entity. Local file outputs rarely need it.
+- On an item the run writes, the read-side built-ins can't judge data that isn't there yet, so they run on demand (`flowthru check`) instead of at pre-flight.
+
+Each takes `at:` like any check (only pre-flight and on-demand timings apply; `FT1407` flags the rest). They form a prerequisite chain — exists, conforms, deserializes, write target, then your own checks — and a failed link marks the later ones Skipped. FUnit item tests name them by the `BuiltinChecks` constants, and only declared built-ins appear in the report.
 
 ## The three storage axes
 
@@ -76,6 +100,7 @@ A step's options are modeled as a catalog item too, bound from `appsettings.json
 public IItem<SplitAndEncodeStep.Options> SplitOptions =>
   Declare(
     Item.Of<SplitAndEncodeStep.Options>("SplitOptions")
+      .CheckExists()
       .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataEngineering:SplitOptions"))
   );
 ```
@@ -86,7 +111,7 @@ For this to resolve, the host registers the configuration with `b.UseConfigurati
 
 ## Older forms
 
-Projects written before bindings declared items with `CreateItem(…)` and a format chain ending in `.Build()`. Those forms no longer exist: every catalog item is `Declare(Item.Of<T>("label")…Bind(…))`, and `.Constrain(…)` sits on that chain, not on the built item. `ItemFactory.<Container>.<Format><T>(…)` still builds a standalone item outside any catalog (tests, one-off harnesses); don't use it for catalog items.
+Projects written before bindings declared items with `CreateItem(…)` and a format chain ending in `.Build()`. Those forms no longer exist: every catalog item is `Declare(Item.Of<T>("label")…Bind(…))`, and `.Constrain(…)` sits on that chain, not on the built item. Older projects also got every structural check automatically; built-ins are now declared per item (see above), so add `.CheckExists().CheckConformsToSchema()` to inputs when migrating. `ItemFactory.<Container>.<Format><T>(…)` still builds a standalone item outside any catalog (tests, one-off harnesses); don't use it for catalog items.
 
 ## Environments
 

@@ -13,6 +13,7 @@ public partial class Catalog
   public IItem<LinearRegressionModel> Regressor =>
     Declare(
       Item.Of<LinearRegressionModel>("Regressor")
+        .CheckWriteTarget()
         .Bind(
           (env, b) =>
             env switch

@@ -11,6 +11,7 @@ public partial class ProductionCatalog
   public IItem<IEnumerable<TrainingData>> TrainSplit =>
     Declare(
       Item.Of<IEnumerable<TrainingData>>("XTrain")
+        .CheckWriteTarget()
         .Bind(b =>
           b.Using<ProductionDbContext>()
             .EFCoreQuery()
@@ -23,6 +24,7 @@ public partial class ProductionCatalog
   public IItem<IEnumerable<TestData>> TestSplit =>
     Declare(
       Item.Of<IEnumerable<TestData>>("XTest")
+        .CheckWriteTarget()
         .Bind(b =>
           b.Using<ProductionDbContext>()
             .EFCoreQuery()

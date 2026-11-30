@@ -16,5 +16,6 @@ public partial class Catalog
   /// </summary>
   public IItem<IEnumerable<DailyTotalSchema>> DailyTotals =>
     Declare(Item.Of<IEnumerable<DailyTotalSchema>>("DailyTotals")
+      .CheckWriteTarget()
       .Bind(b => b.Using<ISheetsGateway>().GoogleSheets(SpreadsheetId, tableName: "DailyTotals")));
 }

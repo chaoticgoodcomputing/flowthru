@@ -39,7 +39,7 @@ Tasks are ordinarily: *"I have X input data, and I want Y output data."* Given t
 1. **Plan the transformation steps** — the discrete transforms from input to output.
 2. **Plan the intermediate shapes** — the data between each step.
 3. **Write the schemas** — see [catalog-developers.md](catalog-developers.md).
-4. **Create the catalog items** referencing those schemas — see [catalog-developers.md](catalog-developers.md).
+4. **Create the catalog items** referencing those schemas, declaring the built-in checks each needs (inputs: `.CheckExists().CheckConformsToSchema()`; nothing runs unless declared) — see [catalog-developers.md](catalog-developers.md).
 5. **Write the steps** — see [flow-developers.md](flow-developers.md).
 6. **Wire the flow** — steps to items, typed end to end — see [flow-developers.md](flow-developers.md).
 7. **Register the flow** in the host's `AddFlowthru(...)` block.

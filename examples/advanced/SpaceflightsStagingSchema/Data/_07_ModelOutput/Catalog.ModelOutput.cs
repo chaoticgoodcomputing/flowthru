@@ -10,7 +10,9 @@ public partial class ProductionCatalog
   /// <summary>Evaluation metrics for the trained model. Single row.</summary>
   public IItem<ModelMetrics> ModelMetrics =>
     Declare(
-      Item.Of<ModelMetrics>("ModelMetrics").Bind(b => b.Using<ProductionDbContext>().EFCoreEntity())
+      Item.Of<ModelMetrics>("ModelMetrics")
+        .CheckWriteTarget()
+        .Bind(b => b.Using<ProductionDbContext>().EFCoreEntity())
     );
 
   /// <summary>
@@ -21,6 +23,7 @@ public partial class ProductionCatalog
   public IItem<IEnumerable<ModelPredictions>> ModelPredictions =>
     Declare(
       Item.Of<IEnumerable<ModelPredictions>>("ModelPredictions")
+        .CheckWriteTarget()
         .Bind(b =>
           b.Using<ProductionDbContext>()
             .EFCoreQuery()

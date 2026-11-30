@@ -20,6 +20,7 @@ public partial class Catalog
   public IItem<IEnumerable<TransactionRecord>> EagerTransactionsTable =>
     Declare(
       Item.Of<IEnumerable<TransactionRecord>>("EagerTransactionsTable")
+        .CheckWriteTarget()
         .Bind(b => b.Using<TransactionsDbContext>().EFCoreTable().WithSave(SaveEagerly))
     );
 
