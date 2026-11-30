@@ -74,7 +74,7 @@ These diagnostics fail builds that compiled before:
 - **FT1406**: an item label must be a configuration key segment (no `:`, no `__`, no surrounding whitespace), or no `Flowthru:Catalog:<Label>` override could reach it.
 - **FT1102** also flags a configuration-bound item used as a step output.
 - **FT1410**: in a strict catalog (`RequireExplicitBindings => true`), an item without `.Bind` is a build error.
-- New check-timing and declaration errors: FT1006, FT1401–FT1404 and FT1407–FT1409. FT1411 warns about a malformed item doc comment. See the [diagnostics reference](/docs/diagnostics/README.md).
+- New check-timing and declaration errors: FT1006, FT1401–FT1404 and FT1407–FT1409. FT1411 warns about a malformed item doc comment. FT1412 reports an environment case the host can't create because it has no public parameterless constructor. See the [diagnostics reference](/docs/diagnostics/README.md).
 
 ### Rows must have their required members
 

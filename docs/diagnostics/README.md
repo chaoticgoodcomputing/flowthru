@@ -118,6 +118,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT1409 | Grouped check shares no timing with its group | [FT1409](./FT1409.md) |
 | FT1410 | Item declared without .Bind in a strict catalog | [FT1410](./FT1410.md) |
 | FT1411 | Catalog item doc comment is not well-formed XML | [FT1411](./FT1411.md) |
+| FT1412 | Environment case has no public parameterless constructor | [FT1412](./FT1412.md) |
 | FT2001 | Single-producer invariant violated | no page yet |
 | FT2002 | Step type alignment violated | no page yet |
 | FT2010 | Schema property uses a set type that may not round-trip | no page yet |
