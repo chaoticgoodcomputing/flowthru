@@ -1,0 +1,119 @@
+---
+title: Upgrading to Bindings and Checks
+description: Release notes for the catalog bindings, checks, item tests and observations release. Lists every breaking and user-visible change, with what to do about each.
+review: draft
+---
+
+This release changes how a catalog item is declared. An item now names its storage with `.Bind(b => …)` and declares the data-quality rules it promises. Checks run at timings you choose, their results are cached, FUnit can test them against fixture files, and `.Observe` records values every run. The decisions behind the release are ADRs [0011](/src/core/docs/adr/0011-items-bound-in-place-per-environment.md) to [0017](/src/core/docs/adr/0017-observations.md).
+
+`CHANGELOG.md` is generated from commit subjects when a release is cut, so it lists *what* changed. This page says what you have to *do*: breaking changes first, then behaviour that changed without breaking the build, then what's new.
+
+## Breaking changes
+
+### Items bind in place; the builder chain is gone
+
+The format-on-anchor chain and `.Build()` are removed (`Item.Of<T>("x").Json().AtPath(…).Build()`), along with `CatalogAbstract.CreateItem(…)`, the per-item `.WithResolver(…)`, and the format builders the extensions added to the item anchor. Declare an item with `.Bind`:
+
+```csharp
+public IItem<IEnumerable<Company>> Companies =>
+  Declare(Item.Of<IEnumerable<Company>>("Companies").Bind(b => b.Csv().AtPath("raw/companies.csv")));
+```
+
+- Relative paths resolve against the host's data root, and `Flowthru:Catalog:<Label>:<Key>` configuration overrides any binding value (for example `Flowthru:Catalog:Companies:Path`). A catalog no longer takes a base path or an `IStorageMediumResolver` in its constructor: the host attaches both.
+- Service-backed items name their service with `Using<TService>()`: `b.Using<SpaceflightsDbContext>().EFCoreTable(…)` (or `EFCoreQuery`, `EFCoreEntity`; `NpgsqlTable` for PostgreSQL) for EF Core, `b.Using<TClient>().Gql(…)` for GraphQL, `b.Using<ISheetsGateway>().GoogleSheets(…)` for Google Sheets.
+- Options records bind with `b.FromConfiguration().AtSection("Flowthru:…")` instead of `CreateItem(() => … .FromConfiguration(_configuration) …)`. The catalog no longer takes `IConfiguration`; register it on the host with `UseConfiguration(…)`.
+- The cache manifest is declared with `UseCacheStorage(b => b.Json().AtPath(…))`.
+- A catalog built outside DI binds with `catalog.WithBindingContext(…)`. A standalone item binds with `ItemFactory.Bind(anchor, context)`.
+
+### `[JsonItem]` paths resolve against the data root
+
+A `[JsonItem]` property now generates `Declare(Item.Of<T>("Name").Bind(b => b.Json().AtPath("path")))`. Its relative path resolves against the host's data root (not a catalog base path), and `Flowthru:Catalog:<Name>:Path` overrides it.
+
+### Environments are a closed type, not catalog subclasses
+
+A catalog that varies by environment derives from `CatalogAbstract<TEnv>`, where `TEnv` is a closed environment type (an abstract record with a private constructor and nested case records). Items that differ bind per case with `.Bind((env, b) => env switch { … })`. Select the environment with `RegisterCatalog<T>().SelectEnvironment(name)`. The CLI owns `--env`: `RunStandaloneAsync(args, (services, environment) => …)` hands the host the resolved name, so hosts no longer call `FlowthruEnvironment.Resolve(args)`. A name that matches no case fails hermetic pre-flight with [FT3012](/docs/diagnostics/FT3012.md) instead of throwing when the catalog is resolved.
+
+### `.Constrain` moved to the item anchor
+
+`IItem<T>.Constrain(…)` (and the `ConstrainedStorageAdapter` behind it) is removed. Declare `.Constrain(t => t with { CanWrite = false })` on the anchor. It is now a requirement on the binding, checked at hermetic pre-flight (FT3010), not a wrapper. The old wrapper rebuilt the item and dropped its checks.
+
+### `Inspect*` is replaced by opt-in built-in checks
+
+- `IItem.InspectShallow`, `InspectDeep` and `InspectTarget` are removed. Adapter probes are renamed `ProbeSample`, `ProbeAllRows` and `ProbeWriteTarget`.
+- Built-in checks are **opt-in**. Nothing runs them automatically any more. Declare the ones an item needs on its anchor: `.CheckExists()`, `.CheckConformsToSchema()`, `.CheckEveryRowDeserializes()` and `.CheckWriteTarget()`, each with an optional `at:`. An item that declares none gets no structural pre-flight probe. `--depth` selects which declared tiers run.
+- `IItem<T>.WithMaxInspectionLevel`, `IItem.MaxInspectionLevel`, `InspectionCappedItem` and `InspectionLevel.Target` are removed. Declare only the built-ins an item should run instead of capping it. `IHasBuiltinChecks.RunBuiltinChecks` takes a `BuiltinProbe`.
+
+### Other removed or renamed API
+
+- `ServiceDependency.ObservationOnly` is now `ServiceDependency.CacheNeutral` (same behaviour).
+- `CatalogAbstract.Resource` is removed: a catalog holds no connections. Flow resources come from `IFlowResourceProvider` services; EF Core's `UseEphemeralDatabase<TContext>(…)` and `UseEphemeralSchema<TContext>(…)` register one.
+- `IItem<T>.WithGqlConcurrency` and the GQL `ItemFactory` constructors are removed. Use the binding's `WithConcurrency`.
+- `Flowthru.Data.Catalog.Configuration.ConfigurationItem<T>` is internal. Bind configuration with `b.FromConfiguration().AtSection(…)`.
+- `VerifyEFCoreConnection` is obsolete: every EF Core binding contributes a "database should be reachable" resource check. `VerifyEFCoreConfiguration` stays.
+
+### Check parameters: `at:` comes before `severity:`
+
+`Check`, `CheckEach` and the dataset checks take `(condition, label, at, severity, id, ttl)`. Code written against an earlier prerelease or an ADR draft that passed `severity` before `at` positionally must swap them (or name both).
+
+### The JSON run metadata format changed
+
+- `services[].observation` is now `services[].cacheNeutral`.
+- The run file carries `observations`, the pre-flight check reports and resource checks, and item descriptions, custom properties and field definitions.
+
+### The cache manifest is schema v3
+
+Check outcomes are cached in each item's manifest entry (ADR 0014). A v2 manifest loads as empty **once**, so the first run after upgrading re-runs every step.
+
+### Stricter analyzers
+
+These diagnostics fail builds that compiled before:
+
+- **FT0001** (a switch over a closed sum misses a case) is now an **Error**, not a Warning. It also fires behind a `_` arm that produces a value. Its code fix adds the missing arms.
+- **FT1005** (a mutable item schema) reports a `set` accessor (fix: `init`) and mutable collection types: `List<T>`, `T[]`, dictionaries and the other list shapes. The fix turns them into `IReadOnlyList<T>` or `IReadOnlyDictionary<TKey, TValue>`. Sets get no fix (see FT2010).
+- **FT1405**: a check or observation label must be passed as `label:`, not positionally.
+- **FT1406**: an item label must be a configuration key segment (no `:`, no `__`, no surrounding whitespace), or no `Flowthru:Catalog:<Label>` override could reach it.
+- **FT1102** also flags a configuration-bound item used as a step output.
+- **FT1410**: in a strict catalog (`RequireExplicitBindings => true`), an item without `.Bind` is a build error.
+- New check-timing and declaration errors: FT1006, FT1401–FT1404 and FT1407–FT1409. FT1411 warns about a malformed item doc comment. See the [diagnostics reference](/docs/diagnostics/README.md).
+
+### Rows must have their required members
+
+The JSON, Excel, XML and Google Sheets readers now fail a row that omits a C# `required` member. They used to load it with a default value. The "every row should deserialize" built-in check catches this at pre-flight.
+
+### EF Core rejects collection shapes it would drop
+
+When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollectionShapeGuard`):
+
+- a non-owned navigation the item's query doesn't `Include` (it used to read back empty);
+- `ImmutableArray<T>` (EF Core can't snapshot or materialize it);
+- an owned collection with a fixed-size initializer, such as `= []` on an `IReadOnlyList<T>`. Every load would throw. Give it no initializer (mark it `required`) or `new List<T>()`.
+
+## Changed behaviour
+
+- **`InvalidValues` doesn't count nulls by default.** A null is missing, not invalid (as in ODCS and Soda). Pass `countNulls: true` for the old count. Percent thresholds (`MustBe`, `MustNotBe`) now compare within the precision a failure shows.
+- **A failed pre-flight still emits post-run metadata.** Post-run providers run after every pre-flight failure, including an unknown environment, a failed registration check and an invalid merged DAG, so the JSON run file is always written. `FlowResult.PreFlightFailed` marks such a run. The diagnostics `OutputExistenceProvider` and `RowCountProvider` say "not run" instead of reporting every output missing or probing the stores.
+- **`flowthru check` load failures.** When an item's stored data can't be loaded, `flowthru check` prints the load failure on stderr and exits 1. It used to report a synthetic "should exist" result.
+- **`catalog list` and `check` print pre-flight errors with their FT codes** and exit 1 when the flows don't build. `ResolveCheckTimings` and `CheckAsync` throw `PreFlightFailedException`, which carries the errors.
+- **An unbound item the run only reads fails hermetic pre-flight.** The implicit in-memory binding is for intermediates only.
+- **A binding failure** (a missing service, a malformed override) is pre-flight error FT3011, reported for every unbindable item.
+- **Staged writes** use a hidden `.{name}.flowthru-staged-*` name, and pre-flight sweeps leftovers from a crash. Directory saves are staged and swapped in once every entry is written.
+- **A hermetic dry run doesn't read the cache manifest.**
+- **EF Core read probes** warn, rather than fail, on facet-only column-type drift (`numeric(18,6)` against `numeric`), like write probes (#153).
+- **The EF Core fused `INSERT … SELECT` save** falls back to the materialised save for client-computed projections and inside a caller's open transaction.
+- **The FT1005 code fix** spells out a target-typed `new()` as `new List<T>()` rather than `[]`, which EF Core owned collections reject on load.
+- **The FT1406 code fix** rewrites a constant the label reads only when item labels are its only users. A constant shared with anything else may be a real configuration path, so the fix inlines the repaired label instead.
+- **`.Observe` inside a `CheckGroup` throws** when the item is declared. A group keeps only checks, and the observation used to vanish.
+- **An EF Core ephemeral resource** retries a failed context-factory resolution instead of caching the exception for the life of the host.
+- **Mermaid** draws configuration-bound items as hexagons.
+
+## New features
+
+- **Checks** (ADR 0012): `.CheckEach` for rows, `.Check` for single values and datasets, ODCS-named dataset metrics (`DuplicateValues`, `InvalidValues`, `RowCount`, …), severities, ids, and a prerequisite chain that skips later checks when a built-in fails.
+- **Check timings** (ADR 0013): `at:` with `CheckAt.PreFlightSample`, `PreFlightFull`, `BeforeWrite`, `AfterWrite`, `BeforeRead` and `OnDemand`. `Auto` resolves from the item's role and binding. `.CheckGroup(at:, group:)` shares one set of timings. Streamed paths run the timings the eager path runs.
+- **Cached check results** (ADR 0014): a pass is reused while the check's definition and the item's fingerprint are unchanged (within `ttl:`). An item whose Error check failed is marked invalid and refused until it is rewritten or a check run passes.
+- **`flowthru check`** evaluates `OnDemand` checks against stored data (`--item`, `--force`), and **`flowthru catalog list`** prints each check's resolved timings, observations and resource checks.
+- **FUnit item tests** (ADR 0015): test an item's checks against fixture files with `[JsonFixture]`, `[CsvFixture]`, `[ExcelFixture]`, `[ParquetFixture]` and `[XmlFixture]`, with build-time analyzers FU200–FU205 and their code fixes.
+- **Catalog metadata** (ADR 0016): item descriptions and owners lifted from XML doc comments, and `Definition` on `[FlowthruColumn]`.
+- **Observations** (ADR 0017): `.Observe(metric:, label:)` records a value every run, cached next to check results, printed by runs and `flowthru check`, and asserted in item tests with `report.Observed<T>`.
+- **Resource checks** contributed by bindings (for example "database should be reachable") run once per shared resource.
+- The Python Arrow marshaller handles `IReadOnlyList<T>` and `ImmutableArray<T>` properties, and the XML singleton serializer round-trips read-only collections.

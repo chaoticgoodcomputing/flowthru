@@ -12,6 +12,7 @@ Guides are **task-oriented**: focused recipes for getting a specific job done. U
 - **[Customizing Schema Property Types](customizing-schema-property-types/)** — use `IScalar` to let custom types (newtypes, value objects, strong-typed IDs) appear as columns in a flat schema.
 - **[Slicing Flows](slicing-pipelines/)** — run subsets of a Flow with `--from`, `--to`, and `--only` for testing and debugging.
 - **[Using EFCore Catalog Entries](using-efcore-catalog-entries/)** — back catalog entries with a relational database instead of files.
+- **[Upgrading to Bindings and Checks](upgrading-to-bindings-and-checks/)** — release notes: every breaking and user-visible change in the catalog bindings and checks release, and what to do about each.
 
 ### Advanced
 
