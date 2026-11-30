@@ -193,8 +193,9 @@ public sealed record BuiltinCheckRun(ValidationResult Probe, IReadOnlyList<Check
 }
 
 /// <summary>
-/// An item that reports built-in checks (ADR 0012). Pre-flight runs them, at
-/// the depth it was asked for, before the item's declared checks.
+/// An item that can report built-in checks (ADR 0012). It runs only the ones
+/// it declares (<see cref="Builtins"/>), each at its resolved timings, before
+/// the item's declared checks.
 /// </summary>
 public interface IHasBuiltinChecks
 {
@@ -202,7 +203,15 @@ public interface IHasBuiltinChecks
   string Label { get; }
 
   /// <summary>
-  /// Run the built-in checks <paramref name="level"/> selects:
+  /// The built-in checks the item declared, with their timings. An item that
+  /// declares none runs none. A wrapper forwards its inner item's.
+  /// </summary>
+  BuiltinCheckSet Builtins { get; }
+
+  /// <summary>
+  /// Probe the store for the built-in checks <paramref name="level"/> selects,
+  /// whether or not the item declares them (the engine decides which results
+  /// count, from <see cref="Builtins"/>):
   /// <see cref="InspectionLevel.Shallow"/> runs "should exist" and "should
   /// conform to the schema" on at most <paramref name="sampleSize"/> rows,
   /// <see cref="InspectionLevel.Deep"/> adds "every row should deserialize",
@@ -227,4 +236,29 @@ internal static class BuiltinCheckRuns
     item is IHasBuiltinChecks reporting
       ? reporting.RunBuiltinChecks(level, sampleSize)
       : FlowIO.Pure(BuiltinCheckRun.Passed);
+
+  /// <summary>The built-in checks <paramref name="item"/> declared; none for an item that reports none.</summary>
+  internal static BuiltinCheckSet DeclaredBy(object item) =>
+    item is IHasBuiltinChecks reporting ? reporting.Builtins : BuiltinCheckSet.Empty;
+
+  /// <summary>
+  /// The labels of the built-ins <paramref name="item"/> declared that run at
+  /// one of <paramref name="timings"/>, given whether the run writes it.
+  /// </summary>
+  internal static IReadOnlyList<string> DeclaredAt(
+    Catalog.IItem item,
+    CheckAt timings,
+    bool writtenByRun
+  ) =>
+    DeclaredBy(item)
+      .At(
+        timings,
+        BuiltinChecks.RoleOf(
+          item is Catalog.IHasBindingTraits bound
+            ? bound.BindingTraits
+            : Catalog.BindingTraits.Default,
+          writtenByRun,
+          configuration: item.StorageKind == CheckTimings.ConfigurationStorageKind
+        )
+      );
 }

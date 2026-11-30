@@ -1095,8 +1095,48 @@ public sealed class FlowthruService : IFlowthruService
     var itemReports = new List<ItemReport>();
     foreach (var item in selected)
     {
-      if (item is not ICheckedItem checkedItem || !(checkedItem.HasChecks || checkedItem.HasObservations))
+      // The built-ins the item declared at OnDemand run first, as the head of
+      // its chain (ADR 0012): a failed one skips its on-demand checks.
+      var builtinLabels = BuiltinCheckRuns.DeclaredAt(
+        item,
+        CheckAt.OnDemand,
+        writtenByRun: written.Contains(item.Label)
+      );
+      var declaresChecks =
+        item is ICheckedItem declaring && (declaring.HasChecks || declaring.HasObservations);
+      if (builtinLabels.Count == 0 && !declaresChecks)
         continue;
+      IReadOnlyList<CheckResult> builtins = [];
+      CheckResult? builtinFailed = null;
+      if (builtinLabels.Count > 0)
+      {
+        var outcome = await BuiltinChecks
+          .RunAsync(
+            item,
+            builtinLabels,
+            Flowthru.Validation.PreFlight.PreFlightPipeline.PreFlightSampleRows,
+            cancellationToken
+          )
+          .ConfigureAwait(false);
+        if (outcome.ProbeFailure is { } why)
+          outcome = BuiltinChecks.Unprobed(builtinLabels, why);
+        builtins = outcome.Results;
+        builtinFailed = outcome.Failed;
+      }
+      if (item is not ICheckedItem checkedItem || !declaresChecks)
+      {
+        itemReports.Add(new ItemReport(item.Label, builtins));
+        continue;
+      }
+      if (builtinFailed is not null)
+      {
+        var skipped = checkedItem.SkipChecksAt(
+          CheckAt.OnDemand,
+          Prerequisites.Because(builtinFailed.Label)
+        );
+        itemReports.Add(new ItemReport(item.Label, [.. builtins, .. skipped.Results]));
+        continue;
+      }
       var checkedResult = await checkedItem
         .RunStoredChecks(CheckAt.OnDemand, writtenByRun: written.Contains(item.Label))
         .Run(cancellationToken)
@@ -1107,6 +1147,8 @@ public sealed class FlowthruService : IFlowthruService
         EffResult<ItemReport>.Failure f => Unreadable(checkedItem, f.Error),
         _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
       };
+      if (builtins.Count > 0)
+        report = new ItemReport(item.Label, [.. builtins, .. report.Results], report.Observations);
       if (report.Results.Count > 0 || report.Observations.Count > 0)
         itemReports.Add(report);
     }

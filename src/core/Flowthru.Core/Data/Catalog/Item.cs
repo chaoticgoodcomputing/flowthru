@@ -59,9 +59,11 @@ public sealed class Item<T>
     BindingTraits? bindingTraits = null,
     ItemConstraints? constraints = null,
     StructuralChecks<T>? structuralChecks = null,
-    ItemObservations<T>? observations = null
+    ItemObservations<T>? observations = null,
+    BuiltinCheckSet? builtins = null
   )
   {
+    Builtins = builtins ?? BuiltinCheckSet.Empty;
     StructuralChecks = structuralChecks ?? StructuralChecks<T>.Standard;
     Observations = observations ?? ItemObservations<T>.Empty;
     Constraints = constraints ?? ItemConstraints.Empty;
@@ -106,6 +108,13 @@ public sealed class Item<T>
   /// <see cref="StructuralChecks{T}.Standard"/>.
   /// </summary>
   public StructuralChecks<T> StructuralChecks { get; }
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// Declared on the anchor (<c>.CheckExists()</c> and the like); items built
+  /// without one declare none.
+  /// </remarks>
+  public BuiltinCheckSet Builtins { get; }
 
   /// <summary>
   /// The traits of the binding the item was declared with, which decide when
@@ -380,17 +389,30 @@ public sealed class Item<T>
       writtenByRun,
       configuration: StorageKind == CheckTimings.ConfigurationStorageKind
     );
-    return Checks
-      .Select(c => new CheckTimingRow(
-        Label,
-        c.Label,
-        c.Kind,
-        c.At,
-        role,
-        CheckTimings.Possible(c.Kind, role),
-        CheckTimings.Resolve(c.Kind, c.At, role, BindingTraits)
-      ))
-      .ToArray();
+    var builtinRole = BuiltinChecks.RoleOf(
+      BindingTraits,
+      writtenByRun,
+      configuration: StorageKind == CheckTimings.ConfigurationStorageKind
+    );
+    var builtins = Builtins.Select(b => new CheckTimingRow(
+      Label,
+      b.Label,
+      CheckKind.Builtin,
+      b.At,
+      builtinRole,
+      BuiltinChecks.Possible(b.Label, builtinRole),
+      b.Resolve(builtinRole)
+    ));
+    var declared = Checks.Select(c => new CheckTimingRow(
+      Label,
+      c.Label,
+      c.Kind,
+      c.At,
+      role,
+      CheckTimings.Possible(c.Kind, role),
+      CheckTimings.Resolve(c.Kind, c.At, role, BindingTraits)
+    ));
+    return [.. builtins, .. declared];
   }
 
   /// <inheritdoc/>

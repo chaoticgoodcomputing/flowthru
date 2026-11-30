@@ -133,7 +133,8 @@ internal sealed class InspectionCappedItem<T>
   : IItem<T>,
     ICheckedItem,
     IHasBuiltinChecks,
-    IHasResourceChecks
+    IHasResourceChecks,
+    IHasBindingTraits
 {
   private readonly IItem<T> _inner;
 
@@ -153,6 +154,11 @@ internal sealed class InspectionCappedItem<T>
   public FlowIO<FlowUnit> Save(T data) => _inner.Save(data);
 
   public FlowIO<bool> Exists() => _inner.Exists();
+
+  public BuiltinCheckSet Builtins => BuiltinCheckRuns.DeclaredBy(_inner);
+
+  public BindingTraits BindingTraits =>
+    _inner is IHasBindingTraits bound ? bound.BindingTraits : BindingTraits.Default;
 
   public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
     BuiltinCheckRuns.Of(_inner, level, sampleSize);

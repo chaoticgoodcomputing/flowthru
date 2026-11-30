@@ -23,6 +23,10 @@ public class FlowthruServiceTests
   {
     public IItem<int> Input => Declare(Item.Of<int>("input").Bind(b => b.Memory()));
     public IItem<int> Output => Declare(Item.Of<int>("output").Bind(b => b.Memory()));
+
+    // Built-ins are opt-in: only an input that declares one is probed.
+    public IItem<int> CheckedInput =>
+      Declare(Item.Of<int>("checked-input").CheckExists().Bind(b => b.Memory()));
   }
 
   /// <summary>A non-CatalogAbstract reference type — proves the constraint is `class`, not CatalogAbstract.</summary>
@@ -234,10 +238,10 @@ public class FlowthruServiceTests
     services.AddFlowthru(b =>
     {
       b.RegisterCatalog(_ => new TestCatalog());
-      // No Save on Input → MissingInput / NotFound during pre-flight inspection.
+      // No Save on CheckedInput → MissingInput / NotFound from its "should exist".
       b.RegisterFlow<TestCatalog>("missing", catalog =>
         FlowBuilder.CreateFlow("missing", p =>
-          p.AddStep<int, int>("double", x => x * 2, catalog.Input, catalog.Output)
+          p.AddStep<int, int>("double", x => x * 2, catalog.CheckedInput, catalog.Output)
         )
       );
     });

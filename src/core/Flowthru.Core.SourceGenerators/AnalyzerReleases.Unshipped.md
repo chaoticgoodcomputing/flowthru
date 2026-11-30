@@ -22,6 +22,7 @@
 | FT1404  | Flowthru.Catalog    | Error    | Resource check at a timing other than pre-flight or on-demand |
 | FT1405  | Flowthru.Catalog    | Error    | Check or observation label passed positionally instead of as label: |
 | FT1406  | Flowthru.Catalog    | Error    | Item label is not a valid configuration key                        |
+| FT1407  | Flowthru.Catalog    | Error    | Built-in check at a timing it can't run at, or a write target on a read-only item |
 | FT2001  | Flowthru.Validation | Error    | Single-producer invariant violated                                 |
 | FT2002  | Flowthru.Validation | Error    | Step type alignment violated                                       |
 | FT2010  | Flowthru.Validation | Warning  | Schema property uses a set type that may not round-trip correctly  |

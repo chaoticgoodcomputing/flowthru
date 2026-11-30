@@ -62,7 +62,8 @@ public static class EnvironmentBindingExtensions
       environmentBinding: bind,
       checks: item.Checks,
       constraints: item.Constraints,
-      observations: item.Observations
+      observations: item.Observations,
+      builtins: item.Builtins
     );
   }
 }

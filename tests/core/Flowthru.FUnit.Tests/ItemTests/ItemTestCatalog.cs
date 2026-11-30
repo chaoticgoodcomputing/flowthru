@@ -36,10 +36,21 @@ public partial class ItemTestCatalog : CatalogAbstract
   public IItem<IEnumerable<Company>> Companies =>
     Declare(
       Item.Of<IEnumerable<Company>>("Companies")
+        .CheckExists()
+        .CheckConformsToSchema()
+        .CheckEveryRowDeserializes()
         .CheckEach(condition: c => c.Rating is >= 0m and <= 1m, label: RatingInRange)
         .Check(condition: r => r.DuplicateValues(c => c.Id).MustBe(0), label: IdsUnique)
         .Observe(metric: rows => rows.Max(c => c.Rating), label: MaxRating)
         .Bind(b => b.Json().AtPath("/nonexistent/production/companies.json"))
+    );
+
+  /// <summary>Companies' checks, with no built-in declared: item tests run none (opt-in).</summary>
+  public IItem<IEnumerable<Company>> BareCompanies =>
+    Declare(
+      Item.Of<IEnumerable<Company>>("BareCompanies")
+        .CheckEach(condition: c => c.Rating is >= 0m and <= 1m, label: RatingInRange)
+        .Bind(b => b.Json().AtPath("/nonexistent/production/bare_companies.json"))
     );
 
   public IItem<Settings> RunSettings =>
@@ -135,6 +146,20 @@ public partial class ItemTestCatalog : CatalogAbstract
       Assert.That(report.Failures, Is.Empty);
       Assert.That(report.Passed(label: IdsUnique), Is.True);
     }
+  }
+
+  [FUnitItemTests(nameof(BareCompanies))]
+  public class BareCompaniesTests : FUnitCatalogContext
+  {
+    [JsonFixture("Fixtures/companies_typical.json")]
+    public void Typical_ReportsOnlyTheDeclaredCheck(ItemReport<Company> report) =>
+      Assert.That(report.Results.Select(r => r.Label), Is.EqualTo(new[] { RatingInRange }));
+
+    // No built-in to fail, so the unreadable fixture skips the declared check.
+    [JsonFixture("Fixtures/no_such_fixture.json")]
+    [Skips(label: RatingInRange)]
+    public void MissingFixtureFile_SkipsTheDeclaredCheck(ItemReport<Company> report) =>
+      Assert.That(report.Results.Select(r => r.Label), Is.EqualTo(new[] { RatingInRange }));
   }
 
   [FUnitItemTests(nameof(RunSettings))]

@@ -143,7 +143,7 @@ public class ComposedStorageAdapterFailureTests
     // NotFound, pre-flight translates that into PreFlightError.MissingInput
     // for the caller. Pin that translation here so future changes to either
     // ValidationErrorType or PreFlightError shape can't drift unnoticed.
-    var input = ItemFactory.Singleton.Memory<int>("missing-input");
+    var input = ItemFactory.Singleton.Memory<int>("missing-input").Declaring();
     var output = ItemFactory.Singleton.Memory<int>("output");
 
     var flow = FlowBuilder.CreateFlow("missing-pin", b =>

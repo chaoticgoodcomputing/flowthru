@@ -162,7 +162,7 @@ public class ReadWarningPreFlightTests
       ItemChecks<int>.Empty,
       logger: null,
       structuralChecks: checks
-    );
+    ).Declaring(); // built-ins are opt-in: the input declares the read-side ones
 
   /// <summary>An adapter whose read probes answer <paramref name="read"/>.</summary>
   private sealed class ProbeAdapter(ValidationResult read, ValidationResult target)

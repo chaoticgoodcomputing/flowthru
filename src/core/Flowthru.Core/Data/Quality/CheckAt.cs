@@ -49,6 +49,14 @@ public enum CheckKind
 
   /// <summary><c>.Check(value =&gt; …)</c> on a single-value item.</summary>
   Value = 2,
+
+  /// <summary>
+  /// A built-in check (<c>.CheckExists()</c> and the like, ADR 0012), answered
+  /// by the adapter's probes. Its timings depend on which built-in it is, so
+  /// they resolve through <see cref="BuiltinChecks.Resolve"/>, not
+  /// <see cref="CheckTimings.Resolve"/>.
+  /// </summary>
+  Builtin = 3,
 }
 
 /// <summary>
@@ -130,6 +138,7 @@ public static class CheckTimings
   )
   {
     ArgumentNullException.ThrowIfNull(traits);
+    RejectBuiltin(kind);
     if (declared == CheckAt.Auto)
       return new ResolvedTimings(Auto(kind, role, traits), CheckAt.Auto);
 
@@ -166,8 +175,12 @@ public static class CheckTimings
   }
 
   /// <summary>Every timing that can happen for a check of <paramref name="kind"/> on an item in <paramref name="role"/>.</summary>
+  /// <exception cref="ArgumentException">
+  /// <paramref name="kind"/> is <see cref="CheckKind.Builtin"/>; use <see cref="BuiltinChecks.Possible"/>.
+  /// </exception>
   public static CheckAt Possible(CheckKind kind, ItemRole role)
   {
+    RejectBuiltin(kind);
     // A sample can show that duplicates exist, never that none do.
     var preFlight = kind == CheckKind.Dataset ? CheckAt.PreFlightFull : PreFlight;
     return role switch
@@ -180,6 +193,16 @@ public static class CheckTimings
         | CheckAt.OnDemand,
       ItemRole.Memory => CheckAt.BeforeWrite,
     };
+  }
+
+  private static void RejectBuiltin(CheckKind kind)
+  {
+    if (kind == CheckKind.Builtin)
+      throw new ArgumentException(
+        "A built-in check's timings depend on which built-in it is; resolve them with "
+          + "BuiltinChecks.Resolve(label, at, role).",
+        nameof(kind)
+      );
   }
 
   private static CheckAt Auto(CheckKind kind, ItemRole role, BindingTraits traits)

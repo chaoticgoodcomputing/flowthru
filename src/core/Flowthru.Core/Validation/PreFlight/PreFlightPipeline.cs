@@ -21,7 +21,7 @@ namespace Flowthru.Validation.PreFlight;
 ///   <see cref="ServiceDependency.External"/> refs, and
 ///   <see cref="IFlowValidationHook"/>s that self-classify as hermetic via
 ///   <see cref="IFlowValidationHook.MinimumDepth"/>.</item>
-///   <item><b>Full only</b>: the built-in and declared checks of every input
+///   <item><b>Full only</b>: the declared built-in and other checks of every
 ///   item, non-hermetic <see cref="IFlowValidationHook"/>s, caller-supplied
 ///   service inspections, and <c>dispatcher.Inspect</c> probes.</item>
 /// </list>
@@ -320,68 +320,50 @@ public static class PreFlightPipeline
         }
       }
 
-      // Per-input checks (ADR 0012) — the built-in checks the item's binding
-      // contributed, run at the level-appropriate probe, then the declared
-      // checks. They
-      // form a prerequisite chain: a failed link skips every later check,
-      // so one cause is reported once rather than as a wall of symptoms.
+      // Per-input checks (ADR 0012) — the built-in checks the item declared
+      // that resolve to the tiers this depth selects (ADR 0013), then the
+      // declared checks at those tiers. They form a prerequisite chain: a
+      // failed link skips every later check, so one cause is reported once
+      // rather than as a wall of symptoms. An item that declares neither
+      // reports nothing.
       async Task<(Validated<PreFlightError, FlowUnit> Outcome, ItemReport? Report)> InspectOne(
         IItem input
       )
       {
-        // Per-item cap: when the item declares a ceiling via
-        // IItem<T>.WithMaxInspectionLevel(...), the effective level
-        // is the tighter of the caller-requested level and the cap.
-        // Items without a cap run at the caller-requested level.
-        var effectiveLevel = input.MaxInspectionLevel is { } cap
-          ? (InspectionLevel)Math.Min((int)inspectionLevel, (int)cap)
-          : inspectionLevel;
-
-        // Skip the item entirely when the cap drives effective to
-        // None — lets a catalog author flag "trust the producer;
-        // don't probe" on a per-item basis.
-        if (effectiveLevel == InspectionLevel.None)
-        {
+        var tiers = TiersFor(input, inspectionLevel);
+        if (tiers == CheckAt.Auto)
           return (Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default), null);
-        }
+        // The sample tier alone judges the first rows; with the full tier,
+        // every row is read anyway.
+        int? sampleRows = tiers == CheckAt.PreFlightSample ? PreFlightSampleRows : null;
+
+        var builtinLabels = BuiltinCheckRuns.DeclaredAt(input, tiers, writtenByRun: false);
+        var checkedItem = input as ICheckedItem;
+        var hasDeclared = checkedItem is not null && checkedItem.HasChecksAt(tiers);
+        if (builtinLabels.Count == 0 && !hasDeclared)
+          return (Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default), null);
 
         // A failed resource check the item depends on skips all of its
         // checks; the resource check itself was reported once above.
-        // The declared checks pre-flight runs (ADR 0013): the sample tier at
-        // shallow depth, on the first rows; both tiers at deep, on every row.
-        var tiers = effectiveLevel switch
-        {
-          InspectionLevel.Deep => CheckTimings.PreFlight,
-          InspectionLevel.Shallow => CheckAt.PreFlightSample,
-          _ => CheckAt.Auto,
-        };
-        int? sampleRows = effectiveLevel == InspectionLevel.Shallow ? PreFlightSampleRows : null;
-
         if (blockedBy.TryGetValue(input.Label, out var failedResource))
         {
-          var builtinsSkipped = BuiltinChecks.SkippedAt(effectiveLevel, failedResource);
-          var declaredSkipped =
-            tiers != CheckAt.Auto && input is ICheckedItem c && c.HasChecksAt(tiers)
-              ? c.SkipChecksAt(tiers, Prerequisites.Because(failedResource.Label)).Results
-              : [];
+          var declaredSkipped = hasDeclared
+            ? checkedItem!.SkipChecksAt(tiers, Prerequisites.Because(failedResource.Label)).Results
+            : [];
           return (
             Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default),
-            new ItemReport(input.Label, [.. builtinsSkipped, .. declaredSkipped])
+            new ItemReport(
+              input.Label,
+              [.. BuiltinChecks.Skipped(builtinLabels, failedResource), .. declaredSkipped]
+            )
           );
         }
 
-        var runResult = await BuiltinCheckRuns
-          .Of(input, effectiveLevel)
-          .Run(ct)
+        var outcome = await BuiltinChecks
+          .RunAsync(input, builtinLabels, PreFlightSampleRows, ct)
           .ConfigureAwait(false);
-        var run = runResult switch
+        if (outcome.ProbeFailure is { } message)
         {
-          EffResult<BuiltinCheckRun>.Success ok => ok.Value,
-          EffResult<BuiltinCheckRun>.Failure failure => null,
-        };
-        if (run is null)
-        {
-          var message = ((EffResult<BuiltinCheckRun>.Failure)runResult).Error.Message;
           return (
             Validated<PreFlightError, FlowUnit>.Fail(
               new PreFlightError.InspectionFailed(input.Label, message)
@@ -389,34 +371,26 @@ public static class PreFlightPipeline
             null
           );
         }
+        var builtins = outcome.Results;
 
-        var inspection = run.Probe;
-        IReadOnlyList<CheckResult> builtins =
-        [
-          .. BuiltinChecks.FromInspection(inspection, effectiveLevel, out var failed),
-          .. run.Warnings,
-        ];
-        var checkedItem = input as ICheckedItem;
-
-        // Declared checks run at the tiers this depth selects, and only once
-        // the built-in checks passed.
-        if (tiers == CheckAt.Auto || checkedItem is null || !checkedItem.HasChecksAt(tiers))
+        // Declared checks run only once the built-in checks passed.
+        if (!hasDeclared)
         {
           return (
-            ToValidated(inspection, input.Label, effectiveLevel, failed),
+            ToValidated(outcome.FailedErrors, input.Label),
             new ItemReport(input.Label, builtins)
           );
         }
-        if (failed is not null)
+        if (outcome.Failed is { } failed)
         {
-          var skipped = checkedItem.SkipChecksAt(tiers, Prerequisites.Because(failed.Label));
+          var skipped = checkedItem!.SkipChecksAt(tiers, Prerequisites.Because(failed.Label));
           return (
-            ToValidated(inspection, input.Label, effectiveLevel, failed),
+            ToValidated(outcome.FailedErrors, input.Label),
             new ItemReport(input.Label, [.. builtins, .. skipped.Results])
           );
         }
 
-        var (declaredOutcome, declared) = await RunChecks(checkedItem, tiers, sampleRows)
+        var (declaredOutcome, declared) = await RunChecks(checkedItem!, tiers, sampleRows)
           .ConfigureAwait(false);
         return (
           declaredOutcome,
@@ -529,70 +503,49 @@ public static class PreFlightPipeline
       aggregated.AddRange(perInput.Select(p => p.Outcome));
       itemReports.AddRange(perInput.Where(p => p.Report is not null).Select(p => p.Report!));
 
-      // Write targets (Full scope, shallow and deep) — "write target should be
-      // reachable" on every item the flow writes, apart from in-memory ones.
-      // On an item a failed resource check blocks, the check is reported
-      // Skipped, naming that resource check; an item capped at None isn't
-      // probed.
-      if (
-        scope == PreFlightScope.Full
-        && inspectionLevel is InspectionLevel.Shallow or InspectionLevel.Deep
-      )
+      // Items the flow writes (Full scope) — the built-ins they declare that
+      // resolve to this depth's tiers. Before the run only the write target
+      // can be judged on them (ADR 0013), so in practice this is "write target
+      // should be reachable", opt-in like every built-in: its probe writes a
+      // sentinel, so it runs only where declared. On an item a failed
+      // resource check blocks, it's reported Skipped, naming that check.
+      if (scope == PreFlightScope.Full)
       {
         var seenOutputs = new HashSet<string>(StringComparer.Ordinal);
         foreach (var output in flow.Steps.SelectMany(s => s.Outputs))
         {
           if (!seenOutputs.Add(output.Label))
             continue;
-          if (output is not IHasBuiltinChecks)
-            continue;
-          if (output is not IHasBindingTraits { BindingTraits.InMemory: false })
-            continue;
-          if (output.MaxInspectionLevel == InspectionLevel.None)
+          var labels = BuiltinCheckRuns.DeclaredAt(
+            output,
+            TiersFor(output, inspectionLevel),
+            writtenByRun: true
+          );
+          if (labels.Count == 0)
             continue;
           if (blockedBy.TryGetValue(output.Label, out var failedResource))
           {
             itemReports.Add(
-              new ItemReport(
-                output.Label,
-                BuiltinChecks.SkippedAt(InspectionLevel.Target, failedResource)
-              )
+              new ItemReport(output.Label, BuiltinChecks.Skipped(labels, failedResource))
             );
             continue;
           }
 
-          var (outcome, report) = await ProbeWriteTarget(output).ConfigureAwait(false);
-          aggregated.Add(outcome);
-          if (report is not null)
-            itemReports.Add(report);
+          var outcome = await BuiltinChecks
+            .RunAsync(output, labels, PreFlightSampleRows, ct)
+            .ConfigureAwait(false);
+          if (outcome.ProbeFailure is { } message)
+          {
+            aggregated.Add(
+              Validated<PreFlightError, FlowUnit>.Fail(
+                new PreFlightError.InspectionFailed(output.Label, message)
+              )
+            );
+            continue;
+          }
+          aggregated.Add(ToValidated(outcome.FailedErrors, output.Label));
+          itemReports.Add(new ItemReport(output.Label, outcome.Results));
         }
-      }
-
-      async Task<(Validated<PreFlightError, FlowUnit>, ItemReport?)> ProbeWriteTarget(IItem output)
-      {
-        var result = await BuiltinCheckRuns
-          .Of(output, InspectionLevel.Target)
-          .Run(ct)
-          .ConfigureAwait(false);
-        if (result is EffResult<BuiltinCheckRun>.Failure failure)
-        {
-          return (
-            Validated<PreFlightError, FlowUnit>.Fail(
-              new PreFlightError.InspectionFailed(output.Label, failure.Error.Message)
-            ),
-            null
-          );
-        }
-        var run = ((EffResult<BuiltinCheckRun>.Success)result).Value;
-        IReadOnlyList<CheckResult> builtins =
-        [
-          .. BuiltinChecks.FromInspection(run.Probe, InspectionLevel.Target, out var failed),
-          .. run.Warnings,
-        ];
-        return (
-          ToValidated(run.Probe, output.Label, InspectionLevel.Target, failed),
-          new ItemReport(output.Label, builtins)
-        );
       }
 
       // Layer 2 — caller-supplied flow validation hooks. Hooks
@@ -741,28 +694,47 @@ public static class PreFlightPipeline
   }
 
   /// <summary>
-  /// Translate a <see cref="ValidationResult"/> emitted by an adapter
-  /// into a <see cref="Validated{TError, TValue}"/> over
+  /// The pre-flight tiers (ADR 0013) the run's <paramref name="level"/> selects
+  /// for <paramref name="item"/>: the sample tier at shallow depth, both tiers
+  /// at deep. An item capped with <c>WithMaxInspectionLevel</c> gets the tiers
+  /// of the tighter of the two levels; <see cref="InspectionLevel.None"/>
+  /// selects none. <see cref="InspectionLevel.Target"/>, the old write-target
+  /// rung, selects the sample tier, where an Auto write-target check runs.
+  /// </summary>
+  private static CheckAt TiersFor(IItem item, InspectionLevel level)
+  {
+    var effective = item.MaxInspectionLevel is { } cap
+      ? (InspectionLevel)Math.Min((int)level, (int)cap)
+      : level;
+    return effective switch
+    {
+      InspectionLevel.None => CheckAt.Auto,
+      InspectionLevel.Shallow or InspectionLevel.Target => CheckAt.PreFlightSample,
+      InspectionLevel.Deep => CheckTimings.PreFlight,
+      _ => throw new ArgumentOutOfRangeException(nameof(level), effective, null),
+    };
+  }
+
+  /// <summary>
+  /// Translate the adapter errors that failed a built-in check into a
+  /// <see cref="Validated{TError, TValue}"/> over
   /// <see cref="PreFlightError"/>. Each
   /// <see cref="ValidationError"/> maps to the closest matching
   /// closed-sum case.
   /// </summary>
   /// <remarks>
-  /// Only the errors of <paramref name="failed"/> (the first built-in check
-  /// that failed) are reported; the checks after it were skipped, so their
-  /// errors would only repeat the cause.
+  /// Only the errors of the first built-in check that failed are passed in;
+  /// the checks after it were skipped, so their errors would only repeat the
+  /// cause. No errors means every built-in passed.
   /// </remarks>
   private static Validated<PreFlightError, FlowUnit> ToValidated(
-    ValidationResult result,
-    string itemLabel,
-    InspectionLevel level,
-    CheckResult? failed
+    IReadOnlyList<ValidationError> failedErrors,
+    string itemLabel
   )
   {
-    if (failed is null)
+    if (failedErrors.Count == 0)
       return Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default);
-    var errors = result
-      .Errors.Where(e => BuiltinChecks.Classify(e.ErrorType, level) == failed.Label)
+    var errors = failedErrors
       .Select<ValidationError, PreFlightError>(e =>
         e.ErrorType switch
         {

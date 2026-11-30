@@ -9,8 +9,8 @@ namespace Flowthru.Core.Tests.Validation;
 
 /// <summary>
 /// "write target should be reachable" on the items a flow writes (ADR 0012):
-/// pre-flight runs it at shallow and deep depth, through the built-in checks
-/// the item's binding contributed.
+/// pre-flight runs it on the items that declare it (.CheckWriteTarget()), at
+/// the tiers it resolves to, through the probe the item's binding answers.
 /// </summary>
 [TestFixture]
 [Category("Validation")]
@@ -161,14 +161,49 @@ public class WriteTargetPreFlightTests
         )
     );
 
-  private static IItem<int> Output(ValidationResult target, StructuralChecks<int>? checks = null) =>
+  private static IItem<int> Output(
+    ValidationResult target,
+    StructuralChecks<int>? checks = null,
+    CheckAt? declared = CheckAt.Auto
+  ) =>
     new Item<int>(
       "out",
       new TargetAdapter(target),
       ItemChecks<int>.Empty,
       logger: null,
-      structuralChecks: checks
+      structuralChecks: checks,
+      builtins: declared is { } at
+        ? BuiltinCheckSet.Empty.Add(
+          new BuiltinCheck(BuiltinChecks.WriteTargetShouldBeReachable, at)
+        )
+        : null
     );
+
+  [Test]
+  public async Task OutputThatDeclaresNoWriteTarget_IsNotProbed()
+  {
+    var report = await Run(Output(Unreachable, declared: null), InspectionLevel.Deep);
+
+    Assert.That(report.Outcome.IsValid, Is.True);
+    Assert.That(report.Items.Any(i => i.ItemLabel == "out"), Is.False);
+  }
+
+  [Test]
+  public async Task WriteTargetPinnedOnDemand_IsNotProbedAtPreFlight()
+  {
+    var report = await Run(Output(Unreachable, declared: CheckAt.OnDemand), InspectionLevel.Deep);
+
+    Assert.That(report.Outcome.IsValid, Is.True);
+  }
+
+  [Test]
+  public async Task WriteTargetPinnedToTheFullTier_WaitsForDeep()
+  {
+    var output = Output(Unreachable, declared: CheckAt.PreFlightFull);
+
+    Assert.That((await Run(output, InspectionLevel.Shallow)).Outcome.IsValid, Is.True);
+    Assert.That((await Run(output, InspectionLevel.Deep)).Outcome.IsValid, Is.False);
+  }
 
   /// <summary>An adapter whose stored data is fine and whose write target answers <paramref name="target"/>.</summary>
   private sealed class TargetAdapter(ValidationResult target) : IStorageAdapter<int>

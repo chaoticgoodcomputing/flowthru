@@ -8,8 +8,9 @@ namespace Flowthru.Core.SourceGenerators.Tests;
 /// <c>at:</c> never forces an impossible cell, and the requests the engine
 /// can't honor are reported at build time: a dataset check on a pre-flight
 /// sample (FT1402), a write timing on an item constrained
-/// <c>CanWrite = false</c> (FT1403), and a resource check outside pre-flight
-/// and on-demand (FT1404).
+/// <c>CanWrite = false</c> (FT1403), a resource check outside pre-flight
+/// and on-demand (FT1404), and a built-in check at a timing it can't run at
+/// (FT1407).
 /// </summary>
 [TestFixture]
 public class CheckTimingAnalyzerTests
@@ -58,6 +59,10 @@ public class CheckTimingAnalyzerTests
         public ItemAnchor<T, TEnv> CheckGroup(
           CheckAt at, Func<ItemAnchor<T, SingleEnvironment>, ItemAnchor<T, SingleEnvironment>> group) => this;
         public ItemAnchor<T, TEnv> Constrain(Func<StorageTraits, StorageTraits> constrain) => this;
+        public ItemAnchor<T, TEnv> CheckExists(CheckAt at = CheckAt.Auto) => this;
+        public ItemAnchor<T, TEnv> CheckConformsToSchema(CheckAt at = CheckAt.Auto) => this;
+        public ItemAnchor<T, TEnv> CheckEveryRowDeserializes(CheckAt at = CheckAt.Auto) => this;
+        public ItemAnchor<T, TEnv> CheckWriteTarget(CheckAt at = CheckAt.Auto) => this;
       }
 
       public static class Item
@@ -262,6 +267,102 @@ public class CheckTimingAnalyzerTests
           r.Check(condition: (w, _) => Task.FromResult(true), label: "warehouse should be reachable",
               at: CheckAt.PreFlightFull | CheckAt.OnDemand)
             .Check(condition: (w, _) => Task.FromResult(true), label: "warehouse should answer");
+        """
+      )
+    );
+
+    Assert.That(diags, Is.Empty);
+  }
+
+  // ── FT1407 ────────────────────────────────────────────────────────────
+
+  [TestCase("CheckExists", "CheckAt.BeforeRead")]
+  [TestCase("CheckConformsToSchema", "CheckAt.Promise")]
+  [TestCase("CheckWriteTarget", "CheckAt.AfterWrite | CheckAt.OnDemand")]
+  [TestCase("CheckEveryRowDeserializes", "CheckAt.PreFlightSample")]
+  public async Task ABuiltinAtATimingItCantRunAt_FiresFt1407(string method, string at)
+  {
+    var diags = await Analyze(
+      Catalog(
+        $$"""
+        public object Companies =>
+          Item.Of<IEnumerable<Company>>("Companies").{{method}}(at: {{at}});
+        """
+      )
+    );
+
+    Assert.That(diags.Select(d => d.Id), Is.EqualTo(new[] { "FT1407" }));
+  }
+
+  [Test]
+  public async Task Deserializes_OnTheSample_SaysToUseTheFullTier()
+  {
+    var diags = await Analyze(
+      Catalog(
+        """
+        public object Companies =>
+          Item.Of<IEnumerable<Company>>("Companies")
+            .CheckEveryRowDeserializes(at: CheckAt.PreFlightSample | CheckAt.OnDemand);
+        """
+      )
+    );
+
+    Assert.That(
+      diags.Single().GetMessage(),
+      Does.Contain("every row should deserialize").And.Contain("PreFlightFull")
+    );
+    Assert.That(diags.Single().Properties["Keep"], Is.EqualTo("32"));
+  }
+
+  [Test]
+  public async Task ABuiltinInAGroupWithAStepTiming_FiresFt1407()
+  {
+    var diags = await Analyze(
+      Catalog(
+        """
+        public object Companies =>
+          Item.Of<IEnumerable<Company>>("Companies")
+            .CheckGroup(at: CheckAt.BeforeRead, group: g => g.CheckExists());
+        """
+      )
+    );
+
+    Assert.That(diags.Select(d => d.Id), Is.EqualTo(new[] { "FT1407" }));
+  }
+
+  [Test]
+  public async Task AWriteTargetOnAReadOnlyItem_FiresFt1407()
+  {
+    var diags = await Analyze(
+      Catalog(
+        """
+        public object Companies =>
+          Item.Of<IEnumerable<Company>>("Companies")
+            .Constrain(t => t with { CanWrite = false })
+            .CheckWriteTarget();
+        """
+      )
+    );
+
+    Assert.That(diags.Select(d => d.Id), Is.EqualTo(new[] { "FT1407" }));
+    Assert.That(diags[0].GetMessage(), Does.Contain("CanWrite = false"));
+    Assert.That(diags[0].Properties["Fix"], Is.EqualTo("Remove"));
+  }
+
+  [Test]
+  public async Task BuiltinsAtPreFlightOrOnDemand_AreSilent()
+  {
+    var diags = await Analyze(
+      Catalog(
+        """
+        public object Companies =>
+          Item.Of<IEnumerable<Company>>("Companies")
+            .CheckExists()
+            .CheckConformsToSchema(at: CheckAt.PreFlightSample | CheckAt.OnDemand)
+            .CheckEveryRowDeserializes(at: CheckAt.PreFlightFull)
+            .CheckWriteTarget(at: CheckAt.OnDemand)
+            .CheckGroup(at: CheckAt.PreFlightFull | CheckAt.BeforeRead, group: g => g
+              .CheckEveryRowDeserializes(at: CheckAt.PreFlightFull));
         """
       )
     );
