@@ -40,9 +40,9 @@ services.AddFlowthru(b =>
     // binding, and the factory is resolved from DI when the item binds.
     b.RegisterCatalog<Catalog>();
 
-    // Optional pre-flight hooks: surface a bad connection string or a
-    // misconfigured model at host startup, not at first flow run.
-    b.VerifyEFCoreConnection<SpaceflightsDbContext>();
+    // Optional pre-flight hook: builds the model offline, so a misconfigured
+    // entity fails even a Hermetic smoke test. (Each EF Core item already
+    // checks that its database is reachable at pre-flight.)
     b.VerifyEFCoreConfiguration<SpaceflightsDbContext>();
 });
 ```
