@@ -62,6 +62,7 @@ public sealed class EFCoreSingleStorageAdapter<T> : IStorageAdapter<T>, IHasServ
     };
     _serviceDependencies = new[] { conflict.Dependency };
     EFCoreEntityValidation.Validate<T>(context);
+    EFCoreCollectionShapeGuard.Validate(context, queryCustomizer);
   }
 
   /// <summary>Adapter with a DbContext factory (adapter creates + disposes per operation).</summary>
@@ -89,6 +90,7 @@ public sealed class EFCoreSingleStorageAdapter<T> : IStorageAdapter<T>, IHasServ
     };
     _serviceDependencies = new[] { conflict.Dependency };
     EFCoreEntityValidation.Validate<T>(context);
+    EFCoreCollectionShapeGuard.Validate(context, queryCustomizer);
   }
 
   /// <inheritdoc/>
