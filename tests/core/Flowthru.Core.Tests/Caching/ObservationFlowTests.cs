@@ -102,7 +102,7 @@ public class ObservationFlowTests
     FlowResult Result,
     IFlowthruService Service,
     ServiceProvider Provider
-  )> RunAsync(bool throwing = false)
+  )> RunAsync(bool throwing = false, string? copyVersion = null)
   {
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
@@ -123,7 +123,7 @@ public class ObservationFlowTests
                   (IEnumerable<Company> r) => r,
                   c.Companies,
                   c.Copy,
-                  codeVersion: null
+                  codeVersion: copyVersion
                 )
                 .AddStep(
                   "scratch",
@@ -189,6 +189,31 @@ public class ObservationFlowTests
       reused.RecordedAt,
       Is.EqualTo(Observation(first, "Companies", "mean rating").RecordedAt)
     );
+  }
+
+  [Test]
+  public async Task ACachedStep_ReportsItsOutputsCachedObservations_ThoughTheyDeclareNoChecks()
+  {
+    WriteJson(PathOf("companies.json"), Good);
+    var (first, _, sp1) = await RunAsync(copyVersion: "copy-v1");
+    await sp1.DisposeAsync();
+    Assert.That(first.IsSuccess, Is.True, first.FirstFailure?.Error.Message);
+
+    _outputMetrics = 0;
+    var (second, _, sp2) = await RunAsync(copyVersion: "copy-v1");
+    await sp2.DisposeAsync();
+
+    Assert.That(second.IsSuccess, Is.True, second.FirstFailure?.Error.Message);
+    Assume.That(
+      second.StepResults.Any(s =>
+        s is StepResult.Succeeded { StepLabel: "copy", Reason: "cached" }
+      ),
+      "Precondition: the copy step is reused from the cache."
+    );
+    var cached = Observation(second, "Copy", "row count");
+    Assert.That(cached.Reused, Is.True);
+    Assert.That(cached.Observed<int>(), Is.EqualTo(2));
+    Assert.That(_outputMetrics, Is.EqualTo(0));
   }
 
   [Test]
