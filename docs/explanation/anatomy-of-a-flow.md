@@ -104,7 +104,7 @@ public partial class Catalog
 2. The **name** is `IrisFeatures`, which you could reference in your flows as `catalog.IrisFeatures`
 3. The **binding** is Parquet, located at `Data/_04_Feature/Datasets/iris_features.parquet`
 
-An item with no `.Bind(…)` is kept in memory for the length of the run, which suits intermediate results that no one needs to read afterwards.
+An item with no `.Bind(…)` is kept in memory for the length of the run, which suits intermediate results that no one needs to read afterwards. Some step in the run has to write it: pre-flight fails a run that reads such an item without producing it.
 
 ### Data Layers
 

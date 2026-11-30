@@ -41,6 +41,8 @@ public IItem<IEnumerable<CompanySchema>> CleanedCompanies =>
   Declare(Item.Of<IEnumerable<CompanySchema>>("CleanedCompanies"));   // in memory
 ```
 
+A step in the same run must write such an item: one the run reads but never writes fails hermetic pre-flight (FT3011). An item read from memory on purpose says so with `.Bind(b => b.Memory())`. A catalog that overrides `RequireExplicitBindings => true` makes a missing `.Bind` a build error (FT1410), with a code fix that adds `.Bind(b => b.Memory())` for you to replace.
+
 Relative paths resolve against the data root the host registers with `UseDataRoot(…)`. Every binding value can be overridden from configuration without a rebuild, keyed by label: `Flowthru:Catalog:<Label>:<Key>` (e.g. `Flowthru:Catalog:Companies:Path`).
 
 The project's own example:
