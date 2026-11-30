@@ -122,17 +122,17 @@ public static class BuiltinChecks
   }
 
   /// <summary>
-  /// Which built-in check a probe error at <paramref name="level"/> belongs
+  /// Which built-in check an error <paramref name="probe"/> found belongs
   /// to. Bindings contribute the built-in checks as
   /// <see cref="StructuralChecks{T}"/>, answered by the adapter's probes
   /// (<c>ProbeSample</c>, <c>ProbeAllRows</c>, <c>ProbeWriteTarget</c>).
   /// </summary>
-  internal static string Classify(ValidationErrorType error, InspectionLevel level) =>
-    (level, error) switch
+  internal static string Classify(ValidationErrorType error, BuiltinProbe probe) =>
+    (probe, error) switch
     {
-      (InspectionLevel.Target, _) => WriteTargetShouldBeReachable,
+      (BuiltinProbe.WriteTarget, _) => WriteTargetShouldBeReachable,
       (_, ValidationErrorType.NotFound) => ShouldExist,
-      (InspectionLevel.Shallow, _) => ShouldConformToSchema,
+      (BuiltinProbe.Sample, _) => ShouldConformToSchema,
       (
         _,
         ValidationErrorType.SchemaMismatch
@@ -168,16 +168,16 @@ public static class BuiltinChecks
     var read = ReadSide.Where(labels.Contains).ToArray();
     if (read.Length > 0)
     {
-      var level = read.Contains(EveryRowShouldDeserialize)
-        ? InspectionLevel.Deep
-        : InspectionLevel.Shallow;
-      var run = await BuiltinCheckRuns.Of(item, level, sampleSize).Run(ct).ConfigureAwait(false);
+      var probe = read.Contains(EveryRowShouldDeserialize)
+        ? BuiltinProbe.AllRows
+        : BuiltinProbe.Sample;
+      var run = await BuiltinCheckRuns.Of(item, probe, sampleSize).Run(ct).ConfigureAwait(false);
       if (run is EffResult<BuiltinCheckRun>.Failure readFailure)
         return BuiltinOutcome.ProbeFailed(readFailure.Error.Message);
       var readRun = ((EffResult<BuiltinCheckRun>.Success)run).Value;
       var errors = readRun.Probe.Errors;
       foreach (var label in read)
-        Settle(label, errors.Where(e => Owner(e, level, read) == label).ToArray());
+        Settle(label, errors.Where(e => Owner(e, probe, read) == label).ToArray());
       // The binding's read warnings (StructuralChecks.WithReadWarning) report
       // beside the read-side built-ins that ran the probe.
       results.AddRange(readRun.Warnings);
@@ -192,7 +192,7 @@ public static class BuiltinChecks
       else
       {
         var run = await BuiltinCheckRuns
-          .Of(item, InspectionLevel.Target)
+          .Of(item, BuiltinProbe.WriteTarget)
           .Run(ct)
           .ConfigureAwait(false);
         if (run is EffResult<BuiltinCheckRun>.Failure targetFailure)
@@ -231,11 +231,11 @@ public static class BuiltinChecks
   /// error (<see cref="ValidationErrorType.InspectionFailure"/>: the probe
   /// threw) says nothing about which link broke, so the first declared one owns it.
   /// </summary>
-  private static string? Owner(ValidationError error, InspectionLevel level, string[] declared)
+  private static string? Owner(ValidationError error, BuiltinProbe probe, string[] declared)
   {
     if (error.ErrorType == ValidationErrorType.InspectionFailure)
       return declared.FirstOrDefault();
-    var position = Array.IndexOf(ReadSide, Classify(error.ErrorType, level));
+    var position = Array.IndexOf(ReadSide, Classify(error.ErrorType, probe));
     return declared.FirstOrDefault(label => Array.IndexOf(ReadSide, label) >= position);
   }
 

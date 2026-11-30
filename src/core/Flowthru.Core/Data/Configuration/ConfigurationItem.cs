@@ -111,15 +111,14 @@ public sealed class ConfigurationItem<T> : IReadOnlyItem<T>, IHasBuiltinChecks
   public BuiltinCheckSet Builtins => BuiltinCheckSet.Empty;
 
   /// <inheritdoc/>
-  public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
+  public FlowIO<BuiltinCheckRun> RunBuiltinChecks(BuiltinProbe probe, int sampleSize = 100) =>
     (
-      level switch
+      probe switch
       {
-        InspectionLevel.None => FlowIO.Pure(ValidationResult.Success()),
-        InspectionLevel.Target => ProbeWriteTarget(),
+        BuiltinProbe.WriteTarget => ProbeWriteTarget(),
         _ => ProbeSample(),
       }
-    ).Map(probe => new BuiltinCheckRun(probe, []));
+    ).Map(result => new BuiltinCheckRun(result, []));
 
   /// <summary>"should exist": the section is present in the bound configuration.</summary>
   internal FlowIO<ValidationResult> ProbeSample() =>

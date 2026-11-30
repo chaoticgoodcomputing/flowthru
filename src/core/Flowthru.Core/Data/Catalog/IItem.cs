@@ -88,18 +88,6 @@ public interface IItem : INode
   FlowIO<bool> Exists();
 
   /// <summary>
-  /// Optional per-item ceiling on pre-flight inspection depth. When
-  /// set, <see cref="Validation.PreFlight.PreFlightPipeline"/> uses
-  /// the minimum of (caller-requested level, this cap) for this item.
-  /// Default <c>null</c> means use whatever level the caller requested.
-  /// Catalog authors set the cap via
-  /// <c>IItem&lt;T&gt;.WithMaxInspectionLevel(...)</c> to keep
-  /// expensive inspections off this item without changing the global
-  /// <c>ExecutionOptions.ValidationDepth</c>.
-  /// </summary>
-  InspectionLevel? MaxInspectionLevel => null;
-
-  /// <summary>
   /// True when the underlying storage adapter implements
   /// <see cref="IHasEfficientCount"/> — i.e. a row count is available
   /// without materialising the dataset (a SQL <c>COUNT(*)</c>, a

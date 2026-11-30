@@ -338,7 +338,7 @@ public static class PreFlightPipeline
         IItem input
       )
       {
-        var tiers = TiersFor(input, inspectionLevel);
+        var tiers = TiersFor(inspectionLevel);
         if (tiers == CheckAt.Auto)
           return (Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default), null);
         // The sample tier alone judges the first rows; with the full tier,
@@ -526,7 +526,7 @@ public static class PreFlightPipeline
             continue;
           var labels = BuiltinCheckRuns.DeclaredAt(
             output,
-            TiersFor(output, inspectionLevel),
+            TiersFor(inspectionLevel),
             writtenByRun: true
           );
           if (labels.Count == 0)
@@ -704,24 +704,16 @@ public static class PreFlightPipeline
   /// <summary>
   /// The pre-flight tiers (ADR 0013) the run's <paramref name="level"/> selects
   /// for <paramref name="item"/>: the sample tier at shallow depth, both tiers
-  /// at deep. An item capped with <c>WithMaxInspectionLevel</c> gets the tiers
-  /// of the tighter of the two levels; <see cref="InspectionLevel.None"/>
-  /// selects none. <see cref="InspectionLevel.Target"/>, the old write-target
-  /// rung, selects the sample tier, where an Auto write-target check runs.
+  /// at deep; <see cref="InspectionLevel.None"/> selects none.
   /// </summary>
-  private static CheckAt TiersFor(IItem item, InspectionLevel level)
-  {
-    var effective = item.MaxInspectionLevel is { } cap
-      ? (InspectionLevel)Math.Min((int)level, (int)cap)
-      : level;
-    return effective switch
+  private static CheckAt TiersFor(InspectionLevel level) =>
+    level switch
     {
       InspectionLevel.None => CheckAt.Auto,
-      InspectionLevel.Shallow or InspectionLevel.Target => CheckAt.PreFlightSample,
+      InspectionLevel.Shallow => CheckAt.PreFlightSample,
       InspectionLevel.Deep => CheckTimings.PreFlight,
-      _ => throw new ArgumentOutOfRangeException(nameof(level), effective, null),
+      _ => throw new ArgumentOutOfRangeException(nameof(level), level, null),
     };
-  }
 
   /// <summary>
   /// Translate the adapter errors that failed a built-in check into a

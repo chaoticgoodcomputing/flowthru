@@ -711,13 +711,13 @@ public sealed class Item<T>
   public FlowIO<bool> Exists() => _storage.Exists();
 
   /// <inheritdoc/>
-  public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
-    StructuralChecks.Run(_storage, level, sampleSize);
+  public FlowIO<BuiltinCheckRun> RunBuiltinChecks(BuiltinProbe probe, int sampleSize = 100) =>
+    StructuralChecks.Run(_storage, probe, sampleSize);
 
   /// <inheritdoc/>
-  /// <remarks>The built-in checks at <see cref="InspectionLevel.Shallow"/>.</remarks>
+  /// <remarks>The built-in checks <see cref="BuiltinProbe.Sample"/> answers.</remarks>
   public FlowIO<ValidationResult> Validate() =>
-    RunBuiltinChecks(InspectionLevel.Shallow).Map(run => run.Probe);
+    RunBuiltinChecks(BuiltinProbe.Sample).Map(run => run.Probe);
 
   /// <inheritdoc/>
   public bool HasEfficientCount => _storage is IHasEfficientCount;
