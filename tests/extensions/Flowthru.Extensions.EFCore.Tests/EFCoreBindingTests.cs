@@ -291,7 +291,7 @@ public class EFCoreBindingTests
       )
       .Binding!;
 
-    Assert.That(replacing.Traits, Is.EqualTo(BindingTraits.Default));
+    Assert.That(replacing.Traits.WriteMode, Is.EqualTo(WriteMode.Overwrite));
     Assert.That(merging.Traits.WriteMode, Is.EqualTo(WriteMode.Merge));
     Assert.That(appending.Traits.WriteMode, Is.EqualTo(WriteMode.Append));
     Assert.That(

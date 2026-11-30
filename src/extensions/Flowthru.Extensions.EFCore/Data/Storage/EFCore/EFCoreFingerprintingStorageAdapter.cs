@@ -34,7 +34,8 @@ public sealed class EFCoreFingerprintingStorageAdapter<T>
   : IStorageAdapter<IEnumerable<T>>,
     IHasEfficientCount,
     ISupportsFingerprint,
-    IHasServiceDependencies
+    IHasServiceDependencies,
+    ISupportsStagedWrite<IEnumerable<T>>
   where T : class
 {
   private readonly EFCoreStorageAdapter<T> _inner;
@@ -67,6 +68,12 @@ public sealed class EFCoreFingerprintingStorageAdapter<T>
 
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Save(IEnumerable<T> data) => _inner.Save(data);
+
+  /// <inheritdoc/>
+  public bool CanStage => _inner.CanStage;
+
+  /// <inheritdoc/>
+  public FlowIO<IStagedWrite<IEnumerable<T>>> Stage(IEnumerable<T> data) => _inner.Stage(data);
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() => _inner.Exists();
