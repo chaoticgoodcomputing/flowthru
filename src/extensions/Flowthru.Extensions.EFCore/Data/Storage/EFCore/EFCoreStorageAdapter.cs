@@ -231,8 +231,7 @@ public sealed class EFCoreStorageAdapter<T>
         }
 
         return await EFCoreShapeValidator.ValidateAsync(
-          context, typeof(T), typeof(T).Name, ct,
-          typeMismatch: ValidationErrorType.TypeMismatch
+          context, typeof(T), typeof(T).Name, ct
         ).ConfigureAwait(false);
       }
       finally
@@ -386,38 +385,46 @@ public sealed class EFCoreStorageAdapter<T>
       var shapeResult = await EFCoreShapeValidator.ValidateAsync(
         context, typeof(T), typeof(T).Name, ct
       ).ConfigureAwait(false);
-      if (shapeResult.HasErrors) return shapeResult;
+      // Facet-only drift (numeric(18,6) against numeric) still reads, so the
+      // row checks run beside it; the binding reports it as a warning.
+      if (EFCoreShapeValidator.BlocksReads(shapeResult)) return shapeResult;
+      return EFCoreShapeValidator.WithFacetDrift(
+        shapeResult, await InspectRows().ConfigureAwait(false)
+      );
 
-      if (!hasData && !_allowEmptyData)
+      async Task<ValidationResult> InspectRows()
       {
-        return ValidationResult.Failure(
-          catalogKey: typeof(T).Name,
-          errorType: ValidationErrorType.EmptyDataset,
-          message: $"Table '{typeof(T).Name}' is empty and empty data is not allowed",
-          details: "Set allowEmptyData: true on the catalog entry if empty tables are valid here."
-        );
-      }
-
-      if (hasData && (full || sampleSize > 0))
-      {
-        try
-        {
-          IQueryable<T> probe = dbSet.AsNoTracking();
-          if (!full) probe = probe.Take(sampleSize);
-          await probe.ToListAsync(ct).ConfigureAwait(false);
-        }
-        catch (Exception ex)
+        if (!hasData && !_allowEmptyData)
         {
           return ValidationResult.Failure(
             catalogKey: typeof(T).Name,
-            errorType: ValidationErrorType.DeserializationError,
-            message: $"Failed to read {(full ? "all" : "sample")} rows from table '{typeof(T).Name}'",
-            details: $"Via {context.GetType().Name} on {GetConnectionDescription(context)}: {ex.Message}"
+            errorType: ValidationErrorType.EmptyDataset,
+            message: $"Table '{typeof(T).Name}' is empty and empty data is not allowed",
+            details: "Set allowEmptyData: true on the catalog entry if empty tables are valid here."
           );
         }
-      }
 
-      return ValidationResult.Success();
+        if (hasData && (full || sampleSize > 0))
+        {
+          try
+          {
+            IQueryable<T> probe = dbSet.AsNoTracking();
+            if (!full) probe = probe.Take(sampleSize);
+            await probe.ToListAsync(ct).ConfigureAwait(false);
+          }
+          catch (Exception ex)
+          {
+            return ValidationResult.Failure(
+              catalogKey: typeof(T).Name,
+              errorType: ValidationErrorType.DeserializationError,
+              message: $"Failed to read {(full ? "all" : "sample")} rows from table '{typeof(T).Name}'",
+              details: $"Via {context.GetType().Name} on {GetConnectionDescription(context)}: {ex.Message}"
+            );
+          }
+        }
+
+        return ValidationResult.Success();
+      }
     }
     finally
     {
