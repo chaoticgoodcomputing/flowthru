@@ -220,21 +220,25 @@ public static class ExampleDiscovery
     foreach (var config in new[] { "Debug", "Release" })
     {
       var candidate = Path.Combine(
-        WorkspaceRoot, "dist", "examples", category, name, config, "net10.0"
+        WorkspaceRoot,
+        "dist",
+        "examples",
+        category,
+        name,
+        config,
+        "net10.0"
       );
-      if (Directory.Exists(candidate)) return candidate;
+      if (Directory.Exists(candidate))
+        return candidate;
     }
 
-    var flat = Path.Combine(
-      WorkspaceRoot, "dist", "examples", category, name, "net10.0"
-    );
-    if (Directory.Exists(flat)) return flat;
+    var flat = Path.Combine(WorkspaceRoot, "dist", "examples", category, name, "net10.0");
+    if (Directory.Exists(flat))
+      return flat;
 
     // No output dir found — return the Debug candidate so the failure
     // path is explicit (FileNotFoundException at first use) instead
     // of silently resolving to a wrong venv.
-    return Path.Combine(
-      WorkspaceRoot, "dist", "examples", category, name, "Debug", "net10.0"
-    );
+    return Path.Combine(WorkspaceRoot, "dist", "examples", category, name, "Debug", "net10.0");
   }
 }
