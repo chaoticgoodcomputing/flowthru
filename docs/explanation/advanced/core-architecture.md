@@ -197,7 +197,7 @@ An archetype extension takes on more responsibility: it needs to wrap its underl
 
 ### 2.3 Registration-time validation hooks
 
-Extensions can plug into the pre-flight phase by registering `IRegistrationValidationHook`s on the host builder. The canonical example is [`VerifyEFCoreConnection<TContext>()`](/src/extensions/Flowthru.Extensions.EFCore/Hosting/EFCoreFlowthruBuilderExtensions.cs):
+Extensions can plug into the pre-flight phase by registering `IRegistrationValidationHook`s on the host builder. The canonical example is [`VerifyEFCoreConfiguration<TContext>()`](/src/extensions/Flowthru.Extensions.EFCore/Hosting/EFCoreFlowthruBuilderExtensions.cs):
 
 ```csharp
 return builder.RegisterValidationHook(id, services =>
@@ -207,8 +207,10 @@ return builder.RegisterValidationHook(id, services =>
     if (factory is null)
       return Validated<PreFlightError, FlowUnit>.Fail(
         new PreFlightError.RegistrationCheckFailed(...));
-    // … probe live connection, return Pure(Default) or Fail(...) …
-  }, source: id));
+    // … build the model, check every entity's key,
+    //   return Pure(Default) or Fail(findings) …
+  }, source: id),
+  ValidationDepth.Hermetic); // in-memory metadata only, no connection
 ```
 
 Hooks run once per process at host startup (or eagerly via `ValidateRegistrationAsync`). They return `FlowIO<Validated<PreFlightError, FlowUnit>>` — note the layering: the **outer** `FlowIO` is for the act of running the check (it can fail with an act-of-God `RuntimeError`), the **inner** `Validated` is for the check's result (pre-flight semantics, accumulating). Hooks are how an extension says "before any flow runs, check that *my* preconditions hold."
