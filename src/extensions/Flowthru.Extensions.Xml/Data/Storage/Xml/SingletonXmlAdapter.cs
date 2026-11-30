@@ -31,7 +31,7 @@ namespace Flowthru.Data.Storage.Xml;
 /// <see cref="XmlAttributeAttribute"/> as required.
 /// </para>
 /// <para>
-/// <strong>Atomic writes.</strong> Save streams to a temp file
+/// <strong>Atomic writes.</strong> Save writes a hidden staging file
 /// adjacent to the destination, then renames; partial writes never
 /// leak into the target path even on crash.
 /// </para>
@@ -43,7 +43,7 @@ namespace Flowthru.Data.Storage.Xml;
 /// scope.
 /// </para>
 /// </remarks>
-public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>
+public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>, ISupportsStagedLeftoverCleanup
   where T : notnull, IStructuredSerializable
 {
   private readonly string _filePath;
@@ -88,52 +88,27 @@ public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>
     });
 
   /// <inheritdoc/>
+  /// <remarks>
+  /// <see cref="XmlSerializer"/> is sync-only, so the document is serialized
+  /// in memory first; the file medium then writes it to a hidden staging
+  /// sibling and renames it over the target, so a crash leaves a staging
+  /// file pre-flight's staged-leftover sweep recognizes.
+  /// </remarks>
   public FlowIO<FlowUnit> Save(T data) =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      if (data is null)
-        throw new ArgumentNullException(nameof(data));
-      ct.ThrowIfCancellationRequested();
+    FlowIO
+      .Lift<Stream>(() =>
+      {
+        if (data is null)
+          throw new ArgumentNullException(nameof(data));
+        var buffer = new MemoryStream();
+        _serializer.Serialize(buffer, data);
+        buffer.Position = 0;
+        return buffer;
+      })
+      .Bind(_medium.WriteStream);
 
-      var directory = Path.GetDirectoryName(_filePath);
-      if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-      {
-        Directory.CreateDirectory(directory);
-      }
-      var tempPath = $"{_filePath}.tmp.{Guid.NewGuid():N}";
-      try
-      {
-        await using (
-          var fs = new FileStream(
-            tempPath,
-            FileMode.Create,
-            FileAccess.Write,
-            FileShare.None,
-            bufferSize: 4096,
-            useAsync: true
-          )
-        )
-        {
-          _serializer.Serialize(fs, data);
-        }
-        File.Move(tempPath, _filePath, overwrite: true);
-        return FlowUnit.Default;
-      }
-      catch
-      {
-        if (File.Exists(tempPath))
-        {
-          try
-          {
-            File.Delete(tempPath);
-          }
-          catch
-          { /* cleanup best-effort */
-          }
-        }
-        throw;
-      }
-    });
+  /// <inheritdoc/>
+  public FlowIO<FlowUnit> RemoveStagedLeftovers() => _medium.RemoveStagedLeftovers();
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() => _medium.Exists();
