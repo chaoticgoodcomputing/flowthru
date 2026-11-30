@@ -142,7 +142,7 @@ public class BinaryFileStorageAdapterTests
   public async Task PreFlight_AdapterReportsNotFound_EmitsMissingInput()
   {
     var missingPath = Path.Combine(_tempDir, "absent.bin");
-    var input = new Item<byte[]>("binary-input", new BinaryFileStorageAdapter(missingPath));
+    var input = new Item<byte[]>("binary-input", new BinaryFileStorageAdapter(missingPath)).Declaring();
     var output = ItemFactory.Singleton.Memory<byte[]>("binary-output");
 
     var flow = FlowBuilder.CreateFlow("binary-missing", b =>

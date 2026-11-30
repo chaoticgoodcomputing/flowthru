@@ -83,6 +83,25 @@ public static class CatalogDiagnostics
     );
 
   /// <summary>
+  /// FT1407: a built-in check asks for a timing it can't run at, or a write
+  /// target on an item constrained <c>CanWrite = false</c> (ADR 0012/0013,
+  /// built-ins opt-in since 2026-11-30).
+  /// </summary>
+  public static readonly DiagnosticDescriptor BuiltinCheckTiming =
+    new(
+      id: "FT1407",
+      title: "Built-in check at a timing it can't run at",
+      messageFormat: "Built-in check \"{0}\" can't run as declared: {1}",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "ADR 0013: an explicit at: never forces an impossible cell. Built-in checks probe "
+        + "the store, so they run only at PreFlightSample, PreFlightFull or OnDemand; \"every row "
+        + "should deserialize\" reads every row, so not on the sample; and an item constrained "
+        + "CanWrite = false has no write target to probe."
+    );
+
+  /// <summary>
   /// FT1405: a check or observation passes its label positionally (ADR 0012).
   /// </summary>
   public static readonly DiagnosticDescriptor CheckLabelNotNamed =

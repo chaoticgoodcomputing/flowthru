@@ -66,7 +66,6 @@ while IFS= read -r csproj; do
   name="$(basename "$(dirname "$csproj")")"
   EXAMPLE_SET["$name"]=1
 done < <(find "$EXAMPLES_DIR" -name "*.csproj" \
-           -not -path "*/archived/*" \
            -not -path "*/item-templates/*" \
            -not -path "*/obj/*" \
            -not -path "*/bin/*")

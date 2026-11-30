@@ -45,7 +45,7 @@
  *
  * Discovery: examples are directories under `examples/starter/` or
  * `examples/advanced/` containing a `Program.cs` within three levels.
- * `examples/archived/` is excluded. The "project directory" is wherever
+ * The "project directory" is wherever
  * `Program.cs` lives (may be the example dir itself or a nested one).
  */
 

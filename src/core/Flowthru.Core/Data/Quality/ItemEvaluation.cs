@@ -1,5 +1,4 @@
 using Flowthru.Data.Catalog;
-using Flowthru.Data.Storage;
 
 namespace Flowthru.Data.Quality;
 
@@ -9,41 +8,31 @@ namespace Flowthru.Data.Quality;
 /// </summary>
 /// <remarks>
 /// Unlike pre-flight, no timing (ADR 0013) or check cache (ADR 0014) applies:
-/// the deep built-in checks run, then, if they pass, every declared check.
-/// Resource checks don't run; a fixture binding has none.
+/// the read-side built-ins the item declares run on every row, then, if they
+/// pass, every declared check. "write target should be reachable" doesn't run
+/// (its probe writes to the store, and a fixture is read), and neither do
+/// resource checks (a fixture binding has none).
 /// </remarks>
 internal static class ItemEvaluation
 {
   /// <summary>
-  /// The built-in checks at <see cref="InspectionLevel.Deep"/> (exists,
+  /// The read-side built-ins <paramref name="item"/> declares (exists,
   /// conforms to the schema, every row deserializes), then the declared
   /// checks, skipped when a built-in check failed.
   /// </summary>
   internal static async Task<ItemReport> FullyAsync(IItem item, CancellationToken ct = default)
   {
     ArgumentNullException.ThrowIfNull(item);
-    var run = await BuiltinCheckRuns
-      .Of(item, InspectionLevel.Deep)
-      .Run(ct)
-      .ConfigureAwait(false) switch
-    {
-      EffResult<BuiltinCheckRun>.Success ok => ok.Value,
-      EffResult<BuiltinCheckRun>.Failure failure => new BuiltinCheckRun(
-        ValidationResult.FromException(
-          item.Label,
-          new InvalidOperationException(failure.Error.Message)
-        ),
-        []
-      ),
-    };
-    IReadOnlyList<CheckResult> builtins =
-    [
-      .. BuiltinChecks.FromInspection(run.Probe, InspectionLevel.Deep, out var failed),
-      .. run.Warnings,
-    ];
+    var declared = ReadSide(item);
+    var outcome = await BuiltinChecks
+      .RunAsync(item, declared, int.MaxValue, ct)
+      .ConfigureAwait(false);
+    if (outcome.ProbeFailure is { } probeFailure)
+      outcome = BuiltinChecks.Unprobed(declared, probeFailure);
+    var builtins = outcome.Results;
     if (item is not ICheckedItem checkedItem)
       return new ItemReport(item.Label, builtins);
-    if (failed is not null)
+    if (outcome.Failed is { } failed)
     {
       var skipped = checkedItem.SkipChecks(Prerequisites.Because(failed.Label));
       return new ItemReport(item.Label, [.. builtins, .. skipped.Results]);
@@ -55,20 +44,50 @@ internal static class ItemEvaluation
         [.. builtins, .. ok.Value.Results],
         ok.Value.Observations
       ),
-      // Inspection passed but the load didn't: report it on the deserialize
-      // check, the last link the declared checks depend on.
-      EffResult<ItemReport>.Failure failure => LoadFailed(item.Label, checkedItem, failure.Error),
+      EffResult<ItemReport>.Failure failure => LoadFailed(
+        item.Label,
+        checkedItem,
+        declared,
+        failure.Error
+      ),
     };
   }
 
-  private static ItemReport LoadFailed(string label, ICheckedItem item, RuntimeError error)
+  private static string[] ReadSide(IItem item) =>
+    BuiltinCheckRuns
+      .DeclaredBy(item)
+      .Select(b => b.Label)
+      .Where(label => label != BuiltinChecks.WriteTargetShouldBeReachable)
+      .ToArray();
+
+  /// <summary>
+  /// The built-ins passed but the load didn't. The failure is reported on the
+  /// last declared read-side built-in (the link the declared checks depend
+  /// on); with none declared, the declared checks are skipped, naming why.
+  /// </summary>
+  private static ItemReport LoadFailed(
+    string label,
+    ICheckedItem item,
+    string[] declared,
+    RuntimeError error
+  )
   {
-    var inspection = ValidationResult.FromException(
-      label,
-      new InvalidOperationException(error.Message)
-    );
-    var builtins = BuiltinChecks.FromInspection(inspection, InspectionLevel.Deep, out var failed);
-    var skipped = item.SkipChecks(Prerequisites.Because(failed!.Label));
-    return new ItemReport(label, [.. builtins, .. skipped.Results]);
+    if (declared.Length == 0)
+      return item.SkipChecks($"skipped: the stored data couldn't be loaded: {error.Message}");
+    var failed = Result(declared[^1], CheckOutcome.Failed, error.Message);
+    var passed = declared[..^1].Select(l => Result(l, CheckOutcome.Passed, null));
+    var skipped = item.SkipChecks(Prerequisites.Because(failed.Label));
+    return new ItemReport(label, [.. passed, failed, .. skipped.Results]);
   }
+
+  private static CheckResult Result(string label, CheckOutcome outcome, string? detail) =>
+    new(
+      CheckIds.FromLabel(label),
+      label,
+      CheckSeverity.Error,
+      outcome,
+      detail,
+      ConditionSource: string.Empty,
+      OffendingValues: []
+    );
 }

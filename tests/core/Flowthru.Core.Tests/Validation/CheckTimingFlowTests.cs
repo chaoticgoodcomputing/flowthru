@@ -151,6 +151,50 @@ public class CheckTimingFlowTests
     Assert.That(store.Promoted, Is.EqualTo(1));
   }
 
+  [Test]
+  public async Task AFailedPromotion_DiscardsTheStagedWritesNotYetPromoted()
+  {
+    var first = new TestStore<IEnumerable<Company>>(ClampNegatives, staged: true, lossy: true)
+    {
+      FailPromote = true,
+    };
+    var second = new TestStore<IEnumerable<Company>>(ClampNegatives, staged: true, lossy: true);
+    first.Seed(Negative);
+    second.Seed(Negative);
+    var input = Declare(
+      Item.Of<IEnumerable<Company>>("Input").Bind(_ => Preloaded<IEnumerable<Company>>(Good))
+    );
+    var check = (Func<Company, bool>)(c => c.Rating != 0m);
+    var a = Declare(
+      Item.Of<IEnumerable<Company>>("A")
+        .CheckEach(condition: check, label: "rating should not be zero")
+        .Bind(_ => first.Binding())
+    );
+    var b = Declare(
+      Item.Of<IEnumerable<Company>>("B")
+        .CheckEach(condition: check, label: "rating should not be zero")
+        .Bind(_ => second.Binding())
+    );
+    var flow = FlowBuilder.CreateFlow(
+      "main",
+      p =>
+        p.AddStep<IEnumerable<Company>, IEnumerable<Company>, IEnumerable<Company>>(
+          "split",
+          rows => (rows, rows),
+          input,
+          (a, b)
+        )
+    );
+
+    var result = await flow.RunAsync();
+
+    Assert.That(result.IsSuccess, Is.False);
+    Assert.That(second.Promoted, Is.EqualTo(0));
+    Assert.That(second.Discarded, Is.EqualTo(1));
+    Assert.That(second.Stored, Is.EqualTo(Negative));
+    Assert.That(first.Discarded, Is.EqualTo(1));
+  }
+
   // ── BeforeRead ──────────────────────────────────────────────────────────
 
   [Test]
@@ -455,6 +499,7 @@ public class CheckTimingFlowTests
     public int Saves { get; private set; }
     public int Promoted { get; private set; }
     public int Discarded { get; private set; }
+    public bool FailPromote { get; init; }
 
     public void Seed(T value)
     {
@@ -502,6 +547,8 @@ public class CheckTimingFlowTests
       public FlowIO<FlowUnit> Promote() =>
         FlowIO.Lift(() =>
         {
+          if (store.FailPromote)
+            throw new IOException("promotion failed");
           store.Promoted++;
           store.Seed(value);
           return FlowUnit.Default;

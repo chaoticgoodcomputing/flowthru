@@ -8,8 +8,12 @@ namespace Flowthru.Step.Python.Internal;
 
 /// <summary>
 /// Default <see cref="IInstalledPackageProbe"/> — one-shot subprocess
-/// that lists the venv's installed Python packages via
-/// <c>python -m pip list --format=json</c>. Mirrors the short-lived
+/// that lists the venv's installed Python packages through the stdlib
+/// <c>importlib.metadata</c> (<c>python -c …</c>). Reading the
+/// distribution metadata directly, rather than shelling to
+/// <c>python -m pip list</c>, keeps the probe working in venvs that have
+/// no <c>pip</c>: <c>uv sync</c> prunes it from the venvs it manages.
+/// Mirrors the short-lived
 /// <c>--version</c> probe in <see cref="SubprocessPythonExecutor"/> —
 /// the result feeds the requirements algebra's pre-flight check
 /// so the user sees missing or wrong-version Python deps
@@ -18,6 +22,13 @@ namespace Flowthru.Step.Python.Internal;
 internal sealed class SubprocessInstalledPackageProbe : IInstalledPackageProbe
 {
   private static readonly TimeSpan _defaultTimeout = TimeSpan.FromSeconds(30);
+
+  // Emits the same [{"name": ..., "version": ...}] array `pip list
+  // --format=json` does. Distributions with no Name metadata are skipped.
+  private const string ListDistributionsScript =
+    "import importlib.metadata as m, json; "
+    + "print(json.dumps([{'name': d.metadata['Name'], 'version': d.version} "
+    + "for d in m.distributions() if d.metadata['Name']]))";
 
   private readonly PythonRuntimeOptions _options;
   private readonly TimeSpan _timeout;
@@ -55,42 +66,50 @@ internal sealed class SubprocessInstalledPackageProbe : IInstalledPackageProbe
         RedirectStandardError = true,
         CreateNoWindow = true,
       };
-      psi.ArgumentList.Add("-m");
-      psi.ArgumentList.Add("pip");
-      psi.ArgumentList.Add("list");
-      psi.ArgumentList.Add("--format=json");
-      psi.ArgumentList.Add("--disable-pip-version-check");
+      psi.ArgumentList.Add("-c");
+      psi.ArgumentList.Add(ListDistributionsScript);
 
       using var proc = Process.Start(psi);
-      if (proc is null) return null;
+      if (proc is null)
+        return null;
 
       if (!proc.WaitForExit(_timeout))
       {
-        try { proc.Kill(entireProcessTree: true); }
-        catch { /* best-effort */ }
+        try
+        {
+          proc.Kill(entireProcessTree: true);
+        }
+        catch
+        { /* best-effort */
+        }
         return null;
       }
-      if (proc.ExitCode != 0) return null;
+      if (proc.ExitCode != 0)
+        return null;
 
       var stdout = proc.StandardOutput.ReadToEnd();
-      if (string.IsNullOrWhiteSpace(stdout)) return ImmutableDictionary<string, string>.Empty;
+      if (string.IsNullOrWhiteSpace(stdout))
+        return ImmutableDictionary<string, string>.Empty;
 
-      // pip list --format=json emits an array of {"name": "...",
-      // "version": "..."} objects. Tolerate occasional non-array shapes
-      // (some pip versions emit a wrapper) by inspecting the parsed
-      // JsonNode rather than binding to a fixed type.
+      // The script emits an array of {"name": "...", "version": "..."}
+      // objects. Inspect the parsed JsonNode rather than binding to a
+      // fixed type so a malformed payload fails soft (null).
       var node = JsonNode.Parse(stdout);
       var array = node as JsonArray ?? (node?["packages"] as JsonArray);
-      if (array is null) return null;
+      if (array is null)
+        return null;
 
-      var builder = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.OrdinalIgnoreCase);
+      var builder = ImmutableDictionary.CreateBuilder<string, string>(
+        StringComparer.OrdinalIgnoreCase
+      );
       foreach (var entry in array)
       {
         var name = entry?["name"]?.GetValue<string>();
         var version = entry?["version"]?.GetValue<string>();
-        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(version)) continue;
-        // Last write wins — pip should not emit duplicates but we
-        // don't want a duplicate to crash the probe.
+        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(version))
+          continue;
+        // Last write wins — a distribution installed twice on the
+        // path must not crash the probe.
         builder[name] = version;
       }
 

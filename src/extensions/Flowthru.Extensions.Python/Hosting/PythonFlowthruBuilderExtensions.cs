@@ -40,10 +40,11 @@ public static class PythonFlowthruBuilderExtensions
   /// </example>
   public static IFlowthruBuilder UsePython(this IFlowthruBuilder builder)
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
 
-    builder.Services
-      .AddOptions<PythonRuntimeOptions>()
+    builder
+      .Services.AddOptions<PythonRuntimeOptions>()
       .Configure<IConfiguration>((opts, cfg) => cfg.GetSection("Flowthru:Python").Bind(opts))
       .ValidateOnStart();
 
@@ -51,7 +52,10 @@ public static class PythonFlowthruBuilderExtensions
     // semantics let test doubles or user overrides registered
     // earlier in the pipeline take precedence.
     builder.Services.TryAddSingleton<IPythonConfigurationFlattener, PythonConfigurationFlattener>();
-    builder.Services.TryAddSingleton<IPythonServiceInspectorRegistry, PythonServiceInspectorRegistry>();
+    builder.Services.TryAddSingleton<
+      IPythonServiceInspectorRegistry,
+      PythonServiceInspectorRegistry
+    >();
     // Shared "Flowthru"-category ILogger for the Python executor.
     // Mirrors AddFlowthru's fallback so UsePython() can
     // stand alone in tests that don't also call AddFlowthru. The
@@ -66,8 +70,9 @@ public static class PythonFlowthruBuilderExtensions
     // bespoke IPythonLauncher) earlier in the pipeline take precedence.
     builder.Services.TryAddSingleton<IPythonLauncher, DirectPythonLauncher>();
     builder.Services.TryAddSingleton<IPythonExecutor, SubprocessPythonExecutor>();
-    builder.Services.AddSingleton<IFlowResourceProvider>(
-      sp => (IFlowResourceProvider)sp.GetRequiredService<IPythonExecutor>());
+    builder.Services.AddSingleton<IFlowResourceProvider>(sp =>
+      (IFlowResourceProvider)sp.GetRequiredService<IPythonExecutor>()
+    );
 
     // Base Python-side capability declaration — the floor of what
     // SubprocessPythonExecutor's worker assumes is in the venv.
@@ -78,12 +83,16 @@ public static class PythonFlowthruBuilderExtensions
     builder.Services.AddSingleton<IPythonCapability, BasePythonExtensionCapability>();
 
     // Installed-package probe — default subprocess implementation
-    // shells out to `python -m pip list --format=json`. TryAddSingleton
+    // lists installed distributions via the venv interpreter's
+    // `importlib.metadata` (works without pip). TryAddSingleton
     // so tests / users can substitute a stub.
     builder.Services.TryAddSingleton<IInstalledPackageProbe, SubprocessInstalledPackageProbe>();
 
     // Service-ref dispatch: matches Category="python".
-    builder.Services.AddSingleton<IServiceDependencyDispatcher, PythonServiceDependencyDispatcher>();
+    builder.Services.AddSingleton<
+      IServiceDependencyDispatcher,
+      PythonServiceDependencyDispatcher
+    >();
 
     // Conflict profile: every Python step depends on the shared
     // IPythonExecutor, and the subprocess worker is a single
@@ -101,7 +110,7 @@ public static class PythonFlowthruBuilderExtensions
 
     // Pre-flight hook: requirements-algebra enforcement.
     // Folds every IPythonCapability + the active IPythonLauncher's
-    // Requirements, probes the configured venv via `pip list`, and
+    // Requirements, probes the configured venv's installed packages, and
     // surfaces typed PythonPreFlightError variants for missing or
     // wrong-version packages.
     builder.Services.AddSingleton<IFlowValidationHook, PythonRequirementsValidationHook>();
@@ -128,8 +137,10 @@ public static class PythonFlowthruBuilderExtensions
     Action<PythonRuntimeOptions> configure
   )
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
-    if (configure is null) throw new ArgumentNullException(nameof(configure));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
+    if (configure is null)
+      throw new ArgumentNullException(nameof(configure));
 
     builder.UsePython();
     builder.Services.PostConfigure(configure);

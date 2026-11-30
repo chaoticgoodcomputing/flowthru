@@ -74,7 +74,7 @@ public class PreFlightEdgeCaseTests
   [Test]
   public async Task PreFlightHook_ReturningInspectionFailed_AccumulatesAlongsideAdapter()
   {
-    var input = ItemFactory.Singleton.Memory<int>("ef-in");
+    var input = ItemFactory.Singleton.Memory<int>("ef-in").Declaring();
     var output = ItemFactory.Singleton.Memory<int>("ef-out");
     // No Save on input → adapter inspection will report MissingInput.
 

@@ -51,6 +51,8 @@ internal sealed class StreamingItem<TRow> : IReadOnlyItem<FlowSource<TRow>>, IHa
 
   public FlowIO<bool> Exists() => _origin.Exists();
 
+  public BuiltinCheckSet Builtins => BuiltinCheckRuns.DeclaredBy(_origin);
+
   public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
     BuiltinCheckRuns.Of(_origin, level, sampleSize);
 
@@ -65,4 +67,8 @@ internal sealed class StreamingItem<TRow> : IReadOnlyItem<FlowSource<TRow>>, IHa
   public ISupportsBulkExport? TryGetBulkExport() => _origin.TryGetBulkExport();
 
   public ISupportsBulkImport? TryGetBulkImport() => _origin.TryGetBulkImport();
+
+  /// <inheritdoc/>
+  public ISupportsStagedLeftoverCleanup? TryGetStagedLeftoverCleanup() =>
+    _origin.TryGetStagedLeftoverCleanup();
 }

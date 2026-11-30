@@ -34,6 +34,12 @@ public static class StepOutputs
   /// unstaged write stays in its store and is reported to the run's
   /// <see cref="IInvalidItemRecorder"/>.
   /// </summary>
+  /// <remarks>
+  /// Staged writes are promoted one output at a time, so promotion is not
+  /// atomic across outputs: when one fails to promote, the outputs before it
+  /// keep their new data, it and every later output are discarded and keep
+  /// their old data, and the step fails with the promotion's error.
+  /// </remarks>
   public static FlowIO<FlowUnit> Save(params StepOutput[] outputs)
   {
     ArgumentNullException.ThrowIfNull(outputs);
@@ -87,10 +93,23 @@ public static class StepOutputs
       return afterWrite;
     }
 
-    foreach (var output in outputs)
+    // Promotion can't be all or nothing across stores: a failed promotion
+    // leaves the outputs before it promoted, and discards it and the rest.
+    for (var i = 0; i < outputs.Count; i++)
     {
-      if (await output.Promote().Run(ct).ConfigureAwait(false) is EffResult<FlowUnit>.Failure f)
+      if (await outputs[i].Promote().Run(ct).ConfigureAwait(false) is EffResult<FlowUnit>.Failure f)
+      {
+        await DiscardAll(outputs.Skip(i), ct).ConfigureAwait(false);
+        if (i > 0)
+        {
+          System.Diagnostics.Trace.TraceWarning(
+            $"Promoting output {i + 1} of {outputs.Count} failed after "
+              + $"{string.Join(", ", outputs.Take(i).Select(o => $"'{o.Label}'"))} "
+              + "promoted; those keep the new data and the rest keep their old data."
+          );
+        }
         return f.Error;
+      }
     }
 
     // Every output is written and passed: record the outcomes against what
@@ -121,6 +140,9 @@ public static class StepOutputs
 public abstract class StepOutput
 {
   private protected StepOutput() { }
+
+  /// <summary>The label of the item this output is bound for.</summary>
+  internal abstract string Label { get; }
 
   /// <summary>Run the BeforeWrite checks; the first failed Error check, if any.</summary>
   internal abstract RuntimeError? CheckBeforeWrite();
@@ -172,6 +194,8 @@ internal sealed class StepOutput<T> : StepOutput
     _checked = item is Item<T> { HasChecksOrObservations: true } declared ? declared : null;
     _role = _checked?.RoleWhen(writing: true) ?? new ItemRole.Written();
   }
+
+  internal override string Label => _item.Label;
 
   internal override RuntimeError? CheckBeforeWrite()
   {

@@ -25,6 +25,25 @@ public sealed class ExampleTestRunner
   /// <summary>Default per-example timeout. Override via constructor parameter.</summary>
   public static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(5);
 
+  /// <summary>
+  /// Environment variables set while an example builds its services, keyed by
+  /// example name. Examples that call an external system read a setting that
+  /// swaps in an offline implementation, so the harness never depends on a
+  /// third-party service being reachable. Keys must be specific to the
+  /// example: tests run in parallel and the environment is process-wide.
+  /// </summary>
+  private static readonly IReadOnlyDictionary<
+    string,
+    IReadOnlyDictionary<string, string>
+  > ExampleEnvironment = new Dictionary<string, IReadOnlyDictionary<string, string>>
+  {
+    // timeapi.io → local clock (examples/starter/SimpleEffectsExample/Program.cs).
+    ["SimpleEffectsExample"] = new Dictionary<string, string>
+    {
+      ["RemoteTime__Source"] = "SystemClock",
+    },
+  };
+
   private readonly ExampleProject _example;
   private readonly TimeSpan _timeout;
 
@@ -98,10 +117,39 @@ public sealed class ExampleTestRunner
   }
 
   /// <summary>
+  /// Builds the example's services with its <see cref="ExampleEnvironment"/>
+  /// overrides set, restoring the previous values afterwards.
+  /// </summary>
+  private IServiceProvider BuildServiceProvider()
+  {
+    if (!ExampleEnvironment.TryGetValue(_example.Name, out var environment))
+    {
+      return InvokeConfigureServices();
+    }
+
+    var previous = environment.Keys.ToDictionary(key => key, Environment.GetEnvironmentVariable);
+    try
+    {
+      foreach (var (key, value) in environment)
+      {
+        Environment.SetEnvironmentVariable(key, value);
+      }
+      return InvokeConfigureServices();
+    }
+    finally
+    {
+      foreach (var (key, value) in previous)
+      {
+        Environment.SetEnvironmentVariable(key, value);
+      }
+    }
+  }
+
+  /// <summary>
   /// Invokes the example's <c>ConfigureServices</c> method, passing the project path
   /// as <c>basePath</c> when the method accepts a parameter.
   /// </summary>
-  private IServiceProvider BuildServiceProvider()
+  private IServiceProvider InvokeConfigureServices()
   {
     var method =
       FindConfigureServicesMethod(_example.EntryPointType)

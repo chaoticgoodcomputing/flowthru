@@ -62,16 +62,51 @@ public class InspectionLevelDispatchTests
   }
 
   [Test]
-  public async Task PreFlight_GlobalTarget_DispatchesToProbeWriteTarget()
+  public async Task PreFlight_GlobalTarget_RunsTheSampleTier_WhereADeclaredWriteTargetRuns()
   {
-    var probe = new InspectionProbeItem<int>("target-target");
+    // Built-ins are opt-in (2026-11-30): the write-target probe runs on an
+    // item that declares it, at its tier, not because of the level.
+    var probe = new InspectionProbeItem<int>(
+      "target-target",
+      BuiltinChecks.WriteTargetShouldBeReachable
+    );
 
     await PreFlightPipeline
       .Run(BuildSingleStepFlow(probe), inspectionLevel: InspectionLevel.Target)
       .Run();
 
     Assert.That(probe.LastInvoked, Is.EqualTo("ProbeWriteTarget"),
-      "A global Target level must route to ProbeWriteTarget on uncapped items.");
+      "Target selects the sample tier, where an Auto write-target check runs.");
+  }
+
+  [Test]
+  public async Task PreFlight_NoDeclaredBuiltin_ProbesNothing()
+  {
+    var probe = new InspectionProbeItem<int>("bare");
+    var bare = new BareItem<int>(probe);
+
+    await PreFlightPipeline
+      .Run(BuildSingleStepFlow(bare), inspectionLevel: InspectionLevel.Deep)
+      .Run();
+
+    Assert.That(probe.LastInvoked, Is.Null, "An item that declares no built-in runs none.");
+  }
+
+  /// <summary>The probe item, declaring no built-in checks.</summary>
+  private sealed class BareItem<T>(InspectionProbeItem<T> inner) : IItem<T>, IHasBuiltinChecks
+  {
+    public string Label => inner.Label;
+    public NodeTraits Traits => inner.Traits;
+    public Type DataType => inner.DataType;
+    public BuiltinCheckSet Builtins => BuiltinCheckSet.Empty;
+    public FlowIO<T> Load() => inner.Load();
+    public FlowIO<FlowUnit> Save(T data) => inner.Save(data);
+    public FlowIO<bool> Exists() => inner.Exists();
+    public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
+      inner.RunBuiltinChecks(level, sampleSize);
+    public FlowIO<object> LoadUntyped() => inner.LoadUntyped();
+    public FlowIO<FlowUnit> SaveUntyped(object data) => inner.SaveUntyped(data);
+    public FlowIO<ValidationResult> Validate() => inner.Validate();
   }
 
   [Test]
@@ -128,7 +163,21 @@ public class InspectionLevelDispatchTests
 
   private sealed class InspectionProbeItem<T> : IItem<T>, IHasBuiltinChecks
   {
-    public InspectionProbeItem(string label) => Label = label;
+    public InspectionProbeItem(string label, params string[] builtins)
+    {
+      Label = label;
+      foreach (var builtin in builtins.Length > 0 ? builtins : ReadSide)
+        Builtins = Builtins.Add(new BuiltinCheck(builtin, CheckAt.Auto));
+    }
+
+    private static readonly string[] ReadSide =
+    [
+      BuiltinChecks.ShouldExist,
+      BuiltinChecks.ShouldConformToSchema,
+      BuiltinChecks.EveryRowShouldDeserialize,
+    ];
+
+    public BuiltinCheckSet Builtins { get; } = BuiltinCheckSet.Empty;
 
     public string Label { get; }
     public NodeTraits Traits => new() { CanInspect = true };

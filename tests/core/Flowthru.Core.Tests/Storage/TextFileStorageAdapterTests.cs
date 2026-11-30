@@ -142,7 +142,7 @@ public class TextFileStorageAdapterTests
   public async Task PreFlight_AdapterReportsNotFound_EmitsMissingInput()
   {
     var missingPath = Path.Combine(_tempDir, "absent.txt");
-    var input = new Item<string>("text-input", new TextFileStorageAdapter(missingPath));
+    var input = new Item<string>("text-input", new TextFileStorageAdapter(missingPath)).Declaring();
     var output = ItemFactory.Singleton.Memory<string>("text-output");
 
     var flow = FlowBuilder.CreateFlow("text-missing", b =>

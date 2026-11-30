@@ -48,6 +48,18 @@ public interface ISupportsStagedMedium
   FlowIO<IStagedMedium> Stage();
 }
 
+/// <summary>
+/// Optional capability of a storage adapter or medium whose staging lives
+/// where a crash can leave it behind (a hidden sibling file): remove what an
+/// earlier run staged and never promoted or discarded. Pre-flight calls it on
+/// every output item before the run writes.
+/// </summary>
+public interface ISupportsStagedLeftoverCleanup
+{
+  /// <summary>Remove staging an earlier run left behind; succeeds when there is none.</summary>
+  FlowIO<FlowUnit> RemoveStagedLeftovers();
+}
+
 /// <summary>A medium's staging location, promoted or discarded exactly once.</summary>
 public interface IStagedMedium
 {

@@ -149,7 +149,8 @@ public abstract class CatalogAbstract
       item.Checks,
       logger: null,
       structuralChecks: binding.StructuralChecks,
-      observations: item.Observations
+      observations: item.Observations,
+      builtins: item.Builtins
     );
   }
 
@@ -220,7 +221,8 @@ public abstract class CatalogAbstract
       binding.Traits,
       item.Constraints,
       structuralChecks: binding.StructuralChecks,
-      observations: item.Observations
+      observations: item.Observations,
+      builtins: item.Builtins
     );
   }
 }

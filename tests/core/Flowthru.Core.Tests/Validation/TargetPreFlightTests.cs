@@ -62,7 +62,9 @@ public class TargetPreFlightTests
     // Arrange: external input whose ProbeWriteTarget returns a failure.
     // Use InspectionLevel.Target so the pipeline dispatches to
     // ProbeWriteTarget() on each external input.
-    var input = MakeItem("input", new FailingTargetAdapter("input"));
+    // Built-ins are opt-in: the input declares its write target.
+    var input = MakeItem("input", new FailingTargetAdapter("input"))
+      .Declaring(BuiltinChecks.WriteTargetShouldBeReachable);
     var output = ItemFactory.Singleton.Memory<int>("output");
 
     var flow = FlowBuilder.CreateFlow("target-failure", b =>
@@ -94,8 +96,10 @@ public class TargetPreFlightTests
     // Arrange: passing item alongside a failing-target item; both probed
     // under InspectionLevel.Target. The passing one contributes no
     // errors; the failing one contributes exactly one.
-    var healthy = MakeItem("healthy", new PassingAdapter("healthy"));
-    var failing = MakeItem("failing", new FailingTargetAdapter("failing"));
+    var healthy = MakeItem("healthy", new PassingAdapter("healthy"))
+      .Declaring(BuiltinChecks.WriteTargetShouldBeReachable);
+    var failing = MakeItem("failing", new FailingTargetAdapter("failing"))
+      .Declaring(BuiltinChecks.WriteTargetShouldBeReachable);
     var outA = ItemFactory.Singleton.Memory<int>("outA");
     var outB = ItemFactory.Singleton.Memory<int>("outB");
 
@@ -162,7 +166,8 @@ public class TargetPreFlightTests
     // Arrange: opt one of two items out via the per-item cap.
     var failing = MakeItem("failing", new FailingTargetAdapter("failing"))
       .WithMaxInspectionLevel(InspectionLevel.None);
-    var healthy = MakeItem("healthy", new PassingAdapter("healthy"));
+    var healthy = MakeItem("healthy", new PassingAdapter("healthy"))
+      .Declaring(BuiltinChecks.WriteTargetShouldBeReachable);
 
     var outA = ItemFactory.Singleton.Memory<int>("outA");
     var outB = ItemFactory.Singleton.Memory<int>("outB");
@@ -459,6 +464,12 @@ public class TargetPreFlightTests
   private sealed class ProbeCountingItem<T> : IItem<T>, IHasBuiltinChecks
   {
     public ProbeCountingItem(string label) { Label = label; }
+
+    // Built-ins are opt-in: the probe declares the read-side ones.
+    public BuiltinCheckSet Builtins { get; } = BuiltinCheckSet.Empty
+      .Add(new BuiltinCheck(BuiltinChecks.ShouldExist, CheckAt.Auto))
+      .Add(new BuiltinCheck(BuiltinChecks.ShouldConformToSchema, CheckAt.Auto))
+      .Add(new BuiltinCheck(BuiltinChecks.EveryRowShouldDeserialize, CheckAt.Auto));
 
     public string Label { get; }
     public NodeTraits Traits => new() { CanInspect = true };

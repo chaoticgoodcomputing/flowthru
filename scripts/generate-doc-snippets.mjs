@@ -46,7 +46,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
 const OUT_DIR = join(ROOT, 'dist', 'examples', 'docs', 'snippets');
 
-// Scan roots: the two non-archived example groups.
+// Scan roots: the two example groups.
 const SCAN_GROUPS = ['examples/starter', 'examples/advanced'];
 const EXCLUDE_DIR = new Set(['bin', 'obj', 'Metadata', 'node_modules']);
 const LANG_BY_EXT = { '.cs': 'csharp', '.py': 'python' };

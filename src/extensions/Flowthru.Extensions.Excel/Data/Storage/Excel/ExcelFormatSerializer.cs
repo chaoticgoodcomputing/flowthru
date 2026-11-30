@@ -47,8 +47,7 @@ namespace Flowthru.Data.Storage.Excel;
 /// Non-nullable properties are unaffected.
 /// </para>
 /// </remarks>
-public sealed class ExcelFormatSerializer<TRow>
-  : IFormatRowReader<TRow>, ISupportsIScalar
+public sealed class ExcelFormatSerializer<TRow> : IFormatRowReader<TRow>, ISupportsIScalar
   where TRow : notnull, IFlatSchema, ITextSerializable
 {
   private readonly string _sheetName;
@@ -83,7 +82,8 @@ public sealed class ExcelFormatSerializer<TRow>
   /// <inheritdoc/>
   public async IAsyncEnumerable<TRow> DeserializeRows(
     Stream stream,
-    [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    [EnumeratorCancellation] CancellationToken cancellationToken = default
+  )
   {
     if (stream is null)
     {
@@ -94,7 +94,9 @@ public sealed class ExcelFormatSerializer<TRow>
     // forward-only source seekable by spilling to a bounded temp file rather
     // than buffering the whole workbook in RAM. An already-seekable source
     // passes through untouched.
-    await using var spill = await SeekableSpill.CreateAsync(stream, cancellationToken).ConfigureAwait(false);
+    await using var spill = await SeekableSpill
+      .CreateAsync(stream, cancellationToken)
+      .ConfigureAwait(false);
     stream = spill.Stream;
 
     Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -126,6 +128,26 @@ public sealed class ExcelFormatSerializer<TRow>
         columnIndexMap[headers[i]] = i;
       }
 
+      // The activator bypasses `required`, so enforce it here: a sheet
+      // without a required column is rows that don't deserialize, not
+      // rows holding defaults.
+      var missingRequired = plan
+        .Bindings.Where(b =>
+          b.Property.IsDefined(typeof(RequiredMemberAttribute), inherit: true)
+          && !columnIndexMap.ContainsKey(b.FieldName)
+        )
+        .Select(b => $"'{b.FieldName}'")
+        .ToList();
+      if (missingRequired.Count > 0)
+      {
+        throw new SchemaMismatchException(
+          $"Sheet '{_sheetName}' is missing required "
+            + (missingRequired.Count == 1 ? "column " : "columns ")
+            + string.Join(", ", missingRequired)
+            + $" for schema '{typeof(TRow).Name}'."
+        );
+      }
+
       while (reader.Read())
       {
         cancellationToken.ThrowIfCancellationRequested();
@@ -142,8 +164,10 @@ public sealed class ExcelFormatSerializer<TRow>
           // Null-sentinel handling: DBNull / null / matching sentinel string → leave default.
           if (binding.IsNullable)
           {
-            if (value is null || value == DBNull.Value) continue;
-            if (value is string strValue && binding.NullSentinels.Contains(strValue)) continue;
+            if (value is null || value == DBNull.Value)
+              continue;
+            if (value is string strValue && binding.NullSentinels.Contains(strValue))
+              continue;
           }
           else if (value is null || value == DBNull.Value)
           {
@@ -225,7 +249,10 @@ public sealed class ExcelFormatSerializer<TRow>
   /// </summary>
   private static class TypeConverterCache
   {
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, TypeConverter?> _cache = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<
+      Type,
+      TypeConverter?
+    > _cache = new();
 
     public static TypeConverter? For(Type type) =>
       _cache.GetOrAdd(type, t => TypeDescriptor.GetConverter(t));
@@ -233,10 +260,11 @@ public sealed class ExcelFormatSerializer<TRow>
 
   private static object DecodeEnum(object cellValue, PropertyBinding binding)
   {
-    var serialized = cellValue.ToString()
+    var serialized =
+      cellValue.ToString()
       ?? throw new SchemaMismatchException(
         $"Null cell value for enum field '{binding.FieldName}' "
-        + $"(type '{binding.EffectiveType.Name}')."
+          + $"(type '{binding.EffectiveType.Name}')."
       );
 
     if (binding.Enum!.Reverse.TryGetValue(serialized, out var enumValue))
@@ -246,8 +274,8 @@ public sealed class ExcelFormatSerializer<TRow>
 
     throw new SchemaMismatchException(
       $"'{serialized}' is not a valid serialized value for enum "
-      + $"'{binding.EffectiveType.Name}' (field '{binding.FieldName}'). "
-      + $"Valid values: {string.Join(", ", binding.Enum.Reverse.Keys.Select(k => $"'{k}'"))}."
+        + $"'{binding.EffectiveType.Name}' (field '{binding.FieldName}'). "
+        + $"Valid values: {string.Join(", ", binding.Enum.Reverse.Keys.Select(k => $"'{k}'"))}."
     );
   }
 }

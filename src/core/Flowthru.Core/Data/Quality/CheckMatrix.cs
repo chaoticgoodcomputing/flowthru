@@ -45,7 +45,8 @@ public static class CheckMatrix
 
   /// <summary>
   /// One row per check declared on an item <paramref name="flow"/> reads or
-  /// writes, in step order and then declaration order.
+  /// writes, in step order: the item's declared built-ins in chain order,
+  /// then its declared checks in declaration order.
   /// </summary>
   public static IReadOnlyList<CheckTimingRow> Of(BuiltFlow flow)
   {
@@ -58,7 +59,8 @@ public static class CheckMatrix
     var rows = new List<CheckTimingRow>();
     foreach (var item in flow.Steps.SelectMany(s => s.Inputs.Concat(s.Outputs)))
     {
-      if (item is not ICheckedItem { HasChecks: true } checkedItem || !seen.Add(item.Label))
+      // An item that declares only built-ins has rows too (ADR 0012, opt-in).
+      if (item is not ICheckedItem checkedItem || !seen.Add(item.Label))
         continue;
       rows.AddRange(checkedItem.ResolveTimings(written.Contains(item.Label)));
     }

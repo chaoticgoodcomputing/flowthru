@@ -25,7 +25,8 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
     IHasServiceDependencies,
     ISupportsStreamingView<TRow>,
     ISupportsByteLocation,
-    ISupportsStagedWrite<TContainer>
+    ISupportsStagedWrite<TContainer>,
+    ISupportsStagedLeftoverCleanup
   where TRow : notnull
 {
   private readonly IStorageMedium _medium;
@@ -252,6 +253,13 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
         .Map(_ => (IStagedWrite<TContainer>)new StagedWrite(stagedAdapter, staged));
     });
   }
+
+  /// <inheritdoc/>
+  /// <remarks>Forwards to the medium; a no-op when its staging can't be left behind.</remarks>
+  public FlowIO<FlowUnit> RemoveStagedLeftovers() =>
+    _medium is ISupportsStagedLeftoverCleanup cleanup
+      ? cleanup.RemoveStagedLeftovers()
+      : FlowIO.Pure(FlowUnit.Default);
 
   private sealed class StagedWrite(
     ComposedStorageAdapter<TContainer, TRow> staged,
