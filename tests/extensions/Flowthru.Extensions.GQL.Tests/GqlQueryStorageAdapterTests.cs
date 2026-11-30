@@ -109,10 +109,10 @@ public class GqlQueryStorageAdapterTests
     Assert.That(((EffResult<bool>.Success)result).Value, Is.True);
   }
 
-  // ── InspectShallow ────────────────────────────────────────────────────
+  // ── ProbeSample ────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectShallow_QueryReachable_Succeeds()
+  public async Task ProbeSample_QueryReachable_Succeeds()
   {
     var query = new GqlQuery<TestPagedResult, TestUser>(
       label: "users",
@@ -124,13 +124,13 @@ public class GqlQueryStorageAdapterTests
     );
     var adapter = new GqlQueryStorageAdapter<TestPagedResult, TestUser>(query);
 
-    var result = await adapter.InspectShallow(0).Run();
+    var result = await adapter.ProbeSample(0).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.True);
   }
 
   [Test]
-  public async Task InspectShallow_QueryThrows_ReportsNotFound()
+  public async Task ProbeSample_QueryThrows_ReportsNotFound()
   {
     var query = new GqlQuery<TestPagedResult, TestUser>(
       label: "users",
@@ -140,7 +140,7 @@ public class GqlQueryStorageAdapterTests
     );
     var adapter = new GqlQueryStorageAdapter<TestPagedResult, TestUser>(query);
 
-    var result = await adapter.InspectShallow(0).Run();
+    var result = await adapter.ProbeSample(0).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.HasErrors, Is.True);
     Assert.That(validation.Errors[0].ErrorType, Is.EqualTo(ValidationErrorType.NotFound));

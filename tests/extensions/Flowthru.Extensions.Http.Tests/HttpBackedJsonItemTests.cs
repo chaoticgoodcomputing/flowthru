@@ -120,10 +120,10 @@ public class HttpBackedJsonItemTests
       : base(resolver: resolver) { }
 
     public IItem<IEnumerable<HttpBackedRow>> Rows =>
-      CreateItem(() => Item.Of<IEnumerable<HttpBackedRow>>("Rows")
-        .Json()
-        .AtPath("https://example.com/rows.json")
-        .Build());
+      Declare(
+        Item.Of<IEnumerable<HttpBackedRow>>("Rows")
+          .Bind(b => b.Json().AtPath("https://example.com/rows.json"))
+      );
   }
 
   private sealed class HttpSingletonCatalog : CatalogAbstract
@@ -132,9 +132,9 @@ public class HttpBackedJsonItemTests
       : base(resolver: resolver) { }
 
     public IItem<HttpBackedSingletonRow> Item =>
-      CreateItem(() => Flowthru.Data.Catalog.Item.Of<HttpBackedSingletonRow>("Item")
-        .Json()
-        .AtPath("https://example.com/item.json")
-        .Build());
+      Declare(
+        Flowthru.Data.Catalog.Item.Of<HttpBackedSingletonRow>("Item")
+          .Bind(b => b.Json().AtPath("https://example.com/item.json"))
+      );
   }
 }

@@ -10,7 +10,8 @@ public partial class ProductionCatalog
   /// <see cref="Companies"/>, <see cref="Shuttles"/>, and <see cref="Reviews"/>.
   /// </summary>
   public IItem<IEnumerable<ModelInputTableSchema>> ModelInputTable =>
-    CreateItem(() => Item.Of<IEnumerable<ModelInputTableSchema>>("ProductionModelInputTableView")
-      .Memory()
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<ModelInputTableSchema>>("ProductionModelInputTableView")
+        .Bind(b => b.Memory())
+    );
 }

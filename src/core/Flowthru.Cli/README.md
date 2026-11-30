@@ -32,3 +32,19 @@ public static Task<int> Main(string[] args) =>
 
 The callback runs against a fresh `IServiceCollection`, so the same `AddFlowthru(...)` wiring you
 would use under any host works here unchanged.
+
+## Checking stored data on demand
+
+Checks declared with `at: CheckAt.OnDemand` run outside any Flow run, against what the
+selected environment's stores hold. Schedule the command with cron or CI; it runs no Step:
+
+```bash
+dotnet run -- check --env Production                  # every item's on-demand checks
+dotnet run -- check --env Production --item Companies --force
+```
+
+It exits `0` when every Error check passes, `1` when one fails, and `2` when `--item` names an
+item no Flow uses. Passes are cached per item fingerprint in the cache manifest, so a check
+re-runs only when the data, the check's label or condition text, or its `ttl:` window changes.
+Code a condition *calls* (a helper method, a regex defined elsewhere) isn't part of that key:
+after editing it, pass `--force` to re-run every check.

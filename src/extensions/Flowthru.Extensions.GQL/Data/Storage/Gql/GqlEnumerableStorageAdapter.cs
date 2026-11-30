@@ -38,10 +38,10 @@ namespace Flowthru.Data.Storage.Gql;
 /// </para>
 /// <para>
 /// <strong>Pre-flight inspection.</strong>
-/// <see cref="InspectShallow"/> executes a one-item probe
+/// <see cref="ProbeSample"/> executes a one-item probe
 /// (<c>pageSize=1</c> for paginated modes) to validate connectivity,
 /// authentication, and schema compatibility.
-/// <see cref="InspectDeep"/> executes the full pagination loop.
+/// <see cref="ProbeAllRows"/> executes the full pagination loop.
 /// </para>
 /// </remarks>
 public sealed class GqlEnumerableStorageAdapter<TResult, T>
@@ -328,7 +328,7 @@ public sealed class GqlEnumerableStorageAdapter<TResult, T>
   /// paginated modes this uses <c>pageSize=1</c> to minimise data
   /// transfer during pre-flight.
   /// </remarks>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
     FlowIO.LiftAsync(async ct =>
     {
       try
@@ -339,16 +339,16 @@ public sealed class GqlEnumerableStorageAdapter<TResult, T>
       {
         return ValidationResult.FromException(_label, ex);
       }
-    }, source: $"GqlEnumerableStorageAdapter.InspectShallow[{_label}]");
+    }, source: $"GqlEnumerableStorageAdapter.ProbeSample[{_label}]");
 
   /// <inheritdoc/>
   /// <remarks>
   /// Executes the full pagination loop to validate that every page
   /// deserialises without errors. For large datasets this may be
-  /// expensive; prefer <see cref="InspectShallow"/> for routine
+  /// expensive; prefer <see cref="ProbeSample"/> for routine
   /// pre-flight validation.
   /// </remarks>
-  public FlowIO<ValidationResult> InspectDeep() =>
+  public FlowIO<ValidationResult> ProbeAllRows() =>
     FlowIO.LiftAsync(async ct =>
     {
       var loadResult = await Load().Run(ct).ConfigureAwait(false);
@@ -363,10 +363,10 @@ public sealed class GqlEnumerableStorageAdapter<TResult, T>
         ),
         _ => ValidationResult.Success(),
       };
-    }, source: $"GqlEnumerableStorageAdapter.InspectDeep[{_label}]");
+    }, source: $"GqlEnumerableStorageAdapter.ProbeAllRows[{_label}]");
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
+  public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
 
   private async Task<ValidationResult> ProbeEndpoint(int probeSize, CancellationToken ct)
   {

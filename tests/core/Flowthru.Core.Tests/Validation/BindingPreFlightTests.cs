@@ -1,0 +1,135 @@
+using Flowthru.Core.Tests.Catalog;
+using Flowthru.Data.Catalog;
+using Flowthru.Data.Storage;
+using Flowthru.Flow;
+using Flowthru.Hosting;
+using Flowthru.Validation.PreFlight;
+using Flowthru.Validation.Runtime;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Flowthru.Core.Tests.Validation;
+
+/// <summary>
+/// An item that can't be bound in the host it runs in (a service its binding
+/// needs isn't registered, or a configured override is malformed) is a
+/// hermetic pre-flight error: no I/O can find it earlier, and no step runs.
+/// </summary>
+[TestFixture]
+[Category("Validation")]
+public class BindingPreFlightTests
+{
+  private static readonly ExecutionOptions Hermetic =
+    new() { ValidationDepth = ValidationDepth.Hermetic };
+
+  public sealed class ClockCatalog : CatalogAbstract
+  {
+    public IItem<int> Seed => Declare(Item.Of<int>("Seed").Bind(b => b.Literal(1)));
+
+    public IItem<int> Ticks => Declare(Item.Of<int>("Ticks").Bind(_ => new ClockBinding()));
+  }
+
+  private static async Task<(FlowResult Result, bool Ran)> Run(
+    Action<IServiceCollection> services,
+    Dictionary<string, string?> configuration
+  )
+  {
+    var ran = false;
+    var collection = new ServiceCollection();
+    services(collection);
+    collection.AddFlowthru(b =>
+    {
+      b.UseConfiguration(new ConfigurationBuilder().AddInMemoryCollection(configuration).Build());
+      b.RegisterCatalog<ClockCatalog>();
+      b.RegisterFlow<ClockCatalog>(
+        "main",
+        c =>
+          FlowBuilder.CreateFlow(
+            "main",
+            p =>
+              p.AddStep<int, int>(
+                "tick",
+                x =>
+                {
+                  ran = true;
+                  return x;
+                },
+                c.Seed,
+                c.Ticks
+              )
+          )
+      );
+    });
+    var result = await collection
+      .BuildServiceProvider()
+      .GetRequiredService<IFlowthruService>()
+      .RunAsync("main", Hermetic);
+    return (result, ran);
+  }
+
+  private static PreFlightError.BindingFailed SingleBindingFailure(FlowResult result)
+  {
+    Assert.That(result.IsSuccess, Is.False);
+    var failed = result.StepResults.OfType<StepResult.Failed>().Single();
+    return (PreFlightError.BindingFailed)((RuntimeError.PreFlightFailed)failed.Error).Cause;
+  }
+
+  [Test]
+  public async Task AMissingService_FailsHermeticPreFlight_NamingTheItemAndTheService()
+  {
+    var (result, ran) = await Run(_ => { }, []);
+
+    var error = SingleBindingFailure(result);
+    Assert.That(error.ItemId, Is.EqualTo("Ticks"));
+    Assert.That(error.Message, Does.Contain("Ticks").And.Contain(nameof(Clock)));
+    Assert.That(ran, Is.False);
+  }
+
+  [Test]
+  public async Task AMalformedOverride_FailsHermeticPreFlight_NamingTheItemAndTheKey()
+  {
+    var (result, ran) = await Run(
+      s => s.AddSingleton(new Clock()),
+      new() { ["Flowthru:Catalog:Ticks:Strict"] = "sometimes" }
+    );
+
+    var error = SingleBindingFailure(result);
+    Assert.That(error.ItemId, Is.EqualTo("Ticks"));
+    Assert.That(error.Message, Does.Contain("Ticks").And.Contain("Strict"));
+    Assert.That(ran, Is.False);
+  }
+
+  [Test]
+  public async Task AWellBoundItem_Runs()
+  {
+    var (result, ran) = await Run(s => s.AddSingleton(new Clock()), []);
+
+    Assert.That(result.IsSuccess, Is.True, () => result.ToString());
+    Assert.That(ran, Is.True);
+  }
+
+  public sealed class Clock;
+
+  /// <summary>A binding that needs a <see cref="Clock"/> and has one option, <c>Strict</c>.</summary>
+  private sealed record ClockBinding(bool Strict = false) : IBinding<int>
+  {
+    public string Format => "clock";
+
+    public IReadOnlyDictionary<string, string> Values =>
+      new Dictionary<string, string> { ["Strict"] = Strict ? "true" : "false" };
+
+    public IBinding<int> WithValues(IReadOnlyDictionary<string, string> values) =>
+      values.TryGetValue("Strict", out var strict)
+        ? this with
+        {
+          Strict = BindingValues.ParseBool("Strict", strict),
+        }
+        : this;
+
+    public IStorageAdapter<int> CreateAdapter(BindingContext context)
+    {
+      context.RequireService<Clock>("Register it with services.AddSingleton(new Clock()).");
+      return new MemoryStorageAdapter<int>();
+    }
+  }
+}

@@ -109,9 +109,9 @@ public abstract record RuntimeError
   }
 
   /// <summary>
-  /// An operation was blocked by a trait constraint applied to the
-  /// catalog item — typically because the item was wrapped in a
-  /// read-only constraint via <c>IItem&lt;T&gt;.Constrain(...)</c>.
+  /// An operation was blocked by a trait constraint declared on the
+  /// catalog item — typically a read-only requirement declared with
+  /// <c>.Constrain(t =&gt; t with { CanWrite = false })</c> on its anchor.
   /// Distinct from <see cref="External"/> (real system error) and
   /// <see cref="InvariantViolated"/> (Flowthru bug): this signals
   /// the catalog author deliberately forbade the operation at
@@ -156,6 +156,29 @@ public abstract record RuntimeError
     : RuntimeError
   {
     public override string Message => $"Schema mismatch in '{Source}': {Detail}";
+  }
+
+  /// <summary>
+  /// A check declared on an item failed with <c>CheckSeverity.Error</c>
+  /// while a step was running (ADR 0012). What that stopped depends on
+  /// <paramref name="Timing"/> (ADR 0013): at <c>BeforeWrite</c> nothing was
+  /// written, at <c>AfterWrite</c> a staged write wasn't promoted (an unstaged
+  /// one stays in the store), at <c>BeforeRead</c> the step didn't run.
+  /// </summary>
+  /// <param name="ItemLabel">The item's catalog label.</param>
+  /// <param name="CheckId">The check's id.</param>
+  /// <param name="CheckLabel">The check's "should" label.</param>
+  /// <param name="Detail">A short account of what failed.</param>
+  /// <param name="Timing">When the check ran.</param>
+  public sealed record CheckFailed(
+    string ItemLabel,
+    string CheckId,
+    string CheckLabel,
+    string Detail,
+    Flowthru.Data.Quality.CheckAt Timing = Flowthru.Data.Quality.CheckAt.BeforeWrite
+  ) : RuntimeError
+  {
+    public override string Message => $"{ItemLabel}: {CheckLabel} ({Detail})";
   }
 
   /// <summary>

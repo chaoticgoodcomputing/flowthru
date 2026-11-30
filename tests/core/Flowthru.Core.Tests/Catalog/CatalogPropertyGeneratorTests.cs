@@ -99,14 +99,14 @@ public class CatalogPropertyGeneratorTests
   }
 
   [Test]
-  public void ManualCreateItem_StillWorks()
+  public void ManualDeclare_StillWorks()
   {
     var catalog = new TestCatalog();
     var item1 = catalog.ManuallyCreatedItem;
     var item2 = catalog.ManuallyCreatedItem;
 
     Assert.That(ReferenceEquals(item1, item2), Is.True,
-      "Manual CreateItem fallback should preserve the identity caching.");
+      "A manual Declare next to generated properties should preserve the identity caching.");
     Assert.That(item1.Label, Is.EqualTo("ManuallyCreatedItem"));
   }
 }
@@ -132,8 +132,7 @@ public partial class TestCatalog : CatalogAbstract
   public partial IItem<ConfigRow> Config { get; }
 
   public IItem<IEnumerable<NumberRow>> ManuallyCreatedItem =>
-    CreateItem(() => ItemFactory.Enumerable.Json<NumberRow>(
-      label: "ManuallyCreatedItem",
-      filePath: "manual.json"
-    ));
+    Declare(
+      Item.Of<IEnumerable<NumberRow>>("ManuallyCreatedItem").Bind(b => b.Json().AtPath("manual.json"))
+    );
 }

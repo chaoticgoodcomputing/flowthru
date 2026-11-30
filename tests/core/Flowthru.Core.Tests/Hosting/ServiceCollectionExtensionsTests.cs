@@ -23,8 +23,8 @@ public class ServiceCollectionExtensionsTests
 {
   public sealed class TestCatalog : CatalogAbstract
   {
-    public IItem<int> Input => CreateItem(() => ItemFactory.Singleton.Memory<int>("sce-input"));
-    public IItem<int> Output => CreateItem(() => ItemFactory.Singleton.Memory<int>("sce-output"));
+    public IItem<int> Input => Declare(Item.Of<int>("sce-input").Bind(b => b.Memory()));
+    public IItem<int> Output => Declare(Item.Of<int>("sce-output").Bind(b => b.Memory()));
   }
 
   // ── AddFlowthru core wiring ───────────────────────────────────────────

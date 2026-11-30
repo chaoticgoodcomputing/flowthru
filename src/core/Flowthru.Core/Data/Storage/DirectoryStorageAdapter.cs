@@ -179,7 +179,7 @@ public sealed class DirectoryStorageAdapter<T>
   public FlowIO<bool> Exists() => FlowIO.Lift(() => SysIO.Directory.Exists(_directoryPath));
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) =>
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize = 100) =>
     FlowIO.LiftAsync(async ct =>
     {
       if (!SysIO.Directory.Exists(_directoryPath))
@@ -194,7 +194,7 @@ public sealed class DirectoryStorageAdapter<T>
       foreach (var path in EnumerateFiles())
       {
         ct.ThrowIfCancellationRequested();
-        var probeIO = _perFileAdapter(path).InspectShallow(sampleSize);
+        var probeIO = _perFileAdapter(path).ProbeSample(sampleSize);
         var probe = await probeIO.Run(ct).ConfigureAwait(false);
         if (probe is EffResult<ValidationResult>.Success ok && !ok.Value.IsValid) return ok.Value;
       }
@@ -202,7 +202,7 @@ public sealed class DirectoryStorageAdapter<T>
     });
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectDeep() =>
+  public FlowIO<ValidationResult> ProbeAllRows() =>
     FlowIO.LiftAsync(async ct =>
     {
       if (!SysIO.Directory.Exists(_directoryPath))
@@ -216,14 +216,14 @@ public sealed class DirectoryStorageAdapter<T>
       foreach (var path in EnumerateFiles())
       {
         ct.ThrowIfCancellationRequested();
-        var probe = await _perFileAdapter(path).InspectDeep().Run(ct).ConfigureAwait(false);
+        var probe = await _perFileAdapter(path).ProbeAllRows().Run(ct).ConfigureAwait(false);
         if (probe is EffResult<ValidationResult>.Success ok && !ok.Value.IsValid) return ok.Value;
       }
       return ValidationResult.Success();
     });
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() =>
+  public FlowIO<ValidationResult> ProbeWriteTarget() =>
     FlowIO.LiftAsync(ct =>
       LocalFileWriteProbe.ProbeAsync(SysIO.Path.Combine(_directoryPath, "_probe"), ct)
     );

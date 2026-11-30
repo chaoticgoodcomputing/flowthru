@@ -40,8 +40,8 @@ namespace Flowthru.Data.Storage.EFCore;
 /// context flows through to the delegate.
 /// </para>
 /// <para>
-/// <strong>Inspection.</strong> <see cref="InspectShallow"/> /
-/// <see cref="InspectDeep"/> / <see cref="InspectTarget"/> all run the
+/// <strong>Inspection.</strong> <see cref="ProbeSample"/> /
+/// <see cref="ProbeAllRows"/> / <see cref="ProbeWriteTarget"/> all run the
 /// shape validator (<see cref="EFCoreShapeValidator"/>) before
 /// touching row data — a missing column or nullability mismatch is
 /// the actionable root cause and would otherwise surface as a
@@ -199,17 +199,17 @@ public sealed class EFCoreStorageAdapter<T>
     }, source: $"EFCoreStorageAdapter.Exists[{typeof(T).Name}]");
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
     FlowIO.LiftAsync(async ct => await InspectInternal(sampleSize, full: false, ct).ConfigureAwait(false),
-      source: $"EFCoreStorageAdapter.InspectShallow[{typeof(T).Name}]");
+      source: $"EFCoreStorageAdapter.ProbeSample[{typeof(T).Name}]");
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectDeep() =>
+  public FlowIO<ValidationResult> ProbeAllRows() =>
     FlowIO.LiftAsync(async ct => await InspectInternal(sampleSize: 0, full: true, ct).ConfigureAwait(false),
-      source: $"EFCoreStorageAdapter.InspectDeep[{typeof(T).Name}]");
+      source: $"EFCoreStorageAdapter.ProbeAllRows[{typeof(T).Name}]");
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() =>
+  public FlowIO<ValidationResult> ProbeWriteTarget() =>
     FlowIO.LiftAsync(async ct =>
     {
       var context = GetContext();
@@ -231,14 +231,15 @@ public sealed class EFCoreStorageAdapter<T>
         }
 
         return await EFCoreShapeValidator.ValidateAsync(
-          context, typeof(T), typeof(T).Name, ct
+          context, typeof(T), typeof(T).Name, ct,
+          typeMismatch: ValidationErrorType.TypeMismatch
         ).ConfigureAwait(false);
       }
       finally
       {
         if (_ownsContext) await context.DisposeAsync().ConfigureAwait(false);
       }
-    }, source: $"EFCoreStorageAdapter.InspectTarget[{typeof(T).Name}]");
+    }, source: $"EFCoreStorageAdapter.ProbeWriteTarget[{typeof(T).Name}]");
 
   /// <inheritdoc/>
   FlowIO<int> IHasEfficientCount.GetCountAsync() =>

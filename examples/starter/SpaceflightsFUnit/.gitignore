@@ -12,6 +12,10 @@ Data/**
 # Allow raw input dataset files
 !Data/_01_Raw/Datasets/*
 
+# Allow FUnit item-test fixtures
+!Data/*/Fixtures/
+!Data/*/Fixtures/*
+
 # Allow all schema and catalog .cs files
 !Data/**/*.cs
 

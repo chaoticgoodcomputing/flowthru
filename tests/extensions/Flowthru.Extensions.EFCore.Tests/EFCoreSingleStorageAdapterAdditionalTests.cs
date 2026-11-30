@@ -9,7 +9,7 @@ namespace Flowthru.Extensions.EFCore.Tests;
 /// <summary>
 /// Coverage-fill for the surfaces of <see cref="EFCoreSingleStorageAdapter{T}"/>
 /// not exercised by <see cref="EFCoreSingleStorageAdapterTests"/>:
-/// <c>Exists</c>, <c>InspectDeep</c>, <c>InspectTarget</c>.
+/// <c>Exists</c>, <c>ProbeAllRows</c>, <c>ProbeWriteTarget</c>.
 /// </summary>
 [TestFixture]
 [Category("EFCore")]
@@ -56,23 +56,23 @@ public class EFCoreSingleStorageAdapterAdditionalTests
   }
 
   [Test]
-  public async Task InspectDeep_PopulatedTable_Succeeds()
+  public async Task ProbeAllRows_PopulatedTable_Succeeds()
   {
     var adapter = new EFCoreSingleStorageAdapter<TestSingletonEntity>(
       () => _factory.CreateDbContext()
     );
     await adapter.Save(new TestSingletonEntity { Id = 1, Description = "x" }).Run();
-    var inspect = await adapter.InspectDeep().Run();
+    var inspect = await adapter.ProbeAllRows().Run();
     Assert.That(((EffResult<ValidationResult>.Success)inspect).Value.IsValid, Is.True);
   }
 
   [Test]
-  public async Task InspectTarget_ExistingTable_Succeeds()
+  public async Task ProbeWriteTarget_ExistingTable_Succeeds()
   {
     var adapter = new EFCoreSingleStorageAdapter<TestSingletonEntity>(
       () => _factory.CreateDbContext()
     );
-    var inspect = await adapter.InspectTarget().Run();
+    var inspect = await adapter.ProbeWriteTarget().Run();
     Assert.That(((EffResult<ValidationResult>.Success)inspect).Value.IsValid, Is.True);
   }
 }

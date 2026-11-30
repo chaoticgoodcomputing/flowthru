@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using System.Globalization;
 using Flowthru.Flow;
+using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using StreamingBulkLoad.Data;
 using StreamingBulkLoad.Data._01_Raw.Schemas;
 using StreamingBulkLoad.Flows.EagerIngest;
@@ -47,11 +49,27 @@ public static class Program
 
     if (dryRun)
     {
-      Console.WriteLine("StreamingBulkLoad --dry-run: EagerIngest, StreamingIngest, Reporting flows registered. No compute.");
+      Console.WriteLine(
+        "StreamingBulkLoad --dry-run: EagerIngest, StreamingIngest, Reporting flows registered. No compute."
+      );
       return 0;
     }
 
-    var catalog = new Catalog(dataDir, dbPath);
+    // The catalog comes from a host container so its items bind in place:
+    // relative paths resolve against the data root, and the eager EFCore item
+    // takes its context factory from DI.
+    var services = new ServiceCollection();
+    services.AddDbContextFactory<TransactionsDbContext>(options =>
+      options.UseSqlite($"Data Source={dbPath}")
+    );
+    services.AddFlowthru(flowthru =>
+    {
+      flowthru.UseDataRoot(dataDir);
+      flowthru.RegisterCatalog<Catalog>();
+    });
+    await using var provider = services.BuildServiceProvider();
+    var catalog = provider.GetRequiredService<Catalog>();
+    var contexts = provider.GetRequiredService<IDbContextFactory<TransactionsDbContext>>();
 
     if (generateOnly || !File.Exists(parquetPath))
     {
@@ -62,29 +80,41 @@ public static class Program
       }
     }
 
-    EnsureDatabase(catalog);
+    EnsureDatabase(contexts);
 
     // Warm up the ingest code paths (JIT, Parquet reader, EF bulk) so the
     // first measured run isn't charged for one-time startup cost.
     Console.WriteLine("Warming up ingest paths...");
-    ClearTable(catalog);
-    await RunFlowOrThrow(StreamingIngestFlow.Create(catalog), "warmup streaming ingest");
+    ClearTable(contexts);
+    await RunFlowOrThrow(
+      StreamingIngestFlow.Create(catalog, contexts),
+      "warmup streaming ingest"
+    );
 
-    Console.WriteLine($"\nMeasuring ingest of {rows:N0} rows ({Catalog.WriteRowGroupSize:N0}-row Parquet groups, {Catalog.BulkBatchSize:N0}-row bulk batches)...\n");
+    Console.WriteLine(
+      $"\nMeasuring ingest of {rows:N0} rows ({Catalog.WriteRowGroupSize:N0}-row Parquet groups, {Catalog.BulkBatchSize:N0}-row bulk batches)...\n"
+    );
 
     var streamingSample = await MeasureVariantAsync(
-      "Streaming", catalog, () => StreamingIngestFlow.Create(catalog));
+      "Streaming",
+      contexts,
+      () => StreamingIngestFlow.Create(catalog, contexts)
+    );
     PrintSample(streamingSample);
 
     var eagerSample = await MeasureVariantAsync(
-      "Eager", catalog, () => EagerIngestFlow.Create(catalog));
+      "Eager",
+      contexts,
+      () => EagerIngestFlow.Create(catalog)
+    );
     PrintSample(eagerSample);
 
     // Persist the measured facts as a Raw CSV, then let a pure Flowthru Flow
     // read them back and render the report — the example proving its own thesis.
     await RunIoOrThrow(
       catalog.MemorySamples.Save(new[] { eagerSample, streamingSample }),
-      "write memory_samples.csv");
+      "write memory_samples.csv"
+    );
 
     await RunFlowOrThrow(ReportingFlow.Create(catalog), "reporting");
 
@@ -96,10 +126,11 @@ public static class Program
 
   private static async Task<MemorySample> MeasureVariantAsync(
     string variant,
-    Catalog catalog,
-    Func<BuiltFlow> buildFlow)
+    IDbContextFactory<TransactionsDbContext> contexts,
+    Func<BuiltFlow> buildFlow
+  )
   {
-    ClearTable(catalog);
+    ClearTable(contexts);
 
     // Establish a clean managed baseline so the in-window peak reflects this
     // variant's own allocations.
@@ -120,10 +151,11 @@ public static class Program
     {
       var failure = result.FirstFailure;
       throw new InvalidOperationException(
-        $"{variant} ingest failed: {failure?.Error?.ToString() ?? "unknown error"}");
+        $"{variant} ingest failed: {failure?.Error?.ToString() ?? "unknown error"}"
+      );
     }
 
-    var rowCount = CountRows(catalog);
+    var rowCount = CountRows(contexts);
 
     return new MemorySample
     {
@@ -172,9 +204,11 @@ public static class Program
     {
       _process.Refresh();
       var workingSet = _process.WorkingSet64;
-      if (workingSet > PeakWorkingSetBytes) PeakWorkingSetBytes = workingSet;
+      if (workingSet > PeakWorkingSetBytes)
+        PeakWorkingSetBytes = workingSet;
       var managed = GC.GetTotalMemory(forceFullCollection: false);
-      if (managed > PeakManagedBytes) PeakManagedBytes = managed;
+      if (managed > PeakManagedBytes)
+        PeakManagedBytes = managed;
     }
 
     public void Stop()
@@ -196,7 +230,10 @@ public static class Program
   private static async Task GenerateDatasetAsync(Catalog catalog, int rows)
   {
     Console.WriteLine($"Generating {rows:N0}-row multi-row-group Parquet dataset...");
-    await RunIoOrThrow(catalog.RawTransactions.Save(GenerateRows(rows)), "generate transactions.parquet");
+    await RunIoOrThrow(
+      catalog.RawTransactions.Save(GenerateRows(rows)),
+      "generate transactions.parquet"
+    );
     Console.WriteLine("Dataset written to Data/_01_Raw/Datasets/transactions.parquet");
   }
 
@@ -210,7 +247,13 @@ public static class Program
     // streaming .Map normalisation has real work to do.
     string[] categories =
     {
-      " groceries ", "RENT", "utilities", " Travel", "dining ", "Salary", "  Fees",
+      " groceries ",
+      "RENT",
+      "utilities",
+      " Travel",
+      "dining ",
+      "Salary",
+      "  Fees",
     };
 
     for (var i = 0; i < count; i++)
@@ -229,21 +272,21 @@ public static class Program
 
   // ── SQLite helpers ───────────────────────────────────────────────────────
 
-  private static void EnsureDatabase(Catalog catalog)
+  private static void EnsureDatabase(IDbContextFactory<TransactionsDbContext> contexts)
   {
-    using var db = catalog.NewContext();
+    using var db = contexts.CreateDbContext();
     db.Database.EnsureCreated();
   }
 
-  private static void ClearTable(Catalog catalog)
+  private static void ClearTable(IDbContextFactory<TransactionsDbContext> contexts)
   {
-    using var db = catalog.NewContext();
+    using var db = contexts.CreateDbContext();
     db.Transactions.ExecuteDelete();
   }
 
-  private static int CountRows(Catalog catalog)
+  private static int CountRows(IDbContextFactory<TransactionsDbContext> contexts)
   {
-    using var db = catalog.NewContext();
+    using var db = contexts.CreateDbContext();
     return db.Transactions.Count();
   }
 
@@ -253,14 +296,26 @@ public static class Program
   {
     for (var i = 0; i < args.Length - 1; i++)
     {
-      if (args[i] == "--rows" && int.TryParse(args[i + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) && parsed > 0)
+      if (
+        args[i] == "--rows"
+        && int.TryParse(
+          args[i + 1],
+          NumberStyles.Integer,
+          CultureInfo.InvariantCulture,
+          out var parsed
+        )
+        && parsed > 0
+      )
       {
         return parsed;
       }
     }
 
     var env = Environment.GetEnvironmentVariable("STREAMINGBULKLOAD_ROWS");
-    if (int.TryParse(env, NumberStyles.Integer, CultureInfo.InvariantCulture, out var fromEnv) && fromEnv > 0)
+    if (
+      int.TryParse(env, NumberStyles.Integer, CultureInfo.InvariantCulture, out var fromEnv)
+      && fromEnv > 0
+    )
     {
       return fromEnv;
     }
@@ -282,7 +337,9 @@ public static class Program
     if (!result.IsSuccess)
     {
       var failure = result.FirstFailure;
-      throw new InvalidOperationException($"{what} failed: {failure?.Error?.ToString() ?? "unknown error"}");
+      throw new InvalidOperationException(
+        $"{what} failed: {failure?.Error?.ToString() ?? "unknown error"}"
+      );
     }
   }
 
@@ -300,23 +357,29 @@ public static class Program
   private static void PrintSample(MemorySample sample)
   {
     Console.WriteLine(
-      $"  {sample.Variant,-9} | rows {sample.RowCount,10:N0} | peak managed {Mb(sample.PeakManagedBytes),8:N1} MB "
-      + $"| peak working set {Mb(sample.PeakWorkingSetBytes),8:N1} MB | {sample.DurationMs,6:N0} ms");
+      $"  {sample.Variant, -9} | rows {sample.RowCount, 10:N0} | peak managed {Mb(sample.PeakManagedBytes), 8:N1} MB "
+        + $"| peak working set {Mb(sample.PeakWorkingSetBytes), 8:N1} MB | {sample.DurationMs, 6:N0} ms"
+    );
   }
 
   private static void PrintFinalSummary(MemorySample eager, MemorySample streaming, string dataDir)
   {
-    var ratio = eager.PeakManagedBytes > 0
-      ? 100.0 * streaming.PeakManagedBytes / eager.PeakManagedBytes
-      : 0.0;
+    var ratio =
+      eager.PeakManagedBytes > 0
+        ? 100.0 * streaming.PeakManagedBytes / eager.PeakManagedBytes
+        : 0.0;
 
     Console.WriteLine();
     Console.WriteLine("──────────────────────────────────────────────────────────────");
-    Console.WriteLine($"  Eager peak managed:     {Mb(eager.PeakManagedBytes),8:N1} MB");
-    Console.WriteLine($"  Streaming peak managed: {Mb(streaming.PeakManagedBytes),8:N1} MB");
-    Console.WriteLine($"  Streaming held peak to {ratio:N1}% of eager (both loaded {eager.RowCount:N0} rows).");
+    Console.WriteLine($"  Eager peak managed:     {Mb(eager.PeakManagedBytes), 8:N1} MB");
+    Console.WriteLine($"  Streaming peak managed: {Mb(streaming.PeakManagedBytes), 8:N1} MB");
+    Console.WriteLine(
+      $"  Streaming held peak to {ratio:N1}% of eager (both loaded {eager.RowCount:N0} rows)."
+    );
     Console.WriteLine("──────────────────────────────────────────────────────────────");
-    Console.WriteLine($"  Report: {Path.Combine(dataDir, "_04_Reporting", "Datasets", "memory_report.md")}");
+    Console.WriteLine(
+      $"  Report: {Path.Combine(dataDir, "_04_Reporting", "Datasets", "memory_report.md")}"
+    );
     Console.WriteLine();
   }
 

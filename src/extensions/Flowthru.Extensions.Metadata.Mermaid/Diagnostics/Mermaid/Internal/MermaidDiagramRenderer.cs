@@ -815,8 +815,8 @@ internal static class MermaidDiagramRenderer
   /// <see cref="IItem.StorageKind"/>. Decision order:
   /// <list type="bullet">
   ///   <item>
-  ///     <c>ConfigurationItem&lt;T&gt;</c> (any generic instantiation)
-  ///     renders as a hexagon — operator-tunable knob, not data.
+  ///     A configuration item (storage kind <c>configuration</c>, or a
+  ///     <c>ConfigurationItem&lt;T&gt;</c>) renders as a hexagon — operator-tunable knob, not data.
   ///   </item>
   ///   <item>
   ///     Known service-backed <c>StorageKind</c> values (<c>gql</c>,
@@ -865,11 +865,11 @@ internal static class MermaidDiagramRenderer
   /// </summary>
   private static string AppendServices(string baseLabel, IReadOnlyList<ServiceDependency> deps)
   {
-    // Observation-only surfaces (e.g. ILogger) are diagram noise — they
+    // Cache-neutral surfaces (e.g. ILogger) are diagram noise — they
     // can't change outputs or gate concurrency. Exclude them from the
     // inline compartment (and the legend, below) so the diagram shows only
     // meaningful data / conflict services.
-    var shown = deps.Where(d => d is not ServiceDependency.ObservationOnly).ToList();
+    var shown = deps.Where(d => d is not ServiceDependency.CacheNeutral).ToList();
     return shown.Count > 0
       ? baseLabel + "<br>──<br>" + string.Join("<br>", shown.Select(d => d.DisplayName))
       : baseLabel;
@@ -885,10 +885,10 @@ internal static class MermaidDiagramRenderer
   private static void RenderServiceLegend(
     StringBuilder sb, IReadOnlyList<ServiceUsage> services, Theme theme)
   {
-    // Observation-only surfaces (e.g. ILogger) are excluded — see
+    // Cache-neutral surfaces (e.g. ILogger) are excluded — see
     // AppendServices. They never appear inline, so the legend mustn't list
     // them either.
-    var shown = services.Where(s => !s.IsObservationOnly).ToList();
+    var shown = services.Where(s => !s.IsCacheNeutral).ToList();
     if (shown.Count == 0) return;
 
     sb.AppendLine("    %% Service legend");
@@ -943,14 +943,19 @@ internal static class MermaidDiagramRenderer
   }
 
   /// <summary>
-  /// True when <paramref name="item"/>'s runtime type is a closed or
-  /// open instantiation of
+  /// True when <paramref name="item"/> is bound to configuration
+  /// (<c>.Bind(b =&gt; b.FromConfiguration()…)</c>, storage kind
+  /// <c>configuration</c>), or its runtime type is an instantiation of
   /// <see cref="Flowthru.Data.Catalog.Configuration.ConfigurationItem{T}"/>.
   /// We walk the type chain so a subclass — should one ever exist —
   /// still matches.
   /// </summary>
   private static bool IsConfigurationItem(IItem item)
   {
+    if (item.StorageKind == "configuration")
+    {
+      return true;
+    }
     for (var t = item.GetType(); t is not null; t = t.BaseType)
     {
       if (t.IsGenericType

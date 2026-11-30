@@ -1,4 +1,5 @@
 using System.Reflection;
+using Flowthru.Data.Catalog;
 using Flowthru.Prelude;
 
 namespace Flowthru.Step.Testing;
@@ -33,6 +34,34 @@ public class SampleBuilder
     {
       yield return factory(i);
     }
+  }
+
+  /// <summary>
+  /// Load the rows of a fixture file, to build on with
+  /// <see cref="SampleRows{T}.Append"/> and <see cref="SampleRows{T}.Change(Func{T, bool}, Func{T, T})"/>:
+  /// <c>Samples.FromFixture&lt;CompanySchema&gt;(new JsonFixtureAttribute("Fixtures/companies_typical.json"))</c>.
+  /// A relative path resolves against the source file the fixture is written in.
+  /// </summary>
+  /// <exception cref="InvalidOperationException">The fixture can't be read.</exception>
+  public SampleRows<TRow> FromFixture<TRow>(FixtureAttribute fixture)
+    where TRow : notnull
+  {
+    ArgumentNullException.ThrowIfNull(fixture);
+    var adapter = fixture
+      .CreateBinding<IEnumerable<TRow>>()
+      .CreateAdapter(BindingContext.Empty.ForItem(fixture.Path));
+    return adapter
+      .Load()
+      .Run()
+      .GetAwaiter()
+      .GetResult()
+      .Match(
+        rows => new SampleRows<TRow>(rows),
+        error =>
+          throw new InvalidOperationException(
+            $"Fixture \"{fixture.ResolvedPath}\" can't be read: {error.Message}"
+          )
+      );
   }
 
   /// <summary>

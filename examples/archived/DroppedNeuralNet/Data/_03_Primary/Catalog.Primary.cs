@@ -11,5 +11,5 @@ public partial class Catalog
   /// Each candidate represents a structurally valid Block assembling two classified pieces.
   /// </summary>
   public IItem<IEnumerable<BlockCandidate>> LegalPairings =>
-    CreateItem(() => ItemFactory.Enumerable.Memory<BlockCandidate>(label: "LegalPairings"));
+    Declare(Item.Of<IEnumerable<BlockCandidate>>("LegalPairings"));
 }

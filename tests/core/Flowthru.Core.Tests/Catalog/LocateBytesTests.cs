@@ -1,3 +1,4 @@
+using Flowthru.Data.Quality;
 using System.Runtime.CompilerServices;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
@@ -89,13 +90,12 @@ public class LocateBytesTests
   }
 
   [Test]
-  public async Task LocateBytes_AfterConstrain_UnwrapsToTheComposedAdapter()
+  public async Task LocateBytes_OnAReadOnlyItem_LocatesTheComposedAdapter()
   {
     var path = Path.Combine(_tempDir, "constrained.json");
-    var item = FileBackedItem(path).Constrain(t => t with { CanWrite = false });
+    var item = ReadOnly(FileBackedItem(path));
 
-    // Does not throw — the .Constrain() wrapper is unwrapped to the composed
-    // adapter, exactly as AsStream() composes through it.
+    // Does not throw — a read-only constraint never hides where bytes live.
     var located = await item.LocateBytes().Run();
 
     var location = ((EffResult<ByteLocation>.Success)located).Value;
@@ -129,6 +129,18 @@ public class LocateBytesTests
   }
 
   // ── helpers ────────────────────────────────────────────────────────────
+
+  // An item whose anchor declared .Constrain(t => t with { CanWrite = false }).
+  private static IItem<IEnumerable<int>> ReadOnly(IItem<IEnumerable<int>> item) =>
+    new Item<IEnumerable<int>>(
+      item.Label,
+      ((Item<IEnumerable<int>>)item).Storage,
+      ItemChecks<IEnumerable<int>>.Empty,
+      logger: null,
+      constraints: Item.Of<IEnumerable<int>>(item.Label)
+        .Constrain(t => t with { CanWrite = false })
+        .Constraints
+    );
 
   private static IItem<IEnumerable<int>> FileBackedItem(string path) =>
     new Item<IEnumerable<int>>("file-backed", ComposedOver(new FileStorageMedium(path)));

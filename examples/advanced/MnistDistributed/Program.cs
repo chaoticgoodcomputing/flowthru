@@ -2,12 +2,12 @@ using Flowthru.Cli;
 using Flowthru.Diagnostics;
 using Flowthru.Hosting;
 using Flowthru.Step.Python;
-using MnistDistributed.Data;
-using MnistDistributed.Flows.Train;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using MnistDistributed.Data;
+using MnistDistributed.Flows.Train;
 
 namespace MnistDistributed;
 
@@ -80,18 +80,16 @@ public class Program
     // ranks corrupting the JSON protocol stream rank 0 owns. (Doesn't
     // actually rescue this example; rank 1 still loses the stdin race
     // before printing anything. See README's "Reproduced failures".)
-    services.AddSingleton<IPythonLauncher>(new TorchrunLauncher
-    {
-      NProcPerNode = NProcPerNode,
-      RedirectsFlag = "1:3",
-    });
+    services.AddSingleton<IPythonLauncher>(
+      new TorchrunLauncher { NProcPerNode = NProcPerNode, RedirectsFlag = "1:3" }
+    );
 
     services.AddFlowthru(flowthru =>
     {
       flowthru.UseConfiguration(configuration);
-      flowthru.RegisterCatalog(sp => new Catalog(
-        Path.Combine(basePath, "Data"),
-        sp.GetRequiredService<IConfiguration>()));
+      // Relative AtPath(...) values in the catalog resolve against this root.
+      flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
+      flowthru.RegisterCatalog(_ => new Catalog());
 
       flowthru.UsePython(python =>
       {
@@ -104,9 +102,9 @@ public class Program
       {
         var metadataPath = Path.Combine(basePath, "Metadata");
         meta.AddJsonMetadata(opt => opt.WithOutputDirectory(metadataPath));
-        meta.AddMermaidMetadata(opt => opt
-          .WithOutputDirectory(metadataPath)
-          .WithShowFullDag(false));
+        meta.AddMermaidMetadata(opt =>
+          opt.WithOutputDirectory(metadataPath).WithShowFullDag(false)
+        );
       });
 
       flowthru

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore.Npgsql;
 using Flowthru.Extensions.EFCore.Npgsql.Tests.Fixtures;
@@ -183,11 +184,11 @@ public class NpgsqlBulkTransferBenchmarkTests
   private static IItem<IEnumerable<TransferRecord>> PgItem(
     string label, DbContextOptions<TransferDbContext> options
   ) =>
-    Item.Of<IEnumerable<TransferRecord>>(label)
-      .NpgsqlTable<TransferRecord, TransferDbContext>()
-      .WithContextFactory(() => new TransferDbContext(options))
-      .WithStreamingBatchSize(5_000)
-      .Build();
+    BoundNpgsqlItem.Of<TransferRecord, TransferDbContext>(
+      label,
+      () => new TransferDbContext(options),
+      t => t.WithStreamingBatchSize(5_000)
+    );
 
   /// <summary>
   /// Delegating item that hides the bulk-import capability, so the same
@@ -196,7 +197,9 @@ public class NpgsqlBulkTransferBenchmarkTests
   /// wiring.
   /// </summary>
   private sealed class HiddenImportItem
-    : IItem<IEnumerable<TransferRecord>>, ISupportsStreamingSink<TransferRecord>
+    : IItem<IEnumerable<TransferRecord>>,
+      ISupportsStreamingSink<TransferRecord>,
+      IHasBuiltinChecks
   {
     private readonly IItem<IEnumerable<TransferRecord>> _inner;
     private readonly ISupportsStreamingSink<TransferRecord> _sinkable;
@@ -215,9 +218,8 @@ public class NpgsqlBulkTransferBenchmarkTests
     public FlowIO<IEnumerable<TransferRecord>> Load() => _inner.Load();
     public FlowIO<FlowUnit> Save(IEnumerable<TransferRecord> data) => _inner.Save(data);
     public FlowIO<bool> Exists() => _inner.Exists();
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) => _inner.InspectShallow(sampleSize);
-    public FlowIO<ValidationResult> InspectDeep() => _inner.InspectDeep();
-    public FlowIO<ValidationResult> InspectTarget() => _inner.InspectTarget();
+    public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
+      ((IHasBuiltinChecks)_inner).RunBuiltinChecks(level, sampleSize);
     public FlowIO<ValidationResult> Validate() => _inner.Validate();
 
     public ISupportsBulkImport? TryGetBulkImport() => null; // the deliberate hiding

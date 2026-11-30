@@ -52,7 +52,7 @@ public sealed class BinaryFileStorageAdapter : IStorageAdapter<byte[]>, ISupport
   public FlowIO<bool> Exists() => FlowIO.Lift(() => File.Exists(_filePath));
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
     FlowIO.LiftAsync(async ct =>
     {
       if (!File.Exists(_filePath))
@@ -76,10 +76,10 @@ public sealed class BinaryFileStorageAdapter : IStorageAdapter<byte[]>, ISupport
           details: ex.Message
         );
       }
-    }, source: $"BinaryFileStorageAdapter.InspectShallow[{_filePath}]");
+    }, source: $"BinaryFileStorageAdapter.ProbeSample[{_filePath}]");
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectDeep() =>
+  public FlowIO<ValidationResult> ProbeAllRows() =>
     FlowIO.LiftAsync(async ct =>
     {
       if (!File.Exists(_filePath))
@@ -103,12 +103,12 @@ public sealed class BinaryFileStorageAdapter : IStorageAdapter<byte[]>, ISupport
           details: ex.Message
         );
       }
-    }, source: $"BinaryFileStorageAdapter.InspectDeep[{_filePath}]");
+    }, source: $"BinaryFileStorageAdapter.ProbeAllRows[{_filePath}]");
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() =>
+  public FlowIO<ValidationResult> ProbeWriteTarget() =>
     FlowIO.LiftAsync(ct => LocalFileWriteProbe.ProbeAsync(_filePath, ct),
-      source: $"BinaryFileStorageAdapter.InspectTarget[{_filePath}]");
+      source: $"BinaryFileStorageAdapter.ProbeWriteTarget[{_filePath}]");
 
   /// <inheritdoc/>
   /// <remarks>

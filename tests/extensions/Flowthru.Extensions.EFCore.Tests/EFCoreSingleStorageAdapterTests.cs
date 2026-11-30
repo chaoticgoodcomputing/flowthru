@@ -1,3 +1,4 @@
+using Flowthru.Tests.Kits.Storage;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Extensions.EFCore.Tests.Fixtures;
@@ -69,13 +70,13 @@ public class EFCoreSingleStorageAdapterTests
   }
 
   [Test]
-  public async Task InspectShallow_EmptyTable_FailsByDefault()
+  public async Task ProbeSample_EmptyTable_FailsByDefault()
   {
     var item = ItemFactory.Singleton.EFCore<TestSingletonEntity, TestDbContext>(
       "single", _factory
     );
 
-    var inspect = await item.InspectShallow(0).Run();
+    var inspect = await item.BuiltinChecks(InspectionLevel.Shallow, 0).Run();
     var validation = ((EffResult<ValidationResult>.Success)inspect).Value;
     Assert.That(validation.IsValid, Is.False);
     Assert.That(
@@ -85,7 +86,7 @@ public class EFCoreSingleStorageAdapterTests
   }
 
   [Test]
-  public async Task InspectShallow_MultipleRows_Fails()
+  public async Task ProbeSample_MultipleRows_Fails()
   {
     // Seed two rows directly via a context — bypass the adapter so we
     // can trigger the multi-row invariant violation that the adapter
@@ -102,7 +103,7 @@ public class EFCoreSingleStorageAdapterTests
     var item = ItemFactory.Singleton.EFCore<TestSingletonEntity, TestDbContext>(
       "single", _factory
     );
-    var inspect = await item.InspectShallow(0).Run();
+    var inspect = await item.BuiltinChecks(InspectionLevel.Shallow, 0).Run();
     var validation = ((EffResult<ValidationResult>.Success)inspect).Value;
     Assert.That(validation.IsValid, Is.False);
     Assert.That(
@@ -116,13 +117,13 @@ public class EFCoreSingleStorageAdapterTests
   }
 
   [Test]
-  public async Task InspectShallow_AllowEmptyData_PassesOnEmpty()
+  public async Task ProbeSample_AllowEmptyData_PassesOnEmpty()
   {
     var item = ItemFactory.Singleton.EFCore<TestSingletonEntity, TestDbContext>(
       "single", _factory, allowEmptyData: true
     );
 
-    var inspect = await item.InspectShallow(0).Run();
+    var inspect = await item.BuiltinChecks(InspectionLevel.Shallow, 0).Run();
     var validation = ((EffResult<ValidationResult>.Success)inspect).Value;
     Assert.That(validation.IsValid, Is.True);
   }

@@ -44,3 +44,46 @@ public static class PreprocessCompaniesStep
 
 The `#if FUNIT_ENABLED` guard keeps tests out of release builds; define the constant in your
 test configuration alongside your chosen runner (e.g. `NUnit` + `NUnit3TestAdapter`).
+
+## Item tests
+
+Catalog items get the same treatment for their checks. Nest a `FUnitCatalogContext` in the
+catalog, name the item once, and give each test a fixture file and the checks it expects to fail:
+
+```csharp
+#if FUNIT_ENABLED
+[FUnitItemTests(nameof(Companies))]
+public class CompaniesTests : FUnitCatalogContext
+{
+    [JsonFixture("Fixtures/companies_typical.json")]
+    public void Typical_PassesEveryCheck() { }
+
+    [CsvFixture("Fixtures/companies_duplicate_id.csv")]
+    [Fails(label: "ids should be unique")]
+    public void DuplicateId_FailsUniqueness(ItemReport<CompanySchema> report) =>
+        Assert.That(report[label: "ids should be unique"].Offenders, Has.Count.EqualTo(2));
+
+    [FUnitItemTest]
+    public void BlankRating_IsAllowed() =>
+        Assert.That(Evaluate(Samples.Of(new CompanySchema { Id = "C1", CompanyRating = "" }))
+            .Passed(label: "rating should be a percentage or blank"));
+}
+#endif
+```
+
+- The fixture attribute replaces the item's binding for that test, so a Parquet or database item
+  is tested from a JSON or CSV file. Paths resolve against the source file. Stacked fixture
+  attributes run the test once per file.
+- `[Fails]` is the exact set of failures (none means nothing fails), `[Passes]` requires the check
+  ran and passed, and `[Skips]` requires it was skipped. Built-in checks are named through
+  `BuiltinChecks` constants. A label that matches no check fails with "did you mean …?".
+- Analyzers catch mistakes at build time, each with a code fix: an unknown label (FU200; the fix
+  also updates every test naming a reworded check), a check no test fails (FU201, warning), a
+  fixture format that can't hold the item, such as `[CsvFixture]` on a nested schema (FU202), and
+  a method that silently isn't a test or whose attributes are ignored (FU203–FU205). They stay
+  quiet for an item whose checks come from a helper method or a non-constant label; the test run
+  still catches those. A format extension declares what its fixture holds with `[FixtureHolds]`.
+- Every check runs at full depth on a fresh catalog: no check timings, no check cache, no
+  configuration overrides.
+- `Samples.FromFixture<TRow>(new JsonFixtureAttribute("…")).Append(…).Change(…)` builds in-memory
+  rows from a fixture for `Evaluate(…)`.

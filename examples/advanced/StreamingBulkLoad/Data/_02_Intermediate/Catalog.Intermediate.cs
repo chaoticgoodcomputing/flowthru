@@ -18,24 +18,33 @@ public partial class Catalog
   /// how they talk to SQLite).
   /// </summary>
   public IItem<IEnumerable<TransactionRecord>> EagerTransactionsTable =>
-    CreateItem(() =>
-    {
-      var insert = BulkSave.Insert<TransactionRecord, TransactionsDbContext>(
-        new BulkSaveOptions { BatchSize = BulkBatchSize });
+    Declare(
+      Item.Of<IEnumerable<TransactionRecord>>("EagerTransactionsTable")
+        .Bind(b => b.Using<TransactionsDbContext>().EFCoreTable().WithSave(SaveEagerly))
+    );
 
-      return ItemFactory.Enumerable.EFCore<TransactionRecord, TransactionsDbContext>(
-        "EagerTransactionsTable",
-        contextFactory: NewContext,
-        saveFunc: async (db, data, ct) =>
-        {
-          // Materialise the whole file into memory (the eager cost), then one
-          // transactional bulk insert.
-          var all = data as IList<TransactionRecord> ?? data.ToList();
-          await using var transaction = await db.Database.BeginTransactionAsync(ct);
-          await insert(db, all, ct);
-          await transaction.CommitAsync(ct);
-        });
-    });
+  private static readonly Func<
+    TransactionsDbContext,
+    IEnumerable<TransactionRecord>,
+    CancellationToken,
+    Task
+  > BulkInsert = BulkSave.Insert<TransactionRecord, TransactionsDbContext>(
+    new BulkSaveOptions { BatchSize = BulkBatchSize }
+  );
+
+  private static async Task SaveEagerly(
+    TransactionsDbContext db,
+    IEnumerable<TransactionRecord> data,
+    CancellationToken ct
+  )
+  {
+    // Materialise the whole file into memory (the eager cost), then one
+    // transactional bulk insert.
+    var all = data as IList<TransactionRecord> ?? data.ToList();
+    await using var transaction = await db.Database.BeginTransactionAsync(ct);
+    await BulkInsert(db, all, ct);
+    await transaction.CommitAsync(ct);
+  }
 
   /// <summary>
   /// A fresh streaming bulk-insert sink over the same <c>Transactions</c> table.
@@ -44,8 +53,12 @@ public partial class Catalog
   /// the write is O(batch). The streaming Flow's <c>AddBulkLoad</c> drives it.
   /// A fresh sink per call because a sink is single-use (it owns a transaction).
   /// </summary>
-  public IFlowSink<TransactionRecord> NewTransactionSink() =>
+  /// <param name="contextFactory">The host's factory, one context per operation.</param>
+  public static IFlowSink<TransactionRecord> NewTransactionSink(
+    IDbContextFactory<TransactionsDbContext> contextFactory
+  ) =>
     BulkSink.Insert<TransactionRecord, TransactionsDbContext>(
-      NewContext,
-      new BulkSaveOptions { BatchSize = BulkBatchSize });
+      contextFactory.CreateDbContext,
+      new BulkSaveOptions { BatchSize = BulkBatchSize }
+    );
 }

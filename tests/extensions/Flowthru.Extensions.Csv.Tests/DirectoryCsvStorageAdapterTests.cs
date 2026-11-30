@@ -11,7 +11,7 @@ namespace Flowthru.Extensions.Csv.Tests;
 /// End-to-end tests for the
 /// <see cref="DirectoryStorageAdapter{T}"/> + per-file CSV adapter
 /// composition that backs <c>ItemFactory.Directory.Csv&lt;TRow&gt;</c>.
-/// Covers Load / Save / Exists / InspectShallow contracts under the
+/// Covers Load / Save / Exists / ProbeSample contracts under the
 /// directory-spread shape.
 /// </summary>
 [TestFixture]
@@ -207,31 +207,31 @@ public class DirectoryCsvStorageAdapterTests
     Assert.That(byBase["two.csv"], Has.Count.EqualTo(2));
   }
 
-  // ── InspectShallow ───────────────────────────────────────────────────
+  // ── ProbeSample ───────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectShallow_MissingDirectory_ReturnsInvalidResult()
+  public async Task ProbeSample_MissingDirectory_ReturnsInvalidResult()
   {
-    var result = await Adapter("/nonexistent/path/xyz_flowthru").InspectShallow(5).Run();
+    var result = await Adapter("/nonexistent/path/xyz_flowthru").ProbeSample(5).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.False);
   }
 
   [Test]
-  public async Task InspectShallow_ValidCsvFile_ReturnsValidResult()
+  public async Task ProbeSample_ValidCsvFile_ReturnsValidResult()
   {
     WriteCsv("data.csv", "Id,Name,Value\n1,Alice,1.5\n");
-    var result = await Adapter(_tempDir).InspectShallow(5).Run();
+    var result = await Adapter(_tempDir).ProbeSample(5).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.True);
   }
 
   [Test]
-  public async Task InspectShallow_SecondFileInvalid_ReturnsInvalidResult()
+  public async Task ProbeSample_SecondFileInvalid_ReturnsInvalidResult()
   {
     WriteCsv("a.csv", "Id,Name,Value\n1,Alice,1.5\n");
     WriteCsv("b.csv", "Id,Name,Value\nnot_a_number,Bob,2.5\n");
-    var result = await Adapter(_tempDir).InspectShallow(5).Run();
+    var result = await Adapter(_tempDir).ProbeSample(5).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.False);
   }

@@ -1,4 +1,3 @@
-using Flowthru.Caching;
 using Flowthru.Cli;
 using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
@@ -68,20 +67,17 @@ public class Program
     services.AddFlowthru(flowthru =>
     {
       flowthru.UseConfiguration(configuration);
-      flowthru.RegisterCatalog(sp => new Catalog(
-        Path.Combine(basePath, "Data"),
-        sp.GetRequiredService<IConfiguration>()));
+      // Relative paths in the Catalog's .Bind(…) declarations resolve against
+      // this data root.
+      flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
+      flowthru.RegisterCatalog<Catalog>();
 
       // Persist the cache manifest under the project root so successive
       // runs from any working directory share the same state. The
       // split_data Python step opts into caching via @step(cacheable=True)
       // and the framework auto-derives its CodeVersion from the .py
       // source + uv.lock + interpreter version.
-      flowthru.UseCacheStorage(_ =>
-        Item.Of<CacheManifest>("flowthru.cache")
-          .Json()
-          .AtPath(Path.Combine(basePath, ".flowthru", "cache.json"))
-          .Build());
+      flowthru.UseCacheStorage(b => b.Json().AtPath(Path.Combine(basePath, ".flowthru", "cache.json")));
 
       flowthru.ConfigureMetadata(meta =>
       {

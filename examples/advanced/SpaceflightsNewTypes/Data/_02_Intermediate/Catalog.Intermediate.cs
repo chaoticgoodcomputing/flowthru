@@ -17,13 +17,13 @@ public partial class Catalog
 
   /// <summary>Preprocessed company data with validated and strongly-typed fields.</summary>
   public IItem<IEnumerable<PreprocessedCompanySchema>> PreprocessedCompanies =>
-    CreateItem(() => Item.Of<IEnumerable<PreprocessedCompanySchema>>("PreprocessedCompanies")
-      .Memory()
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<PreprocessedCompanySchema>>("PreprocessedCompanies").Bind(b => b.Memory())
+    );
 
   /// <summary>Preprocessed shuttle data with validated and strongly-typed fields.</summary>
   public IItem<IEnumerable<PreprocessedShuttleSchema>> PreprocessedShuttles =>
-    CreateItem(() => Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
-      .Memory()
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles").Bind(b => b.Memory())
+    );
 }

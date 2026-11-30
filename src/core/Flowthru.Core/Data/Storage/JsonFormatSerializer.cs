@@ -172,6 +172,15 @@ internal sealed class SerializedLabelJsonConverter<T> : JsonConverter<T>
 {
   private readonly PropertyMappingPlan<T> _plan = PropertyMappingPlanner.Build<T>();
 
+  private readonly PropertyBinding[] _required;
+
+  public SerializedLabelJsonConverter()
+  {
+    _required = _plan
+      .Bindings.Where(b => b.Property.IsDefined(typeof(RequiredMemberAttribute), inherit: true))
+      .ToArray();
+  }
+
   public override T? Read(
     ref Utf8JsonReader reader,
     Type typeToConvert,
@@ -187,11 +196,23 @@ internal sealed class SerializedLabelJsonConverter<T> : JsonConverter<T>
 
     var instance = SchemaActivator.CreateInstance<T>();
     var optionsWithoutSelf = OptionsWithoutSelf(options);
+    var missing = _required.Length == 0 ? null : new HashSet<PropertyBinding>(_required);
 
     while (reader.Read())
     {
       if (reader.TokenType == JsonTokenType.EndObject)
       {
+        // The activator bypasses `required`, so enforce it here: a missing
+        // required property is a row that doesn't deserialize, not a default.
+        if (missing is { Count: > 0 })
+        {
+          throw new JsonException(
+            $"{typeof(T).Name} is missing required "
+              + (missing.Count == 1 ? "property " : "properties ")
+              + string.Join(", ", missing.Select(b => $"'{b.FieldName}'"))
+              + "."
+          );
+        }
         return instance;
       }
       if (reader.TokenType != JsonTokenType.PropertyName)
@@ -206,6 +227,7 @@ internal sealed class SerializedLabelJsonConverter<T> : JsonConverter<T>
       {
         var value = ReadPropertyValue(ref reader, binding, optionsWithoutSelf);
         binding.Property.SetValue(instance, value);
+        missing?.Remove(binding);
       }
       else
       {

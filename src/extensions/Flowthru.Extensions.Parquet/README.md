@@ -27,11 +27,12 @@ Declare a Parquet-backed Item in your Catalog:
 
 ```csharp
 public IItem<IEnumerable<PreprocessedShuttleSchema>> PreprocessedShuttles =>
-    CreateItem(() => Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
-        .Parquet()
-        .AtPath($"{_basePath}/Data/_02_Intermediate/preprocessed_shuttles.parquet")
-        .Build());
+    Declare(Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
+        .Bind(b => b.Parquet().AtPath("_02_Intermediate/preprocessed_shuttles.parquet")));
 ```
 
+The path is relative to the data root the host registers with `UseDataRoot(…)`; configuration can repoint it per item as `Flowthru:Catalog:<Label>:Path`.
+
 Defaults are Snappy compression, 1,000,000-row groups, and dictionary encoding. To tune them,
-pass `.WithOptions(...)`.
+pass `.WithOptions(...)` on the binding. A folder of like files reads as one Item with
+`b.Directory(f => f.Parquet()).AtPath("…")`.

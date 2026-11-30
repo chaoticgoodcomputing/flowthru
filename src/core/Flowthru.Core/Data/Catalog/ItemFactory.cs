@@ -64,8 +64,7 @@ public sealed class EnumerableItemFactory
   )
     where TRow : notnull, IStructuredSerializable
   {
-    var effective =
-      resolver ?? StorageMediumResolver.Current ?? StorageMediumResolver.Filesystem;
+    var effective = resolver ?? StorageMediumResolver.Current ?? StorageMediumResolver.Filesystem;
     var medium = effective.Resolve(filePath);
     return new Item<IEnumerable<TRow>>(
       label,
@@ -95,16 +94,11 @@ public sealed class SingletonItemFactory
   /// <summary>
   /// JSON file holding a single <typeparamref name="T"/> value (object,
   /// not an array). When <paramref name="resolver"/> is null, the
-  /// ambient <see cref="StorageMediumResolver.Current"/> is consulted
-  /// (typically pushed by <see cref="CatalogAbstract.CreateItem{T}"/>);
+  /// ambient <see cref="StorageMediumResolver.Current"/> is consulted;
   /// failing that, the call resolves directly against the local
   /// filesystem — preserving the historical bare-path fast path.
   /// </summary>
-  public IItem<T> Json<T>(
-    string label,
-    string filePath,
-    IStorageMediumResolver? resolver = null
-  )
+  public IItem<T> Json<T>(string label, string filePath, IStorageMediumResolver? resolver = null)
     where T : notnull, IStructuredSerializable
   {
     var effective = resolver ?? StorageMediumResolver.Current;
@@ -125,8 +119,7 @@ public sealed class SingletonItemFactory
 
   /// <summary>In-memory singleton holding a single <typeparamref name="T"/> value.</summary>
   public IItem<T> Memory<T>(string label)
-    where T : notnull =>
-    new Item<T>(label, new MemoryStorageAdapter<T>());
+    where T : notnull => new Item<T>(label, new MemoryStorageAdapter<T>());
 }
 
 /// <summary>

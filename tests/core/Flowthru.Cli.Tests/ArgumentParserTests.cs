@@ -29,6 +29,25 @@ public class ArgumentParserTests
   }
 
   [Test]
+  public void EnvFlag_IsAcceptedAndRecorded()
+  {
+    // The host resolves the environment from args before the CLI parses
+    // them (FlowthruEnvironment.Resolve); the parser must not reject it.
+    Assert.Multiple(() =>
+    {
+      Assert.That(ArgumentParser.Parse(new[] { "--env", "Staging" }).Environment, Is.EqualTo("Staging"));
+      Assert.That(ArgumentParser.Parse(new[] { "--env=Staging" }).Environment, Is.EqualTo("Staging"));
+      Assert.That(ArgumentParser.Parse(Array.Empty<string>()).Environment, Is.Null);
+    });
+  }
+
+  [Test]
+  public void EnvFlagWithoutValue_Throws()
+  {
+    Assert.Throws<ArgumentException>(() => ArgumentParser.Parse(new[] { "--env" }));
+  }
+
+  [Test]
   public void DryRunFlag_FlipsExecutionOption()
   {
     var parsed = ArgumentParser.Parse(new[] { "--dry-run" });

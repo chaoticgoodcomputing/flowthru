@@ -9,7 +9,7 @@ namespace Flowthru.Core.Tests.Storage;
 
 /// <summary>
 /// Per-adapter coverage for <see cref="BinaryFileStorageAdapter"/>:
-/// <c>InspectShallow</c> / <c>InspectDeep</c> / <c>InspectTarget</c> /
+/// <c>ProbeSample</c> / <c>ProbeAllRows</c> / <c>ProbeWriteTarget</c> /
 /// <c>Exists</c> / <c>Save</c>+<c>Load</c> in isolation, plus the
 /// adapter-NotFound -> pre-flight <see cref="PreFlightError.MissingInput"/>
 /// path the <c>SrcInventory</c> FT4004-wrapping bug ran through.
@@ -36,57 +36,57 @@ public class BinaryFileStorageAdapterTests
     }
   }
 
-  // ── InspectShallow ────────────────────────────────────────────────────
+  // ── ProbeSample ────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectShallow_FileExists_Succeeds()
+  public async Task ProbeSample_FileExists_Succeeds()
   {
     var path = await WriteSeed();
 
-    var inspection = await UnwrapSuccess(new BinaryFileStorageAdapter(path).InspectShallow(sampleSize: 10));
+    var inspection = await UnwrapSuccess(new BinaryFileStorageAdapter(path).ProbeSample(sampleSize: 10));
 
     Assert.That(inspection.IsValid, Is.True,
-      $"Expected InspectShallow to succeed on a written file. First error: {FormatFirstError(inspection)}");
+      $"Expected ProbeSample to succeed on a written file. First error: {FormatFirstError(inspection)}");
   }
 
   [Test]
-  public async Task InspectShallow_FileMissing_FailsWithNotFound()
+  public async Task ProbeSample_FileMissing_FailsWithNotFound()
   {
     var path = Path.Combine(_tempDir, "missing.bin");
 
-    var inspection = await UnwrapSuccess(new BinaryFileStorageAdapter(path).InspectShallow(sampleSize: 10));
+    var inspection = await UnwrapSuccess(new BinaryFileStorageAdapter(path).ProbeSample(sampleSize: 10));
 
-    Assert.That(inspection.IsValid, Is.False, "InspectShallow on a missing file must fail.");
+    Assert.That(inspection.IsValid, Is.False, "ProbeSample on a missing file must fail.");
     Assert.That(inspection.Errors,
       Has.Some.Matches<ValidationError>(e => e.ErrorType == ValidationErrorType.NotFound),
       "Adapter must classify missing-file as NotFound — pre-flight maps "
         + "ValidationErrorType.NotFound to PreFlightError.MissingInput.");
   }
 
-  // ── InspectDeep ───────────────────────────────────────────────────────
+  // ── ProbeAllRows ───────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectDeep_FileExists_Succeeds()
+  public async Task ProbeAllRows_FileExists_Succeeds()
   {
     var path = await WriteSeed();
 
-    var inspection = await UnwrapSuccess(new BinaryFileStorageAdapter(path).InspectDeep());
+    var inspection = await UnwrapSuccess(new BinaryFileStorageAdapter(path).ProbeAllRows());
 
     Assert.That(inspection.IsValid, Is.True,
-      $"Expected InspectDeep to succeed on a written file. First error: {FormatFirstError(inspection)}");
+      $"Expected ProbeAllRows to succeed on a written file. First error: {FormatFirstError(inspection)}");
   }
 
-  // ── InspectTarget ─────────────────────────────────────────────────────
+  // ── ProbeWriteTarget ─────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectTarget_WritableDirectory_Succeeds()
+  public async Task ProbeWriteTarget_WritableDirectory_Succeeds()
   {
     var path = Path.Combine(_tempDir, "writable.bin");
 
-    var inspection = await UnwrapSuccess(new BinaryFileStorageAdapter(path).InspectTarget());
+    var inspection = await UnwrapSuccess(new BinaryFileStorageAdapter(path).ProbeWriteTarget());
 
     Assert.That(inspection.IsValid, Is.True,
-      $"Expected InspectTarget to succeed for a writable temp directory. "
+      $"Expected ProbeWriteTarget to succeed for a writable temp directory. "
         + $"First error: {FormatFirstError(inspection)}");
   }
 

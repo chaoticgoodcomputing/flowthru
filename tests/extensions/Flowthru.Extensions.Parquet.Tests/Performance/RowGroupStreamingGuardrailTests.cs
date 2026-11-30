@@ -1,3 +1,4 @@
+using Flowthru.Tests.Kits.Storage;
 using System.Diagnostics;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
@@ -17,7 +18,7 @@ namespace Flowthru.Extensions.Parquet.Tests.Performance;
 /// <remarks>
 /// <para>
 /// A 50 000-row Parquet file is generated with a small row-group size
-/// so the file contains many groups. <see cref="IItem{T}.InspectShallow"/>
+/// so the file contains many groups. <see cref="IItem{T}.ProbeSample"/>
 /// reads only enough rows to satisfy the sample size; correct streaming
 /// behavior reads at most one row group, completing in tens of
 /// milliseconds even on slow hardware.
@@ -82,7 +83,7 @@ public class RowGroupStreamingGuardrailTests
     // implementation reads one row group's worth of rows then breaks.
     var probeItem = ItemFactory.Enumerable.Parquet<PerfRow>("probe", path);
     var sw = Stopwatch.StartNew();
-    var inspectResult = await probeItem.InspectShallow(SampleSize).Run();
+    var inspectResult = await probeItem.BuiltinChecks(InspectionLevel.Shallow, SampleSize).Run();
     sw.Stop();
 
     Assert.That(inspectResult, Is.InstanceOf<EffResult<ValidationResult>.Success>());

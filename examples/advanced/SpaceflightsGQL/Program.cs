@@ -4,6 +4,10 @@ using Flowthru.Diagnostics.Json;
 using Flowthru.Diagnostics.Mermaid;
 using Flowthru.Hosting;
 using Flowthru.Validation.Runtime;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using SpaceflightsGQL.Data;
 using SpaceflightsGQL.Flows.DataProcessing;
 using SpaceflightsGQL.Flows.DataScience;
@@ -11,10 +15,6 @@ using SpaceflightsGQL.Flows.Ingest;
 using SpaceflightsGQL.Flows.Reporting;
 using SpaceflightsGQL.Infra.GqlClient;
 using SpaceflightsGQL.Infra.GqlServer;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace SpaceflightsGQL;
 
@@ -103,31 +103,29 @@ public class Program
     services.AddFlowthru(flowthru =>
     {
       // UseConfiguration registers the IConfiguration so the Catalog's
-      // ConfigurationItem<T> bindings can resolve their sections. Option
+      // configuration-bound options items can resolve their sections. Option
       // records are exposed on the catalog as ordinary inputs — flow
       // factories no longer take a second FlowConfig parameter
       // (Phase 5/8 of the smart-caching RFC).
       flowthru.UseConfiguration(configuration);
-      flowthru.RegisterCatalog(sp => new Catalog(
-        basePath: System.IO.Path.Combine(basePath, "Data"),
-        client: sp.GetRequiredService<ISpaceflightsClient>(),
-        configuration: sp.GetRequiredService<IConfiguration>()
-      ));
+      // Relative AtPath(...) values in the catalog resolve against this root.
+      flowthru.UseDataRoot(System.IO.Path.Combine(basePath, "Data"));
+      flowthru.RegisterCatalog(_ => new Catalog());
 
       // Pre-flight inspector for the StrawberryShake client. The probe here is a
       // lightweight no-op success since the in-process GQL server is fully under
       // our control; a production-bound configuration would issue a small healthcheck query.
-      flowthru.AddFlowServiceInspector<ISpaceflightsClient>((_, _) =>
-        Task.FromResult(Inspect.Pass())
+      flowthru.AddFlowServiceInspector<ISpaceflightsClient>(
+        (_, _) => Task.FromResult(Inspect.Pass())
       );
 
       flowthru.ConfigureMetadata(meta =>
       {
         var metadataPath = System.IO.Path.Combine(basePath, "Metadata");
         meta.AddJsonMetadata(opt => opt.WithOutputDirectory(metadataPath));
-        meta.AddMermaidMetadata(opt => opt
-          .WithOutputDirectory(metadataPath)
-          .WithShowFullDag(false));
+        meta.AddMermaidMetadata(opt =>
+          opt.WithOutputDirectory(metadataPath).WithShowFullDag(false)
+        );
       });
 
       // Ingest: seeds the GQL server from CSV/Excel before DataProcessing runs.

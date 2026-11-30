@@ -41,13 +41,16 @@ public static partial class Item
   /// </summary>
   internal static StepContainerKind ContainerKindOf(Type type)
   {
-    if (type is null) throw new ArgumentNullException(nameof(type));
+    if (type is null)
+      throw new ArgumentNullException(nameof(type));
 
     // Singletons-by-special-case: types that implement
     // IEnumerable<T> by accident of being a primitive shape rather
     // than by catalog intent.
-    if (type == typeof(string)) return StepContainerKind.Singleton;
-    if (type.IsArray) return StepContainerKind.Singleton;
+    if (type == typeof(string))
+      return StepContainerKind.Singleton;
+    if (type.IsArray)
+      return StepContainerKind.Singleton;
 
     // FlowSource<T> is the streaming catalog payload (the .AsStream()
     // view). It is a sealed class implementing none of the sequence
@@ -74,8 +77,7 @@ public static partial class Item
   /// <typeparamref name="T"/>. Generic-T form of
   /// <see cref="ContainerKindOf(Type)"/>.
   /// </summary>
-  internal static StepContainerKind ContainerKindOf<T>() =>
-    ContainerKindOf(typeof(T));
+  internal static StepContainerKind ContainerKindOf<T>() => ContainerKindOf(typeof(T));
 
   /// <summary>
   /// View function: the <see cref="StepContainerKind"/> for an
@@ -83,8 +85,7 @@ public static partial class Item
   /// inference — the result is determined purely by
   /// <typeparamref name="T"/>.
   /// </summary>
-  internal static StepContainerKind ContainerKindOf<T>(IItem<T> item) =>
-    ContainerKindOf(typeof(T));
+  internal static StepContainerKind ContainerKindOf<T>(IItem<T> item) => ContainerKindOf(typeof(T));
 
   /// <summary>
   /// View function: the underlying row type of <paramref name="type"/>.
@@ -95,20 +96,26 @@ public static partial class Item
   /// </summary>
   internal static Type RowTypeOf(Type type)
   {
-    if (type is null) throw new ArgumentNullException(nameof(type));
+    if (type is null)
+      throw new ArgumentNullException(nameof(type));
 
     // Strings and arrays are Singletons; their row type is themselves.
-    if (type == typeof(string)) return type;
-    if (type.IsArray) return type;
+    if (type == typeof(string))
+      return type;
+    if (type.IsArray)
+      return type;
 
     var source = FindClosedGeneric(type, typeof(FlowSource<>));
-    if (source is not null) return source.GetGenericArguments()[0];
+    if (source is not null)
+      return source.GetGenericArguments()[0];
 
     var queryable = FindClosedGeneric(type, typeof(System.Linq.IQueryable<>));
-    if (queryable is not null) return queryable.GetGenericArguments()[0];
+    if (queryable is not null)
+      return queryable.GetGenericArguments()[0];
 
     var enumerable = FindClosedGeneric(type, typeof(IEnumerable<>));
-    if (enumerable is not null) return enumerable.GetGenericArguments()[0];
+    if (enumerable is not null)
+      return enumerable.GetGenericArguments()[0];
 
     return type;
   }
@@ -145,8 +152,7 @@ public static partial class Item
       return type;
     }
 
-    return type
-      .GetInterfaces()
+    return type.GetInterfaces()
       .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == openGeneric);
   }
 }

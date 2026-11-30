@@ -3,7 +3,7 @@ namespace Flowthru.Data.Storage;
 /// <summary>
 /// Shared write-access probe for local filesystem paths. Used by
 /// file-based storage adapters and media to implement
-/// <c>InspectTarget()</c> consistently.
+/// <c>ProbeWriteTarget()</c> consistently.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -27,7 +27,7 @@ public static class LocalFileWriteProbe
   /// Every observable failure mode — including null/empty/whitespace
   /// inputs — surfaces as a <see cref="ValidationResult.Failure"/>
   /// (fail-as-value). The probe does not throw. This is the contract
-  /// every <c>InspectTarget()</c>-shaped probe in Flowthru holds: pre-flight
+  /// every <c>ProbeWriteTarget()</c>-shaped probe in Flowthru holds: pre-flight
   /// aggregates findings into FT3xxx diagnostics, so a thrown
   /// <see cref="ArgumentException"/> would bypass the aggregation surface
   /// and reach the user as a stack trace instead of an actionable

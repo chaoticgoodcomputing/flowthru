@@ -3,14 +3,14 @@ using SpaceflightsFUnit.Data._06_Models.Schemas;
 
 namespace SpaceflightsFUnit.Data;
 
+// PROTOTYPE — see /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
+
 /// <summary>
 /// Models data layer: Serialized trained models.
 /// </summary>
 public partial class Catalog
 {
   public IItem<LinearRegressionModel> Regressor =>
-    CreateItem(() => Item.Of<LinearRegressionModel>("Regressor")
-      .Json()
-      .AtPath($"{_basePath}/_06_Models/Datasets/regressor.json")
-      .Build());
+    Declare(Item.Of<LinearRegressionModel>("Regressor")
+      .Bind(b => b.Json().AtPath("_06_Models/Datasets/regressor.json")));
 }

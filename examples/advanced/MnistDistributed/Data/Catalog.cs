@@ -1,5 +1,4 @@
 using Flowthru.Data.Catalog;
-using Microsoft.Extensions.Configuration;
 
 namespace MnistDistributed.Data;
 
@@ -10,12 +9,4 @@ namespace MnistDistributed.Data;
 /// </summary>
 public partial class Catalog : CatalogAbstract
 {
-  private readonly string _basePath;
-  private readonly IConfiguration _configuration;
-
-  public Catalog(string basePath, IConfiguration configuration)
-  {
-    _basePath = basePath;
-    _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
-  }
 }

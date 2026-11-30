@@ -7,20 +7,15 @@ public partial class Catalog
 {
   /// <summary>Flat line-level coverage rows, one row per instrumented line per test project.</summary>
   public IItem<IEnumerable<LineCoverageRow>> LineCoverage =>
-    CreateItem(() =>
+    Declare(
       Item.Of<IEnumerable<LineCoverageRow>>("LineCoverage")
-        .Csv()
-        .AtPath($"{_basePath}/_02_Intermediate/Datasets/line_coverage.csv")
-        .Build()
+        .Bind(b => b.Csv().AtPath("_02_Intermediate/Datasets/line_coverage.csv"))
     );
 
   /// <summary>LineCoverage with compiler-synthesized rows removed.</summary>
   public IItem<IEnumerable<LineCoverageRow>> MethodLineCoverage =>
-    CreateItem(() =>
+    Declare(
       Item.Of<IEnumerable<LineCoverageRow>>("MethodLineCoverage")
-        .Csv()
-        .AtPath($"{_basePath}/_02_Intermediate/Datasets/method_line_coverage.csv")
-        .Build()
+        .Bind(b => b.Csv().AtPath("_02_Intermediate/Datasets/method_line_coverage.csv"))
     );
-
 }

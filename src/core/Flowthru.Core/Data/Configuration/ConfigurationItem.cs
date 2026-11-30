@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
 using Flowthru.Validation.Runtime;
@@ -55,7 +56,7 @@ namespace Flowthru.Data.Catalog.Configuration;
 /// distinct fingerprint).
 /// </para>
 /// </remarks>
-public sealed class ConfigurationItem<T> : IReadOnlyItem<T>
+public sealed class ConfigurationItem<T> : IReadOnlyItem<T>, IHasBuiltinChecks
   where T : class, new()
 {
   private readonly IConfigurationSection _section;
@@ -106,7 +107,18 @@ public sealed class ConfigurationItem<T> : IReadOnlyItem<T>
     FlowIO.Lift(() => _section.Exists(), source: $"ConfigurationItem[{Label}].Exists");
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) =>
+  public FlowIO<BuiltinCheckRun> RunBuiltinChecks(InspectionLevel level, int sampleSize = 100) =>
+    (
+      level switch
+      {
+        InspectionLevel.None => FlowIO.Pure(ValidationResult.Success()),
+        InspectionLevel.Target => ProbeWriteTarget(),
+        _ => ProbeSample(),
+      }
+    ).Map(probe => new BuiltinCheckRun(probe, []));
+
+  /// <summary>"should exist": the section is present in the bound configuration.</summary>
+  internal FlowIO<ValidationResult> ProbeSample() =>
     FlowIO.Lift(
       () => _section.Exists()
         ? ValidationResult.Success()
@@ -115,14 +127,11 @@ public sealed class ConfigurationItem<T> : IReadOnlyItem<T>
             ValidationErrorType.NotFound,
             $"Configuration section '{_section.Path}' for item '{Label}' is not present in the bound IConfiguration."
           ),
-      source: $"ConfigurationItem[{Label}].InspectShallow"
+      source: $"ConfigurationItem[{Label}].ProbeSample"
     );
 
-  /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectDeep() => InspectShallow();
-
-  /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() =>
+  /// <summary>"write target should be reachable": never, for configuration.</summary>
+  internal FlowIO<ValidationResult> ProbeWriteTarget() =>
     // Configuration items are never write targets; report a
     // constraint-flavored failure rather than pretending success.
     FlowIO.Pure(
@@ -134,7 +143,7 @@ public sealed class ConfigurationItem<T> : IReadOnlyItem<T>
     );
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> Validate() => InspectShallow();
+  public FlowIO<ValidationResult> Validate() => ProbeSample();
 
   /// <summary>
   /// Returns a stable hash of the flattened key/value pairs under the

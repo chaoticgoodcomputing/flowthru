@@ -4,28 +4,41 @@ using SpaceflightsHybridCatalog.Data._01_Raw.Schemas;
 namespace SpaceflightsHybridCatalog.Data;
 
 /// <summary>
-/// Raw layer — identical across Development and Production. The pipeline's
-/// inputs are always external files, regardless of where intermediate state
-/// is persisted.
+/// Raw layer: the pipeline's external inputs. The same files in every
+/// environment, so each uses the one-argument <c>Bind</c>. A deployment that
+/// lands raw files elsewhere overrides the path through configuration
+/// (<c>Flowthru:Catalog:Companies:Path</c>), not code.
 /// </summary>
-public abstract partial class Catalog
+public partial class Catalog
 {
+  // The raw files are read-only inputs: hermetic pre-flight fails a flow that
+  // writes one, and a write at run time is refused.
   public IItem<IEnumerable<CompanySchema>> Companies =>
-    CreateItem(() => Item.Of<IEnumerable<CompanySchema>>("Companies")
-      .Csv()
-      .AtPath($"{_basePath}/_01_Raw/Datasets/companies.csv")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<CompanySchema>>("Companies")
+        .Constrain(t => t with { CanWrite = false })
+        .Check(
+          condition: r => r.DuplicateValues(c => c.Id).MustBe(0),
+          label: "ids should be unique"
+        )
+        .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv"))
+    );
 
   public IItem<IEnumerable<ReviewSchema>> Reviews =>
-    CreateItem(() => Item.Of<IEnumerable<ReviewSchema>>("Reviews")
-      .Csv()
-      .AtPath($"{_basePath}/_01_Raw/Datasets/reviews.csv")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<ReviewSchema>>("Reviews")
+        .Constrain(t => t with { CanWrite = false })
+        .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/reviews.csv"))
+    );
 
   public IItem<IEnumerable<ShuttleSchema>> Shuttles =>
-    CreateItem(() => Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
-      .Excel()
-      .AtPath($"{_basePath}/_01_Raw/Datasets/shuttles.xlsx")
-      .WithSheet("Sheet1")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
+        .Constrain(t => t with { CanWrite = false })
+        .Check(
+          condition: r => r.DuplicateValues(s => s.Id).MustBe(0),
+          label: "ids should be unique"
+        )
+        .Bind(b => b.Excel().AtPath("_01_Raw/Datasets/shuttles.xlsx").WithSheet("Sheet1"))
+    );
 }

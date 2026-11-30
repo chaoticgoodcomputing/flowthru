@@ -32,6 +32,7 @@ public sealed class ReadOnlyItemOutputAnalyzer : DiagnosticAnalyzer
   internal const string ReadOnlyItemInterfaceFullName = "Flowthru.Data.Catalog.IReadOnlyItem<T>";
   internal const string AddStepMethodName = "AddStep";
   internal const string OutputsParameterName = "outputs";
+  internal const string ConfigurationBindingMethodName = "FromConfiguration";
 
   /// <inheritdoc/>
   public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
@@ -57,15 +58,18 @@ public sealed class ReadOnlyItemOutputAnalyzer : DiagnosticAnalyzer
 
     // Confirm semantically that this is FlowBuilder.AddStep, not some other AddStep.
     var symbolInfo = context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken);
-    var methodSymbol = symbolInfo.Symbol as IMethodSymbol
+    var methodSymbol =
+      symbolInfo.Symbol as IMethodSymbol
       ?? symbolInfo.CandidateSymbols.OfType<IMethodSymbol>().FirstOrDefault();
     if (methodSymbol is null)
     {
       return;
     }
 
-    if (methodSymbol.ContainingType?.ToDisplayString() != FlowBuilderFullName
-      || methodSymbol.Name != AddStepMethodName)
+    if (
+      methodSymbol.ContainingType?.ToDisplayString() != FlowBuilderFullName
+      || methodSymbol.Name != AddStepMethodName
+    )
     {
       return;
     }
@@ -86,7 +90,10 @@ public sealed class ReadOnlyItemOutputAnalyzer : DiagnosticAnalyzer
         continue;
       }
 
-      if (ImplementsReadOnlyItem(resolvedType))
+      if (
+        ImplementsReadOnlyItem(resolvedType)
+        || IsConfigurationBoundMember(context.SemanticModel, expression, context.CancellationToken)
+      )
       {
         context.ReportDiagnostic(
           Diagnostic.Create(
@@ -117,8 +124,7 @@ public sealed class ReadOnlyItemOutputAnalyzer : DiagnosticAnalyzer
     var args = invocation.ArgumentList.Arguments;
 
     // Prefer named-argument lookup — AddStep is overload-heavy.
-    var named = args.FirstOrDefault(a =>
-      a.NameColon?.Name.Identifier.Text == OutputsParameterName);
+    var named = args.FirstOrDefault(a => a.NameColon?.Name.Identifier.Text == OutputsParameterName);
     if (named is not null)
     {
       return named;
@@ -158,9 +164,10 @@ public sealed class ReadOnlyItemOutputAnalyzer : DiagnosticAnalyzer
   /// literal <c>(a, b, c)</c> we yield each element so a buried
   /// read-only item produces a precise squiggle.
   /// </summary>
-  private static IEnumerable<(ExpressionSyntax Expression, Location Location)> EnumerateLeafExpressions(
-    ExpressionSyntax expression
-  )
+  private static IEnumerable<(
+    ExpressionSyntax Expression,
+    Location Location
+  )> EnumerateLeafExpressions(ExpressionSyntax expression)
   {
     if (expression is TupleExpressionSyntax tuple)
     {
@@ -187,7 +194,8 @@ public sealed class ReadOnlyItemOutputAnalyzer : DiagnosticAnalyzer
   {
     foreach (var iface in type.AllInterfaces)
     {
-      if (!iface.IsGenericType) continue;
+      if (!iface.IsGenericType)
+        continue;
       var unbound = iface.OriginalDefinition.ToDisplayString();
       // The default ToDisplayString uses the unbound form
       // "Flowthru.Data.Catalog.IReadOnlyItem<T>", matching our constant.
@@ -199,12 +207,60 @@ public sealed class ReadOnlyItemOutputAnalyzer : DiagnosticAnalyzer
 
     // Also check the type itself if it is the interface directly
     // (analyzer test scenarios pass an IReadOnlyItem<T>-typed parameter).
-    if (type is INamedTypeSymbol named && named.IsGenericType
-      && named.OriginalDefinition.ToDisplayString() == ReadOnlyItemInterfaceFullName)
+    if (
+      type is INamedTypeSymbol named
+      && named.IsGenericType
+      && named.OriginalDefinition.ToDisplayString() == ReadOnlyItemInterfaceFullName
+    )
     {
       return true;
     }
 
+    return false;
+  }
+
+  /// <summary>
+  /// True when <paramref name="expression"/> names a property or field whose
+  /// declaration, in this compilation, binds the item to configuration
+  /// (<c>b.FromConfiguration().AtSection(…)</c>). Such an item is typed
+  /// <c>IItem&lt;T&gt;</c> because <c>Declare</c> returns that, so its type
+  /// can't mark it read-only.
+  /// </summary>
+  /// <remarks>
+  /// A catalog compiled in another assembly carries no declaration syntax,
+  /// so its configuration-bound items are not caught here; the item's
+  /// <c>Save</c> still fails at run time.
+  /// </remarks>
+  private static bool IsConfigurationBoundMember(
+    SemanticModel model,
+    ExpressionSyntax expression,
+    System.Threading.CancellationToken cancellationToken
+  )
+  {
+    var symbol = model.GetSymbolInfo(expression, cancellationToken).Symbol;
+    if (symbol is not (IPropertySymbol or IFieldSymbol))
+    {
+      return false;
+    }
+    foreach (var reference in symbol.DeclaringSyntaxReferences)
+    {
+      var declaration = reference.GetSyntax(cancellationToken);
+      if (
+        declaration
+          .DescendantNodes()
+          .OfType<InvocationExpressionSyntax>()
+          .Any(i =>
+            i.Expression
+              is MemberAccessExpressionSyntax
+              {
+                Name.Identifier.Text: ConfigurationBindingMethodName,
+              }
+          )
+      )
+      {
+        return true;
+      }
+    }
     return false;
   }
 

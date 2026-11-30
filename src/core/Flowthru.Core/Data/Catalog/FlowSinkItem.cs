@@ -28,20 +28,23 @@ internal sealed class FlowSinkItem<T> : IItem<FlowSource<T>>
   public Type DataType => typeof(FlowSource<T>);
 
   public FlowIO<FlowSource<T>> Load() =>
-    FlowIO.Fail<FlowSource<T>>(new RuntimeError.External(
-      $"FlowSinkItem[{Label}].Load",
-      new InvalidOperationException(
-        $"Bulk-load sink '{Label}' is write-only — it consumes a FlowSource and cannot be loaded from.")));
+    FlowIO.Fail<FlowSource<T>>(
+      new RuntimeError.External(
+        $"FlowSinkItem[{Label}].Load",
+        new InvalidOperationException(
+          $"Bulk-load sink '{Label}' is write-only — it consumes a FlowSource and cannot be loaded from."
+        )
+      )
+    );
 
   public FlowIO<FlowUnit> Save(FlowSource<T> data) => data.Compile().Into(_sink);
 
   // A sink has no pre-existing readable state; the write target is reachable.
   public FlowIO<bool> Exists() => FlowIO.Pure(false);
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) => FlowIO.Pure(ValidationResult.Success());
-  public FlowIO<ValidationResult> InspectDeep() => FlowIO.Pure(ValidationResult.Success());
-  public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
+
   public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
   public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
+
   public FlowIO<FlowUnit> SaveUntyped(object data) => Save((FlowSource<T>)data);
 }

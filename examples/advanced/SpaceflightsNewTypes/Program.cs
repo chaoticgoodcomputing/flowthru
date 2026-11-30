@@ -1,15 +1,15 @@
 using Flowthru.Cli;
-using Flowthru.Hosting;
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
 using Flowthru.Diagnostics.Mermaid;
+using Flowthru.Hosting;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using SpaceflightsNewTypes.Data;
 using SpaceflightsNewTypes.Flows.DataProcessing;
 using SpaceflightsNewTypes.Flows.DataScience;
 using SpaceflightsNewTypes.Flows.Reporting;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace SpaceflightsNewTypes;
 
@@ -54,22 +54,22 @@ public class Program
     services.AddFlowthru(flowthru =>
     {
       // UseConfiguration registers the IConfiguration so the Catalog's
-      // ConfigurationItem<T> bindings can resolve their sections. Option
+      // configuration-bound options items can resolve their sections. Option
       // records are exposed on the catalog as ordinary inputs — flow
       // factories no longer take a second FlowConfig parameter
       // (Phase 5/8 of the smart-caching RFC).
       flowthru.UseConfiguration(configuration);
-      flowthru.RegisterCatalog(sp => new Catalog(
-        Path.Combine(basePath, "Data"),
-        sp.GetRequiredService<IConfiguration>()));
+      // Relative AtPath(...) values in the catalog resolve against this root.
+      flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
+      flowthru.RegisterCatalog(_ => new Catalog());
 
       flowthru.ConfigureMetadata(meta =>
       {
         var metadataPath = Path.Combine(basePath, "Metadata");
         meta.AddJsonMetadata(opt => opt.WithOutputDirectory(metadataPath));
-        meta.AddMermaidMetadata(opt => opt
-          .WithOutputDirectory(metadataPath)
-          .WithShowFullDag(false));
+        meta.AddMermaidMetadata(opt =>
+          opt.WithOutputDirectory(metadataPath).WithShowFullDag(false)
+        );
       });
 
       flowthru

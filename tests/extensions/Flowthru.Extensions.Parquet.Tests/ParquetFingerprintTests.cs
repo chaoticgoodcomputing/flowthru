@@ -38,7 +38,7 @@ public class ParquetFingerprintTests
   public async Task ParquetItem_TryGetFingerprint_ReturnsValueAfterSave()
   {
     var path = Path.Combine(_tempDir, "rows.parquet");
-    var item = Item.Of<IEnumerable<FlatRow>>("rows").Parquet().AtPath(path).Build();
+    var item = ItemFactory.Enumerable.Parquet<FlatRow>("rows", path);
 
     await item.Save(new[]
     {
@@ -56,7 +56,7 @@ public class ParquetFingerprintTests
   public async Task ParquetItem_Fingerprint_ChangesWhenFileRewritten()
   {
     var path = Path.Combine(_tempDir, "rows.parquet");
-    var item = Item.Of<IEnumerable<FlatRow>>("rows").Parquet().AtPath(path).Build();
+    var item = ItemFactory.Enumerable.Parquet<FlatRow>("rows", path);
 
     await item.Save(new[]
     {

@@ -26,12 +26,13 @@ Register the medium, then target S3 by writing an `s3://` path anywhere a path i
 services.AddFlowthru(b =>
 {
     b.UseS3();                       // credentials via the standard AWS chain
-    b.RegisterCatalog(sp => new Catalog(
-        basePath, sp.GetRequiredService<IStorageMediumResolver>()));
+    b.RegisterCatalog<Catalog>();    // the host hands the catalog the medium resolver
 });
 
-// Anywhere a path is accepted:
-ItemFactory.Enumerable.Csv<Order>("orders", "s3://my-bucket/raw/orders.csv", resolver);
+// In the Catalog — anywhere a path is accepted:
+public IItem<IEnumerable<Order>> Orders =>
+    Declare(Item.Of<IEnumerable<Order>>("Orders")
+        .Bind(b => b.Csv().AtPath("s3://my-bucket/raw/orders.csv")));
 ```
 
 Bare paths and `file://` still resolve to the local filesystem; only `s3://` routes
@@ -96,7 +97,7 @@ point that also lets tests run offline. For shared or production storage, use `U
 
 - **Atomic writes** — `WriteStream` is a single object PUT, all-or-nothing at the
   object level; a failed write never leaves a partial object.
-- **Pre-flight write-probe** — `InspectTarget()` PUTs and deletes a zero-byte sentinel
+- **Pre-flight write-probe** — `ProbeWriteTarget()` (behind the built-in check "write target should be reachable") PUTs and deletes a zero-byte sentinel
   beside the target key, so a missing bucket or denied `s3:PutObject` fails at
   pre-flight with a `WriteAccessDenied` diagnostic, not at runtime. (It briefly creates
   an object, which can fire bucket notifications — the same trade-off the filesystem

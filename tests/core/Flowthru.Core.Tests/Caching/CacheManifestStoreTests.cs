@@ -1,5 +1,6 @@
 using Flowthru.Caching;
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 
 namespace Flowthru.Core.Tests.Caching;
 
@@ -26,7 +27,13 @@ public class CacheManifestStoreTests
   {
     if (Directory.Exists(_tempDir))
     {
-      try { Directory.Delete(_tempDir, recursive: true); } catch { /* best effort */ }
+      try
+      {
+        Directory.Delete(_tempDir, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -36,8 +43,11 @@ public class CacheManifestStoreTests
     var item = MakeManifestItem("missing.json");
     var loaded = await CacheManifestStore.LoadAsync(item);
 
-    Assert.That(loaded, Is.SameAs(CacheManifest.Empty),
-      "Absent file collapses to the canonical empty manifest — no I/O failure surfaces.");
+    Assert.That(
+      loaded,
+      Is.SameAs(CacheManifest.Empty),
+      "Absent file collapses to the canonical empty manifest — no I/O failure surfaces."
+    );
   }
 
   [Test]
@@ -55,7 +65,8 @@ public class CacheManifestStoreTests
       new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal)
       {
         ["item-beta"] = new NodeFingerprint("hash-item-beta", t2),
-      });
+      }
+    );
 
     await item.Save(original).Run();
 
@@ -77,14 +88,18 @@ public class CacheManifestStoreTests
       {
         ["alpha"] = new NodeFingerprint("hash-alpha", DateTimeOffset.UtcNow),
       },
-      new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal));
+      new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal)
+    );
     await item.Save(stale).Run();
 
     var loaded = await CacheManifestStore.LoadAsync(item);
 
-    Assert.That(loaded, Is.SameAs(CacheManifest.Empty),
+    Assert.That(
+      loaded,
+      Is.SameAs(CacheManifest.Empty),
       "A loaded manifest carrying the wrong schema version is silently absorbed — "
-      + "callers see Empty, the next successful run re-records every entry.");
+        + "callers see Empty, the next successful run re-records every entry."
+    );
   }
 
   [Test]
@@ -123,19 +138,24 @@ public class CacheManifestStoreTests
       item,
       new Dictionary<string, string>(StringComparer.Ordinal) { ["alpha"] = "later-value" },
       empty,
-      late);
+      late
+    );
 
     // Step 2 — try to write an earlier-timestamped update. LWW should reject it.
     await CacheManifestStore.UpsertEntriesAsync(
       item,
       new Dictionary<string, string>(StringComparer.Ordinal) { ["alpha"] = "earlier-value" },
       empty,
-      early);
+      early
+    );
 
     var loaded = await CacheManifestStore.LoadAsync(item);
-    Assert.That(loaded.Steps["alpha"].Value, Is.EqualTo("later-value"),
+    Assert.That(
+      loaded.Steps["alpha"].Value,
+      Is.EqualTo("later-value"),
       "An earlier-timestamped upsert must not overwrite a later-timestamped entry — "
-      + "this is how concurrent runs avoid losing each other's writes.");
+        + "this is how concurrent runs avoid losing each other's writes."
+    );
   }
 
   [Test]
@@ -157,7 +177,8 @@ public class CacheManifestStoreTests
         ["y"] = "y-from-A",
       },
       empty,
-      tEarly);
+      tEarly
+    );
 
     await CacheManifestStore.UpsertEntriesAsync(
       item,
@@ -167,15 +188,25 @@ public class CacheManifestStoreTests
         ["z"] = "z-from-B",
       },
       empty,
-      tLate);
+      tLate
+    );
 
     var loaded = await CacheManifestStore.LoadAsync(item);
-    Assert.That(loaded.Steps["x"].Value, Is.EqualTo("x-from-A"),
-      "Process B's save must preserve A's disjoint entry.");
-    Assert.That(loaded.Steps["y"].Value, Is.EqualTo("y-from-B"),
-      "Process B's later write to the same key wins.");
-    Assert.That(loaded.Steps["z"].Value, Is.EqualTo("z-from-B"),
-      "Process B's new entry must land.");
+    Assert.That(
+      loaded.Steps["x"].Value,
+      Is.EqualTo("x-from-A"),
+      "Process B's save must preserve A's disjoint entry."
+    );
+    Assert.That(
+      loaded.Steps["y"].Value,
+      Is.EqualTo("y-from-B"),
+      "Process B's later write to the same key wins."
+    );
+    Assert.That(
+      loaded.Steps["z"].Value,
+      Is.EqualTo("z-from-B"),
+      "Process B's new entry must land."
+    );
   }
 
   [Test]
@@ -183,19 +214,161 @@ public class CacheManifestStoreTests
   {
     var item = MakeManifestItem("upsert-empty.json");
     var empty = new Dictionary<string, string>(StringComparer.Ordinal);
-    await CacheManifestStore.UpsertEntriesAsync(
-      item,
-      empty,
-      empty,
-      DateTimeOffset.UtcNow);
+    await CacheManifestStore.UpsertEntriesAsync(item, empty, empty, DateTimeOffset.UtcNow);
 
     // No file should have been created since there was nothing to write.
     Assert.That(File.Exists(Path.Combine(_tempDir, "upsert-empty.json")), Is.False);
   }
 
+  // ── Schema v3: check results nest inside their item's entry (ADR 0014) ──
+
+  [Test]
+  public async Task LoadAsync_RoundTripsCheckEntries_NestedUnderTheirItem()
+  {
+    var item = MakeManifestItem("v3-round-trip.json");
+    var t = new DateTimeOffset(2026, 11, 23, 9, 0, 0, TimeSpan.Zero);
+    var original = new CacheManifest(
+      CacheManifestSchema.CurrentVersion,
+      new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal),
+      new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal)
+      {
+        ["Companies"] = new NodeFingerprint("fp-1", t)
+        {
+          Checks = new Dictionary<string, CheckCacheEntry>(StringComparer.Ordinal)
+          {
+            ["ids-should-be-unique"] = new CheckCacheEntry(
+              "hash-a",
+              "fp-1",
+              CheckOutcome.Passed,
+              t
+            ),
+            ["should-not-be-empty"] = new CheckCacheEntry("hash-b", "fp-1", CheckOutcome.Failed, t),
+          },
+        },
+      }
+    );
+
+    await item.Save(original).Run();
+    var loaded = await CacheManifestStore.LoadAsync(item);
+
+    Assert.That(CacheManifestSchema.CurrentVersion, Is.EqualTo(3));
+    var checks = loaded.Items["Companies"].Checks;
+    Assert.That(
+      checks["ids-should-be-unique"],
+      Is.EqualTo(new CheckCacheEntry("hash-a", "fp-1", CheckOutcome.Passed, t))
+    );
+    Assert.That(checks["should-not-be-empty"].Outcome, Is.EqualTo(CheckOutcome.Failed));
+  }
+
+  [Test]
+  public async Task LoadAsync_AVersion2Manifest_LoadsAsEmpty()
+  {
+    var path = Path.Combine(_tempDir, "v2.json");
+    File.WriteAllText(
+      path,
+      """
+      {
+        "SchemaVersion": 2,
+        "Steps": { "copy": { "Value": "abc", "RecordedAt": "2026-11-01T00:00:00+00:00" } },
+        "Items": { "Companies": { "Value": "fp", "RecordedAt": "2026-11-01T00:00:00+00:00" } }
+      }
+      """
+    );
+
+    var loaded = await CacheManifestStore.LoadAsync(MakeManifestItem("v2.json"));
+
+    Assert.That(loaded, Is.SameAs(CacheManifest.Empty));
+  }
+
+  [Test]
+  public async Task UpsertEntriesAsync_KeepsAnItemsCheckEntries_WhenItsFingerprintIsReRecorded()
+  {
+    var item = MakeManifestItem("v3-keep-checks.json");
+    var t = new DateTimeOffset(2026, 11, 23, 9, 0, 0, TimeSpan.Zero);
+    var entry = new CheckCacheEntry("hash-a", "fp-1", CheckOutcome.Passed, t);
+    await item.Save(
+        new CacheManifest(
+          CacheManifestSchema.CurrentVersion,
+          new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal),
+          new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal)
+          {
+            ["Companies"] = new NodeFingerprint("fp-1", t)
+            {
+              Checks = new Dictionary<string, CheckCacheEntry> { ["ids-should-be-unique"] = entry },
+            },
+          }
+        )
+      )
+      .Run();
+
+    await CacheManifestStore.UpsertEntriesAsync(
+      item,
+      new Dictionary<string, string>(),
+      new Dictionary<string, string> { ["Companies"] = "fp-1" },
+      t.AddMinutes(1)
+    );
+
+    var loaded = await CacheManifestStore.LoadAsync(item);
+    Assert.That(loaded.Items["Companies"].RecordedAt, Is.EqualTo(t.AddMinutes(1)));
+    Assert.That(loaded.Items["Companies"].Checks["ids-should-be-unique"], Is.EqualTo(entry));
+  }
+
+  [Test]
+  public async Task AV3ManifestWithoutLaterKeys_LoadsWithEmptyCollections()
+  {
+    // Written before observations existed: no Observations, and here no
+    // Checks, Invalid or Resources either. The JSON binding builds records
+    // without running their initializers, so each must read as empty.
+    var t = new DateTimeOffset(2026, 11, 23, 19, 28, 39, TimeSpan.Zero);
+    File.WriteAllText(
+      Path.Combine(_tempDir, "v3.json"),
+      """
+      {
+        "SchemaVersion": 3,
+        "Steps": { "PreprocessCompanies": { "Value": "BFE1", "RecordedAt": "2026-11-23T19:28:39+00:00" } },
+        "Items": {
+          "Companies": {
+            "Value": "a4ea",
+            "RecordedAt": "2026-11-23T19:28:39+00:00",
+            "Checks": {
+              "ids-should-be-unique": {
+                "DefinitionHash": "FFF6",
+                "ItemFingerprint": "a4ea",
+                "Outcome": "passed",
+                "RecordedAt": "2026-11-23T19:28:39+00:00"
+              }
+            }
+          },
+          "Shuttles": { "Value": "b5fb", "RecordedAt": "2026-11-23T19:28:39+00:00" }
+        }
+      }
+      """
+    );
+
+    var loaded = await CacheManifestStore.LoadAsync(MakeManifestItem("v3.json"));
+
+    Assert.That(loaded.IsCurrentSchema(), Is.True);
+    Assert.That(loaded.Resources, Is.Empty);
+    var companies = loaded.Items["Companies"];
+    Assert.That(companies.Observations, Is.Empty);
+    Assert.That(companies.Invalid, Is.Null);
+    Assert.That(loaded.Items["Shuttles"].Checks, Is.Empty);
+    Assert.That(loaded.Steps["PreprocessCompanies"].Checks, Is.Empty);
+
+    // The check cache reads and merges such entries without throwing.
+    var cache = new CheckCache(loaded);
+    Assert.That(cache.CanReuse("Companies", "ids-should-be-unique", "FFF6", "a4ea", null), Is.True);
+    Assert.That(cache.ReusableObservation("Companies", "mean-rating", "hash", "a4ea"), Is.Null);
+    Assert.That(cache.InvalidMark("Shuttles"), Is.Null);
+    cache.RecordObservation("Companies", "mean-rating", "hash", "a4ea", "0.76", t);
+    var merged = cache.ApplyTo(loaded);
+    Assert.That(merged.Items["Companies"].Observations["mean-rating"].Value, Is.EqualTo("0.76"));
+    Assert.That(merged.Items["Shuttles"], Is.EqualTo(loaded.Items["Shuttles"]));
+  }
+
   private IItem<CacheManifest> MakeManifestItem(string filename) =>
-    Item.Of<CacheManifest>($"cache-{filename}")
-      .Json()
-      .AtPath(Path.Combine(_tempDir, filename))
-      .Build();
+    ItemFactory.Singleton.Json<CacheManifest>(
+      $"cache-{filename}",
+      Path.Combine(_tempDir, filename)
+    );
 }

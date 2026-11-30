@@ -1,0 +1,118 @@
+using Microsoft.CodeAnalysis;
+
+namespace Flowthru.Core.SourceGenerators.Catalog;
+
+/// <summary>
+/// Diagnostic descriptors for catalog item declarations, in the
+/// <c>FT14xx</c> range.
+/// </summary>
+public static class CatalogDiagnostics
+{
+  private const string Category = "Flowthru.Catalog";
+
+  /// <summary>
+  /// FT1401: a row item's <c>.Check</c> binds to the single-value form
+  /// (<c>Func&lt;IEnumerable&lt;TRow&gt;, bool&gt;</c>) instead of building
+  /// through the dataset metric builder (ADR 0012).
+  /// </summary>
+  public static readonly DiagnosticDescriptor RowItemValueCheck =
+    new(
+      id: "FT1401",
+      title: "Single-value Check on a row item",
+      messageFormat: "This .Check on a row item of '{0}' receives every row at once. Check each row "
+        + "with .CheckEach(condition: row => …), or the dataset through the metric builder "
+        + "(condition: r => r.RowCount().MustBeGreaterThan(0)): dataset checks are folds, so they "
+        + "can run on a stream.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "ADR 0012: every dataset metric is a fold over rows, which keeps checks streamable, "
+        + "exportable to ODCS and able to be pushed down to a store. C# binds a row item's "
+        + ".Check(condition: rows => …) to the single-value overload, since no constraint can say "
+        + "'T is not IEnumerable', so this analyzer rejects it."
+    );
+
+  /// <summary>
+  /// FT1402: a dataset check asks to run on a pre-flight sample (ADR 0013).
+  /// </summary>
+  public static readonly DiagnosticDescriptor SampledDatasetCheck =
+    new(
+      id: "FT1402",
+      title: "Dataset check on a pre-flight sample",
+      messageFormat: "Dataset check \"{0}\" asks for CheckAt.PreFlightSample, but a sample can show a "
+        + "dataset metric failing, never passing (duplicates can hide outside the sample). Use "
+        + "CheckAt.PreFlightFull.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "ADR 0013: an explicit at: never forces an impossible cell, and the engine reports "
+        + "requests it can't honor. A dataset metric needs every row."
+    );
+
+  /// <summary>
+  /// FT1403: a check asks to run before or after write on an item constrained
+  /// <c>CanWrite = false</c> (ADR 0013).
+  /// </summary>
+  public static readonly DiagnosticDescriptor WriteTimingOnReadOnlyItem =
+    new(
+      id: "FT1403",
+      title: "Write timing on a read-only item",
+      messageFormat: "Check \"{0}\" asks for {1}, but the item is constrained CanWrite = false, so "
+        + "no step ever writes it. Check it at pre-flight or BeforeRead instead.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "ADR 0013: BeforeWrite and AfterWrite can't happen on an item that is never written."
+    );
+
+  /// <summary>
+  /// FT1404: a resource check asks to run outside pre-flight and on-demand
+  /// (ADR 0013).
+  /// </summary>
+  public static readonly DiagnosticDescriptor ResourceCheckTiming =
+    new(
+      id: "FT1404",
+      title: "Resource check outside pre-flight",
+      messageFormat: "Resource check \"{0}\" asks for {1}. A resource check probes a shared "
+        + "resource, not an item's data, so it runs only at PreFlightSample, PreFlightFull or "
+        + "OnDemand.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "ADR 0013: a resource check at a non-pre-flight timing is reported, not ignored."
+    );
+
+  /// <summary>
+  /// FT1405: a check or observation passes its label positionally (ADR 0012).
+  /// </summary>
+  public static readonly DiagnosticDescriptor CheckLabelNotNamed =
+    new(
+      id: "FT1405",
+      title: "Check label passed positionally",
+      messageFormat: "Name the label of this .{0}: write label: \"…\", so the declaration reads as "
+        + "the condition, then the sentence that names it.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "ADR 0012: every check argument is named at the call site (condition:, label:, "
+        + "at:, ttl:, severity:, id:), and an analyzer enforces at least label:."
+    );
+
+  /// <summary>
+  /// FT1406: an item label isn't a valid configuration key segment (ADR 0011).
+  /// </summary>
+  public static readonly DiagnosticDescriptor ItemLabelNotConfigurationKey =
+    new(
+      id: "FT1406",
+      title: "Item label is not a valid configuration key",
+      messageFormat: "Item label \"{0}\" isn't a valid configuration key: {1}. Its overrides live "
+        + "under Flowthru:Catalog:<Label>:<Key>, so no override could reach it.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "ADR 0011: values resolve from IConfiguration keyed by label "
+        + "(Flowthru:Catalog:<Label>:<Key>), so a label must be one configuration key segment: "
+        + "not blank, no ':' (and no '__', which environment variables turn into ':'), and no "
+        + "surrounding whitespace."
+    );
+}

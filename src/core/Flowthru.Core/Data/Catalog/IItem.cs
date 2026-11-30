@@ -5,8 +5,8 @@ namespace Flowthru.Data.Catalog;
 /// <summary>
 /// Catalog item — a typed place where data lives. The "place" archetype
 /// of <see cref="INode"/>: refines the umbrella with data operations
-/// (<see cref="Load"/>, <see cref="Save"/>, existence, three inspection
-/// levels) plus an untyped dispatch surface the engine uses to read and
+/// (<see cref="Load"/>, <see cref="Save"/>, existence) plus an untyped
+/// dispatch surface the engine uses to read and
 /// write items without naming their element type.
 /// </summary>
 /// <typeparam name="T">
@@ -61,9 +61,7 @@ public interface IItem<T> : IItem
 /// </para>
 /// </remarks>
 /// <typeparam name="T">The data type stored at this item.</typeparam>
-public interface IReadOnlyItem<T> : IItem<T>
-{
-}
+public interface IReadOnlyItem<T> : IItem<T> { }
 
 /// <summary>
 /// Untyped item facet. The engine names this when reading inputs and
@@ -88,15 +86,6 @@ public interface IItem : INode
 
   /// <summary>True if data currently exists at this item.</summary>
   FlowIO<bool> Exists();
-
-  /// <summary>Shallow inspection — existence + sample-size check.</summary>
-  FlowIO<ValidationResult> InspectShallow(int sampleSize = 100);
-
-  /// <summary>Deep inspection — full-dataset validation.</summary>
-  FlowIO<ValidationResult> InspectDeep();
-
-  /// <summary>Reachability check on a write target.</summary>
-  FlowIO<ValidationResult> InspectTarget();
 
   /// <summary>
   /// Optional per-item ceiling on pre-flight inspection depth. When
@@ -128,11 +117,15 @@ public interface IItem : INode
   /// <see cref="HasEfficientCount"/> first.
   /// </summary>
   FlowIO<int> GetCountAsync() =>
-    FlowIO.Fail<int>(new Validation.Runtime.RuntimeError.External(
-      "IItem.GetCountAsync",
-      new InvalidOperationException(
-        "Item's storage adapter does not implement IHasEfficientCount. "
-        + "Check IItem.HasEfficientCount before calling GetCountAsync.")));
+    FlowIO.Fail<int>(
+      new Validation.Runtime.RuntimeError.External(
+        "IItem.GetCountAsync",
+        new InvalidOperationException(
+          "Item's storage adapter does not implement IHasEfficientCount. "
+            + "Check IItem.HasEfficientCount before calling GetCountAsync."
+        )
+      )
+    );
 
   /// <summary>
   /// Returns a leaf fingerprint when this item's storage adapter (or
@@ -191,4 +184,14 @@ public interface IItem : INode
   /// </para>
   /// </remarks>
   string? StorageKind => null;
+
+  /// <summary>
+  /// Catalog metadata for this item
+  /// ([ADR-0016](/src/core/docs/adr/0016-catalog-metadata.md)): the
+  /// description and custom properties lifted from the catalog property's
+  /// XML doc comment, and the fields of the item's row type with their
+  /// authoritative definitions. An item created outside a catalog property
+  /// has no description and no custom properties.
+  /// </summary>
+  ItemMetadata Metadata => CatalogItemMetadata.Of(this);
 }

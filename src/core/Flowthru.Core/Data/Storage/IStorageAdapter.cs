@@ -2,8 +2,8 @@ namespace Flowthru.Data.Storage;
 
 /// <summary>
 /// The universal storage contract — abstracts <c>Load</c>, <c>Save</c>,
-/// <c>Exists</c>, and three levels of inspection regardless of underlying
-/// strategy. Concrete implementations are constructed via smart
+/// <c>Exists</c>, and the probes behind the built-in checks regardless of
+/// underlying strategy. Concrete implementations are constructed via smart
 /// constructors and never named directly by Flow/Catalog Developers.
 /// </summary>
 /// <typeparam name="T">
@@ -55,8 +55,11 @@ public interface IStorageAdapter<T>
   FlowIO<bool> Exists();
 
   /// <summary>
-  /// Shallow inspection — existence, format, and field presence.
-  /// Default for raw inputs; minimal overhead.
+  /// The probe behind the built-in checks <c>"should exist"</c> and
+  /// <c>"should conform to the schema"</c> (ADR 0012): existence, format, and
+  /// field presence, on at most <paramref name="sampleSize"/> rows. Core calls
+  /// it through the binding's <see cref="Quality.StructuralChecks{T}"/>, which
+  /// decides how its errors become check results.
   /// </summary>
   /// <remarks>
   /// <para>
@@ -85,18 +88,18 @@ public interface IStorageAdapter<T>
   /// source exists — there's no schema to compare against.
   /// </para>
   /// </remarks>
-  FlowIO<ValidationResult> InspectShallow(int sampleSize);
+  FlowIO<ValidationResult> ProbeSample(int sampleSize);
 
   /// <summary>
-  /// Deep inspection — every row deserializes successfully. Potentially
-  /// significant overhead; opt-in by the catalog author for critical data.
+  /// The probe behind <see cref="ProbeSample"/>'s checks plus
+  /// <c>"every row should deserialize"</c>: every row reads into the item's
+  /// row type. Potentially significant overhead; runs at deep pre-flight.
   /// </summary>
-  FlowIO<ValidationResult> InspectDeep();
+  FlowIO<ValidationResult> ProbeAllRows();
 
   /// <summary>
-  /// Reachability check on a write target — can this output land here?
-  /// Distinct from the read-side <see cref="InspectShallow"/>; runs during
-  /// pre-flight on items declared as flow outputs.
+  /// The probe behind <c>"write target should be reachable"</c> — can this
+  /// output land here? Distinct from the read-side <see cref="ProbeSample"/>.
   /// </summary>
-  FlowIO<ValidationResult> InspectTarget();
+  FlowIO<ValidationResult> ProbeWriteTarget();
 }

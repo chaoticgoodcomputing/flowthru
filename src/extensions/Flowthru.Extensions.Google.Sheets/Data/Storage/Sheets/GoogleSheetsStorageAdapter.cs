@@ -215,7 +215,7 @@ public sealed class GoogleSheetsStorageAdapter<TRow>
     }, source: Source("Exists"));
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
     FlowIO.LiftAsync(async ct =>
     {
       // Read-side pre-flight: spreadsheet reachable → table present → required
@@ -256,10 +256,10 @@ public sealed class GoogleSheetsStorageAdapter<TRow>
       }
 
       return ValidationResult.Success();
-    }, source: Source("InspectShallow"));
+    }, source: Source("ProbeSample"));
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectDeep() =>
+  public FlowIO<ValidationResult> ProbeAllRows() =>
     FlowIO.LiftAsync(async ct =>
     {
       ResolvedTable? table;
@@ -294,10 +294,10 @@ public sealed class GoogleSheetsStorageAdapter<TRow>
       }
 
       return ValidationResult.Success();
-    }, source: Source("InspectDeep"));
+    }, source: Source("ProbeAllRows"));
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() =>
+  public FlowIO<ValidationResult> ProbeWriteTarget() =>
     FlowIO.LiftAsync(async ct =>
     {
       // Write-side pre-flight. The spreadsheet must be reachable — Flowthru
@@ -323,7 +323,7 @@ public sealed class GoogleSheetsStorageAdapter<TRow>
       }
 
       return ValidateShape(table);
-    }, source: Source("InspectTarget"));
+    }, source: Source("ProbeWriteTarget"));
 
   // ── Internals ─────────────────────────────────────────────────────────────
 

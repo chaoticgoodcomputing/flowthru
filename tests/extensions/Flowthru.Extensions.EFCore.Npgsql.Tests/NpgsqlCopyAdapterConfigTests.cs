@@ -193,24 +193,6 @@ public class NpgsqlCopyAdapterConfigTests
     Assert.That(errors.Single(), Is.InstanceOf<PreFlightError.BulkTransferRungUnavailable>());
   }
 
-  // ===========================================================================
-  // Builder surface
-  // ===========================================================================
-
-  [Test]
-  public void Builder_WithoutContextFactory_FailsFast()
-  {
-    var ex = Assert.Throws<InvalidOperationException>(() =>
-      Item.Of<IEnumerable<TransferRecord>>("records")
-        .NpgsqlTable<TransferRecord, TransferDbContext>()
-        .Build());
-
-    Assert.That(ex!.Message, Does.Contain("WithContextFactory"));
-  }
-
   private static IItem<IEnumerable<TransferRecord>> BuildPgItem(string label) =>
-    Item.Of<IEnumerable<TransferRecord>>(label)
-      .NpgsqlTable<TransferRecord, TransferDbContext>()
-      .WithContextFactory(CreatePgContext)
-      .Build();
+    BoundNpgsqlItem.Of<TransferRecord, TransferDbContext>(label, CreatePgContext);
 }

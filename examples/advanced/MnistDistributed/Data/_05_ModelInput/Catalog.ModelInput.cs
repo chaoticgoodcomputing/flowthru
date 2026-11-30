@@ -11,9 +11,8 @@ public partial class Catalog
   /// Flows into the distributed-training Python step as a JSON singleton.
   /// </summary>
   public IItem<TrainingConfigSchema> TrainingConfig =>
-    CreateItem(() =>
+    Declare(
       Item.Of<TrainingConfigSchema>("TrainingConfig")
-        .FromConfiguration(_configuration)
-        .AtSection("Flowthru:Flows:Train:TrainingConfig")
-        .Build());
+        .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:Train:TrainingConfig"))
+    );
 }

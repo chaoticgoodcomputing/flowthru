@@ -79,4 +79,32 @@ public interface IFlowthruService
 
   /// <summary>The labels of every registered flow in declaration order.</summary>
   IReadOnlyList<string> RegisteredFlowLabels { get; }
+
+  /// <summary>
+  /// The checks × timings matrix of the merged registered flows, resolved in
+  /// the selected environment (ADR 0013). Runs nothing and performs no I/O.
+  /// </summary>
+  /// <exception cref="InvalidOperationException">The registered flows don't merge into one DAG.</exception>
+  IReadOnlyList<Flowthru.Data.Quality.CheckTimingRow> ResolveCheckTimings() => [];
+
+  /// <summary>
+  /// Evaluate the <c>OnDemand</c> checks (ADR 0013) of the merged registered
+  /// flows' items against what's stored, through the selected environment's
+  /// bindings, and the <c>OnDemand</c> resource checks of their bindings. Runs
+  /// no step. Honors the check cache and each check's <c>ttl:</c>
+  /// (ADR 0014) and records what it evaluates; <paramref name="force"/>
+  /// re-runs every check. Behind <c>flowthru check</c>.
+  /// </summary>
+  /// <param name="items">
+  /// Only these items' checks (and their bindings' resource checks); every
+  /// item when <c>null</c> or empty.
+  /// </param>
+  /// <param name="force">Re-run every check, ignoring cached passes.</param>
+  /// <param name="cancellationToken">Cancellation.</param>
+  /// <exception cref="InvalidOperationException">The registered flows don't merge into one DAG.</exception>
+  Task<Flowthru.Data.Quality.OnDemandReport> CheckAsync(
+    IReadOnlyCollection<string>? items = null,
+    bool force = false,
+    CancellationToken cancellationToken = default
+  ) => Task.FromResult(Flowthru.Data.Quality.OnDemandReport.Empty);
 }

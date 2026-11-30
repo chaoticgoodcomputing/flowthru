@@ -1,77 +1,62 @@
 using Flowthru.Data.Catalog;
-using Flowthru.Data.Catalog.Configuration;
-using Microsoft.Extensions.Configuration;
-using SpaceflightsHybridCatalog.Data._02_Intermediate.Schemas;
-using SpaceflightsHybridCatalog.Data._03_Primary.Schemas;
-using SpaceflightsHybridCatalog.Data._05_ModelInput.Schemas;
-using SpaceflightsHybridCatalog.Data._06_Models.Schemas;
-using SpaceflightsHybridCatalog.Data._07_ModelOutput.Schemas;
 using SpaceflightsHybridCatalog.Flows.DataScience.Steps;
 using SpaceflightsHybridCatalog.Flows.Reporting.Steps;
 
 namespace SpaceflightsHybridCatalog.Data;
 
+// This used to be an abstract Catalog with eight abstract items, overridden by a
+// DevelopmentCatalog (files) and a ProductionCatalog (EFCore). It's now one
+// concrete Catalog. Each item is declared once, with its checks and its binding:
+//
+//   .Bind(b => …)                         same in every environment
+//   .Bind((env, b) => env switch { … })   differs per environment; the switch
+//                                         must handle every Deployment case
+//
+// What a binding arm returns:
+//   A description, not a live adapter. `b.Parquet().AtPath("…")` and
+//   `b.Using<SpaceflightsDbContext>().EFCoreTable()` are inspectable data (store kind,
+//   location, context type). Only the selected environment's description is
+//   turned into an adapter. FUnit item tests replace the binding with a fixture
+//   and never touch it.
+//
+// Where the values come from:
+//   Code decides the *shape* (which backend in which environment). Values such
+//   as paths resolve from configuration first, falling back to the literal in
+//   code:
+//
+//     Flowthru:Catalog:<Label>:Path    e.g. Flowthru__Catalog__Companies__Path=/mnt/landing/companies.csv
+//
+//   Relative paths resolve against the data root registered in Program.cs.
+//   EFCore bindings take their connection from the DbContext registration,
+//   which reads ConnectionStrings:Spaceflights. So ops can repoint a dataset or
+//   database by changing appsettings or an environment variable, with no
+//   rebuild.
+//
+// An item with no `.Bind(…)` gets an in-memory binding if it's only ever an
+// intermediate (checked at hermetic pre-flight). Strict mode makes a missing
+// `.Bind` a build error. This example binds every item explicitly.
+//
+// Flows still depend on `Catalog`. Nothing about them changes.
+
 /// <summary>
-/// Abstract catalog declaring every dataset the Spaceflights pipeline needs.
-/// Shared items (raw inputs from filesystem, reporting outputs, in-memory
-/// charts) live on the base class as concrete properties; items that differ
-/// between backends are declared <c>abstract</c> and implemented by
-/// <see cref="DevelopmentCatalog"/> (flat files) and
-/// <see cref="ProductionCatalog"/> (EFCore tables).
-///
-/// The base also exposes configuration-bound option records via
-/// <see cref="ConfigurationItem{T}"/> so steps consume options as
-/// ordinary fingerprintable inputs regardless of backend.
+/// Data catalog for the hybrid Spaceflights pipeline: file-backed in
+/// Development, SQLite-backed in Staging and Production.
 /// </summary>
-/// <remarks>
-/// <para>
-/// Flows take the abstract <see cref="Catalog"/> as a parameter, so swapping
-/// the backing store is invisible to flow factories and steps. The runtime
-/// resolves whichever subclass <c>Program.ConfigureServices</c> registered for
-/// the current <c>ASPNETCORE_ENVIRONMENT</c>.
-/// </para>
-/// </remarks>
-public abstract partial class Catalog : CatalogAbstract
+public partial class Catalog : CatalogAbstract<Deployment>
 {
-  protected readonly string _basePath;
-  protected readonly IConfiguration _configuration;
-
-  protected Catalog(string basePath, IConfiguration configuration)
-  {
-    _basePath = basePath;
-    _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
-  }
-
-  // ── Divergent items: each backend supplies its own implementation ─────
-
-  public abstract IItem<IEnumerable<PreprocessedCompanySchema>> PreprocessedCompanies { get; }
-  public abstract IItem<IEnumerable<PreprocessedShuttleSchema>> PreprocessedShuttles { get; }
-
-  public abstract IItem<IEnumerable<ModelInputTableSchema>> ModelInputTable { get; }
-
-  public abstract IItem<IEnumerable<TrainingData>> TrainSplit { get; }
-  public abstract IItem<IEnumerable<TestData>> TestSplit { get; }
-
-  public abstract IItem<LinearRegressionModel> Regressor { get; }
-
-  public abstract IItem<ModelMetrics> ModelMetrics { get; }
-  public abstract IItem<IEnumerable<ModelPredictions>> ModelPredictions { get; }
-
-  // ── Configuration-bound option items (shared across backends) ─────────
-
-  /// <summary>Train/test split options sourced from <c>Flowthru:Flows:DataScience:ModelOptions</c>.</summary>
+  /// <summary>Train/test split options.</summary>
   public IItem<SplitDataStep.ModelOptions> ModelOptions =>
-    CreateItem(() =>
+    Declare(
       Item.Of<SplitDataStep.ModelOptions>("ModelOptions")
-        .FromConfiguration(_configuration)
-        .AtSection("Flowthru:Flows:DataScience:ModelOptions")
-        .Build());
+        .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataScience:ModelOptions"))
+    );
 
-  /// <summary>Confusion-matrix options sourced from <c>Flowthru:Flows:Reporting:ConfusionMatrixOptions</c>.</summary>
+  /// <summary>Confusion-matrix options.</summary>
   public IItem<CreateConfusionMatrixStep.Options> ConfusionMatrixOptions =>
-    CreateItem(() =>
+    Declare(
       Item.Of<CreateConfusionMatrixStep.Options>("ConfusionMatrixOptions")
-        .FromConfiguration(_configuration)
-        .AtSection("Flowthru:Flows:Reporting:ConfusionMatrixOptions")
-        .Build());
+        .Bind(b =>
+          b.FromConfiguration().AtSection("Flowthru:Flows:Reporting:ConfusionMatrixOptions")
+        )
+    );
 }

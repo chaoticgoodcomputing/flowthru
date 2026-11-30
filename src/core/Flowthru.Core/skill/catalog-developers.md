@@ -28,16 +28,27 @@ _(source: [`Minimal/NameSchema.cs`](https://github.com/chaoticgoodcomputing/flow
 
 ## Catalog items: typed handles to stored data
 
-A **catalog item** is a typed handle to a piece of stored data — `IItem<T>`, where `T` is the schema (or a collection of schemas). The mechanism: a catalog is any class deriving `CatalogAbstract`, and each item is a property returning `CreateItem(() => Item.Of<T>("label")…​.Build())`:
+A **catalog item** is a typed handle to a piece of stored data — `IItem<T>`, where `T` is the schema (or a collection of schemas). The mechanism: a catalog is any class deriving `CatalogAbstract`, and each item is a property returning `Declare(Item.Of<T>("label").Bind(b => …))`. `Item.Of` names the item and its container type, `.Bind` declares where and how it's stored, and `Declare` caches the bound item so the DAG sees one instance per property. An item with no `.Bind` is held in memory for the run, which suits intermediates:
+
+```csharp
+public IItem<IEnumerable<CompanySchema>> Companies =>
+  Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
+    .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
+
+public IItem<IEnumerable<CompanySchema>> CleanedCompanies =>
+  Declare(Item.Of<IEnumerable<CompanySchema>>("CleanedCompanies"));   // in memory
+```
+
+Relative paths resolve against the data root the host registers with `UseDataRoot(…)`. Every binding value can be overridden from configuration without a rebuild, keyed by label: `Flowthru:Catalog:<Label>:<Key>` (e.g. `Flowthru:Catalog:Companies:Path`).
+
+The project's own example:
 
 <!-- flowthru:snippet:docs:catalog-raw-companies:start -->
 ```csharp
 /// <summary>Raw company data imported from external sources.</summary>
 public IItem<IEnumerable<CompanySchema>> Companies =>
-  CreateItem(() => Item.Of<IEnumerable<CompanySchema>>("Companies")
-    .Csv()
-    .AtPath($"{_basePath}/_01_Raw/Datasets/companies.csv")
-    .Build());
+  Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
+    .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
 ```
 _(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Data/_01_Raw/Catalog.Raw.cs))_
 <!-- flowthru:snippet:docs:catalog-raw-companies:end -->
@@ -46,15 +57,15 @@ The `"label"` is the item's identity in the DAG and diagnostics; keep it stable.
 
 ## The three storage axes
 
-An item is defined by three independent axes — read them off the fluent chain above:
+An item is defined by three independent axes — read them off the binding above:
 
 | Axis | Question it answers | How it's expressed | Where it comes from |
 |------|--------------------|--------------------|---------------------|
 | **Container** | What in-memory shape? | `IItem<IEnumerable<T>>` = many rows; `IItem<T>` = a singleton. | Core |
-| **Format** | How do bytes serialize? | `.Json()`, `.Csv()`, `.Excel().WithSheet(...)`, `.Parquet()`, … | **Extensions** ([extensions.md](extensions.md)) |
+| **Format** | How do bytes serialize? | `b.Json()`, `b.Csv()`, `b.Excel().WithSheet(...)`, `b.Parquet()`, … — or a service-backed store after `b.Using<TService>()` (`.EFCoreTable()`, `.GqlDeferred(...)`) | **Extensions** ([extensions.md](extensions.md)) |
 | **Medium** | Where do the bytes live? | `.AtPath(...)` — a local path, or an `https://…` / `s3://…` URI routed through a registered medium. | Core (filesystem) + **Extensions** (Http, S3) |
 
-These axes are orthogonal: a Parquet format doesn't know about HTTP, and the HTTP medium doesn't know about Parquet — they meet through the resolver. So "read a Parquet file over HTTP" is just `.Parquet().AtPath("https://…")` once `UseHttp()` is registered. **JSON is built into Core; every other format and non-filesystem medium comes from an extension** — check [extensions.md](extensions.md) for what's available and which package/`UseXxx()` to add.
+These axes are orthogonal: a Parquet format doesn't know about HTTP, and the HTTP medium doesn't know about Parquet — they meet through the resolver. So "read a Parquet file over HTTP" is just `.Bind(b => b.Parquet().AtPath("https://…"))` once `UseHttp()` is registered. A folder of like files is `b.Directory(f => f.Csv()).AtPath("…")`, an `IItem<DirectoryOf<…>>`. **JSON is built into Core; every other format and non-filesystem medium comes from an extension** — check [extensions.md](extensions.md) for what's available and which package/`UseXxx()` to add.
 
 ## Configuration-bound items
 
@@ -63,26 +74,34 @@ A step's options are modeled as a catalog item too, bound from `appsettings.json
 <!-- flowthru:snippet:docs:item-config:start -->
 ```csharp
 public IItem<SplitAndEncodeStep.Options> SplitOptions =>
-  CreateItem(() =>
+  Declare(
     Item.Of<SplitAndEncodeStep.Options>("SplitOptions")
-      .FromConfiguration(_configuration)
-      .AtSection("Flowthru:Flows:DataEngineering:SplitOptions")
-      .Build());
+      .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataEngineering:SplitOptions"))
+  );
 ```
 _(source: [`IrisFUnit/Catalog.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/IrisFUnit/Data/Catalog.cs))_
 <!-- flowthru:snippet:docs:item-config:end -->
 
-For this to resolve, the host registers the configuration with `b.UseConfiguration(configuration)` and the catalog's constructor receives the `IConfiguration`.
+For this to resolve, the host registers the configuration with `b.UseConfiguration(configuration)`. The catalog takes no constructor arguments: the binding reads the host's configuration when the item binds, and `Flowthru:Catalog:<Label>:Section` can repoint the section.
 
-## Two constructor forms
+## Older forms
 
-You'll see two ways to construct an item; **both are valid — match the form already used in this project.**
+Projects written before bindings declared items with `CreateItem(…)` and a format chain ending in `.Build()`. Those forms no longer exist: every catalog item is `Declare(Item.Of<T>("label")…Bind(…))`, and `.Constrain(…)` sits on that chain, not on the built item. `ItemFactory.<Container>.<Format><T>(…)` still builds a standalone item outside any catalog (tests, one-off harnesses); don't use it for catalog items.
 
-- **Fluent (canonical):** `Item.Of<T>("label").<Format>().AtPath(...).Build()` — reads as container → format → medium.
-- **Factory:** `ItemFactory.<Container>.<Format><T>(...)` — e.g. `ItemFactory.Enumerable.Parquet<Row>(...)`. Common where an extension ships a factory helper.
+## Environments
 
-Both are wrapped in `CreateItem(() => …)` on the property. When adding to an existing catalog, mirror its prevailing style rather than mixing the two.
+A catalog that runs against different stores per environment derives from `CatalogAbstract<TEnv>`, where `TEnv` is a closed set of cases (`public abstract record Deployment : IClosedEnvironment` with a private constructor and nested `sealed record Development : Deployment`, …). Items that differ use the two-argument `Bind`, switching over the environment; items that don't differ keep the one-argument form:
+
+```csharp
+.Bind((env, b) => env switch
+{
+  Development => b.Parquet().AtPath("_02_Intermediate/Datasets/companies.parquet"),
+  Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreQuery(),
+})
+```
+
+Partials that switch add `using static <Namespace>.Deployment;` so arms read `Development =>`. Every case must be handled (FT0001 reports a missing one; no `_` arm is needed). The host selects the environment: `b.RegisterCatalog<Catalog>().SelectEnvironment(FlowthruEnvironment.Resolve(args))`, which reads `--env`, then `DOTNET_ENVIRONMENT`, then `ASPNETCORE_ENVIRONMENT`, then defaults to `Development`.
 
 ## Registration
 
-The catalog registers once in the host: `b.RegisterCatalog(sp => new Catalog(basePath, …))`. From there, a flow factory receives it and references items by property (`catalog.Names`) when wiring steps — see [flow-developers.md](flow-developers.md).
+The catalog registers once in the host: `b.UseDataRoot(Path.Combine(basePath, "Data"))` then `b.RegisterCatalog<Catalog>()`. The catalog takes no constructor arguments; services a binding names with `b.Using<TService>()` are resolved from DI when the item binds. From there, a flow factory receives it and references items by property (`catalog.Names`) when wiring steps — see [flow-developers.md](flow-developers.md).

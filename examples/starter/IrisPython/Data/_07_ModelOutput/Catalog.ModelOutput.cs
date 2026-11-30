@@ -9,8 +9,6 @@ namespace IrisPython.Data;
 public partial class Catalog
 {
   public IItem<IEnumerable<PredictionSchema>> Predictions =>
-    CreateItem(() => Item.Of<IEnumerable<PredictionSchema>>("Predictions")
-      .Parquet()
-      .AtPath($"{_basePath}/_07_ModelOutput/Datasets/predictions.parquet")
-      .Build());
+    Declare(Item.Of<IEnumerable<PredictionSchema>>("Predictions")
+      .Bind(b => b.Parquet().AtPath("_07_ModelOutput/Datasets/predictions.parquet")));
 }

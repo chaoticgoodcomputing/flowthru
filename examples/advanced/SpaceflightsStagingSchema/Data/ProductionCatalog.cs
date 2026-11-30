@@ -1,7 +1,4 @@
 using Flowthru.Data.Catalog;
-using Flowthru.Data.Catalog.Configuration;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using SpaceflightsStagingSchema.Flows.DataScience.Steps;
 using SpaceflightsStagingSchema.Flows.Reporting.Steps;
 
@@ -9,9 +6,10 @@ namespace SpaceflightsStagingSchema.Data;
 
 /// <summary>
 /// Catalog of persistent production tables in PostgreSQL's <c>public</c>
-/// schema. Schema lifecycle is migration-style — created once via
-/// <c>EnsureCreated</c>, persists across runs (within the Testcontainers
-/// session); no <c>FlowResource</c> is declared.
+/// schema. Schema lifecycle is migration-style — created once by
+/// <c>Program.cs</c> via <c>EnsureCreated</c>, persists across runs (within the
+/// Testcontainers session); no <c>FlowResource</c> is declared, and the catalog
+/// takes no constructor arguments.
 ///
 /// Also exposes the DataScience/Reporting option records bound from
 /// configuration so steps can pull them as ordinary fingerprintable inputs.
@@ -33,37 +31,19 @@ namespace SpaceflightsStagingSchema.Data;
 /// </remarks>
 public partial class ProductionCatalog : CatalogAbstract
 {
-  private readonly IDbContextFactory<ProductionDbContext> _contextFactory;
-  private readonly string _basePath;
-  private readonly IConfiguration _configuration;
-
-  public ProductionCatalog(
-    IDbContextFactory<ProductionDbContext> contextFactory,
-    string basePath,
-    IConfiguration configuration
-  )
-  {
-    _contextFactory = contextFactory;
-    _basePath = basePath;
-    _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
-
-    using var ctx = contextFactory.CreateDbContext();
-    ctx.Database.EnsureCreated();
-  }
-
   /// <summary>Train/test split options sourced from <c>Flowthru:Flows:DataScience:ModelOptions</c>.</summary>
   public IItem<SplitDataStep.ModelOptions> ModelOptions =>
-    CreateItem(() =>
+    Declare(
       Item.Of<SplitDataStep.ModelOptions>("ModelOptions")
-        .FromConfiguration(_configuration)
-        .AtSection("Flowthru:Flows:DataScience:ModelOptions")
-        .Build());
+        .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataScience:ModelOptions"))
+    );
 
   /// <summary>Confusion-matrix options sourced from <c>Flowthru:Flows:Reporting:ConfusionMatrixOptions</c>.</summary>
   public IItem<CreateConfusionMatrixStep.Options> ConfusionMatrixOptions =>
-    CreateItem(() =>
+    Declare(
       Item.Of<CreateConfusionMatrixStep.Options>("ConfusionMatrixOptions")
-        .FromConfiguration(_configuration)
-        .AtSection("Flowthru:Flows:Reporting:ConfusionMatrixOptions")
-        .Build());
+        .Bind(b =>
+          b.FromConfiguration().AtSection("Flowthru:Flows:Reporting:ConfusionMatrixOptions")
+        )
+    );
 }

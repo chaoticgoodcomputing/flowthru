@@ -1,5 +1,8 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Flowthru.Caching;
+using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Flowthru.Flow;
 using Flowthru.Step;
 using Flowthru.Validation.Runtime;
@@ -69,6 +72,14 @@ internal sealed record DagMetadataProjection
   [JsonPropertyOrder(7)]
   public required IReadOnlyList<ServiceProjection> Services { get; init; }
 
+  /// <summary>
+  /// Every shared resource whose checks pre-flight ran (ADR 0012), each
+  /// reported once with the items bound through it. Empty when pre-flight
+  /// was skipped or no binding contributed resource checks.
+  /// </summary>
+  [JsonPropertyOrder(8)]
+  public required IReadOnlyList<ResourceCheckProjection> Resources { get; init; }
+
   public static DagMetadataProjection From(FlowMetadataContext ctx)
   {
     var merged = ctx.MergedFlow;
@@ -82,6 +93,14 @@ internal sealed record DagMetadataProjection
       ))
       .ToList();
 
+    var reportsByLabel = new Dictionary<string, ItemReport>(StringComparer.Ordinal);
+    foreach (var report in ctx.CheckReports)
+    {
+      reportsByLabel.TryAdd(report.ItemLabel, report);
+    }
+    CatalogItemProjection Project(IItem item) =>
+      CatalogItemProjection.From(item, reportsByLabel.GetValueOrDefault(item.Label));
+
     var itemsByLabel = new Dictionary<string, CatalogItemProjection>(StringComparer.Ordinal);
     foreach (var step in merged.Steps)
     {
@@ -89,14 +108,14 @@ internal sealed record DagMetadataProjection
       {
         if (!itemsByLabel.ContainsKey(item.Label))
         {
-          itemsByLabel[item.Label] = new CatalogItemProjection { Label = item.Label };
+          itemsByLabel[item.Label] = Project(item);
         }
       }
       foreach (var item in step.Outputs)
       {
         if (!itemsByLabel.ContainsKey(item.Label))
         {
-          itemsByLabel[item.Label] = new CatalogItemProjection { Label = item.Label };
+          itemsByLabel[item.Label] = Project(item);
         }
       }
     }
@@ -141,6 +160,7 @@ internal sealed record DagMetadataProjection
       Edges = edges,
       CachePlan = CachePlanProjection.From(plan, ctx.BypassCacheReads),
       Services = services,
+      Resources = ctx.ResourceReports.Select(ResourceCheckProjection.From).ToList(),
     };
   }
 }
@@ -177,12 +197,12 @@ internal sealed record ServiceProjection
   public required bool? Cacheable { get; init; }
 
   /// <summary>
-  /// True for an observation-only surface (e.g. ILogger) — it can't change
+  /// True for a cache-neutral surface (e.g. ILogger) — it can't change
   /// outputs or gate concurrency. The Mermaid diagram filters these out;
   /// JSON consumers can do the same.
   /// </summary>
   [JsonPropertyOrder(6)]
-  public required bool Observation { get; init; }
+  public required bool CacheNeutral { get; init; }
 
   /// <summary>True when a finite capacity is exceeded by its users — the scheduler serializes them.</summary>
   [JsonPropertyOrder(7)]
@@ -200,7 +220,7 @@ internal sealed record ServiceProjection
     WriteCapacity = usage.WriteCapacity,
     ReadCapacity = usage.ReadCapacity,
     Cacheable = usage.Cacheable,
-    Observation = usage.IsObservationOnly,
+    CacheNeutral = usage.IsCacheNeutral,
     Serializes = usage.Serializes,
     UsedBy = usage.UsedBy
       .Select(m => new ServiceMemberProjection { Step = m.StepLabel, Op = m.Op.ToString() })
@@ -270,10 +290,119 @@ internal sealed record StepProjection
   };
 }
 
-/// <summary>Catalog item by label — the items steps reference.</summary>
+/// <summary>
+/// Catalog item by label — the items steps reference — with its catalog
+/// metadata ([ADR-0016](/src/core/docs/adr/0016-catalog-metadata.md)): the
+/// doc-comment description, custom doc elements as custom properties, and
+/// the row type's fields with their authoritative definitions. Each
+/// metadata member is omitted when empty.
+/// </summary>
 internal sealed record CatalogItemProjection
 {
+  [JsonPropertyOrder(0)]
   public required string Label { get; init; }
+
+  /// <summary>The catalog property's <c>&lt;summary&gt;</c>.</summary>
+  [JsonPropertyOrder(1)]
+  public string? Description { get; init; }
+
+  /// <summary>Custom doc elements by name, such as <c>owner</c>.</summary>
+  [JsonPropertyOrder(2)]
+  public IReadOnlyDictionary<string, string>? CustomProperties { get; init; }
+
+  /// <summary>The row type's fields; <c>null</c> for scalar row types.</summary>
+  [JsonPropertyOrder(3)]
+  public IReadOnlyList<FieldProjection>? Fields { get; init; }
+
+  /// <summary>
+  /// The item's pre-flight checks (ADR 0012): built-in checks, then declared
+  /// checks, in chain order. <c>null</c> when pre-flight didn't check the item.
+  /// </summary>
+  [JsonPropertyOrder(4)]
+  public IReadOnlyList<CheckResultProjection>? Checks { get; init; }
+
+  public static CatalogItemProjection From(IItem item, ItemReport? report = null)
+  {
+    var metadata = item.Metadata;
+    return new CatalogItemProjection
+    {
+      Label = item.Label,
+      Description = metadata.Description,
+      CustomProperties = metadata.CustomProperties.Count == 0
+        ? null
+        : new SortedDictionary<string, string>(
+          metadata.CustomProperties.ToDictionary(p => p.Key, p => p.Value),
+          StringComparer.Ordinal
+        ),
+      Fields = metadata.Fields.Count == 0
+        ? null
+        : metadata.Fields
+          .Select(f => new FieldProjection { Name = f.Name, Definition = f.Definition })
+          .ToList(),
+      Checks = report?.Results.Select(CheckResultProjection.From).ToList(),
+    };
+  }
+}
+
+/// <summary>One check's outcome: its id, label, severity, outcome and, unless it passed, why.</summary>
+internal sealed record CheckResultProjection
+{
+  [JsonPropertyOrder(0)]
+  public required string Id { get; init; }
+
+  [JsonPropertyOrder(1)]
+  public required string Label { get; init; }
+
+  [JsonPropertyOrder(2)]
+  public required CheckSeverity Severity { get; init; }
+
+  [JsonPropertyOrder(3)]
+  public required CheckOutcome Outcome { get; init; }
+
+  /// <summary>Why the check failed or was skipped; omitted when it passed.</summary>
+  [JsonPropertyOrder(4)]
+  public string? Detail { get; init; }
+
+  public static CheckResultProjection From(CheckResult result) =>
+    new()
+    {
+      Id = result.Id,
+      Label = result.Label,
+      Severity = result.Severity,
+      Outcome = result.Outcome,
+      Detail = result.Detail,
+    };
+}
+
+/// <summary>A shared resource's checks, reported once with the items bound through it.</summary>
+internal sealed record ResourceCheckProjection
+{
+  [JsonPropertyOrder(0)]
+  public required string Resource { get; init; }
+
+  [JsonPropertyOrder(1)]
+  public required IReadOnlyList<string> AffectedItems { get; init; }
+
+  [JsonPropertyOrder(2)]
+  public required IReadOnlyList<CheckResultProjection> Checks { get; init; }
+
+  public static ResourceCheckProjection From(ResourceReport report) =>
+    new()
+    {
+      Resource = report.Resource.DisplayName,
+      AffectedItems = report.AffectedItems,
+      Checks = report.Results.Select(CheckResultProjection.From).ToList(),
+    };
+}
+
+/// <summary>One schema field: its serialized name and authoritative definition, if any.</summary>
+internal sealed record FieldProjection
+{
+  [JsonPropertyOrder(0)]
+  public required string Name { get; init; }
+
+  [JsonPropertyOrder(1)]
+  public string? Definition { get; init; }
 }
 
 /// <summary>One DAG edge — connects a step to one of its inputs or outputs.</summary>
@@ -323,6 +452,13 @@ internal sealed record RunResultProjection
   [JsonPropertyOrder(2)]
   public required IReadOnlyList<StepResultProjection> StepResults { get; init; }
 
+  /// <summary>
+  /// Every value the run observed (ADR 0017), in the order first observed.
+  /// Omitted when the run observed nothing.
+  /// </summary>
+  [JsonPropertyOrder(3)]
+  public IReadOnlyList<ObservationProjection>? Observations { get; init; }
+
   public static RunResultProjection From(FlowResult result, CachePlan? plan) => new()
   {
     Success = result.IsSuccess,
@@ -330,7 +466,63 @@ internal sealed record RunResultProjection
     StepResults = result.StepResults
       .Select(r => StepResultProjection.From(r, plan))
       .ToList(),
+    Observations = result.Observations.Count == 0
+      ? null
+      : result.Observations.Select(ObservationProjection.From).ToList(),
   };
+}
+
+/// <summary>
+/// One observed value (ADR 0017): the item and observation, the value as
+/// JSON, when it was computed, and whether this run reused it from the check
+/// cache. A metric that threw has no value and an <see cref="Error"/>.
+/// </summary>
+internal sealed record ObservationProjection
+{
+  [JsonPropertyOrder(0)]
+  public required string Item { get; init; }
+
+  [JsonPropertyOrder(1)]
+  public required string Id { get; init; }
+
+  [JsonPropertyOrder(2)]
+  public required string Label { get; init; }
+
+  [JsonPropertyOrder(3)]
+  public JsonElement? Value { get; init; }
+
+  [JsonPropertyOrder(4)]
+  public required DateTimeOffset RecordedAt { get; init; }
+
+  [JsonPropertyOrder(5)]
+  public required bool Cached { get; init; }
+
+  [JsonPropertyOrder(6)]
+  public string? Error { get; init; }
+
+  public static ObservationProjection From(ObservationResult observation) => new()
+  {
+    Item = observation.ItemLabel,
+    Id = observation.Id,
+    Label = observation.Label,
+    Value = observation.Json is { } json ? Parse(json) : null,
+    RecordedAt = observation.RecordedAt,
+    Cached = observation.Reused,
+    Error = observation.Error,
+  };
+
+  private static JsonElement Parse(string json)
+  {
+    try
+    {
+      using var document = JsonDocument.Parse(json);
+      return document.RootElement.Clone();
+    }
+    catch (JsonException)
+    {
+      return JsonSerializer.SerializeToElement(json);
+    }
+  }
 }
 
 /// <summary>

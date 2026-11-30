@@ -61,6 +61,9 @@ public static class FlowthruDiagnosticCodes
   public const string PreFlightRegistrationCheckFailed = "FT3006";
   public const string PreFlightDuplicateLabel = "FT3007";
   public const string PreFlightBulkTransferRungUnavailable = "FT3008";
+  public const string PreFlightCheckFailed = "FT3009";
+  public const string PreFlightConstraintUnsatisfied = "FT3010";
+  public const string PreFlightBindingFailed = "FT3011";
 
   // ── FT4xxx — runtime failures ───────────────────────────────────────────
 
@@ -70,6 +73,7 @@ public static class FlowthruDiagnosticCodes
   public const string RuntimeInvariantViolated = "FT4004";
   public const string RuntimeSchemaMismatch = "FT4005";
   public const string RuntimeConstraintViolated = "FT4006";
+  public const string RuntimeCheckFailed = "FT4007";
 
   // ── FT5xxx — warnings ───────────────────────────────────────────────────
 

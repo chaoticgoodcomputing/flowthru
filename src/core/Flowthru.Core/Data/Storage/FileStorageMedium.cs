@@ -12,7 +12,11 @@ namespace Flowthru.Data.Storage;
 /// Thread-safe for reads. Concurrent writes to the same path should be
 /// coordinated externally.
 /// </remarks>
-public sealed class FileStorageMedium : IStorageMedium, ISupportsFingerprint, ISupportsByteLocation
+public sealed class FileStorageMedium
+  : IStorageMedium,
+    ISupportsFingerprint,
+    ISupportsByteLocation,
+    ISupportsStagedMedium
 {
   private readonly string _filePath;
 
@@ -108,8 +112,44 @@ public sealed class FileStorageMedium : IStorageMedium, ISupportsFingerprint, IS
   /// <inheritdoc/>
   public FlowIO<bool> Exists() => FlowIO.Lift(() => File.Exists(_filePath));
 
+  /// <summary>
+  /// Stage a write in a sibling temp file; promoting renames it over this
+  /// file, discarding deletes it (ADR 0013's staged writes).
+  /// </summary>
+  public FlowIO<IStagedMedium> Stage() =>
+    FlowIO.Lift<IStagedMedium>(
+      () => new StagedFile(_filePath, $"{_filePath}.staged.{Guid.NewGuid():N}"),
+      source: $"FileStorageMedium.Stage[{_filePath}]"
+    );
+
+  private sealed class StagedFile(string target, string staging) : IStagedMedium
+  {
+    public IStorageMedium Medium { get; } = new FileStorageMedium(staging);
+
+    public FlowIO<FlowUnit> Promote() =>
+      FlowIO.Lift(
+        () =>
+        {
+          File.Move(staging, target, overwrite: true);
+          return FlowUnit.Default;
+        },
+        source: $"FileStorageMedium.Promote[{target}]"
+      );
+
+    public FlowIO<FlowUnit> Discard() =>
+      FlowIO.Lift(
+        () =>
+        {
+          if (File.Exists(staging))
+            File.Delete(staging);
+          return FlowUnit.Default;
+        },
+        source: $"FileStorageMedium.Discard[{target}]"
+      );
+  }
+
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() =>
+  public FlowIO<ValidationResult> ProbeWriteTarget() =>
     FlowIO.LiftAsync(ct => LocalFileWriteProbe.ProbeAsync(_filePath, ct));
 
   /// <inheritdoc/>

@@ -4,19 +4,16 @@ namespace Flowthru.Data.Catalog;
 
 /// <summary>
 /// Marks a partial <see cref="IItem{T}"/> property as JSON-backed. The
-/// source generator emits the property body that wires
-/// <c>ItemFactory.Enumerable.Json&lt;TRow&gt;</c> or
-/// <c>ItemFactory.Singleton.Json&lt;T&gt;</c> based on the property's
-/// declared type. The label is inferred from the property name; the
-/// schema is inferred from the property type.
+/// source generator emits the property body,
+/// <c>Declare(Item.Of&lt;T&gt;("Name").Bind(b =&gt; b.Json().AtPath("path")))</c>:
+/// the label is the property name and the container type is the property's.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Replaces the nested <c>CreateItem(() => ItemFactory.Enumerable.Json&lt;T&gt;(...))</c>
-/// pattern from §1.4. For paths that need <c>BasePath</c>-style
-/// interpolation, the manual <see cref="CatalogAbstract.CreateItem{T}"/>
-/// fallback remains available — the attribute is for the common case
-/// where the path is a literal string relative to the working directory.
+/// The path is a binding value like any other: relative paths resolve
+/// against the host's data root, and
+/// <c>Flowthru:Catalog:&lt;Name&gt;:Path</c> overrides it. Declare the item
+/// by hand when it needs checks, constraints or another format.
 /// </para>
 /// <para>
 /// Apply to <c>partial IItem&lt;TContainer&gt; { get; }</c> declarations

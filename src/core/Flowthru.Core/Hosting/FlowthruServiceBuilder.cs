@@ -104,19 +104,30 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
     // Wrap the user-supplied factory so any catalog that derives from
     // CatalogAbstract picks up the DI-resolved IStorageMediumResolver
     // automatically — even if the user's constructor didn't thread one
-    // through. CreateItem<T> consumes this resolver to push the ambient
-    // slot during materialization (Phase 1 of the smart-caching RFC).
+    // through. Bindings resolve non-filesystem URIs with it.
     Services.AddSingleton(sp =>
     {
       var catalog = factory(sp);
-      if (catalog is Flowthru.Data.Catalog.CatalogAbstract abstractCatalog
-          && abstractCatalog.Resolver is null)
+      if (catalog is Flowthru.Data.Catalog.CatalogAbstract abstractCatalog)
       {
-        var resolver = sp.GetService<Flowthru.Data.Storage.IStorageMediumResolver>();
-        if (resolver is not null)
+        if (abstractCatalog.Resolver is null)
         {
-          abstractCatalog.AttachResolver(resolver);
+          var resolver = sp.GetService<Flowthru.Data.Storage.IStorageMediumResolver>();
+          if (resolver is not null)
+          {
+            abstractCatalog.AttachResolver(resolver);
+          }
         }
+        // Items declared with .Bind resolve their descriptions against the
+        // host's configuration and data root (ADR 0011).
+        abstractCatalog.AttachBindingContext(
+          new BindingContext(
+            configuration: sp.GetService<IConfiguration>(),
+            dataRoot: sp.GetService<DataRoot>()?.Path,
+            services: sp,
+            resolver: abstractCatalog.Resolver
+          )
+        );
       }
       return catalog;
     });

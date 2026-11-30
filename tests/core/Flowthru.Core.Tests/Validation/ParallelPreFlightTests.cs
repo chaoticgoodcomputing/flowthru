@@ -191,7 +191,7 @@ public class ParallelPreFlightTests
     new Item<int>(label, adapter);
 
   /// <summary>
-  /// Adapter whose <see cref="InspectShallow"/> always returns a failing
+  /// Adapter whose <see cref="ProbeSample"/> always returns a failing
   /// <see cref="ValidationResult"/> — used to verify error aggregation
   /// under parallel dispatch.
   /// </summary>
@@ -209,21 +209,21 @@ public class ParallelPreFlightTests
 
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
 
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
       FlowIO.Pure(ValidationResult.Failure(
         _label,
         ValidationErrorType.InspectionFailure,
         $"Simulated inspection failure for '{_label}'"
       ));
 
-    public FlowIO<ValidationResult> InspectDeep() => InspectShallow(0);
+    public FlowIO<ValidationResult> ProbeAllRows() => ProbeSample(0);
 
-    public FlowIO<ValidationResult> InspectTarget() =>
+    public FlowIO<ValidationResult> ProbeWriteTarget() =>
       FlowIO.Pure(ValidationResult.Success());
   }
 
   /// <summary>
-  /// Storage adapter whose <see cref="InspectShallow"/> records a
+  /// Storage adapter whose <see cref="ProbeSample"/> records a
   /// timestamped execution window to a shared log and then delays —
   /// used to verify concurrent vs. serial dispatch by inspecting the
   /// recorded windows for overlap.
@@ -253,7 +253,7 @@ public class ParallelPreFlightTests
 
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
 
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
       FlowIO.LiftAsync(async ct =>
       {
         var start = DateTime.UtcNow;
@@ -262,9 +262,9 @@ public class ParallelPreFlightTests
         return ValidationResult.Success();
       });
 
-    public FlowIO<ValidationResult> InspectDeep() => InspectShallow(0);
+    public FlowIO<ValidationResult> ProbeAllRows() => ProbeSample(0);
 
-    public FlowIO<ValidationResult> InspectTarget() =>
+    public FlowIO<ValidationResult> ProbeWriteTarget() =>
       FlowIO.Pure(ValidationResult.Success());
   }
 }

@@ -76,6 +76,24 @@ public static class PreFlightErrorClassifier
         b.Message,
         b
       ),
+      PreFlightError.CheckFailed cf => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightCheckFailed,
+        "CheckFailed",
+        cf.Message,
+        cf
+      ),
+      PreFlightError.ConstraintUnsatisfied cu => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightConstraintUnsatisfied,
+        "ConstraintUnsatisfied",
+        cu.Message,
+        cu
+      ),
+      PreFlightError.BindingFailed bf => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightBindingFailed,
+        "BindingFailed",
+        bf.Message,
+        bf
+      ),
       PreFlightError.External e => new PreFlightErrorReport(
         e.Cause.DiagnosticCode,
         e.Cause.Category,

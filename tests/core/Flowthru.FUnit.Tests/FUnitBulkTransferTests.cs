@@ -71,10 +71,6 @@ public class FUnitBulkTransferTests : FUnitContext
     public FlowIO<IEnumerable<T>> Load() => FlowIO.Pure(Enumerable.Empty<T>());
     public FlowIO<FlowUnit> Save(IEnumerable<T> data) => FlowIO.Pure(FlowUnit.Default);
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) =>
-      FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectDeep() => FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
     public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
   }
 
@@ -91,10 +87,6 @@ public class FUnitBulkTransferTests : FUnitContext
     public FlowIO<IEnumerable<T>> Load() => FlowIO.Pure(Enumerable.Empty<T>());
     public FlowIO<FlowUnit> Save(IEnumerable<T> data) => FlowIO.Pure(FlowUnit.Default);
     public FlowIO<bool> Exists() => FlowIO.Pure(false);
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) =>
-      FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectDeep() => FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
     public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
   }
 }

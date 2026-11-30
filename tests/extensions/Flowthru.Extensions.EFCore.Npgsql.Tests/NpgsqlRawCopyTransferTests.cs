@@ -148,10 +148,10 @@ public class NpgsqlRawCopyTransferTests
     await SeedWideAsync(targetOptions, 5);
 
     var source = PgItem("staging_records", sourceOptions);
-    var target = Item.Of<IEnumerable<WideTransferRecord>>("production_records")
-      .NpgsqlTable<WideTransferRecord, WideTransferDbContext>()
-      .WithContextFactory(() => new WideTransferDbContext(targetOptions))
-      .Build();
+    var target = BoundNpgsqlItem.Of<WideTransferRecord, WideTransferDbContext>(
+      "production_records",
+      () => new WideTransferDbContext(targetOptions)
+    );
 
     // Same T is required by AddBulkTransfer's signature; drive the rung
     // through the capability channels directly — exactly what the target
@@ -329,11 +329,11 @@ public class NpgsqlRawCopyTransferTests
     DbContextOptions<TransferDbContext> options,
     NpgsqlBulkImportMode mode = NpgsqlBulkImportMode.Replace
   ) =>
-    Item.Of<IEnumerable<TransferRecord>>(label)
-      .NpgsqlTable<TransferRecord, TransferDbContext>()
-      .WithContextFactory(() => new TransferDbContext(options))
-      .WithImportMode(mode)
-      .Build();
+    BoundNpgsqlItem.Of<TransferRecord, TransferDbContext>(
+      label,
+      () => new TransferDbContext(options),
+      t => t.WithImportMode(mode)
+    );
 
   private static async Task<EffResult<FlowUnit>> Pump(
     ISupportsBulkExport export,
@@ -387,10 +387,6 @@ public class NpgsqlRawCopyTransferTests
       FlowIO.Fail<FlowUnit>(new RuntimeError.External(
         $"RecordingSinkItem[{Label}].Save", new InvalidOperationException("sink-only stub")));
     public FlowIO<bool> Exists() => FlowIO.Pure(false);
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) =>
-      FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectDeep() => FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
     public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
     private sealed class Sink : IFlowSink<TransferRecord>

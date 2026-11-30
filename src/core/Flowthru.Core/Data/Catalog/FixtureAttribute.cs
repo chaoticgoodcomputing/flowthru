@@ -1,0 +1,156 @@
+using System.Reflection;
+using Flowthru.Data.Schema;
+
+namespace Flowthru.Data.Catalog;
+
+/// <summary>
+/// Names a fixture file for an FUnit item test, and the format it's stored in
+/// (ADR 0015). For that test, the item is bound to the fixture instead of its
+/// own <c>.Bind</c>, so a check can be tested against a CSV or JSON file
+/// whatever the item is stored as.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Each format ships its own subclass (<see cref="JsonFixtureAttribute"/>,
+/// <c>CsvFixtureAttribute</c>, …) with its options as named properties.
+/// Stacking several on one test runs it once per fixture.
+/// </para>
+/// <para>
+/// A relative <see cref="Path"/> resolves against the directory of the source
+/// file the attribute is written in; Flowthru prescribes no fixture layout.
+/// Subclasses pass the caller's file through a <c>[CallerFilePath]</c>
+/// constructor parameter.
+/// </para>
+/// </remarks>
+[AttributeUsage(AttributeTargets.Method, AllowMultiple = true, Inherited = false)]
+public abstract class FixtureAttribute : Attribute
+{
+  /// <summary>Name the fixture at <paramref name="path"/>.</summary>
+  /// <param name="path">The fixture file, relative to <paramref name="sourceFilePath"/>.</param>
+  /// <param name="sourceFilePath">The source file the attribute is written in.</param>
+  protected FixtureAttribute(string path, string sourceFilePath)
+  {
+    Path = path ?? throw new ArgumentNullException(nameof(path));
+    SourceFilePath = sourceFilePath ?? "";
+  }
+
+  /// <summary>The fixture file as written.</summary>
+  public string Path { get; }
+
+  /// <summary>The source file the attribute is written in.</summary>
+  public string SourceFilePath { get; }
+
+  /// <summary>
+  /// The fixture file's full path: <see cref="Path"/> resolved against the
+  /// directory of <see cref="SourceFilePath"/>.
+  /// </summary>
+  public string ResolvedPath =>
+    System.IO.Path.IsPathRooted(Path) || SourceFilePath.Length == 0
+      ? Path
+      : System.IO.Path.GetFullPath(
+        System.IO.Path.Combine(System.IO.Path.GetDirectoryName(SourceFilePath) ?? "", Path)
+      );
+
+  /// <summary>
+  /// The binding description that reads this fixture as an item of type
+  /// <typeparamref name="T"/>. Performs no I/O.
+  /// </summary>
+  /// <exception cref="NotSupportedException">
+  /// The format can't represent <typeparamref name="T"/>.
+  /// </exception>
+  public abstract IBinding<T> CreateBinding<T>()
+    where T : notnull;
+
+  /// <summary>
+  /// The row type of <typeparamref name="T"/> when it is
+  /// <c>IEnumerable&lt;TRow&gt;</c>; otherwise <c>null</c>.
+  /// </summary>
+  protected static Type? RowTypeOf<T>() =>
+    typeof(T).IsGenericType && typeof(T).GetGenericTypeDefinition() == typeof(IEnumerable<>)
+      ? typeof(T).GetGenericArguments()[0]
+      : null;
+
+  /// <summary>
+  /// Call the static generic method <paramref name="name"/> declared on
+  /// <paramref name="owner"/>, closed over <paramref name="typeArgument"/>.
+  /// Lets a fixture build a binding whose type constraints it can only check
+  /// at run time.
+  /// </summary>
+  protected static TResult InvokeGeneric<TResult>(
+    Type owner,
+    string name,
+    Type typeArgument,
+    params object?[] arguments
+  )
+  {
+    var method =
+      owner.GetMethod(name, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+      ?? throw new MissingMethodException(owner.FullName, name);
+    try
+    {
+      return (TResult)method.MakeGenericMethod(typeArgument).Invoke(null, arguments)!;
+    }
+    catch (TargetInvocationException ex) when (ex.InnerException is not null)
+    {
+      throw ex.InnerException;
+    }
+  }
+
+  /// <summary>The error for a type this fixture's format can't hold.</summary>
+  protected NotSupportedException Unsupported<T>(string requirement) =>
+    new($"{GetType().Name} \"{Path}\" can't hold {typeof(T).Name}: {requirement}.");
+}
+
+/// <summary>
+/// A JSON fixture: an array of rows for a row item, one document for a
+/// single-value item. The recommended default fixture format: it's
+/// hand-editable and, unlike CSV, keeps null distinct from <c>""</c> and
+/// keeps numeric types.
+/// </summary>
+/// <example>
+/// <code>
+/// [JsonFixture("Fixtures/companies_typical.json")]
+/// public void Typical_PassesEveryCheck() { }
+/// </code>
+/// </example>
+[FixtureHolds(
+  FixtureShapes.Rows | FixtureShapes.Value,
+  typeof(IStructuredSerializable),
+  Requirement = "a [FlowthruSchema] record"
+)]
+public sealed class JsonFixtureAttribute : FixtureAttribute
+{
+  /// <summary>Name the JSON fixture at <paramref name="path"/>.</summary>
+  /// <param name="path">The fixture file, relative to this source file.</param>
+  /// <param name="sourceFilePath">Filled in by the compiler.</param>
+  public JsonFixtureAttribute(
+    string path,
+    [System.Runtime.CompilerServices.CallerFilePath] string sourceFilePath = ""
+  )
+    : base(path, sourceFilePath) { }
+
+  /// <inheritdoc/>
+  public override IBinding<T> CreateBinding<T>()
+  {
+    if (RowTypeOf<T>() is { } row)
+    {
+      return typeof(IStructuredSerializable).IsAssignableFrom(row)
+        ? InvokeGeneric<IBinding<T>>(typeof(JsonFixtureAttribute), nameof(Rows), row, ResolvedPath)
+        : throw Unsupported<T>($"{row.Name} isn't a [FlowthruSchema] record");
+    }
+    return typeof(IStructuredSerializable).IsAssignableFrom(typeof(T))
+      ? InvokeGeneric<IBinding<T>>(
+        typeof(JsonFixtureAttribute),
+        nameof(Document),
+        typeof(T),
+        ResolvedPath
+      )
+      : throw Unsupported<T>($"{typeof(T).Name} isn't a [FlowthruSchema] record");
+  }
+
+  private static IBinding<IEnumerable<TRow>> Rows<TRow>(string path)
+    where TRow : notnull, IStructuredSerializable => new JsonArrayBinding<TRow>().AtPath(path);
+
+  private static IBinding<T> Document<T>(string path)
+    where T : notnull, IStructuredSerializable => new JsonBinding<T>().AtPath(path);
+}

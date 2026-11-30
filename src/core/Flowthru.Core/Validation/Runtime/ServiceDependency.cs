@@ -61,7 +61,7 @@ public abstract record ServiceDependency
 
   /// <summary>
   /// A C# service identified by an interface or class type, classified
-  /// as <em>observation-only</em>: its calls don't affect the step's
+  /// as <em>cache-neutral</em>: its calls don't affect the step's
   /// output values, only the IO timeline. DI resolution is identical
   /// to <see cref="CSharp"/> — the <see cref="ServiceType"/> is the
   /// lookup key used against the host's
@@ -84,7 +84,7 @@ public abstract record ServiceDependency
   /// uncacheabilises every Flow in the workspace.
   /// </para>
   /// </remarks>
-  public sealed record ObservationOnly(Type ServiceType) : ServiceDependency
+  public sealed record CacheNeutral(Type ServiceType) : ServiceDependency
   {
     /// <inheritdoc/>
     public override string DagId => ServiceType.FullName ?? ServiceType.Name;

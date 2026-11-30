@@ -78,8 +78,11 @@ public class Ft1102ReadOnlyItemOutputAnalyzerTests
       new ReadOnlyItemOutputAnalyzer(),
       new[] { Stubs, consumer }
     );
-    Assert.That(diags.Where("FT1102").ToList(), Is.Empty,
-      "Read-only items in the inputs position are the canonical use — must not fire FT1102.");
+    Assert.That(
+      diags.Where("FT1102").ToList(),
+      Is.Empty,
+      "Read-only items in the inputs position are the canonical use — must not fire FT1102."
+    );
   }
 
   // ── Read-only item in OUTPUT position fires ───────────────────────────
@@ -114,10 +117,16 @@ public class Ft1102ReadOnlyItemOutputAnalyzerTests
     );
 
     var ft1102 = diags.Where("FT1102").ToList();
-    Assert.That(ft1102, Is.Not.Empty,
-      "A step declaring a read-only item as its output must fire FT1102.");
-    Assert.That(ft1102[0].GetMessage(), Does.Contain("read-only").IgnoreCase,
-      "FT1102 message should mention 'read-only'. Got: " + ft1102[0].GetMessage());
+    Assert.That(
+      ft1102,
+      Is.Not.Empty,
+      "A step declaring a read-only item as its output must fire FT1102."
+    );
+    Assert.That(
+      ft1102[0].GetMessage(),
+      Does.Contain("read-only").IgnoreCase,
+      "FT1102 message should mention 'read-only'. Got: " + ft1102[0].GetMessage()
+    );
   }
 
   [Test]
@@ -150,8 +159,11 @@ public class Ft1102ReadOnlyItemOutputAnalyzerTests
       new ReadOnlyItemOutputAnalyzer(),
       new[] { Stubs, consumer }
     );
-    Assert.That(diags.Where("FT1102").ToList(), Is.Empty,
-      "Writable items in the outputs position are the canonical use — must not fire FT1102.");
+    Assert.That(
+      diags.Where("FT1102").ToList(),
+      Is.Empty,
+      "Writable items in the outputs position are the canonical use — must not fire FT1102."
+    );
   }
 
   [Test]
@@ -189,8 +201,11 @@ public class Ft1102ReadOnlyItemOutputAnalyzerTests
     );
 
     var ft1102 = diags.Where("FT1102").ToList();
-    Assert.That(ft1102, Is.Not.Empty,
-      "A read-only item nested inside a multi-output tuple must still fire FT1102.");
+    Assert.That(
+      ft1102,
+      Is.Not.Empty,
+      "A read-only item nested inside a multi-output tuple must still fire FT1102."
+    );
   }
 
   [Test]
@@ -198,21 +213,23 @@ public class Ft1102ReadOnlyItemOutputAnalyzerTests
   {
     // FT1102 must gate on receiver type — AddStep on a non-FlowBuilder
     // is not Flowthru's surface and must be ignored.
-    var stubsWithImposter = Stubs + """
+    var stubsWithImposter =
+      Stubs
+      + """
 
-      namespace Flowthru.Flow
-      {
-        public class Imposter
+        namespace Flowthru.Flow
         {
-          public Imposter AddStep<TIn, TOut>(
-            string label,
-            System.Func<TIn, TOut> transform,
-            Flowthru.Data.Catalog.IItem<TIn> inputs,
-            Flowthru.Data.Catalog.IItem<TOut> outputs
-          ) => this;
+          public class Imposter
+          {
+            public Imposter AddStep<TIn, TOut>(
+              string label,
+              System.Func<TIn, TOut> transform,
+              Flowthru.Data.Catalog.IItem<TIn> inputs,
+              Flowthru.Data.Catalog.IItem<TOut> outputs
+            ) => this;
+          }
         }
-      }
-      """;
+        """;
 
     var consumer = """
       namespace Sample;
@@ -235,16 +252,109 @@ public class Ft1102ReadOnlyItemOutputAnalyzerTests
       new ReadOnlyItemOutputAnalyzer(),
       new[] { stubsWithImposter, consumer }
     );
-    Assert.That(diags.Where("FT1102").ToList(), Is.Empty,
-      "Read-only check must only apply to Flowthru.Flow.FlowBuilder.AddStep.");
+    Assert.That(
+      diags.Where("FT1102").ToList(),
+      Is.Empty,
+      "Read-only check must only apply to Flowthru.Flow.FlowBuilder.AddStep."
+    );
+  }
+
+  // ── Items bound in place to configuration (ADR 0011) ──────────────────
+  //
+  // A Declare'd item is typed IItem<T>, so the type alone can't say it is
+  // read-only; the analyzer reads the property's declaration instead.
+
+  private const string BindingStubs = """
+    namespace Flowthru.Data.Catalog
+    {
+      public sealed class BindingBuilder<T>
+      {
+        public ConfigurationBindingBuilder<T> FromConfiguration() => new();
+        public object Memory() => new();
+      }
+
+      public sealed class ConfigurationBindingBuilder<T>
+      {
+        public object AtSection(string section) => new();
+      }
+
+      public sealed class Anchor<T>
+      {
+        public Anchor<T> Bind(System.Func<BindingBuilder<T>, object> describe) => this;
+      }
+
+      public abstract class CatalogAbstract
+      {
+        protected IItem<T> Declare<T>(Anchor<T> anchor) => null!;
+      }
+    }
+    """;
+
+  private static string ConfigCatalogConsumer(string inputs, string outputs) =>
+    $$"""
+      namespace Sample;
+
+      using Flowthru.Data.Catalog;
+
+      public class Options { }
+
+      public class OptionsCatalog : CatalogAbstract
+      {
+        public IItem<Options> Split =>
+          Declare(new Anchor<Options>().Bind(b => b.FromConfiguration().AtSection("Flowthru:Split")));
+
+        public IItem<Options> Copy => Declare(new Anchor<Options>().Bind(b => b.Memory()));
+      }
+
+      public class C
+      {
+        public void M(Flowthru.Flow.FlowBuilder b, OptionsCatalog catalog)
+        {
+          b.AddStep<Options, Options>("step", o => o, inputs: {{inputs}}, outputs: {{outputs}});
+        }
+      }
+      """;
+
+  [Test]
+  public async Task ConfigurationBoundCatalogItem_AsOutput_FiresFt1102()
+  {
+    var diags = await AnalyzerTestHarness.RunAsync(
+      new ReadOnlyItemOutputAnalyzer(),
+      new[] { Stubs, BindingStubs, ConfigCatalogConsumer("catalog.Copy", "catalog.Split") }
+    );
+
+    var ft1102 = diags.Where("FT1102").ToList();
+    Assert.That(
+      ft1102,
+      Has.Count.EqualTo(1),
+      "An item bound with b.FromConfiguration() is read-only even though it is typed IItem<T>."
+    );
+    Assert.That(ft1102[0].GetMessage(), Does.Contain("Split").And.Contain("read-only").IgnoreCase);
+  }
+
+  [Test]
+  public async Task ConfigurationBoundCatalogItem_AsInput_Silent()
+  {
+    var diags = await AnalyzerTestHarness.RunAsync(
+      new ReadOnlyItemOutputAnalyzer(),
+      new[] { Stubs, BindingStubs, ConfigCatalogConsumer("catalog.Split", "catalog.Copy") }
+    );
+
+    Assert.That(
+      diags.Where("FT1102").ToList(),
+      Is.Empty,
+      "Reading a configuration-bound item and writing a memory-bound one is fine."
+    );
   }
 
   [Test]
   public void SupportedDiagnostics_ExposesFt1102()
   {
     var analyzer = new ReadOnlyItemOutputAnalyzer();
-    Assert.That(analyzer.SupportedDiagnostics.Select(d => d.Id),
+    Assert.That(
+      analyzer.SupportedDiagnostics.Select(d => d.Id),
       Has.Member("FT1102"),
-      "Analyzer must advertise FT1102 in SupportedDiagnostics.");
+      "Analyzer must advertise FT1102 in SupportedDiagnostics."
+    );
   }
 }

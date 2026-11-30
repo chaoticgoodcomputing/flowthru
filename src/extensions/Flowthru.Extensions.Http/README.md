@@ -29,20 +29,18 @@ Register the medium, then target HTTP by writing an `https://` URL anywhere a pa
 services.AddFlowthru(b =>
 {
     b.UseHttp();                     // bound from the Flowthru:Http config section
-    b.RegisterCatalog(sp => new Catalog(
-        basePath, sp.GetRequiredService<IStorageMediumResolver>()));
+    b.RegisterCatalog<Catalog>();    // the host hands the catalog the medium resolver
 });
 
 // In the Catalog — the resolver routes the https:// URI through the HTTP medium:
 public IItem<IEnumerable<RetailTransactionSchema>> RetailTransactionsRaw =>
-    CreateItem(() => Item.Of<IEnumerable<RetailTransactionSchema>>("RetailTransactionsRaw")
-        .Csv()
-        .AtPath("https://example.com/data/online-retail-dataset.csv")
-        .Build());
+    Declare(Item.Of<IEnumerable<RetailTransactionSchema>>("RetailTransactionsRaw")
+        .Bind(b => b.Csv().AtPath("https://example.com/data/online-retail-dataset.csv")));
 ```
 
 Bare paths and `file://` still resolve to the local filesystem; only `http://`/`https://` route
-here.
+here. A URL is not joined to the data root, and configuration can repoint it per item as
+`Flowthru:Catalog:<Label>:Path`.
 
 ## Configuration
 

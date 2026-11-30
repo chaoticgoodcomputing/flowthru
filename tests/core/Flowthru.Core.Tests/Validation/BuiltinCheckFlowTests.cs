@@ -1,0 +1,227 @@
+using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
+using Flowthru.Data.Storage;
+using Flowthru.Flow;
+using Flowthru.Hosting;
+using Flowthru.Prelude;
+using Flowthru.Validation.PreFlight;
+using Flowthru.Validation.Runtime;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Flowthru.Core.Tests.Validation;
+
+/// <summary>
+/// ADR 0012: structural inspection reports as built-in checks, and the checks
+/// form a prerequisite chain (resource, exists, conforms, deserializes,
+/// declared). A failed link marks every later check Skipped, not Failed.
+/// </summary>
+[TestFixture]
+[Category("Validation")]
+public class BuiltinCheckFlowTests
+{
+  public sealed record Company(string Id, decimal Rating);
+
+  private static readonly Company[] Rows = [new("C1", 0.5m), new("C2", 1m)];
+
+  /// <summary>A catalog whose input is stored with the given inspection outcome.</summary>
+  public sealed class CompaniesCatalog(ValidationResult stored) : CatalogAbstract
+  {
+    public IItem<IEnumerable<Company>> Raw =>
+      Declare(
+        Item.Of<IEnumerable<Company>>("Raw")
+          .CheckEach(condition: c => c.Rating >= 0m, label: "rating should not be negative")
+          .Bind(_ => new InspectedBinding<IEnumerable<Company>>(Rows, stored))
+      );
+
+    public IItem<IEnumerable<Company>> Copied => Declare(Item.Of<IEnumerable<Company>>("Copied"));
+  }
+
+  private static ServiceProvider Host(ValidationResult stored)
+  {
+    var services = new ServiceCollection();
+    services.AddFlowthru(b =>
+    {
+      b.RegisterCatalog(_ => new CompaniesCatalog(stored));
+      b.RegisterFlow<CompaniesCatalog>(
+        "main",
+        c =>
+          FlowBuilder.CreateFlow(
+            "main",
+            p =>
+              p.AddStep<IEnumerable<Company>, IEnumerable<Company>>(
+                "copy",
+                rows => rows,
+                c.Raw,
+                c.Copied
+              )
+          )
+      );
+    });
+    return services.BuildServiceProvider();
+  }
+
+  private static readonly ExecutionOptions Deep = new() { ValidationDepth = ValidationDepth.Deep };
+
+  [Test]
+  public async Task MissingColumn_FailsSchemaConformance_AndSkipsTheLaterChecks()
+  {
+    var missingColumn = ValidationResult.Failure(
+      "Raw",
+      ValidationErrorType.SchemaMismatch,
+      "column 'rating' is missing"
+    );
+    await using var sp = Host(missingColumn);
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("main", Deep);
+
+    Assert.That(result.IsSuccess, Is.False);
+    var report = result.CheckReports.Single(r => r.ItemLabel == "Raw");
+    Assert.That(
+      report.Results.Select(r => (r.Label, r.Outcome)),
+      Is.EqualTo(
+        new[]
+        {
+          (BuiltinChecks.ShouldExist, CheckOutcome.Passed),
+          (BuiltinChecks.ShouldConformToSchema, CheckOutcome.Failed),
+          (BuiltinChecks.EveryRowShouldDeserialize, CheckOutcome.Skipped),
+          ("rating should not be negative", CheckOutcome.Skipped),
+        }
+      )
+    );
+    Assert.That(report.FailedOnly(BuiltinChecks.ShouldConformToSchema), Is.True);
+    Assert.That(report[BuiltinChecks.ShouldConformToSchema].Detail, Does.Contain("rating"));
+    Assert.That(
+      report["rating should not be negative"].Detail,
+      Is.EqualTo("skipped: \"should conform to the schema\" failed")
+    );
+  }
+
+  [Test]
+  public async Task CleanInput_PassesEveryBuiltinCheck_AndRunsTheDeclaredChecks()
+  {
+    await using var sp = Host(ValidationResult.Success());
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("main", Deep);
+
+    Assert.That(result.IsSuccess, Is.True);
+    var report = result.CheckReports.Single(r => r.ItemLabel == "Raw");
+    Assert.That(report.Results.Select(r => r.Outcome), Is.All.EqualTo(CheckOutcome.Passed));
+    Assert.That(
+      report.Results.Select(r => r.Label),
+      Is.EqualTo(
+        new[]
+        {
+          BuiltinChecks.ShouldExist,
+          BuiltinChecks.ShouldConformToSchema,
+          BuiltinChecks.EveryRowShouldDeserialize,
+          "rating should not be negative",
+        }
+      )
+    );
+  }
+
+  [Test]
+  public async Task ShallowPreFlight_ReportsTheShallowBuiltins_ThenTheSampleTier()
+  {
+    await using var sp = Host(ValidationResult.Success());
+
+    var result = await sp.GetRequiredService<IFlowthruService>()
+      .RunAsync("main", new ExecutionOptions { ValidationDepth = ValidationDepth.Shallow });
+
+    var report = result.CheckReports.Single(r => r.ItemLabel == "Raw");
+    Assert.That(
+      report.Results.Select(r => r.Label),
+      Is.EqualTo(
+        new[]
+        {
+          BuiltinChecks.ShouldExist,
+          BuiltinChecks.ShouldConformToSchema,
+          // An Auto row check on an input runs on the pre-flight sample (ADR 0013).
+          "rating should not be negative",
+        }
+      )
+    );
+  }
+
+  [Test]
+  public async Task MissingInput_FailsShouldExist_AndSkipsEverythingAfter()
+  {
+    var missing = ValidationResult.Failure(
+      "Raw",
+      ValidationErrorType.NotFound,
+      "no file at raw.csv"
+    );
+    await using var sp = Host(missing);
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("main", Deep);
+
+    var report = result.CheckReports.Single(r => r.ItemLabel == "Raw");
+    Assert.That(report.Failed(BuiltinChecks.ShouldExist), Is.True);
+    Assert.That(
+      report.Results.Skip(1).Select(r => r.Outcome),
+      Is.All.EqualTo(CheckOutcome.Skipped)
+    );
+    // The existing error shape is unchanged: a missing input is still MissingInput.
+    var cause = ((RuntimeError.PreFlightFailed)result.FirstFailure!.Error).Cause;
+    Assert.That(cause, Is.InstanceOf<PreFlightError.MissingInput>());
+  }
+
+  [Test]
+  public async Task InspectionCappedItem_StillRunsItsDeclaredChecks()
+  {
+    var catalog = new CompaniesCatalog(ValidationResult.Success());
+    var raw = catalog.Raw.WithMaxInspectionLevel(InspectionLevel.Deep);
+    var copied = catalog.Copied;
+    var flow = FlowBuilder.CreateFlow(
+      "capped",
+      b => b.AddStep<IEnumerable<Company>, IEnumerable<Company>>("copy", r => r, raw, copied)
+    );
+
+    var result = await PreFlightPipeline
+      .RunWithReport(flow, inspectionLevel: InspectionLevel.Deep)
+      .Run();
+
+    var report = ((EffResult<PreFlightReport>.Success)result).Value.Items.Single();
+    Assert.That(report.Passed("rating should not be negative"), Is.True);
+  }
+
+  /// <summary>
+  /// A binding over an in-memory value whose shallow and deep inspection
+  /// return <see cref="Inspection"/>, as a file with that defect would.
+  /// </summary>
+  private sealed record InspectedBinding<T>(T Value, ValidationResult Inspection) : IBinding<T>
+    where T : notnull
+  {
+    public string Format => "inspected";
+
+    public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+
+    public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
+
+    public IStorageAdapter<T> CreateAdapter(BindingContext context)
+    {
+      var adapter = new MemoryStorageAdapter<T>();
+      adapter.Save(Value).Run().GetAwaiter().GetResult();
+      return new InspectedAdapter<T>(adapter, Inspection);
+    }
+  }
+}
+
+/// <summary>A storage adapter whose inspections return a fixed result.</summary>
+internal sealed class InspectedAdapter<T>(IStorageAdapter<T> inner, ValidationResult inspection)
+  : IStorageAdapter<T>
+{
+  public StorageTraits Traits => inner.Traits;
+
+  public FlowIO<T> Load() => inner.Load();
+
+  public FlowIO<FlowUnit> Save(T data) => inner.Save(data);
+
+  public FlowIO<bool> Exists() => inner.Exists();
+
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) => FlowIO.Pure(inspection);
+
+  public FlowIO<ValidationResult> ProbeAllRows() => FlowIO.Pure(inspection);
+
+  public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(inspection);
+}

@@ -180,17 +180,17 @@ public sealed class EFCoreQueryStorageAdapter<T>
     }, source: $"EFCoreQueryStorageAdapter.Exists[{typeof(T).Name}]");
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
     FlowIO.LiftAsync(async ct => await InspectInternal(sampleSize, full: false, ct).ConfigureAwait(false),
-      source: $"EFCoreQueryStorageAdapter.InspectShallow[{typeof(T).Name}]");
+      source: $"EFCoreQueryStorageAdapter.ProbeSample[{typeof(T).Name}]");
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectDeep() =>
+  public FlowIO<ValidationResult> ProbeAllRows() =>
     FlowIO.LiftAsync(async ct => await InspectInternal(sampleSize: 0, full: true, ct).ConfigureAwait(false),
-      source: $"EFCoreQueryStorageAdapter.InspectDeep[{typeof(T).Name}]");
+      source: $"EFCoreQueryStorageAdapter.ProbeAllRows[{typeof(T).Name}]");
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() =>
+  public FlowIO<ValidationResult> ProbeWriteTarget() =>
     FlowIO.LiftAsync(async ct =>
     {
       var ctx = _handle.OpenContext();
@@ -211,14 +211,15 @@ public sealed class EFCoreQueryStorageAdapter<T>
         }
 
         return await EFCoreShapeValidator.ValidateAsync(
-          ctx, typeof(T), typeof(T).Name, ct
+          ctx, typeof(T), typeof(T).Name, ct,
+          typeMismatch: ValidationErrorType.TypeMismatch
         ).ConfigureAwait(false);
       }
       finally
       {
         if (_handle.OwnsContext) await ctx.DisposeAsync().ConfigureAwait(false);
       }
-    }, source: $"EFCoreQueryStorageAdapter.InspectTarget[{typeof(T).Name}]");
+    }, source: $"EFCoreQueryStorageAdapter.ProbeWriteTarget[{typeof(T).Name}]");
 
   /// <inheritdoc/>
   /// <remarks>

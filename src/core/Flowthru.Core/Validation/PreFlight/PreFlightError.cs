@@ -67,9 +67,7 @@ public abstract record PreFlightError
   {
     public override string Message =>
       $"Duplicate {Scope} label '{Label}': {Scope} labels must be unique "
-      + (Scope == "flow"
-        ? "within a single FlowthruService."
-        : "across the merged DAG (§2.4).");
+      + (Scope == "flow" ? "within a single FlowthruService." : "across the merged DAG (§2.4).");
   }
 
   /// <summary>
@@ -79,16 +77,14 @@ public abstract record PreFlightError
   /// </summary>
   public sealed record MissingInput(string ItemId, string Source) : PreFlightError
   {
-    public override string Message =>
-      $"Required input '{ItemId}' is not accessible at '{Source}'";
+    public override string Message => $"Required input '{ItemId}' is not accessible at '{Source}'";
   }
 
   /// <summary>
   /// An external input's schema does not match the schema declared by the
   /// catalog item that consumes it.
   /// </summary>
-  public sealed record SchemaDrift(string ItemId, string Expected, string Actual)
-    : PreFlightError
+  public sealed record SchemaDrift(string ItemId, string Expected, string Actual) : PreFlightError
   {
     public override string Message =>
       $"Schema drift on '{ItemId}': expected {Expected}, found {Actual}";
@@ -100,11 +96,9 @@ public abstract record PreFlightError
   /// configuration mismatch, an unreachable healthcheck endpoint. The
   /// <see cref="Detail"/> carries the adapter-specific explanation.
   /// </summary>
-  public sealed record InspectionFailed(string ItemId, string Detail)
-    : PreFlightError
+  public sealed record InspectionFailed(string ItemId, string Detail) : PreFlightError
   {
-    public override string Message =>
-      $"Inspection failed for '{ItemId}': {Detail}";
+    public override string Message => $"Inspection failed for '{ItemId}': {Detail}";
   }
 
   /// <summary>
@@ -142,11 +136,53 @@ public abstract record PreFlightError
   /// </summary>
   /// <param name="StepLabel">The transfer step whose negotiation failed.</param>
   /// <param name="Detail">Which requirement was unmet, and by which endpoint.</param>
-  public sealed record BulkTransferRungUnavailable(string StepLabel, string Detail)
-    : PreFlightError
+  public sealed record BulkTransferRungUnavailable(string StepLabel, string Detail) : PreFlightError
   {
     public override string Message =>
       $"Bulk transfer '{StepLabel}' has no executable rung: {Detail}";
+  }
+
+  /// <summary>
+  /// A check declared on an input item failed with
+  /// <c>CheckSeverity.Error</c> (ADR 0012). Reads as a sentence:
+  /// <c>Companies: ids should be unique (2 of 10 rows fail)</c>.
+  /// </summary>
+  /// <param name="ItemId">The item's catalog label.</param>
+  /// <param name="CheckId">The check's id.</param>
+  /// <param name="CheckLabel">The check's "should" label.</param>
+  /// <param name="Detail">A short account of what failed.</param>
+  public sealed record CheckFailed(string ItemId, string CheckId, string CheckLabel, string Detail)
+    : PreFlightError
+  {
+    public override string Message => $"{ItemId}: {CheckLabel} ({Detail})";
+  }
+
+  /// <summary>
+  /// An item's <c>.Constrain(…)</c> requirement isn't met (ADR 0011): the
+  /// selected environment's binding can't provide a required trait, or the
+  /// flow writes or reads the item although the constraint forbids it.
+  /// </summary>
+  /// <param name="ItemId">The item's catalog label.</param>
+  /// <param name="Trait">The <c>StorageTraits</c> member at issue (<c>"CanWrite"</c>, …).</param>
+  /// <param name="Detail">What the binding or the flow does that the constraint forbids.</param>
+  public sealed record ConstraintUnsatisfied(string ItemId, string Trait, string Detail)
+    : PreFlightError
+  {
+    public override string Message => $"{ItemId}: constraint on {Trait} isn't met ({Detail})";
+  }
+
+  /// <summary>
+  /// An item can't be bound in this host (ADR 0011): a service its binding
+  /// needs isn't registered, or a configured
+  /// <c>Flowthru:Catalog:&lt;Label&gt;:&lt;Key&gt;</c> override is malformed.
+  /// Found while the flows are assembled, with no I/O, so it fails before
+  /// any step runs at every depth.
+  /// </summary>
+  /// <param name="ItemId">The item's catalog label.</param>
+  /// <param name="Detail">What the binding couldn't resolve, and how to fix it.</param>
+  public sealed record BindingFailed(string ItemId, string Detail) : PreFlightError
+  {
+    public override string Message => $"{ItemId} can't be bound: {Detail}";
   }
 
   /// <summary>

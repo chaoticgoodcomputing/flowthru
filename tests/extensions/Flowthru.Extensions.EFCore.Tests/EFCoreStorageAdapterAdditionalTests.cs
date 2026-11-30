@@ -14,7 +14,7 @@ namespace Flowthru.Extensions.EFCore.Tests;
 /// <list type="bullet">
 ///   <item><c>Exists</c> on populated and empty tables.</item>
 ///   <item><c>IHasEfficientCount.GetCountAsync</c>.</item>
-///   <item><c>InspectDeep</c> and <c>InspectTarget</c>.</item>
+///   <item><c>ProbeAllRows</c> and <c>ProbeWriteTarget</c>.</item>
 ///   <item>The injected-DbContext constructor (caller-owned lifetime).</item>
 ///   <item>Read-only constraint short-circuit on <c>Save</c>.</item>
 ///   <item>The two model-validation guards beyond entity-not-configured
@@ -81,14 +81,14 @@ public class EFCoreStorageAdapterAdditionalTests
     Assert.That(((EffResult<int>.Success)result).Value, Is.EqualTo(3));
   }
 
-  // ── InspectDeep + InspectTarget ─────────────────────────────────────
+  // ── ProbeAllRows + ProbeWriteTarget ─────────────────────────────────────
 
   [Test]
-  public async Task InspectDeep_PopulatedTable_Succeeds()
+  public async Task ProbeAllRows_PopulatedTable_Succeeds()
   {
     var adapter = new EFCoreStorageAdapter<TestEntity>(() => _factory.CreateDbContext());
     await adapter.Save(new[] { new TestEntity { Id = 1, Name = "x", Value = 1.0 } }).Run();
-    var inspect = await adapter.InspectDeep().Run();
+    var inspect = await adapter.ProbeAllRows().Run();
     Assert.That(
       ((EffResult<ValidationResult>.Success)inspect).Value.IsValid,
       Is.True
@@ -96,10 +96,10 @@ public class EFCoreStorageAdapterAdditionalTests
   }
 
   [Test]
-  public async Task InspectDeep_EmptyTable_FailsByDefault()
+  public async Task ProbeAllRows_EmptyTable_FailsByDefault()
   {
     var adapter = new EFCoreStorageAdapter<TestEntity>(() => _factory.CreateDbContext());
-    var inspect = await adapter.InspectDeep().Run();
+    var inspect = await adapter.ProbeAllRows().Run();
     var validation = ((EffResult<ValidationResult>.Success)inspect).Value;
     Assert.That(validation.IsValid, Is.False);
     Assert.That(
@@ -109,12 +109,12 @@ public class EFCoreStorageAdapterAdditionalTests
   }
 
   [Test]
-  public async Task InspectTarget_ExistingTable_Succeeds()
+  public async Task ProbeWriteTarget_ExistingTable_Succeeds()
   {
-    // InspectTarget probes the write target (table existence + shape).
+    // ProbeWriteTarget probes the write target (table existence + shape).
     // It should pass on an empty but configured table.
     var adapter = new EFCoreStorageAdapter<TestEntity>(() => _factory.CreateDbContext());
-    var inspect = await adapter.InspectTarget().Run();
+    var inspect = await adapter.ProbeWriteTarget().Run();
     Assert.That(
       ((EffResult<ValidationResult>.Success)inspect).Value.IsValid,
       Is.True
@@ -144,10 +144,10 @@ public class EFCoreStorageAdapterAdditionalTests
   [Test]
   public async Task Save_OnReadOnlyConstrainedItem_FailsWithExternalError()
   {
-    // Constrain narrows the underlying adapter's traits — CanWrite=false
-    // makes Save fail with a typed RuntimeError instead of touching the DB.
+    // A read-only constraint on the anchor makes Save fail with a typed
+    // RuntimeError instead of touching the DB.
     var item = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("items", _factory);
-    var readOnlyItem = item.Constrain(traits => traits with { CanWrite = false });
+    var readOnlyItem = ConstrainedItem.Of(item, traits => traits with { CanWrite = false });
 
     var save = await readOnlyItem.Save(new[]
     {

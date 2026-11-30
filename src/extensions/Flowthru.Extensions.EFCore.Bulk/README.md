@@ -26,15 +26,14 @@ support and caveats apply.
 dotnet add package Flowthru.Extensions.EFCore.Bulk
 ```
 
-Hand a `BulkSave` strategy to the EF Core Item's `.WithSave(...)`:
+Hand a `BulkSave` strategy to the EF Core binding's `.WithSave(...)`:
 
 ```csharp
 public IItem<IEnumerable<PreprocessedCompanySchema>> Companies =>
-    CreateItem(() => Item.Of<IEnumerable<PreprocessedCompanySchema>>("StagingCompanies")
-        .EFCoreQuery<PreprocessedCompanySchema, StagingDbContext>()
-        .WithContextFactory(_contextFactory)
-        .WithSave(BulkSave.Insert<PreprocessedCompanySchema, StagingDbContext>())
-        .Build());
+    Declare(Item.Of<IEnumerable<PreprocessedCompanySchema>>("StagingCompanies")
+        .Bind(b => b.Using<StagingDbContext>()
+            .EFCoreQuery()
+            .WithSave(BulkSave.Insert<PreprocessedCompanySchema, StagingDbContext>())));
 ```
 
 Tune batch size, timeout, or identity behaviour with `BulkSaveOptions`:

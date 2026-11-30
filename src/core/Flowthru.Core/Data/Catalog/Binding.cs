@@ -1,0 +1,297 @@
+using Flowthru.Data.Storage;
+using Flowthru.Validation.Runtime;
+
+namespace Flowthru.Data.Catalog;
+
+/// <summary>
+/// A binding description: where and how an item is stored, as inspectable
+/// data. Returned by <see cref="BindingBuilder{T}"/> members inside
+/// <see cref="ItemAnchor{T, TEnv}.Bind"/>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Core invariant (ADR 0011).</b> Constructing, inspecting, or
+/// re-valuing a description performs no I/O and resolves no services. Only
+/// <see cref="CreateAdapter"/> does, and Core calls it once, for the selected
+/// environment's description, after configuration overrides and the data root
+/// have been applied (<see cref="BindingContext.Resolve{T}"/>).
+/// </para>
+/// <para>
+/// <b>Extension surface.</b> Format and store extensions add members to
+/// <see cref="BindingBuilder{T}"/> that return their own
+/// <see cref="IBinding{T}"/> records. Every value an operator may need to
+/// repoint without a rebuild goes in <see cref="Values"/>, keyed by its
+/// configuration key (see <see cref="BindingKeys"/>).
+/// </para>
+/// </remarks>
+/// <typeparam name="T">The item's container type.</typeparam>
+public interface IBinding<T>
+  where T : notnull
+{
+  /// <summary>
+  /// Canonical lowercase name of the format or store (<c>"memory"</c>,
+  /// <c>"csv"</c>, …).
+  /// </summary>
+  string Format { get; }
+
+  /// <summary>
+  /// The description's configurable values, keyed by configuration key.
+  /// <c>Flowthru:Catalog:&lt;Label&gt;:&lt;Key&gt;</c> in configuration
+  /// overrides the value of <c>&lt;Key&gt;</c>.
+  /// </summary>
+  IReadOnlyDictionary<string, string> Values { get; }
+
+  /// <summary>
+  /// A copy of this description with <paramref name="values"/> in place of
+  /// <see cref="Values"/>. Unknown keys are ignored.
+  /// </summary>
+  IBinding<T> WithValues(IReadOnlyDictionary<string, string> values);
+
+  /// <summary>
+  /// The services <see cref="CreateAdapter"/> resolves from
+  /// <see cref="BindingContext.Services"/>. A description built after
+  /// <see cref="BindingBuilder{T}.Using{TService}"/> names its service here.
+  /// Defaults to none.
+  /// </summary>
+  IReadOnlyList<ServiceDependency> ServiceDependencies => [];
+
+  /// <summary>
+  /// Checks on the shared resources this description reads and writes
+  /// through, built with <c>Resource.Of(dependency).Using&lt;THandle&gt;().Check(…)</c>
+  /// (ADR 0012). Pre-flight runs each (resource, label) once however many
+  /// items contribute it. Defaults to none.
+  /// </summary>
+  IReadOnlyList<Quality.ResourceCheck> ResourceChecks => [];
+
+  /// <summary>
+  /// The built-in checks (ADR 0012) the description contributes for its items:
+  /// exists, conforms to the schema, every row deserializes, and write target
+  /// reachable, answered by the adapter's probes. Defaults to
+  /// <see cref="Quality.StructuralChecks{T}.Standard"/>; a store whose probes
+  /// report harmless findings moves them into checks of their own.
+  /// </summary>
+  Quality.StructuralChecks<T> StructuralChecks => Quality.StructuralChecks<T>.Standard;
+
+  /// <summary>
+  /// The traits that decide when the item's checks run (ADR 0013): write
+  /// mode, staged writes, a lossy round trip, memory. Defaults to an
+  /// overwriting, lossless, unstaged store.
+  /// </summary>
+  BindingTraits Traits => BindingTraits.Default;
+
+  /// <summary>
+  /// Build the live storage adapter for this (already resolved) description.
+  /// The only member allowed to touch I/O or services.
+  /// </summary>
+  IStorageAdapter<T> CreateAdapter(BindingContext context);
+}
+
+/// <summary>
+/// Configuration keys shared across binding descriptions.
+/// </summary>
+public static class BindingKeys
+{
+  /// <summary>
+  /// A file or URI location. A relative value resolves against the data root
+  /// registered with <c>UseDataRoot(…)</c>.
+  /// </summary>
+  public const string Path = "Path";
+}
+
+/// <summary>
+/// Encoding helpers for <see cref="IBinding{T}.Values"/>.
+/// </summary>
+/// <remarks>
+/// A list-valued option is stored the way .NET configuration stores an
+/// array: one entry per element, keyed <c>&lt;Key&gt;:0</c>,
+/// <c>&lt;Key&gt;:1</c>, … So a JSON array in <c>appsettings.json</c>
+/// (<c>"NullValues": ["", "NA"]</c>) or indexed environment variables
+/// (<c>Flowthru__Catalog__Rows__NullValues__0</c>) override it. A configured
+/// list replaces the code's list as a whole; configuration can't express an
+/// empty list.
+/// </remarks>
+public static class BindingValues
+{
+  /// <summary>The entries that describe <paramref name="list"/> under <paramref name="key"/>.</summary>
+  public static IEnumerable<KeyValuePair<string, string>> List(
+    string key,
+    IReadOnlyList<string> list
+  )
+  {
+    ArgumentNullException.ThrowIfNull(key);
+    ArgumentNullException.ThrowIfNull(list);
+    for (var i = 0; i < list.Count; i++)
+    {
+      yield return new KeyValuePair<string, string>(
+        $"{key}:{i.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
+        list[i]
+      );
+    }
+  }
+
+  /// <summary>
+  /// The list stored under <paramref name="key"/> in <paramref name="values"/>,
+  /// ordered by index; <c>null</c> when there is none.
+  /// </summary>
+  public static IReadOnlyList<string>? GetList(
+    IReadOnlyDictionary<string, string> values,
+    string key
+  )
+  {
+    ArgumentNullException.ThrowIfNull(values);
+    ArgumentNullException.ThrowIfNull(key);
+    var prefix = key + ":";
+    var entries = new List<(int Index, string Value)>();
+    foreach (var (k, v) in values)
+    {
+      if (
+        k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+        && int.TryParse(
+          k.AsSpan(prefix.Length),
+          System.Globalization.NumberStyles.None,
+          System.Globalization.CultureInfo.InvariantCulture,
+          out var index
+        )
+      )
+      {
+        entries.Add((index, v));
+      }
+    }
+    return entries.Count == 0 ? null : entries.OrderBy(e => e.Index).Select(e => e.Value).ToList();
+  }
+
+  /// <summary>
+  /// Parse the boolean option <paramref name="key"/>, ignoring surrounding
+  /// whitespace and case.
+  /// </summary>
+  /// <exception cref="InvalidOperationException">
+  /// <paramref name="text"/> isn't <c>true</c> or <c>false</c>; the message names <paramref name="key"/>.
+  /// </exception>
+  public static bool ParseBool(string key, string text)
+  {
+    ArgumentNullException.ThrowIfNull(key);
+    ArgumentNullException.ThrowIfNull(text);
+    return bool.TryParse(text.Trim(), out var value)
+      ? value
+      : throw Malformed(key, text, "true or false");
+  }
+
+  /// <summary>Parse the option <paramref name="key"/> as an integer of at least 1.</summary>
+  /// <exception cref="InvalidOperationException">
+  /// <paramref name="text"/> isn't a positive integer; the message names <paramref name="key"/>.
+  /// </exception>
+  public static int ParsePositiveInt(string key, string text)
+  {
+    ArgumentNullException.ThrowIfNull(key);
+    ArgumentNullException.ThrowIfNull(text);
+    return
+      int.TryParse(
+        text.Trim(),
+        System.Globalization.NumberStyles.Integer,
+        System.Globalization.CultureInfo.InvariantCulture,
+        out var value
+      )
+      && value >= 1
+      ? value
+      : throw Malformed(key, text, "a positive integer");
+  }
+
+  /// <summary>
+  /// The error for a configured option whose <paramref name="text"/> isn't
+  /// <paramref name="expected"/>, naming <paramref name="key"/>. For a parse
+  /// the shared helpers don't cover (an enum, a non-blank string).
+  /// </summary>
+  public static InvalidOperationException Malformed(string key, string text, string expected)
+  {
+    ArgumentNullException.ThrowIfNull(key);
+    ArgumentNullException.ThrowIfNull(expected);
+    return new InvalidOperationException(
+      $"Binding option '{key}' has the value '{text}', which isn't {expected}."
+    );
+  }
+}
+
+/// <summary>
+/// The receiver of <see cref="ItemAnchor{T, TEnv}.Bind"/>'s delegate. Its
+/// members, and the extension members format packages add to it, return
+/// <see cref="IBinding{T}"/> descriptions.
+/// </summary>
+/// <typeparam name="T">The item's container type.</typeparam>
+public sealed class BindingBuilder<T>
+  where T : notnull
+{
+  internal static BindingBuilder<T> Instance { get; } = new();
+
+  private BindingBuilder() { }
+
+  /// <summary>Keep the item in process memory for the run.</summary>
+  public MemoryBinding<T> Memory() => MemoryBinding<T>.Instance;
+
+  /// <summary>
+  /// Name the DI service a service-backed binding reads and writes through:
+  /// <c>b.Using&lt;SpaceflightsDbContext&gt;().EFCoreQuery()</c>. The service
+  /// is only resolved when the selected environment's description builds its
+  /// adapter.
+  /// </summary>
+  /// <remarks>
+  /// The service is named here rather than on the store member
+  /// (<c>b.EFCoreQuery&lt;TContext&gt;()</c>) because a C# 14 extension
+  /// member called with explicit type arguments must be given every type
+  /// argument, including the row type (ADR 0011).
+  /// </remarks>
+  public ServiceBinding<T, TService> Using<TService>()
+    where TService : class => ServiceBinding<T, TService>.Instance;
+}
+
+/// <summary>
+/// The receiver for service-backed store extensions, returned by
+/// <see cref="BindingBuilder{T}.Using{TService}"/>. Extension members on it
+/// infer <typeparamref name="T"/> and <typeparamref name="TService"/> from the
+/// receiver and return a description whose
+/// <see cref="IBinding{T}.ServiceDependencies"/> names
+/// <see cref="Dependency"/>.
+/// </summary>
+/// <typeparam name="T">The item's container type.</typeparam>
+/// <typeparam name="TService">The DI service the binding uses.</typeparam>
+public sealed class ServiceBinding<T, TService>
+  where T : notnull
+  where TService : class
+{
+  internal static ServiceBinding<T, TService> Instance { get; } = new();
+
+  private ServiceBinding() { }
+
+  /// <summary>The service type.</summary>
+  public Type ServiceType => typeof(TService);
+
+  /// <summary>The service as a dependency a description declares.</summary>
+  public ServiceDependency Dependency => ServiceDependency.Of<TService>();
+}
+
+/// <summary>
+/// In-memory binding: the value lives in process memory for the run. It is
+/// also the binding of an item declared with no <c>.Bind</c>.
+/// </summary>
+/// <typeparam name="T">The item's container type.</typeparam>
+public sealed record MemoryBinding<T> : IBinding<T>
+  where T : notnull
+{
+  internal static MemoryBinding<T> Instance { get; } = new();
+
+  private MemoryBinding() { }
+
+  /// <inheritdoc/>
+  public string Format => "memory";
+
+  /// <inheritdoc/>
+  public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+
+  /// <inheritdoc/>
+  public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
+
+  /// <inheritdoc/>
+  public BindingTraits Traits => BindingTraits.Memory;
+
+  /// <inheritdoc/>
+  public IStorageAdapter<T> CreateAdapter(BindingContext context) => new MemoryStorageAdapter<T>();
+}

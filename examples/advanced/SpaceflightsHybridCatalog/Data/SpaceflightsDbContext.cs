@@ -9,9 +9,9 @@ using SpaceflightsHybridCatalog.Data._07_ModelOutput.Schemas;
 namespace SpaceflightsHybridCatalog.Data;
 
 /// <summary>
-/// EFCore DbContext backing <see cref="ProductionCatalog"/>. Persists every
-/// intermediate, primary, and model artifact to a SQLite database file at
-/// <c>Data/spaceflights.db</c>.
+/// EFCore DbContext backing the Staging and Production bindings in <see cref="Catalog"/>. Persists every
+/// intermediate, primary, and model artifact to the
+/// SQLite database named by the <c>Spaceflights</c> connection string.
 /// </summary>
 public class SpaceflightsDbContext : DbContext
 {

@@ -59,19 +59,27 @@ public class Program
     Console.WriteLine("→ Starting PostgreSQL container...");
     pg.StartAsync().GetAwaiter().GetResult();
     var connectionString = pg.GetConnectionString();
-    Console.WriteLine(
-      $"  ✓ PostgreSQL ready at {pg.Hostname}:{pg.GetMappedPublicPort(5432)}"
-    );
+    Console.WriteLine($"  ✓ PostgreSQL ready at {pg.Hostname}:{pg.GetMappedPublicPort(5432)}");
     services.AddSingleton<PostgreSqlContainer>(_ => pg);
 
     #region docs:register-efcore-npgsql
-    services.AddDbContextFactory<StagingDbContext>(options =>
-      options.UseNpgsql(connectionString)
-    );
+    services.AddDbContextFactory<StagingDbContext>(options => options.UseNpgsql(connectionString));
     #endregion
     services.AddDbContextFactory<ProductionDbContext>(options =>
       options.UseNpgsql(connectionString)
     );
+
+    // Create the production tables before pre-flight. Schema setup is the
+    // host's job, not a catalog-construction side effect: a catalog takes no
+    // constructor arguments. A real deployment would use EF Core migrations.
+    using (
+      var production = new ProductionDbContext(
+        new DbContextOptionsBuilder<ProductionDbContext>().UseNpgsql(connectionString).Options
+      )
+    )
+    {
+      production.Database.EnsureCreated();
+    }
 
     var configuration = new ConfigurationBuilder()
       .SetBasePath(basePath)
@@ -83,23 +91,18 @@ public class Program
     services.AddFlowthru(flowthru =>
     {
       // UseConfiguration registers the IConfiguration so the Catalog's
-      // ConfigurationItem<T> bindings can resolve their sections. Option
+      // configuration-bound options items can resolve their sections. Option
       // records are exposed on the catalog as ordinary inputs — flow
       // factories no longer take a separate FlowConfig parameter
       // (Phase 5/8 of the smart-caching RFC).
       flowthru.UseConfiguration(configuration);
-      flowthru.RegisterCatalog(sp => new RawCatalog(
-        dataPath,
-        sp.GetRequiredService<IConfiguration>()
-      ));
+      // Relative AtPath(...) values in the catalogs resolve against this root.
+      flowthru.UseDataRoot(dataPath);
+      flowthru.RegisterCatalog(_ => new RawCatalog());
       flowthru.RegisterCatalog(sp => new StagingCatalog(
         contextFactory: sp.GetRequiredService<IDbContextFactory<StagingDbContext>>()
       ));
-      flowthru.RegisterCatalog(sp => new ProductionCatalog(
-        contextFactory: sp.GetRequiredService<IDbContextFactory<ProductionDbContext>>(),
-        basePath: dataPath,
-        configuration: sp.GetRequiredService<IConfiguration>()
-      ));
+      flowthru.RegisterCatalog<ProductionCatalog>();
 
       flowthru.VerifyEFCoreConnection<ProductionDbContext>();
 
@@ -112,11 +115,15 @@ public class Program
 
       flowthru
         .RegisterFlow<RawCatalog, StagingCatalog>("DataProcessing", DataProcessingFlow.Create)
-        .WithDescription("Reads raw inputs and writes preprocessed/joined data to the ephemeral staging schema.");
+        .WithDescription(
+          "Reads raw inputs and writes preprocessed/joined data to the ephemeral staging schema."
+        );
 
       flowthru
         .RegisterFlow<StagingCatalog, ProductionCatalog>("Promotion", PromotionFlow.Create)
-        .WithDescription("Promotes staging tables into the production schema via fused INSERT-FROM-SELECT.");
+        .WithDescription(
+          "Promotes staging tables into the production schema via fused INSERT-FROM-SELECT."
+        );
 
       flowthru
         .RegisterFlow<ProductionCatalog>("DataScience", DataScienceFlow.Create)

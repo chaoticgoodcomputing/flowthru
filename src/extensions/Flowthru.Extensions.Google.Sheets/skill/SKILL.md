@@ -33,21 +33,20 @@ flowthru.AddGoogleSheets(sheetsService);         // retry-on-429 wrapped by defa
 // swap point; the Catalog and Flow do not change between the two.
 var gateway = new JsonFileSheetsGateway(workingPath);
 flowthru.AddGoogleSheets(gateway);
-flowthru.RegisterCatalog(_ => new Catalog(gateway, spreadsheetId));
+flowthru.RegisterCatalog<Catalog>();
 ```
 
-The Catalog takes the `ISheetsGateway` by injection (like the EF Core example's injected `DbContext`), so it never sees auth. `AddGoogleSheets` also accepts a `Func<SheetsService>` (fresh client per run) and a `SheetsRetryOptions` to tune backoff; `AddGoogleSheetsWithoutRetry` opts out.
+The Catalog never sees the gateway or auth: each item names `ISheetsGateway` in its binding, and the registered gateway is resolved from DI when the item binds. `AddGoogleSheets` also accepts a `Func<SheetsService>` (fresh client per run) and a `SheetsRetryOptions` to tune backoff; `AddGoogleSheetsWithoutRetry` opts out.
 
 ## Declare a Sheets-backed Item
+
+Bind the item with `.Bind(b => b.Using<ISheetsGateway>().GoogleSheets(spreadsheetId, tableName))`:
 
 <!-- flowthru:snippet:docs:item-google-sheets:start -->
 ```csharp
 public IItem<IEnumerable<RawSaleSchema>> RawSales =>
-  CreateItem(() => ItemFactory.Enumerable.GoogleSheets<RawSaleSchema>(
-    label: "RawSales",
-    spreadsheetId: _spreadsheetId,
-    tableName: "RawSales",
-    gateway: _sheets));
+  Declare(Item.Of<IEnumerable<RawSaleSchema>>("RawSales")
+    .Bind(b => b.Using<ISheetsGateway>().GoogleSheets(SpreadsheetId, tableName: "RawSales")));
 ```
 _(source: [`GoogleSheets/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/GoogleSheets/Data/_01_Raw/Catalog.Raw.cs))_
 <!-- flowthru:snippet:docs:item-google-sheets:end -->

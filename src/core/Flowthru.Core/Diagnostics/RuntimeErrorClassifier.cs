@@ -64,6 +64,12 @@ public static class RuntimeErrorClassifier
         cv.Message,
         cv
       ),
+      RuntimeError.CheckFailed chk => new RuntimeErrorReport(
+        FlowthruDiagnosticCodes.RuntimeCheckFailed,
+        "CheckFailed",
+        chk.Message,
+        chk
+      ),
       RuntimeError.ExtensionError x => new RuntimeErrorReport(
         x.Cause.DiagnosticCode,
         x.Cause.Category,

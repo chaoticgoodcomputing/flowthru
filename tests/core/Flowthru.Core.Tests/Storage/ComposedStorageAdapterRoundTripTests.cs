@@ -81,12 +81,12 @@ public class ComposedStorageAdapterRoundTripTests
   }
 
   [Test]
-  public async Task InspectShallow_OnMissingSource_ReturnsNotFound()
+  public async Task ProbeSample_OnMissingSource_ReturnsNotFound()
   {
     var path = Path.Combine(_tempDir, "missing.json");
     var adapter = MakeAdapter(path);
 
-    var result = await adapter.InspectShallow(sampleSize: 10).Run();
+    var result = await adapter.ProbeSample(sampleSize: 10).Run();
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validationResult.IsValid, Is.False);
@@ -94,14 +94,14 @@ public class ComposedStorageAdapterRoundTripTests
   }
 
   [Test]
-  public async Task InspectShallow_OnWellFormedSource_Succeeds()
+  public async Task ProbeSample_OnWellFormedSource_Succeeds()
   {
     var path = Path.Combine(_tempDir, "well-formed.json");
     var adapter = MakeAdapter(path);
 
     await adapter.Save(new[] { new TestRow { Id = 1, Name = "x" } }).Run();
 
-    var result = await adapter.InspectShallow(sampleSize: 10).Run();
+    var result = await adapter.ProbeSample(sampleSize: 10).Run();
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validationResult.IsValid, Is.True,
@@ -109,16 +109,16 @@ public class ComposedStorageAdapterRoundTripTests
   }
 
   [Test]
-  public async Task InspectTarget_ProbesWriteAccess()
+  public async Task ProbeWriteTarget_ProbesWriteAccess()
   {
     var path = Path.Combine(_tempDir, "target.json");
     var adapter = MakeAdapter(path);
 
-    var result = await adapter.InspectTarget().Run();
+    var result = await adapter.ProbeWriteTarget().Run();
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
     var validationResult = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validationResult.IsValid, Is.True,
-      "InspectTarget should succeed against a writable temp directory.");
+      "ProbeWriteTarget should succeed against a writable temp directory.");
   }
 
   [Test]

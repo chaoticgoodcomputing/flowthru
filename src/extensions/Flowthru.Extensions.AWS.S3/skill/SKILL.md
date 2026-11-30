@@ -15,7 +15,7 @@ Adds the **S3 medium** to Flowthru's storage resolver. Medium is one axis of a C
 
 **Mental model:** an S3-backed Item is a remote object you read from and write to. The format code never learns it's talking to S3, and S3 never learns the bytes are Parquet; they meet through the medium resolver.
 
-**Target it by writing an `s3://` URI where a path is accepted.** Nothing else changes: `.Parquet().AtPath("s3://my-bucket/raw/orders.parquet")` round-trips to your `[FlowthruSchema]` exactly as a local file would. Bare paths and `file://` still resolve to the local filesystem; only `s3://` routes here.
+**Target it by writing an `s3://` URI where a path is accepted.** Nothing else changes: `.Bind(b => b.Parquet().AtPath("s3://my-bucket/raw/orders.parquet"))` round-trips to your `[FlowthruSchema]` exactly as a local file would. Bare paths and `file://` still resolve to the local filesystem; only `s3://` routes here.
 
 ## Register
 
@@ -23,18 +23,19 @@ Adds the **S3 medium** to Flowthru's storage resolver. Medium is one axis of a C
 dotnet add package Flowthru.Extensions.AWS.S3
 ```
 
-Enable the medium inside `AddFlowthru`. The Catalog must be built with the `IStorageMediumResolver` so an Item's `s3://` URI can be routed:
+Enable the medium inside `AddFlowthru`. The host hands every registered Catalog the `IStorageMediumResolver`, so an Item's `s3://` URI is routed without any constructor plumbing:
 
 ```csharp
 services.AddFlowthru(b =>
 {
     b.UseS3();                       // credentials via the standard AWS chain
-    b.RegisterCatalog(sp => new Catalog(
-        basePath, sp.GetRequiredService<IStorageMediumResolver>()));
+    b.RegisterCatalog<Catalog>();    // the host hands the catalog the medium resolver
 });
 
-// Anywhere a path is accepted:
-ItemFactory.Enumerable.Csv<Order>("orders", "s3://my-bucket/raw/orders.csv", resolver);
+// In the Catalog — anywhere a path is accepted:
+public IItem<IEnumerable<Order>> Orders =>
+    Declare(Item.Of<IEnumerable<Order>>("Orders")
+        .Bind(b => b.Csv().AtPath("s3://my-bucket/raw/orders.csv")));
 ```
 _(source: [Flowthru.Extensions.AWS.S3 README](https://github.com/chaoticgoodcomputing/flowthru/blob/main/src/extensions/Flowthru.Extensions.AWS.S3/README.md))_
 
@@ -61,7 +62,7 @@ b.UseLocalS3("/tmp/s3-stub");   // s3://demo/out.json → /tmp/s3-stub/demo/out.
 ## Notes
 
 - **Credentials — the extension holds none of its own.** `UseS3()` builds its client with no explicit credentials, so the AWS SDK resolves them through its standard chain — env vars (`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`/`AWS_SESSION_TOKEN`), the shared profile (`~/.aws/credentials`), or an ECS/EC2 instance role. On the ordinary read/write path the SDK client uses them internally and Flowthru never touches them. The one exception is the limited case where a consumer reaches the object *natively* — with its own S3 client, to read the bytes without round-tripping them through Flowthru — and so must be handed credentials to authenticate itself. There the gateway resolves them from the same chain, per call, into Core's access handoff; the material is minted on demand, never persisted to the catalog or DAG, never written to disk, and scrubbed from error text.
-- **Pre-flight write-probe.** `InspectTarget()` PUTs and deletes a zero-byte sentinel beside the target key, so a missing bucket or denied `s3:PutObject` fails at **pre-flight** with a `WriteAccessDenied` diagnostic, not mid-run. (It briefly creates an object, which can fire bucket notifications — same trade-off the filesystem sentinel probe makes.)
+- **Pre-flight write-probe.** `ProbeWriteTarget()` (behind the built-in check "write target should be reachable") PUTs and deletes a zero-byte sentinel beside the target key, so a missing bucket or denied `s3:PutObject` fails at **pre-flight** with a `WriteAccessDenied` diagnostic, not mid-run. (It briefly creates an object, which can fire bucket notifications — same trade-off the filesystem sentinel probe makes.)
 - **Atomic writes.** `WriteStream` is a single object PUT, all-or-nothing at the object level; a failed write never leaves a partial object.
 - **Caching.** S3-backed Items are fingerprintable via the object ETag (one HEAD request, no body transfer), so they participate in Flowthru's cache plan.
 - **S3-compatible stores.** `ServiceUrl` + `ForcePathStyle` targets MinIO, LocalStack, Cloudflare R2, or any S3-API endpoint. AWS SDK v4 sends request checksums by default; some older S3-compatible servers reject them — upgrade the server or pin a compatible SDK if you hit checksum errors (AWS itself is unaffected).

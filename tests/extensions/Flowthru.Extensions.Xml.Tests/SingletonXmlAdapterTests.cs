@@ -78,25 +78,25 @@ public class SingletonXmlAdapterTests
     Assert.That(File.Exists(nestedPath), Is.True);
   }
 
-  // ── InspectShallow ────────────────────────────────────────────────────────
+  // ── ProbeSample ────────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectShallow_FileExists_ReturnsValidResult()
+  public async Task ProbeSample_FileExists_ReturnsValidResult()
   {
     WriteXml(new XmlTestItem { Name = "Alpha", Count = 1 });
     var adapter = new SingletonXmlAdapter<XmlTestItem>(_filePath);
-    var result = await adapter.InspectShallow(1).Run();
+    var result = await adapter.ProbeSample(1).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.True);
   }
 
   [Test]
-  public async Task InspectShallow_MissingFile_ReturnsInvalidResult()
+  public async Task ProbeSample_MissingFile_ReturnsInvalidResult()
   {
     var adapter = new SingletonXmlAdapter<XmlTestItem>(
       Path.Combine(_tempDir, "missing.xml")
     );
-    var result = await adapter.InspectShallow(1).Run();
+    var result = await adapter.ProbeSample(1).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.False);
     Assert.That(validation.Errors, Has.Some.Matches<ValidationError>(
@@ -104,25 +104,25 @@ public class SingletonXmlAdapterTests
   }
 
   [Test]
-  public async Task InspectShallow_MalformedFile_ReturnsDeserializationError()
+  public async Task ProbeSample_MalformedFile_ReturnsDeserializationError()
   {
     File.WriteAllText(_filePath, "<<<not valid xml>>>");
     var adapter = new SingletonXmlAdapter<XmlTestItem>(_filePath);
 
-    var result = await adapter.InspectShallow(1).Run();
+    var result = await adapter.ProbeSample(1).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.False);
     Assert.That(validation.Errors, Has.Some.Matches<ValidationError>(
       e => e.ErrorType == ValidationErrorType.DeserializationError));
   }
 
-  // ── InspectTarget ─────────────────────────────────────────────────────────
+  // ── ProbeWriteTarget ─────────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectTarget_WritableDirectory_ReturnsSuccess()
+  public async Task ProbeWriteTarget_WritableDirectory_ReturnsSuccess()
   {
     var adapter = new SingletonXmlAdapter<XmlTestItem>(_filePath);
-    var result = await adapter.InspectTarget().Run();
+    var result = await adapter.ProbeWriteTarget().Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.True);
   }

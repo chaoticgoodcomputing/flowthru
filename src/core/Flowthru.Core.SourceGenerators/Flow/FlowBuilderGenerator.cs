@@ -292,14 +292,14 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     sb.AppendLine($"    global::System.Func<global::Flowthru.Prelude.FlowIO<{tinType}>> loadInputs = () =>");
     if (m == 1)
     {
-      sb.AppendLine("      i1.Load();");
+      sb.AppendLine("      global::Flowthru.Step.StepInputs.Load(i1);");
     }
     else
     {
       sb.Append("      ");
       for (var i = 1; i <= m; i++)
       {
-        sb.Append($"i{i}.Load().Bind(v{i} =>\n      ");
+        sb.Append($"global::Flowthru.Step.StepInputs.Load(i{i}).Bind(v{i} =>\n      ");
       }
       var values = string.Join(", ", Enumerable.Range(1, m).Select(i => $"v{i}"));
       sb.Append($"global::Flowthru.Prelude.FlowIO.Pure<{tinType}>(({values}))");
@@ -312,30 +312,7 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
 
     // saveOutputs closure — sequence saves through bind
     sb.AppendLine($"    global::System.Func<{toutType}, global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> saveOutputs = output =>");
-    if (n == 1)
-    {
-      sb.AppendLine("      o1.Save(output);");
-    }
-    else
-    {
-      sb.Append("      ");
-      for (var i = 1; i <= n; i++)
-      {
-        if (i < n)
-        {
-          sb.Append($"o{i}.Save(output.Item{i}).Bind(_ =>\n      ");
-        }
-        else
-        {
-          sb.Append($"o{i}.Save(output.Item{i})");
-        }
-      }
-      for (var i = 1; i < n; i++)
-      {
-        sb.Append(")");
-      }
-      sb.AppendLine(";");
-    }
+    EmitSaveOutputs(sb, n);
 
     var inputsArray = string.Join(", ",
       Enumerable.Range(1, m).Select(i => $"i{i}"));
@@ -390,6 +367,21 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
       var lhs = string.Join(", ", Enumerable.Range(1, m).Select(i => $"i{i}"));
       sb.AppendLine($"    var ({lhs}) = inputs;");
     }
+  }
+
+  /// <summary>
+  /// Emit the body of the <c>saveOutputs</c> closure: every output goes
+  /// through <c>StepOutputs.Save</c>, which checks all of them before saving
+  /// any (ADR 0013's <c>BeforeWrite</c>).
+  /// </summary>
+  private static void EmitSaveOutputs(StringBuilder sb, int n)
+  {
+    var outputs = n == 1
+      ? new[] { "global::Flowthru.Step.StepOutputs.Of(o1, output)" }
+      : Enumerable.Range(1, n)
+          .Select(i => $"global::Flowthru.Step.StepOutputs.Of(o{i}, output.Item{i})")
+          .ToArray();
+    sb.AppendLine($"      global::Flowthru.Step.StepOutputs.Save({string.Join(", ", outputs)});");
   }
 
   /// <summary>Destructure the <c>outputs</c> parameter into <c>o1..oN</c> locals.</summary>
@@ -622,21 +614,7 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     EmitOutputDestructuring(sb, n);
     sb.AppendLine("    global::System.Func<global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> loadInputs = () => global::Flowthru.Prelude.FlowIO.Pure(global::Flowthru.Prelude.FlowUnit.Default);");
     sb.AppendLine($"    global::System.Func<{toutType}, global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> saveOutputs = output =>");
-    if (n == 1)
-    {
-      sb.AppendLine("      o1.Save(output);");
-    }
-    else
-    {
-      sb.Append("      ");
-      for (var i = 1; i <= n; i++)
-      {
-        if (i < n) sb.Append($"o{i}.Save(output.Item{i}).Bind(_ =>\n      ");
-        else sb.Append($"o{i}.Save(output.Item{i})");
-      }
-      for (var i = 1; i < n; i++) sb.Append(")");
-      sb.AppendLine(";");
-    }
+    EmitSaveOutputs(sb, n);
 
     var outputsArray = string.Join(", ", Enumerable.Range(1, n).Select(i => $"o{i}"));
     sb.AppendLine($"    return Add(new global::Flowthru.Step.Step<global::Flowthru.Prelude.FlowUnit, {toutType}>(");
@@ -669,12 +647,12 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     sb.AppendLine($"    global::System.Func<global::Flowthru.Prelude.FlowIO<{tinType}>> loadInputs = () =>");
     if (m == 1)
     {
-      sb.AppendLine("      i1.Load();");
+      sb.AppendLine("      global::Flowthru.Step.StepInputs.Load(i1);");
     }
     else
     {
       sb.Append("      ");
-      for (var i = 1; i <= m; i++) sb.Append($"i{i}.Load().Bind(v{i} =>\n      ");
+      for (var i = 1; i <= m; i++) sb.Append($"global::Flowthru.Step.StepInputs.Load(i{i}).Bind(v{i} =>\n      ");
       var values = string.Join(", ", Enumerable.Range(1, m).Select(i => $"v{i}"));
       sb.Append($"global::Flowthru.Prelude.FlowIO.Pure<{tinType}>(({values}))");
       for (var i = 1; i <= m; i++) sb.Append(")");

@@ -42,7 +42,8 @@ public static class CacheManifestStore
     CancellationToken cancellationToken = default
   )
   {
-    if (item is null) throw new ArgumentNullException(nameof(item));
+    if (item is null)
+      throw new ArgumentNullException(nameof(item));
 
     var existsResult = await item.Exists().Run(cancellationToken).ConfigureAwait(false);
     if (existsResult is not EffResult<bool>.Success existsOk || !existsOk.Value)
@@ -80,20 +81,20 @@ public static class CacheManifestStore
     CancellationToken cancellationToken = default
   )
   {
-    if (item is null) throw new ArgumentNullException(nameof(item));
-    if (newStepEntries is null) throw new ArgumentNullException(nameof(newStepEntries));
-    if (newItemEntries is null) throw new ArgumentNullException(nameof(newItemEntries));
-    if (newStepEntries.Count == 0 && newItemEntries.Count == 0) return;
+    if (item is null)
+      throw new ArgumentNullException(nameof(item));
+    if (newStepEntries is null)
+      throw new ArgumentNullException(nameof(newStepEntries));
+    if (newItemEntries is null)
+      throw new ArgumentNullException(nameof(newItemEntries));
+    if (newStepEntries.Count == 0 && newItemEntries.Count == 0)
+      return;
 
     var current = await LoadAsync(item, cancellationToken).ConfigureAwait(false);
     var mergedSteps = MergeWithLww(current.Steps, newStepEntries, recordedAt);
     var mergedItems = MergeWithLww(current.Items, newItemEntries, recordedAt);
 
-    var updated = new CacheManifest(
-      CacheManifestSchema.CurrentVersion,
-      mergedSteps,
-      mergedItems
-    );
+    var updated = new CacheManifest(CacheManifestSchema.CurrentVersion, mergedSteps, mergedItems);
     // Save failures are non-fatal — the run already succeeded; a missed
     // cache write is at worst a redundant rerun next time.
     _ = await item.Save(updated).Run(cancellationToken).ConfigureAwait(false);
@@ -113,10 +114,19 @@ public static class CacheManifestStore
     var merged = new Dictionary<string, NodeFingerprint>(existing, StringComparer.Ordinal);
     foreach (var (label, value) in incoming)
     {
-      var fresh = new NodeFingerprint(value, recordedAt);
-      if (!merged.TryGetValue(label, out var prior) || fresh.RecordedAt > prior.RecordedAt)
+      if (!merged.TryGetValue(label, out var prior))
       {
-        merged[label] = fresh;
+        merged[label] = new NodeFingerprint(value, recordedAt);
+      }
+      else if (recordedAt > prior.RecordedAt)
+      {
+        // The fingerprint moves on; the item's check entries and invalid
+        // mark are merged separately (MergeChecks) and kept here.
+        merged[label] = prior with
+        {
+          Value = value,
+          RecordedAt = recordedAt,
+        };
       }
     }
     return merged;
@@ -147,16 +157,17 @@ public static class CacheManifestStore
   /// the manifest fully describes the post-run node state.
   /// </para>
   /// </remarks>
-  public static async Task<PostRunFingerprints>
-    ComputePostRunFingerprintsAsync(
-      BuiltFlow flow,
-      IReadOnlySet<string> succeededStepLabels,
-      IServiceProfileProvider? profiles = null,
-      CancellationToken cancellationToken = default
-    )
+  public static async Task<PostRunFingerprints> ComputePostRunFingerprintsAsync(
+    BuiltFlow flow,
+    IReadOnlySet<string> succeededStepLabels,
+    IServiceProfileProvider? profiles = null,
+    CancellationToken cancellationToken = default
+  )
   {
-    if (flow is null) throw new ArgumentNullException(nameof(flow));
-    if (succeededStepLabels is null) throw new ArgumentNullException(nameof(succeededStepLabels));
+    if (flow is null)
+      throw new ArgumentNullException(nameof(flow));
+    if (succeededStepLabels is null)
+      throw new ArgumentNullException(nameof(succeededStepLabels));
 
     var serviceProfiles = profiles ?? new DefaultServiceProfileProvider();
 
@@ -176,10 +187,12 @@ public static class CacheManifestStore
 
     async Task<string?> FingerprintOnce(IItem item)
     {
-      if (itemFingerprintCache.TryGetValue(item.Label, out var cached)) return cached;
+      if (itemFingerprintCache.TryGetValue(item.Label, out var cached))
+        return cached;
       var fp = await TryReadFingerprintAsync(item, cancellationToken).ConfigureAwait(false);
       itemFingerprintCache[item.Label] = fp;
-      if (fp is not null) itemFingerprints[item.Label] = fp;
+      if (fp is not null)
+        itemFingerprints[item.Label] = fp;
       return fp;
     }
 
@@ -189,12 +202,14 @@ public static class CacheManifestStore
 
       // Eligibility mirrors CachePlanBuilder: a step-declared opt-out
       // wins outright, and a dep is cache-neutral when it's
-      // ObservationOnly or its profile declares AffectsOutputs=false.
-      if (step.DeclaredUncacheableReason is not null
-          || step.CodeVersion is null
-          || step.ServiceDependencies.Any(r =>
-               r is not ServiceDependency.ObservationOnly
-               && serviceProfiles.Resolve(r).AffectsOutputs))
+      // CacheNeutral or its profile declares AffectsOutputs=false.
+      if (
+        step.DeclaredUncacheableReason is not null
+        || step.CodeVersion is null
+        || step.ServiceDependencies.Any(r =>
+          r is not ServiceDependency.CacheNeutral && serviceProfiles.Resolve(r).AffectsOutputs
+        )
+      )
       {
         ineligibleStepLabels.Add(step.Label);
         continue;
@@ -215,8 +230,10 @@ public static class CacheManifestStore
           blocked = true;
           break;
         }
-        if (producerByItemLabel.TryGetValue(input.Label, out var parentLabel)
-          && ineligibleStepLabels.Contains(parentLabel))
+        if (
+          producerByItemLabel.TryGetValue(input.Label, out var parentLabel)
+          && ineligibleStepLabels.Contains(parentLabel)
+        )
         {
           blocked = true;
           break;
@@ -230,9 +247,11 @@ public static class CacheManifestStore
         continue;
       }
 
-      stepComposites[step.Label] = CachePlanBuilder
-        .ComposeStepFingerprint(
-          step.CodeVersion!, inputContributions, step.DeclaredCacheIdentity);
+      stepComposites[step.Label] = CachePlanBuilder.ComposeStepFingerprint(
+        step.CodeVersion!,
+        inputContributions,
+        step.DeclaredCacheIdentity
+      );
 
       // Also fingerprint outputs — fresh on disk now that the step ran.
       foreach (var output in step.Outputs)
@@ -244,7 +263,8 @@ public static class CacheManifestStore
     var stepResult = new Dictionary<string, string>(StringComparer.Ordinal);
     foreach (var (label, composite) in stepComposites)
     {
-      if (succeededStepLabels.Contains(label)) stepResult[label] = composite;
+      if (succeededStepLabels.Contains(label))
+        stepResult[label] = composite;
     }
     return new PostRunFingerprints(stepResult, itemFingerprints);
   }
@@ -266,7 +286,8 @@ public static class CacheManifestStore
   )
   {
     var fingerprintIO = input.TryGetFingerprint();
-    if (fingerprintIO is null) return null;
+    if (fingerprintIO is null)
+      return null;
     var result = await fingerprintIO.Run(cancellationToken).ConfigureAwait(false);
     return result switch
     {
