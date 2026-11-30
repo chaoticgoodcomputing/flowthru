@@ -62,6 +62,17 @@ public class PreFlightErrorClassifierTests
   }
 
   [Test]
+  public void Classify_UnknownEnvironment_AssignsFT3012()
+  {
+    var report = PreFlightErrorClassifier.Classify(
+      new PreFlightError.UnknownEnvironment("Catalog", "Prod", ["Development", "Production"])
+    );
+    Assert.That(report.DiagnosticCode, Is.EqualTo("FT3012"));
+    Assert.That(report.Category, Is.EqualTo("UnknownEnvironment"));
+    Assert.That(report.Message, Does.Contain("Development, Production"));
+  }
+
+  [Test]
   public void Classify_CircularDependency_AssignsFT3002()
   {
     var report = PreFlightErrorClassifier.Classify(

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Flowthru.Cli;
+using Flowthru.Data.Catalog;
 using Microsoft.Extensions.Configuration;
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
@@ -95,7 +96,8 @@ public static class Program
 
     services.AddFlowthru(flowthru =>
     {
-      flowthru.RegisterCatalog(sp => new Catalog(dataPath));
+      flowthru.UseDataRoot(dataPath);
+      flowthru.RegisterCatalog<Catalog>();
 
       // Registers the embedded engine and the hermetic pre-flight check that
       // binds the optimize pass's SQL against the declared Schemas.
@@ -122,7 +124,7 @@ public static class Program
       {
         // One shard catalog per size, closure-captured by the per-size flow
         // factories (the RetailDataSplitFlow shard pattern).
-        var sized = new SizedBenchmarkCatalog(dataPath, size);
+        var sized = SizedBenchmarkCatalog.Under(dataPath, size);
 
         flowthru
           .RegisterFlow<Catalog>($"EagerOptimize_{size}", _ => EagerOptimizeFlow.Create(sized))
@@ -148,7 +150,7 @@ public static class Program
   {
     var sizes = BenchmarkRunner.ResolveSizes();
     var dataPath = Path.Combine(basePath, "Data");
-    var catalog = new Catalog(dataPath);
+    var catalog = new Catalog().WithBindingContext(new BindingContext(dataRoot: dataPath));
 
     Console.WriteLine(
       $"Wide-transform benchmark: sizes [{string.Join(", ", sizes.Select(s => s.ToString("N0", CultureInfo.InvariantCulture)))}]"

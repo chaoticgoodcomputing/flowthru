@@ -41,6 +41,8 @@ public IItem<IEnumerable<CompanySchema>> CleanedCompanies =>
   Declare(Item.Of<IEnumerable<CompanySchema>>("CleanedCompanies"));   // in memory
 ```
 
+A step in the same run must write such an item: one the run reads but never writes fails hermetic pre-flight (FT3011). An item read from memory on purpose says so with `.Bind(b => b.Memory())`. A catalog that overrides `RequireExplicitBindings => true` makes a missing `.Bind` a build error (FT1410), with a code fix that adds `.Bind(b => b.Memory())` for you to replace.
+
 Relative paths resolve against the data root the host registers with `UseDataRoot(…)`. Every binding value can be overridden from configuration without a rebuild, keyed by label: `Flowthru:Catalog:<Label>:<Key>` (e.g. `Flowthru:Catalog:Companies:Path`).
 
 The project's own example:
@@ -113,6 +115,10 @@ For this to resolve, the host registers the configuration with `b.UseConfigurati
 
 Projects written before bindings declared items with `CreateItem(…)` and a format chain ending in `.Build()`. Those forms no longer exist: every catalog item is `Declare(Item.Of<T>("label")…Bind(…))`, and `.Constrain(…)` sits on that chain, not on the built item. Older projects also got every structural check automatically; built-ins are now declared per item (see above), so add `.CheckExists().CheckConformsToSchema()` to inputs when migrating. `ItemFactory.<Container>.<Format><T>(…)` still builds a standalone item outside any catalog (tests, one-off harnesses); don't use it for catalog items.
 
+## Outside a host
+
+A catalog constructed directly (`new ShardCatalog(…)`, not resolved from DI) gets no data root, services or configuration from a host. Give it them with `.WithBindingContext(new BindingContext(dataRoot: dataPath, services: provider, configuration: config))` before reading any item; relative `AtPath(…)` values then resolve against the data root and `b.Using<TService>()` bindings resolve their service. A standalone item declared with the anchor surface binds with `ItemFactory.Bind(Item.Of<T>("label").CheckExists().Bind(…), context)`. An item from `ItemFactory.<Container>.<Format><T>(…)` or `new Item<T>(…)` declares no built-ins; add them with `.WithChecks(c => c.CheckExists().CheckConformsToSchema())`.
+
 ## Environments
 
 A catalog that runs against different stores per environment derives from `CatalogAbstract<TEnv>`, where `TEnv` is a closed set of cases (`public abstract record Deployment : IClosedEnvironment` with a private constructor and nested `sealed record Development : Deployment`, …). Items that differ use the two-argument `Bind`, switching over the environment; items that don't differ keep the one-argument form:
@@ -125,7 +131,7 @@ A catalog that runs against different stores per environment derives from `Catal
 })
 ```
 
-Partials that switch add `using static <Namespace>.Deployment;` so arms read `Development =>`. Every case must be handled (FT0001 reports a missing one; no `_` arm is needed). The host selects the environment: `b.RegisterCatalog<Catalog>().SelectEnvironment(FlowthruEnvironment.Resolve(args))`, which reads `--env`, then `DOTNET_ENVIRONMENT`, then `ASPNETCORE_ENVIRONMENT`, then defaults to `Development`.
+Partials that switch add `using static <Namespace>.Deployment;` so arms read `Development =>`. Every case must be handled (FT0001 reports a missing one; no `_` arm is needed). The host selects the environment: `FlowthruCli.RunStandaloneAsync(args, (services, environment) => services.AddFlowthru(b => b.RegisterCatalog<Catalog>().SelectEnvironment(environment)))`. The CLI resolves `environment` from `--env`, then `DOTNET_ENVIRONMENT`, then `ASPNETCORE_ENVIRONMENT`, then `Development` (a host without the CLI calls `FlowthruEnvironment.Resolve(args)`). A name that matches no case fails pre-flight with FT3012, listing the valid names, before any step runs.
 
 ## Registration
 

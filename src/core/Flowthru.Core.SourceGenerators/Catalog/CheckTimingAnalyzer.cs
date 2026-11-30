@@ -14,8 +14,11 @@ namespace Flowthru.Core.SourceGenerators.Catalog;
 /// (ADR 0013): FT1402 for a dataset check on a pre-flight sample, FT1403 for
 /// <c>BeforeWrite</c>/<c>AfterWrite</c> on an item constrained
 /// <c>CanWrite = false</c>, FT1404 for a resource check outside pre-flight
-/// and on-demand, and FT1407 for a built-in check outside the timings it can
-/// run at (or a write target on a read-only item).
+/// and on-demand, FT1407 for a built-in check outside the timings it can
+/// run at (or a write target on a read-only item, grouped or not), FT1408
+/// for an observation at a pre-flight sample or a write timing on a
+/// read-only item (ADR 0017), and FT1409 for a grouped check whose own
+/// <c>at:</c> shares no timing with its group's.
 /// </summary>
 /// <remarks>
 /// Only constant <c>at:</c> values are judged; the engine still drops the
@@ -31,6 +34,7 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
   private const int AfterWrite = 8;
   private const int OnDemand = 32;
   private const int ResourceTimings = PreFlightSample | PreFlightFull | OnDemand;
+  private const int Writes = BeforeWrite | AfterWrite;
 
   private const string CheckAtMetadataName = "Flowthru.Data.Quality.CheckAt";
   private const string DatasetMetricsMetadataName = "Flowthru.Data.Quality.DatasetMetrics`1";
@@ -42,7 +46,9 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
       CatalogDiagnostics.SampledDatasetCheck,
       CatalogDiagnostics.WriteTimingOnReadOnlyItem,
       CatalogDiagnostics.ResourceCheckTiming,
-      CatalogDiagnostics.BuiltinCheckTiming
+      CatalogDiagnostics.BuiltinCheckTiming,
+      CatalogDiagnostics.ObservationTiming,
+      CatalogDiagnostics.GroupedCheckSharesNoTiming
     );
 
   /// <inheritdoc/>
@@ -92,6 +98,7 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
           CatalogDiagnostics.ResourceCheckTiming,
           atSyntax,
           invocation,
+          Keep(invocation, atSyntax, requested & ResourceTimings),
           Label(invocation),
           Describe(requested & ~ResourceTimings)
         );
@@ -101,7 +108,38 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
     if (!ReturnsAnchor(method, symbols))
       return;
 
-    if (BuiltinLabel(method.Name) is { } builtin)
+    if (method.Name == "Observe")
+    {
+      AnalyzeObservation(context, invocation, at, atSyntax);
+      return;
+    }
+
+    var builtin = BuiltinLabel(method.Name);
+    var group = EnclosingGroup(invocation);
+    if (
+      (builtin is not null || method.Name is "Check" or "CheckEach")
+      && group is not null
+      && at is { } own
+      && own != 0
+      && AtArgument(group, symbols.CheckAt, out _) is { } groupAt
+      && groupAt != 0
+      && (own & groupAt) == 0
+    )
+    {
+      Report(
+        context,
+        CatalogDiagnostics.GroupedCheckSharesNoTiming,
+        atSyntax,
+        invocation,
+        Keep(invocation, atSyntax, 0),
+        builtin ?? Label(invocation),
+        Describe(own),
+        Describe(groupAt)
+      );
+      return;
+    }
+
+    if (builtin is not null)
     {
       AnalyzeBuiltin(context, invocation, builtin, at, atSyntax, symbols.CheckAt);
       return;
@@ -116,18 +154,25 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
           CatalogDiagnostics.SampledDatasetCheck,
           atSyntax,
           invocation,
+          at is { } declared && (declared & PreFlightSample) != 0
+            ? Keep(invocation, atSyntax, (declared & ~PreFlightSample) | PreFlightFull)
+            : ImmutableDictionary<string, string?>.Empty,
           Label(invocation)
         );
     }
 
     // Write timings on a read-only item: judged on the call that declares
-    // the set (a check outside a group, or the group itself).
+    // the set (a check outside a group, the group itself, or a check with its
+    // own at: inside an Auto group).
     if (
       method.Name is "Check" or "CheckEach" or "CheckGroup"
       && at is { } writes
-      && (writes & (BeforeWrite | AfterWrite)) != 0
-      && EnclosingGroup(invocation) is null
-      && ChainConstrainsReadOnly(invocation)
+      && (writes & Writes) != 0
+      && (
+        group is null
+          ? ChainConstrainsReadOnly(invocation)
+          : AtArgument(group, symbols.CheckAt, out _) == 0 && ChainConstrainsReadOnly(group)
+      )
     )
     {
       Report(
@@ -135,10 +180,74 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
         CatalogDiagnostics.WriteTimingOnReadOnlyItem,
         atSyntax,
         invocation,
+        Keep(invocation, atSyntax, writes & ~Writes),
         method.Name == "CheckGroup" ? "group" : Label(invocation),
-        Describe(writes & (BeforeWrite | AfterWrite))
+        Describe(writes & Writes)
       );
     }
+  }
+
+  /// <summary>
+  /// FT1408: an observation's own <c>at:</c> asks for a pre-flight sample, or
+  /// a write timing on a read-only item. Observations can't be grouped, so
+  /// only the call's own set counts.
+  /// </summary>
+  private static void AnalyzeObservation(
+    OperationAnalysisContext context,
+    IInvocationOperation invocation,
+    int? at,
+    SyntaxNode? atSyntax
+  )
+  {
+    if (at is not { } own || own == 0)
+      return;
+    var sampled = own & PreFlightSample;
+    var writes = (own & Writes) != 0 && ChainConstrainsReadOnly(invocation) ? own & Writes : 0;
+    if (sampled == 0 && writes == 0)
+      return;
+
+    var reasons = new List<string>();
+    if (sampled != 0)
+      reasons.Add(
+        "a pre-flight sample doesn't describe the stored data, so it can't observe at "
+          + "PreFlightSample (use PreFlightFull)"
+      );
+    if (writes != 0)
+      reasons.Add(
+        $"the item is constrained CanWrite = false, so it is never written and can't be "
+          + $"observed at {Describe(writes)}"
+      );
+    var keep = own & ~(sampled | writes);
+    if (sampled != 0)
+      keep |= PreFlightFull;
+    Report(
+      context,
+      CatalogDiagnostics.ObservationTiming,
+      atSyntax,
+      invocation,
+      Keep(invocation, atSyntax, keep),
+      Label(invocation),
+      string.Join("; ", reasons) + "."
+    );
+  }
+
+  /// <summary>
+  /// The properties that tell the timing code fix what to write: <c>Keep</c>,
+  /// the flags the call's own <c>at:</c> should hold (0 drops it), and
+  /// <c>AtRequired</c> when the parameter has no default to drop back to.
+  /// Empty when the call wrote no <c>at:</c>.
+  /// </summary>
+  private static ImmutableDictionary<string, string?> Keep(
+    IInvocationOperation invocation,
+    SyntaxNode? atSyntax,
+    int keep
+  )
+  {
+    if (atSyntax is null)
+      return ImmutableDictionary<string, string?>.Empty;
+    var properties = ImmutableDictionary<string, string?>.Empty.Add("Keep", keep.ToString());
+    var parameter = invocation.TargetMethod.Parameters.FirstOrDefault(p => p.Name == "at");
+    return parameter is { IsOptional: false } ? properties.Add("AtRequired", "true") : properties;
   }
 
   /// <summary>The label of the built-in check an anchor method declares, or null.</summary>
@@ -173,8 +282,7 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
   {
     if (
       label == WriteTargetLabel
-      && EnclosingGroup(invocation) is null
-      && ChainConstrainsReadOnly(invocation)
+      && ChainConstrainsReadOnly(EnclosingGroup(invocation) ?? invocation)
     )
     {
       context.ReportDiagnostic(
@@ -270,7 +378,10 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
     var groupAt = AtArgument(group, checkAt, out _);
     if (groupAt is null || own is null)
       return null;
-    return own == 0 ? groupAt : own & groupAt;
+    // An Auto group leaves the check's own set alone (ItemCheck.InGroup).
+    return own == 0 ? groupAt
+      : groupAt == 0 ? own
+      : own & groupAt;
   }
 
   /// <summary>The <c>CheckGroup</c> call whose group lambda declares <paramref name="invocation"/>.</summary>
@@ -378,9 +489,10 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
     DiagnosticDescriptor descriptor,
     SyntaxNode? atSyntax,
     IInvocationOperation invocation,
+    ImmutableDictionary<string, string?> properties,
     params object[] args
   ) =>
     context.ReportDiagnostic(
-      Diagnostic.Create(descriptor, (atSyntax ?? invocation.Syntax).GetLocation(), args)
+      Diagnostic.Create(descriptor, (atSyntax ?? invocation.Syntax).GetLocation(), properties, args)
     );
 }

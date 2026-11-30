@@ -20,7 +20,8 @@ public sealed class Item<T>
     IHasBuiltinChecks,
     IHasResourceChecks,
     IConstrainedItem,
-    IHasBindingTraits
+    IHasBindingTraits,
+    IImplicitlyBoundItem
 {
   private readonly IStorageAdapter<T> _storage;
   private readonly ILogger _logger;
@@ -81,8 +82,16 @@ public sealed class Item<T>
   /// <inheritdoc/>
   public string Label { get; }
 
+  /// <summary>The logger the item reports check results to.</summary>
+  internal ILogger Logger => _logger;
+
   /// <inheritdoc/>
   public NodeTraits Traits => new() { CanInspect = true };
+
+  /// <summary>Set by the catalog when the declaration has no <c>.Bind</c> (ADR 0011).</summary>
+  internal bool BoundImplicitly { get; init; }
+
+  bool IImplicitlyBoundItem.BoundImplicitly => BoundImplicitly;
 
   /// <summary>The underlying storage adapter (exposed for advanced consumers).</summary>
   public IStorageAdapter<T> Storage => _storage;

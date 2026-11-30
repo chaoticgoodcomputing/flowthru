@@ -29,6 +29,49 @@ public static class ItemFactory
 
   /// <summary>Smart-constructor surface for items backed by a directory of same-schema files.</summary>
   public static DirectoryItemFactory Directory { get; } = new();
+
+  /// <summary>
+  /// Bind a standalone item declared with the anchor surface, outside any
+  /// catalog: <paramref name="item"/>'s binding description is resolved
+  /// against <paramref name="context"/> (configuration overrides, data root,
+  /// services) and built into a live item carrying its checks and built-ins,
+  /// exactly as <c>Declare</c> would in a catalog. An anchor with no
+  /// <c>.Bind</c> is bound in memory.
+  /// </summary>
+  /// <example>
+  /// <code>
+  /// var companies = ItemFactory.Bind(
+  ///   Item.Of&lt;IEnumerable&lt;CompanySchema&gt;&gt;("Companies")
+  ///     .CheckExists()
+  ///     .Bind(b =&gt; b.Csv().AtPath("_01_Raw/Datasets/companies.csv")),
+  ///   new BindingContext(dataRoot: dataPath));
+  /// </code>
+  /// </example>
+  /// <param name="item">The finished anchor.</param>
+  /// <param name="context">
+  /// What the binding resolves against; <see cref="BindingContext.Empty"/>
+  /// (paths used as written, no services) when omitted.
+  /// </param>
+  public static IItem<T> Bind<T>(
+    ItemAnchor<T, SingleEnvironment> item,
+    BindingContext? context = null
+  )
+    where T : notnull
+  {
+    ArgumentNullException.ThrowIfNull(item);
+    return new StandaloneCatalog(item.Label)
+      .WithBindingContext(context ?? BindingContext.Empty)
+      .Bind(item);
+  }
+
+  // A one-item catalog, so standalone items bind through the same path as
+  // catalog properties.
+  private sealed class StandaloneCatalog(string label)
+    : CatalogAbstract($"ItemFactory.Bind({label})")
+  {
+    public IItem<T> Bind<T>(ItemAnchor<T, SingleEnvironment> item)
+      where T : notnull => Declare(item, propertyName: item.Label);
+  }
 }
 
 /// <summary>

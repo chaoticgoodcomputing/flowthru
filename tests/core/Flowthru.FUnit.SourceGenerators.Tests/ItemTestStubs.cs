@@ -18,6 +18,7 @@ internal static class ItemTestStubs
       public interface INestedSchema { }
       public interface ITextSerializable { }
       public interface IStructuredSerializable { }
+      public interface IBinarySerializable { }
     }
 
     namespace Flowthru.Data.Quality
@@ -129,6 +130,29 @@ internal static class ItemTestStubs
         public CsvFixtureAttribute(string path, string sourceFilePath = "") : base(path, sourceFilePath) { }
         public string[]? NullValues { get; set; }
       }
+
+      // The format extensions' fixtures, as each declares its rule.
+      [FixtureHolds(FixtureShapes.Rows, typeof(IFlatSchema), typeof(ITextSerializable),
+        Requirement = "a flat [FlowthruSchema] record")]
+      public sealed class ExcelFixtureAttribute : FixtureAttribute
+      {
+        public ExcelFixtureAttribute(string path, string sourceFilePath = "") : base(path, sourceFilePath) { }
+        public string Sheet { get; set; } = "Sheet1";
+      }
+
+      [FixtureHolds(FixtureShapes.Rows, typeof(IFlatSchema), typeof(IBinarySerializable),
+        Requirement = "a flat [FlowthruSchema] record")]
+      public sealed class ParquetFixtureAttribute : FixtureAttribute
+      {
+        public ParquetFixtureAttribute(string path, string sourceFilePath = "") : base(path, sourceFilePath) { }
+      }
+
+      [FixtureHolds(FixtureShapes.Value, typeof(IStructuredSerializable),
+        Requirement = "a [FlowthruSchema] record")]
+      public sealed class XmlFixtureAttribute : FixtureAttribute
+      {
+        public XmlFixtureAttribute(string path, string sourceFilePath = "") : base(path, sourceFilePath) { }
+      }
     }
 
     namespace Flowthru.Step.Testing
@@ -167,7 +191,8 @@ internal static class ItemTestStubs
     {
       using Flowthru.Data.Schema;
 
-      public sealed class Company : IFlatSchema, ITextSerializable, IStructuredSerializable
+      public sealed class Company
+        : IFlatSchema, ITextSerializable, IStructuredSerializable, IBinarySerializable
       {
         public Company(string id, decimal rating) { Id = id; Rating = rating; }
         public string Id { get; }

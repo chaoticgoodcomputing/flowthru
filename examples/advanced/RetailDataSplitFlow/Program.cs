@@ -1,4 +1,5 @@
 using Flowthru.Cli;
+using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
 using Flowthru.Diagnostics.Mermaid;
@@ -65,8 +66,12 @@ public class Program
 
     // Shard catalogs are constructed once and closure-captured by the
     // flow factories below; no DI registration needed because each shard
-    // is bound to a specific country.
-    var shardCatalogs = countries.Select(c => new CountryShardCatalog(c, dataPath)).ToList();
+    // is bound to a specific country. They bind against the same data root
+    // and configuration overrides the host gives CoreCatalog.
+    var shardContext = new BindingContext(configuration: configuration, dataRoot: dataPath);
+    var shardCatalogs = countries
+      .Select(c => new CountryShardCatalog(c).WithBindingContext(shardContext))
+      .ToList();
 
     services.AddFlowthru(flowthru =>
     {

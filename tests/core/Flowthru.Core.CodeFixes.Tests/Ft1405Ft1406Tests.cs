@@ -111,10 +111,33 @@ public class Ft1405Ft1406Tests
     );
   }
 
+  private static string ConsumerWith(string prefix, string declaration) =>
+    Consumer(declaration).Replace("Prefix = \"Raw:\"", $"Prefix = {prefix}");
+
   [Test]
-  public async Task ALabelBuiltFromConstants_GetsNoFix()
+  public async Task ALabelBuiltFromConstants_RepairsTheConstant()
   {
-    var source = Consumer("""Item.Of<int>({|FT1406:Prefix + "Count"|})""");
-    await VerifyFt1406(source, source);
+    await VerifyFt1406(
+      Consumer("""Item.Of<int>({|FT1406:Prefix + "Count"|})"""),
+      ConsumerWith("\"Raw.\"", """Item.Of<int>(Prefix + "Count")""")
+    );
+  }
+
+  [Test]
+  public async Task AnInterpolatedConstantLabel_RepairsItsText()
+  {
+    await VerifyFt1406(
+      ConsumerWith("\"Raw\"", """Item.Of<int>({|FT1406:$"{Prefix}:Count"|})"""),
+      ConsumerWith("\"Raw\"", """Item.Of<int>($"{Prefix}.Count")""")
+    );
+  }
+
+  [Test]
+  public async Task AConstantLabelWithSurroundingWhitespace_IsInlinedTrimmed()
+  {
+    await VerifyFt1406(
+      ConsumerWith("\" Raw\"", """Item.Of<int>({|FT1406:Prefix + "Count"|})"""),
+      ConsumerWith("\" Raw\"", """Item.Of<int>("RawCount")""")
+    );
   }
 }

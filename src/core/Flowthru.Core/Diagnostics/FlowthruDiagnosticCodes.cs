@@ -64,6 +64,7 @@ public static class FlowthruDiagnosticCodes
   public const string PreFlightCheckFailed = "FT3009";
   public const string PreFlightConstraintUnsatisfied = "FT3010";
   public const string PreFlightBindingFailed = "FT3011";
+  public const string PreFlightUnknownEnvironment = "FT3012";
 
   // ── FT4xxx — runtime failures ───────────────────────────────────────────
 

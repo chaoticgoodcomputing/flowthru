@@ -93,8 +93,8 @@ public static class BenchmarkRunner
     EnsureDirectories(dataPath);
     await FabricateMissingAsync(dataPath, sizes);
 
-    var catalog = new Catalog(dataPath);
-    var staged = await TryLoadMeasurementsAsync(catalog);
+    var catalog = new Catalog().WithBindingContext(new BindingContext(dataRoot: dataPath));
+    var staged = await TryLoadMeasurementsAsync(catalog, dataPath);
     var stagedSizes = staged?.Select(m => m.InputRows).Distinct().OrderBy(s => s).ToArray();
 
     if (stagedSizes is not null && stagedSizes.SequenceEqual(sizes))
@@ -112,13 +112,13 @@ public static class BenchmarkRunner
     EnsureDirectories(dataPath);
     foreach (var size in sizes)
     {
-      if (File.Exists(SizedBenchmarkCatalog.RawReadingsPath(dataPath, size)))
+      if (File.Exists(Path.Combine(dataPath, SizedBenchmarkCatalog.RawReadingsPath(size))))
       {
         continue;
       }
 
       Console.WriteLine($"Fabricating readings_{size}.parquet ({size:N0} rows)...");
-      var catalog = new SizedBenchmarkCatalog(dataPath, size);
+      var catalog = SizedBenchmarkCatalog.Under(dataPath, size);
       await RunIoOrThrow(
         catalog.RawReadings.Save(ReadingsGenerator.Generate(size)),
         $"fabricate readings_{size}.parquet");
@@ -142,7 +142,7 @@ public static class BenchmarkRunner
 
     // Warm up both paths at the smallest size, then discard the outputs so
     // the measured runs start from a clean slate.
-    var warmupCatalog = new SizedBenchmarkCatalog(dataPath, sizes.Min());
+    var warmupCatalog = SizedBenchmarkCatalog.Under(dataPath, sizes.Min());
     Console.WriteLine($"Warming up both transform paths at {warmupCatalog.RowCount:N0} rows...");
     DeleteOutputs(dataPath, warmupCatalog.RowCount);
     await RunFlowOrThrow(EagerOptimizeFlow.Create(warmupCatalog), "warmup eager");
@@ -153,7 +153,7 @@ public static class BenchmarkRunner
 
     foreach (var size in sizes)
     {
-      var catalog = new SizedBenchmarkCatalog(dataPath, size);
+      var catalog = SizedBenchmarkCatalog.Under(dataPath, size);
 
       // Delete both outputs before the pair of measured runs — a measured run
       // must produce its output, not find it (see the class remarks).
@@ -260,8 +260,8 @@ public static class BenchmarkRunner
 
   private static void DeleteOutputs(string dataPath, int size)
   {
-    File.Delete(SizedBenchmarkCatalog.EagerOptimizedPath(dataPath, size));
-    File.Delete(SizedBenchmarkCatalog.EngineOptimizedPath(dataPath, size));
+    File.Delete(Path.Combine(dataPath, SizedBenchmarkCatalog.EagerOptimizedPath(size)));
+    File.Delete(Path.Combine(dataPath, SizedBenchmarkCatalog.EngineOptimizedPath(size)));
   }
 
   private static void EnsureDirectories(string dataPath)
@@ -272,9 +272,10 @@ public static class BenchmarkRunner
     Directory.CreateDirectory(Path.Combine(dataPath, "_04_Reporting", "Datasets"));
   }
 
-  private static async Task<List<BenchmarkMeasurement>?> TryLoadMeasurementsAsync(Catalog catalog)
+  private static async Task<List<BenchmarkMeasurement>?> TryLoadMeasurementsAsync(
+    Catalog catalog, string dataPath)
   {
-    if (!File.Exists($"{catalog.DataPath}/_01_Raw/Datasets/benchmark_measurements.csv"))
+    if (!File.Exists(Path.Combine(dataPath, Catalog.MeasurementsPath)))
     {
       return null;
     }

@@ -83,7 +83,11 @@ public class DeclareTests
   {
     protected override bool RequireExplicitBindings => true;
 
+    // FT1410 reports this at build time; the runtime check stays as the
+    // backstop for anchors the analyzer can't see (built outside Declare).
+#pragma warning disable FT1410
     public IItem<int> Unbound => Declare(Item.Of<int>("Unbound"));
+#pragma warning restore FT1410
   }
 
   // ── Hosting: UseDataRoot and configuration reach the binding ──────────
