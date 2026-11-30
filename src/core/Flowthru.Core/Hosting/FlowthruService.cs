@@ -518,8 +518,12 @@ public sealed class FlowthruService : IFlowthruService
     // Check outcomes are cached per item fingerprint (ADR 0014): pre-flight,
     // the cache plan, and every step's loads and saves read and record
     // through the run's check cache. --no-cache re-runs every check but
-    // still records; invalid marks are honored either way.
-    var manifestItem = _services.GetService<IItem<CacheManifest>>();
+    // still records; invalid marks are honored either way. A dry run below
+    // Shallow needs no live environment and checks no stored data, so it
+    // doesn't read the manifest (cache storage may be remote).
+    var hermeticDryRun =
+      options.DryRun == DryRunOption.On && options.ValidationDepth < ValidationDepth.Shallow;
+    var manifestItem = hermeticDryRun ? null : _services.GetService<IItem<CacheManifest>>();
     var checkCache = manifestItem is null
       ? null
       : new CheckCache(

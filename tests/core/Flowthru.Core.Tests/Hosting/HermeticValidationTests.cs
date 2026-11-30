@@ -291,6 +291,74 @@ public class HermeticValidationTests
     Assert.That(cause.Message, Does.Contain("no-such-category"));
   }
 
+  // ── Hermetic dry run: the cache manifest isn't read ──────────────────
+
+  [TestCase(ValidationDepth.None, 0)]
+  [TestCase(ValidationDepth.Hermetic, 0)]
+  [TestCase(ValidationDepth.Shallow, 1)]
+  public async Task DryRunBelowShallow_DoesNotTouchTheCacheManifest(
+    ValidationDepth depth,
+    int expectedExists
+  )
+  {
+    // Cache storage may be remote; a dry run with no live environment runs
+    // no check against stored data, so it has no use for the manifest.
+    var manifest = new CountingManifestAdapter();
+    var services = BuildHost(b =>
+    {
+      b.RegisterCatalog(_ => new EmptyCatalog());
+      b.RegisterFlow("noop", () => FlowBuilder.CreateFlow("noop", _ => { }));
+      b.UseCacheStorage(_ => new Item<Flowthru.Caching.CacheManifest>("flowthru.cache", manifest));
+    });
+
+    var result = await services
+      .GetRequiredService<IFlowthruService>()
+      .RunAsync(
+        flowLabel: null,
+        new ExecutionOptions { ValidationDepth = depth, DryRun = DryRunOption.On }
+      );
+
+    Assert.That(result.HasFailures, Is.False, result.FirstFailure?.Error.Message);
+    Assert.That(manifest.ExistsCalls, Is.EqualTo(expectedExists));
+    Assert.That(manifest.LoadCalls, Is.Zero, "nothing is stored, so nothing is loaded");
+  }
+
+  private sealed class CountingManifestAdapter
+    : Flowthru.Data.Storage.IStorageAdapter<Flowthru.Caching.CacheManifest>
+  {
+    public int ExistsCalls { get; private set; }
+
+    public int LoadCalls { get; private set; }
+
+    public Flowthru.Data.Storage.StorageTraits Traits => new();
+
+    public FlowIO<Flowthru.Caching.CacheManifest> Load() =>
+      FlowIO.Lift(() =>
+      {
+        LoadCalls++;
+        return Flowthru.Caching.CacheManifest.Empty;
+      });
+
+    public FlowIO<FlowUnit> Save(Flowthru.Caching.CacheManifest data) =>
+      FlowIO.Pure(FlowUnit.Default);
+
+    public FlowIO<bool> Exists() =>
+      FlowIO.Lift(() =>
+      {
+        ExistsCalls++;
+        return false;
+      });
+
+    public FlowIO<Flowthru.Data.Storage.ValidationResult> ProbeSample(int sampleSize) =>
+      FlowIO.Pure(Flowthru.Data.Storage.ValidationResult.Success());
+
+    public FlowIO<Flowthru.Data.Storage.ValidationResult> ProbeAllRows() =>
+      FlowIO.Pure(Flowthru.Data.Storage.ValidationResult.Success());
+
+    public FlowIO<Flowthru.Data.Storage.ValidationResult> ProbeWriteTarget() =>
+      FlowIO.Pure(Flowthru.Data.Storage.ValidationResult.Success());
+  }
+
   // ── Helpers ─────────────────────────────────────────────────────────
 
   private static IServiceProvider BuildHost(Action<IFlowthruBuilder> configure)
