@@ -65,49 +65,12 @@ public sealed class FileStorageMedium
         throw new ArgumentNullException(nameof(stream));
       }
 
-      var directory = Path.GetDirectoryName(_filePath);
-      if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-      {
-        Directory.CreateDirectory(directory);
-      }
-
-      // Write to temp file first, then atomic rename — avoids partial
-      // writes on failure.
-      var tempPath = $"{_filePath}.tmp.{Guid.NewGuid():N}";
-      try
-      {
-        await using (
-          var fileStream = new FileStream(
-            tempPath,
-            FileMode.Create,
-            FileAccess.Write,
-            FileShare.None,
-            bufferSize: 4096,
-            useAsync: true
-          )
-        )
-        {
-          await stream.CopyToAsync(fileStream, ct).ConfigureAwait(false);
-          await fileStream.FlushAsync(ct).ConfigureAwait(false);
-        }
-        File.Move(tempPath, _filePath, overwrite: true);
-        return FlowUnit.Default;
-      }
-      catch
-      {
-        if (File.Exists(tempPath))
-        {
-          try
-          {
-            File.Delete(tempPath);
-          }
-          catch
-          {
-            // Cleanup failure is non-fatal.
-          }
-        }
-        throw;
-      }
+      // Write to a temp file first, then rename — avoids partial writes
+      // on failure.
+      await AtomicFileWrite
+        .WriteAsync(_filePath, (file, token) => stream.CopyToAsync(file, token), ct)
+        .ConfigureAwait(false);
+      return FlowUnit.Default;
     });
 
   /// <inheritdoc/>
