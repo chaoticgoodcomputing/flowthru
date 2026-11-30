@@ -277,12 +277,23 @@ internal interface IMetricFold<in TRow>
 }
 
 /// <summary>
-/// A settled metric: its value, how many rows were seen, and the rows that
-/// counted towards it (in input order), which a failure reports.
+/// A settled metric: its value, how many rows were seen, and the first rows
+/// found to count towards it (at most <see cref="MaxOffenders"/>, in input
+/// order), which a failure reports. The value counts every row.
 /// </summary>
-internal readonly record struct MetricTally(long Value, long Rows, IReadOnlyList<object?> Counted);
+internal readonly record struct MetricTally(long Value, long Rows, IReadOnlyList<object?> Counted)
+{
+  /// <summary>
+  /// How many counted rows a fold keeps, so a tolerant check over a large
+  /// stream doesn't hold every one it counts.
+  /// </summary>
+  public const int MaxOffenders = 100;
+}
 
-/// <summary>Counts the rows a predicate selects, keeping them as offenders.</summary>
+/// <summary>
+/// Counts the rows a predicate selects, keeping the first
+/// <see cref="MetricTally.MaxOffenders"/> as offenders.
+/// </summary>
 internal sealed class CountFold<TRow>(Func<TRow, bool> counts, bool keepCounted = true)
   : IMetricFold<TRow>
 {
@@ -296,7 +307,7 @@ internal sealed class CountFold<TRow>(Func<TRow, bool> counts, bool keepCounted 
     if (!counts(row))
       return;
     _value++;
-    if (keepCounted)
+    if (keepCounted && _counted.Count < MetricTally.MaxOffenders)
       _counted.Add(row);
   }
 
@@ -304,16 +315,21 @@ internal sealed class CountFold<TRow>(Func<TRow, bool> counts, bool keepCounted 
 }
 
 /// <summary>
-/// Counts rows that repeat an earlier row's value. Keeps one entry per
-/// distinct value; every row in a group that repeats is an offender.
+/// Counts rows that repeat an earlier row's value; every row in a group that
+/// repeats is an offender. The count is exact, so one entry per distinct value
+/// is kept, but the first row of each value only until
+/// <see cref="MetricTally.MaxOffenders"/> offenders are found: after that no
+/// row is retained.
 /// </summary>
 internal sealed class DuplicateFold<TRow, TValue>(Func<TRow, TValue> property) : IMetricFold<TRow>
 {
   // Keyed by the boxed value: TValue may be nullable, and nulls never get here.
-  private readonly Dictionary<object, (long Index, TRow Row, bool Counted)> _firsts = new();
+  private readonly Dictionary<object, (long Index, TRow? Row, bool Counted)> _firsts = new();
   private readonly List<(long Index, TRow Row)> _counted = [];
   private long _value;
   private long _rows;
+
+  private bool Full => _counted.Count >= MetricTally.MaxOffenders;
 
   public void Add(TRow row)
   {
@@ -322,16 +338,28 @@ internal sealed class DuplicateFold<TRow, TValue>(Func<TRow, TValue> property) :
       return;
     if (!_firsts.TryGetValue(value, out var first))
     {
-      _firsts[value] = (index, row, false);
+      _firsts[value] = (index, Full ? default : row, false);
       return;
     }
     _value++;
+    if (Full)
+      return;
     if (!first.Counted)
     {
-      _counted.Add((first.Index, first.Row));
-      _firsts[value] = first with { Counted = true };
+      _counted.Add((first.Index, first.Row!));
+      _firsts[value] = first with { Row = default, Counted = true };
     }
-    _counted.Add((index, row));
+    if (!Full)
+      _counted.Add((index, row));
+    if (Full)
+      ForgetFirstRows();
+  }
+
+  // Once the offenders are full, no first row can become one.
+  private void ForgetFirstRows()
+  {
+    foreach (var key in _firsts.Keys.ToArray())
+      _firsts[key] = _firsts[key] with { Row = default };
   }
 
   public MetricTally Settle() =>
