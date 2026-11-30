@@ -56,8 +56,8 @@ internal static class ItemEvaluation
   private static string[] ReadSide(IItem item) =>
     BuiltinCheckRuns
       .DeclaredBy(item)
+      .Where(b => b.Kind.ReadsStoredData)
       .Select(b => b.Label)
-      .Where(label => label != BuiltinChecks.WriteTargetShouldBeReachable)
       .ToArray();
 
   /// <summary>

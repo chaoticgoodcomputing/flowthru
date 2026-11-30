@@ -38,14 +38,12 @@ public sealed class ItemChecks<T> : IReadOnlyList<ItemCheck<T>>
   {
     ArgumentNullException.ThrowIfNull(check);
     if (
-      BuiltinChecks.All.FirstOrDefault(b =>
-        b == check.Label || CheckIds.FromLabel(b) == check.Id
-      ) is
+      BuiltinCheckKind.All.FirstOrDefault(b => b.Label == check.Label || b.Id == check.Id) is
       { } builtin
     )
     {
       throw new ArgumentException(
-        $"Check \"{check.Label}\" (id '{check.Id}') reuses the built-in check \"{builtin}\", "
+        $"Check \"{check.Label}\" (id '{check.Id}') reuses the built-in check \"{builtin.Label}\", "
           + "which every item already reports. Reword the label, or pin a different id with id:.",
         nameof(check)
       );

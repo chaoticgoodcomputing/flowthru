@@ -19,7 +19,7 @@ namespace Flowthru.Data.Quality;
 /// failed link marks every later check <see cref="CheckOutcome.Skipped"/>.
 /// </para>
 /// <para>
-/// Timings (<see cref="Resolve"/>): built-ins probe the store, so they run
+/// Timings (<see cref="Resolve(BuiltinCheckKind, CheckAt, ItemRole)"/>): built-ins probe the store, so they run
 /// only at pre-flight or on demand. Without <c>at:</c>, exists and conforms run
 /// on the pre-flight sample, deserializes on the full pre-flight tier (a sample
 /// can't show that every row reads), and the write target on the sample tier
@@ -44,18 +44,6 @@ public static class BuiltinChecks
   /// <summary>The timings any built-in can run at: pre-flight and on demand.</summary>
   public const CheckAt Timings = CheckTimings.PreFlight | CheckAt.OnDemand;
 
-  /// <summary>Every built-in check's label, in chain order.</summary>
-  internal static IReadOnlyList<string> All { get; } =
-    [ShouldExist, ShouldConformToSchema, EveryRowShouldDeserialize, WriteTargetShouldBeReachable];
-
-  /// <summary>The built-ins answered by reading the stored data, in chain order.</summary>
-  private static readonly string[] ReadSide =
-  [
-    ShouldExist,
-    ShouldConformToSchema,
-    EveryRowShouldDeserialize,
-  ];
-
   /// <summary>
   /// An item's role for its built-in checks. As <see cref="CheckTimings.RoleOf"/>,
   /// except that a memory-bound item the run doesn't write is
@@ -78,46 +66,56 @@ public static class BuiltinChecks
   /// an item in <paramref name="role"/> (<see cref="RoleOf"/>).
   /// </summary>
   /// <exception cref="ArgumentException"><paramref name="label"/> isn't a built-in check.</exception>
-  public static CheckAt Possible(string label, ItemRole role)
+  public static CheckAt Possible(string label, ItemRole role) =>
+    Possible(BuiltinCheckKind.Parse(label, nameof(label)), role);
+
+  /// <summary>
+  /// Every timing that can happen for the built-in <paramref name="kind"/> on
+  /// an item in <paramref name="role"/> (<see cref="RoleOf"/>).
+  /// </summary>
+  public static CheckAt Possible(BuiltinCheckKind kind, ItemRole role)
   {
+    ArgumentNullException.ThrowIfNull(kind);
     ArgumentNullException.ThrowIfNull(role);
-    var preFlight = label switch
-    {
-      ShouldExist or ShouldConformToSchema or WriteTargetShouldBeReachable =>
-        CheckTimings.PreFlight,
-      // A sample can show a row that doesn't read, never that every row does.
-      EveryRowShouldDeserialize => CheckAt.PreFlightFull,
-      _ => throw new ArgumentException($"\"{label}\" isn't a built-in check.", nameof(label)),
-    };
-    var writeTarget = label == WriteTargetShouldBeReachable;
+    var writeTarget = !kind.ReadsStoredData;
     return role switch
     {
       // What a step writes to memory has no store to probe.
       ItemRole.Memory => CheckAt.Auto,
       // Configuration is never written.
-      ItemRole.Configuration => writeTarget ? CheckAt.Auto : preFlight | CheckAt.OnDemand,
-      ItemRole.Unwritten => preFlight | CheckAt.OnDemand,
+      ItemRole.Configuration => writeTarget ? CheckAt.Auto : kind.PreFlight | CheckAt.OnDemand,
+      ItemRole.Unwritten => kind.PreFlight | CheckAt.OnDemand,
       // Before the run, what a step will write isn't stored yet.
-      ItemRole.Written => writeTarget ? preFlight | CheckAt.OnDemand : CheckAt.OnDemand,
+      ItemRole.Written => writeTarget ? kind.PreFlight | CheckAt.OnDemand : CheckAt.OnDemand,
     };
   }
 
   /// <summary>
   /// The timings the built-in <paramref name="label"/>, declared with
+  /// <paramref name="declared"/>, runs at on an item in <paramref name="role"/>
+  /// (see <see cref="Resolve(BuiltinCheckKind, CheckAt, ItemRole)"/>).
+  /// </summary>
+  /// <exception cref="ArgumentException"><paramref name="label"/> isn't a built-in check.</exception>
+  public static ResolvedTimings Resolve(string label, CheckAt declared, ItemRole role) =>
+    Resolve(BuiltinCheckKind.Parse(label, nameof(label)), declared, role);
+
+  /// <summary>
+  /// The timings the built-in <paramref name="kind"/>, declared with
   /// <paramref name="declared"/>, runs at on an item in <paramref name="role"/>.
-  /// <see cref="CheckAt.Auto"/> picks a pre-flight tier (the sample for exists,
+  /// <see cref="CheckAt.Auto"/> picks the kind's
+  /// <see cref="BuiltinCheckKind.AutoPreFlight"/> tier (the sample for exists,
   /// conforms and the write target; the full tier for deserializes), or on
   /// demand where pre-flight can't happen. An explicit set is narrowed to
-  /// <see cref="Possible"/>, and the rest is reported unhonored.
+  /// <see cref="Possible(BuiltinCheckKind, ItemRole)"/>, and the rest is
+  /// reported unhonored.
   /// </summary>
-  public static ResolvedTimings Resolve(string label, CheckAt declared, ItemRole role)
+  public static ResolvedTimings Resolve(BuiltinCheckKind kind, CheckAt declared, ItemRole role)
   {
-    var possible = Possible(label, role);
+    var possible = Possible(kind, role);
     if (declared != CheckAt.Auto)
       return new ResolvedTimings(declared & possible, declared & ~possible);
-    var preferred =
-      label == EveryRowShouldDeserialize ? CheckAt.PreFlightFull : CheckAt.PreFlightSample;
-    var auto = (preferred & possible) != 0 ? preferred : possible & CheckAt.OnDemand;
+    var auto =
+      (kind.AutoPreFlight & possible) != 0 ? kind.AutoPreFlight : possible & CheckAt.OnDemand;
     return new ResolvedTimings(auto, CheckAt.Auto);
   }
 
@@ -127,20 +125,20 @@ public static class BuiltinChecks
   /// <see cref="StructuralChecks{T}"/>, answered by the adapter's probes
   /// (<c>ProbeSample</c>, <c>ProbeAllRows</c>, <c>ProbeWriteTarget</c>).
   /// </summary>
-  internal static string Classify(ValidationErrorType error, BuiltinProbe probe) =>
+  internal static BuiltinCheckKind Classify(ValidationErrorType error, BuiltinProbe probe) =>
     (probe, error) switch
     {
-      (BuiltinProbe.WriteTarget, _) => WriteTargetShouldBeReachable,
-      (_, ValidationErrorType.NotFound) => ShouldExist,
-      (BuiltinProbe.Sample, _) => ShouldConformToSchema,
+      (BuiltinProbe.WriteTarget, _) => BuiltinCheckKind.WriteTargetReachable,
+      (_, ValidationErrorType.NotFound) => BuiltinCheckKind.Exists,
+      (BuiltinProbe.Sample, _) => BuiltinCheckKind.ConformsToSchema,
       (
         _,
         ValidationErrorType.SchemaMismatch
           or ValidationErrorType.TypeMismatch
           or ValidationErrorType.InvalidFormat
           or ValidationErrorType.EmptyDataset
-      ) => ShouldConformToSchema,
-      _ => EveryRowShouldDeserialize,
+      ) => BuiltinCheckKind.ConformsToSchema,
+      _ => BuiltinCheckKind.EveryRowDeserializes,
     };
 
   /// <summary>
@@ -165,10 +163,11 @@ public static class BuiltinChecks
     CheckResult? failed = null;
     IReadOnlyList<ValidationError> failedErrors = [];
 
-    var read = ReadSide.Where(labels.Contains).ToArray();
+    var declared = BuiltinCheckKind.All.Where(k => labels.Contains(k.Label)).ToArray();
+    var read = declared.Where(k => k.ReadsStoredData).ToArray();
     if (read.Length > 0)
     {
-      var probe = read.Contains(EveryRowShouldDeserialize)
+      var probe = read.Any(k => k.Probe == BuiltinProbe.AllRows)
         ? BuiltinProbe.AllRows
         : BuiltinProbe.Sample;
       var run = await BuiltinCheckRuns.Of(item, probe, sampleSize).Run(ct).ConfigureAwait(false);
@@ -176,18 +175,18 @@ public static class BuiltinChecks
         return BuiltinOutcome.ProbeFailed(readFailure.Error.Message);
       var readRun = ((EffResult<BuiltinCheckRun>.Success)run).Value;
       var errors = readRun.Probe.Errors;
-      foreach (var label in read)
-        Settle(label, errors.Where(e => Owner(e, probe, read) == label).ToArray());
+      foreach (var kind in read)
+        Settle(kind, errors.Where(e => Owner(e, probe, read) == kind).ToArray());
       // The binding's read warnings (StructuralChecks.WithReadWarning) report
       // beside the read-side built-ins that ran the probe.
       results.AddRange(readRun.Warnings);
     }
 
-    if (labels.Contains(WriteTargetShouldBeReachable))
+    if (declared.FirstOrDefault(k => !k.ReadsStoredData) is { } writeTarget)
     {
       if (failed is not null)
       {
-        Settle(WriteTargetShouldBeReachable, []);
+        Settle(writeTarget, []);
       }
       else
       {
@@ -198,14 +197,15 @@ public static class BuiltinChecks
         if (run is EffResult<BuiltinCheckRun>.Failure targetFailure)
           return BuiltinOutcome.ProbeFailed(targetFailure.Error.Message);
         var target = ((EffResult<BuiltinCheckRun>.Success)run).Value;
-        Settle(WriteTargetShouldBeReachable, target.Probe.Errors.ToArray());
+        Settle(writeTarget, target.Probe.Errors.ToArray());
         results.AddRange(target.Warnings);
       }
     }
     return new BuiltinOutcome(results, failed, failedErrors, null);
 
-    void Settle(string label, ValidationError[] errors)
+    void Settle(BuiltinCheckKind kind, ValidationError[] errors)
     {
+      var label = kind.Label;
       if (failed is not null)
       {
         results.Add(Prerequisites.Skip(Result(label, CheckOutcome.Skipped, null), failed));
@@ -231,12 +231,16 @@ public static class BuiltinChecks
   /// error (<see cref="ValidationErrorType.InspectionFailure"/>: the probe
   /// threw) says nothing about which link broke, so the first declared one owns it.
   /// </summary>
-  private static string? Owner(ValidationError error, BuiltinProbe probe, string[] declared)
+  private static BuiltinCheckKind? Owner(
+    ValidationError error,
+    BuiltinProbe probe,
+    BuiltinCheckKind[] declared
+  )
   {
     if (error.ErrorType == ValidationErrorType.InspectionFailure)
       return declared.FirstOrDefault();
-    var position = Array.IndexOf(ReadSide, Classify(error.ErrorType, probe));
-    return declared.FirstOrDefault(label => Array.IndexOf(ReadSide, label) >= position);
+    var position = Classify(error.ErrorType, probe).Order;
+    return declared.FirstOrDefault(kind => kind.Order >= position);
   }
 
   /// <summary>
@@ -304,17 +308,26 @@ internal sealed record BuiltinOutcome(
 /// A built-in check an item declared (ADR 0012; opt-in since 2026-11-30), with
 /// the timings it asked for.
 /// </summary>
-/// <param name="Label">One of the <see cref="BuiltinChecks"/> labels.</param>
+/// <param name="Kind">Which of the four built-ins it is.</param>
 /// <param name="At">
-/// Its <c>at:</c>; <see cref="CheckAt.Auto"/> resolves per <see cref="BuiltinChecks.Resolve"/>.
+/// Its <c>at:</c>; <see cref="CheckAt.Auto"/> resolves per
+/// <see cref="BuiltinChecks.Resolve(BuiltinCheckKind, CheckAt, ItemRole)"/>.
 /// </param>
-public sealed record BuiltinCheck(string Label, CheckAt At)
+public sealed record BuiltinCheck(BuiltinCheckKind Kind, CheckAt At)
 {
+  /// <summary>The built-in labelled <paramref name="label"/>, declared with <paramref name="at"/>.</summary>
+  /// <exception cref="ArgumentException"><paramref name="label"/> isn't a built-in check.</exception>
+  public BuiltinCheck(string label, CheckAt at)
+    : this(BuiltinCheckKind.Parse(label, nameof(label)), at) { }
+
+  /// <summary>One of the <see cref="BuiltinChecks"/> labels.</summary>
+  public string Label => Kind.Label;
+
   /// <summary>The check's id: its kebab-case label.</summary>
   public string Id => CheckIds.FromLabel(Label);
 
   /// <summary>The timings it runs at on an item in <paramref name="role"/>.</summary>
-  public ResolvedTimings Resolve(ItemRole role) => BuiltinChecks.Resolve(Label, At, role);
+  public ResolvedTimings Resolve(ItemRole role) => BuiltinChecks.Resolve(Kind, At, role);
 
   /// <summary>
   /// This check declared inside a <c>CheckGroup(at: …)</c>: its own set
@@ -365,22 +378,17 @@ public sealed class BuiltinCheckSet : IReadOnlyList<BuiltinCheck>
   public BuiltinCheck? Find(string label) => _checks.FirstOrDefault(c => c.Label == label);
 
   /// <summary>This set with <paramref name="check"/> added, kept in chain order.</summary>
-  /// <exception cref="ArgumentException">
-  /// <paramref name="check"/> isn't a built-in, or the item already declares it.
-  /// </exception>
+  /// <exception cref="ArgumentException">The item already declares <paramref name="check"/>'s kind.</exception>
   internal BuiltinCheckSet Add(BuiltinCheck check)
   {
     ArgumentNullException.ThrowIfNull(check);
-    var position = IndexOf(check.Label);
-    if (position < 0)
-      throw new ArgumentException($"\"{check.Label}\" isn't a built-in check.", nameof(check));
     if (Find(check.Label) is not null)
       throw new ArgumentException(
         $"The item already declares the built-in check \"{check.Label}\"; declare it once, "
           + "with every timing it needs in at:.",
         nameof(check)
       );
-    return new([.. _checks.Append(check).OrderBy(c => IndexOf(c.Label))]);
+    return new([.. _checks.Append(check).OrderBy(c => c.Kind.Order)]);
   }
 
   /// <summary>
@@ -389,16 +397,6 @@ public sealed class BuiltinCheckSet : IReadOnlyList<BuiltinCheck>
   /// </summary>
   internal IReadOnlyList<string> At(CheckAt timings, ItemRole role) =>
     _checks.Where(c => (c.Resolve(role).At & timings) != 0).Select(c => c.Label).ToArray();
-
-  private static int IndexOf(string label)
-  {
-    for (var i = 0; i < BuiltinChecks.All.Count; i++)
-    {
-      if (BuiltinChecks.All[i] == label)
-        return i;
-    }
-    return -1;
-  }
 
   /// <inheritdoc/>
   public IEnumerator<BuiltinCheck> GetEnumerator() =>

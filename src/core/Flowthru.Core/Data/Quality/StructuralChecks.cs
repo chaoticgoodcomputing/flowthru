@@ -93,7 +93,7 @@ public sealed class StructuralChecks<T>
   {
     ArgumentException.ThrowIfNullOrWhiteSpace(label);
     ArgumentNullException.ThrowIfNull(matches);
-    if (BuiltinChecks.All.Contains(label, StringComparer.Ordinal))
+    if (BuiltinCheckKind.FromLabel(label) is not null)
     {
       throw new ArgumentException(
         $"\"{label}\" is a built-in check's label; a warning needs its own.",
