@@ -267,6 +267,12 @@ public static class ObservationTimings
       CheckAt.Auto
     );
   }
+
+  /// <summary>
+  /// Every timing that can happen for an observation on an item in
+  /// <paramref name="role"/>: a dataset check's, so never a pre-flight sample.
+  /// </summary>
+  public static CheckAt Possible(ItemRole role) => CheckTimings.Possible(CheckKind.Dataset, role);
 }
 
 /// <summary>
