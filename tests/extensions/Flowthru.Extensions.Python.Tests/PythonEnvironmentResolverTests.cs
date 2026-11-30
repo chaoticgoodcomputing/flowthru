@@ -85,6 +85,22 @@ public class PythonEnvironmentResolverTests
     return exePath;
   }
 
+  /// <summary>
+  /// Scaffolds a venv <c>uv sync</c> finished: a <c>pyvenv.cfg</c> and an
+  /// installed distribution in its site-packages.
+  /// </summary>
+  private static void MakeSyncedVenv(string venvPath)
+  {
+    Directory.CreateDirectory(venvPath);
+    File.WriteAllText(Path.Combine(venvPath, "pyvenv.cfg"), string.Empty);
+    Directory.CreateDirectory(SitePackages(venvPath, "six-1.17.0.dist-info"));
+  }
+
+  private static string SitePackages(string venvPath, string entry) =>
+    OperatingSystem.IsWindows()
+      ? Path.Combine(venvPath, "Lib", "site-packages", entry)
+      : Path.Combine(venvPath, "lib", "python3.12", "site-packages", entry);
+
   // ── ResolvePythonExe: VenvPath branch ─────────────────────────────────
 
   [Test]
@@ -117,8 +133,11 @@ public class PythonEnvironmentResolverTests
     // absolute path that points at a real python exe.
     if (Path.IsPathRooted(result))
     {
-      Assert.That(File.Exists(result), Is.True,
-        "Resolver returned a rooted path; that path should refer to a real exe.");
+      Assert.That(
+        File.Exists(result),
+        Is.True,
+        "Resolver returned a rooted path; that path should refer to a real exe."
+      );
     }
     else
     {
@@ -170,8 +189,11 @@ public class PythonEnvironmentResolverTests
     }
     else
     {
-      Assert.That(Path.IsPathRooted(result), Is.True,
-        "Result should be either the VIRTUAL_ENV exe or a base-dir-resolved real exe.");
+      Assert.That(
+        Path.IsPathRooted(result),
+        Is.True,
+        "Result should be either the VIRTUAL_ENV exe or a base-dir-resolved real exe."
+      );
       Assert.That(File.Exists(result), Is.True);
     }
   }
@@ -210,8 +232,11 @@ public class PythonEnvironmentResolverTests
     // test binaries, accept a rooted real path instead.
     if (Path.IsPathRooted(result))
     {
-      Assert.That(File.Exists(result), Is.True,
-        "If a rooted path is returned, it must point at a real exe.");
+      Assert.That(
+        File.Exists(result),
+        Is.True,
+        "If a rooted path is returned, it must point at a real exe."
+      );
     }
     else
     {
@@ -224,10 +249,7 @@ public class PythonEnvironmentResolverTests
   [Test]
   public void ResolveModuleSearchPaths_NonEmptyOptions_ReturnsThatList()
   {
-    var opts = new PythonRuntimeOptions
-    {
-      ModuleSearchPaths = { "/a", "/b" },
-    };
+    var opts = new PythonRuntimeOptions { ModuleSearchPaths = { "/a", "/b" } };
 
     var result = PythonEnvironmentResolver.ResolveModuleSearchPaths(opts);
 
@@ -251,10 +273,7 @@ public class PythonEnvironmentResolverTests
     // exact list the options bag owns. This is a behavioural pin: if a
     // future refactor introduces a copy, the assertion will catch it
     // and the change can be reviewed deliberately.
-    var opts = new PythonRuntimeOptions
-    {
-      ModuleSearchPaths = { "/only" },
-    };
+    var opts = new PythonRuntimeOptions { ModuleSearchPaths = { "/only" } };
 
     var result = PythonEnvironmentResolver.ResolveModuleSearchPaths(opts);
 
@@ -307,8 +326,7 @@ public class PythonEnvironmentResolverTests
     File.WriteAllText(Path.Combine(dir, "uv.lock"), string.Empty);
 
     var venvPath = Path.Combine(dir, ".venv");
-    Directory.CreateDirectory(venvPath);
-    File.WriteAllText(Path.Combine(venvPath, "pyvenv.cfg"), string.Empty);
+    MakeSyncedVenv(venvPath);
 
     // Sentinel value for uvPath — if the resolver tried to actually spawn
     // it, ProcessStartInfo would attempt to launch this nonexistent binary.
@@ -333,8 +351,7 @@ public class PythonEnvironmentResolverTests
     File.WriteAllText(Path.Combine(projectDir, "uv.lock"), string.Empty);
 
     var venvPath = Path.Combine(projectDir, ".venv");
-    Directory.CreateDirectory(venvPath);
-    File.WriteAllText(Path.Combine(venvPath, "pyvenv.cfg"), string.Empty);
+    MakeSyncedVenv(venvPath);
     var expectedExe = MakeVenvWithPythonExe(venvPath);
 
     var opts = new PythonRuntimeOptions
@@ -345,6 +362,60 @@ public class PythonEnvironmentResolverTests
     var result = PythonEnvironmentResolver.ResolvePythonExe(opts);
 
     Assert.That(result, Is.EqualTo(expectedExe));
+  }
+
+  [Test]
+  public void EnsureVenvViaUv_PyvenvCfgWithNoPackages_IsNotTreatedAsReady()
+  {
+    // uv sync writes pyvenv.cfg before it installs anything; a sync that
+    // was killed leaves a venv with no packages, which must be re-synced.
+    var dir = Path.Combine(_tempRoot, "half-synced");
+    Directory.CreateDirectory(dir);
+    File.WriteAllText(Path.Combine(dir, "pyproject.toml"), string.Empty);
+    File.WriteAllText(Path.Combine(dir, "uv.lock"), string.Empty);
+    var venvPath = Path.Combine(dir, ".venv");
+    Directory.CreateDirectory(venvPath);
+    File.WriteAllText(Path.Combine(venvPath, "pyvenv.cfg"), string.Empty);
+
+    var result = PythonEnvironmentResolver.EnsureVenvViaUv(dir, "/definitely/not/a/real/uv/binary");
+
+    Assert.That(result, Is.Null, "A venv with no packages isn't ready; uv couldn't repair it.");
+  }
+
+  [Test]
+  [Platform(Exclude = "Win")]
+  public void EnsureVenvViaUv_HalfSyncedVenv_IsRepairedInPlace_EvenWhenUvIsChatty()
+  {
+    var dir = Path.Combine(_tempRoot, "repair");
+    Directory.CreateDirectory(dir);
+    File.WriteAllText(Path.Combine(dir, "pyproject.toml"), string.Empty);
+    File.WriteAllText(Path.Combine(dir, "uv.lock"), string.Empty);
+    var venvPath = Path.Combine(dir, ".venv");
+    Directory.CreateDirectory(venvPath);
+    File.WriteAllText(Path.Combine(venvPath, "pyvenv.cfg"), string.Empty);
+    File.WriteAllText(Path.Combine(venvPath, "kept"), string.Empty);
+
+    // A stand-in uv that fills both pipes (well past a pipe buffer) before
+    // it installs a package: the resolver must read them while it waits.
+    var site = SitePackages(venvPath, "six-1.17.0.dist-info");
+    var uv = Path.Combine(_tempRoot, "fake-uv");
+    File.WriteAllText(
+      uv,
+      "#!/bin/sh\n"
+        + "head -c 300000 /dev/zero | tr '\\0' o\n"
+        + "head -c 300000 /dev/zero | tr '\\0' e >&2\n"
+        + $"mkdir -p '{site}'\n"
+    );
+    File.SetUnixFileMode(
+      uv,
+      UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+    );
+
+    var resolving = Task.Run(() => PythonEnvironmentResolver.EnsureVenvViaUv(dir, uv));
+
+    Assert.That(resolving.Wait(TimeSpan.FromSeconds(30)), Is.True, "The resolver deadlocked.");
+    Assert.That(resolving.Result, Is.EqualTo(venvPath));
+    Assert.That(File.Exists(Path.Combine(venvPath, "kept")), Is.True, "Repaired, not recreated.");
   }
 
   // ── EnsureVenvViaUv: actually-shell-out branch ───────────────────────
@@ -359,8 +430,10 @@ public class PythonEnvironmentResolverTests
     // smoke check rather than skipped silently.
     var dir = Path.Combine(_tempRoot, "real-uv-sync");
     Directory.CreateDirectory(dir);
-    File.WriteAllText(Path.Combine(dir, "pyproject.toml"),
-      "[project]\nname = \"flowthru-resolver-test\"\nversion = \"0.0.0\"\nrequires-python = \">=3.10\"\n");
+    File.WriteAllText(
+      Path.Combine(dir, "pyproject.toml"),
+      "[project]\nname = \"flowthru-resolver-test\"\nversion = \"0.0.0\"\nrequires-python = \">=3.10\"\n"
+    );
     File.WriteAllText(Path.Combine(dir, "uv.lock"), string.Empty);
 
     var result = PythonEnvironmentResolver.EnsureVenvViaUv(dir);

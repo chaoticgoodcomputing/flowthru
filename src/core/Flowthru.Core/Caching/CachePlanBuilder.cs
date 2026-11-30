@@ -316,7 +316,12 @@ public static class CachePlanBuilder
   {
     if (checkCache.InvalidMark(output.Label) is not null)
       return false;
-    if (output is not Data.Quality.ICheckedItem { HasChecks: true } checkedItem)
+    // Run for observations too: a reused output reports its (cached)
+    // observed values even when it declares no checks (ADR 0017).
+    if (
+      output is not Data.Quality.ICheckedItem checkedItem
+      || !(checkedItem.HasChecks || checkedItem.HasObservations)
+    )
       return true;
     var proven = await checkedItem
       .RunStoredChecks(Data.Quality.CheckAt.Promise, writtenByRun: true)

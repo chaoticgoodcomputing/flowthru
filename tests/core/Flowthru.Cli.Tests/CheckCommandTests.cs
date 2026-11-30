@@ -336,4 +336,17 @@ public class CheckCommandTests
 
     Assert.That(exit, Is.EqualTo(2));
   }
+
+  [Test]
+  public async Task Check_PrintsALoadFailure_AndExitsNonZero()
+  {
+    Write("orders.json", new Order("O1", 5m));
+    var error = new StringWriter();
+    Console.SetError(error);
+
+    var exit = await Check(new[] { "check" });
+
+    Assert.That(exit, Is.EqualTo(1));
+    Assert.That(error.ToString(), Does.Contain("✗ Copy: couldn't load the stored data"));
+  }
 }

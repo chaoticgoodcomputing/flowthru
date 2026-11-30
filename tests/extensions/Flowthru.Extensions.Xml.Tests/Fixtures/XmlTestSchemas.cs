@@ -32,3 +32,27 @@ public class XmlRequiredItem : IStructuredSerializable
 
   public string? Note { get; set; }
 }
+
+/// <summary>A pet, written as whichever element names its kind.</summary>
+public class XmlPet
+{
+  public string Name { get; set; } = "";
+}
+
+/// <summary>A cat.</summary>
+public class XmlCat : XmlPet;
+
+/// <summary>A dog.</summary>
+public class XmlDog : XmlPet;
+
+/// <summary>
+/// A required member carried as an XML choice: several
+/// <see cref="XmlElementAttribute"/>s, any one of which satisfies it.
+/// </summary>
+[XmlRoot("Owner")]
+public class XmlChoiceItem : IStructuredSerializable
+{
+  [XmlElement("Cat", typeof(XmlCat))]
+  [XmlElement("Dog", typeof(XmlDog))]
+  public required XmlPet Pet { get; set; }
+}

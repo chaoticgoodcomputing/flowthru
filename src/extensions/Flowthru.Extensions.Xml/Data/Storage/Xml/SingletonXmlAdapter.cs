@@ -35,7 +35,7 @@ namespace Flowthru.Data.Storage.Xml;
 /// (see <see cref="XmlDocumentSerializer{T}"/>).
 /// </para>
 /// <para>
-/// <strong>Atomic writes.</strong> Save streams to a temp file
+/// <strong>Atomic writes.</strong> Save writes a hidden staging file
 /// adjacent to the destination, then renames; partial writes never
 /// leak into the target path even on crash.
 /// </para>
@@ -47,7 +47,7 @@ namespace Flowthru.Data.Storage.Xml;
 /// scope.
 /// </para>
 /// </remarks>
-public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>
+public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>, ISupportsStagedLeftoverCleanup
   where T : notnull, IStructuredSerializable
 {
   private readonly string _filePath;
@@ -92,52 +92,27 @@ public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>
     });
 
   /// <inheritdoc/>
+  /// <remarks>
+  /// <see cref="XmlSerializer"/> is sync-only, so the document is serialized
+  /// in memory first; the file medium then writes it to a hidden staging
+  /// sibling and renames it over the target, so a crash leaves a staging
+  /// file pre-flight's staged-leftover sweep recognizes.
+  /// </remarks>
   public FlowIO<FlowUnit> Save(T data) =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      if (data is null)
-        throw new ArgumentNullException(nameof(data));
-      ct.ThrowIfCancellationRequested();
+    FlowIO
+      .Lift<Stream>(() =>
+      {
+        if (data is null)
+          throw new ArgumentNullException(nameof(data));
+        var buffer = new MemoryStream();
+        _serializer.Serialize(buffer, data);
+        buffer.Position = 0;
+        return buffer;
+      })
+      .Bind(_medium.WriteStream);
 
-      var directory = Path.GetDirectoryName(_filePath);
-      if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-      {
-        Directory.CreateDirectory(directory);
-      }
-      var tempPath = $"{_filePath}.tmp.{Guid.NewGuid():N}";
-      try
-      {
-        await using (
-          var fs = new FileStream(
-            tempPath,
-            FileMode.Create,
-            FileAccess.Write,
-            FileShare.None,
-            bufferSize: 4096,
-            useAsync: true
-          )
-        )
-        {
-          _serializer.Serialize(fs, data);
-        }
-        File.Move(tempPath, _filePath, overwrite: true);
-        return FlowUnit.Default;
-      }
-      catch
-      {
-        if (File.Exists(tempPath))
-        {
-          try
-          {
-            File.Delete(tempPath);
-          }
-          catch
-          { /* cleanup best-effort */
-          }
-        }
-        throw;
-      }
-    });
+  /// <inheritdoc/>
+  public FlowIO<FlowUnit> RemoveStagedLeftovers() => _medium.RemoveStagedLeftovers();
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() => _medium.Exists();
@@ -219,10 +194,14 @@ public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>
       var missing = RequiredXmlNames
         .Where(r =>
           r.IsAttribute
-            ? root.Attributes().All(a => a.Name.LocalName != r.Name)
-            : root.Elements().All(e => e.Name.LocalName != r.Name)
+            ? root.Attributes().All(a => !r.Names.Contains(a.Name.LocalName))
+            : root.Elements().All(e => !r.Names.Contains(e.Name.LocalName))
         )
-        .Select(r => r.IsAttribute ? $"attribute '{r.Name}'" : $"element '{r.Name}'")
+        .Select(r =>
+          r.IsAttribute ? $"attribute '{r.Names[0]}'"
+          : r.Names.Count == 1 ? $"element '{r.Names[0]}'"
+          : $"one of the elements {string.Join(", ", r.Names.Select(n => $"'{n}'"))}"
+        )
         .ToList();
       if (missing.Count > 0)
       {
@@ -241,30 +220,44 @@ public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>
   /// The XML name of each C# <c>required</c> member of <typeparamref name="T"/>:
   /// an attribute for <see cref="XmlAttributeAttribute"/>, otherwise a child
   /// element named by <see cref="XmlElementAttribute"/> /
-  /// <see cref="XmlArrayAttribute"/> or the property name. Ignored and
-  /// text-content members aren't checked.
+  /// <see cref="XmlArrayAttribute"/> or the property name. A member with
+  /// several <see cref="XmlElementAttribute"/>s is a choice: any one of its
+  /// element names satisfies it. Ignored and text-content members aren't checked.
   /// </summary>
-  private static readonly IReadOnlyList<(string Name, bool IsAttribute)> RequiredXmlNames =
-    typeof(T)
-      .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-      .Where(p =>
-        p.IsDefined(typeof(RequiredMemberAttribute), inherit: true)
-        && !p.IsDefined(typeof(XmlIgnoreAttribute), inherit: true)
-        && !p.IsDefined(typeof(XmlTextAttribute), inherit: true)
-      )
-      .Select(p =>
-        p.GetCustomAttribute<XmlAttributeAttribute>() is { } attribute
-          ? (NameOr(attribute.AttributeName, p.Name), true)
-          : (
-            NameOr(
-              p.GetCustomAttribute<XmlElementAttribute>()?.ElementName
-                ?? p.GetCustomAttribute<XmlArrayAttribute>()?.ElementName,
-              p.Name
-            ),
-            false
-          )
-      )
+  private static readonly IReadOnlyList<(
+    IReadOnlyList<string> Names,
+    bool IsAttribute
+  )> RequiredXmlNames = typeof(T)
+    .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+    .Where(p =>
+      p.IsDefined(typeof(RequiredMemberAttribute), inherit: true)
+      && !p.IsDefined(typeof(XmlIgnoreAttribute), inherit: true)
+      && !p.IsDefined(typeof(XmlTextAttribute), inherit: true)
+    )
+    .Select(p =>
+      p.GetCustomAttributes<XmlAttributeAttribute>().FirstOrDefault() is { } attribute
+        ? ((IReadOnlyList<string>)[NameOr(attribute.AttributeName, p.Name)], true)
+        : (ElementNames(p), false)
+    )
+    .ToList();
+
+  private static IReadOnlyList<string> ElementNames(PropertyInfo property)
+  {
+    var elements = property
+      .GetCustomAttributes<XmlElementAttribute>()
+      .Select(e => NameOr(e.ElementName, property.Name))
+      .Distinct(StringComparer.Ordinal)
       .ToList();
+    if (elements.Count > 0)
+      return elements;
+    return
+    [
+      NameOr(
+        property.GetCustomAttributes<XmlArrayAttribute>().FirstOrDefault()?.ElementName,
+        property.Name
+      ),
+    ];
+  }
 
   private static string NameOr(string? name, string fallback) =>
     string.IsNullOrEmpty(name) ? fallback : name;

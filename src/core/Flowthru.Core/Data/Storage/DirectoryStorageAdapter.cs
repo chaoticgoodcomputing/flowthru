@@ -152,10 +152,10 @@ public sealed class DirectoryStorageAdapter<T>
 
   /// <summary>
   /// Write every entry under a hidden staging directory inside the bound
-  /// directory, then swap: the old matching files (and any file an entry
-  /// replaces) move aside, the staged files move in, and the old files are
-  /// deleted. A failed entry discards the staging and leaves the directory
-  /// as it was; a failed swap moves the old files back (best effort).
+  /// directory, then swap them in (see <see cref="DirectorySwap"/>). A failed
+  /// entry discards the staging and leaves the directory as it was; a failed
+  /// swap is rolled back, and a crash mid-swap is rolled back by the next
+  /// run's staged-leftover sweep.
   /// </summary>
   private async Task<RuntimeError?> StageAndSwapAsync(
     IReadOnlyList<(string Target, T Payload)> entries,
@@ -165,7 +165,6 @@ public sealed class DirectoryStorageAdapter<T>
     var root = SysIO.Path.GetFullPath(_directoryPath);
     SysIO.Directory.CreateDirectory(root);
     var staging = StagedNames.ForDirectory(root);
-    var replacedDir = staging + StagedNames.ReplacedSuffix;
     try
     {
       var staged = new List<(string Target, string Staged)>(entries.Count);
@@ -178,90 +177,30 @@ public sealed class DirectoryStorageAdapter<T>
           return failed.Error;
         staged.Add((target, stagedPath));
       }
-      Swap(root, staged, replacedDir);
+      DirectorySwap.Swap(root, _filePattern, staging, staged);
       return null;
     }
     finally
     {
-      TryDeleteDirectory(staging);
-      TryDeleteDirectory(replacedDir);
-    }
-  }
-
-  private void Swap(
-    string root,
-    IReadOnlyList<(string Target, string Staged)> staged,
-    string replacedDir
-  )
-  {
-    var replaced = new List<(string Target, string Aside)>();
-    var placed = new List<string>();
-    try
-    {
-      var old = SysIO
-        .Directory.EnumerateFiles(root, _filePattern)
-        .Concat(staged.Select(s => s.Target).Where(SysIO.File.Exists))
-        .Distinct(StringComparer.Ordinal)
-        .ToList();
-      foreach (var file in old)
-      {
-        var aside = SysIO.Path.Combine(replacedDir, SysIO.Path.GetRelativePath(root, file));
-        SysIO.Directory.CreateDirectory(SysIO.Path.GetDirectoryName(aside)!);
-        SysIO.File.Move(file, aside);
-        replaced.Add((file, aside));
-      }
-      foreach (var (target, stagedPath) in staged)
-      {
-        // A per-file adapter that wrote nothing for its entry leaves no file.
-        if (!SysIO.File.Exists(stagedPath))
-          continue;
-        SysIO.Directory.CreateDirectory(SysIO.Path.GetDirectoryName(target)!);
-        SysIO.File.Move(stagedPath, target);
-        placed.Add(target);
-      }
-    }
-    catch
-    {
-      foreach (var target in placed)
-        TryIO(() => SysIO.File.Delete(target));
-      foreach (var (target, aside) in replaced)
-        TryIO(() => SysIO.File.Move(aside, target, overwrite: true));
-      throw;
+      // Deletes the staging; never deletes old files an uncommitted swap set aside.
+      DirectorySwap.TryRecover(root, staging);
     }
   }
 
   /// <summary>
-  /// Delete the hidden staging directories an earlier save left inside the
-  /// bound directory (a crash before the swap finished).
+  /// Clear the hidden staging directories an earlier save left inside the
+  /// bound directory. A save that crashed mid-swap is rolled back first, so
+  /// the old files it had set aside are restored rather than deleted.
   /// </summary>
   public FlowIO<FlowUnit> RemoveStagedLeftovers() =>
     FlowIO.Lift(
       () =>
       {
-        StagedNames.RemoveDirectoryLeftovers(_directoryPath);
+        DirectorySwap.RecoverAll(_directoryPath);
         return FlowUnit.Default;
       },
       source: $"DirectoryStorageAdapter.RemoveStagedLeftovers[{_directoryPath}]"
     );
-
-  private static void TryDeleteDirectory(string path) =>
-    TryIO(() =>
-    {
-      if (SysIO.Directory.Exists(path))
-        SysIO.Directory.Delete(path, recursive: true);
-    });
-
-  private static void TryIO(Action io)
-  {
-    try
-    {
-      io();
-    }
-    catch (Exception ex) when (ex is SysIO.IOException or UnauthorizedAccessException)
-    {
-      // Cleanup is best effort; pre-flight sweeps leftover staging.
-    }
-  }
 
   /// <summary>
   /// The full path an entry key names: a relative key joins the directory,

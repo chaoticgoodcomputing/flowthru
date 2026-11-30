@@ -181,6 +181,52 @@ public class SingletonXmlAdapterTests
     );
   }
 
+  [Test]
+  public async Task Load_ARequiredChoice_IsSatisfiedByAnyOfItsElements()
+  {
+    File.WriteAllText(_filePath, """<Owner><Dog><Name>Rex</Name></Dog></Owner>""");
+
+    var result = await new SingletonXmlAdapter<XmlChoiceItem>(_filePath).Load().Run();
+
+    var loaded = ((EffResult<XmlChoiceItem>.Success)result).Value;
+    Assert.That(loaded.Pet, Is.InstanceOf<XmlDog>());
+  }
+
+  [Test]
+  public async Task Load_ARequiredChoiceWithNoneOfItsElements_Fails()
+  {
+    File.WriteAllText(_filePath, """<Owner />""");
+
+    var result = await new SingletonXmlAdapter<XmlChoiceItem>(_filePath).Load().Run();
+
+    Assert.That(result, Is.InstanceOf<EffResult<XmlChoiceItem>.Failure>());
+    Assert.That(
+      ((EffResult<XmlChoiceItem>.Failure)result).Error.Message,
+      Does.Contain("Cat").And.Contain("Dog")
+    );
+  }
+
+  // ── staged writes ────────────────────────────────────────────────────────
+
+  [Test]
+  public async Task Save_StagesUnderTheSharedHiddenName_ThatPreFlightSweeps()
+  {
+    // A crash mid-save leaves the staging file; it must carry the name the
+    // staged-leftover sweep recognizes, and the adapter must offer the sweep.
+    var leftover = Path.Combine(_tempDir, ".item.xml.flowthru-staged-0123");
+    File.WriteAllText(leftover, "<half");
+    var adapter = new SingletonXmlAdapter<XmlTestItem>(_filePath);
+
+    await adapter.Save(new XmlTestItem { Name = "a", Count = 1 }).Run();
+    Assert.That(adapter, Is.InstanceOf<ISupportsStagedLeftoverCleanup>());
+    await ((ISupportsStagedLeftoverCleanup)adapter).RemoveStagedLeftovers().Run();
+
+    Assert.That(
+      Directory.GetFiles(_tempDir).Select(Path.GetFileName),
+      Is.EqualTo(new[] { "item.xml" })
+    );
+  }
+
   // ── Helpers ───────────────────────────────────────────────────────────────
 
   private void WriteXml(XmlTestItem item)

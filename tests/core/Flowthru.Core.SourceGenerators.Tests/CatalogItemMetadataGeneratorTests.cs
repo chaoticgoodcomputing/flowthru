@@ -156,6 +156,37 @@ public class CatalogItemMetadataGeneratorTests
   }
 
   [Test]
+  public void AMalformedDocComment_ReportsAWarning_InsteadOfDroppingItsMetadataSilently()
+  {
+    var result = AnalyzerTestHarness.RunGenerator(
+      new CatalogPropertyGenerator(),
+      """
+      using System.Collections.Generic;
+      using Flowthru.Data.Catalog;
+      namespace Sample;
+
+      public record Row(int X);
+
+      public class Catalog : CatalogAbstract
+      {
+        /// <summary>Raw company records.</summary>
+        /// <owner>data-platform</ownr>
+        public IItem<IEnumerable<Row>> Companies =>
+          Declare(Item.Of<IEnumerable<Row>>("Companies").Bind(b => b.Memory()));
+      }
+      """,
+      typeof(CatalogAbstract).Assembly
+    );
+
+    var warning = result.Diagnostics.Single(d => d.Id == "FT1410");
+    Assert.That(warning.Severity, Is.EqualTo(DiagnosticSeverity.Warning));
+    Assert.That(warning.GetMessage(), Does.Contain("Companies"));
+    // Reported on the property's name.
+    Assert.That(warning.Location.SourceSpan.Length, Is.EqualTo("Companies".Length));
+    Assert.That(warning.Location.GetLineSpan().StartLinePosition.Line, Is.EqualTo(10));
+  }
+
+  [Test]
   public void GeneratedRegistration_Compiles()
   {
     var result = AnalyzerTestHarness.RunGenerator(

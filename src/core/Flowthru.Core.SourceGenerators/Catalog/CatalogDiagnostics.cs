@@ -190,4 +190,21 @@ public static class CatalogDiagnostics
         + "intermediate written and read within the run. A catalog in strict mode makes every "
         + "binding a deliberate choice, so a missing .Bind is a build error."
     );
+
+  /// <summary>
+  /// FT1410: a catalog item's doc comment isn't well-formed XML, so none of
+  /// its metadata (description, custom properties) can be read (ADR 0016).
+  /// </summary>
+  public static readonly DiagnosticDescriptor MalformedItemDocComment =
+    new(
+      id: "FT1410",
+      title: "Catalog item doc comment is not well-formed XML",
+      messageFormat: "The doc comment on catalog item '{0}' isn't well-formed XML ({1}), so its "
+        + "description and custom properties are not registered",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Warning,
+      isEnabledByDefault: true,
+      description: "ADR 0016: an item's <summary> and custom doc elements (<owner>, …) become "
+        + "its catalog metadata. A typo in a tag drops all of it; fix the XML."
+    );
 }

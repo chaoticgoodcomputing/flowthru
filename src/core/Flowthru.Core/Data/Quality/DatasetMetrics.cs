@@ -68,37 +68,56 @@ public sealed class DatasetMetrics<TRow>
 
   /// <summary>
   /// The number of rows whose <paramref name="property"/> is not one of
-  /// <paramref name="validValues"/> (ODCS <c>invalidValues</c>). <c>null</c> is
-  /// invalid unless listed. A failure lists those rows.
+  /// <paramref name="validValues"/> (ODCS <c>invalidValues</c>). As in ODCS and
+  /// Soda, a <c>null</c> is missing rather than invalid, so it isn't counted
+  /// unless <paramref name="countNulls"/> asks; <see cref="NullValues{TValue}"/>
+  /// counts nulls on their own. A failure lists the counted rows.
   /// </summary>
   /// <param name="property">The column to measure.</param>
   /// <param name="validValues">Every value the column may hold.</param>
+  /// <param name="countNulls">Count a <c>null</c> as invalid too.</param>
   public DatasetMetric<TRow> InvalidValues<TValue>(
     Func<TRow, TValue> property,
-    IReadOnlyList<TValue> validValues
+    IReadOnlyList<TValue> validValues,
+    bool countNulls = false
   )
   {
     ArgumentNullException.ThrowIfNull(property);
     ArgumentNullException.ThrowIfNull(validValues);
     var valid = new HashSet<TValue>(validValues);
-    return new("invalidValues", () => new CountFold<TRow>(row => !valid.Contains(property(row))));
+    return new(
+      "invalidValues",
+      () =>
+        new CountFold<TRow>(row =>
+          property(row) is not { } value ? countNulls : !valid.Contains(value)
+        )
+    );
   }
 
   /// <summary>
   /// The number of rows whose <paramref name="property"/> doesn't match
   /// <paramref name="pattern"/> (ODCS <c>invalidValues</c> with a pattern).
   /// The pattern isn't anchored; write <c>^…$</c> to match the whole value.
-  /// <c>null</c> is invalid. A failure lists those rows.
+  /// A <c>null</c> isn't counted unless <paramref name="countNulls"/> asks.
+  /// A failure lists the counted rows.
   /// </summary>
   /// <param name="property">The column to measure.</param>
   /// <param name="pattern">A .NET regular expression valid values match.</param>
-  public DatasetMetric<TRow> InvalidValues(Func<TRow, string?> property, string pattern)
+  /// <param name="countNulls">Count a <c>null</c> as invalid too.</param>
+  public DatasetMetric<TRow> InvalidValues(
+    Func<TRow, string?> property,
+    string pattern,
+    bool countNulls = false
+  )
   {
     ArgumentNullException.ThrowIfNull(property);
     var regex = new Regex(pattern ?? throw new ArgumentNullException(nameof(pattern)));
     return new(
       "invalidValues",
-      () => new CountFold<TRow>(row => property(row) is not { } value || !regex.IsMatch(value))
+      () =>
+        new CountFold<TRow>(row =>
+          property(row) is not { } value ? countNulls : !regex.IsMatch(value)
+        )
     );
   }
 
@@ -138,13 +157,31 @@ public sealed class DatasetMetric<TRow>
   /// <summary>A fresh fold that measures this metric.</summary>
   internal IMetricFold<TRow> Start() => _start();
 
-  /// <summary>The metric must equal <paramref name="value"/> (ODCS <c>mustBe</c>).</summary>
+  /// <summary>
+  /// The metric must equal <paramref name="value"/> (ODCS <c>mustBe</c>). In
+  /// <see cref="CheckUnit.Percent"/>, equal means within
+  /// <see cref="PercentTolerance"/>: the precision a failure shows, so 1 of 3
+  /// rows (33.333…%) is 33.3333%.
+  /// </summary>
   public DatasetCondition<TRow> MustBe(double value, CheckUnit unit = CheckUnit.Rows) =>
-    new(this, unit, m => m == value, $"must be {Format(value, unit)}");
+    new(this, unit, m => AreEqual(m, value, unit), $"must be {Format(value, unit)}");
 
-  /// <summary>The metric must not equal <paramref name="value"/> (ODCS <c>mustNotBe</c>).</summary>
+  /// <summary>
+  /// The metric must not equal <paramref name="value"/> (ODCS <c>mustNotBe</c>),
+  /// with <see cref="MustBe"/>'s tolerance in <see cref="CheckUnit.Percent"/>.
+  /// </summary>
   public DatasetCondition<TRow> MustNotBe(double value, CheckUnit unit = CheckUnit.Rows) =>
-    new(this, unit, m => m != value, $"must not be {Format(value, unit)}");
+    new(this, unit, m => !AreEqual(m, value, unit), $"must not be {Format(value, unit)}");
+
+  /// <summary>
+  /// How far apart, in percentage points, two percentages can be and still be
+  /// equal: half the last digit <see cref="Format"/> shows. A row count is a
+  /// whole number and compares exactly.
+  /// </summary>
+  public const double PercentTolerance = 0.00005;
+
+  private static bool AreEqual(double measured, double value, CheckUnit unit) =>
+    unit == CheckUnit.Percent ? Math.Abs(measured - value) <= PercentTolerance : measured == value;
 
   /// <summary>The metric must exceed <paramref name="value"/> (ODCS <c>mustBeGreaterThan</c>).</summary>
   public DatasetCondition<TRow> MustBeGreaterThan(double value, CheckUnit unit = CheckUnit.Rows) =>

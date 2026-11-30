@@ -5,7 +5,7 @@ namespace Flowthru.Core.SourceGenerators.Schema.Column;
 /// <summary>
 /// Diagnostic descriptors for the <c>[FlowthruColumn]</c> source generator.
 /// </summary>
-internal static class ColumnGeneratorDiagnostics
+public static class ColumnGeneratorDiagnostics
 {
   private const string Category = "Flowthru.Schema";
 
@@ -34,5 +34,19 @@ internal static class ColumnGeneratorDiagnostics
     category: Category,
     defaultSeverity: DiagnosticSeverity.Error,
     isEnabledByDefault: true
+  );
+
+  /// <summary>
+  /// FT1006: The same NewType is given two different <c>Definition</c>s. A
+  /// NewType carries one authoritative definition (ADR 0016), written once.
+  /// </summary>
+  public static readonly DiagnosticDescriptor ConflictingDefinition = new(
+    id: "FT1006",
+    title: "FlowthruColumn declarations disagree on Definition",
+    messageFormat: "The NewType '{0}' is given conflicting Definitions: {1}. A NewType has one definition; write it on one [FlowthruColumn] and remove it from the others.",
+    category: Category,
+    defaultSeverity: DiagnosticSeverity.Error,
+    isEnabledByDefault: true,
+    customTags: WellKnownDiagnosticTags.CompilationEnd
   );
 }

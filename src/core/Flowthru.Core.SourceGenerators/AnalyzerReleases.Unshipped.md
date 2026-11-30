@@ -11,6 +11,7 @@
 | FT1003  | Flowthru.Schema     | Error    | FlowthruColumn property has invalid backing type                   |
 | FT1004  | Flowthru.Schema     | Error    | FlowthruColumn properties have inconsistent backing types          |
 | FT1005  | Flowthru.Schema     | Error    | Item schema property is mutable                                    |
+| FT1006  | Flowthru.Schema     | Error    | FlowthruColumn declarations give a NewType conflicting Definitions |
 | FT1101  | Flowthru.Step       | Warning  | Step factory class missing [FlowthruStep] attribute                |
 | FT1102  | Flowthru.Step       | Error    | Read-only catalog item used as step output                         |
 | FT1201  | Flowthru.Storage    | Error    | Format declares CanStream but does not stream                      |
@@ -26,6 +27,7 @@
 | FT1408  | Flowthru.Catalog    | Error    | Observation at a timing it can't run at (sample, or write on a read-only item) |
 | FT1409  | Flowthru.Catalog    | Error    | Grouped check whose at: shares no timing with its group's          |
 | FT1410  | Flowthru.Catalog    | Error    | Item declared without .Bind in a strict catalog                    |
+| FT1410  | Flowthru.Catalog    | Warning  | Catalog item doc comment is not well-formed XML                    |
 | FT2001  | Flowthru.Validation | Error    | Single-producer invariant violated                                 |
 | FT2002  | Flowthru.Validation | Error    | Step type alignment violated                                       |
 | FT2010  | Flowthru.Validation | Warning  | Schema property uses a set type that may not round-trip correctly  |

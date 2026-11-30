@@ -1080,6 +1080,7 @@ public sealed class FlowthruService : IFlowthruService
     }
 
     var itemReports = new List<ItemReport>();
+    var loadFailures = new List<ItemLoadFailure>();
     var lifted = new List<string>();
     foreach (var item in selected)
     {
@@ -1138,7 +1139,7 @@ public sealed class FlowthruService : IFlowthruService
       var report = checkedResult switch
       {
         EffResult<ItemReport>.Success ok => ok.Value,
-        EffResult<ItemReport>.Failure f => Unreadable(checkedItem, f.Error),
+        EffResult<ItemReport>.Failure f => Unreadable(checkedItem, f.Error, loadFailures),
         _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
       };
       if (builtins.Count > 0)
@@ -1159,34 +1160,30 @@ public sealed class FlowthruService : IFlowthruService
 
     if (checkCache is not null && manifestItem is not null)
       await checkCache.SaveAsync(manifestItem, cancellationToken).ConfigureAwait(false);
-    return new OnDemandReport(itemReports, resourceReports, []) { LiftedInvalidMarks = lifted };
+    return new OnDemandReport(itemReports, resourceReports, [])
+    {
+      LoadFailures = loadFailures,
+      LiftedInvalidMarks = lifted,
+    };
 
     // The check that set the mark passed on what's stored now, and so did
     // every other Error check judged with it.
     static bool LiftsMark(InvalidItemMark invalid, ItemReport report) =>
       report.Results.Any(r => r.Id == invalid.CheckId && r.Passed) && report.Errors.Count == 0;
 
-    // The stored data couldn't be loaded: its on-demand checks can't run.
-    static ItemReport Unreadable(ICheckedItem item, RuntimeError error)
+    // The stored data couldn't be loaded: its on-demand checks can't run. The
+    // failure is reported as a load failure, not as a built-in check the
+    // item may never have declared.
+    static ItemReport Unreadable(
+      ICheckedItem item,
+      RuntimeError error,
+      List<ItemLoadFailure> loadFailures
+    )
     {
       var skipped = item.SkipChecksAt(CheckAt.OnDemand, "the stored data couldn't be loaded");
-      return skipped.Results.Count == 0
-        ? skipped
-        : new ItemReport(
-          item.Label,
-          [
-            new CheckResult(
-              CheckIds.FromLabel(BuiltinChecks.ShouldExist),
-              BuiltinChecks.ShouldExist,
-              CheckSeverity.Error,
-              CheckOutcome.Failed,
-              error.Message,
-              "",
-              []
-            ),
-            .. skipped.Results,
-          ]
-        );
+      if (skipped.Results.Count > 0)
+        loadFailures.Add(new ItemLoadFailure(item.Label, error.Message));
+      return skipped;
     }
   }
 
@@ -1209,14 +1206,24 @@ public sealed class FlowthruService : IFlowthruService
       // Resolving a flow reads its catalog items, which binds them: an item
       // whose binding can't resolve (a missing service, a malformed
       // override) is a pre-flight error, not an exception out of the run.
-      BuiltFlow perFlow;
+      // Every such item of the flow is reported, not only the first read.
+      BuiltFlow? perFlow;
+      IReadOnlyList<ItemBindingException> unbound;
       try
       {
-        perFlow = registration.Resolver(_services);
+        (perFlow, unbound) = ItemBindingException.Collecting(
+          () => registration.Resolver(_services)
+        );
       }
       catch (ItemBindingException ex)
       {
-        labelErrors.Add(new PreFlightError.BindingFailed(ex.ItemLabel, ex.Message));
+        (perFlow, unbound) = (null, [ex]);
+      }
+      if (unbound.Count > 0 || perFlow is null)
+      {
+        labelErrors.AddRange(
+          unbound.Select(ex => new PreFlightError.BindingFailed(ex.ItemLabel, ex.Message))
+        );
         continue;
       }
       if (!outputsByLabel.TryAdd(registration.Label, Array.Empty<string>()))

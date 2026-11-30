@@ -150,7 +150,8 @@ public static class BuiltinChecks
   /// <paramref name="sampleSize"/> rows), then the write-target probe. A probe
   /// error fails the built-in it belongs to or, when that one isn't among
   /// <paramref name="labels"/>, the next one of the chain that is; errors past
-  /// the last one are dropped. Every check after the first failure is
+  /// the last one are dropped, except a probe that threw, which fails the
+  /// first declared one. Every check after the first failure is
   /// skipped. An item that reports no built-in checks passes them.
   /// </summary>
   internal static async Task<BuiltinOutcome> RunAsync(
@@ -226,10 +227,14 @@ public static class BuiltinChecks
   /// <summary>
   /// The read-side built-in among <paramref name="declared"/> that owns
   /// <paramref name="error"/>: the one it classifies as, or the next one of the
-  /// chain after it; <c>null</c> when it falls past the last.
+  /// chain after it; <c>null</c> when it falls past the last. An unclassified
+  /// error (<see cref="ValidationErrorType.InspectionFailure"/>: the probe
+  /// threw) says nothing about which link broke, so the first declared one owns it.
   /// </summary>
   private static string? Owner(ValidationError error, InspectionLevel level, string[] declared)
   {
+    if (error.ErrorType == ValidationErrorType.InspectionFailure)
+      return declared.FirstOrDefault();
     var position = Array.IndexOf(ReadSide, Classify(error.ErrorType, level));
     return declared.FirstOrDefault(label => Array.IndexOf(ReadSide, label) >= position);
   }

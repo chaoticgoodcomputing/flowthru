@@ -88,4 +88,54 @@ public class Fu200Tests
       )
     );
   }
+
+  [Test]
+  public async Task OnlyLabelArguments_AreUpdated()
+  {
+    await ItemTestFixHarness.VerifyAsync<Fu200UseDeclaredLabelFix>(
+      Catalog(
+        "{|FU201:\"company ids should never repeat\"|}",
+        """
+              [JsonFixture("a.json")]
+              [Fails(label: {|FU200:"ids should be unique"|})]
+              public void DuplicateId() => System.Console.WriteLine("ids should be unique");
+        """
+      ),
+      Catalog(
+        "\"company ids should never repeat\"",
+        """
+              [JsonFixture("a.json")]
+              [Fails(label: "company ids should never repeat")]
+              public void DuplicateId() => System.Console.WriteLine("ids should be unique");
+        """
+      )
+    );
+  }
+
+  [Test]
+  public async Task ALabelHeldInAConstant_IsFixedInTheConstant_NotInlined()
+  {
+    await ItemTestFixHarness.VerifyAsync<Fu200UseDeclaredLabelFix>(
+      Catalog(
+        "{|FU201:\"company ids should never repeat\"|}",
+        """
+              private const string Unique = "ids should be unique";
+
+              [JsonFixture("a.json")]
+              [Fails(label: {|FU200:Unique|})]
+              public void DuplicateId() { }
+        """
+      ),
+      Catalog(
+        "\"company ids should never repeat\"",
+        """
+              private const string Unique = "company ids should never repeat";
+
+              [JsonFixture("a.json")]
+              [Fails(label: Unique)]
+              public void DuplicateId() { }
+        """
+      )
+    );
+  }
 }

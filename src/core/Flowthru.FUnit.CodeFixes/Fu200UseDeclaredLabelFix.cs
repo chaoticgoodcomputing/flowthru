@@ -10,14 +10,16 @@ using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace Flowthru.FUnit.CodeFixes;
 
 /// <summary>
 /// Code fix for FU200: replaces an unknown check label with the declared
 /// label the analyzer suggests, either the closest one (a typo) or the one
-/// check no test names any more (a reworded label). Every argument in the
-/// test class that names the same unknown label is updated with it, so
+/// check no test names any more (a reworded label). Every label argument in
+/// the test class written as the same unknown literal is updated with it, and a
+/// label held in a constant is fixed in the constant, so
 /// rewording a check is one fix.
 /// </summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(Fu200UseDeclaredLabelFix)), Shared]
@@ -74,29 +76,33 @@ public sealed class Fu200UseDeclaredLabelFix : CodeFixProvider
     if (root is null || model is null)
       return document;
 
-    var targets = new List<ExpressionSyntax> { argument };
+    // A label held in a constant declared here is fixed in the constant, so
+    // every use of it follows; otherwise the argument itself is replaced.
+    var targets = new List<ExpressionSyntax>
+    {
+      ConstantInitializer(argument, model, root, ct) ?? argument,
+    };
     if (
       model.GetConstantValue(argument, ct) is { HasValue: true, Value: string unknown }
       && argument.FirstAncestorOrSelf<ClassDeclarationSyntax>() is { } testClass
     )
     {
-      targets = testClass
-        .DescendantNodes()
-        .Select(n =>
-          n switch
-          {
-            ArgumentSyntax a => a.Expression,
-            AttributeArgumentSyntax a => a.Expression,
-            _ => null,
-          }
-        )
-        .Where(e =>
-          e is not null
-          && model.GetConstantValue(e, ct) is { HasValue: true, Value: string value }
-          && value == unknown
-        )
-        .Select(e => e!)
-        .ToList();
+      // Every other label argument in the class written as that literal. A
+      // constant reference elsewhere gets its own FU200 and fix.
+      targets.AddRange(
+        testClass
+          .DescendantNodes()
+          .Select(n =>
+            n switch
+            {
+              ArgumentSyntax a when IsLabel(a, model, ct) => a.Expression,
+              AttributeArgumentSyntax a when IsLabel(a, model, ct) => a.Expression,
+              _ => null,
+            }
+          )
+          .OfType<LiteralExpressionSyntax>()
+          .Where(e => e != argument && e.Token.ValueText == unknown)
+      );
     }
 
     var replacement = SyntaxFactory.LiteralExpression(
@@ -104,7 +110,50 @@ public sealed class Fu200UseDeclaredLabelFix : CodeFixProvider
       SyntaxFactory.Literal(label)
     );
     return document.WithSyntaxRoot(
-      root.ReplaceNodes(targets, (original, _) => replacement.WithTriviaFrom(original))
+      root.ReplaceNodes(targets.Distinct(), (original, _) => replacement.WithTriviaFrom(original))
     );
+  }
+
+  /// <summary>
+  /// The literal initializer of the source constant <paramref name="argument"/>
+  /// names, when it names one declared in this document; otherwise <c>null</c>.
+  /// </summary>
+  private static ExpressionSyntax? ConstantInitializer(
+    ExpressionSyntax argument,
+    SemanticModel model,
+    SyntaxNode root,
+    CancellationToken ct
+  ) =>
+    model.GetSymbolInfo(argument, ct).Symbol is IFieldSymbol { IsConst: true } field
+    && field.DeclaringSyntaxReferences.FirstOrDefault() is { } reference
+    && reference.SyntaxTree == root.SyntaxTree
+    && reference.GetSyntax(ct)
+      is VariableDeclaratorSyntax { Initializer.Value: LiteralExpressionSyntax literal }
+      ? literal
+      : null;
+
+  private static bool IsLabel(ArgumentSyntax argument, SemanticModel model, CancellationToken ct) =>
+    argument.NameColon?.Name.Identifier.ValueText == "label"
+    || model.GetOperation(argument, ct) is IArgumentOperation { Parameter.Name: "label" };
+
+  private static bool IsLabel(
+    AttributeArgumentSyntax argument,
+    SemanticModel model,
+    CancellationToken ct
+  )
+  {
+    if (argument.NameEquals is not null)
+      return false;
+    if (argument.NameColon is { } name)
+      return name.Name.Identifier.ValueText == "label";
+    // Positional: the attribute constructor's parameter at its position.
+    if (
+      argument.Parent is not AttributeArgumentListSyntax { Parent: AttributeSyntax attribute } list
+      || model.GetSymbolInfo(attribute, ct).Symbol is not IMethodSymbol constructor
+    )
+      return false;
+    var position = list.Arguments.IndexOf(argument);
+    return position < constructor.Parameters.Length
+      && constructor.Parameters[position].Name == "label";
   }
 }

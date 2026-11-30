@@ -60,7 +60,7 @@ public class DatasetCheckTests
     var tolerated = anchor.Checks.EvaluateRows("Companies", rows);
     var tooMany = anchor.Checks.EvaluateRows(
       "Companies",
-      rows.Take(500).Append(new Company("X", null))
+      rows.Take(500).Append(new Company("X", "?"))
     );
 
     Assert.That(tolerated.Passed(label: "iata flag should almost always be present"), Is.True);
@@ -87,6 +87,37 @@ public class DatasetCheckTests
     Assert.That(
       report[label: "ids should look like C123"].Offenders.Select(c => c.Id),
       Is.EqualTo(new[] { "X1" })
+    );
+  }
+
+  [Test]
+  public void InvalidValues_LeavesNullsToNullValues_UnlessAskedToCountThem()
+  {
+    // ODCS and Soda count a null as missing, not invalid.
+    var rows = new[] { new Company("C1", null), new Company("C2", "x"), new Company("C3", "t") };
+    ItemReport<Company> Judge(Func<DatasetMetrics<Company>, DatasetCondition<Company>> condition) =>
+      Evaluate(
+        Item.Of<IEnumerable<Company>>("Companies").Check(condition: condition, label: "valid"),
+        rows
+      );
+
+    var listed = Judge(r =>
+      r.InvalidValues(c => c.IataApproved, validValues: ["t", "f"]).MustBe(0)
+    );
+    var pattern = Judge(r => r.InvalidValues(c => c.IataApproved, pattern: "^[tf]$").MustBe(0));
+    var counted = Judge(r =>
+      r.InvalidValues(c => c.IataApproved, validValues: ["t", "f"], countNulls: true).MustBe(0)
+    );
+    var countedPattern = Judge(r =>
+      r.InvalidValues(c => c.IataApproved, pattern: "^[tf]$", countNulls: true).MustBe(0)
+    );
+
+    Assert.That(listed["valid"].Offenders.Select(c => c.Id), Is.EqualTo(new[] { "C2" }));
+    Assert.That(pattern["valid"].Offenders.Select(c => c.Id), Is.EqualTo(new[] { "C2" }));
+    Assert.That(counted["valid"].Offenders.Select(c => c.Id), Is.EqualTo(new[] { "C1", "C2" }));
+    Assert.That(
+      countedPattern["valid"].Offenders.Select(c => c.Id),
+      Is.EqualTo(new[] { "C1", "C2" })
     );
   }
 
@@ -153,8 +184,8 @@ public class DatasetCheckTests
     (
       "invalidValues",
       r => r.InvalidValues(c => c.IataApproved, validValues: ["t", "f"]).MustBe(0),
-      "invalidValues is 3; must be 0",
-      ["C2", "C1", "C3"]
+      "invalidValues is 2; must be 0",
+      ["C1", "C3"]
     ),
     (
       "duplicateValues",
@@ -217,6 +248,26 @@ public class DatasetCheckTests
     (m => m.MustBe(75, unit: CheckUnit.Percent), true),
     (m => m.MustBeLessThan(75, unit: CheckUnit.Percent), false),
   ];
+
+  [Test]
+  public void PercentEquality_HoldsToThePrecisionAFailureShows()
+  {
+    // 1 of 3 rows is 33.333…%, shown as 33.3333%: writing what is shown matches.
+    var rows = new[] { new Company("C1", null), new Company("C2", "t"), new Company("C3", "f") };
+    ItemReport<Company> Judge(Func<DatasetMetric<Company>, DatasetCondition<Company>> op) =>
+      Evaluate(
+        Item.Of<IEnumerable<Company>>("Companies")
+          .Check(condition: r => op(r.NullValues(c => c.IataApproved)), label: "judged"),
+        rows
+      );
+
+    Assert.That(Judge(m => m.MustBe(33.3333, unit: CheckUnit.Percent)).Passed("judged"), Is.True);
+    Assert.That(
+      Judge(m => m.MustNotBe(33.3333, unit: CheckUnit.Percent)).Passed("judged"),
+      Is.False
+    );
+    Assert.That(Judge(m => m.MustBe(33.33, unit: CheckUnit.Percent)).Passed("judged"), Is.False);
+  }
 
   // Three of four rows have no iata flag: the metric is 3 rows, or 75%.
   [TestCaseSource(nameof(Operators))]

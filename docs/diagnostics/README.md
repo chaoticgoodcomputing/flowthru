@@ -101,6 +101,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT1003 | FlowthruColumn property has an invalid backing type | no page yet |
 | FT1004 | FlowthruColumn properties have inconsistent backing types | no page yet |
 | FT1005 | Item schema property is mutable | [FT1005](./FT1005.md) |
+| FT1006 | FlowthruColumn declarations disagree on Definition | [FT1006](./FT1006.md) |
 | FT1101 | Step factory class missing [FlowthruStep] | no page yet |
 | FT1102 | Read-only catalog item used as step output | no page yet |
 | FT1201 | Format declares CanStream but does not stream | no page yet |
@@ -116,6 +117,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT1408 | Observation at a timing it can't run at | [FT1408](./FT1408.md) |
 | FT1409 | Grouped check shares no timing with its group | [FT1409](./FT1409.md) |
 | FT1410 | Item declared without .Bind in a strict catalog | [FT1410](./FT1410.md) |
+| FT1410 | Catalog item doc comment is not well-formed XML | [FT1410](./FT1410.md) |
 | FT2001 | Single-producer invariant violated | no page yet |
 | FT2002 | Step type alignment violated | no page yet |
 | FT2010 | Schema property uses a set type that may not round-trip | no page yet |
@@ -145,7 +147,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FU001 | [FlowthruStep] class has no [FUnitStepTest] coverage | no page yet |
 | FU002 | FUnitContext subclass not guarded by #if FUNIT_ENABLED | no page yet |
 | FU100 | [FUnitStepTest] step has an unregistered service dependency | no page yet |
-| FU200 | Unknown check label | [FU200](./FU200.md) |
+| FU200 | Unknown check or observation label | [FU200](./FU200.md) |
 | FU201 | Check no test fails | [FU201](./FU201.md) |
 | FU202 | Fixture format can't hold the item | [FU202](./FU202.md) |
 | FU203 | Item-test method is not a test | [FU203](./FU203.md) |

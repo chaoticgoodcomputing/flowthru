@@ -257,6 +257,15 @@ public static class FlowthruCli
           .ConfigureAwait(false);
       }
     }
+    foreach (var failure in report.LoadFailures)
+    {
+      any = true;
+      await Console
+        .Error.WriteLineAsync(
+          $"✗ {failure.ItemLabel}: couldn't load the stored data ({failure.Detail})"
+        )
+        .ConfigureAwait(false);
+    }
     foreach (var label in report.LiftedInvalidMarks)
     {
       await Console

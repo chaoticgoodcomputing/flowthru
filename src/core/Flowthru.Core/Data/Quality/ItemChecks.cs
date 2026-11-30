@@ -27,11 +27,11 @@ public sealed class ItemChecks<T> : IReadOnlyList<ItemCheck<T>>
   public ItemCheck<T> this[int index] => _checks[index];
 
   /// <summary>
-  /// This set with <paramref name="check"/> appended. Ids are unique per
-  /// item, since reports and tests address checks by them.
+  /// This set with <paramref name="check"/> appended. Ids and labels are
+  /// unique per item, since reports and tests address checks by both.
   /// </summary>
   /// <exception cref="ArgumentException">
-  /// Another check already has the id, or the check reuses a
+  /// Another check already has the id or the label, or the check reuses a
   /// <see cref="BuiltinChecks"/> label or id, which every item already reports.
   /// </exception>
   internal ItemChecks<T> Add(ItemCheck<T> check)
@@ -40,7 +40,8 @@ public sealed class ItemChecks<T> : IReadOnlyList<ItemCheck<T>>
     if (
       BuiltinChecks.All.FirstOrDefault(b =>
         b == check.Label || CheckIds.FromLabel(b) == check.Id
-      ) is { } builtin
+      ) is
+      { } builtin
     )
     {
       throw new ArgumentException(
@@ -54,6 +55,15 @@ public sealed class ItemChecks<T> : IReadOnlyList<ItemCheck<T>>
       throw new ArgumentException(
         $"Check \"{check.Label}\" has id '{check.Id}', which check \"{clash.Label}\" "
           + "already uses on this item. Reword one label, or pin a different id with id:.",
+        nameof(check)
+      );
+    }
+    if (_checks.FirstOrDefault(c => c.Label == check.Label) is { } sameLabel)
+    {
+      throw new ArgumentException(
+        $"Check \"{check.Label}\" (id '{check.Id}') has the same label as the check with id "
+          + $"'{sameLabel.Id}' on this item; reports and item tests address checks by label "
+          + "too, so the second could never be reached. Reword one label.",
         nameof(check)
       );
     }
@@ -84,7 +94,8 @@ public sealed class ItemChecks<T> : IReadOnlyList<ItemCheck<T>>
   /// returned as <paramref name="evaluated"/> so a caller writes exactly what
   /// was checked. With nothing selected, nothing is enumerated. With
   /// <paramref name="sampleRows"/>, only the first rows are judged (pre-flight's
-  /// sample tier).
+  /// sample tier). A <c>null</c> value is one a single-value check's condition
+  /// judges; to row and dataset checks it has no rows.
   /// </summary>
   internal ItemReport Evaluate(
     string itemLabel,
@@ -94,12 +105,11 @@ public sealed class ItemChecks<T> : IReadOnlyList<ItemCheck<T>>
     int? sampleRows = null
   )
   {
-    ArgumentNullException.ThrowIfNull(value);
     ArgumentNullException.ThrowIfNull(include);
     evaluated = value;
     var selected = _checks.Where(include).ToArray();
     var runs = selected.Select(c => c.BeginRows()).ToArray();
-    if (runs.Any(r => r is not null))
+    if (value is not null && runs.Any(r => r is not null))
     {
       // A sample is judged straight off the value (a lazy load reads only
       // the sampled rows); nothing is written from it, so no snapshot.
@@ -225,12 +235,7 @@ internal sealed class CheckStream
 
   /// <summary>Every selected check's result over the rows added so far.</summary>
   public ItemReport Settle() =>
-    new(
-      _itemLabel,
-      _runs
-        .Select((run, i) => run?.Settle() ?? _skipped[i])
-        .ToArray()
-    );
+    new(_itemLabel, _runs.Select((run, i) => run?.Settle() ?? _skipped[i]).ToArray());
 }
 
 /// <summary>Typed evaluation of an item's checks.</summary>

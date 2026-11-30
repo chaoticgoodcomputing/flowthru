@@ -186,6 +186,33 @@ public class PythonRequirementsValidationHookTests
     Assert.That(result.IsValid, Is.True);
   }
 
+  [Test]
+  public async Task PackageNames_MatchUnderPep503Normalization()
+  {
+    // pip and uv report "typing_extensions" / "Ruamel.Yaml"; requirements say
+    // "typing-extensions" / "ruamel-yaml". PEP 503 makes them the same name.
+    var probe = new RecordingProbe(returnValue: ImmutableDictionary.CreateRange(
+      StringComparer.OrdinalIgnoreCase,
+      new[]
+      {
+        KeyValuePair.Create("typing_extensions", "4.12.0"),
+        KeyValuePair.Create("Ruamel.Yaml", "0.18.0"),
+      }
+    ));
+    var hook = NewHook(
+      probe,
+      capabilities: new[]
+      {
+        new StubCapability(("typing-extensions", ">=4", "base"), ("ruamel-yaml", ">=0.17", "base")),
+      },
+      launcher: new DirectPythonLauncher()
+    );
+
+    var result = await Validate(hook);
+
+    Assert.That(result.IsValid, Is.True);
+  }
+
   // ── Helpers ─────────────────────────────────────────────────────────
 
   private static PythonRequirementsValidationHook NewHook(

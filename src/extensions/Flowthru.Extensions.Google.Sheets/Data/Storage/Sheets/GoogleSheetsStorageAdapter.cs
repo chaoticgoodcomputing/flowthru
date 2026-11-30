@@ -354,7 +354,7 @@ public sealed class GoogleSheetsStorageAdapter<TRow>
     }
 
     // 1) Required-column presence. Extra live columns are tolerated.
-    var missing = plan.RequiredFieldNames
+    var missing = RequiredColumns(plan)
       .Where(name => !liveByName.ContainsKey(name))
       .ToList();
     if (missing.Count > 0)
@@ -437,10 +437,49 @@ public sealed class GoogleSheetsStorageAdapter<TRow>
   // Decode every row by matching the table's columns to TRow properties by name,
   // ordinal-ignore-case. Column order is irrelevant — position never carries
   // identity here, only the column's name does.
+  /// <summary>
+  /// The columns <typeparamref name="TRow"/> can't do without: every
+  /// non-nullable property, and every C# <c>required</c> one even when nullable.
+  /// </summary>
+  private static IEnumerable<string> RequiredColumns(PropertyMappingPlan<TRow> plan) =>
+    plan
+      .Bindings.Where(b =>
+        !b.IsNullable
+        || b.Property.IsDefined(
+          typeof(System.Runtime.CompilerServices.RequiredMemberAttribute),
+          inherit: true
+        )
+      )
+      .Select(b => b.FieldName);
+
   private static List<TRow> DecodeRows(TableData data)
   {
     var plan = PropertyMappingPlanner.Build<TRow>();
     var columns = data.Schema.Columns;
+
+    // The activator bypasses `required`, so enforce it here: a table without
+    // a required column is rows that don't deserialize, not rows of defaults.
+    var present = new HashSet<string>(
+      columns.Select(c => c.Name),
+      StringComparer.OrdinalIgnoreCase
+    );
+    var missingRequired = plan
+      .Bindings.Where(b =>
+        b.Property.IsDefined(
+          typeof(System.Runtime.CompilerServices.RequiredMemberAttribute),
+          inherit: true
+        )
+        && !present.Contains(b.FieldName)
+      )
+      .Select(b => $"'{b.FieldName}'")
+      .ToList();
+    if (missingRequired.Count > 0)
+    {
+      throw new SchemaMismatchException(
+        $"Table is missing required column(s) {string.Join(", ", missingRequired)} "
+          + $"for schema '{typeof(TRow).Name}'."
+      );
+    }
 
     // Precompute, per column position, the binding it feeds (or null to skip an
     // unmapped column). Built once per Load, not per row.

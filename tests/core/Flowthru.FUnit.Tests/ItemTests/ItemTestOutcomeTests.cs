@@ -40,6 +40,12 @@ public partial class ItemTestCatalog
 
     [JsonFixture("Fixtures/companies_typical.json")]
     public void BodyAssertionFails() => Assert.Fail("body ran");
+
+    // Two fixtures naming one file: as JSON it holds typical rows; read as
+    // CSV it doesn't conform. Each must run as itself.
+    [JsonFixture("Fixtures/companies_typical.json")]
+    [CsvFixture("Fixtures/companies_typical.json")]
+    public void OneFileTwoFixtures() { }
   }
 }
 
@@ -53,13 +59,27 @@ public class ItemTestOutcomeTests
 {
   private sealed class Probe : ItemTestCatalog.MisdeclaredCompaniesTests
   {
-    public void Run(string method, string fixture) => RunItemTest(method, fixture);
+    public void Run(string method, string fixture, int index = 0) =>
+      RunItemTest(method, index, fixture);
   }
 
   private static string FailureOf(string method, string fixture)
   {
     using var probe = new Probe();
     return Assert.Throws<ItemTestFailedException>(() => probe.Run(method, fixture))!.Message;
+  }
+
+  [Test]
+  public void StackedFixturesNamingOneFile_EachRunAsThemselves()
+  {
+    using var probe = new Probe();
+
+    Assert.DoesNotThrow(
+      () => probe.Run("OneFileTwoFixtures", "Fixtures/companies_typical.json", 0)
+    );
+    Assert.Throws<ItemTestFailedException>(
+      () => probe.Run("OneFileTwoFixtures", "Fixtures/companies_typical.json", 1)
+    );
   }
 
   [Test]

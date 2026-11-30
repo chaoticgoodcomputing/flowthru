@@ -11,10 +11,16 @@ namespace FUnit.SourceGenerators.Tests;
 [TestFixture]
 public class ItemTestAnalyzerTests
 {
+  // The stubs compile as their own assembly, named as Flowthru's: the analyzer
+  // tells framework code from the user's by assembly.
+  private static readonly Lazy<MetadataReference> FlowthruStubs =
+    new(() => AnalyzerTestHarness.CompileReference("Flowthru.Core", ItemTestStubs.Source));
+
   private static async Task<ImmutableArray<Diagnostic>> Analyze(string consumer) =>
     await AnalyzerTestHarness.RunAnalyzerAsync(
       new ItemTestAnalyzer(),
-      new[] { ItemTestStubs.Source, consumer }
+      new[] { consumer },
+      new[] { FlowthruStubs.Value }
     );
 
   /// <summary>
@@ -131,9 +137,13 @@ public class ItemTestAnalyzerTests
     Assert.That(unknown, Has.Count.EqualTo(2), string.Join("\n", unknown));
     Assert.That(
       unknown[0],
-      Does.Contain("\"mean ratin\"").And.Contain("did you mean \"mean rating\"")
+      Does.Contain("has no observation labelled \"mean ratin\"")
+        .And.Contain("did you mean \"mean rating\"")
     );
-    Assert.That(unknown[1], Does.Contain("\"rating should not be negative\""));
+    Assert.That(
+      unknown[1],
+      Does.Contain("has no observation labelled \"rating should not be negative\"")
+    );
   }
 
   [Test]
@@ -152,7 +162,10 @@ public class ItemTestAnalyzerTests
 
     AssertNoCompilerErrors(diagnostics);
     Assert.That(diagnostics.WithId("FU201"), Is.Empty);
-    Assert.That(diagnostics.WithId("FU200").Single().GetMessage(), Does.Contain("\"mean rating\""));
+    Assert.That(
+      diagnostics.WithId("FU200").Single().GetMessage(),
+      Does.Contain("has no check labelled \"mean rating\"")
+    );
   }
 
   /// <summary>A catalog whose Companies item declares one check and one observation.</summary>
@@ -532,6 +545,55 @@ public class ItemTestAnalyzerTests
             this ItemAnchor<IEnumerable<Company>, TEnv> item) =>
             item.CheckEach(condition: c => c.Id.Length > 0, label: "ids should not be blank");
         }
+
+        public partial class Catalog : CatalogAbstract
+        {
+          public IItem<IEnumerable<Company>> Companies =>
+            Declare(
+              Item.Of<IEnumerable<Company>>("Companies")
+                .CheckEach(condition: c => c.Rating >= 0m, label: "rating should not be negative")
+                .WithIdChecks()
+            );
+
+          [FUnitItemTests(nameof(Companies))]
+          public class CompaniesTests : FUnitCatalogContext
+          {
+            [JsonFixture("a.json")]
+            [Fails(label: "ids should not be blank")]
+            public void BlankId() { }
+          }
+        }
+      }
+      """
+    );
+
+    AssertNoCompilerErrors(diagnostics);
+    Assert.That(diagnostics.Where(d => d.Id.StartsWith("FU2")), Is.Empty);
+  }
+
+  [Test]
+  public async Task AHelperInAFlowthruNamespace_IsStillTheUsersHelper()
+  {
+    // Framework code is Flowthru's assemblies, not the Flowthru.* namespace.
+    var diagnostics = await Analyze(
+      """
+      using System.Collections.Generic;
+      using Flowthru.Data.Catalog;
+      using Flowthru.Step.Testing;
+
+      namespace Flowthru.Shared
+      {
+        public static class SharedChecks
+        {
+          public static ItemAnchor<IEnumerable<Sample.Company>, TEnv> WithIdChecks<TEnv>(
+            this ItemAnchor<IEnumerable<Sample.Company>, TEnv> item) =>
+            item.CheckEach(condition: c => c.Id.Length > 0, label: "ids should not be blank");
+        }
+      }
+
+      namespace Sample
+      {
+        using Flowthru.Shared;
 
         public partial class Catalog : CatalogAbstract
         {
