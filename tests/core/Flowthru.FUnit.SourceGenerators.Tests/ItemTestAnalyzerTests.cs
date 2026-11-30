@@ -310,6 +310,36 @@ public class ItemTestAnalyzerTests
     "[JsonFixture(\"plain.json\")]",
     "JsonFixture can't hold item 'Subject': Plain isn't a [FlowthruSchema] record"
   )]
+  [TestCase(
+    "Company",
+    "[ExcelFixture(\"company.xlsx\")]",
+    "ExcelFixture can't hold item 'Subject': it holds rows, and the item holds a single Company"
+  )]
+  [TestCase(
+    "IEnumerable<Order>",
+    "[ExcelFixture(\"orders.xlsx\", Sheet = \"Orders\")]",
+    "ExcelFixture can't hold item 'Subject': Order isn't a flat [FlowthruSchema] record"
+  )]
+  [TestCase(
+    "Company",
+    "[ParquetFixture(\"company.parquet\")]",
+    "ParquetFixture can't hold item 'Subject': it holds rows, and the item holds a single Company"
+  )]
+  [TestCase(
+    "IEnumerable<Order>",
+    "[ParquetFixture(\"orders.parquet\")]",
+    "ParquetFixture can't hold item 'Subject': Order isn't a flat [FlowthruSchema] record"
+  )]
+  [TestCase(
+    "IEnumerable<Company>",
+    "[XmlFixture(\"companies.xml\")]",
+    "XmlFixture can't hold item 'Subject': it holds a single value, and the item holds rows of Company"
+  )]
+  [TestCase(
+    "Plain",
+    "[XmlFixture(\"plain.xml\")]",
+    "XmlFixture can't hold item 'Subject': Plain isn't a [FlowthruSchema] record"
+  )]
   public async Task AFixtureFormatThatCantHoldTheItem_IsABuildError(
     string itemType,
     string fixture,
@@ -328,6 +358,9 @@ public class ItemTestAnalyzerTests
   [TestCase("IEnumerable<Order>", "[JsonFixture(\"orders.json\")]")]
   [TestCase("Order", "[JsonFixture(\"order.json\")]")]
   [TestCase("IEnumerable<Plain>", "[YamlFixture(\"plain.yaml\")]")]
+  [TestCase("IEnumerable<Company>", "[ExcelFixture(\"companies.xlsx\", Sheet = \"Companies\")]")]
+  [TestCase("IEnumerable<Company>", "[ParquetFixture(\"companies.parquet\")]")]
+  [TestCase("Order", "[XmlFixture(\"order.xml\")]")]
   public async Task AFixtureFormatThatCanHoldTheItem_OrDeclaresNoRule_IsQuiet(
     string itemType,
     string fixture
