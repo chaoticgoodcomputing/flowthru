@@ -28,12 +28,10 @@
     <PackageReference Include="Flowthru" Version="FlowthruVersion" />
 
     <!-- Pull in every example project for coverage collection. New examples anywhere
-         under examples/ are automatically discovered. examples/archived/ is excluded —
-         archived projects aren't run by the harness. Library sub-projects (no
+         under examples/ are automatically discovered. Library sub-projects (no
          OutputType=Exe) are filtered at runtime by ExampleDiscovery via
          Assembly.EntryPoint — only executable assemblies become test cases. -->
-    <ProjectReference Include="$(RepoRoot)examples/**/*.csproj"
-                      Exclude="$(RepoRoot)examples/archived/**/*.csproj" />
+    <ProjectReference Include="$(RepoRoot)examples/**/*.csproj" />
   </ItemGroup>
 
   <!--
