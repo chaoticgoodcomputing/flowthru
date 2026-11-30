@@ -152,4 +152,80 @@ public class ObservationTests
       Is.EqualTo(CheckAt.OnDemand)
     );
   }
+
+  // ── How a value prints in run logs and flowthru check ────────────────────
+
+  private static string Display(Func<IEnumerable<Company>, object?> metric) =>
+    Item.Of<IEnumerable<Company>>("Companies")
+      .Observe(metric: metric, label: "value")
+      .Observations.Evaluate("Companies", Rows)
+      .Observations.Single()
+      .Display;
+
+  [Test]
+  public void KeyValuePairs_PrintAsKeyThenValue_LikeADR0017()
+  {
+    Assert.That(Display(rows => rows.CountBy(c => c.Location)), Is.EqualTo("Mars 2, Moon 1"));
+  }
+
+  [Test]
+  public void ADictionary_PrintsAsKeyThenValue()
+  {
+    Assert.That(
+      Display(rows => rows.GroupBy(c => c.Iata).ToDictionary(g => g.Key, g => g.Count())),
+      Is.EqualTo("False 2, True 1")
+    );
+  }
+
+  [Test]
+  public void TwoFieldRows_PrintAsTheirFieldsInOrder()
+  {
+    Assert.That(
+      Display(rows => rows.GroupBy(c => c.Location).Select(g => new { g.Key, Rows = g.Count() })),
+      Is.EqualTo("Mars 2, Moon 1")
+    );
+  }
+
+  [Test]
+  public void AListOfScalars_PrintsCommaSeparated_StringsWithoutQuotes()
+  {
+    Assert.That(Display(rows => rows.Select(c => c.Location).Distinct()), Is.EqualTo("Mars, Moon"));
+    Assert.That(Display(rows => rows.Select(c => c.Rating)), Is.EqualTo("0.38, 1.0, 0.9"));
+  }
+
+  [Test]
+  public void ScalarsAndStrings_PrintAsIs()
+  {
+    Assert.That(Display(rows => rows.Average(c => c.Rating)), Is.EqualTo("0.76"));
+    Assert.That(Display(rows => rows.First().Location), Is.EqualTo("Mars"));
+  }
+
+  [Test]
+  public void NestedAndEmptyValues_StayCompactJson()
+  {
+    Assert.That(Display(rows => rows.Where(_ => false).Select(c => c.Id)), Is.EqualTo("[]"));
+    Assert.That(
+      Display(rows =>
+        rows.Take(1)
+          .Select(c => new
+          {
+            c.Id,
+            c.Location,
+            c.Iata,
+          })
+      ),
+      Is.EqualTo("""[{"Id":"C1","Location":"Mars","Iata":false}]""")
+    );
+  }
+
+  [Test]
+  public void TheCacheStillHoldsJson()
+  {
+    var result = Item.Of<IEnumerable<Company>>("Companies")
+      .Observe(metric: rows => rows.CountBy(c => c.Location), label: "rows per location")
+      .Observations.Evaluate("Companies", Rows)
+      .Observations.Single();
+
+    Assert.That(result.Json, Is.EqualTo("""[{"Key":"Mars","Value":2},{"Key":"Moon","Value":1}]"""));
+  }
 }
