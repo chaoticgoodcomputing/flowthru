@@ -77,4 +77,26 @@ public class FlowthruEnvironmentTests
   {
     Assert.Throws<ArgumentException>(() => FlowthruEnvironment.Resolve(["--env"], Variables()));
   }
+
+  [Test]
+  public void AParsedArgument_WinsOverTheVariables_AndNoneFallsBackToThem()
+  {
+    var variables = Variables(("DOTNET_ENVIRONMENT", "Production"));
+
+    Assert.Multiple(() =>
+    {
+      Assert.That(
+        FlowthruEnvironment.FromArgumentOrVariables("Staging", variables),
+        Is.EqualTo("Staging")
+      );
+      Assert.That(
+        FlowthruEnvironment.FromArgumentOrVariables(null, variables),
+        Is.EqualTo("Production")
+      );
+      Assert.That(
+        FlowthruEnvironment.FromArgumentOrVariables(null, Variables()),
+        Is.EqualTo("Development")
+      );
+    });
+  }
 }
