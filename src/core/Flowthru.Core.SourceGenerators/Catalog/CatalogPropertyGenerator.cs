@@ -38,7 +38,7 @@ public sealed class CatalogPropertyGenerator : IIncrementalGenerator
 
     context.RegisterSourceOutput(grouped, static (ctx, items) => Emit(ctx, items));
 
-    // Doc-comment metadata (ADR-0016): every documented IItem property on a
+    // Doc-comment metadata ([ADR-0016](/src/core/docs/adr/0016-catalog-metadata.md)): every documented IItem property on a
     // CatalogAbstract subclass, whether or not it carries [JsonItem].
     var documented = context
       .SyntaxProvider.CreateSyntaxProvider(
