@@ -195,6 +195,50 @@ public class CheckTimingFlowTests
     Assert.That(first.Discarded, Is.EqualTo(1));
   }
 
+  /// <summary>
+  /// The outputs one save stages share a <see cref="StagedWriteSession"/>,
+  /// so stagers over one store can share what they hold open (a single-writer
+  /// database's transaction); the session closes, disposing it, when the save ends.
+  /// </summary>
+  [Test]
+  public async Task StagedOutputsOfOneSave_ShareASession_ClosedWhenTheSaveEnds()
+  {
+    var first = new TestStore<IEnumerable<Company>>(ClampNegatives, staged: true, lossy: true);
+    var second = new TestStore<IEnumerable<Company>>(ClampNegatives, staged: true, lossy: true);
+    var input = Declare(
+      Item.Of<IEnumerable<Company>>("Input").Bind(_ => Preloaded<IEnumerable<Company>>(Good))
+    );
+    var check = (Func<Company, bool>)(c => c.Rating != 0m);
+    var a = Declare(
+      Item.Of<IEnumerable<Company>>("A")
+        .CheckEach(condition: check, label: "rating should not be zero")
+        .Bind(_ => first.Binding())
+    );
+    var b = Declare(
+      Item.Of<IEnumerable<Company>>("B")
+        .CheckEach(condition: check, label: "rating should not be zero")
+        .Bind(_ => second.Binding())
+    );
+    var flow = FlowBuilder.CreateFlow(
+      "main",
+      p =>
+        p.AddStep<IEnumerable<Company>, IEnumerable<Company>, IEnumerable<Company>>(
+          "split",
+          rows => (rows, rows),
+          input,
+          (a, b)
+        )
+    );
+
+    var result = await flow.RunAsync();
+
+    Assert.That(result.IsSuccess, Is.True);
+    Assert.That(first.Shared, Is.Not.Null);
+    Assert.That(second.Shared, Is.SameAs(first.Shared));
+    Assert.That(first.Shared!.Disposed, Is.True);
+    Assert.That(StagedWriteSession.Current, Is.Null);
+  }
+
   // ── BeforeRead ──────────────────────────────────────────────────────────
 
   [Test]
@@ -485,6 +529,17 @@ public class CheckTimingFlowTests
   /// An in-process store that can stage writes and apply a lossy round trip,
   /// counting saves, promotions and discards.
   /// </summary>
+  private sealed class SharedProbe : IAsyncDisposable
+  {
+    public bool Disposed { get; private set; }
+
+    public ValueTask DisposeAsync()
+    {
+      Disposed = true;
+      return ValueTask.CompletedTask;
+    }
+  }
+
   private sealed class TestStore<T>(
     Func<T, T>? roundTrip = null,
     bool staged = false,
@@ -524,10 +579,13 @@ public class CheckTimingFlowTests
 
     public bool CanStage => staged;
 
+    public SharedProbe? Shared { get; private set; }
+
     public FlowIO<IStagedWrite<T>> Stage(T data) =>
       FlowIO.Lift<IStagedWrite<T>>(() =>
       {
         Saves++;
+        Shared = StagedWriteSession.Current?.GetOrAdd("test-store", () => new SharedProbe());
         return new Pending(this, _roundTrip(data));
       });
 

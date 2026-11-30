@@ -53,6 +53,23 @@ public static class StepOutputs
     CancellationToken ct
   )
   {
+    // Stagers over one store share what they hold open until promotion.
+    var session = StagedWriteSession.Open();
+    try
+    {
+      return await SaveInSessionAsync(outputs, ct).ConfigureAwait(false);
+    }
+    finally
+    {
+      await session.CloseAsync().ConfigureAwait(false);
+    }
+  }
+
+  private static async Task<RuntimeError?> SaveInSessionAsync(
+    IReadOnlyList<StepOutput> outputs,
+    CancellationToken ct
+  )
+  {
     // BeforeWrite: every output, before any is saved.
     foreach (var output in outputs)
     {
