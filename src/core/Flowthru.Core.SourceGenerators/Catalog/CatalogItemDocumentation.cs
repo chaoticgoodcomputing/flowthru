@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Xml;
 using System.Xml.Linq;
+using Flowthru.Core.SourceGenerators.Schema.Column;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
@@ -86,7 +87,22 @@ internal static class CatalogItemDocumentation
       return null;
     }
 
-    var doc = ParseDocComment(declaration);
+    var (doc, malformed) = ParseDocComment(declaration);
+    if (malformed is not null)
+    {
+      return new CatalogItemDocInfo(
+        CatalogTypeFqn: catalog.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+        CatalogNamespace: "",
+        CatalogMetadataName: "",
+        PropertyName: property.Name,
+        Description: null,
+        CustomProperties: ImmutableArray<KeyValuePair<string, string>>.Empty
+      )
+      {
+        Malformed = malformed,
+        Location = LocationInfo.From(declaration.Identifier.GetLocation()),
+      };
+    }
     if (doc is null)
     {
       return null;
@@ -124,8 +140,22 @@ internal static class CatalogItemDocumentation
       return;
     }
 
+    foreach (var malformed in items.Where(i => i.Malformed is not null))
+    {
+      ctx.ReportDiagnostic(
+        Diagnostic.Create(
+          CatalogDiagnostics.MalformedItemDocComment,
+          malformed.Location?.ToLocation(),
+          malformed.PropertyName,
+          malformed.Malformed
+        )
+      );
+    }
+
     foreach (
-      var group in items.GroupBy(i => (i.CatalogTypeFqn, i.CatalogNamespace, i.CatalogMetadataName))
+      var group in items
+        .Where(i => i.Malformed is null)
+        .GroupBy(i => (i.CatalogTypeFqn, i.CatalogNamespace, i.CatalogMetadataName))
     )
     {
       var (typeFqn, ns, metadataName) = group.Key;
@@ -177,7 +207,13 @@ internal static class CatalogItemDocumentation
     }
   }
 
-  private static XElement? ParseDocComment(PropertyDeclarationSyntax declaration)
+  /// <summary>
+  /// The property's doc comment as XML; or, when it isn't well-formed, why
+  /// not; or neither when it has none.
+  /// </summary>
+  private static (XElement? Doc, string? Malformed) ParseDocComment(
+    PropertyDeclarationSyntax declaration
+  )
   {
     var lines = declaration
       .GetLeadingTrivia()
@@ -189,18 +225,21 @@ internal static class CatalogItemDocumentation
       .ToList();
     if (lines.Count == 0)
     {
-      return null;
+      return (null, null);
     }
     try
     {
-      return XElement.Parse(
-        "<doc>" + string.Join("\n", lines) + "</doc>",
-        LoadOptions.PreserveWhitespace
+      return (
+        XElement.Parse(
+          "<doc>" + string.Join("\n", lines) + "</doc>",
+          LoadOptions.PreserveWhitespace
+        ),
+        null
       );
     }
-    catch (XmlException)
+    catch (XmlException ex)
     {
-      return null;
+      return (null, ex.Message);
     }
   }
 
@@ -304,6 +343,12 @@ internal sealed record CatalogItemDocInfo(
   ImmutableArray<KeyValuePair<string, string>> CustomProperties
 )
 {
+  /// <summary>Why the doc comment isn't well-formed XML; <c>null</c> when it is.</summary>
+  public string? Malformed { get; init; }
+
+  /// <summary>Where to report <see cref="Malformed"/>: the property's name.</summary>
+  public LocationInfo? Location { get; init; }
+
   public bool Equals(CatalogItemDocInfo? other) =>
     other is not null
     && CatalogTypeFqn == other.CatalogTypeFqn
@@ -311,6 +356,8 @@ internal sealed record CatalogItemDocInfo(
     && CatalogMetadataName == other.CatalogMetadataName
     && PropertyName == other.PropertyName
     && Description == other.Description
+    && Malformed == other.Malformed
+    && Location == other.Location
     && CustomProperties.SequenceEqual(other.CustomProperties);
 
   public override int GetHashCode() => (CatalogTypeFqn, PropertyName, Description).GetHashCode();
