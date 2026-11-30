@@ -14,6 +14,13 @@ public sealed record OnDemandReport(
   IReadOnlyList<string> UnknownItems
 )
 {
+  /// <summary>
+  /// The items whose invalid mark (ADR 0013) this check lifted: the check that
+  /// set it, and every other Error check judged with it, passed on what's
+  /// stored now.
+  /// </summary>
+  public IReadOnlyList<string> LiftedInvalidMarks { get; init; } = [];
+
   /// <summary>Nothing checked.</summary>
   public static OnDemandReport Empty { get; } = new([], [], []);
 

@@ -456,7 +456,7 @@ public sealed class Item<T>
   /// </summary>
   /// <returns>
   /// The value the checks judged (<c>default</c> when nothing was loaded) and
-  /// the report, with reused checks reported Passed; or the load's failure.
+  /// the report, with reused checks reported Passed and <see cref="CheckResult.Reused"/>; or the load's failure.
   /// </returns>
   internal async Task<EffResult<(T Value, ItemReport Report)>> LoadCheckedAsync(
     CheckAt timings,
@@ -532,6 +532,9 @@ public sealed class Item<T>
                 c.ConditionSource,
                 []
               )
+              {
+                Reused = true,
+              }
               : ranReport.Results.First(r => r.Id == c.Id)
           )
           .ToArray(),

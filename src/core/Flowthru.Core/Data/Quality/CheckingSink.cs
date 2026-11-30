@@ -37,6 +37,12 @@ internal sealed class CheckingSink<T>(
 {
   public int BatchSize => inner.BatchSize;
 
+  /// <summary>
+  /// Every check's outcome once the stream settled; <c>null</c> until then,
+  /// or when a row already failed an Error check.
+  /// </summary>
+  public ItemReport? Settled { get; private set; }
+
   public ValueTask OpenAsync(CancellationToken cancellationToken) =>
     inner.OpenAsync(cancellationToken);
 
@@ -54,6 +60,7 @@ internal sealed class CheckingSink<T>(
   public ValueTask CompleteAsync(CancellationToken cancellationToken)
   {
     var report = checks.Settle();
+    Settled = report;
     warn(report);
     if (report.Errors.Count > 0)
       throw new CheckFailedException(Failure(report.ItemLabel, report.Errors[0]));
