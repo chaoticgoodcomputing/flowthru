@@ -59,3 +59,16 @@ resolves it once, when it binds the item.
 `UseEFCore()` is the opt-in scheduler gate that serializes concurrent writes to a single-writer
 database (e.g. SQLite) when running at `Parallelism > 1`; reads and pooled-server writes stay
 parallel.
+
+## Collection properties
+
+An item schema's read-only collections (FT1005) map like this:
+
+- `IReadOnlyList<T>` of a primitive is stored as a JSON column and round-trips.
+- `IReadOnlyList<Record>` round-trips when the record is owned: `OwnsMany(e => e.Children, b => b.ToJson())`
+  (or `OwnsMany` to a table). Leave the property without a `= []` initializer (mark it `required`),
+  because EF Core adds loaded rows to the initial collection.
+- A navigation to a related entity (a nested record with its own key) is rejected when the item
+  binds unless the item's query `Include`s it, since the load would otherwise drop it silently.
+- `ImmutableArray<T>` is rejected when the item binds: EF Core can't track or load it. Use
+  `IReadOnlyList<T>`. EF Core itself rejects `IReadOnlyDictionary<TKey, TValue>` when it builds the model.

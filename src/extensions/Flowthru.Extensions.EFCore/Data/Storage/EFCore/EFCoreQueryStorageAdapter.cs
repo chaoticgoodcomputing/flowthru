@@ -86,6 +86,7 @@ public sealed class EFCoreQueryStorageAdapter<T>
     };
     _serviceDependencies = new[] { conflict.Dependency };
     ValidateEntityConfiguration(context);
+    EFCoreCollectionShapeGuard.Validate(context, queryCustomizer);
   }
 
   /// <summary>Adapter with a DbContext factory (adapter creates + disposes per operation).</summary>
@@ -120,6 +121,7 @@ public sealed class EFCoreQueryStorageAdapter<T>
     };
     _serviceDependencies = new[] { conflict.Dependency };
     ValidateEntityConfiguration(ctx);
+    EFCoreCollectionShapeGuard.Validate(ctx, queryCustomizer);
   }
 
   /// <inheritdoc/>

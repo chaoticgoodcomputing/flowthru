@@ -98,6 +98,8 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
     // round-trip as ordinals/member names and the on-disk wire format
     // diverges from every other Flowthru format adapter.
     options.Converters.Add(new SerializedEnumJsonConverterFactory());
+    // A default ImmutableArray<T> is null on disk, as in the Arrow marshaller.
+    options.Converters.Add(new ImmutableArrayJsonConverterFactory());
     return options;
   }
 

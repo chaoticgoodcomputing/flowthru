@@ -55,6 +55,8 @@ public sealed class JsonFormatSerializer<TRow>
     // every row schema, so the declared mapping is the single source of
     // truth for on-disk enum representation (parallel to CSV/Excel/etc.).
     _options.Converters.Add(new SerializedEnumJsonConverterFactory());
+    // A default ImmutableArray<T> is null on disk, as in the Arrow marshaller.
+    _options.Converters.Add(new ImmutableArrayJsonConverterFactory());
   }
 
   /// <summary>The JSON serialization options in use.</summary>
