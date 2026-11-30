@@ -9,19 +9,20 @@ using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Formatting;
 
 namespace Flowthru.Core.CodeFixes;
 
 /// <summary>
 /// Code fix for FT1005 on a mutable collection type: <c>List&lt;T&gt;</c> (and
-/// the other list-shaped collections) becomes <c>IReadOnlyList&lt;T&gt;</c>,
-/// <c>T[]</c> becomes <c>ImmutableArray&lt;T&gt;</c> or
+/// the other list-shaped collections) and <c>T[]</c> become
 /// <c>IReadOnlyList&lt;T&gt;</c>, and a dictionary becomes
 /// <c>IReadOnlyDictionary&lt;TKey, TValue&gt;</c>. A target-typed
 /// <c>new()</c> initializer, which an interface can't satisfy, becomes
 /// <c>[]</c> for a list and an explicit <c>new Dictionary&lt;…&gt;()</c> for a
-/// dictionary. Sets get no fix (see FT2010).
+/// dictionary. Sets get no fix (see FT2010). Arrays aren't offered
+/// <c>ImmutableArray&lt;T&gt;</c>: EF Core can't store it, while
+/// <c>IReadOnlyList&lt;T&gt;</c> holds in every serializer that holds a
+/// collection.
 /// </summary>
 [
   ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(Ft1005UseReadOnlyCollectionFix)),
@@ -29,8 +30,6 @@ namespace Flowthru.Core.CodeFixes;
 ]
 public sealed class Ft1005UseReadOnlyCollectionFix : CodeFixProvider
 {
-  private const string ImmutableNamespace = "System.Collections.Immutable";
-
   /// <inheritdoc/>
   public override ImmutableArray<string> FixableDiagnosticIds =>
     ImmutableArray.Create(SchemaGeneratorDiagnostics.MutableSchema.Id);
@@ -60,7 +59,6 @@ public sealed class Ft1005UseReadOnlyCollectionFix : CodeFixProvider
     switch (kind)
     {
       case MutableSchemaAnalyzer.ReplacementArray when typeSyntax is ArrayTypeSyntax array:
-        Register(context, diagnostic, "ImmutableArray", array, [array.ElementType]);
         Register(context, diagnostic, "IReadOnlyList", array, [array.ElementType]);
         break;
       case MutableSchemaAnalyzer.ReplacementList
@@ -129,9 +127,6 @@ public sealed class Ft1005UseReadOnlyCollectionFix : CodeFixProvider
     }
     newRoot = newRoot.ReplaceNode(newRoot.GetCurrentNode(original)!, replacement);
 
-    if (replacementName == "ImmutableArray")
-      newRoot = AddUsing(newRoot);
-
     return document.WithSyntaxRoot(newRoot);
   }
 
@@ -154,58 +149,6 @@ public sealed class Ft1005UseReadOnlyCollectionFix : CodeFixProvider
       implicitNew.ArgumentList,
       implicitNew.Initializer
     );
-  }
-
-  /// <summary>
-  /// Adds <c>using System.Collections.Immutable;</c> beside the file's other
-  /// usings (in the innermost namespace that has some, else at the top) unless
-  /// one is already in scope there.
-  /// </summary>
-  private static SyntaxNode AddUsing(SyntaxNode root)
-  {
-    if (root is not CompilationUnitSyntax unit)
-      return root;
-
-    var namespaceWithUsings = unit.DescendantNodes()
-      .OfType<BaseNamespaceDeclarationSyntax>()
-      .LastOrDefault(n => n.Usings.Count > 0);
-    var usings = namespaceWithUsings?.Usings ?? unit.Usings;
-
-    if (
-      unit
-        .Usings.Concat(namespaceWithUsings?.Usings ?? default)
-        .Any(u => u.Name?.ToString() == ImmutableNamespace)
-    )
-      return root;
-
-    var directive = SyntaxFactory
-      .UsingDirective(SyntaxFactory.ParseName(ImmutableNamespace))
-      .WithAdditionalAnnotations(Formatter.Annotation);
-    if (usings.Count > 0)
-    {
-      var last = usings.Last();
-      directive = directive
-        .WithLeadingTrivia(last.GetLeadingTrivia())
-        .WithTrailingTrivia(last.GetTrailingTrivia());
-    }
-    else
-    {
-      directive = directive.WithTrailingTrivia(SyntaxFactory.ElasticCarriageReturnLineFeed);
-    }
-
-    // System usings first, each group in ordinal order.
-    var index = usings
-      .TakeWhile(u =>
-        u.Name?.ToString() is { } name
-        && (name == "System" || name.StartsWith("System.", System.StringComparison.Ordinal))
-        && string.CompareOrdinal(name, ImmutableNamespace) < 0
-      )
-      .Count();
-    var updated = usings.Insert(index, directive);
-
-    return namespaceWithUsings is not null
-      ? unit.ReplaceNode(namespaceWithUsings, namespaceWithUsings.WithUsings(updated))
-      : unit.WithUsings(updated);
   }
 
   private static SeparatedSyntaxList<TypeSyntax>? GenericArguments(TypeSyntax syntax) =>

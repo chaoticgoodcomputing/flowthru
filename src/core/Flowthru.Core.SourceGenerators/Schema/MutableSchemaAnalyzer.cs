@@ -47,7 +47,7 @@ public sealed class MutableSchemaAnalyzer : DiagnosticAnalyzer
   /// <summary>List-shaped: becomes <c>IReadOnlyList&lt;T&gt;</c>.</summary>
   public const string ReplacementList = "List";
 
-  /// <summary>Single-rank array: becomes <c>ImmutableArray&lt;T&gt;</c> or <c>IReadOnlyList&lt;T&gt;</c>.</summary>
+  /// <summary>Single-rank array: becomes <c>IReadOnlyList&lt;T&gt;</c>.</summary>
   public const string ReplacementArray = "Array";
 
   /// <summary>Dictionary-shaped: becomes <c>IReadOnlyDictionary&lt;K,V&gt;</c>.</summary>
@@ -172,7 +172,7 @@ public sealed class MutableSchemaAnalyzer : DiagnosticAnalyzer
           replacement switch
           {
             ReplacementList => "Use IReadOnlyList<T>",
-            ReplacementArray => "Use ImmutableArray<T> or IReadOnlyList<T>",
+            ReplacementArray => "Use IReadOnlyList<T>",
             ReplacementDictionary => "Use IReadOnlyDictionary<TKey, TValue>",
             _ => "Use a read-only collection such as IReadOnlyList<T>",
           }

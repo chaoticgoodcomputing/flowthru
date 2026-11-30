@@ -113,6 +113,7 @@ public static class SchemaGeneratorDiagnostics
       isEnabledByDefault: true,
       description: "ADR 0012: item schemas must be deeply immutable, so a check or a downstream "
         + "step can't change what the others see. Use init accessors and read-only collection "
-        + "types (IReadOnlyList<T>, ImmutableArray<T>, IReadOnlyDictionary<TKey, TValue>)."
+        + "types (IReadOnlyList<T>, IReadOnlyDictionary<TKey, TValue>; ImmutableArray<T> where EF "
+        + "Core doesn't store the item)."
     );
 }

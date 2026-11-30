@@ -119,16 +119,33 @@ public class Ft1005Tests
   }
 
   [Test]
-  public async Task AnArray_BecomesImmutableArray_AddingTheUsing()
+  public async Task AnArray_WithoutAKey_BecomesIReadOnlyList()
   {
     await VerifyCollection(
       Schema("public {|FT1005:double[]|} Coefficients { get; init; }"),
-      Schema("public ImmutableArray<double> Coefficients { get; init; }")
-        .Replace(
-          "using System.Collections.Generic;\n",
-          "using System.Collections.Generic;\n    using System.Collections.Immutable;\n"
+      Schema("public IReadOnlyList<double> Coefficients { get; init; }")
+    );
+  }
+
+  /// <summary>
+  /// EF Core can't store an ImmutableArray, so the fix doesn't steer to it;
+  /// IReadOnlyList holds in every serializer that holds a collection.
+  /// </summary>
+  [Test]
+  public void AnArray_IsNotOfferedImmutableArray()
+  {
+    Assert.That(
+      async () =>
+        await VerifyCollection(
+          Schema("public {|FT1005:double[]|} Coefficients { get; init; }"),
+          Schema("public ImmutableArray<double> Coefficients { get; init; }")
+            .Replace(
+              "using System.Collections.Generic;\n",
+              "using System.Collections.Generic;\n    using System.Collections.Immutable;\n"
+            ),
+          "Ft1005UseReadOnlyCollectionFix:ImmutableArray"
         ),
-      "Ft1005UseReadOnlyCollectionFix:ImmutableArray"
+      Throws.Exception
     );
   }
 
