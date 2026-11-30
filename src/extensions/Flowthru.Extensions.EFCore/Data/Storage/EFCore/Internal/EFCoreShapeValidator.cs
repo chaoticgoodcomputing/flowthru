@@ -38,6 +38,14 @@ namespace Flowthru.Data.Storage.EFCore.Internal;
 /// <c>varchar</c>) to the provider, so we don't maintain a per-provider
 /// alias table.
 /// </para>
+/// <para>
+/// Facets (size, precision, scale) are compared from the schema table's
+/// <c>ColumnSize</c>, <c>NumericPrecision</c> and <c>NumericScale</c>,
+/// because its <c>DataTypeName</c> drops them (Npgsql reports
+/// <c>varchar(64)</c> as <c>character varying</c>, issue #153). A provider
+/// whose schema table carries none of those columns can't show facet drift,
+/// so none is reported.
+/// </para>
 /// </remarks>
 internal static class EFCoreShapeValidator
 {
@@ -47,23 +55,21 @@ internal static class EFCoreShapeValidator
   /// Returns a successful <see cref="ValidationResult"/> on agreement
   /// or a SchemaMismatch / InspectionFailure on drift.
   /// </summary>
-  /// <param name="typeMismatch">
-  /// The error type a facet-only column-type mismatch (same base type, same
-  /// CLR type, different facets: <c>numeric(18,6)</c> against <c>numeric</c>,
-  /// <c>varchar(20)</c> against <c>varchar</c>) is reported as. Writes still
-  /// succeed against such a column, so write-target probes pass
-  /// <see cref="ValidationErrorType.TypeMismatch"/> and the binding reports
-  /// it as a warning; read probes keep
-  /// <see cref="ValidationErrorType.SchemaMismatch"/>. Every other type
-  /// mismatch (a different base type, which fails at INSERT) is always
-  /// <see cref="ValidationErrorType.SchemaMismatch"/>.
-  /// </param>
+  /// <remarks>
+  /// A facet-only column-type mismatch (same base type, same CLR type,
+  /// different facets: <c>numeric(18,6)</c> against <c>numeric</c>,
+  /// <c>varchar(20)</c> against <c>varchar</c>) is reported as
+  /// <see cref="ValidationErrorType.TypeMismatch"/>: reads and writes still
+  /// succeed against such a column, so the EF Core bindings report it as a
+  /// warning (<see cref="EFCoreChecks.Structural{T}"/>). Every other type
+  /// mismatch (a different base type, which fails at INSERT or when a row is
+  /// materialized) is <see cref="ValidationErrorType.SchemaMismatch"/>.
+  /// </remarks>
   public static async Task<ValidationResult> ValidateAsync(
     DbContext context,
     Type entityClrType,
     string catalogKey,
-    CancellationToken ct,
-    ValidationErrorType typeMismatch = ValidationErrorType.SchemaMismatch
+    CancellationToken ct
   )
   {
     var efEntityType = context.Model.FindEntityType(entityClrType);
@@ -177,15 +183,24 @@ internal static class EFCoreShapeValidator
         ) || expectedMapping.ClrType != actualMapping.ClrType
       )
       {
+        var facetOnly = IsFacetOnly(expectedMapping, actualMapping);
+        // The schema reader's DataTypeName drops facets (Npgsql reports
+        // varchar(64) as "character varying"), so compare the facets it
+        // reports separately (issue #153); a reader that reports none can't
+        // show facet drift.
+        if (facetOnly && (actual.Facets is null || actual.Facets.Matches(expectedMapping)))
+        {
+          continue;
+        }
         typeMismatches.Add(new TypeMismatch(
           ColumnName: expected.Name,
           ExpectedStoreType: expected.StoreType,
           ExpectedCanonical: expectedMapping.StoreType,
           ExpectedClrType: expectedMapping.ClrType,
-          ActualStoreType: actual.DataTypeName,
+          ActualStoreType: actual.Facets?.Describe(actual.DataTypeName) ?? actual.DataTypeName,
           ActualCanonical: actualMapping.StoreType,
           ActualClrType: actualMapping.ClrType,
-          FacetOnly: IsFacetOnly(expectedMapping, actualMapping)
+          FacetOnly: facetOnly
         ));
       }
     }
@@ -197,7 +212,7 @@ internal static class EFCoreShapeValidator
         .OrderBy(g => g.Key) // base-type drift (the blocking error) first
         .Select(g => new ValidationError(
           catalogKey: catalogKey,
-          errorType: g.Key ? typeMismatch : ValidationErrorType.SchemaMismatch,
+          errorType: g.Key ? ValidationErrorType.TypeMismatch : ValidationErrorType.SchemaMismatch,
           message: $"Table '{FormatTableName(schema, tableName)}' column-type mismatch with entity '{entityClrType.Name}': "
             + string.Join("; ", g.Select(Summarize)),
           details: $"Via {context.GetType().Name} on {GetConnectionDescription(context)}. "
@@ -209,6 +224,20 @@ internal static class EFCoreShapeValidator
 
     return ValidationResult.Success();
   }
+
+  /// <summary>
+  /// True when <paramref name="shape"/> holds drift that stops a read probe
+  /// before it reads rows: anything but facet-only column-type drift.
+  /// </summary>
+  public static bool BlocksReads(ValidationResult shape) =>
+    shape.Errors.Any(e => e.ErrorType != ValidationErrorType.TypeMismatch);
+
+  /// <summary>
+  /// <paramref name="rows"/>, the row checks' result, with the facet-only
+  /// drift <paramref name="shape"/> found ahead of them.
+  /// </summary>
+  public static ValidationResult WithFacetDrift(ValidationResult shape, ValidationResult rows) =>
+    shape.IsValid ? rows : new ValidationResult([.. shape.Errors, .. rows.Errors]);
 
   /// <summary>
   /// Read the live column shape for <paramref name="tableName"/> via a
@@ -274,7 +303,7 @@ internal static class EFCoreShapeValidator
         var name = reader.GetName(i);
         if (!string.IsNullOrEmpty(name))
         {
-          dict[name] = new ActualColumn(name, IsNullable: true, DataTypeName: null);
+          dict[name] = new ActualColumn(name, IsNullable: true, DataTypeName: null, Facets: null);
         }
       }
       return dict;
@@ -291,9 +320,40 @@ internal static class EFCoreShapeValidator
       var dataTypeName = schemaTable.Columns.Contains("DataTypeName")
         ? row["DataTypeName"]?.ToString()
         : null;
-      dict[name] = new ActualColumn(name, isNullable, dataTypeName);
+      dict[name] = new ActualColumn(name, isNullable, dataTypeName, ReadFacets(schemaTable, row));
     }
     return dict;
+  }
+
+  /// <summary>
+  /// The column's facets from the schema table's <c>ColumnSize</c>,
+  /// <c>NumericPrecision</c> and <c>NumericScale</c>, or <c>null</c> when
+  /// the provider's schema table carries none of them. A non-positive size
+  /// or precision means the column has no such bound (Npgsql reports an
+  /// unbounded <c>varchar</c> as size -1 and a bare <c>numeric</c> as
+  /// precision 0).
+  /// </summary>
+  private static ColumnFacets? ReadFacets(DataTable schemaTable, DataRow row)
+  {
+    if (
+      !schemaTable.Columns.Contains("ColumnSize")
+      && !schemaTable.Columns.Contains("NumericPrecision")
+    )
+    {
+      return null;
+    }
+    var size = Positive(schemaTable, row, "ColumnSize");
+    var precision = Positive(schemaTable, row, "NumericPrecision");
+    int? scale = precision is null ? null : Read(schemaTable, row, "NumericScale") ?? 0;
+    return new ColumnFacets(size, precision, scale);
+
+    static int? Positive(DataTable table, DataRow row, string column) =>
+      Read(table, row, column) is int value && value > 0 ? value : null;
+
+    static int? Read(DataTable table, DataRow row, string column) =>
+      table.Columns.Contains(column) && row[column] is not DBNull and not null
+        ? Convert.ToInt32(row[column], System.Globalization.CultureInfo.InvariantCulture)
+        : null;
   }
 
   private static bool ParseAllowDbNull(object? value)
@@ -353,7 +413,35 @@ internal static class EFCoreShapeValidator
   }
 
   private record ExpectedColumn(string Name, bool IsNullable, string? StoreType);
-  private record ActualColumn(string Name, bool IsNullable, string? DataTypeName);
+  private record ActualColumn(
+    string Name,
+    bool IsNullable,
+    string? DataTypeName,
+    ColumnFacets? Facets
+  );
+
+  /// <summary>A live column's size, precision and scale; <c>null</c> is unbounded.</summary>
+  private sealed record ColumnFacets(int? Size, int? Precision, int? Scale)
+  {
+    /// <summary>
+    /// True when the model's mapping declares the same bounds. The scale is
+    /// compared only under a precision (a bare <c>numeric</c> has neither).
+    /// </summary>
+    public bool Matches(RelationalTypeMapping expected) =>
+      Size == expected.Size
+      && Precision == expected.Precision
+      && (Precision is null || Scale == (expected.Scale ?? 0));
+
+    /// <summary><paramref name="dataTypeName"/> with these facets, as DDL spells them.</summary>
+    public string Describe(string dataTypeName) =>
+      (Size, Precision) switch
+      {
+        (not null, _) => $"{dataTypeName}({Size})",
+        (null, not null) when Scale is > 0 => $"{dataTypeName}({Precision},{Scale})",
+        (null, not null) => $"{dataTypeName}({Precision})",
+        _ => dataTypeName,
+      };
+  }
   private record TypeMismatch(
     string ColumnName,
     string ExpectedStoreType,
