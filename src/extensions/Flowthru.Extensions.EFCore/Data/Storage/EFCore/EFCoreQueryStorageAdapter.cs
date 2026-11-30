@@ -40,8 +40,16 @@ namespace Flowthru.Data.Storage.EFCore;
 /// <strong>Column order.</strong> The fused INSERT names the
 /// destination's columns and selects the query's values for them in
 /// that same order, so a projection may assign properties in any order.
-/// A projection that leaves a destination property unassigned, or maps
-/// two properties to one source column, takes the materialised path.
+/// A projection that leaves a destination property unassigned, maps
+/// two properties to one source column, or computes a value on the
+/// client (a method EF Core can't translate to SQL) takes the
+/// materialised path.
+/// </para>
+/// <para>
+/// <strong>Transactions.</strong> The fused save runs in its own
+/// transaction, or, when the context already has one open, inside it
+/// (behind a savepoint where the provider supports them), leaving the
+/// commit to the caller.
 /// </para>
 /// </remarks>
 public sealed class EFCoreQueryStorageAdapter<T>
@@ -402,11 +410,17 @@ public sealed class EFCoreQueryStorageAdapter<T>
       try
       {
         var conn = context.Database.GetDbConnection();
+        // A caller's open transaction owns the connection: every command
+        // enlists in it (some providers reject one that doesn't), and the
+        // save nests in it as a savepoint instead of beginning its own.
+        var ambient = context.Database.CurrentTransaction;
 
         // EF Core selects a column once when two values translate to it, which
         // would shift every later value; only an exact column count is safe.
         int selected;
-        using (var probe = CopyCommand(conn, select, select.CommandText, transaction: null))
+        using (
+          var probe = CopyCommand(conn, select, select.CommandText, ambient?.GetDbTransaction())
+        )
         await using (
           var reader = await probe
             .ExecuteReaderAsync(CommandBehavior.SchemaOnly, ct)
@@ -421,15 +435,20 @@ public sealed class EFCoreQueryStorageAdapter<T>
           return;
         }
 
+        if (ambient is not null)
+        {
+          await DeleteAndInsertInAmbientAsync(context, ambient, conn, select, insertSql, ct)
+            .ConfigureAwait(false);
+          return;
+        }
+
         await using var tx = await context
           .Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct)
           .ConfigureAwait(false);
         try
         {
-          await context.Set<T>().ExecuteDeleteAsync(ct).ConfigureAwait(false);
-
-          using var insertCmd = CopyCommand(conn, select, insertSql, tx.GetDbTransaction());
-          await insertCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+          await DeleteAndInsertAsync(context, conn, select, insertSql, tx, ct)
+            .ConfigureAwait(false);
           await tx.CommitAsync(ct).ConfigureAwait(false);
         }
         catch
@@ -450,16 +469,66 @@ public sealed class EFCoreQueryStorageAdapter<T>
     }
   }
 
+  private static async Task DeleteAndInsertAsync(
+    DbContext context,
+    DbConnection conn,
+    DbCommand select,
+    string insertSql,
+    IDbContextTransaction tx,
+    CancellationToken ct
+  )
+  {
+    await context.Set<T>().ExecuteDeleteAsync(ct).ConfigureAwait(false);
+    using var insertCmd = CopyCommand(conn, select, insertSql, tx.GetDbTransaction());
+    await insertCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+  }
+
+  /// <summary>
+  /// The DELETE and INSERT inside the caller's transaction, which the caller
+  /// commits. A failure rolls back to a savepoint where the provider has
+  /// them, so the caller's earlier work survives it.
+  /// </summary>
+  private static async Task DeleteAndInsertInAmbientAsync(
+    DbContext context,
+    IDbContextTransaction ambient,
+    DbConnection conn,
+    DbCommand select,
+    string insertSql,
+    CancellationToken ct
+  )
+  {
+    const string savepoint = "flowthru_fused_save";
+    var useSavepoint = ambient.SupportsSavepoints;
+    if (useSavepoint)
+      await ambient.CreateSavepointAsync(savepoint, ct).ConfigureAwait(false);
+    try
+    {
+      await DeleteAndInsertAsync(context, conn, select, insertSql, ambient, ct)
+        .ConfigureAwait(false);
+    }
+    catch
+    {
+      if (useSavepoint)
+        await ambient.RollbackToSavepointAsync(savepoint, ct).ConfigureAwait(false);
+      throw;
+    }
+    if (useSavepoint)
+      await ambient.ReleaseSavepointAsync(savepoint, ct).ConfigureAwait(false);
+  }
+
   private static DbCommand? TrySelectColumns(
     IQueryable<T> query,
     IReadOnlyList<(IProperty Property, string Column)> columns
   )
   {
+    var properties = columns.Select(c => c.Property).ToList();
     try
     {
-      return FusedInsert
-        .SelectColumns(query, columns.Select(c => c.Property).ToList())
-        .CreateDbCommand();
+      // A client-computed value still selects its source columns, so neither
+      // the SELECT nor its column count shows it; ordering by every value
+      // makes EF Core translate each one to SQL or throw.
+      FusedInsert.OrderByEach(query, properties).ToQueryString();
+      return FusedInsert.SelectColumns(query, properties).CreateDbCommand();
     }
     catch (InvalidOperationException)
     {

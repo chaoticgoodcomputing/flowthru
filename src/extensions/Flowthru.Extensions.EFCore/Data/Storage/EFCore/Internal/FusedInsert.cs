@@ -56,6 +56,34 @@ internal static class FusedInsert
   }
 
   /// <summary>
+  /// Order <paramref name="query"/> by each property in turn. EF Core
+  /// evaluates a final projection's untranslatable values on the client but
+  /// must translate an ordering to SQL, so translating this query throws
+  /// <see cref="InvalidOperationException"/> when any property's value is
+  /// client-computed. Only translated, never run.
+  /// </summary>
+  internal static IQueryable<T> OrderByEach<T>(
+    IQueryable<T> query,
+    IReadOnlyList<IProperty> properties
+  )
+  {
+    var row = Expression.Parameter(typeof(T), "row");
+    var ordered = query.Expression;
+    for (var i = 0; i < properties.Count; i++)
+    {
+      var key = ReadProperty(row, properties[i]);
+      ordered = Expression.Call(
+        typeof(Queryable),
+        i == 0 ? nameof(Queryable.OrderBy) : nameof(Queryable.ThenBy),
+        [typeof(T), key.Type],
+        ordered,
+        Expression.Quote(Expression.Lambda(key, row))
+      );
+    }
+    return query.Provider.CreateQuery<T>(ordered);
+  }
+
+  /// <summary>
   /// <c>true</c> when <paramref name="expression"/> may read
   /// <paramref name="table"/>: it names an entity mapped to the table (as a
   /// query root, a <c>Set&lt;T&gt;()</c>/<c>DbSet</c> in a subquery, or a
