@@ -157,8 +157,8 @@ internal static class MermaidDiagramRenderer
 
     var allItemLabels = new HashSet<string>(StringComparer.Ordinal);
     // Label → IItem map so external-item and per-step-output emissions
-    // can consult the concrete item's StorageKind and runtime type
-    // (e.g. ConfigurationItem<_>) to pick a non-default shape. First
+    // can consult the concrete item's StorageKind (e.g. configuration)
+    // to pick a non-default shape. First
     // occurrence wins on label collision — flow merging keys items by
     // label, so collisions should already be resolved upstream.
     var itemByLabel = new Dictionary<string, IItem>(StringComparer.Ordinal);
@@ -815,8 +815,7 @@ internal static class MermaidDiagramRenderer
   /// <see cref="IItem.StorageKind"/>. Decision order:
   /// <list type="bullet">
   ///   <item>
-  ///     A configuration item (storage kind <c>configuration</c>, or a
-  ///     <c>ConfigurationItem&lt;T&gt;</c>) renders as a hexagon — operator-tunable knob, not data.
+  ///     A configuration item (storage kind <c>configuration</c>) renders as a hexagon — operator-tunable knob, not data.
   ///   </item>
   ///   <item>
   ///     Known service-backed <c>StorageKind</c> values (<c>gql</c>,
@@ -945,28 +944,9 @@ internal static class MermaidDiagramRenderer
   /// <summary>
   /// True when <paramref name="item"/> is bound to configuration
   /// (<c>.Bind(b =&gt; b.FromConfiguration()…)</c>, storage kind
-  /// <c>configuration</c>), or its runtime type is an instantiation of
-  /// <see cref="Flowthru.Data.Catalog.Configuration.ConfigurationItem{T}"/>.
-  /// We walk the type chain so a subclass — should one ever exist —
-  /// still matches.
+  /// <c>configuration</c>).
   /// </summary>
-  private static bool IsConfigurationItem(IItem item)
-  {
-    if (item.StorageKind == "configuration")
-    {
-      return true;
-    }
-    for (var t = item.GetType(); t is not null; t = t.BaseType)
-    {
-      if (t.IsGenericType
-          && t.GetGenericTypeDefinition()
-            == typeof(Flowthru.Data.Catalog.Configuration.ConfigurationItem<>))
-      {
-        return true;
-      }
-    }
-    return false;
-  }
+  private static bool IsConfigurationItem(IItem item) => item.StorageKind == "configuration";
 
   /// <summary>
   /// Known service-backed storage kinds — items whose data lives
