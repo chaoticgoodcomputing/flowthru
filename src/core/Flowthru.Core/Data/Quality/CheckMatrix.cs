@@ -4,13 +4,29 @@ using Flowthru.Flow;
 
 namespace Flowthru.Data.Quality;
 
+/// <summary>What a row of the checks × timings matrix is about.</summary>
+public enum CheckMatrixEntry
+{
+  /// <summary>A check declared on an item, built-ins included.</summary>
+  Check = 0,
+
+  /// <summary>An observation declared on an item (ADR 0017): a value, never a gate.</summary>
+  Observation = 1,
+
+  /// <summary>
+  /// A check a binding contributed on a shared resource (ADR 0012), listed
+  /// once per resource and label however many items contribute it.
+  /// </summary>
+  ResourceCheck = 2,
+}
+
 /// <summary>
-/// One row of the checks × timings matrix (ADR 0013): a declared check, its
-/// item's role in the flows, and the timings it resolves to in the selected
-/// environment.
+/// One row of the checks × timings matrix (ADR 0013): a declared check,
+/// observation or resource check, its item's role in the flows, and the
+/// timings it resolves to in the selected environment.
 /// </summary>
-/// <param name="ItemLabel">The item's catalog label.</param>
-/// <param name="CheckLabel">The check's "should" label.</param>
+/// <param name="ItemLabel">The item's catalog label; for a resource check, the resource's name.</param>
+/// <param name="CheckLabel">The check's "should" label, or the observation's label.</param>
 /// <param name="Kind">What the check judges.</param>
 /// <param name="Declared">The check's <c>at:</c>.</param>
 /// <param name="Role">The item's role in the flows.</param>
@@ -24,7 +40,17 @@ public sealed record CheckTimingRow(
   ItemRole Role,
   CheckAt Possible,
   ResolvedTimings Resolved
-);
+)
+{
+  /// <summary>
+  /// What the row is about. An observation's <see cref="Kind"/> is
+  /// <see cref="CheckKind.Dataset"/> (its timings narrow like a dataset
+  /// check's). A resource check has no item: its <see cref="Kind"/> is
+  /// <see cref="CheckKind.Value"/> and its <see cref="Role"/>
+  /// <see cref="ItemRole.Unwritten"/>.
+  /// </summary>
+  public CheckMatrixEntry Entry { get; init; } = CheckMatrixEntry.Check;
+}
 
 /// <summary>
 /// The resolved checks × timings matrix of a flow (ADR 0013). It differs per
@@ -44,9 +70,12 @@ public static class CheckMatrix
   ];
 
   /// <summary>
-  /// One row per check declared on an item <paramref name="flow"/> reads or
-  /// writes, in step order: the item's declared built-ins in chain order,
-  /// then its declared checks in declaration order.
+  /// First one row per resource check the items' bindings contribute, once
+  /// per resource and label (pre-flight runs them at the head of the chain).
+  /// Then one row per check and observation declared on an item
+  /// <paramref name="flow"/> reads or writes, in step order: the item's
+  /// declared built-ins in chain order, its declared checks in declaration
+  /// order, then its observations.
   /// </summary>
   public static IReadOnlyList<CheckTimingRow> Of(BuiltFlow flow)
   {
@@ -55,9 +84,10 @@ public static class CheckMatrix
       flow.Steps.SelectMany(s => s.Outputs.Select(o => o.Label)),
       StringComparer.Ordinal
     );
+    var items = flow.Steps.SelectMany(s => s.Inputs.Concat(s.Outputs)).ToList();
+    var rows = new List<CheckTimingRow>(ResourceRows(items));
     var seen = new HashSet<string>(StringComparer.Ordinal);
-    var rows = new List<CheckTimingRow>();
-    foreach (var item in flow.Steps.SelectMany(s => s.Inputs.Concat(s.Outputs)))
+    foreach (var item in items)
     {
       // An item that declares only built-ins has rows too (ADR 0012, opt-in).
       if (item is not ICheckedItem checkedItem || !seen.Add(item.Label))
@@ -67,9 +97,29 @@ public static class CheckMatrix
     return rows;
   }
 
+  private static IEnumerable<CheckTimingRow> ResourceRows(IEnumerable<IItem> items) =>
+    items
+      .OfType<IHasResourceChecks>()
+      .SelectMany(i => i.ResourceChecks)
+      .GroupBy(c => (c.Resource, c.Label))
+      .Select(g => g.First())
+      .Select(c => new CheckTimingRow(
+        c.Resource.DisplayName,
+        c.Label,
+        CheckKind.Value,
+        c.At,
+        new ItemRole.Unwritten(),
+        ResourceCheck.Possible,
+        new ResolvedTimings(c.ResolvedAt, CheckAt.Auto)
+      )
+      {
+        Entry = CheckMatrixEntry.ResourceCheck,
+      });
+
   /// <summary>
-  /// Render <paramref name="rows"/> as a text table: one line per check, one
-  /// column per timing, grouped by item.
+  /// Render <paramref name="rows"/> as a text table: one line per check or
+  /// observation (marked <c>◆</c>), one column per timing, grouped by
+  /// resource, then by item.
   /// </summary>
   public static string Render(IReadOnlyList<CheckTimingRow> rows)
   {
@@ -79,23 +129,27 @@ public static class CheckMatrix
       .AppendJoin(", ", Columns.Select(c => $"{c.Code} = {c.Name}"))
       .Append('\n');
     text.Append("Cells: ● runs, ○ possible but not selected, - can't happen, ")
-      .Append("! asked for but can't happen\n\n");
+      .Append("! asked for but can't happen\n");
+    text.Append("Rows: ◆ an observation (a value, never a gate)\n\n");
     if (rows.Count == 0)
-      return text.Append("No item in the flows declares checks.\n").ToString();
+      return text.Append("No item in the flows declares checks or observations.\n").ToString();
 
     var width = Math.Max(
-      rows.Max(r => r.CheckLabel.Length + 2),
-      rows.Max(r => r.ItemLabel.Length + Describe(r.Role).Length + 3)
+      rows.Max(r => Label(r).Length + 2),
+      rows.Max(r => r.ItemLabel.Length + Describe(r).Length + 3)
     );
     text.Append(new string(' ', width + 2))
       .AppendJoin(" ", Columns.Select(c => c.Code))
       .Append('\n');
-    foreach (var item in rows.GroupBy(r => r.ItemLabel))
+    var groups = rows.GroupBy(r =>
+      (r.ItemLabel, Resource: r.Entry == CheckMatrixEntry.ResourceCheck)
+    );
+    foreach (var group in groups)
     {
-      text.Append($"{item.Key} ({Describe(item.First().Role)})\n");
-      foreach (var row in item)
+      text.Append($"{group.Key.ItemLabel} ({Describe(group.First())})\n");
+      foreach (var row in group)
       {
-        text.Append("  ").Append(row.CheckLabel.PadRight(width)).Append(' ');
+        text.Append("  ").Append(Label(row).PadRight(width)).Append(' ');
         text.AppendJoin("  ", Columns.Select(c => Cell(row, c.Timing)));
         text.Append('\n');
       }
@@ -108,6 +162,12 @@ public static class CheckMatrix
     : (row.Resolved.Unhonored & timing) != 0 ? "!"
     : (row.Possible & timing) != 0 ? "○"
     : "-";
+
+  private static string Label(CheckTimingRow row) =>
+    row.Entry == CheckMatrixEntry.Observation ? $"◆ {row.CheckLabel}" : row.CheckLabel;
+
+  private static string Describe(CheckTimingRow row) =>
+    row.Entry == CheckMatrixEntry.ResourceCheck ? "shared resource" : Describe(row.Role);
 
   private static string Describe(ItemRole role) =>
     role switch

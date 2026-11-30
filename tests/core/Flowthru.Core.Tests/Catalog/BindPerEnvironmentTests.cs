@@ -219,10 +219,12 @@ public class BindPerEnvironmentTests
     });
     using var sp = services.BuildServiceProvider();
 
-    var error = Assert.Throws<InvalidOperationException>(
+    var error = Assert.Throws<PreFlightFailedException>(
       () => sp.GetRequiredService<IFlowthruService>().ResolveCheckTimings()
     );
     Assert.That(error!.Message, Does.Contain("'Prod'").And.Contain("Development"));
+    // The errors stay values, so a caller prints them with their FT3012 code.
+    Assert.That(error.Errors.Single(), Is.InstanceOf<PreFlightError.UnknownEnvironment>());
   }
 
   [Test]

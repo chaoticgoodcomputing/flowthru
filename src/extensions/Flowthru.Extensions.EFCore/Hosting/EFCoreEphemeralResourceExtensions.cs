@@ -108,11 +108,18 @@ public static class EFCoreEphemeralResourceExtensions
   ) : IFlowResourceProvider
     where TContext : DbContext
   {
-    private IFlowResource? _resource;
+    // Concurrent first runs share one build: a second build would provision
+    // a second database or schema that the first run's release never drops.
+    private readonly Lazy<IFlowResource> _resource =
+      new(() => Build(services, build, source), LazyThreadSafetyMode.ExecutionAndPublication);
 
-    public IFlowResource FlowResource => _resource ??= Build();
+    public IFlowResource FlowResource => _resource.Value;
 
-    private IFlowResource Build()
+    private static IFlowResource Build(
+      IServiceProvider services,
+      Func<IDbContextFactory<TContext>, IFlowResource> build,
+      string source
+    )
     {
       if (services.GetService<IDbContextFactory<TContext>>() is { } factory)
       {

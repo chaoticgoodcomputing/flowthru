@@ -518,8 +518,12 @@ public sealed class FlowthruService : IFlowthruService
     // Check outcomes are cached per item fingerprint (ADR 0014): pre-flight,
     // the cache plan, and every step's loads and saves read and record
     // through the run's check cache. --no-cache re-runs every check but
-    // still records; invalid marks are honored either way.
-    var manifestItem = _services.GetService<IItem<CacheManifest>>();
+    // still records; invalid marks are honored either way. A dry run below
+    // Shallow needs no live environment and checks no stored data, so it
+    // doesn't read the manifest (cache storage may be remote).
+    var hermeticDryRun =
+      options.DryRun == DryRunOption.On && options.ValidationDepth < ValidationDepth.Shallow;
+    var manifestItem = hermeticDryRun ? null : _services.GetService<IItem<CacheManifest>>();
     var checkCache = manifestItem is null
       ? null
       : new CheckCache(
@@ -641,11 +645,17 @@ public sealed class FlowthruService : IFlowthruService
           "  ✗ Pre-flight failed with {ErrorCount} error(s) in {Duration:F2} ms",
           invalid.Errors.Count, preFlightStopwatch.Elapsed.TotalMilliseconds
         );
-        return PreFlightFailuresToFlowResult(invalid.Errors) with
-    {
-      CheckReports = checkReports,
-      ResourceReports = resourceReports,
-    };
+        // No step runs, but the run still reports itself: post-run metadata
+        // (the JSON run file) gets the errors and the recorded check results.
+        var preFlightFailed = PreFlightFailuresToFlowResult(invalid.Errors) with
+        {
+          CheckReports = checkReports,
+          ResourceReports = resourceReports,
+          Observations = observationLog.All,
+        };
+        return await EmitPostRunAsync(
+          metadataContext, preFlightFailed, runActivity, cancellationToken
+        ).ConfigureAwait(false);
       }
 
       _logger.LogInformation(
@@ -844,7 +854,21 @@ public sealed class FlowthruService : IFlowthruService
       }
     }
 
-    // Post-run metadata — same static context plus the run result.
+    return await EmitPostRunAsync(metadataContext, flowResult, runActivity, cancellationToken)
+      .ConfigureAwait(false);
+  }
+
+  /// <summary>
+  /// Post-run metadata: the same static context plus the run result. A
+  /// provider failure is appended to the result as <c>metadata.postRun</c>.
+  /// </summary>
+  private async Task<FlowResult> EmitPostRunAsync(
+    FlowMetadataContext metadataContext,
+    FlowResult flowResult,
+    Activity? runActivity,
+    CancellationToken cancellationToken
+  )
+  {
     var runMetadataContext = new FlowRunMetadataContext
     {
       Static = metadataContext,
@@ -861,8 +885,8 @@ public sealed class FlowthruService : IFlowthruService
         "metadata.postRun", postRunFailure.Error, TimeSpan.Zero));
       var augmentedResult = new FlowResult(augmented, flowResult.Duration)
       {
-        CheckReports = checkReports,
-        ResourceReports = resourceReports,
+        CheckReports = flowResult.CheckReports,
+        ResourceReports = flowResult.ResourceReports,
         Observations = flowResult.Observations,
       };
       runActivity?.SetStatus(ActivityStatusCode.Error, postRunFailure.Error.Message);
@@ -1004,10 +1028,8 @@ public sealed class FlowthruService : IFlowthruService
     {
       Validated<PreFlightError, MergedFlow>.Valid valid =>
         Flowthru.Data.Quality.CheckMatrix.Of(valid.Value.Flow),
-      Validated<PreFlightError, MergedFlow>.Invalid invalid => throw new InvalidOperationException(
-        "The registered flows don't merge into one DAG: "
-          + string.Join("; ", invalid.Errors.Select(e => e.Message))
-      ),
+      Validated<PreFlightError, MergedFlow>.Invalid invalid =>
+        throw new PreFlightFailedException(invalid.Errors),
       _ => throw new InvalidOperationException("Unreachable: Validated is a closed sum"),
     };
 
@@ -1021,10 +1043,8 @@ public sealed class FlowthruService : IFlowthruService
     var flow = _merged.Value switch
     {
       Validated<PreFlightError, MergedFlow>.Valid valid => valid.Value.Flow,
-      Validated<PreFlightError, MergedFlow>.Invalid invalid => throw new InvalidOperationException(
-        "The registered flows don't merge into one DAG: "
-          + string.Join("; ", invalid.Errors.Select(e => e.Message))
-      ),
+      Validated<PreFlightError, MergedFlow>.Invalid invalid =>
+        throw new PreFlightFailedException(invalid.Errors),
       _ => throw new InvalidOperationException("Unreachable: Validated is a closed sum"),
     };
 

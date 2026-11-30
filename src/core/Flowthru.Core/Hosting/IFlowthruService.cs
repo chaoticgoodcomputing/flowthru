@@ -84,7 +84,10 @@ public interface IFlowthruService
   /// The checks × timings matrix of the merged registered flows, resolved in
   /// the selected environment (ADR 0013). Runs nothing and performs no I/O.
   /// </summary>
-  /// <exception cref="InvalidOperationException">The registered flows don't merge into one DAG.</exception>
+  /// <exception cref="PreFlightFailedException">
+  /// The registered flows fail pre-flight (an unknown environment, an item that
+  /// can't be bound, a structurally invalid merged DAG).
+  /// </exception>
   IReadOnlyList<Flowthru.Data.Quality.CheckTimingRow> ResolveCheckTimings() => [];
 
   /// <summary>
@@ -105,7 +108,10 @@ public interface IFlowthruService
   /// </param>
   /// <param name="force">Re-run every check, ignoring cached passes.</param>
   /// <param name="cancellationToken">Cancellation.</param>
-  /// <exception cref="InvalidOperationException">The registered flows don't merge into one DAG.</exception>
+  /// <exception cref="PreFlightFailedException">
+  /// The registered flows fail pre-flight (an unknown environment, an item that
+  /// can't be bound, a structurally invalid merged DAG).
+  /// </exception>
   Task<Flowthru.Data.Quality.OnDemandReport> CheckAsync(
     IReadOnlyCollection<string>? items = null,
     bool force = false,

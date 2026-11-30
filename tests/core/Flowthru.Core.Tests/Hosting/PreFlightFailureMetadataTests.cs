@@ -1,0 +1,111 @@
+using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
+using Flowthru.Data.Schema;
+using Flowthru.Diagnostics;
+using Flowthru.Flow;
+using Flowthru.Hosting;
+using Flowthru.Prelude;
+using Flowthru.Validation.Runtime;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Flowthru.Core.Tests.Hosting;
+
+/// <summary>
+/// A run that fails pre-flight still reports itself: post-run metadata (the
+/// JSON run file among it) receives the pre-flight errors and the check
+/// results pre-flight recorded, so a failed run leaves the same trail as one
+/// that failed in a step.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class PreFlightFailureMetadataTests
+{
+  public sealed record Company(string Id, decimal Rating) : IStructuredSerializable;
+
+  public sealed class Catalog(string input, string output) : CatalogAbstract
+  {
+    public IItem<IEnumerable<Company>> Companies =>
+      Declare(
+        Item.Of<IEnumerable<Company>>("Companies")
+          .CheckEach(condition: c => c.Rating >= 0m, label: "rating should not be negative")
+          .Bind(b => b.Json().AtPath(input))
+      );
+
+    public IItem<IEnumerable<Company>> Copy =>
+      Declare(Item.Of<IEnumerable<Company>>("Copy").Bind(b => b.Json().AtPath(output)));
+  }
+
+  private sealed class CapturingPostRunProvider : IPostRunMetadataProvider
+  {
+    public List<FlowRunMetadataContext> Received { get; } = [];
+
+    public string ProviderId => "test.capture";
+
+    public FlowIO<FlowUnit> Emit(FlowRunMetadataContext ctx) =>
+      FlowIO.Lift(() =>
+      {
+        Received.Add(ctx);
+        return FlowUnit.Default;
+      });
+  }
+
+  private string _dir = null!;
+
+  [SetUp]
+  public void SetUp()
+  {
+    _dir = Path.Combine(Path.GetTempPath(), $"flowthru-preflight-meta-{Guid.NewGuid():N}");
+    Directory.CreateDirectory(_dir);
+  }
+
+  [TearDown]
+  public void TearDown()
+  {
+    try
+    {
+      Directory.Delete(_dir, recursive: true);
+    }
+    catch (IOException) { }
+  }
+
+  [Test]
+  public async Task AFailedPreFlight_StillEmitsPostRunMetadata_WithItsErrorsAndCheckResults()
+  {
+    var input = Path.Combine(_dir, "companies.json");
+    File.WriteAllText(input, """[{"Id":"C1","Rating":-1}]""");
+    var capture = new CapturingPostRunProvider();
+    var services = new ServiceCollection();
+    services.AddFlowthru(b =>
+    {
+      b.RegisterCatalog(_ => new Catalog(input, Path.Combine(_dir, "copy.json")));
+      b.RegisterFlow<Catalog>(
+        "main",
+        c =>
+          FlowBuilder.CreateFlow(
+            "main",
+            p => p.AddStep("copy", (IEnumerable<Company> r) => r, c.Companies, c.Copy)
+          )
+      );
+      b.ConfigureMetadata(m => m.AddProvider(capture));
+    });
+    using var sp = services.BuildServiceProvider();
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync();
+
+    Assert.That(result.HasFailures, Is.True);
+    Assert.That(
+      result.StepResults.OfType<StepResult.Failed>().Select(f => f.Error),
+      Has.Some.InstanceOf<RuntimeError.PreFlightFailed>()
+    );
+    Assert.That(capture.Received, Has.Count.EqualTo(1), "post-run metadata is emitted once");
+    var emitted = capture.Received[0];
+    Assert.That(emitted.Result.StepResults, Is.EqualTo(result.StepResults));
+    var companies = emitted.Static.CheckReports.Single(r => r.ItemLabel == "Companies");
+    Assert.That(
+      companies.Results.Single(r => r.Label == "rating should not be negative").Outcome,
+      Is.EqualTo(CheckOutcome.Failed)
+    );
+    Assert.That(emitted.Result.CheckReports, Is.EqualTo(emitted.Static.CheckReports));
+    Assert.That(File.Exists(Path.Combine(_dir, "copy.json")), Is.False, "no step ran");
+  }
+}

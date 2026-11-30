@@ -118,6 +118,14 @@ public static class FlowthruCli
       {
         timings = flowthru.ResolveCheckTimings();
       }
+      catch (PreFlightFailedException ex)
+      {
+        // Printed as a run prints them, with each error's FT code.
+        await Console
+          .Error.WriteAsync(ConsoleErrorFormatter.FormatAll(ex.Errors))
+          .ConfigureAwait(false);
+        return 1;
+      }
       catch (InvalidOperationException ex)
       {
         // The flows don't build (an unknown environment, a binding that
@@ -198,9 +206,18 @@ public static class FlowthruCli
         .CheckAsync(parsed.CheckItems, parsed.ForceChecks, cancellationToken)
         .ConfigureAwait(false);
     }
+    catch (PreFlightFailedException ex)
+    {
+      // The flows don't build (e.g. an unknown environment): report it with
+      // each error's FT code, as a run does.
+      await Console
+        .Error.WriteAsync(ConsoleErrorFormatter.FormatAll(ex.Errors))
+        .ConfigureAwait(false);
+      return 1;
+    }
     catch (InvalidOperationException ex)
     {
-      // The flows don't build (e.g. an unknown environment): report it.
+      // Any other reason the flows don't build: report it.
       await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(false);
       return 1;
     }

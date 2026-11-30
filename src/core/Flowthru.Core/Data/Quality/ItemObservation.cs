@@ -267,6 +267,12 @@ public static class ObservationTimings
       CheckAt.Auto
     );
   }
+
+  /// <summary>
+  /// Every timing that can happen for an observation on an item in
+  /// <paramref name="role"/>: a dataset check's, so never a pre-flight sample.
+  /// </summary>
+  public static CheckAt Possible(ItemRole role) => CheckTimings.Possible(CheckKind.Dataset, role);
 }
 
 /// <summary>
@@ -425,21 +431,53 @@ internal static class ObservationValues
   }
 
   /// <summary>
-  /// <paramref name="json"/> for a person: a string without its quotes,
-  /// anything else as compact JSON.
+  /// <paramref name="json"/> for a person: a string without its quotes; a
+  /// key/value sequence (a dictionary, <c>CountBy</c>'s pairs, two-field rows)
+  /// as <c>Mars 412, Moon 398</c>; a list of scalars comma-separated; anything
+  /// else as compact JSON. The check cache keeps the JSON.
   /// </summary>
   internal static string Display(string json)
   {
     try
     {
       using var document = JsonDocument.Parse(json);
-      return document.RootElement.ValueKind == JsonValueKind.String
-        ? document.RootElement.GetString() ?? ""
-        : json;
+      var root = document.RootElement;
+      return root.ValueKind switch
+      {
+        JsonValueKind.Object when !root.EnumerateObject().Any() => json,
+        JsonValueKind.Array when root.GetArrayLength() == 0 => json,
+        JsonValueKind.Object when root.EnumerateObject().All(p => IsScalar(p.Value)) => string.Join(
+          ", ",
+          root.EnumerateObject().Select(p => $"{p.Name} {Scalar(p.Value)}")
+        ),
+        JsonValueKind.Array when root.EnumerateArray().All(IsScalar) => string.Join(
+          ", ",
+          root.EnumerateArray().Select(Scalar)
+        ),
+        JsonValueKind.Array when root.EnumerateArray().All(IsPair) => string.Join(
+          ", ",
+          root.EnumerateArray()
+            .Select(e => string.Join(" ", e.EnumerateObject().Select(p => Scalar(p.Value))))
+        ),
+        _ when IsScalar(root) => Scalar(root),
+        _ => json,
+      };
     }
     catch (JsonException)
     {
       return json;
     }
   }
+
+  private static bool IsScalar(JsonElement element) =>
+    element.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array);
+
+  // A key and its value: a KeyValuePair, or any row of two scalar fields.
+  private static bool IsPair(JsonElement element) =>
+    element.ValueKind == JsonValueKind.Object
+    && element.EnumerateObject().Count() == 2
+    && element.EnumerateObject().All(p => IsScalar(p.Value));
+
+  private static string Scalar(JsonElement element) =>
+    element.ValueKind == JsonValueKind.String ? element.GetString() ?? "" : element.GetRawText();
 }
