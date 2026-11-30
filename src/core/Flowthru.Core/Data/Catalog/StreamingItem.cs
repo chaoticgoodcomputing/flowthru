@@ -39,11 +39,16 @@ internal sealed class StreamingItem<TRow> : IReadOnlyItem<FlowSource<TRow>>, IHa
   /// <summary>
   /// The stream, or a refusal when the origin is marked invalid (ADR 0013):
   /// checked here as well as at the step, since a view wrapping this one can
-  /// carry its own label.
+  /// carry its own label. The origin's <c>BeforeRead</c> checks judge the rows
+  /// as they're pulled.
   /// </summary>
   public FlowIO<FlowSource<TRow>> Load() =>
     Step.StepInputs.RefuseIfInvalid<FlowSource<TRow>>(_origin.Label)
-    ?? FlowIO.Pure(_source.OpenStreamingSource());
+    ?? (
+      _origin is Item<IEnumerable<TRow>> { HasChecks: true } declared
+        ? declared.JudgeStreamAt(CheckAt.BeforeRead, _source.OpenStreamingSource())
+        : FlowIO.Pure(_source.OpenStreamingSource())
+    );
 
   public FlowIO<FlowUnit> Save(FlowSource<TRow> data) =>
     FlowIO.Fail<FlowUnit>(

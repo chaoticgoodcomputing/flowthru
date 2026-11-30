@@ -88,6 +88,13 @@ public sealed class FlowSource<A>
     new(_resource, (scope, ct) => _pull(scope, ct).Where(predicate), _mapError);
 
   /// <summary>
+  /// Only the first <paramref name="count"/> elements: pulling stops there and
+  /// the source is released, so the rest is never read. Lazy.
+  /// </summary>
+  internal FlowSource<A> Take(int count) =>
+    new(_resource, (scope, ct) => _pull(scope, ct).Take(count), _mapError);
+
+  /// <summary>
   /// Transform the terminal failure. Composes with any existing mapping
   /// (existing applied first). Used by the storage layer to translate a
   /// provider exception into a typed <see cref="RuntimeError.SchemaMismatch"/>.

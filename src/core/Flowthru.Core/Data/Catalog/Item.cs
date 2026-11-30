@@ -485,6 +485,25 @@ public sealed class Item<T>
       );
     }
 
+    // A sample is read through the binding's stream when it has one, so only
+    // the sampled rows are read rather than the whole item.
+    if (
+      sampleRows is { } sample
+      && !needValue
+      && selected.Length > reused.Count
+      && SampleThroughStream(c => selected.Contains(c) && !reused.Contains(c), sample)
+        is { } sampling
+    )
+    {
+      var sampled = await sampling.Run(ct).ConfigureAwait(false);
+      if (sampled is not EffResult<ItemReport>.Success judged)
+        return new EffResult<(T, ItemReport)>.Failure(
+          ((EffResult<ItemReport>.Failure)sampled).Error
+        );
+      LogWarnings(judged.Value);
+      return new EffResult<(T, ItemReport)>.Success((default!, Report(judged.Value, [])));
+    }
+
     var load = await (needValue ? Load() : _storage.Load()).Run(ct).ConfigureAwait(false);
     if (load is not EffResult<T>.Success loaded)
       return new EffResult<(T, ItemReport)>.Failure(((EffResult<T>.Failure)load).Error);
@@ -537,6 +556,98 @@ public sealed class Item<T>
           .ToArray(),
         observations
       );
+  }
+
+  /// <summary>
+  /// Judge the first <paramref name="rows"/> stored rows with the checks
+  /// <paramref name="include"/> selects, pulled through the binding's stream
+  /// (<see cref="ISupportsStreamingView{TRow}"/>); <c>null</c> when the
+  /// binding can't stream, a selected check needs the whole value, or the
+  /// item's constraints forbid reading.
+  /// </summary>
+  private FlowIO<ItemReport>? SampleThroughStream(Func<ItemCheck<T>, bool> include, int rows)
+  {
+    if (!Constraints.IsEmpty && !Constraints.Apply(_storage.Traits).CanRead)
+      return null;
+    var view = _storage
+      .GetType()
+      .GetInterfaces()
+      .FirstOrDefault(i =>
+        i.IsGenericType
+        && i.GetGenericTypeDefinition() == typeof(ISupportsStreamingView<>)
+        && typeof(T).IsAssignableFrom(
+          typeof(IEnumerable<>).MakeGenericType(i.GetGenericArguments())
+        )
+      );
+    if (view is null)
+      return null;
+    var checks = Checks.BeginStream(Label, include);
+    if (!checks.StreamsEvery)
+      return null;
+    return (FlowIO<ItemReport>?)
+      SampleViaMethod
+        .MakeGenericMethod(view.GetGenericArguments())
+        .Invoke(null, [_storage, checks, rows]);
+  }
+
+  private static readonly System.Reflection.MethodInfo SampleViaMethod = typeof(Item<T>).GetMethod(
+    nameof(SampleVia),
+    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static
+  )!;
+
+  private static FlowIO<ItemReport>? SampleVia<TRow>(object storage, CheckStream checks, int rows)
+    where TRow : notnull =>
+    storage is ISupportsStreamingView<TRow> { SupportsStreaming: true } view
+      ? view.OpenStreamingSource()
+        .Take(rows)
+        .Compile()
+        .Fold(
+          checks,
+          static (judging, row) =>
+          {
+            judging.Add(row);
+            return judging;
+          }
+        )
+        .Map(judged => judged.Settle())
+      : null;
+
+  /// <summary>
+  /// <paramref name="source"/> (this item's rows, streamed) judged as it's
+  /// pulled by the checks that run at <paramref name="timing"/> for an item
+  /// the run reads (ADR 0013's streaming mode), reusing cached passes and
+  /// recording what a full read settles (ADR 0014). The source itself when no
+  /// check is left to run.
+  /// </summary>
+  internal FlowIO<FlowSource<TRow>> JudgeStreamAt<TRow>(CheckAt timing, FlowSource<TRow> source)
+  {
+    var role = RoleWhen(writing: false);
+    var selected = Checks.Where(c => RunsAt(c, timing, role)).ToArray();
+    if (selected.Length == 0)
+      return FlowIO.Pure(source);
+    return FlowIO.LiftAsync(
+      async ct =>
+      {
+        var cache = Caching.CheckCache.Current;
+        var fingerprint = cache is null ? null : await FingerprintAsync(ct).ConfigureAwait(false);
+        var pending = selected
+          .Where(c => cache?.CanReuse(Label, c.Id, c.DefinitionHash, fingerprint, c.Ttl) != true)
+          .ToHashSet();
+        if (pending.Count == 0)
+          return source;
+        return CheckingSource.Judge(
+          source,
+          () => Checks.BeginStream(Label, pending.Contains),
+          timing,
+          report =>
+          {
+            LogWarnings(report);
+            cache?.Record(report, Checks, fingerprint);
+          }
+        );
+      },
+      source: $"Item[{Label}].Checks"
+    );
   }
 
   /// <summary>The stored data's fingerprint; <c>null</c> when the storage has none or the probe fails.</summary>

@@ -193,6 +193,9 @@ internal sealed class CheckStream
   /// <summary><c>true</c> when some check is selected.</summary>
   public bool HasChecks => _runs.Length > 0;
 
+  /// <summary><c>true</c> when every selected check can judge a stream (none needs the whole value).</summary>
+  public bool StreamsEvery => _active.Length == _runs.Length;
+
   /// <summary>Feed one row to every row-reading check.</summary>
   public void Add(object? row)
   {
