@@ -392,6 +392,52 @@ public sealed class GoogleSheetsStorageAdapterTests
     Assert.That(result.Errors[0].Message, Does.Contain("FTGS1605"));
   }
 
+  public sealed class Ticket : IFlatSchema
+  {
+    public required string Id { get; init; }
+    public required string? Owner { get; init; }
+  }
+
+  [Test]
+  public async Task Load_ATableMissingARequiredColumn_FailsInsteadOfDefaulting()
+  {
+    // The activator bypasses `required`; a missing required column (even a
+    // nullable one) must not load as rows holding defaults.
+    var gateway = new InMemorySheetsGateway();
+    gateway.Seed(
+      SpreadsheetId,
+      TableName,
+      new TableSchema(new TableColumn[] { new("Id", ColumnType.Text) }),
+      new[] { new[] { FieldValue.Text("T1") } }
+    );
+    var adapter = new GoogleSheetsStorageAdapter<Ticket>(SpreadsheetId, TableName, gateway);
+
+    var result = await adapter.Load().Run();
+
+    Assert.That(result, Is.InstanceOf<EffResult<IEnumerable<Ticket>>.Failure>());
+    Assert.That(
+      ((EffResult<IEnumerable<Ticket>>.Failure)result).Error.Message,
+      Does.Contain("Owner")
+    );
+  }
+
+  [Test]
+  public async Task ProbeSample_ATableMissingARequiredNullableColumn_FailsTheShape()
+  {
+    var gateway = new InMemorySheetsGateway();
+    gateway.Seed(
+      SpreadsheetId,
+      TableName,
+      new TableSchema(new TableColumn[] { new("Id", ColumnType.Text) })
+    );
+    var adapter = new GoogleSheetsStorageAdapter<Ticket>(SpreadsheetId, TableName, gateway);
+
+    var result = await Expect(adapter.ProbeSample(10));
+
+    Assert.That(result.Errors[0].ErrorType, Is.EqualTo(ValidationErrorType.SchemaMismatch));
+    Assert.That(result.Errors[0].Details, Does.Contain("Owner"));
+  }
+
   [Test]
   public async Task ProbeWriteTarget_FailsNotFound_WhenSpreadsheetMissing()
   {
