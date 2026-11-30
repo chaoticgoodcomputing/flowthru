@@ -40,11 +40,7 @@ public static class Program
     var generateOnly = args.Contains("--generate");
     var dryRun = args.Contains("--dry-run");
 
-    var cwd = Directory.GetCurrentDirectory();
-    var dataDir = Path.Combine(cwd, "Data");
-    var dbPath = Path.Combine(dataDir, "_02_Intermediate", "transactions.db");
-    var parquetPath = Path.Combine(dataDir, "_01_Raw", "Datasets", "transactions.parquet");
-
+    var dataDir = Path.Combine(Directory.GetCurrentDirectory(), "Data");
     EnsureDirectories(dataDir);
 
     if (dryRun)
@@ -55,23 +51,11 @@ public static class Program
       return 0;
     }
 
-    // The catalog comes from a host container so its items bind in place:
-    // relative paths resolve against the data root, and the eager EFCore item
-    // takes its context factory from DI.
-    var services = new ServiceCollection();
-    services.AddDbContextFactory<TransactionsDbContext>(options =>
-      options.UseSqlite($"Data Source={dbPath}")
-    );
-    services.AddFlowthru(flowthru =>
-    {
-      flowthru.UseDataRoot(dataDir);
-      flowthru.RegisterCatalog<Catalog>();
-    });
-    await using var provider = services.BuildServiceProvider();
+    await using var provider = BuildProvider(dataDir);
     var catalog = provider.GetRequiredService<Catalog>();
     var contexts = provider.GetRequiredService<IDbContextFactory<TransactionsDbContext>>();
 
-    if (generateOnly || !File.Exists(parquetPath))
+    if (generateOnly || !File.Exists(ParquetPath(dataDir)))
     {
       await GenerateDatasetAsync(catalog, rows);
       if (generateOnly)
@@ -80,16 +64,113 @@ public static class Program
       }
     }
 
+    var (eagerSample, streamingSample) = await MeasureAsync(catalog, contexts, rows);
+
+    await RunFlowOrThrow(ReportingFlow.Create(catalog), "reporting");
+
+    PrintFinalSummary(eagerSample, streamingSample, dataDir);
+    return 0;
+  }
+
+  /// <summary>
+  /// Hosted-run seam, discovered and run by the example integration harness
+  /// (which passes the project directory as <paramref name="basePath"/>).
+  /// </summary>
+  /// <remarks>
+  /// Stages the inputs first, the way <c>dotnet run</c> would: generate the
+  /// dataset and measure both ingest variants if <c>memory_samples.csv</c> is
+  /// missing, then empty the table. The hosted run then streams the dataset
+  /// into SQLite and renders the report from the staged samples. EagerIngest
+  /// is not registered: it would insert the same rows into the same table.
+  /// Sync-over-async is confined to this configure-time seam; Task.Run keeps
+  /// it safe under test hosts that install a SynchronizationContext.
+  /// </remarks>
+  public static IServiceProvider ConfigureServices(string? basePath = null)
+  {
+    var dataDir = Path.Combine(basePath ?? Directory.GetCurrentDirectory(), "Data");
+    EnsureDirectories(dataDir);
+
+    var provider = BuildProvider(
+      dataDir,
+      flowthru =>
+      {
+        flowthru
+          .RegisterFlow<Catalog, IDbContextFactory<TransactionsDbContext>>(
+            "StreamingIngest",
+            StreamingIngestFlow.Create
+          )
+          .WithDescription("Streams the Parquet dataset into SQLite one row group at a time");
+        flowthru
+          .RegisterFlow<Catalog>("Reporting", ReportingFlow.Create)
+          .WithDescription("Renders memory_report.md from the measured memory samples");
+      }
+    );
+
+    Task.Run(() => StageAsync(provider, dataDir, ResolveRowCount([]))).GetAwaiter().GetResult();
+    return provider;
+  }
+
+  // The catalog comes from a host container so its items bind in place:
+  // relative paths resolve against the data root, and the eager EFCore item
+  // takes its context factory from DI.
+  private static ServiceProvider BuildProvider(
+    string dataDir,
+    Action<IFlowthruBuilder>? registerFlows = null
+  )
+  {
+    var dbPath = Path.Combine(dataDir, "_02_Intermediate", "transactions.db");
+    var services = new ServiceCollection();
+    services.AddDbContextFactory<TransactionsDbContext>(options =>
+      options.UseSqlite($"Data Source={dbPath}")
+    );
+    services.AddFlowthru(flowthru =>
+    {
+      flowthru.UseDataRoot(dataDir);
+      flowthru.RegisterCatalog<Catalog>();
+      registerFlows?.Invoke(flowthru);
+    });
+    return services.BuildServiceProvider();
+  }
+
+  private static async Task StageAsync(IServiceProvider provider, string dataDir, int rows)
+  {
+    var catalog = provider.GetRequiredService<Catalog>();
+    var contexts = provider.GetRequiredService<IDbContextFactory<TransactionsDbContext>>();
+
+    if (!File.Exists(ParquetPath(dataDir)))
+    {
+      await GenerateDatasetAsync(catalog, rows);
+    }
+
+    if (!File.Exists(Path.Combine(dataDir, "_01_Raw", "Datasets", "memory_samples.csv")))
+    {
+      await MeasureAsync(catalog, contexts, rows);
+    }
+
+    EnsureDatabase(contexts);
+    ClearTable(contexts);
+  }
+
+  private static string ParquetPath(string dataDir) =>
+    Path.Combine(dataDir, "_01_Raw", "Datasets", "transactions.parquet");
+
+  /// <summary>
+  /// Warms up, measures Streaming then Eager ingest, and writes the samples to
+  /// <c>memory_samples.csv</c> for the Reporting Flow.
+  /// </summary>
+  private static async Task<(MemorySample Eager, MemorySample Streaming)> MeasureAsync(
+    Catalog catalog,
+    IDbContextFactory<TransactionsDbContext> contexts,
+    int rows
+  )
+  {
     EnsureDatabase(contexts);
 
     // Warm up the ingest code paths (JIT, Parquet reader, EF bulk) so the
     // first measured run isn't charged for one-time startup cost.
     Console.WriteLine("Warming up ingest paths...");
     ClearTable(contexts);
-    await RunFlowOrThrow(
-      StreamingIngestFlow.Create(catalog, contexts),
-      "warmup streaming ingest"
-    );
+    await RunFlowOrThrow(StreamingIngestFlow.Create(catalog, contexts), "warmup streaming ingest");
 
     Console.WriteLine(
       $"\nMeasuring ingest of {rows:N0} rows ({Catalog.WriteRowGroupSize:N0}-row Parquet groups, {Catalog.BulkBatchSize:N0}-row bulk batches)...\n"
@@ -116,10 +197,7 @@ public static class Program
       "write memory_samples.csv"
     );
 
-    await RunFlowOrThrow(ReportingFlow.Create(catalog), "reporting");
-
-    PrintFinalSummary(eagerSample, streamingSample, dataDir);
-    return 0;
+    return (eagerSample, streamingSample);
   }
 
   // ── Measurement ────────────────────────────────────────────────────────
