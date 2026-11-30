@@ -146,6 +146,14 @@ public sealed class FlowthruService : IFlowthruService
     // flow logic runs.
     options ??= BuildDefaultOptions();
 
+    // An environment name that matches no case of its catalog (ADR 0011) is
+    // found from the registrations alone: report it before any hook resolves
+    // a catalog or any flow is built, at every depth.
+    if (_registry.UnknownEnvironments() is { Count: > 0 } unknownEnvironments)
+    {
+      return PreFlightFailuresToFlowResult(unknownEnvironments);
+    }
+
     // Registration validation runs before any flow touches data, gated by
     // the run's depth: None skips it (no validation requested), Hermetic
     // runs only the zero-I/O wiring hooks, Shallow+ runs every hook. The
@@ -977,6 +985,7 @@ public sealed class FlowthruService : IFlowthruService
           PreFlightError.ConstraintUnsatisfied cu =>
             $"preflight:constraint:{cu.ItemId}:{cu.Trait}",
           PreFlightError.BindingFailed bf => $"preflight:binding:{bf.ItemId}",
+          PreFlightError.UnknownEnvironment ue => $"preflight:environment:{ue.Catalog}",
           PreFlightError.DuplicateProducer dp => $"preflight:dag:{dp.ItemId}",
           PreFlightError.CircularDependency => $"preflight:dag:cycle[{i}]",
           PreFlightError.DuplicateLabel dl => $"preflight:dag:label:{dl.Scope}:{dl.Label}",
@@ -1187,6 +1196,13 @@ public sealed class FlowthruService : IFlowthruService
     var outputsByLabel = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
     var stepLabelsSeen = new HashSet<string>(StringComparer.Ordinal);
     var labelErrors = new List<PreFlightError>();
+
+    // Resolving a catalog selects its environment, which throws on an unknown
+    // name; report it as a value instead (catalog list, check).
+    if (_registry.UnknownEnvironments() is { Count: > 0 } unknownEnvironments)
+    {
+      return Validated<PreFlightError, MergedFlow>.Fail(unknownEnvironments);
+    }
 
     foreach (var registration in _registry.Flows)
     {

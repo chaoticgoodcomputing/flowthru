@@ -186,6 +186,27 @@ public abstract record PreFlightError
   }
 
   /// <summary>
+  /// The environment selected for a catalog
+  /// (<c>RegisterCatalog&lt;TCatalog&gt;().SelectEnvironment(name)</c>) matches
+  /// none of its environment type's cases (ADR 0011). Found from the
+  /// registration alone, before any flow is built, so it fails before any
+  /// step runs at every depth.
+  /// </summary>
+  /// <param name="Catalog">The catalog type's name.</param>
+  /// <param name="Name">The environment name that was selected.</param>
+  /// <param name="ValidNames">The case names the catalog accepts, in declaration order.</param>
+  public sealed record UnknownEnvironment(
+    string Catalog,
+    string Name,
+    IReadOnlyList<string> ValidNames
+  ) : PreFlightError
+  {
+    public override string Message =>
+      $"{Catalog}: environment '{Name}' matches no case. "
+      + $"Valid environments: {string.Join(", ", ValidNames)}.";
+  }
+
+  /// <summary>
   /// An extension-defined pre-flight failure. The wrapped
   /// <see cref="IExtensionPreFlightError"/> carries the extension's
   /// rendering data; Core's classifier and formatter dispatch to it
