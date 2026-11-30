@@ -9,7 +9,7 @@
  *     Flag name = basename of the project's root directory.
  *     e.g. tests/core/Flowthru.Core.Tests → Flowthru.Core.Tests
  *
- *   Example projects (one per .csproj under examples/, excluding archived/ and
+ *   Example projects (one per .csproj under examples/, excluding
  *   item-templates/):
  *     Flag name = csproj basename without extension.
  *     Root      = tests/integration/Flowthru.Tests.Examples/TestResults/{Name}
@@ -121,7 +121,7 @@ const exampleCsprojPaths = globSync(
   'examples/**/*.csproj',
   { cwd: ROOT }
 ).filter((p) => {
-  if (p.includes('/archived/') || p.includes('/item-templates/') || p.includes('/obj/')) {
+  if (p.includes('/item-templates/') || p.includes('/obj/')) {
     return false;
   }
   // Exclude library sub-projects (supporting libs of multi-project examples

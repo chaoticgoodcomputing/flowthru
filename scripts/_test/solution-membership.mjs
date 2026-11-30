@@ -41,14 +41,14 @@ const solutionPaths = new Set(
   )
 );
 
-// First-party projects, skipping build output and archived sources.
+// First-party projects, skipping build output.
 const discovered = [
   ...findCsproj(SRC_DIR),
   ...findCsproj(TESTS_DIR),
   ...findCsproj(EXAMPLES_DIR),
 ]
   .map(rel)
-  .filter((p) => !/(^|\/)(bin|obj|dist|archived)\//.test(p));
+  .filter((p) => !/(^|\/)(bin|obj|dist)\//.test(p));
 
 const missing = discovered
   .filter((p) => !solutionPaths.has(p) && !KNOWN_NOT_IN_SOLUTION.has(p))
