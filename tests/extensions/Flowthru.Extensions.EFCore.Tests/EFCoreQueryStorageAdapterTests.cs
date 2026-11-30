@@ -268,6 +268,47 @@ public class EFCoreQueryStorageAdapterTests
   }
 
   [Test]
+  public async Task Save_InsideTheCallersOpenTransaction_RunsInThatTransaction()
+  {
+    // SQLite rejects a command without the connection's pending transaction,
+    // so every fused command must enlist in the caller's.
+    await SeedAsync(
+      new TestEntity
+      {
+        Id = 1,
+        Name = "a",
+        Value = 1.0,
+      }
+    );
+    await using var shared = _factory.CreateDbContext();
+    var source = new EFCoreQueryStorageAdapter<TestEntity>(shared, allowEmptyData: true);
+    var destination = new EFCoreQueryStorageAdapter<TestSingletonEntity>(
+      shared,
+      allowEmptyData: true
+    );
+    var loaded = await source.Load().Run();
+    var projected = (
+      (DbQuery<TestEntity>)((EffResult<IEnumerable<TestEntity>>.Success)loaded).Value
+    ).Project(ctx =>
+      ctx.Set<TestEntity>().Select(e => new TestSingletonEntity { Id = e.Id, Description = e.Name })
+    );
+    await using var tx = await shared.Database.BeginTransactionAsync();
+
+    var saveResult = await destination.Save(projected).Run();
+
+    Assert.That(
+      saveResult,
+      Is.InstanceOf<EffResult<FlowUnit>.Success>(),
+      () => saveResult.ToString()
+    );
+    Assert.That(shared.Database.CurrentTransaction, Is.SameAs(tx));
+    await tx.CommitAsync();
+    using var ctx = _factory.CreateDbContext();
+    var rows = await ctx.Singleton.ToListAsync();
+    Assert.That(rows.Select(r => r.Description), Is.EqualTo(new[] { "a" }));
+  }
+
+  [Test]
   public async Task Save_PlainEnumerable_UsesMaterialisedPath()
   {
     var item = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>("q", _factory);

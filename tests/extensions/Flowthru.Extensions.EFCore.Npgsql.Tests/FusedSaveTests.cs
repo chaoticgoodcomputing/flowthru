@@ -184,6 +184,187 @@ public class FusedSaveTests
   }
 
   [Test]
+  public async Task ClientComputedProperty_WithAMatchingColumnCount_FallsBackToTheMaterialisedSave()
+  {
+    // EF Core selects s."Label" raw and runs Shout on the client, so the
+    // SELECT still has three columns; a fused INSERT would write the raw
+    // label where the shouted one belongs.
+    var factory = await CreateDatabaseAsync();
+    await using (var seed = factory.CreateDbContext())
+    {
+      seed.Set<FusedSource>()
+        .Add(
+          new FusedSource
+          {
+            Id = 1,
+            Name = "name-1",
+            Label = "label-1",
+          }
+        );
+      await seed.SaveChangesAsync();
+    }
+    var projected = (await LoadAsync<FusedSource>(factory)).Project(ctx =>
+      ctx.Set<FusedSource>()
+        .Select(s => new FusedTarget
+        {
+          Id = s.Id,
+          Zeta = Shout(s.Label),
+          Alpha = s.Name,
+        })
+    );
+
+    var materialised = await SaveAsync(factory, projected);
+
+    Assert.That(materialised, Is.True);
+    await using var check = factory.CreateDbContext();
+    var row = await check.Set<FusedTarget>().AsNoTracking().SingleAsync();
+    Assert.That((row.Zeta, row.Alpha), Is.EqualTo(("LABEL-1", "name-1")));
+  }
+
+  [Test]
+  public async Task InsideTheCallersOpenTransaction_TakesTheFusedPathInThatTransaction()
+  {
+    var factory = await CreateDatabaseAsync();
+    await using (var seed = factory.CreateDbContext())
+    {
+      seed.Set<FusedSource>()
+        .Add(
+          new FusedSource
+          {
+            Id = 1,
+            Name = "name-1",
+            Label = "label-1",
+          }
+        );
+      seed.Set<FusedTarget>()
+        .Add(
+          new FusedTarget
+          {
+            Id = 99,
+            Zeta = "stale",
+            Alpha = "stale",
+          }
+        );
+      await seed.SaveChangesAsync();
+    }
+    await using var shared = factory.CreateDbContext();
+    var source = new EFCoreQueryStorageAdapter<FusedSource>(shared, allowEmptyData: true);
+    var target = new EFCoreQueryStorageAdapter<FusedTarget>(shared, allowEmptyData: true);
+    var loaded =
+      (DbQuery<FusedSource>)
+        ((EffResult<IEnumerable<FusedSource>>.Success)await source.Load().Run()).Value;
+    var projected = loaded.Project(ctx =>
+      ctx.Set<FusedSource>()
+        .Select(s => new FusedTarget
+        {
+          Id = s.Id,
+          Zeta = s.Name,
+          Alpha = s.Label,
+        })
+    );
+    await using var tx = await shared.Database.BeginTransactionAsync();
+    var before = _saveChanges.Count;
+
+    var saved = await target.Save(projected).Run();
+
+    Assert.That(saved, Is.InstanceOf<EffResult<FlowUnit>.Success>(), () => saved.ToString());
+    Assert.That(_saveChanges.Count, Is.EqualTo(before), "The save takes the fused path.");
+    Assert.That(
+      shared.Database.CurrentTransaction,
+      Is.SameAs(tx),
+      "The caller's transaction stays open."
+    );
+    await tx.RollbackAsync();
+    await using var check = factory.CreateDbContext();
+    var rows = await check.Set<FusedTarget>().AsNoTracking().ToListAsync();
+    Assert.That(
+      rows.Select(r => r.Id),
+      Is.EqualTo(new[] { 99 }),
+      "Rolling back the caller's transaction undoes the save."
+    );
+  }
+
+  [Test]
+  public async Task FailingInsideTheCallersOpenTransaction_RollsBackToTheSavepoint_AndKeepsTheCallersWork()
+  {
+    var factory = await CreateDatabaseAsync();
+    await using (var seed = factory.CreateDbContext())
+    {
+      seed.Set<FusedSource>()
+        .AddRange(
+          new FusedSource
+          {
+            Id = 1,
+            Name = "name-1",
+            Label = "label-1",
+          },
+          new FusedSource
+          {
+            Id = 2,
+            Name = "name-2",
+            Label = "label-2",
+          }
+        );
+      seed.Set<FusedTarget>()
+        .Add(
+          new FusedTarget
+          {
+            Id = 99,
+            Zeta = "stale",
+            Alpha = "stale",
+          }
+        );
+      await seed.SaveChangesAsync();
+    }
+    await using var shared = factory.CreateDbContext();
+    var source = new EFCoreQueryStorageAdapter<FusedSource>(shared, allowEmptyData: true);
+    var target = new EFCoreQueryStorageAdapter<FusedTarget>(shared, allowEmptyData: true);
+    var loaded =
+      (DbQuery<FusedSource>)
+        ((EffResult<IEnumerable<FusedSource>>.Success)await source.Load().Run()).Value;
+    // Every source row maps to Id 0, so the INSERT violates the key after
+    // the DELETE has run.
+    var projected = loaded.Project(ctx =>
+      ctx.Set<FusedSource>()
+        .Select(s => new FusedTarget
+        {
+          Id = s.Id / 10,
+          Zeta = s.Name,
+          Alpha = s.Label,
+        })
+    );
+    await using var tx = await shared.Database.BeginTransactionAsync();
+    shared
+      .Set<FusedSource>()
+      .Add(
+        new FusedSource
+        {
+          Id = 3,
+          Name = "callers-work",
+          Label = "callers-work",
+        }
+      );
+    await shared.SaveChangesAsync();
+
+    var saved = await target.Save(projected).Run();
+
+    Assert.That(saved, Is.InstanceOf<EffResult<FlowUnit>.Failure>());
+    // Without the rollback to the savepoint PostgreSQL would reject every
+    // later command in the transaction.
+    var targetIds = await shared.Set<FusedTarget>().AsNoTracking().Select(r => r.Id).ToListAsync();
+    Assert.That(targetIds, Is.EqualTo(new[] { 99 }), "The save's DELETE is rolled back.");
+    await tx.CommitAsync();
+    await using var check = factory.CreateDbContext();
+    Assert.That(
+      await check.Set<FusedSource>().AnyAsync(s => s.Name == "callers-work"),
+      Is.True,
+      "The caller's earlier work in the transaction survives."
+    );
+  }
+
+  private static string Shout(string value) => value.ToUpperInvariant();
+
+  [Test]
   public async Task RawSqlThatReadsTheDestination_FallsBackToTheMaterialisedSave()
   {
     var factory = await CreateDatabaseAsync();

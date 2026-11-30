@@ -87,6 +87,42 @@ public class EphemeralResourceHostingTests
   }
 
   [Test]
+  public async Task ConcurrentFirstUse_BuildsTheResourceOnce()
+  {
+    // Every build resolves the factory; a slow resolution widens the window
+    // two first callers would both build in.
+    var builds = 0;
+    var services = new ServiceCollection();
+    services.AddTransient<IDbContextFactory<TestDbContext>>(_ =>
+    {
+      Interlocked.Increment(ref builds);
+      Thread.Sleep(50);
+      return new TestSqliteFactory(
+        new DbContextOptionsBuilder<TestDbContext>().UseSqlite($"Data Source={_dbPath}").Options
+      );
+    });
+    services.AddFlowthru(b => b.UseEphemeralDatabase<TestDbContext>(_dbPath));
+    await using var sp = services.BuildServiceProvider();
+    var provider = sp.GetServices<IFlowResourceProvider>().Single();
+    using var start = new Barrier(8);
+
+    var resources = await Task.WhenAll(
+      Enumerable
+        .Range(0, 8)
+        .Select(_ =>
+          Task.Run(() =>
+          {
+            start.SignalAndWait();
+            return provider.FlowResource;
+          })
+        )
+    );
+
+    Assert.That(builds, Is.EqualTo(1));
+    Assert.That(resources.Distinct().Count(), Is.EqualTo(1));
+  }
+
+  [Test]
   public void UseEphemeralSchema_RejectsAnEmptySchemaName()
   {
     var services = new ServiceCollection();

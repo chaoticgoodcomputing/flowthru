@@ -56,6 +56,33 @@ internal static class FusedInsert
   }
 
   /// <summary>
+  /// Filter <paramref name="query"/> to rows where any property is null.
+  /// EF Core evaluates a final projection's untranslatable values on the
+  /// client but must translate a filter to SQL, so translating this query
+  /// throws <see cref="InvalidOperationException"/> when any property's
+  /// value is client-computed. A null test translates for every column type
+  /// (an ordering or a comparison doesn't: SQLite can't sort
+  /// <c>DateTimeOffset</c>, <c>TimeSpan</c> or <c>ulong</c>). Only
+  /// translated, never run.
+  /// </summary>
+  internal static IQueryable<T> WhereAnyIsNull<T>(
+    IQueryable<T> query,
+    IReadOnlyList<IProperty> properties
+  )
+  {
+    var row = Expression.Parameter(typeof(T), "row");
+    var tests = properties.Select(p =>
+    {
+      var value = ReadProperty(row, p);
+      if (value.Type.IsValueType && Nullable.GetUnderlyingType(value.Type) is null)
+        value = Expression.Convert(value, typeof(Nullable<>).MakeGenericType(value.Type));
+      return (Expression)Expression.Equal(value, Expression.Constant(null, value.Type));
+    });
+    var predicate = Expression.Lambda<Func<T, bool>>(tests.Aggregate(Expression.OrElse), row);
+    return query.Where(predicate);
+  }
+
+  /// <summary>
   /// <c>true</c> when <paramref name="expression"/> may read
   /// <paramref name="table"/>: it names an entity mapped to the table (as a
   /// query root, a <c>Set&lt;T&gt;()</c>/<c>DbSet</c> in a subquery, or a
