@@ -16,7 +16,8 @@ public sealed class FileStorageMedium
   : IStorageMedium,
     ISupportsFingerprint,
     ISupportsByteLocation,
-    ISupportsStagedMedium
+    ISupportsStagedMedium,
+    ISupportsStagedLeftoverCleanup
 {
   private readonly string _filePath;
 
@@ -113,13 +114,28 @@ public sealed class FileStorageMedium
   public FlowIO<bool> Exists() => FlowIO.Lift(() => File.Exists(_filePath));
 
   /// <summary>
-  /// Stage a write in a sibling temp file; promoting renames it over this
+  /// Stage a write in a hidden sibling file
+  /// (<c>.{name}.flowthru-staged-{guid}</c>); promoting renames it over this
   /// file, discarding deletes it (ADR 0013's staged writes).
   /// </summary>
   public FlowIO<IStagedMedium> Stage() =>
     FlowIO.Lift<IStagedMedium>(
-      () => new StagedFile(_filePath, $"{_filePath}.staged.{Guid.NewGuid():N}"),
+      () => new StagedFile(_filePath, StagedNames.ForFile(_filePath)),
       source: $"FileStorageMedium.Stage[{_filePath}]"
+    );
+
+  /// <summary>
+  /// Delete the hidden staging files an earlier write to this file left
+  /// behind (a crash between staging and promoting).
+  /// </summary>
+  public FlowIO<FlowUnit> RemoveStagedLeftovers() =>
+    FlowIO.Lift(
+      () =>
+      {
+        StagedNames.RemoveFileLeftovers(_filePath);
+        return FlowUnit.Default;
+      },
+      source: $"FileStorageMedium.RemoveStagedLeftovers[{_filePath}]"
     );
 
   private sealed class StagedFile(string target, string staging) : IStagedMedium

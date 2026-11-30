@@ -586,6 +586,10 @@ public sealed class Item<T>
     PermitsWrite ? _storage as ISupportsBulkImport : null;
 
   /// <inheritdoc/>
+  public ISupportsStagedLeftoverCleanup? TryGetStagedLeftoverCleanup() =>
+    _storage as ISupportsStagedLeftoverCleanup;
+
+  /// <inheritdoc/>
   public string? StorageKind => _storage is IHasStorageKind kinded ? kinded.StorageKind : null;
 
   /// <inheritdoc/>

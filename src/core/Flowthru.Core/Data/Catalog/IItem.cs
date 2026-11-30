@@ -164,6 +164,14 @@ public interface IItem : INode
   ISupportsBulkImport? TryGetBulkImport() => null;
 
   /// <summary>
+  /// Returns the leftover-staging cleanup when this item's storage adapter
+  /// implements <see cref="ISupportsStagedLeftoverCleanup"/> (file storage,
+  /// whose hidden staging a crash can leave behind); otherwise <c>null</c>.
+  /// Pre-flight calls it on every output item before the run writes.
+  /// </summary>
+  ISupportsStagedLeftoverCleanup? TryGetStagedLeftoverCleanup() => null;
+
+  /// <summary>
   /// Canonical lowercase identifier for the storage backend an item is
   /// bound to (e.g. <c>"gql"</c>, <c>"http"</c>, <c>"database"</c>,
   /// <c>"memory"</c>, <c>"excel"</c>). <c>null</c> or empty signals the

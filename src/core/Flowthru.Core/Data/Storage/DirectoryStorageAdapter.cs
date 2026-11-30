@@ -35,7 +35,8 @@ namespace Flowthru.Data.Storage;
 public sealed class DirectoryStorageAdapter<T>
   : IStorageAdapter<DirectoryOf<T>>,
     IHasEfficientCount,
-    ISupportsFingerprint
+    ISupportsFingerprint,
+    ISupportsStagedLeftoverCleanup
 {
   private readonly string _directoryPath;
   private readonly string _filePattern;
@@ -228,6 +229,20 @@ public sealed class DirectoryStorageAdapter<T>
       throw;
     }
   }
+
+  /// <summary>
+  /// Delete the hidden staging directories an earlier save left inside the
+  /// bound directory (a crash before the swap finished).
+  /// </summary>
+  public FlowIO<FlowUnit> RemoveStagedLeftovers() =>
+    FlowIO.Lift(
+      () =>
+      {
+        StagedNames.RemoveDirectoryLeftovers(_directoryPath);
+        return FlowUnit.Default;
+      },
+      source: $"DirectoryStorageAdapter.RemoveStagedLeftovers[{_directoryPath}]"
+    );
 
   private static void TryDeleteDirectory(string path) =>
     TryIO(() =>
