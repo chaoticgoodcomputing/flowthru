@@ -46,16 +46,4 @@ internal static class StagedNames
     foreach (var leftover in Directory.EnumerateFiles(directory, FilePattern(target)))
       File.Delete(leftover);
   }
-
-  /// <summary>
-  /// Delete the staging directories left inside <paramref name="directory"/>
-  /// by an earlier directory save that never finished.
-  /// </summary>
-  internal static void RemoveDirectoryLeftovers(string directory)
-  {
-    if (!Directory.Exists(directory))
-      return;
-    foreach (var leftover in Directory.EnumerateDirectories(directory, DirectoryPattern))
-      Directory.Delete(leftover, recursive: true);
-  }
 }

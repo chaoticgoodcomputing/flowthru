@@ -111,6 +111,87 @@ public class StagedLeftoverCleanupTests
     );
   }
 
+  private DirectoryStorageAdapter<string> TextDirectory() =>
+    new(_dir, "*.txt", path => new TextFileStorageAdapter(path));
+
+  private void Write(string relative, string text)
+  {
+    var path = PathOf(relative);
+    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+    File.WriteAllText(path, text);
+  }
+
+  private string[] Entries() =>
+    Directory.EnumerateFileSystemEntries(_dir).Select(p => Path.GetFileName(p)!).ToArray();
+
+  [Test]
+  public async Task ACrashWhileMovingOldFilesAside_IsRolledBack_NotDeleted()
+  {
+    // The swap moved a.txt aside, then crashed before it moved b.txt.
+    Write(".flowthru-staged-0123/a.txt", "new a");
+    Write(".flowthru-staged-0123/b.txt", "new b");
+    Write(".flowthru-staged-0123.replaced/a.txt", "old a");
+    Write("b.txt", "old b");
+
+    await Value(TextDirectory().RemoveStagedLeftovers());
+
+    Assert.That(Entries(), Is.EquivalentTo(new[] { "a.txt", "b.txt" }));
+    Assert.That(File.ReadAllText(PathOf("a.txt")), Is.EqualTo("old a"));
+    Assert.That(File.ReadAllText(PathOf("b.txt")), Is.EqualTo("old b"));
+  }
+
+  [Test]
+  public async Task ACrashWhilePlacingNewFiles_RestoresTheOldContents()
+  {
+    // Every old file is aside; a.txt and the fresh c.txt were placed, b.txt wasn't.
+    Write(".flowthru-staged-0123/b.txt", "new b");
+    Write(".flowthru-staged-0123.replaced/a.txt", "old a");
+    Write(".flowthru-staged-0123.replaced/b.txt", "old b");
+    Write(".flowthru-staged-0123.placed/a.txt", "");
+    Write(".flowthru-staged-0123.placed/c.txt", "");
+    Write("a.txt", "new a");
+    Write("c.txt", "new c");
+
+    await Value(TextDirectory().RemoveStagedLeftovers());
+
+    Assert.That(Entries(), Is.EquivalentTo(new[] { "a.txt", "b.txt" }));
+    Assert.That(File.ReadAllText(PathOf("a.txt")), Is.EqualTo("old a"));
+    Assert.That(File.ReadAllText(PathOf("b.txt")), Is.EqualTo("old b"));
+  }
+
+  [Test]
+  public async Task ACrashAfterTheSwapCommitted_KeepsTheNewContents()
+  {
+    // The swap finished and set the old files aside as obsolete; cleanup crashed.
+    Write(".flowthru-staged-0123.obsolete/a.txt", "old a");
+    Write(".flowthru-staged-0123.placed/a.txt", "");
+    Write("a.txt", "new a");
+
+    await Value(TextDirectory().RemoveStagedLeftovers());
+
+    Assert.That(Entries(), Is.EquivalentTo(new[] { "a.txt" }));
+    Assert.That(File.ReadAllText(PathOf("a.txt")), Is.EqualTo("new a"));
+  }
+
+  [Test]
+  public async Task ADirectorySave_LeavesNoStagingBehind()
+  {
+    Write("a.txt", "old a");
+    Write("b.txt", "old b");
+
+    await Value(
+      TextDirectory()
+        .Save(
+          new DirectoryOf<string>(
+            new Dictionary<string, string> { ["a.txt"] = "new a", ["c.txt"] = "new c" }
+          )
+        )
+    );
+
+    Assert.That(Entries(), Is.EquivalentTo(new[] { "a.txt", "c.txt" }));
+    Assert.That(File.ReadAllText(PathOf("a.txt")), Is.EqualTo("new a"));
+  }
+
   [Test]
   public void AnItem_ExposesItsStoragesCleanup()
   {
