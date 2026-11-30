@@ -33,8 +33,9 @@ public static class HttpFlowthruBuilderExtensions
   /// services.AddFlowthru(b =>
   /// {
   ///   b.UseHttp();
-  ///   b.RegisterCatalog(sp => new Catalog(
-  ///     basePath, sp.GetRequiredService&lt;IStorageMediumResolver&gt;()));
+  ///   // An item binds .Bind(b =&gt; b.Json().AtPath("https://host/data.json"));
+  ///   // the host attaches the resolver, so the catalog takes none.
+  ///   b.RegisterCatalog&lt;Catalog&gt;();
   /// });
   /// </code>
   /// </example>

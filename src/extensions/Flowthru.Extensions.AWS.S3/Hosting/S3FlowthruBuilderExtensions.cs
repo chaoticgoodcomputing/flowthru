@@ -42,8 +42,9 @@ public static class S3FlowthruBuilderExtensions
   /// services.AddFlowthru(b =>
   /// {
   ///   b.UseS3();
-  ///   b.RegisterCatalog(sp => new Catalog(
-  ///     basePath, sp.GetRequiredService&lt;IStorageMediumResolver&gt;()));
+  ///   // An item binds .Bind(b =&gt; b.Json().AtPath("s3://bucket/key.json"));
+  ///   // the host attaches the resolver, so the catalog takes none.
+  ///   b.RegisterCatalog&lt;Catalog&gt;();
   /// });
   /// </code>
   /// </example>
