@@ -104,7 +104,10 @@ public sealed class ResourceCheck
     var cache = Caching.CheckCache.Current;
     var resource = Resource.DisplayName;
     if (cache?.CanReuseResource(resource, Id, DefinitionHash, Ttl) == true)
-      return new CheckResult(Id, Label, Severity, CheckOutcome.Passed, null, ConditionSource, []);
+      return new CheckResult(Id, Label, Severity, CheckOutcome.Passed, null, ConditionSource, [])
+      {
+        Reused = true,
+      };
     var result = await Probe(services, ct).ConfigureAwait(false);
     cache?.RecordResource(resource, Id, DefinitionHash, result.Outcome);
     return result;

@@ -259,7 +259,8 @@ public sealed class CheckCache
   /// <summary>
   /// Mark <paramref name="itemLabel"/> invalid: its stored data failed an
   /// <c>AfterWrite</c> check that couldn't be withheld (ADR 0013). Readers
-  /// refuse it until a step rewrites it and its checks pass.
+  /// refuse it until a step rewrites it and its checks pass, or
+  /// <c>flowthru check</c> finds the check passing on what's stored.
   /// </summary>
   public void MarkInvalid(string itemLabel, string checkId, string checkLabel, string detail)
   {
@@ -283,7 +284,8 @@ public sealed class CheckCache
 
   /// <summary>
   /// Clear the invalid mark of <paramref name="itemLabel"/>: a step rewrote
-  /// it and its checks passed.
+  /// it and its checks passed, or <c>flowthru check</c> found the stored data
+  /// passing.
   /// </summary>
   public void ClearInvalid(string itemLabel)
   {

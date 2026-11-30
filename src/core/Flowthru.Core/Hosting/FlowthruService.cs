@@ -933,7 +933,12 @@ public sealed class FlowthruService : IFlowthruService
         switch (result.Outcome)
         {
           case CheckOutcome.Passed:
-            _logger.LogDebug("  ✓ {Item}: {Check}", report.ItemLabel, result.Label);
+            _logger.LogDebug(
+              "  ✓ {Item}: {Check}{Cached}",
+              report.ItemLabel,
+              result.Label,
+              result.Reused ? " (cached)" : ""
+            );
             break;
           case CheckOutcome.Skipped:
             _logger.LogInformation(
@@ -1093,6 +1098,7 @@ public sealed class FlowthruService : IFlowthruService
     }
 
     var itemReports = new List<ItemReport>();
+    var lifted = new List<string>();
     foreach (var item in selected)
     {
       // The built-ins the item declared at OnDemand run first, as the head of
@@ -1137,8 +1143,14 @@ public sealed class FlowthruService : IFlowthruService
         itemReports.Add(new ItemReport(item.Label, [.. builtins, .. skipped.Results]));
         continue;
       }
+      // An item marked invalid (ADR 0013) is also judged by its AfterWrite
+      // checks, the ones that can set the mark, so a pass can lift it.
+      var invalid = checkCache?.InvalidMark(item.Label);
       var checkedResult = await checkedItem
-        .RunStoredChecks(CheckAt.OnDemand, writtenByRun: written.Contains(item.Label))
+        .RunStoredChecks(
+          invalid is null ? CheckAt.OnDemand : CheckAt.OnDemand | CheckAt.AfterWrite,
+          writtenByRun: invalid is not null || written.Contains(item.Label)
+        )
         .Run(cancellationToken)
         .ConfigureAwait(false);
       var report = checkedResult switch
@@ -1151,11 +1163,26 @@ public sealed class FlowthruService : IFlowthruService
         report = new ItemReport(item.Label, [.. builtins, .. report.Results], report.Observations);
       if (report.Results.Count > 0 || report.Observations.Count > 0)
         itemReports.Add(report);
+      if (invalid is not null && LiftsMark(invalid, report))
+      {
+        checkCache!.ClearInvalid(item.Label);
+        lifted.Add(item.Label);
+        _logger.LogInformation(
+          "Lifted the invalid mark on {Item}: \"{Check}\" now passes",
+          item.Label,
+          invalid.CheckLabel
+        );
+      }
     }
 
     if (checkCache is not null && manifestItem is not null)
       await checkCache.SaveAsync(manifestItem, cancellationToken).ConfigureAwait(false);
-    return new OnDemandReport(itemReports, resourceReports, []);
+    return new OnDemandReport(itemReports, resourceReports, []) { LiftedInvalidMarks = lifted };
+
+    // The check that set the mark passed on what's stored now, and so did
+    // every other Error check judged with it.
+    static bool LiftsMark(InvalidItemMark invalid, ItemReport report) =>
+      report.Results.Any(r => r.Id == invalid.CheckId && r.Passed) && report.Errors.Count == 0;
 
     // The stored data couldn't be loaded: its on-demand checks can't run.
     static ItemReport Unreadable(ICheckedItem item, RuntimeError error)
