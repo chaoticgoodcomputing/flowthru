@@ -41,12 +41,12 @@ public sealed class ItemTestAnalyzer : DiagnosticAnalyzer
 
   private const string Category = "Flowthru.FUnit";
 
-  /// <summary>FU200: a test names a check label the item doesn't have.</summary>
+  /// <summary>FU200: a test names a check or observation label the item doesn't have.</summary>
   public static readonly DiagnosticDescriptor Fu200 =
     new(
       id: "FU200",
-      title: "Unknown check label",
-      messageFormat: "Item '{0}' has no check labelled \"{1}\"{2}",
+      title: "Unknown check or observation label",
+      messageFormat: "Item '{0}' has no {1} labelled \"{2}\"{3}",
       category: Category,
       defaultSeverity: DiagnosticSeverity.Error,
       isEnabledByDefault: true,
@@ -320,6 +320,7 @@ public sealed class ItemTestAnalyzer : DiagnosticAnalyzer
         use.Location,
         properties,
         subject.ItemName,
+        observed ? "observation" : "check",
         label,
         suggestion is null ? "." : $"; did you mean \"{suggestion}\"?"
       )

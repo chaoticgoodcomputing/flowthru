@@ -131,9 +131,13 @@ public class ItemTestAnalyzerTests
     Assert.That(unknown, Has.Count.EqualTo(2), string.Join("\n", unknown));
     Assert.That(
       unknown[0],
-      Does.Contain("\"mean ratin\"").And.Contain("did you mean \"mean rating\"")
+      Does.Contain("has no observation labelled \"mean ratin\"")
+        .And.Contain("did you mean \"mean rating\"")
     );
-    Assert.That(unknown[1], Does.Contain("\"rating should not be negative\""));
+    Assert.That(
+      unknown[1],
+      Does.Contain("has no observation labelled \"rating should not be negative\"")
+    );
   }
 
   [Test]
@@ -152,7 +156,10 @@ public class ItemTestAnalyzerTests
 
     AssertNoCompilerErrors(diagnostics);
     Assert.That(diagnostics.WithId("FU201"), Is.Empty);
-    Assert.That(diagnostics.WithId("FU200").Single().GetMessage(), Does.Contain("\"mean rating\""));
+    Assert.That(
+      diagnostics.WithId("FU200").Single().GetMessage(),
+      Does.Contain("has no check labelled \"mean rating\"")
+    );
   }
 
   /// <summary>A catalog whose Companies item declares one check and one observation.</summary>
