@@ -121,6 +121,119 @@ public class CheckMatrixTests
     Assert.That(Cells(lines, "id should not be blank"), Is.EqualTo("-  -  ●  -  -  -"));
   }
 
+  // ── Observations and resource checks have rows too ───────────────────────
+
+  /// <summary>A stand-in for a shared database handle.</summary>
+  public sealed class Warehouse;
+
+  public sealed class ObservedCatalog : CatalogAbstract
+  {
+    public IItem<IEnumerable<Company>> Raw =>
+      Declare(
+        Item.Of<IEnumerable<Company>>("Raw")
+          .Observe(metric: rows => rows.Average(c => c.Rating), label: "mean rating")
+          .Observe(
+            metric: rows => rows.Count(),
+            label: "row count",
+            at: CheckAt.PreFlightFull | CheckAt.AfterWrite
+          )
+          .Bind(_ => new WarehouseBinding())
+      );
+
+    // Bound through the same warehouse: its resource checks are listed once.
+    public IItem<IEnumerable<Company>> Copy =>
+      Declare(Item.Of<IEnumerable<Company>>("Copy").Bind(_ => new WarehouseBinding()));
+  }
+
+  private static IReadOnlyList<CheckTimingRow> ObservedMatrix()
+  {
+    var c = new ObservedCatalog();
+    return CheckMatrix.Of(
+      FlowBuilder.CreateFlow(
+        "main",
+        p => p.AddStep<IEnumerable<Company>, IEnumerable<Company>>("copy", r => r, c.Raw, c.Copy)
+      )
+    );
+  }
+
+  [Test]
+  public void EveryObservation_HasARowWithItsResolvedTimings()
+  {
+    var rows = ObservedMatrix().Where(r => r.Entry == CheckMatrixEntry.Observation);
+
+    Assert.That(
+      rows.Select(r => (r.ItemLabel, r.CheckLabel, r.Resolved.At, r.Resolved.Unhonored)),
+      Is.EqualTo(
+        new (string, string, CheckAt, CheckAt)[]
+        {
+          ("Raw", "mean rating", CheckAt.BeforeRead | CheckAt.OnDemand, CheckAt.Auto),
+          ("Raw", "row count", CheckAt.PreFlightFull, CheckAt.AfterWrite),
+        }
+      )
+    );
+  }
+
+  [Test]
+  public void EveryResourceCheck_HasOneRow_UnderItsResource_EvenWhenOnlyOnDemand()
+  {
+    var rows = ObservedMatrix().Where(r => r.Entry == CheckMatrixEntry.ResourceCheck).ToList();
+
+    Assert.That(
+      rows.Select(r => (r.ItemLabel, r.CheckLabel, r.Resolved.At)),
+      Is.EqualTo(
+        new (string, string, CheckAt)[]
+        {
+          ("Warehouse", "warehouse should be reachable", CheckAt.PreFlightSample),
+          ("Warehouse", "warehouse should answer", CheckAt.OnDemand),
+        }
+      )
+    );
+  }
+
+  [Test]
+  public void TheRenderedMatrix_ShowsResourcesFirst_AndMarksObservations()
+  {
+    var text = CheckMatrix.Render(ObservedMatrix());
+
+    var lines = text.Split('\n');
+    Assert.That(text, Does.Contain("Warehouse (shared resource)"));
+    Assert.That(
+      text.IndexOf("Warehouse (shared resource)", StringComparison.Ordinal),
+      Is.LessThan(text.IndexOf("Raw (", StringComparison.Ordinal))
+    );
+    Assert.That(Cells(lines, "warehouse should answer"), Is.EqualTo("○  ○  -  -  -  ●"));
+    Assert.That(lines.Single(l => l.Contains("mean rating")).TrimStart(), Does.StartWith("◆"));
+    Assert.That(Cells(lines, "row count"), Is.EqualTo("-  ●  -  !  ○  ○"));
+  }
+
+  private sealed record WarehouseBinding : IBinding<IEnumerable<Company>>
+  {
+    public string Format => "warehouse";
+
+    public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+
+    public IBinding<IEnumerable<Company>> WithValues(IReadOnlyDictionary<string, string> values) =>
+      this;
+
+    public IReadOnlyList<Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [Flowthru.Validation.Runtime.ServiceDependency.Of<Warehouse>()];
+
+    public IReadOnlyList<ResourceCheck> ResourceChecks =>
+      Resource
+        .Of(Flowthru.Validation.Runtime.ServiceDependency.Of<Warehouse>())
+        .Using<Warehouse>()
+        .Check(condition: (_, _) => Task.FromResult(true), label: "warehouse should be reachable")
+        .Check(
+          condition: (_, _) => Task.FromResult(true),
+          label: "warehouse should answer",
+          at: CheckAt.OnDemand
+        );
+
+    public Flowthru.Data.Storage.IStorageAdapter<IEnumerable<Company>> CreateAdapter(
+      BindingContext context
+    ) => new Flowthru.Data.Storage.MemoryStorageAdapter<IEnumerable<Company>>();
+  }
+
   private static string Cells(string[] lines, string check) =>
     lines.Single(l => l.Contains(check, StringComparison.Ordinal))[^16..].TrimEnd();
 

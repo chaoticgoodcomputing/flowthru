@@ -421,7 +421,19 @@ public sealed class Item<T>
       CheckTimings.Possible(c.Kind, role),
       CheckTimings.Resolve(c.Kind, c.At, role, BindingTraits)
     ));
-    return [.. builtins, .. declared];
+    var observed = Observations.Select(o => new CheckTimingRow(
+      Label,
+      o.Label,
+      CheckKind.Dataset,
+      o.At,
+      role,
+      ObservationTimings.Possible(role),
+      ObservationTimings.Resolve(o.At, role, BindingTraits)
+    )
+    {
+      Entry = CheckMatrixEntry.Observation,
+    });
+    return [.. builtins, .. declared, .. observed];
   }
 
   /// <inheritdoc/>
