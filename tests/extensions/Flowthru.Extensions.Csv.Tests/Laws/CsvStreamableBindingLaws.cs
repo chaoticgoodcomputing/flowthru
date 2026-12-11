@@ -28,7 +28,7 @@ public class CsvStreamableBindingLaws : IStreamableBindingLaws<FlatRow>
   }
 
   protected override IItem<IEnumerable<FlatRow>> CreateItem() =>
-    ItemFactory.Bind(
+    TestItems.Bind(
       Item.Of<IEnumerable<FlatRow>>("Rows")
         .Streamable()
         .Bind(b => b.Csv().AtPath($"rows-{Guid.NewGuid():N}.csv")),

@@ -2,23 +2,20 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Extensions.Csv.Tests.Fixtures;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 using SysIO = System.IO;
 
 namespace Flowthru.Extensions.Csv.Tests;
 
 /// <summary>
-/// Smart-constructor smoke tests for the
-/// <see cref="CsvItemFactoryExtensions"/> extension methods —
-/// verifies the user-facing surface
-/// <c>ItemFactory.Enumerable.Csv&lt;T&gt;(...)</c> and
-/// <c>ItemFactory.Directory.Csv&lt;T&gt;(...)</c> resolves to working
-/// <see cref="IItem{T}"/> instances and round-trips through the
-/// composed adapter.
+/// Items bound with <c>b.Csv()</c> and <c>b.Directory(f =&gt; f.Csv())</c>
+/// round-trip through the composed adapter, apply their format options and
+/// surface a header mismatch as a typed error.
 /// </summary>
 [TestFixture]
 [Category("Csv")]
-public class CsvItemFactoryExtensionsTests
+public class CsvItemTests
 {
   private string _root = null!;
 
@@ -44,13 +41,15 @@ public class CsvItemFactoryExtensionsTests
     }
   }
 
-  // ── Enumerable.Csv<T> ────────────────────────────────────────────────
+  // ── b.Csv() ────────────────────────────────────────────────
 
   [Test]
   public async Task EnumerableCsv_RoundTripsThroughComposedAdapter()
   {
     var path = SysIO.Path.Combine(_root, "rows.csv");
-    var item = ItemFactory.Enumerable.Csv<FlatRow>("rows", path);
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<FlatRow>>("rows").Bind(b => b.Csv().AtPath(path))
+    );
 
     var input = new[]
     {
@@ -82,7 +81,9 @@ public class CsvItemFactoryExtensionsTests
   [Test]
   public void EnumerableCsv_BuildsItemWithExpectedLabel()
   {
-    var item = ItemFactory.Enumerable.Csv<FlatRow>("companies", "ignored.csv");
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<FlatRow>>("companies").Bind(b => b.Csv().AtPath("ignored.csv"))
+    );
     Assert.That(item.Label, Is.EqualTo("companies"));
   }
 
@@ -95,10 +96,9 @@ public class CsvItemFactoryExtensionsTests
       "id,nullable_name,non_nullable_name,nullable_value\n" + "1,NA,X,7\n" + "2,Y,Z,NA\n"
     );
 
-    var item = ItemFactory.Enumerable.Csv<NullableRow>(
-      "rows",
-      path,
-      nullValues: new[] { "", "NA" }
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<NullableRow>>("rows")
+        .Bind(b => b.Csv().WithNullValues(new[] { "", "NA" }).AtPath(path))
     );
 
     var loadResult = await item.Load().Run();
@@ -116,12 +116,15 @@ public class CsvItemFactoryExtensionsTests
     );
   }
 
-  // ── Directory.Csv<T> ─────────────────────────────────────────────────
+  // ── b.Directory(f => f.Csv()) ─────────────────────────────────────────────────
 
   [Test]
   public async Task DirectoryCsv_RoundTripsOneFilePerEntry()
   {
-    var item = ItemFactory.Directory.Csv<FlatRow>("dir", _root);
+    var item = TestItems.Bind(
+      Item.Of<DirectoryOf<IEnumerable<FlatRow>>>("dir")
+        .Bind(b => b.Directory(f => f.Csv()).AtPath(_root))
+    );
 
     var input = new DirectoryOf<IEnumerable<FlatRow>>(
       new Dictionary<string, IEnumerable<FlatRow>>
@@ -160,7 +163,10 @@ public class CsvItemFactoryExtensionsTests
     var stale = SysIO.Path.Combine(_root, "stale.csv");
     await SysIO.File.WriteAllTextAsync(stale, "Id,Name,Value\n99,stale,9.9\n");
 
-    var item = ItemFactory.Directory.Csv<FlatRow>("dir", _root);
+    var item = TestItems.Bind(
+      Item.Of<DirectoryOf<IEnumerable<FlatRow>>>("dir")
+        .Bind(b => b.Directory(f => f.Csv()).AtPath(_root))
+    );
     var fresh = new DirectoryOf<IEnumerable<FlatRow>>(
       new Dictionary<string, IEnumerable<FlatRow>>
       {
@@ -189,7 +195,10 @@ public class CsvItemFactoryExtensionsTests
   [Test]
   public void DirectoryCsv_BuildsItemWithExpectedLabel()
   {
-    var item = ItemFactory.Directory.Csv<FlatRow>("shuttles", _root);
+    var item = TestItems.Bind(
+      Item.Of<DirectoryOf<IEnumerable<FlatRow>>>("shuttles")
+        .Bind(b => b.Directory(f => f.Csv()).AtPath(_root))
+    );
     Assert.That(item.Label, Is.EqualTo("shuttles"));
   }
 
@@ -207,7 +216,9 @@ public class CsvItemFactoryExtensionsTests
     var path = SysIO.Path.Combine(_root, "wrong-headers.csv");
     await SysIO.File.WriteAllTextAsync(path, "WrongCol,AlsoWrong,VeryWrong\n1,2,3\n");
 
-    var item = ItemFactory.Enumerable.Csv<FlatRow>("rows", path);
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<FlatRow>>("rows").Bind(b => b.Csv().AtPath(path))
+    );
     var loadResult = await item.Load().Run();
 
     Assert.That(

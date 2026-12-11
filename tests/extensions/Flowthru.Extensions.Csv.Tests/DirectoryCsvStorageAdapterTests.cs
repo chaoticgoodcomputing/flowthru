@@ -10,7 +10,7 @@ namespace Flowthru.Extensions.Csv.Tests;
 /// <summary>
 /// End-to-end tests for the
 /// <see cref="DirectoryStorageAdapter{T}"/> + per-file CSV adapter
-/// composition that backs <c>ItemFactory.Directory.Csv&lt;TRow&gt;</c>.
+/// composition that backs <c>b.Directory(f =&gt; f.Csv())</c>.
 /// Covers Load / Save / Exists / ProbeSample contracts under the
 /// directory-spread shape.
 /// </summary>
