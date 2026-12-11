@@ -16,9 +16,10 @@ namespace SpaceflightsStagingSchema.Data;
 /// <remarks>
 /// <para>
 /// All items declare <see cref="Flowthru.Data.Storage.EFCore.DbScope.Explicit(string)"/>
-/// with <see cref="LandingCatalog.SharedScope"/>. The shared scope is what
-/// lets Flowthru publish a staged item from <c>staging</c> with one
-/// server-side <c>INSERT … SELECT</c>.
+/// with <see cref="LandingCatalog.SharedScope"/>, so a step that returns a
+/// query over one table writes another server-side. A staged item's staging
+/// table lives in <c>public_staging</c>, in the same database, so Flowthru
+/// publishes it with one server-side <c>INSERT … SELECT</c>.
 /// </para>
 /// <para>
 /// DataScience and Reporting read from this catalog and write back to it.

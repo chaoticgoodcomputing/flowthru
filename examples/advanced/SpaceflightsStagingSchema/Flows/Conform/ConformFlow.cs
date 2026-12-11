@@ -7,7 +7,8 @@ namespace SpaceflightsStagingSchema.Flows.Conform;
 
 /// <summary>
 /// Conforms the three landed tables to production's foreign keys. Each
-/// production item is staged: its step writes the <c>staging</c> schema, the
+/// production item is staged: its step writes its table in the
+/// <c>public_staging</c> schema, the
 /// item's checks audit the rows there, and only then does Flowthru publish
 /// them into <c>public</c>.
 /// </summary>

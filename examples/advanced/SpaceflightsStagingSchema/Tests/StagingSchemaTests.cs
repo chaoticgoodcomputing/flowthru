@@ -10,7 +10,7 @@ namespace SpaceflightsStagingSchema.Tests;
 
 /// <summary>
 /// The example against a real PostgreSQL server: runs create the
-/// <c>landing</c> and <c>staging</c> schemas and record them, a dry run
+/// <c>landing</c> and <c>public_staging</c> schemas and record them, a dry run
 /// creates nothing, a rerun drops nothing, and <c>flowthru clean</c> drops
 /// only what runs created. Point <c>FLOWTHRU_PG_TEST_CONNSTRING</c> at a
 /// server whose role may create databases; each test gets a fresh one.
@@ -105,11 +105,38 @@ public class StagingSchemaTests
 
     Assert.That(await ProductionCompaniesAsync(), Is.GreaterThan(0));
     Assert.That(await SchemaOidAsync("landing"), Is.Not.Null);
-    Assert.That(await SchemaOidAsync("staging"), Is.Not.Null);
+    Assert.That(await SchemaOidAsync("public_staging"), Is.Not.Null);
     Assert.That(
       OwnedNamespaces().Select(n => n.Key.Split('|')[^1]),
-      Is.EquivalentTo(new[] { "landing", "staging" }),
+      Is.EquivalentTo(new[] { "landing", "public_staging" }),
       "public existed before the run, so it is never Flowthru's."
+    );
+  }
+
+  [Test]
+  public async Task TheStagingTables_AreDerivedFromProduction_WithoutItsForeignKeys()
+  {
+    await RunAsync();
+
+    Assert.That(
+      await ScalarAsync("SELECT count(*) FROM public_staging.\"Companies\""),
+      Is.EqualTo(await ProductionCompaniesAsync()),
+      "Publishing copies the staging rows and leaves them for inspection."
+    );
+    Assert.That(
+      await ScalarAsync(
+        "SELECT count(*) FROM information_schema.table_constraints "
+          + "WHERE table_schema = 'public_staging' AND constraint_type = 'FOREIGN KEY'"
+      ),
+      Is.Zero
+    );
+    Assert.That(
+      await ScalarAsync(
+        "SELECT count(*) FROM information_schema.table_constraints "
+          + "WHERE table_schema = 'public' AND constraint_type = 'FOREIGN KEY'"
+      ),
+      Is.EqualTo(2),
+      "Production keeps its foreign keys."
     );
   }
 
@@ -119,7 +146,7 @@ public class StagingSchemaTests
     await RunAsync(new ExecutionOptions { DryRun = DryRunOption.On });
 
     Assert.That(await SchemaOidAsync("landing"), Is.Null);
-    Assert.That(await SchemaOidAsync("staging"), Is.Null);
+    Assert.That(await SchemaOidAsync("public_staging"), Is.Null);
     Assert.That(
       await ScalarAsync("SELECT to_regclass('public.\"Companies\"')::text"),
       Is.Null.Or.EqualTo(DBNull.Value)
@@ -131,13 +158,13 @@ public class StagingSchemaTests
   {
     await RunAsync();
     var landing = await SchemaOidAsync("landing");
-    var staging = await SchemaOidAsync("staging");
+    var staging = await SchemaOidAsync("public_staging");
     var companies = await ProductionCompaniesAsync();
 
     await RunAsync();
 
     Assert.That(await SchemaOidAsync("landing"), Is.EqualTo(landing));
-    Assert.That(await SchemaOidAsync("staging"), Is.EqualTo(staging));
+    Assert.That(await SchemaOidAsync("public_staging"), Is.EqualTo(staging));
     Assert.That(await ProductionCompaniesAsync(), Is.EqualTo(companies));
   }
 
@@ -156,7 +183,7 @@ public class StagingSchemaTests
 
     Assert.That(applied.Namespaces.Select(n => n.Done), Is.All.True);
     Assert.That(await SchemaOidAsync("landing"), Is.Null);
-    Assert.That(await SchemaOidAsync("staging"), Is.Null);
+    Assert.That(await SchemaOidAsync("public_staging"), Is.Null);
     Assert.That(await ProductionCompaniesAsync(), Is.EqualTo(companies));
     Assert.That(OwnedNamespaces(), Is.Empty);
   }

@@ -20,8 +20,8 @@ namespace SpaceflightsStagingSchema;
 /// <summary>
 /// Spaceflights pipeline over PostgreSQL: raw data lands in a <c>landing</c>
 /// schema, and Conform writes the production tables through staging items
-/// in a <c>staging</c> schema, audited there before Flowthru publishes them
-/// into <c>public</c>. A run creates the schemas and tables it needs; only
+/// in the derived <c>public_staging</c> schema, audited there before
+/// Flowthru publishes them into <c>public</c>. A run creates the schemas and tables it needs; only
 /// <c>flowthru clean</c> drops anything.
 /// </summary>
 public class Program
@@ -81,12 +81,13 @@ public class Program
       ?? configuration.GetConnectionString(ConnectionStringName)
       ?? StartContainer(services);
 
-    // Three contexts over one database, one per schema. No schema or table is
-    // created here: a run creates what its items write when it is missing.
+    // Two contexts over one database, one per schema. The staged production
+    // items need no context of their own: each derives its staging table
+    // from ProductionDbContext. No schema or table is created here: a run
+    // creates what its items write when it is missing.
     #region docs:register-efcore-npgsql
     services.AddDbContextFactory<LandingDbContext>(options => options.UseNpgsql(database));
     #endregion
-    services.AddDbContextFactory<StagingDbContext>(options => options.UseNpgsql(database));
     services.AddDbContextFactory<ProductionDbContext>(options => options.UseNpgsql(database));
 
     services.AddFlowthru(flowthru =>

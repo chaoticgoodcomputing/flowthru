@@ -8,10 +8,10 @@ namespace SpaceflightsStagingSchema.Data;
 public partial class ProductionCatalog
 {
   /// <summary>
-  /// Production companies. Staged: Conform writes the <c>staging</c> schema,
-  /// the rating check audits the rows there, and only then are they
-  /// published into <c>public</c>. Downstream flows read it as a deferred
-  /// query.
+  /// Production companies. Staged: Conform writes the same table in the
+  /// derived <c>public_staging</c> schema, the rating check audits the rows
+  /// there, and only then are they published into <c>public</c>.
+  /// Downstream flows read it as a deferred query.
   /// </summary>
   #region docs:staged-efcore-item
   public IItem<IEnumerable<PreprocessedCompanySchema>> Companies =>
@@ -23,11 +23,7 @@ public partial class ProductionCatalog
           label: "rating should be between 0 and 1",
           at: CheckAt.AfterWrite
         )
-        .Staged(b =>
-          b.Using<StagingDbContext>()
-            .EFCoreQuery()
-            .WithScope(DbScope.Explicit(LandingCatalog.SharedScope))
-        )
+        .Staged()
         .Bind(b =>
           b.Using<ProductionDbContext>()
             .EFCoreQuery()
@@ -44,11 +40,7 @@ public partial class ProductionCatalog
     Declare(
       Item.Of<IEnumerable<PreprocessedShuttleSchema>>("ProductionShuttles")
         .CheckWriteTarget()
-        .Staged(b =>
-          b.Using<StagingDbContext>()
-            .EFCoreQuery()
-            .WithScope(DbScope.Explicit(LandingCatalog.SharedScope))
-        )
+        .Staged()
         .Bind(b =>
           b.Using<ProductionDbContext>()
             .EFCoreQuery()
@@ -64,11 +56,7 @@ public partial class ProductionCatalog
     Declare(
       Item.Of<IEnumerable<PreprocessedReviewSchema>>("ProductionReviews")
         .CheckWriteTarget()
-        .Staged(b =>
-          b.Using<StagingDbContext>()
-            .EFCoreQuery()
-            .WithScope(DbScope.Explicit(LandingCatalog.SharedScope))
-        )
+        .Staged()
         .Bind(b =>
           b.Using<ProductionDbContext>()
             .EFCoreQuery()
