@@ -41,6 +41,8 @@
              Link="Shared/PythonVersionConstraint.cs" />
     <Compile Include="$(RepoRoot)src/extensions/Flowthru.Extensions.Python/Step/Python/Internal/PythonRequirementsAlgebra.cs"
              Link="Shared/PythonRequirementsAlgebra.cs" />
+    <Compile Include="$(RepoRoot)src/extensions/Flowthru.Extensions.Python/Step/Python/Internal/PythonPackageNames.cs"
+             Link="Shared/PythonPackageNames.cs" />
   </ItemGroup>
 
 </Project>

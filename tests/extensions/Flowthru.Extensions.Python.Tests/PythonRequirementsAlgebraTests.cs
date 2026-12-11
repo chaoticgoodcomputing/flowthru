@@ -212,6 +212,21 @@ public class PythonRequirementsAlgebraTests
   }
 
   [Test]
+  public void Fold_GroupsByThePep503NormalizedName()
+  {
+    var input = new[]
+    {
+      new PythonPackageRequirement("typing_extensions", ">=4", "A"),
+      new PythonPackageRequirement("typing-extensions", "<5", "B"),
+      new PythonPackageRequirement("Typing.Extensions", null, "C"),
+    };
+
+    var result = PythonRequirementsAlgebra.Fold(input);
+    Assert.That(result, Has.Length.EqualTo(1));
+    Assert.That(result[0].Declarers, Has.Length.EqualTo(3));
+  }
+
+  [Test]
   public void Fold_IntersectsConstraintsAcrossDeclarers()
   {
     var input = new[]
