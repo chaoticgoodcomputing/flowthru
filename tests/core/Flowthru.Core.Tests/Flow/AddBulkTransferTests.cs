@@ -704,7 +704,7 @@ public class AddBulkTransferTests
   /// tracking stream, optionally failing after a byte threshold so pump
   /// failure paths can be exercised.
   /// </summary>
-  private sealed class StubBulkExport : ISupportsBulkExport
+  internal sealed class StubBulkExport : ISupportsBulkExport
   {
     private readonly byte[] _payload;
     private readonly long _failAfterBytes;
@@ -738,7 +738,7 @@ public class AddBulkTransferTests
   /// Import capability double: records everything the pump writes into a
   /// <see cref="RecordingBulkImportChannel"/>, or fails on open.
   /// </summary>
-  private sealed class StubBulkImport : ISupportsBulkImport
+  internal sealed class StubBulkImport : ISupportsBulkImport
   {
     private readonly bool _failOnOpen;
 
@@ -769,7 +769,7 @@ public class AddBulkTransferTests
   /// observable Completed/Disposed flags — the in-memory stand-in for a
   /// transactional importer.
   /// </summary>
-  private sealed class RecordingBulkImportChannel : BulkImportChannel
+  internal sealed class RecordingBulkImportChannel : BulkImportChannel
   {
     private readonly MemoryStream _buffer = new();
 
@@ -966,7 +966,7 @@ public class AddBulkTransferTests
   /// (<see cref="ISupportsStreamingView{TRow}"/>) and can declare service
   /// dependencies, a fingerprint, and a bulk-export capability.
   /// </summary>
-  private sealed class StubStreamingSource<T>
+  internal sealed class StubStreamingSource<T>
     : IItem<IEnumerable<T>>,
       ISupportsStreamingView<T>,
       ISupportsFingerprint
@@ -1036,7 +1036,7 @@ public class AddBulkTransferTests
   /// declare service dependencies, a fingerprint, and a bulk-import
   /// capability.
   /// </summary>
-  private sealed class StubSinkTarget<T>
+  internal sealed class StubSinkTarget<T>
     : IItem<IEnumerable<T>>,
       ISupportsStreamingSink<T>,
       ISupportsFingerprint
@@ -1092,7 +1092,7 @@ public class AddBulkTransferTests
       new() { Fingerprint = _fingerprint is null ? null : this, BulkImport = _import };
   }
 
-  private sealed class RecordingSink<T> : IFlowSink<T>
+  internal sealed class RecordingSink<T> : IFlowSink<T>
   {
     public RecordingSink(int batchSize) => BatchSize = batchSize;
 
