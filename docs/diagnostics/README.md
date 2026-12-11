@@ -124,6 +124,8 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT1416 | `.Constrain(…)` is replaced by restrictions and opt-ins | [FT1416](./FT1416.md) |
 | FT1417 | Capability opt-in declared after `.Bind(…)` | [FT1417](./FT1417.md) |
 | FT1418 | Removed `StorageTraits` member | [FT1418](./FT1418.md) |
+| FT1419 | Recorded metadata item isn't declared `.Persistent()` | [FT1419](./FT1419.md) |
+| FT1420 | `BindRecordedMetadata` override returns an untyped binding | [FT1420](./FT1420.md) |
 | FT2001 | Single-producer invariant violated | no page yet |
 | FT2002 | Step type alignment violated | no page yet |
 | FT2010 | Schema property uses a set type that may not round-trip | no page yet |
@@ -151,6 +153,8 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT3030 | Pre-flight: the state lock is held | [FT3030](./FT3030.md) |
 | FT3031 | Pre-flight: the state store can't hold a lock | [FT3031](./FT3031.md) |
 | FT3032 | Pre-flight: the state lock record couldn't be used | [FT3032](./FT3032.md) |
+| FT3033 | Pre-flight: recorded metadata isn't declared `.Persistent()` | [FT3033](./FT3033.md) |
+| FT3034 | Pre-flight: the state store can't keep Flowthru's state here | [FT3034](./FT3034.md) |
 | FT4001 | Runtime: external failure | no page yet |
 | FT4002 | Runtime: step failed | no page yet |
 | FT4003 | Runtime: cancelled | no page yet |
