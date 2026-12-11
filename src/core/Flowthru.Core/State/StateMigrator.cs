@@ -115,9 +115,7 @@ public sealed class StateMigrator
         .LocationOfAsync(manifestItem, cancellationToken)
         .ConfigureAwait(false);
       switch (
-        await StoredDocuments
-          .ReadRawAsync(manifestItem, cancellationToken)
-          .ConfigureAwait(false)
+        await StoredDocuments.ReadRawAsync(manifestItem, cancellationToken).ConfigureAwait(false)
       )
       {
         case RawRead.Read { Document: var document }
@@ -183,14 +181,7 @@ public sealed class StateMigrator
     }
     foreach (var (location, item, moves) in targets)
     {
-      await PlanRecordedMetadataAsync(
-          builder,
-          item,
-          location,
-          moves,
-          upgraders,
-          cancellationToken
-        )
+      await PlanRecordedMetadataAsync(builder, item, location, moves, upgraders, cancellationToken)
         .ConfigureAwait(false);
     }
 
@@ -312,9 +303,7 @@ public sealed class StateMigrator
     JsonObject working;
     int? from;
     var steps = new List<string>();
-    switch (
-      await StoredDocuments.ReadRawAsync(item, cancellationToken).ConfigureAwait(false)
-    )
+    switch (await StoredDocuments.ReadRawAsync(item, cancellationToken).ConfigureAwait(false))
     {
       case RawRead.Missing:
         if (moves.Count == 0)
@@ -324,6 +313,7 @@ public sealed class StateMigrator
         {
           [StoredDocuments.VersionProperty] = current,
           [InvalidItemsProperty] = new JsonObject(),
+          [RecordedMetadataOwnershipUpgrader.OwnedNamespacesProperty] = new JsonObject(),
         };
         break;
       case RawRead.Read { Document: var stored }:

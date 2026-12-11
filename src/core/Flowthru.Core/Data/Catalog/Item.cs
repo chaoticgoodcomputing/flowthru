@@ -23,7 +23,8 @@ public sealed class Item<T>
     IHasBindingTraits,
     IImplicitlyBoundItem,
     IStagesWrites,
-    IWapItem
+    IWapItem,
+    IProvisionedItem
 {
   private readonly IStorageAdapter<T> _storage;
   private readonly ILogger _logger;
@@ -146,6 +147,15 @@ public sealed class Item<T>
   bool IWapItem.IsTransient => IsTransient;
 
   string IWapItem.StoreName => _storage.GetType().Name;
+
+  string IProvisionedItem.StoreName => StoreName;
+
+  private string StoreName =>
+    _storage.GetType() is { IsGenericType: true } generic
+      ? generic.Name[..generic.Name.IndexOf('`')]
+      : _storage.GetType().Name;
+
+  ISupportsProvisioning? IProvisionedItem.Provisioning => _storage as ISupportsProvisioning;
 
   bool IWapItem.CanDelete => _storage is ISupportsDelete { CanDelete: true };
 

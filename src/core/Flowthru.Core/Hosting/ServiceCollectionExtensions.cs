@@ -90,7 +90,15 @@ public static class ServiceCollectionExtensions
       RecordedMetadataStorage.Bind(sp, RecordedMetadataStorage.DefaultBinding)
     );
     services.AddSingleton<Flowthru.State.IDocumentUpgrader, CacheManifestUpgrader>();
+    services.AddSingleton<
+      Flowthru.State.IDocumentUpgrader,
+      Flowthru.State.RecordedMetadataOwnershipUpgrader
+    >();
     services.AddSingleton(sp => new Flowthru.State.StateMigrator(
+      sp,
+      sp.GetRequiredService<FlowthruServiceBuilder>()
+    ));
+    services.AddSingleton(sp => new Flowthru.State.NamespaceCleaner(
       sp,
       sp.GetRequiredService<FlowthruServiceBuilder>()
     ));

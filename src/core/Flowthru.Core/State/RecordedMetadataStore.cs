@@ -15,6 +15,15 @@ namespace Flowthru.State;
 public sealed record InvalidityChange(InvalidItemMark? Mark, DateTimeOffset At);
 
 /// <summary>
+/// A change to a namespace's ownership record: <see cref="Record"/> made, or
+/// removed when <c>null</c> (the namespace was dropped), at <see cref="At"/>.
+/// Saves merge changes last-write-wins by <see cref="At"/>.
+/// </summary>
+/// <param name="Record">The new record; <c>null</c> when the record is removed.</param>
+/// <param name="At">When the change was made.</param>
+public sealed record OwnershipChange(OwnershipRecord? Record, DateTimeOffset At);
+
+/// <summary>
 /// Load and save helpers for the <see cref="IItem{T}"/> over a catalog's
 /// <see cref="RecordedMetadata"/>.
 /// </summary>
@@ -102,7 +111,7 @@ public static class RecordedMetadataStore
   /// or writing it failed. The caller reports it, since a lost invalid mark
   /// would let a later run read data a check failed.
   /// </returns>
-  public static async Task<bool> SaveAsync(
+  public static Task<bool> SaveAsync(
     IItem<RecordedMetadata> item,
     IReadOnlyDictionary<string, InvalidityChange> changes,
     CancellationToken cancellationToken = default
@@ -110,32 +119,101 @@ public static class RecordedMetadataStore
   {
     ArgumentNullException.ThrowIfNull(item);
     ArgumentNullException.ThrowIfNull(changes);
-    if (changes.Count == 0)
-      return true;
+    return changes.Count == 0
+      ? Task.FromResult(true)
+      : UpdateAsync(
+        item,
+        stored =>
+          stored with
+          {
+            InvalidItems = Merge(
+              stored.InvalidItems,
+              changes,
+              m => m.RecordedAt,
+              c => c.Mark,
+              c => c.At
+            ),
+          },
+        cancellationToken
+      );
+  }
+
+  /// <summary>
+  /// Merge ownership <paramref name="changes"/>, keyed by namespace key, into
+  /// the stored document (re-loaded just before saving) and write it, as
+  /// <see cref="SaveAsync"/> does for invalid marks. Each change replaces the
+  /// stored record when it is at least as recent.
+  /// </summary>
+  /// <returns>
+  /// <c>false</c> when the changes weren't saved: the document can't be used,
+  /// or writing it failed.
+  /// </returns>
+  public static Task<bool> SaveOwnershipAsync(
+    IItem<RecordedMetadata> item,
+    IReadOnlyDictionary<string, OwnershipChange> changes,
+    CancellationToken cancellationToken = default
+  )
+  {
+    ArgumentNullException.ThrowIfNull(item);
+    ArgumentNullException.ThrowIfNull(changes);
+    return changes.Count == 0
+      ? Task.FromResult(true)
+      : UpdateAsync(
+        item,
+        stored =>
+          stored with
+          {
+            OwnedNamespaces = Merge(
+              stored.OwnedNamespaces,
+              changes,
+              r => r.RecordedAt,
+              c => c.Record,
+              c => c.At
+            ),
+          },
+        cancellationToken
+      );
+  }
+
+  private static async Task<bool> UpdateAsync(
+    IItem<RecordedMetadata> item,
+    Func<RecordedMetadata, RecordedMetadata> update,
+    CancellationToken cancellationToken
+  )
+  {
     var load = await LoadAsync(item, cancellationToken).ConfigureAwait(false);
     if (!load.TryGetMetadata(out var stored))
       return false;
-    var marks = new Dictionary<string, InvalidItemMark>(
-      stored.InvalidItems,
-      StringComparer.Ordinal
-    );
-    foreach (var (label, change) in changes)
-    {
-      if (marks.TryGetValue(label, out var prior) && prior.RecordedAt > change.At)
-        continue;
-      if (change.Mark is null)
-        marks.Remove(label);
-      else
-        marks[label] = change.Mark;
-    }
-    var updated = stored with
-    {
-      SchemaVersion = RecordedMetadataSchema.CurrentVersion,
-      InvalidItems = marks,
-    };
+    var updated = update(stored) with { SchemaVersion = RecordedMetadataSchema.CurrentVersion };
     var written = await StoredDocuments
       .WriteAsync(item, updated, cancellationToken)
       .ConfigureAwait(false);
     return written is EffResult<FlowUnit>.Success;
+  }
+
+  /// <summary>
+  /// <paramref name="stored"/> with each change applied that is at least as
+  /// recent as the entry it replaces; a change to <c>null</c> removes it.
+  /// </summary>
+  private static Dictionary<string, TEntry> Merge<TEntry, TChange>(
+    IReadOnlyDictionary<string, TEntry> stored,
+    IReadOnlyDictionary<string, TChange> changes,
+    Func<TEntry, DateTimeOffset> recordedAt,
+    Func<TChange, TEntry?> entryOf,
+    Func<TChange, DateTimeOffset> changedAt
+  )
+    where TEntry : class
+  {
+    var merged = new Dictionary<string, TEntry>(stored, StringComparer.Ordinal);
+    foreach (var (key, change) in changes)
+    {
+      if (merged.TryGetValue(key, out var prior) && recordedAt(prior) > changedAt(change))
+        continue;
+      if (entryOf(change) is { } entry)
+        merged[key] = entry;
+      else
+        merged.Remove(key);
+    }
+    return merged;
   }
 }

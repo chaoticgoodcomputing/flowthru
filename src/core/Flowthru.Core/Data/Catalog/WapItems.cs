@@ -29,6 +29,19 @@ internal interface IWapItem
   Flow.PublishPair PublishPair();
 }
 
+/// <summary>
+/// What Core reads about provisioning an item without knowing its type: the
+/// store's <see cref="Storage.ISupportsProvisioning"/>, when it has one.
+/// </summary>
+internal interface IProvisionedItem
+{
+  /// <summary>The item's store, as provisioning sees it; <c>null</c> when it can't provision.</summary>
+  Storage.ISupportsProvisioning? Provisioning { get; }
+
+  /// <summary>The name of the store behind the item, for messages and records.</summary>
+  string StoreName { get; }
+}
+
 /// <summary>Write-audit-publish helpers over untyped items.</summary>
 internal static class WapItems
 {

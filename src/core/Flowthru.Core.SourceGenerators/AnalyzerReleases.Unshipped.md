@@ -53,6 +53,7 @@
 | FT3021  | Flowthru.Validation | Error    | Pre-flight: recorded metadata is newer or unreadable and was not overwritten      |
 | FT3022  | Flowthru.Validation | Error    | Pre-flight: a staging item has no rung to publish it to its item                  |
 | FT3023  | Flowthru.Validation | Error    | Pre-flight: a transient item's store can't delete what it stores                  |
+| FT3024  | Flowthru.Validation | Error    | Pre-flight: provisioning an item's namespace or table failed                      |
 | FT4001  | Flowthru.Runtime    | Error    | Runtime: external failure                                                         |
 | FT4002  | Flowthru.Runtime    | Error    | Runtime: step failed                                                              |
 | FT4003  | Flowthru.Runtime    | Error    | Runtime: cancelled                                                                |
