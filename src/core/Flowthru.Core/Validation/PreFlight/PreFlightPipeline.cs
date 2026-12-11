@@ -704,9 +704,8 @@ public static class PreFlightPipeline
   }
 
   /// <summary>
-  /// The pre-flight tiers the run's <paramref name="level"/> selects
-  /// for <paramref name="item"/>: the sample tier at shallow depth, both tiers
-  /// at deep; <see cref="InspectionLevel.None"/> selects none.
+  /// The pre-flight tiers the run's <paramref name="level"/> selects:
+  /// the sample tier at shallow depth, both tiers at deep; <see cref="InspectionLevel.None"/> selects none.
   /// </summary>
   private static CheckAt TiersFor(InspectionLevel level) =>
     level switch
