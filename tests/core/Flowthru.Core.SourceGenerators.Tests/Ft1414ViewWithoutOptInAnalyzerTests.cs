@@ -8,9 +8,11 @@ namespace Flowthru.Core.SourceGenerators.Tests;
 
 /// <summary>
 /// FT1414: <c>.AsStream()</c> on a catalog item whose declaration didn't opt
-/// into <c>.Streamable()</c> fails the build, whether the catalog is in the
-/// same project (read from source) or another one (read from the attributes
-/// the generator writes on its assembly).
+/// into <c>.Streamable()</c> fails the build, as does <c>.InPlace()</c>
+/// without an in-place opt-in, or without the one the parameter it's passed
+/// to demands, whether the catalog is in the same project (read from source)
+/// or another one (read from the attributes the generator writes on its
+/// assembly).
 /// </summary>
 [TestFixture]
 public class Ft1414ViewWithoutOptInAnalyzerTests
@@ -37,6 +39,9 @@ public class Ft1414ViewWithoutOptInAnalyzerTests
 
       public IItem<IEnumerable<Order>> Helper => Declare(Build("Helper"));
 
+      public IItem<IEnumerable<Order>> Exported =>
+        Declare(Item.Of<IEnumerable<Order>>("Exported").BulkExportable());
+
       private static ItemAnchor<IEnumerable<Order>, SingleEnvironment> Build(string label) =>
         Item.Of<IEnumerable<Order>>(label);
     }
@@ -50,16 +55,20 @@ public class Ft1414ViewWithoutOptInAnalyzerTests
 
   private static string Consumer(string read) =>
     $$"""
-    using System.Collections.Generic;
-    using Flowthru.Data.Catalog;
+      using System.Collections.Generic;
+      using Flowthru.Data.Catalog;
 
-    namespace Reader;
+      namespace Reader;
 
-    public static class Reads
-    {
-      public static object Read(Shop.Catalog catalog) => {{read}};
-    }
-    """;
+      public static class Reads
+      {
+        public static object Read(Shop.Catalog catalog) => {{read}};
+
+        private static object Import(
+          [DemandsCapability(ItemCapability.BulkImportable)] InPlaceView<IEnumerable<Shop.Order>> target
+        ) => target;
+      }
+      """;
 
   private static async Task<ImmutableArray<Diagnostic>> SameProject(string read) =>
     (
@@ -156,17 +165,73 @@ public class Ft1414ViewWithoutOptInAnalyzerTests
     Assert.That(await OtherProject("catalog.Helper.AsStream()"), Is.Empty);
 
   [Test]
+  public async Task InPlace_OnAnItemWithNoInPlaceOptIn_IsAnError_NamingEachOptInThatWouldDo()
+  {
+    var diagnostics = await SameProject("catalog.Plain.InPlace()");
+
+    Assert.That(diagnostics.Select(d => d.Id), Is.EqualTo(new[] { "FT1414" }), Render(diagnostics));
+    Assert.That(
+      diagnostics[0].GetMessage(),
+      Does.Contain("one of .ByteAddressable(), .BulkExportable() or .BulkImportable()")
+    );
+    // No single opt-in to add, so the fix isn't offered.
+    Assert.That(
+      diagnostics[0].Properties,
+      Does.Not.ContainKey(ViewWithoutOptInAnalyzer.OptInProperty)
+    );
+  }
+
+  [Test]
+  public async Task InPlace_OnAnItemWithAnyInPlaceOptIn_IsFine() =>
+    Assert.That(await SameProject("catalog.Exported.InPlace()"), Is.Empty);
+
+  [Test]
+  public async Task InPlace_PassedToAParameterThatDemandsACapability_NeedsThatOptIn()
+  {
+    var diagnostics = await SameProject("Import(catalog.Exported.InPlace())");
+
+    Assert.That(diagnostics.Select(d => d.Id), Is.EqualTo(new[] { "FT1414" }), Render(diagnostics));
+    Assert.That(
+      diagnostics[0].GetMessage(),
+      Does.Contain("'Exported'").And.Contain(".BulkImportable()")
+    );
+    Assert.That(
+      diagnostics[0].Properties[ViewWithoutOptInAnalyzer.OptInProperty],
+      Is.EqualTo("BulkImportable")
+    );
+  }
+
+  [Test]
+  public async Task AcrossProjects_InPlace_ReadsTheExportedOptIns()
+  {
+    Assert.That(await OtherProject("catalog.Exported.InPlace()"), Is.Empty);
+    Assert.That(
+      (await OtherProject("Import(catalog.Exported.InPlace())")).Select(d => d.Id),
+      Is.EqualTo(new[] { "FT1414" })
+    );
+  }
+
+  [Test]
   public void TheGenerator_ListsEveryInlineDeclarationsOptIns()
   {
     var generated = AnalyzerTestHarness
-      .RunGenerator(new DeclaredCapabilitiesGenerator(), CatalogSource, typeof(CatalogAbstract).Assembly)
+      .RunGenerator(
+        new DeclaredCapabilitiesGenerator(),
+        CatalogSource,
+        typeof(CatalogAbstract).Assembly
+      )
       .GeneratedSources.Single()
       .Source;
 
     Assert.That(
       generated,
-      Does.Contain("DeclaredCapabilitiesAttribute(typeof(global::Shop.Catalog), \"Orders\", \"Streamable\")")
+      Does.Contain(
+          "DeclaredCapabilitiesAttribute(typeof(global::Shop.Catalog), \"Orders\", \"Streamable\")"
+        )
         .And.Contain("DeclaredCapabilitiesAttribute(typeof(global::Shop.Catalog), \"Plain\")")
+        .And.Contain(
+          "DeclaredCapabilitiesAttribute(typeof(global::Shop.Catalog), \"Exported\", \"BulkExportable\")"
+        )
         .And.Not.Contain("\"Helper\"")
         .And.Not.Contain("InternalCatalog")
     );

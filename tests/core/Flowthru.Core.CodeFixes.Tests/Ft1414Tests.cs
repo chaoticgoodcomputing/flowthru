@@ -33,6 +33,7 @@ public class Ft1414Tests
         public sealed class ItemAnchor<T, TEnv>
         {
             public ItemAnchor<T, TEnv> Streamable() => this;
+            public ItemAnchor<T, TEnv> BulkImportable() => this;
             public ItemAnchor<T, TEnv> CheckExists() => this;
             public ItemAnchor<T, TEnv> Bind(Func<BindingBuilder<T>, IBinding<T>> bind) => this;
         }
@@ -47,14 +48,38 @@ public class Ft1414Tests
             protected IItem<T> Declare<T, TEnv>(ItemAnchor<T, TEnv> item, string propertyName = "") => null!;
         }
 
+        public sealed class InPlaceView<T> { }
+
+        public static class ItemCapability
+        {
+            public const string BulkImportable = "BulkImportable";
+        }
+
+        [AttributeUsage(AttributeTargets.Parameter)]
+        public sealed class DemandsCapabilityAttribute(string capability) : Attribute
+        {
+            public string Capability { get; } = capability;
+        }
+
         public static class CatalogItemExtensions
         {
             public static object AsStream<TRow>(this IItem<IEnumerable<TRow>> item) => null!;
+            public static InPlaceView<T> InPlace<T>(this IItem<T> item) => null!;
+        }
+
+        public static class Transfers
+        {
+            public static object Import<T>(
+                [DemandsCapability(ItemCapability.BulkImportable)] InPlaceView<T> target
+            ) => null!;
         }
     }
     """;
 
-  private static string Catalog(string orders, string totals = """Declare(Item.Of<IEnumerable<int>>("Totals").Bind(b => b.Memory()))""") =>
+  private static string Catalog(
+    string orders,
+    string totals = """Declare(Item.Of<IEnumerable<int>>("Totals").Bind(b => b.Memory()))"""
+  ) =>
     $$"""
       namespace TestProject
       {
@@ -85,8 +110,11 @@ public class Ft1414Tests
       }
       """;
 
-  private static CSharpCodeFixTest<ViewWithoutOptInAnalyzer, Ft1414AddOptInFix, NUnit4Verifier> Test() =>
-    new() { CodeFixTestBehaviors = CodeFixTestBehaviors.SkipLocalDiagnosticCheck };
+  private static CSharpCodeFixTest<
+    ViewWithoutOptInAnalyzer,
+    Ft1414AddOptInFix,
+    NUnit4Verifier
+  > Test() => new() { CodeFixTestBehaviors = CodeFixTestBehaviors.SkipLocalDiagnosticCheck };
 
   [Test]
   public async Task TheOptIn_GoesRightAfterItemOf_InTheDeclarationsFile()
@@ -94,17 +122,80 @@ public class Ft1414Tests
     var test = Test();
     test.TestState.Sources.Add(("/0/Stubs.cs", Stubs));
     test.TestState.Sources.Add(
-      ("/0/Catalog.cs", Catalog("""Declare(Item.Of<IEnumerable<int>>("Orders").Bind(b => b.Memory()))"""))
+      (
+        "/0/Catalog.cs",
+        Catalog("""Declare(Item.Of<IEnumerable<int>>("Orders").Bind(b => b.Memory()))""")
+      )
     );
-    test.TestState.Sources.Add(("/0/Reader.cs", Reader("Reader", "{|FT1414:catalog.Orders.AsStream()|}")));
+    test.TestState.Sources.Add(
+      ("/0/Reader.cs", Reader("Reader", "{|FT1414:catalog.Orders.AsStream()|}"))
+    );
     test.FixedState.Sources.Add(("/0/Stubs.cs", Stubs));
     test.FixedState.Sources.Add(
       (
         "/0/Catalog.cs",
-        Catalog("""Declare(Item.Of<IEnumerable<int>>("Orders").Streamable().Bind(b => b.Memory()))""")
+        Catalog(
+          """Declare(Item.Of<IEnumerable<int>>("Orders").Streamable().Bind(b => b.Memory()))"""
+        )
       )
     );
     test.FixedState.Sources.Add(("/0/Reader.cs", Reader("Reader", "catalog.Orders.AsStream()")));
+    await test.RunAsync();
+  }
+
+  [Test]
+  public async Task AnInPlaceViewPassedToADemandingParameter_GetsTheDemandedOptIn()
+  {
+    var test = Test();
+    test.TestState.Sources.Add(("/0/Stubs.cs", Stubs));
+    test.TestState.Sources.Add(
+      (
+        "/0/Catalog.cs",
+        Catalog("""Declare(Item.Of<IEnumerable<int>>("Orders").Bind(b => b.Memory()))""")
+      )
+    );
+    test.TestState.Sources.Add(
+      ("/0/Reader.cs", Reader("Reader", "Transfers.Import({|FT1414:catalog.Orders.InPlace()|})"))
+    );
+    test.FixedState.Sources.Add(("/0/Stubs.cs", Stubs));
+    test.FixedState.Sources.Add(
+      (
+        "/0/Catalog.cs",
+        Catalog(
+          """Declare(Item.Of<IEnumerable<int>>("Orders").BulkImportable().Bind(b => b.Memory()))"""
+        )
+      )
+    );
+    test.FixedState.Sources.Add(
+      ("/0/Reader.cs", Reader("Reader", "Transfers.Import(catalog.Orders.InPlace())"))
+    );
+    await test.RunAsync();
+  }
+
+  [Test]
+  public async Task AnInPlaceViewAnyInPlaceOptInWouldServe_GetsNoFix()
+  {
+    var test = Test();
+    test.TestState.Sources.Add(("/0/Stubs.cs", Stubs));
+    test.TestState.Sources.Add(
+      (
+        "/0/Catalog.cs",
+        Catalog("""Declare(Item.Of<IEnumerable<int>>("Orders").Bind(b => b.Memory()))""")
+      )
+    );
+    test.TestState.Sources.Add(
+      ("/0/Reader.cs", Reader("Reader", "{|FT1414:catalog.Orders.InPlace()|}"))
+    );
+    test.FixedState.Sources.Add(("/0/Stubs.cs", Stubs));
+    test.FixedState.Sources.Add(
+      (
+        "/0/Catalog.cs",
+        Catalog("""Declare(Item.Of<IEnumerable<int>>("Orders").Bind(b => b.Memory()))""")
+      )
+    );
+    test.FixedState.Sources.Add(
+      ("/0/Reader.cs", Reader("Reader", "{|FT1414:catalog.Orders.InPlace()|}"))
+    );
     await test.RunAsync();
   }
 
@@ -129,7 +220,9 @@ public class Ft1414Tests
     var test = Test();
     test.TestState.Sources.Add(("/0/Stubs.cs", Stubs));
     test.TestState.Sources.Add(("/0/Catalog.cs", Catalog(before)));
-    test.TestState.Sources.Add(("/0/Reader.cs", Reader("Reader", "{|FT1414:catalog.Orders.AsStream()|}")));
+    test.TestState.Sources.Add(
+      ("/0/Reader.cs", Reader("Reader", "{|FT1414:catalog.Orders.AsStream()|}"))
+    );
     test.FixedState.Sources.Add(("/0/Stubs.cs", Stubs));
     test.FixedState.Sources.Add(("/0/Catalog.cs", Catalog(after)));
     test.FixedState.Sources.Add(("/0/Reader.cs", Reader("Reader", "catalog.Orders.AsStream()")));
@@ -154,17 +247,25 @@ public class Ft1414Tests
     test.TestState.Sources.Add(("/0/Catalog.cs", Catalog(orders, totals)));
     test.TestState.Sources.Add(("/0/A.cs", Reader("A", "{|FT1414:catalog.Orders.AsStream()|}")));
     test.TestState.Sources.Add(
-      ("/0/B.cs", Reader("B", "({|FT1414:catalog.Orders.AsStream()|}, {|FT1414:catalog.Totals.AsStream()|})"))
+      (
+        "/0/B.cs",
+        Reader("B", "({|FT1414:catalog.Orders.AsStream()|}, {|FT1414:catalog.Totals.AsStream()|})")
+      )
     );
     test.FixedState.Sources.Add(("/0/Stubs.cs", Stubs));
     test.FixedState.Sources.Add(
       (
         "/0/Catalog.cs",
-        Catalog(orders.Replace("\"Orders\")", "\"Orders\").Streamable()"), totals.Replace("\"Totals\")", "\"Totals\").Streamable()"))
+        Catalog(
+          orders.Replace("\"Orders\")", "\"Orders\").Streamable()"),
+          totals.Replace("\"Totals\")", "\"Totals\").Streamable()")
+        )
       )
     );
     test.FixedState.Sources.Add(("/0/A.cs", Reader("A", "catalog.Orders.AsStream()")));
-    test.FixedState.Sources.Add(("/0/B.cs", Reader("B", "(catalog.Orders.AsStream(), catalog.Totals.AsStream())")));
+    test.FixedState.Sources.Add(
+      ("/0/B.cs", Reader("B", "(catalog.Orders.AsStream(), catalog.Totals.AsStream())"))
+    );
     test.BatchFixedState.Sources.AddRange(test.FixedState.Sources);
     await test.RunAsync();
   }

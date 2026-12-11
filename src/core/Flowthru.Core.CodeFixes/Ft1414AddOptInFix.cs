@@ -17,13 +17,15 @@ namespace Flowthru.Core.CodeFixes;
 
 /// <summary>
 /// Code fix for FT1414: add the opt-in a view needs (<c>.Streamable()</c> for
-/// <c>.AsStream()</c>) to the item's declaration, right after its
-/// <c>Item.Of</c> call. The declaration is usually in another file than the
-/// view. If a binding lacks the capability, the build then says which one.
+/// <c>.AsStream()</c>, or the one an operation demands of an in-place view,
+/// such as <c>.BulkImportable()</c>) to the item's declaration, right after
+/// its <c>Item.Of</c> call. The declaration is usually in another file than
+/// the view. If a binding lacks the capability, the build then says which one.
 /// </summary>
 /// <remarks>
-/// Offered only when the declaration is in the same project; across projects
-/// the diagnostic has no declaration to edit. Fix All adds each opt-in once,
+/// Offered only when the declaration is in the same project, and only when one
+/// opt-in would do: a bare <c>.InPlace()</c> could use any of three. Across
+/// projects the diagnostic has no declaration to edit. Fix All adds each opt-in once,
 /// however many views needed it.
 /// </remarks>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(Ft1414AddOptInFix)), Shared]
@@ -46,7 +48,8 @@ public sealed class Ft1414AddOptInFix : CodeFixProvider
     context.RegisterCodeFix(
       CodeAction.Create(
         title: $"Declare the item .{site.OptIn}()",
-        createChangedSolution: ct => ApplyAsync(context.Document.Project.Solution, new[] { site }, ct),
+        createChangedSolution: ct =>
+          ApplyAsync(context.Document.Project.Solution, new[] { site }, ct),
         equivalenceKey: nameof(Ft1414AddOptInFix)
       ),
       diagnostic
@@ -132,7 +135,10 @@ public sealed class Ft1414AddOptInFix : CodeFixProvider
             var inScope = await FixAllDiagnostics.InScopeAsync(fixAllContext).ConfigureAwait(false);
             return await ApplyAsync(
                 fixAllContext.Solution,
-                inScope.Select(p => Site(p.Diagnostic)).Where(s => s.HasValue).Select(s => s!.Value),
+                inScope
+                  .Select(p => Site(p.Diagnostic))
+                  .Where(s => s.HasValue)
+                  .Select(s => s!.Value),
                 ct
               )
               .ConfigureAwait(false);
