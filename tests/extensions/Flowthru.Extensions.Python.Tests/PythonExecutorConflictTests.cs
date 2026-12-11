@@ -2,6 +2,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Step.Python;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.Runtime;
 using Flowthru.Validation.Runtime.Python;
@@ -29,8 +30,8 @@ public class PythonExecutorConflictTests
     var step = MakeStep(
       "s",
       new RecordingExecutor(),
-      ItemFactory.Singleton.Memory<int>("dep-in"),
-      ItemFactory.Singleton.Memory<int>("dep-out")
+      TestItems.Memory<int>("dep-in"),
+      TestItems.Memory<int>("dep-out")
     );
 
     Assert.That(
@@ -53,8 +54,8 @@ public class PythonExecutorConflictTests
     var step = MakeStep(
       "s",
       new RecordingExecutor(),
-      ItemFactory.Singleton.Memory<int>("dep2-in"),
-      ItemFactory.Singleton.Memory<int>("dep2-out"),
+      TestItems.Memory<int>("dep2-in"),
+      TestItems.Memory<int>("dep2-out"),
       services: declared
     );
 
@@ -83,8 +84,8 @@ public class PythonExecutorConflictTests
     var step = MakeStep(
       "s",
       new RecordingExecutor(),
-      ItemFactory.Singleton.Memory<int>("dep3-in"),
-      ItemFactory.Singleton.Memory<int>("dep3-out"),
+      TestItems.Memory<int>("dep3-in"),
+      TestItems.Memory<int>("dep3-out"),
       services: new[] { ServiceDependency.Of<IPythonExecutor>() }
     );
 
@@ -166,9 +167,9 @@ public class PythonExecutorConflictTests
   private static async Task<int> RunTwoIndependentPythonStepsAsync(int maxConcurrency)
   {
     var executor = new RecordingExecutor(maxConcurrency);
-    var root = ItemFactory.Singleton.Memory<int>($"py-cg-root-{maxConcurrency}");
-    var outA = ItemFactory.Singleton.Memory<int>($"py-cg-a-{maxConcurrency}");
-    var outB = ItemFactory.Singleton.Memory<int>($"py-cg-b-{maxConcurrency}");
+    var root = TestItems.Memory<int>($"py-cg-root-{maxConcurrency}");
+    var outA = TestItems.Memory<int>($"py-cg-a-{maxConcurrency}");
+    var outB = TestItems.Memory<int>($"py-cg-b-{maxConcurrency}");
     await root.Save(0).Run();
 
     var flow = FlowBuilder.CreateFlow(

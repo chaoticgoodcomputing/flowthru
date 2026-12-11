@@ -4,6 +4,7 @@ using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Step.Python;
 using Flowthru.Step.Python.Internal;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.PreFlight.Python;
 
@@ -305,8 +306,8 @@ public class PythonRequirementsValidationHookTests
       "requirements-test",
       b =>
       {
-        var input = ItemFactory.Singleton.Memory<int>("input");
-        var output = ItemFactory.Singleton.Memory<int>("output");
+        var input = TestItems.Memory<int>("input");
+        var output = TestItems.Memory<int>("output");
         b.Add(
           new PythonStep<int, int>(
             label: "py",
@@ -327,8 +328,8 @@ public class PythonRequirementsValidationHookTests
       "requirements-test",
       b =>
       {
-        var input = ItemFactory.Singleton.Memory<int>("input");
-        var output = ItemFactory.Singleton.Memory<int>("output");
+        var input = TestItems.Memory<int>("input");
+        var output = TestItems.Memory<int>("output");
         b.AddStep<int, int>("plain", x => x + 1, input, output);
       }
     );

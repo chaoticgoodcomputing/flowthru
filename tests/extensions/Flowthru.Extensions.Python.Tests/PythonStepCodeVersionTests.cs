@@ -4,6 +4,7 @@ using Flowthru.Prelude;
 using Flowthru.Step;
 using Flowthru.Step.Python;
 using Flowthru.Step.Python.Internal;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.Runtime;
 
@@ -171,8 +172,8 @@ public class PythonStepCodeVersionTests
   [Test]
   public void PythonStep_ConstructedWithCodeVersion_ExposesValue()
   {
-    var input = ItemFactory.Singleton.Memory<int>("py-cv-in");
-    var output = ItemFactory.Singleton.Memory<int>("py-cv-out");
+    var input = TestItems.Memory<int>("py-cv-in");
+    var output = TestItems.Memory<int>("py-cv-out");
 
     var step = new PythonStep<int, int>(
       label: "py-step",
@@ -192,8 +193,8 @@ public class PythonStepCodeVersionTests
   [Test]
   public void PythonStep_ConstructedWithoutCodeVersion_ExposesNull()
   {
-    var input = ItemFactory.Singleton.Memory<int>("py-cv-null-in");
-    var output = ItemFactory.Singleton.Memory<int>("py-cv-null-out");
+    var input = TestItems.Memory<int>("py-cv-null-in");
+    var output = TestItems.Memory<int>("py-cv-null-out");
 
     var step = new PythonStep<int, int>(
       label: "py-step",

@@ -3,6 +3,7 @@ using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Step;
 using Flowthru.Step.Python;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Step;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.Runtime;
@@ -46,8 +47,8 @@ public class PythonStepLaws : IStepNodeLaws<PythonStepLaws.LawIn, PythonStepLaws
 
   protected override IStepNode<LawIn, LawOut> CreateStep()
   {
-    _input = ItemFactory.Singleton.Memory<LawIn>("python-laws-in");
-    var output = ItemFactory.Singleton.Memory<LawOut>("python-laws-out");
+    _input = TestItems.Memory<LawIn>("python-laws-in");
+    var output = TestItems.Memory<LawOut>("python-laws-out");
     return (IStepNode<LawIn, LawOut>)
       FlowBuilder
         .CreateFlow(
