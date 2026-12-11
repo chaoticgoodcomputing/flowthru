@@ -323,6 +323,12 @@ _Avoid_: promote, commit, swap
 **Discard**: What happens to staged data when the Step that wrote it fails: a hidden staged write is dropped, and a [[Staging item]] is marked invalid ("discarded") so it is never published.
 _Avoid_: rollback (only some stores can roll back), abort
 
+**Single-writer store**: A store that admits one writer at a time, such as a SQLite file. A Step's staged writes into it share one transaction that holds its only write lock until they [[Publish|publish]], so a Step stages every write into it or none; pre-flight refuses a Step that mixes them (FT3025). Stores that take concurrent writers (PostgreSQL) have no such rule.
+_Avoid_: exclusive store, locked database
+
+**Failed upstream**: The outcome of a Step that didn't run because a Step it depends on, directly or through others, failed (FT4008, naming the failed Steps). The run's other Steps still run. Distinct from Skipped, which means the Step was never due to run: a dry run, or a run stopped by `--stop-on-first-error`.
+_Avoid_: skipped (for a dependent of a failure), cascaded failure
+
 **Transient item**: An intermediate Item declared `.Transient()`: Flowthru clears it after a run that succeeds and keeps it after one that fails, for inspection. Its binding must be able to delete; pre-flight says when it can't (FT3023).
 _Avoid_: temp item, ephemeral item, scratch
 
