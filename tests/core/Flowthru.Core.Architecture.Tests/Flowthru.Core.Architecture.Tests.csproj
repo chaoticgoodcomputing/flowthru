@@ -43,4 +43,12 @@
     <ProjectReference Include="$(RepoRoot)src/misc/Flowthru.Misc.DataFrames/Flowthru.Misc.DataFrames.csproj" />
   </ItemGroup>
 
+  <!-- The laws kits, read by LawsKitCoverageTests: Core's in Flowthru.Tests.Kits, and an
+       extension's kits for its own interfaces in its mirror test project. -->
+  <ItemGroup>
+    <ProjectReference Include="$(RepoRoot)tests/helpers/Flowthru.Tests.Kits/Flowthru.Tests.Kits.csproj" />
+    <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Flowthru.Extensions.AWS.S3.Tests.csproj" />
+    <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.Google.Sheets.Tests/Flowthru.Extensions.Google.Sheets.Tests.csproj" />
+  </ItemGroup>
+
 </Project>

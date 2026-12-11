@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Xml.Linq;
 
 namespace Flowthru.Core.Architecture.Tests;
 
@@ -24,8 +23,8 @@ public class InterfaceObligationTests
   [Test]
   public void PublicInterfaces_DeclareNoMemberWithABody()
   {
-    var offenders = FlowthruAssemblies()
-      .SelectMany(PublicInterfaces)
+    var offenders = RuntimeSurface
+      .PublicInterfaces()
       .SelectMany(t => t.GetMembers(Declared).Where(HasBody).Select(m => Describe(t, m)))
       .OrderBy(s => s, StringComparer.Ordinal)
       .ToList();
@@ -42,8 +41,8 @@ public class InterfaceObligationTests
   [Test]
   public void EveryRuntimeProjectUnderSrc_IsScanned()
   {
-    var scanned = FlowthruAssemblies().Select(a => a.GetName().Name).ToHashSet();
-    var missing = RuntimeProjectNames().Where(n => !scanned.Contains(n)).ToList();
+    var scanned = RuntimeSurface.Assemblies().Select(a => a.GetName().Name).ToHashSet();
+    var missing = RuntimeSurface.RuntimeProjectNames().Where(n => !scanned.Contains(n)).ToList();
 
     Assert.That(
       missing,
@@ -52,26 +51,6 @@ public class InterfaceObligationTests
         + "public interfaces are checked: "
         + string.Join(", ", missing)
     );
-  }
-
-  /// <summary>
-  /// The assembly's public interfaces. An assembly can hold types whose base
-  /// lives in a package that isn't deployed (Python's MSBuild task needs
-  /// MSBuild), so types that fail to load are skipped: they aren't interfaces
-  /// of Flowthru's own surface.
-  /// </summary>
-  private static IEnumerable<Type> PublicInterfaces(Assembly assembly)
-  {
-    Type?[] types;
-    try
-    {
-      types = assembly.GetTypes();
-    }
-    catch (ReflectionTypeLoadException e)
-    {
-      types = e.Types;
-    }
-    return types.OfType<Type>().Where(t => t.IsInterface && t.IsVisible);
   }
 
   private static bool HasBody(MemberInfo member) =>
@@ -85,61 +64,4 @@ public class InterfaceObligationTests
 
   private static string Describe(Type type, MemberInfo member) =>
     $"{type.FullName}.{member.Name} ({type.Assembly.GetName().Name})";
-
-  private static IReadOnlyList<Assembly> FlowthruAssemblies() =>
-    Directory
-      .GetFiles(AppContext.BaseDirectory, "Flowthru*.dll")
-      .Select(Path.GetFileNameWithoutExtension)
-      .Where(n => RuntimeProjectNames().Contains(n!))
-      .Select(n => Assembly.Load(new AssemblyName(n!)))
-      .ToList();
-
-  /// <summary>
-  /// Every project under <c>src/</c> that ships a library (not an analyzer,
-  /// code-fix or source-generator assembly, and not the meta-package).
-  /// </summary>
-  private static IReadOnlySet<string> RuntimeProjectNames()
-  {
-    var src = Path.Combine(RepoRoot(), "src");
-    return Directory
-      .GetFiles(src, "*.csproj", SearchOption.AllDirectories)
-      .Where(p => !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
-      .Where(IsRuntimeLibrary)
-      .Select(Path.GetFileNameWithoutExtension)
-      .ToHashSet()!;
-  }
-
-  private static bool IsRuntimeLibrary(string csproj)
-  {
-    var name = Path.GetFileNameWithoutExtension(csproj);
-    if (
-      name.EndsWith(".SourceGenerators", StringComparison.Ordinal)
-      || name.EndsWith(".CodeFixes", StringComparison.Ordinal)
-    )
-    {
-      return false;
-    }
-    var project = XDocument.Load(csproj);
-    var isAnalyzer = project
-      .Descendants("IsRoslynComponent")
-      .Any(e => string.Equals(e.Value.Trim(), "true", StringComparison.OrdinalIgnoreCase));
-    var isMetaPackage = !Directory
-      .EnumerateFiles(Path.GetDirectoryName(csproj)!, "*.cs", SearchOption.AllDirectories)
-      .Any(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"));
-    return !isAnalyzer && !isMetaPackage && name.StartsWith("Flowthru", StringComparison.Ordinal);
-  }
-
-  private static string RepoRoot()
-  {
-    for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-    {
-      if (File.Exists(Path.Combine(dir.FullName, "Flowthru.slnx")))
-      {
-        return dir.FullName;
-      }
-    }
-    throw new InvalidOperationException(
-      $"No Flowthru.slnx above {AppContext.BaseDirectory}; run the tests from the repository."
-    );
-  }
 }
