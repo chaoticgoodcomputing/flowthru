@@ -236,7 +236,7 @@ public sealed class EFCoreStorageAdapter<T>
   /// <inheritdoc/>
   /// <remarks>
   /// Runs the save (the default replace, or the custom save) inside a
-  /// transaction; the staged write reads inside it, promotion commits and
+  /// transaction; the staged write reads inside it, publishing commits and
   /// discarding rolls back. A custom save runs inside that transaction, so
   /// it must not begin one of its own.
   /// </remarks>

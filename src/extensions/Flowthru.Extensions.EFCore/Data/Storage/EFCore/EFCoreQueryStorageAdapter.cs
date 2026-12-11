@@ -242,7 +242,7 @@ public sealed class EFCoreQueryStorageAdapter<T>
   /// Runs the save inside a transaction: the fused <c>INSERT … SELECT</c>
   /// nests in it behind a savepoint. The staged write reads the table inside
   /// the transaction, materialised rather than deferred, since the
-  /// transaction ends at promotion. A custom save runs inside it too, so it
+  /// transaction ends when it publishes. A custom save runs inside it too, so it
   /// must not begin one of its own.
   /// </remarks>
   public FlowIO<IStagedWrite<IEnumerable<T>>> Stage(IEnumerable<T> data)

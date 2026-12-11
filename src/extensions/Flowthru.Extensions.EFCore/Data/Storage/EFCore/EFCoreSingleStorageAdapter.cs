@@ -197,7 +197,7 @@ public sealed class EFCoreSingleStorageAdapter<T>
   /// <inheritdoc/>
   /// <remarks>
   /// Runs the save inside a transaction; the staged write reads inside it,
-  /// promotion commits and discarding rolls back. A custom save runs inside
+  /// publishing commits and discarding rolls back. A custom save runs inside
   /// that transaction, so it must not begin one of its own.
   /// </remarks>
   public FlowIO<IStagedWrite<T>> Stage(T data)

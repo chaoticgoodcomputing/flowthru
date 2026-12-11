@@ -8,7 +8,7 @@ namespace Flowthru.Data.Storage.EFCore.Internal;
 /// <summary>
 /// Transactional staging for the EF Core adapters
 /// (<c>AfterWrite</c>): a staged write runs the save inside a transaction, the
-/// checks read inside it through the same context, and promotion commits it
+/// checks read inside it through the same context, and publishing commits it
 /// while discarding rolls it back.
 /// </summary>
 /// <remarks>
@@ -18,8 +18,8 @@ namespace Flowthru.Data.Storage.EFCore.Internal;
 /// transaction until it timed out. Within one save
 /// (<see cref="StagedWriteSession"/>) every staged write over such a database
 /// joins one shared transaction, and so does an unstaged save
-/// (<see cref="TryJoinStaged"/>). Promoting any of them commits them all
-/// (the engine only promotes once every output passed); discarding any rolls
+/// (<see cref="TryJoinStaged"/>). Publishing any of them commits them all
+/// (the engine only publishes once every output passed); discarding any rolls
 /// them all back. A pooled server takes one transaction per output.
 /// </para>
 /// <para>
@@ -165,7 +165,7 @@ internal static class EFCoreStaging
         source: $"{source}.Load"
       );
 
-    public FlowIO<FlowUnit> Promote() =>
+    public FlowIO<FlowUnit> Publish() =>
       FlowIO.LiftAsync(
         async ct =>
         {
@@ -180,7 +180,7 @@ internal static class EFCoreStaging
           }
           return FlowUnit.Default;
         },
-        source: $"{source}.Promote"
+        source: $"{source}.Publish"
       );
 
     public FlowIO<FlowUnit> Discard() =>
