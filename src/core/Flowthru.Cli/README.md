@@ -78,3 +78,22 @@ dotnet run -- migrate --all --apply    # every catalog (the default when there i
 It exits `0` when the plan is shown or applied, `1` when a document is blocked (newer,
 unreadable, or missing an upgrader; nothing is written then), and `2` when a project with
 several catalogs names neither `--catalog` nor `--all`.
+
+## Cleaning up what runs created
+
+Before a run writes an item, it creates the schema and table the item needs when they are
+missing. Runs never drop anything, and a `--dry-run` creates nothing. A schema a run created is
+recorded, with its object ID, in the recorded metadata; `clean` drops those:
+
+```bash
+dotnet run -- clean                       # show which recorded schemas it would drop; drops nothing
+dotnet run -- clean --apply               # drop them
+dotnet run -- clean --catalog Warehouse   # only the namespaces this catalog's items live in
+dotnet run -- clean adopt Orders.Staging  # record the existing schema this item lives in
+```
+
+`clean` drops a schema only while its object ID matches the record, so one recreated under
+the same name is refused and kept. A recorded schema that no longer exists is forgotten. A
+schema no run created is kept, with a hint to `clean adopt` it. It exits `0` when the plan is
+shown or applied, `1` when a schema is refused, a drop or adoption fails, or the recorded
+metadata needs `flowthru migrate`, and `2` for an unknown catalog or item.

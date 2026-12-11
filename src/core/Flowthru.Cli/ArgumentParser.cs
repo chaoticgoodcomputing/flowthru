@@ -41,6 +41,10 @@ namespace Flowthru.Cli;
 ///     catalog's recorded metadata, a version 3 cache manifest's invalid marks);
 ///     <c>--apply</c>, <c>--catalog</c> and <c>--all</c> are accepted only after
 ///     <c>migrate</c>.</item>
+///   <item><c>clean [--apply] [--catalog &lt;labels&gt;]</c> — show, or with <c>--apply</c>
+///     make, the drop of every namespace (a Postgres schema) the catalogs' items live in
+///     that Flowthru created or adopted; <c>clean adopt &lt;items&gt;</c> records that
+///     Flowthru owns the namespaces those items live in, and drops nothing.</item>
 /// </list>
 /// </para>
 /// <para>
@@ -120,6 +124,27 @@ public sealed record CliArguments(
 
   /// <summary><c>--all</c> on <c>migrate</c>: every catalog in the project.</summary>
   public bool MigrateAllCatalogs { get; init; }
+
+  /// <summary>
+  /// <c>true</c> for <c>clean</c>: plan, or apply, the drop of the namespaces
+  /// Flowthru owns.
+  /// </summary>
+  public bool Clean { get; init; }
+
+  /// <summary><c>--apply</c> on <c>clean</c>: drop instead of only showing the plan.</summary>
+  public bool ApplyClean { get; init; }
+
+  /// <summary>The <c>--catalog</c> labels of <c>clean</c>; empty for every catalog.</summary>
+  public IReadOnlyList<string> CleanCatalogs { get; init; } = [];
+
+  /// <summary>
+  /// The item labels of <c>clean adopt</c>, whose namespaces are recorded as
+  /// Flowthru's; empty unless the command is <c>clean adopt</c>.
+  /// </summary>
+  public IReadOnlyList<string> AdoptItems { get; init; } = [];
+
+  /// <summary><c>true</c> for <c>clean adopt</c>.</summary>
+  public bool Adopt { get; init; }
 }
 
 /// <summary>
@@ -157,11 +182,16 @@ public static class ArgumentParser
     var applyMigration = false;
     var migrateCatalogs = new List<string>();
     var migrateAll = false;
+    var clean = args.Count >= 1 && args[0] == "clean";
+    var adopt = clean && args.Count >= 2 && args[1] == "adopt";
+    var applyClean = false;
+    var cleanCatalogs = new List<string>();
+    var adoptItems = new List<string>();
 
     for (
       var i =
-        listCatalog ? 2
-        : runChecks || migrate ? 1
+        listCatalog || adopt ? 2
+        : runChecks || migrate || clean ? 1
         : 0;
       i < args.Count;
       i++
@@ -243,6 +273,19 @@ public static class ArgumentParser
         case "--all" when migrate:
           migrateAll = true;
           break;
+        case "--apply" when clean && !adopt:
+          applyClean = true;
+          break;
+        case "--catalog" when clean && !adopt:
+          if (i + 1 >= args.Count)
+            throw new ArgumentException(
+              "--catalog requires a value (comma-separated catalog labels)."
+            );
+          cleanCatalogs.AddRange(SplitLabels(args[++i]));
+          break;
+        case var item when adopt && !item.StartsWith('-'):
+          adoptItems.AddRange(SplitLabels(item));
+          break;
         case "--list":
           listFlows = true;
           break;
@@ -262,6 +305,10 @@ public static class ArgumentParser
 
     if (migrateAll && migrateCatalogs.Count > 0)
       throw new ArgumentException("migrate takes --catalog or --all, not both.");
+    if (adopt && adoptItems.Count == 0)
+      throw new ArgumentException(
+        "clean adopt requires the labels of the items whose namespaces Flowthru should own."
+      );
 
     var slice = BuildSliceStrategy(fromLabels, toLabels, onlyLabels, excludePatterns);
     if (flowLabel is not null && slice is not null)
@@ -295,6 +342,11 @@ public static class ArgumentParser
       ApplyMigration = applyMigration,
       MigrateCatalogs = migrateCatalogs,
       MigrateAllCatalogs = migrateAll,
+      Clean = clean,
+      ApplyClean = applyClean,
+      CleanCatalogs = cleanCatalogs,
+      Adopt = adopt,
+      AdoptItems = adoptItems,
     };
   }
 
@@ -390,6 +442,8 @@ public static class ArgumentParser
     + "       <program> catalog list [--env <name>]\n"
     + "       <program> check [--env <name>] [--item <labels>] [--force]\n"
     + "       <program> migrate [--apply] [--catalog <labels> | --all]\n"
+    + "       <program> clean [--apply] [--catalog <labels>]\n"
+    + "       <program> clean adopt <items>\n"
     + "\n"
     + "Commands:\n"
     + "  catalog list                     Print each item check's resolved timings (where it\n"
@@ -405,6 +459,14 @@ public static class ArgumentParser
     + "    --catalog <labels>             Only these catalogs (comma-separated; repeatable)\n"
     + "    --all                          Every catalog in the project (the default when\n"
     + "                                   there is only one)\n"
+    + "  clean                            Show which namespaces (schemas) the catalogs' items\n"
+    + "                                   live in that Flowthru created, and would drop;\n"
+    + "                                   drops nothing. Runs never drop anything\n"
+    + "    --apply                        Drop them (only those Flowthru created or adopted,\n"
+    + "                                   and only while their object IDs still match)\n"
+    + "    --catalog <labels>             Only these catalogs (comma-separated; repeatable)\n"
+    + "  clean adopt <items>              Record that Flowthru owns the namespaces these items\n"
+    + "                                   live in, so clean may drop them; drops nothing\n"
     + "\n"
     + "Options:\n"
     + "  --flow <label>                   Name of the flow to run (slice to its outputs)\n"

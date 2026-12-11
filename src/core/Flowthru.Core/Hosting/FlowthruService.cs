@@ -283,8 +283,8 @@ public sealed class FlowthruService : IFlowthruService
     // Per §2.6 / FlowResource.Use's bracket spec, this runs BEFORE
     // pre-flight (so probes can exercise live handles) and releases
     // AFTER post-run metadata, LIFO. The release closure is fed:
-    //   • the body's primary RuntimeError (if any) so policies like
-    //     PreserveOnFailure see the actual body failure;
+    //   • the body's primary RuntimeError (if any), so a release can see
+    //     the actual body failure;
     //   • or null on clean body success.
     // Release failures behave per the bracket contract:
     //   • body success + release fail → release errors surface as
@@ -617,6 +617,32 @@ public sealed class FlowthruService : IFlowthruService
       }
     }
 
+    // Provisioning: before the first write (and before pre-flight's probes,
+    // which then find what was created), every item the run writes creates
+    // what it is missing, such as its schema and table. It only adds, so it
+    // is safe to repeat; a dry run never provisions. A namespace it creates
+    // is recorded as Flowthru's, so `flowthru clean` may drop it later.
+    IReadOnlyList<PreFlightError> provisioningFailures = [];
+    if (options.DryRun != DryRunOption.On)
+    {
+      provisioningFailures = await Flowthru
+        .State.RunProvisioning.RunAsync(
+          effectiveFlow,
+          metadataUsable ? metadataRouting : null,
+          _logger,
+          cancellationToken
+        )
+        .ConfigureAwait(false);
+      if (options.ValidationDepth == ValidationDepth.None)
+      {
+        foreach (var failure in provisioningFailures)
+          _logger.LogWarning(
+            "  ⚠ {Failure} Validation is off, so the run goes ahead.",
+            failure.Message
+          );
+      }
+    }
+
     // Every value observed from here on (pre-flight, step loads and saves)
     // lands in the run's observation log.
     var observationLog = new ObservationLog();
@@ -724,7 +750,7 @@ public sealed class FlowthruService : IFlowthruService
         ),
         _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
       };
-      foreach (var refusal in Enumerable.Reverse(stateRefusals))
+      foreach (var refusal in Enumerable.Reverse(stateRefusals.Concat(provisioningFailures)))
       {
         preFlightOutcome = Combine(
           Validated<PreFlightError, FlowUnit>.Fail(refusal),
@@ -1227,6 +1253,7 @@ public sealed class FlowthruService : IFlowthruService
             PreFlightError.PublishRungUnavailable pr =>
               $"preflight:publish:{pr.StepLabel}:{pr.ItemLabel}",
             PreFlightError.TransientItemUndeletable tu => $"preflight:transient:{tu.ItemLabel}",
+            PreFlightError.ProvisioningFailed pf => $"preflight:provisioning:{pf.ItemLabel}",
             PreFlightError.RegistrationCheckFailed rcf => $"preflight:registration:{rcf.HookId}",
             PreFlightError.External ext => $"preflight:external:{ext.Cause.Category}",
             _ => $"preflight:[{i}]",

@@ -21,9 +21,15 @@ namespace SpaceflightsStagingSchema.Data;
 /// over the three normalized tables.
 /// </para>
 /// <para>
-/// FK enforcement is the <em>integrity contract</em> that distinguishes
-/// production from staging. Promoting a row whose FK target is missing fails
-/// at insert time — fail-fast moved from C# code to the database engine.
+/// Foreign keys are the <em>integrity contract</em> that distinguishes
+/// production from <c>landing</c> and <c>staging</c>. Publishing a row whose
+/// key target is missing fails at insert time: fail-fast moved from C# code
+/// to the database engine.
+/// </para>
+/// <para>
+/// The keys cascade on delete: publishing companies replaces them, which
+/// removes the shuttles and reviews that referenced the old rows until their
+/// own publish steps replace them in the same run.
 /// </para>
 /// </remarks>
 public class ProductionDbContext : DbContext
@@ -34,7 +40,7 @@ public class ProductionDbContext : DbContext
   public ProductionDbContext(DbContextOptions<ProductionDbContext> options)
     : base(options) { }
 
-  // _02_Intermediate tables, promoted from staging with FK enforcement
+  // _02_Intermediate tables, published from staging under the foreign keys
   public DbSet<PreprocessedCompanySchema> Companies => Set<PreprocessedCompanySchema>();
   public DbSet<PreprocessedShuttleSchema> Shuttles => Set<PreprocessedShuttleSchema>();
   public DbSet<PreprocessedReviewSchema> Reviews => Set<PreprocessedReviewSchema>();
@@ -55,8 +61,8 @@ public class ProductionDbContext : DbContext
     base.OnModelCreating(modelBuilder);
 
     // All production tables live under the public schema. Sharing a database
-    // with the staging schema unlocks server-side INSERT-FROM-SELECT for the
-    // promotion path.
+    // with the staging schema lets Flowthru publish with a server-side
+    // INSERT … SELECT.
     modelBuilder.HasDefaultSchema(SchemaName);
 
     modelBuilder.Entity<PreprocessedCompanySchema>(entity =>
@@ -75,7 +81,7 @@ public class ProductionDbContext : DbContext
         .HasOne<PreprocessedCompanySchema>()
         .WithMany()
         .HasForeignKey(s => s.CompanyId)
-        .OnDelete(DeleteBehavior.Restrict);
+        .OnDelete(DeleteBehavior.Cascade);
     });
 
     modelBuilder.Entity<PreprocessedReviewSchema>(entity =>

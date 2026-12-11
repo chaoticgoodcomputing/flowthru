@@ -13,11 +13,16 @@ namespace Flowthru.State;
 /// </summary>
 internal sealed class RecordedMetadataRouting
 {
-  /// <summary>A catalog and the recorded-metadata item it uses.</summary>
+  /// <summary>
+  /// A catalog, the recorded-metadata item it uses, and its items (with their
+  /// staging items): those it declared, or with <c>declareAll</c> every one.
+  /// </summary>
   internal sealed record CatalogRoute(
     string Catalog,
     IItem<RecordedMetadata> Item,
-    IReadOnlySet<string> Labels
+    IReadOnlySet<string> Labels,
+    IReadOnlyList<IItem> Declared,
+    string? Environment
   );
 
   private readonly Dictionary<string, IItem<RecordedMetadata>> _byLabel;
@@ -74,14 +79,27 @@ internal sealed class RecordedMetadataRouting
       var item = binding is null
         ? host
         : RecordedMetadataStorage.Bind(services, binding, RecordedMetadataStorage.LabelFor(label));
-      routes.Add(new CatalogRoute(label, item, LabelsOf(catalog, declareAll)));
+      var declared = ItemsOf(catalog, declareAll);
+      routes.Add(
+        new CatalogRoute(
+          label,
+          item,
+          declared.Select(i => i.Label).ToHashSet(StringComparer.Ordinal),
+          declared,
+          (catalog as CatalogAbstract)?.SelectedEnvironmentName
+        )
+      );
     }
     return new RecordedMetadataRouting(host, routes);
   }
 
-  private static HashSet<string> LabelsOf(object catalog, bool declareAll)
+  /// <summary>The route of the catalog that declares <paramref name="itemLabel"/>; <c>null</c> when none does.</summary>
+  public CatalogRoute? CatalogFor(string itemLabel) =>
+    Catalogs.FirstOrDefault(c => c.Labels.Contains(itemLabel));
+
+  private static List<IItem> ItemsOf(object catalog, bool declareAll)
   {
-    var labels = new HashSet<string>(StringComparer.Ordinal);
+    var items = new List<IItem>();
     if (declareAll || catalog is not CatalogAbstract)
     {
       foreach (
@@ -96,7 +114,7 @@ internal sealed class RecordedMetadataRouting
         try
         {
           if (property.GetValue(catalog) is IItem item)
-            labels.Add(item.Label);
+            items.Add(item);
         }
         catch (TargetInvocationException)
         {
@@ -106,8 +124,8 @@ internal sealed class RecordedMetadataRouting
       }
     }
     if (catalog is CatalogAbstract declared)
-      labels.UnionWith(declared.DeclaredItems.Select(i => i.Label));
-    return labels;
+      items.AddRange(declared.DeclaredItems);
+    return items.DistinctBy(i => i.Label).ToList();
   }
 
   /// <summary>
@@ -141,6 +159,42 @@ internal sealed class RecordedMetadataRouting
       }
     }
     return (marks, refusals);
+  }
+
+  /// <summary>
+  /// Every ownership record the documents hold, by namespace key, with the
+  /// document holding it, and the refusals of documents that can't be used.
+  /// When two documents record one namespace, the later record wins.
+  /// </summary>
+  public async Task<(
+    IReadOnlyDictionary<string, (OwnershipRecord Record, IItem<RecordedMetadata> Document)> Records,
+    IReadOnlyList<Validation.PreFlight.PreFlightError> Refusals
+  )> LoadOwnershipAsync(CancellationToken cancellationToken)
+  {
+    var records = new Dictionary<string, (OwnershipRecord, IItem<RecordedMetadata>)>(
+      StringComparer.Ordinal
+    );
+    var refusals = new List<Validation.PreFlight.PreFlightError>();
+    foreach (var item in Items)
+    {
+      var load = await RecordedMetadataStore
+        .LoadAsync(item, cancellationToken)
+        .ConfigureAwait(false);
+      if (RecordedMetadataStore.RefusalOf(load) is { } refusal)
+      {
+        if (!refusals.Contains(refusal))
+          refusals.Add(refusal);
+        continue;
+      }
+      if (!load.TryGetMetadata(out var metadata))
+        continue;
+      foreach (var (key, record) in metadata.OwnedNamespaces)
+      {
+        if (!records.TryGetValue(key, out var prior) || prior.Item1.RecordedAt < record.RecordedAt)
+          records[key] = (record, item);
+      }
+    }
+    return (records, refusals);
   }
 
   /// <summary>Save each change to the document that holds its item.</summary>

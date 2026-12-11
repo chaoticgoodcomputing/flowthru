@@ -17,7 +17,7 @@ public partial class ProductionCatalog
 
   /// <summary>
   /// Per-row model predictions on the test set. Bulk-inserted via
-  /// <c>BulkSave.Insert</c>; consumed by Reporting as a deferred query handle.
+  /// <c>BulkSave.TruncateAndInsert</c>; consumed by Reporting as a deferred query handle.
   /// </summary>
   #region docs:item-efcore-bulk
   public IItem<IEnumerable<ModelPredictions>> ModelPredictions =>
@@ -27,8 +27,8 @@ public partial class ProductionCatalog
         .Bind(b =>
           b.Using<ProductionDbContext>()
             .EFCoreQuery()
-            .WithSave(BulkSave.Insert<ModelPredictions, ProductionDbContext>())
-            .WithScope(DbScope.Explicit(StagingCatalog.SharedScope))
+            .WithSave(BulkSave.TruncateAndInsert<ModelPredictions, ProductionDbContext>())
+            .WithScope(DbScope.Explicit(LandingCatalog.SharedScope))
         )
     );
   #endregion

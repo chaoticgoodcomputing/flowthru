@@ -205,6 +205,12 @@ public abstract class CatalogAbstract
   private protected virtual object? SelectedEnvironmentValue => null;
 
   /// <summary>
+  /// The selected environment's case name; <c>null</c> for single-environment
+  /// catalogs and before selection.
+  /// </summary>
+  internal string? SelectedEnvironmentName => SelectedEnvironmentValue?.GetType().Name;
+
+  /// <summary>
   /// <c>true</c> once any item has been declared (and bound), after which the
   /// binding context and the environment can no longer change.
   /// </summary>

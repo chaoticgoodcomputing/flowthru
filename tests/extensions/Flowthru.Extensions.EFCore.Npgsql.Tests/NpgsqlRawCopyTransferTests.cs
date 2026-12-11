@@ -21,7 +21,7 @@ namespace Flowthru.Extensions.EFCore.Npgsql.Tests;
 /// PostgreSQL server (superuser or CREATEDB role) to run the tier without
 /// Docker — the external-server escape hatch the S3 gateway laws
 /// established with <c>FLOWTHRU_S3_TEST_*</c>. Each test creates fresh
-/// databases on the server, mirroring the cross-database promotion use
+/// databases on the server, mirroring the cross-database transfer use
 /// case (#127): both transfer rungs are exercised through the same
 /// <c>AddBulkTransfer</c> wiring, and every failure case asserts the
 /// target rolled back to its exact prior state.
@@ -83,7 +83,7 @@ public class NpgsqlRawCopyTransferTests
     Assert.That(decision.Rung, Is.EqualTo(BulkTransferRung.Native));
     Assert.That(decision.Reason, Does.Contain("postgresql/pgcopy-binary"));
 
-    var flow = FlowBuilder.CreateFlow("PromoteRecords", p => p.AddBulkTransfer(source, target));
+    var flow = FlowBuilder.CreateFlow("TransferRecords", p => p.AddBulkTransfer(source, target));
     var result = await flow.RunAsync();
 
     Assert.That(result.IsSuccess, Is.True, FailureReport(result));
@@ -136,7 +136,7 @@ public class NpgsqlRawCopyTransferTests
     var target = PgItem("production_records", targetOptions);
 
     var flow = FlowBuilder.CreateFlow(
-      "InPlacePromotion",
+      "InPlaceTransfer",
       p => p.AddBulkTransfer(source.InPlace(), target.InPlace())
     );
     var result = await flow.RunAsync();

@@ -1,4 +1,5 @@
 using Flowthru.Cli;
+using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
 using Flowthru.Diagnostics.Mermaid;
@@ -8,21 +9,30 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SpaceflightsStagingSchema.Data;
+using SpaceflightsStagingSchema.Flows.Conform;
 using SpaceflightsStagingSchema.Flows.DataProcessing;
 using SpaceflightsStagingSchema.Flows.DataScience;
-using SpaceflightsStagingSchema.Flows.Promotion;
 using SpaceflightsStagingSchema.Flows.Reporting;
 using Testcontainers.PostgreSql;
 
 namespace SpaceflightsStagingSchema;
 
 /// <summary>
-/// Spaceflights pipeline with an ephemeral PostgreSQL <c>staging</c> schema
-/// promoted into the durable <c>public</c> schema. PostgreSQL is brought up
-/// via Testcontainers for the duration of the run.
+/// Spaceflights pipeline over PostgreSQL: raw data lands in a <c>landing</c>
+/// schema, and Conform writes the production tables through staging items
+/// in a <c>staging</c> schema, audited there before Flowthru publishes them
+/// into <c>public</c>. A run creates the schemas and tables it needs; only
+/// <c>flowthru clean</c> drops anything.
 /// </summary>
 public class Program
 {
+  /// <summary>
+  /// The connection string's name: <c>ConnectionStrings:Spaceflights</c> in
+  /// configuration, or the <c>ConnectionStrings__Spaceflights</c> environment
+  /// variable. Without one, the example starts PostgreSQL in a container.
+  /// </summary>
+  public const string ConnectionStringName = "Spaceflights";
+
   public static Task<int> Main(string[] args) =>
     FlowthruCli.RunStandaloneAsync(
       args,
@@ -30,11 +40,9 @@ public class Program
     );
 
   /// <summary>
-  /// Harness-conformant entry point. Boots a PostgreSQL Testcontainer
-  /// synchronously (the only async work needed before flow execution),
-  /// registers it as an <see cref="IAsyncDisposable"/> factory-singleton
-  /// so the returned <see cref="IServiceProvider"/>'s disposal tears it
-  /// down, and wires up Flowthru against its connection string.
+  /// Harness-conformant entry point: the services, wired against the
+  /// configured database, or a PostgreSQL container the returned provider
+  /// stops when it is disposed.
   /// </summary>
   public static IServiceProvider ConfigureServices(string? basePath = null)
   {
@@ -43,70 +51,59 @@ public class Program
     return services.BuildServiceProvider();
   }
 
-  private static void ConfigureServices(IServiceCollection services, string basePath)
+  /// <summary>
+  /// Wire the example into <paramref name="services"/>.
+  /// <paramref name="connectionString"/> overrides the configured database;
+  /// <paramref name="stateDirectory"/> is where the recorded metadata (which
+  /// schemas runs created) and the cache live, <c>.flowthru</c> under
+  /// <paramref name="basePath"/> by default.
+  /// </summary>
+  internal static void ConfigureServices(
+    IServiceCollection services,
+    string basePath,
+    string? connectionString = null,
+    string? stateDirectory = null
+  )
   {
     var dataPath = Path.Combine(basePath, "Data");
-
-    // Boot the PostgreSQL container synchronously and register it as a
-    // factory-singleton so DI disposes it when the provider is torn down.
-    // The blocking ~2s start is the price of the harness's sync contract.
-    var pg = new PostgreSqlBuilder()
-      .WithImage("postgres:17")
-      .WithDatabase("spaceflights")
-      .WithUsername("flowthru")
-      .WithPassword("flowthru")
-      .Build();
-    Console.WriteLine("→ Starting PostgreSQL container...");
-    pg.StartAsync().GetAwaiter().GetResult();
-    var connectionString = pg.GetConnectionString();
-    Console.WriteLine($"  ✓ PostgreSQL ready at {pg.Hostname}:{pg.GetMappedPublicPort(5432)}");
-    services.AddSingleton<PostgreSqlContainer>(_ => pg);
-
-    #region docs:register-efcore-npgsql
-    services.AddDbContextFactory<StagingDbContext>(options => options.UseNpgsql(connectionString));
-    #endregion
-    services.AddDbContextFactory<ProductionDbContext>(options =>
-      options.UseNpgsql(connectionString)
-    );
-
-    // Create the production tables before pre-flight. Schema setup is the
-    // host's job, not a catalog-construction side effect: a catalog takes no
-    // constructor arguments. A real deployment would use EF Core migrations.
-    using (
-      var production = new ProductionDbContext(
-        new DbContextOptionsBuilder<ProductionDbContext>().UseNpgsql(connectionString).Options
-      )
-    )
-    {
-      production.Database.EnsureCreated();
-    }
+    var statePath = stateDirectory ?? Path.Combine(basePath, ".flowthru");
 
     var configuration = new ConfigurationBuilder()
       .SetBasePath(basePath)
       .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
       .AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false)
+      .AddEnvironmentVariables()
       .Build();
     services.AddSingleton<IConfiguration>(configuration);
+
+    var database =
+      connectionString
+      ?? configuration.GetConnectionString(ConnectionStringName)
+      ?? StartContainer(services);
+
+    // Three contexts over one database, one per schema. No schema or table is
+    // created here: a run creates what its items write when it is missing.
+    #region docs:register-efcore-npgsql
+    services.AddDbContextFactory<LandingDbContext>(options => options.UseNpgsql(database));
+    #endregion
+    services.AddDbContextFactory<StagingDbContext>(options => options.UseNpgsql(database));
+    services.AddDbContextFactory<ProductionDbContext>(options => options.UseNpgsql(database));
 
     services.AddFlowthru(flowthru =>
     {
       // UseConfiguration registers the IConfiguration so the Catalog's
-      // configuration-bound options items can resolve their sections. Option
-      // records are exposed on the catalog as ordinary inputs — flow
-      // factories no longer take a separate FlowConfig parameter
-      // (Phase 5/8 of the smart-caching RFC).
+      // configuration-bound options items can resolve their sections.
       flowthru.UseConfiguration(configuration);
       // Relative AtPath(...) values in the catalogs resolve against this root.
       flowthru.UseDataRoot(dataPath);
-      // The ephemeral staging schema and its tables: created before each run
-      // from StagingDbContext's model, dropped after it. PreserveOnFailure
-      // keeps the schema for inspection when the run fails.
-      flowthru.UseEphemeralSchema<StagingDbContext>(
-        StagingDbContext.SchemaName,
-        o => o.PreserveOnFailure = true
+      // The schemas runs created are recorded here, so `flowthru clean` may
+      // drop them later. Bind it somewhere durable in a real deployment.
+      flowthru.UseRecordedMetadataStorage(b =>
+        b.Json().AtPath(Path.Combine(statePath, "metadata.json"))
       );
+      flowthru.UseCacheStorage(b => b.Json().AtPath(Path.Combine(statePath, "cache.json")));
       flowthru.RegisterCatalog(_ => new RawCatalog());
-      flowthru.RegisterCatalog<StagingCatalog>();
+      flowthru.RegisterCatalog<LandingCatalog>();
       flowthru.RegisterCatalog<ProductionCatalog>();
 
       flowthru.ConfigureMetadata(meta =>
@@ -117,15 +114,15 @@ public class Program
       });
 
       flowthru
-        .RegisterFlow<RawCatalog, StagingCatalog>("DataProcessing", DataProcessingFlow.Create)
+        .RegisterFlow<RawCatalog, LandingCatalog>("DataProcessing", DataProcessingFlow.Create)
         .WithDescription(
-          "Reads raw inputs and writes preprocessed/joined data to the ephemeral staging schema."
+          "Reads raw inputs and lands their preprocessed form in the landing schema."
         );
 
       flowthru
-        .RegisterFlow<StagingCatalog, ProductionCatalog>("Promotion", PromotionFlow.Create)
+        .RegisterFlow<LandingCatalog, ProductionCatalog>("Conform", ConformFlow.Create)
         .WithDescription(
-          "Promotes staging tables into the production schema via fused INSERT-FROM-SELECT."
+          "Conforms landed tables to production's foreign keys, audited in staging before publishing."
         );
 
       flowthru
@@ -142,5 +139,26 @@ public class Program
       logging.AddConsole();
       logging.SetMinimumLevel(LogLevel.Information);
     });
+  }
+
+  /// <summary>
+  /// Start PostgreSQL in a container (blocking: the harness's entry point is
+  /// synchronous) and register it so disposing the service provider stops it.
+  /// Each container is a fresh database, so what one run created is gone
+  /// with it; point <see cref="ConnectionStringName"/> at a server to keep it.
+  /// </summary>
+  private static string StartContainer(IServiceCollection services)
+  {
+    var pg = new PostgreSqlBuilder()
+      .WithImage("postgres:17")
+      .WithDatabase("spaceflights")
+      .WithUsername("flowthru")
+      .WithPassword("flowthru")
+      .Build();
+    Console.WriteLine("→ Starting PostgreSQL container...");
+    pg.StartAsync().GetAwaiter().GetResult();
+    Console.WriteLine($"  ✓ PostgreSQL ready at {pg.Hostname}:{pg.GetMappedPublicPort(5432)}");
+    services.AddSingleton<PostgreSqlContainer>(_ => pg);
+    return pg.GetConnectionString();
   }
 }

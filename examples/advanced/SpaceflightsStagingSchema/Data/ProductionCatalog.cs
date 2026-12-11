@@ -5,27 +5,25 @@ using SpaceflightsStagingSchema.Flows.Reporting.Steps;
 namespace SpaceflightsStagingSchema.Data;
 
 /// <summary>
-/// Catalog of persistent production tables in PostgreSQL's <c>public</c>
-/// schema. Schema lifecycle is migration-style — created once by
-/// <c>Program.cs</c> via <c>EnsureCreated</c>, persists across runs (within the
-/// Testcontainers session); no <c>FlowResource</c> is declared, and the catalog
-/// takes no constructor arguments.
+/// Catalog of the production tables in PostgreSQL's <c>public</c> schema.
+/// A run creates a missing table before it writes it; it never drops or
+/// empties one beyond what its items' writes do, and never claims
+/// <c>public</c>, so <c>flowthru clean</c> never drops it.
 ///
 /// Also exposes the DataScience/Reporting option records bound from
 /// configuration so steps can pull them as ordinary fingerprintable inputs.
 /// </summary>
 /// <remarks>
 /// <para>
-/// All items declare <see cref="Flowthru.Extensions.EFCore.Data.DbScope.Explicit(string)"/>
-/// with <see cref="StagingCatalog.SharedScope"/>. The shared scope is what
-/// activates server-side <c>INSERT-FROM-SELECT</c> when a promote step
-/// outputs a <c>DbQuery</c> from <see cref="StagingCatalog"/> against an
-/// item here.
+/// All items declare <see cref="Flowthru.Data.Storage.EFCore.DbScope.Explicit(string)"/>
+/// with <see cref="LandingCatalog.SharedScope"/>. The shared scope is what
+/// lets Flowthru publish a staged item from <c>staging</c> with one
+/// server-side <c>INSERT … SELECT</c>.
 /// </para>
 /// <para>
 /// DataScience and Reporting read from this catalog and write back to it.
 /// Reporting reads from <see cref="Shuttles"/> and
-/// <see cref="ModelPredictions"/> only — never staging, never the model
+/// <see cref="ModelPredictions"/> only — never landing or staging, never the model
 /// input view.
 /// </para>
 /// </remarks>

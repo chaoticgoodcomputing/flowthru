@@ -22,9 +22,9 @@ namespace Flowthru.State;
 /// </para>
 /// <para>
 /// <strong>Sections.</strong> Each kind of durable state is a typed section:
-/// a property of its own, added with a schema bump and an upgrader. The first
-/// is <see cref="InvalidItems"/>; ownership records and recorded table
-/// metadata are expected to follow.
+/// a property of its own, added with a schema bump and an upgrader:
+/// <see cref="InvalidItems"/>, then <see cref="OwnedNamespaces"/>. Recorded
+/// table metadata is expected to follow.
 /// </para>
 /// </remarks>
 /// <param name="SchemaVersion">The document's schema version (<see cref="RecordedMetadataSchema"/>).</param>
@@ -34,6 +34,13 @@ public sealed record RecordedMetadata(
   IReadOnlyDictionary<string, InvalidItemMark> InvalidItems
 ) : IStructuredSerializable
 {
+  private readonly IReadOnlyDictionary<string, OwnershipRecord>? _ownedNamespaces;
+
+  private static readonly IReadOnlyDictionary<string, OwnershipRecord> NoOwners = new Dictionary<
+    string,
+    OwnershipRecord
+  >(StringComparer.Ordinal);
+
   // The JSON binding builds this record without running its initializers, so
   // a section missing from a stored document leaves the field null; the
   // getter reads that as empty.
@@ -56,6 +63,18 @@ public sealed record RecordedMetadata(
     init => _invalidItems = value;
   }
 
+  /// <summary>
+  /// The namespaces Flowthru created or a user adopted, which
+  /// <c>flowthru clean</c> may drop, by
+  /// <see cref="Flowthru.Data.Storage.StorageNamespace.Key"/>. A namespace
+  /// with no record is never dropped.
+  /// </summary>
+  public IReadOnlyDictionary<string, OwnershipRecord> OwnedNamespaces
+  {
+    get => _ownedNamespaces ?? NoOwners;
+    init => _ownedNamespaces = value;
+  }
+
   /// <summary>An empty document at the current schema version.</summary>
   public static RecordedMetadata Empty { get; } =
     new(RecordedMetadataSchema.CurrentVersion, NoMarks);
@@ -73,9 +92,10 @@ public static class RecordedMetadataSchema
   /// Bump history:
   /// <list type="bullet">
   ///   <item><c>1</c>: invalid-item marks, moved out of the version 3 cache manifest.</item>
+  ///   <item><c>2</c>: ownership records of the namespaces <c>flowthru clean</c> may drop.</item>
   /// </list>
   /// </remarks>
-  public const int CurrentVersion = 1;
+  public const int CurrentVersion = 2;
 
   /// <summary>The document name <c>flowthru migrate</c> and upgraders use for recorded metadata.</summary>
   public const string Document = "flowthru.metadata";

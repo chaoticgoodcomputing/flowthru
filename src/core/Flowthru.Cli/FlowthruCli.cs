@@ -153,6 +153,11 @@ public static class FlowthruCli
       return await MigrateAsync(provider, parsed, cancellationToken).ConfigureAwait(false);
     }
 
+    if (parsed.Clean)
+    {
+      return await CleanAsync(provider, parsed, cancellationToken).ConfigureAwait(false);
+    }
+
     if (parsed.ListFlows)
     {
       foreach (var label in flowthru.RegisteredFlowLabels)
@@ -271,6 +276,91 @@ public static class FlowthruCli
       );
     await Console.Out.WriteAsync(output.ToString()).ConfigureAwait(false);
     return plan.Blocked.Count > 0 ? 1 : 0;
+  }
+
+  /// <summary>
+  /// <c>flowthru clean</c>: print which namespaces the catalogs' items live in
+  /// Flowthru would drop, and drop them with <c>--apply</c>; <c>clean adopt</c>
+  /// records that Flowthru owns existing ones. Exits <c>0</c> when the plan is
+  /// shown or applied, <c>1</c> when a namespace is refused, a drop or adoption
+  /// fails, or the recorded metadata can't be used, and <c>2</c> when a
+  /// catalog or item label is unknown.
+  /// </summary>
+  private static async Task<int> CleanAsync(
+    IServiceProvider provider,
+    CliArguments parsed,
+    CancellationToken cancellationToken
+  )
+  {
+    var cleaner =
+      provider.GetService<Flowthru.State.NamespaceCleaner>()
+      ?? throw new InvalidOperationException(
+        "NamespaceCleaner is not registered. Call services.AddFlowthru(b => …) inside the "
+          + "configureServices callback."
+      );
+    var output = new System.Text.StringBuilder();
+    try
+    {
+      if (parsed.Adopt)
+      {
+        var adoptions = await cleaner
+          .AdoptAsync(parsed.AdoptItems, cancellationToken)
+          .ConfigureAwait(false);
+        foreach (var adoption in adoptions)
+        {
+          var mark = adoption.Succeeded ? "✓" : "✗";
+          var where = adoption.Namespace is { } ns ? $" ({ns.Display})" : "";
+          output.AppendLine($"{mark} {adoption.Item}{where}: {adoption.Detail}.");
+        }
+        await Console.Out.WriteAsync(output.ToString()).ConfigureAwait(false);
+        if (adoptions.Any(a => a.Outcome == Flowthru.State.AdoptionOutcome.UnknownItem))
+          return 2;
+        return adoptions.All(a => a.Succeeded) ? 0 : 1;
+      }
+
+      var plan = parsed.ApplyClean
+        ? await cleaner.ApplyAsync(parsed.CleanCatalogs, cancellationToken).ConfigureAwait(false)
+        : await cleaner.PlanAsync(parsed.CleanCatalogs, cancellationToken).ConfigureAwait(false);
+      if (plan.Namespaces.Count == 0)
+        output.AppendLine("No item the catalogs declare lives in a namespace Flowthru can drop.");
+      foreach (var entry in plan.Namespaces)
+      {
+        var items = string.Join(", ", entry.Items);
+        var line = (entry.Action, parsed.ApplyClean, entry.Done, entry.Failure) switch
+        {
+          (_, _, _, { } failure) => $"✗ {entry.Namespace.Display} ({items}): {failure}.",
+          (Flowthru.State.CleanAction.Drop, true, true, _) =>
+            $"⌫ dropped {entry.Namespace.Display} ({items}): {entry.Reason}.",
+          (Flowthru.State.CleanAction.Drop, _, _, _) =>
+            $"⌫ drop {entry.Namespace.Display} ({items}): {entry.Reason}.",
+          (Flowthru.State.CleanAction.Forget, _, _, _) =>
+            $"– {entry.Namespace.Display} ({items}): {entry.Reason}.",
+          (Flowthru.State.CleanAction.Keep, _, _, _) =>
+            $"• keep {entry.Namespace.Display} ({items}): {entry.Reason}.",
+          _ => $"✗ keep {entry.Namespace.Display} ({items}): {entry.Reason}.",
+        };
+        output.AppendLine(line);
+      }
+      if (
+        !parsed.ApplyClean
+        && plan.Namespaces.Any(n =>
+          n.Action is Flowthru.State.CleanAction.Drop or Flowthru.State.CleanAction.Forget
+        )
+      )
+        output.AppendLine("Nothing was dropped. Run with --apply to clean.");
+      await Console.Out.WriteAsync(output.ToString()).ConfigureAwait(false);
+      return plan.HasProblems ? 1 : 0;
+    }
+    catch (ArgumentException ex)
+    {
+      await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(false);
+      return 2;
+    }
+    catch (InvalidOperationException ex)
+    {
+      await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(false);
+      return 1;
+    }
   }
 
   /// <summary>

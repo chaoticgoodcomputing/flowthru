@@ -180,7 +180,7 @@ public class NpgsqlCopyAdapterConfigTests
   public async Task InPlace_PgToPg_PassesHermeticPreFlight()
   {
     var flow = FlowBuilder.CreateFlow(
-      "promote",
+      "transfer",
       p =>
         p.AddBulkTransfer(
           BuildPgItem("staging_records").InPlace(),
@@ -235,7 +235,7 @@ public class NpgsqlCopyAdapterConfigTests
     var ex = Assert.Throws<InvalidOperationException>(
       () =>
         FlowBuilder.CreateFlow(
-          "promote",
+          "transfer",
           p => p.AddBulkTransfer(jsonSource.InPlace(), pgTarget.InPlace())
         )
     );

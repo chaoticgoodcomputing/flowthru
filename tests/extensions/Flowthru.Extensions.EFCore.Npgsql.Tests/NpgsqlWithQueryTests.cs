@@ -133,14 +133,14 @@ public class NpgsqlWithQueryTests
     {
       b.RegisterCatalog<TransferCatalog>();
       b.RegisterFlow<TransferCatalog>(
-        "promote",
-        c => FlowBuilder.CreateFlow("promote", p => p.AddBulkTransfer(c.Staging, c.ActiveRecords))
+        "transfer",
+        c => FlowBuilder.CreateFlow("transfer", p => p.AddBulkTransfer(c.Staging, c.ActiveRecords))
       );
     });
     await using var sp = services.BuildServiceProvider();
 
     var result = await sp.GetRequiredService<IFlowthruService>()
-      .RunAsync("promote", new ExecutionOptions { ValidationDepth = ValidationDepth.Hermetic });
+      .RunAsync("transfer", new ExecutionOptions { ValidationDepth = ValidationDepth.Hermetic });
 
     var error = result
       .StepResults.OfType<StepResult.Failed>()
@@ -199,14 +199,14 @@ public class NpgsqlWithQueryTransferTests
     var targetOptions = await CreateDatabaseAsync();
     await SeedAsync(sourceOptions, NpgsqlRawCopyTransferTests.MakeRows(1, 10));
     var source = Pg("active_records", sourceOptions, q => q.Where(r => r.Active));
-    var target = Pg("promoted", targetOptions);
+    var target = Pg("transferred", targetOptions);
 
     var decision = (
       (Validated<PreFlightError, BulkTransferDecision>.Valid)
         BulkTransferNegotiation.Negotiate(source, target)
     ).Value;
     var result = await FlowBuilder
-      .CreateFlow("promote", p => p.AddBulkTransfer(source, target))
+      .CreateFlow("transfer", p => p.AddBulkTransfer(source, target))
       .RunAsync();
 
     Assert.That(decision.Rung, Is.EqualTo(BulkTransferRung.Streaming));
@@ -223,10 +223,10 @@ public class NpgsqlWithQueryTransferTests
     await SeedAsync(sourceOptions, NpgsqlRawCopyTransferTests.MakeRows(1, 10));
     await SeedAsync(targetOptions, NpgsqlRawCopyTransferTests.MakeRows(100, 2));
     var source = Pg("active_records", sourceOptions, q => q.Where(r => r.Active));
-    var target = Pg("promoted", targetOptions);
+    var target = Pg("transferred", targetOptions);
 
     var result = await FlowBuilder
-      .CreateFlow("promote", p => p.AddBulkTransfer(source.InPlace(), target.InPlace()))
+      .CreateFlow("transfer", p => p.AddBulkTransfer(source.InPlace(), target.InPlace()))
       .RunAsync();
 
     Assert.That(result.IsSuccess, Is.False);
@@ -244,7 +244,7 @@ public class NpgsqlWithQueryTransferTests
     var target = Pg("active_records", targetOptions, q => q.Where(r => r.Active));
 
     var result = await FlowBuilder
-      .CreateFlow("promote", p => p.AddBulkTransfer(source, target))
+      .CreateFlow("transfer", p => p.AddBulkTransfer(source, target))
       .RunAsync(new ExecutionOptions { ValidationDepth = ValidationDepth.None });
 
     Assert.That(result.IsSuccess, Is.False);
@@ -260,14 +260,14 @@ public class NpgsqlWithQueryTransferTests
     var targetOptions = await CreateDatabaseAsync();
     await SeedAsync(sourceOptions, NpgsqlRawCopyTransferTests.MakeRows(1, 10));
     var source = ActiveOnly("active_records", sourceOptions);
-    var target = Pg("promoted", targetOptions);
+    var target = Pg("transferred", targetOptions);
 
     var decision = (
       (Validated<PreFlightError, BulkTransferDecision>.Valid)
         BulkTransferNegotiation.Negotiate(source, target)
     ).Value;
     var result = await FlowBuilder
-      .CreateFlow("promote", p => p.AddBulkTransfer(source, target))
+      .CreateFlow("transfer", p => p.AddBulkTransfer(source, target))
       .RunAsync();
 
     Assert.That(decision.Rung, Is.EqualTo(BulkTransferRung.Streaming));
@@ -291,7 +291,7 @@ public class NpgsqlWithQueryTransferTests
         BulkTransferNegotiation.Negotiate(source, target)
     ).Value;
     var result = await FlowBuilder
-      .CreateFlow("promote", p => p.AddBulkTransfer(source, target))
+      .CreateFlow("transfer", p => p.AddBulkTransfer(source, target))
       .RunAsync();
 
     Assert.That(decision.Rung, Is.EqualTo(BulkTransferRung.Native));
@@ -314,7 +314,7 @@ public class NpgsqlWithQueryTransferTests
     var target = ActiveOnly("active_records", targetOptions);
 
     var result = await FlowBuilder
-      .CreateFlow("promote", p => p.AddBulkTransfer(source, target))
+      .CreateFlow("transfer", p => p.AddBulkTransfer(source, target))
       .RunAsync();
 
     Assert.That(result.IsSuccess, Is.True, () => result.ToString());

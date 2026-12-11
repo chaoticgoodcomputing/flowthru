@@ -51,8 +51,8 @@ internal sealed class StagingServer : IAsyncDisposable
     return new StagingServer(container, container.GetConnectionString());
   }
 
-  /// <summary>A fresh database with the transfer schema, and a factory over it.</summary>
-  public async Task<IDbContextFactory<TransferDbContext>> CreateDatabaseAsync()
+  /// <summary>A fresh, empty database; returns its connection string.</summary>
+  public async Task<string> CreateEmptyDatabaseAsync()
   {
     var dbName = $"staged_{Guid.NewGuid():N}";
     await using (var admin = new NpgsqlConnection(_adminConnectionString))
@@ -61,10 +61,16 @@ internal sealed class StagingServer : IAsyncDisposable
       await using var create = new NpgsqlCommand($"CREATE DATABASE \"{dbName}\"", admin);
       await create.ExecuteNonQueryAsync();
     }
-    var connectionString = new NpgsqlConnectionStringBuilder(_adminConnectionString)
+    return new NpgsqlConnectionStringBuilder(_adminConnectionString)
     {
       Database = dbName,
     }.ConnectionString;
+  }
+
+  /// <summary>A fresh database with the transfer schema, and a factory over it.</summary>
+  public async Task<IDbContextFactory<TransferDbContext>> CreateDatabaseAsync()
+  {
+    var connectionString = await CreateEmptyDatabaseAsync();
     var factory = new Factory<TransferDbContext>(
       new DbContextOptionsBuilder<TransferDbContext>().UseNpgsql(connectionString).Options,
       options => new TransferDbContext(options)

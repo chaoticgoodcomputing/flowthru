@@ -17,6 +17,10 @@ customize. Three shapes match the SQL you mean — `EFCoreTable` (multi-row, eag
 `EFCoreEntity` (single row), and `EFCoreQuery` (multi-row, deferred — the step decides when to
 materialise).
 
+A run creates what an item writes when it is missing: the table, the tables its foreign keys
+reference and, on PostgreSQL, its schema. It only adds, never on `--dry-run`, and never drops;
+`flowthru clean` drops the PostgreSQL schemas runs created, checking each one's object ID first.
+
 ## Install
 
 ```bash

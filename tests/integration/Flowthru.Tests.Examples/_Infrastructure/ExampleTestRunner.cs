@@ -122,7 +122,8 @@ public sealed class ExampleTestRunner
   /// </summary>
   private IServiceProvider BuildServiceProvider()
   {
-    if (!ExampleEnvironment.TryGetValue(_example.Name, out var environment))
+    var environment = EnvironmentFor(_example.Name);
+    if (environment is null)
     {
       return InvokeConfigureServices();
     }
@@ -143,6 +144,36 @@ public sealed class ExampleTestRunner
         Environment.SetEnvironmentVariable(key, value);
       }
     }
+  }
+
+  /// <summary>
+  /// The environment an example builds its services with, or <c>null</c>
+  /// for none. SpaceflightsStagingSchema runs against a fresh database on the
+  /// PostgreSQL server <c>FLOWTHRU_PG_TEST_CONNSTRING</c> names; without one
+  /// it starts its own container.
+  /// </summary>
+  private static IReadOnlyDictionary<string, string>? EnvironmentFor(string example)
+  {
+    if (example != "SpaceflightsStagingSchema")
+      return ExampleEnvironment.GetValueOrDefault(example);
+    var server = Environment.GetEnvironmentVariable("FLOWTHRU_PG_TEST_CONNSTRING");
+    if (string.IsNullOrWhiteSpace(server))
+      return null;
+    var database = $"flowthru_example_{Guid.NewGuid():N}";
+    using (var admin = new Npgsql.NpgsqlConnection(server))
+    {
+      admin.Open();
+      using var create = new Npgsql.NpgsqlCommand($"CREATE DATABASE \"{database}\"", admin);
+      create.ExecuteNonQuery();
+    }
+    var connectionString = new Npgsql.NpgsqlConnectionStringBuilder(server)
+    {
+      Database = database,
+    }.ConnectionString;
+    return new Dictionary<string, string>
+    {
+      ["ConnectionStrings__Spaceflights"] = connectionString,
+    };
   }
 
   /// <summary>

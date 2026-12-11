@@ -10,7 +10,7 @@ namespace SpaceflightsStagingSchema.Flows.Reporting;
 
 /// <summary>
 /// Reads from the production database and produces reporting outputs.
-/// Never touches staging or the model input view.
+/// Never touches landing, staging or the model input view.
 /// </summary>
 public static class ReportingFlow
 {

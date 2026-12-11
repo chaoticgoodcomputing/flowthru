@@ -1,0 +1,42 @@
+---
+status: accepted
+contexts:
+  - /src/core
+  - /src/extensions
+exemplars:
+  - /src/core/Flowthru.Core/Data/Storage/ISupportsProvisioning.cs
+  - /src/core/Flowthru.Core/State/RunProvisioning.cs
+  - /src/core/Flowthru.Core/State/NamespaceCleaner.cs
+  - /src/extensions/Flowthru.Extensions.EFCore/Data/Storage/EFCore/Internal/EFCoreProvisioning.cs
+  - /tests/core/Flowthru.Core.Tests/State/ProvisioningAndCleanTests.cs
+  - /tests/extensions/Flowthru.Extensions.EFCore.Npgsql.Tests/NpgsqlProvisioningTests.cs
+---
+
+# Runs only add; `flowthru clean` drops only what runs created
+
+EF Core's ephemeral resources (`UseEphemeralDatabase`, `UseEphemeralSchema`) created a database or schema before a run and dropped it after, `--dry-run` included, with no check that the run had created it. Pointed at an existing schema, a run, or a dry run, dropped it. `PreserveOnFailure` kept it only when the run failed. Write-audit-publish ([0023](/src/core/docs/adr/0023-write-audit-publish.md)) made staging an item, so the ephemeral resources' remaining job was creating and removing the places items live.
+
+## Decided
+
+- **The ephemeral resources are retired, not fixed.** `UseEphemeralDatabase`, `UseEphemeralSchema`, `EFCoreLifecycleExtensions`, their options and `PreserveOnFailure` are removed. `FlowResource` stays for resources that aren't storage (a Python runtime, a Sheets session).
+- **Normal runs, `--dry-run` included, never drop anything.** A run that writes an item first asks the item's store to create what it is missing, through `ISupportsProvisioning.Provision`. Provisioning only adds (a schema, a table, the tables its foreign keys reference); it never drops, alters or empties. It runs before pre-flight, so pre-flight probes see what a run creates, and never on a dry run. A failure fails pre-flight with FT3024. A dry run's write-target probe passes for a table a run would create.
+- **A namespace a run created is recorded with its object ID.** `Provision` reports the namespace it created (for PostgreSQL a schema) with the provider's identity for it (the schema's `pg_namespace` OID). Core records an ownership record in the recorded metadata ([0019](/src/core/docs/adr/0019-durable-state-apart-from-cache-and-migrated.md)), version 2, under `OwnedNamespaces`, keyed by the namespace's key (provider, data source and database, and schema; never credentials), in the document of the provisioned item's catalog. A namespace that already existed is not recorded. Version 1 documents are refused (FT3020) until `flowthru migrate` adds the empty section.
+- **`flowthru clean` drops only recorded namespaces whose object ID still matches.** It plans by default and acts with `--apply`. For each namespace the catalogs' items live in: no record, kept (with a hint to adopt it); a record and the same object ID, dropped; a record and no namespace, the record is forgotten; a record and another object ID, refused and kept. The drop checks the object ID again inside the transaction that drops (the Iceberg `assert-table-uuid` precedent). `clean adopt <items>` records an existing namespace as Flowthru's and drops nothing.
+- **One small public seam.** `ISupportsProvisioning` on a live store: `Namespace` (key and display, or `null` when the store has none Flowthru can own), `Provision()`, `IdentifyNamespace()` and `DropNamespace(expectedObjectId)`. Core decides when to provision, what to record and what clean may drop; the store only reports and acts.
+- **EF Core provisions through the provider's own migration SQL,** creating only the missing tables (with their schema, indexes and foreign keys), so a database whose other tables exist still gets this one. Only PostgreSQL schemas are namespaces, and never `public`, `information_schema` or `pg_*`. Other relational providers get tables without ownership. A non-relational provider (InMemory) has nothing to create.
+
+## Considered options
+
+- **Fix the ephemeral resources (skip on dry runs, check identity before dropping).** Rejected by the maintainer's ruling: a resource that drops at the end of every run is the wrong default once staging is an item, and fixing it would keep two ways to stage.
+- **Ownership by name, or by a marker table inside the schema.** Rejected: a name can be recreated by someone else, and a marker inside the namespace is dropped with it and can be copied. A provider object ID is what the database guarantees.
+- **Ownership records in the cache manifest.** Rejected: the cache can be deleted and rebuilt; which namespaces a run created can't be, so it is durable recorded metadata.
+- **Drop owned namespaces on `--clean` during a run.** Rejected: dropping is a separate, explicit command, so no run ever drops anything.
+- **Default interface members for the provisioning conveniences.** Ruled out: extension interfaces carry obligations only ([0022](/src/core/docs/adr/0022-extension-interfaces-carry-obligations-only.md)).
+
+## Consequences
+
+- **Catalog Developer:** no `EnsureCreated` or ephemeral resource in `Program.cs`; a run creates the schemas and tables its items write. Run `flowthru clean` to see what it would drop, `clean --apply` to drop it, and `clean adopt` for a namespace created before.
+- **Flow Developer:** a dry run creates and drops nothing. A run never drops anything.
+- **Extension Developer:** a store that can create where it writes implements `ISupportsProvisioning`; one whose provider gives namespaces a stable object ID reports `Namespace` and implements `IdentifyNamespace` and `DropNamespace` against it.
+- **Core Developer:** provisioning sits between the state checks and pre-flight in `FlowthruService`; `NamespaceCleaner` is the clean engine the CLI renders.
+- **Not covered yet:** SQL Server schemas (no namespace identity), local directories and S3 prefixes (no provisioning), a time-of-check window between the drop's object-ID check and `DROP SCHEMA` when another session recreates the schema concurrently, and records left for databases that no longer exist (a Testcontainers server per run).

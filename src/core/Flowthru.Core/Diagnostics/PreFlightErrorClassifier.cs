@@ -89,6 +89,12 @@ public static class PreFlightErrorClassifier
         tu.Message,
         tu
       ),
+      PreFlightError.ProvisioningFailed pf => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightProvisioningFailed,
+        "ProvisioningFailed",
+        pf.Message,
+        pf
+      ),
       PreFlightError.CheckFailed cf => new PreFlightErrorReport(
         FlowthruDiagnosticCodes.PreFlightCheckFailed,
         "CheckFailed",

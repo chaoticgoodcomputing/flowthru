@@ -172,6 +172,21 @@ public abstract record PreFlightError
   }
 
   /// <summary>
+  /// Provisioning what an item the flow writes needs (its namespace, its
+  /// table) failed, before pre-flight's probes. Provisioning only adds, so
+  /// nothing was dropped or changed.
+  /// </summary>
+  /// <param name="ItemLabel">The item being provisioned.</param>
+  /// <param name="Detail">What failed.</param>
+  public sealed record ProvisioningFailed(string ItemLabel, string Detail) : PreFlightError
+  {
+    public override string Message =>
+      $"{ItemLabel}: creating what it needs before the run writes it failed: "
+      + $"{Detail.TrimEnd('.')}. Check that the run's credentials may create schemas and "
+      + "tables there, or create them before the run.";
+  }
+
+  /// <summary>
   /// A check declared on an input item failed with
   /// <c>CheckSeverity.Error</c>. Reads as a sentence:
   /// <c>Companies: ids should be unique (2 of 10 rows fail)</c>.

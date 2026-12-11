@@ -61,7 +61,8 @@ public sealed class EFCoreStorageAdapter<T>
   : IStorageAdapter<IEnumerable<T>>,
     IHasEfficientCount,
     IHasServiceDependencies,
-    ISupportsStagedWrite<IEnumerable<T>>
+    ISupportsStagedWrite<IEnumerable<T>>,
+    ISupportsProvisioning
   where T : class
 {
   private readonly DbContext? _injectedContext;
@@ -74,6 +75,7 @@ public sealed class EFCoreStorageAdapter<T>
   private readonly bool _canStage;
   private readonly string? _sharedIdentity;
   private readonly bool _filtered;
+  private readonly EFCoreProvisioning _provisioning;
 
   /// <summary>Adapter with an injected DbContext (caller owns lifetime).</summary>
   public EFCoreStorageAdapter(
@@ -111,6 +113,7 @@ public sealed class EFCoreStorageAdapter<T>
     // The caller owns an injected context, and any transaction on it.
     _canStage = false;
 
+    _provisioning = new EFCoreProvisioning(() => context, false, typeof(T), !_filtered, context);
     ValidateEntityConfiguration(context);
     EFCoreCollectionShapeGuard.Validate(context, queryCustomizer);
   }
@@ -144,6 +147,7 @@ public sealed class EFCoreStorageAdapter<T>
     _sharedIdentity = EFCoreStaging.SharedIdentity(conflict);
     _canStage = EFCoreStaging.CanStage(context);
 
+    _provisioning = new EFCoreProvisioning(contextFactory, true, typeof(T), !_filtered, context);
     ValidateEntityConfiguration(context);
     EFCoreCollectionShapeGuard.Validate(context, queryCustomizer);
   }
@@ -225,6 +229,24 @@ public sealed class EFCoreStorageAdapter<T>
       source: $"EFCoreStorageAdapter.Save[{typeof(T).Name}]"
     );
   }
+
+  // ── ISupportsProvisioning ─────────────────────────────────────────────
+
+  /// <inheritdoc/>
+  public StorageNamespace? Namespace => _provisioning.Namespace;
+
+  /// <summary>
+  /// Create the schema and table this item writes (and the tables its foreign
+  /// keys reference) when they are missing. Adds only; never alters or drops.
+  /// </summary>
+  public FlowIO<ProvisionResult> Provision() => _provisioning.Provision();
+
+  /// <inheritdoc/>
+  public FlowIO<string?> IdentifyNamespace() => _provisioning.IdentifyNamespace();
+
+  /// <inheritdoc/>
+  public FlowIO<FlowUnit> DropNamespace(string expectedObjectId) =>
+    _provisioning.DropNamespace(expectedObjectId);
 
   // ── ISupportsStagedWrite (AfterWrite) ─────────────────────────────────
 
@@ -337,6 +359,8 @@ public sealed class EFCoreStorageAdapter<T>
           }
           catch (Exception ex)
           {
+            if (await _provisioning.CreatesMissingTableAsync(ct).ConfigureAwait(false))
+              return ValidationResult.Success(); // a run creates it before writing
             return ValidationResult.Failure(
               catalogKey: typeof(T).Name,
               errorType: ValidationErrorType.NotFound,

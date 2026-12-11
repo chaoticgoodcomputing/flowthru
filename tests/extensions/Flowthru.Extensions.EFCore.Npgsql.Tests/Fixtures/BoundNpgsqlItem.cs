@@ -1,4 +1,5 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore.Npgsql;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,6 +21,16 @@ internal static class BoundNpgsqlItem
     Func<NpgsqlTableBinding<TRow, TContext>, NpgsqlTableBinding<TRow, TContext>>? configure = null
   )
     where TRow : class
+    where TContext : DbContext =>
+    new Item<IEnumerable<TRow>>(label, AdapterOf(label, createContext, configure));
+
+  /// <summary>The adapter <see cref="Of"/> binds its item to.</summary>
+  public static IStorageAdapter<IEnumerable<TRow>> AdapterOf<TRow, TContext>(
+    string label,
+    Func<TContext> createContext,
+    Func<NpgsqlTableBinding<TRow, TContext>, NpgsqlTableBinding<TRow, TContext>>? configure = null
+  )
+    where TRow : class
     where TContext : DbContext
   {
     var services = new ServiceCollection()
@@ -30,10 +41,7 @@ internal static class BoundNpgsqlItem
     var binding = Item.Of<IEnumerable<TRow>>(label)
       .Bind(b => (configure ?? (t => t))(b.Using<TContext>().NpgsqlTable()))
       .Binding!;
-    return new Item<IEnumerable<TRow>>(
-      label,
-      binding.CreateAdapter(new BindingContext(services: services).ForItem(label))
-    );
+    return binding.CreateAdapter(new BindingContext(services: services).ForItem(label));
   }
 
   private sealed class DelegateContextFactory<TContext>(Func<TContext> create)
