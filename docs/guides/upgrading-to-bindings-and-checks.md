@@ -117,6 +117,26 @@ Publishing a staging item still picks its own rung: the native bulk copy between
 
 `UseCacheStorage` and `UseRecordedMetadataStorage` each take a binding (`b => b.Json().AtPath(…)`, the same place in every environment) or a catalog item (`sp => sp.GetRequiredService<StateCatalog>().Cache`, a place that differs per environment, declared with `.Bind((env, b) => env switch { … })`). Both are extension methods now: `IFlowthruBuilder.UseCacheStorage(Func<IServiceProvider, IItem<CacheManifest>>)` is removed from the interface, so a custom `IFlowthruBuilder` drops it; call sites are unchanged.
 
+### Recorded metadata never lives in memory
+
+Recorded metadata holds what no run can regenerate, so it is only ever bound to a store that keeps its data past the run. Memory is refused at every phase it can be:
+
+- **`UseRecordedMetadataStorage(m => m.Memory())` doesn't compile.** The binding overload takes `IBinding<RecordedMetadata, object, IPersistentMedium>`: a local file (`m.Json().AtPath(…)`), an S3 object (`m.Json().OnS3(bucket).At(key)`) or an EF Core document (`m.Json().Using<MyDb>().EFCoreDocument("metadata")`). Bind one of those.
+- **`CatalogAbstract.BindRecordedMetadata` returns `IBinding<RecordedMetadata, object, IPersistentMedium>?`.** An override with the old `IBinding<RecordedMetadata>?` return type is a compile error; [FT1420](/docs/diagnostics/FT1420.md)'s fix rewrites it. If the body binds memory, it then doesn't compile either.
+- **An item handed to `UseRecordedMetadataStorage(sp => …)` must be declared `.Persistent()`.** [FT1419](/docs/diagnostics/FT1419.md) reports it at build time, and its fix adds the opt-in; where the analyzer can't read the declaration, pre-flight refuses with [FT3033](/docs/diagnostics/FT3033.md), a dry run included.
+- **The in-memory store no longer holds a state lock.** `MemoryStorageAdapter<T>` doesn't implement `ISupportsStateLock`, so recorded metadata in memory is refused (FT3033, or FT3031 for a store that persists but can't lock).
+- **The cache manifest is exempt:** it can be rebuilt by running again, so `UseCacheStorage(c => c.Memory())` still works.
+
+Migrate a solution with:
+
+```bash
+dotnet format analyzers --diagnostics FT1419 FT1420 --severity error
+```
+
+Tests that kept recorded metadata in memory move it to a temporary file, or, in this repository's own tests, to the test-only `PersistentMemoryMedium` in `Flowthru.Tests.Kits` (`m.Json().InPersistentMemory()`), which nothing ships.
+
+A store can now refuse to keep Flowthru's state in a host before anything connects, by implementing `ISupportsStateStoreCheck` ([FT3034](/docs/diagnostics/FT3034.md)); its laws kit is `ISupportsStateStoreCheckLaws`. A store that provisions (`ISupportsProvisioning`) is provisioned before the first lock write of an operation that takes the state lock, and a namespace it creates is recorded in its document, so `flowthru clean --apply` drops it, after the namespaces whose records it holds.
+
 ### `[JsonItem]` paths resolve against the data root
 
 A `[JsonItem]` property now generates `Declare(Item.Of<T>("Name").Bind(b => b.Json().AtPath("path")))`. Its relative path resolves against the host's data root (not a catalog base path), and `Flowthru:Catalog:<Name>:Path` overrides it.
@@ -304,8 +324,8 @@ The codes are constants in `Flowthru.Cli.CheckExitCodes`, and `CheckExitCodes.Fo
 A run that writes, `flowthru check`, `flowthru migrate --apply` and `flowthru clean --apply` / `clean adopt` now take a lock on each recorded-metadata document they use. Runs share it with each other; check, migrate and clean hold it alone. So a check never judges an item while a step rewrites it, and two operations never lose each other's saves.
 
 - **Overlapping a run with a check now refuses one of them** with [FT3030](/docs/diagnostics/FT3030.md), which names the holder. Pass `--wait <timeout>` (or `ExecutionOptions.StateLockWait`) to wait instead. A crashed holder frees the lock within 30 seconds, and `flowthru unlock <id> --apply` breaks it sooner. A lock lost while running fails the operation with [FT4011](/docs/diagnostics/FT4011.md), after it saves its state.
-- **Recorded metadata must be bound to a store that can hold the lock:** a local file, S3 or memory. Any other store (an HTTP source) is refused with [FT3031](/docs/diagnostics/FT3031.md). A custom state store implements `ISupportsStateLock` and passes `ISupportsStateLockLaws`.
-- **A lock record sits beside each document,** `metadata.json.lock` (or `<key>.lock` on S3). It describes only the operations running now, so keep it out of version control. Releasing the lock rewrites the record rather than deleting it, so the file stays.
+- **Recorded metadata must be bound to a store that can hold the lock:** a local file, S3 or an EF Core document. Any other store (an HTTP source) is refused with [FT3031](/docs/diagnostics/FT3031.md). A custom state store implements `ISupportsStateLock` and passes `ISupportsStateLockLaws`.
+- **A lock record sits beside each document,** `metadata.json.lock` (or `<key>.lock` on S3, and the row keyed `<key>.lock` in an EF Core state table). It describes only the operations running now, so keep it out of version control. Releasing the lock rewrites the record rather than deleting it, so the file stays.
 - **Upgrade only while nothing holds the lock.** The lock record isn't migrated; a record from a newer Flowthru is refused with [FT3032](/docs/diagnostics/FT3032.md) until its operations finish (or `flowthru unlock --all --apply`).
 - **API:** `IFlowthruService.CheckAsync(items, force, stateLockWait, ct)`, `StateMigrator.ApplyAsync(scope, stateLockWait, ct)`, `NamespaceCleaner.ApplyAsync(catalogs, stateLockWait, ct)` and `NamespaceCleaner.AdoptAsync(items, stateLockWait, ct)` take the wait before the cancellation token: pass the token by name or add `TimeSpan.Zero`. `StateMigrator` and `NamespaceCleaner` throw `PreFlightFailedException` carrying FT3030–FT3032 when they can't take the lock.
 - **A custom `IS3Gateway`** implements two new members: `ReadObjectVersion` (an object's bytes and ETag) and `PutObjectIfVersion` (a write conditional on the ETag, or on no object). The S3 store needs `s3:GetObject` and `s3:PutObject` on `<key>.lock`, and conditional writes that are atomic: AWS S3 and MinIO are.
@@ -409,6 +429,7 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **Observations**: `.Observe(metric:, label:)` records a value every run, cached next to check results, printed by runs and `flowthru check`, and asserted in item tests with `report.Observed<T>`.
 - **Cacheable EF Core tables**: `b.Using<Db>().EFCoreTable().WithFingerprintColumn(e => e.UpdatedAt)` fingerprints the table by its row count and the column's latest value, so the cache plan can reuse the steps that read it while it is unchanged.
 - **Write-audit-publish for EF Core tables**: `.Staged()` on an EF Core or Npgsql table stages it in the same table in `{schema}_staging` (`{table}_staging` on SQLite), audits it there, and publishes it with one `INSERT … SELECT` inside the database ([write-audit-publish](/docs/guides/write-audit-publish.md)).
+- **Flowthru's state in an EF Core database**: `modelBuilder.AddFlowthruState()` maps one table into your context, and `b.Json().Using<MyDb>().EFCoreDocument("metadata")` keeps recorded metadata (or the cache manifest) in a row of it, with its state lock in a sibling row. The table is part of your model, so your migrations include it; a context without migrations gets it from Flowthru. A model without it, or the InMemory provider, is refused before the run ([FT3034](/docs/diagnostics/FT3034.md)). `FileFormat.Using<TService>()` names the service a medium reads through, for medium packages to build on.
 - **`flowthru unlock`** shows who holds each recorded-metadata document's state lock, and with `--apply` removes holders by id (`--all` resets every lock record). **`--wait <timeout>`** waits for the lock instead of refusing.
 - **`flowthru clean`** shows which schemas the catalogs' items live in that runs created, and drops them with `--apply`, checking each one's object ID first. `flowthru clean adopt <items>` records an existing schema so `clean` may drop it.
 - **Resource checks** contributed by bindings (for example "database should be reachable") run once per shared resource.

@@ -80,6 +80,51 @@ none. A step that stages some (items with `AfterWrite` checks) and writes others
 without, or a context that can't stage) fails pre-flight with
 `FT3025`. PostgreSQL and other pooled servers take the mix.
 
+## Flowthru's state in the database
+
+Flowthru keeps two documents of its own: the recorded metadata (invalid-item marks, the schemas
+runs created) and the cache manifest. Instead of files beside the project, they can be rows of
+one table in the database your catalogs already use. Map the table in your context, one line in
+`OnModelCreating`:
+
+```csharp
+protected override void OnModelCreating(ModelBuilder modelBuilder)
+{
+    // … your entities …
+    modelBuilder.AddFlowthruState();
+}
+```
+
+and bind each document to a row of it, with any file format before it:
+
+```csharp
+services.AddFlowthru(b =>
+{
+    b.UseRecordedMetadataStorage(m => m.Json().Using<SalesDbContext>().EFCoreDocument("metadata"));
+    b.UseCacheStorage(c => c.Json().Using<SalesDbContext>().EFCoreDocument("cache"));
+});
+```
+
+`AddFlowthruState(schema: …, table: …)` names where the table lives (`flowthru_state` in the
+model's default schema otherwise). Its columns are `Key` (the primary key), `Content` (the
+document's text) and `Version` (a concurrency token). Flowthru never opens a context of its own:
+each document reads and writes through the context factory you registered.
+
+- **The state lock is a sibling row.** A run, `flowthru check`, `migrate --apply` and
+  `clean --apply` take the recorded metadata's state lock, kept in the row keyed
+  `<key>.lock`. Creating it is an `INSERT` the primary key lets only one writer win; replacing it
+  is an `UPDATE` at the version the writer read, which a writer holding a stale version loses. The
+  lock is its own row so its renewals never contend with the document's saves.
+- **Who creates the table.** A context without migrations gets it from Flowthru, created the
+  first time an operation takes the state lock (never by a plan or a dry run). A PostgreSQL schema
+  other than `public` that Flowthru created for it is recorded like any other, and
+  `flowthru clean --apply` drops it after the namespaces whose records it holds. A context whose
+  migrations create the table owns it: Flowthru never creates or drops it, so add a migration
+  (`dotnet ef migrations add AddFlowthruState`) and apply it.
+- **Refused before the run** (FT3034): a context whose model doesn't map the table, one whose
+  migrations don't create it, and one on the EF Core InMemory provider, which keeps nothing once
+  the process ends.
+
 ## Staged tables
 
 Declare a table `.Staged()` to have a step's rows audited before the table's readers see them

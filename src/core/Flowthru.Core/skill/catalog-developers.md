@@ -169,6 +169,7 @@ public IItem<CacheManifest> Cache =>
 public IItem<RecordedMetadata> Metadata =>
   Declare(
     Item.Of<RecordedMetadata>("State.Metadata")
+      .Persistent()
       .Bind(
         (env, b) =>
           env switch
@@ -196,7 +197,7 @@ flowthru.UseRecordedMetadataStorage(sp => sp.GetRequiredService<StateCatalog>().
 _(source: [`SpaceflightsHybridCatalog/Program.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsHybridCatalog/Program.cs))_
 <!-- flowthru:snippet:docs:state-storage-per-environment:end -->
 
-The recorded metadata's store must hold a state lock (a local file, an S3 object or memory); pre-flight refuses one that can't (FT3031).
+Recorded metadata must outlive the run, since no run can regenerate it. Its binding overload only takes a store that persists (a local file, an S3 object, or an EF Core document, `b.Json().Using<MyDb>().EFCoreDocument("metadata")`), so `b.Memory()` doesn't compile there, and a catalog's `BindRecordedMetadata` override returns `IBinding<RecordedMetadata, object, IPersistentMedium>?`. An item handed to the item overload must be declared `.Persistent()`, as `State.Metadata` above is: FT1419 reports it at build time, FT3033 at pre-flight. The store must also hold a state lock; pre-flight refuses one that can't (FT3031). The cache manifest can be rebuilt, so it may live in memory.
 
 ## Registration
 

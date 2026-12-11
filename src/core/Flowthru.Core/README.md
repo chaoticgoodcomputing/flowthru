@@ -50,7 +50,13 @@ flowthru.UseRecordedMetadataStorage(sp => sp.GetRequiredService<StateCatalog>().
 ```
 
 Use the item form when each environment writes its own data, so that one environment's cache
-never says another's outputs are current. The recorded metadata's store must hold a state lock
-(a local file, an S3 object or memory); pre-flight refuses one that can't (FT3031).
+never says another's outputs are current.
+
+Recorded metadata must outlive the run: no run can regenerate it. So its binding overload only
+takes a store that persists (a local file, an S3 object, an EF Core document,
+`b.Json().Using<MyDb>().EFCoreDocument("metadata")`), and `b.Memory()` is a compile error there.
+An item handed to the item overload must be declared `.Persistent()` (FT1419 at build time, FT3033
+at pre-flight). The store must also hold a state lock; pre-flight refuses one that can't (FT3031).
+The cache manifest can be rebuilt by running again, so it may live in memory.
 [SpaceflightsHybridCatalog](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsHybridCatalog/Data/StateCatalog.cs) keeps its
 state per environment this way.
