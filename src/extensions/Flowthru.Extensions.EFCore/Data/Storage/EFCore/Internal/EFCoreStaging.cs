@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Runtime.ExceptionServices;
 using Flowthru.Prelude;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -17,10 +18,19 @@ namespace Flowthru.Data.Storage.EFCore.Internal;
 /// second output over the same file would wait on the first's open
 /// transaction until it timed out. Within one save
 /// (<see cref="StagedWriteSession"/>) every staged write over such a database
-/// joins one shared transaction, and so does an unstaged save
-/// (<see cref="TryJoinStaged"/>). Publishing any of them commits them all
+/// joins one shared transaction. Publishing any of them commits them all
 /// (the engine only publishes once every output passed); discarding any rolls
 /// them all back. A pooled server takes one transaction per output.
+/// </para>
+/// <para>
+/// <b>Unstaged saves beside it.</b> An unstaged write stays in its store, so
+/// it never joins the shared transaction. Written before the transaction
+/// opens, it commits directly. Written while it's open, it would wait on it,
+/// so it waits for it to end instead (<see cref="TryDefer"/>): it runs once
+/// the transaction commits or rolls back, and commits on its own. Its failure
+/// then fails the publish, or the discard. A context that can't stage always
+/// saves directly, waiting on an open transaction: held back, its write would
+/// land after its own <c>AfterWrite</c> checks read the store.
 /// </para>
 /// <para>
 /// <b>What can't stage.</b> A context whose provider isn't relational has no
@@ -99,16 +109,28 @@ internal static class EFCoreStaging
     );
 
   /// <summary>
-  /// Enlist <paramref name="context"/> in the transaction the current save
-  /// staged over this database, if there is one, so an unstaged save doesn't
-  /// wait on it. When it returns <c>true</c> the transaction owns
-  /// <paramref name="context"/>: the caller must not dispose it.
+  /// Hold an unstaged save until the transaction the current save staged over
+  /// this database ends, if one is open, so the save doesn't wait on it and
+  /// doesn't share its fate. When it returns <c>true</c>,
+  /// <paramref name="save"/> runs through <paramref name="context"/> once the
+  /// transaction ends, and the transaction owns <paramref name="context"/>:
+  /// the caller must not dispose it.
   /// </summary>
-  public static bool TryJoinStaged(DbContext context, string? sharedIdentity) =>
-    sharedIdentity is not null
-    && StagedWriteSession.Current?.GetOrAdd(Key(sharedIdentity), () => new Slot())
-      is { Transaction: { IsOpen: true } shared }
-    && shared.TryJoin(context);
+  public static bool TryDefer(
+    DbContext context,
+    string? sharedIdentity,
+    Func<DbContext, CancellationToken, Task> save
+  )
+  {
+    if (
+      sharedIdentity is null
+      || StagedWriteSession.Current?.GetOrAdd(Key(sharedIdentity), () => new Slot())
+        is not { Transaction: { IsOpen: true } shared }
+    )
+      return false;
+    shared.Defer(context, save);
+    return true;
+  }
 
   private static async Task<(EFCoreStagingTransaction Transaction, bool Owned)> BeginOrJoinAsync(
     DbContext context,
@@ -205,15 +227,19 @@ internal static class EFCoreStaging
 
 /// <summary>
 /// A staging transaction: the context that began it, the contexts that
-/// joined it, and whether it is still open. Committed or rolled back once;
-/// later calls are no-ops, except that committing a rolled-back transaction
-/// fails.
+/// joined it, the unstaged saves held until it ends, and whether it is still
+/// open. Committed or rolled back once; later calls are no-ops, except that
+/// committing a rolled-back transaction fails.
 /// </summary>
 internal sealed class EFCoreStagingTransaction : IAsyncDisposable
 {
   private readonly DbContext _owner;
   private readonly IDbContextTransaction _transaction;
   private readonly List<DbContext> _joined = [];
+  private readonly Queue<(
+    DbContext Context,
+    Func<DbContext, CancellationToken, Task> Save
+  )> _deferred = [];
   private State _state;
   private bool _disposed;
 
@@ -258,6 +284,14 @@ internal sealed class EFCoreStagingTransaction : IAsyncDisposable
     return true;
   }
 
+  /// <summary>
+  /// Run <paramref name="save"/> through <paramref name="context"/> once this
+  /// transaction commits or rolls back, outside it, then dispose
+  /// <paramref name="context"/>.
+  /// </summary>
+  public void Defer(DbContext context, Func<DbContext, CancellationToken, Task> save) =>
+    _deferred.Enqueue((context, save));
+
   public async Task CommitAsync(CancellationToken ct)
   {
     switch (_state)
@@ -274,11 +308,19 @@ internal sealed class EFCoreStagingTransaction : IAsyncDisposable
       await _transaction.CommitAsync(ct).ConfigureAwait(false);
       _state = State.Committed;
     }
-    catch
+    catch (Exception commitFailed)
     {
-      await RollbackAsync().ConfigureAwait(false);
+      try
+      {
+        await RollbackAsync().ConfigureAwait(false);
+      }
+      catch (Exception deferredFailed)
+      {
+        throw new AggregateException(commitFailed, deferredFailed);
+      }
       throw;
     }
+    await RunDeferredAsync().ConfigureAwait(false);
   }
 
   public async Task RollbackAsync()
@@ -286,8 +328,44 @@ internal sealed class EFCoreStagingTransaction : IAsyncDisposable
     if (_state != State.Open)
       return;
     _state = State.RolledBack;
-    // Not cancellable: a discard must leave the stored data as it was.
-    await _transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+    try
+    {
+      // Not cancellable: a discard must leave the stored data as it was.
+      await _transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+    }
+    finally
+    {
+      await RunDeferredAsync().ConfigureAwait(false);
+    }
+  }
+
+  /// <summary>
+  /// Run the held unstaged saves, each committing on its own. Not
+  /// cancellable: each was already reported saved. Every one runs; the
+  /// failures are thrown together.
+  /// </summary>
+  private async Task RunDeferredAsync()
+  {
+    List<Exception>? errors = null;
+    while (_deferred.TryDequeue(out var deferred))
+    {
+      try
+      {
+        await deferred.Save(deferred.Context, CancellationToken.None).ConfigureAwait(false);
+      }
+      catch (Exception ex)
+      {
+        (errors ??= []).Add(ex);
+      }
+      finally
+      {
+        await deferred.Context.DisposeAsync().ConfigureAwait(false);
+      }
+    }
+    if (errors is [var only])
+      ExceptionDispatchInfo.Throw(only);
+    if (errors is not null)
+      throw new AggregateException(errors);
   }
 
   public async ValueTask DisposeAsync()
