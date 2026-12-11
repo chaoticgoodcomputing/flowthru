@@ -22,7 +22,9 @@ namespace Flowthru.Cli;
 ///   <item><c>--validation-depth &lt;none|hermetic|shallow|deep&gt;</c> — pass through.
 ///     Pair <c>--dry-run --validation-depth hermetic</c> for an offline smoke test
 ///     (validate structure + wiring with zero I/O, run nothing).</item>
-///   <item><c>--continue-on-error</c> — set <see cref="ExecutionOptions.StopOnFirstError"/> = false.</item>
+///   <item><c>--stop-on-first-error</c> — set <see cref="ExecutionOptions.StopOnFirstError"/> = true:
+///     start no step after the first failure. Without it, a failure stops only the steps
+///     that depend on it.</item>
 ///   <item><c>--no-cache</c> — set <see cref="ExecutionOptions.BypassCacheReads"/> = true; skip the
 ///     pre-flight cache plan (every cacheable step runs) but still record post-run composites
 ///     for the next invocation.</item>
@@ -167,7 +169,7 @@ public static class ArgumentParser
     var excludePatterns = new List<string>();
     var dryRun = DryRunOption.Off;
     var depth = ValidationDepth.Shallow;
-    var stopOnFirstError = true;
+    var stopOnFirstError = false;
     var bypassCacheReads = false;
     var listFlows = false;
     var showHelp = false;
@@ -246,9 +248,14 @@ public static class ArgumentParser
             ),
           };
           break;
-        case "--continue-on-error":
-          stopOnFirstError = false;
+        case "--stop-on-first-error":
+          stopOnFirstError = true;
           break;
+        case "--continue-on-error":
+          throw new ArgumentException(
+            "--continue-on-error was removed: a failure now stops only the steps that depend on "
+              + "it by default. Pass --stop-on-first-error to start no step after a failure."
+          );
         case "--no-cache":
           bypassCacheReads = true;
           break;
@@ -481,7 +488,8 @@ public static class ArgumentParser
     + "  --validation-depth <level>       none | hermetic | shallow (default) | deep\n"
     + "                                   hermetic = validate structure + wiring, zero I/O;\n"
     + "                                   pair with --dry-run for an offline smoke test\n"
-    + "  --continue-on-error              Run independent steps after a failure\n"
+    + "  --stop-on-first-error            Start no step after a failure (by default a\n"
+    + "                                   failure stops only the steps that depend on it)\n"
     + "  --no-cache                       Skip the cache plan (every cacheable step runs);\n"
     + "                                   the manifest is still updated post-run\n"
     + "  --env <name>                     Environment to bind catalog items in\n"

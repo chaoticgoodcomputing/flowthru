@@ -73,6 +73,7 @@ public static class FlowthruDiagnosticCodes
   public const string PreFlightPublishRungUnavailable = "FT3022";
   public const string PreFlightTransientItemUndeletable = "FT3023";
   public const string PreFlightProvisioningFailed = "FT3024";
+  public const string PreFlightStagedWriteMix = "FT3025";
 
   // ── FT4xxx — runtime failures ───────────────────────────────────────────
 
@@ -83,6 +84,7 @@ public static class FlowthruDiagnosticCodes
   public const string RuntimeSchemaMismatch = "FT4005";
   public const string RuntimeConstraintViolated = "FT4006";
   public const string RuntimeCheckFailed = "FT4007";
+  public const string RuntimeUpstreamFailed = "FT4008";
 
   // ── FT5xxx — warnings ───────────────────────────────────────────────────
 

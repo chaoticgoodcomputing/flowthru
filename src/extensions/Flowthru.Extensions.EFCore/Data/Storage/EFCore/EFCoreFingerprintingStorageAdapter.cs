@@ -36,7 +36,8 @@ public sealed class EFCoreFingerprintingStorageAdapter<T>
     ISupportsFingerprint,
     IHasServiceDependencies,
     ISupportsStagedWrite<IEnumerable<T>>,
-    ISupportsProvisioning
+    ISupportsProvisioning,
+    IHasSingleWriterStore
   where T : class
 {
   private readonly EFCoreStorageAdapter<T> _inner;
@@ -59,6 +60,9 @@ public sealed class EFCoreFingerprintingStorageAdapter<T>
 
   /// <inheritdoc/>
   public StorageTraits Traits => _inner.Traits;
+
+  /// <inheritdoc/>
+  public string? SingleWriterStore => _inner.SingleWriterStore;
 
   /// <inheritdoc/>
   public IReadOnlyList<ServiceDependency> ServiceDependencies =>

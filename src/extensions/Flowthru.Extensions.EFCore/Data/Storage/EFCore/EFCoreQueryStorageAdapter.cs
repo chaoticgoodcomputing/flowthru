@@ -65,7 +65,8 @@ public sealed class EFCoreQueryStorageAdapter<T>
     IHasEfficientCount,
     IHasServiceDependencies,
     ISupportsStagedWrite<IEnumerable<T>>,
-    ISupportsProvisioning
+    ISupportsProvisioning,
+    IHasSingleWriterStore
   where T : class
 {
   private readonly DbQuery<T> _handle;
@@ -197,15 +198,8 @@ public sealed class EFCoreQueryStorageAdapter<T>
     return FlowIO.LiftAsync(
       async ct =>
       {
+        EFCoreStaging.RefuseUnstagedBesideStaged(_sharedIdentity, $"'{typeof(T).Name}' rows");
         var ctx = _handle.OpenContext();
-        // Within a save that staged over this single-writer database, write
-        // once its transaction ends rather than wait on it.
-        if (
-          _handle.OwnsContext
-          && _canStage
-          && EFCoreStaging.TryDefer(ctx, _sharedIdentity, (db, token) => SaveInto(db, data, token))
-        )
-          return FlowUnit.Default;
         try
         {
           await SaveInto(ctx, data, ct).ConfigureAwait(false);
@@ -235,6 +229,15 @@ public sealed class EFCoreQueryStorageAdapter<T>
     else
       await DefaultSave(ctx, data, ct).ConfigureAwait(false);
   }
+
+  // ── IHasSingleWriterStore ─────────────────────────────────────────────
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// The SQLite database the adapter writes, which admits one writer at a
+  /// time; <c>null</c> on every other provider.
+  /// </remarks>
+  public string? SingleWriterStore => _sharedIdentity;
 
   // ── ISupportsProvisioning ─────────────────────────────────────────────
 

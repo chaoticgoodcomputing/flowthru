@@ -15,7 +15,7 @@ public class ArgumentParserTests
       Assert.That(parsed.FlowLabel, Is.Null);
       Assert.That(parsed.Options.DryRun, Is.EqualTo(DryRunOption.Off));
       Assert.That(parsed.Options.ValidationDepth, Is.EqualTo(ValidationDepth.Shallow));
-      Assert.That(parsed.Options.StopOnFirstError, Is.True);
+      Assert.That(parsed.Options.StopOnFirstError, Is.False);
       Assert.That(parsed.ListFlows, Is.False);
       Assert.That(parsed.ShowHelp, Is.False);
     });
@@ -96,10 +96,19 @@ public class ArgumentParserTests
   }
 
   [Test]
-  public void ContinueOnError_FlipsStopOnFirstError()
+  public void StopOnFirstError_SetsStopOnFirstError()
   {
-    var parsed = ArgumentParser.Parse(new[] { "--continue-on-error" });
-    Assert.That(parsed.Options.StopOnFirstError, Is.False);
+    var parsed = ArgumentParser.Parse(new[] { "--stop-on-first-error" });
+    Assert.That(parsed.Options.StopOnFirstError, Is.True);
+  }
+
+  [Test]
+  public void ContinueOnError_IsRemoved_AndNamesTheNewFlag()
+  {
+    var thrown = Assert.Throws<ArgumentException>(
+      () => ArgumentParser.Parse(new[] { "--continue-on-error" })
+    );
+    Assert.That(thrown!.Message, Does.Contain("--stop-on-first-error"));
   }
 
   [Test]

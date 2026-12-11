@@ -281,6 +281,59 @@ public class JsonCachePlanProjectionTests
     );
   }
 
+  [Test]
+  public async Task EmitRun_StepFailedUpstream_DidNotRun_AndNamesTheFailedSteps()
+  {
+    var flow = BuildTwoStepFlow();
+    var ctx = FlowMetadataContext.Unsliced(flow);
+    var result = new FlowResult(
+      new[]
+      {
+        (StepResult)
+          new StepResult.Failed(
+            "alpha",
+            new RuntimeError.External("test", new InvalidOperationException("nope")),
+            TimeSpan.FromMilliseconds(50)
+          ),
+        new StepResult.Failed(
+          "beta",
+          new RuntimeError.UpstreamFailed("beta", ["alpha"]),
+          TimeSpan.Zero
+        ),
+      },
+      TimeSpan.FromMilliseconds(50)
+    );
+    var runCtx = new FlowRunMetadataContext { Static = ctx, Result = result };
+
+    var provider = new JsonMetadataProviderBuilder()
+      .WithOutputDirectory(_root)
+      .WithRunFilenameTemplate("run-{FlowName}")
+      .Build();
+    await ((IPostRunMetadataProvider)provider).Emit(runCtx).Run();
+
+    var content = SysIO.File.ReadAllText(SysIO.Directory.GetFiles(_root, "run-*.json").Single());
+    using var doc = JsonDocument.Parse(content);
+    var beta = doc
+      .RootElement.GetProperty("result")
+      .GetProperty("stepResults")
+      .EnumerateArray()
+      .Single(s => s.GetProperty("stepLabel").GetString() == "beta");
+
+    Assert.That(beta.GetProperty("status").GetString(), Is.EqualTo("failed"));
+    Assert.That(
+      beta.GetProperty("failedUpstream").EnumerateArray().Select(e => e.GetString()),
+      Is.EqualTo(new[] { "alpha" })
+    );
+    Assert.That(beta.GetProperty("failureMessage").GetString(), Does.Contain("'alpha' failed"));
+    Assert.That(
+      beta.TryGetProperty("durationSeconds", out var duration)
+        && duration.ValueKind != JsonValueKind.Null,
+      Is.False,
+      "it didn't run, so it has no duration"
+    );
+    Assert.That(beta.GetProperty("cache").GetProperty("ran").GetBoolean(), Is.False);
+  }
+
   // ── Per-step uncacheable reason (regression: MagicAtlas Bug 3) ──────
 
   [Test]

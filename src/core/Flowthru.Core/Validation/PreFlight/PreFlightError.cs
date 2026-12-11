@@ -172,6 +172,34 @@ public abstract record PreFlightError
   }
 
   /// <summary>
+  /// A step stages some of its writes into a store that admits one writer at
+  /// a time and writes others to it directly. The staged writes hold the
+  /// store's write lock until they are published, so the direct writes would
+  /// wait on them. Found from the bindings with no I/O, at every depth.
+  /// </summary>
+  /// <param name="StepLabel">The step that writes the items.</param>
+  /// <param name="Store">The single-writer store (a SQLite database).</param>
+  /// <param name="Staged">The items whose writes stage, in the step's order.</param>
+  /// <param name="Unstaged">The items written directly, in the step's order.</param>
+  public sealed record StagedWriteMix(
+    string StepLabel,
+    string Store,
+    IReadOnlyList<string> Staged,
+    IReadOnlyList<string> Unstaged
+  ) : PreFlightError
+  {
+    public override string Message =>
+      $"Step '{StepLabel}' stages {Labels(Staged)} and writes {Labels(Unstaged)} directly into "
+      + $"'{Store}', which admits one writer at a time, so the direct writes would wait on the "
+      + "staged ones. Stage every write the step makes into it or none: give each of those "
+      + "items an AfterWrite check (an item stages its write when it has one), or none; or "
+      + "write them from separate steps; or keep them in separate databases.";
+
+    private static string Labels(IReadOnlyList<string> labels) =>
+      string.Join(", ", labels.Select(l => $"'{l}'"));
+  }
+
+  /// <summary>
   /// Provisioning what an item the flow writes needs (its namespace, its
   /// table) failed, before pre-flight's probes. Provisioning only adds, so
   /// nothing was dropped or changed.

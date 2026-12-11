@@ -180,14 +180,17 @@ public class WriteAuditPublishTests
     var result = await RunAsync(Derived, CopyFlow);
 
     Assert.That(result.IsSuccess, Is.False);
-    var failed = result.StepResults.OfType<StepResult.Failed>().Single();
+    var failed = result.FirstFailure!;
     Assert.That(failed.StepLabel, Is.EqualTo("copy"));
     var cause = (RuntimeError.CheckFailed)((RuntimeError.StepFailed)failed.Error).Cause;
     Assert.That(cause.ItemLabel, Is.EqualTo("Orders.Staging"));
     Assert.That(cause.Timing, Is.EqualTo(CheckAt.AfterWrite));
+    // The publish step depends on the writer, so it fails without running.
+    var publish = result.StepResults.Single(s => s.StepLabel == "Publish_Orders");
     Assert.That(
-      result.StepResults.OfType<StepResult.Succeeded>().Select(s => s.StepLabel),
-      Does.Not.Contain("Publish_Orders")
+      (publish as StepResult.Failed)?.Error,
+      Is.InstanceOf<RuntimeError.UpstreamFailed>(),
+      () => $"{publish}"
     );
     Assert.That(File.ReadAllText(PathOf("orders.json")), Does.Contain("OLD"));
     Assert.That(File.ReadAllText(StagingPathOf("orders.json")), Does.Contain("C2"));

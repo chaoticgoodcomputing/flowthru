@@ -131,6 +131,24 @@ It returns the staging item's whole binding, which may be another medium, format
 
 A store that can copy a staging store's data itself implements `INativePublishBinding` on its binding, which builds an `ISupportsNativePublish`. Pre-flight picks it as the native publish rung when both stores pair, ahead of a bulk export into a bulk import.
 
+### A failure stops only the steps that depend on it
+
+When a step fails, every step that depends on it, directly or through other steps, now **fails** without running, with [FT4008](/docs/diagnostics/FT4008.md) (`RuntimeError.UpstreamFailed`) naming the failed steps. It used to be reported Skipped. Every other step runs to completion, so one run shows every independent failure.
+
+- `ExecutionOptions.StopOnFirstError` keeps its meaning (start no step after the first failure) but now defaults to `false`. Set it to `true` for the old fail-fast run. Under it, a failure's dependents still fail with FT4008, and the other steps that didn't start are Skipped ("The run stopped after step 'X' failed").
+- The CLI's `--continue-on-error` is removed: it is the default. Pass `--stop-on-first-error` to stop at the first failure. `--continue-on-error` now fails argument parsing with a message naming the new flag.
+- `FlowResult.FirstFailure` is still the first step that failed on its own; the steps after it that failed through it follow it in `StepResults`.
+- JSON run metadata reports such a step as `"status": "failed"` with `failedUpstream` naming the failed steps, no `durationSeconds`, and `cache.ran: false`. Mermaid labels it `(failed upstream)` and fills it with the skipped-step colour. The run summary counts it as failed.
+- `RuntimeError` gains the `UpstreamFailed` case, so an exhaustive `switch` over `RuntimeError` needs a new arm (FT0001 reports where).
+
+### A step can't mix staged and direct writes on one SQLite database
+
+A staged write into SQLite holds the database's only write lock until it is published. A step that stages some of its writes into one SQLite file (items with `AfterWrite` checks) and writes others to it directly (items without, or through a context that can't stage) now fails hermetic pre-flight with [FT3025](/docs/diagnostics/FT3025.md). It used to hold the direct write back until the staged transaction ended, which let it land after its own checks read the store, and commit or fail apart from the staged write. Give every item the step writes into that file an `AfterWrite` check or none, write them from separate steps, or use separate files. PostgreSQL, SQL Server and writes to different databases are unaffected.
+
+- Run without pre-flight (`BuiltFlow.RunAsync`, `--validation-depth none`), the mix fails the step at once, naming FT3025, instead of waiting out SQLite's busy timeout.
+- A store says it admits one writer at a time through the new `IHasSingleWriterStore` (`string? SingleWriterStore`), which has a laws kit, `IHasSingleWriterStoreLaws<T>`. The EF Core table, query and entity adapters implement it.
+- `PreFlightError` gains the `StagedWriteMix` case, so an exhaustive `switch` over `PreFlightError` needs a new arm.
+
 ### Check parameters: `at:` comes before `severity:`
 
 `Check`, `CheckEach` and the dataset checks take `(condition, label, at, severity, id, ttl)`. Code written against an earlier prerelease or an ADR draft that passed `severity` before `at` positionally must swap them (or name both).
@@ -250,7 +268,7 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **`.Observe`, `.Constrain`, `.Bind`, `.Staged` or `.Transient` inside a `CheckGroup` throws** when the item is declared. A group keeps only checks, and the rest used to vanish. Declare them on the item, outside the group.
 - **Mermaid** draws configuration-bound items as hexagons.
 - **A run creates what its items write.** Before a run that isn't a dry run writes an EF Core item, Flowthru creates its schema and table, and the tables its foreign keys reference, when they are missing. It only adds; a failure is pre-flight error [FT3024](/docs/diagnostics/FT3024.md). A dry run creates nothing, and its write-target probe passes for a table a run would create.
-- **Without `StopOnFirstError`, a step downstream of a failed step is skipped** ("A step it depends on failed") instead of running over whatever an earlier run left in its inputs.
+- **A step downstream of a failed step never runs** over whatever an earlier run left in its inputs: it fails with FT4008 (see [A failure stops only the steps that depend on it](#a-failure-stops-only-the-steps-that-depend-on-it)).
 - **A configuration item's fingerprint** is a full lowercase SHA-256 digest, like every other item's, so cached check results for configuration items miss once.
 - **A GraphQL query item's `Exists()`** asks the endpoint and is `false` when it answers with no data, as its sample probe already reported.
 - **Parquet** reads a file that lacks only optional columns, with those properties null. So does **CSV**, and a CSV header mismatch names every missing required column, not only the first.

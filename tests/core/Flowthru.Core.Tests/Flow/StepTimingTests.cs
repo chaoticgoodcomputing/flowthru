@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Core.Tests.Flow;
 
@@ -76,7 +77,7 @@ public class StepTimingTests
   }
 
   [Test]
-  public async Task SkippedStep_NoDurationField()
+  public async Task StepFailedUpstream_DidNotRun_SoTakesNoTime()
   {
     var raw = ItemFactory.Singleton.Memory<int>("raw");
     var stage1 = ItemFactory.Singleton.Memory<int>("stage1");
@@ -93,10 +94,9 @@ public class StepTimingTests
     );
     var result = await flow.RunAsync();
 
-    var skipped = result.StepResults.OfType<StepResult.Skipped>().Single();
-    Assert.That(skipped.StepLabel, Is.EqualTo("downstream"));
-    // No Duration property to check — Skipped is structurally untimed.
-    Assert.That(skipped.Reason, Is.Not.Empty);
+    var downstream = (StepResult.Failed)result.StepResults.Single(r => r.StepLabel == "downstream");
+    Assert.That(downstream.Error, Is.InstanceOf<RuntimeError.UpstreamFailed>());
+    Assert.That(downstream.Duration, Is.EqualTo(TimeSpan.Zero));
   }
 
   [Test]

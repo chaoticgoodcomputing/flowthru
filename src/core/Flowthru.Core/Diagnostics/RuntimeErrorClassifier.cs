@@ -40,6 +40,12 @@ public static class RuntimeErrorClassifier
         s.Message,
         s
       ),
+      RuntimeError.UpstreamFailed u => new RuntimeErrorReport(
+        FlowthruDiagnosticCodes.RuntimeUpstreamFailed,
+        "UpstreamFailed",
+        u.Message,
+        u
+      ),
       RuntimeError.Cancelled c => new RuntimeErrorReport(
         FlowthruDiagnosticCodes.RuntimeCancelled,
         "Cancelled",

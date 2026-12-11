@@ -16,14 +16,13 @@ public sealed record ExecutionOptions
   public ValidationDepth ValidationDepth { get; init; } = ValidationDepth.Shallow;
 
   /// <summary>
-  /// If true (default), the engine stops at the first failed step.
-  /// If false, the engine continues running independent steps after a
-  /// failure and returns a <see cref="FlowResult"/> whose
-  /// <see cref="FlowResult.StepResults"/> records every per-step
-  /// outcome. Used for CI test suites where seeing all failures in
-  /// one pass is more useful than fail-fast.
+  /// If true, the engine starts no step after the first failure: steps
+  /// already running finish, the failure's dependents fail and every other
+  /// step that didn't start is skipped. If false (default), a failure stops
+  /// only the steps that depend on it, which fail naming it, and the rest of
+  /// the flow runs to completion.
   /// </summary>
-  public bool StopOnFirstError { get; init; } = true;
+  public bool StopOnFirstError { get; init; }
 
   /// <summary>
   /// Maximum number of steps that may run concurrently within a
@@ -61,6 +60,6 @@ public sealed record ExecutionOptions
   /// </remarks>
   public bool BypassCacheReads { get; init; } = false;
 
-  /// <summary>The default — fail-fast, shallow validation, no dry run, sequential.</summary>
+  /// <summary>The default: a failure stops only its dependents; shallow validation, no dry run, sequential.</summary>
   public static ExecutionOptions Default { get; } = new();
 }
