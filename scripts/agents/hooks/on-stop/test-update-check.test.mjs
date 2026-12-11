@@ -41,6 +41,14 @@ describe('test-update-check hook', () => {
     assert.equal(r.json.decision, undefined);
   });
 
+  it('ignores ADR changes under a src docs/adr directory', () => {
+    repo.write({ 'src/core/docs/adr/0001-a-decision.md': '# A decision\n' });
+    const r = runHook(HOOK, { cwd: repo.root });
+    assert.equal(r.status, 0);
+    assert.equal(r.json?.decision, undefined);
+    assert.doesNotMatch(r.stdout, /src\/core\/docs/);
+  });
+
   it('counts committed branch work, not only the working tree', () => {
     repo.git('checkout', '-q', '-b', 'feature');
     repo.commit('branch work', { 'src/core/Foo/Foo.cs': 'class Foo { int x; }\n' });

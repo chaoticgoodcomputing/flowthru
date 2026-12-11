@@ -13,6 +13,8 @@
  *   work counts (HEAD when there is no `main`).
  * - Skipped for any src project whose tests/ mirror directory does not exist
  *   (no test project created yet — not our concern here).
+ * - ADRs (any `docs/adr/` path) are skipped: they record decisions and have
+ *   no tests to mirror.
  * - tests/ directories with no src/ counterpart (helpers/, integration/) are
  *   ignored entirely — this is a one-way check from src to tests.
  * - Blocks with a per-project breakdown so the agent can justify or add tests.
@@ -51,6 +53,7 @@ const srcProjectFiles = new Map();
 
 for (const file of changedFiles) {
   // Must be under src/<category>/<ProjectName>/...
+  if (/(^|\/)docs\/adr\//.test(file)) continue;
   const match = /^src\/([^/]+)\/([^/]+)\//.exec(file);
   if (!match) continue;
 
