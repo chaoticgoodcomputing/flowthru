@@ -1,40 +1,47 @@
 # SpaceflightsStagingSchema Advanced
 
 > [!NOTE]
-> How do I promote data from an ephemeral staging schema into a durable production schema?
+> How do I stage and audit writes to production tables in PostgreSQL, and clean up the schemas a pipeline created?
 
-This project demonstrates a staging→production promotion pattern over PostgreSQL — raw data lands in an ephemeral `staging` schema that's dropped at Flow completion, and FK-conformant subsets are promoted into a durable `public` schema before any modeling or reporting work runs.
+This project lands raw data in a `landing` schema, then writes the FK-constrained production tables in `public` through **staging items**: each write goes to a `staging` schema first, the item's checks audit it there, and only then does Flowthru publish it into `public`. Runs create the schemas and tables they need and never drop anything; `flowthru clean` drops the schemas runs created, and nothing else.
 
 This project:
 
-- Brings up PostgreSQL 17 on demand via Testcontainers, then runs four Flows (DataProcessing → Promotion → DataScience → Reporting) against it.
-- Splits the catalog across two `DbContext`s — [`StagingDbContext`](./Data/StagingDbContext.cs) (schema: `staging`) and [`ProductionDbContext`](./Data/ProductionDbContext.cs) (schema: `public`) — sharing one physical database.
-- Wraps the run in a `FlowResource<DbScope>` lifecycle: the `staging` schema is created at startup, dropped on success, and preserved on failure for debugging.
-- Filters FK-respecting subsets in dedicated [Promotion Steps](./Flows/Promotion/Steps/) that move data from `staging.*` to `public.*` before downstream Flows ever read the production tables.
-- Uses Npgsql binary COPY (`BulkSave.Insert`) on every production write and pushes joins/aggregations into SQL via `DbQuery.Project`.
+- Runs four Flows (DataProcessing → Conform → DataScience → Reporting) against PostgreSQL: a server you point it at, or PostgreSQL 17 in a Testcontainers container.
+- Splits the database across three `DbContext`s, one per schema: [`LandingDbContext`](./Data/LandingDbContext.cs) (`landing`), [`StagingDbContext`](./Data/StagingDbContext.cs) (`staging`) and [`ProductionDbContext`](./Data/ProductionDbContext.cs) (`public`).
+- Declares the production tables `.Staged(...)` in [`Catalog.Intermediate.Production.cs`](./Data/_02_Intermediate/Catalog.Intermediate.Production.cs), so a failed audit never reaches `public`.
+- Filters FK-respecting subsets in dedicated [Conform Steps](./Flows/Conform/Steps/) before the database's foreign keys would reject them.
+- Pushes joins and aggregations into SQL via `DbQuery.Project`, and publishes with one server-side `INSERT … SELECT`.
 
 This is a reference example, not a template — `dotnet new` does not scaffold it. Assumes you've worked through [Spaceflights](../../starter/Spaceflights/) and [SpaceflightsEFCore](../../starter/SpaceflightsEFCore/). Modeled after [`kedro-org/kedro-starters`](https://github.com/kedro-org/kedro-starters)' Spaceflights tutorial.
 
 ## Getting Started
 
-Requires Docker on the host — Testcontainers spins up PostgreSQL 17 on entry and tears it down on exit.
+Point the example at a PostgreSQL database whose role may create schemas and tables, or have Docker on the host and it starts PostgreSQL 17 for the run (a fresh database each time).
 
 ```bash
+export ConnectionStrings__Spaceflights="Host=localhost;Database=spaceflights;Username=…;Password=…"
+
 nx run SpaceflightsStagingSchema                                  # run all Flows
 nx run SpaceflightsStagingSchema -- --flows DataProcessing        # run a specific Flow
-nx run SpaceflightsStagingSchema -- --dry-run                     # validate without executing Steps
+nx run SpaceflightsStagingSchema -- --dry-run                     # validate; creates nothing
+nx run SpaceflightsStagingSchema -- clean                         # show which schemas clean would drop
+nx run SpaceflightsStagingSchema -- clean --apply                 # drop them
 ```
 
-The capacity report lands at [`Data/_08_Reporting/Datasets/shuttle_capacity_report.json`](./Data/_08_Reporting/Datasets/shuttle_capacity_report.json). End-to-end run on the real-data input set finishes in ~6 seconds; see the synthetic-seeding bullet under Concepts for scaling to bulk-throughput tests.
+The capacity report lands at [`Data/_08_Reporting/Datasets/shuttle_capacity_report.json`](./Data/_08_Reporting/Datasets/shuttle_capacity_report.json). End-to-end run on the real-data input set finishes in ~10 seconds; see the synthetic-seeding bullet under Concepts for scaling to bulk-throughput tests.
+
+The tests in [`Tests/`](./Tests/StagingSchemaTests.cs) run the example against a real server: set `FLOWTHRU_PG_TEST_CONNSTRING` to one whose role may create databases, then `dotnet test`.
 
 ## Concepts
 
-- **[Host-owned ephemeral schema](./Program.cs):** the `staging` schema is declared in `Program.cs` with `UseEphemeralSchema<StagingDbContext>(...)`, which resolves the context factory from DI; the StagingCatalog itself takes no constructor arguments. The framework acquires it before the Flow body runs (create the schema + tables) and releases it on exit (drop the schema). `PreserveOnFailure = true` keeps `staging` intact when something throws, so you can inspect the partial state.
-- **[Two `DbContext`s, one database](./Data/ProductionDbContext.cs):** both contexts point at the same Postgres instance but declare different default schemas via `HasDefaultSchema`. Single connection, two namespaces — promotion Steps read `staging.*` and write `public.*` against the same physical DB.
-- **[FK-conformant promotion Steps](./Flows/Promotion/Steps/PromoteShuttlesStep.cs):** the `Promotion` Flow's three Steps (`PromoteCompanies`, `PromoteShuttles`, `PromoteReviews`) filter their staging inputs to FK-respecting subsets before writing to production. If staging holds a shuttle whose `CompanyId` doesn't exist in `production.Companies`, `PromoteShuttles` drops it before the database's FK constraint would reject the insert. `staging` is the unconstrained scratchpad; `public` is the FK-clean system of record, enforced both by the C# filter and by the database constraints declared in [`ProductionDbContext.OnModelCreating`](./Data/ProductionDbContext.cs).
-- **[`BulkSave.Insert` on production writes](./Data/_02_Intermediate/Catalog.Intermediate.Production.cs):** every production-side Catalog Item uses `BulkSave.Insert` as its `saveFunc` — Npgsql binary `COPY`, orders of magnitude faster than the change-tracker default. Also used in [`Catalog.ModelInput.cs`](./Data/_05_ModelInput/Catalog.ModelInput.cs) and [`Catalog.ModelOutput.cs`](./Data/_07_ModelOutput/Catalog.ModelOutput.cs).
+- **[Staged production items](./Data/_02_Intermediate/Catalog.Intermediate.Production.cs):** `ProductionCompanies`, `ProductionShuttles` and `ProductionReviews` are declared `.Staged(b => b.Using<StagingDbContext>().EFCoreQuery()…)`. A Conform Step writes the item as usual; Flowthru writes its staging item (`ProductionCompanies.Staging`, a table in `staging`), runs the item's `AfterWrite` checks there (`rating should be between 0 and 1`), and only if they pass adds a `Publish_ProductionCompanies` Step that copies the rows into `public`. Pre-flight prints how each item publishes.
+- **[Runs only add](./Program.cs):** no schema or table is created in `Program.cs`. Before a run writes an item, Flowthru creates its schema and table if they are missing (with the tables its foreign keys need), and never drops, alters or empties one. A `--dry-run` creates nothing.
+- **[`flowthru clean`](./Program.cs):** when a run creates a schema, it records the schema's PostgreSQL object ID in the recorded metadata (`.flowthru/metadata.json`). `clean` shows which recorded schemas it would drop; `clean --apply` drops them, checking each object ID again first, so a schema someone else recreated under the same name is refused. `public` existed before the run, so it is never recorded and never dropped. `clean adopt <item>` records an existing schema so `clean` may drop it.
+- **[FK-conformant Conform Steps](./Flows/Conform/Steps/ConformShuttlesStep.cs):** the `Conform` Flow's three Steps filter their landed inputs to FK-respecting subsets before writing production. `landing` is the unconstrained scratchpad; `public` is the FK-clean system of record, enforced both by the C# filter and by the foreign keys declared in [`ProductionDbContext.OnModelCreating`](./Data/ProductionDbContext.cs). The keys cascade on delete, so a rerun can replace the companies the shuttles reference.
+- **[Overwriting saves](./Data/_02_Intermediate/Catalog.Intermediate.Landing.cs):** the landing tables and the DataScience tables use `BulkSave.TruncateAndInsert`, and the production tables the default replace, so a rerun against the same database replaces what the last run wrote.
 - **[`DbQuery.Project` for server-side composition](./Flows/DataScience/Steps/BuildModelInputTableStep.cs):** Steps return a deferred `DbQuery<T>` instead of materializing rows in C#. `BuildModelInputTableStep` composes a SQL JOIN over the three FK-clean production tables; the SQL fires only when `SplitData` iterates. [`ComparePassengerCapacityStep`](./Flows/Reporting/Steps/ComparePassengerCapacityStep.cs) does the same for a `GROUP BY` aggregation — no rows materialize in C# regardless of table size.
-- **[Synthetic seeding for bulk-throughput tests](./Flows/DataProcessing/SeedingOptions.cs):** the DataProcessing Flow accepts a `SeedingOptions` config that synthesizes additional rows alongside the real Spaceflights CSVs, deterministically and FK-respecting. Defaults in [`appsettings.json`](./appsettings.json) under `Flowthru:Flows:DataProcessing:Seeding` are zero; override at the same path in `appsettings.Local.json`, setting `SyntheticCompanies`, `SyntheticShuttles`, and `SyntheticReviews` to scale up (e.g., 100k / 500k / 500k). The real Spaceflights inputs alone run in ~6 seconds — too small to meaningfully exercise the bulk path.
+- **[Synthetic seeding for bulk-throughput tests](./Flows/DataProcessing/SeedingOptions.cs):** the DataProcessing Flow accepts a `SeedingOptions` config that synthesizes additional rows alongside the real Spaceflights CSVs, deterministically and FK-respecting. Defaults in [`appsettings.json`](./appsettings.json) under `Flowthru:Flows:DataProcessing:Seeding` are zero; override at the same path in `appsettings.Local.json`, setting `SyntheticCompanies`, `SyntheticShuttles`, and `SyntheticReviews` to scale up (e.g., 100k / 500k / 500k).
 
 ## Structure
 

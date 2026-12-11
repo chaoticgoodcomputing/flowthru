@@ -9,11 +9,11 @@ namespace SpaceflightsStagingSchema.Flows.DataProcessing;
 /// <summary>
 /// Reads raw filesystem inputs, parses each independently, optionally appends
 /// synthetic rows for bulk-test scaling (per <see cref="SeedingOptions"/>),
-/// and writes the combined typed form to the ephemeral staging schema.
+/// and lands the combined typed form in the <c>landing</c> schema.
 /// </summary>
 public static class DataProcessingFlow
 {
-  public static BuiltFlow Create(RawCatalog raw, StagingCatalog staging)
+  public static BuiltFlow Create(RawCatalog raw, LandingCatalog landing)
   {
     return FlowBuilder.CreateFlow(
       "DataProcessing",
@@ -27,7 +27,7 @@ public static class DataProcessingFlow
           label: "PreprocessCompanies",
           transform: PreprocessCompaniesStep.Create(),
           inputs: (raw.Companies, raw.SeedingOptions),
-          outputs: staging.Companies
+          outputs: landing.Companies
         );
 
         pipeline.AddStep<
@@ -38,7 +38,7 @@ public static class DataProcessingFlow
           label: "PreprocessShuttles",
           transform: PreprocessShuttlesStep.Create(),
           inputs: (raw.Shuttles, raw.SeedingOptions),
-          outputs: staging.Shuttles
+          outputs: landing.Shuttles
         );
 
         pipeline.AddStep<
@@ -49,7 +49,7 @@ public static class DataProcessingFlow
           label: "PreprocessReviews",
           transform: PreprocessReviewsStep.Create(),
           inputs: (raw.Reviews, raw.SeedingOptions),
-          outputs: staging.Reviews
+          outputs: landing.Reviews
         );
       }
     );

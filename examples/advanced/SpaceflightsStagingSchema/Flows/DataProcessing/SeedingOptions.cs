@@ -18,7 +18,7 @@ namespace SpaceflightsStagingSchema.Flows.DataProcessing;
 /// reviews reference synthetic shuttles via <c>"syn-sh-{i}"</c>. Crank
 /// <see cref="SyntheticCompanies"/> high enough to cover
 /// <see cref="SyntheticShuttles"/>, and so on, or the FK conformance filter
-/// at promotion time will trim the orphans (which is itself a useful demo,
+/// in Conform will trim the orphans (which is itself a useful demo,
 /// just not the bulk demo).
 /// </para>
 /// </remarks>

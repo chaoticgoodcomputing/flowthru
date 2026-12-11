@@ -15,8 +15,8 @@ public partial class ProductionCatalog
         .Bind(b =>
           b.Using<ProductionDbContext>()
             .EFCoreQuery()
-            .WithSave(BulkSave.Insert<TrainingData, ProductionDbContext>())
-            .WithScope(DbScope.Explicit(StagingCatalog.SharedScope))
+            .WithSave(BulkSave.TruncateAndInsert<TrainingData, ProductionDbContext>())
+            .WithScope(DbScope.Explicit(LandingCatalog.SharedScope))
         )
     );
 
@@ -28,8 +28,8 @@ public partial class ProductionCatalog
         .Bind(b =>
           b.Using<ProductionDbContext>()
             .EFCoreQuery()
-            .WithSave(BulkSave.Insert<TestData, ProductionDbContext>())
-            .WithScope(DbScope.Explicit(StagingCatalog.SharedScope))
+            .WithSave(BulkSave.TruncateAndInsert<TestData, ProductionDbContext>())
+            .WithScope(DbScope.Explicit(LandingCatalog.SharedScope))
         )
     );
 }
