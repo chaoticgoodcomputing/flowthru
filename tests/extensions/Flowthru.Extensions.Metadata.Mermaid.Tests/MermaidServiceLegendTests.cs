@@ -215,6 +215,8 @@ public class MermaidServiceLegendTests
   /// <summary>Minimal item that declares a backing-resource service dependency.</summary>
   private sealed class ResourceBackedItem : IItem<int>
   {
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+
     private readonly IReadOnlyList<ServiceDependency> _deps;
 
     public ResourceBackedItem(string label, ServiceDependency dep)

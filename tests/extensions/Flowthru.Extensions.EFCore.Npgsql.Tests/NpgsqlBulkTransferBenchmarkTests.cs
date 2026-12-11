@@ -224,6 +224,8 @@ public class NpgsqlBulkTransferBenchmarkTests
       ISupportsStreamingSink<TransferRecord>,
       IHasBuiltinChecks
   {
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+
     private readonly IItem<IEnumerable<TransferRecord>> _inner;
     private readonly ISupportsStreamingSink<TransferRecord> _sinkable;
 

@@ -425,6 +425,8 @@ public class NpgsqlRawCopyTransferTests
     : IItem<IEnumerable<TransferRecord>>,
       ISupportsStreamingSink<TransferRecord>
   {
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+
     private readonly Sink _sink = new();
 
     public RecordingSinkItem(string label) => Label = label;
