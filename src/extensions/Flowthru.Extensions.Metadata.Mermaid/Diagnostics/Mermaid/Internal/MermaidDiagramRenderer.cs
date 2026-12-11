@@ -369,6 +369,7 @@ internal static class MermaidDiagramRenderer
     // inactive step render dashed (`-.->`); edges between active nodes
     // stay solid.
     sb.AppendLine("    %% Edges");
+    var rungs = PublishRungs(ctx);
     foreach (var step in topology.Steps)
     {
       var stepId = SanitizeId(step.Label);
@@ -380,7 +381,7 @@ internal static class MermaidDiagramRenderer
       }
       foreach (var output in step.Outputs)
       {
-        sb.AppendLine($"    {stepId} {arrow} {SanitizeId(output.Label)}");
+        sb.AppendLine(OutputEdge(step, output, arrow, rungs));
       }
     }
     sb.AppendLine();
@@ -514,7 +515,8 @@ internal static class MermaidDiagramRenderer
           profiles: profiles,
           direction: direction,
           theme: theme,
-          headingPrefix: headingPrefix
+          headingPrefix: headingPrefix,
+          rungs: PublishRungs(ctx)
         )
       );
     }
@@ -542,7 +544,8 @@ internal static class MermaidDiagramRenderer
     IServiceProfileProvider profiles,
     MermaidFlowchartDirection direction,
     Theme theme,
-    string headingPrefix
+    string headingPrefix,
+    IReadOnlyDictionary<(string Step, string Item), PublishRung> rungs
   )
   {
     var localStepLabels = new HashSet<string>(
@@ -729,7 +732,7 @@ internal static class MermaidDiagramRenderer
       }
       foreach (var output in step.Outputs)
       {
-        sb.AppendLine($"    {stepId} {arrow} {SanitizeId(output.Label)}");
+        sb.AppendLine(OutputEdge(step, output, arrow, rungs));
       }
     }
     foreach (var steps in downstreamByFlow.Values)
@@ -1035,6 +1038,43 @@ internal static class MermaidDiagramRenderer
   /// DagId, which carries <c>: | / + .</c> etc.), not just the handful of
   /// characters that show up in step/item labels.
   /// </summary>
+  /// <summary>
+  /// The rung each publish runs on, keyed by its publish step and the item it
+  /// publishes to.
+  /// </summary>
+  private static IReadOnlyDictionary<(string Step, string Item), PublishRung> PublishRungs(
+    FlowMetadataContext ctx
+  )
+  {
+    var rungs = new Dictionary<(string, string), PublishRung>();
+    foreach (var decision in ctx.PublishDecisions)
+      rungs[(decision.StepLabel, decision.ItemLabel)] = decision.Rung;
+    return rungs;
+  }
+
+  /// <summary>
+  /// A step's edge into one of its outputs; a publish step's edge into its
+  /// item is labelled with the rung it publishes on.
+  /// </summary>
+  private static string OutputEdge(
+    IStepNode step,
+    IItem output,
+    string arrow,
+    IReadOnlyDictionary<(string Step, string Item), PublishRung> rungs
+  ) =>
+    rungs.TryGetValue((step.Label, output.Label), out var rung)
+      ? $"    {SanitizeId(step.Label)} {arrow}|{RungLabel(rung)}| {SanitizeId(output.Label)}"
+      : $"    {SanitizeId(step.Label)} {arrow} {SanitizeId(output.Label)}";
+
+  private static string RungLabel(PublishRung rung) =>
+    rung switch
+    {
+      PublishRung.InPlace => "in-place",
+      PublishRung.Native => "native",
+      PublishRung.Copy => "copy",
+      _ => rung.ToString().ToLowerInvariant(),
+    };
+
   internal static string SanitizeId(string id) =>
     System.Text.RegularExpressions.Regex.Replace(id, "[^A-Za-z0-9_]", "_");
 
