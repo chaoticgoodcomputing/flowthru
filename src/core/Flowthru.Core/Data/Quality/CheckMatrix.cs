@@ -123,21 +123,36 @@ public static class CheckMatrix
   }
 
   /// <summary>
-  /// The items the flows read through a view, by label: the view's access
-  /// path, and whether every step reading it that way stages all its outputs.
+  /// The items the flows read or write through a view, by label: the view's
+  /// access path, and whether the use stages. A read stages when every step
+  /// reading it that way stages all its outputs; an in-place write stages
+  /// when the item's binding stages the engine's write.
   /// </summary>
   private static Dictionary<string, (AccessPath Path, bool Staged)> ViewedReads(BuiltFlow flow) =>
     flow
-      .Steps.SelectMany(s =>
-        s.Inputs.Select(i => (Item: i, Staged: ReadingStep.AllStaged(s.Outputs)))
-      )
-      .Where(u => u.Item.Checking.Path is not AccessPath.InMemory)
+      .Steps.SelectMany(ViewedUses)
       .GroupBy(u => u.Item.Label, StringComparer.Ordinal)
       .ToDictionary(
         g => g.Key,
         g => (g.First().Item.Checking.Path, g.All(u => u.Staged)),
         StringComparer.Ordinal
       );
+
+  /// <summary>
+  /// The uses <paramref name="step"/> makes through a view: its inputs read
+  /// other than whole, and its outputs an engine writes in place.
+  /// </summary>
+  private static IEnumerable<(IItem Item, bool Staged)> ViewedUses(IStepNode step)
+  {
+    var outputsStaged = ReadingStep.AllStaged(step.Outputs);
+    return step
+      .Inputs.Where(i => i.Checking.Path is not AccessPath.InMemory)
+      .Select(i => (i, outputsStaged))
+      .Concat(
+        step.Outputs.Where(o => o.Checking.Path is AccessPath.InPlace)
+          .Select(o => (o, o is IStagesWrites { StagesWrites: true }))
+      );
+  }
 
   /// <summary>
   /// <paramref name="row"/> on <paramref name="path"/>: each of its timings'
@@ -172,28 +187,26 @@ public static class CheckMatrix
   /// <summary>
   /// The extra work and narrowing a step's views bring, one line each: every
   /// separate read, staged commit and unhonorable timing of a check on an
-  /// input the step reads through a view. What <c>--dry-run</c> lists.
+  /// item the step reads or writes through a view. What <c>--dry-run</c> lists.
   /// </summary>
-  internal static IReadOnlyList<string> HonoringPlan(IStepNode step, Func<string, bool> written)
-  {
-    var staged = ReadingStep.AllStaged(step.Outputs);
-    return step
-      .Inputs.Where(i => i.Checking is { Declared: not null, Path: not AccessPath.InMemory })
-      .SelectMany(i =>
-        i.Checking.Declared!.ResolveTimings(written(i.Label))
-          .Select(r => Honor(r, i.Checking.Path, staged))
+  internal static IReadOnlyList<string> HonoringPlan(IStepNode step, Func<string, bool> written) =>
+    ViewedUses(step)
+      .Where(u => u.Item.Checking.Declared is not null)
+      .SelectMany(u =>
+        u.Item.Checking.Declared!.ResolveTimings(written(u.Item.Label))
+          .Select(r => Honor(r, u.Item.Checking.Path, u.Staged))
           .SelectMany(r =>
             r.Honorings.Where(h =>
                 h.Timing is CheckAt.BeforeRead or CheckAt.BeforeWrite or CheckAt.AfterWrite
                 && h.Honoring is not Honoring.Inline
               )
               .Select(h =>
-                $"{i.Label} ({PathName(r.Path)}): '{r.CheckLabel}' at {h.Timing}: {Describe(h.Honoring)}"
+                $"{u.Item.Label} ({PathName(r.Path)}): '{r.CheckLabel}' at {h.Timing}: "
+                + Describe(h.Honoring)
               )
           )
       )
       .ToList();
-  }
 
   private static string PathName(AccessPath path) =>
     path switch

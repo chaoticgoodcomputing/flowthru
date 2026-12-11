@@ -71,8 +71,8 @@ public class DuckDbTransformStepTests
       f =>
         f.AddDuckDbTransform(
           label: "sort_events",
-          input: events,
-          output: sorted,
+          input: events.InPlace(),
+          output: sorted.InPlace(),
           sql: "SELECT * FROM events ORDER BY Country, Id",
           engine: _engine
         )
@@ -126,10 +126,10 @@ public class DuckDbTransformStepTests
           label: "enrich_events",
           inputs: new[]
           {
-            DuckDbInputRelation.From(events, "ev"),
-            DuckDbInputRelation.From(regions, "region_lookup"),
+            DuckDbInputRelation.From(events.InPlace(), "ev"),
+            DuckDbInputRelation.From(regions.InPlace(), "region_lookup"),
           },
-          output: enriched,
+          output: enriched.InPlace(),
           sql: """
           SELECT ev.Id, ev.Country, region_lookup.Region
           FROM ev JOIN region_lookup USING (Country)
@@ -167,8 +167,8 @@ public class DuckDbTransformStepTests
       f =>
         f.AddDuckDbTransform(
           label: "totals_by_country",
-          input: events,
-          output: totals,
+          input: events.InPlace(),
+          output: totals.InPlace(),
           sql: """
           SELECT
             Country,
@@ -200,7 +200,14 @@ public class DuckDbTransformStepTests
 
     var flow = FlowBuilder.CreateFlow(
       "duckdb-dag",
-      f => f.AddDuckDbTransform("sort_events", events, sorted, "SELECT * FROM events", _engine)
+      f =>
+        f.AddDuckDbTransform(
+          "sort_events",
+          events.InPlace(),
+          sorted.InPlace(),
+          "SELECT * FROM events",
+          _engine
+        )
     );
 
     var step = flow.Steps.Single();
@@ -236,8 +243,8 @@ public class DuckDbTransformStepTests
       f =>
         f.AddDuckDbTransform(
           label: "bad_projection",
-          input: events,
-          output: sorted,
+          input: events.InPlace(),
+          output: sorted.InPlace(),
           // Drops OccurredAt/Value and invents Extra — the declared EventRow
           // schema must reject both directions.
           sql: "SELECT Id, Country, 1 AS Extra FROM events",
@@ -278,8 +285,8 @@ public class DuckDbTransformStepTests
       f =>
         f.AddDuckDbTransform(
           label: "bad_types",
-          input: events,
-          output: sorted,
+          input: events.InPlace(),
+          output: sorted.InPlace(),
           // Id becomes VARCHAR — incompatible with the declared long.
           sql: "SELECT Country AS Id, Country, OccurredAt, Value FROM events",
           engine: _engine
@@ -307,8 +314,8 @@ public class DuckDbTransformStepTests
     var step = new DuckDbTransformStep<EventRow>(
       label: "remote_sort",
       sql: "SELECT * FROM remote_events",
-      inputs: new[] { DuckDbInputRelation.From(remote) },
-      output: sorted,
+      inputs: new[] { DuckDbInputRelation.From(remote.InPlace()) },
+      output: sorted.InPlace(),
       engine: _engine
     );
 
@@ -347,8 +354,8 @@ public class DuckDbTransformStepTests
     var step = new DuckDbTransformStep<EventRow>(
       label: "remote_out",
       sql: "SELECT * FROM events",
-      inputs: new[] { DuckDbInputRelation.From(events) },
-      output: remoteOut,
+      inputs: new[] { DuckDbInputRelation.From(events.InPlace()) },
+      output: remoteOut.InPlace(),
       engine: _engine
     );
 
@@ -383,8 +390,8 @@ public class DuckDbTransformStepTests
     var step = new DuckDbTransformStep<EventRow>(
       label: "s3_sort",
       sql: "SELECT * FROM s3_events",
-      inputs: new[] { DuckDbInputRelation.From(s3Input) },
-      output: localOutput,
+      inputs: new[] { DuckDbInputRelation.From(s3Input.InPlace()) },
+      output: localOutput.InPlace(),
       engine: recorder
     );
 
@@ -428,7 +435,14 @@ public class DuckDbTransformStepTests
 
     var flow = FlowBuilder.CreateFlow(
       "duckdb-badsql",
-      f => f.AddDuckDbTransform("bad_sql", events, sorted, "SELECT FROM WHERE", _engine)
+      f =>
+        f.AddDuckDbTransform(
+          "bad_sql",
+          events.InPlace(),
+          sorted.InPlace(),
+          "SELECT FROM WHERE",
+          _engine
+        )
     );
 
     var result = await flow.RunAsync();
@@ -449,8 +463,8 @@ public class DuckDbTransformStepTests
     var memory = ItemFactory.Enumerable.Memory<EventRow>("in_memory");
 
     Assert.That(
-      () => DuckDbInputRelation.From(memory),
-      Throws.ArgumentException.With.Message.Contains("byte-addressable"),
+      () => DuckDbInputRelation.From(memory.InPlace()),
+      Throws.InvalidOperationException.With.Message.Contains("in place"),
       "Memory-backed items can never feed an engine transform — that's a wiring bug."
     );
   }
@@ -467,8 +481,12 @@ public class DuckDbTransformStepTests
         new DuckDbTransformStep<EventRow>(
           "dup",
           "SELECT 1",
-          new[] { DuckDbInputRelation.From(a, "events"), DuckDbInputRelation.From(b, "events") },
-          output,
+          new[]
+          {
+            DuckDbInputRelation.From(a.InPlace(), "events"),
+            DuckDbInputRelation.From(b.InPlace(), "events"),
+          },
+          output.InPlace(),
           _engine
         ),
       Throws.ArgumentException.With.Message.Contains("events")
@@ -488,8 +506,8 @@ public class DuckDbTransformStepTests
           new DuckDbTransformStep<EventRow>(
             "s",
             "   ",
-            new[] { DuckDbInputRelation.From(events) },
-            output,
+            new[] { DuckDbInputRelation.From(events.InPlace()) },
+            output.InPlace(),
             _engine
           ),
         Throws.ArgumentException
@@ -500,12 +518,113 @@ public class DuckDbTransformStepTests
             "s",
             "SELECT 1",
             Array.Empty<DuckDbInputRelation>(),
-            output,
+            output.InPlace(),
             _engine
           ),
         Throws.ArgumentException
       );
     });
+  }
+
+  // ── Checks, honored in place ────────────────────────────────────────────
+
+  private IItem<IEnumerable<EventRow>> Declared(
+    string label,
+    string fileName,
+    Func<
+      ItemAnchor<
+        IEnumerable<EventRow>,
+        SingleEnvironment,
+        object,
+        IAnd<IByteAddressableBinding, object>
+      >,
+      ItemAnchor<
+        IEnumerable<EventRow>,
+        SingleEnvironment,
+        object,
+        IAnd<IByteAddressableBinding, object>
+      >
+    > checks
+  ) =>
+    ItemFactory.Bind(
+      checks(Item.Of<IEnumerable<EventRow>>(label).ByteAddressable())
+        .Bind(b => b.Parquet().AtPath(Path(fileName))),
+      new BindingContext()
+    );
+
+  private BuiltFlow Sort(IItem<IEnumerable<EventRow>> input, IItem<IEnumerable<EventRow>> output) =>
+    FlowBuilder.CreateFlow(
+      "duckdb-checks",
+      f =>
+        f.AddDuckDbTransform(
+          label: "sort_events",
+          input: input.InPlace(),
+          output: output.InPlace(),
+          sql: $"SELECT * FROM {input.Label} ORDER BY Id",
+          engine: _engine
+        )
+    );
+
+  [Test]
+  public async Task AnInputsBeforeReadCheck_RunsBeforeTheEngine_AndStopsIt()
+  {
+    var events = Declared(
+      "events",
+      "events.parquet",
+      a =>
+        a.CheckEach(
+          condition: e => e.Value >= 0,
+          label: "values should not be negative",
+          at: Data.Quality.CheckAt.BeforeRead
+        )
+    );
+    await Save(events, new[] { MakeEvent(1, "AU", -1.0) });
+    var sorted = ItemFactory.Enumerable.Parquet<EventRow>("sorted_events", Path("sorted.parquet"));
+
+    var result = await Sort(events, sorted).RunAsync();
+
+    var failure = (RuntimeError.CheckFailed)Unwrap(SingleFailure(result).Error);
+    Assert.That(failure.Timing, Is.EqualTo(Data.Quality.CheckAt.BeforeRead));
+    Assert.That(SysIO.File.Exists(Path("sorted.parquet")), Is.False, "The engine never ran.");
+  }
+
+  [Test]
+  public async Task AnOutputsWriteCheck_JudgesAStagedResult_AndDiscardsAFailure()
+  {
+    var events = SeedEvents("events", "events.parquet", new[] { MakeEvent(1, "AU", -1.0) });
+    // Auto: a written Parquet item is judged before its write, which the
+    // engine's staged output makes possible.
+    var sorted = Declared(
+      "sorted_events",
+      "sorted.parquet",
+      a => a.CheckEach(condition: e => e.Value >= 0, label: "values should not be negative")
+    );
+
+    var result = await Sort(events, sorted).RunAsync();
+
+    var failure = (RuntimeError.CheckFailed)Unwrap(SingleFailure(result).Error);
+    Assert.That(failure.Timing, Is.EqualTo(Data.Quality.CheckAt.BeforeWrite));
+    Assert.That(SysIO.File.Exists(Path("sorted.parquet")), Is.False, "The stage was discarded.");
+  }
+
+  [Test]
+  public async Task AnOutputsWriteCheck_ThatPasses_PublishesTheStagedResult()
+  {
+    var events = SeedEvents(
+      "events",
+      "events.parquet",
+      new[] { MakeEvent(2, "NZ", 2.0), MakeEvent(1, "AU", 1.0) }
+    );
+    var sorted = Declared(
+      "sorted_events",
+      "sorted.parquet",
+      a => a.CheckEach(condition: e => e.Value >= 0, label: "values should not be negative")
+    );
+
+    var result = await Sort(events, sorted).RunAsync();
+
+    Assert.That(result.IsSuccess, Is.True, string.Join("; ", result.StepResults));
+    Assert.That((await LoadRows(sorted)).Select(e => e.Id), Is.EqualTo(new[] { 1L, 2L }));
   }
 
   // ── Harness ─────────────────────────────────────────────────────────────
@@ -633,8 +752,6 @@ public class DuckDbTransformStepTests
         CanWrite = true,
         IsPersistent = true,
       };
-
-    public bool IsAddressable => true;
 
     public FlowIO<ByteLocation> LocateBytes() =>
       FlowIO.Pure<ByteLocation>(new ByteLocation.RemoteUri(_uri, _access));

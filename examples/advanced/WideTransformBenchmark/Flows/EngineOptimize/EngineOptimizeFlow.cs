@@ -1,3 +1,4 @@
+using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Step.DuckDb;
 using Flowthru.Step.DuckDb.Internal;
@@ -41,8 +42,8 @@ public static class EngineOptimizeFlow
           label: $"OptimizeReadingsEngine_{catalog.RowCount}",
           // Bind the per-size item to a fixed relation name so one SQL constant
           // serves every dataset size.
-          inputs: [DuckDbInputRelation.From(catalog.RawReadings, "readings")],
-          output: catalog.EngineOptimized,
+          inputs: [DuckDbInputRelation.From(catalog.RawReadings.InPlace(), "readings")],
+          output: catalog.EngineOptimized.InPlace(),
           sql: OptimizePassSql,
           engine: engine
         )

@@ -30,10 +30,6 @@ public sealed record XmlFormat<T> : FileFormat<T, XmlFormat<T>>
   protected override bool LossyRoundTrip => true;
 
   /// <inheritdoc/>
-  /// <remarks>The document is written whole, directly.</remarks>
-  protected override bool StagesWrites => false;
-
-  /// <inheritdoc/>
   public override string DefaultFilePattern => "*.xml";
 
   /// <inheritdoc/>

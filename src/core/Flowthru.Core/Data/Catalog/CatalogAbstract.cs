@@ -266,6 +266,7 @@ public abstract class CatalogAbstract
     {
       BoundImplicitly = declared is null,
       Capabilities = capabilities,
+      Staging = ItemStaging.Of(binding, itemContext),
     };
   }
 

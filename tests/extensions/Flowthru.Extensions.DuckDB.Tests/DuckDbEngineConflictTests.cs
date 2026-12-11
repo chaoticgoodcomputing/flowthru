@@ -179,8 +179,8 @@ public class DuckDbEngineConflictTests
     return new DuckDbTransformStep<EventRow>(
       label: label,
       sql: $"SELECT * FROM \"{filePrefix}-in\"",
-      inputs: new[] { DuckDbInputRelation.From(input) },
-      output: output,
+      inputs: new[] { DuckDbInputRelation.From(input.InPlace()) },
+      output: output.InPlace(),
       engine: engine
     );
   }

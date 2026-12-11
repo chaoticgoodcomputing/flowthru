@@ -243,8 +243,7 @@ internal sealed class StepOutput<T> : StepOutput
     if (
       ChecksAfterWrite
       && _checked.PermitsWrite
-      && _checked.BindingTraits.StagesWrites
-      && _checked.Storage is ISupportsStagedWrite<T> { CanStage: true } stager
+      && _checked.Staging is { StagesWrites: true, Write: { } stager }
     )
     {
       return stager

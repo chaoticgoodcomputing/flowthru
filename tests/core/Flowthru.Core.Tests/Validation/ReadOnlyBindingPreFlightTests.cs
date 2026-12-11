@@ -135,19 +135,28 @@ public class ReadOnlyBindingPreFlightTests
   }
 
   [Test]
-  public async Task ABulkTransferIntoAReadOnlyItem_FailsHermeticPreFlight()
+  public async Task ABulkTransferIntoAReadOnlyItem_FailsHermeticPreFlight_Once()
   {
     var (result, _) = await Run(c =>
       FlowBuilder.CreateFlow("main", p => p.AddBulkTransfer(c.Rows, c.ActiveRows))
     );
 
-    var errors = result
+    var causes = result
       .StepResults.OfType<StepResult.Failed>()
       .Select(f => ((RuntimeError.PreFlightFailed)f.Error).Cause)
+      .ToArray();
+    var errors = causes
       .OfType<PreFlightError.ReadOnlyItemWritten>()
       .Select(e => (e.ItemId, e.StepLabel))
       .ToArray();
     Assert.That(errors, Is.EqualTo(new[] { ("ActiveRows", "BulkTransfer_Rows_to_ActiveRows") }));
+    // The read-only target leaves the transfer no rung either; FT3013 says
+    // why, so the negotiation doesn't report the same mistake again.
+    Assert.That(
+      causes.OfType<PreFlightError.BulkTransferRungUnavailable>(),
+      Is.Empty,
+      string.Join(" | ", causes.Select(c => c.Message))
+    );
   }
 
   /// <summary>Items built by hand, as a store's <c>ItemFactory</c> constructor builds them.</summary>

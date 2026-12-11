@@ -39,17 +39,25 @@ services.AddFlowthru(configuration, b =>
 });
 ```
 
-Wire a transform between Parquet items:
+Wire a transform between Parquet items. The engine reads and writes the items' bytes where they
+live, so each endpoint is the item's in-place view (`.InPlace()`), and each item's declaration
+opts into `.ByteAddressable()` (a missing opt-in is a build error, FT1414):
 
 ```csharp
+// In the Catalog:
+public IItem<IEnumerable<Event>> Events =>
+  Declare(Item.Of<IEnumerable<Event>>("Events")
+    .ByteAddressable()
+    .Bind(b => b.Parquet().AtPath("raw/events.parquet")));
+
 public static BuiltFlow Create(Catalog catalog, IDuckDbEngine engine) =>
   FlowBuilder.CreateFlow("Analytics", flow =>
   {
     // Single input: the relation is named after the item's label.
     flow.AddDuckDbTransform(
       label: "sort_events",
-      input: catalog.Events,
-      output: catalog.SortedEvents,
+      input: catalog.Events.InPlace(),
+      output: catalog.SortedEvents.InPlace(),
       sql: "SELECT * FROM Events ORDER BY Country, OccurredAt",
       engine: engine);
 
@@ -58,10 +66,10 @@ public static BuiltFlow Create(Catalog catalog, IDuckDbEngine engine) =>
       label: "enrich_orders",
       inputs:
       [
-        DuckDbInputRelation.From(catalog.Orders, "orders"),
-        DuckDbInputRelation.From(catalog.Customers, "customers"),
+        DuckDbInputRelation.From(catalog.Orders.InPlace(), "orders"),
+        DuckDbInputRelation.From(catalog.Customers.InPlace(), "customers"),
       ],
-      output: catalog.EnrichedOrders,
+      output: catalog.EnrichedOrders.InPlace(),
       sql: """
         SELECT o.Id, o.Total, c.Region
         FROM orders o JOIN customers c ON o.CustomerId = c.Id
@@ -73,6 +81,12 @@ public static BuiltFlow Create(Catalog catalog, IDuckDbEngine engine) =>
 The SQL's result schema is verified against the output item's declared schema before anything is
 written; a mismatch (missing column, extra column, incompatible type) fails the step with a typed
 schema-mismatch error enumerating every disagreement — the output file is never written.
+
+The endpoints' checks are honored too. Each input's `BeforeRead` checks run on a separate read
+before the engine starts. The output's checks at write judge the result before it is published
+when the output's binding stages (a local Parquet file does: the engine writes to a stage that is
+promoted or discarded); otherwise its `AfterWrite` checks run on a separate read of the result,
+and a `BeforeWrite` check asked for explicitly fails pre-flight (FT3015).
 
 ## Schema-validated SQL: pre-flight and design-time
 
@@ -131,8 +145,8 @@ or materialized as rows.
 // the transform wiring is identical:
 flow.AddDuckDbTransform(
   label: "sort_events",
-  input: catalog.Events,
-  output: catalog.SortedEvents,
+  input: catalog.Events.InPlace(),
+  output: catalog.SortedEvents.InPlace(),
   sql: "SELECT * FROM Events ORDER BY Country, OccurredAt",
   engine: engine);
 ```

@@ -145,7 +145,7 @@ An EF Core save replaces the whole table. An entry that filters (`Where`, `Take`
 
 - A step that writes it fails pre-flight with [FT3013](/docs/diagnostics/FT3013.md), naming the entry and the step, before anything touches the table. The same holds for an `ItemFactory.Enumerable.EFCore(…)` or `ItemFactory.Singleton.EFCore(…)` item built with a filtering `queryCustomizer:`.
 - With validation off, the save fails as an error value and writes nothing.
-- A bulk transfer can't write it either. A transfer *from* a filtered `NpgsqlTable()` entry streams the filtered rows instead of copying the whole table, so it takes the streaming rung, and fails under `RequireNative`.
+- A bulk transfer can't write it either. A transfer *from* a filtered `NpgsqlTable()` entry streams the filtered rows instead of copying the whole table, so it takes the streaming rung, and an in-place transfer from it (`AddBulkTransfer(source.InPlace(), target.InPlace())`) fails pre-flight.
 
 An entry that only orders rows or loads navigation properties still reads the whole table, so steps can write it as usual. When the flow itself writes the table, keep the entry unfiltered and filter in the reading step: Flowthru orders steps by entry, so a step that reads a second, filtered entry over the same table wouldn't wait for the step that writes it.
 
@@ -153,7 +153,7 @@ An entry that only orders rows or loads navigation properties still reads the wh
 
 A global query filter (`HasQueryFilter` in the `DbContext`) is different: it doesn't make the entry read-only. The default save deletes only the rows the filter shows and adds the new ones, so the rows the filter hides survive, and loads and saves see the same rows. An `NpgsqlTable()` entry follows the same rule:
 
-- A bulk transfer *from* it takes the streaming rung (or fails under `RequireNative`), because a `COPY` of the table would carry the hidden rows.
+- A bulk transfer *from* it takes the streaming rung (and an in-place transfer from it fails pre-flight), because a `COPY` of the table would carry the hidden rows.
 - A `Replace` bulk transfer *into* it deletes the visible rows through EF Core instead of truncating the table, on either rung, so the hidden rows survive.
 
 Mind what you write: a row the filter hides once it's saved (a soft-deleted row, say) disappears from the next load.

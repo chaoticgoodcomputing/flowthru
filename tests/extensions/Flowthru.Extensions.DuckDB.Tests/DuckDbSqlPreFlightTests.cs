@@ -83,10 +83,10 @@ public class DuckDbSqlPreFlightTests
           label: "enrich_events",
           inputs: new[]
           {
-            DuckDbInputRelation.From(Events("events"), "ev"),
-            DuckDbInputRelation.From(Regions("country_regions"), "region_lookup"),
+            DuckDbInputRelation.From(Events("events").InPlace(), "ev"),
+            DuckDbInputRelation.From(Regions("country_regions").InPlace(), "region_lookup"),
           },
-          output: Enriched("enriched_events"),
+          output: Enriched("enriched_events").InPlace(),
           sql: """
           SELECT ev.Id, ev.Country, region_lookup.Region
           FROM ev JOIN region_lookup USING (Country)
@@ -113,8 +113,8 @@ public class DuckDbSqlPreFlightTests
       f =>
         f.AddDuckDbTransform(
           label: "bad_projection",
-          input: Events("events"),
-          output: Sorted("sorted_events"),
+          input: Events("events").InPlace(),
+          output: Sorted("sorted_events").InPlace(),
           // Drops OccurredAt/Value and invents Extra.
           sql: "SELECT Id, Country, 1 AS Extra FROM events",
           engine: _engine
@@ -143,8 +143,8 @@ public class DuckDbSqlPreFlightTests
       f =>
         f.AddDuckDbTransform(
           label: "totals_by_country",
-          input: Events("events"),
-          output: Totals("country_totals"),
+          input: Events("events").InPlace(),
+          output: Totals("country_totals").InPlace(),
           // SUM(BIGINT) is HUGEINT — incompatible with the declared double
           // without an explicit CAST.
           sql: """
@@ -175,8 +175,8 @@ public class DuckDbSqlPreFlightTests
       f =>
         f.AddDuckDbTransform(
           label: "sort_events",
-          inputs: new[] { DuckDbInputRelation.From(Events("events"), "ev") },
-          output: Sorted("sorted_events"),
+          inputs: new[] { DuckDbInputRelation.From(Events("events").InPlace(), "ev") },
+          output: Sorted("sorted_events").InPlace(),
           // 'Contry' exists on no declared input schema.
           sql: "SELECT Id, Contry AS Country, OccurredAt, Value FROM ev",
           engine: _engine
@@ -209,8 +209,8 @@ public class DuckDbSqlPreFlightTests
       f =>
         f.AddDuckDbTransform(
           label: "sort_events",
-          input: Events("events"),
-          output: Sorted("sorted_events"),
+          input: Events("events").InPlace(),
+          output: Sorted("sorted_events").InPlace(),
           // The input binds as relation "events"; "evnts" is bound nowhere.
           sql: "SELECT * FROM evnts",
           engine: _engine
@@ -240,15 +240,15 @@ public class DuckDbSqlPreFlightTests
       f =>
         f.AddDuckDbTransform(
             label: "broken_projection",
-            input: Events("events"),
-            output: Sorted("sorted_events"),
+            input: Events("events").InPlace(),
+            output: Sorted("sorted_events").InPlace(),
             sql: "SELECT Id FROM events",
             engine: _engine
           )
           .AddDuckDbTransform(
             label: "broken_binder",
-            input: Sorted("sorted_events"),
-            output: Enriched("enriched_events"),
+            input: Sorted("sorted_events").InPlace(),
+            output: Enriched("enriched_events").InPlace(),
             sql: "SELECT Nope FROM sorted_events",
             engine: _engine
           )
@@ -281,8 +281,8 @@ public class DuckDbSqlPreFlightTests
     var step = new DuckDbTransformStep<EventRow>(
       label: "bad_projection",
       sql: "SELECT Id, Country, 1 AS Extra FROM events",
-      inputs: new[] { DuckDbInputRelation.From(Events("events")) },
-      output: Sorted("sorted_events"),
+      inputs: new[] { DuckDbInputRelation.From(Events("events").InPlace()) },
+      output: Sorted("sorted_events").InPlace(),
       engine: _engine
     );
 
@@ -307,8 +307,8 @@ public class DuckDbSqlPreFlightTests
     var step = new DuckDbTransformStep<EventRow>(
       label: "sort_events",
       sql: "SELECT * FROM events ORDER BY Country, Id",
-      inputs: new[] { DuckDbInputRelation.From(Events("events")) },
-      output: Sorted("sorted_events"),
+      inputs: new[] { DuckDbInputRelation.From(Events("events").InPlace()) },
+      output: Sorted("sorted_events").InPlace(),
       engine: _engine
     );
 
@@ -325,15 +325,15 @@ public class DuckDbSqlPreFlightTests
       f =>
         f.AddDuckDbTransform(
             label: "healthy_sort",
-            input: Events("events"),
-            output: Sorted("sorted_events"),
+            input: Events("events").InPlace(),
+            output: Sorted("sorted_events").InPlace(),
             sql: "SELECT * FROM events",
             engine: _engine
           )
           .AddDuckDbTransform(
             label: "broken_projection",
-            input: Sorted("sorted_events"),
-            output: Enriched("enriched_events"),
+            input: Sorted("sorted_events").InPlace(),
+            output: Enriched("enriched_events").InPlace(),
             sql: "SELECT Id, Country FROM sorted_events",
             engine: _engine
           )
@@ -525,8 +525,8 @@ public class DuckDbSqlPreFlightTests
             f =>
               f.AddDuckDbTransform(
                 label: "bad_projection",
-                input: Events("events"),
-                output: Sorted("sorted_events"),
+                input: Events("events").InPlace(),
+                output: Sorted("sorted_events").InPlace(),
                 sql: sql,
                 engine: engine
               )

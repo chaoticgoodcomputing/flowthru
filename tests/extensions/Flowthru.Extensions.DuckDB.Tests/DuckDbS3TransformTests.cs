@@ -181,8 +181,8 @@ public class DuckDbS3TransformTests
       f =>
         f.AddDuckDbTransform(
           label: "sort_events",
-          input: events,
-          output: sorted,
+          input: events.InPlace(),
+          output: sorted.InPlace(),
           sql: "SELECT * FROM events ORDER BY Country, Id",
           engine: _engine
         )
@@ -229,10 +229,10 @@ public class DuckDbS3TransformTests
           label: "enrich_events",
           inputs: new[]
           {
-            DuckDbInputRelation.From(s3Events, "ev"),
-            DuckDbInputRelation.From(localRegions, "region_lookup"),
+            DuckDbInputRelation.From(s3Events.InPlace(), "ev"),
+            DuckDbInputRelation.From(localRegions.InPlace(), "region_lookup"),
           },
-          output: enriched,
+          output: enriched.InPlace(),
           sql: """
           SELECT ev.Id, ev.Country, region_lookup.Region
           FROM ev JOIN region_lookup USING (Country)
@@ -276,10 +276,10 @@ public class DuckDbS3TransformTests
           label: "union_events",
           inputs: new[]
           {
-            DuckDbInputRelation.From(current, "current"),
-            DuckDbInputRelation.From(historic, "historic"),
+            DuckDbInputRelation.From(current.InPlace(), "current"),
+            DuckDbInputRelation.From(historic.InPlace(), "historic"),
           },
-          output: combined,
+          output: combined.InPlace(),
           sql: """
           SELECT * FROM current
           UNION ALL
@@ -330,8 +330,8 @@ public class DuckDbS3TransformTests
       f =>
         f.AddDuckDbTransform(
           label: "sort_rows",
-          input: input,
-          output: output,
+          input: input.InPlace(),
+          output: output.InPlace(),
           sql: "SELECT * FROM rows ORDER BY Country, Id",
           engine: _engine
         )
@@ -374,7 +374,9 @@ public class DuckDbS3TransformTests
   private IItem<IEnumerable<TRow>> S3Parquet<TRow>(string label, string key)
     where TRow : notnull, IFlatSchema, IBinarySerializable =>
     ItemFactory.Bind(
-      Item.Of<IEnumerable<TRow>>(label).Bind(b => b.Parquet().OnS3(_bucket).At($"{_prefix}/{key}")),
+      Item.Of<IEnumerable<TRow>>(label)
+        .ByteAddressable()
+        .Bind(b => b.Parquet().OnS3(_bucket).At($"{_prefix}/{key}")),
       _context
     );
 
@@ -485,6 +487,7 @@ public class DuckDbLocalS3StubTransformTests
 
     var events = ItemFactory.Bind(
       Item.Of<IEnumerable<EventRow>>("events")
+        .ByteAddressable()
         .Bind(b => b.Parquet().OnS3("stub-bucket").At("in/events.parquet")),
       context
     );
@@ -513,6 +516,7 @@ public class DuckDbLocalS3StubTransformTests
 
     var sorted = ItemFactory.Bind(
       Item.Of<IEnumerable<EventRow>>("sorted")
+        .ByteAddressable()
         .Bind(b => b.Parquet().OnS3("stub-bucket").At("out/sorted.parquet")),
       context
     );
@@ -522,8 +526,8 @@ public class DuckDbLocalS3StubTransformTests
       f =>
         f.AddDuckDbTransform(
           label: "sort_events",
-          input: events,
-          output: sorted,
+          input: events.InPlace(),
+          output: sorted.InPlace(),
           sql: "SELECT * FROM events ORDER BY Id",
           engine: new InProcessDuckDbEngine()
         )

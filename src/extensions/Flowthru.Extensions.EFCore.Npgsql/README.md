@@ -51,9 +51,34 @@ The run output names the decision — a downgrade is never silent:
 
 Pair an Npgsql table with anything else (a JSON file, a CSV, a non-Postgres database) and the
 same `AddBulkTransfer` visibly falls back to the streaming rung — the Npgsql item can both
-stream its rows out and receive rows through a transactional batch sink. Set
-`new BulkTransferOptions { RequireNative = true }` to turn an unavailable native path into a
-pre-flight error instead.
+stream its rows out and receive rows through a transactional batch sink.
+
+## Requiring the native path: in-place views
+
+To require the native path, opt the declarations into it and pass the items' in-place views.
+An unavailable native path is then a pre-flight error instead of a fallback:
+
+```csharp
+// In the Catalog:
+public IItem<IEnumerable<Order>> StagingOrders =>
+    Declare(Item.Of<IEnumerable<Order>>("StagingOrders")
+        .BulkExportable()
+        .Bind(b => b.Using<StagingDbContext>().NpgsqlTable()));
+
+public IItem<IEnumerable<Order>> ProductionOrders =>
+    Declare(Item.Of<IEnumerable<Order>>("ProductionOrders")
+        .BulkImportable()
+        .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "production should not be empty")
+        .Bind(b => b.Using<ProductionDbContext>().NpgsqlTable()));
+
+// In the Flow:
+flow.AddBulkTransfer(catalog.StagingOrders.InPlace(), catalog.ProductionOrders.InPlace());
+```
+
+The target's checks still run. The import is staged inside its transaction: the checks read the
+imported rows there, and the `COPY` commits only if they pass. The source's `BeforeRead` checks
+run on a separate read before the export starts. A missing `.BulkExportable()` or
+`.BulkImportable()` is a build error (FT1414).
 
 ## Load semantics: Replace by default, explicitly
 

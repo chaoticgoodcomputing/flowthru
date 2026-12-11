@@ -14,9 +14,6 @@ public sealed record BinaryFormat : FileFormat<byte[], BinaryFormat>
   protected override BinaryFormat Self => this;
 
   /// <inheritdoc/>
-  protected override bool StagesWrites => false;
-
-  /// <inheritdoc/>
   public override string Format => "binary";
 
   /// <inheritdoc/>

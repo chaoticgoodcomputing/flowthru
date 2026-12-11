@@ -229,32 +229,35 @@ public class FileBindingTests
   }
 
   [Test]
-  public void ARowFileBinding_StagesWrites_AndIsLossless()
+  public void ARowFileBinding_StagesWrites_ThroughItsHalves_AndIsLossless()
   {
     var binding = Item.Of<IEnumerable<JsonExtArrayRow>>("Rows")
       .Bind(b => b.Json().AtPath("rows.json"))
       .Binding!;
 
-    Assert.That(
-      binding.Traits,
-      Is.EqualTo(new BindingTraits { StagesWrites = true, LossyRoundTrip = false })
-    );
+    Assert.That(binding.Traits, Is.EqualTo(new BindingTraits { LossyRoundTrip = false }));
+    Assert.That(StagesWrites(binding), Is.True);
   }
 
   [Test]
   public void ASingleValueFileBinding_DoesNotStageWrites()
   {
     Assert.That(
-      Item.Of<JsonExtSingletonRow>("Row")
-        .Bind(b => b.Json().AtPath("row.json"))
-        .Binding!.Traits.StagesWrites,
+      StagesWrites(
+        Item.Of<JsonExtSingletonRow>("Row").Bind(b => b.Json().AtPath("row.json")).Binding!
+      ),
       Is.False
     );
     Assert.That(
-      Item.Of<string>("Notes").Bind(b => b.Text().AtPath("notes.txt")).Binding!.Traits.StagesWrites,
+      StagesWrites(Item.Of<string>("Notes").Bind(b => b.Text().AtPath("notes.txt")).Binding!),
       Is.False
     );
   }
+
+  // Staging is evidence from the binding's halves: a format that stages over
+  // a medium that can hold a staged write.
+  private static bool StagesWrites<T>(IBinding<T> binding)
+    where T : notnull => ItemStaging.Of(binding, BindingContext.Empty.ForItem("Item")).StagesWrites;
 
   private static T Load<T>(IStorageAdapter<T> adapter)
     where T : notnull

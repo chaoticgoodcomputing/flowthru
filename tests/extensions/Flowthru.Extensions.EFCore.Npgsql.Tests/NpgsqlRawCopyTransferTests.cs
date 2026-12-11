@@ -126,7 +126,7 @@ public class NpgsqlRawCopyTransferTests
   }
 
   [Test]
-  public async Task NativeRung_RequireNative_PassesAndRunsNatively()
+  public async Task InPlaceTransfer_RunsNatively()
   {
     var sourceOptions = await CreateDatabaseAsync<TransferDbContext>();
     var targetOptions = await CreateDatabaseAsync<TransferDbContext>();
@@ -136,8 +136,8 @@ public class NpgsqlRawCopyTransferTests
     var target = PgItem("production_records", targetOptions);
 
     var flow = FlowBuilder.CreateFlow(
-      "RequireNativePromotion",
-      p => p.AddBulkTransfer(source, target, new BulkTransferOptions { RequireNative = true })
+      "InPlacePromotion",
+      p => p.AddBulkTransfer(source.InPlace(), target.InPlace())
     );
     var result = await flow.RunAsync();
 
@@ -425,7 +425,8 @@ public class NpgsqlRawCopyTransferTests
     : IItem<IEnumerable<TransferRecord>>,
       ISupportsStreamingSink<TransferRecord>
   {
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
+      Flowthru.Data.Quality.ItemChecking.None;
 
     private readonly Sink _sink = new();
 

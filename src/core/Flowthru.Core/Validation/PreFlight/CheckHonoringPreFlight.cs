@@ -14,10 +14,12 @@ namespace Flowthru.Validation.PreFlight;
 internal static class CheckHonoringPreFlight
 {
   /// <summary>
-  /// One <see cref="PreFlightError.CheckUnhonorable"/> per step input, check
-  /// and explicitly requested timing that the step's access path can't
-  /// honor: today, a dataset check at <c>BeforeRead</c> on a streamed read
-  /// whose step doesn't stage every output.
+  /// One <see cref="PreFlightError.CheckUnhonorable"/> per step input or
+  /// output, check and explicitly requested timing that the step's access
+  /// path can't honor: a dataset check at <c>BeforeRead</c> on a streamed
+  /// read whose step doesn't stage every output, and a check at
+  /// <c>BeforeWrite</c> on an engine's in-place write that its binding can't
+  /// stage.
   /// </summary>
   public static IEnumerable<Validated<PreFlightError, FlowUnit>> Check(BuiltFlow flow)
   {
@@ -48,6 +50,32 @@ internal static class CheckHonoringPreFlight
               step.Label,
               CheckAt.BeforeRead,
               unsupported.Reason
+            )
+          );
+        }
+      }
+      foreach (var output in step.Outputs)
+      {
+        if (output.Checking is not { Declared: { } declared, Path: AccessPath.InPlace path })
+          continue;
+        var stages = output is IStagesWrites { StagesWrites: true };
+        foreach (var row in declared.ResolveTimings(writtenByRun: true))
+        {
+          if (
+            row.Entry != CheckMatrixEntry.Check
+            || (row.Declared & row.Resolved.At & CheckAt.BeforeWrite) == 0
+            || CheckHonoring.Resolve(row.Kind, CheckAt.BeforeWrite, path, stages)
+              is not Honoring.Unsupported unsupported
+          )
+            continue;
+          yield return Validated<PreFlightError, FlowUnit>.Fail(
+            new PreFlightError.CheckUnhonorable(
+              output.Label,
+              row.CheckLabel,
+              step.Label,
+              CheckAt.BeforeWrite,
+              unsupported.Reason,
+              path
             )
           );
         }

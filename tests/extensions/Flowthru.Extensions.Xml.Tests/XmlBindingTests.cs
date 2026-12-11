@@ -90,7 +90,6 @@ public class XmlBindingTests
       typeof(IStagedWriteBinding<XmlTestItem>).IsAssignableFrom(typeof(XmlFormat<XmlTestItem>)),
       Is.False
     );
-    Assert.That(binding.Traits.StagesWrites, Is.False);
     Assert.That(binding.Traits.LossyRoundTrip, Is.True);
   }
 

@@ -55,16 +55,14 @@ public class DuckDbFUnitAffordanceTests : FUnitContext
       inputs: new[]
       {
         DuckDbInputRelation.From(
-          ItemFactory.Enumerable.Parquet<EventRow>(
-            "events",
-            SysIO.Path.Combine(Root, "events.parquet")
-          )
+          ItemFactory
+            .Enumerable.Parquet<EventRow>("events", SysIO.Path.Combine(Root, "events.parquet"))
+            .InPlace()
         ),
       },
-      output: ItemFactory.Enumerable.Parquet<EventRow>(
-        "sorted_events",
-        SysIO.Path.Combine(Root, "sorted.parquet")
-      ),
+      output: ItemFactory
+        .Enumerable.Parquet<EventRow>("sorted_events", SysIO.Path.Combine(Root, "sorted.parquet"))
+        .InPlace(),
       engine: new InProcessDuckDbEngine()
     );
 }

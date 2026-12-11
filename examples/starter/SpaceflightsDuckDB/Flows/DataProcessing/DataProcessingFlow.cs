@@ -1,3 +1,4 @@
+using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Step.DuckDb;
 using Flowthru.Step.DuckDb.Internal;
@@ -54,11 +55,11 @@ public static class DataProcessingFlow
           label: "CreateModelInputTable",
           inputs:
           [
-            DuckDbInputRelation.From(catalog.PreprocessedShuttles, "shuttles"),
-            DuckDbInputRelation.From(catalog.PreprocessedCompanies, "companies"),
-            DuckDbInputRelation.From(catalog.PreprocessedReviews, "reviews"),
+            DuckDbInputRelation.From(catalog.PreprocessedShuttles.InPlace(), "shuttles"),
+            DuckDbInputRelation.From(catalog.PreprocessedCompanies.InPlace(), "companies"),
+            DuckDbInputRelation.From(catalog.PreprocessedReviews.InPlace(), "reviews"),
           ],
-          output: catalog.ModelInputTable,
+          output: catalog.ModelInputTable.InPlace(),
           sql: """
           SELECT
             shuttles.id AS shuttle_id,

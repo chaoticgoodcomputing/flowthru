@@ -17,7 +17,7 @@ namespace Flowthru.Core.Tests.Flow;
 /// identity step <c>AddBulkTransfer</c> wires between two endpoint items,
 /// the pre-flight rung negotiation (native selection for matched
 /// capability pairs, visible streaming fallback otherwise), the native
-/// rung's byte passthrough, and the <c>RequireNative</c> pre-flight
+/// rung's byte passthrough, and the in-place transfer's pre-flight
 /// error.
 /// </summary>
 [TestFixture]
@@ -231,7 +231,7 @@ public class AddBulkTransferTests
   }
 
   [Test]
-  public void Negotiate_SourceThatDeclinesExport_FailsUnderRequireNative()
+  public void InPlaceTransfer_SourceThatDeclinesExport_FailsNegotiation()
   {
     var source = new StubStreamingSource<TestRow>(
       "orders",
@@ -242,13 +242,9 @@ public class AddBulkTransferTests
       import: new StubBulkImport("postgresql", "pgcopy-binary")
     );
 
-    var negotiation = BulkTransferNegotiation.Negotiate(
-      source,
-      target,
-      new BulkTransferOptions { RequireNative = true }
-    );
+    var step = InPlaceTransfer(source, target);
 
-    var error = ((Validated<PreFlightError, BulkTransferDecision>.Invalid)negotiation)
+    var error = ((Validated<PreFlightError, BulkTransferDecision>.Invalid)step.Negotiation)
       .Errors.Cast<PreFlightError.BulkTransferRungUnavailable>()
       .Single();
     Assert.That(error.Detail, Does.Contain("declines bulk export"));
@@ -277,46 +273,54 @@ public class AddBulkTransferTests
   }
 
   // ===========================================================================
-  // RequireNative — passes for a matched pair, pre-flight error otherwise
+  // In-place transfer — native or a pre-flight error, never the fallback
   // ===========================================================================
 
   [Test]
-  public void Negotiate_RequireNative_FailsForHeterogeneousPairs_AndPassesForMatchedPairs()
+  public void InPlace_OnAnEndpointWithNoInPlaceCapability_ThrowsAtWireUp()
   {
-    var options = new BulkTransferOptions { RequireNative = true };
-
-    // Heterogeneous pair: no capabilities anywhere — a pre-flight error.
-    var plain = BulkTransferNegotiation.Negotiate(
-      new StubStreamingSource<TestRow>("orders"),
-      new StubSinkTarget<TestRow>("warehouse"),
-      options
+    var ex = Assert.Throws<InvalidOperationException>(
+      () => new StubStreamingSource<TestRow>("orders").InPlace()
     );
-    Assert.That(
-      plain.IsValid,
-      Is.False,
-      "RequireNative must fail pre-flight when neither endpoint declares a capability."
-    );
-    var errors = ((Validated<PreFlightError, BulkTransferDecision>.Invalid)plain).Errors;
-    Assert.That(errors.Single(), Is.InstanceOf<PreFlightError.BulkTransferRungUnavailable>());
-    Assert.That(errors.Single().Message, Does.Contain("RequireNative"));
+    Assert.That(ex!.Message, Does.Contain("'orders'"));
+  }
 
-    // Mismatched capabilities — also a pre-flight error, naming both sides.
-    var mismatched = BulkTransferNegotiation.Negotiate(
+  [Test]
+  public void InPlaceTransfer_WithATargetThatCantImport_ThrowsAtWireUp()
+  {
+    var source = new StubStreamingSource<TestRow>(
+      "orders",
+      export: new StubBulkExport("postgresql", "pgcopy-binary")
+    );
+
+    // The source is in place, but can't be a transfer's target.
+    var ex = Assert.Throws<InvalidOperationException>(
+      () => FlowBuilder.CreateFlow("t", p => p.AddBulkTransfer(source.InPlace(), source.InPlace()))
+    );
+    Assert.That(ex!.Message, Does.Contain(".BulkImportable()"));
+  }
+
+  [Test]
+  public void InPlaceTransfer_FailsForMismatchedPairs_AndRunsNativelyForMatchedPairs()
+  {
+    var mismatched = InPlaceTransfer(
       new StubStreamingSource<TestRow>(
         "orders",
         export: new StubBulkExport("postgresql", "pgcopy-binary")
       ),
-      new StubSinkTarget<TestRow>("warehouse", import: new StubBulkImport("mysql", "mysqldump")),
-      options
+      new StubSinkTarget<TestRow>("warehouse", import: new StubBulkImport("mysql", "mysqldump"))
     );
     Assert.That(
-      mismatched.IsValid,
+      mismatched.Negotiation.IsValid,
       Is.False,
-      "RequireNative must fail pre-flight when the capability pair is incompatible."
+      "An in-place transfer must fail pre-flight when the capability pair is incompatible."
     );
+    var error = (
+      (Validated<PreFlightError, BulkTransferDecision>.Invalid)mismatched.Negotiation
+    ).Errors.Single();
+    Assert.That(error.Message, Does.Contain("capability pair incompatible"));
 
-    // Matched pair — RequireNative passes and the native rung is selected.
-    var matched = BulkTransferNegotiation.Negotiate(
+    var matched = InPlaceTransfer(
       new StubStreamingSource<TestRow>(
         "orders",
         export: new StubBulkExport("postgresql", "pgcopy-binary")
@@ -324,31 +328,46 @@ public class AddBulkTransferTests
       new StubSinkTarget<TestRow>(
         "warehouse",
         import: new StubBulkImport("postgresql", "pgcopy-binary")
-      ),
-      options
+      )
     );
-    Assert.That(
-      matched.IsValid,
-      Is.True,
-      "RequireNative must pass pre-flight for a matched capability pair."
-    );
-    var decision = ((Validated<PreFlightError, BulkTransferDecision>.Valid)matched).Value;
+    var decision = (
+      (Validated<PreFlightError, BulkTransferDecision>.Valid)matched.Negotiation
+    ).Value;
     Assert.That(decision.Rung, Is.EqualTo(BulkTransferRung.Native));
   }
 
+  /// <summary>An in-place transfer step between <paramref name="source"/> and <paramref name="target"/>.</summary>
+  private static IBulkTransferEndpoint InPlaceTransfer(
+    IItem<IEnumerable<TestRow>> source,
+    IItem<IEnumerable<TestRow>> target
+  ) =>
+    FlowBuilder
+      .CreateFlow("t", p => p.AddBulkTransfer(source.InPlace(), target.InPlace()))
+      .Steps.OfType<IBulkTransferEndpoint>()
+      .Single();
+
+  /// <summary>Endpoints whose capabilities don't pair: postgres out, mysql in.</summary>
+  private static (
+    StubStreamingSource<TestRow> Source,
+    StubSinkTarget<TestRow> Target
+  ) Mismatched() =>
+    (
+      new StubStreamingSource<TestRow>(
+        "orders",
+        export: new StubBulkExport("postgresql", "pgcopy-binary")
+      ),
+      new StubSinkTarget<TestRow>("warehouse", import: new StubBulkImport("mysql", "mysqldump"))
+    );
+
   [Test]
-  public async Task PreFlightPipeline_RequireNative_SurfacesRungUnavailable_AtHermeticScope()
+  public async Task PreFlightPipeline_InPlaceTransfer_SurfacesRungUnavailable_AtHermeticScope()
   {
     // Negotiation is zero-I/O, so an offline (hermetic) smoke test must
-    // still catch a transfer whose required rung is unavailable.
+    // still catch an in-place transfer whose native rung is unavailable.
+    var (source, target) = Mismatched();
     var flow = FlowBuilder.CreateFlow(
       "TransferPreflight",
-      p =>
-        p.AddBulkTransfer(
-          new StubStreamingSource<TestRow>("orders"),
-          new StubSinkTarget<TestRow>("warehouse"),
-          new BulkTransferOptions { RequireNative = true }
-        )
+      p => p.AddBulkTransfer(source.InPlace(), target.InPlace())
     );
 
     var result = await PreFlightPipeline.Run(flow, scope: PreFlightScope.Hermetic).Run();
@@ -366,15 +385,10 @@ public class AddBulkTransferTests
     // BuiltFlow.RunAsync skips pre-flight entirely; the endpoints re-check
     // the (cached) negotiation at execution time so a host that opted out
     // of validation still fails fast instead of transferring anyway.
-    var target = new StubSinkTarget<TestRow>("warehouse");
+    var (source, target) = Mismatched();
     var flow = FlowBuilder.CreateFlow(
       "TransferNoPreflight",
-      p =>
-        p.AddBulkTransfer(
-          new StubStreamingSource<TestRow>("orders"),
-          target,
-          new BulkTransferOptions { RequireNative = true }
-        )
+      p => p.AddBulkTransfer(source.InPlace(), target.InPlace())
     );
 
     var result = await flow.RunAsync();
@@ -644,9 +658,9 @@ public class AddBulkTransferTests
   }
 
   [Test]
-  public async Task FlowthruService_RequireNative_FailsPreFlight_WithTransferLabel()
+  public async Task FlowthruService_InPlaceTransfer_FailsPreFlight_WithTransferLabel()
   {
-    var target = new StubSinkTarget<TestRow>("warehouse");
+    var (source, target) = Mismatched();
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
     {
@@ -655,12 +669,7 @@ public class AddBulkTransferTests
         () =>
           FlowBuilder.CreateFlow(
             "transfer",
-            p =>
-              p.AddBulkTransfer(
-                new StubStreamingSource<TestRow>("orders"),
-                target,
-                new BulkTransferOptions { RequireNative = true }
-              )
+            p => p.AddBulkTransfer(source.InPlace(), target.InPlace())
           )
       );
     });
@@ -881,7 +890,8 @@ public class AddBulkTransferTests
   private sealed class NonStreamingBulkSource<T> : IItem<IEnumerable<T>>
     where T : notnull
   {
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
+      Flowthru.Data.Quality.ItemChecking.None;
 
     private readonly ISupportsBulkExport _export;
 
@@ -918,7 +928,8 @@ public class AddBulkTransferTests
   private sealed class NonSinkBulkTarget<T> : IItem<IEnumerable<T>>
     where T : notnull
   {
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
+      Flowthru.Data.Quality.ItemChecking.None;
 
     private readonly ISupportsBulkImport _import;
 
@@ -950,7 +961,8 @@ public class AddBulkTransferTests
   private sealed class StubStreamingSource<T> : IItem<IEnumerable<T>>, ISupportsStreamingView<T>
     where T : notnull
   {
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
+      Flowthru.Data.Quality.ItemChecking.None;
 
     private readonly IReadOnlyList<T> _rows;
     private readonly string? _fingerprint;
@@ -1014,7 +1026,8 @@ public class AddBulkTransferTests
   private sealed class StubSinkTarget<T> : IItem<IEnumerable<T>>, ISupportsStreamingSink<T>
     where T : notnull
   {
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
+      Flowthru.Data.Quality.ItemChecking.None;
 
     private readonly string? _fingerprint;
     private readonly ISupportsBulkImport? _import;

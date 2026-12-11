@@ -247,22 +247,25 @@ public static class CatalogDiagnostics
     );
 
   /// <summary>
-  /// FT1414: a capability view (<c>.AsStream()</c>) on a catalog item whose
-  /// declaration didn't opt into the capability. The opt-in is what makes
-  /// the compiler check that every binding has it.
+  /// FT1414: a capability view (<c>.AsStream()</c>, <c>.InPlace()</c>) on a
+  /// catalog item whose declaration didn't opt into the capability the view,
+  /// or the operation it's passed to, needs. The opt-in is what makes the
+  /// compiler check that every binding has it.
   /// </summary>
   public static readonly DiagnosticDescriptor ViewWithoutOptIn =
     new(
       id: "FT1414",
       title: "Capability view on an item whose declaration doesn't opt in",
-      messageFormat: "Item '{0}' is read with .{1}(), but its declaration doesn't opt into "
-        + ".{2}(). Add .{2}() to the declaration, before .Bind, so the compiler checks that "
-        + "every binding supports it.",
+      messageFormat: "Item '{0}' is used through .{1}(), which needs {2}, but its declaration "
+        + "doesn't opt in. Add {2} to the declaration, before .Bind, so the compiler checks "
+        + "that every binding supports it.",
       category: Category,
       defaultSeverity: DiagnosticSeverity.Error,
       isEnabledByDefault: true,
-      description: "A view such as .AsStream() needs a capability from the item's binding. The "
-        + "declaration's opt-in (.Streamable()) makes the compiler check every Bind arm for it; "
-        + "without the opt-in the view would fail when the item is read."
+      description: "A view such as .AsStream() or .InPlace() needs a capability from the item's "
+        + "binding, and an operation the view is passed to may need a particular one (a bulk "
+        + "transfer's source needs .BulkExportable()). The declaration's opt-in makes the "
+        + "compiler check every Bind arm for it; without the opt-in the view would fail when "
+        + "the flow is wired or the item is read."
     );
 }

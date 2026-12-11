@@ -69,16 +69,7 @@ public sealed class ItemAnchor<T, TEnv, TFormat, TMedium>
     ItemObservations<T> observations,
     BuiltinCheckSet builtins
   ) =>
-    new(
-      Label,
-      _bind,
-      _environmentBind,
-      checks,
-      constraints,
-      observations,
-      builtins,
-      _projections
-    );
+    new(Label, _bind, _environmentBind, checks, constraints, observations, builtins, _projections);
 
   /// <inheritdoc/>
   public override IReadOnlyList<string> Capabilities =>
@@ -98,16 +89,7 @@ public sealed class ItemAnchor<T, TEnv, TFormat, TMedium>
       ?? throw new InvalidOperationException(
         $"Item '{Label}': the Bind delegate returned null; return a binding description."
       );
-    return new(
-      Label,
-      binding,
-      null,
-      Checks,
-      Constraints,
-      Observations,
-      Builtins,
-      _projections
-    );
+    return new(Label, binding, null, Checks, Constraints, Observations, Builtins, _projections);
   }
 
   /// <summary>The per-environment bind; only the environment extension calls it.</summary>
@@ -175,6 +157,32 @@ public sealed class ItemAnchor<T, TEnv, TFormat, TMedium>
       f => f,
       m => m.Right,
       (_, m) => new CapabilityEvidence.ByteAddressable(m.Left)
+    );
+
+  /// <summary>
+  /// Opt into native bulk export, so the item's in-place view can be a bulk
+  /// transfer's source: every binding's medium half must export natively
+  /// (<see cref="IBulkExportBinding"/>).
+  /// </summary>
+  public ItemAnchor<T, TEnv, TFormat, IAnd<IBulkExportBinding, TMedium>> BulkExportable() =>
+    With<TFormat, IAnd<IBulkExportBinding, TMedium>>(
+      ItemCapability.BulkExportable,
+      f => f,
+      m => m.Right,
+      (_, m) => new CapabilityEvidence.BulkExportable(m.Left)
+    );
+
+  /// <summary>
+  /// Opt into native bulk import, so the item's in-place view can be a bulk
+  /// transfer's target: every binding's medium half must import natively
+  /// (<see cref="IBulkImportBinding"/>).
+  /// </summary>
+  public ItemAnchor<T, TEnv, TFormat, IAnd<IBulkImportBinding, TMedium>> BulkImportable() =>
+    With<TFormat, IAnd<IBulkImportBinding, TMedium>>(
+      ItemCapability.BulkImportable,
+      f => f,
+      m => m.Right,
+      (_, m) => new CapabilityEvidence.BulkImportable(m.Left)
     );
 
   /// <inheritdoc/>
@@ -293,16 +301,36 @@ public static class ItemAnchorCapabilityExtensions
   }
 
   /// <inheritdoc cref="ItemAnchor{T, TEnv, TFormat, TMedium}.ByteAddressable"/>
-  public static ItemAnchor<
+  public static ItemAnchor<T, TEnv, object, IAnd<IByteAddressableBinding, object>> ByteAddressable<
     T,
-    TEnv,
-    object,
-    IAnd<IByteAddressableBinding, object>
-  > ByteAddressable<T, TEnv>(this ItemAnchor<T, TEnv> item)
+    TEnv
+  >(this ItemAnchor<T, TEnv> item)
     where T : notnull
   {
     ArgumentNullException.ThrowIfNull(item);
     return item.Requiring(ItemCapability.ByteAddressable).ByteAddressable();
+  }
+
+  /// <inheritdoc cref="ItemAnchor{T, TEnv, TFormat, TMedium}.BulkExportable"/>
+  public static ItemAnchor<T, TEnv, object, IAnd<IBulkExportBinding, object>> BulkExportable<
+    T,
+    TEnv
+  >(this ItemAnchor<T, TEnv> item)
+    where T : notnull
+  {
+    ArgumentNullException.ThrowIfNull(item);
+    return item.Requiring(ItemCapability.BulkExportable).BulkExportable();
+  }
+
+  /// <inheritdoc cref="ItemAnchor{T, TEnv, TFormat, TMedium}.BulkImportable"/>
+  public static ItemAnchor<T, TEnv, object, IAnd<IBulkImportBinding, object>> BulkImportable<
+    T,
+    TEnv
+  >(this ItemAnchor<T, TEnv> item)
+    where T : notnull
+  {
+    ArgumentNullException.ThrowIfNull(item);
+    return item.Requiring(ItemCapability.BulkImportable).BulkImportable();
   }
 }
 
@@ -318,8 +346,18 @@ public static class ItemCapability
   /// <summary><c>.Staged()</c>: staged writes.</summary>
   public const string Staged = "Staged";
 
-  /// <summary><c>.ByteAddressable()</c>: where the bytes live.</summary>
+  /// <summary><c>.ByteAddressable()</c>: where the bytes live, for an engine's in-place reads and writes.</summary>
   public const string ByteAddressable = "ByteAddressable";
+
+  /// <summary><c>.BulkExportable()</c>: a native bulk export, for an in-place transfer's source.</summary>
+  public const string BulkExportable = "BulkExportable";
+
+  /// <summary><c>.BulkImportable()</c>: a native bulk import, for an in-place transfer's target.</summary>
+  public const string BulkImportable = "BulkImportable";
+
+  /// <summary>The opt-ins that give an item its in-place view, <c>.InPlace()</c>.</summary>
+  public static IReadOnlyList<string> InPlace { get; } =
+    [ByteAddressable, BulkExportable, BulkImportable];
 }
 
 /// <summary>
@@ -364,6 +402,20 @@ internal abstract record CapabilityEvidence
     public override string Capability => ItemCapability.ByteAddressable;
 
     public override object Create(BindingContext context) => Source.CreateByteLocation(context);
+  }
+
+  public sealed record BulkExportable(IBulkExportBinding Source) : CapabilityEvidence
+  {
+    public override string Capability => ItemCapability.BulkExportable;
+
+    public override object Create(BindingContext context) => Source.CreateBulkExport(context);
+  }
+
+  public sealed record BulkImportable(IBulkImportBinding Source) : CapabilityEvidence
+  {
+    public override string Capability => ItemCapability.BulkImportable;
+
+    public override object Create(BindingContext context) => Source.CreateBulkImport(context);
   }
 }
 

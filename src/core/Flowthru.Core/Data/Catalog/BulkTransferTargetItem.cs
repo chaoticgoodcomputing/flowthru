@@ -20,7 +20,8 @@ namespace Flowthru.Data.Catalog;
 internal sealed class BulkTransferTargetItem<T>
   : IItem<FlowSource<T>>,
     IBulkTransferEndpoint,
-    IHasBuiltinChecks
+    IHasBuiltinChecks,
+    Data.Quality.IStagesWrites
   where T : notnull
 {
   private readonly IItem<IEnumerable<T>> _origin;
@@ -40,9 +41,20 @@ internal sealed class BulkTransferTargetItem<T>
 
   public string Label => _origin.Label;
 
-  // The engine writes the origin's stored data in place.
+  // The native rung writes the origin's stored data in place; the streaming
+  // rung pushes its rows.
   Data.Quality.ItemChecking IItem.Checking =>
-    new(_origin.Checking.Declared, new Data.Quality.AccessPath.InPlace());
+    new(_origin.Checking.Declared, BulkTransferSourceItem<T>.PathOf(_negotiation.Value));
+
+  // Only the native rung's import can be staged, and only when the target's
+  // binding stages it.
+  bool Data.Quality.IStagesWrites.StagesWrites =>
+    _negotiation.Value
+      is Validated<PreFlightError, BulkTransferDecision>.Valid
+      {
+        Value.Rung: BulkTransferRung.Native,
+      }
+    && _origin is Item<IEnumerable<T>> { Staging.BulkImport: not null };
   public NodeTraits Traits => _origin.Traits;
   public Type DataType => typeof(FlowSource<T>);
   public bool HasEfficientCount => _origin.HasEfficientCount;
@@ -84,30 +96,12 @@ internal sealed class BulkTransferTargetItem<T>
   /// <see cref="ISupportsBulkImport"/> channel, and no row ever
   /// materialises in the CLR.
   /// </remarks>
+  /// <remarks>
+  /// On the native rung the target's checks are honored in place: on the
+  /// staged import when the target's binding stages one, otherwise the
+  /// <c>AfterWrite</c> checks by a separate read once the import committed.
+  /// </remarks>
   public FlowIO<FlowUnit> Save(FlowSource<T> data) =>
-    Transfer(data).Bind(_ => ObserveTransferred());
-
-  /// <summary>
-  /// The target's observations can't read a stream, so they run on
-  /// a separate read of what the transfer stored. They never fail the transfer.
-  /// </summary>
-  private FlowIO<FlowUnit> ObserveTransferred()
-  {
-    if (_origin is not Item<IEnumerable<T>> { HasObservations: true } item)
-      return FlowIO.Pure(FlowUnit.Default);
-    var role = item.RoleWhen(writing: true);
-    return FlowIO.LiftAsync(
-      async ct =>
-      {
-        await item.ObserveStoredAsync(CheckAt.BeforeWrite | CheckAt.AfterWrite, role, ct)
-          .ConfigureAwait(false);
-        return FlowUnit.Default;
-      },
-      source: $"BulkTransferTargetItem[{Label}].Observe"
-    );
-  }
-
-  private FlowIO<FlowUnit> Transfer(FlowSource<T> data) =>
     _negotiation.Value.Match(
       onValid: decision =>
         decision.Rung switch
@@ -115,6 +109,7 @@ internal sealed class BulkTransferTargetItem<T>
           BulkTransferRung.Streaming => BulkTransferNegotiation.ResolveStreamingSink(_origin)
             is { } sinkable
             ? Stream(data, CheckedSink(sinkable.OpenStreamingSink()))
+              .Bind(_ => ObserveTransferred())
             : FlowIO.Fail<FlowUnit>(
               new RuntimeError.InvariantViolated(
                 $"BulkTransferTargetItem[{Label}].Save",
@@ -125,11 +120,7 @@ internal sealed class BulkTransferTargetItem<T>
           BulkTransferRung.Native => BulkTransferNegotiation.ResolveBulkExport(_sourceOrigin)
             is { } export
           && _origin.TryGetBulkImport() is { } import
-            ? BulkTransferBytePump.Transfer(
-              export,
-              import,
-              source: $"BulkTransferTargetItem[{Label}].Save"
-            )
+            ? Native(export, import)
             : FlowIO.Fail<FlowUnit>(
               new RuntimeError.InvariantViolated(
                 $"BulkTransferTargetItem[{Label}].Save",
@@ -147,6 +138,37 @@ internal sealed class BulkTransferTargetItem<T>
       onInvalid: errors => FlowIO.Fail<FlowUnit>(new RuntimeError.PreFlightFailed(errors[0]))
     );
 
+  private FlowIO<FlowUnit> Native(ISupportsBulkExport export, ISupportsBulkImport import)
+  {
+    var source = $"BulkTransferTargetItem[{Label}].Save";
+    return InPlaceChecks.Write(
+      _origin,
+      BulkTransferBytePump.Transfer(export, import, source),
+      _origin is Item<IEnumerable<T>> { Staging.BulkImport: { } staged }
+        ? () => BulkTransferBytePump.TransferStaged(export, staged, source)
+        : null,
+      source
+    );
+  }
+
+  /// <summary>
+  /// The target's observations can't read a stream, so they run on
+  /// a separate read of what the transfer stored. They never fail the transfer.
+  /// </summary>
+  private FlowIO<FlowUnit> ObserveTransferred() =>
+    _origin is Item<IEnumerable<T>> item
+      ? InPlaceChecks.ObserveStored(
+        item,
+        item.RoleWhen(writing: true),
+        $"BulkTransferTargetItem[{Label}]"
+      )
+      : FlowIO.Pure(FlowUnit.Default);
+
+  /// <summary>
+  /// The stream, then the target's <c>AfterWrite</c> checks on a separate
+  /// read once it committed: a streamed write can't be withheld, so a failure
+  /// leaves the data in place, marked invalid.
+  /// </summary>
   private FlowIO<FlowUnit> Stream(FlowSource<T> data, IFlowSink<T> sink) =>
     data.Compile()
       .Into(sink)
@@ -155,73 +177,12 @@ internal sealed class BulkTransferTargetItem<T>
         _origin is Item<IEnumerable<T>> { HasChecks: true } item
           ? FlowIO
             .LiftAsync(
-              ct => AfterStreamAsync(item, (sink as CheckingSink<T>)?.Settled, ct),
+              ct => InPlaceChecks.AfterWriteAsync(item, (sink as CheckingSink<T>)?.Settled, ct),
               source: $"BulkTransferTargetItem[{Label}].Checks"
             )
             .Bind(failed => failed is null ? FlowIO.Pure(done) : FlowIO.Fail<FlowUnit>(failed))
           : FlowIO.Pure(done)
       );
-
-  /// <summary>
-  /// Once the stream committed: the target's <c>AfterWrite</c> checks judge
-  /// what it stores, as after an eager write. A streamed write
-  /// can't be withheld, so a failure leaves the data in place, marked invalid.
-  /// On a pass the outcomes are recorded against the stored fingerprint and
-  /// any invalid mark is lifted; the outcomes the checking sink
-  /// settled count only when the store holds exactly the streamed rows, an
-  /// overwrite through a lossless binding.
-  /// </summary>
-  /// <returns>The first failed Error check or failed read; <c>null</c> on a pass.</returns>
-  private async Task<RuntimeError?> AfterStreamAsync(
-    Item<IEnumerable<T>> item,
-    ItemReport? settled,
-    CancellationToken ct
-  )
-  {
-    var role = item.RoleWhen(writing: true);
-    var cache = Caching.CheckCache.Current;
-    ItemReport? afterWrite = null;
-    if (item.ChecksAt(CheckAt.AfterWrite, role))
-    {
-      var stored = await item.Storage.Load().Run(ct).ConfigureAwait(false);
-      if (stored is not EffResult<IEnumerable<T>>.Success read)
-        return ((EffResult<IEnumerable<T>>.Failure)stored).Error;
-      afterWrite = item.EvaluateAt(CheckAt.AfterWrite, role, read.Value, out _);
-      if (afterWrite.Errors.FirstOrDefault() is { } error)
-      {
-        var failure = new RuntimeError.CheckFailed(
-          Label,
-          error.Id,
-          error.Label,
-          error.Detail ?? "",
-          CheckAt.AfterWrite
-        );
-        cache?.MarkInvalid(Label, failure.CheckId, failure.CheckLabel, failure.Detail);
-        if (
-          CheckRunScope.Current?.Recorder is { } recorder
-          && await recorder.MarkInvalid(Label, afterWrite).Run(ct).ConfigureAwait(false)
-            is EffResult<FlowUnit>.Failure recording
-        )
-          return recording.Error;
-        return failure;
-      }
-    }
-    if (cache is null)
-      return null;
-    if (cache.InvalidMark(Label) is not null)
-      cache.ClearInvalid(Label);
-    if (await item.FingerprintAsync(ct).ConfigureAwait(false) is not { } fingerprint)
-      return null;
-    if (
-      settled is not null
-      && item.BindingTraits.WriteMode == WriteMode.Overwrite
-      && !item.BindingTraits.LossyRoundTrip
-    )
-      cache.Record(settled, item.Checks, fingerprint);
-    if (afterWrite is not null)
-      cache.Record(afterWrite, item.Checks, fingerprint);
-    return null;
-  }
 
   /// <summary>
   /// The target's sink, judging rows on their way in when the target declares

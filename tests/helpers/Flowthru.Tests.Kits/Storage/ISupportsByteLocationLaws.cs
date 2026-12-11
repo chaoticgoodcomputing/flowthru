@@ -7,8 +7,8 @@ namespace Flowthru.Tests.Kits.Storage;
 /// Shared laws every <see cref="ISupportsByteLocation"/> implementer
 /// must satisfy. Subclasses provide a probe whose backing storage
 /// already holds bytes and one where nothing has been written yet;
-/// inherited tests cover addressability honesty, address stability,
-/// and write-target addressability.
+/// inherited tests cover locating, address stability, and write-target
+/// addressability.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -39,29 +39,21 @@ public abstract class ISupportsByteLocationLaws
   /// </summary>
   protected abstract ISupportsByteLocation CreateAbsentProbe();
 
-  // ── Addressability-honesty law ────────────────────────────────────────
+  // ── Locates law ──────────────────────────────────────────────────────
 
   /// <summary>
-  /// An implementer declaring <see cref="ISupportsByteLocation.IsAddressable"/>
-  /// resolves a location successfully — the flag and the effect must
-  /// agree.
+  /// An implementer resolves a location for bytes it holds. Implementing
+  /// <see cref="ISupportsByteLocation"/> is the claim; there is no flag to
+  /// disagree with it.
   /// </summary>
   [Test]
-  public async Task AddressabilityHonestyLaw()
+  public async Task LocatesLaw()
   {
-    var probe = CreateProbe();
-
-    Assert.That(
-      probe.IsAddressable,
-      Is.True,
-      "A probe built for these laws must declare itself addressable."
-    );
-
-    var located = await probe.LocateBytes().Run();
+    var located = await CreateProbe().LocateBytes().Run();
     Assert.That(
       located,
       Is.InstanceOf<EffResult<ByteLocation>.Success>(),
-      "Honesty law: an addressable probe must resolve a location successfully."
+      "Locates law: a byte-addressable probe must resolve a location successfully."
     );
   }
 

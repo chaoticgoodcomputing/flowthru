@@ -13,6 +13,8 @@ public partial class Catalog
   public IItem<IEnumerable<ModelInputTableSchema>> ModelInputTable =>
     Declare(
       Item.Of<IEnumerable<ModelInputTableSchema>>("ModelInputTable")
+        // The DuckDB transforms read or write it in place.
+        .ByteAddressable()
         .Bind(b => b.Parquet().AtPath("_03_Primary/Datasets/model_input_table.parquet"))
     );
 }

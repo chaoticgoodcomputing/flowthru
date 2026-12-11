@@ -17,10 +17,6 @@ public sealed record JsonFormat<T> : FileFormat<T, JsonFormat<T>>
   protected override JsonFormat<T> Self => this;
 
   /// <inheritdoc/>
-  /// <remarks>The single-value adapter writes the file directly.</remarks>
-  protected override bool StagesWrites => false;
-
-  /// <inheritdoc/>
   public override string Format => "json";
 
   /// <inheritdoc/>

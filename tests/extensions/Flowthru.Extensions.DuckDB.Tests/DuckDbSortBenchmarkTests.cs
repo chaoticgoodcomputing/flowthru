@@ -131,8 +131,8 @@ public class DuckDbSortBenchmarkTests
       f =>
         f.AddDuckDbTransform(
           label: "duckdb_sort",
-          input: input,
-          output: duckOutput,
+          input: input.InPlace(),
+          output: duckOutput.InPlace(),
           sql: "SELECT * FROM events ORDER BY Country, Id",
           engine: new InProcessDuckDbEngine()
         )

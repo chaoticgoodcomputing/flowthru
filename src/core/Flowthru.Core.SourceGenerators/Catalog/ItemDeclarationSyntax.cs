@@ -18,7 +18,9 @@ internal static class ItemDeclarationSyntax
     "Streamable",
     "StreamingSink",
     "Staged",
-    "ByteAddressable"
+    "ByteAddressable",
+    "BulkExportable",
+    "BulkImportable"
   );
 
   /// <summary>
@@ -40,14 +42,20 @@ internal static class ItemDeclarationSyntax
         .SingleOrDefault()
         ?.Expression;
     if (
-      body is not InvocationExpressionSyntax { ArgumentList.Arguments: { Count: > 0 } arguments } declare
+      body
+        is not InvocationExpressionSyntax
+        {
+          ArgumentList.Arguments: { Count: > 0 } arguments
+        } declare
       || !IsDeclare(declare.Expression)
     )
       return null;
 
     var optIns = ImmutableArray.CreateBuilder<string>();
     var current = arguments[0].Expression;
-    while (current is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax access } call)
+    while (
+      current is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax access } call
+    )
     {
       var name = access.Name.Identifier.Text;
       if (name == "Of" && IsItem(access.Expression))

@@ -12,6 +12,8 @@ public partial class Catalog
   public IItem<IEnumerable<CompanySummarySchema>> CompanySummaries =>
     Declare(
       Item.Of<IEnumerable<CompanySummarySchema>>("CompanySummaries")
+        // The DuckDB transforms read or write it in place.
+        .ByteAddressable()
         .Bind(b => b.Parquet().AtPath("_08_Reporting/Datasets/company_summaries.parquet"))
     );
 

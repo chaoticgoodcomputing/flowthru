@@ -14,7 +14,11 @@ namespace Flowthru.Data.Catalog;
 /// </summary>
 /// <remarks>
 /// Beyond staging, a PostgreSQL table streams its reads and writes
-/// (<c>.Streamable()</c>, <c>.StreamingSink()</c>) and moves rows in bulk.
+/// (<c>.Streamable()</c>, <c>.StreamingSink()</c>) and moves rows in bulk
+/// (<c>.BulkExportable()</c>, <c>.BulkImportable()</c>), so its in-place view
+/// can be either end of <c>AddBulkTransfer(source.InPlace(), target.InPlace())</c>.
+/// A bulk import stages inside its transaction, so the target's write checks
+/// judge the imported rows before they are committed.
 /// Configurable under <c>Flowthru:Catalog:&lt;Label&gt;</c>:
 /// <c>AllowEmpty</c>, <c>ImportMode</c> (<c>Replace</c> or <c>Append</c>)
 /// and <c>StreamingBatchSize</c>. The context factory registered in DI must
@@ -27,7 +31,7 @@ public sealed record NpgsqlTableBinding<TRow, TContext>
     IStreamableBinding<TRow>,
     IStreamingSinkBinding<TRow>,
     IBulkExportBinding,
-    IBulkImportBinding
+    IStagedBulkImportBinding<IEnumerable<TRow>>
   where TRow : class
   where TContext : DbContext
 {
@@ -149,6 +153,11 @@ public sealed record NpgsqlTableBinding<TRow, TContext>
   /// <inheritdoc/>
   public ISupportsBulkImport CreateBulkImport(BindingContext context) =>
     Capability<ISupportsBulkImport>(context);
+
+  /// <inheritdoc/>
+  public ISupportsStagedBulkImport<IEnumerable<TRow>> CreateStagedBulkImport(
+    BindingContext context
+  ) => Capability<ISupportsStagedBulkImport<IEnumerable<TRow>>>(context);
 
   private static NpgsqlBulkImportMode ParseImportMode(string text) =>
     Enum.TryParse<NpgsqlBulkImportMode>(text.Trim(), ignoreCase: true, out var mode)

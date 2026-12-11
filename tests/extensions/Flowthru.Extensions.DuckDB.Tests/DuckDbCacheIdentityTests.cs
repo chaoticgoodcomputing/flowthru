@@ -99,8 +99,8 @@ public class DuckDbCacheIdentityTests
       f =>
         f.AddDuckDbTransform(
           "sort_events",
-          catalog.Events,
-          catalog.Sorted,
+          catalog.Events.InPlace(),
+          catalog.Sorted.InPlace(),
           "SELECT * FROM events ORDER BY Id",
           engine
         )
@@ -248,10 +248,10 @@ public class DuckDbCacheIdentityTests
           sql,
           new[]
           {
-            DuckDbInputRelation.From(events, eventsRelation),
-            DuckDbInputRelation.From(regions, regionsRelation),
+            DuckDbInputRelation.From(events.InPlace(), eventsRelation),
+            DuckDbInputRelation.From(regions.InPlace(), regionsRelation),
           },
-          output,
+          output.InPlace(),
           new FixedVersionEngine("v1")
         )
       );
@@ -435,8 +435,8 @@ public class DuckDbCacheIdentityTests
     new(
       label: label,
       sql: sql,
-      inputs: new[] { DuckDbInputRelation.From(ParquetItem("events", "events.parquet")) },
-      output: ParquetItem("sorted_events", "sorted.parquet"),
+      inputs: new[] { DuckDbInputRelation.From(ParquetItem("events", "events.parquet").InPlace()) },
+      output: ParquetItem("sorted_events", "sorted.parquet").InPlace(),
       engine: engine ?? new FixedVersionEngine("v-fixed"),
       options: options
     );
@@ -496,8 +496,8 @@ public class DuckDbCacheIdentityTests
             {
               fb.AddDuckDbTransform(
                 "sort_events",
-                catalog.Events,
-                catalog.Sorted,
+                catalog.Events.InPlace(),
+                catalog.Sorted.InPlace(),
                 sql,
                 eng,
                 options
@@ -564,18 +564,21 @@ public class DuckDbCacheIdentityTests
     public IItem<IEnumerable<EventRow>> Events =>
       Declare(
         Item.Of<IEnumerable<EventRow>>("events")
+          .ByteAddressable()
           .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(_root, "events.parquet")))
       );
 
     public IItem<IEnumerable<EventRow>> Sorted =>
       Declare(
         Item.Of<IEnumerable<EventRow>>("sorted_events")
+          .ByteAddressable()
           .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(_root, "sorted.parquet")))
       );
 
     public IItem<IEnumerable<EventRow>> Final =>
       Declare(
         Item.Of<IEnumerable<EventRow>>("final_events")
+          .ByteAddressable()
           .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(_root, "final.parquet")))
       );
   }

@@ -61,8 +61,8 @@ public class DuckDbS3ConflictKeyTests
     var step = new DuckDbTransformStep<EventRow>(
       label: "sort_s3",
       sql: "SELECT * FROM s3_events",
-      inputs: new[] { DuckDbInputRelation.From(input) },
-      output: output,
+      inputs: new[] { DuckDbInputRelation.From(input.InPlace()) },
+      output: output.InPlace(),
       engine: new NullEngine()
     );
 
@@ -106,8 +106,8 @@ public class DuckDbS3ConflictKeyTests
     var step = new DuckDbTransformStep<EventRow>(
       label: "sort_uncapped",
       sql: "SELECT * FROM s3_events",
-      inputs: new[] { DuckDbInputRelation.From(input) },
-      output: output,
+      inputs: new[] { DuckDbInputRelation.From(input.InPlace()) },
+      output: output.InPlace(),
       engine: new NullEngine()
     );
 
