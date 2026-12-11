@@ -42,7 +42,9 @@ public class RecordedMetadataStoreTests
 
   private IItem<RecordedMetadata> MetadataItem(string name) =>
     TestItems.Bind(
-      Item.Of<RecordedMetadata>("flowthru.metadata").Bind(b => b.Json().AtPath(PathOf(name)))
+      Item.Of<RecordedMetadata>("flowthru.metadata")
+        .Persistent()
+        .Bind(b => b.Json().AtPath(PathOf(name)))
     );
 
   private static InvalidItemMark Mark(string check, DateTimeOffset at) =>
@@ -218,6 +220,7 @@ public class RecordedMetadataStoreTests
     Directory.CreateDirectory(locked);
     var item = TestItems.Bind(
       Item.Of<RecordedMetadata>("flowthru.metadata")
+        .Persistent()
         .Bind(b => b.Json().AtPath(Path.Combine(locked, "metadata.json")))
     );
     File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserExecute);

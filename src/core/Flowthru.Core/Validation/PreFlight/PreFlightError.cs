@@ -455,8 +455,45 @@ public abstract record PreFlightError
     public override string Message =>
       $"The recorded metadata at {Location} is bound to a store that can't hold a state "
       + "lock, so runs and `flowthru check` could overwrite each other's state. Bind it to a "
-      + "local file, an S3 object or memory, or to a store whose binding implements "
-      + "ISupportsStateLock.";
+      + "local file, an S3 object or an EF Core document, or to a store whose binding "
+      + "implements ISupportsStateLock.";
+  }
+
+  /// <summary>
+  /// The host's recorded metadata is a catalog item that isn't declared
+  /// <c>.Persistent()</c>, so nothing makes its store keep the document past
+  /// the run (it may be bound in memory). Recorded metadata holds what no run
+  /// can regenerate, such as invalid marks and ownership records. Found from
+  /// the declaration, with no I/O.
+  /// </summary>
+  /// <param name="Location">Where the document is stored: its file path, URI or label.</param>
+  /// <param name="Label">The recorded-metadata item's label.</param>
+  public sealed record RecordedMetadataNotPersistent(string Location, string Label) : PreFlightError
+  {
+    public override string Message =>
+      (
+        Location == Label
+          ? $"The recorded metadata '{Label}' isn't declared .Persistent(), so "
+          : $"The recorded metadata '{Label}' at {Location} isn't declared .Persistent(), so "
+      )
+      + "nothing keeps it past the run: its invalid marks and ownership records could be "
+      + "lost with the process. Declare the item .Persistent() before .Bind, so every arm "
+      + "must bind a store that keeps its data (a local file, an S3 object, an EF Core "
+      + "document).";
+  }
+
+  /// <summary>
+  /// The store Flowthru's state is bound to says it can't keep that state in
+  /// this host (<c>ISupportsStateStoreCheck</c>): an EF Core context whose
+  /// model doesn't map the state table, or a provider that keeps nothing past
+  /// the process. Found from the store's configuration, with no I/O.
+  /// </summary>
+  /// <param name="Label">The state item's label: the recorded metadata's or the cache manifest's.</param>
+  /// <param name="Detail">What the store says is wrong and what to do, as a sentence.</param>
+  public sealed record StateStoreUnusable(string Label, string Detail) : PreFlightError
+  {
+    public override string Message =>
+      $"Flowthru's state '{Label}' can't be kept in the store it is bound to: {Detail}";
   }
 
   /// <summary>

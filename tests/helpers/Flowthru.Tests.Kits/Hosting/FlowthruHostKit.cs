@@ -5,6 +5,7 @@ using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.Tests.Kits.Catalog;
+using Flowthru.Tests.Kits.Storage;
 using Flowthru.Validation.PreFlight;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -34,14 +35,15 @@ public abstract class FlowthruHostKit
 
   /// <summary>
   /// A host whose cache manifest and recorded metadata are kept in memory, so
-  /// a law leaves nothing on disk.
+  /// a law leaves nothing on disk. The recorded metadata is in the test-only
+  /// <see cref="PersistentMemoryMedium"/>, since a real host's must persist.
   /// </summary>
   protected IServiceProvider Host(Action<IFlowthruBuilder> configure)
   {
     var host = CreateHost(b =>
     {
       b.UseCacheStorage(c => c.Memory());
-      b.UseRecordedMetadataStorage(m => m.Memory());
+      b.UseRecordedMetadataStorage(m => m.Json().InPersistentMemory());
       configure(b);
     });
     _hosts.Add(host);

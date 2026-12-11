@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Flowthru.Data.Storage.EFCore;
 using Microsoft.EntityFrameworkCore;
 using SpaceflightsStagingSchema.Data._02_Intermediate.Schemas;
 using SpaceflightsStagingSchema.Data._05_ModelInput.Schemas;
@@ -11,7 +12,7 @@ namespace SpaceflightsStagingSchema.Data;
 /// EF Core context for the persistent production database. Three normalized
 /// source tables (Companies, Shuttles, Reviews) with FK constraints, plus the
 /// science-side tables that DataScience writes (splits, model, metrics,
-/// predictions).
+/// predictions), and Flowthru's state table.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -65,6 +66,13 @@ public class ProductionDbContext : DbContext
     // foreign keys, in the same database: Flowthru publishes it with a
     // server-side INSERT … SELECT.
     modelBuilder.HasDefaultSchema(SchemaName);
+
+    // Flowthru's state table (public.flowthru_state): the recorded metadata
+    // and the cache manifest Program.cs binds with EFCoreDocument(…). This
+    // context has no migrations, so the first run creates it.
+    #region docs:add-flowthru-state
+    modelBuilder.AddFlowthruState();
+    #endregion
 
     modelBuilder.Entity<PreprocessedCompanySchema>(entity =>
     {

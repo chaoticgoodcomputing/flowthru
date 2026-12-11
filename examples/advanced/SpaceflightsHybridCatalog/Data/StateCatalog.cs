@@ -13,9 +13,10 @@ namespace SpaceflightsHybridCatalog.Data;
 // environment is a catalog item like these, handed to `UseCacheStorage(sp => …)`.
 //
 // Relative paths resolve against the data root, like any item's, and each path
-// is overridable under Flowthru:Catalog:<Label>:Path. The recorded metadata's
-// store must hold a state lock (a local file, an S3 object or memory), or
-// pre-flight refuses it (FT3031).
+// is overridable under Flowthru:Catalog:<Label>:Path. The recorded metadata is
+// declared .Persistent(), so every environment's store must keep it past the
+// run, and that store must hold a state lock (a local file, an S3 object or an
+// EF Core document), or pre-flight refuses it (FT3031).
 
 /// <summary>Where each environment keeps Flowthru's cache manifest and recorded metadata.</summary>
 public sealed class StateCatalog : CatalogAbstract<Deployment>
@@ -40,6 +41,7 @@ public sealed class StateCatalog : CatalogAbstract<Deployment>
   public IItem<RecordedMetadata> Metadata =>
     Declare(
       Item.Of<RecordedMetadata>("State.Metadata")
+        .Persistent()
         .Bind(
           (env, b) =>
             env switch

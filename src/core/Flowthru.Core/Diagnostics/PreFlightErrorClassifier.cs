@@ -173,6 +173,18 @@ public static class PreFlightErrorClassifier
         sf.Message,
         sf
       ),
+      PreFlightError.RecordedMetadataNotPersistent np => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightRecordedMetadataNotPersistent,
+        "RecordedMetadataNotPersistent",
+        np.Message,
+        np
+      ),
+      PreFlightError.StateStoreUnusable su => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightStateStoreUnusable,
+        "StateStoreUnusable",
+        su.Message,
+        su
+      ),
       PreFlightError.External e => new PreFlightErrorReport(
         e.Cause.DiagnosticCode,
         e.Cause.Category,

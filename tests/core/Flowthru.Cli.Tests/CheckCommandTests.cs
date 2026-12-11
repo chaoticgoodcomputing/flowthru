@@ -256,6 +256,7 @@ public class CheckCommandTests
   private IItem<RecordedMetadata> MetadataItem() =>
     TestItems.Bind(
       Item.Of<RecordedMetadata>("flowthru.metadata")
+        .Persistent()
         .Bind(b => b.Json().AtPath(Path.Combine(_dir, "metadata.json")))
     );
 

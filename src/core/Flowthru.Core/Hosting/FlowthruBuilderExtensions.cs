@@ -42,6 +42,11 @@ public static class FlowthruBuilderExtensions
   /// project, not to its data. The default, if no overload is called, is
   /// <c>.flowthru/cache.json</c>. Last call wins.
   /// </summary>
+  /// <remarks>
+  /// Unlike recorded metadata, the manifest may be held in memory
+  /// (<c>b.Memory()</c>): a run can rebuild it, so memory only means nothing
+  /// is cached from one run to the next.
+  /// </remarks>
   /// <param name="builder">The builder.</param>
   /// <param name="bind">Returns the manifest's binding description.</param>
   public static IFlowthruBuilder UseCacheStorage(
@@ -92,15 +97,23 @@ public static class FlowthruBuilderExtensions
   /// somewhere durable to keep the state. The item is labelled
   /// <c>flowthru.metadata</c>, so its binding values are overridable under
   /// <c>Flowthru:Catalog:flowthru.metadata:&lt;Key&gt;</c>. A relative path is
-  /// not resolved against the data root. The store must hold a state lock
-  /// (a local file, an S3 object or memory); pre-flight refuses one that can't
-  /// (FT3031). Last call wins.
+  /// not resolved against the data root. Last call wins.
   /// </summary>
+  /// <remarks>
+  /// The binding's medium half must persist (<see cref="IPersistentMedium"/>),
+  /// so <c>b.Memory()</c> doesn't compile here: state held in memory would be
+  /// lost with the process, and with it every invalid mark and ownership
+  /// record. Its store must also hold a state lock (a local file, an S3
+  /// object, an EF Core document); pre-flight refuses one that can't (FT3031).
+  /// </remarks>
   /// <param name="builder">The builder.</param>
   /// <param name="bind">Returns the document's binding description.</param>
   public static IFlowthruBuilder UseRecordedMetadataStorage(
     this IFlowthruBuilder builder,
-    Func<BindingBuilder<RecordedMetadata>, IBinding<RecordedMetadata>> bind
+    Func<
+      BindingBuilder<RecordedMetadata>,
+      IBinding<RecordedMetadata, object, IPersistentMedium>
+    > bind
   )
   {
     ArgumentNullException.ThrowIfNull(builder);
@@ -117,13 +130,18 @@ public static class FlowthruBuilderExtensions
   /// Store the host's recorded metadata in a catalog item, e.g.
   /// <c>UseRecordedMetadataStorage(sp =&gt; sp.GetRequiredService&lt;StateCatalog&gt;().Metadata)</c>.
   /// Use this when the document's place differs per environment: declare it
-  /// in a catalog with <c>.Bind((env, b) =&gt; env switch { … })</c>, register
-  /// the catalog, and hand its item here. The item binds like any catalog
-  /// item: under its own label, and a relative path resolves against the
-  /// data root. Every arm's store must hold a state lock (a local file, an S3
-  /// object or memory); pre-flight refuses one that can't (FT3031). Last call
-  /// wins.
+  /// in a catalog with <c>.Persistent().Bind((env, b) =&gt; env switch { … })</c>,
+  /// register the catalog, and hand its item here. The item binds like any
+  /// catalog item: under its own label, and a relative path resolves against
+  /// the data root. Last call wins.
   /// </summary>
+  /// <remarks>
+  /// The item must be declared <c>.Persistent()</c>, so the compiler checks
+  /// that every arm's medium half persists. The analyzer reports an item it
+  /// can see that isn't (FT1419); pre-flight refuses any other (FT3033).
+  /// Every arm's store must also hold a state lock (a local file, an S3
+  /// object, an EF Core document); pre-flight refuses one that can't (FT3031).
+  /// </remarks>
   /// <param name="builder">The builder.</param>
   /// <param name="item">Returns the recorded-metadata item; runs once, when the host first needs it.</param>
   public static IFlowthruBuilder UseRecordedMetadataStorage(

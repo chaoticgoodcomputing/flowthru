@@ -270,10 +270,15 @@ Everything under `.flowthru/` is regenerable cache. Deleting the cache manifest 
 flowthru.UseRecordedMetadataStorage(b => b.Json().AtPath("state/metadata.json"));
 
 // For one catalog (its Catalog Developer):
-protected override IBinding<RecordedMetadata>? BindRecordedMetadata(
+protected override IBinding<RecordedMetadata, object, IPersistentMedium>? BindRecordedMetadata(
   BindingBuilder<RecordedMetadata> b
 ) => b.Json().AtPath("state/spaceflights-metadata.json");
+
+// In the database the catalogs already use (its context calls modelBuilder.AddFlowthruState()):
+flowthru.UseRecordedMetadataStorage(b => b.Json().Using<MyDb>().EFCoreDocument("metadata"));
 ```
+
+Recorded metadata must outlive the run, so it is only ever bound to a store that persists: `b.Memory()` doesn't compile there, and a catalog item handed to `UseRecordedMetadataStorage(sp => …)` must be declared `.Persistent()` ([FT1419](/docs/diagnostics/FT1419.md), [FT3033](/docs/diagnostics/FT3033.md)).
 
 Recorded metadata is versioned. After an upgrade changes its version, a run fails pre-flight with [FT3020](/docs/diagnostics/FT3020.md) until `flowthru migrate --apply` upgrades it; a newer or unreadable document fails with [FT3021](/docs/diagnostics/FT3021.md). See [Upgrading recorded state](/docs/guides/upgrading-to-bindings-and-checks.md#upgrading-recorded-state-with-flowthru-migrate).
 
@@ -383,14 +388,17 @@ _Avoid_: data layer (collides with three-tier/onion architecture), tier, zone, l
 **Configuration Item**: A Catalog Item whose [[Binding]] is a section of `IConfiguration` (typically `appsettings.json`) rather than a data file. Declared with `Declare(Item.Of<T>(...).Bind(b => b.FromConfiguration().AtSection(...)))`; Steps consume Configuration Items the same way they consume any other input — the framework re-reads the bound section and re-invalidates dependent step caches when the config file changes.
 _Avoid_: config, options object, settings
 
-**Recorded metadata**: Durable state Flowthru records about a Catalog's Items that no run can regenerate — which Items are marked invalid, with every Error check their stored data failed (an `AfterWrite` check that couldn't be withheld, or one `flowthru check` ran on an Item a Step writes), so readers refuse them until a Step rewrites them and the checks pass; and the [[Ownership record|ownership records]] of the namespaces runs created. A versioned, bindable document: by default every Catalog shares `.flowthru/metadata.json`, and a Catalog Developer binds their Catalog's elsewhere with `BindRecordedMetadata`. Unlike the cache manifest, it is never discarded on a version change; `flowthru migrate` upgrades it.
+**Recorded metadata**: Durable state Flowthru records about a Catalog's Items that no run can regenerate — which Items are marked invalid, with every Error check their stored data failed (an `AfterWrite` check that couldn't be withheld, or one `flowthru check` ran on an Item a Step writes), so readers refuse them until a Step rewrites them and the checks pass; and the [[Ownership record|ownership records]] of the namespaces runs created. A versioned, bindable document: by default every Catalog shares `.flowthru/metadata.json`, and a Catalog Developer binds their Catalog's elsewhere with `BindRecordedMetadata`. It is always bound to a store that persists (a file, an object, a [[State table]] row), never to memory. Unlike the cache manifest, it is never discarded on a version change; `flowthru migrate` upgrades it.
 _Avoid_: cache (the cache can be thrown away; recorded metadata can't), state file
 
 **Invalid mark**: The [[Recorded metadata]] entry that makes readers refuse an Item: every Error [[Check]] its stored data failed, keyed by check, each with the check's definition and the fingerprint of the data it judged. A Step's write replaces it with that write's results, so a write that passes clears it; `flowthru check` adds the failures it finds on an Item a Step writes and never removes one. Only a rewrite clears a mark: data fixed by hand stays refused, as missing data would.
 _Avoid_: invalid flag, lifting a mark
 
-**State lock**: The lock each [[Recorded metadata]] document carries, so operations never write it over one another. A run that writes holds it shared with other runs; `flowthru check`, `flowthru migrate --apply` and `flowthru clean --apply` hold it alone, so a check never judges an Item while a Step rewrites it. Each holder has a lease it renews: one that stops renewing loses the lock when the lease expires. An operation that finds the lock held is refused (FT3030) unless it was given `--wait <timeout>`. `flowthru unlock` shows who holds it and breaks a holder's lock by id. The lock record lives beside the document (`metadata.json.lock`), in any store that implements `ISupportsStateLock`.
+**State lock**: The lock each [[Recorded metadata]] document carries, so operations never write it over one another. A run that writes holds it shared with other runs; `flowthru check`, `flowthru migrate --apply` and `flowthru clean --apply` hold it alone, so a check never judges an Item while a Step rewrites it. Each holder has a lease it renews: one that stops renewing loses the lock when the lease expires. An operation that finds the lock held is refused (FT3030) unless it was given `--wait <timeout>`. `flowthru unlock` shows who holds it and breaks a holder's lock by id. The lock record lives beside the document (`metadata.json.lock`, or the row keyed `metadata.lock` in a [[State table]]), in any store that implements `ISupportsStateLock`.
 _Avoid_: run lock (checks, migrations and cleans hold it too), mutex, lease (the lease is how long a holder keeps it)
+
+**State table**: The table `modelBuilder.AddFlowthruState()` maps into a `DbContext`, in which Flowthru keeps its own documents ([[Recorded metadata]], the cache manifest) as rows, each bound with `b.Json().Using<TContext>().EFCoreDocument(key)`, and each document's [[State lock]] in the sibling row `<key>.lock`. Part of the context's model, so it appears in the context's migrations; a context without migrations gets it from Flowthru when an operation first takes the state lock.
+_Avoid_: metadata table, Flowthru's database
 
 **Check exit code**: What `flowthru check` exits with. A number from 0 to 125 is how many checked Items are marked invalid ([[Invalid mark]]), capped at 125. 255 means the check couldn't judge everything it was asked to. 0 means no checked Item is refused.
 _Avoid_: failure count (it counts Items, not failed checks)

@@ -55,6 +55,7 @@ public class StateStoreItemTests
     public IItem<RecordedMetadata> Metadata =>
       Declare(
         Item.Of<RecordedMetadata>("State.Metadata")
+          .Persistent()
           .Bind(
             (env, b) =>
               env switch
@@ -186,10 +187,7 @@ public class StateStoreItemTests
   [Test]
   public async Task AMetadataItemWhoseStoreCantLock_IsRefusedAtPreFlight()
   {
-    var unlockable = TestItems.Over<RecordedMetadata>(
-      "State.Metadata",
-      new UnlockableStore<RecordedMetadata>()
-    );
+    var unlockable = FakeStateStores.Document(new UnlockableStore(), "State.Metadata");
     using var host = Host(
       "Laptop",
       b =>
@@ -201,6 +199,71 @@ public class StateStoreItemTests
 
     Assert.That(result.IsSuccess, Is.False);
     Assert.That(result.ToString(), Does.Contain(nameof(PreFlightError.StateStoreCannotLock)));
+  }
+
+  [TestCase(false)]
+  [TestCase(true)]
+  public async Task AMetadataItemNotDeclaredPersistent_IsRefusedAtPreFlight(bool dryRun)
+  {
+    var inMemory = TestItems.Bind(Item.Of<RecordedMetadata>("State.Metadata"));
+    using var host = Host(
+      "Laptop",
+      b =>
+        b.UseCacheStorage(sp => sp.GetRequiredService<StateCatalog>().Cache)
+          .UseRecordedMetadataStorage(_ => inMemory)
+    );
+
+    var service = host.GetRequiredService<IFlowthruService>();
+    var result = dryRun
+      ? await service.RunAsync("main", new ExecutionOptions { DryRun = DryRunOption.On })
+      : await service.RunAsync("main");
+
+    Assert.That(result.IsSuccess, Is.False);
+    Assert.That(
+      result.ToString(),
+      Does.Contain(nameof(PreFlightError.RecordedMetadataNotPersistent))
+    );
+    Assert.That(File.Exists(Path.Combine(_dir, "output.json")), Is.False);
+  }
+
+  [Test]
+  public async Task AMetadataStoreThatRefusesItself_IsRefusedAtPreFlight_WithoutBeingRead()
+  {
+    var store = new RefusingStore("The model doesn't map the state table.");
+    var refusing = FakeStateStores.Document(store, "State.Metadata");
+    using var host = Host(
+      "Laptop",
+      b =>
+        b.UseCacheStorage(sp => sp.GetRequiredService<StateCatalog>().Cache)
+          .UseRecordedMetadataStorage(_ => refusing)
+    );
+
+    var result = await host.GetRequiredService<IFlowthruService>().RunAsync("main");
+
+    Assert.That(result.IsSuccess, Is.False);
+    Assert.That(result.ToString(), Does.Contain(nameof(PreFlightError.StateStoreUnusable)));
+    Assert.That(result.ToString(), Does.Contain("doesn't map the state table"));
+    Assert.That(store.Reads, Is.Zero);
+  }
+
+  [Test]
+  public async Task ACacheManifestStoreThatRefusesItself_IsRefusedAtPreFlight()
+  {
+    var refusing = TestItems.Bind(
+      Item.Of<CacheManifest>("State.Cache")
+        .Bind(b => b.Json().On(new FakeStateMedium(new RefusingStore("No state table."))))
+    );
+    using var host = Host(
+      "Laptop",
+      b =>
+        b.UseCacheStorage(_ => refusing)
+          .UseRecordedMetadataStorage(sp => sp.GetRequiredService<StateCatalog>().Metadata)
+    );
+
+    var result = await host.GetRequiredService<IFlowthruService>().RunAsync("main");
+
+    Assert.That(result.IsSuccess, Is.False);
+    Assert.That(result.ToString(), Does.Contain(nameof(PreFlightError.StateStoreUnusable)));
   }
 
   [Test]
@@ -217,39 +280,5 @@ public class StateStoreItemTests
     Assert.That(typeof(IFlowthruBuilder).GetMethod("UseCacheStorage"), Is.Null);
     Assert.That(Shapes("UseCacheStorage"), Is.EqualTo(new[] { "Func`2", "Func`2" }));
     Assert.That(Shapes("UseRecordedMetadataStorage"), Is.EqualTo(Shapes("UseCacheStorage")));
-  }
-
-  /// <summary>A store that holds a document in memory but has no lock record.</summary>
-  private sealed class UnlockableStore<T> : IStorageAdapter<T>
-    where T : notnull
-  {
-    private T? _value;
-
-    public StorageTraits Traits { get; } = new();
-
-    public FlowIO<T> Load() =>
-      _value is { } value
-        ? FlowIO.Pure(value)
-        : FlowIO.Fail<T>(
-          new Flowthru.Validation.Runtime.RuntimeError.External(
-            "Unlockable.Load",
-            new FileNotFoundException("nothing stored")
-          )
-        );
-
-    public FlowIO<FlowUnit> Save(T data)
-    {
-      _value = data;
-      return FlowIO.Pure(FlowUnit.Default);
-    }
-
-    public FlowIO<bool> Exists() => FlowIO.Pure(_value is not null);
-
-    public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
-      FlowIO.Pure(ValidationResult.Success());
-
-    public FlowIO<ValidationResult> ProbeAllRows() => FlowIO.Pure(ValidationResult.Success());
-
-    public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
   }
 }

@@ -11,19 +11,15 @@ namespace Flowthru.Data.Storage;
 /// <para>
 /// Thread-safe for concurrent <c>Load</c>/<c>Save</c>. Data persists only
 /// for the lifetime of the adapter instance, which is why a memory binding
-/// isn't an <see cref="Flowthru.Data.Catalog.IPersistentMedium"/>.
+/// isn't an <see cref="Flowthru.Data.Catalog.IPersistentMedium"/>, and why it
+/// holds no state lock: recorded metadata can't be bound to memory.
 /// </para>
 /// </remarks>
-public sealed class MemoryStorageAdapter<T>
-  : IStorageAdapter<T>,
-    ISupportsDelete,
-    ISupportsStateLock
+public sealed class MemoryStorageAdapter<T> : IStorageAdapter<T>, ISupportsDelete
 {
   private T? _data;
   private bool _hasData;
   private readonly object _lock = new();
-  private readonly string _lockLocation = $"memory:{Guid.NewGuid():N}";
-  private StateLockRecord? _lockRecord;
 
   /// <inheritdoc/>
   public StorageTraits Traits { get; } = new();
@@ -102,33 +98,5 @@ public sealed class MemoryStorageAdapter<T>
         _hasData = false;
       }
       return FlowUnit.Default;
-    });
-
-  /// <inheritdoc/>
-  /// <remarks>This adapter's own: two adapters never share a lock record.</remarks>
-  public string LockLocation => _lockLocation;
-
-  /// <inheritdoc/>
-  public FlowIO<StateLockRecord?> ReadLock() =>
-    FlowIO.Lift(() =>
-    {
-      lock (_lock)
-      {
-        return _lockRecord;
-      }
-    });
-
-  /// <inheritdoc/>
-  public FlowIO<bool> WriteLock(string content, string? expectedVersion) =>
-    FlowIO.Lift(() =>
-    {
-      ArgumentNullException.ThrowIfNull(content);
-      lock (_lock)
-      {
-        if (_lockRecord?.Version != expectedVersion)
-          return false;
-        _lockRecord = new StateLockRecord(content, Guid.NewGuid().ToString("N"));
-        return true;
-      }
     });
 }

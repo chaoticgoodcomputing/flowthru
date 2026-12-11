@@ -12,7 +12,8 @@ namespace SpaceflightsStagingSchema.Tests;
 /// The example against a real PostgreSQL server: runs create the
 /// <c>landing</c> and <c>public_staging</c> schemas and record them, a dry run
 /// creates nothing, a rerun drops nothing, and <c>flowthru clean</c> drops
-/// only what runs created. Point <c>FLOWTHRU_PG_TEST_CONNSTRING</c> at a
+/// only what runs created. Flowthru's own state is a table in the same
+/// database. Point <c>FLOWTHRU_PG_TEST_CONNSTRING</c> at a
 /// server whose role may create databases; each test gets a fresh one.
 /// </summary>
 [TestFixture]
@@ -22,7 +23,6 @@ public class StagingSchemaTests
   private const string ServerVariable = "FLOWTHRU_PG_TEST_CONNSTRING";
 
   private string _connectionString = null!;
-  private string _stateDirectory = null!;
 
   /// <summary>The example's project directory: its data and settings are read from there.</summary>
   private static string ProjectDirectory([CallerFilePath] string thisFile = "") =>
@@ -46,20 +46,12 @@ public class StagingSchemaTests
     {
       Database = database,
     }.ConnectionString;
-    _stateDirectory = Path.Combine(Path.GetTempPath(), $"spaceflights-state-{Guid.NewGuid():N}");
-  }
-
-  [TearDown]
-  public void TearDown()
-  {
-    if (Directory.Exists(_stateDirectory))
-      Directory.Delete(_stateDirectory, recursive: true);
   }
 
   private ServiceProvider Host()
   {
     var services = new ServiceCollection();
-    Program.ConfigureServices(services, ProjectDirectory(), _connectionString, _stateDirectory);
+    Program.ConfigureServices(services, ProjectDirectory(), _connectionString);
     return services.BuildServiceProvider();
   }
 
@@ -93,10 +85,16 @@ public class StagingSchemaTests
   private async Task<long> ProductionCompaniesAsync() =>
     (long)(await ScalarAsync("SELECT count(*) FROM public.\"Companies\""))!;
 
-  private JsonObject OwnedNamespaces() =>
-    JsonNode.Parse(File.ReadAllText(Path.Combine(_stateDirectory, "metadata.json")))![
-      "OwnedNamespaces"
-    ]!.AsObject();
+  /// <summary>The recorded metadata's ownership records, read from its row of the state table.</summary>
+  private async Task<JsonObject> OwnedNamespacesAsync() =>
+    JsonNode.Parse(
+      (string)
+        (
+          await ScalarAsync(
+            "SELECT \"Content\" FROM public.flowthru_state WHERE \"Key\" = 'metadata'"
+          )
+        )!
+    )!["OwnedNamespaces"]!.AsObject();
 
   [Test]
   public async Task ARun_PublishesProduction_AndRecordsOnlyTheSchemasItCreated()
@@ -107,7 +105,7 @@ public class StagingSchemaTests
     Assert.That(await SchemaOidAsync("landing"), Is.Not.Null);
     Assert.That(await SchemaOidAsync("public_staging"), Is.Not.Null);
     Assert.That(
-      OwnedNamespaces().Select(n => n.Key.Split('|')[^1]),
+      (await OwnedNamespacesAsync()).Select(n => n.Key.Split('|')[^1]),
       Is.EquivalentTo(new[] { "landing", "public_staging" }),
       "public existed before the run, so it is never Flowthru's."
     );
@@ -141,6 +139,21 @@ public class StagingSchemaTests
   }
 
   [Test]
+  public async Task ARun_KeepsFlowthrusStateInTheDatabase()
+  {
+    await RunAsync();
+
+    Assert.That(
+      await ScalarAsync(
+        "SELECT count(*) FROM public.flowthru_state "
+          + "WHERE \"Key\" IN ('metadata', 'metadata.lock', 'cache')"
+      ),
+      Is.EqualTo(3),
+      "The recorded metadata, its state lock and the cache manifest are rows of the state table."
+    );
+  }
+
+  [Test]
   public async Task ADryRun_OnAFreshDatabase_PassesAndCreatesNothing()
   {
     await RunAsync(new ExecutionOptions { DryRun = DryRunOption.On });
@@ -150,6 +163,11 @@ public class StagingSchemaTests
     Assert.That(
       await ScalarAsync("SELECT to_regclass('public.\"Companies\"')::text"),
       Is.Null.Or.EqualTo(DBNull.Value)
+    );
+    Assert.That(
+      await ScalarAsync("SELECT to_regclass('public.flowthru_state')::text"),
+      Is.Null.Or.EqualTo(DBNull.Value),
+      "Not even Flowthru's state table."
     );
   }
 
@@ -185,6 +203,6 @@ public class StagingSchemaTests
     Assert.That(await SchemaOidAsync("landing"), Is.Null);
     Assert.That(await SchemaOidAsync("public_staging"), Is.Null);
     Assert.That(await ProductionCompaniesAsync(), Is.EqualTo(companies));
-    Assert.That(OwnedNamespaces(), Is.Empty);
+    Assert.That(await OwnedNamespacesAsync(), Is.Empty);
   }
 }

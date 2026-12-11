@@ -77,6 +77,8 @@ public static class FlowthruDiagnosticCodes
   public const string PreFlightStateLocked = "FT3030";
   public const string PreFlightStateStoreCannotLock = "FT3031";
   public const string PreFlightStateLockFailed = "FT3032";
+  public const string PreFlightRecordedMetadataNotPersistent = "FT3033";
+  public const string PreFlightStateStoreUnusable = "FT3034";
 
   // ── FT4xxx — runtime failures ───────────────────────────────────────────
 

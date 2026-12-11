@@ -41,7 +41,7 @@ public class StateMigratorTests
           .Bind(b => b.Json().AtPath(Path.Combine(dir, "other.json")))
       );
 
-    protected override IBinding<RecordedMetadata>? BindRecordedMetadata(
+    protected override IBinding<RecordedMetadata, object, IPersistentMedium>? BindRecordedMetadata(
       BindingBuilder<RecordedMetadata> b
     ) => b.Json().AtPath(Path.Combine(dir, "beta-metadata.json"));
   }
@@ -266,7 +266,11 @@ public class StateMigratorTests
       at
     );
     await TestItems
-      .Bind(Item.Of<RecordedMetadata>("m").Bind(b => b.Json().AtPath(PathOf("metadata.json"))))
+      .Bind(
+        Item.Of<RecordedMetadata>("m")
+          .Persistent()
+          .Bind(b => b.Json().AtPath(PathOf("metadata.json")))
+      )
       .Save(
         RecordedMetadata.Empty with
         {
@@ -424,7 +428,7 @@ public class StateMigratorTests
   private static async Task<RecordedMetadata> LoadMetadata(string path)
   {
     var load = await RecordedMetadataStore.LoadAsync(
-      TestItems.Bind(Item.Of<RecordedMetadata>("m").Bind(b => b.Json().AtPath(path)))
+      TestItems.Bind(Item.Of<RecordedMetadata>("m").Persistent().Bind(b => b.Json().AtPath(path)))
     );
     Assert.That(load.TryGetMetadata(out var metadata), Is.True, $"{load}");
     return metadata!;

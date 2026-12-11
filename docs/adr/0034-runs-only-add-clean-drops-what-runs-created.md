@@ -7,6 +7,7 @@ exemplars:
   - /src/core/Flowthru.Core/Data/Storage/ISupportsProvisioning.cs
   - /src/core/Flowthru.Core/State/RunProvisioning.cs
   - /src/core/Flowthru.Core/State/NamespaceCleaner.cs
+  - /src/core/Flowthru.Core/State/StateStoreProvisioning.cs
   - /src/extensions/Flowthru.Extensions.EFCore/Data/Storage/EFCore/Internal/EFCoreProvisioning.cs
   - /tests/core/Flowthru.Core.Tests/State/ProvisioningAndCleanTests.cs
   - /tests/extensions/Flowthru.Extensions.EFCore.Npgsql.Tests/NpgsqlProvisioningTests.cs
@@ -33,6 +34,12 @@ EF Core's ephemeral resources (`UseEphemeralDatabase`, `UseEphemeralSchema`) cre
 
 - **A derived staging table is provisioned without foreign keys.** A staging item over an EF Core table ([ADR-0033](/docs/adr/0033-write-audit-publish.md)) provisions its table, with its schema, columns, keys and indexes, but no foreign keys and none of the tables they reference. A child stages and is audited before its parents publish; the keys are enforced when the rows are published into the item's table.
 - **A staging schema is a namespace like any other.** A PostgreSQL staging schema a run created (`{schema}_staging`, `staging`, or the one `WithStagingSchema` names) is recorded with its OID in the staging item's catalog, and `flowthru clean` drops it. One that existed before the run is not recorded and is kept.
+
+### Amendment (2026-12-11): Flowthru's own state stores
+
+- **A state store that provisions is provisioned by the operations that take the state lock.** Before a run that writes, `flowthru check`, `migrate --apply`, `clean --apply` or `clean adopt` writes its first lock record, the store of each recorded-metadata document it locks provisions, if it implements `ISupportsProvisioning`; never on a plan or a dry run. A failure refuses the operation (FT3024). A namespace it created is recorded in that document, in the catalog `(state)`, once the lock is held.
+- **`clean` drops a state namespace last.** It considers the namespaces of the recorded-metadata documents in scope too, and orders a namespace holding one after the others, since dropping the rest writes to it. Dropping it removes the document, records included, so there is nothing left to forget.
+- **Who creates the EF Core state table is the context's migrations' call.** A context with no migrations gets the table from Flowthru, like any table an item writes, and a PostgreSQL schema other than `public` it created for it is Flowthru's to drop. A context whose latest migration snapshot maps the table owns it: Flowthru never creates or drops it, and its store doesn't provision. A context with migrations that don't create it is refused before the run (FT3034): creating the table outside them would break the next migration that does.
 
 ## Considered options
 

@@ -43,7 +43,7 @@ public class RecordedMetadataFlowTests
           .Bind(_ => new UnstagedJson<Summary>(Path.Combine(dir, "out.json")))
       );
 
-    protected override IBinding<RecordedMetadata>? BindRecordedMetadata(
+    protected override IBinding<RecordedMetadata, object, IPersistentMedium>? BindRecordedMetadata(
       BindingBuilder<RecordedMetadata> b
     ) => metadataPath is null ? null : b.Json().AtPath(metadataPath);
   }

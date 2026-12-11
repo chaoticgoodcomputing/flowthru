@@ -73,6 +73,20 @@ public abstract record FileFormat<T, TSelf> : IAnd<TSelf, TSelf>
     where TMedium : Medium<TMedium> => new(Self, medium);
 
   /// <summary>
+  /// Name the DI service a medium reads and writes through, for a medium
+  /// package's entry member to follow:
+  /// <c>b.Json().Using&lt;MyDb&gt;().EFCoreDocument("metadata")</c>. The
+  /// service is resolved when the item binds, not here.
+  /// </summary>
+  /// <remarks>
+  /// The service is named here rather than on the medium's member because a
+  /// C# extension member called with explicit type arguments must be given
+  /// every one, the value's type and the format's included.
+  /// </remarks>
+  public ServiceMedium<T, TSelf, TService> Using<TService>()
+    where TService : class => new(Self);
+
+  /// <summary>
   /// The format's configurable options, keyed by configuration key. Only set
   /// options need appear.
   /// </summary>
@@ -212,4 +226,31 @@ internal interface IComposedBinding
 {
   /// <summary><paramref name="context"/> carrying this binding's live medium.</summary>
   BindingContext WithLiveMedium(BindingContext context);
+}
+
+/// <summary>
+/// The receiver for service-backed medium extensions, returned by
+/// <see cref="FileFormat{T, TSelf}.Using{TService}"/>. Extension members on
+/// it infer <typeparamref name="T"/>, <typeparamref name="TFormat"/> and
+/// <typeparamref name="TService"/> from the receiver and join the format
+/// with their medium through <see cref="On{TMedium}"/>.
+/// </summary>
+/// <typeparam name="T">The value the medium holds.</typeparam>
+/// <typeparam name="TFormat">The file format.</typeparam>
+/// <typeparam name="TService">The DI service the medium uses.</typeparam>
+public sealed class ServiceMedium<T, TFormat, TService>
+  where T : notnull
+  where TFormat : FileFormat<T, TFormat>
+  where TService : class
+{
+  private readonly FileFormat<T, TFormat> _format;
+
+  internal ServiceMedium(FileFormat<T, TFormat> format) => _format = format;
+
+  /// <summary>The service type.</summary>
+  public Type ServiceType => typeof(TService);
+
+  /// <summary>Join the format with <paramref name="medium"/>, a medium over the service.</summary>
+  public FileBinding<T, TFormat, TMedium> On<TMedium>(TMedium medium)
+    where TMedium : Medium<TMedium> => _format.On(medium);
 }

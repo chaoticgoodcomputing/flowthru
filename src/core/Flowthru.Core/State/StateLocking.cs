@@ -167,6 +167,15 @@ internal sealed class StateLocking
   /// <paramref name="mode"/>, waiting up to <paramref name="wait"/> while
   /// another operation holds one.
   /// </summary>
+  /// <remarks>
+  /// Every operation that takes the lock writes state, so this is also where
+  /// a document whose store can't hold it is refused (FT3033, a store's own
+  /// refusal, FT3031), and where a store that provisions
+  /// (<see cref="ISupportsProvisioning"/>) creates what it is missing, such as
+  /// the table it keeps documents and lock records in, before the first lock
+  /// record is written. A namespace it created is recorded in the document
+  /// once the lock is held, so <c>flowthru clean</c> may drop it.
+  /// </remarks>
   public async Task<StateLockAcquisition> AcquireAsync(
     IEnumerable<IItem<RecordedMetadata>> documents,
     StateLockMode mode,
@@ -175,21 +184,18 @@ internal sealed class StateLocking
     CancellationToken cancellationToken
   )
   {
-    var stores = new Dictionary<string, ISupportsStateLock>(StringComparer.Ordinal);
-    var errors = new List<PreFlightError>();
-    foreach (var document in documents)
-    {
-      if (LockOf(document) is { } store)
-        stores.TryAdd(store.LockLocation, store);
-      else
-        errors.Add(
-          new PreFlightError.StateStoreCannotLock(
-            await StoredDocuments.LocationOfAsync(document, cancellationToken).ConfigureAwait(false)
-          )
-        );
-    }
+    var all = documents.Distinct().ToList();
+    var errors = await StateStores.RefusalsAsync(all, cancellationToken).ConfigureAwait(false);
     if (errors.Count > 0)
       return new StateLockAcquisition.Refused(errors);
+    var stores = new Dictionary<string, ISupportsStateLock>(StringComparer.Ordinal);
+    foreach (var document in all)
+      stores.TryAdd(LockOf(document)!.LockLocation, LockOf(document)!);
+    var (provisioningFailures, created) = await StateStoreProvisioning
+      .ProvisionAsync(all, cancellationToken)
+      .ConfigureAwait(false);
+    if (provisioningFailures.Count > 0)
+      return new StateLockAcquisition.Refused(provisioningFailures);
 
     var ordered = stores.OrderBy(s => s.Key, StringComparer.Ordinal).Select(s => s.Value).ToList();
     var id = Guid.NewGuid().ToString("N")[..12];
@@ -216,9 +222,13 @@ internal sealed class StateLocking
         break;
       }
       if (blocked is null)
-        return new StateLockAcquisition.Acquired(
-          new StateLockSession(this, id, mode, ordered, cancellationToken)
-        );
+      {
+        var session = new StateLockSession(this, id, mode, ordered, cancellationToken);
+        await StateStoreProvisioning
+          .RecordAsync(session, created, cancellationToken)
+          .ConfigureAwait(false);
+        return new StateLockAcquisition.Acquired(session);
+      }
 
       var waited = Clock.GetUtcNow() - started;
       if (waited >= wait)

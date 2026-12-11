@@ -439,7 +439,9 @@ public class CheckCacheFlowTests
   {
     var load = await RecordedMetadataStore.LoadAsync(
       TestItems.Bind(
-        Item.Of<RecordedMetadata>("flowthru.metadata").Bind(b => b.Json().AtPath(_metadataPath))
+        Item.Of<RecordedMetadata>("flowthru.metadata")
+          .Persistent()
+          .Bind(b => b.Json().AtPath(_metadataPath))
       )
     );
     Assert.That(load.TryGetMetadata(out var metadata), Is.True, $"refused: {load}");

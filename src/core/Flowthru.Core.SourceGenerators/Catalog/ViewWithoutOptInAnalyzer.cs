@@ -174,7 +174,12 @@ public sealed class ViewWithoutOptInAnalyzer : DiagnosticAnalyzer
       : null;
   }
 
-  private static ImmutableDictionary<(ITypeSymbol, string), ImmutableArray<string>> Exported(
+  /// <summary>
+  /// The opt-ins each item of <paramref name="assembly"/>'s catalogs declares,
+  /// read from the <c>DeclaredCapabilitiesAttribute</c>s the generator wrote,
+  /// keyed by catalog type and property name.
+  /// </summary>
+  internal static ImmutableDictionary<(ITypeSymbol, string), ImmutableArray<string>> Exported(
     IAssemblySymbol assembly,
     INamedTypeSymbol attribute
   )

@@ -57,15 +57,23 @@ public class FileStorageMediumStateLockLaws : ISupportsStateLockLaws
   }
 }
 
-/// <summary>Runs <see cref="ISupportsStateLockLaws"/> against <see cref="MemoryStorageAdapter{T}"/>.</summary>
-public class MemoryStorageAdapterStateLockLaws : ISupportsStateLockLaws
+/// <summary>
+/// Runs <see cref="ISupportsStateLockLaws"/> against the test-only
+/// <see cref="PersistentMemoryStore"/>, so the fakes that stand in for a
+/// persistent store in other tests lock the way a real one does.
+/// </summary>
+public class PersistentMemoryStoreStateLockLaws : ISupportsStateLockLaws
 {
   protected override Func<ISupportsStateLock> NewStore()
   {
-    var adapter = new MemoryStorageAdapter<int>();
-    return () => adapter;
+    var store = new PersistentMemoryStore();
+    return () => store;
   }
+}
 
-  protected override FlowIO<bool>? DocumentExists(ISupportsStateLock subject) =>
-    ((MemoryStorageAdapter<int>)subject).Exists();
+/// <summary>Runs <see cref="IStorageMediumLaws"/> against the test-only <see cref="PersistentMemoryStore"/>.</summary>
+[TestFixture]
+public class PersistentMemoryStoreMediumLaws : IStorageMediumLaws
+{
+  protected override IStorageMedium CreateMedium() => new PersistentMemoryStore();
 }
