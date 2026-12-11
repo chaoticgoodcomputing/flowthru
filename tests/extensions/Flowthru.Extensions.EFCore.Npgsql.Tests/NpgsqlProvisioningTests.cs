@@ -118,8 +118,11 @@ public class NpgsqlProvisioningTests
     var key = Adapter<Shipment>().Namespace!.Key;
 
     Assert.That(key, Does.Contain(new NpgsqlConnectionStringBuilder(_connectionString).Database));
+    Assert.That(key, Does.Not.Contain("password").IgnoreCase);
+    // Compare the key's parts, not substrings: a short password like "pg"
+    // is a substring of "postgres".
     if (!string.IsNullOrEmpty(password))
-      Assert.That(key, Does.Not.Contain(password));
+      Assert.That(key.Split('|', ':', '/', ';', '=', ','), Has.None.EqualTo(password));
   }
 
   [Test]
