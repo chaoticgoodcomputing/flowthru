@@ -61,7 +61,7 @@
       }
     },
     "_test:adr-citations": {
-      "//": "Code never cites an ADR, and every ADR citation in Markdown is a link that resolves on disk. Links run one way: an ADR names the code that practises it in its exemplars frontmatter, so any ADR number, ADR link, ADR file path or pointer phrase in C#, MSBuild files or scripts under src/, tests/, examples/ and scripts/ fails. In Markdown a bare ADR-NNNN fails (numbering is per directory, so it identifies nothing), as does a link into an ADR directory whose target is not on disk. ADRs are discovered across docs/adr/ and every context-owned <context>/docs/adr/. Private subtarget.",
+      "//": "Code never cites an ADR, and every ADR citation in Markdown is a link that resolves on disk. Links run one way: an ADR names the code that practises it in its exemplars frontmatter, so any ADR number, ADR link, ADR file path or pointer phrase in C#, MSBuild files or scripts under src/, tests/, examples/ and scripts/ fails. JSON counts as code (its \"//\" fields are comments), under those roots and for project.json, nx.json and package.json anywhere. In Markdown a bare ADR number, hyphenated or spaced, fails (numbering is per directory, so it identifies nothing), as does a link into an ADR directory whose target is not on disk; pages the docs site publishes (docs/tutorials, guides, explanation, reference) name no specific ADR at all. ADRs are discovered across docs/adr/ and every context-owned <context>/docs/adr/. Private subtarget.",
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": [
@@ -69,7 +69,10 @@
         "{workspaceRoot}/src/**/*",
         "{workspaceRoot}/tests/**/*",
         "{workspaceRoot}/examples/**/*",
-        "{workspaceRoot}/scripts/**/*"
+        "{workspaceRoot}/scripts/**/*",
+        "{workspaceRoot}/**/project.json",
+        "{workspaceRoot}/nx.json",
+        "{workspaceRoot}/package.json"
       ],
       "outputs": [],
       "options": {

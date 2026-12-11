@@ -24,15 +24,20 @@
  * Code may still talk about ADRs in general: the ADR tooling reads the ADR
  * directories and their frontmatter by design.
  *
- * Markdown keeps two checks, because a citation in prose can rot in two ways:
+ * Markdown keeps three checks, because a citation in prose can rot in two ways
+ * and published docs may not cite at all:
  *
- *   1. BARE NUMBER — an ADR number not carrying a path. ADRs are numbered PER
- *      DIRECTORY, so several directories each start at `0001` and a bare number
- *      identifies nothing. A citation must be a link carrying the full
- *      root-anchored path.
+ *   1. BARE NUMBER — an ADR number (`ADR-0013` or `ADR 0013`) not carrying a
+ *      path. ADRs are numbered PER DIRECTORY, so several directories each start
+ *      at `0001` and a bare number identifies nothing. A citation must be a link
+ *      carrying the full root-anchored path.
  *
  *   2. BROKEN LINK PATH — a link into an ADR directory whose target is not on
  *      disk. A number can resolve while its link does not.
+ *
+ *   3. PUBLISHED DOCS — the pages the docs site publishes
+ *      (`docs/{tutorials,guides,explanation,reference}/`) never name a specific
+ *      ADR, linked or not: ADRs are repo-only and never built into the site.
  *
  * ADRs are discovered across the root `docs/adr/` and every context-owned
  * `<context>/docs/adr/`. Committed docfx output under `docs/reference/src/` is
@@ -51,8 +56,12 @@ import { adrs, authoredCode, authoredMarkdown, contexts, reportFailures, reportO
 
 const TARGET = '_test:adr-citations';
 
-/** A bare citation in Markdown — prose, or a link label. */
-const CITATION_RE = /\bADR-(\d{4})\b/g;
+/** A bare citation in Markdown — prose, or a link label. Hyphen or space. */
+const CITATION_RE = /\bADR[- ](\d{4})\b/g;
+/** The docs site's published sections (src/website/scripts/ingest-docs.mjs SECTIONS). */
+const PUBLISHED_RE = /^docs\/(?:tutorials|guides|explanation|reference)\//;
+/** An ADR file link: names one specific ADR. */
+const ADR_FILE_LINK_RE = /\]\([^)\s]*\/adr\/\d{4}-[^)\s]*\)/gi;
 /**
  * A Markdown link whose target reaches an ADR directory or a file inside one.
  * The trailing slash is optional so a link to the bare directory, which
@@ -134,6 +143,7 @@ for (const file of authoredCode().filter((f) => f !== SELF)) {
 
 const bareNumbers = [];
 const brokenLinks = [];
+const publishedCitations = [];
 
 for (const file of authoredMarkdown()) {
   // Documentation ABOUT this convention has to quote an example citation, so
@@ -142,8 +152,16 @@ for (const file of authoredMarkdown()) {
   // line numbers still line up with the source.
   const lines = maskCode(readFileSync(join(ROOT, file), 'utf8')).split('\n');
 
+  const published = PUBLISHED_RE.test(file);
+
   lines.forEach((line, i) => {
     const where = `${file}:${i + 1}`;
+
+    if (published) {
+      for (const m of line.matchAll(CITATION_RE)) publishedCitations.push(`${where}  ${m[0]}`);
+      for (const m of line.matchAll(ADR_FILE_LINK_RE)) publishedCitations.push(`${where}  ${m[0].slice(1)}`);
+      return;
+    }
 
     // A citation must carry its path: a link label is checked as a link below,
     // while a naked number is not resolvable at all.
@@ -163,7 +181,7 @@ for (const file of authoredMarkdown()) {
   });
 }
 
-const total = codeViolations.length + bareNumbers.length + brokenLinks.length;
+const total = codeViolations.length + bareNumbers.length + brokenLinks.length + publishedCitations.length;
 if (total > 0) {
   const violations = [];
   const section = (title, items) => {
@@ -175,6 +193,7 @@ if (total > 0) {
   section('ADR CITATION IN CODE — code never cites an ADR', codeViolations);
   section('BARE ADR NUMBER — not resolvable under per-directory numbering', bareNumbers);
   section('BROKEN ADR LINK PATH — target not on disk', brokenLinks);
+  section('ADR NAMED IN PUBLISHED DOCS — ADRs are never built into the site', publishedCitations);
 
   const dirs = [...new Set(known.map((a) => a.dir))].sort();
   reportFailures(
@@ -185,7 +204,8 @@ if (total > 0) {
     'Fix, in code: remove the citation. If the comment needs the reasoning, say it in plain\n' +
       "  words. If the file shows the decision, add it to the ADR's `exemplars` frontmatter.\n" +
       '  In Markdown: write the citation as a link carrying the full root-anchored path,\n' +
-      '  such as a link to /src/core/docs/adr/ plus the ADR file name.',
+      '  such as a link to /src/core/docs/adr/ plus the ADR file name. In a published page\n' +
+      '  (docs/{tutorials,guides,explanation,reference}/), say the decision in plain words instead.',
   );
 }
 
