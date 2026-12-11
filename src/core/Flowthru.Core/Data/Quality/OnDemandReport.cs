@@ -25,22 +25,11 @@ public sealed record OnDemandReport(
   public static OnDemandReport Empty { get; } = new([], [], []);
 
   /// <summary>
-  /// The items whose stored data couldn't be loaded, so their
-  /// <c>OnDemand</c> checks were skipped (reported Skipped in <see cref="Items"/>).
-  /// </summary>
-  public IReadOnlyList<ItemLoadFailure> LoadFailures { get; init; } = [];
-
-  /// <summary>
   /// <c>true</c> when some <see cref="CheckSeverity.Error"/> check failed, or an
-  /// item with checks to run couldn't be loaded: the exit code cron or CI acts on.
+  /// item with checks to run couldn't be loaded (<see cref="ItemReport.Loaded"/>):
+  /// the exit code cron or CI acts on.
   /// </summary>
   public bool HasErrors =>
-    LoadFailures.Count > 0
-    || Items.Any(i => i.Errors.Count > 0)
+    Items.Any(i => !i.Loaded || i.Errors.Count > 0)
     || Resources.Any(r => r.Results.Any(c => c.Failed && c.Severity == CheckSeverity.Error));
 }
-
-/// <summary>An item <c>flowthru check</c> couldn't load, and why.</summary>
-/// <param name="ItemLabel">The item's catalog label.</param>
-/// <param name="Detail">The load error's message.</param>
-public sealed record ItemLoadFailure(string ItemLabel, string Detail);
