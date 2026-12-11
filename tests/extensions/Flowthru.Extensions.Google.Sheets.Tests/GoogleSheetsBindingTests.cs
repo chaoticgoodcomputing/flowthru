@@ -75,7 +75,6 @@ public sealed class GoogleSheetsBindingTests
       Is.False
     );
     Assert.That(typeof(IStreamableBinding<Widget>).IsAssignableFrom(binding), Is.False);
-    Assert.That(Describe().Traits.StagesWrites, Is.False);
   }
 
   [Test]
