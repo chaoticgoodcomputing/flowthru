@@ -79,8 +79,17 @@ internal static class SheetsTranslator
   /// <summary>Convert a CLR <see cref="DateTime"/> to a Sheets serial number.</summary>
   internal static double ToSerial(DateTime value) => (value - SerialEpoch).TotalDays;
 
-  /// <summary>Convert a Sheets serial number back to a CLR <see cref="DateTime"/>.</summary>
-  internal static DateTime FromSerial(double serial) => SerialEpoch.AddDays(serial);
+  /// <summary>
+  /// Convert a Sheets serial number back to a CLR <see cref="DateTime"/>,
+  /// rounded to the microsecond: a serial is a double, so a whole second comes
+  /// back a hair under itself, and truncating would lose the second.
+  /// </summary>
+  internal static DateTime FromSerial(double serial) =>
+    SerialEpoch.AddTicks(
+      (long)Math.Round(serial * MicrosecondsPerDay) * TimeSpan.TicksPerMicrosecond
+    );
+
+  private const double MicrosecondsPerDay = TimeSpan.TicksPerDay / TimeSpan.TicksPerMicrosecond;
 
   /// <summary>Map a temporal kind to the Sheets <c>numberFormat</c> type token.</summary>
   internal static string NumberFormatType(TemporalKind kind) =>
