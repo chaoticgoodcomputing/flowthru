@@ -118,6 +118,18 @@ describe('hook configuration', () => {
   }
 
   const copilot = JSON.parse(readFileSync(join(REPO_ROOT, '.github/hooks/hooks.json'), 'utf-8'));
+
+  it('Copilot hook config declares version 1 (a bad version rejects the whole file)', () => {
+    assert.equal(copilot.version, 1);
+  });
+
+  const scriptsOf = (cmds) => cmds.map((c) => /([^\s"/]+\.m?js)$/.exec(c)?.[1]).filter(Boolean).sort();
+  for (const [claudeEvent, copilotEvent] of [['SessionStart', 'sessionStart'], ['Stop', 'agentStop']]) {
+    it(`Copilot's ${copilotEvent} runs the same scripts as Claude Code's ${claudeEvent}`, () => {
+      const claude = settings.hooks[claudeEvent].flatMap((g) => g.hooks.map((h) => h.command));
+      assert.deepEqual(scriptsOf((copilot.hooks[copilotEvent] ?? []).map((e) => e.command)), scriptsOf(claude));
+    });
+  }
   for (const entry of Object.values(copilot.hooks).flat()) {
     it(`Copilot runs \`${entry.command}\` from the repo root`, () => {
       assert.equal(entry.cwd, '.');
