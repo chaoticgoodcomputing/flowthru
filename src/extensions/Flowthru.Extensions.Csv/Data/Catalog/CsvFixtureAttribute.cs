@@ -4,7 +4,7 @@ using Flowthru.Data.Schema;
 namespace Flowthru.Data.Catalog;
 
 /// <summary>
-/// A CSV fixture for an FUnit item test (ADR 0015): a header row, then one
+/// A CSV fixture for an FUnit item test: a header row, then one
 /// row per line. Holds a row item of a flat schema. For that test, the item
 /// is bound to this file instead of its own <c>.Bind</c>, whatever it's
 /// stored as in production.

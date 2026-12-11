@@ -6,8 +6,8 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace Flowthru.Data.Storage.EFCore.Internal;
 
 /// <summary>
-/// Transactional staging for the EF Core adapters (ADR 0013's
-/// <c>AfterWrite</c>): a staged write runs the save inside a transaction, the
+/// Transactional staging for the EF Core adapters
+/// (<c>AfterWrite</c>): a staged write runs the save inside a transaction, the
 /// checks read inside it through the same context, and promotion commits it
 /// while discarding rolls it back.
 /// </summary>
