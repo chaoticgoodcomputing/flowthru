@@ -4,6 +4,7 @@ using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.Step;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 using Flowthru.Validation.Runtime.Gql;
 using Microsoft.Extensions.DependencyInjection;
@@ -190,7 +191,10 @@ public sealed class GqlConflictGatingTests
     var services = new ServiceCollection()
       .AddSingleton(new QueryClient(queryFunc))
       .BuildServiceProvider();
-    return new Item<TestUser>("q", binding.CreateAdapter(new BindingContext(services: services)));
+    return TestItems.Bind(
+      Item.Of<TestUser>("q").Bind(_ => binding),
+      new BindingContext(services: services)
+    );
   }
 
   private static async Task<int> RunTwoQueriesAsync(
@@ -209,8 +213,8 @@ public sealed class GqlConflictGatingTests
 
     var inA = MakeQueryItem(recordingQuery, throttleTo);
     var inB = MakeQueryItem(recordingQuery, throttleTo);
-    var outA = ItemFactory.Singleton.Memory<int>($"gql-out-a-{Guid.NewGuid():N}");
-    var outB = ItemFactory.Singleton.Memory<int>($"gql-out-b-{Guid.NewGuid():N}");
+    var outA = TestItems.Memory<int>($"gql-out-a-{Guid.NewGuid():N}");
+    var outB = TestItems.Memory<int>($"gql-out-b-{Guid.NewGuid():N}");
 
     Func<TestUser, FlowIO<int>> transform = _ => FlowIO.Pure(0);
 

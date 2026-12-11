@@ -3,6 +3,7 @@ using Flowthru.Data.Storage.Gql;
 using Flowthru.Extensions.GQL.Tests.Fixtures;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 using Flowthru.Validation.Runtime.Gql;
 using Microsoft.Extensions.Configuration;
@@ -329,24 +330,21 @@ public class GqlBindingTests
   [Test]
   public void WithConcurrency_ThrottlesTheEndpoint_KeyedByTheClientByDefault()
   {
-    var binding = Item.Of<IEnumerable<TestUser>>("Users")
-      .Bind(b =>
-        b.Using<UsersClient>().Gql((c, ct) => c.GetUsers(ct), r => r.Nodes).WithConcurrency(4)
-      )
-      .Binding!;
     var services = new ServiceCollection().AddSingleton(new UsersClient()).BuildServiceProvider();
 
-    var item = new Item<IEnumerable<TestUser>>(
-      "Users",
-      binding.CreateAdapter(new BindingContext(services: services))
-    );
+    var anchor = Item.Of<IEnumerable<TestUser>>("Users")
+      .Bind(b =>
+        b.Using<UsersClient>().Gql((c, ct) => c.GetUsers(ct), r => r.Nodes).WithConcurrency(4)
+      );
+
+    var item = TestItems.Bind(anchor, new BindingContext(services: services));
 
     var dependency = item
       .ServiceDependencies.OfType<ServiceDependency.External>()
       .Select(e => e.Cause)
       .OfType<GqlEndpointDependency>()
       .Single();
-    Assert.That(binding.Values["MaxConcurrency"], Is.EqualTo("4"));
+    Assert.That(anchor.Binding!.Values["MaxConcurrency"], Is.EqualTo("4"));
     Assert.That(dependency.Endpoint, Is.EqualTo(typeof(UsersClient).FullName));
     Assert.That(dependency.MaxConcurrency, Is.EqualTo(4));
   }
@@ -392,19 +390,16 @@ public class GqlBindingTests
         new Dictionary<string, string?> { ["Flowthru:Catalog:Users:MaxConcurrency"] = "2" }
       )
       .Build();
-    var binding = Item.Of<IEnumerable<TestUser>>("Users")
-      .Bind(b =>
-        b.Using<UsersClient>()
-          .Gql((c, ct) => c.GetUsers(ct), r => r.Nodes)
-          .WithConcurrency(8, endpoint: "users-api")
-      )
-      .Binding!;
     var services = new ServiceCollection().AddSingleton(new UsersClient()).BuildServiceProvider();
-    var context = new BindingContext(configuration: configuration, services: services);
 
-    var item = new Item<IEnumerable<TestUser>>(
-      "Users",
-      context.Resolve("Users", binding).CreateAdapter(context)
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<TestUser>>("Users")
+        .Bind(b =>
+          b.Using<UsersClient>()
+            .Gql((c, ct) => c.GetUsers(ct), r => r.Nodes)
+            .WithConcurrency(8, endpoint: "users-api")
+        ),
+      new BindingContext(configuration: configuration, services: services)
     );
 
     var dependency = item
