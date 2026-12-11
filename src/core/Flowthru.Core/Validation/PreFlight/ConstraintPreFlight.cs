@@ -43,9 +43,13 @@ internal static class ConstraintPreFlight
       }
 
       var traits = constrained.Constraints.Apply(constrained.AdapterTraits);
+      // A binding made read-only already fails the write with its own error
+      // (ReadOnlyBindingPreFlight), which says why; one mistake, one error.
+      var readOnlyBinding =
+        constrained is IHasBindingTraits { BindingTraits.ReadOnlyReason: not null };
       foreach (var use in uses.Where(u => u.Item.Label == constrained.Label))
       {
-        if (use.Writes && !traits.CanWrite)
+        if (use.Writes && !traits.CanWrite && !readOnlyBinding)
           yield return Fail(
             constrained.Label,
             nameof(StorageTraits.CanWrite),
