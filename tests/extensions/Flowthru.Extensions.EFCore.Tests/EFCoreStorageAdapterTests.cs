@@ -121,8 +121,11 @@ public class EFCoreStorageAdapterTests
       _factory,
       queryCustomizer: q => q.Where(e => e.Value >= 2.0).OrderBy(e => e.Id)
     );
+    // A filtered item is read-only, so the rows go in through the whole table.
+    var table = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("table", _factory);
 
-    await item.Save(
+    await table
+      .Save(
         new[]
         {
           new TestEntity

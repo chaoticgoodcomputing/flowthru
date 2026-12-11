@@ -209,6 +209,52 @@ public class AddBulkTransferTests
   }
 
   [Test]
+  public void Negotiate_SourceThatDeclinesExport_SelectsStreamingFallback_AndSaysSo()
+  {
+    // A source that reads part of its store (a filtered query) declines to
+    // export: a whole-store export would carry rows the item doesn't show.
+    var source = new StubStreamingSource<TestRow>(
+      "orders",
+      export: new StubBulkExport("postgresql", "pgcopy-binary", supportsExport: false)
+    );
+    var target = new StubSinkTarget<TestRow>(
+      "warehouse",
+      import: new StubBulkImport("postgresql", "pgcopy-binary")
+    );
+
+    var negotiation = BulkTransferNegotiation.Negotiate(source, target);
+
+    Assert.That(negotiation.IsValid, Is.True);
+    var decision = ((Validated<PreFlightError, BulkTransferDecision>.Valid)negotiation).Value;
+    Assert.That(decision.Rung, Is.EqualTo(BulkTransferRung.Streaming));
+    Assert.That(decision.Reason, Does.Contain("source 'orders' declines bulk export"));
+  }
+
+  [Test]
+  public void Negotiate_SourceThatDeclinesExport_FailsUnderRequireNative()
+  {
+    var source = new StubStreamingSource<TestRow>(
+      "orders",
+      export: new StubBulkExport("postgresql", "pgcopy-binary", supportsExport: false)
+    );
+    var target = new StubSinkTarget<TestRow>(
+      "warehouse",
+      import: new StubBulkImport("postgresql", "pgcopy-binary")
+    );
+
+    var negotiation = BulkTransferNegotiation.Negotiate(
+      source,
+      target,
+      new BulkTransferOptions { RequireNative = true }
+    );
+
+    var error = ((Validated<PreFlightError, BulkTransferDecision>.Invalid)negotiation)
+      .Errors.Cast<PreFlightError.BulkTransferRungUnavailable>()
+      .Single();
+    Assert.That(error.Detail, Does.Contain("declines bulk export"));
+  }
+
+  [Test]
   public void Negotiate_MismatchedCapabilityPair_ReportsTheIncompatibility()
   {
     var source = new StubStreamingSource<TestRow>(
@@ -659,17 +705,20 @@ public class AddBulkTransferTests
       string bulkProvider,
       string bulkWireFormat,
       byte[]? payload = null,
-      long failAfterBytes = -1
+      long failAfterBytes = -1,
+      bool supportsExport = true
     )
     {
       BulkProvider = bulkProvider;
       BulkWireFormat = bulkWireFormat;
       _payload = payload ?? Array.Empty<byte>();
       _failAfterBytes = failAfterBytes;
+      SupportsBulkExport = supportsExport;
     }
 
     public string BulkProvider { get; }
     public string BulkWireFormat { get; }
+    public bool SupportsBulkExport { get; }
     public bool StreamDisposed => _stream?.Disposed ?? false;
 
     public FlowIO<Stream> OpenBulkExport() =>

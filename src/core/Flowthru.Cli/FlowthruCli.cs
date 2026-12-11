@@ -243,6 +243,15 @@ public static class FlowthruCli
     var any = false;
     foreach (var item in reports)
     {
+      if (item.LoadError is { } loadError)
+      {
+        any = true;
+        await Console
+          .Error.WriteLineAsync(
+            $"✗ {item.ItemLabel}: couldn't load the stored data ({loadError.Message})"
+          )
+          .ConfigureAwait(false);
+      }
       foreach (var result in item.Results)
       {
         any = true;
@@ -273,15 +282,6 @@ public static class FlowthruCli
           )
           .ConfigureAwait(false);
       }
-    }
-    foreach (var failure in report.LoadFailures)
-    {
-      any = true;
-      await Console
-        .Error.WriteLineAsync(
-          $"✗ {failure.ItemLabel}: couldn't load the stored data ({failure.Detail})"
-        )
-        .ConfigureAwait(false);
     }
     foreach (var label in report.LiftedInvalidMarks)
     {

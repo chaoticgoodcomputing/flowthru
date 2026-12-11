@@ -155,11 +155,21 @@ public partial class ItemTestCatalog : CatalogAbstract
     public void Typical_ReportsOnlyTheDeclaredCheck(ItemReport<Company> report) =>
       Assert.That(report.Results.Select(r => r.Label), Is.EqualTo(new[] { RatingInRange }));
 
-    // No built-in to fail, so the unreadable fixture skips the declared check.
+    // No built-in to fail: a fixture that doesn't load fails the test unless
+    // it declares [FailsToLoad]. Its checks didn't run, so they're skipped.
     [JsonFixture("Fixtures/no_such_fixture.json")]
-    [Skips(label: RatingInRange)]
-    public void MissingFixtureFile_SkipsTheDeclaredCheck(ItemReport<Company> report) =>
-      Assert.That(report.Results.Select(r => r.Label), Is.EqualTo(new[] { RatingInRange }));
+    [FailsToLoad]
+    public void MissingFixtureFile_FailsToLoad(ItemReport<Company> report) =>
+      Assert.That(report.Skipped(label: RatingInRange), Is.True);
+
+    [JsonFixture("Fixtures/companies_malformed.json")]
+    [FailsToLoad]
+    public void MalformedFixture_FailsToLoad(ItemReport<Company> report) =>
+      Assert.That(report.LoadError, Is.Not.Null);
+
+    [CsvFixture("Fixtures/companies_missing_rating_column.csv")]
+    [FailsToLoad(messageContaining: "rating")]
+    public void MissingColumn_FailsToLoad() { }
   }
 
   [FUnitItemTests(nameof(RunSettings))]

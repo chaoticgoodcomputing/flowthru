@@ -11,8 +11,9 @@ namespace Flowthru.FUnit.CodeFixes;
 
 /// <summary>
 /// Code fix for FU205: removes an outcome attribute (<c>[Fails]</c>,
-/// <c>[Passes]</c>, <c>[Skips]</c>) that an inline <c>[FUnitItemTest]</c>
-/// ignores; the test asserts on the report it evaluates instead.
+/// <c>[Passes]</c>, <c>[Skips]</c>) or <c>[FailsToLoad]</c> that an inline
+/// <c>[FUnitItemTest]</c> ignores; the test asserts on the report it
+/// evaluates instead.
 /// </summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(Fu205RemoveIgnoredOutcomeFix)), Shared]
 public sealed class Fu205RemoveIgnoredOutcomeFix : CodeFixProvider

@@ -61,9 +61,10 @@ internal static class ItemEvaluation
       .ToArray();
 
   /// <summary>
-  /// The built-ins passed but the load didn't. The failure is reported on the
-  /// last declared read-side built-in (the link the declared checks depend
-  /// on); with none declared, the declared checks are skipped, naming why.
+  /// The built-ins passed but the load didn't. The report says so
+  /// (<see cref="ItemReport.LoadError"/>), and the failure is also reported on
+  /// the last declared read-side built-in (the link the declared checks
+  /// depend on); with none declared, the declared checks are skipped, naming why.
   /// </summary>
   private static ItemReport LoadFailed(
     string label,
@@ -73,11 +74,12 @@ internal static class ItemEvaluation
   )
   {
     if (declared.Length == 0)
-      return item.SkipChecks($"skipped: the stored data couldn't be loaded: {error.Message}");
+      return item.SkipChecks($"skipped: the stored data couldn't be loaded: {error.Message}")
+        .LoadFailed(error);
     var failed = Result(declared[^1], CheckOutcome.Failed, error.Message);
     var passed = declared[..^1].Select(l => Result(l, CheckOutcome.Passed, null));
     var skipped = item.SkipChecks(Prerequisites.Because(failed.Label));
-    return new ItemReport(label, [.. passed, failed, .. skipped.Results]);
+    return new ItemReport(label, [.. passed, failed, .. skipped.Results]).LoadFailed(error);
   }
 
   private static CheckResult Result(string label, CheckOutcome outcome, string? detail) =>

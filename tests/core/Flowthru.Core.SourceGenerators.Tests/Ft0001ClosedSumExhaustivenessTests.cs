@@ -308,6 +308,149 @@ public class Ft0001ClosedSumExhaustivenessTests
     );
   }
 
+  // ── The case set is the runtime's ──────────────────────────────────────
+
+  // SelectEnvironment accepts every non-abstract type nested in the
+  // environment type and deriving from it, sealed or not, record or class.
+  // The analyzer counts the same set.
+
+  private static async Task<List<string>> MissingCasesAsync(string source)
+  {
+    var diags = await AnalyzerTestHarness.RunAsync(
+      new ClosedSumExhaustivenessAnalyzer(),
+      source,
+      typeof(Flowthru.Data.Catalog.CatalogAbstract).Assembly
+    );
+    var errors = diags
+      .Where(d => d.Severity == DiagnosticSeverity.Error && d.Id.StartsWith("CS"))
+      .ToList();
+    Assert.That(errors, Is.Empty, string.Join("\n", errors.Select(d => d.ToString())));
+    return diags.Where("FT0001").Select(d => d.GetMessage()).ToList();
+  }
+
+  [Test]
+  public async Task UnsealedRecordCaseMissingFromTheSwitch_FiresFt0001()
+  {
+    var missing = await MissingCasesAsync(
+      """
+      using Flowthru.Data.Catalog;
+      using static Sample.Deployment;
+
+      namespace Sample;
+
+      public abstract record Deployment : IClosedEnvironment
+      {
+        private Deployment() { }
+        public sealed record Development : Deployment;
+        public record Staging : Deployment;
+        public sealed record Production : Deployment;
+      }
+
+      public static class Consumer
+      {
+        public static string Pick(Deployment env) => env switch
+        {
+          Development => "parquet",
+          Production => "postgres",
+        };
+      }
+      """
+    );
+
+    Assert.That(missing, Has.Count.EqualTo(1));
+    Assert.That(missing[0], Does.Contain("'Staging'"));
+  }
+
+  [Test]
+  public async Task NestedClassCaseMissingFromTheSwitch_FiresFt0001()
+  {
+    var missing = await MissingCasesAsync(
+      """
+      using Flowthru.Data.Catalog;
+      using static Sample.Deployment;
+
+      namespace Sample;
+
+      public abstract class Deployment : IClosedEnvironment
+      {
+        private Deployment() { }
+        public sealed class Development : Deployment { }
+        public sealed class Staging : Deployment { }
+        public class Production : Deployment { }
+      }
+
+      public static class Consumer
+      {
+        public static string Pick(Deployment env) => env switch
+        {
+          Development => "parquet",
+          Staging => "postgres",
+          _ => "postgres",
+        };
+      }
+      """
+    );
+
+    Assert.That(missing, Has.Count.EqualTo(1));
+    Assert.That(missing[0], Does.Contain("'Production'"));
+  }
+
+  [Test]
+  public async Task OneCaseEnvironmentSwitchedOnlyByDiscard_FiresFt0001()
+  {
+    var missing = await MissingCasesAsync(
+      """
+      using Flowthru.Data.Catalog;
+
+      namespace Sample;
+
+      public abstract record Deployment : IClosedEnvironment
+      {
+        private Deployment() { }
+        public sealed record Development : Deployment;
+      }
+
+      public static class Consumer
+      {
+        public static string Pick(Deployment env) => env switch
+        {
+          _ => "parquet",
+        };
+      }
+      """
+    );
+
+    Assert.That(missing, Has.Count.EqualTo(1));
+    Assert.That(missing[0], Does.Contain("'Development'"));
+  }
+
+  [Test]
+  public async Task OneNestedDerivationOfAPlainAbstractRecord_IsNotASum()
+  {
+    // Without the environment marker, one nested derivation is no evidence
+    // of a closed sum, so a discard arm stays legal.
+    var missing = await MissingCasesAsync(
+      """
+      namespace Sample;
+
+      public abstract record Shape
+      {
+        public sealed record Circle : Shape;
+      }
+
+      public static class Consumer
+      {
+        public static int Sides(Shape s) => s switch
+        {
+          _ => 0,
+        };
+      }
+      """
+    );
+
+    Assert.That(missing, Is.Empty);
+  }
+
   // ── Real Core closed sum ───────────────────────────────────────────────
 
   // ── FlowSliceStrategy.Not (Phase 2) regression ─────────────────────────

@@ -101,6 +101,12 @@ public static class PreFlightErrorClassifier
         ue.Message,
         ue
       ),
+      PreFlightError.ReadOnlyItemWritten ro => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightReadOnlyItemWritten,
+        "ReadOnlyItemWritten",
+        ro.Message,
+        ro
+      ),
       PreFlightError.External e => new PreFlightErrorReport(
         e.Cause.DiagnosticCode,
         e.Cause.Category,

@@ -1094,6 +1094,8 @@ public sealed class FlowthruService : IFlowthruService
             PreFlightError.ConstraintUnsatisfied cu =>
               $"preflight:constraint:{cu.ItemId}:{cu.Trait}",
             PreFlightError.BindingFailed bf => $"preflight:binding:{bf.ItemId}",
+            PreFlightError.ReadOnlyItemWritten ro =>
+              $"preflight:read-only:{ro.ItemId}:{ro.StepLabel}",
             PreFlightError.UnknownEnvironment ue => $"preflight:environment:{ue.Catalog}",
             PreFlightError.DuplicateProducer dp => $"preflight:dag:{dp.ItemId}",
             PreFlightError.CircularDependency => $"preflight:dag:cycle[{i}]",
@@ -1192,7 +1194,6 @@ public sealed class FlowthruService : IFlowthruService
     }
 
     var itemReports = new List<ItemReport>();
-    var loadFailures = new List<ItemLoadFailure>();
     var lifted = new List<string>();
     foreach (var item in selected)
     {
@@ -1248,15 +1249,20 @@ public sealed class FlowthruService : IFlowthruService
         )
         .Run(cancellationToken)
         .ConfigureAwait(false);
+      // Stored data that can't be loaded fails the item: its on-demand checks
+      // are skipped and the report says why, rather than failing a built-in
+      // check the item may never have declared.
       var report = checkedResult switch
       {
         EffResult<ItemReport>.Success ok => ok.Value,
-        EffResult<ItemReport>.Failure f => Unreadable(checkedItem, f.Error, loadFailures),
+        EffResult<ItemReport>.Failure f => checkedItem
+          .SkipChecksAt(CheckAt.OnDemand, "the stored data couldn't be loaded")
+          .LoadFailed(f.Error),
         _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
       };
       if (builtins.Count > 0)
-        report = new ItemReport(item.Label, [.. builtins, .. report.Results], report.Observations);
-      if (report.Results.Count > 0 || report.Observations.Count > 0)
+        report = report.WithResults([.. builtins, .. report.Results]);
+      if (report.Results.Count > 0 || report.Observations.Count > 0 || !report.Loaded)
         itemReports.Add(report);
       if (invalid is not null && LiftsMark(invalid, report))
       {
@@ -1272,31 +1278,12 @@ public sealed class FlowthruService : IFlowthruService
 
     if (checkCache is not null && manifestItem is not null)
       await checkCache.SaveAsync(manifestItem, cancellationToken).ConfigureAwait(false);
-    return new OnDemandReport(itemReports, resourceReports, [])
-    {
-      LoadFailures = loadFailures,
-      LiftedInvalidMarks = lifted,
-    };
+    return new OnDemandReport(itemReports, resourceReports, []) { LiftedInvalidMarks = lifted };
 
     // The check that set the mark passed on what's stored now, and so did
     // every other Error check judged with it.
     static bool LiftsMark(InvalidItemMark invalid, ItemReport report) =>
       report.Results.Any(r => r.Id == invalid.CheckId && r.Passed) && report.Errors.Count == 0;
-
-    // The stored data couldn't be loaded: its on-demand checks can't run. The
-    // failure is reported as a load failure, not as a built-in check the
-    // item may never have declared.
-    static ItemReport Unreadable(
-      ICheckedItem item,
-      RuntimeError error,
-      List<ItemLoadFailure> loadFailures
-    )
-    {
-      var skipped = item.SkipChecksAt(CheckAt.OnDemand, "the stored data couldn't be loaded");
-      if (skipped.Results.Count > 0)
-        loadFailures.Add(new ItemLoadFailure(item.Label, error.Message));
-      return skipped;
-    }
   }
 
   /// <summary>

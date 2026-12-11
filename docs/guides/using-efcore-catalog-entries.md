@@ -137,7 +137,17 @@ See [AllowEmpty](#optional-tables) below if the entry may legitimately be empty 
 .Bind(b => b.Using<AppDbContext>().EFCoreTable().WithQuery(q => q.Where(r => r.IsActive)))
 ```
 
-The query customizer is purely for shaping the query — you don't call `ToListAsync()` yourself; the adapter handles execution.
+The query customizer is purely for shaping the query — you don't call `ToListAsync()` yourself; the adapter handles execution. Every read goes through it: loading, `Exists`, counts, the pre-flight probes and the fingerprint all see the same rows. A filter that matches no row reads as an item that doesn't exist.
+
+### A filtered entry is read-only
+
+An EF Core save replaces the whole table. An entry that filters (`Where`, `Take`, `Skip`, anything beyond ordering, `Include` and tracking options like `AsNoTracking`) reads a subset of the rows, so saving through it would delete the rows the filter hides. Flowthru therefore treats a filtered entry as read-only:
+
+- A step that writes it fails pre-flight with [FT3013](/docs/diagnostics/FT3013.md), naming the entry and the step, before anything touches the table.
+- With validation off, the save fails as an error value and writes nothing.
+- A bulk transfer can't write it either. A transfer *from* a filtered `NpgsqlTable()` entry streams the filtered rows instead of copying the whole table, so it takes the streaming rung, and fails under `RequireNative`.
+
+An entry that only orders rows or loads navigation properties still reads the whole table, so steps can write it as usual. When the flow itself writes the table, keep the entry unfiltered and filter in the reading step: Flowthru orders steps by entry, so a step that reads a second, filtered entry over the same table wouldn't wait for the step that writes it.
 
 ## Custom save strategies
 

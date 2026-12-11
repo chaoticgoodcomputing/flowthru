@@ -119,6 +119,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT1410 | Item declared without .Bind in a strict catalog | [FT1410](./FT1410.md) |
 | FT1411 | Catalog item doc comment is not well-formed XML | [FT1411](./FT1411.md) |
 | FT1412 | Environment case has no public parameterless constructor | [FT1412](./FT1412.md) |
+| FT1413 | Environment case is not sealed | [FT1413](./FT1413.md) |
 | FT2001 | Single-producer invariant violated | no page yet |
 | FT2002 | Step type alignment violated | no page yet |
 | FT2010 | Schema property uses a set type that may not round-trip | no page yet |
@@ -134,6 +135,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT3010 | Pre-flight: item constraint unsatisfied | [FT3010](./FT3010.md) |
 | FT3011 | Pre-flight: item binding failed | [FT3011](./FT3011.md) |
 | FT3012 | Pre-flight: unknown environment | [FT3012](./FT3012.md) |
+| FT3013 | Pre-flight: read-only item written | [FT3013](./FT3013.md) |
 | FT4001 | Runtime: external failure | no page yet |
 | FT4002 | Runtime: step failed | no page yet |
 | FT4003 | Runtime: cancelled | no page yet |
@@ -155,3 +157,4 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FU204 | Inline item test ignores its fixtures | [FU204](./FU204.md) |
 | FU205 | Inline item test ignores outcome attributes | [FU205](./FU205.md) |
 | FU206 | Fixture test signature FUnit can't call | [FU206](./FU206.md) |
+| FU207 | Outcome can't hold on a fixture that doesn't load | [FU207](./FU207.md) |

@@ -48,6 +48,15 @@ public interface ISupportsBulkExport
   string BulkWireFormat { get; }
 
   /// <summary>
+  /// <c>false</c> when this exporter declines to export: its item reads only
+  /// part of what it stores (a filtered query, say), and an export of the
+  /// whole store would carry data the item doesn't show. Negotiation then
+  /// treats the source as having no native capability and says why. Like the
+  /// identity properties, pure metadata: reading it touches no I/O.
+  /// </summary>
+  bool SupportsBulkExport { get; }
+
+  /// <summary>
   /// Open the readable byte channel carrying this item's content in
   /// <see cref="BulkWireFormat"/>. Called only at transfer runtime by a
   /// native rung — never during negotiation. Failures surface through the

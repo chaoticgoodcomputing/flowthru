@@ -30,6 +30,14 @@ namespace Flowthru.Data.Storage.EFCore;
 /// requiring step-body changes.
 /// </para>
 /// <para>
+/// <strong>Filtered reads are read-only.</strong> Existence, counts and
+/// probes read through the query customizer, as the handle does. A
+/// customizer that filters the table makes the adapter read-only
+/// (<c>CanWrite = false</c>): both the fused and the materialised save
+/// replace the whole table, rows the filter hides included. An empty
+/// filtered view reports that it doesn't exist.
+/// </para>
+/// <para>
 /// <strong>Self-referential guard.</strong> If the query reads the
 /// destination table (as its source, in a subquery, through a
 /// navigation, or in raw SQL it can't see into), the fused path would
@@ -66,6 +74,7 @@ public sealed class EFCoreQueryStorageAdapter<T>
   private readonly Func<DbContext>? _contextFactory;
   private readonly bool _canStage;
   private readonly string? _sharedIdentity;
+  private readonly bool _filtered;
 
   /// <summary>Adapter with an injected DbContext (caller owns lifetime).</summary>
   public EFCoreQueryStorageAdapter(
@@ -88,6 +97,7 @@ public sealed class EFCoreQueryStorageAdapter<T>
     );
     _allowEmptyData = allowEmptyData;
     _saveFunc = saveFunc;
+    _filtered = FilteredQuery.Filters(queryCustomizer);
     var conflict = EFCoreConflictProfile.Probe(context);
     Traits = new StorageTraits
     {
@@ -95,6 +105,7 @@ public sealed class EFCoreQueryStorageAdapter<T>
       CanStream = true,
       WriteCapacity = conflict.WriteCapacity,
       ReadCapacity = conflict.ReadCapacity,
+      CanWrite = !_filtered,
     };
     _serviceDependencies = new[] { conflict.Dependency };
     _sharedIdentity = EFCoreStaging.SharedIdentity(conflict);
@@ -125,6 +136,7 @@ public sealed class EFCoreQueryStorageAdapter<T>
     );
     _allowEmptyData = allowEmptyData;
     _saveFunc = saveFunc;
+    _filtered = FilteredQuery.Filters(queryCustomizer);
     using var ctx = contextFactory();
     var conflict = EFCoreConflictProfile.Probe(ctx);
     Traits = new StorageTraits
@@ -133,6 +145,7 @@ public sealed class EFCoreQueryStorageAdapter<T>
       CanStream = true,
       WriteCapacity = conflict.WriteCapacity,
       ReadCapacity = conflict.ReadCapacity,
+      CanWrite = !_filtered,
     };
     _serviceDependencies = new[] { conflict.Dependency };
     _contextFactory = contextFactory;
@@ -159,6 +172,11 @@ public sealed class EFCoreQueryStorageAdapter<T>
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Save(IEnumerable<T> data)
   {
+    if (_filtered)
+      return FilteredQuery.RefuseWrite<FlowUnit>(
+        $"EFCoreQueryStorageAdapter.Save[{typeof(T).Name}]",
+        typeof(T)
+      );
     if (!Traits.CanWrite)
     {
       return FlowIO.Fail<FlowUnit>(
@@ -229,6 +247,11 @@ public sealed class EFCoreQueryStorageAdapter<T>
   /// </remarks>
   public FlowIO<IStagedWrite<IEnumerable<T>>> Stage(IEnumerable<T> data)
   {
+    if (_filtered)
+      return FilteredQuery.RefuseWrite<IStagedWrite<IEnumerable<T>>>(
+        $"EFCoreQueryStorageAdapter.Stage[{typeof(T).Name}]",
+        typeof(T)
+      );
     if (!_canStage || _contextFactory is null)
     {
       return FlowIO.Fail<IStagedWrite<IEnumerable<T>>>(
@@ -250,6 +273,10 @@ public sealed class EFCoreQueryStorageAdapter<T>
   }
 
   /// <inheritdoc/>
+  /// <remarks>
+  /// <c>true</c> when the query holds a row: an empty table, or a filter
+  /// that matches no row, reports <c>false</c>.
+  /// </remarks>
   public FlowIO<bool> Exists() =>
     FlowIO.LiftAsync(
       async ct =>
@@ -259,7 +286,7 @@ public sealed class EFCoreQueryStorageAdapter<T>
         {
           try
           {
-            return await ctx.Set<T>().AnyAsync(ct).ConfigureAwait(false);
+            return await _handle.BuildQuery(ctx).AnyAsync(ct).ConfigureAwait(false);
           }
           catch
           {
@@ -358,12 +385,12 @@ public sealed class EFCoreQueryStorageAdapter<T>
     var ctx = _handle.OpenContext();
     try
     {
-      var dbSet = ctx.Set<T>();
+      var view = _handle.BuildQuery(ctx);
 
       bool hasData;
       try
       {
-        hasData = await dbSet.AnyAsync(ct).ConfigureAwait(false);
+        hasData = await view.AnyAsync(ct).ConfigureAwait(false);
       }
       catch (Exception ex)
       {
@@ -403,7 +430,7 @@ public sealed class EFCoreQueryStorageAdapter<T>
         {
           try
           {
-            IQueryable<T> probe = dbSet.AsNoTracking();
+            IQueryable<T> probe = view.AsNoTracking();
             if (!full)
               probe = probe.Take(sampleSize);
             await probe.ToListAsync(ct).ConfigureAwait(false);

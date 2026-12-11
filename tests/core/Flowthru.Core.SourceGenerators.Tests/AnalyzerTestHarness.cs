@@ -87,7 +87,12 @@ internal static class AnalyzerTestHarness
     params Assembly[] extraReferences
   ) => RunGenerator(generator, new[] { source }, extraReferences);
 
-  private static CSharpCompilation CreateCompilation(
+  /// <summary>
+  /// Compile <paramref name="sources"/> against the standard reference set
+  /// plus <paramref name="extraReferences"/>, for fixtures that inspect
+  /// symbols or emit the assembly themselves.
+  /// </summary>
+  internal static CSharpCompilation CreateCompilation(
     IEnumerable<string> sources,
     Assembly[] extraReferences
   )

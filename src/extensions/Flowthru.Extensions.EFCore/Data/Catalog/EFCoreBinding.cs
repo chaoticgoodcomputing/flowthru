@@ -1,5 +1,6 @@
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore;
+using Flowthru.Data.Storage.EFCore.Internal;
 using Flowthru.Validation.Runtime;
 using Microsoft.EntityFrameworkCore;
 
@@ -113,17 +114,34 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf> : IBinding<T>
   /// also run after a write that appends or merges. Every save stages as a
   /// transaction, so a failed <c>AfterWrite</c> check rolls it back; a context
   /// whose provider can't hold one (not relational, or retrying on failure)
-  /// saves directly instead, and the write is marked invalid.
+  /// saves directly instead, and the write is marked invalid. A
+  /// <see cref="WithQuery"/> that filters the table makes the binding
+  /// read-only (<see cref="BindingTraits.ReadOnlyReason"/>).
   /// </summary>
-  public virtual BindingTraits Traits => new() { WriteMode = SaveWriteMode, StagesWrites = true };
+  public virtual BindingTraits Traits =>
+    new()
+    {
+      WriteMode = SaveWriteMode,
+      StagesWrites = true,
+      ReadOnlyReason = FilteredQuery.Filters(QueryCustomizer) ? FilteredQuery.ReadOnlyReason : null,
+    };
 
   /// <summary>Allow the table to be empty during pre-flight inspection.</summary>
   public TSelf AllowEmpty() => (TSelf)(this with { AllowEmptyData = true });
 
   /// <summary>
   /// Transform the query before reading (<c>Include</c>, <c>Where</c>,
-  /// <c>OrderBy</c>, <c>AsNoTracking</c>).
+  /// <c>OrderBy</c>, <c>AsNoTracking</c>). Every read sees the transformed
+  /// query: loading, existence, counts, probes and fingerprints.
   /// </summary>
+  /// <remarks>
+  /// A query that filters (<c>Where</c>, <c>Take</c>, anything beyond
+  /// ordering, <c>Include</c> and tracking options) makes the item
+  /// read-only: a save would replace the whole table, rows the filter hides
+  /// included. A step that writes it fails pre-flight (FT3013), and the item
+  /// refuses a save. An item whose filter matches no row reports that it
+  /// doesn't exist.
+  /// </remarks>
   public TSelf WithQuery(Func<IQueryable<TEntity>, IQueryable<TEntity>> queryCustomizer)
   {
     ArgumentNullException.ThrowIfNull(queryCustomizer);

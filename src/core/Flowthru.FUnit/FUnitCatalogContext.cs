@@ -22,7 +22,9 @@ namespace Flowthru.Step.Testing;
 /// the outcome attributes (<see cref="FailsAttribute"/>,
 /// <see cref="PassesAttribute"/>, <see cref="SkipsAttribute"/>) are checked
 /// against the report, and then the method body runs, receiving the typed
-/// <see cref="ItemReport{TRow}"/> if it asks for one.
+/// <see cref="ItemReport{TRow}"/> if it asks for one. A fixture that doesn't
+/// load fails the test unless it's marked <see cref="FailsToLoadAttribute"/>;
+/// it fails only that test.
 /// </para>
 /// <para>
 /// Every evaluation is fresh: a new catalog instance, no check timings, no
@@ -111,7 +113,9 @@ public class FUnitCatalogContext : FUnitContext
     var report = ItemEvaluation.FullyAsync(item).GetAwaiter().GetResult();
     ItemOutcomes.Assert(
       $"{testClass.Name}.{methodName} [{fixture.Path}]",
+      fixture.Path,
       report,
+      method.GetCustomAttribute<FailsToLoadAttribute>(),
       method.GetCustomAttributes<CheckOutcomeAttribute>()
     );
 

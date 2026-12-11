@@ -40,6 +40,16 @@ namespace Flowthru.Data.Storage.EFCore.Npgsql;
 /// <c>IsTransactional = true</c> trait honest.
 /// </para>
 /// <para>
+/// <strong>A filtered item exports nothing and accepts nothing.</strong>
+/// A query customizer that filters the table
+/// (<see cref="EFCoreStorageAdapter{T}.ReadsFilteredView"/>) means the item
+/// reads a subset of the rows. A <c>COPY</c> of the table would carry the
+/// rows the filter hides, so <see cref="SupportsBulkExport"/> is
+/// <c>false</c> and a transfer from the item streams its rows instead. The
+/// item is read-only, so the bulk import and the streaming sink refuse too:
+/// either would replace the whole table.
+/// </para>
+/// <para>
 /// <strong>Pairing requirements.</strong> The COPY column list is
 /// resolved from the EF model (physical names, model property order), so
 /// source and target must map the entity to the same column set with the
@@ -171,6 +181,13 @@ public sealed class NpgsqlCopyStorageAdapter<T>
   /// <inheritdoc/>
   public string BulkWireFormat => PgCopyBinaryWireFormat;
 
+  /// <inheritdoc/>
+  /// <remarks>
+  /// <c>false</c> when the query customizer filters the table: a <c>COPY</c>
+  /// of the table would carry rows the item doesn't show.
+  /// </remarks>
+  public bool SupportsBulkExport => !_inner.ReadsFilteredView;
+
   // ── Native rung channels ──────────────────────────────────────────────
 
   /// <inheritdoc/>
@@ -180,27 +197,33 @@ public sealed class NpgsqlCopyStorageAdapter<T>
   /// and cancels the COPY if disposed before end-of-stream.
   /// </remarks>
   public FlowIO<Stream> OpenBulkExport() =>
-    FlowIO.LiftAsync<Stream>(
-      async ct =>
-      {
-        var context = _contextFactory();
-        try
+    _inner.ReadsFilteredView
+      ? Refuse<Stream>(
+        "OpenBulkExport",
+        $"'{typeof(T).Name}' can't export: it reads a subset of the table through WithQuery(…), "
+          + "and a COPY would carry every row."
+      )
+      : FlowIO.LiftAsync<Stream>(
+        async ct =>
         {
-          var connection = (NpgsqlConnection)context.Database.GetDbConnection();
-          await connection.OpenAsync(ct).ConfigureAwait(false);
-          var copy = await connection
-            .BeginRawBinaryCopyAsync(_copyTarget.ExportSql, ct)
-            .ConfigureAwait(false);
-          return new NpgsqlRawCopyExportStream(copy, context);
-        }
-        catch
-        {
-          await context.DisposeAsync().ConfigureAwait(false);
-          throw;
-        }
-      },
-      source: $"NpgsqlCopyStorageAdapter.OpenBulkExport[{typeof(T).Name}]"
-    );
+          var context = _contextFactory();
+          try
+          {
+            var connection = (NpgsqlConnection)context.Database.GetDbConnection();
+            await connection.OpenAsync(ct).ConfigureAwait(false);
+            var copy = await connection
+              .BeginRawBinaryCopyAsync(_copyTarget.ExportSql, ct)
+              .ConfigureAwait(false);
+            return new NpgsqlRawCopyExportStream(copy, context);
+          }
+          catch
+          {
+            await context.DisposeAsync().ConfigureAwait(false);
+            throw;
+          }
+        },
+        source: $"NpgsqlCopyStorageAdapter.OpenBulkExport[{typeof(T).Name}]"
+      );
 
   /// <inheritdoc/>
   /// <remarks>
@@ -213,56 +236,61 @@ public sealed class NpgsqlCopyStorageAdapter<T>
   /// completion cancels the COPY and rolls everything back.
   /// </remarks>
   public FlowIO<BulkImportChannel> OpenBulkImport() =>
-    FlowIO.LiftAsync<BulkImportChannel>(
-      async ct =>
-      {
-        var context = _contextFactory();
-        NpgsqlTransaction? transaction = null;
-        try
+    _inner.ReadsFilteredView
+      ? Refuse<BulkImportChannel>(
+        "OpenBulkImport",
+        $"'{typeof(T).Name}' is read-only: {ReadOnlyBecause}. Nothing was written."
+      )
+      : FlowIO.LiftAsync<BulkImportChannel>(
+        async ct =>
         {
-          var connection = (NpgsqlConnection)context.Database.GetDbConnection();
-          await connection.OpenAsync(ct).ConfigureAwait(false);
-          transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
-
-          if (_importMode == NpgsqlBulkImportMode.Replace)
+          var context = _contextFactory();
+          NpgsqlTransaction? transaction = null;
+          try
           {
-            var truncate = new NpgsqlCommand(_copyTarget.TruncateSql, connection, transaction);
-            await using (truncate.ConfigureAwait(false))
-            {
-              await truncate.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-            }
-          }
+            var connection = (NpgsqlConnection)context.Database.GetDbConnection();
+            await connection.OpenAsync(ct).ConfigureAwait(false);
+            transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
 
-          var copy = await connection
-            .BeginRawBinaryCopyAsync(_copyTarget.ImportSql, ct)
-            .ConfigureAwait(false);
-          return new NpgsqlRawCopyImportChannel(copy, transaction, context);
-        }
-        catch
-        {
-          if (transaction is not null)
-          {
-            try
+            if (_importMode == NpgsqlBulkImportMode.Replace)
             {
-              await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+              var truncate = new NpgsqlCommand(_copyTarget.TruncateSql, connection, transaction);
+              await using (truncate.ConfigureAwait(false))
+              {
+                await truncate.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+              }
             }
-            catch
-            { /* connection teardown below aborts server-side */
-            }
-            try
-            {
-              await transaction.DisposeAsync().ConfigureAwait(false);
-            }
-            catch
-            { /* best-effort */
-            }
+
+            var copy = await connection
+              .BeginRawBinaryCopyAsync(_copyTarget.ImportSql, ct)
+              .ConfigureAwait(false);
+            return new NpgsqlRawCopyImportChannel(copy, transaction, context);
           }
-          await context.DisposeAsync().ConfigureAwait(false);
-          throw;
-        }
-      },
-      source: $"NpgsqlCopyStorageAdapter.OpenBulkImport[{typeof(T).Name}]"
-    );
+          catch
+          {
+            if (transaction is not null)
+            {
+              try
+              {
+                await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+              }
+              catch
+              { /* connection teardown below aborts server-side */
+              }
+              try
+              {
+                await transaction.DisposeAsync().ConfigureAwait(false);
+              }
+              catch
+              { /* best-effort */
+              }
+            }
+            await context.DisposeAsync().ConfigureAwait(false);
+            throw;
+          }
+        },
+        source: $"NpgsqlCopyStorageAdapter.OpenBulkImport[{typeof(T).Name}]"
+      );
 
   // ── Streaming rung capabilities ───────────────────────────────────────
 
@@ -278,12 +306,32 @@ public sealed class NpgsqlCopyStorageAdapter<T>
   public FlowSource<T> OpenStreamingSource() => FlowSource.Lift<T>(StreamRows);
 
   /// <inheritdoc/>
+  /// <remarks>
+  /// A filtered item is read-only: its sink fails when opened, before it
+  /// touches the table.
+  /// </remarks>
   public IFlowSink<T> OpenStreamingSink() =>
-    new NpgsqlStreamingSink<T>(
-      _contextFactory,
-      _importMode,
-      _copyTarget.TruncateSql,
-      _streamingBatchSize
+    _inner.ReadsFilteredView
+      ? new RefusingSink<T>(
+        $"'{typeof(T).Name}' is read-only: {ReadOnlyBecause}. Nothing was written."
+      )
+      : new NpgsqlStreamingSink<T>(
+        _contextFactory,
+        _importMode,
+        _copyTarget.TruncateSql,
+        _streamingBatchSize
+      );
+
+  private const string ReadOnlyBecause =
+    "its query customizer filters the table with WithQuery(…), and a bulk load would replace "
+    + "the whole table, rows the filter hides included";
+
+  private static FlowIO<A> Refuse<A>(string operation, string message) =>
+    FlowIO.Fail<A>(
+      new RuntimeError.External(
+        $"NpgsqlCopyStorageAdapter.{operation}[{typeof(T).Name}]",
+        new InvalidOperationException(message)
+      )
     );
 
   // ── Internals ─────────────────────────────────────────────────────────

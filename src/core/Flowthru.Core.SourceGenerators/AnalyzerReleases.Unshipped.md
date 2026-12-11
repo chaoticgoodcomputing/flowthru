@@ -29,6 +29,7 @@
 | FT1410  | Flowthru.Catalog    | Error    | Item declared without .Bind in a strict catalog                                   |
 | FT1411  | Flowthru.Catalog    | Warning  | Catalog item doc comment is not well-formed XML                                   |
 | FT1412  | Flowthru.Catalog    | Error    | Environment case has no public parameterless constructor                          |
+| FT1413  | Flowthru.Catalog    | Warning  | Environment case is not sealed                                                    |
 | FT2001  | Flowthru.Validation | Error    | Single-producer invariant violated                                                |
 | FT2002  | Flowthru.Validation | Error    | Step type alignment violated                                                      |
 | FT2010  | Flowthru.Validation | Warning  | Schema property uses a set type that may not round-trip correctly                 |
@@ -44,6 +45,7 @@
 | FT3010  | Flowthru.Validation | Error    | Pre-flight: item constraint unsatisfied                                           |
 | FT3011  | Flowthru.Validation | Error    | Pre-flight: item binding failed (missing service, malformed override)             |
 | FT3012  | Flowthru.Validation | Error    | Pre-flight: selected environment matches no case                                  |
+| FT3013  | Flowthru.Validation | Error    | Pre-flight: a step writes an item its Catalog Developer bound read-only           |
 | FT4001  | Flowthru.Runtime    | Error    | Runtime: external failure                                                         |
 | FT4002  | Flowthru.Runtime    | Error    | Runtime: step failed                                                              |
 | FT4003  | Flowthru.Runtime    | Error    | Runtime: cancelled                                                                |
