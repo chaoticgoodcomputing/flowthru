@@ -126,6 +126,16 @@ internal sealed class PublishStep : IStepNode
 
   public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
+  /// <summary>
+  /// What publishing writes into each item: the item, the single-writer store
+  /// it lands in (or <c>null</c>), and whether the write stages. Empty when
+  /// negotiation failed.
+  /// </summary>
+  internal IEnumerable<(string Item, string? Store, bool Staged)> Writes() =>
+    Negotiation is Validated<PreFlightError, IReadOnlyList<PublishDecision>>.Valid valid
+      ? _pairs.Zip(valid.Value, (pair, decision) => pair.Write(decision.Rung))
+      : [];
+
   public FlowIO<FlowUnit> Execute() =>
     Negotiation.Match(
       onValid: decisions =>
@@ -243,6 +253,13 @@ internal abstract class PublishPair
 
   /// <summary>Prepare the publish on <paramref name="rung"/>, out of sight where it can be.</summary>
   public abstract FlowIO<PreparedPublish> Prepare(PublishRung rung);
+
+  /// <summary>
+  /// What publishing on <paramref name="rung"/> writes into the item: its
+  /// label, the single-writer store it lands in (or <c>null</c>), and
+  /// whether the write stages.
+  /// </summary>
+  public abstract (string Item, string? Store, bool Staged) Write(PublishRung rung);
 
   /// <summary>After publishing: clear the item's invalid mark and observe what it holds.</summary>
   public abstract Task SettleAsync(CancellationToken ct);
@@ -410,6 +427,19 @@ internal sealed class PublishPair<T>(Item<T> staging, Item<T> target) : PublishP
           );
     }
   }
+
+  public override (string Item, string? Store, bool Staged) Write(PublishRung rung) =>
+    (
+      target.Label,
+      ((ISingleWriterOutput)target).SingleWriterStore,
+      rung switch
+      {
+        PublishRung.InPlace => false,
+        PublishRung.Native when NativeStatus() is null => true,
+        PublishRung.Native => target.Staging.BulkImport is not null,
+        _ => target.Staging.Write is { CanStage: true },
+      }
+    );
 
   private static FlowIO<PreparedPublish> Drifted(string source, string what) =>
     FlowIO.Fail<PreparedPublish>(

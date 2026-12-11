@@ -294,11 +294,7 @@ internal sealed class StepOutput<T> : StepOutput
   {
     if (_checked is null)
       return _item.Save(_value);
-    if (
-      ChecksAfterWrite
-      && _checked.PermitsWrite
-      && _checked.Staging is { StagesWrites: true, Write: { } stager }
-    )
+    if (_checked.StagesStepWrite && _checked.Staging.Write is { } stager)
     {
       return stager
         .Stage(_value)

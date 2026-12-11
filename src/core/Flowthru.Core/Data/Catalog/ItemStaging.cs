@@ -147,3 +147,21 @@ internal static class ItemStaging
       );
   }
 }
+
+/// <summary>
+/// An item a step writes, as the single-writer pre-flight sees it: the
+/// single-writer store its writes land in, and whether a step's write to it
+/// stages.
+/// </summary>
+internal interface ISingleWriterOutput
+{
+  /// <summary>
+  /// The single-writer store (<see cref="IHasSingleWriterStore"/>) a write
+  /// to the item lands in; <c>null</c> when its store admits concurrent
+  /// writers, or the item can't be written.
+  /// </summary>
+  string? SingleWriterStore { get; }
+
+  /// <summary><c>true</c> when a step's write to the item stages.</summary>
+  bool StagesStepWrite { get; }
+}

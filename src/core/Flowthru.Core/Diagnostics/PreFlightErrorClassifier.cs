@@ -89,6 +89,12 @@ public static class PreFlightErrorClassifier
         tu.Message,
         tu
       ),
+      PreFlightError.StagedWriteMix sm => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightStagedWriteMix,
+        "StagedWriteMix",
+        sm.Message,
+        sm
+      ),
       PreFlightError.ProvisioningFailed pf => new PreFlightErrorReport(
         FlowthruDiagnosticCodes.PreFlightProvisioningFailed,
         "ProvisioningFailed",
