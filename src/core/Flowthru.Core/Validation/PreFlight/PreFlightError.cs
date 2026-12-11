@@ -468,13 +468,14 @@ public abstract record PreFlightError
   /// </summary>
   /// <param name="Location">Where the document is stored: its file path, URI or label.</param>
   /// <param name="Label">The recorded-metadata item's label.</param>
-  public sealed record RecordedMetadataNotPersistent(string Location, string Label)
-    : PreFlightError
+  public sealed record RecordedMetadataNotPersistent(string Location, string Label) : PreFlightError
   {
     public override string Message =>
-      (Location == Label
-        ? $"The recorded metadata '{Label}' isn't declared .Persistent(), so "
-        : $"The recorded metadata '{Label}' at {Location} isn't declared .Persistent(), so ")
+      (
+        Location == Label
+          ? $"The recorded metadata '{Label}' isn't declared .Persistent(), so "
+          : $"The recorded metadata '{Label}' at {Location} isn't declared .Persistent(), so "
+      )
       + "nothing keeps it past the run: its invalid marks and ownership records could be "
       + "lost with the process. Declare the item .Persistent() before .Bind, so every arm "
       + "must bind a store that keeps its data (a local file, an S3 object, an EF Core "
