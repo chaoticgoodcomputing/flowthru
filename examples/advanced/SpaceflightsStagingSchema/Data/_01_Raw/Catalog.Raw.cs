@@ -29,6 +29,6 @@ public partial class RawCatalog
       Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
         .CheckExists()
         .CheckConformsToSchema()
-        .Bind(b => b.Excel().AtPath("_01_Raw/Datasets/shuttles.xlsx").WithSheet("Sheet1"))
+        .Bind(b => b.Excel().WithSheet("Sheet1").AtPath("_01_Raw/Datasets/shuttles.xlsx"))
     );
 }

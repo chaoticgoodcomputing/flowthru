@@ -45,6 +45,6 @@ public partial class Catalog
           condition: r => r.DuplicateValues(s => s.Id).MustBe(0),
           label: "ids should be unique"
         )
-        .Bind(b => b.Excel().AtPath("_01_Raw/Datasets/shuttles.xlsx").WithSheet("Sheet1"))
+        .Bind(b => b.Excel().WithSheet("Sheet1").AtPath("_01_Raw/Datasets/shuttles.xlsx"))
     );
 }

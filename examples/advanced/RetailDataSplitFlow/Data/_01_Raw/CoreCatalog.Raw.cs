@@ -6,9 +6,8 @@ namespace RetailDataMultipipeline.Data;
 public partial class CoreCatalog
 {
   /// <summary>
-  /// Full online-retail dataset fetched over HTTP. The host's storage-medium
-  /// resolver (<c>UseHttp</c> in <c>Program.cs</c>) routes the https:// URI
-  /// through the HTTP storage medium at runtime.
+  /// Full online-retail dataset fetched over HTTP. The host connects with
+  /// <c>UseHttp</c> in <c>Program.cs</c>, which also caches the download.
   /// </summary>
   public IItem<IEnumerable<RetailTransactionSchema>> RetailTransactionsRaw =>
     Declare(
@@ -17,9 +16,10 @@ public partial class CoreCatalog
         .CheckConformsToSchema()
         .Bind(b =>
           b.Csv()
-            .AtPath(
-              "https://raw.githubusercontent.com/databricks/Spark-The-Definitive-Guide/refs/heads/master/data/retail-data/all/online-retail-dataset.csv"
+            .OnHttp(
+              "https://raw.githubusercontent.com/databricks/Spark-The-Definitive-Guide/refs/heads/master/data/retail-data/all/"
             )
+            .At("online-retail-dataset.csv")
         )
     );
 
