@@ -102,3 +102,4 @@ Evaluating a binding description performs no I/O and resolves no services. Every
 
 [ADR 0020](./0020-binding-capabilities.md) splits a binding description into a format half and a medium half (`IBinding<T, TFormat, TMedium>`), with stores filling both. `AtPath` is local only: a location with a scheme fails pre-flight and points at the medium's own method. Capability opt-ins on the anchor (`.Streamable()`, `.Staged()`, …) constrain every environment's arm at compile time; configuration overrides still change a binding's values, never its type, so they keep its capabilities.
 
+`ItemFactory.Bind(anchor, context)` is retired with the rest of `ItemFactory`. Outside a host, a catalog is still bound by hand with `catalog.WithBindingContext(…)`; there is no standalone item, so an item that lives outside a host lives in a hand-built catalog.

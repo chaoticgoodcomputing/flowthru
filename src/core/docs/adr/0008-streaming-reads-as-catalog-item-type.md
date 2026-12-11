@@ -130,3 +130,4 @@ The common cases (declare a stream, bulk-load to a sink, stateless map/filter) r
 
 [ADR 0020](./0020-binding-capabilities.md) replaces the capability gate of `.AsStream()`. Streaming is now a binding capability (`IStreamableBinding<TRow>`) that the item's declaration opts into with `.Streamable()`, checked by the compiler on every binding arm. `ISupportsStreamingView.SupportsStreaming` is gone, and `.AsStream()` on an item declared without the opt-in is a design-time error (FT1414) instead of a wire-up throw. A streamed read carries its item's checks; a dataset check at `BeforeRead` on it needs the reading step's outputs staged (FT3015).
 
+`ItemFactory` is retired, so the factory items in the example above no longer exist: every item is declared in a catalog, and `.AsStream()` reads the view its declaration's `.Streamable()` built. Nothing infers streaming from an adapter's type any more.

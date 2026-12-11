@@ -143,7 +143,7 @@ The query customizer is purely for shaping the query — you don't call `ToListA
 
 An EF Core save replaces the whole table. An entry that filters (`Where`, `Take`, `Skip`, `IgnoreQueryFilters`, anything beyond ordering, `Include` and tracking options like `AsNoTracking`) reads a subset of the rows, so saving through it would delete the rows the filter hides. Flowthru therefore treats a filtered entry as read-only:
 
-- A step that writes it fails pre-flight with [FT3013](/docs/diagnostics/FT3013.md), naming the entry and the step, before anything touches the table. The same holds for an `ItemFactory.Enumerable.EFCore(…)` or `ItemFactory.Singleton.EFCore(…)` item built with a filtering `queryCustomizer:`.
+- A step that writes it fails pre-flight with [FT3013](/docs/diagnostics/FT3013.md), naming the entry and the step, before anything touches the table.
 - With validation off, the save fails as an error value and writes nothing.
 - A bulk transfer can't write it either. A transfer *from* a filtered `NpgsqlTable()` entry streams the filtered rows instead of copying the whole table, so it takes the streaming rung, and an in-place transfer from it (`AddBulkTransfer(source.InPlace(), target.InPlace())`) fails pre-flight.
 
