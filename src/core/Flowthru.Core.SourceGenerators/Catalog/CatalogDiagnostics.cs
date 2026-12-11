@@ -378,4 +378,30 @@ public static class CatalogDiagnostics
         + "it, and b.Memory() doesn't. The code fix rewrites the override's return type; run "
         + "`dotnet format analyzers --diagnostics FT1420` to migrate a solution."
     );
+
+  /// <summary>
+  /// FT1425: a <c>FlowBuilder.AddStep</c> call passes, as one of its
+  /// <c>outputs:</c>, a catalog item whose binding can only be read in at
+  /// least one environment: its format half isn't an <c>IWritableFormat</c>
+  /// (Excel), its medium half isn't an <c>IWritableMedium</c> (HTTP), or its
+  /// store is neither (a GraphQL query). Judged once the whole compilation is
+  /// read, since the catalog and the flow are usually in different files.
+  /// </summary>
+  public static readonly DiagnosticDescriptor UnwritableItemInOutputPosition =
+    new(
+      id: "FT1425",
+      title: "Step output whose binding can only be read",
+      messageFormat: "Item '{0}' is a step output, but {1}, so the write would fail. Bind it to "
+        + "a writable format and medium in every environment, or read it instead of writing it.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "A binding can be written when its format half is an IWritableFormat and its "
+        + "medium half an IWritableMedium; a store fills both. Excel files, HTTP resources and "
+        + "GraphQL queries (without WithMutation) can only be read. Where the analyzer can read "
+        + "the item's declaration (in this project, or from the attribute Flowthru generates on "
+        + "another project's catalog), it reports the write at build time; otherwise hermetic "
+        + "pre-flight refuses it (FT3013).",
+      customTags: WellKnownDiagnosticTags.CompilationEnd
+    );
 }

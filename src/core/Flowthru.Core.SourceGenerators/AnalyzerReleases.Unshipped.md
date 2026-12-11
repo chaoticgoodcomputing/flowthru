@@ -37,6 +37,7 @@
 | FT1418  | Flowthru.Storage    | Error    | Removed StorageTraits member                                                      |
 | FT1419  | Flowthru.Catalog    | Error    | Recorded metadata item isn't declared .Persistent()                               |
 | FT1420  | Flowthru.Catalog    | Error    | BindRecordedMetadata override returns an untyped binding                          |
+| FT1425  | Flowthru.Catalog    | Error    | Step output whose binding can only be read                                        |
 | FT2001  | Flowthru.Validation | Error    | Single-producer invariant violated                                                |
 | FT2002  | Flowthru.Validation | Error    | Step type alignment violated                                                      |
 | FT2010  | Flowthru.Validation | Warning  | Schema property uses a set type that may not round-trip correctly                 |

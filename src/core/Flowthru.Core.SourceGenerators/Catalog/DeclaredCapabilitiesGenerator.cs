@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
@@ -9,11 +10,13 @@ namespace Flowthru.Core.SourceGenerators.Catalog;
 
 /// <summary>
 /// Writes a <c>DeclaredCapabilitiesAttribute</c> on the assembly for every
-/// catalog item declared inline (<c>Declare(Item.Of&lt;T&gt;(…)…)</c>),
-/// on a public catalog, listing the opt-ins and use restrictions its chain
-/// calls. FT1414 reads the opt-ins to judge a view on an item from another
-/// project, and FT1102 and FT1415 read the restrictions to judge a step that
-/// writes or reads it.
+/// catalog item on a public catalog whose declaration it can read
+/// (<c>Declare(Item.Of&lt;T&gt;(…)…)</c>, inline or built by a helper; see
+/// <see cref="ItemDeclarationSyntax"/>), listing the opt-ins and use
+/// restrictions its chain calls, and why its binding can only be read, if it
+/// can. FT1414 reads the opt-ins to judge a view on an item from another
+/// project, FT1102 and FT1415 read the restrictions to judge a step that
+/// writes or reads it, and FT1425 reads the binding's writability.
 /// </summary>
 [Generator]
 public sealed class DeclaredCapabilitiesGenerator : IIncrementalGenerator
@@ -41,7 +44,8 @@ public sealed class DeclaredCapabilitiesGenerator : IIncrementalGenerator
     string Catalog,
     string Property,
     EquatableArray Capabilities,
-    EquatableArray Restrictions
+    EquatableArray Restrictions,
+    string? Unwritable
   )? Extract(GeneratorSyntaxContext ctx, System.Threading.CancellationToken ct)
   {
     var syntax = (PropertyDeclarationSyntax)ctx.Node;
@@ -58,8 +62,29 @@ public sealed class DeclaredCapabilitiesGenerator : IIncrementalGenerator
       catalog.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
       property.Name,
       new EquatableArray(declaration.OptIns),
-      new EquatableArray(declaration.Restrictions)
+      new EquatableArray(declaration.Restrictions),
+      Unwritable(ctx.SemanticModel, declaration, ct)
     );
+  }
+
+  /// <summary>Why the declaration's binding can only be read, if it can.</summary>
+  private static string? Unwritable(
+    SemanticModel model,
+    ItemDeclarationSyntax.Declaration declaration,
+    System.Threading.CancellationToken ct
+  )
+  {
+    foreach (var bind in declaration.Binds)
+    {
+      // A helper's Bind may be in another file, judged with that file's model.
+      var bindModel =
+        bind.SyntaxTree == model.SyntaxTree
+          ? model
+          : model.Compilation.GetSemanticModel(bind.SyntaxTree);
+      if (BindingWritabilitySymbols.Reason(bindModel, bind, ct) is { } reason)
+        return reason;
+    }
+    return null;
   }
 
   // Only another project reads the attribute, so only a catalog it can name needs one.
@@ -92,7 +117,8 @@ public sealed class DeclaredCapabilitiesGenerator : IIncrementalGenerator
       string Catalog,
       string Property,
       EquatableArray Capabilities,
-      EquatableArray Restrictions
+      EquatableArray Restrictions,
+      string? Unwritable
     )> items
   )
   {
@@ -114,8 +140,11 @@ public sealed class DeclaredCapabilitiesGenerator : IIncrementalGenerator
         : ", Restrictions = new[] { "
           + string.Join(", ", item.Restrictions.Values.Select(r => $"\"{r}\""))
           + " }";
+      var unwritable = item.Unwritable is null
+        ? ""
+        : ", Unwritable = " + SymbolDisplay.FormatLiteral(item.Unwritable, quote: true);
       sb.AppendLine(
-        $"[assembly: global::Flowthru.Data.Catalog.DeclaredCapabilitiesAttribute(typeof({item.Catalog}), \"{item.Property}\"{capabilities}{restrictions})]"
+        $"[assembly: global::Flowthru.Data.Catalog.DeclaredCapabilitiesAttribute(typeof({item.Catalog}), \"{item.Property}\"{capabilities}{restrictions}{unwritable})]"
       );
     }
     ctx.AddSource(
