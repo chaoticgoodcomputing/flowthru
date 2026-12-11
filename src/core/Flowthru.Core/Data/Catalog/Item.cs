@@ -676,7 +676,10 @@ public sealed class Item<T>
   /// <paramref name="include"/> selects, pulled through the binding's stream
   /// (<see cref="ISupportsStreamingView{TRow}"/>); <c>null</c> when the
   /// binding can't stream, a selected check needs the whole value, or the
-  /// item's constraints forbid reading.
+  /// item's constraints forbid reading. Only an item <c>T</c> that an
+  /// <c>IEnumerable&lt;TRow&gt;</c> can be assigned to streams; a
+  /// <c>List&lt;TRow&gt;</c>, array or <c>IReadOnlyList&lt;TRow&gt;</c> item
+  /// falls back to a full load (documented on <see cref="CheckAt.PreFlightSample"/>).
   /// </summary>
   private FlowIO<ItemReport>? SampleThroughStream(Func<ItemCheck<T>, bool> include, int rows)
   {
