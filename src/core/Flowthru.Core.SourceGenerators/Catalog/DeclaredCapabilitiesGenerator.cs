@@ -10,8 +10,10 @@ namespace Flowthru.Core.SourceGenerators.Catalog;
 /// <summary>
 /// Writes a <c>DeclaredCapabilitiesAttribute</c> on the assembly for every
 /// catalog item declared inline (<c>Declare(Item.Of&lt;T&gt;(…)…)</c>),
-/// on a public catalog, listing the opt-ins its chain calls. FT1414 reads them
-/// to judge a view on an item from another project.
+/// on a public catalog, listing the opt-ins and use restrictions its chain
+/// calls. FT1414 reads the opt-ins to judge a view on an item from another
+/// project, and FT1102 and FT1415 read the restrictions to judge a step that
+/// writes or reads it.
 /// </summary>
 [Generator]
 public sealed class DeclaredCapabilitiesGenerator : IIncrementalGenerator
@@ -35,7 +37,12 @@ public sealed class DeclaredCapabilitiesGenerator : IIncrementalGenerator
     context.RegisterSourceOutput(items, static (ctx, found) => Emit(ctx, found));
   }
 
-  private static (string Catalog, string Property, EquatableArray Capabilities)? Extract(
+  private static (
+    string Catalog,
+    string Property,
+    EquatableArray Capabilities,
+    EquatableArray Restrictions
+  )? Extract(
     GeneratorSyntaxContext ctx,
     System.Threading.CancellationToken ct
   )
@@ -52,7 +59,8 @@ public sealed class DeclaredCapabilitiesGenerator : IIncrementalGenerator
     return (
       catalog.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
       property.Name,
-      new EquatableArray(declaration.OptIns)
+      new EquatableArray(declaration.OptIns),
+      new EquatableArray(declaration.Restrictions)
     );
   }
 
@@ -82,7 +90,12 @@ public sealed class DeclaredCapabilitiesGenerator : IIncrementalGenerator
 
   private static void Emit(
     SourceProductionContext ctx,
-    ImmutableArray<(string Catalog, string Property, EquatableArray Capabilities)> items
+    ImmutableArray<(
+      string Catalog,
+      string Property,
+      EquatableArray Capabilities,
+      EquatableArray Restrictions
+    )> items
   )
   {
     if (items.IsDefaultOrEmpty)
@@ -98,8 +111,13 @@ public sealed class DeclaredCapabilitiesGenerator : IIncrementalGenerator
     )
     {
       var capabilities = string.Concat(item.Capabilities.Values.Select(c => $", \"{c}\""));
+      var restrictions = item.Restrictions.Values.IsEmpty
+        ? ""
+        : ", Restrictions = new[] { "
+          + string.Join(", ", item.Restrictions.Values.Select(r => $"\"{r}\""))
+          + " }";
       sb.AppendLine(
-        $"[assembly: global::Flowthru.Data.Catalog.DeclaredCapabilitiesAttribute(typeof({item.Catalog}), \"{item.Property}\"{capabilities})]"
+        $"[assembly: global::Flowthru.Data.Catalog.DeclaredCapabilitiesAttribute(typeof({item.Catalog}), \"{item.Property}\"{capabilities}{restrictions})]"
       );
     }
     ctx.AddSource(

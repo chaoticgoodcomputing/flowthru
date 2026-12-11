@@ -16,7 +16,7 @@ namespace Flowthru.Core.CodeFixes;
 /// Code fix for FT1407. A built-in asking for timings it can't run at keeps
 /// only the ones it can (<c>at: CheckAt.BeforeRead | CheckAt.OnDemand</c> →
 /// <c>at: CheckAt.OnDemand</c>), or drops <c>at:</c> when none are left. A
-/// <c>.CheckWriteTarget()</c> on an item constrained <c>CanWrite = false</c>
+/// <c>.CheckWriteTarget()</c> on an item declared <c>.ReadOnly()</c>
 /// is removed from the chain.
 /// </summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(Ft1407FixBuiltinTimingFix)), Shared]

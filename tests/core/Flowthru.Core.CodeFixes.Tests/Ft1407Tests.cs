@@ -29,22 +29,16 @@ public class Ft1407Tests
         internal static class IsExternalInit { }
     }
 
-    namespace Flowthru.Data.Storage
-    {
-        public record StorageTraits { public bool CanWrite { get; init; } = true; }
-    }
-
     namespace Flowthru.Data.Catalog
     {
         using System;
         using Flowthru.Data.Quality;
-        using Flowthru.Data.Storage;
 
         public sealed class SingleEnvironment { }
 
         public sealed class ItemAnchor<T, TEnv>
         {
-            public ItemAnchor<T, TEnv> Constrain(Func<StorageTraits, StorageTraits> constrain) => this;
+            public ItemAnchor<T, TEnv> ReadOnly() => this;
             public ItemAnchor<T, TEnv> CheckExists(CheckAt at = CheckAt.Auto) => this;
             public ItemAnchor<T, TEnv> CheckEveryRowDeserializes(CheckAt at = CheckAt.Auto) => this;
             public ItemAnchor<T, TEnv> CheckWriteTarget(CheckAt at = CheckAt.Auto) => this;
@@ -119,9 +113,9 @@ public class Ft1407Tests
   {
     await Verify(
       Consumer(
-        """{|FT1407:Item.Of<int>("Companies").Constrain(t => t with { CanWrite = false }).CheckWriteTarget()|}"""
+        """{|FT1407:Item.Of<int>("Companies").ReadOnly().CheckWriteTarget()|}"""
       ),
-      Consumer("""Item.Of<int>("Companies").Constrain(t => t with { CanWrite = false })""")
+      Consumer("""Item.Of<int>("Companies").ReadOnly()""")
     );
   }
 
@@ -130,10 +124,10 @@ public class Ft1407Tests
   {
     await Verify(
       Consumer(
-        """Item.Of<int>("Companies").Constrain(t => t with { CanWrite = false }).CheckGroup(at: CheckAt.PreFlightFull, group: g => {|FT1407:g.CheckExists().CheckWriteTarget()|})"""
+        """Item.Of<int>("Companies").ReadOnly().CheckGroup(at: CheckAt.PreFlightFull, group: g => {|FT1407:g.CheckExists().CheckWriteTarget()|})"""
       ),
       Consumer(
-        """Item.Of<int>("Companies").Constrain(t => t with { CanWrite = false }).CheckGroup(at: CheckAt.PreFlightFull, group: g => g.CheckExists())"""
+        """Item.Of<int>("Companies").ReadOnly().CheckGroup(at: CheckAt.PreFlightFull, group: g => g.CheckExists())"""
       )
     );
   }

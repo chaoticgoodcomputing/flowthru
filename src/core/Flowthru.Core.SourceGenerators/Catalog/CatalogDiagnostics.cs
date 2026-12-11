@@ -50,14 +50,14 @@ public static class CatalogDiagnostics
     );
 
   /// <summary>
-  /// FT1403: a check asks to run before or after write on an item constrained
-  /// <c>CanWrite = false</c>.
+  /// FT1403: a check asks to run before or after write on an item declared
+  /// <c>.ReadOnly()</c>.
   /// </summary>
   public static readonly DiagnosticDescriptor WriteTimingOnReadOnlyItem =
     new(
       id: "FT1403",
       title: "Write timing on a read-only item",
-      messageFormat: "Check \"{0}\" asks for {1}, but the item is constrained CanWrite = false, so "
+      messageFormat: "Check \"{0}\" asks for {1}, but the item is declared .ReadOnly(), so "
         + "no step ever writes it. Check it at pre-flight or BeforeRead instead.",
       category: Category,
       defaultSeverity: DiagnosticSeverity.Error,
@@ -83,7 +83,7 @@ public static class CatalogDiagnostics
 
   /// <summary>
   /// FT1407: a built-in check asks for a timing it can't run at, or a write
-  /// target on an item constrained <c>CanWrite = false</c>
+  /// target on an item declared <c>.ReadOnly()</c>
   /// (built-ins opt-in since 2026-11-30).
   /// </summary>
   public static readonly DiagnosticDescriptor BuiltinCheckTiming =
@@ -96,14 +96,14 @@ public static class CatalogDiagnostics
       isEnabledByDefault: true,
       description: "An explicit at: never forces an impossible cell. Built-in checks probe "
         + "the store, so they run only at PreFlightSample, PreFlightFull or OnDemand; \"every row "
-        + "should deserialize\" reads every row, so not on the sample; and an item constrained "
-        + "CanWrite = false has no write target to probe."
+        + "should deserialize\" reads every row, so not on the sample; and an item declared "
+        + ".ReadOnly() has no write target to probe."
     );
 
   /// <summary>
   /// FT1408: an observation asks for a timing it can't run at: a
-  /// pre-flight sample, or a write timing on an item constrained
-  /// <c>CanWrite = false</c>.
+  /// pre-flight sample, or a write timing on an item declared
+  /// <c>.ReadOnly()</c>.
   /// </summary>
   public static readonly DiagnosticDescriptor ObservationTiming =
     new(
@@ -115,7 +115,7 @@ public static class CatalogDiagnostics
       isEnabledByDefault: true,
       description: "An observation takes the same at: as a check and is narrowed like a "
         + "dataset check's. A pre-flight sample doesn't describe the stored data, and an item "
-        + "constrained CanWrite = false is never written, so those timings would be dropped "
+        + "declared .ReadOnly() is never written, so those timings would be dropped "
         + "silently."
     );
 
@@ -267,5 +267,47 @@ public static class CatalogDiagnostics
         + "transfer's source needs .BulkExportable()). The declaration's opt-in makes the "
         + "compiler check every Bind arm for it; without the opt-in the view would fail when "
         + "the flow is wired or the item is read."
+    );
+
+  /// <summary>
+  /// FT1415: a step's <c>inputs:</c> argument names a catalog item whose
+  /// declaration is <c>.WriteOnly()</c>. The mirror of FT1102 for outputs.
+  /// </summary>
+  public static readonly DiagnosticDescriptor WriteOnlyItemInInputPosition =
+    new(
+      id: "FT1415",
+      title: "Write-only catalog item used as step input",
+      messageFormat: "Item '{0}' is declared .WriteOnly(), so no step may read it, but this step "
+        + "takes it as an input. Read another item, or drop .WriteOnly() from its declaration.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "A .WriteOnly() item refuses Load, and hermetic pre-flight fails a flow that "
+        + "reads it (FT3010). Where the analyzer can read the item's declaration (in this "
+        + "project, or from the attribute Flowthru generates on another project's catalog), it "
+        + "reports the read at build time instead."
+    );
+
+  /// <summary>
+  /// FT1416: a declaration still calls <c>.Constrain(…)</c>, which is removed.
+  /// Reported so <c>dotnet format analyzers</c> can migrate it: the code fix
+  /// rewrites the trait assignments it understands into restrictions and
+  /// opt-ins.
+  /// </summary>
+  public static readonly DiagnosticDescriptor ConstrainRemoved =
+    new(
+      id: "FT1416",
+      title: ".Constrain(…) is replaced by restrictions and opt-ins",
+      messageFormat: "Item '{0}' calls .Constrain(…), which is removed. {1}.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "An item's constraints are declared values now. CanWrite = false is "
+        + ".ReadOnly(), CanRead = false is .WriteOnly(), WriteCapacity = n is .MaxWriters(n), "
+        + "ReadCapacity = n is .MaxReaders(n), IsPersistent = true is the .Persistent() opt-in "
+        + "and CanStream = true is .Streamable(). CanAppend and IsTransactional have no "
+        + "replacement: the write mode belongs to the binding, and a binding whose halves "
+        + "stage already writes all-or-nothing (.Staged() keeps a write out of sight until its "
+        + "checks pass)."
     );
 }

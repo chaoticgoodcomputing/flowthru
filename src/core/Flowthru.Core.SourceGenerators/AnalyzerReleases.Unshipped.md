@@ -19,7 +19,7 @@
 | FT1303  | Flowthru.Step       | Error    | Step extension capability/marshaller mismatch                                     |
 | FT1401  | Flowthru.Catalog    | Error    | Single-value Check on a row item                                                  |
 | FT1402  | Flowthru.Catalog    | Error    | Dataset check on a pre-flight sample                                              |
-| FT1403  | Flowthru.Catalog    | Error    | BeforeWrite/AfterWrite check on an item constrained CanWrite = false              |
+| FT1403  | Flowthru.Catalog    | Error    | BeforeWrite/AfterWrite check on an item declared .ReadOnly()                      |
 | FT1404  | Flowthru.Catalog    | Error    | Resource check at a timing other than pre-flight or on-demand                     |
 | FT1405  | Flowthru.Catalog    | Error    | Check or observation label passed positionally instead of as label:               |
 | FT1406  | Flowthru.Catalog    | Error    | Item label is not a valid configuration key                                       |
@@ -31,6 +31,8 @@
 | FT1412  | Flowthru.Catalog    | Error    | Environment case has no public parameterless constructor                          |
 | FT1413  | Flowthru.Catalog    | Warning  | Environment case is not sealed                                                    |
 | FT1414  | Flowthru.Catalog    | Error    | Capability view on an item whose declaration doesn't opt in                       |
+| FT1415  | Flowthru.Catalog    | Error    | Write-only catalog item used as step input                                        |
+| FT1416  | Flowthru.Catalog    | Error    | .Constrain(…) is replaced by restrictions and opt-ins                             |
 | FT2001  | Flowthru.Validation | Error    | Single-producer invariant violated                                                |
 | FT2002  | Flowthru.Validation | Error    | Step type alignment violated                                                      |
 | FT2010  | Flowthru.Validation | Warning  | Schema property uses a set type that may not round-trip correctly                 |

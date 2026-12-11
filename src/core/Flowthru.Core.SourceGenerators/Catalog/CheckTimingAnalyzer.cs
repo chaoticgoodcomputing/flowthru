@@ -13,7 +13,7 @@ namespace Flowthru.Core.SourceGenerators.Catalog;
 /// Reports explicit check timings (<c>at:</c>) the engine can't honor:
 /// FT1402 for a dataset check on a pre-flight sample, FT1403 for
 /// <c>BeforeWrite</c>/<c>AfterWrite</c> on an item constrained
-/// <c>CanWrite = false</c>, FT1404 for a resource check outside pre-flight
+/// <c>.ReadOnly()</c>, FT1404 for a resource check outside pre-flight
 /// and on-demand, FT1407 for a built-in check outside the timings it can
 /// run at (or a write target on a read-only item, grouped or not), FT1408
 /// for an observation at a pre-flight sample or a write timing on a
@@ -214,7 +214,7 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
       );
     if (writes != 0)
       reasons.Add(
-        $"the item is constrained CanWrite = false, so it is never written and can't be "
+        $"the item is declared .ReadOnly(), so it is never written and can't be "
           + $"observed at {Describe(writes)}"
       );
     var keep = own & ~(sampled | writes);
@@ -291,7 +291,7 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
           invocation.Syntax.GetLocation(),
           ImmutableDictionary<string, string?>.Empty.Add("Fix", "Remove"),
           label,
-          "the item is constrained CanWrite = false, so it has no write target to probe. "
+          "the item is declared .ReadOnly(), so it has no write target to probe. "
             + "Remove .CheckWriteTarget()."
         )
       );
@@ -399,20 +399,13 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
 
   /// <summary>
   /// <c>true</c> when the fluent chain <paramref name="invocation"/> belongs to
-  /// calls <c>.Constrain(t =&gt; t with { CanWrite = false })</c>.
+  /// calls <c>.ReadOnly()</c>.
   /// </summary>
   private static bool ChainConstrainsReadOnly(IInvocationOperation invocation) =>
     Chain(invocation)
       .Any(call =>
-        call.TargetMethod.Name == "Constrain"
-        && call.Arguments.Any(a =>
-          a.Syntax.DescendantNodes()
-            .OfType<AssignmentExpressionSyntax>()
-            .Any(assign =>
-              assign.Left is IdentifierNameSyntax { Identifier.ValueText: "CanWrite" }
-              && assign.Right.IsKind(SyntaxKind.FalseLiteralExpression)
-            )
-        )
+        call.TargetMethod.Name == ItemDeclarationSyntax.ReadOnly
+        && call.Arguments.Length == (call.TargetMethod.IsExtensionMethod ? 1 : 0)
       );
 
   /// <summary>Every call in the fluent chain through <paramref name="invocation"/>.</summary>
