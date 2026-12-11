@@ -195,15 +195,20 @@ public sealed class EFCoreQueryStorageAdapter<T>
       {
         var ctx = _handle.OpenContext();
         // Within a save that staged over this single-writer database, write
-        // inside its transaction rather than wait on it.
-        var joined = _handle.OwnsContext && EFCoreStaging.TryJoinStaged(ctx, _sharedIdentity);
+        // once its transaction ends rather than wait on it.
+        if (
+          _handle.OwnsContext
+          && _canStage
+          && EFCoreStaging.TryDefer(ctx, _sharedIdentity, (db, token) => SaveInto(db, data, token))
+        )
+          return FlowUnit.Default;
         try
         {
           await SaveInto(ctx, data, ct).ConfigureAwait(false);
         }
         finally
         {
-          if (_handle.OwnsContext && !joined)
+          if (_handle.OwnsContext)
             await ctx.DisposeAsync().ConfigureAwait(false);
         }
         return FlowUnit.Default;
