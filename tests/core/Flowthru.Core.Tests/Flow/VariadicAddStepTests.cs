@@ -2,6 +2,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Schema;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Core.Tests.Flow;
 
@@ -40,9 +41,9 @@ public class VariadicAddStepTests
     var shards = new List<IItem<IEnumerable<Row>>>(count);
     for (var i = 0; i < count; i++)
     {
-      shards.Add(ItemFactory.Singleton.Memory<IEnumerable<Row>>($"shard_{i}"));
+      shards.Add(TestItems.Memory<IEnumerable<Row>>($"shard_{i}"));
     }
-    var master = ItemFactory.Singleton.Memory<IEnumerable<Row>>("master");
+    var master = TestItems.Memory<IEnumerable<Row>>("master");
     return (shards, master);
   }
 

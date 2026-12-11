@@ -3,6 +3,7 @@ using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.Step;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.DependencyInjection;
@@ -172,8 +173,8 @@ public class HermeticValidationTests
     // The cycle exists only in the MERGED DAG (each single-step flow is
     // acyclic), so this exercises the FlowthruService _merged path, not
     // FlowBuilder.Build(). It must return data, never throw.
-    var a = ItemFactory.Singleton.Memory<int>("cycle-a");
-    var b = ItemFactory.Singleton.Memory<int>("cycle-b");
+    var a = TestItems.Memory<int>("cycle-a");
+    var b = TestItems.Memory<int>("cycle-b");
 
     var services = BuildHost(host =>
     {
@@ -212,9 +213,9 @@ public class HermeticValidationTests
   [Test]
   public async Task Hermetic_CrossFlowDuplicateProducer_SurfacesAsData()
   {
-    var srcA = ItemFactory.Singleton.Memory<int>("dup-src-a");
-    var srcB = ItemFactory.Singleton.Memory<int>("dup-src-b");
-    var shared = ItemFactory.Singleton.Memory<int>("dup-shared-output");
+    var srcA = TestItems.Memory<int>("dup-src-a");
+    var srcB = TestItems.Memory<int>("dup-src-b");
+    var shared = TestItems.Memory<int>("dup-shared-output");
 
     var services = BuildHost(host =>
     {
@@ -289,8 +290,8 @@ public class HermeticValidationTests
     // The new hermetic check: a step declaring a C# service dependency on
     // a type absent from DI fails pre-flight offline, via
     // IServiceProviderIsService (registration query, no instantiation).
-    var input = ItemFactory.Singleton.Memory<int>("di-input");
-    var output = ItemFactory.Singleton.Memory<int>("di-output");
+    var input = TestItems.Memory<int>("di-input");
+    var output = TestItems.Memory<int>("di-output");
     var step = new Step<int, int>(
       label: "needs-service",
       transform: x => FlowIO.Pure(x),
@@ -331,8 +332,8 @@ public class HermeticValidationTests
     // Dispatcher presence is hermetic (a dictionary lookup). A step
     // referencing an external category with no registered dispatcher fails
     // offline; the dispatcher's Inspect probe (I/O) is never reached.
-    var input = ItemFactory.Singleton.Memory<int>("disp-input");
-    var output = ItemFactory.Singleton.Memory<int>("disp-output");
+    var input = TestItems.Memory<int>("disp-input");
+    var output = TestItems.Memory<int>("disp-output");
     var step = new Step<int, int>(
       label: "needs-dispatcher",
       transform: x => FlowIO.Pure(x),
@@ -383,7 +384,9 @@ public class HermeticValidationTests
     {
       b.RegisterCatalog(_ => new EmptyCatalog());
       b.RegisterFlow("noop", () => FlowBuilder.CreateFlow("noop", _ => { }));
-      b.UseCacheStorage(_ => new Item<Flowthru.Caching.CacheManifest>("flowthru.cache", manifest));
+      b.UseCacheStorage(_ =>
+        TestItems.Over<Flowthru.Caching.CacheManifest>("flowthru.cache", manifest)
+      );
     });
 
     var result = await services

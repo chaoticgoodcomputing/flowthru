@@ -3,6 +3,7 @@ using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Step;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Core.Tests.Step;
@@ -50,8 +51,8 @@ public class StepCodeVersionTests
   [Test]
   public void Step_ConstructedWithoutCodeVersion_ExposesNull()
   {
-    var input = ItemFactory.Singleton.Memory<int>("cv-null-in");
-    var output = ItemFactory.Singleton.Memory<int>("cv-null-out");
+    var input = TestItems.Memory<int>("cv-null-in");
+    var output = TestItems.Memory<int>("cv-null-out");
 
     var step = new Step<int, int>(
       label: "no-version",
@@ -73,8 +74,8 @@ public class StepCodeVersionTests
   [Test]
   public void Step_ConstructedWithCodeVersion_ExposesProvidedValue()
   {
-    var input = ItemFactory.Singleton.Memory<int>("cv-set-in");
-    var output = ItemFactory.Singleton.Memory<int>("cv-set-out");
+    var input = TestItems.Memory<int>("cv-set-in");
+    var output = TestItems.Memory<int>("cv-set-out");
 
     var step = new Step<int, int>(
       label: "v1",
@@ -102,8 +103,8 @@ public class StepCodeVersionTests
     // emits a companion only for [FlowthruStep]-attributed classes.
     // The lambda branch of AddStep must therefore default CodeVersion
     // to null, just like ServiceDependencies defaults to empty.
-    var input = ItemFactory.Singleton.Memory<int>("cv-inline-in");
-    var output = ItemFactory.Singleton.Memory<int>("cv-inline-out");
+    var input = TestItems.Memory<int>("cv-inline-in");
+    var output = TestItems.Memory<int>("cv-inline-out");
 
     var flow = FlowBuilder.CreateFlow(
       "cv-inline-flow",
@@ -128,8 +129,8 @@ public class StepCodeVersionTests
     // `codeVersion: ProbeStep_Metadata.CodeVersion`. The constructed
     // step must surface that value on IStepNode.CodeVersion so the
     // future cache-plan phase can read it.
-    var input = ItemFactory.Singleton.Memory<int>("cv-probe-in");
-    var output = ItemFactory.Singleton.Memory<int>("cv-probe-out");
+    var input = TestItems.Memory<int>("cv-probe-in");
+    var output = TestItems.Memory<int>("cv-probe-out");
 
     var flow = FlowBuilder.CreateFlow(
       "cv-probe-flow",

@@ -7,6 +7,7 @@ using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.State;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -95,12 +96,8 @@ public class CheckCacheFlowTests
     {
       b.RegisterCatalog(_ => catalog());
       b.RegisterFlow<TCatalog>("main", flow);
-      b.UseCacheStorage(_ =>
-        ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", _cachePath)
-      );
-      b.UseRecordedMetadataStorage(_ =>
-        ItemFactory.Singleton.Json<RecordedMetadata>("flowthru.metadata", _metadataPath)
-      );
+      b.UseCacheStorage(c => c.Json().AtPath(_cachePath));
+      b.UseRecordedMetadataStorage(m => m.Json().AtPath(_metadataPath));
     });
     using var sp = services.BuildServiceProvider();
     var service = sp.GetRequiredService<IFlowthruService>();
@@ -430,12 +427,8 @@ public class CheckCacheFlowTests
     {
       b.RegisterCatalog(_ => catalog());
       b.RegisterFlow<TCatalog>("main", flow);
-      b.UseCacheStorage(_ =>
-        ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", _cachePath)
-      );
-      b.UseRecordedMetadataStorage(_ =>
-        ItemFactory.Singleton.Json<RecordedMetadata>("flowthru.metadata", _metadataPath)
-      );
+      b.UseCacheStorage(c => c.Json().AtPath(_cachePath));
+      b.UseRecordedMetadataStorage(m => m.Json().AtPath(_metadataPath));
     });
     using var sp = services.BuildServiceProvider();
     return await sp.GetRequiredService<IFlowthruService>().CheckAsync();
@@ -445,7 +438,9 @@ public class CheckCacheFlowTests
   private async Task<InvalidItemMark?> MarkOf(string itemLabel)
   {
     var load = await RecordedMetadataStore.LoadAsync(
-      ItemFactory.Singleton.Json<RecordedMetadata>("flowthru.metadata", _metadataPath)
+      TestItems.Bind(
+        Item.Of<RecordedMetadata>("flowthru.metadata").Bind(b => b.Json().AtPath(_metadataPath))
+      )
     );
     Assert.That(load.TryGetMetadata(out var metadata), Is.True, $"refused: {load}");
     return metadata!.InvalidItems.GetValueOrDefault(itemLabel);
@@ -694,7 +689,9 @@ public class CheckCacheFlowTests
     // file's fingerprint: judging the unchanged file again reuses it, and says so.
     var item = Catalog().Companies;
     var load = await CacheManifestStore.LoadAsync(
-      ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", _cachePath)
+      TestItems.Bind(
+        Item.Of<CacheManifest>("flowthru.cache").Bind(b => b.Json().AtPath(_cachePath))
+      )
     );
     var cache = new CheckCache(((CacheManifestLoad.Current)load).Manifest);
     using (CheckCache.Use(cache))

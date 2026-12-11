@@ -6,6 +6,7 @@ using Flowthru.Data.Schema;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.State;
+using Flowthru.Tests.Kits.Catalog;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Flowthru.Cli.Tests;
@@ -125,12 +126,7 @@ public class CheckCommandTests
                 p => p.AddStep("copy", (IEnumerable<Order> r) => r, c.Orders, c.Copy)
               )
           );
-          b.UseCacheStorage(_ =>
-            ItemFactory.Singleton.Json<CacheManifest>(
-              "flowthru.cache",
-              Path.Combine(_dir, "cache.json")
-            )
-          );
+          b.UseCacheStorage(c => c.Json().AtPath(Path.Combine(_dir, "cache.json")));
           b.UseRecordedMetadataStorage(_ => MetadataItem());
         })
     );
@@ -243,9 +239,9 @@ public class CheckCommandTests
   }
 
   private IItem<RecordedMetadata> MetadataItem() =>
-    ItemFactory.Singleton.Json<RecordedMetadata>(
-      "flowthru.metadata",
-      Path.Combine(_dir, "metadata.json")
+    TestItems.Bind(
+      Item.Of<RecordedMetadata>("flowthru.metadata")
+        .Bind(b => b.Json().AtPath(Path.Combine(_dir, "metadata.json")))
     );
 
   private async Task MarkInvalid(string itemLabel, string checkLabel)

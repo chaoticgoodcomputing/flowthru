@@ -2,6 +2,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Core.Tests.Diagnostics;
 
@@ -11,9 +12,9 @@ public class DagBuilderTests
   [Test]
   public async Task Build_ProducesBipartiteGraphWithItemAndStepNodes()
   {
-    var raw = ItemFactory.Singleton.Memory<int>("raw");
-    var doubled = ItemFactory.Singleton.Memory<int>("doubled");
-    var plusOne = ItemFactory.Singleton.Memory<int>("plusOne");
+    var raw = TestItems.Memory<int>("raw");
+    var doubled = TestItems.Memory<int>("doubled");
+    var plusOne = TestItems.Memory<int>("plusOne");
     await raw.Save(1).Run();
 
     var flow = FlowBuilder.CreateFlow(

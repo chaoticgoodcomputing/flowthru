@@ -4,6 +4,7 @@ using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.DependencyInjection;
@@ -159,17 +160,18 @@ public class ReadOnlyBindingPreFlightTests
     );
   }
 
-  /// <summary>Items built by hand, as a store's <c>ItemFactory</c> constructor builds them.</summary>
+  /// <summary>Items over hand-built adapters, one of them read-only.</summary>
   public sealed class HandBuiltCatalog : CatalogAbstract
   {
-    public IItem<int> Seed { get; } = new Item<int>("Seed", Literal(21));
+    public IItem<int> Seed =>
+      Declare(Item.Of<int>("Seed").Bind(_ => TestBindings.Adapter(Literal(21))));
 
-    public IItem<int> Active { get; } =
-      new Item<int>(
-        "Active",
-        Literal(7),
-        Flowthru.Data.Quality.StructuralChecks<int>.Standard,
-        new BindingTraits { ReadOnlyReason = Reason }
+    public IItem<int> Active =>
+      Declare(
+        Item.Of<int>("Active")
+          .Bind(_ =>
+            TestBindings.Adapter(Literal(7), traits: new BindingTraits { ReadOnlyReason = Reason })
+          )
       );
 
     private static MemoryStorageAdapter<int> Literal(int value)

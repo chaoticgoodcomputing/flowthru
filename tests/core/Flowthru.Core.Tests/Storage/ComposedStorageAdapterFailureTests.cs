@@ -2,6 +2,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 
 namespace Flowthru.Core.Tests.Storage;
@@ -159,8 +160,8 @@ public class ComposedStorageAdapterFailureTests
     // NotFound, pre-flight translates that into PreFlightError.MissingInput
     // for the caller. Pin that translation here so future changes to either
     // ValidationErrorType or PreFlightError shape can't drift unnoticed.
-    var input = ItemFactory.Singleton.Memory<int>("missing-input").Declaring();
-    var output = ItemFactory.Singleton.Memory<int>("output");
+    var input = TestItems.Bind(Item.Of<int>("missing-input").Declaring().Bind(b => b.Memory()));
+    var output = TestItems.Memory<int>("output");
 
     var flow = FlowBuilder.CreateFlow(
       "missing-pin",

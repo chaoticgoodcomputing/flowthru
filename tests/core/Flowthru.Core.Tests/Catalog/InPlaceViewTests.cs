@@ -6,6 +6,7 @@ using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Step;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.Runtime;
 
@@ -67,10 +68,12 @@ public class InPlaceViewTests
   }
 
   [Test]
-  public async Task ADirectFileBackedItem_TakesItsCapabilityFromItsMedium()
+  public async Task AFileBackedItem_TakesItsCapabilityFromItsMedium()
   {
-    var path = Path.Combine(_dir, "direct.json");
-    var item = ItemFactory.Enumerable.Json<TestRow>("direct", path);
+    var path = Path.Combine(_dir, "rows.json");
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<TestRow>>("rows").ByteAddressable().Bind(b => b.Json().AtPath(path))
+    );
 
     var located = await item.InPlace().LocateBytes().Run();
 
@@ -81,7 +84,9 @@ public class InPlaceViewTests
   public async Task ASingletonJsonItem_LocatesItsFile()
   {
     var path = Path.Combine(_dir, "settings.json");
-    var item = ItemFactory.Singleton.Json<TestRow>("settings", path);
+    var item = TestItems.Bind(
+      Item.Of<TestRow>("settings").ByteAddressable().Bind(b => b.Json().AtPath(path))
+    );
 
     var located = await item.InPlace().LocateBytes().Run();
 
@@ -91,7 +96,7 @@ public class InPlaceViewTests
   [Test]
   public void AnItemThatLivesInMemory_HasNoInPlaceView()
   {
-    var item = new Item<IEnumerable<int>>(
+    var item = TestItems.Over<IEnumerable<int>>(
       "in-memory",
       new MemoryStorageAdapter<IEnumerable<int>>()
     );

@@ -76,12 +76,8 @@ public class WriteAuditPublishTests
     {
       b.RegisterCatalog(_ => catalog());
       b.RegisterFlow<TCatalog>("main", flow);
-      b.UseCacheStorage(_ =>
-        ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", PathOf("cache.json"))
-      );
-      b.UseRecordedMetadataStorage(_ =>
-        ItemFactory.Singleton.Json<RecordedMetadata>("flowthru.metadata", PathOf("metadata.json"))
-      );
+      b.UseCacheStorage(c => c.Json().AtPath(PathOf("cache.json")));
+      b.UseRecordedMetadataStorage(m => m.Json().AtPath(PathOf("metadata.json")));
     });
     using var sp = services.BuildServiceProvider();
     return await sp.GetRequiredService<IFlowthruService>()

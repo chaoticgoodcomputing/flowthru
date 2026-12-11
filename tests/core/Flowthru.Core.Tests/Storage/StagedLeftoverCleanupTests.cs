@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Core.Tests.Storage;
 
@@ -195,8 +196,8 @@ public class StagedLeftoverCleanupTests
   [Test]
   public void AnItem_ExposesItsStoragesCleanup()
   {
-    var item = new Item<IEnumerable<TestRow>>("Rows", Adapter("rows.json"));
-    var memory = new Item<IEnumerable<TestRow>>(
+    var item = TestItems.Over<IEnumerable<TestRow>>("Rows", Adapter("rows.json"));
+    var memory = TestItems.Over<IEnumerable<TestRow>>(
       "Memory",
       new MemoryStorageAdapter<IEnumerable<TestRow>>()
     );

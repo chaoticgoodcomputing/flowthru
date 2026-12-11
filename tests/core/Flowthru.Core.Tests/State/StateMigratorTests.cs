@@ -6,6 +6,7 @@ using Flowthru.Data.Schema;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.State;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -121,12 +122,8 @@ public class StateMigratorTests
       {
         b.RegisterCatalog(_ => new AlphaCatalog(_dir));
         b.RegisterCatalog(_ => new BetaCatalog(_dir));
-        b.UseCacheStorage(_ =>
-          ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", PathOf("cache.json"))
-        );
-        b.UseRecordedMetadataStorage(_ =>
-          ItemFactory.Singleton.Json<RecordedMetadata>("flowthru.metadata", PathOf("metadata.json"))
-        );
+        b.UseCacheStorage(c => c.Json().AtPath(PathOf("cache.json")));
+        b.UseRecordedMetadataStorage(m => m.Json().AtPath(PathOf("metadata.json")));
         extra?.Invoke(b);
       })
       .BuildServiceProvider();
@@ -187,7 +184,9 @@ public class StateMigratorTests
     Assert.That((int)manifest["SchemaVersion"]!, Is.EqualTo(CacheManifestSchema.CurrentVersion));
     Assert.That(manifest.ToJsonString(), Does.Not.Contain("\"Invalid\""));
     var load = await CacheManifestStore.LoadAsync(
-      ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", PathOf("cache.json"))
+      TestItems.Bind(
+        Item.Of<CacheManifest>("flowthru.cache").Bind(b => b.Json().AtPath(PathOf("cache.json")))
+      )
     );
     Assert.That(load.TryGetManifest(out var kept), Is.True, $"{load}");
     Assert.That(kept!.Steps["copy"].Value, Is.EqualTo("S1"), "the cache stays warm");
@@ -266,8 +265,8 @@ public class StateMigratorTests
       },
       at
     );
-    await ItemFactory
-      .Singleton.Json<RecordedMetadata>("m", PathOf("metadata.json"))
+    await TestItems
+      .Bind(Item.Of<RecordedMetadata>("m").Bind(b => b.Json().AtPath(PathOf("metadata.json"))))
       .Save(
         RecordedMetadata.Empty with
         {
@@ -353,7 +352,7 @@ public class StateMigratorTests
                 "consume",
                 (IEnumerable<Row> r) => r,
                 c.Mid,
-                ItemFactory.Enumerable.Memory<Row>("Sink")
+                TestItems.Memory<IEnumerable<Row>>("Sink")
               )
           )
       );
@@ -425,7 +424,7 @@ public class StateMigratorTests
   private static async Task<RecordedMetadata> LoadMetadata(string path)
   {
     var load = await RecordedMetadataStore.LoadAsync(
-      ItemFactory.Singleton.Json<RecordedMetadata>("m", path)
+      TestItems.Bind(Item.Of<RecordedMetadata>("m").Bind(b => b.Json().AtPath(path)))
     );
     Assert.That(load.TryGetMetadata(out var metadata), Is.True, $"{load}");
     return metadata!;

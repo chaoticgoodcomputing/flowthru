@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Core.Tests.Flow;
 
@@ -19,7 +20,7 @@ public class StepTimingTests
   [Test]
   public async Task SucceededStep_HasPositiveDuration()
   {
-    var output = ItemFactory.Singleton.Memory<int>("computed");
+    var output = TestItems.Memory<int>("computed");
     var flow = FlowBuilder.CreateFlow(
       "timing",
       b =>
@@ -52,8 +53,8 @@ public class StepTimingTests
   [Test]
   public async Task FailedStep_AlsoCarriesDuration()
   {
-    var input = ItemFactory.Singleton.Memory<int>("input");
-    var output = ItemFactory.Singleton.Memory<int>("output");
+    var input = TestItems.Memory<int>("input");
+    var output = TestItems.Memory<int>("output");
     await input.Save(0).Run();
 
     var flow = FlowBuilder.CreateFlow(
@@ -78,9 +79,9 @@ public class StepTimingTests
   [Test]
   public async Task SkippedStep_NoDurationField()
   {
-    var raw = ItemFactory.Singleton.Memory<int>("raw");
-    var stage1 = ItemFactory.Singleton.Memory<int>("stage1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("stage2");
+    var raw = TestItems.Memory<int>("raw");
+    var stage1 = TestItems.Memory<int>("stage1");
+    var stage2 = TestItems.Memory<int>("stage2");
     await raw.Save(0).Run();
 
     var flow = FlowBuilder.CreateFlow(
@@ -102,9 +103,9 @@ public class StepTimingTests
   [Test]
   public async Task FlowResult_DurationIsAtLeastSumOfStepDurations()
   {
-    var raw = ItemFactory.Singleton.Memory<int>("raw");
-    var stage1 = ItemFactory.Singleton.Memory<int>("stage1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("stage2");
+    var raw = TestItems.Memory<int>("raw");
+    var stage1 = TestItems.Memory<int>("stage1");
+    var stage2 = TestItems.Memory<int>("stage2");
     await raw.Save(1).Run();
 
     var flow = FlowBuilder.CreateFlow(

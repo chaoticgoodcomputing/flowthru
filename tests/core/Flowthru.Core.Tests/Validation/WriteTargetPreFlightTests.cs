@@ -3,6 +3,7 @@ using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 
 namespace Flowthru.Core.Tests.Validation;
@@ -82,7 +83,7 @@ public class WriteTargetPreFlightTests
   [Test]
   public async Task MemoryOutput_IsNotProbed()
   {
-    var report = await Run(ItemFactory.Singleton.Memory<int>("out"), InspectionLevel.Shallow);
+    var report = await Run(TestItems.Memory<int>("out"), InspectionLevel.Shallow);
 
     Assert.That(report.Items.Any(i => i.ItemLabel == "out"), Is.False);
   }
@@ -145,7 +146,7 @@ public class WriteTargetPreFlightTests
         b.AddStep<int, int>(
           "step",
           x => x,
-          new Item<int>("in", new TargetAdapter(ValidationResult.Success())),
+          TestItems.Over<int>("in", new TargetAdapter(ValidationResult.Success())),
           output
         )
     );
@@ -155,17 +156,10 @@ public class WriteTargetPreFlightTests
     StructuralChecks<int>? checks = null,
     CheckAt? declared = CheckAt.Auto
   ) =>
-    new Item<int>(
-      "out",
-      new TargetAdapter(target),
-      ItemChecks<int>.Empty,
-      logger: null,
-      structuralChecks: checks,
-      builtins: declared is { } at
-        ? BuiltinCheckSet.Empty.Add(
-          new BuiltinCheck(BuiltinChecks.WriteTargetShouldBeReachable, at)
-        )
-        : null
+    TestItems.Bind(
+      (declared is { } at ? Item.Of<int>("out").CheckWriteTarget(at) : Item.Of<int>("out")).Bind(
+        _ => TestBindings.Adapter(new TargetAdapter(target), checks)
+      )
     );
 
   [Test]

@@ -3,6 +3,7 @@ using Flowthru.Diagnostics;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Flowthru.Core.Tests.Diagnostics;
@@ -49,8 +50,8 @@ public class DagSliceMetadataTests
     // rewrite encodes "no slice" via the FlowMetadataContext.Unsliced
     // factory, which sets RequestedFlowLabel to null and EffectiveFlow
     // equal to MergedFlow.
-    var input = ItemFactory.Singleton.Memory<int>("unsliced-input");
-    var output = ItemFactory.Singleton.Memory<int>("unsliced-output");
+    var input = TestItems.Memory<int>("unsliced-input");
+    var output = TestItems.Memory<int>("unsliced-output");
     var flow = FlowBuilder.CreateFlow(
       "only",
       b => b.AddStep<int, int>("step", x => x, input, output)
@@ -82,9 +83,9 @@ public class DagSliceMetadataTests
     // Equivalent of main's `single Flow allowlist`. On the FP rewrite,
     // RunAsync(flowLabel) slices the merged DAG to the subgraph
     // reachable from that flow's declared outputs.
-    var stage1 = ItemFactory.Singleton.Memory<int>("sfs-stage1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("sfs-stage2");
-    var stage3 = ItemFactory.Singleton.Memory<int>("sfs-stage3");
+    var stage1 = TestItems.Memory<int>("sfs-stage1");
+    var stage2 = TestItems.Memory<int>("sfs-stage2");
+    var stage3 = TestItems.Memory<int>("sfs-stage3");
     await stage1.Save(1).Run();
 
     var captured = new List<FlowMetadataContext>();
@@ -149,9 +150,9 @@ public class DagSliceMetadataTests
     // Equivalent of main's `multi-flow allowlist`. On the FP rewrite,
     // RunAsync(null) runs the merged DAG without slicing — every
     // registered flow's steps are active.
-    var stage1 = ItemFactory.Singleton.Memory<int>("mfm-stage1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("mfm-stage2");
-    var stage3 = ItemFactory.Singleton.Memory<int>("mfm-stage3");
+    var stage1 = TestItems.Memory<int>("mfm-stage1");
+    var stage2 = TestItems.Memory<int>("mfm-stage2");
+    var stage3 = TestItems.Memory<int>("mfm-stage3");
     await stage1.Save(1).Run();
 
     var captured = new List<FlowMetadataContext>();
@@ -204,9 +205,9 @@ public class DagSliceMetadataTests
     // producer edges. Requesting the downstream flow's outputs must
     // include the upstream flow's producing step too, because its
     // output is the downstream flow's input.
-    var stage1 = ItemFactory.Singleton.Memory<int>("ds-stage1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("ds-stage2");
-    var stage3 = ItemFactory.Singleton.Memory<int>("ds-stage3");
+    var stage1 = TestItems.Memory<int>("ds-stage1");
+    var stage2 = TestItems.Memory<int>("ds-stage2");
+    var stage3 = TestItems.Memory<int>("ds-stage3");
     await stage1.Save(1).Run();
 
     var captured = new List<FlowMetadataContext>();
@@ -255,9 +256,9 @@ public class DagSliceMetadataTests
     // Mermaid metadata projections disagree on which nodes are in the
     // slice — the outgoing-metadata-correctness concern from the
     // maintainer notes.
-    var stage1 = ItemFactory.Singleton.Memory<int>("asl-stage1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("asl-stage2");
-    var stage3 = ItemFactory.Singleton.Memory<int>("asl-stage3");
+    var stage1 = TestItems.Memory<int>("asl-stage1");
+    var stage2 = TestItems.Memory<int>("asl-stage2");
+    var stage3 = TestItems.Memory<int>("asl-stage3");
     await stage1.Save(1).Run();
 
     var captured = new List<FlowMetadataContext>();
@@ -307,9 +308,9 @@ public class DagSliceMetadataTests
     // Consumers that want to draw the full graph with the active slice
     // highlighted depend on MergedFlow always being the full topology,
     // even under a slice. Verify it doesn't shrink to the slice.
-    var stage1 = ItemFactory.Singleton.Memory<int>("kf-stage1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("kf-stage2");
-    var stage3 = ItemFactory.Singleton.Memory<int>("kf-stage3");
+    var stage1 = TestItems.Memory<int>("kf-stage1");
+    var stage2 = TestItems.Memory<int>("kf-stage2");
+    var stage3 = TestItems.Memory<int>("kf-stage3");
     await stage1.Save(1).Run();
 
     var captured = new List<FlowMetadataContext>();
@@ -370,9 +371,9 @@ public class DagSliceMetadataTests
   [Test]
   public async Task Slice_DoesNotPhantomMergeStepFlowLabels()
   {
-    var stage1 = ItemFactory.Singleton.Memory<int>("sa-stage1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("sa-stage2");
-    var stage3 = ItemFactory.Singleton.Memory<int>("sa-stage3");
+    var stage1 = TestItems.Memory<int>("sa-stage1");
+    var stage2 = TestItems.Memory<int>("sa-stage2");
+    var stage3 = TestItems.Memory<int>("sa-stage3");
     await stage1.Save(1).Run();
 
     var captured = new List<FlowMetadataContext>();
@@ -475,10 +476,10 @@ public class DagSliceMetadataTests
     // edges — so requesting flow B activates steps from both A and B
     // when A's outputs feed B's inputs. The slice descriptor downstream
     // tooling reads is the same FlowMetadataContext fields.
-    var stage1 = ItemFactory.Singleton.Memory<int>("cs-stage1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("cs-stage2");
-    var stage3 = ItemFactory.Singleton.Memory<int>("cs-stage3");
-    var stage4 = ItemFactory.Singleton.Memory<int>("cs-stage4");
+    var stage1 = TestItems.Memory<int>("cs-stage1");
+    var stage2 = TestItems.Memory<int>("cs-stage2");
+    var stage3 = TestItems.Memory<int>("cs-stage3");
+    var stage4 = TestItems.Memory<int>("cs-stage4");
     await stage1.Save(1).Run();
 
     var captured = new List<FlowMetadataContext>();

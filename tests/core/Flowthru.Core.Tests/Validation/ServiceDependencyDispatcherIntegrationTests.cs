@@ -3,6 +3,7 @@ using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.Step;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.DependencyInjection;
@@ -75,7 +76,7 @@ public class ServiceDependencyDispatcherIntegrationTests
       flowLabel,
       b =>
       {
-        var output = ItemFactory.Singleton.Memory<int>($"{stepLabel}.out");
+        var output = TestItems.Memory<int>($"{stepLabel}.out");
         var step = new Step<FlowUnit, int>(
           label: stepLabel,
           transform: _ => FlowIO.Pure(0),

@@ -2,6 +2,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Schema;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Core.Tests.Storage;
 
@@ -106,7 +107,7 @@ public class ComposedAdapterFingerprintTests
   [Test]
   public void Item_OverMemoryStorage_TryGetFingerprint_ReturnsNull()
   {
-    var item = new Item<int>("mem", new MemoryStorageAdapter<int>());
+    var item = TestItems.Over<int>("mem", new MemoryStorageAdapter<int>());
     Assert.That(
       item.TryGetFingerprint(),
       Is.Null,
@@ -120,7 +121,7 @@ public class ComposedAdapterFingerprintTests
   {
     var path = Path.Combine(_tempDir, "item.bin");
     File.WriteAllBytes(path, new byte[] { 1, 2, 3 });
-    var item = new Item<byte[]>("file", new BinaryFileStorageAdapter(path));
+    var item = TestItems.Over<byte[]>("file", new BinaryFileStorageAdapter(path));
 
     var io = item.TryGetFingerprint();
     Assert.That(io, Is.Not.Null, "File-backed items participate in the cache plan.");

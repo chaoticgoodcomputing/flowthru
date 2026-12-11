@@ -1,5 +1,6 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
+using Flowthru.Tests.Kits.Catalog;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -108,15 +109,6 @@ public class MediumTests
     var medium = new LocalMedium(new Uri(file).AbsoluteUri).CreateMedium(BindingContext.Empty);
 
     Assert.That(((FileStorageMedium)medium).FilePath, Is.EqualTo(file));
-  }
-
-  [Test]
-  public void TheDirectFactories_OpenOnlyLocalFiles()
-  {
-    Assert.That(
-      () => ItemFactory.Singleton.Json<JsonExtSingletonRow>("Row", "s3://lake/row.json"),
-      Throws.InvalidOperationException.With.Message.Contain(".OnS3(")
-    );
   }
 
   private sealed class BucketFactory(IStorageMedium live) : IStorageMediumFactory<BucketMedium>

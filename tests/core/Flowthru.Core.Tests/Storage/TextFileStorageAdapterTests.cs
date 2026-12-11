@@ -2,6 +2,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using static Flowthru.Core.Tests.Storage.StorageAdapterTestHelpers;
 
@@ -165,8 +166,12 @@ public class TextFileStorageAdapterTests
   public async Task PreFlight_AdapterReportsNotFound_EmitsMissingInput()
   {
     var missingPath = Path.Combine(_tempDir, "absent.txt");
-    var input = new Item<string>("text-input", new TextFileStorageAdapter(missingPath)).Declaring();
-    var output = ItemFactory.Singleton.Memory<string>("text-output");
+    var input = TestItems.Bind(
+      Item.Of<string>("text-input")
+        .Declaring()
+        .Bind(_ => TestBindings.Adapter(new TextFileStorageAdapter(missingPath)))
+    );
+    var output = TestItems.Memory<string>("text-output");
 
     var flow = FlowBuilder.CreateFlow(
       "text-missing",

@@ -5,6 +5,7 @@ using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Core.Tests.Flow;
@@ -67,7 +68,10 @@ public class StreamedCheckTimingTests
 
   private async Task<IItem<IEnumerable<TestRow>>> Source()
   {
-    var source = ItemFactory.Enumerable.Json<TestRow>("orders", Path.Combine(_dir, "orders.json"));
+    var source = TestItems.Bind(
+      Item.Of<IEnumerable<TestRow>>("orders")
+        .Bind(b => b.Json().AtPath(Path.Combine(_dir, "orders.json")))
+    );
     await source.Save(Rows).Run();
     return source;
   }
@@ -176,7 +180,10 @@ public class StreamedCheckTimingTests
   )
   {
     var path = Path.Combine(_dir, "orders.json");
-    await ItemFactory.Enumerable.Json<TestRow>("seed", path).Save(Rows).Run();
+    await TestItems
+      .Bind(Item.Of<IEnumerable<TestRow>>("seed").Bind(b => b.Json().AtPath(path)))
+      .Save(Rows)
+      .Run();
     return new SourceCatalog().Bind(
       checks(Item.Of<IEnumerable<TestRow>>("orders")).Streamable().Bind(b => b.Json().AtPath(path))
     );

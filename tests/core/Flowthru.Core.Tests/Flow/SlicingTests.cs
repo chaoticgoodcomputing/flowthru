@@ -4,6 +4,7 @@ using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.Step;
+using Flowthru.Tests.Kits.Catalog;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Flowthru.Core.Tests.Flow;
@@ -46,10 +47,10 @@ public class SlicingTests
   public void SliceTo_LinearChain_IncludesTargetProducerAndAllUpstream()
   {
     // a → b → c → d → final
-    var a = ItemFactory.Singleton.Memory<int>("slice-linear-a");
-    var b = ItemFactory.Singleton.Memory<int>("slice-linear-b");
-    var c = ItemFactory.Singleton.Memory<int>("slice-linear-c");
-    var d = ItemFactory.Singleton.Memory<int>("slice-linear-d");
+    var a = TestItems.Memory<int>("slice-linear-a");
+    var b = TestItems.Memory<int>("slice-linear-b");
+    var c = TestItems.Memory<int>("slice-linear-c");
+    var d = TestItems.Memory<int>("slice-linear-d");
 
     var flow = FlowBuilder.CreateFlow(
       "linear",
@@ -79,11 +80,11 @@ public class SlicingTests
   {
     // Multi-source DAG: ensure the slice preserves the order returned by
     // DependencyAnalyzer rather than the order of the target list.
-    var srcA = ItemFactory.Singleton.Memory<int>("slice-order-a");
-    var midA = ItemFactory.Singleton.Memory<int>("slice-order-mid-a");
-    var srcB = ItemFactory.Singleton.Memory<int>("slice-order-b");
-    var midB = ItemFactory.Singleton.Memory<int>("slice-order-mid-b");
-    var sink = ItemFactory.Singleton.Memory<int>("slice-order-sink");
+    var srcA = TestItems.Memory<int>("slice-order-a");
+    var midA = TestItems.Memory<int>("slice-order-mid-a");
+    var srcB = TestItems.Memory<int>("slice-order-b");
+    var midB = TestItems.Memory<int>("slice-order-mid-b");
+    var sink = TestItems.Memory<int>("slice-order-sink");
 
     var flow = FlowBuilder.CreateFlow(
       "order",
@@ -119,9 +120,9 @@ public class SlicingTests
     // Diamond: src → main → mainOut
     //          src → side → sideOut
     // Slice to mainOut should drop the "side" step.
-    var src = ItemFactory.Singleton.Memory<int>("slice-branch-src");
-    var mainOut = ItemFactory.Singleton.Memory<int>("slice-branch-main");
-    var sideOut = ItemFactory.Singleton.Memory<int>("slice-branch-side");
+    var src = TestItems.Memory<int>("slice-branch-src");
+    var mainOut = TestItems.Memory<int>("slice-branch-main");
+    var sideOut = TestItems.Memory<int>("slice-branch-side");
 
     var flow = FlowBuilder.CreateFlow(
       "branch",
@@ -151,9 +152,9 @@ public class SlicingTests
     // src → a → aOut
     // src → b → bOut
     // Targets { aOut, bOut } should retain both branches.
-    var src = ItemFactory.Singleton.Memory<int>("slice-union-src");
-    var aOut = ItemFactory.Singleton.Memory<int>("slice-union-a");
-    var bOut = ItemFactory.Singleton.Memory<int>("slice-union-b");
+    var src = TestItems.Memory<int>("slice-union-src");
+    var aOut = TestItems.Memory<int>("slice-union-a");
+    var bOut = TestItems.Memory<int>("slice-union-b");
 
     var flow = FlowBuilder.CreateFlow(
       "union",
@@ -183,10 +184,10 @@ public class SlicingTests
     // src → shared → midA → outA
     //               → midB → outB
     // Targets { outA, outB } should include 'shared' once.
-    var src = ItemFactory.Singleton.Memory<int>("slice-shared-src");
-    var shared = ItemFactory.Singleton.Memory<int>("slice-shared-mid");
-    var midA = ItemFactory.Singleton.Memory<int>("slice-shared-midA");
-    var midB = ItemFactory.Singleton.Memory<int>("slice-shared-midB");
+    var src = TestItems.Memory<int>("slice-shared-src");
+    var shared = TestItems.Memory<int>("slice-shared-mid");
+    var midA = TestItems.Memory<int>("slice-shared-midA");
+    var midB = TestItems.Memory<int>("slice-shared-midB");
 
     var flow = FlowBuilder.CreateFlow(
       "shared",
@@ -218,8 +219,8 @@ public class SlicingTests
     // external inputs — silently skipped rather than throwing. (The
     // legacy `From`/`To`/`Only` surface threw `InvalidOperationException`;
     // the new surface has a smaller error vocabulary.)
-    var src = ItemFactory.Singleton.Memory<int>("slice-unknown-src");
-    var sink = ItemFactory.Singleton.Memory<int>("slice-unknown-sink");
+    var src = TestItems.Memory<int>("slice-unknown-src");
+    var sink = TestItems.Memory<int>("slice-unknown-sink");
 
     var flow = FlowBuilder.CreateFlow(
       "unknown",
@@ -244,8 +245,8 @@ public class SlicingTests
   {
     // A label that refers to an external input (no producing step in the
     // flow) yields no upstream — the slice is empty for that target alone.
-    var seed = ItemFactory.Singleton.Memory<int>("slice-seed");
-    var sink = ItemFactory.Singleton.Memory<int>("slice-seed-sink");
+    var seed = TestItems.Memory<int>("slice-seed");
+    var sink = TestItems.Memory<int>("slice-seed-sink");
 
     var flow = FlowBuilder.CreateFlow(
       "seed",
@@ -264,8 +265,8 @@ public class SlicingTests
   [Test]
   public void SliceTo_EmptyTargets_ReturnsEmptySlice()
   {
-    var src = ItemFactory.Singleton.Memory<int>("slice-empty-src");
-    var sink = ItemFactory.Singleton.Memory<int>("slice-empty-sink");
+    var src = TestItems.Memory<int>("slice-empty-src");
+    var sink = TestItems.Memory<int>("slice-empty-sink");
     var flow = FlowBuilder.CreateFlow(
       "empty",
       builder => builder.AddStep<int, int>("only", x => x, src, sink)
@@ -279,8 +280,8 @@ public class SlicingTests
   [Test]
   public void SliceTo_NullArguments_Throw()
   {
-    var src = ItemFactory.Singleton.Memory<int>("slice-null-src");
-    var sink = ItemFactory.Singleton.Memory<int>("slice-null-sink");
+    var src = TestItems.Memory<int>("slice-null-src");
+    var sink = TestItems.Memory<int>("slice-null-sink");
     var flow = FlowBuilder.CreateFlow(
       "null",
       builder => builder.AddStep<int, int>("only", x => x, src, sink)
@@ -303,9 +304,9 @@ public class SlicingTests
   [Test]
   public async Task RunSliceAsync_ExecutesOnlyStepsInSlice()
   {
-    var raw = ItemFactory.Singleton.Memory<int>("rsa-raw");
-    var mainOut = ItemFactory.Singleton.Memory<int>("rsa-main");
-    var sideOut = ItemFactory.Singleton.Memory<int>("rsa-side");
+    var raw = TestItems.Memory<int>("rsa-raw");
+    var mainOut = TestItems.Memory<int>("rsa-main");
+    var sideOut = TestItems.Memory<int>("rsa-side");
     await raw.Save(10).Run();
 
     var flow = FlowBuilder.CreateFlow(
@@ -338,10 +339,10 @@ public class SlicingTests
   {
     // a → b → c → d
     // Slicing to 'd' should run a, b, c — every transitive upstream.
-    var a = ItemFactory.Singleton.Memory<int>("rsa-trans-a");
-    var b = ItemFactory.Singleton.Memory<int>("rsa-trans-b");
-    var c = ItemFactory.Singleton.Memory<int>("rsa-trans-c");
-    var d = ItemFactory.Singleton.Memory<int>("rsa-trans-d");
+    var a = TestItems.Memory<int>("rsa-trans-a");
+    var b = TestItems.Memory<int>("rsa-trans-b");
+    var c = TestItems.Memory<int>("rsa-trans-c");
+    var d = TestItems.Memory<int>("rsa-trans-d");
     await a.Save(1).Run();
 
     var flow = FlowBuilder.CreateFlow(
@@ -370,8 +371,8 @@ public class SlicingTests
   {
     // Consistent with FlowSlicing.SliceTo: unknown targets are silently
     // skipped. RunSliceAsync therefore executes no steps and returns Success.
-    var src = ItemFactory.Singleton.Memory<int>("rsa-unknown-src");
-    var sink = ItemFactory.Singleton.Memory<int>("rsa-unknown-sink");
+    var src = TestItems.Memory<int>("rsa-unknown-src");
+    var sink = TestItems.Memory<int>("rsa-unknown-sink");
     await src.Save(7).Run();
 
     var flow = FlowBuilder.CreateFlow(
@@ -400,8 +401,8 @@ public class SlicingTests
   {
     // The original BuiltFlow's Label survives slicing — the slice is a
     // derived view; the source flow's identity is unchanged.
-    var src = ItemFactory.Singleton.Memory<int>("rsa-label-src");
-    var sink = ItemFactory.Singleton.Memory<int>("rsa-label-sink");
+    var src = TestItems.Memory<int>("rsa-label-src");
+    var sink = TestItems.Memory<int>("rsa-label-sink");
     await src.Save(1).Run();
 
     var flow = FlowBuilder.CreateFlow(
@@ -428,9 +429,9 @@ public class SlicingTests
     // After slicing, each step's FlowLabel must still name the flow that
     // *defined* the step — never the synthetic "__merged__" key the host
     // uses for the union BuiltFlow.
-    var raw = ItemFactory.Singleton.Memory<int>("attr-raw");
-    var b = ItemFactory.Singleton.Memory<int>("attr-b");
-    var c = ItemFactory.Singleton.Memory<int>("attr-c");
+    var raw = TestItems.Memory<int>("attr-raw");
+    var b = TestItems.Memory<int>("attr-b");
+    var c = TestItems.Memory<int>("attr-c");
 
     var flow = FlowBuilder.CreateFlow(
       "Ingest",
@@ -459,9 +460,9 @@ public class SlicingTests
     // Two registered flows. After registration the host builds a merged
     // BuiltFlow labelled "__merged__" — but each individual step must
     // still carry its pre-merge flow label.
-    var stage1 = ItemFactory.Singleton.Memory<int>("ms-attr-1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("ms-attr-2");
-    var stage3 = ItemFactory.Singleton.Memory<int>("ms-attr-3");
+    var stage1 = TestItems.Memory<int>("ms-attr-1");
+    var stage2 = TestItems.Memory<int>("ms-attr-2");
+    var stage3 = TestItems.Memory<int>("ms-attr-3");
     await stage1.Save(2).Run();
 
     var services = new ServiceCollection();
@@ -518,9 +519,9 @@ public class SlicingTests
     // "__merged__" key the merged BuiltFlow itself uses. We pin this at the
     // metadata-provider boundary: the same surface JSON / Mermaid providers
     // see, which is where the phantom "merged" flow attribution bug surfaces.
-    var stage1 = ItemFactory.Singleton.Memory<int>("ms-full-1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("ms-full-2");
-    var stage3 = ItemFactory.Singleton.Memory<int>("ms-full-3");
+    var stage1 = TestItems.Memory<int>("ms-full-1");
+    var stage2 = TestItems.Memory<int>("ms-full-2");
+    var stage3 = TestItems.Memory<int>("ms-full-3");
     await stage1.Save(1).Run();
 
     var capture = new FlowLabelCaptureProvider();
@@ -598,9 +599,9 @@ public class SlicingTests
     // The slice runs only a subset of the merged DAG — but every step
     // that *does* run must still report its defining flow. The metadata
     // provider sees both the full merged BuiltFlow and the active slice.
-    var stage1 = ItemFactory.Singleton.Memory<int>("sm-1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("sm-2");
-    var stage3 = ItemFactory.Singleton.Memory<int>("sm-3");
+    var stage1 = TestItems.Memory<int>("sm-1");
+    var stage2 = TestItems.Memory<int>("sm-2");
+    var stage3 = TestItems.Memory<int>("sm-3");
     await stage1.Save(1).Run();
 
     var capture = new FlowLabelCaptureProvider();
@@ -665,10 +666,10 @@ public class SlicingTests
   {
     // Two independent flows — no shared intermediate items. Slicing to the
     // "first" flow's label must not run the "second" flow's step.
-    var src1 = ItemFactory.Singleton.Memory<int>("fts-1-src");
-    var sink1 = ItemFactory.Singleton.Memory<int>("fts-1-sink");
-    var src2 = ItemFactory.Singleton.Memory<int>("fts-2-src");
-    var sink2 = ItemFactory.Singleton.Memory<int>("fts-2-sink");
+    var src1 = TestItems.Memory<int>("fts-1-src");
+    var sink1 = TestItems.Memory<int>("fts-1-sink");
+    var src2 = TestItems.Memory<int>("fts-2-src");
+    var sink2 = TestItems.Memory<int>("fts-2-sink");
     await src1.Save(1).Run();
     await src2.Save(1).Run();
 
@@ -719,9 +720,9 @@ public class SlicingTests
     // upstream's output feeds downstream's input. Slicing to 'downstream'
     // must pull in 'upstream' too — the merged-DAG slice walks dependencies
     // through the shared intermediate.
-    var stage1 = ItemFactory.Singleton.Memory<int>("xfd-1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("xfd-2");
-    var stage3 = ItemFactory.Singleton.Memory<int>("xfd-3");
+    var stage1 = TestItems.Memory<int>("xfd-1");
+    var stage2 = TestItems.Memory<int>("xfd-2");
+    var stage3 = TestItems.Memory<int>("xfd-3");
     await stage1.Save(2).Run();
 
     var services = new ServiceCollection();
@@ -767,8 +768,8 @@ public class SlicingTests
   [Test]
   public void FlowthruService_RunAsync_UnknownFlowLabel_Throws()
   {
-    var src = ItemFactory.Singleton.Memory<int>("xfu-src");
-    var sink = ItemFactory.Singleton.Memory<int>("xfu-sink");
+    var src = TestItems.Memory<int>("xfu-src");
+    var sink = TestItems.Memory<int>("xfu-sink");
 
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
@@ -801,9 +802,9 @@ public class SlicingTests
     // A slice whose only external inputs live in memory must pass pre-flight
     // without ever touching the filesystem (the legacy behaviour assumed
     // it could short-circuit external-producer checks).
-    var memSrc = ItemFactory.Singleton.Memory<int>("mem-only-src");
-    var memMid = ItemFactory.Singleton.Memory<int>("mem-only-mid");
-    var memOut = ItemFactory.Singleton.Memory<int>("mem-only-out");
+    var memSrc = TestItems.Memory<int>("mem-only-src");
+    var memMid = TestItems.Memory<int>("mem-only-mid");
+    var memOut = TestItems.Memory<int>("mem-only-out");
     await memSrc.Save(5).Run();
 
     var flow = FlowBuilder.CreateFlow(
@@ -836,8 +837,8 @@ public class SlicingTests
     // inspect it as external rather than treating it as an internal
     // intermediate. We model the sliced view by constructing a one-step
     // flow whose input is the would-be intermediate, pre-seeded.
-    var bIntermediate = ItemFactory.Singleton.Memory<int>("rsa-ext-mid");
-    var cOutput = ItemFactory.Singleton.Memory<int>("rsa-ext-out");
+    var bIntermediate = TestItems.Memory<int>("rsa-ext-mid");
+    var cOutput = TestItems.Memory<int>("rsa-ext-out");
     await bIntermediate.Save(99).Run();
 
     var lastOnlyFlow = FlowBuilder.CreateFlow(
@@ -862,9 +863,9 @@ public class SlicingTests
   public void Strategy_To_EquivalentToSliceTo()
   {
     // To(...) is a thin wrapper over FlowSlicing.SliceTo — same result.
-    var src = ItemFactory.Singleton.Memory<int>("strat-to-src");
-    var mid = ItemFactory.Singleton.Memory<int>("strat-to-mid");
-    var sink = ItemFactory.Singleton.Memory<int>("strat-to-sink");
+    var src = TestItems.Memory<int>("strat-to-src");
+    var mid = TestItems.Memory<int>("strat-to-mid");
+    var sink = TestItems.Memory<int>("strat-to-sink");
     var flow = FlowBuilder.CreateFlow(
       "to",
       b =>
@@ -888,9 +889,9 @@ public class SlicingTests
   [Test]
   public void Strategy_From_IncludesDownstreamSteps()
   {
-    var src = ItemFactory.Singleton.Memory<int>("strat-from-src");
-    var mid = ItemFactory.Singleton.Memory<int>("strat-from-mid");
-    var sink = ItemFactory.Singleton.Memory<int>("strat-from-sink");
+    var src = TestItems.Memory<int>("strat-from-src");
+    var mid = TestItems.Memory<int>("strat-from-mid");
+    var sink = TestItems.Memory<int>("strat-from-sink");
     var flow = FlowBuilder.CreateFlow(
       "from",
       b =>
@@ -914,9 +915,9 @@ public class SlicingTests
   [Test]
   public void Strategy_Only_SelectsExactSteps()
   {
-    var src = ItemFactory.Singleton.Memory<int>("only-src");
-    var mid = ItemFactory.Singleton.Memory<int>("only-mid");
-    var sink = ItemFactory.Singleton.Memory<int>("only-sink");
+    var src = TestItems.Memory<int>("only-src");
+    var mid = TestItems.Memory<int>("only-mid");
+    var sink = TestItems.Memory<int>("only-sink");
     var flow = FlowBuilder.CreateFlow(
       "only",
       b =>
@@ -938,10 +939,10 @@ public class SlicingTests
   [Test]
   public void Strategy_Flows_SelectsByFlowLabel()
   {
-    var srcA = ItemFactory.Singleton.Memory<int>("flowsel-a-src");
-    var sinkA = ItemFactory.Singleton.Memory<int>("flowsel-a-sink");
-    var srcB = ItemFactory.Singleton.Memory<int>("flowsel-b-src");
-    var sinkB = ItemFactory.Singleton.Memory<int>("flowsel-b-sink");
+    var srcA = TestItems.Memory<int>("flowsel-a-src");
+    var sinkA = TestItems.Memory<int>("flowsel-a-sink");
+    var srcB = TestItems.Memory<int>("flowsel-b-src");
+    var sinkB = TestItems.Memory<int>("flowsel-b-sink");
     // Each FlowBuilder.CreateFlow stamps its Label onto every step's FlowLabel.
     var alpha = FlowBuilder.CreateFlow(
       "Alpha",
@@ -969,9 +970,9 @@ public class SlicingTests
   [Test]
   public void Strategy_All_ReturnsEveryStep()
   {
-    var src = ItemFactory.Singleton.Memory<int>("all-src");
-    var mid = ItemFactory.Singleton.Memory<int>("all-mid");
-    var sink = ItemFactory.Singleton.Memory<int>("all-sink");
+    var src = TestItems.Memory<int>("all-src");
+    var mid = TestItems.Memory<int>("all-mid");
+    var sink = TestItems.Memory<int>("all-sink");
     var flow = FlowBuilder.CreateFlow(
       "all",
       b =>
@@ -993,8 +994,8 @@ public class SlicingTests
   [Test]
   public void Strategy_None_ReturnsEmpty()
   {
-    var src = ItemFactory.Singleton.Memory<int>("none-src");
-    var sink = ItemFactory.Singleton.Memory<int>("none-sink");
+    var src = TestItems.Memory<int>("none-src");
+    var sink = TestItems.Memory<int>("none-sink");
     var flow = FlowBuilder.CreateFlow("none", b => b.AddStep<int, int>("A", x => x, src, sink));
 
     var sliced = new FlowSliceStrategy.None().Apply(flow.Steps, BuildProducerMap(flow));
@@ -1005,8 +1006,8 @@ public class SlicingTests
   [Test]
   public void Strategy_GlobPattern_OnlyMatchesByWildcard()
   {
-    var src = ItemFactory.Singleton.Memory<int>("glob-src");
-    var sink = ItemFactory.Singleton.Memory<int>("glob-sink");
+    var src = TestItems.Memory<int>("glob-src");
+    var sink = TestItems.Memory<int>("glob-sink");
     var flow = FlowBuilder.CreateFlow(
       "glob",
       b =>
@@ -1029,9 +1030,9 @@ public class SlicingTests
   [Test]
   public void Strategy_GlobPattern_ItemLabelExpansionInTo()
   {
-    var srcA = ItemFactory.Singleton.Memory<int>("data.region.us");
-    var srcB = ItemFactory.Singleton.Memory<int>("data.region.eu");
-    var srcOther = ItemFactory.Singleton.Memory<int>("metrics.region.us");
+    var srcA = TestItems.Memory<int>("data.region.us");
+    var srcB = TestItems.Memory<int>("data.region.eu");
+    var srcOther = TestItems.Memory<int>("metrics.region.us");
     var flow = FlowBuilder.CreateFlow(
       "globitem",
       b =>
@@ -1059,10 +1060,10 @@ public class SlicingTests
   {
     // Three-step flow: A → B → C. From(srcA-out) gives {A,B,C}; Only(B) gives {B}.
     // And of the two: {B}.
-    var src = ItemFactory.Singleton.Memory<int>("and-src");
-    var mid = ItemFactory.Singleton.Memory<int>("and-mid");
-    var midB = ItemFactory.Singleton.Memory<int>("and-midB");
-    var sink = ItemFactory.Singleton.Memory<int>("and-sink");
+    var src = TestItems.Memory<int>("and-src");
+    var mid = TestItems.Memory<int>("and-mid");
+    var midB = TestItems.Memory<int>("and-midB");
+    var sink = TestItems.Memory<int>("and-sink");
     var flow = FlowBuilder.CreateFlow(
       "and",
       b =>
@@ -1088,10 +1089,10 @@ public class SlicingTests
   [Test]
   public void Strategy_Or_IsUnion()
   {
-    var src = ItemFactory.Singleton.Memory<int>("or-src");
-    var mid = ItemFactory.Singleton.Memory<int>("or-mid");
-    var midB = ItemFactory.Singleton.Memory<int>("or-midB");
-    var sink = ItemFactory.Singleton.Memory<int>("or-sink");
+    var src = TestItems.Memory<int>("or-src");
+    var mid = TestItems.Memory<int>("or-mid");
+    var midB = TestItems.Memory<int>("or-midB");
+    var sink = TestItems.Memory<int>("or-sink");
     var flow = FlowBuilder.CreateFlow(
       "or",
       b =>
@@ -1119,11 +1120,11 @@ public class SlicingTests
   {
     // Even when sub-strategies pick non-contiguous steps, the resolved
     // step list keeps the source list's topo order.
-    var src = ItemFactory.Singleton.Memory<int>("topo-src");
-    var mid1 = ItemFactory.Singleton.Memory<int>("topo-mid1");
-    var mid2 = ItemFactory.Singleton.Memory<int>("topo-mid2");
-    var mid3 = ItemFactory.Singleton.Memory<int>("topo-mid3");
-    var sink = ItemFactory.Singleton.Memory<int>("topo-sink");
+    var src = TestItems.Memory<int>("topo-src");
+    var mid1 = TestItems.Memory<int>("topo-mid1");
+    var mid2 = TestItems.Memory<int>("topo-mid2");
+    var mid3 = TestItems.Memory<int>("topo-mid3");
+    var sink = TestItems.Memory<int>("topo-sink");
     var flow = FlowBuilder.CreateFlow(
       "topo",
       b =>
@@ -1152,9 +1153,9 @@ public class SlicingTests
   [Test]
   public async Task BuiltFlow_RunSliceAsync_AcceptsStrategy_AlgebraComposes()
   {
-    var src = ItemFactory.Singleton.Memory<int>("runslice-src");
-    var mid = ItemFactory.Singleton.Memory<int>("runslice-mid");
-    var sink = ItemFactory.Singleton.Memory<int>("runslice-sink");
+    var src = TestItems.Memory<int>("runslice-src");
+    var mid = TestItems.Memory<int>("runslice-mid");
+    var sink = TestItems.Memory<int>("runslice-sink");
     await src.Save(7).Run();
 
     var flow = FlowBuilder.CreateFlow(
@@ -1187,10 +1188,10 @@ public class SlicingTests
   public void Strategy_Not_OfOnly_ReturnsComplement()
   {
     // 3-step linear flow: A → B → C. Not(Only(B)) ≡ {A, C}.
-    var src = ItemFactory.Singleton.Memory<int>("not-only-src");
-    var midAB = ItemFactory.Singleton.Memory<int>("not-only-midAB");
-    var midBC = ItemFactory.Singleton.Memory<int>("not-only-midBC");
-    var sink = ItemFactory.Singleton.Memory<int>("not-only-sink");
+    var src = TestItems.Memory<int>("not-only-src");
+    var midAB = TestItems.Memory<int>("not-only-midAB");
+    var midBC = TestItems.Memory<int>("not-only-midBC");
+    var sink = TestItems.Memory<int>("not-only-sink");
     var flow = FlowBuilder.CreateFlow(
       "not-only",
       b =>
@@ -1217,9 +1218,9 @@ public class SlicingTests
   public void Strategy_Not_OfNot_IsIdentity()
   {
     // Double-complement law: Not(Not(X)) ≡ X (as a set of steps).
-    var src = ItemFactory.Singleton.Memory<int>("not-not-src");
-    var mid = ItemFactory.Singleton.Memory<int>("not-not-mid");
-    var sink = ItemFactory.Singleton.Memory<int>("not-not-sink");
+    var src = TestItems.Memory<int>("not-not-src");
+    var mid = TestItems.Memory<int>("not-not-mid");
+    var sink = TestItems.Memory<int>("not-not-sink");
     var flow = FlowBuilder.CreateFlow(
       "not-not",
       b =>
@@ -1248,9 +1249,9 @@ public class SlicingTests
   public void Strategy_Difference_All_X_IsNot_X()
   {
     // Difference(All, X) ≡ Not(X). Convenience-constructor identity.
-    var src = ItemFactory.Singleton.Memory<int>("diff-src");
-    var mid = ItemFactory.Singleton.Memory<int>("diff-mid");
-    var sink = ItemFactory.Singleton.Memory<int>("diff-sink");
+    var src = TestItems.Memory<int>("diff-src");
+    var mid = TestItems.Memory<int>("diff-mid");
+    var sink = TestItems.Memory<int>("diff-sink");
     var flow = FlowBuilder.CreateFlow(
       "diff",
       b =>
@@ -1284,8 +1285,8 @@ public class SlicingTests
   public void Strategy_Excluding_IsConvenientAliasOfNot()
   {
     // Excluding(...) is the static convenience constructor for Not.
-    var src = ItemFactory.Singleton.Memory<int>("excl-src");
-    var sink = ItemFactory.Singleton.Memory<int>("excl-sink");
+    var src = TestItems.Memory<int>("excl-src");
+    var sink = TestItems.Memory<int>("excl-sink");
     var flow = FlowBuilder.CreateFlow("excl", b => b.AddStep<int, int>("A", x => x, src, sink));
 
     var strat = FlowSliceStrategy.Excluding(FlowSliceStrategy.OnlySteps("A"));
@@ -1299,9 +1300,9 @@ public class SlicingTests
   {
     // And(To(sink), Not(Flows("Ingest"))) — slice upstream to 'sink' but
     // drop every step whose FlowLabel is "Ingest".
-    var srcA = ItemFactory.Singleton.Memory<int>("af-srcA");
-    var midA = ItemFactory.Singleton.Memory<int>("af-midA");
-    var sink = ItemFactory.Singleton.Memory<int>("af-sink");
+    var srcA = TestItems.Memory<int>("af-srcA");
+    var midA = TestItems.Memory<int>("af-midA");
+    var sink = TestItems.Memory<int>("af-sink");
 
     // Two flows: "Ingest" produces midA from srcA; "Score" consumes midA → sink.
     var ingest = FlowBuilder.CreateFlow(
@@ -1334,8 +1335,8 @@ public class SlicingTests
   public void Strategy_Not_All_IsNone()
   {
     // Edge: Not(All) ≡ None.
-    var src = ItemFactory.Singleton.Memory<int>("notall-src");
-    var sink = ItemFactory.Singleton.Memory<int>("notall-sink");
+    var src = TestItems.Memory<int>("notall-src");
+    var sink = TestItems.Memory<int>("notall-sink");
     var flow = FlowBuilder.CreateFlow("notall", b => b.AddStep<int, int>("A", x => x, src, sink));
 
     var sliced = new FlowSliceStrategy.Not(new FlowSliceStrategy.All()).Apply(
@@ -1350,9 +1351,9 @@ public class SlicingTests
   public void Strategy_Not_None_IsAll()
   {
     // Edge: Not(None) ≡ All.
-    var src = ItemFactory.Singleton.Memory<int>("notnone-src");
-    var mid = ItemFactory.Singleton.Memory<int>("notnone-mid");
-    var sink = ItemFactory.Singleton.Memory<int>("notnone-sink");
+    var src = TestItems.Memory<int>("notnone-src");
+    var mid = TestItems.Memory<int>("notnone-mid");
+    var sink = TestItems.Memory<int>("notnone-sink");
     var flow = FlowBuilder.CreateFlow(
       "notnone",
       b =>

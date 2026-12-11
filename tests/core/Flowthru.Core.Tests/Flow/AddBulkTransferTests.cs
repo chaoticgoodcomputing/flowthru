@@ -5,6 +5,7 @@ using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.DependencyInjection;
@@ -84,7 +85,9 @@ public class AddBulkTransferTests
     // A real composed JSON source (streams via ISupportsStreamingView)
     // into a sink-capable target — the streaming fallback end-to-end.
     var path = Path.Combine(_tempDir, "orders.json");
-    var source = ItemFactory.Enumerable.Json<TestRow>("orders", path);
+    var source = TestItems.Bind(
+      Item.Of<IEnumerable<TestRow>>("orders").Bind(b => b.Json().AtPath(path))
+    );
     var rows = new[]
     {
       new TestRow { Id = 1, Name = "alpha" },
@@ -531,8 +534,8 @@ public class AddBulkTransferTests
     // Memory-backed items can neither stream reads nor open a batch sink,
     // so the streaming fallback is infeasible on both ends — and both
     // problems must surface at once, not one per re-run.
-    var source = ItemFactory.Enumerable.Memory<TestRow>("orders");
-    var target = ItemFactory.Enumerable.Memory<TestRow>("warehouse");
+    var source = TestItems.Memory<IEnumerable<TestRow>>("orders");
+    var target = TestItems.Memory<IEnumerable<TestRow>>("warehouse");
 
     var negotiation = BulkTransferNegotiation.Negotiate(source, target);
 
@@ -604,7 +607,9 @@ public class AddBulkTransferTests
   public async Task FlowthruService_ReportsSelectedRung_InValidationOutput()
   {
     var path = Path.Combine(_tempDir, "orders.json");
-    var source = ItemFactory.Enumerable.Json<TestRow>("orders", path);
+    var source = TestItems.Bind(
+      Item.Of<IEnumerable<TestRow>>("orders").Bind(b => b.Json().AtPath(path))
+    );
     await source
       .Save(
         new[]

@@ -3,6 +3,7 @@ using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 
 namespace Flowthru.Core.Tests.Validation;
@@ -129,11 +130,11 @@ public class ReadWarningPreFlightTests
   }
 
   [Test]
-  public void PublicConstructor_KeepsTheGivenStructuralChecks()
+  public void TheBindingsStructuralChecks_ReachTheItem()
   {
-    var item = new Item<int>("in", new ProbeAdapter(Drifted, Drifted), WithDriftWarning);
+    var item = TestItems.Over<int>("in", new ProbeAdapter(Drifted, Drifted), WithDriftWarning);
 
-    Assert.That(item.StructuralChecks, Is.SameAs(WithDriftWarning));
+    Assert.That(((Item<int>)item).StructuralChecks, Is.SameAs(WithDriftWarning));
   }
 
   private static async Task<PreFlightReport> Run(IItem<int> input, InspectionLevel depth)
@@ -148,7 +149,7 @@ public class ReadWarningPreFlightTests
   private static BuiltFlow Flow(IItem<int> input) =>
     FlowBuilder.CreateFlow(
       "read-warning",
-      b => b.AddStep<int, int>("step", x => x, input, ItemFactory.Singleton.Memory<int>("out"))
+      b => b.AddStep<int, int>("step", x => x, input, TestItems.Memory<int>("out"))
     );
 
   private static IItem<int> Input(
@@ -156,13 +157,14 @@ public class ReadWarningPreFlightTests
     StructuralChecks<int>? checks,
     ValidationResult? target = null
   ) =>
-    new Item<int>(
-      "in",
-      new ProbeAdapter(read, target ?? ValidationResult.Success()),
-      ItemChecks<int>.Empty,
-      logger: null,
-      structuralChecks: checks
-    ).Declaring(); // built-ins are opt-in: the input declares the read-side ones
+    // Built-ins are opt-in: the input declares the read-side ones.
+    TestItems.Bind(
+      Item.Of<int>("in")
+        .Declaring()
+        .Bind(_ =>
+          TestBindings.Adapter(new ProbeAdapter(read, target ?? ValidationResult.Success()), checks)
+        )
+    );
 
   /// <summary>An adapter whose read probes answer <paramref name="read"/>.</summary>
   private sealed class ProbeAdapter(ValidationResult read, ValidationResult target)

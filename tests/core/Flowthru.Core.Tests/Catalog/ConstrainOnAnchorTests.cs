@@ -2,6 +2,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Core.Tests.Catalog;
@@ -226,7 +227,10 @@ public class ConstrainOnAnchorTests
   [Test]
   public void AnUnconstrainedItemOverAReadOnlyImporter_WithholdsItsBulkImport()
   {
-    var item = new Item<IEnumerable<Company>>("ReadOnlyStore", new BulkAdapter(canWrite: false));
+    var item = TestItems.Over<IEnumerable<Company>>(
+      "ReadOnlyStore",
+      new BulkAdapter(canWrite: false)
+    );
 
     Assert.That(item.TryGetBulkImport(), Is.Null);
   }

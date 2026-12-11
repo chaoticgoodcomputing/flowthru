@@ -3,6 +3,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 
 namespace Flowthru.Core.Tests.Validation;
@@ -60,9 +61,9 @@ public class ParallelPreFlightTests
     var input2 = MakeItem("input_2", new FailingInspectionAdapter("input_2"));
     var input3 = MakeItem("input_3", new FailingInspectionAdapter("input_3"));
 
-    var output1 = ItemFactory.Singleton.Memory<int>("output_1");
-    var output2 = ItemFactory.Singleton.Memory<int>("output_2");
-    var output3 = ItemFactory.Singleton.Memory<int>("output_3");
+    var output1 = TestItems.Memory<int>("output_1");
+    var output2 = TestItems.Memory<int>("output_2");
+    var output3 = TestItems.Memory<int>("output_3");
 
     var flow = FlowBuilder.CreateFlow(
       "parallel-aggregate",
@@ -122,9 +123,9 @@ public class ParallelPreFlightTests
       new RecordingInspectionAdapter(log, "input_3", InspectionDelay)
     );
 
-    var output1 = ItemFactory.Singleton.Memory<int>("output_1");
-    var output2 = ItemFactory.Singleton.Memory<int>("output_2");
-    var output3 = ItemFactory.Singleton.Memory<int>("output_3");
+    var output1 = TestItems.Memory<int>("output_1");
+    var output2 = TestItems.Memory<int>("output_2");
+    var output3 = TestItems.Memory<int>("output_3");
 
     var flow = FlowBuilder.CreateFlow(
       "parallel-overlap",
@@ -182,9 +183,9 @@ public class ParallelPreFlightTests
       new RecordingInspectionAdapter(log, "input_3", InspectionDelay)
     );
 
-    var output1 = ItemFactory.Singleton.Memory<int>("output_1");
-    var output2 = ItemFactory.Singleton.Memory<int>("output_2");
-    var output3 = ItemFactory.Singleton.Memory<int>("output_3");
+    var output1 = TestItems.Memory<int>("output_1");
+    var output2 = TestItems.Memory<int>("output_2");
+    var output3 = TestItems.Memory<int>("output_3");
 
     var flow = FlowBuilder.CreateFlow(
       "parallel-sequential",
@@ -221,7 +222,7 @@ public class ParallelPreFlightTests
   // ─────────────────────────────────────────────────────────────────────────
 
   private static IItem<int> MakeItem(string label, IStorageAdapter<int> adapter) =>
-    new Item<int>(label, adapter).Declaring();
+    TestItems.Bind(Item.Of<int>(label).Declaring().Bind(_ => TestBindings.Adapter(adapter)));
 
   /// <summary>
   /// Adapter whose <see cref="ProbeSample"/> always returns a failing

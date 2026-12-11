@@ -1,5 +1,6 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Schema;
+using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Core.Tests.Catalog;
 
@@ -101,7 +102,7 @@ public class ItemMetadataTests
   [Test]
   public void ItemOutsideACatalog_HasNoDescription()
   {
-    var metadata = ItemFactory.Singleton.Memory<int>("loose").Metadata();
+    var metadata = TestItems.Memory<int>("loose").Metadata();
 
     Assert.That(metadata.Description, Is.Null);
     Assert.That(metadata.Fields, Is.Empty);

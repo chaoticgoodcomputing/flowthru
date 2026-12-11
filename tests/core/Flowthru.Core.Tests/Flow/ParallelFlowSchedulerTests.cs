@@ -3,6 +3,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Flowthru.Core.Tests.Flow;
@@ -21,9 +22,9 @@ public class ParallelFlowSchedulerTests
   [Test]
   public async Task Parallelism1_LinearChain_RunsInTopologicalOrder()
   {
-    var s1 = ItemFactory.Singleton.Memory<int>("p1-1");
-    var s2 = ItemFactory.Singleton.Memory<int>("p1-2");
-    var s3 = ItemFactory.Singleton.Memory<int>("p1-3");
+    var s1 = TestItems.Memory<int>("p1-1");
+    var s2 = TestItems.Memory<int>("p1-2");
+    var s3 = TestItems.Memory<int>("p1-3");
     await s1.Save(10).Run();
 
     var observed = new List<string>();
@@ -68,9 +69,9 @@ public class ParallelFlowSchedulerTests
   [Test]
   public async Task Parallelism1_StopOnFirstError_SkipsRemaining()
   {
-    var s1 = ItemFactory.Singleton.Memory<int>("p1-fail-1");
-    var s2 = ItemFactory.Singleton.Memory<int>("p1-fail-2");
-    var s3 = ItemFactory.Singleton.Memory<int>("p1-fail-3");
+    var s1 = TestItems.Memory<int>("p1-fail-1");
+    var s2 = TestItems.Memory<int>("p1-fail-2");
+    var s3 = TestItems.Memory<int>("p1-fail-3");
     await s1.Save(0).Run();
 
     var flow = FlowBuilder.CreateFlow(
@@ -95,8 +96,8 @@ public class ParallelFlowSchedulerTests
   [Test]
   public async Task Parallelism1_DryRun_AllStepsSkipped()
   {
-    var input = ItemFactory.Singleton.Memory<int>("p1-dry-in");
-    var output = ItemFactory.Singleton.Memory<int>("p1-dry-out");
+    var input = TestItems.Memory<int>("p1-dry-in");
+    var output = TestItems.Memory<int>("p1-dry-out");
     await input.Save(1).Run();
 
     var flow = FlowBuilder.CreateFlow(
@@ -122,9 +123,9 @@ public class ParallelFlowSchedulerTests
     //   raw → B → out_b
     // Steps A and B share no data dependency, so under Parallelism>=2
     // they should run concurrently.
-    var raw = ItemFactory.Singleton.Memory<int>("d-raw");
-    var outA = ItemFactory.Singleton.Memory<int>("d-out-a");
-    var outB = ItemFactory.Singleton.Memory<int>("d-out-b");
+    var raw = TestItems.Memory<int>("d-raw");
+    var outA = TestItems.Memory<int>("d-out-a");
+    var outB = TestItems.Memory<int>("d-out-b");
     await raw.Save(0).Run();
 
     var aGate = new TaskCompletionSource();
@@ -177,9 +178,9 @@ public class ParallelFlowSchedulerTests
   {
     // Even at high parallelism, dependent steps cannot run
     // concurrently with their producer.
-    var s1 = ItemFactory.Singleton.Memory<int>("p4-1");
-    var s2 = ItemFactory.Singleton.Memory<int>("p4-2");
-    var s3 = ItemFactory.Singleton.Memory<int>("p4-3");
+    var s1 = TestItems.Memory<int>("p4-1");
+    var s2 = TestItems.Memory<int>("p4-2");
+    var s3 = TestItems.Memory<int>("p4-3");
     await s1.Save(1).Run();
 
     int? observedAtB = null;

@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Schema;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Microsoft.Extensions.Configuration;
 
 namespace Flowthru.Core.Tests.Catalog;
@@ -74,8 +75,10 @@ public class CapabilityDeclarationTests
   }
 
   private async Task Write(string file, params int[] ids) =>
-    await ItemFactory
-      .Enumerable.Json<Order>("seed", Path.Combine(_root, file))
+    await TestItems
+      .Bind(
+        Item.Of<IEnumerable<Order>>("seed").Bind(b => b.Json().AtPath(Path.Combine(_root, file)))
+      )
       .Save(ids.Select(id => new Order { Id = id }))
       .Run();
 
@@ -121,7 +124,7 @@ public class CapabilityDeclarationTests
   {
     await Write("standalone.json", 4, 5);
 
-    var orders = ItemFactory.Bind(
+    var orders = TestItems.Bind(
       Item.Of<IEnumerable<Order>>("Orders")
         .Streamable()
         .Bind(b => b.Json().AtPath("standalone.json")),

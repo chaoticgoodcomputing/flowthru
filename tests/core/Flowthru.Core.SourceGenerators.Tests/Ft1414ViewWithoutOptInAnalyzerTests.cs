@@ -172,10 +172,7 @@ public class Ft1414ViewWithoutOptInAnalyzerTests
 
   [Test]
   public async Task AsStream_OnAnItemThatIsntACatalogProperty_IsLeftToRunTime() =>
-    Assert.That(
-      await SameProject("ItemFactory.Enumerable.Json<Shop.Order>(\"x\", \"x.json\").AsStream()"),
-      Is.Empty
-    );
+    Assert.That(await SameProject("new[] { catalog.Plain }[0].AsStream()"), Is.Empty);
 
   [Test]
   public async Task AcrossProjects_AnItemDeclaredWithoutStreamable_IsAnError()

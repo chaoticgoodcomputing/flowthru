@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Core.Tests.Catalog;
@@ -40,7 +41,7 @@ public class StorageFacetsTests
   [Test]
   public async Task Item_ReadsItsAdaptersFacetsThroughTheConveniences()
   {
-    IItem item = new Item<IEnumerable<int>>("Faceted", new FacetedAdapter(canWrite: true));
+    IItem item = TestItems.Over<IEnumerable<int>>("Faceted", new FacetedAdapter(canWrite: true));
 
     Assert.Multiple(() =>
     {
@@ -55,7 +56,7 @@ public class StorageFacetsTests
   [Test]
   public async Task GetCountAsync_WithoutACount_FailsThroughTheEffect()
   {
-    IItem item = ItemFactory.Singleton.Memory<int>("Plain");
+    IItem item = TestItems.Memory<int>("Plain");
 
     Assert.That(item.HasEfficientCount(), Is.False);
     var result = await item.GetCountAsync().Run();
@@ -69,7 +70,11 @@ public class StorageFacetsTests
   [Test]
   public void AStreamingView_GivesItsOriginsFacets()
   {
-    var origin = new Item<IEnumerable<int>>("Faceted", new FacetedAdapter(canWrite: true));
+    var origin = TestItems.Bind(
+      Item.Of<IEnumerable<int>>("Faceted")
+        .Streamable()
+        .Bind(_ => TestBindings.Streaming(new FacetedAdapter(canWrite: true)))
+    );
 
     IItem view = origin.AsStream();
 

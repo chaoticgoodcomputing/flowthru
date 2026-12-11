@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Core.Tests.Flow;
@@ -74,7 +75,7 @@ public class ZeroArityStepTests
   [Test]
   public async Task Source_OneOutput_Sync_WritesValue()
   {
-    var output = ItemFactory.Singleton.Memory<int>("source-1");
+    var output = TestItems.Memory<int>("source-1");
     var flow = FlowBuilder.CreateFlow(
       "produce-one",
       b => b.AddStep<int>("produce", () => 42, output)
@@ -88,7 +89,7 @@ public class ZeroArityStepTests
   [Test]
   public async Task Source_OneOutput_Async_WritesValue()
   {
-    var output = ItemFactory.Singleton.Memory<int>("source-async");
+    var output = TestItems.Memory<int>("source-async");
     var flow = FlowBuilder.CreateFlow(
       "produce-async",
       b =>
@@ -111,8 +112,8 @@ public class ZeroArityStepTests
   [Test]
   public async Task Source_TwoOutputs_FansOut()
   {
-    var a = ItemFactory.Singleton.Memory<int>("source-a");
-    var b = ItemFactory.Singleton.Memory<string>("source-b");
+    var a = TestItems.Memory<int>("source-a");
+    var b = TestItems.Memory<string>("source-b");
     var flow = FlowBuilder.CreateFlow(
       "produce-two",
       builder => builder.AddStep<int, string>("produce", () => (123, "hello"), (a, b))
@@ -128,7 +129,7 @@ public class ZeroArityStepTests
   [Test]
   public async Task Sink_OneInput_Sync_RunsTransform()
   {
-    var input = ItemFactory.Singleton.Memory<int>("sink-in");
+    var input = TestItems.Memory<int>("sink-in");
     await input.Save(7).Run();
 
     var collected = -1;
@@ -144,7 +145,7 @@ public class ZeroArityStepTests
   [Test]
   public async Task Sink_OneInput_Async_AwaitsTransform()
   {
-    var input = ItemFactory.Singleton.Memory<int>("sink-async-in");
+    var input = TestItems.Memory<int>("sink-async-in");
     await input.Save(11).Run();
 
     var collected = -1;
@@ -169,8 +170,8 @@ public class ZeroArityStepTests
   [Test]
   public async Task Sink_TwoInputs_DeconstructsTuple()
   {
-    var a = ItemFactory.Singleton.Memory<int>("sink-a");
-    var b = ItemFactory.Singleton.Memory<int>("sink-b");
+    var a = TestItems.Memory<int>("sink-a");
+    var b = TestItems.Memory<int>("sink-b");
     await a.Save(3).Run();
     await b.Save(4).Run();
 
@@ -195,7 +196,7 @@ public class ZeroArityStepTests
   [Test]
   public async Task Source_OneOutput_AsyncWithToken_PassesCancellationToken()
   {
-    var output = ItemFactory.Singleton.Memory<int>("source-ct");
+    var output = TestItems.Memory<int>("source-ct");
     CancellationToken? captured = null;
     var flow = FlowBuilder.CreateFlow(
       "produce-ct",
@@ -221,8 +222,8 @@ public class ZeroArityStepTests
   [Test]
   public async Task Source_TwoOutputs_Async_FansOut()
   {
-    var a = ItemFactory.Singleton.Memory<int>("source-2async-a");
-    var b = ItemFactory.Singleton.Memory<string>("source-2async-b");
+    var a = TestItems.Memory<int>("source-2async-a");
+    var b = TestItems.Memory<string>("source-2async-b");
     var flow = FlowBuilder.CreateFlow(
       "produce-two-async",
       builder =>
@@ -245,9 +246,9 @@ public class ZeroArityStepTests
   [Test]
   public async Task Source_ThreeOutputs_Sync_FansOutToAllThree()
   {
-    var a = ItemFactory.Singleton.Memory<int>("source-3a");
-    var b = ItemFactory.Singleton.Memory<int>("source-3b");
-    var c = ItemFactory.Singleton.Memory<int>("source-3c");
+    var a = TestItems.Memory<int>("source-3a");
+    var b = TestItems.Memory<int>("source-3b");
+    var c = TestItems.Memory<int>("source-3c");
     var flow = FlowBuilder.CreateFlow(
       "produce-three",
       builder => builder.AddStep<int, int, int>("produce-three", () => (1, 2, 3), (a, b, c))
@@ -264,7 +265,7 @@ public class ZeroArityStepTests
   [Test]
   public async Task Sink_OneInput_AsyncWithToken_PassesCancellationToken()
   {
-    var input = ItemFactory.Singleton.Memory<int>("sink-ct-in");
+    var input = TestItems.Memory<int>("sink-ct-in");
     await input.Save(99).Run();
 
     CancellationToken? captured = null;
@@ -293,8 +294,8 @@ public class ZeroArityStepTests
   [Test]
   public async Task Sink_TwoInputs_Async_DeconstructsAndAwaits()
   {
-    var a = ItemFactory.Singleton.Memory<int>("sink-2async-a");
-    var b = ItemFactory.Singleton.Memory<int>("sink-2async-b");
+    var a = TestItems.Memory<int>("sink-2async-a");
+    var b = TestItems.Memory<int>("sink-2async-b");
     await a.Save(10).Run();
     await b.Save(20).Run();
 
@@ -320,9 +321,9 @@ public class ZeroArityStepTests
   [Test]
   public async Task Sink_ThreeInputs_Sync_DeconstructsAllThree()
   {
-    var a = ItemFactory.Singleton.Memory<int>("sink-3a");
-    var b = ItemFactory.Singleton.Memory<int>("sink-3b");
-    var c = ItemFactory.Singleton.Memory<int>("sink-3c");
+    var a = TestItems.Memory<int>("sink-3a");
+    var b = TestItems.Memory<int>("sink-3b");
+    var c = TestItems.Memory<int>("sink-3c");
     await a.Save(1).Run();
     await b.Save(2).Run();
     await c.Save(3).Run();
@@ -366,7 +367,7 @@ public class ZeroArityStepTests
   [Test]
   public async Task Source_TransformThrows_SurfacesAsFailure_NoOutputWritten()
   {
-    var output = ItemFactory.Singleton.Memory<int>("throw-source");
+    var output = TestItems.Memory<int>("throw-source");
     Func<int> bomb = () => throw new InvalidOperationException("source bombed");
     var flow = FlowBuilder.CreateFlow(
       "throwing-source",
@@ -386,7 +387,7 @@ public class ZeroArityStepTests
   [Test]
   public async Task Sink_TransformThrows_SurfacesAsFailure()
   {
-    var input = ItemFactory.Singleton.Memory<int>("throw-sink-in");
+    var input = TestItems.Memory<int>("throw-sink-in");
     await input.Save(42).Run();
     Action<int> bomb = _ => throw new InvalidOperationException("sink bombed");
     var flow = FlowBuilder.CreateFlow(
@@ -402,7 +403,7 @@ public class ZeroArityStepTests
   [Test]
   public async Task SourceThenSink_ComposesEndToEnd()
   {
-    var produced = ItemFactory.Singleton.Memory<int>("composed-mid");
+    var produced = TestItems.Memory<int>("composed-mid");
     var collected = -1;
 
     var flow = FlowBuilder.CreateFlow(
@@ -425,8 +426,8 @@ public class ZeroArityStepTests
     // Exercises that zero-arity AddStep overloads compose with the regular
     // (M, N) matrix in a single flow — i.e. the generator's zero-arity
     // emissions don't clash with the matrix cells.
-    var src = ItemFactory.Singleton.Memory<int>("mixed-source");
-    var mid = ItemFactory.Singleton.Memory<int>("mixed-mid");
+    var src = TestItems.Memory<int>("mixed-source");
+    var mid = TestItems.Memory<int>("mixed-mid");
     var sideEffectRan = false;
 
     var flow = FlowBuilder.CreateFlow(
@@ -473,7 +474,7 @@ public class ZeroArityStepTests
   [Test]
   public void Source_NullTransform_ThrowsArgumentNullException()
   {
-    var output = ItemFactory.Singleton.Memory<int>("null-source");
+    var output = TestItems.Memory<int>("null-source");
     Func<int> nullTransform = null!;
     Assert.That(
       () =>
@@ -485,7 +486,7 @@ public class ZeroArityStepTests
   [Test]
   public void Sink_NullTransform_ThrowsArgumentNullException()
   {
-    var input = ItemFactory.Singleton.Memory<int>("null-sink");
+    var input = TestItems.Memory<int>("null-sink");
     Action<int> nullTransform = null!;
     Assert.That(
       () =>

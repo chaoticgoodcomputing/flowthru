@@ -4,6 +4,7 @@ using Flowthru.Data.Catalog.Configuration;
 using Flowthru.Data.Quality;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using Microsoft.Extensions.Configuration;
 
@@ -49,7 +50,7 @@ internal static class LawFixtures
   /// <paramref name="dir"/> that declares <see cref="DeclaredBuiltins"/>.
   /// </summary>
   public static IItem<IEnumerable<TestRow>> DeclaredJson(string dir) =>
-    ItemFactory.Bind(
+    TestItems.Bind(
       Item.Of<IEnumerable<TestRow>>("Rows")
         .CheckExists()
         .CheckConformsToSchema()

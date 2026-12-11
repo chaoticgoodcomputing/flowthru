@@ -3,6 +3,7 @@ using Flowthru.Data.Quality;
 using Flowthru.Data.Schema;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Storage;
 using SysIO = System.IO;
 
@@ -24,7 +25,7 @@ public partial record DirDoc
 
 /// <summary>
 /// End-to-end tests for <see cref="DirectoryStorageAdapter{T}"/>
-/// + the <c>ItemFactory.DirectoryOf</c> family of smart constructors.
+/// + items bound with <c>b.Directory(f =&gt; f.Json())</c>.
 /// Reactivates the legacy directory-storage conformance coverage
 /// against the Phase-2 storage substrate.
 /// </summary>
@@ -60,10 +61,9 @@ public class DirectoryStorageAdapterTests
   [Test]
   public async Task JsonArrays_RoundTrip_PreservesEntriesPerFile()
   {
-    var item = ItemFactory.Directory.JsonArrays<DirRow>(
-      label: "files",
-      directoryPath: _root,
-      filePattern: "*.json"
+    var item = TestItems.Bind(
+      Item.Of<DirectoryOf<IEnumerable<DirRow>>>("files")
+        .Bind(b => b.Directory(f => f.Json()).AtPath(_root).WithFilePattern("*.json"))
     );
 
     var fileA = SysIO.Path.Combine(_root, "a.json");
@@ -98,7 +98,10 @@ public class DirectoryStorageAdapterTests
   [Test]
   public async Task JsonArrays_HardDeletesExistingFilesOnSave()
   {
-    var item = ItemFactory.Directory.JsonArrays<DirRow>("hard-delete", _root, "*.json");
+    var item = TestItems.Bind(
+      Item.Of<DirectoryOf<IEnumerable<DirRow>>>("hard-delete")
+        .Bind(b => b.Directory(f => f.Json()).AtPath(_root).WithFilePattern("*.json"))
+    );
     var stale = SysIO.Path.Combine(_root, "stale.json");
     await SysIO.File.WriteAllTextAsync(stale, "[]");
     Assert.That(SysIO.File.Exists(stale), Is.True);
@@ -124,7 +127,10 @@ public class DirectoryStorageAdapterTests
   [Test]
   public async Task JsonArrays_LoadOnEmptyDirectory_ReturnsEmpty()
   {
-    var item = ItemFactory.Directory.JsonArrays<DirRow>("empty", _root, "*.json");
+    var item = TestItems.Bind(
+      Item.Of<DirectoryOf<IEnumerable<DirRow>>>("empty")
+        .Bind(b => b.Directory(f => f.Json()).AtPath(_root).WithFilePattern("*.json"))
+    );
     var loadResult = await item.Load().Run();
     var loaded = ((EffResult<DirectoryOf<IEnumerable<DirRow>>>.Success)loadResult).Value;
     Assert.That(loaded.Count, Is.EqualTo(0));
@@ -134,7 +140,10 @@ public class DirectoryStorageAdapterTests
   public async Task JsonArrays_LoadOnMissingDirectory_ReturnsEmpty()
   {
     var missing = SysIO.Path.Combine(_root, "does-not-exist");
-    var item = ItemFactory.Directory.JsonArrays<DirRow>("missing", missing, "*.json");
+    var item = TestItems.Bind(
+      Item.Of<DirectoryOf<IEnumerable<DirRow>>>("missing")
+        .Bind(b => b.Directory(f => f.Json()).AtPath(missing).WithFilePattern("*.json"))
+    );
 
     var loadResult = await item.Load().Run();
     var loaded = ((EffResult<DirectoryOf<IEnumerable<DirRow>>>.Success)loadResult).Value;
@@ -144,7 +153,10 @@ public class DirectoryStorageAdapterTests
   [Test]
   public async Task JsonArrays_NonMatchingFiles_AreIsolatedFromLoad()
   {
-    var item = ItemFactory.Directory.JsonArrays<DirRow>("isolated", _root, "*.json");
+    var item = TestItems.Bind(
+      Item.Of<DirectoryOf<IEnumerable<DirRow>>>("isolated")
+        .Bind(b => b.Directory(f => f.Json()).AtPath(_root).WithFilePattern("*.json"))
+    );
     await SysIO.File.WriteAllTextAsync(SysIO.Path.Combine(_root, "noise.txt"), "this is not json");
 
     var fileA = SysIO.Path.Combine(_root, "data.json");
@@ -173,7 +185,10 @@ public class DirectoryStorageAdapterTests
   [Test]
   public async Task JsonDocuments_RoundTrip_PreservesOneDocPerFile()
   {
-    var item = ItemFactory.Directory.JsonDocuments<DirDoc>("docs", _root, "*.json");
+    var item = TestItems.Bind(
+      Item.Of<DirectoryOf<DirDoc>>("docs")
+        .Bind(b => b.Directory(f => f.Json()).AtPath(_root).WithFilePattern("*.json"))
+    );
 
     var first = SysIO.Path.Combine(_root, "first.json");
     var second = SysIO.Path.Combine(_root, "second.json");
@@ -199,7 +214,10 @@ public class DirectoryStorageAdapterTests
   public async Task ProbeSample_OnMissingDirectory_ReturnsNotFound()
   {
     var missing = SysIO.Path.Combine(_root, "no-dir");
-    var item = ItemFactory.Directory.JsonArrays<DirRow>("inspect-missing", missing, "*.json");
+    var item = TestItems.Bind(
+      Item.Of<DirectoryOf<IEnumerable<DirRow>>>("inspect-missing")
+        .Bind(b => b.Directory(f => f.Json()).AtPath(missing).WithFilePattern("*.json"))
+    );
 
     var result = await item.BuiltinChecks(BuiltinProbe.Sample).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
@@ -214,7 +232,10 @@ public class DirectoryStorageAdapterTests
   [Test]
   public async Task BareKeysInSavePath_ResolveIntoDirectory()
   {
-    var item = ItemFactory.Directory.JsonArrays<DirRow>("bare-keys", _root, "*.json");
+    var item = TestItems.Bind(
+      Item.Of<DirectoryOf<IEnumerable<DirRow>>>("bare-keys")
+        .Bind(b => b.Directory(f => f.Json()).AtPath(_root).WithFilePattern("*.json"))
+    );
     var input = new DirectoryOf<IEnumerable<DirRow>>(
       new Dictionary<string, IEnumerable<DirRow>>
       {

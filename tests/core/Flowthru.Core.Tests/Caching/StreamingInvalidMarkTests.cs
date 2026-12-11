@@ -5,6 +5,7 @@ using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Core.Tests.Caching;
@@ -42,7 +43,11 @@ public class StreamingInvalidMarkTests
 
   private async Task<IItem<IEnumerable<TestRow>>> Orders()
   {
-    var orders = ItemFactory.Enumerable.Json<TestRow>("orders", Path.Combine(_dir, "orders.json"));
+    var orders = TestItems.Bind(
+      Item.Of<IEnumerable<TestRow>>("orders")
+        .Streamable()
+        .Bind(b => b.Json().AtPath(Path.Combine(_dir, "orders.json")))
+    );
     await orders.Save(Rows).Run();
     return orders;
   }

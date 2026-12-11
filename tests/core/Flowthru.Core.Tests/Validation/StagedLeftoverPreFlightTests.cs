@@ -4,6 +4,7 @@ using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Flowthru.Core.Tests.Validation;
@@ -36,11 +37,11 @@ public class StagedLeftoverPreFlightTests
 
   private IFlowthruService Service()
   {
-    var input = new Item<IEnumerable<TestRow>>(
+    var input = TestItems.Over<IEnumerable<TestRow>>(
       "In",
       new MemoryStorageAdapter<IEnumerable<TestRow>>()
     );
-    var output = new Item<IEnumerable<TestRow>>(
+    var output = TestItems.Over<IEnumerable<TestRow>>(
       "Out",
       new ComposedStorageAdapter<IEnumerable<TestRow>, TestRow>(
         medium: new FileStorageMedium(Path.Combine(_dir, "out.json")),

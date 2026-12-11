@@ -4,6 +4,7 @@ using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Core.Tests.Flow;
@@ -48,9 +49,9 @@ public class StreamingCheckTests
     > checks
   )
   {
-    var source = ItemFactory.Enumerable.Json<TestRow>(
-      "orders",
-      Path.Combine(_tempDir, "orders.json")
+    var source = TestItems.Bind(
+      Item.Of<IEnumerable<TestRow>>("orders")
+        .Bind(b => b.Json().AtPath(Path.Combine(_tempDir, "orders.json")))
     );
     await source.Save(Rows).Run();
     var sink = new TransactionalSink<TestRow>(batchSize: 1);

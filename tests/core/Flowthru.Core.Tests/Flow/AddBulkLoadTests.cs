@@ -2,6 +2,7 @@ using Flowthru.Core.Tests.Storage;
 using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Core.Tests.Flow;
@@ -63,7 +64,9 @@ public class AddBulkLoadTests
   {
     // Eager-save a JSON array, then stream it into a sink via an on-DAG step.
     var path = Path.Combine(_tempDir, "orders.json");
-    var item = ItemFactory.Enumerable.Json<TestRow>("orders", path);
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<TestRow>>("orders").Streamable().Bind(b => b.Json().AtPath(path))
+    );
     var rows = new[]
     {
       new TestRow { Id = 1, Name = "alpha" },

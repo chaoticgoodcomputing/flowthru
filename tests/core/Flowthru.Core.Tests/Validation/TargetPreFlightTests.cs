@@ -3,6 +3,7 @@ using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 
 namespace Flowthru.Core.Tests.Validation;
@@ -61,9 +62,12 @@ public class TargetPreFlightTests
     // Arrange: external input whose ProbeWriteTarget returns a failure.
     // Built-ins are opt-in: the input declares its write target, so the
     // pipeline dispatches to ProbeWriteTarget() in the sample tier.
-    var input = MakeItem("input", new FailingTargetAdapter("input"))
-      .Declaring(BuiltinChecks.WriteTargetShouldBeReachable);
-    var output = ItemFactory.Singleton.Memory<int>("output");
+    var input = MakeItem(
+      "input",
+      new FailingTargetAdapter("input"),
+      BuiltinChecks.WriteTargetShouldBeReachable
+    );
+    var output = TestItems.Memory<int>("output");
 
     var flow = FlowBuilder.CreateFlow(
       "target-failure",
@@ -93,12 +97,18 @@ public class TargetPreFlightTests
     // Arrange: passing item alongside a failing-target item; both declare
     // their write target. The passing one contributes no
     // errors; the failing one contributes exactly one.
-    var healthy = MakeItem("healthy", new PassingAdapter("healthy"))
-      .Declaring(BuiltinChecks.WriteTargetShouldBeReachable);
-    var failing = MakeItem("failing", new FailingTargetAdapter("failing"))
-      .Declaring(BuiltinChecks.WriteTargetShouldBeReachable);
-    var outA = ItemFactory.Singleton.Memory<int>("outA");
-    var outB = ItemFactory.Singleton.Memory<int>("outB");
+    var healthy = MakeItem(
+      "healthy",
+      new PassingAdapter("healthy"),
+      BuiltinChecks.WriteTargetShouldBeReachable
+    );
+    var failing = MakeItem(
+      "failing",
+      new FailingTargetAdapter("failing"),
+      BuiltinChecks.WriteTargetShouldBeReachable
+    );
+    var outA = TestItems.Memory<int>("outA");
+    var outB = TestItems.Memory<int>("outB");
 
     var flow = FlowBuilder.CreateFlow(
       "healthy-and-failing",
@@ -133,7 +143,7 @@ public class TargetPreFlightTests
     // Arrange: adapter that would fail target inspection, declaring no
     // built-in: the pipeline must not call ProbeWriteTarget on it.
     var failing = MakeItem("failing", new FailingTargetAdapter("failing"));
-    var output = ItemFactory.Singleton.Memory<int>("output");
+    var output = TestItems.Memory<int>("output");
 
     var flow = FlowBuilder.CreateFlow(
       "skip-via-cap",
@@ -162,11 +172,14 @@ public class TargetPreFlightTests
   {
     // Arrange: one of two items leaves the write-target check undeclared.
     var failing = MakeItem("failing", new FailingTargetAdapter("failing"));
-    var healthy = MakeItem("healthy", new PassingAdapter("healthy"))
-      .Declaring(BuiltinChecks.WriteTargetShouldBeReachable);
+    var healthy = MakeItem(
+      "healthy",
+      new PassingAdapter("healthy"),
+      BuiltinChecks.WriteTargetShouldBeReachable
+    );
 
-    var outA = ItemFactory.Singleton.Memory<int>("outA");
-    var outB = ItemFactory.Singleton.Memory<int>("outB");
+    var outA = TestItems.Memory<int>("outA");
+    var outB = TestItems.Memory<int>("outB");
 
     var flow = FlowBuilder.CreateFlow(
       "escape-hatch",
@@ -206,10 +219,10 @@ public class TargetPreFlightTests
     // step. The side-step's input (raw) is in-memory and would inspect
     // as "missing" without being written; the slice must not probe
     // adapters that aren't on the path to the requested target.
-    var raw = ItemFactory.Singleton.Memory<int>("raw");
-    var mid = ItemFactory.Singleton.Memory<int>("mid");
-    var mainOut = ItemFactory.Singleton.Memory<int>("mainOut");
-    var sideOnly = ItemFactory.Singleton.Memory<int>("sideOnly");
+    var raw = TestItems.Memory<int>("raw");
+    var mid = TestItems.Memory<int>("mid");
+    var mainOut = TestItems.Memory<int>("mainOut");
+    var sideOnly = TestItems.Memory<int>("sideOnly");
 
     // Save raw so the "consumer" path passes shallow inspection.
     await raw.Save(1).Run();
@@ -267,9 +280,9 @@ public class TargetPreFlightTests
     // Under a slice that keeps only `consumer`, `mid` becomes EXTERNAL.
     // The adapter for `mid` MUST be probed in the second case and MUST NOT
     // be probed in the first.
-    var raw = ItemFactory.Singleton.Memory<int>("raw");
+    var raw = TestItems.Memory<int>("raw");
     var midProbe = new ProbeCountingItem<int>("mid");
-    var final = ItemFactory.Singleton.Memory<int>("final");
+    var final = TestItems.Memory<int>("final");
 
     await raw.Save(1).Run();
 
@@ -334,9 +347,9 @@ public class TargetPreFlightTests
   {
     // Single flow with a label distinct from any sentinel. Slicing must
     // preserve `FlowLabel` on each surviving step.
-    var raw = ItemFactory.Singleton.Memory<int>("raw");
-    var mid = ItemFactory.Singleton.Memory<int>("mid");
-    var final = ItemFactory.Singleton.Memory<int>("final");
+    var raw = TestItems.Memory<int>("raw");
+    var mid = TestItems.Memory<int>("mid");
+    var final = TestItems.Memory<int>("final");
 
     var flow = FlowBuilder.CreateFlow(
       "etl-pipeline",
@@ -376,10 +389,10 @@ public class TargetPreFlightTests
     // third BuiltFlow whose label is "__merged__". The per-step
     // FlowLabel set at AddStep time (captured from the originating
     // FlowBuilder.Label) must survive the merge unchanged.
-    var rawA = ItemFactory.Singleton.Memory<int>("rawA");
-    var outA = ItemFactory.Singleton.Memory<int>("outA");
-    var rawB = ItemFactory.Singleton.Memory<int>("rawB");
-    var outB = ItemFactory.Singleton.Memory<int>("outB");
+    var rawA = TestItems.Memory<int>("rawA");
+    var outA = TestItems.Memory<int>("outA");
+    var rawB = TestItems.Memory<int>("rawB");
+    var outB = TestItems.Memory<int>("outB");
 
     var flowA = FlowBuilder.CreateFlow(
       "alpha",
@@ -427,8 +440,17 @@ public class TargetPreFlightTests
   // Helpers and test doubles
   // ─────────────────────────────────────────────────────────────────────────
 
-  private static IItem<int> MakeItem(string label, IStorageAdapter<int> adapter) =>
-    new Item<int>(label, adapter);
+  // An item over the adapter, declaring the built-ins named (none by default).
+  private static IItem<int> MakeItem(
+    string label,
+    IStorageAdapter<int> adapter,
+    params string[] builtins
+  ) =>
+    builtins.Length == 0
+      ? TestItems.Over(label, adapter)
+      : TestItems.Bind(
+        Item.Of<int>(label).Declaring(builtins).Bind(_ => TestBindings.Adapter(adapter))
+      );
 
   /// <summary>Adapter whose <c>ProbeWriteTarget</c> always reports a failure.</summary>
   private sealed class FailingTargetAdapter : IStorageAdapter<int>

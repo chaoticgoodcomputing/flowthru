@@ -114,12 +114,8 @@ public class RecordedMetadataFlowTests
                 )
             )
         );
-        b.UseCacheStorage(_ =>
-          ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", PathOf("cache.json"))
-        );
-        b.UseRecordedMetadataStorage(_ =>
-          ItemFactory.Singleton.Json<RecordedMetadata>("flowthru.metadata", PathOf("metadata.json"))
-        );
+        b.UseCacheStorage(c => c.Json().AtPath(PathOf("cache.json")));
+        b.UseRecordedMetadataStorage(m => m.Json().AtPath(PathOf("metadata.json")));
       })
       .BuildServiceProvider();
     return await sp.GetRequiredService<IFlowthruService>().RunAsync();

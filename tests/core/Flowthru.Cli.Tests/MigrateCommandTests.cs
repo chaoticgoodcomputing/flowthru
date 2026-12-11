@@ -93,15 +93,8 @@ public class MigrateCommandTests
           b.RegisterCatalog(_ => new AlphaCatalog(_dir));
           if (twoCatalogs)
             b.RegisterCatalog(_ => new BetaCatalog(_dir));
-          b.UseCacheStorage(_ =>
-            ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", PathOf("cache.json"))
-          );
-          b.UseRecordedMetadataStorage(_ =>
-            ItemFactory.Singleton.Json<RecordedMetadata>(
-              "flowthru.metadata",
-              PathOf("metadata.json")
-            )
-          );
+          b.UseCacheStorage(c => c.Json().AtPath(PathOf("cache.json")));
+          b.UseRecordedMetadataStorage(m => m.Json().AtPath(PathOf("metadata.json")));
         })
     );
 
