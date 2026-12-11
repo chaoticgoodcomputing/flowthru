@@ -312,6 +312,22 @@ public class GqlEnumerableStorageAdapterTests
     Assert.That(server.Offsets, Is.EqualTo(new[] { 0 }));
   }
 
+  [TestCase(false)]
+  [TestCase(true)]
+  public async Task Load_OffsetPaginated_ServerIgnoresOffset_FailsWithNoProgressError(
+    bool reportTotal
+  )
+  {
+    var server = new FakeOffsetServer(Roster(5), reportTotal: reportTotal, ignoresOffset: true);
+
+    var result = await OffsetAdapter(server, pageSize: 2).Load().Run();
+
+    Assert.That(result, Is.InstanceOf<EffResult<IEnumerable<TestUser>>.Failure>());
+    var error = ((EffResult<IEnumerable<TestUser>>.Failure)result).Error.ToString();
+    Assert.That(error, Does.Contain("offset 2").And.Contain("same items"));
+    Assert.That(server.Offsets, Is.EqualTo(new[] { 0, 2 }));
+  }
+
   // ── Exists ────────────────────────────────────────────────────────────
 
   [Test]
