@@ -256,6 +256,15 @@ public sealed class ItemAnchor<T, TEnv, TFormat, TMedium>
       _projections.Select(p => p.Project(resolved.FormatPart, resolved.MediumPart)).ToList()
     );
   }
+
+  /// <inheritdoc/>
+  internal override IReadOnlyList<CapabilityEvidence> StagingEvidence(IBinding<T> staging) =>
+    staging is IBinding<T, TFormat, TMedium> typed
+      ? _projections
+        .Where(p => p.Capability != ItemCapability.Staged)
+        .Select(p => p.Project(typed.FormatPart, typed.MediumPart))
+        .ToList()
+      : [];
 }
 
 /// <summary>

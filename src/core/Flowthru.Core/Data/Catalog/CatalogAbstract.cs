@@ -328,6 +328,7 @@ public abstract class CatalogAbstract
     };
     staging = RequireDeclaredResources(label, staging);
     var stagingContext = context.ForItem(label);
+    var capabilities = CapabilitiesOf(staging, item.StagingEvidence(staging), stagingContext);
     return new Item<T>(
       label,
       staging.CreateAdapter(stagingContext),
@@ -339,6 +340,7 @@ public abstract class CatalogAbstract
       structuralChecks: staging.StructuralChecks
     )
     {
+      Capabilities = capabilities,
       Staging = ItemStaging.OfStagingItem(staging, stagingContext),
     };
   }

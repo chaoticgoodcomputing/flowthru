@@ -157,6 +157,14 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
     IBinding<T> declared
   ) => (context.Resolve(Label, declared), []);
 
+  /// <summary>
+  /// The capability evidence this declaration's opt-ins find on
+  /// <paramref name="staging"/>, the staging item's resolved binding, when it
+  /// has the halves they need: so a staging item has the views (such as
+  /// <c>.InPlace()</c>) its item has. Empty without opt-ins.
+  /// </summary>
+  internal virtual IReadOnlyList<CapabilityEvidence> StagingEvidence(IBinding<T> staging) => [];
+
   /// <summary>Catalog label for this item.</summary>
   public string Label { get; }
 
