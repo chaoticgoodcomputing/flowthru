@@ -48,6 +48,74 @@ The tests in [`Tests/`](./Tests/StagingSchemaTests.cs) run the example against a
 ### Diagram
 
 <!-- flowthru:mermaid:start -->
+#### Conform
+
+```mermaid
+flowchart TB
+
+    subgraph DataProcessing_us["DataProcessing"]
+        LandingCompanies[("LandingCompanies<br>──<br>db:tcp://localhost:5432/spaceflights")]
+        LandingReviews[("LandingReviews<br>──<br>db:tcp://localhost:5432/spaceflights")]
+        LandingShuttles[("LandingShuttles<br>──<br>db:tcp://localhost:5432/spaceflights")]
+    end
+
+    subgraph Conform["Conform"]
+        ConformCompanies["ConformCompanies"]
+        ProductionCompanies_Staging[("ProductionCompanies.Staging<br>──<br>db:tcp://localhost:5432/spaceflights")]
+        Publish_ProductionCompanies["Publish_ProductionCompanies"]
+        ProductionCompanies[("ProductionCompanies<br>──<br>db:tcp://localhost:5432/spaceflights")]
+        ConformShuttles["ConformShuttles"]
+        ProductionShuttles_Staging[("ProductionShuttles.Staging<br>──<br>db:tcp://localhost:5432/spaceflights")]
+        Publish_ProductionShuttles["Publish_ProductionShuttles"]
+        ProductionShuttles[("ProductionShuttles<br>──<br>db:tcp://localhost:5432/spaceflights")]
+        ConformReviews["ConformReviews"]
+        ProductionReviews_Staging[("ProductionReviews.Staging<br>──<br>db:tcp://localhost:5432/spaceflights")]
+        Publish_ProductionReviews["Publish_ProductionReviews"]
+        ProductionReviews[("ProductionReviews<br>──<br>db:tcp://localhost:5432/spaceflights")]
+    end
+
+    %% Service legend
+    subgraph service_legend["services"]
+        svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___localhost_5432_spaceflights["db:tcp://localhost:5432/spaceflights<br>• cap: ∞"]
+    end
+    style service_legend fill:#EEF4FF,stroke:#3B6FB0
+    classDef serviceNode fill:#EEF4FF,stroke:#3B6FB0
+    class svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___localhost_5432_spaceflights serviceNode
+
+    subgraph DataScience_ds["DataScience"]
+        BuildModelInputTable["BuildModelInputTable"]
+    end
+
+    subgraph Reporting_ds["Reporting"]
+        ComparePassengerCapacity["ComparePassengerCapacity"]
+        GeneratePassengerCapacityChart["GeneratePassengerCapacityChart"]
+    end
+
+    %% Edges
+    LandingCompanies --> ConformCompanies
+    ConformCompanies --> ProductionCompanies_Staging
+    ProductionCompanies_Staging --> Publish_ProductionCompanies
+    Publish_ProductionCompanies --> ProductionCompanies
+    LandingShuttles --> ConformShuttles
+    ProductionCompanies --> ConformShuttles
+    ConformShuttles --> ProductionShuttles_Staging
+    ProductionShuttles_Staging --> Publish_ProductionShuttles
+    Publish_ProductionShuttles --> ProductionShuttles
+    LandingReviews --> ConformReviews
+    ProductionShuttles --> ConformReviews
+    ConformReviews --> ProductionReviews_Staging
+    ProductionReviews_Staging --> Publish_ProductionReviews
+    Publish_ProductionReviews --> ProductionReviews
+    ProductionShuttles --> BuildModelInputTable
+    ProductionCompanies --> BuildModelInputTable
+    ProductionReviews --> BuildModelInputTable
+    ProductionShuttles --> ComparePassengerCapacity
+    ProductionShuttles --> GeneratePassengerCapacityChart
+
+    classDef collapsed stroke-dasharray:5 5,fill:transparent
+    class DataProcessing_us,DataScience_ds,Reporting_ds collapsed
+```
+
 #### DataProcessing
 
 ```mermaid
@@ -61,43 +129,43 @@ flowchart TB
 
     subgraph DataProcessing["DataProcessing"]
         PreprocessCompanies["PreprocessCompanies"]
-        StagingCompanies[("StagingCompanies<br>──<br>db:tcp://127.0.0.1:32849/spaceflights")]
+        LandingCompanies[("LandingCompanies<br>──<br>db:tcp://localhost:5432/spaceflights")]
         PreprocessShuttles["PreprocessShuttles"]
-        StagingShuttles[("StagingShuttles<br>──<br>db:tcp://127.0.0.1:32849/spaceflights")]
+        LandingShuttles[("LandingShuttles<br>──<br>db:tcp://localhost:5432/spaceflights")]
         PreprocessReviews["PreprocessReviews"]
-        StagingReviews[("StagingReviews<br>──<br>db:tcp://127.0.0.1:32849/spaceflights")]
+        LandingReviews[("LandingReviews<br>──<br>db:tcp://localhost:5432/spaceflights")]
     end
 
     %% Service legend
     subgraph service_legend["services"]
-        svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___127_0_0_1_32849_spaceflights["db:tcp://127.0.0.1:32849/spaceflights<br>• cap: ∞"]
+        svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___localhost_5432_spaceflights["db:tcp://localhost:5432/spaceflights<br>• cap: ∞"]
     end
     style service_legend fill:#EEF4FF,stroke:#3B6FB0
     classDef serviceNode fill:#EEF4FF,stroke:#3B6FB0
-    class svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___127_0_0_1_32849_spaceflights serviceNode
+    class svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___localhost_5432_spaceflights serviceNode
 
-    subgraph Promotion_ds["Promotion"]
-        PromoteCompanies["PromoteCompanies"]
-        PromoteReviews["PromoteReviews"]
-        PromoteShuttles["PromoteShuttles"]
+    subgraph Conform_ds["Conform"]
+        ConformCompanies["ConformCompanies"]
+        ConformReviews["ConformReviews"]
+        ConformShuttles["ConformShuttles"]
     end
 
     %% Edges
     Companies --> PreprocessCompanies
     SeedingOptions --> PreprocessCompanies
-    PreprocessCompanies --> StagingCompanies
+    PreprocessCompanies --> LandingCompanies
     Shuttles --> PreprocessShuttles
     SeedingOptions --> PreprocessShuttles
-    PreprocessShuttles --> StagingShuttles
+    PreprocessShuttles --> LandingShuttles
     Reviews --> PreprocessReviews
     SeedingOptions --> PreprocessReviews
-    PreprocessReviews --> StagingReviews
-    StagingCompanies --> PromoteCompanies
-    StagingReviews --> PromoteReviews
-    StagingShuttles --> PromoteShuttles
+    PreprocessReviews --> LandingReviews
+    LandingCompanies --> ConformCompanies
+    LandingReviews --> ConformReviews
+    LandingShuttles --> ConformShuttles
 
     classDef collapsed stroke-dasharray:5 5,fill:transparent
-    class Promotion_ds collapsed
+    class Conform_ds collapsed
 ```
 
 #### DataScience
@@ -108,32 +176,32 @@ flowchart TB
     %% External Data Inputs
     ModelOptions{{"ModelOptions"}}
 
-    subgraph Promotion_us["Promotion"]
-        ProductionCompanies[("ProductionCompanies<br>──<br>db:tcp://127.0.0.1:32849/spaceflights")]
-        ProductionReviews[("ProductionReviews<br>──<br>db:tcp://127.0.0.1:32849/spaceflights")]
-        ProductionShuttles[("ProductionShuttles<br>──<br>db:tcp://127.0.0.1:32849/spaceflights")]
+    subgraph Conform_us["Conform"]
+        ProductionCompanies[("ProductionCompanies<br>──<br>db:tcp://localhost:5432/spaceflights")]
+        ProductionReviews[("ProductionReviews<br>──<br>db:tcp://localhost:5432/spaceflights")]
+        ProductionShuttles[("ProductionShuttles<br>──<br>db:tcp://localhost:5432/spaceflights")]
     end
 
     subgraph DataScience["DataScience"]
         BuildModelInputTable["BuildModelInputTable"]
         ProductionModelInputTableView[("ProductionModelInputTableView")]
         SplitData["SplitData"]
-        XTrain[("XTrain<br>──<br>db:tcp://127.0.0.1:32849/spaceflights")]
-        XTest[("XTest<br>──<br>db:tcp://127.0.0.1:32849/spaceflights")]
+        XTrain[("XTrain<br>──<br>db:tcp://localhost:5432/spaceflights")]
+        XTest[("XTest<br>──<br>db:tcp://localhost:5432/spaceflights")]
         TrainModel["TrainModel"]
-        Regressor[("Regressor<br>──<br>db:tcp://127.0.0.1:32849/spaceflights")]
+        Regressor[("Regressor<br>──<br>db:tcp://localhost:5432/spaceflights")]
         EvaluateModel["EvaluateModel"]
-        ModelMetrics[("ModelMetrics<br>──<br>db:tcp://127.0.0.1:32849/spaceflights")]
-        ModelPredictions[("ModelPredictions<br>──<br>db:tcp://127.0.0.1:32849/spaceflights")]
+        ModelMetrics[("ModelMetrics<br>──<br>db:tcp://localhost:5432/spaceflights")]
+        ModelPredictions[("ModelPredictions<br>──<br>db:tcp://localhost:5432/spaceflights")]
     end
 
     %% Service legend
     subgraph service_legend["services"]
-        svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___127_0_0_1_32849_spaceflights["db:tcp://127.0.0.1:32849/spaceflights<br>• cap: ∞"]
+        svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___localhost_5432_spaceflights["db:tcp://localhost:5432/spaceflights<br>• cap: ∞"]
     end
     style service_legend fill:#EEF4FF,stroke:#3B6FB0
     classDef serviceNode fill:#EEF4FF,stroke:#3B6FB0
-    class svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___127_0_0_1_32849_spaceflights serviceNode
+    class svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___localhost_5432_spaceflights serviceNode
 
     subgraph Reporting_ds["Reporting"]
         GenerateConfusionMatrixChart["GenerateConfusionMatrixChart"]
@@ -157,63 +225,7 @@ flowchart TB
     ModelPredictions --> GenerateConfusionMatrixChart
 
     classDef collapsed stroke-dasharray:5 5,fill:transparent
-    class Promotion_us,Reporting_ds collapsed
-```
-
-#### Promotion
-
-```mermaid
-flowchart TB
-
-    subgraph DataProcessing_us["DataProcessing"]
-        StagingCompanies[("StagingCompanies<br>──<br>db:tcp://127.0.0.1:32849/spaceflights")]
-        StagingReviews[("StagingReviews<br>──<br>db:tcp://127.0.0.1:32849/spaceflights")]
-        StagingShuttles[("StagingShuttles<br>──<br>db:tcp://127.0.0.1:32849/spaceflights")]
-    end
-
-    subgraph Promotion["Promotion"]
-        PromoteCompanies["PromoteCompanies"]
-        ProductionCompanies[("ProductionCompanies<br>──<br>db:tcp://127.0.0.1:32849/spaceflights")]
-        PromoteShuttles["PromoteShuttles"]
-        ProductionShuttles[("ProductionShuttles<br>──<br>db:tcp://127.0.0.1:32849/spaceflights")]
-        PromoteReviews["PromoteReviews"]
-        ProductionReviews[("ProductionReviews<br>──<br>db:tcp://127.0.0.1:32849/spaceflights")]
-    end
-
-    %% Service legend
-    subgraph service_legend["services"]
-        svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___127_0_0_1_32849_spaceflights["db:tcp://127.0.0.1:32849/spaceflights<br>• cap: ∞"]
-    end
-    style service_legend fill:#EEF4FF,stroke:#3B6FB0
-    classDef serviceNode fill:#EEF4FF,stroke:#3B6FB0
-    class svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___127_0_0_1_32849_spaceflights serviceNode
-
-    subgraph DataScience_ds["DataScience"]
-        BuildModelInputTable["BuildModelInputTable"]
-    end
-
-    subgraph Reporting_ds["Reporting"]
-        ComparePassengerCapacity["ComparePassengerCapacity"]
-        GeneratePassengerCapacityChart["GeneratePassengerCapacityChart"]
-    end
-
-    %% Edges
-    StagingCompanies --> PromoteCompanies
-    PromoteCompanies --> ProductionCompanies
-    StagingShuttles --> PromoteShuttles
-    ProductionCompanies --> PromoteShuttles
-    PromoteShuttles --> ProductionShuttles
-    StagingReviews --> PromoteReviews
-    ProductionShuttles --> PromoteReviews
-    PromoteReviews --> ProductionReviews
-    ProductionShuttles --> BuildModelInputTable
-    ProductionCompanies --> BuildModelInputTable
-    ProductionReviews --> BuildModelInputTable
-    ProductionShuttles --> ComparePassengerCapacity
-    ProductionShuttles --> GeneratePassengerCapacityChart
-
-    classDef collapsed stroke-dasharray:5 5,fill:transparent
-    class DataProcessing_us,DataScience_ds,Reporting_ds collapsed
+    class Conform_us,Reporting_ds collapsed
 ```
 
 #### Reporting
@@ -224,12 +236,12 @@ flowchart TB
     %% External Data Inputs
     ConfusionMatrixOptions{{"ConfusionMatrixOptions"}}
 
-    subgraph DataScience_us["DataScience"]
-        ModelPredictions[("ModelPredictions<br>──<br>db:tcp://127.0.0.1:32849/spaceflights")]
+    subgraph Conform_us["Conform"]
+        ProductionShuttles[("ProductionShuttles<br>──<br>db:tcp://localhost:5432/spaceflights")]
     end
 
-    subgraph Promotion_us["Promotion"]
-        ProductionShuttles[("ProductionShuttles<br>──<br>db:tcp://127.0.0.1:32849/spaceflights")]
+    subgraph DataScience_us["DataScience"]
+        ModelPredictions[("ModelPredictions<br>──<br>db:tcp://localhost:5432/spaceflights")]
     end
 
     subgraph Reporting["Reporting"]
@@ -243,11 +255,11 @@ flowchart TB
 
     %% Service legend
     subgraph service_legend["services"]
-        svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___127_0_0_1_32849_spaceflights["db:tcp://127.0.0.1:32849/spaceflights<br>• cap: ∞"]
+        svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___localhost_5432_spaceflights["db:tcp://localhost:5432/spaceflights<br>• cap: ∞"]
     end
     style service_legend fill:#EEF4FF,stroke:#3B6FB0
     classDef serviceNode fill:#EEF4FF,stroke:#3B6FB0
-    class svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___127_0_0_1_32849_spaceflights serviceNode
+    class svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___localhost_5432_spaceflights serviceNode
 
     %% Edges
     ProductionShuttles --> ComparePassengerCapacity
@@ -259,7 +271,7 @@ flowchart TB
     GenerateConfusionMatrixChart --> ConfusionMatrixChart
 
     classDef collapsed stroke-dasharray:5 5,fill:transparent
-    class DataScience_us,Promotion_us collapsed
+    class Conform_us,DataScience_us collapsed
 ```
 <!-- flowthru:mermaid:end -->
 
@@ -270,11 +282,11 @@ flowchart TB
 SpaceflightsStagingSchema/
 ├── Program.cs  # entry point
 ├── Data/
-│   ├── production.db
+│   ├── LandingCatalog.cs
+│   ├── LandingDbContext.cs
 │   ├── ProductionCatalog.cs
 │   ├── ProductionDbContext.cs
 │   ├── RawCatalog.cs
-│   ├── StagingCatalog.cs
 │   ├── StagingDbContext.cs
 │   ├── _01_Raw/
 │   │   ├── Datasets/
@@ -292,29 +304,31 @@ SpaceflightsStagingSchema/
 │       │   └── shuttle_capacity_report.json
 │       └── Schemas/
 │           └── ShuttleCapacityReport.cs
-└── Flows/
-    ├── DataProcessing/
-    │   ├── SeedingOptions.cs
-    │   ├── SyntheticDataSeeder.cs
-    │   └── Steps/
-    │       ├── PreprocessCompaniesStep.cs
-    │       ├── PreprocessReviewsStep.cs
-    │       └── PreprocessShuttlesStep.cs
-    ├── DataScience/
-    │   └── Steps/
-    │       ├── BuildModelInputTableStep.cs
-    │       ├── EvaluateModelStep.cs
-    │       ├── SplitDataStep.cs
-    │       └── TrainModelStep.cs
-    ├── Promotion/
-    │   └── Steps/
-    │       ├── PromoteCompaniesStep.cs
-    │       ├── PromoteReviewsStep.cs
-    │       └── PromoteShuttlesStep.cs
-    └── Reporting/
-        └── Steps/
-            ├── ComparePassengerCapacityStep.cs
-            ├── CreateConfusionMatrixStep.cs
-            └── GeneratePassengerCapacityChartStep.cs
+├── Flows/
+│   ├── Conform/
+│   │   └── Steps/
+│   │       ├── ConformCompaniesStep.cs
+│   │       ├── ConformReviewsStep.cs
+│   │       └── ConformShuttlesStep.cs
+│   ├── DataProcessing/
+│   │   ├── SeedingOptions.cs
+│   │   ├── SyntheticDataSeeder.cs
+│   │   └── Steps/
+│   │       ├── PreprocessCompaniesStep.cs
+│   │       ├── PreprocessReviewsStep.cs
+│   │       └── PreprocessShuttlesStep.cs
+│   ├── DataScience/
+│   │   └── Steps/
+│   │       ├── BuildModelInputTableStep.cs
+│   │       ├── EvaluateModelStep.cs
+│   │       ├── SplitDataStep.cs
+│   │       └── TrainModelStep.cs
+│   └── Reporting/
+│       └── Steps/
+│           ├── ComparePassengerCapacityStep.cs
+│           ├── CreateConfusionMatrixStep.cs
+│           └── GeneratePassengerCapacityChartStep.cs
+└── Tests/
+    └── StagingSchemaTests.cs
 ```
 <!-- flowthru:filetree:end -->
