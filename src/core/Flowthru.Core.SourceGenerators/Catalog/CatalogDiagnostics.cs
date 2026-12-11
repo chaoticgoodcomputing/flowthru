@@ -310,4 +310,26 @@ public static class CatalogDiagnostics
         + "stage already writes all-or-nothing (.Staged() keeps a write out of sight until its "
         + "checks pass)."
     );
+
+  /// <summary>
+  /// FT1417: an item declaration calls a capability opt-in
+  /// (<c>.Transient()</c>, <c>.Streamable()</c>, <c>.Staged()</c>, …) after
+  /// <c>.Bind(…)</c>. The opt-in has to come first, so the compiler checks
+  /// every binding for the capability; after <c>.Bind</c> it throws when the
+  /// catalog is built. The code fix moves it before <c>.Bind</c>.
+  /// </summary>
+  public static readonly DiagnosticDescriptor OptInAfterBind =
+    new(
+      id: "FT1417",
+      title: "Capability opt-in declared after .Bind(…)",
+      messageFormat: "Item '{0}' declares .{1}() after .Bind(…). Declare it before .Bind(…), so "
+        + "the compiler checks every binding for it.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "An opt-in narrows what .Bind(…) accepts: each binding, in every environment, "
+        + "must have the capability, and a binding that doesn't is a compile error on that arm. "
+        + "Declared after .Bind(…), there is nothing left to check, so building the catalog "
+        + "throws. The code fix moves the opt-in to just before .Bind(…)."
+    );
 }

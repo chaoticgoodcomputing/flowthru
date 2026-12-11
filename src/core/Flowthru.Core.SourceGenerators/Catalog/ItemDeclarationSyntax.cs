@@ -33,7 +33,8 @@ internal static class ItemDeclarationSyntax
     "ByteAddressable",
     "BulkExportable",
     "BulkImportable",
-    "Persistent"
+    "Persistent",
+    "Transient"
   );
 
   /// <summary>

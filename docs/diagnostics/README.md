@@ -103,7 +103,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT1006 | FlowthruColumn declarations disagree on Definition | [FT1006](./FT1006.md) |
 | FT1101 | Step factory class missing [FlowthruStep] | no page yet |
 | FT1102 | Read-only catalog item used as step output | [FT1102](./FT1102.md) |
-| FT1201 | Format declares CanStream but does not stream | no page yet |
+| FT1201 | Format claims to stream but materialises its input | no page yet |
 | FT1301 | Step extension misses minimum container support | no page yet |
 | FT1303 | Step extension capability/marshaller mismatch | no page yet |
 | FT1401 | Single-value Check on a row item | [FT1401](./FT1401.md) |
