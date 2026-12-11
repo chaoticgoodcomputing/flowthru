@@ -29,6 +29,11 @@
  * `<context>/docs/adr/`, so this keeps working across #157's relocation without
  * an edit here.
  *
+ * POLICY CHANGE PENDING: code no longer cites ADRs. Links run one way, from an
+ * ADR to code through its `exemplars` frontmatter (see /docs/agents/domain.md).
+ * The `.cs` scope below is slated to become a ban on any ADR citation in code,
+ * once the existing citations are removed. Until then it is validated as before.
+ *
  * Scope: repo-authored Markdown and C#. Committed docfx output under
  * `docs/reference/src/` is excluded — it is regenerated from `src/` XML doc
  * comments, so a stale citation there is a defect in the source comment and is
@@ -135,9 +140,9 @@ if (bareNumbers.length > 0 || brokenLinks.length > 0) {
     `${bareNumbers.length + brokenLinks.length} bad ADR citation(s) against ${known.length} known ADR(s):`,
     violations,
     `ADR directories on disk: ${dirs.join(', ')}`,
-    'Fix: write the citation as a link carrying the full root-anchored path —\n' +
-      '  [ADR-0006](/src/core/docs/adr/0006-….md) — including in `.cs` doc comments,\n' +
-      '  which are built into reference markdown where a bare number is useless.',
+    'Fix: in Markdown, write the citation as a link carrying the full root-anchored path —\n' +
+      '  [ADR-0006](/src/core/docs/adr/0006-….md). In a `.cs` file, remove the citation:\n' +
+      '  code never cites ADRs; list the file in the ADR\'s `exemplars` frontmatter instead.',
   );
 }
 
