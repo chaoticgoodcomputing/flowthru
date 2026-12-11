@@ -49,6 +49,9 @@
     <ProjectReference Include="$(RepoRoot)tests/helpers/Flowthru.Tests.Kits/Flowthru.Tests.Kits.csproj" />
     <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Flowthru.Extensions.AWS.S3.Tests.csproj" />
     <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.Google.Sheets.Tests/Flowthru.Extensions.Google.Sheets.Tests.csproj" />
+    <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.DuckDB.Tests/Flowthru.Extensions.DuckDB.Tests.csproj" />
+    <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.Python.Tests/Flowthru.Extensions.Python.Tests.csproj" />
+    <ProjectReference Include="$(RepoRoot)tests/misc/Flowthru.Misc.DataFrames.Tests/Flowthru.Misc.DataFrames.Tests.csproj" />
   </ItemGroup>
 
 </Project>

@@ -16,6 +16,9 @@ public class StepStandardImplLawsTests : IStepNodeLaws<int, int>
 {
   protected override int SampleInput => 5;
 
+  protected override async Task PrepareInputs(IStepNode step) =>
+    await Ok(((IItem<int>)step.Inputs[0]).Save(SampleInput));
+
   protected override IStepNode<int, int> CreateStep()
   {
     var input = ItemFactory.Singleton.Memory<int>("law-input");
