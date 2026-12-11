@@ -14,9 +14,11 @@ namespace Flowthru.Data.Storage.EFCore;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Constructed via
-/// <see cref="EFCoreStorageAdapter{T}.WithFingerprintColumn(Expression{Func{T, DateTime}})"/>;
-/// catalog authors don't typically name this type directly. EF Core
+/// A catalog item gets one by declaring
+/// <c>EFCoreTable().WithFingerprintColumn(…)</c> on its binding; it is also
+/// built by
+/// <see cref="EFCoreStorageAdapter{T}.WithFingerprintColumn(Expression{Func{T, DateTime}})"/>.
+/// Catalog authors don't name this type directly. EF Core
 /// storage adapters without a fingerprint column simply do not
 /// implement <see cref="ISupportsFingerprint"/>, which the cache
 /// plan interprets as "this item is uncacheable."
@@ -120,7 +122,11 @@ public sealed class EFCoreFingerprintingStorageAdapter<T>
 
   // ── Column-selector reflection ─────────────────────────────────────
 
-  private static string ResolveColumnName(LambdaExpression selector)
+  /// <summary>
+  /// The property <paramref name="selector"/> names; throws unless it is a
+  /// simple property access on the lambda's parameter.
+  /// </summary>
+  internal static string ResolveColumnName(LambdaExpression selector)
   {
     // Unwrap a Convert (DateTime → DateTime?, etc.) the C# compiler
     // sometimes emits in nullable-coercion selectors.
