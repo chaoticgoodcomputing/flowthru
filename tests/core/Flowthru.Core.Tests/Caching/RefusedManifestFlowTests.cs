@@ -133,7 +133,7 @@ public class RefusedManifestFlowTests
     Assert.That(cause.Message, Does.Contain("version 99"));
     Assert.That(cause.Message, Does.Contain($"version {CacheManifestSchema.CurrentVersion}"));
     Assert.That(cause.Message, Does.Contain("newer Flowthru"));
-    Assert.That(cause.Message, Does.Contain("every invalid-item mark"));
+    Assert.That(cause.Message, Does.Contain("re-runs every step"));
   }
 
   [Test]
@@ -152,7 +152,7 @@ public class RefusedManifestFlowTests
       .OfType<PreFlightError.CacheManifestRefused>()
       .Single();
     Assert.That(cause.Message, Does.Contain(_cachePath));
-    Assert.That(cause.Message, Does.Contain("every invalid-item mark"));
+    Assert.That(cause.Message, Does.Contain("re-runs every step"));
   }
 
   [TestCase(NewerManifest, ValidationDepth.Shallow)]

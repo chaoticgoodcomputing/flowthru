@@ -184,7 +184,7 @@ public class CacheManifestStoreTests
   // A manifest from a later Flowthru: an unknown key and an invalid mark.
   private const string NewerManifestJson = """
     {
-      "SchemaVersion": 4,
+      "SchemaVersion": 5,
       "Steps": {},
       "Items": {
         "Shuttles": {
@@ -352,7 +352,7 @@ public class CacheManifestStoreTests
     await item.Save(original).Run();
     var loaded = await LoadManifestAsync(item);
 
-    Assert.That(CacheManifestSchema.CurrentVersion, Is.EqualTo(3));
+    Assert.That(loaded.SchemaVersion, Is.EqualTo(CacheManifestSchema.CurrentVersion));
     var checks = loaded.Items["Companies"].Checks;
     Assert.That(
       checks["ids-should-be-unique"],
@@ -487,17 +487,16 @@ public class CacheManifestStoreTests
   }
 
   [Test]
-  public async Task AV3ManifestWithoutLaterKeys_LoadsWithEmptyCollections()
+  public async Task AV4ManifestWithoutLaterKeys_LoadsWithEmptyCollections()
   {
-    // Written before observations existed: no Observations, and here no
-    // Checks, Invalid or Resources either. The JSON binding builds records
+    // No Observations, Checks or Resources: the JSON binding builds records
     // without running their initializers, so each must read as empty.
     var t = new DateTimeOffset(2026, 11, 23, 19, 28, 39, TimeSpan.Zero);
     File.WriteAllText(
-      Path.Combine(_tempDir, "v3.json"),
+      Path.Combine(_tempDir, "v4.json"),
       """
       {
-        "SchemaVersion": 3,
+        "SchemaVersion": 4,
         "Steps": { "PreprocessCompanies": { "Value": "BFE1", "RecordedAt": "2026-11-23T19:28:39+00:00" } },
         "Items": {
           "Companies": {
@@ -518,13 +517,12 @@ public class CacheManifestStoreTests
       """
     );
 
-    var loaded = await LoadManifestAsync(MakeManifestItem("v3.json"));
+    var loaded = await LoadManifestAsync(MakeManifestItem("v4.json"));
 
     Assert.That(loaded.IsCurrentSchema(), Is.True);
     Assert.That(loaded.Resources, Is.Empty);
     var companies = loaded.Items["Companies"];
     Assert.That(companies.Observations, Is.Empty);
-    Assert.That(companies.Invalid, Is.Null);
     Assert.That(loaded.Items["Shuttles"].Checks, Is.Empty);
     Assert.That(loaded.Steps["PreprocessCompanies"].Checks, Is.Empty);
 
@@ -537,6 +535,86 @@ public class CacheManifestStoreTests
     var merged = cache.ApplyTo(loaded);
     Assert.That(merged.Items["Companies"].Observations["mean-rating"].Value, Is.EqualTo("0.76"));
     Assert.That(merged.Items["Shuttles"], Is.EqualTo(loaded.Items["Shuttles"]));
+  }
+
+  // ── Version 3: the last manifest that held invalid marks ───────────────
+
+  private const string V3WithMark = """
+    {
+      "SchemaVersion": 3,
+      "Steps": {},
+      "Items": {
+        "Shuttles": {
+          "Value": "b5fb",
+          "RecordedAt": "2026-12-01T00:00:00+00:00",
+          "Invalid": {
+            "CheckId": "rating",
+            "CheckLabel": "rating should not be negative",
+            "Detail": "1 row failed",
+            "RecordedAt": "2026-12-01T00:00:00+00:00"
+          }
+        }
+      }
+    }
+    """;
+
+  [Test]
+  public async Task AV3ManifestHoldingInvalidMarks_WaitsForFlowthruMigrate()
+  {
+    var path = Path.Combine(_tempDir, "v3-marks.json");
+    File.WriteAllText(path, V3WithMark);
+
+    var load = await CacheManifestStore.LoadAsync(MakeManifestItem("v3-marks.json"));
+
+    Assert.That(load, Is.EqualTo(new CacheManifestLoad.HoldsInvalidMarks(3, 1, path)));
+    Assert.That(load.TryGetManifest(out _), Is.False);
+    var refusal = CacheManifestStore.RefusalOf(load);
+    Assert.That(
+      refusal,
+      Is.InstanceOf<Flowthru.Validation.PreFlight.PreFlightError.StateNeedsMigration>()
+    );
+    Assert.That(refusal!.Message, Does.Contain("flowthru migrate").And.Contain(path));
+  }
+
+  [Test]
+  public async Task AV3ManifestHoldingInvalidMarks_IsNeverWrittenOver()
+  {
+    var path = Path.Combine(_tempDir, "v3-marks.json");
+    File.WriteAllText(path, V3WithMark);
+    var before = File.ReadAllBytes(path);
+    var cache = new CheckCache(CacheManifest.Empty);
+    cache.Record("Companies", "ids-should-be-unique", "hash", "fp", CheckOutcome.Passed);
+
+    await CacheManifestStore.UpsertEntriesAsync(
+      MakeManifestItem("v3-marks.json"),
+      new Dictionary<string, string> { ["copy"] = "new-hash" },
+      new Dictionary<string, string>(),
+      DateTimeOffset.UtcNow
+    );
+    await cache.SaveAsync(MakeManifestItem("v3-marks.json"));
+
+    Assert.That(File.ReadAllBytes(path), Is.EqualTo(before));
+  }
+
+  [Test]
+  public async Task AV3ManifestWithoutInvalidMarks_IsDiscardedLikeAnyOlderCache()
+  {
+    File.WriteAllText(
+      Path.Combine(_tempDir, "v3-plain.json"),
+      """
+      {
+        "SchemaVersion": 3,
+        "Steps": { "copy": { "Value": "abc", "RecordedAt": "2026-11-01T00:00:00+00:00" } },
+        "Items": { "Companies": { "Value": "fp", "RecordedAt": "2026-11-01T00:00:00+00:00" } }
+      }
+      """
+    );
+
+    var load = await CacheManifestStore.LoadAsync(MakeManifestItem("v3-plain.json"));
+
+    Assert.That(load, Is.EqualTo(new CacheManifestLoad.Older(3)));
+    Assert.That(load.TryGetManifest(out var manifest), Is.True);
+    Assert.That(manifest, Is.SameAs(CacheManifest.Empty));
   }
 
   private static async Task<CacheManifest> LoadManifestAsync(IItem<CacheManifest> item)

@@ -113,6 +113,18 @@ public static class PreFlightErrorClassifier
         cm.Message,
         cm
       ),
+      PreFlightError.StateNeedsMigration sm => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightStateNeedsMigration,
+        "StateNeedsMigration",
+        sm.Message,
+        sm
+      ),
+      PreFlightError.RecordedMetadataRefused rm => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightRecordedMetadataRefused,
+        "RecordedMetadataRefused",
+        rm.Message,
+        rm
+      ),
       PreFlightError.External e => new PreFlightErrorReport(
         e.Cause.DiagnosticCode,
         e.Cause.Category,

@@ -19,11 +19,13 @@ namespace Flowthru.Caching;
 /// <para>
 /// <strong>Schema versioning.</strong>
 /// <see cref="SchemaVersion"/> is checked on load
-/// (<see cref="CacheManifestLoad"/>). A manifest at an older version is
-/// treated as empty and every node re-records on the next successful
-/// run; no in-place migrations in v1. One at a newer version is refused
-/// and never written over: it may hold invalid-item marks, which no run
-/// can regenerate.
+/// (<see cref="CacheManifestLoad"/>). The manifest is pure cache: one at an
+/// older version is treated as empty and every node re-records on the next
+/// successful run. One at a newer version is refused and never written over,
+/// so an older Flowthru can't replace a newer one's cache. The one exception
+/// is a version 3 manifest still holding invalid-item marks, which are durable
+/// state: it waits for <c>flowthru migrate</c> to move them into the
+/// recorded metadata (<see cref="State.RecordedMetadata"/>).
 /// </para>
 /// <para>
 /// <strong>Concurrency.</strong> Per-entry
@@ -55,7 +57,7 @@ public sealed record CacheManifest(
     init => _steps = value;
   }
 
-  /// <summary>Each item's leaf fingerprint, check outcomes and observed values, by item label.</summary>
+  /// <summary>Each item's leaf fingerprint, cached check outcomes and observed values, by item label.</summary>
   public IReadOnlyDictionary<string, NodeFingerprint> Items
   {
     get => _items ?? CacheCollections.NoNodes;
@@ -114,13 +116,11 @@ internal static class CacheCollections
 }
 
 /// <summary>
-/// Schema-version metadata for <see cref="CacheManifest"/>. Bumping
-/// the constant invalidates every project's existing cache —
-/// intentional v1 stance to avoid building a migration framework
-/// before there's evidence the cost is worth it. Since version 3 the
-/// manifest holds invalid-item marks, which can't be regenerated. A bump
-/// must first move those marks into the durable recorded-metadata item
-/// (planned); <c>CacheManifestSchemaTests</c> fails on a bump to say so.
+/// Schema-version metadata for <see cref="CacheManifest"/>. Bumping the
+/// constant discards every project's existing cache, which is safe only
+/// because the manifest holds nothing a run can't regenerate: durable state
+/// belongs in the recorded metadata (<see cref="State.RecordedMetadata"/>).
+/// <c>CacheManifestSchemaTests</c> guards both.
 /// </summary>
 public static class CacheManifestSchema
 {
@@ -136,9 +136,17 @@ public static class CacheManifestSchema
   ///   <item><c>2</c> — Phase 8: split into <c>Steps</c> and <c>Items</c> so the
   ///     per-DAG-node fingerprinting design has a complete persisted view.</item>
   ///   <item><c>3</c> — ADR 0014: each item entry nests its cached check outcomes
-  ///     (<see cref="NodeFingerprint.Checks"/>) and an invalid mark
-  ///     (<see cref="NodeFingerprint.Invalid"/>).</item>
+  ///     (<see cref="NodeFingerprint.Checks"/>) and an invalid mark.</item>
+  ///   <item><c>4</c> — invalid marks move to the recorded metadata; the manifest
+  ///     becomes pure cache. <c>flowthru migrate</c> moves a version 3 manifest's
+  ///     marks.</item>
   /// </list>
   /// </remarks>
-  public const int CurrentVersion = 3;
+  public const int CurrentVersion = 4;
+
+  /// <summary>The last schema version whose item entries could hold invalid-item marks.</summary>
+  public const int LastVersionWithInvalidMarks = 3;
+
+  /// <summary>The document name <c>flowthru migrate</c> and upgraders use for the cache manifest.</summary>
+  public const string Document = "flowthru.cache";
 }

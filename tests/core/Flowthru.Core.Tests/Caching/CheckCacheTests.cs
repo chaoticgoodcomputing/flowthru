@@ -285,19 +285,33 @@ public class CheckCacheTests
   }
 
   [Test]
-  public void AnInvalidMark_StandsUntilCleared_AndSurvivesARoundTrip()
+  public void AnInvalidMark_StandsUntilCleared_AndIsReportedAsAChange()
   {
     var clock = new Clock(T0);
     var cache = new CheckCache(CacheManifest.Empty, clock);
     cache.MarkInvalid("Companies", "ids-should-be-unique", "ids should be unique", "2 duplicates");
 
-    var reloaded = new CheckCache(cache.ApplyTo(CacheManifest.Empty), clock);
+    var change = cache.InvalidityChanges()["Companies"];
+    Assert.That(change.Mark?.CheckId, Is.EqualTo("ids-should-be-unique"));
+    var reloaded = new CheckCache(
+      CacheManifest.Empty,
+      new Dictionary<string, InvalidItemMark> { ["Companies"] = change.Mark! },
+      clock
+    );
     Assert.That(reloaded.InvalidMark("Companies")?.CheckId, Is.EqualTo("ids-should-be-unique"));
+    Assert.That(
+      cache.ApplyTo(CacheManifest.Empty).Items,
+      Is.Empty,
+      "marks aren't cache: the manifest never holds them"
+    );
 
     clock.Now = T0.AddMinutes(1);
     reloaded.ClearInvalid("Companies");
-    var cleared = new CheckCache(reloaded.ApplyTo(cache.ApplyTo(CacheManifest.Empty)), clock);
-    Assert.That(cleared.InvalidMark("Companies"), Is.Null);
+    Assert.That(reloaded.InvalidMark("Companies"), Is.Null);
+    Assert.That(
+      reloaded.InvalidityChanges()["Companies"],
+      Is.EqualTo(new Flowthru.State.InvalidityChange(null, T0.AddMinutes(1)))
+    );
   }
 
   // ── Observed values (ADR 0017) ─────────────────────────────────────────
