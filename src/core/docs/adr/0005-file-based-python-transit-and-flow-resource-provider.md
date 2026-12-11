@@ -37,3 +37,5 @@ The Python step boundary serializes all inputs/outputs — including large tabul
 - **C# controls all file paths**: the invoke request includes output file paths for bulk kinds. The worker reads from and writes to paths it's given. Cleanup responsibility is entirely on the C# side (via the FlowResource bracket).
 - **Both directions**: inputs and outputs use file-based transit for bulk kinds.
 - **Core surface area**: `IFlowResourceProvider` is a small interface (`IFlowResource? FlowResource => null;`). `FlowthruService` adds a second discovery pass for `IFlowResourceProvider` registrations alongside the existing `CatalogAbstract.Resource` collection.
+
+_2026-12-11: [ADR-0011](/src/core/docs/adr/0011-items-bound-in-place-per-environment.md) removed `CatalogAbstract.Resource`, so `IFlowResourceProvider` is now the only source of flow-scoped resources `FlowthruService` acquires. The bracket and its LIFO release are unchanged._
