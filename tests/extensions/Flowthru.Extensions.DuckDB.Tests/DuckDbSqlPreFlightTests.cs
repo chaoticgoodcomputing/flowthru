@@ -6,6 +6,7 @@ using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.Step.DuckDb;
 using Flowthru.Step.DuckDb.Internal;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.PreFlight.DuckDb;
 using Flowthru.Validation.Runtime;
@@ -358,8 +359,8 @@ public class DuckDbSqlPreFlightTests
   [Test]
   public async Task ValidateDuckDbTransforms_FlowWithoutDuckDbSteps_IsVacuouslyValid()
   {
-    var input = ItemFactory.Singleton.Memory<int>("input");
-    var output = ItemFactory.Singleton.Memory<int>("output");
+    var input = TestItems.Memory<int>("input");
+    var output = TestItems.Memory<int>("output");
     var flow = FlowBuilder.CreateFlow(
       "plain",
       b => b.AddStep<int, int>("noop", x => x, input, output)
@@ -453,19 +454,39 @@ public class DuckDbSqlPreFlightTests
   private string Path(string fileName) => SysIO.Path.Combine(_root, fileName);
 
   private IItem<IEnumerable<EventRow>> Events(string label) =>
-    ItemFactory.Enumerable.Parquet<EventRow>(label, Path($"{label}.parquet"));
+    TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>(label)
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path($"{label}.parquet")))
+    );
 
   private IItem<IEnumerable<EventRow>> Sorted(string label) =>
-    ItemFactory.Enumerable.Parquet<EventRow>(label, Path($"{label}.parquet"));
+    TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>(label)
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path($"{label}.parquet")))
+    );
 
   private IItem<IEnumerable<CountryRegionRow>> Regions(string label) =>
-    ItemFactory.Enumerable.Parquet<CountryRegionRow>(label, Path($"{label}.parquet"));
+    TestItems.Bind(
+      Item.Of<IEnumerable<CountryRegionRow>>(label)
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path($"{label}.parquet")))
+    );
 
   private IItem<IEnumerable<EnrichedEventRow>> Enriched(string label) =>
-    ItemFactory.Enumerable.Parquet<EnrichedEventRow>(label, Path($"{label}.parquet"));
+    TestItems.Bind(
+      Item.Of<IEnumerable<EnrichedEventRow>>(label)
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path($"{label}.parquet")))
+    );
 
   private IItem<IEnumerable<CountryTotalRow>> Totals(string label) =>
-    ItemFactory.Enumerable.Parquet<CountryTotalRow>(label, Path($"{label}.parquet"));
+    TestItems.Bind(
+      Item.Of<IEnumerable<CountryTotalRow>>(label)
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path($"{label}.parquet")))
+    );
 
   private static async Task<Validated<PreFlightError, FlowUnit>> RunHook(BuiltFlow flow)
   {

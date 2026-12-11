@@ -4,9 +4,12 @@ using Flowthru.Data.Storage.Parquet;
 using Flowthru.Data.Storage.S3;
 using Flowthru.Data.Storage.S3.Local;
 using Flowthru.Extensions.DuckDB.Tests.Fixtures;
+using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.Step.DuckDb;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
+using Microsoft.Extensions.DependencyInjection;
 using SysIO = System.IO;
 
 namespace Flowthru.Extensions.DuckDB.Tests;
@@ -26,6 +29,7 @@ namespace Flowthru.Extensions.DuckDB.Tests;
 public class DuckDbS3ConflictKeyTests
 {
   private string _root = null!;
+  private readonly List<ServiceProvider> _providers = [];
 
   [SetUp]
   public void SetUp()
@@ -40,6 +44,9 @@ public class DuckDbS3ConflictKeyTests
   [TearDown]
   public void TearDown()
   {
+    foreach (var provider in _providers)
+      provider.Dispose();
+    _providers.Clear();
     if (SysIO.Directory.Exists(_root))
     {
       try
@@ -98,9 +105,10 @@ public class DuckDbS3ConflictKeyTests
     // The cap is opt-in; an unbounded medium attaches no
     // dependency, so the scheduler's default behaviour is unchanged.
     var input = S3Item("s3_events", "in/events.parquet", readCapacity: int.MaxValue);
-    var output = ItemFactory.Enumerable.Parquet<EventRow>(
-      "sorted",
-      SysIO.Path.Combine(_root, "sorted.parquet")
+    var output = TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>("sorted")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(_root, "sorted.parquet")))
     );
 
     var step = new DuckDbTransformStep<EventRow>(
@@ -122,19 +130,26 @@ public class DuckDbS3ConflictKeyTests
   // ── Harness ─────────────────────────────────────────────────────────────
 
   /// <summary>
-  /// An S3-backed Parquet item over the offline file-stub gateway — the
-  /// real <see cref="S3StorageMedium"/>, so the conflict-dependency wiring
-  /// under test is production code, not a double.
+  /// An S3-backed Parquet item over the offline file-stub gateway, read with
+  /// at most <paramref name="readCapacity"/> concurrent reads — the real
+  /// <see cref="S3StorageMedium"/>, so the conflict-dependency wiring under
+  /// test is production code, not a double.
   /// </summary>
-  private IItem<IEnumerable<EventRow>> S3Item(string label, string key, int readCapacity) =>
-    new Item<IEnumerable<EventRow>>(
-      label,
-      new ComposedStorageAdapter<IEnumerable<EventRow>, EventRow>(
-        new S3StorageMedium(new LocalFileS3Gateway(_root), "test-bucket", key, readCapacity),
-        new ParquetFormatSerializer<EventRow>(),
-        new EnumerableContainerAdapter<EventRow>()
-      )
+  private IItem<IEnumerable<EventRow>> S3Item(string label, string key, int readCapacity)
+  {
+    var services = new ServiceCollection();
+    if (readCapacity < int.MaxValue)
+      services.Configure<S3Options>(o => o.MaxConcurrentReads = readCapacity);
+    services.AddFlowthru(b => b.UseS3(new LocalFileS3Gateway(_root)));
+    var provider = services.BuildServiceProvider();
+    _providers.Add(provider);
+    return TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>(label)
+        .ByteAddressable()
+        .Bind(b => b.Parquet().OnS3("test-bucket").At(key)),
+      new BindingContext(services: provider)
     );
+  }
 
   private sealed class NullEngine : IDuckDbEngine
   {

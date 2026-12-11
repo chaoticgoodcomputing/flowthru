@@ -7,6 +7,7 @@ using Flowthru.Prelude;
 using Flowthru.Step;
 using Flowthru.Step.DuckDb;
 using Flowthru.Step.DuckDb.Internal;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 using Flowthru.Validation.Runtime.DuckDb;
 using Microsoft.Extensions.Configuration;
@@ -234,9 +235,10 @@ public class DuckDbCacheIdentityTests
     // relation name is swapped, so the same query reads different data.
     // Input fingerprints can't see this; the identity must.
     var events = ParquetItem("events", "bind-events.parquet");
-    var regions = ItemFactory.Enumerable.Parquet<CountryRegionRow>(
-      "regions",
-      SysIO.Path.Combine(_root, "bind-regions.parquet")
+    var regions = TestItems.Bind(
+      Item.Of<IEnumerable<CountryRegionRow>>("regions")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(_root, "bind-regions.parquet")))
     );
     var output = ParquetItem("bound_out", "bind-out.parquet");
     const string sql = "SELECT * FROM a JOIN b USING (Country)";
@@ -424,7 +426,11 @@ public class DuckDbCacheIdentityTests
   private static string? IdentityOf(IStepNode step) => step.DeclaredCacheIdentity;
 
   private IItem<IEnumerable<EventRow>> ParquetItem(string label, string fileName) =>
-    ItemFactory.Enumerable.Parquet<EventRow>(label, SysIO.Path.Combine(_root, fileName));
+    TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>(label)
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(_root, fileName)))
+    );
 
   private DuckDbTransformStep<EventRow> MakeStep(
     string label,
@@ -507,9 +513,7 @@ public class DuckDbCacheIdentityTests
             }
           )
       );
-      b.UseCacheStorage(_ =>
-        ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", _cachePath)
-      );
+      b.UseCacheStorage(c => c.Json().AtPath(_cachePath));
     });
 
     using var sp = services.BuildServiceProvider();

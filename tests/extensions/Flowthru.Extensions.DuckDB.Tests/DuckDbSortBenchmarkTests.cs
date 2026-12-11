@@ -4,6 +4,7 @@ using Flowthru.Extensions.DuckDB.Tests.Fixtures;
 using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Step.DuckDb.Internal;
+using Flowthru.Tests.Kits.Catalog;
 using SysIO = System.IO;
 
 namespace Flowthru.Extensions.DuckDB.Tests;
@@ -98,18 +99,24 @@ public class DuckDbSortBenchmarkTests
 
     // ── Seed ──────────────────────────────────────────────────────────────
     var inputPath = SysIO.Path.Combine(_root, "events.parquet");
-    var input = ItemFactory.Enumerable.Parquet<EventRow>("events", inputPath);
+    var input = TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>("events")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(inputPath))
+    );
     var seedWatch = Stopwatch.StartNew();
     await SaveOrFail(input, GenerateRows(rowCount));
     seedWatch.Stop();
 
-    var linqOutput = ItemFactory.Enumerable.Parquet<EventRow>(
-      "linq_sorted",
-      SysIO.Path.Combine(_root, "linq_sorted.parquet")
+    var linqOutput = TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>("linq_sorted")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(_root, "linq_sorted.parquet")))
     );
-    var duckOutput = ItemFactory.Enumerable.Parquet<EventRow>(
-      "duckdb_sorted",
-      SysIO.Path.Combine(_root, "duckdb_sorted.parquet")
+    var duckOutput = TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>("duckdb_sorted")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(_root, "duckdb_sorted.parquet")))
     );
 
     // ── LINQ OrderBy step (the row path) ──────────────────────────────────

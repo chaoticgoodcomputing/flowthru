@@ -5,6 +5,7 @@ using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Step.DuckDb;
 using Flowthru.Step.DuckDb.Internal;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Validation;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.PreFlight.DuckDb;
@@ -47,7 +48,11 @@ public class DuckDbTransformValidationHookLaws : IFlowValidationHookLaws
     );
 
   private IItem<IEnumerable<EventRow>> Events(string label) =>
-    ItemFactory.Enumerable.Parquet<EventRow>(label, SysIO.Path.Combine(_root, $"{label}.parquet"));
+    TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>(label)
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(_root, $"{label}.parquet")))
+    );
 }
 
 /// <summary>Runs <see cref="IExtensionPreFlightErrorLaws"/> against every <see cref="DuckDbPreFlightError"/>.</summary>

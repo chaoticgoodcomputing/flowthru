@@ -6,6 +6,7 @@ using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Step.DuckDb;
 using Flowthru.Step.DuckDb.Internal;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 using Flowthru.Validation.Runtime.DuckDb;
 using SysIO = System.IO;
@@ -64,7 +65,11 @@ public class DuckDbTransformStepTests
         MakeEvent(2, "NZ", 20.0),
       }
     );
-    var sorted = ItemFactory.Enumerable.Parquet<EventRow>("sorted_events", Path("sorted.parquet"));
+    var sorted = TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>("sorted_events")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path("sorted.parquet")))
+    );
 
     var flow = FlowBuilder.CreateFlow(
       "duckdb-sort",
@@ -102,9 +107,10 @@ public class DuckDbTransformStepTests
       "events.parquet",
       new[] { MakeEvent(1, "AU", 10.0), MakeEvent(2, "NZ", 20.0) }
     );
-    var regions = ItemFactory.Enumerable.Parquet<CountryRegionRow>(
-      "country_regions",
-      Path("regions.parquet")
+    var regions = TestItems.Bind(
+      Item.Of<IEnumerable<CountryRegionRow>>("country_regions")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path("regions.parquet")))
     );
     await Save(
       regions,
@@ -114,9 +120,10 @@ public class DuckDbTransformStepTests
         new CountryRegionRow { Country = "NZ", Region = "Oceania" },
       }
     );
-    var enriched = ItemFactory.Enumerable.Parquet<EnrichedEventRow>(
-      "enriched_events",
-      Path("enriched.parquet")
+    var enriched = TestItems.Bind(
+      Item.Of<IEnumerable<EnrichedEventRow>>("enriched_events")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path("enriched.parquet")))
     );
 
     var flow = FlowBuilder.CreateFlow(
@@ -157,9 +164,10 @@ public class DuckDbTransformStepTests
       "events.parquet",
       new[] { MakeEvent(1, "AU", 10.0), MakeEvent(2, "AU", 5.0), MakeEvent(3, "NZ", 1.0) }
     );
-    var totals = ItemFactory.Enumerable.Parquet<CountryTotalRow>(
-      "country_totals",
-      Path("totals.parquet")
+    var totals = TestItems.Bind(
+      Item.Of<IEnumerable<CountryTotalRow>>("country_totals")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path("totals.parquet")))
     );
 
     var flow = FlowBuilder.CreateFlow(
@@ -195,8 +203,16 @@ public class DuckDbTransformStepTests
   [Test]
   public void Step_IsVisibleOnDag_LikeAnyOtherStep()
   {
-    var events = ItemFactory.Enumerable.Parquet<EventRow>("events", Path("e.parquet"));
-    var sorted = ItemFactory.Enumerable.Parquet<EventRow>("sorted", Path("s.parquet"));
+    var events = TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>("events")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path("e.parquet")))
+    );
+    var sorted = TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>("sorted")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path("s.parquet")))
+    );
 
     var flow = FlowBuilder.CreateFlow(
       "duckdb-dag",
@@ -236,7 +252,11 @@ public class DuckDbTransformStepTests
   {
     var events = SeedEvents("events", "events.parquet", new[] { MakeEvent(1, "AU", 1.0) });
     var outputPath = Path("bad.parquet");
-    var sorted = ItemFactory.Enumerable.Parquet<EventRow>("sorted", outputPath);
+    var sorted = TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>("sorted")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(outputPath))
+    );
 
     var flow = FlowBuilder.CreateFlow(
       "duckdb-mismatch",
@@ -278,7 +298,11 @@ public class DuckDbTransformStepTests
   public async Task SchemaMismatch_IncompatibleColumnType_PointsAtCast()
   {
     var events = SeedEvents("events", "events.parquet", new[] { MakeEvent(1, "AU", 1.0) });
-    var sorted = ItemFactory.Enumerable.Parquet<EventRow>("sorted", Path("bad.parquet"));
+    var sorted = TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>("sorted")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path("bad.parquet")))
+    );
 
     var flow = FlowBuilder.CreateFlow(
       "duckdb-badtype",
@@ -309,7 +333,11 @@ public class DuckDbTransformStepTests
   public async Task NonS3RemoteInput_FailsWithTypedRemoteBytesError()
   {
     var remote = RemoteItem("remote_events", new Uri("https://example.com/events.parquet"));
-    var sorted = ItemFactory.Enumerable.Parquet<EventRow>("sorted", Path("s.parquet"));
+    var sorted = TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>("sorted")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path("s.parquet")))
+    );
 
     var step = new DuckDbTransformStep<EventRow>(
       label: "remote_sort",
@@ -384,7 +412,11 @@ public class DuckDbTransformStepTests
       new S3Credentials(new SecretText("AKIAEXAMPLE"), new SecretText("supersecret"), null)
     );
     var s3Input = RemoteItem("s3_events", new Uri("s3://bucket/in/events.parquet"), s3Access);
-    var localOutput = ItemFactory.Enumerable.Parquet<EventRow>("sorted", Path("s.parquet"));
+    var localOutput = TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>("sorted")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path("s.parquet")))
+    );
     var recorder = new RequestRecordingEngine();
 
     var step = new DuckDbTransformStep<EventRow>(
@@ -431,7 +463,11 @@ public class DuckDbTransformStepTests
   public async Task InvalidSql_FailsWithTypedEngineError()
   {
     var events = SeedEvents("events", "events.parquet", new[] { MakeEvent(1, "AU", 1.0) });
-    var sorted = ItemFactory.Enumerable.Parquet<EventRow>("sorted", Path("s.parquet"));
+    var sorted = TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>("sorted")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path("s.parquet")))
+    );
 
     var flow = FlowBuilder.CreateFlow(
       "duckdb-badsql",
@@ -460,21 +496,34 @@ public class DuckDbTransformStepTests
   [Test]
   public void NonAddressableInput_IsRejectedAtWireUp()
   {
-    var memory = ItemFactory.Enumerable.Memory<EventRow>("in_memory");
+    var memory = TestItems.Memory<IEnumerable<EventRow>>("in_memory");
 
     Assert.That(
       () => DuckDbInputRelation.From(memory.InPlace()),
-      Throws.InvalidOperationException.With.Message.Contains("in place"),
-      "Memory-backed items can never feed an engine transform — that's a wiring bug."
+      Throws.InvalidOperationException.With.Message.Contains("in-place capability"),
+      "A memory-bound item declares no in-place capability, so it can never feed an engine "
+        + "transform — that's a wiring bug."
     );
   }
 
   [Test]
   public void DuplicateRelationNames_AreRejectedAtWireUp()
   {
-    var a = ItemFactory.Enumerable.Parquet<EventRow>("events_a", Path("a.parquet"));
-    var b = ItemFactory.Enumerable.Parquet<EventRow>("events_b", Path("b.parquet"));
-    var output = ItemFactory.Enumerable.Parquet<EventRow>("out", Path("o.parquet"));
+    var a = TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>("events_a")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path("a.parquet")))
+    );
+    var b = TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>("events_b")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path("b.parquet")))
+    );
+    var output = TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>("out")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path("o.parquet")))
+    );
 
     Assert.That(
       () =>
@@ -496,8 +545,16 @@ public class DuckDbTransformStepTests
   [Test]
   public void EmptySqlOrInputs_AreRejectedAtWireUp()
   {
-    var events = ItemFactory.Enumerable.Parquet<EventRow>("events", Path("e.parquet"));
-    var output = ItemFactory.Enumerable.Parquet<EventRow>("out", Path("o.parquet"));
+    var events = TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>("events")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path("e.parquet")))
+    );
+    var output = TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>("out")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path("o.parquet")))
+    );
 
     Assert.Multiple(() =>
     {
@@ -546,7 +603,7 @@ public class DuckDbTransformStepTests
       >
     > checks
   ) =>
-    ItemFactory.Bind(
+    TestItems.Bind(
       checks(Item.Of<IEnumerable<EventRow>>(label).ByteAddressable())
         .Bind(b => b.Parquet().AtPath(Path(fileName))),
       new BindingContext()
@@ -579,7 +636,11 @@ public class DuckDbTransformStepTests
         )
     );
     await Save(events, new[] { MakeEvent(1, "AU", -1.0) });
-    var sorted = ItemFactory.Enumerable.Parquet<EventRow>("sorted_events", Path("sorted.parquet"));
+    var sorted = TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>("sorted_events")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path("sorted.parquet")))
+    );
 
     var result = await Sort(events, sorted).RunAsync();
 
@@ -646,7 +707,11 @@ public class DuckDbTransformStepTests
     IReadOnlyList<EventRow> rows
   )
   {
-    var item = ItemFactory.Enumerable.Parquet<EventRow>(label, Path(fileName));
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>(label)
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path(fileName)))
+    );
     Save(item, rows).GetAwaiter().GetResult();
     return item;
   }
@@ -701,15 +766,20 @@ public class DuckDbTransformStepTests
     string label,
     Uri uri,
     RemoteAccess? access = null
-  ) =>
-    new Item<IEnumerable<EventRow>>(
-      label,
-      new ComposedStorageAdapter<IEnumerable<EventRow>, EventRow>(
-        new FakeRemoteMedium(uri, access),
-        new ParquetFormatSerializer<EventRow>(),
-        new EnumerableContainerAdapter<EventRow>()
-      )
+  )
+  {
+    var medium = new FakeRemoteMedium(uri, access);
+    var adapter = new ComposedStorageAdapter<IEnumerable<EventRow>, EventRow>(
+      medium,
+      new ParquetFormatSerializer<EventRow>(),
+      new EnumerableContainerAdapter<EventRow>()
     );
+    return TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>(label)
+        .ByteAddressable()
+        .Bind(_ => TestBindings.ByteAddressable(adapter, medium))
+    );
+  }
 
   /// <summary>
   /// Engine double that records the request it was handed and reports
