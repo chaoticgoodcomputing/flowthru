@@ -106,6 +106,16 @@ Publishing a staging item still picks its own rung: the native bulk copy between
 - **A custom store** that supported `.Transient()` by implementing `ISupportsDelete` on its adapter implements `IDeletableBinding` on its binding as well, and passes `IDeletableBindingLaws<T>`.
 - [FT3023](/docs/diagnostics/FT3023.md) now reports only a delete that declines in the selected environment.
 
+### A step may write only a binding whose halves can be written
+
+Whether a binding can be written is now in its types. A format half that writes implements `IWritableFormat`; a medium half that writes implements `IWritableMedium`; a store implements both. A step whose output's binding, in any environment, has a half that can only be read fails the build with [FT1425](/docs/diagnostics/FT1425.md), and hermetic pre-flight refuses what the build couldn't see with [FT3013](/docs/diagnostics/FT3013.md).
+
+- **Excel, HTTP and GraphQL queries only read.** A flow that wrote one failed when the step saved; it now fails to build. Write the step's result to another item.
+- **`GqlSingle(…).WithMutation(…)` returns `GqlWritableSingleBinding<TResult, T, TClient>`**, the only GraphQL binding a step may write. Code that named `GqlSingleBinding<…>` for a binding with a mutation names the new type. `GqlSingleBinding.Mutation` is gone; the writable binding's `Mutation` is never null.
+- **A directory of a format that only reads** (`b.Directory(f => f.Excel())`) fails pre-flight when a step writes it.
+- **A custom format, medium or store that writes** implements `IWritableFormat` (format half) or `IWritableMedium` (medium half), or both (a store); otherwise steps can't write its items. A format that implements `IStagedWriteBinding<T>` or `IStreamingSinkBinding<TRow>` is already an `IWritableFormat`, and a medium that is an `IStagingMedium` is already an `IWritableMedium`. Neither marker has members, so there is no laws kit to run.
+- **`DeclaredCapabilitiesAttribute`** gains `Unwritable`, which the source generator fills in.
+
 ### `StorageTraits` says only `CanRead` and `CanWrite`
 
 `StorageTraits.IsPersistent`, `CanStream`, `CanAppend` and `IsTransactional` are removed. Nothing read them: persistence is `IPersistentMedium`, streaming is `IStreamableBinding<TRow>` (and a format's `IFormatStreamReader<TRow>`), the write mode is `BindingTraits.WriteMode`, and an all-or-nothing write is staging. An adapter, medium or format that set one is [FT1418](/docs/diagnostics/FT1418.md); `dotnet format analyzers --diagnostics FT1418` deletes the assignments.
@@ -365,7 +375,8 @@ dotnet format analyzers --diagnostics FT0001 FT1005 FT1405 FT1416 FT1417 FT1418
 - **FT1005** (a mutable item schema) reports a `set` accessor (fix: `init`) and mutable collection types: `List<T>`, `T[]`, dictionaries and the other list shapes. The fix turns them into `IReadOnlyList<T>` or `IReadOnlyDictionary<TKey, TValue>`. Sets get no fix (see FT2010).
 - **FT1405**: a check or observation label must be passed as `label:`, not positionally.
 - **FT1406**: an item label must be a configuration key segment (no `:`, no `__`, no surrounding whitespace), or no `Flowthru:Catalog:<Label>` override could reach it.
-- **FT1102** also flags a configuration-bound item, or an item declared `.ReadOnly()`, used as a step output. **FT1415** flags an item declared `.WriteOnly()` used as a step input.
+- **FT1102** also flags a configuration-bound item, or an item declared `.ReadOnly()`, used as a step output. **FT1415** flags an item declared `.WriteOnly()` used as a step input. **FT1425** flags a step output whose binding can only be read (see [A step may write only a binding whose halves can be written](#a-step-may-write-only-a-binding-whose-halves-can-be-written)).
+- **The catalog analyzers read helper-built declarations.** FT1102, FT1414, FT1415, FT1417, FT1419 and FT1425 now follow an anchor built by a helper in the same project whose body is the chain itself (an expression-bodied method or property, or a single `return`), and the source generator records such declarations for other projects. An item that a helper declares `.ReadOnly()`, or that a helper builds without `.Streamable()`, can now fail the build where it used to fail at pre-flight or when the view ran. FT1414 and FT1417 offer no fix when the place to change is inside the helper. See [Declarations the analyzers read](/docs/diagnostics/README.md#declarations-the-analyzers-read) for where the line is.
 - **FT1416**: a leftover `.Constrain(…)`. Its code fix rewrites it into restrictions and opt-ins.
 - **FT1417**: a capability opt-in (`.Transient()`, `.Streamable()`, …) after `.Bind`. Its code fix moves it before `.Bind`.
 - **FT1418**: an assignment to a removed `StorageTraits` member. Its code fix deletes it.
