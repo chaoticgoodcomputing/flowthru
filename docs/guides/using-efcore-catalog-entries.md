@@ -176,7 +176,16 @@ The default save strategy is `RemoveRange` + `AddRange` (full replace semantics,
                 ctx.Entry(existing).CurrentValues.SetValues(company);
         }
         await ctx.SaveChangesAsync(ct);
-    }))
+    }, WriteMode.Merge))
+```
+
+The second argument says what the save does to the rows already stored: `WriteMode.Overwrite` (the default) replaces them, `WriteMode.Append` adds to them and `WriteMode.Merge` upserts. A save that appends or merges stores something other than what the step returned, so the entry's `Auto` checks also run after the write. A save built elsewhere can carry its mode with it as an `EFCoreSave<TContext, T>`, which `.WithSave(save)` takes alone; the [bulk saves](/src/extensions/Flowthru.Extensions.EFCore.Bulk/README.md) (`BulkSave.Insert`, `BulkSave.InsertOrUpdate`, …) are built that way:
+
+```csharp
+public static readonly EFCoreSave<AppDbContext, IEnumerable<Company>> UpsertCompanies =
+    new(async (ctx, data, ct) => { /* … */ }, WriteMode.Merge);
+
+.Bind(b => b.Using<AppDbContext>().EFCoreTable().WithSave(UpsertCompanies))
 ```
 
 For provider-specific strategies (for example, PostgreSQL `TRUNCATE CASCADE`), extract the delegate into a static helper class so the catalog stays readable and the strategy is testable in isolation:
@@ -228,7 +237,7 @@ public IItem<IEnumerable<AuditEvent>> AuditEvents =>
 
 ## Cacheable tables
 
-An EF Core entry has no fingerprint by default, so the cache plan can't tell whether its table changed, and the steps that read it always run. Name a timestamp column with `.WithFingerprintColumn(…)` on an `EFCoreTable()` entry:
+An EF Core entry has no fingerprint by default, so the cache plan can't tell whether its table changed, and the steps that read it always run. Name a timestamp column with `.WithFingerprintColumn(…)` on any EF Core entry (`EFCoreTable()`, `EFCoreQuery()`, `EFCoreEntity()` or `NpgsqlTable()`):
 
 ```csharp
 public IItem<IEnumerable<Order>> Orders =>
@@ -236,7 +245,20 @@ public IItem<IEnumerable<Order>> Orders =>
         .Bind(b => b.Using<AppDbContext>().EFCoreTable().WithFingerprintColumn(o => o.UpdatedAt)));
 ```
 
-Pre-flight then fingerprints the table by its row count and the column's latest value, read through the entry's `WithQuery`, and the cache plan reuses the steps that read it while both are unchanged. An edit that changes neither, such as an update that doesn't touch the column, goes unseen, so pick a column every write sets. The column must be a `DateTime` or `DateTime?` property, named by a simple selector (`o => o.UpdatedAt`). `EFCoreQuery()`, `EFCoreEntity()` and `NpgsqlTable()` entries can't be fingerprinted yet.
+Pre-flight then fingerprints the table by its row count and the column's latest value, read through the entry's `WithQuery` and the entity's global query filters, and the cache plan reuses the steps that read it while both are unchanged. Rows a filter hides don't change the fingerprint. An edit that changes neither, such as an update that doesn't touch the column, goes unseen, so pick a column every write sets. The column must be a `DateTime` or `DateTime?` property, named by a simple selector (`o => o.UpdatedAt`). Every kind of entry computes it with the same query, `EFCoreFingerprint.ComputeAsync`, which a custom EF Core binding can use too.
+
+## Transient tables
+
+Declare an intermediate table `.Transient()` (before `.Bind`) and Flowthru deletes its rows after a run that succeeds, keeping them when the run fails so they can be inspected. The table stays: the model and its migrations own it.
+
+```csharp
+public IItem<IEnumerable<Order>> MatchedOrders =>
+    Declare(Item.Of<IEnumerable<Order>>("MatchedOrders")
+        .Transient()
+        .Bind(b => b.Using<AppDbContext>().EFCoreTable()));
+```
+
+The delete is one `DELETE` of the entity's rows, so the entity's global query filters apply and rows they hide survive, as they survive a save. An entry whose `WithQuery` filters the table can't be cleared, because the delete would remove rows it doesn't show; a flow that writes one fails pre-flight with [FT3023](/docs/diagnostics/FT3023.md).
 
 ## Schema initialization
 

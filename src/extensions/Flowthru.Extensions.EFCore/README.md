@@ -60,9 +60,14 @@ so pre-flight confirms it's reachable and its columns match the entity, and
 `.CheckExists().CheckConformsToSchema()` on a table no Flow writes. Register the factory as a singleton (`AddDbContextFactory` does): the catalog
 resolves it once, when it binds the item.
 
-An EF Core table has no fingerprint unless its binding names a timestamp column,
-`EFCoreTable().WithFingerprintColumn(e => e.UpdatedAt)`. With one, the cache plan reuses the steps
-that read the table while its row count and that column's latest value are unchanged.
+An EF Core item has no fingerprint unless its binding names a timestamp column,
+`EFCoreTable().WithFingerprintColumn(e => e.UpdatedAt)` (as on `EFCoreQuery()`, `EFCoreEntity()`
+and `NpgsqlTable()`). With one, the cache plan reuses the steps that read the item while its row
+count and that column's latest value are unchanged.
+
+An item declared `.Transient()` has its rows deleted after a run that succeeds; the table stays. A
+`.WithSave(…)` names what the save does to the stored rows (`WriteMode.Append`, `WriteMode.Merge`),
+or takes an `EFCoreSave<TContext, T>` that carries it, as the bulk saves do.
 
 `UseEFCore()` is the opt-in scheduler gate that serializes concurrent writes to a single-writer
 database (e.g. SQLite) when running at `Parallelism > 1`; reads and pooled-server writes stay
