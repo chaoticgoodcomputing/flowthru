@@ -119,6 +119,17 @@ public class Program
       // step runs, listing the valid names.
       flowthru.RegisterCatalog<Catalog>().SelectEnvironment(environment);
 
+      // ── Flowthru's own state, per environment ───────────────────────────
+      #region docs:state-storage-per-environment
+      // The cache manifest and recorded metadata differ per environment, so
+      // they're catalog items (Data/StateCatalog.cs) handed to the item
+      // overloads. Stores that are the same everywhere would use the binding
+      // overloads instead: UseCacheStorage(b => b.Json().AtPath(…)).
+      flowthru.RegisterCatalog<StateCatalog>().SelectEnvironment(environment);
+      flowthru.UseCacheStorage(sp => sp.GetRequiredService<StateCatalog>().Cache);
+      flowthru.UseRecordedMetadataStorage(sp => sp.GetRequiredService<StateCatalog>().Metadata);
+      #endregion
+
       // No `if (hasDatabase) VerifyEFCore…()` block: EFCore bindings
       // contribute "database should be reachable" and "every entity should
       // have a usable key" as resource checks, so they run, once, exactly when

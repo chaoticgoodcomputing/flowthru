@@ -139,6 +139,65 @@ A catalog that runs against different stores per environment derives from `Catal
 
 Partials that switch add `using static <Namespace>.Deployment;` so arms read `Development =>`. Every case must be handled (FT0001 reports a missing one; no `_` arm is needed). The host selects the environment: `FlowthruCli.RunStandaloneAsync(args, (services, environment) => services.AddFlowthru(b => b.RegisterCatalog<Catalog>().SelectEnvironment(environment)))`. The CLI resolves `environment` from `--env`, then `DOTNET_ENVIRONMENT`, then `ASPNETCORE_ENVIRONMENT`, then `Development` (a host without the CLI calls `FlowthruEnvironment.Resolve(args)`). A name that matches no case fails pre-flight with FT3012, listing the valid names, before any step runs.
 
+## Where Flowthru keeps its own state
+
+Flowthru keeps two documents of its own: the cache manifest (which steps' outputs are current) and the recorded metadata (invalid-item marks and other state no run can regenerate). Both default to `.flowthru/` beside the project. The host moves them with `UseCacheStorage` and `UseRecordedMetadataStorage`, each of which takes either of two arguments:
+
+- **A binding**, when the store is the same in every environment: `b.UseCacheStorage(c => c.Json().AtPath("state/cache.json"))`. A relative path stays relative to the working directory, not the data root.
+- **A catalog item**, when the store differs per environment: declare the documents in a small catalog with the two-argument `Bind`, register it with the same environment, and hand its items over. Relative paths resolve against the data root, like any item's, and each is overridable under `Flowthru:Catalog:<Label>:Path`.
+
+Keep state per environment when each environment writes its own data: a Staging run's cache must not say Production's tables are current.
+
+<!-- flowthru:snippet:docs:state-catalog:start -->
+```csharp
+/// <summary>Which steps' outputs are current, per environment.</summary>
+public IItem<CacheManifest> Cache =>
+  Declare(
+    Item.Of<CacheManifest>("State.Cache")
+      .Bind(
+        (env, b) =>
+          env switch
+          {
+            Development => b.Json().AtPath(".flowthru/cache.json"),
+            Staging => b.Json().AtPath("state/staging/cache.json"),
+            Production => b.Json().AtPath("state/production/cache.json"),
+          }
+      )
+  );
+
+/// <summary>Invalid-item marks and other state no run can regenerate, per environment.</summary>
+public IItem<RecordedMetadata> Metadata =>
+  Declare(
+    Item.Of<RecordedMetadata>("State.Metadata")
+      .Bind(
+        (env, b) =>
+          env switch
+          {
+            Development => b.Json().AtPath(".flowthru/metadata.json"),
+            Staging => b.Json().AtPath("state/staging/metadata.json"),
+            Production => b.Json().AtPath("state/production/metadata.json"),
+          }
+      )
+  );
+```
+_(source: [`SpaceflightsHybridCatalog/StateCatalog.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsHybridCatalog/Data/StateCatalog.cs))_
+<!-- flowthru:snippet:docs:state-catalog:end -->
+
+<!-- flowthru:snippet:docs:state-storage-per-environment:start -->
+```csharp
+// The cache manifest and recorded metadata differ per environment, so
+// they're catalog items (Data/StateCatalog.cs) handed to the item
+// overloads. Stores that are the same everywhere would use the binding
+// overloads instead: UseCacheStorage(b => b.Json().AtPath(…)).
+flowthru.RegisterCatalog<StateCatalog>().SelectEnvironment(environment);
+flowthru.UseCacheStorage(sp => sp.GetRequiredService<StateCatalog>().Cache);
+flowthru.UseRecordedMetadataStorage(sp => sp.GetRequiredService<StateCatalog>().Metadata);
+```
+_(source: [`SpaceflightsHybridCatalog/Program.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsHybridCatalog/Program.cs))_
+<!-- flowthru:snippet:docs:state-storage-per-environment:end -->
+
+The recorded metadata's store must hold a state lock (a local file, an S3 object or memory); pre-flight refuses one that can't (FT3031).
+
 ## Registration
 
 The catalog registers once in the host: `b.UseDataRoot(Path.Combine(basePath, "Data"))` then `b.RegisterCatalog<Catalog>()`. The catalog takes no constructor arguments; services a binding names with `b.Using<TService>()` are resolved from DI when the item binds. From there, a flow factory receives it and references items by property (`catalog.Names`) when wiring steps — see [flow-developers.md](flow-developers.md).
