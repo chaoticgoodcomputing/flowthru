@@ -114,11 +114,9 @@ public class StagingSchemaTests
   }
 
   [Test]
-  public async Task ADryRun_CreatesNothing()
+  public async Task ADryRun_OnAFreshDatabase_PassesAndCreatesNothing()
   {
-    await using (var sp = Host())
-      await sp.GetRequiredService<IFlowthruService>()
-        .RunAsync((string?)null, new ExecutionOptions { DryRun = DryRunOption.On });
+    await RunAsync(new ExecutionOptions { DryRun = DryRunOption.On });
 
     Assert.That(await SchemaOidAsync("landing"), Is.Null);
     Assert.That(await SchemaOidAsync("staging"), Is.Null);
