@@ -117,6 +117,55 @@ public class ReadOnlyBindingPreFlightTests
     Assert.That(errors, Is.EqualTo(new[] { ("ActiveRows", "BulkTransfer_Rows_to_ActiveRows") }));
   }
 
+  /// <summary>Items built by hand, as a store's <c>ItemFactory</c> constructor builds them.</summary>
+  public sealed class HandBuiltCatalog : CatalogAbstract
+  {
+    public IItem<int> Seed { get; } = new Item<int>("Seed", Literal(21));
+
+    public IItem<int> Active { get; } =
+      new Item<int>(
+        "Active",
+        Literal(7),
+        Flowthru.Data.Quality.StructuralChecks<int>.Standard,
+        new BindingTraits { ReadOnlyReason = Reason }
+      );
+
+    private static MemoryStorageAdapter<int> Literal(int value)
+    {
+      var memory = new MemoryStorageAdapter<int>();
+      memory.Save(value).Run().GetAwaiter().GetResult();
+      return memory;
+    }
+  }
+
+  [Test]
+  public async Task AStepThatWritesAHandBuiltReadOnlyItem_FailsHermeticPreFlight()
+  {
+    var services = new ServiceCollection();
+    services.AddFlowthru(b =>
+    {
+      b.RegisterCatalog(_ => new HandBuiltCatalog());
+      b.RegisterFlow<HandBuiltCatalog>(
+        "main",
+        c =>
+          FlowBuilder.CreateFlow(
+            "main",
+            p => p.AddStep<int, int>("refresh", x => x, c.Seed, c.Active)
+          )
+      );
+    });
+    await using var sp = services.BuildServiceProvider();
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("main", Hermetic);
+
+    var error = result
+      .StepResults.OfType<StepResult.Failed>()
+      .Select(f => ((RuntimeError.PreFlightFailed)f.Error).Cause)
+      .OfType<PreFlightError.ReadOnlyItemWritten>()
+      .Single();
+    Assert.That((error.ItemId, error.Reason), Is.EqualTo(("Active", Reason)));
+  }
+
   /// <summary>A binding over memory whose Catalog Developer made it read-only.</summary>
   private sealed record ReadOnlyBinding<T>(string Why, T Value) : IBinding<T>
     where T : notnull
