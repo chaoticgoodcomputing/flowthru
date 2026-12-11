@@ -6,6 +6,7 @@ using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.Step;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 using Flowthru.Validation.Runtime.Sheets;
 using Microsoft.Extensions.DependencyInjection;
@@ -91,12 +92,7 @@ public sealed class SheetsConflictGatingTests
   [Test]
   public void SheetsItem_DeclaresSpreadsheetDependency_WithSingleWriterCapacity()
   {
-    var item = ItemFactory.Enumerable.GoogleSheets<Row>(
-      "rows",
-      SpreadsheetId,
-      "Sheet1",
-      new InMemorySheetsGateway()
-    );
+    var item = SheetsItem("rows", "Sheet1", new InMemorySheetsGateway());
 
     var dep = item
       .ServiceDependencies.OfType<ServiceDependency.External>()
@@ -140,7 +136,7 @@ public sealed class SheetsConflictGatingTests
   private static async Task<int> RunTwoWritesAsync(IServiceProfileProvider provider)
   {
     var gateway = new InMemorySheetsGateway();
-    var root = ItemFactory.Singleton.Memory<int>($"sheets-root-{Guid.NewGuid():N}");
+    var root = TestItems.Memory<int>($"sheets-root-{Guid.NewGuid():N}");
     await root.Save(0).Run();
 
     var (recordEntry, recordExit, max) = MakeConcurrencyMeter();
@@ -161,20 +157,8 @@ public sealed class SheetsConflictGatingTests
       recordExit();
     };
 
-    var outA = ItemFactory.Enumerable.GoogleSheets<Row>(
-      "sheet-a",
-      SpreadsheetId,
-      "TableA",
-      gateway,
-      recordingSave
-    );
-    var outB = ItemFactory.Enumerable.GoogleSheets<Row>(
-      "sheet-b",
-      SpreadsheetId,
-      "TableB",
-      gateway,
-      recordingSave
-    );
+    var outA = SheetsItem("sheet-a", "TableA", gateway, recordingSave);
+    var outB = SheetsItem("sheet-b", "TableB", gateway, recordingSave);
 
     Func<int, FlowIO<IEnumerable<Row>>> transform = x =>
       FlowIO.Pure<IEnumerable<Row>>(new[] { new Row { Id = x } });
@@ -205,6 +189,28 @@ public sealed class SheetsConflictGatingTests
 
     Assert.That(result.IsSuccess, Is.True, "both write steps should succeed");
     return max();
+  }
+
+  // A Sheets item over table <paramref name="table"/> of the test spreadsheet,
+  // reached through <paramref name="gateway"/>, writing with <paramref name="save"/>
+  // when given.
+  private static IItem<IEnumerable<Row>> SheetsItem(
+    string label,
+    string table,
+    ISheetsGateway gateway,
+    Func<ISheetsGateway, string, string, IReadOnlyList<Row>, CancellationToken, Task>? save = null
+  )
+  {
+    var services = new ServiceCollection().AddSingleton(gateway).BuildServiceProvider();
+    return TestItems.Bind(
+      Item.Of<IEnumerable<Row>>(label)
+        .Bind(b =>
+        {
+          var sheet = b.Using<ISheetsGateway>().GoogleSheets(SpreadsheetId, table);
+          return save is null ? sheet : sheet.WithSave(save);
+        }),
+      new BindingContext(services: services)
+    );
   }
 
   private static (Action Entry, Action Exit, Func<int> Max) MakeConcurrencyMeter()

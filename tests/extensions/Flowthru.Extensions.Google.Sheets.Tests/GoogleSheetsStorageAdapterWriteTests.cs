@@ -5,6 +5,7 @@ using Flowthru.Data.Storage.Sheets;
 using Flowthru.Data.Storage.Sheets.InMemory;
 using Flowthru.Extensions.Google.Sheets.Tests.Support;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Extensions.Google.Sheets.Tests;
@@ -245,9 +246,10 @@ public sealed class GoogleSheetsStorageAdapterWriteTests
 
     // The user-facing read-only path: the anchor constrains CanWrite to
     // false, and the item rejects Save before it reaches the gateway.
-    var readOnly = ConstrainedItem.Of<IEnumerable<Person>>(
-      new Item<IEnumerable<Person>>("People", adapter),
-      t => t with { CanWrite = false }
+    var readOnly = TestItems.Bind(
+      Item.Of<IEnumerable<Person>>("People")
+        .Constrain(t => t with { CanWrite = false })
+        .Bind(_ => TestBindings.Adapter(adapter))
     );
 
     var result = await readOnly.Save(new[] { SamplePerson() }).Run();
