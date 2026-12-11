@@ -27,7 +27,7 @@ Requires the Npgsql EF Core provider (`UseNpgsql`) on each `DbContext` factory, 
 
 <!-- flowthru:snippet:docs:register-efcore-npgsql:start -->
 ```csharp
-services.AddDbContextFactory<StagingDbContext>(options => options.UseNpgsql(connectionString));
+services.AddDbContextFactory<LandingDbContext>(options => options.UseNpgsql(database));
 ```
 _(source: [`SpaceflightsStagingSchema/Program.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsStagingSchema/Program.cs))_
 <!-- flowthru:snippet:docs:register-efcore-npgsql:end -->

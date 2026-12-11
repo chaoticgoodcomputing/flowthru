@@ -90,7 +90,7 @@ Flowthru's public interfaces now carry obligations only, so nothing answers sile
 ### Other removed or renamed API
 
 - `ServiceDependency.ObservationOnly` is now `ServiceDependency.CacheNeutral` (same behaviour).
-- `CatalogAbstract.Resource` is removed: a catalog holds no connections. Flow resources come from `IFlowResourceProvider` services; EF Core's `UseEphemeralDatabase<TContext>(…)` and `UseEphemeralSchema<TContext>(…)` register one.
+- `CatalogAbstract.Resource` is removed: a catalog holds no connections. Flow resources come from `IFlowResourceProvider` services.
 - `IItem<T>.WithGqlConcurrency` and the GQL `ItemFactory` constructors are removed. Use the binding's `WithConcurrency`.
 - `Flowthru.Data.Catalog.Configuration.ConfigurationItem<T>` is internal. Bind configuration with `b.FromConfiguration().AtSection(…)`.
 - `VerifyEFCoreConnection` is obsolete: every EF Core binding contributes a "database should be reachable" resource check. `VerifyEFCoreConfiguration` stays.
@@ -111,6 +111,20 @@ Check outcomes are cached in each item's manifest entry. The manifest is pure ca
 Invalid-item marks are different: no run can regenerate them. They live in each catalog's **recorded metadata**, `.flowthru/metadata.json` unless the host's `UseRecordedMetadataStorage` or the catalog's `BindRecordedMetadata` says otherwise. A v3 manifest that still holds marks fails pre-flight with [FT3020](/docs/diagnostics/FT3020.md) until you move them with `flowthru migrate` (below). A v3 manifest without marks is discarded like any older cache.
 
 An older Flowthru never writes over a newer manifest or a newer recorded-metadata document: either fails pre-flight ([FT3014](/docs/diagnostics/FT3014.md), [FT3021](/docs/diagnostics/FT3021.md)) and is left as it is.
+
+### EF Core's ephemeral databases and schemas are removed
+
+`UseEphemeralDatabase<TContext>(…)`, `UseEphemeralSchema<TContext>(…)`, `EFCoreLifecycleExtensions`, `EphemeralDatabaseOptions`, `EphemeralSchemaOptions` and `PreserveOnFailure` are gone. They dropped a database or schema at the end of every run, `--dry-run` included, whether or not the run had created it. There is no code fix: remove the call, and
+
+- declare the tables you staged in it as staging items: `.Staged(b => b.Using<StagingDbContext>().EFCoreQuery())` on the production item, and write the production item as usual ([write-audit-publish](/docs/guides/write-audit-publish.md));
+- drop `EnsureCreated()` calls that only existed for the ephemeral schema: a run creates the schemas and tables its items write when they are missing;
+- run `flowthru clean` to drop the schemas runs created, instead of relying on the end of a run.
+
+Runs never drop anything. See [SpaceflightsStagingSchema](/examples/advanced/SpaceflightsStagingSchema/) for a worked migration.
+
+### Recorded metadata is version 2
+
+Version 2 adds the ownership records of the schemas runs created. A version 1 document fails pre-flight with [FT3020](/docs/diagnostics/FT3020.md) until `flowthru migrate --apply` adds the (empty) section; the invalid marks are kept.
 
 ### Upgrading recorded state with `flowthru migrate`
 
@@ -178,8 +192,8 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **The FT1005 code fix** spells out a target-typed `new()` as `new List<T>()` rather than `[]`, which EF Core owned collections reject on load.
 - **The FT1406 code fix** rewrites a constant the label reads only when item labels are its only users. A constant shared with anything else may be a real configuration path, so the fix inlines the repaired label instead.
 - **`.Observe` inside a `CheckGroup` throws** when the item is declared. A group keeps only checks, and the observation used to vanish.
-- **An EF Core ephemeral resource** retries a failed context-factory resolution instead of caching the exception for the life of the host.
 - **Mermaid** draws configuration-bound items as hexagons.
+- **A run creates what its items write.** Before a run that isn't a dry run writes an EF Core item, Flowthru creates its schema and table, and the tables its foreign keys reference, when they are missing. It only adds; a failure is pre-flight error [FT3024](/docs/diagnostics/FT3024.md). A dry run creates nothing, and its write-target probe passes for a table a run would create.
 
 ## New features
 
@@ -190,5 +204,6 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **FUnit item tests**: test an item's checks against fixture files with `[JsonFixture]`, `[CsvFixture]`, `[ExcelFixture]`, `[ParquetFixture]` and `[XmlFixture]`, with build-time analyzers FU200–FU207 and their code fixes. A fixture that doesn't load fails its test unless the test declares `[FailsToLoad]`.
 - **Catalog metadata**: item descriptions and owners lifted from XML doc comments, and `Definition` on `[FlowthruColumn]`.
 - **Observations**: `.Observe(metric:, label:)` records a value every run, cached next to check results, printed by runs and `flowthru check`, and asserted in item tests with `report.Observed<T>`.
+- **`flowthru clean`** shows which schemas the catalogs' items live in that runs created, and drops them with `--apply`, checking each one's object ID first. `flowthru clean adopt <items>` records an existing schema so `clean` may drop it.
 - **Resource checks** contributed by bindings (for example "database should be reachable") run once per shared resource.
 - The Python Arrow marshaller handles `IReadOnlyList<T>` and `ImmutableArray<T>` properties, and the XML singleton serializer round-trips read-only collections.

@@ -358,11 +358,23 @@ _Avoid_: data layer (collides with three-tier/onion architecture), tier, zone, l
 **Configuration Item**: A Catalog Item whose backing is a section of `IConfiguration` (typically `appsettings.json`) rather than a data file. Declared with `Declare(Item.Of<T>(...).Bind(b => b.FromConfiguration().AtSection(...)))`; Steps consume Configuration Items the same way they consume any other input — the framework re-reads the bound section and re-invalidates dependent step caches when the config file changes.
 _Avoid_: config, options object, settings
 
-**Recorded metadata**: Durable state Flowthru records about a Catalog's Items that no run can regenerate — today, which Items are marked invalid because their stored data failed an `AfterWrite` check that couldn't be withheld. A versioned, bindable document: by default every Catalog shares `.flowthru/metadata.json`, and a Catalog Developer binds their Catalog's elsewhere with `BindRecordedMetadata`. Unlike the cache manifest, it is never discarded on a version change; `flowthru migrate` upgrades it.
+**Recorded metadata**: Durable state Flowthru records about a Catalog's Items that no run can regenerate — which Items are marked invalid because their stored data failed an `AfterWrite` check that couldn't be withheld, and the [[Ownership record|ownership records]] of the namespaces runs created. A versioned, bindable document: by default every Catalog shares `.flowthru/metadata.json`, and a Catalog Developer binds their Catalog's elsewhere with `BindRecordedMetadata`. Unlike the cache manifest, it is never discarded on a version change; `flowthru migrate` upgrades it.
 _Avoid_: cache (the cache can be thrown away; recorded metadata can't), state file
 
 **Migration (recorded state)**: Upgrading recorded metadata, and any other durable document Flowthru or an extension keeps, to the version the installed Flowthru reads — one version step at a time, with `flowthru migrate` (plan) and `flowthru migrate --apply` (write). Code changes are not migrations in this sense: they go through the analyzers' code fixes.
 _Avoid_: schema migration (suggests database DDL), upgrade (too broad)
+
+**Provisioning**: What a run does before it writes an Item: it creates what the Item needs and is missing, such as a database schema and table, and the tables their foreign keys reference. It only adds: no run drops, alters or empties anything, and a `--dry-run` creates nothing. A failure fails pre-flight (FT3024).
+_Avoid_: migration (that's recorded state or schema change), setup, ephemeral resource
+
+**Namespace**: A place in a store that holds many Items and can be created and dropped as a whole, with an identity the store guarantees: today a PostgreSQL schema, identified by its object ID. `public` and the system schemas are never Flowthru's.
+_Avoid_: schema (in Flowthru that's an Item's row type), database, prefix
+
+**Ownership record**: The [[Recorded metadata]] entry saying a run created a [[Namespace]] (or it was adopted): which namespace, its object ID, and the Item it was created for. The only thing that lets `flowthru clean` drop a namespace.
+_Avoid_: lease, lock, marker
+
+**Clean**: `flowthru clean` shows which namespaces the Catalogs' Items live in that have an [[Ownership record]], and `clean --apply` drops them, each only while its object ID still matches the record. `clean adopt <items>` records an existing namespace as Flowthru's, so a later clean may drop it, and drops nothing.
+_Avoid_: teardown, purge, reset
 
 **Format**: The half of a file binding that says how the bytes are read and written: `b.Json()`, `b.Csv()`, `b.Parquet()`. A format's capabilities are about its encoding, such as streaming rows. Combined with a [[Medium]] to make a binding: `b.Csv().AtPath("orders.csv")`.
 _Avoid_: serializer, file type

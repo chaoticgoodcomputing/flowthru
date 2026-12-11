@@ -73,6 +73,48 @@ Pre-flight picks the cheapest way for each item, without reading or writing any 
 
 Publishing several items publishes them one at a time. If one fails, the items before it keep their new data, the rest keep their old data, and the run log says which published.
 
+## Stage into a database schema
+
+For a database table, stage into a table of the same shape in a schema of your own. Map the entity into that schema with a second `DbContext`, and give it as the staging binding:
+
+<!-- flowthru:snippet:docs:staged-efcore-item:start -->
+```csharp
+public IItem<IEnumerable<PreprocessedCompanySchema>> Companies =>
+  Declare(
+    Item.Of<IEnumerable<PreprocessedCompanySchema>>("ProductionCompanies")
+      .CheckWriteTarget()
+      .CheckEach(
+        condition: c => c.CompanyRating is >= 0m and <= 1m,
+        label: "rating should be between 0 and 1",
+        at: CheckAt.AfterWrite
+      )
+      .Staged(b =>
+        b.Using<StagingDbContext>()
+          .EFCoreQuery()
+          .WithScope(DbScope.Explicit(LandingCatalog.SharedScope))
+      )
+      .Bind(b =>
+        b.Using<ProductionDbContext>()
+          .EFCoreQuery()
+          .WithScope(DbScope.Explicit(LandingCatalog.SharedScope))
+      )
+  );
+```
+_(source: [`SpaceflightsStagingSchema/Catalog.Intermediate.Production.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsStagingSchema/Data/_02_Intermediate/Catalog.Intermediate.Production.cs))_
+<!-- flowthru:snippet:docs:staged-efcore-item:end -->
+
+A run creates what the items it writes need and is missing, before pre-flight: the schema, the table, and the tables its foreign keys reference. It only adds, never drops, alters or empties anything, and a `--dry-run` creates nothing. When it can't create them, pre-flight fails with [FT3024](/docs/diagnostics/FT3024.md).
+
+A PostgreSQL schema a run created is recorded, with its object ID, in the recorded metadata (`.flowthru/metadata.json` by default). No run drops it. To remove the staging schemas when you're done with them:
+
+```bash
+dotnet run -- clean                  # show which recorded schemas would be dropped
+dotnet run -- clean --apply          # drop them
+dotnet run -- clean adopt Orders     # record the existing schema Orders lives in, so clean may drop it
+```
+
+`clean` drops a schema only if a run created it (or you adopted it) and its object ID still matches, so a schema someone recreated under the same name is refused and kept. `public` and the system schemas are never recorded. Other providers' tables are created the same way, without a schema `clean` can drop.
+
 ## Clear intermediates after a run
 
 `.Transient()` marks an item that only matters during a run. Flowthru clears it after a run that succeeds, and keeps it after a run that fails, so you can inspect it:
