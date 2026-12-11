@@ -4,8 +4,6 @@ using SpaceflightsFUnit.Flows.Reporting.Steps;
 
 namespace SpaceflightsFUnit.Data;
 
-// PROTOTYPE — see /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
-//
 // Each item is declared once, with everything about it in one place: what it
 // is (label + type), how it may be used (.Constrain), what it promises
 // (.Check), and where it lives (.Bind).

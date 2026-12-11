@@ -6,8 +6,6 @@ using SpaceflightsFUnit.Data._01_Raw.Schemas;
 
 namespace SpaceflightsFUnit.Data;
 
-// PROTOTYPE — see /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
-
 /// <summary>
 /// Raw data layer: immutable inputs exactly as received from upstream.
 /// </summary>

@@ -5,8 +5,6 @@ using SpaceflightsFUnit.Data._02_Intermediate.Schemas;
 
 namespace SpaceflightsFUnit.Data;
 
-// PROTOTYPE — see /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
-
 /// <summary>
 /// Intermediate data layer: cleaned, typed versions of the raw inputs.
 /// </summary>

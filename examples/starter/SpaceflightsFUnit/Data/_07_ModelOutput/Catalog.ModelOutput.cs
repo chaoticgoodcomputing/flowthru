@@ -4,8 +4,6 @@ using SpaceflightsFUnit.Data._07_ModelOutput.Schemas;
 
 namespace SpaceflightsFUnit.Data;
 
-// PROTOTYPE — see /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
-
 /// <summary>
 /// Model output data layer: Model predictions and scores.
 /// </summary>
