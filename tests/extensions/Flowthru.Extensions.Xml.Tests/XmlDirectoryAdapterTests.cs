@@ -10,9 +10,8 @@ namespace Flowthru.Extensions.Xml.Tests;
 /// <summary>
 /// Tests the <see cref="DirectoryStorageAdapter{T}"/> +
 /// <see cref="SingletonXmlAdapter{T}"/> composition that backs
-/// <c>ItemFactory.Directory.Xml&lt;T&gt;</c>. Exercises load + save
-/// symmetry over the same per-file factory the smart constructor
-/// builds.
+/// <c>b.Directory(f =&gt; f.Xml())</c>. Exercises load + save
+/// symmetry over the same per-file adapters the binding builds.
 /// </summary>
 [TestFixture]
 [Category("Xml")]
