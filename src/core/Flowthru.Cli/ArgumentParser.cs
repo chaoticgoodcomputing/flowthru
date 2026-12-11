@@ -36,6 +36,11 @@ namespace Flowthru.Cli;
 ///   <item><c>check [--item &lt;labels&gt;] [--force]</c> — evaluate the <c>OnDemand</c>
 ///     checks against stored data; <c>--item</c> and <c>--force</c> are
 ///     accepted only after <c>check</c>.</item>
+///   <item><c>migrate [--apply] [--catalog &lt;labels&gt; | --all]</c> — show, or with
+///     <c>--apply</c> make, the upgrade of the durable state Flowthru recorded (each
+///     catalog's recorded metadata, a version 3 cache manifest's invalid marks);
+///     <c>--apply</c>, <c>--catalog</c> and <c>--all</c> are accepted only after
+///     <c>migrate</c>.</item>
 /// </list>
 /// </para>
 /// <para>
@@ -103,6 +108,18 @@ public sealed record CliArguments(
 
   /// <summary><c>--force</c> on <c>check</c>: re-run every check, ignoring cached passes.</summary>
   public bool ForceChecks { get; init; }
+
+  /// <summary><c>true</c> for <c>migrate</c>: plan, or apply, the upgrade of recorded state.</summary>
+  public bool Migrate { get; init; }
+
+  /// <summary><c>--apply</c> on <c>migrate</c>: write the plan instead of only showing it.</summary>
+  public bool ApplyMigration { get; init; }
+
+  /// <summary>The <c>--catalog</c> labels of <c>migrate</c>; empty when none were given.</summary>
+  public IReadOnlyList<string> MigrateCatalogs { get; init; } = [];
+
+  /// <summary><c>--all</c> on <c>migrate</c>: every catalog in the project.</summary>
+  public bool MigrateAllCatalogs { get; init; }
 }
 
 /// <summary>
@@ -136,11 +153,15 @@ public static class ArgumentParser
     var runChecks = args.Count >= 1 && args[0] == "check";
     var checkItems = new List<string>();
     var forceChecks = false;
+    var migrate = args.Count >= 1 && args[0] == "migrate";
+    var applyMigration = false;
+    var migrateCatalogs = new List<string>();
+    var migrateAll = false;
 
     for (
       var i =
         listCatalog ? 2
-        : runChecks ? 1
+        : runChecks || migrate ? 1
         : 0;
       i < args.Count;
       i++
@@ -209,6 +230,19 @@ public static class ArgumentParser
         case "--force" when runChecks:
           forceChecks = true;
           break;
+        case "--apply" when migrate:
+          applyMigration = true;
+          break;
+        case "--catalog" when migrate:
+          if (i + 1 >= args.Count)
+            throw new ArgumentException(
+              "--catalog requires a value (comma-separated catalog labels)."
+            );
+          migrateCatalogs.AddRange(SplitLabels(args[++i]));
+          break;
+        case "--all" when migrate:
+          migrateAll = true;
+          break;
         case "--list":
           listFlows = true;
           break;
@@ -225,6 +259,9 @@ public static class ArgumentParser
           throw new ArgumentException($"Unknown argument '{args[i]}'.");
       }
     }
+
+    if (migrateAll && migrateCatalogs.Count > 0)
+      throw new ArgumentException("migrate takes --catalog or --all, not both.");
 
     var slice = BuildSliceStrategy(fromLabels, toLabels, onlyLabels, excludePatterns);
     if (flowLabel is not null && slice is not null)
@@ -254,6 +291,10 @@ public static class ArgumentParser
       RunChecks = runChecks,
       CheckItems = checkItems,
       ForceChecks = forceChecks,
+      Migrate = migrate,
+      ApplyMigration = applyMigration,
+      MigrateCatalogs = migrateCatalogs,
+      MigrateAllCatalogs = migrateAll,
     };
   }
 
@@ -348,6 +389,7 @@ public static class ArgumentParser
     "Usage: <program> [options]\n"
     + "       <program> catalog list [--env <name>]\n"
     + "       <program> check [--env <name>] [--item <labels>] [--force]\n"
+    + "       <program> migrate [--apply] [--catalog <labels> | --all]\n"
     + "\n"
     + "Commands:\n"
     + "  catalog list                     Print each item check's resolved timings (where it\n"
@@ -357,6 +399,12 @@ public static class ArgumentParser
     + "    --item <labels>                Only these items (comma-separated; repeatable)\n"
     + "    --force                        Re-run every check, ignoring cached passes (after\n"
     + "                                   editing code a condition calls)\n"
+    + "  migrate                          Show how the state Flowthru recorded (invalid-item\n"
+    + "                                   marks) is upgraded to this version; writes nothing\n"
+    + "    --apply                        Make the upgrade (safe to repeat)\n"
+    + "    --catalog <labels>             Only these catalogs (comma-separated; repeatable)\n"
+    + "    --all                          Every catalog in the project (the default when\n"
+    + "                                   there is only one)\n"
     + "\n"
     + "Options:\n"
     + "  --flow <label>                   Name of the flow to run (slice to its outputs)\n"

@@ -96,6 +96,18 @@ public static class ServiceCollectionExtensions
       CacheStorage.Bind(sp, CacheStorage.DefaultBinding)
     );
 
+    // Recorded metadata: durable state (invalid-item marks) kept apart from
+    // the cache. A catalog may bind its own; this is the host's, shared by
+    // every catalog that doesn't. TryAdd preserves UseRecordedMetadataStorage.
+    services.TryAddSingleton<IItem<Flowthru.State.RecordedMetadata>>(sp =>
+      RecordedMetadataStorage.Bind(sp, RecordedMetadataStorage.DefaultBinding)
+    );
+    services.AddSingleton<Flowthru.State.IDocumentUpgrader, CacheManifestUpgrader>();
+    services.AddSingleton(sp => new Flowthru.State.StateMigrator(
+      sp,
+      sp.GetRequiredService<FlowthruServiceBuilder>()
+    ));
+
     services.AddSingleton(builder);
     services.AddSingleton<IFlowthruService>(sp => new FlowthruService(
       sp,

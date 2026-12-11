@@ -138,6 +138,8 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT3013 | Pre-flight: read-only item written | [FT3013](./FT3013.md) |
 | FT3014 | Pre-flight: cache manifest refused | [FT3014](./FT3014.md) |
 | FT3015 | Pre-flight: check timing a step can't honor | [FT3015](./FT3015.md) |
+| FT3020 | Pre-flight: recorded state needs `flowthru migrate` | [FT3020](./FT3020.md) |
+| FT3021 | Pre-flight: recorded metadata refused | [FT3021](./FT3021.md) |
 | FT4001 | Runtime: external failure | no page yet |
 | FT4002 | Runtime: step failed | no page yet |
 | FT4003 | Runtime: cancelled | no page yet |

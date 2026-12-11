@@ -148,6 +148,11 @@ public static class FlowthruCli
         .ConfigureAwait(false);
     }
 
+    if (parsed.Migrate)
+    {
+      return await MigrateAsync(provider, parsed, cancellationToken).ConfigureAwait(false);
+    }
+
     if (parsed.ListFlows)
     {
       foreach (var label in flowthru.RegisteredFlowLabels)
@@ -185,6 +190,87 @@ public static class FlowthruCli
       : await flowthru.RunAsync(parsed.FlowLabel, options, cancellationToken).ConfigureAwait(false);
 
     return await RenderResult(result).ConfigureAwait(false);
+  }
+
+  /// <summary>
+  /// <c>flowthru migrate</c>: print the plan for upgrading recorded state, and
+  /// write it with <c>--apply</c>. Exits <c>0</c> when the plan is shown or
+  /// applied, <c>1</c> when a document is blocked or a write fails, and
+  /// <c>2</c> when the catalogs to migrate aren't clear.
+  /// </summary>
+  private static async Task<int> MigrateAsync(
+    IServiceProvider provider,
+    CliArguments parsed,
+    CancellationToken cancellationToken
+  )
+  {
+    var migrator =
+      provider.GetService<Flowthru.State.StateMigrator>()
+      ?? throw new InvalidOperationException(
+        "StateMigrator is not registered. Call services.AddFlowthru(b => …) inside the "
+          + "configureServices callback."
+      );
+    Flowthru.State.MigrationScope scope;
+    if (parsed.MigrateAllCatalogs)
+      scope = Flowthru.State.MigrationScope.All;
+    else if (parsed.MigrateCatalogs.Count > 0)
+      scope = new Flowthru.State.MigrationScope.Catalogs(parsed.MigrateCatalogs);
+    else if (migrator.CatalogLabels.Count <= 1)
+      scope = Flowthru.State.MigrationScope.All;
+    else
+    {
+      await Console
+        .Error.WriteLineAsync(
+          "This project registers several catalogs: "
+            + string.Join(", ", migrator.CatalogLabels)
+            + ". Name the ones to migrate with --catalog <labels>, or migrate them all with --all."
+        )
+        .ConfigureAwait(false);
+      return 2;
+    }
+
+    Flowthru.State.MigrationPlan plan;
+    try
+    {
+      plan = parsed.ApplyMigration
+        ? await migrator.ApplyAsync(scope, cancellationToken).ConfigureAwait(false)
+        : await migrator.PlanAsync(scope, cancellationToken).ConfigureAwait(false);
+    }
+    catch (ArgumentException ex)
+    {
+      await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(false);
+      return 2;
+    }
+    catch (InvalidOperationException ex)
+    {
+      await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(false);
+      return 1;
+    }
+
+    var output = new System.Text.StringBuilder();
+    if (plan.IsEmpty)
+      output.AppendLine("Nothing to migrate: the recorded state is at this Flowthru's versions.");
+    foreach (var document in plan.Documents)
+    {
+      output.AppendLine(
+        $"{document.Document} at {document.Location}: "
+          + $"{document.FromVersion?.ToString() ?? "new"} → {document.ToVersion}"
+      );
+      foreach (var step in document.Steps)
+        output.AppendLine($"  - {step}");
+    }
+    foreach (var blocked in plan.Blocked)
+      output.AppendLine($"✗ {blocked.Document} at {blocked.Location}: {blocked.Reason}");
+    foreach (var note in plan.Notes)
+      output.AppendLine($"Note: {note}");
+    if (plan.Blocked.Count > 0)
+      output.AppendLine("Nothing was written: fix the blocked documents, then run migrate again.");
+    else if (plan.Documents.Count > 0)
+      output.AppendLine(
+        parsed.ApplyMigration ? "Migrated." : "Nothing was written. Run with --apply to migrate."
+      );
+    await Console.Out.WriteAsync(output.ToString()).ConfigureAwait(false);
+    return plan.Blocked.Count > 0 ? 1 : 0;
   }
 
   /// <summary>

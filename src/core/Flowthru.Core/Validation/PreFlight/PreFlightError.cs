@@ -256,9 +256,9 @@ public abstract record PreFlightError
 
   /// <summary>
   /// The cache manifest can't be used: a newer Flowthru wrote it, or it can't
-  /// be read. It is left as it is, since it may hold invalid-item marks that
-  /// no run can regenerate. Found when the run loads the manifest, before any
-  /// step runs.
+  /// be read. It is left as it is: an older Flowthru must not replace a newer
+  /// one's cache, and a corrupt one may be worth inspecting. Found when the run
+  /// loads the manifest, before any step runs.
   /// </summary>
   /// <param name="Location">Where the manifest is stored: its file path, URI or label.</param>
   /// <param name="FoundVersion">Its schema version; <c>null</c> when that can't be read.</param>
@@ -274,9 +274,55 @@ public abstract record PreFlightError
           : "its schema version can't be read"
       )
       + $", and this Flowthru understands version {Caching.CacheManifestSchema.CurrentVersion}. "
-      + $"{Detail} It has been left as it is. Deleting it lets runs go ahead, but drops every "
-      + "cached result and every invalid-item mark, so items marked invalid are read as "
-      + "valid again.";
+      + $"{Detail} It has been left as it is. Deleting it lets runs go ahead; the next "
+      + "run re-runs every step and re-checks every item.";
+  }
+
+  /// <summary>
+  /// Durable state Flowthru recorded is at an older schema version, and
+  /// <c>flowthru migrate</c> must upgrade it before a run can use it: recorded
+  /// metadata, or a version 3 cache manifest still holding invalid-item marks.
+  /// It is left as it is. Found when the run loads it, before any step runs.
+  /// </summary>
+  /// <param name="Document">What the document is, as a phrase: "recorded metadata", "the cache manifest".</param>
+  /// <param name="Location">Where it's stored: its file path, URI or label.</param>
+  /// <param name="FoundVersion">Its schema version.</param>
+  /// <param name="CurrentVersion">The schema version this Flowthru reads.</param>
+  public sealed record StateNeedsMigration(
+    string Document,
+    string Location,
+    int FoundVersion,
+    int CurrentVersion
+  ) : PreFlightError
+  {
+    public override string Message =>
+      $"The {Document} at {Location} is at schema version {FoundVersion}, and this Flowthru "
+      + $"reads version {CurrentVersion}. It holds state no run can regenerate, so it has "
+      + "been left as it is. Run `flowthru migrate` to see the upgrade, then "
+      + "`flowthru migrate --apply` to make it.";
+  }
+
+  /// <summary>
+  /// A catalog's recorded metadata can't be used: a newer Flowthru wrote it,
+  /// or it can't be read. It is left as it is, since no run can regenerate
+  /// what it holds. Found when the run loads it, before any step runs.
+  /// </summary>
+  /// <param name="Location">Where it's stored: its file path, URI or label.</param>
+  /// <param name="FoundVersion">Its schema version; <c>null</c> when that can't be read.</param>
+  /// <param name="Detail">Why it's refused and what to do, as a sentence.</param>
+  public sealed record RecordedMetadataRefused(string Location, int? FoundVersion, string Detail)
+    : PreFlightError
+  {
+    public override string Message =>
+      $"The recorded metadata at {Location} can't be used: "
+      + (
+        FoundVersion is { } found
+          ? $"it's at schema version {found}"
+          : "its schema version can't be read"
+      )
+      + $", and this Flowthru reads version {State.RecordedMetadataSchema.CurrentVersion}. "
+      + $"{Detail} It has been left as it is. It holds invalid-item marks: deleting it reads "
+      + "every item marked invalid as valid again.";
   }
 
   /// <summary>

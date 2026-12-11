@@ -1,0 +1,94 @@
+---
+status: accepted
+contexts:
+  - /src/core
+exemplars:
+  - /src/core/Flowthru.Core/State/RecordedMetadata.cs
+  - /src/core/Flowthru.Core/State/RecordedMetadataLoad.cs
+  - /src/core/Flowthru.Core/State/IDocumentUpgrader.cs
+  - /src/core/Flowthru.Core/State/StateMigrator.cs
+  - /src/core/Flowthru.Core/Caching/CacheManifestLoad.cs
+---
+
+# Durable state lives apart from the cache, in versioned recorded metadata that is migrated, never discarded
+
+The cache manifest held two kinds of state. Fingerprints and cached check outcomes can be rebuilt by a run, so the manifest was thrown away whenever its schema changed. Since version 3 it also held invalid-item marks ([0013](/src/core/docs/adr/0013-check-timing.md)), which no run can rebuild: a schema bump, a downgrade or a corrupt file silently turned invalid data valid. Precedent splits the same way: tools discard caches on a version change (dbt's partial-parse file, Gradle's per-version caches) and upgrade or refuse durable state (Terraform state, dbt's `manifest.json` under `--state`).
+
+## Decided
+
+- **Durable state and cache are separate documents.** The cache manifest is pure cache from version 4: an older one is discarded, a newer or unreadable one is refused and never written over. Invalid-item marks move to the **recorded metadata**.
+- **Recorded metadata is a versioned, bindable item, per catalog.** It defaults to `.flowthru/metadata.json` (the host's document, rebound with `UseRecordedMetadataStorage`); a Catalog Developer rebinds their catalog's by overriding `CatalogAbstract.BindRecordedMetadata`. Catalogs may share a document: entries are keyed by item label and saves merge entry by entry, last write wins by timestamp. An item no registered catalog declares uses the host's document. Each kind of durable state is a typed section; invalid marks are the first, leaving room for ownership records and recorded table metadata.
+- **The load policy is a closed sum** (`RecordedMetadataLoad`): missing and current load; older is a pre-flight error naming `flowthru migrate` (FT3020); newer or unreadable is a pre-flight error (FT3021). None of the refused cases is ever written over. A version 3 cache manifest still holding marks is its own case (`CacheManifestLoad.HoldsInvalidMarks`, FT3020); one without marks is discarded like any older cache.
+- **One document, one version.** A document's `SchemaVersion` is the record of what ran; there is no history table.
+- **Upgraders run one version step at a time on raw JSON** (`IDocumentUpgrader`), never on the current C# types, so old shapes stay readable after the types change. The migrator chains them in version order and stamps each new version. Core registers its own; extensions register upgraders for documents they persist (`IVersionedDocument`) through the builder. A gap or a duplicate in the chain blocks that document.
+- **`flowthru migrate` shows the plan by default** (each document, from → to, steps) and writes with `--apply`. It is idempotent, per catalog (`--catalog`), with `--all` for the whole project, which also covers the cache manifest's version bump, the host's document for undeclared items, and extension documents. With one catalog, `migrate` covers the project.
+- **No backup files.** Each document is written whole through its binding's staged write when it has one, else its atomic save. Durable state is written to its new home before it leaves the old one, and nothing is written while any document is blocked.
+- **Code migrations stay with the analyzers** (`dotnet format analyzers --diagnostics …`): `flowthru migrate` runs inside the user's `Main`, so it can't fix code that doesn't compile.
+
+## Public API surface (Flow / Catalog developer)
+
+```csharp
+// The host's document, for every catalog that doesn't bind its own:
+flowthru.UseRecordedMetadataStorage(b => b.Json().AtPath("state/metadata.json"));
+
+// One catalog's document:
+protected override IBinding<RecordedMetadata>? BindRecordedMetadata(
+  BindingBuilder<RecordedMetadata> b
+) => b.Json().AtPath("state/spaceflights-metadata.json");
+```
+
+```bash
+dotnet run -- migrate                       # plan
+dotnet run -- migrate --apply               # write
+dotnet run -- migrate --catalog Spaceflights --apply
+dotnet run -- migrate --all --apply
+```
+
+## Extension surface
+
+```csharp
+public interface IDocumentUpgrader
+{
+  string Document { get; }
+  int FromVersion { get; }
+  string Description { get; }
+  JsonObject Upgrade(JsonObject document);
+}
+
+public interface IVersionedDocument
+{
+  string Document { get; }
+  string Location { get; }
+  int CurrentVersion { get; }
+  Task<JsonObject?> ReadAsync(CancellationToken cancellationToken);
+  Task WriteAsync(JsonObject document, CancellationToken cancellationToken);
+}
+```
+
+Registered with `RegisterDocumentUpgrader` and `RegisterVersionedDocument`. Both carry obligations only. Their laws kit is separate work.
+
+## Core invariant (Core developer)
+
+No code path writes over a durable document that isn't at the current version, and a schema bump of the cache manifest must never carry durable state with it (`CacheManifestSchemaTests` guards both the version and the absence of mark fields).
+
+## Considered options
+
+- **Make the whole cache manifest durable state** (refuse older versions instead of discarding them). Rejected: every cache change would need a migration, and caches gain nothing from one.
+- **Timestamped backup on `--apply`.** Rejected in favor of the binding's staged write: a document is published atomically or not at all, and no stray copies accumulate.
+- **One project-wide metadata document.** Rejected: teams bind catalogs to different stores, and a catalog's durable state belongs with it.
+- **Upgraders over C# types.** Rejected: the types describe only the newest shape.
+
+## Consequences
+
+- **Flow / Catalog developer**: `.flowthru/` is regenerable cache again; durable state should be bound somewhere that isn't gitignored. After an upgrade that changes recorded state, runs fail pre-flight until `flowthru migrate --apply`.
+- **Extension developer**: a document an extension persists gets versioned upgrades by registering it and its upgraders.
+- **Core developer**: the first migration moves marks out of a version 3 manifest into recorded metadata version 1 and rewrites the manifest at version 4, keeping its cached results. `CheckCache` keeps invalid marks apart from cache entries and reports changes for the recorded metadata.
+
+## Anchor code
+
+- [src/core/Flowthru.Core/State/RecordedMetadata.cs](/src/core/Flowthru.Core/State/RecordedMetadata.cs): the document and its version
+- [src/core/Flowthru.Core/State/RecordedMetadataLoad.cs](/src/core/Flowthru.Core/State/RecordedMetadataLoad.cs): the load policy
+- [src/core/Flowthru.Core/State/RecordedMetadataRouting.cs](/src/core/Flowthru.Core/State/RecordedMetadataRouting.cs): which catalog's document holds each item
+- [src/core/Flowthru.Core/State/StateMigrator.cs](/src/core/Flowthru.Core/State/StateMigrator.cs): planning and applying migrations
+- [src/core/Flowthru.Core/Caching/CacheManifestUpgrader.cs](/src/core/Flowthru.Core/Caching/CacheManifestUpgrader.cs): the first migration's manifest step
+- [src/core/Flowthru.Cli/FlowthruCli.cs](/src/core/Flowthru.Cli/FlowthruCli.cs): `flowthru migrate`

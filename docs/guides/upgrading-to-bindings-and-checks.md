@@ -60,11 +60,33 @@ A catalog that varies by environment derives from `CatalogAbstract<TEnv>`, where
 - `services[].observation` is now `services[].cacheNeutral`.
 - The run file carries `observations`, the pre-flight check reports and resource checks, and item descriptions, custom properties and field definitions.
 
-### The cache manifest is schema v3
+### The cache manifest is schema v4, and invalid marks are recorded metadata
 
-Check outcomes are cached in each item's manifest entry (ADR 0014). A v2 manifest loads as empty **once**, so the first run after upgrading re-runs every step.
+Check outcomes are cached in each item's manifest entry (ADR 0014). The manifest is pure cache: a v1 or v2 manifest loads as empty **once**, so the first run after upgrading re-runs every step.
 
-A v3 manifest also holds invalid-item marks, which can't be regenerated. An older Flowthru won't write over it: run against a manifest from a newer Flowthru, or one that can't be read, it fails pre-flight with [FT3014](/docs/diagnostics/FT3014.md) and leaves the file as it is.
+Invalid-item marks are different: no run can regenerate them. They live in each catalog's **recorded metadata**, `.flowthru/metadata.json` unless the host's `UseRecordedMetadataStorage` or the catalog's `BindRecordedMetadata` says otherwise. A v3 manifest that still holds marks fails pre-flight with [FT3020](/docs/diagnostics/FT3020.md) until you move them with `flowthru migrate` (below). A v3 manifest without marks is discarded like any older cache.
+
+An older Flowthru never writes over a newer manifest or a newer recorded-metadata document: either fails pre-flight ([FT3014](/docs/diagnostics/FT3014.md), [FT3021](/docs/diagnostics/FT3021.md)) and is left as it is.
+
+### Upgrading recorded state with `flowthru migrate`
+
+`flowthru migrate` upgrades the durable state Flowthru recorded to the versions this Flowthru reads. It runs inside your program, like every other command, so it sees the bindings your host and catalogs declare:
+
+```bash
+dotnet run -- migrate                      # show the plan: each document, from → to, and its steps
+dotnet run -- migrate --apply              # make it
+dotnet run -- migrate --catalog Spaceflights --apply   # one catalog's recorded metadata
+dotnet run -- migrate --all --apply        # every catalog in the project
+```
+
+- **The plan comes first.** Without `--apply` nothing is written. The plan lists each document, its stored version, the version it's written at, and each step.
+- **Per catalog.** Each catalog's recorded metadata is migrated with that catalog. With one catalog, `migrate` covers the whole project; with several, name them with `--catalog` or pass `--all`. The cache manifest is upgraded once no catalog's marks remain in it.
+- **No backup files.** Each document is written whole through its binding's staged write when it has one, so it's replaced atomically or not at all. Durable state is written to its new home before it leaves the old one, and nothing is written while any document is blocked (newer, unreadable, or missing an upgrader).
+- **Safe to repeat.** At the current versions it reports "Nothing to migrate".
+
+The first migration moves each invalid mark out of a v3 manifest into the recorded metadata of the catalog that declares the item (the host's document for an item no catalog declares), then rewrites the manifest at v4 with its cached results intact.
+
+Code changes aren't migrated by `flowthru migrate`: apply the analyzers' code fixes with `dotnet format analyzers --diagnostics <ids>`.
 
 ### Stricter analyzers
 

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using Flowthru.Data.Storage;
+using Flowthru.State;
 using Microsoft.Extensions.Logging;
 
 namespace Flowthru.Data.Catalog;
@@ -88,6 +89,34 @@ public abstract class CatalogAbstract
   /// can't see.
   /// </summary>
   protected virtual bool RequireExplicitBindings => false;
+
+  /// <summary>
+  /// Where this catalog's recorded metadata lives: durable state Flowthru
+  /// records about its items, such as which are marked invalid. Return
+  /// <c>null</c> (the default) to share the host's document,
+  /// <c>.flowthru/metadata.json</c> unless the host's
+  /// <c>UseRecordedMetadataStorage</c> says otherwise. Since <c>.flowthru/</c>
+  /// is gitignored cache, a team that wants the state kept binds it somewhere
+  /// durable.
+  /// </summary>
+  /// <example>
+  /// <code>
+  /// protected override IBinding&lt;RecordedMetadata&gt;? BindRecordedMetadata(
+  ///   BindingBuilder&lt;RecordedMetadata&gt; b
+  /// ) =&gt; b.Json().AtPath("state/spaceflights-metadata.json");
+  /// </code>
+  /// </example>
+  /// <param name="b">Starts the binding description, as in <c>.Bind(b =&gt; …)</c>.</param>
+  protected virtual IBinding<RecordedMetadata>? BindRecordedMetadata(
+    BindingBuilder<RecordedMetadata> b
+  ) => null;
+
+  /// <summary>This catalog's recorded-metadata binding; <c>null</c> for the host's.</summary>
+  internal IBinding<RecordedMetadata>? RecordedMetadataBinding() =>
+    BindRecordedMetadata(BindingBuilder<RecordedMetadata>.Instance);
+
+  /// <summary>Every item declared so far (read through its property).</summary>
+  internal IEnumerable<IItem> DeclaredItems => _propertyCache.Values.OfType<IItem>();
 
   /// <summary>
   /// Declare a catalog item from its finished anchor, caching it on first

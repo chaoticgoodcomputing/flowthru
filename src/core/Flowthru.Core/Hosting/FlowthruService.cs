@@ -569,22 +569,54 @@ public sealed class FlowthruService : IFlowthruService
     // A manifest a newer Flowthru wrote, or one that can't be read, is
     // refused: pre-flight fails on it, and with validation off the run goes
     // ahead without a cache. Neither save path writes over it.
+    //
+    // Invalid marks are durable state, read from the recorded metadata of the
+    // catalogs the run uses. A document there that this Flowthru can't use
+    // (older, newer, unreadable) fails pre-flight too, and is never written.
     var manifestItem = hermeticDryRun ? null : _services.GetService<IItem<CacheManifest>>();
     var manifestLoad = manifestItem is null
       ? null
-      : await CacheManifestStore.LoadAsync(manifestItem, cancellationToken).ConfigureAwait(false);
-    var manifestRefusal = manifestLoad is null ? null : CacheManifestStore.RefusalOf(manifestLoad);
+      : await CacheManifestStore
+        .LoadAsync(manifestItem, cancellationToken, _services.GetService<IStorageMediumResolver>())
+        .ConfigureAwait(false);
+    var stateRefusals = new List<PreFlightError>();
+    if (
+      manifestLoad is not null
+      && CacheManifestStore.RefusalOf(manifestLoad) is { } manifestRefusal
+    )
+      stateRefusals.Add(manifestRefusal);
+    var metadataRouting = hermeticDryRun
+      ? null
+      : Flowthru.State.RecordedMetadataRouting.Build(
+        _services,
+        _registry.CatalogTypes,
+        declareAll: false
+      );
+    var metadataUsable = true;
+    IReadOnlyDictionary<string, InvalidItemMark>? invalidMarks = null;
+    if (metadataRouting is not null)
+    {
+      var (marks, refusals) = await metadataRouting
+        .LoadAsync(cancellationToken)
+        .ConfigureAwait(false);
+      invalidMarks = marks;
+      stateRefusals.AddRange(refusals);
+      metadataUsable = refusals.Count == 0;
+    }
     var checkCache =
       manifestLoad is not null && manifestLoad.TryGetManifest(out var startingManifest)
-        ? new CheckCache(startingManifest, force: options.BypassCacheReads)
+        ? new CheckCache(startingManifest, invalidMarks, force: options.BypassCacheReads)
         : null;
     using var checkCacheScope = CheckCache.Use(checkCache);
-    if (manifestRefusal is not null && options.ValidationDepth == ValidationDepth.None)
+    if (stateRefusals.Count > 0 && options.ValidationDepth == ValidationDepth.None)
     {
-      _logger.LogWarning(
-        "  ⚠ {Refusal} Validation is off, so the run goes ahead without the cache.",
-        manifestRefusal.Message
-      );
+      foreach (var refusal in stateRefusals)
+      {
+        _logger.LogWarning(
+          "  ⚠ {Refusal} Validation is off, so the run goes ahead without it.",
+          refusal.Message
+        );
+      }
     }
 
     // Every value observed from here on (pre-flight, step loads and saves)
@@ -694,10 +726,10 @@ public sealed class FlowthruService : IFlowthruService
         ),
         _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
       };
-      if (manifestRefusal is not null)
+      foreach (var refusal in Enumerable.Reverse(stateRefusals))
       {
         preFlightOutcome = Combine(
-          Validated<PreFlightError, FlowUnit>.Fail(manifestRefusal),
+          Validated<PreFlightError, FlowUnit>.Fail(refusal),
           preFlightOutcome
         );
       }
@@ -940,6 +972,11 @@ public sealed class FlowthruService : IFlowthruService
           await checkCache.SaveAsync(cacheItem, cancellationToken).ConfigureAwait(false);
         }
       }
+      if (checkCache is not null && metadataRouting is not null && metadataUsable)
+      {
+        await SaveRecordedMetadataAsync(metadataRouting, checkCache, cancellationToken)
+          .ConfigureAwait(false);
+      }
     }
 
     return await EmitPostRunAsync(metadataContext, flowResult, runActivity, cancellationToken)
@@ -1123,6 +1160,8 @@ public sealed class FlowthruService : IFlowthruService
               $"preflight:honoring:{cu.ItemId}:{cu.StepLabel}:{cu.CheckLabel}",
             PreFlightError.UnknownEnvironment ue => $"preflight:environment:{ue.Catalog}",
             PreFlightError.CacheManifestRefused => "preflight:cache-manifest",
+            PreFlightError.StateNeedsMigration sm => $"preflight:state:{sm.Location}",
+            PreFlightError.RecordedMetadataRefused rm => $"preflight:state:{rm.Location}",
             PreFlightError.DuplicateProducer dp => $"preflight:dag:{dp.ItemId}",
             PreFlightError.CircularDependency => $"preflight:dag:cycle[{i}]",
             PreFlightError.DuplicateLabel dl => $"preflight:dag:label:{dl.Scope}:{dl.Label}",
@@ -1186,16 +1225,31 @@ public sealed class FlowthruService : IFlowthruService
     );
 
     var manifestItem = _services.GetService<IItem<CacheManifest>>();
+    var metadataRouting = Flowthru.State.RecordedMetadataRouting.Build(
+      _services,
+      _registry.CatalogTypes,
+      declareAll: false
+    );
     CheckCache? checkCache = null;
     if (manifestItem is not null)
     {
       var load = await CacheManifestStore
-        .LoadAsync(manifestItem, cancellationToken)
+        .LoadAsync(manifestItem, cancellationToken, _services.GetService<IStorageMediumResolver>())
         .ConfigureAwait(false);
+      var refusals = new List<PreFlightError>();
       if (CacheManifestStore.RefusalOf(load) is { } refusal)
-        throw new PreFlightFailedException([refusal]);
+        refusals.Add(refusal);
+      IReadOnlyDictionary<string, InvalidItemMark>? marks = null;
+      if (metadataRouting is not null)
+      {
+        var loaded = await metadataRouting.LoadAsync(cancellationToken).ConfigureAwait(false);
+        marks = loaded.Marks;
+        refusals.AddRange(loaded.Refusals);
+      }
+      if (refusals.Count > 0)
+        throw new PreFlightFailedException(refusals);
       checkCache = load.TryGetManifest(out var manifest)
-        ? new CheckCache(manifest, force: force)
+        ? new CheckCache(manifest, marks, force: force)
         : null;
     }
     using var checkCacheScope = CheckCache.Use(checkCache);
@@ -1311,6 +1365,9 @@ public sealed class FlowthruService : IFlowthruService
 
     if (checkCache is not null && manifestItem is not null)
       await checkCache.SaveAsync(manifestItem, cancellationToken).ConfigureAwait(false);
+    if (checkCache is not null && metadataRouting is not null)
+      await SaveRecordedMetadataAsync(metadataRouting, checkCache, cancellationToken)
+        .ConfigureAwait(false);
     return new OnDemandReport(itemReports, resourceReports, []) { LiftedInvalidMarks = lifted };
 
     // The check that set the mark passed on what's stored now, and so did
@@ -1441,4 +1498,26 @@ public sealed class FlowthruService : IFlowthruService
     IReadOnlyDictionary<string, IStepNode> ProducerByItemLabel,
     IReadOnlyDictionary<string, IReadOnlyList<string>> OutputsByLabel
   );
+
+  /// <summary>
+  /// Save the run's invalid-mark changes, and warn when any weren't saved: a
+  /// lost mark would let a later run read data a check failed.
+  /// </summary>
+  private async Task SaveRecordedMetadataAsync(
+    Flowthru.State.RecordedMetadataRouting routing,
+    CheckCache checkCache,
+    CancellationToken cancellationToken
+  )
+  {
+    var unsaved = await routing
+      .SaveAsync(checkCache.InvalidityChanges(), cancellationToken)
+      .ConfigureAwait(false);
+    if (unsaved.Count > 0)
+    {
+      _logger.LogWarning(
+        "Couldn't save recorded metadata, so invalid-mark changes for {Items} were lost. A later run may read an item a check failed.",
+        string.Join(", ", unsaved)
+      );
+    }
+  }
 }

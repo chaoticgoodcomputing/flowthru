@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Flow;
+using Flowthru.State;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.Runtime;
 
@@ -18,8 +19,9 @@ namespace Flowthru.Caching;
 /// version is discarded: every cacheable step re-records on the first
 /// run after a schema bump. One at a newer version, or one that can't
 /// be read, is refused (<see cref="CacheManifestLoad"/>), and neither
-/// save path writes over it: it may hold invalid-item marks, which no
-/// run can regenerate.
+/// save path writes over it. Nor does either write over a version 3
+/// manifest still holding invalid-item marks, which wait for
+/// <c>flowthru migrate</c>.
 /// </para>
 /// <para>
 /// <strong>Concurrent runs.</strong>
@@ -35,12 +37,20 @@ public static class CacheManifestStore
 {
   /// <summary>
   /// Load the manifest and say what was found: missing, current, older
-  /// (discarded), newer or unreadable (both refused). Never throws on a
-  /// storage or parse failure; that's <see cref="CacheManifestLoad.Unreadable"/>.
+  /// (discarded), holding invalid marks (waits for <c>flowthru migrate</c>),
+  /// newer or unreadable (both refused). Never throws on a storage or parse
+  /// failure; that's <see cref="CacheManifestLoad.Unreadable"/>.
   /// </summary>
+  /// <param name="item">The manifest item.</param>
+  /// <param name="cancellationToken">Cancellation.</param>
+  /// <param name="resolver">
+  /// Reads a remote version 3 manifest's raw JSON, to see whether it holds
+  /// invalid-item marks.
+  /// </param>
   public static async Task<CacheManifestLoad> LoadAsync(
     IItem<CacheManifest> item,
-    CancellationToken cancellationToken = default
+    CancellationToken cancellationToken = default,
+    IStorageMediumResolver? resolver = null
   )
   {
     if (item is null)
@@ -54,7 +64,7 @@ public static class CacheManifestStore
       case EffResult<bool>.Failure existsFailed:
         return new CacheManifestLoad.Unreadable(
           $"its storage couldn't be reached: {existsFailed.Error.Message}",
-          await LocationOfAsync(item, cancellationToken).ConfigureAwait(false)
+          await StoredDocuments.LocationOfAsync(item, cancellationToken).ConfigureAwait(false)
         );
     }
 
@@ -63,7 +73,7 @@ public static class CacheManifestStore
     {
       return new CacheManifestLoad.Unreadable(
         loadFailed.Error.Message,
-        await LocationOfAsync(item, cancellationToken).ConfigureAwait(false)
+        await StoredDocuments.LocationOfAsync(item, cancellationToken).ConfigureAwait(false)
       );
     }
     var manifest = ((EffResult<CacheManifest>.Success)loadResult).Value;
@@ -73,24 +83,67 @@ public static class CacheManifestStore
       CacheManifestSchema.CurrentVersion => new CacheManifestLoad.Current(manifest!),
       > CacheManifestSchema.CurrentVersion => new CacheManifestLoad.Newer(
         version,
-        await LocationOfAsync(item, cancellationToken).ConfigureAwait(false)
+        await StoredDocuments.LocationOfAsync(item, cancellationToken).ConfigureAwait(false)
       ),
+      CacheManifestSchema.LastVersionWithInvalidMarks => await OlderWithMarksAsync(
+          item,
+          version,
+          resolver,
+          cancellationToken
+        )
+        .ConfigureAwait(false),
       >= 1 => new CacheManifestLoad.Older(version),
       _ => new CacheManifestLoad.Unreadable(
         "it has no schema version",
-        await LocationOfAsync(item, cancellationToken).ConfigureAwait(false)
+        await StoredDocuments.LocationOfAsync(item, cancellationToken).ConfigureAwait(false)
       ),
     };
   }
 
   /// <summary>
-  /// The pre-flight error a refused manifest fails a run with; <c>null</c>
-  /// when <paramref name="load"/> is one a run can start from.
+  /// A version 3 manifest: discarded like any older cache unless its raw JSON
+  /// holds invalid-item marks. One whose raw JSON can't be read is kept, since
+  /// it may hold some.
   /// </summary>
-  internal static PreFlightError.CacheManifestRefused? RefusalOf(CacheManifestLoad load) =>
+  private static async Task<CacheManifestLoad> OlderWithMarksAsync(
+    IItem<CacheManifest> item,
+    int version,
+    IStorageMediumResolver? resolver,
+    CancellationToken cancellationToken
+  )
+  {
+    var raw = await StoredDocuments
+      .ReadRawAsync(item, resolver, cancellationToken)
+      .ConfigureAwait(false);
+    var marks = raw switch
+    {
+      RawRead.Read read => CacheManifestUpgrader.InvalidMarksOf(read.Document).Count,
+      RawRead.Missing => 0,
+      RawRead.Failed => -1,
+    };
+    return marks == 0
+      ? new CacheManifestLoad.Older(version)
+      : new CacheManifestLoad.HoldsInvalidMarks(
+        version,
+        Math.Max(marks, 0),
+        await StoredDocuments.LocationOfAsync(item, cancellationToken).ConfigureAwait(false)
+      );
+  }
+
+  /// <summary>
+  /// The pre-flight error a manifest a run can't use fails it with;
+  /// <c>null</c> when <paramref name="load"/> is one a run can start from.
+  /// </summary>
+  internal static PreFlightError? RefusalOf(CacheManifestLoad load) =>
     load switch
     {
       CacheManifestLoad.Missing or CacheManifestLoad.Current or CacheManifestLoad.Older => null,
+      CacheManifestLoad.HoldsInvalidMarks marks => new PreFlightError.StateNeedsMigration(
+        "cache manifest",
+        marks.Location,
+        marks.FoundVersion,
+        CacheManifestSchema.CurrentVersion
+      ),
       CacheManifestLoad.Newer newer => new PreFlightError.CacheManifestRefused(
         newer.Location,
         newer.FoundVersion,
@@ -99,39 +152,10 @@ public static class CacheManifestStore
       CacheManifestLoad.Unreadable unreadable => new PreFlightError.CacheManifestRefused(
         unreadable.Location,
         null,
-        $"Reading it failed: {unreadable.Detail.TrimEnd('.')}. Restore it from a backup if "
-          + "you have one."
+        $"Reading it failed: {unreadable.Detail.TrimEnd('.')}."
       ),
+      _ => throw new InvalidOperationException("Unreachable: CacheManifestLoad is a closed sum"),
     };
-
-  /// <summary>
-  /// Where the manifest is stored, for messages: its file path or URI when
-  /// its storage can say, else its label.
-  /// </summary>
-  private static async Task<string> LocationOfAsync(
-    IItem<CacheManifest> item,
-    CancellationToken cancellationToken
-  )
-  {
-    FlowIO<ByteLocation> locate;
-    try
-    {
-      locate = item.LocateBytes();
-    }
-    catch (ArgumentException)
-    {
-      return item.Label;
-    }
-    var located = await locate.Run(cancellationToken).ConfigureAwait(false);
-    return located switch
-    {
-      EffResult<ByteLocation>.Success ok => ok.Value.Match(
-        local => local.Path,
-        remote => remote.Uri.ToString()
-      ),
-      EffResult<ByteLocation>.Failure => item.Label,
-    };
-  }
 
   /// <summary>
   /// Upsert <paramref name="newEntries"/> into the on-disk manifest
@@ -204,8 +228,8 @@ public static class CacheManifestStore
       }
       else if (recordedAt > prior.RecordedAt)
       {
-        // The fingerprint moves on; the item's check entries and invalid
-        // mark are merged separately (MergeChecks) and kept here.
+        // The fingerprint moves on; the item's check entries are merged
+        // separately (CheckCache.ApplyTo) and kept here.
         merged[label] = prior with
         {
           Value = value,
