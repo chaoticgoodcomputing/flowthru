@@ -2,6 +2,7 @@ using Flowthru.Caching;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
 using Flowthru.Data.Schema;
+using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.State;
@@ -23,7 +24,7 @@ public class RecordedMetadataFlowTests
 
   public sealed record Summary(decimal Rating) : IStructuredSerializable;
 
-  /// <summary>Marks Out invalid on a negative rating: a single-value JSON file doesn't stage writes.</summary>
+  /// <summary>Marks Out invalid on a negative rating: its binding doesn't stage writes.</summary>
   public sealed class RatedCatalog(string dir, string? metadataPath) : CatalogAbstract
   {
     public IItem<IEnumerable<Row>> In =>
@@ -39,12 +40,26 @@ public class RecordedMetadataFlowTests
             label: "rating should not be negative",
             at: CheckAt.AfterWrite
           )
-          .Bind(b => b.Json().AtPath(Path.Combine(dir, "out.json")))
+          .Bind(_ => new UnstagedJson<Summary>(Path.Combine(dir, "out.json")))
       );
 
     protected override IBinding<RecordedMetadata>? BindRecordedMetadata(
       BindingBuilder<RecordedMetadata> b
     ) => metadataPath is null ? null : b.Json().AtPath(metadataPath);
+  }
+
+  /// <summary>A JSON document written straight to its file, never staged.</summary>
+  private sealed record UnstagedJson<T>(string Path) : IBinding<T>
+    where T : notnull, IStructuredSerializable
+  {
+    public string Format => "unstaged-json";
+
+    public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+
+    public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
+
+    public IStorageAdapter<T> CreateAdapter(BindingContext context) =>
+      new SingletonJsonAdapter<T>(Path);
   }
 
   private string _dir = null!;
