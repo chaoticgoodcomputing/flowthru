@@ -9,7 +9,8 @@ namespace Flowthru.Data.Catalog;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The resource is read-only: an item bound to it can be read, and streamed
+/// The resource persists, so an item that opts into <c>.Persistent()</c> can
+/// be bound to it. It is read-only: an item bound to it can be read, and streamed
 /// when its format streams, but not written, so it can't opt into
 /// <c>.Staged()</c> or <c>.StreamingSink()</c>. Nor can it say where its
 /// bytes live for an engine to read natively (<c>.ByteAddressable()</c>).
@@ -20,7 +21,7 @@ namespace Flowthru.Data.Catalog;
 /// with <c>builder.UseHttp()</c>, which can also cache downloads on disk.
 /// </para>
 /// </remarks>
-public sealed record HttpMedium : Medium<HttpMedium>
+public sealed record HttpMedium : Medium<HttpMedium>, IPersistentMedium
 {
   /// <summary>Configuration key of <see cref="BaseUri"/>.</summary>
   public const string BaseUriKey = "BaseUri";

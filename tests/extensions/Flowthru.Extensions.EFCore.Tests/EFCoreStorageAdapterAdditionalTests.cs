@@ -196,14 +196,14 @@ public class EFCoreStorageAdapterAdditionalTests
   // ── Read-only adapter — Save short-circuits to a typed failure ──────
 
   [Test]
-  public async Task Save_OnReadOnlyConstrainedItem_FailsWithExternalError()
+  public async Task Save_OnAnItemDeclaredReadOnly_FailsWithATypedError()
   {
-    // A read-only constraint on the anchor makes Save fail with a typed
-    // RuntimeError instead of touching the DB.
+    // .ReadOnly() on the anchor makes Save fail with a typed RuntimeError
+    // instead of touching the DB.
     var readOnlyItem = BoundEFCoreItem.Table<TestEntity, TestDbContext>(
       "items",
       _factory,
-      constrain: traits => traits with { CanWrite = false }
+      restrict: a => a.ReadOnly()
     );
 
     var save = await readOnlyItem

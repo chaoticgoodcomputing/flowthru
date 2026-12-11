@@ -204,6 +204,7 @@ public class NpgsqlCopyAdapterConfigTests
     var jsonSource = TestItems.Bind(
       Item.Of<IEnumerable<TransferRecord>>("orders_json")
         .ByteAddressable()
+        .Streamable()
         .Bind(b =>
           b.Json().AtPath(Path.Combine(Path.GetTempPath(), "flowthru-npgsql-nonexistent.json"))
         )

@@ -118,10 +118,6 @@ public sealed class GoogleSheetsStorageAdapter<TRow>
       // contract), so the transactional claim is honest. No read cursor.
       IsTransactional = true,
       CanStream = false,
-      // The spreadsheet is the conflict resource: concurrent writers
-      // serialize, readers parallelize.
-      WriteCapacity = SpreadsheetWriteCapacity,
-      ReadCapacity = int.MaxValue,
     };
 
   /// <inheritdoc/>

@@ -98,15 +98,14 @@ public sealed class EFCoreStorageAdapter<T>
     // wraps SaveChanges in a transaction). Streaming reflects EF Core's
     // IAsyncEnumerable cursor support; we always materialise on Load
     // for now but the trait stays honest about the underlying capability.
-    // WriteCapacity comes from the provider — SQLite is single-writer
-    // (1); pooled servers stay unbounded.
+    // How many steps may write at once comes from the provider (SQLite is
+    // single-writer; pooled servers stay unbounded) through the service
+    // dependency below, not through the traits.
     var conflict = EFCoreConflictProfile.Probe(context);
     Traits = new StorageTraits
     {
       IsTransactional = true,
       CanStream = true,
-      WriteCapacity = conflict.WriteCapacity,
-      ReadCapacity = conflict.ReadCapacity,
       CanWrite = !_filtered,
     };
     _serviceDependencies = new[] { conflict.Dependency };
@@ -140,8 +139,6 @@ public sealed class EFCoreStorageAdapter<T>
     {
       IsTransactional = true,
       CanStream = true,
-      WriteCapacity = conflict.WriteCapacity,
-      ReadCapacity = conflict.ReadCapacity,
       CanWrite = !_filtered,
     };
     _serviceDependencies = new[] { conflict.Dependency };
@@ -199,8 +196,9 @@ public sealed class EFCoreStorageAdapter<T>
         new RuntimeError.External(
           $"EFCoreStorageAdapter.Save[{typeof(T).Name}]",
           new InvalidOperationException(
-            "Cannot write to a read-only EFCore adapter. Verify StorageTraits.CanWrite "
-              + "before calling Save() — typically the catalog item was Constrain()'d."
+            "Cannot write through a filtered EF Core query: a filter selects some of "
+              + "the table's rows, so replacing them would be ambiguous. Bind the item "
+              + "to the whole table to write it, or declare it .ReadOnly()."
           )
         )
       );
