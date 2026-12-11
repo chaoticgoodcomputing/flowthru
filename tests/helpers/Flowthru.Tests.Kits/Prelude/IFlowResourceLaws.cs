@@ -12,7 +12,7 @@ namespace Flowthru.Tests.Kits.Prelude;
 /// <remarks>
 /// This kit is about the type-erased resource the engine brackets a run
 /// with; <see cref="FlowResourceLaws{TBackend, TScope}"/> is about the
-/// backends ephemeral resources are made from.
+/// backends flow resources are made from.
 /// </remarks>
 [LawsFor(typeof(IFlowResource))]
 public abstract class IFlowResourceLaws
