@@ -19,7 +19,7 @@ A release that breaks user code (a renamed API, a stricter analyzer) needs a way
 - **A fix uses `WellKnownFixAllProviders.BatchFixer` when its edits are independent and stay in the diagnostic's document.** Otherwise it supplies its own provider that plans every diagnostic in scope and applies them together:
   - a fix that edits another document (FU201 adds a test to the item's test class, which may sit in another file) groups its edits by target;
   - a fix that keeps one of several sites (FT1006 removes all but one conflicting `Definition`) picks the same site in every scope: the one that applying the fix site by site would leave.
-- **An architecture test enforces the rule** for every `CodeFixProvider` in `Flowthru.Core.CodeFixes` and `Flowthru.FUnit.CodeFixes`.
+- **A test enforces the rule** for every `CodeFixProvider` in `Flowthru.Core.CodeFixes` and `Flowthru.FUnit.CodeFixes`: `FixAllScopeTests` in each code-fix test project, because the architecture tests don't reference Roslyn.
 
 ## Considered options
 
