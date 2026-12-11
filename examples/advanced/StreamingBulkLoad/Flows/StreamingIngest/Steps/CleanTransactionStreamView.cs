@@ -53,6 +53,10 @@ public sealed class CleanTransactionStreamView
   }
 
   public string Label { get; }
+
+  /// <summary>The raw item's checks, streamed like the view this one wraps.</summary>
+  ItemChecking IItem.Checking => _inner.Checking;
+
   public NodeTraits Traits => _inner.Traits;
   public Type DataType => typeof(FlowSource<TransactionRecord>);
 
