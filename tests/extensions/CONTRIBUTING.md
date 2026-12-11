@@ -87,7 +87,7 @@ podman run --rm --network=host --memory=1g --cpus=0.5 -v "$PWD":/work -w /work \
   -e FLOWTHRU_S3_TEST_BUCKET=... -e FLOWTHRU_S3_TEST_SERVICE_URL=http://localhost:19000 \
   -e AWS_ACCESS_KEY_ID=... -e AWS_SECRET_ACCESS_KEY=... \
   mcr.microsoft.com/dotnet/sdk:10.0 dotnet vstest \
-  dist/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/net10.0/Flowthru.Extensions.AWS.S3.Tests.dll \
+  dist/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Debug/net10.0/Flowthru.Extensions.AWS.S3.Tests.dll \
   --TestCaseFilter:"FullyQualifiedName~ParquetOverS3ConcurrencyTests"
 ```
 
@@ -112,7 +112,7 @@ podman run --rm --network=host --memory=1g --cpus=0.5 -v "$PWD":/work -w /work \
   -e FLOWTHRU_STREAM_ROWS=2000000 -e FLOWTHRU_STREAM_ROWGROUP=50000 \
   mcr.microsoft.com/dotnet/sdk:10.0 sh -c \
   'ln -sf "$(command -v podman || echo /usr/bin/docker)" /usr/local/bin/docker; dotnet vstest \
-   dist/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/net10.0/Flowthru.Extensions.AWS.S3.Tests.dll \
+   dist/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Debug/net10.0/Flowthru.Extensions.AWS.S3.Tests.dll \
    --TestCaseFilter:"FullyQualifiedName~StreamingParquetOverS3Tests"'
 ```
 

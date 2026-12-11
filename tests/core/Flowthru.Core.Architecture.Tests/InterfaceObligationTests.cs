@@ -38,6 +38,46 @@ public class InterfaceObligationTests
     );
   }
 
+  /// <summary>
+  /// The test helpers follow the same convention: the laws kits and the
+  /// backend interfaces test suites implement. This scans the test assemblies
+  /// this project references, which include <c>tests/helpers</c>' kits.
+  /// </summary>
+  [Test]
+  public void TestHelperInterfaces_DeclareNoMemberWithABody()
+  {
+    var runtime = RuntimeSurface.RuntimeProjectNames();
+    var helpers = Directory
+      .GetFiles(AppContext.BaseDirectory, "Flowthru*.dll")
+      .Select(Path.GetFileNameWithoutExtension)
+      .Where(n =>
+        !runtime.Contains(n!)
+        && n != typeof(InterfaceObligationTests).Assembly.GetName().Name
+        && (
+          n!.EndsWith(".Tests", StringComparison.Ordinal)
+          || n.StartsWith("Flowthru.Tests.", StringComparison.Ordinal)
+        )
+      )
+      .Select(n => Assembly.Load(new AssemblyName(n!)))
+      .ToList();
+    Assert.That(helpers.Select(a => a.GetName().Name), Has.Member("Flowthru.Tests.Kits"));
+
+    var offenders = helpers
+      .SelectMany(RuntimeSurface.Types)
+      .Where(t => t.IsInterface && t.IsVisible)
+      .SelectMany(t => t.GetMembers(Declared).Where(HasBody).Select(m => Describe(t, m)))
+      .OrderBy(s => s, StringComparer.Ordinal)
+      .ToList();
+
+    Assert.That(
+      offenders,
+      Is.Empty,
+      "Test-helper interfaces carry obligations only too. Give each of these no body, and "
+        + "implement it in every backend:\n  "
+        + string.Join("\n  ", offenders)
+    );
+  }
+
   [Test]
   public void EveryRuntimeProjectUnderSrc_IsScanned()
   {

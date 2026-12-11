@@ -119,6 +119,8 @@ public interface IFlowthruBuilder
   /// receives the configured DI provider and returns an
   /// aggregating <see cref="Validated{TError, TValue}"/>.
   /// </summary>
+  /// <param name="hookId">The hook's identity in pre-flight reports.</param>
+  /// <param name="validate">The check, given the configured DI provider.</param>
   /// <param name="minimumDepth">
   /// The lightest <see cref="ValidationDepth"/> at which the hook runs (see
   /// <see cref="IRegistrationValidationHook.MinimumDepth"/>). Defaults to

@@ -38,6 +38,7 @@ internal static class EFCoreConflictProfile
 
     string identity;
     string display;
+    string storeName;
     try
     {
       // DataSource / Database identify the physical database without
@@ -54,6 +55,11 @@ internal static class EFCoreConflictProfile
         var (ds, d) => $"{ds}/{d}",
       };
       identity = $"{providerName}|{display}";
+      // SQLite's database is always "main": the file names it.
+      storeName =
+        isSqlite && dataSource.Length > 0
+          ? $"SQLite database '{dataSource}'"
+          : $"{providerName} database '{display}'";
     }
     catch
     {
@@ -62,6 +68,7 @@ internal static class EFCoreConflictProfile
       // capacity stays unbounded, so this never actually gates.
       display = context.GetType().Name;
       identity = $"{providerName}|{display}";
+      storeName = $"{providerName} database '{display}'";
     }
 
     var writeCapacity = isSqlite ? 1 : int.MaxValue;
@@ -70,17 +77,20 @@ internal static class EFCoreConflictProfile
     var dependency = new ServiceDependency.External(
       new EFCoreDatabaseDependency(identity, display, writeCapacity, readCapacity)
     );
-    return new EFCoreConflictInfo(dependency, writeCapacity, readCapacity, identity);
+    return new EFCoreConflictInfo(dependency, writeCapacity, readCapacity, identity, storeName);
   }
 }
 
 /// <summary>
 /// The probe result: the conflict dependency plus the capacities to stamp onto
-/// <see cref="StorageTraits"/>, and the database identity the dependency keys on.
+/// <see cref="StorageTraits"/>, the database identity the dependency keys on,
+/// and the database's name as a user reads it (<c>SQLite database '/data/shop.db'</c>):
+/// one name per database, so it serves as the single-writer store's identity too.
 /// </summary>
 internal readonly record struct EFCoreConflictInfo(
   ServiceDependency Dependency,
   int WriteCapacity,
   int ReadCapacity,
-  string Identity
+  string Identity,
+  string StoreName
 );

@@ -331,6 +331,7 @@ public class PythonStepGenerator : IIncrementalGenerator
         /// <param name="output">Catalog item or tuple of catalog items receiving output.</param>
         /// <param name="executor">Python executor (subprocess or in-process).</param>
         /// <param name="services">Optional declared service dependencies.</param>
+        /// <param name="codeVersion">The step's code identity for the cache; when null, derived for a step marked <c>@step(cacheable=True)</c>.</param>
       """
     );
   }

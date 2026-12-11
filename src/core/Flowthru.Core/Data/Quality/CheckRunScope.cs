@@ -11,7 +11,7 @@ namespace Flowthru.Data.Quality;
 /// <remarks>
 /// The hosting layer and <see cref="ParallelFlowScheduler"/> open a scope
 /// around execution. A custom <see cref="IFlowScheduler"/> run outside the
-/// host should call <see cref="Begin"/> itself. Outside any scope, an item
+/// host should call <see cref="Begin(BuiltFlow)"/> itself. Outside any scope, an item
 /// being saved is treated as written and an item being loaded as not written.
 /// </remarks>
 public sealed class CheckRunScope

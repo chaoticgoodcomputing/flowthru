@@ -33,14 +33,14 @@ public interface IS3GatewayBackend
   /// yields an Inconclusive fixture rather than a failure. Empty for the offline
   /// tier.
   /// </summary>
-  IReadOnlyList<TestCapability> RequiredCapabilities => [];
+  IReadOnlyList<TestCapability> RequiredCapabilities { get; }
 
   /// <summary>
   /// Expensive shared setup needing an async context (building the S3 client,
   /// confirming the test bucket). Invoked once per fixture after the capability
-  /// gate clears. No-op by default.
+  /// gate clears. A backend with nothing to set up returns a completed task.
   /// </summary>
-  Task InitializeAsync() => Task.CompletedTask;
+  Task InitializeAsync();
 
   /// <summary>
   /// Build a fresh gateway + addressing context for one test, disjoint from
@@ -52,7 +52,7 @@ public interface IS3GatewayBackend
   /// Tear down every object/temp file the fixture created. Best-effort; invoked
   /// once from <c>OneTimeTearDown</c>.
   /// </summary>
-  Task Cleanup() => Task.CompletedTask;
+  Task Cleanup();
 }
 
 /// <summary>

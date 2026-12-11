@@ -387,6 +387,67 @@ public class Ft1102ReadOnlyItemOutputAnalyzerTests
     Assert.That(diags.Where("FT1102").ToList(), Is.Empty);
   }
 
+  // A catalog declared in another file of the compilation: the analyzer reads
+  // its declaration from syntax there, since a semantic model is only at hand
+  // for the file being analyzed.
+
+  private const string OptionsCatalogFile = """
+    namespace Sample;
+
+    using Flowthru.Data.Catalog;
+
+    public class Options { }
+
+    public static class Settings
+    {
+      public static string FromConfiguration(this string key) => key;
+    }
+
+    public class OptionsCatalog : CatalogAbstract
+    {
+      public IItem<Options> Split =>
+        Declare(new Anchor<Options>().Bind(b => b.FromConfiguration().AtSection("Flowthru:Split")));
+
+      public IItem<Options> Copy =>
+        Declare(new Anchor<Options>().Bind(b => { "Copy".FromConfiguration(); return b.Memory(); }));
+    }
+    """;
+
+  private static string StepFile(string outputs) =>
+    $$"""
+      namespace Sample;
+
+      public class C
+      {
+        public void M(Flowthru.Flow.FlowBuilder b, OptionsCatalog catalog)
+        {
+          b.AddStep<Options, Options>("step", o => o, inputs: catalog.Copy, outputs: {{outputs}});
+        }
+      }
+      """;
+
+  [Test]
+  public async Task ConfigurationBoundCatalogItem_DeclaredInAnotherFile_AsOutput_FiresFt1102()
+  {
+    var diags = await AnalyzerTestHarness.RunAsync(
+      new ReadOnlyItemOutputAnalyzer(),
+      new[] { Stubs, BindingStubs, OptionsCatalogFile, StepFile("catalog.Split") }
+    );
+
+    Assert.That(diags.Where("FT1102").ToList(), Has.Count.EqualTo(1));
+  }
+
+  [Test]
+  public async Task AnUnrelatedFromConfigurationCall_InAnotherFile_Silent()
+  {
+    var diags = await AnalyzerTestHarness.RunAsync(
+      new ReadOnlyItemOutputAnalyzer(),
+      new[] { Stubs, BindingStubs, OptionsCatalogFile, StepFile("catalog.Copy") }
+    );
+
+    Assert.That(diags.Where("FT1102").ToList(), Is.Empty);
+  }
+
   [Test]
   public void SupportedDiagnostics_ExposesFt1102()
   {

@@ -1,6 +1,10 @@
 <Project>
   <PropertyGroup>
-    <!-- Output path configuration -->
+    <!-- Output path configuration. Configuration defaults here, as the SDK
+         would only later, so a build without -c writes to the same
+         dist/<project>/Debug/ a -c Debug build does (dotnet format's analyzer
+         load included). -->
+    <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
     <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)'))</RepoRoot>
     <ProjectRelativePath>$([MSBuild]::MakeRelative($(RepoRoot), $(MSBuildProjectDirectory)))</ProjectRelativePath>
     <BaseOutputPath>$(RepoRoot)dist/$(ProjectRelativePath)/$(Configuration)</BaseOutputPath>

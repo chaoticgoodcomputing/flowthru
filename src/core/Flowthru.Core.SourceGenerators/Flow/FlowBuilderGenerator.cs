@@ -141,10 +141,10 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
 
   /// <summary>
   /// Per Phase 8: visible overloads omit <c>codeVersion</c> entirely
-  /// and resolve identity via <see cref="StepMetadataResolver"/> at
+  /// and resolve identity via <c>StepMetadataResolver</c> at
   /// the call site. Hidden overloads accept an explicit
   /// <c>codeVersion</c> and are decorated with
-  /// <see cref="EditorBrowsableAttribute"/> so they don't pollute the
+  /// <c>EditorBrowsableAttribute</c> so they don't pollute the
   /// completion list flow developers see.
   /// </summary>
   private const string HiddenAttribute =

@@ -35,7 +35,8 @@ public class SchemaMismatchTranslationTests
 
     public async IAsyncEnumerable<SmTestRow> DeserializeRows(
       SysIO.Stream stream,
-      CancellationToken cancellationToken = default
+      [System.Runtime.CompilerServices.EnumeratorCancellation]
+        CancellationToken cancellationToken = default
     )
     {
       await Task.Yield();

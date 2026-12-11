@@ -554,7 +554,7 @@ public sealed class Item<T>
   /// <summary>
   /// Load what's stored and judge it with the checks that run at
   /// <paramref name="timings"/> for an item in <paramref name="role"/>,
-  /// reusing cached passes: with a <see cref="CheckCache.Current"/>,
+  /// reusing cached passes: with a <see cref="Flowthru.Caching.CheckCache.Current"/>,
   /// a check whose pass was recorded against the stored fingerprint and its
   /// current definition doesn't run, and nothing is loaded when no check
   /// is left to run (unless <paramref name="needValue"/>). Outcomes judged on

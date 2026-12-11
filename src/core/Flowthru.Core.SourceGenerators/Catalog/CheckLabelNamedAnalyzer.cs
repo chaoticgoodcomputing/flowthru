@@ -21,6 +21,7 @@ namespace Flowthru.Core.SourceGenerators.Catalog;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class CheckLabelNamedAnalyzer : DiagnosticAnalyzer
 {
+  /// <summary>The parameter a check's label must be passed to by name.</summary>
   public const string LabelParameterName = "label";
 
   private static readonly ImmutableHashSet<string> DeclaringTypes = ImmutableHashSet.Create(

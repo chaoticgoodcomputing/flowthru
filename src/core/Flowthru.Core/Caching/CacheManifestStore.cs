@@ -157,18 +157,19 @@ public static class CacheManifestStore
     };
 
   /// <summary>
-  /// Upsert <paramref name="newEntries"/> into the on-disk manifest
+  /// Upsert <paramref name="newStepEntries"/> and <paramref name="newItemEntries"/> into the on-disk manifest
   /// with last-write-wins per <see cref="NodeFingerprint.RecordedAt"/>.
   /// Re-loads the manifest immediately before saving so concurrent
   /// runs never drop disjoint entries. Writes nothing over a refused
   /// manifest (<see cref="CacheManifestLoad"/>).
   /// </summary>
   /// <param name="item">The framework-registered manifest item.</param>
-  /// <param name="newEntries">
-  /// New label → fingerprint pairs to record. Timestamps are stamped
+  /// <param name="newStepEntries">
+  /// New step label → fingerprint pairs to record. Timestamps are stamped
   /// at <paramref name="recordedAt"/>; callers typically pass
   /// <see cref="DateTimeOffset.UtcNow"/>.
   /// </param>
+  /// <param name="newItemEntries">New item label → fingerprint pairs to record, stamped the same way.</param>
   /// <param name="recordedAt">Timestamp to apply to every new entry.</param>
   /// <param name="cancellationToken">Cancellation.</param>
   /// <returns>
