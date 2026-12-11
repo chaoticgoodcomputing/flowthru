@@ -118,8 +118,9 @@ internal static class CacheCollections
 /// the constant invalidates every project's existing cache —
 /// intentional v1 stance to avoid building a migration framework
 /// before there's evidence the cost is worth it. Since version 3 the
-/// manifest holds invalid-item marks, so a bump that discards them
-/// needs an upgrader instead.
+/// manifest holds invalid-item marks, which can't be regenerated. A bump
+/// must first move those marks into the durable recorded-metadata item
+/// (planned); <c>CacheManifestSchemaTests</c> fails on a bump to say so.
 /// </summary>
 public static class CacheManifestSchema
 {
