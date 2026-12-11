@@ -213,6 +213,160 @@ public class ReadOnlyBindingPreFlightTests
     Assert.That((error.ItemId, error.Reason), Is.EqualTo(("Active", Reason)));
   }
 
+  /// <summary>
+  /// Items whose bindings' types say they can only be read: a medium half
+  /// that isn't an <see cref="IWritableMedium"/>, a format half that isn't an
+  /// <see cref="IWritableFormat"/>, and a directory of such a format.
+  /// </summary>
+  public sealed class TypedCatalog : CatalogAbstract
+  {
+    public IItem<string> Seed => Declare(Item.Of<string>("Seed").Bind(b => b.Memory()));
+
+    public IItem<string> Feed =>
+      Declare(Item.Of<string>("Feed").Bind(b => b.Text().On(new FeedMedium("feed.txt"))));
+
+    public IItem<string> Report =>
+      Declare(Item.Of<string>("Report").Bind(_ => new ReportFormat().AtPath("report.txt")));
+
+    public IItem<DirectoryOf<string>> Reports =>
+      Declare(
+        Item.Of<DirectoryOf<string>>("Reports")
+          .Bind(b => b.Directory(_ => new ReportFormat()).AtPath("reports"))
+      );
+
+    public IItem<string> Notes =>
+      Declare(Item.Of<string>("Notes").Bind(b => b.Text().AtPath("notes.txt")));
+  }
+
+  private static async Task<PreFlightError.ReadOnlyItemWritten[]> RunTyped(
+    Func<TypedCatalog, BuiltFlow> flow
+  )
+  {
+    var root = Path.Combine(Path.GetTempPath(), "flowthru-typed-" + Guid.NewGuid().ToString("N"));
+    var services = new ServiceCollection();
+    services.AddFlowthru(b =>
+    {
+      b.UseDataRoot(root);
+      b.RegisterCatalog(_ => new TypedCatalog());
+      b.RegisterFlow<TypedCatalog>("main", flow);
+    });
+    await using var sp = services.BuildServiceProvider();
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("main", Hermetic);
+    // A step that passes pre-flight may still fail to read a missing file.
+    return result
+      .StepResults.OfType<StepResult.Failed>()
+      .Select(f => f.Error)
+      .OfType<RuntimeError.PreFlightFailed>()
+      .Select(f => f.Cause)
+      .OfType<PreFlightError.ReadOnlyItemWritten>()
+      .ToArray();
+  }
+
+  [Test]
+  public async Task WritingAnItemWhoseMediumOnlyReads_FailsHermeticPreFlight()
+  {
+    var errors = await RunTyped(c =>
+      FlowBuilder.CreateFlow(
+        "main",
+#pragma warning disable FT1425 // the pre-flight backstop is what's under test
+        p => p.AddStep<string, string>("write", x => x, c.Seed, c.Feed)
+#pragma warning restore FT1425
+      )
+    );
+
+    Assert.That(
+      errors.Select(e => (e.ItemId, e.Reason)),
+      Is.EqualTo(new[] { ("Feed", "its medium (FeedMedium) can only be read") })
+    );
+  }
+
+  [Test]
+  public async Task WritingAnItemWhoseFormatOnlyReads_FailsHermeticPreFlight()
+  {
+    var errors = await RunTyped(c =>
+      FlowBuilder.CreateFlow(
+        "main",
+#pragma warning disable FT1425 // the pre-flight backstop is what's under test
+        p => p.AddStep<string, string>("write", x => x, c.Seed, c.Report)
+#pragma warning restore FT1425
+      )
+    );
+
+    Assert.That(
+      errors.Select(e => (e.ItemId, e.Reason)),
+      Is.EqualTo(new[] { ("Report", "its format (report) can only be read") })
+    );
+  }
+
+  [Test]
+  public async Task WritingADirectoryOfAFormatThatOnlyReads_FailsHermeticPreFlight()
+  {
+    var errors = await RunTyped(c =>
+      FlowBuilder.CreateFlow(
+        "main",
+        p =>
+          p.AddStep<string, DirectoryOf<string>>(
+            "write",
+            x => new DirectoryOf<string>(new Dictionary<string, string> { ["a"] = x }),
+            c.Seed,
+            c.Reports
+          )
+      )
+    );
+
+    Assert.That(
+      errors.Select(e => (e.ItemId, e.Reason)),
+      Is.EqualTo(new[] { ("Reports", "its files' format (report) can only be read") })
+    );
+  }
+
+  [Test]
+  public async Task ReadingThem_AndWritingAWritableFile_Passes() =>
+    Assert.That(
+      await RunTyped(c =>
+        FlowBuilder.CreateFlow(
+          "main",
+          p => p.AddStep<string, string>("copy", x => x, c.Feed, c.Notes)
+        )
+      ),
+      Is.Empty
+    );
+
+  /// <summary>A medium that can be read but not written (an HTTP resource, say).</summary>
+  private sealed record FeedMedium(string Path) : Medium<FeedMedium>
+  {
+    protected override FeedMedium Self => this;
+
+    public override string Location => Path;
+
+    public override IReadOnlyDictionary<string, string> Values =>
+      new Dictionary<string, string> { [BindingKeys.Path] = Path };
+
+    public override FeedMedium WithValues(IReadOnlyDictionary<string, string> values) =>
+      this with
+      {
+        Path = values.GetValueOrDefault(BindingKeys.Path, Path),
+      };
+
+    public override IStorageMedium CreateMedium(BindingContext context) =>
+      new LocalMedium(Path).CreateMedium(context);
+  }
+
+  /// <summary>A format that can be read but not written (a spreadsheet, say).</summary>
+  private sealed record ReportFormat : FileFormat<string, ReportFormat>
+  {
+    protected override ReportFormat Self => this;
+
+    public override string Format => "report";
+
+    public override string DefaultFilePattern => "*.txt";
+
+    public override IStorageAdapter<string> CreateAdapter(
+      IStorageMedium medium,
+      BindingContext context
+    ) => new MemoryStorageAdapter<string>();
+  }
+
   /// <summary>A binding over memory whose Catalog Developer made it read-only.</summary>
   private sealed record ReadOnlyBinding<T>(string Why, T Value, bool AdapterCanWrite = true)
     : IBinding<T>

@@ -17,7 +17,9 @@ namespace Flowthru.Data.Catalog;
 /// <typeparam name="T">The value one file holds.</typeparam>
 public sealed record DirectoryBinding<T>
   : StoreBinding<DirectoryOf<T>, DirectoryBinding<T>>,
-    IPersistentMedium
+    IPersistentMedium,
+    IWritableFormat,
+    IWritableMedium
   where T : notnull
 {
   /// <summary>Configuration key for <see cref="FilePattern"/>.</summary>
@@ -100,6 +102,18 @@ public sealed record DirectoryBinding<T>
     };
   }
 
+  /// <summary>
+  /// Read-only when the directory's file format can only be read: a step
+  /// that writes the item fails pre-flight.
+  /// </summary>
+  public override BindingTraits Traits =>
+    File.Writable
+      ? base.Traits
+      : base.Traits with
+      {
+        ReadOnlyReason = $"its files' format ({File.Format}) can only be read",
+      };
+
   /// <inheritdoc/>
   public override IStorageAdapter<DirectoryOf<T>> CreateAdapter(BindingContext context)
   {
@@ -130,6 +144,9 @@ internal abstract record DirectoryFile<T>
 
   public abstract string DefaultFilePattern { get; }
 
+  /// <summary>Whether the file format can be written (<see cref="IWritableFormat"/>).</summary>
+  public abstract bool Writable { get; }
+
   public abstract IReadOnlyDictionary<string, string> Values { get; }
 
   public abstract DirectoryFile<T> WithValues(IReadOnlyDictionary<string, string> values);
@@ -143,6 +160,8 @@ internal abstract record DirectoryFile<T>
     public override string Format => File.Format;
 
     public override string DefaultFilePattern => File.DefaultFilePattern;
+
+    public override bool Writable => File is IWritableFormat;
 
     public override IReadOnlyDictionary<string, string> Values =>
       File.Options.ToDictionary(kv => kv.Key, kv => kv.Value);

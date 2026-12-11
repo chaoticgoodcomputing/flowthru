@@ -37,8 +37,9 @@ public interface IStreamableBinding<TRow>
 /// <c>.StreamingSink()</c>. Depends on the format half, and on a medium half
 /// that is an <see cref="IWritableMedium"/>.
 /// </summary>
+/// <remarks>A format that streams writes can be written (<see cref="IWritableFormat"/>).</remarks>
 /// <typeparam name="TRow">The row type written.</typeparam>
-public interface IStreamingSinkBinding<TRow>
+public interface IStreamingSinkBinding<TRow> : IWritableFormat
   where TRow : notnull
 {
   /// <summary>Build the streaming write for this (resolved) binding.</summary>
@@ -62,7 +63,7 @@ public interface IStreamingSinkBinding<TRow>
 /// so an engine's in-place write is staged too.
 /// </remarks>
 /// <typeparam name="T">The item's container type.</typeparam>
-public interface IStagedWriteBinding<T>
+public interface IStagedWriteBinding<T> : IWritableFormat
 {
   /// <summary>Build the staged write for this (resolved) binding.</summary>
   ISupportsStagedWrite<T> CreateStagedWrite(BindingContext context);
@@ -147,7 +148,28 @@ public interface IDeletableBinding
 /// medium's <see cref="IStorageMedium.WriteStream"/> carries it out. A store
 /// that writes implements it too, since it fills the medium half itself.
 /// </summary>
+/// <remarks>
+/// A step may write an item only when, in every environment, its binding's
+/// medium half is writable and its format half is an
+/// <see cref="IWritableFormat"/>. The build reports a step that writes one
+/// that isn't (FT1425), and pre-flight refuses it (FT3013).
+/// </remarks>
 public interface IWritableMedium { }
+
+/// <summary>
+/// A format half that can be written: it turns values into bytes, not only
+/// bytes into values. A promise with no obligation: the format's adapter
+/// carries it out. A store that writes implements it too, since it fills the
+/// format half itself; a store that only reads (a GraphQL query) doesn't.
+/// </summary>
+/// <remarks>
+/// A step may write an item only when, in every environment, its binding's
+/// format half is writable and its medium half is an
+/// <see cref="IWritableMedium"/>. The build reports a step that writes one
+/// that isn't (FT1425), and pre-flight refuses it (FT3013) where the build
+/// couldn't read the declaration.
+/// </remarks>
+public interface IWritableFormat { }
 
 /// <summary>
 /// A medium half whose data outlives the run: a file, an object store, a

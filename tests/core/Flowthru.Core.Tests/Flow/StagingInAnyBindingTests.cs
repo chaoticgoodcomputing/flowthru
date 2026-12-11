@@ -309,6 +309,7 @@ public class StagingInAnyBindingTests
   /// </summary>
   public sealed record TableStore<TRow>(string Database, string Table)
     : StoreBinding<IEnumerable<TRow>, TableStore<TRow>>,
+      IWritableFormat,
       IWritableMedium,
       IStageableBinding,
       INativePublishBinding
