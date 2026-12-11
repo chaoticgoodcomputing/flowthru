@@ -162,6 +162,39 @@ public class WriteAuditPublishTests
     Assert.That(decision.Rung, Is.EqualTo(PublishRung.InPlace));
   }
 
+  [Test]
+  public void TheMetadataContext_RecordsEachPublishRung_WithNoIO()
+  {
+    // Nothing exists on disk: the rung is negotiated from the bindings alone.
+    var context = global::Flowthru.Diagnostics.FlowMetadataContext.Unsliced(
+      CopyFlow(Derived())
+    );
+
+    var decision = context.PublishDecisions.Single();
+    Assert.That(decision.StepLabel, Is.EqualTo("Publish_Orders"));
+    Assert.That(decision.StagingLabel, Is.EqualTo("Orders.Staging"));
+    Assert.That(decision.ItemLabel, Is.EqualTo("Orders"));
+    Assert.That(decision.Rung, Is.EqualTo(PublishRung.InPlace));
+  }
+
+  [Test]
+  public void AFlowThatPublishesNothing_RecordsNoRungs()
+  {
+    var catalog = Derived();
+    var flow = FlowBuilder.CreateFlow(
+      "main",
+      p => p.AddStep("read", (IEnumerable<Company> r) => r.Count(), catalog.Companies, TestCount())
+    );
+
+    Assert.That(
+      global::Flowthru.Diagnostics.FlowMetadataContext.Unsliced(flow).PublishDecisions,
+      Is.Empty
+    );
+  }
+
+  private static IItem<int> TestCount() =>
+    global::Flowthru.Tests.Kits.Catalog.TestItems.Memory<int>("Count");
+
   private static IReadOnlyList<IStepNode> FlowBuilderSteps<TCatalog>(
     TCatalog catalog,
     Func<TCatalog, BuiltFlow> flow

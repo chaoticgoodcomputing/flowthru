@@ -882,18 +882,9 @@ public sealed class FlowthruService : IFlowthruService
           );
         }
       }
-      foreach (var publish in effectiveFlow.Steps.OfType<Flowthru.Flow.PublishStep>())
+      foreach (var decision in Flowthru.Flow.PublishStep.DecisionsIn(effectiveFlow))
       {
-        if (
-          publish.Negotiation
-          is not Validated<
-            PreFlightError,
-            IReadOnlyList<Flowthru.Flow.PublishDecision>
-          >.Valid decisions
-        )
-          continue;
-        foreach (var decision in decisions.Value)
-          _logger.LogInformation(
+        _logger.LogInformation(
             "  ⇪ {StepLabel} publishes {Staging} → {Item}: {Rung} — {Reason}",
             decision.StepLabel,
             decision.StagingLabel,

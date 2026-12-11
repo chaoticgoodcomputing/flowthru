@@ -115,6 +115,15 @@ public sealed record FlowMetadataContext
   public IReadOnlyList<Flowthru.Data.Quality.ResourceReport> ResourceReports { get; init; } = [];
 
   /// <summary>
+  /// The rung each publish in <see cref="MergedFlow"/> runs on (in-place,
+  /// native or copy) and why, for the staging items Core publishes to their
+  /// items. Negotiated from the bindings with no I/O, so a dry run carries the
+  /// same rungs a real run does. Empty when nothing is published; a publish
+  /// whose negotiation failed (FT3022) is absent.
+  /// </summary>
+  public IReadOnlyList<PublishDecision> PublishDecisions => PublishStep.DecisionsIn(MergedFlow);
+
+  /// <summary>
   /// Build an unsliced context — every step in <paramref name="flow"/>
   /// is active, no slice was requested, and <see cref="MergedFlow"/>
   /// equals <see cref="EffectiveFlow"/>. Convenience for hosts that
