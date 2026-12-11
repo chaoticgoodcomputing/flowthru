@@ -15,7 +15,7 @@
  *   ## Install                               <- dotnet add package + snippet
  *
  * `## Reference` is intentionally NOT required yet — it lands with the
- * per-package reference landing (ADR-0022's structural tranche). The lint
+ * per-package reference landing. The lint
  * neither requires nor forbids it, so that work isn't blocked.
  *
  * The badge's component id must also exist in codecov.yml's

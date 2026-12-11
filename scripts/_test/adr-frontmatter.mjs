@@ -22,12 +22,12 @@
  *
  * `exemplars` is what makes an ADR falsifiable: it is the difference between a
  * decision that is *practised* and one that is merely *asserted*. The concurrency
- * ADR (then ADR-0019, now [ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md)) declared 3 packages but is cited by 8; only 12 of 27 ADRs carry a governed-code
+ * ADR declared 3 packages but is cited by 8; only 12 of 27 ADRs carry a governed-code
  * section at all. An accepted decision with nothing demonstrating it is a claim.
  *
  * `superseded` and `rejected` ADRs are exempt from the exemplars requirement —
- * their exemplars are expected to have been deleted. ADR-0001 is the proof: its
- * exemplar was `/GLOSSARY.md`, which ADR-0004 removed.
+ * their exemplars are expected to have been deleted. The glossary decision is the
+ * proof: its exemplar was `/GLOSSARY.md`, which a later decision removed.
  *
  * **Migration tolerance.** This gate lands BEFORE #157 relocates and renumbers
  * the ADRs, so it must not fail the 27 that have not been migrated yet. An ADR
@@ -68,8 +68,8 @@ const VALID_STATUS = ['accepted', 'superseded', 'rejected'];
  * Statuses exempt from the non-empty-exemplars requirement — and the ONLY two,
  * deliberately.
  *
- * Both describe a decision whose exemplars are expected to be GONE: ADR-0001's
- * exemplar was /GLOSSARY.md, which ADR-0004 deleted. There is no exemption for a
+ * Both describe a decision whose exemplars are expected to be GONE: the glossary
+ * decision's exemplar was /GLOSSARY.md, which a later decision deleted. There is no exemption for a
  * decision whose exemplars do not exist YET, because such an ADR does not belong
  * on `main` at all — see the header note.
  */
