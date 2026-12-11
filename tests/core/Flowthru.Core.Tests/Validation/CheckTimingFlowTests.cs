@@ -111,6 +111,44 @@ public class CheckTimingFlowTests
   }
 
   [Test]
+  public async Task ADiscardThatFails_IsLogged()
+  {
+    var logs = new global::Flowthru.Core.Tests.Diagnostics.CapturingLoggerProvider();
+    using var services = new ServiceCollection()
+      .AddSingleton(logs.CreateLogger("Flowthru"))
+      .BuildServiceProvider();
+    var catalog = new StandaloneCatalog().WithBindingContext(
+      new BindingContext(services: services)
+    );
+    var store = new TestStore<IEnumerable<Company>>(ClampNegatives, staged: true, lossy: true)
+    {
+      FailDiscard = true,
+    };
+    var input = catalog.Bind(
+      Item.Of<IEnumerable<Company>>("Input").Bind(_ => Preloaded<IEnumerable<Company>>(Negative)),
+      "In"
+    );
+    var output = catalog.Bind(
+      Item.Of<IEnumerable<Company>>("Output")
+        .CheckEach(condition: c => c.Rating != 0m, label: "rating should not be zero")
+        .Bind(_ => store.Binding()),
+      "Out"
+    );
+    var flow = FlowBuilder.CreateFlow(
+      "main",
+      p => p.AddStep<IEnumerable<Company>, IEnumerable<Company>>("copy", r => r, input, output)
+    );
+
+    await flow.RunAsync();
+
+    Assert.That(
+      logs.Entries.Where(e => e.Level == Microsoft.Extensions.Logging.LogLevel.Warning)
+        .Select(e => e.Message),
+      Has.Some.Contains("Discarding the staged write of 'Output' failed")
+    );
+  }
+
+  [Test]
   public async Task AFailedAfterWriteCheck_WithoutStagedWrites_FailsTheStep_AndLeavesTheData()
   {
     var (flow, store) = AfterWriteFlow(staged: false);
@@ -571,6 +609,7 @@ public class CheckTimingFlowTests
     public int Published { get; private set; }
     public int Discarded { get; private set; }
     public bool FailPublish { get; init; }
+    public bool FailDiscard { get; init; }
 
     public void Seed(T value)
     {
@@ -631,6 +670,8 @@ public class CheckTimingFlowTests
       public FlowIO<FlowUnit> Discard() =>
         FlowIO.Lift(() =>
         {
+          if (store.FailDiscard)
+            throw new IOException("discard failed");
           store.Discarded++;
           return FlowUnit.Default;
         });

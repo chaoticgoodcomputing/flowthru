@@ -161,7 +161,7 @@ internal sealed class PublishStep : IStepNode
         var outcome = await _pairs[i].Prepare(decisions[i].Rung).Run(ct).ConfigureAwait(false);
         if (outcome is EffResult<PreparedPublish>.Failure f)
         {
-          await DiscardAll(prepared, ct).ConfigureAwait(false);
+          await DiscardAll(prepared, 0, ct).ConfigureAwait(false);
           return f.Error;
         }
         prepared.Add(((EffResult<PreparedPublish>.Success)outcome).Value);
@@ -175,7 +175,7 @@ internal sealed class PublishStep : IStepNode
           await prepared[i].Publish().Run(ct).ConfigureAwait(false) is EffResult<FlowUnit>.Failure f
         )
         {
-          await DiscardAll(prepared.Skip(i), ct).ConfigureAwait(false);
+          await DiscardAll(prepared, i, ct).ConfigureAwait(false);
           if (i > 0)
             PartialPublish.Warn(
               _pairs[i].Logger,
@@ -198,10 +198,17 @@ internal sealed class PublishStep : IStepNode
     return null;
   }
 
-  private static async Task DiscardAll(IEnumerable<PreparedPublish> prepared, CancellationToken ct)
+  // Discard prepared[from..]; prepared[i] belongs to _pairs[i].
+  private async Task DiscardAll(List<PreparedPublish> prepared, int from, CancellationToken ct)
   {
-    foreach (var publish in prepared)
-      await publish.Discard().Run(ct).ConfigureAwait(false);
+    for (var i = from; i < prepared.Count; i++)
+    {
+      if (
+        await prepared[i].Discard().Run(ct).ConfigureAwait(false)
+        is EffResult<FlowUnit>.Failure failed
+      )
+        PartialPublish.WarnDiscardFailed(_pairs[i].Logger, _pairs[i].Target.Label, failed.Error);
+    }
   }
 }
 
@@ -427,5 +434,17 @@ internal static class PartialPublish
       count,
       failed,
       string.Join(", ", published.Select(p => $"'{p}'"))
+    );
+
+  /// <summary>
+  /// Log that discarding <paramref name="item"/>'s staged write failed, so
+  /// what was staged may be left behind (or, for a held-back save, the error
+  /// it hit is otherwise lost).
+  /// </summary>
+  public static void WarnDiscardFailed(ILogger logger, string item, RuntimeError error) =>
+    logger.LogWarning(
+      "Discarding the staged write of '{Item}' failed; what it staged may be left behind: {Error}",
+      item,
+      error.Message
     );
 }
