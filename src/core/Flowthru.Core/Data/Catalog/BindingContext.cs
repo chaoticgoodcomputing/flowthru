@@ -175,6 +175,10 @@ public sealed class BindingContext
       {
         if (child.Value is not null)
         {
+          // A single value set where the code has a list is a one-element
+          // list (BindingValues.GetList reads the bare key), so the code's
+          // indexed entries go.
+          RemoveListEntries(values, child.Key);
           values[child.Key] = child.Value;
           continue;
         }
@@ -197,6 +201,7 @@ public sealed class BindingContext
         {
           values.Remove(key);
         }
+        values.Remove(child.Key);
         foreach (var (key, value) in entries)
         {
           values[prefix + key] = value!;
@@ -212,6 +217,27 @@ public sealed class BindingContext
       values[BindingKeys.Path] = ResolvePath(path);
     }
     return values;
+  }
+
+  private static void RemoveListEntries(Dictionary<string, string> values, string key)
+  {
+    var prefix = key + ":";
+    foreach (
+      var entry in values
+        .Keys.Where(k =>
+          k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+          && int.TryParse(
+            k.AsSpan(prefix.Length),
+            System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out _
+          )
+        )
+        .ToList()
+    )
+    {
+      values.Remove(entry);
+    }
   }
 
   // A remote medium's Path (an HTTP path under its base URI) is no local

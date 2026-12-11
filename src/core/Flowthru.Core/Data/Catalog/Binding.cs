@@ -144,8 +144,9 @@ public static class BindingKeys
 /// <c>&lt;Key&gt;:1</c>, … So a JSON array in <c>appsettings.json</c>
 /// (<c>"NullValues": ["", "NA"]</c>) or indexed environment variables
 /// (<c>Flowthru__Catalog__Rows__NullValues__0</c>) override it. A configured
-/// list replaces the code's list as a whole; configuration can't express an
-/// empty list.
+/// list replaces the code's list as a whole. A single value under the bare
+/// key (<c>"NullValues": "NA"</c>) is a one-element list. Configuration can't
+/// express an empty list.
 /// </remarks>
 public static class BindingValues
 {
@@ -168,7 +169,8 @@ public static class BindingValues
 
   /// <summary>
   /// The list stored under <paramref name="key"/> in <paramref name="values"/>,
-  /// ordered by index; <c>null</c> when there is none.
+  /// ordered by index; a single value under the bare key is a one-element
+  /// list; <c>null</c> when there is neither.
   /// </summary>
   public static IReadOnlyList<string>? GetList(
     IReadOnlyDictionary<string, string> values,
@@ -194,7 +196,9 @@ public static class BindingValues
         entries.Add((index, v));
       }
     }
-    return entries.Count == 0 ? null : entries.OrderBy(e => e.Index).Select(e => e.Value).ToList();
+    if (entries.Count > 0)
+      return entries.OrderBy(e => e.Index).Select(e => e.Value).ToList();
+    return values.TryGetValue(key, out var single) ? new[] { single } : null;
   }
 
   /// <summary>
