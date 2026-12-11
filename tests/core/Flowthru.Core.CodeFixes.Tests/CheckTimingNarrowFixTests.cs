@@ -48,17 +48,11 @@ public class CheckTimingNarrowFixTests
         internal static class IsExternalInit { }
     }
 
-    namespace Flowthru.Data.Storage
-    {
-        public record StorageTraits { public bool CanWrite { get; init; } = true; }
-    }
-
     namespace Flowthru.Data.Catalog
     {
         using System;
         using System.Collections.Generic;
         using Flowthru.Data.Quality;
-        using Flowthru.Data.Storage;
 
         public sealed class SingleEnvironment { }
 
@@ -66,7 +60,7 @@ public class CheckTimingNarrowFixTests
         {
             public ItemAnchor<T, TEnv> CheckGroup(
                 CheckAt at, Func<ItemAnchor<T, SingleEnvironment>, ItemAnchor<T, SingleEnvironment>> group) => this;
-            public ItemAnchor<T, TEnv> Constrain(Func<StorageTraits, StorageTraits> constrain) => this;
+            public ItemAnchor<T, TEnv> ReadOnly() => this;
             public ItemAnchor<T, TEnv> CheckExists(CheckAt at = CheckAt.Auto) => this;
             public ItemAnchor<T, TEnv> Observe<TValue>(
                 Func<T, TValue> metric, string label, CheckAt at = CheckAt.Auto) => this;
@@ -146,7 +140,7 @@ public class CheckTimingNarrowFixTests
       Consumer(
         """
         public object Rows => Item.Of<IEnumerable<int>>("Rows")
-                    .Constrain(t => t with { CanWrite = false })
+                    .ReadOnly()
                     .CheckEach(condition: r => r > 0, label: "should be positive",
                         {|FT1403:at: CheckAt.BeforeWrite | CheckAt.BeforeRead|});
         """
@@ -154,7 +148,7 @@ public class CheckTimingNarrowFixTests
       Consumer(
         """
         public object Rows => Item.Of<IEnumerable<int>>("Rows")
-                    .Constrain(t => t with { CanWrite = false })
+                    .ReadOnly()
                     .CheckEach(condition: r => r > 0, label: "should be positive",
                         at: CheckAt.BeforeRead);
         """
@@ -169,14 +163,14 @@ public class CheckTimingNarrowFixTests
       Consumer(
         """
         public object Rows => Item.Of<IEnumerable<int>>("Rows")
-                    .Constrain(t => t with { CanWrite = false })
+                    .ReadOnly()
                     .CheckEach(condition: r => r > 0, label: "should be positive", {|FT1403:at: CheckAt.Promise|});
         """
       ),
       Consumer(
         """
         public object Rows => Item.Of<IEnumerable<int>>("Rows")
-                    .Constrain(t => t with { CanWrite = false })
+                    .ReadOnly()
                     .CheckEach(condition: r => r > 0, label: "should be positive");
         """
       )
@@ -190,7 +184,7 @@ public class CheckTimingNarrowFixTests
       Consumer(
         """
         public object Rows => Item.Of<IEnumerable<int>>("Rows")
-                    .Constrain(t => t with { CanWrite = false })
+                    .ReadOnly()
                     .CheckGroup({|FT1403:at: CheckAt.AfterWrite|}, group: g => g
                         .CheckEach(condition: r => r > 0, label: "should be positive"));
         """
@@ -198,7 +192,7 @@ public class CheckTimingNarrowFixTests
       Consumer(
         """
         public object Rows => Item.Of<IEnumerable<int>>("Rows")
-                    .Constrain(t => t with { CanWrite = false })
+                    .ReadOnly()
                     .CheckGroup(at: CheckAt.Auto, group: g => g
                         .CheckEach(condition: r => r > 0, label: "should be positive"));
         """
@@ -234,7 +228,7 @@ public class CheckTimingNarrowFixTests
       Consumer(
         """
         public object Rows => Item.Of<IEnumerable<int>>("Rows")
-                    .Constrain(t => t with { CanWrite = false })
+                    .ReadOnly()
                     .Observe(metric: r => 1, label: "row count",
                         {|FT1408:at: CheckAt.PreFlightSample | CheckAt.AfterWrite | CheckAt.OnDemand|});
         """
@@ -242,7 +236,7 @@ public class CheckTimingNarrowFixTests
       Consumer(
         """
         public object Rows => Item.Of<IEnumerable<int>>("Rows")
-                    .Constrain(t => t with { CanWrite = false })
+                    .ReadOnly()
                     .Observe(metric: r => 1, label: "row count",
                         at: CheckAt.PreFlightFull | CheckAt.OnDemand);
         """

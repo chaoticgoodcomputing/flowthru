@@ -249,8 +249,14 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
     var dropped = new List<string>();
     if (declared.Observations.Count > 0)
       dropped.Add($"Observe(label: \"{declared.Observations[0].Label}\")");
-    if (!declared.Constraints.IsEmpty)
-      dropped.Add("Constrain(…)");
+    if (declared.Constraints.ReadOnly)
+      dropped.Add("ReadOnly()");
+    if (declared.Constraints.WriteOnly)
+      dropped.Add("WriteOnly()");
+    if (declared.Constraints.MaxWriters is { } writers)
+      dropped.Add($"MaxWriters({writers})");
+    if (declared.Constraints.MaxReaders is { } readers)
+      dropped.Add($"MaxReaders({readers})");
     if (declared.Binding is not null || declared.BindsPerEnvironment)
       dropped.Add("Bind(…)");
     if (declared.Traits.Staging is not null)
@@ -377,25 +383,51 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
   }
 
   /// <summary>
-  /// The trait requirements declared with <see cref="Constrain"/>.
-  /// They don't vary by environment.
+  /// What the declaration restricts flows to doing with the item:
+  /// <see cref="ReadOnly"/>, <see cref="WriteOnly"/>,
+  /// <see cref="MaxWriters"/> and <see cref="MaxReaders"/>. They don't vary
+  /// by environment.
   /// </summary>
   public ItemConstraints Constraints { get; }
 
   /// <summary>
-  /// Require traits of the item's binding, e.g. read-only with
-  /// <c>.Constrain(t =&gt; t with { CanWrite = false })</c>. Hermetic
-  /// pre-flight checks the selected environment's binding against the
-  /// requirement, and the declared item refuses the operations it forbids.
+  /// No step may write the item: a raw input, reference data, a table another
+  /// system owns. Passing it as a step's output is a build error (FT1102), or
+  /// fails hermetic pre-flight (FT3010) where the analyzer can't see the
+  /// declaration, and the item refuses <c>Save</c>.
   /// </summary>
-  /// <param name="narrow">
-  /// Maps the binding's traits to the traits the item requires.
-  /// </param>
-  public TAnchor Constrain(Func<StorageTraits, StorageTraits> narrow)
-  {
-    ArgumentNullException.ThrowIfNull(narrow);
-    return With(Checks, Constraints.Then(narrow), Observations, Builtins);
-  }
+  /// <exception cref="InvalidOperationException">The item is already <see cref="WriteOnly"/>.</exception>
+  public TAnchor ReadOnly() =>
+    With(Checks, Constraints.WithReadOnly(Label), Observations, Builtins);
+
+  /// <summary>
+  /// No step may read the item: an export or a feed that flows only write.
+  /// Passing it as a step's input is a build error (FT1415), or fails
+  /// hermetic pre-flight (FT3010) where the analyzer can't see the
+  /// declaration, and the item refuses <c>Load</c>.
+  /// </summary>
+  /// <exception cref="InvalidOperationException">The item is already <see cref="ReadOnly"/>.</exception>
+  public TAnchor WriteOnly() =>
+    With(Checks, Constraints.WithWriteOnly(Label), Observations, Builtins);
+
+  /// <summary>
+  /// At most <paramref name="writers"/> steps write the item's store at once:
+  /// the scheduler serializes the rest. A ceiling on the binding's own limit,
+  /// so it can only lower it; declared twice, the lower one holds.
+  /// </summary>
+  /// <param name="writers">The most concurrent writers; at least 1.</param>
+  /// <exception cref="ArgumentOutOfRangeException"><paramref name="writers"/> is below 1.</exception>
+  public TAnchor MaxWriters(int writers) =>
+    With(Checks, Constraints.WithMaxWriters(writers), Observations, Builtins);
+
+  /// <summary>
+  /// At most <paramref name="readers"/> steps read the item's store at once.
+  /// A ceiling, like <see cref="MaxWriters"/>.
+  /// </summary>
+  /// <param name="readers">The most concurrent readers; at least 1.</param>
+  /// <exception cref="ArgumentOutOfRangeException"><paramref name="readers"/> is below 1.</exception>
+  public TAnchor MaxReaders(int readers) =>
+    With(Checks, Constraints.WithMaxReaders(readers), Observations, Builtins);
 
   /// <summary>
   /// The per-environment binding declared with

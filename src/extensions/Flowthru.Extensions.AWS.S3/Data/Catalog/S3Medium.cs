@@ -9,7 +9,7 @@ namespace Flowthru.Data.Catalog;
 /// </summary>
 /// <remarks>
 /// <para>
-/// An object can be written, and can say where its bytes live
+/// An object persists, can be written, and can say where its bytes live
 /// (<c>.ByteAddressable()</c>), so an engine such as DuckDB reads and writes
 /// it natively. It can't stage a write: a <c>PUT</c> replaces the object at
 /// once, so an item that opts into <c>.Staged()</c> can't be bound to it.
@@ -19,7 +19,11 @@ namespace Flowthru.Data.Catalog;
 /// and <c>Key</c>. The host connects to S3 with <c>builder.UseS3()</c>.
 /// </para>
 /// </remarks>
-public sealed record S3Medium : Medium<S3Medium>, IWritableMedium, IByteAddressableBinding
+public sealed record S3Medium
+  : Medium<S3Medium>,
+    IWritableMedium,
+    IPersistentMedium,
+    IByteAddressableBinding
 {
   /// <summary>Configuration key of <see cref="Bucket"/>.</summary>
   public const string BucketKey = "Bucket";

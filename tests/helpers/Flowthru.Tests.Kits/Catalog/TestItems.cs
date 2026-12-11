@@ -150,6 +150,28 @@ public static class TestBindings
   }
 
   /// <summary>
+  /// A writable store binding over <paramref name="adapter"/>, which takes its
+  /// rows through a streaming sink, so an anchor can opt into
+  /// <c>.StreamingSink()</c> and be a bulk transfer's streaming target.
+  /// </summary>
+  /// <exception cref="ArgumentException">
+  /// <paramref name="adapter"/> isn't an <see cref="ISupportsStreamingSink{TRow}"/>.
+  /// </exception>
+  public static StreamingSinkAdapterBinding<TRow> StreamingSink<TRow>(
+    IStorageAdapter<IEnumerable<TRow>> adapter
+  )
+    where TRow : notnull
+  {
+    ArgumentNullException.ThrowIfNull(adapter);
+    return adapter is ISupportsStreamingSink<TRow> sink
+      ? new StreamingSinkAdapterBinding<TRow>(adapter, sink)
+      : throw new ArgumentException(
+        $"A {adapter.GetType().Name} has no streaming sink, so it can't back a sink test item.",
+        nameof(adapter)
+      );
+  }
+
+  /// <summary>
   /// A store binding over <paramref name="adapter"/> whose bytes are where
   /// <paramref name="location"/> says, so an anchor can opt into
   /// <c>.ByteAddressable()</c> and hand its in-place view to an engine.
@@ -228,6 +250,52 @@ public sealed record StreamingAdapterBinding<TRow>
 
   /// <inheritdoc/>
   public ISupportsStreamingView<TRow> CreateStreamingView(BindingContext context) => _view;
+}
+
+/// <summary>
+/// A writable test store whose adapter takes rows through a streaming sink
+/// (<see cref="TestBindings.StreamingSink{TRow}"/>).
+/// </summary>
+/// <typeparam name="TRow">The written row type.</typeparam>
+public sealed record StreamingSinkAdapterBinding<TRow>
+  : StoreBinding<IEnumerable<TRow>, StreamingSinkAdapterBinding<TRow>>,
+    IStreamingSinkBinding<TRow>,
+    IWritableMedium
+  where TRow : notnull
+{
+  private readonly IStorageAdapter<IEnumerable<TRow>> _adapter;
+  private readonly ISupportsStreamingSink<TRow> _sink;
+
+  internal StreamingSinkAdapterBinding(
+    IStorageAdapter<IEnumerable<TRow>> adapter,
+    ISupportsStreamingSink<TRow> sink
+  )
+  {
+    _adapter = adapter;
+    _sink = sink;
+  }
+
+  /// <inheritdoc/>
+  protected override StreamingSinkAdapterBinding<TRow> Self => this;
+
+  /// <inheritdoc/>
+  public override string Format => "streaming-sink-adapter";
+
+  /// <inheritdoc/>
+  public override IReadOnlyDictionary<string, string> Values { get; } =
+    new Dictionary<string, string>();
+
+  /// <inheritdoc/>
+  public override StreamingSinkAdapterBinding<TRow> WithValues(
+    IReadOnlyDictionary<string, string> values
+  ) => this;
+
+  /// <inheritdoc/>
+  public override IStorageAdapter<IEnumerable<TRow>> CreateAdapter(BindingContext context) =>
+    _adapter;
+
+  /// <inheritdoc/>
+  public ISupportsStreamingSink<TRow> CreateStreamingSink(BindingContext context) => _sink;
 }
 
 /// <summary>

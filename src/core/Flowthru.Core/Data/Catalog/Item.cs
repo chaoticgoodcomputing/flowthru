@@ -396,29 +396,26 @@ public sealed class Item<T>
   /// <inheritdoc/>
   public ItemConstraints Constraints { get; }
 
-  /// <inheritdoc/>
-  public StorageTraits AdapterTraits => _storage.Traits;
+  /// <summary>
+  /// <c>true</c> unless the item is declared <c>.ReadOnly()</c>, so writes
+  /// that bypass <see cref="Save"/> (bulk import, a streaming sink) honor it
+  /// too.
+  /// </summary>
+  internal bool PermitsWrite => !Constraints.ReadOnly;
 
   /// <summary>
-  /// <c>true</c> unless the item's constraints forbid writing, so writes
-  /// that bypass <see cref="Save"/> (bulk import, a streaming sink) honor
-  /// them too.
+  /// <c>true</c> unless the item is declared <c>.WriteOnly()</c>. Paths that
+  /// bypass <see cref="Load"/> (a streamed read) honor it too.
   /// </summary>
-  internal bool PermitsWrite => Constraints.IsEmpty || Constraints.Apply(_storage.Traits).CanWrite;
-
-  /// <summary>
-  /// Whether the item's constraints allow reading it. Paths that bypass
-  /// <see cref="Load"/> (a streamed read) honor them too.
-  /// </summary>
-  internal bool PermitsRead => Constraints.IsEmpty || Constraints.Apply(_storage.Traits).CanRead;
+  internal bool PermitsRead => !Constraints.WriteOnly;
 
   /// <inheritdoc/>
-  /// <remarks>Refused when the item's constraints forbid reading.</remarks>
+  /// <remarks>Refused when the item is declared <c>.WriteOnly()</c>.</remarks>
   public FlowIO<T> Load() =>
     PermitsRead
       ? _storage.Load()
       : FlowIO.Fail<T>(
-        new RuntimeError.ConstraintViolated(Label, "Load", nameof(StorageTraits.CanRead))
+        new RuntimeError.ConstraintViolated(Label, "Load", nameof(ItemConstraints.WriteOnly))
       );
 
   /// <inheritdoc/>
@@ -438,14 +435,14 @@ public sealed class Item<T>
 
   /// <summary>
   /// Save <paramref name="data"/> without running checks, refusing when the
-  /// item's constraints forbid writing. The step write hook calls it once the
+  /// item is declared <c>.ReadOnly()</c>. The step write hook calls it once the
   /// <c>BeforeWrite</c> checks passed.
   /// </summary>
   internal FlowIO<FlowUnit> WriteUnchecked(T data) =>
     PermitsWrite
       ? _storage.Save(data)
       : FlowIO.Fail<FlowUnit>(
-        new RuntimeError.ConstraintViolated(Label, "Save", nameof(StorageTraits.CanWrite))
+        new RuntimeError.ConstraintViolated(Label, "Save", nameof(ItemConstraints.ReadOnly))
       );
 
   /// <inheritdoc/>
@@ -662,7 +659,7 @@ public sealed class Item<T>
   /// <paramref name="include"/> selects, pulled through the binding's stream
   /// (<see cref="ISupportsStreamingView{TRow}"/>); <c>null</c> when the
   /// binding can't stream, a selected check needs the whole value, or the
-  /// item's constraints forbid reading. Only an item <c>T</c> that an
+  /// item is declared <c>.WriteOnly()</c>. Only an item <c>T</c> that an
   /// <c>IEnumerable&lt;TRow&gt;</c> can be assigned to streams; a
   /// <c>List&lt;TRow&gt;</c>, array or <c>IReadOnlyList&lt;TRow&gt;</c> item
   /// falls back to a full load (documented on <see cref="CheckAt.PreFlightSample"/>).
@@ -828,7 +825,7 @@ public sealed class Item<T>
   /// <inheritdoc/>
   /// <remarks>
   /// The adapter's facets. Bulk import is withheld when the item can't be
-  /// written: its adapter is read-only, or its constraints forbid writing.
+  /// written: its adapter is read-only, or it is declared <c>.ReadOnly()</c>.
   /// </remarks>
   StorageFacets IItem.StorageFacets => Facets;
 
@@ -851,10 +848,9 @@ public sealed class Item<T>
   /// rate-limited endpoint) so the scheduler can gate concurrent steps
   /// that share them. Adapters that don't implement the capability —
   /// every file-backed format — report none, and gating stays a no-op.
-  /// A <c>.Constrain</c> that lowers <see cref="StorageTraits.WriteCapacity"/>
-  /// or <see cref="StorageTraits.ReadCapacity"/> lowers each dependency that
-  /// implements <see cref="ICapacityConstrainable"/> to match, so the
-  /// scheduler honors the constrained capacity.
+  /// A <c>.MaxWriters(n)</c> or <c>.MaxReaders(n)</c> ceiling lowers each
+  /// dependency that implements <see cref="ICapacityConstrainable"/> to
+  /// match, so the scheduler honors it.
   /// </remarks>
   public IReadOnlyList<ServiceDependency> ServiceDependencies
   {
@@ -862,15 +858,14 @@ public sealed class Item<T>
     {
       if (_storage is not IHasServiceDependencies declarer)
         return [];
-      if (Constraints.IsEmpty)
+      if (Constraints is { MaxWriters: null, MaxReaders: null })
         return declarer.ServiceDependencies;
-      var traits = Constraints.Apply(_storage.Traits);
+      var writers = Constraints.MaxWriters ?? int.MaxValue;
+      var readers = Constraints.MaxReaders ?? int.MaxValue;
       return declarer
         .ServiceDependencies.Select(dependency =>
           dependency is ServiceDependency.External { Cause: ICapacityConstrainable constrainable }
-            ? new ServiceDependency.External(
-              constrainable.ClampTo(traits.WriteCapacity, traits.ReadCapacity)
-            )
+            ? new ServiceDependency.External(constrainable.ClampTo(writers, readers))
             : dependency
         )
         .ToArray();

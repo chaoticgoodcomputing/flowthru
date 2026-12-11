@@ -238,18 +238,16 @@ public sealed class GoogleSheetsStorageAdapterWriteTests
   }
 
   [Test]
-  public async Task Save_FailsClearly_WhenConstrainedReadOnly()
+  public async Task Save_FailsClearly_WhenDeclaredReadOnly()
   {
     var gateway = new InMemorySheetsGateway();
     gateway.Seed(SpreadsheetId, TableName, PersonSchema());
     var adapter = new GoogleSheetsStorageAdapter<Person>(SpreadsheetId, TableName, gateway);
 
-    // The user-facing read-only path: the anchor constrains CanWrite to
-    // false, and the item rejects Save before it reaches the gateway.
+    // The user-facing read-only path: the anchor is declared .ReadOnly(),
+    // and the item rejects Save before it reaches the gateway.
     var readOnly = TestItems.Bind(
-      Item.Of<IEnumerable<Person>>("People")
-        .Constrain(t => t with { CanWrite = false })
-        .Bind(_ => TestBindings.Adapter(adapter))
+      Item.Of<IEnumerable<Person>>("People").ReadOnly().Bind(_ => TestBindings.Adapter(adapter))
     );
 
     var result = await readOnly.Save(new[] { SamplePerson() }).Run();

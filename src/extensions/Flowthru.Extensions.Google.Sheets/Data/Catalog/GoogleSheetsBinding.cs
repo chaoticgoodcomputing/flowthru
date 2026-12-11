@@ -32,7 +32,8 @@ namespace Flowthru.Data.Catalog;
 /// <typeparam name="TRow">The row type; flat, one property per column.</typeparam>
 public sealed record GoogleSheetsBinding<TRow>
   : StoreBinding<IEnumerable<TRow>, GoogleSheetsBinding<TRow>>,
-    IWritableMedium
+    IWritableMedium,
+    IPersistentMedium
   where TRow : notnull, IFlatSchema
 {
   /// <summary>Configuration key of <see cref="SpreadsheetId"/>.</summary>

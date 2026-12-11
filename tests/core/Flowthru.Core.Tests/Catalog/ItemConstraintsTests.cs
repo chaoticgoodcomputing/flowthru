@@ -8,82 +8,139 @@ using Flowthru.Validation.Runtime;
 namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
-/// <c>.Constrain(t =&gt; t with { … })</c> is part of the item's
-/// builder chain and records a trait requirement on the anchor. The
-/// requirement survives every other chain method, in any order.
+/// An item's restrictions (<c>.ReadOnly()</c>, <c>.WriteOnly()</c>,
+/// <c>.MaxWriters(n)</c>, <c>.MaxReaders(n)</c>) are declared values on the
+/// anchor. They survive every other chain method, in any order, and the
+/// declared item enforces them.
 /// </summary>
 [TestFixture]
 [Category("Catalog")]
-public class ConstrainOnAnchorTests
+public class ItemConstraintsTests
 {
   public sealed record Company(string Id, decimal Rating);
 
-  private static readonly StorageTraits Baseline = new();
-
   [Test]
-  public void Constrain_RecordsTheRequirementOnTheAnchor()
+  public void ReadOnly_RecordsTheRestrictionOnTheAnchor()
   {
-    var anchor = Item.Of<IEnumerable<Company>>("Companies")
-      .Constrain(t => t with { CanWrite = false });
+    var anchor = Item.Of<IEnumerable<Company>>("Companies").ReadOnly();
 
     Assert.That(anchor.Constraints.IsEmpty, Is.False);
-    Assert.That(anchor.Constraints.Apply(Baseline).CanWrite, Is.False);
-    Assert.That(anchor.Constraints.Apply(Baseline).CanRead, Is.True);
+    Assert.That(anchor.Constraints, Is.EqualTo(new ItemConstraints { ReadOnly = true }));
   }
 
   [Test]
-  public void AnAnchorWithNoConstrain_HasNoConstraints()
+  public void AnAnchorWithNoRestriction_HasNoConstraints()
   {
     var anchor = Item.Of<IEnumerable<Company>>("Companies").Bind(b => b.Memory());
 
     Assert.That(anchor.Constraints.IsEmpty, Is.True);
-    Assert.That(anchor.Constraints.Apply(Baseline), Is.EqualTo(Baseline));
+    Assert.That(anchor.Constraints, Is.EqualTo(ItemConstraints.Empty));
   }
 
   [Test]
-  public void SuccessiveConstrains_Compose()
+  public void Restrictions_Compose()
   {
-    var anchor = Item.Of<IEnumerable<Company>>("Companies")
-      .Constrain(t => t with { CanWrite = false })
-      .Constrain(t => t with { WriteCapacity = 1 });
+    var anchor = Item.Of<IEnumerable<Company>>("Companies").ReadOnly().MaxWriters(1).MaxReaders(4);
 
-    var traits = anchor.Constraints.Apply(Baseline);
-    Assert.That(traits.CanWrite, Is.False);
-    Assert.That(traits.WriteCapacity, Is.EqualTo(1));
+    Assert.That(
+      anchor.Constraints,
+      Is.EqualTo(
+        new ItemConstraints
+        {
+          ReadOnly = true,
+          MaxWriters = 1,
+          MaxReaders = 4,
+        }
+      )
+    );
   }
 
   [Test]
-  public void Constraints_SurviveALaterBind_AndChecks()
+  public void ACapacityDeclaredTwice_KeepsTheLowerCeiling()
+  {
+    var anchor = Item.Of<int>("Ledger").MaxWriters(2).MaxWriters(8).MaxReaders(3).MaxReaders(1);
+
+    Assert.That(anchor.Constraints.MaxWriters, Is.EqualTo(2));
+    Assert.That(anchor.Constraints.MaxReaders, Is.EqualTo(1));
+  }
+
+  [TestCase(0)]
+  [TestCase(-1)]
+  public void ACapacityBelowOne_Throws(int capacity)
+  {
+    Assert.Throws<ArgumentOutOfRangeException>(() => Item.Of<int>("Ledger").MaxWriters(capacity));
+    Assert.Throws<ArgumentOutOfRangeException>(() => Item.Of<int>("Ledger").MaxReaders(capacity));
+  }
+
+  [Test]
+  public void ReadOnlyAndWriteOnlyTogether_Throw()
+  {
+    var ex = Assert.Throws<InvalidOperationException>(() =>
+      Item.Of<int>("Nowhere").ReadOnly().WriteOnly()
+    );
+    Assert.That(ex!.Message, Does.Contain("Nowhere").And.Contain("ReadOnly").And.Contain("WriteOnly"));
+    Assert.Throws<InvalidOperationException>(() => Item.Of<int>("Nowhere").WriteOnly().ReadOnly());
+  }
+
+  [Test]
+  public void Restrictions_SurviveALaterBind_AndChecks()
   {
     var anchor = Item.Of<IEnumerable<Company>>("Companies")
-      .Constrain(t => t with { CanWrite = false })
+      .ReadOnly()
       .CheckEach(condition: c => c.Rating >= 0m, label: "rating should not be negative")
       .Bind(b => b.Memory())
       .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty");
 
-    Assert.That(anchor.Constraints.Apply(Baseline).CanWrite, Is.False);
+    Assert.That(anchor.Constraints.ReadOnly, Is.True);
     Assert.That(anchor.Checks, Has.Count.EqualTo(2));
     Assert.That(anchor.Binding, Is.Not.Null);
   }
 
   [Test]
-  public void ChecksAndBinding_SurviveALaterConstrain()
+  public void ChecksAndBinding_SurviveALaterRestriction()
   {
     var anchor = Item.Of<IEnumerable<Company>>("Companies")
       .Bind(b => b.Memory())
       .CheckEach(condition: c => c.Rating >= 0m, label: "rating should not be negative")
-      .Constrain(t => t with { CanWrite = false });
+      .ReadOnly();
 
-    Assert.That(anchor.Constraints.Apply(Baseline).CanWrite, Is.False);
+    Assert.That(anchor.Constraints.ReadOnly, Is.True);
     Assert.That(anchor.Checks, Has.Count.EqualTo(1));
     Assert.That(anchor.Binding, Is.Not.Null);
   }
 
+  [Test]
+  public void Restrictions_SurviveAnOptIn()
+  {
+    var anchor = Item.Of<string>("Notes")
+      .MaxReaders(2)
+      .Persistent()
+      .ReadOnly()
+      .Bind(b => b.Text().AtPath("notes.txt"));
+
+    Assert.That(
+      anchor.Constraints,
+      Is.EqualTo(new ItemConstraints { ReadOnly = true, MaxReaders = 2 })
+    );
+  }
+
+  [Test]
+  public void Persistent_IsAnOptIn_ThatTheDeclaredItemCarries()
+  {
+    var anchor = Item.Of<string>("Notes").Persistent().Bind(b => b.Text().AtPath("notes.txt"));
+
+    var item = (Item<string>)TestItems.Bind(anchor);
+
+    Assert.That(anchor.Capabilities, Is.EqualTo(new[] { ItemCapability.Persistent }));
+    Assert.That(item.Capabilities.Names, Is.EqualTo(new[] { ItemCapability.Persistent }));
+    Assert.That(anchor.Constraints.IsEmpty, Is.True, "Persistence is a capability, not a restriction.");
+  }
+
   public sealed class StageCatalog : CatalogAbstract<Stage>
   {
-    public ItemAnchor<IEnumerable<Company>, Stage> ConstrainedThenBound =>
+    public ItemAnchor<IEnumerable<Company>, Stage> RestrictedThenBound =>
       Item.Of<IEnumerable<Company>>("Companies")
-        .Constrain(t => t with { CanWrite = false })
+        .ReadOnly()
         .CheckEach(condition: c => c.Rating >= 0m, label: "rating should not be negative")
         .Bind(
           (env, b) =>
@@ -94,7 +151,7 @@ public class ConstrainOnAnchorTests
             }
         );
 
-    public ItemAnchor<IEnumerable<Company>, Stage> BoundThenConstrained =>
+    public ItemAnchor<IEnumerable<Company>, Stage> BoundThenRestricted =>
       Item.Of<IEnumerable<Company>>("Companies")
         .Bind(
           (env, b) =>
@@ -104,63 +161,62 @@ public class ConstrainOnAnchorTests
               Stage.Staging => b.Memory(),
             }
         )
-        .Constrain(t => t with { CanWrite = false });
+        .ReadOnly();
   }
 
   [Test]
-  public void Constraints_SurviveALaterPerEnvironmentBind()
+  public void Restrictions_SurviveALaterPerEnvironmentBind()
   {
-    var anchor = new StageCatalog().ConstrainedThenBound;
+    var anchor = new StageCatalog().RestrictedThenBound;
 
-    Assert.That(anchor.Constraints.Apply(Baseline).CanWrite, Is.False);
+    Assert.That(anchor.Constraints.ReadOnly, Is.True);
     Assert.That(anchor.Checks, Has.Count.EqualTo(1));
     Assert.That(anchor.BindsPerEnvironment, Is.True);
   }
 
   [Test]
-  public void APerEnvironmentBinding_SurvivesALaterConstrain()
+  public void APerEnvironmentBinding_SurvivesALaterRestriction()
   {
-    var anchor = new StageCatalog().BoundThenConstrained;
+    var anchor = new StageCatalog().BoundThenRestricted;
 
-    Assert.That(anchor.Constraints.Apply(Baseline).CanWrite, Is.False);
+    Assert.That(anchor.Constraints.ReadOnly, Is.True);
     Assert.That(anchor.BindsPerEnvironment, Is.True);
   }
 
   [Test]
-  public void Constrain_LeavesTheOriginalAnchorUnchanged()
+  public void ARestriction_LeavesTheOriginalAnchorUnchanged()
   {
     var bare = Item.Of<IEnumerable<Company>>("Companies");
-    _ = bare.Constrain(t => t with { CanWrite = false });
+    _ = bare.ReadOnly();
 
     Assert.That(bare.Constraints.IsEmpty, Is.True);
   }
 
   [Test]
-  public void Unsatisfied_NamesTheTraitsABindingCannotMeet()
+  public void ARestrictionInsideACheckGroup_Throws()
   {
-    var constraints = Item.Of<IEnumerable<Company>>("Companies")
-      .Constrain(t => t with { IsPersistent = true, CanWrite = false })
-      .Constraints;
-
-    Assert.That(
-      constraints.Unsatisfied(new StorageTraits { IsPersistent = false }),
-      Is.EqualTo(new[] { nameof(StorageTraits.IsPersistent) })
+    var ex = Assert.Throws<InvalidOperationException>(() =>
+      Item.Of<int>("Seed")
+        .CheckGroup(
+          at: CheckAt.BeforeRead,
+          group: g => g.Check(condition: n => n > 0, label: "should be positive").ReadOnly()
+        )
     );
-    Assert.That(constraints.Unsatisfied(Baseline), Is.Empty);
+    Assert.That(ex!.Message, Does.Contain("ReadOnly()"));
   }
 
-  // ── Runtime: the constrained traits govern the declared item ─────────
+  // ── Runtime: the declared item enforces its restrictions ─────────────
 
   public sealed class ReadOnlyCatalog : CatalogAbstract
   {
     public IItem<int> Seed =>
       Declare(
-        Item.Of<int>("Seed").Constrain(t => t with { CanWrite = false }).Bind(b => b.Literal(7))
+        Item.Of<int>("Seed").ReadOnly().Bind(b => b.Literal(7))
       );
   }
 
   [Test]
-  public async Task AWriteToACanWriteFalseItem_IsRefused()
+  public async Task AWriteToAReadOnlyItem_IsRefused()
   {
     var item = new ReadOnlyCatalog().Seed;
 
@@ -170,7 +226,7 @@ public class ConstrainOnAnchorTests
     var violated = (RuntimeError.ConstraintViolated)failure.Error;
     Assert.That(violated.ItemLabel, Is.EqualTo("Seed"));
     Assert.That(violated.Operation, Is.EqualTo("Save"));
-    Assert.That(violated.TraitName, Is.EqualTo(nameof(StorageTraits.CanWrite)));
+    Assert.That(violated.Constraint, Is.EqualTo(nameof(ItemConstraints.ReadOnly)));
     Assert.That(await item.Load().Run(), Is.EqualTo(new EffResult<int>.Success(7)));
   }
 
@@ -178,12 +234,12 @@ public class ConstrainOnAnchorTests
   {
     public IItem<int> Sink =>
       Declare(
-        Item.Of<int>("Sink").Constrain(t => t with { CanRead = false }).Bind(b => b.Memory())
+        Item.Of<int>("Sink").WriteOnly().Bind(b => b.Memory())
       );
   }
 
   [Test]
-  public async Task ALoadFromACanReadFalseItem_IsRefused()
+  public async Task ALoadFromAWriteOnlyItem_IsRefused()
   {
     var item = new WriteOnlyCatalog().Sink;
 
@@ -191,7 +247,7 @@ public class ConstrainOnAnchorTests
     var failure = (EffResult<int>.Failure)await item.Load().Run();
     var violated = (RuntimeError.ConstraintViolated)failure.Error;
     Assert.That(violated.Operation, Is.EqualTo("Load"));
-    Assert.That(violated.TraitName, Is.EqualTo(nameof(StorageTraits.CanRead)));
+    Assert.That(violated.Constraint, Is.EqualTo(nameof(ItemConstraints.WriteOnly)));
   }
 
   public sealed class BulkCatalog : CatalogAbstract
@@ -202,24 +258,46 @@ public class ConstrainOnAnchorTests
     public IItem<IEnumerable<Company>> ReadOnly =>
       Declare(
         Item.Of<IEnumerable<Company>>("ReadOnly")
-          .Constrain(t => t with { CanWrite = false })
+          .ReadOnly()
           .Bind(_ => new BulkBinding())
       );
   }
 
   [Test]
-  public void ACanWriteFalseItem_WithholdsItsBulkAndStreamingWritePaths()
+  public void AReadOnlyItem_WithholdsItsBulkImport()
   {
     var catalog = new BulkCatalog();
 
     Assert.That(catalog.Writable.TryGetBulkImport(), Is.Not.Null);
+    Assert.That(catalog.ReadOnly.TryGetBulkImport(), Is.Null);
+  }
+
+  [Test]
+  public void AReadOnlyItem_WithholdsItsDeclaredStreamingSink()
+  {
+    var writable = TestItems.Bind(
+      Item.Of<IEnumerable<Company>>("Writable")
+        .StreamingSink()
+        .Bind(_ => TestBindings.StreamingSink(new BulkAdapter()))
+    );
+    var readOnly = TestItems.Bind(
+      Item.Of<IEnumerable<Company>>("ReadOnly")
+        .StreamingSink()
+        .ReadOnly()
+        .Bind(_ => TestBindings.StreamingSink(new BulkAdapter()))
+    );
+
+    Assert.That(Flowthru.Flow.BulkTransferNegotiation.ResolveStreamingSink(writable), Is.Not.Null);
+    Assert.That(Flowthru.Flow.BulkTransferNegotiation.ResolveStreamingSink(readOnly), Is.Null);
+  }
+
+  [Test]
+  public void AnItemThatDoesNotOptIntoAStreamingSink_HasNone_EvenWhenItsAdapterHasOne()
+  {
+    var catalog = new BulkCatalog();
+
     Assert.That(
       Flowthru.Flow.BulkTransferNegotiation.ResolveStreamingSink(catalog.Writable),
-      Is.Not.Null
-    );
-    Assert.That(catalog.ReadOnly.TryGetBulkImport(), Is.Null);
-    Assert.That(
-      Flowthru.Flow.BulkTransferNegotiation.ResolveStreamingSink(catalog.ReadOnly),
       Is.Null
     );
   }
@@ -241,12 +319,12 @@ public class ConstrainOnAnchorTests
     public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
       [];
     public global::Flowthru.Data.Quality.StructuralChecks<
-      IEnumerable<ConstrainOnAnchorTests.Company>
+      IEnumerable<ItemConstraintsTests.Company>
     > StructuralChecks =>
       global::Flowthru
         .Data
         .Quality
-        .StructuralChecks<IEnumerable<ConstrainOnAnchorTests.Company>>
+        .StructuralChecks<IEnumerable<ItemConstraintsTests.Company>>
         .Standard;
     public global::Flowthru.Data.Catalog.BindingTraits Traits =>
       global::Flowthru.Data.Catalog.BindingTraits.Default;
@@ -293,7 +371,7 @@ public class ConstrainOnAnchorTests
   }
 
   [Test]
-  public void ADeclaredConstrainedItem_KeepsItsIdentityAndChecks()
+  public void ADeclaredReadOnlyItem_KeepsItsIdentityAndChecks()
   {
     var catalog = new CheckedReadOnlyCatalog();
 
@@ -308,12 +386,12 @@ public class ConstrainOnAnchorTests
       Declare(
         Item.Of<int>("Seed")
           .Check(condition: n => n > 0, label: "seed should be positive")
-          .Constrain(t => t with { CanWrite = false })
+          .ReadOnly()
           .Bind(b => b.Literal(7))
       );
   }
 
-  // ── Scheduler: constrained capacity reaches the conflict gate ────────
+  // ── Scheduler: a capacity ceiling reaches the conflict gate ──────────
 
   public sealed class CappedCatalog : CatalogAbstract
   {
@@ -323,7 +401,8 @@ public class ConstrainOnAnchorTests
     public IItem<int> SingleWriter =>
       Declare(
         Item.Of<int>("SingleWriter")
-          .Constrain(t => t with { WriteCapacity = 1, ReadCapacity = 3 })
+          .MaxWriters(1)
+          .MaxReaders(3)
           .Bind(_ => new CapacityBinding())
       );
   }
@@ -339,7 +418,7 @@ public class ConstrainOnAnchorTests
   }
 
   [Test]
-  public void AConstrainedCapacity_IsClampedIntoTheItemsServiceDependencies()
+  public void ACapacityCeiling_IsClampedIntoTheItemsServiceDependencies()
   {
     var dependency = new CappedCatalog().SingleWriter.ServiceDependencies.Single();
 
@@ -388,7 +467,7 @@ public class ConstrainOnAnchorTests
   {
     private readonly MemoryStorageAdapter<int> _inner = new();
 
-    public StorageTraits Traits => _inner.Traits with { WriteCapacity = 8 };
+    public StorageTraits Traits => _inner.Traits;
 
     public IReadOnlyList<ServiceDependency> ServiceDependencies { get; } =
       [new ServiceDependency.External(new CappedDependency(8, int.MaxValue))];

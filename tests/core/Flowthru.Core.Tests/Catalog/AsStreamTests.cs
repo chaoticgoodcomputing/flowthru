@@ -120,10 +120,7 @@ public class AsStreamTests
   [Test]
   public async Task AStreamOfAnUnreadableItem_RefusesToLoad_AndCarriesTheConstraint()
   {
-    var item = Constrained(
-      StreamingSource(new StubMedium(), new[] { 1 }),
-      t => t with { CanRead = false }
-    );
+    var item = WriteOnly(StreamingSource(new StubMedium(), new[] { 1 }));
 
     var stream = item.AsStream();
     var result = await stream.Load().Run();
@@ -149,19 +146,20 @@ public class AsStreamTests
     });
   }
 
-  // An item whose anchor declared .Constrain(t => t with { CanWrite = false }).
+  // The streaming item over the same adapter, its anchor declared .ReadOnly().
   private static IItem<IEnumerable<int>> ReadOnly(IItem<IEnumerable<int>> item) =>
-    Constrained(item, t => t with { CanWrite = false });
-
-  // The streaming item over the same adapter, its anchor declaring
-  // .Constrain(narrow).
-  private static IItem<IEnumerable<int>> Constrained(
-    IItem<IEnumerable<int>> item,
-    Func<StorageTraits, StorageTraits> narrow
-  ) =>
     TestItems.Bind(
       Item.Of<IEnumerable<int>>(item.Label)
-        .Constrain(narrow)
+        .ReadOnly()
+        .Streamable()
+        .Bind(_ => TestBindings.Streaming(((Item<IEnumerable<int>>)item).Storage))
+    );
+
+  // The streaming item over the same adapter, its anchor declared .WriteOnly().
+  private static IItem<IEnumerable<int>> WriteOnly(IItem<IEnumerable<int>> item) =>
+    TestItems.Bind(
+      Item.Of<IEnumerable<int>>(item.Label)
+        .WriteOnly()
         .Streamable()
         .Bind(_ => TestBindings.Streaming(((Item<IEnumerable<int>>)item).Storage))
     );

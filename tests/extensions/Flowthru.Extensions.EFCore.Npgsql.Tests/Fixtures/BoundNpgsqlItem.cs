@@ -26,6 +26,7 @@ internal static class BoundNpgsqlItem
     TestItems.Bind(
       Item.Of<IEnumerable<TRow>>(label)
         .Streamable()
+        .StreamingSink()
         .BulkExportable()
         .BulkImportable()
         .Bind(b => (configure ?? (t => t))(b.Using<TContext>().NpgsqlTable())),

@@ -80,10 +80,6 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
       CanStream = _medium.Traits.CanStream && _reader.Traits.CanStream,
       CanAppend = _medium.Traits.CanAppend,
       IsTransactional = _medium.Traits.IsTransactional,
-      // Concurrency capacity is a medium-level property (the endpoint, not
-      // the format, is the contended resource); carry it through honestly.
-      WriteCapacity = _medium.Traits.WriteCapacity,
-      ReadCapacity = _medium.Traits.ReadCapacity,
     };
 
   /// <inheritdoc/>

@@ -158,13 +158,15 @@ public class CheckTimingTests
       () =>
         anchor.CheckGroup(
           at: CheckAt.PreFlightFull,
-          group: g =>
-            g.Constrain(c => c with { CanWrite = false }).Bind(b => b.Memory()).Transient()
+          group: g => g.ReadOnly().MaxWriters(1).Bind(b => b.Memory()).Transient()
         )
     );
     Assert.That(
       thrown!.Message,
-      Does.Contain("Constrain(…)").And.Contain("Bind(…)").And.Contain("Transient()")
+      Does.Contain("ReadOnly()")
+        .And.Contain("MaxWriters(1)")
+        .And.Contain("Bind(…)")
+        .And.Contain("Transient()")
     );
   }
 

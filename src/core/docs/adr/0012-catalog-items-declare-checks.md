@@ -37,7 +37,7 @@ Data contracts (Bitol's Open Data Contract Standard, ODCS) put quality rules nex
 ```csharp
 public IItem<IEnumerable<CompanySchema>> Companies =>
   Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
-    .Constrain(t => t with { CanWrite = false })
+    .ReadOnly()
     .CheckExists()
     .CheckEach(
       condition: c => c.CompanyRating.Length == 0 || Percent.IsMatch(c.CompanyRating),

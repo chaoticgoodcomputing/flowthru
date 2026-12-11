@@ -42,7 +42,8 @@ public class CapabilityBindCompilationTests
         IStreamableBinding<TRow>,
         IStagedWriteBinding<IEnumerable<TRow>>,
         IStagingMedium,
-        IStageableBinding
+        IStageableBinding,
+        IPersistentMedium
       where TRow : notnull
     {
       public IBinding<T> DeriveStaging<T>(StagingRequest<T> item) where T : notnull => item.Binding;
@@ -55,7 +56,7 @@ public class CapabilityBindCompilationTests
       public ISupportsStagedWrite<IEnumerable<TRow>> CreateStagedWrite(BindingContext context) => throw new NotImplementedException();
     }
 
-    // A store with no capabilities.
+    // A store with no capabilities: it doesn't even persist.
     public sealed record Ledger<TRow> : StoreBinding<IEnumerable<TRow>, Ledger<TRow>>
       where TRow : notnull
     {
@@ -174,6 +175,77 @@ public class CapabilityBindCompilationTests
     Assert.That(
       errors.Where(e => e.Id == "CS0029").Select(e => e.GetMessage()),
       Has.All.Contains("Ledger"),
+      Render(errors)
+    );
+  }
+
+  [Test]
+  public async Task Persistent_ArmsThatPersist_Compile()
+  {
+    var errors = await ErrorsAsync(
+      EnvCatalog(
+        """
+          public IItem<IEnumerable<Order>> Orders => Declare(Item.Of<IEnumerable<Order>>("Orders")
+            .ReadOnly()
+            .Persistent()
+            .Streamable()
+            .Bind((env, b) => env switch
+            {
+              Development => b.Json().AtPath("orders.json"),
+              Production => b.Warehouse(),
+            }));
+        """
+      )
+    );
+
+    Assert.That(errors, Is.Empty, Render(errors));
+  }
+
+  [Test]
+  public async Task Persistent_AMemoryArm_FailsOnThatArm()
+  {
+    var errors = await ErrorsAsync(
+      EnvCatalog(
+        """
+          public IItem<IEnumerable<Order>> Orders => Declare(Item.Of<IEnumerable<Order>>("Orders")
+            .Persistent()
+            .Bind((env, b) => env switch
+            {
+              Development => b.Memory(),
+              Production => b.Json().AtPath("orders.json"),
+            }));
+        """
+      )
+    );
+
+    Assert.That(errors.Select(e => e.Id), Does.Contain("CS0029"), Render(errors));
+    Assert.That(
+      errors.Where(e => e.Id == "CS0029").Select(e => e.GetMessage()),
+      Has.All.Contains("MemoryBinding"),
+      Render(errors)
+    );
+  }
+
+  [Test]
+  public async Task Persistent_AMediumThatDoesNotPersist_Fails()
+  {
+    var errors = await ErrorsAsync(
+      EnvCatalog(
+        """
+          public IItem<IEnumerable<Order>> Orders => Declare(Item.Of<IEnumerable<Order>>("Orders")
+            .Persistent()
+            .Bind((env, b) => env switch
+            {
+              Development => b.Json().OnFeed("https://example.test/orders.json"),
+              Production => b.Ledger(),
+            }));
+        """
+      )
+    );
+
+    Assert.That(
+      errors.Where(e => e.Id == "CS0029").Select(e => e.GetMessage()),
+      Has.Some.Contains("Feed").And.Some.Contains("Ledger"),
       Render(errors)
     );
   }

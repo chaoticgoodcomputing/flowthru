@@ -11,14 +11,14 @@ namespace SpaceflightsHybridCatalog.Data;
 /// </summary>
 public partial class Catalog
 {
-  // The raw files are read-only inputs: hermetic pre-flight fails a flow that
-  // writes one, and a write at run time is refused.
+  // The raw files are read-only inputs: a step that writes one is a build
+  // error, and a write at run time is refused.
   public IItem<IEnumerable<CompanySchema>> Companies =>
     Declare(
       Item.Of<IEnumerable<CompanySchema>>("Companies")
         .CheckExists()
         .CheckConformsToSchema()
-        .Constrain(t => t with { CanWrite = false })
+        .ReadOnly()
         .Check(
           condition: r => r.DuplicateValues(c => c.Id).MustBe(0),
           label: "ids should be unique"
@@ -31,7 +31,7 @@ public partial class Catalog
       Item.Of<IEnumerable<ReviewSchema>>("Reviews")
         .CheckExists()
         .CheckConformsToSchema()
-        .Constrain(t => t with { CanWrite = false })
+        .ReadOnly()
         .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/reviews.csv"))
     );
 
@@ -40,7 +40,7 @@ public partial class Catalog
       Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
         .CheckExists()
         .CheckConformsToSchema()
-        .Constrain(t => t with { CanWrite = false })
+        .ReadOnly()
         .Check(
           condition: r => r.DuplicateValues(s => s.Id).MustBe(0),
           label: "ids should be unique"

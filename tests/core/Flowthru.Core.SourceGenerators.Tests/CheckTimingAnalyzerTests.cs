@@ -8,7 +8,7 @@ namespace Flowthru.Core.SourceGenerators.Tests;
 /// <c>at:</c> never forces an impossible cell, and the requests the engine
 /// can't honor are reported at build time: a dataset check on a pre-flight
 /// sample (FT1402), a write timing on an item constrained
-/// <c>CanWrite = false</c> (FT1403), a resource check outside pre-flight
+/// <c>.ReadOnly()</c> (FT1403), a resource check outside pre-flight
 /// and on-demand (FT1404), and a built-in check at a timing it can't run at
 /// (FT1407).
 /// </summary>
@@ -41,15 +41,9 @@ public class CheckTimingAnalyzerTests
       }
     }
 
-    namespace Flowthru.Data.Storage
-    {
-      public record StorageTraits { public bool CanWrite { get; init; } = true; }
-    }
-
     namespace Flowthru.Data.Catalog
     {
       using Flowthru.Data.Quality;
-      using Flowthru.Data.Storage;
 
       public sealed class SingleEnvironment { }
 
@@ -58,7 +52,8 @@ public class CheckTimingAnalyzerTests
         public ItemAnchor<T, TEnv> Check(Func<T, bool> condition, string label, CheckAt at = CheckAt.Auto) => this;
         public ItemAnchor<T, TEnv> CheckGroup(
           CheckAt at, Func<ItemAnchor<T, SingleEnvironment>, ItemAnchor<T, SingleEnvironment>> group) => this;
-        public ItemAnchor<T, TEnv> Constrain(Func<StorageTraits, StorageTraits> constrain) => this;
+        public ItemAnchor<T, TEnv> ReadOnly() => this;
+        public ItemAnchor<T, TEnv> MaxWriters(int writers) => this;
         public ItemAnchor<T, TEnv> CheckExists(CheckAt at = CheckAt.Auto) => this;
         public ItemAnchor<T, TEnv> CheckConformsToSchema(CheckAt at = CheckAt.Auto) => this;
         public ItemAnchor<T, TEnv> CheckEveryRowDeserializes(CheckAt at = CheckAt.Auto) => this;
@@ -193,7 +188,7 @@ public class CheckTimingAnalyzerTests
         $$"""
         public object Companies =>
           Item.Of<IEnumerable<Company>>("Companies")
-            .Constrain(t => t with { CanWrite = false })
+            .ReadOnly()
             .CheckEach(condition: c => c.Id.Length > 0, label: "id should not be blank", at: {{at}});
         """
       )
@@ -213,7 +208,7 @@ public class CheckTimingAnalyzerTests
           Item.Of<IEnumerable<Company>>("Companies")
             .CheckGroup(at: CheckAt.BeforeWrite, group: g => g
               .CheckEach(condition: c => c.Id.Length > 0, label: "id should not be blank"))
-            .Constrain(t => t with { CanWrite = false });
+            .ReadOnly();
         """
       )
     );
@@ -222,18 +217,19 @@ public class CheckTimingAnalyzerTests
   }
 
   [Test]
-  public async Task WriteTimingsOnAWritableItem_AndReadTimingsOnAReadOnlyItem_AreSilent()
+  public async Task WriteTimingsOnACapacityLimitedItem_AndReadTimingsOnAReadOnlyItem_AreSilent()
   {
     var diags = await Analyze(
       Catalog(
         """
         public object Written =>
           Item.Of<IEnumerable<Company>>("Written")
+            .MaxWriters(1)
             .CheckEach(condition: c => c.Id.Length > 0, label: "id should not be blank", at: CheckAt.Promise);
 
         public object Raw =>
           Item.Of<IEnumerable<Company>>("Raw")
-            .Constrain(t => t with { CanWrite = false })
+            .ReadOnly()
             .CheckEach(condition: c => c.Id.Length > 0, label: "id should not be blank",
               at: CheckAt.PreFlightSample | CheckAt.BeforeRead);
         """
@@ -343,14 +339,14 @@ public class CheckTimingAnalyzerTests
         """
         public object Companies =>
           Item.Of<IEnumerable<Company>>("Companies")
-            .Constrain(t => t with { CanWrite = false })
+            .ReadOnly()
             .CheckWriteTarget();
         """
       )
     );
 
     Assert.That(diags.Select(d => d.Id), Is.EqualTo(new[] { "FT1407" }));
-    Assert.That(diags[0].GetMessage(), Does.Contain("CanWrite = false"));
+    Assert.That(diags[0].GetMessage(), Does.Contain(".ReadOnly()"));
     Assert.That(diags[0].Properties["Fix"], Is.EqualTo("Remove"));
   }
 
@@ -423,7 +419,7 @@ public class CheckTimingAnalyzerTests
         """
         public object Companies =>
           Item.Of<IEnumerable<Company>>("Companies")
-            .Constrain(t => t with { CanWrite = false })
+            .ReadOnly()
             .CheckEach(condition: c => c.Id != "", label: "ids should be set",
               at: CheckAt.BeforeWrite | CheckAt.BeforeRead);
         """
@@ -442,7 +438,7 @@ public class CheckTimingAnalyzerTests
         """
         public object Companies =>
           Item.Of<IEnumerable<Company>>("Companies")
-            .Constrain(t => t with { CanWrite = false })
+            .ReadOnly()
             .CheckGroup(at: CheckAt.Auto, group: g => g
               .CheckEach(condition: c => c.Id != "", label: "ids should be set", at: CheckAt.AfterWrite));
         """
@@ -481,7 +477,7 @@ public class CheckTimingAnalyzerTests
         """
         public object Companies =>
           Item.Of<IEnumerable<Company>>("Companies")
-            .Constrain(t => t with { CanWrite = false })
+            .ReadOnly()
             .CheckGroup(at: CheckAt.PreFlightFull, group: g => g.CheckExists().CheckWriteTarget());
         """
       )
@@ -524,14 +520,14 @@ public class CheckTimingAnalyzerTests
         """
         public object Companies =>
           Item.Of<IEnumerable<Company>>("Companies")
-            .Constrain(t => t with { CanWrite = false })
+            .ReadOnly()
             .Observe(metric: rows => 1, label: "row count", at: CheckAt.AfterWrite);
         """
       )
     );
 
     Assert.That(diags.Select(d => d.Id), Is.EqualTo(new[] { "FT1408" }));
-    Assert.That(diags[0].GetMessage(), Does.Contain("CanWrite = false"));
+    Assert.That(diags[0].GetMessage(), Does.Contain(".ReadOnly()"));
     Assert.That(diags[0].Properties["Keep"], Is.EqualTo("0"));
   }
 
@@ -548,7 +544,7 @@ public class CheckTimingAnalyzerTests
 
         public object Suppliers =>
           Item.Of<IEnumerable<Company>>("Suppliers")
-            .Constrain(t => t with { CanWrite = false })
+            .ReadOnly()
             .Observe(metric: rows => 3, label: "read", at: CheckAt.PreFlightFull | CheckAt.BeforeRead);
         """
       )

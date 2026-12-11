@@ -133,6 +133,15 @@ public interface IStagedBulkImportBinding<T> : IBulkImportBinding
 public interface IWritableMedium { }
 
 /// <summary>
+/// A medium half whose data outlives the run: a file, an object store, a
+/// database. The capability behind <c>.Persistent()</c>. A promise with no
+/// obligation. An in-memory binding has no medium half, so it can never
+/// satisfy it. A store that persists implements it too, since it fills the
+/// medium half itself.
+/// </summary>
+public interface IPersistentMedium { }
+
+/// <summary>
 /// A medium half that can stage a write and publish or discard it (a local
 /// file's hidden temporary name and rename). A promise with no obligation:
 /// the live medium carries it out. A store that stages its writes (a

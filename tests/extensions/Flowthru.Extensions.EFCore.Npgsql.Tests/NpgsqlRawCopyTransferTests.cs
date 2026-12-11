@@ -229,7 +229,9 @@ public class NpgsqlRawCopyTransferTests
 
     var jsonPath = Path.Combine(Path.GetTempPath(), $"flowthru-npgsql-{Guid.NewGuid():N}.json");
     var jsonSource = TestItems.Bind(
-      Item.Of<IEnumerable<TransferRecord>>("orders_json").Bind(b => b.Json().AtPath(jsonPath))
+      Item.Of<IEnumerable<TransferRecord>>("orders_json")
+        .Streamable()
+        .Bind(b => b.Json().AtPath(jsonPath))
     );
     await jsonSource.Save(MakeRows(1, 200)).Run();
     var target = PgItem("production_records", targetOptions);

@@ -50,6 +50,7 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
   : StoreBinding<T, TSelf>,
     IStagedWriteBinding<T>,
     IStagingMedium,
+    IPersistentMedium,
     IStageableBinding,
     INativePublishBinding
   where T : notnull

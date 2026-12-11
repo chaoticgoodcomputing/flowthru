@@ -8,11 +8,23 @@ namespace Flowthru.Core.SourceGenerators.Catalog;
 /// <summary>
 /// Reads a catalog item's declaration from its property's syntax: the
 /// <c>Declare(Item.Of&lt;T&gt;(…)…)</c> chain written inline, and the
-/// capability opt-ins it calls. Syntax only, so a generator and an analyzer
-/// judge the same declaration the same way.
+/// capability opt-ins and use restrictions it calls. Syntax only, so a
+/// generator and an analyzer judge the same declaration the same way.
 /// </summary>
 internal static class ItemDeclarationSyntax
 {
+  /// <summary>The restriction that forbids writing the item.</summary>
+  public const string ReadOnly = "ReadOnly";
+
+  /// <summary>The restriction that forbids reading the item.</summary>
+  public const string WriteOnly = "WriteOnly";
+
+  /// <summary>The use restrictions a chain can call that the analyzers judge steps by.</summary>
+  public static readonly ImmutableArray<string> Restrictions = ImmutableArray.Create(
+    ReadOnly,
+    WriteOnly
+  );
+
   /// <summary>The opt-in methods, by the capability name each records.</summary>
   public static readonly ImmutableArray<string> OptIns = ImmutableArray.Create(
     "Streamable",
@@ -20,7 +32,8 @@ internal static class ItemDeclarationSyntax
     "Staged",
     "ByteAddressable",
     "BulkExportable",
-    "BulkImportable"
+    "BulkImportable",
+    "Persistent"
   );
 
   /// <summary>
@@ -52,6 +65,7 @@ internal static class ItemDeclarationSyntax
       return null;
 
     var optIns = ImmutableArray.CreateBuilder<string>();
+    var restrictions = ImmutableArray.CreateBuilder<string>();
     var current = arguments[0].Expression;
     while (
       current is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax access } call
@@ -61,10 +75,17 @@ internal static class ItemDeclarationSyntax
       if (name == "Of" && IsItem(access.Expression))
       {
         optIns.Reverse();
-        return new Declaration(call, optIns.ToImmutable());
+        restrictions.Reverse();
+        return new Declaration(call, optIns.ToImmutable(), restrictions.ToImmutable());
       }
       if (OptIns.Contains(name))
         optIns.Add(name);
+      if (
+        Restrictions.Contains(name)
+        && call.ArgumentList.Arguments.Count == 0
+        && !restrictions.Contains(name)
+      )
+        restrictions.Add(name);
       current = access.Expression;
     }
     return null;
@@ -94,5 +115,12 @@ internal static class ItemDeclarationSyntax
   /// <summary>An item declaration read from syntax.</summary>
   /// <param name="Of">The <c>Item.Of&lt;T&gt;(label)</c> call that starts the chain.</param>
   /// <param name="OptIns">The capability opt-ins the chain calls, in chain order.</param>
-  public sealed record Declaration(InvocationExpressionSyntax Of, ImmutableArray<string> OptIns);
+  /// <param name="Restrictions">
+  /// The use restrictions (<c>ReadOnly</c>, <c>WriteOnly</c>) the chain calls, in chain order.
+  /// </param>
+  public sealed record Declaration(
+    InvocationExpressionSyntax Of,
+    ImmutableArray<string> OptIns,
+    ImmutableArray<string> Restrictions
+  );
 }

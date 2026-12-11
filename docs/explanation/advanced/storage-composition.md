@@ -145,25 +145,21 @@ public class EFCoreStorageAdapter<T> : IStorageAdapter<IEnumerable<T>>
 
 ## Item-Level Constraints
 
-An item can require traits of its binding with `.Constrain(…)` on its builder chain, alongside `.Check(…)` and `.Bind(…)`:
+Traits describe what an adapter can do. They don't decide what an item may do: an item's constraints are declared on its builder chain, alongside `.Check(…)` and `.Bind(…)`, and checked against the declaration, not against the adapter the selected environment built.
 
 ```csharp
 public IItem<IEnumerable<Company>> Companies =>
   Declare(
     Item.Of<IEnumerable<Company>>("Companies")
-      .Constrain(t => t with { CanWrite = false })
+      .ReadOnly()
       .Bind(b => b.Csv().AtPath("data/companies.csv"))
   );
 ```
 
-A constraint is a requirement on the binding, not a wrapper around the adapter. Successive `.Constrain` calls compose in declaration order, and the item keeps its identity and checks.
+There are two kinds:
 
-Hermetic pre-flight, which runs at every validation scope, compares the constraint with the traits of the storage the selected environment bound, and fails with `FT3010` (`ConstraintUnsatisfied`) when:
-
-- the constraint raises a trait above what the binding provides, such as `CanStream = true` over a CSV file or `IsPersistent = true` over memory;
-- a step writes an item constrained to `CanWrite = false`, or reads one constrained to `CanRead = false`.
-
-Lowering a trait (`CanWrite = false`, `WriteCapacity = 1`) always satisfies the binding, and it also governs runtime: a `CanWrite = false` item refuses `Save`, and withholds its bulk-import and streaming-sink write paths.
+- **Restrictions** (`.ReadOnly()`, `.WriteOnly()`, `.MaxWriters(n)`, `.MaxReaders(n)`) say how flows may use the item. Any binding satisfies them. The analyzers report a step that writes a read-only item (`FT1102`) or reads a write-only one (`FT1415`), and hermetic pre-flight reports what the analyzers can't see (`FT3010`). At run time a read-only item refuses `Save` and withholds its bulk-import and streaming-sink write paths, a write-only item refuses `Load`, and a ceiling lowers the capacity the scheduler sees for the item's backing service.
+- **Opt-ins** (`.Persistent()`, `.Streamable()` and the other capability opt-ins) say what every binding must provide. They are types, not traits: a binding's medium half implements `IPersistentMedium`, say, and the compiler rejects a `Bind` arm whose binding doesn't. A bulk transfer's streaming rung, likewise, uses the source's `.Streamable()` and the target's `.StreamingSink()` opt-ins, not the adapter's `CanStream`.
 
 ## Multiplicative Flexibility
 
@@ -187,7 +183,7 @@ Rather than a deep class hierarchy of storage adapters, Flowthru uses compositio
 
 ### 2. Fail-Fast Validation
 
-Trait constraints surface at hermetic pre-flight, not at step execution. If a flow tries to write to a read-only item, it fails *before* processing any data.
+An item's constraints surface at build time where the analyzers can see them, and at hermetic pre-flight otherwise, not at step execution. If a flow tries to write to a read-only item, it fails *before* processing any data.
 
 ### 3. Explicit Over Implicit
 
@@ -205,7 +201,7 @@ The trait system solves all three:
 
 - **Composable**: Eight independent boolean flags
 - **Queryable**: `adapter.Traits.CanWrite` checked before operation
-- **Fail-fast**: `.Constrain(…)` on an item is checked at hermetic pre-flight
+- **Fail-fast**: an item's restrictions (`.ReadOnly()`, …) are checked at build time and hermetic pre-flight
 
 The old interfaces remain as `[Obsolete]` for backward compatibility but have no effect on pipeline behavior.
 

@@ -9,9 +9,9 @@ namespace Flowthru.Data.Catalog;
 /// that reach its storage some other way than <c>Load()</c>: a streaming
 /// read (<see cref="AsStream{TRow}"/>), an engine working on the stored
 /// data in place (<see cref="InPlace{T}"/>), and the item's staging item
-/// (<see cref="Staging{T}"/>). The item itself is unchanged. Trait
-/// requirements are declared on the item anchor with <c>.Constrain</c>, not
-/// here.
+/// (<see cref="Staging{T}"/>). The item itself is unchanged. Restrictions
+/// (<c>.ReadOnly()</c>, …) and capability opt-ins are declared on the item
+/// anchor, not here.
 /// </summary>
 public static class CatalogItemExtensions
 {

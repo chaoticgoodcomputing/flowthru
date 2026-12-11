@@ -1,92 +1,78 @@
-using Flowthru.Data.Storage;
-
 namespace Flowthru.Data.Catalog;
 
 /// <summary>
-/// The trait requirements an item declared with
-/// <c>.Constrain(t =&gt; t with { … })</c>. They are a requirement
-/// on the binding, not a wrapper around it: hermetic pre-flight checks the
-/// selected environment's binding against them, and the declared item refuses
-/// the operations they forbid.
+/// What an item's declaration restricts flows to doing with it:
+/// <c>.ReadOnly()</c>, <c>.WriteOnly()</c>, <c>.MaxWriters(n)</c> and
+/// <c>.MaxReaders(n)</c>. A restriction is a declared value, not a requirement
+/// on the binding: any binding satisfies it, so it is decided from the
+/// declaration alone, in every environment, without building an adapter.
 /// </summary>
 /// <remarks>
-/// Successive <c>.Constrain</c> calls compose in declaration order. A
-/// constraint that lowers a trait (<c>CanWrite = false</c>,
-/// <c>WriteCapacity = 1</c>) narrows what the item may do; one that raises a
-/// trait above the binding's (<c>IsPersistent = true</c> over a memory
-/// binding) is a requirement that binding can't meet, which pre-flight reports.
+/// <para>
+/// A step that writes a read-only item, or reads a write-only one, is a build
+/// error where the analyzers can read the declaration (FT1102, FT1415), and
+/// fails hermetic pre-flight otherwise (FT3010). The declared item also
+/// refuses the operation at run time, for calls made outside a flow.
+/// </para>
+/// <para>
+/// What an item needs its binding to <em>do</em> (persist, stream, stage) is a
+/// capability opt-in such as <c>.Persistent()</c> or <c>.Streamable()</c>,
+/// which the compiler checks on every environment's binding.
+/// </para>
 /// </remarks>
-public sealed class ItemConstraints
+public sealed record ItemConstraints
 {
-  private readonly Func<StorageTraits, StorageTraits>? _narrow;
+  /// <summary>No restrictions.</summary>
+  public static ItemConstraints Empty { get; } = new();
 
-  private ItemConstraints(Func<StorageTraits, StorageTraits>? narrow) => _narrow = narrow;
+  /// <summary><c>true</c> when no step may write the item (<c>.ReadOnly()</c>).</summary>
+  public bool ReadOnly { get; init; }
 
-  /// <summary>No constraints: the binding's traits stand as they are.</summary>
-  public static ItemConstraints Empty { get; } = new(null);
-
-  /// <summary><c>true</c> when the item declared no <c>.Constrain</c>.</summary>
-  public bool IsEmpty => _narrow is null;
-
-  /// <summary>These constraints followed by <paramref name="narrow"/>.</summary>
-  internal ItemConstraints Then(Func<StorageTraits, StorageTraits> narrow)
-  {
-    ArgumentNullException.ThrowIfNull(narrow);
-    var previous = _narrow;
-    return new ItemConstraints(previous is null ? narrow : t => narrow(previous(t)));
-  }
+  /// <summary><c>true</c> when no step may read the item (<c>.WriteOnly()</c>).</summary>
+  public bool WriteOnly { get; init; }
 
   /// <summary>
-  /// The traits the item has over a binding whose traits are
-  /// <paramref name="bindingTraits"/>.
+  /// The most steps that may write the item's store at once
+  /// (<c>.MaxWriters(n)</c>), or <c>null</c> for the binding's own limit. A
+  /// ceiling: it can lower the binding's capacity, never raise it.
   /// </summary>
-  public StorageTraits Apply(StorageTraits bindingTraits)
-  {
-    ArgumentNullException.ThrowIfNull(bindingTraits);
-    return _narrow is null
-      ? bindingTraits
-      : _narrow(bindingTraits)
-        ?? throw new InvalidOperationException(
-          "A Constrain delegate returned null; return the traits, e.g. t => t with { … }."
-        );
-  }
+  public int? MaxWriters { get; init; }
 
   /// <summary>
-  /// The names of the traits these constraints require but a binding with
-  /// <paramref name="bindingTraits"/> can't provide: a flag raised from
-  /// <c>false</c> to <c>true</c>, or a capacity raised above the binding's.
-  /// Empty when the binding satisfies every constraint.
+  /// The most steps that may read the item's store at once
+  /// (<c>.MaxReaders(n)</c>), or <c>null</c> for the binding's own limit. A
+  /// ceiling, like <see cref="MaxWriters"/>.
   /// </summary>
-  public IReadOnlyList<string> Unsatisfied(StorageTraits bindingTraits)
+  public int? MaxReaders { get; init; }
+
+  /// <summary><c>true</c> when the declaration restricts nothing.</summary>
+  public bool IsEmpty => this == Empty;
+
+  /// <summary>These restrictions, with the item made read-only.</summary>
+  internal ItemConstraints WithReadOnly(string label) =>
+    WriteOnly ? throw Contradiction(label) : this with { ReadOnly = true };
+
+  /// <summary>These restrictions, with the item made write-only.</summary>
+  internal ItemConstraints WithWriteOnly(string label) =>
+    ReadOnly ? throw Contradiction(label) : this with { WriteOnly = true };
+
+  /// <summary>These restrictions, with at most <paramref name="writers"/> concurrent writers.</summary>
+  internal ItemConstraints WithMaxWriters(int writers)
   {
-    var required = Apply(bindingTraits);
-    var unsatisfied = new List<string>();
-    void Flag(string name, bool binding, bool wanted)
-    {
-      if (wanted && !binding)
-        unsatisfied.Add(name);
-    }
-    void Capacity(string name, int binding, int wanted)
-    {
-      if (wanted > binding)
-        unsatisfied.Add(name);
-    }
-    Flag(nameof(StorageTraits.CanRead), bindingTraits.CanRead, required.CanRead);
-    Flag(nameof(StorageTraits.CanWrite), bindingTraits.CanWrite, required.CanWrite);
-    Flag(nameof(StorageTraits.IsPersistent), bindingTraits.IsPersistent, required.IsPersistent);
-    Flag(nameof(StorageTraits.CanStream), bindingTraits.CanStream, required.CanStream);
-    Flag(nameof(StorageTraits.CanAppend), bindingTraits.CanAppend, required.CanAppend);
-    Flag(
-      nameof(StorageTraits.IsTransactional),
-      bindingTraits.IsTransactional,
-      required.IsTransactional
-    );
-    Capacity(
-      nameof(StorageTraits.WriteCapacity),
-      bindingTraits.WriteCapacity,
-      required.WriteCapacity
-    );
-    Capacity(nameof(StorageTraits.ReadCapacity), bindingTraits.ReadCapacity, required.ReadCapacity);
-    return unsatisfied;
+    ArgumentOutOfRangeException.ThrowIfLessThan(writers, 1);
+    return this with { MaxWriters = Math.Min(writers, MaxWriters ?? int.MaxValue) };
   }
+
+  /// <summary>These restrictions, with at most <paramref name="readers"/> concurrent readers.</summary>
+  internal ItemConstraints WithMaxReaders(int readers)
+  {
+    ArgumentOutOfRangeException.ThrowIfLessThan(readers, 1);
+    return this with { MaxReaders = Math.Min(readers, MaxReaders ?? int.MaxValue) };
+  }
+
+  private static InvalidOperationException Contradiction(string label) =>
+    new(
+      $"Item '{label}' is declared both .ReadOnly() and .WriteOnly(), so no step could "
+        + "use it. Declare at most one."
+    );
 }

@@ -51,12 +51,15 @@ public class StreamingCheckTests
   {
     var source = TestItems.Bind(
       Item.Of<IEnumerable<TestRow>>("orders")
+        .Streamable()
         .Bind(b => b.Json().AtPath(Path.Combine(_tempDir, "orders.json")))
     );
     await source.Save(Rows).Run();
     var sink = new TransactionalSink<TestRow>(batchSize: 1);
     var target = new TargetCatalog().Bind(
-      checks(Item.Of<IEnumerable<TestRow>>("warehouse")).Bind(_ => new SinkBinding<TestRow>(sink))
+      checks(Item.Of<IEnumerable<TestRow>>("warehouse"))
+        .StreamingSink()
+        .Bind(_ => new SinkBinding<TestRow>(sink))
     );
     var flow = FlowBuilder.CreateFlow("transfer", p => p.AddBulkTransfer(source, target));
     return (await flow.RunAsync(), sink);
@@ -130,29 +133,32 @@ public class StreamingCheckTests
 
   private sealed class TargetCatalog : CatalogAbstract
   {
-    public IItem<IEnumerable<TestRow>> Bind(
-      ItemAnchor<IEnumerable<TestRow>, SingleEnvironment> anchor
-    ) => Declare(anchor, "Warehouse");
+    public IItem<IEnumerable<TestRow>> Bind<TFormat, TMedium>(
+      ItemAnchor<IEnumerable<TestRow>, SingleEnvironment, TFormat, TMedium> anchor
+    )
+      where TFormat : class
+      where TMedium : class => Declare(anchor, "Warehouse");
   }
 
-  private sealed record SinkBinding<T>(TransactionalSink<T> Sink) : IBinding<IEnumerable<T>>
+  private sealed record SinkBinding<T>(TransactionalSink<T> Sink)
+    : StoreBinding<IEnumerable<T>, SinkBinding<T>>,
+      IStreamingSinkBinding<T>,
+      IWritableMedium
     where T : notnull
   {
-    public IReadOnlyList<global::Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
-    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
-      [];
-    public global::Flowthru.Data.Quality.StructuralChecks<IEnumerable<T>> StructuralChecks =>
-      global::Flowthru.Data.Quality.StructuralChecks<IEnumerable<T>>.Standard;
-    public global::Flowthru.Data.Catalog.BindingTraits Traits =>
-      global::Flowthru.Data.Catalog.BindingTraits.Default;
+    protected override SinkBinding<T> Self => this;
 
-    public string Format => "sink";
+    public override string Format => "sink";
 
-    public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+    public override IReadOnlyDictionary<string, string> Values { get; } =
+      new Dictionary<string, string>();
 
-    public IBinding<IEnumerable<T>> WithValues(IReadOnlyDictionary<string, string> values) => this;
+    public override SinkBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
 
-    public IStorageAdapter<IEnumerable<T>> CreateAdapter(BindingContext context) =>
+    public override IStorageAdapter<IEnumerable<T>> CreateAdapter(BindingContext context) =>
+      new SinkAdapter<T>(Sink);
+
+    public ISupportsStreamingSink<T> CreateStreamingSink(BindingContext context) =>
       new SinkAdapter<T>(Sink);
   }
 

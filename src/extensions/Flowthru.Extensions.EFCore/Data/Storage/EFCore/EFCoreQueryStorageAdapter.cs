@@ -106,8 +106,6 @@ public sealed class EFCoreQueryStorageAdapter<T>
     {
       IsTransactional = true,
       CanStream = true,
-      WriteCapacity = conflict.WriteCapacity,
-      ReadCapacity = conflict.ReadCapacity,
       CanWrite = !_filtered,
     };
     _serviceDependencies = new[] { conflict.Dependency };
@@ -147,8 +145,6 @@ public sealed class EFCoreQueryStorageAdapter<T>
     {
       IsTransactional = true,
       CanStream = true,
-      WriteCapacity = conflict.WriteCapacity,
-      ReadCapacity = conflict.ReadCapacity,
       CanWrite = !_filtered,
     };
     _serviceDependencies = new[] { conflict.Dependency };
@@ -188,8 +184,9 @@ public sealed class EFCoreQueryStorageAdapter<T>
         new RuntimeError.External(
           $"EFCoreQueryStorageAdapter.Save[{typeof(T).Name}]",
           new InvalidOperationException(
-            "Cannot write to a read-only EFCoreQuery adapter. The catalog "
-              + "item was Constrain()'d — verify StorageTraits.CanWrite first."
+            "Cannot write through a filtered EF Core query: a filter selects some of "
+              + "the table's rows, so replacing them would be ambiguous. Bind the item "
+              + "to the whole table to write it, or declare it .ReadOnly()."
           )
         )
       );

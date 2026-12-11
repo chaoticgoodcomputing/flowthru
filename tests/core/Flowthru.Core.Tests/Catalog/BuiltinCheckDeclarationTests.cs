@@ -53,12 +53,12 @@ public class BuiltinCheckDeclarationTests
   }
 
   [Test]
-  public void Builtins_SurviveBindConstrainAndCheckGroup_InAnyOrder()
+  public void Builtins_SurviveBindRestrictionAndCheckGroup_InAnyOrder()
   {
     var anchor = Item.Of<IEnumerable<Company>>("Companies")
       .CheckExists()
       .Bind(b => b.Memory())
-      .Constrain(t => t with { CanWrite = false })
+      .ReadOnly()
       .CheckGroup(
         at: CheckAt.PreFlightFull | CheckAt.OnDemand,
         group: g =>

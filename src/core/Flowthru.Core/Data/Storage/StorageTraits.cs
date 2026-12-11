@@ -1,25 +1,20 @@
 namespace Flowthru.Data.Storage;
 
 /// <summary>
-/// Capability matrix for a storage implementation. Defaults represent
-/// filesystem-file baseline behavior; constraints narrow it (e.g.,
-/// read-only, non-persistent) and capabilities widen it (e.g., streamable,
+/// What a live storage adapter says about itself. Defaults represent
+/// filesystem-file baseline behavior; an adapter narrows them (e.g.,
+/// read-only, non-persistent) or widens them (e.g., streamable,
 /// transactional).
 /// </summary>
 /// <remarks>
 /// <para>
-/// Adapter authors declare these traits to describe what their storage
-/// medium intrinsically supports. Pre-flight uses the traits to fail fast
-/// when a flow attempts an operation the storage cannot satisfy
-/// (e.g., writing to a read-only source).
-/// </para>
-/// <para>
-/// Catalog authors state what an item requires of its binding with
-/// <c>.Constrain(t =&gt; t with { … })</c> on the item anchor. That
-/// is a requirement, not a wrapper: hermetic pre-flight checks the selected
-/// environment's binding against it and reports one the binding can't meet,
-/// and the declared item refuses the operations it forbids
-/// (<see cref="Flowthru.Data.Catalog.ItemConstraints"/>).
+/// These are the adapter's own account, read by the adapter itself (a
+/// read-only adapter refuses <c>Save</c>) and by layers that compose
+/// adapters. Pre-flight doesn't judge an item by them: what an item may do is
+/// its declaration's restrictions (<see cref="Flowthru.Data.Catalog.ItemConstraints"/>),
+/// and what its binding can do is the capabilities its binding's halves
+/// declare (<c>.Persistent()</c>, <c>.Streamable()</c>, …), both known
+/// without building the adapter.
 /// </para>
 /// </remarks>
 public record StorageTraits
@@ -45,27 +40,4 @@ public record StorageTraits
 
   /// <summary>Are writes atomic (all-or-nothing)? Default <c>false</c>.</summary>
   public bool IsTransactional { get; init; } = false;
-
-  // ── Concurrency capacity (conflict gating) ──
-
-  /// <summary>
-  /// Maximum number of concurrent <em>writers</em> the medium tolerates.
-  /// <see cref="int.MaxValue"/> (the default) is unbounded — the medium
-  /// imposes no write-concurrency limit. A single-writer medium (SQLite)
-  /// declares <c>1</c>; a pooled server declares its pool size. The
-  /// scheduler serializes steps whose output items share a finite-capacity
-  /// resource (see <see cref="Flowthru.Validation.Runtime.ServiceProfile.Capacity"/>).
-  /// An item's <c>.Constrain</c> may require a lower value; requiring a
-  /// higher one than the binding declares fails hermetic pre-flight.
-  /// </summary>
-  public int WriteCapacity { get; init; } = int.MaxValue;
-
-  /// <summary>
-  /// Maximum number of concurrent <em>readers</em> the medium tolerates.
-  /// <see cref="int.MaxValue"/> (the default) is unbounded — concurrent
-  /// reads of one resource usually don't conflict (SQLite allows many
-  /// readers). A medium that can't be read concurrently lowers this. As with
-  /// <see cref="WriteCapacity"/>, a <c>.Constrain</c> may only require less.
-  /// </summary>
-  public int ReadCapacity { get; init; } = int.MaxValue;
 }

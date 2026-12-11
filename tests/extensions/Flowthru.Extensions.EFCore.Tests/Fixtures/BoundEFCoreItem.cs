@@ -1,5 +1,4 @@
 using Flowthru.Data.Catalog;
-using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore;
 using Flowthru.Tests.Kits.Catalog;
 using Microsoft.EntityFrameworkCore;
@@ -19,17 +18,20 @@ internal static class BoundEFCoreItem
   /// <param name="label">The item's label.</param>
   /// <param name="factory">The context factory the binding resolves.</param>
   /// <param name="configure">Options on the binding (<c>.AllowEmpty()</c>, <c>.WithQuery(…)</c>, …).</param>
-  /// <param name="constrain">A <c>.Constrain(…)</c> on the anchor, when given.</param>
+  /// <param name="restrict">Restrictions on the anchor (<c>.ReadOnly()</c>, <c>.MaxReaders(n)</c>, …), when given.</param>
   public static IItem<IEnumerable<TRow>> Table<TRow, TContext>(
     string label,
     IDbContextFactory<TContext> factory,
     Func<EFCoreTableBinding<TRow, TContext>, EFCoreTableBinding<TRow, TContext>>? configure = null,
-    Func<StorageTraits, StorageTraits>? constrain = null
+    Func<
+      ItemAnchor<IEnumerable<TRow>, SingleEnvironment>,
+      ItemAnchor<IEnumerable<TRow>, SingleEnvironment>
+    >? restrict = null
   )
     where TRow : class
     where TContext : DbContext =>
     TestItems.Bind(
-      Anchor<IEnumerable<TRow>>(label, constrain)
+      (restrict ?? (a => a))(Item.Of<IEnumerable<TRow>>(label))
         .Bind(b => (configure ?? (t => t))(b.Using<TContext>().EFCoreTable())),
       Context(factory)
     );
@@ -64,13 +66,6 @@ internal static class BoundEFCoreItem
   /// <summary>A context factory over <paramref name="create"/>.</summary>
   public static IDbContextFactory<TContext> Factory<TContext>(Func<TContext> create)
     where TContext : DbContext => new DelegateContextFactory<TContext>(create);
-
-  private static ItemAnchor<T, SingleEnvironment> Anchor<T>(
-    string label,
-    Func<StorageTraits, StorageTraits>? constrain
-  )
-    where T : notnull =>
-    constrain is null ? Item.Of<T>(label) : Item.Of<T>(label).Constrain(constrain);
 
   private static BindingContext Context<TContext>(IDbContextFactory<TContext> factory)
     where TContext : DbContext =>

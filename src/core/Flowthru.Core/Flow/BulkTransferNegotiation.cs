@@ -118,8 +118,8 @@ public static class BulkTransferNegotiation
         new PreFlightError.BulkTransferRungUnavailable(
           label,
           $"the streaming fallback needs a streaming-capable source, but '{source.Label}' cannot "
-            + "stream reads. Use a streaming-capable format for the source, or wire an ordinary "
-            + "step for the eager path."
+            + "stream reads. Declare it .Streamable() (every binding's format must stream), or "
+            + "wire an ordinary step for the eager path."
         )
       );
     }
@@ -129,8 +129,8 @@ public static class BulkTransferNegotiation
         new PreFlightError.BulkTransferRungUnavailable(
           label,
           $"the streaming fallback needs a sink-capable target, but '{target.Label}' cannot "
-            + "receive a batch sink. Use a sink-capable target, or wire an ordinary step for "
-            + "the eager path."
+            + "receive a batch sink. Declare it .StreamingSink() (every binding must stream "
+            + "writes), or wire an ordinary step for the eager path."
         )
       );
     }
@@ -242,9 +242,10 @@ public static class BulkTransferNegotiation
 
   /// <summary>
   /// Resolve the streaming-read capability behind <paramref name="source"/>,
-  /// or null when it cannot stream. Mirrors the probe
-  /// <c>CatalogItemExtensions.AsStream</c> performs, and additionally
-  /// recognises items that implement the capability directly.
+  /// or null when it cannot stream. A declared item streams when its
+  /// declaration opts in (<c>.Streamable()</c>), as <c>.AsStream()</c>
+  /// requires; its adapter's type is not consulted. An item that implements
+  /// the capability itself (a view, a test double) streams directly.
   /// </summary>
   internal static ISupportsStreamingView<T>? ResolveStreamingView<T>(IItem<IEnumerable<T>> source)
     where T : notnull
@@ -252,27 +253,27 @@ public static class BulkTransferNegotiation
     if (StreamingViews.Of<T>(source) is { } direct)
       return direct;
 
-    // Withheld, like the sink, when the item's constraints forbid reading.
-    var item = source as Item<IEnumerable<T>>;
-    if (item is { PermitsRead: false })
-      return null;
-    return item?.Capabilities.Get<ISupportsStreamingView<T>>(ItemCapability.Streamable)
-      ?? StreamingViews.Of<T>(item?.Storage);
+    // Withheld, like the sink, when the item is declared write-only.
+    return source is Item<IEnumerable<T>> { PermitsRead: true } item
+      ? item.Capabilities.Get<ISupportsStreamingView<T>>(ItemCapability.Streamable)
+      : null;
   }
 
   /// <summary>
   /// Resolve the streaming-sink capability behind <paramref name="target"/>,
-  /// or null when it cannot receive a batch sink. Withheld, like the bulk
-  /// import, when the item can't be written: its adapter is read-only, or its
-  /// constraints forbid writing, so a constraint can't be bypassed.
+  /// or null when it cannot receive a batch sink. A declared item has one when
+  /// its declaration opts in (<c>.StreamingSink()</c>, which also requires a
+  /// writable medium); its adapter's type is not consulted. Withheld, like the
+  /// bulk import, when the item is declared <c>.ReadOnly()</c>, so the
+  /// restriction can't be bypassed.
   /// </summary>
   internal static ISupportsStreamingSink<T>? ResolveStreamingSink<T>(IItem<IEnumerable<T>> target)
     where T : notnull
   {
     if (target is ISupportsStreamingSink<T> direct)
       return direct;
-    return target is Item<IEnumerable<T>> { PermitsWrite: true, AdapterTraits.CanWrite: true } item
-      ? item.Storage as ISupportsStreamingSink<T>
+    return target is Item<IEnumerable<T>> { PermitsWrite: true } item
+      ? item.Capabilities.Get<ISupportsStreamingSink<T>>(ItemCapability.StreamingSink)
       : null;
   }
 }

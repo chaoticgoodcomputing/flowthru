@@ -78,17 +78,16 @@ public class EFCoreConflictGatingTests
     );
   }
 
-  // ── Constrain tightens the read capacity (one-way ratchet flows to gating) ──
+  // ── .MaxReaders lowers the read capacity (a ceiling flows to gating) ──
 
   [Test]
-  public async Task ConstrainReadCapacityToOne_SerializesReads()
+  public async Task MaxReadersOfOne_SerializesReads()
   {
-    // Tighten each read item's capacity to 1 with an anchor-level
-    // Constrain. Unconstrained these reads parallelize (the test above);
-    // constrained, the lowered capacity flows through the item's service
-    // dependencies to the scheduler and they serialize — proving the
-    // constraint reaches the conflict gate.
-    var maxConcurrent = await RunTwoReadsAsync(Gated, constrain: t => t with { ReadCapacity = 1 });
+    // Cap each read item at one reader with .MaxReaders(1). Uncapped these
+    // reads parallelize (the test above); capped, the lowered capacity flows
+    // through the item's service dependencies to the scheduler and they
+    // serialize — proving the ceiling reaches the conflict gate.
+    var maxConcurrent = await RunTwoReadsAsync(Gated, restrict: a => a.MaxReaders(1));
     Assert.That(
       maxConcurrent,
       Is.EqualTo(1),
@@ -322,7 +321,10 @@ public class EFCoreConflictGatingTests
 
   private static async Task<int> RunTwoReadsAsync(
     IServiceProfileProvider provider,
-    Func<StorageTraits, StorageTraits>? constrain = null
+    Func<
+      ItemAnchor<IEnumerable<TestEntity>, SingleEnvironment>,
+      ItemAnchor<IEnumerable<TestEntity>, SingleEnvironment>
+    >? restrict = null
   )
   {
     var (factory, dbPath) = TestDbContextFactoryBuilder.Build();
@@ -336,13 +338,13 @@ public class EFCoreConflictGatingTests
         "efr-in-a",
         factory,
         b => b.AllowEmpty(),
-        constrain
+        restrict
       );
       var inB = BoundEFCoreItem.Table<TestEntity, TestDbContext>(
         "efr-in-b",
         factory,
         b => b.AllowEmpty(),
-        constrain
+        restrict
       );
 
       var (recordEntry, recordExit, max) = MakeConcurrencyMeter();

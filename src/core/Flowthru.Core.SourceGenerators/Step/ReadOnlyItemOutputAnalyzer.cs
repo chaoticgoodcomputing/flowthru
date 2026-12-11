@@ -1,6 +1,7 @@
-using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Linq;
+using Flowthru.Core.SourceGenerators.Catalog;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -11,9 +12,10 @@ namespace Flowthru.Core.SourceGenerators.Step;
 /// <summary>
 /// Analyzer that emits <c>FT1102</c> when a <c>FlowBuilder.AddStep</c>
 /// invocation supplies an <c>outputs:</c> argument whose static type
-/// implements <c>IReadOnlyItem&lt;T&gt;</c>, or names a catalog item bound
-/// to configuration (<c>.Bind(b =&gt; b.FromConfiguration().AtSection(…))</c>):
-/// configuration items must be inputs only.
+/// implements <c>IReadOnlyItem&lt;T&gt;</c>, names a catalog item bound
+/// to configuration (<c>.Bind(b =&gt; b.FromConfiguration().AtSection(…))</c>),
+/// or names a catalog item whose declaration is <c>.ReadOnly()</c>: such items
+/// must be inputs only.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -23,13 +25,17 @@ namespace Flowthru.Core.SourceGenerators.Step;
 /// before consulting the semantic model, matching the pattern used
 /// by <see cref="FlowthruStepAttributeAnalyzer"/>.
 /// </para>
+/// <para>
+/// A <c>.ReadOnly()</c> declaration is read from source in this compilation,
+/// or from the <c>DeclaredCapabilitiesAttribute</c> Flowthru generates on a
+/// catalog in another project. A declaration it can't read (an anchor built by
+/// a helper) is left to hermetic pre-flight (FT3010).
+/// </para>
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ReadOnlyItemOutputAnalyzer : DiagnosticAnalyzer
 {
-  internal const string FlowBuilderFullName = "Flowthru.Flow.FlowBuilder";
   internal const string ReadOnlyItemInterfaceFullName = "Flowthru.Data.Catalog.IReadOnlyItem<T>";
-  internal const string AddStepMethodName = "AddStep";
   internal const string OutputsParameterName = "outputs";
   internal const string ConfigurationBindingMethodName = "FromConfiguration";
   internal const string ConfigurationBindingBuilderFullName =
@@ -44,45 +50,40 @@ public sealed class ReadOnlyItemOutputAnalyzer : DiagnosticAnalyzer
   {
     context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
     context.EnableConcurrentExecution();
-    context.RegisterSyntaxNodeAction(AnalyzeInvocation, SyntaxKind.InvocationExpression);
+    context.RegisterCompilationStartAction(start =>
+    {
+      var exported = new ConcurrentDictionary<
+        IAssemblySymbol,
+        ImmutableDictionary<(string Catalog, string Property), ImmutableArray<string>>
+      >(SymbolEqualityComparer.Default);
+      start.RegisterSyntaxNodeAction(
+        ctx => AnalyzeInvocation(ctx, exported),
+        SyntaxKind.InvocationExpression
+      );
+    });
   }
 
-  private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context)
+  private static void AnalyzeInvocation(
+    SyntaxNodeAnalysisContext context,
+    ConcurrentDictionary<
+      IAssemblySymbol,
+      ImmutableDictionary<(string Catalog, string Property), ImmutableArray<string>>
+    > exported
+  )
   {
     var invocation = (InvocationExpressionSyntax)context.Node;
-
-    // Cheap syntactic gate: only consider invocations whose method name is `AddStep`.
-    if (!IsAddStepInvocation(invocation))
-    {
-      return;
-    }
-
-    // Confirm semantically that this is FlowBuilder.AddStep, not some other AddStep.
-    var symbolInfo = context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken);
-    var methodSymbol =
-      symbolInfo.Symbol as IMethodSymbol
-      ?? symbolInfo.CandidateSymbols.OfType<IMethodSymbol>().FirstOrDefault();
-    if (methodSymbol is null)
-    {
-      return;
-    }
-
     if (
-      methodSymbol.ContainingType?.ToDisplayString() != FlowBuilderFullName
-      || methodSymbol.Name != AddStepMethodName
+      StepItemArguments.AddStep(context.SemanticModel, invocation, context.CancellationToken)
+        is not { } methodSymbol
+      || StepItemArguments.Argument(invocation, methodSymbol, OutputsParameterName)
+        is not { } outputsArg
     )
     {
+      // Not FlowBuilder.AddStep, or an overload (a sink step) with no outputs.
       return;
     }
 
-    var outputsArg = FindOutputsArgument(invocation, methodSymbol);
-    if (outputsArg is null)
-    {
-      // Some AddStep overloads (sink steps) take no outputs parameter — no violation possible.
-      return;
-    }
-
-    foreach (var (expression, location) in EnumerateLeafExpressions(outputsArg.Expression))
+    foreach (var expression in StepItemArguments.Leaves(outputsArg.Expression))
     {
       var typeInfo = context.SemanticModel.GetTypeInfo(expression, context.CancellationToken);
       var resolvedType = typeInfo.Type ?? typeInfo.ConvertedType;
@@ -94,12 +95,19 @@ public sealed class ReadOnlyItemOutputAnalyzer : DiagnosticAnalyzer
       if (
         ImplementsReadOnlyItem(resolvedType)
         || IsConfigurationBoundMember(context.SemanticModel, expression, context.CancellationToken)
+        || StepItemArguments.Declares(
+          context.SemanticModel,
+          expression,
+          ItemDeclarationSyntax.ReadOnly,
+          exported,
+          context.CancellationToken
+        )
       )
       {
         context.ReportDiagnostic(
           Diagnostic.Create(
             StepDiagnostics.ReadOnlyItemInOutputPosition,
-            location,
+            expression.GetLocation(),
             DisplayName(expression, resolvedType)
           )
         );
@@ -108,82 +116,6 @@ public sealed class ReadOnlyItemOutputAnalyzer : DiagnosticAnalyzer
   }
 
   // ── Helpers ─────────────────────────────────────────────────────────────
-
-  private static bool IsAddStepInvocation(InvocationExpressionSyntax invocation) =>
-    invocation.Expression switch
-    {
-      MemberAccessExpressionSyntax ma => ma.Name.Identifier.Text == AddStepMethodName,
-      IdentifierNameSyntax id => id.Identifier.Text == AddStepMethodName,
-      _ => false,
-    };
-
-  private static ArgumentSyntax? FindOutputsArgument(
-    InvocationExpressionSyntax invocation,
-    IMethodSymbol method
-  )
-  {
-    var args = invocation.ArgumentList.Arguments;
-
-    // Prefer named-argument lookup — AddStep is overload-heavy.
-    var named = args.FirstOrDefault(a => a.NameColon?.Name.Identifier.Text == OutputsParameterName);
-    if (named is not null)
-    {
-      return named;
-    }
-
-    // Fall back to positional matching against the resolved method's parameter list.
-    var outputsIndex = -1;
-    for (int i = 0; i < method.Parameters.Length; i++)
-    {
-      if (method.Parameters[i].Name == OutputsParameterName)
-      {
-        outputsIndex = i;
-        break;
-      }
-    }
-    if (outputsIndex < 0 || outputsIndex >= args.Count)
-    {
-      return null;
-    }
-
-    // Don't mis-attribute if an earlier positional has a name-colon (index shifts).
-    for (int i = 0; i < outputsIndex; i++)
-    {
-      if (args[i].NameColon is not null)
-      {
-        return null;
-      }
-    }
-
-    return args[outputsIndex];
-  }
-
-  /// <summary>
-  /// Yield each leaf-position expression contained in <paramref name="expression"/>
-  /// along with the diagnostic location to report. For a plain identifier
-  /// or member access this is just the expression itself; for a tuple
-  /// literal <c>(a, b, c)</c> we yield each element so a buried
-  /// read-only item produces a precise squiggle.
-  /// </summary>
-  private static IEnumerable<(
-    ExpressionSyntax Expression,
-    Location Location
-  )> EnumerateLeafExpressions(ExpressionSyntax expression)
-  {
-    if (expression is TupleExpressionSyntax tuple)
-    {
-      foreach (var element in tuple.Arguments)
-      {
-        foreach (var leaf in EnumerateLeafExpressions(element.Expression))
-        {
-          yield return leaf;
-        }
-      }
-      yield break;
-    }
-
-    yield return (expression, expression.GetLocation());
-  }
 
   /// <summary>
   /// True when <paramref name="type"/> implements
