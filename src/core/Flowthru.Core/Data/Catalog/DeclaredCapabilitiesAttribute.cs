@@ -3,11 +3,12 @@ using System.ComponentModel;
 namespace Flowthru.Data.Catalog;
 
 /// <summary>
-/// The capability opt-ins one catalog item's declaration chains
-/// (<c>.Streamable()</c>, <c>.Staged()</c>, …), written on the catalog's
-/// assembly by Flowthru's source generator. Analyzers in another project read
-/// it to judge views such as <c>.AsStream()</c> on an item they can't see the
-/// source of.
+/// The capability opt-ins (<c>.Streamable()</c>, <c>.Staged()</c>, …) and the
+/// use restrictions (<c>.ReadOnly()</c>, <c>.WriteOnly()</c>) one catalog
+/// item's declaration chains, written on the catalog's assembly by Flowthru's
+/// source generator. Analyzers in another project read it to judge views such
+/// as <c>.AsStream()</c>, and steps that write or read the item, on an item
+/// they can't see the source of.
 /// </summary>
 /// <remarks>
 /// Generated code only: a catalog never writes it. An item with no opt-ins
@@ -32,4 +33,11 @@ public sealed class DeclaredCapabilitiesAttribute(
   /// The opt-ins the declaration chains, as <see cref="ItemCapability"/> names.
   /// </summary>
   public IReadOnlyList<string> Capabilities { get; } = capabilities;
+
+  /// <summary>
+  /// The use restrictions the declaration chains, as
+  /// <see cref="ItemConstraints"/> member names (<c>"ReadOnly"</c>,
+  /// <c>"WriteOnly"</c>); empty when it declares none.
+  /// </summary>
+  public string[] Restrictions { get; init; } = [];
 }

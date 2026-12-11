@@ -1,20 +1,15 @@
-using Flowthru.Data.Storage;
-
 namespace Flowthru.Data.Catalog;
 
 /// <summary>
-/// An item that carries the trait requirements its anchor declared with
-/// <c>.Constrain(…)</c>, next to the traits its bound storage actually has,
-/// so hermetic pre-flight can compare the two.
+/// An item that carries the restrictions its anchor declared
+/// (<c>.ReadOnly()</c>, <c>.WriteOnly()</c>, …), so hermetic pre-flight can
+/// compare them with what the flow does with it. Views give their origin's.
 /// </summary>
 internal interface IConstrainedItem
 {
   /// <summary>The item's catalog label.</summary>
   string Label { get; }
 
-  /// <summary>The requirements declared on the item's anchor.</summary>
+  /// <summary>The restrictions declared on the item's anchor.</summary>
   ItemConstraints Constraints { get; }
-
-  /// <summary>The live storage adapter's traits in the selected environment.</summary>
-  StorageTraits AdapterTraits { get; }
 }

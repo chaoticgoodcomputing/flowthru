@@ -70,6 +70,7 @@ public class StreamedCheckTimingTests
   {
     var source = TestItems.Bind(
       Item.Of<IEnumerable<TestRow>>("orders")
+        .Streamable()
         .Bind(b => b.Json().AtPath(Path.Combine(_dir, "orders.json")))
     );
     await source.Save(Rows).Run();
@@ -86,7 +87,8 @@ public class StreamedCheckTimingTests
   ) =>
     new TargetCatalog().Bind(
       checks(Item.Of<IEnumerable<TestRow>>("warehouse"))
-        .Bind(_ => new StoreBinding<TestRow>(store, traits))
+        .StreamingSink()
+        .Bind(_ => new AppendingBinding<TestRow>(store, traits))
     );
 
   private static readonly BindingTraits Appending = new() { WriteMode = WriteMode.Append };
@@ -396,9 +398,11 @@ public class StreamedCheckTimingTests
 
   private sealed class TargetCatalog : CatalogAbstract
   {
-    public IItem<IEnumerable<TestRow>> Bind(
-      ItemAnchor<IEnumerable<TestRow>, SingleEnvironment> anchor
-    ) => Declare(anchor, "Warehouse");
+    public IItem<IEnumerable<TestRow>> Bind<TFormat, TMedium>(
+      ItemAnchor<IEnumerable<TestRow>, SingleEnvironment, TFormat, TMedium> anchor
+    )
+      where TFormat : class
+      where TMedium : class => Declare(anchor, "Warehouse");
   }
 
   private sealed class SourceCatalog : CatalogAbstract
@@ -472,25 +476,27 @@ public class StreamedCheckTimingTests
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
   }
 
-  private sealed record StoreBinding<T>(AppendingStore<T> Store, BindingTraits StoreTraits)
-    : IBinding<IEnumerable<T>>
+  private sealed record AppendingBinding<T>(AppendingStore<T> Store, BindingTraits StoreTraits)
+    : StoreBinding<IEnumerable<T>, AppendingBinding<T>>,
+      IStreamingSinkBinding<T>,
+      IWritableMedium
     where T : notnull
   {
-    public IReadOnlyList<global::Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
-    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
-      [];
-    public global::Flowthru.Data.Quality.StructuralChecks<IEnumerable<T>> StructuralChecks =>
-      global::Flowthru.Data.Quality.StructuralChecks<IEnumerable<T>>.Standard;
+    protected override AppendingBinding<T> Self => this;
 
-    public string Format => "store";
+    public override string Format => "sink";
 
-    public BindingTraits Traits => StoreTraits;
+    public override BindingTraits Traits => StoreTraits;
 
-    public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+    public override IReadOnlyDictionary<string, string> Values { get; } =
+      new Dictionary<string, string>();
 
-    public IBinding<IEnumerable<T>> WithValues(IReadOnlyDictionary<string, string> values) => this;
+    public override AppendingBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
 
-    public IStorageAdapter<IEnumerable<T>> CreateAdapter(BindingContext context) =>
+    public override IStorageAdapter<IEnumerable<T>> CreateAdapter(BindingContext context) =>
+      new StoreAdapter<T>(Store);
+
+    public ISupportsStreamingSink<T> CreateStreamingSink(BindingContext context) =>
       new StoreAdapter<T>(Store);
   }
 

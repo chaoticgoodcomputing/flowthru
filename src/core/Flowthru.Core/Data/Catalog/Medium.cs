@@ -78,13 +78,14 @@ internal interface IMediumPart
 /// A file on the local filesystem: <c>b.Json().AtPath("orders.json")</c>. A
 /// relative path resolves against the data root registered with
 /// <c>UseDataRoot(…)</c>; configure it as <c>Flowthru:Catalog:&lt;Label&gt;:Path</c>.
-/// It can be written, stages writes (a hidden temporary name, then a rename),
-/// and is byte-addressable. An item on it can have a staging item
+/// It persists, can be written, stages writes (a hidden temporary name, then
+/// a rename), and is byte-addressable. An item on it can have a staging item
 /// (<c>.Staged()</c>): a file of the same name in a hidden <c>.staging</c>
 /// directory beside it, published by renaming it into place.
 /// </summary>
 public sealed partial record LocalMedium
   : Medium<LocalMedium>,
+    IPersistentMedium,
     IStagingMedium,
     IByteAddressableBinding,
     IStageableBinding,

@@ -4,7 +4,7 @@ namespace Flowthru.Data.Catalog;
 
 /// <summary>
 /// Directory binding description: a local directory of files, each read and
-/// written by one file format. Built with
+/// written by one file format. It persists (<see cref="IPersistentMedium"/>). Built with
 /// <c>.Bind(b =&gt; b.Directory(f =&gt; f.Json()).AtPath(…))</c>; inspecting
 /// it performs no I/O.
 /// </summary>
@@ -15,7 +15,9 @@ namespace Flowthru.Data.Catalog;
 /// (<c>…:NullValues:0</c>).
 /// </remarks>
 /// <typeparam name="T">The value one file holds.</typeparam>
-public sealed record DirectoryBinding<T> : StoreBinding<DirectoryOf<T>, DirectoryBinding<T>>
+public sealed record DirectoryBinding<T>
+  : StoreBinding<DirectoryOf<T>, DirectoryBinding<T>>,
+    IPersistentMedium
   where T : notnull
 {
   /// <summary>Configuration key for <see cref="FilePattern"/>.</summary>

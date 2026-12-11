@@ -124,7 +124,7 @@ internal sealed class InPlaceTransferStep<T> : IStepNode, IBulkTransferEndpoint
         new RuntimeError.ConstraintViolated(
           _target.Label,
           "BulkImport",
-          nameof(StorageTraits.CanWrite)
+          nameof(ItemConstraints.ReadOnly)
         )
       );
     return InPlaceChecks.Write(

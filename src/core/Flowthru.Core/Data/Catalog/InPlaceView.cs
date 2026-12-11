@@ -228,9 +228,6 @@ public sealed class InPlaceView<T>
   ItemConstraints IConstrainedItem.Constraints =>
     Item is IConstrainedItem constrained ? constrained.Constraints : ItemConstraints.Empty;
 
-  StorageTraits IConstrainedItem.AdapterTraits =>
-    Item is IConstrainedItem constrained ? constrained.AdapterTraits : new StorageTraits();
-
   // An engine's in-place write stages when the binding can stage it: a stage
   // for its bytes, or a staged bulk import.
   bool IStagesWrites.StagesWrites =>

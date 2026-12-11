@@ -40,12 +40,12 @@ public class ReadOnlyBindingPreFlightTests
 
     /// <summary>
     /// Read-only by its binding, whose adapter says so too
-    /// (<c>CanWrite = false</c>), and constrained by its anchor.
+    /// (<c>CanWrite = false</c>), and declared <c>.ReadOnly()</c> on its anchor.
     /// </summary>
     public IItem<int> ConstrainedActive =>
       Declare(
         Item.Of<int>("ConstrainedActive")
-          .Constrain(t => t with { ReadCapacity = 1 })
+          .ReadOnly()
           .Bind(_ => new ReadOnlyBinding<int>(Reason, 7, AdapterCanWrite: false))
       );
 

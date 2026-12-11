@@ -1262,7 +1262,7 @@ public sealed class FlowthruService : IFlowthruService
             PreFlightError.InspectionFailed iff => $"preflight:input:{iff.ItemId}",
             PreFlightError.CheckFailed cf => $"preflight:input:{cf.ItemId}:{cf.CheckId}",
             PreFlightError.ConstraintUnsatisfied cu =>
-              $"preflight:constraint:{cu.ItemId}:{cu.Trait}",
+              $"preflight:constraint:{cu.ItemId}:{cu.Constraint}",
             PreFlightError.BindingFailed bf => $"preflight:binding:{bf.ItemId}",
             PreFlightError.ReadOnlyItemWritten ro =>
               $"preflight:read-only:{ro.ItemId}:{ro.StepLabel}",

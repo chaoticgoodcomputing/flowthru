@@ -202,6 +202,19 @@ public sealed class ItemAnchor<T, TEnv, TFormat, TMedium>
   }
 
   /// <summary>
+  /// Require that the item's data outlives the run in every environment:
+  /// every binding's medium half must persist (<see cref="IPersistentMedium"/>).
+  /// An in-memory arm (<c>b.Memory()</c>) is a compile error on that arm.
+  /// </summary>
+  public ItemAnchor<T, TEnv, TFormat, IAnd<IPersistentMedium, TMedium>> Persistent() =>
+    With<TFormat, IAnd<IPersistentMedium, TMedium>>(
+      ItemCapability.Persistent,
+      f => f,
+      m => m.Right,
+      (_, m) => new CapabilityEvidence.Persistent(m.Left)
+    );
+
+  /// <summary>
   /// Opt into byte addressing: every binding's medium half must say where its
   /// bytes live (<see cref="IByteAddressableBinding"/>).
   /// </summary>
@@ -360,6 +373,16 @@ public static class ItemAnchorCapabilityExtensions
     return item.Requiring(ItemCapability.Staged).Staged();
   }
 
+  /// <inheritdoc cref="ItemAnchor{T, TEnv, TFormat, TMedium}.Persistent"/>
+  public static ItemAnchor<T, TEnv, object, IAnd<IPersistentMedium, object>> Persistent<T, TEnv>(
+    this ItemAnchor<T, TEnv> item
+  )
+    where T : notnull
+  {
+    ArgumentNullException.ThrowIfNull(item);
+    return item.Requiring(ItemCapability.Persistent).Persistent();
+  }
+
   /// <inheritdoc cref="ItemAnchor{T, TEnv, TFormat, TMedium}.ByteAddressable"/>
   public static ItemAnchor<T, TEnv, object, IAnd<IByteAddressableBinding, object>> ByteAddressable<
     T,
@@ -415,6 +438,9 @@ public static class ItemCapability
   /// <summary><c>.BulkImportable()</c>: a native bulk import, for an in-place transfer's target.</summary>
   public const string BulkImportable = "BulkImportable";
 
+  /// <summary><c>.Persistent()</c>: data that outlives the run, in every environment.</summary>
+  public const string Persistent = "Persistent";
+
   /// <summary>The opt-ins that give an item its in-place view, <c>.InPlace()</c>.</summary>
   public static IReadOnlyList<string> InPlace { get; } =
     [ByteAddressable, BulkExportable, BulkImportable];
@@ -455,6 +481,14 @@ internal abstract record CapabilityEvidence
     public override string Capability => ItemCapability.Staged;
 
     // The staging item is built from the whole binding, not from this half.
+    public override object Create(BindingContext context) => Source;
+  }
+
+  public sealed record Persistent(IPersistentMedium Source) : CapabilityEvidence
+  {
+    public override string Capability => ItemCapability.Persistent;
+
+    // A requirement with no view: the medium half itself is the evidence.
     public override object Create(BindingContext context) => Source;
   }
 

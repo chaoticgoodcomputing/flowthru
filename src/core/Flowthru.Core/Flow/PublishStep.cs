@@ -383,7 +383,11 @@ internal sealed class PublishPair<T>(Item<T> staging, Item<T> target) : PublishP
   {
     if (!target.PermitsWrite)
       return FlowIO.Fail<PreparedPublish>(
-        new RuntimeError.ConstraintViolated(target.Label, "Publish", nameof(StorageTraits.CanWrite))
+        new RuntimeError.ConstraintViolated(
+          target.Label,
+          "Publish",
+          nameof(ItemConstraints.ReadOnly)
+        )
       );
     var source = $"PublishStep[{target.Label}]";
     switch (rung)

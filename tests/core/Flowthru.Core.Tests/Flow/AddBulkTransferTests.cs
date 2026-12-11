@@ -86,7 +86,7 @@ public class AddBulkTransferTests
     // into a sink-capable target — the streaming fallback end-to-end.
     var path = Path.Combine(_tempDir, "orders.json");
     var source = TestItems.Bind(
-      Item.Of<IEnumerable<TestRow>>("orders").Bind(b => b.Json().AtPath(path))
+      Item.Of<IEnumerable<TestRow>>("orders").Streamable().Bind(b => b.Json().AtPath(path))
     );
     var rows = new[]
     {
@@ -155,6 +155,68 @@ public class AddBulkTransferTests
       Does.Contain("no native capability pair"),
       "The decision must say why native was unavailable — a downgrade is never silent."
     );
+  }
+
+  [Test]
+  public void Negotiate_ADeclaredSourceThatDoesNotOptIntoStreaming_HasNoStreamingRung()
+  {
+    // JSON streams, but the declaration didn't ask for it: negotiation reads
+    // the declared capabilities, not the adapter's type.
+    var source = TestItems.Bind(
+      Item.Of<IEnumerable<TestRow>>("orders").Bind(b => b.Json().AtPath("orders.json"))
+    );
+    var target = new StubSinkTarget<TestRow>("warehouse");
+
+    var negotiation = BulkTransferNegotiation.Negotiate(source, target);
+
+    var error = (PreFlightError.BulkTransferRungUnavailable)
+      ((Validated<PreFlightError, BulkTransferDecision>.Invalid)negotiation).Errors.Single();
+    Assert.That(error.Detail, Does.Contain("'orders'").And.Contain(".Streamable()"));
+  }
+
+  [Test]
+  public void Negotiate_ADeclaredTargetThatDoesNotOptIntoAStreamingSink_HasNoStreamingRung()
+  {
+    var source = new StubStreamingSource<TestRow>("orders");
+    var sinkAdapter = new StubSinkTarget<TestRow>("adapter");
+    var undeclared = TestItems.Over<IEnumerable<TestRow>>("warehouse", new SinkAdapter(sinkAdapter));
+    var declared = TestItems.Bind(
+      Item.Of<IEnumerable<TestRow>>("warehouse")
+        .StreamingSink()
+        .Bind(_ => TestBindings.StreamingSink(new SinkAdapter(sinkAdapter)))
+    );
+
+    var refused = BulkTransferNegotiation.Negotiate(source, undeclared);
+    var accepted = BulkTransferNegotiation.Negotiate(source, declared);
+
+    var error = (PreFlightError.BulkTransferRungUnavailable)
+      ((Validated<PreFlightError, BulkTransferDecision>.Invalid)refused).Errors.Single();
+    Assert.That(error.Detail, Does.Contain("'warehouse'").And.Contain(".StreamingSink()"));
+    Assert.That(accepted.IsValid, Is.True);
+  }
+
+  /// <summary>A memory store whose adapter also takes rows through a streaming sink.</summary>
+  private sealed class SinkAdapter(StubSinkTarget<TestRow> target)
+    : IStorageAdapter<IEnumerable<TestRow>>,
+      ISupportsStreamingSink<TestRow>
+  {
+    private readonly MemoryStorageAdapter<IEnumerable<TestRow>> _inner = new();
+
+    public StorageTraits Traits => new();
+
+    public FlowIO<IEnumerable<TestRow>> Load() => _inner.Load();
+
+    public FlowIO<FlowUnit> Save(IEnumerable<TestRow> data) => _inner.Save(data);
+
+    public FlowIO<bool> Exists() => _inner.Exists();
+
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize) => _inner.ProbeSample(sampleSize);
+
+    public FlowIO<ValidationResult> ProbeAllRows() => _inner.ProbeAllRows();
+
+    public FlowIO<ValidationResult> ProbeWriteTarget() => _inner.ProbeWriteTarget();
+
+    public IFlowSink<TestRow> OpenStreamingSink() => target.OpenStreamingSink();
   }
 
   [Test]
@@ -608,7 +670,7 @@ public class AddBulkTransferTests
   {
     var path = Path.Combine(_tempDir, "orders.json");
     var source = TestItems.Bind(
-      Item.Of<IEnumerable<TestRow>>("orders").Bind(b => b.Json().AtPath(path))
+      Item.Of<IEnumerable<TestRow>>("orders").Streamable().Bind(b => b.Json().AtPath(path))
     );
     await source
       .Save(

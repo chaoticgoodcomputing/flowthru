@@ -230,17 +230,22 @@ public abstract record PreFlightError
   }
 
   /// <summary>
-  /// An item's <c>.Constrain(…)</c> requirement isn't met: the
-  /// selected environment's binding can't provide a required trait, or the
-  /// flow writes or reads the item although the constraint forbids it.
+  /// A step uses an item as its declaration forbids: it writes an item
+  /// declared <c>.ReadOnly()</c>, or reads one declared <c>.WriteOnly()</c>.
+  /// Found from the declaration and the flow's shape, with no I/O, so it
+  /// fails before any step runs at every depth. The analyzers report the
+  /// same mistake at build time where they can read the declaration.
   /// </summary>
   /// <param name="ItemId">The item's catalog label.</param>
-  /// <param name="Trait">The <c>StorageTraits</c> member at issue (<c>"CanWrite"</c>, …).</param>
-  /// <param name="Detail">What the binding or the flow does that the constraint forbids.</param>
-  public sealed record ConstraintUnsatisfied(string ItemId, string Trait, string Detail)
+  /// <param name="Constraint">
+  /// The restriction at issue, as an <see cref="Data.Catalog.ItemConstraints"/>
+  /// member name (<c>"ReadOnly"</c> or <c>"WriteOnly"</c>).
+  /// </param>
+  /// <param name="Detail">What the flow does that the restriction forbids.</param>
+  public sealed record ConstraintUnsatisfied(string ItemId, string Constraint, string Detail)
     : PreFlightError
   {
-    public override string Message => $"{ItemId}: constraint on {Trait} isn't met ({Detail})";
+    public override string Message => $"{ItemId} is declared {Constraint}(), but {Detail}";
   }
 
   /// <summary>

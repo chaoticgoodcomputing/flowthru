@@ -131,23 +131,25 @@ public abstract record RuntimeError
   }
 
   /// <summary>
-  /// An operation was blocked by a trait constraint declared on the
-  /// catalog item — typically a read-only requirement declared with
-  /// <c>.Constrain(t =&gt; t with { CanWrite = false })</c> on its anchor.
-  /// Distinct from <see cref="External"/> (real system error) and
-  /// <see cref="InvariantViolated"/> (Flowthru bug): this signals
-  /// the catalog author deliberately forbade the operation at
-  /// wire-up time, and a step downstream tried it anyway.
+  /// An operation was blocked by a restriction declared on the catalog item:
+  /// a write to an item declared <c>.ReadOnly()</c>, or a read of one declared
+  /// <c>.WriteOnly()</c>. A flow that does this fails pre-flight first
+  /// (FT3010) or doesn't build (FT1102, FT1415), so this is what a direct
+  /// call outside a flow gets. Distinct from <see cref="External"/> (real
+  /// system error) and <see cref="InvariantViolated"/> (Flowthru bug).
   /// </summary>
   /// <param name="ItemLabel">Catalog label of the item the operation targeted.</param>
   /// <param name="Operation">Which operation was blocked (<c>"Load"</c>, <c>"Save"</c>, etc.).</param>
-  /// <param name="TraitName">Which trait constraint blocked it (<c>"CanRead"</c>, <c>"CanWrite"</c>, etc.).</param>
-  public sealed record ConstraintViolated(string ItemLabel, string Operation, string TraitName)
+  /// <param name="Constraint">
+  /// The restriction that blocked it, as an <see cref="Data.Catalog.ItemConstraints"/>
+  /// member name (<c>"ReadOnly"</c> or <c>"WriteOnly"</c>).
+  /// </param>
+  public sealed record ConstraintViolated(string ItemLabel, string Operation, string Constraint)
     : RuntimeError
   {
     public override string Message =>
       $"Operation '{Operation}' on item '{ItemLabel}' is blocked: "
-      + $"the item's '{TraitName}' trait was constrained to false at catalog wire-up.";
+      + $"the item is declared {Constraint}().";
   }
 
   /// <summary>

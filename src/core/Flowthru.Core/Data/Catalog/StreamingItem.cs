@@ -50,13 +50,10 @@ internal sealed class StreamingItem<TRow>
   ItemConstraints IConstrainedItem.Constraints =>
     _origin is IConstrainedItem constrained ? constrained.Constraints : ItemConstraints.Empty;
 
-  StorageTraits IConstrainedItem.AdapterTraits =>
-    _origin is IConstrainedItem constrained ? constrained.AdapterTraits : new StorageTraits();
-
   public FlowIO<FlowSource<TRow>> Load() =>
     _origin is Item<IEnumerable<TRow>> { PermitsRead: false }
       ? FlowIO.Fail<FlowSource<TRow>>(
-        new RuntimeError.ConstraintViolated(_origin.Label, "Load", nameof(StorageTraits.CanRead))
+        new RuntimeError.ConstraintViolated(_origin.Label, "Load", nameof(ItemConstraints.WriteOnly))
       )
       : Step.StepInputs.RefuseIfInvalid<FlowSource<TRow>>(_origin.Label)
         ?? (
