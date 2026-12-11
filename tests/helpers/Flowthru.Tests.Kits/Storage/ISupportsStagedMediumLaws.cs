@@ -13,6 +13,8 @@ namespace Flowthru.Tests.Kits.Storage;
 /// A subclass returns a fresh medium, with nothing stored, from
 /// <see cref="CreateMedium"/>; it must also be an <see cref="IStorageMedium"/>.
 /// </remarks>
+[LawsFor(typeof(ISupportsStagedMedium))]
+[LawsFor(typeof(IStagedMedium))]
 public abstract class ISupportsStagedMediumLaws
 {
   private static readonly byte[] Stored = [1, 2, 3];

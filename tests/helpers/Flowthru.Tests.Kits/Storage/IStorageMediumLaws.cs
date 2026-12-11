@@ -10,6 +10,7 @@ namespace Flowthru.Tests.Kits.Storage;
 /// tests covering existence semantics, write-then-read round-trip, and
 /// target inspection.
 /// </summary>
+[LawsFor(typeof(IStorageMedium))]
 public abstract class IStorageMediumLaws
 {
   /// <summary>Build a fresh medium for one test case. Each call should be independent.</summary>

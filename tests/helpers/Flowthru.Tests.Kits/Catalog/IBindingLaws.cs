@@ -22,6 +22,7 @@ namespace Flowthru.Tests.Kits.Catalog;
 /// </para>
 /// </remarks>
 /// <typeparam name="T">The item's container type.</typeparam>
+[LawsFor(typeof(IBinding<>))]
 public abstract class IBindingLaws<T>
   where T : notnull
 {

@@ -15,6 +15,7 @@ namespace Flowthru.Tests.Kits.Storage;
 /// §1.7. Behaves identically; renamed per §2.11 to align with the
 /// algebra-laws framing.
 /// </remarks>
+[LawsFor(typeof(IStorageAdapter<>))]
 public abstract class IStorageAdapterLaws<T>
 {
   /// <summary>Build an adapter that, when read, returns equivalent to <see cref="SampleData"/>.</summary>

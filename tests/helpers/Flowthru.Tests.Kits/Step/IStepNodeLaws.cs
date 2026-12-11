@@ -27,6 +27,7 @@ namespace Flowthru.Tests.Kits.Step;
 /// the rest of the suite.
 /// </para>
 /// </remarks>
+[LawsFor(typeof(IStepNode<,>))]
 public abstract class IStepNodeLaws<TIn, TOut>
 {
   /// <summary>Build the step under test.</summary>
