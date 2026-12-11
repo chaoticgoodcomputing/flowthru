@@ -357,10 +357,10 @@ public sealed class InProcessDuckDbEngine : IDuckDbEngine
     using var command = connection.CreateCommand();
     command.CommandText = $"COPY ({sql}) TO {QuoteLiteral(copyTarget)} ({copyOptions})";
 
-    // DuckDB reports the copied-row count as COPY's scalar result; fall
-    // back to 0 (informational only) if a future engine stops doing so.
-    var scalar = await command.ExecuteScalarAsync(ct).ConfigureAwait(false);
-    return scalar is null or DBNull ? 0L : Convert.ToInt64(scalar, CultureInfo.InvariantCulture);
+    // DuckDB reports the copied-row count as COPY's affected-row count;
+    // fall back to 0 (informational only) if an engine stops doing so.
+    var copied = await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    return Math.Max(copied, 0);
   }
 
   private static async Task ExecuteAsync(
