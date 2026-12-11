@@ -144,6 +144,49 @@ public class StateLockCommandTests
     Assert.Throws<ArgumentException>(() => ArgumentParser.Parse(new[] { "--wait" }));
 
   [Test]
+  public void Lease_TakesATimeout()
+  {
+    var parsed = ArgumentParser.Parse(new[] { "check", "--lease", "2m" });
+
+    Assert.That(parsed.StateLockLease, Is.EqualTo(TimeSpan.FromMinutes(2)));
+  }
+
+  [Test]
+  public void Lease_DefaultsToTheHosts() =>
+    Assert.That(ArgumentParser.Parse(Array.Empty<string>()).StateLockLease, Is.Null);
+
+  [Test]
+  public void Lease_RefusesLessThanThreeSeconds() =>
+    Assert.Throws<ArgumentException>(() => ArgumentParser.Parse(new[] { "--lease", "1s" }));
+
+  [Test]
+  public void Lease_RequiresAValue() =>
+    Assert.Throws<ArgumentException>(() => ArgumentParser.Parse(new[] { "--lease" }));
+
+  [Test]
+  public async Task ARunWithALease_HoldsItsLockForThatLong()
+  {
+    _entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    _gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var run = Task.Run(() => Cli("--lease", "2m"));
+    await _entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+    var holder = (await Locks()).Single().Holders.Single();
+    _gate.SetResult();
+
+    Assert.That(holder.ExpiresAt - holder.AcquiredAt, Is.EqualTo(TimeSpan.FromMinutes(2)));
+    Assert.That(await run, Is.EqualTo(0));
+  }
+
+  [Test]
+  public async Task ARun_SavesTheCacheManifestUnderItsOwnLockRecord()
+  {
+    Assert.That(await Cli(), Is.EqualTo(0));
+
+    Assert.That(File.Exists(PathOf("cache.json.lock")), Is.True);
+  }
+
+  [Test]
   public void Unlock_ParsesAsItsOwnCommand()
   {
     var listing = ArgumentParser.Parse(new[] { "unlock" });

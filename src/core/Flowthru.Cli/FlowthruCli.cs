@@ -103,6 +103,9 @@ public static class FlowthruCli
     var environment = FlowthruEnvironment.FromArgumentOrVariables(parsed.Environment);
     var services = new ServiceCollection();
     configureServices(services, environment);
+    // --lease sets the host's lease for this command, after the host's own.
+    if (parsed.StateLockLease is { } lease)
+      services.Configure<ExecutionDefaults>(d => d.StateLockLease = lease);
 
     await using var provider = services.BuildServiceProvider();
     var flowthru =
