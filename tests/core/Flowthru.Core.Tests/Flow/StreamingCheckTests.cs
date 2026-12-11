@@ -167,7 +167,7 @@ public class StreamingCheckTests
       ISupportsStreamingSink<T>
     where T : notnull
   {
-    public StorageTraits Traits { get; } = new() { IsTransactional = true };
+    public StorageTraits Traits { get; } = new();
 
     public IFlowSink<T> OpenStreamingSink() => sink;
 

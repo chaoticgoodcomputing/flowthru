@@ -151,7 +151,7 @@ public class StreamedSampleTests
     public bool Streams => streams;
     public int RowsRead { get; private set; }
 
-    public StorageTraits Traits => new() { CanStream = streams };
+    public StorageTraits Traits => new();
 
     public async IAsyncEnumerable<int> DeserializeRows(
       Stream stream,
@@ -185,7 +185,7 @@ public class StreamedSampleTests
         global::Flowthru.Data.Storage.ValidationResult.Success()
       );
 
-    public StorageTraits Traits => new() { CanRead = true, CanStream = true };
+    public StorageTraits Traits => new() { CanRead = true };
 
     public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
 

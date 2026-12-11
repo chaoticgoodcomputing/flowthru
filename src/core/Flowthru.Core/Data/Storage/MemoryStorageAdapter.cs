@@ -10,8 +10,8 @@ namespace Flowthru.Data.Storage;
 /// <remarks>
 /// <para>
 /// Thread-safe for concurrent <c>Load</c>/<c>Save</c>. Data persists only
-/// for the lifetime of the adapter instance — <see cref="StorageTraits.IsPersistent"/>
-/// is <c>false</c>.
+/// for the lifetime of the adapter instance, which is why a memory binding
+/// isn't an <see cref="Flowthru.Data.Catalog.IPersistentMedium"/>.
 /// </para>
 /// </remarks>
 public sealed class MemoryStorageAdapter<T>
@@ -26,7 +26,7 @@ public sealed class MemoryStorageAdapter<T>
   private StateLockRecord? _lockRecord;
 
   /// <inheritdoc/>
-  public StorageTraits Traits { get; } = new() { IsPersistent = false };
+  public StorageTraits Traits { get; } = new();
 
   /// <inheritdoc/>
   public FlowIO<T> Load() =>

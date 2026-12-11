@@ -66,36 +66,6 @@ public abstract class IFormatSerializerLaws<TRow>
     }
   }
 
-  // ── Trait / marker drift law ───────────────────────────────────────────
-
-  /// <summary>
-  /// <see cref="StorageTraits.CanStream"/> on the runtime traits flag
-  /// must agree with the structural <see cref="IFormatStreamReader{TRow}"/>
-  /// marker — implementing the marker is the compile-time claim, the
-  /// flag is the runtime contribution to <see cref="ComposedStorageAdapter{TContainer, TRow}"/>'s
-  /// composed traits. Drift between the two would let a format declare
-  /// itself streaming via the marker while reporting it as buffered
-  /// (or vice versa) to the runtime composer, breaking either consumer
-  /// expectations or the runtime trait composition. Adding this law
-  /// to the kit makes the agreement testable at the laws level rather
-  /// than relying on per-extension review.
-  /// </summary>
-  [Test]
-  public void TraitsAgreeWithMarkerInterfacesLaw()
-  {
-    var serializer = CreateSerializer();
-    var declaresStreamReader = serializer is IFormatStreamReader<TRow>;
-    Assert.That(
-      serializer.Traits.CanStream,
-      Is.EqualTo(declaresStreamReader),
-      $"Traits.CanStream ({serializer.Traits.CanStream}) must agree with "
-        + $"IFormatStreamReader<{typeof(TRow).Name}> implementation ({declaresStreamReader}). "
-        + "If the format genuinely streams row-by-row off a forward-only cursor, "
-        + "implement IFormatStreamReader<TRow> AND set Traits.CanStream = true. "
-        + "Otherwise, implement only IFormatRowReader<TRow> AND leave Traits.CanStream = false."
-    );
-  }
-
   // ── Empty-stream law ───────────────────────────────────────────────────
 
   /// <summary>

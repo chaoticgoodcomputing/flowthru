@@ -80,28 +80,6 @@ public abstract class IFormatRowReaderLaws<TRow>
     );
   }
 
-  // ── Trait / marker drift law ──────────────────────────────────────────
-
-  /// <summary>
-  /// <see cref="StorageTraits.CanStream"/> must agree with the
-  /// structural <see cref="IFormatStreamReader{TRow}"/> marker, same
-  /// as for full-duplex formats. Drift between the two would let a
-  /// format declare itself streaming via the marker while reporting
-  /// it as buffered (or vice versa) at the trait level.
-  /// </summary>
-  [Test]
-  public void TraitsAgreeWithMarkerInterfacesLaw()
-  {
-    var reader = CreateReader();
-    var declaresStreamReader = reader is IFormatStreamReader<TRow>;
-    Assert.That(
-      reader.Traits.CanStream,
-      Is.EqualTo(declaresStreamReader),
-      $"Traits.CanStream ({reader.Traits.CanStream}) must agree with "
-        + $"IFormatStreamReader<{typeof(TRow).Name}> implementation ({declaresStreamReader})."
-    );
-  }
-
   // ── Deserialize-fixture law ───────────────────────────────────────────
 
   /// <summary>

@@ -66,19 +66,14 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
 
   /// <inheritdoc/>
   /// <remarks>
-  /// Composed traits — most-restrictive wins on constraints; both layers
-  /// must agree on capabilities. Medium-level traits dominate; format
-  /// contributes the streaming capability.
+  /// Composed traits: readable when the medium is, writable when the medium
+  /// is and the format has a writer that writes.
   /// </remarks>
   public StorageTraits Traits =>
     new()
     {
       CanRead = _medium.Traits.CanRead,
       CanWrite = _medium.Traits.CanWrite && _writer is not null && _writer.Traits.CanWrite,
-      IsPersistent = _medium.Traits.IsPersistent,
-      CanStream = _medium.Traits.CanStream && _reader.Traits.CanStream,
-      CanAppend = _medium.Traits.CanAppend,
-      IsTransactional = _medium.Traits.IsTransactional,
     };
 
   /// <inheritdoc/>

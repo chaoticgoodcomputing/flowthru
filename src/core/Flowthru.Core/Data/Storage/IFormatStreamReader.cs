@@ -2,8 +2,7 @@ namespace Flowthru.Data.Storage;
 
 /// <summary>
 /// Format extension that produces rows incrementally without buffering
-/// the full input. Implementing this interface is a *structural* claim —
-/// distinct from the runtime <see cref="StorageTraits.CanStream"/> flag —
+/// the full input. Implementing this interface is a *structural* claim
 /// that the format's deserialization path is genuinely streaming:
 /// bounded memory, no "parse-the-whole-array-then-yield" buffering.
 /// </summary>

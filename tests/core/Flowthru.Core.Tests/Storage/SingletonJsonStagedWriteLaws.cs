@@ -63,7 +63,7 @@ public class SingletonJsonStagedWriteLaws
   /// <summary>A medium that holds bytes but can't stage or delete them.</summary>
   private sealed class MemoryOnlyMedium : IStorageMedium
   {
-    public StorageTraits Traits { get; } = new() { IsPersistent = false };
+    public StorageTraits Traits { get; } = new();
 
     public FlowIO<bool> Exists() => FlowIO.Pure(false);
 

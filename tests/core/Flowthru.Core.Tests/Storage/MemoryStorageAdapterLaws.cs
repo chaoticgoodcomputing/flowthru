@@ -25,7 +25,7 @@ public class MemoryStorageAdapterLaws : IStorageAdapterLaws<int>
   // always returns Success because in-memory data has no on-disk
   // representation to validate. We override the missing-source-error
   // contract: the adapter's inspect always succeeds, even on an
-  // unwritten instance (matching its IsPersistent=false trait).
+  // unwritten instance (nothing outlives the adapter).
   // This makes the missing-source law a no-op pass for memory adapters.
 
   // Override the ProbeSample law — for the memory adapter, "missing"

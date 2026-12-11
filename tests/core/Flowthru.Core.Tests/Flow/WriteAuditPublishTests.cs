@@ -342,12 +342,16 @@ public class WriteAuditPublishTests
   [Test]
   public void ExplicitStagingAfterBind_Throws()
   {
+    // FT1417 reports this at build time; the throw is the backstop for an
+    // anchor the analyzer can't follow.
+#pragma warning disable FT1417
     Assert.Throws<InvalidOperationException>(
       () =>
         Item.Of<IEnumerable<Company>>("Orders")
           .Bind(b => b.Json().AtPath("orders.json"))
           .Staged(b => b.Memory())
     );
+#pragma warning restore FT1417
   }
 
   // ── A staged item written through a view ────────────────────────────────
@@ -757,7 +761,7 @@ public class WriteAuditPublishTests
     {
       private T? _value = seed;
 
-      public StorageTraits Traits { get; } = new() { IsPersistent = false };
+      public StorageTraits Traits { get; } = new();
 
       public FlowIO<T> Load() => FlowIO.Lift(() => _value!);
 

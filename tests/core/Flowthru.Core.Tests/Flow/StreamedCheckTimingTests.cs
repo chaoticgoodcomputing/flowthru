@@ -507,7 +507,7 @@ public class StreamedCheckTimingTests
       ISupportsFingerprint
     where T : notnull
   {
-    public StorageTraits Traits { get; } = new() { IsTransactional = true };
+    public StorageTraits Traits { get; } = new();
 
     public IFlowSink<T> OpenStreamingSink() => store;
 

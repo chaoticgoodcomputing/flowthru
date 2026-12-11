@@ -143,23 +143,6 @@ public class MemoryStorageAdapterTests
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // Traits
-  // ─────────────────────────────────────────────────────────────────────────
-
-  [Test]
-  public void Traits_ReportIsPersistentFalse()
-  {
-    // Pins the trait that drives pre-flight's per-item treatment: in-memory
-    // data is ephemeral and doesn't survive across pipeline runs.
-    var adapter = new MemoryStorageAdapter<MemoryRow>();
-    Assert.That(
-      adapter.Traits.IsPersistent,
-      Is.False,
-      "MemoryStorageAdapter is non-persistent by design."
-    );
-  }
-
-  // ─────────────────────────────────────────────────────────────────────────
   // Helpers
   // ─────────────────────────────────────────────────────────────────────────
 

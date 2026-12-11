@@ -70,11 +70,10 @@ public sealed class JsonFormatSerializer<TRow>
   /// Streaming: the read path is genuinely incremental via
   /// <see cref="JsonSerializer.DeserializeAsyncEnumerable{TValue}(Stream, JsonSerializerOptions?, CancellationToken)"/>,
   /// which yields top-level array elements without materialising the whole
-  /// array — so the serializer honestly implements
-  /// <see cref="IFormatStreamReader{TRow}"/> and declares
-  /// <see cref="StorageTraits.CanStream"/> = <c>true</c>.
+  /// array, so the serializer honestly implements
+  /// <see cref="IFormatStreamReader{TRow}"/>.
   /// </remarks>
-  public StorageTraits Traits => new() { CanStream = true };
+  public StorageTraits Traits => new();
 
   /// <inheritdoc/>
   public async IAsyncEnumerable<TRow> DeserializeRows(
