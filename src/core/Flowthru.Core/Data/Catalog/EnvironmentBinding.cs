@@ -2,7 +2,7 @@ namespace Flowthru.Data.Catalog;
 
 /// <summary>
 /// Marks a closed set of environments a catalog can run in: an abstract
-/// record with a private constructor and nested sealed cases (ADR 0011).
+/// record with a private constructor and nested sealed cases.
 /// A catalog over it derives from <see cref="CatalogAbstract{TEnv}"/>, and
 /// only anchors over it offer <c>Bind((env, b) =&gt; env switch { … })</c>.
 /// </summary>

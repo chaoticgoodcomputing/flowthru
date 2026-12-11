@@ -3,8 +3,8 @@ using Flowthru.Data.Catalog;
 namespace Flowthru.Tests.Kits.Catalog;
 
 /// <summary>
-/// Shared laws every <see cref="IBinding{T}"/> description must satisfy
-/// (ADR 0011): its <see cref="IBinding{T}.Values"/> round-trip through
+/// Shared laws every <see cref="IBinding{T}"/> description must satisfy:
+/// its <see cref="IBinding{T}.Values"/> round-trip through
 /// <see cref="IBinding{T}.WithValues"/>, unknown keys are ignored, and
 /// constructing and inspecting it does no I/O.
 /// </summary>
@@ -108,7 +108,7 @@ public abstract class IBindingLaws<T>
 
   /// <summary>
   /// Every resource check the description contributes is on a service it
-  /// lists in <see cref="IBinding{T}.ServiceDependencies"/> (ADR 0012).
+  /// lists in <see cref="IBinding{T}.ServiceDependencies"/>.
   /// Resource checks are matched to the items they affect by those services,
   /// so a check on an unlisted service could never reach its items.
   /// <c>Declare(…)</c> also throws at run time as a backstop.
@@ -135,7 +135,7 @@ public abstract class IBindingLaws<T>
 
   /// <summary>
   /// Constructing, inspecting and re-valuing a description does no I/O
-  /// (ADR 0011's core invariant): nothing it names is created, and nothing
+  /// (a binding's core invariant): nothing it names is created, and nothing
   /// throws because what it names doesn't exist yet.
   /// </summary>
   [Test]

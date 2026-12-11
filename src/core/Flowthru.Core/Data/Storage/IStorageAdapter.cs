@@ -56,7 +56,7 @@ public interface IStorageAdapter<T>
 
   /// <summary>
   /// The probe behind the built-in checks <c>"should exist"</c> and
-  /// <c>"should conform to the schema"</c> (ADR 0012): existence, format, and
+  /// <c>"should conform to the schema"</c>: existence, format, and
   /// field presence, on at most <paramref name="sampleSize"/> rows. Core calls
   /// it through the binding's <see cref="Quality.StructuralChecks{T}"/>, which
   /// decides how its errors become check results.

@@ -11,7 +11,7 @@ namespace Flowthru.Extensions.EFCore.Tests.Hosting;
 /// <c>UseEphemeralDatabase&lt;TContext&gt;</c> and
 /// <c>UseEphemeralSchema&lt;TContext&gt;</c>: the host provisions an ephemeral
 /// database or schema around each run, with the context factory resolved
-/// from DI, so no catalog holds a connection (ADR 0011).
+/// from DI, so no catalog holds a connection.
 /// </summary>
 [TestFixture]
 [Category("EFCore")]

@@ -96,7 +96,7 @@ public class PythonStepExtensionDescriptorTests
       attr.Inputs & StepContainerKind.Source,
       Is.EqualTo(StepContainerKind.None),
       "The Python extension does not currently declare Source (FlowSource) inputs — "
-        + "it consumes the eager Enumerable view and marshals via Arrow ([ADR-0008](/src/core/docs/adr/0008-streaming-reads-as-catalog-item-type.md))."
+        + "it consumes the eager Enumerable view and marshals via Arrow."
     );
   }
 }

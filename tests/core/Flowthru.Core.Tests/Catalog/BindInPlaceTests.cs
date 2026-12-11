@@ -5,7 +5,7 @@ using Microsoft.Extensions.Configuration;
 namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
-/// ADR 0011, single environment: an item declares its binding in place with
+/// Single environment: an item declares its binding in place with
 /// <c>.Bind(b => …)</c>, and the binding is an inspectable description rather
 /// than a live adapter.
 /// </summary>

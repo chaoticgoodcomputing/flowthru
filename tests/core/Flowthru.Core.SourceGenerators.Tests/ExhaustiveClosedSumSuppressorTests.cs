@@ -7,7 +7,7 @@ namespace Flowthru.Core.SourceGenerators.Tests;
 /// Tests for the CS8509 suppressor that pairs with FT0001. C# reports
 /// CS8509 on every switch over an abstract record, even a complete one;
 /// the suppressor removes it only when the type is closed (private
-/// constructor) and every case has an arm (ADR 0011).
+/// constructor) and every case has an arm.
 /// </summary>
 [TestFixture]
 public class ExhaustiveClosedSumSuppressorTests

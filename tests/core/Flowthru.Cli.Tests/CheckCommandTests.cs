@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Flowthru.Cli.Tests;
 
 /// <summary>
-/// ADR 0014: <c>flowthru check --env &lt;name&gt; [--item …] [--force]</c>
+/// <c>flowthru check --env &lt;name&gt; [--item …] [--force]</c>
 /// evaluates the <c>OnDemand</c> checks against stored data, honoring the
 /// check cache and ttls, and sets the exit code for cron or CI.
 /// </summary>

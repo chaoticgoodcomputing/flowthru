@@ -7,7 +7,7 @@ using Microsoft.CodeAnalysis;
 namespace Flowthru.FUnit.SourceGenerators;
 
 /// <summary>
-/// Emits test-framework runners for FUnit item tests (ADR 0015): classes
+/// Emits test-framework runners for FUnit item tests: classes
 /// marked <c>[FUnitItemTests(nameof(Item))]</c>.
 /// </summary>
 /// <remarks>

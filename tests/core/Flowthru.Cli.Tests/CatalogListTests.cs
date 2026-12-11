@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Flowthru.Cli.Tests;
 
 /// <summary>
-/// ADR 0013: <c>flowthru catalog list --env &lt;name&gt;</c> prints the resolved
+/// <c>flowthru catalog list --env &lt;name&gt;</c> prints the resolved
 /// checks × timings matrix of the registered flows, and runs nothing.
 /// </summary>
 [TestFixture]

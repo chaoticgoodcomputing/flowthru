@@ -5,7 +5,7 @@ namespace Flowthru.FUnit.SourceGenerators;
 
 /// <summary>
 /// The format-versus-schema rule a fixture attribute declares with
-/// <c>[FixtureHolds(shapes, schemaInterfaces…)]</c> (ADR 0015). Each format
+/// <c>[FixtureHolds(shapes, schemaInterfaces…)]</c>. Each format
 /// extension contributes its rule by declaring it on its own attribute, so
 /// FUnit's analyzer needs no knowledge of any format.
 /// </summary>

@@ -10,10 +10,8 @@ import * as vscode from 'vscode';
  *   - F5: failure debug panel (logs + input/output peek via Inspector)
  *   - F6: built-last vs. now diff against the .flowthru/manifests/ snapshot
  *
- * Contracts this extension consumes: the snapshot lifecycle
- * ([ADR-0002](/src/tools/docs/adr/0002-snapshot-lifecycle.md)), and the
- * Inspector RPC protocol, whose ADR is parked on the `adr/inspector-rpc` branch
- * until the Inspector is built.
+ * Contracts this extension consumes: the snapshot lifecycle, and the
+ * Inspector RPC protocol, which is still to be designed alongside the Inspector.
  */
 export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(

@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Flowthru.Data.Storage.EFCore;
 
 /// <summary>
-/// The checks EF Core bindings contribute (ADR 0012): resource checks on the
+/// The checks EF Core bindings contribute: resource checks on the
 /// <see cref="DbContext"/> every item bound through it shares, and the
 /// built-in checks with facet-only column-type drift reported as a warning.
 /// </summary>

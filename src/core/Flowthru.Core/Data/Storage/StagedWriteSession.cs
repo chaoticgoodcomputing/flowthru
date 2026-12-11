@@ -3,7 +3,7 @@ namespace Flowthru.Data.Storage;
 /// <summary>
 /// The writes one step's save stages together, from its first
 /// <see cref="ISupportsStagedWrite{T}.Stage"/> to its last promotion or
-/// discard (ADR 0013's <c>AfterWrite</c>). Lets stagers over one store share
+/// discard (<c>AfterWrite</c>). Lets stagers over one store share
 /// what they hold open between staging and promotion.
 /// </summary>
 /// <remarks>

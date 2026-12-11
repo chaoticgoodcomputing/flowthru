@@ -6,6 +6,8 @@ exemplars:
   - /src/core/Flowthru.Core/Validation/Runtime/ConflictKeys.cs
   - /src/core/Flowthru.Core/Step/IStepNode.cs
   - /src/core/Flowthru.Core/Flow/ExecutionOptions.cs
+  - /src/core/Flowthru.Core/Data/Storage/StorageTraits.cs
+  - /src/extensions/Flowthru.Extensions.EFCore/Data/Storage/EFCore/Internal/EFCoreConflictProfile.cs
 ---
 
 # Step concurrency is a conflict relation over the DAG, driven by per-resource capacity profiles

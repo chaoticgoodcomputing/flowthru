@@ -3,7 +3,7 @@ using Flowthru.Data.Catalog;
 namespace Flowthru.Data.Quality;
 
 /// <summary>
-/// The moments a check can run at (ADR 0013). A check runs at a set of them,
+/// The moments a check can run at. A check runs at a set of them,
 /// declared with <c>at:</c>; without one it is <see cref="Auto"/> and the
 /// engine derives the set from the item's role and binding.
 /// </summary>
@@ -51,7 +51,7 @@ public enum CheckKind
   Value = 2,
 
   /// <summary>
-  /// A built-in check (<c>.CheckExists()</c> and the like, ADR 0012), answered
+  /// A built-in check (<c>.CheckExists()</c> and the like), answered
   /// by the adapter's probes. Its timings depend on which built-in it is, so
   /// they resolve through <see cref="BuiltinChecks.Resolve(BuiltinCheckKind, CheckAt, ItemRole)"/>, not
   /// <see cref="CheckTimings.Resolve"/>.
@@ -115,15 +115,15 @@ public abstract record ItemRole
 /// </param>
 public readonly record struct ResolvedTimings(CheckAt At, CheckAt Unhonored);
 
-/// <summary>Resolves a check's <c>at:</c> against an item's role and binding (ADR 0013).</summary>
+/// <summary>Resolves a check's <c>at:</c> against an item's role and binding.</summary>
 public static class CheckTimings
 {
   /// <summary>Both pre-flight tiers.</summary>
   public const CheckAt PreFlight = CheckAt.PreFlightSample | CheckAt.PreFlightFull;
 
   /// <summary>
-  /// The timings a check runs at. <see cref="CheckAt.Auto"/> resolves per
-  /// ADR 0013's table; an explicit set is narrowed to the cells the item's
+  /// The timings a check runs at. <see cref="CheckAt.Auto"/> resolves from
+  /// the item's role and binding; an explicit set is narrowed to the cells the item's
   /// role and binding allow, and never widened.
   /// </summary>
   /// <param name="kind">What the check judges.</param>
@@ -144,7 +144,7 @@ public static class CheckTimings
 
     // What a memory binding holds after the write is the reference the step
     // returned, so its AfterWrite is its BeforeWrite. Only AfterWrite
-    // collapses (ADR 0013): an explicit BeforeRead stays a request the item
+    // collapses: an explicit BeforeRead stays a request the item
     // can't honor, and is reported like any other.
     if (role is ItemRole.Memory && (declared & CheckAt.AfterWrite) != 0)
       declared = (declared & ~CheckAt.AfterWrite) | CheckAt.BeforeWrite;

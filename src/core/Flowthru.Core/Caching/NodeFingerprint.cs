@@ -28,7 +28,7 @@ public sealed record NodeFingerprint(string Value, DateTimeOffset RecordedAt)
   private readonly IReadOnlyDictionary<string, ObservationCacheEntry>? _observations;
 
   /// <summary>
-  /// An item's recorded check outcomes, by check id (ADR 0014). Empty for
+  /// An item's recorded check outcomes, by check id. Empty for
   /// steps. Merged per check id, last write wins, independently of
   /// <see cref="Value"/>.
   /// </summary>
@@ -39,7 +39,7 @@ public sealed record NodeFingerprint(string Value, DateTimeOffset RecordedAt)
   }
 
   /// <summary>
-  /// An item's recorded observation values, by observation id (ADR 0017),
+  /// An item's recorded observation values, by observation id,
   /// stored next to <see cref="Checks"/> and merged the same way.
   /// </summary>
   public IReadOnlyDictionary<string, ObservationCacheEntry> Observations
@@ -50,7 +50,7 @@ public sealed record NodeFingerprint(string Value, DateTimeOffset RecordedAt)
 
   /// <summary>
   /// Set when the item's stored data failed an <c>AfterWrite</c> check that
-  /// couldn't be withheld (ADR 0013): readers refuse the item until a step
+  /// couldn't be withheld: readers refuse the item until a step
   /// rewrites it and its checks pass. <c>null</c> when the item is valid.
   /// </summary>
   public InvalidItemMark? Invalid { get; init; }
@@ -71,7 +71,7 @@ public sealed record NodeFingerprint(string Value, DateTimeOffset RecordedAt)
 }
 
 /// <summary>
-/// One check's cached outcome (ADR 0014). Valid only for the exact
+/// One check's cached outcome. Valid only for the exact
 /// (<paramref name="DefinitionHash"/>, <paramref name="ItemFingerprint"/>)
 /// pair it was recorded against, and only within the check's <c>ttl:</c>.
 /// </summary>
@@ -93,7 +93,7 @@ public sealed record CheckCacheEntry(
 ) : IStructuredSerializable;
 
 /// <summary>
-/// One observation's cached value (ADR 0017). Reused only for the exact
+/// One observation's cached value. Reused only for the exact
 /// (<paramref name="DefinitionHash"/>, <paramref name="ItemFingerprint"/>)
 /// pair it was recorded against.
 /// </summary>

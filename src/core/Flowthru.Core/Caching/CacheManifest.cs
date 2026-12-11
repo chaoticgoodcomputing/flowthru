@@ -85,7 +85,7 @@ public sealed record CacheManifest(
   public bool IsCurrentSchema() => SchemaVersion == CacheManifestSchema.CurrentVersion;
 
   /// <summary>
-  /// Cached resource-check outcomes (ADR 0014), keyed by the resource's
+  /// Cached resource-check outcomes, keyed by the resource's
   /// display name; only <see cref="NodeFingerprint.Checks"/> is used, since a
   /// resource has no fingerprint. Only checks with a <c>ttl:</c> are reused.
   /// </summary>
@@ -135,7 +135,7 @@ public static class CacheManifestSchema
   ///   <item><c>1</c> — Phase 6: single <c>Entries</c> dict of per-step composite hashes.</item>
   ///   <item><c>2</c> — Phase 8: split into <c>Steps</c> and <c>Items</c> so the
   ///     per-DAG-node fingerprinting design has a complete persisted view.</item>
-  ///   <item><c>3</c> — ADR 0014: each item entry nests its cached check outcomes
+  ///   <item><c>3</c> — Each item entry nests its cached check outcomes
   ///     (<see cref="NodeFingerprint.Checks"/>) and an invalid mark
   ///     (<see cref="NodeFingerprint.Invalid"/>).</item>
   /// </list>

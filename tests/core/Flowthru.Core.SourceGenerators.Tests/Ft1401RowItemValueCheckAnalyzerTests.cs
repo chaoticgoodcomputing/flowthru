@@ -4,7 +4,7 @@ namespace Flowthru.Core.SourceGenerators.Tests;
 
 /// <summary>
 /// Tests for <see cref="RowItemValueCheckAnalyzer"/>, the <c>FT1401</c>
-/// analyzer. ADR 0012: a row item's <c>.Check</c> must build through the
+/// analyzer. A row item's <c>.Check</c> must build through the
 /// ODCS metric builder, but C# also binds the single-value
 /// <c>Check(Func&lt;T, bool&gt;)</c> there, which would let plain LINQ over
 /// every row in memory slip through.

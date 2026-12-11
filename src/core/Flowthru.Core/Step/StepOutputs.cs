@@ -7,8 +7,8 @@ using Flowthru.Validation.Runtime;
 namespace Flowthru.Step;
 
 /// <summary>
-/// The engine's hook between a step returning and its outputs being saved
-/// (ADR 0013). Every output's <c>BeforeWrite</c> checks run before any output
+/// The engine's hook between a step returning and its outputs being saved.
+/// Every output's <c>BeforeWrite</c> checks run before any output
 /// is saved, so a failure writes nothing. After the saves, the
 /// <c>AfterWrite</c> checks judge what the stores hold: staged writes are
 /// promoted only when every output passes.
@@ -130,14 +130,14 @@ public static class StepOutputs
     }
 
     // Every output is written and passed: record the outcomes against what
-    // the stores now hold, and lift any invalid mark (ADR 0014).
+    // the stores now hold, and lift any invalid mark.
     if (CheckCache.Current is { } cache)
     {
       foreach (var output in outputs)
         await output.RecordAsync(cache, ct).ConfigureAwait(false);
     }
 
-    // Observations (ADR 0017) describe what was written; they never fail the save.
+    // Observations describe what was written; they never fail the save.
     foreach (var output in outputs)
       await output.ObserveAsync(ct).ConfigureAwait(false);
     return null;
@@ -178,13 +178,13 @@ public abstract class StepOutput
 
   /// <summary>
   /// Once every output is written and passed: record the checks' outcomes
-  /// against the stored fingerprint and lift the item's invalid mark (ADR 0014).
+  /// against the stored fingerprint and lift the item's invalid mark.
   /// </summary>
   internal abstract Task RecordAsync(CheckCache cache, CancellationToken ct);
 
   /// <summary>
   /// Once every output is written: report the observations computed before
-  /// the write and compute the ones that run after it (ADR 0017). Never fails.
+  /// the write and compute the ones that run after it. Never fails.
   /// </summary>
   internal abstract Task ObserveAsync(CancellationToken ct);
 }

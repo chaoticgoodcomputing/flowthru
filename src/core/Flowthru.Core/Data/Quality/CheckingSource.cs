@@ -4,7 +4,7 @@ using Flowthru.Validation.Runtime;
 namespace Flowthru.Data.Quality;
 
 /// <summary>
-/// A stream whose rows are judged as they're pulled (ADR 0013's streaming
+/// A stream whose rows are judged as they're pulled (the streaming
 /// mode of <c>BeforeRead</c>): row checks judge each row before it reaches the
 /// consumer, dataset metrics settle at the end of the stream. A failed
 /// <see cref="CheckSeverity.Error"/> check fails the stream with

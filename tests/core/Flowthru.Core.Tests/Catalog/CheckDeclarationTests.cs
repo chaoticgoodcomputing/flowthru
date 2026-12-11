@@ -4,7 +4,7 @@ using Flowthru.Data.Quality;
 namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
-/// ADR 0012: items declare row checks (<c>.CheckEach</c>) and value checks
+/// Items declare row checks (<c>.CheckEach</c>) and value checks
 /// (<c>.Check</c>) in their builder chain, with "should" labels, ids derived
 /// from the labels, and a severity.
 /// </summary>
@@ -213,7 +213,7 @@ public class CheckDeclarationTests
   [Test]
   public void CheckMethods_TakeNoEnvironmentArgument()
   {
-    // Checks never vary by environment (ADR 0012): nothing on the check
+    // Checks never vary by environment: nothing on the check
     // surface accepts the environment type.
     var checkMethods = typeof(ItemAnchor<,>)
       .GetMethods()

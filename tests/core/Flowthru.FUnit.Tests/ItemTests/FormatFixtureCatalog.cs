@@ -12,7 +12,7 @@ public partial record RunLimits
 }
 
 /// <summary>
-/// Item tests whose fixtures are Excel, Parquet and XML files (ADR 0015): each
+/// Item tests whose fixtures are Excel, Parquet and XML files: each
 /// format extension's fixture attribute binds the item to its file for the
 /// test, whatever the item is stored as.
 /// </summary>

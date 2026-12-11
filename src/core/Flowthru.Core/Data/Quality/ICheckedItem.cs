@@ -12,7 +12,7 @@ public interface ICheckedItem
   /// <summary>True when the item declares at least one check.</summary>
   bool HasChecks { get; }
 
-  /// <summary>True when the item declares at least one observation (ADR 0017).</summary>
+  /// <summary>True when the item declares at least one observation.</summary>
   bool HasObservations => false;
 
   /// <summary>
@@ -31,7 +31,7 @@ public interface ICheckedItem
 
   /// <summary>
   /// <c>true</c> when some check runs at one of <paramref name="timings"/> on
-  /// this item as an input the run doesn't write (ADR 0013).
+  /// this item as an input the run doesn't write.
   /// </summary>
   bool HasChecksAt(CheckAt timings) => HasChecks;
 
@@ -46,7 +46,7 @@ public interface ICheckedItem
   /// <see cref="RunChecksAt"/> for an item whose role in the run is given:
   /// <paramref name="writtenByRun"/> when a step of the flow writes it. With
   /// a <see cref="Caching.CheckCache.Current"/>, a check whose pass was
-  /// recorded against the stored fingerprint isn't re-run (ADR 0014). Used
+  /// recorded against the stored fingerprint isn't re-run. Used
   /// for a cached step's outputs and by <c>flowthru check</c>.
   /// </summary>
   FlowIO<ItemReport> RunStoredChecks(CheckAt timings, bool writtenByRun, int? sampleRows = null) =>
@@ -59,7 +59,7 @@ public interface ICheckedItem
   ItemReport SkipChecksAt(CheckAt timings, string detail) => SkipChecks(detail);
 
   /// <summary>
-  /// Each declared check's and observation's row of the checks × timings matrix (ADR 0013), for
+  /// Each declared check's and observation's row of the checks × timings matrix, for
   /// this item in the selected environment, given whether the flows write it.
   /// </summary>
   IReadOnlyList<CheckTimingRow> ResolveTimings(bool writtenByRun) => [];

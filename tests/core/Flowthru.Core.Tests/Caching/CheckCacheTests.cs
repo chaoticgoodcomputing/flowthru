@@ -6,7 +6,7 @@ using Flowthru.Validation.Runtime;
 namespace Flowthru.Core.Tests.Caching;
 
 /// <summary>
-/// ADR 0014: a cached check outcome stands in for running the check only for
+/// A cached check outcome stands in for running the check only for
 /// the exact (definition hash, item fingerprint) pair it was recorded against,
 /// within the check's <c>ttl:</c>, and only when it passed.
 /// </summary>
@@ -300,7 +300,7 @@ public class CheckCacheTests
     Assert.That(cleared.InvalidMark("Companies"), Is.Null);
   }
 
-  // ── Observed values (ADR 0017) ─────────────────────────────────────────
+  // ── Observed values ─────────────────────────────────────────
 
   [Test]
   public void AnObservedValue_IsReused_OnlyForItsFingerprintAndDefinition()

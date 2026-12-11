@@ -9,8 +9,8 @@ namespace Flowthru.FUnit.SourceGenerators;
 
 /// <summary>
 /// A check declared on an item: its label and where the label is written.
-/// <paramref name="IsObservation"/> marks an observation (<c>.Observe</c>,
-/// ADR 0017), which is read by label like a check but never passes or fails.
+/// <paramref name="IsObservation"/> marks an observation (<c>.Observe</c>),
+/// which is read by label like a check but never passes or fails.
 /// </summary>
 internal sealed record DeclaredCheck(string Label, Location Location, bool IsObservation = false);
 
@@ -23,7 +23,7 @@ internal sealed record DeclaredCheck(string Label, Location Location, bool IsObs
 /// isn't a constant, or the anchor passes through a method outside Flowthru,
 /// such as a helper that adds shared checks), the item is unattributable
 /// and the item-test analyzers stay quiet for it; the test run's
-/// "did you mean" is the backstop (ADR 0015).
+/// "did you mean" is the backstop.
 /// </remarks>
 internal static class ItemCheckAttribution
 {

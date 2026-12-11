@@ -97,7 +97,7 @@ public sealed class UsersClient
 public sealed record NameFilter(string Prefix);
 
 /// <summary>
-/// ADR 0011: <c>.Bind(b =&gt; b.Using&lt;TClient&gt;().Gql(…))</c> describes a
+/// <c>.Bind(b =&gt; b.Using&lt;TClient&gt;().Gql(…))</c> describes a
 /// GraphQL item whose operations take the client from DI, resolved only when
 /// the item binds.
 /// </summary>

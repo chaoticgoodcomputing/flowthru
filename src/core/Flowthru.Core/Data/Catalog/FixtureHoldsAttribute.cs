@@ -17,7 +17,7 @@ public enum FixtureShapes
 /// <summary>
 /// Declares which items a <see cref="FixtureAttribute"/> subclass's format can
 /// hold, so FUnit's analyzer can report a fixture that can't hold its item as
-/// a build error (FU202) instead of a test-time failure (ADR 0015). Each
+/// a build error (FU202) instead of a test-time failure. Each
 /// format extension puts one on its fixture attribute.
 /// </summary>
 /// <example>

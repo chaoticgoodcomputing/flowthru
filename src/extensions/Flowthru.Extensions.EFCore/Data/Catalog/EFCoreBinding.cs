@@ -108,7 +108,7 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf> : IBinding<T>
   public Quality.StructuralChecks<T> StructuralChecks => EFCoreChecks.Structural<T>();
 
   /// <summary>
-  /// The traits that decide when the item's checks run (ADR 0013). The
+  /// The traits that decide when the item's checks run. The
   /// default save replaces the stored rows, losslessly; a custom save reports
   /// the write mode declared to <see cref="WithSave"/>, so <c>Auto</c> checks
   /// also run after a write that appends or merges. Every save stages as a

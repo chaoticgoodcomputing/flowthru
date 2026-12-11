@@ -10,8 +10,7 @@ namespace Flowthru.Core.SourceGenerators.Catalog;
 
 /// <summary>
 /// FT1410: an item declared without <c>.Bind(…)</c> in a catalog that turns on
-/// strict mode with <c>protected override bool RequireExplicitBindings =&gt; true</c>
-/// (ADR 0011).
+/// strict mode with <c>protected override bool RequireExplicitBindings =&gt; true</c>.
 /// </summary>
 /// <remarks>
 /// Only what the build can see is judged: the override must return the

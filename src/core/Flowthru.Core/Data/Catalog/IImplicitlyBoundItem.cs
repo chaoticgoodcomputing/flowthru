@@ -2,7 +2,7 @@ namespace Flowthru.Data.Catalog;
 
 /// <summary>
 /// An item that may have been declared with no <c>.Bind</c>, and so bound in
-/// memory implicitly. ADR 0011 allows that only for an intermediate written
+/// memory implicitly. That is allowed only for an intermediate written
 /// and read within the run, which hermetic pre-flight verifies.
 /// </summary>
 internal interface IImplicitlyBoundItem

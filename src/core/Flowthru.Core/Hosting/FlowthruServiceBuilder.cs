@@ -123,7 +123,7 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
           }
         }
         // Items declared with .Bind resolve their descriptions against the
-        // host's configuration and data root (ADR 0011).
+        // host's configuration and data root.
         abstractCatalog.AttachBindingContext(
           new BindingContext(
             configuration: sp.GetService<IConfiguration>(),
