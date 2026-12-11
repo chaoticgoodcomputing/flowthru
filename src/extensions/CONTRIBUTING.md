@@ -157,7 +157,7 @@ _Avoid_: staging resolver, staging provider
 _Avoid_: promotion strategy, publish mode
 
 **Provisioning (Extension Developer)**: A live store that can create where it writes implements `ISupportsProvisioning`. `Provision()` creates what is missing and only adds; it reports the [[Namespace]] it created, with the provider's object ID for it, and Core records it. A store whose provider gives namespaces a stable identity (a PostgreSQL schema's OID) also reports `Namespace` (a credential-free key and a display) and implements `IdentifyNamespace()` and `DropNamespace(expectedObjectId)`, which must check the ID again in the same transaction as the drop. Core decides when to provision, what to record, and what `flowthru clean` drops; the store never drops on its own. A store with no namespace it can identify reports `Namespace = null` and may still create tables.
-_Avoid_: lifecycle, ephemeral resource, setup hook
+_Avoid_: ephemeral resource, setup hook
 
 **Storage facets**: The `StorageFacets` record every item returns from `IItem.StorageFacets`: the optional capabilities its storage offers (fingerprint, efficient count, bulk export, bulk import, staged-leftover cleanup) and its storage kind. `StorageFacets.Of(adapter)` reads them off a storage adapter; a view returns its origin's, and a view that hides a capability returns `origin.StorageFacets with { BulkImport = null }`. Callers read them through `ItemExtensions` (`item.TryGetFingerprint()`, `item.StorageKind()`), never off the record by hand.
 
