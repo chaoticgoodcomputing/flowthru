@@ -144,8 +144,8 @@ public sealed class BindingContext
   /// The effective description of item <paramref name="label"/>: each value
   /// overridden by <c>Flowthru:Catalog:&lt;label&gt;:&lt;Key&gt;</c> when
   /// configured (a configured list replaces the code's list whole; see
-  /// <see cref="BindingValues"/>), then <see cref="BindingKeys.Path"/> resolved against
-  /// <see cref="DataRoot"/>. Performs no I/O.
+  /// <see cref="BindingValues"/>), then a local <see cref="BindingKeys.Path"/>
+  /// resolved against <see cref="DataRoot"/>. Performs no I/O.
   /// </summary>
   public IBinding<T> Resolve<T>(string label, IBinding<T> binding)
     where T : notnull
@@ -199,12 +199,18 @@ public sealed class BindingContext
         }
       }
     }
-    if (values.TryGetValue(BindingKeys.Path, out var path))
+    if (values.TryGetValue(BindingKeys.Path, out var path) && PathIsLocal(binding))
     {
       values[BindingKeys.Path] = ResolvePath(path);
     }
     return values;
   }
+
+  // A remote medium's Path (an HTTP path under its base URI) is no local
+  // path, so it never resolves against the data root.
+  private static bool PathIsLocal<T>(IBinding<T> binding)
+    where T : notnull =>
+    binding is not IBinding<T, object, IMediumPart> { MediumPart.ResolvesAgainstDataRoot: false };
 
   /// <summary>
   /// Resolve <paramref name="path"/> against <see cref="DataRoot"/>. Absolute

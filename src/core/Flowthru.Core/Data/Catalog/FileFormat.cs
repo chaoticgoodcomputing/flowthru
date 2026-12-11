@@ -67,10 +67,17 @@ public abstract record FileFormat<T, TSelf> : IAnd<TSelf, TSelf>
   /// Store the value in a local file at <paramref name="path"/>. A relative
   /// path resolves against the data root registered with <c>UseDataRoot(…)</c>.
   /// A path with a URI scheme (<c>s3://</c>) is a pre-flight error: bind a
-  /// remote location through its medium's method.
+  /// remote location through its medium's method
+  /// (<c>.OnS3(bucket).At(key)</c>, <c>.OnHttp(baseUri).At(path)</c>).
   /// </summary>
-  public FileBinding<T, TSelf, LocalMedium> AtPath(string path) =>
-    new(Self, new LocalMedium(path));
+  public FileBinding<T, TSelf, LocalMedium> AtPath(string path) => On(new LocalMedium(path));
+
+  /// <summary>
+  /// Join this format with <paramref name="medium"/>: the location's medium
+  /// package calls it from its own entry method (<c>.OnS3(bucket).At(key)</c>).
+  /// </summary>
+  public FileBinding<T, TSelf, TMedium> On<TMedium>(TMedium medium)
+    where TMedium : Medium<TMedium> => new(Self, medium);
 
   /// <summary>
   /// Store the value at <paramref name="uri"/>, opened through the host's
@@ -129,7 +136,9 @@ public abstract record FileFormat<T, TSelf> : IAnd<TSelf, TSelf>
 /// <typeparam name="T">The value one file holds.</typeparam>
 /// <typeparam name="TFormat">The format half.</typeparam>
 /// <typeparam name="TMedium">The medium half.</typeparam>
-public sealed record FileBinding<T, TFormat, TMedium> : IBinding<T, TFormat, TMedium>, IComposedBinding
+public sealed record FileBinding<T, TFormat, TMedium>
+  : IBinding<T, TFormat, TMedium>,
+    IComposedBinding
   where T : notnull
   where TFormat : FileFormat<T, TFormat>
   where TMedium : Medium<TMedium>
@@ -194,7 +203,6 @@ public sealed record FileBinding<T, TFormat, TMedium> : IBinding<T, TFormat, TMe
 
   BindingContext IComposedBinding.WithLiveMedium(BindingContext context) =>
     context.WithMedium(MediumPart.CreateMedium(context));
-
 }
 
 /// <summary>

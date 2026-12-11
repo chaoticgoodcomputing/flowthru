@@ -23,7 +23,7 @@ namespace Flowthru.Data.Catalog;
 /// </para>
 /// </remarks>
 /// <typeparam name="TSelf">The deriving record.</typeparam>
-public abstract record Medium<TSelf> : IAnd<TSelf, TSelf>
+public abstract record Medium<TSelf> : IAnd<TSelf, TSelf>, IMediumPart
   where TSelf : Medium<TSelf>
 {
   /// <summary>This medium as its own type (<c>=&gt; this</c>).</summary>
@@ -53,9 +53,25 @@ public abstract record Medium<TSelf> : IAnd<TSelf, TSelf>
   /// </summary>
   public abstract IStorageMedium CreateMedium(BindingContext context);
 
+  /// <summary>
+  /// <c>true</c> when the medium's <see cref="BindingKeys.Path"/> value is a
+  /// local path that resolves against the data root; only the local file
+  /// medium's does.
+  /// </summary>
+  private protected virtual bool ResolvesAgainstDataRoot => false;
+
+  bool IMediumPart.ResolvesAgainstDataRoot => ResolvesAgainstDataRoot;
+
   TSelf IAnd<TSelf, TSelf>.Left => Self;
 
   TSelf IAnd<TSelf, TSelf>.Right => Self;
+}
+
+/// <summary>What Core reads from any medium half, whatever its type.</summary>
+internal interface IMediumPart
+{
+  /// <summary>Whether its <see cref="BindingKeys.Path"/> resolves against the data root.</summary>
+  bool ResolvesAgainstDataRoot { get; }
 }
 
 /// <summary>
@@ -65,7 +81,10 @@ public abstract record Medium<TSelf> : IAnd<TSelf, TSelf>
 /// It can be written, stages writes (a hidden temporary name, then a rename),
 /// and is byte-addressable.
 /// </summary>
-public sealed partial record LocalMedium : Medium<LocalMedium>, IStagingMedium, IByteAddressableBinding
+public sealed partial record LocalMedium
+  : Medium<LocalMedium>,
+    IStagingMedium,
+    IByteAddressableBinding
 {
   /// <summary>A local file at <paramref name="path"/>.</summary>
   /// <exception cref="ArgumentException"><paramref name="path"/> is blank.</exception>
@@ -94,7 +113,10 @@ public sealed partial record LocalMedium : Medium<LocalMedium>, IStagingMedium, 
   {
     ArgumentNullException.ThrowIfNull(values);
     return values.TryGetValue(BindingKeys.Path, out var path) && !string.IsNullOrWhiteSpace(path)
-      ? this with { Path = path }
+      ? this with
+      {
+        Path = path,
+      }
       : this;
   }
 
@@ -109,17 +131,20 @@ public sealed partial record LocalMedium : Medium<LocalMedium>, IStagingMedium, 
     if (SchemeOf(Path) is { } scheme)
       throw new InvalidOperationException(
         $"AtPath takes a local file path, but '{Path}' starts with {scheme}://. "
-          + "Bind a remote location through its medium's method instead of AtPath, "
-          + $"for example .AtUri(\"{Path}\")."
+          + "Bind a remote location through its medium's method instead of AtPath: "
+          + ".OnS3(bucket).At(key) for s3://, .OnHttp(baseUri).At(path) for http(s)://."
       );
-    var resolver =
-      context.Resolver ?? StorageMediumResolver.Current ?? StorageMediumResolver.Filesystem;
-    return resolver.Resolve(Path);
+    return new FileStorageMedium(
+      Uri.TryCreate(Path, UriKind.Absolute, out var uri) && uri.IsFile ? uri.LocalPath : Path
+    );
   }
 
   /// <inheritdoc/>
   public ISupportsByteLocation CreateByteLocation(BindingContext context) =>
-    CreateMedium(context) as ISupportsByteLocation ?? new FileStorageMedium(Path);
+    (FileStorageMedium)CreateMedium(context);
+
+  /// <inheritdoc/>
+  private protected override bool ResolvesAgainstDataRoot => true;
 
   /// <summary>
   /// The URI scheme <paramref name="path"/> starts with, or <c>null</c> for a
@@ -128,7 +153,8 @@ public sealed partial record LocalMedium : Medium<LocalMedium>, IStagingMedium, 
   internal static string? SchemeOf(string path)
   {
     var match = SchemePattern().Match(path);
-    return match.Success
+    return
+      match.Success
       && !string.Equals(match.Groups[1].Value, "file", StringComparison.OrdinalIgnoreCase)
       ? match.Groups[1].Value
       : null;
@@ -178,7 +204,10 @@ public sealed record UriMedium : Medium<UriMedium>
   {
     ArgumentNullException.ThrowIfNull(values);
     return values.TryGetValue(BindingKeys.Path, out var uri) && !string.IsNullOrWhiteSpace(uri)
-      ? this with { Uri = uri }
+      ? this with
+      {
+        Uri = uri,
+      }
       : this;
   }
 
