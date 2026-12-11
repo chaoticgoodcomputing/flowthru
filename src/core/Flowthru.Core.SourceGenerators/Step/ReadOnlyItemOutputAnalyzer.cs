@@ -212,7 +212,8 @@ public sealed class ReadOnlyItemOutputAnalyzer : DiagnosticAnalyzer
       }
     && invocation.FirstAncestorOrSelf<LambdaExpressionSyntax>() is { } lambda
     && LambdaParameter(lambda) == receiver.Identifier.Text
-    && lambda.Parent is ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax bind } }
+    && lambda.Parent
+      is ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax bind } }
     && bind.Expression is MemberAccessExpressionSyntax { Name.Identifier.Text: "Bind" };
 
   private static string? LambdaParameter(LambdaExpressionSyntax lambda) =>
