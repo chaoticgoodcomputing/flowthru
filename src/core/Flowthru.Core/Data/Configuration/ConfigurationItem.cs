@@ -172,7 +172,7 @@ internal sealed class ConfigurationItem<T>
     }
     var bytes = Encoding.UTF8.GetBytes(canonicalized.ToString());
     var hash = sha.ComputeHash(bytes);
-    return Convert.ToHexString(hash).Substring(0, 16);
+    return Convert.ToHexString(hash).ToLowerInvariant();
   }
 
   /// <summary>

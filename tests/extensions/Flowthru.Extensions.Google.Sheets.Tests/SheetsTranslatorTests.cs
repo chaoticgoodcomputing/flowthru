@@ -262,6 +262,14 @@ public sealed class SheetsTranslatorTests
     Assert.That(back, Is.EqualTo(original).Within(TimeSpan.FromMilliseconds(1)));
   }
 
+  [Test]
+  public void SerialDate_RoundTrips_AWholeSecondExactly()
+  {
+    var original = new DateTime(2022, 3, 1, 10, 0, 0);
+    var back = SheetsTranslator.FromSerial(SheetsTranslator.ToSerial(original));
+    Assert.That(back, Is.EqualTo(original));
+  }
+
   // ── Google read result → neutral FieldValue ──────────────────────────────
 
   [Test]

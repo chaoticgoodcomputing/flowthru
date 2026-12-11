@@ -82,3 +82,63 @@ public class CsvStagedWriteLaws : ISupportsStagedWriteLaws<IEnumerable<FlatRow>>
       },
     ];
 }
+
+/// <summary>
+/// Runs <see cref="IStorageAdapterLaws{T}"/> against the adapter a CSV binding
+/// builds over a file; a missing file is the missing source.
+/// </summary>
+[TestFixture]
+public class CsvStorageAdapterLaws : IStorageAdapterLaws<IEnumerable<FlatRow>>
+{
+  private string _root = null!;
+
+  [SetUp]
+  public void SetUp()
+  {
+    _root = Path.Combine(Path.GetTempPath(), $"flowthru-csv-laws-{Guid.NewGuid():N}");
+    Directory.CreateDirectory(_root);
+  }
+
+  [TearDown]
+  public void TearDown()
+  {
+    if (Directory.Exists(_root))
+      Directory.Delete(_root, recursive: true);
+  }
+
+  private IStorageAdapter<IEnumerable<FlatRow>> Create() =>
+    Item.Of<IEnumerable<FlatRow>>("Rows")
+      .Bind(b => b.Csv().AtPath(Path.Combine(_root, $"rows-{Guid.NewGuid():N}.csv")))
+      .Binding!.CreateAdapter(BindingContext.Empty.ForItem("Rows"));
+
+  protected override IStorageAdapter<IEnumerable<FlatRow>> CreateWellFormed() => Create();
+
+  protected override IStorageAdapter<IEnumerable<FlatRow>> CreateMissingSource() => Create();
+
+  protected override IEnumerable<FlatRow> SampleData { get; } =
+    [
+      new()
+      {
+        Id = 1,
+        Name = "alpha",
+        Value = 1.5,
+      },
+      new()
+      {
+        Id = 2,
+        Name = "beta, with a comma",
+        Value = -2,
+      },
+    ];
+
+  protected override IEqualityComparer<IEnumerable<FlatRow>>? Comparer { get; } =
+    new SequenceComparer();
+
+  private sealed class SequenceComparer : IEqualityComparer<IEnumerable<FlatRow>>
+  {
+    public bool Equals(IEnumerable<FlatRow>? x, IEnumerable<FlatRow>? y) =>
+      x is not null && y is not null && x.SequenceEqual(y);
+
+    public int GetHashCode(IEnumerable<FlatRow> obj) => obj.Count();
+  }
+}

@@ -97,7 +97,7 @@ public class GqlQueryStorageAdapterTests
   }
 
   [Test]
-  public async Task Exists_AlwaysTrue()
+  public async Task Exists_EndpointAnswersWithData_IsTrue()
   {
     var query = new GqlQuery<TestPagedResult, TestUser>(
       label: "users",
@@ -112,6 +112,24 @@ public class GqlQueryStorageAdapterTests
 
     var result = await adapter.Exists().Run();
     Assert.That(((EffResult<bool>.Success)result).Value, Is.True);
+  }
+
+  [Test]
+  public async Task Exists_EndpointReturnsNoData_IsFalse()
+  {
+    var query = new GqlQuery<TestPagedResult, TestUser>(
+      label: "users",
+      queryFunc: _ =>
+        Task.FromResult<IOperationResult<TestPagedResult>>(
+          StubOperationResult<TestPagedResult>.EmptyData()
+        ),
+      selectData: r => r.Nodes,
+      allowEmptyData: false
+    );
+    var adapter = new GqlQueryStorageAdapter<TestPagedResult, TestUser>(query);
+
+    var result = await adapter.Exists().Run();
+    Assert.That(((EffResult<bool>.Success)result).Value, Is.False);
   }
 
   // ── ProbeSample ────────────────────────────────────────────────────
