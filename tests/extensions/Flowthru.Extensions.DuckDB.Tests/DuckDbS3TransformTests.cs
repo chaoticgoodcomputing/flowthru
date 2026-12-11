@@ -374,7 +374,9 @@ public class DuckDbS3TransformTests
   private IItem<IEnumerable<TRow>> S3Parquet<TRow>(string label, string key)
     where TRow : notnull, IFlatSchema, IBinarySerializable =>
     ItemFactory.Bind(
-      Item.Of<IEnumerable<TRow>>(label).Bind(b => b.Parquet().OnS3(_bucket).At($"{_prefix}/{key}")),
+      Item.Of<IEnumerable<TRow>>(label)
+        .ByteAddressable()
+        .Bind(b => b.Parquet().OnS3(_bucket).At($"{_prefix}/{key}")),
       _context
     );
 
