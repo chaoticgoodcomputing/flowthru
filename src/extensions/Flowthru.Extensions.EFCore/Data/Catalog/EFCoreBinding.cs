@@ -120,10 +120,7 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
   /// The traits that decide when the item's checks run. The
   /// default save replaces the stored rows, losslessly; a custom save reports
   /// the write mode declared to <see cref="WithSave"/>, so <c>Auto</c> checks
-  /// also run after a write that appends or merges. Every save stages as a
-  /// transaction, so a failed <c>AfterWrite</c> check rolls it back; a context
-  /// whose provider can't hold one (not relational, or retrying on failure)
-  /// saves directly instead, and the write is marked invalid. A
+  /// also run after a write that appends or merges. A
   /// <see cref="WithQuery"/> that filters the table makes the binding
   /// read-only (<see cref="BindingTraits.ReadOnlyReason"/>).
   /// </summary>
@@ -131,7 +128,6 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
     new()
     {
       WriteMode = SaveWriteMode,
-      StagesWrites = true,
       ReadOnlyReason = FilteredQuery.Filters(QueryCustomizer) ? FilteredQuery.ReadOnlyReason : null,
     };
 

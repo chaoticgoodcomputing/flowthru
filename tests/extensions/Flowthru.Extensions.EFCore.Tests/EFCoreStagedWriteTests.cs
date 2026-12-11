@@ -50,25 +50,36 @@ public class EFCoreStagedWriteTests
   // ── Traits ────────────────────────────────────────────────────────────
 
   [Test]
-  public void EveryEFCoreBinding_StagesWrites_WhateverItsWriteMode()
+  public void EveryEFCoreBinding_StagesWritesThroughItsHalves_WhateverItsWriteMode()
   {
     static Task Upsert(TestDbContext db, IEnumerable<TestEntity> rows, CancellationToken ct) =>
       Task.CompletedTask;
 
-    IEnumerable<BindingTraits> traits =
+    IEnumerable<object> bindings =
     [
       Item.Of<IEnumerable<TestEntity>>("Items")
         .Bind(b => b.Using<TestDbContext>().EFCoreTable())
-        .Binding!.Traits,
+        .Binding!,
       Item.Of<IEnumerable<TestEntity>>("Items")
         .Bind(b => b.Using<TestDbContext>().EFCoreQuery().WithSave(Upsert, WriteMode.Merge))
-        .Binding!.Traits,
+        .Binding!,
       Item.Of<TestSingletonEntity>("Singleton")
         .Bind(b => b.Using<TestDbContext>().EFCoreEntity())
-        .Binding!.Traits,
+        .Binding!,
     ];
 
-    Assert.That(traits.Select(t => t.StagesWrites), Is.All.True);
+    // A format half that stages, on a medium half that can hold the stage.
+    Assert.That(
+      bindings.Select(b =>
+        b.GetType()
+          .GetInterfaces()
+          .Any(i =>
+            i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IStagedWriteBinding<>)
+          )
+        && b is IStagingMedium
+      ),
+      Is.All.True
+    );
   }
 
   // ── A step's merging save ─────────────────────────────────────────────
