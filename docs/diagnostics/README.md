@@ -103,7 +103,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT1006 | FlowthruColumn declarations disagree on Definition | [FT1006](./FT1006.md) |
 | FT1101 | Step factory class missing [FlowthruStep] | no page yet |
 | FT1102 | Read-only catalog item used as step output | [FT1102](./FT1102.md) |
-| FT1201 | Format claims to stream but materialises its input | no page yet |
+| FT1201 | Format claims to stream but materialises its input | [FT1201](./FT1201.md) |
 | FT1301 | Step extension misses minimum container support | no page yet |
 | FT1303 | Step extension capability/marshaller mismatch | no page yet |
 | FT1401 | Single-value Check on a row item | [FT1401](./FT1401.md) |
@@ -122,6 +122,8 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT1414 | Capability view on an item whose declaration doesn't opt in | [FT1414](./FT1414.md) |
 | FT1415 | Write-only catalog item used as step input | [FT1415](./FT1415.md) |
 | FT1416 | `.Constrain(…)` is replaced by restrictions and opt-ins | [FT1416](./FT1416.md) |
+| FT1417 | Capability opt-in declared after `.Bind(…)` | [FT1417](./FT1417.md) |
+| FT1418 | Removed `StorageTraits` member | [FT1418](./FT1418.md) |
 | FT2001 | Single-producer invariant violated | no page yet |
 | FT2002 | Step type alignment violated | no page yet |
 | FT2010 | Schema property uses a set type that may not round-trip | no page yet |

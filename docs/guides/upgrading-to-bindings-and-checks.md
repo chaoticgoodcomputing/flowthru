@@ -22,7 +22,7 @@ public IItem<IEnumerable<Company>> Companies =>
 - Relative paths resolve against the host's data root, and `Flowthru:Catalog:<Label>:<Key>` configuration overrides any binding value (for example `Flowthru:Catalog:Companies:Path`). A catalog no longer takes a base path or a storage-medium resolver in its constructor: the host attaches the data root, and remote media are typed (below).
 - Service-backed items name their service with `Using<TService>()`: `b.Using<SpaceflightsDbContext>().EFCoreTable(…)` (or `EFCoreQuery`, `EFCoreEntity`; `NpgsqlTable` for PostgreSQL) for EF Core, `b.Using<TClient>().Gql(…)` for GraphQL, `b.Using<ISheetsGateway>().GoogleSheets(…)` for Google Sheets.
 - Options records bind with `b.FromConfiguration().AtSection("Flowthru:…")` instead of `CreateItem(() => … .FromConfiguration(_configuration) …)`. The catalog no longer takes `IConfiguration`; register it on the host with `UseConfiguration(…)`.
-- The cache manifest is declared with `UseCacheStorage(b => b.Json().AtPath(…))`.
+- The cache manifest is declared with `UseCacheStorage(b => b.Json().AtPath(…))`, or `UseCacheStorage(sp => …)` with a catalog item when its place differs per environment (see "State stores take a binding or a catalog item" below).
 - A `DirectoryOf<T>` item binds with `.Bind(b => b.Directory(f => f.Json()).AtPath("reports/"))` instead of `.Directory(f => f.Json())` on the anchor. `FilePattern` and the format's options are configurable under the item's label too.
 - A catalog built outside DI binds with `catalog.WithBindingContext(…)`. There are no standalone items any more: see the next section.
 
@@ -82,6 +82,41 @@ What an item can do beyond load and save is now asked for on its declaration, be
 - **`BulkTransferOptions` is removed.** `AddBulkTransfer(source, target, new BulkTransferOptions { RequireNative = true })` becomes `AddBulkTransfer(source.InPlace(), target.InPlace())`, with the source declared `.BulkExportable()` and the target `.BulkImportable()`: a transfer between in-place views runs natively or fails pre-flight. `AddBulkTransfer(source, target)` on the items still falls back to streaming. `BulkTransferNegotiation.Negotiate` and `FUnitContext.NegotiateTransfer` lose their `options` parameter.
 - **The runtime capability flags are removed.** `ISupportsStreamingView<T>.SupportsStreaming` and `ISupportsByteLocation.IsAddressable` (with their implementations on `ComposedStorageAdapter`, `FileStorageMedium` and `S3StorageMedium`) are gone: implementing the interface is the claim. The item-level `LocateBytes()` and `ComposedStorageAdapter.LocateBytes()` are gone too; call `item.InPlace().LocateBytes()` on a `.ByteAddressable()` item.
 
+### Capabilities come only from declarations
+
+An item can do something beyond load and save only when its declaration opts in. Flowthru no longer reads a capability off an item's own type or its storage adapter's, and `IItem` isn't something to implement: a new data source is a binding (see [Adding a data source](https://github.com/chaoticgoodcomputing/flowthru/blob/main/src/extensions/CONTRIBUTING.md#adding-a-data-source)).
+
+- **A bulk transfer's native rung needs `.BulkExportable()` on the source and `.BulkImportable()` on the target.** `AddBulkTransfer(source, target)` between two items whose stores could copy natively but that don't opt in now streams (or fails pre-flight, if they can't stream either). Pre-flight and `--dry-run` say which opt-in is missing.
+- **A declared bulk import is withheld only by `.ReadOnly()`,** no longer by the adapter's own `Traits.CanWrite`.
+- **The streaming rung reads only `.Streamable()` and `.StreamingSink()`.** An item class that implements `ISupportsStreamingView<T>` or `ISupportsStreamingSink<T>` itself is no longer a streaming source or sink.
+- **The pre-flight sample tier streams only a `.Streamable()` item.** An item whose adapter could stream but that doesn't opt in is loaded whole for its sample checks.
+- **`.InPlace()` works only on a catalog item** that opts into `.ByteAddressable()`, `.BulkExportable()` or `.BulkImportable()`. On any other `IItem` it throws.
+- **Removed API:** `ItemExtensions.TryGetBulkExport` and `TryGetBulkImport`, `StorageFacets.BulkExport` and `StorageFacets.BulkImport`, `StreamingViews` and `IStreamsReads`. Read a capability through the declared item (`item.InPlace()`, `item.AsStream()`).
+- **Tests:** a test double that implemented `IItem` plus a capability interface becomes a declared item. `TestItems.Capable(label, adapter, streaming:, sink:, bulkExport:, bulkImport:)` in `Flowthru.Tests.Kits` declares one that opts into exactly the capabilities it's given.
+
+Publishing a staging item still picks its own rung: the native bulk copy between a staging item and its item reads the binding's medium half, with no opt-in.
+
+### `.Transient()` is an opt-in that needs a store that deletes
+
+`.Transient()` is now a capability opt-in, like `.Persistent()`:
+
+- **It comes before `.Bind`.** After `.Bind` it fails the build with [FT1417](/docs/diagnostics/FT1417.md); `dotnet format analyzers --diagnostics FT1417` moves it.
+- **Every environment's binding must delete.** Its medium half (or store) implements `IDeletableBinding`, whose `CreateDelete(context)` builds the delete Core runs; an arm that doesn't is a compile error on that arm. Local files do.
+- **An in-memory item can't be transient.** It needs no clearing: drop `.Transient()`.
+- **A custom store** that supported `.Transient()` by implementing `ISupportsDelete` on its adapter implements `IDeletableBinding` on its binding as well, and passes `IDeletableBindingLaws<T>`.
+- [FT3023](/docs/diagnostics/FT3023.md) now reports only a delete that declines in the selected environment.
+
+### `StorageTraits` says only `CanRead` and `CanWrite`
+
+`StorageTraits.IsPersistent`, `CanStream`, `CanAppend` and `IsTransactional` are removed. Nothing read them: persistence is `IPersistentMedium`, streaming is `IStreamableBinding<TRow>` (and a format's `IFormatStreamReader<TRow>`), the write mode is `BindingTraits.WriteMode`, and an all-or-nothing write is staging. An adapter, medium or format that set one is [FT1418](/docs/diagnostics/FT1418.md); `dotnet format analyzers --diagnostics FT1418` deletes the assignments.
+
+- [FT1201](/docs/diagnostics/FT1201.md) now reports a format that implements `IFormatStreamReader<TRow>` and materialises its input, with no flag to compare.
+- `IFormatSerializerLaws` and `IFormatRowReaderLaws` lose `TraitsAgreeWithMarkerInterfacesLaw`.
+
+### State stores take a binding or a catalog item
+
+`UseCacheStorage` and `UseRecordedMetadataStorage` each take a binding (`b => b.Json().AtPath(…)`, the same place in every environment) or a catalog item (`sp => sp.GetRequiredService<StateCatalog>().Cache`, a place that differs per environment, declared with `.Bind((env, b) => env switch { … })`). Both are extension methods now: `IFlowthruBuilder.UseCacheStorage(Func<IServiceProvider, IItem<CacheManifest>>)` is removed from the interface, so a custom `IFlowthruBuilder` drops it; call sites are unchanged.
+
 ### `[JsonItem]` paths resolve against the data root
 
 A `[JsonItem]` property now generates `Declare(Item.Of<T>("Name").Bind(b => b.Json().AtPath("path")))`. Its relative path resolves against the host's data root (not a catalog base path), and `Flowthru:Catalog:<Name>:Path` overrides it.
@@ -123,10 +158,9 @@ Flowthru's public interfaces now carry obligations only, so nothing answers sile
 
 - **Calls that became extension methods.** Add `using Flowthru.Data.Catalog;` where needed.
   - `item.Metadata` becomes `item.Metadata()`, `item.StorageKind` becomes `item.StorageKind()`, and `item.HasEfficientCount` becomes `item.HasEfficientCount()`.
-  - `item.GetCountAsync()` and `item.TryGetFingerprint()`, `TryGetBulkExport()`, `TryGetBulkImport()` and `TryGetStagedLeftoverCleanup()` keep their spelling but are extension methods on `IItem` (`ItemExtensions`). `GetCountAsync()` fails on an item with no efficient count.
+  - `item.GetCountAsync()` and `item.TryGetFingerprint()` and `TryGetStagedLeftoverCleanup()` keep their spelling but are extension methods on `IItem` (`ItemExtensions`). `GetCountAsync()` fails on an item with no efficient count. `TryGetBulkExport()` and `TryGetBulkImport()` are removed (see "Capabilities come only from declarations" below).
 - **`IItem`.** An item implements `DataType`, `Exists()`, `Checking`, `ServiceDependencies` and `StorageFacets`, and `IItem<T>` adds only `Load()` and `Save(…)`.
-  - `StorageFacets` replaces the six `TryGet*`/`StorageKind`/`HasEfficientCount` members. Return `StorageFacets.Of(adapter)` for an item over a storage adapter, your origin's `StorageFacets` for a view, or `StorageFacets.None`.
-  - To hide a capability, return `origin.StorageFacets with { BulkImport = null }`.
+  - `StorageFacets` replaces the six `TryGet*`/`StorageKind`/`HasEfficientCount` members. Return `StorageFacets.Of(adapter)` for an item over a storage adapter, your origin's `StorageFacets` for a view, or `StorageFacets.None`. It has no `BulkExport` or `BulkImport`.
   - `LoadUntyped()` and `SaveUntyped(…)` are removed.
 - **`Item<T>`.** Its constructors are internal: a catalog builds the item for each declaration. Its public `HasEfficientCount`, `GetCountAsync`, `TryGet*`, `StorageKind` and `RunChecksAt` members are gone; call the extension methods.
 - **`IFlowSink<T>`.** `OpenAsync`, `WriteBatchAsync` and `CompleteAsync` become `Open()`, `WriteBatch(batch)` and `Complete()`, each returning `FlowIO<FlowUnit>`. Wrap an async body in `FlowIO.LiftAsync(async ct => { …; return FlowUnit.Default; })`, and return `FlowIO.Fail<FlowUnit>(error)` to refuse. `FlowSource.Into` stops at the first failed call and returns its error unchanged.
@@ -301,7 +335,7 @@ Code changes aren't migrated by `flowthru migrate`: apply the analyzers' code fi
 These diagnostics fail builds that compiled before. Every one that has a code fix can be fixed across a whole solution from the command line, for example:
 
 ```sh
-dotnet format analyzers --diagnostics FT0001 FT1005 FT1405 FT1416
+dotnet format analyzers --diagnostics FT0001 FT1005 FT1405 FT1416 FT1417 FT1418
 ```
 
 `dotnet format analyzers` applies a diagnostic's code fix everywhere the diagnostic is reported. Run it once per batch of diagnostics, rebuild, and review the diff. FT1006's fix keeps the last `Definition` of each NewType (by file path, then position) and removes the others, so check that the one kept is the one you want.
@@ -312,6 +346,8 @@ dotnet format analyzers --diagnostics FT0001 FT1005 FT1405 FT1416
 - **FT1406**: an item label must be a configuration key segment (no `:`, no `__`, no surrounding whitespace), or no `Flowthru:Catalog:<Label>` override could reach it.
 - **FT1102** also flags a configuration-bound item, or an item declared `.ReadOnly()`, used as a step output. **FT1415** flags an item declared `.WriteOnly()` used as a step input.
 - **FT1416**: a leftover `.Constrain(…)`. Its code fix rewrites it into restrictions and opt-ins.
+- **FT1417**: a capability opt-in (`.Transient()`, `.Streamable()`, …) after `.Bind`. Its code fix moves it before `.Bind`.
+- **FT1418**: an assignment to a removed `StorageTraits` member. Its code fix deletes it.
 - **FT1410**: in a strict catalog (`RequireExplicitBindings => true`), an item without `.Bind` is a build error.
 - New check-timing and declaration errors: FT1006, FT1401–FT1404 and FT1407–FT1409. FT1411 warns about a malformed item doc comment. FT1412 reports an environment case the host can't create because it has no public parameterless constructor. FT1413 warns about an environment case that isn't `sealed`, and FT0001 now counts unsealed and class cases too. See the [diagnostics reference](/docs/diagnostics/README.md).
 
