@@ -974,8 +974,7 @@ public sealed class FlowthruService : IFlowthruService
       }
       if (checkCache is not null && metadataRouting is not null && metadataUsable)
       {
-        await metadataRouting
-          .SaveAsync(checkCache.InvalidityChanges(), cancellationToken)
+        await SaveRecordedMetadataAsync(metadataRouting, checkCache, cancellationToken)
           .ConfigureAwait(false);
       }
     }
@@ -1364,8 +1363,7 @@ public sealed class FlowthruService : IFlowthruService
     if (checkCache is not null && manifestItem is not null)
       await checkCache.SaveAsync(manifestItem, cancellationToken).ConfigureAwait(false);
     if (checkCache is not null && metadataRouting is not null)
-      await metadataRouting
-        .SaveAsync(checkCache.InvalidityChanges(), cancellationToken)
+      await SaveRecordedMetadataAsync(metadataRouting, checkCache, cancellationToken)
         .ConfigureAwait(false);
     return new OnDemandReport(itemReports, resourceReports, []) { LiftedInvalidMarks = lifted };
 
@@ -1497,4 +1495,26 @@ public sealed class FlowthruService : IFlowthruService
     IReadOnlyDictionary<string, IStepNode> ProducerByItemLabel,
     IReadOnlyDictionary<string, IReadOnlyList<string>> OutputsByLabel
   );
+
+  /// <summary>
+  /// Save the run's invalid-mark changes, and warn when any weren't saved: a
+  /// lost mark would let a later run read data a check failed.
+  /// </summary>
+  private async Task SaveRecordedMetadataAsync(
+    Flowthru.State.RecordedMetadataRouting routing,
+    CheckCache checkCache,
+    CancellationToken cancellationToken
+  )
+  {
+    var unsaved = await routing
+      .SaveAsync(checkCache.InvalidityChanges(), cancellationToken)
+      .ConfigureAwait(false);
+    if (unsaved.Count > 0)
+    {
+      _logger.LogWarning(
+        "Couldn't save recorded metadata, so invalid-mark changes for {Items} were lost. A later run may read an item a check failed.",
+        string.Join(", ", unsaved)
+      );
+    }
+  }
 }

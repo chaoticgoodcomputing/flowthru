@@ -97,7 +97,11 @@ public static class RecordedMetadataStore
   /// recent. Writes nothing when there are no changes or the stored document
   /// can't be used.
   /// </summary>
-  /// <returns><c>false</c> when the document was left as it is because it can't be used.</returns>
+  /// <returns>
+  /// <c>false</c> when the changes weren't saved: the document can't be used,
+  /// or writing it failed. The caller reports it, since a lost invalid mark
+  /// would let a later run read data a check failed.
+  /// </returns>
   public static async Task<bool> SaveAsync(
     IItem<RecordedMetadata> item,
     IReadOnlyDictionary<string, InvalidityChange> changes,
@@ -129,9 +133,9 @@ public static class RecordedMetadataStore
       SchemaVersion = RecordedMetadataSchema.CurrentVersion,
       InvalidItems = marks,
     };
-    // A failed save isn't fatal to the run that made the changes; the step
-    // that marked an item has already failed.
-    _ = await StoredDocuments.WriteAsync(item, updated, cancellationToken).ConfigureAwait(false);
-    return true;
+    var written = await StoredDocuments
+      .WriteAsync(item, updated, cancellationToken)
+      .ConfigureAwait(false);
+    return written is EffResult<FlowUnit>.Success;
   }
 }

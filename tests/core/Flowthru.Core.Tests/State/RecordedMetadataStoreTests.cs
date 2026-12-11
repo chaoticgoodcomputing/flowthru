@@ -205,4 +205,37 @@ public class RecordedMetadataStoreTests
     Assert.That(load.TryGetMetadata(out var metadata), Is.True);
     Assert.That(metadata!.InvalidItems, Is.Empty);
   }
+
+  [Test]
+  public async Task Save_WhenTheWriteFails_ReportsIt()
+  {
+    if (OperatingSystem.IsWindows())
+      Assert.Ignore("Uses Unix file modes to make the write fail.");
+    var locked = Path.Combine(_dir, "locked");
+    Directory.CreateDirectory(locked);
+    var item = ItemFactory.Singleton.Json<RecordedMetadata>(
+      "flowthru.metadata",
+      Path.Combine(locked, "metadata.json")
+    );
+    File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+    try
+    {
+      var saved = await RecordedMetadataStore.SaveAsync(
+        item,
+        new Dictionary<string, InvalidityChange>
+        {
+          ["Mid"] = new InvalidityChange(Mark("rating", T1), T1),
+        }
+      );
+
+      Assert.That(saved, Is.False);
+    }
+    finally
+    {
+      File.SetUnixFileMode(
+        locked,
+        UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+      );
+    }
+  }
 }

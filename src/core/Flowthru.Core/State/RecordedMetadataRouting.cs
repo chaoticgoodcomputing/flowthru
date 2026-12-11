@@ -144,20 +144,25 @@ internal sealed class RecordedMetadataRouting
   }
 
   /// <summary>Save each change to the document that holds its item.</summary>
-  public async Task SaveAsync(
+  /// <returns>The labels of the items whose changes weren't saved.</returns>
+  public async Task<IReadOnlyList<string>> SaveAsync(
     IReadOnlyDictionary<string, InvalidityChange> changes,
     CancellationToken cancellationToken
   )
   {
+    var unsaved = new List<string>();
     foreach (var byDocument in changes.GroupBy(c => DocumentFor(c.Key)))
     {
-      await RecordedMetadataStore
+      var saved = await RecordedMetadataStore
         .SaveAsync(
           byDocument.Key,
           byDocument.ToDictionary(c => c.Key, c => c.Value, StringComparer.Ordinal),
           cancellationToken
         )
         .ConfigureAwait(false);
+      if (!saved)
+        unsaved.AddRange(byDocument.Select(c => c.Key));
     }
+    return unsaved;
   }
 }
