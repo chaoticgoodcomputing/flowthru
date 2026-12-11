@@ -90,7 +90,9 @@ public class NpgsqlFingerprintTests
   {
     var item = Bind(
       Item.Of<StampedRecord>("Latest")
-        .Bind(b => b.Using<StampedDbContext>().EFCoreEntity().WithFingerprintColumn(r => r.UpdatedAt))
+        .Bind(b =>
+          b.Using<StampedDbContext>().EFCoreEntity().WithFingerprintColumn(r => r.UpdatedAt)
+        )
     );
     await Ok(item.Save(StampedRecord.At(1, "a", 5)));
     var first = await Fingerprint(item);

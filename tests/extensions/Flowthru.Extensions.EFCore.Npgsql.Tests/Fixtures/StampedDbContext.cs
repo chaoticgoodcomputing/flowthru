@@ -22,7 +22,8 @@ public partial record StampedRecord
 }
 
 /// <summary>One table of <see cref="StampedRecord"/>s, and a single-row table of them.</summary>
-public sealed class StampedDbContext(DbContextOptions<StampedDbContext> options) : DbContext(options)
+public sealed class StampedDbContext(DbContextOptions<StampedDbContext> options)
+  : DbContext(options)
 {
   public DbSet<StampedRecord> Records => Set<StampedRecord>();
 
