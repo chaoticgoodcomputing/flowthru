@@ -207,6 +207,31 @@ public abstract record PreFlightError
   }
 
   /// <summary>
+  /// The cache manifest can't be used: a newer Flowthru wrote it, or it can't
+  /// be read. It is left as it is, since it may hold invalid-item marks that
+  /// no run can regenerate. Found when the run loads the manifest, before any
+  /// step runs.
+  /// </summary>
+  /// <param name="Location">Where the manifest is stored: its file path, URI or label.</param>
+  /// <param name="FoundVersion">Its schema version; <c>null</c> when that can't be read.</param>
+  /// <param name="Detail">Why it's refused and what to do, as a sentence.</param>
+  public sealed record CacheManifestRefused(string Location, int? FoundVersion, string Detail)
+    : PreFlightError
+  {
+    public override string Message =>
+      $"The cache manifest at {Location} can't be used: "
+      + (
+        FoundVersion is { } found
+          ? $"it's at schema version {found}"
+          : "its schema version can't be read"
+      )
+      + $", and this Flowthru understands version {Caching.CacheManifestSchema.CurrentVersion}. "
+      + $"{Detail} It has been left as it is. Deleting it lets runs go ahead, but drops every "
+      + "cached result and every invalid-item mark, so items marked invalid are read as "
+      + "valid again.";
+  }
+
+  /// <summary>
   /// An extension-defined pre-flight failure. The wrapped
   /// <see cref="IExtensionPreFlightError"/> carries the extension's
   /// rendering data; Core's classifier and formatter dispatch to it
