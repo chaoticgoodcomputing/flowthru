@@ -5,7 +5,7 @@
  * dual-mode pattern so it builds correctly BOTH in-repo and as an instantiated
  * template against the published NuGet feed.
  *
- * The pattern, in three parts:
+ * The pattern, in four parts:
  *
  *   1. Runtime Flowthru.* references are `<PackageReference Include="..." />`
  *      (no Version attribute). In-repo, FlowthruInRepoSwap.props rewrites these
@@ -28,6 +28,11 @@
  *   3. The csproj ends with the FlowthruInRepoSwap.props Import (conditional
  *      on $(RepoRoot) and Exists()), which performs the in-repo
  *      PackageReference → ProjectReference rewrite.
+ *
+ *   4. Every other `<PackageReference>` has a `<PackageVersion>` in the
+ *      per-template Directory.Packages.props. In-repo the root file shadows
+ *      it, so a missing entry only shows up out of repo, as NuGet's NU1010
+ *      on the user's first restore.
  *
  * Why this matters: a starter that compiles in-repo but breaks the moment a
  * user runs `dotnet new <ShortName>` is a silent regression — the in-repo
@@ -148,6 +153,29 @@ for (const starterDir of starters) {
         issue: `${missing.length} Flowthru.* PackageReference(s) lack matching PackageVersion in Directory.Packages.props`,
         fix: `Add under the existing <ItemGroup Condition="'$(RepoRoot)' == ''">:\n` +
           missing.map((p) => `      <PackageVersion Include="${p}" Version="FlowthruVersion" />`).join('\n'),
+      });
+    }
+
+    // Rule 5: every other PackageReference has a PackageVersion too. In-repo
+    // the root Directory.Packages.props shadows this file, so nothing else
+    // notices a missing entry before a `dotnet new` user's restore fails.
+    const otherPkgRefs = [
+      ...new Set(
+        [...csproj.matchAll(/<PackageReference\s+Include="([^"]+)"/g)]
+          .map((m) => m[1])
+          .filter((p) => !p.startsWith('Flowthru'))
+      ),
+    ];
+    const declaredOther = new Set(
+      [...props.matchAll(/<PackageVersion\s+Include="([^"]+)"/g)].map((m) => m[1])
+    );
+    const missingOther = otherPkgRefs.filter((p) => !declaredOther.has(p));
+    if (missingOther.length > 0) {
+      violations.push({
+        starter: name,
+        issue: `${missingOther.length} PackageReference(s) lack a PackageVersion in Directory.Packages.props (NU1010 out of repo)`,
+        fix: `Add to the unconditional <ItemGroup>, with the root Directory.Packages.props version:\n` +
+          missingOther.map((p) => `      <PackageVersion Include="${p}" Version="…" />`).join('\n'),
       });
     }
   } else {

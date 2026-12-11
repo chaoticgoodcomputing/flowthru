@@ -2,11 +2,12 @@
 status: accepted
 contexts:
   - /src/core
-  - /src/extensions
 exemplars:
   - /src/core/Flowthru.Core/Flow/WriteAuditPublish.cs
   - /src/core/Flowthru.Core/Flow/PublishStep.cs
   - /src/core/Flowthru.Core/Data/Catalog/Medium.cs
+  - /src/core/Flowthru.Core/Data/Catalog/StagingRequest.cs
+  - /src/extensions/Flowthru.Extensions.EFCore/Data/Catalog/EFCoreBinding.cs
   - /tests/core/Flowthru.Core.Tests/Flow/WriteAuditPublishTests.cs
 ---
 
@@ -49,5 +50,5 @@ The maintainer ruled that Core has no opinion on where or how an extension stage
 
 - **Catalog Developer:** `.Staged()` (or `.Staged(b => …)`) before `Bind` gives an item a staging item; its checks are the audit. `.Transient()` clears an intermediate after a successful run. A binding that can't derive staging makes `.Staged()` a compile error on that arm; give the staging binding explicitly instead. *(2026-12-11: amended by [0025](/src/core/docs/adr/0025-runs-only-add-clean-drops-what-runs-created.md). A run creates the schema and table a staging item lives in when they are missing, and records a schema it created; `flowthru clean` drops it later. Nothing a run creates is dropped by a run. `SpaceflightsStagingSchema` now stages its production tables through staging items.)*
 - **Flow Developer:** write the item as usual; Core writes its staging item and publishes it. Read the staging item, or hand an engine its in-place view, with `catalog.Orders.Staging()`. `--dry-run` and the run log show each publish rung.
-- **Extension Developer:** a binding offers derived staging by implementing `IStageableBinding<TSelf>` on its medium half (or store), and an in-place publish by implementing `IInPlacePublishBinding`, whose `ISupportsInPlacePublish` store says which staging stores it can take data from. A store that can delete implements `ISupportsDelete`. Extensions never decide when publishing happens or what is audited. *(2026-12-11: amended above. A binding offers derived staging by implementing `IStageableBinding` and returning any binding, and a store copy by implementing `INativePublishBinding`.)* *(2026-12-11: derivation is now the non-generic `IStageableBinding.DeriveStaging<T>(StagingRequest<T>)`, which may return any binding, and a store can also offer a native publish through `INativePublishBinding`; see the amendment above.)*
+- **Extension Developer:** a binding offers derived staging by implementing `IStageableBinding<TSelf>` on its medium half (or store), and an in-place publish by implementing `IInPlacePublishBinding`, whose `ISupportsInPlacePublish` store says which staging stores it can take data from. A store that can delete implements `ISupportsDelete`. Extensions never decide when publishing happens or what is audited. *(2026-12-11: amended above. A binding offers derived staging by implementing `IStageableBinding` and returning any binding, and a store copy by implementing `INativePublishBinding`.)*
 - **Core Developer:** the rewrite happens once, in `FlowBuilder.Build()`. Everything downstream (DAG, cache, pre-flight, honoring, read-only and constraint checks) sees the staging items as the writer's outputs and the publish step as the items' producer. Derived staging for S3 objects and per-environment explicit staging are not built yet. *(2026-12-11: EF Core and Npgsql tables derive staging tables, amended above. SQL Server tables stage but publish through the copy rung.)*

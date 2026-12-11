@@ -3,8 +3,6 @@ using SpaceflightsFUnit.Data._03_Primary.Schemas;
 
 namespace SpaceflightsFUnit.Data;
 
-// PROTOTYPE — see /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
-
 /// <summary>
 /// Primary data layer: Domain model data.
 /// </summary>

@@ -1,7 +1,5 @@
 namespace SpaceflightsFUnit.Data;
 
-// PROTOTYPE — see /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
-
 /// <summary>
 /// Feature data layer: Engineered features for ML.
 /// This layer contains datasets derived from the primary layer, transformed into features suitable for model training.

@@ -3,8 +3,6 @@ using SpaceflightsFUnit.Data._06_Models.Schemas;
 
 namespace SpaceflightsFUnit.Data;
 
-// PROTOTYPE — see /examples/starter/SpaceflightsFUnit/PROTOTYPE.md.
-
 /// <summary>
 /// Models data layer: Serialized trained models.
 /// </summary>

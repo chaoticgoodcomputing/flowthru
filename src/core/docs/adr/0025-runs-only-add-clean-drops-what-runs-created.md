@@ -2,7 +2,6 @@
 status: accepted
 contexts:
   - /src/core
-  - /src/extensions
 exemplars:
   - /src/core/Flowthru.Core/Data/Storage/ISupportsProvisioning.cs
   - /src/core/Flowthru.Core/State/RunProvisioning.cs

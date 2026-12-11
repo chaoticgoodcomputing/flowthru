@@ -294,7 +294,8 @@ _Avoid_: pipeline developer, data engineer (the latter is the broader job title;
 
 **Responsibilities:**
 - Author Catalog classes and per-[[Data category]] partial files (`Catalog.{Category}.cs`)
-- Declare Catalog Items with appropriate backings (CSV, Excel, configuration sections, databases, etc.)
+- Declare Catalog Items with a [[Binding]] for every [[Environment]] (CSV, Excel, configuration sections, databases, etc.), and the [[Check|checks]] and [[Observation|observations]] that state what their data should be
+- Test those checks with [[Item test|item tests]]
 - Handle the "Extract" and "Load" portions of ETL — serializers, storage adapters, schema-format compatibility
 
 _Avoid_: data engineer, ETL developer (Catalog Devs handle Extract and Load only; Transform is the Flow Developer's domain)
@@ -334,7 +335,7 @@ _Avoid_: type, model, DTO
 **Catalog**: A named, typed registry of items — data and configuration alike — scoped to a particular concern. A project may host multiple Catalogs; Flows declare which they need, and Steps reference items by name (`catalog.Companies`) without knowing the actual backing (CSV file, config section, database, etc.).
 _Avoid_: repository, data source
 
-**Catalog Item**: A named, typed handle that binds a value — typically a Schema or collection of Schemas — to its backing (CSV file, Excel sheet, config section, etc.). Steps reference Items by name (`catalog.Companies`); the framework loads or saves the value at the right time.
+**Catalog Item**: A named, typed handle that binds a value — typically a Schema or collection of Schemas — to its [[Binding]] (CSV file, Excel sheet, config section, etc.). Steps reference Items by name (`catalog.Companies`); the framework loads or saves the value at the right time.
 _Avoid_: node, slot
 
 **DAG**: The graph structure of a Flow — directed (data flows one way), acyclic (no cycles), and bipartite between Steps and Items. Edges run only between Steps and Items (never Step-to-Step or Item-to-Item), so connecting two Steps requires routing through an intermediate Item.
@@ -344,6 +345,24 @@ _Avoid_: pipeline, workflow graph
 _Avoid_: dry mode, preview mode, simulation
 
 ### Catalog Developer Vocabulary
+
+**Binding**: Where and how a Catalog Item is stored, declared on the Item with `.Bind(b => b.Csv().AtPath("raw/companies.csv"))`: a [[Format]] and a [[Medium]], or a store such as `b.Using<ShopDbContext>().EFCoreTable(…)`. A binding is a description: reading it does no I/O and needs no services, so every environment's bindings can be listed and checked before anything connects. Its values can be overridden without a rebuild under `Flowthru:Catalog:<Label>:<Key>`; its type can't. An Item without `.Bind` gets an in-memory binding when it is only an intermediate, and a strict Catalog (`RequireExplicitBindings`) makes a missing `.Bind` a build error (FT1410). FUnit replaces the binding with a fixture and never touches the real one.
+_Avoid_: backing, adapter (the live object a binding builds), profile (an earlier design that kept bindings apart from Items)
+
+**Environment**: One case of a Catalog's closed environment type, such as `Development`, `Staging` and `Production` nested in an abstract `Deployment` record. A Catalog that varies derives from `CatalogAbstract<TEnv>` and binds the Items that differ with `.Bind((env, b) => env switch { … })`; a switch that misses a case is a build error (FT0001), so adding an environment asks every divergent Item for a decision. The run's environment comes from `--env`, then `DOTNET_ENVIRONMENT`, then `ASPNETCORE_ENVIRONMENT`, then `Development`; a name with no case fails pre-flight (FT3012). Checks never vary by environment.
+_Avoid_: profile, stage (collides with [[Staging item]]), catalog subclass (the pattern environments replaced)
+
+**Check**: A rule an Item's data should meet, declared on the Item with a "should" label that names it everywhere: `.CheckEach(condition: c => c.Id > 0, label: "ids should be positive")` judges each row, `.Check(…)` a single value or a whole dataset through ODCS-named metrics (`r => r.DuplicateValues(c => c.Id).MustBe(0)`). Severity is `Error` (the default), `Warn` or `Info`. A failure's consequence depends on its [[Check timing]]; a passing result is cached until the check's definition or the Item's data changes. [[Built-in check|Built-in checks]] are checks the binding answers.
+_Avoid_: expectation, assertion, validation (Flowthru's validation is pre-flight as a whole), test (an [[Item test]] tests checks)
+
+**Check timing**: When a [[Check]] runs: a set of `CheckAt` flags passed as `at:` (`PreFlightSample`, `PreFlightFull`, `BeforeWrite`, `AfterWrite`, `BeforeRead`, `OnDemand`, and `Promise` for both writes), or, without `at:`, `Auto`, which Flowthru derives from the Item's role in the run and its binding. `.CheckGroup(at:, group:)` gives several checks one set. A `BeforeWrite` failure fails the Step and nothing is written; an `AfterWrite` failure on data that couldn't be withheld marks the Item invalid, and readers refuse it until it is rewritten or `flowthru check` passes. `flowthru catalog list --env <name>` prints each check's resolved timings.
+_Avoid_: validation depth (`--depth` picks which pre-flight timings run, not when a check runs), hook
+
+**Observation**: A value an Item records about its data every run, judged by nothing: `.Observe(metric: r => r.Average(c => c.Rating), label: "mean rating")`. Observations never fail a run. Runs and `flowthru check` print them, they're cached beside check results, and an [[Item test]] asserts one with `report.Observed<decimal>(label: "mean rating")`.
+_Avoid_: metric (the lambda an observation applies), check (an observation can't fail), observation-only (the old name of a cache-neutral service dependency, which is unrelated)
+
+**Item test**: An FUnit test of an Item's [[Check|checks]], in a nested `[FUnitItemTests(nameof(Companies))]` class beside the Item. Each method names a fixture file by format (`[CsvFixture("companies_duplicate_ids.csv")]`, `[JsonFixture(…)]`, …), which replaces the Item's binding for that test, and declares the outcome by label: `[Fails(label: "ids should be unique")]` (together, the exact set that fails), `[Passes(…)]`, `[Skips(…)]`, or `[FailsToLoad]`. `[FUnitItemTest]` evaluates rows built in the test instead. Analyzers flag an unknown label (FU200) and a check no test fails (FU201).
+_Avoid_: data test, contract test, fixture test
 
 **Capability**: Something a Catalog Item's binding can do beyond load and save: stream its rows (`.Streamable()`), take a streamed write (`.StreamingSink()`), have a [[Staging item]] (`.Staged()`), say where its bytes live (`.ByteAddressable()`), or move its rows natively in bulk (`.BulkExportable()`, `.BulkImportable()`). The last three are in-place capabilities: any of them gives the Item an [[In-place view]]. The Catalog Developer asks for one with an [[Opt-in]]; the compiler then checks that every environment's binding has it.
 _Avoid_: feature, trait (Flowthru's `BindingTraits` are fixed facts about a binding, not capabilities)
@@ -355,7 +374,7 @@ _Avoid_: inspection, InspectShallow/InspectDeep (the pre-check names)
 _Avoid_: data layer (collides with three-tier/onion architecture), tier, zone, lake layer
 *Note*: the Core context's `DAG` entry uses "category" in the formal mathematical sense (objects + morphisms); here, "category" is the classification sense (Raw, Models, etc.). Context disambiguates.
 
-**Configuration Item**: A Catalog Item whose backing is a section of `IConfiguration` (typically `appsettings.json`) rather than a data file. Declared with `Declare(Item.Of<T>(...).Bind(b => b.FromConfiguration().AtSection(...)))`; Steps consume Configuration Items the same way they consume any other input — the framework re-reads the bound section and re-invalidates dependent step caches when the config file changes.
+**Configuration Item**: A Catalog Item whose [[Binding]] is a section of `IConfiguration` (typically `appsettings.json`) rather than a data file. Declared with `Declare(Item.Of<T>(...).Bind(b => b.FromConfiguration().AtSection(...)))`; Steps consume Configuration Items the same way they consume any other input — the framework re-reads the bound section and re-invalidates dependent step caches when the config file changes.
 _Avoid_: config, options object, settings
 
 **Recorded metadata**: Durable state Flowthru records about a Catalog's Items that no run can regenerate — which Items are marked invalid because their stored data failed an `AfterWrite` check that couldn't be withheld, and the [[Ownership record|ownership records]] of the namespaces runs created. A versioned, bindable document: by default every Catalog shares `.flowthru/metadata.json`, and a Catalog Developer binds their Catalog's elsewhere with `BindRecordedMetadata`. Unlike the cache manifest, it is never discarded on a version change; `flowthru migrate` upgrades it.
