@@ -126,6 +126,7 @@ Recorded metadata holds what no run can regenerate, so it is only ever bound to 
 - **An item handed to `UseRecordedMetadataStorage(sp => …)` must be declared `.Persistent()`.** [FT1419](/docs/diagnostics/FT1419.md) reports it at build time, and its fix adds the opt-in; where the analyzer can't read the declaration, pre-flight refuses with [FT3033](/docs/diagnostics/FT3033.md), a dry run included.
 - **The in-memory store no longer holds a state lock.** `MemoryStorageAdapter<T>` doesn't implement `ISupportsStateLock`, so recorded metadata in memory is refused (FT3033, or FT3031 for a store that persists but can't lock).
 - **The cache manifest is exempt:** it can be rebuilt by running again, so `UseCacheStorage(c => c.Memory())` still works.
+- **`PreFlightError` has two new cases,** `RecordedMetadataNotPersistent` (FT3033) and `StateStoreUnusable` (FT3034), so an exhaustive `switch` over it gains two arms ([FT0001](/docs/diagnostics/FT0001.md) reports the missing ones).
 
 Migrate a solution with:
 
