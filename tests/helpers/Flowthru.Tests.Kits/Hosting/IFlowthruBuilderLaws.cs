@@ -5,6 +5,7 @@ using Flowthru.Diagnostics;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.Configuration;
@@ -74,10 +75,7 @@ public abstract class IFlowthruBuilderLaws : FlowthruHostKit
         returned.Add((call, ReferenceEquals(b, result)));
       Same("RegisterCatalog", b.RegisterCatalog(_ => new KitCatalog(Scratch)));
       Same("UseConfiguration", b.UseConfiguration(new ConfigurationBuilder().Build()));
-      Same(
-        "UseCacheStorage",
-        b.UseCacheStorage(_ => ItemFactory.Singleton.Memory<CacheManifest>("kit-cache"))
-      );
+      Same("UseCacheStorage", b.UseCacheStorage(_ => TestItems.Memory<CacheManifest>("kit-cache")));
       Same("RegisterValidationHook(id)", b.RegisterValidationHook("kit-hook", Passes));
       Same(
         "RegisterValidationHook(registration)",
@@ -175,7 +173,7 @@ public abstract class IFlowthruBuilderLaws : FlowthruHostKit
   [Test]
   public void UseCacheStorageReplacesTheManifestItemLaw()
   {
-    var item = ItemFactory.Singleton.Memory<CacheManifest>("kit-cache");
+    var item = TestItems.Memory<CacheManifest>("kit-cache");
 
     var host = Host(b => b.UseCacheStorage(_ => item));
 

@@ -11,6 +11,7 @@ namespace Flowthru.Extensions.EFCore.Tests.Laws;
 /// adapter over a fresh SQLite database file.
 /// </summary>
 public abstract class EFCoreServiceDependencyLaws<T> : IHasServiceDependenciesLaws<T>
+  where T : notnull
 {
   private string _dbPath = null!;
 

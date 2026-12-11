@@ -1,5 +1,6 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Flow;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using static Flowthru.Tests.Kits.Validation.PreFlightVerdicts;
 
@@ -40,8 +41,8 @@ public abstract class IFlowValidationHookLaws
         b.AddStep<int, int>(
           "plain",
           x => x + 1,
-          ItemFactory.Singleton.Memory<int>("laws-plain-input"),
-          ItemFactory.Singleton.Memory<int>("laws-plain-output")
+          TestItems.Memory<int>("laws-plain-input"),
+          TestItems.Memory<int>("laws-plain-output")
         )
     );
 

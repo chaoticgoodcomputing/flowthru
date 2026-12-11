@@ -4,6 +4,7 @@ using Flowthru.Data.Schema;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -105,13 +106,13 @@ public abstract class FlowthruHostKit
   /// <summary>An in-memory item already holding <paramref name="value"/>.</summary>
   protected static IItem<int> Stored(string label, int value)
   {
-    var item = ItemFactory.Singleton.Memory<int>(label);
+    var item = TestItems.Memory<int>(label);
     Ok(item.Save(value)).GetAwaiter().GetResult();
     return item;
   }
 
   /// <summary>An empty in-memory item.</summary>
-  protected static IItem<int> Empty(string label) => ItemFactory.Singleton.Memory<int>(label);
+  protected static IItem<int> Empty(string label) => TestItems.Memory<int>(label);
 
   /// <summary>The value <paramref name="item"/> holds; fails the law when it can't be loaded.</summary>
   protected static Task<int> ValueOf(IItem<int> item) => Ok(item.Load());

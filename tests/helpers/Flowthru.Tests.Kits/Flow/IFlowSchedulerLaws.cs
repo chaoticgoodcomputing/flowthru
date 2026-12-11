@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Tests.Kits.Flow;
 
@@ -255,7 +256,7 @@ public abstract class IFlowSchedulerLaws
     return value;
   }
 
-  private static IItem<int> Item(string label) => ItemFactory.Singleton.Memory<int>(label);
+  private static IItem<int> Item(string label) => TestItems.Memory<int>(label);
 
   private static IItem<int> Stored(string label, int value)
   {

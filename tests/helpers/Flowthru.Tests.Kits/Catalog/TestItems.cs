@@ -1,0 +1,149 @@
+using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
+using Flowthru.Data.Storage;
+using Flowthru.Validation.Runtime;
+
+namespace Flowthru.Tests.Kits.Catalog;
+
+/// <summary>
+/// Items for tests, built the one way Flowthru builds items: an anchor
+/// (<c>Item.Of&lt;T&gt;(label)…</c>) declared in a catalog. Each call declares
+/// its anchor in a fresh one-item catalog, so the item binds, carries its
+/// checks and has its capability evidence exactly as a catalog property would.
+/// </summary>
+public static class TestItems
+{
+  /// <summary>
+  /// Bind <paramref name="item"/> as a one-item catalog would, against
+  /// <paramref name="context"/> (<see cref="BindingContext.Empty"/>, paths as
+  /// written and no services, when omitted). An anchor with no <c>.Bind</c>
+  /// is bound in memory.
+  /// </summary>
+  public static IItem<T> Bind<T>(
+    ItemAnchor<T, SingleEnvironment> item,
+    BindingContext? context = null
+  )
+    where T : notnull
+  {
+    ArgumentNullException.ThrowIfNull(item);
+    return new OneItemCatalog(item.Label)
+      .WithBindingContext(context ?? BindingContext.Empty)
+      .Declared(item);
+  }
+
+  /// <summary>
+  /// Bind an anchor that opted into capabilities (<c>.Streamable()</c>,
+  /// <c>.ByteAddressable()</c>, …), keeping them, as
+  /// <see cref="Bind{T}(ItemAnchor{T, SingleEnvironment}, BindingContext?)"/> does.
+  /// </summary>
+  public static IItem<T> Bind<T, TFormat, TMedium>(
+    ItemAnchor<T, SingleEnvironment, TFormat, TMedium> item,
+    BindingContext? context = null
+  )
+    where T : notnull
+    where TFormat : class
+    where TMedium : class
+  {
+    ArgumentNullException.ThrowIfNull(item);
+    return new OneItemCatalog(item.Label)
+      .WithBindingContext(context ?? BindingContext.Empty)
+      .Declared(item);
+  }
+
+  /// <summary>An item bound in memory: <c>Item.Of&lt;T&gt;(label).Bind(b =&gt; b.Memory())</c>.</summary>
+  public static IItem<T> Memory<T>(string label)
+    where T : notnull => Bind(Item.Of<T>(label).Bind(b => b.Memory()));
+
+  /// <summary>
+  /// An item over <paramref name="adapter"/>, declared with a binding that
+  /// hands the adapter out (<see cref="TestBindings.Adapter{T}"/>): for tests
+  /// that need a fake store.
+  /// </summary>
+  /// <param name="label">The item's label.</param>
+  /// <param name="adapter">The live adapter the item reads and writes.</param>
+  /// <param name="structuralChecks">
+  /// How the adapter's probes become built-in check results;
+  /// <see cref="StructuralChecks{T}.Standard"/> when <c>null</c>.
+  /// </param>
+  /// <param name="traits">
+  /// The binding's traits; <see cref="BindingTraits.Memory"/> for a
+  /// <see cref="MemoryStorageAdapter{T}"/> and <see cref="BindingTraits.Default"/>
+  /// otherwise when <c>null</c>.
+  /// </param>
+  public static IItem<T> Over<T>(
+    string label,
+    IStorageAdapter<T> adapter,
+    StructuralChecks<T>? structuralChecks = null,
+    BindingTraits? traits = null
+  )
+    where T : notnull =>
+    Bind(Item.Of<T>(label).Bind(_ => TestBindings.Adapter(adapter, structuralChecks, traits)));
+
+  // A one-item catalog, so test items bind through the same path as catalog
+  // properties.
+  private sealed class OneItemCatalog(string label) : CatalogAbstract($"TestItems({label})")
+  {
+    public IItem<T> Declared<T>(ItemAnchor<T, SingleEnvironment> item)
+      where T : notnull => Declare(item, propertyName: item.Label);
+
+    public IItem<T> Declared<T, TFormat, TMedium>(
+      ItemAnchor<T, SingleEnvironment, TFormat, TMedium> item
+    )
+      where T : notnull
+      where TFormat : class
+      where TMedium : class => Declare(item, propertyName: item.Label);
+  }
+}
+
+/// <summary>Binding descriptions for tests.</summary>
+public static class TestBindings
+{
+  /// <summary>
+  /// A binding whose adapter is <paramref name="adapter"/>, for a test that
+  /// needs a fake store: <c>.Bind(_ =&gt; TestBindings.Adapter(adapter))</c>.
+  /// </summary>
+  /// <param name="adapter">The live adapter every bind hands out.</param>
+  /// <param name="structuralChecks">
+  /// How the adapter's probes become built-in check results;
+  /// <see cref="StructuralChecks{T}.Standard"/> when <c>null</c>.
+  /// </param>
+  /// <param name="traits">
+  /// The binding's traits; <see cref="BindingTraits.Memory"/> for a
+  /// <see cref="MemoryStorageAdapter{T}"/> and <see cref="BindingTraits.Default"/>
+  /// otherwise when <c>null</c>.
+  /// </param>
+  public static IBinding<T> Adapter<T>(
+    IStorageAdapter<T> adapter,
+    StructuralChecks<T>? structuralChecks = null,
+    BindingTraits? traits = null
+  )
+    where T : notnull
+  {
+    ArgumentNullException.ThrowIfNull(adapter);
+    return new AdapterBinding<T>(
+      adapter,
+      structuralChecks ?? StructuralChecks<T>.Standard,
+      traits ?? (adapter is MemoryStorageAdapter<T> ? BindingTraits.Memory : BindingTraits.Default)
+    );
+  }
+
+  private sealed record AdapterBinding<T>(
+    IStorageAdapter<T> Adapter,
+    StructuralChecks<T> StructuralChecks,
+    BindingTraits Traits
+  ) : IBinding<T>
+    where T : notnull
+  {
+    public string Format => "adapter";
+
+    public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+
+    public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
+
+    public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
+
+    public IReadOnlyList<ResourceCheck> ResourceChecks => [];
+
+    public IStorageAdapter<T> CreateAdapter(BindingContext context) => Adapter;
+  }
+}

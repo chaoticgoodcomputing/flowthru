@@ -2,6 +2,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.Runtime;
 
@@ -65,10 +66,10 @@ public abstract class MetadataProviderKit
 
   private static BuiltFlow Sample(bool onlyClean)
   {
-    var raw = ItemFactory.Singleton.Memory<int>("raw");
-    var loaded = ItemFactory.Singleton.Memory<int>("loaded");
-    var cleaned = ItemFactory.Singleton.Memory<int>("cleaned");
-    var reported = ItemFactory.Singleton.Memory<int>("reported");
+    var raw = TestItems.Memory<int>("raw");
+    var loaded = TestItems.Memory<int>("loaded");
+    var cleaned = TestItems.Memory<int>("cleaned");
+    var reported = TestItems.Memory<int>("reported");
     return onlyClean
       ? FlowBuilder.CreateFlow(
         "cleaning",
