@@ -21,7 +21,7 @@ namespace Flowthru.Data.Storage;
 /// <see cref="IStorageMedium"/> constructors compose over any medium —
 /// HTTP, S3, etc. — and route I/O through the medium's stream
 /// primitives, which is the path Phase 1 of the smart-caching RFC
-/// uses to make <c>Item.Of&lt;T&gt;().Json().AtPath("https://…")</c>
+/// uses to make <c>Item.Of&lt;T&gt;().Json().AtUri("https://…")</c>
 /// work end-to-end.
 /// </para>
 /// </remarks>
