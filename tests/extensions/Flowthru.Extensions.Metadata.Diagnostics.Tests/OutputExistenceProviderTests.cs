@@ -3,6 +3,7 @@ using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Run;
 using Flowthru.Extensions.Metadata.Diagnostics.Tests.Fixtures;
 using Flowthru.Flow;
+using Flowthru.Tests.Kits.Catalog;
 using Microsoft.Extensions.Logging;
 
 namespace Flowthru.Extensions.Metadata.Diagnostics.Tests;
@@ -21,7 +22,7 @@ public class OutputExistenceProviderTests
     );
 
     // Memory items with seeded values — Exists() returns true.
-    var output = ItemFactory.Singleton.Memory<int>("present");
+    var output = TestItems.Memory<int>("present");
     await output.Save(7).Run();
 
     var flow = FlowBuilder.CreateFlow(
@@ -55,7 +56,7 @@ public class OutputExistenceProviderTests
     );
 
     // Memory item never Save'd — Exists() returns false.
-    var output = ItemFactory.Singleton.Memory<int>("vanished");
+    var output = TestItems.Memory<int>("vanished");
     var flow = FlowBuilder.CreateFlow(
       "flow",
       b =>
@@ -87,8 +88,8 @@ public class OutputExistenceProviderTests
       logger
     );
 
-    var present = ItemFactory.Singleton.Memory<int>("present");
-    var missing = ItemFactory.Singleton.Memory<int>("missing");
+    var present = TestItems.Memory<int>("present");
+    var missing = TestItems.Memory<int>("missing");
     await present.Save(1).Run();
 
     var flow = FlowBuilder.CreateFlow(
@@ -125,8 +126,8 @@ public class OutputExistenceProviderTests
       logger
     );
 
-    var inactiveOut = ItemFactory.Singleton.Memory<int>("inactive-out");
-    var activeOut = ItemFactory.Singleton.Memory<int>("active-out");
+    var inactiveOut = TestItems.Memory<int>("inactive-out");
+    var activeOut = TestItems.Memory<int>("active-out");
     await activeOut.Save(1).Run();
 
     var flow = FlowBuilder.CreateFlow(
@@ -174,7 +175,7 @@ public class OutputExistenceProviderTests
     );
 
     // Never saved: no step ran, so it is absent, but that is not news.
-    var output = ItemFactory.Singleton.Memory<int>("never-written");
+    var output = TestItems.Memory<int>("never-written");
     var flow = FlowBuilder.CreateFlow(
       "flow",
       b =>

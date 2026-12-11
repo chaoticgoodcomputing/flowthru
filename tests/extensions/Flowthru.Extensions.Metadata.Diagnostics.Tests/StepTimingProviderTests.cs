@@ -3,6 +3,7 @@ using Flowthru.Diagnostics.Run;
 using Flowthru.Extensions.Metadata.Diagnostics.Tests.Fixtures;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.Logging;
 
@@ -109,7 +110,7 @@ public class StepTimingProviderTests
 
   private static FlowRunMetadataContext ContextWith(StepResult[] results)
   {
-    var raw = Flowthru.Data.Catalog.ItemFactory.Singleton.Memory<int>("raw");
+    var raw = TestItems.Memory<int>("raw");
     var flow = FlowBuilder.CreateFlow("test", _ => { });
     return new FlowRunMetadataContext
     {
