@@ -56,7 +56,10 @@ internal static class FilteredQuery
   /// The probe needs EF Core's own query provider: EF Core's operators
   /// (<c>IgnoreQueryFilters</c>, <c>Include</c>, <c>AsNoTracking</c>) return
   /// any other source unchanged, so over an in-memory query they leave no
-  /// trace to inspect.
+  /// trace to inspect. That provider is EF Core internals (EF1001), so an
+  /// EF Core upgrade could change what the probe sees; EFCoreWithQueryTests
+  /// pins both directions (IgnoreQueryFilters filters; ordering, Include and
+  /// tracking options don't), so such a change fails there, not silently.
   /// </remarks>
   public static bool Filters<T>(Func<IQueryable<T>, IQueryable<T>>? customizer)
     where T : class
@@ -114,17 +117,4 @@ internal static class FilteredQuery
       || method.DeclaringType == typeof(EntityFrameworkQueryableExtensions)
       || method.DeclaringType == typeof(RelationalQueryableExtensions)
     ) && RowPreserving.Contains(method.Name);
-}
-
-/// <summary>
-/// The query compiler behind <see cref="FilteredQuery"/>'s probe: it has no
-/// database, so running the probe's query fails instead of reaching one.
-/// </summary>
-internal class UnreachableQueryCompiler : DispatchProxy
-{
-  /// <inheritdoc/>
-  protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
-    throw new InvalidOperationException(
-      "A WithQuery(…) customizer ran its query while Flowthru inspected it."
-    );
 }
