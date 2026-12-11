@@ -143,6 +143,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT3022 | Pre-flight: a staging item can't be published | [FT3022](./FT3022.md) |
 | FT3023 | Pre-flight: a transient item can't be cleared | [FT3023](./FT3023.md) |
 | FT3024 | Pre-flight: creating what an item needs failed | [FT3024](./FT3024.md) |
+| FT3025 | Pre-flight: staged and direct writes on one single-writer store | [FT3025](./FT3025.md) |
 | FT4001 | Runtime: external failure | no page yet |
 | FT4002 | Runtime: step failed | no page yet |
 | FT4003 | Runtime: cancelled | no page yet |
@@ -150,6 +151,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT4005 | Runtime: schema mismatch | no page yet |
 | FT4006 | Runtime: constraint violated | no page yet |
 | FT4007 | Runtime: item check failed | [FT4007](./FT4007.md) |
+| FT4008 | Runtime: a step it depends on failed | [FT4008](./FT4008.md) |
 | FT5001 | FUnit context registered no fixtures | no page yet |
 | FT5002 | Throw inside a method with an IO/Eff return value | no page yet |
 | FT5003 | SecretText.Reveal() in a log, interpolation or format position | no page yet |
