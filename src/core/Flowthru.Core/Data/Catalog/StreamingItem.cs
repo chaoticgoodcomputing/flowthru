@@ -15,7 +15,10 @@ namespace Flowthru.Data.Catalog;
 /// backed by the same medium.
 /// </summary>
 /// <typeparam name="TRow">The row type produced by the stream.</typeparam>
-internal sealed class StreamingItem<TRow> : IReadOnlyItem<FlowSource<TRow>>, IHasBuiltinChecks
+internal sealed class StreamingItem<TRow>
+  : IReadOnlyItem<FlowSource<TRow>>,
+    IHasBuiltinChecks,
+    IConstrainedItem
   where TRow : notnull
 {
   private readonly ISupportsStreamingView<TRow> _source;
@@ -43,13 +46,24 @@ internal sealed class StreamingItem<TRow> : IReadOnlyItem<FlowSource<TRow>>, IHa
   /// carry its own label. The origin's <c>BeforeRead</c> checks judge the rows
   /// as they're pulled.
   /// </summary>
+  // The origin's constraints, so pre-flight's use check sees a streamed read.
+  ItemConstraints IConstrainedItem.Constraints =>
+    _origin is IConstrainedItem constrained ? constrained.Constraints : ItemConstraints.Empty;
+
+  StorageTraits IConstrainedItem.AdapterTraits =>
+    _origin is IConstrainedItem constrained ? constrained.AdapterTraits : new StorageTraits();
+
   public FlowIO<FlowSource<TRow>> Load() =>
-    Step.StepInputs.RefuseIfInvalid<FlowSource<TRow>>(_origin.Label)
-    ?? (
-      _origin is Item<IEnumerable<TRow>> { HasChecks: true } declared
-        ? declared.JudgeStreamAt(CheckAt.BeforeRead, _source.OpenStreamingSource())
-        : FlowIO.Pure(_source.OpenStreamingSource())
-    );
+    _origin is Item<IEnumerable<TRow>> { PermitsRead: false }
+      ? FlowIO.Fail<FlowSource<TRow>>(
+        new RuntimeError.ConstraintViolated(_origin.Label, "Load", nameof(StorageTraits.CanRead))
+      )
+      : Step.StepInputs.RefuseIfInvalid<FlowSource<TRow>>(_origin.Label)
+        ?? (
+          _origin is Item<IEnumerable<TRow>> { HasChecks: true } declared
+            ? declared.JudgeStreamAt(CheckAt.BeforeRead, _source.OpenStreamingSource())
+            : FlowIO.Pure(_source.OpenStreamingSource())
+        );
 
   public FlowIO<FlowUnit> Save(FlowSource<TRow> data) =>
     FlowIO.Fail<FlowUnit>(

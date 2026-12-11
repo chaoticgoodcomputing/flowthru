@@ -420,10 +420,16 @@ public sealed class Item<T>
   /// </summary>
   internal bool PermitsWrite => Constraints.IsEmpty || Constraints.Apply(_storage.Traits).CanWrite;
 
+  /// <summary>
+  /// Whether the item's constraints allow reading it. Paths that bypass
+  /// <see cref="Load"/> (a streamed read) honor them too.
+  /// </summary>
+  internal bool PermitsRead => Constraints.IsEmpty || Constraints.Apply(_storage.Traits).CanRead;
+
   /// <inheritdoc/>
   /// <remarks>Refused when the item's constraints forbid reading.</remarks>
   public FlowIO<T> Load() =>
-    Constraints.IsEmpty || Constraints.Apply(_storage.Traits).CanRead
+    PermitsRead
       ? _storage.Load()
       : FlowIO.Fail<T>(
         new RuntimeError.ConstraintViolated(Label, "Load", nameof(StorageTraits.CanRead))
@@ -674,7 +680,7 @@ public sealed class Item<T>
   /// </summary>
   private FlowIO<ItemReport>? SampleThroughStream(Func<ItemCheck<T>, bool> include, int rows)
   {
-    if (!Constraints.IsEmpty && !Constraints.Apply(_storage.Traits).CanRead)
+    if (!PermitsRead)
       return null;
     var view = _storage
       .GetType()
