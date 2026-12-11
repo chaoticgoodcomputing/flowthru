@@ -388,6 +388,17 @@ public class WriteAuditPublishTests
     Assert.That(flow.Steps.Select(s => s.Label), Does.Contain("Publish_Orders"));
   }
 
+  [Test]
+  public async Task AStagingItem_HasItsItemsInPlaceView_AtTheStagingPlace()
+  {
+    var catalog = new ViewCatalog(PathOf("orders.json"));
+
+    var located = await catalog.Orders.Staging().InPlace().LocateBytes().Run();
+
+    var location = ((EffResult<ByteLocation>.Success)located).Value;
+    Assert.That(((ByteLocation.LocalFile)location).Path, Is.EqualTo(StagingPathOf("orders.json")));
+  }
+
   // ── Multi-output: one publish step, discard on failure ──────────────────
 
   public sealed class PairCatalog(string input, string a, string b) : CatalogAbstract
