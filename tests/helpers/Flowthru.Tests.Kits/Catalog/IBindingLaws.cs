@@ -6,7 +6,9 @@ namespace Flowthru.Tests.Kits.Catalog;
 /// Shared laws every <see cref="IBinding{T}"/> description must satisfy:
 /// its <see cref="IBinding{T}.Values"/> round-trip through
 /// <see cref="IBinding{T}.WithValues"/>, unknown keys are ignored, and
-/// constructing and inspecting it does no I/O.
+/// constructing and inspecting it does no I/O. A two-half binding
+/// (<see cref="IBinding{T, TFormat, TMedium}"/>) also keeps its halves
+/// through <c>WithValues</c>, and its values are its halves' values.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -23,6 +25,7 @@ namespace Flowthru.Tests.Kits.Catalog;
 /// </remarks>
 /// <typeparam name="T">The item's container type.</typeparam>
 [LawsFor(typeof(IBinding<>))]
+[LawsFor(typeof(IBinding<,,>))]
 public abstract class IBindingLaws<T>
   where T : notnull
 {
@@ -158,5 +161,141 @@ public abstract class IBindingLaws<T>
       Is.Empty,
       "Construction and inspection must not create anything the description names."
     );
+  }
+
+  // ── Two-half laws ─────────────────────────────────────────────────────
+
+  /// <summary>
+  /// The binding as a two-half binding, or <c>null</c> when it implements
+  /// only <see cref="IBinding{T}"/>. The halves are reference types, so the
+  /// covariant view reads any binding's halves without knowing their types.
+  /// </summary>
+  private static IBinding<T, object, object>? Halves(IBinding<T> binding) =>
+    binding as IBinding<T, object, object>;
+
+  private static IBinding<T, object, object> TwoHalf(IBinding<T> binding) =>
+    Halves(binding)
+    ?? throw new SuccessException(
+      $"{binding.GetType().Name} implements only IBinding<T>; the two-half laws don't apply."
+    );
+
+  /// <summary>
+  /// A two-half binding has both halves, and reading them twice gives the
+  /// same halves: capability opt-ins type-test them, and Core reads them
+  /// again when it builds the item's capabilities.
+  /// </summary>
+  [Test]
+  public void HalvesArePresentAndStableLaw()
+  {
+    var halves = TwoHalf(CreateBinding());
+
+    Assert.That(halves.FormatPart, Is.Not.Null, "FormatPart must not be null.");
+    Assert.That(halves.MediumPart, Is.Not.Null, "MediumPart must not be null.");
+    Assert.That(halves.FormatPart, Is.EqualTo(halves.FormatPart), "FormatPart must be stable.");
+    Assert.That(halves.MediumPart, Is.EqualTo(halves.MediumPart), "MediumPart must be stable.");
+  }
+
+  /// <summary>
+  /// <c>WithValues</c> changes a binding's values, never its type: the typed
+  /// <see cref="IBinding{T, TFormat, TMedium}.WithValues"/> keeps both halves'
+  /// types (so capabilities fixed in code survive configuration), and agrees
+  /// with the untyped <see cref="IBinding{T}.WithValues"/>.
+  /// </summary>
+  [Test]
+  public void WithValuesKeepsTheHalvesLaw()
+  {
+    var binding = CreateBinding();
+    var halves = TwoHalf(binding);
+    var values = new Dictionary<string, string>(binding.Values);
+    foreach (var (key, value) in ChangedValues())
+      values[key] = value;
+
+    var typed = halves.WithValues(values);
+    var untyped = binding.WithValues(values);
+
+    Assert.That(typed.FormatPart.GetType(), Is.EqualTo(halves.FormatPart.GetType()));
+    Assert.That(typed.MediumPart.GetType(), Is.EqualTo(halves.MediumPart.GetType()));
+    Assert.That(untyped, Is.InstanceOf(typed.GetType()), "Both WithValues give the same type.");
+    Assert.That(typed.Values, Is.EquivalentTo(untyped.Values));
+  }
+
+  /// <summary>
+  /// A store fills both halves itself, so both halves are the binding: a
+  /// capability the store declares is then seen on whichever half an opt-in
+  /// asks about.
+  /// </summary>
+  [Test]
+  public void StoreIsBothHalvesLaw()
+  {
+    var binding = CreateBinding();
+    var halves = TwoHalf(binding);
+    if (
+      !ReferenceEquals(halves.FormatPart, binding) && !ReferenceEquals(halves.MediumPart, binding)
+    )
+      Assert.Pass("The binding composes a separate format and medium; it isn't a store.");
+
+    Assert.That(halves.FormatPart, Is.SameAs(binding), "A store is its own format half.");
+    Assert.That(halves.MediumPart, Is.SameAs(binding), "A store is its own medium half.");
+  }
+
+  /// <summary>
+  /// A binding composed of a separate format and medium describes itself by
+  /// them: its format is the format half's, and every value of the medium
+  /// half (its location) is one of the binding's values, before and after
+  /// <c>WithValues</c>. Configuration overrides then reach the medium.
+  /// </summary>
+  [Test]
+  public void ComposedBindingDescribesItselfByItsHalvesLaw()
+  {
+    var binding = CreateBinding();
+    var halves = TwoHalf(binding);
+    if (ReferenceEquals(halves.FormatPart, binding) || ReferenceEquals(halves.MediumPart, binding))
+      Assert.Pass("The binding is a store that fills both halves itself.");
+
+    if (FormatOf(halves.FormatPart) is { } format)
+      Assert.That(binding.Format, Is.EqualTo(format), "The binding's format is its format half's.");
+    AssertMediumValuesIncluded(halves);
+
+    var values = new Dictionary<string, string>(binding.Values);
+    foreach (var (key, value) in ChangedValues())
+      values[key] = value;
+    AssertMediumValuesIncluded(halves.WithValues(values));
+  }
+
+  private static void AssertMediumValuesIncluded(IBinding<T, object, object> halves)
+  {
+    if (MediumValuesOf(halves.MediumPart) is not { } mediumValues)
+      return;
+    foreach (var (key, value) in mediumValues)
+    {
+      Assert.That(
+        halves.Values.TryGetValue(key, out var bound) ? bound : null,
+        Is.EqualTo(value),
+        $"The medium half's value '{key}' must be one of the binding's values."
+      );
+    }
+  }
+
+  /// <summary>A file format's <c>Format</c>, read off its public base.</summary>
+  private static string? FormatOf(object formatPart) =>
+    IsA(formatPart.GetType(), typeof(FileFormat<,>))
+      ? formatPart.GetType().GetProperty(nameof(IBinding<T>.Format))?.GetValue(formatPart) as string
+      : null;
+
+  /// <summary>A medium's <c>Values</c>, read off its public base.</summary>
+  private static IReadOnlyDictionary<string, string>? MediumValuesOf(object mediumPart) =>
+    IsA(mediumPart.GetType(), typeof(Medium<>))
+      ? mediumPart.GetType().GetProperty(nameof(IBinding<T>.Values))?.GetValue(mediumPart)
+        as IReadOnlyDictionary<string, string>
+      : null;
+
+  private static bool IsA(Type type, Type genericBase)
+  {
+    for (var t = type; t is not null; t = t.BaseType)
+    {
+      if (t.IsGenericType && t.GetGenericTypeDefinition() == genericBase)
+        return true;
+    }
+    return false;
   }
 }
