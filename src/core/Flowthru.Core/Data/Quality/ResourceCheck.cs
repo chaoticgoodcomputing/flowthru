@@ -247,7 +247,7 @@ public sealed record ResourceReport(
 /// checks of every item in the flow, runs each (resource, label) once, and
 /// counts as affected every item whose binding names the resource.
 /// </summary>
-public interface IHasResourceChecks
+internal interface IHasResourceChecks
 {
   /// <summary>The item's catalog label.</summary>
   string Label { get; }

@@ -10,7 +10,7 @@ namespace Flowthru.Step.Python.Internal;
 /// <see cref="Flowthru.Validation.PreFlight.Python.PythonRequirementsValidationHook"/>
 /// can be unit-tested against a stub instead of a real venv.
 /// </summary>
-public interface IInstalledPackageProbe
+internal interface IInstalledPackageProbe
 {
   /// <summary>
   /// Probe the configured venv. Returns a case-insensitive map of

@@ -66,7 +66,6 @@ Flowthru's public interfaces now carry obligations only, so nothing answers sile
 - **Calls that became extension methods.** Add `using Flowthru.Data.Catalog;` where needed.
   - `item.Metadata` becomes `item.Metadata()`, `item.StorageKind` becomes `item.StorageKind()`, and `item.HasEfficientCount` becomes `item.HasEfficientCount()`.
   - `item.GetCountAsync()` and `item.TryGetFingerprint()`, `TryGetBulkExport()`, `TryGetBulkImport()` and `TryGetStagedLeftoverCleanup()` keep their spelling but are extension methods on `IItem` (`ItemExtensions`). `GetCountAsync()` fails on an item with no efficient count.
-  - `ICheckedItem.RunChecksAt(…)` is an extension method (`CheckedItemExtensions`).
 - **`IItem`.** An item implements `DataType`, `Exists()`, `Checking`, `ServiceDependencies` and `StorageFacets`, and `IItem<T>` adds only `Load()` and `Save(…)`.
   - `StorageFacets` replaces the six `TryGet*`/`StorageKind`/`HasEfficientCount` members. Return `StorageFacets.Of(adapter)` for an item over a storage adapter, your origin's `StorageFacets` for a view, or `StorageFacets.None`.
   - To hide a capability, return `origin.StorageFacets with { BulkImport = null }`.
@@ -82,10 +81,19 @@ Flowthru's public interfaces now carry obligations only, so nothing answers sile
   | `IStorageMedium` | `ServiceDependencies`, `ProbeWriteTarget()` | `[]`, success |
   | `IStepNode` | `FlowLabel`, `OnAddedToFlow(…)`, `CodeVersion`, `DeclaredUncacheableReason`, `DeclaredCacheIdentity`, `SourceLanguage` | `null`, no-op, `null`, `null`, `null`, `null` |
   | `IFlowValidationHook`, `IRegistrationValidationHook` | `MinimumDepth` | `ValidationDepth.Shallow` |
-  | `ICheckedItem` | `HasObservations`, `HasChecksAt(…)`, `RunStoredChecks(…)`, `SkipChecksAt(…)`, `ResolveTimings(…)` | `false`, `HasChecks`, `RunChecks()`, `SkipChecks(detail)`, `[]` |
   | `IFlowthruService` | `ResolveCheckTimings()`, `CheckAsync(…)` | `[]`, an empty report |
   | `IPythonExecutor` | `GetInterpreterVersion()`, `MaxConcurrency` | `null`, `1` |
   | `IPythonLauncher` | `Identity`, `Probe()`, `Requirements` | the type's full name, success, `[]` |
+
+### Interfaces only Flowthru implements are internal
+
+Every public interface is now something you can implement, and each has a laws kit you run against your implementation (see the extension guide). Interfaces only Flowthru's own items implement are internal:
+
+- `ICheckedItem` and `CheckedItemExtensions`, `IHasResourceChecks`, `IHasBindingTraits` and `IInvalidItemRecorder`. To read an item's binding traits, resource checks or declared checks in a test, cast to `Item<T>`, whose `BindingTraits`, `ResourceChecks`, `BindingDependencies` and `RunChecks()` stay public.
+- `ItemChecking` keeps `Path` and `None`, but its constructor and `Declared` are internal. A view returns its origin's `Checking`, or `origin.Checking with { Path = new AccessPath.Streamed() }` to change the access path.
+- `CheckRunScope.Recorder` and the `Begin` overload that takes a recorder are internal; `CheckRunScope.Begin(flow)` stays.
+- In the Python extension, `IInstalledPackageProbe`, `IPythonConfigurationFlattener`, `SubprocessPythonExecutor` and `PythonRequirementsValidationHook` are internal. Register Python with `UsePython(…)` and resolve `IPythonExecutor`.
+- In `Flowthru.Misc.DataFrames`, the unused `IFrameMemberTranslator` and `IFrameMethodTranslator` are removed.
 
 ### Other removed or renamed API
 
@@ -194,6 +202,11 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **`.Observe` inside a `CheckGroup` throws** when the item is declared. A group keeps only checks, and the observation used to vanish.
 - **Mermaid** draws configuration-bound items as hexagons.
 - **A run creates what its items write.** Before a run that isn't a dry run writes an EF Core item, Flowthru creates its schema and table, and the tables its foreign keys reference, when they are missing. It only adds; a failure is pre-flight error [FT3024](/docs/diagnostics/FT3024.md). A dry run creates nothing, and its write-target probe passes for a table a run would create.
+- **Without `StopOnFirstError`, a step downstream of a failed step is skipped** ("A step it depends on failed") instead of running over whatever an earlier run left in its inputs.
+- **A configuration item's fingerprint** is a full lowercase SHA-256 digest, like every other item's, so cached check results for configuration items miss once.
+- **A GraphQL query item's `Exists()`** asks the endpoint and is `false` when it answers with no data, as its sample probe already reported.
+- **Parquet** reads a file that lacks only optional columns, with those properties null.
+- **`InProcessDuckDbEngine`** reports the rows its `COPY` wrote (it reported 0), and **Google Sheets** keeps whole seconds on a date-time read from a serial number.
 
 ## New features
 
@@ -206,4 +219,5 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **Observations**: `.Observe(metric:, label:)` records a value every run, cached next to check results, printed by runs and `flowthru check`, and asserted in item tests with `report.Observed<T>`.
 - **`flowthru clean`** shows which schemas the catalogs' items live in that runs created, and drops them with `--apply`, checking each one's object ID first. `flowthru clean adopt <items>` records an existing schema so `clean` may drop it.
 - **Resource checks** contributed by bindings (for example "database should be reachable") run once per shared resource.
+- `BindingContext.WithMedium(medium)` is public, so a format's capability factories (`CreateStreamingView`, `CreateStagedWrite`, …) can be tested outside a flow against a live medium.
 - The Python Arrow marshaller handles `IReadOnlyList<T>` and `ImmutableArray<T>` properties, and the XML singleton serializer round-trips read-only collections.

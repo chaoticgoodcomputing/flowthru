@@ -48,13 +48,25 @@ public abstract record Honoring
 
 /// <summary>
 /// What Core needs from an item to judge its checks: the checks and
-/// observations it declares, and the access path of this use. A view
-/// delegates <see cref="Declared"/> to the item it was made from.
+/// observations it declares, and the access path of this use. Only a
+/// declared catalog item carries checks; a view returns the checking of the
+/// item it was made from, changing at most the <see cref="Path"/>
+/// (<c>origin.Checking with { Path = new AccessPath.Streamed() }</c>).
 /// </summary>
-/// <param name="Declared">The declaring item's checks and observations; <c>null</c> when it declares none.</param>
-/// <param name="Path">How this use touches the stored data.</param>
-public sealed record ItemChecking(ICheckedItem? Declared, AccessPath Path)
+public sealed record ItemChecking
 {
+  internal ItemChecking(ICheckedItem? declared, AccessPath path)
+  {
+    Declared = declared;
+    Path = path;
+  }
+
+  /// <summary>The declaring item's checks and observations; <c>null</c> when it declares none.</summary>
+  internal ICheckedItem? Declared { get; init; }
+
+  /// <summary>How this use touches the stored data.</summary>
+  public AccessPath Path { get; init; }
+
   /// <summary>No declared checks, used whole.</summary>
   public static ItemChecking None { get; } = new(null, new AccessPath.InMemory());
 }

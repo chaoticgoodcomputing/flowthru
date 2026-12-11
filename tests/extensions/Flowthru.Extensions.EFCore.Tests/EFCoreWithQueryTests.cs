@@ -255,11 +255,7 @@ public class EFCoreWithQueryTests
     };
 
     foreach (var item in items)
-      Assert.That(
-        ((IHasBindingTraits)item).BindingTraits.ReadOnlyReason,
-        Does.Contain("WithQuery"),
-        item.Label
-      );
+      Assert.That(TraitsOf(item).ReadOnlyReason, Does.Contain("WithQuery"), item.Label);
   }
 
   [Test]
@@ -272,9 +268,17 @@ public class EFCoreWithQueryTests
     );
     var plain = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("B", _factory);
 
-    Assert.That(((IHasBindingTraits)ordered).BindingTraits, Is.EqualTo(BindingTraits.Default));
-    Assert.That(((IHasBindingTraits)plain).BindingTraits, Is.EqualTo(BindingTraits.Default));
+    Assert.That(TraitsOf(ordered), Is.EqualTo(BindingTraits.Default));
+    Assert.That(TraitsOf(plain), Is.EqualTo(BindingTraits.Default));
   }
+
+  private static BindingTraits TraitsOf(IItem item) =>
+    item switch
+    {
+      Item<IEnumerable<TestEntity>> rows => rows.BindingTraits,
+      Item<TestSingletonEntity> single => single.BindingTraits,
+      _ => throw new ArgumentException($"Unexpected item type {item.GetType()}", nameof(item)),
+    };
 
   public sealed class HandBuiltCatalog(IDbContextFactory<TestDbContext> factory) : CatalogAbstract
   {

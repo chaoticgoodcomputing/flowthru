@@ -65,7 +65,7 @@ public interface IVersionedDocument
 }
 ```
 
-Registered with `RegisterDocumentUpgrader` and `RegisterVersionedDocument`. Both carry obligations only. Their laws kit is separate work.
+Registered with `RegisterDocumentUpgrader` and `RegisterVersionedDocument`. Both carry obligations only. Their laws kits are `IDocumentUpgraderLaws` and `IVersionedDocumentLaws`.
 
 ## Core invariant (Core developer)
 

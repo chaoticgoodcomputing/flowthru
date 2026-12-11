@@ -24,6 +24,8 @@ public class CsvTraditionalSchemaLaws : IFormatSerializerLaws<TraditionalSchema>
 }
 ```
 
+To find the kit for an interface, search the kits for `LawsFor(typeof(TheInterface`. An interface your extension declares itself (a gateway, an engine) gets its kit here, in your mirror test project, marked `[LawsFor]` like Core's, and `Flowthru.Core.Architecture.Tests` references the project so `LawsKitCoverageTests` sees it.
+
 Subclasses follow the same `*Laws` naming as the kit bases they inherit (e.g., `CsvSerializedEnumLaws : ISerializedEnumLaws`, `SingletonXmlAdapterLaws : IStorageAdapterLaws<XmlSchema>`). The `I`-prefix is reserved for kit-level base classes — concrete subclasses drop it.
 
 ## tests/helpers — What's There

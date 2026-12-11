@@ -24,6 +24,7 @@ namespace Flowthru.Tests.Kits.Storage;
 /// calls (e.g. rotated session credentials).
 /// </para>
 /// </remarks>
+[LawsFor(typeof(ISupportsByteLocation))]
 public abstract class ISupportsByteLocationLaws
 {
   /// <summary>

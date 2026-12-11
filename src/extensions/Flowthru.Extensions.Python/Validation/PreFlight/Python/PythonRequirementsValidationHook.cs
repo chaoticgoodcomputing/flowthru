@@ -41,7 +41,7 @@ namespace Flowthru.Validation.PreFlight.Python;
 /// the user can spot the conflict from the message.
 /// </para>
 /// </remarks>
-public sealed class PythonRequirementsValidationHook : IFlowValidationHook
+internal sealed class PythonRequirementsValidationHook : IFlowValidationHook
 {
   private readonly IInstalledPackageProbe _probe;
   private readonly IEnumerable<IPythonCapability> _capabilities;

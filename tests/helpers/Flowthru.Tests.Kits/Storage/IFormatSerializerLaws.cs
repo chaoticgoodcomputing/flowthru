@@ -14,6 +14,7 @@ namespace Flowthru.Tests.Kits.Storage;
 /// from §1.7. Behaves identically; renamed per §2.11 to align with the
 /// algebra-laws framing.
 /// </remarks>
+[LawsFor(typeof(IFormatRowWriter<>))]
 public abstract class IFormatSerializerLaws<TRow>
   where TRow : notnull
 {
