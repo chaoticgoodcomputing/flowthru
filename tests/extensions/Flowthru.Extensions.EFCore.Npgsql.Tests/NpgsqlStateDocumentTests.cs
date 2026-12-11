@@ -102,6 +102,51 @@ public class NpgsqlStateDocumentLockLaws : ISupportsStateLockLaws
 }
 
 /// <summary>
+/// Runs <see cref="ISupportsProvisioningLaws"/> against the EF Core document
+/// store on PostgreSQL, keeping the state table in a schema of its own, the
+/// namespace Flowthru creates and may drop. Each subject gets a fresh database.
+/// </summary>
+[TestFixture]
+[Category("RequiresDocker")]
+public class NpgsqlStateDocumentProvisioningLaws : ISupportsProvisioningLaws
+{
+  private const string Schema = "flowthru";
+  private StagingServer _server = null!;
+  private readonly Dictionary<ISupportsProvisioning, string> _databases = [];
+
+  [OneTimeSetUp]
+  public async Task StartServer() => _server = await StagingServer.StartAsync();
+
+  [OneTimeTearDown]
+  public async Task StopServer()
+  {
+    if (_server is not null)
+      await _server.DisposeAsync();
+  }
+
+  protected override async Task<ISupportsProvisioning> CreateUnprovisioned()
+  {
+    var connectionString = await _server.CreateEmptyDatabaseAsync();
+    var store = (ISupportsProvisioning)
+      PostgresStateStores.Over(PostgresStateStores.Factory(connectionString, Schema));
+    _databases[store] = connectionString;
+    return store;
+  }
+
+  protected override async Task<bool> RecreateNamespace(ISupportsProvisioning subject)
+  {
+    await using var connection = new NpgsqlConnection(_databases[subject]);
+    await connection.OpenAsync();
+    await using var command = new NpgsqlCommand(
+      $"DROP SCHEMA {Schema} CASCADE; CREATE SCHEMA {Schema}",
+      connection
+    );
+    await command.ExecuteNonQueryAsync();
+    return true;
+  }
+}
+
+/// <summary>
 /// Flowthru's state in PostgreSQL: the state table is created where the
 /// model puts it; a schema of its own that a run created is recorded, and
 /// <c>flowthru clean --apply</c> drops it last, after the namespaces whose
