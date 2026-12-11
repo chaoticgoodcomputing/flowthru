@@ -75,10 +75,13 @@ public class ItemConstraintsTests
   [Test]
   public void ReadOnlyAndWriteOnlyTogether_Throw()
   {
-    var ex = Assert.Throws<InvalidOperationException>(() =>
-      Item.Of<int>("Nowhere").ReadOnly().WriteOnly()
+    var ex = Assert.Throws<InvalidOperationException>(
+      () => Item.Of<int>("Nowhere").ReadOnly().WriteOnly()
     );
-    Assert.That(ex!.Message, Does.Contain("Nowhere").And.Contain("ReadOnly").And.Contain("WriteOnly"));
+    Assert.That(
+      ex!.Message,
+      Does.Contain("Nowhere").And.Contain("ReadOnly").And.Contain("WriteOnly")
+    );
     Assert.Throws<InvalidOperationException>(() => Item.Of<int>("Nowhere").WriteOnly().ReadOnly());
   }
 
@@ -133,7 +136,11 @@ public class ItemConstraintsTests
 
     Assert.That(anchor.Capabilities, Is.EqualTo(new[] { ItemCapability.Persistent }));
     Assert.That(item.Capabilities.Names, Is.EqualTo(new[] { ItemCapability.Persistent }));
-    Assert.That(anchor.Constraints.IsEmpty, Is.True, "Persistence is a capability, not a restriction.");
+    Assert.That(
+      anchor.Constraints.IsEmpty,
+      Is.True,
+      "Persistence is a capability, not a restriction."
+    );
   }
 
   public sealed class StageCatalog : CatalogAbstract<Stage>
@@ -195,12 +202,13 @@ public class ItemConstraintsTests
   [Test]
   public void ARestrictionInsideACheckGroup_Throws()
   {
-    var ex = Assert.Throws<InvalidOperationException>(() =>
-      Item.Of<int>("Seed")
-        .CheckGroup(
-          at: CheckAt.BeforeRead,
-          group: g => g.Check(condition: n => n > 0, label: "should be positive").ReadOnly()
-        )
+    var ex = Assert.Throws<InvalidOperationException>(
+      () =>
+        Item.Of<int>("Seed")
+          .CheckGroup(
+            at: CheckAt.BeforeRead,
+            group: g => g.Check(condition: n => n > 0, label: "should be positive").ReadOnly()
+          )
     );
     Assert.That(ex!.Message, Does.Contain("ReadOnly()"));
   }
@@ -209,10 +217,7 @@ public class ItemConstraintsTests
 
   public sealed class ReadOnlyCatalog : CatalogAbstract
   {
-    public IItem<int> Seed =>
-      Declare(
-        Item.Of<int>("Seed").ReadOnly().Bind(b => b.Literal(7))
-      );
+    public IItem<int> Seed => Declare(Item.Of<int>("Seed").ReadOnly().Bind(b => b.Literal(7)));
   }
 
   [Test]
@@ -232,10 +237,7 @@ public class ItemConstraintsTests
 
   public sealed class WriteOnlyCatalog : CatalogAbstract
   {
-    public IItem<int> Sink =>
-      Declare(
-        Item.Of<int>("Sink").WriteOnly().Bind(b => b.Memory())
-      );
+    public IItem<int> Sink => Declare(Item.Of<int>("Sink").WriteOnly().Bind(b => b.Memory()));
   }
 
   [Test]
@@ -252,24 +254,39 @@ public class ItemConstraintsTests
 
   public sealed class BulkCatalog : CatalogAbstract
   {
+    // The adapter imports natively, but the item doesn't declare it.
     public IItem<IEnumerable<Company>> Writable =>
       Declare(Item.Of<IEnumerable<Company>>("Writable").Bind(_ => new BulkBinding()));
+  }
 
-    public IItem<IEnumerable<Company>> ReadOnly =>
-      Declare(
-        Item.Of<IEnumerable<Company>>("ReadOnly")
-          .ReadOnly()
-          .Bind(_ => new BulkBinding())
-      );
+  private static IItem<IEnumerable<Company>> Importable(
+    string label,
+    BulkAdapter adapter,
+    bool readOnly = false
+  ) =>
+    TestItems.Capable(
+      label,
+      adapter,
+      bulkImport: adapter,
+      declare: a => readOnly ? a.ReadOnly() : a
+    );
+
+  [Test]
+  public void AReadOnlyItem_WithholdsItsDeclaredBulkImport()
+  {
+    var writable = Importable("Writable", new BulkAdapter());
+    var readOnly = Importable("ReadOnly", new BulkAdapter(), readOnly: true);
+
+    Assert.That(Flowthru.Flow.BulkTransferNegotiation.ResolveBulkImport(writable), Is.Not.Null);
+    Assert.That(Flowthru.Flow.BulkTransferNegotiation.ResolveBulkImport(readOnly), Is.Null);
   }
 
   [Test]
-  public void AReadOnlyItem_WithholdsItsBulkImport()
+  public void AnItemThatDoesNotOptIntoABulkImport_HasNone_EvenWhenItsAdapterHasOne()
   {
     var catalog = new BulkCatalog();
 
-    Assert.That(catalog.Writable.TryGetBulkImport(), Is.Not.Null);
-    Assert.That(catalog.ReadOnly.TryGetBulkImport(), Is.Null);
+    Assert.That(Flowthru.Flow.BulkTransferNegotiation.ResolveBulkImport(catalog.Writable), Is.Null);
   }
 
   [Test]
@@ -303,14 +320,13 @@ public class ItemConstraintsTests
   }
 
   [Test]
-  public void AnUnconstrainedItemOverAReadOnlyImporter_WithholdsItsBulkImport()
+  public void ADeclaredBulkImport_IsNotWithheldByTheAdaptersOwnWriteTrait()
   {
-    var item = TestItems.Over<IEnumerable<Company>>(
-      "ReadOnlyStore",
-      new BulkAdapter(canWrite: false)
-    );
+    // Writability comes from the declaration (.ReadOnly()) and the binding,
+    // not from what the live adapter says about itself.
+    var item = Importable("ReadOnlyStore", new BulkAdapter(canWrite: false));
 
-    Assert.That(item.TryGetBulkImport(), Is.Null);
+    Assert.That(Flowthru.Flow.BulkTransferNegotiation.ResolveBulkImport(item), Is.Not.Null);
   }
 
   private sealed record BulkBinding : IBinding<IEnumerable<Company>>
@@ -400,10 +416,7 @@ public class ItemConstraintsTests
 
     public IItem<int> SingleWriter =>
       Declare(
-        Item.Of<int>("SingleWriter")
-          .MaxWriters(1)
-          .MaxReaders(3)
-          .Bind(_ => new CapacityBinding())
+        Item.Of<int>("SingleWriter").MaxWriters(1).MaxReaders(3).Bind(_ => new CapacityBinding())
       );
   }
 

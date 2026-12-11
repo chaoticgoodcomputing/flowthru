@@ -9,9 +9,10 @@ using Flowthru.Validation.Runtime;
 namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
-/// Pre-flight's sample tier reads only the sample: when the
-/// item's binding streams (<see cref="ISupportsStreamingView{TRow}"/>), the
-/// first rows are pulled through the stream instead of loading the item.
+/// Pre-flight's sample tier reads only the sample: when the item is declared
+/// <c>.Streamable()</c>, the first rows are pulled through its stream instead
+/// of loading the item. The adapter's type isn't evidence: an item that
+/// doesn't opt in loads, even when its adapter could stream.
 /// </summary>
 [TestFixture]
 public class StreamedSampleTests
@@ -23,13 +24,15 @@ public class StreamedSampleTests
       ItemAnchor<IEnumerable<int>, SingleEnvironment>,
       ItemAnchor<IEnumerable<int>, SingleEnvironment>
     > checks,
-    bool streams = true
+    bool streams = true,
+    bool declaresStreamable = true
   )
   {
     var reader = new CountingReader(StoredRows, streams);
-    var item = new NumbersCatalog().Bind(
-      checks(Item.Of<IEnumerable<int>>("numbers")).Bind(_ => new CountingBinding(reader))
-    );
+    var anchor = checks(Item.Of<IEnumerable<int>>("numbers"));
+    var item = declaresStreamable
+      ? new NumbersCatalog().Bind(anchor.Streamable().Bind(_ => new CountingBinding(reader)))
+      : new NumbersCatalog().Bind(anchor.Bind(_ => new CountingBinding(reader)));
     return (item, reader);
   }
 
@@ -69,11 +72,26 @@ public class StreamedSampleTests
   }
 
   [Test]
+  public async Task TheSampleTier_LoadsTheItem_WhenItIsntDeclaredStreamable_EvenIfItsAdapterStreams()
+  {
+    var (item, reader) = Declared(
+      a => a.CheckEach(condition: n => n >= 0, label: "numbers should not be negative"),
+      declaresStreamable: false
+    );
+
+    var report = await SampleTier(item);
+
+    Assert.That(report.Passed(label: "numbers should not be negative"), Is.True);
+    Assert.That(reader.RowsRead, Is.EqualTo(StoredRows));
+  }
+
+  [Test]
   public async Task TheSampleTier_LoadsTheItem_WhenTheBindingCantStream()
   {
     var (item, reader) = Declared(
       a => a.CheckEach(condition: n => n >= 0, label: "numbers should not be negative"),
-      streams: false
+      streams: false,
+      declaresStreamable: false
     );
 
     var report = await SampleTier(item);
@@ -86,26 +104,32 @@ public class StreamedSampleTests
   {
     public IItem<IEnumerable<int>> Bind(ItemAnchor<IEnumerable<int>, SingleEnvironment> anchor) =>
       Declare(anchor, "Numbers");
+
+    public IItem<IEnumerable<int>> Bind<TFormat, TMedium>(
+      ItemAnchor<IEnumerable<int>, SingleEnvironment, TFormat, TMedium> anchor
+    )
+      where TFormat : class
+      where TMedium : class => Declare(anchor, "Numbers");
   }
 
-  private sealed record CountingBinding(CountingReader Reader) : IBinding<IEnumerable<int>>
+  /// <summary>A store over the counting reader; it streams when the reader does.</summary>
+  private sealed record CountingBinding(CountingReader Reader)
+    : StoreBinding<IEnumerable<int>, CountingBinding>,
+      IStreamableBinding<int>
   {
-    public IReadOnlyList<global::Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
-    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
-      [];
-    public global::Flowthru.Data.Quality.StructuralChecks<IEnumerable<int>> StructuralChecks =>
-      global::Flowthru.Data.Quality.StructuralChecks<IEnumerable<int>>.Standard;
-    public global::Flowthru.Data.Catalog.BindingTraits Traits =>
-      global::Flowthru.Data.Catalog.BindingTraits.Default;
+    protected override CountingBinding Self => this;
 
-    public string Format => "counting";
+    public override string Format => "counting";
 
-    public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+    public override IReadOnlyDictionary<string, string> Values { get; } =
+      new Dictionary<string, string>();
 
-    public IBinding<IEnumerable<int>> WithValues(IReadOnlyDictionary<string, string> values) =>
-      this;
+    public override CountingBinding WithValues(IReadOnlyDictionary<string, string> values) => this;
 
-    public IStorageAdapter<IEnumerable<int>> CreateAdapter(BindingContext context) =>
+    public ISupportsStreamingView<int> CreateStreamingView(BindingContext context) =>
+      (ISupportsStreamingView<int>)CreateAdapter(context);
+
+    public override IStorageAdapter<IEnumerable<int>> CreateAdapter(BindingContext context) =>
       Reader.Streams
         ? new ComposedStorageAdapter<IEnumerable<int>, int>(
           new EmptyMedium(),

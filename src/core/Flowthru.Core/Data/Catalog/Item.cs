@@ -24,7 +24,8 @@ public sealed class Item<T>
     IStagesWrites,
     IWapItem,
     IProvisionedItem,
-    ISingleWriterOutput
+    ISingleWriterOutput,
+    IDeclaredItem
 {
   private readonly IStorageAdapter<T> _storage;
   private readonly ILogger _logger;
@@ -409,6 +410,12 @@ public sealed class Item<T>
   /// </summary>
   internal bool PermitsRead => !Constraints.WriteOnly;
 
+  ItemCapabilities IDeclaredItem.Capabilities => Capabilities;
+
+  bool IDeclaredItem.PermitsRead => PermitsRead;
+
+  bool IDeclaredItem.PermitsWrite => PermitsWrite;
+
   /// <inheritdoc/>
   /// <remarks>Refused when the item is declared <c>.WriteOnly()</c>.</remarks>
   public FlowIO<T> Load() =>
@@ -656,19 +663,19 @@ public sealed class Item<T>
 
   /// <summary>
   /// Judge the first <paramref name="rows"/> stored rows with the checks
-  /// <paramref name="include"/> selects, pulled through the binding's stream
-  /// (<see cref="ISupportsStreamingView{TRow}"/>); <c>null</c> when the
-  /// binding can't stream, a selected check needs the whole value, or the
-  /// item is declared <c>.WriteOnly()</c>. Only an item <c>T</c> that an
+  /// <paramref name="include"/> selects, pulled through the streaming view
+  /// the declaration opted into (<c>.Streamable()</c>); <c>null</c> when the
+  /// item isn't declared streamable, a selected check needs the whole value,
+  /// or the item is declared <c>.WriteOnly()</c>. Only an item <c>T</c> that an
   /// <c>IEnumerable&lt;TRow&gt;</c> can be assigned to streams; a
   /// <c>List&lt;TRow&gt;</c>, array or <c>IReadOnlyList&lt;TRow&gt;</c> item
   /// falls back to a full load (documented on <see cref="CheckAt.PreFlightSample"/>).
   /// </summary>
   private FlowIO<ItemReport>? SampleThroughStream(Func<ItemCheck<T>, bool> include, int rows)
   {
-    if (!PermitsRead)
+    if (!PermitsRead || Capabilities.Get<object>(ItemCapability.Streamable) is not { } declared)
       return null;
-    var view = _storage
+    var view = declared
       .GetType()
       .GetInterfaces()
       .FirstOrDefault(i =>
@@ -686,7 +693,7 @@ public sealed class Item<T>
     return (FlowIO<ItemReport>?)
       SampleViaMethod
         .MakeGenericMethod(view.GetGenericArguments())
-        .Invoke(null, [_storage, checks, rows]);
+        .Invoke(null, [declared, checks, rows]);
   }
 
   private static readonly System.Reflection.MethodInfo SampleViaMethod = typeof(Item<T>).GetMethod(
@@ -694,22 +701,24 @@ public sealed class Item<T>
     System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static
   )!;
 
-  private static FlowIO<ItemReport>? SampleVia<TRow>(object storage, CheckStream checks, int rows)
+  private static FlowIO<ItemReport> SampleVia<TRow>(
+    ISupportsStreamingView<TRow> view,
+    CheckStream checks,
+    int rows
+  )
     where TRow : notnull =>
-    StreamingViews.Of<TRow>(storage) is { } view
-      ? view.OpenStreamingSource()
-        .Take(rows)
-        .Compile()
-        .Fold(
-          checks,
-          static (judging, row) =>
-          {
-            judging.Add(row);
-            return judging;
-          }
-        )
-        .Map(judged => judged.Settle())
-      : null;
+    view.OpenStreamingSource()
+      .Take(rows)
+      .Compile()
+      .Fold(
+        checks,
+        static (judging, row) =>
+        {
+          judging.Add(row);
+          return judging;
+        }
+      )
+      .Map(judged => judged.Settle());
 
   /// <summary>
   /// <paramref name="source"/> (this item's rows, streamed) judged as it's
@@ -823,20 +832,10 @@ public sealed class Item<T>
   public Type DataType => typeof(T);
 
   /// <inheritdoc/>
-  /// <remarks>
-  /// The adapter's facets. Bulk import is withheld when the item can't be
-  /// written: its adapter is read-only, or it is declared <c>.ReadOnly()</c>.
-  /// </remarks>
+  /// <remarks>The adapter's facets.</remarks>
   StorageFacets IItem.StorageFacets => Facets;
 
-  private StorageFacets Facets
-  {
-    get
-    {
-      var facets = StorageFacets.Of(_storage);
-      return _storage.Traits.CanWrite && PermitsWrite ? facets : facets with { BulkImport = null };
-    }
-  }
+  private StorageFacets Facets => StorageFacets.Of(_storage);
 
   /// <summary>The adapter's storage kind (<see cref="StorageFacets.Kind"/>).</summary>
   internal string? StorageKind => Facets.Kind;

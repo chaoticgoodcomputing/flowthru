@@ -3,9 +3,10 @@ namespace Flowthru.Data.Storage;
 /// <summary>
 /// What an item's storage can do beyond loading and saving, as data: each
 /// slot holds the facet when the storage has it, <c>null</c> otherwise. Core
-/// reads it during pre-flight (cache fingerprints, bulk-transfer negotiation,
-/// leftover staging cleanup) and metadata providers read it (row counts,
-/// storage kind).
+/// reads it during pre-flight (cache fingerprints, leftover staging cleanup)
+/// and metadata providers read it (row counts, storage kind). What an item
+/// may do with its storage (stream, bulk-transfer, delete) isn't here: that is
+/// what its declaration opted into.
 /// </summary>
 /// <remarks>
 /// An item built over an adapter gives <see cref="Of"/> of that adapter. A view
@@ -31,19 +32,6 @@ public sealed record StorageFacets
   public IHasEfficientCount? Count { get; init; }
 
   /// <summary>
-  /// The provider-native export channel, so the item can be the source of a
-  /// native bulk transfer. Metadata only; no channel is opened until the
-  /// transfer runs.
-  /// </summary>
-  public ISupportsBulkExport? BulkExport { get; init; }
-
-  /// <summary>
-  /// The provider-native import channel, so the item can be the target of a
-  /// native bulk transfer. <c>null</c> as well when the item can't be written.
-  /// </summary>
-  public ISupportsBulkImport? BulkImport { get; init; }
-
-  /// <summary>
   /// Removes staging a crashed run left behind (file storage's hidden staging
   /// files). Pre-flight calls it on every output before the run writes.
   /// </summary>
@@ -59,7 +47,6 @@ public sealed record StorageFacets
   /// <summary>
   /// The facets <paramref name="adapter"/> implements:
   /// <see cref="ISupportsFingerprint"/>, <see cref="IHasEfficientCount"/>,
-  /// <see cref="ISupportsBulkExport"/>, <see cref="ISupportsBulkImport"/>,
   /// <see cref="ISupportsStagedLeftoverCleanup"/> and
   /// <see cref="IHasStorageKind"/>.
   /// </summary>
@@ -70,8 +57,6 @@ public sealed record StorageFacets
     {
       Fingerprint = adapter as ISupportsFingerprint,
       Count = adapter as IHasEfficientCount,
-      BulkExport = adapter as ISupportsBulkExport,
-      BulkImport = adapter as ISupportsBulkImport,
       LeftoverCleanup = adapter as ISupportsStagedLeftoverCleanup,
       Kind = (adapter as IHasStorageKind)?.StorageKind,
     };

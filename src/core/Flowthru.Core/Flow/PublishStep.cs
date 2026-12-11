@@ -309,14 +309,13 @@ internal sealed class PublishPair<T>(Item<T> staging, Item<T> target) : PublishP
         )
       );
 
-    var export = BulkTransferNegotiation.ResolveBulkExport(staging);
     if (
       BulkTransferNegotiation.Native(
         stepLabel,
         staging,
-        export,
+        staging.Staging.PublishExport,
         target,
-        target.TryGetBulkImport(),
+        PublishImport,
         out var pairStatus
       )
       is not null
@@ -333,6 +332,14 @@ internal sealed class PublishPair<T>(Item<T> staging, Item<T> target) : PublishP
       )
     );
   }
+
+  /// <summary>
+  /// The item's native bulk import, read from its binding's medium half
+  /// (Core picks the publish rung, so no opt-in is involved); withheld when
+  /// the item is declared <c>.ReadOnly()</c>.
+  /// </summary>
+  private ISupportsBulkImport? PublishImport =>
+    target.PermitsWrite ? target.Staging.PublishImport : null;
 
   /// <summary>
   /// <c>null</c> when the item's store copies the staging data itself;
@@ -405,13 +412,13 @@ internal sealed class PublishPair<T>(Item<T> staging, Item<T> target) : PublishP
           .Staging.NativePublish!.StagePublishFrom(staging.Staging.NativePublish!)
           .Map(staged => new PreparedPublish(staged.Publish, staged.Discard));
       case PublishRung.Native:
-        if (BulkTransferNegotiation.ResolveBulkExport(staging) is not { } export)
+        if (staging.Staging.PublishExport is not { SupportsBulkExport: true } export)
           return Drifted(source, $"'{staging.Label}' no longer exports");
         if (target.Staging.BulkImport is { } stagedImport)
           return BulkTransferBytePump
             .TransferStaged(export, stagedImport, source)
             .Map(staged => new PreparedPublish(staged.Publish, staged.Discard));
-        if (target.TryGetBulkImport() is not { } import)
+        if (PublishImport is not { } import)
           return Drifted(source, $"'{target.Label}' no longer imports");
         return FlowIO.Pure(
           new PreparedPublish(

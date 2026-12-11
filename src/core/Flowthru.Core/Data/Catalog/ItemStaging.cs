@@ -23,8 +23,12 @@ namespace Flowthru.Data.Catalog;
 /// The selected environment's binding decides. A staging item
 /// (<c>.Staged()</c>) offers none of these for its own writes: it already
 /// keeps a write out of sight, so the explicit staging wins. It offers only
-/// its in-place and native publishes (<see cref="IInPlacePublishBinding"/>,
-/// <see cref="INativePublishBinding"/>), as does the item it publishes to.
+/// what publishing reads: its in-place and native publishes
+/// (<see cref="IInPlacePublishBinding"/>, <see cref="INativePublishBinding"/>)
+/// and its native bulk export and import (<see cref="IBulkExportBinding"/>,
+/// <see cref="IBulkImportBinding"/>), as does the item it publishes to. Core
+/// picks the publish rung itself, so these are read from the halves' types,
+/// with no opt-in.
 /// Each capability is built on first use, over the binding's live medium.
 /// </para>
 /// </remarks>
@@ -36,16 +40,20 @@ internal sealed class ItemStaging<T>
   private readonly Lazy<ISupportsStagedBulkImport<T>?> _bulkImport;
   private readonly Lazy<ISupportsInPlacePublish?> _inPlacePublish;
   private readonly Lazy<ISupportsNativePublish?> _nativePublish;
+  private readonly Lazy<ISupportsBulkExport?> _publishExport;
+  private readonly Lazy<ISupportsBulkImport?> _publishImport;
 
   /// <summary>No staging: an item built from an adapter, or a binding without halves.</summary>
-  public static ItemStaging<T> None { get; } = new(null, null, null, null, null);
+  public static ItemStaging<T> None { get; } = new(null, null, null, null, null, null, null);
 
   internal ItemStaging(
     Func<ISupportsStagedWrite<T>?>? write,
     Func<ISupportsStagedByteLocation<T>?>? bytes,
     Func<ISupportsStagedBulkImport<T>?>? bulkImport,
     Func<ISupportsInPlacePublish?>? inPlacePublish,
-    Func<ISupportsNativePublish?>? nativePublish
+    Func<ISupportsNativePublish?>? nativePublish,
+    Func<ISupportsBulkExport?>? publishExport,
+    Func<ISupportsBulkImport?>? publishImport
   )
   {
     _write = new(write ?? (() => null));
@@ -53,6 +61,8 @@ internal sealed class ItemStaging<T>
     _bulkImport = new(bulkImport ?? (() => null));
     _inPlacePublish = new(inPlacePublish ?? (() => null));
     _nativePublish = new(nativePublish ?? (() => null));
+    _publishExport = new(publishExport ?? (() => null));
+    _publishImport = new(publishImport ?? (() => null));
   }
 
   /// <summary>A step's staged write, or <c>null</c> when the binding can't stage one.</summary>
@@ -82,6 +92,20 @@ internal sealed class ItemStaging<T>
   /// <c>null</c>: a staging item publishes from it, an item into it.
   /// </summary>
   public ISupportsNativePublish? NativePublish => _nativePublish.Value;
+
+  /// <summary>
+  /// The binding's native bulk export (<see cref="IBulkExportBinding"/> on its
+  /// medium half), or <c>null</c>: a staging item publishes from it when the
+  /// item imports natively from the same provider.
+  /// </summary>
+  public ISupportsBulkExport? PublishExport => _publishExport.Value;
+
+  /// <summary>
+  /// The binding's native bulk import (<see cref="IBulkImportBinding"/> on its
+  /// medium half), or <c>null</c>: an item takes a staging item's native
+  /// export into it.
+  /// </summary>
+  public ISupportsBulkImport? PublishImport => _publishImport.Value;
 }
 
 /// <summary>Reads <see cref="ItemStaging{T}"/> from a binding.</summary>
@@ -136,14 +160,28 @@ internal static class ItemStaging
     Func<ISupportsNativePublish?>? nativePublish = medium is INativePublishBinding native
       ? () => native.CreateNativePublish(context)
       : null;
-    return write is null && bulkImport is null && inPlacePublish is null && nativePublish is null
+    Func<ISupportsBulkExport?>? publishExport = medium is IBulkExportBinding export
+      ? () => export.CreateBulkExport(context)
+      : null;
+    Func<ISupportsBulkImport?>? publishImport = medium is IBulkImportBinding importer
+      ? () => importer.CreateBulkImport(context)
+      : null;
+    return
+      write is null
+      && bulkImport is null
+      && inPlacePublish is null
+      && nativePublish is null
+      && publishExport is null
+      && publishImport is null
       ? ItemStaging<T>.None
       : new(
         writes is null ? null : () => writes.Value,
         bytes,
         bulkImport,
         inPlacePublish,
-        nativePublish
+        nativePublish,
+        publishExport,
+        publishImport
       );
   }
 }

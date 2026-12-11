@@ -27,8 +27,6 @@ public class StorageFacetsTests
       Assert.That(facets.Count, Is.SameAs(adapter));
       Assert.That(facets.LeftoverCleanup, Is.SameAs(adapter));
       Assert.That(facets.Kind, Is.EqualTo("faceted"));
-      Assert.That(facets.BulkExport, Is.Null);
-      Assert.That(facets.BulkImport, Is.Null);
     });
   }
 

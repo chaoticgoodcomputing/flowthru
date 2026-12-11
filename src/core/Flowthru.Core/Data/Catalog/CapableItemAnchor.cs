@@ -515,6 +515,24 @@ internal abstract record CapabilityEvidence
 }
 
 /// <summary>
+/// What Core reads about a declared item's evidence without knowing its type:
+/// the views its declaration opted into, and the restrictions that withhold
+/// them. Only a catalog's own items have it; an <see cref="IItem"/> of any
+/// other kind has no capabilities, whatever interfaces it implements.
+/// </summary>
+internal interface IDeclaredItem
+{
+  /// <summary>The views the declaration opted into, for the selected environment.</summary>
+  ItemCapabilities Capabilities { get; }
+
+  /// <summary><c>false</c> when the item is declared <c>.WriteOnly()</c>.</summary>
+  bool PermitsRead { get; }
+
+  /// <summary><c>false</c> when the item is declared <c>.ReadOnly()</c>.</summary>
+  bool PermitsWrite { get; }
+}
+
+/// <summary>
 /// The views a declared item's capabilities built, by capability name.
 /// </summary>
 internal sealed class ItemCapabilities

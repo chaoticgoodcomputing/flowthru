@@ -91,17 +91,18 @@ public static class BulkTransferNegotiation
 
     var label = stepLabel ?? DefaultStepLabel(source, target);
 
-    // Capability-pair probe — type tests and identity metadata only, no
-    // channel is opened. The status string rides into the decision's
-    // Reason so the pairing verdict is always visible, whichever way
-    // selection goes.
+    // Capability-pair probe over the declared evidence (.BulkExportable() on
+    // the source, .BulkImportable() on the target) and its identity metadata
+    // only; no channel is opened. The status string rides into the
+    // decision's Reason so the pairing verdict is always visible, whichever
+    // way selection goes.
     if (
       Native(
         label,
         source,
-        source.TryGetBulkExport(),
+        DeclaredBulkExport(source),
         target,
-        target.TryGetBulkImport(),
+        ResolveBulkImport(target),
         out var pairStatus
       ) is
       { } native
@@ -194,10 +195,10 @@ public static class BulkTransferNegotiation
       var exportStatus =
         export is not null
           ? $"source '{source.Label}' exports {export.BulkProvider}/{export.BulkWireFormat}"
-        : declared is null ? $"source '{source.Label}' declares no bulk-export capability"
+        : declared is null ? $"source '{source.Label}' isn't declared .BulkExportable()"
         : $"source '{source.Label}' declines bulk export (it reads only part of what it stores)";
       var importStatus = import is null
-        ? $"target '{target.Label}' declares no bulk-import capability"
+        ? $"target '{target.Label}' isn't declared .BulkImportable()"
         : $"target '{target.Label}' imports {import.BulkProvider}/{import.BulkWireFormat}";
       pairStatus = $"no native capability pair ({exportStatus}; {importStatus})";
       return null;
@@ -232,50 +233,55 @@ public static class BulkTransferNegotiation
     $"BulkTransfer_{source.Label}_to_{target.Label}";
 
   /// <summary>
-  /// The bulk-export capability behind <paramref name="source"/>, or null when
-  /// it declares none or declines to export
-  /// (<see cref="ISupportsBulkExport.SupportsBulkExport"/>). Negotiation and
-  /// the native rung's execution both probe through it.
+  /// The native export <paramref name="source"/>'s declaration opted into
+  /// (<c>.BulkExportable()</c>), or null when it didn't, declines to export
+  /// (<see cref="ISupportsBulkExport.SupportsBulkExport"/>), or is declared
+  /// <c>.WriteOnly()</c>. Negotiation and the native rung's execution both
+  /// probe through it.
   /// </summary>
   internal static ISupportsBulkExport? ResolveBulkExport(IItem source) =>
-    source.TryGetBulkExport() is { SupportsBulkExport: true } export ? export : null;
+    DeclaredBulkExport(source) is { SupportsBulkExport: true } export ? export : null;
 
-  /// <summary>
-  /// Resolve the streaming-read capability behind <paramref name="source"/>,
-  /// or null when it cannot stream. A declared item streams when its
-  /// declaration opts in (<c>.Streamable()</c>), as <c>.AsStream()</c>
-  /// requires; its adapter's type is not consulted. An item that implements
-  /// the capability itself (a view, a test double) streams directly.
-  /// </summary>
-  internal static ISupportsStreamingView<T>? ResolveStreamingView<T>(IItem<IEnumerable<T>> source)
-    where T : notnull
-  {
-    if (StreamingViews.Of<T>(source) is { } direct)
-      return direct;
-
-    // Withheld, like the sink, when the item is declared write-only.
-    return source is Item<IEnumerable<T>> { PermitsRead: true } item
-      ? item.Capabilities.Get<ISupportsStreamingView<T>>(ItemCapability.Streamable)
+  private static ISupportsBulkExport? DeclaredBulkExport(IItem source) =>
+    source is IDeclaredItem { PermitsRead: true } item
+      ? item.Capabilities.Get<ISupportsBulkExport>(ItemCapability.BulkExportable)
       : null;
-  }
 
   /// <summary>
-  /// Resolve the streaming-sink capability behind <paramref name="target"/>,
-  /// or null when it cannot receive a batch sink. A declared item has one when
-  /// its declaration opts in (<c>.StreamingSink()</c>, which also requires a
-  /// writable medium); its adapter's type is not consulted. Withheld, like the
-  /// bulk import, when the item is declared <c>.ReadOnly()</c>, so the
+  /// The native import <paramref name="target"/>'s declaration opted into
+  /// (<c>.BulkImportable()</c>), or null when it didn't. Withheld, like the
+  /// streaming sink, when the item is declared <c>.ReadOnly()</c>, so the
   /// restriction can't be bypassed.
   /// </summary>
+  internal static ISupportsBulkImport? ResolveBulkImport(IItem target) =>
+    target is IDeclaredItem { PermitsWrite: true } item
+      ? item.Capabilities.Get<ISupportsBulkImport>(ItemCapability.BulkImportable)
+      : null;
+
+  /// <summary>
+  /// The streaming read <paramref name="source"/>'s declaration opted into
+  /// (<c>.Streamable()</c>), as <c>.AsStream()</c> requires, or null when it
+  /// didn't or is declared <c>.WriteOnly()</c>. Only a catalog's own items
+  /// have one: an item of another kind has no capabilities, whatever
+  /// interfaces it implements.
+  /// </summary>
+  internal static ISupportsStreamingView<T>? ResolveStreamingView<T>(IItem<IEnumerable<T>> source)
+    where T : notnull =>
+    source is IDeclaredItem { PermitsRead: true } item
+      ? item.Capabilities.Get<ISupportsStreamingView<T>>(ItemCapability.Streamable)
+      : null;
+
+  /// <summary>
+  /// The streaming write <paramref name="target"/>'s declaration opted into
+  /// (<c>.StreamingSink()</c>, which also requires a writable medium), or null
+  /// when it didn't. Withheld, like the bulk import, when the item is
+  /// declared <c>.ReadOnly()</c>, so the restriction can't be bypassed.
+  /// </summary>
   internal static ISupportsStreamingSink<T>? ResolveStreamingSink<T>(IItem<IEnumerable<T>> target)
-    where T : notnull
-  {
-    if (target is ISupportsStreamingSink<T> direct)
-      return direct;
-    return target is Item<IEnumerable<T>> { PermitsWrite: true } item
+    where T : notnull =>
+    target is IDeclaredItem { PermitsWrite: true } item
       ? item.Capabilities.Get<ISupportsStreamingSink<T>>(ItemCapability.StreamingSink)
       : null;
-  }
 }
 
 /// <summary>

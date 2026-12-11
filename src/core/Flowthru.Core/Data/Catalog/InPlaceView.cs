@@ -147,40 +147,28 @@ public sealed class InPlaceView<T>
 
   /// <summary>
   /// The in-place view of <paramref name="item"/>, with the capabilities its
-  /// declaration opted into.
+  /// declaration opted into. Only a catalog's own items have one: an item of
+  /// another kind has no declaration, whatever interfaces it implements.
   /// </summary>
   /// <exception cref="InvalidOperationException">The item has no in-place capability.</exception>
   internal static InPlaceView<T> Of(IItem<T> item)
   {
     ArgumentNullException.ThrowIfNull(item);
-    ISupportsByteLocation? bytes;
-    ISupportsBulkExport? export;
-    ISupportsBulkImport? import;
-    var staging = ItemStaging<T>.None;
-    switch (item)
-    {
-      case Item<T> typed:
-        var declared = typed.Capabilities;
-        bytes = declared.Get<ISupportsByteLocation>(ItemCapability.ByteAddressable);
-        export = declared.Get<ISupportsBulkExport>(ItemCapability.BulkExportable);
-        import = declared.Get<ISupportsBulkImport>(ItemCapability.BulkImportable);
-        staging = typed.Staging;
-        if (bytes is null && export is null && import is null)
-          throw new InvalidOperationException(
-            $"Item '{item.Label}' isn't declared with an in-place capability, so it has no "
-              + ".InPlace() view. Add .ByteAddressable(), .BulkExportable() or .BulkImportable() "
-              + "to its declaration, before .Bind(…)."
-          );
-        break;
-      default:
-        bytes = item as ISupportsByteLocation;
-        export = item.TryGetBulkExport();
-        import = item.TryGetBulkImport();
-        break;
-    }
+    if (item is not Item<T> typed)
+      throw new InvalidOperationException(
+        $"Item '{item.Label}' is a {item.GetType().Name}, not an item a catalog declared, so it "
+          + "has no .InPlace() view. Declare it in a catalog with .ByteAddressable(), "
+          + ".BulkExportable() or .BulkImportable() before .Bind(…)."
+      );
+    var declared = typed.Capabilities;
+    var bytes = declared.Get<ISupportsByteLocation>(ItemCapability.ByteAddressable);
+    var export = declared.Get<ISupportsBulkExport>(ItemCapability.BulkExportable);
+    var import = declared.Get<ISupportsBulkImport>(ItemCapability.BulkImportable);
     if (bytes is null && export is null && import is null)
       throw new InvalidOperationException(
-        $"Item '{item.Label}' is a {item.GetType().Name}, which can't be read or written in place."
+        $"Item '{item.Label}' isn't declared with an in-place capability, so it has no "
+          + ".InPlace() view. Add .ByteAddressable(), .BulkExportable() or .BulkImportable() "
+          + "to its declaration, before .Bind(…)."
       );
     var capabilities = new List<string>();
     if (bytes is not null)
@@ -189,7 +177,7 @@ public sealed class InPlaceView<T>
       capabilities.Add(ItemCapability.BulkExportable);
     if (import is not null)
       capabilities.Add(ItemCapability.BulkImportable);
-    return new(item, capabilities, bytes, export, import, staging);
+    return new(item, capabilities, bytes, export, import, typed.Staging);
   }
 
   // ── IItem: the view stands for its item ────────────────────────────────

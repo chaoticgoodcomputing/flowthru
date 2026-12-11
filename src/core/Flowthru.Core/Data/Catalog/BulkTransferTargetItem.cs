@@ -118,7 +118,7 @@ internal sealed class BulkTransferTargetItem<T>
             ),
           BulkTransferRung.Native => BulkTransferNegotiation.ResolveBulkExport(_sourceOrigin)
             is { } export
-          && _origin.TryGetBulkImport() is { } import
+          && BulkTransferNegotiation.ResolveBulkImport(_origin) is { } import
             ? Native(export, import)
             : FlowIO.Fail<FlowUnit>(
               new RuntimeError.InvariantViolated(

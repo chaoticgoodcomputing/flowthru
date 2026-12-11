@@ -21,26 +21,6 @@ public static class ItemExtensions
   }
 
   /// <summary>
-  /// The provider-native export channel, when the item can be the source of a
-  /// native bulk transfer; otherwise <c>null</c>.
-  /// </summary>
-  public static ISupportsBulkExport? TryGetBulkExport(this IItem item)
-  {
-    ArgumentNullException.ThrowIfNull(item);
-    return item.StorageFacets.BulkExport;
-  }
-
-  /// <summary>
-  /// The provider-native import channel, when the item can be the target of a
-  /// native bulk transfer; otherwise <c>null</c>.
-  /// </summary>
-  public static ISupportsBulkImport? TryGetBulkImport(this IItem item)
-  {
-    ArgumentNullException.ThrowIfNull(item);
-    return item.StorageFacets.BulkImport;
-  }
-
-  /// <summary>
   /// The cleanup for staging a crashed run left behind, when the item's
   /// storage stages through hidden files; otherwise <c>null</c>.
   /// </summary>
