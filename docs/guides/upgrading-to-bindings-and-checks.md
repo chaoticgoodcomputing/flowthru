@@ -83,7 +83,7 @@ Flowthru's public interfaces now carry obligations only, so nothing answers sile
   | `IFlowValidationHook`, `IRegistrationValidationHook` | `MinimumDepth` | `ValidationDepth.Shallow` |
   | `IFlowthruService` | `ResolveCheckTimings()`, `CheckAsync(…)` | `[]`, an empty report |
   | `IPythonExecutor` | `GetInterpreterVersion()`, `MaxConcurrency` | `null`, `1` |
-  | `IPythonLauncher` | `Identity`, `Probe()`, `Requirements` | the type's full name, success, `[]` |
+  | `IPythonLauncher` | `Identity`, `Probe(…)`, `Requirements` | the type's full name, success, `[]` |
 
 ### Interfaces only Flowthru implements are internal
 
@@ -101,6 +101,7 @@ Every public interface is now something you can implement, and each has a laws k
 - `CatalogAbstract.Resource` is removed: a catalog holds no connections. Flow resources come from `IFlowResourceProvider` services.
 - `IItem<T>.WithGqlConcurrency` and the GQL `ItemFactory` constructors are removed. Use the binding's `WithConcurrency`.
 - `Flowthru.Data.Catalog.Configuration.ConfigurationItem<T>` is internal. Bind configuration with `b.FromConfiguration().AtSection(…)`.
+- `IPythonLauncher.Probe()` is `Probe(string pyExe)`: it receives the interpreter `Build` receives, so a launcher checks the binary it would start (the venv's `torchrun` or `accelerate`, not whichever one is on `PATH`).
 - `VerifyEFCoreConnection` is obsolete: every EF Core binding contributes a "database should be reachable" resource check. `VerifyEFCoreConfiguration` stays.
 
 ### Check parameters: `at:` comes before `severity:`
@@ -206,6 +207,7 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **A configuration item's fingerprint** is a full lowercase SHA-256 digest, like every other item's, so cached check results for configuration items miss once.
 - **A GraphQL query item's `Exists()`** asks the endpoint and is `false` when it answers with no data, as its sample probe already reported.
 - **Parquet** reads a file that lacks only optional columns, with those properties null.
+- **Python pre-flight runs the launcher's probe**, which nothing called before: a missing `torchrun` or `accelerate`, too few GPUs or a missing accelerate config file now fails pre-flight. A flow without a Python step skips the Python requirements check, so a host that registers Python can run its C#-only flows without a venv.
 - **`InProcessDuckDbEngine`** reports the rows its `COPY` wrote (it reported 0), and **Google Sheets** keeps whole seconds on a date-time read from a serial number.
 
 ## New features
