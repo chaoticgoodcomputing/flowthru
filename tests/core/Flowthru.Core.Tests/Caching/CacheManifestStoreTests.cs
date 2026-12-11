@@ -38,16 +38,32 @@ public class CacheManifestStoreTests
   }
 
   [Test]
-  public async Task LoadAsync_FileMissing_ReturnsEmpty()
+  public async Task LoadAsync_FileMissing_IsMissing_AndStartsEmpty()
   {
-    var item = MakeManifestItem("missing.json");
-    var loaded = await CacheManifestStore.LoadAsync(item);
+    var load = await CacheManifestStore.LoadAsync(MakeManifestItem("missing.json"));
 
-    Assert.That(
-      loaded,
-      Is.SameAs(CacheManifest.Empty),
-      "Absent file collapses to the canonical empty manifest — no I/O failure surfaces."
-    );
+    Assert.That(load, Is.InstanceOf<CacheManifestLoad.Missing>());
+    Assert.That(load.TryGetManifest(out var manifest), Is.True);
+    Assert.That(manifest, Is.SameAs(CacheManifest.Empty));
+  }
+
+  [Test]
+  public async Task LoadAsync_ACurrentManifest_IsCurrent()
+  {
+    var item = MakeManifestItem("current.json");
+    var saved = CacheManifest.Empty with
+    {
+      Steps = new Dictionary<string, NodeFingerprint>
+      {
+        ["copy"] = new NodeFingerprint("abc", DateTimeOffset.UnixEpoch),
+      },
+    };
+    await item.Save(saved).Run();
+
+    var load = await CacheManifestStore.LoadAsync(item);
+
+    Assert.That(load, Is.InstanceOf<CacheManifestLoad.Current>());
+    Assert.That(((CacheManifestLoad.Current)load).Manifest.Steps["copy"].Value, Is.EqualTo("abc"));
   }
 
   [Test]
@@ -71,7 +87,7 @@ public class CacheManifestStoreTests
 
     await item.Save(original).Run();
 
-    var loaded = await CacheManifestStore.LoadAsync(item);
+    var loaded = await LoadManifestAsync(item);
 
     Assert.That(loaded.Steps, Has.Count.EqualTo(1));
     Assert.That(loaded.Steps["step-alpha"].Value, Is.EqualTo("hash-step-alpha"));
@@ -80,29 +96,111 @@ public class CacheManifestStoreTests
   }
 
   [Test]
-  public async Task LoadAsync_SchemaMismatchCollapsesToEmpty()
+  public async Task LoadAsync_AnOlderManifest_IsDiscarded_AndStartsEmpty()
   {
+    // Versions 1 and 2 hold no invalid marks, so nothing is lost rebuilding.
     var item = MakeManifestItem("stale-schema.json");
-    var stale = new CacheManifest(
-      CacheManifestSchema.CurrentVersion - 1,
-      new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal)
-      {
-        ["alpha"] = new NodeFingerprint("hash-alpha", DateTimeOffset.UtcNow),
-      },
-      new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal),
-      new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal)
-    );
-    await item.Save(stale).Run();
+    await item.Save(CacheManifest.Empty with { SchemaVersion = 2 }).Run();
 
-    var loaded = await CacheManifestStore.LoadAsync(item);
+    var load = await CacheManifestStore.LoadAsync(item);
+
+    Assert.That(load, Is.EqualTo(new CacheManifestLoad.Older(2)));
+    Assert.That(load.TryGetManifest(out var manifest), Is.True);
+    Assert.That(manifest, Is.SameAs(CacheManifest.Empty));
+  }
+
+  [Test]
+  public async Task LoadAsync_ANewerManifest_IsRefused()
+  {
+    var path = Path.Combine(_tempDir, "newer.json");
+    File.WriteAllText(path, NewerManifestJson);
+
+    var load = await CacheManifestStore.LoadAsync(MakeManifestItem("newer.json"));
 
     Assert.That(
-      loaded,
-      Is.SameAs(CacheManifest.Empty),
-      "A loaded manifest carrying the wrong schema version is silently absorbed — "
-        + "callers see Empty, the next successful run re-records every entry."
+      load,
+      Is.EqualTo(new CacheManifestLoad.Newer(CacheManifestSchema.CurrentVersion + 1, path))
     );
+    Assert.That(load.TryGetManifest(out _), Is.False);
   }
+
+  [TestCase("truncated", """{ "SchemaVersion": 3, "Steps": { "copy": { "Val""")]
+  [TestCase("not-json", "this is not JSON")]
+  [TestCase("no-version", "{}")]
+  public async Task LoadAsync_AnUnreadableManifest_IsRefused(string name, string content)
+  {
+    var path = Path.Combine(_tempDir, $"{name}.json");
+    File.WriteAllText(path, content);
+
+    var load = await CacheManifestStore.LoadAsync(MakeManifestItem($"{name}.json"));
+
+    Assert.That(load, Is.InstanceOf<CacheManifestLoad.Unreadable>());
+    Assert.That(((CacheManifestLoad.Unreadable)load).Location, Is.EqualTo(path));
+    Assert.That(load.TryGetManifest(out _), Is.False);
+  }
+
+  [TestCase("newer", NewerManifestJson)]
+  [TestCase("truncated", """{ "SchemaVersion": 3, "Steps": { "copy": { "Val""")]
+  public async Task UpsertEntriesAsync_NeverWritesOverARefusedManifest(string name, string content)
+  {
+    var path = Path.Combine(_tempDir, $"{name}.json");
+    File.WriteAllText(path, content);
+    var before = File.ReadAllBytes(path);
+
+    await CacheManifestStore.UpsertEntriesAsync(
+      MakeManifestItem($"{name}.json"),
+      new Dictionary<string, string> { ["copy"] = "new-hash" },
+      new Dictionary<string, string> { ["Companies"] = "new-fp" },
+      DateTimeOffset.UtcNow
+    );
+
+    Assert.That(File.ReadAllBytes(path), Is.EqualTo(before));
+  }
+
+  [TestCase("newer", NewerManifestJson)]
+  [TestCase("truncated", """{ "SchemaVersion": 3, "Steps": { "copy": { "Val""")]
+  public async Task CheckCacheSaveAsync_NeverWritesOverARefusedManifest(string name, string content)
+  {
+    var path = Path.Combine(_tempDir, $"{name}.json");
+    File.WriteAllText(path, content);
+    var before = File.ReadAllBytes(path);
+    var cache = new CheckCache(CacheManifest.Empty);
+    cache.Record("Companies", "ids-should-be-unique", "hash", "fp", CheckOutcome.Passed);
+    cache.MarkInvalid("Shuttles", "rating", "rating should not be negative", "1 row failed");
+
+    await cache.SaveAsync(MakeManifestItem($"{name}.json"));
+
+    Assert.That(File.ReadAllBytes(path), Is.EqualTo(before));
+  }
+
+  [Test]
+  public void CheckCacheApplyTo_RefusesANewerManifest()
+  {
+    var newer = CacheManifest.Empty with { SchemaVersion = CacheManifestSchema.CurrentVersion + 1 };
+
+    Assert.Throws<ArgumentException>(() => new CheckCache(CacheManifest.Empty).ApplyTo(newer));
+  }
+
+  // A manifest from a later Flowthru: an unknown key and an invalid mark.
+  private const string NewerManifestJson = """
+    {
+      "SchemaVersion": 4,
+      "Steps": {},
+      "Items": {
+        "Shuttles": {
+          "Value": "b5fb",
+          "RecordedAt": "2026-12-11T09:00:00+00:00",
+          "Invalid": {
+            "CheckId": "rating",
+            "CheckLabel": "rating should not be negative",
+            "Detail": "1 row failed",
+            "RecordedAt": "2026-12-11T09:00:00+00:00"
+          }
+        }
+      },
+      "Lineage": { "Shuttles": ["Companies"] }
+    }
+    """;
 
   [Test]
   public async Task UpsertEntriesAsync_AddsNewStepAndItemEntries()
@@ -120,7 +218,7 @@ public class CacheManifestStoreTests
 
     await CacheManifestStore.UpsertEntriesAsync(item, newStepEntries, newItemEntries, now);
 
-    var loaded = await CacheManifestStore.LoadAsync(item);
+    var loaded = await LoadManifestAsync(item);
     Assert.That(loaded.Steps["step-alpha"].Value, Is.EqualTo("hash-step-alpha"));
     Assert.That(loaded.Steps["step-alpha"].RecordedAt, Is.EqualTo(now));
     Assert.That(loaded.Items["item-beta"].Value, Is.EqualTo("hash-item-beta"));
@@ -151,7 +249,7 @@ public class CacheManifestStoreTests
       early
     );
 
-    var loaded = await CacheManifestStore.LoadAsync(item);
+    var loaded = await LoadManifestAsync(item);
     Assert.That(
       loaded.Steps["alpha"].Value,
       Is.EqualTo("later-value"),
@@ -193,7 +291,7 @@ public class CacheManifestStoreTests
       tLate
     );
 
-    var loaded = await CacheManifestStore.LoadAsync(item);
+    var loaded = await LoadManifestAsync(item);
     Assert.That(
       loaded.Steps["x"].Value,
       Is.EqualTo("x-from-A"),
@@ -252,7 +350,7 @@ public class CacheManifestStoreTests
     );
 
     await item.Save(original).Run();
-    var loaded = await CacheManifestStore.LoadAsync(item);
+    var loaded = await LoadManifestAsync(item);
 
     Assert.That(CacheManifestSchema.CurrentVersion, Is.EqualTo(3));
     var checks = loaded.Items["Companies"].Checks;
@@ -264,11 +362,10 @@ public class CacheManifestStoreTests
   }
 
   [Test]
-  public async Task LoadAsync_AVersion2Manifest_LoadsAsEmpty()
+  public async Task LoadAsync_AVersion2File_IsOlder()
   {
-    var path = Path.Combine(_tempDir, "v2.json");
     File.WriteAllText(
-      path,
+      Path.Combine(_tempDir, "v2.json"),
       """
       {
         "SchemaVersion": 2,
@@ -278,9 +375,30 @@ public class CacheManifestStoreTests
       """
     );
 
-    var loaded = await CacheManifestStore.LoadAsync(MakeManifestItem("v2.json"));
+    var load = await CacheManifestStore.LoadAsync(MakeManifestItem("v2.json"));
 
-    Assert.That(loaded, Is.SameAs(CacheManifest.Empty));
+    Assert.That(load, Is.EqualTo(new CacheManifestLoad.Older(2)));
+  }
+
+  [Test]
+  public async Task UpsertEntriesAsync_RebuildsAnOlderManifest_AtTheCurrentVersion()
+  {
+    var item = MakeManifestItem("v1.json");
+    File.WriteAllText(
+      Path.Combine(_tempDir, "v1.json"),
+      """{ "SchemaVersion": 1, "Entries": { "copy": "abc" } }"""
+    );
+
+    await CacheManifestStore.UpsertEntriesAsync(
+      item,
+      new Dictionary<string, string> { ["copy"] = "new-hash" },
+      new Dictionary<string, string>(),
+      DateTimeOffset.UtcNow
+    );
+
+    var loaded = await LoadManifestAsync(item);
+    Assert.That(loaded.SchemaVersion, Is.EqualTo(CacheManifestSchema.CurrentVersion));
+    Assert.That(loaded.Steps["copy"].Value, Is.EqualTo("new-hash"));
   }
 
   [Test]
@@ -312,7 +430,7 @@ public class CacheManifestStoreTests
       t.AddMinutes(1)
     );
 
-    var loaded = await CacheManifestStore.LoadAsync(item);
+    var loaded = await LoadManifestAsync(item);
     Assert.That(loaded.Items["Companies"].RecordedAt, Is.EqualTo(t.AddMinutes(1)));
     Assert.That(loaded.Items["Companies"].Checks["ids-should-be-unique"], Is.EqualTo(entry));
   }
@@ -334,7 +452,7 @@ public class CacheManifestStoreTests
 
     async Task<CheckCache> RunAsync(Action<CheckCache> checks)
     {
-      var cache = new CheckCache(await CacheManifestStore.LoadAsync(item), clock);
+      var cache = new CheckCache(await LoadManifestAsync(item), clock);
       checks(cache);
       await CacheManifestStore.UpsertEntriesAsync(
         item,
@@ -400,7 +518,7 @@ public class CacheManifestStoreTests
       """
     );
 
-    var loaded = await CacheManifestStore.LoadAsync(MakeManifestItem("v3.json"));
+    var loaded = await LoadManifestAsync(MakeManifestItem("v3.json"));
 
     Assert.That(loaded.IsCurrentSchema(), Is.True);
     Assert.That(loaded.Resources, Is.Empty);
@@ -419,6 +537,13 @@ public class CacheManifestStoreTests
     var merged = cache.ApplyTo(loaded);
     Assert.That(merged.Items["Companies"].Observations["mean-rating"].Value, Is.EqualTo("0.76"));
     Assert.That(merged.Items["Shuttles"], Is.EqualTo(loaded.Items["Shuttles"]));
+  }
+
+  private static async Task<CacheManifest> LoadManifestAsync(IItem<CacheManifest> item)
+  {
+    var load = await CacheManifestStore.LoadAsync(item);
+    Assert.That(load.TryGetManifest(out var manifest), Is.True, $"refused: {load}");
+    return manifest!;
   }
 
   private IItem<CacheManifest> MakeManifestItem(string filename) =>

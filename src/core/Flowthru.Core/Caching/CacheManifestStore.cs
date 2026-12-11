@@ -1,5 +1,7 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Storage;
 using Flowthru.Flow;
+using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Caching;
@@ -12,12 +14,12 @@ namespace Flowthru.Caching;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <strong>Schema mismatch.</strong> A loaded manifest whose
-/// <see cref="CacheManifest.SchemaVersion"/> does not equal
-/// <see cref="CacheManifestSchema.CurrentVersion"/> is returned to the
-/// caller as <see cref="CacheManifest.Empty"/>, with the mismatch
-/// silently absorbed. Net effect: every cacheable step re-records on
-/// the first run after a schema bump; no migration logic in v1.
+/// <strong>Schema mismatch.</strong> A manifest at an older schema
+/// version is discarded: every cacheable step re-records on the first
+/// run after a schema bump. One at a newer version, or one that can't
+/// be read, is refused (<see cref="CacheManifestLoad"/>), and neither
+/// save path writes over it: it may hold invalid-item marks, which no
+/// run can regenerate.
 /// </para>
 /// <para>
 /// <strong>Concurrent runs.</strong>
@@ -32,12 +34,11 @@ namespace Flowthru.Caching;
 public static class CacheManifestStore
 {
   /// <summary>
-  /// Load the manifest, returning <see cref="CacheManifest.Empty"/>
-  /// when the item doesn't exist, fails to load, or carries a stale
-  /// schema version. Never throws — failures collapse to "no prior
-  /// cache."
+  /// Load the manifest and say what was found: missing, current, older
+  /// (discarded), newer or unreadable (both refused). Never throws on a
+  /// storage or parse failure; that's <see cref="CacheManifestLoad.Unreadable"/>.
   /// </summary>
-  public static async Task<CacheManifest> LoadAsync(
+  public static async Task<CacheManifestLoad> LoadAsync(
     IItem<CacheManifest> item,
     CancellationToken cancellationToken = default
   )
@@ -46,24 +47,98 @@ public static class CacheManifestStore
       throw new ArgumentNullException(nameof(item));
 
     var existsResult = await item.Exists().Run(cancellationToken).ConfigureAwait(false);
-    if (existsResult is not EffResult<bool>.Success existsOk || !existsOk.Value)
+    switch (existsResult)
     {
-      return CacheManifest.Empty;
+      case EffResult<bool>.Success { Value: false }:
+        return new CacheManifestLoad.Missing();
+      case EffResult<bool>.Failure existsFailed:
+        return new CacheManifestLoad.Unreadable(
+          $"its storage couldn't be reached: {existsFailed.Error.Message}",
+          await LocationOfAsync(item, cancellationToken).ConfigureAwait(false)
+        );
     }
 
     var loadResult = await item.Load().Run(cancellationToken).ConfigureAwait(false);
-    if (loadResult is EffResult<CacheManifest>.Success ok)
+    if (loadResult is EffResult<CacheManifest>.Failure loadFailed)
     {
-      return ok.Value.IsCurrentSchema() ? ok.Value : CacheManifest.Empty;
+      return new CacheManifestLoad.Unreadable(
+        loadFailed.Error.Message,
+        await LocationOfAsync(item, cancellationToken).ConfigureAwait(false)
+      );
     }
-    return CacheManifest.Empty;
+    var manifest = ((EffResult<CacheManifest>.Success)loadResult).Value;
+    var version = manifest?.SchemaVersion ?? 0;
+    return version switch
+    {
+      CacheManifestSchema.CurrentVersion => new CacheManifestLoad.Current(manifest!),
+      > CacheManifestSchema.CurrentVersion => new CacheManifestLoad.Newer(
+        version,
+        await LocationOfAsync(item, cancellationToken).ConfigureAwait(false)
+      ),
+      >= 1 => new CacheManifestLoad.Older(version),
+      _ => new CacheManifestLoad.Unreadable(
+        "it has no schema version",
+        await LocationOfAsync(item, cancellationToken).ConfigureAwait(false)
+      ),
+    };
+  }
+
+  /// <summary>
+  /// The pre-flight error a refused manifest fails a run with; <c>null</c>
+  /// when <paramref name="load"/> is one a run can start from.
+  /// </summary>
+  internal static PreFlightError.CacheManifestRefused? RefusalOf(CacheManifestLoad load) =>
+    load switch
+    {
+      CacheManifestLoad.Missing or CacheManifestLoad.Current or CacheManifestLoad.Older => null,
+      CacheManifestLoad.Newer newer => new PreFlightError.CacheManifestRefused(
+        newer.Location,
+        newer.FoundVersion,
+        "It was written by a newer Flowthru: run that version, or upgrade this one."
+      ),
+      CacheManifestLoad.Unreadable unreadable => new PreFlightError.CacheManifestRefused(
+        unreadable.Location,
+        null,
+        $"Reading it failed: {unreadable.Detail.TrimEnd('.')}. Restore it from a backup if "
+          + "you have one."
+      ),
+    };
+
+  /// <summary>
+  /// Where the manifest is stored, for messages: its file path or URI when
+  /// its storage can say, else its label.
+  /// </summary>
+  private static async Task<string> LocationOfAsync(
+    IItem<CacheManifest> item,
+    CancellationToken cancellationToken
+  )
+  {
+    FlowIO<ByteLocation> locate;
+    try
+    {
+      locate = item.LocateBytes();
+    }
+    catch (ArgumentException)
+    {
+      return item.Label;
+    }
+    var located = await locate.Run(cancellationToken).ConfigureAwait(false);
+    return located switch
+    {
+      EffResult<ByteLocation>.Success ok => ok.Value.Match(
+        local => local.Path,
+        remote => remote.Uri.ToString()
+      ),
+      EffResult<ByteLocation>.Failure => item.Label,
+    };
   }
 
   /// <summary>
   /// Upsert <paramref name="newEntries"/> into the on-disk manifest
   /// with last-write-wins per <see cref="NodeFingerprint.RecordedAt"/>.
   /// Re-loads the manifest immediately before saving so concurrent
-  /// runs never drop disjoint entries.
+  /// runs never drop disjoint entries. Writes nothing over a refused
+  /// manifest (<see cref="CacheManifestLoad"/>).
   /// </summary>
   /// <param name="item">The framework-registered manifest item.</param>
   /// <param name="newEntries">
@@ -90,7 +165,9 @@ public static class CacheManifestStore
     if (newStepEntries.Count == 0 && newItemEntries.Count == 0)
       return;
 
-    var current = await LoadAsync(item, cancellationToken).ConfigureAwait(false);
+    var load = await LoadAsync(item, cancellationToken).ConfigureAwait(false);
+    if (!load.TryGetManifest(out var current))
+      return;
     var mergedSteps = MergeWithLww(current.Steps, newStepEntries, recordedAt);
     var mergedItems = MergeWithLww(current.Items, newItemEntries, recordedAt);
 

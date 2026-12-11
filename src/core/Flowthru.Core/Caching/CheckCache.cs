@@ -61,7 +61,8 @@ public sealed class CheckCache
 
   /// <summary>A cache over the check entries of <paramref name="manifest"/>.</summary>
   /// <param name="manifest">
-  /// The loaded manifest; one at another schema version counts as empty.
+  /// The manifest to start from (<see cref="CacheManifestLoad.TryGetManifest"/>);
+  /// one at another schema version counts as empty.
   /// </param>
   /// <param name="clock">The time that ttls count against; the system clock by default.</param>
   /// <param name="force">
@@ -300,11 +301,23 @@ public sealed class CheckCache
   /// <summary>
   /// <paramref name="onDisk"/> with what this cache recorded merged in: each
   /// check entry and invalid mark last-write-wins by its timestamp, so
-  /// concurrent runs keep each other's disjoint results.
+  /// concurrent runs keep each other's disjoint results. An older
+  /// <paramref name="onDisk"/> counts as empty.
   /// </summary>
+  /// <exception cref="ArgumentException">
+  /// <paramref name="onDisk"/> is at a newer schema version than this Flowthru
+  /// understands: what it holds would be lost.
+  /// </exception>
   public CacheManifest ApplyTo(CacheManifest onDisk)
   {
     ArgumentNullException.ThrowIfNull(onDisk);
+    if (onDisk.SchemaVersion > CacheManifestSchema.CurrentVersion)
+      throw new ArgumentException(
+        $"The manifest is at schema version {onDisk.SchemaVersion}, newer than the "
+          + $"version {CacheManifestSchema.CurrentVersion} this Flowthru understands; "
+          + "merging into it would drop what it holds.",
+        nameof(onDisk)
+      );
     var current = onDisk.IsCurrentSchema() ? onDisk : CacheManifest.Empty;
     var items = new Dictionary<string, NodeFingerprint>(current.Items, StringComparer.Ordinal);
     var resources = new Dictionary<string, NodeFingerprint>(
@@ -350,7 +363,8 @@ public sealed class CheckCache
   /// <summary>
   /// Merge what this cache recorded into the stored manifest (re-loaded just
   /// before saving, like <see cref="CacheManifestStore.UpsertEntriesAsync"/>).
-  /// A failed save is not fatal: at worst the checks run again next time.
+  /// A failed save is not fatal: at worst the checks run again next time. A
+  /// refused manifest (<see cref="CacheManifestLoad"/>) is left as it is.
   /// </summary>
   public async Task SaveAsync(
     IItem<CacheManifest> item,
@@ -363,7 +377,9 @@ public sealed class CheckCache
       if (_recorded.Count == 0 && _observed.Count == 0 && _invalidity.Count == 0)
         return;
     }
-    var onDisk = await CacheManifestStore.LoadAsync(item, cancellationToken).ConfigureAwait(false);
+    var load = await CacheManifestStore.LoadAsync(item, cancellationToken).ConfigureAwait(false);
+    if (!load.TryGetManifest(out var onDisk))
+      return;
     _ = await item.Save(ApplyTo(onDisk)).Run(cancellationToken).ConfigureAwait(false);
   }
 

@@ -46,6 +46,7 @@
 | FT3011  | Flowthru.Validation | Error    | Pre-flight: item binding failed (missing service, malformed override)             |
 | FT3012  | Flowthru.Validation | Error    | Pre-flight: selected environment matches no case                                  |
 | FT3013  | Flowthru.Validation | Error    | Pre-flight: a step writes an item its Catalog Developer bound read-only           |
+| FT3014  | Flowthru.Validation | Error    | Pre-flight: the cache manifest is newer or unreadable and was not overwritten     |
 | FT4001  | Flowthru.Runtime    | Error    | Runtime: external failure                                                         |
 | FT4002  | Flowthru.Runtime    | Error    | Runtime: step failed                                                              |
 | FT4003  | Flowthru.Runtime    | Error    | Runtime: cancelled                                                                |

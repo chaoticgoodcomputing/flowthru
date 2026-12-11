@@ -565,14 +565,27 @@ public sealed class FlowthruService : IFlowthruService
     // doesn't read the manifest (cache storage may be remote).
     var hermeticDryRun =
       options.DryRun == DryRunOption.On && options.ValidationDepth < ValidationDepth.Shallow;
+    //
+    // A manifest a newer Flowthru wrote, or one that can't be read, is
+    // refused: pre-flight fails on it, and with validation off the run goes
+    // ahead without a cache. Neither save path writes over it.
     var manifestItem = hermeticDryRun ? null : _services.GetService<IItem<CacheManifest>>();
-    var checkCache = manifestItem is null
+    var manifestLoad = manifestItem is null
       ? null
-      : new CheckCache(
-        await CacheManifestStore.LoadAsync(manifestItem, cancellationToken).ConfigureAwait(false),
-        force: options.BypassCacheReads
-      );
+      : await CacheManifestStore.LoadAsync(manifestItem, cancellationToken).ConfigureAwait(false);
+    var manifestRefusal = manifestLoad is null ? null : CacheManifestStore.RefusalOf(manifestLoad);
+    var checkCache =
+      manifestLoad is not null && manifestLoad.TryGetManifest(out var startingManifest)
+        ? new CheckCache(startingManifest, force: options.BypassCacheReads)
+        : null;
     using var checkCacheScope = CheckCache.Use(checkCache);
+    if (manifestRefusal is not null && options.ValidationDepth == ValidationDepth.None)
+    {
+      _logger.LogWarning(
+        "  ⚠ {Refusal} Validation is off, so the run goes ahead without the cache.",
+        manifestRefusal.Message
+      );
+    }
 
     // Every value observed from here on (pre-flight, step loads and saves)
     // lands in the run's observation log.
@@ -681,6 +694,13 @@ public sealed class FlowthruService : IFlowthruService
         ),
         _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
       };
+      if (manifestRefusal is not null)
+      {
+        preFlightOutcome = Combine(
+          Validated<PreFlightError, FlowUnit>.Fail(manifestRefusal),
+          preFlightOutcome
+        );
+      }
 
       if (preFlightOutcome is Validated<PreFlightError, FlowUnit>.Invalid invalid)
       {
@@ -748,9 +768,12 @@ public sealed class FlowthruService : IFlowthruService
         var cacheItem = _services.GetService<IItem<CacheManifest>>();
         if (cacheItem is not null)
         {
-          var manifest = await CacheManifestStore
+          var load = await CacheManifestStore
             .LoadAsync(cacheItem, cancellationToken)
             .ConfigureAwait(false);
+          // Refused between the run's first load and now (a newer Flowthru
+          // wrote it meanwhile): plan from nothing, so every step runs.
+          var manifest = load.TryGetManifest(out var loaded) ? loaded : CacheManifest.Empty;
           var cachePlan = await CachePlanBuilder
             .BuildAsync(
               effectiveFlow,
@@ -1097,6 +1120,7 @@ public sealed class FlowthruService : IFlowthruService
             PreFlightError.ReadOnlyItemWritten ro =>
               $"preflight:read-only:{ro.ItemId}:{ro.StepLabel}",
             PreFlightError.UnknownEnvironment ue => $"preflight:environment:{ue.Catalog}",
+            PreFlightError.CacheManifestRefused => "preflight:cache-manifest",
             PreFlightError.DuplicateProducer dp => $"preflight:dag:{dp.ItemId}",
             PreFlightError.CircularDependency => $"preflight:dag:cycle[{i}]",
             PreFlightError.DuplicateLabel dl => $"preflight:dag:label:{dl.Scope}:{dl.Label}",
@@ -1160,12 +1184,18 @@ public sealed class FlowthruService : IFlowthruService
     );
 
     var manifestItem = _services.GetService<IItem<CacheManifest>>();
-    var checkCache = manifestItem is null
-      ? null
-      : new CheckCache(
-        await CacheManifestStore.LoadAsync(manifestItem, cancellationToken).ConfigureAwait(false),
-        force: force
-      );
+    CheckCache? checkCache = null;
+    if (manifestItem is not null)
+    {
+      var load = await CacheManifestStore
+        .LoadAsync(manifestItem, cancellationToken)
+        .ConfigureAwait(false);
+      if (CacheManifestStore.RefusalOf(load) is { } refusal)
+        throw new PreFlightFailedException([refusal]);
+      checkCache = load.TryGetManifest(out var manifest)
+        ? new CheckCache(manifest, force: force)
+        : null;
+    }
     using var checkCacheScope = CheckCache.Use(checkCache);
 
     // Resource checks: each (resource, label) once, with the items it affects.

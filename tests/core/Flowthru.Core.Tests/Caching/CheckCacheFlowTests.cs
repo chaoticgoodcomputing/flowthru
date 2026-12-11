@@ -414,11 +414,10 @@ public class CheckCacheFlowTests
     // The input's check ran before read and its pass was cached against the
     // file's fingerprint: judging the unchanged file again reuses it, and says so.
     var item = Catalog().Companies;
-    var cache = new CheckCache(
-      await CacheManifestStore.LoadAsync(
-        ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", _cachePath)
-      )
+    var load = await CacheManifestStore.LoadAsync(
+      ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", _cachePath)
     );
+    var cache = new CheckCache(((CacheManifestLoad.Current)load).Manifest);
     using (CheckCache.Use(cache))
     {
       var report = await ((ICheckedItem)item)
