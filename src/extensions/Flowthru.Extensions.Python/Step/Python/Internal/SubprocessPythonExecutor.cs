@@ -37,7 +37,7 @@ namespace Flowthru.Step.Python.Internal;
 /// <see cref="AppContext.BaseDirectory"/>.
 /// </para>
 /// </remarks>
-public sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourceProvider, IDisposable
+internal sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourceProvider, IDisposable
 {
   private readonly PythonRuntimeOptions _options;
   private readonly IPythonConfigurationFlattener _flattener;

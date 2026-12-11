@@ -25,6 +25,7 @@ namespace Flowthru.Tests.Kits.Catalog;
 /// </para>
 /// </remarks>
 /// <typeparam name="TSchema">A schema type the fixture's rule accepts.</typeparam>
+[LawsFor(typeof(FixtureAttribute))]
 public abstract class IFixtureAttributeLaws<TSchema>
   where TSchema : notnull
 {

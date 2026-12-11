@@ -30,7 +30,7 @@ public sealed class CheckRunScope
   public static CheckRunScope? Current => Ambient.Value;
 
   /// <summary>Where <c>AfterWrite</c> failures on unstaged bindings are recorded, if anywhere.</summary>
-  public IInvalidItemRecorder? Recorder { get; }
+  internal IInvalidItemRecorder? Recorder { get; }
 
   /// <summary><c>true</c> when a step of the run writes <paramref name="itemLabel"/>.</summary>
   public bool Writes(string itemLabel) => _written.Contains(itemLabel);
@@ -40,8 +40,13 @@ public sealed class CheckRunScope
   /// the previous one.
   /// </summary>
   /// <param name="flow">The flow about to run.</param>
-  /// <param name="recorder">Where to record invalid items (the check cache).</param>
-  public static IDisposable Begin(BuiltFlow flow, IInvalidItemRecorder? recorder = null)
+  public static IDisposable Begin(BuiltFlow flow) => Begin(flow, recorder: null);
+
+  /// <summary>
+  /// <see cref="Begin(BuiltFlow)"/>, recording invalid items with
+  /// <paramref name="recorder"/> as well as in the check cache.
+  /// </summary>
+  internal static IDisposable Begin(BuiltFlow flow, IInvalidItemRecorder? recorder)
   {
     ArgumentNullException.ThrowIfNull(flow);
     var written = new HashSet<string>(

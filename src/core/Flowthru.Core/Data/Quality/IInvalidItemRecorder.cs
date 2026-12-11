@@ -6,12 +6,13 @@ namespace Flowthru.Data.Quality;
 /// steps can refuse to read it until it's rewritten and passes.
 /// </summary>
 /// <remarks>
-/// The extension point for the check cache, which marks the item
-/// invalid. The engine passes the recorder of the current
-/// <see cref="CheckRunScope"/>; without one the step still fails and the data
-/// stays in the store for inspection.
+/// The check cache marks the item invalid itself; a recorder registered in
+/// the host's services is told as well (tests use it to watch the marks).
+/// The engine passes the recorder of the current <see cref="CheckRunScope"/>;
+/// without one the step still fails and the data stays in the store for
+/// inspection.
 /// </remarks>
-public interface IInvalidItemRecorder
+internal interface IInvalidItemRecorder
 {
   /// <summary>
   /// Record that the stored data of <paramref name="itemLabel"/> failed

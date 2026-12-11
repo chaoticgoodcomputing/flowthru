@@ -27,7 +27,7 @@ namespace Flowthru.Step.Python.Internal;
 /// side. No special-case handling is required here.
 /// </para>
 /// </remarks>
-public interface IPythonConfigurationFlattener
+internal interface IPythonConfigurationFlattener
 {
   /// <summary>
   /// Produces the env-var pairs that should be set on the Python

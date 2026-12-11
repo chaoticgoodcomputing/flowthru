@@ -22,6 +22,7 @@ namespace Flowthru.Tests.Kits.Storage;
 /// mutation (the empty case). Most adapters override both methods.
 /// </para>
 /// </remarks>
+[LawsFor(typeof(ISupportsFingerprint))]
 public abstract class ISupportsFingerprintLaws
 {
   /// <summary>

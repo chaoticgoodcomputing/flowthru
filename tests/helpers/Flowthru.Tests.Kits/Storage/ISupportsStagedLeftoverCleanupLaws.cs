@@ -22,6 +22,7 @@ namespace Flowthru.Tests.Kits.Storage;
 /// it can) and plants the user's files beside it (<see cref="PlantUserFiles"/>).
 /// </para>
 /// </remarks>
+[LawsFor(typeof(ISupportsStagedLeftoverCleanup))]
 public abstract class ISupportsStagedLeftoverCleanupLaws
 {
   /// <summary>An empty directory, fresh per test, holding the location under test.</summary>

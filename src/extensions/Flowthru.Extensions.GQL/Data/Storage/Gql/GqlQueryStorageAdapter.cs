@@ -54,8 +54,15 @@ public sealed class GqlQueryStorageAdapter<TResult, T>
       )
     );
 
-  /// <inheritdoc/>
-  public FlowIO<bool> Exists() => FlowIO.Lift(() => true);
+  /// <summary>
+  /// Whether the endpoint answers the query with data: the probe
+  /// <see cref="ProbeSample"/> runs, as a yes or no.
+  /// </summary>
+  public FlowIO<bool> Exists() =>
+    FlowIO.LiftAsync(
+      ct => GqlQueryExecutor.ProbeAsync(_query, ct),
+      source: $"GqlQueryStorageAdapter.Exists[{_query.Label}]"
+    );
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
@@ -147,8 +154,15 @@ public sealed class GqlQueryStorageAdapter<TFilter, TResult, T>
       )
     );
 
-  /// <inheritdoc/>
-  public FlowIO<bool> Exists() => FlowIO.Lift(() => true);
+  /// <summary>
+  /// Whether the endpoint answers the unfiltered query with data: the probe
+  /// <see cref="ProbeSample"/> runs, as a yes or no.
+  /// </summary>
+  public FlowIO<bool> Exists() =>
+    FlowIO.LiftAsync(
+      ct => GqlQueryExecutor.FilteredProbeAsync(_query, ct),
+      source: $"GqlQueryStorageAdapter.Exists[{_query.Label}]"
+    );
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>

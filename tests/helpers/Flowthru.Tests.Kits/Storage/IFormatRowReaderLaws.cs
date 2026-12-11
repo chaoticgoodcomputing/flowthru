@@ -29,6 +29,8 @@ namespace Flowthru.Tests.Kits.Storage;
 /// instead.
 /// </para>
 /// </remarks>
+[LawsFor(typeof(IFormatBase<>))]
+[LawsFor(typeof(IFormatRowReader<>))]
 public abstract class IFormatRowReaderLaws<TRow>
   where TRow : notnull
 {

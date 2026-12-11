@@ -41,7 +41,8 @@ namespace Flowthru.Data.Storage.Parquet;
 /// <strong>Schema-mismatch translation.</strong> Before deserialising
 /// any rows, the file footer's schema is read and compared against the
 /// columns the planner derives from <typeparamref name="TRow"/>.
-/// Missing columns surface as <see cref="SchemaMismatchException"/>,
+/// Missing required columns surface as <see cref="SchemaMismatchException"/>
+/// (a missing optional column reads as null),
 /// which the composed adapter's boundary lifts to typed
 /// <see cref="Validation.Runtime.RuntimeError.SchemaMismatch"/> on the
 /// load path and <see cref="ValidationErrorType.SchemaMismatch"/> on the
@@ -109,13 +110,13 @@ public sealed class ParquetFormatSerializer<TRow>
     var schema = reader.Schema;
     var rowGroupCount = reader.RowGroupCount;
 
-    // Pre-flight schema check: every column the schema declares must
-    // be present in the on-disk file. Without this, missing columns
+    // Pre-flight schema check: every required column the schema declares
+    // must be present in the on-disk file. Without this, missing columns
     // silently deserialize to default values and pre-flight passes on
-    // a structurally invalid file. We standardise on
+    // a structurally invalid file. A missing optional column reads as null. We standardise on
     // SchemaMismatchException across all formats so the composed
     // adapter classifies them uniformly.
-    var expectedColumns = PropertyMappingPlanner.Build<TRow>().ByFieldName.Keys;
+    var expectedColumns = PropertyMappingPlanner.Build<TRow>().RequiredFieldNames;
     var fileColumns = new HashSet<string>(
       schema.Fields.OfType<DataField>().Select(f => f.Name),
       StringComparer.OrdinalIgnoreCase

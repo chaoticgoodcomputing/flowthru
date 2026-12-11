@@ -15,6 +15,8 @@ namespace Flowthru.Tests.Kits.Storage;
 /// exactly (<see cref="Stored"/>, <see cref="Staged"/>).
 /// </remarks>
 /// <typeparam name="T">The container type the adapter saves.</typeparam>
+[LawsFor(typeof(ISupportsStagedWrite<>))]
+[LawsFor(typeof(IStagedWrite<>))]
 public abstract class ISupportsStagedWriteLaws<T>
 {
   /// <summary>A fresh adapter over empty storage that can stage writes.</summary>
