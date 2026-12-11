@@ -103,6 +103,8 @@ export function walkFiles(predicate, { includeVendored = false } = {}) {
  * drift from `.gitignore` the moment a new generated tree appears; this cannot.
  */
 function authoredFiles(extension) {
+  const extensions = Array.isArray(extension) ? extension : [extension];
+  const matches = (p) => extensions.some((e) => p.endsWith(e));
   let out;
   try {
     out = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], {
@@ -112,11 +114,11 @@ function authoredFiles(extension) {
     });
   } catch {
     // Not a git checkout (or git unavailable) — fall back to the filesystem walk.
-    return walkFiles((name) => name.endsWith(extension));
+    return walkFiles((name) => matches(name));
   }
   return out
     .split('\0')
-    .filter((p) => p !== '' && p.endsWith(extension) && !isVendored(p))
+    .filter((p) => p !== '' && matches(p) && !isVendored(p))
     .sort();
 }
 
@@ -131,9 +133,18 @@ export function authoredMarkdown() {
   return authoredFiles('.md').filter((p) => !p.startsWith('docs/reference/src/'));
 }
 
-/** Repo-authored C# sources. */
-export function authoredCSharp() {
-  return authoredFiles('.cs');
+/** Extensions of the files that count as code: C#, MSBuild, and scripts. */
+const CODE_EXTENSIONS = [
+  '.cs', '.csx', '.csproj', '.props', '.targets',
+  '.mjs', '.js', '.cjs', '.ts', '.sh', '.ps1', '.py',
+];
+
+/** The roots whose code is repo-authored: everything else is docs, config or vendored. */
+const CODE_ROOTS = ['src/', 'tests/', 'examples/', 'scripts/'];
+
+/** Repo-authored code: C#, MSBuild files and scripts under the code roots. */
+export function authoredCode() {
+  return authoredFiles(CODE_EXTENSIONS).filter((p) => CODE_ROOTS.some((r) => p.startsWith(r)));
 }
 
 // ---------------------------------------------------------------------------
