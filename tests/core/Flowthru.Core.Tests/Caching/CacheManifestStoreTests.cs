@@ -124,6 +124,18 @@ public class CacheManifestStoreTests
     Assert.That(load.TryGetManifest(out _), Is.False);
   }
 
+  [Test]
+  public async Task LoadAsync_ANewerManifestThisFlowthruCantBind_IsStillReportedAsNewer()
+  {
+    // A later Flowthru changed a field's shape: Steps is no longer a map.
+    var path = Path.Combine(_tempDir, "newer-shape.json");
+    File.WriteAllText(path, """{ "SchemaVersion": 9, "Steps": ["copy"] }""");
+
+    var load = await CacheManifestStore.LoadAsync(MakeManifestItem("newer-shape.json"));
+
+    Assert.That(load, Is.EqualTo(new CacheManifestLoad.Newer(9, path)));
+  }
+
   [TestCase("truncated", """{ "SchemaVersion": 3, "Steps": { "copy": { "Val""")]
   [TestCase("not-json", "this is not JSON")]
   [TestCase("no-version", "{}")]

@@ -66,10 +66,18 @@ public static class CacheManifestStore
     var loadResult = await item.Load().Run(cancellationToken).ConfigureAwait(false);
     if (loadResult is EffResult<CacheManifest>.Failure loadFailed)
     {
-      return new CacheManifestLoad.Unreadable(
-        loadFailed.Error.Message,
-        await StoredDocuments.LocationOfAsync(item, cancellationToken).ConfigureAwait(false)
-      );
+      var location = await StoredDocuments
+        .LocationOfAsync(item, cancellationToken)
+        .ConfigureAwait(false);
+      // A newer Flowthru may have changed the shape this one binds; its raw
+      // JSON still says which version it is, and "newer" is the better answer.
+      return
+        await StoredDocuments.ReadRawAsync(item, cancellationToken).ConfigureAwait(false)
+          is RawRead.Read raw
+        && StoredDocuments.VersionOf(raw.Document) is var rawVersion
+        && rawVersion > CacheManifestSchema.CurrentVersion
+        ? new CacheManifestLoad.Newer(rawVersion, location)
+        : new CacheManifestLoad.Unreadable(loadFailed.Error.Message, location);
     }
     var manifest = ((EffResult<CacheManifest>.Success)loadResult).Value;
     var version = manifest?.SchemaVersion ?? 0;
