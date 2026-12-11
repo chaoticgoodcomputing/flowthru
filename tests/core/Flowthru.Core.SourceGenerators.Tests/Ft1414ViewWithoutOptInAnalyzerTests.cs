@@ -39,6 +39,13 @@ public class Ft1414ViewWithoutOptInAnalyzerTests
 
       public IItem<IEnumerable<Order>> Helper => Declare(Build("Helper"));
 
+      public IItem<IEnumerable<Order>> Audited =>
+        Declare(
+          Item.Of<IEnumerable<Order>>("Audited")
+            .Staged(b => b.Memory())
+            .Bind(b => b.Json().AtPath("a.json"))
+        );
+
       public IItem<IEnumerable<Order>> Exported =>
         Declare(Item.Of<IEnumerable<Order>>("Exported").BulkExportable());
 
@@ -129,6 +136,29 @@ public class Ft1414ViewWithoutOptInAnalyzerTests
     Assert.That(
       location.SourceTree!.GetText().ToString(location.SourceSpan),
       Is.EqualTo("Item.Of<IEnumerable<Order>>(\"Plain\")")
+    );
+  }
+
+  [Test]
+  public async Task Staging_OnAnItemDeclaredWithoutStaged_IsAnError()
+  {
+    var diagnostics = await SameProject("catalog.Plain.Staging()");
+
+    Assert.That(diagnostics.Select(d => d.Id), Is.EqualTo(new[] { "FT1414" }), Render(diagnostics));
+    Assert.That(diagnostics[0].GetMessage(), Does.Contain("'Plain'").And.Contain(".Staged()"));
+  }
+
+  [Test]
+  public async Task Staging_OnAnItemWithAStagingItem_IsFine() =>
+    Assert.That(await SameProject("catalog.Audited.Staging()"), Is.Empty);
+
+  [Test]
+  public async Task Staging_OnAnItemDeclaredInAnotherProject_IsChecked()
+  {
+    Assert.That(await OtherProject("catalog.Audited.Staging()"), Is.Empty);
+    Assert.That(
+      (await OtherProject("catalog.Plain.Staging()")).Select(d => d.Id),
+      Is.EqualTo(new[] { "FT1414" })
     );
   }
 

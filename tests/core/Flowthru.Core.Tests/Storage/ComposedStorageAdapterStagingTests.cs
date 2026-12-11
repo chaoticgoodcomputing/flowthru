@@ -7,7 +7,7 @@ namespace Flowthru.Core.Tests.Storage;
 /// <summary>
 /// A file-backed composed adapter stages a write (temp file, then
 /// rename), so an <c>AfterWrite</c> check can read what landed before the
-/// write is promoted.
+/// write is published.
 /// </summary>
 [TestFixture]
 public class ComposedStorageAdapterStagingTests
@@ -44,7 +44,7 @@ public class ComposedStorageAdapterStagingTests
     ((EffResult<T>.Success)await io.Run()).Value;
 
   [Test]
-  public async Task AStagedWrite_IsReadable_ButNotStoredUntilPromoted()
+  public async Task AStagedWrite_IsReadable_ButNotStoredUntilPublished()
   {
     var adapter = Adapter();
     await adapter.Save(Old).Run();
@@ -54,7 +54,7 @@ public class ComposedStorageAdapterStagingTests
     Assert.That((await Value(staged.Load())).Select(r => r.Name), Is.EqualTo(new[] { "new" }));
     Assert.That((await Value(adapter.Load())).Select(r => r.Name), Is.EqualTo(new[] { "old" }));
 
-    await staged.Promote().Run();
+    await staged.Publish().Run();
 
     Assert.That((await Value(adapter.Load())).Select(r => r.Name), Is.EqualTo(new[] { "new" }));
     Assert.That(Directory.GetFiles(_tempDir), Has.Length.EqualTo(1));

@@ -14,7 +14,7 @@ namespace Flowthru.Data.Storage;
 /// is <c>false</c>.
 /// </para>
 /// </remarks>
-public sealed class MemoryStorageAdapter<T> : IStorageAdapter<T>
+public sealed class MemoryStorageAdapter<T> : IStorageAdapter<T>, ISupportsDelete
 {
   private T? _data;
   private bool _hasData;
@@ -83,4 +83,19 @@ public sealed class MemoryStorageAdapter<T> : IStorageAdapter<T>
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
+
+  /// <inheritdoc/>
+  public bool CanDelete => true;
+
+  /// <inheritdoc/>
+  public FlowIO<FlowUnit> Delete() =>
+    FlowIO.Lift(() =>
+    {
+      lock (_lock)
+      {
+        _data = default;
+        _hasData = false;
+      }
+      return FlowUnit.Default;
+    });
 }

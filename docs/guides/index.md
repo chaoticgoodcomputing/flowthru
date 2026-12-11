@@ -9,6 +9,7 @@ Guides are **task-oriented**: focused recipes for getting a specific job done. U
 ## What's here
 
 - **[Constraining Catalog Entries](constraining-catalog-entries/)** — apply read-only, append-only, and similar constraints to catch policy violations at Flow construction rather than runtime.
+- **[Auditing Data Before Publishing It](write-audit-publish/)** — give an item a staging item, so a step's output is checked out of sight and published only when its checks pass; clear transient intermediates after a run.
 - **[Customizing Schema Property Types](customizing-schema-property-types/)** — use `IScalar` to let custom types (newtypes, value objects, strong-typed IDs) appear as columns in a flat schema.
 - **[Slicing Flows](slicing-pipelines/)** — run subsets of a Flow with `--from`, `--to`, and `--only` for testing and debugging.
 - **[Using EFCore Catalog Entries](using-efcore-catalog-entries/)** — back catalog entries with a relational database instead of files.

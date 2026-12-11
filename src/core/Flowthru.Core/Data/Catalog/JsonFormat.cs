@@ -6,9 +6,10 @@ namespace Flowthru.Data.Catalog;
 /// <summary>
 /// Singleton-JSON format: one JSON file holds one <typeparamref name="T"/>.
 /// Built with <c>.Bind(b =&gt; b.Json().AtPath(…))</c>; inspecting it performs
-/// no I/O.
+/// no I/O. It stages writes, so a failed <c>AfterWrite</c> check withholds the
+/// document on a medium that stages.
 /// </summary>
-public sealed record JsonFormat<T> : FileFormat<T, JsonFormat<T>>
+public sealed record JsonFormat<T> : FileFormat<T, JsonFormat<T>>, IStagedWriteBinding<T>
   where T : notnull, IStructuredSerializable
 {
   internal JsonFormat() { }
@@ -27,6 +28,10 @@ public sealed record JsonFormat<T> : FileFormat<T, JsonFormat<T>>
     medium is FileStorageMedium fileMedium
       ? new SingletonJsonAdapter<T>(fileMedium.FilePath)
       : new SingletonJsonAdapter<T>(medium);
+
+  /// <inheritdoc/>
+  public ISupportsStagedWrite<T> CreateStagedWrite(BindingContext context) =>
+    new SingletonJsonAdapter<T>(MediumOf(context));
 }
 
 /// <summary>

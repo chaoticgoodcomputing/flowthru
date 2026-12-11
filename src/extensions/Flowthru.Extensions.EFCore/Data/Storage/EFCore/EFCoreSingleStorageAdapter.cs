@@ -165,18 +165,24 @@ public sealed class EFCoreSingleStorageAdapter<T>
       async ct =>
       {
         var context = GetContext();
+        var save = (DbContext db, CancellationToken token) =>
+          (_saveFunc ?? DefaultSave)(db, data, token);
         // Within a save that staged over this single-writer database, write
-        // inside its transaction rather than wait on it.
-        var joined =
-          _contextFactory is not null && EFCoreStaging.TryJoinStaged(context, _sharedIdentity);
+        // once its transaction ends rather than wait on it.
+        if (
+          _contextFactory is not null
+          && _canStage
+          && EFCoreStaging.TryDefer(context, _sharedIdentity, save)
+        )
+          return FlowUnit.Default;
         try
         {
-          await (_saveFunc ?? DefaultSave)(context, data, ct).ConfigureAwait(false);
+          await save(context, ct).ConfigureAwait(false);
           return FlowUnit.Default;
         }
         finally
         {
-          if (_ownsContext && _contextFactory is not null && !joined)
+          if (_ownsContext && _contextFactory is not null)
             await context.DisposeAsync().ConfigureAwait(false);
         }
       },
@@ -197,7 +203,7 @@ public sealed class EFCoreSingleStorageAdapter<T>
   /// <inheritdoc/>
   /// <remarks>
   /// Runs the save inside a transaction; the staged write reads inside it,
-  /// promotion commits and discarding rolls back. A custom save runs inside
+  /// publishing commits and discarding rolls back. A custom save runs inside
   /// that transaction, so it must not begin one of its own.
   /// </remarks>
   public FlowIO<IStagedWrite<T>> Stage(T data)

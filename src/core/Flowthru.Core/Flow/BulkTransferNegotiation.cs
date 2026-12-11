@@ -179,7 +179,7 @@ public static class BulkTransferNegotiation
   /// <paramref name="import"/> pairs with it; otherwise <c>null</c>, with
   /// <paramref name="pairStatus"/> saying why not.
   /// </summary>
-  private static BulkTransferDecision? Native(
+  internal static BulkTransferDecision? Native(
     string label,
     IItem source,
     ISupportsBulkExport? declared,
