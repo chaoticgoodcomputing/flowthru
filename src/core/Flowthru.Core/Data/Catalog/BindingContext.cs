@@ -79,8 +79,13 @@ public sealed class BindingContext
   /// </summary>
   public IStorageMedium? Medium { get; private init; }
 
-  /// <summary>A copy of this context carrying <paramref name="medium"/>.</summary>
-  internal BindingContext WithMedium(IStorageMedium medium)
+  /// <summary>
+  /// A copy of this context carrying <paramref name="medium"/>: what Core
+  /// hands a file binding's format half, so its capability factories work
+  /// against the binding's live medium. Testing a format's capabilities
+  /// outside a flow builds its context this way.
+  /// </summary>
+  public BindingContext WithMedium(IStorageMedium medium)
   {
     ArgumentNullException.ThrowIfNull(medium);
     return new BindingContext(Configuration, DataRoot, Services)
