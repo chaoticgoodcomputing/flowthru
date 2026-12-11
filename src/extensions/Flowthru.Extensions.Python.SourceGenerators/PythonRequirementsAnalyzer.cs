@@ -14,7 +14,7 @@ namespace Flowthru.Extensions.Python.SourceGenerators;
 /// Design-time half of the Python requirements algebra.
 /// Reads <c>uv.lock</c> from the project's <c>AdditionalFiles</c>,
 /// folds the framework-level base requirements with any
-/// <see cref="PythonPackageRequirementAttribute"/>-decorated capability
+/// <c>PythonPackageRequirementAttribute</c>-decorated capability
 /// in the user's compilation, and emits FTPY1501 / FTPY1502 when the
 /// resolved lockfile does not satisfy the closure.
 /// </summary>
@@ -185,7 +185,7 @@ public sealed class PythonRequirementsAnalyzer : DiagnosticAnalyzer
   /// the consumer actually depends on:
   /// <list type="number">
   ///   <item>Types defined in the consumer's source assembly (any
-  ///         user-written <see cref="IPythonCapability"/> with the
+  ///         user-written <c>IPythonCapability</c> with the
   ///         attribute).</item>
   ///   <item>The framework's base capability
   ///         (<c>Flowthru.Step.Python.Internal.BasePythonExtensionCapability</c>) —
