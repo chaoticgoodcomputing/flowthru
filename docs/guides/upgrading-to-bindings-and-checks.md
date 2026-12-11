@@ -90,9 +90,26 @@ A `[JsonItem]` property now generates `Declare(Item.Of<T>("Name").Bind(b => b.Js
 
 A catalog that varies by environment derives from `CatalogAbstract<TEnv>`, where `TEnv` is a closed environment type (an abstract record with a private constructor and nested case records). Items that differ bind per case with `.Bind((env, b) => env switch { … })`. Select the environment with `RegisterCatalog<T>().SelectEnvironment(name)`. The CLI owns `--env`: `RunStandaloneAsync(args, (services, environment) => …)` hands the host the resolved name, so hosts no longer call `FlowthruEnvironment.Resolve(args)`. A name that matches no case fails hermetic pre-flight with [FT3012](/docs/diagnostics/FT3012.md) instead of throwing when the catalog is resolved.
 
-### `.Constrain` moved to the item anchor
+### `.Constrain` is replaced by restrictions and opt-ins
 
-`IItem<T>.Constrain(…)` (and the `ConstrainedStorageAdapter` behind it) is removed. Declare `.Constrain(t => t with { CanWrite = false })` on the anchor. It is now a requirement on the binding, checked at hermetic pre-flight (FT3010), not a wrapper. The old wrapper rebuilt the item and dropped its checks.
+`IItem<T>.Constrain(…)`, the `ConstrainedStorageAdapter` behind it, and the anchor's `.Constrain(Func<StorageTraits, StorageTraits>)` are removed. An item's constraints are declared values now, judged from the declaration rather than from the adapter the selected environment builds:
+
+| Was | Now |
+|---|---|
+| `.Constrain(t => t with { CanWrite = false })` | `.ReadOnly()` |
+| `.Constrain(t => t with { CanRead = false })` | `.WriteOnly()` |
+| `.Constrain(t => t with { WriteCapacity = n })` | `.MaxWriters(n)` |
+| `.Constrain(t => t with { ReadCapacity = n })` | `.MaxReaders(n)` |
+| `.Constrain(t => t with { IsPersistent = true })` | `.Persistent()`, before `.Bind` |
+| `.Constrain(t => t with { CanStream = true })` | `.Streamable()`, before `.Bind` |
+| `CanAppend = true`, `IsTransactional = true` | No replacement: the binding decides how it writes, and `.Staged()` keeps a write out of sight until its checks pass |
+
+[FT1416](/docs/diagnostics/FT1416.md) reports each leftover call, and its code fix rewrites the mechanical ones across a solution: `dotnet format analyzers --diagnostics FT1416 --severity error`.
+
+- **Restrictions are checked earlier.** A step that writes a `.ReadOnly()` item, or reads a `.WriteOnly()` one, is a build error ([FT1102](/docs/diagnostics/FT1102.md), [FT1415](/docs/diagnostics/FT1415.md)). Hermetic pre-flight ([FT3010](/docs/diagnostics/FT3010.md)) reports only what the analyzers can't see, and no longer reads the adapter's traits.
+- **Requirements on the storage are typed.** `.Persistent()` is an opt-in: every `Bind` arm's binding must implement `IPersistentMedium` on its medium half, or the arm doesn't compile. Files, directories, S3, HTTP, EF Core and Google Sheets do; memory and configuration don't. Pre-flight no longer fails a "raised" trait, and a ceiling above the store's capacity is simply no ceiling.
+- **Declaring both `.ReadOnly()` and `.WriteOnly()` throws** when the item is declared, as does a ceiling below 1.
+- **API.** `ItemConstraints` is a record of `ReadOnly`, `WriteOnly`, `MaxWriters` and `MaxReaders`; `Apply`, `Unsatisfied` and `Then` are removed. `IConstrainedItem.AdapterTraits` is removed. `PreFlightError.ConstraintUnsatisfied.Trait` and `RuntimeError.ConstraintViolated.TraitName` are renamed `Constraint`, and hold the restriction's name (`"ReadOnly"`, `"WriteOnly"`). `StorageTraits.WriteCapacity` and `ReadCapacity` are removed: a store's capacity is its service dependency's, and an item's ceiling is `.MaxWriters`/`.MaxReaders`.
 
 ### `Inspect*` is replaced by opt-in built-in checks
 
@@ -256,7 +273,7 @@ Code changes aren't migrated by `flowthru migrate`: apply the analyzers' code fi
 These diagnostics fail builds that compiled before. Every one that has a code fix can be fixed across a whole solution from the command line, for example:
 
 ```sh
-dotnet format analyzers --diagnostics FT0001 FT1005 FT1405
+dotnet format analyzers --diagnostics FT0001 FT1005 FT1405 FT1416
 ```
 
 `dotnet format analyzers` applies a diagnostic's code fix everywhere the diagnostic is reported. Run it once per batch of diagnostics, rebuild, and review the diff. FT1006's fix keeps the last `Definition` of each NewType (by file path, then position) and removes the others, so check that the one kept is the one you want.
@@ -265,7 +282,8 @@ dotnet format analyzers --diagnostics FT0001 FT1005 FT1405
 - **FT1005** (a mutable item schema) reports a `set` accessor (fix: `init`) and mutable collection types: `List<T>`, `T[]`, dictionaries and the other list shapes. The fix turns them into `IReadOnlyList<T>` or `IReadOnlyDictionary<TKey, TValue>`. Sets get no fix (see FT2010).
 - **FT1405**: a check or observation label must be passed as `label:`, not positionally.
 - **FT1406**: an item label must be a configuration key segment (no `:`, no `__`, no surrounding whitespace), or no `Flowthru:Catalog:<Label>` override could reach it.
-- **FT1102** also flags a configuration-bound item used as a step output.
+- **FT1102** also flags a configuration-bound item, or an item declared `.ReadOnly()`, used as a step output. **FT1415** flags an item declared `.WriteOnly()` used as a step input.
+- **FT1416**: a leftover `.Constrain(…)`. Its code fix rewrites it into restrictions and opt-ins.
 - **FT1410**: in a strict catalog (`RequireExplicitBindings => true`), an item without `.Bind` is a build error.
 - New check-timing and declaration errors: FT1006, FT1401–FT1404 and FT1407–FT1409. FT1411 warns about a malformed item doc comment. FT1412 reports an environment case the host can't create because it has no public parameterless constructor. FT1413 warns about an environment case that isn't `sealed`, and FT0001 now counts unsealed and class cases too. See the [diagnostics reference](/docs/diagnostics/README.md).
 
@@ -296,8 +314,9 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **The EF Core fused `INSERT … SELECT` save** falls back to the materialised save for client-computed projections and inside a caller's open transaction.
 - **The FT1005 code fix** spells out a target-typed `new()` as `new List<T>()` rather than `[]`, which EF Core owned collections reject on load.
 - **The FT1406 code fix** rewrites a constant the label reads only when item labels are its only users. A constant shared with anything else may be a real configuration path, so the fix inlines the repaired label instead.
-- **`.Observe`, `.Constrain`, `.Bind`, `.Staged` or `.Transient` inside a `CheckGroup` throws** when the item is declared. A group keeps only checks, and the rest used to vanish. Declare them on the item, outside the group.
+- **`.Observe`, `.ReadOnly`, `.WriteOnly`, `.MaxWriters`, `.MaxReaders`, `.Bind`, `.Staged` or `.Transient` inside a `CheckGroup` throws** when the item is declared. A group keeps only checks, and the rest used to vanish. Declare them on the item, outside the group.
 - **Mermaid** draws configuration-bound items as hexagons.
+- **A bulk transfer's streaming rung needs the opt-ins.** `AddBulkTransfer` streams only from a source declared `.Streamable()` into a target declared `.StreamingSink()`. It used to fall back to whatever the selected environment's adapter could do, so a rung could appear in one environment and vanish in another. Without the opt-ins, the transfer negotiates its other rungs, and fails pre-flight with FT3008 when none is left.
 - **A run creates what its items write.** Before a run that isn't a dry run writes an EF Core item, Flowthru creates its schema and table, and the tables its foreign keys reference, when they are missing. It only adds; a failure is pre-flight error [FT3024](/docs/diagnostics/FT3024.md). A dry run creates nothing, and its write-target probe passes for a table a run would create.
 - **A step downstream of a failed step never runs** over whatever an earlier run left in its inputs: it fails with FT4008 (see [A failure stops only the steps that depend on it](#a-failure-stops-only-the-steps-that-depend-on-it)).
 - **A configuration item's fingerprint** is a full lowercase SHA-256 digest, like every other item's, so cached check results for configuration items miss once.

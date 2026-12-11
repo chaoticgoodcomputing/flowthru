@@ -102,7 +102,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT1005 | Item schema property is mutable | [FT1005](./FT1005.md) |
 | FT1006 | FlowthruColumn declarations disagree on Definition | [FT1006](./FT1006.md) |
 | FT1101 | Step factory class missing [FlowthruStep] | no page yet |
-| FT1102 | Read-only catalog item used as step output | no page yet |
+| FT1102 | Read-only catalog item used as step output | [FT1102](./FT1102.md) |
 | FT1201 | Format declares CanStream but does not stream | no page yet |
 | FT1301 | Step extension misses minimum container support | no page yet |
 | FT1303 | Step extension capability/marshaller mismatch | no page yet |
@@ -120,6 +120,8 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT1412 | Environment case has no public parameterless constructor | [FT1412](./FT1412.md) |
 | FT1413 | Environment case is not sealed | [FT1413](./FT1413.md) |
 | FT1414 | Capability view on an item whose declaration doesn't opt in | [FT1414](./FT1414.md) |
+| FT1415 | Write-only catalog item used as step input | [FT1415](./FT1415.md) |
+| FT1416 | `.Constrain(…)` is replaced by restrictions and opt-ins | [FT1416](./FT1416.md) |
 | FT2001 | Single-producer invariant violated | no page yet |
 | FT2002 | Step type alignment violated | no page yet |
 | FT2010 | Schema property uses a set type that may not round-trip | no page yet |

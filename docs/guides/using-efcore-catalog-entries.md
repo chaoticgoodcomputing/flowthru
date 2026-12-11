@@ -212,7 +212,7 @@ To add a wrapper around the default save (e.g., logging or metrics), reference `
 
 ## Read-only entries
 
-Source or reference tables can be marked read-only with a constraint, so Flowthru fails before any data moves if a node attempts to write to them. See [Constraining Catalog Entries](constraining-catalog-entries.md) for the constraint API.
+Declare source or reference tables `.ReadOnly()`, so a step that writes one fails the build (or pre-flight, where the build can't see the declaration) before any data moves. See [Constraining Catalog Entries](constraining-catalog-entries.md).
 
 ## Optional tables
 
