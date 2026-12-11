@@ -21,7 +21,13 @@ namespace Flowthru.Data.Storage.EFCore;
 /// leaving exactly one row in the table.
 /// </para>
 /// <para>
-/// <strong>Inspection.</strong> Pre-flight asserts the table contains
+/// <strong>Filtered reads are read-only.</strong> Loading, existence and
+/// probes read through the query customizer. A customizer that filters
+/// the table makes the adapter read-only (<c>CanWrite = false</c>): the
+/// default save removes every row, the ones the filter hides included.
+/// </para>
+/// <para>
+/// <strong>Inspection.</strong> Pre-flight asserts the query holds
 /// exactly one row (or zero when <c>allowEmptyData</c> is set).
 /// Multiple rows surface as a <see cref="ValidationErrorType.DeserializationError"/>
 /// — the table's invariant has been violated by some other writer.
@@ -42,6 +48,7 @@ public sealed class EFCoreSingleStorageAdapter<T>
   private readonly IReadOnlyList<ServiceDependency> _serviceDependencies;
   private readonly bool _canStage;
   private readonly string? _sharedIdentity;
+  private readonly bool _filtered;
 
   /// <summary>Adapter with an injected DbContext (caller owns lifetime).</summary>
   public EFCoreSingleStorageAdapter(
@@ -57,6 +64,7 @@ public sealed class EFCoreSingleStorageAdapter<T>
     _allowEmptyData = allowEmptyData;
     _queryCustomizer = queryCustomizer;
     _saveFunc = saveFunc;
+    _filtered = FilteredQuery.Filters(queryCustomizer);
     var conflict = EFCoreConflictProfile.Probe(context);
     Traits = new StorageTraits
     {
@@ -64,6 +72,7 @@ public sealed class EFCoreSingleStorageAdapter<T>
       CanStream = true,
       WriteCapacity = conflict.WriteCapacity,
       ReadCapacity = conflict.ReadCapacity,
+      CanWrite = !_filtered,
     };
     _serviceDependencies = new[] { conflict.Dependency };
     _sharedIdentity = EFCoreStaging.SharedIdentity(conflict);
@@ -86,6 +95,7 @@ public sealed class EFCoreSingleStorageAdapter<T>
     _allowEmptyData = allowEmptyData;
     _queryCustomizer = queryCustomizer;
     _saveFunc = saveFunc;
+    _filtered = FilteredQuery.Filters(queryCustomizer);
 
     using var context = contextFactory();
     var conflict = EFCoreConflictProfile.Probe(context);
@@ -95,6 +105,7 @@ public sealed class EFCoreSingleStorageAdapter<T>
       CanStream = true,
       WriteCapacity = conflict.WriteCapacity,
       ReadCapacity = conflict.ReadCapacity,
+      CanWrite = !_filtered,
     };
     _serviceDependencies = new[] { conflict.Dependency };
     _sharedIdentity = EFCoreStaging.SharedIdentity(conflict);
@@ -131,6 +142,11 @@ public sealed class EFCoreSingleStorageAdapter<T>
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Save(T data)
   {
+    if (_filtered)
+      return FilteredQuery.RefuseWrite<FlowUnit>(
+        $"EFCoreSingleStorageAdapter.Save[{typeof(T).Name}]",
+        typeof(T)
+      );
     if (!Traits.CanWrite)
     {
       return FlowIO.Fail<FlowUnit>(
@@ -186,6 +202,11 @@ public sealed class EFCoreSingleStorageAdapter<T>
   /// </remarks>
   public FlowIO<IStagedWrite<T>> Stage(T data)
   {
+    if (_filtered)
+      return FilteredQuery.RefuseWrite<IStagedWrite<T>>(
+        $"EFCoreSingleStorageAdapter.Stage[{typeof(T).Name}]",
+        typeof(T)
+      );
     if (!_canStage || _contextFactory is null)
     {
       return FlowIO.Fail<IStagedWrite<T>>(
@@ -208,16 +229,19 @@ public sealed class EFCoreSingleStorageAdapter<T>
 
   private async Task<T> LoadFrom(DbContext context, CancellationToken ct)
   {
-    var dbSet = context.Set<T>();
-    var query = _queryCustomizer is not null ? _queryCustomizer(dbSet) : dbSet.AsQueryable();
-    var entity = await query.SingleAsync(ct).ConfigureAwait(false);
+    var entity = await View(context).SingleAsync(ct).ConfigureAwait(false);
     // Detach so the caller can mutate without disturbing the context's
     // change tracker (and so the entity survives DbContext disposal).
     context.Entry(entity).State = EntityState.Detached;
     return entity;
   }
 
+  /// <summary>The rows the item reads: the table through the query customizer.</summary>
+  private IQueryable<T> View(DbContext context) =>
+    _queryCustomizer is not null ? _queryCustomizer(context.Set<T>()) : context.Set<T>();
+
   /// <inheritdoc/>
+  /// <remarks><c>true</c> when the query holds exactly one row.</remarks>
   public FlowIO<bool> Exists() =>
     FlowIO.LiftAsync(
       async ct =>
@@ -225,7 +249,7 @@ public sealed class EFCoreSingleStorageAdapter<T>
         var context = GetContext();
         try
         {
-          return await context.Set<T>().CountAsync(ct).ConfigureAwait(false) == 1;
+          return await View(context).CountAsync(ct).ConfigureAwait(false) == 1;
         }
         finally
         {
@@ -304,12 +328,12 @@ public sealed class EFCoreSingleStorageAdapter<T>
     var context = GetContext();
     try
     {
-      var dbSet = context.Set<T>();
+      var view = View(context);
 
       int count;
       try
       {
-        count = await dbSet.CountAsync(ct).ConfigureAwait(false);
+        count = await view.CountAsync(ct).ConfigureAwait(false);
       }
       catch (Exception ex)
       {
@@ -360,7 +384,7 @@ public sealed class EFCoreSingleStorageAdapter<T>
 
         try
         {
-          var entity = await dbSet.SingleAsync(ct).ConfigureAwait(false);
+          var entity = await view.SingleAsync(ct).ConfigureAwait(false);
           context.Entry(entity).State = EntityState.Detached;
         }
         catch (Exception ex)

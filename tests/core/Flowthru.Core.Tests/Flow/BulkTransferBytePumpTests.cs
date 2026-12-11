@@ -198,6 +198,7 @@ public class BulkTransferBytePumpTests
 
     public string BulkProvider => "stub";
     public string BulkWireFormat => "stub-bytes";
+    public bool SupportsBulkExport => true;
 
     public FlowIO<Stream> OpenBulkExport() =>
       _failOnOpen
