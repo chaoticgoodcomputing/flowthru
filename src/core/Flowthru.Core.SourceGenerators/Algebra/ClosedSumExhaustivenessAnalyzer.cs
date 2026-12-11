@@ -23,17 +23,21 @@ namespace Flowthru.Core.SourceGenerators.Algebra;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Heuristic: the analyzer recognises a closed sum as a non-record
-/// abstract record (declared via <c>public abstract record X { …; }</c>)
-/// with at least two nested <c>sealed record</c> derivations. This
-/// matches every Flowthru closed-sum declaration shape — see
-/// <c>PreFlightError</c>'s file for the canonical example.
+/// Heuristic: the analyzer recognises a closed sum as an abstract record
+/// (declared via <c>public abstract record X { …; }</c>) with at least
+/// two nested derivations, or an environment type (one implementing
+/// <c>IClosedEnvironment</c>) with at least one. A case is any
+/// non-abstract nested type deriving from the sum, sealed or not, the
+/// same set the runtime selects environments from (see
+/// <see cref="ClosedSum.Cases"/>). This matches every Flowthru
+/// closed-sum declaration shape — see <c>PreFlightError</c>'s file for
+/// the canonical example.
 /// </para>
 /// <para>
 /// Trigger: any <c>switch</c> expression whose governing-expression
 /// type is the closed-sum base. The analyzer walks the arms and
-/// reports, as an error, each nested <c>sealed record</c> case no
-/// unguarded arm matches unconditionally. <c>A or B</c> covers both
+/// reports, as an error, each case no unguarded arm matches
+/// unconditionally. <c>A or B</c> covers both
 /// cases. A <c>_</c> arm does not silence it, whether it throws or
 /// produces a value (ADR 0011): a forgotten case must fail the build,
 /// so a shared default is written as an or-pattern naming its cases.
@@ -144,21 +148,45 @@ public static class ClosedSum
   }
 
   /// <summary>
-  /// Recognise the closed-sum shape: an abstract non-sealed record (the
-  /// umbrella) with at least two nested sealed-record cases. Callers pass
-  /// the <see cref="INamedTypeSymbol.OriginalDefinition"/> so generic sums
+  /// The cases of <paramref name="sum"/>, or an empty list when it isn't a
+  /// closed sum. A case is a non-abstract class or record nested directly in
+  /// the sum and deriving from it, sealed or not: the same set
+  /// <c>CatalogAbstract&lt;TEnv&gt;.SelectEnvironment</c> chooses from. Two
+  /// shapes are sums: an environment type (one implementing
+  /// <c>IClosedEnvironment</c>) with at least one case, and any other
+  /// abstract record with at least two. Callers pass the
+  /// <see cref="INamedTypeSymbol.OriginalDefinition"/> so generic sums
   /// (<c>Validated&lt;E, V&gt;</c>) resolve to their type-parameter-bearing
   /// nested records.
   /// </summary>
-  private static IReadOnlyList<INamedTypeSymbol> Cases(INamedTypeSymbol sum)
+  /// <remarks>
+  /// An environment type declares itself closed, so one case already makes
+  /// a sum, and adding the second fails every switch that misses it. An
+  /// unmarked abstract record with one nested derivation is more likely a
+  /// base type with a default implementation than a sum.
+  /// </remarks>
+  public static IReadOnlyList<INamedTypeSymbol> Cases(INamedTypeSymbol sum)
   {
-    if (!sum.IsRecord || !sum.IsAbstract || sum.IsSealed)
+    if (!sum.IsAbstract || sum.IsSealed)
+      return [];
+    var environment = IsEnvironment(sum);
+    if (!environment && !sum.IsRecord)
       return [];
     var cases = sum.GetTypeMembers()
-      .Where(t => t.IsRecord && t.IsSealed && InheritsFrom(t, sum))
+      .Where(t => t.TypeKind == TypeKind.Class && !t.IsAbstract && DerivesFrom(t, sum))
       .ToList();
-    return cases.Count >= 2 ? cases : [];
+    return cases.Count >= (environment ? 1 : 2) ? cases : [];
   }
+
+  /// <summary>
+  /// True when <paramref name="type"/> implements
+  /// <c>Flowthru.Data.Catalog.IClosedEnvironment</c>.
+  /// </summary>
+  public static bool IsEnvironment(INamedTypeSymbol type) =>
+    type.AllInterfaces.Any(i =>
+      i.Name == "IClosedEnvironment"
+      && i.ContainingNamespace.ToDisplayString() == "Flowthru.Data.Catalog"
+    );
 
   /// <summary>
   /// True when no case can be added outside <paramref name="sum"/>: every
@@ -167,11 +195,12 @@ public static class ClosedSum
   /// ignored. A sum without a declared constructor gets an implicit
   /// protected one, so it is open. A sum read from metadata may show no
   /// constructors at all, because private members are not imported; that
-  /// means every constructor is private.
+  /// means every constructor is private. An interface is never closed:
+  /// anything can implement it.
   /// </summary>
   public static bool IsClosed(INamedTypeSymbol sum) =>
-    sum
-      .InstanceConstructors.Where(c => !IsRecordCopyConstructor(c, sum))
+    sum.TypeKind == TypeKind.Class
+    && sum.InstanceConstructors.Where(c => !IsRecordCopyConstructor(c, sum))
       .All(c => c.DeclaredAccessibility == Accessibility.Private);
 
   private static bool IsRecordCopyConstructor(IMethodSymbol constructor, INamedTypeSymbol sum) =>
@@ -181,8 +210,12 @@ public static class ClosedSum
       sum
     );
 
-  private static bool InheritsFrom(INamedTypeSymbol type, INamedTypeSymbol candidateBase)
+  private static bool DerivesFrom(INamedTypeSymbol type, INamedTypeSymbol candidateBase)
   {
+    if (candidateBase.TypeKind == TypeKind.Interface)
+      return type.AllInterfaces.Any(i =>
+        SymbolEqualityComparer.Default.Equals(i.OriginalDefinition, candidateBase)
+      );
     var current = type.BaseType;
     while (current is not null)
     {

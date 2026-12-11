@@ -1,4 +1,5 @@
 using Flowthru.Core.SourceGenerators.Algebra;
+using Flowthru.Data.Catalog;
 
 namespace Flowthru.Core.SourceGenerators.Tests;
 
@@ -49,10 +50,17 @@ public class ExhaustiveClosedSumSuppressorTests
       }
       """;
 
-  private static async Task<List<string>> Cs8509Async(string source)
+  private static async Task<List<string>> Cs8509Async(
+    string source,
+    params System.Reflection.Assembly[] references
+  )
   {
-    var diags = await AnalyzerTestHarness.RunAsync(new ExhaustiveClosedSumSuppressor(), source);
-    return diags.Where("CS8509").Select(d => d.GetMessage()).ToList();
+    var diags = await AnalyzerTestHarness.RunAsync(
+      new ExhaustiveClosedSumSuppressor(),
+      source,
+      references
+    );
+    return diags.Where("CS8509").Where(d => !d.IsSuppressed).Select(d => d.GetMessage()).ToList();
   }
 
   [Test]
@@ -131,6 +139,70 @@ public class ExhaustiveClosedSumSuppressorTests
       typeof(Flowthru.Flow.FlowSliceStrategy).Assembly
     );
     Assert.That(diags.Where("CS8509").ToList(), Is.Empty);
+  }
+
+  [Test]
+  public async Task SwitchMissingAnUnsealedCase_KeepsCs8509()
+  {
+    // The runtime selects an unsealed case like any other, so a switch
+    // without it is incomplete.
+    var source = Source(
+      """
+      public abstract record Deployment
+      {
+        private Deployment() { }
+        public sealed record Development : Deployment;
+        public record Staging : Deployment;
+        public sealed record Production : Deployment;
+      }
+      """,
+      """
+      Deployment.Development => "parquet",
+      Deployment.Production => "postgres",
+      """
+    );
+
+    Assert.That(await Cs8509Async(source), Is.Not.Empty);
+  }
+
+  [Test]
+  public async Task CompleteSwitchOverClosedClassEnvironment_SuppressesCs8509()
+  {
+    var source = Source(
+      """
+      public abstract class Deployment : Flowthru.Data.Catalog.IClosedEnvironment
+      {
+        private Deployment() { }
+        public sealed class Development : Deployment { }
+        public sealed class Production : Deployment { }
+      }
+      """,
+      """
+      Deployment.Development => "parquet",
+      Deployment.Production => "postgres",
+      """
+    );
+
+    Assert.That(await Cs8509Async(source, typeof(CatalogAbstract).Assembly), Is.Empty);
+  }
+
+  [Test]
+  public async Task CompleteSwitchOverOneCaseEnvironment_SuppressesCs8509()
+  {
+    var source = Source(
+      """
+      public abstract record Deployment : Flowthru.Data.Catalog.IClosedEnvironment
+      {
+        private Deployment() { }
+        public sealed record Development : Deployment;
+      }
+      """,
+      """
+      Deployment.Development => "parquet",
+      """
+    );
+
+    Assert.That(await Cs8509Async(source, typeof(CatalogAbstract).Assembly), Is.Empty);
   }
 
   [Test]
