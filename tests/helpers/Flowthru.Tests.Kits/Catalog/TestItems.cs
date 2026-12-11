@@ -79,6 +79,82 @@ public static class TestItems
     where T : notnull =>
     Bind(Item.Of<T>(label).Bind(_ => TestBindings.Adapter(adapter, structuralChecks, traits)));
 
+  /// <summary>
+  /// A row item over <paramref name="adapter"/> whose declaration opts into
+  /// exactly the capabilities given: <c>.Streamable()</c> for
+  /// <paramref name="streaming"/>, <c>.StreamingSink()</c> for
+  /// <paramref name="sink"/>, <c>.BulkExportable()</c> for
+  /// <paramref name="bulkExport"/> and <c>.BulkImportable()</c> for
+  /// <paramref name="bulkImport"/>. A capability left <c>null</c> isn't
+  /// declared, so the item doesn't have it, whatever the adapter implements.
+  /// </summary>
+  /// <param name="label">The item's label.</param>
+  /// <param name="adapter">The live adapter the item reads and writes.</param>
+  /// <param name="streaming">The streaming read the item declares.</param>
+  /// <param name="sink">The streaming write the item declares.</param>
+  /// <param name="bulkExport">The native export the item declares.</param>
+  /// <param name="bulkImport">The native import the item declares.</param>
+  /// <param name="declare">Checks or restrictions on the anchor, before the opt-ins.</param>
+  public static IItem<IEnumerable<TRow>> Capable<TRow>(
+    string label,
+    IStorageAdapter<IEnumerable<TRow>> adapter,
+    ISupportsStreamingView<TRow>? streaming = null,
+    ISupportsStreamingSink<TRow>? sink = null,
+    ISupportsBulkExport? bulkExport = null,
+    ISupportsBulkImport? bulkImport = null,
+    Func<
+      ItemAnchor<IEnumerable<TRow>, SingleEnvironment>,
+      ItemAnchor<IEnumerable<TRow>, SingleEnvironment>
+    >? declare = null
+  )
+    where TRow : notnull
+  {
+    ArgumentNullException.ThrowIfNull(adapter);
+    var binding = new CapableAdapterBinding<TRow>(adapter, streaming, sink, bulkExport, bulkImport);
+    var anchor = (declare ?? (a => a))(Item.Of<IEnumerable<TRow>>(label));
+    var optIns = new Queue<string>();
+    if (streaming is not null)
+      optIns.Enqueue(ItemCapability.Streamable);
+    if (sink is not null)
+      optIns.Enqueue(ItemCapability.StreamingSink);
+    if (bulkExport is not null)
+      optIns.Enqueue(ItemCapability.BulkExportable);
+    if (bulkImport is not null)
+      optIns.Enqueue(ItemCapability.BulkImportable);
+    if (optIns.Count == 0)
+      return Bind(anchor.Bind(_ => binding));
+    return optIns.Dequeue() switch
+    {
+      ItemCapability.Streamable => OptIn(anchor.Streamable(), optIns, binding),
+      ItemCapability.StreamingSink => OptIn(anchor.StreamingSink(), optIns, binding),
+      ItemCapability.BulkExportable => OptIn(anchor.BulkExportable(), optIns, binding),
+      _ => OptIn(anchor.BulkImportable(), optIns, binding),
+    };
+  }
+
+  // Each opt-in changes the anchor's type, so the rest are applied by a
+  // generic recursion; the store implements every capability, so it converts
+  // to whatever binding type the opt-ins ask for.
+  private static IItem<IEnumerable<TRow>> OptIn<TRow, TFormat, TMedium>(
+    ItemAnchor<IEnumerable<TRow>, SingleEnvironment, TFormat, TMedium> anchor,
+    Queue<string> rest,
+    CapableAdapterBinding<TRow> binding
+  )
+    where TRow : notnull
+    where TFormat : class
+    where TMedium : class
+  {
+    if (rest.Count == 0)
+      return Bind(anchor.Bind(_ => (IBinding<IEnumerable<TRow>, TFormat, TMedium>)(object)binding));
+    return rest.Dequeue() switch
+    {
+      ItemCapability.Streamable => OptIn(anchor.Streamable(), rest, binding),
+      ItemCapability.StreamingSink => OptIn(anchor.StreamingSink(), rest, binding),
+      ItemCapability.BulkExportable => OptIn(anchor.BulkExportable(), rest, binding),
+      _ => OptIn(anchor.BulkImportable(), rest, binding),
+    };
+  }
+
   // A one-item catalog, so test items bind through the same path as catalog
   // properties.
   private sealed class OneItemCatalog(string label) : CatalogAbstract($"TestItems({label})")
@@ -337,4 +413,80 @@ public sealed record ByteAddressableAdapterBinding<T>
 
   /// <inheritdoc/>
   public ISupportsByteLocation CreateByteLocation(BindingContext context) => _location;
+}
+
+/// <summary>
+/// A test store that can carry every streaming and bulk capability
+/// (<see cref="TestItems.Capable{TRow}"/>): it builds the views it was given,
+/// and refuses one it wasn't, so a declaration that opts into a capability
+/// the test didn't supply fails as a binding failure.
+/// </summary>
+/// <typeparam name="TRow">The item's row type.</typeparam>
+public sealed record CapableAdapterBinding<TRow>
+  : StoreBinding<IEnumerable<TRow>, CapableAdapterBinding<TRow>>,
+    IStreamableBinding<TRow>,
+    IStreamingSinkBinding<TRow>,
+    IWritableMedium,
+    IBulkExportBinding,
+    IBulkImportBinding
+  where TRow : notnull
+{
+  private readonly IStorageAdapter<IEnumerable<TRow>> _adapter;
+  private readonly ISupportsStreamingView<TRow>? _streaming;
+  private readonly ISupportsStreamingSink<TRow>? _sink;
+  private readonly ISupportsBulkExport? _bulkExport;
+  private readonly ISupportsBulkImport? _bulkImport;
+
+  internal CapableAdapterBinding(
+    IStorageAdapter<IEnumerable<TRow>> adapter,
+    ISupportsStreamingView<TRow>? streaming,
+    ISupportsStreamingSink<TRow>? sink,
+    ISupportsBulkExport? bulkExport,
+    ISupportsBulkImport? bulkImport
+  )
+  {
+    _adapter = adapter;
+    _streaming = streaming;
+    _sink = sink;
+    _bulkExport = bulkExport;
+    _bulkImport = bulkImport;
+  }
+
+  /// <inheritdoc/>
+  protected override CapableAdapterBinding<TRow> Self => this;
+
+  /// <inheritdoc/>
+  public override string Format => "capable-adapter";
+
+  /// <inheritdoc/>
+  public override IReadOnlyDictionary<string, string> Values { get; } =
+    new Dictionary<string, string>();
+
+  /// <inheritdoc/>
+  public override CapableAdapterBinding<TRow> WithValues(
+    IReadOnlyDictionary<string, string> values
+  ) => this;
+
+  /// <inheritdoc/>
+  public override IStorageAdapter<IEnumerable<TRow>> CreateAdapter(BindingContext context) =>
+    _adapter;
+
+  /// <inheritdoc/>
+  public ISupportsStreamingView<TRow> CreateStreamingView(BindingContext context) =>
+    _streaming ?? throw Missing(ItemCapability.Streamable);
+
+  /// <inheritdoc/>
+  public ISupportsStreamingSink<TRow> CreateStreamingSink(BindingContext context) =>
+    _sink ?? throw Missing(ItemCapability.StreamingSink);
+
+  /// <inheritdoc/>
+  public ISupportsBulkExport CreateBulkExport(BindingContext context) =>
+    _bulkExport ?? throw Missing(ItemCapability.BulkExportable);
+
+  /// <inheritdoc/>
+  public ISupportsBulkImport CreateBulkImport(BindingContext context) =>
+    _bulkImport ?? throw Missing(ItemCapability.BulkImportable);
+
+  private static InvalidOperationException Missing(string capability) =>
+    new($"The test store was given no {capability} view.");
 }

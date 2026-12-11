@@ -91,15 +91,6 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
   }
 
   /// <inheritdoc/>
-  public IFlowthruBuilder UseCacheStorage(Func<IServiceProvider, IItem<CacheManifest>> factory)
-  {
-    if (factory is null)
-      throw new ArgumentNullException(nameof(factory));
-    Services.Replace(ServiceDescriptor.Singleton<IItem<CacheManifest>>(factory));
-    return this;
-  }
-
-  /// <inheritdoc/>
   public IFlowthruBuilder RegisterCatalog<TCatalog>(Func<IServiceProvider, TCatalog> factory)
     where TCatalog : class
   {

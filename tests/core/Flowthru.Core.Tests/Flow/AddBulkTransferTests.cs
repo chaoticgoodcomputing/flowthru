@@ -58,7 +58,10 @@ public class AddBulkTransferTests
     var source = new StubStreamingSource<TestRow>("orders");
     var target = new StubSinkTarget<TestRow>("warehouse");
 
-    var flow = FlowBuilder.CreateFlow("TransferWiring", p => p.AddBulkTransfer(source, target));
+    var flow = FlowBuilder.CreateFlow(
+      "TransferWiring",
+      p => p.AddBulkTransfer(source.Item, target.Item)
+    );
 
     Assert.That(
       flow.Steps,
@@ -97,7 +100,7 @@ public class AddBulkTransferTests
     await source.Save(rows).Run();
 
     var target = new StubSinkTarget<TestRow>("warehouse", batchSize: 2);
-    var flow = FlowBuilder.CreateFlow("TransferRun", p => p.AddBulkTransfer(source, target));
+    var flow = FlowBuilder.CreateFlow("TransferRun", p => p.AddBulkTransfer(source, target.Item));
 
     var result = await flow.RunAsync();
 
@@ -114,7 +117,10 @@ public class AddBulkTransferTests
     var source = new StubStreamingSource<TestRow>("orders", dependencies: new[] { sourceDep });
     var target = new StubSinkTarget<TestRow>("warehouse", dependencies: new[] { targetDep });
 
-    var flow = FlowBuilder.CreateFlow("TransferConflicts", p => p.AddBulkTransfer(source, target));
+    var flow = FlowBuilder.CreateFlow(
+      "TransferConflicts",
+      p => p.AddBulkTransfer(source.Item, target.Item)
+    );
     var keys = ConflictKeys.Of(flow.Steps.Single()).ToList();
 
     Assert.That(
@@ -140,7 +146,7 @@ public class AddBulkTransferTests
     var source = new StubStreamingSource<TestRow>("orders");
     var target = new StubSinkTarget<TestRow>("warehouse");
 
-    var negotiation = BulkTransferNegotiation.Negotiate(source, target);
+    var negotiation = BulkTransferNegotiation.Negotiate(source.Item, target.Item);
 
     Assert.That(negotiation.IsValid, Is.True);
     var decision = ((Validated<PreFlightError, BulkTransferDecision>.Valid)negotiation).Value;
@@ -167,7 +173,7 @@ public class AddBulkTransferTests
     );
     var target = new StubSinkTarget<TestRow>("warehouse");
 
-    var negotiation = BulkTransferNegotiation.Negotiate(source, target);
+    var negotiation = BulkTransferNegotiation.Negotiate(source, target.Item);
 
     var error = (PreFlightError.BulkTransferRungUnavailable)
       ((Validated<PreFlightError, BulkTransferDecision>.Invalid)negotiation).Errors.Single();
@@ -189,8 +195,8 @@ public class AddBulkTransferTests
         .Bind(_ => TestBindings.StreamingSink(new SinkAdapter(sinkAdapter)))
     );
 
-    var refused = BulkTransferNegotiation.Negotiate(source, undeclared);
-    var accepted = BulkTransferNegotiation.Negotiate(source, declared);
+    var refused = BulkTransferNegotiation.Negotiate(source.Item, undeclared);
+    var accepted = BulkTransferNegotiation.Negotiate(source.Item, declared);
 
     var error = (PreFlightError.BulkTransferRungUnavailable)
       ((Validated<PreFlightError, BulkTransferDecision>.Invalid)refused).Errors.Single();
@@ -237,7 +243,7 @@ public class AddBulkTransferTests
       import: new StubBulkImport("postgresql", "pgcopy-binary")
     );
 
-    var negotiation = BulkTransferNegotiation.Negotiate(source, target);
+    var negotiation = BulkTransferNegotiation.Negotiate(source.Item, target.Item);
 
     Assert.That(negotiation.IsValid, Is.True);
     var decision = ((Validated<PreFlightError, BulkTransferDecision>.Valid)negotiation).Value;
@@ -260,14 +266,11 @@ public class AddBulkTransferTests
     // A matched pair executes natively, so the endpoints' inability to
     // stream/sink must not block negotiation — the native rung never
     // touches those capabilities.
-    var source = new NonStreamingBulkSource<TestRow>(
+    var source = NonStreamingBulkSource(
       "orders",
       new StubBulkExport("postgresql", "pgcopy-binary")
     );
-    var target = new NonSinkBulkTarget<TestRow>(
-      "warehouse",
-      new StubBulkImport("postgresql", "pgcopy-binary")
-    );
+    var target = NonSinkBulkTarget("warehouse", new StubBulkImport("postgresql", "pgcopy-binary"));
 
     var negotiation = BulkTransferNegotiation.Negotiate(source, target);
 
@@ -290,7 +293,7 @@ public class AddBulkTransferTests
       import: new StubBulkImport("postgresql", "pgcopy-binary")
     );
 
-    var negotiation = BulkTransferNegotiation.Negotiate(source, target);
+    var negotiation = BulkTransferNegotiation.Negotiate(source.Item, target.Item);
 
     Assert.That(negotiation.IsValid, Is.True);
     var decision = ((Validated<PreFlightError, BulkTransferDecision>.Valid)negotiation).Value;
@@ -310,7 +313,7 @@ public class AddBulkTransferTests
       import: new StubBulkImport("postgresql", "pgcopy-binary")
     );
 
-    var step = InPlaceTransfer(source, target);
+    var step = InPlaceTransfer(source.Item, target.Item);
 
     var error = ((Validated<PreFlightError, BulkTransferDecision>.Invalid)step.Negotiation)
       .Errors.Cast<PreFlightError.BulkTransferRungUnavailable>()
@@ -330,7 +333,7 @@ public class AddBulkTransferTests
       import: new StubBulkImport("mysql", "mysqldump")
     );
 
-    var negotiation = BulkTransferNegotiation.Negotiate(source, target);
+    var negotiation = BulkTransferNegotiation.Negotiate(source.Item, target.Item);
 
     Assert.That(negotiation.IsValid, Is.True);
     var decision = ((Validated<PreFlightError, BulkTransferDecision>.Valid)negotiation).Value;
@@ -348,7 +351,7 @@ public class AddBulkTransferTests
   public void InPlace_OnAnEndpointWithNoInPlaceCapability_ThrowsAtWireUp()
   {
     var ex = Assert.Throws<InvalidOperationException>(
-      () => new StubStreamingSource<TestRow>("orders").InPlace()
+      () => new StubStreamingSource<TestRow>("orders").Item.InPlace()
     );
     Assert.That(ex!.Message, Does.Contain("'orders'"));
   }
@@ -363,7 +366,11 @@ public class AddBulkTransferTests
 
     // The source is in place, but can't be a transfer's target.
     var ex = Assert.Throws<InvalidOperationException>(
-      () => FlowBuilder.CreateFlow("t", p => p.AddBulkTransfer(source.InPlace(), source.InPlace()))
+      () =>
+        FlowBuilder.CreateFlow(
+          "t",
+          p => p.AddBulkTransfer(source.Item.InPlace(), source.Item.InPlace())
+        )
     );
     Assert.That(ex!.Message, Does.Contain(".BulkImportable()"));
   }
@@ -375,8 +382,11 @@ public class AddBulkTransferTests
       new StubStreamingSource<TestRow>(
         "orders",
         export: new StubBulkExport("postgresql", "pgcopy-binary")
-      ),
-      new StubSinkTarget<TestRow>("warehouse", import: new StubBulkImport("mysql", "mysqldump"))
+      ).Item,
+      new StubSinkTarget<TestRow>(
+        "warehouse",
+        import: new StubBulkImport("mysql", "mysqldump")
+      ).Item
     );
     Assert.That(
       mismatched.Negotiation.IsValid,
@@ -392,11 +402,11 @@ public class AddBulkTransferTests
       new StubStreamingSource<TestRow>(
         "orders",
         export: new StubBulkExport("postgresql", "pgcopy-binary")
-      ),
+      ).Item,
       new StubSinkTarget<TestRow>(
         "warehouse",
         import: new StubBulkImport("postgresql", "pgcopy-binary")
-      )
+      ).Item
     );
     var decision = (
       (Validated<PreFlightError, BulkTransferDecision>.Valid)matched.Negotiation
@@ -435,7 +445,7 @@ public class AddBulkTransferTests
     var (source, target) = Mismatched();
     var flow = FlowBuilder.CreateFlow(
       "TransferPreflight",
-      p => p.AddBulkTransfer(source.InPlace(), target.InPlace())
+      p => p.AddBulkTransfer(source.Item.InPlace(), target.Item.InPlace())
     );
 
     var result = await PreFlightPipeline.Run(flow, scope: PreFlightScope.Hermetic).Run();
@@ -456,7 +466,7 @@ public class AddBulkTransferTests
     var (source, target) = Mismatched();
     var flow = FlowBuilder.CreateFlow(
       "TransferNoPreflight",
-      p => p.AddBulkTransfer(source.InPlace(), target.InPlace())
+      p => p.AddBulkTransfer(source.Item.InPlace(), target.Item.InPlace())
     );
 
     var result = await flow.RunAsync();
@@ -484,7 +494,10 @@ public class AddBulkTransferTests
     var source = new StubStreamingSource<TestRow>("orders", export: export);
     var target = new StubSinkTarget<TestRow>("warehouse", import: import);
 
-    var flow = FlowBuilder.CreateFlow("NativeTransfer", p => p.AddBulkTransfer(source, target));
+    var flow = FlowBuilder.CreateFlow(
+      "NativeTransfer",
+      p => p.AddBulkTransfer(source.Item, target.Item)
+    );
     var result = await flow.RunAsync();
 
     Assert.That(
@@ -539,7 +552,7 @@ public class AddBulkTransferTests
 
     var flow = FlowBuilder.CreateFlow(
       "NativeTransferFailure",
-      p => p.AddBulkTransfer(source, target)
+      p => p.AddBulkTransfer(source.Item, target.Item)
     );
     var result = await flow.RunAsync();
 
@@ -571,7 +584,7 @@ public class AddBulkTransferTests
 
     var flow = FlowBuilder.CreateFlow(
       "NativeTransferOpenFailure",
-      p => p.AddBulkTransfer(source, target)
+      p => p.AddBulkTransfer(source.Item, target.Item)
     );
     var result = await flow.RunAsync();
 
@@ -626,7 +639,7 @@ public class AddBulkTransferTests
     var target = new StubSinkTarget<TestRow>("warehouse", fingerprint: "dst-fp");
     var flow = FlowBuilder.CreateFlow(
       "TransferFingerprints",
-      p => p.AddBulkTransfer(source, target)
+      p => p.AddBulkTransfer(source.Item, target.Item)
     );
     var step = flow.Steps.Single();
 
@@ -656,7 +669,7 @@ public class AddBulkTransferTests
     var target = new StubSinkTarget<TestRow>("warehouse");
     var flow = FlowBuilder.CreateFlow(
       "TransferNoFingerprints",
-      p => p.AddBulkTransfer(source, target)
+      p => p.AddBulkTransfer(source.Item, target.Item)
     );
     var step = flow.Steps.Single();
 
@@ -692,7 +705,7 @@ public class AddBulkTransferTests
     {
       b.RegisterFlow(
         "transfer",
-        () => FlowBuilder.CreateFlow("transfer", p => p.AddBulkTransfer(source, target))
+        () => FlowBuilder.CreateFlow("transfer", p => p.AddBulkTransfer(source, target.Item))
       );
     });
     await using var sp = services.BuildServiceProvider();
@@ -739,7 +752,7 @@ public class AddBulkTransferTests
         () =>
           FlowBuilder.CreateFlow(
             "transfer",
-            p => p.AddBulkTransfer(source.InPlace(), target.InPlace())
+            p => p.AddBulkTransfer(source.Item.InPlace(), target.Item.InPlace())
           )
       );
     });
@@ -954,100 +967,32 @@ public class AddBulkTransferTests
   }
 
   /// <summary>
-  /// A source that declares a bulk-export capability but cannot stream —
+  /// A source declared <c>.BulkExportable()</c> but not <c>.Streamable()</c> —
   /// legal for the native rung, infeasible for the streaming fallback.
   /// </summary>
-  private sealed class NonStreamingBulkSource<T> : IItem<IEnumerable<T>>
-    where T : notnull
-  {
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
-      Flowthru.Data.Quality.ItemChecking.None;
-
-    private readonly ISupportsBulkExport _export;
-
-    public NonStreamingBulkSource(string label, ISupportsBulkExport export)
-    {
-      Label = label;
-      _export = export;
-    }
-
-    public string Label { get; }
-    public NodeTraits Traits => new();
-
-    public FlowIO<IEnumerable<T>> Load() => FlowIO.Pure(Enumerable.Empty<T>());
-
-    public FlowIO<FlowUnit> Save(IEnumerable<T> data) =>
-      FlowIO.Fail<FlowUnit>(
-        new RuntimeError.External(
-          $"NonStreamingBulkSource[{Label}].Save",
-          new InvalidOperationException("read-only stub")
-        )
-      );
-
-    public FlowIO<bool> Exists() => FlowIO.Pure(true);
-
-    public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
-
-    public Type DataType => typeof(IEnumerable<T>);
-
-    public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
-
-    public StorageFacets StorageFacets => new() { BulkExport = _export };
-  }
+  private static IItem<IEnumerable<TestRow>> NonStreamingBulkSource(
+    string label,
+    ISupportsBulkExport export
+  ) => TestItems.Capable(label, new StubAdapter<TestRow>([]), bulkExport: export);
 
   /// <summary>
-  /// A target that declares a bulk-import capability but cannot sink —
+  /// A target declared <c>.BulkImportable()</c> but not <c>.StreamingSink()</c> —
   /// legal for the native rung, infeasible for the streaming fallback.
   /// </summary>
-  private sealed class NonSinkBulkTarget<T> : IItem<IEnumerable<T>>
-    where T : notnull
-  {
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
-      Flowthru.Data.Quality.ItemChecking.None;
-
-    private readonly ISupportsBulkImport _import;
-
-    public NonSinkBulkTarget(string label, ISupportsBulkImport import)
-    {
-      Label = label;
-      _import = import;
-    }
-
-    public string Label { get; }
-    public NodeTraits Traits => new();
-
-    public FlowIO<IEnumerable<T>> Load() => FlowIO.Pure(Enumerable.Empty<T>());
-
-    public FlowIO<FlowUnit> Save(IEnumerable<T> data) => FlowIO.Pure(FlowUnit.Default);
-
-    public FlowIO<bool> Exists() => FlowIO.Pure(false);
-
-    public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
-
-    public Type DataType => typeof(IEnumerable<T>);
-
-    public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
-
-    public StorageFacets StorageFacets => new() { BulkImport = _import };
-  }
+  private static IItem<IEnumerable<TestRow>> NonSinkBulkTarget(
+    string label,
+    ISupportsBulkImport import
+  ) => TestItems.Capable(label, new StubAdapter<TestRow>([]), bulkImport: import);
 
   /// <summary>
-  /// A transfer source double: an eager item that also streams
-  /// (<see cref="ISupportsStreamingView{TRow}"/>) and can declare service
-  /// dependencies, a fingerprint, and a bulk-export capability.
+  /// A transfer source: a catalog item declared <c>.Streamable()</c> (and
+  /// <c>.BulkExportable()</c> when given an export) over a stub store that
+  /// can declare service dependencies and a fingerprint.
   /// </summary>
-  internal sealed class StubStreamingSource<T>
-    : IItem<IEnumerable<T>>,
-      ISupportsStreamingView<T>,
-      ISupportsFingerprint
+  internal sealed class StubStreamingSource<T> : ISupportsStreamingView<T>
     where T : notnull
   {
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
-      Flowthru.Data.Quality.ItemChecking.None;
-
     private readonly IReadOnlyList<T> _rows;
-    private readonly string? _fingerprint;
-    private readonly ISupportsBulkExport? _export;
 
     public StubStreamingSource(
       string label,
@@ -1057,67 +1002,36 @@ public class AddBulkTransferTests
       ISupportsBulkExport? export = null
     )
     {
-      Label = label;
       _rows = rows ?? Array.Empty<T>();
-      ServiceDependencies = dependencies ?? Array.Empty<ServiceDependency>();
-      _fingerprint = fingerprint;
-      _export = export;
+      Item = TestItems.Capable(
+        label,
+        StubAdapter<T>.Of(_rows, dependencies, fingerprint),
+        streaming: this,
+        bulkExport: export
+      );
     }
 
-    public string Label { get; }
-    public NodeTraits Traits => new();
-    public IReadOnlyList<ServiceDependency> ServiceDependencies { get; }
+    /// <summary>The declared item.</summary>
+    public IItem<IEnumerable<T>> Item { get; }
 
     public bool StreamOpened { get; private set; }
-
-    public bool SupportsStreaming => true;
 
     public FlowSource<T> OpenStreamingSource()
     {
       StreamOpened = true;
       return FlowSource.FromEnumerable(_rows);
     }
-
-    public FlowIO<IEnumerable<T>> Load() => FlowIO.Pure<IEnumerable<T>>(_rows);
-
-    public FlowIO<FlowUnit> Save(IEnumerable<T> data) =>
-      FlowIO.Fail<FlowUnit>(
-        new RuntimeError.External(
-          $"StubStreamingSource[{Label}].Save",
-          new InvalidOperationException("read-only stub")
-        )
-      );
-
-    public FlowIO<bool> Exists() => FlowIO.Pure(true);
-
-    public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
-
-    public Type DataType => typeof(IEnumerable<T>);
-
-    public FlowIO<string> Fingerprint() => FlowIO.Pure(_fingerprint!);
-
-    public StorageFacets StorageFacets =>
-      new() { Fingerprint = _fingerprint is null ? null : this, BulkExport = _export };
   }
 
   /// <summary>
-  /// A transfer target double: an eager item that also opens a recording
-  /// batch sink (<see cref="ISupportsStreamingSink{TRow}"/>) and can
-  /// declare service dependencies, a fingerprint, and a bulk-import
-  /// capability.
+  /// A transfer target: a catalog item declared <c>.StreamingSink()</c> (and
+  /// <c>.BulkImportable()</c> when given an import) over a stub store that
+  /// records the rows it is sent and can declare service dependencies and a
+  /// fingerprint.
   /// </summary>
-  internal sealed class StubSinkTarget<T>
-    : IItem<IEnumerable<T>>,
-      ISupportsStreamingSink<T>,
-      ISupportsFingerprint
+  internal sealed class StubSinkTarget<T> : ISupportsStreamingSink<T>
     where T : notnull
   {
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
-      Flowthru.Data.Quality.ItemChecking.None;
-
-    private readonly string? _fingerprint;
-    private readonly ISupportsBulkImport? _import;
-
     public StubSinkTarget(
       string label,
       int batchSize = 2,
@@ -1126,40 +1040,68 @@ public class AddBulkTransferTests
       ISupportsBulkImport? import = null
     )
     {
-      Label = label;
       Sink = new RecordingSink<T>(batchSize);
-      ServiceDependencies = dependencies ?? Array.Empty<ServiceDependency>();
-      _fingerprint = fingerprint;
-      _import = import;
+      Item = TestItems.Capable(
+        label,
+        StubAdapter<T>.Of(Sink.Rows, dependencies, fingerprint),
+        sink: this,
+        bulkImport: import
+      );
     }
 
-    public string Label { get; }
-    public NodeTraits Traits => new();
-    public IReadOnlyList<ServiceDependency> ServiceDependencies { get; }
+    /// <summary>The declared item.</summary>
+    public IItem<IEnumerable<T>> Item { get; }
+
     public RecordingSink<T> Sink { get; }
 
     public IFlowSink<T> OpenStreamingSink() => Sink;
+  }
 
-    public FlowIO<IEnumerable<T>> Load() => FlowIO.Pure<IEnumerable<T>>(Sink.Rows);
+  /// <summary>A read-only store over fixed rows, with service dependencies.</summary>
+  internal class StubAdapter<T>(
+    IReadOnlyList<T> rows,
+    IReadOnlyList<ServiceDependency>? dependencies = null
+  ) : IStorageAdapter<IEnumerable<T>>, IHasServiceDependencies
+    where T : notnull
+  {
+    /// <summary>A stub store, fingerprintable when <paramref name="fingerprint"/> is given.</summary>
+    public static StubAdapter<T> Of(
+      IReadOnlyList<T> rows,
+      IReadOnlyList<ServiceDependency>? dependencies,
+      string? fingerprint
+    ) =>
+      fingerprint is null
+        ? new StubAdapter<T>(rows, dependencies)
+        : new Fingerprinted(rows, dependencies, fingerprint);
+
+    public StorageTraits Traits => new();
+
+    public IReadOnlyList<ServiceDependency> ServiceDependencies { get; } = dependencies ?? [];
+
+    public FlowIO<IEnumerable<T>> Load() => FlowIO.Pure<IEnumerable<T>>(rows);
 
     public FlowIO<FlowUnit> Save(IEnumerable<T> data) =>
       FlowIO.Fail<FlowUnit>(
-        new RuntimeError.External(
-          $"StubSinkTarget[{Label}].Save",
-          new InvalidOperationException("sink-only stub")
-        )
+        new RuntimeError.External("StubAdapter.Save", new InvalidOperationException("stub"))
       );
 
-    public FlowIO<bool> Exists() => FlowIO.Pure(false);
+    public FlowIO<bool> Exists() => FlowIO.Pure(true);
 
-    public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
+      FlowIO.Pure(ValidationResult.Success());
 
-    public Type DataType => typeof(IEnumerable<T>);
+    public FlowIO<ValidationResult> ProbeAllRows() => FlowIO.Pure(ValidationResult.Success());
 
-    public FlowIO<string> Fingerprint() => FlowIO.Pure(_fingerprint!);
+    public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
 
-    public StorageFacets StorageFacets =>
-      new() { Fingerprint = _fingerprint is null ? null : this, BulkImport = _import };
+    private sealed class Fingerprinted(
+      IReadOnlyList<T> rows,
+      IReadOnlyList<ServiceDependency>? dependencies,
+      string fingerprint
+    ) : StubAdapter<T>(rows, dependencies), ISupportsFingerprint
+    {
+      public FlowIO<string> Fingerprint() => FlowIO.Pure(fingerprint);
+    }
   }
 
   internal sealed class RecordingSink<T> : IFlowSink<T>

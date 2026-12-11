@@ -274,11 +274,11 @@ public class NpgsqlRawCopyTransferTests
     var source = PgItem("staging_records", sourceOptions);
     var target = new RecordingSinkItem("collector");
 
-    var negotiation = BulkTransferNegotiation.Negotiate(source, target);
+    var negotiation = BulkTransferNegotiation.Negotiate(source, target.Item);
     var decision = ((Validated<PreFlightError, BulkTransferDecision>.Valid)negotiation).Value;
     Assert.That(decision.Rung, Is.EqualTo(BulkTransferRung.Streaming));
 
-    var flow = FlowBuilder.CreateFlow("PgToSink", p => p.AddBulkTransfer(source, target));
+    var flow = FlowBuilder.CreateFlow("PgToSink", p => p.AddBulkTransfer(source, target.Item));
     var result = await flow.RunAsync();
 
     Assert.That(result.IsSuccess, Is.True, FailureReport(result));
@@ -426,43 +426,23 @@ public class NpgsqlRawCopyTransferTests
   /// pairing that proves the Npgsql item's streaming view feeds the
   /// streaming rung.
   /// </summary>
-  private sealed class RecordingSinkItem
-    : IItem<IEnumerable<TransferRecord>>,
-      ISupportsStreamingSink<TransferRecord>
+  private sealed class RecordingSinkItem : ISupportsStreamingSink<TransferRecord>
   {
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
-      Flowthru.Data.Quality.ItemChecking.None;
-
     private readonly Sink _sink = new();
 
-    public RecordingSinkItem(string label) => Label = label;
+    public RecordingSinkItem(string label) =>
+      Item = TestItems.Capable(
+        label,
+        new MemoryStorageAdapter<IEnumerable<TransferRecord>>(),
+        sink: this
+      );
 
-    public string Label { get; }
-    public NodeTraits Traits => new();
+    /// <summary>The catalog item, declared <c>.StreamingSink()</c>.</summary>
+    public IItem<IEnumerable<TransferRecord>> Item { get; }
+
     public IReadOnlyList<TransferRecord> Rows => _sink.Rows;
 
     public IFlowSink<TransferRecord> OpenStreamingSink() => _sink;
-
-    public FlowIO<IEnumerable<TransferRecord>> Load() =>
-      FlowIO.Pure<IEnumerable<TransferRecord>>(_sink.Rows);
-
-    public FlowIO<FlowUnit> Save(IEnumerable<TransferRecord> data) =>
-      FlowIO.Fail<FlowUnit>(
-        new RuntimeError.External(
-          $"RecordingSinkItem[{Label}].Save",
-          new InvalidOperationException("sink-only stub")
-        )
-      );
-
-    public FlowIO<bool> Exists() => FlowIO.Pure(false);
-
-    public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
-
-    public Type DataType => typeof(IEnumerable<TransferRecord>);
-
-    public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
-
-    public StorageFacets StorageFacets => StorageFacets.None;
 
     private sealed class Sink : IFlowSink<TransferRecord>
     {

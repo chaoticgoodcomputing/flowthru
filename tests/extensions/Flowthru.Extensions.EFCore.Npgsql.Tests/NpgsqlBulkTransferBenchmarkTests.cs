@@ -86,7 +86,11 @@ public class NpgsqlBulkTransferBenchmarkTests
 
     var source = PgItem("staging_records", sourceOptions);
     var nativeTarget = PgItem("native_target", nativeTargetOptions);
-    var streamingTarget = new HiddenImportItem(PgItem("streaming_target", streamingTargetOptions));
+    var streamingTarget = BoundNpgsqlItem.WithoutBulkImport<TransferRecord, TransferDbContext>(
+      "streaming_target",
+      () => new TransferDbContext(streamingTargetOptions),
+      t => t.WithStreamingBatchSize(5_000)
+    );
 
     // Negotiation picks a different rung per leg — same verb, same source.
     AssertRung(source, nativeTarget, BulkTransferRung.Native);
@@ -212,55 +216,4 @@ public class NpgsqlBulkTransferBenchmarkTests
       () => new TransferDbContext(options),
       t => t.WithStreamingBatchSize(5_000)
     );
-
-  /// <summary>
-  /// Delegating item that hides the bulk-import capability, so the same
-  /// Postgres-backed target negotiates the streaming rung — the honest
-  /// way to A/B the rungs through identical <c>AddBulkTransfer</c>
-  /// wiring.
-  /// </summary>
-  private sealed class HiddenImportItem
-    : IItem<IEnumerable<TransferRecord>>,
-      ISupportsStreamingSink<TransferRecord>,
-      IHasBuiltinChecks
-  {
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
-      Flowthru.Data.Quality.ItemChecking.None;
-
-    private readonly IItem<IEnumerable<TransferRecord>> _inner;
-    private readonly ISupportsStreamingSink<TransferRecord> _sinkable;
-
-    public HiddenImportItem(IItem<IEnumerable<TransferRecord>> inner)
-    {
-      _inner = inner;
-      _sinkable =
-        (ISupportsStreamingSink<TransferRecord>)((Item<IEnumerable<TransferRecord>>)inner).Storage;
-    }
-
-    public string Label => _inner.Label;
-    public NodeTraits Traits => _inner.Traits;
-
-    public IFlowSink<TransferRecord> OpenStreamingSink() => _sinkable.OpenStreamingSink();
-
-    public FlowIO<IEnumerable<TransferRecord>> Load() => _inner.Load();
-
-    public FlowIO<FlowUnit> Save(IEnumerable<TransferRecord> data) => _inner.Save(data);
-
-    public FlowIO<bool> Exists() => _inner.Exists();
-
-    public BuiltinCheckSet Builtins => ((IHasBuiltinChecks)_inner).Builtins;
-
-    public FlowIO<BuiltinCheckRun> RunBuiltinChecks(BuiltinProbe probe, int sampleSize = 100) =>
-      ((IHasBuiltinChecks)_inner).RunBuiltinChecks(probe, sampleSize);
-
-    public FlowIO<ValidationResult> Validate() => _inner.Validate();
-
-    public Type DataType => typeof(IEnumerable<TransferRecord>);
-
-    public IReadOnlyList<Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
-      _inner.ServiceDependencies;
-
-    // The deliberate hiding: the inner item's facets without bulk import.
-    public StorageFacets StorageFacets => _inner.StorageFacets with { BulkImport = null };
-  }
 }

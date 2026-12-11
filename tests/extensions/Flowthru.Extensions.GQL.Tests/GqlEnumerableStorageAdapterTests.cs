@@ -36,7 +36,6 @@ public class GqlEnumerableStorageAdapterTests
     );
 
     Assert.That(adapter.Traits.CanWrite, Is.False);
-    Assert.That(adapter.Traits.IsPersistent, Is.False);
   }
 
   // ── Save — always fails ───────────────────────────────────────────────

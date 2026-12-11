@@ -26,8 +26,7 @@ namespace Flowthru.Data.Storage.Excel;
 /// (NewType wrapping round-trips via the planner). Does not implement
 /// <see cref="IFormatStreamReader{TRow}"/> — ExcelDataReader buffers
 /// the workbook structure to find the target sheet, so streaming
-/// claims would be misleading. <see cref="StorageTraits.CanStream"/>
-/// is correspondingly <c>false</c>.
+/// claims would be misleading.
 /// </para>
 /// <para>
 /// <strong>Schema-mismatch translation:</strong> a missing or renamed
@@ -77,7 +76,7 @@ public sealed class ExcelFormatSerializer<TRow> : IFormatRowReader<TRow>, ISuppo
   public IReadOnlyList<string> NullValues => _nullValues;
 
   /// <inheritdoc/>
-  public StorageTraits Traits => new() { CanWrite = false, CanStream = false };
+  public StorageTraits Traits => new() { CanWrite = false };
 
   /// <inheritdoc/>
   public async IAsyncEnumerable<TRow> DeserializeRows(

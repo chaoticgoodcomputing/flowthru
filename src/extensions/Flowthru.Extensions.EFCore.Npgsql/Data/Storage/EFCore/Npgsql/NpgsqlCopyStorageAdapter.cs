@@ -36,8 +36,7 @@ namespace Flowthru.Data.Storage.EFCore.Npgsql;
 /// semantics. Pass <see cref="NpgsqlBulkImportMode.Append"/> to keep
 /// existing rows. Either way the whole import — including the truncate —
 /// runs in one transaction: a failed transfer rolls the target back to
-/// exactly its prior state, keeping the inherited
-/// <c>IsTransactional = true</c> trait honest.
+/// exactly its prior state.
 /// </para>
 /// <para>
 /// <strong>A filtered item exports nothing and accepts nothing.</strong>

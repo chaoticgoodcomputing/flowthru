@@ -169,7 +169,10 @@ public abstract class IFlowthruBuilderLaws : FlowthruHostKit
     Assert.That(host.GetRequiredService<IConfiguration>(), Is.SameAs(configuration));
   }
 
-  /// <summary><see cref="IFlowthruBuilder.UseCacheStorage"/> replaces the host's cache manifest item.</summary>
+  /// <summary>
+  /// <c>UseCacheStorage(sp =&gt; item)</c> replaces the host's cache manifest
+  /// item, through the builder's <see cref="IFlowthruBuilder.Services"/>.
+  /// </summary>
   [Test]
   public void UseCacheStorageReplacesTheManifestItemLaw()
   {

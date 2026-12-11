@@ -70,20 +70,7 @@ public sealed class S3StorageMedium
   public IReadOnlyList<ServiceDependency> ServiceDependencies => _serviceDependencies;
 
   /// <inheritdoc/>
-  /// <remarks>
-  /// <see cref="StorageTraits.IsTransactional"/> is <c>true</c>: a single S3
-  /// <c>PutObject</c> replaces the object all-or-nothing — a failed write leaves
-  /// no torn state — so the honest declaration follows the same atomic-write
-  /// reasoning the Sheets adapter uses. <see cref="StorageTraits.CanAppend"/>
-  /// stays <c>false</c>: S3 has no in-place append.
-  /// </remarks>
-  public StorageTraits Traits =>
-    new()
-    {
-      IsPersistent = true,
-      CanStream = true,
-      IsTransactional = true,
-    };
+  public StorageTraits Traits => new();
 
   /// <inheritdoc/>
   public FlowIO<Stream> ReadStream() =>

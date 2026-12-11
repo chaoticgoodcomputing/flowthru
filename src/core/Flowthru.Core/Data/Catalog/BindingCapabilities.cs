@@ -126,6 +126,23 @@ public interface IStagedBulkImportBinding<T> : IBulkImportBinding
 }
 
 /// <summary>
+/// Deletable: the binding's store can remove what it stores, so the item no
+/// longer exists. The capability behind <c>.Transient()</c>, which Core uses
+/// to clear the item after a run that succeeds. Depends on the medium half
+/// (a store, which fills both halves, deletes for itself).
+/// </summary>
+public interface IDeletableBinding
+{
+  /// <summary>
+  /// Build the delete for this (resolved) binding: it removes the data at the
+  /// place the binding describes, the same data its adapter reads and writes.
+  /// Like <see cref="IBinding{T}.CreateAdapter"/>, it may resolve services but
+  /// performs no I/O until the returned delete runs.
+  /// </summary>
+  ISupportsDelete CreateDelete(BindingContext context);
+}
+
+/// <summary>
 /// A medium half that can be written. A promise with no obligation: the live
 /// medium's <see cref="IStorageMedium.WriteStream"/> carries it out. A store
 /// that writes implements it too, since it fills the medium half itself.

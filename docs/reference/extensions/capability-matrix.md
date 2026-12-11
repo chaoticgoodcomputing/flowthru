@@ -49,16 +49,16 @@ Format extensions are expected to consume Core's `PropertyMappingPlanner` for pe
 
 Medium-level capabilities of each format. See `Flowthru.Data.Storage.StorageTraits` for the full surface.
 
-**Read / Write / Stream columns** carry two signals. Phase D (capability-segmented interfaces) split the format surface into `IFormatRowReader<TRow>`, `IFormatRowWriter<TRow>`, and `IFormatStreamReader<TRow>` (a sub-interface of the row reader, marking bounded-memory decoding). A format that does not implement a segment is *structurally* incapable of that operation — the absence is enforced by the type system, not a runtime trait flag. A format that implements the segment but reports `Traits.CanWrite = false` (etc.) is *runtime*-disabled.
+**Read and Write** carry two signals; **Stream** is structural only. Phase D (capability-segmented interfaces) split the format surface into `IFormatRowReader<TRow>`, `IFormatRowWriter<TRow>`, and `IFormatStreamReader<TRow>` (a sub-interface of the row reader, marking bounded-memory decoding). A format that does not implement a segment is *structurally* incapable of that operation — the absence is enforced by the type system, not a runtime trait flag. A format that implements the reader or writer but reports `Traits.CanRead` or `Traits.CanWrite = false` is *runtime*-disabled. Streaming has no runtime flag: implementing `IFormatStreamReader<TRow>` is the claim.
 
 - **`✓`** — segment implemented and runtime trait permits.
 - **`—`** — segment not implemented (structural / compile-time signal). Calling code paths against the missing segment fail at compile time.
 - **`✗`** — segment implemented but runtime trait reports unavailable (e.g., medium pointed at a read-only file system).
 
-| Format | Read | Write | Stream | Append | Transactional |
-|---|:---:|:---:|:---:|:---:|:---:|
-| **CSV** | ✓ | ✓ | ✓ | ✗ | ✗ |
-| **Excel** | ✓ | — | — | ✗ | ✗ |
-| **Parquet** | ✓ | ✓ | ✓ | ✗ | ✗ |
-| **JSON** | ✓ | ✓ | ✓ | ✗ | ✗ |
+| Format | Read | Write | Stream |
+|---|:---:|:---:|:---:|
+| **CSV** | ✓ | ✓ | ✓ |
+| **Excel** | ✓ | — | — |
+| **Parquet** | ✓ | ✓ | ✓ |
+| **JSON** | ✓ | ✓ | ✓ |
 

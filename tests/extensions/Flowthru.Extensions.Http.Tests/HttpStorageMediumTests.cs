@@ -28,7 +28,6 @@ public class HttpStorageMediumTests
 
     Assert.That(medium.Traits.CanRead, Is.True);
     Assert.That(medium.Traits.CanWrite, Is.False);
-    Assert.That(medium.Traits.CanStream, Is.True);
   }
 
   // ── WriteStream — always fails as RuntimeError.External ───────────

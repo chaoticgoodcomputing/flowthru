@@ -23,3 +23,16 @@ public class LocalMediumInPlacePublishLaws : IInPlacePublishBindingLaws
   protected override IInPlacePublishBinding CreateBinding() =>
     new LocalMedium(Path.Combine(Scratch, "data", "orders.csv"));
 }
+
+/// <summary>Runs <see cref="IDeletableBindingLaws{T}"/> against <see cref="LocalMedium"/>.</summary>
+[TestFixture]
+public class LocalMediumDeletableLaws
+  : IDeletableBindingLaws<IEnumerable<LocalMediumStageableLaws.Row>>
+{
+  protected override IBinding<IEnumerable<LocalMediumStageableLaws.Row>> CreateBinding() =>
+    BindingBuilder<IEnumerable<LocalMediumStageableLaws.Row>>
+      .Instance.Json()
+      .AtPath(Path.Combine(Scratch, "data", "orders.json"));
+
+  protected override IEnumerable<LocalMediumStageableLaws.Row> Sample => [new(1), new(2)];
+}

@@ -8,8 +8,7 @@ namespace Flowthru.Core.Tests.Storage;
 /// <summary>
 /// End-to-end streaming for the core JSON format (#120): a JSON item's
 /// <c>.AsStream()</c> yields a working <c>FlowSource</c> that reads the array
-/// incrementally. The trait/marker honesty (CanStream ⇔ IFormatStreamReader)
-/// is enforced separately by <see cref="JsonFormatSerializerLaws_TestRow"/>.
+/// incrementally.
 /// </summary>
 [TestFixture]
 public class JsonStreamingTests
@@ -43,7 +42,6 @@ public class JsonStreamingTests
   {
     var serializer = new JsonFormatSerializer<TestRow>();
     Assert.That(serializer, Is.InstanceOf<IFormatStreamReader<TestRow>>());
-    Assert.That(serializer.Traits.CanStream, Is.True);
   }
 
   [Test]

@@ -30,7 +30,7 @@ public class InPlaceTransferStepLaws : IStepNodeLaws
       import: new AddBulkTransferTests.StubBulkImport("postgresql", "pgcopy-binary")
     );
     return FlowBuilder
-      .CreateFlow("laws", p => p.AddBulkTransfer(source.InPlace(), target.InPlace()))
+      .CreateFlow("laws", p => p.AddBulkTransfer(source.Item.InPlace(), target.Item.InPlace()))
       .Steps.Single();
   }
 

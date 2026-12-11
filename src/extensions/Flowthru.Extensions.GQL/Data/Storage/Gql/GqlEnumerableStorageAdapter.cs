@@ -99,7 +99,7 @@ public sealed class GqlEnumerableStorageAdapter<TResult, T>
     _allowEmptyData = allowEmptyData;
     _pageSize = 0;
 
-    Traits = new StorageTraits { CanWrite = false, IsPersistent = false };
+    Traits = new StorageTraits { CanWrite = false };
   }
 
   /// <summary>Relay cursor-paginated collection adapter.</summary>
@@ -117,7 +117,7 @@ public sealed class GqlEnumerableStorageAdapter<TResult, T>
     _allowEmptyData = allowEmptyData;
     _pageSize = pageSize;
 
-    Traits = new StorageTraits { CanWrite = false, IsPersistent = false };
+    Traits = new StorageTraits { CanWrite = false };
   }
 
   /// <summary>Offset-paginated collection adapter.</summary>
@@ -135,7 +135,7 @@ public sealed class GqlEnumerableStorageAdapter<TResult, T>
     _allowEmptyData = allowEmptyData;
     _pageSize = pageSize;
 
-    Traits = new StorageTraits { CanWrite = false, IsPersistent = false };
+    Traits = new StorageTraits { CanWrite = false };
   }
 
   /// <inheritdoc/>

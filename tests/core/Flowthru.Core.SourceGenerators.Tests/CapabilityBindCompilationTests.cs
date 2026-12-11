@@ -202,6 +202,72 @@ public class CapabilityBindCompilationTests
   }
 
   [Test]
+  public async Task Transient_ArmsWhoseMediumDeletes_Compile()
+  {
+    var errors = await ErrorsAsync(
+      EnvCatalog(
+        """
+          public IItem<IEnumerable<Order>> Orders => Declare(Item.Of<IEnumerable<Order>>("Orders")
+            .Transient()
+            .Streamable()
+            .Bind((env, b) => env switch
+            {
+              Development => b.Json().AtPath("orders.json"),
+              Production => b.Json().AtPath("/srv/orders.json"),
+            }));
+        """
+      )
+    );
+
+    Assert.That(errors, Is.Empty, Render(errors));
+  }
+
+  [Test]
+  public async Task Transient_AStoreThatCantDelete_FailsOnThatArm()
+  {
+    var errors = await ErrorsAsync(
+      EnvCatalog(
+        """
+          public IItem<IEnumerable<Order>> Orders => Declare(Item.Of<IEnumerable<Order>>("Orders")
+            .Transient()
+            .Bind((env, b) => env switch
+            {
+              Development => b.Json().AtPath("orders.json"),
+              Production => b.Warehouse(),
+            }));
+        """
+      )
+    );
+
+    Assert.That(errors.Select(e => e.Id), Does.Contain("CS0029"), Render(errors));
+    Assert.That(
+      errors.Where(e => e.Id == "CS0029").Select(e => e.GetMessage()),
+      Has.All.Contains("Warehouse"),
+      Render(errors)
+    );
+  }
+
+  [Test]
+  public async Task Transient_AMediumThatCantDelete_Fails()
+  {
+    var errors = await ErrorsAsync(
+      EnvCatalog(
+        """
+          public IItem<IEnumerable<Order>> Orders => Declare(Item.Of<IEnumerable<Order>>("Orders")
+            .Transient()
+            .Bind(b => b.Json().OnFeed("https://example.test/orders.json")));
+        """
+      )
+    );
+
+    Assert.That(
+      errors.Select(e => e.Id),
+      Does.Contain("CS1662").Or.Contain("CS0029"),
+      Render(errors)
+    );
+  }
+
+  [Test]
   public async Task Persistent_AMemoryArm_FailsOnThatArm()
   {
     var errors = await ErrorsAsync(

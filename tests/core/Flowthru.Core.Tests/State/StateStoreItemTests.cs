@@ -1,0 +1,255 @@
+using System.Reflection;
+using Flowthru.Caching;
+using Flowthru.Data.Catalog;
+using Flowthru.Data.Schema;
+using Flowthru.Data.Storage;
+using Flowthru.Flow;
+using Flowthru.Hosting;
+using Flowthru.Prelude;
+using Flowthru.State;
+using Flowthru.Tests.Kits.Catalog;
+using Flowthru.Validation.PreFlight;
+using Microsoft.Extensions.DependencyInjection;
+using static Flowthru.Core.Tests.State.Where;
+
+namespace Flowthru.Core.Tests.State;
+
+/// <summary>The environments a state catalog binds its stores for.</summary>
+public abstract record Where : IClosedEnvironment
+{
+  private Where() { }
+
+  public sealed record Laptop : Where;
+
+  public sealed record Server : Where;
+}
+
+/// <summary>
+/// A state store that differs per environment is a catalog item: declared in
+/// a small catalog with <c>.Bind((env, b) =&gt; env switch { … })</c> and handed
+/// to <c>UseCacheStorage</c> / <c>UseRecordedMetadataStorage</c>.
+/// </summary>
+[TestFixture]
+[Category("State")]
+[NonParallelizable]
+public class StateStoreItemTests
+{
+  public sealed record Row(int Id) : IStructuredSerializable;
+
+  /// <summary>The host's state, a local file per environment, relative to the data root.</summary>
+  public sealed class StateCatalog : CatalogAbstract<Where>
+  {
+    public IItem<CacheManifest> Cache =>
+      Declare(
+        Item.Of<CacheManifest>("State.Cache")
+          .Bind(
+            (env, b) =>
+              env switch
+              {
+                Laptop => b.Json().AtPath("laptop/cache.json"),
+                Server => b.Json().AtPath("server/cache.json"),
+              }
+          )
+      );
+
+    public IItem<RecordedMetadata> Metadata =>
+      Declare(
+        Item.Of<RecordedMetadata>("State.Metadata")
+          .Bind(
+            (env, b) =>
+              env switch
+              {
+                Laptop => b.Json().AtPath("laptop/metadata.json"),
+                Server => b.Json().AtPath("server/metadata.json"),
+              }
+          )
+      );
+  }
+
+  public sealed class DataCatalog : CatalogAbstract
+  {
+    public IItem<IEnumerable<Row>> Input =>
+      Declare(Item.Of<IEnumerable<Row>>("Input").Bind(b => b.Json().AtPath("input.json")));
+
+    public IItem<IEnumerable<Row>> Output =>
+      Declare(Item.Of<IEnumerable<Row>>("Output").Bind(b => b.Json().AtPath("output.json")));
+  }
+
+  private string _dir = null!;
+
+  [SetUp]
+  public void SetUp()
+  {
+    _dir = Path.Combine(Path.GetTempPath(), $"flowthru-state-items-{Guid.NewGuid():N}");
+    Directory.CreateDirectory(_dir);
+    File.WriteAllText(Path.Combine(_dir, "input.json"), "[{\"Id\":1}]");
+  }
+
+  [TearDown]
+  public void TearDown()
+  {
+    try
+    {
+      Directory.Delete(_dir, recursive: true);
+    }
+    catch (IOException) { }
+  }
+
+  private ServiceProvider Host(string environment, Action<IFlowthruBuilder>? state = null)
+  {
+    var services = new ServiceCollection();
+    services.AddFlowthru(b =>
+    {
+      b.UseDataRoot(_dir);
+      b.RegisterCatalog<StateCatalog>().SelectEnvironment(environment);
+      b.RegisterCatalog(_ => new DataCatalog());
+      b.RegisterFlow<DataCatalog>(
+        "main",
+        c =>
+          FlowBuilder.CreateFlow(
+            "main",
+            p =>
+              p.AddStep(
+                "copy",
+                (IEnumerable<Row> rows) => rows,
+                c.Input,
+                c.Output,
+                codeVersion: "1"
+              )
+          )
+      );
+      if (state is null)
+      {
+        b.UseCacheStorage(sp => sp.GetRequiredService<StateCatalog>().Cache);
+        b.UseRecordedMetadataStorage(sp => sp.GetRequiredService<StateCatalog>().Metadata);
+      }
+      else
+        state(b);
+    });
+    return services.BuildServiceProvider();
+  }
+
+  [TestCase("Laptop", "laptop", "server")]
+  [TestCase("Server", "server", "laptop")]
+  public async Task StateItemsBoundPerEnvironment_StoreTheSelectedEnvironmentsState(
+    string environment,
+    string used,
+    string unused
+  )
+  {
+    using var host = Host(environment);
+
+    var result = await host.GetRequiredService<IFlowthruService>().RunAsync("main");
+
+    Assert.That(result.IsSuccess, Is.True, () => result.ToString());
+    Assert.That(File.Exists(Path.Combine(_dir, used, "cache.json")), Is.True, "cache manifest");
+    // The run locks the recorded metadata where the selected environment
+    // binds it; the document itself is written once there is state to record.
+    Assert.That(
+      File.Exists(Path.Combine(_dir, used, "metadata.json.lock")),
+      Is.True,
+      "recorded metadata's lock"
+    );
+    Assert.That(Directory.Exists(Path.Combine(_dir, unused)), Is.False);
+  }
+
+  [Test]
+  public async Task ARunLocksTheRecordedMetadataItemsStore_BesideTheDocument()
+  {
+    using var host = Host("Server");
+
+    var result = await host.GetRequiredService<IFlowthruService>().RunAsync("main");
+
+    Assert.That(result.IsSuccess, Is.True, () => result.ToString());
+    Assert.That(File.Exists(Path.Combine(_dir, "server", "metadata.json.lock")), Is.True);
+  }
+
+  [Test]
+  public async Task ACachedRunReadsTheStateItemsManifest()
+  {
+    using (var first = Host("Laptop"))
+      Assert.That(
+        (await first.GetRequiredService<IFlowthruService>().RunAsync("main")).IsSuccess,
+        Is.True
+      );
+
+    using var second = Host("Laptop");
+    var manifest = await second.GetRequiredService<IItem<CacheManifest>>().Load().Run();
+
+    Assert.That(manifest, Is.InstanceOf<EffResult<CacheManifest>.Success>());
+    Assert.That(
+      ((EffResult<CacheManifest>.Success)manifest).Value.Steps.Keys,
+      Does.Contain("copy")
+    );
+  }
+
+  [Test]
+  public async Task AMetadataItemWhoseStoreCantLock_IsRefusedAtPreFlight()
+  {
+    var unlockable = TestItems.Over<RecordedMetadata>(
+      "State.Metadata",
+      new UnlockableStore<RecordedMetadata>()
+    );
+    using var host = Host(
+      "Laptop",
+      b =>
+        b.UseCacheStorage(sp => sp.GetRequiredService<StateCatalog>().Cache)
+          .UseRecordedMetadataStorage(_ => unlockable)
+    );
+
+    var result = await host.GetRequiredService<IFlowthruService>().RunAsync("main");
+
+    Assert.That(result.IsSuccess, Is.False);
+    Assert.That(result.ToString(), Does.Contain(nameof(PreFlightError.StateStoreCannotLock)));
+  }
+
+  [Test]
+  public void BothStateStores_HaveTheSameOverloads_AsBuilderExtensions()
+  {
+    static string[] Shapes(string name) =>
+      typeof(FlowthruBuilderExtensions)
+        .GetMethods(BindingFlags.Public | BindingFlags.Static)
+        .Where(m => m.Name == name)
+        .Select(m => m.GetParameters()[1].ParameterType.GetGenericTypeDefinition().Name)
+        .Order()
+        .ToArray();
+
+    Assert.That(typeof(IFlowthruBuilder).GetMethod("UseCacheStorage"), Is.Null);
+    Assert.That(Shapes("UseCacheStorage"), Is.EqualTo(new[] { "Func`2", "Func`2" }));
+    Assert.That(Shapes("UseRecordedMetadataStorage"), Is.EqualTo(Shapes("UseCacheStorage")));
+  }
+
+  /// <summary>A store that holds a document in memory but has no lock record.</summary>
+  private sealed class UnlockableStore<T> : IStorageAdapter<T>
+    where T : notnull
+  {
+    private T? _value;
+
+    public StorageTraits Traits { get; } = new();
+
+    public FlowIO<T> Load() =>
+      _value is { } value
+        ? FlowIO.Pure(value)
+        : FlowIO.Fail<T>(
+          new Flowthru.Validation.Runtime.RuntimeError.External(
+            "Unlockable.Load",
+            new FileNotFoundException("nothing stored")
+          )
+        );
+
+    public FlowIO<FlowUnit> Save(T data)
+    {
+      _value = data;
+      return FlowIO.Pure(FlowUnit.Default);
+    }
+
+    public FlowIO<bool> Exists() => FlowIO.Pure(_value is not null);
+
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
+      FlowIO.Pure(ValidationResult.Success());
+
+    public FlowIO<ValidationResult> ProbeAllRows() => FlowIO.Pure(ValidationResult.Success());
+
+    public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
+  }
+}

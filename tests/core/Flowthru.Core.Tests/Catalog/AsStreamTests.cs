@@ -233,7 +233,7 @@ public class AsStreamTests
     public int ReadStreamCalls { get; private set; }
     public List<TrackingStream> Opened { get; } = new();
 
-    public StorageTraits Traits => new() { CanStream = true };
+    public StorageTraits Traits => new();
 
     public FlowIO<Stream> ReadStream() =>
       FlowIO.Lift<Stream>(() =>
@@ -262,7 +262,7 @@ public class AsStreamTests
       _throwSchemaMismatch = throwSchemaMismatch;
     }
 
-    public StorageTraits Traits => new() { CanStream = true };
+    public StorageTraits Traits => new();
 
     public async IAsyncEnumerable<TRow> DeserializeRows(
       Stream stream,
@@ -289,7 +289,7 @@ public class AsStreamTests
   private sealed class StubNonStreamingReader<TRow> : IFormatRowReader<TRow>
     where TRow : notnull
   {
-    public StorageTraits Traits => new() { CanStream = false };
+    public StorageTraits Traits => new();
 
     public async IAsyncEnumerable<TRow> DeserializeRows(
       Stream stream,

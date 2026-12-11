@@ -29,8 +29,7 @@ namespace Flowthru.Extensions.EFCore.Bulk;
 /// the context's ambient transaction, so every batch lands in the transaction
 /// opened at <see cref="Open"/>. If the stream fails partway,
 /// <see cref="DisposeAsync"/> runs without <see cref="Complete"/> having been
-/// reached and rolls the whole write back — no corrupt-but-present table — keeping
-/// the adapter's <c>IsTransactional</c> claim honest.
+/// reached and rolls the whole write back: no corrupt-but-present table.
 /// </para>
 /// <para>
 /// <strong>Ownership.</strong> The sink owns the context and transaction it

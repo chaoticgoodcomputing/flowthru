@@ -237,15 +237,16 @@ static string RenderMarkdown(IReadOnlyList<FormatEntry> entries)
   );
   sb.AppendLine();
   sb.AppendLine(
-    "**Read / Write / Stream columns** carry two signals. Phase D"
+    "**Read and Write** carry two signals; **Stream** is structural only. Phase D"
       + " (capability-segmented interfaces) split the format surface into"
       + " `IFormatRowReader<TRow>`, `IFormatRowWriter<TRow>`, and"
       + " `IFormatStreamReader<TRow>` (a sub-interface of the row reader,"
       + " marking bounded-memory decoding). A format that does not implement a"
       + " segment is *structurally* incapable of that operation — the absence"
       + " is enforced by the type system, not a runtime trait flag. A format"
-      + " that implements the segment but reports `Traits.CanWrite = false`"
-      + " (etc.) is *runtime*-disabled."
+      + " that implements the reader or writer but reports `Traits.CanRead`"
+      + " or `Traits.CanWrite = false` is *runtime*-disabled. Streaming has no"
+      + " runtime flag: implementing `IFormatStreamReader<TRow>` is the claim."
   );
   sb.AppendLine();
   sb.AppendLine(
@@ -260,15 +261,14 @@ static string RenderMarkdown(IReadOnlyList<FormatEntry> entries)
       + " (e.g., medium pointed at a read-only file system)."
   );
   sb.AppendLine();
-  sb.AppendLine("| Format | Read | Write | Stream | Append | Transactional |");
-  sb.AppendLine("|---|:---:|:---:|:---:|:---:|:---:|");
+  sb.AppendLine("| Format | Read | Write | Stream |");
+  sb.AppendLine("|---|:---:|:---:|:---:|");
   foreach (var e in entries)
   {
     sb.AppendLine(
       $"| **{e.Name}** | {SegmentCell(e.ImplementsReader, e.Traits.CanRead)} |"
         + $" {SegmentCell(e.ImplementsWriter, e.Traits.CanWrite)} |"
-        + $" {SegmentCell(e.ImplementsStreamReader, e.Traits.CanStream)} |"
-        + $" {Cell(e.Traits.CanAppend)} | {Cell(e.Traits.IsTransactional)} |"
+        + $" {SegmentCell(e.ImplementsStreamReader, true)} |"
     );
   }
   sb.AppendLine();

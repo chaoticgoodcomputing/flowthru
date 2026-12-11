@@ -342,12 +342,16 @@ public class WriteAuditPublishTests
   [Test]
   public void ExplicitStagingAfterBind_Throws()
   {
+    // FT1417 reports this at build time; the throw is the backstop for an
+    // anchor the analyzer can't follow.
+#pragma warning disable FT1417
     Assert.Throws<InvalidOperationException>(
       () =>
         Item.Of<IEnumerable<Company>>("Orders")
           .Bind(b => b.Json().AtPath("orders.json"))
           .Staged(b => b.Memory())
     );
+#pragma warning restore FT1417
   }
 
   // ── A staged item written through a view ────────────────────────────────
@@ -580,10 +584,39 @@ public class WriteAuditPublishTests
 
     public IItem<IEnumerable<Company>> Middle =>
       Declare(
-        Item.Of<IEnumerable<Company>>("Middle")
-          .Transient()
-          .Bind(_ => new AppendingBinding<IEnumerable<Company>>())
+        Item.Of<IEnumerable<Company>>("Middle").Transient().Bind(_ => new DecliningDeleteStore())
       );
+  }
+
+  /// <summary>
+  /// A store whose medium half builds a delete, as <c>.Transient()</c>
+  /// requires, but whose delete declines here: pre-flight's backstop.
+  /// </summary>
+  private sealed record DecliningDeleteStore
+    : StoreBinding<IEnumerable<Company>, DecliningDeleteStore>,
+      IDeletableBinding
+  {
+    protected override DecliningDeleteStore Self => this;
+
+    public override string Format => "declining";
+
+    public override IReadOnlyDictionary<string, string> Values { get; } =
+      new Dictionary<string, string>();
+
+    public override DecliningDeleteStore WithValues(IReadOnlyDictionary<string, string> values) =>
+      this;
+
+    public override IStorageAdapter<IEnumerable<Company>> CreateAdapter(BindingContext context) =>
+      new MemoryStorageAdapter<IEnumerable<Company>>();
+
+    public ISupportsDelete CreateDelete(BindingContext context) => new Declining();
+
+    private sealed class Declining : ISupportsDelete
+    {
+      public bool CanDelete => false;
+
+      public FlowIO<FlowUnit> Delete() => FlowIO.Pure(FlowUnit.Default);
+    }
   }
 
   [Test]
@@ -728,7 +761,7 @@ public class WriteAuditPublishTests
     {
       private T? _value = seed;
 
-      public StorageTraits Traits { get; } = new() { IsPersistent = false };
+      public StorageTraits Traits { get; } = new();
 
       public FlowIO<T> Load() => FlowIO.Lift(() => _value!);
 

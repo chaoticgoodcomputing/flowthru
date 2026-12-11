@@ -28,7 +28,7 @@ A failed `AfterWrite` check ([core 0013](/src/core/docs/adr/0013-check-timing.md
 - **Publish is negotiated, with no I/O, and pre-flight reports the rung.** In order: *in-place commit* (the item's write mode is overwrite, and both bindings' medium halves are `IInPlacePublishBinding`s whose stores pair, for local files a rename on one volume); *native copy* (the staging item's bulk export pairs with the item's bulk import, staged when the item stages imports); *copy* through .NET (load the staging value and write it to the item, staged when the item's binding stages writes). A staging item whose binding doesn't overwrite fails pre-flight (FT3022): a second run would publish both runs' rows. An in-place commit moves the staging data, so the staging item no longer holds it and the writing step runs again next time.
 - **Publishing several items follows the multi-output step policy.** One publish step per writing step publishes all its staging items: every pair is prepared out of sight first, then published in order inside one staged-write session (writes over one store share it). Across stores a failure leaves the items before it published, discards the rest, and logs the partial result through the run's logger.
 - **Explicit staging wins over internal staging.** A staging item's own writes don't use its binding's internal staging (`IStagedWriteBinding` on an `IStagingMedium`). Internal staging stays an extension capability, hidden from Catalog Developers, that Core drives for ordinary items (stage, check, publish or discard) and for the copy rung of a publish.
-- **Transient items.** `.Transient()` marks an item Core clears after a run that succeeds, and keeps when the run fails, for inspection. Its store must implement `ISupportsDelete`; a transient item the flow writes whose store can't delete fails pre-flight (FT3023). It is a declaration in code, not a CLI flag.
+- **Transient items.** `.Transient()` marks an item Core clears after a run that succeeds, and keeps when the run fails, for inspection. Its store must implement `ISupportsDelete`; a transient item the flow writes whose store can't delete fails pre-flight (FT3023). It is a declaration in code, not a CLI flag. *(2026-12-11: amended below. `.Transient()` is a typed opt-in on the medium half.)*
 - **`Promote` is renamed `Publish`** throughout the staged-write surface (`IStagedWrite.Publish`, `IStagedMedium.Publish`).
 
 ### Amendment (2026-12-11): a derived staging binding may be any binding
@@ -40,6 +40,15 @@ The maintainer ruled that Core has no opinion on where or how an extension stage
 - **EF Core and Npgsql tables derive a staging table.** The staging binding is the item's own binding over a factory of the same context type, built from the item's factory's options with the model moved to the staging table and cached under a key per placement. The item's table, and any root entity type sharing it, moves to `{schema}_staging` (`staging` when the model names no schema, or the schema `WithStagingSchema` gives) on a provider with schemas, and to `{table}_staging` in the same database on SQLite. A non-relational provider can't derive one and fails when the item binds, as does a context whose options replace the model customizer or cache-key factory, or that has no constructor taking its options. The native publish is a `DELETE` and an `INSERT … SELECT` of the shared columns between two tables in one database, inside the item store's staging transaction, on PostgreSQL and SQLite; other providers fall back to the copy rung.
 - **Laws.** The `IStageableBinding` kit checks that a derivation is elsewhere, deterministic, I/O-free and leaves the item alone, and that a derivation pairs in place or natively when both sides offer it. The `INativePublishBinding` and `ISupportsNativePublish` kits check pairing (never with itself or a foreign store), that a staged publish is invisible until published, and that discard leaves the store as it was.
 
+### Amendment (2026-12-11): `.Transient()` is a typed opt-in on a medium half that deletes
+
+The maintainer ruled that an item's capabilities come only from its declaration, never from its storage adapter's type. Deleting a transient item was the last thing Core read off the adapter (`_storage is ISupportsDelete`).
+
+- **`.Transient()` requires an `IDeletableBinding` on every arm's medium half (or store).** `CreateDelete(context)` builds the `ISupportsDelete` Core runs after a run that succeeds, for the same place the binding's adapter stores. An arm that can't delete is CS0029 at the declaration, as with `.Persistent()`. `LocalMedium` implements it.
+- **Like every opt-in, it comes before `Bind`.** It was a trait any anchor could set, after `Bind` too. FT1417 reports one declared after `Bind`, and its fix moves it.
+- **An in-memory item can't be transient.** A memory binding has no halves, and its data goes with the run anyway.
+- **FT3023 stays, narrower.** It reports a transient item the flow writes whose declared delete declines in the selected environment (`CanDelete` is `false`), found with no I/O at every depth.
+
 ## Considered options
 
 - **An explicit `AddPublish(item)` step.** Rejected by the maintainer's ruling: the shorthand is implicit, so a Flow Developer never forgets to publish. A staging item written explicitly gets the same implicit step.
@@ -48,6 +57,8 @@ The maintainer ruled that Core has no opinion on where or how an extension stage
 - **Keep `.Staged()` as the opt-in for internal staged writes** ([core 0020](/src/core/docs/adr/0020-binding-capabilities.md)). Rejected: Catalog Developers see only the explicit form, and ordinary bindings already stage implicitly through their halves.
 - **Re-run the item's checks after publishing.** Rejected: the staging item carries the same checks and they already judged the data; an in-place commit publishes the same bytes.
 - **Stream rows for the copy rung.** Deferred: the copy loads the staging value whole. A row-streamed copy needs the row type, which the publish step doesn't have without reflection.
+
+- **`.Transient()` checked at pre-flight against the selected environment's store** (2026-12-11). Rejected: it reported only the environment being run, and read the capability off the adapter's type. A typed requirement reports every environment at the declaration.
 
 ## Consequences
 

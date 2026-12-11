@@ -215,6 +215,25 @@ public sealed class ItemAnchor<T, TEnv, TFormat, TMedium>
     );
 
   /// <summary>
+  /// Make the item transient: data that only matters during a run. Core
+  /// clears it after a run that succeeds, and keeps it when the run fails, so
+  /// it can be inspected. Every binding's medium half must be able to delete
+  /// what it stores (<see cref="IDeletableBinding"/>), so an arm that can't
+  /// is a compile error on that arm.
+  /// </summary>
+  public ItemAnchor<T, TEnv, TFormat, IAnd<IDeletableBinding, TMedium>> Transient() =>
+    With<TFormat, IAnd<IDeletableBinding, TMedium>>(
+      ItemCapability.Transient,
+      f => f,
+      m => m.Right,
+      (_, m) => new CapabilityEvidence.Transient(m.Left),
+      Traits with
+      {
+        Transient = true,
+      }
+    );
+
+  /// <summary>
   /// Opt into byte addressing: every binding's medium half must say where its
   /// bytes live (<see cref="IByteAddressableBinding"/>).
   /// </summary>
@@ -383,6 +402,16 @@ public static class ItemAnchorCapabilityExtensions
     return item.Requiring(ItemCapability.Persistent).Persistent();
   }
 
+  /// <inheritdoc cref="ItemAnchor{T, TEnv, TFormat, TMedium}.Transient"/>
+  public static ItemAnchor<T, TEnv, object, IAnd<IDeletableBinding, object>> Transient<T, TEnv>(
+    this ItemAnchor<T, TEnv> item
+  )
+    where T : notnull
+  {
+    ArgumentNullException.ThrowIfNull(item);
+    return item.Requiring(ItemCapability.Transient).Transient();
+  }
+
   /// <inheritdoc cref="ItemAnchor{T, TEnv, TFormat, TMedium}.ByteAddressable"/>
   public static ItemAnchor<T, TEnv, object, IAnd<IByteAddressableBinding, object>> ByteAddressable<
     T,
@@ -441,6 +470,9 @@ public static class ItemCapability
   /// <summary><c>.Persistent()</c>: data that outlives the run, in every environment.</summary>
   public const string Persistent = "Persistent";
 
+  /// <summary><c>.Transient()</c>: data Core deletes after a run that succeeds.</summary>
+  public const string Transient = "Transient";
+
   /// <summary>The opt-ins that give an item its in-place view, <c>.InPlace()</c>.</summary>
   public static IReadOnlyList<string> InPlace { get; } =
     [ByteAddressable, BulkExportable, BulkImportable];
@@ -492,6 +524,13 @@ internal abstract record CapabilityEvidence
     public override object Create(BindingContext context) => Source;
   }
 
+  public sealed record Transient(IDeletableBinding Source) : CapabilityEvidence
+  {
+    public override string Capability => ItemCapability.Transient;
+
+    public override object Create(BindingContext context) => Source.CreateDelete(context);
+  }
+
   public sealed record ByteAddressable(IByteAddressableBinding Source) : CapabilityEvidence
   {
     public override string Capability => ItemCapability.ByteAddressable;
@@ -512,6 +551,24 @@ internal abstract record CapabilityEvidence
 
     public override object Create(BindingContext context) => Source.CreateBulkImport(context);
   }
+}
+
+/// <summary>
+/// What Core reads about a declared item's evidence without knowing its type:
+/// the views its declaration opted into, and the restrictions that withhold
+/// them. Only a catalog's own items have it; an <see cref="IItem"/> of any
+/// other kind has no capabilities, whatever interfaces it implements.
+/// </summary>
+internal interface IDeclaredItem
+{
+  /// <summary>The views the declaration opted into, for the selected environment.</summary>
+  ItemCapabilities Capabilities { get; }
+
+  /// <summary><c>false</c> when the item is declared <c>.WriteOnly()</c>.</summary>
+  bool PermitsRead { get; }
+
+  /// <summary><c>false</c> when the item is declared <c>.ReadOnly()</c>.</summary>
+  bool PermitsWrite { get; }
 }
 
 /// <summary>

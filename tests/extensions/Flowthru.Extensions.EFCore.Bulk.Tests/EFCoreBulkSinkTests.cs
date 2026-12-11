@@ -123,8 +123,8 @@ public class EFCoreBulkSinkTests
   public async Task Into_MidStreamFailure_RollsBackEntireWrite()
   {
     // Emit two batches' worth then throw: at least one batch is bulk-inserted
-    // into the open transaction before the failure. A truthful IsTransactional
-    // means the table is empty afterwards — no corrupt-but-present rows.
+    // into the open transaction before the failure. One transaction means the
+    // table is empty afterwards: no corrupt-but-present rows.
     var sink =
       (EFCoreBulkSink<TestEntity, TestDbContext>)
         BulkSink.Insert<TestEntity, TestDbContext>(_factory, new BulkSaveOptions { BatchSize = 2 });

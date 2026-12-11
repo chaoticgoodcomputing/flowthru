@@ -61,7 +61,7 @@ The decision extends these existing types (implementation pending):
 
 - `src/core/Flowthru.Core/Data/Catalog/INode.cs` — the shared base where service-dependency/conflict is to be lifted from `IStepNode`
 - `src/core/Flowthru.Core/Validation/Runtime/ServiceDependency.cs` — the carrier, renamed `ServiceRef` → `ServiceDependency`; `CacheNeutral` collapses into a resolved profile
-- `src/core/Flowthru.Core/Data/Storage/StorageTraits.cs` — item-side capacity home, sibling of `IsTransactional`
+- `src/core/Flowthru.Core/Data/Storage/StorageTraits.cs` — item-side capacity home, sibling of `IsTransactional` *(2026-12-11: no longer; it holds only `CanRead` and `CanWrite`. See the amendment in [ADR-0020](/src/core/docs/adr/0020-binding-capabilities.md).)*
 - `src/core/Flowthru.Core/Flow/ParallelFlowScheduler.cs` — ready-set dispatch gains per-key resource gating
 - `src/core/Flowthru.Core/Caching/CachePlanBuilder.cs` — `CacheNeutral` check migrates to read `profile.AffectsOutputs`
 - `src/extensions/Flowthru.Extensions.Python/Step/Python/Internal/SubprocessPythonExecutor.cs` — capacity-1 profile today; raises to N when a worker pool lands

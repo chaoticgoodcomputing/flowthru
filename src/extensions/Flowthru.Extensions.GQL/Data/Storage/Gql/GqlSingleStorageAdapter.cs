@@ -78,7 +78,7 @@ public sealed class GqlSingleStorageAdapter<TResult, T> : IStorageAdapter<T>, IH
     _mutationFunc = mutationFunc;
     _allowEmptyData = allowEmptyData;
 
-    Traits = new StorageTraits { CanWrite = mutationFunc is not null, IsPersistent = false };
+    Traits = new StorageTraits { CanWrite = mutationFunc is not null };
   }
 
   /// <inheritdoc/>

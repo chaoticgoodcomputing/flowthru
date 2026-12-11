@@ -140,4 +140,4 @@ Item.Of<IEnumerable<Order>>("JoinedOrders")
     .Bind(b => b.Parquet().AtPath("_02_Intermediate/joined.parquet"))
 ```
 
-Its binding must be able to delete what it stores; pre-flight fails when it can't ([FT3023](/docs/diagnostics/FT3023.md)).
+`.Transient()` is an opt-in, so it comes before `.Bind`, and every environment's binding must be able to delete what it stores: the compiler rejects an arm that can't, the way it does for `.Persistent()`. A local file can delete; an in-memory item can't, and needs no clearing. Declared after `.Bind`, it fails the build ([FT1417](/docs/diagnostics/FT1417.md)), and its code fix moves it. If a store that can delete declines to in the selected environment, pre-flight fails ([FT3023](/docs/diagnostics/FT3023.md)).

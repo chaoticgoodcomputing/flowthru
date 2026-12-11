@@ -97,7 +97,7 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
       : Array.Empty<string>();
 
   /// <summary>
-  /// <c>true</c> when the item is transient (<see cref="Transient"/>): Core
+  /// <c>true</c> when the item is declared <c>.Transient()</c>: Core
   /// clears it after a run that succeeds.
   /// </summary>
   public bool IsTransient => Traits.Transient;
@@ -138,14 +138,6 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
         $"Item '{Label}': .Staged(…) is declared twice; declare it once."
       );
   }
-
-  /// <summary>
-  /// Make the item transient: data that only matters during a run. Core
-  /// clears it after a run that succeeds, and keeps it when the run fails, so
-  /// it can be inspected. Its binding must be able to delete what it stores;
-  /// pre-flight says when it can't.
-  /// </summary>
-  public TAnchor Transient() => WithTraits(Traits with { Transient = true });
 
   /// <summary>
   /// Resolve <paramref name="declared"/> against <paramref name="context"/>
@@ -261,8 +253,6 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
       dropped.Add("Bind(…)");
     if (declared.Traits.Staging is not null)
       dropped.Add("Staged(…)");
-    if (declared.Traits.Transient)
-      dropped.Add("Transient()");
     if (dropped.Count > 0)
       throw new InvalidOperationException(
         $"Item '{Label}': CheckGroup keeps only checks, but its group declares "

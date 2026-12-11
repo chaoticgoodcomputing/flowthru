@@ -75,7 +75,7 @@ public sealed class ParquetFormatSerializer<TRow>
   public ParquetFormatSerializer(ParquetItemOptions<TRow>? options) => _options = options;
 
   /// <inheritdoc/>
-  public StorageTraits Traits => new() { CanStream = true };
+  public StorageTraits Traits => new();
 
   /// <inheritdoc/>
   public async IAsyncEnumerable<TRow> DeserializeRows(
@@ -94,7 +94,7 @@ public sealed class ParquetFormatSerializer<TRow>
     // reports CanSeek == false; SeekableSpill makes it seekable by spilling to a
     // bounded temp file (O(object) disk, not O(object) RAM), so peak read memory
     // stays at one row group regardless of object size. An already-seekable
-    // source passes through untouched. This does not contradict Traits.CanStream:
+    // source passes through untouched. This does not contradict IFormatStreamReader:
     // streaming describes incremental row-group *consumption*, not seekability of
     // the underlying byte source.
     await using var spill = await SeekableSpill
