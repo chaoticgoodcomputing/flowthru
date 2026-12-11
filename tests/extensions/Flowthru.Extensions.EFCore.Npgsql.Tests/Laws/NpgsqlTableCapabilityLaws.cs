@@ -6,6 +6,7 @@ using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace Flowthru.Extensions.EFCore.Npgsql.Tests.Laws;
 
@@ -31,6 +32,13 @@ internal sealed class NpgsqlLawStores : IAsyncDisposable
     _providers.Add(services);
     return new BindingContext(services: services).ForItem("Records");
   }
+
+  /// <summary>
+  /// Close the idle pooled connections a law's databases left behind: each
+  /// fresh database gets its own pool, and the server's connection limit is
+  /// shared with every other test in the run.
+  /// </summary>
+  public static void Release() => NpgsqlConnection.ClearAllPools();
 
   public async ValueTask DisposeAsync()
   {
@@ -113,6 +121,9 @@ public class NpgsqlTableStreamableBindingLaws : IStreamableBindingLaws<TransferR
   [OneTimeTearDown]
   public async Task Stop() => await _stores.DisposeAsync();
 
+  [TearDown]
+  public void Release() => NpgsqlLawStores.Release();
+
   [SetUp]
   public async Task FreshDatabase() => _context = await _stores.ContextAsync();
 
@@ -147,6 +158,9 @@ public class NpgsqlTableStreamingSinkBindingLaws : IStreamingSinkBindingLaws<Tra
   [OneTimeTearDown]
   public async Task Stop() => await _stores.DisposeAsync();
 
+  [TearDown]
+  public void Release() => NpgsqlLawStores.Release();
+
   protected override IBinding<IEnumerable<TransferRecord>> CreateBinding() =>
     NpgsqlLawStores.Table();
 
@@ -173,6 +187,9 @@ public class NpgsqlTableBulkTransferBindingLaws : IStagedBulkImportBindingLaws<T
 
   [OneTimeTearDown]
   public async Task Stop() => await _stores.DisposeAsync();
+
+  [TearDown]
+  public void Release() => NpgsqlLawStores.Release();
 
   protected override IBinding<IEnumerable<TransferRecord>> CreateBinding() =>
     NpgsqlLawStores.Table();
@@ -206,6 +223,9 @@ public class NpgsqlCopyEfficientCountLaws(bool filtered)
 
   [OneTimeTearDown]
   public async Task Stop() => await _stores.DisposeAsync();
+
+  [TearDown]
+  public void Release() => NpgsqlLawStores.Release();
 
   [SetUp]
   public async Task FreshDatabase() => _context = await _stores.ContextAsync();
