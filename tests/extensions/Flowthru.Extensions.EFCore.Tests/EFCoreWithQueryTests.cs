@@ -101,6 +101,20 @@ public class EFCoreWithQueryTests
   }
 
   [Test]
+  public void IgnoringTheGlobalQueryFilters_MakesTheBindingReadOnly()
+  {
+    var ignoring = Item.Of<IEnumerable<TestEntity>>("A")
+      .Bind(b =>
+        b.Using<TestDbContext>()
+          .EFCoreTable()
+          .WithQuery(q => q.OrderBy(e => e.Id).IgnoreQueryFilters())
+      )
+      .Binding!;
+
+    Assert.That(ignoring.Traits.ReadOnlyReason, Does.Contain("WithQuery"));
+  }
+
+  [Test]
   public void AQueryThatOnlyOrdersOrIncludes_LeavesTheBindingWritable()
   {
     var plain = Item.Of<IEnumerable<TestEntity>>("A")
@@ -209,6 +223,103 @@ public class EFCoreWithQueryTests
       await db.Items.Select(e => e.Name).Distinct().ToArrayAsync(),
       Is.EqualTo(new[] { "rewritten" })
     );
+  }
+
+  // ── ItemFactory items carry the same traits ───────────────────────────
+
+  [Test]
+  public void ItemFactoryItems_WithAFilteringQuery_AreReadOnlyBindings()
+  {
+    var items = new IItem[]
+    {
+      ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>(
+        "A",
+        _factory,
+        queryCustomizer: HighOnly
+      ),
+      ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>(
+        "B",
+        _factory.CreateDbContext,
+        queryCustomizer: HighOnly
+      ),
+      ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>(
+        "C",
+        _factory,
+        queryCustomizer: HighOnly
+      ),
+      ItemFactory.Singleton.EFCore<TestSingletonEntity, TestDbContext>(
+        "D",
+        _factory,
+        queryCustomizer: q => q.Where(e => e.Id == 1)
+      ),
+    };
+
+    foreach (var item in items)
+      Assert.That(
+        ((IHasBindingTraits)item).BindingTraits.ReadOnlyReason,
+        Does.Contain("WithQuery"),
+        item.Label
+      );
+  }
+
+  [Test]
+  public void ItemFactoryItems_WithoutAFilter_StayWritable()
+  {
+    var ordered = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>(
+      "A",
+      _factory,
+      queryCustomizer: q => q.OrderBy(e => e.Id)
+    );
+    var plain = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("B", _factory);
+
+    Assert.That(((IHasBindingTraits)ordered).BindingTraits, Is.EqualTo(BindingTraits.Default));
+    Assert.That(((IHasBindingTraits)plain).BindingTraits, Is.EqualTo(BindingTraits.Default));
+  }
+
+  public sealed class HandBuiltCatalog(IDbContextFactory<TestDbContext> factory) : CatalogAbstract
+  {
+    public IItem<IEnumerable<TestEntity>> High { get; } =
+      ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>(
+        "High",
+        factory,
+        queryCustomizer: HighOnly
+      );
+  }
+
+  [Test]
+  public async Task WritingAFilteredItemFactoryItem_FailsHermeticPreFlight()
+  {
+    var services = new ServiceCollection();
+    services.AddFlowthru(b =>
+    {
+      b.RegisterCatalog(_ => new HandBuiltCatalog(_factory));
+      b.RegisterFlow<HandBuiltCatalog>(
+        "main",
+        c =>
+          FlowBuilder.CreateFlow(
+            "main",
+            p =>
+              p.AddStep<IEnumerable<TestEntity>, IEnumerable<TestEntity>>(
+                "rewrite",
+                rows => rows.ToList(),
+                c.High,
+                c.High
+              )
+          )
+      );
+    });
+    await using var sp = services.BuildServiceProvider();
+
+    var result = await sp.GetRequiredService<IFlowthruService>()
+      .RunAsync("main", new ExecutionOptions { ValidationDepth = ValidationDepth.Hermetic });
+
+    var error = result
+      .StepResults.OfType<StepResult.Failed>()
+      .Select(f => ((RuntimeError.PreFlightFailed)f.Error).Cause)
+      .OfType<PreFlightError.ReadOnlyItemWritten>()
+      .Single();
+    Assert.That((error.ItemId, error.StepLabel), Is.EqualTo(("High", "rewrite")));
+    Assert.That(await StoredIds(), Is.EqualTo(new[] { 1, 2, 3 }));
   }
 
   // ── Runtime backstop on each adapter ──────────────────────────────────

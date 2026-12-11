@@ -1,5 +1,6 @@
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore;
+using Flowthru.Data.Storage.EFCore.Internal;
 using Microsoft.EntityFrameworkCore;
 
 namespace Flowthru.Data.Catalog;
@@ -54,7 +55,12 @@ public static class EFCoreItemFactoryExtensions
       queryCustomizer,
       baseSaveFunc
     );
-    return new Item<IEnumerable<T>>(label, adapter, EFCoreChecks.Structural<IEnumerable<T>>());
+    return new Item<IEnumerable<T>>(
+      label,
+      adapter,
+      EFCoreChecks.Structural<IEnumerable<T>>(),
+      TraitsOf(queryCustomizer)
+    );
   }
 
   /// <summary>
@@ -83,7 +89,12 @@ public static class EFCoreItemFactoryExtensions
       queryCustomizer,
       baseSaveFunc
     );
-    return new Item<IEnumerable<T>>(label, adapter, EFCoreChecks.Structural<IEnumerable<T>>());
+    return new Item<IEnumerable<T>>(
+      label,
+      adapter,
+      EFCoreChecks.Structural<IEnumerable<T>>(),
+      TraitsOf(queryCustomizer)
+    );
   }
 
   /// <summary>
@@ -103,7 +114,12 @@ public static class EFCoreItemFactoryExtensions
     where T : class
   {
     var adapter = new EFCoreStorageAdapter<T>(context, allowEmptyData, queryCustomizer, saveFunc);
-    return new Item<IEnumerable<T>>(label, adapter, EFCoreChecks.Structural<IEnumerable<T>>());
+    return new Item<IEnumerable<T>>(
+      label,
+      adapter,
+      EFCoreChecks.Structural<IEnumerable<T>>(),
+      TraitsOf(queryCustomizer)
+    );
   }
 
   // ── Singleton.EFCore<T, TContext> ────────────────────────────────────
@@ -135,7 +151,7 @@ public static class EFCoreItemFactoryExtensions
       queryCustomizer,
       baseSaveFunc
     );
-    return new Item<T>(label, adapter, EFCoreChecks.Structural<T>());
+    return new Item<T>(label, adapter, EFCoreChecks.Structural<T>(), TraitsOf(queryCustomizer));
   }
 
   /// <summary>Single EF Core entity with a typed factory delegate.</summary>
@@ -161,7 +177,7 @@ public static class EFCoreItemFactoryExtensions
       queryCustomizer,
       baseSaveFunc
     );
-    return new Item<T>(label, adapter, EFCoreChecks.Structural<T>());
+    return new Item<T>(label, adapter, EFCoreChecks.Structural<T>(), TraitsOf(queryCustomizer));
   }
 
   /// <summary>Single EF Core entity bound to an injected DbContext (caller-owned).</summary>
@@ -182,7 +198,7 @@ public static class EFCoreItemFactoryExtensions
       queryCustomizer,
       saveFunc
     );
-    return new Item<T>(label, adapter, EFCoreChecks.Structural<T>());
+    return new Item<T>(label, adapter, EFCoreChecks.Structural<T>(), TraitsOf(queryCustomizer));
   }
 
   // ── Enumerable.EFCoreQuery<T, TContext> ──────────────────────────────
@@ -223,7 +239,12 @@ public static class EFCoreItemFactoryExtensions
       baseSaveFunc,
       scope ?? DbScope.Inferred(contextFactory)
     );
-    return new Item<IEnumerable<T>>(label, adapter, EFCoreChecks.Structural<IEnumerable<T>>());
+    return new Item<IEnumerable<T>>(
+      label,
+      adapter,
+      EFCoreChecks.Structural<IEnumerable<T>>(),
+      TraitsOf(queryCustomizer)
+    );
   }
 
   /// <summary>
@@ -254,7 +275,12 @@ public static class EFCoreItemFactoryExtensions
       baseSaveFunc,
       scope
     );
-    return new Item<IEnumerable<T>>(label, adapter, EFCoreChecks.Structural<IEnumerable<T>>());
+    return new Item<IEnumerable<T>>(
+      label,
+      adapter,
+      EFCoreChecks.Structural<IEnumerable<T>>(),
+      TraitsOf(queryCustomizer)
+    );
   }
 
   /// <summary>
@@ -280,6 +306,23 @@ public static class EFCoreItemFactoryExtensions
       saveFunc,
       scope
     );
-    return new Item<IEnumerable<T>>(label, adapter, EFCoreChecks.Structural<IEnumerable<T>>());
+    return new Item<IEnumerable<T>>(
+      label,
+      adapter,
+      EFCoreChecks.Structural<IEnumerable<T>>(),
+      TraitsOf(queryCustomizer)
+    );
   }
+
+  // The traits an EF Core binding with the same query reports: a query that
+  // filters the table makes the item read-only, so hermetic pre-flight fails a
+  // step that writes it.
+  private static BindingTraits TraitsOf<T>(Func<IQueryable<T>, IQueryable<T>>? queryCustomizer)
+    where T : class =>
+    FilteredQuery.Filters(queryCustomizer)
+      ? BindingTraits.Default with
+      {
+        ReadOnlyReason = FilteredQuery.ReadOnlyReason,
+      }
+      : BindingTraits.Default;
 }

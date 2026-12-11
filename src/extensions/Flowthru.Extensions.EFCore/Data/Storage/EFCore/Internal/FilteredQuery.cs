@@ -1,7 +1,9 @@
 using System.Linq.Expressions;
+using System.Reflection;
 using Flowthru.Prelude;
 using Flowthru.Validation.Runtime;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Query.Internal;
 
 namespace Flowthru.Data.Storage.EFCore.Internal;
 
@@ -46,15 +48,23 @@ internal static class FilteredQuery
 
   /// <summary>
   /// <c>true</c> when <paramref name="customizer"/> may leave rows out. Runs
-  /// the customizer over an empty in-memory query, so it performs no I/O; a
-  /// customizer that throws there counts as a filter.
+  /// the customizer over an EF Core query that can't reach a database, so it
+  /// performs no I/O; a customizer that throws there, or tries to run the
+  /// query, counts as a filter.
   /// </summary>
+  /// <remarks>
+  /// The probe needs EF Core's own query provider: EF Core's operators
+  /// (<c>IgnoreQueryFilters</c>, <c>Include</c>, <c>AsNoTracking</c>) return
+  /// any other source unchanged, so over an in-memory query they leave no
+  /// trace to inspect.
+  /// </remarks>
   public static bool Filters<T>(Func<IQueryable<T>, IQueryable<T>>? customizer)
     where T : class
   {
     if (customizer is null)
       return false;
-    var root = Array.Empty<T>().AsQueryable();
+    var placeholder = Array.Empty<T>().AsQueryable();
+    var root = ProbeRoot(placeholder);
     Expression expression;
     try
     {
@@ -73,8 +83,16 @@ internal static class FilteredQuery
       expression = call.Arguments[0];
     }
     return expression is not ConstantExpression { Value: var value }
-      || !ReferenceEquals(value, root);
+      || !ReferenceEquals(value, placeholder);
   }
+
+#pragma warning disable EF1001 // EF Core's query provider is the only one its operators act on.
+  private static IQueryable<T> ProbeRoot<T>(IQueryable<T> placeholder) =>
+    new EntityQueryable<T>(
+      new EntityQueryProvider(DispatchProxy.Create<IQueryCompiler, UnreachableQueryCompiler>()),
+      Expression.Constant(placeholder, typeof(IQueryable<T>))
+    );
+#pragma warning restore EF1001
 
   /// <summary>
   /// The failure a filtered item's save returns: nothing is written.
@@ -90,10 +108,23 @@ internal static class FilteredQuery
       )
     );
 
-  private static bool IsRowPreserving(System.Reflection.MethodInfo method) =>
+  private static bool IsRowPreserving(MethodInfo method) =>
     (
       method.DeclaringType == typeof(Queryable)
       || method.DeclaringType == typeof(EntityFrameworkQueryableExtensions)
       || method.DeclaringType == typeof(RelationalQueryableExtensions)
     ) && RowPreserving.Contains(method.Name);
+}
+
+/// <summary>
+/// The query compiler behind <see cref="FilteredQuery"/>'s probe: it has no
+/// database, so running the probe's query fails instead of reaching one.
+/// </summary>
+internal class UnreachableQueryCompiler : DispatchProxy
+{
+  /// <inheritdoc/>
+  protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
+    throw new InvalidOperationException(
+      "A WithQuery(…) customizer ran its query while Flowthru inspected it."
+    );
 }
