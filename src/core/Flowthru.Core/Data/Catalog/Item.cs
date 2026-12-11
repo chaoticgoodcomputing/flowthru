@@ -779,8 +779,12 @@ public sealed class Item<T>
   public ISupportsBulkExport? TryGetBulkExport() => _storage as ISupportsBulkExport;
 
   /// <inheritdoc/>
+  /// <remarks>
+  /// Withheld when the item can't be written: its adapter is read-only, or
+  /// its constraints forbid writing.
+  /// </remarks>
   public ISupportsBulkImport? TryGetBulkImport() =>
-    PermitsWrite ? _storage as ISupportsBulkImport : null;
+    _storage.Traits.CanWrite && PermitsWrite ? _storage as ISupportsBulkImport : null;
 
   /// <inheritdoc/>
   public ISupportsStagedLeftoverCleanup? TryGetStagedLeftoverCleanup() =>

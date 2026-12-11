@@ -223,6 +223,14 @@ public class ConstrainOnAnchorTests
     );
   }
 
+  [Test]
+  public void AnUnconstrainedItemOverAReadOnlyImporter_WithholdsItsBulkImport()
+  {
+    var item = new Item<IEnumerable<Company>>("ReadOnlyStore", new BulkAdapter(canWrite: false));
+
+    Assert.That(item.TryGetBulkImport(), Is.Null);
+  }
+
   private sealed record BulkBinding : IBinding<IEnumerable<Company>>
   {
     public string Format => "bulk";
@@ -236,14 +244,14 @@ public class ConstrainOnAnchorTests
       new BulkAdapter();
   }
 
-  private sealed class BulkAdapter
+  private sealed class BulkAdapter(bool canWrite = true)
     : IStorageAdapter<IEnumerable<Company>>,
       ISupportsBulkImport,
       ISupportsStreamingSink<Company>
   {
     private readonly MemoryStorageAdapter<IEnumerable<Company>> _inner = new();
 
-    public StorageTraits Traits => _inner.Traits;
+    public StorageTraits Traits => _inner.Traits with { CanWrite = canWrite };
 
     public FlowIO<IEnumerable<Company>> Load() => _inner.Load();
 
