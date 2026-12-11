@@ -155,7 +155,7 @@ public class EnvironmentSelectionTests
   {
     var exit = await FlowthruCli.RunStandaloneAsync(["check", "--env", "Prod"], Configure);
 
-    Assert.That(exit, Is.EqualTo(1));
+    Assert.That(exit, Is.EqualTo(CheckExitCodes.CouldNotCheck));
     Assert.That(
       _err.ToString(),
       Does.Contain("FT3012").And.Contain("'Prod'").And.Contain("Development, Staging")

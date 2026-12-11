@@ -84,5 +84,19 @@ public class S3MediumFactoryLaws : IStorageMediumFactoryLaws<S3Medium>
 
     public Task<ByteLocation> LocateObject(string bucket, string key, CancellationToken ct) =>
       Count(inner.LocateObject(bucket, key, ct));
+
+    public Task<S3ObjectVersion?> ReadObjectVersion(
+      string bucket,
+      string key,
+      CancellationToken ct
+    ) => Count(inner.ReadObjectVersion(bucket, key, ct));
+
+    public Task<bool> PutObjectIfVersion(
+      string bucket,
+      string key,
+      Stream content,
+      string? expectedETag,
+      CancellationToken ct
+    ) => Count(inner.PutObjectIfVersion(bucket, key, content, expectedETag, ct));
   }
 }

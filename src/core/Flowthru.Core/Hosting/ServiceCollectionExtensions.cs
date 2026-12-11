@@ -98,6 +98,13 @@ public static class ServiceCollectionExtensions
       Flowthru.State.IDocumentUpgrader,
       Flowthru.State.RecordedMetadataMarkFailuresUpgrader
     >();
+    // The state lock's protocol; a host (or a test) may register its own
+    // clock and timings first.
+    services.TryAddSingleton(sp => new Flowthru.State.StateLocking(sp.GetService<TimeProvider>()));
+    services.AddSingleton(sp => new Flowthru.State.StateLocks(
+      sp,
+      sp.GetRequiredService<FlowthruServiceBuilder>()
+    ));
     services.AddSingleton(sp => new Flowthru.State.StateMigrator(
       sp,
       sp.GetRequiredService<FlowthruServiceBuilder>()

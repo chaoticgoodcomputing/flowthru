@@ -96,6 +96,23 @@ public abstract record RuntimeError
   }
 
   /// <summary>
+  /// The operation lost the state lock it held on a recorded-metadata
+  /// document: its lease lapsed without being renewed and another operation
+  /// took over, or <c>flowthru unlock</c> broke it. The operation's state was
+  /// still saved, but another operation may have written the same document
+  /// meanwhile.
+  /// </summary>
+  /// <param name="Location">Where the lock record lives.</param>
+  /// <param name="Detail">How it was lost, as a sentence.</param>
+  public sealed record StateLockLost(string Location, string Detail) : RuntimeError
+  {
+    public override string Message =>
+      $"Lost the recorded metadata's lock at {Location}: {Detail} This run's state was saved, "
+      + "but another operation may have written it meanwhile: run `flowthru check` to "
+      + "judge the stored data again.";
+  }
+
+  /// <summary>
   /// A pre-flight invariant was violated at runtime — i.e. a flow that
   /// passed pre-flight failed during execution in a way pre-flight should
   /// have predicted. <strong>This indicates a bug in Flowthru itself</strong>

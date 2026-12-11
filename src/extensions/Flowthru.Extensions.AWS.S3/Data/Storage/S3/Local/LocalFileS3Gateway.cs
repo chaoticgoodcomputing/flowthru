@@ -29,9 +29,11 @@ namespace Flowthru.Data.Storage.S3.Local;
 /// detail the fingerprint contract does not constrain).
 /// </para>
 /// <para>
-/// <strong>Single-process, no locking.</strong> Meant for local development,
-/// demos, and tests — not shared or production storage. For that, use
-/// <c>UseS3()</c> over the AWS-backed gateway.
+/// <strong>Single-process.</strong> Meant for local development, demos, and
+/// tests — not shared or production storage. For that, use <c>UseS3()</c>
+/// over the AWS-backed gateway. <see cref="PutObjectIfVersion"/> is atomic
+/// only among the gateways of one process: two processes over one root can
+/// both win a conditional write.
 /// </para>
 /// <para>
 /// <strong>Reads are forward-only, on purpose.</strong> <see cref="GetObject"/>
@@ -155,6 +157,66 @@ public sealed class LocalFileS3Gateway : IS3Gateway
     ct.ThrowIfCancellationRequested();
     return Task.FromResult<ByteLocation>(new ByteLocation.LocalFile(ResolvePath(bucket, key)));
   }
+
+  /// <inheritdoc/>
+  public async Task<S3ObjectVersion?> ReadObjectVersion(
+    string bucket,
+    string key,
+    CancellationToken ct
+  )
+  {
+    var path = ResolvePath(bucket, key);
+    await s_conditional.WaitAsync(ct).ConfigureAwait(false);
+    try
+    {
+      if (!File.Exists(path))
+        return null;
+      var content = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
+      return new S3ObjectVersion(content, Hash(content));
+    }
+    finally
+    {
+      s_conditional.Release();
+    }
+  }
+
+  /// <inheritdoc/>
+  public async Task<bool> PutObjectIfVersion(
+    string bucket,
+    string key,
+    Stream content,
+    string? expectedETag,
+    CancellationToken ct
+  )
+  {
+    if (content is null)
+      throw new ArgumentNullException(nameof(content));
+    var path = ResolvePath(bucket, key);
+    await s_conditional.WaitAsync(ct).ConfigureAwait(false);
+    try
+    {
+      var current = File.Exists(path)
+        ? Hash(await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false))
+        : null;
+      if (current != expectedETag)
+        return false;
+      await AtomicFileWrite
+        .WriteAsync(path, (file, token) => content.CopyToAsync(file, token), ct)
+        .ConfigureAwait(false);
+      return true;
+    }
+    finally
+    {
+      s_conditional.Release();
+    }
+  }
+
+  // Serializes conditional reads and writes across every gateway in the
+  // process, so a compare-and-set is atomic among them.
+  private static readonly SemaphoreSlim s_conditional = new(1, 1);
+
+  private static string Hash(byte[] content) =>
+    Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant();
 
   // Map (bucket, key) to a path under the root, rejecting any key that escapes
   // it. Key segments are split on '/' so an S3 key maps to a nested path on any

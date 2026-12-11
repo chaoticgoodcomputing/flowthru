@@ -165,5 +165,19 @@ public class S3ByteLocationTests
 
     public Task<string?> GetETag(string bucket, string key, CancellationToken ct) =>
       Task.FromResult<string?>(null);
+
+    public Task<S3ObjectVersion?> ReadObjectVersion(
+      string bucket,
+      string key,
+      CancellationToken ct
+    ) => Task.FromResult<S3ObjectVersion?>(null);
+
+    public Task<bool> PutObjectIfVersion(
+      string bucket,
+      string key,
+      Stream content,
+      string? expectedETag,
+      CancellationToken ct
+    ) => Task.FromResult(false);
   }
 }

@@ -57,6 +57,9 @@
 | FT3023  | Flowthru.Validation | Error    | Pre-flight: a transient item's store can't delete what it stores                  |
 | FT3024  | Flowthru.Validation | Error    | Pre-flight: provisioning an item's namespace or table failed                      |
 | FT3025  | Flowthru.Validation | Error    | Pre-flight: a step mixes staged and direct writes on a single-writer store       |
+| FT3030  | Flowthru.Validation | Error    | Pre-flight: the state lock is held by another operation                           |
+| FT3031  | Flowthru.Validation | Error    | Pre-flight: recorded metadata is bound to a store that can't hold a state lock    |
+| FT3032  | Flowthru.Validation | Error    | Pre-flight: the state lock record couldn't be read, written or understood         |
 | FT4001  | Flowthru.Runtime    | Error    | Runtime: external failure                                                         |
 | FT4002  | Flowthru.Runtime    | Error    | Runtime: step failed                                                              |
 | FT4003  | Flowthru.Runtime    | Error    | Runtime: cancelled                                                                |
@@ -65,6 +68,7 @@
 | FT4006  | Flowthru.Runtime    | Error    | Runtime: constraint violated                                                      |
 | FT4007  | Flowthru.Runtime    | Error    | Runtime: item check failed before write                                           |
 | FT4008  | Flowthru.Runtime    | Error    | Runtime: a step it depends on failed, so it did not run                           |
+| FT4011  | Flowthru.Runtime    | Error    | Runtime: the state lock was lost while the operation ran                          |
 | FT5001  | Flowthru.FUnit      | Warning  | FUnit context registered no fixtures                                              |
 | FT5002  | Flowthru.FUnit      | Warning  | Core code attempts throw inside of method with IO/Eff return value                |
 | FT5003  | Flowthru.Security   | Warning  | SecretText.Reveal() used in a log / interpolation / format position               |

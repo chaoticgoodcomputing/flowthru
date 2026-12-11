@@ -175,7 +175,23 @@ public static class RecordedMetadataStore
       );
   }
 
-  private static async Task<bool> UpdateAsync(
+  private static Task<bool> UpdateAsync(
+    IItem<RecordedMetadata> item,
+    Func<RecordedMetadata, RecordedMetadata> update,
+    CancellationToken cancellationToken
+  ) =>
+    // Under a run's shared state lock, the re-load, merge and write take the
+    // document's writer slot, so concurrent runs never lose each other's saves.
+    StateLockSession.Current
+      is { } session
+      ? session.WritingAsync(
+        item,
+        () => LoadMergeAndWriteAsync(item, update, cancellationToken),
+        cancellationToken
+      )
+      : LoadMergeAndWriteAsync(item, update, cancellationToken);
+
+  private static async Task<bool> LoadMergeAndWriteAsync(
     IItem<RecordedMetadata> item,
     Func<RecordedMetadata, RecordedMetadata> update,
     CancellationToken cancellationToken

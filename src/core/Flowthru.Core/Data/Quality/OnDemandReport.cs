@@ -22,13 +22,33 @@ public sealed record OnDemandReport(
   /// </summary>
   public IReadOnlyList<string> InvalidItems { get; init; } = [];
 
+  /// <summary>
+  /// How the check lost the state lock it held while it ran; <c>null</c> when
+  /// it held it throughout. A check that lost it may have raced a step
+  /// rewriting an item it judged.
+  /// </summary>
+  public Validation.Runtime.RuntimeError.StateLockLost? StateLockLost { get; init; }
+
+  /// <summary>
+  /// <c>true</c> when the check couldn't judge everything it was asked to: an
+  /// item with checks to run couldn't be loaded, an Error resource check
+  /// failed (the store or service it checks isn't healthy), or the check lost
+  /// the state lock. <see cref="InvalidItems"/> then undercounts what may be
+  /// wrong.
+  /// </summary>
+  public bool Incomplete =>
+    StateLockLost is not null
+    || Items.Any(i => !i.Loaded)
+    || Resources.Any(r => r.Results.Any(c => c.Failed && c.Severity == CheckSeverity.Error));
+
   /// <summary>Nothing checked.</summary>
   public static OnDemandReport Empty { get; } = new([], [], []);
 
   /// <summary>
   /// <c>true</c> when some <see cref="CheckSeverity.Error"/> check failed, or an
-  /// item with checks to run couldn't be loaded (<see cref="ItemReport.Loaded"/>):
-  /// the exit code cron or CI acts on.
+  /// item with checks to run couldn't be loaded (<see cref="ItemReport.Loaded"/>).
+  /// An Error failure on an item no step writes counts here but marks
+  /// nothing; <c>flowthru check</c>'s exit code counts <see cref="InvalidItems"/>.
   /// </summary>
   public bool HasErrors =>
     Items.Any(i => !i.Loaded || i.Errors.Count > 0)

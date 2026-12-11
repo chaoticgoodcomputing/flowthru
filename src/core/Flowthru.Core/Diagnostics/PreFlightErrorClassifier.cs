@@ -155,6 +155,24 @@ public static class PreFlightErrorClassifier
         rm.Message,
         rm
       ),
+      PreFlightError.StateLocked sl => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightStateLocked,
+        "StateLocked",
+        sl.Message,
+        sl
+      ),
+      PreFlightError.StateStoreCannotLock sc => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightStateStoreCannotLock,
+        "StateStoreCannotLock",
+        sc.Message,
+        sc
+      ),
+      PreFlightError.StateLockFailed sf => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightStateLockFailed,
+        "StateLockFailed",
+        sf.Message,
+        sf
+      ),
       PreFlightError.External e => new PreFlightErrorReport(
         e.Cause.DiagnosticCode,
         e.Cause.Category,

@@ -14,11 +14,16 @@ namespace Flowthru.Data.Storage;
 /// is <c>false</c>.
 /// </para>
 /// </remarks>
-public sealed class MemoryStorageAdapter<T> : IStorageAdapter<T>, ISupportsDelete
+public sealed class MemoryStorageAdapter<T>
+  : IStorageAdapter<T>,
+    ISupportsDelete,
+    ISupportsStateLock
 {
   private T? _data;
   private bool _hasData;
   private readonly object _lock = new();
+  private readonly string _lockLocation = $"memory:{Guid.NewGuid():N}";
+  private StateLockRecord? _lockRecord;
 
   /// <inheritdoc/>
   public StorageTraits Traits { get; } = new() { IsPersistent = false };
@@ -97,5 +102,33 @@ public sealed class MemoryStorageAdapter<T> : IStorageAdapter<T>, ISupportsDelet
         _hasData = false;
       }
       return FlowUnit.Default;
+    });
+
+  /// <inheritdoc/>
+  /// <remarks>This adapter's own: two adapters never share a lock record.</remarks>
+  public string LockLocation => _lockLocation;
+
+  /// <inheritdoc/>
+  public FlowIO<StateLockRecord?> ReadLock() =>
+    FlowIO.Lift(() =>
+    {
+      lock (_lock)
+      {
+        return _lockRecord;
+      }
+    });
+
+  /// <inheritdoc/>
+  public FlowIO<bool> WriteLock(string content, string? expectedVersion) =>
+    FlowIO.Lift(() =>
+    {
+      ArgumentNullException.ThrowIfNull(content);
+      lock (_lock)
+      {
+        if (_lockRecord?.Version != expectedVersion)
+          return false;
+        _lockRecord = new StateLockRecord(content, Guid.NewGuid().ToString("N"));
+        return true;
+      }
     });
 }

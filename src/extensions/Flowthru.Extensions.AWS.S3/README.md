@@ -108,3 +108,11 @@ point that also lets tests run offline. For shared or production storage, use `U
   medium's sentinel probe makes.)
 - **Caching** — S3-backed Items are fingerprintable via the object ETag (one HEAD
   request, no body transfer), so they participate in Flowthru's cache plan.
+- **State lock** — recorded metadata bound to S3
+  (`b.UseRecordedMetadataStorage(m => m.Json().OnS3("ops").At("state/metadata.json"))`)
+  keeps its state lock in the object `<key>.lock` beside it. The lock is written with S3
+  conditional writes (`If-None-Match: *` to create, `If-Match: "<etag>"` to replace), so
+  the credentials need `s3:GetObject` and `s3:PutObject` on that key too. AWS S3 and
+  MinIO honor conditional writes atomically. A store that ignores them, or doesn't apply
+  them atomically (the S3Mock test server, for one), can let two operations hold the
+  lock at once. The `UseLocalS3` stub applies them atomically within one process only.

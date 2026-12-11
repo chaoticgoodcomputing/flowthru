@@ -389,6 +389,12 @@ _Avoid_: cache (the cache can be thrown away; recorded metadata can't), state fi
 **Invalid mark**: The [[Recorded metadata]] entry that makes readers refuse an Item: every Error [[Check]] its stored data failed, keyed by check, each with the check's definition and the fingerprint of the data it judged. A Step's write replaces it with that write's results, so a write that passes clears it; `flowthru check` adds the failures it finds on an Item a Step writes and never removes one. Only a rewrite clears a mark: data fixed by hand stays refused, as missing data would.
 _Avoid_: invalid flag, lifting a mark
 
+**State lock**: The lock each [[Recorded metadata]] document carries, so operations never write it over one another. A run that writes holds it shared with other runs; `flowthru check`, `flowthru migrate --apply` and `flowthru clean --apply` hold it alone, so a check never judges an Item while a Step rewrites it. Each holder has a lease it renews: one that stops renewing loses the lock when the lease expires. An operation that finds the lock held is refused (FT3030) unless it was given `--wait <timeout>`. `flowthru unlock` shows who holds it and breaks a holder's lock by id. The lock record lives beside the document (`metadata.json.lock`), in any store that implements `ISupportsStateLock`.
+_Avoid_: run lock (checks, migrations and cleans hold it too), mutex, lease (the lease is how long a holder keeps it)
+
+**Check exit code**: What `flowthru check` exits with. A number from 0 to 125 is how many checked Items are marked invalid ([[Invalid mark]]), capped at 125. 255 means the check couldn't judge everything it was asked to. 0 means no checked Item is refused.
+_Avoid_: failure count (it counts Items, not failed checks)
+
 **Migration (recorded state)**: Upgrading recorded metadata, and any other durable document Flowthru or an extension keeps, to the version the installed Flowthru reads — one version step at a time, with `flowthru migrate` (plan) and `flowthru migrate --apply` (write). Code changes are not migrations in this sense: they go through the analyzers' code fixes.
 _Avoid_: schema migration (suggests database DDL), upgrade (too broad)
 

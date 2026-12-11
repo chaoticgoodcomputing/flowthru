@@ -16,6 +16,8 @@ exemplars:
 
 *(2026-12-11: moved here from Core's ADR directory, where it was number 0025, because Core and the extensions decide it together. Core leaves that number unused.)*
 
+*(2026-12-11: amended. `clean --apply` and `clean adopt` hold the state lock on every recorded-metadata document in scope exclusively until they finish, so no run provisions into a namespace being dropped; planning takes no lock. See [0036](/docs/adr/0036-a-state-lock-keeps-runs-and-checks-apart.md).)*
+
 EF Core's ephemeral resources (`UseEphemeralDatabase`, `UseEphemeralSchema`) created a database or schema before a run and dropped it after, `--dry-run` included, with no check that the run had created it. Pointed at an existing schema, a run, or a dry run, dropped it. `PreserveOnFailure` kept it only when the run failed. Write-audit-publish ([ADR-0033](/docs/adr/0033-write-audit-publish.md)) made staging an item, so the ephemeral resources' remaining job was creating and removing the places items live.
 
 ## Decided

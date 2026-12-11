@@ -22,6 +22,8 @@ Flowthru reads and writes S3 through `Flowthru.Extensions.AWS.S3` — an `IStora
 
 **Pre-flight write-reachability is a sentinel PUT+DELETE.** On an item that declares the built-in write-target check, `ProbeWriteTarget()` PUTs a zero-byte sentinel beside the target key and best-effort deletes it, mapping any refusal — denied `s3:PutObject`, missing bucket, unreachable endpoint — to a `WriteAccessDenied` `ValidationResult` at pre-flight rather than a runtime exception. This is the direct mirror of `LocalFileWriteProbe`'s filesystem sentinel and the only honest way an object store proves write access ahead of execution. It briefly creates an object (which can fire bucket notifications) — the same trade-off the filesystem probe already makes.
 
+*(2026-12-11: amended. The gateway gains two conditional-write members, `ReadObjectVersion` and `PutObjectIfVersion` (`If-None-Match: *` to create, `If-Match: <etag>` to replace), so the medium can hold the state lock beside a recorded-metadata object; see [0036](/docs/adr/0036-a-state-lock-keeps-runs-and-checks-apart.md). The S3Mock test server doesn't apply `If-Match` atomically, so the lock's laws run against the offline gateway and a live bucket.)*
+
 **S3-backed items are cacheable via ETag.** The medium implements `ISupportsFingerprint` over the object ETag (one HEAD, no body transfer) — stable, content-sensitive, cheap — exactly the HTTP medium's approach. An absent object surfaces a FlowIO failure ("fingerprint unknown" → cache miss), never a pre-flight abort.
 
 ## Considered Options

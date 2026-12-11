@@ -107,15 +107,23 @@ public interface IFlowthruService
   /// item when <c>null</c> or empty.
   /// </param>
   /// <param name="force">Re-run every check, ignoring cached passes.</param>
+  /// <param name="stateLockWait">
+  /// How long to wait for the state lock of the recorded metadata while a run
+  /// (or another check, migrate or clean) holds it. The check holds the lock
+  /// alone until it has saved its marks, so no step rewrites an item between
+  /// the check judging it and marking it.
+  /// </param>
   /// <param name="cancellationToken">Cancellation.</param>
   /// <exception cref="PreFlightFailedException">
   /// The registered flows fail pre-flight (an unknown environment, an item that
-  /// can't be bound, a structurally invalid merged DAG), or the cache manifest
-  /// is refused: a newer Flowthru wrote it, or it can't be read.
+  /// can't be bound, a structurally invalid merged DAG); the cache manifest or
+  /// recorded metadata is refused (a newer Flowthru wrote it, or it can't be
+  /// read); or the state lock wasn't taken (FT3030, FT3031, FT3032).
   /// </exception>
   Task<Flowthru.Data.Quality.OnDemandReport> CheckAsync(
     IReadOnlyCollection<string>? items = null,
     bool force = false,
+    TimeSpan stateLockWait = default,
     CancellationToken cancellationToken = default
   );
 }

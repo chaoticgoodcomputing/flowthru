@@ -591,6 +591,37 @@ public sealed class FlowthruService : IFlowthruService
         declareAll: false
       );
     var metadataUsable = true;
+    // A run that writes holds its recorded metadata's state lock shared, from
+    // before it reads the marks until it has saved them: runs overlap, but
+    // never with `flowthru check`, `migrate --apply` or `clean`, which hold it
+    // alone. Refused, it fails pre-flight; with validation off it goes ahead
+    // without the lock, as runs did before there was one.
+    Flowthru.State.StateLockSession? stateLock = null;
+    if (metadataRouting is not null && options.DryRun != DryRunOption.On)
+    {
+      switch (
+        await Locking()
+          .AcquireAsync(
+            metadataRouting.Items,
+            Flowthru.State.StateLockMode.Shared,
+            "run",
+            options.StateLockWait,
+            cancellationToken
+          )
+          .ConfigureAwait(false)
+      )
+      {
+        case Flowthru.State.StateLockAcquisition.Acquired acquired:
+          stateLock = acquired.Session;
+          break;
+        case Flowthru.State.StateLockAcquisition.Refused refused:
+          stateRefusals.AddRange(refused.Errors);
+          metadataUsable = options.ValidationDepth == ValidationDepth.None;
+          break;
+      }
+    }
+    await using var stateLockLease = stateLock;
+    using var stateLockScope = stateLock?.Use();
     IReadOnlyDictionary<string, InvalidItemMark>? invalidMarks = null;
     if (metadataRouting is not null)
     {
@@ -599,7 +630,7 @@ public sealed class FlowthruService : IFlowthruService
         .ConfigureAwait(false);
       invalidMarks = marks;
       stateRefusals.AddRange(refusals);
-      metadataUsable = refusals.Count == 0;
+      metadataUsable = metadataUsable && refusals.Count == 0;
     }
     var checkCache =
       manifestLoad is not null && manifestLoad.TryGetManifest(out var startingManifest)
@@ -1054,6 +1085,20 @@ public sealed class FlowthruService : IFlowthruService
           cancellationToken
         )
         .ConfigureAwait(false);
+      // The lease lapsed or was broken mid-run: the state was saved, but
+      // another operation may have written it meanwhile, so the run fails.
+      if (stateLock is not null)
+        await stateLock.VerifyAsync(cancellationToken).ConfigureAwait(false);
+      if (stateLock?.Lost is { } lost)
+        flowResult = new FlowResult(
+          [.. flowResult.StepResults, new StepResult.Failed("state-lock", lost, TimeSpan.Zero)],
+          flowResult.Duration
+        )
+        {
+          CheckReports = flowResult.CheckReports,
+          ResourceReports = flowResult.ResourceReports,
+          Observations = flowResult.Observations,
+        };
     }
 
     // A run that succeeded clears the transient items it wrote; one that
@@ -1272,6 +1317,9 @@ public sealed class FlowthruService : IFlowthruService
             PreFlightError.CacheManifestRefused => "preflight:cache-manifest",
             PreFlightError.StateNeedsMigration sm => $"preflight:state:{sm.Location}",
             PreFlightError.RecordedMetadataRefused rm => $"preflight:state:{rm.Location}",
+            PreFlightError.StateLocked sl => $"preflight:state-lock:{sl.Location}",
+            PreFlightError.StateStoreCannotLock sc => $"preflight:state-lock:{sc.Location}",
+            PreFlightError.StateLockFailed sf => $"preflight:state-lock:{sf.Location}",
             PreFlightError.DuplicateProducer dp => $"preflight:dag:{dp.ItemId}",
             PreFlightError.CircularDependency => $"preflight:dag:cycle[{i}]",
             PreFlightError.DuplicateLabel dl => $"preflight:dag:label:{dl.Scope}:{dl.Label}",
@@ -1293,6 +1341,9 @@ public sealed class FlowthruService : IFlowthruService
     return new FlowResult(failures) { PreFlightFailed = true };
   }
 
+  private Flowthru.State.StateLocking Locking() =>
+    _services.GetService<Flowthru.State.StateLocking>() ?? new Flowthru.State.StateLocking();
+
   /// <inheritdoc/>
   public IReadOnlyList<Flowthru.Data.Quality.CheckTimingRow> ResolveCheckTimings() =>
     _merged.Value switch
@@ -1310,6 +1361,7 @@ public sealed class FlowthruService : IFlowthruService
   public async Task<OnDemandReport> CheckAsync(
     IReadOnlyCollection<string>? items = null,
     bool force = false,
+    TimeSpan stateLockWait = default,
     CancellationToken cancellationToken = default
   )
   {
@@ -1345,6 +1397,33 @@ public sealed class FlowthruService : IFlowthruService
       _registry.CatalogTypes,
       declareAll: false
     );
+    // A check holds the state lock alone, from before it reads the marks
+    // until it has saved them, so no step rewrites an item between the check
+    // judging its stored data and the check marking it.
+    Flowthru.State.StateLockSession? stateLock = null;
+    if (metadataRouting is not null)
+    {
+      switch (
+        await Locking()
+          .AcquireAsync(
+            metadataRouting.Items,
+            Flowthru.State.StateLockMode.Exclusive,
+            "check",
+            stateLockWait,
+            cancellationToken
+          )
+          .ConfigureAwait(false)
+      )
+      {
+        case Flowthru.State.StateLockAcquisition.Acquired acquired:
+          stateLock = acquired.Session;
+          break;
+        case Flowthru.State.StateLockAcquisition.Refused refused:
+          throw new PreFlightFailedException(refused.Errors);
+      }
+    }
+    await using var stateLockLease = stateLock;
+    using var stateLockScope = stateLock?.Use();
     CheckCache? checkCache = null;
     if (manifestItem is not null)
     {
@@ -1442,7 +1521,13 @@ public sealed class FlowthruService : IFlowthruService
         .Where(i => checkCache.InvalidMark(i.Label) is not null)
         .Select(i => i.Label)
         .ToList();
-    return new OnDemandReport(itemReports, resourceReports, []) { InvalidItems = stillInvalid };
+    if (stateLock is not null)
+      await stateLock.VerifyAsync(cancellationToken).ConfigureAwait(false);
+    return new OnDemandReport(itemReports, resourceReports, [])
+    {
+      InvalidItems = stillInvalid,
+      StateLockLost = stateLock?.Lost,
+    };
   }
 
   /// <summary>
