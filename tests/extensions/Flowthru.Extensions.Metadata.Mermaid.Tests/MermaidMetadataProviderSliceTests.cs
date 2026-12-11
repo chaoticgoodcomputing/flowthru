@@ -2,6 +2,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Mermaid;
 using Flowthru.Flow;
+using Flowthru.Tests.Kits.Catalog;
 using SysIO = System.IO;
 
 namespace Flowthru.Extensions.Metadata.Mermaid.Tests;
@@ -50,11 +51,11 @@ public class MermaidMetadataProviderSliceTests
   /// </summary>
   private static FlowMetadataContext BuildSliceContext()
   {
-    var raw = ItemFactory.Singleton.Memory<int>("raw");
-    var stage1 = ItemFactory.Singleton.Memory<int>("stage1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("stage2");
-    var stage3 = ItemFactory.Singleton.Memory<int>("stage3");
-    var stage4 = ItemFactory.Singleton.Memory<int>("stage4");
+    var raw = TestItems.Memory<int>("raw");
+    var stage1 = TestItems.Memory<int>("stage1");
+    var stage2 = TestItems.Memory<int>("stage2");
+    var stage3 = TestItems.Memory<int>("stage3");
+    var stage4 = TestItems.Memory<int>("stage4");
 
     var merged = FlowBuilder.CreateFlow(
       "__merged__",
@@ -181,9 +182,9 @@ public class MermaidMetadataProviderSliceTests
   {
     // Build a fresh context where every step is active so the subgraph
     // partitioning is the only behaviour under test.
-    var raw = ItemFactory.Singleton.Memory<int>("raw");
-    var stage1 = ItemFactory.Singleton.Memory<int>("stage1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("stage2");
+    var raw = TestItems.Memory<int>("raw");
+    var stage1 = TestItems.Memory<int>("stage1");
+    var stage2 = TestItems.Memory<int>("stage2");
     var flow = FlowBuilder.CreateFlow(
       "MyFlow",
       b =>

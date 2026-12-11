@@ -6,6 +6,7 @@ using Flowthru.Diagnostics.Mermaid.Internal;
 using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Step;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Extensions.Metadata.Mermaid.Tests;
@@ -39,8 +40,8 @@ public class MermaidServiceLegendTests
   [Test]
   public void RenderDag_StepWithService_EmitsLegendAndInline_NoLanguageTag()
   {
-    var root = ItemFactory.Singleton.Memory<int>("leg-root");
-    var output = ItemFactory.Singleton.Memory<int>("leg-out");
+    var root = TestItems.Memory<int>("leg-root");
+    var output = TestItems.Memory<int>("leg-out");
     var step = new PythonishStep(
       "transform",
       root,
@@ -103,8 +104,8 @@ public class MermaidServiceLegendTests
   [Test]
   public void RenderDag_CacheNeutralService_ExcludedFromInlineAndLegend()
   {
-    var root = ItemFactory.Singleton.Memory<int>("obs-root");
-    var output = ItemFactory.Singleton.Memory<int>("obs-out");
+    var root = TestItems.Memory<int>("obs-root");
+    var output = TestItems.Memory<int>("obs-out");
     // Step uses a real service plus a cache-neutral one (the ILogger
     // shape). Only the real service should show inline and in the legend.
     var step = new PythonishStep(

@@ -2,6 +2,7 @@ using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Mermaid;
 using Flowthru.Diagnostics.Mermaid.Internal;
 using Flowthru.Flow;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Extensions.Metadata.Mermaid.Tests;
@@ -177,7 +178,7 @@ public class MermaidHeatMapTests
 
   private static BuiltFlow BuildSingleStepFlow(string label)
   {
-    var output = Flowthru.Data.Catalog.ItemFactory.Singleton.Memory<int>($"{label}-out");
+    var output = TestItems.Memory<int>($"{label}-out");
     return FlowBuilder.CreateFlow(
       label,
       b =>
@@ -189,8 +190,8 @@ public class MermaidHeatMapTests
 
   private static BuiltFlow BuildTwoStepFlow()
   {
-    var fastOut = Flowthru.Data.Catalog.ItemFactory.Singleton.Memory<int>("fast-out");
-    var slowOut = Flowthru.Data.Catalog.ItemFactory.Singleton.Memory<int>("slow-out");
+    var fastOut = TestItems.Memory<int>("fast-out");
+    var slowOut = TestItems.Memory<int>("slow-out");
     return FlowBuilder.CreateFlow(
       "two-step",
       b =>
