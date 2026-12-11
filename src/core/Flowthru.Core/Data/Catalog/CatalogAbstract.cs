@@ -160,7 +160,9 @@ public abstract class CatalogAbstract
   /// through <paramref name="replacement"/> instead of its own <c>.Bind</c>,
   /// whatever the environment: how FUnit binds an item to a fixture.
   /// The replacement binding ignores configuration overrides and the
-  /// data root. Call before the property is first read.
+  /// data root, but reaches the attached context's services and gets the
+  /// staging its halves give it, as the item's own binding would. Call before
+  /// the property is first read.
   /// </summary>
   /// <exception cref="InvalidOperationException">The item is already declared.</exception>
   internal void ReplaceBinding(string propertyName, IBindingReplacement replacement)
@@ -182,7 +184,7 @@ public abstract class CatalogAbstract
     where T : notnull
     where TAnchor : ItemAnchorBase<T, TEnv, TAnchor>
   {
-    var context = new BindingContext().ForItem(item.Label);
+    var context = new BindingContext(services: _bindingContext?.Services).ForItem(item.Label);
     var (binding, evidence) = item.Resolve(context, replacement.For<T>());
     return new Item<T>(
       item.Label,
@@ -195,6 +197,7 @@ public abstract class CatalogAbstract
     )
     {
       Capabilities = CapabilitiesOf(binding, evidence, context),
+      Staging = ItemStaging.Of(binding, context),
     };
   }
 
