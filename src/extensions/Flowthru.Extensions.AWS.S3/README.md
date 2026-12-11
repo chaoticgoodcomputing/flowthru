@@ -38,8 +38,9 @@ public IItem<IEnumerable<Order>> Orders =>
 `AtPath` stays local: it rejects an `s3://` path and points you here. The bucket and key are
 configurable like a local path, under `Flowthru:Catalog:<Label>` as `Bucket` and `Key`.
 An S3 object can be written and can say where its bytes live (`.ByteAddressable()`, which
-DuckDB uses to read it natively), but it can't stage a write (`.Staged()`): a PUT replaces
-the object at once.
+DuckDB uses to read it natively), but it can't stage a write: a PUT replaces the object at
+once. It can't derive a staging item either, so to audit an object before publishing it, give
+its staging item explicitly: `.Staged(b => b.Parquet().OnS3("staging-bucket").At("orders.parquet"))`.
 
 ## Credentials
 

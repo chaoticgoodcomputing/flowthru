@@ -15,7 +15,7 @@ Adds the **S3 medium** to every file format. Medium is one axis of a Catalog Ite
 
 **Mental model:** an S3-backed Item is a remote object you read from and write to. The format code never learns it's talking to S3, and S3 never learns the bytes are Parquet; the binding joins them.
 
-**Target it by binding the format to an object.** Nothing else changes: `.Bind(b => b.Parquet().OnS3("my-bucket").At("raw/orders.parquet"))` round-trips to your `[FlowthruSchema]` exactly as a local file would. `AtPath` stays local and rejects an `s3://` path. The bucket and key are configurable under `Flowthru:Catalog:<Label>` as `Bucket` and `Key`. An object can be written and is byte-addressable (`.ByteAddressable()`), but can't stage (`.Staged()`): a PUT replaces it at once.
+**Target it by binding the format to an object.** Nothing else changes: `.Bind(b => b.Parquet().OnS3("my-bucket").At("raw/orders.parquet"))` round-trips to your `[FlowthruSchema]` exactly as a local file would. `AtPath` stays local and rejects an `s3://` path. The bucket and key are configurable under `Flowthru:Catalog:<Label>` as `Bucket` and `Key`. An object can be written and is byte-addressable (`.ByteAddressable()`), but can't stage: a PUT replaces it at once. For write-audit-publish give the staging item explicitly (`.Staged(b => b.Parquet().OnS3("staging").At(…))`); S3 can't derive one.
 
 ## Register
 
