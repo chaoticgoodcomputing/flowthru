@@ -42,16 +42,26 @@ public class ParquetBindingTests
     };
 
     var binding =
-      (ParquetBinding<FlatRow>)
+      (FileBinding<IEnumerable<FlatRow>, ParquetFormat<FlatRow>, LocalMedium>)
         Item.Of<IEnumerable<FlatRow>>("Rows")
-          .Bind(b => b.Parquet().AtPath("rows.parquet").WithOptions(options))
+          .Bind(b => b.Parquet().WithOptions(options).AtPath("rows.parquet"))
           .Binding!;
 
     Assert.That(binding.Format, Is.EqualTo("parquet"));
-    Assert.That(binding.Path, Is.EqualTo("rows.parquet"));
-    Assert.That(binding.Options, Is.EqualTo(options));
+    Assert.That(binding.MediumPart.Path, Is.EqualTo("rows.parquet"));
+    Assert.That(binding.FormatPart.Options, Is.EqualTo(options));
     Assert.That(binding.Values["RowGroupSize"], Is.EqualTo("500"));
     Assert.That(binding.Values["CompressionMethod"], Is.EqualTo("Zstd"));
+  }
+
+  [Test]
+  public void TheFormat_StreamsReadsAndStagesWrites_ButDoesNotStreamWrites()
+  {
+    var format = typeof(ParquetFormat<FlatRow>);
+
+    Assert.That(typeof(IStreamableBinding<FlatRow>).IsAssignableFrom(format));
+    Assert.That(typeof(IStagedWriteBinding<IEnumerable<FlatRow>>).IsAssignableFrom(format));
+    Assert.That(typeof(IStreamingSinkBinding<FlatRow>).IsAssignableFrom(format), Is.False);
   }
 
   [Test]
@@ -113,12 +123,17 @@ public class ParquetBindingTests
     var binding = Item.Of<IEnumerable<FlatRow>>("Rows")
       .Bind(b =>
         b.Parquet()
-          .AtPath("rows.parquet")
           .WithOptions(new ParquetItemOptions<FlatRow> { UseBigDecimal = true })
+          .AtPath("rows.parquet")
       )
       .Binding!;
 
-    var options = ((ParquetBinding<FlatRow>)context.Resolve("Rows", binding)).Options!;
+    var options = (
+      (FileBinding<IEnumerable<FlatRow>, ParquetFormat<FlatRow>, LocalMedium>)
+        context.Resolve("Rows", binding)
+    )
+      .FormatPart
+      .Options!;
 
     Assert.That(options.RowGroupSize, Is.EqualTo(1000));
     Assert.That(options.CompressionMethod, Is.EqualTo(CompressionMethod.Gzip));
@@ -140,7 +155,12 @@ public class ParquetBindingTests
       .Bind(b => b.Parquet().AtPath("rows.parquet"))
       .Binding!;
 
-    var options = ((ParquetBinding<FlatRow>)context.Resolve("Rows", binding)).Options!;
+    var options = (
+      (FileBinding<IEnumerable<FlatRow>, ParquetFormat<FlatRow>, LocalMedium>)
+        context.Resolve("Rows", binding)
+    )
+      .FormatPart
+      .Options!;
 
     Assert.That(options, Is.EqualTo(new ParquetItemOptions<FlatRow> { RowGroupSize = 64 }));
   }
@@ -168,7 +188,9 @@ public class ParquetBindingTests
   public void WithOptions_Null_Throws()
   {
     Assert.That(
-      () => Item.Of<IEnumerable<FlatRow>>("Rows").Bind(b => b.Parquet().WithOptions(null!)),
+      () =>
+        Item.Of<IEnumerable<FlatRow>>("Rows")
+          .Bind(b => b.Parquet().WithOptions(null!).AtPath("rows.parquet")),
       Throws.ArgumentNullException
     );
   }

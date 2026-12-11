@@ -6,7 +6,7 @@ using Flowthru.Tests.Kits.Catalog;
 namespace Flowthru.Extensions.Parquet.Tests.Laws;
 
 /// <summary>
-/// Runs <see cref="IBindingLaws{T}"/> against <see cref="ParquetBinding{TRow}"/>.
+/// Runs <see cref="IBindingLaws{T}"/> against the Parquet format (<see cref="ParquetFormat{TRow}"/>).
 /// The description starts with options set, so every option key is in its
 /// values and the round trip covers parsing changed ones back.
 /// </summary>
@@ -17,8 +17,8 @@ public class ParquetBindingLaws : IBindingLaws<IEnumerable<FlatRow>>
     Item.Of<IEnumerable<FlatRow>>("Rows")
       .Bind(b =>
         b.Parquet()
-          .AtPath(Path.Combine(Scratch, "missing", "rows.parquet"))
           .WithOptions(new ParquetItemOptions<FlatRow>())
+          .AtPath(Path.Combine(Scratch, "missing", "rows.parquet"))
       )
       .Binding!;
 

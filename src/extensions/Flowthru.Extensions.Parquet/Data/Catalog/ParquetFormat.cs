@@ -8,23 +8,30 @@ using Parquet;
 namespace Flowthru.Data.Catalog;
 
 /// <summary>
-/// Parquet binding description: a Parquet file of <typeparamref name="TRow"/>
-/// rows. Built with <c>.Bind(b =&gt; b.Parquet().AtPath(…))</c>; inspecting it
-/// performs no I/O.
+/// The Parquet format: a Parquet file of <typeparamref name="TRow"/> rows.
+/// Built with <c>.Bind(b =&gt; b.Parquet().AtPath(…))</c>, options first
+/// (<c>b.Parquet().WithOptions(…).AtPath(…)</c>); inspecting it performs no
+/// I/O. It streams reads (<c>.Streamable()</c>) and stages writes on a medium
+/// that can (<c>.Staged()</c>).
 /// </summary>
 /// <remarks>
-/// Configurable under <c>Flowthru:Catalog:&lt;Label&gt;</c>: <c>Path</c>, and
+/// Configurable under <c>Flowthru:Catalog:&lt;Label&gt;</c>: the location's
+/// keys (<c>Path</c> for a local file), and
 /// each <see cref="ParquetItemOptions{TRow}"/> property by its name
 /// (<c>RowGroupSize</c>, <c>CompressionMethod</c>, <c>CompressionLevel</c>,
 /// <c>UseDictionaryEncoding</c>, …). A configured option starts from the
 /// code's options, or the defaults when the code set none.
 /// </remarks>
-public sealed record ParquetBinding<TRow>
-  : FileBinding<IEnumerable<TRow>, ParquetBinding<TRow>>,
-    IStreamableBinding<TRow>
+public sealed record ParquetFormat<TRow>
+  : FileFormat<IEnumerable<TRow>, ParquetFormat<TRow>>,
+    IStreamableBinding<TRow>,
+    IStagedWriteBinding<IEnumerable<TRow>>
   where TRow : notnull, IFlatSchema, IBinarySerializable
 {
-  internal ParquetBinding() { }
+  internal ParquetFormat() { }
+
+  /// <inheritdoc/>
+  protected override ParquetFormat<TRow> Self => this;
 
   /// <inheritdoc/>
   public override string Format => "parquet";
@@ -42,7 +49,7 @@ public sealed record ParquetBinding<TRow>
   /// Tune compression, row-group size, encodings and type mapping. Defaults:
   /// Snappy compression, 1 000 000-row groups, dictionary encoding enabled.
   /// </summary>
-  public ParquetBinding<TRow> WithOptions(ParquetItemOptions<TRow> options)
+  public ParquetFormat<TRow> WithOptions(ParquetItemOptions<TRow> options)
   {
     ArgumentNullException.ThrowIfNull(options);
     return this with { Options = options };
@@ -55,7 +62,7 @@ public sealed record ParquetBinding<TRow>
       : OptionCodecs.Select(c => new KeyValuePair<string, string>(c.Key, c.Read(Options)));
 
   /// <inheritdoc/>
-  protected override ParquetBinding<TRow> WithOptionValues(
+  protected override ParquetFormat<TRow> WithOptionValues(
     IReadOnlyDictionary<string, string> values
   )
   {
@@ -70,20 +77,22 @@ public sealed record ParquetBinding<TRow>
     return options == Options ? this : this with { Options = options };
   }
 
+  /// <inheritdoc/>
+  public override IStorageAdapter<IEnumerable<TRow>> CreateAdapter(
+    IStorageMedium medium,
+    BindingContext context
+  ) => Composed(medium);
+
   /// <summary>Stream the file's rows, one batch at a time.</summary>
   public ISupportsStreamingView<TRow> CreateStreamingView(BindingContext context) =>
-    (ISupportsStreamingView<TRow>)CreateAdapter(context);
+    Composed(MediumOf(context));
 
-  /// <inheritdoc/>
-  public override IStorageAdapter<IEnumerable<TRow>> CreateAdapterForFile(
-    string filePath,
-    BindingContext context
-  ) =>
-    new ComposedStorageAdapter<IEnumerable<TRow>, TRow>(
-      ResolveMedium(filePath, context),
-      new ParquetFormatSerializer<TRow>(Options),
-      new EnumerableContainerAdapter<TRow>()
-    );
+  /// <summary>Write the file aside, then promote or discard it.</summary>
+  public ISupportsStagedWrite<IEnumerable<TRow>> CreateStagedWrite(BindingContext context) =>
+    Composed(MediumOf(context));
+
+  private ComposedStorageAdapter<IEnumerable<TRow>, TRow> Composed(IStorageMedium medium) =>
+    new(medium, new ParquetFormatSerializer<TRow>(Options), new EnumerableContainerAdapter<TRow>());
 
   private static object Parse(OptionCodec codec, string text)
   {
