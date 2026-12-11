@@ -106,13 +106,25 @@ public class NpgsqlTableBindingTests
   {
     Assert.That(
       Describe(t => t).Traits,
-      Is.EqualTo(new BindingTraits { WriteMode = WriteMode.Overwrite, StagesWrites = true })
+      Is.EqualTo(new BindingTraits { WriteMode = WriteMode.Overwrite })
     );
     Assert.That(
       Describe(t => t.WithImportMode(NpgsqlBulkImportMode.Append)).Traits,
-      Is.EqualTo(new BindingTraits { WriteMode = WriteMode.Append, StagesWrites = true })
+      Is.EqualTo(new BindingTraits { WriteMode = WriteMode.Append })
     );
+    Assert.That(
+      Describe(t => t),
+      Is.InstanceOf<IStagedWriteBinding<IEnumerable<TransferRecord>>>()
+    );
+    Assert.That(Describe(t => t), Is.InstanceOf<IStagingMedium>());
   }
+
+  [Test]
+  public void ABulkImport_Stages_SoTheTargetsChecksJudgeItBeforeItCommits() =>
+    Assert.That(
+      Describe(t => t),
+      Is.InstanceOf<IStagedBulkImportBinding<IEnumerable<TransferRecord>>>()
+    );
 
   [Test]
   public void AMergingSave_IsTheWriteMode_WhateverTheImportMode()

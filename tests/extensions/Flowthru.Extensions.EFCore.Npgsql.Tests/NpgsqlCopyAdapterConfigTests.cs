@@ -177,18 +177,23 @@ public class NpgsqlCopyAdapterConfigTests
   }
 
   [Test]
-  public void Negotiate_PgToPg_RequireNative_Passes()
+  public async Task InPlace_PgToPg_PassesHermeticPreFlight()
   {
-    var negotiation = BulkTransferNegotiation.Negotiate(
-      BuildPgItem("staging_records"),
-      BuildPgItem("production_records"),
-      new BulkTransferOptions { RequireNative = true }
+    var flow = FlowBuilder.CreateFlow(
+      "promote",
+      p =>
+        p.AddBulkTransfer(
+          BuildPgItem("staging_records").InPlace(),
+          BuildPgItem("production_records").InPlace()
+        )
     );
 
+    var result = await PreFlightPipeline.Run(flow, scope: PreFlightScope.Hermetic).Run();
+
     Assert.That(
-      negotiation.IsValid,
+      ((EffResult<Validated<PreFlightError, FlowUnit>>.Success)result).Value.IsValid,
       Is.True,
-      "RequireNative must pass for a homogeneous Postgres pair."
+      "An in-place transfer between two Postgres tables pairs natively."
     );
   }
 
@@ -218,7 +223,7 @@ public class NpgsqlCopyAdapterConfigTests
   }
 
   [Test]
-  public void Negotiate_HeterogeneousPair_RequireNative_FailsPreFlight()
+  public void InPlace_FromAFileThatCantExport_FailsAtWireUp()
   {
     var jsonSource = ItemFactory.Enumerable.Json<TransferRecord>(
       "orders_json",
@@ -226,19 +231,15 @@ public class NpgsqlCopyAdapterConfigTests
     );
     var pgTarget = BuildPgItem("production_records");
 
-    var negotiation = BulkTransferNegotiation.Negotiate(
-      jsonSource,
-      pgTarget,
-      new BulkTransferOptions { RequireNative = true }
+    // A JSON file is in place (byte-addressable) but can't bulk-export.
+    var ex = Assert.Throws<InvalidOperationException>(
+      () =>
+        FlowBuilder.CreateFlow(
+          "promote",
+          p => p.AddBulkTransfer(jsonSource.InPlace(), pgTarget.InPlace())
+        )
     );
-
-    Assert.That(
-      negotiation.IsValid,
-      Is.False,
-      "RequireNative must fail for a heterogeneous pairing."
-    );
-    var errors = ((Validated<PreFlightError, BulkTransferDecision>.Invalid)negotiation).Errors;
-    Assert.That(errors.Single(), Is.InstanceOf<PreFlightError.BulkTransferRungUnavailable>());
+    Assert.That(ex!.Message, Does.Contain(".BulkExportable()"));
   }
 
   private static IItem<IEnumerable<TransferRecord>> BuildPgItem(string label) =>

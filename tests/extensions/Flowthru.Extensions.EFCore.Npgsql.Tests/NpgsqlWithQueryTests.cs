@@ -19,7 +19,7 @@ namespace Flowthru.Extensions.EFCore.Npgsql.Tests;
 /// A PostgreSQL table item whose <c>WithQuery</c> filters reads a subset of
 /// the table, so a raw <c>COPY</c> of the whole table would carry rows the
 /// item doesn't show. Its export declines, and a bulk transfer from it runs
-/// on the streaming rung (or fails under <c>RequireNative</c>). As a target
+/// on the streaming rung (and an in-place transfer from it fails). As a target
 /// it is read-only, like every filtered EF Core item. Everything here is
 /// zero-I/O: the connection string is never opened.
 /// </summary>
@@ -218,7 +218,7 @@ public class NpgsqlWithQueryTransferTests
   }
 
   [Test]
-  public async Task AFilteredSource_FailsUnderRequireNative_AndLeavesTheTarget()
+  public async Task AFilteredSource_FailsAnInPlaceTransfer_AndLeavesTheTarget()
   {
     var sourceOptions = await CreateDatabaseAsync();
     var targetOptions = await CreateDatabaseAsync();
@@ -228,10 +228,7 @@ public class NpgsqlWithQueryTransferTests
     var target = Pg("promoted", targetOptions);
 
     var result = await FlowBuilder
-      .CreateFlow(
-        "promote",
-        p => p.AddBulkTransfer(source, target, new BulkTransferOptions { RequireNative = true })
-      )
+      .CreateFlow("promote", p => p.AddBulkTransfer(source.InPlace(), target.InPlace()))
       .RunAsync();
 
     Assert.That(result.IsSuccess, Is.False);

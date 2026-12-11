@@ -76,6 +76,7 @@ public sealed class NpgsqlCopyStorageAdapter<T>
     IHasServiceDependencies,
     ISupportsBulkExport,
     ISupportsBulkImport,
+    ISupportsStagedBulkImport<IEnumerable<T>>,
     ISupportsStreamingView<T>,
     ISupportsStreamingSink<T>,
     ISupportsStagedWrite<IEnumerable<T>>
@@ -258,12 +259,39 @@ public sealed class NpgsqlCopyStorageAdapter<T>
   /// completion cancels the COPY and rolls everything back.
   /// </remarks>
   public FlowIO<BulkImportChannel> OpenBulkImport() =>
+    OpenImport<BulkImportChannel>(
+      "OpenBulkImport",
+      (copy, transaction, context) => new NpgsqlRawCopyImportChannel(copy, transaction, context)
+    );
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// As <see cref="OpenBulkImport"/>, but staging the channel finishes the
+  /// <c>COPY</c> and leaves its transaction open: the staged import reads the
+  /// table inside it, publishing commits it, and discarding rolls it back.
+  /// </remarks>
+  public FlowIO<StagedBulkImportChannel<IEnumerable<T>>> OpenStagedBulkImport() =>
+    OpenImport<StagedBulkImportChannel<IEnumerable<T>>>(
+      "OpenStagedBulkImport",
+      (copy, transaction, context) =>
+        new NpgsqlRawCopyStagedImportChannel<T>(copy, transaction, context, ReadStagedAsync)
+    );
+
+  /// <summary>
+  /// Open a dedicated connection, begin a transaction, apply the import
+  /// mode, and start the raw binary <c>COPY … FROM STDIN</c>, handing all
+  /// three to <paramref name="channel"/>, which owns them from then on.
+  /// </summary>
+  private FlowIO<TChannel> OpenImport<TChannel>(
+    string operation,
+    Func<NpgsqlRawCopyStream, NpgsqlTransaction, DbContext, TChannel> channel
+  ) =>
     _inner.ReadsFilteredView
-      ? Refuse<BulkImportChannel>(
-        "OpenBulkImport",
+      ? Refuse<TChannel>(
+        operation,
         $"'{typeof(T).Name}' is read-only: {ReadOnlyBecause}. Nothing was written."
       )
-      : FlowIO.LiftAsync<BulkImportChannel>(
+      : FlowIO.LiftAsync<TChannel>(
         async ct =>
         {
           var context = _contextFactory();
@@ -293,7 +321,7 @@ public sealed class NpgsqlCopyStorageAdapter<T>
             var copy = await connection
               .BeginRawBinaryCopyAsync(_copyTarget.ImportSql, ct)
               .ConfigureAwait(false);
-            return new NpgsqlRawCopyImportChannel(copy, transaction, context);
+            return channel(copy, transaction, context);
           }
           catch
           {
@@ -318,8 +346,27 @@ public sealed class NpgsqlCopyStorageAdapter<T>
             throw;
           }
         },
-        source: $"NpgsqlCopyStorageAdapter.OpenBulkImport[{typeof(T).Name}]"
+        source: $"NpgsqlCopyStorageAdapter.{operation}[{typeof(T).Name}]"
       );
+
+  /// <summary>
+  /// What a staged import left in the table, read inside its transaction the
+  /// way <see cref="Load"/> reads the table.
+  /// </summary>
+  private async Task<IEnumerable<T>> ReadStagedAsync(
+    DbContext context,
+    NpgsqlTransaction transaction,
+    CancellationToken ct
+  )
+  {
+    if (context.Database.CurrentTransaction is null)
+      await context.Database.UseTransactionAsync(transaction, ct).ConfigureAwait(false);
+    context.ChangeTracker.Clear();
+    IQueryable<T> query = context.Set<T>().AsNoTracking();
+    if (_queryCustomizer is not null)
+      query = _queryCustomizer(query);
+    return await query.ToListAsync(ct).ConfigureAwait(false);
+  }
 
   // ── Streaming rung capabilities ───────────────────────────────────────
 
