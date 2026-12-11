@@ -40,4 +40,24 @@ describe('test-update-check hook', () => {
     assert.equal(r.status, 0);
     assert.equal(r.json.decision, undefined);
   });
+
+  it('counts committed branch work, not only the working tree', () => {
+    repo.git('checkout', '-q', '-b', 'feature');
+    repo.commit('branch work', { 'src/core/Foo/Foo.cs': 'class Foo { int x; }\n' });
+    const r = runHook(HOOK, { cwd: repo.root });
+    assert.equal(r.status, 0);
+    assert.equal(r.json.decision, 'block');
+    assert.match(r.json.reason, /src\/core\/Foo/);
+  });
+
+  it('passes when the branch committed the mirror test changes too', () => {
+    repo.git('checkout', '-q', '-b', 'feature');
+    repo.commit('branch work', {
+      'src/core/Foo/Foo.cs': 'class Foo { int x; }\n',
+      'tests/core/Foo.Tests/FooTests.cs': 'class FooTests { int x; }\n',
+    });
+    const r = runHook(HOOK, { cwd: repo.root });
+    assert.equal(r.status, 0);
+    assert.equal(r.json.decision, undefined);
+  });
 });
