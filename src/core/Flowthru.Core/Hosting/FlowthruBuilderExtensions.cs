@@ -34,11 +34,13 @@ public static class FlowthruBuilderExtensions
   /// <summary>
   /// Store Flowthru's cache manifest where a binding description says, e.g.
   /// <c>UseCacheStorage(b =&gt; b.Json().AtPath(".flowthru/cache.json"))</c>.
+  /// Use this when the manifest lives in the same place in every environment.
   /// The item is labelled <see cref="CacheStorage.Label"/>, so its binding
   /// values are overridable under
   /// <c>Flowthru:Catalog:flowthru.cache:&lt;Key&gt;</c>. A relative path is
   /// not resolved against the data root: the manifest belongs to the
-  /// project, not to its data. Last call wins.
+  /// project, not to its data. The default, if no overload is called, is
+  /// <c>.flowthru/cache.json</c>. Last call wins.
   /// </summary>
   /// <param name="builder">The builder.</param>
   /// <param name="bind">Returns the manifest's binding description.</param>
@@ -58,8 +60,31 @@ public static class FlowthruBuilderExtensions
   }
 
   /// <summary>
+  /// Store Flowthru's cache manifest in a catalog item, e.g.
+  /// <c>UseCacheStorage(sp =&gt; sp.GetRequiredService&lt;StateCatalog&gt;().Cache)</c>.
+  /// Use this when the manifest's place differs per environment: declare it
+  /// in a catalog with <c>.Bind((env, b) =&gt; env switch { … })</c>, register
+  /// the catalog, and hand its item here. The item binds like any catalog
+  /// item: under its own label, and a relative path resolves against the
+  /// data root. Last call wins.
+  /// </summary>
+  /// <param name="builder">The builder.</param>
+  /// <param name="item">Returns the cache manifest item; runs once, when the host first needs it.</param>
+  public static IFlowthruBuilder UseCacheStorage(
+    this IFlowthruBuilder builder,
+    Func<IServiceProvider, IItem<CacheManifest>> item
+  )
+  {
+    ArgumentNullException.ThrowIfNull(builder);
+    ArgumentNullException.ThrowIfNull(item);
+    builder.Services.Replace(ServiceDescriptor.Singleton(item));
+    return builder;
+  }
+
+  /// <summary>
   /// Store the host's recorded metadata where a binding description says, e.g.
   /// <c>UseRecordedMetadataStorage(b =&gt; b.Json().AtPath("state/metadata.json"))</c>.
+  /// Use this when the document lives in the same place in every environment.
   /// Recorded metadata is durable state, such as invalid-item marks, that no
   /// run can regenerate; every catalog that doesn't bind its own
   /// (<c>CatalogAbstract.BindRecordedMetadata</c>) shares this one. The
@@ -67,7 +92,9 @@ public static class FlowthruBuilderExtensions
   /// somewhere durable to keep the state. The item is labelled
   /// <c>flowthru.metadata</c>, so its binding values are overridable under
   /// <c>Flowthru:Catalog:flowthru.metadata:&lt;Key&gt;</c>. A relative path is
-  /// not resolved against the data root. Last call wins.
+  /// not resolved against the data root. The store must hold a state lock
+  /// (a local file, an S3 object or memory); pre-flight refuses one that can't
+  /// (FT3031). Last call wins.
   /// </summary>
   /// <param name="builder">The builder.</param>
   /// <param name="bind">Returns the document's binding description.</param>
@@ -87,20 +114,26 @@ public static class FlowthruBuilderExtensions
   }
 
   /// <summary>
-  /// Store the host's recorded metadata in the item <paramref name="factory"/>
-  /// returns: any <see cref="IItem{T}"/> over <see cref="RecordedMetadata"/>.
-  /// Last call wins.
+  /// Store the host's recorded metadata in a catalog item, e.g.
+  /// <c>UseRecordedMetadataStorage(sp =&gt; sp.GetRequiredService&lt;StateCatalog&gt;().Metadata)</c>.
+  /// Use this when the document's place differs per environment: declare it
+  /// in a catalog with <c>.Bind((env, b) =&gt; env switch { … })</c>, register
+  /// the catalog, and hand its item here. The item binds like any catalog
+  /// item: under its own label, and a relative path resolves against the
+  /// data root. Every arm's store must hold a state lock (a local file, an S3
+  /// object or memory); pre-flight refuses one that can't (FT3031). Last call
+  /// wins.
   /// </summary>
   /// <param name="builder">The builder.</param>
-  /// <param name="factory">Returns the recorded-metadata item.</param>
+  /// <param name="item">Returns the recorded-metadata item; runs once, when the host first needs it.</param>
   public static IFlowthruBuilder UseRecordedMetadataStorage(
     this IFlowthruBuilder builder,
-    Func<IServiceProvider, IItem<RecordedMetadata>> factory
+    Func<IServiceProvider, IItem<RecordedMetadata>> item
   )
   {
     ArgumentNullException.ThrowIfNull(builder);
-    ArgumentNullException.ThrowIfNull(factory);
-    builder.Services.Replace(ServiceDescriptor.Singleton(factory));
+    ArgumentNullException.ThrowIfNull(item);
+    builder.Services.Replace(ServiceDescriptor.Singleton(item));
     return builder;
   }
 

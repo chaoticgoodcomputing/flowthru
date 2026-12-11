@@ -64,31 +64,6 @@ public interface IFlowthruBuilder
   /// </summary>
   IFlowthruBuilder UseConfiguration(IConfiguration configuration);
 
-  /// <summary>
-  /// Customize where Flowthru persists its cache manifest. The factory
-  /// runs once when <see cref="IFlowthruService"/> resolves the manifest
-  /// item; pass any <see cref="IItem{T}"/> over
-  /// <see cref="CacheManifest"/> — JSON (the default), SQLite, Postgres,
-  /// or any other backend. Most hosts use the binding overload instead,
-  /// <c>UseCacheStorage(b =&gt; b.Json().AtPath(…))</c>
-  /// (<see cref="FlowthruBuilderExtensions.UseCacheStorage(IFlowthruBuilder, Func{BindingBuilder{CacheManifest}, IBinding{CacheManifest}})"/>).
-  /// The default if neither is called is the JSON file
-  /// <c>.flowthru/cache.json</c>, item label <c>flowthru.cache</c>.
-  /// </summary>
-  /// <remarks>
-  /// <para>
-  /// Phase 6 of the smart-caching-and-slicing RFC. The cache item is
-  /// framework-managed — Flowthru itself reads it pre-flight to build
-  /// the cache plan and writes it post-run with updated fingerprints.
-  /// It is <b>not</b> part of any user-visible DAG, so the single-
-  /// producer law doesn't apply to it.
-  /// </para>
-  /// <para>
-  /// Multiple calls replace prior registrations (last-call-wins).
-  /// </para>
-  /// </remarks>
-  IFlowthruBuilder UseCacheStorage(Func<IServiceProvider, IItem<CacheManifest>> factory);
-
   /// <summary>Register a zero-catalog flow.</summary>
   IFlowRegistration RegisterFlow(string label, Func<BuiltFlow> factory);
 
