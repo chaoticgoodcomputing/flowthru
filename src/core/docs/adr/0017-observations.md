@@ -1,13 +1,17 @@
 ---
-status: proposed
+status: accepted
 contexts:
   - /src/core
-exemplars: []
+exemplars:
+  - /src/core/Flowthru.Core/Data/Quality/ItemObservation.cs
+  - /src/core/Flowthru.Core/Data/Quality/ItemReport.cs
+  - /src/core/Flowthru.Core/Validation/Runtime/ServiceDependency.cs
+  - /examples/starter/SpaceflightsFUnit/Data/_02_Intermediate/Catalog.Intermediate.cs
 ---
 
 # Catalog items can observe values with plain LINQ, without gating anything
 
-Checks ([0012](/src/core/docs/adr/0012-catalog-items-declare-checks.md)) answer pass or fail. Teams also want to *see* things about their data every run: the mean rating, rows per location, how many blanks this batch had. Today that means a step that exists only to log, or an external profiling tool. An `Info`-severity check records an outcome, but an outcome isn't a value.
+Checks ([0012](/src/core/docs/adr/0012-catalog-items-declare-checks.md)) answer pass or fail. Teams also want to *see* things about their data every run: the mean rating, rows per location, how many blanks this batch had. Before this decision that meant a step that existed only to log, or an external profiling tool. An `Info`-severity check records an outcome, but an outcome isn't a value.
 
 ## Decided
 
@@ -16,10 +20,10 @@ Checks ([0012](/src/core/docs/adr/0012-catalog-items-declare-checks.md)) answer 
   - they aren't streamable: the engine hands each metric the loaded snapshot that checks and steps share, or a separate read; during a streamed transfer, observations run on that separate read afterwards;
   - they aren't exported to ODCS;
   - they're never pushed down to a store.
-- **Observations use the same timings and cache as checks.** `at:` and `CheckAt` apply ([0013](/src/core/docs/adr/0013-check-timing.md)). `Auto` resolves to where the value describes stored data: `AfterWrite` for items the run writes (`BeforeWrite` for memory bindings), `BeforeRead` for inputs, plus `OnDemand`. Values are cached by item fingerprint ([0014](/src/core/docs/adr/0014-check-results-cached-per-fingerprint.md)), so an unchanged item reports its cached value rather than recomputing it.
-- **Output goes to the run report, JSON metadata, and `flowthru check`,** which prints every observation for the selected environment. Each value is stored with its `RecordedAt`, which leaves room for checks against previous runs later; those aren't part of this decision.
+- **Observations use the same timings and cache as checks.** `at:` and `CheckAt` apply ([0013](/src/core/docs/adr/0013-check-timing.md)). `Auto` resolves to where the value describes stored data: `AfterWrite` for items the run writes (`BeforeWrite` for memory bindings), `BeforeRead` for inputs, plus `OnDemand`. Observations never run on the pre-flight sample, and an explicit timing they can't run at is a build error (FT1408). Values are cached by item fingerprint ([0014](/src/core/docs/adr/0014-check-results-cached-per-fingerprint.md)) in `NodeFingerprint.Observations`, next to the item's check results, so an unchanged item reports its cached value rather than recomputing it.
+- **Output goes to the run report, JSON metadata, and `flowthru check`,** which prints every observation for the selected environment. A run collects values in an `ObservationLog` and returns them as `FlowResult.Observations`; the JSON metadata writes them under `result.observations`. Logs and `flowthru check` print a key/value result readably (`Mars 412, Moon 398`), while the cache and the JSON metadata keep it as JSON. Each value is stored with its `RecordedAt`, which leaves room for checks against previous runs later; those aren't part of this decision.
 - **FUnit asserts observations in the test body,** by label: `report.Observed<decimal>(label: "mean rating")`. An attribute can't carry a `decimal`.
-- **The name stays "observation".** It's the clearest term for this user-facing API. Core's existing `ServiceDependency.ObservationOnly` ([0003](/src/core/docs/adr/0003-observation-only-service-refs.md): services such as `ILogger` that don't affect caching) is renamed instead, to a name describing its effect, likely `CacheNeutral`. This amends [0003](/src/core/docs/adr/0003-observation-only-service-refs.md)'s naming, not its decision.
+- **The name stays "observation".** It's the clearest term for this user-facing API. Core's former `ServiceDependency.ObservationOnly` ([0003](/src/core/docs/adr/0003-observation-only-service-refs.md): services such as `ILogger` that don't affect caching) was renamed instead, to `ServiceDependency.CacheNeutral`, a name describing its effect; the JSON metadata reports it as `services[].cacheNeutral`. This amends [0003](/src/core/docs/adr/0003-observation-only-service-refs.md)'s naming, not its decision.
 
 ## Public API surface (Flow / Catalog developer)
 
@@ -50,12 +54,4 @@ public IItem<ModelMetrics> ModelMetrics =>
 ## Consequences
 
 - **Flow / Catalog developer**: a place for "what does this data look like?" that's next to the item and cached for free.
-- **Core developer**: observation evaluation over the shared snapshot after the check pass; storage of values alongside check results; the `ObservationOnly` rename across the step metadata generator and cache planner.
-
-## Anchor code
-
-To be changed by the implementation:
-
-- [src/core/Flowthru.Core/Validation/Runtime/ServiceDependency.cs](/src/core/Flowthru.Core/Validation/Runtime/ServiceDependency.cs) — `ObservationOnly` renamed
-- [src/core/Flowthru.Core/Caching/CachePlanBuilder.cs](/src/core/Flowthru.Core/Caching/CachePlanBuilder.cs) — the renamed case in cache planning
-- [src/core/Flowthru.Core/Caching/CacheManifest.cs](/src/core/Flowthru.Core/Caching/CacheManifest.cs) — observed values alongside check results
+- **Core developer**: observation evaluation over the shared snapshot after the check pass; storage of values alongside check results, with no manifest schema bump; the `CacheNeutral` rename across the step metadata generator and cache planner.
