@@ -140,7 +140,10 @@ _Avoid_: plugin developer (Flowthru extensions are first-class citizens, not plu
 ### Extension Developer Vocabulary
 
 **Capability interface**: An interface a binding's [[Format]] or [[Medium]] half implements to say what it can do, with a typed factory as its obligation: `IStreamableBinding<TRow>` builds a streaming read view, `IStagedWriteBinding<T>` a staged write, `IByteAddressableBinding` the bytes' location. A Catalog Developer's [[Opt-in]] makes the compiler require it on every environment's binding, so a capability can't be claimed without being delivered. Formats derive from `FileFormat<T, TSelf>`, media from `Medium<TSelf>`, and a store that is both from `StoreBinding<T, TSelf>`.
-_Avoid_: capability flag (the old runtime `SupportsStreaming`/`CanStage` flags this replaces)
+_Avoid_: capability flag (the old runtime `SupportsStreaming`/`CanStage`/`IsAddressable` flags this replaces)
+
+**Staged in-place capability**: A [[Capability interface]] that lets an engine's in-place write be staged, so the target's checks judge what the engine wrote before it is published. `IStagedBulkImportBinding<T>` on a medium half builds an `ISupportsStagedBulkImport<T>`, whose import channel stages instead of committing (Npgsql leaves the `COPY`'s transaction open); a format that is `IStagedWriteBinding<T>` over a medium that is both `IStagingMedium` and `IByteAddressableBinding` gives the engine a stage's location to write to (`ISupportsStagedByteLocation<T>`). Core drives the stage, the checks and the publish or discard; without one, a `BeforeWrite` check on an in-place write can't be honored.
+_Avoid_: transactional import, two-phase write
 
 **Medium factory**: The `IStorageMediumFactory<TMedium>` a remote [[Medium]]'s package registers in its `UseX()`, which builds the live medium for one description. It holds what a description mustn't: clients, gateways, caches, concurrency caps. The medium record finds it in the host's services by its own type, so there is no scheme dispatch, and a host swaps it (a test `HttpClient`, an offline gateway) without changing any binding.
 _Avoid_: storage-medium provider, resolver (the scheme-keyed dispatch this replaces)
