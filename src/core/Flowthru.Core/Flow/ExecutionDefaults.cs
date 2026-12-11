@@ -38,4 +38,29 @@ public sealed class ExecutionDefaults
   /// Must be ≥ 1.
   /// </summary>
   public int Parallelism { get; set; } = 1;
+
+  /// <summary>
+  /// How long a state lock holder's entry lasts between renewals: every
+  /// operation this host runs that takes the state lock (a run that writes,
+  /// <c>flowthru check</c>, <c>migrate --apply</c>, <c>clean --apply</c>,
+  /// <c>clean adopt</c>) renews its entries a third of the way through.
+  /// Default 30 seconds. Must be at least 3 seconds.
+  /// </summary>
+  /// <remarks>
+  /// <para>
+  /// Each holder stamps its entry's expiry with its own clock, and the next
+  /// operation to write the lock record drops an entry whose expiry its clock
+  /// has passed. A holder renews when a third of the lease has gone, so its
+  /// entry always has at least two thirds of the lease left: an operation on
+  /// a host whose clock runs ahead of the holder's by less than that never
+  /// drops a live holder. Set the lease to at least one and a half times the
+  /// largest clock difference between the hosts sharing a store. A longer
+  /// lease also keeps a crashed holder's entry that much longer.
+  /// </para>
+  /// <para>The CLI flag is <c>--lease &lt;timeout&gt;</c>.</para>
+  /// </remarks>
+  public TimeSpan StateLockLease { get; set; } = TimeSpan.FromSeconds(30);
+
+  /// <summary>The shortest <see cref="StateLockLease"/> a host may set.</summary>
+  public static readonly TimeSpan MinimumStateLockLease = TimeSpan.FromSeconds(3);
 }

@@ -163,6 +163,14 @@ public class S3ByteLocationTests
 
     public Task DeleteObject(string bucket, string key, CancellationToken ct) => Task.CompletedTask;
 
+    public Task CopyObject(
+      string sourceBucket,
+      string sourceKey,
+      string destinationBucket,
+      string destinationKey,
+      CancellationToken ct
+    ) => Task.CompletedTask;
+
     public Task<string?> GetETag(string bucket, string key, CancellationToken ct) =>
       Task.FromResult<string?>(null);
 

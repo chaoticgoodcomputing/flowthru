@@ -24,6 +24,8 @@ Flowthru reads and writes S3 through `Flowthru.Extensions.AWS.S3` — an `IStora
 
 *(2026-12-11: amended. The gateway gains two conditional-write members, `ReadObjectVersion` and `PutObjectIfVersion` (`If-None-Match: *` to create, `If-Match: <etag>` to replace), so the medium can hold the state lock beside a recorded-metadata object; see [0036](/docs/adr/0036-a-state-lock-keeps-runs-and-checks-apart.md). The S3Mock test server doesn't apply `If-Match` atomically, so the lock's laws run against the offline gateway and a live bucket.)*
 
+*(2026-12-11: amended. The gateway gains `CopyObject`, a copy inside the store (S3's server-side `CopyObject`, or a multipart `UploadPartCopy` above 5 GiB), so an object can publish its staging object in place without the bytes passing through Flowthru; see the amendment in [0033](/docs/adr/0033-write-audit-publish.md). Pairing in place needs one gateway instance: one endpoint and one set of credentials.)*
+
 **S3-backed items are cacheable via ETag.** The medium implements `ISupportsFingerprint` over the object ETag (one HEAD, no body transfer) — stable, content-sensitive, cheap — exactly the HTTP medium's approach. An absent object surfaces a FlowIO failure ("fingerprint unknown" → cache miss), never a pre-flight abort.
 
 ## Considered Options

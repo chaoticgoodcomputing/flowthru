@@ -54,6 +54,9 @@ namespace Flowthru.Cli;
 ///     or <c>clean --apply</c> / <c>clean adopt</c> waits for the state lock while another
 ///     operation holds it (<c>30s</c>, <c>5m</c>, <c>1h</c>, <c>500ms</c>, or a
 ///     <see cref="TimeSpan"/>); by default it doesn't wait.</item>
+///   <item><c>--lease &lt;timeout&gt;</c> — how long this command's state lock entries
+///     last between renewals (default: the host's <c>ExecutionDefaults.StateLockLease</c>,
+///     30 seconds); at least 3 seconds.</item>
 /// </list>
 /// </para>
 /// <para>
@@ -162,6 +165,13 @@ public sealed record CliArguments(
   /// </summary>
   public TimeSpan StateLockWait { get; init; }
 
+  /// <summary>
+  /// <c>--lease</c>: how long this command's state lock entries last between
+  /// renewals; <c>null</c> keeps the host's
+  /// <see cref="Flowthru.Flow.ExecutionDefaults.StateLockLease"/>.
+  /// </summary>
+  public TimeSpan? StateLockLease { get; init; }
+
   /// <summary><c>true</c> for <c>unlock</c>: show, or break, the state locks.</summary>
   public bool Unlock { get; init; }
 
@@ -216,6 +226,7 @@ public static class ArgumentParser
     var cleanCatalogs = new List<string>();
     var adoptItems = new List<string>();
     var stateLockWait = TimeSpan.Zero;
+    TimeSpan? stateLockLease = null;
     var unlock = args.Count >= 1 && args[0] == "unlock";
     var unlockHolders = new List<string>();
     var unlockAll = false;
@@ -340,6 +351,15 @@ public static class ArgumentParser
             );
           stateLockWait = ParseTimeout(args[++i]);
           break;
+        case "--lease":
+          if (i + 1 >= args.Count)
+            throw new ArgumentException(
+              "--lease requires a value (a timeout such as 30s, 2m or 1h)."
+            );
+          stateLockLease = ParseTimeout(args[++i], "--lease");
+          if (stateLockLease < ExecutionDefaults.MinimumStateLockLease)
+            throw new ArgumentException("--lease must be at least 3s.");
+          break;
         case "--list":
           listFlows = true;
           break;
@@ -409,6 +429,7 @@ public static class ArgumentParser
       Adopt = adopt,
       AdoptItems = adoptItems,
       StateLockWait = stateLockWait,
+      StateLockLease = stateLockLease,
       Unlock = unlock,
       UnlockHolders = unlockHolders,
       UnlockAll = unlockAll,
@@ -417,10 +438,11 @@ public static class ArgumentParser
   }
 
   /// <summary>
-  /// A <c>--wait</c> value: a number with a unit (<c>500ms</c>, <c>30s</c>,
-  /// <c>5m</c>, <c>1h</c>), or a <see cref="TimeSpan"/> (<c>00:01:30</c>).
+  /// A <c>--wait</c> (or <c>--lease</c>) value: a number with a unit
+  /// (<c>500ms</c>, <c>30s</c>, <c>5m</c>, <c>1h</c>), or a
+  /// <see cref="TimeSpan"/> (<c>00:01:30</c>).
   /// </summary>
-  internal static TimeSpan ParseTimeout(string raw)
+  internal static TimeSpan ParseTimeout(string raw, string flag = "--wait")
   {
     var match = System.Text.RegularExpressions.Regex.Match(
       raw.Trim(),
@@ -443,10 +465,10 @@ public static class ArgumentParser
     }
     else if (!TimeSpan.TryParse(raw, System.Globalization.CultureInfo.InvariantCulture, out value))
       throw new ArgumentException(
-        $"--wait takes a timeout such as 30s, 5m, 1h or 00:01:30, not '{raw}'."
+        $"{flag} takes a timeout such as 30s, 5m, 1h or 00:01:30, not '{raw}'."
       );
     if (value < TimeSpan.Zero)
-      throw new ArgumentException("--wait can't be negative.");
+      throw new ArgumentException($"{flag} can't be negative.");
     return value;
   }
 
@@ -596,6 +618,9 @@ public static class ArgumentParser
     + "  --wait <timeout>                 Wait this long for the state lock while another\n"
     + "                                   operation holds it (30s, 5m, 1h); runs, check,\n"
     + "                                   migrate --apply and clean. By default: refuse at once\n"
+    + "  --lease <timeout>                How long this command's state lock entries last\n"
+    + "                                   between renewals (default 30s, at least 3s); longer\n"
+    + "                                   than 1.5x the clock difference between hosts\n"
     + "  --env <name>                     Environment to bind catalog items in\n"
     + "                                   (default: DOTNET_ENVIRONMENT, then\n"
     + "                                   ASPNETCORE_ENVIRONMENT, then Development)\n"

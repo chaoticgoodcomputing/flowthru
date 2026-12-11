@@ -59,6 +59,23 @@ public interface IS3Gateway
   Task DeleteObject(string bucket, string key, CancellationToken ct);
 
   /// <summary>
+  /// Copy the object at <paramref name="sourceBucket"/>/<paramref name="sourceKey"/>
+  /// to <paramref name="destinationBucket"/>/<paramref name="destinationKey"/>,
+  /// replacing any object there, inside the store: the bytes never pass
+  /// through the caller (S3's server-side copy). Like a PUT, the destination
+  /// changes all at once. The source stays. Publishing a staging object in
+  /// place copies it into the item's object, then deletes it.
+  /// </summary>
+  /// <exception cref="System.IO.FileNotFoundException">No object exists at the source.</exception>
+  Task CopyObject(
+    string sourceBucket,
+    string sourceKey,
+    string destinationBucket,
+    string destinationKey,
+    CancellationToken ct
+  );
+
+  /// <summary>
   /// The current entity tag for <paramref name="bucket"/>/<paramref name="key"/>,
   /// or <see langword="null"/> when no object exists (or the backend exposes no
   /// validator). A stable, content-sensitive, cheap-to-derive identity — the

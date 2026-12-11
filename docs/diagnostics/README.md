@@ -155,6 +155,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT3032 | Pre-flight: the state lock record couldn't be used | [FT3032](./FT3032.md) |
 | FT3033 | Pre-flight: recorded metadata isn't declared `.Persistent()` | [FT3033](./FT3033.md) |
 | FT3034 | Pre-flight: the state store can't keep Flowthru's state here | [FT3034](./FT3034.md) |
+| FT3040 | Pre-flight: the state store ignores conditional writes | [FT3040](./FT3040.md) |
 | FT4001 | Runtime: external failure | no page yet |
 | FT4002 | Runtime: step failed | no page yet |
 | FT4003 | Runtime: cancelled | no page yet |
