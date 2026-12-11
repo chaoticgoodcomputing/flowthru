@@ -35,6 +35,9 @@ public abstract class CatalogAbstract
     _bindingContext = context ?? throw new ArgumentNullException(nameof(context));
   }
 
+  /// <summary><c>true</c> once a <see cref="BindingContext"/> is attached.</summary>
+  internal bool HasBindingContext => _bindingContext is not null;
+
   /// <summary>
   /// When <c>true</c>, every item must declare a binding with <c>.Bind(…)</c>;
   /// an item without one fails when declared instead of getting the implicit

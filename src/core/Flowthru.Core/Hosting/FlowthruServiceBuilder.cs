@@ -113,6 +113,16 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
       var catalog = factory(sp);
       if (catalog is Flowthru.Data.Catalog.CatalogAbstract abstractCatalog)
       {
+        // The host's context would silently replace a hand-given one. (Items
+        // the factory already read keep what they were bound with: tests seed
+        // in-memory items that way.)
+        if (abstractCatalog.HasBindingContext)
+          throw new InvalidOperationException(
+            $"Catalog '{abstractCatalog.CatalogLabel}' registered with RegisterCatalog already "
+              + "has a binding context from WithBindingContext(…). A registered catalog binds "
+              + "against the host's configuration, data root and services: return it from the "
+              + "factory without WithBindingContext(…)."
+          );
         abstractCatalog.AttachBindingContext(
           new BindingContext(
             configuration: sp.GetService<IConfiguration>(),
