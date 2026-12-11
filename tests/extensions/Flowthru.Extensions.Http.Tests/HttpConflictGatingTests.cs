@@ -149,7 +149,7 @@ public sealed class HttpConflictGatingTests
     );
   }
 
-  // ── Composed item surfaces the dependency through the real resolver path ──
+  // ── Composed item surfaces the dependency through the host's medium factory ──
 
   [Test]
   public async Task HttpBackedItem_WithCap_SurfacesEndpointDependency()
@@ -158,8 +158,7 @@ public sealed class HttpConflictGatingTests
       maxConcurrentRequestsPerHost: 1,
       new FakeHandler(HttpStatusCode.OK, "[]")
     );
-    var resolver = sp.GetRequiredService<IStorageMediumResolver>();
-    var catalog = new ThrottledHttpCatalog(resolver);
+    var catalog = sp.GetRequiredService<ThrottledHttpCatalog>();
 
     var dep = catalog
       .RowsA.ServiceDependencies.OfType<ServiceDependency.External>()
@@ -212,18 +211,10 @@ public sealed class HttpConflictGatingTests
   {
     var services = new ServiceCollection();
     services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
-    services.AddSingleton<IStorageMediumProvider>(
-      new HttpStorageMediumProvider(
-        new HttpClient(handler),
-        cache: null,
-        maxConcurrentRequestsPerHost
-      )
+    services.AddSingleton<IStorageMediumFactory<HttpMedium>>(
+      new HttpMediumFactory(new HttpClient(handler), cache: null, maxConcurrentRequestsPerHost)
     );
-    services.AddFlowthru(b =>
-      b.RegisterCatalog(sp => new ThrottledHttpCatalog(
-        sp.GetRequiredService<IStorageMediumResolver>()
-      ))
-    );
+    services.AddFlowthru(b => b.RegisterCatalog(_ => new ThrottledHttpCatalog()));
     return services.BuildServiceProvider();
   }
 
@@ -237,7 +228,7 @@ public sealed class HttpConflictGatingTests
       maxConcurrentRequestsPerHost,
       new ConcurrencyRecordingHandler(recordEntry, recordExit)
     );
-    var catalog = new ThrottledHttpCatalog(sp.GetRequiredService<IStorageMediumResolver>());
+    var catalog = sp.GetRequiredService<ThrottledHttpCatalog>();
 
     var outA = ItemFactory.Singleton.Memory<int>($"http-out-a-{Guid.NewGuid():N}");
     var outB = ItemFactory.Singleton.Memory<int>($"http-out-b-{Guid.NewGuid():N}");
@@ -295,19 +286,16 @@ public sealed class HttpConflictGatingTests
   /// <summary>Catalog with two JSON-over-HTTP items on the same host (one conflict key).</summary>
   private sealed class ThrottledHttpCatalog : CatalogAbstract
   {
-    public ThrottledHttpCatalog(IStorageMediumResolver resolver)
-      : base(resolver: resolver) { }
-
     public IItem<IEnumerable<HttpBackedRow>> RowsA =>
       Declare(
         Item.Of<IEnumerable<HttpBackedRow>>("RowsA")
-          .Bind(b => b.Json().AtUri("https://throttled.example/a.json"))
+          .Bind(b => b.Json().OnHttp("https://throttled.example/").At("a.json"))
       );
 
     public IItem<IEnumerable<HttpBackedRow>> RowsB =>
       Declare(
         Item.Of<IEnumerable<HttpBackedRow>>("RowsB")
-          .Bind(b => b.Json().AtUri("https://throttled.example/b.json"))
+          .Bind(b => b.Json().OnHttp("https://throttled.example/").At("b.json"))
       );
   }
 

@@ -33,17 +33,16 @@ public partial record HttpBackedSingletonRow
 /// <summary>
 /// Phase 1 of the smart-caching-and-slicing RFC. Verifies that with
 /// <c>UseHttp()</c> registered, a catalog declaring
-/// <c>Item.Of&lt;T&gt;("x").Bind(b =&gt; b.Json().AtUri("https://…"))</c>
-/// loads end-to-end through the resolver-dispatched
-/// <see cref="HttpStorageMedium"/>: the host attaches the resolver, so the
-/// item names none.
+/// <c>Item.Of&lt;T&gt;("x").Bind(b =&gt; b.Json().OnHttp("https://…").At("…"))</c>
+/// loads end-to-end through the <see cref="HttpStorageMedium"/> the host's
+/// medium factory builds.
 /// </summary>
 [TestFixture]
 [Category("Http")]
 public class HttpBackedJsonItemTests
 {
   [Test]
-  public async Task JsonArray_AtHttpsPath_LoadsThroughResolvedHttpMedium()
+  public async Task JsonArray_AtHttpsPath_LoadsThroughTheHttpMedium()
   {
     const string body = """
       [
@@ -55,14 +54,10 @@ public class HttpBackedJsonItemTests
     var fake = new FakeHandler(HttpStatusCode.OK, body);
     var services = new ServiceCollection();
     services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
-    services.AddSingleton<IStorageMediumProvider>(
-      new HttpStorageMediumProvider(new HttpClient(fake))
+    services.AddSingleton<IStorageMediumFactory<HttpMedium>>(
+      new HttpMediumFactory(new HttpClient(fake))
     );
-    services.AddFlowthru(b =>
-      b.RegisterCatalog<HttpArrayCatalog>(sp => new HttpArrayCatalog(
-        sp.GetRequiredService<IStorageMediumResolver>()
-      ))
-    );
+    services.AddFlowthru(b => b.RegisterCatalog<HttpArrayCatalog>(_ => new HttpArrayCatalog()));
     var sp = services.BuildServiceProvider();
 
     var catalog = sp.GetRequiredService<HttpArrayCatalog>();
@@ -85,7 +80,7 @@ public class HttpBackedJsonItemTests
   }
 
   [Test]
-  public async Task JsonSingleton_AtHttpsPath_LoadsThroughResolvedHttpMedium()
+  public async Task JsonSingleton_AtHttpsPath_LoadsThroughTheHttpMedium()
   {
     const string body = """
       { "id": 42, "title": "Hello" }
@@ -94,13 +89,11 @@ public class HttpBackedJsonItemTests
     var fake = new FakeHandler(HttpStatusCode.OK, body);
     var services = new ServiceCollection();
     services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
-    services.AddSingleton<IStorageMediumProvider>(
-      new HttpStorageMediumProvider(new HttpClient(fake))
+    services.AddSingleton<IStorageMediumFactory<HttpMedium>>(
+      new HttpMediumFactory(new HttpClient(fake))
     );
     services.AddFlowthru(b =>
-      b.RegisterCatalog<HttpSingletonCatalog>(sp => new HttpSingletonCatalog(
-        sp.GetRequiredService<IStorageMediumResolver>()
-      ))
+      b.RegisterCatalog<HttpSingletonCatalog>(_ => new HttpSingletonCatalog())
     );
     var sp = services.BuildServiceProvider();
 
@@ -121,26 +114,20 @@ public class HttpBackedJsonItemTests
 
   private sealed class HttpArrayCatalog : CatalogAbstract
   {
-    public HttpArrayCatalog(IStorageMediumResolver resolver)
-      : base(resolver: resolver) { }
-
     public IItem<IEnumerable<HttpBackedRow>> Rows =>
       Declare(
         Item.Of<IEnumerable<HttpBackedRow>>("Rows")
-          .Bind(b => b.Json().AtUri("https://example.com/rows.json"))
+          .Bind(b => b.Json().OnHttp("https://example.com/").At("rows.json"))
       );
   }
 
   private sealed class HttpSingletonCatalog : CatalogAbstract
   {
-    public HttpSingletonCatalog(IStorageMediumResolver resolver)
-      : base(resolver: resolver) { }
-
     public IItem<HttpBackedSingletonRow> Item =>
       Declare(
         Flowthru
           .Data.Catalog.Item.Of<HttpBackedSingletonRow>("Item")
-          .Bind(b => b.Json().AtUri("https://example.com/item.json"))
+          .Bind(b => b.Json().OnHttp("https://example.com").At("item.json"))
       );
   }
 }
