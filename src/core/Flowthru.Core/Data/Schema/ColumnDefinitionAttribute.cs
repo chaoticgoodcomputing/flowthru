@@ -4,8 +4,7 @@ namespace Flowthru.Data.Schema;
 
 /// <summary>
 /// The authoritative definition of a column NewType: a link to the business
-/// definition of the concept it carries, such as an ontology IRI.
-/// Every schema
+/// definition of the concept it carries, such as an ontology IRI. Every schema
 /// field typed with the NewType inherits the definition, which
 /// <see cref="SchemaFields.Of"/> reports.
 /// </summary>

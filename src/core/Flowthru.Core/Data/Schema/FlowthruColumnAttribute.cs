@@ -32,11 +32,10 @@ public sealed class FlowthruColumnAttribute : Attribute
 
   /// <summary>
   /// Optional authoritative definition of the concept this NewType carries,
-  /// such as an ontology IRI.
-  /// Set it once,
-  /// on any <c>[FlowthruColumn]</c> declaring the NewType: the generator
-  /// emits it as <see cref="ColumnDefinitionAttribute"/> on the NewType, so
-  /// every field typed with it, in every schema, inherits the definition.
+  /// such as an ontology IRI. Set it once, on any <c>[FlowthruColumn]</c>
+  /// declaring the NewType: the generator emits it as
+  /// <see cref="ColumnDefinitionAttribute"/> on the NewType, so every field
+  /// typed with it, in every schema, inherits the definition.
   /// </summary>
   public string? Definition { get; set; }
 

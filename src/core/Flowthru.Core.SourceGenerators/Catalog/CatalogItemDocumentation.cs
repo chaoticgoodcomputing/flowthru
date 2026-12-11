@@ -15,8 +15,7 @@ using Microsoft.CodeAnalysis.Text;
 namespace Flowthru.Core.SourceGenerators.Catalog;
 
 /// <summary>
-/// The doc-comment half of <see cref="CatalogPropertyGenerator"/>.
-/// Lifts each
+/// The doc-comment half of <see cref="CatalogPropertyGenerator"/>. Lifts each
 /// documented catalog property's <c>&lt;summary&gt;</c> (the item's
 /// description) and custom XML doc elements (its custom properties) and
 /// emits a module initializer that registers them with
