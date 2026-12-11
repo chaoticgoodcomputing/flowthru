@@ -47,15 +47,24 @@ export function makeRepo(files = {}) {
 }
 
 /**
- * Run a hook script in `cwd` with `input` on stdin. Returns the exit code, the raw
- * streams, and stdout parsed as JSON (`null` when stdout is empty).
+ * Run a hook script with `input` on stdin. Returns the exit code, the raw streams,
+ * and stdout parsed as JSON (`null` when stdout is empty).
+ *
+ * Mirrors how Claude Code launches a hook: the process runs in `cwd` (the
+ * session's current directory, which can be anywhere), the input's `cwd` field
+ * follows Claude (default: the same `cwd`), and `CLAUDE_PROJECT_DIR` is the
+ * directory the session started in. `projectDir` is unset unless given, so the
+ * caller's own Claude Code environment can't leak into a fixture.
  */
-export function runHook(script, { cwd, input = {}, env = {} }) {
+export function runHook(script, { cwd, input = {}, env = {}, projectDir }) {
+  const childEnv = { ...process.env, ...env };
+  delete childEnv.CLAUDE_PROJECT_DIR;
+  if (projectDir) childEnv.CLAUDE_PROJECT_DIR = projectDir;
   const r = spawnSync(process.execPath, [script], {
     cwd,
     input: JSON.stringify({ hook_event_name: 'Stop', stop_hook_active: false, cwd, ...input }),
     encoding: 'utf-8',
-    env: { ...process.env, ...env },
+    env: childEnv,
     timeout: 30_000,
   });
   const stdout = r.stdout.trim();

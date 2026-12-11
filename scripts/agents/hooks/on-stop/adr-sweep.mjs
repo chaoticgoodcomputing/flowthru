@@ -95,9 +95,9 @@ function readState(path) {
   }
 }
 
-/** Run the hook against the checkout containing `cwd`; returns the hook result or `null`. */
-export function run(cwd) {
-  const root = repoRoot(cwd);
+/** Run the hook against the checkout `input` resolves to (see `repoRoot`); returns the hook result or `null`. */
+export function run(input) {
+  const root = repoRoot(input);
   const adrs = discoverAdrs(root);
   if (adrs.length === 0) return null;
 
@@ -119,7 +119,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const input = readHookInput();
   if (input.stop_hook_active) emit(null);
   try {
-    emit(run(process.cwd()));
+    emit(run(input));
   } catch (err) {
     emit(notice(`adr-sweep: could not run (${err.message}). The stop was not blocked.`));
   }

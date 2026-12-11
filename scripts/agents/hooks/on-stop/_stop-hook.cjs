@@ -42,11 +42,35 @@ function git(cwd, args) {
 
 const lines = (out) => (out ? out.split('\n').map((l) => l.trim()).filter(Boolean) : []);
 
-/** The repo root containing `cwd`; throws when `cwd` isn't in a git checkout. */
-function repoRoot(cwd) {
-  const root = git(cwd, ['rev-parse', '--show-toplevel']);
-  if (!root) throw new Error(`${cwd} is not inside a git checkout`);
-  return root;
+/** `{ root, common }` for the checkout containing `dir`, or `null` outside one. */
+function checkout(dir) {
+  if (!dir) return null;
+  const out = git(dir, ['rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir']);
+  if (!out) return null;
+  const [root, common] = out.split('\n');
+  return { root, common };
+}
+
+/**
+ * The checkout a hook should inspect. Hooks run in the session's current
+ * directory, which can be any subdirectory of the repo or outside it, so a hook
+ * never trusts its own cwd:
+ *
+ *   - `CLAUDE_PROJECT_DIR` is the project the session started in.
+ *   - The input's `cwd` follows Claude, including into a git worktree, where
+ *     `CLAUDE_PROJECT_DIR` stays at the main checkout. So when `cwd` (or the
+ *     process cwd) lies in a checkout of the SAME repository, that checkout wins.
+ *   - With no `CLAUDE_PROJECT_DIR` (Copilot, a manual run), the checkout
+ *     containing `cwd` or the process cwd.
+ *
+ * Throws when none of them is in a git checkout.
+ */
+function repoRoot(input = {}) {
+  const project = checkout(process.env.CLAUDE_PROJECT_DIR);
+  const here = [input.cwd, process.cwd()].map(checkout).filter(Boolean);
+  const chosen = project ? here.find((c) => c.common === project.common) || project : here[0];
+  if (!chosen) throw new Error(`no git checkout at CLAUDE_PROJECT_DIR, the hook input's cwd, or ${process.cwd()}`);
+  return chosen.root;
 }
 
 /**

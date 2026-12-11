@@ -195,11 +195,12 @@ const SUMMARY_RE =
   /^(Passed!|Failed!)\s+-\s+Failed:\s*(\d+),\s*Passed:\s*(\d+),\s*Skipped:\s*(\d+),\s*Total:\s*(\d+).*-\s+([\w.-]+)\.dll\b/;
 
 function main() {
-  if (readHookInput().stop_hook_active) emit(null);
+  const input = readHookInput();
+  if (input.stop_hook_active) emit(null);
 
   let repoRoot;
   try {
-    repoRoot = findRepoRoot(process.cwd());
+    repoRoot = findRepoRoot(input);
   } catch (err) {
     emit(notice(`nx affected test: could not run (${err.message}).`));
   }

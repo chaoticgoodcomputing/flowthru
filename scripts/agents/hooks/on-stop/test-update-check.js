@@ -22,11 +22,12 @@ const fs = require('fs');
 const path = require('path');
 const { readHookInput, emit, block, notice, git, lines, repoRoot: findRepoRoot } = require('./_stop-hook.cjs');
 
-if (readHookInput().stop_hook_active) emit(null);
+const input = readHookInput();
+if (input.stop_hook_active) emit(null);
 
 let repoRoot;
 try {
-  repoRoot = findRepoRoot(process.cwd());
+  repoRoot = findRepoRoot(input);
 } catch (err) {
   emit(notice(`test-coverage check: could not run (${err.message}).`));
 }
