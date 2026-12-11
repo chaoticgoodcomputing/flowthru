@@ -238,7 +238,7 @@ public static class FlowthruCli
     try
     {
       plan = parsed.ApplyMigration
-        ? await migrator.ApplyAsync(scope, cancellationToken).ConfigureAwait(false)
+        ? await migrator.ApplyAsync(scope, cancellationToken: cancellationToken).ConfigureAwait(false)
         : await migrator.PlanAsync(scope, cancellationToken).ConfigureAwait(false);
     }
     catch (ArgumentException ex)
@@ -304,7 +304,7 @@ public static class FlowthruCli
       if (parsed.Adopt)
       {
         var adoptions = await cleaner
-          .AdoptAsync(parsed.AdoptItems, cancellationToken)
+          .AdoptAsync(parsed.AdoptItems, cancellationToken: cancellationToken)
           .ConfigureAwait(false);
         foreach (var adoption in adoptions)
         {
@@ -319,7 +319,7 @@ public static class FlowthruCli
       }
 
       var plan = parsed.ApplyClean
-        ? await cleaner.ApplyAsync(parsed.CleanCatalogs, cancellationToken).ConfigureAwait(false)
+        ? await cleaner.ApplyAsync(parsed.CleanCatalogs, cancellationToken: cancellationToken).ConfigureAwait(false)
         : await cleaner.PlanAsync(parsed.CleanCatalogs, cancellationToken).ConfigureAwait(false);
       if (plan.Namespaces.Count == 0)
         output.AppendLine("No item the catalogs declare lives in a namespace Flowthru can drop.");
@@ -379,7 +379,7 @@ public static class FlowthruCli
     try
     {
       report = await flowthru
-        .CheckAsync(parsed.CheckItems, parsed.ForceChecks, cancellationToken)
+        .CheckAsync(parsed.CheckItems, parsed.ForceChecks, cancellationToken: cancellationToken)
         .ConfigureAwait(false);
     }
     catch (PreFlightFailedException ex)

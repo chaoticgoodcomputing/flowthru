@@ -410,6 +410,61 @@ public abstract record PreFlightError
   }
 
   /// <summary>
+  /// The state lock of a recorded-metadata document is held by another
+  /// operation, so this one can't take it: a run is refused while
+  /// <c>flowthru check</c>, <c>migrate --apply</c> or <c>clean --apply</c>
+  /// holds it, and those are refused while anything does. Found before any
+  /// state is read, after waiting as long as asked.
+  /// </summary>
+  /// <param name="Location">Where the lock record lives: the document's path or URI with <c>.lock</c>.</param>
+  /// <param name="Holders">The holders this operation can't share the lock with.</param>
+  /// <param name="Waited">How long this operation waited for the lock before giving up.</param>
+  public sealed record StateLocked(
+    string Location,
+    IReadOnlyList<State.StateLockHolder> Holders,
+    TimeSpan Waited
+  ) : PreFlightError
+  {
+    public override string Message =>
+      $"The recorded metadata's lock at {Location} is held by "
+      + string.Join("; ", Holders.Select(h => h.Describe()))
+      + (Waited > TimeSpan.Zero ? $", still after waiting {Waited}" : "")
+      + ". Its state can't be written by two operations at once. Wait for it with "
+      + "--wait <timeout>; or, if that process is gone, break the lock with "
+      + $"`flowthru unlock {string.Join(",", Holders.Select(h => h.Id))} --apply` "
+      + "(a lock nobody renews frees itself when it expires).";
+  }
+
+  /// <summary>
+  /// A recorded-metadata document is bound to a store that can't hold a state
+  /// lock (it doesn't implement <c>ISupportsStateLock</c>), so a run and
+  /// <c>flowthru check</c> could overwrite each other's state. Found from the
+  /// binding, with no I/O.
+  /// </summary>
+  /// <param name="Location">Where the document is stored: its file path, URI or label.</param>
+  public sealed record StateStoreCannotLock(string Location) : PreFlightError
+  {
+    public override string Message =>
+      $"The recorded metadata at {Location} is bound to a store that can't hold a state "
+      + "lock, so runs and `flowthru check` could overwrite each other's state. Bind it to a "
+      + "local file, an S3 object or memory, or to a store whose binding implements "
+      + "ISupportsStateLock.";
+  }
+
+  /// <summary>
+  /// The state lock of a recorded-metadata document couldn't be read or
+  /// written: its store couldn't be reached, or the lock record can't be
+  /// read (a newer Flowthru wrote it, or it is corrupt).
+  /// </summary>
+  /// <param name="Location">Where the lock record lives.</param>
+  /// <param name="Detail">What went wrong and what to do, as a sentence.</param>
+  public sealed record StateLockFailed(string Location, string Detail) : PreFlightError
+  {
+    public override string Message =>
+      $"The recorded metadata's lock at {Location} couldn't be taken: {Detail}";
+  }
+
+  /// <summary>
   /// An extension-defined pre-flight failure. The wrapped
   /// <see cref="IExtensionPreFlightError"/> carries the extension's
   /// rendering data; Core's classifier and formatter dispatch to it

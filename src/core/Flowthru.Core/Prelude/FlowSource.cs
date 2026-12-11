@@ -322,6 +322,7 @@ public static class FlowSource
       or RuntimeError.ConstraintViolated
       or RuntimeError.SchemaMismatch
       or RuntimeError.CheckFailed
+      or RuntimeError.StateLockLost
       or RuntimeError.ExtensionError => mapError(err),
     };
 

@@ -1,0 +1,237 @@
+using Flowthru.Data.Catalog;
+using Flowthru.Data.Storage;
+using Flowthru.Validation.Runtime;
+
+namespace Flowthru.State;
+
+/// <summary>
+/// The state locks one operation holds, from acquiring them until it is
+/// disposed: it renews their leases in the background, gives a shared
+/// holder's saves the writer slot, and releases every lock when disposed.
+/// </summary>
+/// <remarks>
+/// While in use (<see cref="Use"/>), every recorded-metadata save in the
+/// operation's async flow goes through <see cref="WritingAsync"/>.
+/// </remarks>
+internal sealed class StateLockSession : IAsyncDisposable
+{
+  private static readonly AsyncLocal<StateLockSession?> s_current = new();
+
+  private readonly StateLocking _locking;
+  private readonly IReadOnlyList<ISupportsStateLock> _stores;
+  private readonly HashSet<string> _locations;
+  private readonly CancellationTokenSource _stop;
+  private readonly Task _renewing;
+  private RuntimeError.StateLockLost? _lost;
+  private int _disposed;
+
+  internal StateLockSession(
+    StateLocking locking,
+    string id,
+    StateLockMode mode,
+    IReadOnlyList<ISupportsStateLock> stores,
+    CancellationToken cancellationToken
+  )
+  {
+    _locking = locking;
+    Id = id;
+    Mode = mode;
+    _stores = stores;
+    _locations = stores.Select(s => s.LockLocation).ToHashSet(StringComparer.Ordinal);
+    _stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+    _renewing = Task.Run(() => RenewAsync(_stop.Token));
+  }
+
+  /// <summary>The session in use in this async flow; <c>null</c> when none is.</summary>
+  public static StateLockSession? Current => s_current.Value;
+
+  /// <summary>The holder id this operation holds its locks under.</summary>
+  public string Id { get; }
+
+  /// <summary>Shared or exclusive.</summary>
+  public StateLockMode Mode { get; }
+
+  /// <summary>
+  /// How the operation lost a lock it held; <c>null</c> while it holds them
+  /// all.
+  /// </summary>
+  public RuntimeError.StateLockLost? Lost => Volatile.Read(ref _lost);
+
+  /// <summary>Make this the session saves in this async flow go through, until disposed.</summary>
+  public IDisposable Use()
+  {
+    var prior = s_current.Value;
+    s_current.Value = this;
+    return new Restore(prior);
+  }
+
+  /// <summary>
+  /// Run <paramref name="save"/>, the re-load, merge and write of
+  /// <paramref name="document"/>, holding the document's writer slot when
+  /// this session holds its lock shared.
+  /// </summary>
+  public async Task<T> WritingAsync<T>(
+    IItem<RecordedMetadata> document,
+    Func<Task<T>> save,
+    CancellationToken cancellationToken
+  )
+  {
+    if (
+      Mode == StateLockMode.Exclusive
+      || StateLocking.LockOf(document) is not { } store
+      || !_locations.Contains(store.LockLocation)
+    )
+      return await save().ConfigureAwait(false);
+
+    var holding = await TakeWriterAsync(store, cancellationToken).ConfigureAwait(false);
+    try
+    {
+      return await save().ConfigureAwait(false);
+    }
+    finally
+    {
+      if (holding)
+        await _locking
+          .UpdateAsync<bool>(
+            store,
+            (content, _) =>
+              content.Writer?.Id == Id
+                ? (content with { Writer = null }, true)
+                : ((StateLockContent?)null, false),
+            CancellationToken.None
+          )
+          .ConfigureAwait(false);
+    }
+  }
+
+  private async Task<bool> TakeWriterAsync(
+    ISupportsStateLock store,
+    CancellationToken cancellationToken
+  )
+  {
+    while (true)
+    {
+      var (outcome, failure) = await _locking
+        .UpdateAsync<WriterOutcome>(
+          store,
+          (content, now) =>
+          {
+            // An entry of this holder's still in the record, even past its
+            // expiry, means nobody took over: it is renewed here.
+            if (content.Holders.FirstOrDefault(h => h.Id == Id) is not { } mine)
+              return (null, WriterOutcome.Lost);
+            var live = content.LiveAt(now).Where(h => h.Id != Id).ToList();
+            live.Add(mine with { ExpiresAt = now + _locking.Lease });
+            if (content.WriterAt(now, live) is { } writer && writer.Id != Id)
+              return (null, WriterOutcome.Busy);
+            return (
+              content with
+              {
+                Holders = live,
+                Writer = new StateLockWriter(Id, now + _locking.Lease),
+              },
+              WriterOutcome.Taken
+            );
+          },
+          cancellationToken
+        )
+        .ConfigureAwait(false);
+      switch (outcome)
+      {
+        case WriterOutcome.Taken:
+          return true;
+        case WriterOutcome.Lost:
+          MarkLost(
+            store,
+            "its lease lapsed before the run saved its state, and another operation took over."
+          );
+          return false;
+        case WriterOutcome.Busy:
+          await Task.Delay(Random.Shared.Next(50, 250), cancellationToken).ConfigureAwait(false);
+          continue;
+        default:
+          // The lock record couldn't be read or written: save anyway, as an
+          // unlocked run would, since a lost invalid mark is worse.
+          MarkLost(store, $"taking its writer slot failed: {failure}");
+          return false;
+      }
+    }
+  }
+
+  private enum WriterOutcome
+  {
+    Failed,
+    Taken,
+    Busy,
+    Lost,
+  }
+
+  private async Task RenewAsync(CancellationToken stop)
+  {
+    try
+    {
+      while (!stop.IsCancellationRequested)
+      {
+        await Task.Delay(_locking.Renewal, _locking.Clock, stop).ConfigureAwait(false);
+        foreach (var store in _stores)
+        {
+          var (found, _) = await _locking
+            .UpdateAsync<bool?>(
+              store,
+              (content, now) =>
+              {
+                if (content.Holders.FirstOrDefault(h => h.Id == Id) is not { } mine)
+                  return (null, false);
+                var renewed = mine with { ExpiresAt = now + _locking.Lease };
+                return (
+                  content with
+                  {
+                    Holders = content.Holders.Select(h => h.Id == Id ? renewed : h).ToList(),
+                  },
+                  true
+                );
+              },
+              stop
+            )
+            .ConfigureAwait(false);
+          // A renewal that couldn't read or write the record is tried again
+          // next time; only a record without this holder means it was lost.
+          if (found == false)
+            MarkLost(
+              store,
+              "its lease lapsed before it was renewed and another operation took over, or "
+                + "`flowthru unlock` broke it."
+            );
+        }
+      }
+    }
+    catch (OperationCanceledException) { }
+  }
+
+  private void MarkLost(ISupportsStateLock store, string detail) =>
+    Interlocked.CompareExchange(
+      ref _lost,
+      new RuntimeError.StateLockLost(store.LockLocation, detail),
+      null
+    );
+
+  /// <summary>Stop renewing and release every lock this session holds.</summary>
+  public async ValueTask DisposeAsync()
+  {
+    if (Interlocked.Exchange(ref _disposed, 1) == 1)
+      return;
+    await _stop.CancelAsync().ConfigureAwait(false);
+    try
+    {
+      await _renewing.ConfigureAwait(false);
+    }
+    catch (OperationCanceledException) { }
+    await _locking.ReleaseAllAsync(_stores, Id).ConfigureAwait(false);
+    _stop.Dispose();
+  }
+
+  private sealed class Restore(StateLockSession? prior) : IDisposable
+  {
+    public void Dispose() => s_current.Value = prior;
+  }
+}

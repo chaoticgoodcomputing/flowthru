@@ -61,5 +61,15 @@ public sealed record ExecutionOptions
   public bool BypassCacheReads { get; init; } = false;
 
   /// <summary>The default: a failure stops only its dependents; shallow validation, no dry run, sequential.</summary>
+  /// <summary>
+  /// How long a run that writes waits for the state lock of its recorded
+  /// metadata while <c>flowthru check</c>, <c>migrate --apply</c> or
+  /// <c>clean --apply</c> holds it. Default: <see cref="TimeSpan.Zero"/>, so a
+  /// run that finds the lock held fails pre-flight at once (FT3030). Runs
+  /// share the lock with each other and never wait on one another.
+  /// </summary>
+  /// <remarks>The CLI flag is <c>--wait &lt;timeout&gt;</c>.</remarks>
+  public TimeSpan StateLockWait { get; init; } = TimeSpan.Zero;
+
   public static ExecutionOptions Default { get; } = new();
 }

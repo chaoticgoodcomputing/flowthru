@@ -55,13 +55,31 @@ public sealed class StateMigrator
   /// Migrate <paramref name="scope"/> and return the plan that was applied.
   /// When the plan has blocked documents nothing is written.
   /// </summary>
+  /// <param name="scope">What to migrate.</param>
+  /// <param name="stateLockWait">
+  /// How long to wait for the state lock of the recorded metadata while a run
+  /// or another operation holds it. Applying holds every document's lock
+  /// alone, from planning until the last write.
+  /// </param>
+  /// <param name="cancellationToken">Cancels the migration; documents already written stay written.</param>
   /// <exception cref="ArgumentException"><paramref name="scope"/> names a catalog the host doesn't register.</exception>
+  /// <exception cref="Validation.PreFlight.PreFlightFailedException">The state lock wasn't taken (FT3030, FT3031, FT3032).</exception>
   /// <exception cref="InvalidOperationException">A document couldn't be written; those before it were.</exception>
   public async Task<MigrationPlan> ApplyAsync(
     MigrationScope scope,
+    TimeSpan stateLockWait = default,
     CancellationToken cancellationToken = default
   )
   {
+    await using var stateLock = await Locking
+      .HoldAsync(
+        Routing().Items,
+        StateLockMode.Exclusive,
+        "migrate",
+        stateLockWait,
+        cancellationToken
+      )
+      .ConfigureAwait(false);
     var (plan, writes) = await BuildAsync(scope, cancellationToken).ConfigureAwait(false);
     if (plan.Blocked.Count > 0)
       return plan;
@@ -69,6 +87,8 @@ public sealed class StateMigrator
       await write(cancellationToken).ConfigureAwait(false);
     return plan;
   }
+
+  private StateLocking Locking => _services.GetService<StateLocking>() ?? new StateLocking();
 
   private RecordedMetadataRouting Routing() =>
     RecordedMetadataRouting.Build(_services, _registry.CatalogTypes, declareAll: true)

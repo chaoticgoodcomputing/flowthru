@@ -50,14 +50,23 @@ public sealed class NamespaceCleaner
   /// already gone. Returns the plan with each entry's outcome.
   /// </summary>
   /// <param name="catalogs">The labels of the catalogs to clean; <c>null</c> or empty for every one.</param>
+  /// <param name="stateLockWait">
+  /// How long to wait for the state lock of the recorded metadata while a run
+  /// or another operation holds it. Cleaning holds every document's lock
+  /// alone, so no run provisions into a namespace while it is dropped.
+  /// </param>
   /// <param name="cancellationToken">Cancels the clean-up; namespaces already dropped stay dropped.</param>
   /// <exception cref="ArgumentException"><paramref name="catalogs"/> names a catalog the host doesn't register.</exception>
+  /// <exception cref="Validation.PreFlight.PreFlightFailedException">The state lock wasn't taken (FT3030, FT3031, FT3032).</exception>
   /// <exception cref="InvalidOperationException">A recorded-metadata document can't be used.</exception>
   public async Task<CleanPlan> ApplyAsync(
     IReadOnlyCollection<string>? catalogs = null,
+    TimeSpan stateLockWait = default,
     CancellationToken cancellationToken = default
   )
   {
+    await using var stateLock = await HoldAsync("clean", stateLockWait, cancellationToken)
+      .ConfigureAwait(false);
     var (plan, targets) = await BuildAsync(catalogs, cancellationToken).ConfigureAwait(false);
     var applied = new List<NamespaceCleanup>();
     foreach (var entry in plan.Namespaces)
@@ -112,14 +121,19 @@ public sealed class NamespaceCleaner
   /// nothing.
   /// </summary>
   /// <param name="itemLabels">Labels of items the registered catalogs declare (staging items included).</param>
+  /// <param name="stateLockWait">How long to wait for the state lock, which adopting holds alone.</param>
   /// <param name="cancellationToken">Cancels the adoption.</param>
+  /// <exception cref="Validation.PreFlight.PreFlightFailedException">The state lock wasn't taken (FT3030, FT3031, FT3032).</exception>
   /// <exception cref="InvalidOperationException">A recorded-metadata document can't be used.</exception>
   public async Task<IReadOnlyList<Adoption>> AdoptAsync(
     IReadOnlyList<string> itemLabels,
+    TimeSpan stateLockWait = default,
     CancellationToken cancellationToken = default
   )
   {
     ArgumentNullException.ThrowIfNull(itemLabels);
+    await using var stateLock = await HoldAsync("adopt", stateLockWait, cancellationToken)
+      .ConfigureAwait(false);
     var routing = Routing();
     var (records, refusals) = await routing
       .LoadOwnershipAsync(cancellationToken)
@@ -319,6 +333,19 @@ public sealed class NamespaceCleaner
           + string.Join(" ", refusals.Select(r => r.Message))
       );
   }
+
+  private Task<StateLockSession> HoldAsync(
+    string operation,
+    TimeSpan wait,
+    CancellationToken cancellationToken
+  ) =>
+    (_services.GetService(typeof(StateLocking)) as StateLocking ?? new StateLocking()).HoldAsync(
+      Routing().Items,
+      StateLockMode.Exclusive,
+      operation,
+      wait,
+      cancellationToken
+    );
 
   private RecordedMetadataRouting Routing() =>
     RecordedMetadataRouting.Build(_services, _registry.CatalogTypes, declareAll: true)

@@ -77,6 +77,12 @@ public static class RuntimeErrorClassifier
         chk.Message,
         chk
       ),
+      RuntimeError.StateLockLost sl => new RuntimeErrorReport(
+        FlowthruDiagnosticCodes.RuntimeStateLockLost,
+        "StateLockLost",
+        sl.Message,
+        sl
+      ),
       RuntimeError.ExtensionError x => new RuntimeErrorReport(
         x.Cause.DiagnosticCode,
         x.Cause.Category,
