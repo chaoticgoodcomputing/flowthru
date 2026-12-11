@@ -9,6 +9,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Flowthru.Core.SourceGenerators.Schema.Column;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
@@ -60,9 +61,21 @@ internal static class CatalogItemDocumentation
 
   private static readonly Regex Whitespace = new(@"\s+", RegexOptions.Compiled);
 
+  // Runs on every property in the compilation, so it checks trivia kinds
+  // rather than building the trivia's text. With documentation mode off,
+  // "///" parses as an ordinary single-line comment.
   public static bool HasDocComment(SyntaxNode node) =>
-    node is PropertyDeclarationSyntax property
-    && property.GetLeadingTrivia().ToFullString().Contains("///");
+    node is PropertyDeclarationSyntax property && property.GetLeadingTrivia().Any(IsDocComment);
+
+  private static bool IsDocComment(SyntaxTrivia trivia) =>
+    trivia.Kind() switch
+    {
+      SyntaxKind.SingleLineDocumentationCommentTrivia => true,
+      SyntaxKind.SingleLineCommentTrivia => trivia
+        .ToString()
+        .StartsWith("///", StringComparison.Ordinal),
+      _ => false,
+    };
 
   public static CatalogItemDocInfo? Extract(GeneratorSyntaxContext ctx, CancellationToken ct)
   {
