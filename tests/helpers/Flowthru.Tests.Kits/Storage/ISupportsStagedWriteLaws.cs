@@ -7,7 +7,7 @@ namespace Flowthru.Tests.Kits.Storage;
 /// Shared laws every <see cref="ISupportsStagedWrite{T}"/> adapter must
 /// satisfy (<c>AfterWrite</c>): a staged write reads back as
 /// staged, stays invisible to <see cref="IStorageAdapter{T}.Load"/> until it
-/// is promoted, and leaves the stored data as it was when discarded.
+/// is published, and leaves the stored data as it was when discarded.
 /// </summary>
 /// <remarks>
 /// A subclass returns a fresh adapter over empty storage from
@@ -70,15 +70,15 @@ public abstract class ISupportsStagedWriteLaws<T>
     await Ok(staged.Discard());
   }
 
-  /// <summary>Promoting a staged write makes it the stored data.</summary>
+  /// <summary>Publishing a staged write makes it the stored data.</summary>
   [Test]
-  public async Task PromoteMakesTheStagedWriteStoredLaw()
+  public async Task PublishMakesTheStagedWriteStoredLaw()
   {
     var (adapter, stager) = Create();
     await Ok(adapter.Save(Stored));
     var staged = await Ok(stager.Stage(Staged));
 
-    await Ok(staged.Promote());
+    await Ok(staged.Publish());
 
     Assert.That(await Ok(adapter.Load()), Is.EqualTo(Staged));
   }

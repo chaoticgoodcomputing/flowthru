@@ -13,7 +13,7 @@ namespace Flowthru.Core.Tests.Validation;
 /// <summary>
 /// What a failed check does depends on when it runs.
 /// <c>BeforeWrite</c> writes nothing, <c>AfterWrite</c> with staged writes
-/// doesn't promote, <c>AfterWrite</c> without them fails the step and leaves
+/// doesn't publish, <c>AfterWrite</c> without them fails the step and leaves
 /// the data, <c>BeforeRead</c> stops the consumer, and pre-flight stops the
 /// run. <c>--depth</c> selects the pre-flight tiers.
 /// </summary>
@@ -97,7 +97,7 @@ public class CheckTimingFlowTests
   }
 
   [Test]
-  public async Task AFailedAfterWriteCheck_WithStagedWrites_DoesNotPromoteTheWrite()
+  public async Task AFailedAfterWriteCheck_WithStagedWrites_DoesNotPublishTheWrite()
   {
     var (flow, store) = AfterWriteFlow(staged: true);
 
@@ -128,7 +128,7 @@ public class CheckTimingFlowTests
   }
 
   [Test]
-  public async Task APassingAfterWriteCheck_PromotesTheStagedWrite()
+  public async Task APassingAfterWriteCheck_PublishesTheStagedWrite()
   {
     var store = new TestStore<IEnumerable<Company>>(ClampNegatives, staged: true, lossy: true);
     var input = Declare(
@@ -148,15 +148,15 @@ public class CheckTimingFlowTests
 
     Assert.That(result.IsSuccess, Is.True);
     Assert.That(store.Stored, Is.EqualTo(Good));
-    Assert.That(store.Promoted, Is.EqualTo(1));
+    Assert.That(store.Published, Is.EqualTo(1));
   }
 
   [Test]
-  public async Task AFailedPromotion_DiscardsTheStagedWritesNotYetPromoted()
+  public async Task AFailedPublish_DiscardsTheStagedWritesNotYetPublished()
   {
     var first = new TestStore<IEnumerable<Company>>(ClampNegatives, staged: true, lossy: true)
     {
-      FailPromote = true,
+      FailPublish = true,
     };
     var second = new TestStore<IEnumerable<Company>>(ClampNegatives, staged: true, lossy: true);
     first.Seed(Negative);
@@ -189,7 +189,7 @@ public class CheckTimingFlowTests
     var result = await flow.RunAsync();
 
     Assert.That(result.IsSuccess, Is.False);
-    Assert.That(second.Promoted, Is.EqualTo(0));
+    Assert.That(second.Published, Is.EqualTo(0));
     Assert.That(second.Discarded, Is.EqualTo(1));
     Assert.That(second.Stored, Is.EqualTo(Negative));
     Assert.That(first.Discarded, Is.EqualTo(1));
@@ -527,7 +527,7 @@ public class CheckTimingFlowTests
 
   /// <summary>
   /// An in-process store that can stage writes and apply a lossy round trip,
-  /// counting saves, promotions and discards.
+  /// counting saves, publishes and discards.
   /// </summary>
   private sealed class SharedProbe : IAsyncDisposable
   {
@@ -552,9 +552,9 @@ public class CheckTimingFlowTests
 
     public T? Stored { get; private set; }
     public int Saves { get; private set; }
-    public int Promoted { get; private set; }
+    public int Published { get; private set; }
     public int Discarded { get; private set; }
-    public bool FailPromote { get; init; }
+    public bool FailPublish { get; init; }
 
     public void Seed(T value)
     {
@@ -602,12 +602,12 @@ public class CheckTimingFlowTests
     {
       public FlowIO<T> Load() => FlowIO.Pure(value);
 
-      public FlowIO<FlowUnit> Promote() =>
+      public FlowIO<FlowUnit> Publish() =>
         FlowIO.Lift(() =>
         {
-          if (store.FailPromote)
-            throw new IOException("promotion failed");
-          store.Promoted++;
+          if (store.FailPublish)
+            throw new IOException("publish failed");
+          store.Published++;
           store.Seed(value);
           return FlowUnit.Default;
         });

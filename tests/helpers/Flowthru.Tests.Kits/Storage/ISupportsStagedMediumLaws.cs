@@ -6,7 +6,7 @@ namespace Flowthru.Tests.Kits.Storage;
 /// <summary>
 /// Shared laws every <see cref="ISupportsStagedMedium"/> must satisfy: bytes
 /// written to a staging location read back from it without changing the
-/// medium, promoting replaces the medium's bytes, and discarding leaves them
+/// medium, publishing replaces the medium's bytes, and discarding leaves them
 /// as they were and removes the staging location.
 /// </summary>
 /// <remarks>
@@ -65,29 +65,29 @@ public abstract class ISupportsStagedMediumLaws
     await Ok(staged.Discard());
   }
 
-  /// <summary>Promoting replaces the medium's bytes with the staged ones.</summary>
+  /// <summary>Publishing replaces the medium's bytes with the staged ones.</summary>
   [Test]
-  public async Task PromoteReplacesTheMediumsBytesLaw()
+  public async Task PublishReplacesTheMediumsBytesLaw()
   {
     var (medium, stager) = Create();
     await Write(medium, Stored);
     var staged = await Ok(stager.Stage());
     await Write(staged.Medium, Staged);
 
-    await Ok(staged.Promote());
+    await Ok(staged.Publish());
 
     Assert.That(await Read(medium), Is.EqualTo(Staged));
   }
 
-  /// <summary>Promoting onto a medium with nothing stored creates it.</summary>
+  /// <summary>Publishing onto a medium with nothing stored creates it.</summary>
   [Test]
-  public async Task PromoteOntoAnEmptyMediumCreatesItLaw()
+  public async Task PublishOntoAnEmptyMediumCreatesItLaw()
   {
     var (medium, stager) = Create();
     var staged = await Ok(stager.Stage());
     await Write(staged.Medium, Staged);
 
-    await Ok(staged.Promote());
+    await Ok(staged.Publish());
 
     Assert.That(await Ok(medium.Exists()), Is.True);
     Assert.That(await Read(medium), Is.EqualTo(Staged));
