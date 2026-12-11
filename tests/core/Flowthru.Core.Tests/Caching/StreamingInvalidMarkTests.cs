@@ -52,9 +52,7 @@ public class StreamingInvalidMarkTests
     var cache = new CheckCache(CacheManifest.Empty);
     cache.MarkInvalid(
       itemLabel,
-      "ids-should-be-positive",
-      "ids should be positive",
-      "1 of 2 rows fail"
+      TestMarks.Failed("ids-should-be-positive", "ids should be positive", "1 of 2 rows fail")
     );
     return cache;
   }

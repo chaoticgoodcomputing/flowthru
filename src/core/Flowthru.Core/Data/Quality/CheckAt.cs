@@ -1,4 +1,5 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Schema;
 
 namespace Flowthru.Data.Quality;
 
@@ -7,6 +8,11 @@ namespace Flowthru.Data.Quality;
 /// declared with <c>at:</c>; without one it is <see cref="Auto"/> and the
 /// engine derives the set from the item's role and binding.
 /// </summary>
+/// <remarks>
+/// Each member has a serialized name, so a single timing can be recorded
+/// (an invalid mark's <see cref="Caching.MarkedFailure.Timing"/>). A
+/// combination that isn't a member has none.
+/// </remarks>
 [Flags]
 public enum CheckAt
 {
@@ -14,6 +20,7 @@ public enum CheckAt
   /// No explicit set: the engine resolves the timings from the item's role in
   /// the run and its binding's traits (<see cref="CheckTimings.Resolve"/>).
   /// </summary>
+  [SerializedEnum("auto")]
   Auto = 0,
 
   /// <summary>Pre-flight, on a sample of the stored rows (<c>--depth shallow</c> and deeper).</summary>
@@ -23,24 +30,31 @@ public enum CheckAt
   /// <c>List&lt;TRow&gt;</c>, <c>TRow[]</c> or <c>IReadOnlyList&lt;TRow&gt;</c>
   /// is loaded whole and the sample taken from it.
   /// </remarks>
+  [SerializedEnum("pre-flight-sample")]
   PreFlightSample = 1 << 0,
 
   /// <summary>Pre-flight, on every stored row (<c>--depth deep</c>).</summary>
+  [SerializedEnum("pre-flight-full")]
   PreFlightFull = 1 << 1,
 
   /// <summary>The value a step returned, before anything is saved.</summary>
+  [SerializedEnum("before-write")]
   BeforeWrite = 1 << 2,
 
   /// <summary>What the store holds after the save.</summary>
+  [SerializedEnum("after-write")]
   AfterWrite = 1 << 3,
 
   /// <summary>What the store holds when a step loads it.</summary>
+  [SerializedEnum("before-read")]
   BeforeRead = 1 << 4,
 
   /// <summary>Outside any run: <c>flowthru check</c>, run by cron or CI.</summary>
+  [SerializedEnum("on-demand")]
   OnDemand = 1 << 5,
 
   /// <summary>Shorthand for <see cref="BeforeWrite"/> | <see cref="AfterWrite"/>.</summary>
+  [SerializedEnum("promise")]
   Promise = BeforeWrite | AfterWrite,
 }
 

@@ -94,6 +94,10 @@ public static class ServiceCollectionExtensions
       Flowthru.State.IDocumentUpgrader,
       Flowthru.State.RecordedMetadataOwnershipUpgrader
     >();
+    services.AddSingleton<
+      Flowthru.State.IDocumentUpgrader,
+      Flowthru.State.RecordedMetadataMarkFailuresUpgrader
+    >();
     services.AddSingleton(sp => new Flowthru.State.StateMigrator(
       sp,
       sp.GetRequiredService<FlowthruServiceBuilder>()

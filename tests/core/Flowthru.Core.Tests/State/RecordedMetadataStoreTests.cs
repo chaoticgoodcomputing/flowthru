@@ -43,7 +43,7 @@ public class RecordedMetadataStoreTests
     ItemFactory.Singleton.Json<RecordedMetadata>("flowthru.metadata", PathOf(name));
 
   private static InvalidItemMark Mark(string check, DateTimeOffset at) =>
-    new(check, $"{check} should hold", "1 row failed", at);
+    Flowthru.Core.Tests.Caching.TestMarks.Mark(check, $"{check} should hold", "1 row failed", at);
 
   [Test]
   public async Task AMissingDocument_IsMissing_AndStartsEmpty()
@@ -72,7 +72,7 @@ public class RecordedMetadataStoreTests
 
     Assert.That(load, Is.InstanceOf<RecordedMetadataLoad.Current>());
     Assert.That(load.TryGetMetadata(out var metadata), Is.True);
-    Assert.That(metadata!.InvalidItems["Mid"].CheckId, Is.EqualTo("rating"));
+    Assert.That(metadata!.InvalidItems["Mid"].Earliest().Key, Is.EqualTo("rating"));
   }
 
   [Test]
@@ -179,9 +179,9 @@ public class RecordedMetadataStoreTests
 
     var load = await RecordedMetadataStore.LoadAsync(item);
     Assert.That(load.TryGetMetadata(out var metadata), Is.True);
-    Assert.That(metadata!.InvalidItems["Other"].CheckId, Is.EqualTo("other"));
-    Assert.That(metadata.InvalidItems["Mid"].CheckId, Is.EqualTo("later"));
-    Assert.That(metadata.InvalidItems["New"].CheckId, Is.EqualTo("new"));
+    Assert.That(metadata!.InvalidItems["Other"].Earliest().Key, Is.EqualTo("other"));
+    Assert.That(metadata.InvalidItems["Mid"].Earliest().Key, Is.EqualTo("later"));
+    Assert.That(metadata.InvalidItems["New"].Earliest().Key, Is.EqualTo("new"));
   }
 
   [Test]

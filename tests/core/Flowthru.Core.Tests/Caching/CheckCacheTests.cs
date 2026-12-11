@@ -289,16 +289,22 @@ public class CheckCacheTests
   {
     var clock = new Clock(T0);
     var cache = new CheckCache(CacheManifest.Empty, clock);
-    cache.MarkInvalid("Companies", "ids-should-be-unique", "ids should be unique", "2 duplicates");
+    cache.MarkInvalid(
+      "Companies",
+      TestMarks.Failed("ids-should-be-unique", "ids should be unique", "2 duplicates")
+    );
 
     var change = cache.InvalidityChanges()["Companies"];
-    Assert.That(change.Mark?.CheckId, Is.EqualTo("ids-should-be-unique"));
+    Assert.That(change.Mark?.Earliest().Key, Is.EqualTo("ids-should-be-unique"));
     var reloaded = new CheckCache(
       CacheManifest.Empty,
       new Dictionary<string, InvalidItemMark> { ["Companies"] = change.Mark! },
       clock
     );
-    Assert.That(reloaded.InvalidMark("Companies")?.CheckId, Is.EqualTo("ids-should-be-unique"));
+    Assert.That(
+      reloaded.InvalidMark("Companies")?.Earliest().Key,
+      Is.EqualTo("ids-should-be-unique")
+    );
     Assert.That(
       cache.ApplyTo(CacheManifest.Empty).Items,
       Is.Empty,

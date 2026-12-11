@@ -99,17 +99,3 @@ public sealed record ObservationCacheEntry(
   string Value,
   DateTimeOffset RecordedAt
 ) : IStructuredSerializable;
-
-/// <summary>
-/// Why an item is invalid: the <c>AfterWrite</c> check its stored data failed.
-/// </summary>
-/// <param name="CheckId">The failed check's id.</param>
-/// <param name="CheckLabel">The failed check's label.</param>
-/// <param name="Detail">What the check found.</param>
-/// <param name="RecordedAt">When the item was marked invalid.</param>
-public sealed record InvalidItemMark(
-  string CheckId,
-  string CheckLabel,
-  string Detail,
-  DateTimeOffset RecordedAt
-) : IStructuredSerializable;

@@ -178,7 +178,10 @@ public class CacheManifestStoreTests
     var before = File.ReadAllBytes(path);
     var cache = new CheckCache(CacheManifest.Empty);
     cache.Record("Companies", "ids-should-be-unique", "hash", "fp", CheckOutcome.Passed);
-    cache.MarkInvalid("Shuttles", "rating", "rating should not be negative", "1 row failed");
+    cache.MarkInvalid(
+      "Shuttles",
+      TestMarks.Failed("rating", "rating should not be negative", "1 row failed")
+    );
 
     await cache.SaveAsync(MakeManifestItem($"{name}.json"));
 

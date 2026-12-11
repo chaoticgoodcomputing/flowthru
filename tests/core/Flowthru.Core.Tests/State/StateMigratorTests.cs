@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Flowthru.Caching;
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Flowthru.Data.Schema;
 using Flowthru.Flow;
 using Flowthru.Hosting;
@@ -172,9 +173,11 @@ public class StateMigratorTests
 
     var alpha = await LoadMetadata(PathOf("metadata.json"));
     Assert.That(alpha.InvalidItems.Keys, Is.EquivalentTo(new[] { "Mid", "Gone" }));
-    Assert.That(alpha.InvalidItems["Mid"].CheckLabel, Is.EqualTo("rating should not be negative"));
+    var moved = alpha.InvalidItems["Mid"];
+    Assert.That(moved.Failures.Keys, Is.EqualTo(new[] { "rating" }));
+    Assert.That(moved.Failures["rating"].CheckLabel, Is.EqualTo("rating should not be negative"));
     Assert.That(
-      alpha.InvalidItems["Mid"].RecordedAt,
+      moved.RecordedAt,
       Is.EqualTo(new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero))
     );
     var beta = await LoadMetadata(PathOf("beta-metadata.json"));
@@ -255,11 +258,13 @@ public class StateMigratorTests
   public async Task AMarkAlreadyInRecordedMetadata_KeepsTheLaterOfTheTwo()
   {
     File.WriteAllText(PathOf("cache.json"), V3Manifest);
+    var at = new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
     var later = new InvalidItemMark(
-      "later",
-      "later should hold",
-      "recorded since",
-      new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero)
+      new Dictionary<string, MarkedFailure>
+      {
+        ["later"] = new("later should hold", "H", "F2", CheckAt.AfterWrite, "recorded since", at),
+      },
+      at
     );
     await ItemFactory
       .Singleton.Json<RecordedMetadata>("m", PathOf("metadata.json"))
@@ -274,9 +279,46 @@ public class StateMigratorTests
 
     await sp.GetRequiredService<StateMigrator>().ApplyAsync(MigrationScope.All);
 
+    var kept = (await LoadMetadata(PathOf("metadata.json"))).InvalidItems["Mid"];
+    Assert.That(kept.RecordedAt, Is.EqualTo(later.RecordedAt));
+    Assert.That(kept.Failures, Is.EquivalentTo(later.Failures));
+  }
+
+  [Test]
+  public async Task Migrate_UpgradesVersion2_ByKeyingEachMarkByTheCheckItFailed()
+  {
+    File.WriteAllText(
+      PathOf("metadata.json"),
+      """
+      { "SchemaVersion": 2, "OwnedNamespaces": {}, "InvalidItems": { "Mid": {
+        "CheckId": "rating", "CheckLabel": "rating should not be negative",
+        "Detail": "1 row failed", "RecordedAt": "2026-12-01T00:00:00+00:00" } } }
+      """
+    );
+    using var sp = Host();
+
+    var plan = await sp.GetRequiredService<StateMigrator>().ApplyAsync(MigrationScope.All);
+
+    var document = plan.Documents.Single(d => d.Location == PathOf("metadata.json"));
+    Assert.That(document.FromVersion, Is.EqualTo(2));
+    Assert.That(document.ToVersion, Is.EqualTo(RecordedMetadataSchema.CurrentVersion));
+    var at = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+    var mark = (await LoadMetadata(PathOf("metadata.json"))).InvalidItems["Mid"];
+    Assert.That(mark.RecordedAt, Is.EqualTo(at));
+    Assert.That(mark.Failures.Keys, Is.EqualTo(new[] { "rating" }));
     Assert.That(
-      (await LoadMetadata(PathOf("metadata.json"))).InvalidItems["Mid"],
-      Is.EqualTo(later)
+      mark.Failures["rating"],
+      Is.EqualTo(
+        new MarkedFailure(
+          "rating should not be negative",
+          DefinitionHash: "",
+          ItemFingerprint: null,
+          CheckAt.AfterWrite,
+          "1 row failed",
+          at
+        )
+      ),
+      "what wasn't recorded stays unknown; the mark is kept, never discarded"
     );
   }
 

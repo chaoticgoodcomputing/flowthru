@@ -45,6 +45,57 @@ public class CacheManifestUpgraderLaws : IDocumentUpgraderLaws
     };
 }
 
+/// <summary>
+/// Runs <see cref="IDocumentUpgraderLaws"/> against Core's
+/// <see cref="RecordedMetadataOwnershipUpgrader"/>: version 1 recorded
+/// metadata gains an empty ownership section.
+/// </summary>
+[TestFixture]
+public class RecordedMetadataOwnershipUpgraderLaws : IDocumentUpgraderLaws
+{
+  protected override IDocumentUpgrader CreateUpgrader() => new RecordedMetadataOwnershipUpgrader();
+
+  protected override JsonObject SampleDocument =>
+    new() { ["SchemaVersion"] = 1, ["InvalidItems"] = new JsonObject() };
+}
+
+/// <summary>
+/// Runs <see cref="IDocumentUpgraderLaws"/> against Core's
+/// <see cref="RecordedMetadataMarkFailuresUpgrader"/>: each version 2 mark
+/// becomes a mark keyed by the check it failed, and a mark naming no check
+/// can't be keyed.
+/// </summary>
+[TestFixture]
+public class RecordedMetadataMarkFailuresUpgraderLaws : IDocumentUpgraderLaws
+{
+  protected override IDocumentUpgrader CreateUpgrader() =>
+    new RecordedMetadataMarkFailuresUpgrader();
+
+  protected override JsonObject SampleDocument =>
+    Metadata(
+      new JsonObject
+      {
+        ["CheckId"] = "rating",
+        ["CheckLabel"] = "rating should not be negative",
+        ["Detail"] = "1 row failed",
+        ["RecordedAt"] = "2026-12-01T00:00:00+00:00",
+      }
+    );
+
+  protected override JsonObject? UnupgradableDocument =>
+    Metadata(
+      new JsonObject { ["CheckLabel"] = "no id", ["RecordedAt"] = "2026-12-01T00:00:00+00:00" }
+    );
+
+  private static JsonObject Metadata(JsonObject mark) =>
+    new()
+    {
+      ["SchemaVersion"] = 2,
+      ["OwnedNamespaces"] = new JsonObject(),
+      ["InvalidItems"] = new JsonObject { ["Mid"] = mark },
+    };
+}
+
 /// <summary>Runs <see cref="IDocumentUpgraderLaws"/> against the test double <see cref="RenameUpgrader"/>.</summary>
 [TestFixture]
 public class RenameUpgraderLaws : IDocumentUpgraderLaws

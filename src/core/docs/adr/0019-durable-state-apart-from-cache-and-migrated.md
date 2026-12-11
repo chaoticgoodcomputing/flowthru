@@ -4,6 +4,7 @@ contexts:
   - /src/core
 exemplars:
   - /src/core/Flowthru.Core/State/RecordedMetadata.cs
+  - /src/core/Flowthru.Core/Caching/InvalidItemMark.cs
   - /src/core/Flowthru.Core/State/RecordedMetadataLoad.cs
   - /src/core/Flowthru.Core/State/IDocumentUpgrader.cs
   - /src/core/Flowthru.Core/State/StateMigrator.cs
@@ -18,6 +19,8 @@ The cache manifest held two kinds of state. Fingerprints and cached check outcom
 
 - **Durable state and cache are separate documents.** The cache manifest is pure cache from version 4: an older one is discarded, a newer or unreadable one is refused and never written over. Invalid-item marks move to the **recorded metadata**.
 - **Recorded metadata is a versioned, bindable item, per catalog.** It defaults to `.flowthru/metadata.json` (the host's document, rebound with `UseRecordedMetadataStorage`); a Catalog Developer rebinds their catalog's by overriding `CatalogAbstract.BindRecordedMetadata`. Catalogs may share a document: entries are keyed by item label and saves merge entry by entry, last write wins by timestamp. An item no registered catalog declares uses the host's document. Each kind of durable state is a typed section; invalid marks are the first, leaving room for ownership records and recorded table metadata. *(2026-12-11: amended. Version 2 also holds ownership records (`OwnedNamespaces`) for the namespaces runs provisioned, which `flowthru clean` checks before dropping; a version 1 document migrates by adding the empty section. See [0025](/src/core/docs/adr/0025-runs-only-add-clean-drops-what-runs-created.md).)*
+- **A mark records each check it failed, so a changed check could re-judge it later.** *(2026-12-11: added.)* Version 3 keys each mark's entries by check id (`InvalidItemMark.Failures`). Each entry (`MarkedFailure`) holds the check's label, its definition hash, the fingerprint of the stored data it judged, the timing it ran at, what it found, and when. Marks clear only on a rewrite ([0013](/src/core/docs/adr/0013-check-timing.md)). The upgrade from version 2 turns each mark into one entry for the check it named, with an empty definition hash and no fingerprint, because version 2 didn't record them.
+- **Re-validation is a seam, not a feature.** *(2026-12-11: added.)* A check may later be softened so that stored data would pass it. Nothing re-judges marked data against a changed check yet, the way Postgres's `ALTER TABLE … VALIDATE CONSTRAINT` re-checks a `NOT VALID` constraint. Each entry holds what an explicit re-validation command would need: for an entry whose check's current definition hash differs from the recorded one while the item's fingerprint still equals the recorded one, run the changed check on the stored data, and remove the entry if it passes. Every other entry stays until a rewrite: one whose definition is unchanged would fail the same way again, one whose fingerprint differs judged other data, and one with an empty definition hash (migrated from version 2, or a discarded staging item) has nothing to compare.
 - **The load policy is a closed sum** (`RecordedMetadataLoad`): missing and current load; older is a pre-flight error naming `flowthru migrate` (FT3020); newer or unreadable is a pre-flight error (FT3021). None of the refused cases is ever written over. A version 3 cache manifest still holding marks is its own case (`CacheManifestLoad.HoldsInvalidMarks`, FT3020); one without marks is discarded like any older cache.
 - **One document, one version.** A document's `SchemaVersion` is the record of what ran; there is no history table.
 - **Upgraders run one version step at a time on raw JSON** (`IDocumentUpgrader`), never on the current C# types, so old shapes stay readable after the types change. The migrator chains them in version order and stamps each new version. Core registers its own; extensions register upgraders for documents they persist (`IVersionedDocument`) through the builder. A gap or a duplicate in the chain blocks that document.
@@ -88,6 +91,8 @@ No code path writes over a durable document that isn't at the current version, a
 
 - [src/core/Flowthru.Core/State/RecordedMetadata.cs](/src/core/Flowthru.Core/State/RecordedMetadata.cs): the document and its version
 - [src/core/Flowthru.Core/State/RecordedMetadataLoad.cs](/src/core/Flowthru.Core/State/RecordedMetadataLoad.cs): the load policy
+- [src/core/Flowthru.Core/Caching/InvalidItemMark.cs](/src/core/Flowthru.Core/Caching/InvalidItemMark.cs): a mark and its failed checks
+- [src/core/Flowthru.Core/State/RecordedMetadataMarkFailuresUpgrader.cs](/src/core/Flowthru.Core/State/RecordedMetadataMarkFailuresUpgrader.cs): the version 2 to 3 step
 - [src/core/Flowthru.Core/State/RecordedMetadataRouting.cs](/src/core/Flowthru.Core/State/RecordedMetadataRouting.cs): which catalog's document holds each item
 - [src/core/Flowthru.Core/State/StateMigrator.cs](/src/core/Flowthru.Core/State/StateMigrator.cs): planning and applying migrations
 - [src/core/Flowthru.Core/Caching/CacheManifestUpgrader.cs](/src/core/Flowthru.Core/Caching/CacheManifestUpgrader.cs): the first migration's manifest step

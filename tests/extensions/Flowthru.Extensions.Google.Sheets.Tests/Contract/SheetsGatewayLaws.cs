@@ -10,8 +10,7 @@ namespace Flowthru.Extensions.Google.Sheets.Tests.Contract;
 /// <summary>
 /// The <see cref="ISheetsGateway"/> contract as backend-agnostic laws, run
 /// identically over every <see cref="ISheetsGatewayBackend"/> via
-/// <c>[TestFixture(typeof(...))]</c> — the Sheets analogue of
-/// <c>EFCoreResourceLaws</c>'s backend matrix. The offline tier
+/// <c>[TestFixture(typeof(...))]</c>: a backend matrix. The offline tier
 /// (<see cref="OfflineSheetsBackend"/>) always runs; the live tier
 /// (<see cref="LiveGoogleSheetsBackend"/>) gates itself on
 /// <see cref="TestCapabilities.GoogleSheetsCredentials"/> and reports
@@ -20,12 +19,9 @@ namespace Flowthru.Extensions.Google.Sheets.Tests.Contract;
 /// </summary>
 /// <remarks>
 /// <para>
-/// This kit reuses the backend-matrix <em>shape</em> and the capability gate
-/// from <c>Flowthru.Tests.Kits.Prelude</c>, but defines its own backend
-/// interface rather than inheriting <c>FlowResourceLaws</c>: the gateway is a
-/// behavioral seam (resolve / add / replace / read), not an acquire/release
-/// bracket, so the resource-lifecycle laws do not apply. See
-/// <see cref="ISheetsGatewayBackend"/> for the full rationale.
+/// The backends gate on the capabilities in <c>Flowthru.Tests.Kits.Prelude</c>.
+/// The gateway is a behavioral seam (resolve / add / replace / read), not an
+/// acquire/release bracket; see <see cref="ISheetsGatewayBackend"/>.
 /// </para>
 /// <para>
 /// Every law calls <see cref="Fresh"/> for a disjoint context, so tests never
@@ -47,7 +43,7 @@ public sealed class SheetsGatewayLaws<TBackend>
 {
   private TBackend _backend = default!;
 
-  // ── Capability gate + shared setup (mirrors FlowResourceLaws) ─────────────
+  // ── Capability gate + shared setup ─────────────────────────────────────────
 
   [OneTimeSetUp]
   public async Task GateAndInitialiseBackend()

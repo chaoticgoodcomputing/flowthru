@@ -2,6 +2,7 @@
 status: accepted
 contexts:
   - /src/core
+  - /src/extensions
 exemplars:
   - /tests/core/Flowthru.Core.Architecture.Tests/InterfaceObligationTests.cs
   - /src/core/Flowthru.Core/Data/Catalog/ItemExtensions.cs
@@ -9,6 +10,8 @@ exemplars:
 ---
 
 # Extension interfaces carry obligations only
+
+*(2026-12-11: moved here from Core's ADR directory, where it was number 22, because Core and the extensions decide it together. Core leaves that number unused.)*
 
 Flowthru's public interfaces are what an Extension Developer implements: `IItem`, `IBinding<T>`, `IStorageMedium`, `IStepNode`, `IFlowSink<T>`, the pre-flight hooks, the Python executor and launcher. Many of them grew default members: a property that returned `[]`, a probe that passed, a convenience that read a facet off the item. A default member is a promise nobody has to keep. An implementer never sees it, a wrapper forgets to forward it, and the default answers for them. `RelabelledView` reported no fingerprint because `IItem.TryGetFingerprint` defaulted to `null`. A laws kit can't cover a member the implementer never wrote.
 

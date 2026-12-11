@@ -244,7 +244,7 @@ internal abstract class PublishPair
   /// <summary>Prepare the publish on <paramref name="rung"/>, out of sight where it can be.</summary>
   public abstract FlowIO<PreparedPublish> Prepare(PublishRung rung);
 
-  /// <summary>After publishing: lift the item's invalid mark and observe what it holds.</summary>
+  /// <summary>After publishing: clear the item's invalid mark and observe what it holds.</summary>
   public abstract Task SettleAsync(CancellationToken ct);
 }
 
@@ -354,9 +354,9 @@ internal sealed class PublishPair<T>(Item<T> staging, Item<T> target) : PublishP
     CheckCache.Current?.InvalidMark(staging.Label) is { } invalid
       ? new RuntimeError.CheckFailed(
         staging.Label,
-        invalid.CheckId,
-        invalid.CheckLabel,
-        $"the staging item is marked invalid ({invalid.Detail}), so it isn't published to "
+        invalid.Earliest().Key,
+        invalid.Earliest().Value.CheckLabel,
+        $"the staging item is marked invalid ({invalid.Describe()}), so it isn't published to "
           + $"'{target.Label}'; a run must rewrite it so its checks pass",
         CheckAt.BeforeRead
       )

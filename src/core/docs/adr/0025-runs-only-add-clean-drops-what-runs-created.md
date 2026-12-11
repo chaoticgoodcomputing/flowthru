@@ -35,7 +35,7 @@ EF Core's ephemeral resources (`UseEphemeralDatabase`, `UseEphemeralSchema`) cre
 - **Ownership by name, or by a marker table inside the schema.** Rejected: a name can be recreated by someone else, and a marker inside the namespace is dropped with it and can be copied. A provider object ID is what the database guarantees.
 - **Ownership records in the cache manifest.** Rejected: the cache can be deleted and rebuilt; which namespaces a run created can't be, so it is durable recorded metadata.
 - **Drop owned namespaces on `--clean` during a run.** Rejected: dropping is a separate, explicit command, so no run ever drops anything.
-- **Default interface members for the provisioning conveniences.** Ruled out: extension interfaces carry obligations only ([0022](/src/core/docs/adr/0022-extension-interfaces-carry-obligations-only.md)).
+- **Default interface members for the provisioning conveniences.** Ruled out: extension interfaces carry obligations only ([ADR-0030](/docs/adr/0030-extension-interfaces-carry-obligations-only.md)).
 
 ## Consequences
 

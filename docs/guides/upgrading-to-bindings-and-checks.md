@@ -158,9 +158,29 @@ An older Flowthru never writes over a newer manifest or a newer recorded-metadat
 
 Runs never drop anything. See [SpaceflightsStagingSchema](/examples/advanced/SpaceflightsStagingSchema/) for a worked migration.
 
-### Recorded metadata is version 2
+### Recorded metadata is version 3
 
-Version 2 adds the ownership records of the schemas runs created. A version 1 document fails pre-flight with [FT3020](/docs/diagnostics/FT3020.md) until `flowthru migrate --apply` adds the (empty) section; the invalid marks are kept.
+Version 2 adds the ownership records of the schemas runs created. Version 3 keys each invalid mark by every check the stored data failed (below). A version 1 or 2 document fails pre-flight with [FT3020](/docs/diagnostics/FT3020.md) until `flowthru migrate --apply` upgrades it. Every invalid mark is kept: a version 2 mark becomes a mark with one entry, for the check it named, with an empty definition hash and no fingerprint, since version 2 didn't record them.
+
+### `flowthru check` no longer lifts invalid marks
+
+An item marked invalid stays marked until a step rewrites it and its checks pass. Data that failed a check is treated like missing data, which only a rewrite brings back. `flowthru check` used to lift a mark when the check that set it passed on what's stored; now nothing but a rewrite clears one, so data fixed by hand stays refused until the step that writes it runs again. A cached run re-runs that step on its own, because its output is marked.
+
+`flowthru check` also adds to marks now. An Error check that fails on demand on an item a step writes adds its failure to the item's mark, and marks the item invalid if it wasn't. Readers refuse it from the next run, and the step that writes it re-runs. An input no step writes is never marked, since no rewrite could clear it; its failures still set the exit code.
+
+A mark now lists every Error check the stored data failed, like a test report, not only the first:
+
+- **A step's write replaces the mark** with that write's results: the `AfterWrite` checks it failed, or no mark when they pass.
+- **`flowthru check` adds the failures it finds** and never removes an entry. A failure replaces the earlier entry of the same check.
+- **Each entry records** the check's label, its definition hash, the fingerprint of the data it judged, the timing it ran at (`AfterWrite` or `OnDemand`), what it found, and when.
+
+The API changes with it:
+
+- `OnDemandReport.LiftedInvalidMarks` is gone. `OnDemandReport.InvalidItems` lists the checked items that are marked invalid once the check is done, and `flowthru check` prints each as `⊘ <item>: marked invalid; readers refuse it until a step rewrites it`.
+- `InvalidItemMark` is `(Failures, RecordedAt)`: `Failures` maps each failed check's id to a `MarkedFailure(CheckLabel, DefinitionHash, ItemFingerprint, Timing, Detail, RecordedAt)`. Read what used to be `mark.CheckId` and `mark.CheckLabel` from `mark.Earliest()` (its `Key` and `Value.CheckLabel`), or describe them all with `mark.Describe()`.
+- `CheckCache.MarkInvalid(itemLabel, checkId, checkLabel, detail)` is `MarkInvalid(itemLabel, failures)`, which replaces the mark, and `CheckCache.AddToMark(itemLabel, failures)` adds to it.
+- `CheckAt`'s members have serialized names (`after-write`, `on-demand`, …), so a single timing can be stored.
+- A read refused for an invalid mark names every failed check in its message, and its `CheckFailed.Timing` is the timing of the earliest entry.
 
 ### Upgrading recorded state with `flowthru migrate`
 
@@ -249,7 +269,7 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 
 - **Checks**: `.CheckEach` for rows, `.Check` for single values and datasets, ODCS-named dataset metrics (`DuplicateValues`, `InvalidValues`, `RowCount`, …), severities, ids, and a prerequisite chain that skips later checks when a built-in fails.
 - **Check timings**: `at:` with `CheckAt.PreFlightSample`, `PreFlightFull`, `BeforeWrite`, `AfterWrite`, `BeforeRead` and `OnDemand`. `Auto` resolves from the item's role and binding. `.CheckGroup(at:, group:)` shares one set of timings. Streamed paths run the timings the eager path runs.
-- **Cached check results**: a pass is reused while the check's definition and the item's fingerprint are unchanged (within `ttl:`). An item whose Error check failed is marked invalid and refused until it is rewritten or a check run passes.
+- **Cached check results**: a pass is reused while the check's definition and the item's fingerprint are unchanged (within `ttl:`). An item whose Error check failed is marked invalid, with every check it failed, and refused until a step rewrites it and its checks pass.
 - **`flowthru check`** evaluates `OnDemand` checks against stored data (`--item`, `--force`), and **`flowthru catalog list`** prints each check's resolved timings, observations and resource checks.
 - **FUnit item tests**: test an item's checks against fixture files with `[JsonFixture]`, `[CsvFixture]`, `[ExcelFixture]`, `[ParquetFixture]` and `[XmlFixture]`, with build-time analyzers FU200–FU207 and their code fixes. A fixture that doesn't load fails its test unless the test declares `[FailsToLoad]`.
 - **Catalog metadata**: item descriptions and owners lifted from XML doc comments, and `Definition` on `[FlowthruColumn]`.

@@ -343,7 +343,7 @@ public static class CachePlanBuilder
   )
   {
     if (checkCache.InvalidMark(output.Label) is { } mark)
-      return $"output '{output.Label}' is marked invalid ('{mark.CheckLabel}' failed)";
+      return $"output '{output.Label}' is marked invalid: {mark.Describe()}";
     // Run for observations too: a reused output reports its (cached)
     // observed values even when it declares no checks.
     if (

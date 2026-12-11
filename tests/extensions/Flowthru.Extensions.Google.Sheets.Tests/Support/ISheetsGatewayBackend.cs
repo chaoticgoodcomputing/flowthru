@@ -4,27 +4,20 @@ using Flowthru.Tests.Kits.Prelude;
 namespace Flowthru.Extensions.Google.Sheets.Tests.Support;
 
 /// <summary>
-/// Backend abstraction for <see cref="Contract.SheetsGatewayLaws{TBackend}"/> —
-/// the Sheets analogue of the EF Core backend matrix, but for a <em>behavioral
-/// contract over a live object</em> rather than a resource bracket.
+/// Backend abstraction for <see cref="Contract.SheetsGatewayLaws{TBackend}"/>:
+/// a backend matrix over a <em>behavioral contract on a live object</em>
+/// rather than a resource bracket.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <strong>Why not <c>IResourceBackend</c>?</strong> The canonical backend
-/// matrix kit (<c>FlowResourceLaws</c> / <c>IResourceBackend</c>) verifies an
-/// acquire/release bracket: <c>CreateResource()</c> returns a
-/// <c>FlowResource&lt;TScope&gt;</c> and the inherited laws assert "acquire
-/// creates external state, release drops it". The Sheets gateway has no such
-/// bracket — <see cref="ISheetsGateway"/> is a plain seam whose laws are
-/// round-trip behaviours (resolve / add / replace / read), and Flowthru
-/// deliberately <em>never</em> drops a spreadsheet on release (it creates
-/// tables, not spreadsheets). Subclassing <c>FlowResourceLaws</c> would
-/// inherit four bracket laws that are meaningless — or actively wrong — for
-/// this seam. So this kit reuses the parts of the convention that fit (the
-/// <c>[TestFixture(typeof(TBackend))]</c> matrix shape, plus
+/// <strong>A gateway-shaped backend.</strong> The laws are round-trip
+/// behaviours of a live object (resolve / add / replace / read), not an
+/// acquire/release bracket, and Flowthru deliberately <em>never</em> drops a
+/// spreadsheet (it creates tables, not spreadsheets). So the backend hands
+/// the kit a gateway plus addressing context, and the kit keeps the
+/// backend-matrix shape (<c>[TestFixture(typeof(TBackend))]</c>) with
 /// <see cref="TestCapability"/> / <see cref="TestCapabilities"/> gating via
-/// <c>Assume.That</c> in <c>OneTimeSetUp</c>) and defines its own gateway-shaped
-/// backend interface instead of forcing the resource-lifecycle one.
+/// <c>Assume.That</c> in <c>OneTimeSetUp</c>.
 /// </para>
 /// <para>
 /// <strong>Disjoint-state contract.</strong> A single backend instance lives
@@ -35,9 +28,9 @@ namespace Flowthru.Extensions.Google.Sheets.Tests.Support;
 /// effects.
 /// </para>
 /// <para>
-/// <strong>Constructor contract.</strong> Like <see cref="IResourceBackend{T}"/>,
-/// constructors must be cheap and configuration-only — no network, no browser
-/// consent, no <c>SheetsService</c> build. Expensive shared setup belongs in
+/// <strong>Constructor contract.</strong> Constructors must be cheap and
+/// configuration-only — no network, no browser consent, no
+/// <c>SheetsService</c> build. Expensive shared setup belongs in
 /// <see cref="InitializeAsync"/>, which the laws kit runs only after the
 /// <see cref="RequiredCapabilities"/> gate clears.
 /// </para>

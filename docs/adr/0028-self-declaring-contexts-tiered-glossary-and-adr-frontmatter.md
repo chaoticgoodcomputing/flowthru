@@ -37,7 +37,7 @@ This supersedes [ADR-0004](/docs/adr/0004-multi-context-contributing-supersedes-
 
 - **Root regains a glossary**, partially reversing [ADR-0004](/docs/adr/0004-multi-context-contributing-supersedes-glossary.md). Where a term genuinely means different things to different readers it is disambiguated in the **entry name** — `Runtime error (phase)` vs `Runtime error (Core Developer)` — never by reciprocal prose notes. Root vocabulary never references a context's.
 
-- **ADR frontmatter carries `contexts`, `exemplars`, `status`.** `contexts` is *direct* application only: if a decision governs how Core interacts with extensions, Core is the context and the conforming extensions are `exemplars`. One context ⇒ the ADR lives in that context's `docs/adr/`; more than one ⇒ root.
+- **ADR frontmatter carries `contexts`, `exemplars`, `status`.** `contexts` is *direct* application only: if a decision governs how Core interacts with extensions, Core is the context and the conforming extensions are `exemplars`. One context ⇒ the ADR lives in that context's `docs/adr/`; more than one ⇒ root. *(2026-12-11: `_test:adr-frontmatter` now fails an ADR that lives anywhere else, except a superseded or rejected one, which stays frozen in place. Before the gate, five Core ADRs drifted into Core's directory while naming extensions as deciding contexts; two moved to the root as [ADR-0030](/docs/adr/0030-extension-interfaces-carry-obligations-only.md) and [ADR-0031](/docs/adr/0031-every-extension-surface-has-a-laws-kit.md).)*
 
 - **`exemplars` is what makes an ADR falsifiable.** An accepted decision with nothing demonstrating it is a claim, not a decision.
 

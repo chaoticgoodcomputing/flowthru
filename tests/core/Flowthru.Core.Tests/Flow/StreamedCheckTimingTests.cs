@@ -52,7 +52,14 @@ public class StreamedCheckTimingTests
   private static CheckCache MarkedInvalid(string itemLabel)
   {
     var cache = new CheckCache(CacheManifest.Empty);
-    cache.MarkInvalid(itemLabel, "earlier-check", "earlier check", "it failed before");
+    cache.MarkInvalid(
+      itemLabel,
+      Flowthru.Core.Tests.Caching.TestMarks.Failed(
+        "earlier-check",
+        "earlier check",
+        "it failed before"
+      )
+    );
     return cache;
   }
 
@@ -105,7 +112,10 @@ public class StreamedCheckTimingTests
     Assert.That(failure.Timing, Is.EqualTo(CheckAt.AfterWrite));
     // An unstaged write stays in the store, marked invalid.
     Assert.That(store.Stored, Has.Count.EqualTo(5));
-    Assert.That(cache.InvalidMark("warehouse")?.CheckLabel, Is.EqualTo("at most four rows"));
+    Assert.That(
+      cache.InvalidMark("warehouse")?.Earliest().Value.CheckLabel,
+      Is.EqualTo("at most four rows")
+    );
   }
 
   [Test]

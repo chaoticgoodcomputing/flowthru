@@ -1394,85 +1394,36 @@ public sealed class FlowthruService : IFlowthruService
     }
 
     var itemReports = new List<ItemReport>();
-    var lifted = new List<string>();
     foreach (var item in selected)
     {
-      // The built-ins the item declared at OnDemand run first, as the head of
-      // its chain: a failed one skips its on-demand checks.
-      var builtinLabels = BuiltinCheckRuns.DeclaredAt(
-        item,
-        CheckAt.OnDemand,
-        writtenByRun: written.Contains(item.Label)
-      );
-      var declaresChecks =
-        item.Checking.Declared is { } declaring
-        && (declaring.HasChecks || declaring.HasObservations);
-      if (builtinLabels.Count == 0 && !declaresChecks)
-        continue;
-      IReadOnlyList<CheckResult> builtins = [];
-      CheckResult? builtinFailed = null;
-      if (builtinLabels.Count > 0)
-      {
-        var outcome = await BuiltinChecks
-          .RunAsync(
+      if (
+        await CheckOnDemandAsync(
             item,
-            builtinLabels,
-            Flowthru.Validation.PreFlight.PreFlightPipeline.PreFlightSampleRows,
+            writtenByRun: written.Contains(item.Label),
             cancellationToken
           )
-          .ConfigureAwait(false);
-        if (outcome.ProbeFailure is { } why)
-          outcome = BuiltinChecks.Unprobed(builtinLabels, why);
-        builtins = outcome.Results;
-        builtinFailed = outcome.Failed;
-      }
-      if (item.Checking.Declared is not { } checkedItem || !declaresChecks)
-      {
-        itemReports.Add(new ItemReport(item.Label, builtins));
+          .ConfigureAwait(false)
+        is not { } report
+      )
         continue;
-      }
-      if (builtinFailed is not null)
-      {
-        var skipped = checkedItem.SkipChecksAt(
-          CheckAt.OnDemand,
-          Prerequisites.Because(builtinFailed.Label)
-        );
-        itemReports.Add(new ItemReport(item.Label, [.. builtins, .. skipped.Results]));
-        continue;
-      }
-      // An item marked invalid is also judged by its AfterWrite
-      // checks, the ones that can set the mark, so a pass can lift it.
-      var invalid = checkCache?.InvalidMark(item.Label);
-      var checkedResult = await checkedItem
-        .RunStoredChecks(
-          invalid is null ? CheckAt.OnDemand : CheckAt.OnDemand | CheckAt.AfterWrite,
-          writtenByRun: invalid is not null || written.Contains(item.Label)
-        )
-        .Run(cancellationToken)
-        .ConfigureAwait(false);
-      // Stored data that can't be loaded fails the item: its on-demand checks
-      // are skipped and the report says why, rather than failing a built-in
-      // check the item may never have declared.
-      var report = checkedResult switch
-      {
-        EffResult<ItemReport>.Success ok => ok.Value,
-        EffResult<ItemReport>.Failure f => checkedItem
-          .SkipChecksAt(CheckAt.OnDemand, "the stored data couldn't be loaded")
-          .LoadFailed(f.Error),
-        _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
-      };
-      if (builtins.Count > 0)
-        report = report.WithResults([.. builtins, .. report.Results]);
       if (report.Results.Count > 0 || report.Observations.Count > 0 || !report.Loaded)
         itemReports.Add(report);
-      if (invalid is not null && LiftsMark(invalid, report))
+      // Failing data a step writes is no better than missing data: it is
+      // marked invalid until a step rewrites it. A pass never clears a mark,
+      // and an input no step writes is never marked, since no rewrite could
+      // clear it.
+      if (checkCache is not null && written.Contains(item.Label) && report.Errors.Count > 0)
       {
-        checkCache!.ClearInvalid(item.Label);
-        lifted.Add(item.Label);
-        _logger.LogInformation(
-          "Lifted the invalid mark on {Item}: \"{Check}\" now passes",
+        checkCache.AddToMark(
           item.Label,
-          invalid.CheckLabel
+          report,
+          CheckAt.OnDemand,
+          await FingerprintOrNullAsync(item, cancellationToken).ConfigureAwait(false)
+        );
+        _logger.LogWarning(
+          "Marked {Item} invalid: {Checks} failed on what's stored; a step must rewrite it",
+          item.Label,
+          string.Join(", ", report.Errors.Select(e => $"\"{e.Label}\""))
         );
       }
     }
@@ -1484,13 +1435,87 @@ public sealed class FlowthruService : IFlowthruService
     if (checkCache is not null && metadataRouting is not null)
       await SaveRecordedMetadataAsync(metadataRouting, checkCache, cancellationToken)
         .ConfigureAwait(false);
-    return new OnDemandReport(itemReports, resourceReports, []) { LiftedInvalidMarks = lifted };
-
-    // The check that set the mark passed on what's stored now, and so did
-    // every other Error check judged with it.
-    static bool LiftsMark(InvalidItemMark invalid, ItemReport report) =>
-      report.Results.Any(r => r.Id == invalid.CheckId && r.Passed) && report.Errors.Count == 0;
+    var stillInvalid = checkCache is null
+      ? []
+      : selected
+        .Where(i => checkCache.InvalidMark(i.Label) is not null)
+        .Select(i => i.Label)
+        .ToList();
+    return new OnDemandReport(itemReports, resourceReports, []) { InvalidItems = stillInvalid };
   }
+
+  /// <summary>
+  /// Judge <paramref name="item"/>'s stored data with its <c>OnDemand</c>
+  /// checks, the built-ins it declared at <c>OnDemand</c> first; <c>null</c>
+  /// when it has nothing to run on demand.
+  /// </summary>
+  private static async Task<ItemReport?> CheckOnDemandAsync(
+    IItem item,
+    bool writtenByRun,
+    CancellationToken cancellationToken
+  )
+  {
+    // The built-ins the item declared at OnDemand run first, as the head of
+    // its chain: a failed one skips its on-demand checks.
+    var builtinLabels = BuiltinCheckRuns.DeclaredAt(item, CheckAt.OnDemand, writtenByRun);
+    var declaresChecks =
+      item.Checking.Declared is { } declaring && (declaring.HasChecks || declaring.HasObservations);
+    if (builtinLabels.Count == 0 && !declaresChecks)
+      return null;
+    IReadOnlyList<CheckResult> builtins = [];
+    CheckResult? builtinFailed = null;
+    if (builtinLabels.Count > 0)
+    {
+      var outcome = await BuiltinChecks
+        .RunAsync(
+          item,
+          builtinLabels,
+          Flowthru.Validation.PreFlight.PreFlightPipeline.PreFlightSampleRows,
+          cancellationToken
+        )
+        .ConfigureAwait(false);
+      if (outcome.ProbeFailure is { } why)
+        outcome = BuiltinChecks.Unprobed(builtinLabels, why);
+      builtins = outcome.Results;
+      builtinFailed = outcome.Failed;
+    }
+    if (item.Checking.Declared is not { } checkedItem || !declaresChecks)
+      return new ItemReport(item.Label, builtins);
+    if (builtinFailed is not null)
+    {
+      var skipped = checkedItem.SkipChecksAt(
+        CheckAt.OnDemand,
+        Prerequisites.Because(builtinFailed.Label)
+      );
+      return new ItemReport(item.Label, [.. builtins, .. skipped.Results]);
+    }
+    var checkedResult = await checkedItem
+      .RunStoredChecks(CheckAt.OnDemand, writtenByRun)
+      .Run(cancellationToken)
+      .ConfigureAwait(false);
+    // Stored data that can't be loaded fails the item: its on-demand checks
+    // are skipped and the report says why, rather than failing a built-in
+    // check the item may never have declared.
+    var report = checkedResult switch
+    {
+      EffResult<ItemReport>.Success ok => ok.Value,
+      EffResult<ItemReport>.Failure f => checkedItem
+        .SkipChecksAt(CheckAt.OnDemand, "the stored data couldn't be loaded")
+        .LoadFailed(f.Error),
+      _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
+    };
+    return builtins.Count > 0 ? report.WithResults([.. builtins, .. report.Results]) : report;
+  }
+
+  /// <summary>The fingerprint of what <paramref name="item"/> stores; <c>null</c> when it has none or the probe fails.</summary>
+  private static async Task<string?> FingerprintOrNullAsync(
+    IItem item,
+    CancellationToken cancellationToken
+  ) =>
+    item.TryGetFingerprint() is { } probe
+    && await probe.Run(cancellationToken).ConfigureAwait(false) is EffResult<string>.Success ok
+      ? ok.Value
+      : null;
 
   /// <summary>
   /// Materialise every registered flow's <see cref="BuiltFlow"/>,
