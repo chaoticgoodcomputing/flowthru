@@ -85,12 +85,20 @@ internal sealed record DagMetadataProjection
     var merged = ctx.MergedFlow;
     var active = ctx.ActiveStepLabels;
     var plan = ctx.CachePlan;
+    var publishesByStep = ctx
+      .PublishDecisions.GroupBy(d => d.StepLabel, StringComparer.Ordinal)
+      .ToDictionary(
+        g => g.Key,
+        g => (IReadOnlyList<PublishProjection>)g.Select(PublishProjection.From).ToList(),
+        StringComparer.Ordinal
+      );
     var steps = merged
       .Steps.Select(s =>
         StepProjection.From(
           s,
           active.Contains(s.Label),
-          CacheStatusProjection.PreRun(s.Label, plan)
+          CacheStatusProjection.PreRun(s.Label, plan),
+          publishesByStep.GetValueOrDefault(s.Label)
         )
       )
       .ToList();
@@ -288,7 +296,20 @@ internal sealed record StepProjection
   [JsonPropertyOrder(5)]
   public required CacheStatusProjection Cache { get; init; }
 
-  public static StepProjection From(IStepNode step, bool active, CacheStatusProjection cache) =>
+  /// <summary>
+  /// For a publish step Core added for <c>.Staged()</c> items: each staging
+  /// item it publishes, the item it publishes to, and the rung it publishes
+  /// on. <c>null</c> (omitted) for every other step.
+  /// </summary>
+  [JsonPropertyOrder(6)]
+  public IReadOnlyList<PublishProjection>? Publishes { get; init; }
+
+  public static StepProjection From(
+    IStepNode step,
+    bool active,
+    CacheStatusProjection cache,
+    IReadOnlyList<PublishProjection>? publishes = null
+  ) =>
     new()
     {
       Label = step.Label,
@@ -297,6 +318,36 @@ internal sealed record StepProjection
       Inputs = step.Inputs.Select(i => i.Label).ToList(),
       Outputs = step.Outputs.Select(o => o.Label).ToList(),
       Cache = cache,
+      Publishes = publishes,
+    };
+}
+
+/// <summary>
+/// One staging item a publish step publishes: to which item, on which rung
+/// (<c>inPlace</c>, <c>native</c> or <c>copy</c>), and why that rung,
+/// negotiated with no I/O before the run.
+/// </summary>
+internal sealed record PublishProjection
+{
+  [JsonPropertyOrder(0)]
+  public required string Staging { get; init; }
+
+  [JsonPropertyOrder(1)]
+  public required string Item { get; init; }
+
+  [JsonPropertyOrder(2)]
+  public required PublishRung Rung { get; init; }
+
+  [JsonPropertyOrder(3)]
+  public required string Reason { get; init; }
+
+  public static PublishProjection From(PublishDecision decision) =>
+    new()
+    {
+      Staging = decision.StagingLabel,
+      Item = decision.ItemLabel,
+      Rung = decision.Rung,
+      Reason = decision.Reason,
     };
 }
 
