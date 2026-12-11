@@ -57,9 +57,10 @@ internal static class EFCoreStaging
   /// <summary>
   /// The identity staged writes over this database share a transaction under,
   /// or <c>null</c> when each takes its own (a server that admits concurrent writers).
+  /// It is the database's readable name, since messages show it.
   /// </summary>
   public static string? SharedIdentity(EFCoreConflictInfo conflict) =>
-    conflict.WriteCapacity == 1 ? conflict.Identity : null;
+    conflict.WriteCapacity == 1 ? conflict.StoreName : null;
 
   /// <summary>
   /// Stage a write: open a context, begin (or join) a transaction, run
@@ -126,7 +127,7 @@ internal static class EFCoreStaging
 
   private static InvalidOperationException Mixed(string item, string identity) =>
     new(
-      $"{item} can't be written directly into the SQLite database '{identity}' while the same "
+      $"{item} can't be written directly into {identity} while the same "
         + "save stages another write into it: the staged write holds the database's only write "
         + "lock until it is published (FT3025). Stage every write the step makes into the "
         + "database, or none."

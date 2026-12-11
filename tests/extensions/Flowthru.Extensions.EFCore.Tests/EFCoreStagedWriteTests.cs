@@ -417,6 +417,8 @@ public class EFCoreStagedWriteTests
       .Single();
     Assert.That(mix.Staged, Is.EqualTo(new[] { "Items" }));
     Assert.That(mix.Unstaged, Is.EqualTo(new[] { "Singleton" }));
+    Assert.That(mix.Store, Is.EqualTo($"SQLite database '{_dbPath}'"));
+    Assert.That(mix.Message, Does.Contain($"into SQLite database '{_dbPath}', which"));
     Assert.That(await StoredItemsAsync(), Is.EqualTo(Seeded));
     Assert.That(await StoredDescriptionAsync(), Is.EqualTo("seeded"));
   }
@@ -494,6 +496,7 @@ public class EFCoreStagedWriteTests
 
     var failed = result.StepResults.OfType<StepResult.Failed>().Single();
     Assert.That(failed.Error.Message, Does.Contain("FT3025"));
+    Assert.That(failed.Error.Message, Does.Contain($"SQLite database '{_dbPath}'"));
     Assert.That(timer.Elapsed, Is.LessThan(TimeSpan.FromSeconds(5)), "no lock wait");
     Assert.That(await StoredItemsAsync(), Is.EqualTo(Seeded));
   }
