@@ -23,7 +23,8 @@ public sealed class Item<T>
     IImplicitlyBoundItem,
     IStagesWrites,
     IWapItem,
-    IProvisionedItem
+    IProvisionedItem,
+    ISingleWriterOutput
 {
   private readonly IStorageAdapter<T> _storage;
   private readonly ILogger _logger;
@@ -95,6 +96,19 @@ public sealed class Item<T>
   internal ItemStaging<T> Staging { get; init; } = ItemStaging<T>.None;
 
   bool IStagesWrites.StagesWrites => Staging.StagesWrites;
+
+  /// <summary>
+  /// <c>true</c> when a step's write to this item stages: a check judges it
+  /// after the write, the item may be written, and its binding stages
+  /// writes here. Otherwise a step saves it directly.
+  /// </summary>
+  internal bool StagesStepWrite =>
+    ChecksAt(CheckAt.AfterWrite, RoleWhen(writing: true)) && PermitsWrite && Staging.StagesWrites;
+
+  bool ISingleWriterOutput.StagesStepWrite => StagesStepWrite;
+
+  string? ISingleWriterOutput.SingleWriterStore =>
+    PermitsWrite && _storage is IHasSingleWriterStore store ? store.SingleWriterStore : null;
 
   /// <summary>
   /// The staging item the declaration gave this item (<c>.Staged()</c>), or

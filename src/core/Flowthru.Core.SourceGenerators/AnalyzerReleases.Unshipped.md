@@ -54,6 +54,7 @@
 | FT3022  | Flowthru.Validation | Error    | Pre-flight: a staging item has no rung to publish it to its item                  |
 | FT3023  | Flowthru.Validation | Error    | Pre-flight: a transient item's store can't delete what it stores                  |
 | FT3024  | Flowthru.Validation | Error    | Pre-flight: provisioning an item's namespace or table failed                      |
+| FT3025  | Flowthru.Validation | Error    | Pre-flight: a step mixes staged and direct writes on a single-writer store       |
 | FT4001  | Flowthru.Runtime    | Error    | Runtime: external failure                                                         |
 | FT4002  | Flowthru.Runtime    | Error    | Runtime: step failed                                                              |
 | FT4003  | Flowthru.Runtime    | Error    | Runtime: cancelled                                                                |
@@ -61,6 +62,7 @@
 | FT4005  | Flowthru.Runtime    | Error    | Runtime: schema mismatch                                                          |
 | FT4006  | Flowthru.Runtime    | Error    | Runtime: constraint violated                                                      |
 | FT4007  | Flowthru.Runtime    | Error    | Runtime: item check failed before write                                           |
+| FT4008  | Flowthru.Runtime    | Error    | Runtime: a step it depends on failed, so it did not run                           |
 | FT5001  | Flowthru.FUnit      | Warning  | FUnit context registered no fixtures                                              |
 | FT5002  | Flowthru.FUnit      | Warning  | Core code attempts throw inside of method with IO/Eff return value                |
 | FT5003  | Flowthru.Security   | Warning  | SecretText.Reveal() used in a log / interpolation / format position               |

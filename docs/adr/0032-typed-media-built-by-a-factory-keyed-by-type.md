@@ -2,6 +2,7 @@
 status: accepted
 contexts:
   - /src/core
+  - /src/extensions
 exemplars:
   - /src/core/Flowthru.Core/Data/Catalog/IStorageMediumFactory.cs
   - /src/extensions/Flowthru.Extensions.AWS.S3/Data/Catalog/S3Medium.cs
@@ -10,7 +11,9 @@ exemplars:
 
 # A remote location is a typed medium, built by a factory keyed by its type
 
-[0020](/src/core/docs/adr/0020-binding-capabilities.md) split a file binding into a format half and a medium half, and made `AtPath` local only. It left remote files on a stopgap: `AtUri("s3://…")`, a `UriMedium` whose scheme the host's storage-medium resolver dispatched to whichever `IStorageMediumProvider` claimed it. That medium could promise no capability, because its type didn't say what store it reached.
+*(2026-12-11: moved here from Core's ADR directory, where it was number 0021, because Core and the extensions decide it together. Core leaves that number unused.)*
+
+[core 0020](/src/core/docs/adr/0020-binding-capabilities.md) split a file binding into a format half and a medium half, and made `AtPath` local only. It left remote files on a stopgap: `AtUri("s3://…")`, a `UriMedium` whose scheme the host's storage-medium resolver dispatched to whichever `IStorageMediumProvider` claimed it. That medium could promise no capability, because its type didn't say what store it reached.
 
 ## Decided
 

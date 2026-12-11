@@ -3,6 +3,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Tests.Kits.Catalog;
+using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Tests.Kits.Flow;
 
@@ -10,8 +11,9 @@ namespace Flowthru.Tests.Kits.Flow;
 /// Laws every <see cref="IFlowScheduler"/> must satisfy: it runs every step
 /// of the flow once, after the steps that produce its inputs; it reports
 /// every step's outcome in the <see cref="FlowResult"/> and never throws for
-/// a step's failure; a step whose input wasn't produced doesn't run; it
-/// honors <see cref="ExecutionOptions.StopOnFirstError"/>,
+/// a step's failure; a failure fails every step that depends on it, without
+/// running them, and the rest of the flow still runs; it honors
+/// <see cref="ExecutionOptions.StopOnFirstError"/>,
 /// <see cref="ExecutionOptions.DryRun"/> and cancellation; and one instance
 /// runs many flows.
 /// </summary>
@@ -115,46 +117,86 @@ public abstract class IFlowSchedulerLaws
   }
 
   /// <summary>
-  /// Under <see cref="ExecutionOptions.StopOnFirstError"/>, nothing starts
-  /// after a failure: the steps not run are reported, none as succeeded.
+  /// By default a failure stops only the steps that depend on it: each of
+  /// them, directly or through another step, fails without running, naming
+  /// the step that failed, and the steps that don't depend on it run to
+  /// completion. A dependent doesn't run even over a value an earlier run
+  /// left in its input.
   /// </summary>
-  [Test]
-  public async Task StopOnFirstErrorStartsNothingAfterAFailureLaw()
+  [TestCaseSource(nameof(Parallelisms))]
+  public async Task AFailureFailsOnlyItsDependentsLaw(int parallelism)
   {
     var flow = FailingChain(staleDownstreamInput: true);
 
     var result = await CreateScheduler()
-      .ExecuteAsync(flow, ExecutionOptions.Default with { StopOnFirstError = true });
+      .ExecuteAsync(flow, ExecutionOptions.Default with { Parallelism = parallelism });
 
-    Assert.That(Ran, Does.Not.Contain("downstream"));
+    Assert.That(Ran, Does.Contain("independent"));
+    Assert.That(Ran, Does.Not.Contain("downstream").And.Not.Contain("further"));
+    Assert.That(Outcome(result, "independent"), Is.InstanceOf<StepResult.Succeeded>());
+    Assert.That(Outcome(result, "fails"), Is.InstanceOf<StepResult.Failed>());
+    AssertFailedUpstreamOf(result, "downstream", "fails");
+    AssertFailedUpstreamOf(result, "further", "fails");
+  }
+
+  /// <summary>
+  /// Under <see cref="ExecutionOptions.StopOnFirstError"/>, nothing starts
+  /// after a failure: its dependents fail naming it, and a step that doesn't
+  /// depend on it either ran before it failed or is skipped.
+  /// </summary>
+  [TestCaseSource(nameof(Parallelisms))]
+  public async Task StopOnFirstErrorStartsNothingAfterAFailureLaw(int parallelism)
+  {
+    var flow = FailingChain(staleDownstreamInput: true);
+
+    var result = await CreateScheduler()
+      .ExecuteAsync(
+        flow,
+        ExecutionOptions.Default with
+        {
+          StopOnFirstError = true,
+          Parallelism = parallelism,
+        }
+      );
+
+    Assert.That(Ran, Does.Not.Contain("downstream").And.Not.Contain("further"));
+    AssertFailedUpstreamOf(result, "downstream", "fails");
+    AssertFailedUpstreamOf(result, "further", "fails");
     Assert.That(
-      result.StepResults.Single(r => r.StepLabel == "downstream"),
-      Is.Not.InstanceOf<StepResult.Succeeded>()
+      Outcome(result, "independent"),
+      Ran.Contains("independent")
+        ? Is.InstanceOf<StepResult.Succeeded>()
+        : Is.InstanceOf<StepResult.Skipped>()
     );
   }
 
   /// <summary>
-  /// Without <see cref="ExecutionOptions.StopOnFirstError"/>, steps that
-  /// don't depend on the failure still run, and a step downstream of it
-  /// doesn't: not even over a value an earlier run left in its input.
+  /// A step downstream of two failed steps fails naming both, each once.
   /// </summary>
   [Test]
-  public async Task WithoutStopOnFirstErrorOnlyIndependentStepsRunLaw()
+  public async Task ADependentOfTwoFailuresNamesBothLaw()
   {
-    var flow = FailingChain(staleDownstreamInput: true);
-
-    var result = await CreateScheduler()
-      .ExecuteAsync(flow, ExecutionOptions.Default with { StopOnFirstError = false });
-
-    Assert.That(Ran, Does.Contain("independent"));
-    Assert.That(Ran, Does.Not.Contain("downstream"));
-    Assert.That(
-      result.StepResults.Single(r => r.StepLabel == "independent"),
-      Is.InstanceOf<StepResult.Succeeded>()
+    var (left, right) = (Item("left-out"), Item("right-out"));
+    var flow = FlowBuilder.CreateFlow(
+      "two-failures",
+      p =>
+        p.AddStep<int, int>("left", x => Mark("left", x) / 0, Stored("left-in", 1), left)
+          .AddStep<int, int>("right", x => Mark("right", x) / 0, Stored("right-in", 1), right)
+          .AddStep<int, int>(
+            "join",
+            (IEnumerable<int> xs) => Mark("join", xs.Sum()),
+            [left, right],
+            Item("joined")
+          )
     );
+
+    var result = await CreateScheduler().ExecuteAsync(flow, ExecutionOptions.Default);
+
+    var failed = Outcome(result, "join") as StepResult.Failed;
+    Assert.That(failed?.Error, Is.InstanceOf<RuntimeError.UpstreamFailed>(), () => $"{failed}");
     Assert.That(
-      result.StepResults.Single(r => r.StepLabel == "downstream"),
-      Is.Not.InstanceOf<StepResult.Succeeded>()
+      ((RuntimeError.UpstreamFailed)failed!.Error).FailedSteps,
+      Is.EquivalentTo(new[] { "left", "right" })
     );
   }
 
@@ -229,18 +271,21 @@ public abstract class IFlowSchedulerLaws
   }
 
   /// <summary>
-  /// <c>fails</c> → <c>downstream</c>, beside an <c>independent</c> step.
-  /// With <paramref name="staleDownstreamInput"/>, <c>downstream</c>'s input
-  /// already holds a value, as if an earlier run had written it.
+  /// <c>fails</c> → <c>downstream</c> → <c>further</c>, beside an
+  /// <c>independent</c> step. With <paramref name="staleDownstreamInput"/>,
+  /// the dependents' inputs already hold values, as if an earlier run had
+  /// written them.
   /// </summary>
   private BuiltFlow FailingChain(bool staleDownstreamInput)
   {
     var failed = staleDownstreamInput ? Stored("failed", 7) : Item("failed");
+    var after = staleDownstreamInput ? Stored("after", 8) : Item("after");
     return FlowBuilder.CreateFlow(
       "failing",
       p =>
         p.AddStep<int, int>("fails", x => Mark("fails", x) / 0, Stored("fails-in", 1), failed)
-          .AddStep<int, int>("downstream", x => Mark("downstream", x), failed, Item("after"))
+          .AddStep<int, int>("downstream", x => Mark("downstream", x), failed, after)
+          .AddStep<int, int>("further", x => Mark("further", x), after, Item("further-out"))
           .AddStep<int, int>(
             "independent",
             x => Mark("independent", x),
@@ -248,6 +293,21 @@ public abstract class IFlowSchedulerLaws
             Item("independent-out")
           )
     );
+  }
+
+  private static StepResult Outcome(FlowResult result, string step) =>
+    result.StepResults.Single(r => r.StepLabel == step);
+
+  private static void AssertFailedUpstreamOf(FlowResult result, string step, string failedStep)
+  {
+    var outcome = Outcome(result, step);
+    Assert.That(outcome, Is.InstanceOf<StepResult.Failed>(), $"{step} should fail");
+    var error = ((StepResult.Failed)outcome).Error;
+    Assert.That(error, Is.InstanceOf<RuntimeError.UpstreamFailed>(), () => $"{error}");
+    var upstream = (RuntimeError.UpstreamFailed)error;
+    Assert.That(upstream.StepLabel, Is.EqualTo(step));
+    Assert.That(upstream.FailedSteps, Is.EqualTo(new[] { failedStep }));
+    Assert.That(upstream.Message, Does.Contain($"'{failedStep}'"));
   }
 
   private int Mark(string label, int value)

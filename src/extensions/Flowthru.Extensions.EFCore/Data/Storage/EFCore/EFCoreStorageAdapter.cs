@@ -62,7 +62,8 @@ public sealed class EFCoreStorageAdapter<T>
     IHasEfficientCount,
     IHasServiceDependencies,
     ISupportsStagedWrite<IEnumerable<T>>,
-    ISupportsProvisioning
+    ISupportsProvisioning,
+    IHasSingleWriterStore
   where T : class
 {
   private readonly DbContext? _injectedContext;
@@ -208,16 +209,11 @@ public sealed class EFCoreStorageAdapter<T>
     return FlowIO.LiftAsync(
       async ct =>
       {
+        EFCoreStaging.RefuseUnstagedBesideStaged(_sharedIdentity, $"'{typeof(T).Name}' rows");
         var context = GetContext();
-        var save = (DbContext db, CancellationToken token) =>
-          (_saveFunc ?? DefaultSave)(db, data, token);
-        // Within a save that staged over this single-writer database, write
-        // once its transaction ends rather than wait on it.
-        if (_ownsContext && _canStage && EFCoreStaging.TryDefer(context, _sharedIdentity, save))
-          return FlowUnit.Default;
         try
         {
-          await save(context, ct).ConfigureAwait(false);
+          await (_saveFunc ?? DefaultSave)(context, data, ct).ConfigureAwait(false);
           return FlowUnit.Default;
         }
         finally
@@ -229,6 +225,15 @@ public sealed class EFCoreStorageAdapter<T>
       source: $"EFCoreStorageAdapter.Save[{typeof(T).Name}]"
     );
   }
+
+  // ── IHasSingleWriterStore ─────────────────────────────────────────────
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// The SQLite database the adapter writes, which admits one writer at a
+  /// time; <c>null</c> on every other provider.
+  /// </remarks>
+  public string? SingleWriterStore => _sharedIdentity;
 
   // ── ISupportsProvisioning ─────────────────────────────────────────────
 

@@ -541,7 +541,9 @@ internal sealed record ObservationProjection
 /// <summary>
 /// Per-step outcome: succeeded, failed, or skipped. Succeeded and
 /// Failed carry per-step <see cref="DurationSeconds"/>; Skipped omits
-/// it because the step did not run. <see cref="Cache"/> joins the
+/// it because the step did not run, and so does a step that failed because
+/// a step it depends on failed, which lists those steps in
+/// <see cref="FailedUpstream"/>. <see cref="Cache"/> joins the
 /// pre-flight cache-plan classification with the observed run outcome
 /// so consumers can distinguish "cached" (skipped, Reason="cached")
 /// from "ran (stale)" or "ran (uncacheable)".
@@ -553,6 +555,13 @@ internal sealed record StepResultProjection
   public double? DurationSeconds { get; init; }
   public string? FailureMessage { get; init; }
   public string? SkipReason { get; init; }
+
+  /// <summary>
+  /// For a step that didn't run because a step it depends on failed: the
+  /// failed steps. <c>null</c> otherwise.
+  /// </summary>
+  public IReadOnlyList<string>? FailedUpstream { get; init; }
+
   public required CacheStatusProjection Cache { get; init; }
 
   public static StepResultProjection From(StepResult result, CachePlan? plan) =>
@@ -577,6 +586,15 @@ internal sealed record StepResultProjection
         SkipReason = s.Reason,
         Cache = CacheStatusProjection.PostRun(s.StepLabel, plan, ran: false, reason: null),
       },
+      StepResult.Failed { Error: RuntimeError.UpstreamFailed upstream } f =>
+        new StepResultProjection
+        {
+          StepLabel = f.StepLabel,
+          Status = "failed",
+          FailureMessage = upstream.Message,
+          FailedUpstream = upstream.FailedSteps,
+          Cache = CacheStatusProjection.PostRun(f.StepLabel, plan, ran: false, reason: null),
+        },
       StepResult.Failed f => new StepResultProjection
       {
         StepLabel = f.StepLabel,

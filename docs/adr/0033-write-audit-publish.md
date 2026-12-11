@@ -2,6 +2,7 @@
 status: accepted
 contexts:
   - /src/core
+  - /src/extensions
 exemplars:
   - /src/core/Flowthru.Core/Flow/WriteAuditPublish.cs
   - /src/core/Flowthru.Core/Flow/PublishStep.cs
@@ -13,7 +14,9 @@ exemplars:
 
 # Write-audit-publish: an item's staging item is audited, then Core publishes it
 
-A failed `AfterWrite` check ([0013](/src/core/docs/adr/0013-check-timing.md)) can withhold a write only when the item's binding stages it invisibly (a hidden file, a transaction). That staging lives inside one store and one step. Catalog Developers had no way to say "land this data somewhere nobody reads, judge it there, and only then make it the item's", which is the write-audit-publish (WAP) pattern data teams use for warehouses: across stores, across steps, inspectable when the audit fails. `SpaceflightsStagingSchema` hand-rolled it with an ephemeral schema and "promotion" steps.
+*(2026-12-11: moved here from Core's ADR directory, where it was number 0023, because Core and the extensions decide it together. Core leaves that number unused.)*
+
+A failed `AfterWrite` check ([core 0013](/src/core/docs/adr/0013-check-timing.md)) can withhold a write only when the item's binding stages it invisibly (a hidden file, a transaction). That staging lives inside one store and one step. Catalog Developers had no way to say "land this data somewhere nobody reads, judge it there, and only then make it the item's", which is the write-audit-publish (WAP) pattern data teams use for warehouses: across stores, across steps, inspectable when the audit fails. `SpaceflightsStagingSchema` hand-rolled it with an ephemeral schema and "promotion" steps.
 
 ## Decided
 
@@ -42,13 +45,13 @@ The maintainer ruled that Core has no opinion on where or how an extension stage
 - **An explicit `AddPublish(item)` step.** Rejected by the maintainer's ruling: the shorthand is implicit, so a Flow Developer never forgets to publish. A staging item written explicitly gets the same implicit step.
 - **A `CheckAt.Audit` timing.** Withdrawn: the staging item's own `AfterWrite` checks are the audit. Timings stay universal; what differs is the guarantee a timing gives on a given binding.
 - **`.Staging` as a C# 14 extension property, as the design sketched.** Not now: the catalog analyzers and their tests are built on Roslyn 4.12, which can't compile extension blocks, and every other view (`.AsStream()`, `.InPlace()`) is a method. `.Staging()` is a method.
-- **Keep `.Staged()` as the opt-in for internal staged writes** ([0020](/src/core/docs/adr/0020-binding-capabilities.md)). Rejected: Catalog Developers see only the explicit form, and ordinary bindings already stage implicitly through their halves.
+- **Keep `.Staged()` as the opt-in for internal staged writes** ([core 0020](/src/core/docs/adr/0020-binding-capabilities.md)). Rejected: Catalog Developers see only the explicit form, and ordinary bindings already stage implicitly through their halves.
 - **Re-run the item's checks after publishing.** Rejected: the staging item carries the same checks and they already judged the data; an in-place commit publishes the same bytes.
 - **Stream rows for the copy rung.** Deferred: the copy loads the staging value whole. A row-streamed copy needs the row type, which the publish step doesn't have without reflection.
 
 ## Consequences
 
-- **Catalog Developer:** `.Staged()` (or `.Staged(b => …)`) before `Bind` gives an item a staging item; its checks are the audit. `.Transient()` clears an intermediate after a successful run. A binding that can't derive staging makes `.Staged()` a compile error on that arm; give the staging binding explicitly instead. *(2026-12-11: amended by [0025](/src/core/docs/adr/0025-runs-only-add-clean-drops-what-runs-created.md). A run creates the schema and table a staging item lives in when they are missing, and records a schema it created; `flowthru clean` drops it later. Nothing a run creates is dropped by a run. `SpaceflightsStagingSchema` now stages its production tables through staging items.)*
+- **Catalog Developer:** `.Staged()` (or `.Staged(b => …)`) before `Bind` gives an item a staging item; its checks are the audit. `.Transient()` clears an intermediate after a successful run. A binding that can't derive staging makes `.Staged()` a compile error on that arm; give the staging binding explicitly instead. *(2026-12-11: amended by [ADR-0034](/docs/adr/0034-runs-only-add-clean-drops-what-runs-created.md). A run creates the schema and table a staging item lives in when they are missing, and records a schema it created; `flowthru clean` drops it later. Nothing a run creates is dropped by a run. `SpaceflightsStagingSchema` now stages its production tables through staging items.)*
 - **Flow Developer:** write the item as usual; Core writes its staging item and publishes it. Read the staging item, or hand an engine its in-place view, with `catalog.Orders.Staging()`. `--dry-run` and the run log show each publish rung.
 - **Extension Developer:** a binding offers derived staging by implementing `IStageableBinding<TSelf>` on its medium half (or store), and an in-place publish by implementing `IInPlacePublishBinding`, whose `ISupportsInPlacePublish` store says which staging stores it can take data from. A store that can delete implements `ISupportsDelete`. Extensions never decide when publishing happens or what is audited. *(2026-12-11: amended above. A binding offers derived staging by implementing `IStageableBinding` and returning any binding, and a store copy by implementing `INativePublishBinding`.)*
 - **Core Developer:** the rewrite happens once, in `FlowBuilder.Build()`. Everything downstream (DAG, cache, pre-flight, honoring, read-only and constraint checks) sees the staging items as the writer's outputs and the publish step as the items' producer. Derived staging for S3 objects and per-environment explicit staging are not built yet. *(2026-12-11: EF Core and Npgsql tables derive staging tables, amended above. SQL Server tables stage but publish through the copy rung.)*

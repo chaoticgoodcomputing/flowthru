@@ -1280,6 +1280,7 @@ public sealed class FlowthruService : IFlowthruService
               $"preflight:publish:{pr.StepLabel}:{pr.ItemLabel}",
             PreFlightError.TransientItemUndeletable tu => $"preflight:transient:{tu.ItemLabel}",
             PreFlightError.ProvisioningFailed pf => $"preflight:provisioning:{pf.ItemLabel}",
+            PreFlightError.StagedWriteMix sw => $"preflight:staged-mix:{sw.StepLabel}:{sw.Store}",
             PreFlightError.RegistrationCheckFailed rcf => $"preflight:registration:{rcf.HookId}",
             PreFlightError.External ext => $"preflight:external:{ext.Cause.Category}",
             _ => $"preflight:[{i}]",

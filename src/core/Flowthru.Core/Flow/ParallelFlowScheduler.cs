@@ -27,18 +27,24 @@ namespace Flowthru.Flow;
 /// <para>
 /// <strong>Sequential = Parallelism 1.</strong> When the parallelism
 /// knob is <c>1</c>, the scheduler degrades to FIFO sequential
-/// execution that matches the legacy behaviour
-/// <see cref="ExecutionOptions.StopOnFirstError"/> respects (failure
-/// stops new dispatch; in-flight steps complete; remaining steps
-/// become <see cref="StepResult.Skipped"/>).
+/// execution in topological order.
 /// </para>
 /// <para>
-/// <strong>Failure semantics under parallelism.</strong> When a step
-/// fails and <c>StopOnFirstError = true</c>, no new steps are
-/// dispatched, but the steps already in flight run to completion —
-/// you cannot gracefully cancel a running step from outside.
-/// Their results join the <see cref="FlowResult"/> alongside the
-/// failure.
+/// <strong>A failure stops only its dependents.</strong> A failed step
+/// produced nothing, so every step that depends on it, directly or through
+/// other steps, never becomes ready: each is reported
+/// <see cref="StepResult.Failed"/> with
+/// <see cref="Validation.Runtime.RuntimeError.UpstreamFailed"/> naming the
+/// failed steps, without running. The steps that don't depend on a failure
+/// run to completion.
+/// </para>
+/// <para>
+/// <strong>StopOnFirstError.</strong> With
+/// <see cref="ExecutionOptions.StopOnFirstError"/>, no new step is
+/// dispatched after the first failure, but the steps already in flight run
+/// to completion (a running step can't be cancelled gracefully from
+/// outside). Dependents of a failure still fail; every other step that
+/// didn't start is <see cref="StepResult.Skipped"/>.
 /// </para>
 /// </remarks>
 public sealed class ParallelFlowScheduler : IFlowScheduler
@@ -105,9 +111,13 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
     }
 
     var dependents = new List<int>[orderedSteps.Count];
+    var producers = new List<int>[orderedSteps.Count];
     var pendingDeps = new int[orderedSteps.Count];
     for (var i = 0; i < orderedSteps.Count; i++)
+    {
       dependents[i] = new List<int>();
+      producers[i] = new List<int>();
+    }
     for (var i = 0; i < orderedSteps.Count; i++)
     {
       foreach (var input in orderedSteps[i].Inputs)
@@ -115,6 +125,7 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
         if (producerByItemLabel.TryGetValue(input.Label, out var producerIdx) && producerIdx != i)
         {
           dependents[producerIdx].Add(i);
+          producers[i].Add(producerIdx);
           pendingDeps[i]++;
         }
       }
@@ -161,6 +172,7 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
         ready.Add(i);
 
     var stopAcceptingNew = false;
+    string? firstFailure = null;
     var inFlight = new Dictionary<Task<(int Index, StepResult Result)>, byte>();
     var inFlightByKey = new Dictionary<string, int>(StringComparer.Ordinal);
     var maxConcurrency = Math.Max(1, options.Parallelism);
@@ -228,9 +240,11 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
       foreach (var key in keysByStep[idx2])
         inFlightByKey[key] = inFlightByKey.GetValueOrDefault(key) - 1;
 
-      if (result2 is StepResult.Failed && options.StopOnFirstError)
+      if (result2 is StepResult.Failed)
       {
-        stopAcceptingNew = true;
+        firstFailure ??= result2.StepLabel;
+        if (options.StopOnFirstError)
+          stopAcceptingNew = true;
       }
 
       // Schedule dependents whose deps are now satisfied. A failed step
@@ -246,14 +260,42 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
       }
     }
 
-    // ── Anything still pending becomes Skipped ────────────────────────
+    // ── Steps that never ran ──────────────────────────────────────────
+    // In topological order, so a step's producers are settled before it: a
+    // step downstream of a failure fails naming the steps whose own failure
+    // stopped it; any other step that didn't start was stopped by
+    // StopOnFirstError.
+    var failedUpstream = new SortedSet<int>?[orderedSteps.Count];
     for (var i = 0; i < orderedSteps.Count; i++)
     {
-      resultsByIndex[i] ??= new StepResult.Skipped(
+      if (resultsByIndex[i] is not null)
+        continue;
+      SortedSet<int>? roots = null;
+      foreach (var producer in producers[i])
+      {
+        if (failedUpstream[producer] is { } inherited)
+          (roots ??= new SortedSet<int>()).UnionWith(inherited);
+        else if (resultsByIndex[producer] is StepResult.Failed)
+          (roots ??= new SortedSet<int>()).Add(producer);
+      }
+      if (roots is null)
+      {
+        resultsByIndex[i] = new StepResult.Skipped(
+          orderedSteps[i].Label,
+          $"The run stopped after step '{firstFailure}' failed (StopOnFirstError)"
+        );
+        continue;
+      }
+      failedUpstream[i] = roots;
+      var error = new RuntimeError.UpstreamFailed(
         orderedSteps[i].Label,
-        stopAcceptingNew
-          ? "Earlier step failed under StopOnFirstError"
-          : "A step it depends on failed"
+        roots.Select(r => orderedSteps[r].Label).ToList()
+      );
+      resultsByIndex[i] = new StepResult.Failed(orderedSteps[i].Label, error, TimeSpan.Zero);
+      _logger.LogWarning(
+        "  ✗ {StepLabel} didn't run: {Reason}",
+        orderedSteps[i].Label,
+        error.Message
       );
     }
 

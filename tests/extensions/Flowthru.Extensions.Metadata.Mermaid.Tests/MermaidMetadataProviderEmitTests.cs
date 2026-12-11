@@ -221,22 +221,26 @@ public class MermaidMetadataProviderEmitTests
     );
     Assert.That(
       content,
-      Does.Contain("class explode failed"),
-      "The failed step's id should be assigned the `failed` class."
+      Does.Contain("class explode,downstream failed"),
+      "The failed step and the step that failed through it share the `failed` class."
     );
     Assert.That(
       content,
       Does.Contain("explode[\"explode (failed)\"]"),
       "The failed step's label should be suffixed with ' (failed)' for grayscale legibility."
     );
+    Assert.That(
+      content,
+      Does.Contain("downstream[\"downstream (failed upstream)\"]"),
+      "A step that failed because its upstream did says so."
+    );
   }
 
   [Test]
-  public async Task EmitRun_SkippedStepGetsSkippedColor()
+  public async Task EmitRun_StepFailedUpstream_GetsSkippedColor()
   {
-    // After 'explode' fails, 'downstream' is skipped under the default
-    // StopOnFirstError policy. The skipped step should render with the
-    // skipped-step colour.
+    // After 'explode' fails, 'downstream' fails without running. It has no
+    // timing, so it renders with the skipped-step colour.
     var provider = new MermaidMetadataProviderBuilder()
       .WithOutputDirectory(_root)
       .WithRunFilenameTemplate("run-{FlowName}")
@@ -268,9 +272,44 @@ public class MermaidMetadataProviderEmitTests
     Assert.That(
       content,
       Does.Contain("style downstream fill:#757575"),
-      "A step that was skipped because an upstream step failed should be coloured "
+      "A step that didn't run because an upstream step failed should be coloured "
         + "with the skipped-step colour."
     );
+  }
+
+  [Test]
+  public async Task EmitRun_SkippedStepGetsSkippedColor()
+  {
+    var provider = new MermaidMetadataProviderBuilder()
+      .WithOutputDirectory(_root)
+      .WithRunFilenameTemplate("run-{FlowName}")
+      .WithSkippedStepColor("#757575")
+      .Build();
+
+    var raw = TestItems.Memory<int>("raw");
+    var stage1 = TestItems.Memory<int>("stage1");
+    await raw.Save(1).Run();
+
+    var flow = FlowBuilder.CreateFlow(
+      "skip-flow",
+      b => b.AddStep<int, int>("dry", x => x + 1, raw, stage1)
+    );
+    var result = await new ParallelFlowScheduler().ExecuteAsync(
+      flow,
+      ExecutionOptions.Default with
+      {
+        DryRun = DryRunOption.On,
+      }
+    );
+
+    await ((IPostRunMetadataProvider)provider)
+      .Emit(
+        new FlowRunMetadataContext { Static = FlowMetadataContext.Unsliced(flow), Result = result }
+      )
+      .Run();
+
+    var content = SysIO.File.ReadAllText(SysIO.Directory.GetFiles(_root, "run-*.md").Single());
+    Assert.That(content, Does.Contain("style dry fill:#757575"));
   }
 
   // ── Provider identity ────────────────────────────────────────────────

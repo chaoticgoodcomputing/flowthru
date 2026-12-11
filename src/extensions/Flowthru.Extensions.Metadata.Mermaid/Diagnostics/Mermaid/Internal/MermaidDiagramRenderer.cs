@@ -298,7 +298,7 @@ internal static class MermaidDiagramRenderer
 
         if (isFailed)
         {
-          displayLabel += " (failed)";
+          displayLabel += FailedSuffix(stepResult!);
         }
 
         // Service dependencies render as a compartment inside the node —
@@ -660,7 +660,7 @@ internal static class MermaidDiagramRenderer
       var displayLabel = step.Label;
       if (isFailed)
       {
-        displayLabel += " (failed)";
+        displayLabel += FailedSuffix(stepResult!);
       }
       displayLabel = AppendServices(displayLabel, step.ServiceDependencies);
       sb.AppendLine($"        {stepId}[\"{EscapeLabel(displayLabel)}\"]");
@@ -784,11 +784,14 @@ internal static class MermaidDiagramRenderer
   /// (fastest) to <see cref="Theme.HeatMapMaxColor"/> (slowest).
   /// Failed steps fall on the same curve — the failed-step decoration
   /// (red stroke, bold text, "(failed)" suffix) carries the failure
-  /// signal so timing stays legible on the failed cell.
+  /// signal so timing stays legible on the failed cell. A step that failed
+  /// because a step it depends on failed never ran, so it has no timing and
+  /// takes <see cref="Theme.SkippedStepColor"/>.
   /// </summary>
   private static string ColorFor(StepResult result, Theme theme, TimeSpan? heatMapMax) =>
     result switch
     {
+      StepResult.Failed { Error: RuntimeError.UpstreamFailed } => theme.SkippedStepColor,
       StepResult.Failed f => HeatMapColor(f.Duration, heatMapMax, theme),
       StepResult.Skipped => theme.SkippedStepColor,
       StepResult.Succeeded s when IsCacheHit(s) => theme.CachedStepColor,
@@ -797,6 +800,16 @@ internal static class MermaidDiagramRenderer
         $"Unreachable: StepResult is a closed sum, got {result.GetType().Name}."
       ),
     };
+
+  /// <summary>
+  /// The label suffix of a failed step: <c>" (failed upstream)"</c> for one
+  /// that didn't run because a step it depends on failed, otherwise
+  /// <c>" (failed)"</c>.
+  /// </summary>
+  private static string FailedSuffix(StepResult failed) =>
+    failed is StepResult.Failed { Error: RuntimeError.UpstreamFailed }
+      ? " (failed upstream)"
+      : " (failed)";
 
   /// <summary>
   /// True when a succeeded step was short-circuited by the cache plan.

@@ -315,6 +315,7 @@ public static class FlowSource
       RuntimeError.External { Cause: FlowSourceFailure fsf } => mapError(fsf.Error),
       RuntimeError.External
       or RuntimeError.StepFailed
+      or RuntimeError.UpstreamFailed
       or RuntimeError.Cancelled
       or RuntimeError.InvariantViolated
       or RuntimeError.PreFlightFailed

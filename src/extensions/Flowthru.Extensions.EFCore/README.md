@@ -71,6 +71,11 @@ SQLite file share the transaction. A custom save must not begin a transaction of
 context with a retrying execution strategy, or a non-relational provider, saves directly instead:
 a failed write stays in the table, marked invalid.
 
+SQLite admits one writer at a time, so a step may stage all of its writes into one SQLite file or
+none. A step that stages some (items with `AfterWrite` checks) and writes others directly (items
+without, or a context that can't stage) fails pre-flight with
+`FT3025`. PostgreSQL and other pooled servers take the mix.
+
 ## Staged tables
 
 Declare a table `.Staged()` to have a step's rows audited before the table's readers see them

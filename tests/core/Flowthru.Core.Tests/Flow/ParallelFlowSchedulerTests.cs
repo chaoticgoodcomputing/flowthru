@@ -4,6 +4,7 @@ using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.Tests.Kits.Catalog;
+using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Flowthru.Core.Tests.Flow;
@@ -67,30 +68,94 @@ public class ParallelFlowSchedulerTests
   }
 
   [Test]
-  public async Task Parallelism1_StopOnFirstError_SkipsRemaining()
+  public void ByDefault_AFailureStopsOnlyItsDependents()
+  {
+    Assert.That(ExecutionOptions.Default.StopOnFirstError, Is.False);
+  }
+
+  [Test]
+  public async Task Parallelism1_StopOnFirstError_FailsDependents_AndSkipsTheRest()
   {
     var s1 = TestItems.Memory<int>("p1-fail-1");
     var s2 = TestItems.Memory<int>("p1-fail-2");
     var s3 = TestItems.Memory<int>("p1-fail-3");
+    var other = TestItems.Memory<int>("p1-fail-other");
     await s1.Save(0).Run();
 
+    // "unrelated" depends on nothing, but is declared, and so ordered, after
+    // the failing step.
     var flow = FlowBuilder.CreateFlow(
       "p1-fail",
       b =>
       {
         b.AddStep<int, int>("explode", x => 100 / x, s1, s2);
         b.AddStep<int, int>("downstream", x => x + 1, s2, s3);
+        b.AddStep<int, int>("unrelated", x => x + 1, s3, other);
       }
     );
 
     var scheduler = new ParallelFlowScheduler();
-    var result = await scheduler.ExecuteAsync(flow, ExecutionOptions.Default);
-    Assert.That(result.HasFailures, Is.True);
-    Assert.That(
-      result.StepResults.Where(r => r is StepResult.Skipped).ToList(),
-      Has.Count.EqualTo(1),
-      "Downstream step should be Skipped after upstream failure under StopOnFirstError."
+    var result = await scheduler.ExecuteAsync(
+      flow,
+      ExecutionOptions.Default with
+      {
+        StopOnFirstError = true,
+      }
     );
+
+    var byLabel = result.StepResults.ToDictionary(r => r.StepLabel);
+    Assert.That(byLabel["explode"], Is.InstanceOf<StepResult.Failed>());
+    var upstream = ((StepResult.Failed)byLabel["downstream"]).Error as RuntimeError.UpstreamFailed;
+    Assert.That(upstream?.FailedSteps, Is.EqualTo(new[] { "explode" }));
+    Assert.That(
+      ((StepResult.Failed)byLabel["unrelated"]).Error.Message,
+      Does.Contain("upstream step 'explode' failed"),
+      "unrelated reads downstream's output, so it fails through it."
+    );
+  }
+
+  [Test]
+  public async Task Parallelism1_StopOnFirstError_SkipsAStepThatDoesNotDependOnTheFailure()
+  {
+    var input = TestItems.Memory<int>("p1-stop-in");
+    var failed = TestItems.Memory<int>("p1-stop-failed");
+    var after = TestItems.Memory<int>("p1-stop-after");
+    var unrelatedIn = TestItems.Memory<int>("p1-stop-unrelated-in");
+    var unrelatedOut = TestItems.Memory<int>("p1-stop-unrelated-out");
+    await input.Save(0).Run();
+    await unrelatedIn.Save(1).Run();
+
+    // "unrelated" waits on "after", which waits on the failing step's
+    // sibling, so it is still pending when the run stops.
+    var flow = FlowBuilder.CreateFlow(
+      "p1-stop",
+      b =>
+      {
+        b.AddStep<int, int>("explode", x => 100 / x, input, failed);
+        b.AddStep<int, int>("sibling", x => x, unrelatedIn, after);
+        b.AddStep<int, int>("unrelated", x => x, after, unrelatedOut);
+      }
+    );
+
+    var result = await new ParallelFlowScheduler().ExecuteAsync(
+      flow,
+      ExecutionOptions.Default with
+      {
+        StopOnFirstError = true,
+      }
+    );
+
+    var byLabel = result.StepResults.ToDictionary(r => r.StepLabel);
+    Assert.That(byLabel["explode"], Is.InstanceOf<StepResult.Failed>());
+    // Whatever didn't start before the failure is skipped, naming it.
+    foreach (var label in new[] { "sibling", "unrelated" })
+    {
+      if (byLabel[label] is StepResult.Skipped skipped)
+        Assert.That(skipped.Reason, Does.Contain("'explode' failed"));
+      else
+        Assert.That(byLabel[label], Is.InstanceOf<StepResult.Succeeded>());
+    }
+    Assert.That(result.StepResults, Has.Some.InstanceOf<StepResult.Skipped>());
   }
 
   [Test]
