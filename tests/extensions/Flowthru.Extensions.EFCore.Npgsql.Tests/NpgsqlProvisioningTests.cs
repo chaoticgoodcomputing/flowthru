@@ -255,18 +255,8 @@ public class NpgsqlProvisioningTests
                 )
             )
         );
-        b.UseCacheStorage(_ =>
-          ItemFactory.Singleton.Json<CacheManifest>(
-            "flowthru.cache",
-            Path.Combine(Dir, "cache.json")
-          )
-        );
-        b.UseRecordedMetadataStorage(_ =>
-          ItemFactory.Singleton.Json<RecordedMetadata>(
-            "flowthru.metadata",
-            Path.Combine(Dir, "metadata.json")
-          )
-        );
+        b.UseCacheStorage(c => c.Json().AtPath(Path.Combine(Dir, "cache.json")));
+        b.UseRecordedMetadataStorage(m => m.Json().AtPath(Path.Combine(Dir, "metadata.json")));
       });
       return services.BuildServiceProvider();
     }
