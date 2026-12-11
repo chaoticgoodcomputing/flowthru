@@ -28,7 +28,8 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
     IHasStorageMedium,
     ISupportsStagedWrite<TContainer>,
     ISupportsStagedByteLocation<TContainer>,
-    ISupportsStagedLeftoverCleanup
+    ISupportsStagedLeftoverCleanup,
+    ISupportsDelete
   where TRow : notnull
 {
   private readonly IStorageMedium _medium;
@@ -330,6 +331,23 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
     _medium is ISupportsStagedLeftoverCleanup cleanup
       ? cleanup.RemoveStagedLeftovers()
       : FlowIO.Pure(FlowUnit.Default);
+
+  /// <inheritdoc/>
+  public bool CanDelete => _medium is ISupportsDelete { CanDelete: true };
+
+  /// <inheritdoc/>
+  /// <remarks>Forwards to the medium; fails when the medium can't delete.</remarks>
+  public FlowIO<FlowUnit> Delete() =>
+    _medium is ISupportsDelete deletable
+      ? deletable.Delete()
+      : FlowIO.Fail<FlowUnit>(
+        new RuntimeError.External(
+          "ComposedStorageAdapter.Delete",
+          new InvalidOperationException(
+            $"Storage medium '{_medium.GetType().Name}' can't delete what it stores."
+          )
+        )
+      );
 
   private sealed class StagedWrite(
     ComposedStorageAdapter<TContainer, TRow> staged,

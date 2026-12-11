@@ -27,7 +27,10 @@ namespace Flowthru.Data.Storage;
 public sealed class SingletonJsonAdapter<T>
   : IStorageAdapter<T>,
     IHasStorageMedium,
-    ISupportsFingerprint
+    ISupportsFingerprint,
+    ISupportsStagedWrite<T>,
+    ISupportsStagedLeftoverCleanup,
+    ISupportsDelete
   where T : notnull, IStructuredSerializable
 {
   private readonly IStorageMedium _medium;
@@ -56,6 +59,14 @@ public sealed class SingletonJsonAdapter<T>
     _filePath = filePath;
     _medium = new FileStorageMedium(filePath);
     _options = ConfigureConverters(options);
+  }
+
+  /// <summary>An adapter over <paramref name="medium"/> sharing already-configured <paramref name="configured"/>.</summary>
+  private SingletonJsonAdapter(IStorageMedium medium, JsonSerializerOptions configured, bool _)
+  {
+    _medium = medium;
+    _filePath = medium is FileStorageMedium fileMedium ? fileMedium.FilePath : null;
+    _options = configured;
   }
 
   /// <summary>
@@ -214,6 +225,75 @@ public sealed class SingletonJsonAdapter<T>
       from result in _medium.WriteStream(buffer)
       select result;
   }
+
+  /// <inheritdoc/>
+  /// <remarks><c>true</c> when the medium stages (a local file's hidden sibling).</remarks>
+  public bool CanStage => _medium is ISupportsStagedMedium;
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// Writes the document to the medium's staging location; publishing
+  /// renames it over the document, discarding deletes it.
+  /// </remarks>
+  public FlowIO<IStagedWrite<T>> Stage(T data)
+  {
+    if (_medium is not ISupportsStagedMedium stager)
+    {
+      return FlowIO.Fail<IStagedWrite<T>>(
+        new RuntimeError.External(
+          $"SingletonJsonAdapter.Stage[{typeof(T).Name}]",
+          new InvalidOperationException(
+            $"Storage medium '{_medium.GetType().Name}' can't stage writes "
+              + "(it does not implement ISupportsStagedMedium); check CanStage first."
+          )
+        )
+      );
+    }
+    return stager
+      .Stage()
+      .Bind(staged =>
+      {
+        var stagedAdapter = new SingletonJsonAdapter<T>(staged.Medium, _options, true);
+        return stagedAdapter
+          .Save(data)
+          .Map(_ => (IStagedWrite<T>)new StagedDocument(stagedAdapter, staged))
+          .Catch(failed => staged.Discard().Bind(_ => FlowIO.Fail<IStagedWrite<T>>(failed)));
+      });
+  }
+
+  private sealed class StagedDocument(SingletonJsonAdapter<T> staged, IStagedMedium medium)
+    : IStagedWrite<T>
+  {
+    public FlowIO<T> Load() => staged.Load();
+
+    public FlowIO<FlowUnit> Publish() => medium.Publish();
+
+    public FlowIO<FlowUnit> Discard() => medium.Discard();
+  }
+
+  /// <inheritdoc/>
+  /// <remarks>Forwards to the medium; a no-op when its staging can't be left behind.</remarks>
+  public FlowIO<FlowUnit> RemoveStagedLeftovers() =>
+    _medium is ISupportsStagedLeftoverCleanup cleanup
+      ? cleanup.RemoveStagedLeftovers()
+      : FlowIO.Pure(FlowUnit.Default);
+
+  /// <inheritdoc/>
+  public bool CanDelete => _medium is ISupportsDelete { CanDelete: true };
+
+  /// <inheritdoc/>
+  /// <remarks>Forwards to the medium; fails when the medium can't delete.</remarks>
+  public FlowIO<FlowUnit> Delete() =>
+    _medium is ISupportsDelete deletable
+      ? deletable.Delete()
+      : FlowIO.Fail<FlowUnit>(
+        new RuntimeError.External(
+          $"SingletonJsonAdapter.Delete[{typeof(T).Name}]",
+          new InvalidOperationException(
+            $"Storage medium '{_medium.GetType().Name}' can't delete what it stores."
+          )
+        )
+      );
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() => _medium.Exists();

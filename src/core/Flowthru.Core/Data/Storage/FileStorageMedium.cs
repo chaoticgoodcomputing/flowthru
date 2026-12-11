@@ -17,7 +17,9 @@ public sealed class FileStorageMedium
     ISupportsFingerprint,
     ISupportsByteLocation,
     ISupportsStagedMedium,
-    ISupportsStagedLeftoverCleanup
+    ISupportsStagedLeftoverCleanup,
+    ISupportsInPlacePublish,
+    ISupportsDelete
 {
   private readonly string _filePath;
 
@@ -126,6 +128,63 @@ public sealed class FileStorageMedium
         source: $"FileStorageMedium.Discard[{target}]"
       );
   }
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// Another local file on the same volume, so publishing it is a rename.
+  /// </remarks>
+  public bool CanPublishInPlaceFrom(ISupportsInPlacePublish staging) =>
+    staging is FileStorageMedium file
+    && !string.Equals(
+      Path.GetFullPath(file._filePath),
+      Path.GetFullPath(_filePath),
+      StringComparison.Ordinal
+    )
+    && string.Equals(
+      Path.GetPathRoot(Path.GetFullPath(file._filePath)),
+      Path.GetPathRoot(Path.GetFullPath(_filePath)),
+      StringComparison.Ordinal
+    );
+
+  /// <inheritdoc/>
+  /// <remarks>Renames the staging file over this one, creating its directory if needed.</remarks>
+  public FlowIO<FlowUnit> PublishInPlaceFrom(ISupportsInPlacePublish staging) =>
+    FlowIO.Lift(
+      () =>
+      {
+        if (staging is not FileStorageMedium file)
+          throw new InvalidOperationException(
+            $"Can't publish a {staging.GetType().Name} in place over the local file '{_filePath}'."
+          );
+        if (!File.Exists(file._filePath))
+          throw new FileNotFoundException(
+            $"The staging file '{file._filePath}' doesn't exist, so there is nothing to publish "
+              + $"over '{_filePath}'.",
+            file._filePath
+          );
+        var directory = Path.GetDirectoryName(Path.GetFullPath(_filePath));
+        if (!string.IsNullOrEmpty(directory))
+          Directory.CreateDirectory(directory);
+        File.Move(file._filePath, _filePath, overwrite: true);
+        return FlowUnit.Default;
+      },
+      source: $"FileStorageMedium.PublishInPlaceFrom[{_filePath}]"
+    );
+
+  /// <inheritdoc/>
+  public bool CanDelete => true;
+
+  /// <inheritdoc/>
+  public FlowIO<FlowUnit> Delete() =>
+    FlowIO.Lift(
+      () =>
+      {
+        if (File.Exists(_filePath))
+          File.Delete(_filePath);
+        return FlowUnit.Default;
+      },
+      source: $"FileStorageMedium.Delete[{_filePath}]"
+    );
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeWriteTarget() =>

@@ -108,7 +108,7 @@ public static class CheckHonoring
       ),
       _ => new Honoring.Unsupported(
         "a dataset check on a streamed write gives its verdict only after every row is "
-          + "written; it needs the item's binding to stage the write (.Staged())"
+          + "written; it needs the item's binding to stage the write"
       ),
     };
 

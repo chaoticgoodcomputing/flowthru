@@ -218,6 +218,9 @@ public static class PreFlightPipeline
       aggregated.AddRange(ReadOnlyBindingPreFlight.Check(flow));
       // ...and every explicitly requested timing can be honored on each use.
       aggregated.AddRange(CheckHonoringPreFlight.Check(flow));
+      // ...and every staging item can be published, and every transient
+      // item the run writes can be cleared after it.
+      aggregated.AddRange(WriteAuditPublishPreFlight.Check(flow));
 
       // Layer 1 (Full scope only — reads each external input's storage
       // medium, which is I/O) — the built-in checks of every external

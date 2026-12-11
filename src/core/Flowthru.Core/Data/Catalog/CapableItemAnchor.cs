@@ -46,7 +46,8 @@ public sealed class ItemAnchor<T, TEnv, TFormat, TMedium>
     ItemConstraints constraints,
     ItemObservations<T> observations,
     BuiltinCheckSet builtins,
-    ImmutableList<Projection> projections
+    ImmutableList<Projection> projections,
+    DeclaredTraits<T> traits
   )
     : base(
       label,
@@ -55,7 +56,8 @@ public sealed class ItemAnchor<T, TEnv, TFormat, TMedium>
       checks,
       constraints,
       observations,
-      builtins
+      builtins,
+      traits
     )
   {
     _bind = bind;
@@ -69,11 +71,36 @@ public sealed class ItemAnchor<T, TEnv, TFormat, TMedium>
     ItemObservations<T> observations,
     BuiltinCheckSet builtins
   ) =>
-    new(Label, _bind, _environmentBind, checks, constraints, observations, builtins, _projections);
+    new(
+      Label,
+      _bind,
+      _environmentBind,
+      checks,
+      constraints,
+      observations,
+      builtins,
+      _projections,
+      Traits
+    );
+
+  private protected override ItemAnchor<T, TEnv, TFormat, TMedium> WithTraits(
+    DeclaredTraits<T> traits
+  ) =>
+    new(
+      Label,
+      _bind,
+      _environmentBind,
+      Checks,
+      Constraints,
+      Observations,
+      Builtins,
+      _projections,
+      traits
+    );
 
   /// <inheritdoc/>
   public override IReadOnlyList<string> Capabilities =>
-    _projections.Select(p => p.Capability).ToList();
+    [.. _projections.Select(p => p.Capability), .. base.Capabilities];
 
   /// <summary>
   /// Bind the item in every environment, to a binding with every capability
@@ -89,13 +116,23 @@ public sealed class ItemAnchor<T, TEnv, TFormat, TMedium>
       ?? throw new InvalidOperationException(
         $"Item '{Label}': the Bind delegate returned null; return a binding description."
       );
-    return new(Label, binding, null, Checks, Constraints, Observations, Builtins, _projections);
+    return new(
+      Label,
+      binding,
+      null,
+      Checks,
+      Constraints,
+      Observations,
+      Builtins,
+      _projections,
+      Traits
+    );
   }
 
   /// <summary>The per-environment bind; only the environment extension calls it.</summary>
   internal ItemAnchor<T, TEnv, TFormat, TMedium> BindPerEnvironment(
     Func<TEnv, BindingBuilder<T>, IBinding<T, TFormat, TMedium>> bind
-  ) => new(Label, null, bind, Checks, Constraints, Observations, Builtins, _projections);
+  ) => new(Label, null, bind, Checks, Constraints, Observations, Builtins, _projections, Traits);
 
   /// <summary>
   /// Add one capability: wrap each half's requirement, and lift the earlier
@@ -105,7 +142,8 @@ public sealed class ItemAnchor<T, TEnv, TFormat, TMedium>
     string capability,
     Func<TFormat2, TFormat> formatRest,
     Func<TMedium2, TMedium> mediumRest,
-    Func<TFormat2, TMedium2, CapabilityEvidence> project
+    Func<TFormat2, TMedium2, CapabilityEvidence> project,
+    DeclaredTraits<T>? traits = null
   )
     where TFormat2 : class
     where TMedium2 : class
@@ -126,26 +164,42 @@ public sealed class ItemAnchor<T, TEnv, TFormat, TMedium>
       ))
       .ToImmutableList()
       .Add(new ItemAnchor<T, TEnv, TFormat2, TMedium2>.Projection(capability, project));
-    return new(Label, null, null, Checks, Constraints, Observations, Builtins, lifted);
+    return new(
+      Label,
+      null,
+      null,
+      Checks,
+      Constraints,
+      Observations,
+      Builtins,
+      lifted,
+      traits ?? Traits
+    );
   }
 
   /// <summary>
-  /// Opt into staged writes: every binding must stage, in its format half
-  /// (<see cref="IStagedWriteBinding{T}"/>) and its medium half
-  /// (<see cref="IStagingMedium"/>).
+  /// Give the item a staging item: a step that writes the item writes its
+  /// staging item instead, the item's checks audit what landed there, and
+  /// Core publishes it to the item only when they pass. Every binding must
+  /// derive the staging item's binding itself (its medium half is an
+  /// <see cref="IStageableBinding{TSelf}"/>); to stage somewhere of your
+  /// choosing, give the staging binding with <c>.Staged(b =&gt; …)</c>. Read
+  /// it in a flow with <c>catalog.Orders.Staging()</c>.
   /// </summary>
-  public ItemAnchor<
-    T,
-    TEnv,
-    IAnd<IStagedWriteBinding<T>, TFormat>,
-    IAnd<IStagingMedium, TMedium>
-  > Staged() =>
-    With<IAnd<IStagedWriteBinding<T>, TFormat>, IAnd<IStagingMedium, TMedium>>(
+  public ItemAnchor<T, TEnv, TFormat, IAnd<IStageableBinding<object>, TMedium>> Staged()
+  {
+    RequireUnstaged();
+    return With<TFormat, IAnd<IStageableBinding<object>, TMedium>>(
       ItemCapability.Staged,
-      f => f.Right,
+      f => f,
       m => m.Right,
-      (f, _) => new CapabilityEvidence.Staged<T>(f.Left)
+      (_, m) => new CapabilityEvidence.Staged(m.Left),
+      Traits with
+      {
+        Staging = new StagingDeclaration<T>.Derived(),
+      }
     );
+  }
 
   /// <summary>
   /// Opt into byte addressing: every binding's medium half must say where its
@@ -287,13 +341,11 @@ public static class ItemAnchorCapabilityExtensions
     return item.Requiring(ItemCapability.StreamingSink).StreamingSink();
   }
 
-  /// <inheritdoc cref="ItemAnchor{T, TEnv, TFormat, TMedium}.Staged"/>
-  public static ItemAnchor<
+  /// <inheritdoc cref="ItemAnchor{T, TEnv, TFormat, TMedium}.Staged()"/>
+  public static ItemAnchor<T, TEnv, object, IAnd<IStageableBinding<object>, object>> Staged<
     T,
-    TEnv,
-    IAnd<IStagedWriteBinding<T>, object>,
-    IAnd<IStagingMedium, object>
-  > Staged<T, TEnv>(this ItemAnchor<T, TEnv> item)
+    TEnv
+  >(this ItemAnchor<T, TEnv> item)
     where T : notnull
   {
     ArgumentNullException.ThrowIfNull(item);
@@ -343,7 +395,7 @@ public static class ItemCapability
   /// <summary><c>.StreamingSink()</c>: streaming writes.</summary>
   public const string StreamingSink = "StreamingSink";
 
-  /// <summary><c>.Staged()</c>: staged writes.</summary>
+  /// <summary><c>.Staged()</c>: a staging item, the <c>.Staging()</c> view.</summary>
   public const string Staged = "Staged";
 
   /// <summary><c>.ByteAddressable()</c>: where the bytes live, for an engine's in-place reads and writes.</summary>
@@ -390,11 +442,12 @@ internal abstract record CapabilityEvidence
     public override object Create(BindingContext context) => Source.CreateStreamingSink(context);
   }
 
-  public sealed record Staged<T>(IStagedWriteBinding<T> Source) : CapabilityEvidence
+  public sealed record Staged(IStageableBinding<object> Source) : CapabilityEvidence
   {
     public override string Capability => ItemCapability.Staged;
 
-    public override object Create(BindingContext context) => Source.CreateStagedWrite(context);
+    // The staging item is built from the whole binding, not from this half.
+    public override object Create(BindingContext context) => Source;
   }
 
   public sealed record ByteAddressable(IByteAddressableBinding Source) : CapabilityEvidence

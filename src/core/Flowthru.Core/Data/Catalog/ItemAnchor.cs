@@ -53,9 +53,11 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
     ItemChecks<T>? checks,
     ItemConstraints? constraints,
     ItemObservations<T>? observations,
-    BuiltinCheckSet? builtins
+    BuiltinCheckSet? builtins,
+    DeclaredTraits<T>? traits
   )
   {
+    Traits = traits ?? DeclaredTraits<T>.None;
     Observations = observations ?? ItemObservations<T>.Empty;
     Builtins = builtins ?? BuiltinCheckSet.Empty;
     Label = label ?? throw new ArgumentNullException(nameof(label));
@@ -77,10 +79,73 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
   );
 
   /// <summary>
+  /// A copy of this anchor, everything else unchanged, with
+  /// <paramref name="traits"/>.
+  /// </summary>
+  private protected abstract TAnchor WithTraits(DeclaredTraits<T> traits);
+
+  /// <summary>Whether the item has a staging item and whether it's transient.</summary>
+  internal DeclaredTraits<T> Traits { get; }
+
+  /// <summary>
   /// The capabilities this declaration opted into, in opt-in order; empty
   /// without opt-ins.
   /// </summary>
-  public virtual IReadOnlyList<string> Capabilities => [];
+  public virtual IReadOnlyList<string> Capabilities =>
+    Traits.Staging is StagingDeclaration<T>.Explicit
+      ? new[] { ItemCapability.Staged }
+      : Array.Empty<string>();
+
+  /// <summary>
+  /// <c>true</c> when the item is transient (<see cref="Transient"/>): Core
+  /// clears it after a run that succeeds.
+  /// </summary>
+  public bool IsTransient => Traits.Transient;
+
+  /// <summary>
+  /// Give the item a staging item bound to <paramref name="staging"/>: a step
+  /// that writes the item writes its staging item instead, the item's checks
+  /// audit what landed there, and Core publishes it to the item only when they
+  /// pass. Read it in a flow with <c>catalog.Orders.Staging()</c>. Use it
+  /// when the item's binding can't derive a staging binding itself
+  /// (<c>.Staged()</c>), or to stage somewhere else.
+  /// </summary>
+  /// <remarks>
+  /// Bind the staging item so a write replaces what it holds; Core publishes it
+  /// with the item's own write mode. Declare it before <c>.Bind(…)</c>.
+  /// </remarks>
+  /// <example>
+  /// <code>
+  /// .Staged(b =&gt; b.Csv().OnS3("staging-bucket").At("orders.csv"))
+  /// .Bind(b =&gt; b.Csv().OnS3("warehouse").At("orders.csv"))
+  /// </code>
+  /// </example>
+  /// <param name="staging">Starts the staging item's binding, as in <c>.Bind(b =&gt; …)</c>.</param>
+  public TAnchor Staged(Func<BindingBuilder<T>, IBinding<T>> staging)
+  {
+    ArgumentNullException.ThrowIfNull(staging);
+    RequireUnstaged();
+    if (Binding is not null || BindsPerEnvironment)
+      throw new InvalidOperationException($"Item '{Label}': declare .Staged(…) before .Bind(…).");
+    return WithTraits(Traits with { Staging = new StagingDeclaration<T>.Explicit(staging) });
+  }
+
+  /// <summary>Throws when the declaration already has a staging item.</summary>
+  private protected void RequireUnstaged()
+  {
+    if (Traits.Staging is not null)
+      throw new InvalidOperationException(
+        $"Item '{Label}': .Staged(…) is declared twice; declare it once."
+      );
+  }
+
+  /// <summary>
+  /// Make the item transient: data that only matters during a run. Core
+  /// clears it after a run that succeeds, and keeps it when the run fails, so
+  /// it can be inspected. Its binding must be able to delete what it stores;
+  /// pre-flight says when it can't.
+  /// </summary>
+  public TAnchor Transient() => WithTraits(Traits with { Transient = true });
 
   /// <summary>
   /// Resolve <paramref name="declared"/> against <paramref name="context"/>
@@ -359,7 +424,6 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
           + $"'{environment.GetType().Name}'; return a binding description."
       );
   }
-
 }
 
 /// <summary>
@@ -397,16 +461,21 @@ public sealed class ItemAnchor<T, TEnv> : ItemAnchorBase<T, TEnv, ItemAnchor<T, 
     ItemChecks<T>? checks = null,
     ItemConstraints? constraints = null,
     ItemObservations<T>? observations = null,
-    BuiltinCheckSet? builtins = null
+    BuiltinCheckSet? builtins = null,
+    DeclaredTraits<T>? traits = null
   )
-    : base(label, binding, environmentBinding, checks, constraints, observations, builtins) { }
+    : base(label, binding, environmentBinding, checks, constraints, observations, builtins, traits)
+  { }
 
   private protected override ItemAnchor<T, TEnv> With(
     ItemChecks<T> checks,
     ItemConstraints constraints,
     ItemObservations<T> observations,
     BuiltinCheckSet builtins
-  ) => new(Label, Binding, EnvironmentBinding, checks, constraints, observations, builtins);
+  ) => new(Label, Binding, EnvironmentBinding, checks, constraints, observations, builtins, Traits);
+
+  private protected override ItemAnchor<T, TEnv> WithTraits(DeclaredTraits<T> traits) =>
+    new(Label, Binding, EnvironmentBinding, Checks, Constraints, Observations, Builtins, traits);
 
   /// <summary>
   /// Bind the item in every environment. The builder's members return
@@ -430,7 +499,8 @@ public sealed class ItemAnchor<T, TEnv> : ItemAnchorBase<T, TEnv, ItemAnchor<T, 
       checks: Checks,
       constraints: Constraints,
       observations: Observations,
-      builtins: Builtins
+      builtins: Builtins,
+      traits: Traits
     );
   }
 
@@ -453,10 +523,12 @@ public sealed class ItemAnchor<T, TEnv> : ItemAnchorBase<T, TEnv, ItemAnchor<T, 
       Constraints,
       Observations,
       Builtins,
-      []
+      [],
+      Traits
     );
   }
 }
+
 /// <summary>
 /// Catalog-item entry point. <c>Item.Of&lt;T&gt;(label)</c> is the
 /// single canonical entry — the type parameter expresses the

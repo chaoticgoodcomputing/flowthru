@@ -143,6 +143,35 @@ public abstract record PreFlightError
   }
 
   /// <summary>
+  /// A staging item can't be published to its item: no publish rung can run
+  /// the pair. Negotiated from the two bindings with no I/O, so it fails
+  /// before any step runs, at every depth.
+  /// </summary>
+  /// <param name="StepLabel">The publish step Core added.</param>
+  /// <param name="ItemLabel">The item the staging item publishes to.</param>
+  /// <param name="Detail">Why no rung can run, and what to change.</param>
+  public sealed record PublishRungUnavailable(string StepLabel, string ItemLabel, string Detail)
+    : PreFlightError
+  {
+    public override string Message => $"{ItemLabel} can't be published ('{StepLabel}'): {Detail}";
+  }
+
+  /// <summary>
+  /// An item declared <c>.Transient()</c> is written by the flow, but its
+  /// binding can't delete what it stores, so Core couldn't clear it after
+  /// the run. Found from the binding with no I/O, at every depth.
+  /// </summary>
+  /// <param name="ItemLabel">The transient item.</param>
+  /// <param name="StoreName">The store that can't delete.</param>
+  public sealed record TransientItemUndeletable(string ItemLabel, string StoreName) : PreFlightError
+  {
+    public override string Message =>
+      $"{ItemLabel} is declared .Transient(), so Core clears it after a run that succeeds, but "
+      + $"its store ({StoreName}) can't delete what it stores. Catalog Developer: bind it to a "
+      + "binding that can (a local file, an in-memory item), or drop .Transient().";
+  }
+
+  /// <summary>
   /// A check declared on an input item failed with
   /// <c>CheckSeverity.Error</c>. Reads as a sentence:
   /// <c>Companies: ids should be unique (2 of 10 rows fail)</c>.

@@ -48,14 +48,15 @@ public interface IStreamingSinkBinding<TRow>
 /// <summary>
 /// Stages writes: the binding can write a value somewhere it isn't yet
 /// visible, then publish or discard it, so a check that fails after the write
-/// rolls it back. The capability behind <c>.Staged()</c>. Depends on the
-/// format half (it writes whole values), and on a medium half that is an
-/// <see cref="IStagingMedium"/>.
+/// rolls it back. Depends on the format half (it writes whole values), and on
+/// a medium half that is an <see cref="IStagingMedium"/>.
 /// </summary>
 /// <remarks>
-/// A binding whose halves have both stages its writes whether or not its
-/// declaration says <c>.Staged()</c>; the opt-in makes the compiler require it
-/// of every environment's binding. When the medium half is also an
+/// This staging is invisible to Catalog Developers: a binding whose halves
+/// have both stages its writes, and Core drives it (stage, check, then
+/// publish or discard). An item with a staging item (<c>.Staged()</c>) doesn't
+/// use it for a step's write, since the staging item already keeps the write
+/// out of sight. When the medium half is also an
 /// <see cref="IByteAddressableBinding"/>, a write staged this way can give an
 /// engine the stage's location (<see cref="Storage.ISupportsStagedByteLocation{T}"/>),
 /// so an engine's in-place write is staged too.
@@ -138,3 +139,39 @@ public interface IWritableMedium { }
 /// transaction) implements it too, since it fills the medium half itself.
 /// </summary>
 public interface IStagingMedium : IWritableMedium { }
+
+/// <summary>
+/// Stageable: the binding can derive the binding of its item's staging item,
+/// the same kind of binding somewhere a write stays out of sight until Core
+/// publishes it (a hidden sibling directory, a staging schema). The
+/// capability behind <c>.Staged()</c> with no argument. Depends on the medium
+/// half; a store, which fills both halves, derives a store.
+/// </summary>
+/// <remarks>
+/// The derivation is a description, like the binding it comes from: no I/O,
+/// no services. Core derives it from the binding the selected environment
+/// resolved (after configuration overrides and the data root), so every
+/// environment's binding derives its own staging binding.
+/// </remarks>
+/// <typeparam name="TSelf">
+/// The medium half's (or store's) own type. Implement it as
+/// <c>IStageableBinding&lt;MyMedium&gt;</c>: the staging half has the same type.
+/// </typeparam>
+public interface IStageableBinding<out TSelf>
+  where TSelf : class
+{
+  /// <summary>The staging item's half: this half's type, at the staging place.</summary>
+  TSelf DeriveStaging();
+}
+
+/// <summary>
+/// Publishes in place: the binding's store can make a staging item's data
+/// its own without copying it (a rename on one filesystem, a pointer move),
+/// the first rung Core tries when it publishes a staging item. Depends on
+/// the medium half.
+/// </summary>
+public interface IInPlacePublishBinding
+{
+  /// <summary>Build the in-place publish for this (resolved) binding.</summary>
+  ISupportsInPlacePublish CreateInPlacePublish(BindingContext context);
+}
