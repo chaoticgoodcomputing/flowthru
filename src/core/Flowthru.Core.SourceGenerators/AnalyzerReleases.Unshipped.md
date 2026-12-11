@@ -30,6 +30,7 @@
 | FT1411  | Flowthru.Catalog    | Warning  | Catalog item doc comment is not well-formed XML                                   |
 | FT1412  | Flowthru.Catalog    | Error    | Environment case has no public parameterless constructor                          |
 | FT1413  | Flowthru.Catalog    | Warning  | Environment case is not sealed                                                    |
+| FT1414  | Flowthru.Catalog    | Error    | Capability view on an item whose declaration doesn't opt in                       |
 | FT2001  | Flowthru.Validation | Error    | Single-producer invariant violated                                                |
 | FT2002  | Flowthru.Validation | Error    | Step type alignment violated                                                      |
 | FT2010  | Flowthru.Validation | Warning  | Schema property uses a set type that may not round-trip correctly                 |
