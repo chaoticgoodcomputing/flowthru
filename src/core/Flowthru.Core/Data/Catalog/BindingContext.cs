@@ -108,8 +108,10 @@ public sealed class BindingContext
   }
 
   // A type as C# writes it: IDbContextFactory<MyDb>, not IDbContextFactory`1.
+  // A non-generic type nested in a generic one is generic but has no arity
+  // suffix of its own, so it keeps its plain name.
   internal static string NameOf(Type type) =>
-    type.IsGenericType
+    type.IsGenericType && type.Name.Contains('`', StringComparison.Ordinal)
       ? type.Name[..type.Name.IndexOf('`', StringComparison.Ordinal)]
         + "<"
         + string.Join(", ", type.GetGenericArguments().Select(NameOf))
