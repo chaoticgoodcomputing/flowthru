@@ -124,7 +124,7 @@ public abstract record FileFormat<T, TSelf> : IAnd<TSelf, TSelf>
 public sealed record FileBinding<T, TFormat, TMedium>
   : IBinding<T, TFormat, TMedium>,
     IComposedBinding,
-    IDerivesStaging<T>
+    IFileBinding<T>
   where T : notnull
   where TFormat : FileFormat<T, TFormat>
   where TMedium : Medium<TMedium>
@@ -200,13 +200,8 @@ public sealed record FileBinding<T, TFormat, TMedium>
   BindingContext IComposedBinding.WithLiveMedium(BindingContext context) =>
     context.WithMedium(MediumPart.CreateMedium(context));
 
-  IBinding<T>? IDerivesStaging<T>.DeriveStaging() =>
-    MediumPart is IStageableBinding<TMedium> stageable
-      ? this with
-      {
-        MediumPart = stageable.DeriveStaging(),
-      }
-      : null;
+  IBinding<T> IFileBinding<T>.On<TOtherMedium>(TOtherMedium medium) =>
+    new FileBinding<T, TFormat, TOtherMedium>(FormatPart, medium);
 }
 
 /// <summary>

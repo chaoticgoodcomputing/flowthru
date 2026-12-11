@@ -87,7 +87,7 @@ public sealed partial record LocalMedium
   : Medium<LocalMedium>,
     IStagingMedium,
     IByteAddressableBinding,
-    IStageableBinding<LocalMedium>,
+    IStageableBinding,
     IInPlacePublishBinding
 {
   /// <summary>The directory beside a file that holds its staging item's file.</summary>
@@ -152,11 +152,24 @@ public sealed partial record LocalMedium
 
   /// <inheritdoc/>
   /// <remarks>
-  /// The same file name in the <see cref="StagingDirectory"/> directory beside
-  /// it: <c>data/orders.csv</c> stages at <c>data/.staging/orders.csv</c>, on
-  /// the same volume, so publishing is a rename.
+  /// The item's format on a local file of the same name in the
+  /// <see cref="StagingDirectory"/> directory beside it
+  /// (<see cref="StagingMedium"/>), on the same volume, so publishing is a
+  /// rename.
   /// </remarks>
-  public LocalMedium DeriveStaging()
+  public IBinding<T> DeriveStaging<T>(StagingRequest<T> item)
+    where T : notnull
+  {
+    ArgumentNullException.ThrowIfNull(item);
+    return item.OnMedium(StagingMedium());
+  }
+
+  /// <summary>
+  /// Where a file here stages: the same file name in the
+  /// <see cref="StagingDirectory"/> directory beside it,
+  /// <c>data/orders.csv</c> at <c>data/.staging/orders.csv</c>.
+  /// </summary>
+  public LocalMedium StagingMedium()
   {
     var directory = System.IO.Path.GetDirectoryName(Path);
     var name = System.IO.Path.GetFileName(Path);

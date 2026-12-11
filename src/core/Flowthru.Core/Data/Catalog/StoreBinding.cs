@@ -20,10 +20,7 @@ namespace Flowthru.Data.Catalog;
 /// </remarks>
 /// <typeparam name="T">The item's container type.</typeparam>
 /// <typeparam name="TSelf">The deriving record.</typeparam>
-public abstract record StoreBinding<T, TSelf>
-  : IBinding<T, TSelf, TSelf>,
-    IAnd<TSelf, TSelf>,
-    IDerivesStaging<T>
+public abstract record StoreBinding<T, TSelf> : IBinding<T, TSelf, TSelf>, IAnd<TSelf, TSelf>
   where T : notnull
   where TSelf : StoreBinding<T, TSelf>
 {
@@ -74,7 +71,4 @@ public abstract record StoreBinding<T, TSelf>
   TSelf IAnd<TSelf, TSelf>.Left => Self;
 
   TSelf IAnd<TSelf, TSelf>.Right => Self;
-
-  IBinding<T>? IDerivesStaging<T>.DeriveStaging() =>
-    Self is IStageableBinding<TSelf> stageable ? stageable.DeriveStaging() : null;
 }

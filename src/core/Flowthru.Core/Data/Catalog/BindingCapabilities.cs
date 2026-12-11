@@ -142,26 +142,53 @@ public interface IStagingMedium : IWritableMedium { }
 
 /// <summary>
 /// Stageable: the binding can derive the binding of its item's staging item,
-/// the same kind of binding somewhere a write stays out of sight until Core
-/// publishes it (a hidden sibling directory, a staging schema). The
+/// somewhere a write stays out of sight until Core publishes it (a hidden
+/// sibling directory, a staging schema, another store altogether). The
 /// capability behind <c>.Staged()</c> with no argument. Depends on the medium
-/// half; a store, which fills both halves, derives a store.
+/// half; a store, which fills both halves, derives for itself.
 /// </summary>
 /// <remarks>
+/// <para>
+/// The extension decides where its items stage; Core has no opinion. The
+/// staging binding may be the same kind of binding elsewhere, the same
+/// format on another medium (<see cref="StagingRequest{T}.OnMedium{TMedium}"/>),
+/// or any other binding of the item's type. Core publishes whatever pair
+/// results on the best rung both sides support.
+/// </para>
+/// <para>
 /// The derivation is a description, like the binding it comes from: no I/O,
 /// no services. Core derives it from the binding the selected environment
 /// resolved (after configuration overrides and the data root), so every
-/// environment's binding derives its own staging binding.
+/// environment's binding derives its own staging binding. Configuration
+/// under the staging item's label (<c>Orders.Staging</c>) then overrides the
+/// derived binding's values, and a relative local path resolves against the
+/// data root.
+/// </para>
 /// </remarks>
-/// <typeparam name="TSelf">
-/// The medium half's (or store's) own type. Implement it as
-/// <c>IStageableBinding&lt;MyMedium&gt;</c>: the staging half has the same type.
-/// </typeparam>
-public interface IStageableBinding<out TSelf>
-  where TSelf : class
+public interface IStageableBinding
 {
-  /// <summary>The staging item's half: this half's type, at the staging place.</summary>
-  TSelf DeriveStaging();
+  /// <summary>
+  /// The staging item's binding for <paramref name="item"/>, whose binding
+  /// has this half. It must not be the item's own place: a write there would
+  /// be visible.
+  /// </summary>
+  /// <typeparam name="T">The item's container type.</typeparam>
+  /// <param name="item">The item to stage, with its resolved binding.</param>
+  IBinding<T> DeriveStaging<T>(StagingRequest<T> item)
+    where T : notnull;
+}
+
+/// <summary>
+/// Publishes natively: the binding's store can copy a staging item's data
+/// into itself with its own machinery (a same-database
+/// <c>INSERT … SELECT</c>), so the rows never pass through .NET. Core tries
+/// it after an in-place commit and before a bulk export into a bulk import.
+/// Depends on the medium half.
+/// </summary>
+public interface INativePublishBinding
+{
+  /// <summary>Build the native publish for this (resolved) binding.</summary>
+  ISupportsNativePublish CreateNativePublish(BindingContext context);
 }
 
 /// <summary>

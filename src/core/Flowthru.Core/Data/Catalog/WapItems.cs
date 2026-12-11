@@ -55,15 +55,3 @@ internal static class WapItems
   public static IWapItem? Declared(IItem item) =>
     item as IWapItem ?? item.Checking.Declared as IWapItem;
 }
-
-/// <summary>
-/// A binding Core can derive a staging binding from: a file binding whose
-/// medium half, or a store that, is an <see cref="IStageableBinding{TSelf}"/>.
-/// </summary>
-/// <typeparam name="T">The item's container type.</typeparam>
-internal interface IDerivesStaging<T>
-  where T : notnull
-{
-  /// <summary>The staging item's binding, or <c>null</c> when this binding can't derive one.</summary>
-  IBinding<T>? DeriveStaging();
-}

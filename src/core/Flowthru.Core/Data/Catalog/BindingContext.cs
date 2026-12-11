@@ -157,16 +157,9 @@ public sealed class BindingContext
   /// data root applied: what <see cref="Resolve{T}"/> hands its
   /// <c>WithValues</c>.
   /// </summary>
-  internal IReadOnlyDictionary<string, string> ResolvedValues<T>(
-    string label,
-    IBinding<T> binding,
-    bool rootsCodePath = true
-  )
+  internal IReadOnlyDictionary<string, string> ResolvedValues<T>(string label, IBinding<T> binding)
     where T : notnull
   {
-    var codePath = binding.Values.TryGetValue(BindingKeys.Path, out var declaredPath)
-      ? declaredPath
-      : null;
     // Configuration keys are case-insensitive; so is the override lookup.
     var values = new Dictionary<string, string>(binding.Values, StringComparer.OrdinalIgnoreCase);
     if (Configuration is not null)
@@ -203,11 +196,7 @@ public sealed class BindingContext
         }
       }
     }
-    if (
-      values.TryGetValue(BindingKeys.Path, out var path)
-      && PathIsLocal(binding)
-      && (rootsCodePath || !string.Equals(path, codePath, StringComparison.Ordinal))
-    )
+    if (values.TryGetValue(BindingKeys.Path, out var path) && PathIsLocal(binding))
     {
       values[BindingKeys.Path] = ResolvePath(path);
     }

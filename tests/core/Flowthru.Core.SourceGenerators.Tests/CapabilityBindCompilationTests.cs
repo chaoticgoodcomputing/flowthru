@@ -42,10 +42,10 @@ public class CapabilityBindCompilationTests
         IStreamableBinding<TRow>,
         IStagedWriteBinding<IEnumerable<TRow>>,
         IStagingMedium,
-        IStageableBinding<Warehouse<TRow>>
+        IStageableBinding
       where TRow : notnull
     {
-      public Warehouse<TRow> DeriveStaging() => this;
+      public IBinding<T> DeriveStaging<T>(StagingRequest<T> item) where T : notnull => item.Binding;
       protected override Warehouse<TRow> Self => this;
       public override string Format => "warehouse";
       public override IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
