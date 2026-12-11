@@ -14,7 +14,7 @@ namespace Flowthru.Extensions.Python.Tests.Laws;
 /// removes the directory.
 /// </summary>
 [TestFixture]
-public class SubprocessPythonExecutorLaws : IFlowResourceProviderLaws
+public class SubprocessPythonExecutorResourceLaws : IFlowResourceProviderLaws
 {
   private static readonly string TransitRoot = Path.Combine(
     Path.GetTempPath(),
