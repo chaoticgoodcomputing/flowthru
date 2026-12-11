@@ -1,5 +1,7 @@
 # Flowthru-owned local state (Inspector snapshots, cache manifests, etc.)
 .flowthru/
+# The state lock beside recorded metadata kept outside .flowthru/
+*.json.lock
 
 # Generated metadata
 Metadata/

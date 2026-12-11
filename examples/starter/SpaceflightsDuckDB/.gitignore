@@ -3,6 +3,8 @@ Metadata/
 
 # Flowthru-owned local state (Inspector, cache manifests, logs)
 .flowthru/
+# The state lock beside recorded metadata kept outside .flowthru/
+*.json.lock
 
 # Ignore all generated data artifacts
 Data/**
