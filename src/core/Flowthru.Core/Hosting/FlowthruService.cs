@@ -283,8 +283,8 @@ public sealed class FlowthruService : IFlowthruService
     // Per §2.6 / FlowResource.Use's bracket spec, this runs BEFORE
     // pre-flight (so probes can exercise live handles) and releases
     // AFTER post-run metadata, LIFO. The release closure is fed:
-    //   • the body's primary RuntimeError (if any) so policies like
-    //     PreserveOnFailure see the actual body failure;
+    //   • the body's primary RuntimeError (if any), so a release can see
+    //     the actual body failure;
     //   • or null on clean body success.
     // Release failures behave per the bracket contract:
     //   • body success + release fail → release errors surface as

@@ -19,9 +19,9 @@ namespace Flowthru.Prelude;
 /// <para>
 /// <strong>Release receives the body's error.</strong> The release closure
 /// is invoked with the primary <see cref="RuntimeError"/> that caused the
-/// body to abort, or <c>null</c> on success. This lets release implement
-/// policies like <c>PreserveOnFailure</c> without requiring framework-level
-/// configuration.
+/// body to abort, or <c>null</c> on success, so a release can decide what to
+/// do on failure (log differently, keep a handle open for inspection)
+/// without framework-level configuration.
 /// </para>
 /// <para>
 /// <strong>Failures are values.</strong> Unlike a try/catch-driven shape,
