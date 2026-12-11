@@ -9,6 +9,8 @@ public partial class Catalog
   public IItem<IEnumerable<PreprocessedCompanySchema>> PreprocessedCompanies =>
     Declare(
       Item.Of<IEnumerable<PreprocessedCompanySchema>>("PreprocessedCompanies")
+        // The DuckDB transforms read or write it in place.
+        .ByteAddressable()
         .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_companies.parquet"))
     );
 
@@ -16,6 +18,8 @@ public partial class Catalog
   public IItem<IEnumerable<PreprocessedShuttleSchema>> PreprocessedShuttles =>
     Declare(
       Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
+        // The DuckDB transforms read or write it in place.
+        .ByteAddressable()
         .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_shuttles.parquet"))
     );
 
@@ -23,6 +27,8 @@ public partial class Catalog
   public IItem<IEnumerable<PreprocessedReviewSchema>> PreprocessedReviews =>
     Declare(
       Item.Of<IEnumerable<PreprocessedReviewSchema>>("PreprocessedReviews")
+        // The DuckDB transforms read or write it in place.
+        .ByteAddressable()
         .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_reviews.parquet"))
     );
 }

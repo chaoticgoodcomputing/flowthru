@@ -1,3 +1,4 @@
+using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Step.DuckDb;
 using Flowthru.Step.DuckDb.Internal;
@@ -32,8 +33,8 @@ public static class ReportingFlow
         #region docs:transform-duckdb
         pipeline.AddDuckDbTransform(
           label: "SummarizeCompanies",
-          input: catalog.ModelInputTable,
-          output: catalog.CompanySummaries,
+          input: catalog.ModelInputTable.InPlace(),
+          output: catalog.CompanySummaries.InPlace(),
           sql: """
           SELECT
             company_id,

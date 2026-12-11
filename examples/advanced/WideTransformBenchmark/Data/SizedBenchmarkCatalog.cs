@@ -45,6 +45,8 @@ public class SizedBenchmarkCatalog : CatalogAbstract
   public IItem<IEnumerable<RawReadingRow>> RawReadings =>
     Declare(
       Item.Of<IEnumerable<RawReadingRow>>($"raw_readings_{RowCount}")
+        // The engine path reads it in place.
+        .ByteAddressable()
         .CheckExists()
         .CheckConformsToSchema()
         .Bind(b => b.Parquet().AtPath(RawReadingsPath(RowCount)))
@@ -61,6 +63,7 @@ public class SizedBenchmarkCatalog : CatalogAbstract
   public IItem<IEnumerable<OptimizedReadingRow>> EngineOptimized =>
     Declare(
       Item.Of<IEnumerable<OptimizedReadingRow>>($"optimized_engine_{RowCount}")
+        .ByteAddressable()
         .Bind(b => b.Parquet().AtPath(EngineOptimizedPath(RowCount)))
     );
 
