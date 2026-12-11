@@ -253,7 +253,7 @@ The `Kedro*` prefix on older projects is historical — they were direct ports o
 
 ## Local State
 
-Flowthru tooling (notably the Inspector) writes per-project local state under `.flowthru/` — pre-flight Manifest snapshots, cache manifests, log archives, user preferences. Every Flowthru project's `.gitignore` should include:
+Flowthru tooling (notably the Inspector) writes per-project local state under `.flowthru/` — pre-flight Manifest snapshots, cache manifests, log archives, user preferences, and by default the recorded metadata. Every Flowthru project's `.gitignore` should include:
 
 ```
 .flowthru/
@@ -261,7 +261,21 @@ Flowthru tooling (notably the Inspector) writes per-project local state under `.
 
 The dot-prefix convention matches `.git/`, `.vscode/`, `.idea/`, etc. — anything under `.flowthru/` is Flowthru-owned and never belongs in version control.
 
-Most of it can be regenerated, but not all of it. Besides cached results, the cache manifest (`.flowthru/cache.json`) holds invalid-item marks: which items' stored data failed an `AfterWrite` check that couldn't be withheld. No run can regenerate those marks. Deleting the manifest makes the next run re-run every step and read every item marked invalid as valid again. Flowthru never writes over a manifest it can't use (one a newer Flowthru wrote, or one that can't be read); it fails pre-flight with [FT3014](/docs/diagnostics/FT3014.md) instead.
+Everything under `.flowthru/` is regenerable cache. Deleting the cache manifest (`.flowthru/cache.json`) costs one cold run: every step re-runs and every item is re-checked. Flowthru never writes over a manifest a newer Flowthru wrote, or one it can't read; it fails pre-flight with [FT3014](/docs/diagnostics/FT3014.md) instead.
+
+**Durable state is the exception.** Flowthru records some state no run can regenerate: which items' stored data failed an `AfterWrite` check that couldn't be withheld (invalid-item marks). It lives in each catalog's *recorded metadata*, which defaults to `.flowthru/metadata.json`, inside the gitignored cache directory. A team that wants the state kept binds it somewhere that isn't gitignored, or that the whole team shares:
+
+```csharp
+// For every catalog that doesn't bind its own (the host):
+flowthru.UseRecordedMetadataStorage(b => b.Json().AtPath("state/metadata.json"));
+
+// For one catalog (its Catalog Developer):
+protected override IBinding<RecordedMetadata>? BindRecordedMetadata(
+  BindingBuilder<RecordedMetadata> b
+) => b.Json().AtPath("state/spaceflights-metadata.json");
+```
+
+Recorded metadata is versioned. After an upgrade changes its version, a run fails pre-flight with [FT3020](/docs/diagnostics/FT3020.md) until `flowthru migrate --apply` upgrades it; a newer or unreadable document fails with [FT3021](/docs/diagnostics/FT3021.md). See [Upgrading recorded state](/docs/guides/upgrading-to-bindings-and-checks.md#upgrading-recorded-state-with-flowthru-migrate).
 
 ## Glossary
 
@@ -322,3 +336,9 @@ _Avoid_: data layer (collides with three-tier/onion architecture), tier, zone, l
 
 **Configuration Item**: A Catalog Item whose backing is a section of `IConfiguration` (typically `appsettings.json`) rather than a data file. Declared with `Declare(Item.Of<T>(...).Bind(b => b.FromConfiguration().AtSection(...)))`; Steps consume Configuration Items the same way they consume any other input — the framework re-reads the bound section and re-invalidates dependent step caches when the config file changes.
 _Avoid_: config, options object, settings
+
+**Recorded metadata**: Durable state Flowthru records about a Catalog's Items that no run can regenerate — today, which Items are marked invalid because their stored data failed an `AfterWrite` check that couldn't be withheld. A versioned, bindable document: by default every Catalog shares `.flowthru/metadata.json`, and a Catalog Developer binds their Catalog's elsewhere with `BindRecordedMetadata`. Unlike the cache manifest, it is never discarded on a version change; `flowthru migrate` upgrades it.
+_Avoid_: cache (the cache can be thrown away; recorded metadata can't), state file
+
+**Migration (recorded state)**: Upgrading recorded metadata, and any other durable document Flowthru or an extension keeps, to the version the installed Flowthru reads — one version step at a time, with `flowthru migrate` (plan) and `flowthru migrate --apply` (write). Code changes are not migrations in this sense: they go through the analyzers' code fixes.
+_Avoid_: schema migration (suggests database DDL), upgrade (too broad)
