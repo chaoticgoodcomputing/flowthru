@@ -25,6 +25,11 @@ EF Core's ephemeral resources (`UseEphemeralDatabase`, `UseEphemeralSchema`) cre
 - **One small public seam.** `ISupportsProvisioning` on a live store: `Namespace` (key and display, or `null` when the store has none Flowthru can own), `Provision()`, `IdentifyNamespace()` and `DropNamespace(expectedObjectId)`. Core decides when to provision, what to record and what clean may drop; the store only reports and acts.
 - **EF Core provisions through the provider's own migration SQL,** creating only the missing tables (with their schema, indexes and foreign keys), so a database whose other tables exist still gets this one. Only PostgreSQL schemas are namespaces, and never `public`, `information_schema` or `pg_*`. Other relational providers get tables without ownership. A non-relational provider (InMemory) has nothing to create.
 
+### Amendment (2026-12-11): staging tables
+
+- **A derived staging table is provisioned without foreign keys.** A staging item over an EF Core table ([0023](/src/core/docs/adr/0023-write-audit-publish.md)) provisions its table, with its schema, columns, keys and indexes, but no foreign keys and none of the tables they reference. A child stages and is audited before its parents publish; the keys are enforced when the rows are published into the item's table.
+- **A staging schema is a namespace like any other.** A PostgreSQL staging schema a run created (`{schema}_staging`, `staging`, or the one `WithStagingSchema` names) is recorded with its OID in the staging item's catalog, and `flowthru clean` drops it. One that existed before the run is not recorded and is kept.
+
 ## Considered options
 
 - **Fix the ephemeral resources (skip on dry runs, check identity before dropping).** Rejected by the maintainer's ruling: a resource that drops at the end of every run is the wrong default once staging is an item, and fixing it would keep two ways to stage.

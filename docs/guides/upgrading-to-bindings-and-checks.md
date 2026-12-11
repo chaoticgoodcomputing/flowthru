@@ -103,6 +103,18 @@ Every public interface is now something you can implement, and each has a laws k
 - `Flowthru.Data.Catalog.Configuration.ConfigurationItem<T>` is internal. Bind configuration with `b.FromConfiguration().AtSection(…)`.
 - `VerifyEFCoreConnection` is obsolete: every EF Core binding contributes a "database should be reachable" resource check. `VerifyEFCoreConfiguration` stays.
 
+### A staging derivation returns any binding
+
+For Extension Developers whose binding derives a staging item for `.Staged()`. `IStageableBinding<TSelf>`, whose `DeriveStaging()` returned the same medium type elsewhere, is replaced by the non-generic `IStageableBinding`:
+
+```csharp
+public IBinding<T> DeriveStaging<T>(StagingRequest<T> item) where T : notnull;
+```
+
+It returns the staging item's whole binding, which may be another medium, format or store. To keep the item's format on a staging medium, return `item.OnMedium(stagingMedium)`; a store returns `(item.Binding as TSelf)! with { … }`. Core no longer chooses where staging goes, and refuses a derivation that lands at the item's own place. `LocalMedium.DeriveStaging()` is now `LocalMedium.StagingMedium()`.
+
+A store that can copy a staging store's data itself implements `INativePublishBinding` on its binding, which builds an `ISupportsNativePublish`. Pre-flight picks it as the native publish rung when both stores pair, ahead of a bulk export into a bulk import.
+
 ### Check parameters: `at:` comes before `severity:`
 
 `Check`, `CheckEach` and the dataset checks take `(condition, label, at, severity, id, ttl)`. Code written against an earlier prerelease or an ADR draft that passed `severity` before `at` positionally must swap them (or name both).
@@ -124,7 +136,7 @@ An older Flowthru never writes over a newer manifest or a newer recorded-metadat
 
 `UseEphemeralDatabase<TContext>(…)`, `UseEphemeralSchema<TContext>(…)`, `EFCoreLifecycleExtensions`, `EphemeralDatabaseOptions`, `EphemeralSchemaOptions` and `PreserveOnFailure` are gone. They dropped a database or schema at the end of every run, `--dry-run` included, whether or not the run had created it. There is no code fix: remove the call, and
 
-- declare the tables you staged in it as staging items: `.Staged(b => b.Using<StagingDbContext>().EFCoreQuery())` on the production item, and write the production item as usual ([write-audit-publish](/docs/guides/write-audit-publish.md));
+- declare the tables you staged in it as staging items: `.Staged()` on the production item stages it in the same table in `{schema}_staging`, so the second `DbContext` that mapped the staging schema can go (`.WithStagingSchema("staging")` keeps the schema's old name), and write the production item as usual ([write-audit-publish](/docs/guides/write-audit-publish.md));
 - drop `EnsureCreated()` calls that only existed for the ephemeral schema: a run creates the schemas and tables its items write when they are missing;
 - run `flowthru clean` to drop the schemas runs created, instead of relying on the end of a run.
 
@@ -217,6 +229,7 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **FUnit item tests**: test an item's checks against fixture files with `[JsonFixture]`, `[CsvFixture]`, `[ExcelFixture]`, `[ParquetFixture]` and `[XmlFixture]`, with build-time analyzers FU200–FU207 and their code fixes. A fixture that doesn't load fails its test unless the test declares `[FailsToLoad]`.
 - **Catalog metadata**: item descriptions and owners lifted from XML doc comments, and `Definition` on `[FlowthruColumn]`.
 - **Observations**: `.Observe(metric:, label:)` records a value every run, cached next to check results, printed by runs and `flowthru check`, and asserted in item tests with `report.Observed<T>`.
+- **Write-audit-publish for EF Core tables**: `.Staged()` on an EF Core or Npgsql table stages it in the same table in `{schema}_staging` (`{table}_staging` on SQLite), audits it there, and publishes it with one `INSERT … SELECT` inside the database ([write-audit-publish](/docs/guides/write-audit-publish.md)).
 - **`flowthru clean`** shows which schemas the catalogs' items live in that runs created, and drops them with `--apply`, checking each one's object ID first. `flowthru clean adopt <items>` records an existing schema so `clean` may drop it.
 - **Resource checks** contributed by bindings (for example "database should be reachable") run once per shared resource.
 - `BindingContext.WithMedium(medium)` is public, so a format's capability factories (`CreateStreamingView`, `CreateStagedWrite`, …) can be tested outside a flow against a live medium.

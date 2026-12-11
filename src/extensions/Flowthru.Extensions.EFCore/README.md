@@ -71,6 +71,41 @@ SQLite file share the transaction. A custom save must not begin a transaction of
 context with a retrying execution strategy, or a non-relational provider, saves directly instead:
 a failed write stays in the table, marked invalid.
 
+## Staged tables
+
+Declare a table `.Staged()` to have a step's rows audited before the table's readers see them
+([write-audit-publish](https://github.com/chaoticgoodcomputing/flowthru/blob/main/docs/guides/write-audit-publish.md)).
+The item derives its staging table: the same table, through the same context type, in another
+place in the same database.
+
+```csharp
+public IItem<IEnumerable<Order>> Orders =>
+    Declare(Item.Of<IEnumerable<Order>>("Orders")
+        .CheckEach(o => o.Amount >= 0, label: "amounts should not be negative", at: CheckAt.AfterWrite)
+        .Staged()
+        .Bind(b => b.Using<SalesDbContext>().EFCoreTable()));
+```
+
+- A table in schema `sales` stages in `sales_staging`; a table in no schema the model names
+  stages in `staging`. `.WithStagingSchema("audit")` names the schema instead (configuration key
+  `StagingSchema`).
+- On SQLite, which has no schemas, `orders` stages in the table `orders_staging` in the same
+  database.
+- A provider without tables (the in-memory provider) can't derive one: give the staging binding
+  yourself with `.Staged(b => …)`.
+
+A run creates the staging schema and table, records a PostgreSQL schema it created, and
+`flowthru clean --apply` drops it. The staging table has the table's columns and keys but none of
+its foreign keys, so a child can be audited before its parents are published; the keys are
+enforced on publish. On PostgreSQL and SQLite the publish is one `DELETE` plus
+`INSERT … SELECT` inside the database, in a transaction; other relational providers copy the rows
+through .NET. A failed audit leaves the staging table's rows for inspection, marked invalid.
+
+The staging context is your context type, built over your factory's options with its model moved
+to the staging table. It needs a constructor that takes `DbContextOptions<TContext>`, and options
+that don't replace `IModelCustomizer` or `IModelCacheKeyFactory`; otherwise the item fails when it
+binds, saying so.
+
 ## Collection properties
 
 An item schema's read-only collections (FT1005) map like this:
