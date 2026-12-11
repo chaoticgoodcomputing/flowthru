@@ -71,6 +71,10 @@ public class CapabilityBindCompilationTests
       public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
       public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
       public IStorageAdapter<T> CreateAdapter(BindingContext context) => throw new NotImplementedException();
+      public IReadOnlyList<Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies => [];
+      public IReadOnlyList<Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
+      public Flowthru.Data.Quality.StructuralChecks<T> StructuralChecks => Flowthru.Data.Quality.StructuralChecks<T>.Standard;
+      public BindingTraits Traits => BindingTraits.Default;
     }
 
     // A remote medium that can be read but not written.

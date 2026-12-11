@@ -88,7 +88,7 @@ public interface IFlowthruService
   /// The registered flows fail pre-flight (an unknown environment, an item that
   /// can't be bound, a structurally invalid merged DAG).
   /// </exception>
-  IReadOnlyList<Flowthru.Data.Quality.CheckTimingRow> ResolveCheckTimings() => [];
+  IReadOnlyList<Flowthru.Data.Quality.CheckTimingRow> ResolveCheckTimings();
 
   /// <summary>
   /// Evaluate the <c>OnDemand</c> checks of the merged registered
@@ -117,5 +117,5 @@ public interface IFlowthruService
     IReadOnlyCollection<string>? items = null,
     bool force = false,
     CancellationToken cancellationToken = default
-  ) => Task.FromResult(Flowthru.Data.Quality.OnDemandReport.Empty);
+  );
 }

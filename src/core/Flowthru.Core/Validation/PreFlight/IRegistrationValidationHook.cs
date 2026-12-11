@@ -52,15 +52,14 @@ public interface IRegistrationValidationHook
 
   /// <summary>
   /// The lightest <see cref="Flowthru.Flow.ValidationDepth"/> at which this
-  /// hook participates. Defaults to <see cref="Flowthru.Flow.ValidationDepth.Shallow"/>
-  /// — the historical behaviour, where registration ran only once probing
-  /// began. A hook that touches no external resource (a DI-presence or
-  /// configuration check) should override this to
+  /// hook participates. A hook that probes external resources gives
+  /// <see cref="Flowthru.Flow.ValidationDepth.Shallow"/>. A hook that touches
+  /// no external resource (a DI-presence or configuration check) gives
   /// <see cref="Flowthru.Flow.ValidationDepth.Hermetic"/> so it still runs
   /// in an offline smoke test. The service skips any hook whose
   /// <c>MinimumDepth</c> exceeds the run's depth.
   /// </summary>
-  Flowthru.Flow.ValidationDepth MinimumDepth => Flowthru.Flow.ValidationDepth.Shallow;
+  Flowthru.Flow.ValidationDepth MinimumDepth { get; }
 
   /// <summary>
   /// Run the validation. Receives the configured DI provider so the

@@ -224,7 +224,14 @@ public class CancellationTests
   /// </summary>
   private sealed class SlowMemoryItem<T> : IItem<T>
   {
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+    public Type DataType => typeof(T);
+    public global::Flowthru.Data.Storage.StorageFacets StorageFacets =>
+      global::Flowthru.Data.Storage.StorageFacets.None;
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
+      Flowthru.Data.Quality.ItemChecking.None;
 
     private readonly Func<CancellationToken, Task> _onLoad;
     private T? _value;

@@ -125,6 +125,14 @@ public class BindInPlaceTests
   /// </summary>
   private sealed record FakeFileBinding(string Path, string Sheet) : IBinding<string>
   {
+    public IReadOnlyList<global::Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+    public global::Flowthru.Data.Quality.StructuralChecks<string> StructuralChecks =>
+      global::Flowthru.Data.Quality.StructuralChecks<string>.Standard;
+    public global::Flowthru.Data.Catalog.BindingTraits Traits =>
+      global::Flowthru.Data.Catalog.BindingTraits.Default;
+
     public string Format => "fake";
 
     public IReadOnlyDictionary<string, string> Values =>

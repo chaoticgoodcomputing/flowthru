@@ -50,34 +50,35 @@ public interface IBinding<T>
   /// <summary>
   /// The services <see cref="CreateAdapter"/> resolves from
   /// <see cref="BindingContext.Services"/>. A description built after
-  /// <see cref="BindingBuilder{T}.Using{TService}"/> names its service here.
-  /// Defaults to none.
+  /// <see cref="BindingBuilder{T}.Using{TService}"/> names its service here; a
+  /// description that resolves none gives an empty list.
   /// </summary>
-  IReadOnlyList<ServiceDependency> ServiceDependencies => [];
+  IReadOnlyList<ServiceDependency> ServiceDependencies { get; }
 
   /// <summary>
   /// Checks on the shared resources this description reads and writes
   /// through, built with <c>Resource.Of(dependency).Using&lt;THandle&gt;().Check(…)</c>.
   /// Pre-flight runs each (resource, label) once however many
-  /// items contribute it. Defaults to none.
+  /// items contribute it. A description with no shared resource gives an
+  /// empty list.
   /// </summary>
-  IReadOnlyList<Quality.ResourceCheck> ResourceChecks => [];
+  IReadOnlyList<Quality.ResourceCheck> ResourceChecks { get; }
 
   /// <summary>
   /// The built-in checks the description contributes for its items:
   /// exists, conforms to the schema, every row deserializes, and write target
-  /// reachable, answered by the adapter's probes. Defaults to
+  /// reachable, answered by the adapter's probes. Most descriptions give
   /// <see cref="Quality.StructuralChecks{T}.Standard"/>; a store whose probes
   /// report harmless findings moves them into checks of their own.
   /// </summary>
-  Quality.StructuralChecks<T> StructuralChecks => Quality.StructuralChecks<T>.Standard;
+  Quality.StructuralChecks<T> StructuralChecks { get; }
 
   /// <summary>
   /// The traits that decide when the item's checks run: write
-  /// mode, staged writes, a lossy round trip, memory. Defaults to an
-  /// overwriting, lossless, unstaged store.
+  /// mode, a lossy round trip, memory, read-only.
+  /// <see cref="BindingTraits.Default"/> is an overwriting, lossless store.
   /// </summary>
-  BindingTraits Traits => BindingTraits.Default;
+  BindingTraits Traits { get; }
 
   /// <summary>
   /// Build the live storage adapter for this (already resolved) description.
@@ -327,6 +328,15 @@ public sealed record MemoryBinding<T> : IBinding<T>
 
   /// <inheritdoc/>
   public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
+
+  /// <inheritdoc/>
+  public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
+
+  /// <inheritdoc/>
+  public IReadOnlyList<Quality.ResourceCheck> ResourceChecks => [];
+
+  /// <inheritdoc/>
+  public Quality.StructuralChecks<T> StructuralChecks => Quality.StructuralChecks<T>.Standard;
 
   /// <inheritdoc/>
   public BindingTraits Traits => BindingTraits.Memory;

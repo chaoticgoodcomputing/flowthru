@@ -35,7 +35,7 @@ namespace Flowthru.Data.Catalog.Configuration;
 /// <see cref="RuntimeError.External"/>.
 /// </para>
 /// <para>
-/// <b>Fingerprint.</b> <see cref="TryGetFingerprint"/> hashes the
+/// <b>Fingerprint.</b> <see cref="Fingerprint"/> hashes the
 /// flattened key/value pairs of the bound section (recursing into
 /// child sections) so any value change produces a distinct fingerprint.
 /// Phase 6 of the RFC consumes this in the cache plan — a config-value
@@ -47,8 +47,7 @@ namespace Flowthru.Data.Catalog.Configuration;
 /// secret material is implicitly part of telemetry. The recommended
 /// mitigation is to keep secret-bearing sections out of fingerprinted
 /// catalog items (split your config so the cacheable section never
-/// includes raw secrets), or to subclass and return <c>null</c> from
-/// <see cref="TryGetFingerprint"/> to opt out of caching for that item.
+/// includes raw secrets).
 /// A future RFC may add a redaction-aware fingerprint variant.
 /// </para>
 /// <para>
@@ -59,7 +58,10 @@ namespace Flowthru.Data.Catalog.Configuration;
 /// distinct fingerprint).
 /// </para>
 /// </remarks>
-internal sealed class ConfigurationItem<T> : IReadOnlyItem<T>, IHasBuiltinChecks
+internal sealed class ConfigurationItem<T>
+  : IReadOnlyItem<T>,
+    IHasBuiltinChecks,
+    ISupportsFingerprint
   where T : class, new()
 {
   private readonly IConfigurationSection _section;
@@ -157,25 +159,6 @@ internal sealed class ConfigurationItem<T> : IReadOnlyItem<T>, IHasBuiltinChecks
   /// <inheritdoc/>
   public FlowIO<ValidationResult> Validate() => ProbeSample();
 
-  /// <summary>
-  /// Returns a stable hash of the flattened key/value pairs under the
-  /// bound section. Two runs against the same configuration produce
-  /// identical fingerprints; any value change produces a distinct
-  /// fingerprint. Consumed by Phase 6's cache plan.
-  /// </summary>
-  /// <remarks>
-  /// The hash treats keys as case-insensitive (matching
-  /// <see cref="IConfiguration"/>'s own comparison policy) and orders
-  /// them deterministically. Section paths are emitted relative to the
-  /// bound section so renaming the parent of an unchanged section does
-  /// not perturb the fingerprint.
-  /// </remarks>
-  public FlowIO<string>? TryGetFingerprint() =>
-    FlowIO.Lift(
-      () => ComputeFingerprint(_section),
-      source: $"ConfigurationItem[{Label}].Fingerprint"
-    );
-
   private static string ComputeFingerprint(IConfigurationSection section)
   {
     using var sha = SHA256.Create();
@@ -239,11 +222,32 @@ internal sealed class ConfigurationItem<T> : IReadOnlyItem<T>, IHasBuiltinChecks
     }
   }
 
-  // ── IItem (untyped) explicit implementations ──
+  /// <summary>
+  /// Returns a stable hash of the flattened key/value pairs under the
+  /// bound section. Two runs against the same configuration produce
+  /// identical fingerprints; any value change produces a distinct
+  /// fingerprint. Consumed by the cache plan.
+  /// </summary>
+  /// <remarks>
+  /// The hash treats keys as case-insensitive (matching
+  /// <see cref="IConfiguration"/>'s own comparison policy) and orders
+  /// them deterministically. Section paths are emitted relative to the
+  /// bound section so renaming the parent of an unchanged section does
+  /// not perturb the fingerprint.
+  /// </remarks>
+  public FlowIO<string> Fingerprint() =>
+    FlowIO.Lift(
+      () => ComputeFingerprint(_section),
+      source: $"ConfigurationItem[{Label}].Fingerprint"
+    );
 
-  Type IItem.DataType => typeof(T);
+  /// <inheritdoc/>
+  public Type DataType => typeof(T);
 
-  FlowIO<object> IItem.LoadUntyped() => Load().Map(value => (object)value!);
+  /// <inheritdoc/>
+  /// <remarks>Reading configuration contends on nothing.</remarks>
+  public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
 
-  FlowIO<FlowUnit> IItem.SaveUntyped(object data) => Save((T)data);
+  // The configuration's fingerprint; nothing else.
+  StorageFacets IItem.StorageFacets => new() { Fingerprint = this };
 }

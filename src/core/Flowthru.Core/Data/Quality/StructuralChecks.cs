@@ -1,3 +1,4 @@
+using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 
 namespace Flowthru.Data.Quality;
@@ -278,7 +279,7 @@ internal static class BuiltinCheckRuns
             ? bound.BindingTraits
             : Catalog.BindingTraits.Default,
           writtenByRun,
-          configuration: item.StorageKind == CheckTimings.ConfigurationStorageKind
+          configuration: item.StorageKind() == CheckTimings.ConfigurationStorageKind
         )
       );
 }

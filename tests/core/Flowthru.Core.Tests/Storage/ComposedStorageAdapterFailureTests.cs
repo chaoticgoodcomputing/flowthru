@@ -203,6 +203,9 @@ public class ComposedStorageAdapterFailureTests
 
   private sealed class StubMedium : IStorageMedium
   {
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+
     private readonly bool _exists;
 
     public StubMedium(bool exists) => _exists = exists;

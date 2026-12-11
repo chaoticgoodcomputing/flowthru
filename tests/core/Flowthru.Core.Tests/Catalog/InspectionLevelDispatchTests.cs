@@ -98,7 +98,13 @@ public class InspectionLevelDispatchTests
   /// <summary>The probe item, declaring no built-in checks.</summary>
   private sealed class BareItem<T>(InspectionProbeItem<T> inner) : IItem<T>, IHasBuiltinChecks
   {
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+    public global::Flowthru.Data.Storage.StorageFacets StorageFacets =>
+      global::Flowthru.Data.Storage.StorageFacets.None;
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
+      Flowthru.Data.Quality.ItemChecking.None;
 
     public string Label => inner.Label;
     public NodeTraits Traits => inner.Traits;
@@ -113,10 +119,6 @@ public class InspectionLevelDispatchTests
 
     public FlowIO<BuiltinCheckRun> RunBuiltinChecks(BuiltinProbe probe, int sampleSize = 100) =>
       inner.RunBuiltinChecks(probe, sampleSize);
-
-    public FlowIO<object> LoadUntyped() => inner.LoadUntyped();
-
-    public FlowIO<FlowUnit> SaveUntyped(object data) => inner.SaveUntyped(data);
 
     public FlowIO<ValidationResult> Validate() => inner.Validate();
   }
@@ -143,7 +145,13 @@ public class InspectionLevelDispatchTests
 
   private sealed class InspectionProbeItem<T> : IItem<T>, IHasBuiltinChecks
   {
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+    public global::Flowthru.Data.Storage.StorageFacets StorageFacets =>
+      global::Flowthru.Data.Storage.StorageFacets.None;
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
+      Flowthru.Data.Quality.ItemChecking.None;
 
     public InspectionProbeItem(string label, params string[] builtins)
     {
@@ -211,10 +219,6 @@ public class InspectionLevelDispatchTests
       LastInvoked = "ProbeWriteTarget";
       return FlowIO.Pure(ValidationResult.Success());
     }
-
-    public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
-
-    public FlowIO<FlowUnit> SaveUntyped(object data) => Save((T)data);
 
     public FlowIO<ValidationResult> Validate() => ProbeSample();
   }

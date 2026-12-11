@@ -151,6 +151,9 @@ public class PreFlightEdgeCaseTests
 
   private sealed class InspectionFailedHook : IFlowValidationHook
   {
+    public global::Flowthru.Flow.ValidationDepth MinimumDepth =>
+      global::Flowthru.Flow.ValidationDepth.Shallow;
+
     private readonly PreFlightError _error;
 
     public InspectionFailedHook(string id, PreFlightError error)

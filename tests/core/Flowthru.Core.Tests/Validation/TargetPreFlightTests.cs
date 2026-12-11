@@ -491,7 +491,13 @@ public class TargetPreFlightTests
   /// </summary>
   private sealed class ProbeCountingItem<T> : IItem<T>, IHasBuiltinChecks
   {
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+    public global::Flowthru.Data.Storage.StorageFacets StorageFacets =>
+      global::Flowthru.Data.Storage.StorageFacets.None;
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
+      Flowthru.Data.Quality.ItemChecking.None;
 
     public ProbeCountingItem(string label)
     {
@@ -553,10 +559,6 @@ public class TargetPreFlightTests
       ProbeWriteTargetCount++;
       return FlowIO.Pure(ValidationResult.Success());
     }
-
-    public FlowIO<object> LoadUntyped() => Load().Map(v => (object)v!);
-
-    public FlowIO<FlowUnit> SaveUntyped(object data) => Save((T)data);
 
     public FlowIO<ValidationResult> Validate() => ProbeSample();
   }

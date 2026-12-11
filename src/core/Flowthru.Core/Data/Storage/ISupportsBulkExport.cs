@@ -26,7 +26,7 @@ namespace Flowthru.Data.Storage;
 /// can pair without referencing each other: both sides speak this shared
 /// vocabulary and match on the identity strings. The framework discovers
 /// the capability via
-/// <see cref="Flowthru.Data.Catalog.IItem.TryGetBulkExport"/>, which
+/// <see cref="Flowthru.Data.Catalog.ItemExtensions.TryGetBulkExport"/>, which
 /// delegates to the underlying adapter.
 /// </para>
 /// </remarks>

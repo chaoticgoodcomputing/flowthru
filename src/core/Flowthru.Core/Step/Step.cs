@@ -85,6 +85,16 @@ public sealed class Step<TIn, TOut> : IStepNode<TIn, TOut>
   public string? CodeVersion { get; }
 
   /// <inheritdoc/>
+  public Caching.StepUncacheableReason? DeclaredUncacheableReason => null;
+
+  /// <inheritdoc/>
+  public string? DeclaredCacheIdentity => null;
+
+  /// <inheritdoc/>
+  /// <remarks><c>null</c>: a step written in C#.</remarks>
+  public string? SourceLanguage => null;
+
+  /// <inheritdoc/>
   public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
   /// <inheritdoc/>
