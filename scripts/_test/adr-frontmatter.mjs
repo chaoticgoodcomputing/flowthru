@@ -69,9 +69,9 @@ const VALID_STATUS = ['accepted', 'superseded', 'rejected'];
  * deliberately.
  *
  * Both describe a decision whose exemplars are expected to be GONE: the glossary
- * decision's exemplar was /GLOSSARY.md, which a later decision deleted. There is no exemption for a
- * decision whose exemplars do not exist YET, because such an ADR does not belong
- * on `main` at all — see the header note.
+ * decision's exemplar was /GLOSSARY.md, which a later decision deleted. There is
+ * no exemption for a decision whose exemplars do not exist YET, because such an
+ * ADR does not belong on `main` at all — see the header note.
  */
 const EXEMPT_FROM_EXEMPLARS = new Set(['superseded', 'rejected']);
 
