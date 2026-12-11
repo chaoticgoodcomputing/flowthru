@@ -149,6 +149,22 @@ public static class TestBindings
       );
   }
 
+  /// <summary>
+  /// A store binding over <paramref name="adapter"/> whose bytes are where
+  /// <paramref name="location"/> says, so an anchor can opt into
+  /// <c>.ByteAddressable()</c> and hand its in-place view to an engine.
+  /// </summary>
+  public static ByteAddressableAdapterBinding<T> ByteAddressable<T>(
+    IStorageAdapter<T> adapter,
+    ISupportsByteLocation location
+  )
+    where T : notnull
+  {
+    ArgumentNullException.ThrowIfNull(adapter);
+    ArgumentNullException.ThrowIfNull(location);
+    return new ByteAddressableAdapterBinding<T>(adapter, location);
+  }
+
   private sealed record AdapterBinding<T>(
     IStorageAdapter<T> Adapter,
     StructuralChecks<T> StructuralChecks,
@@ -212,4 +228,45 @@ public sealed record StreamingAdapterBinding<TRow>
 
   /// <inheritdoc/>
   public ISupportsStreamingView<TRow> CreateStreamingView(BindingContext context) => _view;
+}
+
+/// <summary>
+/// A test store whose bytes have a location
+/// (<see cref="TestBindings.ByteAddressable{T}"/>).
+/// </summary>
+/// <typeparam name="T">The item's container type.</typeparam>
+public sealed record ByteAddressableAdapterBinding<T>
+  : StoreBinding<T, ByteAddressableAdapterBinding<T>>,
+    IByteAddressableBinding
+  where T : notnull
+{
+  private readonly IStorageAdapter<T> _adapter;
+  private readonly ISupportsByteLocation _location;
+
+  internal ByteAddressableAdapterBinding(IStorageAdapter<T> adapter, ISupportsByteLocation location)
+  {
+    _adapter = adapter;
+    _location = location;
+  }
+
+  /// <inheritdoc/>
+  protected override ByteAddressableAdapterBinding<T> Self => this;
+
+  /// <inheritdoc/>
+  public override string Format => "byte-addressable-adapter";
+
+  /// <inheritdoc/>
+  public override IReadOnlyDictionary<string, string> Values { get; } =
+    new Dictionary<string, string>();
+
+  /// <inheritdoc/>
+  public override ByteAddressableAdapterBinding<T> WithValues(
+    IReadOnlyDictionary<string, string> values
+  ) => this;
+
+  /// <inheritdoc/>
+  public override IStorageAdapter<T> CreateAdapter(BindingContext context) => _adapter;
+
+  /// <inheritdoc/>
+  public ISupportsByteLocation CreateByteLocation(BindingContext context) => _location;
 }
