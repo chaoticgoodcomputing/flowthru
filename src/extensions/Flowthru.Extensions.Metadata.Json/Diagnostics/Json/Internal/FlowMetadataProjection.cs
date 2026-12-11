@@ -302,10 +302,9 @@ internal sealed record StepProjection
 
 /// <summary>
 /// Catalog item by label — the items steps reference — with its catalog
-/// metadata: the
-/// doc-comment description, custom doc elements as custom properties, and
-/// the row type's fields with their authoritative definitions. Each
-/// metadata member is omitted when empty.
+/// metadata: the doc-comment description, custom doc elements as custom
+/// properties, and the row type's fields with their authoritative
+/// definitions. Each metadata member is omitted when empty.
 /// </summary>
 internal sealed record CatalogItemProjection
 {
