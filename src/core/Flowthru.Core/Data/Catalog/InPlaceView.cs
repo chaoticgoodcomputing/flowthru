@@ -32,7 +32,8 @@ public sealed class InPlaceView<T>
     IHasBuiltinChecks,
     IHasBindingTraits,
     IConstrainedItem,
-    IStagesWrites
+    IStagesWrites,
+    ISingleWriterOutput
   where T : notnull
 {
   private readonly ISupportsByteLocation? _bytes;
@@ -221,4 +222,12 @@ public sealed class InPlaceView<T>
   bool IStagesWrites.StagesWrites =>
     (Has(ItemCapability.ByteAddressable) && _staging.Bytes is not null)
     || (Has(ItemCapability.BulkImportable) && _staging.BulkImport is not null);
+
+  // An engine's in-place write lands in the item's store, so the
+  // single-writer pre-flight judges it as a write to the item.
+  string? ISingleWriterOutput.SingleWriterStore =>
+    ((ISingleWriterOutput)(Item<T>)Item).SingleWriterStore;
+
+  bool ISingleWriterOutput.StagesStepWrite =>
+    ((Item<T>)Item).StagesViewWrite(((IStagesWrites)this).StagesWrites);
 }

@@ -112,6 +112,20 @@ public sealed class Item<T>
     PermitsWrite && _storage is IHasSingleWriterStore store ? store.SingleWriterStore : null;
 
   /// <summary>
+  /// <c>true</c> when a write through one of this item's views stages: a
+  /// check judges it at write (before or after), the item may be written, and
+  /// the view can stage that write (<paramref name="viewStages"/>). The views
+  /// stage an engine's write only then; otherwise they write directly.
+  /// </summary>
+  internal bool StagesViewWrite(bool viewStages)
+  {
+    if (!viewStages || !PermitsWrite)
+      return false;
+    var role = RoleWhen(writing: true);
+    return ChecksAt(CheckAt.BeforeWrite, role) || ChecksAt(CheckAt.AfterWrite, role);
+  }
+
+  /// <summary>
   /// The staging item the declaration gave this item (<c>.Staged()</c>), or
   /// <c>null</c>: a step that writes this item writes it instead, and Core
   /// publishes it here.

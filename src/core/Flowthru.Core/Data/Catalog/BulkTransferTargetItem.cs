@@ -21,7 +21,8 @@ internal sealed class BulkTransferTargetItem<T>
   : IItem<FlowSource<T>>,
     IBulkTransferEndpoint,
     IHasBuiltinChecks,
-    Data.Quality.IStagesWrites
+    Data.Quality.IStagesWrites,
+    ISingleWriterOutput
   where T : notnull
 {
   private readonly IItem<IEnumerable<T>> _origin;
@@ -55,6 +56,16 @@ internal sealed class BulkTransferTargetItem<T>
         Value.Rung: BulkTransferRung.Native,
       }
     && _origin is Item<IEnumerable<T>> { Staging.BulkImport: not null };
+
+  // The transfer writes the target's store: staged only by a native import
+  // the target's binding stages, when a check judges it at write; a streamed
+  // write goes straight into the store.
+  string? ISingleWriterOutput.SingleWriterStore =>
+    (_origin as ISingleWriterOutput)?.SingleWriterStore;
+
+  bool ISingleWriterOutput.StagesStepWrite =>
+    _origin is Item<IEnumerable<T>> item
+    && item.StagesViewWrite(((Data.Quality.IStagesWrites)this).StagesWrites);
   public NodeTraits Traits => _origin.Traits;
   public Type DataType => typeof(FlowSource<T>);
   public IReadOnlyList<ServiceDependency> ServiceDependencies => _origin.ServiceDependencies;

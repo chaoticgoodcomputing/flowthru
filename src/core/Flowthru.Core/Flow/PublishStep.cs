@@ -85,6 +85,22 @@ internal sealed class PublishStep : IStepNode
     _negotiation = new(() => Validated.ZipAll([.. pairs.Select(p => p.Negotiate(label))]));
   }
 
+  /// <summary>
+  /// The rung chosen for every pair each publish step in <paramref name="flow"/>
+  /// publishes, in step order. Negotiation does no I/O; a publish step whose
+  /// negotiation failed (FT3022) contributes nothing.
+  /// </summary>
+  internal static IReadOnlyList<PublishDecision> DecisionsIn(BuiltFlow flow) =>
+    [
+      .. flow
+        .Steps.OfType<PublishStep>()
+        .SelectMany(p =>
+          p.Negotiation is Validated<PreFlightError, IReadOnlyList<PublishDecision>>.Valid valid
+            ? valid.Value
+            : []
+        ),
+    ];
+
   /// <summary>The label Core gives the step publishing <paramref name="pairs"/>.</summary>
   internal static string LabelFor(IReadOnlyList<PublishPair> pairs) =>
     "Publish_" + string.Join("_", pairs.Select(p => p.Target.Label));

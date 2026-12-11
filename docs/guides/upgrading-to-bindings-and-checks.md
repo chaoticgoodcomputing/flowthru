@@ -251,6 +251,7 @@ A staged write into SQLite holds the database's only write lock until it is publ
 - Run without pre-flight (`BuiltFlow.RunAsync`, `--validation-depth none`), the mix fails the step at once, naming FT3025, instead of waiting out SQLite's busy timeout.
 - A store says it admits one writer at a time through the new `IHasSingleWriterStore` (`string? SingleWriterStore`), which has a laws kit, `IHasSingleWriterStoreLaws<T>`. The EF Core table, query and entity adapters implement it.
 - `PreFlightError` gains the `StagedWriteMix` case, so an exhaustive `switch` over `PreFlightError` needs a new arm.
+- Writes through a view count too. An engine writing an item in place (`catalog.Orders.InPlace()`) or a bulk transfer into an item writes that item's database, so a step that does so beside a staged write into the same SQLite file also fails FT3025. Such a write stages only when the item's binding can stage it and a check judges it at write; a streamed transfer writes directly.
 
 ### Check parameters: `at:` comes before `severity:`
 
@@ -260,6 +261,7 @@ A staged write into SQLite holds the database's only write lock until it is publ
 
 - `services[].observation` is now `services[].cacheNeutral`.
 - The run file carries `observations`, the pre-flight check reports and resource checks, and item descriptions, custom properties and field definitions.
+- A publish step's entry in `steps` carries `publishes`: one `{ staging, item, rung, reason }` per staging item it publishes, where `rung` is `inPlace`, `native` or `copy`. Other steps omit it.
 
 ### The cache manifest is schema v4, and invalid marks are recorded metadata
 
@@ -400,7 +402,7 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **The FT1005 code fix** spells out a target-typed `new()` as `new List<T>()` rather than `[]`, which EF Core owned collections reject on load.
 - **The FT1406 code fix** rewrites a constant the label reads only when item labels are its only users. A constant shared with anything else may be a real configuration path, so the fix inlines the repaired label instead.
 - **`.Observe`, `.ReadOnly`, `.WriteOnly`, `.MaxWriters`, `.MaxReaders`, `.Bind`, `.Staged` or `.Transient` inside a `CheckGroup` throws** when the item is declared. A group keeps only checks, and the rest used to vanish. Declare them on the item, outside the group.
-- **Mermaid** draws configuration-bound items as hexagons.
+- **Mermaid** draws configuration-bound items as hexagons, and labels a publish step's edge into its item with the rung it publishes on (`-->|in-place|`, `-->|native|`, `-->|copy|`).
 - **A bulk transfer's streaming rung needs the opt-ins.** `AddBulkTransfer` streams only from a source declared `.Streamable()` into a target declared `.StreamingSink()`. It used to fall back to whatever the selected environment's adapter could do, so a rung could appear in one environment and vanish in another. Without the opt-ins, the transfer negotiates its other rungs, and fails pre-flight with FT3008 when none is left.
 - **A run creates what its items write.** Before a run that isn't a dry run writes an EF Core item, Flowthru creates its schema and table, and the tables its foreign keys reference, when they are missing. It only adds; a failure is pre-flight error [FT3024](/docs/diagnostics/FT3024.md). A dry run creates nothing, and its write-target probe passes for a table a run would create.
 - **A step downstream of a failed step never runs** over whatever an earlier run left in its inputs: it fails with FT4008 (see [A failure stops only the steps that depend on it](#a-failure-stops-only-the-steps-that-depend-on-it)).

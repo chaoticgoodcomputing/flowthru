@@ -3,7 +3,10 @@ using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Step;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
+using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Core.Tests.Validation;
 
@@ -106,6 +109,57 @@ public class SingleWriterStorePreFlightTests
     Assert.That(mix.Unstaged, Is.EqualTo(new[] { "B" }));
   }
 
+  // ── Writes through a view ─────────────────────────────────────────────
+
+  [Test]
+  public async Task AnInPlaceWriteBesideAStagedWrite_IsRefused()
+  {
+    // An engine writes one table in place, unstaged, while the step stages
+    // another table in the same database.
+    var engine = InPlace("Engine", Store("db"));
+    var flow = EngineFlow(engine, Checked("Staged", Store("db")));
+
+    var errors = await HermeticErrors(flow);
+
+    var mix = errors.OfType<PreFlightError.StagedWriteMix>().Single();
+    Assert.That(mix.Store, Is.EqualTo("db"));
+    Assert.That(mix.Staged, Is.EqualTo(new[] { "Staged" }));
+    Assert.That(mix.Unstaged, Is.EqualTo(new[] { "Engine" }));
+  }
+
+  [Test]
+  public async Task AnInPlaceWriteIntoAnotherStore_IsAllowed()
+  {
+    var flow = EngineFlow(InPlace("Engine", Store("other")), Checked("Staged", Store("db")));
+
+    Assert.That(await HermeticErrors(flow), Is.Empty);
+  }
+
+  [Test]
+  public async Task AStreamedTransferBesideAStagedWrite_IsRefused()
+  {
+    // A streamed transfer's sink writes its target directly.
+    var target = Unchecked("Target", Store("db"));
+    var transfer = new BulkTransferTargetItem<Row>(
+      target,
+      Unchecked("Source", Store(null)),
+      new(
+        () =>
+          Validated<PreFlightError, BulkTransferDecision>.Pure(
+            new BulkTransferDecision("engine", BulkTransferRung.Streaming, "test")
+          )
+      )
+    );
+    var flow = EngineFlow(transfer, Checked("Staged", Store("db")));
+
+    var errors = await HermeticErrors(flow);
+
+    Assert.That(
+      errors.OfType<PreFlightError.StagedWriteMix>().Single().Unstaged,
+      Is.EqualTo(new[] { "Target" })
+    );
+  }
+
   // ── Fixtures ──────────────────────────────────────────────────────────
 
   private static async Task<IReadOnlyList<PreFlightError>> HermeticErrors(BuiltFlow flow) =>
@@ -156,6 +210,50 @@ public class SingleWriterStorePreFlightTests
       label
     );
 
+  private static IItem InPlace(string label, SingleWriterTestStore store) =>
+    new StandaloneCatalog()
+      .Bind(
+        Item.Of<IEnumerable<Row>>(label)
+          .ByteAddressable()
+          .Bind(_ => TestBindings.ByteAddressable(store, new FixedLocation(label))),
+        label
+      )
+      .InPlace();
+
+  /// <summary>
+  /// A flow with one engine step writing <paramref name="first"/> and
+  /// <paramref name="second"/>, as an extension's step node may.
+  /// </summary>
+  private static BuiltFlow EngineFlow(IItem first, IItem second) =>
+    FlowBuilder.CreateFlow("main", p => p.Add(new EngineStep([first, second])));
+
+  private sealed class FixedLocation(string name) : ISupportsByteLocation
+  {
+    public FlowIO<ByteLocation> LocateBytes() =>
+      FlowIO.Pure<ByteLocation>(new ByteLocation.LocalFile($"/tmp/{name}"));
+  }
+
+  private sealed class EngineStep(IReadOnlyList<IItem> outputs) : IStepNode
+  {
+    public string Label => "engine";
+    public string FlowLabel { get; private set; } = string.Empty;
+
+    public void OnAddedToFlow(string flowLabel) => FlowLabel = flowLabel;
+
+    public NodeTraits Traits { get; } = new();
+    public string? CodeVersion => "1";
+    public global::Flowthru.Caching.StepUncacheableReason? DeclaredUncacheableReason => null;
+    public string? DeclaredCacheIdentity => null;
+    public string? SourceLanguage => null;
+    public IReadOnlyList<IItem> Inputs => [];
+    public IReadOnlyList<IItem> Outputs => outputs;
+    public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
+
+    public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
+
+    public FlowIO<FlowUnit> Execute() => FlowIO.Pure(FlowUnit.Default);
+  }
+
   private static SingleWriterTestStore Store(string? store, bool canStage = true) =>
     new(store, canStage);
 
@@ -163,6 +261,14 @@ public class SingleWriterStorePreFlightTests
   {
     public IItem<T> Bind<T, TEnv>(ItemAnchor<T, TEnv> anchor, string name)
       where T : notnull => Declare(anchor, name);
+
+    public IItem<T> Bind<T, TEnv, TFormat, TMedium>(
+      ItemAnchor<T, TEnv, TFormat, TMedium> anchor,
+      string name
+    )
+      where T : notnull
+      where TFormat : class
+      where TMedium : class => Declare(anchor, name);
   }
 
   /// <summary>An in-process store over a named single-writer store, which may stage.</summary>

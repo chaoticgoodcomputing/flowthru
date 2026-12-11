@@ -68,7 +68,7 @@ Writing a staged item through a view (`catalog.Orders.InPlace()`) is a build err
 
 ## How Flowthru publishes
 
-Pre-flight picks the cheapest way for each item, without reading or writing any data, and the run log prints it:
+Pre-flight picks the cheapest way for each item, without reading or writing any data. The run log prints it (`⇪`), the JSON metadata records it on the publish step (`publishes[].rung`), and the Mermaid diagrams label the publish step's edge into the item with it, for a `--dry-run` as for a real run:
 
 | Way | When |
 |---|---|
