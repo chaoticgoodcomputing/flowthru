@@ -139,8 +139,8 @@ public class EFCoreBindingTests
     await using var sp = Host();
     var catalog = sp.GetRequiredService<EFCoreCatalog>();
 
-    var table = (IHasResourceChecks)catalog.Items;
-    var query = (IHasResourceChecks)catalog.DeferredItems;
+    var table = (Item<IEnumerable<TestEntity>>)catalog.Items;
+    var query = (Item<IEnumerable<TestEntity>>)catalog.DeferredItems;
 
     Assert.That(
       table.BindingDependencies,
