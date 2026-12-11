@@ -1,5 +1,4 @@
 using System.Data.Common;
-using System.Runtime.ExceptionServices;
 using Flowthru.Prelude;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -23,14 +22,14 @@ namespace Flowthru.Data.Storage.EFCore.Internal;
 /// them all back. A pooled server takes one transaction per output.
 /// </para>
 /// <para>
-/// <b>Unstaged saves beside it.</b> An unstaged write stays in its store, so
-/// it never joins the shared transaction. Written before the transaction
-/// opens, it commits directly. Written while it's open, it would wait on it,
-/// so it waits for it to end instead (<see cref="TryDefer"/>): it runs once
-/// the transaction commits or rolls back, and commits on its own. Its failure
-/// then fails the publish, or the discard. A context that can't stage always
-/// saves directly, waiting on an open transaction: held back, its write would
-/// land after its own <c>AfterWrite</c> checks read the store.
+/// <b>Unstaged saves beside it.</b> An unstaged write would wait on the
+/// shared transaction's write lock, and an unstaged write committed before it
+/// opened wouldn't share its fate, so a save may stage every write into a
+/// single-writer database or none: pre-flight refuses a step that mixes them
+/// (FT3025). Run without pre-flight, the mix fails the save at once
+/// (<see cref="RefuseUnstagedBesideStaged"/>,
+/// <see cref="BeginOrJoinAsync"/>) instead of waiting out the database's
+/// busy timeout.
 /// </para>
 /// <para>
 /// <b>What can't stage.</b> A context whose provider isn't relational has no
@@ -109,28 +108,29 @@ internal static class EFCoreStaging
     );
 
   /// <summary>
-  /// Hold an unstaged save until the transaction the current save staged over
-  /// this database ends, if one is open, so the save doesn't wait on it and
-  /// doesn't share its fate. When it returns <c>true</c>,
-  /// <paramref name="save"/> runs through <paramref name="context"/> once the
-  /// transaction ends, and the transaction owns <paramref name="context"/>:
-  /// the caller must not dispose it.
+  /// Refuse an unstaged save into a single-writer database the current save
+  /// stages into, and otherwise record it, so a later staged write into the
+  /// database is refused too. Pre-flight refuses the mix (FT3025); this is
+  /// the guard for a run without it.
   /// </summary>
-  public static bool TryDefer(
-    DbContext context,
-    string? sharedIdentity,
-    Func<DbContext, CancellationToken, Task> save
-  )
+  /// <exception cref="InvalidOperationException">The current save stages into the database.</exception>
+  public static void RefuseUnstagedBesideStaged(string? sharedIdentity, string item)
   {
-    if (
-      sharedIdentity is null
-      || StagedWriteSession.Current?.GetOrAdd(Key(sharedIdentity), () => new Slot())
-        is not { Transaction: { IsOpen: true } shared }
-    )
-      return false;
-    shared.Defer(context, save);
-    return true;
+    if (sharedIdentity is null || StagedWriteSession.Current is not { } session)
+      return;
+    var slot = session.GetOrAdd(Key(sharedIdentity), () => new Slot());
+    if (slot.Transaction is not null)
+      throw Mixed(item, sharedIdentity);
+    slot.UnstagedWrites = true;
   }
+
+  private static InvalidOperationException Mixed(string item, string identity) =>
+    new(
+      $"{item} can't be written directly into the SQLite database '{identity}' while the same "
+        + "save stages another write into it: the staged write holds the database's only write "
+        + "lock until it is published (FT3025). Stage every write the step makes into the "
+        + "database, or none."
+    );
 
   private static async Task<(EFCoreStagingTransaction Transaction, bool Owned)> BeginOrJoinAsync(
     DbContext context,
@@ -141,6 +141,8 @@ internal static class EFCoreStaging
     var slot = sharedIdentity is null
       ? null
       : StagedWriteSession.Current?.GetOrAdd(Key(sharedIdentity), () => new Slot());
+    if (slot is { UnstagedWrites: true })
+      throw Mixed("A staged write", sharedIdentity!);
     if (slot?.Transaction is { IsOpen: true } shared && shared.TryJoin(context))
       return (shared, false);
 
@@ -163,6 +165,9 @@ internal static class EFCoreStaging
   private sealed class Slot : IAsyncDisposable
   {
     public EFCoreStagingTransaction? Transaction { get; set; }
+
+    /// <summary><c>true</c> once the save wrote into the database directly.</summary>
+    public bool UnstagedWrites { get; set; }
 
     public ValueTask DisposeAsync() => Transaction?.DisposeAsync() ?? ValueTask.CompletedTask;
   }
@@ -227,8 +232,7 @@ internal static class EFCoreStaging
 
 /// <summary>
 /// A staging transaction: the context that began it, the contexts that
-/// joined it, the unstaged saves held until it ends, and whether it is still
-/// open. Committed or rolled back once; later calls are no-ops, except that
+/// joined it, and whether it is still open. Committed or rolled back once; later calls are no-ops, except that
 /// committing a rolled-back transaction fails.
 /// </summary>
 internal sealed class EFCoreStagingTransaction : IAsyncDisposable
@@ -236,10 +240,6 @@ internal sealed class EFCoreStagingTransaction : IAsyncDisposable
   private readonly DbContext _owner;
   private readonly IDbContextTransaction _transaction;
   private readonly List<DbContext> _joined = [];
-  private readonly Queue<(
-    DbContext Context,
-    Func<DbContext, CancellationToken, Task> Save
-  )> _deferred = [];
   private State _state;
   private bool _disposed;
 
@@ -284,14 +284,6 @@ internal sealed class EFCoreStagingTransaction : IAsyncDisposable
     return true;
   }
 
-  /// <summary>
-  /// Run <paramref name="save"/> through <paramref name="context"/> once this
-  /// transaction commits or rolls back, outside it, then dispose
-  /// <paramref name="context"/>.
-  /// </summary>
-  public void Defer(DbContext context, Func<DbContext, CancellationToken, Task> save) =>
-    _deferred.Enqueue((context, save));
-
   public async Task CommitAsync(CancellationToken ct)
   {
     switch (_state)
@@ -314,13 +306,12 @@ internal sealed class EFCoreStagingTransaction : IAsyncDisposable
       {
         await RollbackAsync().ConfigureAwait(false);
       }
-      catch (Exception deferredFailed)
+      catch (Exception rollbackFailed)
       {
-        throw new AggregateException(commitFailed, deferredFailed);
+        throw new AggregateException(commitFailed, rollbackFailed);
       }
       throw;
     }
-    await RunDeferredAsync().ConfigureAwait(false);
   }
 
   public async Task RollbackAsync()
@@ -328,44 +319,8 @@ internal sealed class EFCoreStagingTransaction : IAsyncDisposable
     if (_state != State.Open)
       return;
     _state = State.RolledBack;
-    try
-    {
-      // Not cancellable: a discard must leave the stored data as it was.
-      await _transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-    }
-    finally
-    {
-      await RunDeferredAsync().ConfigureAwait(false);
-    }
-  }
-
-  /// <summary>
-  /// Run the held unstaged saves, each committing on its own. Not
-  /// cancellable: each was already reported saved. Every one runs; the
-  /// failures are thrown together.
-  /// </summary>
-  private async Task RunDeferredAsync()
-  {
-    List<Exception>? errors = null;
-    while (_deferred.TryDequeue(out var deferred))
-    {
-      try
-      {
-        await deferred.Save(deferred.Context, CancellationToken.None).ConfigureAwait(false);
-      }
-      catch (Exception ex)
-      {
-        (errors ??= []).Add(ex);
-      }
-      finally
-      {
-        await deferred.Context.DisposeAsync().ConfigureAwait(false);
-      }
-    }
-    if (errors is [var only])
-      ExceptionDispatchInfo.Throw(only);
-    if (errors is not null)
-      throw new AggregateException(errors);
+    // Not cancellable: a discard must leave the stored data as it was.
+    await _transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
   }
 
   public async ValueTask DisposeAsync()

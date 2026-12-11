@@ -328,40 +328,14 @@ public class EFCoreStagedWriteTests
     // Unstaged: no AfterWrite check, over the same SQLite file.
     public IItem<TestSingletonEntity> Singleton =>
       Declare(
-        Item.Of<TestSingletonEntity>("Singleton")
-          .Bind(b =>
-            FailSingletonSave
-              ? b.Using<TestDbContext>()
-                .EFCoreEntity()
-                .WithSave(
-                  (_, _, _) => throw new InvalidOperationException("the singleton save failed")
-                )
-              : b.Using<TestDbContext>().EFCoreEntity()
-          )
+        Item.Of<TestSingletonEntity>("Singleton").Bind(b => b.Using<TestDbContext>().EFCoreEntity())
       );
-
-    public static bool FailSingletonSave { get; set; }
   }
 
-  private Task<FlowResult> RunMixedOutputsAsync(bool stagedFirst, params TestEntity[] incoming) =>
-    RunMixedOutputsAsync(stagedFirst, failSingletonSave: false, incoming);
-
-  private async Task<FlowResult> RunMixedOutputsAsync(
-    bool stagedFirst,
-    bool failSingletonSave,
-    params TestEntity[] incoming
-  )
+  private static BuiltFlow MixedFlow(MixedCatalog catalog, bool stagedFirst)
   {
-    await File.WriteAllTextAsync(_inputPath, JsonSerializer.Serialize(incoming));
-    MergingCatalog.InputPath = _inputPath;
-    MixedCatalog.FailSingletonSave = failSingletonSave;
-    var services = new ServiceCollection();
-    services.AddSingleton(_factory);
-    services.AddFlowthru(b => b.RegisterCatalog<MixedCatalog>());
-    await using var sp = services.BuildServiceProvider();
-    var catalog = sp.GetRequiredService<MixedCatalog>();
     var singleton = new TestSingletonEntity { Id = 1, Description = "written" };
-    var flow = FlowBuilder.CreateFlow(
+    return FlowBuilder.CreateFlow(
       "mixed",
       b =>
       {
@@ -385,84 +359,84 @@ public class EFCoreStagedWriteTests
         }
       }
     );
-    return await flow.RunAsync();
   }
 
-  /// <summary>
-  /// An unstaged write stays in its store whichever output comes first: a
-  /// failed check on a staged output over the same SQLite file rolls back only
-  /// the staged write.
-  /// </summary>
-  [TestCase(true)]
-  [TestCase(false)]
-  public async Task AnUnstagedOutputOverAStagedOnesSqliteDatabase_StaysWhenTheStagedOneFails_InEitherOrder(
-    bool stagedFirst
-  )
+  private async Task<ServiceProvider> MixedHostAsync(bool stagedFirst, params TestEntity[] incoming)
   {
-    await SeedAsync();
-
-    var result = await RunMixedOutputsAsync(
-      stagedFirst,
-      new TestEntity
-      {
-        Id = 3,
-        Name = "three",
-        Value = 3,
-      }
-    );
-
-    Assert.That(CheckFailure(result).ItemLabel, Is.EqualTo("Items"));
-    Assert.That(await StoredItemsAsync(), Is.EqualTo(Seeded));
-    Assert.That(await StoredDescriptionAsync(), Is.EqualTo("written"));
+    await File.WriteAllTextAsync(_inputPath, JsonSerializer.Serialize(incoming));
+    MergingCatalog.InputPath = _inputPath;
+    var services = new ServiceCollection();
+    services.AddSingleton(_factory);
+    services.AddFlowthru(b =>
+    {
+      b.RegisterCatalog<MixedCatalog>();
+      b.RegisterFlow<MixedCatalog>("mixed", c => MixedFlow(c, stagedFirst));
+    });
+    return services.BuildServiceProvider();
   }
 
-  [TestCase(true)]
-  [TestCase(false)]
-  public async Task AnUnstagedOutputOverAStagedOnesSqliteDatabase_CommitsBesideIt_InEitherOrder(
-    bool stagedFirst
-  )
-  {
-    await SeedAsync();
-    var changed = new TestEntity
+  private static readonly TestEntity Changed =
+    new()
     {
       Id = 2,
       Name = "two, changed",
       Value = 22,
     };
 
-    var result = await RunMixedOutputsAsync(stagedFirst, changed);
-
-    Assert.That(result.IsSuccess, Is.True, () => string.Join("; ", result.StepResults));
-    Assert.That(await StoredItemsAsync(), Is.EqualTo(new[] { Seeded[0], changed }));
-    Assert.That(await StoredDescriptionAsync(), Is.EqualTo("written"));
-  }
-
   /// <summary>
-  /// An unstaged save held until the staged output's transaction ends still
-  /// fails the step when it fails, whichever output comes first.
+  /// A step that stages one write into a SQLite database and writes another
+  /// to it directly fails pre-flight (FT3025), whichever output comes first,
+  /// and writes nothing.
   /// </summary>
   [TestCase(true)]
   [TestCase(false)]
-  public async Task AFailingUnstagedSaveBesideAStagedOne_FailsTheStep_InEitherOrder(
+  public async Task StagedAndUnstagedOutputsOverOneSqliteDatabase_AreRefusedAtPreFlight(
     bool stagedFirst
   )
   {
     await SeedAsync();
+    await using var sp = await MixedHostAsync(stagedFirst, Changed);
 
-    var result = await RunMixedOutputsAsync(
-      stagedFirst,
-      failSingletonSave: true,
-      new TestEntity
-      {
-        Id = 2,
-        Name = "two, changed",
-        Value = 22,
-      }
-    );
+    var result = await sp.GetRequiredService<IFlowthruService>()
+      .RunAsync("mixed", new ExecutionOptions { ValidationDepth = ValidationDepth.Hermetic });
+
+    Assert.That(result.PreFlightFailed, Is.True, () => string.Join("; ", result.StepResults));
+    var mix = result
+      .StepResults.OfType<StepResult.Failed>()
+      .Select(f => f.Error)
+      .OfType<RuntimeError.PreFlightFailed>()
+      .Select(e => e.Cause)
+      .OfType<Flowthru.Validation.PreFlight.PreFlightError.StagedWriteMix>()
+      .Single();
+    Assert.That(mix.Staged, Is.EqualTo(new[] { "Items" }));
+    Assert.That(mix.Unstaged, Is.EqualTo(new[] { "Singleton" }));
+    Assert.That(await StoredItemsAsync(), Is.EqualTo(Seeded));
+    Assert.That(await StoredDescriptionAsync(), Is.EqualTo("seeded"));
+  }
+
+  /// <summary>
+  /// Run without pre-flight, the mix still fails the step, at once rather than
+  /// after the database's busy timeout, naming FT3025, whichever output comes
+  /// first. The staged write is never published.
+  /// </summary>
+  [TestCase(true)]
+  [TestCase(false)]
+  public async Task StagedAndUnstagedOutputsOverOneSqliteDatabase_FailTheStep_WithoutPreFlight(
+    bool stagedFirst
+  )
+  {
+    await SeedAsync();
+    await using var sp = await MixedHostAsync(stagedFirst, Changed);
+    var flow = MixedFlow(sp.GetRequiredService<MixedCatalog>(), stagedFirst);
+
+    var timer = System.Diagnostics.Stopwatch.StartNew();
+    var result = await flow.RunAsync();
+    timer.Stop();
 
     var failed = result.StepResults.OfType<StepResult.Failed>().Single();
-    Assert.That(failed.Error.ToString(), Does.Contain("the singleton save failed"));
-    Assert.That(await StoredDescriptionAsync(), Is.EqualTo("seeded"));
+    Assert.That(failed.Error.Message, Does.Contain("FT3025"));
+    Assert.That(timer.Elapsed, Is.LessThan(TimeSpan.FromSeconds(5)), "no lock wait");
+    Assert.That(await StoredItemsAsync(), Is.EqualTo(Seeded));
   }
 }
 
