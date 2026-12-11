@@ -50,6 +50,17 @@ namespace Flowthru.Data.Storage.EFCore.Npgsql;
 /// either would replace the whole table.
 /// </para>
 /// <para>
+/// <strong>A global query filter is honoured, not copied around.</strong>
+/// When the entity has a global query filter (<c>HasQueryFilter</c>),
+/// <c>Load</c> reads only the rows the filter shows, so the export declines
+/// like a filtered item's, and a transfer from the item streams its rows. The
+/// item stays writable: an EF Core save replaces only the rows the filter
+/// shows, and so does the <see cref="NpgsqlBulkImportMode.Replace"/> import,
+/// on both rungs. It deletes the visible rows through EF Core (which applies
+/// the filter) instead of truncating the table, and the rows the filter hides
+/// survive.
+/// </para>
+/// <para>
 /// <strong>Pairing requirements.</strong> The COPY column list is
 /// resolved from the EF model (physical names, model property order), so
 /// source and target must map the entity to the same column set with the
@@ -82,6 +93,7 @@ public sealed class NpgsqlCopyStorageAdapter<T>
   private readonly Func<IQueryable<T>, IQueryable<T>>? _queryCustomizer;
   private readonly int _streamingBatchSize;
   private readonly NpgsqlCopyTarget _copyTarget;
+  private readonly bool _globallyFiltered;
 
   /// <summary>
   /// Adapter over a context factory (a fresh context per operation — the
@@ -123,6 +135,8 @@ public sealed class NpgsqlCopyStorageAdapter<T>
     using var context = contextFactory();
     EnsureNpgsqlProvider(context);
     _copyTarget = NpgsqlCopyTarget.Resolve(context, typeof(T));
+    _globallyFiltered =
+      context.Model.FindEntityType(typeof(T))!.GetRootType().GetDeclaredQueryFilters().Count > 0;
   }
 
   /// <summary>The wrapped EF Core adapter — exposed for advanced consumers and tests.</summary>
@@ -183,10 +197,11 @@ public sealed class NpgsqlCopyStorageAdapter<T>
 
   /// <inheritdoc/>
   /// <remarks>
-  /// <c>false</c> when the query customizer filters the table: a <c>COPY</c>
-  /// of the table would carry rows the item doesn't show.
+  /// <c>false</c> when the query customizer or a global query filter
+  /// filters the table: a <c>COPY</c> of the table would carry rows the item
+  /// doesn't show.
   /// </remarks>
-  public bool SupportsBulkExport => !_inner.ReadsFilteredView;
+  public bool SupportsBulkExport => !_inner.ReadsFilteredView && !_globallyFiltered;
 
   // ── Native rung channels ──────────────────────────────────────────────
 
@@ -203,33 +218,40 @@ public sealed class NpgsqlCopyStorageAdapter<T>
         $"'{typeof(T).Name}' can't export: it reads a subset of the table through WithQuery(…), "
           + "and a COPY would carry every row."
       )
-      : FlowIO.LiftAsync<Stream>(
-        async ct =>
+    : _globallyFiltered
+      ? Refuse<Stream>(
+        "OpenBulkExport",
+        $"'{typeof(T).Name}' can't export: its global query filter hides some of the table's "
+          + "rows, and a COPY would carry every row."
+      )
+    : FlowIO.LiftAsync<Stream>(
+      async ct =>
+      {
+        var context = _contextFactory();
+        try
         {
-          var context = _contextFactory();
-          try
-          {
-            var connection = (NpgsqlConnection)context.Database.GetDbConnection();
-            await connection.OpenAsync(ct).ConfigureAwait(false);
-            var copy = await connection
-              .BeginRawBinaryCopyAsync(_copyTarget.ExportSql, ct)
-              .ConfigureAwait(false);
-            return new NpgsqlRawCopyExportStream(copy, context);
-          }
-          catch
-          {
-            await context.DisposeAsync().ConfigureAwait(false);
-            throw;
-          }
-        },
-        source: $"NpgsqlCopyStorageAdapter.OpenBulkExport[{typeof(T).Name}]"
-      );
+          var connection = (NpgsqlConnection)context.Database.GetDbConnection();
+          await connection.OpenAsync(ct).ConfigureAwait(false);
+          var copy = await connection
+            .BeginRawBinaryCopyAsync(_copyTarget.ExportSql, ct)
+            .ConfigureAwait(false);
+          return new NpgsqlRawCopyExportStream(copy, context);
+        }
+        catch
+        {
+          await context.DisposeAsync().ConfigureAwait(false);
+          throw;
+        }
+      },
+      source: $"NpgsqlCopyStorageAdapter.OpenBulkExport[{typeof(T).Name}]"
+    );
 
   /// <inheritdoc/>
   /// <remarks>
   /// Opens a dedicated connection, begins a transaction, applies the
   /// import mode (<see cref="NpgsqlBulkImportMode.Replace"/> truncates
-  /// inside the transaction), and starts
+  /// inside the transaction, or deletes only the visible rows when the entity
+  /// has a global query filter), and starts
   /// <c>COPY &lt;table&gt; (&lt;columns&gt;) FROM STDIN (FORMAT BINARY)</c>.
   /// The returned channel commits only on
   /// <see cref="BulkImportChannel.CompleteAsync"/>; disposal without
@@ -252,7 +274,14 @@ public sealed class NpgsqlCopyStorageAdapter<T>
             await connection.OpenAsync(ct).ConfigureAwait(false);
             transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
 
-            if (_importMode == NpgsqlBulkImportMode.Replace)
+            if (_importMode == NpgsqlBulkImportMode.Replace && _globallyFiltered)
+            {
+              // EF Core applies the global query filter to the delete, so the
+              // rows the filter hides survive.
+              await context.Database.UseTransactionAsync(transaction, ct).ConfigureAwait(false);
+              await context.Set<T>().ExecuteDeleteAsync(ct).ConfigureAwait(false);
+            }
+            else if (_importMode == NpgsqlBulkImportMode.Replace)
             {
               var truncate = new NpgsqlCommand(_copyTarget.TruncateSql, connection, transaction);
               await using (truncate.ConfigureAwait(false))
@@ -319,7 +348,8 @@ public sealed class NpgsqlCopyStorageAdapter<T>
         _contextFactory,
         _importMode,
         _copyTarget.TruncateSql,
-        _streamingBatchSize
+        _streamingBatchSize,
+        replaceVisibleRowsOnly: _globallyFiltered
       );
 
   private const string ReadOnlyBecause =

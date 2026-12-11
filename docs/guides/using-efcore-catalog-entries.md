@@ -141,13 +141,22 @@ The query customizer is purely for shaping the query — you don't call `ToListA
 
 ### A filtered entry is read-only
 
-An EF Core save replaces the whole table. An entry that filters (`Where`, `Take`, `Skip`, anything beyond ordering, `Include` and tracking options like `AsNoTracking`) reads a subset of the rows, so saving through it would delete the rows the filter hides. Flowthru therefore treats a filtered entry as read-only:
+An EF Core save replaces the whole table. An entry that filters (`Where`, `Take`, `Skip`, `IgnoreQueryFilters`, anything beyond ordering, `Include` and tracking options like `AsNoTracking`) reads a subset of the rows, so saving through it would delete the rows the filter hides. Flowthru therefore treats a filtered entry as read-only:
 
-- A step that writes it fails pre-flight with [FT3013](/docs/diagnostics/FT3013.md), naming the entry and the step, before anything touches the table.
+- A step that writes it fails pre-flight with [FT3013](/docs/diagnostics/FT3013.md), naming the entry and the step, before anything touches the table. The same holds for an `ItemFactory.Enumerable.EFCore(…)` or `ItemFactory.Singleton.EFCore(…)` item built with a filtering `queryCustomizer:`.
 - With validation off, the save fails as an error value and writes nothing.
 - A bulk transfer can't write it either. A transfer *from* a filtered `NpgsqlTable()` entry streams the filtered rows instead of copying the whole table, so it takes the streaming rung, and fails under `RequireNative`.
 
 An entry that only orders rows or loads navigation properties still reads the whole table, so steps can write it as usual. When the flow itself writes the table, keep the entry unfiltered and filter in the reading step: Flowthru orders steps by entry, so a step that reads a second, filtered entry over the same table wouldn't wait for the step that writes it.
+
+### Global query filters
+
+A global query filter (`HasQueryFilter` in the `DbContext`) is different: it doesn't make the entry read-only. The default save deletes only the rows the filter shows and adds the new ones, so the rows the filter hides survive, and loads and saves see the same rows. An `NpgsqlTable()` entry follows the same rule:
+
+- A bulk transfer *from* it takes the streaming rung (or fails under `RequireNative`), because a `COPY` of the table would carry the hidden rows.
+- A `Replace` bulk transfer *into* it deletes the visible rows through EF Core instead of truncating the table, on either rung, so the hidden rows survive.
+
+Mind what you write: a row the filter hides once it's saved (a soft-deleted row, say) disappears from the next load.
 
 ## Custom save strategies
 

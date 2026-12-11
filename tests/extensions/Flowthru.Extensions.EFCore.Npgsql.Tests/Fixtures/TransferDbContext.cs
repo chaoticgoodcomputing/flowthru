@@ -42,6 +42,30 @@ public sealed class TransferDbContext : DbContext
 }
 
 /// <summary>
+/// <see cref="TransferDbContext"/>'s table with a global query filter: the
+/// context shows only the active records, so a COPY of the table would carry
+/// rows <c>Load</c> doesn't read.
+/// </summary>
+public sealed class ActiveOnlyTransferDbContext : DbContext
+{
+  public ActiveOnlyTransferDbContext(DbContextOptions<ActiveOnlyTransferDbContext> options)
+    : base(options) { }
+
+  public DbSet<TransferRecord> Records => Set<TransferRecord>();
+
+  protected override void OnModelCreating(ModelBuilder modelBuilder)
+  {
+    modelBuilder.Entity<TransferRecord>(e =>
+    {
+      e.HasKey(r => r.Id);
+      e.ToTable("transfer_records");
+      e.Property(r => r.Amount).HasColumnName("amount_value");
+      e.HasQueryFilter(r => r.Active);
+    });
+  }
+}
+
+/// <summary>
 /// A context that maps <see cref="TransferRecord"/> into an explicit
 /// PostgreSQL schema — exercises schema-qualified COPY statements.
 /// </summary>
