@@ -193,3 +193,52 @@ public class ComposedStorageAdapterLeftoverCleanupLaws : ISupportsStagedLeftover
       WriteFile(Path.Combine(directory, ".other.json.flowthru-staged-0123")),
     ];
 }
+
+/// <summary>
+/// Runs <see cref="ISupportsStagedLeftoverCleanupLaws"/> against
+/// <see cref="SingletonJsonAdapter{T}"/>, which sweeps its file medium's
+/// staging: leftovers are staged writes abandoned through the adapter.
+/// </summary>
+[TestFixture]
+public class SingletonJsonAdapterLeftoverCleanupLaws : ISupportsStagedLeftoverCleanupLaws
+{
+  private const string Target = "doc.json";
+
+  private static SingletonJsonAdapter<SingletonRow> Adapter(string directory) =>
+    new(Path.Combine(directory, Target));
+
+  protected override ISupportsStagedLeftoverCleanup CreateCleanup(string directory) =>
+    Adapter(directory);
+
+  protected override async Task<IReadOnlyList<string>> PlantLeftovers(string directory)
+  {
+    Directory.CreateDirectory(directory);
+    var before = Directory.GetFileSystemEntries(directory).ToHashSet();
+    for (var i = 0; i < 2; i++)
+    {
+      var staged = await Adapter(directory)
+        .Stage(
+          new SingletonRow
+          {
+            Id = Guid.NewGuid(),
+            Name = "abandoned",
+            Value = i,
+          }
+        )
+        .Run();
+      Assert.That(
+        staged,
+        Is.InstanceOf<Flowthru.Prelude.EffResult<IStagedWrite<SingletonRow>>.Success>()
+      );
+    }
+    return Directory.GetFileSystemEntries(directory).Where(e => !before.Contains(e)).ToList();
+  }
+
+  protected override IReadOnlyList<string> PlantUserFiles(string directory) =>
+    [
+      WriteFile(Path.Combine(directory, Target)),
+      WriteFile(Path.Combine(directory, "other.json")),
+      WriteFile(Path.Combine(directory, ".other.json.flowthru-staged-0123")),
+      WriteFile(Path.Combine(directory, "sub", $".{Target}.flowthru-staged-0123")),
+    ];
+}
