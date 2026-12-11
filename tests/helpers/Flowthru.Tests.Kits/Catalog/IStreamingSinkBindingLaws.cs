@@ -60,7 +60,10 @@ public abstract class IStreamingSinkBindingLaws<TRow>
     return ((EffResult<TValue>.Success)result).Value;
   }
 
-  private async Task<(IStorageAdapter<IEnumerable<TRow>> Store, ISupportsStreamingSink<TRow> Sinks)> Create()
+  private async Task<(
+    IStorageAdapter<IEnumerable<TRow>> Store,
+    ISupportsStreamingSink<TRow> Sinks
+  )> Create()
   {
     var binding = CreateBinding();
     Assert.That(binding, Is.InstanceOf<IStreamingSinkBinding<TRow>>());

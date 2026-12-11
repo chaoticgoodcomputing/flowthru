@@ -82,12 +82,10 @@ public abstract class IBulkTransferBindingLaws<TRow>
   )
   {
     /// <summary>The store's exporter.</summary>
-    public ISupportsBulkExport Export() =>
-      ((IBulkExportBinding)Binding).CreateBulkExport(Context);
+    public ISupportsBulkExport Export() => ((IBulkExportBinding)Binding).CreateBulkExport(Context);
 
     /// <summary>The store's importer.</summary>
-    public ISupportsBulkImport Import() =>
-      ((IBulkImportBinding)Binding).CreateBulkImport(Context);
+    public ISupportsBulkImport Import() => ((IBulkImportBinding)Binding).CreateBulkImport(Context);
   }
 
   /// <summary>A fresh store, holding <paramref name="rows"/> when given.</summary>
@@ -139,7 +137,10 @@ public abstract class IBulkTransferBindingLaws<TRow>
     if (partial is null)
       Assert.Pass("The binding can't be narrowed to part of its store.");
     var context = await CreateStoreAsync();
-    Assert.That(((IBulkExportBinding)partial).CreateBulkExport(context).SupportsBulkExport, Is.False);
+    Assert.That(
+      ((IBulkExportBinding)partial).CreateBulkExport(context).SupportsBulkExport,
+      Is.False
+    );
   }
 
   /// <summary>An export imported into an empty store loads as the exported rows.</summary>
