@@ -228,7 +228,6 @@ internal sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourceP
     string invocationDir
   )
   {
-
     var inputKind = ClassifyType(typeof(TInput));
     var outputKind = ClassifyType(typeof(TOutput));
 

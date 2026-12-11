@@ -19,7 +19,8 @@ internal static class StreamingViews
   /// </summary>
   public static ISupportsStreamingView<TRow>? Of<TRow>(object? adapter)
     where TRow : notnull =>
-    adapter is ISupportsStreamingView<TRow> view && adapter is not IStreamsReads { StreamsReads: false }
+    adapter is ISupportsStreamingView<TRow> view
+    && adapter is not IStreamsReads { StreamsReads: false }
       ? view
       : null;
 }

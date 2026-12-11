@@ -197,7 +197,9 @@ public class SubprocessPythonExecutorIntegrationTests
       };
       _liveExecutors.Add(executor);
 
-      var result = await executor.Invoke<byte[], byte[]>("test_steps.bytes_reverse", "rev", [1, 2, 3]).Run();
+      var result = await executor
+        .Invoke<byte[], byte[]>("test_steps.bytes_reverse", "rev", [1, 2, 3])
+        .Run();
 
       AssertSuccess(result, out _);
       Assert.That(Directory.EnumerateFileSystemEntries(root), Is.Empty);

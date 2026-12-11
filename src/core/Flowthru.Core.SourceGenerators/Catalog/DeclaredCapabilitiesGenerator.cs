@@ -24,7 +24,8 @@ public sealed class DeclaredCapabilitiesGenerator : IIncrementalGenerator
     var items = context
       .SyntaxProvider.CreateSyntaxProvider(
         predicate: static (node, _) =>
-          node is PropertyDeclarationSyntax property && ItemDeclarationSyntax.Of(property) is not null,
+          node is PropertyDeclarationSyntax property
+          && ItemDeclarationSyntax.Of(property) is not null,
         transform: static (ctx, ct) => Extract(ctx, ct)
       )
       .Where(static item => item is not null)
@@ -70,8 +71,10 @@ public sealed class DeclaredCapabilitiesGenerator : IIncrementalGenerator
   {
     for (var current = type.BaseType; current is not null; current = current.BaseType)
     {
-      if (current.OriginalDefinition.ToDisplayString() is var name
-        && (name == CatalogAbstractFullName || name.StartsWith(CatalogAbstractFullName + "<")))
+      if (
+        current.OriginalDefinition.ToDisplayString() is var name
+        && (name == CatalogAbstractFullName || name.StartsWith(CatalogAbstractFullName + "<"))
+      )
         return true;
     }
     return false;
@@ -99,7 +102,10 @@ public sealed class DeclaredCapabilitiesGenerator : IIncrementalGenerator
         $"[assembly: global::Flowthru.Data.Catalog.DeclaredCapabilitiesAttribute(typeof({item.Catalog}), \"{item.Property}\"{capabilities})]"
       );
     }
-    ctx.AddSource("FlowthruDeclaredCapabilities.g.cs", SourceText.From(sb.ToString(), Encoding.UTF8));
+    ctx.AddSource(
+      "FlowthruDeclaredCapabilities.g.cs",
+      SourceText.From(sb.ToString(), Encoding.UTF8)
+    );
   }
 
   /// <summary>An immutable array compared by its items, for generator caching.</summary>

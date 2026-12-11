@@ -16,10 +16,7 @@ internal static class ItemAnchorSymbols
   /// <summary><c>true</c> when <paramref name="type"/> is one of the anchors.</summary>
   public static bool IsAnchor(ITypeSymbol? type) =>
     type is INamedTypeSymbol named
-    && named.OriginalDefinition is
-    {
-      Name: "ItemAnchor" or "ItemAnchorBase",
-      Arity: 2 or 3 or 4,
-    } definition
+    && named.OriginalDefinition
+      is { Name: "ItemAnchor" or "ItemAnchorBase", Arity: 2 or 3 or 4 } definition
     && definition.ContainingNamespace?.ToDisplayString() == Namespace;
 }

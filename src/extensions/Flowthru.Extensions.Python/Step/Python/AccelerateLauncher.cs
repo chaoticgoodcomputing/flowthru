@@ -89,8 +89,7 @@ public sealed class AccelerateLauncher : IPythonLauncher
     IReadOnlyDictionary<string, string> envVars
   )
   {
-    var binary =
-      ResolveBinary(pyExe);
+    var binary = ResolveBinary(pyExe);
 
     var psi = new ProcessStartInfo
     {

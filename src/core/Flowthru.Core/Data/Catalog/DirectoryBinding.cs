@@ -159,7 +159,6 @@ internal abstract record DirectoryFile<T>
         context
       );
   }
-
 }
 
 /// <summary>
@@ -188,5 +187,4 @@ public static class DirectoryOfBindingExtensions
       );
     return new DirectoryBinding<T>(new DirectoryFile<T>.OfFormat<TFormat>(format));
   }
-
 }

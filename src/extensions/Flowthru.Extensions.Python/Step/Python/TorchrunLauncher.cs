@@ -96,8 +96,7 @@ public sealed class TorchrunLauncher : IPythonLauncher
     IReadOnlyDictionary<string, string> envVars
   )
   {
-    var binary =
-      ResolveBinary(pyExe);
+    var binary = ResolveBinary(pyExe);
 
     var psi = new ProcessStartInfo
     {
