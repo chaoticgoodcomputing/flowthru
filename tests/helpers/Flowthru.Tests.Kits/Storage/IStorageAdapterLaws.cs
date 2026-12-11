@@ -11,9 +11,10 @@ namespace Flowthru.Tests.Kits.Storage;
 /// </summary>
 /// <typeparam name="T">The container type the adapter loads/saves.</typeparam>
 /// <remarks>
-/// Replaces the prior <c>StorageAdapterConformance&lt;T&gt;</c> kit from
-/// §1.7. Behaves identically; renamed per §2.11 to align with the
-/// algebra-laws framing.
+/// A read-only adapter (<see cref="StorageTraits.CanWrite"/> = <c>false</c>)
+/// must return a <see cref="CreateWellFormed"/> adapter that already holds
+/// data equivalent to <see cref="SampleData"/>; the laws that need a save
+/// pass vacuously for it.
 /// </remarks>
 [LawsFor(typeof(IStorageAdapter<>))]
 public abstract class IStorageAdapterLaws<T>
@@ -142,15 +143,100 @@ public abstract class IStorageAdapterLaws<T>
     Assert.That(((EffResult<bool>.Success)result).Value, Is.False);
   }
 
+  /// <summary>
+  /// After a successful <see cref="IStorageAdapter{T}.Save"/>,
+  /// <see cref="IStorageAdapter{T}.Exists"/> returns <c>true</c>: what
+  /// pre-flight's "should exist" built-in relies on. Skipped for read-only
+  /// adapters.
+  /// </summary>
+  [Test]
+  public async Task ExistsAfterSaveLaw()
+  {
+    var adapter = CreateWellFormed();
+    if (!adapter.Traits.CanWrite)
+    {
+      Assert.Pass("Adapter is read-only (Traits.CanWrite=false); nothing to save.");
+    }
+
+    var saveResult = await adapter.Save(SampleData).Run();
+    Assert.That(saveResult, Is.InstanceOf<EffResult<FlowUnit>.Success>());
+
+    var exists = await adapter.Exists().Run();
+    Assert.That(exists, Is.InstanceOf<EffResult<bool>.Success>());
+    Assert.That(
+      ((EffResult<bool>.Success)exists).Value,
+      Is.True,
+      "Exists() should be true once Save has succeeded."
+    );
+  }
+
+  // ── Inspect-deep law ───────────────────────────────────────────────────
+
+  /// <summary>
+  /// <see cref="IStorageAdapter{T}.ProbeAllRows"/> on a well-formed source
+  /// returns <c>IsValid = true</c>: every stored row deserializes.
+  /// </summary>
+  [Test]
+  public async Task ProbeAllRowsOnWellFormedLaw()
+  {
+    var adapter = CreateWellFormed();
+    if (adapter.Traits.CanWrite)
+    {
+      await adapter.Save(SampleData).Run();
+    }
+
+    var result = await adapter.ProbeAllRows().Run();
+    Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
+    var validation = ((EffResult<ValidationResult>.Success)result).Value;
+    Assert.That(
+      validation.IsValid,
+      Is.True,
+      $"ProbeAllRows on a well-formed source should succeed. "
+        + $"Errors: {string.Join("; ", validation.Errors.Select(e => e.Message))}"
+    );
+  }
+
+  // ── Traits law ─────────────────────────────────────────────────────────
+
+  /// <summary>
+  /// <see cref="IStorageAdapter{T}.Traits"/> is a description, not a probe:
+  /// it answers the same on every read, before and after a save.
+  /// </summary>
+  [Test]
+  public async Task TraitsAreStableLaw()
+  {
+    var adapter = CreateWellFormed();
+    var before = adapter.Traits;
+    Assert.That(before, Is.Not.Null);
+    Assert.That(adapter.Traits, Is.EqualTo(before));
+
+    if (before.CanWrite)
+    {
+      await adapter.Save(SampleData).Run();
+    }
+
+    Assert.That(adapter.Traits, Is.EqualTo(before), "Traits must not change after a save.");
+  }
+
   // ── Inspect-target law ─────────────────────────────────────────────────
 
-  /// <summary>ProbeWriteTarget on a writable, well-formed adapter succeeds.</summary>
+  /// <summary>
+  /// <see cref="IStorageAdapter{T}.ProbeWriteTarget"/> on a writable,
+  /// well-formed adapter succeeds. On a read-only adapter the probe still
+  /// answers as a value (pre-flight reports writes to a read-only item
+  /// through the binding, not this probe), never as a failed effect.
+  /// </summary>
   [Test]
   public async Task ProbeWriteTargetOnWritableLaw()
   {
     var adapter = CreateWellFormed();
     var result = await adapter.ProbeWriteTarget().Run();
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
+    if (!adapter.Traits.CanWrite)
+    {
+      Assert.Pass("Adapter is read-only (Traits.CanWrite=false); the probe answered as a value.");
+    }
+
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(
       validation.IsValid,
