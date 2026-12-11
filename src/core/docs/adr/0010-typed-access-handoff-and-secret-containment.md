@@ -6,6 +6,7 @@ exemplars:
   - /src/core/Flowthru.Core/Data/Storage/ByteLocation.cs
   - /src/core/Flowthru.Core/Data/Storage/SecretText.cs
   - /src/core/Flowthru.Core/Data/Storage/RemoteAccess.cs
+  - /src/core/Flowthru.Core.SourceGenerators/Security/RevealInSensitivePositionAnalyzer.cs
 ---
 
 # The byte-location access handoff is a Core-owned closed sum of contained secrets — mediums and consumers meet through the type, secrets are contained at every reveal site, and a re-scan is answered by attestation, not source-silencing

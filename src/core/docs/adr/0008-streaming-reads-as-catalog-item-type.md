@@ -5,6 +5,8 @@ contexts:
 exemplars:
   - /src/core/Flowthru.Core/Prelude/FlowSource.cs
   - /src/core/Flowthru.Core/Prelude/FlowResource.cs
+  - /src/core/Flowthru.Core/Data/Catalog/Item.Introspection.cs
+  - /src/core/Flowthru.Core/Step/StepContainerKind.cs
 ---
 
 # Streaming is a `FlowSource<T>` catalog payload — a minimal, vendored Prelude primitive consumed by compiling back into `FlowIO`

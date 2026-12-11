@@ -27,7 +27,7 @@ Code never cites an ADR. An ADR reaches the code that practises it only through 
 - **Code and code comments never cite an ADR, linked or bare.** This covers `.cs` files, XML doc comments, `//` comments and scripts. If code needs its reasoning explained, the comment explains it in place. If the file demonstrates a decision, it goes in that ADR's `exemplars`.
 - **Prose may still cite ADRs** under the rules of [ADR-0028](/docs/adr/0028-self-declaring-contexts-tiered-glossary-and-adr-frontmatter.md): a link with the full root-anchored path, and never from a `CONTRIBUTING.md`.
 - **Changing an exemplar prompts a review of its ADR.** An agent Stop hook (`adr-sweep`) lists every ADR whose exemplars the branch changed since its merge-base with `main`. It stays quiet until those files change again.
-- **The check becomes a ban.** `_test:adr-citations` today checks that citations in `.cs` files resolve. Once existing citations are removed, it rejects any ADR citation in code.
+- **The check is a ban.** `_test:adr-citations` rejects any ADR citation in code: an ADR number, a link or path to an ADR, or a pointer phrase such as "see the ADR". In Markdown it still requires a citation to be a link that resolves.
 
 ## Consequences
 
