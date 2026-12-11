@@ -9,7 +9,7 @@ exemplars:
 
 # `ILogger` declared on `Create()` is the canonical step-logging surface
 
-Steps that need logging declare `ILogger` (non-generic) as a parameter on their `Create()` factory, resolved via the existing `[FlowthruStep]` source generator's interface-typed-parameter → `ServiceRef` mechanism ([StepMetadataGenerator.cs:149–167](/src/core/Flowthru.Core.SourceGenerators/Step/StepMetadataGenerator.cs#L149-L167)). `AddFlowthru` registers a singleton `ILogger` resolved as `loggerFactory.CreateLogger("Flowthru")`, so the engine internals (`FlowthruService`, `ParallelFlowScheduler`) and every step share **one logger identity** under the single category `Flowthru`. Hosts that haven't called `AddLogging()` see a `NullLogger` via `AddFlowthru`'s `TryAdd<NullLoggerFactory>` fallback; calls are silently dropped, the run still succeeds.
+Steps that need logging declare `ILogger` (non-generic) as a parameter on their `Create()` factory, resolved via the existing `[FlowthruStep]` source generator's interface-typed-parameter → `ServiceDependency` mechanism ([StepMetadataGenerator.cs:156–189](/src/core/Flowthru.Core.SourceGenerators/Step/StepMetadataGenerator.cs#L156-L189)). `AddFlowthru` registers a singleton `ILogger` resolved as `loggerFactory.CreateLogger("Flowthru")`, so the engine internals (`FlowthruService`, `ParallelFlowScheduler`) and every step share **one logger identity** under the single category `Flowthru`. Hosts that haven't called `AddLogging()` see a `NullLogger`, because `AddFlowthru`'s `ILogger` registration falls back to `NullLoggerFactory.Instance` when no `ILoggerFactory` is registered; calls are silently dropped, the run still succeeds.
 
 We considered four alternatives and rejected each:
 
