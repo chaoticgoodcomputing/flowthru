@@ -25,6 +25,18 @@ public class CheckCommandTests
   private static int _totals;
   private static int _ids;
 
+  // When set, the copy step signals _entered and waits for _gate, so a test
+  // can hold a run mid-write.
+  private static TaskCompletionSource? _entered;
+  private static TaskCompletionSource? _gate;
+
+  private static IEnumerable<Order> Copy(IEnumerable<Order> rows)
+  {
+    _entered?.TrySetResult();
+    _gate?.Task.GetAwaiter().GetResult();
+    return rows;
+  }
+
   private static bool CountTotal(Order o)
   {
     Interlocked.Increment(ref _totals);
@@ -46,6 +58,8 @@ public class CheckCommandTests
     Directory.CreateDirectory(_dir);
     _totals = 0;
     _ids = 0;
+    _entered = null;
+    _gate = null;
     Console.SetOut(new StringWriter());
     Console.SetError(new StringWriter());
   }
@@ -87,7 +101,8 @@ public class CheckCommandTests
           .CheckEach(
             condition: o => CountId(o),
             label: "ids should not be blank",
-            at: CheckAt.OnDemand
+            at: CheckAt.OnDemand,
+            severity: severity
           )
           .Bind(b => b.Json().AtPath(copy))
       );
@@ -123,7 +138,7 @@ public class CheckCommandTests
             c =>
               FlowBuilder.CreateFlow(
                 "main",
-                p => p.AddStep("copy", (IEnumerable<Order> r) => r, c.Orders, c.Copy)
+                p => p.AddStep("copy", (IEnumerable<Order> r) => Copy(r), c.Orders, c.Copy)
               )
           );
           b.UseCacheStorage(c => c.Json().AtPath(Path.Combine(_dir, "cache.json")));
@@ -191,16 +206,16 @@ public class CheckCommandTests
   }
 
   [Test]
-  public async Task Check_ExitsNonZero_OnAnErrorFailure_ButNotOnAWarning()
+  public async Task Check_CountsAnItemAnErrorFailureMarks_ButNotAWarning()
   {
-    Write("orders.json", new Order("O1", -5m));
-    Write("copy.json", new Order("O1", 5m));
+    Write("orders.json", new Order("O1", 5m));
+    Write("copy.json", new Order("", 5m));
 
-    var error = await Check(new[] { "check" });
     var warning = await Check(new[] { "check" }, severity: CheckSeverity.Warn);
+    var error = await Check(new[] { "check" });
 
-    Assert.That(error, Is.EqualTo(1));
     Assert.That(warning, Is.EqualTo(0));
+    Assert.That(error, Is.EqualTo(1));
   }
 
   [Test]
@@ -289,7 +304,7 @@ public class CheckCommandTests
 
     var exit = await Check(new[] { "check" }, output: output);
 
-    Assert.That(exit, Is.EqualTo(0));
+    Assert.That(exit, Is.EqualTo(1), "the mark that was already there counts");
     Assert.That(output.ToString(), Does.Contain("✓ Copy: ids should not be blank"));
     Assert.That(
       output.ToString(),
@@ -320,7 +335,7 @@ public class CheckCommandTests
 
     var exit = await Check(new[] { "check" });
 
-    Assert.That(exit, Is.EqualTo(1));
+    Assert.That(exit, Is.EqualTo(0), "the failure is printed, but nothing refuses the input");
     Assert.That(await IsMarkedInvalid("Orders"), Is.False);
   }
 
@@ -353,25 +368,134 @@ public class CheckCommandTests
   }
 
   [Test]
-  public async Task Check_ExitsNonZero_WhenAnItemsStoredDataCantBeLoaded()
+  public async Task Check_CouldNotCheck_WhenAnItemsStoredDataCantBeLoaded()
   {
     Write("copy.json", new Order("O1", 5m));
 
     var exit = await Check(new[] { "check" });
 
-    Assert.That(exit, Is.EqualTo(1));
+    Assert.That(exit, Is.EqualTo(CheckExitCodes.CouldNotCheck));
   }
 
   [Test]
-  public async Task Check_WithAnUnknownItem_IsAUsageError()
+  public async Task Check_CouldNotCheck_WinsOverTheCount()
+  {
+    Write("copy.json", new Order("", 5m));
+
+    var exit = await Check(new[] { "check" });
+
+    Assert.That(await IsMarkedInvalid("Copy"), Is.True);
+    Assert.That(exit, Is.EqualTo(CheckExitCodes.CouldNotCheck), "Orders couldn't be loaded");
+  }
+
+  [Test]
+  public async Task Check_WithAnUnknownItem_CouldNotCheck()
   {
     var exit = await Check(new[] { "check", "--item", "Nope" });
 
-    Assert.That(exit, Is.EqualTo(2));
+    Assert.That(exit, Is.EqualTo(CheckExitCodes.CouldNotCheck));
   }
 
   [Test]
-  public async Task Check_PrintsALoadFailure_AndExitsNonZero()
+  public async Task Check_WithABadArgument_CouldNotCheck()
+  {
+    Console.SetError(new StringWriter());
+
+    var exit = await Check(new[] { "check", "--item" });
+
+    Assert.That(exit, Is.EqualTo(CheckExitCodes.CouldNotCheck));
+  }
+
+  [Test]
+  public async Task Check_CountsOnlyTheItemsInScope()
+  {
+    Write("orders.json", new Order("O1", 5m));
+    Write("copy.json", new Order("O1", 5m));
+    await MarkInvalid("Copy", "ids should not be blank");
+
+    var all = await Check(new[] { "check" });
+    var orders = await Check(new[] { "check", "--item", "Orders" });
+
+    Assert.That(all, Is.EqualTo(1));
+    Assert.That(orders, Is.EqualTo(0));
+  }
+
+  [Test]
+  public void TheCount_IsCappedAt125()
+  {
+    OnDemandReport Marked(int n) =>
+      OnDemandReport.Empty with
+      {
+        InvalidItems = Enumerable.Range(0, n).Select(i => $"Item{i}").ToList(),
+      };
+
+    Assert.That(CheckExitCodes.For(Marked(0)), Is.EqualTo(0));
+    Assert.That(CheckExitCodes.For(Marked(3)), Is.EqualTo(3));
+    Assert.That(CheckExitCodes.For(Marked(125)), Is.EqualTo(125));
+    Assert.That(CheckExitCodes.For(Marked(126)), Is.EqualTo(CheckExitCodes.MaxMarked));
+    Assert.That(CheckExitCodes.For(Marked(256)), Is.EqualTo(125), "never wraps to 0");
+  }
+
+  /// <summary>Start a run whose copy step waits for <see cref="_gate"/>, and wait until it does.</summary>
+  private async Task<Task<int>> StartHeldRun()
+  {
+    _entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    _gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var run = Task.Run(() => Check(Array.Empty<string>()));
+    await _entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
+    return run;
+  }
+
+  [Test]
+  public async Task Check_WhileARunHoldsTheStateLock_CouldNotCheck_AndNamesTheRun()
+  {
+    Write("orders.json", new Order("O1", 5m));
+    Write("copy.json", new Order("O1", 5m));
+    var error = new StringWriter();
+    Console.SetError(error);
+    var run = await StartHeldRun();
+    _totals = 0;
+    _ids = 0;
+
+    int exit;
+    try
+    {
+      exit = await Check(new[] { "check" });
+    }
+    finally
+    {
+      _gate!.SetResult();
+    }
+
+    Assert.That(exit, Is.EqualTo(CheckExitCodes.CouldNotCheck));
+    Assert.That(error.ToString(), Does.Contain("FT3030"));
+    Assert.That(error.ToString(), Does.Contain("run "));
+    Assert.That(_totals + _ids, Is.EqualTo(0), "no check ran");
+    Assert.That(await run, Is.EqualTo(0));
+  }
+
+  [Test]
+  public async Task Check_WithWait_GoesAheadOnceTheRunReleasesTheLock()
+  {
+    Write("orders.json", new Order("O1", 5m));
+    Write("copy.json", new Order("", 5m));
+    await MarkInvalid("Copy", "ids should not be blank");
+    var run = await StartHeldRun();
+
+    var check = Task.Run(() => Check(new[] { "check", "--wait", "30s" }));
+    await Task.Delay(300);
+    Assert.That(check.IsCompleted, Is.False, "the check waits for the run");
+    // The run rewrites Copy with good data, which clears its mark.
+    Write("orders.json", new Order("O1", 5m));
+    _gate!.SetResult();
+
+    Assert.That(await run, Is.EqualTo(0));
+    Assert.That(await check, Is.EqualTo(0), "the check judged the rewritten data");
+    Assert.That(await IsMarkedInvalid("Copy"), Is.False);
+  }
+
+  [Test]
+  public async Task Check_PrintsALoadFailure_AndCouldNotCheck()
   {
     Write("orders.json", new Order("O1", 5m));
     var error = new StringWriter();
@@ -379,7 +503,7 @@ public class CheckCommandTests
 
     var exit = await Check(new[] { "check" });
 
-    Assert.That(exit, Is.EqualTo(1));
+    Assert.That(exit, Is.EqualTo(CheckExitCodes.CouldNotCheck));
     Assert.That(error.ToString(), Does.Contain("✗ Copy: couldn't load the stored data"));
   }
 }

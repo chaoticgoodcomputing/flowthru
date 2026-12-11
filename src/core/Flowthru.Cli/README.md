@@ -3,7 +3,7 @@
 The standalone entry point for running Flowthru Flows from a `Main`. `RunStandaloneAsync` hosts
 the DI container, parses command-line flags, dispatches to the requested Flow, renders each
 Step's outcome to the console, and returns a process exit code — `0` on success, `1` on a Flow
-failure, `2` on a usage error. Flags cover the common runner needs: list registered Flows, run
+failure, `2` on a usage error (`check` has its own codes, below). Flags cover the common runner needs: list registered Flows, run
 a single Flow by label, or slice the merged DAG with `--from` / `--to` / `--only`.
 
 [![coverage](https://codecov.io/gh/chaoticgoodcomputing/flowthru/branch/main/graph/badge.svg?component=flowthru_cli)](https://codecov.io/gh/chaoticgoodcomputing/flowthru)
@@ -56,8 +56,28 @@ dotnet run -- check --env Production                  # every item's on-demand c
 dotnet run -- check --env Production --item Companies --force
 ```
 
-It exits `0` when every Error check passes, `1` when one fails, and `2` when `--item` names an
-item no Flow uses. Passes are cached per item fingerprint in the cache manifest, so a check
+It exits with the number of checked items marked invalid when it finishes, so `0` means no
+checked item is refused:
+
+| Exit code | Meaning |
+|---|---|
+| `0` to `125` | That many items in scope (every item, or the `--item` selection) are marked invalid. Marks that were already there count, as do marks this check added. It counts items, not failed checks, and stops at 125. |
+| `255` | It couldn't check: a bad argument, an `--item` no Flow uses, Flows that don't build, recorded state a run would refuse, the state lock held by another operation (FT3030) or lost (FT4011), an item whose stored data couldn't be loaded, or an Error resource check that failed. This wins over a count. |
+
+An Error check that fails on an input no Step writes is printed, but it isn't counted: nothing
+marks or refuses that input. In cron, branch on the code:
+
+```bash
+dotnet run -- check --env Production
+code=$?
+case $code in
+  0) ;;                                   # nothing refused
+  255) echo "couldn't check" >&2 ;;
+  *) echo "$code items are marked invalid" >&2 ;;
+esac
+```
+
+Passes are cached per item fingerprint in the cache manifest, so a check
 re-runs only when the data, the check's label or condition text, or its `ttl:` window changes.
 Code a condition *calls* (a helper method, a regex defined elsewhere) isn't part of that key:
 after editing it, pass `--force` to re-run every check.
@@ -67,6 +87,41 @@ to its mark if it already has one: readers refuse it from the next run, and the 
 it re-runs. A check never clears a mark, even when everything passes. Only a Step rewriting the
 item does, so data fixed by hand stays refused until its Step runs again. The command lists each
 checked item still marked invalid (`⊘`). An input no Step writes is never marked.
+
+## The state lock
+
+A run, `check`, `migrate --apply` and `clean` each take a lock on the recorded metadata they use,
+so they never write it over one another. Runs share it with each other, but `check`, `migrate
+--apply` and `clean --apply` / `clean adopt` hold it alone. A check therefore never judges an
+item while a Step rewrites it.
+
+An operation that finds the lock held is refused at once with FT3030, which names the holder.
+Pass `--wait <timeout>` to wait for it instead:
+
+```bash
+dotnet run -- check --env Production --wait 5m      # 30s, 5m, 1h, 500ms or 00:05:00
+dotnet run -- --wait 30s                            # a run waits for a check to finish
+```
+
+`--dry-run`, `migrate` and `clean` without `--apply`, and `catalog list` take no lock. A run
+with `--validation-depth none` goes ahead unlocked, with a warning.
+
+Each holder renews its lock every 10 seconds, and the lock expires 30 seconds after the last
+renewal. A crashed run therefore blocks the store for at most 30 seconds, and the next operation
+drops its entry. `unlock` shows who holds each lock and removes a holder by its id:
+
+```bash
+dotnet run -- unlock                       # show the holders; changes nothing
+dotnet run -- unlock 3f9c1a2b7d4e --apply  # remove that holder
+dotnet run -- unlock --all --apply         # reset every lock record, an unreadable one included
+```
+
+A holder you remove while it's still running keeps going and saves its state, then fails with
+FT4011. `unlock` exits `0` when it shows or removes the holders, `1` when a lock record can't be
+read or written, and `2` when no lock is held by a holder you named.
+
+The lock record sits beside the recorded-metadata document: `metadata.json.lock` for a local
+file, `<key>.lock` for S3. A store that can't hold one (an HTTP source) is refused with FT3031.
 
 ## Upgrading recorded state
 
@@ -82,8 +137,8 @@ dotnet run -- migrate --all --apply    # every catalog (the default when there i
 ```
 
 It exits `0` when the plan is shown or applied, `1` when a document is blocked (newer,
-unreadable, or missing an upgrader; nothing is written then), and `2` when a project with
-several catalogs names neither `--catalog` nor `--all`.
+unreadable, or missing an upgrader; nothing is written then) or the state lock is held, and
+`2` when a project with several catalogs names neither `--catalog` nor `--all`.
 
 ## Cleaning up what runs created
 
@@ -101,5 +156,6 @@ dotnet run -- clean adopt Orders.Staging  # record the existing schema this item
 `clean` drops a schema only while its object ID matches the record, so one recreated under
 the same name is refused and kept. A recorded schema that no longer exists is forgotten. A
 schema no run created is kept, with a hint to `clean adopt` it. It exits `0` when the plan is
-shown or applied, `1` when a schema is refused, a drop or adoption fails, or the recorded
-metadata needs `flowthru migrate`, and `2` for an unknown catalog or item.
+shown or applied, `1` when a schema is refused, a drop or adoption fails, the recorded
+metadata needs `flowthru migrate`, or the state lock is held, and `2` for an unknown catalog or
+item.

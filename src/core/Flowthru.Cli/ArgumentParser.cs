@@ -47,6 +47,13 @@ namespace Flowthru.Cli;
 ///     make, the drop of every namespace (a Postgres schema) the catalogs' items live in
 ///     that Flowthru created or adopted; <c>clean adopt &lt;items&gt;</c> records that
 ///     Flowthru owns the namespaces those items live in, and drops nothing.</item>
+///   <item><c>unlock [&lt;holders&gt; | --all] [--apply]</c> — show who holds the state lock
+///     of each recorded-metadata document, or with <c>--apply</c> remove the named holders
+///     (or, with <c>--all</c>, reset every lock record).</item>
+///   <item><c>--wait &lt;timeout&gt;</c> — how long a run, <c>check</c>, <c>migrate --apply</c>
+///     or <c>clean --apply</c> / <c>clean adopt</c> waits for the state lock while another
+///     operation holds it (<c>30s</c>, <c>5m</c>, <c>1h</c>, <c>500ms</c>, or a
+///     <see cref="TimeSpan"/>); by default it doesn't wait.</item>
 /// </list>
 /// </para>
 /// <para>
@@ -147,6 +154,25 @@ public sealed record CliArguments(
 
   /// <summary><c>true</c> for <c>clean adopt</c>.</summary>
   public bool Adopt { get; init; }
+
+  /// <summary>
+  /// <c>--wait</c>: how long to wait for the state lock while another
+  /// operation holds it; <see cref="TimeSpan.Zero"/> (the default) refuses at
+  /// once. A run carries it in <see cref="ExecutionOptions.StateLockWait"/> too.
+  /// </summary>
+  public TimeSpan StateLockWait { get; init; }
+
+  /// <summary><c>true</c> for <c>unlock</c>: show, or break, the state locks.</summary>
+  public bool Unlock { get; init; }
+
+  /// <summary>The holder ids <c>unlock</c> names; empty when none were given.</summary>
+  public IReadOnlyList<string> UnlockHolders { get; init; } = [];
+
+  /// <summary><c>--all</c> on <c>unlock</c>: every holder, and an unreadable lock record.</summary>
+  public bool UnlockAll { get; init; }
+
+  /// <summary><c>--apply</c> on <c>unlock</c>: remove the holders instead of only showing them.</summary>
+  public bool ApplyUnlock { get; init; }
 }
 
 /// <summary>
@@ -189,11 +215,16 @@ public static class ArgumentParser
     var applyClean = false;
     var cleanCatalogs = new List<string>();
     var adoptItems = new List<string>();
+    var stateLockWait = TimeSpan.Zero;
+    var unlock = args.Count >= 1 && args[0] == "unlock";
+    var unlockHolders = new List<string>();
+    var unlockAll = false;
+    var applyUnlock = false;
 
     for (
       var i =
         listCatalog || adopt ? 2
-        : runChecks || migrate || clean ? 1
+        : runChecks || migrate || clean || unlock ? 1
         : 0;
       i < args.Count;
       i++
@@ -293,6 +324,22 @@ public static class ArgumentParser
         case var item when adopt && !item.StartsWith('-'):
           adoptItems.AddRange(SplitLabels(item));
           break;
+        case var holder when unlock && !holder.StartsWith('-'):
+          unlockHolders.AddRange(SplitLabels(holder));
+          break;
+        case "--all" when unlock:
+          unlockAll = true;
+          break;
+        case "--apply" when unlock:
+          applyUnlock = true;
+          break;
+        case "--wait":
+          if (i + 1 >= args.Count)
+            throw new ArgumentException(
+              "--wait requires a value (a timeout such as 30s, 5m or 1h)."
+            );
+          stateLockWait = ParseTimeout(args[++i]);
+          break;
         case "--list":
           listFlows = true;
           break;
@@ -310,6 +357,12 @@ public static class ArgumentParser
       }
     }
 
+    if (unlockAll && unlockHolders.Count > 0)
+      throw new ArgumentException("unlock takes holder ids or --all, not both.");
+    if (applyUnlock && !unlockAll && unlockHolders.Count == 0)
+      throw new ArgumentException(
+        "unlock --apply requires the ids of the holders to remove (from `unlock`), or --all."
+      );
     if (migrateAll && migrateCatalogs.Count > 0)
       throw new ArgumentException("migrate takes --catalog or --all, not both.");
     if (adopt && adoptItems.Count == 0)
@@ -335,6 +388,7 @@ public static class ArgumentParser
         ValidationDepth = depth,
         StopOnFirstError = stopOnFirstError,
         BypassCacheReads = bypassCacheReads,
+        StateLockWait = stateLockWait,
       },
       listFlows,
       showHelp
@@ -354,7 +408,46 @@ public static class ArgumentParser
       CleanCatalogs = cleanCatalogs,
       Adopt = adopt,
       AdoptItems = adoptItems,
+      StateLockWait = stateLockWait,
+      Unlock = unlock,
+      UnlockHolders = unlockHolders,
+      UnlockAll = unlockAll,
+      ApplyUnlock = applyUnlock,
     };
+  }
+
+  /// <summary>
+  /// A <c>--wait</c> value: a number with a unit (<c>500ms</c>, <c>30s</c>,
+  /// <c>5m</c>, <c>1h</c>), or a <see cref="TimeSpan"/> (<c>00:01:30</c>).
+  /// </summary>
+  internal static TimeSpan ParseTimeout(string raw)
+  {
+    var match = System.Text.RegularExpressions.Regex.Match(
+      raw.Trim(),
+      @"^(?<n>\d+(\.\d+)?)(?<unit>ms|s|m|h)$"
+    );
+    TimeSpan value;
+    if (match.Success)
+    {
+      var n = double.Parse(
+        match.Groups["n"].Value,
+        System.Globalization.CultureInfo.InvariantCulture
+      );
+      value = match.Groups["unit"].Value switch
+      {
+        "ms" => TimeSpan.FromMilliseconds(n),
+        "s" => TimeSpan.FromSeconds(n),
+        "m" => TimeSpan.FromMinutes(n),
+        _ => TimeSpan.FromHours(n),
+      };
+    }
+    else if (!TimeSpan.TryParse(raw, System.Globalization.CultureInfo.InvariantCulture, out value))
+      throw new ArgumentException(
+        $"--wait takes a timeout such as 30s, 5m, 1h or 00:01:30, not '{raw}'."
+      );
+    if (value < TimeSpan.Zero)
+      throw new ArgumentException("--wait can't be negative.");
+    return value;
   }
 
   /// <summary>
@@ -451,12 +544,14 @@ public static class ArgumentParser
     + "       <program> migrate [--apply] [--catalog <labels> | --all]\n"
     + "       <program> clean [--apply] [--catalog <labels>]\n"
     + "       <program> clean adopt <items>\n"
+    + "       <program> unlock [<holders> | --all] [--apply]\n"
     + "\n"
     + "Commands:\n"
     + "  catalog list                     Print each item check's resolved timings (where it\n"
     + "                                   runs, can run, or can't) in the environment; runs nothing\n"
     + "  check                            Evaluate the OnDemand checks against stored data;\n"
-    + "                                   exits 1 when an Error check fails (for cron or CI)\n"
+    + "                                   exits with the number of checked items marked invalid\n"
+    + "                                   (0-125, capped), or 255 when it couldn't check\n"
     + "    --item <labels>                Only these items (comma-separated; repeatable)\n"
     + "    --force                        Re-run every check, ignoring cached passes (after\n"
     + "                                   editing code a condition calls)\n"
@@ -474,6 +569,12 @@ public static class ArgumentParser
     + "    --catalog <labels>             Only these catalogs (comma-separated; repeatable)\n"
     + "  clean adopt <items>              Record that Flowthru owns the namespaces these items\n"
     + "                                   live in, so clean may drop them; drops nothing\n"
+    + "  unlock                           Show who holds the state lock of each recorded-\n"
+    + "                                   metadata document; changes nothing\n"
+    + "    <holders>                      The holder ids to remove (comma-separated)\n"
+    + "    --all                          Every holder, and an unreadable lock record\n"
+    + "    --apply                        Remove them (a lock nobody renews also frees itself\n"
+    + "                                   when it expires)\n"
     + "\n"
     + "Options:\n"
     + "  --flow <label>                   Name of the flow to run (slice to its outputs)\n"
@@ -492,6 +593,9 @@ public static class ArgumentParser
     + "                                   failure stops only the steps that depend on it)\n"
     + "  --no-cache                       Skip the cache plan (every cacheable step runs);\n"
     + "                                   the manifest is still updated post-run\n"
+    + "  --wait <timeout>                 Wait this long for the state lock while another\n"
+    + "                                   operation holds it (30s, 5m, 1h); runs, check,\n"
+    + "                                   migrate --apply and clean. By default: refuse at once\n"
     + "  --env <name>                     Environment to bind catalog items in\n"
     + "                                   (default: DOTNET_ENVIRONMENT, then\n"
     + "                                   ASPNETCORE_ENVIRONMENT, then Development)\n"

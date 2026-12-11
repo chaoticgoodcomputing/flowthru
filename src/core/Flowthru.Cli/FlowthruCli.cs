@@ -27,7 +27,8 @@ namespace Flowthru.Cli;
 /// <para>
 /// Exit code semantics: <c>0</c> on flow success, <c>1</c> on a flow
 /// failure, <c>2</c> on a usage error (unknown flag, missing flow
-/// label, etc.).
+/// label, etc.). <c>flowthru check</c> exits with the number of checked
+/// items marked invalid instead (<see cref="CheckExitCodes"/>).
 /// </para>
 /// </remarks>
 public static class FlowthruCli
@@ -90,7 +91,7 @@ public static class FlowthruCli
     {
       await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(false);
       await Console.Error.WriteAsync(ArgumentParser.HelpText).ConfigureAwait(false);
-      return 2;
+      return args.Length > 0 && args[0] == "check" ? CheckExitCodes.CouldNotCheck : 2;
     }
 
     if (parsed.ShowHelp)
@@ -156,6 +157,11 @@ public static class FlowthruCli
     if (parsed.Clean)
     {
       return await CleanAsync(provider, parsed, cancellationToken).ConfigureAwait(false);
+    }
+
+    if (parsed.Unlock)
+    {
+      return await UnlockAsync(provider, parsed, cancellationToken).ConfigureAwait(false);
     }
 
     if (parsed.ListFlows)
@@ -238,8 +244,18 @@ public static class FlowthruCli
     try
     {
       plan = parsed.ApplyMigration
-        ? await migrator.ApplyAsync(scope, cancellationToken: cancellationToken).ConfigureAwait(false)
+        ? await migrator
+          .ApplyAsync(scope, parsed.StateLockWait, cancellationToken)
+          .ConfigureAwait(false)
         : await migrator.PlanAsync(scope, cancellationToken).ConfigureAwait(false);
+    }
+    catch (PreFlightFailedException ex)
+    {
+      // The state lock is held, or can't be taken.
+      await Console
+        .Error.WriteAsync(ConsoleErrorFormatter.FormatAll(ex.Errors))
+        .ConfigureAwait(false);
+      return 1;
     }
     catch (ArgumentException ex)
     {
@@ -304,7 +320,7 @@ public static class FlowthruCli
       if (parsed.Adopt)
       {
         var adoptions = await cleaner
-          .AdoptAsync(parsed.AdoptItems, cancellationToken: cancellationToken)
+          .AdoptAsync(parsed.AdoptItems, parsed.StateLockWait, cancellationToken)
           .ConfigureAwait(false);
         foreach (var adoption in adoptions)
         {
@@ -319,7 +335,9 @@ public static class FlowthruCli
       }
 
       var plan = parsed.ApplyClean
-        ? await cleaner.ApplyAsync(parsed.CleanCatalogs, cancellationToken: cancellationToken).ConfigureAwait(false)
+        ? await cleaner
+          .ApplyAsync(parsed.CleanCatalogs, parsed.StateLockWait, cancellationToken)
+          .ConfigureAwait(false)
         : await cleaner.PlanAsync(parsed.CleanCatalogs, cancellationToken).ConfigureAwait(false);
       if (plan.Namespaces.Count == 0)
         output.AppendLine("No item the catalogs declare lives in a namespace Flowthru can drop.");
@@ -351,6 +369,14 @@ public static class FlowthruCli
       await Console.Out.WriteAsync(output.ToString()).ConfigureAwait(false);
       return plan.HasProblems ? 1 : 0;
     }
+    catch (PreFlightFailedException ex)
+    {
+      // The state lock is held, or can't be taken.
+      await Console
+        .Error.WriteAsync(ConsoleErrorFormatter.FormatAll(ex.Errors))
+        .ConfigureAwait(false);
+      return 1;
+    }
     catch (ArgumentException ex)
     {
       await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(false);
@@ -364,9 +390,10 @@ public static class FlowthruCli
   }
 
   /// <summary>
-  /// <c>flowthru check</c>: evaluate the <c>OnDemand</c> checks,
-  /// print each outcome and each observed value, and exit <c>1</c> when an Error check failed, <c>2</c>
-  /// when <c>--item</c> names an item no flow uses, <c>0</c> otherwise.
+  /// <c>flowthru check</c>: evaluate the <c>OnDemand</c> checks, print each
+  /// outcome and each observed value, and exit with the number of checked
+  /// items marked invalid, or <see cref="CheckExitCodes.CouldNotCheck"/>
+  /// (<see cref="CheckExitCodes"/>).
   /// </summary>
   private static async Task<int> RunChecksAsync(
     IFlowthruService flowthru,
@@ -379,23 +406,24 @@ public static class FlowthruCli
     try
     {
       report = await flowthru
-        .CheckAsync(parsed.CheckItems, parsed.ForceChecks, cancellationToken: cancellationToken)
+        .CheckAsync(parsed.CheckItems, parsed.ForceChecks, parsed.StateLockWait, cancellationToken)
         .ConfigureAwait(false);
     }
     catch (PreFlightFailedException ex)
     {
-      // The flows don't build (e.g. an unknown environment): report it with
-      // each error's FT code, as a run does.
+      // The flows don't build (e.g. an unknown environment), the recorded
+      // state is refused, or the state lock is held: report it with each
+      // error's FT code, as a run does.
       await Console
         .Error.WriteAsync(ConsoleErrorFormatter.FormatAll(ex.Errors))
         .ConfigureAwait(false);
-      return 1;
+      return CheckExitCodes.CouldNotCheck;
     }
     catch (InvalidOperationException ex)
     {
       // Any other reason the flows don't build: report it.
       await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(false);
-      return 1;
+      return CheckExitCodes.CouldNotCheck;
     }
     if (report.UnknownItems.Count > 0)
     {
@@ -404,7 +432,7 @@ public static class FlowthruCli
           $"No registered flow uses item(s): {string.Join(", ", report.UnknownItems)}."
         )
         .ConfigureAwait(false);
-      return 2;
+      return CheckExitCodes.CouldNotCheck;
     }
 
     await Console
@@ -473,7 +501,92 @@ public static class FlowthruCli
         .Out.WriteLineAsync("No check runs on demand (declare one with at: CheckAt.OnDemand).")
         .ConfigureAwait(false);
     }
-    return report.HasErrors ? 1 : 0;
+    if (report.StateLockLost is { } lost)
+    {
+      var classified = RuntimeErrorClassifier.Classify(lost);
+      await Console
+        .Error.WriteLineAsync($"✗ state lock: {ConsoleErrorFormatter.Format(classified)}")
+        .ConfigureAwait(false);
+    }
+    return CheckExitCodes.For(report);
+  }
+
+  /// <summary>
+  /// <c>flowthru unlock</c>: show who holds each recorded-metadata document's
+  /// state lock, and with <c>--apply</c> remove the named holders (or, with
+  /// <c>--all</c>, reset every lock record). Exits <c>0</c> when shown or
+  /// applied, <c>1</c> when a lock record can't be read or written, and
+  /// <c>2</c> when a named holder holds no lock.
+  /// </summary>
+  private static async Task<int> UnlockAsync(
+    IServiceProvider provider,
+    CliArguments parsed,
+    CancellationToken cancellationToken
+  )
+  {
+    var locks =
+      provider.GetService<Flowthru.State.StateLocks>()
+      ?? throw new InvalidOperationException(
+        "StateLocks is not registered. Call services.AddFlowthru(b => …) inside the "
+          + "configureServices callback."
+      );
+    IReadOnlyList<Flowthru.State.StateLockStatus> statuses;
+    try
+    {
+      statuses = parsed.ApplyUnlock
+        ? await locks
+          .BreakAsync(parsed.UnlockHolders, parsed.UnlockAll, cancellationToken)
+          .ConfigureAwait(false)
+        : await locks.ListAsync(cancellationToken).ConfigureAwait(false);
+    }
+    catch (InvalidOperationException ex)
+    {
+      await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(false);
+      return 1;
+    }
+
+    var now = DateTimeOffset.UtcNow;
+    var output = new System.Text.StringBuilder();
+    var named = parsed.UnlockHolders.ToHashSet(StringComparer.Ordinal);
+    var found = new HashSet<string>(StringComparer.Ordinal);
+    foreach (var status in statuses)
+    {
+      if (!status.CanLock)
+      {
+        output.AppendLine($"✗ {status.Location}: its store can't hold a state lock (FT3031).");
+        continue;
+      }
+      if (status.Problem is { } problem)
+        output.AppendLine($"✗ {status.Location}: {problem}.");
+      else if (status.Holders.Count == 0 && status.Removed.Count == 0)
+        output.AppendLine($"• {status.Location}: not locked.");
+      else
+        output.AppendLine($"• {status.Location}:");
+      foreach (var removed in status.Removed)
+      {
+        found.Add(removed.Id);
+        output.AppendLine($"  ⌫ removed {removed.Describe()}");
+      }
+      foreach (var holder in status.Holders)
+      {
+        if (named.Contains(holder.Id))
+          found.Add(holder.Id);
+        var expired = holder.ExpiresAt <= now ? " — expired; the next operation drops it" : "";
+        var removing = !parsed.ApplyUnlock && (parsed.UnlockAll || named.Contains(holder.Id));
+        output.AppendLine($"  {(removing ? "⌫ would remove" : "-")} {holder.Describe()}{expired}");
+      }
+      if (status.Writer is { } writer && writer.ExpiresAt > now)
+        output.AppendLine($"  ✎ {writer.Id} is saving the document");
+    }
+    var unknown = named.Where(id => !found.Contains(id)).ToList();
+    foreach (var id in unknown)
+      output.AppendLine($"✗ No state lock is held by {id}.");
+    if (!parsed.ApplyUnlock && (parsed.UnlockAll || named.Count > 0) && unknown.Count < named.Count)
+      output.AppendLine("Nothing was removed. Run with --apply to remove them.");
+    await Console.Out.WriteAsync(output.ToString()).ConfigureAwait(false);
+    if (statuses.Any(s => s.Problem is not null && !(parsed.ApplyUnlock && parsed.UnlockAll)))
+      return 1;
+    return unknown.Count > 0 ? 2 : 0;
   }
 
   private static async Task<int> RenderResult(FlowResult result)
