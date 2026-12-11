@@ -1,5 +1,6 @@
 using Flowthru.Data.Storage.Sheets.Local;
 using Flowthru.Extensions.Google.Sheets.Tests.Support;
+using Flowthru.Tests.Kits.Prelude;
 
 namespace Flowthru.Extensions.Google.Sheets.Tests.Backends;
 
@@ -22,6 +23,10 @@ public sealed class OfflineSheetsBackend : ISheetsGatewayBackend
   private readonly List<string> _paths = new();
   private readonly object _gate = new();
   private int _counter;
+
+  public IReadOnlyList<TestCapability> RequiredCapabilities => [];
+
+  public Task InitializeAsync() => Task.CompletedTask;
 
   public SheetsGatewayContext CreateResource()
   {

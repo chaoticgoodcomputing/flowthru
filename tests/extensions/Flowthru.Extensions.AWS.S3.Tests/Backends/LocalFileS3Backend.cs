@@ -1,5 +1,6 @@
 using Flowthru.Data.Storage.S3.Local;
 using Flowthru.Extensions.AWS.S3.Tests.Support;
+using Flowthru.Tests.Kits.Prelude;
 
 namespace Flowthru.Extensions.AWS.S3.Tests.Backends;
 
@@ -19,6 +20,10 @@ public sealed class LocalFileS3Backend : IS3GatewayBackend
   private readonly List<string> _roots = new();
   private readonly object _gate = new();
   private int _counter;
+
+  public IReadOnlyList<TestCapability> RequiredCapabilities => [];
+
+  public Task InitializeAsync() => Task.CompletedTask;
 
   public S3GatewayContext CreateResource()
   {
