@@ -37,4 +37,5 @@ _(source: [`Spaceflights/Program.cs`](https://github.com/chaoticgoodcomputing/fl
 ## Notes
 
 - Two artifacts per run: a **pre-run** DAG manifest and a **post-run** result file.
+- A publish step Core adds for a `.Staged()` item lists what it publishes in `publishes`: `{ staging, item, rung, reason }`, with `rung` one of `inPlace`, `native`, `copy`. It's negotiated before the run, so a dry run records it too.
 - It's a sink on the existing introspection surface, not a pipeline step — the Flow is unchanged and needs no schema or catalog edits.
