@@ -166,9 +166,7 @@ public class WriteAuditPublishTests
   public void TheMetadataContext_RecordsEachPublishRung_WithNoIO()
   {
     // Nothing exists on disk: the rung is negotiated from the bindings alone.
-    var context = global::Flowthru.Diagnostics.FlowMetadataContext.Unsliced(
-      CopyFlow(Derived())
-    );
+    var context = global::Flowthru.Diagnostics.FlowMetadataContext.Unsliced(CopyFlow(Derived()));
 
     var decision = context.PublishDecisions.Single();
     Assert.That(decision.StepLabel, Is.EqualTo("Publish_Orders"));

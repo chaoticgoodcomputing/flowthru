@@ -885,13 +885,13 @@ public sealed class FlowthruService : IFlowthruService
       foreach (var decision in Flowthru.Flow.PublishStep.DecisionsIn(effectiveFlow))
       {
         _logger.LogInformation(
-            "  ⇪ {StepLabel} publishes {Staging} → {Item}: {Rung} — {Reason}",
-            decision.StepLabel,
-            decision.StagingLabel,
-            decision.ItemLabel,
-            decision.Rung,
-            decision.Reason
-          );
+          "  ⇪ {StepLabel} publishes {Staging} → {Item}: {Rung} — {Reason}",
+          decision.StepLabel,
+          decision.StagingLabel,
+          decision.ItemLabel,
+          decision.Rung,
+          decision.Reason
+        );
       }
 
       // Pre-flight passed — build the cache plan from the

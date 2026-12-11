@@ -143,10 +143,11 @@ public class SingleWriterStorePreFlightTests
     var transfer = new BulkTransferTargetItem<Row>(
       target,
       Unchecked("Source", Store(null)),
-      new(() =>
-        Validated<PreFlightError, BulkTransferDecision>.Pure(
-          new BulkTransferDecision("engine", BulkTransferRung.Streaming, "test")
-        )
+      new(
+        () =>
+          Validated<PreFlightError, BulkTransferDecision>.Pure(
+            new BulkTransferDecision("engine", BulkTransferRung.Streaming, "test")
+          )
       )
     );
     var flow = EngineFlow(transfer, Checked("Staged", Store("db")));
