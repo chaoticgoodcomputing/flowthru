@@ -65,7 +65,7 @@ public class DuckDbS3TransformTests
   private string? _region;
   private string _prefix = null!;
   private ServiceProvider _provider = null!;
-  private IStorageMediumResolver _resolver = null!;
+  private BindingContext _context = null!;
   private IDuckDbEngine _engine = null!;
   private string _localRoot = null!;
 
@@ -99,7 +99,7 @@ public class DuckDbS3TransformTests
       })
     );
     _provider = services.BuildServiceProvider();
-    _resolver = _provider.GetRequiredService<IStorageMediumResolver>();
+    _context = new BindingContext(services: _provider);
     _engine = new InProcessDuckDbEngine();
 
     _localRoot = SysIO.Path.Combine(
@@ -373,10 +373,9 @@ public class DuckDbS3TransformTests
 
   private IItem<IEnumerable<TRow>> S3Parquet<TRow>(string label, string key)
     where TRow : notnull, IFlatSchema, IBinarySerializable =>
-    ItemFactory.Enumerable.Parquet<TRow>(
-      label,
-      $"s3://{_bucket}/{_prefix}/{key}",
-      resolver: _resolver
+    ItemFactory.Bind(
+      Item.Of<IEnumerable<TRow>>(label).Bind(b => b.Parquet().OnS3(_bucket).At($"{_prefix}/{key}")),
+      _context
     );
 
   private AmazonS3Client BuildClient()
@@ -435,12 +434,12 @@ public class DuckDbS3TransformTests
 }
 
 /// <summary>
-/// The always-on offline tier of the same wiring: <c>s3://</c> items
+/// The always-on offline tier of the same wiring: S3 items
 /// over the shipped file-backed gateway stub. The stub's
 /// <c>LocateObject</c> honestly answers with the backing file
 /// (<see cref="ByteLocation.LocalFile"/>, no access handoff), so the
 /// transform runs the local path — proving the whole
-/// resolver → medium → gateway → engine handoff seam end-to-end with no
+/// medium → gateway → engine handoff seam end-to-end with no
 /// AWS account, network, or httpfs. The <c>RemoteUri</c>/httpfs half
 /// lives in <see cref="DuckDbS3TransformTests"/> above.
 /// </summary>
@@ -482,12 +481,12 @@ public class DuckDbLocalS3StubTransformTests
     services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
     services.AddFlowthru(b => b.UseLocalS3(_root));
     using var provider = services.BuildServiceProvider();
-    var resolver = provider.GetRequiredService<IStorageMediumResolver>();
+    var context = new BindingContext(services: provider);
 
-    var events = ItemFactory.Enumerable.Parquet<EventRow>(
-      "events",
-      "s3://stub-bucket/in/events.parquet",
-      resolver: resolver
+    var events = ItemFactory.Bind(
+      Item.Of<IEnumerable<EventRow>>("events")
+        .Bind(b => b.Parquet().OnS3("stub-bucket").At("in/events.parquet")),
+      context
     );
     var saved = await events
       .Save(
@@ -512,10 +511,10 @@ public class DuckDbLocalS3StubTransformTests
       .Run();
     Assert.That(saved, Is.InstanceOf<EffResult<FlowUnit>.Success>());
 
-    var sorted = ItemFactory.Enumerable.Parquet<EventRow>(
-      "sorted",
-      "s3://stub-bucket/out/sorted.parquet",
-      resolver: resolver
+    var sorted = ItemFactory.Bind(
+      Item.Of<IEnumerable<EventRow>>("sorted")
+        .Bind(b => b.Parquet().OnS3("stub-bucket").At("out/sorted.parquet")),
+      context
     );
 
     var flow = FlowBuilder.CreateFlow(
