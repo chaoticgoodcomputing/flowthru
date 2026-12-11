@@ -111,6 +111,18 @@ internal sealed class PublishStep : IStepNode
   public Validated<PreFlightError, IReadOnlyList<PublishDecision>> Negotiation =>
     _negotiation.Value;
 
+  /// <inheritdoc/>
+  public Caching.StepUncacheableReason? DeclaredUncacheableReason => null;
+
+  /// <inheritdoc/>
+  public string? DeclaredCacheIdentity => null;
+
+  /// <inheritdoc/>
+  public string? SourceLanguage => null;
+
+  /// <inheritdoc/>
+  public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
+
   public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
   public FlowIO<FlowUnit> Execute() =>
