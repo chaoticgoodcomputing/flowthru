@@ -4,6 +4,7 @@ using Flowthru.Data.Quality;
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
 using Flowthru.Flow;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 using SysIO = System.IO;
 
@@ -42,8 +43,8 @@ public class JsonCheckReportTests
   [Test]
   public async Task CheckReports_AppearOnTheirItems_AndResourcesOnceEach()
   {
-    var input = ItemFactory.Singleton.Memory<int>("Orders");
-    var output = ItemFactory.Singleton.Memory<int>("Copy");
+    var input = TestItems.Memory<int>("Orders");
+    var output = TestItems.Memory<int>("Copy");
     var flow = FlowBuilder.CreateFlow(
       "checks",
       b => b.AddStep<int, int>("copy", x => x, input, output)
@@ -117,8 +118,8 @@ public class JsonCheckReportTests
   [Test]
   public async Task RunMetadata_ReportsEachObservedValue()
   {
-    var input = ItemFactory.Singleton.Memory<int>("Orders");
-    var output = ItemFactory.Singleton.Memory<int>("Copy");
+    var input = TestItems.Memory<int>("Orders");
+    var output = TestItems.Memory<int>("Copy");
     var flow = FlowBuilder.CreateFlow(
       "observed",
       b => b.AddStep<int, int>("copy", x => x, input, output)
