@@ -91,9 +91,9 @@ An item is defined by three independent axes — read them off the binding above
 |------|--------------------|--------------------|---------------------|
 | **Container** | What in-memory shape? | `IItem<IEnumerable<T>>` = many rows; `IItem<T>` = a singleton. | Core |
 | **Format** | How do bytes serialize? | `b.Json()`, `b.Csv()`, `b.Excel().WithSheet(...)`, `b.Parquet()`, … — or a service-backed store after `b.Using<TService>()` (`.EFCoreTable()`, `.GqlDeferred(...)`) | **Extensions** ([extensions.md](extensions.md)) |
-| **Medium** | Where do the bytes live? | `.AtPath(...)` — a local path, or an `https://…` / `s3://…` URI routed through a registered medium. | Core (filesystem) + **Extensions** (Http, S3) |
+| **Medium** | Where do the bytes live? | `.AtPath(...)` for a local path; a remote store's own method for anything else: `.OnS3(bucket).At(key)`, `.OnHttp(baseUri).At(path)`. | Core (filesystem) + **Extensions** (Http, S3) |
 
-These axes are orthogonal: a Parquet format doesn't know about HTTP, and the HTTP medium doesn't know about Parquet — they meet through the resolver. So "read a Parquet file over HTTP" is just `.Bind(b => b.Parquet().AtPath("https://…"))` once `UseHttp()` is registered. A folder of like files is `b.Directory(f => f.Csv()).AtPath("…")`, an `IItem<DirectoryOf<…>>`. **JSON is built into Core; every other format and non-filesystem medium comes from an extension** — check [extensions.md](extensions.md) for what's available and which package/`UseXxx()` to add.
+These axes are orthogonal: a Parquet format doesn't know about HTTP, and the HTTP medium doesn't know about Parquet — the binding joins them. So "read a Parquet file over HTTP" is just `.Bind(b => b.Parquet().OnHttp("https://…/").At("rates.parquet"))` once `UseHttp()` is registered. Format options come before the location (`b.Excel().WithSheet("Sheet1").AtPath(…)`). `AtPath` rejects a URI with a scheme and names the medium method to use instead. A folder of like files is `b.Directory(f => f.Csv()).AtPath("…")`, an `IItem<DirectoryOf<…>>`. **JSON is built into Core; every other format and non-filesystem medium comes from an extension** — check [extensions.md](extensions.md) for what's available and which package/`UseXxx()` to add.
 
 ## Configuration-bound items
 

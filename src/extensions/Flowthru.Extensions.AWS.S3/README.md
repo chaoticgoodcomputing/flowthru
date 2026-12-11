@@ -1,9 +1,9 @@
 # Flowthru.Extensions.AWS.S3
 
-Read and write Flowthru Catalog Items against `s3://` URIs. This package registers
-an `IStorageMediumProvider` for the `s3://` scheme, so **any** format extension
-(Csv, Parquet, Json, Xml, …) works over S3 with no change — a Flow targets S3 by
-writing an `s3://bucket/key` path on an Item, nothing more.
+Read and write Flowthru Catalog Items against S3 objects. This package adds an S3
+medium to every file format, so **any** format extension (Csv, Parquet, Json, Xml, …)
+works over S3 with no change — an Item targets S3 by binding its format to an object,
+`b.Csv().OnS3(bucket).At(key)`, nothing more.
 
 [![coverage](https://codecov.io/gh/chaoticgoodcomputing/flowthru/branch/main/graph/badge.svg?component=flowthru_extensions_aws_s3)](https://codecov.io/gh/chaoticgoodcomputing/flowthru)
 
@@ -12,7 +12,7 @@ writing an `s3://bucket/key` path on an Item, nothing more.
 Storage in Flowthru is three independent axes: **format** (how bytes serialize) ×
 **medium** (where bytes live) × **container** (the in-memory shape). This package
 adds one medium. It does not know about CSV or Parquet, and CSV/Parquet do not know
-about S3 — they meet through the medium resolver. Adding S3 is purely additive.
+about S3 — the binding joins them. Adding S3 is purely additive.
 
 ## Install
 
@@ -20,23 +20,26 @@ about S3 — they meet through the medium resolver. Adding S3 is purely additive
 dotnet add package Flowthru.Extensions.AWS.S3
 ```
 
-Register the medium, then target S3 by writing an `s3://` path anywhere a path is accepted:
+Register the medium, then bind any file format to an object with `.OnS3(bucket).At(key)`:
 
 ```csharp
 services.AddFlowthru(b =>
 {
     b.UseS3();                       // credentials via the standard AWS chain
-    b.RegisterCatalog<Catalog>();    // the host hands the catalog the medium resolver
+    b.RegisterCatalog<Catalog>();
 });
 
-// In the Catalog — anywhere a path is accepted:
+// In the Catalog — any file format, on an object in a bucket:
 public IItem<IEnumerable<Order>> Orders =>
     Declare(Item.Of<IEnumerable<Order>>("Orders")
-        .Bind(b => b.Csv().AtPath("s3://my-bucket/raw/orders.csv")));
+        .Bind(b => b.Csv().OnS3("my-bucket").At("raw/orders.csv")));
 ```
 
-Bare paths and `file://` still resolve to the local filesystem; only `s3://` routes
-here.
+`AtPath` stays local: it rejects an `s3://` path and points you here. The bucket and key are
+configurable like a local path, under `Flowthru:Catalog:<Label>` as `Bucket` and `Key`.
+An S3 object can be written and can say where its bytes live (`.ByteAddressable()`, which
+DuckDB uses to read it natively), but it can't stage a write (`.Staged()`): a PUT replaces
+the object at once.
 
 ## Credentials
 
@@ -87,7 +90,7 @@ no account, credentials, or network. Each object lands at `{root}/{bucket}/{key}
 the directory tree is an inspectable record of the "bucket".
 
 ```csharp
-b.UseLocalS3("/tmp/s3-stub");   // s3://demo/out.json → /tmp/s3-stub/demo/out.json
+b.UseLocalS3("/tmp/s3-stub");   // .OnS3("demo").At("out.json") → /tmp/s3-stub/demo/out.json
 ```
 
 Same provider, same medium, same Flow — only the gateway changes. This is the swap

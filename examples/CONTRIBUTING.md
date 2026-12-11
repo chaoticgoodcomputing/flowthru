@@ -349,7 +349,7 @@ _Avoid_: schema migration (suggests database DDL), upgrade (too broad)
 **Format**: The half of a file binding that says how the bytes are read and written: `b.Json()`, `b.Csv()`, `b.Parquet()`. A format's capabilities are about its encoding, such as streaming rows. Combined with a [[Medium]] to make a binding: `b.Csv().AtPath("orders.csv")`.
 _Avoid_: serializer, file type
 
-**Medium**: The half of a file binding that says where the bytes live and how they're reached: a local path (`AtPath`), or a remote store through its own method. A medium's capabilities are about the store, such as staging a write or exposing the bytes' location. `AtPath` takes local paths only; a location with a scheme (`s3://`) fails pre-flight.
+**Medium**: The half of a file binding that says where the bytes live and how they're reached: a local path (`AtPath`), or a remote store through its own method (`.OnS3(bucket).At(key)`, `.OnHttp(baseUri).At(path)`). A medium's capabilities are about the store, such as staging a write or exposing the bytes' location. `AtPath` takes local paths only; a location with a scheme (`s3://`) fails pre-flight.
 _Avoid_: backend, storage (too broad: a database binding is both format and medium)
 
 **Opt-in**: A call on an Item's declaration, before `.Bind`, that asks for a [[Capability]]: `Item.Of<IEnumerable<Order>>("Orders").Streamable().Bind(…)`. Opt-ins can come in any order. A view that needs a capability (`catalog.Orders.AsStream()`) is a build error (FT1414) when the declaration doesn't opt in.

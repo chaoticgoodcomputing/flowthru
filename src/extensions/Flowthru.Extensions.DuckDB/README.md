@@ -118,16 +118,17 @@ property the checks can't model.
 
 ## S3 endpoints
 
-Endpoints don't have to be local files: a Parquet item on an `s3://` path (via
-`Flowthru.Extensions.AWS.S3`'s `UseS3()`) works as a transform input or output unmodified — the
+Endpoints don't have to be local files: a Parquet item bound to an S3 object
+(`b.Parquet().OnS3(bucket).At(key)`, with `Flowthru.Extensions.AWS.S3`'s `UseS3()`) works as a transform input or output unmodified — the
 engine reads inputs with `read_parquet('s3://…')` and writes the output with
 `COPY … TO 's3://…'`, all inside DuckDB's `httpfs` extension. The object bytes move directly
 between the engine and the object store; nothing is staged to a local file, buffered in the CLR,
 or materialized as rows.
 
 ```csharp
-// catalog.Events on "s3://lake/raw/events.parquet", catalog.SortedEvents on
-// "s3://lake/sorted/events.parquet" — the transform wiring is identical:
+// catalog.Events bound with b.Parquet().OnS3("lake").At("raw/events.parquet"),
+// catalog.SortedEvents with .OnS3("lake").At("sorted/events.parquet") —
+// the transform wiring is identical:
 flow.AddDuckDbTransform(
   label: "sort_events",
   input: catalog.Events,
@@ -188,8 +189,8 @@ section or code-first via `UseDuckDb(opts => ...)`.
 
 ## Limitations (honest ones)
 
-- **Local files and `s3://` objects only.** An item whose bytes live behind any other remote
-  scheme (`https://`, `ftp://`, …) fails the step with a typed error (`FTDDB4001`).
+- **Local files and S3 objects only.** An item whose bytes live behind any other remote
+  medium fails the step with a typed error (`FTDDB4001`).
   Non-byte-addressable items (memory, database) are rejected at wire-up.
 - **`httpfs` may need the network once.** The bundled engine doesn't statically link `httpfs`,
   so the first S3 transform on a host downloads it unless it was pre-provisioned (see the S3
