@@ -198,7 +198,7 @@ internal sealed class NpgsqlRawCopyStagedImportChannel<T> : StagedBulkImportChan
         source: $"NpgsqlStagedImport[{typeof(T).Name}].Load"
       );
 
-    public FlowIO<FlowUnit> Promote() =>
+    public FlowIO<FlowUnit> Publish() =>
       FlowIO.LiftAsync(
         async ct =>
         {
@@ -213,7 +213,7 @@ internal sealed class NpgsqlRawCopyStagedImportChannel<T> : StagedBulkImportChan
           }
           return FlowUnit.Default;
         },
-        source: $"NpgsqlStagedImport[{typeof(T).Name}].Promote"
+        source: $"NpgsqlStagedImport[{typeof(T).Name}].Publish"
       );
 
     public FlowIO<FlowUnit> Discard() =>

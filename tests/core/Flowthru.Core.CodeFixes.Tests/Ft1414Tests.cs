@@ -33,6 +33,7 @@ public class Ft1414Tests
         public sealed class ItemAnchor<T, TEnv>
         {
             public ItemAnchor<T, TEnv> Streamable() => this;
+            public ItemAnchor<T, TEnv> Staged() => this;
             public ItemAnchor<T, TEnv> BulkImportable() => this;
             public ItemAnchor<T, TEnv> CheckExists() => this;
             public ItemAnchor<T, TEnv> Bind(Func<BindingBuilder<T>, IBinding<T>> bind) => this;
@@ -65,6 +66,7 @@ public class Ft1414Tests
         {
             public static object AsStream<TRow>(this IItem<IEnumerable<TRow>> item) => null!;
             public static InPlaceView<T> InPlace<T>(this IItem<T> item) => null!;
+            public static IItem<T> Staging<T>(this IItem<T> item) => item;
         }
 
         public static class Transfers
@@ -140,6 +142,31 @@ public class Ft1414Tests
       )
     );
     test.FixedState.Sources.Add(("/0/Reader.cs", Reader("Reader", "catalog.Orders.AsStream()")));
+    await test.RunAsync();
+  }
+
+  [Test]
+  public async Task TheStagingItem_OfAnItemDeclaredWithoutStaged_GetsStaged()
+  {
+    var test = Test();
+    test.TestState.Sources.Add(("/0/Stubs.cs", Stubs));
+    test.TestState.Sources.Add(
+      (
+        "/0/Catalog.cs",
+        Catalog("""Declare(Item.Of<IEnumerable<int>>("Orders").Bind(b => b.Memory()))""")
+      )
+    );
+    test.TestState.Sources.Add(
+      ("/0/Reader.cs", Reader("Reader", "{|FT1414:catalog.Orders.Staging()|}"))
+    );
+    test.FixedState.Sources.Add(("/0/Stubs.cs", Stubs));
+    test.FixedState.Sources.Add(
+      (
+        "/0/Catalog.cs",
+        Catalog("""Declare(Item.Of<IEnumerable<int>>("Orders").Staged().Bind(b => b.Memory()))""")
+      )
+    );
+    test.FixedState.Sources.Add(("/0/Reader.cs", Reader("Reader", "catalog.Orders.Staging()")));
     await test.RunAsync();
   }
 

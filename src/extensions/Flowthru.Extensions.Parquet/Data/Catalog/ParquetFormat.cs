@@ -87,7 +87,7 @@ public sealed record ParquetFormat<TRow>
   public ISupportsStreamingView<TRow> CreateStreamingView(BindingContext context) =>
     Composed(MediumOf(context));
 
-  /// <summary>Write the file aside, then promote or discard it.</summary>
+  /// <summary>Write the file aside, then publish or discard it.</summary>
   public ISupportsStagedWrite<IEnumerable<TRow>> CreateStagedWrite(BindingContext context) =>
     Composed(MediumOf(context));
 
