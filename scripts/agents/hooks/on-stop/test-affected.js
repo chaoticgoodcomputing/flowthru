@@ -1,9 +1,13 @@
 #!/usr/bin/env node
 
 /**
- * Stop hook: runs `nx affected -t test` against this branch and blocks on failures.
+ * Stop hook: runs the `test` target of every project affected on this branch and
+ * blocks on failures.
  * - Base: the merge-base with `main`, so committed branch work counts, plus
  *   uncommitted and untracked changes (nx compares the base to the working tree).
+ * - .NET test projects run with a minimal console logger, which the summary
+ *   parsing below relies on. Other test targets (vitest, node:test) run without
+ *   it, since they reject `--logger`.
  * - nx can't list projects: says the check could not run, without blocking.
  * - No affected projects: skips entirely.
  * - All tests pass: brief success message via systemMessage.
@@ -180,6 +184,39 @@ function listAffectedProjects(repoRoot, base) {
   return { error: `\`pnpm nx show projects\` printed something other than a JSON list\n${tail(r.stdout)}` };
 }
 
+/**
+ * Names of the repo's .NET projects. The nx dotnet plugin names a project after
+ * its `.csproj`, and the projects that wrap a `.csproj` in a `project.json` keep
+ * that name and forward their arguments to `dotnet test`.
+ */
+function dotnetProjects(repoRoot) {
+  const r = spawnSync('git', ['ls-files', '-z', '--', '*.csproj'], { cwd: repoRoot, encoding: 'utf-8' });
+  if (r.status !== 0) return new Set();
+  return new Set(
+    r.stdout
+      .split('\0')
+      .filter((p) => p !== '')
+      .map((p) => p.slice(p.lastIndexOf('/') + 1).replace(/\.csproj$/, '')),
+  );
+}
+
+const DOTNET_LOGGER = ['--logger', 'console;verbosity=minimal'];
+
+/**
+ * The nx invocations that test `affectedProjects`: .NET projects with the
+ * minimal console logger, every other project without it.
+ */
+function testRuns(affectedProjects, dotnet) {
+  const run = (projects, extra) =>
+    projects.length === 0
+      ? []
+      : [['nx', 'run-many', '-t', 'test', `--projects=${projects.join(',')}`, '--output-style=stream', ...extra]];
+  return [
+    ...run(affectedProjects.filter((p) => dotnet.has(p)), DOTNET_LOGGER),
+    ...run(affectedProjects.filter((p) => !dotnet.has(p)), []),
+  ];
+}
+
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
@@ -261,32 +298,40 @@ function main() {
     }
   }
 
-  const child = spawn(
-    'pnpm',
-    ['nx', 'affected', '-t', 'test', `--base=${base}`, '--output-style=stream', '--logger', 'console;verbosity=minimal'],
-    { cwd: repoRoot },
-  );
-
-  readline.createInterface({ input: child.stdout }).on('line', processLine);
-  readline.createInterface({ input: child.stderr }).on('line', processLine);
+  const pending = testRuns(affectedProjects, dotnetProjects(repoRoot));
+  let child = null;
+  let exitCode = 0;
 
   const deadlineTimer = setTimeout(() => {
     run.timedOut = true;
-    child.kill('SIGTERM');
+    if (child) child.kill('SIGTERM');
   }, budgetMs);
 
-  child.on('error', (err) => {
-    clearTimeout(deadlineTimer);
-    emit(notice(`nx affected test: could not run (${err.message}).`));
-  });
-
-  child.on('close', (exitCode) => {
+  const finish = () => {
     clearTimeout(deadlineTimer);
     const elapsedSec = Math.round((Date.now() - startTime) / 1000);
     emit(buildResult({ ...run, elapsedSec, exitCode }));
-  });
+  };
+
+  // The runs go one after another, so they share the deadline and the output.
+  const next = () => {
+    const args = pending.shift();
+    if (!args || run.timedOut) return finish();
+    child = spawn('pnpm', args, { cwd: repoRoot });
+    readline.createInterface({ input: child.stdout }).on('line', processLine);
+    readline.createInterface({ input: child.stderr }).on('line', processLine);
+    child.on('error', (err) => {
+      clearTimeout(deadlineTimer);
+      emit(notice(`nx affected test: could not run (${err.message}).`));
+    });
+    child.on('close', (code) => {
+      if (exitCode === 0 && code !== 0) exitCode = code;
+      next();
+    });
+  };
+  next();
 }
 
 if (require.main === module) main();
 
-module.exports = { buildResult, extractFailureBlocks };
+module.exports = { buildResult, extractFailureBlocks, testRuns, dotnetProjects };
