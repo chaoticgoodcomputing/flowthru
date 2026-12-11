@@ -61,7 +61,7 @@ public IItem<IEnumerable<TrainingData>> TrainSplit =>
 _(source: [`SpaceflightsEFCore/Catalog.ModelInput.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/SpaceflightsEFCore/Data/_05_ModelInput/Catalog.ModelInput.cs))_
 <!-- flowthru:snippet:docs:item-efcore-table:end -->
 
-Add `.WithQuery(q => q.OrderBy(…))` to shape or order the read, `.WithSave(…)` to replace the default save (pass `WriteMode.Append` or `WriteMode.Merge` when it keeps existing rows, so `Auto` checks also run after the write), and `.AllowEmpty()` for a table that may legitimately be empty.
+Add `.WithQuery(q => q.OrderBy(…))` to shape or order the read (a `WithQuery` that filters, such as `Where` or `Take`, makes the item read-only: a step that writes it fails pre-flight with FT3013), `.WithSave(…)` to replace the default save (pass `WriteMode.Append` or `WriteMode.Merge` when it keeps existing rows, so `Auto` checks also run after the write), and `.AllowEmpty()` for a table that may legitimately be empty.
 
 Built-in checks are opt-in. `.CheckWriteTarget()` on a table a Flow writes makes pre-flight confirm the table is reachable and its columns match the entity (the item above declares it). On a table no Flow writes, declare `.CheckExists().CheckConformsToSchema()` to compare the live columns with the entity on a sample of rows.
 
