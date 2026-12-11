@@ -29,7 +29,7 @@ public abstract record StepUncacheableReason
   public sealed record NoCodeVersion : StepUncacheableReason;
 
   /// <summary>
-  /// The step declared one or more <see cref="Flowthru.Step.IStepNode.ServiceDependencies"/>.
+  /// The step declared one or more <see cref="Flowthru.Data.Catalog.INode.ServiceDependencies"/>.
   /// The cache plan can't fingerprint runtime service state, so any
   /// service-dep makes the step uncacheable.
   /// </summary>

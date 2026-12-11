@@ -2,7 +2,7 @@ namespace Flowthru.Validation.Runtime;
 
 /// <summary>
 /// Language-agnostic identity of a runtime service a step depends on.
-/// Used as the element type of <see cref="IStepNode.ServiceDependencies"/>
+/// Used as the element type of <see cref="Flowthru.Data.Catalog.INode.ServiceDependencies"/>
 /// and the carrier through which the pre-flight inspector pipeline
 /// resolves and probes services. Core ships the <see cref="CSharp"/>
 /// variant; extensions add their own variants via the open

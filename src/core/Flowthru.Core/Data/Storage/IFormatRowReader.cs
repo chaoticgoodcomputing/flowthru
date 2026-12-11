@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 
 namespace Flowthru.Data.Storage;
 
@@ -20,6 +19,6 @@ public interface IFormatRowReader<TRow> : IFormatBase<TRow>
   /// </summary>
   IAsyncEnumerable<TRow> DeserializeRows(
     Stream stream,
-    [EnumeratorCancellation] CancellationToken cancellationToken = default
+    CancellationToken cancellationToken = default
   );
 }
