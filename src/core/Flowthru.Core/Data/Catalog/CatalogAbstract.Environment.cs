@@ -43,14 +43,6 @@ public abstract class CatalogAbstract<TEnv> : CatalogAbstract, IEnvironmentCatal
   protected CatalogAbstract(string? catalogLabel = null)
     : base(catalogLabel) { }
 
-  /// <inheritdoc cref="CatalogAbstract(string?, IStorageMediumResolver?)"/>
-  protected CatalogAbstract(string? catalogLabel, IStorageMediumResolver? resolver)
-    : base(catalogLabel, resolver) { }
-
-  /// <inheritdoc cref="CatalogAbstract(IStorageMediumResolver?)"/>
-  protected CatalogAbstract(IStorageMediumResolver? resolver)
-    : base(resolver) { }
-
   /// <summary>
   /// The item entry point for this catalog: <c>Item.Of&lt;T&gt;(label)</c>
   /// gives an <see cref="ItemAnchor{T, TEnv}"/> over

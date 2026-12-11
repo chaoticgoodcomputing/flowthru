@@ -20,13 +20,13 @@ namespace Flowthru.Data.Storage;
 /// optimised file-stream paths for I/O and inspection. The
 /// <see cref="IStorageMedium"/> constructors compose over any medium —
 /// HTTP, S3, etc. — and route I/O through the medium's stream
-/// primitives, which is the path Phase 1 of the smart-caching RFC
-/// uses to make <c>Item.Of&lt;T&gt;().Json().AtUri("https://…")</c>
-/// work end-to-end.
+/// primitives, so <c>b.Json().OnHttp(baseUri).At(path)</c> works
+/// end-to-end.
 /// </para>
 /// </remarks>
 public sealed class SingletonJsonAdapter<T>
   : IStorageAdapter<T>,
+    IHasStorageMedium,
     ISupportsFingerprint,
     ISupportsByteLocation
   where T : notnull, IStructuredSerializable
@@ -61,8 +61,7 @@ public sealed class SingletonJsonAdapter<T>
 
   /// <summary>
   /// Construct an adapter over an arbitrary <see cref="IStorageMedium"/>
-  /// — typically the result of resolving a non-filesystem URI through
-  /// an <see cref="IStorageMediumResolver"/>. The medium's
+  /// — typically a remote one a typed medium built. The medium's
   /// <see cref="IStorageMedium.ReadStream"/> /
   /// <see cref="IStorageMedium.WriteStream"/> primitives are used for
   /// I/O and inspection.
@@ -116,6 +115,9 @@ public sealed class SingletonJsonAdapter<T>
 
   /// <inheritdoc/>
   public StorageTraits Traits => _medium.Traits;
+
+  /// <summary>The medium the document is read from and written to.</summary>
+  IStorageMedium IHasStorageMedium.Medium => _medium;
 
   /// <inheritdoc/>
   public FlowIO<T> Load()
@@ -508,4 +510,11 @@ public sealed class SingletonJsonAdapter<T>
           )
         )
       );
+}
+
+/// <summary>An adapter that reads and writes through one medium Core can reach.</summary>
+internal interface IHasStorageMedium
+{
+  /// <summary>The medium.</summary>
+  IStorageMedium Medium { get; }
 }

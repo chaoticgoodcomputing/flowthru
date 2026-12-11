@@ -116,31 +116,21 @@ public sealed class EnumerableItemFactory
   internal EnumerableItemFactory() { }
 
   /// <summary>
-  /// JSON file holding an array of <typeparamref name="TRow"/> rows.
-  /// Composes a resolver-dispatched <see cref="IStorageMedium"/> +
+  /// Local JSON file holding an array of <typeparamref name="TRow"/> rows.
+  /// Composes a <see cref="FileStorageMedium"/> +
   /// <see cref="JsonFormatSerializer{TRow}"/> +
   /// <see cref="EnumerableContainerAdapter{T}"/>.
   /// </summary>
   /// <param name="label">Catalog label for DAG resolution.</param>
   /// <param name="filePath">
-  /// Path or URI to the JSON source. Bare paths and <c>file://</c>
-  /// URIs always resolve to a <see cref="FileStorageMedium"/>; other
-  /// schemes (e.g. <c>https://</c>) require a corresponding provider
-  /// registered with <paramref name="resolver"/>.
+  /// Local path to the JSON file, or a <c>file://</c> URI. A remote file is
+  /// bound through its medium in a catalog instead:
+  /// <c>.Bind(b =&gt; b.Json().OnS3(bucket).At(key))</c>.
   /// </param>
-  /// <param name="resolver">
-  /// Optional storage-medium resolver. When null, falls back to
-  /// <see cref="StorageMediumResolver.Filesystem"/>.
-  /// </param>
-  public IItem<IEnumerable<TRow>> Json<TRow>(
-    string label,
-    string filePath,
-    IStorageMediumResolver? resolver = null
-  )
+  public IItem<IEnumerable<TRow>> Json<TRow>(string label, string filePath)
     where TRow : notnull, IStructuredSerializable
   {
-    var effective = resolver ?? StorageMediumResolver.Current ?? StorageMediumResolver.Filesystem;
-    var medium = effective.Resolve(filePath);
+    var medium = new LocalMedium(filePath).CreateMedium(BindingContext.Empty);
     return new Item<IEnumerable<TRow>>(
       label,
       new ComposedStorageAdapter<IEnumerable<TRow>, TRow>(
@@ -167,29 +157,14 @@ public sealed class SingletonItemFactory
   internal SingletonItemFactory() { }
 
   /// <summary>
-  /// JSON file holding a single <typeparamref name="T"/> value (object,
-  /// not an array). When <paramref name="resolver"/> is null, the
-  /// ambient <see cref="StorageMediumResolver.Current"/> is consulted;
-  /// failing that, the call resolves directly against the local
-  /// filesystem — preserving the historical bare-path fast path.
+  /// Local JSON file holding a single <typeparamref name="T"/> value
+  /// (object, not an array), at a path or a <c>file://</c> URI.
   /// </summary>
-  public IItem<T> Json<T>(string label, string filePath, IStorageMediumResolver? resolver = null)
+  public IItem<T> Json<T>(string label, string filePath)
     where T : notnull, IStructuredSerializable
   {
-    var effective = resolver ?? StorageMediumResolver.Current;
-    if (effective is null)
-    {
-      // Preserve the original bare-path fast path when no resolver is
-      // in scope — go straight to the file-backed adapter.
-      return new Item<T>(label, new SingletonJsonAdapter<T>(filePath));
-    }
-    var medium = effective.Resolve(filePath);
-    return new Item<T>(
-      label,
-      medium is FileStorageMedium fileMedium
-        ? new SingletonJsonAdapter<T>(fileMedium.FilePath)
-        : new SingletonJsonAdapter<T>(medium)
-    );
+    var medium = (FileStorageMedium)new LocalMedium(filePath).CreateMedium(BindingContext.Empty);
+    return new Item<T>(label, new SingletonJsonAdapter<T>(medium.FilePath));
   }
 
   /// <summary>In-memory singleton holding a single <typeparamref name="T"/> value.</summary>

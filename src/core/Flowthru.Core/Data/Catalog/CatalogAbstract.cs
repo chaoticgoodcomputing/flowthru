@@ -15,54 +15,14 @@ namespace Flowthru.Data.Catalog;
 public abstract class CatalogAbstract
 {
   private readonly ConcurrentDictionary<string, object> _propertyCache = new();
-  private IStorageMediumResolver? _resolver;
   private BindingContext? _bindingContext;
 
   /// <summary>The display label for this catalog instance — defaults to the type name.</summary>
   public string CatalogLabel { get; }
 
   protected CatalogAbstract(string? catalogLabel = null)
-    : this(catalogLabel, resolver: null) { }
-
-  /// <summary>
-  /// Construct a catalog with an explicit
-  /// <see cref="IStorageMediumResolver"/>, used to resolve non-filesystem
-  /// URIs in bindings when the host attaches none. When
-  /// <paramref name="resolver"/> is <c>null</c>, bindings fall back to
-  /// <see cref="StorageMediumResolver.Filesystem"/>.
-  /// </summary>
-  protected CatalogAbstract(string? catalogLabel, IStorageMediumResolver? resolver)
   {
     CatalogLabel = catalogLabel ?? GetType().Name;
-    _resolver = resolver;
-  }
-
-  /// <summary>
-  /// Construct a catalog with an explicit
-  /// <see cref="IStorageMediumResolver"/>; label defaults to the
-  /// concrete type's name.
-  /// </summary>
-  protected CatalogAbstract(IStorageMediumResolver? resolver)
-    : this(catalogLabel: null, resolver) { }
-
-  /// <summary>
-  /// The storage-medium resolver this catalog's bindings resolve
-  /// non-filesystem URIs with. May be <c>null</c>, in which case bindings
-  /// fall back to <see cref="StorageMediumResolver.Filesystem"/>.
-  /// </summary>
-  public IStorageMediumResolver? Resolver => _resolver;
-
-  /// <summary>
-  /// Install an <see cref="IStorageMediumResolver"/> on this catalog
-  /// after construction. Used by the hosting layer to attach the
-  /// DI-resolved resolver to catalogs whose user-supplied constructor
-  /// did not thread one through. Idempotent — re-setting the same
-  /// resolver is a no-op; replacing a non-null resolver with a
-  /// different one is intentionally allowed for advanced scenarios.
-  /// </summary>
-  internal void AttachResolver(IStorageMediumResolver? resolver)
-  {
-    _resolver = resolver;
   }
 
   /// <summary>
@@ -214,9 +174,8 @@ public abstract class CatalogAbstract
     where T : notnull
     where TAnchor : ItemAnchorBase<T, TEnv, TAnchor>
   {
-    var context = new BindingContext(resolver: _resolver).ForItem(item.Label);
+    var context = new BindingContext().ForItem(item.Label);
     var (binding, evidence) = item.Resolve(context, replacement.For<T>());
-    using var _scope = StorageMediumResolver.PushAmbient(_resolver);
     return new Item<T>(
       item.Label,
       binding.CreateAdapter(context),
@@ -273,7 +232,7 @@ public abstract class CatalogAbstract
           + "no binding. Add .Bind(b => …) to its declaration."
       );
     }
-    var context = _bindingContext ?? new BindingContext(resolver: _resolver);
+    var context = _bindingContext ?? BindingContext.Empty;
     var (binding, evidence) = ItemBindingException.Wrap(
       item.Label,
       () =>
@@ -285,7 +244,6 @@ public abstract class CatalogAbstract
         return (RequireDeclaredResources(item.Label, resolved), projected);
       }
     );
-    using var _scope = StorageMediumResolver.PushAmbient(context.Resolver ?? _resolver);
     var itemContext = context.ForItem(item.Label);
     var adapter = ItemBindingException.Wrap(item.Label, () => binding.CreateAdapter(itemContext));
     var capabilities = ItemBindingException.Wrap(

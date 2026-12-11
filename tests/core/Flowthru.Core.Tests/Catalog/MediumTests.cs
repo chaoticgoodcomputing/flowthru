@@ -100,6 +100,25 @@ public class MediumTests
     );
   }
 
+  [Test]
+  public void ALocalFileUri_OpensTheFileAtItsPath()
+  {
+    var file = Path.Combine(Path.GetTempPath(), "flowthru-medium", "row.json");
+
+    var medium = new LocalMedium(new Uri(file).AbsoluteUri).CreateMedium(BindingContext.Empty);
+
+    Assert.That(((FileStorageMedium)medium).FilePath, Is.EqualTo(file));
+  }
+
+  [Test]
+  public void TheDirectFactories_OpenOnlyLocalFiles()
+  {
+    Assert.That(
+      () => ItemFactory.Singleton.Json<JsonExtSingletonRow>("Row", "s3://lake/row.json"),
+      Throws.InvalidOperationException.With.Message.Contain(".OnS3(")
+    );
+  }
+
   private sealed class BucketFactory(IStorageMedium live) : IStorageMediumFactory<BucketMedium>
   {
     public IStorageMedium Create(BucketMedium medium) => live;

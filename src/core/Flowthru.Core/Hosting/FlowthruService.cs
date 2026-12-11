@@ -577,7 +577,7 @@ public sealed class FlowthruService : IFlowthruService
     var manifestLoad = manifestItem is null
       ? null
       : await CacheManifestStore
-        .LoadAsync(manifestItem, cancellationToken, _services.GetService<IStorageMediumResolver>())
+        .LoadAsync(manifestItem, cancellationToken)
         .ConfigureAwait(false);
     var stateRefusals = new List<PreFlightError>();
     if (
@@ -1234,7 +1234,7 @@ public sealed class FlowthruService : IFlowthruService
     if (manifestItem is not null)
     {
       var load = await CacheManifestStore
-        .LoadAsync(manifestItem, cancellationToken, _services.GetService<IStorageMediumResolver>())
+        .LoadAsync(manifestItem, cancellationToken)
         .ConfigureAwait(false);
       var refusals = new List<PreFlightError>();
       if (CacheManifestStore.RefusalOf(load) is { } refusal)

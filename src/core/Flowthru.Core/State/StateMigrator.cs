@@ -100,7 +100,6 @@ public sealed class StateMigrator
     var all = scope is MigrationScope.AllCatalogs;
     var selected = SelectRoutes(routing, scope);
     bool InScope(string label) => all || selected.Any(r => r.Labels.Contains(label));
-    var resolver = _services.GetService<IStorageMediumResolver>();
     var upgraders = _services.GetServices<IDocumentUpgrader>().ToList();
     var builder = new Builder();
 
@@ -117,7 +116,7 @@ public sealed class StateMigrator
         .ConfigureAwait(false);
       switch (
         await StoredDocuments
-          .ReadRawAsync(manifestItem, resolver, cancellationToken)
+          .ReadRawAsync(manifestItem, cancellationToken)
           .ConfigureAwait(false)
       )
       {
@@ -190,7 +189,6 @@ public sealed class StateMigrator
           location,
           moves,
           upgraders,
-          resolver,
           cancellationToken
         )
         .ConfigureAwait(false);
@@ -306,7 +304,6 @@ public sealed class StateMigrator
     string location,
     IReadOnlyDictionary<string, JsonObject> moves,
     IReadOnlyList<IDocumentUpgrader> upgraders,
-    IStorageMediumResolver? resolver,
     CancellationToken cancellationToken
   )
   {
@@ -316,7 +313,7 @@ public sealed class StateMigrator
     int? from;
     var steps = new List<string>();
     switch (
-      await StoredDocuments.ReadRawAsync(item, resolver, cancellationToken).ConfigureAwait(false)
+      await StoredDocuments.ReadRawAsync(item, cancellationToken).ConfigureAwait(false)
     )
     {
       case RawRead.Missing:

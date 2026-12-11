@@ -116,7 +116,6 @@ public class FileBindingTests
       Throws
         .InvalidOperationException.With.Message.Contain("local file path")
         .And.Message.Contain(".OnS3(")
-        .And.Message.Not.Contain("AtUri")
     );
   }
 

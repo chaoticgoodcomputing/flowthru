@@ -6,8 +6,7 @@ namespace Flowthru.Validation.Runtime;
 /// constrained resource (the Python worker, an EFCore database scope, a
 /// rate-limited endpoint) registers a contributor; the
 /// <see cref="CompositeServiceProfileProvider"/> aggregates all of them by
-/// conservative meet. Mirrors the <c>IStorageMediumProvider</c> /
-/// <c>StorageMediumResolver</c> composition pattern.
+/// conservative meet.
 /// </summary>
 /// <remarks>
 /// A contributor returns <c>null</c> for any dependency it doesn't

@@ -24,9 +24,9 @@ internal static class RecordedMetadataStorage
 
   /// <summary>
   /// The recorded-metadata item over <paramref name="binding"/>, labelled
-  /// <paramref name="label"/> and resolved against the host's configuration,
-  /// services and storage-medium resolver (no data root: the document belongs
-  /// to the project, not to its data).
+  /// <paramref name="label"/> and resolved against the host's configuration
+  /// and services (no data root: the document belongs to the project, not to
+  /// its data).
   /// </summary>
   public static IItem<RecordedMetadata> Bind(
     IServiceProvider services,
@@ -36,8 +36,7 @@ internal static class RecordedMetadataStorage
   {
     var context = new BindingContext(
       configuration: services.GetService<IConfiguration>(),
-      services: services,
-      resolver: services.GetService<IStorageMediumResolver>()
+      services: services
     );
     var resolved = context.Resolve(label, binding);
     return new Item<RecordedMetadata>(label, resolved.CreateAdapter(context.ForItem(label)));

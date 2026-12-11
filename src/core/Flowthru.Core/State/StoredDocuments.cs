@@ -65,12 +65,11 @@ internal static class StoredDocuments
 
   /// <summary>
   /// The JSON stored for <paramref name="item"/>, read as bytes from where its
-  /// binding says they live. A remote location is read through
-  /// <paramref name="resolver"/>.
+  /// binding says they live. A remote location is read through the item's
+  /// own medium.
   /// </summary>
   public static async Task<RawRead> ReadRawAsync<T>(
     IItem<T> item,
-    IStorageMediumResolver? resolver,
     CancellationToken cancellationToken
   )
   {
@@ -108,10 +107,8 @@ internal static class StoredDocuments
         case ByteLocation.LocalFile local:
           text = await File.ReadAllTextAsync(local.Path, cancellationToken).ConfigureAwait(false);
           break;
-        case ByteLocation.RemoteUri remote:
-          var medium = (resolver ?? StorageMediumResolver.Filesystem).Resolve(
-            remote.Uri.ToString()
-          );
+        case ByteLocation.RemoteUri
+          when item is Item<T> { Storage: IHasStorageMedium { Medium: var medium } }:
           var opened = await medium.ReadStream().Run(cancellationToken).ConfigureAwait(false);
           if (opened is not EffResult<Stream>.Success { Value: var stream })
             return new RawRead.Failed("its storage couldn't be read");

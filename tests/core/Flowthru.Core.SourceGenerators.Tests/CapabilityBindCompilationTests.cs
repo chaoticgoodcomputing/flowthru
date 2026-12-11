@@ -73,6 +73,23 @@ public class CapabilityBindCompilationTests
       public IStorageAdapter<T> CreateAdapter(BindingContext context) => throw new NotImplementedException();
     }
 
+    // A remote medium that can be read but not written.
+    public sealed record Feed(string Url) : Medium<Feed>
+    {
+      protected override Feed Self => this;
+      public override string Location => Url;
+      public override IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+      public override Feed WithValues(IReadOnlyDictionary<string, string> values) => this;
+      public override IStorageMedium CreateMedium(BindingContext context) => throw new NotImplementedException();
+    }
+
+    public static class Feeds
+    {
+      public static FileBinding<T, TFormat, Feed> OnFeed<T, TFormat>(this FileFormat<T, TFormat> format, string url)
+        where T : notnull
+        where TFormat : FileFormat<T, TFormat> => format.On(new Feed(url));
+    }
+
     public static class Stores
     {
       public static Warehouse<TRow> Warehouse<TRow>(this BindingBuilder<IEnumerable<TRow>> b) where TRow : notnull => new();
@@ -209,7 +226,7 @@ public class CapabilityBindCompilationTests
   [Test]
   public async Task Staged_AMediumThatCantStage_FailsOnThatArm()
   {
-    // The format half stages; the medium half (a remote URI) doesn't.
+    // The format half stages; the medium half (a read-only feed) doesn't.
     var errors = await ErrorsAsync(
       EnvCatalog(
         """
@@ -218,7 +235,7 @@ public class CapabilityBindCompilationTests
             .Bind((env, b) => env switch
             {
               Development => b.Json().AtPath("orders.json"),
-              Production => b.Json().AtUri("https://example.org/orders.json"),
+              Production => b.Json().OnFeed("https://example.org/orders.json"),
             }));
         """
       )
@@ -293,7 +310,7 @@ public class CapabilityBindCompilationTests
           public IItem<IEnumerable<Order>> Orders => Declare(Item.Of<IEnumerable<Order>>("Orders")
             .Bind((env, b) => env switch
             {
-              Development => b.Json().AtUri("https://example.org/orders.json"),
+              Development => b.Json().OnFeed("https://example.org/orders.json"),
               Production => b.Ledger(),
             }));
         """

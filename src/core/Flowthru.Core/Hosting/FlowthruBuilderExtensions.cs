@@ -225,7 +225,7 @@ internal static class CacheStorage
 
   /// <summary>
   /// The manifest item over <paramref name="binding"/>, resolved against the
-  /// host's configuration, services and storage-medium resolver (no data root).
+  /// host's configuration and services (no data root).
   /// </summary>
   public static IItem<CacheManifest> Bind(
     IServiceProvider services,
@@ -234,8 +234,7 @@ internal static class CacheStorage
   {
     var context = new BindingContext(
       configuration: services.GetService<IConfiguration>(),
-      services: services,
-      resolver: services.GetService<IStorageMediumResolver>()
+      services: services
     );
     var resolved = context.Resolve(Label, binding);
     return new Item<CacheManifest>(Label, resolved.CreateAdapter(context.ForItem(Label)));

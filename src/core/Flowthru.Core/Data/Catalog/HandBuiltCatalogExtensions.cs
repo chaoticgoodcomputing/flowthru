@@ -24,10 +24,7 @@ public static class HandBuiltCatalogExtensions
   /// </code>
   /// </example>
   /// <param name="catalog">The hand-built catalog.</param>
-  /// <param name="context">
-  /// What its items bind against. When it names no
-  /// <see cref="BindingContext.Resolver"/>, the catalog's own resolver is used.
-  /// </param>
+  /// <param name="context">What its items bind against.</param>
   /// <returns><paramref name="catalog"/>, for chaining.</returns>
   /// <exception cref="InvalidOperationException">
   /// An item of <paramref name="catalog"/> was already declared (and bound).
@@ -44,16 +41,7 @@ public static class HandBuiltCatalogExtensions
           + "context can no longer change. Call WithBindingContext(…) before reading any item."
       );
     }
-    catalog.AttachBindingContext(
-      context.Resolver is null && catalog.Resolver is not null
-        ? new BindingContext(
-          context.Configuration,
-          context.DataRoot,
-          context.Services,
-          catalog.Resolver
-        )
-        : context
-    );
+    catalog.AttachBindingContext(context);
     return catalog;
   }
 

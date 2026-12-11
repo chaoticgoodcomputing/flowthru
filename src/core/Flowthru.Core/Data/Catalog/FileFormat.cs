@@ -80,14 +80,6 @@ public abstract record FileFormat<T, TSelf> : IAnd<TSelf, TSelf>
     where TMedium : Medium<TMedium> => new(Self, medium);
 
   /// <summary>
-  /// Store the value at <paramref name="uri"/>, opened through the host's
-  /// storage-medium resolver by its scheme (<c>s3://</c>, <c>https://</c>).
-  /// A stopgap until each remote medium has its own method; it promises no
-  /// capability (see <see cref="UriMedium"/>).
-  /// </summary>
-  public FileBinding<T, TSelf, UriMedium> AtUri(string uri) => new(Self, new UriMedium(uri));
-
-  /// <summary>
   /// The format's configurable options, keyed by configuration key. Only set
   /// options need appear.
   /// </summary>
