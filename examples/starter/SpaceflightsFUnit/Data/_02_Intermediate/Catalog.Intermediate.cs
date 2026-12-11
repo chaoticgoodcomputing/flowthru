@@ -23,7 +23,8 @@ public partial class Catalog
       Item.Of<IEnumerable<PreprocessedCompanySchema>>("PreprocessedCompanies")
         // Built-ins this item opts into. The write-target probe runs at
         // pre-flight, so an unwritable output directory fails before any step
-        // runs. Every stored row reading back is a property of data the run
+        // runs. (Local file outputs rarely need it; it's here to show it. Its
+        // usual home is a database or remote output.) Every stored row reading back is a property of data the run
         // writes, so on this item it runs on demand (`flowthru check`).
         .CheckWriteTarget()
         .CheckEveryRowDeserializes()
