@@ -14,7 +14,7 @@ namespace Flowthru.Extensions.AWS.S3.Tests;
 
 /// <summary>
 /// Prototype validation for the issue #111 fix: declaring
-/// <c>S3Options.MaxConcurrentReads</c> bounds how many <c>s3://</c> Parquet reads
+/// <c>S3Options.MaxConcurrentReads</c> bounds how many S3 Parquet reads
 /// the scheduler dispatches at once. All S3 reads share one memory-domain
 /// conflict key (<c>Read:s3:read</c>), so distinct objects gate together — the
 /// property a per-object key would miss. Runs offline over
@@ -25,7 +25,7 @@ namespace Flowthru.Extensions.AWS.S3.Tests;
 [Category("AwsS3")]
 public class S3ReadCapacityGatingTests
 {
-  // Four independent read steps, each loading a distinct s3:// Parquet object,
+  // Four independent read steps, each loading a distinct S3 Parquet object,
   // run at Parallelism=4. Returns the observed peak concurrency.
   private static async Task<int> ObservePeakConcurrency(int? maxConcurrentReads)
   {
@@ -40,17 +40,18 @@ public class S3ReadCapacityGatingTests
     }
     services.AddFlowthru(b => b.UseS3(new LocalFileS3Gateway(root)));
     using var sp = services.BuildServiceProvider();
-    var resolver = sp.GetRequiredService<IStorageMediumResolver>();
+    var context = new BindingContext(services: sp);
     var profiles = sp.GetRequiredService<IServiceProfileProvider>();
 
-    // Seed four distinct s3:// Parquet objects.
+    // Seed four distinct S3 Parquet objects.
     var items = new List<IItem<IEnumerable<PqRow>>>();
     for (var i = 0; i < 4; i++)
     {
-      var item = ItemFactory.Enumerable.Parquet<PqRow>(
-        label: $"s3cap-{runId}-obj{i}",
-        filePath: $"s3://cap-bucket/{runId}/obj{i}.parquet",
-        resolver: resolver
+      var key = $"{runId}/obj{i}.parquet";
+      var item = ItemFactory.Bind(
+        Item.Of<IEnumerable<PqRow>>($"s3cap-{runId}-obj{i}")
+          .Bind(b => b.Parquet().OnS3("cap-bucket").At(key)),
+        context
       );
       await item.Save(
           new[]
@@ -135,7 +136,7 @@ public class S3ReadCapacityGatingTests
     Assert.That(
       peak,
       Is.EqualTo(2),
-      "With MaxConcurrentReads=2, four steps reading distinct s3:// objects must never "
+      "With MaxConcurrentReads=2, four steps reading distinct S3 objects must never "
         + "exceed 2 in flight — they share the memory-domain read key (issue #111 fix)."
     );
   }
@@ -162,11 +163,17 @@ public class S3ReadCapacityGatingTests
     services.Configure<S3Options>(o => o.MaxConcurrentReads = 3);
     services.AddFlowthru(b => b.UseS3(new LocalFileS3Gateway(root)));
     using var sp = services.BuildServiceProvider();
-    var resolver = sp.GetRequiredService<IStorageMediumResolver>();
+    var context = new BindingContext(services: sp);
     var profiles = sp.GetRequiredService<IServiceProfileProvider>();
 
-    var itemA = ItemFactory.Enumerable.Parquet<PqRow>("A", "s3://b/a.parquet", resolver);
-    var itemB = ItemFactory.Enumerable.Parquet<PqRow>("B", "s3://b/other/b.parquet", resolver);
+    var itemA = ItemFactory.Bind(
+      Item.Of<IEnumerable<PqRow>>("A").Bind(b => b.Parquet().OnS3("b").At("a.parquet")),
+      context
+    );
+    var itemB = ItemFactory.Bind(
+      Item.Of<IEnumerable<PqRow>>("B").Bind(b => b.Parquet().OnS3("b").At("other/b.parquet")),
+      context
+    );
 
     var depA = itemA.ServiceDependencies.Single();
     var depB = itemB.ServiceDependencies.Single();
@@ -179,7 +186,7 @@ public class S3ReadCapacityGatingTests
     Assert.That(
       ConflictKeys.KeyFor(depA, ConflictOp.Read),
       Is.EqualTo(ConflictKeys.KeyFor(depB, ConflictOp.Read)),
-      "distinct s3:// objects must resolve to the SAME read conflict key so they gate together"
+      "distinct S3 objects must resolve to the SAME read conflict key so they gate together"
     );
     Assert.That(
       profiles.Resolve(depA).CapacityFor(ConflictOp.Read),

@@ -15,13 +15,13 @@ using Parquet;
 namespace Flowthru.Extensions.AWS.S3.Tests;
 
 /// <summary>
-/// Integration coverage for reading many <c>s3://</c> Parquet Items concurrently —
+/// Integration coverage for reading many S3 Parquet Items concurrently —
 /// the shape that crash-loops in production under a memory-constrained host
 /// (issue #111). Drives the full production path: <c>UseS3()</c> →
 /// <see cref="Flowthru.Data.Storage.S3.S3StorageMedium"/> → the AWS gateway's
 /// forward-only response body → the Parquet buffering path → the runtime DTO,
 /// fanning out N concurrent <c>Item.Load()</c>s exactly as the parallel scheduler
-/// dispatches a wide layer of parallel-safe s3:// inputs.
+/// dispatches a wide layer of parallel-safe S3 inputs.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -125,15 +125,15 @@ public class ParquetOverS3ConcurrencyTests
       })
     );
     using var sp = services.BuildServiceProvider();
-    var resolver = sp.GetRequiredService<IStorageMediumResolver>();
+    var context = new BindingContext(services: sp);
 
     var items = Enumerable
       .Range(0, _objects)
       .Select(i =>
-        ItemFactory.Enumerable.Parquet<PqRow>(
-          label: $"obj{i}",
-          filePath: $"s3://{_bucket}/{ObjectKey(i)}",
-          resolver: resolver
+        ItemFactory.Bind(
+          Item.Of<IEnumerable<PqRow>>($"obj{i}")
+            .Bind(b => b.Parquet().OnS3(_bucket).At(ObjectKey(i))),
+          context
         )
       )
       .ToList();

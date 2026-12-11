@@ -17,16 +17,16 @@ namespace Flowthru.Extensions.AWS.S3.Tests;
 
 /// <summary>
 /// Regression coverage for reading a <strong>multi-row-group</strong>
-/// <c>s3://</c> Parquet object back through the <em>streaming</em> catalog view —
+/// S3 Parquet object back through the <em>streaming</em> catalog view —
 /// the path that bounds peak read memory to O(one row group) instead of
 /// O(whole object). Drives the production wiring end-to-end:
-/// <c>ItemFactory.Enumerable.Parquet(...).AsStream()</c> →
+/// a <c>.Streamable()</c> item's <c>.AsStream()</c> →
 /// <c>Load()</c> (deferred <see cref="FlowSource{T}"/>) →
 /// <c>Compile().ToList()</c>/<c>Fold</c>, over a real S3 HTTP server (Adobe S3Mock) whose
 /// forward-only response body forces the Parquet reader's
 /// <c>SeekableSpill</c> (temp-file spill, one row group resident at a time).
 /// A wide fan-out of concurrent streaming reads mirrors the parallel scheduler
-/// dispatching a whole layer of <c>s3://</c> inputs (issue #124).
+/// dispatching a whole layer of S3 inputs (issue #124).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -268,9 +268,11 @@ public class StreamingParquetOverS3Tests
 
   private IReadOnlyItem<FlowSource<PqRow>> ParquetItem(ServiceProvider sp, string key)
   {
-    var resolver = sp.GetRequiredService<IStorageMediumResolver>();
     return ItemFactory
-      .Enumerable.Parquet<PqRow>(label: key, filePath: $"s3://{Bucket}/{key}", resolver: resolver)
+      .Bind(
+        Item.Of<IEnumerable<PqRow>>(key).Streamable().Bind(b => b.Parquet().OnS3(Bucket).At(key)),
+        new BindingContext(services: sp)
+      )
       .AsStream();
   }
 

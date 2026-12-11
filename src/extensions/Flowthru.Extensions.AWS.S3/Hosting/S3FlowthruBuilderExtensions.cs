@@ -1,4 +1,4 @@
-using Flowthru.Data.Storage;
+using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage.S3;
 using Flowthru.Data.Storage.S3.Local;
 using Flowthru.Validation.Runtime;
@@ -11,12 +11,9 @@ using Microsoft.Extensions.Options;
 namespace Flowthru.Hosting;
 
 /// <summary>
-/// Extension methods that register the S3 storage-medium provider with
-/// <see cref="IFlowthruBuilder"/>. Once one of these is called, any catalog item
-/// declared with an <c>s3://bucket/key</c> path resolves through the shared
-/// <see cref="IStorageMediumResolver"/> to an <see cref="S3StorageMedium"/>; the
-/// format extension's smart constructor sees a normal <see cref="IStorageMedium"/>
-/// regardless of whether the source is local or on S3.
+/// Connect the host to S3. Once one of these is called, a catalog item bound
+/// to an S3 object (<c>.Bind(b =&gt; b.Csv().OnS3("lake").At("orders.csv"))</c>)
+/// reads and writes it; any file format works the same on S3 as on disk.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -31,19 +28,16 @@ namespace Flowthru.Hosting;
 public static class S3FlowthruBuilderExtensions
 {
   /// <summary>
-  /// Enable <c>s3://</c> storage-medium dispatch backed by AWS S3. Registers the
-  /// AWS-backed <see cref="IS3Gateway"/> and the <see cref="S3StorageMediumProvider"/>;
-  /// the resolver picks the provider up automatically. Configuration is bound from
-  /// the <c>Flowthru:S3</c> section; credentials resolve via the standard SDK
-  /// chain (environment, profile, instance role).
+  /// Connect to AWS S3. Configuration is bound from the <c>Flowthru:S3</c>
+  /// section; credentials resolve via the standard SDK chain (environment,
+  /// profile, instance role).
   /// </summary>
   /// <example>
   /// <code>
   /// services.AddFlowthru(b =>
   /// {
   ///   b.UseS3();
-  ///   // An item binds .Bind(b =&gt; b.Json().AtUri("s3://bucket/key.json"));
-  ///   // the host attaches the resolver, so the catalog takes none.
+  ///   // An item binds .Bind(b =&gt; b.Json().OnS3("bucket").At("key.json")).
   ///   b.RegisterCatalog&lt;Catalog&gt;();
   /// });
   /// </code>
@@ -59,11 +53,11 @@ public static class S3FlowthruBuilderExtensions
       .ValidateOnStart();
 
     builder.Services.AddSingleton<IS3Gateway, AmazonS3Gateway>();
-    return RegisterProvider(builder);
+    return RegisterMedium(builder);
   }
 
   /// <summary>
-  /// Enable <c>s3://</c> dispatch with code-first option overrides. The callback
+  /// Connect to AWS S3 with code-first option overrides. The callback
   /// runs after configuration-section binding, so it can selectively override
   /// individual values (region, endpoint, path-style).
   /// </summary>
@@ -90,13 +84,13 @@ public static class S3FlowthruBuilderExtensions
   }
 
   /// <summary>
-  /// Enable <c>s3://</c> dispatch over an explicit <see cref="IS3Gateway"/> — the
+  /// Connect to S3 through an explicit <see cref="IS3Gateway"/> — the
   /// swap point. Pass the offline <see cref="LocalFileS3Gateway"/>, a gateway
   /// wired to LocalStack/MinIO, or any custom gateway, with no change to the
   /// catalog or the flow.
   /// </summary>
   /// <param name="builder">The Flowthru builder.</param>
-  /// <param name="gateway">The gateway every <c>s3://</c> item routes through.</param>
+  /// <param name="gateway">The gateway every S3 item routes through.</param>
   public static IFlowthruBuilder UseS3(this IFlowthruBuilder builder, IS3Gateway gateway)
   {
     if (builder is null)
@@ -105,11 +99,11 @@ public static class S3FlowthruBuilderExtensions
       throw new ArgumentNullException(nameof(gateway));
 
     builder.Services.AddSingleton(gateway);
-    return RegisterProvider(builder);
+    return RegisterMedium(builder);
   }
 
   /// <summary>
-  /// Enable <c>s3://</c> dispatch backed by the shipped file-based stub rooted at
+  /// Connect to the shipped file-based stand-in for S3, rooted at
   /// <paramref name="rootDirectory"/> — a fully offline stand-in for S3 with no
   /// AWS account, credentials, or network. Each object lands at
   /// <c>{rootDirectory}/{bucket}/{key}</c>. For local development, demos, and
@@ -122,7 +116,7 @@ public static class S3FlowthruBuilderExtensions
     return builder.UseS3(new LocalFileS3Gateway(rootDirectory));
   }
 
-  private static IFlowthruBuilder RegisterProvider(IFlowthruBuilder builder)
+  private static IFlowthruBuilder RegisterMedium(IFlowthruBuilder builder)
   {
     // Resolve the read profile for the medium's shared memory-domain dependency
     // (#111). Registered on every UseS3 path; a no-op until a finite
@@ -131,7 +125,7 @@ public static class S3FlowthruBuilderExtensions
       ServiceDescriptor.Singleton<IServiceProfileContributor, S3ReadProfileContributor>()
     );
 
-    builder.Services.AddSingleton<IStorageMediumProvider>(sp => new S3StorageMediumProvider(
+    builder.Services.TryAddSingleton<IStorageMediumFactory<S3Medium>>(sp => new S3MediumFactory(
       sp.GetRequiredService<IS3Gateway>(),
       sp.GetService<IOptions<S3Options>>()?.Value.MaxConcurrentReads ?? int.MaxValue
     ));
