@@ -146,7 +146,7 @@ internal static class StoredDocuments
 
   /// <summary>
   /// Write <paramref name="value"/> to <paramref name="item"/>, through its
-  /// binding's staged write when it has one (written aside, then promoted), so
+  /// binding's staged write when it has one (written aside, then published), so
   /// the stored document is replaced whole or not at all.
   /// </summary>
   public static async Task<EffResult<FlowUnit>> WriteAsync<T>(
@@ -162,7 +162,7 @@ internal static class StoredDocuments
       if (staged is EffResult<IStagedWrite<T>>.Failure stageFailed)
         return new EffResult<FlowUnit>.Failure(stageFailed.Error);
       var write = ((EffResult<IStagedWrite<T>>.Success)staged).Value;
-      return await write.Promote().Run(cancellationToken).ConfigureAwait(false);
+      return await write.Publish().Run(cancellationToken).ConfigureAwait(false);
     }
     return await item.Save(value).Run(cancellationToken).ConfigureAwait(false);
   }

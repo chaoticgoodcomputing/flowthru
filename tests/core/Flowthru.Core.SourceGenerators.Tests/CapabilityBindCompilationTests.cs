@@ -36,14 +36,16 @@ public class CapabilityBindCompilationTests
       public int Id { get; init; }
     }
 
-    // A store that streams reads and stages writes, filling both halves itself.
+    // A store that streams reads and derives a staging item, filling both halves itself.
     public sealed record Warehouse<TRow>
       : StoreBinding<IEnumerable<TRow>, Warehouse<TRow>>,
         IStreamableBinding<TRow>,
         IStagedWriteBinding<IEnumerable<TRow>>,
-        IStagingMedium
+        IStagingMedium,
+        IStageableBinding<Warehouse<TRow>>
       where TRow : notnull
     {
+      public Warehouse<TRow> DeriveStaging() => this;
       protected override Warehouse<TRow> Self => this;
       public override string Format => "warehouse";
       public override IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
@@ -117,11 +119,11 @@ public class CapabilityBindCompilationTests
 
   private static string EnvCatalog(string items) =>
     $$"""
-    public sealed class Catalog : CatalogAbstract<Deployment>
-    {
-    {{items}}
-    }
-    """;
+      public sealed class Catalog : CatalogAbstract<Deployment>
+      {
+      {{items}}
+      }
+      """;
 
   [Test]
   public async Task Fixture_Compiles()
@@ -228,9 +230,9 @@ public class CapabilityBindCompilationTests
   }
 
   [Test]
-  public async Task Staged_AMediumThatCantStage_FailsOnThatArm()
+  public async Task Staged_AMediumThatCantDeriveAStagingItem_FailsOnThatArm()
   {
-    // The format half stages; the medium half (a read-only feed) doesn't.
+    // A local file derives its staging item; a read-only feed doesn't.
     var errors = await ErrorsAsync(
       EnvCatalog(
         """
@@ -246,6 +248,26 @@ public class CapabilityBindCompilationTests
     );
 
     Assert.That(errors.Select(e => e.Id), Does.Contain("CS0029"), Render(errors));
+  }
+
+  [Test]
+  public async Task ExplicitStaging_AcceptsAnyBinding()
+  {
+    var errors = await ErrorsAsync(
+      EnvCatalog(
+        """
+          public IItem<IEnumerable<Order>> Orders => Declare(Item.Of<IEnumerable<Order>>("Orders")
+            .Staged(b => b.Json().AtPath("staging/orders.json"))
+            .Bind((env, b) => env switch
+            {
+              Development => b.Json().AtPath("orders.json"),
+              Production => b.Ledger(),
+            }));
+        """
+      )
+    );
+
+    Assert.That(errors, Is.Empty, Render(errors));
   }
 
   [Test]
@@ -279,7 +301,11 @@ public class CapabilityBindCompilationTests
       """
     );
 
-    Assert.That(errors.Select(e => e.Id), Does.Contain("CS0029").Or.Contain("CS1662"), Render(errors));
+    Assert.That(
+      errors.Select(e => e.Id),
+      Does.Contain("CS0029").Or.Contain("CS1662"),
+      Render(errors)
+    );
   }
 
   [Test]

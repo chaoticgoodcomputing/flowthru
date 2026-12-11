@@ -85,7 +85,7 @@ schema-mismatch error enumerating every disagreement — the output file is neve
 The endpoints' checks are honored too. Each input's `BeforeRead` checks run on a separate read
 before the engine starts. The output's checks at write judge the result before it is published
 when the output's binding stages (a local Parquet file does: the engine writes to a stage that is
-promoted or discarded); otherwise its `AfterWrite` checks run on a separate read of the result,
+published or discarded); otherwise its `AfterWrite` checks run on a separate read of the result,
 and a `BeforeWrite` check asked for explicitly fails pre-flight (FT3015).
 
 ## Schema-validated SQL: pre-flight and design-time

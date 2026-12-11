@@ -240,14 +240,19 @@ public class FileBindingTests
   }
 
   [Test]
-  public void ASingleValueFileBinding_DoesNotStageWrites()
+  public void ASingleJsonDocument_StagesWrites()
   {
     Assert.That(
       StagesWrites(
         Item.Of<JsonExtSingletonRow>("Row").Bind(b => b.Json().AtPath("row.json")).Binding!
       ),
-      Is.False
+      Is.True
     );
+  }
+
+  [Test]
+  public void ATextFileBinding_DoesNotStageWrites()
+  {
     Assert.That(
       StagesWrites(Item.Of<string>("Notes").Bind(b => b.Text().AtPath("notes.txt")).Binding!),
       Is.False

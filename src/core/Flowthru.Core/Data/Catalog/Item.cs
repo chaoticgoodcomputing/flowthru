@@ -22,7 +22,8 @@ public sealed class Item<T>
     IConstrainedItem,
     IHasBindingTraits,
     IImplicitlyBoundItem,
-    IStagesWrites
+    IStagesWrites,
+    IWapItem
 {
   private readonly IStorageAdapter<T> _storage;
   private readonly ILogger _logger;
@@ -121,6 +122,50 @@ public sealed class Item<T>
   internal ItemStaging<T> Staging { get; init; } = ItemStaging<T>.None;
 
   bool IStagesWrites.StagesWrites => Staging.StagesWrites;
+
+  /// <summary>
+  /// The staging item the declaration gave this item (<c>.Staged()</c>), or
+  /// <c>null</c>: a step that writes this item writes it instead, and Core
+  /// publishes it here.
+  /// </summary>
+  internal Item<T>? StagingItem { get; init; }
+
+  /// <summary>
+  /// The item this staging item publishes to; <c>null</c> unless this is a
+  /// staging item. Set once, by the catalog that declares both.
+  /// </summary>
+  internal Item<T>? PublishesTo { get; set; }
+
+  /// <summary>Set by the catalog when the declaration says <c>.Transient()</c>.</summary>
+  internal bool IsTransient { get; init; }
+
+  IItem? IWapItem.StagingItem => StagingItem;
+
+  IItem? IWapItem.PublishesTo => PublishesTo;
+
+  bool IWapItem.IsTransient => IsTransient;
+
+  string IWapItem.StoreName => _storage.GetType().Name;
+
+  bool IWapItem.CanDelete => _storage is ISupportsDelete { CanDelete: true };
+
+  FlowIO<FlowUnit> IWapItem.Delete() =>
+    _storage is ISupportsDelete deletable
+      ? deletable.Delete()
+      : FlowIO.Fail<FlowUnit>(
+        new RuntimeError.External(
+          $"Item[{Label}].Delete",
+          new InvalidOperationException(
+            $"Item '{Label}' is stored by a {_storage.GetType().Name}, which can't delete "
+              + "what it stores."
+          )
+        )
+      );
+
+  Flow.PublishPair IWapItem.PublishPair() =>
+    PublishesTo is { } target
+      ? new Flow.PublishPair<T>(this, target)
+      : throw new InvalidOperationException($"Item '{Label}' isn't a staging item.");
 
   /// <summary>Set by the catalog when the declaration has no <c>.Bind</c>.</summary>
   internal bool BoundImplicitly { get; init; }
@@ -384,9 +429,10 @@ public sealed class Item<T>
   /// and the checks that run <c>AfterWrite</c> judge what the store holds.
   /// </remarks>
   public FlowIO<FlowUnit> Save(T data) =>
-    HasChecksOrObservations
-      ? Step.StepOutputs.Save(Step.StepOutputs.Of(this, data))
-      : WriteUnchecked(data);
+    Flow.StagingRedirect.Target(this) is var target && !ReferenceEquals(target, this)
+      ? target.Save(data)
+    : HasChecksOrObservations ? Step.StepOutputs.Save(Step.StepOutputs.Of(this, data))
+    : WriteUnchecked(data);
 
   /// <summary>
   /// Save <paramref name="data"/> without running checks, refusing when the

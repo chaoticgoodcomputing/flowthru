@@ -97,12 +97,17 @@ public sealed partial class FlowBuilder
   /// <summary>
   /// Resolve dependencies and return an immutable
   /// <see cref="BuiltFlow"/>. Throws <see cref="FlowBuildException"/>
-  /// on cycle or duplicate-producer violations — those are bugs in
-  /// the flow's wiring, surfaced eagerly here instead of at run time.
+  /// on cycle or duplicate-producer violations, or a staged item written
+  /// through a view — those are bugs in the flow's wiring, surfaced eagerly
+  /// here instead of at run time. A step that writes an item declared
+  /// <c>.Staged()</c> writes its staging item, and the flow gains the step
+  /// that publishes it.
   /// </summary>
   public BuiltFlow Build()
   {
-    var result = DependencyAnalyzer.Analyse(_steps);
+    // A write to a staged item goes to its staging item, and Core publishes
+    // it in a step of its own after the writer.
+    var result = DependencyAnalyzer.Analyse(WriteAuditPublish.Rewrite(_steps, Label));
     return result switch
     {
       DependencyAnalyzer.Result.Ok ok => new BuiltFlow(Label, ok.Order, ok.ProducerByItemLabel),

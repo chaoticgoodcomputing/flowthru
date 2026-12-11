@@ -162,7 +162,7 @@ public abstract record RuntimeError
   /// A check declared on an item failed with <c>CheckSeverity.Error</c>
   /// while a step was running. What that stopped depends on
   /// <paramref name="Timing"/>: at <c>BeforeWrite</c> nothing was
-  /// written, at <c>AfterWrite</c> a staged write wasn't promoted (an unstaged
+  /// written, at <c>AfterWrite</c> a staged write wasn't published (an unstaged
   /// one stays in the store), at <c>BeforeRead</c> the step didn't run.
   /// </summary>
   /// <param name="ItemLabel">The item's catalog label.</param>

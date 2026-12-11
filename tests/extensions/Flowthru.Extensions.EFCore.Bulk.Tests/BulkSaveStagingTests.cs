@@ -91,7 +91,7 @@ public class BulkSaveStagingTests
   }
 
   [TestCaseSource(nameof(Saves))]
-  public async Task ABulkSave_Promoted_IsCommitted(
+  public async Task ABulkSave_Published_IsCommitted(
     Func<TestDbContext, IEnumerable<TestEntity>, CancellationToken, Task> save
   )
   {
@@ -99,7 +99,7 @@ public class BulkSaveStagingTests
 
     var staged = await Ok(adapter.Stage(Incoming));
     var read = Names(await Ok(staged.Load())).ToList();
-    await Ok(staged.Promote());
+    await Ok(staged.Publish());
 
     Assert.That(Names(await Ok(adapter.Load())), Is.EqualTo(read));
   }

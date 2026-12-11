@@ -2,9 +2,9 @@ namespace Flowthru.Data.Storage;
 
 /// <summary>
 /// The writes one step's save stages together, from its first
-/// <see cref="ISupportsStagedWrite{T}.Stage"/> to its last promotion or
+/// <see cref="ISupportsStagedWrite{T}.Stage"/> until its last publish or
 /// discard (<c>AfterWrite</c>). Lets stagers over one store share
-/// what they hold open between staging and promotion.
+/// what they hold open between staging and publishing.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -15,7 +15,7 @@ namespace Flowthru.Data.Storage;
 /// </para>
 /// <para>
 /// The engine opens a session around each save and closes it when the save
-/// ends, disposing every shared resource whether or not it was promoted or
+/// ends, disposing every shared resource whether or not it was published or
 /// discarded. Outside a save, <see cref="Current"/> is <c>null</c> and a
 /// stager holds its own resources.
 /// </para>

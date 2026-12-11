@@ -70,6 +70,8 @@ public static class FlowthruDiagnosticCodes
   public const string PreFlightCheckUnhonorable = "FT3015";
   public const string PreFlightStateNeedsMigration = "FT3020";
   public const string PreFlightRecordedMetadataRefused = "FT3021";
+  public const string PreFlightPublishRungUnavailable = "FT3022";
+  public const string PreFlightTransientItemUndeletable = "FT3023";
 
   // ── FT4xxx — runtime failures ───────────────────────────────────────────
 

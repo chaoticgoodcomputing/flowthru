@@ -32,7 +32,7 @@ namespace Flowthru.Data.Storage.EFCore.Npgsql;
 /// appends by nature; this adapter defaults to
 /// <see cref="NpgsqlBulkImportMode.Replace"/> (transactional
 /// <c>TRUNCATE</c> + load) because a bulk transfer's motivating use is
-/// promotion, and replace matches the EF Core item's default save
+/// publishing, and replace matches the EF Core item's default save
 /// semantics. Pass <see cref="NpgsqlBulkImportMode.Append"/> to keep
 /// existing rows. Either way the whole import — including the truncate —
 /// runs in one transaction: a failed transfer rolls the target back to

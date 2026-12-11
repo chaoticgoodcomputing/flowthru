@@ -70,7 +70,7 @@ _(source: [`RetailDataSplitFlow/CoreCatalog.Raw.cs`](https://github.com/chaoticg
 
 ## Notes
 
-- **Read-only medium.** HTTP is a fetch source; it has no write path, so an Item that opts into `.Staged()` or `.StreamingSink()` can't bind it (a compile error at the declaration). It streams when its format does (`.Streamable()`). Use it for the raw/ingest edge — a URL an external producer publishes — and write outputs to a local or S3 medium (see `flowthru-s3`).
+- **Read-only medium.** HTTP is a fetch source; it has no write path, so an Item that opts into `.Staged()` (a derived staging item) or `.StreamingSink()` can't bind it (a compile error at the declaration). It streams when its format does (`.Streamable()`). Use it for the raw/ingest edge — a URL an external producer publishes — and write outputs to a local or S3 medium (see `flowthru-s3`).
 - **Conditional-GET caching.** Set `http.Cache` (`Directory` + `MaxAge`) so an unchanged file isn't re-downloaded every run — essential for a large dataset. Without a cache, every run re-fetches.
 - **Config knobs:** `Timeout` and `UserAgent` on the `UseHttp(http => …)` overload, or the `Flowthru:Http` config section. `MaxConcurrentRequestsPerHost` is the opt-in throttle for a rate-limited endpoint; HTTP reads are parallel-safe and unbounded by default.
 - **Format is orthogonal.** `.Csv()`, `.Parquet()`, `.Json()`, `.Xml()` all work over HTTP with the identical declaration — swap the format axis freely without touching the medium.
