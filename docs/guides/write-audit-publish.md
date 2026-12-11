@@ -17,9 +17,14 @@ public IItem<IEnumerable<Order>> Orders =>
         .Bind(b => b.Parquet().AtPath("_03_Primary/orders.parquet")));
 ```
 
-The staging item's binding is derived from the item's own: a local file stages at a file of the same name in a hidden `.staging` directory beside it (`_03_Primary/.staging/orders.parquet`). Every environment's binding derives its own, so staging follows the environment with no extra configuration. `.Staged()` doesn't compile for a binding that can't derive a staging binding.
+The staging item's binding is derived from the item's own, and each binding decides where its staging goes:
 
-To stage somewhere of your choosing, or for a binding that can't derive one, give the staging binding yourself:
+- a local file stages at a file of the same name in a hidden `.staging` directory beside it (`_03_Primary/.staging/orders.parquet`);
+- an EF Core table stages in the same table in another schema of the same database (see [Stage into a database schema](#stage-into-a-database-schema)).
+
+Every environment's binding derives its own, so staging follows the environment with no extra configuration. `.Staged()` doesn't compile for a binding that can't derive a staging binding.
+
+To stage somewhere of your choosing, or for a binding that can't derive one, give the staging binding yourself. It can be any binding of the item's type, in another store or format:
 
 ```csharp
 Item.Of<IEnumerable<Order>>("Orders")
@@ -68,14 +73,14 @@ Pre-flight picks the cheapest way for each item, without reading or writing any 
 | Way | When |
 |---|---|
 | In place | Both bindings can hand data over without copying it, and the item overwrites: a local file is renamed into place. The staging file is gone afterwards, so the writing step runs again next time. |
-| Native copy | The staging item's binding exports in bulk and the item's imports the same wire format (Postgres `COPY`). |
+| Native copy | The item's store copies the staging data itself: a table copies its staging table in the same database with one `INSERT … SELECT`. Otherwise, the staging item's binding exports in bulk and the item's imports the same wire format (Postgres `COPY`). |
 | Copy | Otherwise: the staging item is read and written to the item, staged in the item's store when it can be. |
 
 Publishing several items publishes them one at a time. If one fails, the items before it keep their new data, the rest keep their old data, and the run log says which published.
 
 ## Stage into a database schema
 
-For a database table, stage into a table of the same shape in a schema of your own. Map the entity into that schema with a second `DbContext`, and give it as the staging binding:
+An EF Core table declared `.Staged()` stages in the same table in another schema, through the item's own `DbContext`:
 
 <!-- flowthru:snippet:docs:staged-efcore-item:start -->
 ```csharp
@@ -88,11 +93,7 @@ public IItem<IEnumerable<PreprocessedCompanySchema>> Companies =>
         label: "rating should be between 0 and 1",
         at: CheckAt.AfterWrite
       )
-      .Staged(b =>
-        b.Using<StagingDbContext>()
-          .EFCoreQuery()
-          .WithScope(DbScope.Explicit(LandingCatalog.SharedScope))
-      )
+      .Staged()
       .Bind(b =>
         b.Using<ProductionDbContext>()
           .EFCoreQuery()
@@ -103,7 +104,21 @@ public IItem<IEnumerable<PreprocessedCompanySchema>> Companies =>
 _(source: [`SpaceflightsStagingSchema/Catalog.Intermediate.Production.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsStagingSchema/Data/_02_Intermediate/Catalog.Intermediate.Production.cs))_
 <!-- flowthru:snippet:docs:staged-efcore-item:end -->
 
-A run creates what the items it writes need and is missing, before pre-flight: the schema, the table, and the tables its foreign keys reference. It only adds, never drops, alters or empties anything, and a `--dry-run` creates nothing. When it can't create them, pre-flight fails with [FT3024](/docs/diagnostics/FT3024.md).
+The staging table is the item's table, with its columns and keys:
+
+| The item's table is in | It stages in |
+|---|---|
+| a schema, `public` or `sales` | the schema `public_staging` or `sales_staging` |
+| no schema the model names | the schema `staging` |
+| a database without schemas (SQLite) | the table `{table}_staging` in the same database |
+
+`.WithStagingSchema("audit")` on the binding stages in a schema you name, and configuration can set it per item as `Flowthru:Catalog:<Label>:StagingSchema`. A provider without tables, like EF Core's in-memory database, can't derive a staging table: give the staging binding yourself.
+
+A staging table has none of its table's foreign keys, so a child can be staged and audited before its parents are published. The keys are enforced when the rows are published into the item's table, inside one transaction.
+
+To stage a table somewhere derivation can't put it, such as another database or a table of another shape, map the entity there with a second `DbContext` and give it as the staging binding: `.Staged(b => b.Using<AuditDbContext>().EFCoreQuery())`. The publish then copies the rows through .NET.
+
+A run creates what the items it writes need and is missing, before pre-flight: the schema, the table, and the tables its foreign keys reference (a staging table has none). It only adds, never drops, alters or empties anything, and a `--dry-run` creates nothing. When it can't create them, pre-flight fails with [FT3024](/docs/diagnostics/FT3024.md).
 
 A PostgreSQL schema a run created is recorded, with its object ID, in the recorded metadata (`.flowthru/metadata.json` by default). No run drops it. To remove the staging schemas when you're done with them:
 

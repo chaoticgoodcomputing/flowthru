@@ -22,7 +22,7 @@ namespace SpaceflightsStagingSchema.Data;
 /// </para>
 /// <para>
 /// Foreign keys are the <em>integrity contract</em> that distinguishes
-/// production from <c>landing</c> and <c>staging</c>. Publishing a row whose
+/// production from <c>landing</c> and the staging tables. Publishing a row whose
 /// key target is missing fails at insert time: fail-fast moved from C# code
 /// to the database engine.
 /// </para>
@@ -60,9 +60,10 @@ public class ProductionDbContext : DbContext
   {
     base.OnModelCreating(modelBuilder);
 
-    // All production tables live under the public schema. Sharing a database
-    // with the staging schema lets Flowthru publish with a server-side
-    // INSERT … SELECT.
+    // All production tables live under the public schema. A staged item's
+    // staging table is this table in public_staging, created without its
+    // foreign keys, in the same database: Flowthru publishes it with a
+    // server-side INSERT … SELECT.
     modelBuilder.HasDefaultSchema(SchemaName);
 
     modelBuilder.Entity<PreprocessedCompanySchema>(entity =>

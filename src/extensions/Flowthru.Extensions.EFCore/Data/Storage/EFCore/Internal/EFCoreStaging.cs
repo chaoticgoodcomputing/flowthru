@@ -386,7 +386,11 @@ internal sealed class EFCoreStagingTransaction : IAsyncDisposable
     }
   }
 
-  private static bool IsPrivateInMemory(DbConnection connection)
+  /// <summary>
+  /// <c>true</c> for a private in-memory SQLite database: another
+  /// connection, even with the same connection string, sees another database.
+  /// </summary>
+  internal static bool IsPrivateInMemory(DbConnection connection)
   {
     var text = connection.ConnectionString;
     return connection.DataSource == ":memory:"

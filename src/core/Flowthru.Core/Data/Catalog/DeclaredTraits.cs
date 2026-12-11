@@ -21,7 +21,7 @@ internal abstract record StagingDeclaration<T>
 
   /// <summary>
   /// <c>.Staged()</c>: derived from the item's own binding in the selected
-  /// environment (<see cref="IStageableBinding{TSelf}"/>).
+  /// environment (<see cref="IStageableBinding"/>).
   /// </summary>
   public sealed record Derived : StagingDeclaration<T>;
 

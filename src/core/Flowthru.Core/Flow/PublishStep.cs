@@ -18,8 +18,9 @@ public enum PublishRung
   InPlace,
 
   /// <summary>
-  /// A provider-native copy: the staging item's bulk export into the item's
-  /// bulk import (a database's <c>COPY</c>).
+  /// A provider-native copy: the item's store copies the staging item's data
+  /// itself (a same-database <c>INSERT … SELECT</c>), or the staging item's
+  /// bulk export feeds the item's bulk import (a database's <c>COPY</c>).
   /// </summary>
   Native,
 
@@ -282,6 +283,15 @@ internal sealed class PublishPair<T>(Item<T> staging, Item<T> target) : PublishP
         Decide(PublishRung.InPlace, "in-place commit: the item's store takes the staging data")
       );
 
+    var native = NativeStatus();
+    if (native is null)
+      return Validated<PreFlightError, PublishDecision>.Pure(
+        Decide(
+          PublishRung.Native,
+          $"native copy ({inPlace}): the item's store copies the staging data itself"
+        )
+      );
+
     var export = BulkTransferNegotiation.ResolveBulkExport(staging);
     if (
       BulkTransferNegotiation.Native(
@@ -295,16 +305,34 @@ internal sealed class PublishPair<T>(Item<T> staging, Item<T> target) : PublishP
       is not null
     )
       return Validated<PreFlightError, PublishDecision>.Pure(
-        Decide(PublishRung.Native, $"native copy ({inPlace}); {pairStatus}")
+        Decide(PublishRung.Native, $"native copy ({inPlace}; {native}); {pairStatus}")
       );
 
     return Validated<PreFlightError, PublishDecision>.Pure(
       Decide(
         PublishRung.Copy,
-        $"copy through .NET ({inPlace}; {pairStatus})"
+        $"copy through .NET ({inPlace}; {native}; {pairStatus})"
           + (target.Staging.Write is { CanStage: true } ? ", staged in the item's store" : "")
       )
     );
+  }
+
+  /// <summary>
+  /// <c>null</c> when the item's store copies the staging data itself;
+  /// otherwise why not.
+  /// </summary>
+  private string? NativeStatus()
+  {
+    if (target.BindingTraits.WriteMode != WriteMode.Overwrite)
+      return $"no store copy: '{target.Label}' writes in {target.BindingTraits.WriteMode} mode";
+    if (staging.Staging.NativePublish is not { } from)
+      return $"no store copy: '{staging.Label}''s binding can't hand its data to a store copy";
+    if (target.Staging.NativePublish is not { } into)
+      return $"no store copy: '{target.Label}''s binding can't copy data in itself";
+    return into.CanPublishNativelyFrom(from)
+      ? null
+      : $"no store copy: '{target.Label}' can't copy '{staging.Label}''s data itself "
+        + "(a different store or database)";
   }
 
   /// <summary><c>null</c> when the pair publishes in place; otherwise why not.</summary>
@@ -351,6 +379,10 @@ internal sealed class PublishPair<T>(Item<T> staging, Item<T> target) : PublishP
             () => Done
           )
         );
+      case PublishRung.Native when NativeStatus() is null:
+        return target
+          .Staging.NativePublish!.StagePublishFrom(staging.Staging.NativePublish!)
+          .Map(staged => new PreparedPublish(staged.Publish, staged.Discard));
       case PublishRung.Native:
         if (BulkTransferNegotiation.ResolveBulkExport(staging) is not { } export)
           return Drifted(source, $"'{staging.Label}' no longer exports");

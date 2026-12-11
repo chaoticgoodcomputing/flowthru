@@ -5,9 +5,9 @@ namespace Flowthru.Tests.Kits.Catalog;
 
 /// <summary>
 /// Laws every <see cref="IInPlacePublishBinding"/> must satisfy. The binding
-/// builds its store's in-place publish without I/O, and, when it also derives
-/// its staging item's binding, the two pair: Core's first rung for
-/// publishing a derived staging item is a move, not a copy.
+/// builds its store's in-place publish without I/O, and never pairs with
+/// itself. Whether it pairs with its derived staging binding is a law of
+/// <see cref="IStageableBindingLaws{T}"/>.
 /// </summary>
 /// <remarks>
 /// A subclass builds the binding with <see cref="CreateBinding"/>, describing
@@ -62,28 +62,5 @@ public abstract class IInPlacePublishBindingLaws
 
     Assert.That(publish.CanPublishInPlaceFrom(publish), Is.False);
     Assert.That(publish.CanPublishInPlaceFrom(binding.CreateInPlacePublish(Context)), Is.False);
-  }
-
-  /// <summary>
-  /// When the binding derives its staging binding, the staging binding
-  /// publishes in place too, and the binding can take its data: a derived
-  /// staging item is published by a move.
-  /// </summary>
-  [Test]
-  public void PairsWithItsDerivedStagingLaw()
-  {
-    var binding = CreateBinding();
-    if (binding is not IStageableBinding<object> stageable)
-    {
-      Assert.Pass("The binding doesn't derive a staging binding.");
-      return;
-    }
-
-    var staging = stageable.DeriveStaging();
-
-    Assert.That(staging, Is.InstanceOf<IInPlacePublishBinding>());
-    var target = binding.CreateInPlacePublish(Context);
-    var source = ((IInPlacePublishBinding)staging).CreateInPlacePublish(Context);
-    Assert.That(target.CanPublishInPlaceFrom(source), Is.True);
   }
 }

@@ -3,12 +3,17 @@ using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Core.Tests.Catalog;
 
-/// <summary>Runs <see cref="IStageableBindingLaws{TSelf}"/> against <see cref="LocalMedium"/>.</summary>
+/// <summary>Runs <see cref="IStageableBindingLaws{T}"/> against <see cref="LocalMedium"/>.</summary>
 [TestFixture]
-public class LocalMediumStageableLaws : IStageableBindingLaws<LocalMedium>
+public class LocalMediumStageableLaws
+  : IStageableBindingLaws<IEnumerable<LocalMediumStageableLaws.Row>>
 {
-  protected override IStageableBinding<LocalMedium> CreateSubject() =>
-    new LocalMedium(Path.Combine(Scratch, "data", "orders.csv"));
+  public sealed record Row(int Id) : Flowthru.Data.Schema.IStructuredSerializable;
+
+  protected override IBinding<IEnumerable<Row>> CreateBinding() =>
+    BindingBuilder<IEnumerable<Row>>
+      .Instance.Json()
+      .AtPath(Path.Combine(Scratch, "data", "orders.json"));
 }
 
 /// <summary>Runs <see cref="IInPlacePublishBindingLaws"/> against <see cref="LocalMedium"/>.</summary>

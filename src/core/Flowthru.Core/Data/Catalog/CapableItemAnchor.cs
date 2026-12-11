@@ -182,14 +182,14 @@ public sealed class ItemAnchor<T, TEnv, TFormat, TMedium>
   /// staging item instead, the item's checks audit what landed there, and
   /// Core publishes it to the item only when they pass. Every binding must
   /// derive the staging item's binding itself (its medium half is an
-  /// <see cref="IStageableBinding{TSelf}"/>); to stage somewhere of your
+  /// <see cref="IStageableBinding"/>); to stage somewhere of your
   /// choosing, give the staging binding with <c>.Staged(b =&gt; …)</c>. Read
   /// it in a flow with <c>catalog.Orders.Staging()</c>.
   /// </summary>
-  public ItemAnchor<T, TEnv, TFormat, IAnd<IStageableBinding<object>, TMedium>> Staged()
+  public ItemAnchor<T, TEnv, TFormat, IAnd<IStageableBinding, TMedium>> Staged()
   {
     RequireUnstaged();
-    return With<TFormat, IAnd<IStageableBinding<object>, TMedium>>(
+    return With<TFormat, IAnd<IStageableBinding, TMedium>>(
       ItemCapability.Staged,
       f => f,
       m => m.Right,
@@ -351,10 +351,9 @@ public static class ItemAnchorCapabilityExtensions
   }
 
   /// <inheritdoc cref="ItemAnchor{T, TEnv, TFormat, TMedium}.Staged()"/>
-  public static ItemAnchor<T, TEnv, object, IAnd<IStageableBinding<object>, object>> Staged<
-    T,
-    TEnv
-  >(this ItemAnchor<T, TEnv> item)
+  public static ItemAnchor<T, TEnv, object, IAnd<IStageableBinding, object>> Staged<T, TEnv>(
+    this ItemAnchor<T, TEnv> item
+  )
     where T : notnull
   {
     ArgumentNullException.ThrowIfNull(item);
@@ -451,7 +450,7 @@ internal abstract record CapabilityEvidence
     public override object Create(BindingContext context) => Source.CreateStreamingSink(context);
   }
 
-  public sealed record Staged(IStageableBinding<object> Source) : CapabilityEvidence
+  public sealed record Staged(IStageableBinding Source) : CapabilityEvidence
   {
     public override string Capability => ItemCapability.Staged;
 

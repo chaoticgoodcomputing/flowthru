@@ -321,14 +321,9 @@ public abstract class CatalogAbstract
     var label = WapItems.StagingLabel(item.Label);
     var staging = declaration switch
     {
-      StagingDeclaration<T>.Derived => (binding as IDerivesStaging<T>)?.DeriveStaging()
-        is { } derived
-        // Derived from a binding already resolved against the data root.
-        ? derived.WithValues(context.ResolvedValues(label, derived, rootsCodePath: false))
-        : throw new InvalidOperationException(
-          $"Item '{item.Label}': its {binding.Format} binding can't derive a staging binding. "
-            + "Give the staging item's binding with .Staged(b => …) instead of .Staged()."
-        ),
+      // A path derived from a binding already resolved against the data root
+      // is absolute; a relative one the derivation made up resolves against it.
+      StagingDeclaration<T>.Derived => context.Resolve(label, Derive(item.Label, binding)),
       StagingDeclaration<T>.Explicit given => context.Resolve(
         label,
         given.Bind(BindingBuilder<T>.Instance)
@@ -355,6 +350,35 @@ public abstract class CatalogAbstract
       Capabilities = capabilities,
       Staging = ItemStaging.OfStagingItem(staging, stagingContext),
     };
+  }
+
+  /// <summary>
+  /// The staging binding <paramref name="binding"/>'s medium half (or store)
+  /// derives for the item <paramref name="label"/>.
+  /// </summary>
+  private static IBinding<T> Derive<T>(string label, IBinding<T> binding)
+    where T : notnull
+  {
+    if (binding is not IBinding<T, object, object> { MediumPart: IStageableBinding stageable })
+      throw new InvalidOperationException(
+        $"Item '{label}': its {binding.Format} binding can't derive a staging binding. "
+          + "Give the staging item's binding with .Staged(b => …) instead of .Staged()."
+      );
+    var derived =
+      stageable.DeriveStaging(new StagingRequest<T>(label, binding))
+      ?? throw new InvalidOperationException(
+        $"Item '{label}': its {binding.Format} binding derived no staging binding (null)."
+      );
+    if (
+      derived.GetType() == binding.GetType()
+      && derived.Values.Count == binding.Values.Count
+      && !derived.Values.Except(binding.Values).Any()
+    )
+      throw new InvalidOperationException(
+        $"Item '{label}': its {binding.Format} binding derived a staging binding at the item's "
+          + "own place, where a write would be visible. The binding's staging derivation is wrong."
+      );
+    return derived;
   }
 
   /// <summary>

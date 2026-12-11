@@ -35,8 +35,7 @@ public class LandingDbContext : DbContext
 }
 
 /// <summary>
-/// The three preprocessed tables, with no foreign keys: shared by the
-/// <c>landing</c> and <c>staging</c> contexts.
+/// The three preprocessed tables as they land, with no foreign keys.
 /// </summary>
 internal static class PreprocessedTables
 {

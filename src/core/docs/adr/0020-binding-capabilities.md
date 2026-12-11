@@ -32,7 +32,7 @@ A binding decides more than where an item lives. It decides whether the item can
 
 ### Amendment (2026-12-11): `.Staged()` means a staging item
 
-- **`.Staged()` no longer opts into internal staged writes.** It gives the item a staging item ([0023](/src/core/docs/adr/0023-write-audit-publish.md)), and requires every arm's medium half to be an `IStageableBinding<TSelf>` that derives the staging binding. `.Staged(b => …)` gives the staging binding explicitly and requires nothing. Internal staging (`IStagedWriteBinding<T>` on an `IStagingMedium`) has no opt-in: it is evidence from the halves, hidden from Catalog Developers. `CapabilityEvidence.Staged` now carries the stageable half. The view is `.Staging()`, gated by FT1414 like `.AsStream()` and `.InPlace()`.
+- **`.Staged()` no longer opts into internal staged writes.** It gives the item a staging item ([0023](/src/core/docs/adr/0023-write-audit-publish.md)), and requires every arm's medium half to be an `IStageableBinding<TSelf>` that derives the staging binding. *(2026-12-11: now the non-generic `IStageableBinding`, whose derivation returns any binding; see 0023's amendment.)* `.Staged(b => …)` gives the staging binding explicitly and requires nothing. Internal staging (`IStagedWriteBinding<T>` on an `IStagingMedium`) has no opt-in: it is evidence from the halves, hidden from Catalog Developers. `CapabilityEvidence.Staged` now carries the stageable half. The view is `.Staging()`, gated by FT1414 like `.AsStream()` and `.InPlace()`.
 
 ## Considered options
 

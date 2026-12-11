@@ -253,11 +253,11 @@ public class WriteAuditPublishTests
     var medium = new LocalMedium("data/orders.csv");
 
     Assert.That(
-      medium.DeriveStaging().Path,
+      medium.StagingMedium().Path,
       Is.EqualTo(Path.Combine("data", ".staging", "orders.csv"))
     );
     Assert.That(
-      new LocalMedium("orders.csv").DeriveStaging().Path,
+      new LocalMedium("orders.csv").StagingMedium().Path,
       Is.EqualTo(Path.Combine(".staging", "orders.csv"))
     );
   }

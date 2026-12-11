@@ -35,16 +35,16 @@ _(source: [`SpaceflightsStagingSchema/Program.cs`](https://github.com/chaoticgoo
 Declare both transfer endpoints as Npgsql tables (each resolves its context factory from DI — every channel opens a dedicated connection), then write the transfer as intent:
 
 ```csharp
-public IItem<IEnumerable<Order>> StagingOrders =>
-  Declare(Item.Of<IEnumerable<Order>>("StagingOrders")
-      .Bind(b => b.Using<StagingDbContext>().NpgsqlTable()));
+public IItem<IEnumerable<Order>> LandingOrders =>
+  Declare(Item.Of<IEnumerable<Order>>("LandingOrders")
+      .Bind(b => b.Using<LandingDbContext>().NpgsqlTable()));
 
 public IItem<IEnumerable<Order>> ProductionOrders =>
   Declare(Item.Of<IEnumerable<Order>>("ProductionOrders")
       .Bind(b => b.Using<ProductionDbContext>().NpgsqlTable()));
 
 // In the Flow — pre-flight reports the selected rung in the plan output:
-flow.AddBulkTransfer(catalog.StagingOrders, catalog.ProductionOrders);
+flow.AddBulkTransfer(catalog.LandingOrders, catalog.ProductionOrders);
 ```
 
 ## Gotchas
@@ -52,4 +52,5 @@ flow.AddBulkTransfer(catalog.StagingOrders, catalog.ProductionOrders);
 - **Native rung needs a matched pair.** Both endpoints must be `.NpgsqlTable()`, mapping the same entity to the same column set with the same PostgreSQL types (columns resolved from the EF model — physical names, model order — never guessed from CLR members). Pair an Npgsql table with anything else (JSON, CSV, a non-Postgres DB) and `AddBulkTransfer` visibly falls back to the streaming rung. A column mismatch fails at runtime and rolls back. To require the native path, declare the source `.BulkExportable()` and the target `.BulkImportable()` and write `AddBulkTransfer(source.InPlace(), target.InPlace())`: an unavailable native path is then a pre-flight error, and the target's checks judge the staged import before the `COPY` commits.
 - **Replace by default, transactionally.** Default import mode is **Replace** — a `TRUNCATE` then load, all in one transaction; a failed transfer rolls the target back to its exact prior state (no torn/half-loaded table). `TRUNCATE` needs the privilege and fails if other tables hold FKs into the target. Use `.WithImportMode(NpgsqlBulkImportMode.Append)` to keep existing rows — but raw byte passthrough has no upsert, so key collisions fail and roll back.
 - **Downgrades are never silent** — the run output names the rung (`transfer rung: Native` / capability-pair line).
+- **`.Staged()` derives a staging table** in `{schema}_staging`, as for any EF Core table (see `flowthru-efcore`); its publish is an `INSERT … SELECT` inside the database, not a `COPY`.
 - **Bulk *saves* are a different package.** For high-throughput saves of in-.NET rows to any provider (not Postgres-to-Postgres transfers), reach for `flowthru-efcore-bulk` and `.WithSave(BulkSave.*)` instead.
