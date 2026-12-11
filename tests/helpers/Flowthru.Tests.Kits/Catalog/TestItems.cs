@@ -127,6 +127,28 @@ public static class TestBindings
     );
   }
 
+  /// <summary>
+  /// A store binding over <paramref name="adapter"/>, which streams reads, so
+  /// an anchor can opt into <c>.Streamable()</c>:
+  /// <c>Item.Of&lt;IEnumerable&lt;int&gt;&gt;("rows").Streamable().Bind(_ =&gt; TestBindings.Streaming(adapter))</c>.
+  /// </summary>
+  /// <exception cref="ArgumentException">
+  /// <paramref name="adapter"/> isn't an <see cref="ISupportsStreamingView{TRow}"/>.
+  /// </exception>
+  public static StreamingAdapterBinding<TRow> Streaming<TRow>(
+    IStorageAdapter<IEnumerable<TRow>> adapter
+  )
+    where TRow : notnull
+  {
+    ArgumentNullException.ThrowIfNull(adapter);
+    return adapter is ISupportsStreamingView<TRow> view
+      ? new StreamingAdapterBinding<TRow>(adapter, view)
+      : throw new ArgumentException(
+        $"A {adapter.GetType().Name} doesn't stream reads, so it can't back a streamable test item.",
+        nameof(adapter)
+      );
+  }
+
   private sealed record AdapterBinding<T>(
     IStorageAdapter<T> Adapter,
     StructuralChecks<T> StructuralChecks,
@@ -146,4 +168,48 @@ public static class TestBindings
 
     public IStorageAdapter<T> CreateAdapter(BindingContext context) => Adapter;
   }
+}
+
+/// <summary>
+/// A test store whose adapter streams reads (<see cref="TestBindings.Streaming{TRow}"/>).
+/// </summary>
+/// <typeparam name="TRow">The streamed row type.</typeparam>
+public sealed record StreamingAdapterBinding<TRow>
+  : StoreBinding<IEnumerable<TRow>, StreamingAdapterBinding<TRow>>,
+    IStreamableBinding<TRow>
+  where TRow : notnull
+{
+  private readonly IStorageAdapter<IEnumerable<TRow>> _adapter;
+  private readonly ISupportsStreamingView<TRow> _view;
+
+  internal StreamingAdapterBinding(
+    IStorageAdapter<IEnumerable<TRow>> adapter,
+    ISupportsStreamingView<TRow> view
+  )
+  {
+    _adapter = adapter;
+    _view = view;
+  }
+
+  /// <inheritdoc/>
+  protected override StreamingAdapterBinding<TRow> Self => this;
+
+  /// <inheritdoc/>
+  public override string Format => "streaming-adapter";
+
+  /// <inheritdoc/>
+  public override IReadOnlyDictionary<string, string> Values { get; } =
+    new Dictionary<string, string>();
+
+  /// <inheritdoc/>
+  public override StreamingAdapterBinding<TRow> WithValues(
+    IReadOnlyDictionary<string, string> values
+  ) => this;
+
+  /// <inheritdoc/>
+  public override IStorageAdapter<IEnumerable<TRow>> CreateAdapter(BindingContext context) =>
+    _adapter;
+
+  /// <inheritdoc/>
+  public ISupportsStreamingView<TRow> CreateStreamingView(BindingContext context) => _view;
 }
