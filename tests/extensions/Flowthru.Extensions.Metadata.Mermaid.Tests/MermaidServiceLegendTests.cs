@@ -179,6 +179,13 @@ public class MermaidServiceLegendTests
   /// <summary>A step that reports a source language — to prove the tag is collapsed.</summary>
   private sealed class PythonishStep : IStepNode<int, int>
   {
+    public string? CodeVersion => null;
+    public string? DeclaredCacheIdentity => null;
+    public global::Flowthru.Caching.StepUncacheableReason? DeclaredUncacheableReason => null;
+    public string FlowLabel => string.Empty;
+
+    public void OnAddedToFlow(string flowLabel) { }
+
     public PythonishStep(
       string label,
       IItem<int> input,
@@ -215,7 +222,8 @@ public class MermaidServiceLegendTests
   /// <summary>Minimal item that declares a backing-resource service dependency.</summary>
   private sealed class ResourceBackedItem : IItem<int>
   {
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
+      Flowthru.Data.Quality.ItemChecking.None;
 
     private readonly IReadOnlyList<ServiceDependency> _deps;
 
@@ -228,6 +236,8 @@ public class MermaidServiceLegendTests
     public string Label { get; }
     public NodeTraits Traits { get; } = new();
     public IReadOnlyList<ServiceDependency> ServiceDependencies => _deps;
+    public Type DataType => typeof(int);
+    public StorageFacets StorageFacets => StorageFacets.None;
 
     public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 

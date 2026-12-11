@@ -71,6 +71,9 @@ public class ComposedStorageAdapterTargetInspectionTests
   /// </summary>
   private sealed class StubMedium : IStorageMedium
   {
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+
     private readonly ValidationResult _targetResult;
 
     public StubMedium(ValidationResult targetResult) => _targetResult = targetResult;

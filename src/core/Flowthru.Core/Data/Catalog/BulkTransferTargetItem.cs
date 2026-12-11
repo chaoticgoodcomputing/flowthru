@@ -57,9 +57,8 @@ internal sealed class BulkTransferTargetItem<T>
     && _origin is Item<IEnumerable<T>> { Staging.BulkImport: not null };
   public NodeTraits Traits => _origin.Traits;
   public Type DataType => typeof(FlowSource<T>);
-  public bool HasEfficientCount => _origin.HasEfficientCount;
-  public string? StorageKind => _origin.StorageKind;
   public IReadOnlyList<ServiceDependency> ServiceDependencies => _origin.ServiceDependencies;
+  StorageFacets IItem.StorageFacets => _origin.StorageFacets;
 
   /// <inheritdoc/>
   public Validated<PreFlightError, BulkTransferDecision> Negotiation => _negotiation.Value;
@@ -172,7 +171,6 @@ internal sealed class BulkTransferTargetItem<T>
   private FlowIO<FlowUnit> Stream(FlowSource<T> data, IFlowSink<T> sink) =>
     data.Compile()
       .Into(sink)
-      .MapError(CheckingSink<T>.Unwrap)
       .Bind(done =>
         _origin is Item<IEnumerable<T>> { HasChecks: true } item
           ? FlowIO
@@ -205,18 +203,4 @@ internal sealed class BulkTransferTargetItem<T>
 
   public FlowIO<ValidationResult> Validate() =>
     BuiltinCheckRuns.Of(_origin, BuiltinProbe.WriteTarget).Map(run => run.Probe);
-
-  public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
-
-  public FlowIO<FlowUnit> SaveUntyped(object data) => Save((FlowSource<T>)data);
-
-  public FlowIO<string>? TryGetFingerprint() => _origin.TryGetFingerprint();
-
-  public ISupportsBulkExport? TryGetBulkExport() => _origin.TryGetBulkExport();
-
-  public ISupportsBulkImport? TryGetBulkImport() => _origin.TryGetBulkImport();
-
-  /// <inheritdoc/>
-  public ISupportsStagedLeftoverCleanup? TryGetStagedLeftoverCleanup() =>
-    _origin.TryGetStagedLeftoverCleanup();
 }

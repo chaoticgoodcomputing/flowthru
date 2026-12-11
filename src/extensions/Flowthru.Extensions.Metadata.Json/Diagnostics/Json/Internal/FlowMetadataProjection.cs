@@ -332,7 +332,7 @@ internal sealed record CatalogItemProjection
 
   public static CatalogItemProjection From(IItem item, ItemReport? report = null)
   {
-    var metadata = item.Metadata;
+    var metadata = item.Metadata();
     return new CatalogItemProjection
     {
       Label = item.Label,

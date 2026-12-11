@@ -156,6 +156,14 @@ public class BindingPreFlightTests
   /// <summary>A binding that needs a <see cref="Clock"/> and has one option, <c>Strict</c>.</summary>
   private sealed record ClockBinding(bool Strict = false) : IBinding<int>
   {
+    public IReadOnlyList<global::Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+    public global::Flowthru.Data.Quality.StructuralChecks<int> StructuralChecks =>
+      global::Flowthru.Data.Quality.StructuralChecks<int>.Standard;
+    public global::Flowthru.Data.Catalog.BindingTraits Traits =>
+      global::Flowthru.Data.Catalog.BindingTraits.Default;
+
     public string Format => "clock";
 
     public IReadOnlyDictionary<string, string> Values =>

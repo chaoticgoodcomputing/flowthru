@@ -827,6 +827,13 @@ public class CachePlanBuilderTests
   /// </summary>
   private sealed class SelfDeclaredUncacheableStep : IStepNode
   {
+    public string? DeclaredCacheIdentity => null;
+    public string FlowLabel => string.Empty;
+
+    public void OnAddedToFlow(string flowLabel) { }
+
+    public string? SourceLanguage => null;
+
     private readonly IStepNode _inner;
 
     public SelfDeclaredUncacheableStep(IStepNode inner, StepUncacheableReason reason)
@@ -856,6 +863,13 @@ public class CachePlanBuilderTests
   /// </summary>
   private sealed class DeclaredIdentityStep : IStepNode
   {
+    public global::Flowthru.Caching.StepUncacheableReason? DeclaredUncacheableReason => null;
+    public string FlowLabel => string.Empty;
+
+    public void OnAddedToFlow(string flowLabel) { }
+
+    public string? SourceLanguage => null;
+
     private readonly IStepNode _inner;
 
     public DeclaredIdentityStep(IStepNode inner, string identity)
@@ -902,13 +916,14 @@ public class CachePlanBuilderTests
 
   /// <summary>
   /// Test stub: an <see cref="IItem{T}"/> that exposes a configurable
-  /// <see cref="TryGetFingerprint"/> result (null → unfingerprintable)
+  /// fingerprint (null → unfingerprintable)
   /// and a configurable <see cref="Exists"/> verdict. Load and Save
   /// fail because the cache-plan walk should never invoke them.
   /// </summary>
-  private sealed class FakeFingerprintItem<T> : IItem<T>
+  private sealed class FakeFingerprintItem<T> : IItem<T>, ISupportsFingerprint
   {
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
+      Flowthru.Data.Quality.ItemChecking.None;
 
     private readonly string? _fingerprint;
     private readonly bool _exists;
@@ -931,13 +946,13 @@ public class CachePlanBuilderTests
 
     public FlowIO<bool> Exists() => FlowIO.Pure(_exists);
 
-    public FlowIO<object> LoadUntyped() => Load().Map(v => (object)v!);
-
-    public FlowIO<FlowUnit> SaveUntyped(object data) => Save((T)data);
-
     public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
-    public FlowIO<string>? TryGetFingerprint() =>
-      _fingerprint is null ? null : FlowIO.Pure(_fingerprint);
+    public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
+
+    public StorageFacets StorageFacets =>
+      new() { Fingerprint = _fingerprint is null ? null : this };
+
+    public FlowIO<string> Fingerprint() => FlowIO.Pure(_fingerprint!);
   }
 }

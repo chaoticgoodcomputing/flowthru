@@ -27,6 +27,10 @@ public class PythonStepFlowLabelTests
   /// <summary>Minimal IPythonExecutor stub — no Python runtime is invoked.</summary>
   private sealed class NoopExecutor : IPythonExecutor
   {
+    public string? GetInterpreterVersion() => null;
+
+    public int MaxConcurrency => 1;
+
     public FlowIO<PythonStepMetadata> ValidateStep(string moduleName, string functionName) =>
       FlowIO.Pure(PythonStepMetadata.Empty);
 

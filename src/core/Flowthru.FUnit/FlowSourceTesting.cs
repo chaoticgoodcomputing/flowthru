@@ -116,7 +116,7 @@ public sealed class TrackingSource<T>
 /// lifecycle (<c>open</c> → <c>write(n)</c>… → <c>complete</c> → <c>dispose</c>)
 /// and every element written, so a streaming test can assert the sink was
 /// completed and released — including the abort path where
-/// <see cref="IFlowSink{T}.CompleteAsync"/> is skipped but
+/// <see cref="IFlowSink{T}.Complete"/> is skipped but
 /// <see cref="System.IAsyncDisposable.DisposeAsync"/> still runs.
 /// </summary>
 /// <typeparam name="T">The element type consumed by the sink.</typeparam>
@@ -134,7 +134,7 @@ public sealed class RecordingSink<T> : IFlowSink<T>
   /// <summary>Every element written across all batches.</summary>
   public IReadOnlyList<T> Written => _written;
 
-  /// <summary>True once <see cref="CompleteAsync"/> ran (the stream drained fully).</summary>
+  /// <summary>True once <see cref="Complete"/> ran (the stream drained fully).</summary>
   public bool Completed { get; private set; }
 
   /// <summary>True once <see cref="DisposeAsync"/> ran (release happened on some exit path).</summary>
@@ -144,27 +144,30 @@ public sealed class RecordingSink<T> : IFlowSink<T>
   public int BatchSize { get; }
 
   /// <inheritdoc/>
-  public ValueTask OpenAsync(CancellationToken cancellationToken)
-  {
-    _events.Add("open");
-    return ValueTask.CompletedTask;
-  }
+  public FlowIO<FlowUnit> Open() =>
+    FlowIO.Lift(() =>
+    {
+      _events.Add("open");
+      return FlowUnit.Default;
+    });
 
   /// <inheritdoc/>
-  public ValueTask WriteBatchAsync(IReadOnlyList<T> batch, CancellationToken cancellationToken)
-  {
-    _events.Add($"write({batch.Count})");
-    _written.AddRange(batch);
-    return ValueTask.CompletedTask;
-  }
+  public FlowIO<FlowUnit> WriteBatch(IReadOnlyList<T> batch) =>
+    FlowIO.Lift(() =>
+    {
+      _events.Add($"write({batch.Count})");
+      _written.AddRange(batch);
+      return FlowUnit.Default;
+    });
 
   /// <inheritdoc/>
-  public ValueTask CompleteAsync(CancellationToken cancellationToken)
-  {
-    _events.Add("complete");
-    Completed = true;
-    return ValueTask.CompletedTask;
-  }
+  public FlowIO<FlowUnit> Complete() =>
+    FlowIO.Lift(() =>
+    {
+      _events.Add("complete");
+      Completed = true;
+      return FlowUnit.Default;
+    });
 
   /// <inheritdoc/>
   public ValueTask DisposeAsync()

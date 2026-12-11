@@ -355,6 +355,10 @@ public class PythonFlowthruBuilderExtensionsTests
   /// </summary>
   private sealed class FakeExecutor : IPythonExecutor
   {
+    public string? GetInterpreterVersion() => null;
+
+    public int MaxConcurrency => 1;
+
     public FlowIO<Validated<PreFlightError, FlowUnit>> InvokeInspector(
       PythonServiceRegistration registration
     ) => FlowIO.Pure(Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default));

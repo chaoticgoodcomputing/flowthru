@@ -918,7 +918,11 @@ public class AddBulkTransferTests
 
     public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
-    public ISupportsBulkExport? TryGetBulkExport() => _export;
+    public Type DataType => typeof(IEnumerable<T>);
+
+    public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
+
+    public StorageFacets StorageFacets => new() { BulkExport = _export };
   }
 
   /// <summary>
@@ -950,7 +954,11 @@ public class AddBulkTransferTests
 
     public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
-    public ISupportsBulkImport? TryGetBulkImport() => _import;
+    public Type DataType => typeof(IEnumerable<T>);
+
+    public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
+
+    public StorageFacets StorageFacets => new() { BulkImport = _import };
   }
 
   /// <summary>
@@ -958,7 +966,10 @@ public class AddBulkTransferTests
   /// (<see cref="ISupportsStreamingView{TRow}"/>) and can declare service
   /// dependencies, a fingerprint, and a bulk-export capability.
   /// </summary>
-  private sealed class StubStreamingSource<T> : IItem<IEnumerable<T>>, ISupportsStreamingView<T>
+  private sealed class StubStreamingSource<T>
+    : IItem<IEnumerable<T>>,
+      ISupportsStreamingView<T>,
+      ISupportsFingerprint
     where T : notnull
   {
     Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
@@ -1011,10 +1022,12 @@ public class AddBulkTransferTests
 
     public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
-    public FlowIO<string>? TryGetFingerprint() =>
-      _fingerprint is null ? null : FlowIO.Pure(_fingerprint);
+    public Type DataType => typeof(IEnumerable<T>);
 
-    public ISupportsBulkExport? TryGetBulkExport() => _export;
+    public FlowIO<string> Fingerprint() => FlowIO.Pure(_fingerprint!);
+
+    public StorageFacets StorageFacets =>
+      new() { Fingerprint = _fingerprint is null ? null : this, BulkExport = _export };
   }
 
   /// <summary>
@@ -1023,7 +1036,10 @@ public class AddBulkTransferTests
   /// declare service dependencies, a fingerprint, and a bulk-import
   /// capability.
   /// </summary>
-  private sealed class StubSinkTarget<T> : IItem<IEnumerable<T>>, ISupportsStreamingSink<T>
+  private sealed class StubSinkTarget<T>
+    : IItem<IEnumerable<T>>,
+      ISupportsStreamingSink<T>,
+      ISupportsFingerprint
     where T : notnull
   {
     Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
@@ -1068,10 +1084,12 @@ public class AddBulkTransferTests
 
     public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
-    public FlowIO<string>? TryGetFingerprint() =>
-      _fingerprint is null ? null : FlowIO.Pure(_fingerprint);
+    public Type DataType => typeof(IEnumerable<T>);
 
-    public ISupportsBulkImport? TryGetBulkImport() => _import;
+    public FlowIO<string> Fingerprint() => FlowIO.Pure(_fingerprint!);
+
+    public StorageFacets StorageFacets =>
+      new() { Fingerprint = _fingerprint is null ? null : this, BulkImport = _import };
   }
 
   private sealed class RecordingSink<T> : IFlowSink<T>
@@ -1082,19 +1100,21 @@ public class AddBulkTransferTests
     public bool Completed { get; private set; }
     public int BatchSize { get; }
 
-    public ValueTask OpenAsync(CancellationToken cancellationToken) => ValueTask.CompletedTask;
+    public FlowIO<FlowUnit> Open() => FlowIO.Pure(FlowUnit.Default);
 
-    public ValueTask WriteBatchAsync(IReadOnlyList<T> batch, CancellationToken cancellationToken)
-    {
-      Rows.AddRange(batch);
-      return ValueTask.CompletedTask;
-    }
+    public FlowIO<FlowUnit> WriteBatch(IReadOnlyList<T> batch) =>
+      FlowIO.Lift(() =>
+      {
+        Rows.AddRange(batch);
+        return FlowUnit.Default;
+      });
 
-    public ValueTask CompleteAsync(CancellationToken cancellationToken)
-    {
-      Completed = true;
-      return ValueTask.CompletedTask;
-    }
+    public FlowIO<FlowUnit> Complete() =>
+      FlowIO.Lift(() =>
+      {
+        Completed = true;
+        return FlowUnit.Default;
+      });
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
   }

@@ -199,6 +199,8 @@ public class PythonExecutorConflictTests
   /// </summary>
   private sealed class RecordingExecutor : IPythonExecutor
   {
+    public string? GetInterpreterVersion() => null;
+
     private readonly int _maxConcurrency;
     private int _running;
     private int _max;

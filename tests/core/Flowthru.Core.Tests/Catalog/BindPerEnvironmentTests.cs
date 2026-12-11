@@ -274,6 +274,14 @@ public static class StubBindings
 public sealed record LiteralBinding<T>(T Value) : IBinding<T>
   where T : notnull
 {
+  public IReadOnlyList<global::Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
+  public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+    [];
+  public global::Flowthru.Data.Quality.StructuralChecks<T> StructuralChecks =>
+    global::Flowthru.Data.Quality.StructuralChecks<T>.Standard;
+  public global::Flowthru.Data.Catalog.BindingTraits Traits =>
+    global::Flowthru.Data.Catalog.BindingTraits.Default;
+
   public string Format => "literal";
 
   public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
@@ -294,6 +302,12 @@ public sealed record ServiceReadBinding<T, TService>(Func<TService, T> Read) : I
   where T : notnull
   where TService : class
 {
+  public IReadOnlyList<global::Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
+  public global::Flowthru.Data.Quality.StructuralChecks<T> StructuralChecks =>
+    global::Flowthru.Data.Quality.StructuralChecks<T>.Standard;
+  public global::Flowthru.Data.Catalog.BindingTraits Traits =>
+    global::Flowthru.Data.Catalog.BindingTraits.Default;
+
   public string Format => "service-read";
 
   public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();

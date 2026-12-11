@@ -81,16 +81,14 @@ public class NpgsqlWithQueryTests
     var import = await ((ISupportsBulkImport)adapter).OpenBulkImport().Run();
     var export = await ((ISupportsBulkExport)adapter).OpenBulkExport().Run();
     var sink = ((ISupportsStreamingSink<TransferRecord>)adapter).OpenStreamingSink();
+    var opened = await sink.Open().Run();
 
     Assert.That(
       ((EffResult<BulkImportChannel>.Failure)import).Error.Message,
       Does.Contain("WithQuery")
     );
     Assert.That(((EffResult<Stream>.Failure)export).Error.Message, Does.Contain("WithQuery"));
-    Assert.That(
-      async () => await sink.OpenAsync(CancellationToken.None),
-      Throws.InvalidOperationException.With.Message.Contain("WithQuery")
-    );
+    Assert.That(((EffResult<FlowUnit>.Failure)opened).Error.Message, Does.Contain("WithQuery"));
   }
 
   [Test]

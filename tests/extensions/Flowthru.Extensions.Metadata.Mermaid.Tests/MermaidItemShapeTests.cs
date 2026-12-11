@@ -34,11 +34,16 @@ public class MermaidItemShapeTests
 
   private sealed class KindedItem(string label, string? storageKind) : IItem<int>
   {
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
+      Flowthru.Data.Quality.ItemChecking.None;
 
     public string Label { get; } = label;
 
-    public string? StorageKind { get; } = storageKind;
+    public StorageFacets StorageFacets { get; } = new() { Kind = storageKind };
+
+    public Type DataType => typeof(int);
+
+    public IReadOnlyList<Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies => [];
 
     public NodeTraits Traits { get; } = new();
 

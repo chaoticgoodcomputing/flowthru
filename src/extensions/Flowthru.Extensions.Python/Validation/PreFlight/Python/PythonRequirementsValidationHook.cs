@@ -69,6 +69,10 @@ public sealed class PythonRequirementsValidationHook : IFlowValidationHook
   public string HookId => "python.requirements";
 
   /// <inheritdoc/>
+  /// <remarks>Shallow: it runs the Python interpreter.</remarks>
+  public ValidationDepth MinimumDepth => ValidationDepth.Shallow;
+
+  /// <inheritdoc/>
   public FlowIO<Validated<PreFlightError, FlowUnit>> Validate(BuiltFlow flow)
   {
     if (flow is null)

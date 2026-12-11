@@ -11,10 +11,10 @@ namespace Flowthru.Extensions.EFCore.Bulk;
 /// <see cref="FlowSource{A}"/> into an EF Core table <em>one batch at a time,
 /// inside a single transaction</em>. Driven by
 /// <see cref="FlowSourceCompiler{A}.Into"/>: a context + transaction open once
-/// (<see cref="OpenAsync"/>), each arriving batch issues its own
+/// (<see cref="Open"/>), each arriving batch issues its own
 /// <c>BulkInsertAsync</c> enlisted in that transaction
-/// (<see cref="WriteBatchAsync"/>), and the transaction commits on success
-/// (<see cref="CompleteAsync"/>).
+/// (<see cref="WriteBatch"/>), and the transaction commits on success
+/// (<see cref="Complete"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -27,15 +27,15 @@ namespace Flowthru.Extensions.EFCore.Bulk;
 /// <para>
 /// <strong>Why one transaction.</strong> <c>EFCore.BulkExtensions</c> enlists in
 /// the context's ambient transaction, so every batch lands in the transaction
-/// opened at <see cref="OpenAsync"/>. If the stream fails partway,
-/// <see cref="DisposeAsync"/> runs without <see cref="CompleteAsync"/> having been
+/// opened at <see cref="Open"/>. If the stream fails partway,
+/// <see cref="DisposeAsync"/> runs without <see cref="Complete"/> having been
 /// reached and rolls the whole write back — no corrupt-but-present table — keeping
 /// the adapter's <c>IsTransactional</c> claim honest.
 /// </para>
 /// <para>
 /// <strong>Ownership.</strong> The sink owns the context and transaction it
 /// creates and disposes both on every exit path. Batches passed to
-/// <see cref="WriteBatchAsync"/> are consumed synchronously within the call and
+/// <see cref="WriteBatch"/> are consumed synchronously within the call and
 /// never retained, so the driver is free to reuse its buffer.
 /// </para>
 /// </remarks>
@@ -56,7 +56,7 @@ public sealed class EFCoreBulkSink<T, TContext> : IFlowSink<T>
 
   /// <summary>
   /// Create a sink over a typed context factory. A fresh context is created at
-  /// <see cref="OpenAsync"/> and disposed at <see cref="DisposeAsync"/>.
+  /// <see cref="Open"/> and disposed at <see cref="DisposeAsync"/>.
   /// </summary>
   /// <param name="contextFactory">Factory producing a DbContext for the write.</param>
   /// <param name="options">Optional bulk operation configuration.</param>
@@ -72,69 +72,79 @@ public sealed class EFCoreBulkSink<T, TContext> : IFlowSink<T>
   public int BatchSize => _options.BatchSize;
 
   /// <summary>
-  /// Number of <see cref="WriteBatchAsync"/> calls that have run — a test/
+  /// Number of <see cref="WriteBatch"/> calls that have run — a test/
   /// observability hook proving the write is incremental (per-batch) rather than
   /// one materialised bulk call.
   /// </summary>
   internal int BatchesWritten => _batchesWritten;
 
   /// <inheritdoc/>
-  public async ValueTask OpenAsync(CancellationToken cancellationToken)
-  {
-    if (_context is not null)
-      throw new InvalidOperationException("EFCoreBulkSink is already open.");
+  public FlowIO<FlowUnit> Open() =>
+    FlowIO.LiftAsync(
+      async cancellationToken =>
+      {
+        if (_context is not null)
+          throw new InvalidOperationException("EFCoreBulkSink is already open.");
 
-    _context = _contextFactory();
+        _context = _contextFactory();
 
-    // The bulk operations below enlist in this ambient transaction; committing
-    // here is the sole path that persists the write (Dispose-without-Complete
-    // rolls back).
-    _transaction = await _context
-      .Database.BeginTransactionAsync(cancellationToken)
-      .ConfigureAwait(false);
-  }
-
-  /// <inheritdoc/>
-  public async ValueTask WriteBatchAsync(
-    IReadOnlyList<T> batch,
-    CancellationToken cancellationToken
-  )
-  {
-    if (_context is null)
-      throw new InvalidOperationException(
-        "EFCoreBulkSink.WriteBatchAsync called before OpenAsync."
-      );
-
-    // The batch is valid only for this call; BulkInsertAsync consumes it
-    // synchronously, so no copy is needed.
-    await _context
-      .BulkInsertAsync(
-        batch,
-        _config,
-        progress: _options.OnProgress,
-        cancellationToken: cancellationToken
-      )
-      .ConfigureAwait(false);
-
-    _batchesWritten++;
-  }
+        // The bulk operations below enlist in this ambient transaction; committing
+        // here is the sole path that persists the write (Dispose-without-Complete
+        // rolls back).
+        _transaction = await _context
+          .Database.BeginTransactionAsync(cancellationToken)
+          .ConfigureAwait(false);
+        return FlowUnit.Default;
+      },
+      source: "EFCoreBulkSink.Open"
+    );
 
   /// <inheritdoc/>
-  public async ValueTask CompleteAsync(CancellationToken cancellationToken)
-  {
-    if (_transaction is null)
-      throw new InvalidOperationException("EFCoreBulkSink.CompleteAsync called before OpenAsync.");
+  public FlowIO<FlowUnit> WriteBatch(IReadOnlyList<T> batch) =>
+    FlowIO.LiftAsync(
+      async cancellationToken =>
+      {
+        if (_context is null)
+          throw new InvalidOperationException("EFCoreBulkSink.WriteBatch called before Open.");
 
-    await _transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-    _completed = true;
-  }
+        // The batch is valid only for this call; BulkInsertAsync consumes it
+        // synchronously, so no copy is needed.
+        await _context
+          .BulkInsertAsync(
+            batch,
+            _config,
+            progress: _options.OnProgress,
+            cancellationToken: cancellationToken
+          )
+          .ConfigureAwait(false);
+
+        _batchesWritten++;
+        return FlowUnit.Default;
+      },
+      source: "EFCoreBulkSink.WriteBatch"
+    );
+
+  /// <inheritdoc/>
+  public FlowIO<FlowUnit> Complete() =>
+    FlowIO.LiftAsync(
+      async cancellationToken =>
+      {
+        if (_transaction is null)
+          throw new InvalidOperationException("EFCoreBulkSink.Complete called before Open.");
+
+        await _transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        _completed = true;
+        return FlowUnit.Default;
+      },
+      source: "EFCoreBulkSink.Complete"
+    );
 
   /// <inheritdoc/>
   public async ValueTask DisposeAsync()
   {
     if (_transaction is not null)
     {
-      // Reached only when CompleteAsync did not commit — abort the whole write.
+      // Reached only when Complete did not commit — abort the whole write.
       // Roll back uncancellably: the reason we are disposing is often that the
       // ambient token was cancelled, and the rollback must still run.
       if (!_completed)

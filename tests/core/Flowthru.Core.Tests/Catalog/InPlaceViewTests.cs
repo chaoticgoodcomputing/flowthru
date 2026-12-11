@@ -499,6 +499,17 @@ public class InPlaceViewTests
     : IStepNode
     where T : notnull
   {
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+    public string? CodeVersion => null;
+    public string? DeclaredCacheIdentity => null;
+    public global::Flowthru.Caching.StepUncacheableReason? DeclaredUncacheableReason => null;
+    public string FlowLabel => string.Empty;
+
+    public void OnAddedToFlow(string flowLabel) { }
+
+    public string? SourceLanguage => null;
+
     public string Label => label;
     public NodeTraits Traits { get; } = new();
     public IReadOnlyList<IItem> Inputs => [];

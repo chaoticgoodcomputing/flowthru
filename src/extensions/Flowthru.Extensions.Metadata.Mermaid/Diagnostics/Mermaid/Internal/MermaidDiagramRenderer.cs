@@ -859,7 +859,7 @@ internal static class MermaidDiagramRenderer
   /// <summary>
   /// Build the Mermaid node syntax for a catalog item, picking a shape
   /// based on the item's runtime type and declared
-  /// <see cref="IItem.StorageKind"/>. Decision order:
+  /// <see cref="ItemExtensions.StorageKind"/>. Decision order:
   /// <list type="bullet">
   ///   <item>
   ///     A configuration item (storage kind <c>configuration</c>) renders as a hexagon — operator-tunable knob, not data.
@@ -892,7 +892,7 @@ internal static class MermaidDiagramRenderer
       return $"{id}{{{{\"{escaped}\"}}}}";
     }
 
-    var kind = item?.StorageKind;
+    var kind = item?.StorageKind();
     if (!string.IsNullOrEmpty(kind) && IsServiceBackedKind(kind!))
     {
       return $"{id}([\"{escaped}\"])";
@@ -997,7 +997,7 @@ internal static class MermaidDiagramRenderer
   /// (<c>.Bind(b =&gt; b.FromConfiguration()…)</c>, storage kind
   /// <c>configuration</c>).
   /// </summary>
-  private static bool IsConfigurationItem(IItem item) => item.StorageKind == "configuration";
+  private static bool IsConfigurationItem(IItem item) => item.StorageKind() == "configuration";
 
   /// <summary>
   /// Known service-backed storage kinds — items whose data lives

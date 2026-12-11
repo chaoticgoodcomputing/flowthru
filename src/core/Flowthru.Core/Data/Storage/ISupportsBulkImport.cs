@@ -25,7 +25,7 @@ namespace Flowthru.Data.Storage;
 /// (alongside <see cref="ISupportsFingerprint"/>) so any two extensions
 /// can pair without referencing each other. The framework discovers the
 /// capability via
-/// <see cref="Flowthru.Data.Catalog.IItem.TryGetBulkImport"/>, which
+/// <see cref="Flowthru.Data.Catalog.ItemExtensions.TryGetBulkImport"/>, which
 /// delegates to the underlying adapter.
 /// </para>
 /// </remarks>

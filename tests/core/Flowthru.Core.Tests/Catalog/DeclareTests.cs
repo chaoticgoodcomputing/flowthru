@@ -142,6 +142,14 @@ public class DeclareTests
   /// <summary>Records the resolved path it was asked to build an adapter for.</summary>
   private sealed record RecordingBinding(string Path) : IBinding<string>
   {
+    public IReadOnlyList<global::Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+    public global::Flowthru.Data.Quality.StructuralChecks<string> StructuralChecks =>
+      global::Flowthru.Data.Quality.StructuralChecks<string>.Standard;
+    public global::Flowthru.Data.Catalog.BindingTraits Traits =>
+      global::Flowthru.Data.Catalog.BindingTraits.Default;
+
     public string Format => "recording";
 
     public IReadOnlyDictionary<string, string> Values =>
@@ -209,6 +217,14 @@ public class DeclareTests
   /// <summary>Records the item label it was asked to build an adapter for.</summary>
   private sealed record LabelCapturingBinding : IBinding<int>
   {
+    public IReadOnlyList<global::Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+    public global::Flowthru.Data.Quality.StructuralChecks<int> StructuralChecks =>
+      global::Flowthru.Data.Quality.StructuralChecks<int>.Standard;
+    public global::Flowthru.Data.Catalog.BindingTraits Traits =>
+      global::Flowthru.Data.Catalog.BindingTraits.Default;
+
     public static string? LastLabel { get; private set; }
 
     public string Format => "label-capturing";

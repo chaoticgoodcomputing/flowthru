@@ -5,7 +5,7 @@ namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
 /// Catalog metadata from doc comments and column definitions, observed
-/// through <see cref="IItem.Metadata"/> on items a compiled catalog creates.
+/// through <see cref="ItemExtensions.Metadata"/> on items a compiled catalog creates.
 /// </summary>
 [TestFixture]
 public class ItemMetadataTests
@@ -13,7 +13,7 @@ public class ItemMetadataTests
   [Test]
   public void DocumentedCatalogProperty_CarriesDescriptionAndCustomProperties()
   {
-    var metadata = new MetadataCatalog().Companies.Metadata;
+    var metadata = new MetadataCatalog().Companies.Metadata();
 
     Assert.That(metadata.Description, Is.EqualTo("Raw company records."));
     Assert.That(
@@ -31,7 +31,7 @@ public class ItemMetadataTests
   [Test]
   public void DocumentedJsonItemProperty_CarriesItsDescription()
   {
-    var metadata = new MetadataCatalog().Shuttles.Metadata;
+    var metadata = new MetadataCatalog().Shuttles.Metadata();
 
     Assert.That(metadata.Description, Is.EqualTo("Shuttles from disk."));
     Assert.That(metadata.CustomProperties, Is.Empty);
@@ -40,7 +40,7 @@ public class ItemMetadataTests
   [Test]
   public void UndocumentedCatalogProperty_HasNoDescription()
   {
-    var metadata = new MetadataCatalog().Undocumented.Metadata;
+    var metadata = new MetadataCatalog().Undocumented.Metadata();
 
     Assert.That(metadata.Description, Is.Null);
     Assert.That(metadata.CustomProperties, Is.Empty);
@@ -76,7 +76,7 @@ public class ItemMetadataTests
   [Test]
   public void ItemMetadata_CarriesTheFieldsOfItsRowType()
   {
-    var metadata = new MetadataCatalog().Reviews.Metadata;
+    var metadata = new MetadataCatalog().Reviews.Metadata();
 
     Assert.That(
       metadata.Fields.Select(f => f.Definition),
@@ -89,7 +89,7 @@ public class ItemMetadataTests
   [Test]
   public void DocumentedDeclaredProperty_CarriesDescriptionAndCustomProperties()
   {
-    var metadata = new MetadataCatalog().Declared.Metadata;
+    var metadata = new MetadataCatalog().Declared.Metadata();
 
     Assert.That(metadata.Description, Is.EqualTo("Companies declared from an anchor."));
     Assert.That(
@@ -101,7 +101,7 @@ public class ItemMetadataTests
   [Test]
   public void ItemOutsideACatalog_HasNoDescription()
   {
-    var metadata = ItemFactory.Singleton.Memory<int>("loose").Metadata;
+    var metadata = ItemFactory.Singleton.Memory<int>("loose").Metadata();
 
     Assert.That(metadata.Description, Is.Null);
     Assert.That(metadata.Fields, Is.Empty);

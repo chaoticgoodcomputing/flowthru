@@ -159,7 +159,14 @@ public class StreamingInvalidMarkTests
   private sealed class RelabelledView<T>(string label, IReadOnlyItem<FlowSource<T>> inner)
     : IReadOnlyItem<FlowSource<T>>
   {
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+    public Type DataType => typeof(FlowSource<T>);
+    public global::Flowthru.Data.Storage.StorageFacets StorageFacets =>
+      global::Flowthru.Data.Storage.StorageFacets.None;
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
+      Flowthru.Data.Quality.ItemChecking.None;
 
     public string Label => label;
     public NodeTraits Traits => inner.Traits;
@@ -181,15 +188,16 @@ public class StreamingInvalidMarkTests
     public List<T> Rows { get; } = [];
     public int BatchSize => 10;
 
-    public ValueTask OpenAsync(CancellationToken cancellationToken) => ValueTask.CompletedTask;
+    public FlowIO<FlowUnit> Open() => FlowIO.Pure(FlowUnit.Default);
 
-    public ValueTask WriteBatchAsync(IReadOnlyList<T> batch, CancellationToken cancellationToken)
-    {
-      Rows.AddRange(batch);
-      return ValueTask.CompletedTask;
-    }
+    public FlowIO<FlowUnit> WriteBatch(IReadOnlyList<T> batch) =>
+      FlowIO.Lift(() =>
+      {
+        Rows.AddRange(batch);
+        return FlowUnit.Default;
+      });
 
-    public ValueTask CompleteAsync(CancellationToken cancellationToken) => ValueTask.CompletedTask;
+    public FlowIO<FlowUnit> Complete() => FlowIO.Pure(FlowUnit.Default);
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
   }
@@ -203,24 +211,27 @@ public class StreamingInvalidMarkTests
     public int Version { get; private set; }
     public int BatchSize => 10;
 
-    public ValueTask OpenAsync(CancellationToken cancellationToken)
-    {
-      _pending.Clear();
-      return ValueTask.CompletedTask;
-    }
+    public FlowIO<FlowUnit> Open() =>
+      FlowIO.Lift(() =>
+      {
+        _pending.Clear();
+        return FlowUnit.Default;
+      });
 
-    public ValueTask WriteBatchAsync(IReadOnlyList<T> batch, CancellationToken cancellationToken)
-    {
-      _pending.AddRange(batch);
-      return ValueTask.CompletedTask;
-    }
+    public FlowIO<FlowUnit> WriteBatch(IReadOnlyList<T> batch) =>
+      FlowIO.Lift(() =>
+      {
+        _pending.AddRange(batch);
+        return FlowUnit.Default;
+      });
 
-    public ValueTask CompleteAsync(CancellationToken cancellationToken)
-    {
-      Stored = [.. _pending];
-      Version++;
-      return ValueTask.CompletedTask;
-    }
+    public FlowIO<FlowUnit> Complete() =>
+      FlowIO.Lift(() =>
+      {
+        Stored = [.. _pending];
+        Version++;
+        return FlowUnit.Default;
+      });
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
   }
@@ -228,6 +239,14 @@ public class StreamingInvalidMarkTests
   private sealed record SinkBinding<T>(FingerprintedSink<T> Sink) : IBinding<IEnumerable<T>>
     where T : notnull
   {
+    public IReadOnlyList<global::Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+    public global::Flowthru.Data.Quality.StructuralChecks<IEnumerable<T>> StructuralChecks =>
+      global::Flowthru.Data.Quality.StructuralChecks<IEnumerable<T>>.Standard;
+    public global::Flowthru.Data.Catalog.BindingTraits Traits =>
+      global::Flowthru.Data.Catalog.BindingTraits.Default;
+
     public string Format => "sink";
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();

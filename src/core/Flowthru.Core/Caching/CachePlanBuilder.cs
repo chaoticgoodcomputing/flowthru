@@ -31,10 +31,10 @@ namespace Flowthru.Caching;
 /// <item>The step has not opted out via
 /// <see cref="IStepNode.DeclaredUncacheableReason"/>.</item>
 /// <item>The step's <see cref="IStepNode.CodeVersion"/> is non-null.</item>
-/// <item>The step has no <see cref="IStepNode.ServiceDependencies"/>.</item>
+/// <item>The step has no <see cref="INode.ServiceDependencies"/>.</item>
 /// <item>Every input either is produced by another step in this flow
 /// (its freshness rolls down from the producer) or has a non-null
-/// <see cref="IItem.TryGetFingerprint"/> that succeeds.</item>
+/// <see cref="ItemExtensions.TryGetFingerprint"/> that succeeds.</item>
 /// </list>
 /// <para>
 /// <strong>Cascade rule.</strong> If any input's producer is marked

@@ -48,17 +48,15 @@ public interface IFlowValidationHook
 
   /// <summary>
   /// The lightest <see cref="Flowthru.Flow.ValidationDepth"/> at which
-  /// this hook participates. Defaults to
-  /// <see cref="Flowthru.Flow.ValidationDepth.Shallow"/> — the historical
-  /// behaviour, where flow hooks ran only when live-resource probing was
-  /// enabled. A hook whose check reaches nothing outside the process (see
-  /// the hermetic promise on <see cref="Flowthru.Flow.ValidationDepth.Hermetic"/>)
-  /// should override this to
+  /// this hook participates. A hook that probes live resources gives
+  /// <see cref="Flowthru.Flow.ValidationDepth.Shallow"/>. A hook whose check
+  /// reaches nothing outside the process (see the hermetic promise on
+  /// <see cref="Flowthru.Flow.ValidationDepth.Hermetic"/>) gives
   /// <see cref="Flowthru.Flow.ValidationDepth.Hermetic"/> so it still runs
   /// in an offline smoke test. Hooks whose <c>MinimumDepth</c> exceeds the
   /// run's depth are skipped.
   /// </summary>
-  Flowthru.Flow.ValidationDepth MinimumDepth => Flowthru.Flow.ValidationDepth.Shallow;
+  Flowthru.Flow.ValidationDepth MinimumDepth { get; }
 
   /// <summary>
   /// Inspect <paramref name="flow"/> and return any failures found.

@@ -453,24 +453,27 @@ public class NpgsqlRawCopyTransferTests
 
     public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
+    public Type DataType => typeof(IEnumerable<TransferRecord>);
+
+    public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
+
+    public StorageFacets StorageFacets => StorageFacets.None;
+
     private sealed class Sink : IFlowSink<TransferRecord>
     {
       public List<TransferRecord> Rows { get; } = new();
       public int BatchSize => 64;
 
-      public ValueTask OpenAsync(CancellationToken cancellationToken) => ValueTask.CompletedTask;
+      public FlowIO<FlowUnit> Open() => FlowIO.Pure(FlowUnit.Default);
 
-      public ValueTask WriteBatchAsync(
-        IReadOnlyList<TransferRecord> batch,
-        CancellationToken cancellationToken
-      )
-      {
-        Rows.AddRange(batch);
-        return ValueTask.CompletedTask;
-      }
+      public FlowIO<FlowUnit> WriteBatch(IReadOnlyList<TransferRecord> batch) =>
+        FlowIO.Lift(() =>
+        {
+          Rows.AddRange(batch);
+          return FlowUnit.Default;
+        });
 
-      public ValueTask CompleteAsync(CancellationToken cancellationToken) =>
-        ValueTask.CompletedTask;
+      public FlowIO<FlowUnit> Complete() => FlowIO.Pure(FlowUnit.Default);
 
       public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

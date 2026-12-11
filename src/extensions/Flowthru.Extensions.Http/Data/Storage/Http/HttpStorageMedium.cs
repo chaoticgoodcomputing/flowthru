@@ -56,6 +56,14 @@ public sealed class HttpStorageMedium : IStorageMedium, ISupportsFingerprint
   public IReadOnlyList<ServiceDependency> ServiceDependencies => _serviceDependencies;
 
   /// <inheritdoc/>
+  /// <remarks>
+  /// Success: HTTP is read-only (<see cref="StorageTraits.CanWrite"/> is
+  /// <c>false</c>), and hermetic pre-flight already fails a step that writes it.
+  /// </remarks>
+  public FlowIO<ValidationResult> ProbeWriteTarget() =>
+    FlowIO<ValidationResult>.Pure(ValidationResult.Success());
+
+  /// <inheritdoc/>
   public FlowIO<Stream> ReadStream() =>
     FlowIO.LiftAsync(async ct =>
     {

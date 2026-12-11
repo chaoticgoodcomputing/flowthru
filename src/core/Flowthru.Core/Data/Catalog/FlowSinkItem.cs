@@ -29,6 +29,10 @@ internal sealed class FlowSinkItem<T> : IItem<FlowSource<T>>
   public string Label { get; }
   public NodeTraits Traits => new();
   public Type DataType => typeof(FlowSource<T>);
+  public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
+
+  // A sink has no stored data to fingerprint, count or transfer.
+  StorageFacets IItem.StorageFacets => StorageFacets.None;
 
   public FlowIO<FlowSource<T>> Load() =>
     FlowIO.Fail<FlowSource<T>>(
@@ -46,8 +50,4 @@ internal sealed class FlowSinkItem<T> : IItem<FlowSource<T>>
   public FlowIO<bool> Exists() => FlowIO.Pure(false);
 
   public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
-
-  public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
-
-  public FlowIO<FlowUnit> SaveUntyped(object data) => Save((FlowSource<T>)data);
 }

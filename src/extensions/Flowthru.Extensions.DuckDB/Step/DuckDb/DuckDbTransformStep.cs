@@ -227,6 +227,10 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
   public string? CodeVersion => MachineryCodeVersion;
 
   /// <inheritdoc/>
+  /// <remarks><c>null</c>: the SQL and engine reduce to <see cref="DeclaredCacheIdentity"/>.</remarks>
+  public Caching.StepUncacheableReason? DeclaredUncacheableReason => null;
+
+  /// <inheritdoc/>
   /// <remarks>
   /// <para>
   /// The wire-up data that decides this transform's output, reduced to

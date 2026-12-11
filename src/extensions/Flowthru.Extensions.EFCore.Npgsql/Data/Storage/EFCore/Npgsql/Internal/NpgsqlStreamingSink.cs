@@ -10,7 +10,7 @@ namespace Flowthru.Data.Storage.EFCore.Npgsql.Internal;
 /// plain EF Core (<c>AddRange</c> + <c>SaveChangesAsync</c>, change
 /// tracker cleared per batch so memory stays O(batch)) inside a single
 /// transaction. Mirrors the <c>EFCoreBulkSink</c> transaction discipline —
-/// commit only in <see cref="CompleteAsync"/>, roll back on disposal
+/// commit only in <see cref="Complete"/>, roll back on disposal
 /// without completion — while deliberately avoiding
 /// <c>EFCore.BulkExtensions</c> (its dual license is tracked in #129).
 /// The Replace import mode empties the table inside the same transaction
@@ -51,68 +51,76 @@ internal sealed class NpgsqlStreamingSink<T> : IFlowSink<T>
   public int BatchSize { get; }
 
   /// <inheritdoc/>
-  public async ValueTask OpenAsync(CancellationToken cancellationToken)
-  {
-    if (_context is not null)
-    {
-      throw new InvalidOperationException("NpgsqlStreamingSink is already open.");
-    }
+  public FlowIO<FlowUnit> Open() =>
+    FlowIO.LiftAsync(
+      async cancellationToken =>
+      {
+        if (_context is not null)
+        {
+          throw new InvalidOperationException("NpgsqlStreamingSink is already open.");
+        }
 
-    _context = _contextFactory();
-    _transaction = await _context
-      .Database.BeginTransactionAsync(cancellationToken)
-      .ConfigureAwait(false);
+        _context = _contextFactory();
+        _transaction = await _context
+          .Database.BeginTransactionAsync(cancellationToken)
+          .ConfigureAwait(false);
 
-    if (_importMode == NpgsqlBulkImportMode.Replace && _replaceVisibleRowsOnly)
-    {
-      // EF Core applies the global query filter to the delete, so the rows
-      // the filter hides survive.
-      await _context.Set<T>().ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
-    }
-    else if (_importMode == NpgsqlBulkImportMode.Replace)
-    {
-      // Same TRUNCATE, same in-transaction placement as the native
-      // rung's Replace path — a failed stream rolls the old rows back.
+        if (_importMode == NpgsqlBulkImportMode.Replace && _replaceVisibleRowsOnly)
+        {
+          // EF Core applies the global query filter to the delete, so the rows
+          // the filter hides survive.
+          await _context.Set<T>().ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        }
+        else if (_importMode == NpgsqlBulkImportMode.Replace)
+        {
+          // Same TRUNCATE, same in-transaction placement as the native
+          // rung's Replace path — a failed stream rolls the old rows back.
 #pragma warning disable EF1002 // SQL is built from EF-model-resolved, quoted identifiers — no user input.
-      await _context
-        .Database.ExecuteSqlRawAsync(_truncateSql, cancellationToken)
-        .ConfigureAwait(false);
+          await _context
+            .Database.ExecuteSqlRawAsync(_truncateSql, cancellationToken)
+            .ConfigureAwait(false);
 #pragma warning restore EF1002
-    }
-  }
+        }
+        return FlowUnit.Default;
+      },
+      source: "NpgsqlStreamingSink.Open"
+    );
 
   /// <inheritdoc/>
-  public async ValueTask WriteBatchAsync(
-    IReadOnlyList<T> batch,
-    CancellationToken cancellationToken
-  )
-  {
-    if (_context is null)
-    {
-      throw new InvalidOperationException(
-        "NpgsqlStreamingSink.WriteBatchAsync called before OpenAsync."
-      );
-    }
+  public FlowIO<FlowUnit> WriteBatch(IReadOnlyList<T> batch) =>
+    FlowIO.LiftAsync(
+      async cancellationToken =>
+      {
+        if (_context is null)
+        {
+          throw new InvalidOperationException("NpgsqlStreamingSink.WriteBatch called before Open.");
+        }
 
-    _context.Set<T>().AddRange(batch);
-    await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-    // Detach the saved entities so tracked state doesn't grow O(dataset).
-    _context.ChangeTracker.Clear();
-  }
+        _context.Set<T>().AddRange(batch);
+        await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        // Detach the saved entities so tracked state doesn't grow O(dataset).
+        _context.ChangeTracker.Clear();
+        return FlowUnit.Default;
+      },
+      source: "NpgsqlStreamingSink.WriteBatch"
+    );
 
   /// <inheritdoc/>
-  public async ValueTask CompleteAsync(CancellationToken cancellationToken)
-  {
-    if (_transaction is null)
-    {
-      throw new InvalidOperationException(
-        "NpgsqlStreamingSink.CompleteAsync called before OpenAsync."
-      );
-    }
+  public FlowIO<FlowUnit> Complete() =>
+    FlowIO.LiftAsync(
+      async cancellationToken =>
+      {
+        if (_transaction is null)
+        {
+          throw new InvalidOperationException("NpgsqlStreamingSink.Complete called before Open.");
+        }
 
-    await _transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-    _completed = true;
-  }
+        await _transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        _completed = true;
+        return FlowUnit.Default;
+      },
+      source: "NpgsqlStreamingSink.Complete"
+    );
 
   /// <inheritdoc/>
   public async ValueTask DisposeAsync()

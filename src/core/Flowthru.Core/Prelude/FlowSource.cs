@@ -8,6 +8,7 @@
 
 using System.Runtime.CompilerServices;
 using Flowthru.Validation.Runtime;
+using SinkFailed = Flowthru.Prelude.EffResult<Flowthru.Prelude.FlowUnit>.Failure;
 
 namespace Flowthru.Prelude;
 
@@ -198,7 +199,8 @@ public readonly struct FlowSourceCompiler<A>
               var buffer = new List<A>(batchSize);
               try
               {
-                await sink.OpenAsync(ct).ConfigureAwait(false);
+                if (await sink.Open().Run(ct).ConfigureAwait(false) is SinkFailed opened)
+                  return opened;
                 await foreach (
                   var a in source.Pull(scope, ct).WithCancellation(ct).ConfigureAwait(false)
                 )
@@ -206,30 +208,41 @@ public readonly struct FlowSourceCompiler<A>
                   buffer.Add(a);
                   if (buffer.Count >= batchSize)
                   {
-                    await sink.WriteBatchAsync(buffer, ct).ConfigureAwait(false);
+                    if (
+                      await sink.WriteBatch(buffer).Run(ct).ConfigureAwait(false)
+                      is SinkFailed wrote
+                    )
+                      return wrote;
                     buffer.Clear();
                   }
                 }
 
-                if (buffer.Count > 0)
-                {
-                  await sink.WriteBatchAsync(buffer, ct).ConfigureAwait(false);
-                }
+                if (
+                  buffer.Count > 0
+                  && await sink.WriteBatch(buffer).Run(ct).ConfigureAwait(false) is SinkFailed last
+                )
+                  return last;
 
-                await sink.CompleteAsync(ct).ConfigureAwait(false);
-                return FlowUnit.Default;
+                return await sink.Complete().Run(ct).ConfigureAwait(false);
               }
               finally
               {
                 // The finally guarantees disposal on every path: success (cleanup
                 // after commit) and failure/cancellation (abort/rollback, since
-                // CompleteAsync was not reached).
+                // Complete was not reached).
                 await sink.DisposeAsync().ConfigureAwait(false);
               }
             },
             source: "FlowSource.Into"
           )
+          // Only the source's failures (thrown across the pull) take its
+          // translator; a sink's typed failure comes back unchanged.
           .MapError(err => FlowSource.UnwrapFailure(err, source.MapErr))
+          .Bind(sinkResult =>
+            sinkResult is SinkFailed failed
+              ? FlowIO.Fail<FlowUnit>(failed.Error)
+              : FlowIO.Pure(FlowUnit.Default)
+          )
     );
   }
 }

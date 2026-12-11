@@ -259,6 +259,14 @@ public class SingletonXmlAdapterTests
   /// <summary>A medium that keeps its bytes in memory, standing in for a remote one.</summary>
   private sealed class BufferMedium : IStorageMedium
   {
+    public global::Flowthru.Prelude.FlowIO<global::Flowthru.Data.Storage.ValidationResult> ProbeWriteTarget() =>
+      global::Flowthru.Prelude.FlowIO<global::Flowthru.Data.Storage.ValidationResult>.Pure(
+        global::Flowthru.Data.Storage.ValidationResult.Success()
+      );
+
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+
     private byte[]? _bytes;
 
     public StorageTraits Traits => new();
