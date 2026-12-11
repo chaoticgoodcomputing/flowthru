@@ -1,4 +1,5 @@
 using Flowthru.Prelude;
+using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Data.Storage.EFCore.Npgsql.Internal;
 
@@ -13,17 +14,19 @@ internal sealed class RefusingSink<T>(string message) : IFlowSink<T>
   public int BatchSize => 1;
 
   /// <inheritdoc/>
-  public ValueTask OpenAsync(CancellationToken cancellationToken) =>
-    ValueTask.FromException(new InvalidOperationException(message));
+  public FlowIO<FlowUnit> Open() => Refuse();
 
   /// <inheritdoc/>
-  public ValueTask WriteBatchAsync(IReadOnlyList<T> batch, CancellationToken cancellationToken) =>
-    ValueTask.FromException(new InvalidOperationException(message));
+  public FlowIO<FlowUnit> WriteBatch(IReadOnlyList<T> batch) => Refuse();
 
   /// <inheritdoc/>
-  public ValueTask CompleteAsync(CancellationToken cancellationToken) =>
-    ValueTask.FromException(new InvalidOperationException(message));
+  public FlowIO<FlowUnit> Complete() => Refuse();
 
   /// <inheritdoc/>
   public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+  private FlowIO<FlowUnit> Refuse() =>
+    FlowIO.Fail<FlowUnit>(
+      new RuntimeError.External("RefusingSink", new InvalidOperationException(message))
+    );
 }
