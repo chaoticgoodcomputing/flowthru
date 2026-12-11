@@ -323,11 +323,7 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
   }
 
   private static bool ReturnsAnchor(IMethodSymbol method, Symbols symbols) =>
-    symbols.Anchor is not null
-    && SymbolEqualityComparer.Default.Equals(
-      (method.ReturnType as INamedTypeSymbol)?.OriginalDefinition,
-      symbols.Anchor
-    );
+    symbols.Anchor is not null && ItemAnchorSymbols.IsAnchor(method.ReturnType);
 
   private static bool IsResourceCheck(IMethodSymbol method, Symbols symbols) =>
     method.Name == "Check"

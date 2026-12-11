@@ -144,10 +144,7 @@ public sealed class StrictBindingAnalyzer : DiagnosticAnalyzer
         current = conversion.Operand;
       if (
         current is not IInvocationOperation call
-        || !SymbolEqualityComparer.Default.Equals(
-          call.TargetMethod.ReturnType.OriginalDefinition,
-          anchor
-        )
+        || !ItemAnchorSymbols.IsAnchor(call.TargetMethod.ReturnType)
       )
         return null;
       if (call.TargetMethod.Name == "Bind")

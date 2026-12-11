@@ -67,7 +67,10 @@ public sealed class CheckLabelNamedAnalyzer : DiagnosticAnalyzer
     if (
       !MethodNames.Contains(method.Name)
       || method.ContainingType is not { } containing
-      || !types.Contains(containing.OriginalDefinition, SymbolEqualityComparer.Default)
+      || !(
+        types.Contains(containing.OriginalDefinition, SymbolEqualityComparer.Default)
+        || ItemAnchorSymbols.IsAnchor(containing)
+      )
     )
       return;
 
