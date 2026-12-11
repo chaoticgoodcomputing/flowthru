@@ -102,3 +102,32 @@ public class EFCoreDocumentStoreCheckLaws : ISupportsStateStoreCheckLaws
   [OneTimeTearDown]
   public void RemoveFile() => _file.Dispose();
 }
+
+/// <summary>
+/// Runs <see cref="ISupportsProvisioningLaws"/> against the EF Core document
+/// store on SQLite, whose context has no migrations, so Flowthru creates the
+/// state table. SQLite has no namespace Flowthru can own.
+/// </summary>
+[TestFixture]
+public class EFCoreDocumentStoreProvisioningLaws : ISupportsProvisioningLaws
+{
+  private readonly List<SqliteFile> _files = [];
+
+  protected override Task<ISupportsProvisioning> CreateUnprovisioned()
+  {
+    var file = new SqliteFile();
+    _files.Add(file);
+    return Task.FromResult(
+      (ISupportsProvisioning)
+        DocumentStores.Over(file.Factory<StateDbContext>(o => new StateDbContext(o)))
+    );
+  }
+
+  [TearDown]
+  public void RemoveFiles()
+  {
+    foreach (var file in _files)
+      file.Dispose();
+    _files.Clear();
+  }
+}

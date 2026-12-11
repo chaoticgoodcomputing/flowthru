@@ -178,15 +178,18 @@ public sealed class ReadOnlyItemOutputAnalyzer : DiagnosticAnalyzer
     foreach (var reference in symbol.DeclaringSyntaxReferences)
     {
       var declaration = reference.GetSyntax(cancellationToken);
-      var declarationModel =
-        declaration.SyntaxTree == model.SyntaxTree
-          ? model
-          : model.Compilation.GetSemanticModel(declaration.SyntaxTree);
+      // The context's model covers only the file being analyzed; a
+      // declaration in another file is read from syntax.
+      var sameTree = declaration.SyntaxTree == model.SyntaxTree;
       if (
         declaration
           .DescendantNodes()
           .OfType<InvocationExpressionSyntax>()
-          .Any(i => IsConfigurationBinding(declarationModel, i, cancellationToken))
+          .Any(i =>
+            sameTree
+              ? IsConfigurationBinding(model, i, cancellationToken)
+              : IsConfigurationBindingSyntax(i)
+          )
       )
       {
         return true;
@@ -194,6 +197,33 @@ public sealed class ReadOnlyItemOutputAnalyzer : DiagnosticAnalyzer
     }
     return false;
   }
+
+  /// <summary>
+  /// True when <paramref name="invocation"/> reads as Flowthru's
+  /// <c>FromConfiguration()</c> from syntax alone: called on the parameter of
+  /// the lambda a <c>.Bind(…)</c> call takes (<c>b =&gt; b.FromConfiguration()</c>).
+  /// </summary>
+  private static bool IsConfigurationBindingSyntax(InvocationExpressionSyntax invocation) =>
+    invocation.Expression
+      is MemberAccessExpressionSyntax
+      {
+        Name.Identifier.Text: ConfigurationBindingMethodName,
+        Expression: IdentifierNameSyntax receiver,
+      }
+    && invocation.FirstAncestorOrSelf<LambdaExpressionSyntax>() is { } lambda
+    && LambdaParameter(lambda) == receiver.Identifier.Text
+    && lambda.Parent
+      is ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax bind } }
+    && bind.Expression is MemberAccessExpressionSyntax { Name.Identifier.Text: "Bind" };
+
+  private static string? LambdaParameter(LambdaExpressionSyntax lambda) =>
+    lambda switch
+    {
+      SimpleLambdaExpressionSyntax simple => simple.Parameter.Identifier.Text,
+      ParenthesizedLambdaExpressionSyntax { ParameterList.Parameters.Count: 1 } parenthesized =>
+        parenthesized.ParameterList.Parameters[0].Identifier.Text,
+      _ => null,
+    };
 
   /// <summary>
   /// True when <paramref name="invocation"/> is Flowthru's

@@ -63,7 +63,7 @@ public static partial class PythonStepFactory
   /// <see cref="PythonCodeVersion.Derive(string?, string?, string?)"/>
   /// from the <c>.py</c> source path, interpreter version, and
   /// dependency manifest. When null the step's
-  /// <see cref="IStepNode.CodeVersion"/> stays null and downstream
+  /// <see cref="Flowthru.Step.IStepNode.CodeVersion"/> stays null and downstream
   /// cache-plan consumers treat it as cache-miss.
   /// </param>
   public static FlowBuilder AddPythonStep<TIn, TOut>(

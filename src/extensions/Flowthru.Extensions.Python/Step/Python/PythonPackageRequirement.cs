@@ -26,7 +26,7 @@ namespace Flowthru.Step.Python;
 /// intersection, conflict detection, the analyzer (FTPY1501–FTPY15xx)
 /// and the pre-flight hook — lands in Slice 2. This record is the
 /// shared shape both sides consume; declaring it in Slice 1 lets
-/// <see cref="IPythonLauncher.Requirements"/> reach its final form
+/// <c>IPythonLauncher.Requirements</c> reach its final form
 /// without a breaking interface change later.
 /// </para>
 /// </remarks>

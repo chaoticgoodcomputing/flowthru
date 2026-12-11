@@ -31,7 +31,10 @@ namespace Flowthru.Step.Testing;
 /// check cache, no configuration overrides.
 /// </para>
 /// </remarks>
+// FUnit's own base class ships in the library; FU002 is for test contexts.
+#pragma warning disable FU002
 public class FUnitCatalogContext : FUnitContext
+#pragma warning restore FU002
 {
   /// <summary>
   /// Evaluate the item's declared checks and observations against in-memory rows, for a

@@ -45,16 +45,16 @@ public interface ISheetsGatewayBackend
   /// Inconclusive fixture rather than a failure. Empty for backends with no
   /// external dependency (the offline tier).
   /// </summary>
-  IReadOnlyList<TestCapability> RequiredCapabilities => [];
+  IReadOnlyList<TestCapability> RequiredCapabilities { get; }
 
   /// <summary>
   /// Expensive shared setup that needs an async context (building an
   /// authenticated <c>SheetsService</c>, resolving the test spreadsheet).
   /// Invoked once per fixture by the laws kit <em>after</em> the capability
   /// gate clears, so a missing credential never triggers a browser consent or
-  /// a network call. No-op by default.
+  /// a network call. A backend with nothing to set up returns a completed task.
   /// </summary>
-  Task InitializeAsync() => Task.CompletedTask;
+  Task InitializeAsync();
 
   /// <summary>
   /// Build a fresh gateway + addressing context for one test. The returned
@@ -69,7 +69,7 @@ public interface ISheetsGatewayBackend
   /// <em>only</em> those, never sibling tables or tabs) for live. Best-effort;
   /// invoked once from <c>OneTimeTearDown</c>.
   /// </summary>
-  Task Cleanup() => Task.CompletedTask;
+  Task Cleanup();
 }
 
 /// <summary>

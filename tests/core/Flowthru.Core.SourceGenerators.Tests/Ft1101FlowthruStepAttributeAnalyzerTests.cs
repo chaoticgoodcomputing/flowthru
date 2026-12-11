@@ -4,7 +4,7 @@ namespace Flowthru.Core.SourceGenerators.Tests;
 
 /// <summary>
 /// Tests for <see cref="FlowthruStepAttributeAnalyzer"/> — the
-/// <c>FT1101</c> analyzer that warns when a named-class step factory
+/// <c>FT1101</c> analyzer that errors when a named-class step factory
 /// passed to <c>FlowBuilder.AddStep(transform: …)</c> is missing the
 /// <c>[FlowthruStep]</c> attribute. Inline lambdas / anonymous methods
 /// are exempted.

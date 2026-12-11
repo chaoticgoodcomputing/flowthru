@@ -146,7 +146,7 @@ public static class CatalogDiagnostics
       id: "FT1405",
       title: "Check label passed positionally",
       messageFormat: "Name the label of this .{0}: write label: \"…\", so the declaration reads as "
-        + "the condition, then the sentence that names it.",
+        + "the condition, then the sentence that names it",
       category: Category,
       defaultSeverity: DiagnosticSeverity.Error,
       isEnabledByDefault: true,

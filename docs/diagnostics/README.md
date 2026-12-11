@@ -48,8 +48,8 @@ Other prefixes:
   published, an ID never changes meaning. New rules get new IDs in the
   appropriate range.
 - **Severity defaults are by range.** Per-diagnostic overrides are the
-  exception (an `FT1xxx` that only warns, like FT1002 or FT1101, says why in
-  its description).
+  exception (an `FT1xxx` that only warns, like FT1002, says why in its
+  description).
 - **Every compile-time diagnostic ships with a code fix** (see
   [src/core/CONTRIBUTING.md](/src/core/CONTRIBUTING.md#source-generators-and-code-fixes)).
   A page's "Auto-fix" section names it, or says why a rule has none.
@@ -120,17 +120,17 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | ID | Title | Page |
 |----|-------|------|
 | FT0001 | Switch over closed sum is missing a case | [FT0001](./FT0001.md) |
-| FT1001 | FlowthruSchema type must be partial | no page yet |
-| FT1002 | Conflicting manual schema interface | no page yet |
-| FT1003 | FlowthruColumn property has an invalid backing type | no page yet |
-| FT1004 | FlowthruColumn properties have inconsistent backing types | no page yet |
+| FT1001 | FlowthruSchema type must be partial | [FT1001](./FT1001.md) |
+| FT1002 | Conflicting manual schema interface | [FT1002](./FT1002.md) |
+| FT1003 | FlowthruColumn backing type must be a recognized scalar | [FT1003](./FT1003.md) |
+| FT1004 | FlowthruColumn declarations disagree on backing type | [FT1004](./FT1004.md) |
 | FT1005 | Item schema property is mutable | [FT1005](./FT1005.md) |
 | FT1006 | FlowthruColumn declarations disagree on Definition | [FT1006](./FT1006.md) |
-| FT1101 | Step factory class missing [FlowthruStep] | no page yet |
+| FT1101 | Step factory class missing [FlowthruStep] attribute | [FT1101](./FT1101.md) |
 | FT1102 | Read-only catalog item used as step output | [FT1102](./FT1102.md) |
 | FT1201 | Format claims to stream but materialises its input | [FT1201](./FT1201.md) |
-| FT1301 | Step extension misses minimum container support | no page yet |
-| FT1303 | Step extension capability/marshaller mismatch | no page yet |
+| FT1301 | Step extension misses minimum container support | [FT1301](./FT1301.md) |
+| FT1303 | Step extension capability/marshaller mismatch | [FT1303](./FT1303.md) |
 | FT1401 | Single-value Check on a row item | [FT1401](./FT1401.md) |
 | FT1402 | Dataset check on a pre-flight sample | [FT1402](./FT1402.md) |
 | FT1403 | Write timing on a read-only item | [FT1403](./FT1403.md) |

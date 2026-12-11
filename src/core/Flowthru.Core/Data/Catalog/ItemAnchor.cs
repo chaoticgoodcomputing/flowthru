@@ -161,7 +161,7 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
   public string Label { get; }
 
   /// <summary>
-  /// The binding description this item declared with <see cref="Bind"/>, or
+  /// The binding description this item declared with <c>Bind</c>, or
   /// <c>null</c> when it declared none (an implicit in-memory binding) or
   /// binds per environment (<see cref="BindsPerEnvironment"/>).
   /// </summary>

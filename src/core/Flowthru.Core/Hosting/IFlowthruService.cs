@@ -66,6 +66,7 @@ public interface IFlowthruService
   /// <see cref="ValidationDepth.Hermetic"/> to run only the zero-I/O wiring
   /// hooks, e.g. an offline startup check.
   /// </param>
+  /// <param name="cancellationToken">Cancels the hooks.</param>
   /// <remarks>
   /// The result is cached per the highest depth that has succeeded — a
   /// repeat call at that depth or lower is a no-op; a deeper call re-runs

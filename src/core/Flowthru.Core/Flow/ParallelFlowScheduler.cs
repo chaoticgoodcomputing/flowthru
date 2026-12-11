@@ -58,7 +58,7 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
   /// step share one <c>"Flowthru"</c>-category logger; this scheduler
   /// logs per-step lifecycle boundaries directly through it. When no
   /// logger is supplied (the historical parameterless ctor path used by
-  /// <see cref="BuiltFlow.RunAsync()"/>) the <see cref="NullLogger"/>
+  /// <see cref="BuiltFlow.RunAsync(CancellationToken)"/>) the <see cref="NullLogger"/>
   /// instance drops calls silently. When no profile provider is supplied
   /// the permissive <see cref="DefaultServiceProfileProvider"/> is used,
   /// so conflict gating is a no-op until a resource declares a capacity.

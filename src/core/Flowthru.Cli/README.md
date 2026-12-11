@@ -133,6 +133,12 @@ file, `<key>.lock` for S3, and a row keyed `<key>.lock` for an EF Core document.
 can't hold one (an HTTP source) is refused with FT3031. Recorded metadata never lives in memory:
 its store must persist (FT3033).
 
+The lock record stays after a release: releasing rewrites it without its holder, and nothing
+deletes it, `clean` included. It holds only who holds the lock and until when, so deleting it while
+no operation runs is safe. It is machine state, not project source: the starter templates'
+`.gitignore` ignore `.flowthru/` and `*.json.lock`, and a project that keeps its recorded metadata
+elsewhere should ignore the lock there too.
+
 The host says where that document lives. `UseRecordedMetadataStorage(b => b.Json().AtPath(…))`
 keeps it in one place for every environment; `UseRecordedMetadataStorage(sp => …)` hands it a
 catalog item whose `Bind` switches over the environment, so `--env Staging` and `--env
