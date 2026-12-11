@@ -66,6 +66,7 @@
 | FT3032  | Flowthru.Validation | Error    | Pre-flight: the state lock record couldn't be read, written or understood         |
 | FT3033  | Flowthru.Validation | Error    | Pre-flight: recorded metadata is a catalog item not declared .Persistent()        |
 | FT3034  | Flowthru.Validation | Error    | Pre-flight: the state store says it can't keep Flowthru's state in this host       |
+| FT3040  | Flowthru.Validation | Error    | Pre-flight: the state store ignores conditional writes, so its lock can't exclude    |
 | FT4001  | Flowthru.Runtime    | Error    | Runtime: external failure                                                         |
 | FT4002  | Flowthru.Runtime    | Error    | Runtime: step failed                                                              |
 | FT4003  | Flowthru.Runtime    | Error    | Runtime: cancelled                                                                |
