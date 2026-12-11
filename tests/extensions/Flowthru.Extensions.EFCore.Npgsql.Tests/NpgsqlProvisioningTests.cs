@@ -9,6 +9,7 @@ using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.State;
+using Flowthru.Tests.Kits.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -252,7 +253,10 @@ public class NpgsqlProvisioningTests
             )
         );
         b.UseCacheStorage(_ =>
-          ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", Path.Combine(Dir, "cache.json"))
+          ItemFactory.Singleton.Json<CacheManifest>(
+            "flowthru.cache",
+            Path.Combine(Dir, "cache.json")
+          )
         );
         b.UseRecordedMetadataStorage(_ =>
           ItemFactory.Singleton.Json<RecordedMetadata>(
@@ -297,7 +301,10 @@ public class NpgsqlProvisioningTests
 
     Assert.That(result.IsSuccess, Is.True, () => string.Join("; ", result.StepResults));
     Assert.That(await SchemaOidAsync("staging"), Is.Not.Null);
-    Assert.That(await ScalarAsync<long>("SELECT count(*) FROM public.transfer_records"), Is.EqualTo(3));
+    Assert.That(
+      await ScalarAsync<long>("SELECT count(*) FROM public.transfer_records"),
+      Is.EqualTo(3)
+    );
 
     var plan = await run.CleanAsync(apply: false);
     var staging = plan.Namespaces.Single();
@@ -331,5 +338,55 @@ public class NpgsqlProvisioningTests
 
     Assert.That(rerun.IsSuccess, Is.True, () => string.Join("; ", rerun.StepResults));
     Assert.That(await SchemaOidAsync("staging"), Is.EqualTo(oid), "Runs never drop anything.");
+  }
+}
+
+/// <summary>
+/// Runs <see cref="ISupportsProvisioningLaws"/> against an EF Core table in
+/// a PostgreSQL schema, through the Npgsql binary-COPY adapter that
+/// forwards to it. Each subject gets a fresh database.
+/// </summary>
+[TestFixture]
+[Category("RequiresDocker")]
+public class NpgsqlProvisioningLaws : ISupportsProvisioningLaws
+{
+  private StagingServer _server = null!;
+  private readonly Dictionary<ISupportsProvisioning, string> _databases = [];
+
+  [OneTimeSetUp]
+  public async Task StartServer() => _server = await StagingServer.StartAsync();
+
+  [OneTimeTearDown]
+  public async Task StopServer()
+  {
+    if (_server is not null)
+      await _server.DisposeAsync();
+  }
+
+  protected override async Task<ISupportsProvisioning> CreateUnprovisioned()
+  {
+    var connectionString = await _server.CreateEmptyDatabaseAsync();
+    var store = (ISupportsProvisioning)
+      BoundNpgsqlItem.AdapterOf<Shipment, WarehouseDbContext>(
+        "Shipments",
+        () =>
+          new WarehouseDbContext(
+            new DbContextOptionsBuilder<WarehouseDbContext>().UseNpgsql(connectionString).Options
+          )
+      );
+    _databases[store] = connectionString;
+    return store;
+  }
+
+  protected override async Task<bool> RecreateNamespace(ISupportsProvisioning subject)
+  {
+    await using var connection = new NpgsqlConnection(_databases[subject]);
+    await connection.OpenAsync();
+    await using var command = new NpgsqlCommand(
+      "DROP SCHEMA warehouse CASCADE; CREATE SCHEMA warehouse",
+      connection
+    );
+    await command.ExecuteNonQueryAsync();
+    return true;
   }
 }

@@ -2,6 +2,7 @@ using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore;
 using Flowthru.Extensions.EFCore.Tests.Fixtures;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Storage;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -154,5 +155,35 @@ public class EFCoreProvisioningTests
     );
 
     Assert.That((await Run(view.ProbeWriteTarget())).IsValid, Is.False);
+  }
+}
+
+/// <summary>
+/// Runs <see cref="ISupportsProvisioningLaws"/> against an EF Core table on
+/// SQLite, a provider with no namespace Flowthru can own.
+/// </summary>
+[TestFixture]
+public class EFCoreSqliteProvisioningLaws : ISupportsProvisioningLaws
+{
+  private readonly List<string> _paths = [];
+
+  [TearDown]
+  public void TearDown()
+  {
+    SqliteConnection.ClearAllPools();
+    foreach (var path in _paths)
+      File.Delete(path);
+  }
+
+  protected override Task<ISupportsProvisioning> CreateUnprovisioned()
+  {
+    var path = Path.Combine(Path.GetTempPath(), $"flowthru-efcore-laws-{Guid.NewGuid():N}.db");
+    _paths.Add(path);
+    var options = new DbContextOptionsBuilder<TestDbContext>()
+      .UseSqlite($"Data Source={path}")
+      .Options;
+    return Task.FromResult<ISupportsProvisioning>(
+      new EFCoreStorageAdapter<TestEntity>(() => new TestDbContext(options))
+    );
   }
 }

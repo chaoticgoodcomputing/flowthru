@@ -8,6 +8,7 @@ using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.State;
+using Flowthru.Tests.Kits.Storage;
 using Flowthru.Validation.PreFlight;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -47,7 +48,7 @@ public class ProvisioningAndCleanTests
   }
 
   /// <summary>An in-memory store that lives in a namespace of <see cref="FakeServer"/>.</summary>
-  private sealed class ProvisionedStore<T>(FakeServer server, string name)
+  internal sealed class ProvisionedStore<T>(FakeServer server, string name)
     : IStorageAdapter<T>,
       ISupportsProvisioning
   {
@@ -471,5 +472,33 @@ public class ProvisioningAndCleanTests
     Assert.That((int)stored["SchemaVersion"]!, Is.EqualTo(2));
     Assert.That(stored["OwnedNamespaces"]!.AsObject(), Is.Empty);
     Assert.That(stored["InvalidItems"]!["Out"], Is.Not.Null, "the marks carry over");
+  }
+}
+
+/// <summary>
+/// Runs <see cref="ISupportsProvisioningLaws"/> against the fake store
+/// <see cref="ProvisioningAndCleanTests"/> uses, so the fake keeps the
+/// contract Core relies on.
+/// </summary>
+[TestFixture]
+[Category("State")]
+public class FakeProvisionedStoreLaws : ISupportsProvisioningLaws
+{
+  private readonly ProvisioningAndCleanTests.FakeServer _server = new();
+
+  protected override Task<ISupportsProvisioning> CreateUnprovisioned() =>
+    Task.FromResult<ISupportsProvisioning>(
+      new ProvisioningAndCleanTests.ProvisionedStore<ProvisioningAndCleanTests.Row>(
+        _server,
+        $"ns_{Guid.NewGuid():N}"
+      )
+    );
+
+  protected override Task<bool> RecreateNamespace(ISupportsProvisioning subject)
+  {
+    var name = subject.Namespace!.Key.Split('|')[^1];
+    _server.Namespaces.Remove(name);
+    _server.Create(name);
+    return Task.FromResult(true);
   }
 }
