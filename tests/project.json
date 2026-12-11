@@ -100,19 +100,23 @@
       }
     },
     "_test:adr-frontmatter": {
-      "//": "An ADR declaring the #154 frontmatter contract honors it: exemplars non-empty with every path resolving, every contexts value naming a real context, and status one of accepted/superseded/rejected. exemplars is what makes an ADR falsifiable — the difference between a decision practised and one merely asserted. superseded and rejected are exempt from the exemplars requirement since theirs are expected to be gone. MIGRATION-TOLERANT: an ADR counts as migrated once it declares contexts or exemplars, so this lands before #157 without failing the 27 unmigrated ADRs, and tightens automatically as #157 migrates each file — no follow-up edit needed to turn it on. Private subtarget.",
+      "//": "An ADR declaring the #154 frontmatter contract honors it: exemplars non-empty with every path resolving, every contexts value naming a real context, status one of accepted/superseded/rejected, and the ADR living where its contexts place it (one context: that context's docs/adr/; several: the root docs/adr/; superseded and rejected ADRs stay frozen where they are). Its node:test suite runs first. exemplars is what makes an ADR falsifiable — the difference between a decision practised and one merely asserted. superseded and rejected are exempt from the exemplars requirement since theirs are expected to be gone. MIGRATION-TOLERANT: an ADR counts as migrated once it declares contexts or exemplars, so this lands before #157 without failing the 27 unmigrated ADRs, and tightens automatically as #157 migrates each file — no follow-up edit needed to turn it on. Private subtarget.",
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": [
-        "{workspaceRoot}/docs/adr/**/*.md",
+        "{workspaceRoot}/**/docs/adr/*.md",
         "{workspaceRoot}/**/CONTRIBUTING.md",
         "{workspaceRoot}/scripts/_test/_domain.mjs",
         "{workspaceRoot}/scripts/_test/_lib.mjs",
-        "{workspaceRoot}/scripts/_test/adr-frontmatter.mjs"
+        "{workspaceRoot}/scripts/_test/adr-frontmatter.mjs",
+        "{workspaceRoot}/scripts/_test/adr-frontmatter.test.mjs"
       ],
       "outputs": [],
       "options": {
-        "commands": [ "node scripts/_test/adr-frontmatter.mjs" ],
+        "commands": [
+          "node --test scripts/_test/adr-frontmatter.test.mjs",
+          "node scripts/_test/adr-frontmatter.mjs"
+        ],
         "cwd": "{workspaceRoot}",
         "parallel": false
       }

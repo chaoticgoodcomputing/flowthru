@@ -208,6 +208,21 @@ export function findContext(value, all = contexts()) {
 }
 
 /**
+ * The ADR directory an ADR declaring `declared` contexts belongs in: one
+ * context ⇒ that context's `docs/adr/`; several ⇒ the root `docs/adr/`. A
+ * context that may not own ADRs (`docs`) places it at the root too, as do
+ * documentation decisions generally. Returns `null` when no context is named
+ * or one doesn't resolve: the `contexts:` check reports that.
+ */
+export function adrHome(declared, all = contexts()) {
+  const resolved = declared.map((value) => findContext(value, all));
+  if (resolved.length === 0 || resolved.some((c) => c === undefined)) return null;
+  const distinct = [...new Map(resolved.map((c) => [c.id, c])).values()];
+  if (distinct.length > 1) return 'docs/adr';
+  return distinct[0].ownsAdrs ? distinct[0].adrDir : 'docs/adr';
+}
+
+/**
  * Best-effort fix hint for a `contexts:` value that names no context.
  *
  * If a directory with that basename exists somewhere sensible, point at the

@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 /**
  * `_test:adr-frontmatter` — an ADR that declares the #154 frontmatter contract
- * honors it: `exemplars` is non-empty and every path resolves, and every
- * `contexts` value names a real context.
+ * honors it: `exemplars` is non-empty and every path resolves, every
+ * `contexts` value names a real context, and the ADR lives where its contexts
+ * place it (one context ⇒ that context's `docs/adr/`; several ⇒ the root
+ * `docs/adr/`). Placement is what keeps `contexts` honest: an ADR that grows a
+ * second deciding context has to move to the root, so narrowing `contexts` to
+ * avoid the move shows up as a choice rather than drift.
  *
  * The contract:
  *   contexts   — who DECIDED (direct application only)
@@ -53,6 +57,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from './_lib.mjs';
 import {
+  adrHome,
   adrs,
   contexts,
   contextFixHint,
@@ -156,6 +161,18 @@ for (const adr of known) {
     if (findContext(value, allContexts)) continue;
     violations.push(
       `${adr.file}: \`${value}\` is not a context — ${contextFixHint(value, allContexts)}`,
+    );
+  }
+
+  // --- placement ---------------------------------------------------------
+  // Superseded and rejected ADRs are frozen where they are: their value is
+  // being findable at the number the superseding ADR cites.
+  const home = adrHome(declaredContexts, allContexts);
+  if (home !== null && home !== adr.dir && !EXEMPT_FROM_EXEMPLARS.has(statusWord)) {
+    violations.push(
+      `${adr.file}: its contexts (${declaredContexts.join(', ')}) place it in \`${home}/\`, ` +
+        `not \`${adr.dir}/\` — one context means that context's docs/adr/, several mean the ` +
+        `root docs/adr/. Move it there as the next free number and update every link to it.`,
     );
   }
 }
