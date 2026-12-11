@@ -138,7 +138,7 @@ public class AccelerateLauncherTests
   public void Probe_FailsWhenBinaryMissing()
   {
     var launcher = new AccelerateLauncher { BinaryPath = "/definitely/not/a/real/path/accelerate" };
-    var result = launcher.Probe();
+    var result = launcher.Probe("/usr/bin/python3");
     AssertInvalidWithDetail(result, "accelerate binary not found");
   }
 
@@ -153,7 +153,7 @@ public class AccelerateLauncherTests
       BinaryPath = "/bin/sh", // pretend binary
       ConfigFile = "/definitely/not/a/real/path/config.yaml",
     };
-    var result = launcher.Probe();
+    var result = launcher.Probe("/usr/bin/python3");
     AssertInvalidWithDetail(result, "config file does not exist");
   }
 
@@ -167,7 +167,7 @@ public class AccelerateLauncherTests
     // we only check existence, not contents.
     var thisFile = new System.Diagnostics.StackTrace(true).GetFrame(0)!.GetFileName()!;
     var launcher = new AccelerateLauncher { BinaryPath = "/bin/sh", ConfigFile = thisFile };
-    var result = launcher.Probe();
+    var result = launcher.Probe("/usr/bin/python3");
     Assert.That(result.IsValid, Is.True);
   }
 

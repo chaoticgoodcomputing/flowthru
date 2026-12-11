@@ -89,9 +89,11 @@ public interface IPythonLauncher
   /// config validity, NCCL availability) that a generic launcher
   /// could not express. A launcher like <see cref="DirectPythonLauncher"/>,
   /// whose only preconditions are also Python's, returns
-  /// <see cref="Validated{TError,TValue}.Pure"/>.
+  /// <see cref="Validated{TError,TValue}.Pure"/>. <paramref name="pyExe"/> is
+  /// the interpreter <see cref="Build"/> receives, so a launcher checks the
+  /// binary it would actually start.
   /// </summary>
-  Validated<PreFlightError, FlowUnit> Probe();
+  Validated<PreFlightError, FlowUnit> Probe(string pyExe);
 
   /// <summary>
   /// Python-side packages this launcher requires in the venv (e.g.

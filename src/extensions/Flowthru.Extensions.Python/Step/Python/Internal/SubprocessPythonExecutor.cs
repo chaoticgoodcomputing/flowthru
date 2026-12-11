@@ -59,6 +59,11 @@ internal sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourceP
   private string? _transitDir;
   private int _invocationCounter;
 
+  // Where transit directories go: the flow's, and an invocation's own when
+  // no flow acquired one. Tests point it at a scratch folder.
+  internal string TransitRoot { get; init; } =
+    Path.Combine(Path.GetTempPath(), "flowthru", "transit");
+
   // Cached interpreter version string, probed lazily on first
   // GetInterpreterVersion() call. _interpreterVersionProbed is the
   // memoization guard — separate from _interpreterVersion because the
@@ -125,12 +130,7 @@ internal sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourceP
       acquire: FlowIO.LiftAsync<string>(
         ct =>
         {
-          var dir = Path.Combine(
-            Path.GetTempPath(),
-            "flowthru",
-            "transit",
-            Guid.NewGuid().ToString("N")
-          );
+          var dir = Path.Combine(TransitRoot, Guid.NewGuid().ToString("N"));
           Directory.CreateDirectory(dir);
           _transitDir = dir;
           _invocationCounter = 0;
@@ -197,10 +197,37 @@ internal sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourceP
     EnsureStarted();
 
     var invocationId = Interlocked.Increment(ref _invocationCounter);
-    var invocationDir = _transitDir is not null
-      ? Path.Combine(_transitDir, invocationId.ToString("D4"))
-      : Path.Combine(Path.GetTempPath(), "flowthru", "transit", Guid.NewGuid().ToString("N"));
+    // Without a flow's transit directory (the executor used outside a host
+    // run) the invocation owns its directory and removes it once the output
+    // is decoded; a failed invocation's stays for debugging, as a flow's does.
+    var ownsDir = _transitDir is null;
+    var invocationDir = ownsDir
+      ? Path.Combine(TransitRoot, Guid.NewGuid().ToString("N"))
+      : Path.Combine(_transitDir!, invocationId.ToString("D4"));
     Directory.CreateDirectory(invocationDir);
+
+    var output = InvokeIn<TInput, TOutput>(moduleName, functionName, input, invocationDir);
+    if (ownsDir)
+    {
+      try
+      {
+        Directory.Delete(invocationDir, recursive: true);
+      }
+      catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+      {
+        _logger.LogDebug(ex, "Could not remove transit directory {TransitDir}", invocationDir);
+      }
+    }
+    return output;
+  }
+
+  private TOutput InvokeIn<TInput, TOutput>(
+    string moduleName,
+    string functionName,
+    TInput input,
+    string invocationDir
+  )
+  {
 
     var inputKind = ClassifyType(typeof(TInput));
     var outputKind = ClassifyType(typeof(TOutput));

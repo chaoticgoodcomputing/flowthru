@@ -1,5 +1,7 @@
 using Flowthru.Flow;
+using Microsoft.Extensions.Options;
 using Flowthru.Prelude;
+using Flowthru.Step;
 using Flowthru.Step.Python;
 using Flowthru.Step.Python.Internal;
 
@@ -11,7 +13,8 @@ namespace Flowthru.Validation.PreFlight.Python;
 /// registered in the DI container plus the active
 /// <see cref="IPythonLauncher"/>'s declared requirements, folds them
 /// into per-package effective constraints, probes the configured venv
-/// for installed packages, and emits typed
+/// for installed packages, runs the launcher's own
+/// <see cref="IPythonLauncher.Probe"/>, and emits typed
 /// <see cref="PythonPreFlightError"/>s for missing packages or
 /// version-constraint failures.
 /// </summary>
@@ -46,6 +49,7 @@ internal sealed class PythonRequirementsValidationHook : IFlowValidationHook
   private readonly IInstalledPackageProbe _probe;
   private readonly IEnumerable<IPythonCapability> _capabilities;
   private readonly IPythonLauncher _launcher;
+  private readonly Func<string> _resolvePythonExe;
 
   /// <summary>
   /// Construct the hook with the capability sources it folds plus the
@@ -57,12 +61,29 @@ internal sealed class PythonRequirementsValidationHook : IFlowValidationHook
   public PythonRequirementsValidationHook(
     IInstalledPackageProbe probe,
     IEnumerable<IPythonCapability> capabilities,
-    IPythonLauncher launcher
+    IPythonLauncher launcher,
+    IOptions<PythonRuntimeOptions> options
+  )
+    : this(
+      probe,
+      capabilities,
+      launcher,
+      () => PythonEnvironmentResolver.ResolvePythonExe(options.Value)
+    ) { }
+
+  // Test seam: resolve the interpreter without touching a real venv.
+  internal PythonRequirementsValidationHook(
+    IInstalledPackageProbe probe,
+    IEnumerable<IPythonCapability> capabilities,
+    IPythonLauncher launcher,
+    Func<string> resolvePythonExe
   )
   {
     _probe = probe ?? throw new ArgumentNullException(nameof(probe));
     _capabilities = capabilities ?? throw new ArgumentNullException(nameof(capabilities));
     _launcher = launcher ?? throw new ArgumentNullException(nameof(launcher));
+    _resolvePythonExe =
+      resolvePythonExe ?? throw new ArgumentNullException(nameof(resolvePythonExe));
   }
 
   /// <inheritdoc/>
@@ -78,13 +99,48 @@ internal sealed class PythonRequirementsValidationHook : IFlowValidationHook
     if (flow is null)
       throw new ArgumentNullException(nameof(flow));
 
+    // A flow with no Python step needs no venv, so a host that registers
+    // Python support can still run its C#-only flows.
+    if (!flow.Steps.Any(IsPythonStep))
+      return FlowIO.Pure(Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default));
+
     return FlowIO.LiftAsync<Validated<PreFlightError, FlowUnit>>(
-      ct => Task.Run(() => ValidateCore(), ct),
+      ct =>
+        Task.Run(
+          () =>
+            Validated
+              .ZipAll<PreFlightError, FlowUnit>(new[] { ProbeLauncher(), ValidateRequirements() })
+              .Map(_ => FlowUnit.Default),
+          ct
+        ),
       source: HookId
     );
   }
 
-  private Validated<PreFlightError, FlowUnit> ValidateCore()
+  private static bool IsPythonStep(IStepNode step)
+  {
+    var type = step.GetType();
+    return type.IsGenericType && type.GetGenericTypeDefinition() == typeof(PythonStep<,>);
+  }
+
+  // The launcher's own checks (its binary, GPU count, config file), against
+  // the interpreter its Build will receive. When the interpreter can't be
+  // resolved the step hook reports the broken venv, so this passes.
+  private Validated<PreFlightError, FlowUnit> ProbeLauncher()
+  {
+    string pyExe;
+    try
+    {
+      pyExe = _resolvePythonExe();
+    }
+    catch
+    {
+      return Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default);
+    }
+    return _launcher.Probe(pyExe);
+  }
+
+  private Validated<PreFlightError, FlowUnit> ValidateRequirements()
   {
     var allRequirements = _capabilities
       .SelectMany(c => c.Requirements ?? Array.Empty<PythonPackageRequirement>())

@@ -92,12 +92,12 @@ public sealed class PythonStep<TIn, TOut> : IStepNode<TIn, TOut>
     // (decorator-derived @step(services=[…]) refs, or none). This is the
     // single construction chokepoint shared by the 1×1 factory, the
     // generated arity matrix, and direct construction — so every Python
-    // step uniformly carries the executor as a conflict resource.
-    var deps = new List<ServiceDependency>(serviceDependencies ?? Array.Empty<ServiceDependency>())
-    {
-      ExecutorDependency,
-    };
-    ServiceDependencies = deps;
+    // step uniformly carries the executor as a conflict resource, once
+    // even when the caller already declared it.
+    ServiceDependencies = (serviceDependencies ?? Array.Empty<ServiceDependency>())
+      .Append(ExecutorDependency)
+      .Distinct()
+      .ToList();
     FlowLabel = flowLabel ?? string.Empty;
     CodeVersion = codeVersion;
   }

@@ -137,7 +137,7 @@ public class TorchrunLauncherTests
   public void Probe_FailsWhenBinaryMissing()
   {
     var launcher = new TorchrunLauncher { BinaryPath = "/definitely/not/a/real/path/torchrun" };
-    var result = launcher.Probe();
+    var result = launcher.Probe("/usr/bin/python3");
     AssertInvalidWithDetail(result, "torchrun binary not found");
   }
 
@@ -153,8 +153,29 @@ public class TorchrunLauncherTests
       Assert.Ignore("Probe exercise uses /bin/sh, not present on Windows.");
 
     var launcher = new TorchrunLauncher { NProcPerNode = 1, BinaryPath = "/bin/sh" };
-    var result = launcher.Probe();
+    var result = launcher.Probe("/usr/bin/python3");
     Assert.That(result.IsValid, Is.True);
+  }
+
+  [Test]
+  public void Probe_ChecksTheVenvBinaryThatBuildLaunches()
+  {
+    var venvBin = Directory.CreateTempSubdirectory("flowthru-torchrun-").FullName;
+    try
+    {
+      var pyExe = Path.Combine(venvBin, "python");
+      var launcher = new TorchrunLauncher { NProcPerNode = 1 };
+      var launched = launcher.Build(pyExe, "worker.py", new Dictionary<string, string>()).FileName;
+
+      AssertInvalidWithDetail(launcher.Probe(pyExe), launched);
+
+      File.WriteAllText(launched, "");
+      Assert.That(launcher.Probe(pyExe).IsValid, Is.True);
+    }
+    finally
+    {
+      Directory.Delete(venvBin, recursive: true);
+    }
   }
 
   // ── Helpers ──────────────────────────────────────────────────────────
