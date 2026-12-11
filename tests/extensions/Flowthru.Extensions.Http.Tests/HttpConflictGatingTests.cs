@@ -301,13 +301,13 @@ public sealed class HttpConflictGatingTests
     public IItem<IEnumerable<HttpBackedRow>> RowsA =>
       Declare(
         Item.Of<IEnumerable<HttpBackedRow>>("RowsA")
-          .Bind(b => b.Json().AtPath("https://throttled.example/a.json"))
+          .Bind(b => b.Json().AtUri("https://throttled.example/a.json"))
       );
 
     public IItem<IEnumerable<HttpBackedRow>> RowsB =>
       Declare(
         Item.Of<IEnumerable<HttpBackedRow>>("RowsB")
-          .Bind(b => b.Json().AtPath("https://throttled.example/b.json"))
+          .Bind(b => b.Json().AtUri("https://throttled.example/b.json"))
       );
   }
 

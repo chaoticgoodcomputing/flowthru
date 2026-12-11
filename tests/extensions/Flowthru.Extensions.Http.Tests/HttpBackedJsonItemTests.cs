@@ -33,7 +33,7 @@ public partial record HttpBackedSingletonRow
 /// <summary>
 /// Phase 1 of the smart-caching-and-slicing RFC. Verifies that with
 /// <c>UseHttp()</c> registered, a catalog declaring
-/// <c>Item.Of&lt;T&gt;("x").Bind(b =&gt; b.Json().AtPath("https://…"))</c>
+/// <c>Item.Of&lt;T&gt;("x").Bind(b =&gt; b.Json().AtUri("https://…"))</c>
 /// loads end-to-end through the resolver-dispatched
 /// <see cref="HttpStorageMedium"/>: the host attaches the resolver, so the
 /// item names none.
@@ -127,7 +127,7 @@ public class HttpBackedJsonItemTests
     public IItem<IEnumerable<HttpBackedRow>> Rows =>
       Declare(
         Item.Of<IEnumerable<HttpBackedRow>>("Rows")
-          .Bind(b => b.Json().AtPath("https://example.com/rows.json"))
+          .Bind(b => b.Json().AtUri("https://example.com/rows.json"))
       );
   }
 
@@ -140,7 +140,7 @@ public class HttpBackedJsonItemTests
       Declare(
         Flowthru
           .Data.Catalog.Item.Of<HttpBackedSingletonRow>("Item")
-          .Bind(b => b.Json().AtPath("https://example.com/item.json"))
+          .Bind(b => b.Json().AtUri("https://example.com/item.json"))
       );
   }
 }
