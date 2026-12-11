@@ -125,3 +125,8 @@ The common cases (declare a stream, bulk-load to a sink, stateless map/filter) r
 - `src/extensions/Flowthru.Extensions.EFCore.Bulk/BulkSave.cs` + `EFCoreStorageAdapter.cs` — the `IFlowSink<T>` per-batch/transaction sink.
 - `src/core/Flowthru.Core/Flow/ParallelFlowScheduler.cs` + `.../S3ReadDependency.cs` — keep the cap; correct the stale comment; document the fused-step key-hold limitation.
 - FUnit harness + a new mismatch analyzer + the trait-honesty analyzer; `tests/…/Backends/MinioContainerBackend.cs` — the constrained-memory regression tier.
+
+## Amendment (2026-12-11)
+
+[ADR 0020](./0020-binding-capabilities.md) replaces the capability gate of `.AsStream()`. Streaming is now a binding capability (`IStreamableBinding<TRow>`) that the item's declaration opts into with `.Streamable()`, checked by the compiler on every binding arm. `ISupportsStreamingView.SupportsStreaming` is gone, and `.AsStream()` on an item declared without the opt-in is a design-time error (FT1414) instead of a wire-up throw. A streamed read carries its item's checks; a dataset check at `BeforeRead` on it needs the reading step's outputs staged (FT3015).
+

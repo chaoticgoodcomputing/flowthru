@@ -48,7 +48,7 @@ public sealed class RowItemValueCheckAnalyzer : DiagnosticAnalyzer
     if (
       method.Name != CheckMethodName
       || method.IsStatic
-      || !SymbolEqualityComparer.Default.Equals(method.ContainingType?.OriginalDefinition, anchor)
+      || !ItemAnchorSymbols.IsAnchor(method.ContainingType)
     )
       return;
 

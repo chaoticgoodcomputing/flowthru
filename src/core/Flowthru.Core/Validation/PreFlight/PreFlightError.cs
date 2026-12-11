@@ -226,6 +226,35 @@ public abstract record PreFlightError
   }
 
   /// <summary>
+  /// A check asks explicitly (<c>at:</c>) for a timing that a step's use of
+  /// its item can't honor (<see cref="Data.Quality.CheckHonoring"/>): a
+  /// dataset check at <c>BeforeRead</c>, say, on an item the step reads with
+  /// <c>.AsStream()</c> while some output of the step doesn't stage its
+  /// write, so the verdict at the end of the stream couldn't undo the writes.
+  /// Found from the flow's shape, with no I/O.
+  /// </summary>
+  /// <param name="ItemId">The item's catalog label.</param>
+  /// <param name="CheckLabel">The check's "should" label.</param>
+  /// <param name="StepLabel">The step whose use can't honor the timing.</param>
+  /// <param name="Timing">The timing asked for.</param>
+  /// <param name="Reason">Why the use can't honor it.</param>
+  public sealed record CheckUnhonorable(
+    string ItemId,
+    string CheckLabel,
+    string StepLabel,
+    Data.Quality.CheckAt Timing,
+    string Reason
+  ) : PreFlightError
+  {
+    public override string Message =>
+      $"{ItemId}'s check '{CheckLabel}' asks for {Timing}, but step '{StepLabel}' reads it "
+      + $"streamed (.AsStream()), which can't honor that: {Reason}. Catalog Developer: drop "
+      + $"{Timing} from the check's at:, or leave it Auto, which runs it where it can be "
+      + $"honored. Flow Developer: read {ItemId} whole, or bind every output of "
+      + $"'{StepLabel}' to a binding that stages its writes.";
+  }
+
+  /// <summary>
   /// The cache manifest can't be used: a newer Flowthru wrote it, or it can't
   /// be read. It is left as it is: an older Flowthru must not replace a newer
   /// one's cache, and a corrupt one may be worth inspecting. Found when the run

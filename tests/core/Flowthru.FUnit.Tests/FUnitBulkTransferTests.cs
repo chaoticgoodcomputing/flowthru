@@ -69,6 +69,8 @@ public class FUnitBulkTransferTests : FUnitContext
   private sealed class StreamableItem<T> : IItem<IEnumerable<T>>, ISupportsStreamingView<T>
     where T : notnull
   {
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+
     public StreamableItem(string label) => Label = label;
 
     public string Label { get; }
@@ -90,6 +92,8 @@ public class FUnitBulkTransferTests : FUnitContext
   private sealed class SinkableItem<T> : IItem<IEnumerable<T>>, ISupportsStreamingSink<T>
     where T : notnull
   {
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+
     public SinkableItem(string label) => Label = label;
 
     public string Label { get; }

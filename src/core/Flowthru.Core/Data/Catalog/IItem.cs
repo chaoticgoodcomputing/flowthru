@@ -88,6 +88,22 @@ public interface IItem : INode
   FlowIO<bool> Exists();
 
   /// <summary>
+  /// Which checks this use of the item carries, and how it touches the
+  /// stored data: what Core reads to decide how each check is honored
+  /// (<see cref="Quality.CheckHonoring"/>). A view, such as
+  /// <c>.AsStream()</c>, gives its origin item's checks with its own access
+  /// path. An item that declares no checks gives
+  /// <see cref="Quality.ItemChecking.None"/>.
+  /// </summary>
+  /// <remarks>
+  /// Required, with no default, so a new kind of item or view decides it
+  /// explicitly. Implement it explicitly
+  /// (<c>ItemChecking IItem.Checking =&gt; …</c>): it's for Core, not for
+  /// Flow Developers.
+  /// </remarks>
+  Quality.ItemChecking Checking { get; }
+
+  /// <summary>
   /// True when the underlying storage adapter implements
   /// <see cref="IHasEfficientCount"/> — i.e. a row count is available
   /// without materialising the dataset (a SQL <c>COUNT(*)</c>, a

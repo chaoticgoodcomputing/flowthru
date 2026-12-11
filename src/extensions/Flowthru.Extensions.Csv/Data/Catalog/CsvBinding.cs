@@ -14,7 +14,9 @@ namespace Flowthru.Data.Catalog;
 /// <c>NullValues</c> as a configuration array (<c>NullValues:0</c>,
 /// <c>NullValues:1</c>, …), which replaces the code's list whole.
 /// </remarks>
-public sealed record CsvBinding<TRow> : FileBinding<IEnumerable<TRow>, CsvBinding<TRow>>
+public sealed record CsvBinding<TRow>
+  : FileBinding<IEnumerable<TRow>, CsvBinding<TRow>>,
+    IStreamableBinding<TRow>
   where TRow : notnull, IFlatSchema, ITextSerializable
 {
   /// <summary>Configuration key of <see cref="NullValues"/>.</summary>
@@ -56,6 +58,10 @@ public sealed record CsvBinding<TRow> : FileBinding<IEnumerable<TRow>, CsvBindin
   protected override CsvBinding<TRow> WithOptionValues(
     IReadOnlyDictionary<string, string> values
   ) => this with { NullValues = BindingValues.GetList(values, NullValuesKey) ?? NullValues };
+
+  /// <summary>Stream the file's rows, one batch at a time.</summary>
+  public ISupportsStreamingView<TRow> CreateStreamingView(BindingContext context) =>
+    (ISupportsStreamingView<TRow>)CreateAdapter(context);
 
   /// <inheritdoc/>
   public override IStorageAdapter<IEnumerable<TRow>> CreateAdapterForFile(

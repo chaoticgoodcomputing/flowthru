@@ -119,6 +119,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT1411 | Catalog item doc comment is not well-formed XML | [FT1411](./FT1411.md) |
 | FT1412 | Environment case has no public parameterless constructor | [FT1412](./FT1412.md) |
 | FT1413 | Environment case is not sealed | [FT1413](./FT1413.md) |
+| FT1414 | Capability view on an item whose declaration doesn't opt in | [FT1414](./FT1414.md) |
 | FT2001 | Single-producer invariant violated | no page yet |
 | FT2002 | Step type alignment violated | no page yet |
 | FT2010 | Schema property uses a set type that may not round-trip | no page yet |
@@ -136,6 +137,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT3012 | Pre-flight: unknown environment | [FT3012](./FT3012.md) |
 | FT3013 | Pre-flight: read-only item written | [FT3013](./FT3013.md) |
 | FT3014 | Pre-flight: cache manifest refused | [FT3014](./FT3014.md) |
+| FT3015 | Pre-flight: check timing a step can't honor | [FT3015](./FT3015.md) |
 | FT3020 | Pre-flight: recorded state needs `flowthru migrate` | [FT3020](./FT3020.md) |
 | FT3021 | Pre-flight: recorded metadata refused | [FT3021](./FT3021.md) |
 | FT4001 | Runtime: external failure | no page yet |

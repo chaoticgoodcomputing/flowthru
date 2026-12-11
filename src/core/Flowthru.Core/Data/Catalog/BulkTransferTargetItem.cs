@@ -39,6 +39,10 @@ internal sealed class BulkTransferTargetItem<T>
   }
 
   public string Label => _origin.Label;
+
+  // The engine writes the origin's stored data in place.
+  Data.Quality.ItemChecking IItem.Checking =>
+    new(_origin.Checking.Declared, new Data.Quality.AccessPath.InPlace());
   public NodeTraits Traits => _origin.Traits;
   public Type DataType => typeof(FlowSource<T>);
   public bool HasEfficientCount => _origin.HasEfficientCount;

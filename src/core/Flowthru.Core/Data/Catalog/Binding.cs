@@ -87,6 +87,42 @@ public interface IBinding<T>
 }
 
 /// <summary>
+/// A binding description seen as its two halves: the <b>format</b> (how
+/// values become bytes) and the <b>medium</b> (where the bytes live). A file
+/// binding (<see cref="FileBinding{T, TFormat, TMedium}"/>) holds a format
+/// and a medium; a store (<see cref="StoreBinding{T, TSelf}"/>) is both, and
+/// fills both halves with itself.
+/// </summary>
+/// <remarks>
+/// Both halves are covariant, so a binding converts to
+/// <c>IBinding&lt;T, F, M&gt;</c> exactly when its format half converts to
+/// <c>F</c> and its medium half to <c>M</c>. An anchor's opt-ins
+/// (<c>.Streamable()</c>, <c>.Staged()</c>, …) build <c>F</c> and <c>M</c>
+/// as intersections (<see cref="IAnd{A, B}"/>) of the capabilities each half
+/// needs, and its <c>Bind</c> takes a delegate returning this type, so the
+/// compiler checks every arm.
+/// </remarks>
+/// <typeparam name="T">The item's container type.</typeparam>
+/// <typeparam name="TFormat">The format half's type.</typeparam>
+/// <typeparam name="TMedium">The medium half's type.</typeparam>
+public interface IBinding<T, out TFormat, out TMedium> : IBinding<T>
+  where T : notnull
+{
+  /// <summary>The format half.</summary>
+  TFormat FormatPart { get; }
+
+  /// <summary>The medium half.</summary>
+  TMedium MediumPart { get; }
+
+  /// <summary>
+  /// A copy with <paramref name="values"/> applied. Configuration changes a
+  /// binding's values, never its halves' types, so a capability fixed in code
+  /// survives every override.
+  /// </summary>
+  new IBinding<T, TFormat, TMedium> WithValues(IReadOnlyDictionary<string, string> values);
+}
+
+/// <summary>
 /// Configuration keys shared across binding descriptions.
 /// </summary>
 public static class BindingKeys

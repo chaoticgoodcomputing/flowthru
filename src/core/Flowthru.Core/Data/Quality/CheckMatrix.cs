@@ -50,7 +50,26 @@ public sealed record CheckTimingRow(
   /// <see cref="ItemRole.Unwritten"/>.
   /// </summary>
   public CheckMatrixEntry Entry { get; init; } = CheckMatrixEntry.Check;
+
+  /// <summary>
+  /// How the flows touch the item's stored data. When a step reads it
+  /// through a view (<c>.AsStream()</c>), the view's path; otherwise
+  /// <see cref="AccessPath.InMemory"/>.
+  /// </summary>
+  public AccessPath Path { get; init; } = new AccessPath.InMemory();
+
+  /// <summary>
+  /// How each timing the check runs at, or asked for, is honored on
+  /// <see cref="Path"/> (<see cref="CheckHonoring"/>). Empty for rows on
+  /// <see cref="AccessPath.InMemory"/>, where every step-time check is inline.
+  /// </summary>
+  public IReadOnlyList<TimingHonoring> Honorings { get; init; } = [];
 }
+
+/// <summary>How a check at one timing is carried out on its row's access path.</summary>
+/// <param name="Timing">One timing.</param>
+/// <param name="Honoring">How it's carried out, or why it can't be.</param>
+public sealed record TimingHonoring(CheckAt Timing, Honoring Honoring);
 
 /// <summary>
 /// The resolved checks × timings matrix of a flow. It differs per
@@ -85,17 +104,113 @@ public static class CheckMatrix
       StringComparer.Ordinal
     );
     var items = flow.Steps.SelectMany(s => s.Inputs.Concat(s.Outputs)).ToList();
+    var views = ViewedReads(flow);
     var rows = new List<CheckTimingRow>(ResourceRows(items));
     var seen = new HashSet<string>(StringComparer.Ordinal);
     foreach (var item in items)
     {
       // An item that declares only built-ins has rows too (opt-in).
-      if (item is not ICheckedItem checkedItem || !seen.Add(item.Label))
+      if (item.Checking.Declared is not { } checkedItem || !seen.Add(item.Label))
         continue;
-      rows.AddRange(checkedItem.ResolveTimings(written.Contains(item.Label)));
+      var resolved = checkedItem.ResolveTimings(written.Contains(item.Label));
+      rows.AddRange(
+        views.TryGetValue(item.Label, out var view)
+          ? resolved.Select(r => Honor(r, view.Path, view.Staged))
+          : resolved
+      );
     }
     return rows;
   }
+
+  /// <summary>
+  /// The items the flows read through a view, by label: the view's access
+  /// path, and whether every step reading it that way stages all its outputs.
+  /// </summary>
+  private static Dictionary<string, (AccessPath Path, bool Staged)> ViewedReads(BuiltFlow flow) =>
+    flow
+      .Steps.SelectMany(s =>
+        s.Inputs.Select(i => (Item: i, Staged: ReadingStep.AllStaged(s.Outputs)))
+      )
+      .Where(u => u.Item.Checking.Path is not AccessPath.InMemory)
+      .GroupBy(u => u.Item.Label, StringComparer.Ordinal)
+      .ToDictionary(
+        g => g.Key,
+        g => (g.First().Item.Checking.Path, g.All(u => u.Staged)),
+        StringComparer.Ordinal
+      );
+
+  /// <summary>
+  /// <paramref name="row"/> on <paramref name="path"/>: each of its timings'
+  /// honoring, with a <c>BeforeRead</c> the path can't honor taken out of
+  /// the timings it runs at. Asked for explicitly, it stays as a request the
+  /// item can't honor (pre-flight fails with FT3015); left to <c>Auto</c>,
+  /// it just narrows.
+  /// </summary>
+  internal static CheckTimingRow Honor(CheckTimingRow row, AccessPath path, bool staged)
+  {
+    if (row.Entry != CheckMatrixEntry.Check)
+      return row with { Path = path };
+    var honorings = Columns
+      .Select(c => c.Timing)
+      .Where(t => ((row.Resolved.At | row.Resolved.Unhonored) & t) != 0)
+      .Select(t => new TimingHonoring(t, CheckHonoring.Resolve(row.Kind, t, path, staged)))
+      .ToList();
+    var unsupported = honorings
+      .Where(h => h.Honoring is Honoring.Unsupported && (row.Resolved.At & h.Timing) != 0)
+      .Aggregate(CheckAt.Auto, (all, h) => all | h.Timing);
+    return row with
+    {
+      Path = path,
+      Honorings = honorings,
+      Resolved = new ResolvedTimings(
+        row.Resolved.At & ~unsupported,
+        row.Resolved.Unhonored | (unsupported & row.Declared)
+      ),
+    };
+  }
+
+  /// <summary>
+  /// The extra work and narrowing a step's views bring, one line each: every
+  /// separate read, staged commit and unhonorable timing of a check on an
+  /// input the step reads through a view. What <c>--dry-run</c> lists.
+  /// </summary>
+  internal static IReadOnlyList<string> HonoringPlan(IStepNode step, Func<string, bool> written)
+  {
+    var staged = ReadingStep.AllStaged(step.Outputs);
+    return step
+      .Inputs.Where(i => i.Checking is { Declared: not null, Path: not AccessPath.InMemory })
+      .SelectMany(i =>
+        i.Checking.Declared!.ResolveTimings(written(i.Label))
+          .Select(r => Honor(r, i.Checking.Path, staged))
+          .SelectMany(r =>
+            r.Honorings.Where(h =>
+                h.Timing is CheckAt.BeforeRead or CheckAt.BeforeWrite or CheckAt.AfterWrite
+                && h.Honoring is not Honoring.Inline
+              )
+              .Select(h =>
+                $"{i.Label} ({PathName(r.Path)}): '{r.CheckLabel}' at {h.Timing}: {Describe(h.Honoring)}"
+              )
+          )
+      )
+      .ToList();
+  }
+
+  private static string PathName(AccessPath path) =>
+    path switch
+    {
+      AccessPath.InMemory => "whole",
+      AccessPath.Streamed => "streamed",
+      AccessPath.InPlace => "in place",
+    };
+
+  private static string Describe(Honoring honoring) =>
+    honoring switch
+    {
+      Honoring.Inline => "inline",
+      Honoring.SeparateRead => "a separate read",
+      Honoring.Staged => "staged, settled before the outputs are promoted",
+      Honoring.Unsupported u => $"not run ({u.Reason})",
+    };
 
   private static IEnumerable<CheckTimingRow> ResourceRows(IEnumerable<IItem> items) =>
     items
@@ -146,7 +261,9 @@ public static class CheckMatrix
     );
     foreach (var group in groups)
     {
-      text.Append($"{group.Key.ItemLabel} ({Describe(group.First())})\n");
+      var first = group.First();
+      var path = first.Path is AccessPath.InMemory ? "" : $"; read {PathName(first.Path)}";
+      text.Append($"{group.Key.ItemLabel} ({Describe(first)}{path})\n");
       foreach (var row in group)
       {
         text.Append("  ").Append(Label(row).PadRight(width)).Append(' ');
@@ -154,6 +271,13 @@ public static class CheckMatrix
         text.Append('\n');
       }
     }
+    var notes = rows.SelectMany(r =>
+        r.Honorings.Where(h => h.Honoring is not (Honoring.Inline or Honoring.SeparateRead))
+          .Select(h => $"  {r.ItemLabel} · {r.CheckLabel}: {h.Timing} {Describe(h.Honoring)}")
+      )
+      .ToList();
+    if (notes.Count > 0)
+      text.Append("\nHow view reads honor checks:\n").AppendJoin('\n', notes).Append('\n');
     return text.ToString();
   }
 

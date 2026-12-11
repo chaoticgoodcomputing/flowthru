@@ -18,6 +18,7 @@ public partial class Catalog
   public IItem<IEnumerable<TransactionRecord>> RawTransactions =>
     Declare(
       Item.Of<IEnumerable<TransactionRecord>>("RawTransactions")
+        .Streamable()
         .CheckExists()
         .CheckConformsToSchema()
         .Bind(b =>

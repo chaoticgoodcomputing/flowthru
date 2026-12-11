@@ -22,39 +22,38 @@ public sealed record SingleEnvironment
 }
 
 /// <summary>
-/// Typed item declaration returned by <see cref="Item.Of{T}(string)"/>: the
-/// item's label, its container type <typeparamref name="T"/>, its environment
-/// type <typeparamref name="TEnv"/>, and its binding. A catalog turns the
-/// finished anchor into an <see cref="IItem{T}"/> with
-/// <see cref="CatalogAbstract.Declare{T, TEnv}"/>.
+/// What every item declaration has, whatever capabilities it opted into: its
+/// label, container type <typeparamref name="T"/>, environment type
+/// <typeparamref name="TEnv"/>, checks, observations, constraints and binding.
+/// The chain methods return <typeparamref name="TAnchor"/>, the concrete
+/// anchor, so checks can be declared before or after an opt-in or a
+/// <c>Bind</c> without losing either.
 /// </summary>
 /// <remarks>
-/// <para>
-/// Anchors are immutable: each chain method returns a new anchor. One anchor
-/// type carries the environment through the whole chain, so methods that add
-/// checks or constraints can be followed by an environment-aware
-/// <c>Bind</c> without losing <typeparamref name="TEnv"/>.
-/// </para>
-/// <para>
-/// An anchor with no <see cref="Binding"/> is bound in memory when declared.
-/// </para>
+/// Anchors are immutable: each chain method returns a new anchor. The two
+/// concrete anchors are <see cref="ItemAnchor{T, TEnv}"/> (no opt-ins; any
+/// binding) and <see cref="ItemAnchor{T, TEnv, TFormat, TMedium}"/> (after an
+/// opt-in such as <c>.Streamable()</c>; every binding must have the
+/// capabilities). An anchor with no binding is bound in memory when declared.
 /// </remarks>
 /// <typeparam name="T">The item's container type.</typeparam>
 /// <typeparam name="TEnv">
 /// The catalog's environment type; <see cref="SingleEnvironment"/> for
 /// single-environment catalogs.
 /// </typeparam>
-public sealed class ItemAnchor<T, TEnv>
+/// <typeparam name="TAnchor">The concrete anchor type.</typeparam>
+public abstract class ItemAnchorBase<T, TEnv, TAnchor>
   where T : notnull
+  where TAnchor : ItemAnchorBase<T, TEnv, TAnchor>
 {
-  internal ItemAnchor(
+  private protected ItemAnchorBase(
     string label,
-    IBinding<T>? binding = null,
-    Func<TEnv, BindingBuilder<T>, IBinding<T>>? environmentBinding = null,
-    ItemChecks<T>? checks = null,
-    ItemConstraints? constraints = null,
-    ItemObservations<T>? observations = null,
-    BuiltinCheckSet? builtins = null
+    IBinding<T>? binding,
+    Func<TEnv, BindingBuilder<T>, IBinding<T>>? environmentBinding,
+    ItemChecks<T>? checks,
+    ItemConstraints? constraints,
+    ItemObservations<T>? observations,
+    BuiltinCheckSet? builtins
   )
   {
     Observations = observations ?? ItemObservations<T>.Empty;
@@ -65,6 +64,33 @@ public sealed class ItemAnchor<T, TEnv>
     Checks = checks ?? ItemChecks<T>.Empty;
     Constraints = constraints ?? ItemConstraints.Empty;
   }
+
+  /// <summary>
+  /// A copy of this anchor, binding unchanged, with the given checks,
+  /// constraints, observations and built-ins.
+  /// </summary>
+  private protected abstract TAnchor With(
+    ItemChecks<T> checks,
+    ItemConstraints constraints,
+    ItemObservations<T> observations,
+    BuiltinCheckSet builtins
+  );
+
+  /// <summary>
+  /// The capabilities this declaration opted into, in opt-in order; empty
+  /// without opt-ins.
+  /// </summary>
+  public virtual IReadOnlyList<string> Capabilities => [];
+
+  /// <summary>
+  /// Resolve <paramref name="declared"/> against <paramref name="context"/>
+  /// (configuration overrides, data root) and collect the capability evidence
+  /// the opt-ins project from it.
+  /// </summary>
+  internal virtual (IBinding<T> Resolved, IReadOnlyList<CapabilityEvidence> Evidence) Resolve(
+    BindingContext context,
+    IBinding<T> declared
+  ) => (context.Resolve(Label, declared), []);
 
   /// <summary>Catalog label for this item.</summary>
   public string Label { get; }
@@ -103,7 +129,7 @@ public sealed class ItemAnchor<T, TEnv>
   /// for as long as the data is unchanged.
   /// </param>
   /// <param name="conditionSource">Filled in by the compiler.</param>
-  public ItemAnchor<T, TEnv> Check(
+  public TAnchor Check(
     Func<T, bool> condition,
     string label,
     CheckAt at = CheckAt.Auto,
@@ -134,7 +160,7 @@ public sealed class ItemAnchor<T, TEnv>
   /// Only the checks it adds are kept; its binding, if any, is ignored, and
   /// an observation declared on it throws.
   /// </param>
-  public ItemAnchor<T, TEnv> CheckGroup(
+  public TAnchor CheckGroup(
     CheckAt at,
     Func<ItemAnchor<T, SingleEnvironment>, ItemAnchor<T, SingleEnvironment>> group
   )
@@ -153,7 +179,7 @@ public sealed class ItemAnchor<T, TEnv>
           + $"Observe(label: \"{declared.Observations[0].Label}\"). "
           + "Declare observations on the item, outside the group."
       );
-    var anchor = this;
+    var anchor = (TAnchor)this;
     foreach (var builtin in declared.Builtins)
       anchor = anchor.WithBuiltin(builtin.InGroup(at));
     foreach (var check in declared.Checks)
@@ -162,8 +188,8 @@ public sealed class ItemAnchor<T, TEnv>
   }
 
   /// <summary>A copy of this anchor with <paramref name="check"/> added.</summary>
-  internal ItemAnchor<T, TEnv> WithCheck(ItemCheck<T> check) =>
-    new(Label, Binding, EnvironmentBinding, Checks.Add(check), Constraints, Observations, Builtins);
+  internal TAnchor WithCheck(ItemCheck<T> check) =>
+    With(Checks.Add(check), Constraints, Observations, Builtins);
 
   /// <summary>
   /// The built-in checks this item declared, in chain order. They
@@ -181,7 +207,7 @@ public sealed class ItemAnchor<T, TEnv>
   /// The timings it runs at, within pre-flight and on demand;
   /// <see cref="CheckAt.Auto"/> derives them (<see cref="BuiltinChecks.Resolve(BuiltinCheckKind, CheckAt, ItemRole)"/>).
   /// </param>
-  public ItemAnchor<T, TEnv> CheckExists(CheckAt at = CheckAt.Auto) =>
+  public TAnchor CheckExists(CheckAt at = CheckAt.Auto) =>
     WithBuiltin(new BuiltinCheck(BuiltinCheckKind.Exists, at));
 
   /// <summary>
@@ -195,7 +221,7 @@ public sealed class ItemAnchor<T, TEnv>
   /// The timings it runs at, within pre-flight and on demand;
   /// <see cref="CheckAt.Auto"/> derives them (<see cref="BuiltinChecks.Resolve(BuiltinCheckKind, CheckAt, ItemRole)"/>).
   /// </param>
-  public ItemAnchor<T, TEnv> CheckConformsToSchema(CheckAt at = CheckAt.Auto) =>
+  public TAnchor CheckConformsToSchema(CheckAt at = CheckAt.Auto) =>
     WithBuiltin(new BuiltinCheck(BuiltinCheckKind.ConformsToSchema, at));
 
   /// <summary>
@@ -209,7 +235,7 @@ public sealed class ItemAnchor<T, TEnv>
   /// <see cref="CheckAt.OnDemand"/> are possible; <see cref="CheckAt.Auto"/>
   /// derives them (<see cref="BuiltinChecks.Resolve(BuiltinCheckKind, CheckAt, ItemRole)"/>).
   /// </param>
-  public ItemAnchor<T, TEnv> CheckEveryRowDeserializes(CheckAt at = CheckAt.Auto) =>
+  public TAnchor CheckEveryRowDeserializes(CheckAt at = CheckAt.Auto) =>
     WithBuiltin(new BuiltinCheck(BuiltinCheckKind.EveryRowDeserializes, at));
 
   /// <summary>
@@ -223,12 +249,12 @@ public sealed class ItemAnchor<T, TEnv>
   /// The timings it runs at, within pre-flight and on demand;
   /// <see cref="CheckAt.Auto"/> derives them (<see cref="BuiltinChecks.Resolve(BuiltinCheckKind, CheckAt, ItemRole)"/>).
   /// </param>
-  public ItemAnchor<T, TEnv> CheckWriteTarget(CheckAt at = CheckAt.Auto) =>
+  public TAnchor CheckWriteTarget(CheckAt at = CheckAt.Auto) =>
     WithBuiltin(new BuiltinCheck(BuiltinCheckKind.WriteTargetReachable, at));
 
   /// <summary>A copy of this anchor with the built-in <paramref name="check"/> declared.</summary>
-  internal ItemAnchor<T, TEnv> WithBuiltin(BuiltinCheck check) =>
-    new(Label, Binding, EnvironmentBinding, Checks, Constraints, Observations, Builtins.Add(check));
+  internal TAnchor WithBuiltin(BuiltinCheck check) =>
+    With(Checks, Constraints, Observations, Builtins.Add(check));
 
   /// <summary>
   /// The observations declared on this item, in declaration order.
@@ -254,7 +280,7 @@ public sealed class ItemAnchor<T, TEnv>
   /// </param>
   /// <param name="metricSource">Filled in by the compiler.</param>
   /// <typeparam name="TValue">The observed value's type.</typeparam>
-  public ItemAnchor<T, TEnv> Observe<TValue>(
+  public TAnchor Observe<TValue>(
     Func<T, TValue> metric,
     string label,
     CheckAt at = CheckAt.Auto,
@@ -263,15 +289,7 @@ public sealed class ItemAnchor<T, TEnv>
   {
     ArgumentNullException.ThrowIfNull(metric);
     var observation = new ItemObservation<T>(value => metric(value), label, at, metricSource);
-    return new(
-      Label,
-      Binding,
-      EnvironmentBinding,
-      Checks,
-      Constraints,
-      Observations.Add(observation),
-      Builtins
-    );
+    return With(Checks, Constraints, Observations.Add(observation), Builtins);
   }
 
   /// <summary>
@@ -289,18 +307,10 @@ public sealed class ItemAnchor<T, TEnv>
   /// <param name="narrow">
   /// Maps the binding's traits to the traits the item requires.
   /// </param>
-  public ItemAnchor<T, TEnv> Constrain(Func<StorageTraits, StorageTraits> narrow)
+  public TAnchor Constrain(Func<StorageTraits, StorageTraits> narrow)
   {
     ArgumentNullException.ThrowIfNull(narrow);
-    return new(
-      Label,
-      Binding,
-      EnvironmentBinding,
-      Checks,
-      Constraints.Then(narrow),
-      Observations,
-      Builtins
-    );
+    return With(Checks, Constraints.Then(narrow), Observations, Builtins);
   }
 
   /// <summary>
@@ -350,9 +360,57 @@ public sealed class ItemAnchor<T, TEnv>
       );
   }
 
+}
+
+/// <summary>
+/// Typed item declaration returned by <see cref="Item.Of{T}(string)"/>: the
+/// item's label, its container type <typeparamref name="T"/>, its environment
+/// type <typeparamref name="TEnv"/>, and its binding. A catalog turns the
+/// finished anchor into an <see cref="IItem{T}"/> with
+/// <see cref="CatalogAbstract.Declare{T, TEnv}"/>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// This anchor has opted into no capability, so its <see cref="Bind"/> takes
+/// any binding description. An opt-in (<c>.Streamable()</c>, <c>.Staged()</c>,
+/// …) gives an <see cref="ItemAnchor{T, TEnv, TFormat, TMedium}"/>, whose
+/// <c>Bind</c> accepts only bindings with the capabilities; declare opt-ins
+/// before <c>Bind</c>.
+/// </para>
+/// <para>
+/// An anchor with no <see cref="ItemAnchorBase{T, TEnv, TAnchor}.Binding"/> is
+/// bound in memory when declared.
+/// </para>
+/// </remarks>
+/// <typeparam name="T">The item's container type.</typeparam>
+/// <typeparam name="TEnv">
+/// The catalog's environment type; <see cref="SingleEnvironment"/> for
+/// single-environment catalogs.
+/// </typeparam>
+public sealed class ItemAnchor<T, TEnv> : ItemAnchorBase<T, TEnv, ItemAnchor<T, TEnv>>
+  where T : notnull
+{
+  internal ItemAnchor(
+    string label,
+    IBinding<T>? binding = null,
+    Func<TEnv, BindingBuilder<T>, IBinding<T>>? environmentBinding = null,
+    ItemChecks<T>? checks = null,
+    ItemConstraints? constraints = null,
+    ItemObservations<T>? observations = null,
+    BuiltinCheckSet? builtins = null
+  )
+    : base(label, binding, environmentBinding, checks, constraints, observations, builtins) { }
+
+  private protected override ItemAnchor<T, TEnv> With(
+    ItemChecks<T> checks,
+    ItemConstraints constraints,
+    ItemObservations<T> observations,
+    BuiltinCheckSet builtins
+  ) => new(Label, Binding, EnvironmentBinding, checks, constraints, observations, builtins);
+
   /// <summary>
   /// Bind the item in every environment. The builder's members return
-  /// binding descriptions (<c>b.Memory()</c>, <c>b.Csv().AtPath(…)</c>);
+  /// binding descriptions (<c>b.Memory()</c>, <c>b.Json().AtPath(…)</c>);
   /// nothing here performs I/O or resolves services.
   /// </summary>
   public ItemAnchor<T, TEnv> Bind(Func<BindingBuilder<T>, IBinding<T>> bind)
@@ -375,8 +433,30 @@ public sealed class ItemAnchor<T, TEnv>
       builtins: Builtins
     );
   }
-}
 
+  /// <summary>
+  /// This anchor as one that requires nothing of either half, so an opt-in
+  /// can add the first requirement.
+  /// </summary>
+  internal ItemAnchor<T, TEnv, object, object> Requiring(string optIn)
+  {
+    if (Binding is not null || BindsPerEnvironment)
+      throw new InvalidOperationException(
+        $"Item '{Label}': declare .{optIn}() before .Bind(…), so every binding is checked "
+          + "for the capability."
+      );
+    return new ItemAnchor<T, TEnv, object, object>(
+      Label,
+      bind: null,
+      environmentBind: null,
+      Checks,
+      Constraints,
+      Observations,
+      Builtins,
+      []
+    );
+  }
+}
 /// <summary>
 /// Catalog-item entry point. <c>Item.Of&lt;T&gt;(label)</c> is the
 /// single canonical entry — the type parameter expresses the

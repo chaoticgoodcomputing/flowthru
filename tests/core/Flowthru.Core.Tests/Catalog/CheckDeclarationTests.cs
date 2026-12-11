@@ -215,7 +215,7 @@ public class CheckDeclarationTests
   {
     // Checks never vary by environment: nothing on the check
     // surface accepts the environment type.
-    var checkMethods = typeof(ItemAnchor<,>)
+    var checkMethods = typeof(ItemAnchorBase<,,>)
       .GetMethods()
       .Concat(typeof(ItemAnchorCheckExtensions).GetMethods())
       .Where(m => m.Name.StartsWith("Check", StringComparison.Ordinal))

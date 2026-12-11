@@ -97,3 +97,8 @@ Evaluating a binding description performs no I/O and resolves no services. Every
 - **Flow / Catalog developer**: one place per item. Adding an environment touches every item that differs, by design. Ops can repoint locations through configuration without a rebuild. `CatalogAbstract.Resource` and the profile classes are gone.
 - **Extension developer**: builders return descriptions; EFCore-style extensions hang off `Using<TService>()`. `VerifyEFCoreConnection` / `VerifyEFCoreConfiguration` ([EFCoreFlowthruBuilderExtensions.cs](/src/extensions/Flowthru.Extensions.EFCore/Hosting/EFCoreFlowthruBuilderExtensions.cs)) give way to resource checks contributed by the binding.
 - **Core developer**: binding resolution moves from construction to environment selection. FT0001 widens and gains a sibling suppressor, which lets Core's own closed sums drop their `_ => throw` arms too.
+
+## Amendment (2026-12-11)
+
+[ADR 0020](./0020-binding-capabilities.md) splits a binding description into a format half and a medium half (`IBinding<T, TFormat, TMedium>`), with stores filling both. `AtPath` is local only: a location with a scheme fails pre-flight and points at the medium's own method. Capability opt-ins on the anchor (`.Streamable()`, `.Staged()`, …) constrain every environment's arm at compile time; configuration overrides still change a binding's values, never its type, so they keep its capabilities.
+

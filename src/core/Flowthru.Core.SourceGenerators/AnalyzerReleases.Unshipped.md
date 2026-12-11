@@ -30,6 +30,7 @@
 | FT1411  | Flowthru.Catalog    | Warning  | Catalog item doc comment is not well-formed XML                                   |
 | FT1412  | Flowthru.Catalog    | Error    | Environment case has no public parameterless constructor                          |
 | FT1413  | Flowthru.Catalog    | Warning  | Environment case is not sealed                                                    |
+| FT1414  | Flowthru.Catalog    | Error    | Capability view on an item whose declaration doesn't opt in                       |
 | FT2001  | Flowthru.Validation | Error    | Single-producer invariant violated                                                |
 | FT2002  | Flowthru.Validation | Error    | Step type alignment violated                                                      |
 | FT2010  | Flowthru.Validation | Warning  | Schema property uses a set type that may not round-trip correctly                 |
@@ -47,6 +48,7 @@
 | FT3012  | Flowthru.Validation | Error    | Pre-flight: selected environment matches no case                                  |
 | FT3013  | Flowthru.Validation | Error    | Pre-flight: a step writes an item its Catalog Developer bound read-only           |
 | FT3014  | Flowthru.Validation | Error    | Pre-flight: the cache manifest is newer or unreadable and was not overwritten     |
+| FT3015  | Flowthru.Validation | Error    | Pre-flight: a check asks for a timing a step's use of its item can't honor        |
 | FT3020  | Flowthru.Validation | Error    | Pre-flight: recorded state is at an older version and needs flowthru migrate      |
 | FT3021  | Flowthru.Validation | Error    | Pre-flight: recorded metadata is newer or unreadable and was not overwritten      |
 | FT4001  | Flowthru.Runtime    | Error    | Runtime: external failure                                                         |

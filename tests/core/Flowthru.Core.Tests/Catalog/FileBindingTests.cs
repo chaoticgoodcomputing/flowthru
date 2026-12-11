@@ -38,7 +38,7 @@ public class FileBindingTests
       .Bind(b => b.Json().AtPath("row.json"))
       .Binding;
 
-    Assert.That(binding, Is.TypeOf<JsonBinding<JsonExtSingletonRow>>());
+    Assert.That(binding, Is.TypeOf<FileBinding<JsonExtSingletonRow, JsonFormat<JsonExtSingletonRow>, LocalMedium>>());
     Assert.That(binding!.Format, Is.EqualTo("json"));
     Assert.That(binding.Values[BindingKeys.Path], Is.EqualTo("row.json"));
   }
@@ -70,7 +70,7 @@ public class FileBindingTests
       .Bind(b => b.Json().AtPath("rows.json"));
     var loaded = RoundTrip(binding, rows);
 
-    Assert.That(binding.Binding, Is.TypeOf<JsonArrayBinding<JsonExtArrayRow>>());
+    Assert.That(binding.Binding, Is.TypeOf<FileBinding<IEnumerable<JsonExtArrayRow>, JsonArrayFormat<JsonExtArrayRow>, LocalMedium>>());
     Assert.That(loaded, Is.EqualTo(rows));
   }
 
@@ -97,14 +97,27 @@ public class FileBindingTests
   }
 
   [Test]
-  public void Json_WithoutAPath_NamesTheMissingAtPath()
+  public void AtPath_WithAScheme_FailsWhenTheAdapterIsBuilt_NamingTheMediumMethod()
   {
-    var binding = Item.Of<JsonExtSingletonRow>("Row").Bind(b => b.Json()).Binding!;
+    var binding = Item.Of<JsonExtSingletonRow>("Row")
+      .Bind(b => b.Json().AtPath("s3://bucket/row.json"))
+      .Binding!;
 
     Assert.That(
       () => binding.CreateAdapter(BindingContext.Empty),
-      Throws.InvalidOperationException.With.Message.Contain("AtPath")
+      Throws.InvalidOperationException.With.Message.Contain("local file path")
+        .And.Message.Contain("AtUri")
     );
+  }
+
+  [Test]
+  public void AtUri_KeepsItsLocationUnderThePathKey()
+  {
+    var binding = Item.Of<JsonExtSingletonRow>("Row")
+      .Bind(b => b.Json().AtUri("https://example.org/row.json"))
+      .Binding!;
+
+    Assert.That(binding.Values[BindingKeys.Path], Is.EqualTo("https://example.org/row.json"));
   }
 
   // ── Text and binary ──────────────────────────────────────────────────

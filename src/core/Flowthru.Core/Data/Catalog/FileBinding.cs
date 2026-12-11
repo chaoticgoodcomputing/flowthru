@@ -27,7 +27,13 @@ public interface IFileBinding<T> : IBinding<T>
 }
 
 /// <summary>
-/// Base record for file-format binding descriptions: it carries the
+/// Base record for file-format binding descriptions that carry their own path
+/// (the extension formats not yet split into a <see cref="FileFormat{T, TSelf}"/>
+/// and a medium). It fills both halves of
+/// <see cref="IBinding{T, TFormat, TMedium}"/> with itself, like a store, so an
+/// anchor's opt-ins accept it when the derived record implements the
+/// capabilities. New formats derive from <see cref="FileFormat{T, TSelf}"/>.
+/// It carries the
 /// <see cref="Path"/> (configurable as <c>Flowthru:Catalog:&lt;Label&gt;:Path</c>),
 /// so a format adds only its options and its adapter.
 /// </summary>
@@ -38,12 +44,37 @@ public interface IFileBinding<T> : IBinding<T>
 /// </remarks>
 /// <typeparam name="T">The value one file holds.</typeparam>
 /// <typeparam name="TSelf">The deriving record, so chain methods keep their type.</typeparam>
-public abstract record FileBinding<T, TSelf> : IFileBinding<T>
+public abstract record FileBinding<T, TSelf>
+  : IFileBinding<T>,
+    IBinding<T, TSelf, TSelf>,
+    IAnd<TSelf, TSelf>
   where T : notnull
   where TSelf : FileBinding<T, TSelf>
 {
   /// <summary>Create an empty description (no path).</summary>
-  protected FileBinding() { }
+  /// <exception cref="InvalidOperationException">
+  /// The deriving record isn't <typeparamref name="TSelf"/>.
+  /// </exception>
+  protected FileBinding()
+  {
+    if (this is not TSelf)
+      throw new InvalidOperationException(
+        $"{GetType().Name} derives from FileBinding<{typeof(T).Name}, {typeof(TSelf).Name}>, "
+          + $"but isn't a {typeof(TSelf).Name}; name the deriving record as TSelf."
+      );
+  }
+
+  TSelf IBinding<T, TSelf, TSelf>.FormatPart => (TSelf)this;
+
+  TSelf IBinding<T, TSelf, TSelf>.MediumPart => (TSelf)this;
+
+  TSelf IAnd<TSelf, TSelf>.Left => (TSelf)this;
+
+  TSelf IAnd<TSelf, TSelf>.Right => (TSelf)this;
+
+  IBinding<T, TSelf, TSelf> IBinding<T, TSelf, TSelf>.WithValues(
+    IReadOnlyDictionary<string, string> values
+  ) => (TSelf)WithValues(values);
 
   /// <inheritdoc/>
   public abstract string Format { get; }

@@ -73,7 +73,29 @@ public sealed class BindingContext
   public BindingContext ForItem(string label)
   {
     ArgumentNullException.ThrowIfNull(label);
-    return new BindingContext(Configuration, DataRoot, Services, Resolver) { ItemLabel = label };
+    return new BindingContext(Configuration, DataRoot, Services, Resolver)
+    {
+      ItemLabel = label,
+      Medium = Medium,
+    };
+  }
+
+  /// <summary>
+  /// The live medium a file binding built from its medium half, when this
+  /// context is handed to its format half; <c>null</c> otherwise. A format's
+  /// capability obligations read it (a store's ignore it).
+  /// </summary>
+  public IStorageMedium? Medium { get; private init; }
+
+  /// <summary>A copy of this context carrying <paramref name="medium"/>.</summary>
+  internal BindingContext WithMedium(IStorageMedium medium)
+  {
+    ArgumentNullException.ThrowIfNull(medium);
+    return new BindingContext(Configuration, DataRoot, Services, Resolver)
+    {
+      ItemLabel = ItemLabel,
+      Medium = medium,
+    };
   }
 
   /// <summary>
@@ -130,7 +152,17 @@ public sealed class BindingContext
   {
     ArgumentNullException.ThrowIfNull(label);
     ArgumentNullException.ThrowIfNull(binding);
+    return binding.WithValues(ResolvedValues(label, binding));
+  }
 
+  /// <summary>
+  /// <paramref name="binding"/>'s values with configuration overrides and the
+  /// data root applied: what <see cref="Resolve{T}"/> hands its
+  /// <c>WithValues</c>.
+  /// </summary>
+  internal IReadOnlyDictionary<string, string> ResolvedValues<T>(string label, IBinding<T> binding)
+    where T : notnull
+  {
     // Configuration keys are case-insensitive; so is the override lookup.
     var values = new Dictionary<string, string>(binding.Values, StringComparer.OrdinalIgnoreCase);
     if (Configuration is not null)
@@ -171,7 +203,7 @@ public sealed class BindingContext
     {
       values[BindingKeys.Path] = ResolvePath(path);
     }
-    return binding.WithValues(values);
+    return values;
   }
 
   /// <summary>

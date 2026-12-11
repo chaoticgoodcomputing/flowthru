@@ -98,6 +98,8 @@ public class InspectionLevelDispatchTests
   /// <summary>The probe item, declaring no built-in checks.</summary>
   private sealed class BareItem<T>(InspectionProbeItem<T> inner) : IItem<T>, IHasBuiltinChecks
   {
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+
     public string Label => inner.Label;
     public NodeTraits Traits => inner.Traits;
     public Type DataType => inner.DataType;
@@ -141,6 +143,8 @@ public class InspectionLevelDispatchTests
 
   private sealed class InspectionProbeItem<T> : IItem<T>, IHasBuiltinChecks
   {
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+
     public InspectionProbeItem(string label, params string[] builtins)
     {
       Label = label;

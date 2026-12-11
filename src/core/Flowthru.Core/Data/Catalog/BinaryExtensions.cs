@@ -11,5 +11,5 @@ public static class BinaryExtensions
   /// <summary>
   /// Bind the item to a binary file: <c>.Bind(b =&gt; b.Binary().AtPath(…))</c>.
   /// </summary>
-  public static BinaryBinding Binary(this BindingBuilder<byte[]> builder) => new();
+  public static BinaryFormat Binary(this BindingBuilder<byte[]> builder) => new();
 }

@@ -1156,6 +1156,8 @@ public sealed class FlowthruService : IFlowthruService
             PreFlightError.BindingFailed bf => $"preflight:binding:{bf.ItemId}",
             PreFlightError.ReadOnlyItemWritten ro =>
               $"preflight:read-only:{ro.ItemId}:{ro.StepLabel}",
+            PreFlightError.CheckUnhonorable cu =>
+              $"preflight:honoring:{cu.ItemId}:{cu.StepLabel}:{cu.CheckLabel}",
             PreFlightError.UnknownEnvironment ue => $"preflight:environment:{ue.Catalog}",
             PreFlightError.CacheManifestRefused => "preflight:cache-manifest",
             PreFlightError.StateNeedsMigration sm => $"preflight:state:{sm.Location}",
@@ -1289,7 +1291,8 @@ public sealed class FlowthruService : IFlowthruService
         writtenByRun: written.Contains(item.Label)
       );
       var declaresChecks =
-        item is ICheckedItem declaring && (declaring.HasChecks || declaring.HasObservations);
+        item.Checking.Declared is { } declaring
+        && (declaring.HasChecks || declaring.HasObservations);
       if (builtinLabels.Count == 0 && !declaresChecks)
         continue;
       IReadOnlyList<CheckResult> builtins = [];
@@ -1309,7 +1312,7 @@ public sealed class FlowthruService : IFlowthruService
         builtins = outcome.Results;
         builtinFailed = outcome.Failed;
       }
-      if (item is not ICheckedItem checkedItem || !declaresChecks)
+      if (item.Checking.Declared is not { } checkedItem || !declaresChecks)
       {
         itemReports.Add(new ItemReport(item.Label, builtins));
         continue;

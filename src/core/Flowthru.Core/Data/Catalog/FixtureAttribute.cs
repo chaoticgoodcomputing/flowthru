@@ -174,8 +174,8 @@ public sealed class JsonFixtureAttribute : FixtureAttribute
   }
 
   private static IBinding<IEnumerable<TRow>> Rows<TRow>(string path)
-    where TRow : notnull, IStructuredSerializable => new JsonArrayBinding<TRow>().AtPath(path);
+    where TRow : notnull, IStructuredSerializable => new JsonArrayFormat<TRow>().AtPath(path);
 
   private static IBinding<T> Document<T>(string path)
-    where T : notnull, IStructuredSerializable => new JsonBinding<T>().AtPath(path);
+    where T : notnull, IStructuredSerializable => new JsonFormat<T>().AtPath(path);
 }

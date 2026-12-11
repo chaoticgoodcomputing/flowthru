@@ -64,6 +64,9 @@ internal sealed class ConfigurationItem<T> : IReadOnlyItem<T>, IHasBuiltinChecks
 {
   private readonly IConfigurationSection _section;
 
+  // Configuration values are judged by their built-in checks only.
+  Flowthru.Data.Quality.ItemChecking IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+
   /// <summary>
   /// Construct a <see cref="ConfigurationItem{T}"/> wrapping the given
   /// configuration section.

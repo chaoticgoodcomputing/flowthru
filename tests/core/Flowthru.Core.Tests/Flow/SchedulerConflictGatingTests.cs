@@ -220,6 +220,8 @@ public class SchedulerConflictGatingTests
   /// <summary>Minimal test item that declares service dependencies (for item-derived gating).</summary>
   private sealed class DepItem : IItem<int>
   {
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+
     private readonly IReadOnlyList<ServiceDependency> _deps;
 
     public DepItem(string label, params ServiceDependency[] deps)

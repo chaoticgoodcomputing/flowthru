@@ -67,6 +67,7 @@ public static class FlowthruDiagnosticCodes
   public const string PreFlightUnknownEnvironment = "FT3012";
   public const string PreFlightReadOnlyItemWritten = "FT3013";
   public const string PreFlightCacheManifestRefused = "FT3014";
+  public const string PreFlightCheckUnhonorable = "FT3015";
   public const string PreFlightStateNeedsMigration = "FT3020";
   public const string PreFlightRecordedMetadataRefused = "FT3021";
 

@@ -19,7 +19,9 @@ namespace Flowthru.Data.Catalog;
 /// <c>UseDictionaryEncoding</c>, …). A configured option starts from the
 /// code's options, or the defaults when the code set none.
 /// </remarks>
-public sealed record ParquetBinding<TRow> : FileBinding<IEnumerable<TRow>, ParquetBinding<TRow>>
+public sealed record ParquetBinding<TRow>
+  : FileBinding<IEnumerable<TRow>, ParquetBinding<TRow>>,
+    IStreamableBinding<TRow>
   where TRow : notnull, IFlatSchema, IBinarySerializable
 {
   internal ParquetBinding() { }
@@ -67,6 +69,10 @@ public sealed record ParquetBinding<TRow> : FileBinding<IEnumerable<TRow>, Parqu
     }
     return options == Options ? this : this with { Options = options };
   }
+
+  /// <summary>Stream the file's rows, one batch at a time.</summary>
+  public ISupportsStreamingView<TRow> CreateStreamingView(BindingContext context) =>
+    (ISupportsStreamingView<TRow>)CreateAdapter(context);
 
   /// <inheritdoc/>
   public override IStorageAdapter<IEnumerable<TRow>> CreateAdapterForFile(

@@ -908,6 +908,8 @@ public class CachePlanBuilderTests
   /// </summary>
   private sealed class FakeFingerprintItem<T> : IItem<T>
   {
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+
     private readonly string? _fingerprint;
     private readonly bool _exists;
 

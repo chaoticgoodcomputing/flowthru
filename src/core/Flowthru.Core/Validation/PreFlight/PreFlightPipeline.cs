@@ -214,6 +214,8 @@ public static class PreFlightPipeline
       aggregated.AddRange(ImplicitBindingPreFlight.Check(flow));
       // ...and no step writes an item its Catalog Developer bound read-only.
       aggregated.AddRange(ReadOnlyBindingPreFlight.Check(flow));
+      // ...and every explicitly requested timing can be honored on each use.
+      aggregated.AddRange(CheckHonoringPreFlight.Check(flow));
 
       // Layer 1 (Full scope only — reads each external input's storage
       // medium, which is I/O) — the built-in checks of every external
@@ -348,7 +350,7 @@ public static class PreFlightPipeline
         int? sampleRows = tiers == CheckAt.PreFlightSample ? PreFlightSampleRows : null;
 
         var builtinLabels = BuiltinCheckRuns.DeclaredAt(input, tiers, writtenByRun: false);
-        var checkedItem = input as ICheckedItem;
+        var checkedItem = input.Checking.Declared;
         var hasDeclared = checkedItem is not null && checkedItem.HasChecksAt(tiers);
         if (builtinLabels.Count == 0 && !hasDeclared)
           return (Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default), null);
@@ -456,7 +458,7 @@ public static class PreFlightPipeline
             if (input.StorageKind != CheckTimings.ConfigurationStorageKind)
               continue;
             if (
-              input is not ICheckedItem configuration
+              input.Checking.Declared is not { } configuration
               || !configuration.HasChecksAt(CheckTimings.PreFlight)
             )
               continue;

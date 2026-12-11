@@ -245,4 +245,24 @@ public static class CatalogDiagnostics
         + "Sealing a case keeps the set of environments exactly the types declared in the "
         + "environment type."
     );
+
+  /// <summary>
+  /// FT1414: a capability view (<c>.AsStream()</c>) on a catalog item whose
+  /// declaration didn't opt into the capability. The opt-in is what makes
+  /// the compiler check that every binding has it.
+  /// </summary>
+  public static readonly DiagnosticDescriptor ViewWithoutOptIn =
+    new(
+      id: "FT1414",
+      title: "Capability view on an item whose declaration doesn't opt in",
+      messageFormat: "Item '{0}' is read with .{1}(), but its declaration doesn't opt into "
+        + ".{2}(). Add .{2}() to the declaration, before .Bind, so the compiler checks that "
+        + "every binding supports it.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "A view such as .AsStream() needs a capability from the item's binding. The "
+        + "declaration's opt-in (.Streamable()) makes the compiler check every Bind arm for it; "
+        + "without the opt-in the view would fail when the item is read."
+    );
 }

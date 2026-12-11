@@ -17,6 +17,9 @@ internal sealed class FlowSinkItem<T> : IItem<FlowSource<T>>
 {
   private readonly IFlowSink<T> _sink;
 
+  // A sink outside the catalog declares no checks.
+  Data.Quality.ItemChecking IItem.Checking => Data.Quality.ItemChecking.None;
+
   internal FlowSinkItem(string label, IFlowSink<T> sink)
   {
     Label = label ?? throw new ArgumentNullException(nameof(label));

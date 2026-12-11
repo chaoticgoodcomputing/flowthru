@@ -111,6 +111,16 @@ public sealed class Item<T>
   /// <inheritdoc/>
   public NodeTraits Traits => new() { CanInspect = true };
 
+  /// <inheritdoc/>
+  ItemChecking IItem.Checking => new(this, new AccessPath.InMemory());
+
+  /// <summary>
+  /// The views the item's declaration opted into (<c>.Streamable()</c>, …),
+  /// built for the selected environment's binding. <c>null</c> for an item
+  /// built directly from an adapter, which has no declaration.
+  /// </summary>
+  internal ItemCapabilities? Capabilities { get; init; }
+
   /// <summary>Set by the catalog when the declaration has no <c>.Bind</c>.</summary>
   internal bool BoundImplicitly { get; init; }
 
@@ -641,7 +651,7 @@ public sealed class Item<T>
 
   private static FlowIO<ItemReport>? SampleVia<TRow>(object storage, CheckStream checks, int rows)
     where TRow : notnull =>
-    storage is ISupportsStreamingView<TRow> { SupportsStreaming: true } view
+    StreamingViews.Of<TRow>(storage) is { } view
       ? view.OpenStreamingSource()
         .Take(rows)
         .Compile()
@@ -661,12 +671,22 @@ public sealed class Item<T>
   /// pulled by the checks that run at <paramref name="timing"/> for an item
   /// the run reads (streaming mode), reusing cached passes and
   /// recording what a full read settles. The source itself when no
-  /// check is left to run.
+  /// check is left to run. A dataset check that can't be honored on a
+  /// streamed read (<see cref="CheckHonoring"/>: the reading step's outputs
+  /// don't all stage) is left out; pre-flight reports an explicit request
+  /// for one.
   /// </summary>
   internal FlowIO<FlowSource<TRow>> JudgeStreamAt<TRow>(CheckAt timing, FlowSource<TRow> source)
   {
     var role = RoleWhen(writing: false);
-    var selected = Checks.Where(c => RunsAt(c, timing, role)).ToArray();
+    var staged = ReadingStep.OutputsStaged;
+    var selected = Checks
+      .Where(c => RunsAt(c, timing, role))
+      .Where(c =>
+        CheckHonoring.Resolve(c.Kind, timing, new AccessPath.Streamed(), staged)
+        is not Honoring.Unsupported
+      )
+      .ToArray();
     if (selected.Length == 0)
       return FlowIO.Pure(source);
     return FlowIO.LiftAsync(

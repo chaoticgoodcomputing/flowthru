@@ -137,7 +137,7 @@ public class S3BackedJsonItemTests
 
     public IItem<IEnumerable<S3Order>> Orders =>
       Declare(
-        Item.Of<IEnumerable<S3Order>>("Orders").Bind(b => b.Json().AtPath("s3://demo/orders.json"))
+        Item.Of<IEnumerable<S3Order>>("Orders").Bind(b => b.Json().AtUri("s3://demo/orders.json"))
       );
   }
 
@@ -148,7 +148,7 @@ public class S3BackedJsonItemTests
 
     public IItem<IEnumerable<S3Order>> Rows =>
       Declare(
-        Item.Of<IEnumerable<S3Order>>("Rows").Bind(b => b.Json().AtPath("s3://demo/seed.json"))
+        Item.Of<IEnumerable<S3Order>>("Rows").Bind(b => b.Json().AtUri("s3://demo/seed.json"))
       );
   }
 }

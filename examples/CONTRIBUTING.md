@@ -327,6 +327,9 @@ _Avoid_: dry mode, preview mode, simulation
 
 ### Catalog Developer Vocabulary
 
+**Capability**: Something a Catalog Item's binding can do beyond load and save: stream its rows (`.Streamable()`), take a streamed write (`.StreamingSink()`), stage a write before publishing it (`.Staged()`), or say where its bytes live (`.ByteAddressable()`). The Catalog Developer asks for one with an [[Opt-in]]; the compiler then checks that every environment's binding has it.
+_Avoid_: feature, trait (Flowthru's `BindingTraits` are fixed facts about a binding, not capabilities)
+
 **Built-in check**: A structural check the Item's binding answers by probing the store — `.CheckExists()` ("should exist"), `.CheckConformsToSchema()` ("should conform to the schema"), `.CheckEveryRowDeserializes()` ("every row should deserialize") and `.CheckWriteTarget()` ("write target should be reachable"). Opt-in: declared on the Item like any check, each with an optional `at:`, and run only at pre-flight or on demand. A failed one marks the checks after it Skipped.
 _Avoid_: inspection, InspectShallow/InspectDeep (the pre-check names)
 
@@ -342,3 +345,12 @@ _Avoid_: cache (the cache can be thrown away; recorded metadata can't), state fi
 
 **Migration (recorded state)**: Upgrading recorded metadata, and any other durable document Flowthru or an extension keeps, to the version the installed Flowthru reads — one version step at a time, with `flowthru migrate` (plan) and `flowthru migrate --apply` (write). Code changes are not migrations in this sense: they go through the analyzers' code fixes.
 _Avoid_: schema migration (suggests database DDL), upgrade (too broad)
+
+**Format**: The half of a file binding that says how the bytes are read and written: `b.Json()`, `b.Csv()`, `b.Parquet()`. A format's capabilities are about its encoding, such as streaming rows. Combined with a [[Medium]] to make a binding: `b.Csv().AtPath("orders.csv")`.
+_Avoid_: serializer, file type
+
+**Medium**: The half of a file binding that says where the bytes live and how they're reached: a local path (`AtPath`), or a remote store through its own method. A medium's capabilities are about the store, such as staging a write or exposing the bytes' location. `AtPath` takes local paths only; a location with a scheme (`s3://`) fails pre-flight.
+_Avoid_: backend, storage (too broad: a database binding is both format and medium)
+
+**Opt-in**: A call on an Item's declaration, before `.Bind`, that asks for a [[Capability]]: `Item.Of<IEnumerable<Order>>("Orders").Streamable().Bind(…)`. Opt-ins can come in any order. A view that needs a capability (`catalog.Orders.AsStream()`) is a build error (FT1414) when the declaration doesn't opt in.
+_Avoid_: flag, mode

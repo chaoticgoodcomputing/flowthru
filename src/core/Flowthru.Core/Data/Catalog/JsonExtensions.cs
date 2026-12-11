@@ -16,13 +16,13 @@ public static class JsonExtensions
   /// Bind the item to a JSON file holding one <typeparamref name="T"/>:
   /// <c>.Bind(b =&gt; b.Json().AtPath(…))</c>.
   /// </summary>
-  public static JsonBinding<T> Json<T>(this BindingBuilder<T> builder)
+  public static JsonFormat<T> Json<T>(this BindingBuilder<T> builder)
     where T : notnull, IStructuredSerializable => new();
 
   /// <summary>
   /// Bind the item to a JSON file holding an array of
   /// <typeparamref name="TRow"/>: <c>.Bind(b =&gt; b.Json().AtPath(…))</c>.
   /// </summary>
-  public static JsonArrayBinding<TRow> Json<TRow>(this BindingBuilder<IEnumerable<TRow>> builder)
+  public static JsonArrayFormat<TRow> Json<TRow>(this BindingBuilder<IEnumerable<TRow>> builder)
     where TRow : notnull, IStructuredSerializable => new();
 }
