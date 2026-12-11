@@ -67,8 +67,7 @@ const DOCFX_ANCHOR_RE = /<a\s+id="[^"]*"\s*><\/a>\s*/gi;
 //     never ingested (ingest covers {tutorials,guides,explanation,reference}
 //     only), so treating them as site-internal mints a link to a page that
 //     cannot exist. They are repo-only by decision, so they resolve like any
-//     other repo source. This matters because generated reference pages carry
-//     ADR citations from C# docstrings.
+//     other repo source.
 //   - ESCAPES docs/ (repo source: src/, examples/, CONTRIBUTING.md, …) →
 //     rewritten to an absolute GitHub URL (blob for files, tree for dirs), so a
 //     contributor page can reference source with a natural relative path and
@@ -207,7 +206,7 @@ function synthesize(raw, relPath) {
   fm.push("---", "");
   // Run the link interceptor here too: docfx passes docstring links through
   // verbatim, so generated reference pages carry root-anchored repo links
-  // (ADR citations like `/src/core/docs/adr/…`) that must become GitHub URLs.
+  // that must become GitHub URLs.
   const body = lines.join("\n").replace(DOCFX_ANCHOR_RE, "");
   return fm.join("\n") + rewriteLinks(body, relPath);
 }
