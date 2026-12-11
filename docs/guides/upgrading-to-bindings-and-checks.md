@@ -83,7 +83,7 @@ Flowthru's public interfaces now carry obligations only, so nothing answers sile
   | `IFlowValidationHook`, `IRegistrationValidationHook` | `MinimumDepth` | `ValidationDepth.Shallow` |
   | `IFlowthruService` | `ResolveCheckTimings()`, `CheckAsync(…)` | `[]`, an empty report |
   | `IPythonExecutor` | `GetInterpreterVersion()`, `MaxConcurrency` | `null`, `1` |
-  | `IPythonLauncher` | `Identity`, `Probe()`, `Requirements` | the type's full name, success, `[]` |
+  | `IPythonLauncher` | `Identity`, `Probe(…)`, `Requirements` | the type's full name, success, `[]` |
 
 ### Interfaces only Flowthru implements are internal
 
@@ -101,6 +101,10 @@ Every public interface is now something you can implement, and each has a laws k
 - `CatalogAbstract.Resource` is removed: a catalog holds no connections. Flow resources come from `IFlowResourceProvider` services.
 - `IItem<T>.WithGqlConcurrency` and the GQL `ItemFactory` constructors are removed. Use the binding's `WithConcurrency`.
 - `Flowthru.Data.Catalog.Configuration.ConfigurationItem<T>` is internal. Bind configuration with `b.FromConfiguration().AtSection(…)`.
+- `IPythonLauncher.Probe()` is `Probe(string pyExe)`: it receives the interpreter `Build` receives, so a launcher checks the binary it would start (the venv's `torchrun` or `accelerate`, not whichever one is on `PATH`).
+- `CacheManifestStore.UpsertEntriesAsync` and `CheckCache.SaveAsync` return `Task<RuntimeError?>`: the failure to save, or `null`. They used to swallow it.
+- `AtomicFileWrite` is public, for an extension that writes a file through a hidden staging name and swaps it in.
+- `S3ReadDependency` takes a `WriteCapacity` too, and `ClampTo` lowers both capacities.
 - `VerifyEFCoreConnection` is obsolete: every EF Core binding contributes a "database should be reachable" resource check. `VerifyEFCoreConfiguration` stays.
 
 ### Check parameters: `at:` comes before `severity:`
@@ -187,7 +191,7 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 ## Changed behaviour
 
 - **`InvalidValues` doesn't count nulls by default.** A null is missing, not invalid (as in ODCS and Soda). Pass `countNulls: true` for the old count. Percent thresholds (`MustBe`, `MustNotBe`) now compare within the precision a failure shows.
-- **A failed pre-flight still emits post-run metadata.** Post-run providers run after every pre-flight failure, including an unknown environment, a failed registration check and an invalid merged DAG, so the JSON run file is always written. `FlowResult.PreFlightFailed` marks such a run. The diagnostics `OutputExistenceProvider` and `RowCountProvider` say "not run" instead of reporting every output missing or probing the stores.
+- **A failed pre-flight still emits run metadata.** Pre-run and post-run providers run after every pre-flight failure, including an unknown environment, a failed registration check and an invalid merged DAG, so the JSON run file is always written. Unless it's a dry run, the check results pre-flight judged are saved too, so the next run reuses them. `FlowResult.PreFlightFailed` marks such a run. The diagnostics `OutputExistenceProvider` and `RowCountProvider` say "not run" instead of reporting every output missing or probing the stores.
 - **`flowthru check` load failures.** When an item's stored data can't be loaded, `flowthru check` prints the load failure on stderr and exits 1, also for an item that only observes. It used to report a synthetic "should exist" result. The item's report says so itself (`ItemReport.Loaded`, `ItemReport.LoadError`).
 - **`catalog list` and `check` print pre-flight errors with their FT codes** and exit 1 when the flows don't build. `ResolveCheckTimings` and `CheckAsync` throw `PreFlightFailedException`, which carries the errors.
 - **An unbound item the run only reads fails hermetic pre-flight.** The implicit in-memory binding is for intermediates only.
@@ -199,13 +203,22 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **The EF Core fused `INSERT … SELECT` save** falls back to the materialised save for client-computed projections and inside a caller's open transaction.
 - **The FT1005 code fix** spells out a target-typed `new()` as `new List<T>()` rather than `[]`, which EF Core owned collections reject on load.
 - **The FT1406 code fix** rewrites a constant the label reads only when item labels are its only users. A constant shared with anything else may be a real configuration path, so the fix inlines the repaired label instead.
-- **`.Observe` inside a `CheckGroup` throws** when the item is declared. A group keeps only checks, and the observation used to vanish.
+- **`.Observe`, `.Constrain`, `.Bind`, `.Staged` or `.Transient` inside a `CheckGroup` throws** when the item is declared. A group keeps only checks, and the rest used to vanish. Declare them on the item, outside the group.
 - **Mermaid** draws configuration-bound items as hexagons.
 - **A run creates what its items write.** Before a run that isn't a dry run writes an EF Core item, Flowthru creates its schema and table, and the tables its foreign keys reference, when they are missing. It only adds; a failure is pre-flight error [FT3024](/docs/diagnostics/FT3024.md). A dry run creates nothing, and its write-target probe passes for a table a run would create.
 - **Without `StopOnFirstError`, a step downstream of a failed step is skipped** ("A step it depends on failed") instead of running over whatever an earlier run left in its inputs.
 - **A configuration item's fingerprint** is a full lowercase SHA-256 digest, like every other item's, so cached check results for configuration items miss once.
 - **A GraphQL query item's `Exists()`** asks the endpoint and is `false` when it answers with no data, as its sample probe already reported.
-- **Parquet** reads a file that lacks only optional columns, with those properties null.
+- **Parquet** reads a file that lacks only optional columns, with those properties null. So does **CSV**, and a CSV header mismatch names every missing required column, not only the first.
+- **A configuration item's "should conform to the schema" check binds the section** to the item's type: a value that doesn't convert fails it. It used to check only that the section existed.
+- **A streamed view of an item constrained to `CanRead = false` refuses to load**, like the item itself, and carries its constraints.
+- **A list binding option set to a single configuration value** (`Flowthru:Catalog:Item:Key=value` for an option the code sets as a list) is a one-element list, and a configured scalar replaces a code list instead of merging with it.
+- **`RegisterCatalog` refuses a catalog that already has a binding context** from `WithBindingContext(…)`: the host's context used to replace it silently. A registered catalog binds against the host's configuration, data root and services.
+- **`ReplaceBinding` (and FUnit fixtures) bind the replacement with the catalog's services** and stage it like the item's own binding.
+- **A cached step that re-runs says why** at Information level (`↻ step re-runs: output 'X' fails check '…'`), when an output is marked invalid or fails a check added since it was written. `CachePlan.StaleReasons` carries the same reasons.
+- **A staged write whose discard fails is logged** as a warning naming the item, where the failure used to be dropped.
+- **A `.flowthru-staged-*` name is used by every Flowthru file writer**, including the local S3 gateway, the HTTP cache and the JSON and Mermaid metadata files, so pre-flight's sweep covers their leftovers too.
+- **Python pre-flight runs the launcher's probe**, which nothing called before: a missing `torchrun` or `accelerate`, too few GPUs or a missing accelerate config file now fails pre-flight. A flow without a Python step skips the Python requirements check, so a host that registers Python can run its C#-only flows without a venv.
 - **`InProcessDuckDbEngine`** reports the rows its `COPY` wrote (it reported 0), and **Google Sheets** keeps whole seconds on a date-time read from a serial number.
 
 ## New features

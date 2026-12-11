@@ -41,6 +41,54 @@ public class PythonRequirementsValidationHookTests
   }
 
   [Test]
+  public async Task AFlowWithoutPythonSteps_PassesWithoutProbing()
+  {
+    var probe = new RecordingProbe(returnValue: null);
+    var launcher = new StubLauncher(("accelerate", ">=0.30", "AccelerateLauncher"));
+    var hook = NewHook(
+      probe,
+      capabilities: new[] { new StubCapability(("pyarrow", ">=14", "base")) },
+      launcher: launcher
+    );
+
+    var result = await Validate(hook, BuildCSharpOnlyFlow());
+
+    Assert.Multiple(() =>
+    {
+      Assert.That(result.IsValid, Is.True, "A C#-only flow doesn't need the venv.");
+      Assert.That(probe.CallCount, Is.EqualTo(0));
+      Assert.That(launcher.ProbedWith, Is.Null);
+    });
+  }
+
+  [Test]
+  public async Task TheLaunchersProbe_RunsAgainstTheResolvedInterpreter_AndItsFailureIsReported()
+  {
+    var failure = new PreFlightError.External(
+      new PythonPreFlightError.ServiceInspectionFailed("StubLauncher", "no torchrun")
+    );
+    var launcher = new StubLauncher() { ProbeFailure = failure };
+    var hook = NewHook(
+      new RecordingProbe(returnValue: null),
+      capabilities: Array.Empty<IPythonCapability>(),
+      launcher: launcher
+    );
+
+    var result = await Validate(hook);
+
+    Assert.Multiple(() =>
+    {
+      Assert.That(launcher.ProbedWith, Is.EqualTo(VenvPython));
+      Assert.That(
+        result,
+        Is.InstanceOf<Validated<PreFlightError, FlowUnit>.Invalid>()
+          .With.Property("Errors")
+          .Contains(failure)
+      );
+    });
+  }
+
+  [Test]
   public async Task AllRequirementsSatisfied_PassesValidation()
   {
     var probe = new RecordingProbe(
@@ -231,18 +279,20 @@ public class PythonRequirementsValidationHookTests
 
   // ── Helpers ─────────────────────────────────────────────────────────
 
+  private const string VenvPython = "/venv/bin/python";
+
   private static PythonRequirementsValidationHook NewHook(
     IInstalledPackageProbe probe,
     IEnumerable<IPythonCapability> capabilities,
     IPythonLauncher launcher
-  ) => new(probe, capabilities, launcher);
+  ) => new(probe, capabilities, launcher, () => VenvPython);
 
   private static async Task<Validated<PreFlightError, FlowUnit>> Validate(
-    PythonRequirementsValidationHook hook
+    PythonRequirementsValidationHook hook,
+    BuiltFlow? flow = null
   )
   {
-    var flow = BuildEmptyFlow();
-    var io = hook.Validate(flow);
+    var io = hook.Validate(flow ?? BuildPythonFlow());
     var effResult = await io.Run();
     if (effResult is EffResult<Validated<PreFlightError, FlowUnit>>.Success ok)
       return ok.Value;
@@ -250,7 +300,29 @@ public class PythonRequirementsValidationHookTests
     return default!;
   }
 
-  private static BuiltFlow BuildEmptyFlow() =>
+  private static BuiltFlow BuildPythonFlow() =>
+    FlowBuilder.CreateFlow(
+      "requirements-test",
+      b =>
+      {
+        var input = ItemFactory.Singleton.Memory<int>("input");
+        var output = ItemFactory.Singleton.Memory<int>("output");
+        b.Add(
+          new PythonStep<int, int>(
+            label: "py",
+            moduleName: "module",
+            functionName: "fn",
+            transform: x => FlowIO.Pure(x),
+            inputs: new IItem[] { input },
+            outputs: new IItem[] { output },
+            loadInputs: () => input.Load(),
+            saveOutputs: v => output.Save(v)
+          )
+        );
+      }
+    );
+
+  private static BuiltFlow BuildCSharpOnlyFlow() =>
     FlowBuilder.CreateFlow(
       "requirements-test",
       b =>
@@ -315,11 +387,23 @@ public class PythonRequirementsValidationHookTests
     public global::Flowthru.Prelude.Validated<
       global::Flowthru.Validation.PreFlight.PreFlightError,
       global::Flowthru.Prelude.FlowUnit
-    > Probe() =>
-      global::Flowthru.Prelude.Validated<
-        global::Flowthru.Validation.PreFlight.PreFlightError,
-        global::Flowthru.Prelude.FlowUnit
-      >.Pure(global::Flowthru.Prelude.FlowUnit.Default);
+    > Probe(string pyExe)
+    {
+      ProbedWith = pyExe;
+      return ProbeFailure is { } failure
+        ? global::Flowthru.Prelude.Validated<
+          global::Flowthru.Validation.PreFlight.PreFlightError,
+          global::Flowthru.Prelude.FlowUnit
+        >.Fail(failure)
+        : global::Flowthru.Prelude.Validated<
+          global::Flowthru.Validation.PreFlight.PreFlightError,
+          global::Flowthru.Prelude.FlowUnit
+        >.Pure(global::Flowthru.Prelude.FlowUnit.Default);
+    }
+
+    public string? ProbedWith { get; private set; }
+
+    public PreFlightError? ProbeFailure { get; init; }
 
     public IReadOnlyList<PythonPackageRequirement> Requirements { get; }
 

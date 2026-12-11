@@ -40,6 +40,9 @@ internal sealed class SerializedLabelClassMap<T> : ClassMap<T>
     foreach (var binding in plan.Bindings)
     {
       var memberMap = Map(typeof(T), binding.Property).Name(binding.FieldName);
+      // Data ⊇ schema: a nullable column may be absent, and reads as null.
+      if (binding.IsNullable)
+        memberMap.Optional();
       ApplyConverter(memberMap, binding);
       ApplyNullSentinels(memberMap, binding);
     }
@@ -66,6 +69,8 @@ internal sealed class SerializedLabelClassMap<T> : ClassMap<T>
         }
 
         var parameterMap = Parameter(() => primaryCtor, param.Name!).Name(binding.FieldName);
+        if (binding.IsNullable)
+          parameterMap.Optional();
         ApplyConverter(parameterMap, binding);
         ApplyNullSentinels(parameterMap, binding);
       }

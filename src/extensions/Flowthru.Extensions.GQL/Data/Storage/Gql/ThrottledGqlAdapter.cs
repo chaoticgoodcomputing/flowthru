@@ -12,9 +12,9 @@ namespace Flowthru.Data.Storage.Gql;
 /// </summary>
 /// <remarks>
 /// Constructed via a GQL binding's <c>.WithConcurrency(...)</c>, as a
-/// decorator over the item's adapter. Forwards
-/// <see cref="IHasStorageKind"/> so the wrapped item keeps its
-/// <c>"gql"</c> metadata shape.
+/// decorator over the item's adapter. Reports
+/// <see cref="GqlStorageKind.Value"/>, as every GraphQL adapter does, so a
+/// throttled item keeps its GraphQL metadata shape.
 /// </remarks>
 internal sealed class ThrottledGqlAdapter<T>
   : IStorageAdapter<T>,
@@ -37,7 +37,7 @@ internal sealed class ThrottledGqlAdapter<T>
   public IReadOnlyList<ServiceDependency> ServiceDependencies => _serviceDependencies;
 
   /// <inheritdoc/>
-  public string StorageKind => _inner is IHasStorageKind kinded ? kinded.StorageKind : "gql";
+  public string StorageKind => GqlStorageKind.Value;
 
   /// <inheritdoc/>
   public FlowIO<T> Load() => _inner.Load();

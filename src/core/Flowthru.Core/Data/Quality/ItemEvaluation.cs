@@ -48,6 +48,7 @@ internal static class ItemEvaluation
         item.Label,
         checkedItem,
         declared,
+        builtins,
         failure.Error
       ),
     };
@@ -65,21 +66,31 @@ internal static class ItemEvaluation
   /// (<see cref="ItemReport.LoadError"/>), and the failure is also reported on
   /// the last declared read-side built-in (the link the declared checks
   /// depend on); with none declared, the declared checks are skipped, naming why.
+  /// What the binding's probes reported besides the declared built-ins (its
+  /// warnings) is kept.
   /// </summary>
   private static ItemReport LoadFailed(
     string label,
     ICheckedItem item,
     string[] declared,
+    IReadOnlyList<CheckResult> builtins,
     RuntimeError error
   )
   {
+    var warnings = builtins.Where(r => !declared.Contains(r.Label, StringComparer.Ordinal));
     if (declared.Length == 0)
-      return item.SkipChecks($"skipped: the stored data couldn't be loaded: {error.Message}")
-        .LoadFailed(error);
+    {
+      var unloaded = item.SkipChecks(
+        $"skipped: the stored data couldn't be loaded: {error.Message}"
+      );
+      return new ItemReport(label, [.. warnings, .. unloaded.Results]).LoadFailed(error);
+    }
     var failed = Result(declared[^1], CheckOutcome.Failed, error.Message);
     var passed = declared[..^1].Select(l => Result(l, CheckOutcome.Passed, null));
     var skipped = item.SkipChecks(Prerequisites.Because(failed.Label));
-    return new ItemReport(label, [.. passed, failed, .. skipped.Results]).LoadFailed(error);
+    return new ItemReport(label, [.. passed, failed, .. warnings, .. skipped.Results]).LoadFailed(
+      error
+    );
   }
 
   private static CheckResult Result(string label, CheckOutcome outcome, string? detail) =>

@@ -54,6 +54,29 @@ public class CsvNullHandlingTests
   }
 
   [Test]
+  public async Task AMissingNullableColumn_ReadsAsNull()
+  {
+    var serializer = new CsvFormatSerializer<NullableRow>();
+    var csv = "id,non_nullable_name\n1,Aldous\n";
+
+    var rows = await Deserialize(serializer, csv);
+
+    Assert.That(rows.Single().NullableName, Is.Null);
+    Assert.That(rows.Single().NullableValue, Is.Null);
+  }
+
+  [Test]
+  public void MissingRequiredColumns_AreAllNamed()
+  {
+    var serializer = new CsvFormatSerializer<NullableRow>();
+    var csv = "nullable_name\nAlice\n";
+
+    var thrown = Assert.ThrowsAsync<SchemaMismatchException>(() => Deserialize(serializer, csv));
+
+    Assert.That(thrown!.Message, Does.Contain("'id'").And.Contain("'non_nullable_name'"));
+  }
+
+  [Test]
   public async Task DefaultBehavior_EmptyCellsLeaveNonNullableStringAsEmpty()
   {
     var serializer = new CsvFormatSerializer<NullableRow>();

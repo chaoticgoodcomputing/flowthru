@@ -57,7 +57,7 @@ public sealed class GqlEnumerableStorageAdapter<TResult, T>
   where T : class
 {
   /// <inheritdoc/>
-  public string StorageKind => "gql";
+  public string StorageKind => GqlStorageKind.Value;
 
   // Non-paginated
   private readonly Func<CancellationToken, Task<IOperationResult<TResult>>>? _queryFunc;

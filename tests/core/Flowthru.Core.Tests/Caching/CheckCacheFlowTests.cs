@@ -9,6 +9,7 @@ using Flowthru.Prelude;
 using Flowthru.State;
 using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Flowthru.Core.Tests.Caching;
 
@@ -81,11 +82,15 @@ public class CheckCacheFlowTests
   private async Task<FlowResult> RunAsync<TCatalog>(
     Func<TCatalog> catalog,
     Func<TCatalog, BuiltFlow> flow,
-    FlowSliceStrategy? slice = null
+    FlowSliceStrategy? slice = null,
+    ExecutionOptions? options = null,
+    ILoggerProvider? logs = null
   )
     where TCatalog : CatalogAbstract
   {
     var services = new ServiceCollection();
+    if (logs is not null)
+      services.AddLogging(b => b.AddProvider(logs));
     services.AddFlowthru(b =>
     {
       b.RegisterCatalog(_ => catalog());
@@ -99,7 +104,9 @@ public class CheckCacheFlowTests
     });
     using var sp = services.BuildServiceProvider();
     var service = sp.GetRequiredService<IFlowthruService>();
-    return slice is null ? await service.RunAsync() : await service.RunAsync(slice);
+    return slice is null
+      ? await service.RunAsync(options: options)
+      : await service.RunAsync(slice, options);
   }
 
   // ── An unchanged input isn't re-checked ─────────────────────────────────
@@ -155,6 +162,71 @@ public class CheckCacheFlowTests
     Assert.That(_ratingChecks, Is.GreaterThan(0), "a new fingerprint re-runs the check");
   }
 
+  // ── A run that fails pre-flight keeps the passes pre-flight judged ──────
+
+  public sealed class PreFlightFailureCatalog(string input, string missing, string output)
+    : CatalogAbstract
+  {
+    public IItem<IEnumerable<Company>> Companies =>
+      Declare(
+        Item.Of<IEnumerable<Company>>("Companies")
+          .CheckEach(
+            condition: c => CountRating(c),
+            label: "rating should not be negative",
+            at: CheckAt.PreFlightFull
+          )
+          .Bind(b => b.Json().AtPath(input))
+      );
+
+    public IItem<IEnumerable<Company>> Missing =>
+      Declare(
+        Item.Of<IEnumerable<Company>>("Missing").CheckExists().Bind(b => b.Json().AtPath(missing))
+      );
+
+    public IItem<IEnumerable<Company>> Copy =>
+      Declare(Item.Of<IEnumerable<Company>>("Copy").Bind(b => b.Json().AtPath(output)));
+  }
+
+  [Test]
+  public async Task ARunThatFailsPreFlight_StillRecordsThePassesPreFlightJudged()
+  {
+    WriteJson(PathOf("companies.json"), Good);
+    Task<FlowResult> Run() =>
+      RunAsync(
+        () =>
+          new PreFlightFailureCatalog(
+            PathOf("companies.json"),
+            PathOf("missing.json"),
+            PathOf("copy.json")
+          ),
+        c =>
+          FlowBuilder.CreateFlow(
+            "main",
+            p =>
+              p.AddStep(
+                "join",
+                ((IEnumerable<Company> a, IEnumerable<Company> b) x) => x.a.Concat(x.b),
+                (c.Companies, c.Missing),
+                c.Copy
+              )
+          ),
+        options: new ExecutionOptions { ValidationDepth = ValidationDepth.Deep }
+      );
+
+    var first = await Run();
+    Assert.That(first.PreFlightFailed, Is.True, "the missing input fails pre-flight");
+    Assert.That(_ratingChecks, Is.GreaterThan(0));
+
+    _ratingChecks = 0;
+    var second = await Run();
+    Assert.That(second.PreFlightFailed, Is.True);
+    Assert.That(
+      _ratingChecks,
+      Is.EqualTo(0),
+      "the first run saved its full-tier pass, so the second reuses it"
+    );
+  }
+
   // ── A check added to a cached item runs alone ───────────────────────────
 
   public sealed class OutputCatalog(string input, string output, bool withIdCheck) : CatalogAbstract
@@ -177,7 +249,7 @@ public class CheckCacheFlowTests
 
   private int _copies;
 
-  private Task<FlowResult> RunOutputFlow(bool withIdCheck) =>
+  private Task<FlowResult> RunOutputFlow(bool withIdCheck, ILoggerProvider? logs = null) =>
     RunAsync(
       () => new OutputCatalog(PathOf("companies.json"), PathOf("copy.json"), withIdCheck),
       c =>
@@ -195,7 +267,8 @@ public class CheckCacheFlowTests
               c.Copy,
               codeVersion: "copy-v1"
             )
-        )
+        ),
+      logs: logs
     );
 
   [Test]
@@ -231,12 +304,18 @@ public class CheckCacheFlowTests
     var first = await RunOutputFlow(withIdCheck: false);
     Assert.That(first.IsSuccess, Is.True, first.FirstFailure?.Error.Message);
 
-    var second = await RunOutputFlow(withIdCheck: true);
+    var logs = new global::Flowthru.Core.Tests.Diagnostics.CapturingLoggerProvider();
+    var second = await RunOutputFlow(withIdCheck: true, logs);
 
     Assert.That(
       _copies,
       Is.EqualTo(2),
       "the cached output fails the new check, so the step re-runs"
+    );
+    Assert.That(
+      logs.Entries.Select(e => e.Message),
+      Has.Some.Contains("copy re-runs: output 'Copy' fails check 'ids should not be blank'"),
+      "the log says why a cached step re-runs"
     );
     var failed = second.StepResults.OfType<StepResult.Failed>().Single();
     var cause = (RuntimeError.CheckFailed)((RuntimeError.StepFailed)failed.Error).Cause;

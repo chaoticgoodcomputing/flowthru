@@ -112,14 +112,30 @@ public class PythonRequirementsValidationHookLaws : IFlowValidationHookLaws
     new(
       new StubProbe(installed),
       [new BasePythonExtensionCapability()],
-      new DirectPythonLauncher()
+      new DirectPythonLauncher(),
+      () => "python3"
     );
 
   protected override IFlowValidationHook CreateHook() =>
     Hook(ImmutableDictionary<string, string>.Empty.Add("pyarrow", "18.0.0"));
 
+  // The hook only checks the venv for a flow that has a Python step.
   protected override (IFlowValidationHook Hook, BuiltFlow Flow)? Rejection() =>
-    (Hook(ImmutableDictionary<string, string>.Empty), PlainFlow());
+    (
+      Hook(ImmutableDictionary<string, string>.Empty),
+      FlowBuilder.CreateFlow(
+        "laws-python-requirements",
+        b =>
+          b.AddPythonStep<LawsStepIn, LawsStepOut>(
+            label: "step",
+            module: "laws",
+            function: "step",
+            input: ItemFactory.Singleton.Memory<LawsStepIn>("input"),
+            output: ItemFactory.Singleton.Memory<LawsStepOut>("output"),
+            executor: new DeclaringExecutor(new(["LawsStepIn"], ["LawsStepOut"], []))
+          )
+      )
+    );
 }
 
 /// <summary>Runs <see cref="IExtensionPreFlightErrorLaws"/> against every <see cref="PythonPreFlightError"/>.</summary>

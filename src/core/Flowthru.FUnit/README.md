@@ -98,3 +98,6 @@ public class CompaniesTests : FUnitCatalogContext
   configuration overrides.
 - `Samples.FromFixture<TRow>(new JsonFixtureAttribute("…")).Append(…).Change(…)` builds in-memory
   rows from a fixture for `Evaluate(…)`.
+- `Evaluate(rows)` judges in-memory rows, which have no storage to inspect, so its report holds
+  only the declared checks: naming a `BuiltinChecks` label there throws. Test the built-ins with a
+  fixture attribute.

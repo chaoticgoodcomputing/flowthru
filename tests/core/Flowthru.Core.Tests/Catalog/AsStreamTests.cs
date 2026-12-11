@@ -116,16 +116,52 @@ public class AsStreamTests
     Assert.DoesNotThrow(() => item.AsStream());
   }
 
+  [Test]
+  public async Task AStreamOfAnUnreadableItem_RefusesToLoad_AndCarriesTheConstraint()
+  {
+    var item = Constrained(
+      StreamingSource(new StubMedium(), new[] { 1 }),
+      t => t with { CanRead = false }
+    );
+
+    var stream = item.AsStream();
+    var result = await stream.Load().Run();
+
+    Assert.Multiple(() =>
+    {
+      Assert.That(
+        result,
+        Is.InstanceOf<EffResult<FlowSource<int>>.Failure>()
+          .With.Property("Error")
+          .InstanceOf<RuntimeError.ConstraintViolated>()
+      );
+      Assert.That(
+        ((IConstrainedItem)stream).Constraints.IsEmpty,
+        Is.False,
+        "Pre-flight's use check sees the origin's constraints through the stream."
+      );
+      Assert.That(
+        global::Flowthru.Flow.BulkTransferNegotiation.ResolveStreamingView(item),
+        Is.Null,
+        "A bulk transfer doesn't stream an item its constraints forbid reading."
+      );
+    });
+  }
+
   // An item whose anchor declared .Constrain(t => t with { CanWrite = false }).
   private static IItem<IEnumerable<int>> ReadOnly(IItem<IEnumerable<int>> item) =>
+    Constrained(item, t => t with { CanWrite = false });
+
+  private static IItem<IEnumerable<int>> Constrained(
+    IItem<IEnumerable<int>> item,
+    Func<StorageTraits, StorageTraits> narrow
+  ) =>
     new Item<IEnumerable<int>>(
       item.Label,
       ((Item<IEnumerable<int>>)item).Storage,
       ItemChecks<IEnumerable<int>>.Empty,
       logger: null,
-      constraints: Item.Of<IEnumerable<int>>(item.Label)
-        .Constrain(t => t with { CanWrite = false })
-        .Constraints
+      constraints: Item.Of<IEnumerable<int>>(item.Label).Constrain(narrow).Constraints
     );
 
   // ── StreamingItem node-delegation ──────────────────────────────────────

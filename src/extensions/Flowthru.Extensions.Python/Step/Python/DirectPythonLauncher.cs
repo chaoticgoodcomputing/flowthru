@@ -26,7 +26,7 @@ public sealed class DirectPythonLauncher : IPythonLauncher
   public string Identity => typeof(DirectPythonLauncher).FullName!;
 
   /// <inheritdoc/>
-  public Validated<PreFlightError, FlowUnit> Probe() =>
+  public Validated<PreFlightError, FlowUnit> Probe(string pyExe) =>
     Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default);
 
   /// <inheritdoc/>

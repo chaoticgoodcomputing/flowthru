@@ -210,6 +210,71 @@ public class Ft1006Tests
   }
 
   [Test]
+  public async Task FixAll_AcrossProjects_KeepsEachProjectsLastDefinition()
+  {
+    // Each project keeps its own last definition: a NewType's definitions
+    // conflict only within a project.
+    const string first = "\"https://a.example/CompanyId\"";
+    const string second = "\"https://b.example/CompanyId\"";
+    const string third = "\"https://c.example/CompanyId\"";
+
+    string Company(string definition) =>
+      $"[FlowthruColumn(typeof(string){definition})] public CompanyId Id {{ get; init; }}";
+
+    var test = new CSharpCodeFixTest<
+      ColumnDefinitionConflictAnalyzer,
+      Ft1006RemoveConflictingDefinitionFix,
+      NUnit4Verifier
+    >
+    {
+      CodeFixTestBehaviors = CodeFixTestBehaviors.SkipLocalDiagnosticCheck,
+    };
+    var other = new ProjectState("Other", Microsoft.CodeAnalysis.LanguageNames.CSharp, "/1/", "cs");
+    test.TestState.Sources.Add(("/0/Stubs.cs", Stubs));
+    test.TestState.Sources.Add(
+      ("/0/A.cs", Schema("A", Company($", {{|#0:Definition = {first}|}}")))
+    );
+    test.TestState.Sources.Add(
+      ("/0/B.cs", Schema("B", Company($", {{|#1:Definition = {second}|}}")))
+    );
+    test.TestState.AdditionalProjects.Add("Other", other);
+    other.Sources.Add(("/1/Stubs.cs", Stubs));
+    other.Sources.Add(("/1/A.cs", Schema("A", Company($", {{|#2:Definition = {second}|}}"))));
+    other.Sources.Add(("/1/B.cs", Schema("B", Company($", {{|#3:Definition = {third}|}}"))));
+    test.ExpectedDiagnostics.AddRange(
+      new[]
+      {
+        (0, $"{first}, {second}"),
+        (1, $"{first}, {second}"),
+        (2, $"{second}, {third}"),
+        (3, $"{second}, {third}"),
+      }.Select(e =>
+        new DiagnosticResult(ColumnGeneratorDiagnostics.ConflictingDefinition)
+          .WithLocation(e.Item1)
+          .WithArguments("CompanyId", e.Item2)
+      )
+    );
+
+    foreach (var state in new[] { test.FixedState, test.BatchFixedState })
+    {
+      state.Sources.Add(("/0/Stubs.cs", Stubs));
+      state.Sources.Add(("/0/A.cs", Schema("A", Company(""))));
+      state.Sources.Add(("/0/B.cs", Schema("B", Company($", Definition = {second}"))));
+      var fixedOther = new ProjectState(
+        "Other",
+        Microsoft.CodeAnalysis.LanguageNames.CSharp,
+        "/1/",
+        "cs"
+      );
+      fixedOther.Sources.Add(("/1/Stubs.cs", Stubs));
+      fixedOther.Sources.Add(("/1/A.cs", Schema("A", Company(""))));
+      fixedOther.Sources.Add(("/1/B.cs", Schema("B", Company($", Definition = {third}"))));
+      state.AdditionalProjects.Add("Other", fixedOther);
+    }
+    await test.RunAsync();
+  }
+
+  [Test]
   public async Task OneDefinition_RepeatedOrWrittenOnce_IsFine()
   {
     var source = Schemas(

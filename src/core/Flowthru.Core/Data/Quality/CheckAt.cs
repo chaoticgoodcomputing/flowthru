@@ -17,6 +17,12 @@ public enum CheckAt
   Auto = 0,
 
   /// <summary>Pre-flight, on a sample of the stored rows (<c>--depth shallow</c> and deeper).</summary>
+  /// <remarks>
+  /// Only the sample is read when the binding streams rows and the item is
+  /// declared as <c>IEnumerable&lt;TRow&gt;</c>. An item declared as
+  /// <c>List&lt;TRow&gt;</c>, <c>TRow[]</c> or <c>IReadOnlyList&lt;TRow&gt;</c>
+  /// is loaded whole and the sample taken from it.
+  /// </remarks>
   PreFlightSample = 1 << 0,
 
   /// <summary>Pre-flight, on every stored row (<c>--depth deep</c>).</summary>

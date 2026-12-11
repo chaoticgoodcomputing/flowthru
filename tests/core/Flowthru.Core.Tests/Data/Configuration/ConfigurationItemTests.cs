@@ -114,6 +114,47 @@ public class ConfigurationItemTests
   // ── Exists() reflects the underlying section ──────────────────────────
 
   [Test]
+  public async Task ProbeSample_AValueThatDoesntConvert_FailsAsATypeMismatch()
+  {
+    var config = BuildConfig(
+      new Dictionary<string, string?> { ["FeatureFlags:RetryCount"] = "several" }
+    );
+    var item = new ConfigurationItem<FeatureFlagsConfig>(
+      "flags",
+      config.GetSection("FeatureFlags")
+    );
+
+    var probed = (
+      (EffResult<global::Flowthru.Data.Storage.ValidationResult>.Success)
+        await item.ProbeSample().Run()
+    ).Value;
+
+    Assert.That(probed.IsValid, Is.False);
+    Assert.That(
+      probed.Errors.Single().ErrorType,
+      Is.EqualTo(global::Flowthru.Data.Storage.ValidationErrorType.TypeMismatch)
+    );
+    Assert.That(probed.Errors.Single().Message, Does.Contain("RetryCount"));
+  }
+
+  [Test]
+  public async Task ProbeSample_ASectionThatBinds_Passes()
+  {
+    var config = BuildConfig(new Dictionary<string, string?> { ["FeatureFlags:RetryCount"] = "3" });
+    var item = new ConfigurationItem<FeatureFlagsConfig>(
+      "flags",
+      config.GetSection("FeatureFlags")
+    );
+
+    var probed = (
+      (EffResult<global::Flowthru.Data.Storage.ValidationResult>.Success)
+        await item.ProbeSample().Run()
+    ).Value;
+
+    Assert.That(probed.IsValid, Is.True);
+  }
+
+  [Test]
   public async Task Exists_ReturnsTrue_ForPopulatedSection()
   {
     var config = BuildConfig(new Dictionary<string, string?> { ["FeatureFlags:UseV2"] = "true" });

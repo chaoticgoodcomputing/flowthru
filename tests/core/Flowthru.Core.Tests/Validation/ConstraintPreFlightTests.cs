@@ -138,6 +138,47 @@ public class ConstraintPreFlightTests
     );
   }
 
+  /// <summary>
+  /// <c>Ledger</c> asks for eight concurrent writers of a store that takes
+  /// one, as SQLite does.
+  /// </summary>
+  public sealed class SingleWriterCatalog : CatalogAbstract
+  {
+    public IItem<int> Seed => Declare(Item.Of<int>("Seed").Bind(b => b.Literal(1)));
+
+    public IItem<int> Ledger =>
+      Declare(
+        Item.Of<int>("Ledger")
+          .Constrain(t => t with { WriteCapacity = 8 })
+          .Bind(_ => new PersistentBinding<int> { WriteCapacity = 1 })
+      );
+  }
+
+  [Test]
+  public async Task AConstraintThatRaisesACapacity_FailsHermeticPreFlight()
+  {
+    var services = new ServiceCollection();
+    services.AddFlowthru(b =>
+    {
+      b.RegisterCatalog(_ => new SingleWriterCatalog());
+      b.RegisterFlow<SingleWriterCatalog>(
+        "main",
+        c =>
+          FlowBuilder.CreateFlow("main", p => p.AddStep<int, int>("copy", x => x, c.Seed, c.Ledger))
+      );
+    });
+    await using var sp = services.BuildServiceProvider();
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("main", Hermetic);
+
+    var error = (PreFlightError.ConstraintUnsatisfied)
+      (
+        (RuntimeError.PreFlightFailed)result.StepResults.OfType<StepResult.Failed>().Single().Error
+      ).Cause;
+    Assert.That(error.ItemId, Is.EqualTo("Ledger"));
+    Assert.That(error.Trait, Is.EqualTo(nameof(StorageTraits.WriteCapacity)));
+  }
+
   private static EffResult<bool> Success(bool value) => new EffResult<bool>.Success(value);
 
   /// <summary>Storage that claims to survive across runs, backed by memory.</summary>
@@ -158,13 +199,16 @@ public class ConstraintPreFlightTests
 
     public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
 
+    public int WriteCapacity { get; init; } = int.MaxValue;
+
     public IStorageAdapter<T> CreateAdapter(BindingContext context) =>
-      new PersistentAdapter<T>(new MemoryStorageAdapter<T>());
+      new PersistentAdapter<T>(new MemoryStorageAdapter<T>(), WriteCapacity);
   }
 
-  private sealed class PersistentAdapter<T>(MemoryStorageAdapter<T> inner) : IStorageAdapter<T>
+  private sealed class PersistentAdapter<T>(MemoryStorageAdapter<T> inner, int writeCapacity)
+    : IStorageAdapter<T>
   {
-    public StorageTraits Traits { get; } = new();
+    public StorageTraits Traits { get; } = new() { WriteCapacity = writeCapacity };
 
     public FlowIO<T> Load() => inner.Load();
 

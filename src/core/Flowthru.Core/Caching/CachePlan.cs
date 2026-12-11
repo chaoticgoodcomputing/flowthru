@@ -65,6 +65,14 @@ public sealed record CachePlan(
     );
 
   /// <summary>
+  /// Why a stale step whose fingerprint matched re-runs anyway: an output is
+  /// marked invalid, or fails a check against what's stored. A step that's
+  /// stale because its inputs or code changed has no entry.
+  /// </summary>
+  public IReadOnlyDictionary<string, string> StaleReasons { get; init; } =
+    new Dictionary<string, string>(StringComparer.Ordinal);
+
+  /// <summary>
   /// True iff every step in <paramref name="stepLabel"/> is fresh —
   /// the scheduler should emit a cached <c>StepResult.Succeeded</c>
   /// without dispatching the transform.

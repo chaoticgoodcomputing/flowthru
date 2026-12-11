@@ -130,17 +130,35 @@ internal sealed class ConfigurationItem<T>
       }
     ).Map(result => new BuiltinCheckRun(result, []));
 
-  /// <summary>"should exist": the section is present in the bound configuration.</summary>
+  /// <summary>
+  /// "should exist": the section is present in the bound configuration; and
+  /// "should conform to the schema": it binds to <typeparamref name="T"/> (a
+  /// value that doesn't convert to its property's type fails).
+  /// </summary>
   internal FlowIO<ValidationResult> ProbeSample() =>
     FlowIO.Lift(
       () =>
-        _section.Exists()
-          ? ValidationResult.Success()
-          : ValidationResult.Failure(
+      {
+        if (!_section.Exists())
+          return ValidationResult.Failure(
             Label,
             ValidationErrorType.NotFound,
             $"Configuration section '{_section.Path}' for item '{Label}' is not present in the bound IConfiguration."
-          ),
+          );
+        try
+        {
+          _section.Get<T>();
+          return ValidationResult.Success();
+        }
+        catch (InvalidOperationException ex)
+        {
+          return ValidationResult.Failure(
+            Label,
+            ValidationErrorType.TypeMismatch,
+            $"Configuration section '{_section.Path}' for item '{Label}' doesn't bind to {typeof(T).Name}: {ex.Message}"
+          );
+        }
+      },
       source: $"ConfigurationItem[{Label}].ProbeSample"
     );
 

@@ -420,10 +420,16 @@ public sealed class Item<T>
   /// </summary>
   internal bool PermitsWrite => Constraints.IsEmpty || Constraints.Apply(_storage.Traits).CanWrite;
 
+  /// <summary>
+  /// Whether the item's constraints allow reading it. Paths that bypass
+  /// <see cref="Load"/> (a streamed read) honor them too.
+  /// </summary>
+  internal bool PermitsRead => Constraints.IsEmpty || Constraints.Apply(_storage.Traits).CanRead;
+
   /// <inheritdoc/>
   /// <remarks>Refused when the item's constraints forbid reading.</remarks>
   public FlowIO<T> Load() =>
-    Constraints.IsEmpty || Constraints.Apply(_storage.Traits).CanRead
+    PermitsRead
       ? _storage.Load()
       : FlowIO.Fail<T>(
         new RuntimeError.ConstraintViolated(Label, "Load", nameof(StorageTraits.CanRead))
@@ -670,11 +676,14 @@ public sealed class Item<T>
   /// <paramref name="include"/> selects, pulled through the binding's stream
   /// (<see cref="ISupportsStreamingView{TRow}"/>); <c>null</c> when the
   /// binding can't stream, a selected check needs the whole value, or the
-  /// item's constraints forbid reading.
+  /// item's constraints forbid reading. Only an item <c>T</c> that an
+  /// <c>IEnumerable&lt;TRow&gt;</c> can be assigned to streams; a
+  /// <c>List&lt;TRow&gt;</c>, array or <c>IReadOnlyList&lt;TRow&gt;</c> item
+  /// falls back to a full load (documented on <see cref="CheckAt.PreFlightSample"/>).
   /// </summary>
   private FlowIO<ItemReport>? SampleThroughStream(Func<ItemCheck<T>, bool> include, int rows)
   {
-    if (!Constraints.IsEmpty && !Constraints.Apply(_storage.Traits).CanRead)
+    if (!PermitsRead)
       return null;
     var view = _storage
       .GetType()

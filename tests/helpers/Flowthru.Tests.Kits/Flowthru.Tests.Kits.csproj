@@ -12,14 +12,13 @@
          fixtures it runs. NUnit runtime supports instance sources; only the analyzer flags
          them. The trade-off is intentional. -->
     <NoWarn>$(NoWarn);NUnit1017</NoWarn>
+    <!-- A library of abstract kits: each test project that subclasses a kit runs it. -->
+    <IsTestProject>false</IsTestProject>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="coverlet.collector" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="NUnit" />
     <PackageReference Include="NUnit.Analyzers" />
-    <PackageReference Include="NUnit3TestAdapter" />
   </ItemGroup>
 
   <ItemGroup>

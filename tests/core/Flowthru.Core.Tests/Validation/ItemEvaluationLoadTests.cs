@@ -1,6 +1,9 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
 using Flowthru.Data.Schema;
+using Flowthru.Data.Storage;
+using Flowthru.Prelude;
+using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Core.Tests.Validation;
 
@@ -33,6 +36,61 @@ public class ItemEvaluationLoadTests
           .CheckEach(condition: c => c.Id.Length > 0, label: IdNotBlank)
           .Bind(b => b.Json().AtPath(path))
       );
+  }
+
+  private const string DriftLabel = "column types should match the model";
+
+  /// <summary>Reads with a type-drift warning, then fails to load.</summary>
+  public sealed class DriftingCatalog : CatalogAbstract
+  {
+    public IItem<int> Drifting =>
+      Declare(
+        Item.Of<int>("Drifting")
+          .CheckConformsToSchema()
+          .Check(condition: v => v > 0, label: "value should be positive")
+          .Bind(_ => new DriftingBinding())
+      );
+  }
+
+  private sealed record DriftingBinding : IBinding<int>
+  {
+    public IReadOnlyList<ResourceCheck> ResourceChecks => [];
+    public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
+    public StructuralChecks<int> StructuralChecks =>
+      StructuralChecks<int>.Standard.WithReadWarning(
+        DriftLabel,
+        e => e.ErrorType == ValidationErrorType.TypeMismatch
+      );
+    public BindingTraits Traits => BindingTraits.Default;
+    public string Format => "drifting";
+    public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+
+    public IBinding<int> WithValues(IReadOnlyDictionary<string, string> values) => this;
+
+    public IStorageAdapter<int> CreateAdapter(BindingContext context) => new Adapter();
+
+    private sealed class Adapter : IStorageAdapter<int>
+    {
+      private static readonly ValidationResult Drifted = ValidationResult.Failure(
+        "Drifting",
+        ValidationErrorType.TypeMismatch,
+        "Price: numeric(18,6) vs numeric"
+      );
+
+      public StorageTraits Traits => new();
+
+      public FlowIO<int> Load() => FlowIO.Lift<int>(() => throw new IOException("unreadable"));
+
+      public FlowIO<FlowUnit> Save(int data) => FlowIO.Pure(FlowUnit.Default);
+
+      public FlowIO<bool> Exists() => FlowIO.Pure(true);
+
+      public FlowIO<ValidationResult> ProbeSample(int sampleSize) => FlowIO.Pure(Drifted);
+
+      public FlowIO<ValidationResult> ProbeAllRows() => FlowIO.Pure(Drifted);
+
+      public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
+    }
   }
 
   private string _dir = null!;
@@ -89,6 +147,16 @@ public class ItemEvaluationLoadTests
     Assert.That(report.LoadError!.Message, Is.Not.Empty);
     Assert.That(report.Failed(BuiltinChecks.ShouldExist), Is.True);
     Assert.That(report.Skipped(IdNotBlank), Is.True);
+  }
+
+  [Test]
+  public async Task AFailedLoad_KeepsTheBindingsReadWarnings()
+  {
+    var report = await ItemEvaluation.FullyAsync(new DriftingCatalog().Drifting);
+
+    Assert.That(report.Loaded, Is.False);
+    Assert.That(report[DriftLabel].Failed, Is.True, "the drift warning is still reported");
+    Assert.That(report[DriftLabel].Severity, Is.EqualTo(CheckSeverity.Warn));
   }
 
   [Test]

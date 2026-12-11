@@ -88,7 +88,7 @@ public abstract class IPythonLauncherLaws
   {
     var launcher = CreateLauncher();
 
-    Assert.That(() => launcher.Probe(), Throws.Nothing);
+    Assert.That(() => launcher.Probe("python3"), Throws.Nothing);
   }
 
   /// <summary>Requirements name each package once, each with a reason.</summary>

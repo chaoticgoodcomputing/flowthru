@@ -46,7 +46,7 @@ public sealed class GqlSingleStorageAdapter<TResult, T> : IStorageAdapter<T>, IH
   where T : class
 {
   /// <inheritdoc/>
-  public string StorageKind => "gql";
+  public string StorageKind => GqlStorageKind.Value;
 
   private readonly string _label;
   private readonly Func<CancellationToken, Task<IOperationResult<TResult>>> _queryFunc;
