@@ -1,0 +1,215 @@
+using System.Text.Json;
+using Flowthru.Data.Catalog;
+using Flowthru.Data.Storage;
+using Flowthru.Data.Storage.EFCore;
+using Flowthru.Data.Storage.EFCore.Npgsql;
+using Flowthru.Extensions.EFCore.Npgsql.Tests.Fixtures;
+using Flowthru.Flow;
+using Flowthru.Hosting;
+using Flowthru.Prelude;
+using Flowthru.State;
+using Flowthru.Tests.Kits.Storage;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+namespace Flowthru.Extensions.EFCore.Npgsql.Tests;
+
+/// <summary>A context that keeps Flowthru's state, in <c>public</c> or in a schema of its own.</summary>
+public sealed class StateKeepingDbContext(DbContextOptions<StateKeepingDbContext> options, string? schema)
+  : DbContext(options)
+{
+  public string? StateSchema { get; } = schema;
+
+  protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+    modelBuilder.AddFlowthruState(schema: StateSchema);
+}
+
+/// <summary>Keys the model cache by the state schema, so each schema gets its own model.</summary>
+internal sealed class StateSchemaModelCacheKey : Microsoft.EntityFrameworkCore.Infrastructure.IModelCacheKeyFactory
+{
+  public object Create(DbContext context, bool designTime) =>
+    (context.GetType(), (context as StateKeepingDbContext)?.StateSchema, designTime);
+}
+
+/// <summary>The EF Core document store over PostgreSQL databases.</summary>
+internal static class PostgresStateStores
+{
+  public static IDbContextFactory<StateKeepingDbContext> Factory(string connectionString, string? schema = null) =>
+    new Factory<StateKeepingDbContext>(
+      new DbContextOptionsBuilder<StateKeepingDbContext>()
+        .UseNpgsql(connectionString)
+        .ReplaceService<
+          Microsoft.EntityFrameworkCore.Infrastructure.IModelCacheKeyFactory,
+          StateSchemaModelCacheKey
+        >()
+        .Options,
+      options => new StateKeepingDbContext(options, schema)
+    );
+
+  public static IStorageMedium Over(IDbContextFactory<StateKeepingDbContext> factory, string key = "metadata")
+  {
+    var services = new ServiceCollection().AddSingleton(factory).BuildServiceProvider();
+    return new EFCoreDocumentMedium<StateKeepingDbContext>(key).CreateMedium(
+      new BindingContext(services: services)
+    );
+  }
+
+  public static async Task<ProvisionResult> ProvisionAsync(IStorageMedium store) =>
+    await ((ISupportsProvisioning)store).Provision().Run() switch
+    {
+      EffResult<ProvisionResult>.Success ok => ok.Value,
+      EffResult<ProvisionResult>.Failure failed => throw new AssertionException($"{failed}"),
+    };
+}
+
+/// <summary>
+/// Runs <see cref="ISupportsStateLockLaws"/> against the EF Core document
+/// store on PostgreSQL: the primary key lets one concurrent creator win, and
+/// the version column, a concurrency token, lets one concurrent replacer win.
+/// </summary>
+[Category("RequiresDocker")]
+public class NpgsqlStateDocumentLockLaws : ISupportsStateLockLaws
+{
+  private StagingServer _server = null!;
+
+  [OneTimeSetUp]
+  public async Task StartServer() => _server = await StagingServer.StartAsync();
+
+  [OneTimeTearDown]
+  public async Task StopServer()
+  {
+    if (_server is not null)
+      await _server.DisposeAsync();
+  }
+
+  protected override Func<ISupportsStateLock> NewStore()
+  {
+    var connectionString = _server.CreateEmptyDatabaseAsync().GetAwaiter().GetResult();
+    var factory = PostgresStateStores.Factory(connectionString);
+    PostgresStateStores.ProvisionAsync(PostgresStateStores.Over(factory)).GetAwaiter().GetResult();
+    return () => (ISupportsStateLock)PostgresStateStores.Over(factory);
+  }
+}
+
+/// <summary>
+/// Flowthru's state in PostgreSQL: the state table is created where the
+/// model puts it; a schema of its own that a run created is recorded, and
+/// <c>flowthru clean --apply</c> drops it last, after the namespaces whose
+/// records it holds.
+/// </summary>
+[TestFixture]
+[Category("RequiresDocker")]
+public class NpgsqlStateDocumentTests
+{
+  private StagingServer _server = null!;
+  private string _connectionString = null!;
+
+  [OneTimeSetUp]
+  public async Task StartServer() => _server = await StagingServer.StartAsync();
+
+  [OneTimeTearDown]
+  public async Task StopServer()
+  {
+    if (_server is not null)
+      await _server.DisposeAsync();
+  }
+
+  [SetUp]
+  public async Task SetUp() => _connectionString = await _server.CreateEmptyDatabaseAsync();
+
+  private async Task<object?> ScalarAsync(string sql)
+  {
+    await using var connection = new NpgsqlConnection(_connectionString);
+    await connection.OpenAsync();
+    await using var command = new NpgsqlCommand(sql, connection);
+    return await command.ExecuteScalarAsync();
+  }
+
+  private async Task<bool> SchemaExistsAsync(string schema) =>
+    await ScalarAsync($"SELECT count(*) FROM pg_namespace WHERE nspname = '{schema}'") is 1L;
+
+  [Test]
+  public async Task TheStateTableInPublic_IsCreated_ButNeverOwned()
+  {
+    var store = PostgresStateStores.Over(PostgresStateStores.Factory(_connectionString));
+
+    var created = await PostgresStateStores.ProvisionAsync(store);
+
+    Assert.That(created, Is.EqualTo(ProvisionResult.NothingCreated));
+    Assert.That(((ISupportsProvisioning)store).Namespace, Is.Null);
+    Assert.That(
+      await ScalarAsync("SELECT to_regclass('public.flowthru_state')::text"),
+      Is.EqualTo("flowthru_state")
+    );
+  }
+
+  [Test]
+  public async Task ADocumentAndItsLock_AreSiblingRows()
+  {
+    var store = PostgresStateStores.Over(PostgresStateStores.Factory(_connectionString));
+    await PostgresStateStores.ProvisionAsync(store);
+
+    using (var bytes = new MemoryStream("{}"u8.ToArray()))
+      Assert.That(await store.WriteStream(bytes).Run(), Is.InstanceOf<EffResult<FlowUnit>.Success>());
+    await ((ISupportsStateLock)store).WriteLock("held", null).Run();
+
+    Assert.That(
+      await ScalarAsync("SELECT string_agg(\"Key\", ',' ORDER BY \"Key\") FROM public.flowthru_state"),
+      Is.EqualTo("metadata,metadata.lock")
+    );
+  }
+
+  public sealed class EmptyCatalog : CatalogAbstract;
+
+  private ServiceProvider Host(string dir)
+  {
+    var services = new ServiceCollection();
+    services.AddSingleton(PostgresStateStores.Factory(_connectionString, "flowthru"));
+    services.AddFlowthru(b =>
+    {
+      b.RegisterCatalog(_ => new EmptyCatalog());
+      b.RegisterFlow("noop", () => FlowBuilder.CreateFlow("noop", _ => { }));
+      b.UseCacheStorage(c => c.Json().AtPath(Path.Combine(dir, "cache.json")));
+      b.UseRecordedMetadataStorage(m =>
+        m.Json().Using<StateKeepingDbContext>().EFCoreDocument("metadata")
+      );
+    });
+    return services.BuildServiceProvider();
+  }
+
+  [Test]
+  public async Task AStateSchemaARunCreated_IsRecorded_AndCleanDropsIt()
+  {
+    var dir = Path.Combine(Path.GetTempPath(), $"flowthru-pg-state-{Guid.NewGuid():N}");
+    Directory.CreateDirectory(dir);
+    try
+    {
+      await using (var sp = Host(dir))
+      {
+        var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("noop");
+        Assert.That(result.IsSuccess, Is.True, () => result.ToString());
+      }
+      Assert.That(await SchemaExistsAsync("flowthru"), Is.True);
+      var content = (string)(
+        await ScalarAsync("SELECT \"Content\" FROM flowthru.flowthru_state WHERE \"Key\" = 'metadata'")
+      )!;
+      var owned = JsonDocument.Parse(content).RootElement.GetProperty("OwnedNamespaces");
+      Assert.That(
+        owned.EnumerateObject().Select(p => p.Name.Split('|')[^1]),
+        Is.EqualTo(new[] { "flowthru" })
+      );
+
+      CleanPlan applied;
+      await using (var sp = Host(dir))
+        applied = await sp.GetRequiredService<NamespaceCleaner>().ApplyAsync();
+
+      Assert.That(applied.Namespaces.Single().Done, Is.True, applied.Namespaces.Single().Failure);
+      Assert.That(await SchemaExistsAsync("flowthru"), Is.False);
+    }
+    finally
+    {
+      Directory.Delete(dir, recursive: true);
+    }
+  }
+}
