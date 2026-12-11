@@ -9,6 +9,7 @@ describe('test-update-check hook', () => {
   let repo;
   beforeEach(() => {
     repo = makeRepo({
+      'src/core/Foo/Foo.csproj': '<Project Sdk="Microsoft.NET.Sdk" />\n',
       'src/core/Foo/Foo.cs': 'class Foo {}\n',
       'tests/core/Foo.Tests/FooTests.cs': 'class FooTests {}\n',
     });
@@ -39,6 +40,14 @@ describe('test-update-check hook', () => {
     const r = runHook(HOOK, { cwd: repo.root });
     assert.equal(r.status, 0);
     assert.equal(r.json.decision, undefined);
+  });
+
+  it('ignores src projects that are not C# projects', () => {
+    repo.write({ 'src/tools/vscode-ext/src/extension.ts': 'export {};\n' });
+    const r = runHook(HOOK, { cwd: repo.root });
+    assert.equal(r.status, 0);
+    assert.equal(r.json?.decision, undefined);
+    assert.doesNotMatch(r.stdout, /vscode-ext/);
   });
 
   it('ignores ADR changes under a src docs/adr directory', () => {
