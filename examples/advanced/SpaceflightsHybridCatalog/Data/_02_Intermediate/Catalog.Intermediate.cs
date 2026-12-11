@@ -21,7 +21,7 @@ public partial class Catalog
   // stays exhaustive: adding a fourth Deployment case still forces a decision
   // here. `Using<SpaceflightsDbContext>()` names the context; the row type
   // comes from the item. (A single `EFCoreQuery<SpaceflightsDbContext>()`
-  // can't infer the row type: see ADR 0011.) The
+  // can't infer the row type.) The
   // DbContextFactory is resolved from DI only when this arm is selected.
   public IItem<IEnumerable<PreprocessedCompanySchema>> PreprocessedCompanies =>
     Declare(
