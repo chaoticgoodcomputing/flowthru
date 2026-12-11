@@ -41,7 +41,7 @@ public class NpgsqlInPlaceTransferTests
     _target = await _server.CreateDatabaseAsync();
   }
 
-  public sealed class PromotionCatalog : CatalogAbstract
+  public sealed class TransferCatalog : CatalogAbstract
   {
     public IItem<IEnumerable<TransferRecord>> Staging =>
       Declare(
@@ -63,20 +63,20 @@ public class NpgsqlInPlaceTransferTests
       );
   }
 
-  private static PromotionCatalog CatalogOver(IDbContextFactory<TransferDbContext> factory)
+  private static TransferCatalog CatalogOver(IDbContextFactory<TransferDbContext> factory)
   {
     var services = new ServiceCollection();
     services.AddSingleton(factory);
-    services.AddFlowthru(b => b.RegisterCatalog<PromotionCatalog>());
-    return services.BuildServiceProvider().GetRequiredService<PromotionCatalog>();
+    services.AddFlowthru(b => b.RegisterCatalog<TransferCatalog>());
+    return services.BuildServiceProvider().GetRequiredService<TransferCatalog>();
   }
 
-  private async Task<FlowResult> PromoteAsync()
+  private async Task<FlowResult> TransferAsync()
   {
     var source = CatalogOver(_source).Staging;
     var target = CatalogOver(_target).Production;
     return await FlowBuilder
-      .CreateFlow("promote", p => p.AddBulkTransfer(source.InPlace(), target.InPlace()))
+      .CreateFlow("transfer", p => p.AddBulkTransfer(source.InPlace(), target.InPlace()))
       .RunAsync();
   }
 
@@ -103,7 +103,7 @@ public class NpgsqlInPlaceTransferTests
     await SeedAsync(_source, 1, 3);
     await SeedAsync(_target, 100, 1);
 
-    var result = await PromoteAsync();
+    var result = await TransferAsync();
 
     var failed = result.StepResults.OfType<StepResult.Failed>().Single();
     var cause = (RuntimeError.CheckFailed)((RuntimeError.StepFailed)failed.Error).Cause;
@@ -117,7 +117,7 @@ public class NpgsqlInPlaceTransferTests
     await SeedAsync(_source, 1, 2);
     await SeedAsync(_target, 100, 1);
 
-    var result = await PromoteAsync();
+    var result = await TransferAsync();
 
     Assert.That(result.IsSuccess, Is.True, () => string.Join("; ", result.StepResults));
     Assert.That(await IdsAsync(_target), Is.EqualTo(new[] { 1, 2 }));

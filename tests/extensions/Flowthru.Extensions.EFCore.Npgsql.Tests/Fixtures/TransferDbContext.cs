@@ -21,7 +21,7 @@ public partial record TransferRecord
 
 /// <summary>
 /// The context both transfer endpoints use — one CLR model, two physical
-/// databases — mirroring the cross-database promotion use case (#127).
+/// databases — mirroring the cross-database transfer use case (#127).
 /// </summary>
 public sealed class TransferDbContext : DbContext
 {
