@@ -147,7 +147,7 @@ public sealed class CachedHttpStorageMedium : IStorageMedium, ISupportsFingerpri
         if (meta is not null)
         {
           meta = meta with { CachedAtUtc = DateTime.UtcNow };
-          await WriteMetaAsync(meta).ConfigureAwait(false);
+          await WriteMetaAsync(meta, ct).ConfigureAwait(false);
         }
         return (Stream)
           new SysIO.FileStream(
@@ -168,40 +168,17 @@ public sealed class CachedHttpStorageMedium : IStorageMedium, ISupportsFingerpri
         CachedAtUtc = DateTime.UtcNow,
       };
 
-      var tempPath = $"{_datPath}.tmp.{Guid.NewGuid():N}";
-      try
+      // Hidden staging file + rename, so a crash leaves a name Flowthru
+      // recognizes rather than a visible partial download.
+      await using (
+        var responseStream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false)
+      )
       {
-        await using (
-          var responseStream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false)
-        )
-        await using (
-          var fileStream = new SysIO.FileStream(
-            tempPath,
-            SysIO.FileMode.Create,
-            SysIO.FileAccess.Write,
-            SysIO.FileShare.None
-          )
-        )
-        {
-          await responseStream.CopyToAsync(fileStream, ct).ConfigureAwait(false);
-        }
-        SysIO.File.Move(tempPath, _datPath, overwrite: true);
-        await WriteMetaAsync(newMeta).ConfigureAwait(false);
+        await AtomicFileWrite
+          .WriteAsync(_datPath, (file, token) => responseStream.CopyToAsync(file, token), ct)
+          .ConfigureAwait(false);
       }
-      catch
-      {
-        if (SysIO.File.Exists(tempPath))
-        {
-          try
-          {
-            SysIO.File.Delete(tempPath);
-          }
-          catch
-          { /* best-effort */
-          }
-        }
-        throw;
-      }
+      await WriteMetaAsync(newMeta, ct).ConfigureAwait(false);
 
       return (Stream)
         new SysIO.FileStream(
@@ -326,16 +303,12 @@ public sealed class CachedHttpStorageMedium : IStorageMedium, ISupportsFingerpri
     }
   }
 
-  private async Task WriteMetaAsync(CacheMetadata meta)
-  {
-    await using var stream = new SysIO.FileStream(
+  private Task WriteMetaAsync(CacheMetadata meta, CancellationToken ct) =>
+    AtomicFileWrite.WriteAsync(
       _metaPath,
-      SysIO.FileMode.Create,
-      SysIO.FileAccess.Write,
-      SysIO.FileShare.None
+      (stream, token) => JsonSerializer.SerializeAsync(stream, meta, cancellationToken: token),
+      ct
     );
-    await JsonSerializer.SerializeAsync(stream, meta).ConfigureAwait(false);
-  }
 
   private static string ComputeCacheKey(Uri uri)
   {

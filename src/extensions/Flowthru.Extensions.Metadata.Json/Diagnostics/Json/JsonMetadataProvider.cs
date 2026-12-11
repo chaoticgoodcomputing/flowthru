@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Flowthru.Data.Storage;
 using Flowthru.Diagnostics.Json.Internal;
 using Flowthru.Flow;
 using Flowthru.Prelude;
@@ -137,32 +138,17 @@ public sealed class JsonMetadataProvider : IMetadataProvider, IPostRunMetadataPr
       source: $"JsonMetadataProvider.Emit[Run,{ctx.Static.EffectiveFlow.Label}]"
     );
 
-  /// <summary>
-  /// Atomic temp-then-rename write. Disposes the temp file on any
-  /// failure path so partial writes never leak.
-  /// </summary>
-  private static async Task AtomicWriteFile(string filePath, string content, CancellationToken ct)
-  {
-    var tempPath = filePath + ".tmp";
-    try
-    {
-      await File.WriteAllTextAsync(tempPath, content, ct).ConfigureAwait(false);
-      if (File.Exists(filePath))
-        File.Delete(filePath);
-      File.Move(tempPath, filePath);
-    }
-    finally
-    {
-      if (File.Exists(tempPath))
+  // Hidden staging file + rename: readers never see a partial file, two
+  // runs writing the same file don't share a temp name, and a crash leaves
+  // a name Flowthru recognizes.
+  private static Task AtomicWriteFile(string filePath, string content, CancellationToken ct) =>
+    AtomicFileWrite.WriteAsync(
+      filePath,
+      async (stream, token) =>
       {
-        try
-        {
-          File.Delete(tempPath);
-        }
-        catch
-        { /* best-effort cleanup */
-        }
-      }
-    }
-  }
+        await using var writer = new StreamWriter(stream, leaveOpen: true);
+        await writer.WriteAsync(content.AsMemory(), token).ConfigureAwait(false);
+      },
+      ct
+    );
 }
