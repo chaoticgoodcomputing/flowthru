@@ -1,3 +1,4 @@
+using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage.EFCore;
 using Flowthru.Prelude;
 using Microsoft.EntityFrameworkCore;
@@ -78,12 +79,12 @@ public class BulkSavePostgresStagingTests
 
   [TestCaseSource(nameof(Saves))]
   public async Task ABulkSave_Staged_ReadsBackInside_AndDiscardRollsBack(
-    Func<TestDbContext, IEnumerable<TestEntity>, CancellationToken, Task> save
+    EFCoreSave<TestDbContext, IEnumerable<TestEntity>> save
   )
   {
     var adapter = new EFCoreStorageAdapter<TestEntity>(
       () => _factory.CreateDbContext(),
-      saveFunc: (db, rows, ct) => save((TestDbContext)db, rows, ct)
+      saveFunc: (db, rows, ct) => save.Write((TestDbContext)db, rows, ct)
     );
     Assert.That(adapter.CanStage, Is.True);
 
