@@ -332,4 +332,50 @@ public static class CatalogDiagnostics
         + "Declared after .Bind(…), there is nothing left to check, so building the catalog "
         + "throws. The code fix moves the opt-in to just before .Bind(…)."
     );
+
+  /// <summary>
+  /// FT1419: the catalog item handed to <c>UseRecordedMetadataStorage(sp =&gt; …)</c>
+  /// isn't declared <c>.Persistent()</c>. Recorded metadata holds what no run
+  /// can regenerate, so every binding of it must persist; the opt-in makes the
+  /// compiler check each one. Pre-flight refuses what the analyzer can't see
+  /// (FT3033).
+  /// </summary>
+  public static readonly DiagnosticDescriptor RecordedMetadataNotPersistent =
+    new(
+      id: "FT1419",
+      title: "Recorded metadata item isn't declared .Persistent()",
+      messageFormat: "Item '{0}' holds the host's recorded metadata, but its declaration isn't "
+        + ".Persistent(). Add .Persistent() before .Bind, so the compiler checks that every "
+        + "binding keeps its data past the run.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "Recorded metadata holds invalid marks and ownership records, which no run can "
+        + "regenerate: kept in memory, they would be lost with the process. The binding "
+        + "overloads demand a persistent medium in their type; an item handed to the item "
+        + "overload carries that promise only when it is declared .Persistent(). Where the "
+        + "analyzer can't read the declaration, pre-flight refuses the item instead (FT3033)."
+    );
+
+  /// <summary>
+  /// FT1420: an override of <c>CatalogAbstract.BindRecordedMetadata</c> still
+  /// returns <c>IBinding&lt;RecordedMetadata&gt;?</c>. The hook now returns a
+  /// binding whose medium half persists, so a memory binding doesn't compile
+  /// there. The code fix changes the return type.
+  /// </summary>
+  public static readonly DiagnosticDescriptor RecordedMetadataBindingUntyped =
+    new(
+      id: "FT1420",
+      title: "BindRecordedMetadata override returns an untyped binding",
+      messageFormat: "'{0}.BindRecordedMetadata' returns IBinding<RecordedMetadata>?. It returns "
+        + "IBinding<RecordedMetadata, object, IPersistentMedium>? now, so the compiler checks "
+        + "that the binding persists.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "A catalog's recorded metadata must persist, so the hook's return type names "
+        + "a persistent medium half: a file, an S3 object or an EF Core document converts to "
+        + "it, and b.Memory() doesn't. The code fix rewrites the override's return type; run "
+        + "`dotnet format analyzers --diagnostics FT1420` to migrate a solution."
+    );
 }

@@ -16,10 +16,12 @@ using Microsoft.CodeAnalysis.Text;
 namespace Flowthru.Core.CodeFixes;
 
 /// <summary>
-/// Code fix for FT1414: add the opt-in a view needs (<c>.Streamable()</c> for
+/// Code fix for FT1414 and FT1419: add the opt-in a view needs (<c>.Streamable()</c> for
 /// <c>.AsStream()</c>, or the one an operation demands of an in-place view,
 /// such as <c>.BulkImportable()</c>) to the item's declaration, right after
-/// its <c>Item.Of</c> call. The declaration is usually in another file than
+/// its <c>Item.Of</c> call. FT1419 reports recorded metadata handed to
+/// <c>UseRecordedMetadataStorage</c> without <c>.Persistent()</c>, which it
+/// adds the same way. The declaration is usually in another file than
 /// the view. If a binding lacks the capability, the build then says which one.
 /// </summary>
 /// <remarks>
@@ -33,7 +35,10 @@ public sealed class Ft1414AddOptInFix : CodeFixProvider
 {
   /// <inheritdoc/>
   public override ImmutableArray<string> FixableDiagnosticIds =>
-    ImmutableArray.Create(CatalogDiagnostics.ViewWithoutOptIn.Id);
+    ImmutableArray.Create(
+      CatalogDiagnostics.ViewWithoutOptIn.Id,
+      CatalogDiagnostics.RecordedMetadataNotPersistent.Id
+    );
 
   /// <inheritdoc/>
   public override FixAllProvider GetFixAllProvider() => new AddEachOptInOnce();
