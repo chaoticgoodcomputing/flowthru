@@ -259,7 +259,9 @@ Flowthru tooling (notably the Inspector) writes per-project local state under `.
 .flowthru/
 ```
 
-The dot-prefix convention matches `.git/`, `.vscode/`, `.idea/`, etc. — anything under `.flowthru/` is Flowthru-owned, regenerable, and never belongs in version control.
+The dot-prefix convention matches `.git/`, `.vscode/`, `.idea/`, etc. — anything under `.flowthru/` is Flowthru-owned and never belongs in version control.
+
+Most of it can be regenerated, but not all of it. Besides cached results, the cache manifest (`.flowthru/cache.json`) holds invalid-item marks: which items' stored data failed an `AfterWrite` check that couldn't be withheld. No run can regenerate those marks. Deleting the manifest makes the next run re-run every step and read every item marked invalid as valid again. Flowthru never writes over a manifest it can't use (one a newer Flowthru wrote, or one that can't be read); it fails pre-flight with [FT3014](/docs/diagnostics/FT3014.md) instead.
 
 ## Glossary
 

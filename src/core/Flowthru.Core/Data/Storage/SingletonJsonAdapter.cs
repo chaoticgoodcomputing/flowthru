@@ -25,7 +25,10 @@ namespace Flowthru.Data.Storage;
 /// work end-to-end.
 /// </para>
 /// </remarks>
-public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFingerprint
+public sealed class SingletonJsonAdapter<T>
+  : IStorageAdapter<T>,
+    ISupportsFingerprint,
+    ISupportsByteLocation
   where T : notnull, IStructuredSerializable
 {
   private readonly IStorageMedium _medium;
@@ -206,6 +209,26 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() => _medium.Exists();
+
+  /// <inheritdoc/>
+  public bool IsAddressable => _medium is ISupportsByteLocation { IsAddressable: true };
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// The medium's answer, as for a composed adapter; a medium that can't say
+  /// where its bytes live fails as a value.
+  /// </remarks>
+  public FlowIO<ByteLocation> LocateBytes() =>
+    _medium is ISupportsByteLocation { IsAddressable: true } addressable
+      ? addressable.LocateBytes()
+      : FlowIO.Fail<ByteLocation>(
+        new RuntimeError.External(
+          $"SingletonJsonAdapter.LocateBytes[{typeof(T).Name}]",
+          new InvalidOperationException(
+            $"Storage medium '{_medium.GetType().Name}' is not byte-addressable."
+          )
+        )
+      );
 
   /// <summary>
   /// Cached set of required field names from the planner — built once

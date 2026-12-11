@@ -18,11 +18,12 @@ namespace Flowthru.Caching;
 /// </para>
 /// <para>
 /// <strong>Schema versioning.</strong>
-/// <see cref="SchemaVersion"/> is checked on load. If a process loads
-/// a manifest whose version doesn't match
-/// <see cref="CacheManifestSchema.CurrentVersion"/>, the framework
-/// treats the manifest as empty and re-records every node on the next
-/// successful run. No in-place migrations in v1.
+/// <see cref="SchemaVersion"/> is checked on load
+/// (<see cref="CacheManifestLoad"/>). A manifest at an older version is
+/// treated as empty and every node re-records on the next successful
+/// run; no in-place migrations in v1. One at a newer version is refused
+/// and never written over: it may hold invalid-item marks, which no run
+/// can regenerate.
 /// </para>
 /// <para>
 /// <strong>Concurrency.</strong> Per-entry
@@ -72,9 +73,9 @@ public sealed record CacheManifest(
 
   /// <summary>
   /// True iff this manifest's schema matches
-  /// <see cref="CacheManifestSchema.CurrentVersion"/>. Callers that
-  /// load a manifest from storage should check this and replace with
-  /// <see cref="Empty"/> on mismatch.
+  /// <see cref="CacheManifestSchema.CurrentVersion"/>. Loading from
+  /// storage goes through <see cref="CacheManifestStore.LoadAsync"/>,
+  /// which tells an older manifest (discarded) from a newer one (refused).
   /// </summary>
   /// <remarks>
   /// Modelled as a method, not a property, so the Flowthru JSON
@@ -116,7 +117,9 @@ internal static class CacheCollections
 /// Schema-version metadata for <see cref="CacheManifest"/>. Bumping
 /// the constant invalidates every project's existing cache —
 /// intentional v1 stance to avoid building a migration framework
-/// before there's evidence the cost is worth it.
+/// before there's evidence the cost is worth it. Since version 3 the
+/// manifest holds invalid-item marks, so a bump that discards them
+/// needs an upgrader instead.
 /// </summary>
 public static class CacheManifestSchema
 {

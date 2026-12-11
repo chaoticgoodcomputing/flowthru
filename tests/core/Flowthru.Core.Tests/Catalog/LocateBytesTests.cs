@@ -116,6 +116,36 @@ public class LocateBytesTests
     Assert.That(((ByteLocation.LocalFile)location).Path, Is.EqualTo(Path.GetFullPath(path)));
   }
 
+  public sealed record Settings(string Name) : Flowthru.Data.Schema.IStructuredSerializable;
+
+  [Test]
+  public async Task LocateBytes_OnASingletonJsonItem_YieldsItsPath()
+  {
+    var path = Path.Combine(_tempDir, "settings.json");
+    var item = ItemFactory.Singleton.Json<Settings>("settings", path);
+
+    var located = await item.LocateBytes().Run();
+
+    var location = ((EffResult<ByteLocation>.Success)located).Value;
+    Assert.That(((ByteLocation.LocalFile)location).Path, Is.EqualTo(Path.GetFullPath(path)));
+  }
+
+  [Test]
+  public void SingletonJsonAdapter_IsAddressable_ReflectsTheMedium()
+  {
+    Assert.Multiple(() =>
+    {
+      Assert.That(
+        new SingletonJsonAdapter<Settings>(Path.Combine(_tempDir, "a.json")).IsAddressable,
+        Is.True
+      );
+      Assert.That(
+        new SingletonJsonAdapter<Settings>(new NonAddressableMedium()).IsAddressable,
+        Is.False
+      );
+    });
+  }
+
   // ── ComposedStorageAdapter capability surface ──────────────────────────
 
   [Test]
