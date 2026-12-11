@@ -19,7 +19,8 @@ namespace Flowthru.Validation.Runtime.S3;
 /// unconstrained (the exact shape that crash-loops in #111).
 /// </para>
 /// <para>
-/// <strong>Reads only.</strong> <see cref="WriteCapacity"/> is unbounded: an S3
+/// <strong>Reads only.</strong> <see cref="WriteCapacity"/> is unbounded unless a
+/// constraint lowers it through <see cref="ClampTo"/>: an S3
 /// write is a single-object PUT already guarded by the single-producer law, and
 /// the op-class is part of the key (<c>Read:</c> vs <c>Write:</c>), so bounding
 /// reads never serialises writes. The read bound is opt-in — unbounded by
@@ -28,7 +29,7 @@ namespace Flowthru.Validation.Runtime.S3;
 /// ∞ by default" posture while giving memory-constrained hosts a safe cap.
 /// </para>
 /// </remarks>
-internal sealed record S3ReadDependency(int ReadCapacity)
+internal sealed record S3ReadDependency(int ReadCapacity, int WriteCapacity = int.MaxValue)
   : IExtensionServiceDependency,
     ICapacityConstrainable
 {
@@ -41,13 +42,11 @@ internal sealed record S3ReadDependency(int ReadCapacity)
   /// <inheritdoc/>
   public string Category => "aws-s3";
 
-  /// <summary>Unbounded — S3 writes are single-object PUTs under the single-producer law.</summary>
-  public int WriteCapacity => int.MaxValue;
-
   /// <inheritdoc/>
   public IExtensionServiceDependency ClampTo(int writeCapacity, int readCapacity) =>
     this with
     {
+      WriteCapacity = Math.Min(WriteCapacity, writeCapacity),
       ReadCapacity = Math.Min(ReadCapacity, readCapacity),
     };
 }
