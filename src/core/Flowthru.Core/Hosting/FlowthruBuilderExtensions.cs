@@ -1,6 +1,7 @@
 using Flowthru.Caching;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
+using Flowthru.State;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -54,6 +55,87 @@ public static class FlowthruBuilderExtensions
         "The UseCacheStorage delegate returned null; return a binding description."
       );
     return builder.UseCacheStorage(sp => CacheStorage.Bind(sp, binding));
+  }
+
+  /// <summary>
+  /// Store the host's recorded metadata where a binding description says, e.g.
+  /// <c>UseRecordedMetadataStorage(b =&gt; b.Json().AtPath("state/metadata.json"))</c>.
+  /// Recorded metadata is durable state, such as invalid-item marks, that no
+  /// run can regenerate; every catalog that doesn't bind its own
+  /// (<c>CatalogAbstract.BindRecordedMetadata</c>) shares this one. The
+  /// default is <c>.flowthru/metadata.json</c>, which is gitignored: bind it
+  /// somewhere durable to keep the state. The item is labelled
+  /// <c>flowthru.metadata</c>, so its binding values are overridable under
+  /// <c>Flowthru:Catalog:flowthru.metadata:&lt;Key&gt;</c>. A relative path is
+  /// not resolved against the data root. Last call wins.
+  /// </summary>
+  /// <param name="builder">The builder.</param>
+  /// <param name="bind">Returns the document's binding description.</param>
+  public static IFlowthruBuilder UseRecordedMetadataStorage(
+    this IFlowthruBuilder builder,
+    Func<BindingBuilder<RecordedMetadata>, IBinding<RecordedMetadata>> bind
+  )
+  {
+    ArgumentNullException.ThrowIfNull(builder);
+    ArgumentNullException.ThrowIfNull(bind);
+    var binding =
+      bind(BindingBuilder<RecordedMetadata>.Instance)
+      ?? throw new InvalidOperationException(
+        "The UseRecordedMetadataStorage delegate returned null; return a binding description."
+      );
+    return builder.UseRecordedMetadataStorage(sp => RecordedMetadataStorage.Bind(sp, binding));
+  }
+
+  /// <summary>
+  /// Store the host's recorded metadata in the item <paramref name="factory"/>
+  /// returns: any <see cref="IItem{T}"/> over <see cref="RecordedMetadata"/>.
+  /// Last call wins.
+  /// </summary>
+  /// <param name="builder">The builder.</param>
+  /// <param name="factory">Returns the recorded-metadata item.</param>
+  public static IFlowthruBuilder UseRecordedMetadataStorage(
+    this IFlowthruBuilder builder,
+    Func<IServiceProvider, IItem<RecordedMetadata>> factory
+  )
+  {
+    ArgumentNullException.ThrowIfNull(builder);
+    ArgumentNullException.ThrowIfNull(factory);
+    builder.Services.Replace(ServiceDescriptor.Singleton(factory));
+    return builder;
+  }
+
+  /// <summary>
+  /// Register an upgrader <c>flowthru migrate</c> runs on a versioned document
+  /// an extension persists (<see cref="IVersionedDocument"/>).
+  /// </summary>
+  /// <param name="builder">The builder.</param>
+  /// <param name="upgrader">Upgrades the document by one version.</param>
+  public static IFlowthruBuilder RegisterDocumentUpgrader(
+    this IFlowthruBuilder builder,
+    IDocumentUpgrader upgrader
+  )
+  {
+    ArgumentNullException.ThrowIfNull(builder);
+    ArgumentNullException.ThrowIfNull(upgrader);
+    builder.Services.AddSingleton(upgrader);
+    return builder;
+  }
+
+  /// <summary>
+  /// Offer a versioned document an extension persists to <c>flowthru migrate</c>,
+  /// which upgrades it with the registered <see cref="IDocumentUpgrader"/>s.
+  /// </summary>
+  /// <param name="builder">The builder.</param>
+  /// <param name="factory">Returns the document.</param>
+  public static IFlowthruBuilder RegisterVersionedDocument(
+    this IFlowthruBuilder builder,
+    Func<IServiceProvider, IVersionedDocument> factory
+  )
+  {
+    ArgumentNullException.ThrowIfNull(builder);
+    ArgumentNullException.ThrowIfNull(factory);
+    builder.Services.AddSingleton(factory);
+    return builder;
   }
 
   /// <summary>

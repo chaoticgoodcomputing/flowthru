@@ -47,6 +47,8 @@
 | FT3012  | Flowthru.Validation | Error    | Pre-flight: selected environment matches no case                                  |
 | FT3013  | Flowthru.Validation | Error    | Pre-flight: a step writes an item its Catalog Developer bound read-only           |
 | FT3014  | Flowthru.Validation | Error    | Pre-flight: the cache manifest is newer or unreadable and was not overwritten     |
+| FT3020  | Flowthru.Validation | Error    | Pre-flight: recorded state is at an older version and needs flowthru migrate      |
+| FT3021  | Flowthru.Validation | Error    | Pre-flight: recorded metadata is newer or unreadable and was not overwritten      |
 | FT4001  | Flowthru.Runtime    | Error    | Runtime: external failure                                                         |
 | FT4002  | Flowthru.Runtime    | Error    | Runtime: step failed                                                              |
 | FT4003  | Flowthru.Runtime    | Error    | Runtime: cancelled                                                                |

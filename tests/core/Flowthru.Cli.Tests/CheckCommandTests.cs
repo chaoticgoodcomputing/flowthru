@@ -5,6 +5,7 @@ using Flowthru.Data.Quality;
 using Flowthru.Data.Schema;
 using Flowthru.Flow;
 using Flowthru.Hosting;
+using Flowthru.State;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Flowthru.Cli.Tests;
@@ -130,6 +131,7 @@ public class CheckCommandTests
               Path.Combine(_dir, "cache.json")
             )
           );
+          b.UseRecordedMetadataStorage(_ => MetadataItem());
         })
     );
   }
@@ -240,31 +242,32 @@ public class CheckCommandTests
     );
   }
 
+  private IItem<RecordedMetadata> MetadataItem() =>
+    ItemFactory.Singleton.Json<RecordedMetadata>(
+      "flowthru.metadata",
+      Path.Combine(_dir, "metadata.json")
+    );
+
   private async Task MarkInvalid(string itemLabel, string checkLabel)
   {
-    var manifestItem = ItemFactory.Singleton.Json<CacheManifest>(
-      "flowthru.cache",
-      Path.Combine(_dir, "cache.json")
+    var now = DateTimeOffset.UtcNow;
+    await RecordedMetadataStore.SaveAsync(
+      MetadataItem(),
+      new Dictionary<string, InvalidityChange>
+      {
+        [itemLabel] = new InvalidityChange(
+          new InvalidItemMark(checkLabel.Replace(' ', '-'), checkLabel, "1 of 1 rows fail", now),
+          now
+        ),
+      }
     );
-    var cache = new CheckCache(await LoadManifest(manifestItem));
-    cache.MarkInvalid(itemLabel, checkLabel.Replace(' ', '-'), checkLabel, "1 of 1 rows fail");
-    await cache.SaveAsync(manifestItem);
   }
 
   private async Task<bool> IsMarkedInvalid(string itemLabel)
   {
-    var manifestItem = ItemFactory.Singleton.Json<CacheManifest>(
-      "flowthru.cache",
-      Path.Combine(_dir, "cache.json")
-    );
-    return new CheckCache(await LoadManifest(manifestItem)).InvalidMark(itemLabel) is not null;
-  }
-
-  private static async Task<CacheManifest> LoadManifest(IItem<CacheManifest> manifestItem)
-  {
-    var load = await CacheManifestStore.LoadAsync(manifestItem);
-    Assert.That(load.TryGetManifest(out var manifest), Is.True, $"refused: {load}");
-    return manifest!;
+    var load = await RecordedMetadataStore.LoadAsync(MetadataItem());
+    Assert.That(load.TryGetMetadata(out var metadata), Is.True, $"refused: {load}");
+    return metadata!.InvalidItems.ContainsKey(itemLabel);
   }
 
   [Test]

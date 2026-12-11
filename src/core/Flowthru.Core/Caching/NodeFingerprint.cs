@@ -48,26 +48,18 @@ public sealed record NodeFingerprint(string Value, DateTimeOffset RecordedAt)
     init => _observations = value;
   }
 
-  /// <summary>
-  /// Set when the item's stored data failed an <c>AfterWrite</c> check that
-  /// couldn't be withheld: readers refuse the item until a step
-  /// rewrites it and its checks pass. <c>null</c> when the item is valid.
-  /// </summary>
-  public InvalidItemMark? Invalid { get; init; }
-
   /// <summary>Equal when every field is, comparing <see cref="Checks"/> by content.</summary>
   public bool Equals(NodeFingerprint? other) =>
     other is not null
     && Value == other.Value
     && RecordedAt == other.RecordedAt
-    && Invalid == other.Invalid
     && Checks.Count == other.Checks.Count
     && Checks.All(c => other.Checks.TryGetValue(c.Key, out var o) && c.Value == o)
     && Observations.Count == other.Observations.Count
     && Observations.All(c => other.Observations.TryGetValue(c.Key, out var o) && c.Value == o);
 
   /// <inheritdoc/>
-  public override int GetHashCode() => HashCode.Combine(Value, RecordedAt, Checks.Count, Invalid);
+  public override int GetHashCode() => HashCode.Combine(Value, RecordedAt, Checks.Count);
 }
 
 /// <summary>

@@ -61,3 +61,20 @@ item no Flow uses. Passes are cached per item fingerprint in the cache manifest,
 re-runs only when the data, the check's label or condition text, or its `ttl:` window changes.
 Code a condition *calls* (a helper method, a regex defined elsewhere) isn't part of that key:
 after editing it, pass `--force` to re-run every check.
+
+## Upgrading recorded state
+
+Durable state Flowthru recorded, such as which items are marked invalid, lives in each catalog's
+recorded metadata. When an upgrade changes its version, runs fail pre-flight with FT3020 until
+it's migrated:
+
+```bash
+dotnet run -- migrate                  # show the plan: each document, from → to, and its steps
+dotnet run -- migrate --apply          # make it; safe to repeat
+dotnet run -- migrate --catalog Spaceflights --apply
+dotnet run -- migrate --all --apply    # every catalog (the default when there is only one)
+```
+
+It exits `0` when the plan is shown or applied, `1` when a document is blocked (newer,
+unreadable, or missing an upgrader; nothing is written then), and `2` when a project with
+several catalogs names neither `--catalog` nor `--all`.

@@ -6,6 +6,7 @@ using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
+using Flowthru.State;
 using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -28,6 +29,7 @@ public class CheckCacheFlowTests
 
   private string _dir = null!;
   private string _cachePath = null!;
+  private string _metadataPath = null!;
 
   // Conditions count their evaluations, so a test can tell a reused pass
   // from a re-run.
@@ -52,6 +54,7 @@ public class CheckCacheFlowTests
     _dir = Path.Combine(Path.GetTempPath(), $"flowthru-check-cache-{Guid.NewGuid():N}");
     Directory.CreateDirectory(_dir);
     _cachePath = Path.Combine(_dir, "cache.json");
+    _metadataPath = Path.Combine(_dir, "metadata.json");
     _ratingChecks = 0;
     _idChecks = 0;
     _copies = 0;
@@ -89,6 +92,9 @@ public class CheckCacheFlowTests
       b.RegisterFlow<TCatalog>("main", flow);
       b.UseCacheStorage(_ =>
         ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", _cachePath)
+      );
+      b.UseRecordedMetadataStorage(_ =>
+        ItemFactory.Singleton.Json<RecordedMetadata>("flowthru.metadata", _metadataPath)
       );
     });
     using var sp = services.BuildServiceProvider();
@@ -304,6 +310,16 @@ public class CheckCacheFlowTests
       ((RuntimeError.StepFailed)bad.StepResults.OfType<StepResult.Failed>().Single().Error).Cause;
     Assert.That(badCause.Timing, Is.EqualTo(CheckAt.AfterWrite));
     Assert.That(mid.Has, Is.True, "the data stays in the store for inspection");
+    Assert.That(
+      File.ReadAllText(_metadataPath),
+      Does.Contain("rating should not be negative"),
+      "the mark is durable state, kept in the recorded metadata"
+    );
+    Assert.That(
+      File.Exists(_cachePath) ? File.ReadAllText(_cachePath) : "",
+      Does.Not.Contain("\"Invalid\""),
+      "not in the cache"
+    );
 
     var refused = await Run(onlyConsume);
     var refusal = refused.StepResults.OfType<StepResult.Failed>().Single();
@@ -337,6 +353,9 @@ public class CheckCacheFlowTests
       b.RegisterFlow<TCatalog>("main", flow);
       b.UseCacheStorage(_ =>
         ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", _cachePath)
+      );
+      b.UseRecordedMetadataStorage(_ =>
+        ItemFactory.Singleton.Json<RecordedMetadata>("flowthru.metadata", _metadataPath)
       );
     });
     using var sp = services.BuildServiceProvider();

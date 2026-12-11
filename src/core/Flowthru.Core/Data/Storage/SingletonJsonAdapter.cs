@@ -84,6 +84,13 @@ public sealed class SingletonJsonAdapter<T>
     _options = ConfigureConverters(options);
   }
 
+  /// <summary>
+  /// The serializer options this adapter reads and writes with by default, for
+  /// code that must produce the same JSON outside the adapter.
+  /// </summary>
+  internal static JsonSerializerOptions SerializerOptions() =>
+    ConfigureConverters(DefaultOptions());
+
   private static JsonSerializerOptions DefaultOptions() =>
     new()
     {

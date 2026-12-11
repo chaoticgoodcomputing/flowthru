@@ -1,5 +1,6 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
+using Flowthru.State;
 
 namespace Flowthru.Caching;
 
@@ -7,7 +8,9 @@ namespace Flowthru.Caching;
 /// The check results of a run, cached inside each item's
 /// <see cref="CacheManifest"/> entry. Decides whether a cached
 /// outcome can stand in for running a check, records new outcomes, and holds
-/// the invalid-item marks.
+/// the run's view of the invalid-item marks, which are durable
+/// state: loaded from and saved to the recorded metadata
+/// (<see cref="RecordedMetadata"/>), never the cache manifest.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -56,8 +59,8 @@ public sealed class CheckCache
     string ObservationId,
     ObservationCacheEntry Entry
   )> _observed = [];
-  private readonly Dictionary<string, (InvalidItemMark? Mark, DateTimeOffset At)> _invalidity =
-    new(StringComparer.Ordinal);
+  private readonly Dictionary<string, InvalidItemMark> _marks;
+  private readonly Dictionary<string, InvalidityChange> _invalidity = new(StringComparer.Ordinal);
 
   /// <summary>A cache over the check entries of <paramref name="manifest"/>.</summary>
   /// <param name="manifest">
@@ -70,8 +73,36 @@ public sealed class CheckCache
   /// invalid marks still honored.
   /// </param>
   public CheckCache(CacheManifest manifest, TimeProvider? clock = null, bool force = false)
+    : this(manifest, invalidMarks: null, clock, force) { }
+
+  /// <summary>
+  /// A cache over the check entries of <paramref name="manifest"/> that starts
+  /// from the invalid marks recorded in <paramref name="invalidMarks"/>.
+  /// </summary>
+  /// <param name="manifest">
+  /// The manifest to start from (<see cref="CacheManifestLoad.TryGetManifest"/>);
+  /// one at another schema version counts as empty.
+  /// </param>
+  /// <param name="invalidMarks">
+  /// Each invalid item's mark, by item label, from the recorded metadata of the
+  /// catalogs the run uses; <c>null</c> for none.
+  /// </param>
+  /// <param name="clock">The time that ttls count against; the system clock by default.</param>
+  /// <param name="force">
+  /// Re-run every check (<c>--force</c>); outcomes are still recorded and
+  /// invalid marks still honored.
+  /// </param>
+  public CheckCache(
+    CacheManifest manifest,
+    IReadOnlyDictionary<string, InvalidItemMark>? invalidMarks,
+    TimeProvider? clock = null,
+    bool force = false
+  )
   {
     ArgumentNullException.ThrowIfNull(manifest);
+    _marks = invalidMarks is null
+      ? new Dictionary<string, InvalidItemMark>(StringComparer.Ordinal)
+      : new Dictionary<string, InvalidItemMark>(invalidMarks, StringComparer.Ordinal);
     var current = manifest.IsCurrentSchema() ? manifest : CacheManifest.Empty;
     _items = new Dictionary<string, NodeFingerprint>(current.Items, StringComparer.Ordinal);
     _resources = new Dictionary<string, NodeFingerprint>(current.Resources, StringComparer.Ordinal);
@@ -269,8 +300,8 @@ public sealed class CheckCache
     var mark = new InvalidItemMark(checkId, checkLabel, detail, now);
     lock (_gate)
     {
-      _items[itemLabel] = EntryOf(_items, itemLabel) with { Invalid = mark };
-      _invalidity[itemLabel] = (mark, now);
+      _marks[itemLabel] = mark;
+      _invalidity[itemLabel] = new InvalidityChange(mark, now);
     }
   }
 
@@ -279,7 +310,7 @@ public sealed class CheckCache
   {
     lock (_gate)
     {
-      return _items.TryGetValue(itemLabel, out var item) ? item.Invalid : null;
+      return _marks.TryGetValue(itemLabel, out var mark) ? mark : null;
     }
   }
 
@@ -292,15 +323,26 @@ public sealed class CheckCache
   {
     lock (_gate)
     {
-      if (_items.TryGetValue(itemLabel, out var item) && item.Invalid is not null)
-        _items[itemLabel] = item with { Invalid = null };
-      _invalidity[itemLabel] = (null, _clock.GetUtcNow());
+      _marks.Remove(itemLabel);
+      _invalidity[itemLabel] = new InvalidityChange(null, _clock.GetUtcNow());
+    }
+  }
+
+  /// <summary>
+  /// Each invalid mark this cache set or cleared, by item label, for the
+  /// recorded metadata (<see cref="RecordedMetadataStore.SaveAsync"/>).
+  /// </summary>
+  public IReadOnlyDictionary<string, InvalidityChange> InvalidityChanges()
+  {
+    lock (_gate)
+    {
+      return new Dictionary<string, InvalidityChange>(_invalidity, StringComparer.Ordinal);
     }
   }
 
   /// <summary>
   /// <paramref name="onDisk"/> with what this cache recorded merged in: each
-  /// check entry and invalid mark last-write-wins by its timestamp, so
+  /// check entry and observation last-write-wins by its timestamp, so
   /// concurrent runs keep each other's disjoint results. An older
   /// <paramref name="onDisk"/> counts as empty.
   /// </summary>
@@ -345,12 +387,6 @@ public sealed class CheckCache
         )
           WithObservation(items, key, observationId, entry);
       }
-      foreach (var (label, (mark, at)) in _invalidity)
-      {
-        var existing = EntryOf(items, label);
-        if (existing.Invalid is null || existing.Invalid.RecordedAt <= at)
-          items[label] = existing with { Invalid = mark };
-      }
     }
     return current with
     {
@@ -365,6 +401,8 @@ public sealed class CheckCache
   /// before saving, like <see cref="CacheManifestStore.UpsertEntriesAsync"/>).
   /// A failed save is not fatal: at worst the checks run again next time. A
   /// refused manifest (<see cref="CacheManifestLoad"/>) is left as it is.
+  /// Invalid marks aren't cache: they're saved to the recorded metadata
+  /// (<see cref="InvalidityChanges"/>).
   /// </summary>
   public async Task SaveAsync(
     IItem<CacheManifest> item,
@@ -374,7 +412,7 @@ public sealed class CheckCache
     ArgumentNullException.ThrowIfNull(item);
     lock (_gate)
     {
-      if (_recorded.Count == 0 && _observed.Count == 0 && _invalidity.Count == 0)
+      if (_recorded.Count == 0 && _observed.Count == 0)
         return;
     }
     var load = await CacheManifestStore.LoadAsync(item, cancellationToken).ConfigureAwait(false);
