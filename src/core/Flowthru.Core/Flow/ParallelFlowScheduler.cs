@@ -287,7 +287,18 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
 
     if (options.DryRun == DryRunOption.On)
     {
-      return (index, new StepResult.Skipped(step.Label, "Dry run"));
+      var scope = Flowthru.Data.Quality.CheckRunScope.Current;
+      var plan = Flowthru.Data.Quality.CheckMatrix.HonoringPlan(
+        step,
+        label => scope?.Writes(label) == true
+      );
+      return (
+        index,
+        new StepResult.Skipped(
+          step.Label,
+          plan.Count == 0 ? "Dry run" : "Dry run; " + string.Join("; ", plan)
+        )
+      );
     }
 
     using var activity = FlowthruActivitySource.Source.StartActivity(
@@ -305,7 +316,10 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
     _logger.LogInformation("  → {StepLabel} executing…", step.Label);
 
     var sw = Stopwatch.StartNew();
-    var result = await step.Execute().Run(cancellationToken).ConfigureAwait(false);
+    EffResult<FlowUnit> result;
+    // A streamed read judges dataset checks only when the step's outputs stage.
+    using (Data.Quality.ReadingStep.Use(Data.Quality.ReadingStep.AllStaged(step.Outputs)))
+      result = await step.Execute().Run(cancellationToken).ConfigureAwait(false);
     sw.Stop();
 
     var stepResult = result switch

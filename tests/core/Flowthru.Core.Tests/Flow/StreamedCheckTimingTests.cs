@@ -198,7 +198,7 @@ public class StreamedCheckTimingTests
   }
 
   [Test]
-  public async Task AStreamedRead_SettlesDatasetChecks_AtTheEndOfTheStream()
+  public async Task AStreamedRead_InAStepThatStagesItsOutputs_SettlesDatasetChecks_AtTheEndOfTheStream()
   {
     var orders = await Declared(a =>
       a.Check(
@@ -207,14 +207,117 @@ public class StreamedCheckTimingTests
         at: CheckAt.BeforeRead
       )
     );
+
+    EffResult<int> counted;
+    using (ReadingStep.Use(staged: true))
+    {
+      var loaded = await orders.AsStream().Load().Run();
+      var source = ((EffResult<FlowSource<TestRow>>.Success)loaded).Value;
+      counted = await source.Compile().Fold(0, (n, _) => n + 1).Run();
+    }
+
+    Assert.That(counted, Is.InstanceOf<EffResult<int>.Failure>());
+    Assert.That(
+      ((EffResult<int>.Failure)counted).Error,
+      Is.InstanceOf<RuntimeError.CheckFailed>()
+        .With.Property(nameof(RuntimeError.CheckFailed.CheckLabel))
+        .EqualTo("should hold many rows")
+    );
+  }
+
+  [Test]
+  public async Task AStreamedRead_InAStepThatDoesntStage_LeavesDatasetChecksOut_AndKeepsRowChecks()
+  {
+    var orders = await Declared(a =>
+      a.Check(condition: r => r.RowCount().MustBeGreaterThan(10), label: "should hold many rows")
+        .CheckEach(condition: r => r.Id < 3, label: "ids should be small")
+    );
     var sink = new CollectingSink<TestRow>(batchSize: 10);
 
     var result = await FlowBuilder
       .CreateFlow("load", p => p.AddBulkLoad(orders.AsStream(), sink))
       .RunAsync();
 
-    Assert.That(CheckFailure(result).CheckLabel, Is.EqualTo("should hold many rows"));
-    Assert.That(sink.Completed, Is.False);
+    Assert.That(CheckFailure(result).CheckLabel, Is.EqualTo("ids should be small"));
+  }
+
+  [Test]
+  public async Task AnExplicitBeforeReadDatasetCheck_OnAStreamedReadThatCantStage_FailsPreFlight()
+  {
+    var orders = await Declared(a =>
+      a.Check(
+        condition: r => r.RowCount().MustBeGreaterThan(10),
+        label: "should hold many rows",
+        at: CheckAt.BeforeRead
+      )
+    );
+    var flow = FlowBuilder.CreateFlow(
+      "load",
+      p => p.AddBulkLoad(orders.AsStream(), new CollectingSink<TestRow>(batchSize: 10))
+    );
+
+    var errors = Flowthru
+      .Validation.PreFlight.CheckHonoringPreFlight.Check(flow)
+      .OfType<Validated<Flowthru.Validation.PreFlight.PreFlightError, FlowUnit>.Invalid>()
+      .SelectMany(i => i.Errors)
+      .ToList();
+
+    Assert.That(errors, Has.Count.EqualTo(1));
+    var error = (Flowthru.Validation.PreFlight.PreFlightError.CheckUnhonorable)errors[0];
+    Assert.That(error.CheckLabel, Is.EqualTo("should hold many rows"));
+    Assert.That(error.Timing, Is.EqualTo(CheckAt.BeforeRead));
+    Assert.That(error.Message, Does.Contain(".AsStream()").And.Contain("stages its writes"));
+  }
+
+  [Test]
+  public async Task TheMatrix_NarrowsAnAutoDatasetCheck_OnAStreamedRead_AndMarksAnExplicitOne()
+  {
+    var orders = await Declared(a =>
+      a.Check(condition: r => r.RowCount().MustBeGreaterThan(10), label: "auto rows")
+        .Check(
+          condition: r => r.RowCount().MustBeGreaterThan(10),
+          label: "explicit rows",
+          at: CheckAt.BeforeRead
+        )
+    );
+    var flow = FlowBuilder.CreateFlow(
+      "load",
+      p => p.AddBulkLoad(orders.AsStream(), new CollectingSink<TestRow>(batchSize: 10))
+    );
+
+    var rows = CheckMatrix.Of(flow);
+    var auto = rows.Single(r => r.CheckLabel == "auto rows");
+    var explicitRow = rows.Single(r => r.CheckLabel == "explicit rows");
+
+    Assert.That(auto.Path, Is.InstanceOf<AccessPath.Streamed>());
+    Assert.That(auto.Resolved.At & CheckAt.BeforeRead, Is.EqualTo(CheckAt.Auto));
+    Assert.That(auto.Resolved.Unhonored, Is.EqualTo(CheckAt.Auto));
+    Assert.That(explicitRow.Resolved.Unhonored, Is.EqualTo(CheckAt.BeforeRead));
+    Assert.That(
+      CheckMatrix.Render(rows),
+      Does.Contain("orders (not written by the flows; read streamed)")
+        .And.Contain("explicit rows: BeforeRead not run")
+    );
+  }
+
+  [Test]
+  public async Task ADryRun_ListsHowTheStepsViewsHonorChecks()
+  {
+    var orders = await Declared(a =>
+      a.Check(condition: r => r.RowCount().MustBeGreaterThan(10), label: "should hold many rows")
+    );
+    var flow = FlowBuilder.CreateFlow(
+      "load",
+      p => p.AddBulkLoad(orders.AsStream(), new CollectingSink<TestRow>(batchSize: 10))
+    );
+
+    var result = await flow.RunAsync(new ExecutionOptions { DryRun = DryRunOption.On });
+
+    var skipped = (StepResult.Skipped)result.StepResults.Single();
+    Assert.That(
+      skipped.Reason,
+      Does.Contain("orders (streamed): 'should hold many rows' at BeforeRead: not run")
+    );
   }
 
   [Test]

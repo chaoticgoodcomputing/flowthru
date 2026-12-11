@@ -491,6 +491,8 @@ public class TargetPreFlightTests
   /// </summary>
   private sealed class ProbeCountingItem<T> : IItem<T>, IHasBuiltinChecks
   {
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+
     public ProbeCountingItem(string label)
     {
       Label = label;

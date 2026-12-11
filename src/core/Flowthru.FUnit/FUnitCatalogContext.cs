@@ -191,7 +191,7 @@ public class FUnitCatalogContext : FUnitContext
       System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
       throw;
     }
-    return value is IItem item && item is ICheckedItem
+    return value is IItem { Checking.Declared: not null } item
       ? item
       : throw new InvalidOperationException(
         $"Catalog {catalogType.Name}.{itemName} isn't declared with Declare(Item.Of<…>(…)), "

@@ -107,6 +107,12 @@ public static class PreFlightErrorClassifier
         ro.Message,
         ro
       ),
+      PreFlightError.CheckUnhonorable cu => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightCheckUnhonorable,
+        "CheckUnhonorable",
+        cu.Message,
+        cu
+      ),
       PreFlightError.CacheManifestRefused cm => new PreFlightErrorReport(
         FlowthruDiagnosticCodes.PreFlightCacheManifestRefused,
         "CacheManifestRefused",

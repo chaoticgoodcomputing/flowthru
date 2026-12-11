@@ -881,6 +881,8 @@ public class AddBulkTransferTests
   private sealed class NonStreamingBulkSource<T> : IItem<IEnumerable<T>>
     where T : notnull
   {
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+
     private readonly ISupportsBulkExport _export;
 
     public NonStreamingBulkSource(string label, ISupportsBulkExport export)
@@ -916,6 +918,8 @@ public class AddBulkTransferTests
   private sealed class NonSinkBulkTarget<T> : IItem<IEnumerable<T>>
     where T : notnull
   {
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+
     private readonly ISupportsBulkImport _import;
 
     public NonSinkBulkTarget(string label, ISupportsBulkImport import)
@@ -946,6 +950,8 @@ public class AddBulkTransferTests
   private sealed class StubStreamingSource<T> : IItem<IEnumerable<T>>, ISupportsStreamingView<T>
     where T : notnull
   {
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+
     private readonly IReadOnlyList<T> _rows;
     private readonly string? _fingerprint;
     private readonly ISupportsBulkExport? _export;
@@ -1008,6 +1014,8 @@ public class AddBulkTransferTests
   private sealed class StubSinkTarget<T> : IItem<IEnumerable<T>>, ISupportsStreamingSink<T>
     where T : notnull
   {
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+
     private readonly string? _fingerprint;
     private readonly ISupportsBulkImport? _import;
 

@@ -29,6 +29,9 @@ internal sealed class StreamingItem<TRow> : IReadOnlyItem<FlowSource<TRow>>, IHa
   }
 
   public string Label { get; }
+
+  // A streamed read of the origin item: its checks, judged as rows are pulled.
+  ItemChecking IItem.Checking => new(_origin.Checking.Declared, new AccessPath.Streamed());
   public NodeTraits Traits => _origin.Traits;
   public Type DataType => typeof(FlowSource<TRow>);
   public bool HasEfficientCount => _origin.HasEfficientCount;

@@ -159,6 +159,8 @@ public class StreamingInvalidMarkTests
   private sealed class RelabelledView<T>(string label, IReadOnlyItem<FlowSource<T>> inner)
     : IReadOnlyItem<FlowSource<T>>
   {
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+
     public string Label => label;
     public NodeTraits Traits => inner.Traits;
 

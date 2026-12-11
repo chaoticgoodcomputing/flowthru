@@ -338,7 +338,7 @@ public static class CachePlanBuilder
     // Run for observations too: a reused output reports its (cached)
     // observed values even when it declares no checks.
     if (
-      output is not Data.Quality.ICheckedItem checkedItem
+      output.Checking.Declared is not { } checkedItem
       || !(checkedItem.HasChecks || checkedItem.HasObservations)
     )
       return true;

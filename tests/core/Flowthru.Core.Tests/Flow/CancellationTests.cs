@@ -224,6 +224,8 @@ public class CancellationTests
   /// </summary>
   private sealed class SlowMemoryItem<T> : IItem<T>
   {
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+
     private readonly Func<CancellationToken, Task> _onLoad;
     private T? _value;
 

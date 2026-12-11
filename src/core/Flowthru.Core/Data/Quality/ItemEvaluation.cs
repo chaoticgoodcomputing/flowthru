@@ -30,7 +30,7 @@ internal static class ItemEvaluation
     if (outcome.ProbeFailure is { } probeFailure)
       outcome = BuiltinChecks.Unprobed(declared, probeFailure);
     var builtins = outcome.Results;
-    if (item is not ICheckedItem checkedItem)
+    if (item.Checking.Declared is not { } checkedItem)
       return new ItemReport(item.Label, builtins);
     if (outcome.Failed is { } failed)
     {
