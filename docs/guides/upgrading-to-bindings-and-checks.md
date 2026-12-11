@@ -68,7 +68,13 @@ A v3 manifest also holds invalid-item marks, which can't be regenerated. An olde
 
 ### Stricter analyzers
 
-These diagnostics fail builds that compiled before:
+These diagnostics fail builds that compiled before. Every one that has a code fix can be fixed across a whole solution from the command line, for example:
+
+```sh
+dotnet format analyzers --diagnostics FT0001 FT1005 FT1405
+```
+
+`dotnet format analyzers` applies a diagnostic's code fix everywhere the diagnostic is reported. Run it once per batch of diagnostics, rebuild, and review the diff. FT1006's fix keeps the last `Definition` of each NewType (by file path, then position) and removes the others, so check that the one kept is the one you want.
 
 - **FT0001** (a switch over a closed sum misses a case) is now an **Error**, not a Warning. It also fires behind a `_` arm that produces a value. Its code fix adds the missing arms.
 - **FT1005** (a mutable item schema) reports a `set` accessor (fix: `init`) and mutable collection types: `List<T>`, `T[]`, dictionaries and the other list shapes. The fix turns them into `IReadOnlyList<T>` or `IReadOnlyDictionary<TKey, TValue>`. Sets get no fix (see FT2010).
