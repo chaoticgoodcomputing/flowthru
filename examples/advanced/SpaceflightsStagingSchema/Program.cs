@@ -22,7 +22,8 @@ namespace SpaceflightsStagingSchema;
 /// schema, and Conform writes the production tables through staging items
 /// in the derived <c>public_staging</c> schema, audited there before
 /// Flowthru publishes them into <c>public</c>. A run creates the schemas and tables it needs; only
-/// <c>flowthru clean</c> drops anything.
+/// <c>flowthru clean</c> drops anything. Flowthru's own state is kept in the
+/// same database.
 /// </summary>
 public class Program
 {
@@ -53,20 +54,15 @@ public class Program
 
   /// <summary>
   /// Wire the example into <paramref name="services"/>.
-  /// <paramref name="connectionString"/> overrides the configured database;
-  /// <paramref name="stateDirectory"/> is where the recorded metadata (which
-  /// schemas runs created) and the cache live, <c>.flowthru</c> under
-  /// <paramref name="basePath"/> by default.
+  /// <paramref name="connectionString"/> overrides the configured database.
   /// </summary>
   internal static void ConfigureServices(
     IServiceCollection services,
     string basePath,
-    string? connectionString = null,
-    string? stateDirectory = null
+    string? connectionString = null
   )
   {
     var dataPath = Path.Combine(basePath, "Data");
-    var statePath = stateDirectory ?? Path.Combine(basePath, ".flowthru");
 
     var configuration = new ConfigurationBuilder()
       .SetBasePath(basePath)
@@ -97,12 +93,16 @@ public class Program
       flowthru.UseConfiguration(configuration);
       // Relative AtPath(...) values in the catalogs resolve against this root.
       flowthru.UseDataRoot(dataPath);
-      // The schemas runs created are recorded here, so `flowthru clean` may
-      // drop them later. Bind it somewhere durable in a real deployment.
+      // Flowthru's own state lives in the production database, in the
+      // flowthru_state table ProductionDbContext maps with AddFlowthruState():
+      // the recorded metadata (the schemas runs created, which `flowthru clean`
+      // may drop; the run's state lock beside it) and the cache manifest.
+      #region docs:state-in-postgres
       flowthru.UseRecordedMetadataStorage(b =>
-        b.Json().AtPath(Path.Combine(statePath, "metadata.json"))
+        b.Json().Using<ProductionDbContext>().EFCoreDocument("metadata")
       );
-      flowthru.UseCacheStorage(b => b.Json().AtPath(Path.Combine(statePath, "cache.json")));
+      flowthru.UseCacheStorage(b => b.Json().Using<ProductionDbContext>().EFCoreDocument("cache"));
+      #endregion
       flowthru.RegisterCatalog(_ => new RawCatalog());
       flowthru.RegisterCatalog<LandingCatalog>();
       flowthru.RegisterCatalog<ProductionCatalog>();
