@@ -1,6 +1,6 @@
-using Flowthru.Prelude;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Schema;
+using Flowthru.Prelude;
 using Microsoft.Extensions.Configuration;
 
 namespace Flowthru.Core.Tests.Catalog;
@@ -93,7 +93,10 @@ public class CapabilityDeclarationTests
     await Write("dev-orders.json", 1, 2);
     await Write("prod-orders.json", 3);
 
-    Assert.That(await Stream(Catalog(new Deployment.Development()).Orders), Is.EqualTo(new[] { 1, 2 }));
+    Assert.That(
+      await Stream(Catalog(new Deployment.Development()).Orders),
+      Is.EqualTo(new[] { 1, 2 })
+    );
     Assert.That(await Stream(Catalog(new Deployment.Production()).Orders), Is.EqualTo(new[] { 3 }));
   }
 
@@ -111,6 +114,21 @@ public class CapabilityDeclarationTests
       await Stream(Catalog(new Deployment.Development(), configuration).Orders),
       Is.EqualTo(new[] { 9 })
     );
+  }
+
+  [Test]
+  public async Task AStandaloneItem_KeepsItsOptIns()
+  {
+    await Write("standalone.json", 4, 5);
+
+    var orders = ItemFactory.Bind(
+      Item.Of<IEnumerable<Order>>("Orders")
+        .Streamable()
+        .Bind(b => b.Json().AtPath("standalone.json")),
+      new BindingContext(dataRoot: _root)
+    );
+
+    Assert.That(await Stream(orders), Is.EqualTo(new[] { 4, 5 }));
   }
 
   [Test]

@@ -64,6 +64,31 @@ public static class ItemFactory
       .Bind(item);
   }
 
+  /// <summary>
+  /// Bind a standalone item that opted into capabilities
+  /// (<c>.Streamable()</c>, <c>.Staged()</c>, …), outside any catalog, as
+  /// <see cref="Bind{T}(ItemAnchor{T, SingleEnvironment}, BindingContext?)"/> does.
+  /// The item keeps its capabilities, so its views (<c>.AsStream()</c>) work.
+  /// </summary>
+  /// <param name="item">The finished anchor.</param>
+  /// <param name="context">
+  /// What the binding resolves against; <see cref="BindingContext.Empty"/>
+  /// when omitted.
+  /// </param>
+  public static IItem<T> Bind<T, TFormat, TMedium>(
+    ItemAnchor<T, SingleEnvironment, TFormat, TMedium> item,
+    BindingContext? context = null
+  )
+    where T : notnull
+    where TFormat : class
+    where TMedium : class
+  {
+    ArgumentNullException.ThrowIfNull(item);
+    return new StandaloneCatalog(item.Label)
+      .WithBindingContext(context ?? BindingContext.Empty)
+      .Bind(item);
+  }
+
   // A one-item catalog, so standalone items bind through the same path as
   // catalog properties.
   private sealed class StandaloneCatalog(string label)
@@ -71,6 +96,13 @@ public static class ItemFactory
   {
     public IItem<T> Bind<T>(ItemAnchor<T, SingleEnvironment> item)
       where T : notnull => Declare(item, propertyName: item.Label);
+
+    public IItem<T> Bind<T, TFormat, TMedium>(
+      ItemAnchor<T, SingleEnvironment, TFormat, TMedium> item
+    )
+      where T : notnull
+      where TFormat : class
+      where TMedium : class => Declare(item, propertyName: item.Label);
   }
 }
 
