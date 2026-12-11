@@ -16,17 +16,28 @@ namespace Flowthru.Data.Catalog;
 /// I/O and resolves no services.
 /// </summary>
 /// <remarks>
+/// <para>
+/// Every EF Core item can be written, and stages its writes as a transaction
+/// (<c>.Staged()</c>), so a failed <c>AfterWrite</c> check rolls the write
+/// back. A context whose provider can't hold one (not relational, or retrying
+/// on failure) saves directly instead, and the write is marked invalid.
+/// </para>
+/// <para>
 /// Configurable under <c>Flowthru:Catalog:&lt;Label&gt;</c>:
 /// <c>AllowEmpty</c> (<c>true</c>/<c>false</c>). The connection itself is the
 /// context's business: register the factory with
 /// <c>services.AddDbContextFactory&lt;TContext&gt;(…)</c> and read its
 /// connection string from the host's configuration.
+/// </para>
 /// </remarks>
 /// <typeparam name="T">The item's container type.</typeparam>
 /// <typeparam name="TEntity">The entity type the table maps.</typeparam>
 /// <typeparam name="TContext">The EF Core context named in <c>Using&lt;TContext&gt;()</c>.</typeparam>
 /// <typeparam name="TSelf">The deriving record, so chain methods keep their type.</typeparam>
-public abstract record EFCoreBinding<T, TEntity, TContext, TSelf> : IBinding<T>
+public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
+  : StoreBinding<T, TSelf>,
+    IStagedWriteBinding<T>,
+    IStagingMedium
   where T : notnull
   where TEntity : class
   where TContext : DbContext
@@ -37,9 +48,6 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf> : IBinding<T>
 
   /// <summary>Create a description with the default options.</summary>
   protected EFCoreBinding() { }
-
-  /// <inheritdoc/>
-  public abstract string Format { get; }
 
   /// <summary>The EF Core context type the item reads and writes through.</summary>
   public Type ContextType => typeof(TContext);
@@ -68,7 +76,7 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf> : IBinding<T>
   public WriteMode SaveWriteMode { get; private init; } = WriteMode.Overwrite;
 
   /// <inheritdoc/>
-  public IReadOnlyDictionary<string, string> Values
+  public override IReadOnlyDictionary<string, string> Values
   {
     get
     {
@@ -88,7 +96,7 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf> : IBinding<T>
   /// The context factory the adapter resolves from DI. Every EF Core binding
   /// over the same context reports an equal dependency.
   /// </summary>
-  public IReadOnlyList<ServiceDependency> ServiceDependencies =>
+  public override IReadOnlyList<ServiceDependency> ServiceDependencies =>
     [ServiceDependency.Of<IDbContextFactory<TContext>>()];
 
   /// <summary>
@@ -96,7 +104,8 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf> : IBinding<T>
   /// reachable, and every entity keyed. Every EF Core binding over the same
   /// context contributes them, and pre-flight runs them once.
   /// </summary>
-  public IReadOnlyList<Quality.ResourceCheck> ResourceChecks => EFCoreChecks.For<TContext>();
+  public override IReadOnlyList<Quality.ResourceCheck> ResourceChecks =>
+    EFCoreChecks.For<TContext>();
 
   /// <summary>
   /// The built-in checks, with facet-only column-type drift
@@ -105,7 +114,7 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf> : IBinding<T>
   /// <see cref="EFCoreChecks.ColumnTypesShouldMatchTheModel"/> warnings
   /// (<see cref="EFCoreChecks.Structural{T}"/>).
   /// </summary>
-  public Quality.StructuralChecks<T> StructuralChecks => EFCoreChecks.Structural<T>();
+  public override Quality.StructuralChecks<T> StructuralChecks => EFCoreChecks.Structural<T>();
 
   /// <summary>
   /// The traits that decide when the item's checks run. The
@@ -118,7 +127,7 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf> : IBinding<T>
   /// <see cref="WithQuery"/> that filters the table makes the binding
   /// read-only (<see cref="BindingTraits.ReadOnlyReason"/>).
   /// </summary>
-  public virtual BindingTraits Traits =>
+  public override BindingTraits Traits =>
     new()
     {
       WriteMode = SaveWriteMode,
@@ -127,7 +136,7 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf> : IBinding<T>
     };
 
   /// <summary>Allow the table to be empty during pre-flight inspection.</summary>
-  public TSelf AllowEmpty() => (TSelf)(this with { AllowEmptyData = true });
+  public TSelf AllowEmpty() => Self with { AllowEmptyData = true };
 
   /// <summary>
   /// Transform the query before reading (<c>Include</c>, <c>Where</c>,
@@ -145,7 +154,7 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf> : IBinding<T>
   public TSelf WithQuery(Func<IQueryable<TEntity>, IQueryable<TEntity>> queryCustomizer)
   {
     ArgumentNullException.ThrowIfNull(queryCustomizer);
-    return (TSelf)(this with { QueryCustomizer = queryCustomizer });
+    return Self with { QueryCustomizer = queryCustomizer };
   }
 
   /// <summary>
@@ -168,25 +177,43 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf> : IBinding<T>
   )
   {
     ArgumentNullException.ThrowIfNull(saveFunc);
-    return (TSelf)(this with { SaveFunc = saveFunc, SaveWriteMode = writeMode });
+    return Self with { SaveFunc = saveFunc, SaveWriteMode = writeMode };
   }
 
   /// <inheritdoc/>
-  public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values)
+  public override TSelf WithValues(IReadOnlyDictionary<string, string> values)
   {
     ArgumentNullException.ThrowIfNull(values);
     var self = values.TryGetValue(AllowEmptyKey, out var allowEmpty)
-      ? (TSelf)(this with { AllowEmptyData = BindingValues.ParseBool(AllowEmptyKey, allowEmpty) })
-      : (TSelf)this;
+      ? Self with
+      {
+        AllowEmptyData = BindingValues.ParseBool(AllowEmptyKey, allowEmpty),
+      }
+      : Self;
     return self.WithOptionValues(values);
   }
 
   /// <inheritdoc/>
-  public IStorageAdapter<T> CreateAdapter(BindingContext context)
+  public override IStorageAdapter<T> CreateAdapter(BindingContext context)
   {
     ArgumentNullException.ThrowIfNull(context);
     return CreateAdapter(ResolveContextFactory(context), context);
   }
+
+  /// <inheritdoc/>
+  public ISupportsStagedWrite<T> CreateStagedWrite(BindingContext context) =>
+    Capability<ISupportsStagedWrite<T>>(context);
+
+  /// <summary>
+  /// The live adapter as the capability <typeparamref name="TCapability"/>,
+  /// which every adapter of this binding implements.
+  /// </summary>
+  protected TCapability Capability<TCapability>(BindingContext context)
+    where TCapability : class =>
+    CreateAdapter(context) as TCapability
+    ?? throw new InvalidOperationException(
+      $"The {Format} adapter doesn't implement {typeof(TCapability).Name}."
+    );
 
   /// <summary>
   /// Build the live adapter over <paramref name="contextFactory"/>, which
@@ -207,8 +234,7 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf> : IBinding<T>
   /// A copy with the options found in <paramref name="values"/> applied.
   /// Unknown keys are ignored; a malformed value throws, naming its key.
   /// </summary>
-  protected virtual TSelf WithOptionValues(IReadOnlyDictionary<string, string> values) =>
-    (TSelf)this;
+  protected virtual TSelf WithOptionValues(IReadOnlyDictionary<string, string> values) => Self;
 
   /// <summary><see cref="SaveFunc"/>, typed for the adapters' untyped context.</summary>
   protected Func<DbContext, T, CancellationToken, Task>? UntypedSaveFunc =>
@@ -232,6 +258,9 @@ public sealed record EFCoreTableBinding<TRow, TContext>
   where TContext : DbContext
 {
   internal EFCoreTableBinding() { }
+
+  /// <inheritdoc/>
+  protected override EFCoreTableBinding<TRow, TContext> Self => this;
 
   /// <inheritdoc/>
   public override string Format => "efcore-table";
@@ -262,6 +291,9 @@ public sealed record EFCoreQueryBinding<TRow, TContext>
   where TContext : DbContext
 {
   internal EFCoreQueryBinding() { }
+
+  /// <inheritdoc/>
+  protected override EFCoreQueryBinding<TRow, TContext> Self => this;
 
   /// <inheritdoc/>
   public override string Format => "efcore-query";
@@ -310,6 +342,9 @@ public sealed record EFCoreEntityBinding<T, TContext>
   where TContext : DbContext
 {
   internal EFCoreEntityBinding() { }
+
+  /// <inheritdoc/>
+  protected override EFCoreEntityBinding<T, TContext> Self => this;
 
   /// <inheritdoc/>
   public override string Format => "efcore-entity";

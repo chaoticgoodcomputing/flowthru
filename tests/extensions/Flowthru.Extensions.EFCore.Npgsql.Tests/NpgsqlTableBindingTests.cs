@@ -43,6 +43,48 @@ public class NpgsqlTableBindingTests
   }
 
   [Test]
+  public void ATable_StagesStreamsAndMovesInBulk()
+  {
+    var binding = typeof(NpgsqlTableBinding<TransferRecord, TransferDbContext>);
+
+    Assert.That(typeof(IStagedWriteBinding<IEnumerable<TransferRecord>>).IsAssignableFrom(binding));
+    Assert.That(typeof(IStagingMedium).IsAssignableFrom(binding));
+    Assert.That(typeof(IStreamableBinding<TransferRecord>).IsAssignableFrom(binding));
+    Assert.That(typeof(IStreamingSinkBinding<TransferRecord>).IsAssignableFrom(binding));
+    Assert.That(typeof(IBulkExportBinding).IsAssignableFrom(binding));
+    Assert.That(typeof(IBulkImportBinding).IsAssignableFrom(binding));
+  }
+
+  [Test]
+  public void EveryCapability_IsTheTablesAdapter()
+  {
+    using var services = Services(o => o.UseNpgsql(OfflineConnectionString));
+    var context = new BindingContext(services: services).ForItem("Records");
+    var binding = (NpgsqlTableBinding<TransferRecord, TransferDbContext>)Describe();
+
+    Assert.That(
+      binding.CreateStreamingView(context),
+      Is.InstanceOf<NpgsqlCopyStorageAdapter<TransferRecord>>()
+    );
+    Assert.That(
+      binding.CreateStreamingSink(context),
+      Is.InstanceOf<NpgsqlCopyStorageAdapter<TransferRecord>>()
+    );
+    Assert.That(
+      binding.CreateBulkExport(context),
+      Is.InstanceOf<NpgsqlCopyStorageAdapter<TransferRecord>>()
+    );
+    Assert.That(
+      binding.CreateBulkImport(context),
+      Is.InstanceOf<NpgsqlCopyStorageAdapter<TransferRecord>>()
+    );
+    Assert.That(
+      binding.CreateStagedWrite(context),
+      Is.InstanceOf<NpgsqlCopyStorageAdapter<TransferRecord>>()
+    );
+  }
+
+  [Test]
   public void Description_ReportsItsOptionsAndTheContextFactory()
   {
     var binding = Describe(t =>
