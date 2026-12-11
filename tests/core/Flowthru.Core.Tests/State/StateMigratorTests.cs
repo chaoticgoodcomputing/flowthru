@@ -333,40 +333,6 @@ public class StateMigratorTests
 
   // ── Upgraders an extension registers for a document it persists ────────
 
-  private sealed class FileDocument(string path, int current) : IVersionedDocument
-  {
-    public string Document => "test.sheets";
-
-    public string Location => path;
-
-    public int CurrentVersion => current;
-
-    public Task<JsonObject?> ReadAsync(CancellationToken cancellationToken) =>
-      Task.FromResult(
-        File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path))!.AsObject() : null
-      );
-
-    public Task WriteAsync(JsonObject document, CancellationToken cancellationToken) =>
-      File.WriteAllTextAsync(path, document.ToJsonString(), cancellationToken);
-  }
-
-  private sealed class RenameUpgrader(int from, string oldName, string newName) : IDocumentUpgrader
-  {
-    public string Document => "test.sheets";
-
-    public int FromVersion => from;
-
-    public string Description => $"rename {oldName} to {newName}";
-
-    public JsonObject Upgrade(JsonObject document)
-    {
-      var value = document[oldName]!.DeepClone();
-      document.Remove(oldName);
-      document[newName] = value;
-      return document;
-    }
-  }
-
   [Test]
   public async Task ExtensionUpgraders_RunOneVersionStepAtATime_OnTheRawDocument()
   {

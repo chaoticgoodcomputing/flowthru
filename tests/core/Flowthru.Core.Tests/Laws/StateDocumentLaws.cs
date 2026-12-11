@@ -1,0 +1,89 @@
+using System.Text.Json.Nodes;
+using Flowthru.Caching;
+using Flowthru.Core.Tests.State;
+using Flowthru.State;
+using Flowthru.Tests.Kits.State;
+
+namespace Flowthru.Core.Tests.Laws;
+
+/// <summary>
+/// Runs <see cref="IDocumentUpgraderLaws"/> against Core's
+/// <see cref="CacheManifestUpgrader"/>: it upgrades a version 3 manifest
+/// whose invalid-item marks have moved out, and refuses one still holding
+/// them.
+/// </summary>
+[TestFixture]
+public class CacheManifestUpgraderLaws : IDocumentUpgraderLaws
+{
+  protected override IDocumentUpgrader CreateUpgrader() => new CacheManifestUpgrader();
+
+  protected override JsonObject SampleDocument =>
+    Manifest(new JsonObject { ["Value"] = "F1", ["RecordedAt"] = "2026-12-01T00:00:00+00:00" });
+
+  protected override JsonObject? UnupgradableDocument =>
+    Manifest(
+      new JsonObject
+      {
+        ["Value"] = "F1",
+        ["RecordedAt"] = "2026-12-01T00:00:00+00:00",
+        ["Invalid"] = new JsonObject
+        {
+          ["CheckId"] = "rating",
+          ["CheckLabel"] = "rating should not be negative",
+          ["Detail"] = "1 row failed",
+          ["RecordedAt"] = "2026-12-01T00:00:00+00:00",
+        },
+      }
+    );
+
+  private static JsonObject Manifest(JsonObject item) =>
+    new()
+    {
+      ["SchemaVersion"] = CacheManifestSchema.LastVersionWithInvalidMarks,
+      ["Steps"] = new JsonObject(),
+      ["Items"] = new JsonObject { ["Mid"] = item },
+    };
+}
+
+/// <summary>Runs <see cref="IDocumentUpgraderLaws"/> against the test double <see cref="RenameUpgrader"/>.</summary>
+[TestFixture]
+public class RenameUpgraderLaws : IDocumentUpgraderLaws
+{
+  protected override IDocumentUpgrader CreateUpgrader() => new RenameUpgrader(1, "rows", "cells");
+
+  protected override JsonObject SampleDocument =>
+    new() { ["SchemaVersion"] = 1, ["rows"] = new JsonArray(1, 2) };
+
+  protected override JsonObject? UnupgradableDocument => new() { ["SchemaVersion"] = 1 };
+}
+
+/// <summary>Runs <see cref="IVersionedDocumentLaws"/> against the test double <see cref="FileDocument"/>.</summary>
+[TestFixture]
+public class FileDocumentLaws : IVersionedDocumentLaws
+{
+  private string _directory = null!;
+
+  [SetUp]
+  public void CreateDirectory() =>
+    _directory = Directory
+      .CreateDirectory(
+        Path.Combine(Path.GetTempPath(), $"flowthru-document-laws-{Guid.NewGuid():N}")
+      )
+      .FullName;
+
+  [TearDown]
+  public void RemoveDirectory() => Directory.Delete(_directory, recursive: true);
+
+  protected override IVersionedDocument CreateDocument() =>
+    new FileDocument(Path.Combine(_directory, "sheets.json"), current: 3);
+
+  protected override JsonObject SampleDocument =>
+    new() { ["SchemaVersion"] = 3, ["values"] = new JsonArray(1, 2) };
+
+  protected override JsonObject OtherDocument =>
+    new()
+    {
+      ["SchemaVersion"] = 3,
+      ["sheets"] = new JsonObject { ["a"] = "b" },
+    };
+}
