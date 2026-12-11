@@ -47,7 +47,16 @@ public class ConstraintPreFlightTests
       b.RegisterCatalog(_ => new ForbiddenUseCatalog());
       b.RegisterFlow<ForbiddenUseCatalog>(
         "main",
-        c => FlowBuilder.CreateFlow("main", p => p.AddStep<int, int>("copy", x => x, c.Seed, c.Raw))
+        c =>
+          FlowBuilder.CreateFlow(
+            "main",
+            p =>
+              // FT1415 and FT1102 flag this at build time; pre-flight catches
+              // the flows the analyzers can't see.
+#pragma warning disable FT1415, FT1102
+              p.AddStep<int, int>("copy", x => x, c.Seed, c.Raw)
+#pragma warning restore FT1415, FT1102
+          )
       );
     });
     await using var sp = services.BuildServiceProvider();
@@ -94,7 +103,9 @@ public class ConstraintPreFlightTests
     var flow = FlowBuilder.CreateFlow(
       "main",
       p =>
+#pragma warning disable FT1102 // the pre-flight backstop is what's under test
         p.AddStep<int, int>("write", x => x, catalog.Seed, catalog.Ledger)
+#pragma warning restore FT1102
           .AddStep<int, int>("copy", x => x, catalog.Seed, catalog.Copy)
     );
 

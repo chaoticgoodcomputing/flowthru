@@ -108,7 +108,10 @@ public class ReadOnlyBindingPreFlightTests
     var (result, _) = await Run(c =>
       FlowBuilder.CreateFlow(
         "main",
-        p => p.AddStep<int, int>("refresh", x => x, c.Seed, c.ConstrainedActive)
+        p =>
+#pragma warning disable FT1102 // the pre-flight backstop is what's under test
+          p.AddStep<int, int>("refresh", x => x, c.Seed, c.ConstrainedActive)
+#pragma warning restore FT1102
       )
     );
 
