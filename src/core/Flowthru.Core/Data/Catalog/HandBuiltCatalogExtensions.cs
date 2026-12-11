@@ -37,7 +37,7 @@ public static class HandBuiltCatalogExtensions
   {
     ArgumentNullException.ThrowIfNull(catalog);
     ArgumentNullException.ThrowIfNull(context);
-    if (catalog.HasBoundItems)
+    if (catalog.HasDeclaredItems)
     {
       throw new InvalidOperationException(
         $"Catalog '{catalog.CatalogLabel}': an item is already declared, so its binding "

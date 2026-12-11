@@ -75,12 +75,6 @@ public abstract class CatalogAbstract
   }
 
   /// <summary>
-  /// <c>true</c> once any item has been declared (and bound), after which the
-  /// binding context can no longer change.
-  /// </summary>
-  internal bool HasBoundItems => !_propertyCache.IsEmpty;
-
-  /// <summary>
   /// When <c>true</c>, every item must declare a binding with <c>.Bind(…)</c>;
   /// an item without one fails when declared instead of getting the implicit
   /// in-memory binding. Defaults to <c>false</c>. Analyzer FT1410 reports an
@@ -178,8 +172,11 @@ public abstract class CatalogAbstract
   /// </summary>
   private protected virtual object? SelectedEnvironmentValue => null;
 
-  /// <summary><c>true</c> once any item has been declared (and bound).</summary>
-  private protected bool HasDeclaredItems => !_propertyCache.IsEmpty;
+  /// <summary>
+  /// <c>true</c> once any item has been declared (and bound), after which the
+  /// binding context and the environment can no longer change.
+  /// </summary>
+  internal bool HasDeclaredItems => !_propertyCache.IsEmpty;
 
   private IItem<T> Bind<T, TEnv>(ItemAnchor<T, TEnv> item)
     where T : notnull
