@@ -11,8 +11,11 @@ namespace Flowthru.Data.Catalog;
 /// <para>
 /// An object persists, can be written, and can say where its bytes live
 /// (<c>.ByteAddressable()</c>), so an engine such as DuckDB reads and writes
-/// it natively. It can't stage a write: a <c>PUT</c> replaces the object at
-/// once, so an item that opts into <c>.Staged()</c> can't be bound to it.
+/// it natively. An item on it can have a staging item (<c>.Staged()</c>): an
+/// object of the same name under <c>.staging/</c> beside it, in the same
+/// bucket, published by a server-side copy that then deletes the staging
+/// object. A <c>PUT</c> already replaces an object at once, so a write has
+/// no hidden stage of its own.
 /// </para>
 /// <para>
 /// Configurable under <c>Flowthru:Catalog:&lt;Label&gt;</c>: <c>Bucket</c>
@@ -23,8 +26,13 @@ public sealed record S3Medium
   : Medium<S3Medium>,
     IWritableMedium,
     IPersistentMedium,
-    IByteAddressableBinding
+    IByteAddressableBinding,
+    IStageableBinding,
+    IInPlacePublishBinding
 {
+  /// <summary>The key prefix beside an object that holds its staging item's object.</summary>
+  public const string StagingPrefix = ".staging";
+
   /// <summary>Configuration key of <see cref="Bucket"/>.</summary>
   public const string BucketKey = "Bucket";
 
@@ -84,6 +92,40 @@ public sealed record S3Medium
   /// <inheritdoc/>
   public ISupportsByteLocation CreateByteLocation(BindingContext context) =>
     (ISupportsByteLocation)CreateMedium(context);
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// The item's format on the object of the same name under
+  /// <see cref="StagingPrefix"/> beside it (<see cref="StagingMedium"/>), so
+  /// publishing is a server-side copy. Configure another place under the
+  /// staging item's label (<c>Flowthru:Catalog:Orders.Staging:Key</c>).
+  /// </remarks>
+  public IBinding<T> DeriveStaging<T>(StagingRequest<T> item)
+    where T : notnull
+  {
+    ArgumentNullException.ThrowIfNull(item);
+    return item.OnMedium(StagingMedium());
+  }
+
+  /// <summary>
+  /// Where an object here stages: the same name under
+  /// <see cref="StagingPrefix"/> beside it, in the same bucket,
+  /// <c>raw/orders.csv</c> at <c>raw/.staging/orders.csv</c>.
+  /// </summary>
+  public S3Medium StagingMedium()
+  {
+    var slash = Key.LastIndexOf('/');
+    return this with
+    {
+      Key = slash < 0
+        ? $"{StagingPrefix}/{Key}"
+        : $"{Key[..slash]}/{StagingPrefix}/{Key[(slash + 1)..]}",
+    };
+  }
+
+  /// <inheritdoc/>
+  public ISupportsInPlacePublish CreateInPlacePublish(BindingContext context) =>
+    (ISupportsInPlacePublish)CreateMedium(context);
 
   private static string? NonBlank(IReadOnlyDictionary<string, string> values, string key)
   {
