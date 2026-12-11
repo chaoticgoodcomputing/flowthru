@@ -180,6 +180,11 @@ public class FUnitCatalogContext : FUnitContext
         ex
       );
     }
+    // No configuration and no data root: item tests ignore overrides. The
+    // test's services are there for a fixture binding that needs one.
+    catalog.AttachBindingContext(
+      new BindingContext(services: new CatalogServices(ServiceProvider))
+    );
     catalog.ReplaceBinding(itemName, replacement);
     object? value;
     try

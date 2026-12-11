@@ -14,9 +14,19 @@ public class S3ReadDependencyLaws : IExtensionServiceDependencyLaws
   protected override IExtensionServiceDependency? CreateOtherResource() => null;
 }
 
-// No ICapacityConstrainableLaws subclass: ClampTo leaves WriteCapacity
-// unbounded (S3ReadDependency.cs), which ClampLowersLaw rejects. Whether the
-// shared read-buffer key should honour a write clamp is an open question.
+/// <summary>
+/// Runs <see cref="ICapacityConstrainableLaws"/> against <see cref="S3ReadDependency"/>,
+/// read through <see cref="S3ReadProfileContributor"/>.
+/// </summary>
+[TestFixture]
+public class S3ReadDependencyCapacityLaws : ICapacityConstrainableLaws
+{
+  protected override ICapacityConstrainable CreateDependency() =>
+    new S3ReadDependency(ReadCapacity: 4);
+
+  protected override ServiceProfile ProfileOf(IExtensionServiceDependency dependency) =>
+    new S3ReadProfileContributor().Contribute(new ServiceDependency.External(dependency))!;
+}
 
 /// <summary>Runs <see cref="IServiceProfileContributorLaws"/> against <see cref="S3ReadProfileContributor"/>.</summary>
 [TestFixture]

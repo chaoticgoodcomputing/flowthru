@@ -404,7 +404,11 @@ public sealed class CheckCache
   /// Invalid marks aren't cache: they're saved to the recorded metadata
   /// (<see cref="InvalidityChanges"/>).
   /// </summary>
-  public async Task SaveAsync(
+  /// <returns>
+  /// The save's error when the write failed; <c>null</c> when it was saved, or
+  /// when there was nothing to save or the stored manifest is refused.
+  /// </returns>
+  public async Task<RuntimeError?> SaveAsync(
     IItem<CacheManifest> item,
     CancellationToken cancellationToken = default
   )
@@ -413,12 +417,16 @@ public sealed class CheckCache
     lock (_gate)
     {
       if (_recorded.Count == 0 && _observed.Count == 0)
-        return;
+        return null;
     }
     var load = await CacheManifestStore.LoadAsync(item, cancellationToken).ConfigureAwait(false);
     if (!load.TryGetManifest(out var onDisk))
-      return;
-    _ = await item.Save(ApplyTo(onDisk)).Run(cancellationToken).ConfigureAwait(false);
+      return null;
+    return
+      await item.Save(ApplyTo(onDisk)).Run(cancellationToken).ConfigureAwait(false)
+        is EffResult<FlowUnit>.Failure failure
+      ? failure.Error
+      : null;
   }
 
   private static NodeFingerprint EntryOf(Dictionary<string, NodeFingerprint> entries, string key) =>

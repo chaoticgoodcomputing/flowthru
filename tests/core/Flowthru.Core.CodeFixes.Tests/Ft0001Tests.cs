@@ -191,4 +191,83 @@ public class Ft0001Tests
       )
     );
   }
+
+  private const string TwoSwitches = """
+            public static string Pick(Deployment env) => env {|FT0001:switch|}
+            {
+                Development => "parquet",
+                Production => "postgres",
+            };
+
+            public static int Rank(Deployment env) => env {|FT0001:switch|}
+            {
+                Development => 0,
+                Staging => 1,
+            };
+    """;
+
+  private const string TwoSwitchesFixed = """
+            public static string Pick(Deployment env) => env switch
+            {
+                Development => "parquet",
+                Production => "postgres",
+                Staging => throw new NotImplementedException(),
+            };
+
+            public static int Rank(Deployment env) => env switch
+            {
+                Development => 0,
+                Staging => 1,
+                Production => throw new NotImplementedException(),
+            };
+    """;
+
+  [Test]
+  public async Task FixAll_FixesTwoSwitchesInOneDocument() =>
+    await new CSharpCodeFixTest<
+      ClosedSumExhaustivenessAnalyzer,
+      Ft0001AddMissingArmsFix,
+      NUnit4Verifier
+    >
+    {
+      TestCode = Consumer(TwoSwitches),
+      FixedCode = Consumer(TwoSwitchesFixed),
+      NumberOfIncrementalIterations = 2,
+      NumberOfFixAllIterations = 1,
+    }.RunAsync();
+
+  [Test]
+  public async Task FixAll_FixesSwitchesAcrossDocuments()
+  {
+    static string Second(string member) =>
+      $$"""
+        namespace Sample
+        {
+            using System;
+            using static Sample.Deployment;
+
+            public static class Other
+            {
+        {{member}}
+            }
+        }
+        """;
+
+    var test = new CSharpCodeFixTest<
+      ClosedSumExhaustivenessAnalyzer,
+      Ft0001AddMissingArmsFix,
+      NUnit4Verifier
+    >
+    {
+      NumberOfIncrementalIterations = 4,
+      NumberOfFixAllIterations = 1,
+      // Fix All in Document fixes one document per pass.
+      NumberOfFixAllInDocumentIterations = 2,
+    };
+    test.TestState.Sources.Add(("/0/A.cs", Consumer(TwoSwitches)));
+    test.TestState.Sources.Add(("/0/B.cs", Second(TwoSwitches)));
+    test.FixedState.Sources.Add(("/0/A.cs", Consumer(TwoSwitchesFixed)));
+    test.FixedState.Sources.Add(("/0/B.cs", Second(TwoSwitchesFixed)));
+    await test.RunAsync();
+  }
 }

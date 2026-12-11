@@ -175,7 +175,12 @@ public static class StepOutputs
   private static async Task DiscardAll(IEnumerable<StepOutput> outputs, CancellationToken ct)
   {
     foreach (var output in outputs)
-      await output.Discard().Run(ct).ConfigureAwait(false);
+    {
+      if (
+        await output.Discard().Run(ct).ConfigureAwait(false) is EffResult<FlowUnit>.Failure failed
+      )
+        Flow.PartialPublish.WarnDiscardFailed(output.Logger, output.Label, failed.Error);
+    }
   }
 }
 

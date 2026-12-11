@@ -25,7 +25,7 @@ public sealed class GqlQueryStorageAdapter<TResult, T>
   where T : class
 {
   /// <inheritdoc/>
-  public string StorageKind => "gql";
+  public string StorageKind => GqlStorageKind.Value;
 
   private readonly GqlQuery<TResult, T> _query;
 
@@ -126,7 +126,7 @@ public sealed class GqlQueryStorageAdapter<TFilter, TResult, T>
   where T : class
 {
   /// <inheritdoc/>
-  public string StorageKind => "gql";
+  public string StorageKind => GqlStorageKind.Value;
 
   private readonly GqlQuery<TFilter, TResult, T> _query;
 

@@ -77,6 +77,26 @@ public class PythonExecutorConflictTests
     });
   }
 
+  [Test]
+  public void PythonStep_DeclaringTheExecutorItself_ListsItOnce()
+  {
+    var step = MakeStep(
+      "s",
+      new RecordingExecutor(),
+      ItemFactory.Singleton.Memory<int>("dep3-in"),
+      ItemFactory.Singleton.Memory<int>("dep3-out"),
+      services: new[] { ServiceDependency.Of<IPythonExecutor>() }
+    );
+
+    Assert.That(
+      step.ServiceDependencies.Count(d =>
+        d is ServiceDependency.CSharp cs && cs.ServiceType == typeof(IPythonExecutor)
+      ),
+      Is.EqualTo(1),
+      "The executor is appended only when the caller didn't already declare it."
+    );
+  }
+
   // ── Contributor maps the executor dep to its capacity ──────────────────
 
   [Test]

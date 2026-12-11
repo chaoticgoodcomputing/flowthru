@@ -252,7 +252,10 @@ public static class BulkTransferNegotiation
     if (StreamingViews.Of<T>(source) is { } direct)
       return direct;
 
+    // Withheld, like the sink, when the item's constraints forbid reading.
     var item = source as Item<IEnumerable<T>>;
+    if (item is { PermitsRead: false })
+      return null;
     return item?.Capabilities?.Get<ISupportsStreamingView<T>>(ItemCapability.Streamable)
       ?? StreamingViews.Of<T>(item?.Storage);
   }

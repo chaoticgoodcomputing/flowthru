@@ -97,7 +97,7 @@ public sealed class TorchrunLauncher : IPythonLauncher
   )
   {
     var binary =
-      BinaryPath ?? Path.Combine(Path.GetDirectoryName(pyExe) ?? string.Empty, "torchrun");
+      ResolveBinary(pyExe);
 
     var psi = new ProcessStartInfo
     {
@@ -142,17 +142,9 @@ public sealed class TorchrunLauncher : IPythonLauncher
   /// emit false positives that block legitimate setups.
   /// </para>
   /// </remarks>
-  public Validated<PreFlightError, FlowUnit> Probe()
+  public Validated<PreFlightError, FlowUnit> Probe(string pyExe)
   {
-    var binary = BinaryPath;
-    if (string.IsNullOrWhiteSpace(binary))
-    {
-      // Without a pyExe context we can't resolve the venv binary; assume
-      // it's reachable on PATH and let the launch attempt surface a
-      // PreFlightError if not.
-      binary = "torchrun";
-    }
-
+    var binary = ResolveBinary(pyExe);
     if (!IsBinaryAvailable(binary))
     {
       return Validated<PreFlightError, FlowUnit>.Fail(
@@ -202,6 +194,11 @@ public sealed class TorchrunLauncher : IPythonLauncher
     var clauses = Enumerable.Range(1, NProcPerNode - 1).Select(i => $"{i}:3");
     return string.Join(",", clauses);
   }
+
+  // Build and Probe resolve the binary the same way: the configured path,
+  // else the torchrun script next to the venv's interpreter.
+  private string ResolveBinary(string pyExe) =>
+    BinaryPath ?? Path.Combine(Path.GetDirectoryName(pyExe) ?? string.Empty, "torchrun");
 
   private static bool IsBinaryAvailable(string path)
   {

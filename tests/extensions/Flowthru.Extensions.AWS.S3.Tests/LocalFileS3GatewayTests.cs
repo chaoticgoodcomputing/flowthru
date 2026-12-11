@@ -39,6 +39,62 @@ public class LocalFileS3GatewayTests
   }
 
   [Test]
+  public async Task PutObject_StagesUnderAHiddenRecognizableName()
+  {
+    var seen = new List<string>();
+    var content = new ObservingStream(
+      Encoding.UTF8.GetBytes("staged"),
+      () => seen.AddRange(Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))
+    );
+
+    await _gateway.PutObject("b", "dir/obj.bin", content, default);
+
+    Assert.Multiple(() =>
+    {
+      Assert.That(seen, Has.Count.EqualTo(1));
+      Assert.That(Path.GetFileName(seen[0]), Does.StartWith(".obj.bin.flowthru-staged-"));
+      Assert.That(
+        Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories).Select(Path.GetFileName),
+        Is.EqualTo(new[] { "obj.bin" })
+      );
+    });
+  }
+
+  // Runs a callback on the first read, while the gateway is writing.
+  private sealed class ObservingStream(byte[] payload, Action onFirstRead) : MemoryStream(payload)
+  {
+    private bool _observed;
+
+    public override Task<int> ReadAsync(
+      byte[] buffer,
+      int offset,
+      int count,
+      CancellationToken cancellationToken
+    )
+    {
+      Observe();
+      return base.ReadAsync(buffer, offset, count, cancellationToken);
+    }
+
+    public override ValueTask<int> ReadAsync(
+      Memory<byte> buffer,
+      CancellationToken cancellationToken = default
+    )
+    {
+      Observe();
+      return base.ReadAsync(buffer, cancellationToken);
+    }
+
+    private void Observe()
+    {
+      if (_observed)
+        return;
+      _observed = true;
+      onFirstRead();
+    }
+  }
+
+  [Test]
   public void GetObject_Missing_ThrowsFileNotFound()
   {
     Assert.That(

@@ -51,6 +51,20 @@ public class PreFlightFailureMetadataTests
       });
   }
 
+  private sealed class CapturingPreRunProvider : IMetadataProvider
+  {
+    public List<FlowMetadataContext> Received { get; } = [];
+
+    public string ProviderId => "test.capture.pre";
+
+    public FlowIO<FlowUnit> Emit(FlowMetadataContext ctx) =>
+      FlowIO.Lift(() =>
+      {
+        Received.Add(ctx);
+        return FlowUnit.Default;
+      });
+  }
+
   private string _dir = null!;
 
   [SetUp]
@@ -76,6 +90,7 @@ public class PreFlightFailureMetadataTests
     var input = Path.Combine(_dir, "companies.json");
     File.WriteAllText(input, """[{"Id":"C1","Rating":-1}]""");
     var capture = new CapturingPostRunProvider();
+    var preRun = new CapturingPreRunProvider();
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
     {
@@ -88,13 +103,18 @@ public class PreFlightFailureMetadataTests
             p => p.AddStep("copy", (IEnumerable<Company> r) => r, c.Companies, c.Copy)
           )
       );
-      b.ConfigureMetadata(m => m.AddProvider(capture));
+      b.ConfigureMetadata(m => m.AddProvider(capture).AddProvider(preRun));
     });
     using var sp = services.BuildServiceProvider();
 
     var result = await sp.GetRequiredService<IFlowthruService>().RunAsync();
 
     Assert.That(result.HasFailures, Is.True);
+    Assert.That(
+      preRun.Received.Select(c => c.EffectiveFlow.Steps.Select(s => s.Label).Single()),
+      Is.EqualTo(new[] { "copy" }),
+      "pre-run metadata shows the flow that would have run"
+    );
     Assert.That(
       result.StepResults.OfType<StepResult.Failed>().Select(f => f.Error),
       Has.Some.InstanceOf<RuntimeError.PreFlightFailed>()

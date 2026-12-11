@@ -21,25 +21,21 @@ internal static class TestBuiltins
   /// <summary>
   /// <paramref name="item"/> declaring the built-ins <paramref name="labels"/>
   /// names at their Auto timings; the read-side ones when none are named.
+  /// Declared through the public <c>WithChecks(…)</c>, the path users take.
   /// </summary>
   internal static IItem<T> Declaring<T>(this IItem<T> item, params string[] labels)
-  {
-    var source = (Item<T>)item;
-    var builtins = BuiltinCheckSet.Empty;
-    foreach (var label in labels.Length > 0 ? labels : ReadSide)
-      builtins = builtins.Add(new BuiltinCheck(label, CheckAt.Auto));
-    return new Item<T>(
-      source.Label,
-      source.Storage,
-      source.Checks,
-      logger: null,
-      source.ResourceChecks,
-      source.BindingDependencies,
-      source.BindingTraits,
-      source.Constraints,
-      source.StructuralChecks,
-      source.Observations,
-      builtins
-    );
-  }
+    where T : notnull =>
+    item.WithChecks(c =>
+    {
+      foreach (var label in labels.Length > 0 ? labels : ReadSide)
+        c = label switch
+        {
+          BuiltinChecks.ShouldExist => c.CheckExists(),
+          BuiltinChecks.ShouldConformToSchema => c.CheckConformsToSchema(),
+          BuiltinChecks.EveryRowShouldDeserialize => c.CheckEveryRowDeserializes(),
+          BuiltinChecks.WriteTargetShouldBeReachable => c.CheckWriteTarget(),
+          _ => throw new ArgumentException($"'{label}' isn't a built-in check.", nameof(labels)),
+        };
+      return c;
+    });
 }

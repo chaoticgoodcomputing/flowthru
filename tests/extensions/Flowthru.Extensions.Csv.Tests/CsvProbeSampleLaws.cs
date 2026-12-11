@@ -15,34 +15,8 @@ namespace Flowthru.Extensions.Csv.Tests;
 /// single-row CSV with the same field-name set, preserving absence
 /// and order.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <strong>Known gap: CSV's ProbeSample does not yet implement
-/// partial-match.</strong> CsvHelper's default header-validation
-/// requires every schema column (including optionals) to be present
-/// in the data, and bails at the first missing header rather than
-/// emitting a complete diff. Both behaviors violate the
-/// <see cref="IStorageAdapter{T}.ProbeSample"/> contract:
-/// </para>
-/// <list type="bullet">
-///   <item>Optional fields ought to be tolerable when absent.</item>
-///   <item>Missing required fields should surface as
-///     <c>SchemaMismatch</c> with the full set of missing fields named
-///     in one diff, not stop at the first one.</item>
-/// </list>
-/// <para>
-/// <see cref="EnforcesPartialMatchOnProbeSample"/> is set to
-/// <c>false</c> until the CSV adapter is brought into conformance —
-/// likely by walking the CSV header row up front, comparing to
-/// <see cref="Flowthru.Data.Schema.Mapping.PropertyMappingPlan{TRow}.RequiredFieldNames"/>,
-/// and emitting the diff before deferring to CsvHelper's row-iteration.
-/// </para>
-/// </remarks>
 public sealed class CsvProbeSampleLaws : IProbeSampleLaws<IEnumerable<ProbeSampleKitRow>>
 {
-  /// <inheritdoc/>
-  protected override bool EnforcesPartialMatchOnProbeSample => false;
-
   /// <inheritdoc/>
   protected override Task<byte[]> ProjectJsonPayloadAsync(string jsonPayload)
   {

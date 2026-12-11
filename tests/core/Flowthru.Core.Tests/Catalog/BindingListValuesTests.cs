@@ -57,6 +57,23 @@ public class BindingListValuesTests
     Assert.That(resolved.NullValues, Is.EqualTo(new[] { "", "NA", "-" }));
   }
 
+  [TestCase(true)]
+  [TestCase(false)]
+  public void ConfiguredSingleValue_IsAOneElementList(bool codeHasAList)
+  {
+    string[]? codeList = codeHasAList ? ["", "NA", "N/A"] : null;
+    var configuration = new ConfigurationBuilder()
+      .AddInMemoryCollection(
+        new Dictionary<string, string?> { ["Flowthru:Catalog:Rows:NullValues"] = "NULL" }
+      )
+      .Build();
+    var context = new BindingContext(configuration: configuration);
+
+    var resolved = (FakeListBinding)context.Resolve<string>("Rows", new FakeListBinding(codeList));
+
+    Assert.That(resolved.NullValues, Is.EqualTo(new[] { "NULL" }));
+  }
+
   [Test]
   public void NoConfiguredList_KeepsTheCodeList()
   {

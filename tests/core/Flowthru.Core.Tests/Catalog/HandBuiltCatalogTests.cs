@@ -2,6 +2,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Flow;
+using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.Validation.PreFlight;
 using Microsoft.Extensions.Configuration;
@@ -57,6 +58,23 @@ public class HandBuiltCatalogTests
       File.ReadAllText(Path.Combine(_root, "_03_Primary", "notes.txt")),
       Is.EqualTo("hello")
     );
+  }
+
+  [Test]
+  public void TheHost_RefusesACatalogWithAHandGivenContext()
+  {
+    var services = new ServiceCollection();
+    services.AddFlowthru(b =>
+      b.RegisterCatalog(_ =>
+        new ShardCatalog().WithBindingContext(new BindingContext(dataRoot: _root))
+      )
+    );
+    using var sp = services.BuildServiceProvider();
+
+    var thrown = Assert.Throws<InvalidOperationException>(
+      () => sp.GetRequiredService<ShardCatalog>()
+    );
+    Assert.That(thrown!.Message, Does.Contain("WithBindingContext"));
   }
 
   [Test]

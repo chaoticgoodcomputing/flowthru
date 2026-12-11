@@ -111,6 +111,7 @@ public class ExcelFormatSerializer<TRow> : IFormatSerializer<TRow>
 {
     public StorageTraits Traits => new StorageTraits { CanWrite = false };
     // All other traits use filesystem baseline defaults
+    // … DeserializeRows and SerializeRows
 }
 ```
 
@@ -119,6 +120,7 @@ public class ExcelFormatSerializer<TRow> : IFormatSerializer<TRow>
 public class MemoryStorageMedium : IStorageMedium
 {
     public StorageTraits Traits => new StorageTraits { IsPersistent = false };
+    // … ReadStream, WriteStream, Exists, ProbeWriteTarget and ServiceDependencies
 }
 ```
 

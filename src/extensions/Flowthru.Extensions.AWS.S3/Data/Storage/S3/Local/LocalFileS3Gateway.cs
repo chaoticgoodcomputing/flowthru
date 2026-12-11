@@ -97,46 +97,11 @@ public sealed class LocalFileS3Gateway : IS3Gateway
       throw new ArgumentNullException(nameof(content));
     var path = ResolvePath(bucket, key);
 
-    var directory = Path.GetDirectoryName(path);
-    if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-    {
-      Directory.CreateDirectory(directory);
-    }
-
-    // Temp file + atomic rename — no partial object is ever observable.
-    var tempPath = $"{path}.tmp.{Guid.NewGuid():N}";
-    try
-    {
-      await using (
-        var fileStream = new FileStream(
-          tempPath,
-          FileMode.Create,
-          FileAccess.Write,
-          FileShare.None,
-          bufferSize: 4096,
-          useAsync: true
-        )
-      )
-      {
-        await content.CopyToAsync(fileStream, ct).ConfigureAwait(false);
-        await fileStream.FlushAsync(ct).ConfigureAwait(false);
-      }
-      File.Move(tempPath, path, overwrite: true);
-    }
-    catch
-    {
-      if (File.Exists(tempPath))
-      {
-        try
-        {
-          File.Delete(tempPath);
-        }
-        catch
-        { /* cleanup is non-fatal */
-        }
-      }
-      throw;
-    }
+    // Hidden staging file + atomic rename: no partial object is ever
+    // observable, and a crash leaves a name Flowthru recognizes.
+    await AtomicFileWrite
+      .WriteAsync(path, (file, token) => content.CopyToAsync(file, token), ct)
+      .ConfigureAwait(false);
   }
 
   /// <inheritdoc/>

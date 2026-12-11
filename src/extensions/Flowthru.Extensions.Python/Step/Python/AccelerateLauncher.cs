@@ -90,7 +90,7 @@ public sealed class AccelerateLauncher : IPythonLauncher
   )
   {
     var binary =
-      BinaryPath ?? Path.Combine(Path.GetDirectoryName(pyExe) ?? string.Empty, "accelerate");
+      ResolveBinary(pyExe);
 
     var psi = new ProcessStartInfo
     {
@@ -130,19 +130,9 @@ public sealed class AccelerateLauncher : IPythonLauncher
   /// <c>accelerate env</c>) is a heavier check deferred until a real
   /// case demonstrates the binary-presence check isn't enough.
   /// </remarks>
-  public Validated<PreFlightError, FlowUnit> Probe()
+  public Validated<PreFlightError, FlowUnit> Probe(string pyExe)
   {
-    var binary = BinaryPath;
-    if (string.IsNullOrWhiteSpace(binary))
-    {
-      // No pyExe context here — assume PATH and let the launch
-      // attempt surface a precise PreFlightError if accelerate isn't
-      // installed. The FTPY3011 pre-flight check from the
-      // requirements algebra already catches "accelerate not in venv"
-      // — this probe is the binary-resolution backstop.
-      binary = "accelerate";
-    }
-
+    var binary = ResolveBinary(pyExe);
     if (!IsBinaryAvailable(binary))
     {
       return Validated<PreFlightError, FlowUnit>.Fail(
@@ -170,6 +160,11 @@ public sealed class AccelerateLauncher : IPythonLauncher
 
     return Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default);
   }
+
+  // Build and Probe resolve the binary the same way: the configured path,
+  // else the accelerate script next to the venv's interpreter.
+  private string ResolveBinary(string pyExe) =>
+    BinaryPath ?? Path.Combine(Path.GetDirectoryName(pyExe) ?? string.Empty, "accelerate");
 
   private static bool IsBinaryAvailable(string path)
   {

@@ -88,6 +88,7 @@ public static class CachePlanBuilder
     // MagicAtlas spent ~2 hours bisecting a 7-step cascade because the
     // signal was unobservable. Populated alongside every uncacheable.Add.
     var uncacheableReasons = new Dictionary<string, StepUncacheableReason>(StringComparer.Ordinal);
+    var staleReasons = new Dictionary<string, string>(StringComparer.Ordinal);
 
     // Producer index — same shape DependencyAnalyzer builds, but we
     // store the producing step's label rather than the step itself so
@@ -251,9 +252,13 @@ public static class CachePlanBuilder
       {
         foreach (var output in step.Outputs)
         {
-          if (!await StillValidAsync(output, checkCache, cancellationToken).ConfigureAwait(false))
+          if (
+            await WhyNotValidAsync(output, checkCache, cancellationToken).ConfigureAwait(false) is
+            { } reason
+          )
           {
             outputsExist = false;
+            staleReasons[step.Label] = reason;
             break;
           }
         }
@@ -288,7 +293,10 @@ public static class CachePlanBuilder
       newStepFingerprints,
       newItemFingerprints,
       uncacheableReasons
-    );
+    )
+    {
+      StaleReasons = staleReasons,
+    };
   }
 
   /// <summary>
@@ -327,26 +335,36 @@ public static class CachePlanBuilder
     return Convert.ToHexString(bytes).Substring(0, 16);
   }
 
-  private static async Task<bool> StillValidAsync(
+  // Why a reused output doesn't hold up; null when it does.
+  private static async Task<string?> WhyNotValidAsync(
     IItem output,
     CheckCache checkCache,
     CancellationToken cancellationToken
   )
   {
-    if (checkCache.InvalidMark(output.Label) is not null)
-      return false;
+    if (checkCache.InvalidMark(output.Label) is { } mark)
+      return $"output '{output.Label}' is marked invalid ('{mark.CheckLabel}' failed)";
     // Run for observations too: a reused output reports its (cached)
     // observed values even when it declares no checks.
     if (
       output.Checking.Declared is not { } checkedItem
       || !(checkedItem.HasChecks || checkedItem.HasObservations)
     )
-      return true;
+      return null;
     var proven = await checkedItem
       .RunStoredChecks(Data.Quality.CheckAt.Promise, writtenByRun: true)
       .Run(cancellationToken)
       .ConfigureAwait(false);
-    return proven is EffResult<Data.Quality.ItemReport>.Success ok && !ok.Value.Errors.Any();
+    return proven switch
+    {
+      EffResult<Data.Quality.ItemReport>.Success ok
+        when ok.Value.Errors.FirstOrDefault() is { } failed =>
+        $"output '{output.Label}' fails check '{failed.Label}'",
+      EffResult<Data.Quality.ItemReport>.Success => null,
+      EffResult<Data.Quality.ItemReport>.Failure f =>
+        $"output '{output.Label}' couldn't be checked: {f.Error.Message}",
+      _ => null,
+    };
   }
 
   private static async Task<string?> TryReadFingerprintAsync(

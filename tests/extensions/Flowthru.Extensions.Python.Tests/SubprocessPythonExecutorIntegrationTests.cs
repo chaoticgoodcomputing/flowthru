@@ -176,6 +176,39 @@ public class SubprocessPythonExecutorIntegrationTests
   }
 
   [Test]
+  public async Task Invoke_OutsideAFlow_RemovesItsTransitDirectory()
+  {
+    var root = Directory.CreateTempSubdirectory("flowthru-transit-").FullName;
+    try
+    {
+      var options = new PythonRuntimeOptions
+      {
+        VenvPath = _venvPath,
+        ModuleSearchPaths = new List<string> { _tempProjectDir },
+      };
+      var executor = new SubprocessPythonExecutor(
+        Options.Create(options),
+        new NullFlattener(),
+        new DirectPythonLauncher(),
+        NullLogger.Instance
+      )
+      {
+        TransitRoot = root,
+      };
+      _liveExecutors.Add(executor);
+
+      var result = await executor.Invoke<byte[], byte[]>("test_steps.bytes_reverse", "rev", [1, 2, 3]).Run();
+
+      AssertSuccess(result, out _);
+      Assert.That(Directory.EnumerateFileSystemEntries(root), Is.Empty);
+    }
+    finally
+    {
+      Directory.Delete(root, recursive: true);
+    }
+  }
+
+  [Test]
   public void GetInterpreterVersion_ReturnsPythonVersionString()
   {
     // The probe shells out to `python --version` once and caches the

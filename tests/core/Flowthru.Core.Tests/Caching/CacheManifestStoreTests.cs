@@ -124,6 +124,18 @@ public class CacheManifestStoreTests
     Assert.That(load.TryGetManifest(out _), Is.False);
   }
 
+  [Test]
+  public async Task LoadAsync_ANewerManifestThisFlowthruCantBind_IsStillReportedAsNewer()
+  {
+    // A later Flowthru changed a field's shape: Steps is no longer a map.
+    var path = Path.Combine(_tempDir, "newer-shape.json");
+    File.WriteAllText(path, """{ "SchemaVersion": 9, "Steps": ["copy"] }""");
+
+    var load = await CacheManifestStore.LoadAsync(MakeManifestItem("newer-shape.json"));
+
+    Assert.That(load, Is.EqualTo(new CacheManifestLoad.Newer(9, path)));
+  }
+
   [TestCase("truncated", """{ "SchemaVersion": 3, "Steps": { "copy": { "Val""")]
   [TestCase("not-json", "this is not JSON")]
   [TestCase("no-version", "{}")]
@@ -201,6 +213,28 @@ public class CacheManifestStoreTests
       "Lineage": { "Shuttles": ["Companies"] }
     }
     """;
+
+  [Test]
+  public async Task UpsertEntriesAsync_ReportsAFailedSave()
+  {
+    // A file where the manifest's directory should be: the write can't land.
+    var blocker = Path.Combine(_tempDir, "not-a-directory");
+    File.WriteAllText(blocker, "");
+    var item = ItemFactory.Singleton.Json<CacheManifest>(
+      "cache-unwritable",
+      Path.Combine(blocker, "cache.json")
+    );
+    var entries = new Dictionary<string, string>(StringComparer.Ordinal) { ["step"] = "hash" };
+
+    var error = await CacheManifestStore.UpsertEntriesAsync(
+      item,
+      entries,
+      new Dictionary<string, string>(),
+      DateTimeOffset.UtcNow
+    );
+
+    Assert.That(error, Is.Not.Null, "the caller warns that the cache wasn't saved");
+  }
 
   [Test]
   public async Task UpsertEntriesAsync_AddsNewStepAndItemEntries()
