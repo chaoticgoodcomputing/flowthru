@@ -8,7 +8,7 @@ using Microsoft.Extensions.Configuration;
 namespace Flowthru.Extensions.Excel.Tests;
 
 /// <summary>
-/// <c>.Bind(b =&gt; b.Excel().AtPath(…).WithSheet(…))</c> yields an
+/// <c>.Bind(b =&gt; b.Excel().WithSheet(…).AtPath(…))</c> yields an
 /// inspectable, read-only Excel binding description whose sheet and null
 /// sentinels configuration can override.
 /// </summary>
@@ -40,15 +40,15 @@ public class ExcelBindingTests
   public void Description_ExposesFormatPathSheetAndNullValues()
   {
     var binding =
-      (ExcelBinding<NullableProductRow>)
+      (FileBinding<IEnumerable<NullableProductRow>, ExcelFormat<NullableProductRow>, LocalMedium>)
         Item.Of<IEnumerable<NullableProductRow>>("Products")
-          .Bind(b => b.Excel().AtPath("products.xlsx").WithSheet("First").WithNullValues(["NA"]))
+          .Bind(b => b.Excel().WithSheet("First").WithNullValues(["NA"]).AtPath("products.xlsx"))
           .Binding!;
 
     Assert.That(binding.Format, Is.EqualTo("excel"));
-    Assert.That(binding.Path, Is.EqualTo("products.xlsx"));
-    Assert.That(binding.Sheet, Is.EqualTo("First"));
-    Assert.That(binding.NullValues, Is.EqualTo(new[] { "NA" }));
+    Assert.That(binding.MediumPart.Path, Is.EqualTo("products.xlsx"));
+    Assert.That(binding.FormatPart.Sheet, Is.EqualTo("First"));
+    Assert.That(binding.FormatPart.NullValues, Is.EqualTo(new[] { "NA" }));
     Assert.That(
       binding.Values,
       Is.EquivalentTo(
@@ -67,7 +67,7 @@ public class ExcelBindingTests
   {
     var rows = Load(
       new BindingContext(dataRoot: _root),
-      b => b.Excel().AtPath("products.xlsx").WithSheet("First")
+      b => b.Excel().WithSheet("First").AtPath("products.xlsx")
     );
 
     Assert.That(rows.Single().OptionalName, Is.EqualTo("first"));
@@ -88,7 +88,7 @@ public class ExcelBindingTests
 
     var rows = Load(
       new BindingContext(configuration: configuration, dataRoot: _root),
-      b => b.Excel().AtPath("products.xlsx").WithSheet("First")
+      b => b.Excel().WithSheet("First").AtPath("products.xlsx")
     );
 
     Assert.That(rows.Single().OptionalName, Is.Null);
@@ -99,12 +99,28 @@ public class ExcelBindingTests
   {
     var context = new BindingContext(dataRoot: _root);
     var binding = Item.Of<IEnumerable<NullableProductRow>>("Products")
-      .Bind(b => b.Excel().AtPath("products.xlsx").WithSheet("First"))
+      .Bind(b => b.Excel().WithSheet("First").AtPath("products.xlsx"))
       .Binding!;
 
     var adapter = context.Resolve("Products", binding).CreateAdapter(context);
 
     Assert.That(adapter.Traits.CanWrite, Is.False);
+  }
+
+  [Test]
+  public void TheFormat_NeitherStreamsNorStages()
+  {
+    var format = typeof(ExcelFormat<NullableProductRow>);
+
+    Assert.That(typeof(IStreamableBinding<NullableProductRow>).IsAssignableFrom(format), Is.False);
+    Assert.That(
+      typeof(IStagedWriteBinding<IEnumerable<NullableProductRow>>).IsAssignableFrom(format),
+      Is.False
+    );
+    Assert.That(
+      typeof(IStreamingSinkBinding<NullableProductRow>).IsAssignableFrom(format),
+      Is.False
+    );
   }
 
   [Test]
@@ -126,7 +142,8 @@ public class ExcelBindingTests
   {
     Assert.That(
       () =>
-        Item.Of<IEnumerable<NullableProductRow>>("Products").Bind(b => b.Excel().WithSheet(sheet)),
+        Item.Of<IEnumerable<NullableProductRow>>("Products")
+          .Bind(b => b.Excel().WithSheet(sheet).AtPath("products.xlsx")),
       Throws.ArgumentException
     );
   }
