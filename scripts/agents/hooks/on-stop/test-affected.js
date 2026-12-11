@@ -1,23 +1,25 @@
 #!/usr/bin/env node
 
 /**
- * Stop hook: runs `nx affected -t test --base="HEAD"` and blocks on failures.
+ * Stop hook: runs `nx affected -t test` against this branch and blocks on failures.
+ * - Base: the merge-base with `main`, so committed branch work counts, plus
+ *   uncommitted and untracked changes (nx compares the base to the working tree).
+ * - nx can't list projects: says the check could not run, without blocking.
  * - No affected projects: skips entirely.
  * - All tests pass: brief success message via systemMessage.
- * - Any test failures: blocks the agent via hookSpecificOutput so it can
- *   address failures before concluding.
- * - Timeout: kills the child and emits a partial-progress block report so
- *   the agent knows tests did not complete.
+ * - Any test failures: blocks the stop with top-level `decision: "block"`, so the
+ *   agent addresses failures before concluding.
+ * - Timeout: kills the child and blocks with a partial-progress report so the
+ *   agent knows tests did not complete.
  *
  * Reads stdin to check stop_hook_active and avoid infinite loops.
- * Reads its own timeout from hooks.json and self-manages a deadline so a
- * partial report is always returned before the host kills the process.
+ * Self-manages a deadline from HOOK_TIMEOUT_SEC so a partial report is always
+ * returned before the host kills the process.
  */
 
 const { spawnSync, spawn } = require('child_process');
-const path = require('path');
-const fs = require('fs');
 const readline = require('readline');
+const { readHookInput, emit, block, notice, repoRoot: findRepoRoot, mainlineBase } = require('./_stop-hook.cjs');
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -66,109 +68,7 @@ function extractFailureBlocks(lines) {
   return resultLines.join('\n').trim();
 }
 
-// ---------------------------------------------------------------------------
-// Bootstrap
-// ---------------------------------------------------------------------------
-
-// Read and parse stdin to detect re-entry.
-let hookInput = {};
-try {
-  const raw = fs.readFileSync('/dev/stdin', 'utf-8').trim();
-  if (raw) hookInput = JSON.parse(raw);
-} catch (_) {
-  // stdin unavailable or empty — treat as first invocation.
-}
-
-// Prevent infinite loop: if we are already in a stop-hook continuation, exit cleanly.
-if (hookInput.stop_hook_active) {
-  process.exit(0);
-}
-
-const repoRoot = path.resolve(__dirname, '../../../..');
-
-// Budget = hook timeout minus a safety buffer so we always return before the
-// host hard-kills the process. Each tool's hook config (Copilot's hooks.json,
-// Claude's settings.json) passes HOOK_TIMEOUT_SEC inline; falls back to 5min
-// if absent.
-const TIMEOUT_BUFFER_MS = 20_000;
-const hookTimeoutSec = Number(process.env.HOOK_TIMEOUT_SEC) || null;
-const budgetMs =
-  hookTimeoutSec != null
-    ? hookTimeoutSec * 1000 - TIMEOUT_BUFFER_MS
-    : 5 * 60 * 1000;
-
-// ---------------------------------------------------------------------------
-// Determine affected projects (those that have a `test` target)
-// ---------------------------------------------------------------------------
-
-const affectedResult = spawnSync(
-  'pnpm',
-  ['nx', 'show', 'projects', '--affected', '--base=HEAD', '--withTarget=test', '--json'],
-  { cwd: repoRoot, encoding: 'utf-8', timeout: 30000 },
-);
-
-let affectedProjects = [];
-try {
-  affectedProjects = JSON.parse(affectedResult.stdout || '[]');
-} catch (_) {
-  // Parse failure — treat as no affected projects.
-}
-
-if (affectedProjects.length === 0) {
-  process.stdout.write(JSON.stringify({
-    systemMessage: 'nx affected test: skipped (no affected projects with test targets in working tree).',
-  }));
-  process.exit(0);
-}
-
-// ---------------------------------------------------------------------------
-// Per-project progress tracking
-// ---------------------------------------------------------------------------
-
-// Set of project names whose `test` task has started executing.
-const projectsStarted = new Set();
-
-// Map<projectName, { status, passed, failed, skipped, total }>
-const projectsCompleted = new Map();
-
-// All output lines (for failure block extraction).
-const outputLines = [];
-
-const startTime = Date.now();
-
-// "> nx run ProjectName:test [--logger ...] [[existing outputs match the cache]]"
-// Matches all :test task lines regardless of trailing flags or cache marker.
-const TASK_START_RE = /^>\s+nx run ([\w.-]+):test/;
-
-// "Passed!  - Failed: 0, Passed: 30, Skipped: 0, Total: 30, Duration: 39 ms - ProjectName.dll (net10.0)"
-// With --logger console;verbosity=minimal, NX strips the "ProjectName: " prefix from summary
-// lines (both live and cached). The project name is recoverable from the dll filename at the end.
-const SUMMARY_RE =
-  /^(Passed!|Failed!)\s+-\s+Failed:\s*(\d+),\s*Passed:\s*(\d+),\s*Skipped:\s*(\d+),\s*Total:\s*(\d+).*-\s+([\w.-]+)\.dll\b/;
-
-function processLine(line) {
-  outputLines.push(line);
-
-  const taskStart = TASK_START_RE.exec(line);
-  if (taskStart) {
-    projectsStarted.add(taskStart[1]);
-    return;
-  }
-
-  const summary = SUMMARY_RE.exec(line);
-  if (summary) {
-    const [, verdict, failed, passed, skipped, total, dllName] = summary;
-    projectsCompleted.set(dllName, {
-      status: verdict === 'Passed!' ? 'passed' : 'failed',
-      failed: parseInt(failed, 10),
-      passed: parseInt(passed, 10),
-      skipped: parseInt(skipped, 10),
-      total: parseInt(total, 10),
-    });
-  }
-}
-
-function buildProjectStatusTable() {
+function buildProjectStatusTable({ affectedProjects, projectsStarted, projectsCompleted, timedOut }) {
   return affectedProjects
     .map((proj) => {
       if (projectsCompleted.has(proj)) {
@@ -187,7 +87,7 @@ function buildProjectStatusTable() {
     .join('\n');
 }
 
-function aggregateCounts() {
+function aggregateCounts(projectsCompleted) {
   const counts = { passed: 0, failed: 0, skipped: 0, total: 0, inconclusive: 0 };
   for (const r of projectsCompleted.values()) {
     counts.passed += r.passed;
@@ -200,103 +100,192 @@ function aggregateCounts() {
 }
 
 // ---------------------------------------------------------------------------
-// Result emission
+// Result building
 // ---------------------------------------------------------------------------
 
-function emitResult(timedOut, exitCode) {
-  const elapsed = Math.round((Date.now() - startTime) / 1000);
-  const counts = aggregateCounts();
+/**
+ * The hook result for a finished (or timed-out) test run: a top-level block on
+ * failure or timeout, a systemMessage on success.
+ */
+function buildResult(run) {
+  const { affectedProjects, projectsCompleted, outputLines, elapsedSec, budgetMs, timedOut, exitCode } = run;
+  const counts = aggregateCounts(projectsCompleted);
   const countsDisplay = formatTestCounts(counts);
-  const completedCount = projectsCompleted.size;
   const totalCount = affectedProjects.length;
-  const statusTable = buildProjectStatusTable();
+  const statusTable = buildProjectStatusTable(run);
 
   if (timedOut) {
-    process.stdout.write(JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: 'Stop',
-        decision: 'block',
-        reason: [
-          `nx affected test TIMED OUT after ${elapsed}s (budget: ${Math.round(budgetMs / 1000)}s).`,
-          `Completed ${completedCount}/${totalCount} test project(s) before deadline.`,
-          '',
-          'Project Status:',
-          statusTable,
-          '',
-          'Partial Test Summary (completed projects only):',
-          countsDisplay,
-        ].join('\n'),
-      },
-    }));
-    process.exit(1);
-    return;
+    return block([
+      `nx affected test TIMED OUT after ${elapsedSec}s (budget: ${Math.round(budgetMs / 1000)}s).`,
+      `Completed ${projectsCompleted.size}/${totalCount} test project(s) before deadline.`,
+      '',
+      'Project Status:',
+      statusTable,
+      '',
+      'Partial Test Summary (completed projects only):',
+      countsDisplay,
+    ].join('\n'));
   }
 
   if (exitCode !== 0 || counts.failed > 0) {
     const failureBlocks = extractFailureBlocks(outputLines);
     const summary = failureBlocks.length > 0 ? failureBlocks : outputLines.slice(-50).join('\n');
-
-    process.stdout.write(JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: 'Stop',
-        decision: 'block',
-        reason: [
-          `nx affected test FAILED (${totalCount} project(s): ${affectedProjects.join(', ')}) — address these failures before concluding.`,
-          '',
-          'Project Status:',
-          statusTable,
-          '',
-          'Test Summary:',
-          countsDisplay,
-          '',
-          summary,
-        ].join('\n'),
-      },
-    }));
-    process.exit(1);
-  } else {
-    process.stdout.write(JSON.stringify({
-      systemMessage: [
-        `nx affected test: passed (${totalCount} project(s): ${affectedProjects.join(', ')}).`,
-        '',
-        'Project Status:',
-        statusTable,
-        '',
-        'Test Summary:',
-        countsDisplay,
-      ].join('\n'),
-    }));
-    process.exit(0);
+    return block([
+      `nx affected test FAILED (${totalCount} project(s): ${affectedProjects.join(', ')}) — address these failures before concluding.`,
+      '',
+      'Project Status:',
+      statusTable,
+      '',
+      'Test Summary:',
+      countsDisplay,
+      '',
+      summary,
+    ].join('\n'));
   }
+
+  return notice([
+    `nx affected test: passed (${totalCount} project(s): ${affectedProjects.join(', ')}).`,
+    '',
+    'Project Status:',
+    statusTable,
+    '',
+    'Test Summary:',
+    countsDisplay,
+  ].join('\n'));
 }
 
 // ---------------------------------------------------------------------------
-// Launch async test run
+// Affected projects
 // ---------------------------------------------------------------------------
 
-const child = spawn(
-  'pnpm',
-  [
-    'nx', 'affected', '-t', 'test',
-    '--base=HEAD',
-    '--output-style=stream',
-    '--logger', 'console;verbosity=minimal',
-  ],
-  { cwd: repoRoot },
-);
+/**
+ * Projects with a `test` target affected since `base`. Returns `{ projects }`, or
+ * `{ error }` when nx could not answer: a failed listing is not an empty one.
+ */
+function listAffectedProjects(repoRoot, base) {
+  const r = spawnSync(
+    'pnpm',
+    ['nx', 'show', 'projects', '--affected', `--base=${base}`, '--withTarget=test', '--json'],
+    { cwd: repoRoot, encoding: 'utf-8', timeout: 30000 },
+  );
+  const tail = (text) => (text || '').trim().split('\n').slice(-10).join('\n');
+  if (r.error) return { error: r.error.message };
+  if (r.status !== 0) return { error: `\`pnpm nx show projects\` exited ${r.status}\n${tail(r.stderr || r.stdout)}` };
+  try {
+    const projects = JSON.parse(r.stdout || '[]');
+    if (Array.isArray(projects)) return { projects };
+  } catch (_) {
+    // fall through to the error below
+  }
+  return { error: `\`pnpm nx show projects\` printed something other than a JSON list\n${tail(r.stdout)}` };
+}
 
-const rlOut = readline.createInterface({ input: child.stdout });
-const rlErr = readline.createInterface({ input: child.stderr });
-rlOut.on('line', processLine);
-rlErr.on('line', processLine);
+// ---------------------------------------------------------------------------
+// Main
+// ---------------------------------------------------------------------------
 
-let timedOut = false;
-const deadlineTimer = setTimeout(() => {
-  timedOut = true;
-  child.kill('SIGTERM');
-}, budgetMs);
+// "> nx run ProjectName:test [--logger ...] [[existing outputs match the cache]]"
+// Matches all :test task lines regardless of trailing flags or cache marker.
+const TASK_START_RE = /^>\s+nx run ([\w.-]+):test/;
 
-child.on('close', (exitCode) => {
-  clearTimeout(deadlineTimer);
-  emitResult(timedOut, exitCode);
-});
+// "Passed!  - Failed: 0, Passed: 30, Skipped: 0, Total: 30, Duration: 39 ms - ProjectName.dll (net10.0)"
+// With --logger console;verbosity=minimal, NX strips the "ProjectName: " prefix from summary
+// lines (both live and cached). The project name is recoverable from the dll filename at the end.
+const SUMMARY_RE =
+  /^(Passed!|Failed!)\s+-\s+Failed:\s*(\d+),\s*Passed:\s*(\d+),\s*Skipped:\s*(\d+),\s*Total:\s*(\d+).*-\s+([\w.-]+)\.dll\b/;
+
+function main() {
+  if (readHookInput().stop_hook_active) emit(null);
+
+  let repoRoot;
+  try {
+    repoRoot = findRepoRoot(process.cwd());
+  } catch (err) {
+    emit(notice(`nx affected test: could not run (${err.message}).`));
+  }
+
+  const mergeBase = mainlineBase(repoRoot);
+  const base = mergeBase || 'HEAD';
+  const baseNote = mergeBase ? 'the merge-base with main' : 'HEAD (no `main` branch found)';
+
+  // Budget = hook timeout minus a safety buffer so we always return before the
+  // host hard-kills the process. Each tool's hook config (Copilot's hooks.json,
+  // Claude's settings.json) passes HOOK_TIMEOUT_SEC inline; falls back to 5min
+  // if absent.
+  const TIMEOUT_BUFFER_MS = 20_000;
+  const hookTimeoutSec = Number(process.env.HOOK_TIMEOUT_SEC) || null;
+  const budgetMs = hookTimeoutSec != null ? hookTimeoutSec * 1000 - TIMEOUT_BUFFER_MS : 5 * 60 * 1000;
+
+  const listing = listAffectedProjects(repoRoot, base);
+  if (listing.error) {
+    emit(notice(
+      `nx affected test: could not run — listing the affected projects failed, so no tests were checked.\n${listing.error}`,
+    ));
+  }
+  const affectedProjects = listing.projects;
+
+  if (affectedProjects.length === 0) {
+    emit(notice(`nx affected test: skipped (no affected projects with test targets since ${baseNote}).`));
+  }
+
+  const run = {
+    affectedProjects,
+    projectsStarted: new Set(), // projects whose `test` task has started executing
+    projectsCompleted: new Map(), // project → { status, passed, failed, skipped, total }
+    outputLines: [], // all output lines, for failure block extraction
+    budgetMs,
+    timedOut: false,
+  };
+  const startTime = Date.now();
+
+  function processLine(line) {
+    run.outputLines.push(line);
+
+    const taskStart = TASK_START_RE.exec(line);
+    if (taskStart) {
+      run.projectsStarted.add(taskStart[1]);
+      return;
+    }
+
+    const summary = SUMMARY_RE.exec(line);
+    if (summary) {
+      const [, verdict, failed, passed, skipped, total, dllName] = summary;
+      run.projectsCompleted.set(dllName, {
+        status: verdict === 'Passed!' ? 'passed' : 'failed',
+        failed: parseInt(failed, 10),
+        passed: parseInt(passed, 10),
+        skipped: parseInt(skipped, 10),
+        total: parseInt(total, 10),
+      });
+    }
+  }
+
+  const child = spawn(
+    'pnpm',
+    ['nx', 'affected', '-t', 'test', `--base=${base}`, '--output-style=stream', '--logger', 'console;verbosity=minimal'],
+    { cwd: repoRoot },
+  );
+
+  readline.createInterface({ input: child.stdout }).on('line', processLine);
+  readline.createInterface({ input: child.stderr }).on('line', processLine);
+
+  const deadlineTimer = setTimeout(() => {
+    run.timedOut = true;
+    child.kill('SIGTERM');
+  }, budgetMs);
+
+  child.on('error', (err) => {
+    clearTimeout(deadlineTimer);
+    emit(notice(`nx affected test: could not run (${err.message}).`));
+  });
+
+  child.on('close', (exitCode) => {
+    clearTimeout(deadlineTimer);
+    const elapsedSec = Math.round((Date.now() - startTime) / 1000);
+    emit(buildResult({ ...run, elapsedSec, exitCode }));
+  });
+}
+
+if (require.main === module) main();
+
+module.exports = { buildResult, extractFailureBlocks };

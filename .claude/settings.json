@@ -30,11 +30,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/agents/hooks/on-stop/check.js",
-            "timeout": 5
-          },
-          {
-            "type": "command",
             "command": "node scripts/agents/hooks/on-stop/test-update-check.js",
             "timeout": 10
           },
