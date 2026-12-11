@@ -134,9 +134,7 @@ public class ObservationFlowTests
                 )
           )
       );
-      b.UseCacheStorage(_ =>
-        ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", _cachePath)
-      );
+      b.UseCacheStorage(c => c.Json().AtPath(_cachePath));
     });
     var sp = services.BuildServiceProvider();
     var service = sp.GetRequiredService<IFlowthruService>();

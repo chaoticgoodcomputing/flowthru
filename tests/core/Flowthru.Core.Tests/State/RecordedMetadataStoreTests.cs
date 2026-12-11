@@ -2,6 +2,7 @@ using Flowthru.Caching;
 using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
 using Flowthru.State;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 
 namespace Flowthru.Core.Tests.State;
@@ -39,8 +40,10 @@ public class RecordedMetadataStoreTests
 
   private string PathOf(string name) => Path.Combine(_dir, name);
 
-  private IItem<RecordedMetadata> Item(string name) =>
-    ItemFactory.Singleton.Json<RecordedMetadata>("flowthru.metadata", PathOf(name));
+  private IItem<RecordedMetadata> MetadataItem(string name) =>
+    TestItems.Bind(
+      Item.Of<RecordedMetadata>("flowthru.metadata").Bind(b => b.Json().AtPath(PathOf(name)))
+    );
 
   private static InvalidItemMark Mark(string check, DateTimeOffset at) =>
     Flowthru.Core.Tests.Caching.TestMarks.Mark(check, $"{check} should hold", "1 row failed", at);
@@ -48,7 +51,7 @@ public class RecordedMetadataStoreTests
   [Test]
   public async Task AMissingDocument_IsMissing_AndStartsEmpty()
   {
-    var load = await RecordedMetadataStore.LoadAsync(Item("missing.json"));
+    var load = await RecordedMetadataStore.LoadAsync(MetadataItem("missing.json"));
 
     Assert.That(load, Is.InstanceOf<RecordedMetadataLoad.Missing>());
     Assert.That(load.TryGetMetadata(out var metadata), Is.True);
@@ -59,7 +62,7 @@ public class RecordedMetadataStoreTests
   [Test]
   public async Task ACurrentDocument_LoadsItsInvalidMarks()
   {
-    var item = Item("current.json");
+    var item = MetadataItem("current.json");
     await item.Save(
         RecordedMetadata.Empty with
         {
@@ -110,9 +113,9 @@ public class RecordedMetadataStoreTests
     );
     var before = File.ReadAllBytes(path);
 
-    var load = await RecordedMetadataStore.LoadAsync(Item("newer.json"));
+    var load = await RecordedMetadataStore.LoadAsync(MetadataItem("newer.json"));
     await RecordedMetadataStore.SaveAsync(
-      Item("newer.json"),
+      MetadataItem("newer.json"),
       new Dictionary<string, InvalidityChange> { ["Mid"] = new InvalidityChange(Mark("x", T1), T1) }
     );
 
@@ -139,9 +142,9 @@ public class RecordedMetadataStoreTests
     File.WriteAllText(path, content);
     var before = File.ReadAllBytes(path);
 
-    var load = await RecordedMetadataStore.LoadAsync(Item($"{name}.json"));
+    var load = await RecordedMetadataStore.LoadAsync(MetadataItem($"{name}.json"));
     await RecordedMetadataStore.SaveAsync(
-      Item($"{name}.json"),
+      MetadataItem($"{name}.json"),
       new Dictionary<string, InvalidityChange> { ["Mid"] = new InvalidityChange(Mark("x", T1), T1) }
     );
 
@@ -154,7 +157,7 @@ public class RecordedMetadataStoreTests
   [Test]
   public async Task Save_MergesEachMarkByItsTimestamp_KeepingAConcurrentRunsMarks()
   {
-    var item = Item("merge.json");
+    var item = MetadataItem("merge.json");
     // Another run recorded a mark on Other, and a later one on Mid.
     await item.Save(
         RecordedMetadata.Empty with
@@ -187,7 +190,7 @@ public class RecordedMetadataStoreTests
   [Test]
   public async Task Save_ALaterClear_RemovesTheMark()
   {
-    var item = Item("clear.json");
+    var item = MetadataItem("clear.json");
     await item.Save(
         RecordedMetadata.Empty with
         {
@@ -213,9 +216,9 @@ public class RecordedMetadataStoreTests
       Assert.Ignore("Uses Unix file modes to make the write fail.");
     var locked = Path.Combine(_dir, "locked");
     Directory.CreateDirectory(locked);
-    var item = ItemFactory.Singleton.Json<RecordedMetadata>(
-      "flowthru.metadata",
-      Path.Combine(locked, "metadata.json")
+    var item = TestItems.Bind(
+      Item.Of<RecordedMetadata>("flowthru.metadata")
+        .Bind(b => b.Json().AtPath(Path.Combine(locked, "metadata.json")))
     );
     File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserExecute);
     try

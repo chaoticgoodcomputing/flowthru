@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Hosting;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -377,9 +378,9 @@ public class ServiceInspectionTests
   /// <summary>Two chained steps that both depend on the same conceptual service.</summary>
   private static void RegisterChainedFlow(IFlowthruBuilder b)
   {
-    var stage1 = ItemFactory.Singleton.Memory<int>("svc-chain-1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("svc-chain-2");
-    var stage3 = ItemFactory.Singleton.Memory<int>("svc-chain-3");
+    var stage1 = TestItems.Memory<int>("svc-chain-1");
+    var stage2 = TestItems.Memory<int>("svc-chain-2");
+    var stage3 = TestItems.Memory<int>("svc-chain-3");
     stage1.Save(7).Run().GetAwaiter().GetResult();
 
     b.RegisterCatalog(_ => new CountingCatalog());

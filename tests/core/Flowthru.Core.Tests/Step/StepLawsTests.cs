@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Prelude;
 using Flowthru.Step;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Step;
 
 namespace Flowthru.Core.Tests.Step;
@@ -21,8 +22,8 @@ public class StepStandardImplLawsTests : IStepNodeLaws<int, int>
 
   protected override IStepNode<int, int> CreateStep()
   {
-    var input = ItemFactory.Singleton.Memory<int>("law-input");
-    var output = ItemFactory.Singleton.Memory<int>("law-output");
+    var input = TestItems.Memory<int>("law-input");
+    var output = TestItems.Memory<int>("law-output");
     return new Step<int, int>(
       label: "double",
       transform: x => FlowIO.Pure(x * 2),

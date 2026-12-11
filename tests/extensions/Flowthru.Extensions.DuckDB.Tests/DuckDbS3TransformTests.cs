@@ -9,6 +9,7 @@ using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.Step.DuckDb;
 using Flowthru.Step.DuckDb.Internal;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Prelude;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -207,9 +208,10 @@ public class DuckDbS3TransformTests
     var s3Events = S3Parquet<EventRow>("events", "in/mixed-events.parquet");
     await Save(s3Events, new[] { MakeEvent(1, "AU", 10.0), MakeEvent(2, "NZ", 20.0) });
 
-    var localRegions = ItemFactory.Enumerable.Parquet<CountryRegionRow>(
-      "country_regions",
-      SysIO.Path.Combine(_localRoot, "regions.parquet")
+    var localRegions = TestItems.Bind(
+      Item.Of<IEnumerable<CountryRegionRow>>("country_regions")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(_localRoot, "regions.parquet")))
     );
     await Save(
       localRegions,
@@ -373,7 +375,7 @@ public class DuckDbS3TransformTests
 
   private IItem<IEnumerable<TRow>> S3Parquet<TRow>(string label, string key)
     where TRow : notnull, IFlatSchema, IBinarySerializable =>
-    ItemFactory.Bind(
+    TestItems.Bind(
       Item.Of<IEnumerable<TRow>>(label)
         .ByteAddressable()
         .Bind(b => b.Parquet().OnS3(_bucket).At($"{_prefix}/{key}")),
@@ -485,7 +487,7 @@ public class DuckDbLocalS3StubTransformTests
     using var provider = services.BuildServiceProvider();
     var context = new BindingContext(services: provider);
 
-    var events = ItemFactory.Bind(
+    var events = TestItems.Bind(
       Item.Of<IEnumerable<EventRow>>("events")
         .ByteAddressable()
         .Bind(b => b.Parquet().OnS3("stub-bucket").At("in/events.parquet")),
@@ -514,7 +516,7 @@ public class DuckDbLocalS3StubTransformTests
       .Run();
     Assert.That(saved, Is.InstanceOf<EffResult<FlowUnit>.Success>());
 
-    var sorted = ItemFactory.Bind(
+    var sorted = TestItems.Bind(
       Item.Of<IEnumerable<EventRow>>("sorted")
         .ByteAddressable()
         .Bind(b => b.Parquet().OnS3("stub-bucket").At("out/sorted.parquet")),

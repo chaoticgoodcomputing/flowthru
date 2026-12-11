@@ -4,6 +4,7 @@ using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using SysIO = System.IO;
 
 namespace Flowthru.Extensions.Metadata.Json.Tests;
@@ -49,7 +50,7 @@ public class JsonMetadataProviderEmitTests
   /// </summary>
   private static BuiltFlow BuildSampleFlow(string label = "sample-flow")
   {
-    var output = ItemFactory.Singleton.Memory<int>("computed");
+    var output = TestItems.Memory<int>("computed");
     return FlowBuilder.CreateFlow(
       label,
       b =>

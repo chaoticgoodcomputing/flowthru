@@ -5,6 +5,7 @@ using Flowthru.Diagnostics.Run;
 using Flowthru.Extensions.Metadata.Diagnostics.Tests.Fixtures;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Extensions.Metadata.Diagnostics.Tests;
 
@@ -20,7 +21,7 @@ public class RowCountProviderTests
 
     // Singleton.Memory uses MemoryStorageAdapter which doesn't
     // implement IHasEfficientCount.
-    var output = ItemFactory.Singleton.Memory<int>("opaque");
+    var output = TestItems.Memory<int>("opaque");
     var flow = FlowBuilder.CreateFlow(
       "flow",
       b =>
@@ -50,7 +51,10 @@ public class RowCountProviderTests
       var logger = new RecordingLogger();
       var provider = new RowCountProvider(new RowCountOptions(), logger);
 
-      var item = ItemFactory.Directory.JsonDocuments<RowCountSchema>("dir-item", dir);
+      var item = TestItems.Bind(
+        Item.Of<DirectoryOf<RowCountSchema>>("dir-item")
+          .Bind(b => b.Directory(f => f.Json()).AtPath(dir))
+      );
       var flow = FlowBuilder.CreateFlow(
         "flow",
         b =>
@@ -88,7 +92,7 @@ public class RowCountProviderTests
     var logger = new RecordingLogger();
     var provider = new RowCountProvider(new RowCountOptions { Enabled = false }, logger);
 
-    var output = ItemFactory.Singleton.Memory<int>("x");
+    var output = TestItems.Memory<int>("x");
     var flow = FlowBuilder.CreateFlow(
       "flow",
       b =>
@@ -106,8 +110,8 @@ public class RowCountProviderTests
     var logger = new RecordingLogger();
     var provider = new RowCountProvider(new RowCountOptions(), logger);
 
-    var inactiveOut = ItemFactory.Singleton.Memory<int>("inactive-out");
-    var activeOut = ItemFactory.Singleton.Memory<int>("active-out");
+    var inactiveOut = TestItems.Memory<int>("inactive-out");
+    var activeOut = TestItems.Memory<int>("active-out");
 
     var flow = FlowBuilder.CreateFlow(
       "merged",
@@ -144,7 +148,7 @@ public class RowCountProviderTests
     var logger = new RecordingLogger();
     var provider = new RowCountProvider(new RowCountOptions { IncludeInputs = true }, logger);
 
-    var output = ItemFactory.Singleton.Memory<int>("never-written");
+    var output = TestItems.Memory<int>("never-written");
     var flow = FlowBuilder.CreateFlow(
       "flow",
       b =>

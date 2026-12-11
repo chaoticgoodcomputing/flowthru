@@ -3,6 +3,7 @@ using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.Step;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.DependencyInjection;
@@ -111,9 +112,9 @@ public class FlowthruServiceTests
     // Per §2.4, all flows registered with the same FlowthruService
     // merge into a single DAG. RunAsync(null) runs the entire
     // merged DAG; both flows' steps must execute.
-    var stage1 = ItemFactory.Singleton.Memory<int>("stage1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("stage2");
-    var stage3 = ItemFactory.Singleton.Memory<int>("stage3");
+    var stage1 = TestItems.Memory<int>("stage1");
+    var stage2 = TestItems.Memory<int>("stage2");
+    var stage3 = TestItems.Memory<int>("stage3");
     await stage1.Save(10).Run();
 
     var services = new ServiceCollection();
@@ -163,9 +164,9 @@ public class FlowthruServiceTests
     // --flow X / RunAsync("X") slices the merged DAG to the
     // subgraph reachable from flow X's declared output items.
     // Steps belonging only to other flows are skipped.
-    var stage1 = ItemFactory.Singleton.Memory<int>("stage1-slice");
-    var stage2 = ItemFactory.Singleton.Memory<int>("stage2-slice");
-    var stage3 = ItemFactory.Singleton.Memory<int>("stage3-slice");
+    var stage1 = TestItems.Memory<int>("stage1-slice");
+    var stage2 = TestItems.Memory<int>("stage2-slice");
+    var stage3 = TestItems.Memory<int>("stage3-slice");
     await stage1.Save(10).Run();
 
     var services = new ServiceCollection();
@@ -217,9 +218,9 @@ public class FlowthruServiceTests
     // a downstream flow's outputs runs the upstream flow's steps too,
     // when intermediate items connect them. This is the §2.4
     // "DataScience pulls in DataEngineering" idiom.
-    var stage1 = ItemFactory.Singleton.Memory<int>("stage1-deps");
-    var stage2 = ItemFactory.Singleton.Memory<int>("stage2-deps");
-    var stage3 = ItemFactory.Singleton.Memory<int>("stage3-deps");
+    var stage1 = TestItems.Memory<int>("stage1-deps");
+    var stage2 = TestItems.Memory<int>("stage2-deps");
+    var stage3 = TestItems.Memory<int>("stage3-deps");
     await stage1.Save(10).Run();
 
     var services = new ServiceCollection();

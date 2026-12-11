@@ -5,6 +5,7 @@ using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Parquet;
 using Flowthru.Extensions.Parquet.Tests.Fixtures;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Storage;
 using SysIO = System.IO;
 
@@ -76,7 +77,9 @@ public class RowGroupStreamingGuardrailTests
 
     // Seed a multi-row-group file so the streaming claim has something
     // to short-circuit.
-    var seedItem = ItemFactory.Enumerable.Parquet<PerfRow>("seed", path, options: options);
+    var seedItem = TestItems.Bind(
+      Item.Of<IEnumerable<PerfRow>>("seed").Bind(b => b.Parquet().WithOptions(options).AtPath(path))
+    );
     var rows = Enumerable
       .Range(0, RowCount)
       .Select(i => new PerfRow
@@ -96,7 +99,9 @@ public class RowGroupStreamingGuardrailTests
     // The actual guardrail: shallow inspect must complete fast enough
     // that a full-file read could not have happened. A correct
     // implementation reads one row group's worth of rows then breaks.
-    var probeItem = ItemFactory.Enumerable.Parquet<PerfRow>("probe", path);
+    var probeItem = TestItems.Bind(
+      Item.Of<IEnumerable<PerfRow>>("probe").Bind(b => b.Parquet().AtPath(path))
+    );
     var sw = Stopwatch.StartNew();
     var inspectResult = await probeItem.BuiltinChecks(BuiltinProbe.Sample, SampleSize).Run();
     sw.Stop();

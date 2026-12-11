@@ -8,10 +8,9 @@ namespace Flowthru.Data.Catalog;
 
 /// <summary>
 /// Standard catalog item implementation that delegates to a storage
-/// adapter. Constructed via the smart constructors in
-/// <see cref="ItemFactory"/> (<c>Json</c>, <c>Memory</c>, etc.) — Flow
-/// and Catalog Developers don't typically name <see cref="Item{T}"/>
-/// directly.
+/// adapter. A catalog builds one for each declaration,
+/// <c>Declare(Item.Of&lt;T&gt;("label")…Bind(…))</c>; Flow and Catalog
+/// Developers don't name <see cref="Item{T}"/> directly.
 /// </summary>
 /// <typeparam name="T">The data type stored at this item.</typeparam>
 public sealed class Item<T>
@@ -31,38 +30,11 @@ public sealed class Item<T>
   private readonly ILogger _logger;
 
   /// <summary>
-  /// An item built over <paramref name="storage"/> without a binding
-  /// description: what <see cref="ItemFactory"/> and a store's own
-  /// <c>ItemFactory</c> constructors return.
+  /// An item Core keeps for itself over <paramref name="storage"/>, with no
+  /// declaration: no checks and no capabilities.
   /// </summary>
-  /// <param name="label">The item's label.</param>
-  /// <param name="storage">The live storage adapter.</param>
-  /// <param name="structuralChecks">
-  /// How the adapter's probes become built-in check results, as the store's
-  /// bindings would contribute them; <see cref="StructuralChecks{T}.Standard"/>
-  /// when <c>null</c>.
-  /// </param>
-  /// <param name="bindingTraits">
-  /// The traits the store's bindings would report, so an item can be
-  /// read-only (<see cref="BindingTraits.ReadOnlyReason"/>) and hermetic
-  /// pre-flight fails a step that writes it; when <c>null</c>,
-  /// <see cref="BindingTraits.Memory"/> for a memory adapter and
-  /// <see cref="BindingTraits.Default"/> otherwise.
-  /// </param>
-  public Item(
-    string label,
-    IStorageAdapter<T> storage,
-    StructuralChecks<T>? structuralChecks = null,
-    BindingTraits? bindingTraits = null
-  )
-    : this(
-      label,
-      storage,
-      ItemChecks<T>.Empty,
-      logger: null,
-      bindingTraits: bindingTraits,
-      structuralChecks: structuralChecks
-    ) { }
+  internal Item(string label, IStorageAdapter<T> storage)
+    : this(label, storage, ItemChecks<T>.Empty, logger: null) { }
 
   /// <summary>
   /// An item that evaluates <paramref name="checks"/> before every save and,
@@ -111,15 +83,15 @@ public sealed class Item<T>
 
   /// <summary>
   /// The views the item's declaration opted into (<c>.Streamable()</c>, …),
-  /// built for the selected environment's binding. <c>null</c> for an item
-  /// built directly from an adapter, which has no declaration.
+  /// built for the selected environment's binding.
+  /// <see cref="ItemCapabilities.None"/> for an item that opted into none.
   /// </summary>
-  internal ItemCapabilities? Capabilities { get; init; }
+  internal ItemCapabilities Capabilities { get; init; } = ItemCapabilities.None;
 
   /// <summary>
   /// The staging the item's binding offers for the selected environment,
   /// read from its halves' capability interfaces. <see cref="ItemStaging{T}.None"/>
-  /// for an item built directly from an adapter.
+  /// for an item Core keeps for itself.
   /// </summary>
   internal ItemStaging<T> Staging { get; init; } = ItemStaging<T>.None;
 

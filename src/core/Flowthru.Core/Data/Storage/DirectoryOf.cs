@@ -7,8 +7,8 @@ namespace Flowthru.Data.Storage;
 /// keyed by full file path. Each entry is one independent unit of
 /// <typeparamref name="T"/>; the directory holds N units of the same
 /// shape. Backing container for
-/// <see cref="DirectoryStorageAdapter{T}"/> and the
-/// <c>ItemFactory.DirectoryOf</c> family of smart constructors.
+/// <see cref="DirectoryStorageAdapter{T}"/>, which items bound with
+/// <c>b.Directory(f =&gt; …)</c> read and write.
 /// </summary>
 /// <typeparam name="T">
 /// Payload type for each file — e.g., <c>byte[]</c> for one binary

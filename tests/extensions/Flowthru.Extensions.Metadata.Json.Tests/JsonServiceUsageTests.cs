@@ -5,6 +5,7 @@ using Flowthru.Diagnostics.Json;
 using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Step;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 using SysIO = System.IO;
 
@@ -61,9 +62,9 @@ public class JsonServiceUsageTests
 
   private static BuiltFlow TwoStepsSharingSerialResource()
   {
-    var root = ItemFactory.Singleton.Memory<int>("su-root");
-    var outA = ItemFactory.Singleton.Memory<int>("su-a");
-    var outB = ItemFactory.Singleton.Memory<int>("su-b");
+    var root = TestItems.Memory<int>("su-root");
+    var outA = TestItems.Memory<int>("su-a");
+    var outB = TestItems.Memory<int>("su-b");
     var deps = new[] { ServiceDependency.Of<ISerialResource>() };
 
     IStepNode Step(string label, IItem<int> output) =>

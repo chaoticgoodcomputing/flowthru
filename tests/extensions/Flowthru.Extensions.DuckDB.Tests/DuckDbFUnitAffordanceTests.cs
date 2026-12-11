@@ -3,6 +3,7 @@ using Flowthru.Extensions.DuckDB.Tests.Fixtures;
 using Flowthru.Step.DuckDb;
 using Flowthru.Step.DuckDb.Internal;
 using Flowthru.Step.Testing;
+using Flowthru.Tests.Kits.Catalog;
 using SysIO = System.IO;
 
 namespace Flowthru.Extensions.DuckDB.Tests;
@@ -55,13 +56,21 @@ public class DuckDbFUnitAffordanceTests : FUnitContext
       inputs: new[]
       {
         DuckDbInputRelation.From(
-          ItemFactory
-            .Enumerable.Parquet<EventRow>("events", SysIO.Path.Combine(Root, "events.parquet"))
+          TestItems
+            .Bind(
+              Item.Of<IEnumerable<EventRow>>("events")
+                .ByteAddressable()
+                .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(Root, "events.parquet")))
+            )
             .InPlace()
         ),
       },
-      output: ItemFactory
-        .Enumerable.Parquet<EventRow>("sorted_events", SysIO.Path.Combine(Root, "sorted.parquet"))
+      output: TestItems
+        .Bind(
+          Item.Of<IEnumerable<EventRow>>("sorted_events")
+            .ByteAddressable()
+            .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(Root, "sorted.parquet")))
+        )
         .InPlace(),
       engine: new InProcessDuckDbEngine()
     );

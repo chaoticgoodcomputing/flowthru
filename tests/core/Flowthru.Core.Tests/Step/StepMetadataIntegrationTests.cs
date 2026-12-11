@@ -6,6 +6,7 @@ using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.Step;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -49,8 +50,8 @@ public class StepMetadataIntegrationTests
     // The FlowBuilder source generator threads its own `this.Label`
     // into the Step constructor's flowLabel parameter; the engine
     // surface (IStepNode.FlowLabel) is the read-back.
-    var input = ItemFactory.Singleton.Memory<int>("flb-input");
-    var output = ItemFactory.Singleton.Memory<int>("flb-output");
+    var input = TestItems.Memory<int>("flb-input");
+    var output = TestItems.Memory<int>("flb-output");
 
     var flow = FlowBuilder.CreateFlow(
       "ds-pipeline",
@@ -73,8 +74,8 @@ public class StepMetadataIntegrationTests
     // FlowBuilder.AddStep must therefore default ServiceDependencies
     // to empty for the lambda case (which is what a Step constructor
     // sees when serviceDependencies is null).
-    var input = ItemFactory.Singleton.Memory<int>("inline-input");
-    var output = ItemFactory.Singleton.Memory<int>("inline-output");
+    var input = TestItems.Memory<int>("inline-input");
+    var output = TestItems.Memory<int>("inline-output");
 
     var flow = FlowBuilder.CreateFlow(
       "inline-flow",
@@ -99,8 +100,8 @@ public class StepMetadataIntegrationTests
     // declare ServiceDependencies up front. The FlowBuilder.Add path
     // must preserve them as-is — it's the only way the engine sees
     // which services the step intends to consume.
-    var input = ItemFactory.Singleton.Memory<int>("svc-input");
-    var output = ItemFactory.Singleton.Memory<int>("svc-output");
+    var input = TestItems.Memory<int>("svc-input");
+    var output = TestItems.Memory<int>("svc-output");
 
     var serviceDeps = new ServiceDependency[] { ServiceDependency.Of<IIntegrationFakeService>() };
 
@@ -141,8 +142,8 @@ public class StepMetadataIntegrationTests
   [Test]
   public void FlowBuilder_Add_StampsFlowLabel_WhenStepConstructedWithoutOne()
   {
-    var input = ItemFactory.Singleton.Memory<int>("chokepoint-in");
-    var output = ItemFactory.Singleton.Memory<int>("chokepoint-out");
+    var input = TestItems.Memory<int>("chokepoint-in");
+    var output = TestItems.Memory<int>("chokepoint-out");
 
     // Construct directly without threading flowLabel — simulates an
     // extension factory that forgot the convention. The chokepoint
@@ -185,8 +186,8 @@ public class StepMetadataIntegrationTests
   [Test]
   public void FlowBuilder_Add_DoesNotOverwrite_ExplicitlySuppliedFlowLabel()
   {
-    var input = ItemFactory.Singleton.Memory<int>("explicit-in");
-    var output = ItemFactory.Singleton.Memory<int>("explicit-out");
+    var input = TestItems.Memory<int>("explicit-in");
+    var output = TestItems.Memory<int>("explicit-out");
 
     var step = new Step<int, int>(
       label: "preset-step",
@@ -254,9 +255,9 @@ public class StepMetadataIntegrationTests
     // Two registered flows merge into a single execution DAG. After
     // merging, each step's FlowLabel must still name the flow that
     // declared it — never the merged container's synthesized label.
-    var stage1 = ItemFactory.Singleton.Memory<int>("merge-stage1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("merge-stage2");
-    var stage3 = ItemFactory.Singleton.Memory<int>("merge-stage3");
+    var stage1 = TestItems.Memory<int>("merge-stage1");
+    var stage2 = TestItems.Memory<int>("merge-stage2");
+    var stage3 = TestItems.Memory<int>("merge-stage3");
     await stage1.Save(0).Run();
 
     // Probe the metadata pathway directly — same surface JSON / Mermaid

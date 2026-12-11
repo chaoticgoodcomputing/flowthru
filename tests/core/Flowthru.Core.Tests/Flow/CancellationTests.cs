@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Core.Tests.Flow;
@@ -20,8 +21,8 @@ public class CancellationTests
   [Test]
   public async Task AlreadyCancelledToken_StopsBeforeFirstStep()
   {
-    var input = ItemFactory.Singleton.Memory<int>("ct-already-in");
-    var output = ItemFactory.Singleton.Memory<int>("ct-already-out");
+    var input = TestItems.Memory<int>("ct-already-in");
+    var output = TestItems.Memory<int>("ct-already-out");
     await input.Save(1).Run();
 
     var stepRan = false;
@@ -66,8 +67,8 @@ public class CancellationTests
   [Test]
   public async Task FreshToken_RunsToCompletion()
   {
-    var input = ItemFactory.Singleton.Memory<int>("ct-fresh-in");
-    var output = ItemFactory.Singleton.Memory<int>("ct-fresh-out");
+    var input = TestItems.Memory<int>("ct-fresh-in");
+    var output = TestItems.Memory<int>("ct-fresh-out");
     await input.Save(2).Run();
 
     var flow = FlowBuilder.CreateFlow(
@@ -85,10 +86,10 @@ public class CancellationTests
   [Test]
   public async Task CancelledBetweenSteps_RemainingStepsSkippedOrCancelled()
   {
-    var stage1 = ItemFactory.Singleton.Memory<int>("ct-mid-stage1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("ct-mid-stage2");
-    var stage3 = ItemFactory.Singleton.Memory<int>("ct-mid-stage3");
-    var stage4 = ItemFactory.Singleton.Memory<int>("ct-mid-stage4");
+    var stage1 = TestItems.Memory<int>("ct-mid-stage1");
+    var stage2 = TestItems.Memory<int>("ct-mid-stage2");
+    var stage3 = TestItems.Memory<int>("ct-mid-stage3");
+    var stage4 = TestItems.Memory<int>("ct-mid-stage4");
     await stage1.Save(1).Run();
 
     using var cts = new CancellationTokenSource();
@@ -144,8 +145,8 @@ public class CancellationTests
   [Test]
   public async Task CancelledDuringAsyncTransform_AwaitsCancellationCleanly()
   {
-    var input = ItemFactory.Singleton.Memory<int>("ct-during-in");
-    var output = ItemFactory.Singleton.Memory<int>("ct-during-out");
+    var input = TestItems.Memory<int>("ct-during-in");
+    var output = TestItems.Memory<int>("ct-during-out");
     await input.Save(1).Run();
 
     using var cts = new CancellationTokenSource();
@@ -195,7 +196,7 @@ public class CancellationTests
         return Task.Delay(TimeSpan.FromSeconds(5), cts.Token);
       }
     );
-    var output = ItemFactory.Singleton.Memory<int>("ct-slow-load-out");
+    var output = TestItems.Memory<int>("ct-slow-load-out");
 
     var flow = FlowBuilder.CreateFlow(
       "ct-load",

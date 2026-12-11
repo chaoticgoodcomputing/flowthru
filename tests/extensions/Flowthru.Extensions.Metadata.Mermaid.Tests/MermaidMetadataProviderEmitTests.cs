@@ -3,6 +3,7 @@ using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Mermaid;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using SysIO = System.IO;
 
 namespace Flowthru.Extensions.Metadata.Mermaid.Tests;
@@ -48,9 +49,9 @@ public class MermaidMetadataProviderEmitTests
   /// </summary>
   private static (BuiltFlow Flow, IItem<int> Raw) BuildSampleFlow(string label = "sample-flow")
   {
-    var raw = ItemFactory.Singleton.Memory<int>("raw");
-    var stage1 = ItemFactory.Singleton.Memory<int>("stage1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("stage2");
+    var raw = TestItems.Memory<int>("raw");
+    var stage1 = TestItems.Memory<int>("stage1");
+    var stage2 = TestItems.Memory<int>("stage2");
 
     var flow = FlowBuilder.CreateFlow(
       label,
@@ -189,9 +190,9 @@ public class MermaidMetadataProviderEmitTests
       .WithFailedStepColor("#C62828")
       .Build();
 
-    var raw = ItemFactory.Singleton.Memory<int>("raw");
-    var stage1 = ItemFactory.Singleton.Memory<int>("stage1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("stage2");
+    var raw = TestItems.Memory<int>("raw");
+    var stage1 = TestItems.Memory<int>("stage1");
+    var stage2 = TestItems.Memory<int>("stage2");
     await raw.Save(0).Run(); // 100/0 → triggers failure in step 'explode'
 
     var flow = FlowBuilder.CreateFlow(
@@ -246,9 +247,9 @@ public class MermaidMetadataProviderEmitTests
       .WithSkippedStepColor("#757575")
       .Build();
 
-    var raw = ItemFactory.Singleton.Memory<int>("raw");
-    var stage1 = ItemFactory.Singleton.Memory<int>("stage1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("stage2");
+    var raw = TestItems.Memory<int>("raw");
+    var stage1 = TestItems.Memory<int>("stage1");
+    var stage2 = TestItems.Memory<int>("stage2");
     await raw.Save(0).Run();
 
     var flow = FlowBuilder.CreateFlow(
@@ -285,8 +286,8 @@ public class MermaidMetadataProviderEmitTests
       .WithSkippedStepColor("#757575")
       .Build();
 
-    var raw = ItemFactory.Singleton.Memory<int>("raw");
-    var stage1 = ItemFactory.Singleton.Memory<int>("stage1");
+    var raw = TestItems.Memory<int>("raw");
+    var stage1 = TestItems.Memory<int>("stage1");
     await raw.Save(1).Run();
 
     var flow = FlowBuilder.CreateFlow(

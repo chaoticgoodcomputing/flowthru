@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Core.Tests.Flow;
 
@@ -35,8 +36,8 @@ public class MultipleWritersTests
   [Test]
   public void Build_WhenTwoStepsWriteSameOutput_ThrowsWithItemAndStepLabels()
   {
-    var input = ItemFactory.Singleton.Memory<int>("two-writers-input");
-    var shared = ItemFactory.Singleton.Memory<int>("two-writers-shared");
+    var input = TestItems.Memory<int>("two-writers-input");
+    var shared = TestItems.Memory<int>("two-writers-shared");
 
     var ex = Assert.Throws<FlowBuildException>(
       () =>
@@ -63,10 +64,10 @@ public class MultipleWritersTests
   {
     // The duplicate-accumulator in DependencyAnalyzer.Analyse must
     // collect every offender, not just the first pair.
-    var inputA = ItemFactory.Singleton.Memory<int>("three-writers-input-a");
-    var inputB = ItemFactory.Singleton.Memory<int>("three-writers-input-b");
-    var inputC = ItemFactory.Singleton.Memory<int>("three-writers-input-c");
-    var shared = ItemFactory.Singleton.Memory<int>("three-writers-shared");
+    var inputA = TestItems.Memory<int>("three-writers-input-a");
+    var inputB = TestItems.Memory<int>("three-writers-input-b");
+    var inputC = TestItems.Memory<int>("three-writers-input-c");
+    var shared = TestItems.Memory<int>("three-writers-shared");
 
     var ex = Assert.Throws<FlowBuildException>(
       () =>
@@ -95,10 +96,10 @@ public class MultipleWritersTests
   {
     // Negative control: ensures the rule is specific to shared outputs,
     // not any shared input.
-    var input = ItemFactory.Singleton.Memory<int>("distinct-input");
-    var outA = ItemFactory.Singleton.Memory<int>("distinct-out-a");
-    var outB = ItemFactory.Singleton.Memory<int>("distinct-out-b");
-    var outC = ItemFactory.Singleton.Memory<int>("distinct-out-c");
+    var input = TestItems.Memory<int>("distinct-input");
+    var outA = TestItems.Memory<int>("distinct-out-a");
+    var outB = TestItems.Memory<int>("distinct-out-b");
+    var outC = TestItems.Memory<int>("distinct-out-c");
 
     var flow = FlowBuilder.CreateFlow(
       "distinct-writers",
@@ -118,10 +119,10 @@ public class MultipleWritersTests
   {
     // The rule rejects multiple writers, not multiple readers — a
     // linear chain that re-reads each predecessor's output is legal.
-    var input = ItemFactory.Singleton.Memory<int>("chain-input");
-    var stepOne = ItemFactory.Singleton.Memory<int>("chain-step-one");
-    var stepTwo = ItemFactory.Singleton.Memory<int>("chain-step-two");
-    var output = ItemFactory.Singleton.Memory<int>("chain-output");
+    var input = TestItems.Memory<int>("chain-input");
+    var stepOne = TestItems.Memory<int>("chain-step-one");
+    var stepTwo = TestItems.Memory<int>("chain-step-two");
+    var output = TestItems.Memory<int>("chain-output");
 
     var flow = FlowBuilder.CreateFlow(
       "read-after-write",

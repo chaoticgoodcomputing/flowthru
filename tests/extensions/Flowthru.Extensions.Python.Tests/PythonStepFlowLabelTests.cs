@@ -2,6 +2,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Step.Python;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.Runtime;
 
@@ -54,8 +55,8 @@ public class PythonStepFlowLabelTests
   [Test]
   public void AddPythonStep_StampsFlowLabelOnEveryStep()
   {
-    var input = ItemFactory.Singleton.Memory<ProbeIn>("flow-label-in");
-    var output = ItemFactory.Singleton.Memory<ProbeOut>("flow-label-out");
+    var input = TestItems.Memory<ProbeIn>("flow-label-in");
+    var output = TestItems.Memory<ProbeOut>("flow-label-out");
 
     var flow = FlowBuilder.CreateFlow(
       "Reporting",
@@ -85,10 +86,10 @@ public class PythonStepFlowLabelTests
   [Test]
   public void AddPythonStep_MultiplePythonStepsInSameFlow_AllShareFlowLabel()
   {
-    var inA = ItemFactory.Singleton.Memory<ProbeIn>("ml-in-a");
-    var outA = ItemFactory.Singleton.Memory<ProbeOut>("ml-out-a");
-    var inB = ItemFactory.Singleton.Memory<ProbeIn>("ml-in-b");
-    var outB = ItemFactory.Singleton.Memory<ProbeOut>("ml-out-b");
+    var inA = TestItems.Memory<ProbeIn>("ml-in-a");
+    var outA = TestItems.Memory<ProbeOut>("ml-out-a");
+    var inB = TestItems.Memory<ProbeIn>("ml-in-b");
+    var outB = TestItems.Memory<ProbeOut>("ml-out-b");
 
     var flow = FlowBuilder.CreateFlow(
       "ModelTraining",
@@ -134,11 +135,11 @@ public class PythonStepFlowLabelTests
   [Test]
   public void AddPythonStep_MultiInputAndMultiOutput_StampsFlowLabel()
   {
-    var inA = ItemFactory.Singleton.Memory<ProbeIn>("multi-in-a");
-    var inB = ItemFactory.Singleton.Memory<ProbeIn>("multi-in-b");
-    var outA = ItemFactory.Singleton.Memory<ProbeOut>("multi-out-a");
-    var outB = ItemFactory.Singleton.Memory<ProbeOut>("multi-out-b");
-    var single = ItemFactory.Singleton.Memory<ProbeOut>("multi-out-c");
+    var inA = TestItems.Memory<ProbeIn>("multi-in-a");
+    var inB = TestItems.Memory<ProbeIn>("multi-in-b");
+    var outA = TestItems.Memory<ProbeOut>("multi-out-a");
+    var outB = TestItems.Memory<ProbeOut>("multi-out-b");
+    var single = TestItems.Memory<ProbeOut>("multi-out-c");
 
     var flow = FlowBuilder.CreateFlow(
       "Clustering",
@@ -159,7 +160,7 @@ public class PythonStepFlowLabelTests
           label: "OneInTwoOut",
           module: "demo",
           function: "one_in_two_out",
-          input: ItemFactory.Singleton.Memory<ProbeIn>("multi-in-c"),
+          input: TestItems.Memory<ProbeIn>("multi-in-c"),
           output: (outA, outB),
           executor: new NoopExecutor()
         );

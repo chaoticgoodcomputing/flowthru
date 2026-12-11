@@ -28,7 +28,7 @@ public class JsonArrayStreamableBindingLaws : IStreamableBindingLaws<JsonExtArra
   }
 
   protected override IItem<IEnumerable<JsonExtArrayRow>> CreateItem() =>
-    ItemFactory.Bind(
+    TestItems.Bind(
       Item.Of<IEnumerable<JsonExtArrayRow>>("Rows")
         .Streamable()
         .Bind(b => b.Json().AtPath($"rows-{Guid.NewGuid():N}.json")),

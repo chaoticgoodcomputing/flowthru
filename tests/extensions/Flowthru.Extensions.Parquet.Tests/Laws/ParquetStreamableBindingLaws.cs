@@ -28,7 +28,7 @@ public class ParquetStreamableBindingLaws : IStreamableBindingLaws<FlatRow>
   }
 
   protected override IItem<IEnumerable<FlatRow>> CreateItem() =>
-    ItemFactory.Bind(
+    TestItems.Bind(
       Item.Of<IEnumerable<FlatRow>>("Rows")
         .Streamable()
         .Bind(b => b.Parquet().AtPath($"rows-{Guid.NewGuid():N}.parquet")),

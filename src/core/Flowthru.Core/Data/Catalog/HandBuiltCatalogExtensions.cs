@@ -1,9 +1,9 @@
 namespace Flowthru.Data.Catalog;
 
 /// <summary>
-/// Ways to give catalogs and items built outside a host what a registered
-/// catalog gets from it: a <see cref="BindingContext"/> (data root, services,
-/// configuration) and declared checks.
+/// Ways to give a catalog built outside a host what a registered catalog gets
+/// from it: a <see cref="BindingContext"/> (data root, services,
+/// configuration).
 /// </summary>
 public static class HandBuiltCatalogExtensions
 {
@@ -43,91 +43,5 @@ public static class HandBuiltCatalogExtensions
     }
     catalog.AttachBindingContext(context);
     return catalog;
-  }
-
-  /// <summary>
-  /// Declare checks on a catalog-free item (one from <see cref="ItemFactory"/>
-  /// or <c>new Item&lt;T&gt;(…)</c>) with the anchor's check surface: built-ins
-  /// (<c>.CheckExists()</c>, <c>.CheckConformsToSchema()</c>,
-  /// <c>.CheckEveryRowDeserializes()</c>, <c>.CheckWriteTarget()</c>), value
-  /// and row checks, observations and constraints. Returns a new item over the
-  /// same storage adapter; <paramref name="item"/> is unchanged.
-  /// </summary>
-  /// <example>
-  /// <code>
-  /// var raw = ItemFactory.Enumerable.Csv&lt;CompanyRow&gt;("Companies", path)
-  ///   .WithChecks(c =&gt; c.CheckExists().CheckConformsToSchema());
-  /// </code>
-  /// </example>
-  /// <param name="item">A catalog-free item.</param>
-  /// <param name="declare">
-  /// Declares the checks on <c>c</c>, an anchor labelled like the item. It may
-  /// not bind: the item already has its storage.
-  /// </param>
-  /// <exception cref="ArgumentException">
-  /// <paramref name="item"/> isn't an <see cref="Item{T}"/> (a derived view
-  /// such as <c>AsStream()</c>).
-  /// </exception>
-  /// <exception cref="InvalidOperationException">
-  /// <paramref name="declare"/> returned <c>null</c> or declared a binding.
-  /// </exception>
-  public static IItem<T> WithChecks<T>(
-    this IItem<T> item,
-    Func<ItemAnchor<T, SingleEnvironment>, ItemAnchor<T, SingleEnvironment>> declare
-  )
-    where T : notnull
-  {
-    ArgumentNullException.ThrowIfNull(item);
-    ArgumentNullException.ThrowIfNull(declare);
-    if (item is not Item<T> source)
-    {
-      throw new ArgumentException(
-        $"WithChecks(…) needs an item built by ItemFactory or new Item<T>(…); item "
-          + $"'{item.Label}' is a {item.GetType().Name}. Declare checks before deriving views.",
-        nameof(item)
-      );
-    }
-    var declared =
-      declare(new ItemAnchor<T, SingleEnvironment>(source.Label))
-      ?? throw new InvalidOperationException(
-        $"Item '{source.Label}': the WithChecks delegate returned null; return the anchor."
-      );
-    if (declared.Binding is not null || declared.BindsPerEnvironment)
-    {
-      throw new InvalidOperationException(
-        $"Item '{source.Label}': WithChecks(…) declares checks only, but the delegate called "
-          + ".Bind(…). The item already has its storage; remove the .Bind."
-      );
-    }
-
-    var checks = source.Checks;
-    foreach (var check in declared.Checks)
-      checks = checks.Add(check);
-    var builtins = source.Builtins;
-    foreach (var builtin in declared.Builtins)
-      builtins = builtins.Add(builtin);
-    var observations = source.Observations;
-    foreach (var observation in declared.Observations)
-      observations = observations.Add(observation);
-    var constraints = declared.Constraints.IsEmpty
-      ? source.Constraints
-      : source.Constraints.Then(declared.Constraints.Apply);
-
-    return new Item<T>(
-      source.Label,
-      source.Storage,
-      checks,
-      source.Logger,
-      source.ResourceChecks,
-      source.BindingDependencies,
-      source.BindingTraits,
-      constraints,
-      source.StructuralChecks,
-      observations,
-      builtins
-    )
-    {
-      Capabilities = source.Capabilities,
-    };
   }
 }

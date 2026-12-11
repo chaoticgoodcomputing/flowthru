@@ -2,22 +2,18 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Extensions.Xml.Tests.Fixtures;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using SysIO = System.IO;
 
 namespace Flowthru.Extensions.Xml.Tests;
 
 /// <summary>
-/// Smart-constructor smoke tests for the
-/// <see cref="XmlItemFactoryExtensions"/> extension methods —
-/// verifies the user-facing surface
-/// <c>ItemFactory.Singleton.Xml&lt;T&gt;(...)</c> and
-/// <c>ItemFactory.Directory.Xml&lt;T&gt;(...)</c> resolves to working
-/// <see cref="IItem{T}"/> instances and round-trips through the
-/// adapter.
+/// Items bound with <c>b.Xml()</c> and <c>b.Directory(f =&gt; f.Xml())</c>
+/// round-trip through the adapter.
 /// </summary>
 [TestFixture]
 [Category("Xml")]
-public class XmlItemFactoryExtensionsTests
+public class XmlItemTests
 {
   private string _root = null!;
 
@@ -43,13 +39,13 @@ public class XmlItemFactoryExtensionsTests
     }
   }
 
-  // ── Singleton.Xml<T> ────────────────────────────────────────────────
+  // ── b.Xml() ────────────────────────────────────────────────
 
   [Test]
   public async Task SingletonXml_RoundTripsThroughAdapter()
   {
     var path = SysIO.Path.Combine(_root, "doc.xml");
-    var item = ItemFactory.Singleton.Xml<XmlTestItem>("doc", path);
+    var item = TestItems.Bind(Item.Of<XmlTestItem>("doc").Bind(b => b.Xml().AtPath(path)));
 
     var input = new XmlTestItem { Name = "Hello", Count = 7 };
     await item.Save(input).Run();
@@ -63,19 +59,21 @@ public class XmlItemFactoryExtensionsTests
   [Test]
   public void SingletonXml_AssignsLabel()
   {
-    var item = ItemFactory.Singleton.Xml<XmlTestItem>(
-      "configured-label",
-      SysIO.Path.Combine(_root, "x.xml")
+    var item = TestItems.Bind(
+      Item.Of<XmlTestItem>("configured-label")
+        .Bind(b => b.Xml().AtPath(SysIO.Path.Combine(_root, "x.xml")))
     );
     Assert.That(item.Label, Is.EqualTo("configured-label"));
   }
 
-  // ── Directory.Xml<T> ────────────────────────────────────────────────
+  // ── b.Directory(f => f.Xml()) ────────────────────────────────────────────────
 
   [Test]
   public async Task DirectoryXml_RoundTripsThroughAdapter()
   {
-    var item = ItemFactory.Directory.Xml<XmlTestItem>("docs", _root);
+    var item = TestItems.Bind(
+      Item.Of<DirectoryOf<XmlTestItem>>("docs").Bind(b => b.Directory(f => f.Xml()).AtPath(_root))
+    );
 
     var input = new DirectoryOf<XmlTestItem>(
       new Dictionary<string, XmlTestItem>
@@ -98,7 +96,10 @@ public class XmlItemFactoryExtensionsTests
   [Test]
   public async Task DirectoryXml_RespectsCustomFilePattern()
   {
-    var item = ItemFactory.Directory.Xml<XmlTestItem>("docs", _root, filePattern: "*.config.xml");
+    var item = TestItems.Bind(
+      Item.Of<DirectoryOf<XmlTestItem>>("docs")
+        .Bind(b => b.Directory(f => f.Xml()).AtPath(_root).WithFilePattern("*.config.xml"))
+    );
 
     var input = new DirectoryOf<XmlTestItem>(
       new Dictionary<string, XmlTestItem>

@@ -201,15 +201,8 @@ public class ProvisioningAndCleanTests
               }
             )
         );
-        b.UseCacheStorage(_ =>
-          ItemFactory.Singleton.Json<CacheManifest>(
-            "flowthru.cache",
-            Path.Combine(_dir, "cache.json")
-          )
-        );
-        b.UseRecordedMetadataStorage(_ =>
-          ItemFactory.Singleton.Json<RecordedMetadata>("flowthru.metadata", MetadataPath)
-        );
+        b.UseCacheStorage(c => c.Json().AtPath(Path.Combine(_dir, "cache.json")));
+        b.UseRecordedMetadataStorage(m => m.Json().AtPath(MetadataPath));
       })
       .BuildServiceProvider();
 

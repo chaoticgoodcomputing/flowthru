@@ -11,10 +11,10 @@ namespace Flowthru.Data.Storage.Parquet;
 /// <typeparam name="TRow">The row schema type this options object is bound to.</typeparam>
 /// <remarks>
 /// <para>
-/// Pass an instance to the
-/// <c>ItemFactory.Enumerable.Parquet&lt;TRow&gt;</c> /
-/// <c>ItemFactory.Directory.Parquet&lt;TRow&gt;</c> smart constructors
-/// to override defaults. A bare entry with no options uses
+/// Pass an instance to a Parquet binding's <c>.WithOptions(…)</c>
+/// (<c>b.Parquet().WithOptions(…)</c>, or the format of
+/// <c>b.Directory(f =&gt; f.Parquet().WithOptions(…))</c>) to override
+/// defaults. A bare entry with no options uses
 /// production-ready defaults:
 /// </para>
 /// <list type="bullet">

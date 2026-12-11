@@ -128,7 +128,7 @@ public class NpgsqlTableStreamableBindingLaws : IStreamableBindingLaws<TransferR
   public async Task FreshDatabase() => _context = await _stores.ContextAsync();
 
   protected override IItem<IEnumerable<TransferRecord>> CreateItem() =>
-    ItemFactory.Bind(
+    TestItems.Bind(
       Item.Of<IEnumerable<TransferRecord>>("Records")
         .Streamable()
         .Bind(b => b.Using<TransferDbContext>().NpgsqlTable()),

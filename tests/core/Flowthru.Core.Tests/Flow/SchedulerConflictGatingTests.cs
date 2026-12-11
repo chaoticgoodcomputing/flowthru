@@ -3,6 +3,7 @@ using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Step;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Core.Tests.Flow;
@@ -36,9 +37,9 @@ public class SchedulerConflictGatingTests
   // co-run at Parallelism >= 2 unless a conflict key holds them apart.
   private static async Task<int> RunTwoIndependentStepsAsync(bool declareSerialDep)
   {
-    var root = ItemFactory.Singleton.Memory<int>($"cg-root-{declareSerialDep}");
-    var outA = ItemFactory.Singleton.Memory<int>($"cg-a-{declareSerialDep}");
-    var outB = ItemFactory.Singleton.Memory<int>($"cg-b-{declareSerialDep}");
+    var root = TestItems.Memory<int>($"cg-root-{declareSerialDep}");
+    var outA = TestItems.Memory<int>($"cg-a-{declareSerialDep}");
+    var outB = TestItems.Memory<int>($"cg-b-{declareSerialDep}");
     await root.Save(0).Run();
 
     var running = 0;
@@ -140,7 +141,7 @@ public class SchedulerConflictGatingTests
     // Two steps each WRITE a distinct item backed by the same serial
     // resource (write capacity 1) → they must serialize. Models concurrent
     // SQLite writes to one database reaching the scheduler via the items.
-    var root = ItemFactory.Singleton.Memory<int>("cg-w-root");
+    var root = TestItems.Memory<int>("cg-w-root");
     await root.Save(0).Run();
     var outA = new DepItem("cg-w-a", ServiceDependency.Of<ISerialResource>());
     var outB = new DepItem("cg-w-b", ServiceDependency.Of<ISerialResource>());
@@ -183,8 +184,8 @@ public class SchedulerConflictGatingTests
     // unbounded (SQLite allows many readers), so they parallelize — proving
     // read/write asymmetry: the write key gates, the read key does not.
     var shared = new DepItem("cg-r-shared", ServiceDependency.Of<ISerialResource>());
-    var outA = ItemFactory.Singleton.Memory<int>("cg-r-a");
-    var outB = ItemFactory.Singleton.Memory<int>("cg-r-b");
+    var outA = TestItems.Memory<int>("cg-r-a");
+    var outB = TestItems.Memory<int>("cg-r-b");
 
     var (track, max) = MakeTracker("cg:r");
     IStepNode Step(string label, IItem<int> output) =>

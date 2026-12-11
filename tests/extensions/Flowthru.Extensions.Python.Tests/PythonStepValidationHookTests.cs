@@ -3,6 +3,7 @@ using Flowthru.Data.Schema;
 using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Step.Python;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.PreFlight.Python;
 using Flowthru.Validation.Runtime;
@@ -46,8 +47,8 @@ public partial class PythonStepValidationHookTests
     string function = "step"
   )
   {
-    var input = ItemFactory.Singleton.Memory<ProbeIn>("input");
-    var output = ItemFactory.Singleton.Memory<ProbeOut>("output");
+    var input = TestItems.Memory<ProbeIn>("input");
+    var output = TestItems.Memory<ProbeOut>("output");
 
     return FlowBuilder.CreateFlow(
       "python-test",
@@ -68,8 +69,8 @@ public partial class PythonStepValidationHookTests
       "empty",
       b =>
       {
-        var input = ItemFactory.Singleton.Memory<int>("input");
-        var output = ItemFactory.Singleton.Memory<int>("output");
+        var input = TestItems.Memory<int>("input");
+        var output = TestItems.Memory<int>("output");
         b.AddStep<int, int>("plain", x => x + 1, input, output);
       }
     );
@@ -206,8 +207,8 @@ public partial class PythonStepValidationHookTests
     };
     var hook = new PythonStepValidationHook(executor);
 
-    var input = ItemFactory.Singleton.Memory<ProbeIn>("input");
-    var output = ItemFactory.Singleton.Memory<byte[]>("output");
+    var input = TestItems.Memory<ProbeIn>("input");
+    var output = TestItems.Memory<byte[]>("output");
     var flow = FlowBuilder.CreateFlow(
       "python-bytes-test",
       b =>

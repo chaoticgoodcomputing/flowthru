@@ -5,6 +5,7 @@ using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Step.Python;
 using Flowthru.Step.Python.Internal;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Validation;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.PreFlight.Python;
@@ -82,8 +83,8 @@ public class PythonStepValidationHookLaws : IFlowValidationHookLaws
           label: "step",
           module: "laws",
           function: "step",
-          input: ItemFactory.Singleton.Memory<LawsStepIn>("input"),
-          output: ItemFactory.Singleton.Memory<LawsStepOut>("output"),
+          input: TestItems.Memory<LawsStepIn>("input"),
+          output: TestItems.Memory<LawsStepOut>("output"),
           executor: executor
         )
     );
@@ -130,8 +131,8 @@ public class PythonRequirementsValidationHookLaws : IFlowValidationHookLaws
             label: "step",
             module: "laws",
             function: "step",
-            input: ItemFactory.Singleton.Memory<LawsStepIn>("input"),
-            output: ItemFactory.Singleton.Memory<LawsStepOut>("output"),
+            input: TestItems.Memory<LawsStepIn>("input"),
+            output: TestItems.Memory<LawsStepOut>("output"),
             executor: new DeclaringExecutor(new(["LawsStepIn"], ["LawsStepOut"], []))
           )
       )

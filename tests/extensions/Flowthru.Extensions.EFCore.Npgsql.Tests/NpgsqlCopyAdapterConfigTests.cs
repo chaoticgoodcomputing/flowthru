@@ -3,6 +3,7 @@ using Flowthru.Data.Storage.EFCore.Npgsql;
 using Flowthru.Extensions.EFCore.Npgsql.Tests.Fixtures;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using Microsoft.EntityFrameworkCore;
 
@@ -200,9 +201,12 @@ public class NpgsqlCopyAdapterConfigTests
   [Test]
   public void Negotiate_HeterogeneousPair_FallsBackToStreaming_Visibly()
   {
-    var jsonSource = ItemFactory.Enumerable.Json<TransferRecord>(
-      "orders_json",
-      Path.Combine(Path.GetTempPath(), "flowthru-npgsql-nonexistent.json")
+    var jsonSource = TestItems.Bind(
+      Item.Of<IEnumerable<TransferRecord>>("orders_json")
+        .ByteAddressable()
+        .Bind(b =>
+          b.Json().AtPath(Path.Combine(Path.GetTempPath(), "flowthru-npgsql-nonexistent.json"))
+        )
     );
     var pgTarget = BuildPgItem("production_records");
 
@@ -225,9 +229,12 @@ public class NpgsqlCopyAdapterConfigTests
   [Test]
   public void InPlace_FromAFileThatCantExport_FailsAtWireUp()
   {
-    var jsonSource = ItemFactory.Enumerable.Json<TransferRecord>(
-      "orders_json",
-      Path.Combine(Path.GetTempPath(), "flowthru-npgsql-nonexistent.json")
+    var jsonSource = TestItems.Bind(
+      Item.Of<IEnumerable<TransferRecord>>("orders_json")
+        .ByteAddressable()
+        .Bind(b =>
+          b.Json().AtPath(Path.Combine(Path.GetTempPath(), "flowthru-npgsql-nonexistent.json"))
+        )
     );
     var pgTarget = BuildPgItem("production_records");
 

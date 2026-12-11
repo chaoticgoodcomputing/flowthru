@@ -5,6 +5,7 @@ using Flowthru.Flow;
 using Flowthru.Step;
 using Flowthru.Step.DuckDb;
 using Flowthru.Step.DuckDb.Internal;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Step;
 
 namespace Flowthru.Extensions.DuckDB.Tests.Laws;
@@ -33,7 +34,11 @@ public class DuckDbTransformStepLaws : IStepNodeLaws
   }
 
   private IItem<IEnumerable<EventRow>> Events() =>
-    ItemFactory.Enumerable.Parquet<EventRow>("events", Path.Combine(_root, "events.parquet"));
+    TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>("events")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path.Combine(_root, "events.parquet")))
+    );
 
   protected override IStepNode CreateStep() =>
     FlowBuilder
@@ -43,8 +48,12 @@ public class DuckDbTransformStepLaws : IStepNodeLaws
           f.AddDuckDbTransform(
             label: "sort_events",
             input: Events().InPlace(),
-            output: ItemFactory
-              .Enumerable.Parquet<EventRow>("sorted", Path.Combine(_root, "sorted.parquet"))
+            output: TestItems
+              .Bind(
+                Item.Of<IEnumerable<EventRow>>("sorted")
+                  .ByteAddressable()
+                  .Bind(b => b.Parquet().AtPath(Path.Combine(_root, "sorted.parquet")))
+              )
               .InPlace(),
             sql: "SELECT * FROM events ORDER BY Id",
             engine: new InProcessDuckDbEngine()

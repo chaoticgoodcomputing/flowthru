@@ -143,7 +143,7 @@ The query customizer is purely for shaping the query — you don't call `ToListA
 
 An EF Core save replaces the whole table. An entry that filters (`Where`, `Take`, `Skip`, `IgnoreQueryFilters`, anything beyond ordering, `Include` and tracking options like `AsNoTracking`) reads a subset of the rows, so saving through it would delete the rows the filter hides. Flowthru therefore treats a filtered entry as read-only:
 
-- A step that writes it fails pre-flight with [FT3013](/docs/diagnostics/FT3013.md), naming the entry and the step, before anything touches the table. The same holds for an `ItemFactory.Enumerable.EFCore(…)` or `ItemFactory.Singleton.EFCore(…)` item built with a filtering `queryCustomizer:`.
+- A step that writes it fails pre-flight with [FT3013](/docs/diagnostics/FT3013.md), naming the entry and the step, before anything touches the table.
 - With validation off, the save fails as an error value and writes nothing.
 - A bulk transfer can't write it either. A transfer *from* a filtered `NpgsqlTable()` entry streams the filtered rows instead of copying the whole table, so it takes the streaming rung, and an in-place transfer from it (`AddBulkTransfer(source.InPlace(), target.InPlace())`) fails pre-flight.
 
@@ -225,6 +225,18 @@ public IItem<IEnumerable<AuditEvent>> AuditEvents =>
 ```
 
 `EFCoreEntity()` supports it too: without `.AllowEmpty()`, an empty table is a validation failure. Configuration can also set it per item, as `Flowthru:Catalog:AuditEvents:AllowEmpty`.
+
+## Cacheable tables
+
+An EF Core entry has no fingerprint by default, so the cache plan can't tell whether its table changed, and the steps that read it always run. Name a timestamp column with `.WithFingerprintColumn(…)` on an `EFCoreTable()` entry:
+
+```csharp
+public IItem<IEnumerable<Order>> Orders =>
+    Declare(Item.Of<IEnumerable<Order>>("Orders")
+        .Bind(b => b.Using<AppDbContext>().EFCoreTable().WithFingerprintColumn(o => o.UpdatedAt)));
+```
+
+Pre-flight then fingerprints the table by its row count and the column's latest value, read through the entry's `WithQuery`, and the cache plan reuses the steps that read it while both are unchanged. An edit that changes neither, such as an update that doesn't touch the column, goes unseen, so pick a column every write sets. The column must be a `DateTime` or `DateTime?` property, named by a simple selector (`o => o.UpdatedAt`). `EFCoreQuery()`, `EFCoreEntity()` and `NpgsqlTable()` entries can't be fingerprinted yet.
 
 ## Schema initialization
 

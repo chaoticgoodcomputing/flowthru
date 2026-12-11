@@ -24,7 +24,39 @@ public IItem<IEnumerable<Company>> Companies =>
 - Options records bind with `b.FromConfiguration().AtSection("Flowthru:…")` instead of `CreateItem(() => … .FromConfiguration(_configuration) …)`. The catalog no longer takes `IConfiguration`; register it on the host with `UseConfiguration(…)`.
 - The cache manifest is declared with `UseCacheStorage(b => b.Json().AtPath(…))`.
 - A `DirectoryOf<T>` item binds with `.Bind(b => b.Directory(f => f.Json()).AtPath("reports/"))` instead of `.Directory(f => f.Json())` on the anchor. `FilePattern` and the format's options are configurable under the item's label too.
-- A catalog built outside DI binds with `catalog.WithBindingContext(…)`. A standalone item binds with `ItemFactory.Bind(anchor, context)`.
+- A catalog built outside DI binds with `catalog.WithBindingContext(…)`. There are no standalone items any more: see the next section.
+
+### `ItemFactory` is retired: every item is declared in a catalog
+
+An item is built one way: a catalog property that returns `Declare(Item.Of<T>("label")…Bind(…))`. The ways to build an item outside a catalog are removed:
+
+- `ItemFactory`, with `ItemFactory.Enumerable`, `ItemFactory.Singleton`, `ItemFactory.Directory` and `ItemFactory.Bind(anchor, context)`.
+- The constructors the extensions added to it: `CsvItemFactoryExtensions`, `ExcelItemFactoryExtensions`, `ParquetItemFactoryExtensions`, `XmlItemFactoryExtensions`, `EFCoreItemFactoryExtensions` and `GoogleSheetsItemFactoryExtensions`. The Sheets binding entry, `b.Using<ISheetsGateway>().GoogleSheets(…)`, moves to `GoogleSheetsExtensions`, so the call doesn't change.
+- `new Item<T>(label, adapter, structuralChecks, bindingTraits)`. `Item<T>`'s constructors are internal.
+- `item.WithChecks(c => …)`. Declare checks on the anchor instead.
+
+| Was | Now |
+|---|---|
+| `ItemFactory.Enumerable.Csv<Row>("Rows", path)` | `Declare(Item.Of<IEnumerable<Row>>("Rows").Bind(b => b.Csv().AtPath(path)))` |
+| `ItemFactory.Enumerable.Json<Row>(…)`, `.Parquet<Row>(…, options)`, `.Excel<Row>(…, sheetName)` | `b.Json().AtPath(…)`, `b.Parquet().WithOptions(options).AtPath(…)`, `b.Excel().WithSheet(sheetName).AtPath(…)` |
+| `ItemFactory.Singleton.Json<T>(…)`, `ItemFactory.Singleton.Xml<T>(…)` | `Item.Of<T>(…).Bind(b => b.Json().AtPath(…))`, `b.Xml().AtPath(…)` |
+| `ItemFactory.Directory.Csv<Row>("Reports", dir, "*.csv")` | `Item.Of<DirectoryOf<IEnumerable<Row>>>("Reports").Bind(b => b.Directory(f => f.Csv()).AtPath(dir).WithFilePattern("*.csv"))` |
+| `ItemFactory.Enumerable.Memory<Row>("Rows")`, `ItemFactory.Singleton.Memory<T>(…)` | `Declare(Item.Of<IEnumerable<Row>>("Rows"))`, since an item with no `.Bind` lives in memory, or `.Bind(b => b.Memory())` |
+| `ItemFactory.Enumerable.EFCore<E, Db>("Rows", factory, allowEmptyData: true, queryCustomizer: q, saveFunc: s)` | `.Bind(b => b.Using<Db>().EFCoreTable().AllowEmpty().WithQuery(q).WithSave(s))`, with `IDbContextFactory<Db>` registered on the host (`AddDbContextFactory<Db>(…)`) |
+| `ItemFactory.Enumerable.EFCoreQuery<E, Db>(…)`, `ItemFactory.Singleton.EFCore<E, Db>(…)` | `b.Using<Db>().EFCoreQuery()`, `b.Using<Db>().EFCoreEntity()` |
+| `ItemFactory.Enumerable.GoogleSheets<Row>("Rows", id, table, gateway, saveFunc)` | `.Bind(b => b.Using<ISheetsGateway>().GoogleSheets(id, table).WithSave(saveFunc))`, with the gateway registered by `AddGoogleSheets(…)` |
+| `ItemFactory.Bind(anchor, context)` | Declare the anchor in a catalog and give a hand-built catalog its context with `catalog.WithBindingContext(context)` |
+| `ItemFactory.Enumerable.Csv<Row>(…).WithChecks(c => c.CheckExists())` | `Item.Of<IEnumerable<Row>>(…).CheckExists().Bind(…)` |
+| `UseCacheStorage(_ => ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", path))` | `UseCacheStorage(b => b.Json().AtPath(path))`; `UseRecordedMetadataStorage(b => …)` likewise |
+
+What changes when you move an item:
+
+- **Relative paths resolve against the data root.** A factory item opened a relative path against the working directory; a declared item resolves it against the host's data root, or the root `WithBindingContext` gives a hand-built catalog.
+- **Live objects come from services.** The EF Core and Sheets constructors took a context factory or a gateway; a binding resolves its service from the host when the item binds, so register it there (or put it in the `BindingContext` of a hand-built catalog).
+- **Views need their opt-in.** A factory item streamed or moved in place whenever its storage could, so `.AsStream()` and `.InPlace()` worked without asking. A declared item has only the capabilities its declaration opts into: declare `.Streamable()` before calling `.AsStream()`, and `.ByteAddressable()`, `.BulkExportable()` or `.BulkImportable()` before calling `.InPlace()`.
+- **A custom adapter needs a binding.** An item over your own `IStorageAdapter<T>` is declared through a `StoreBinding<T, TSelf>` whose `CreateAdapter` returns it. An EF Core table fingerprinted with the adapter's `WithFingerprintColumn(…)` declares the column on its binding instead: `b.Using<Db>().EFCoreTable().WithFingerprintColumn(e => e.UpdatedAt)`.
+
+There is no automatic fix. The deleted names no longer bind, so an analyzer can't see what a call meant; the replacement is a catalog member, not an expression, so the declaration's shape changes; and a mechanical rewrite would move relative paths from the working directory to the data root without telling you.
 
 ### Remote files bind through a typed medium; format options come first
 
@@ -39,7 +71,6 @@ public IItem<IEnumerable<Company>> Companies =>
 - A format's options come before its location: `b.Excel().WithSheet("Sheet1").AtPath(…)`, `b.Parquet().WithOptions(…).AtPath(…)`, `b.Csv().WithNullValues(…).AtPath(…)`.
 - The file formats are renamed `CsvFormat<TRow>`, `ParquetFormat<TRow>`, `ExcelFormat<TRow>` and `XmlFormat<T>`. A bound file is a `FileBinding<T, TFormat, TMedium>`. XML now works on any medium.
 - The storage-medium resolver is removed: `IStorageMediumProvider`, `IStorageMediumResolver`, `StorageMediumResolver`, `FileStorageMediumProvider`, `S3StorageMediumProvider`, `HttpStorageMediumProvider`, `BindingContext.Resolver`, `CatalogAbstract.Resolver` and its resolver constructors, `AtUri` and `UriMedium`. A custom remote medium is a `Medium<TSelf>` record with an entry method on `FileFormat<T, TFormat>` and an `IStorageMediumFactory<TMedium>` registered on the host. To give HTTP your own `HttpClient`, register a `HttpMediumFactory`.
-- The direct item factories (`ItemFactory.Enumerable.Csv(…)`, `.Json(…)`, `.Parquet(…)`, `.Excel(…)`, `ItemFactory.Singleton.Json(…)`) lose their `resolver` parameter and open local files only. Bind a remote file in a catalog, or with `ItemFactory.Bind(Item.Of<T>(…).Bind(…), new BindingContext(services: …))`.
 - The EF Core, GraphQL and Google Sheets bindings derive from `StoreBinding<T, TSelf>`, and their `WithValues` returns the binding's own type.
 
 ### Capabilities are opted into on the declaration
@@ -80,7 +111,7 @@ Flowthru's public interfaces now carry obligations only, so nothing answers sile
   - `StorageFacets` replaces the six `TryGet*`/`StorageKind`/`HasEfficientCount` members. Return `StorageFacets.Of(adapter)` for an item over a storage adapter, your origin's `StorageFacets` for a view, or `StorageFacets.None`.
   - To hide a capability, return `origin.StorageFacets with { BulkImport = null }`.
   - `LoadUntyped()` and `SaveUntyped(…)` are removed.
-- **`Item<T>`.** The constructors collapse to one: `new Item<T>(label, storage, structuralChecks: null, bindingTraits: null)`. Its public `HasEfficientCount`, `GetCountAsync`, `TryGet*`, `StorageKind` and `RunChecksAt` members are gone; call the extension methods.
+- **`Item<T>`.** Its constructors are internal: a catalog builds the item for each declaration. Its public `HasEfficientCount`, `GetCountAsync`, `TryGet*`, `StorageKind` and `RunChecksAt` members are gone; call the extension methods.
 - **`IFlowSink<T>`.** `OpenAsync`, `WriteBatchAsync` and `CompleteAsync` become `Open()`, `WriteBatch(batch)` and `Complete()`, each returning `FlowIO<FlowUnit>`. Wrap an async body in `FlowIO.LiftAsync(async ct => { …; return FlowUnit.Default; })`, and return `FlowIO.Fail<FlowUnit>(error)` to refuse. `FlowSource.Into` stops at the first failed call and returns its error unchanged.
 - **Members that are now abstract.** Write the old default where it was right:
 
@@ -292,6 +323,7 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **FUnit item tests**: test an item's checks against fixture files with `[JsonFixture]`, `[CsvFixture]`, `[ExcelFixture]`, `[ParquetFixture]` and `[XmlFixture]`, with build-time analyzers FU200–FU207 and their code fixes. A fixture that doesn't load fails its test unless the test declares `[FailsToLoad]`.
 - **Catalog metadata**: item descriptions and owners lifted from XML doc comments, and `Definition` on `[FlowthruColumn]`.
 - **Observations**: `.Observe(metric:, label:)` records a value every run, cached next to check results, printed by runs and `flowthru check`, and asserted in item tests with `report.Observed<T>`.
+- **Cacheable EF Core tables**: `b.Using<Db>().EFCoreTable().WithFingerprintColumn(e => e.UpdatedAt)` fingerprints the table by its row count and the column's latest value, so the cache plan can reuse the steps that read it while it is unchanged.
 - **Write-audit-publish for EF Core tables**: `.Staged()` on an EF Core or Npgsql table stages it in the same table in `{schema}_staging` (`{table}_staging` on SQLite), audits it there, and publishes it with one `INSERT … SELECT` inside the database ([write-audit-publish](/docs/guides/write-audit-publish.md)).
 - **`flowthru clean`** shows which schemas the catalogs' items live in that runs created, and drops them with `--apply`, checking each one's object ID first. `flowthru clean adopt <items>` records an existing schema so `clean` may drop it.
 - **Resource checks** contributed by bindings (for example "database should be reachable") run once per shared resource.

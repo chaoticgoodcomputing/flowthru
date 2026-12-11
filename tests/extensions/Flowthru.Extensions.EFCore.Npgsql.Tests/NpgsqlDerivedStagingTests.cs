@@ -187,18 +187,8 @@ public class NpgsqlDerivedStagingTests
             }
           )
       );
-      b.UseCacheStorage(_ =>
-        ItemFactory.Singleton.Json<CacheManifest>(
-          "flowthru.cache",
-          Path.Combine(_dir, "cache.json")
-        )
-      );
-      b.UseRecordedMetadataStorage(_ =>
-        ItemFactory.Singleton.Json<RecordedMetadata>(
-          "flowthru.metadata",
-          Path.Combine(_dir, "metadata.json")
-        )
-      );
+      b.UseCacheStorage(c => c.Json().AtPath(Path.Combine(_dir, "cache.json")));
+      b.UseRecordedMetadataStorage(m => m.Json().AtPath(Path.Combine(_dir, "metadata.json")));
     });
     return services.BuildServiceProvider();
   }

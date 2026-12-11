@@ -35,7 +35,7 @@ public class JsonItemLaws : IItemLaws<IEnumerable<TestRow>>
 [TestFixture]
 public class MemoryItemLaws : IItemLaws<int>
 {
-  protected override IItem<int> CreateItem() => ItemFactory.Singleton.Memory<int>("Count");
+  protected override IItem<int> CreateItem() => TestItems.Memory<int>("Count");
 
   protected override async Task StoreSample(IItem<int> item) => await Ok(item.Save(42));
 
@@ -153,7 +153,10 @@ public class BulkTransferTargetItemLaws : IItemLaws<FlowSource<TestRow>>
   protected override IItem<FlowSource<TestRow>> CreateItem()
   {
     _origin = LawFixtures.DeclaredJson(_dir);
-    var source = ItemFactory.Enumerable.Json<TestRow>("Source", Path.Combine(_dir, "source.json"));
+    var source = TestItems.Bind(
+      Item.Of<IEnumerable<TestRow>>("Source")
+        .Bind(b => b.Json().AtPath(Path.Combine(_dir, "source.json")))
+    );
     return new BulkTransferTargetItem<TestRow>(_origin, source, LawFixtures.Streaming());
   }
 

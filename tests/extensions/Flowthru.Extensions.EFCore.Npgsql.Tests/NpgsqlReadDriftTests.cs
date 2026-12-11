@@ -21,7 +21,7 @@ namespace Flowthru.Extensions.EFCore.Npgsql.Tests;
 /// <c>numeric</c>), which reads still succeed against, is the
 /// <see cref="EFCoreChecks.ColumnTypesShouldMatchTheModel"/> warning; any
 /// other type mismatch fails <see cref="BuiltinChecks.ShouldConformToSchema"/>.
-/// <c>ItemFactory</c>-built items get the same split. Gated like
+/// Plain <c>EFCoreTable()</c> and <c>EFCoreEntity()</c> items get the same split. Gated like
 /// <see cref="NpgsqlRawCopyTransferTests"/>: point
 /// <c>FLOWTHRU_PG_TEST_CONNSTRING</c> at a server, or have Docker.
 /// </summary>
@@ -46,6 +46,15 @@ public class NpgsqlReadDriftTests
         Item.Of<IEnumerable<DriftRecord>>("Records")
           .Bind(b => b.Using<DriftDbContext>().NpgsqlTable())
       );
+
+    public IItem<IEnumerable<DriftRecord>> PlainRecords =>
+      Declare(
+        Item.Of<IEnumerable<DriftRecord>>("PlainRecords")
+          .Bind(b => b.Using<DriftDbContext>().EFCoreTable())
+      );
+
+    public IItem<DriftRecord> Record =>
+      Declare(Item.Of<DriftRecord>("Record").Bind(b => b.Using<DriftDbContext>().EFCoreEntity()));
   }
 
   [OneTimeSetUp]
@@ -167,15 +176,13 @@ public class NpgsqlReadDriftTests
   }
 
   [Test]
-  public async Task ItemFactoryTable_SplitsReadDrift()
+  public async Task EFCoreTable_SplitsReadDrift()
   {
     var connectionString = await CreateDatabaseAsync(Mixed);
-    var item = ItemFactory.Enumerable.EFCore<DriftRecord, DriftDbContext>(
-      "Records",
-      () => NewContext(connectionString)
+    var run = await RunBuiltinChecks(
+      DeclaredItem(connectionString, c => c.PlainRecords),
+      BuiltinProbe.Sample
     );
-
-    var run = await RunBuiltinChecks((IHasBuiltinChecks)item, BuiltinProbe.Sample);
 
     Assert.That(run.Probe.Errors.Single().Message, Does.Contain("status"));
     Assert.That(
@@ -186,15 +193,13 @@ public class NpgsqlReadDriftTests
   }
 
   [Test]
-  public async Task ItemFactoryTable_SplitsWriteTargetDrift()
+  public async Task EFCoreTable_SplitsWriteTargetDrift()
   {
     var connectionString = await CreateDatabaseAsync(FacetOnly);
-    var item = ItemFactory.Enumerable.EFCore<DriftRecord, DriftDbContext>(
-      "Records",
-      () => NewContext(connectionString)
+    var run = await RunBuiltinChecks(
+      DeclaredItem(connectionString, c => c.PlainRecords),
+      BuiltinProbe.WriteTarget
     );
-
-    var run = await RunBuiltinChecks((IHasBuiltinChecks)item, BuiltinProbe.WriteTarget);
 
     Assert.That(run.Probe.IsValid, Is.True, () => Describe(run.Probe));
     Assert.That(
@@ -205,15 +210,13 @@ public class NpgsqlReadDriftTests
   }
 
   [Test]
-  public async Task ItemFactorySingleton_SplitsReadDrift()
+  public async Task EFCoreEntity_SplitsReadDrift()
   {
     var connectionString = await CreateDatabaseAsync(FacetOnly);
-    var item = ItemFactory.Singleton.EFCore<DriftRecord, DriftDbContext>(
-      "Record",
-      () => NewContext(connectionString)
+    var run = await RunBuiltinChecks(
+      DeclaredItem(connectionString, c => c.Record),
+      BuiltinProbe.Sample
     );
-
-    var run = await RunBuiltinChecks((IHasBuiltinChecks)item, BuiltinProbe.Sample);
 
     Assert.That(run.Probe.IsValid, Is.True, () => Describe(run.Probe));
     Assert.That(run.Warnings.Single().Outcome, Is.EqualTo(CheckOutcome.Failed));
@@ -222,13 +225,17 @@ public class NpgsqlReadDriftTests
   private async Task<BuiltinCheckRun> RunDeclared(string columns, BuiltinProbe probe) =>
     await RunBuiltinChecks(DeclaredItem(await CreateDatabaseAsync(columns)), probe);
 
-  private static IHasBuiltinChecks DeclaredItem(string connectionString)
+  private static IHasBuiltinChecks DeclaredItem(
+    string connectionString,
+    Func<DriftCatalog, IItem>? pick = null
+  )
   {
     var services = new ServiceCollection();
     services.AddDbContextFactory<DriftDbContext>(o => o.UseNpgsql(connectionString));
     services.AddFlowthru(b => b.RegisterCatalog<DriftCatalog>());
     var sp = services.BuildServiceProvider();
-    return (IHasBuiltinChecks)sp.GetRequiredService<DriftCatalog>().Records;
+    var catalog = sp.GetRequiredService<DriftCatalog>();
+    return (IHasBuiltinChecks)(pick ?? (c => c.Records))(catalog);
   }
 
   private static async Task<BuiltinCheckRun> RunBuiltinChecks(

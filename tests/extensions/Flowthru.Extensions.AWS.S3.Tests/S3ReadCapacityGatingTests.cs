@@ -6,6 +6,7 @@ using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.Step;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -48,7 +49,7 @@ public class S3ReadCapacityGatingTests
     for (var i = 0; i < 4; i++)
     {
       var key = $"{runId}/obj{i}.parquet";
-      var item = ItemFactory.Bind(
+      var item = TestItems.Bind(
         Item.Of<IEnumerable<PqRow>>($"s3cap-{runId}-obj{i}")
           .Bind(b => b.Parquet().OnS3("cap-bucket").At(key)),
         context
@@ -93,7 +94,7 @@ public class S3ReadCapacityGatingTests
     IStepNode ReadStep(int i)
     {
       var input = items[i];
-      var output = ItemFactory.Singleton.Memory<int>($"s3cap-{runId}-out{i}");
+      var output = TestItems.Memory<int>($"s3cap-{runId}-out{i}");
       return new Step<IEnumerable<PqRow>, int>(
         label: $"read-{i}",
         transform: track,
@@ -166,11 +167,11 @@ public class S3ReadCapacityGatingTests
     var context = new BindingContext(services: sp);
     var profiles = sp.GetRequiredService<IServiceProfileProvider>();
 
-    var itemA = ItemFactory.Bind(
+    var itemA = TestItems.Bind(
       Item.Of<IEnumerable<PqRow>>("A").Bind(b => b.Parquet().OnS3("b").At("a.parquet")),
       context
     );
-    var itemB = ItemFactory.Bind(
+    var itemB = TestItems.Bind(
       Item.Of<IEnumerable<PqRow>>("B").Bind(b => b.Parquet().OnS3("b").At("other/b.parquet")),
       context
     );

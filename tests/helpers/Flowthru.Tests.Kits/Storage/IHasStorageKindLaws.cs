@@ -1,5 +1,6 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
+using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Tests.Kits.Storage;
 
@@ -11,6 +12,7 @@ namespace Flowthru.Tests.Kits.Storage;
 /// <typeparam name="T">The adapter's container type.</typeparam>
 [LawsFor(typeof(IHasStorageKind))]
 public abstract class IHasStorageKindLaws<T>
+  where T : notnull
 {
   /// <summary>Build the adapter under test. Called once per law.</summary>
   protected abstract IStorageAdapter<T> CreateAdapter();
@@ -37,7 +39,7 @@ public abstract class IHasStorageKindLaws<T>
   {
     var adapter = CreateAdapter();
 
-    var item = new Item<T>("StorageKindLaws", adapter);
+    var item = TestItems.Over("StorageKindLaws", adapter);
 
     Assert.That(item.StorageKind(), Is.EqualTo(((IHasStorageKind)adapter).StorageKind));
   }

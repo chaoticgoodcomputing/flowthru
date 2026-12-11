@@ -2,6 +2,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore;
 using Flowthru.Extensions.EFCore.Tests.Fixtures;
+using Flowthru.Extensions.EFCore.Tests.Laws;
 using Flowthru.Prelude;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,6 +14,7 @@ namespace Flowthru.Extensions.EFCore.Tests;
 /// uncacheable; adapters with one expose
 /// <see cref="ISupportsFingerprint"/> and produce a stable digest
 /// derived from <c>SELECT COUNT(*), MAX(&lt;column&gt;) FROM &lt;table&gt;</c>.
+/// A catalog item opts in on its binding, <c>EFCoreTable().WithFingerprintColumn(…)</c>.
 /// </summary>
 [TestFixture]
 [Category("EFCore")]
@@ -205,27 +207,99 @@ public class EFCoreStorageAdapterFingerprintTests
     Assert.That(third, Is.EqualTo(first));
   }
 
-  // ── Item-level plumbing ──────────────────────────────────────────────
+  // ── Declared items ──────────────────────────────────────────────────
+
+  private static ItemAnchor<IEnumerable<TimestampedEntity>, SingleEnvironment> Stamped() =>
+    Item.Of<IEnumerable<TimestampedEntity>>("ts");
+
+  private IItem<IEnumerable<TimestampedEntity>> Declared(
+    Func<
+      EFCoreTableBinding<TimestampedEntity, TestDbContext>,
+      EFCoreTableBinding<TimestampedEntity, TestDbContext>
+    >? configure = null
+  ) => BoundEFCoreItem.Table<TimestampedEntity, TestDbContext>("ts", _factory, configure);
 
   [Test]
-  public void Item_OverFingerprintingAdapter_TryGetFingerprint_NonNull()
+  public async Task AnItemDeclaredWithAFingerprintColumn_IsFingerprinted_AndTracksTheColumn()
   {
-    var item = new Item<IEnumerable<TimestampedEntity>>(
-      "ts",
-      BareAdapter().WithFingerprintColumn(e => e.UpdatedAt)
-    );
-    Assert.That(item.TryGetFingerprint(), Is.Not.Null);
+    var item = Declared(t => t.WithFingerprintColumn(e => e.UpdatedAt));
+    var before = await Fingerprint(item);
+
+    await item.Save([Timestamped.Row(1, "a", 5)]).Run();
+    var afterSave = await Fingerprint(item);
+    await item.Save([Timestamped.Row(1, "a", 9)]).Run();
+    var afterLaterRow = await Fingerprint(item);
+
+    Assert.That(afterSave, Is.Not.EqualTo(before), "a new row changes the fingerprint");
+    Assert.That(afterLaterRow, Is.Not.EqualTo(afterSave), "a later timestamp changes it");
   }
 
   [Test]
-  public void Item_OverBareEFCoreAdapter_TryGetFingerprint_ReturnsNull()
+  public void AnItemDeclaredWithoutAFingerprintColumn_IsNotFingerprinted()
   {
-    var item = new Item<IEnumerable<TimestampedEntity>>("ts", BareAdapter());
     Assert.That(
-      item.TryGetFingerprint(),
+      Declared().TryGetFingerprint(),
       Is.Null,
       "Without WithFingerprintColumn(...), the EF Core item is uncacheable; "
         + "TryGetFingerprint must return null so the cache plan downgrades dependents."
     );
+  }
+
+  [Test]
+  public void TheBinding_ReportsItsFingerprintColumn_OnlyWhenDeclared()
+  {
+    var stamped = Stamped()
+      .Bind(b => b.Using<TestDbContext>().EFCoreTable().WithFingerprintColumn(e => e.UpdatedAt))
+      .Binding!;
+    var plain = Stamped().Bind(b => b.Using<TestDbContext>().EFCoreTable()).Binding!;
+
+    Assert.That(
+      stamped.Values[EFCoreTableBinding<TimestampedEntity, TestDbContext>.FingerprintColumnKey],
+      Is.EqualTo(nameof(TimestampedEntity.UpdatedAt))
+    );
+    Assert.That(
+      plain.Values.ContainsKey(
+        EFCoreTableBinding<TimestampedEntity, TestDbContext>.FingerprintColumnKey
+      ),
+      Is.False
+    );
+  }
+
+  [Test]
+  public async Task TheNullableOverload_FingerprintsTheSameColumn()
+  {
+    var item = Declared(t => t.WithFingerprintColumn(e => (DateTime?)e.UpdatedAt));
+    await item.Save([Timestamped.Row(1, "a", 5)]).Run();
+
+    Assert.That(await Fingerprint(item), Is.Not.Null);
+    Assert.That(
+      Stamped()
+        .Bind(b =>
+          b.Using<TestDbContext>().EFCoreTable().WithFingerprintColumn(e => (DateTime?)e.UpdatedAt)
+        )
+        .Binding!.Values[EFCoreTableBinding<TimestampedEntity, TestDbContext>.FingerprintColumnKey],
+      Is.EqualTo(nameof(TimestampedEntity.UpdatedAt))
+    );
+  }
+
+  [Test]
+  public void AFingerprintSelectorThatIsNotAProperty_IsRefusedWhenDeclared()
+  {
+    Assert.That(
+      () =>
+        Stamped()
+          .Bind(b =>
+            b.Using<TestDbContext>().EFCoreTable().WithFingerprintColumn(_ => DateTime.UtcNow)
+          ),
+      Throws.ArgumentException.With.Message.Contains("simple property selector")
+    );
+  }
+
+  private static async Task<string> Fingerprint(IItem item)
+  {
+    var probe = item.TryGetFingerprint();
+    Assert.That(probe, Is.Not.Null, "the item should be fingerprinted");
+    var result = await probe!.Run();
+    return ((EffResult<string>.Success)result).Value;
   }
 }

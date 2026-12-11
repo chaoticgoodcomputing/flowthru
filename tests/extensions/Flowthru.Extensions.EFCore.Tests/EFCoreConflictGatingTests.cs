@@ -5,6 +5,7 @@ using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.Step;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 using Flowthru.Validation.Runtime.EFCore;
 using Microsoft.EntityFrameworkCore;
@@ -87,10 +88,7 @@ public class EFCoreConflictGatingTests
     // constrained, the lowered capacity flows through the item's service
     // dependencies to the scheduler and they serialize — proving the
     // constraint reaches the conflict gate.
-    var maxConcurrent = await RunTwoReadsAsync(
-      Gated,
-      constrain: item => ConstrainedItem.Of(item, t => t with { ReadCapacity = 1 })
-    );
+    var maxConcurrent = await RunTwoReadsAsync(Gated, constrain: t => t with { ReadCapacity = 1 });
     Assert.That(
       maxConcurrent,
       Is.EqualTo(1),
@@ -164,7 +162,7 @@ public class EFCoreConflictGatingTests
     var (factory, dbPath) = TestDbContextFactoryBuilder.Build();
     try
     {
-      var item = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("items", factory);
+      var item = BoundEFCoreItem.Table<TestEntity, TestDbContext>("items", factory);
 
       var efcoreDep = item
         .ServiceDependencies.OfType<ServiceDependency.External>()
@@ -246,7 +244,7 @@ public class EFCoreConflictGatingTests
     var (factory, dbPath) = TestDbContextFactoryBuilder.Build();
     try
     {
-      var root = ItemFactory.Singleton.Memory<int>($"efw-root-{Guid.NewGuid():N}");
+      var root = TestItems.Memory<int>($"efw-root-{Guid.NewGuid():N}");
       await root.Save(0).Run();
 
       var (recordEntry, recordExit, max) = MakeConcurrencyMeter();
@@ -265,15 +263,15 @@ public class EFCoreConflictGatingTests
       // conflict key. The recording save measures whether their writes
       // overlapped; it intentionally performs no DB write so the test
       // isolates scheduler gating from SQLite's own locking.
-      var outA = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>(
+      var outA = BoundEFCoreItem.Table<TestEntity, TestDbContext>(
         "efw-a",
         factory,
-        saveFunc: recordingSave
+        b => b.WithSave(recordingSave)
       );
-      var outB = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>(
+      var outB = BoundEFCoreItem.Table<TestEntity, TestDbContext>(
         "efw-b",
         factory,
-        saveFunc: recordingSave
+        b => b.WithSave(recordingSave)
       );
 
       Func<int, FlowIO<IEnumerable<TestEntity>>> transform = x =>
@@ -324,30 +322,27 @@ public class EFCoreConflictGatingTests
 
   private static async Task<int> RunTwoReadsAsync(
     IServiceProfileProvider provider,
-    Func<IItem<IEnumerable<TestEntity>>, IItem<IEnumerable<TestEntity>>>? constrain = null
+    Func<StorageTraits, StorageTraits>? constrain = null
   )
   {
-    constrain ??= item => item;
     var (factory, dbPath) = TestDbContextFactoryBuilder.Build();
     try
     {
-      var outA = ItemFactory.Singleton.Memory<int>($"efr-a-{Guid.NewGuid():N}");
-      var outB = ItemFactory.Singleton.Memory<int>($"efr-b-{Guid.NewGuid():N}");
+      var outA = TestItems.Memory<int>($"efr-a-{Guid.NewGuid():N}");
+      var outB = TestItems.Memory<int>($"efr-b-{Guid.NewGuid():N}");
 
       // Two input items backed by the same SQLite file → same read key.
-      var inA = constrain(
-        ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>(
-          "efr-in-a",
-          factory,
-          allowEmptyData: true
-        )
+      var inA = BoundEFCoreItem.Table<TestEntity, TestDbContext>(
+        "efr-in-a",
+        factory,
+        b => b.AllowEmpty(),
+        constrain
       );
-      var inB = constrain(
-        ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>(
-          "efr-in-b",
-          factory,
-          allowEmptyData: true
-        )
+      var inB = BoundEFCoreItem.Table<TestEntity, TestDbContext>(
+        "efr-in-b",
+        factory,
+        b => b.AllowEmpty(),
+        constrain
       );
 
       var (recordEntry, recordExit, max) = MakeConcurrencyMeter();

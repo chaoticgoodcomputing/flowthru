@@ -3,6 +3,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Core.Tests.Catalog;
@@ -84,7 +85,7 @@ public class AsStreamTests
   }
 
   [Test]
-  public void AsStream_OnNonStreamingFormat_ThrowsAtWireUp()
+  public void AsStream_OnAnItemNotDeclaredStreamable_ThrowsAtWireUp()
   {
     var adapter = new ComposedStorageAdapter<IEnumerable<int>, int>(
       new StubMedium(),
@@ -92,7 +93,7 @@ public class AsStreamTests
       writer: null,
       new EnumerableContainerAdapter<int>()
     );
-    var item = new Item<IEnumerable<int>>("non-streaming", adapter);
+    var item = TestItems.Over<IEnumerable<int>>("non-streaming", adapter);
 
     Assert.Throws<InvalidOperationException>(() => item.AsStream());
   }
@@ -152,16 +153,17 @@ public class AsStreamTests
   private static IItem<IEnumerable<int>> ReadOnly(IItem<IEnumerable<int>> item) =>
     Constrained(item, t => t with { CanWrite = false });
 
+  // The streaming item over the same adapter, its anchor declaring
+  // .Constrain(narrow).
   private static IItem<IEnumerable<int>> Constrained(
     IItem<IEnumerable<int>> item,
     Func<StorageTraits, StorageTraits> narrow
   ) =>
-    new Item<IEnumerable<int>>(
-      item.Label,
-      ((Item<IEnumerable<int>>)item).Storage,
-      ItemChecks<IEnumerable<int>>.Empty,
-      logger: null,
-      constraints: Item.Of<IEnumerable<int>>(item.Label).Constrain(narrow).Constraints
+    TestItems.Bind(
+      Item.Of<IEnumerable<int>>(item.Label)
+        .Constrain(narrow)
+        .Streamable()
+        .Bind(_ => TestBindings.Streaming(((Item<IEnumerable<int>>)item).Storage))
     );
 
   // ── StreamingItem node-delegation ──────────────────────────────────────
@@ -195,7 +197,11 @@ public class AsStreamTests
       writer: null,
       new EnumerableContainerAdapter<int>()
     );
-    return new Item<IEnumerable<int>>("stream-test", adapter);
+    return TestItems.Bind(
+      Item.Of<IEnumerable<int>>("stream-test")
+        .Streamable()
+        .Bind(_ => TestBindings.Streaming(adapter))
+    );
   }
 
   private static async Task<FlowSource<int>> LoadSource(IReadOnlyItem<FlowSource<int>> item)

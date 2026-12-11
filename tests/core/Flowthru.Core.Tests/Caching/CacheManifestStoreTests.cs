@@ -1,6 +1,7 @@
 using Flowthru.Caching;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
+using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Core.Tests.Caching;
 
@@ -223,9 +224,9 @@ public class CacheManifestStoreTests
     // A file where the manifest's directory should be: the write can't land.
     var blocker = Path.Combine(_tempDir, "not-a-directory");
     File.WriteAllText(blocker, "");
-    var item = ItemFactory.Singleton.Json<CacheManifest>(
-      "cache-unwritable",
-      Path.Combine(blocker, "cache.json")
+    var item = TestItems.Bind(
+      Item.Of<CacheManifest>("cache-unwritable")
+        .Bind(b => b.Json().AtPath(Path.Combine(blocker, "cache.json")))
     );
     var entries = new Dictionary<string, string>(StringComparer.Ordinal) { ["step"] = "hash" };
 
@@ -662,8 +663,8 @@ public class CacheManifestStoreTests
   }
 
   private IItem<CacheManifest> MakeManifestItem(string filename) =>
-    ItemFactory.Singleton.Json<CacheManifest>(
-      $"cache-{filename}",
-      Path.Combine(_tempDir, filename)
+    TestItems.Bind(
+      Item.Of<CacheManifest>($"cache-{filename}")
+        .Bind(b => b.Json().AtPath(Path.Combine(_tempDir, filename)))
     );
 }

@@ -68,7 +68,7 @@ public class EFCoreQueryStorageAdapterTests
       }
     );
 
-    var item = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>("q", _factory);
+    var item = BoundEFCoreItem.Query<TestEntity, TestDbContext>("q", _factory);
     var load = await item.Load().Run();
     var value = ((EffResult<IEnumerable<TestEntity>>.Success)load).Value;
 
@@ -97,7 +97,7 @@ public class EFCoreQueryStorageAdapterTests
       }
     );
 
-    var item = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>("q", _factory);
+    var item = BoundEFCoreItem.Query<TestEntity, TestDbContext>("q", _factory);
     var load = await item.Load().Run();
     var query = (DbQuery<TestEntity>)((EffResult<IEnumerable<TestEntity>>.Success)load).Value;
 
@@ -129,7 +129,7 @@ public class EFCoreQueryStorageAdapterTests
       }
     );
 
-    var item = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>("q", _factory);
+    var item = BoundEFCoreItem.Query<TestEntity, TestDbContext>("q", _factory);
     var load = await item.Load().Run();
     var query = (DbQuery<TestEntity>)((EffResult<IEnumerable<TestEntity>>.Success)load).Value;
 
@@ -167,7 +167,7 @@ public class EFCoreQueryStorageAdapterTests
       }
     );
 
-    var item = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>("q", _factory);
+    var item = BoundEFCoreItem.Query<TestEntity, TestDbContext>("q", _factory);
     var load = await item.Load().Run();
     var query = (DbQuery<TestEntity>)((EffResult<IEnumerable<TestEntity>>.Success)load).Value;
 
@@ -201,10 +201,10 @@ public class EFCoreQueryStorageAdapterTests
       }
     );
 
-    var item = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>(
+    var item = BoundEFCoreItem.Query<TestEntity, TestDbContext>(
       "q",
       _factory,
-      queryCustomizer: q => q.Where(e => e.Value >= 2.0)
+      b => b.WithQuery(q => q.Where(e => e.Value >= 2.0))
     );
 
     var load = await item.Load().Run();
@@ -236,7 +236,7 @@ public class EFCoreQueryStorageAdapterTests
       }
     );
 
-    var source = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>("items", _factory);
+    var source = BoundEFCoreItem.Query<TestEntity, TestDbContext>("items", _factory);
 
     // Build a destination over a different table with a compatible
     // shape via projection.
@@ -311,7 +311,7 @@ public class EFCoreQueryStorageAdapterTests
   [Test]
   public async Task Save_PlainEnumerable_UsesMaterialisedPath()
   {
-    var item = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>("q", _factory);
+    var item = BoundEFCoreItem.Query<TestEntity, TestDbContext>("q", _factory);
 
     var input = new[]
     {
@@ -358,7 +358,7 @@ public class EFCoreQueryStorageAdapterTests
       }
     );
 
-    var item = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>("q", _factory);
+    var item = BoundEFCoreItem.Query<TestEntity, TestDbContext>("q", _factory);
     var loaded = await item.Load().Run();
     var query = (DbQuery<TestEntity>)((EffResult<IEnumerable<TestEntity>>.Success)loaded).Value;
 
@@ -403,7 +403,7 @@ public class EFCoreQueryStorageAdapterTests
       await seed.SaveChangesAsync();
     }
 
-    var source = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>("items", _factory);
+    var source = BoundEFCoreItem.Query<TestEntity, TestDbContext>("items", _factory);
     var loaded = await source.Load().Run();
     var sourceQuery =
       (DbQuery<TestEntity>)((EffResult<IEnumerable<TestEntity>>.Success)loaded).Value;
@@ -431,7 +431,7 @@ public class EFCoreQueryStorageAdapterTests
   [Test]
   public async Task RoundTrip_ViaCatalogItem()
   {
-    var item = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>("q", _factory);
+    var item = BoundEFCoreItem.Query<TestEntity, TestDbContext>("q", _factory);
 
     var saved = await item.Save(
         new[]
@@ -465,7 +465,7 @@ public class EFCoreQueryStorageAdapterTests
       }
     );
 
-    var item = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>("q", _factory);
+    var item = BoundEFCoreItem.Query<TestEntity, TestDbContext>("q", _factory);
     var existsResult = await item.Exists().Run();
     var exists = ((EffResult<bool>.Success)existsResult).Value;
     Assert.That(exists, Is.True);
@@ -474,7 +474,7 @@ public class EFCoreQueryStorageAdapterTests
   [Test]
   public async Task Exists_FalseWhenEmpty()
   {
-    var item = ItemFactory.Enumerable.EFCoreQuery<TestEntity, TestDbContext>("q", _factory);
+    var item = BoundEFCoreItem.Query<TestEntity, TestDbContext>("q", _factory);
     var existsResult = await item.Exists().Run();
     var exists = ((EffResult<bool>.Success)existsResult).Value;
     Assert.That(exists, Is.False);

@@ -3,6 +3,7 @@ using Flowthru.Extensions.DuckDB.Tests.Fixtures;
 using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Step.DuckDb.Internal;
+using Flowthru.Tests.Kits.Catalog;
 using SysIO = System.IO;
 
 namespace Flowthru.Extensions.DuckDB.Tests;
@@ -57,7 +58,11 @@ public class DuckDbNoRowMaterializationTests
     var outputPath = SysIO.Path.Combine(_root, "output.parquet");
 
     // Seed through the uninstrumented twin so the counter stays clean.
-    var seed = ItemFactory.Enumerable.Parquet<PlainRow>("seed", inputPath);
+    var seed = TestItems.Bind(
+      Item.Of<IEnumerable<PlainRow>>("seed")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(inputPath))
+    );
     var seedRows = Enumerable
       .Range(1, 5_000)
       .Select(i => new PlainRow
@@ -71,8 +76,16 @@ public class DuckDbNoRowMaterializationTests
     Assert.That(seeded, Is.InstanceOf<EffResult<FlowUnit>.Success>());
 
     // The transform's endpoints are typed with the INSTRUMENTED schema.
-    var input = ItemFactory.Enumerable.Parquet<InstrumentedRow>("rows", inputPath);
-    var output = ItemFactory.Enumerable.Parquet<InstrumentedRow>("sorted_rows", outputPath);
+    var input = TestItems.Bind(
+      Item.Of<IEnumerable<InstrumentedRow>>("rows")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(inputPath))
+    );
+    var output = TestItems.Bind(
+      Item.Of<IEnumerable<InstrumentedRow>>("sorted_rows")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(outputPath))
+    );
 
     RowMaterializationCounter.Reset();
 
@@ -103,7 +116,11 @@ public class DuckDbNoRowMaterializationTests
 
     // Verify correctness through the uninstrumented twin: the counter
     // assertion above must not be satisfied by an empty or wrong output.
-    var verify = ItemFactory.Enumerable.Parquet<PlainRow>("verify", outputPath);
+    var verify = TestItems.Bind(
+      Item.Of<IEnumerable<PlainRow>>("verify")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(outputPath))
+    );
     var loaded = await verify.Load().Run();
     Assert.That(loaded, Is.InstanceOf<EffResult<IEnumerable<PlainRow>>.Success>());
     var rows = ((EffResult<IEnumerable<PlainRow>>.Success)loaded).Value.ToList();
@@ -133,7 +150,11 @@ public class DuckDbNoRowMaterializationTests
     // the INSTRUMENTED item must count one materialization per row. If
     // this control fails, the zero assertion above proves nothing.
     var path = SysIO.Path.Combine(_root, "control.parquet");
-    var seed = ItemFactory.Enumerable.Parquet<PlainRow>("seed_ctl", path);
+    var seed = TestItems.Bind(
+      Item.Of<IEnumerable<PlainRow>>("seed_ctl")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(path))
+    );
     await seed.Save(
         new[]
         {
@@ -154,7 +175,11 @@ public class DuckDbNoRowMaterializationTests
       .Run();
 
     RowMaterializationCounter.Reset();
-    var instrumented = ItemFactory.Enumerable.Parquet<InstrumentedRow>("rows_ctl", path);
+    var instrumented = TestItems.Bind(
+      Item.Of<IEnumerable<InstrumentedRow>>("rows_ctl")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(path))
+    );
     var loaded = await instrumented.Load().Run();
 
     Assert.That(loaded, Is.InstanceOf<EffResult<IEnumerable<InstrumentedRow>>.Success>());

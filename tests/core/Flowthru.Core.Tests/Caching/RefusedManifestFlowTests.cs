@@ -96,9 +96,7 @@ public class RefusedManifestFlowTests
               p => p.AddStep("copy", (IEnumerable<Company> r) => r, c.Companies, c.Copy)
             )
         );
-        b.UseCacheStorage(_ =>
-          ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", _cachePath)
-        );
+        b.UseCacheStorage(c => c.Json().AtPath(_cachePath));
       })
       .BuildServiceProvider();
 

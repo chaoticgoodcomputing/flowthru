@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
 using Flowthru.Data.Schema;
+using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Core.Tests.Validation;
 
@@ -103,7 +104,9 @@ public class CheckHonoringTests
   [Test]
   public void AnItem_GivesItsOwnChecks_UsedWhole()
   {
-    var item = ItemFactory.Enumerable.Json<Row>("rows", "rows.json");
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<Row>>("rows").Streamable().Bind(b => b.Json().AtPath("rows.json"))
+    );
 
     var checking = ((IItem)item).Checking;
 
@@ -114,7 +117,9 @@ public class CheckHonoringTests
   [Test]
   public void AStreamView_GivesItsOriginsChecks_Streamed()
   {
-    var item = ItemFactory.Enumerable.Json<Row>("rows", "rows.json");
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<Row>>("rows").Streamable().Bind(b => b.Json().AtPath("rows.json"))
+    );
 
     var checking = ((IItem)item.AsStream()).Checking;
 

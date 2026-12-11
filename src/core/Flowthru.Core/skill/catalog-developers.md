@@ -115,11 +115,11 @@ For this to resolve, the host registers the configuration with `b.UseConfigurati
 
 ## Older forms
 
-Projects written before bindings declared items with `CreateItem(…)` and a format chain ending in `.Build()`. Those forms no longer exist: every catalog item is `Declare(Item.Of<T>("label")…Bind(…))`, and `.Constrain(…)` sits on that chain, not on the built item. Older projects also got every structural check automatically; built-ins are now declared per item (see above), so add `.CheckExists().CheckConformsToSchema()` to inputs when migrating. `ItemFactory.<Container>.<Format><T>(…)` still builds a standalone item outside any catalog (tests, one-off harnesses); don't use it for catalog items.
+Projects written before bindings declared items with `CreateItem(…)` and a format chain ending in `.Build()`. Those forms no longer exist: every catalog item is `Declare(Item.Of<T>("label")…Bind(…))`, and `.Constrain(…)` sits on that chain, not on the built item. Older projects also got every structural check automatically; built-ins are now declared per item (see above), so add `.CheckExists().CheckConformsToSchema()` to inputs when migrating. `ItemFactory` and `new Item<T>(…)` are gone too: there is no standalone item, so a harness or test declares its items in a catalog.
 
 ## Outside a host
 
-A catalog constructed directly (`new ShardCatalog(…)`, not resolved from DI) gets no data root, services or configuration from a host. Give it them with `.WithBindingContext(new BindingContext(dataRoot: dataPath, services: provider, configuration: config))` before reading any item (not on a catalog a `RegisterCatalog` factory returns: the host refuses it, since it binds registered catalogs itself); relative `AtPath(…)` values then resolve against the data root and `b.Using<TService>()` bindings resolve their service. A standalone item declared with the anchor surface binds with `ItemFactory.Bind(Item.Of<T>("label").CheckExists().Bind(…), context)`. An item from `ItemFactory.<Container>.<Format><T>(…)` or `new Item<T>(…)` declares no built-ins; add them with `.WithChecks(c => c.CheckExists().CheckConformsToSchema())`.
+A catalog constructed directly (`new ShardCatalog(…)`, not resolved from DI) gets no data root, services or configuration from a host. Give it them with `.WithBindingContext(new BindingContext(dataRoot: dataPath, services: provider, configuration: config))` before reading any item (not on a catalog a `RegisterCatalog` factory returns: the host refuses it, since it binds registered catalogs itself); relative `AtPath(…)` values then resolve against the data root and `b.Using<TService>()` bindings resolve their service.
 
 ## Environments
 

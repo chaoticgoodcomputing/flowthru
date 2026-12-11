@@ -4,6 +4,7 @@ using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,10 +12,10 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
-/// Catalogs and items built outside a host: <c>catalog.WithBindingContext(…)</c>
-/// gives a hand-built catalog the data root, services and configuration a
-/// registered one gets; <c>ItemFactory.Bind(…)</c> binds a standalone anchor;
-/// <c>item.WithChecks(…)</c> declares built-ins on a catalog-free item.
+/// Catalogs built outside a host: <c>catalog.WithBindingContext(…)</c> gives a
+/// hand-built catalog the data root, services and configuration a registered
+/// one gets. <c>TestItems.Bind(…)</c>, which declares an anchor in a one-item
+/// catalog, binds the same way.
 /// </summary>
 [TestFixture]
 [Category("Catalog")]
@@ -119,12 +120,12 @@ public class HandBuiltCatalogTests
     Assert.That(ex!.Message, Does.Contain("already declared"));
   }
 
-  // ── ItemFactory.Bind ──────────────────────────────────────────────────
+  // ── TestItems.Bind ──────────────────────────────────────────────────
 
   [Test]
-  public async Task ItemFactoryBind_BindsAStandaloneAnchorAgainstTheContext()
+  public async Task TestItemsBind_BindsAStandaloneAnchorAgainstTheContext()
   {
-    var item = ItemFactory.Bind(
+    var item = TestItems.Bind(
       Item.Of<string>("Notes").CheckExists().Bind(b => b.Text().AtPath("notes.txt")),
       new BindingContext(dataRoot: _root)
     );
@@ -140,9 +141,9 @@ public class HandBuiltCatalogTests
   }
 
   [Test]
-  public async Task ItemFactoryBind_WithoutABinding_IsInMemory()
+  public async Task TestItemsBind_WithoutABinding_IsInMemory()
   {
-    var item = ItemFactory.Bind(Item.Of<int>("Answer"));
+    var item = TestItems.Bind(Item.Of<int>("Answer"));
 
     await item.Save(42).Run();
     var loaded = await item.Load().Run();
@@ -150,13 +151,13 @@ public class HandBuiltCatalogTests
     Assert.That(((EffResult<int>.Success)loaded).Value, Is.EqualTo(42));
   }
 
-  // ── item.WithChecks on catalog-free items ─────────────────────────────
+  // ── Built-ins on a standalone item ──────────────────────────────────────
 
   [Test]
-  public async Task WithChecks_OnAFactoryItem_RunsTheDeclaredBuiltinAtPreFlight()
+  public async Task AStandaloneItemDeclaringCheckExists_RunsItAtPreFlight()
   {
-    var input = ItemFactory.Singleton.Memory<int>("input").WithChecks(c => c.CheckExists());
-    var output = ItemFactory.Singleton.Memory<int>("output");
+    var input = TestItems.Bind(Item.Of<int>("input").CheckExists().Bind(b => b.Memory()));
+    var output = TestItems.Memory<int>("output");
     var flow = FlowBuilder.CreateFlow(
       "missing",
       b => b.AddStep<int, int>("noop", x => x, input, output)
@@ -172,10 +173,10 @@ public class HandBuiltCatalogTests
   }
 
   [Test]
-  public async Task WithoutChecks_AFactoryItemRunsNoBuiltins()
+  public async Task AStandaloneItemDeclaringNoChecks_RunsNoBuiltins()
   {
-    var input = ItemFactory.Singleton.Memory<int>("input");
-    var output = ItemFactory.Singleton.Memory<int>("output");
+    var input = TestItems.Memory<int>("input");
+    var output = TestItems.Memory<int>("output");
     var flow = FlowBuilder.CreateFlow(
       "missing",
       b => b.AddStep<int, int>("noop", x => x, input, output)
@@ -184,55 +185,6 @@ public class HandBuiltCatalogTests
     var inner = await PreFlight(flow);
 
     Assert.That(inner.IsValid, Is.True);
-  }
-
-  [Test]
-  public async Task WithChecks_OnAConstructedItem_RunsTheDeclaredBuiltinAtPreFlight()
-  {
-    var input = new Item<int>("input", new MemoryStorageAdapter<int>()).WithChecks(c =>
-      c.CheckExists()
-    );
-    var output = ItemFactory.Singleton.Memory<int>("output");
-    var flow = FlowBuilder.CreateFlow(
-      "missing",
-      b => b.AddStep<int, int>("noop", x => x, input, output)
-    );
-
-    var inner = await PreFlight(flow);
-
-    Assert.That(inner.IsValid, Is.False);
-  }
-
-  [Test]
-  public void WithChecks_KeepsTheAdapterAndAddsChecks()
-  {
-    var source = (Item<int>)ItemFactory.Singleton.Memory<int>("input");
-
-    var checkedItem =
-      (Item<int>)
-        source.WithChecks(c =>
-          c.CheckExists()
-            .CheckConformsToSchema()
-            .Check(condition: v => v > 0, label: "should be positive")
-        );
-
-    Assert.That(checkedItem.Storage, Is.SameAs(source.Storage));
-    Assert.That(
-      checkedItem.Builtins.Select(b => b.Label),
-      Is.EqualTo(new[] { BuiltinChecks.ShouldExist, BuiltinChecks.ShouldConformToSchema })
-    );
-    Assert.That(checkedItem.Checks.Count, Is.EqualTo(1));
-    Assert.That(source.Builtins, Is.Empty, "The source item is unchanged.");
-  }
-
-  [Test]
-  public void WithChecks_DeclaringABinding_Throws()
-  {
-    var source = ItemFactory.Singleton.Memory<int>("input");
-
-    Assert.Throws<InvalidOperationException>(
-      () => source.WithChecks(c => c.CheckExists().Bind(b => b.Memory()))
-    );
   }
 
   private static async Task<Validated<PreFlightError, FlowUnit>> PreFlight(BuiltFlow flow)

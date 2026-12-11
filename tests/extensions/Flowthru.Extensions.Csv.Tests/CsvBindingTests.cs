@@ -2,6 +2,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Extensions.Csv.Tests.Fixtures;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Microsoft.Extensions.Configuration;
 
 namespace Flowthru.Extensions.Csv.Tests;
@@ -80,7 +81,7 @@ public class CsvBindingTests
       Path.Combine(_root, "_01_Raw", "rows.csv"),
       "Id,Name,Value\n1,alpha,1.5\n2,beta,2.5\n"
     );
-    var rows = ItemFactory.Bind(
+    var rows = TestItems.Bind(
       Item.Of<IEnumerable<FlatRow>>("Rows")
         .Streamable()
         .Bind(b => b.Csv().AtPath("_01_Raw/rows.csv")),

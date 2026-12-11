@@ -12,9 +12,9 @@ namespace Flowthru.Hosting;
 /// Extension methods that register a Google Sheets gateway with
 /// <see cref="IFlowthruBuilder"/>. After calling one of these, an
 /// <see cref="ISheetsGateway"/> is resolvable from the host's
-/// <see cref="IServiceProvider"/>; inject it into your <c>Catalog</c> and pass it
-/// to <c>ItemFactory.Enumerable.GoogleSheets&lt;TRow&gt;(...)</c> so Sheets catalog
-/// items reach the spreadsheet through it.
+/// <see cref="IServiceProvider"/>, and catalog items bound with
+/// <c>b.Using&lt;ISheetsGateway&gt;().GoogleSheets(spreadsheetId, tableName)</c>
+/// reach the spreadsheet through it.
 /// </summary>
 /// <remarks>
 /// <para>

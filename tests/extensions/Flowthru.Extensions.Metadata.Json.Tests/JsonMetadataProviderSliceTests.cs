@@ -3,6 +3,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
 using Flowthru.Flow;
+using Flowthru.Tests.Kits.Catalog;
 using SysIO = System.IO;
 
 namespace Flowthru.Extensions.Metadata.Json.Tests;
@@ -54,11 +55,11 @@ public class JsonMetadataProviderSliceTests
     IReadOnlySet<string> ActiveLabels
   ) BuildSliceFixture()
   {
-    var raw = ItemFactory.Singleton.Memory<int>("raw");
-    var stage1 = ItemFactory.Singleton.Memory<int>("stage1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("stage2");
-    var stage3 = ItemFactory.Singleton.Memory<int>("stage3");
-    var stage4 = ItemFactory.Singleton.Memory<int>("stage4");
+    var raw = TestItems.Memory<int>("raw");
+    var stage1 = TestItems.Memory<int>("stage1");
+    var stage2 = TestItems.Memory<int>("stage2");
+    var stage3 = TestItems.Memory<int>("stage3");
+    var stage4 = TestItems.Memory<int>("stage4");
 
     var merged = FlowBuilder.CreateFlow(
       "__merged__",

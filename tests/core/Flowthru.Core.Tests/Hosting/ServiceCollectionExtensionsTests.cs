@@ -3,6 +3,7 @@ using Flowthru.Diagnostics;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Flowthru.Core.Tests.Hosting;
@@ -244,9 +245,9 @@ public class ServiceCollectionExtensionsTests
   public void RegisterFlow_MultipleFlows_AllAppearInRegisteredLabels()
   {
     var services = new ServiceCollection();
-    var stage1 = ItemFactory.Singleton.Memory<int>("rf-stage1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("rf-stage2");
-    var stage3 = ItemFactory.Singleton.Memory<int>("rf-stage3");
+    var stage1 = TestItems.Memory<int>("rf-stage1");
+    var stage2 = TestItems.Memory<int>("rf-stage2");
+    var stage3 = TestItems.Memory<int>("rf-stage3");
 
     services.AddFlowthru(b =>
     {

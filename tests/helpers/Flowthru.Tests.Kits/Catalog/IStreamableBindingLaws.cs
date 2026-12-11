@@ -16,10 +16,10 @@ namespace Flowthru.Tests.Kits.Catalog;
 /// <para>
 /// The laws read through <c>item.AsStream()</c>, the way a Flow Developer
 /// does. A subclass declares the item with <c>.Streamable()</c> and binds it
-/// with <c>ItemFactory.Bind(…)</c>, so the binding's own
+/// with <c>TestItems.Bind(…)</c>, so the binding's own
 /// <see cref="IStreamableBinding{TRow}.CreateStreamingView"/> builds the view
 /// (a file format gets its live medium from Core that way). An adapter's
-/// view alone is tested by wrapping the adapter in an <c>Item&lt;T&gt;</c>.
+/// view alone is tested through an item over the adapter (<c>TestItems.Over</c>).
 /// </para>
 /// <para>
 /// <see cref="CreateItem"/> returns a fresh item over empty storage, which

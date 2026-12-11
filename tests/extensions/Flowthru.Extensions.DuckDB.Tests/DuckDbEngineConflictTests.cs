@@ -3,6 +3,7 @@ using Flowthru.Extensions.DuckDB.Tests.Fixtures;
 using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Step.DuckDb;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 using Flowthru.Validation.Runtime.DuckDb;
 using SysIO = System.IO;
@@ -167,13 +168,15 @@ public class DuckDbEngineConflictTests
     string filePrefix
   )
   {
-    var input = ItemFactory.Enumerable.Parquet<EventRow>(
-      $"{filePrefix}-in",
-      SysIO.Path.Combine(_root, $"{filePrefix}-in.parquet")
+    var input = TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>($"{filePrefix}-in")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(_root, $"{filePrefix}-in.parquet")))
     );
-    var output = ItemFactory.Enumerable.Parquet<EventRow>(
-      $"{filePrefix}-out",
-      SysIO.Path.Combine(_root, $"{filePrefix}-out.parquet")
+    var output = TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>($"{filePrefix}-out")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(_root, $"{filePrefix}-out.parquet")))
     );
 
     return new DuckDbTransformStep<EventRow>(

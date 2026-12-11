@@ -4,6 +4,7 @@ using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.Step;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -206,10 +207,10 @@ public class FlowthruCliEndToEndTests
     Console.SetOut(consoleOut);
     Console.SetError(new StringWriter());
 
-    var alphaSrc = ItemFactory.Singleton.Memory<int>("excl-alpha-src");
-    var alphaSink = ItemFactory.Singleton.Memory<int>("excl-alpha-sink");
-    var betaSrc = ItemFactory.Singleton.Memory<int>("excl-beta-src");
-    var betaSink = ItemFactory.Singleton.Memory<int>("excl-beta-sink");
+    var alphaSrc = TestItems.Memory<int>("excl-alpha-src");
+    var alphaSink = TestItems.Memory<int>("excl-alpha-sink");
+    var betaSrc = TestItems.Memory<int>("excl-beta-src");
+    var betaSink = TestItems.Memory<int>("excl-beta-sink");
     await alphaSrc.Save(1).Run();
     await betaSrc.Save(1).Run();
 

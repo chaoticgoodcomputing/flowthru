@@ -4,6 +4,7 @@ using Flowthru.Data.Storage.EFCore.Npgsql;
 using Flowthru.Extensions.EFCore.Npgsql.Tests.Fixtures;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Prelude;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.Runtime;
@@ -227,7 +228,9 @@ public class NpgsqlRawCopyTransferTests
     await SeedAsync(targetOptions, MakeRows(9_000, 4)); // must vanish under Replace
 
     var jsonPath = Path.Combine(Path.GetTempPath(), $"flowthru-npgsql-{Guid.NewGuid():N}.json");
-    var jsonSource = ItemFactory.Enumerable.Json<TransferRecord>("orders_json", jsonPath);
+    var jsonSource = TestItems.Bind(
+      Item.Of<IEnumerable<TransferRecord>>("orders_json").Bind(b => b.Json().AtPath(jsonPath))
+    );
     await jsonSource.Save(MakeRows(1, 200)).Run();
     var target = PgItem("production_records", targetOptions);
 

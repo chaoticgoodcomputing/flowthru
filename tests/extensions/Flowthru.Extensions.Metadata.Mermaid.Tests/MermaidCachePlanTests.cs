@@ -3,6 +3,7 @@ using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Mermaid;
 using Flowthru.Diagnostics.Mermaid.Internal;
 using Flowthru.Flow;
+using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Extensions.Metadata.Mermaid.Tests;
 
@@ -213,8 +214,8 @@ public class MermaidCachePlanTests
 
   private static BuiltFlow BuildTwoStepFlow()
   {
-    var cachedOut = Flowthru.Data.Catalog.ItemFactory.Singleton.Memory<int>("cached-out");
-    var ranOut = Flowthru.Data.Catalog.ItemFactory.Singleton.Memory<int>("ran-out");
+    var cachedOut = TestItems.Memory<int>("cached-out");
+    var ranOut = TestItems.Memory<int>("ran-out");
     return FlowBuilder.CreateFlow(
       "plan-flow",
       b =>

@@ -7,6 +7,7 @@ using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.Step;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 using Flowthru.Validation.Runtime.Http;
 using Microsoft.Extensions.Configuration;
@@ -230,8 +231,8 @@ public sealed class HttpConflictGatingTests
     );
     var catalog = sp.GetRequiredService<ThrottledHttpCatalog>();
 
-    var outA = ItemFactory.Singleton.Memory<int>($"http-out-a-{Guid.NewGuid():N}");
-    var outB = ItemFactory.Singleton.Memory<int>($"http-out-b-{Guid.NewGuid():N}");
+    var outA = TestItems.Memory<int>($"http-out-a-{Guid.NewGuid():N}");
+    var outB = TestItems.Memory<int>($"http-out-b-{Guid.NewGuid():N}");
 
     Func<IEnumerable<HttpBackedRow>, FlowIO<int>> transform = _ => FlowIO.Pure(0);
 

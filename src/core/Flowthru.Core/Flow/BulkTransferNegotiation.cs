@@ -256,7 +256,7 @@ public static class BulkTransferNegotiation
     var item = source as Item<IEnumerable<T>>;
     if (item is { PermitsRead: false })
       return null;
-    return item?.Capabilities?.Get<ISupportsStreamingView<T>>(ItemCapability.Streamable)
+    return item?.Capabilities.Get<ISupportsStreamingView<T>>(ItemCapability.Streamable)
       ?? StreamingViews.Of<T>(item?.Storage);
   }
 

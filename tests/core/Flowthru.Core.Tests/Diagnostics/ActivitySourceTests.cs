@@ -3,6 +3,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Core.Tests.Diagnostics;
 
@@ -41,9 +42,9 @@ public class ActivitySourceTests
   [Test]
   public async Task TaskGraphExecutor_EmitsStepActivityPerStep()
   {
-    var input = ItemFactory.Singleton.Memory<int>("a-input");
-    var middle = ItemFactory.Singleton.Memory<int>("a-mid");
-    var output = ItemFactory.Singleton.Memory<int>("a-out");
+    var input = TestItems.Memory<int>("a-input");
+    var middle = TestItems.Memory<int>("a-mid");
+    var output = TestItems.Memory<int>("a-out");
     await input.Save(10).Run();
 
     var flow = FlowBuilder.CreateFlow(
@@ -84,8 +85,8 @@ public class ActivitySourceTests
   [Test]
   public async Task TaskGraphExecutor_FailedStep_SetsActivityStatusError()
   {
-    var input = ItemFactory.Singleton.Memory<int>("b-input");
-    var output = ItemFactory.Singleton.Memory<int>("b-out");
+    var input = TestItems.Memory<int>("b-input");
+    var output = TestItems.Memory<int>("b-out");
     await input.Save(0).Run();
 
     var flow = FlowBuilder.CreateFlow(

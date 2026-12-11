@@ -2,6 +2,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Step;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Core.Tests.Flow;
@@ -18,8 +19,8 @@ public class StubFlowEndToEndTests
   [Test]
   public async Task SingleStepRoundTripsThroughEngine()
   {
-    var input = ItemFactory.Singleton.Memory<int>("input");
-    var output = ItemFactory.Singleton.Memory<int>("output");
+    var input = TestItems.Memory<int>("input");
+    var output = TestItems.Memory<int>("output");
 
     await input.Save(21).Run();
 
@@ -41,9 +42,9 @@ public class StubFlowEndToEndTests
   [Test]
   public async Task TwoInputOneOutputArityWiresThroughTuple()
   {
-    var a = ItemFactory.Singleton.Memory<int>("a");
-    var b = ItemFactory.Singleton.Memory<int>("b");
-    var sum = ItemFactory.Singleton.Memory<int>("sum");
+    var a = TestItems.Memory<int>("a");
+    var b = TestItems.Memory<int>("b");
+    var sum = TestItems.Memory<int>("sum");
 
     await a.Save(3).Run();
     await b.Save(5).Run();
@@ -63,9 +64,9 @@ public class StubFlowEndToEndTests
   [Test]
   public async Task TwoStepsExecuteInDependencyOrder()
   {
-    var raw = ItemFactory.Singleton.Memory<int>("raw");
-    var doubled = ItemFactory.Singleton.Memory<int>("doubled");
-    var plusOne = ItemFactory.Singleton.Memory<int>("plusOne");
+    var raw = TestItems.Memory<int>("raw");
+    var doubled = TestItems.Memory<int>("doubled");
+    var plusOne = TestItems.Memory<int>("plusOne");
 
     await raw.Save(10).Run();
 
@@ -95,8 +96,8 @@ public class StubFlowEndToEndTests
   [Test]
   public async Task FailedTransformProducesStepFailedRuntimeError()
   {
-    var input = ItemFactory.Singleton.Memory<int>("input");
-    var output = ItemFactory.Singleton.Memory<int>("output");
+    var input = TestItems.Memory<int>("input");
+    var output = TestItems.Memory<int>("output");
 
     await input.Save(0).Run();
 
@@ -126,8 +127,8 @@ public class StubFlowEndToEndTests
   [Test]
   public void DependencyAnalyzerRejectsCycle()
   {
-    var a = ItemFactory.Singleton.Memory<int>("a");
-    var b = ItemFactory.Singleton.Memory<int>("b");
+    var a = TestItems.Memory<int>("a");
+    var b = TestItems.Memory<int>("b");
 
     Assert.Throws<FlowBuildException>(
       () =>
@@ -146,8 +147,8 @@ public class StubFlowEndToEndTests
   [Test]
   public void DependencyAnalyzerRejectsDuplicateProducer()
   {
-    var input = ItemFactory.Singleton.Memory<int>("input");
-    var output = ItemFactory.Singleton.Memory<int>("shared");
+    var input = TestItems.Memory<int>("input");
+    var output = TestItems.Memory<int>("shared");
 
     Assert.Throws<FlowBuildException>(
       () =>
@@ -166,8 +167,8 @@ public class StubFlowEndToEndTests
   [Test]
   public async Task DryRunSkipsTransforms()
   {
-    var input = ItemFactory.Singleton.Memory<int>("input");
-    var output = ItemFactory.Singleton.Memory<int>("output");
+    var input = TestItems.Memory<int>("input");
+    var output = TestItems.Memory<int>("output");
 
     await input.Save(7).Run();
 
@@ -197,8 +198,8 @@ public class StubFlowEndToEndTests
   [Test]
   public async Task AsyncTransformOverloadIsCoveredByGeneratedAddStep()
   {
-    var input = ItemFactory.Singleton.Memory<int>("input");
-    var output = ItemFactory.Singleton.Memory<int>("output");
+    var input = TestItems.Memory<int>("input");
+    var output = TestItems.Memory<int>("output");
 
     await input.Save(11).Run();
 
@@ -225,8 +226,8 @@ public class StubFlowEndToEndTests
   [Test]
   public async Task AsyncWithCtTransformOverloadIsCoveredByGeneratedAddStep()
   {
-    var input = ItemFactory.Singleton.Memory<int>("input");
-    var output = ItemFactory.Singleton.Memory<int>("output");
+    var input = TestItems.Memory<int>("input");
+    var output = TestItems.Memory<int>("output");
 
     await input.Save(7).Run();
 
@@ -253,9 +254,9 @@ public class StubFlowEndToEndTests
   [Test]
   public async Task MultiOutputArityWritesEachOutputFromTuple()
   {
-    var input = ItemFactory.Singleton.Memory<int>("input");
-    var doubled = ItemFactory.Singleton.Memory<int>("doubled");
-    var tripled = ItemFactory.Singleton.Memory<int>("tripled");
+    var input = TestItems.Memory<int>("input");
+    var doubled = TestItems.Memory<int>("doubled");
+    var tripled = TestItems.Memory<int>("tripled");
 
     await input.Save(4).Run();
 
@@ -274,9 +275,9 @@ public class StubFlowEndToEndTests
   [Test]
   public async Task SliceRunsOnlyTheSubgraphProducingTargets()
   {
-    var raw = ItemFactory.Singleton.Memory<int>("raw");
-    var sideOnly = ItemFactory.Singleton.Memory<int>("sideOnly");
-    var mainOut = ItemFactory.Singleton.Memory<int>("mainOut");
+    var raw = TestItems.Memory<int>("raw");
+    var sideOnly = TestItems.Memory<int>("sideOnly");
+    var mainOut = TestItems.Memory<int>("mainOut");
 
     await raw.Save(10).Run();
 

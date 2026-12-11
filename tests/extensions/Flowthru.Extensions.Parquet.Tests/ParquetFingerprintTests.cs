@@ -2,6 +2,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Extensions.Parquet.Tests.Fixtures;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Extensions.Parquet.Tests;
 
@@ -44,7 +45,9 @@ public class ParquetFingerprintTests
   public async Task ParquetItem_TryGetFingerprint_ReturnsValueAfterSave()
   {
     var path = Path.Combine(_tempDir, "rows.parquet");
-    var item = ItemFactory.Enumerable.Parquet<FlatRow>("rows", path);
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<FlatRow>>("rows").Bind(b => b.Parquet().AtPath(path))
+    );
 
     await item.Save(
         new[]
@@ -73,7 +76,9 @@ public class ParquetFingerprintTests
   public async Task ParquetItem_Fingerprint_ChangesWhenFileRewritten()
   {
     var path = Path.Combine(_tempDir, "rows.parquet");
-    var item = ItemFactory.Enumerable.Parquet<FlatRow>("rows", path);
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<FlatRow>>("rows").Bind(b => b.Parquet().AtPath(path))
+    );
 
     await item.Save(
         new[]

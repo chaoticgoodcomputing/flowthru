@@ -330,6 +330,13 @@ public class EFCoreStagedWriteTests
       Declare(
         Item.Of<TestSingletonEntity>("Singleton").Bind(b => b.Using<TestDbContext>().EFCoreEntity())
       );
+
+    // Unstaged and fingerprinted, over the same SQLite file.
+    public IItem<IEnumerable<TimestampedEntity>> Stamped =>
+      Declare(
+        Item.Of<IEnumerable<TimestampedEntity>>("Stamped")
+          .Bind(b => b.Using<TestDbContext>().EFCoreTable().WithFingerprintColumn(e => e.UpdatedAt))
+      );
   }
 
   private static BuiltFlow MixedFlow(MixedCatalog catalog, bool stagedFirst)
@@ -412,6 +419,58 @@ public class EFCoreStagedWriteTests
     Assert.That(mix.Unstaged, Is.EqualTo(new[] { "Singleton" }));
     Assert.That(await StoredItemsAsync(), Is.EqualTo(Seeded));
     Assert.That(await StoredDescriptionAsync(), Is.EqualTo("seeded"));
+  }
+
+  /// <summary>
+  /// A fingerprinted table still names its SQLite database as its single
+  /// writer, so writing it directly beside a staged write into the same
+  /// database fails pre-flight (FT3025) too.
+  /// </summary>
+  [Test]
+  public async Task AFingerprintedOutputBesideAStagedOne_IsRefusedAtPreFlight()
+  {
+    await SeedAsync();
+    await File.WriteAllTextAsync(_inputPath, JsonSerializer.Serialize(new[] { Changed }));
+    MergingCatalog.InputPath = _inputPath;
+    var services = new ServiceCollection();
+    services.AddSingleton(_factory);
+    services.AddFlowthru(b =>
+    {
+      b.RegisterCatalog<MixedCatalog>();
+      b.RegisterFlow<MixedCatalog>(
+        "stamped",
+        c =>
+          FlowBuilder.CreateFlow(
+            "stamped",
+            p =>
+              p.AddStep<
+                IEnumerable<TestEntity>,
+                IEnumerable<TestEntity>,
+                IEnumerable<TimestampedEntity>
+              >(
+                "stamped",
+                rows => (rows, Array.Empty<TimestampedEntity>()),
+                c.Incoming,
+                (c.Items, c.Stamped)
+              )
+          )
+      );
+    });
+    await using var sp = services.BuildServiceProvider();
+
+    var result = await sp.GetRequiredService<IFlowthruService>()
+      .RunAsync("stamped", new ExecutionOptions { ValidationDepth = ValidationDepth.Hermetic });
+
+    var mix = result
+      .StepResults.OfType<StepResult.Failed>()
+      .Select(f => f.Error)
+      .OfType<RuntimeError.PreFlightFailed>()
+      .Select(e => e.Cause)
+      .OfType<Flowthru.Validation.PreFlight.PreFlightError.StagedWriteMix>()
+      .Single();
+    Assert.That(mix.Staged, Is.EqualTo(new[] { "Items" }));
+    Assert.That(mix.Unstaged, Is.EqualTo(new[] { "Stamped" }));
+    Assert.That(await StoredItemsAsync(), Is.EqualTo(Seeded));
   }
 
   /// <summary>

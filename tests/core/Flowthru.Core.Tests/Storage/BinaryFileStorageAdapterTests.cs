@@ -2,6 +2,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using static Flowthru.Core.Tests.Storage.StorageAdapterTestHelpers;
 
@@ -165,11 +166,12 @@ public class BinaryFileStorageAdapterTests
   public async Task PreFlight_AdapterReportsNotFound_EmitsMissingInput()
   {
     var missingPath = Path.Combine(_tempDir, "absent.bin");
-    var input = new Item<byte[]>(
-      "binary-input",
-      new BinaryFileStorageAdapter(missingPath)
-    ).Declaring();
-    var output = ItemFactory.Singleton.Memory<byte[]>("binary-output");
+    var input = TestItems.Bind(
+      Item.Of<byte[]>("binary-input")
+        .Declaring()
+        .Bind(_ => TestBindings.Adapter(new BinaryFileStorageAdapter(missingPath)))
+    );
+    var output = TestItems.Memory<byte[]>("binary-output");
 
     var flow = FlowBuilder.CreateFlow(
       "binary-missing",

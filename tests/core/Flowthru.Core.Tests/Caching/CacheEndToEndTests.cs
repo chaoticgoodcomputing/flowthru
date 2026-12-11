@@ -185,9 +185,7 @@ public class CacheEndToEndTests
         "cache-e2e",
         catalog => FlowBuilder.CreateFlow("cache-e2e", fb => fb.Add(BuildCacheableStep(catalog)))
       );
-      b.UseCacheStorage(_ =>
-        ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", _cachePath)
-      );
+      b.UseCacheStorage(c => c.Json().AtPath(_cachePath));
     });
 
     using var sp = services.BuildServiceProvider();

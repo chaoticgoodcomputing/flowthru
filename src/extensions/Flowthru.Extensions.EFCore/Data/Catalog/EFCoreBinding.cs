@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore;
 using Flowthru.Data.Storage.EFCore.Internal;
@@ -353,6 +354,15 @@ public sealed record EFCoreTableBinding<TRow, TContext>
   where TRow : class
   where TContext : DbContext
 {
+  /// <summary>
+  /// The value key that reports <see cref="FingerprintColumn"/>. It is
+  /// reported, never read: the column is chosen by a selector in code, so
+  /// configuration can't change it.
+  /// </summary>
+  public const string FingerprintColumnKey = "FingerprintColumn";
+
+  private LambdaExpression? _fingerprintSelector;
+
   internal EFCoreTableBinding() { }
 
   /// <inheritdoc/>
@@ -361,17 +371,71 @@ public sealed record EFCoreTableBinding<TRow, TContext>
   /// <inheritdoc/>
   public override string Format => "efcore-table";
 
+  /// <summary>
+  /// The timestamp column the item is fingerprinted by
+  /// (<see cref="WithFingerprintColumn(Expression{Func{TRow, DateTime}})"/>);
+  /// <c>null</c> when the item isn't fingerprinted.
+  /// </summary>
+  public string? FingerprintColumn { get; private init; }
+
+  /// <summary>
+  /// Let the cache plan reuse what depends on this table while it is
+  /// unchanged. Pre-flight fingerprints the table with
+  /// <c>SELECT COUNT(*), MAX(<paramref name="column"/>)</c>, so the
+  /// fingerprint changes when a row is added or removed or the column's
+  /// latest value moves. Without it the item has no fingerprint, and the
+  /// steps that read it always run.
+  /// </summary>
+  /// <param name="column">
+  /// A timestamp property of the entity, such as <c>e =&gt; e.UpdatedAt</c>.
+  /// Only a simple property access is accepted.
+  /// </param>
+  /// <exception cref="ArgumentException">
+  /// <paramref name="column"/> isn't a simple property access.
+  /// </exception>
+  public EFCoreTableBinding<TRow, TContext> WithFingerprintColumn(
+    Expression<Func<TRow, DateTime>> column
+  ) => Fingerprinted(column);
+
+  /// <summary>
+  /// <see cref="WithFingerprintColumn(Expression{Func{TRow, DateTime}})"/>
+  /// for a nullable timestamp column. Rows whose value is null don't move
+  /// the column's latest value.
+  /// </summary>
+  public EFCoreTableBinding<TRow, TContext> WithFingerprintColumn(
+    Expression<Func<TRow, DateTime?>> column
+  ) => Fingerprinted(column);
+
+  private EFCoreTableBinding<TRow, TContext> Fingerprinted(LambdaExpression column)
+  {
+    ArgumentNullException.ThrowIfNull(column);
+    return this with
+    {
+      _fingerprintSelector = column,
+      FingerprintColumn = EFCoreFingerprintingStorageAdapter<TRow>.ResolveColumnName(column),
+    };
+  }
+
+  /// <inheritdoc/>
+  protected override IEnumerable<KeyValuePair<string, string>> OptionValues() =>
+    FingerprintColumn is { } column ? [new(FingerprintColumnKey, column)] : [];
+
   /// <inheritdoc/>
   protected override IStorageAdapter<IEnumerable<TRow>> CreateAdapter(
     IDbContextFactory<TContext> contextFactory,
     BindingContext context
-  ) =>
-    new EFCoreStorageAdapter<TRow>(
+  )
+  {
+    var table = new EFCoreStorageAdapter<TRow>(
       () => contextFactory.CreateDbContext(),
       AllowEmptyData,
       QueryCustomizer,
       UntypedSaveFunc
     );
+    return _fingerprintSelector is { } column
+      ? new EFCoreFingerprintingStorageAdapter<TRow>(table, column)
+      : table;
+  }
 }
 
 /// <summary>

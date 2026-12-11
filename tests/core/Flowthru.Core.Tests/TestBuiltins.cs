@@ -4,9 +4,8 @@ using Flowthru.Data.Quality;
 namespace Flowthru.Core.Tests;
 
 /// <summary>
-/// Built-in checks are opt-in, and a catalog-free item (<c>new Item&lt;T&gt;</c>,
-/// <c>ItemFactory</c>) has no anchor to declare them on. Tests of the probes
-/// declare them here instead.
+/// Built-in checks are opt-in. Tests of the probes declare them on the
+/// item's anchor here.
 /// </summary>
 internal static class TestBuiltins
 {
@@ -21,21 +20,22 @@ internal static class TestBuiltins
   /// <summary>
   /// <paramref name="item"/> declaring the built-ins <paramref name="labels"/>
   /// names at their Auto timings; the read-side ones when none are named.
-  /// Declared through the public <c>WithChecks(…)</c>, the path users take.
   /// </summary>
-  internal static IItem<T> Declaring<T>(this IItem<T> item, params string[] labels)
-    where T : notnull =>
-    item.WithChecks(c =>
-    {
-      foreach (var label in labels.Length > 0 ? labels : ReadSide)
-        c = label switch
-        {
-          BuiltinChecks.ShouldExist => c.CheckExists(),
-          BuiltinChecks.ShouldConformToSchema => c.CheckConformsToSchema(),
-          BuiltinChecks.EveryRowShouldDeserialize => c.CheckEveryRowDeserializes(),
-          BuiltinChecks.WriteTargetShouldBeReachable => c.CheckWriteTarget(),
-          _ => throw new ArgumentException($"'{label}' isn't a built-in check.", nameof(labels)),
-        };
-      return c;
-    });
+  internal static ItemAnchor<T, SingleEnvironment> Declaring<T>(
+    this ItemAnchor<T, SingleEnvironment> item,
+    params string[] labels
+  )
+    where T : notnull
+  {
+    foreach (var label in labels.Length > 0 ? labels : ReadSide)
+      item = label switch
+      {
+        BuiltinChecks.ShouldExist => item.CheckExists(),
+        BuiltinChecks.ShouldConformToSchema => item.CheckConformsToSchema(),
+        BuiltinChecks.EveryRowShouldDeserialize => item.CheckEveryRowDeserializes(),
+        BuiltinChecks.WriteTargetShouldBeReachable => item.CheckWriteTarget(),
+        _ => throw new ArgumentException($"'{label}' isn't a built-in check.", nameof(labels)),
+      };
+    return item;
+  }
 }

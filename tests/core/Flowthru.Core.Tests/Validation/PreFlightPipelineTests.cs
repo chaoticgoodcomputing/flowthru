@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 
 namespace Flowthru.Core.Tests.Validation;
@@ -17,8 +18,8 @@ public class PreFlightPipelineTests
   [Test]
   public async Task EmptyHooks_OnHealthyFlow_ReturnsValid()
   {
-    var input = ItemFactory.Singleton.Memory<int>("input");
-    var output = ItemFactory.Singleton.Memory<int>("output");
+    var input = TestItems.Memory<int>("input");
+    var output = TestItems.Memory<int>("output");
     await input.Save(1).Run();
 
     var flow = FlowBuilder.CreateFlow(
@@ -36,8 +37,8 @@ public class PreFlightPipelineTests
   public async Task MissingInput_FromAdapterInspection_ReportsAsPreFlightError()
   {
     // Memory adapter returns NotFound when no Save has happened yet.
-    var input = ItemFactory.Singleton.Memory<int>("input").Declaring();
-    var output = ItemFactory.Singleton.Memory<int>("output");
+    var input = TestItems.Bind(Item.Of<int>("input").Declaring().Bind(b => b.Memory()));
+    var output = TestItems.Memory<int>("output");
 
     var flow = FlowBuilder.CreateFlow(
       "missing",
@@ -60,8 +61,8 @@ public class PreFlightPipelineTests
     // Full scope reports MissingInput) — but at Hermetic scope adapter
     // inspection (Layer 1, I/O) is skipped, so nothing is probed and the
     // flow validates clean. This pins the zero-I/O contract at the pipeline.
-    var input = ItemFactory.Singleton.Memory<int>("input");
-    var output = ItemFactory.Singleton.Memory<int>("output");
+    var input = TestItems.Memory<int>("input");
+    var output = TestItems.Memory<int>("output");
 
     var flow = FlowBuilder.CreateFlow(
       "missing",
@@ -81,8 +82,8 @@ public class PreFlightPipelineTests
   [Test]
   public async Task IndependentHooks_BothFail_AggregateBothErrors()
   {
-    var input = ItemFactory.Singleton.Memory<int>("input");
-    var output = ItemFactory.Singleton.Memory<int>("output");
+    var input = TestItems.Memory<int>("input");
+    var output = TestItems.Memory<int>("output");
     await input.Save(1).Run();
 
     var flow = FlowBuilder.CreateFlow(
@@ -118,8 +119,8 @@ public class PreFlightPipelineTests
   [Test]
   public async Task ServiceProbes_FailuresAggregateAlongsideHookFailures()
   {
-    var input = ItemFactory.Singleton.Memory<int>("input");
-    var output = ItemFactory.Singleton.Memory<int>("output");
+    var input = TestItems.Memory<int>("input");
+    var output = TestItems.Memory<int>("output");
     await input.Save(1).Run();
     var flow = FlowBuilder.CreateFlow(
       "probes",
@@ -156,8 +157,8 @@ public class PreFlightPipelineTests
     // a hermetic-classified hook still runs in an offline smoke test,
     // while the default (Shallow — may probe live resources) is skipped
     // at Hermetic scope.
-    var input = ItemFactory.Singleton.Memory<int>("input");
-    var output = ItemFactory.Singleton.Memory<int>("output");
+    var input = TestItems.Memory<int>("input");
+    var output = TestItems.Memory<int>("output");
     var flow = FlowBuilder.CreateFlow(
       "hermetic-hooks",
       b => b.AddStep<int, int>("noop", x => x, input, output)

@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Core.Tests.Storage;
 
@@ -49,7 +50,9 @@ public class JsonStreamingTests
   public async Task Json_AsStream_ReadsTheArrayIncrementally()
   {
     var path = Path.Combine(_tempDir, "rows.json");
-    var item = ItemFactory.Enumerable.Json<TestRow>("rows", path);
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<TestRow>>("rows").Streamable().Bind(b => b.Json().AtPath(path))
+    );
 
     var input = new[]
     {

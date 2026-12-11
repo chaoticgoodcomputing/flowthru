@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 
 namespace Flowthru.Core.Tests.Validation;
@@ -18,8 +19,8 @@ public class PreFlightEdgeCaseTests
   [Test]
   public void TwoStepCycle_BuildThrows_WithCycleDescription()
   {
-    var a = ItemFactory.Singleton.Memory<int>("cycle-a");
-    var b = ItemFactory.Singleton.Memory<int>("cycle-b");
+    var a = TestItems.Memory<int>("cycle-a");
+    var b = TestItems.Memory<int>("cycle-b");
 
     var ex = Assert.Throws<FlowBuildException>(
       () =>
@@ -40,9 +41,9 @@ public class PreFlightEdgeCaseTests
   [Test]
   public void ThreeStepCycle_DetectedAndReported()
   {
-    var a = ItemFactory.Singleton.Memory<int>("3-cyc-a");
-    var b = ItemFactory.Singleton.Memory<int>("3-cyc-b");
-    var c = ItemFactory.Singleton.Memory<int>("3-cyc-c");
+    var a = TestItems.Memory<int>("3-cyc-a");
+    var b = TestItems.Memory<int>("3-cyc-b");
+    var c = TestItems.Memory<int>("3-cyc-c");
 
     var ex = Assert.Throws<FlowBuildException>(
       () =>
@@ -62,8 +63,8 @@ public class PreFlightEdgeCaseTests
   [Test]
   public void TwoStepsWritingSameOutput_FailSingleProducerLaw()
   {
-    var input = ItemFactory.Singleton.Memory<int>("mw-in");
-    var shared = ItemFactory.Singleton.Memory<int>("mw-shared");
+    var input = TestItems.Memory<int>("mw-in");
+    var shared = TestItems.Memory<int>("mw-shared");
 
     var ex = Assert.Throws<FlowBuildException>(
       () =>
@@ -88,8 +89,8 @@ public class PreFlightEdgeCaseTests
   [Test]
   public async Task PreFlightHook_ReturningInspectionFailed_AccumulatesAlongsideAdapter()
   {
-    var input = ItemFactory.Singleton.Memory<int>("ef-in").Declaring();
-    var output = ItemFactory.Singleton.Memory<int>("ef-out");
+    var input = TestItems.Bind(Item.Of<int>("ef-in").Declaring().Bind(b => b.Memory()));
+    var output = TestItems.Memory<int>("ef-out");
     // No Save on input → adapter inspection will report MissingInput.
 
     var flow = FlowBuilder.CreateFlow(
@@ -126,9 +127,9 @@ public class PreFlightEdgeCaseTests
     // by some step in the same flow. Confirm: a 3-step linear chain
     // with one external input passes pre-flight even though the two
     // intermediates haven't been written yet.
-    var raw = ItemFactory.Singleton.Memory<int>("pf-raw");
-    var mid = ItemFactory.Singleton.Memory<int>("pf-mid");
-    var final = ItemFactory.Singleton.Memory<int>("pf-final");
+    var raw = TestItems.Memory<int>("pf-raw");
+    var mid = TestItems.Memory<int>("pf-mid");
+    var final = TestItems.Memory<int>("pf-final");
     await raw.Save(1).Run();
 
     var flow = FlowBuilder.CreateFlow(

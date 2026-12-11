@@ -5,6 +5,7 @@ using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 using SysIO = System.IO;
 
@@ -396,8 +397,8 @@ public class JsonCachePlanProjectionTests
 
   private static BuiltFlow BuildTwoStepFlow()
   {
-    var alphaOut = ItemFactory.Singleton.Memory<int>("alpha-out");
-    var betaOut = ItemFactory.Singleton.Memory<int>("beta-out");
+    var alphaOut = TestItems.Memory<int>("alpha-out");
+    var betaOut = TestItems.Memory<int>("beta-out");
     return FlowBuilder.CreateFlow(
       "cache-plan-flow",
       b =>

@@ -146,9 +146,8 @@ public sealed class InPlaceView<T>
     );
 
   /// <summary>
-  /// The in-place view of <paramref name="item"/>. A declared item has the
-  /// capabilities its declaration opted into; an item built directly from an
-  /// adapter has the ones its adapter implements.
+  /// The in-place view of <paramref name="item"/>, with the capabilities its
+  /// declaration opted into.
   /// </summary>
   /// <exception cref="InvalidOperationException">The item has no in-place capability.</exception>
   internal static InPlaceView<T> Of(IItem<T> item)
@@ -160,7 +159,8 @@ public sealed class InPlaceView<T>
     var staging = ItemStaging<T>.None;
     switch (item)
     {
-      case Item<T> { Capabilities: { } declared } typed:
+      case Item<T> typed:
+        var declared = typed.Capabilities;
         bytes = declared.Get<ISupportsByteLocation>(ItemCapability.ByteAddressable);
         export = declared.Get<ISupportsBulkExport>(ItemCapability.BulkExportable);
         import = declared.Get<ISupportsBulkImport>(ItemCapability.BulkImportable);
@@ -172,14 +172,6 @@ public sealed class InPlaceView<T>
               + "to its declaration, before .Bind(…)."
           );
         break;
-      case Item<T> direct:
-        bytes =
-          (direct.Storage as IHasStorageMedium)?.Medium as ISupportsByteLocation
-          ?? direct.Storage as ISupportsByteLocation;
-        export = direct.Storage as ISupportsBulkExport;
-        import = direct.Storage as ISupportsBulkImport;
-        staging = direct.Staging;
-        break;
       default:
         bytes = item as ISupportsByteLocation;
         export = item.TryGetBulkExport();
@@ -188,7 +180,7 @@ public sealed class InPlaceView<T>
     }
     if (bytes is null && export is null && import is null)
       throw new InvalidOperationException(
-        $"Item '{item.Label}' is a {Describe(item)}, which can't be read or written in place."
+        $"Item '{item.Label}' is a {item.GetType().Name}, which can't be read or written in place."
       );
     var capabilities = new List<string>();
     if (bytes is not null)
@@ -199,9 +191,6 @@ public sealed class InPlaceView<T>
       capabilities.Add(ItemCapability.BulkImportable);
     return new(item, capabilities, bytes, export, import, staging);
   }
-
-  private static string Describe(IItem<T> item) =>
-    item is Item<T> direct ? $"{direct.Storage.GetType().Name} item" : item.GetType().Name;
 
   // ── IItem: the view stands for its item ────────────────────────────────
 

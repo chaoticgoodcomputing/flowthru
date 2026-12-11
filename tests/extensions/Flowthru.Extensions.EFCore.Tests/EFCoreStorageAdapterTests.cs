@@ -48,7 +48,7 @@ public class EFCoreStorageAdapterTests
   [Test]
   public async Task SaveLoad_RoundTrips()
   {
-    var item = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("items", _factory);
+    var item = BoundEFCoreItem.Table<TestEntity, TestDbContext>("items", _factory);
 
     var input = new[]
     {
@@ -78,7 +78,7 @@ public class EFCoreStorageAdapterTests
   [Test]
   public async Task DefaultSave_ReplacesExistingRows()
   {
-    var item = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("items", _factory);
+    var item = BoundEFCoreItem.Table<TestEntity, TestDbContext>("items", _factory);
 
     await item.Save(
         new[]
@@ -116,13 +116,13 @@ public class EFCoreStorageAdapterTests
   [Test]
   public async Task QueryCustomizer_FiltersAndOrders()
   {
-    var item = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>(
+    var item = BoundEFCoreItem.Table<TestEntity, TestDbContext>(
       "items",
       _factory,
-      queryCustomizer: q => q.Where(e => e.Value >= 2.0).OrderBy(e => e.Id)
+      b => b.WithQuery(q => q.Where(e => e.Value >= 2.0).OrderBy(e => e.Id))
     );
     // A filtered item is read-only, so the rows go in through the whole table.
-    var table = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("table", _factory);
+    var table = BoundEFCoreItem.Table<TestEntity, TestDbContext>("table", _factory);
 
     await table
       .Save(
@@ -162,15 +162,18 @@ public class EFCoreStorageAdapterTests
   [Test]
   public async Task SaveFunc_OverridesDefaultStrategy()
   {
-    var item = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>(
+    var item = BoundEFCoreItem.Table<TestEntity, TestDbContext>(
       "items",
       _factory,
-      saveFunc: async (ctx, data, ct) =>
-      {
-        // Custom save strategy: append rather than replace.
-        await ctx.Set<TestEntity>().AddRangeAsync(data, ct).ConfigureAwait(false);
-        await ctx.SaveChangesAsync(ct).ConfigureAwait(false);
-      }
+      b =>
+        b.WithSave(
+          async (ctx, data, ct) =>
+          {
+            // Custom save strategy: append rather than replace.
+            await ctx.Set<TestEntity>().AddRangeAsync(data, ct).ConfigureAwait(false);
+            await ctx.SaveChangesAsync(ct).ConfigureAwait(false);
+          }
+        )
     );
 
     await item.Save(
@@ -212,7 +215,7 @@ public class EFCoreStorageAdapterTests
   [Test]
   public async Task ProbeSample_EmptyTable_FailsByDefault()
   {
-    var item = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("items", _factory);
+    var item = BoundEFCoreItem.Table<TestEntity, TestDbContext>("items", _factory);
 
     var inspect = await item.BuiltinChecks(BuiltinProbe.Sample, 10).Run();
     var validation = ((EffResult<ValidationResult>.Success)inspect).Value;
@@ -228,10 +231,10 @@ public class EFCoreStorageAdapterTests
   [Test]
   public async Task ProbeSample_AllowEmptyData_PassesOnEmpty()
   {
-    var item = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>(
+    var item = BoundEFCoreItem.Table<TestEntity, TestDbContext>(
       "items",
       _factory,
-      allowEmptyData: true
+      b => b.AllowEmpty()
     );
 
     var inspect = await item.BuiltinChecks(BuiltinProbe.Sample, 10).Run();
@@ -246,7 +249,7 @@ public class EFCoreStorageAdapterTests
   [Test]
   public async Task ProbeSample_PopulatedTable_Succeeds()
   {
-    var item = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("items", _factory);
+    var item = BoundEFCoreItem.Table<TestEntity, TestDbContext>("items", _factory);
     await item.Save(
         new[]
         {
@@ -272,11 +275,11 @@ public class EFCoreStorageAdapterTests
   {
     // Use a DbContext type that doesn't include UnconfiguredEntity in its model.
     Assert.That(
-      () =>
-        ItemFactory.Enumerable.EFCore<UnconfiguredEntity, TestDbContext>("unconfigured", _factory),
+      () => BoundEFCoreItem.Table<UnconfiguredEntity, TestDbContext>("unconfigured", _factory),
       Throws
-        .TypeOf<InvalidOperationException>()
-        .With.Message.Contains("not configured in DbContext"),
+        .InstanceOf<Exception>()
+        .With.InnerException.TypeOf<InvalidOperationException>()
+        .And.InnerException.Message.Contains("not configured in DbContext"),
       "The adapter should fail at construction time when its entity type isn't "
         + "in the DbContext's model — pre-flight cost surfaces at catalog wire-up, "
         + "not at first Load/Save."

@@ -2,6 +2,7 @@ using Flowthru.Core.Tests.Diagnostics;
 using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Microsoft.Extensions.Logging;
 
 namespace Flowthru.Core.Tests.Flow;
@@ -24,8 +25,8 @@ public class ParallelFlowSchedulerLoggingTests
     var capture = new CapturingLoggerProvider();
     var scheduler = new ParallelFlowScheduler(LoggerFrom(capture));
 
-    var input = ItemFactory.Singleton.Memory<int>("psl-ok-in");
-    var output = ItemFactory.Singleton.Memory<int>("psl-ok-out");
+    var input = TestItems.Memory<int>("psl-ok-in");
+    var output = TestItems.Memory<int>("psl-ok-out");
     await input.Save(21).Run();
 
     var flow = FlowBuilder.CreateFlow(
@@ -61,8 +62,8 @@ public class ParallelFlowSchedulerLoggingTests
     var capture = new CapturingLoggerProvider();
     var scheduler = new ParallelFlowScheduler(LoggerFrom(capture));
 
-    var input = ItemFactory.Singleton.Memory<int>("psl-fail-in");
-    var output = ItemFactory.Singleton.Memory<int>("psl-fail-out");
+    var input = TestItems.Memory<int>("psl-fail-in");
+    var output = TestItems.Memory<int>("psl-fail-out");
     await input.Save(0).Run();
 
     var flow = FlowBuilder.CreateFlow(
@@ -92,8 +93,8 @@ public class ParallelFlowSchedulerLoggingTests
     // not throw on a missing dependency.
     var scheduler = new ParallelFlowScheduler();
 
-    var input = ItemFactory.Singleton.Memory<int>("psl-null-in");
-    var output = ItemFactory.Singleton.Memory<int>("psl-null-out");
+    var input = TestItems.Memory<int>("psl-null-in");
+    var output = TestItems.Memory<int>("psl-null-out");
     await input.Save(3).Run();
 
     var flow = FlowBuilder.CreateFlow(
