@@ -42,5 +42,5 @@ public sealed class ParquetFixtureAttribute : FixtureAttribute
 
   private static IBinding<IEnumerable<TRow>> Rows<TRow>(string path)
     where TRow : notnull, IFlatSchema, IBinarySerializable =>
-    new ParquetBinding<TRow>().AtPath(path);
+    new ParquetFormat<TRow>().AtPath(path);
 }

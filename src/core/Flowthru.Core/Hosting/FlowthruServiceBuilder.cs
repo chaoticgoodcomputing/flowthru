@@ -106,30 +106,18 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
     if (factory is null)
       throw new ArgumentNullException(nameof(factory));
     // Wrap the user-supplied factory so any catalog that derives from
-    // CatalogAbstract picks up the DI-resolved IStorageMediumResolver
-    // automatically — even if the user's constructor didn't thread one
-    // through. Bindings resolve non-filesystem URIs with it.
+    // CatalogAbstract resolves its items against the host: its configuration
+    // and data root, and the services a binding's medium or store needs.
     Services.AddSingleton(sp =>
     {
       var catalog = factory(sp);
       if (catalog is Flowthru.Data.Catalog.CatalogAbstract abstractCatalog)
       {
-        if (abstractCatalog.Resolver is null)
-        {
-          var resolver = sp.GetService<Flowthru.Data.Storage.IStorageMediumResolver>();
-          if (resolver is not null)
-          {
-            abstractCatalog.AttachResolver(resolver);
-          }
-        }
-        // Items declared with .Bind resolve their descriptions against the
-        // host's configuration and data root.
         abstractCatalog.AttachBindingContext(
           new BindingContext(
             configuration: sp.GetService<IConfiguration>(),
             dataRoot: sp.GetService<DataRoot>()?.Path,
-            services: sp,
-            resolver: abstractCatalog.Resolver
+            services: sp
           )
         );
       }

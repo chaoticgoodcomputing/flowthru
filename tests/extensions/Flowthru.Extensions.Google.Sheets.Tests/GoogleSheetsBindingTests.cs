@@ -64,6 +64,21 @@ public sealed class GoogleSheetsBindingTests
   }
 
   [Test]
+  public void ATable_IsWritable_ButNeitherStagesNorStreams()
+  {
+    var binding = typeof(GoogleSheetsBinding<Widget>);
+
+    Assert.That(typeof(IWritableMedium).IsAssignableFrom(binding));
+    Assert.That(typeof(IStagingMedium).IsAssignableFrom(binding), Is.False);
+    Assert.That(
+      typeof(IStagedWriteBinding<IEnumerable<Widget>>).IsAssignableFrom(binding),
+      Is.False
+    );
+    Assert.That(typeof(IStreamableBinding<Widget>).IsAssignableFrom(binding), Is.False);
+    Assert.That(Describe().Traits.StagesWrites, Is.False);
+  }
+
+  [Test]
   public async Task Bind_RoundTripsThroughTheGatewayFromDI()
   {
     var gateway = new InMemorySheetsGateway();

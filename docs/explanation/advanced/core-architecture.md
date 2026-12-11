@@ -153,7 +153,7 @@ There are four such points, in roughly increasing depth:
 
 ### 2.1 New formats and storage mediums
 
-The most common extension shape: support for CSV, Parquet, Excel, EFCore, HTTP. Look at [Flowthru.Extensions.Csv/Data/Catalog/CsvBinding.cs](/src/extensions/Flowthru.Extensions.Csv/Data/Catalog/CsvBinding.cs) and [CsvExtensions.cs](/src/extensions/Flowthru.Extensions.Csv/Data/Catalog/CsvExtensions.cs) for the canonical shape:
+The most common extension shape: support for CSV, Parquet, Excel, EFCore, HTTP. Look at [Flowthru.Extensions.Csv/Data/Catalog/CsvFormat.cs](/src/extensions/Flowthru.Extensions.Csv/Data/Catalog/CsvFormat.cs) and [CsvExtensions.cs](/src/extensions/Flowthru.Extensions.Csv/Data/Catalog/CsvExtensions.cs) for the canonical shape:
 
 ```csharp
 namespace Flowthru.Data.Catalog;   // *Core's* namespace, not the extension's
@@ -161,31 +161,42 @@ namespace Flowthru.Data.Catalog;   // *Core's* namespace, not the extension's
 public static class CsvExtensions
 {
   // The entry point Catalog Developers call: .Bind(b => b.Csv().AtPath(…))
-  public static CsvBinding<TRow> Csv<TRow>(this BindingBuilder<IEnumerable<TRow>> builder)
+  public static CsvFormat<TRow> Csv<TRow>(this BindingBuilder<IEnumerable<TRow>> builder)
     where TRow : notnull, IFlatSchema, ITextSerializable => new();
 }
 
-public sealed record CsvBinding<TRow> : FileBinding<IEnumerable<TRow>, CsvBinding<TRow>>
+// The format half of a file binding. AtPath(…), or a medium's own method
+// (.OnS3(bucket).At(key)), joins it with the medium half.
+public sealed record CsvFormat<TRow>
+  : FileFormat<IEnumerable<TRow>, CsvFormat<TRow>>,
+    IStreamableBinding<TRow>          // a capability: CSV reads as a stream
   where TRow : notnull, IFlatSchema, ITextSerializable
 {
+  protected override CsvFormat<TRow> Self => this;
+
   public override string Format => "csv";
 
-  // Called only for the selected environment, after the path is resolved.
-  public override IStorageAdapter<IEnumerable<TRow>> CreateAdapterForFile(
-    string filePath, BindingContext context) =>
+  // Called only for the selected environment, over the live medium the
+  // medium half built.
+  public override IStorageAdapter<IEnumerable<TRow>> CreateAdapter(
+    IStorageMedium medium, BindingContext context) =>
     new ComposedStorageAdapter<IEnumerable<TRow>, TRow>(
-      ResolveMedium(filePath, context),
+      medium,
       new CsvFormatSerializer<TRow>(),
       new EnumerableContainerAdapter<TRow>());
+
+  public ISupportsStreamingView<TRow> CreateStreamingView(BindingContext context) => …;
 }
 ```
 
 A few things to notice:
 
-- The extension method hangs off [`BindingBuilder<T>`](/src/core/Flowthru.Core/Data/Catalog/Binding.cs), the `b` in `.Bind(b => …)`. It returns a *binding description*: inspectable data (format, path, options) with no I/O. Core turns the description into a live adapter only when the catalog declares the item, after configuration overrides (`Flowthru:Catalog:<Label>:<Key>`) and the data root have been applied. Service-backed stores hang off `b.Using<TService>()` instead, so the service is named in the description and resolved from DI later.
+- The extension method hangs off [`BindingBuilder<T>`](/src/core/Flowthru.Core/Data/Catalog/Binding.cs), the `b` in `.Bind(b => …)`. It returns a *binding description*: inspectable data (format, location, options) with no I/O. Core turns the description into a live adapter only when the catalog declares the item, after configuration overrides (`Flowthru:Catalog:<Label>:<Key>`) and the data root have been applied. Service-backed stores hang off `b.Using<TService>()` instead, so the service is named in the description and resolved from DI later.
 - The generic constraints (`IFlatSchema`, `ITextSerializable`) come from the schema source generator's marker interfaces — that's how "you can't save a nested schema as CSV" becomes a build error rather than a runtime check. The extension does not have to police this itself; the type system does.
 - Composition is preferred where possible: `ComposedStorageAdapter` combines a [medium](/src/core/Flowthru.Core/Data/Storage/IStorageMedium.cs), a [format](/src/core/Flowthru.Core/Data/Storage/IFormatSerializer.cs), and a [container](/src/core/Flowthru.Core/Data/Storage/IContainerAdapter.cs). New format × existing mediums (or vice versa) costs one implementation, not M×N. See [storage-composition.md](./storage-composition.md) for the full picture.
-- For storage shapes where composition doesn't apply — databases, HTTP — implementations satisfy [`IStorageAdapter<T>`](/src/core/Flowthru.Core/Data/Storage/IStorageAdapter.cs) directly. EFCore in [EFCoreStorageAdapter.cs](/src/extensions/Flowthru.Extensions.EFCore/Data/Storage/EFCore/EFCoreStorageAdapter.cs) is the canonical example.
+- A new medium (where the bytes live) is a [`Medium<TSelf>`](/src/core/Flowthru.Core/Data/Catalog/Medium.cs) record with an entry method on every file format, and a factory its `UseX()` registers; [S3Medium.cs](/src/extensions/Flowthru.Extensions.AWS.S3/Data/Catalog/S3Medium.cs) is the canonical example.
+- What a binding can do (stream, stage, expose its bytes) is a capability interface on the half that provides it. The Catalog Developer opts in on the item, and the compiler checks every binding against it.
+- For storage shapes where composition doesn't apply — databases, services — the binding derives from [`StoreBinding<T, TSelf>`](/src/core/Flowthru.Core/Data/Catalog/StoreBinding.cs) and its adapters satisfy [`IStorageAdapter<T>`](/src/core/Flowthru.Core/Data/Storage/IStorageAdapter.cs) directly. EFCore in [EFCoreStorageAdapter.cs](/src/extensions/Flowthru.Extensions.EFCore/Data/Storage/EFCore/EFCoreStorageAdapter.cs) is the canonical example.
 
 The adapter's `Load` and `Save` return `FlowIO<…>`. This is the one place extension authors *do* see Prelude types — they're writing the leaf effects that Core's machinery composes.
 

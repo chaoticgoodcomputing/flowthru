@@ -209,6 +209,19 @@ public class GqlBindingTests
     );
   }
 
+  [Test]
+  public void AGraphQLItem_IsAStoreWithNoCapabilities()
+  {
+    var binding = Item.Of<IEnumerable<TestUser>>("Users")
+      .Bind(b => b.Using<UsersClient>().Gql((c, ct) => c.GetUsers(ct), r => r.Nodes))
+      .Binding!;
+
+    Assert.That(binding, Is.InstanceOf<IBinding<IEnumerable<TestUser>, object, object>>());
+    Assert.That(binding, Is.Not.InstanceOf<IStreamableBinding<TestUser>>());
+    Assert.That(binding, Is.Not.InstanceOf<IStagedWriteBinding<IEnumerable<TestUser>>>());
+    Assert.That(binding, Is.Not.InstanceOf<IWritableMedium>());
+  }
+
   // ── Round trip through a hosted catalog ───────────────────────────────
 
   [Test]

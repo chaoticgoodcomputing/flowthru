@@ -13,6 +13,8 @@ namespace Flowthru.Data.Catalog;
 /// it performs no I/O.
 /// </summary>
 /// <remarks>
+/// Beyond staging, a PostgreSQL table streams its reads and writes
+/// (<c>.Streamable()</c>, <c>.StreamingSink()</c>) and moves rows in bulk.
 /// Configurable under <c>Flowthru:Catalog:&lt;Label&gt;</c>:
 /// <c>AllowEmpty</c>, <c>ImportMode</c> (<c>Replace</c> or <c>Append</c>)
 /// and <c>StreamingBatchSize</c>. The context factory registered in DI must
@@ -21,7 +23,11 @@ namespace Flowthru.Data.Catalog;
 /// <typeparam name="TRow">The entity type, configured in <typeparamref name="TContext"/>.</typeparam>
 /// <typeparam name="TContext">The EF Core context.</typeparam>
 public sealed record NpgsqlTableBinding<TRow, TContext>
-  : EFCoreBinding<IEnumerable<TRow>, TRow, TContext, NpgsqlTableBinding<TRow, TContext>>
+  : EFCoreBinding<IEnumerable<TRow>, TRow, TContext, NpgsqlTableBinding<TRow, TContext>>,
+    IStreamableBinding<TRow>,
+    IStreamingSinkBinding<TRow>,
+    IBulkExportBinding,
+    IBulkImportBinding
   where TRow : class
   where TContext : DbContext
 {
@@ -32,6 +38,9 @@ public sealed record NpgsqlTableBinding<TRow, TContext>
   public const string StreamingBatchSizeKey = "StreamingBatchSize";
 
   internal NpgsqlTableBinding() { }
+
+  /// <inheritdoc/>
+  protected override NpgsqlTableBinding<TRow, TContext> Self => this;
 
   /// <inheritdoc/>
   public override string Format => "npgsql-table";
@@ -124,6 +133,22 @@ public sealed record NpgsqlTableBinding<TRow, TContext>
       UntypedSaveFunc,
       StreamingBatchSize
     );
+
+  /// <inheritdoc/>
+  public ISupportsStreamingView<TRow> CreateStreamingView(BindingContext context) =>
+    Capability<ISupportsStreamingView<TRow>>(context);
+
+  /// <inheritdoc/>
+  public ISupportsStreamingSink<TRow> CreateStreamingSink(BindingContext context) =>
+    Capability<ISupportsStreamingSink<TRow>>(context);
+
+  /// <inheritdoc/>
+  public ISupportsBulkExport CreateBulkExport(BindingContext context) =>
+    Capability<ISupportsBulkExport>(context);
+
+  /// <inheritdoc/>
+  public ISupportsBulkImport CreateBulkImport(BindingContext context) =>
+    Capability<ISupportsBulkImport>(context);
 
   private static NpgsqlBulkImportMode ParseImportMode(string text) =>
     Enum.TryParse<NpgsqlBulkImportMode>(text.Trim(), ignoreCase: true, out var mode)

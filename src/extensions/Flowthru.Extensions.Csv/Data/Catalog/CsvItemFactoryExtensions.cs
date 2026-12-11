@@ -15,28 +15,17 @@ namespace Flowthru.Data.Catalog;
 public static class CsvItemFactoryExtensions
 {
   /// <summary>
-  /// CSV file holding rows of <typeparamref name="TRow"/>. Composes a
-  /// resolver-dispatched <see cref="IStorageMedium"/> +
+  /// Local CSV file holding rows of <typeparamref name="TRow"/>. Composes a
+  /// <see cref="FileStorageMedium"/> +
   /// <see cref="CsvFormatSerializer{TRow}"/> +
   /// <see cref="EnumerableContainerAdapter{TRow}"/>.
   /// </summary>
   /// <param name="_">The factory anchor — discriminates extension target.</param>
   /// <param name="label">Catalog label for DAG resolution.</param>
   /// <param name="filePath">
-  /// Path or URI to the CSV source. Bare paths and <c>file://</c>
-  /// URIs always resolve to a <see cref="FileStorageMedium"/>. Other
-  /// schemes (e.g. <c>https://</c>) require <paramref name="resolver"/>
-  /// to be supplied with the corresponding
-  /// <see cref="IStorageMediumProvider"/> registered (e.g. via
-  /// <c>builder.UseHttp()</c>).
-  /// </param>
-  /// <param name="resolver">
-  /// Optional storage-medium resolver. When null, the smart
-  /// constructor uses <see cref="StorageMediumResolver.Filesystem"/>
-  /// — a singleton that only resolves bare paths and <c>file://</c>
-  /// URIs. Pass a DI-resolved <see cref="IStorageMediumResolver"/>
-  /// (typically via the catalog's constructor) to enable
-  /// network-medium dispatch.
+  /// Local path to the CSV file, or a <c>file://</c> URI. A remote file is
+  /// bound through its medium in a catalog instead:
+  /// <c>.Bind(b =&gt; b.Csv().OnHttp(baseUri).At(path))</c>.
   /// </param>
   /// <param name="nullValues">
   /// Optional null-sentinel list for nullable properties. Defaults to
@@ -49,7 +38,6 @@ public static class CsvItemFactoryExtensions
     this EnumerableItemFactory _,
     string label,
     string filePath,
-    IStorageMediumResolver? resolver = null,
     IReadOnlyList<string>? nullValues = null
   )
     where TRow : notnull, IFlatSchema, ITextSerializable
@@ -58,7 +46,7 @@ public static class CsvItemFactoryExtensions
       ? new CsvFormatSerializer<TRow>()
       : new CsvFormatSerializer<TRow>(nullValues);
 
-    var medium = (resolver ?? StorageMediumResolver.Filesystem).Resolve(filePath);
+    var medium = new LocalMedium(filePath).CreateMedium(BindingContext.Empty);
 
     return new Item<IEnumerable<TRow>>(
       label,

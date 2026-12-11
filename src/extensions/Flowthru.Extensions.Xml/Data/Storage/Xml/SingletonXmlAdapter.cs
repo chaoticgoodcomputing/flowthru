@@ -50,18 +50,28 @@ namespace Flowthru.Data.Storage.Xml;
 public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>, ISupportsStagedLeftoverCleanup
   where T : notnull, IStructuredSerializable
 {
-  private readonly string _filePath;
-  private readonly FileStorageMedium _medium;
+  private readonly IStorageMedium _medium;
+  private readonly string _location;
   private readonly XmlDocumentSerializer<T> _serializer;
 
+  /// <summary>A document in the local file at <paramref name="filePath"/>.</summary>
   public SingletonXmlAdapter(string filePath)
+    : this(
+      new FileStorageMedium(
+        string.IsNullOrWhiteSpace(filePath)
+          ? throw new ArgumentException("File path cannot be null or whitespace", nameof(filePath))
+          : filePath
+      )
+    ) { }
+
+  /// <summary>
+  /// A document read and written through <paramref name="medium"/>: a local
+  /// file, an object store, or any other medium.
+  /// </summary>
+  public SingletonXmlAdapter(IStorageMedium medium)
   {
-    if (string.IsNullOrWhiteSpace(filePath))
-    {
-      throw new ArgumentException("File path cannot be null or whitespace", nameof(filePath));
-    }
-    _filePath = filePath;
-    _medium = new FileStorageMedium(filePath);
+    _medium = medium ?? throw new ArgumentNullException(nameof(medium));
+    _location = medium is FileStorageMedium file ? file.FilePath : medium.GetType().Name;
     _serializer = XmlDocumentSerializer<T>.Instance;
   }
 
@@ -73,19 +83,12 @@ public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>, ISupportsStaged
     FlowIO.LiftAsync(async ct =>
     {
       ct.ThrowIfCancellationRequested();
-      await using var stream = new FileStream(
-        _filePath,
-        FileMode.Open,
-        FileAccess.Read,
-        FileShare.Read,
-        bufferSize: 4096,
-        useAsync: true
-      );
+      await using var stream = await OpenAsync(ct).ConfigureAwait(false);
       var value = await DeserializeAsync(stream, ct).ConfigureAwait(false);
       if (value is null)
       {
         throw new InvalidOperationException(
-          $"Deserialized null value from singleton XML file at '{_filePath}'."
+          $"Deserialized null value from singleton XML at '{_location}'."
         );
       }
       return value;
@@ -94,9 +97,9 @@ public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>, ISupportsStaged
   /// <inheritdoc/>
   /// <remarks>
   /// <see cref="XmlSerializer"/> is sync-only, so the document is serialized
-  /// in memory first; the file medium then writes it to a hidden staging
-  /// sibling and renames it over the target, so a crash leaves a staging
-  /// file pre-flight's staged-leftover sweep recognizes.
+  /// in memory first; the medium then writes it whole. A local file writes it
+  /// to a hidden staging sibling and renames it over the target, so a crash
+  /// leaves a staging file pre-flight's staged-leftover sweep recognizes.
   /// </remarks>
   public FlowIO<FlowUnit> Save(T data) =>
     FlowIO
@@ -112,7 +115,10 @@ public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>, ISupportsStaged
       .Bind(_medium.WriteStream);
 
   /// <inheritdoc/>
-  public FlowIO<FlowUnit> RemoveStagedLeftovers() => _medium.RemoveStagedLeftovers();
+  public FlowIO<FlowUnit> RemoveStagedLeftovers() =>
+    _medium is ISupportsStagedLeftoverCleanup cleanup
+      ? cleanup.RemoveStagedLeftovers()
+      : FlowIO<FlowUnit>.Pure(FlowUnit.Default);
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() => _medium.Exists();
@@ -123,24 +129,20 @@ public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>, ISupportsStaged
     {
       ct.ThrowIfCancellationRequested();
       var label = typeof(T).Name;
-      if (!File.Exists(_filePath))
+      if (
+        await _medium.Exists().Run(ct).ConfigureAwait(false)
+        is not EffResult<bool>.Success { Value: true }
+      )
       {
         return ValidationResult.Failure(
           catalogKey: label,
           errorType: ValidationErrorType.NotFound,
-          message: $"Singleton XML file not found at '{_filePath}'"
+          message: $"Singleton XML not found at '{_location}'"
         );
       }
       try
       {
-        await using var stream = new FileStream(
-          _filePath,
-          FileMode.Open,
-          FileAccess.Read,
-          FileShare.Read,
-          bufferSize: 4096,
-          useAsync: true
-        );
+        await using var stream = await OpenAsync(ct).ConfigureAwait(false);
         _ = await DeserializeAsync(stream, ct).ConfigureAwait(false);
         return ValidationResult.Success();
       }
@@ -171,11 +173,21 @@ public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>, ISupportsStaged
         return ValidationResult.Failure(
           catalogKey: label,
           errorType: ValidationErrorType.DeserializationError,
-          message: $"Failed to access XML file for '{label}'",
+          message: $"Failed to access XML for '{label}'",
           details: ex.Message
         );
       }
     });
+
+  private async Task<Stream> OpenAsync(CancellationToken ct) =>
+    await _medium.ReadStream().Run(ct).ConfigureAwait(false) switch
+    {
+      EffResult<Stream>.Success opened => opened.Value,
+      EffResult<Stream>.Failure failed => throw new IOException(
+        $"Couldn't read the XML at '{_location}': {failed.Error.Message}"
+      ),
+      _ => throw new InvalidOperationException("Unreachable."),
+    };
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeAllRows() => ProbeSample(sampleSize: 0);
@@ -206,7 +218,7 @@ public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>, ISupportsStaged
       if (missing.Count > 0)
       {
         throw new SchemaMismatchException(
-          $"Singleton XML file at '{_filePath}' is missing required "
+          $"Singleton XML at '{_location}' is missing required "
             + string.Join(", ", missing)
             + $" for schema '{typeof(T).Name}'."
         );

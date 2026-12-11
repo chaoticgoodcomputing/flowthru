@@ -5,7 +5,7 @@ using Flowthru.Tests.Kits.Catalog;
 namespace Flowthru.Extensions.Excel.Tests.Laws;
 
 /// <summary>
-/// Runs <see cref="IBindingLaws{T}"/> against <see cref="ExcelBinding{TRow}"/>,
+/// Runs <see cref="IBindingLaws{T}"/> against the Excel format (<see cref="ExcelFormat{TRow}"/>),
 /// including its <c>Sheet</c> and list-valued <c>NullValues</c> options.
 /// </summary>
 [TestFixture]
@@ -20,7 +20,7 @@ public class ExcelBindingLaws : IBindingLaws<IEnumerable<NullableProductRow>>
     new Dictionary<string, string>
     {
       [BindingKeys.Path] = Path.Combine(Scratch, "elsewhere", "products.xlsx"),
-      [ExcelBinding<NullableProductRow>.SheetKey] = "Second",
+      [ExcelFormat<NullableProductRow>.SheetKey] = "Second",
       ["NullValues:0"] = "NA",
       ["NullValues:1"] = "-",
     };

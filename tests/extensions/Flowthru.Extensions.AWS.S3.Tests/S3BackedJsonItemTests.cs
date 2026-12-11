@@ -19,11 +19,11 @@ public partial record S3Order
 }
 
 /// <summary>
-/// The headline acceptance test: a Catalog Item declared at an <c>s3://</c> path
-/// round-trips a Flow Item end-to-end through the resolver-dispatched
-/// <see cref="S3StorageMedium"/>: the host attaches the resolver, so the item names none.
-/// Runs offline over the shipped local stub, so it exercises the full
-/// write→read path (and the s3:// path mapping) with no Docker or AWS account.
+/// The headline acceptance test: a Catalog Item bound with
+/// <c>.OnS3(bucket).At(key)</c> round-trips end-to-end through the
+/// <see cref="S3StorageMedium"/> the host's <c>UseLocalS3</c> builds. Runs
+/// offline over the shipped local stub, so it exercises the full write→read
+/// path (and the bucket/key mapping) with no Docker or AWS account.
 /// </summary>
 [TestFixture]
 [Category("AwsS3")]
@@ -61,13 +61,7 @@ public class S3BackedJsonItemTests
     services.AddFlowthru(b =>
     {
       b.UseLocalS3(_root);
-      b.RegisterCatalog<TCatalog>(sp =>
-        (TCatalog)
-          Activator.CreateInstance(
-            typeof(TCatalog),
-            sp.GetRequiredService<IStorageMediumResolver>()
-          )!
-      );
+      b.RegisterCatalog<TCatalog>(_ => (TCatalog)Activator.CreateInstance(typeof(TCatalog))!);
     });
     return services.BuildServiceProvider();
   }
@@ -88,10 +82,10 @@ public class S3BackedJsonItemTests
     Assert.That(
       saveResult,
       Is.InstanceOf<EffResult<FlowUnit>.Success>(),
-      $"Save through the s3:// medium should succeed. Got: {saveResult}"
+      $"Save through the S3 medium should succeed. Got: {saveResult}"
     );
 
-    // The object really landed via the s3:// → {root}/{bucket}/{key} mapping.
+    // The object really landed via the {root}/{bucket}/{key} mapping.
     Assert.That(
       File.Exists(Path.Combine(_root, "demo", "orders.json")),
       Is.True,
@@ -132,23 +126,17 @@ public class S3BackedJsonItemTests
 
   private sealed class S3OrdersCatalog : CatalogAbstract
   {
-    public S3OrdersCatalog(IStorageMediumResolver resolver)
-      : base(resolver: resolver) { }
-
     public IItem<IEnumerable<S3Order>> Orders =>
       Declare(
-        Item.Of<IEnumerable<S3Order>>("Orders").Bind(b => b.Json().AtUri("s3://demo/orders.json"))
+        Item.Of<IEnumerable<S3Order>>("Orders").Bind(b => b.Json().OnS3("demo").At("orders.json"))
       );
   }
 
   private sealed class S3SeedCatalog : CatalogAbstract
   {
-    public S3SeedCatalog(IStorageMediumResolver resolver)
-      : base(resolver: resolver) { }
-
     public IItem<IEnumerable<S3Order>> Rows =>
       Declare(
-        Item.Of<IEnumerable<S3Order>>("Rows").Bind(b => b.Json().AtUri("s3://demo/seed.json"))
+        Item.Of<IEnumerable<S3Order>>("Rows").Bind(b => b.Json().OnS3("demo").At("seed.json"))
       );
   }
 }

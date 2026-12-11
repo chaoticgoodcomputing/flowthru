@@ -19,11 +19,27 @@ public IItem<IEnumerable<Company>> Companies =>
   Declare(Item.Of<IEnumerable<Company>>("Companies").Bind(b => b.Csv().AtPath("raw/companies.csv")));
 ```
 
-- Relative paths resolve against the host's data root, and `Flowthru:Catalog:<Label>:<Key>` configuration overrides any binding value (for example `Flowthru:Catalog:Companies:Path`). A catalog no longer takes a base path or an `IStorageMediumResolver` in its constructor: the host attaches both.
+- Relative paths resolve against the host's data root, and `Flowthru:Catalog:<Label>:<Key>` configuration overrides any binding value (for example `Flowthru:Catalog:Companies:Path`). A catalog no longer takes a base path or a storage-medium resolver in its constructor: the host attaches the data root, and remote media are typed (below).
 - Service-backed items name their service with `Using<TService>()`: `b.Using<SpaceflightsDbContext>().EFCoreTable(…)` (or `EFCoreQuery`, `EFCoreEntity`; `NpgsqlTable` for PostgreSQL) for EF Core, `b.Using<TClient>().Gql(…)` for GraphQL, `b.Using<ISheetsGateway>().GoogleSheets(…)` for Google Sheets.
 - Options records bind with `b.FromConfiguration().AtSection("Flowthru:…")` instead of `CreateItem(() => … .FromConfiguration(_configuration) …)`. The catalog no longer takes `IConfiguration`; register it on the host with `UseConfiguration(…)`.
 - The cache manifest is declared with `UseCacheStorage(b => b.Json().AtPath(…))`.
 - A catalog built outside DI binds with `catalog.WithBindingContext(…)`. A standalone item binds with `ItemFactory.Bind(anchor, context)`.
+
+### Remote files bind through a typed medium; format options come first
+
+- `AtPath` takes a local path only. Bind a remote file through its medium's method, after `UseS3()` or `UseHttp()` on the host:
+
+  ```csharp
+  .Bind(b => b.Parquet().OnS3("lake").At("raw/orders.parquet"))      // was AtPath("s3://lake/raw/orders.parquet")
+  .Bind(b => b.Csv().OnHttp("https://example.org/data/").At("rates.csv")) // was AtPath("https://example.org/data/rates.csv")
+  ```
+
+  Their configuration keys are `Bucket` and `Key` (S3) and `BaseUri` and `Path` (HTTP), under `Flowthru:Catalog:<Label>`. A remote path is never resolved against the data root.
+- A format's options come before its location: `b.Excel().WithSheet("Sheet1").AtPath(…)`, `b.Parquet().WithOptions(…).AtPath(…)`, `b.Csv().WithNullValues(…).AtPath(…)`.
+- The file formats are renamed `CsvFormat<TRow>`, `ParquetFormat<TRow>`, `ExcelFormat<TRow>` and `XmlFormat<T>`. A bound file is a `FileBinding<T, TFormat, TMedium>`. XML now works on any medium.
+- The storage-medium resolver is removed: `IStorageMediumProvider`, `IStorageMediumResolver`, `StorageMediumResolver`, `FileStorageMediumProvider`, `BindingContext.Resolver`, `CatalogAbstract.Resolver` and its resolver constructors, `AtUri` and `UriMedium`. A custom remote medium is a `Medium<TSelf>` record with an entry method on `FileFormat<T, TFormat>` and an `IStorageMediumFactory<TMedium>` registered on the host. To give HTTP your own `HttpClient`, register a `HttpMediumFactory`.
+- The direct item factories (`ItemFactory.Enumerable.Csv(…)`, `.Json(…)`, `.Parquet(…)`, `.Excel(…)`, `ItemFactory.Singleton.Json(…)`) lose their `resolver` parameter and open local files only. Bind a remote file in a catalog, or with `ItemFactory.Bind(Item.Of<T>(…).Bind(…), new BindingContext(services: …))`.
+- The EF Core, GraphQL and Google Sheets bindings derive from `StoreBinding<T, TSelf>`, and their `WithValues` returns the binding's own type.
 
 ### `[JsonItem]` paths resolve against the data root
 

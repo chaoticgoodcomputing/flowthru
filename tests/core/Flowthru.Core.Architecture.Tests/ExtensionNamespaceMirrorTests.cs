@@ -130,6 +130,9 @@ public class ExtensionNamespaceMirrorTests
         AllowedNamespacePrefixes: new[]
         {
           "Flowthru.Data.Storage.Http",
+          // HttpMedium and its .OnHttp(baseUri).At(path) entry point sit
+          // beside the file formats it locates.
+          "Flowthru.Data.Catalog",
           // Http contributes the UseHttp() extension method on
           // IFlowthruBuilder, declared in the Hosting algebra root
           // — same shape as EFCore's VerifyEFCoreXxx hooks.

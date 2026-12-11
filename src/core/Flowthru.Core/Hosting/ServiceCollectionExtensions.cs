@@ -56,9 +56,7 @@ public static class ServiceCollectionExtensions
     services.TryAddSingleton<IFlowScheduler, ParallelFlowScheduler>();
 
     // Service-profile provider — composes every registered
-    // IServiceProfileContributor by conservative meet (same shape as the
-    // IStorageMediumProvider → StorageMediumResolver pattern below). With
-    // no contributors it returns Unbounded for everything, so conflict
+    // IServiceProfileContributor by conservative meet. With no contributors it returns Unbounded for everything, so conflict
     // gating is a no-op until an extension declares a resource's capacity.
     // TryAdd preserves any provider a host registered ahead of AddFlowthru.
     services.TryAddSingleton<IServiceProfileProvider>(sp => new CompositeServiceProfileProvider(
@@ -76,17 +74,6 @@ public static class ServiceCollectionExtensions
       .AddOptions<ExecutionDefaults>()
       .Validate(d => d.Parallelism >= 1, "Flowthru: ExecutionDefaults.Parallelism must be >= 1.")
       .ValidateOnStart();
-
-    // Storage-medium resolver — composes any IStorageMediumProvider
-    // registered by extensions (UseHttp, UseS3, …) into a single
-    // dispatcher that format extensions consume. Bare paths and
-    // file:// URIs always resolve via the built-in fallback, so a
-    // host that doesn't register any provider still gets a working
-    // resolver. TryAdd preserves the override-before-AddFlowthru
-    // pattern.
-    services.TryAddSingleton<IStorageMediumResolver>(sp => new StorageMediumResolver(
-      sp.GetServices<IStorageMediumProvider>()
-    ));
 
     // Default cache manifest storage — TryAdd preserves any prior
     // UseCacheStorage(...) registration from the configure callback.

@@ -30,7 +30,7 @@ public partial class Catalog
       Item.Of<IEnumerable<ShuttleRawSchema>>("RawShuttles")
         .CheckExists()
         .CheckConformsToSchema()
-        .Bind(b => b.Excel().AtPath("_01_Raw/Datasets/shuttles.xlsx").WithSheet("Sheet1"))
+        .Bind(b => b.Excel().WithSheet("Sheet1").AtPath("_01_Raw/Datasets/shuttles.xlsx"))
     );
 
   /// <summary>Reference model input table from Kedro pipeline (for validation).</summary>

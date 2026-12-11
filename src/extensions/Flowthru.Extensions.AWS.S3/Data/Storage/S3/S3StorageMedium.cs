@@ -6,9 +6,9 @@ namespace Flowthru.Data.Storage.S3;
 
 /// <summary>
 /// Storage medium for reading and writing bytes against an <c>s3://</c> object.
-/// Composes with any format serializer (Csv / Parquet / Json / …), so a Flow
-/// targets S3 by writing an <c>s3://bucket/key</c> path on a Catalog Item — no
-/// format change required.
+/// Composes with any format serializer (Csv / Parquet / Json / …), so a
+/// Catalog Item targets S3 by binding its format to an object
+/// (<c>b.Csv().OnS3("bucket").At("key")</c>) — no format change required.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -16,7 +16,7 @@ namespace Flowthru.Data.Storage.S3;
 /// through an <see cref="IS3Gateway"/>: the production gateway wraps the AWS SDK,
 /// the shipped <see cref="Local.LocalFileS3Gateway"/> stands in offline. Direct
 /// construction is mostly useful for tests; production code reaches this medium
-/// through the resolver via an <c>s3://</c> path.
+/// through an item bound with <c>.OnS3(bucket).At(key)</c>.
 /// </para>
 /// <para>
 /// <strong>Atomic writes.</strong> <see cref="WriteStream"/> is a single object

@@ -38,5 +38,5 @@ public sealed class XmlFixtureAttribute : FixtureAttribute
     );
 
   private static IBinding<T> Document<T>(string path)
-    where T : notnull, IStructuredSerializable => new XmlBinding<T>().AtPath(path);
+    where T : notnull, IStructuredSerializable => new XmlFormat<T>().AtPath(path);
 }

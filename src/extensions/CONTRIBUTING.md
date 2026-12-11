@@ -142,6 +142,9 @@ _Avoid_: plugin developer (Flowthru extensions are first-class citizens, not plu
 **Capability interface**: An interface a binding's [[Format]] or [[Medium]] half implements to say what it can do, with a typed factory as its obligation: `IStreamableBinding<TRow>` builds a streaming read view, `IStagedWriteBinding<T>` a staged write, `IByteAddressableBinding` the bytes' location. A Catalog Developer's [[Opt-in]] makes the compiler require it on every environment's binding, so a capability can't be claimed without being delivered. Formats derive from `FileFormat<T, TSelf>`, media from `Medium<TSelf>`, and a store that is both from `StoreBinding<T, TSelf>`.
 _Avoid_: capability flag (the old runtime `SupportsStreaming`/`CanStage` flags this replaces)
 
+**Medium factory**: The `IStorageMediumFactory<TMedium>` a remote [[Medium]]'s package registers in its `UseX()`, which builds the live medium for one description. It holds what a description mustn't: clients, gateways, caches, concurrency caps. The medium record finds it in the host's services by its own type, so there is no scheme dispatch, and a host swaps it (a test `HttpClient`, an offline gateway) without changing any binding.
+_Avoid_: storage-medium provider, resolver (the scheme-keyed dispatch this replaces)
+
 **Extension surface**: The set of open (unclosed) polymorphic types in Core that Extension Developers implement to add new capability. Three primary surfaces: new Catalog entry types, new Step types, and public interfaces for cross-cutting concerns (metadata, diagnostics). An extension *closes* its slice of the surface by providing concrete implementations of the relevant interfaces or abstract base classes.
 _Avoid_: plugin API, extension point (too generic — Flowthru's surface is type-shaped, not callback-shaped)
 

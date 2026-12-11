@@ -7,9 +7,9 @@ using Microsoft.Extensions.Configuration;
 namespace Flowthru.Extensions.Csv.Tests;
 
 /// <summary>
-/// <c>.Bind(b =&gt; b.Csv().AtPath(…))</c> yields an inspectable CSV
-/// binding description; the adapter is built only from the resolved
-/// description.
+/// <c>.Bind(b =&gt; b.Csv().AtPath(…))</c> yields an inspectable file
+/// binding: the CSV format on a local medium. The adapter is built only from
+/// the resolved description.
 /// </summary>
 [TestFixture]
 [Category("Csv")]
@@ -47,14 +47,46 @@ public class CsvBindingTests
   public void Description_ExposesFormatPathAndOptions_WithoutAnAdapter()
   {
     var binding = Item.Of<IEnumerable<FlatRow>>("Rows")
-      .Bind(b => b.Csv().AtPath("_01_Raw/rows.csv").WithNullValues(["", "NA"]))
+      .Bind(b => b.Csv().WithNullValues(["", "NA"]).AtPath("_01_Raw/rows.csv"))
       .Binding;
 
-    var csv = (CsvBinding<FlatRow>)binding!;
+    var csv = (FileBinding<IEnumerable<FlatRow>, CsvFormat<FlatRow>, LocalMedium>)binding!;
     Assert.That(csv.Format, Is.EqualTo("csv"));
-    Assert.That(csv.Path, Is.EqualTo("_01_Raw/rows.csv"));
-    Assert.That(csv.NullValues, Is.EqualTo(new[] { "", "NA" }));
+    Assert.That(csv.MediumPart.Path, Is.EqualTo("_01_Raw/rows.csv"));
+    Assert.That(csv.FormatPart.NullValues, Is.EqualTo(new[] { "", "NA" }));
     Assert.That(csv.Values[BindingKeys.Path], Is.EqualTo("_01_Raw/rows.csv"));
+  }
+
+  [Test]
+  public void TheFormat_StreamsReadsAndStagesWrites_ButDoesNotStreamWrites()
+  {
+    var format = typeof(CsvFormat<FlatRow>);
+
+    Assert.That(typeof(IStreamableBinding<FlatRow>).IsAssignableFrom(format));
+    Assert.That(typeof(IStagedWriteBinding<IEnumerable<FlatRow>>).IsAssignableFrom(format));
+    Assert.That(typeof(IStreamingSinkBinding<FlatRow>).IsAssignableFrom(format), Is.False);
+  }
+
+  [Test]
+  public async Task AStreamableItem_StreamsTheFilesRows()
+  {
+    File.WriteAllText(
+      Path.Combine(_root, "_01_Raw", "rows.csv"),
+      "Id,Name,Value\n1,alpha,1.5\n2,beta,2.5\n"
+    );
+    var rows = ItemFactory.Bind(
+      Item.Of<IEnumerable<FlatRow>>("Rows")
+        .Streamable()
+        .Bind(b => b.Csv().AtPath("_01_Raw/rows.csv")),
+      new BindingContext(dataRoot: _root)
+    );
+
+    var loaded = await rows.AsStream().Load().Run();
+    var source = ((EffResult<FlowSource<FlatRow>>.Success)loaded).Value;
+    var streamed = await source.Compile().ToList().Run();
+
+    var names = ((EffResult<IReadOnlyList<FlatRow>>.Success)streamed).Value.Select(r => r.Name);
+    Assert.That(names, Is.EqualTo(new[] { "alpha", "beta" }));
   }
 
   [Test]
@@ -70,7 +102,9 @@ public class CsvBindingTests
     var loaded = resolved.CreateAdapter(context).Load().Run().GetAwaiter().GetResult();
 
     Assert.That(
-      ((CsvBinding<FlatRow>)resolved).Path,
+      ((FileBinding<IEnumerable<FlatRow>, CsvFormat<FlatRow>, LocalMedium>)resolved)
+        .MediumPart
+        .Path,
       Is.EqualTo(Path.Combine(_root, "_01_Raw/rows.csv"))
     );
     var rows = ((EffResult<IEnumerable<FlatRow>>.Success)loaded).Value.ToList();
@@ -79,21 +113,10 @@ public class CsvBindingTests
   }
 
   [Test]
-  public void CreateAdapter_WithoutAPath_NamesTheMissingAtPath()
-  {
-    var binding = Item.Of<IEnumerable<FlatRow>>("Rows").Bind(b => b.Csv()).Binding!;
-
-    Assert.That(
-      () => binding.CreateAdapter(BindingContext.Empty),
-      Throws.InvalidOperationException.With.Message.Contain("AtPath")
-    );
-  }
-
-  [Test]
   public void NullValues_AreDescribedAsAConfigurationArray()
   {
     var binding = Item.Of<IEnumerable<FlatRow>>("Rows")
-      .Bind(b => b.Csv().AtPath("rows.csv").WithNullValues(["", "NA"]))
+      .Bind(b => b.Csv().WithNullValues(["", "NA"]).AtPath("rows.csv"))
       .Binding!;
 
     Assert.That(binding.Values["NullValues:0"], Is.EqualTo(""));

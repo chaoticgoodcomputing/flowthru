@@ -21,9 +21,9 @@ namespace Flowthru.Data.Storage.Http;
 /// validation errors rather than runtime exceptions.
 /// </para>
 /// <para>
-/// <strong>Composition.</strong> Format extensions consume this
-/// medium through their resolver-aware smart constructors:
-/// <c>ItemFactory.Enumerable.Csv&lt;T&gt;("label", "https://…", resolver)</c>.
+/// <strong>Composition.</strong> A catalog item reaches this medium by
+/// binding its format to a web resource:
+/// <c>b.Csv().OnHttp("https://example.org/data/").At("rates.csv")</c>.
 /// Direct construction is mostly useful for tests and advanced
 /// composition.
 /// </para>

@@ -43,14 +43,9 @@ public static class CacheManifestStore
   /// </summary>
   /// <param name="item">The manifest item.</param>
   /// <param name="cancellationToken">Cancellation.</param>
-  /// <param name="resolver">
-  /// Reads a remote version 3 manifest's raw JSON, to see whether it holds
-  /// invalid-item marks.
-  /// </param>
   public static async Task<CacheManifestLoad> LoadAsync(
     IItem<CacheManifest> item,
-    CancellationToken cancellationToken = default,
-    IStorageMediumResolver? resolver = null
+    CancellationToken cancellationToken = default
   )
   {
     if (item is null)
@@ -88,7 +83,6 @@ public static class CacheManifestStore
       CacheManifestSchema.LastVersionWithInvalidMarks => await OlderWithMarksAsync(
           item,
           version,
-          resolver,
           cancellationToken
         )
         .ConfigureAwait(false),
@@ -108,12 +102,11 @@ public static class CacheManifestStore
   private static async Task<CacheManifestLoad> OlderWithMarksAsync(
     IItem<CacheManifest> item,
     int version,
-    IStorageMediumResolver? resolver,
     CancellationToken cancellationToken
   )
   {
     var raw = await StoredDocuments
-      .ReadRawAsync(item, resolver, cancellationToken)
+      .ReadRawAsync(item, cancellationToken)
       .ConfigureAwait(false);
     var marks = raw switch
     {

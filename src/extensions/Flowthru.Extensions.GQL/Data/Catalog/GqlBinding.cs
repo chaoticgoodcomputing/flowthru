@@ -22,7 +22,7 @@ namespace Flowthru.Data.Catalog;
 /// <typeparam name="T">The item's container type.</typeparam>
 /// <typeparam name="TClient">The GraphQL client named in <c>Using&lt;TClient&gt;()</c>.</typeparam>
 /// <typeparam name="TSelf">The deriving record, so chain methods keep their type.</typeparam>
-public abstract record GqlBinding<T, TClient, TSelf> : IBinding<T>
+public abstract record GqlBinding<T, TClient, TSelf> : StoreBinding<T, TSelf>
   where T : notnull
   where TClient : class
   where TSelf : GqlBinding<T, TClient, TSelf>
@@ -38,9 +38,6 @@ public abstract record GqlBinding<T, TClient, TSelf> : IBinding<T>
 
   /// <summary>Create a description with the default options.</summary>
   protected GqlBinding() { }
-
-  /// <inheritdoc/>
-  public abstract string Format { get; }
 
   /// <summary>The client type the operations run through.</summary>
   public Type ClientType => typeof(TClient);
@@ -62,7 +59,7 @@ public abstract record GqlBinding<T, TClient, TSelf> : IBinding<T>
   public int? MaxConcurrency { get; private init; }
 
   /// <inheritdoc/>
-  public IReadOnlyDictionary<string, string> Values
+  public override IReadOnlyDictionary<string, string> Values
   {
     get
     {
@@ -85,7 +82,7 @@ public abstract record GqlBinding<T, TClient, TSelf> : IBinding<T>
   /// <see cref="WithConcurrency"/>, the throttled endpoint the scheduler caps
   /// concurrent calls to.
   /// </summary>
-  public IReadOnlyList<ServiceDependency> ServiceDependencies =>
+  public override IReadOnlyList<ServiceDependency> ServiceDependencies =>
     EndpointDependency is { } endpoint
       ? [ServiceDependency.Of<TClient>(), endpoint]
       : [ServiceDependency.Of<TClient>()];
@@ -102,7 +99,7 @@ public abstract record GqlBinding<T, TClient, TSelf> : IBinding<T>
       : null;
 
   /// <summary>Treat an empty or null result as valid (default: false).</summary>
-  public TSelf AllowEmpty() => (TSelf)(this with { AllowEmptyData = true });
+  public TSelf AllowEmpty() => (Self with { AllowEmptyData = true });
 
   /// <summary>
   /// Cap concurrent calls (queries and mutations) to the endpoint at
@@ -116,30 +113,25 @@ public abstract record GqlBinding<T, TClient, TSelf> : IBinding<T>
     ArgumentOutOfRangeException.ThrowIfLessThan(maxConcurrency, 1);
     if (endpoint is not null)
       ArgumentException.ThrowIfNullOrWhiteSpace(endpoint);
-    return (TSelf)(this with { MaxConcurrency = maxConcurrency, Endpoint = endpoint });
+    return (Self with { MaxConcurrency = maxConcurrency, Endpoint = endpoint });
   }
 
   /// <inheritdoc/>
-  public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values)
+  public override TSelf WithValues(IReadOnlyDictionary<string, string> values)
   {
     ArgumentNullException.ThrowIfNull(values);
-    var self = (TSelf)this;
+    var self = Self;
     if (values.TryGetValue(AllowEmptyKey, out var allowEmpty))
     {
-      self = (TSelf)(
-        self with
-        {
-          AllowEmptyData = BindingValues.ParseBool(AllowEmptyKey, allowEmpty),
-        }
-      );
+      self = (self with { AllowEmptyData = BindingValues.ParseBool(AllowEmptyKey, allowEmpty) });
     }
     if (values.TryGetValue(EndpointKey, out var endpoint) && !string.IsNullOrWhiteSpace(endpoint))
     {
-      self = (TSelf)(self with { Endpoint = endpoint });
+      self = (self with { Endpoint = endpoint });
     }
     if (values.TryGetValue(MaxConcurrencyKey, out var max))
     {
-      self = (TSelf)(
+      self = (
         self with
         {
           MaxConcurrency = BindingValues.ParsePositiveInt(MaxConcurrencyKey, max),
@@ -150,7 +142,7 @@ public abstract record GqlBinding<T, TClient, TSelf> : IBinding<T>
   }
 
   /// <inheritdoc/>
-  public IStorageAdapter<T> CreateAdapter(BindingContext context)
+  public override IStorageAdapter<T> CreateAdapter(BindingContext context)
   {
     ArgumentNullException.ThrowIfNull(context);
     var adapter = CreateAdapter(ResolveClient(context), context.ItemLabel ?? Format);
@@ -175,8 +167,7 @@ public abstract record GqlBinding<T, TClient, TSelf> : IBinding<T>
   /// A copy with the options found in <paramref name="values"/> applied.
   /// Unknown keys are ignored; a malformed value throws, naming its key.
   /// </summary>
-  protected virtual TSelf WithOptionValues(IReadOnlyDictionary<string, string> values) =>
-    (TSelf)this;
+  protected virtual TSelf WithOptionValues(IReadOnlyDictionary<string, string> values) => Self;
 
   private static TClient ResolveClient(BindingContext context) =>
     context.RequireService<TClient>(
@@ -210,7 +201,7 @@ public abstract record GqlPagedBinding<TRow, TClient, TSelf>
   public TSelf WithPageSize(int pageSize)
   {
     ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
-    return (TSelf)(this with { PageSize = pageSize });
+    return (Self with { PageSize = pageSize });
   }
 
   /// <inheritdoc/>
@@ -220,8 +211,8 @@ public abstract record GqlPagedBinding<TRow, TClient, TSelf>
   /// <inheritdoc/>
   protected override TSelf WithOptionValues(IReadOnlyDictionary<string, string> values) =>
     values.TryGetValue(PageSizeKey, out var text)
-      ? (TSelf)(this with { PageSize = BindingValues.ParsePositiveInt(PageSizeKey, text) })
-      : (TSelf)this;
+      ? (Self with { PageSize = BindingValues.ParsePositiveInt(PageSizeKey, text) })
+      : Self;
 }
 
 /// <summary>
@@ -246,6 +237,9 @@ public sealed record GqlSingleBinding<TResult, T, TClient>
     Query = query ?? throw new ArgumentNullException(nameof(query));
     SelectData = selectData ?? throw new ArgumentNullException(nameof(selectData));
   }
+
+  /// <inheritdoc/>
+  protected override GqlSingleBinding<TResult, T, TClient> Self => this;
 
   /// <inheritdoc/>
   public override string Format => "gql-single";
@@ -309,6 +303,9 @@ public sealed record GqlCollectionBinding<TResult, TRow, TClient>
   }
 
   /// <inheritdoc/>
+  protected override GqlCollectionBinding<TResult, TRow, TClient> Self => this;
+
+  /// <inheritdoc/>
   public override string Format => "gql";
 
   /// <summary>The query operation.</summary>
@@ -351,6 +348,9 @@ public sealed record GqlRelayBinding<TResult, TRow, TClient>
     Query = query ?? throw new ArgumentNullException(nameof(query));
     Pagination = pagination ?? throw new ArgumentNullException(nameof(pagination));
   }
+
+  /// <inheritdoc/>
+  protected override GqlRelayBinding<TResult, TRow, TClient> Self => this;
 
   /// <inheritdoc/>
   public override string Format => "gql-relay";
@@ -404,6 +404,9 @@ public sealed record GqlOffsetBinding<TResult, TRow, TClient>
   }
 
   /// <inheritdoc/>
+  protected override GqlOffsetBinding<TResult, TRow, TClient> Self => this;
+
+  /// <inheritdoc/>
   public override string Format => "gql-offset";
 
   /// <summary>The paged query: (client, skip, take, token).</summary>
@@ -448,6 +451,9 @@ public sealed record GqlDeferredBinding<TResult, TRow, TClient>
     Query = query ?? throw new ArgumentNullException(nameof(query));
     SelectData = selectData ?? throw new ArgumentNullException(nameof(selectData));
   }
+
+  /// <inheritdoc/>
+  protected override GqlDeferredBinding<TResult, TRow, TClient> Self => this;
 
   /// <inheritdoc/>
   public override string Format => "gql-deferred";
@@ -498,6 +504,9 @@ public sealed record GqlFilteredDeferredBinding<TFilter, TResult, TRow, TClient>
     Query = query ?? throw new ArgumentNullException(nameof(query));
     SelectData = selectData ?? throw new ArgumentNullException(nameof(selectData));
   }
+
+  /// <inheritdoc/>
+  protected override GqlFilteredDeferredBinding<TFilter, TResult, TRow, TClient> Self => this;
 
   /// <inheritdoc/>
   public override string Format => "gql-deferred";

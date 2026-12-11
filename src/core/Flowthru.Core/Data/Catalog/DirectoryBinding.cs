@@ -160,28 +160,6 @@ internal abstract record DirectoryFile<T>
       );
   }
 
-  /// <summary>A file binding that carries its own path, which is ignored.</summary>
-  public sealed record OfFileBinding(IFileBinding<T> File) : DirectoryFile<T>
-  {
-    public override string Format => File.Format;
-
-    public override string DefaultFilePattern => File.DefaultFilePattern;
-
-    public override IReadOnlyDictionary<string, string> Values => File.Values;
-
-    public override DirectoryFile<T> WithValues(IReadOnlyDictionary<string, string> values) =>
-      new OfFileBinding(
-        File.WithValues(values) as IFileBinding<T>
-          ?? throw new InvalidOperationException(
-            $"The {File.Format} binding's WithValues must return a file binding."
-          )
-      );
-
-    public override IStorageAdapter<T> CreateAdapterForFile(
-      string filePath,
-      BindingContext context
-    ) => File.CreateAdapterForFile(filePath, context);
-  }
 }
 
 /// <summary>
@@ -211,23 +189,4 @@ public static class DirectoryOfBindingExtensions
     return new DirectoryBinding<T>(new DirectoryFile<T>.OfFormat<TFormat>(format));
   }
 
-  /// <summary>
-  /// Bind the item to a directory of files in the file binding
-  /// <paramref name="chooseFormat"/> picks, for formats that still carry
-  /// their own path: <c>.Bind(b =&gt; b.Directory(f =&gt; f.Csv()).AtPath(…))</c>.
-  /// </summary>
-  public static DirectoryBinding<T> Directory<T>(
-    this BindingBuilder<DirectoryOf<T>> builder,
-    Func<BindingBuilder<T>, IFileBinding<T>> chooseFormat
-  )
-    where T : notnull
-  {
-    ArgumentNullException.ThrowIfNull(chooseFormat);
-    var file =
-      chooseFormat(BindingBuilder<T>.Instance)
-      ?? throw new InvalidOperationException(
-        "The Directory format-picker returned null; return a file binding (f => f.Csv())."
-      );
-    return new DirectoryBinding<T>(new DirectoryFile<T>.OfFileBinding(file));
-  }
 }

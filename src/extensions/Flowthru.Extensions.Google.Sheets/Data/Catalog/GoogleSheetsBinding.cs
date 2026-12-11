@@ -19,13 +19,20 @@ namespace Flowthru.Data.Catalog;
 /// authentication; the description never sees a credential.
 /// </para>
 /// <para>
+/// A table can be written, but each write replaces it at once, so it can't
+/// stage (<c>.Staged()</c>), stream (<c>.Streamable()</c>), or say where its
+/// bytes live.
+/// </para>
+/// <para>
 /// Configurable under <c>Flowthru:Catalog:&lt;Label&gt;</c>:
 /// <c>SpreadsheetId</c> and <c>TableName</c>, so a staging spreadsheet can
 /// replace the production one without a rebuild.
 /// </para>
 /// </remarks>
 /// <typeparam name="TRow">The row type; flat, one property per column.</typeparam>
-public sealed record GoogleSheetsBinding<TRow> : IBinding<IEnumerable<TRow>>
+public sealed record GoogleSheetsBinding<TRow>
+  : StoreBinding<IEnumerable<TRow>, GoogleSheetsBinding<TRow>>,
+    IWritableMedium
   where TRow : notnull, IFlatSchema
 {
   /// <summary>Configuration key of <see cref="SpreadsheetId"/>.</summary>
@@ -43,7 +50,10 @@ public sealed record GoogleSheetsBinding<TRow> : IBinding<IEnumerable<TRow>>
   }
 
   /// <inheritdoc/>
-  public string Format => "google-sheets";
+  protected override GoogleSheetsBinding<TRow> Self => this;
+
+  /// <inheritdoc/>
+  public override string Format => "google-sheets";
 
   /// <summary>The spreadsheet the table lives in.</summary>
   public string SpreadsheetId { get; private init; }
@@ -68,7 +78,7 @@ public sealed record GoogleSheetsBinding<TRow> : IBinding<IEnumerable<TRow>>
   >? SaveFunc { get; private init; }
 
   /// <inheritdoc/>
-  public IReadOnlyDictionary<string, string> Values =>
+  public override IReadOnlyDictionary<string, string> Values =>
     new Dictionary<string, string>
     {
       [SpreadsheetIdKey] = SpreadsheetId,
@@ -76,7 +86,7 @@ public sealed record GoogleSheetsBinding<TRow> : IBinding<IEnumerable<TRow>>
     };
 
   /// <summary>The gateway the adapter resolves from DI.</summary>
-  public IReadOnlyList<ServiceDependency> ServiceDependencies =>
+  public override IReadOnlyList<ServiceDependency> ServiceDependencies =>
     [ServiceDependency.Of<ISheetsGateway>()];
 
   /// <summary>
@@ -94,7 +104,7 @@ public sealed record GoogleSheetsBinding<TRow> : IBinding<IEnumerable<TRow>>
   }
 
   /// <inheritdoc/>
-  public IBinding<IEnumerable<TRow>> WithValues(IReadOnlyDictionary<string, string> values)
+  public override GoogleSheetsBinding<TRow> WithValues(IReadOnlyDictionary<string, string> values)
   {
     ArgumentNullException.ThrowIfNull(values);
     return this with
@@ -105,7 +115,7 @@ public sealed record GoogleSheetsBinding<TRow> : IBinding<IEnumerable<TRow>>
   }
 
   /// <inheritdoc/>
-  public IStorageAdapter<IEnumerable<TRow>> CreateAdapter(BindingContext context)
+  public override IStorageAdapter<IEnumerable<TRow>> CreateAdapter(BindingContext context)
   {
     ArgumentNullException.ThrowIfNull(context);
     return new GoogleSheetsStorageAdapter<TRow>(

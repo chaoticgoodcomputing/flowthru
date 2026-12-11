@@ -67,6 +67,13 @@ public class EFCoreBindingTests
           .Bind(b => b.Using<TestDbContext>().EFCoreQuery())
       );
 
+    public IItem<IEnumerable<TestEntity>> StagedItems =>
+      Declare(
+        Item.Of<IEnumerable<TestEntity>>("StagedItems")
+          .Staged()
+          .Bind(b => b.Using<TestDbContext>().EFCoreTable())
+      );
+
     public IItem<TestSingletonEntity> Singleton =>
       Declare(
         Item.Of<TestSingletonEntity>("Singleton").Bind(b => b.Using<TestDbContext>().EFCoreEntity())
@@ -222,6 +229,66 @@ public class EFCoreBindingTests
 
     Assert.That(loaded, Is.InstanceOf<DbQuery<TestEntity>>());
     Assert.That(loaded.Single().Name, Is.EqualTo("seven"));
+  }
+
+  // ── Capabilities ───────────────────────────────────────────────────────
+
+  [TestCase(typeof(EFCoreTableBinding<TestEntity, TestDbContext>))]
+  [TestCase(typeof(EFCoreQueryBinding<TestEntity, TestDbContext>))]
+  public void EveryTableBinding_StagesItsWrites_ButDoesntStream(Type binding)
+  {
+    Assert.That(typeof(IStagedWriteBinding<IEnumerable<TestEntity>>).IsAssignableFrom(binding));
+    Assert.That(typeof(IStagingMedium).IsAssignableFrom(binding));
+    Assert.That(typeof(IStreamableBinding<TestEntity>).IsAssignableFrom(binding), Is.False);
+    Assert.That(typeof(IByteAddressableBinding).IsAssignableFrom(binding), Is.False);
+  }
+
+  [Test]
+  public void TheEntityBinding_StagesItsWrites()
+  {
+    Assert.That(
+      typeof(IStagedWriteBinding<TestSingletonEntity>).IsAssignableFrom(
+        typeof(EFCoreEntityBinding<TestSingletonEntity, TestDbContext>)
+      )
+    );
+  }
+
+  [Test]
+  public async Task AStagedItem_RoundTripsThroughItsStagedWrite()
+  {
+    await using var sp = Host();
+    var catalog = sp.GetRequiredService<EFCoreCatalog>();
+
+    await catalog
+      .StagedItems.Save(
+        new[]
+        {
+          new TestEntity
+          {
+            Id = 3,
+            Name = "three",
+            Value = 3.0,
+          },
+        }
+      )
+      .Run();
+
+    Assert.That(Value(await catalog.StagedItems.Load().Run()).Single().Name, Is.EqualTo("three"));
+  }
+
+  [Test]
+  public void TheStagedWrite_IsTheTablesAdapter()
+  {
+    using var sp = Host();
+    var binding =
+      (EFCoreTableBinding<TestEntity, TestDbContext>)
+        Item.Of<IEnumerable<TestEntity>>("Items")
+          .Bind(b => b.Using<TestDbContext>().EFCoreTable())
+          .Binding!;
+
+    var staged = binding.CreateStagedWrite(new BindingContext(services: sp).ForItem("Items"));
+
+    Assert.That(staged, Is.InstanceOf<EFCoreStorageAdapter<TestEntity>>());
   }
 
   [Test]

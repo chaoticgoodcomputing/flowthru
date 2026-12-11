@@ -35,7 +35,7 @@ public sealed class ExcelFixtureAttribute : FixtureAttribute
 
   /// <summary>
   /// Null sentinels for nullable properties, as in
-  /// <see cref="ExcelBinding{TRow}.WithNullValues"/>; unset means <c>[""]</c>.
+  /// <see cref="ExcelFormat{TRow}.WithNullValues"/>; unset means <c>[""]</c>.
   /// </summary>
   public string[]? NullValues { get; set; }
 
@@ -57,7 +57,7 @@ public sealed class ExcelFixtureAttribute : FixtureAttribute
   )
     where TRow : notnull, IFlatSchema, ITextSerializable
   {
-    var binding = new ExcelBinding<TRow>().AtPath(path).WithSheet(sheet);
-    return nullValues is null ? binding : binding.WithNullValues(nullValues);
+    var format = new ExcelFormat<TRow>().WithSheet(sheet);
+    return (nullValues is null ? format : format.WithNullValues(nullValues)).AtPath(path);
   }
 }

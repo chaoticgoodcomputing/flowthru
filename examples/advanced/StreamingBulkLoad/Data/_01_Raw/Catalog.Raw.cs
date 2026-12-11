@@ -23,10 +23,10 @@ public partial class Catalog
         .CheckConformsToSchema()
         .Bind(b =>
           b.Parquet()
-            .AtPath("_01_Raw/Datasets/transactions.parquet")
             .WithOptions(
               new ParquetItemOptions<TransactionRecord> { RowGroupSize = WriteRowGroupSize }
             )
+            .AtPath("_01_Raw/Datasets/transactions.parquet")
         )
     );
 

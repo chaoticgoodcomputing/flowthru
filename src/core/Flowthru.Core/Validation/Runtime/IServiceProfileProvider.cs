@@ -29,8 +29,8 @@ public sealed class DefaultServiceProfileProvider : IServiceProfileProvider
 /// <summary>
 /// The default <see cref="IServiceProfileProvider"/> — aggregates every
 /// registered <see cref="IServiceProfileContributor"/> by conservative
-/// meet. Mirrors the <c>StorageMediumResolver</c> composition pattern:
-/// resolve <c>IEnumerable&lt;IServiceProfileContributor&gt;</c> and fold.
+/// meet: resolve <c>IEnumerable&lt;IServiceProfileContributor&gt;</c> and
+/// fold.
 /// </summary>
 /// <remarks>
 /// <para>

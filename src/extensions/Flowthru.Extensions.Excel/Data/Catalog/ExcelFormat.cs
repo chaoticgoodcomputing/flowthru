@@ -5,18 +5,19 @@ using Flowthru.Data.Storage.Excel;
 namespace Flowthru.Data.Catalog;
 
 /// <summary>
-/// Excel binding description: one worksheet of an .xlsx workbook, read as
+/// The Excel format: one worksheet of an .xlsx workbook, read as
 /// <typeparamref name="TRow"/> rows. Built with
-/// <c>.Bind(b =&gt; b.Excel().AtPath(…).WithSheet(…))</c>; inspecting it
-/// performs no I/O. Excel items are read-only.
+/// <c>.Bind(b =&gt; b.Excel().WithSheet(…).AtPath(…))</c>; inspecting it
+/// performs no I/O. Excel items are read-only, and a workbook is read whole,
+/// so the format neither streams nor stages.
 /// </summary>
 /// <remarks>
-/// Configurable under <c>Flowthru:Catalog:&lt;Label&gt;</c>: <c>Path</c>,
-/// <c>Sheet</c>, and <c>NullValues</c> as a configuration array
+/// Configurable under <c>Flowthru:Catalog:&lt;Label&gt;</c>: the location's
+/// keys (<c>Path</c> for a local file), <c>Sheet</c>, and <c>NullValues</c> as a configuration array
 /// (<c>NullValues:0</c>, <c>NullValues:1</c>, …), which replaces the code's
 /// list whole.
 /// </remarks>
-public sealed record ExcelBinding<TRow> : FileBinding<IEnumerable<TRow>, ExcelBinding<TRow>>
+public sealed record ExcelFormat<TRow> : FileFormat<IEnumerable<TRow>, ExcelFormat<TRow>>
   where TRow : notnull, IFlatSchema, ITextSerializable
 {
   /// <summary>Configuration key of <see cref="Sheet"/>.</summary>
@@ -25,7 +26,10 @@ public sealed record ExcelBinding<TRow> : FileBinding<IEnumerable<TRow>, ExcelBi
   /// <summary>Configuration key of <see cref="NullValues"/>.</summary>
   public const string NullValuesKey = "NullValues";
 
-  internal ExcelBinding() { }
+  internal ExcelFormat() { }
+
+  /// <inheritdoc/>
+  protected override ExcelFormat<TRow> Self => this;
 
   /// <inheritdoc/>
   public override string Format => "excel";
@@ -47,7 +51,7 @@ public sealed record ExcelBinding<TRow> : FileBinding<IEnumerable<TRow>, ExcelBi
   public IReadOnlyList<string>? NullValues { get; private init; }
 
   /// <summary>Set the worksheet to read within the workbook.</summary>
-  public ExcelBinding<TRow> WithSheet(string sheetName)
+  public ExcelFormat<TRow> WithSheet(string sheetName)
   {
     if (string.IsNullOrWhiteSpace(sheetName))
       throw new ArgumentException("Sheet name cannot be null or whitespace.", nameof(sheetName));
@@ -55,7 +59,7 @@ public sealed record ExcelBinding<TRow> : FileBinding<IEnumerable<TRow>, ExcelBi
   }
 
   /// <summary>Null sentinels for nullable properties. Defaults to <c>[""]</c>.</summary>
-  public ExcelBinding<TRow> WithNullValues(IReadOnlyList<string> nullValues)
+  public ExcelFormat<TRow> WithNullValues(IReadOnlyList<string> nullValues)
   {
     ArgumentNullException.ThrowIfNull(nullValues);
     return this with { NullValues = nullValues };
@@ -78,7 +82,7 @@ public sealed record ExcelBinding<TRow> : FileBinding<IEnumerable<TRow>, ExcelBi
   }
 
   /// <inheritdoc/>
-  protected override ExcelBinding<TRow> WithOptionValues(
+  protected override ExcelFormat<TRow> WithOptionValues(
     IReadOnlyDictionary<string, string> values
   ) =>
     this with
@@ -88,21 +92,21 @@ public sealed record ExcelBinding<TRow> : FileBinding<IEnumerable<TRow>, ExcelBi
     };
 
   /// <inheritdoc/>
-  public override IStorageAdapter<IEnumerable<TRow>> CreateAdapterForFile(
-    string filePath,
+  public override IStorageAdapter<IEnumerable<TRow>> CreateAdapter(
+    IStorageMedium medium,
     BindingContext context
   )
   {
     if (Sheet is null)
       throw new InvalidOperationException(
-        "The excel binding requires WithSheet(...): "
-          + ".Bind(b => b.Excel().AtPath(\"…\").WithSheet(\"Sheet1\"))."
+        "The excel format requires WithSheet(...): "
+          + ".Bind(b => b.Excel().WithSheet(\"Sheet1\").AtPath(\"…\"))."
       );
     var format = NullValues is null
       ? new ExcelFormatSerializer<TRow>(Sheet)
       : new ExcelFormatSerializer<TRow>(Sheet, NullValues);
     return new ComposedStorageAdapter<IEnumerable<TRow>, TRow>(
-      ResolveMedium(filePath, context),
+      medium,
       reader: format,
       writer: null,
       new EnumerableContainerAdapter<TRow>()

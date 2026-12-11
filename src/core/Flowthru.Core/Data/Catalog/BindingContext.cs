@@ -6,7 +6,7 @@ namespace Flowthru.Data.Catalog;
 /// <summary>
 /// What a binding description is resolved against once its environment is
 /// selected: configuration overrides, the data root, and, for building the
-/// live adapter, the host's services and storage-medium resolver.
+/// live adapter, the host's services.
 /// </summary>
 /// <remarks>
 /// The hosting layer attaches one to each registered
@@ -27,22 +27,17 @@ public sealed class BindingContext
   /// </param>
   /// <param name="dataRoot">Directory relative paths resolve against.</param>
   /// <param name="services">
-  /// The host's services, for bindings whose adapters need one.
-  /// </param>
-  /// <param name="resolver">
-  /// Storage-medium resolver for non-filesystem URIs.
+  /// The host's services, for bindings whose adapters or media need one.
   /// </param>
   public BindingContext(
     IConfiguration? configuration = null,
     string? dataRoot = null,
-    IServiceProvider? services = null,
-    IStorageMediumResolver? resolver = null
+    IServiceProvider? services = null
   )
   {
     Configuration = configuration;
     DataRoot = dataRoot;
     Services = services;
-    Resolver = resolver;
   }
 
   /// <summary>Source of per-item configuration overrides, if any.</summary>
@@ -54,9 +49,6 @@ public sealed class BindingContext
   /// <summary>The host's services, if any.</summary>
   public IServiceProvider? Services { get; }
 
-  /// <summary>Storage-medium resolver for non-filesystem URIs, if any.</summary>
-  public IStorageMediumResolver? Resolver { get; }
-
   /// <summary>
   /// The label of the item whose adapter is being built, set by
   /// <see cref="ForItem"/>; <c>null</c> on a context not yet scoped to an
@@ -66,14 +58,14 @@ public sealed class BindingContext
 
   /// <summary>
   /// This context scoped to item <paramref name="label"/>: the same
-  /// configuration, data root, services and resolver, with
+  /// configuration, data root and services, with
   /// <see cref="ItemLabel"/> set. Core passes it to
   /// <see cref="IBinding{T}.CreateAdapter"/>.
   /// </summary>
   public BindingContext ForItem(string label)
   {
     ArgumentNullException.ThrowIfNull(label);
-    return new BindingContext(Configuration, DataRoot, Services, Resolver)
+    return new BindingContext(Configuration, DataRoot, Services)
     {
       ItemLabel = label,
       Medium = Medium,
@@ -91,7 +83,7 @@ public sealed class BindingContext
   internal BindingContext WithMedium(IStorageMedium medium)
   {
     ArgumentNullException.ThrowIfNull(medium);
-    return new BindingContext(Configuration, DataRoot, Services, Resolver)
+    return new BindingContext(Configuration, DataRoot, Services)
     {
       ItemLabel = ItemLabel,
       Medium = medium,
@@ -144,8 +136,8 @@ public sealed class BindingContext
   /// The effective description of item <paramref name="label"/>: each value
   /// overridden by <c>Flowthru:Catalog:&lt;label&gt;:&lt;Key&gt;</c> when
   /// configured (a configured list replaces the code's list whole; see
-  /// <see cref="BindingValues"/>), then <see cref="BindingKeys.Path"/> resolved against
-  /// <see cref="DataRoot"/>. Performs no I/O.
+  /// <see cref="BindingValues"/>), then a local <see cref="BindingKeys.Path"/>
+  /// resolved against <see cref="DataRoot"/>. Performs no I/O.
   /// </summary>
   public IBinding<T> Resolve<T>(string label, IBinding<T> binding)
     where T : notnull
@@ -199,12 +191,18 @@ public sealed class BindingContext
         }
       }
     }
-    if (values.TryGetValue(BindingKeys.Path, out var path))
+    if (values.TryGetValue(BindingKeys.Path, out var path) && PathIsLocal(binding))
     {
       values[BindingKeys.Path] = ResolvePath(path);
     }
     return values;
   }
+
+  // A remote medium's Path (an HTTP path under its base URI) is no local
+  // path, so it never resolves against the data root.
+  private static bool PathIsLocal<T>(IBinding<T> binding)
+    where T : notnull =>
+    binding is not IBinding<T, object, IMediumPart> { MediumPart.ResolvesAgainstDataRoot: false };
 
   /// <summary>
   /// Resolve <paramref name="path"/> against <see cref="DataRoot"/>. Absolute
