@@ -214,11 +214,12 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
   /// <param name="writeMode">
   /// What <paramref name="saveFunc"/> does to the rows already stored:
   /// <see cref="WriteMode.Overwrite"/> (the default) replaces them,
-  /// <see cref="WriteMode.Append"/> keeps them and adds the new rows
-  /// (<c>BulkSave.Insert</c>), <see cref="WriteMode.Merge"/> upserts
-  /// (<c>BulkSave.InsertOrUpdate</c>). A save that appends or merges stores
-  /// something other than what the step returned, so the item's
-  /// <c>Auto</c> checks also run after the write.
+  /// <see cref="WriteMode.Append"/> keeps them and adds the new rows,
+  /// <see cref="WriteMode.Merge"/> upserts. A save that appends or merges
+  /// stores something other than what the step returned, so the item's
+  /// <c>Auto</c> checks also run after the write. A save that already says
+  /// what it does (<see cref="EFCoreSave{TContext, T}"/>, such as
+  /// <c>BulkSave.Insert</c>) goes to the other overload, without a mode.
   /// </param>
   public TSelf WithSave(
     Func<TContext, T, CancellationToken, Task> saveFunc,
@@ -227,6 +228,18 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
   {
     ArgumentNullException.ThrowIfNull(saveFunc);
     return Self with { SaveFunc = saveFunc, SaveWriteMode = writeMode };
+  }
+
+  /// <summary>
+  /// Replace the default save with <paramref name="save"/>, which says what it
+  /// does to the rows already stored (<see cref="EFCoreSave{TContext, T}.Mode"/>),
+  /// as <c>BulkSave.Insert</c> (append) and <c>BulkSave.InsertOrUpdate</c>
+  /// (merge) do.
+  /// </summary>
+  public TSelf WithSave(EFCoreSave<TContext, T> save)
+  {
+    ArgumentNullException.ThrowIfNull(save);
+    return WithSave(save.Write, save.Mode);
   }
 
   /// <inheritdoc/>
