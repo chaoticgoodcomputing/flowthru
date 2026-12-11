@@ -14,30 +14,35 @@
  * - tests/ directories with no src/ counterpart (helpers/, integration/) are
  *   ignored entirely — this is a one-way check from src to tests.
  * - Blocks with a per-project breakdown so the agent can justify or add tests.
+ * - Allows the stop when `stop_hook_active` is set, so it blocks at most once in
+ *   a row instead of looping.
  */
 
-const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { readHookInput, emit, block, notice, git, lines, repoRoot: findRepoRoot } = require('./_stop-hook.cjs');
 
-const repoRoot = path.resolve(__dirname, '../../../..');
+const input = readHookInput();
+if (input.stop_hook_active) emit(null);
+
+let repoRoot;
+try {
+  repoRoot = findRepoRoot(input);
+} catch (err) {
+  emit(notice(`test-coverage check: could not run (${err.message}).`));
+}
 
 // ---------------------------------------------------------------------------
 // Collect changed files vs HEAD (staged + unstaged + untracked new files)
 // ---------------------------------------------------------------------------
 
-function gitLines(args) {
-  const result = spawnSync('git', args, { cwd: repoRoot, encoding: 'utf-8', timeout: 15000 });
-  return (result.stdout || '').split('\n').map((l) => l.trim()).filter(Boolean);
-}
+const gitLines = (args) => lines(git(repoRoot, args));
 
 const trackedChanges = gitLines(['diff', '--name-only', 'HEAD']);
 const untrackedNew = gitLines(['ls-files', '--others', '--exclude-standard']);
 const changedFiles = [...new Set([...trackedChanges, ...untrackedNew])];
 
-if (changedFiles.length === 0) {
-  process.exit(0);
-}
+if (changedFiles.length === 0) emit(null);
 
 // ---------------------------------------------------------------------------
 // Partition changed files by src project
@@ -57,10 +62,7 @@ for (const file of changedFiles) {
 }
 
 if (srcProjectFiles.size === 0) {
-  process.stdout.write(JSON.stringify({
-    systemMessage: 'test-coverage check: skipped (no src/ changes in working tree).',
-  }));
-  process.exit(0);
+  emit(notice('test-coverage check: skipped (no src/ changes in working tree).'));
 }
 
 // ---------------------------------------------------------------------------
@@ -99,48 +101,38 @@ if (missingSuite.length === 0 && noTestChanges.length === 0) {
   const covered = [...srcProjectFiles.keys()]
     .map((p) => `  ✓ src/${p}`)
     .join('\n');
-  process.stdout.write(JSON.stringify({
-    systemMessage: [
-      `test-coverage check: passed (${srcProjectFiles.size} src project(s) have corresponding test changes).`,
-      '',
-      covered,
-    ].join('\n'),
-  }));
-  process.exit(0);
+  emit(notice([
+    `test-coverage check: passed (${srcProjectFiles.size} src project(s) have corresponding test changes).`,
+    '',
+    covered,
+  ].join('\n')));
 }
 
-const lines = [];
+const report = [];
 
 if (missingSuite.length > 0) {
-  lines.push(
+  report.push(
     `${missingSuite.length} src project(s) have changes but no test suite exists — a tests/ mirror must be created.`,
     '',
   );
   for (const { srcProject, testProject, changedSrcFiles } of missingSuite) {
-    lines.push(`  ✗ src/${srcProject}  →  tests/${testProject}  (MISSING)`);
-    for (const f of changedSrcFiles) lines.push(`      ${f}`);
-    lines.push('');
+    report.push(`  ✗ src/${srcProject}  →  tests/${testProject}  (MISSING)`);
+    for (const f of changedSrcFiles) report.push(`      ${f}`);
+    report.push('');
   }
 }
 
 if (noTestChanges.length > 0) {
-  lines.push(
+  report.push(
     `${noTestChanges.length} src project(s) have changes with no corresponding test changes.`,
     'For each project below, either add tests or explain why none are needed.',
     '',
   );
   for (const { srcProject, testProject, changedSrcFiles } of noTestChanges) {
-    lines.push(`  ○ src/${srcProject}  →  tests/${testProject}`);
-    for (const f of changedSrcFiles) lines.push(`      ${f}`);
-    lines.push('');
+    report.push(`  ○ src/${srcProject}  →  tests/${testProject}`);
+    for (const f of changedSrcFiles) report.push(`      ${f}`);
+    report.push('');
   }
 }
 
-process.stdout.write(JSON.stringify({
-  hookSpecificOutput: {
-    hookEventName: 'Stop',
-    decision: 'block',
-    reason: lines.join('\n').trim(),
-  },
-}));
-process.exit(1);
+emit(block(report.join('\n').trim()));

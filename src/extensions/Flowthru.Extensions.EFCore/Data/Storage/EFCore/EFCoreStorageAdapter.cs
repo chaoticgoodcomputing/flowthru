@@ -40,6 +40,15 @@ namespace Flowthru.Data.Storage.EFCore;
 /// context flows through to the delegate.
 /// </para>
 /// <para>
+/// <strong>Filtered reads are read-only.</strong> Every read (load,
+/// existence, count, probes, fingerprint) goes through the query
+/// customizer. A customizer that filters the table
+/// (<see cref="ReadsFilteredView"/>) makes the adapter read-only
+/// (<c>CanWrite = false</c>): a save would replace the whole table, rows
+/// the filter hides included. An empty filtered view reports that it
+/// doesn't exist.
+/// </para>
+/// <para>
 /// <strong>Inspection.</strong> <see cref="ProbeSample"/> /
 /// <see cref="ProbeAllRows"/> / <see cref="ProbeWriteTarget"/> all run the
 /// shape validator (<see cref="EFCoreShapeValidator"/>) before
@@ -64,6 +73,7 @@ public sealed class EFCoreStorageAdapter<T>
   private readonly IReadOnlyList<ServiceDependency> _serviceDependencies;
   private readonly bool _canStage;
   private readonly string? _sharedIdentity;
+  private readonly bool _filtered;
 
   /// <summary>Adapter with an injected DbContext (caller owns lifetime).</summary>
   public EFCoreStorageAdapter(
@@ -78,6 +88,7 @@ public sealed class EFCoreStorageAdapter<T>
     _allowEmptyData = allowEmptyData;
     _queryCustomizer = queryCustomizer;
     _saveFunc = saveFunc;
+    _filtered = FilteredQuery.Filters(queryCustomizer);
 
     // EF Core ports into the new traits surface as: read+write capable,
     // persistent (the DB outlives the run), transactional (EF Core
@@ -93,6 +104,7 @@ public sealed class EFCoreStorageAdapter<T>
       CanStream = true,
       WriteCapacity = conflict.WriteCapacity,
       ReadCapacity = conflict.ReadCapacity,
+      CanWrite = !_filtered,
     };
     _serviceDependencies = new[] { conflict.Dependency };
     _sharedIdentity = EFCoreStaging.SharedIdentity(conflict);
@@ -116,6 +128,7 @@ public sealed class EFCoreStorageAdapter<T>
     _allowEmptyData = allowEmptyData;
     _queryCustomizer = queryCustomizer;
     _saveFunc = saveFunc;
+    _filtered = FilteredQuery.Filters(queryCustomizer);
 
     using var context = contextFactory();
     var conflict = EFCoreConflictProfile.Probe(context);
@@ -125,6 +138,7 @@ public sealed class EFCoreStorageAdapter<T>
       CanStream = true,
       WriteCapacity = conflict.WriteCapacity,
       ReadCapacity = conflict.ReadCapacity,
+      CanWrite = !_filtered,
     };
     _serviceDependencies = new[] { conflict.Dependency };
     _sharedIdentity = EFCoreStaging.SharedIdentity(conflict);
@@ -136,6 +150,13 @@ public sealed class EFCoreStorageAdapter<T>
 
   /// <inheritdoc/>
   public StorageTraits Traits { get; }
+
+  /// <summary>
+  /// <c>true</c> when the query customizer filters the table, so the adapter
+  /// reads a subset of its rows and refuses writes. A customizer that only
+  /// orders, loads navigations or sets tracking options reads every row.
+  /// </summary>
+  public bool ReadsFilteredView => _filtered;
 
   /// <inheritdoc/>
   public IReadOnlyList<ServiceDependency> ServiceDependencies => _serviceDependencies;
@@ -162,6 +183,11 @@ public sealed class EFCoreStorageAdapter<T>
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Save(IEnumerable<T> data)
   {
+    if (_filtered)
+      return FilteredQuery.RefuseWrite<FlowUnit>(
+        $"EFCoreStorageAdapter.Save[{typeof(T).Name}]",
+        typeof(T)
+      );
     if (!Traits.CanWrite)
     {
       return FlowIO.Fail<FlowUnit>(
@@ -216,6 +242,11 @@ public sealed class EFCoreStorageAdapter<T>
   /// </remarks>
   public FlowIO<IStagedWrite<IEnumerable<T>>> Stage(IEnumerable<T> data)
   {
+    if (_filtered)
+      return FilteredQuery.RefuseWrite<IStagedWrite<IEnumerable<T>>>(
+        $"EFCoreStorageAdapter.Stage[{typeof(T).Name}]",
+        typeof(T)
+      );
     if (!_canStage || _contextFactory is null)
     {
       return FlowIO.Fail<IStagedWrite<IEnumerable<T>>>(
@@ -236,14 +267,18 @@ public sealed class EFCoreStorageAdapter<T>
     );
   }
 
-  private async Task<IEnumerable<T>> LoadFrom(DbContext context, CancellationToken ct)
-  {
-    var dbSet = context.Set<T>();
-    var query = _queryCustomizer is not null ? _queryCustomizer(dbSet) : dbSet.AsQueryable();
-    return await query.ToListAsync(ct).ConfigureAwait(false);
-  }
+  private async Task<IEnumerable<T>> LoadFrom(DbContext context, CancellationToken ct) =>
+    await View(context).ToListAsync(ct).ConfigureAwait(false);
+
+  /// <summary>The rows the item reads: the table through the query customizer.</summary>
+  private IQueryable<T> View(DbContext context) =>
+    _queryCustomizer is not null ? _queryCustomizer(context.Set<T>()) : context.Set<T>();
 
   /// <inheritdoc/>
+  /// <remarks>
+  /// <c>true</c> when the item's view holds a row: an empty table, or a
+  /// filter that matches no row, reports <c>false</c>.
+  /// </remarks>
   public FlowIO<bool> Exists() =>
     FlowIO.LiftAsync(
       async ct =>
@@ -253,7 +288,7 @@ public sealed class EFCoreStorageAdapter<T>
         {
           try
           {
-            return await context.Set<T>().AnyAsync(ct).ConfigureAwait(false);
+            return await View(context).AnyAsync(ct).ConfigureAwait(false);
           }
           catch
           {
@@ -328,7 +363,7 @@ public sealed class EFCoreStorageAdapter<T>
         var context = GetContext();
         try
         {
-          return await context.Set<T>().CountAsync(ct).ConfigureAwait(false);
+          return await View(context).CountAsync(ct).ConfigureAwait(false);
         }
         finally
         {
@@ -388,8 +423,10 @@ public sealed class EFCoreStorageAdapter<T>
           // Two cheap aggregate queries — server-side; never materialises
           // user data. COUNT distinguishes empty tables from tables where
           // MAX(column) is null; MAX detects updates.
-          var dbSet = context.Set<T>();
-          var count = await dbSet.CountAsync(ct).ConfigureAwait(false);
+          // Through the query customizer, so rows a filter hides don't
+          // change the digest.
+          var view = View(context);
+          var count = await view.CountAsync(ct).ConfigureAwait(false);
 
           // EF Core's MaxAsync requires a typed selector; build it from
           // the reflected property to support both DateTime and DateTime?.
@@ -415,7 +452,7 @@ public sealed class EFCoreStorageAdapter<T>
             // single query path covers both DateTime and DateTime?.
             var converted = Expression.Convert(memberAccess, typeof(DateTime?));
             var selector = Expression.Lambda<Func<T, DateTime?>>(converted, entityParameter);
-            maxValue = await dbSet.MaxAsync(selector, ct).ConfigureAwait(false);
+            maxValue = await view.MaxAsync(selector, ct).ConfigureAwait(false);
           }
 
           var payload = $"{count}:{(maxValue?.Ticks.ToString() ?? "null")}";
@@ -456,12 +493,12 @@ public sealed class EFCoreStorageAdapter<T>
     var context = GetContext();
     try
     {
-      var dbSet = context.Set<T>();
+      var view = View(context);
 
       bool hasData;
       try
       {
-        hasData = await dbSet.AnyAsync(ct).ConfigureAwait(false);
+        hasData = await view.AnyAsync(ct).ConfigureAwait(false);
       }
       catch (Exception ex)
       {
@@ -504,7 +541,7 @@ public sealed class EFCoreStorageAdapter<T>
         {
           try
           {
-            IQueryable<T> probe = dbSet.AsNoTracking();
+            IQueryable<T> probe = view.AsNoTracking();
             if (!full)
               probe = probe.Take(sampleSize);
             await probe.ToListAsync(ct).ConfigureAwait(false);

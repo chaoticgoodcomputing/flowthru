@@ -207,6 +207,25 @@ public abstract record PreFlightError
   }
 
   /// <summary>
+  /// A step writes an item whose binding its Catalog Developer made
+  /// read-only (<see cref="Data.Catalog.BindingTraits.ReadOnlyReason"/>): an
+  /// EF Core table filtered with <c>WithQuery</c>, say, whose save would
+  /// replace the rows the filter hides. Found from the declared traits, with
+  /// no I/O, so it fails before any step runs at every depth.
+  /// </summary>
+  /// <param name="ItemId">The item's catalog label.</param>
+  /// <param name="StepLabel">The step that writes it.</param>
+  /// <param name="Reason">Why the binding is read-only, as the binding states it.</param>
+  public sealed record ReadOnlyItemWritten(string ItemId, string StepLabel, string Reason)
+    : PreFlightError
+  {
+    public override string Message =>
+      $"{ItemId} is read-only, but step '{StepLabel}' writes it. Its Catalog Developer "
+      + $"bound it read-only: {Reason}. Write the step's result to another item, or ask "
+      + $"for a binding of {ItemId} that can be written.";
+  }
+
+  /// <summary>
   /// The cache manifest can't be used: a newer Flowthru wrote it, or it can't
   /// be read. It is left as it is, since it may hold invalid-item marks that
   /// no run can regenerate. Found when the run loads the manifest, before any

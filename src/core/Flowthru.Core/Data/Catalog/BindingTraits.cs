@@ -52,6 +52,15 @@ public sealed record BindingTraits
 
   /// <summary><c>true</c> when the value lives in process memory for the run.</summary>
   public bool InMemory { get; init; }
+
+  /// <summary>
+  /// Why the binding can't be written, or <c>null</c> when it can. Set when
+  /// the Catalog Developer chose a binding that reads only part of its store
+  /// (an EF Core table filtered with <c>WithQuery</c>), so a save would
+  /// replace data the item doesn't show. Hermetic pre-flight fails a flow
+  /// that writes such an item.
+  /// </summary>
+  public string? ReadOnlyReason { get; init; }
 }
 
 /// <summary>

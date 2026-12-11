@@ -212,6 +212,8 @@ public static class PreFlightPipeline
       aggregated.AddRange(ConstraintPreFlight.Check(flow));
       // ...and items with no .Bind are intermediates the run writes (ADR 0011).
       aggregated.AddRange(ImplicitBindingPreFlight.Check(flow));
+      // ...and no step writes an item its Catalog Developer bound read-only.
+      aggregated.AddRange(ReadOnlyBindingPreFlight.Check(flow));
 
       // Layer 1 (Full scope only — reads each external input's storage
       // medium, which is I/O) — the built-in checks of every external

@@ -101,6 +101,12 @@ public static class PreFlightErrorClassifier
         ue.Message,
         ue
       ),
+      PreFlightError.ReadOnlyItemWritten ro => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightReadOnlyItemWritten,
+        "ReadOnlyItemWritten",
+        ro.Message,
+        ro
+      ),
       PreFlightError.CacheManifestRefused cm => new PreFlightErrorReport(
         FlowthruDiagnosticCodes.PreFlightCacheManifestRefused,
         "CacheManifestRefused",

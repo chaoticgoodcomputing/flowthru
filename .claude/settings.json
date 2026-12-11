@@ -9,17 +9,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/agents/hooks/on-start/load-contributing.js",
+            "command": "node \"$CLAUDE_PROJECT_DIR\"/scripts/agents/hooks/on-start/load-contributing.js",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "node scripts/agents/hooks/on-start/load-agent-skills.js",
+            "command": "node \"$CLAUDE_PROJECT_DIR\"/scripts/agents/hooks/on-start/load-agent-skills.js",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "node scripts/agents/hooks/on-start/load-examples-contributing.js",
+            "command": "node \"$CLAUDE_PROJECT_DIR\"/scripts/agents/hooks/on-start/load-examples-contributing.js",
             "timeout": 10
           }
         ]
@@ -30,17 +30,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/agents/hooks/on-stop/check.js",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "node scripts/agents/hooks/on-stop/test-update-check.js",
+            "command": "node \"$CLAUDE_PROJECT_DIR\"/scripts/agents/hooks/on-stop/adr-sweep.mjs",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "HOOK_TIMEOUT_SEC=300 node scripts/agents/hooks/on-stop/test-affected.js",
+            "command": "node \"$CLAUDE_PROJECT_DIR\"/scripts/agents/hooks/on-stop/test-update-check.js",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "HOOK_TIMEOUT_SEC=300 node \"$CLAUDE_PROJECT_DIR\"/scripts/agents/hooks/on-stop/test-affected.js",
             "timeout": 300
           }
         ]
