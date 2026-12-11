@@ -494,14 +494,25 @@ public sealed class CheckCache
       if (_recorded.Count == 0 && _observed.Count == 0)
         return null;
     }
-    var load = await CacheManifestStore.LoadAsync(item, cancellationToken).ConfigureAwait(false);
-    if (!load.TryGetManifest(out var onDisk))
-      return null;
-    return
-      await item.Save(ApplyTo(onDisk)).Run(cancellationToken).ConfigureAwait(false)
-        is EffResult<FlowUnit>.Failure failure
-      ? failure.Error
-      : null;
+    return await CacheManifestStore
+      .WritingAsync(
+        item,
+        async () =>
+        {
+          var load = await CacheManifestStore
+            .LoadAsync(item, cancellationToken)
+            .ConfigureAwait(false);
+          if (!load.TryGetManifest(out var onDisk))
+            return null;
+          return
+            await item.Save(ApplyTo(onDisk)).Run(cancellationToken).ConfigureAwait(false)
+              is EffResult<FlowUnit>.Failure failure
+            ? failure.Error
+            : null;
+        },
+        cancellationToken
+      )
+      .ConfigureAwait(false);
   }
 
   private static NodeFingerprint EntryOf(Dictionary<string, NodeFingerprint> entries, string key) =>

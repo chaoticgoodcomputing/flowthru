@@ -626,7 +626,8 @@ public sealed class FlowthruService : IFlowthruService
             Flowthru.State.StateLockMode.Shared,
             "run",
             options.StateLockWait,
-            cancellationToken
+            cancellationToken,
+            CacheLock(manifestItem)
           )
           .ConfigureAwait(false)
       )
@@ -882,25 +883,16 @@ public sealed class FlowthruService : IFlowthruService
           );
         }
       }
-      foreach (var publish in effectiveFlow.Steps.OfType<Flowthru.Flow.PublishStep>())
+      foreach (var decision in Flowthru.Flow.PublishStep.DecisionsIn(effectiveFlow))
       {
-        if (
-          publish.Negotiation
-          is not Validated<
-            PreFlightError,
-            IReadOnlyList<Flowthru.Flow.PublishDecision>
-          >.Valid decisions
-        )
-          continue;
-        foreach (var decision in decisions.Value)
-          _logger.LogInformation(
-            "  ⇪ {StepLabel} publishes {Staging} → {Item}: {Rung} — {Reason}",
-            decision.StepLabel,
-            decision.StagingLabel,
-            decision.ItemLabel,
-            decision.Rung,
-            decision.Reason
-          );
+        _logger.LogInformation(
+          "  ⇪ {StepLabel} publishes {Staging} → {Item}: {Rung} — {Reason}",
+          decision.StepLabel,
+          decision.StagingLabel,
+          decision.ItemLabel,
+          decision.Rung,
+          decision.Reason
+        );
       }
 
       // Pre-flight passed — build the cache plan from the
@@ -1340,6 +1332,7 @@ public sealed class FlowthruService : IFlowthruService
             PreFlightError.StateLocked sl => $"preflight:state-lock:{sl.Location}",
             PreFlightError.StateStoreCannotLock sc => $"preflight:state-lock:{sc.Location}",
             PreFlightError.StateLockFailed sf => $"preflight:state-lock:{sf.Location}",
+            PreFlightError.StateLockUnsafe lu => $"preflight:state-lock:{lu.Location}",
             PreFlightError.RecordedMetadataNotPersistent np => $"preflight:state:{np.Location}",
             PreFlightError.StateStoreUnusable su => $"preflight:state:{su.Label}",
             PreFlightError.DuplicateProducer dp => $"preflight:dag:{dp.ItemId}",
@@ -1362,6 +1355,14 @@ public sealed class FlowthruService : IFlowthruService
       .ToList();
     return new FlowResult(failures) { PreFlightFailed = true };
   }
+
+  /// <summary>
+  /// The cache manifest's lock record, held alongside the recorded metadata
+  /// so concurrent saves of the manifest take turns; none when the manifest
+  /// is in memory or its store can't hold one.
+  /// </summary>
+  private static ISupportsStateLock[] CacheLock(IItem<CacheManifest>? manifestItem) =>
+    Flowthru.State.StateLocking.LockOf(manifestItem) is { } store ? [store] : [];
 
   private Flowthru.State.StateLocking Locking() =>
     _services.GetService<Flowthru.State.StateLocking>() ?? new Flowthru.State.StateLocking();
@@ -1432,7 +1433,8 @@ public sealed class FlowthruService : IFlowthruService
             Flowthru.State.StateLockMode.Exclusive,
             "check",
             stateLockWait,
-            cancellationToken
+            cancellationToken,
+            CacheLock(manifestItem)
           )
           .ConfigureAwait(false)
       )

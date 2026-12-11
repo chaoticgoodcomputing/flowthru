@@ -11,7 +11,7 @@ namespace Flowthru.Data.Catalog;
 /// Base record for EF Core binding descriptions, built after
 /// <c>b.Using&lt;TContext&gt;()</c>. It carries the options every EF Core
 /// item shares (<see cref="AllowEmpty"/>, <see cref="WithQuery"/>,
-/// <see cref="WithSave"/>) and resolves the
+/// <c>WithSave</c>) and resolves the
 /// <see cref="IDbContextFactory{TContext}"/> from the host's services when
 /// the selected environment's adapter is built. Inspecting it performs no
 /// I/O and resolves no services.
@@ -35,6 +35,13 @@ namespace Flowthru.Data.Catalog;
 /// without tables (InMemory) can't derive one.
 /// </para>
 /// <para>
+/// An item declared <c>.Transient()</c> has its rows deleted after a run that
+/// succeeds; the table stays. A <see cref="WithQuery"/> that filters the
+/// table can't be cleared (FT3023). <see cref="WithFingerprintColumn(System.Linq.Expressions.Expression{Func{TEntity, DateTime}})"/>
+/// lets the cache plan reuse the steps that read the item while it is
+/// unchanged.
+/// </para>
+/// <para>
 /// Configurable under <c>Flowthru:Catalog:&lt;Label&gt;</c>:
 /// <c>AllowEmpty</c> (<c>true</c>/<c>false</c>) and <c>StagingSchema</c>. The
 /// connection itself is the context's business: register the factory with
@@ -52,7 +59,8 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
     IStagingMedium,
     IPersistentMedium,
     IStageableBinding,
-    INativePublishBinding
+    INativePublishBinding,
+    IDeletableBinding
   where T : notnull
   where TEntity : class
   where TContext : DbContext
@@ -63,6 +71,13 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
 
   /// <summary>Configuration key of <see cref="StagingSchema"/>.</summary>
   public const string StagingSchemaKey = "StagingSchema";
+
+  /// <summary>
+  /// The value key that reports <see cref="FingerprintColumn"/>. It is
+  /// reported, never read: the column is chosen by a selector in code, so
+  /// configuration can't change it.
+  /// </summary>
+  public const string FingerprintColumnKey = "FingerprintColumn";
 
   /// <summary>
   /// The value key that marks a derived staging binding (<c>"true"</c>). It
@@ -88,6 +103,19 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
   public string? StagingSchema { get; private init; }
 
   /// <summary>
+  /// The timestamp column the item is fingerprinted by
+  /// (<see cref="WithFingerprintColumn(Expression{Func{TEntity, DateTime}})"/>);
+  /// <c>null</c> when the item isn't fingerprinted.
+  /// </summary>
+  public string? FingerprintColumn { get; private init; }
+
+  /// <summary>
+  /// The selector <see cref="FingerprintColumn"/> came from, for the adapter
+  /// that fingerprints the item; <c>null</c> when it isn't fingerprinted.
+  /// </summary>
+  protected LambdaExpression? FingerprintSelector { get; private init; }
+
+  /// <summary>
   /// <c>true</c> for the binding of a staging item, derived from its item's
   /// binding (<c>.Staged()</c>): it reads and writes the staging table.
   /// </summary>
@@ -108,7 +136,7 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
 
   /// <summary>
   /// How <see cref="SaveFunc"/> treats the rows already stored, as declared
-  /// to <see cref="WithSave"/>. The default save replaces them
+  /// to <c>WithSave</c>. The default save replaces them
   /// (<see cref="WriteMode.Overwrite"/>).
   /// </summary>
   public WriteMode SaveWriteMode { get; private init; } = WriteMode.Overwrite;
@@ -124,6 +152,8 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
       };
       if (StagingSchema is not null)
         values[StagingSchemaKey] = StagingSchema;
+      if (FingerprintColumn is not null)
+        values[FingerprintColumnKey] = FingerprintColumn;
       if (IsStaging)
         values[StagingKey] = "true";
       foreach (var (key, value) in OptionValues())
@@ -161,7 +191,7 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
   /// <summary>
   /// The traits that decide when the item's checks run. The
   /// default save replaces the stored rows, losslessly; a custom save reports
-  /// the write mode declared to <see cref="WithSave"/>, so <c>Auto</c> checks
+  /// the write mode declared to <c>WithSave</c>, so <c>Auto</c> checks
   /// also run after a write that appends or merges. A
   /// <see cref="WithQuery"/> that filters the table makes the binding
   /// read-only (<see cref="BindingTraits.ReadOnlyReason"/>).
@@ -175,6 +205,43 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
 
   /// <summary>Allow the table to be empty during pre-flight inspection.</summary>
   public TSelf AllowEmpty() => Self with { AllowEmptyData = true };
+
+  /// <summary>
+  /// Let the cache plan reuse what depends on this item while it is
+  /// unchanged. Pre-flight fingerprints the item's view (its table, through
+  /// <see cref="WithQuery"/> and the entity's query filters) with
+  /// <c>SELECT COUNT(*), MAX(<paramref name="column"/>)</c>, so the
+  /// fingerprint changes when a row is added or removed or the column's
+  /// latest value moves (<see cref="EFCoreFingerprint"/>). Without it the
+  /// item has no fingerprint, and the steps that read it always run.
+  /// </summary>
+  /// <param name="column">
+  /// A timestamp property of the entity, such as <c>e =&gt; e.UpdatedAt</c>.
+  /// Only a simple property access is accepted.
+  /// </param>
+  /// <exception cref="ArgumentException">
+  /// <paramref name="column"/> isn't a simple property access.
+  /// </exception>
+  public TSelf WithFingerprintColumn(Expression<Func<TEntity, DateTime>> column) =>
+    Fingerprinted(column);
+
+  /// <summary>
+  /// <see cref="WithFingerprintColumn(Expression{Func{TEntity, DateTime}})"/>
+  /// for a nullable timestamp column. Rows whose value is null don't move
+  /// the column's latest value.
+  /// </summary>
+  public TSelf WithFingerprintColumn(Expression<Func<TEntity, DateTime?>> column) =>
+    Fingerprinted(column);
+
+  private TSelf Fingerprinted(LambdaExpression column)
+  {
+    ArgumentNullException.ThrowIfNull(column);
+    return Self with
+    {
+      FingerprintSelector = column,
+      FingerprintColumn = EFCoreFingerprint.ColumnOf(column),
+    };
+  }
 
   /// <summary>
   /// Stage the item (<c>.Staged()</c>) in a table in <paramref name="schema"/>
@@ -214,11 +281,12 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
   /// <param name="writeMode">
   /// What <paramref name="saveFunc"/> does to the rows already stored:
   /// <see cref="WriteMode.Overwrite"/> (the default) replaces them,
-  /// <see cref="WriteMode.Append"/> keeps them and adds the new rows
-  /// (<c>BulkSave.Insert</c>), <see cref="WriteMode.Merge"/> upserts
-  /// (<c>BulkSave.InsertOrUpdate</c>). A save that appends or merges stores
-  /// something other than what the step returned, so the item's
-  /// <c>Auto</c> checks also run after the write.
+  /// <see cref="WriteMode.Append"/> keeps them and adds the new rows,
+  /// <see cref="WriteMode.Merge"/> upserts. A save that appends or merges
+  /// stores something other than what the step returned, so the item's
+  /// <c>Auto</c> checks also run after the write. A save that already says
+  /// what it does (<see cref="EFCoreSave{TContext, T}"/>, such as
+  /// <c>BulkSave.Insert</c>) goes to the other overload, without a mode.
   /// </param>
   public TSelf WithSave(
     Func<TContext, T, CancellationToken, Task> saveFunc,
@@ -227,6 +295,18 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
   {
     ArgumentNullException.ThrowIfNull(saveFunc);
     return Self with { SaveFunc = saveFunc, SaveWriteMode = writeMode };
+  }
+
+  /// <summary>
+  /// Replace the default save with <paramref name="save"/>, which says what it
+  /// does to the rows already stored (<see cref="EFCoreSave{TContext, T}.Mode"/>),
+  /// as <c>BulkSave.Insert</c> (append) and <c>BulkSave.InsertOrUpdate</c>
+  /// (merge) do.
+  /// </summary>
+  public TSelf WithSave(EFCoreSave<TContext, T> save)
+  {
+    ArgumentNullException.ThrowIfNull(save);
+    return WithSave(save.Write, save.Mode);
   }
 
   /// <inheritdoc/>
@@ -281,6 +361,24 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
       () => factory.CreateDbContext(),
       typeof(TEntity),
       writable: !FilteredQuery.Filters(QueryCustomizer)
+    );
+  }
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// Deletes the entity's rows with one <c>DELETE</c> and leaves the table,
+  /// which the context's model (and its migrations) own. The entity's global
+  /// query filters apply, as they do to a save. A <see cref="WithQuery"/>
+  /// that filters the table can't delete (<see cref="ISupportsDelete.CanDelete"/>
+  /// is <c>false</c>): it would remove rows the item doesn't show.
+  /// </remarks>
+  public ISupportsDelete CreateDelete(BindingContext context)
+  {
+    ArgumentNullException.ThrowIfNull(context);
+    var factory = ContextFactory(context);
+    return new EFCoreDelete<TEntity>(
+      () => factory.CreateDbContext(),
+      canDelete: !FilteredQuery.Filters(QueryCustomizer)
     );
   }
 
@@ -355,15 +453,6 @@ public sealed record EFCoreTableBinding<TRow, TContext>
   where TRow : class
   where TContext : DbContext
 {
-  /// <summary>
-  /// The value key that reports <see cref="FingerprintColumn"/>. It is
-  /// reported, never read: the column is chosen by a selector in code, so
-  /// configuration can't change it.
-  /// </summary>
-  public const string FingerprintColumnKey = "FingerprintColumn";
-
-  private LambdaExpression? _fingerprintSelector;
-
   internal EFCoreTableBinding() { }
 
   /// <inheritdoc/>
@@ -371,55 +460,6 @@ public sealed record EFCoreTableBinding<TRow, TContext>
 
   /// <inheritdoc/>
   public override string Format => "efcore-table";
-
-  /// <summary>
-  /// The timestamp column the item is fingerprinted by
-  /// (<see cref="WithFingerprintColumn(Expression{Func{TRow, DateTime}})"/>);
-  /// <c>null</c> when the item isn't fingerprinted.
-  /// </summary>
-  public string? FingerprintColumn { get; private init; }
-
-  /// <summary>
-  /// Let the cache plan reuse what depends on this table while it is
-  /// unchanged. Pre-flight fingerprints the table with
-  /// <c>SELECT COUNT(*), MAX(<paramref name="column"/>)</c>, so the
-  /// fingerprint changes when a row is added or removed or the column's
-  /// latest value moves. Without it the item has no fingerprint, and the
-  /// steps that read it always run.
-  /// </summary>
-  /// <param name="column">
-  /// A timestamp property of the entity, such as <c>e =&gt; e.UpdatedAt</c>.
-  /// Only a simple property access is accepted.
-  /// </param>
-  /// <exception cref="ArgumentException">
-  /// <paramref name="column"/> isn't a simple property access.
-  /// </exception>
-  public EFCoreTableBinding<TRow, TContext> WithFingerprintColumn(
-    Expression<Func<TRow, DateTime>> column
-  ) => Fingerprinted(column);
-
-  /// <summary>
-  /// <see cref="WithFingerprintColumn(Expression{Func{TRow, DateTime}})"/>
-  /// for a nullable timestamp column. Rows whose value is null don't move
-  /// the column's latest value.
-  /// </summary>
-  public EFCoreTableBinding<TRow, TContext> WithFingerprintColumn(
-    Expression<Func<TRow, DateTime?>> column
-  ) => Fingerprinted(column);
-
-  private EFCoreTableBinding<TRow, TContext> Fingerprinted(LambdaExpression column)
-  {
-    ArgumentNullException.ThrowIfNull(column);
-    return this with
-    {
-      _fingerprintSelector = column,
-      FingerprintColumn = EFCoreFingerprintingStorageAdapter<TRow>.ResolveColumnName(column),
-    };
-  }
-
-  /// <inheritdoc/>
-  protected override IEnumerable<KeyValuePair<string, string>> OptionValues() =>
-    FingerprintColumn is { } column ? [new(FingerprintColumnKey, column)] : [];
 
   /// <inheritdoc/>
   protected override IStorageAdapter<IEnumerable<TRow>> CreateAdapter(
@@ -433,8 +473,8 @@ public sealed record EFCoreTableBinding<TRow, TContext>
       QueryCustomizer,
       UntypedSaveFunc
     );
-    return _fingerprintSelector is { } column
-      ? new EFCoreFingerprintingStorageAdapter<TRow>(table, column)
+    return FingerprintSelector is { } column
+      ? new EFCoreFingerprintingStorageAdapter<TRow>(table, table.ComputeFingerprint, column)
       : table;
   }
 }
@@ -480,14 +520,19 @@ public sealed record EFCoreQueryBinding<TRow, TContext>
   protected override IStorageAdapter<IEnumerable<TRow>> CreateAdapter(
     IDbContextFactory<TContext> contextFactory,
     BindingContext context
-  ) =>
-    new EFCoreQueryStorageAdapter<TRow>(
+  )
+  {
+    var query = new EFCoreQueryStorageAdapter<TRow>(
       () => contextFactory.CreateDbContext(),
       AllowEmptyData,
       QueryCustomizer,
       UntypedSaveFunc,
       Scope ?? DbScope.Inferred(contextFactory)
     );
+    return FingerprintSelector is { } column
+      ? new EFCoreFingerprintingStorageAdapter<TRow>(query, query.ComputeFingerprint, column)
+      : query;
+  }
 }
 
 /// <summary>
@@ -514,11 +559,16 @@ public sealed record EFCoreEntityBinding<T, TContext>
   protected override IStorageAdapter<T> CreateAdapter(
     IDbContextFactory<TContext> contextFactory,
     BindingContext context
-  ) =>
-    new EFCoreSingleStorageAdapter<T>(
+  )
+  {
+    var entity = new EFCoreSingleStorageAdapter<T>(
       () => contextFactory.CreateDbContext(),
       AllowEmptyData,
       QueryCustomizer,
       UntypedSaveFunc
     );
+    return FingerprintSelector is { } column
+      ? new EFCoreFingerprintingEntityAdapter<T>(entity, column)
+      : entity;
+  }
 }

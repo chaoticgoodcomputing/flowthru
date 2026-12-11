@@ -11,14 +11,22 @@ namespace Flowthru.Core.SourceGenerators.Catalog;
 /// <summary>
 /// FT1417: a capability opt-in called after <c>.Bind(…)</c> in the same
 /// declaration chain. Read from the chain's syntax, gated on the opt-in and
-/// the <c>Bind</c> being Flowthru's: an anchor built in one statement and
-/// opted in another isn't seen here, and still throws when the catalog is
-/// built.
+/// the <c>Bind</c> being Flowthru's. The chain is followed into the helpers it
+/// calls the way every declaration reader follows them, so an opt-in after a
+/// helper whose anchor is already bound is reported too (with no fix: the
+/// <c>Bind</c> is in the helper). An anchor built in one statement and opted
+/// in another isn't seen here, and still throws when the catalog is built.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class OptInAfterBindAnalyzer : DiagnosticAnalyzer
 {
   private const string CatalogNamespace = "Flowthru.Data.Catalog";
+
+  /// <summary>
+  /// The diagnostic property set when the <c>Bind</c> is in a helper, where
+  /// the fix can't move the opt-in.
+  /// </summary>
+  public const string BindInHelperProperty = "BindInHelper";
 
   /// <inheritdoc/>
   public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
@@ -38,10 +46,31 @@ public sealed class OptInAfterBindAnalyzer : DiagnosticAnalyzer
     if (
       invocation.Expression is not MemberAccessExpressionSyntax access
       || !IsOptIn(access.Name.Identifier.Text)
-      || BindBelow(access.Expression) is not { } bind
-      || !IsFlowthru(context.SemanticModel, invocation, context)
-      || !IsFlowthru(context.SemanticModel, bind, context)
     )
+      return;
+    var inHelper = false;
+    var label = Label(access.Expression);
+    if (BindBelow(access.Expression) is { } bind)
+    {
+      if (!IsFlowthru(context.SemanticModel, bind, context))
+        return;
+    }
+    else if (
+      ItemDeclarationSyntax.Below(
+        access.Expression,
+        context.ContainingSymbol as INamedTypeSymbol ?? context.ContainingSymbol?.ContainingType,
+        context.Compilation,
+        context.CancellationToken
+      ) is
+      { ViaHelper: true, Binds.IsEmpty: false } declaration
+    )
+    {
+      inHelper = true;
+      label = LabelOf(declaration.Of);
+    }
+    else
+      return;
+    if (!IsFlowthru(context.SemanticModel, invocation, context))
       return;
 
     context.ReportDiagnostic(
@@ -51,7 +80,10 @@ public sealed class OptInAfterBindAnalyzer : DiagnosticAnalyzer
           invocation.SyntaxTree,
           TextSpan.FromBounds(access.Name.SpanStart, invocation.Span.End)
         ),
-        Label(access.Expression),
+        inHelper
+          ? ImmutableDictionary<string, string?>.Empty.Add(BindInHelperProperty, "true")
+          : ImmutableDictionary<string, string?>.Empty,
+        label,
         access.Name.Identifier.Text
       )
     );
@@ -106,13 +138,14 @@ public sealed class OptInAfterBindAnalyzer : DiagnosticAnalyzer
     )
     {
       if (access.Name.Identifier.Text == "Of" && IsItem(access.Expression))
-        return
-          call.ArgumentList.Arguments.FirstOrDefault()?.Expression
-            is LiteralExpressionSyntax literal
-          ? literal.Token.ValueText
-          : "?";
+        return LabelOf(call);
       current = access.Expression;
     }
     return "?";
   }
+
+  private static string LabelOf(InvocationExpressionSyntax of) =>
+    of.ArgumentList.Arguments.FirstOrDefault()?.Expression is LiteralExpressionSyntax literal
+      ? literal.Token.ValueText
+      : "?";
 }

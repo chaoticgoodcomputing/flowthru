@@ -57,7 +57,7 @@ public class BulkSaveAutoGenIdTests
 
     await using (var ctx = factory.CreateDbContext())
     {
-      await saveFunc(ctx, inputs, CancellationToken.None);
+      await saveFunc.Write(ctx, inputs, CancellationToken.None);
     }
 
     await using (var ctx = factory.CreateDbContext())

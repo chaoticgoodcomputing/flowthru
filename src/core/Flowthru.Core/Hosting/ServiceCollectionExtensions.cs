@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Flowthru.Hosting;
 
@@ -73,6 +74,10 @@ public static class ServiceCollectionExtensions
     services
       .AddOptions<ExecutionDefaults>()
       .Validate(d => d.Parallelism >= 1, "Flowthru: ExecutionDefaults.Parallelism must be >= 1.")
+      .Validate(
+        d => d.StateLockLease >= ExecutionDefaults.MinimumStateLockLease,
+        "Flowthru: ExecutionDefaults.StateLockLease must be at least 3 seconds."
+      )
       .ValidateOnStart();
 
     // Default cache manifest storage — TryAdd preserves any prior
@@ -98,9 +103,12 @@ public static class ServiceCollectionExtensions
       Flowthru.State.IDocumentUpgrader,
       Flowthru.State.RecordedMetadataMarkFailuresUpgrader
     >();
-    // The state lock's protocol; a host (or a test) may register its own
-    // clock and timings first.
-    services.TryAddSingleton(sp => new Flowthru.State.StateLocking(sp.GetService<TimeProvider>()));
+    // The state lock's protocol, with the host's lease; a host (or a test)
+    // may register its own clock and timings first.
+    services.TryAddSingleton(sp => new Flowthru.State.StateLocking(
+      sp.GetService<TimeProvider>(),
+      lease: sp.GetService<IOptions<ExecutionDefaults>>()?.Value.StateLockLease
+    ));
     services.AddSingleton(sp => new Flowthru.State.StateLocks(
       sp,
       sp.GetRequiredService<FlowthruServiceBuilder>()

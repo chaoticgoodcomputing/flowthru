@@ -1,3 +1,4 @@
+using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore;
 using Flowthru.Prelude;
@@ -61,11 +62,11 @@ public class BulkSaveStagingTests
   }
 
   private EFCoreStorageAdapter<TestEntity> Adapter(
-    Func<TestDbContext, IEnumerable<TestEntity>, CancellationToken, Task> save
+    EFCoreSave<TestDbContext, IEnumerable<TestEntity>> save
   ) =>
     new(
       () => _factory.CreateDbContext(),
-      saveFunc: (db, rows, ct) => save((TestDbContext)db, rows, ct)
+      saveFunc: (db, rows, ct) => save.Write((TestDbContext)db, rows, ct)
     );
 
   private static readonly TestEntity[] Incoming =
@@ -76,7 +77,7 @@ public class BulkSaveStagingTests
 
   [TestCaseSource(nameof(Saves))]
   public async Task ABulkSave_Stages_AndReadsBackInsideTheTransaction(
-    Func<TestDbContext, IEnumerable<TestEntity>, CancellationToken, Task> save
+    EFCoreSave<TestDbContext, IEnumerable<TestEntity>> save
   )
   {
     var adapter = Adapter(save);
@@ -92,7 +93,7 @@ public class BulkSaveStagingTests
 
   [TestCaseSource(nameof(Saves))]
   public async Task ABulkSave_Published_IsCommitted(
-    Func<TestDbContext, IEnumerable<TestEntity>, CancellationToken, Task> save
+    EFCoreSave<TestDbContext, IEnumerable<TestEntity>> save
   )
   {
     var adapter = Adapter(save);

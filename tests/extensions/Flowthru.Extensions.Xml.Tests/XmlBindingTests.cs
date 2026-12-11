@@ -102,4 +102,8 @@ public class XmlBindingTests
 
     Assert.That(binding.Values["FilePattern"], Is.EqualTo("*.xml"));
   }
+
+  [Test]
+  public void TheXmlFormat_CanBeWritten() =>
+    Assert.That(typeof(IWritableFormat).IsAssignableFrom(typeof(XmlFormat<XmlTestItem>)), Is.True);
 }

@@ -37,6 +37,7 @@
 | FT1418  | Flowthru.Storage    | Error    | Removed StorageTraits member                                                      |
 | FT1419  | Flowthru.Catalog    | Error    | Recorded metadata item isn't declared .Persistent()                               |
 | FT1420  | Flowthru.Catalog    | Error    | BindRecordedMetadata override returns an untyped binding                          |
+| FT1425  | Flowthru.Catalog    | Error    | Step output whose binding can only be read                                        |
 | FT2001  | Flowthru.Validation | Error    | Single-producer invariant violated                                                |
 | FT2002  | Flowthru.Validation | Error    | Step type alignment violated                                                      |
 | FT2010  | Flowthru.Validation | Warning  | Schema property uses a set type that may not round-trip correctly                 |
@@ -66,6 +67,7 @@
 | FT3032  | Flowthru.Validation | Error    | Pre-flight: the state lock record couldn't be read, written or understood         |
 | FT3033  | Flowthru.Validation | Error    | Pre-flight: recorded metadata is a catalog item not declared .Persistent()        |
 | FT3034  | Flowthru.Validation | Error    | Pre-flight: the state store says it can't keep Flowthru's state in this host       |
+| FT3040  | Flowthru.Validation | Error    | Pre-flight: the state store ignores conditional writes, so its lock can't exclude    |
 | FT4001  | Flowthru.Runtime    | Error    | Runtime: external failure                                                         |
 | FT4002  | Flowthru.Runtime    | Error    | Runtime: step failed                                                              |
 | FT4003  | Flowthru.Runtime    | Error    | Runtime: cancelled                                                                |

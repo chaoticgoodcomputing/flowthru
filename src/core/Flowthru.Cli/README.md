@@ -106,9 +106,17 @@ dotnet run -- --wait 30s                            # a run waits for a check to
 `--dry-run`, `migrate` and `clean` without `--apply`, and `catalog list` take no lock. A run
 with `--validation-depth none` goes ahead unlocked, with a warning.
 
-Each holder renews its lock every 10 seconds, and the lock expires 30 seconds after the last
-renewal. A crashed run therefore blocks the store for at most 30 seconds, and the next operation
-drops its entry. `unlock` shows who holds each lock and removes a holder by its id:
+Each holder's entry lasts a lease, 30 seconds by default, and the holder renews it every third of
+the lease. A crashed run therefore blocks the store for at most one lease, and the next operation
+drops its entry. Each holder stamps its expiry with its own clock, so hosts sharing a store must
+agree on the time to within two thirds of the lease. Set a longer lease for the host with
+`ConfigureExecution(o => o.StateLockLease = …)`, or for one command with `--lease`:
+
+```bash
+dotnet run -- check --lease 2m             # 3s or more; tolerates clocks 80s apart
+```
+
+`unlock` shows who holds each lock and removes a holder by its id:
 
 ```bash
 dotnet run -- unlock                       # show the holders; changes nothing

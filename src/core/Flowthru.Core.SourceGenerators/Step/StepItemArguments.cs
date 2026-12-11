@@ -134,6 +134,32 @@ internal static class StepItemArguments
   }
 
   /// <summary>
+  /// The catalog property <paramref name="expression"/> names, through any
+  /// <c>.AsStream()</c> or <c>.InPlace()</c> view of it; <c>null</c> when it
+  /// names something else.
+  /// </summary>
+  public static IPropertySymbol? Property(
+    SemanticModel model,
+    ExpressionSyntax expression,
+    CancellationToken cancellationToken
+  )
+  {
+    while (
+      expression
+        is InvocationExpressionSyntax
+        {
+          Expression: MemberAccessExpressionSyntax view,
+          ArgumentList.Arguments.Count: 0,
+        }
+      && Views.Contains(view.Name.Identifier.Text)
+    )
+      expression = view.Expression;
+    return model.GetSymbolInfo(expression, cancellationToken).Symbol is IPropertySymbol property
+      ? property.OriginalDefinition
+      : null;
+  }
+
+  /// <summary>
   /// <c>true</c> when <paramref name="expression"/> names a catalog item (or a
   /// <c>.AsStream()</c> or <c>.InPlace()</c> view of one) whose declaration
   /// calls <paramref name="restriction"/>. The declaration is read from source
@@ -174,7 +200,7 @@ internal static class StepItemArguments
       return property
         .DeclaringSyntaxReferences.Select(r => r.GetSyntax(cancellationToken))
         .OfType<PropertyDeclarationSyntax>()
-        .Select(ItemDeclarationSyntax.Of)
+        .Select(p => ItemDeclarationSyntax.Of(p, property, model.Compilation, cancellationToken))
         .Any(d => d is not null && d.Restrictions.Contains(restriction));
     }
 

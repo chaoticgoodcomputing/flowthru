@@ -13,8 +13,10 @@ namespace Flowthru.Validation.PreFlight;
 /// </summary>
 /// <remarks>
 /// A step's writes are its outputs, saved together; a publish step's are the
-/// items it publishes into, on the rungs negotiation chose. Outputs that
-/// aren't declared items (a view) name no store.
+/// items it publishes into, on the rungs negotiation chose. A view a step
+/// writes through (an in-place view, a bulk transfer's target) writes its
+/// item's store, staged only when its binding stages that write and a check
+/// judges it. A sink that isn't an item's (<c>AddBulkLoad</c>) names no store.
 /// </remarks>
 internal static class SingleWriterStorePreFlight
 {

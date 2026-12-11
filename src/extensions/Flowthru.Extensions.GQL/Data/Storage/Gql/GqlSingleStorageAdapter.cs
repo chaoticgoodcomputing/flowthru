@@ -115,7 +115,7 @@ public sealed class GqlSingleStorageAdapter<TResult, T> : IStorageAdapter<T>, IH
           $"GqlSingleStorageAdapter.Save[{_label}]",
           new InvalidOperationException(
             $"Cannot write to GQL adapter '{_label}': no mutation delegate was provided. "
-              + "Supply a mutationFunc when creating the catalog item, or constrain the item with CanWrite = false."
+              + "Bind it with .WithMutation(…), or declare the item .ReadOnly()."
           )
         )
       );

@@ -108,6 +108,54 @@ public sealed class S3GatewayLaws<TBackend>
     );
   }
 
+  // ── Copy ────────────────────────────────────────────────────────────────────
+
+  [Test]
+  public async Task CopyObject_GivesTheDestinationTheSourcesBytes_AndKeepsTheSource()
+  {
+    var ctx = Fresh();
+    var source = ctx.Key("copy/.staging/orders.bin");
+    var destination = ctx.Key("copy/orders.bin");
+    await ctx.Gateway.PutObject(ctx.Bucket, source, new MemoryStream(Bytes("staged")), default);
+
+    await ctx.Gateway.CopyObject(ctx.Bucket, source, ctx.Bucket, destination, default);
+
+    Assert.That(await ReadAll(ctx, destination), Is.EqualTo(Bytes("staged")));
+    Assert.That(await ReadAll(ctx, source), Is.EqualTo(Bytes("staged")));
+  }
+
+  [Test]
+  public async Task CopyObject_ReplacesTheDestination()
+  {
+    var ctx = Fresh();
+    var source = ctx.Key("replace/source.bin");
+    var destination = ctx.Key("replace/destination.bin");
+    await ctx.Gateway.PutObject(ctx.Bucket, destination, new MemoryStream(Bytes("old")), default);
+    await ctx.Gateway.PutObject(ctx.Bucket, source, new MemoryStream(Bytes("new")), default);
+
+    await ctx.Gateway.CopyObject(ctx.Bucket, source, ctx.Bucket, destination, default);
+
+    Assert.That(await ReadAll(ctx, destination), Is.EqualTo(Bytes("new")));
+  }
+
+  [Test]
+  public void CopyObject_FromNoObject_ThrowsFileNotFound()
+  {
+    var ctx = Fresh();
+
+    Assert.That(
+      async () =>
+        await ctx.Gateway.CopyObject(
+          ctx.Bucket,
+          ctx.Key("missing.bin"),
+          ctx.Bucket,
+          ctx.Key("anywhere.bin"),
+          default
+        ),
+      Throws.InstanceOf<FileNotFoundException>()
+    );
+  }
+
   // ── Delete ──────────────────────────────────────────────────────────────────
 
   [Test]

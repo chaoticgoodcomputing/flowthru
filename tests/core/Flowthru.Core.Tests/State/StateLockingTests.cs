@@ -391,4 +391,152 @@ public class StateLockingTests
     Assert.That(metadata!.InvalidItems, Has.Count.EqualTo(30));
     Assert.That(runs.Select(r => r.Lost), Is.All.Null);
   }
+
+  // ── A store that ignores conditional writes ─────────────────────────
+
+  [TestCase(false, true, "If-Match")]
+  [TestCase(true, false, "If-None-Match")]
+  public async Task AStoreThatIgnoresConditionalWrites_IsRefusedWithFT3040_AndKeepsNoHolder(
+    bool ignoresCreate,
+    bool ignoresReplace,
+    string says
+  )
+  {
+    var store = new IgnoringConditionsStore(ignoresCreate, ignoresReplace);
+
+    var refusal = Refusal(
+      await Acquire(Locking(), StateLockMode.Shared, documents: [FakeStateStores.Document(store)])
+    );
+
+    Assert.That(refusal, Is.InstanceOf<PreFlightError.StateLockUnsafe>());
+    Assert.That(refusal.Message, Does.Contain(says));
+    Assert.That(
+      Flowthru.Diagnostics.PreFlightErrorClassifier.Classify(refusal).DiagnosticCode,
+      Is.EqualTo("FT3040")
+    );
+    var content = StateLockContent.Parse(store.Record, out _);
+    Assert.That(content!.Holders, Is.Empty, "the refused operation released what it took");
+  }
+
+  [Test]
+  public async Task TheConditionalWriteProbe_LeavesOnlyTheHoldersEntry_AndRunsOncePerLocation()
+  {
+    var store = new CountingLockStore();
+    var document = FakeStateStores.Document(store);
+    var locking = Locking();
+
+    var first = Held(await Acquire(locking, StateLockMode.Shared, documents: [document]));
+    var writesAfterFirst = store.LockWrites;
+    Held(await Acquire(locking, StateLockMode.Shared, documents: [document]));
+
+    var content = StateLockContent.Parse(store.Record, out _)!;
+    Assert.That(content.Holders.Select(h => h.Id), Has.Member(first.Id));
+    Assert.That(content.Holders, Has.Count.EqualTo(2));
+    // The first acquisition wrote its entry and probed twice (both refused,
+    // so neither changed the record); the second only wrote its entry.
+    Assert.That(store.LockWrites - writesAfterFirst, Is.EqualTo(1));
+    Assert.That(store.RefusedWrites, Is.EqualTo(2));
+  }
+
+  // ── The cache manifest's saves take its writer slot ─────────────────
+
+  private IItem<Flowthru.Caching.CacheManifest> Cache() =>
+    TestItems.Bind(
+      Item.Of<Flowthru.Caching.CacheManifest>("flowthru.cache")
+        .Bind(b => b.Json().AtPath(Path.Combine(_dir, "cache.json")))
+    );
+
+  [Test]
+  public async Task RunsSavingTheCacheManifestAtOnce_LoseNoneOfEachOthersEntries()
+  {
+    var locking = Locking();
+    var cacheLock = StateLocking.LockOf(Cache())!;
+    async Task<StateLockSession> Run() =>
+      Held(
+        await locking.AcquireAsync(
+          [Document()],
+          StateLockMode.Shared,
+          "run",
+          TimeSpan.Zero,
+          CancellationToken.None,
+          savedAlongside: [cacheLock]
+        )
+      );
+    var runs = new[] { await Run(), await Run(), await Run() };
+    _sessions.AddRange(runs);
+
+    await Task.WhenAll(
+      runs.Select(
+        (run, r) =>
+          Task.Run(async () =>
+          {
+            using var _ = run.Use();
+            for (var i = 0; i < 10; i++)
+            {
+              var failed = await Flowthru.Caching.CacheManifestStore.UpsertEntriesAsync(
+                Cache(),
+                new Dictionary<string, string> { [$"run{r}-step{i}"] = "fp" },
+                new Dictionary<string, string>(),
+                DateTimeOffset.UtcNow
+              );
+              Assert.That(failed, Is.Null);
+            }
+          })
+      )
+    );
+
+    var load = await Flowthru.Caching.CacheManifestStore.LoadAsync(Cache());
+    Assert.That(load.TryGetManifest(out var manifest), Is.True);
+    Assert.That(manifest!.Steps, Has.Count.EqualTo(30));
+    Assert.That(File.Exists(Path.Combine(_dir, "cache.json.lock")), Is.True);
+  }
+
+  [Test]
+  public async Task ACheckHoldingTheMetadataAlone_StillTakesTheCachesWriterSlot()
+  {
+    var cacheLock = StateLocking.LockOf(Cache())!;
+    var check = Held(
+      await Locking()
+        .AcquireAsync(
+          [Document()],
+          StateLockMode.Exclusive,
+          "check",
+          TimeSpan.Zero,
+          CancellationToken.None,
+          savedAlongside: [cacheLock]
+        )
+    );
+    _sessions.Add(check);
+
+    // The cache's record holds the check shared, so a run over another
+    // document that shares the cache isn't refused on its account.
+    var content = StateLockContent.Parse(
+      ((EffResult<StateLockRecord?>.Success)await cacheLock.ReadLock().Run()).Value,
+      out _
+    )!;
+    Assert.That(content.Holders.Single().Mode, Is.EqualTo(StateLockMode.Shared));
+    Held(await Acquire(Locking(), StateLockMode.Shared, default, Document("other.json")));
+  }
+
+  [Test]
+  public async Task ACacheStoreWhoseLockCantBeTaken_IsSavedWithoutIt_AndRefusesNothing()
+  {
+    var ignoring = new IgnoringConditionsStore();
+
+    var run = Held(
+      await Locking()
+        .AcquireAsync(
+          [Document()],
+          StateLockMode.Shared,
+          "run",
+          TimeSpan.Zero,
+          CancellationToken.None,
+          savedAlongside: [ignoring]
+        )
+    );
+    _sessions.Add(run);
+
+    var content = StateLockContent.Parse(ignoring.Record, out _);
+    Assert.That(content!.Holders, Is.Empty);
+  }
 }

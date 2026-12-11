@@ -169,6 +169,22 @@ public abstract record GqlBinding<T, TClient, TSelf> : StoreBinding<T, TSelf>
   /// </summary>
   protected virtual TSelf WithOptionValues(IReadOnlyDictionary<string, string> values) => Self;
 
+  /// <summary>
+  /// <paramref name="target"/> with this binding's shared options
+  /// (<see cref="AllowEmptyData"/>, <see cref="Endpoint"/>,
+  /// <see cref="MaxConcurrency"/>), when a chain method changes a binding's type.
+  /// </summary>
+  private protected TOther WithSharedOptions<TOther>(TOther target)
+    where TOther : GqlBinding<T, TClient, TOther> =>
+    (TOther)(
+      (GqlBinding<T, TClient, TOther>)target with
+      {
+        AllowEmptyData = AllowEmptyData,
+        Endpoint = Endpoint,
+        MaxConcurrency = MaxConcurrency,
+      }
+    );
+
   private static TClient ResolveClient(BindingContext context) =>
     context.RequireService<TClient>(
       "Register the client in DI (StrawberryShake's generated services.Add…Client())."
@@ -216,8 +232,9 @@ public abstract record GqlPagedBinding<TRow, TClient, TSelf>
 }
 
 /// <summary>
-/// A single GraphQL value, read eagerly; writable with
-/// <see cref="WithMutation"/>. Built with
+/// A single GraphQL value, read eagerly. It can only be read: a step that
+/// writes it is a build error (FT1425). <see cref="WithMutation"/> gives the
+/// writable binding, <see cref="GqlWritableSingleBinding{TResult, T, TClient}"/>. Built with
 /// <c>b.Using&lt;TClient&gt;().GqlSingle((client, ct) =&gt; …, r =&gt; …)</c>.
 /// </summary>
 /// <typeparam name="TResult">The operation's result type.</typeparam>
@@ -250,21 +267,73 @@ public sealed record GqlSingleBinding<TResult, T, TClient>
   /// <summary>Selects the value from the result.</summary>
   public Func<TResult, T> SelectData { get; }
 
-  /// <summary>The mutation that saves the value; <c>null</c> when read-only.</summary>
-  public Func<TClient, T, CancellationToken, Task<IOperationResult>>? Mutation
-  {
-    get;
-    private init;
-  }
-
-  /// <summary>Make the item writable through <paramref name="mutation"/>.</summary>
-  public GqlSingleBinding<TResult, T, TClient> WithMutation(
+  /// <summary>
+  /// The writable binding: the same query, saving the value through
+  /// <paramref name="mutation"/>. Its type is writable
+  /// (<see cref="IWritableFormat"/>, <see cref="IWritableMedium"/>), so a step
+  /// may write the item.
+  /// </summary>
+  public GqlWritableSingleBinding<TResult, T, TClient> WithMutation(
     Func<TClient, T, CancellationToken, Task<IOperationResult>> mutation
   )
   {
     ArgumentNullException.ThrowIfNull(mutation);
-    return this with { Mutation = mutation };
+    return WithSharedOptions(
+      new GqlWritableSingleBinding<TResult, T, TClient>(Query, SelectData, mutation)
+    );
   }
+
+  /// <inheritdoc/>
+  protected override IStorageAdapter<T> CreateAdapter(TClient client, string label) =>
+    new GqlSingleStorageAdapter<TResult, T>(
+      label,
+      ct => Query(client, ct),
+      SelectData,
+      null,
+      AllowEmptyData
+    );
+}
+
+/// <summary>
+/// A single GraphQL value, read eagerly and saved through a mutation. Built
+/// with <c>b.Using&lt;TClient&gt;().GqlSingle(…).WithMutation(…)</c>.
+/// </summary>
+/// <typeparam name="TResult">The query's result type.</typeparam>
+/// <typeparam name="T">The item's value type.</typeparam>
+/// <typeparam name="TClient">The GraphQL client.</typeparam>
+public sealed record GqlWritableSingleBinding<TResult, T, TClient>
+  : GqlBinding<T, TClient, GqlWritableSingleBinding<TResult, T, TClient>>,
+    IWritableFormat,
+    IWritableMedium
+  where TResult : class
+  where T : class
+  where TClient : class
+{
+  internal GqlWritableSingleBinding(
+    Func<TClient, CancellationToken, Task<IOperationResult<TResult>>> query,
+    Func<TResult, T> selectData,
+    Func<TClient, T, CancellationToken, Task<IOperationResult>> mutation
+  )
+  {
+    Query = query ?? throw new ArgumentNullException(nameof(query));
+    SelectData = selectData ?? throw new ArgumentNullException(nameof(selectData));
+    Mutation = mutation ?? throw new ArgumentNullException(nameof(mutation));
+  }
+
+  /// <inheritdoc/>
+  protected override GqlWritableSingleBinding<TResult, T, TClient> Self => this;
+
+  /// <inheritdoc/>
+  public override string Format => "gql-single";
+
+  /// <summary>The query operation.</summary>
+  public Func<TClient, CancellationToken, Task<IOperationResult<TResult>>> Query { get; }
+
+  /// <summary>Selects the value from the result.</summary>
+  public Func<TResult, T> SelectData { get; }
+
+  /// <summary>The mutation that saves the value.</summary>
+  public Func<TClient, T, CancellationToken, Task<IOperationResult>> Mutation { get; }
 
   /// <inheritdoc/>
   protected override IStorageAdapter<T> CreateAdapter(TClient client, string label)
@@ -274,7 +343,7 @@ public sealed record GqlSingleBinding<TResult, T, TClient>
       label,
       ct => Query(client, ct),
       SelectData,
-      mutation is null ? null : (value, ct) => mutation(client, value, ct),
+      (value, ct) => mutation(client, value, ct),
       AllowEmptyData
     );
   }

@@ -23,12 +23,19 @@ namespace Flowthru.Data.Storage.S3;
 /// PUT — all-or-nothing at the object level, so a failed write never leaves a
 /// partial object behind.
 /// </para>
+/// <para>
+/// <strong>Publishing in place.</strong> A staging object reached through the
+/// same gateway (the same endpoint and credentials) is published by a
+/// server-side copy into this object, then deleted, so the staging object's
+/// data moves as a local file's rename moves it.
+/// </para>
 /// </remarks>
 public sealed class S3StorageMedium
   : IStorageMedium,
     ISupportsFingerprint,
     ISupportsByteLocation,
-    ISupportsStateLock
+    ISupportsStateLock,
+    ISupportsInPlacePublish
 {
   private readonly IS3Gateway _gateway;
   private readonly string _bucket;
@@ -173,6 +180,45 @@ public sealed class S3StorageMedium
       },
       source: $"S3StorageMedium.Fingerprint[s3://{_bucket}/{_key}]"
     );
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// Another object reached through this one's gateway, in any bucket: a
+  /// server-side copy needs one endpoint and one set of credentials. Decided
+  /// from the two media, with no request.
+  /// </remarks>
+  public bool CanPublishInPlaceFrom(ISupportsInPlacePublish staging) =>
+    staging is S3StorageMedium other
+    && ReferenceEquals(other._gateway, _gateway)
+    && (other._bucket != _bucket || other._key != _key);
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// A server-side copy of the staging object into this one, which replaces
+  /// it at once, then a delete of the staging object. Should the delete fail,
+  /// the publish fails with the item already published; the next run's
+  /// publish copies the same data again and deletes the staging object.
+  /// </remarks>
+  public FlowIO<FlowUnit> PublishInPlaceFrom(ISupportsInPlacePublish staging) =>
+    FlowIO.LiftAsync(
+      async ct =>
+      {
+        if (staging is not S3StorageMedium other || !CanPublishInPlaceFrom(staging))
+          throw new InvalidOperationException(
+            $"s3://{_bucket}/{_key} can't publish in place from {staging}: only another "
+              + "object through the same gateway pairs."
+          );
+        await _gateway
+          .CopyObject(other._bucket, other._key, _bucket, _key, ct)
+          .ConfigureAwait(false);
+        await _gateway.DeleteObject(other._bucket, other._key, ct).ConfigureAwait(false);
+        return FlowUnit.Default;
+      },
+      source: $"S3StorageMedium.PublishInPlaceFrom[s3://{_bucket}/{_key}]"
+    );
+
+  /// <inheritdoc/>
+  public override string ToString() => $"s3://{_bucket}/{_key}";
 
   private string LockKey => _key + ".lock";
 

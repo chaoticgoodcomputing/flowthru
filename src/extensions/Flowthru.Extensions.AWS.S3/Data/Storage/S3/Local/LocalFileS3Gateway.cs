@@ -126,6 +126,36 @@ public sealed class LocalFileS3Gateway : IS3Gateway
   }
 
   /// <inheritdoc/>
+  /// <remarks>
+  /// A file copy through a hidden staging file and a rename, so the
+  /// destination changes all at once, as a server-side copy does.
+  /// </remarks>
+  public async Task CopyObject(
+    string sourceBucket,
+    string sourceKey,
+    string destinationBucket,
+    string destinationKey,
+    CancellationToken ct
+  )
+  {
+    var source = ResolvePath(sourceBucket, sourceKey);
+    var destination = ResolvePath(destinationBucket, destinationKey);
+    if (!File.Exists(source))
+      throw new FileNotFoundException($"No object at s3://{sourceBucket}/{sourceKey}.", source);
+    await using var read = new FileStream(
+      source,
+      FileMode.Open,
+      FileAccess.Read,
+      FileShare.Read,
+      bufferSize: 81920,
+      useAsync: true
+    );
+    await AtomicFileWrite
+      .WriteAsync(destination, (file, token) => read.CopyToAsync(file, token), ct)
+      .ConfigureAwait(false);
+  }
+
+  /// <inheritdoc/>
   public async Task<string?> GetETag(string bucket, string key, CancellationToken ct)
   {
     var path = ResolvePath(bucket, key);

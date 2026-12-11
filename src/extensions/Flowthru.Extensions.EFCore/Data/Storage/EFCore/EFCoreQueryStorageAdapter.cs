@@ -393,6 +393,31 @@ public sealed class EFCoreQueryStorageAdapter<T>
       source: $"EFCoreQueryStorageAdapter.GetCountAsync[{typeof(T).Name}]"
     );
 
+  /// <summary>
+  /// The query's fingerprint by <paramref name="columnName"/>
+  /// (<see cref="EFCoreFingerprint"/>), over the filtered query, so rows it
+  /// hides don't change the digest.
+  /// </summary>
+  internal FlowIO<string> ComputeFingerprint(string columnName) =>
+    FlowIO.LiftAsync(
+      async ct =>
+      {
+        var ctx = _handle.OpenContext();
+        try
+        {
+          return await EFCoreFingerprint
+            .ComputeAsync(_handle.BuildQuery(ctx), columnName, ct)
+            .ConfigureAwait(false);
+        }
+        finally
+        {
+          if (_handle.OwnsContext)
+            await ctx.DisposeAsync().ConfigureAwait(false);
+        }
+      },
+      source: $"EFCoreQueryStorageAdapter.Fingerprint[{typeof(T).Name}]"
+    );
+
   // ── Internals ────────────────────────────────────────────────────
 
   private async Task<ValidationResult> InspectInternal(

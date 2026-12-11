@@ -27,12 +27,14 @@ dotnet add package Flowthru.Extensions.EFCore.Bulk
 
 Pick the strategy by the SQL semantics you want, then hand it to the binding's `.WithSave(...)`, as in `.Bind(b => b.Using<TContext>().EFCoreQuery().WithSave(BulkSave.Insert<TSchema, TContext>()))`:
 
-| Strategy | SQL semantics |
-|----------|---------------|
-| `BulkSave.Insert` | Append rows. |
-| `BulkSave.TruncateAndInsert` | Full replace — truncate, then insert. |
-| `BulkSave.InsertOrUpdate` | Upsert by primary key. |
-| `BulkSave.InsertOrUpdateOrDelete` | Full sync — also deletes rows absent from the input. |
+| Strategy | SQL semantics | Write mode the binding reports |
+|----------|---------------|--------------------------------|
+| `BulkSave.Insert` | Append rows. | `Append` |
+| `BulkSave.TruncateAndInsert` | Full replace — truncate, then insert. | `Overwrite` |
+| `BulkSave.InsertOrUpdate` | Upsert by primary key. | `Merge` |
+| `BulkSave.InsertOrUpdateOrDelete` | Full sync — also deletes rows absent from the input. | `Overwrite` |
+
+Each strategy carries its write mode (an `EFCoreSave<TContext, T>`), so `.WithSave(BulkSave.Insert<…>())` needs no second argument, and `Auto` checks also run after a write that appends or merges.
 
 <!-- flowthru:snippet:docs:item-efcore-bulk:start -->
 ```csharp

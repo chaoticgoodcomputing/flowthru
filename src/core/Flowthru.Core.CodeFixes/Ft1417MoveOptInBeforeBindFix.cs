@@ -54,7 +54,12 @@ public sealed class Ft1417MoveOptInBeforeBindFix : CodeFixProvider
     var root = await context
       .Document.GetSyntaxRootAsync(context.CancellationToken)
       .ConfigureAwait(false);
-    if (root is null || ChainAt(root, context.Diagnostics.First()) is not { } chain)
+    var diagnostic = context.Diagnostics.First();
+    if (
+      root is null
+      || diagnostic.Properties.ContainsKey(OptInAfterBindAnalyzer.BindInHelperProperty)
+      || ChainAt(root, diagnostic) is not { } chain
+    )
       return;
 
     context.RegisterCodeFix(

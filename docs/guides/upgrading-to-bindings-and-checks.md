@@ -101,10 +101,20 @@ Publishing a staging item still picks its own rung: the native bulk copy between
 `.Transient()` is now a capability opt-in, like `.Persistent()`:
 
 - **It comes before `.Bind`.** After `.Bind` it fails the build with [FT1417](/docs/diagnostics/FT1417.md); `dotnet format analyzers --diagnostics FT1417` moves it.
-- **Every environment's binding must delete.** Its medium half (or store) implements `IDeletableBinding`, whose `CreateDelete(context)` builds the delete Core runs; an arm that doesn't is a compile error on that arm. Local files do.
+- **Every environment's binding must delete.** Its medium half (or store) implements `IDeletableBinding`, whose `CreateDelete(context)` builds the delete Core runs; an arm that doesn't is a compile error on that arm. Local files and EF Core tables (including `NpgsqlTable()`) do.
 - **An in-memory item can't be transient.** It needs no clearing: drop `.Transient()`.
 - **A custom store** that supported `.Transient()` by implementing `ISupportsDelete` on its adapter implements `IDeletableBinding` on its binding as well, and passes `IDeletableBindingLaws<T>`.
 - [FT3023](/docs/diagnostics/FT3023.md) now reports only a delete that declines in the selected environment.
+
+### A step may write only a binding whose halves can be written
+
+Whether a binding can be written is now in its types. A format half that writes implements `IWritableFormat`; a medium half that writes implements `IWritableMedium`; a store implements both. A step whose output's binding, in any environment, has a half that can only be read fails the build with [FT1425](/docs/diagnostics/FT1425.md), and hermetic pre-flight refuses what the build couldn't see with [FT3013](/docs/diagnostics/FT3013.md).
+
+- **Excel, HTTP and GraphQL queries only read.** A flow that wrote one failed when the step saved; it now fails to build. Write the step's result to another item.
+- **`GqlSingle(…).WithMutation(…)` returns `GqlWritableSingleBinding<TResult, T, TClient>`**, the only GraphQL binding a step may write. Code that named `GqlSingleBinding<…>` for a binding with a mutation names the new type. `GqlSingleBinding.Mutation` is gone; the writable binding's `Mutation` is never null.
+- **A directory of a format that only reads** (`b.Directory(f => f.Excel())`) fails pre-flight when a step writes it.
+- **A custom format, medium or store that writes** implements `IWritableFormat` (format half) or `IWritableMedium` (medium half), or both (a store); otherwise steps can't write its items. A format that implements `IStagedWriteBinding<T>` or `IStreamingSinkBinding<TRow>` is already an `IWritableFormat`, and a medium that is an `IStagingMedium` is already an `IWritableMedium`. Neither marker has members, so there is no laws kit to run.
+- **`DeclaredCapabilitiesAttribute`** gains `Unwritable`, which the source generator fills in.
 
 ### `StorageTraits` says only `CanRead` and `CanWrite`
 
@@ -222,6 +232,18 @@ Every public interface is now something you can implement, and each has a laws k
 - `S3ReadDependency` takes a `WriteCapacity` too, and `ClampTo` lowers both capacities.
 - `VerifyEFCoreConnection` is obsolete: every EF Core binding contributes a "database should be reachable" resource check. `VerifyEFCoreConfiguration` stays.
 
+### Bulk saves carry their write mode
+
+`BulkSave.Insert`, `TruncateAndInsert`, `InsertOrUpdate` and `InsertOrUpdateOrDelete` return an `EFCoreSave<TContext, IEnumerable<T>>` instead of a bare `Func<TContext, IEnumerable<T>, CancellationToken, Task>`. It carries the save's write mode, and `.WithSave(save)` reports it, so `.WithSave(BulkSave.Insert<…>())` now reports `WriteMode.Append` and `InsertOrUpdate` reports `WriteMode.Merge`, where both used to report `WriteMode.Overwrite` unless a mode was passed. `Auto` checks on such an item now also run after the write.
+
+- **A mode passed beside a bulk save** (`.WithSave(BulkSave.Insert<…>(), WriteMode.Append)`) no longer compiles (CS1503): delete the second argument. There is no code fix: the old call doesn't bind, and a fix would have to live in Core's analyzers and name an EF Core type.
+- **A bulk save kept in a `Func<…>` field or variable** becomes an `EFCoreSave<TContext, IEnumerable<T>>`, and a direct call `save(db, rows, ct)` becomes `save.Write(db, rows, ct)`.
+- A hand-written save keeps `.WithSave(func, writeMode)`; to carry its mode with it, wrap it: `new EFCoreSave<TContext, T>(func, WriteMode.Merge)`.
+
+### Every EF Core item can be fingerprinted
+
+`.WithFingerprintColumn(…)` moved from `EFCoreTableBinding` to the base `EFCoreBinding`, so `EFCoreQuery()`, `EFCoreEntity()` and `NpgsqlTable()` have it too (calls on `EFCoreTable()` are unchanged). The fingerprint query is public as `EFCoreFingerprint.ComputeAsync` (and the selector check as `EFCoreFingerprint.ColumnOf`). `EFCoreFingerprintingStorageAdapter<T>.Inner` is now an `IStorageAdapter<IEnumerable<T>>`, since it wraps a query adapter as well as a table adapter.
+
 ### A staging derivation returns any binding
 
 For Extension Developers whose binding derives a staging item for `.Staged()`. `IStageableBinding<TSelf>`, whose `DeriveStaging()` returned the same medium type elsewhere, is replaced by the non-generic `IStageableBinding`:
@@ -251,6 +273,7 @@ A staged write into SQLite holds the database's only write lock until it is publ
 - Run without pre-flight (`BuiltFlow.RunAsync`, `--validation-depth none`), the mix fails the step at once, naming FT3025, instead of waiting out SQLite's busy timeout.
 - A store says it admits one writer at a time through the new `IHasSingleWriterStore` (`string? SingleWriterStore`), which has a laws kit, `IHasSingleWriterStoreLaws<T>`. The EF Core table, query and entity adapters implement it.
 - `PreFlightError` gains the `StagedWriteMix` case, so an exhaustive `switch` over `PreFlightError` needs a new arm.
+- Writes through a view count too. An engine writing an item in place (`catalog.Orders.InPlace()`) or a bulk transfer into an item writes that item's database, so a step that does so beside a staged write into the same SQLite file also fails FT3025. Such a write stages only when the item's binding can stage it and a check judges it at write; a streamed transfer writes directly.
 
 ### Check parameters: `at:` comes before `severity:`
 
@@ -260,6 +283,7 @@ A staged write into SQLite holds the database's only write lock until it is publ
 
 - `services[].observation` is now `services[].cacheNeutral`.
 - The run file carries `observations`, the pre-flight check reports and resource checks, and item descriptions, custom properties and field definitions.
+- A publish step's entry in `steps` carries `publishes`: one `{ staging, item, rung, reason }` per staging item it publishes, where `rung` is `inPlace`, `native` or `copy`. Other steps omit it.
 
 ### The cache manifest is schema v4, and invalid marks are recorded metadata
 
@@ -329,7 +353,10 @@ A run that writes, `flowthru check`, `flowthru migrate --apply` and `flowthru cl
 - **A lock record sits beside each document,** `metadata.json.lock` (or `<key>.lock` on S3, and the row keyed `<key>.lock` in an EF Core state table). It describes only the operations running now, so keep it out of version control. Releasing the lock rewrites the record rather than deleting it, so the file stays.
 - **Upgrade only while nothing holds the lock.** The lock record isn't migrated; a record from a newer Flowthru is refused with [FT3032](/docs/diagnostics/FT3032.md) until its operations finish (or `flowthru unlock --all --apply`).
 - **API:** `IFlowthruService.CheckAsync(items, force, stateLockWait, ct)`, `StateMigrator.ApplyAsync(scope, stateLockWait, ct)`, `NamespaceCleaner.ApplyAsync(catalogs, stateLockWait, ct)` and `NamespaceCleaner.AdoptAsync(items, stateLockWait, ct)` take the wait before the cancellation token: pass the token by name or add `TimeSpan.Zero`. `StateMigrator` and `NamespaceCleaner` throw `PreFlightFailedException` carrying FT3030–FT3032 when they can't take the lock.
-- **A custom `IS3Gateway`** implements two new members: `ReadObjectVersion` (an object's bytes and ETag) and `PutObjectIfVersion` (a write conditional on the ETag, or on no object). The S3 store needs `s3:GetObject` and `s3:PutObject` on `<key>.lock`, and conditional writes that are atomic: AWS S3 and MinIO are.
+- **A custom `IS3Gateway`** implements three new members: `ReadObjectVersion` (an object's bytes and ETag), `PutObjectIfVersion` (a write conditional on the ETag, or on no object) and `CopyObject` (a copy inside the store, for publishing a staging object in place). The S3 store needs `s3:GetObject` and `s3:PutObject` on `<key>.lock`, and conditional writes that are atomic: AWS S3 and MinIO are.
+- **A store that ignores conditional writes is refused** with [FT3040](/docs/diagnostics/FT3040.md). The first time an operation takes a lock, Flowthru writes the record back unchanged with a version it isn't at, and as a create over it; a store that accepts either (an S3-compatible store ignoring `If-Match` or `If-None-Match`) can't keep operations apart. Use a store that applies them.
+- **The cache manifest has a lock record too,** `cache.json.lock` (or `<key>.lock`) beside it, held shared by runs and checks so their cache saves take turns. It never refuses an operation. Keep it out of version control with the others.
+- **The lease is a host setting.** `ExecutionDefaults.StateLockLease` (default 30 seconds, at least 3; `ConfigureExecution(o => o.StateLockLease = …)` or `Flowthru:Execution:StateLockLease`) or `--lease <timeout>` for one command; holders renew every third of it. Hosts sharing a store whose clocks differ by more than two thirds of the lease drop each other's live entries ([FT4011](/docs/diagnostics/FT4011.md)): lengthen the lease to at least one and a half times the difference. The internal `StateLocking` built with a lease and no renewal now renews every third of that lease, not every 10 seconds.
 
 ### Upgrading recorded state with `flowthru migrate`
 
@@ -365,7 +392,8 @@ dotnet format analyzers --diagnostics FT0001 FT1005 FT1405 FT1416 FT1417 FT1418
 - **FT1005** (a mutable item schema) reports a `set` accessor (fix: `init`) and mutable collection types: `List<T>`, `T[]`, dictionaries and the other list shapes. The fix turns them into `IReadOnlyList<T>` or `IReadOnlyDictionary<TKey, TValue>`. Sets get no fix (see FT2010).
 - **FT1405**: a check or observation label must be passed as `label:`, not positionally.
 - **FT1406**: an item label must be a configuration key segment (no `:`, no `__`, no surrounding whitespace), or no `Flowthru:Catalog:<Label>` override could reach it.
-- **FT1102** also flags a configuration-bound item, or an item declared `.ReadOnly()`, used as a step output. **FT1415** flags an item declared `.WriteOnly()` used as a step input.
+- **FT1102** also flags a configuration-bound item, or an item declared `.ReadOnly()`, used as a step output. **FT1415** flags an item declared `.WriteOnly()` used as a step input. **FT1425** flags a step output whose binding can only be read (see [A step may write only a binding whose halves can be written](#a-step-may-write-only-a-binding-whose-halves-can-be-written)).
+- **The catalog analyzers read helper-built declarations.** FT1102, FT1414, FT1415, FT1417, FT1419 and FT1425 now follow an anchor built by a helper in the same project whose body is the chain itself (an expression-bodied method or property, or a single `return`), and the source generator records such declarations for other projects. An item that a helper declares `.ReadOnly()`, or that a helper builds without `.Streamable()`, can now fail the build where it used to fail at pre-flight or when the view ran. FT1414 and FT1417 offer no fix when the place to change is inside the helper. See [Declarations the analyzers read](/docs/diagnostics/README.md#declarations-the-analyzers-read) for where the line is.
 - **FT1416**: a leftover `.Constrain(…)`. Its code fix rewrites it into restrictions and opt-ins.
 - **FT1417**: a capability opt-in (`.Transient()`, `.Streamable()`, …) after `.Bind`. Its code fix moves it before `.Bind`.
 - **FT1418**: an assignment to a removed `StorageTraits` member. Its code fix deletes it.
@@ -400,7 +428,7 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **The FT1005 code fix** spells out a target-typed `new()` as `new List<T>()` rather than `[]`, which EF Core owned collections reject on load.
 - **The FT1406 code fix** rewrites a constant the label reads only when item labels are its only users. A constant shared with anything else may be a real configuration path, so the fix inlines the repaired label instead.
 - **`.Observe`, `.ReadOnly`, `.WriteOnly`, `.MaxWriters`, `.MaxReaders`, `.Bind`, `.Staged` or `.Transient` inside a `CheckGroup` throws** when the item is declared. A group keeps only checks, and the rest used to vanish. Declare them on the item, outside the group.
-- **Mermaid** draws configuration-bound items as hexagons.
+- **Mermaid** draws configuration-bound items as hexagons, and labels a publish step's edge into its item with the rung it publishes on (`-->|in-place|`, `-->|native|`, `-->|copy|`).
 - **A bulk transfer's streaming rung needs the opt-ins.** `AddBulkTransfer` streams only from a source declared `.Streamable()` into a target declared `.StreamingSink()`. It used to fall back to whatever the selected environment's adapter could do, so a rung could appear in one environment and vanish in another. Without the opt-ins, the transfer negotiates its other rungs, and fails pre-flight with FT3008 when none is left.
 - **A run creates what its items write.** Before a run that isn't a dry run writes an EF Core item, Flowthru creates its schema and table, and the tables its foreign keys reference, when they are missing. It only adds; a failure is pre-flight error [FT3024](/docs/diagnostics/FT3024.md). A dry run creates nothing, and its write-target probe passes for a table a run would create.
 - **A step downstream of a failed step never runs** over whatever an earlier run left in its inputs: it fails with FT4008 (see [A failure stops only the steps that depend on it](#a-failure-stops-only-the-steps-that-depend-on-it)).
@@ -428,10 +456,12 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **FUnit item tests**: test an item's checks against fixture files with `[JsonFixture]`, `[CsvFixture]`, `[ExcelFixture]`, `[ParquetFixture]` and `[XmlFixture]`, with build-time analyzers FU200–FU207 and their code fixes. A fixture that doesn't load fails its test unless the test declares `[FailsToLoad]`.
 - **Catalog metadata**: item descriptions and owners lifted from XML doc comments, and `Definition` on `[FlowthruColumn]`.
 - **Observations**: `.Observe(metric:, label:)` records a value every run, cached next to check results, printed by runs and `flowthru check`, and asserted in item tests with `report.Observed<T>`.
-- **Cacheable EF Core tables**: `b.Using<Db>().EFCoreTable().WithFingerprintColumn(e => e.UpdatedAt)` fingerprints the table by its row count and the column's latest value, so the cache plan can reuse the steps that read it while it is unchanged.
+- **Cacheable EF Core items**: `b.Using<Db>().EFCoreTable().WithFingerprintColumn(e => e.UpdatedAt)` fingerprints the table by its row count and the column's latest value, so the cache plan can reuse the steps that read it while it is unchanged. `EFCoreQuery()`, `EFCoreEntity()` and `NpgsqlTable()` take it too, and a query's fingerprint covers only the rows its filter shows.
+- **Transient EF Core tables**: `.Transient()` on an EF Core or Npgsql item deletes its rows after a run that succeeds, leaving the table.
 - **Write-audit-publish for EF Core tables**: `.Staged()` on an EF Core or Npgsql table stages it in the same table in `{schema}_staging` (`{table}_staging` on SQLite), audits it there, and publishes it with one `INSERT … SELECT` inside the database ([write-audit-publish](/docs/guides/write-audit-publish.md)).
 - **Flowthru's state in an EF Core database**: `modelBuilder.AddFlowthruState()` maps one table into your context, and `b.Json().Using<MyDb>().EFCoreDocument("metadata")` keeps recorded metadata (or the cache manifest) in a row of it, with its state lock in a sibling row. The table is part of your model, so your migrations include it; a context without migrations gets it from Flowthru. A model without it, or the InMemory provider, is refused before the run ([FT3034](/docs/diagnostics/FT3034.md)). `FileFormat.Using<TService>()` names the service a medium reads through, for medium packages to build on.
-- **`flowthru unlock`** shows who holds each recorded-metadata document's state lock, and with `--apply` removes holders by id (`--all` resets every lock record). **`--wait <timeout>`** waits for the lock instead of refusing.
+- **`flowthru unlock`** shows who holds each recorded-metadata document's state lock, and with `--apply` removes holders by id (`--all` resets every lock record). **`--wait <timeout>`** waits for the lock instead of refusing, and **`--lease <timeout>`** sets how long its entries last between renewals.
+- **Write-audit-publish for S3 objects**: `.Staged()` on an item bound with `.OnS3(bucket).At(key)` stages it at the same name under `.staging/` beside the object, and publishes it in place with a server-side copy, then deletes the staging object ([write-audit-publish](/docs/guides/write-audit-publish.md)).
 - **`flowthru clean`** shows which schemas the catalogs' items live in that runs created, and drops them with `--apply`, checking each one's object ID first. `flowthru clean adopt <items>` records an existing schema so `clean` may drop it.
 - **Resource checks** contributed by bindings (for example "database should be reachable") run once per shared resource.
 - `BindingContext.WithMedium(medium)` is public, so a format's capability factories (`CreateStreamingView`, `CreateStagedWrite`, …) can be tested outside a flow against a live medium.

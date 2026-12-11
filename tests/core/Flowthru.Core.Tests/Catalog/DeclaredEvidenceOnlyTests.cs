@@ -143,6 +143,7 @@ public class DeclaredEvidenceOnlyTests
   /// <summary>A store whose medium half exports and imports natively.</summary>
   public sealed record BulkStore(string Table)
     : StoreBinding<IEnumerable<TestRow>, BulkStore>,
+      IWritableFormat,
       IWritableMedium,
       IBulkExportBinding,
       IBulkImportBinding

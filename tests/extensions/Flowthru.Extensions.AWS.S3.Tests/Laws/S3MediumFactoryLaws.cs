@@ -79,6 +79,14 @@ public class S3MediumFactoryLaws : IStorageMediumFactoryLaws<S3Medium>
     public Task DeleteObject(string bucket, string key, CancellationToken ct) =>
       Count(inner.DeleteObject(bucket, key, ct));
 
+    public Task CopyObject(
+      string sourceBucket,
+      string sourceKey,
+      string destinationBucket,
+      string destinationKey,
+      CancellationToken ct
+    ) => Count(inner.CopyObject(sourceBucket, sourceKey, destinationBucket, destinationKey, ct));
+
     public Task<string?> GetETag(string bucket, string key, CancellationToken ct) =>
       Count(inner.GetETag(bucket, key, ct));
 

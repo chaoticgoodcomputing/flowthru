@@ -181,4 +181,11 @@ public sealed class GoogleSheetsBindingTests
         .And.Message.Contain("Widgets")
     );
   }
+
+  [Test]
+  public void TheSheetsStore_CanBeWritten() =>
+    Assert.That(
+      typeof(GoogleSheetsBinding<Widget>).GetInterfaces(),
+      Does.Contain(typeof(IWritableFormat)).And.Contain(typeof(IWritableMedium))
+    );
 }

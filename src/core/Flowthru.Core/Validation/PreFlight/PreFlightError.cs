@@ -510,6 +510,24 @@ public abstract record PreFlightError
   }
 
   /// <summary>
+  /// The store holding a recorded-metadata document's lock record wrote it
+  /// when a conditional write's precondition didn't hold, so the lock
+  /// couldn't keep two operations apart. Found by a probe when the lock is
+  /// first taken: a write expecting a version the record isn't at, and a
+  /// create over a record that exists, must both change nothing.
+  /// </summary>
+  /// <param name="Location">Where the lock record lives.</param>
+  /// <param name="Detail">Which precondition the store ignored.</param>
+  public sealed record StateLockUnsafe(string Location, string Detail) : PreFlightError
+  {
+    public override string Message =>
+      $"The recorded metadata's lock at {Location} can't keep operations apart: the store "
+      + $"{Detail}. Two runs, or a run and `flowthru check`, could then both hold the lock and "
+      + "overwrite each other's state. Bind the recorded metadata to a store that applies "
+      + "conditional writes (AWS S3, MinIO, a local disk, an EF Core database).";
+  }
+
+  /// <summary>
   /// An extension-defined pre-flight failure. The wrapped
   /// <see cref="IExtensionPreFlightError"/> carries the extension's
   /// rendering data; Core's classifier and formatter dispatch to it

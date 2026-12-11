@@ -38,9 +38,17 @@ public IItem<IEnumerable<Order>> Orders =>
 `AtPath` stays local: it rejects an `s3://` path and points you here. The bucket and key are
 configurable like a local path, under `Flowthru:Catalog:<Label>` as `Bucket` and `Key`.
 An S3 object can be written and can say where its bytes live (`.ByteAddressable()`, which
-DuckDB uses to read it natively), but it can't stage a write: a PUT replaces the object at
-once. It can't derive a staging item either, so to audit an object before publishing it, give
-its staging item explicitly: `.Staged(b => b.Parquet().OnS3("staging-bucket").At("orders.parquet"))`.
+DuckDB uses to read it natively). A PUT replaces an object at once, so a write has no hidden
+stage of its own. To audit an object before publishing it, declare the item `.Staged()`: its
+staging item is the object of the same name under `.staging/` beside it, in the same bucket
+(`raw/orders.parquet` stages at `raw/.staging/orders.parquet`; configure another key as
+`Flowthru:Catalog:<Label>.Staging:Key`). Flowthru publishes it in place with a server-side
+copy into the item's object, then deletes the staging object, so the bytes never leave the
+store; that needs `s3:GetObject` on the staging key, `s3:PutObject` on the item's key, and
+`s3:DeleteObject` on the staging key. An object above 5 GiB is copied in 512 MiB parts. A staging
+item reached through another gateway (another endpoint or account) publishes by reading it and
+writing it instead. Give the staging item explicitly to stage anywhere else:
+`.Staged(b => b.Parquet().OnS3("staging-bucket").At("orders.parquet"))`.
 
 ## Credentials
 
@@ -113,6 +121,9 @@ point that also lets tests run offline. For shared or production storage, use `U
   keeps its state lock in the object `<key>.lock` beside it. The lock is written with S3
   conditional writes (`If-None-Match: *` to create, `If-Match: "<etag>"` to replace), so
   the credentials need `s3:GetObject` and `s3:PutObject` on that key too. AWS S3 and
-  MinIO honor conditional writes atomically. A store that ignores them, or doesn't apply
-  them atomically (the S3Mock test server, for one), can let two operations hold the
-  lock at once. The `UseLocalS3` stub applies them atomically within one process only.
+  MinIO honor conditional writes atomically. The first time an operation takes the lock,
+  Flowthru probes the store: a store that ignores either condition is refused with
+  [FT3040](/docs/diagnostics/FT3040.md). The probe can't catch a store that reads the
+  condition but doesn't apply it atomically under concurrent writers (the S3Mock test
+  server, for one), which can let two operations hold the lock at once. The `UseLocalS3`
+  stub applies them atomically within one process only.

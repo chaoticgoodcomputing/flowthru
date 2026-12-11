@@ -426,4 +426,34 @@ public class GqlBindingTests
         .And.Message.Contain("First")
     );
   }
+
+  [Test]
+  public void AQuery_OnlyReads_AndWithMutation_GivesAWritableBinding()
+  {
+    var single =
+      (GqlSingleBinding<TestSingleResult, TestUser, UsersClient>)
+        Item.Of<TestUser>("First")
+          .Bind(b =>
+            b.Using<UsersClient>()
+              .GqlSingle((c, ct) => c.GetFirst(ct), r => r.User!)
+              .AllowEmpty()
+              .WithConcurrency(2, "users")
+          )
+          .Binding!;
+    var writable = single.WithMutation((c, user, ct) => c.Rename(user, ct));
+
+    Assert.Multiple(() =>
+    {
+      Assert.That(
+        single,
+        Is.Not.InstanceOf<IWritableFormat>().And.Not.InstanceOf<IWritableMedium>()
+      );
+      Assert.That(writable, Is.InstanceOf<IWritableFormat>().And.InstanceOf<IWritableMedium>());
+      // The options set before WithMutation carry over.
+      Assert.That(
+        (writable.AllowEmptyData, writable.MaxConcurrency, writable.Endpoint),
+        Is.EqualTo((true, (int?)2, "users"))
+      );
+    });
+  }
 }

@@ -40,4 +40,12 @@ public sealed class DeclaredCapabilitiesAttribute(
   /// <c>"WriteOnly"</c>); empty when it declares none.
   /// </summary>
   public string[] Restrictions { get; init; } = [];
+
+  /// <summary>
+  /// Why the item's binding can only be read in at least one environment
+  /// (its format half isn't an <see cref="IWritableFormat"/>, or its medium
+  /// half isn't an <see cref="IWritableMedium"/>), or <c>null</c> when every
+  /// binding the generator could judge can be written.
+  /// </summary>
+  public string? Unwritable { get; init; }
 }

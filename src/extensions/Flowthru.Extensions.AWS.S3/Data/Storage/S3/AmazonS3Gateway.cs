@@ -303,6 +303,114 @@ public sealed class AmazonS3Gateway : IS3Gateway, IDisposable
     }
   }
 
+  /// <summary>The largest object one <c>CopyObject</c> request copies (5 GiB).</summary>
+  internal const long MaxSingleCopyBytes = 5L * 1024 * 1024 * 1024;
+
+  /// <summary>The part size of a multipart copy of a larger object.</summary>
+  internal const long CopyPartBytes = 512L * 1024 * 1024;
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// One <c>CopyObject</c> request up to 5 GiB; a larger object is copied
+  /// as a multipart upload of <c>UploadPartCopy</c> parts, which the store
+  /// assembles at once when the upload completes (and aborts on failure).
+  /// </remarks>
+  public async Task CopyObject(
+    string sourceBucket,
+    string sourceKey,
+    string destinationBucket,
+    string destinationKey,
+    CancellationToken ct
+  )
+  {
+    long size;
+    try
+    {
+      size = (
+        await _client.GetObjectMetadataAsync(sourceBucket, sourceKey, ct).ConfigureAwait(false)
+      ).ContentLength;
+    }
+    catch (AmazonS3Exception ex) when (IsNotFound(ex))
+    {
+      throw new FileNotFoundException(
+        $"No object at s3://{sourceBucket}/{sourceKey}.",
+        $"s3://{sourceBucket}/{sourceKey}",
+        ex
+      );
+    }
+    if (size <= MaxSingleCopyBytes)
+    {
+      await _client
+        .CopyObjectAsync(
+          new CopyObjectRequest
+          {
+            SourceBucket = sourceBucket,
+            SourceKey = sourceKey,
+            DestinationBucket = destinationBucket,
+            DestinationKey = destinationKey,
+          },
+          ct
+        )
+        .ConfigureAwait(false);
+      return;
+    }
+
+    var upload = await _client
+      .InitiateMultipartUploadAsync(
+        new InitiateMultipartUploadRequest { BucketName = destinationBucket, Key = destinationKey },
+        ct
+      )
+      .ConfigureAwait(false);
+    try
+    {
+      var parts = new List<PartETag>();
+      for (long first = 0, part = 1; first < size; first += CopyPartBytes, part++)
+      {
+        var copied = await _client
+          .CopyPartAsync(
+            new CopyPartRequest
+            {
+              SourceBucket = sourceBucket,
+              SourceKey = sourceKey,
+              DestinationBucket = destinationBucket,
+              DestinationKey = destinationKey,
+              UploadId = upload.UploadId,
+              PartNumber = (int)part,
+              FirstByte = first,
+              LastByte = Math.Min(first + CopyPartBytes, size) - 1,
+            },
+            ct
+          )
+          .ConfigureAwait(false);
+        parts.Add(new PartETag((int)part, copied.ETag));
+      }
+      await _client
+        .CompleteMultipartUploadAsync(
+          new CompleteMultipartUploadRequest
+          {
+            BucketName = destinationBucket,
+            Key = destinationKey,
+            UploadId = upload.UploadId,
+            PartETags = parts,
+          },
+          ct
+        )
+        .ConfigureAwait(false);
+    }
+    catch
+    {
+      await _client
+        .AbortMultipartUploadAsync(
+          destinationBucket,
+          destinationKey,
+          upload.UploadId,
+          CancellationToken.None
+        )
+        .ConfigureAwait(false);
+      throw;
+    }
+  }
+
   // The object isn't at the expected version: 412, or 409 when another
   // conditional write to the key won the race; replacing an object that's
   // gone reads as 404.

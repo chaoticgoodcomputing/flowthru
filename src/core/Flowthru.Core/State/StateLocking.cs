@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
@@ -116,6 +117,24 @@ internal abstract record StateLockAcquisition
 /// document for at most one lease.
 /// </para>
 /// <para>
+/// <strong>Stores that ignore conditional writes.</strong> The first time a
+/// lock record is taken, it is probed: a write expecting a version the record
+/// isn't at, and a create over the record that exists, must both change
+/// nothing. A store that lets either through (an S3-compatible store that
+/// ignores <c>If-Match</c> or <c>If-None-Match</c>) is refused (FT3040). The
+/// probe writes back only the content it read, so it leaves nothing behind.
+/// It can't show that a store applies the condition atomically under
+/// concurrent writers; the laws kit tests that.
+/// </para>
+/// <para>
+/// <strong>Saved alongside.</strong> The cache manifest is saved by
+/// re-loading, merging and writing too. Its store's lock record is held
+/// shared by every operation that saves it, whatever the operation's mode,
+/// and each save takes its writer slot. It never refuses an operation; when
+/// it can't be taken, the cache is saved without it, since a lost cache
+/// entry costs only a re-run.
+/// </para>
+/// <para>
 /// <strong>No deadlock.</strong> Several documents are taken in
 /// <see cref="ISupportsStateLock.LockLocation"/> order, all or nothing: an
 /// operation that finds one held lets go of those it took before it waits.
@@ -129,6 +148,12 @@ internal sealed class StateLocking
 
   private const int ContentionAttempts = 64;
 
+  private readonly ConcurrentDictionary<string, string?> _probed = new(StringComparer.Ordinal);
+
+  /// <param name="clock">The clock leases are stamped and judged by.</param>
+  /// <param name="lease">How long an entry lasts unrenewed; 30 seconds by default.</param>
+  /// <param name="renewal">How often a holder renews; a third of the lease by default.</param>
+  /// <param name="poll">How often a waiting operation tries again.</param>
   public StateLocking(
     TimeProvider? clock = null,
     TimeSpan? lease = null,
@@ -138,7 +163,7 @@ internal sealed class StateLocking
   {
     Clock = clock ?? TimeProvider.System;
     Lease = lease ?? DefaultLease;
-    Renewal = renewal ?? DefaultRenewal;
+    Renewal = renewal ?? (lease is { } l ? l / 3 : DefaultRenewal);
     Poll = poll ?? DefaultPoll;
   }
 
@@ -154,7 +179,7 @@ internal sealed class StateLocking
   /// The lock record of <paramref name="item"/>'s store; <c>null</c> when its
   /// store can't hold one.
   /// </summary>
-  public static ISupportsStateLock? LockOf<T>(IItem<T> item) =>
+  public static ISupportsStateLock? LockOf<T>(IItem<T>? item) =>
     item switch
     {
       Item<T> { Storage: ISupportsStateLock direct } => direct,
@@ -176,12 +201,24 @@ internal sealed class StateLocking
   /// record is written. A namespace it created is recorded in the document
   /// once the lock is held, so <c>flowthru clean</c> may drop it.
   /// </remarks>
+  /// <param name="documents">The recorded-metadata documents to lock.</param>
+  /// <param name="mode">Shared for a run, exclusive for check, migrate and clean.</param>
+  /// <param name="operation">What the operation is, as holders are named.</param>
+  /// <param name="wait">How long to wait while another operation holds a lock.</param>
+  /// <param name="cancellationToken">Cancellation.</param>
+  /// <param name="savedAlongside">
+  /// The lock records of other documents the operation saves by re-loading,
+  /// merging and writing (the cache manifest's): held shared whatever
+  /// <paramref name="mode"/> is, so each save takes their writer slot. One
+  /// that can't be taken is left out, and refuses nothing.
+  /// </param>
   public async Task<StateLockAcquisition> AcquireAsync(
     IEnumerable<IItem<RecordedMetadata>> documents,
     StateLockMode mode,
     string operation,
     TimeSpan wait,
-    CancellationToken cancellationToken
+    CancellationToken cancellationToken,
+    IEnumerable<ISupportsStateLock>? savedAlongside = null
   )
   {
     var all = documents.Distinct().ToList();
@@ -223,7 +260,25 @@ internal sealed class StateLocking
       }
       if (blocked is null)
       {
-        var session = new StateLockSession(this, id, mode, ordered, cancellationToken);
+        foreach (var store in ordered)
+        {
+          if (await ProbeAsync(store, cancellationToken).ConfigureAwait(false) is { } ignored)
+          {
+            await ReleaseAllAsync(ordered, id).ConfigureAwait(false);
+            return new StateLockAcquisition.Refused(
+              [new PreFlightError.StateLockUnsafe(store.LockLocation, ignored)]
+            );
+          }
+        }
+        var alongside = await TakeAlongsideAsync(
+            savedAlongside,
+            stores.Keys,
+            id,
+            operation,
+            cancellationToken
+          )
+          .ConfigureAwait(false);
+        var session = new StateLockSession(this, id, mode, ordered, alongside, cancellationToken);
         await StateStoreProvisioning
           .RecordAsync(session, created, cancellationToken)
           .ConfigureAwait(false);
@@ -257,15 +312,106 @@ internal sealed class StateLocking
     StateLockMode mode,
     string operation,
     TimeSpan wait,
-    CancellationToken cancellationToken
+    CancellationToken cancellationToken,
+    IEnumerable<ISupportsStateLock>? savedAlongside = null
   ) =>
-    await AcquireAsync(documents, mode, operation, wait, cancellationToken)
+    await AcquireAsync(documents, mode, operation, wait, cancellationToken, savedAlongside)
       .ConfigureAwait(false) switch
     {
       StateLockAcquisition.Acquired acquired => acquired.Session,
       StateLockAcquisition.Refused refused => throw new PreFlightFailedException(refused.Errors),
       _ => throw new InvalidOperationException("Unreachable: StateLockAcquisition is a closed sum"),
     };
+
+  /// <summary>
+  /// Take each of <paramref name="candidates"/> shared, leaving out those
+  /// already among <paramref name="locked"/>, and those that can't be taken
+  /// or ignore conditional writes.
+  /// </summary>
+  private async Task<IReadOnlyList<ISupportsStateLock>> TakeAlongsideAsync(
+    IEnumerable<ISupportsStateLock>? candidates,
+    IEnumerable<string> locked,
+    string id,
+    string operation,
+    CancellationToken cancellationToken
+  )
+  {
+    var taken = new List<ISupportsStateLock>();
+    if (candidates is null)
+      return taken;
+    var seen = new HashSet<string>(locked, StringComparer.Ordinal);
+    foreach (var store in candidates)
+    {
+      if (!seen.Add(store.LockLocation))
+        continue;
+      try
+      {
+        var attempt = await TryTakeAsync(
+            store,
+            id,
+            StateLockMode.Shared,
+            operation,
+            cancellationToken
+          )
+          .ConfigureAwait(false);
+        if (attempt is not StateLockAttempt.Taken)
+          continue;
+        if (await ProbeAsync(store, cancellationToken).ConfigureAwait(false) is not null)
+        {
+          await ReleaseAllAsync([store], id).ConfigureAwait(false);
+          continue;
+        }
+        taken.Add(store);
+      }
+      catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+      {
+        // Saved without it, as before there was one: the cache is rebuildable.
+      }
+    }
+    return taken;
+  }
+
+  /// <summary>A version no lock record is ever at.</summary>
+  internal const string ProbeVersion = "flowthru-probe-never";
+
+  /// <summary>
+  /// Whether <paramref name="store"/> ignores a conditional write's
+  /// precondition: <c>null</c> when it honors both, else which one it
+  /// ignored, as the end of a sentence. Probed once per lock location, on a
+  /// record this holder has just written (so it exists); only the content
+  /// just read is written back.
+  /// </summary>
+  internal async Task<string?> ProbeAsync(
+    ISupportsStateLock store,
+    CancellationToken cancellationToken
+  )
+  {
+    if (_probed.TryGetValue(store.LockLocation, out var known))
+      return known;
+    var read = await store.ReadLock().Run(cancellationToken).ConfigureAwait(false);
+    if (read is not EffResult<StateLockRecord?>.Success { Value: { } record })
+      return null;
+    string? ignored = null;
+    if (
+      await store
+        .WriteLock(record.Content, ProbeVersion)
+        .Run(cancellationToken)
+        .ConfigureAwait(false)
+      is EffResult<bool>.Success { Value: true }
+    )
+      ignored =
+        "wrote the lock record although it wasn't at the version the write expected (it ignored "
+        + "an `If-Match` precondition)";
+    else if (
+      await store.WriteLock(record.Content, null).Run(cancellationToken).ConfigureAwait(false)
+      is EffResult<bool>.Success { Value: true }
+    )
+      ignored =
+        "created the lock record over one that exists (it ignored an `If-None-Match: *` "
+        + "precondition)";
+    _probed[store.LockLocation] = ignored;
+    return ignored;
+  }
 
   private async Task<StateLockAttempt> TryTakeAsync(
     ISupportsStateLock store,

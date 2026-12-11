@@ -14,7 +14,7 @@ namespace Flowthru.Data.Catalog;
 /// Configurable under <c>Flowthru:Catalog:&lt;Label&gt;</c> by the location's
 /// keys (<c>Path</c> for a local file).
 /// </remarks>
-public sealed record XmlFormat<T> : FileFormat<T, XmlFormat<T>>
+public sealed record XmlFormat<T> : FileFormat<T, XmlFormat<T>>, IWritableFormat
   where T : notnull, IStructuredSerializable
 {
   internal XmlFormat() { }

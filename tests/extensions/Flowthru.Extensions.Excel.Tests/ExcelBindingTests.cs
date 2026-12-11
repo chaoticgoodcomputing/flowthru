@@ -192,4 +192,12 @@ public class ExcelBindingTests
     sheet.Cell(2, 2).Value = name;
     sheet.Cell(2, 3).Value = 3;
   }
+
+  [Test]
+  public void TheExcelFormat_OnlyReads() =>
+    // Steps can't write it: FT1425 at build time, FT3013 at pre-flight.
+    Assert.That(
+      typeof(IWritableFormat).IsAssignableFrom(typeof(ExcelFormat<NullableProductRow>)),
+      Is.False
+    );
 }

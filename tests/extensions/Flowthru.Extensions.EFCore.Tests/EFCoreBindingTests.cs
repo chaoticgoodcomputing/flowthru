@@ -367,6 +367,52 @@ public class EFCoreBindingTests
     );
   }
 
+  [Test]
+  public async Task WithSave_TakesASaveThatCarriesItsWriteMode()
+  {
+    var written = new List<int>();
+    var merge = new EFCoreSave<TestDbContext, IEnumerable<TestEntity>>(
+      (db, rows, ct) =>
+      {
+        written.AddRange(rows.Select(r => r.Id));
+        return Task.CompletedTask;
+      },
+      WriteMode.Merge
+    );
+    var binding = Item.Of<IEnumerable<TestEntity>>("Items")
+      .Bind(b => b.Using<TestDbContext>().EFCoreTable().WithSave(merge))
+      .Binding!;
+
+    Assert.That(binding.Traits.WriteMode, Is.EqualTo(WriteMode.Merge));
+
+    var (factory, dbPath) = TestDbContextFactoryBuilder.Build();
+    try
+    {
+      var item = BoundEFCoreItem.Table<TestEntity, TestDbContext>(
+        "Items",
+        factory,
+        t => t.WithSave(merge)
+      );
+      await item.Save(
+          [
+            new TestEntity
+            {
+              Id = 7,
+              Name = "x",
+              Value = 0,
+            },
+          ]
+        )
+        .Run();
+      Assert.That(written, Is.EqualTo(new[] { 7 }));
+    }
+    finally
+    {
+      Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+      File.Delete(dbPath);
+    }
+  }
+
   // ── Configuration and failure modes ───────────────────────────────────
 
   [Test]

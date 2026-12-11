@@ -24,11 +24,9 @@ public partial class Catalog
         .Bind(b => b.Using<TransactionsDbContext>().EFCoreTable().WithSave(SaveEagerly))
     );
 
-  private static readonly Func<
+  private static readonly EFCoreSave<
     TransactionsDbContext,
-    IEnumerable<TransactionRecord>,
-    CancellationToken,
-    Task
+    IEnumerable<TransactionRecord>
   > BulkInsert = BulkSave.Insert<TransactionRecord, TransactionsDbContext>(
     new BulkSaveOptions { BatchSize = BulkBatchSize }
   );
@@ -43,7 +41,7 @@ public partial class Catalog
     // transactional bulk insert.
     var all = data as IList<TransactionRecord> ?? data.ToList();
     await using var transaction = await db.Database.BeginTransactionAsync(ct);
-    await BulkInsert(db, all, ct);
+    await BulkInsert.Write(db, all, ct);
     await transaction.CommitAsync(ct);
   }
 
