@@ -208,6 +208,32 @@ internal sealed class StateLockSession : IAsyncDisposable
     catch (OperationCanceledException) { }
   }
 
+  /// <summary>
+  /// Read every lock this session holds, and record it as lost
+  /// (<see cref="Lost"/>) when this holder is no longer in it. An operation
+  /// calls this before it reports, since a lock broken after the last renewal
+  /// or save would otherwise go unnoticed.
+  /// </summary>
+  public async Task VerifyAsync(CancellationToken cancellationToken)
+  {
+    foreach (var store in _stores)
+    {
+      var (found, _) = await _locking
+        .UpdateAsync<bool?>(
+          store,
+          (content, _) => (null, content.Holders.Any(h => h.Id == Id)),
+          cancellationToken
+        )
+        .ConfigureAwait(false);
+      if (found == false)
+        MarkLost(
+          store,
+          "its lease lapsed and another operation took over, or `flowthru unlock` broke it, "
+            + "while it ran."
+        );
+    }
+  }
+
   private void MarkLost(ISupportsStateLock store, string detail) =>
     Interlocked.CompareExchange(
       ref _lost,

@@ -1087,6 +1087,8 @@ public sealed class FlowthruService : IFlowthruService
         .ConfigureAwait(false);
       // The lease lapsed or was broken mid-run: the state was saved, but
       // another operation may have written it meanwhile, so the run fails.
+      if (stateLock is not null)
+        await stateLock.VerifyAsync(cancellationToken).ConfigureAwait(false);
       if (stateLock?.Lost is { } lost)
         flowResult = new FlowResult(
           [.. flowResult.StepResults, new StepResult.Failed("state-lock", lost, TimeSpan.Zero)],
@@ -1519,6 +1521,8 @@ public sealed class FlowthruService : IFlowthruService
         .Where(i => checkCache.InvalidMark(i.Label) is not null)
         .Select(i => i.Label)
         .ToList();
+    if (stateLock is not null)
+      await stateLock.VerifyAsync(cancellationToken).ConfigureAwait(false);
     return new OnDemandReport(itemReports, resourceReports, [])
     {
       InvalidItems = stillInvalid,

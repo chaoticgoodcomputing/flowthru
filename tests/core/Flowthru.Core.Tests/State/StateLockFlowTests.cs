@@ -354,4 +354,30 @@ public class StateLockFlowTests
       CancellationToken.None
     );
   }
+
+  [Test]
+  public async Task ARunWhoseLockIsBrokenMidRun_StillSaves_AndFailsWithFT4011()
+  {
+    WriteInput(new Company("C1", 0.5m));
+    var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    using var host = Host(entered, gate);
+    var run = Task.Run(() => host.GetRequiredService<IFlowthruService>().RunAsync());
+    await entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+    var holder = (await host.GetRequiredService<StateLocks>().ListAsync())
+      .Single()
+      .Holders.Single();
+    await host.GetRequiredService<StateLocks>().BreakAsync([holder.Id]);
+    gate.SetResult();
+    var result = await run;
+
+    Assert.That(File.Exists(PathOf("mid.json")), Is.True);
+    var failure = result.StepResults.OfType<StepResult.Failed>().Single();
+    Assert.That(failure.StepLabel, Is.EqualTo("state-lock"));
+    Assert.That(
+      Flowthru.Diagnostics.RuntimeErrorClassifier.Classify(failure.Error).DiagnosticCode,
+      Is.EqualTo("FT4011")
+    );
+  }
 }
