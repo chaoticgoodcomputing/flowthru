@@ -33,7 +33,7 @@ public static class HttpFlowthruBuilderExtensions
   /// services.AddFlowthru(b =>
   /// {
   ///   b.UseHttp();
-  ///   // An item binds .Bind(b =&gt; b.Json().AtPath("https://host/data.json"));
+  ///   // An item binds .Bind(b =&gt; b.Json().AtUri("https://host/data.json"));
   ///   // the host attaches the resolver, so the catalog takes none.
   ///   b.RegisterCatalog&lt;Catalog&gt;();
   /// });
