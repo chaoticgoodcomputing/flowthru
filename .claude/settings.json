@@ -30,6 +30,11 @@
         "hooks": [
           {
             "type": "command",
+            "command": "node scripts/agents/hooks/on-stop/adr-sweep.mjs",
+            "timeout": 10
+          },
+          {
+            "type": "command",
             "command": "node scripts/agents/hooks/on-stop/test-update-check.js",
             "timeout": 10
           },
