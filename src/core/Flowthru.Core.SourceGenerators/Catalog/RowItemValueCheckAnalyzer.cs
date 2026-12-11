@@ -12,7 +12,7 @@ namespace Flowthru.Core.SourceGenerators.Catalog;
 /// the single-value form, has a row item's <c>T = IEnumerable&lt;TRow&gt;</c>.
 /// A condition built through the metric builder binds to the dataset
 /// extension instead, so any call that reaches the instance method on a row
-/// item is plain code over every row (ADR 0012).
+/// item is plain code over every row.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class RowItemValueCheckAnalyzer : DiagnosticAnalyzer

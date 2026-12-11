@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
-/// ADR 0011, single environment: <c>Declare(…)</c> turns a finished item
+/// Single environment: <c>Declare(…)</c> turns a finished item
 /// anchor into a catalog item, building the live adapter from the binding
 /// description resolved against the host's configuration and data root.
 /// </summary>

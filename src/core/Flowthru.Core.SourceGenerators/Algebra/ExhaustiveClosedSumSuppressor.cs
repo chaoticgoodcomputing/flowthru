@@ -12,7 +12,7 @@ namespace Flowthru.Core.SourceGenerators.Algebra;
 /// reports CS8509 on every switch over an abstract record, even a complete
 /// one, because it can't know the hierarchy is closed. FT0001
 /// (<see cref="ClosedSumExhaustivenessAnalyzer"/>) enforces exhaustiveness
-/// instead, so a complete switch needs no <c>_</c> arm (ADR 0011).
+/// instead, so a complete switch needs no <c>_</c> arm.
 /// </summary>
 /// <remarks>
 /// The suppression applies only when the umbrella type is closed: every

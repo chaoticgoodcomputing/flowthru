@@ -3,7 +3,7 @@ using Flowthru.Data.Storage;
 namespace Flowthru.Data.Quality;
 
 /// <summary>
-/// The built-in checks (ADR 0012) a binding description contributes for the
+/// The built-in checks a binding description contributes for the
 /// items it binds: <see cref="BuiltinChecks.ShouldExist"/>,
 /// <see cref="BuiltinChecks.ShouldConformToSchema"/>,
 /// <see cref="BuiltinChecks.EveryRowShouldDeserialize"/> and
@@ -187,7 +187,7 @@ public sealed record BuiltinCheckRun(ValidationResult Probe, IReadOnlyList<Check
 }
 
 /// <summary>
-/// Which store probe answers an item's built-in checks (ADR 0012); the
+/// Which store probe answers an item's built-in checks; the
 /// selector <see cref="IHasBuiltinChecks.RunBuiltinChecks"/> takes. The
 /// engine picks it from the built-ins an item declares, so it is not a depth:
 /// a run's depth is <see cref="InspectionLevel"/>, which picks the pre-flight
@@ -215,7 +215,7 @@ public enum BuiltinProbe
 }
 
 /// <summary>
-/// An item that can report built-in checks (ADR 0012). It runs only the ones
+/// An item that can report built-in checks. It runs only the ones
 /// it declares (<see cref="Builtins"/>), each at its resolved timings, before
 /// the item's declared checks.
 /// </summary>

@@ -84,7 +84,7 @@ internal sealed class BulkTransferTargetItem<T>
     Transfer(data).Bind(_ => ObserveTransferred());
 
   /// <summary>
-  /// The target's observations (ADR 0017) can't read a stream, so they run on
+  /// The target's observations can't read a stream, so they run on
   /// a separate read of what the transfer stored. They never fail the transfer.
   /// </summary>
   private FlowIO<FlowUnit> ObserveTransferred()
@@ -160,10 +160,10 @@ internal sealed class BulkTransferTargetItem<T>
 
   /// <summary>
   /// Once the stream committed: the target's <c>AfterWrite</c> checks judge
-  /// what it stores, as after an eager write (ADR 0013). A streamed write
+  /// what it stores, as after an eager write. A streamed write
   /// can't be withheld, so a failure leaves the data in place, marked invalid.
   /// On a pass the outcomes are recorded against the stored fingerprint and
-  /// any invalid mark is lifted (ADR 0014); the outcomes the checking sink
+  /// any invalid mark is lifted; the outcomes the checking sink
   /// settled count only when the store holds exactly the streamed rows, an
   /// overwrite through a lossless binding.
   /// </summary>
@@ -221,7 +221,7 @@ internal sealed class BulkTransferTargetItem<T>
 
   /// <summary>
   /// The target's sink, judging rows on their way in when the target declares
-  /// checks that run before write (ADR 0013's streaming mode).
+  /// checks that run before write (streaming mode).
   /// </summary>
   private IFlowSink<T> CheckedSink(IFlowSink<T> sink)
   {

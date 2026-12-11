@@ -6,7 +6,7 @@ using Microsoft.Extensions.Configuration;
 namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
-/// ADR 0011: Core's file formats (JSON, text, binary) and the directory lift
+/// Core's file formats (JSON, text, binary) and the directory lift
 /// bind in place as inspectable descriptions, and round-trip once resolved.
 /// </summary>
 [TestFixture]

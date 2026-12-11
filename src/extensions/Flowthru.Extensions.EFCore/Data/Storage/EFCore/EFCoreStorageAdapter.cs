@@ -96,7 +96,7 @@ public sealed class EFCoreStorageAdapter<T>
     // IAsyncEnumerable cursor support; we always materialise on Load
     // for now but the trait stays honest about the underlying capability.
     // WriteCapacity comes from the provider — SQLite is single-writer
-    // (1); pooled servers stay unbounded ([ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md)).
+    // (1); pooled servers stay unbounded.
     var conflict = EFCoreConflictProfile.Probe(context);
     Traits = new StorageTraits
     {
@@ -223,7 +223,7 @@ public sealed class EFCoreStorageAdapter<T>
     );
   }
 
-  // ── ISupportsStagedWrite (ADR 0013's AfterWrite) ──────────────────────
+  // ── ISupportsStagedWrite (AfterWrite) ─────────────────────────────────
 
   /// <inheritdoc/>
   /// <remarks>

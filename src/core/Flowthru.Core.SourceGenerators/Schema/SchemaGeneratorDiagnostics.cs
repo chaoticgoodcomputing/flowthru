@@ -100,7 +100,7 @@ public static class SchemaGeneratorDiagnostics
 
   /// <summary>
   /// FT1005: an item schema property has a <c>set</c> accessor or a mutable
-  /// collection type (ADR 0012).
+  /// collection type.
   /// </summary>
   public static readonly DiagnosticDescriptor MutableSchema =
     new(
@@ -111,7 +111,7 @@ public static class SchemaGeneratorDiagnostics
       category: Category,
       defaultSeverity: DiagnosticSeverity.Error,
       isEnabledByDefault: true,
-      description: "ADR 0012: item schemas must be deeply immutable, so a check or a downstream "
+      description: "Item schemas must be deeply immutable, so a check or a downstream "
         + "step can't change what the others see. Use init accessors and read-only collection "
         + "types (IReadOnlyList<T>, IReadOnlyDictionary<TKey, TValue>; ImmutableArray<T> where EF "
         + "Core doesn't store the item)."

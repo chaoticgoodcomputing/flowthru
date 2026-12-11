@@ -15,7 +15,7 @@ public sealed record FlowResult
   }
 
   /// <summary>
-  /// The check report of every input item pre-flight checked (ADR 0012):
+  /// The check report of every input item pre-flight checked:
   /// built-in checks, then declared checks, with the checks after a failed
   /// prerequisite marked <see cref="Data.Quality.CheckOutcome.Skipped"/>.
   /// Empty when pre-flight was skipped or checked no items.
@@ -30,7 +30,7 @@ public sealed record FlowResult
   public IReadOnlyList<Data.Quality.ResourceReport> ResourceReports { get; init; } = [];
 
   /// <summary>
-  /// Every value the run observed (ADR 0017), latest per item and
+  /// Every value the run observed, latest per item and
   /// observation, in the order first observed: at pre-flight, before a step
   /// read an input, or before or after a step wrote an output. Values reused
   /// from the check cache are marked <see cref="Data.Quality.ObservationResult.Reused"/>.

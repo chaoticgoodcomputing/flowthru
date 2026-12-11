@@ -5,7 +5,7 @@ namespace Flowthru.Validation.PreFlight;
 
 /// <summary>
 /// The hermetic pre-flight check that an item with no <c>.Bind</c> is only an
-/// intermediate (ADR 0011). Its catalog bound it in memory, which lasts for
+/// intermediate. Its catalog bound it in memory, which lasts for
 /// the run, so a run that reads it must also write it.
 /// </summary>
 internal static class ImplicitBindingPreFlight

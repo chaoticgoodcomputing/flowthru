@@ -13,7 +13,7 @@ using Microsoft.Extensions.Logging;
 namespace Flowthru.Core.Tests.Validation;
 
 /// <summary>
-/// ADR 0012: an input item's checks (here pinned to the full pre-flight tier)
+/// An input item's checks (here pinned to the full pre-flight tier)
 /// run at deep pre-flight, a written item's checks run before it is saved. An
 /// <see cref="CheckSeverity.Error"/> failure stops the run or the step;
 /// <see cref="CheckSeverity.Warn"/> is logged; <see cref="CheckSeverity.Info"/>

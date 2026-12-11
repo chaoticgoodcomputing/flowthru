@@ -4,7 +4,7 @@ using Flowthru.Data.Schema;
 namespace Flowthru.Data.Catalog;
 
 /// <summary>
-/// A Parquet fixture for an FUnit item test (ADR 0015). Holds a row item of a
+/// A Parquet fixture for an FUnit item test. Holds a row item of a
 /// flat schema. For that test, the item is bound to this file instead of its
 /// own <c>.Bind</c>, whatever it's stored as in production. Parquet isn't
 /// hand-editable, so prefer <c>[JsonFixture]</c> unless the test is about

@@ -1,7 +1,7 @@
 namespace Flowthru.Data.Quality;
 
 /// <summary>
-/// Which of the four built-in checks (ADR 0012) a check is. A closed sum:
+/// Which of the four built-in checks a check is. A closed sum:
 /// each case carries its label, the pre-flight tiers it can run at, the tier
 /// it picks by default, and the adapter probe that answers it, so consumers
 /// read those from the case rather than switching on label strings. Consume

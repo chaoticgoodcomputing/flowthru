@@ -85,7 +85,7 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
 
   /// <inheritdoc/>
   /// <remarks>
-  /// Surfaces the underlying medium's conflict resources ([ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md)) so a
+  /// Surfaces the underlying medium's conflict resources so a
   /// composed item — e.g. JSON over a rate-limited HTTP endpoint — gates
   /// the same way a direct adapter does. File-backed mediums declare none,
   /// so file-format items stay ungated.
@@ -238,7 +238,7 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
   /// <inheritdoc/>
   public FlowIO<bool> Exists() => _medium.Exists();
 
-  // ── ISupportsStagedWrite<TContainer> (ADR 0013's AfterWrite) ────────────
+  // ── ISupportsStagedWrite<TContainer> (AfterWrite) ───────────────────────
 
   /// <inheritdoc/>
   public bool CanStage => _medium is ISupportsStagedMedium;

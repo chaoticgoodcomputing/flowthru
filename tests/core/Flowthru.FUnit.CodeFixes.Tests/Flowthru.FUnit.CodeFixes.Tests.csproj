@@ -25,7 +25,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The item-test stubs (ADR 0015) are shared with the analyzer tests. -->
+    <!-- The item-test stubs are shared with the analyzer tests. -->
     <Compile Include="../Flowthru.FUnit.SourceGenerators.Tests/ItemTestStubs.cs" Link="ItemTestStubs.cs" />
   </ItemGroup>
 

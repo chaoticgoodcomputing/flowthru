@@ -5,7 +5,7 @@ namespace Flowthru.Core.SourceGenerators.Tests;
 
 /// <summary>
 /// Tests for <see cref="MutableSchemaAnalyzer"/>, the <c>FT1005</c> analyzer.
-/// ADR 0012: checks and steps share loaded data, so an item schema must be
+/// Checks and steps share loaded data, so an item schema must be
 /// immutable; a <c>set</c> accessor is a build error.
 /// </summary>
 [TestFixture]

@@ -3,7 +3,7 @@ using Flowthru.FUnit.SourceGenerators;
 namespace FUnit.SourceGenerators.Tests;
 
 /// <summary>
-/// Tests for <see cref="ItemTestRunnerGenerator"/>: item tests (ADR 0015)
+/// Tests for <see cref="ItemTestRunnerGenerator"/>: item tests
 /// become one framework test per fixture, plus a forward per inline
 /// <c>[FUnitItemTest]</c>.
 /// </summary>

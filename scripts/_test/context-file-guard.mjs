@@ -16,7 +16,7 @@
  * only works if the agent read it — and `domain-modeling`'s instruction fires
  * mid-task, long after any session-start context. This fails loudly at a fixed
  * time instead. Flowthru's equivalents are per-context `CONTRIBUTING.md`
- * glossaries and the generated context map in root `/CONTRIBUTING.md` (ADR-0004).
+ * glossaries and the generated context map in root `/CONTRIBUTING.md`.
  *
  * Scans EVERYTHING, vendored trees included — a stray file inside `.agents/` is
  * exactly the kind of accident this guards against.

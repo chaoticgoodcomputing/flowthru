@@ -16,7 +16,7 @@ namespace Flowthru.Data.Storage;
 /// streaming-transfer targets instead of silently materialising.
 /// <para>
 /// When the target item declares checks, the engine judges rows on their way
-/// into the sink (ADR 0013): a failed row check stops the stream before its
+/// into the sink: a failed row check stops the stream before its
 /// batch is written, and a failed dataset check stops it before
 /// <see cref="IFlowSink{T}.CompleteAsync"/>. Either way the sink is disposed
 /// without completing, so a sink must roll back (abort its transaction)

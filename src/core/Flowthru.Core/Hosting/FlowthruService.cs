@@ -145,7 +145,7 @@ public sealed class FlowthruService : IFlowthruService
     // flow logic runs.
     options ??= BuildDefaultOptions();
 
-    // An environment name that matches no case of its catalog (ADR 0011) is
+    // An environment name that matches no case of its catalog is
     // found from the registrations alone: report it before any hook resolves
     // a catalog or any flow is built, at every depth.
     if (_registry.UnknownEnvironments() is { Count: > 0 } unknownEnvironments)
@@ -279,7 +279,7 @@ public sealed class FlowthruService : IFlowthruService
     var runStopwatch = Stopwatch.StartNew();
 
     // Acquire FlowResources declared by IFlowResourceProvider services
-    // (resource setup is the host's job, ADR 0011: catalogs declare none).
+    // (resource setup is the host's job: catalogs declare none).
     // Per §2.6 / FlowResource.Use's bracket spec, this runs BEFORE
     // pre-flight (so probes can exercise live handles) and releases
     // AFTER post-run metadata, LIFO. The release closure is fed:
@@ -343,7 +343,7 @@ public sealed class FlowthruService : IFlowthruService
       RequestedFlowLabel = flowLabel,
       BypassCacheReads = options.BypassCacheReads,
       // Hand providers the resolved profiles so they can surface conflict
-      // groups ([ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md)) — the same provider the scheduler gates on.
+      // groups — the same provider the scheduler gates on.
       ServiceProfiles = _services.GetService<IServiceProfileProvider>(),
     };
 
@@ -557,7 +557,7 @@ public sealed class FlowthruService : IFlowthruService
     IReadOnlyList<ItemReport> checkReports = [];
     IReadOnlyList<ResourceReport> resourceReports = [];
 
-    // Check outcomes are cached per item fingerprint (ADR 0014): pre-flight,
+    // Check outcomes are cached per item fingerprint: pre-flight,
     // the cache plan, and every step's loads and saves read and record
     // through the run's check cache. --no-cache re-runs every check but
     // still records; invalid marks are honored either way. A dry run below
@@ -620,7 +620,7 @@ public sealed class FlowthruService : IFlowthruService
     }
 
     // Every value observed from here on (pre-flight, step loads and saves)
-    // lands in the run's observation log (ADR 0017).
+    // lands in the run's observation log.
     var observationLog = new ObservationLog();
     using var observationScope = ObservationLog.Use(observationLog);
 
@@ -1056,7 +1056,7 @@ public sealed class FlowthruService : IFlowthruService
   }
 
   /// <summary>
-  /// Print the run's observations (ADR 0017), one line each, marking a value
+  /// Print the run's observations, one line each, marking a value
   /// reused from the check cache.
   /// </summary>
   private void LogObservations(IReadOnlyList<ObservationResult> observations)
@@ -1283,7 +1283,7 @@ public sealed class FlowthruService : IFlowthruService
     foreach (var item in selected)
     {
       // The built-ins the item declared at OnDemand run first, as the head of
-      // its chain (ADR 0012): a failed one skips its on-demand checks.
+      // its chain: a failed one skips its on-demand checks.
       var builtinLabels = BuiltinCheckRuns.DeclaredAt(
         item,
         CheckAt.OnDemand,
@@ -1324,7 +1324,7 @@ public sealed class FlowthruService : IFlowthruService
         itemReports.Add(new ItemReport(item.Label, [.. builtins, .. skipped.Results]));
         continue;
       }
-      // An item marked invalid (ADR 0013) is also judged by its AfterWrite
+      // An item marked invalid is also judged by its AfterWrite
       // checks, the ones that can set the mark, so a pass can lift it.
       var invalid = checkCache?.InvalidMark(item.Label);
       var checkedResult = await checkedItem

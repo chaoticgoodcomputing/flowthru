@@ -11,7 +11,7 @@ namespace Flowthru.Core.SourceGenerators.Schema;
 /// Emits <c>FT1005</c> when a <c>[FlowthruSchema]</c> type's property has a
 /// <c>set</c> accessor or a mutable collection type (<c>List&lt;T&gt;</c>,
 /// arrays, dictionaries, sets, and the other mutable BCL collections,
-/// including ones nested inside a read-only collection). ADR 0012: checks and
+/// including ones nested inside a read-only collection). Checks and
 /// steps share loaded data, so a mutable schema would let a check, or a
 /// downstream step, change what the others see.
 /// </summary>

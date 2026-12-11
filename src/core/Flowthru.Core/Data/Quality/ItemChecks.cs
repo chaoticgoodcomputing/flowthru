@@ -174,7 +174,7 @@ public sealed class ItemChecks<T> : IReadOnlyList<ItemCheck<T>>
 }
 
 /// <summary>
-/// An item's checks judging a stream of rows (ADR 0013's streaming mode):
+/// An item's checks judging a stream of rows (streaming mode):
 /// rows are added as they arrive, and the report settles at end of stream.
 /// </summary>
 internal sealed class CheckStream

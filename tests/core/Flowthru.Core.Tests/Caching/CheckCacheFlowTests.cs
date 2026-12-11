@@ -13,10 +13,10 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Flowthru.Core.Tests.Caching;
 
 /// <summary>
-/// ADR 0014 through the host: check outcomes cached per item fingerprint
+/// The check cache through the host: check outcomes cached per item fingerprint
 /// spare re-checking unchanged data, a check added to a cached item runs
 /// alone, and an item whose stored data failed an unstaged <c>AfterWrite</c>
-/// check is refused by readers until it's rewritten and passes (ADR 0013).
+/// check is refused by readers until it's rewritten and passes.
 /// </summary>
 [TestFixture]
 [Category("Caching")]

@@ -8,7 +8,7 @@ namespace Flowthru.Core.SourceGenerators.Catalog;
 
 /// <summary>
 /// Emits <c>FT1406</c> when an item is declared with a label that isn't a
-/// valid configuration key segment. ADR 0011: an item's overrides resolve from
+/// valid configuration key segment. An item's overrides resolve from
 /// <c>Flowthru:Catalog:&lt;Label&gt;:&lt;Key&gt;</c>, so a <c>:</c> in the label
 /// splits it into two sections, and a <c>__</c> becomes one in environment
 /// variables. Either way, no override can reach the item.

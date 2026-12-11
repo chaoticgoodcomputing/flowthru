@@ -40,7 +40,7 @@ public static class ColumnGeneratorDiagnostics
 
   /// <summary>
   /// FT1006: The same NewType is given two different <c>Definition</c>s. A
-  /// NewType carries one authoritative definition (ADR 0016), written once.
+  /// NewType carries one authoritative definition, written once.
   /// </summary>
   public static readonly DiagnosticDescriptor ConflictingDefinition =
     new(

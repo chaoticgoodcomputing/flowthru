@@ -82,7 +82,7 @@ public partial class ItemTestCatalog
 }
 
 /// <summary>
-/// ADR 0015 outcome semantics: the <c>[Fails]</c> set is exact,
+/// Item-test outcome semantics: the <c>[Fails]</c> set is exact,
 /// <c>[Passes]</c> needs ran-and-passed, <c>[Skips]</c> needs skipped, and an
 /// unknown label fails with "did you mean …?".
 /// </summary>

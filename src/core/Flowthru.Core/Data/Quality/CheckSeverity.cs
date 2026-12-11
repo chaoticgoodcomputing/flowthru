@@ -1,7 +1,7 @@
 namespace Flowthru.Data.Quality;
 
 /// <summary>
-/// What a failed check does (ADR 0012). Checks never vary by environment,
+/// What a failed check does. Checks never vary by environment,
 /// severity included.
 /// </summary>
 public enum CheckSeverity

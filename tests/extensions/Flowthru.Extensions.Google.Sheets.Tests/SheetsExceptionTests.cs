@@ -183,8 +183,8 @@ public sealed class SheetsExceptionTests
   public void SchemaBuilder_RejectsByteArrayColumn_WithActionableMessage()
   {
     // A byte[] column has no Sheets column type; create-if-absent must reject it
-    // rather than silently stringify a blob. This is the store-model consequence
-    // the ADR calls out (one phase later than a design-time constraint, but loud).
+    // rather than silently stringify a blob. This is a consequence of the store
+    // model (one phase later than a design-time constraint, but loud).
     var ex = Assert.Throws<SchemaMismatchException>(
       () => SheetsSchemaBuilder.BuildFromRow<BlobRow>()
     );

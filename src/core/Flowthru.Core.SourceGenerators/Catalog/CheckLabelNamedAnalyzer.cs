@@ -9,7 +9,7 @@ namespace Flowthru.Core.SourceGenerators.Catalog;
 
 /// <summary>
 /// Emits <c>FT1405</c> when a check or observation declaration passes its
-/// <c>label</c> positionally. ADR 0012: every argument is named at the call
+/// <c>label</c> positionally. Every argument is named at the call
 /// site, and an analyzer enforces at least <c>label:</c>, so the declaration
 /// reads as the condition, then the "should" sentence that names it.
 /// </summary>

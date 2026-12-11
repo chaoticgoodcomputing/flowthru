@@ -123,7 +123,7 @@ public sealed record ConfigurationBinding<T> : IBinding<T>
 /// Storage adapter over a <see cref="ConfigurationItem{T}"/>: reads the
 /// section, refuses writes, and fingerprints the section's values. Its
 /// storage kind, <see cref="Kind"/>, marks the item as configuration, whose
-/// checks ADR 0013 times at <c>Hermetic</c>.
+/// checks run at <c>Hermetic</c>.
 /// </summary>
 internal sealed class ConfigurationStorageAdapter<T>
   : IStorageAdapter<T>,

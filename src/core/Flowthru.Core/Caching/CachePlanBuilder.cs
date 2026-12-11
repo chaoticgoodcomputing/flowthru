@@ -241,7 +241,7 @@ public static class CachePlanBuilder
         }
       }
 
-      // A reused output must still hold up to its checks (ADR 0014): it
+      // A reused output must still hold up to its checks: it
       // mustn't be marked invalid, and the checks that run when it's
       // written are proven against what's stored. A cached pass for the
       // stored fingerprint stands in for its check, so only checks added or
@@ -336,7 +336,7 @@ public static class CachePlanBuilder
     if (checkCache.InvalidMark(output.Label) is not null)
       return false;
     // Run for observations too: a reused output reports its (cached)
-    // observed values even when it declares no checks (ADR 0017).
+    // observed values even when it declares no checks.
     if (
       output is not Data.Quality.ICheckedItem checkedItem
       || !(checkedItem.HasChecks || checkedItem.HasObservations)

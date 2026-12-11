@@ -167,8 +167,8 @@ public abstract class CatalogAbstract
   /// <summary>
   /// Bind the item declared by property <paramref name="propertyName"/>
   /// through <paramref name="replacement"/> instead of its own <c>.Bind</c>,
-  /// whatever the environment: how FUnit binds an item to a fixture (ADR
-  /// 0015). The replacement binding ignores configuration overrides and the
+  /// whatever the environment: how FUnit binds an item to a fixture.
+  /// The replacement binding ignores configuration overrides and the
   /// data root. Call before the property is first read.
   /// </summary>
   /// <exception cref="InvalidOperationException">The item is already declared.</exception>
@@ -268,7 +268,7 @@ public abstract class CatalogAbstract
   /// <paramref name="binding"/>, once every resource check it contributes is on
   /// a service it lists. Resource checks are keyed by the services the binding
   /// declares, so a check on a service the binding doesn't name could never be
-  /// matched to the items it affects (ADR 0012).
+  /// matched to the items it affects.
   /// </summary>
   private static IBinding<T> RequireDeclaredResources<T>(string label, IBinding<T> binding)
     where T : notnull

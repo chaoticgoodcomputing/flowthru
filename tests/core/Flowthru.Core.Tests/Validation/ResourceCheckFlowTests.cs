@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging;
 namespace Flowthru.Core.Tests.Validation;
 
 /// <summary>
-/// ADR 0012: bindings contribute resource checks keyed by the
+/// Bindings contribute resource checks keyed by the
 /// <see cref="ServiceDependency"/> they use. Pre-flight runs each
 /// (resource, label) once at the head of the prerequisite chain, and a failed
 /// resource check skips the checks of every item whose binding names the

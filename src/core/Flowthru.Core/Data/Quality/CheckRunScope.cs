@@ -3,7 +3,7 @@ using Flowthru.Flow;
 namespace Flowthru.Data.Quality;
 
 /// <summary>
-/// What the checks of a running flow need to know about the run (ADR 0013):
+/// What the checks of a running flow need to know about the run:
 /// which items it writes, which decides each item's role, and where to record
 /// an item whose stored data failed an <c>AfterWrite</c> check. Ambient for
 /// the duration of a run, so loads and saves inside steps see it.
@@ -40,7 +40,7 @@ public sealed class CheckRunScope
   /// the previous one.
   /// </summary>
   /// <param name="flow">The flow about to run.</param>
-  /// <param name="recorder">Where to record invalid items (ADR 0014's check cache).</param>
+  /// <param name="recorder">Where to record invalid items (the check cache).</param>
   public static IDisposable Begin(BuiltFlow flow, IInvalidItemRecorder? recorder = null)
   {
     ArgumentNullException.ThrowIfNull(flow);

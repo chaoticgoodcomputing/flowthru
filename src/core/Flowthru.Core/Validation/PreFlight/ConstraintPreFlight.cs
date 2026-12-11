@@ -5,7 +5,7 @@ using Flowthru.Flow;
 namespace Flowthru.Validation.PreFlight;
 
 /// <summary>
-/// The hermetic pre-flight check of item constraints (ADR 0011). Each item
+/// The hermetic pre-flight check of item constraints. Each item
 /// declared with <c>.Constrain(…)</c> is checked against the traits of the
 /// binding its catalog selected, and against what the flow does with it. It
 /// reads only declared traits, so it runs at every scope.

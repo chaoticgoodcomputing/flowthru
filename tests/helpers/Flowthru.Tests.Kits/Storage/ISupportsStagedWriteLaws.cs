@@ -5,7 +5,7 @@ namespace Flowthru.Tests.Kits.Storage;
 
 /// <summary>
 /// Shared laws every <see cref="ISupportsStagedWrite{T}"/> adapter must
-/// satisfy (ADR 0013's <c>AfterWrite</c>): a staged write reads back as
+/// satisfy (<c>AfterWrite</c>): a staged write reads back as
 /// staged, stays invisible to <see cref="IStorageAdapter{T}.Load"/> until it
 /// is promoted, and leaves the stored data as it was when discarded.
 /// </summary>

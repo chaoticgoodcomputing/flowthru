@@ -48,7 +48,7 @@ public static class BulkSave
   /// <c>TRUNCATE TABLE ... ; INSERT ...</c> but using the provider's bulk-load path.
   /// </summary>
   /// <remarks>
-  /// Inside a transaction (a staged write, ADR 0013) SQLite empties the table
+  /// Inside a transaction (a staged write) SQLite empties the table
   /// with <c>DELETE</c>: its truncate also runs <c>VACUUM</c>, which SQLite
   /// refuses inside a transaction. Other providers truncate transactionally.
   /// </remarks>

@@ -3,7 +3,7 @@ using Flowthru.Hosting;
 namespace Flowthru.Core.Tests.Hosting;
 
 /// <summary>
-/// ADR 0011: the environment resolves from <c>--env</c>, then
+/// The environment resolves from <c>--env</c>, then
 /// <c>DOTNET_ENVIRONMENT</c>, then <c>ASPNETCORE_ENVIRONMENT</c>, then
 /// <c>Development</c>.
 /// </summary>

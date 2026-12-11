@@ -184,7 +184,7 @@ public sealed class EFCoreSingleStorageAdapter<T>
     );
   }
 
-  // ── ISupportsStagedWrite (ADR 0013's AfterWrite) ──────────────────────
+  // ── ISupportsStagedWrite (AfterWrite) ─────────────────────────────────
 
   /// <inheritdoc/>
   /// <remarks>

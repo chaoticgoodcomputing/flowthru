@@ -6,9 +6,9 @@ namespace Flowthru.Caching;
 
 /// <summary>
 /// The check results of a run, cached inside each item's
-/// <see cref="CacheManifest"/> entry (ADR 0014). Decides whether a cached
+/// <see cref="CacheManifest"/> entry. Decides whether a cached
 /// outcome can stand in for running a check, records new outcomes, and holds
-/// the run's view of the invalid-item marks of ADR 0013, which are durable
+/// the run's view of the invalid-item marks, which are durable
 /// state: loaded from and saved to the recorded metadata
 /// (<see cref="RecordedMetadata"/>), never the cache manifest.
 /// </summary>
@@ -33,7 +33,7 @@ namespace Flowthru.Caching;
 /// <strong>Ambient.</strong> The host opens one per run with <see cref="Use"/>;
 /// item loads and saves inside steps read it through <see cref="Current"/>.
 /// Outside any scope nothing is cached. FUnit never opens one: item tests
-/// always evaluate fresh (ADR 0015).
+/// always evaluate fresh.
 /// </para>
 /// <para>
 /// <strong>Thread safety.</strong> Steps run in parallel, so every member
@@ -243,7 +243,7 @@ public sealed class CheckCache
   /// <summary>
   /// The value of observation <paramref name="observationId"/> on
   /// <paramref name="itemLabel"/> recorded against the item's current
-  /// fingerprint and the observation's current definition (ADR 0017);
+  /// fingerprint and the observation's current definition;
   /// <c>null</c> when it must be computed.
   /// </summary>
   public ObservationCacheEntry? ReusableObservation(
@@ -290,7 +290,7 @@ public sealed class CheckCache
 
   /// <summary>
   /// Mark <paramref name="itemLabel"/> invalid: its stored data failed an
-  /// <c>AfterWrite</c> check that couldn't be withheld (ADR 0013). Readers
+  /// <c>AfterWrite</c> check that couldn't be withheld. Readers
   /// refuse it until a step rewrites it and its checks pass, or
   /// <c>flowthru check</c> finds the check passing on what's stored.
   /// </summary>

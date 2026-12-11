@@ -15,7 +15,7 @@ namespace Flowthru.Data.Storage;
 /// </para>
 /// <para>
 /// Catalog authors state what an item requires of its binding with
-/// <c>.Constrain(t =&gt; t with { … })</c> on the item anchor (ADR 0011). That
+/// <c>.Constrain(t =&gt; t with { … })</c> on the item anchor. That
 /// is a requirement, not a wrapper: hermetic pre-flight checks the selected
 /// environment's binding against it and reports one the binding can't meet,
 /// and the declared item refuses the operations it forbids
@@ -46,7 +46,7 @@ public record StorageTraits
   /// <summary>Are writes atomic (all-or-nothing)? Default <c>false</c>.</summary>
   public bool IsTransactional { get; init; } = false;
 
-  // ── Concurrency capacity (conflict gating, [ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md)) ──
+  // ── Concurrency capacity (conflict gating) ──
 
   /// <summary>
   /// Maximum number of concurrent <em>writers</em> the medium tolerates.

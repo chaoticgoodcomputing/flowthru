@@ -4,7 +4,7 @@ namespace Flowthru.Validation.PreFlight;
 
 /// <summary>
 /// What a pre-flight run found: the combined outcome, and the check report of
-/// every input item it checked (ADR 0012), built-in checks included.
+/// every input item it checked, built-in checks included.
 /// </summary>
 /// <param name="Outcome">Every pre-flight error, or valid.</param>
 /// <param name="Items">

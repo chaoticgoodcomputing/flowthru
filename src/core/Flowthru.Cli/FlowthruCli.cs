@@ -56,7 +56,7 @@ public static class FlowthruCli
   /// <summary>
   /// As <see cref="RunStandaloneAsync(string[], Action{IServiceCollection}, CancellationToken)"/>,
   /// passing <paramref name="configureServices"/> the environment name the CLI
-  /// resolved (ADR 0011): <c>--env</c>, then <c>DOTNET_ENVIRONMENT</c>, then
+  /// resolved: <c>--env</c>, then <c>DOTNET_ENVIRONMENT</c>, then
   /// <c>ASPNETCORE_ENVIRONMENT</c>, then <c>Development</c>. The host selects
   /// it with <c>RegisterCatalog&lt;TCatalog&gt;().SelectEnvironment(environment)</c>
   /// and needn't parse <paramref name="args"/> itself, so <c>catalog list</c>,
@@ -274,8 +274,8 @@ public static class FlowthruCli
   }
 
   /// <summary>
-  /// <c>flowthru check</c> (ADR 0014): evaluate the <c>OnDemand</c> checks,
-  /// print each outcome and each observed value (ADR 0017), and exit <c>1</c> when an Error check failed, <c>2</c>
+  /// <c>flowthru check</c>: evaluate the <c>OnDemand</c> checks,
+  /// print each outcome and each observed value, and exit <c>1</c> when an Error check failed, <c>2</c>
   /// when <c>--item</c> names an item no flow uses, <c>0</c> otherwise.
   /// </summary>
   private static async Task<int> RunChecksAsync(
@@ -357,7 +357,7 @@ public static class FlowthruCli
             : Console.Out;
         await writer.WriteLineAsync(line).ConfigureAwait(false);
       }
-      // Observations (ADR 0017) are values, not outcomes: printed, never gating.
+      // Observations are values, not outcomes: printed, never gating.
       foreach (var observation in item.Observations)
       {
         any = true;

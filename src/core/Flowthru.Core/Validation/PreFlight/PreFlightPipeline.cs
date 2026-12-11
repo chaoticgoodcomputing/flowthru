@@ -110,7 +110,7 @@ public static class PreFlightPipeline
 
   /// <summary>
   /// <see cref="Run"/>, also returning the check report of every input item
-  /// pre-flight checked (ADR 0012): built-in checks first, then declared
+  /// pre-flight checked: built-in checks first, then declared
   /// checks, with the checks after a failed prerequisite marked Skipped.
   /// </summary>
   public static FlowIO<PreFlightReport> RunWithReport(
@@ -207,10 +207,10 @@ public static class PreFlightPipeline
         }
       }
 
-      // Layer 0.75 (hermetic — runs at every scope) — item constraints
-      // (ADR 0011), compared against each item's bound traits.
+      // Layer 0.75 (hermetic — runs at every scope) — item constraints,
+      // compared against each item's bound traits.
       aggregated.AddRange(ConstraintPreFlight.Check(flow));
-      // ...and items with no .Bind are intermediates the run writes (ADR 0011).
+      // ...and items with no .Bind are intermediates the run writes.
       aggregated.AddRange(ImplicitBindingPreFlight.Check(flow));
       // ...and no step writes an item its Catalog Developer bound read-only.
       aggregated.AddRange(ReadOnlyBindingPreFlight.Check(flow));
@@ -246,7 +246,7 @@ public static class PreFlightPipeline
         }
       }
 
-      // Resource checks (ADR 0012; Full scope only — they reach live
+      // Resource checks (Full scope only — they reach live
       // resources) — the head of the prerequisite chain. Bindings contribute
       // them keyed by the ServiceDependency they use; each (resource, label)
       // runs once however many items contribute it, and is reported once with
@@ -291,7 +291,7 @@ public static class PreFlightPipeline
           foreach (var check in bound.ResourceChecks)
           {
             // A resource check runs at the pre-flight tiers this depth
-            // selects (ADR 0013); one pinned elsewhere waits for its tier
+            // selects; one pinned elsewhere waits for its tier
             // or for `flowthru check`.
             if ((check.ResolvedAt & resourceTiers) == 0)
               continue;
@@ -330,8 +330,8 @@ public static class PreFlightPipeline
         }
       }
 
-      // Per-input checks (ADR 0012) — the built-in checks the item declared
-      // that resolve to the tiers this depth selects (ADR 0013), then the
+      // Per-input checks — the built-in checks the item declared
+      // that resolve to the tiers this depth selects, then the
       // declared checks at those tiers. They form a prerequisite chain: a
       // failed link skips every later check, so one cause is reported once
       // rather than as a wall of symptoms. An item that declares neither
@@ -440,7 +440,7 @@ public static class PreFlightPipeline
 
       var perInput = new List<(Validated<PreFlightError, FlowUnit> Outcome, ItemReport? Report)>();
 
-      // Configuration items' checks run from Hermetic depth up (ADR 0013):
+      // Configuration items' checks run from Hermetic depth up:
       // their values were loaded into IConfiguration when the host was built,
       // so checking them reaches nothing outside the process. At Full scope
       // they go through the per-input path with every other input.
@@ -515,7 +515,7 @@ public static class PreFlightPipeline
 
       // Items the flow writes (Full scope) — the built-ins they declare that
       // resolve to this depth's tiers. Before the run only the write target
-      // can be judged on them (ADR 0013), so in practice this is "write target
+      // can be judged on them, so in practice this is "write target
       // should be reachable", opt-in like every built-in: its probe writes a
       // sentinel, so it runs only where declared. On an item a failed
       // resource check blocks, it's reported Skipped, naming that check.
@@ -704,7 +704,7 @@ public static class PreFlightPipeline
   }
 
   /// <summary>
-  /// The pre-flight tiers (ADR 0013) the run's <paramref name="level"/> selects
+  /// The pre-flight tiers the run's <paramref name="level"/> selects
   /// for <paramref name="item"/>: the sample tier at shallow depth, both tiers
   /// at deep; <see cref="InspectionLevel.None"/> selects none.
   /// </summary>

@@ -27,7 +27,7 @@ public static class ItemAnchorCheckExtensions
   /// </param>
   /// <param name="at">
   /// The timings the check runs at; <see cref="CheckAt.Auto"/> lets the engine
-  /// derive them from the item's role and binding (ADR 0013).
+  /// derive them from the item's role and binding.
   /// </param>
   /// <param name="severity">What a failure does; <see cref="CheckSeverity.Error"/> by default.</param>
   /// <param name="id">
@@ -35,7 +35,7 @@ public static class ItemAnchorCheckExtensions
   /// </param>
   /// <param name="ttl">
   /// How long a cached pass stays good when the data is unchanged; by default,
-  /// for as long as the data is unchanged (ADR 0014).
+  /// for as long as the data is unchanged.
   /// </param>
   /// <param name="conditionSource">Filled in by the compiler.</param>
   public static ItemAnchor<IEnumerable<TRow>, TEnv> CheckEach<TRow, TEnv>(
@@ -57,7 +57,7 @@ public static class ItemAnchorCheckExtensions
 
   /// <summary>
   /// Check the whole dataset through the ODCS-named metric builder. Every
-  /// metric is a fold, so the check can run on a stream (ADR 0012). Failures
+  /// metric is a fold, so the check can run on a stream. Failures
   /// of row-counting metrics list the rows counted (duplicates, invalid,
   /// null or missing values).
   /// </summary>
@@ -75,7 +75,7 @@ public static class ItemAnchorCheckExtensions
   /// <param name="label">What should be true of the dataset, as a sentence.</param>
   /// <param name="at">
   /// The timings the check runs at; <see cref="CheckAt.Auto"/> lets the engine
-  /// derive them from the item's role and binding (ADR 0013).
+  /// derive them from the item's role and binding.
   /// </param>
   /// <param name="severity">What a failure does; <see cref="CheckSeverity.Error"/> by default.</param>
   /// <param name="id">
@@ -83,7 +83,7 @@ public static class ItemAnchorCheckExtensions
   /// </param>
   /// <param name="ttl">
   /// How long a cached pass stays good when the data is unchanged; by default,
-  /// for as long as the data is unchanged (ADR 0014).
+  /// for as long as the data is unchanged.
   /// </param>
   /// <param name="conditionSource">Filled in by the compiler.</param>
   public static ItemAnchor<IEnumerable<TRow>, TEnv> Check<TRow, TEnv>(

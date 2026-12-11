@@ -11,7 +11,7 @@ namespace Flowthru.Core.Tests.Hosting;
 /// acquires every registered <see cref="IFlowResourceProvider"/>'s
 /// <see cref="IFlowResource"/> before pre-flight, runs the flow, and
 /// releases LIFO afterwards — the bracket invariant from §2.6 / Phase 1.
-/// Resource setup is the host's job (ADR 0011), so catalogs declare none.
+/// Resource setup is the host's job, so catalogs declare none.
 /// </summary>
 [TestFixture]
 public class FlowResourceLifecycleTests

@@ -10,7 +10,7 @@ using SysIO = System.IO;
 namespace Flowthru.Extensions.Metadata.Json.Tests;
 
 /// <summary>
-/// ADR 0012: the JSON metadata reports each item's pre-flight checks, built-in
+/// The JSON metadata reports each item's pre-flight checks, built-in
 /// checks like any other, and each resource's checks once with the items they
 /// affect.
 /// </summary>

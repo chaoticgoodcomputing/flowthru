@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis;
 namespace Flowthru.Core.SourceGenerators.Tests;
 
 /// <summary>
-/// Design-time tests for ADR 0011's environment-switching <c>Bind</c>,
+/// Design-time tests for the environment-switching <c>Bind</c>,
 /// compiled against the real Flowthru.Core: it exists only on catalogs over a
 /// closed environment type, its switch needs no discard arm, and a service
 /// named with <c>Using&lt;TService&gt;()</c> flows into extension members

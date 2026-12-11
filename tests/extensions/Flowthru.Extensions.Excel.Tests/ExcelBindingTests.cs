@@ -8,7 +8,7 @@ using Microsoft.Extensions.Configuration;
 namespace Flowthru.Extensions.Excel.Tests;
 
 /// <summary>
-/// ADR 0011: <c>.Bind(b =&gt; b.Excel().AtPath(…).WithSheet(…))</c> yields an
+/// <c>.Bind(b =&gt; b.Excel().AtPath(…).WithSheet(…))</c> yields an
 /// inspectable, read-only Excel binding description whose sheet and null
 /// sentinels configuration can override.
 /// </summary>

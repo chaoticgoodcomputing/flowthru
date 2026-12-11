@@ -49,7 +49,7 @@ Source generators and code fixes are Core concerns, not a specialty:
 - **Source generators** cover gaps in C#'s language that FP-in-types can't reach — emitting marker interfaces from `[FlowthruSchema]` that gate serializer compatibility, generating Step metadata for caching, generating Python interop bindings, etc. Reach for FP/Prelude first; reach for source generation when the language won't let you.
 - **Code fixes** are how design-time errors become *actionable*. Because Flowthru surfaces more breaking errors earlier than runtime-only frameworks, every Roslyn diagnostic Core emits should ship with a code fix: "this is wrong" *and* "here's how to fix it." Without the fix, the early error is a tax; with the fix, it's a feature.
 
-Every new analyzer or source-generator diagnostic ships with its companion code fix as part of the same change.
+Every new analyzer or source-generator diagnostic ships with its companion code fix as part of the same change, and that fix supports Fix All at solution scope. Code migrations ship as code fixes that users apply with `dotnet format analyzers --diagnostics FTxxxx`, and `dotnet format` applies only fixes whose `GetFixAllProvider()` supports `FixAllScope.Solution`. Use `WellKnownFixAllProviders.BatchFixer` when the fix's edits are independent and stay in the diagnostic's document. Otherwise write a Fix All provider that plans every diagnostic in scope, and test it across several documents. `FixAllScopeTests` in each code-fix test project enforces the rule.
 
 Diagnostic IDs in Core use the bare `FT` prefix (`FT1301`, `FT1303`, ...). Bare `FT` is reserved for Core analyzers and source generators; extensions allocate their own `FT<suffix>` namespace — see [src/extensions/CONTRIBUTING.md](/src/extensions/CONTRIBUTING.md#diagnostic-id-namespaces). The reservation prevents collisions when Core adds new diagnostics and lets each owner version their numbering independently.
 
@@ -80,7 +80,7 @@ There is no formal graduation criterion for what earns a place in Prelude; the L
 - Keep the [[Error Surface]] biased toward [[Design-time error|design-time]] and [[Pre-flight error|pre-flight]] — minimize [[Runtime error (phase)|runtime]] failures
 - Provide clear extension points for Extension Developers; ship Core changes that fail dependent extensions at compile time, not runtime
 - Reason in correct FP terms ([[Closed sum]], [[Kleisli arrow]], [[Combinator]], [[Applicative vs monadic composition]]) — the architecture's correctness depends on it
-- Ship every new Roslyn diagnostic with a companion code fix
+- Ship every new Roslyn diagnostic with a companion code fix that supports Fix All at solution scope
 
 _Avoid_: framework maintainer (Core Developer is the specific Flowthru role)
 

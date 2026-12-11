@@ -4,8 +4,8 @@ using Flowthru.Data.Schema;
 namespace Flowthru.Data.Catalog;
 
 /// <summary>
-/// Names a fixture file for an FUnit item test, and the format it's stored in
-/// (ADR 0015). For that test, the item is bound to the fixture instead of its
+/// Names a fixture file for an FUnit item test, and the format it's stored in.
+/// For that test, the item is bound to the fixture instead of its
 /// own <c>.Bind</c>, so a check can be tested against a CSV or JSON file
 /// whatever the item is stored as.
 /// </summary>

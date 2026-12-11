@@ -7,7 +7,7 @@ using Microsoft.Extensions.Configuration;
 namespace Flowthru.Extensions.Csv.Tests;
 
 /// <summary>
-/// ADR 0011: <c>.Bind(b =&gt; b.Csv().AtPath(…))</c> yields an inspectable CSV
+/// <c>.Bind(b =&gt; b.Csv().AtPath(…))</c> yields an inspectable CSV
 /// binding description; the adapter is built only from the resolved
 /// description.
 /// </summary>

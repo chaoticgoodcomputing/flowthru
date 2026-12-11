@@ -3,7 +3,7 @@ using Flowthru.Data.Storage;
 namespace Flowthru.Data.Quality;
 
 /// <summary>
-/// The labels of the built-in checks (ADR 0012): structural checks a binding
+/// The labels of the built-in checks: structural checks a binding
 /// answers through the adapter's probes. They're opt-in: an item runs only the
 /// ones it declares (<c>.CheckExists()</c>, <c>.CheckConformsToSchema()</c>,
 /// <c>.CheckEveryRowDeserializes()</c>, <c>.CheckWriteTarget()</c>), each at
@@ -305,7 +305,7 @@ internal sealed record BuiltinOutcome(
 }
 
 /// <summary>
-/// A built-in check an item declared (ADR 0012; opt-in since 2026-11-30), with
+/// A built-in check an item declared (opt-in since 2026-11-30), with
 /// the timings it asked for.
 /// </summary>
 /// <param name="Kind">Which of the four built-ins it is.</param>

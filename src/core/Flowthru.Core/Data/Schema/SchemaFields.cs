@@ -5,8 +5,7 @@ namespace Flowthru.Data.Schema;
 
 /// <summary>
 /// One field of a schema record: its serialized name and the authoritative
-/// definition it inherits from its column NewType
-/// ([ADR-0016](/src/core/docs/adr/0016-catalog-metadata.md)).
+/// definition it inherits from its column NewType.
 /// </summary>
 /// <param name="Name">
 /// The serialized field name: <see cref="SerializedLabelAttribute.Label"/>

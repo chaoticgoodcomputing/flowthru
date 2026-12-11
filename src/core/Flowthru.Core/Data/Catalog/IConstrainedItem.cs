@@ -5,7 +5,7 @@ namespace Flowthru.Data.Catalog;
 /// <summary>
 /// An item that carries the trait requirements its anchor declared with
 /// <c>.Constrain(…)</c>, next to the traits its bound storage actually has,
-/// so hermetic pre-flight can compare the two (ADR 0011).
+/// so hermetic pre-flight can compare the two.
 /// </summary>
 internal interface IConstrainedItem
 {

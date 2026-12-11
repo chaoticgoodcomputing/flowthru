@@ -15,7 +15,7 @@ public enum WriteMode
 
 /// <summary>
 /// The facts about a binding description that decide when its item's checks
-/// run (ADR 0013): its write mode, whether it can stage a write, whether its
+/// run: its write mode, whether it can stage a write, whether its
 /// format's round trip can change values, and whether it lives in memory.
 /// Reported by <see cref="IBinding{T}.Traits"/>, without I/O.
 /// </summary>

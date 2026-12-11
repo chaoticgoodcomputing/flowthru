@@ -91,8 +91,7 @@
       so it can statically check the project's locked Python deps
       against the algebra closure (base extension requirements + every
       [PythonPackageRequirement]-decorated capability). Condition guards
-      against projects that don't use uv. Per
-      [ADR-0001](/src/extensions/Flowthru.Extensions.Python/docs/adr/0001-python-requirements-algebra.md).
+      against projects that don't use uv.
     -->
     <AdditionalFiles Include="uv.lock"
                      Condition="Exists('uv.lock')"

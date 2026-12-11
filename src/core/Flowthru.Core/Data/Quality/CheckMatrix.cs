@@ -10,18 +10,18 @@ public enum CheckMatrixEntry
   /// <summary>A check declared on an item, built-ins included.</summary>
   Check = 0,
 
-  /// <summary>An observation declared on an item (ADR 0017): a value, never a gate.</summary>
+  /// <summary>An observation declared on an item: a value, never a gate.</summary>
   Observation = 1,
 
   /// <summary>
-  /// A check a binding contributed on a shared resource (ADR 0012), listed
+  /// A check a binding contributed on a shared resource, listed
   /// once per resource and label however many items contribute it.
   /// </summary>
   ResourceCheck = 2,
 }
 
 /// <summary>
-/// One row of the checks × timings matrix (ADR 0013): a declared check,
+/// One row of the checks × timings matrix: a declared check,
 /// observation or resource check, its item's role in the flows, and the
 /// timings it resolves to in the selected environment.
 /// </summary>
@@ -53,7 +53,7 @@ public sealed record CheckTimingRow(
 }
 
 /// <summary>
-/// The resolved checks × timings matrix of a flow (ADR 0013). It differs per
+/// The resolved checks × timings matrix of a flow. It differs per
 /// environment, because binding traits do, so it's shown
 /// (<c>flowthru catalog list --env &lt;name&gt;</c>) rather than written in code.
 /// </summary>
@@ -89,7 +89,7 @@ public static class CheckMatrix
     var seen = new HashSet<string>(StringComparer.Ordinal);
     foreach (var item in items)
     {
-      // An item that declares only built-ins has rows too (ADR 0012, opt-in).
+      // An item that declares only built-ins has rows too (opt-in).
       if (item is not ICheckedItem checkedItem || !seen.Add(item.Label))
         continue;
       rows.AddRange(checkedItem.ResolveTimings(written.Contains(item.Label)));

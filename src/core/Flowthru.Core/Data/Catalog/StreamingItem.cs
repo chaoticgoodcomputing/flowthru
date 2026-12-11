@@ -36,7 +36,7 @@ internal sealed class StreamingItem<TRow> : IReadOnlyItem<FlowSource<TRow>>, IHa
   public IReadOnlyList<ServiceDependency> ServiceDependencies => _origin.ServiceDependencies;
 
   /// <summary>
-  /// The stream, or a refusal when the origin is marked invalid (ADR 0013):
+  /// The stream, or a refusal when the origin is marked invalid:
   /// checked here as well as at the step, since a view wrapping this one can
   /// carry its own label. The origin's <c>BeforeRead</c> checks judge the rows
   /// as they're pulled.
