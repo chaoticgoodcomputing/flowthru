@@ -459,10 +459,12 @@ public static class FlowthruCli
           .ConfigureAwait(false);
       }
     }
-    foreach (var label in report.LiftedInvalidMarks)
+    foreach (var label in report.InvalidItems)
     {
       await Console
-        .Out.WriteLineAsync($"↺ {label}: invalid mark lifted (its checks pass on what's stored)")
+        .Out.WriteLineAsync(
+          $"⊘ {label}: marked invalid; readers refuse it until a step rewrites it"
+        )
         .ConfigureAwait(false);
     }
     if (!any)

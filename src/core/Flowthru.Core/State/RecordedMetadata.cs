@@ -52,10 +52,11 @@ public sealed record RecordedMetadata(
   >(StringComparer.Ordinal);
 
   /// <summary>
-  /// Items whose stored data failed an <c>AfterWrite</c> check that couldn't
-  /// be withheld, by item label. Readers refuse a marked item until a step
-  /// rewrites it and its checks pass, or <c>flowthru check</c> finds the check
-  /// passing on what's stored.
+  /// Items whose stored data failed an Error check, by item label: an
+  /// <c>AfterWrite</c> check that couldn't be withheld, or a check
+  /// <c>flowthru check</c> ran on an item a step writes. Readers refuse a
+  /// marked item until a step rewrites it and its checks pass; nothing else
+  /// clears a mark.
   /// </summary>
   public IReadOnlyDictionary<string, InvalidItemMark> InvalidItems
   {
@@ -93,9 +94,10 @@ public static class RecordedMetadataSchema
   /// <list type="bullet">
   ///   <item><c>1</c>: invalid-item marks, moved out of the version 3 cache manifest.</item>
   ///   <item><c>2</c>: ownership records of the namespaces <c>flowthru clean</c> may drop.</item>
+  ///   <item><c>3</c>: each invalid mark keyed by every check it failed, with the check's definition and the fingerprint of the data it judged.</item>
   /// </list>
   /// </remarks>
-  public const int CurrentVersion = 2;
+  public const int CurrentVersion = 3;
 
   /// <summary>The document name <c>flowthru migrate</c> and upgraders use for recorded metadata.</summary>
   public const string Document = "flowthru.metadata";

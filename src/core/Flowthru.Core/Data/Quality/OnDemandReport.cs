@@ -15,11 +15,12 @@ public sealed record OnDemandReport(
 )
 {
   /// <summary>
-  /// The items whose invalid mark this check lifted: the check that
-  /// set it, and every other Error check judged with it, passed on what's
-  /// stored now.
+  /// The checked items marked invalid once the check is done: marked by an
+  /// earlier write, or by an Error check this one found failing on an item a
+  /// step writes. A check never clears a mark, even when everything passes:
+  /// only a step rewriting the item does.
   /// </summary>
-  public IReadOnlyList<string> LiftedInvalidMarks { get; init; } = [];
+  public IReadOnlyList<string> InvalidItems { get; init; } = [];
 
   /// <summary>Nothing checked.</summary>
   public static OnDemandReport Empty { get; } = new([], [], []);

@@ -289,21 +289,97 @@ public sealed class CheckCache
   }
 
   /// <summary>
-  /// Mark <paramref name="itemLabel"/> invalid: its stored data failed an
-  /// <c>AfterWrite</c> check that couldn't be withheld. Readers
-  /// refuse it until a step rewrites it and its checks pass, or
-  /// <c>flowthru check</c> finds the check passing on what's stored.
+  /// Replace the mark of <paramref name="itemLabel"/> with
+  /// <paramref name="failures"/>: a step rewrote it, and these are the checks
+  /// the stored data failed. Readers refuse it until a step rewrites it and
+  /// its checks pass (<see cref="ClearInvalid"/>).
   /// </summary>
-  public void MarkInvalid(string itemLabel, string checkId, string checkLabel, string detail)
+  /// <param name="itemLabel">The item's label.</param>
+  /// <param name="failures">Each failed check, by check id.</param>
+  /// <exception cref="ArgumentException"><paramref name="failures"/> is empty.</exception>
+  public void MarkInvalid(string itemLabel, IReadOnlyDictionary<string, MarkedFailure> failures)
   {
+    ArgumentNullException.ThrowIfNull(failures);
+    if (failures.Count == 0)
+      throw new ArgumentException(
+        "A mark records at least one failed check; a rewrite that passes clears it instead.",
+        nameof(failures)
+      );
     var now = _clock.GetUtcNow();
-    var mark = new InvalidItemMark(checkId, checkLabel, detail, now);
+    var mark = new InvalidItemMark(
+      new Dictionary<string, MarkedFailure>(failures, StringComparer.Ordinal),
+      now
+    );
     lock (_gate)
     {
       _marks[itemLabel] = mark;
       _invalidity[itemLabel] = new InvalidityChange(mark, now);
     }
   }
+
+  /// <summary>
+  /// Add <paramref name="failures"/> to the mark of
+  /// <paramref name="itemLabel"/>, marking it invalid if it isn't: checks
+  /// failed on its stored data outside a write (<c>flowthru check</c>). Each
+  /// replaces the entry its check had; no entry is removed.
+  /// </summary>
+  /// <param name="itemLabel">The item's label.</param>
+  /// <param name="failures">Each failed check, by check id; nothing changes when empty.</param>
+  public void AddToMark(string itemLabel, IReadOnlyDictionary<string, MarkedFailure> failures)
+  {
+    ArgumentNullException.ThrowIfNull(failures);
+    if (failures.Count == 0)
+      return;
+    var now = _clock.GetUtcNow();
+    lock (_gate)
+    {
+      var merged = _marks.TryGetValue(itemLabel, out var prior)
+        ? new Dictionary<string, MarkedFailure>(prior.Failures, StringComparer.Ordinal)
+        : new Dictionary<string, MarkedFailure>(StringComparer.Ordinal);
+      foreach (var (checkId, failure) in failures)
+        merged[checkId] = failure;
+      var mark = new InvalidItemMark(merged, now);
+      _marks[itemLabel] = mark;
+      _invalidity[itemLabel] = new InvalidityChange(mark, now);
+    }
+  }
+
+  /// <summary>
+  /// <see cref="MarkInvalid(string, IReadOnlyDictionary{string, MarkedFailure})"/>
+  /// with the failed Error checks of <paramref name="report"/>, judged at
+  /// <paramref name="timing"/> on data with <paramref name="itemFingerprint"/>.
+  /// </summary>
+  internal void MarkInvalid(
+    string itemLabel,
+    ItemReport report,
+    CheckAt timing,
+    string? itemFingerprint
+  ) =>
+    MarkInvalid(
+      itemLabel,
+      InvalidItemMark.FailuresOf(report, timing, itemFingerprint, _clock.GetUtcNow())
+    );
+
+  /// <summary>
+  /// <see cref="AddToMark(string, IReadOnlyDictionary{string, MarkedFailure})"/>
+  /// with the failed Error checks of <paramref name="report"/>, judged at
+  /// <paramref name="timing"/> on data with <paramref name="itemFingerprint"/>.
+  /// </summary>
+  internal void AddToMark(
+    string itemLabel,
+    ItemReport report,
+    CheckAt timing,
+    string? itemFingerprint
+  ) =>
+    AddToMark(
+      itemLabel,
+      InvalidItemMark.FailuresOf(report, timing, itemFingerprint, _clock.GetUtcNow())
+    );
+
+  /// <summary>
+  /// The current time on this cache's clock, for entries built outside it.
+  /// </summary>
+  internal DateTimeOffset Now => _clock.GetUtcNow();
 
   /// <summary>Why <paramref name="itemLabel"/> is invalid; <c>null</c> when it's valid.</summary>
   public InvalidItemMark? InvalidMark(string itemLabel)
@@ -316,8 +392,7 @@ public sealed class CheckCache
 
   /// <summary>
   /// Clear the invalid mark of <paramref name="itemLabel"/>: a step rewrote
-  /// it and its checks passed, or <c>flowthru check</c> found the stored data
-  /// passing.
+  /// it and its checks passed. Nothing else clears a mark.
   /// </summary>
   public void ClearInvalid(string itemLabel)
   {

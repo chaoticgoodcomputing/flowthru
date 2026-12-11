@@ -176,9 +176,9 @@ internal static class InPlaceChecks
   /// <summary>
   /// Once a write that couldn't be withheld committed: the item's
   /// <c>AfterWrite</c> checks judge what it stores, by a separate read. A
-  /// failure leaves the data in place, marked invalid. On a pass the outcomes
-  /// are recorded against the stored fingerprint and any invalid mark is
-  /// lifted; <paramref name="settled"/> (the outcomes a streaming sink judged
+  /// failure leaves the data in place, its mark replaced by every check it
+  /// failed. On a pass the outcomes are recorded against the stored
+  /// fingerprint and any invalid mark is cleared; <paramref name="settled"/> (the outcomes a streaming sink judged
   /// on the rows it wrote) counts only when the store holds exactly those
   /// rows, an overwrite through a lossless binding.
   /// </summary>
@@ -207,7 +207,12 @@ internal static class InPlaceChecks
           error.Detail ?? "",
           CheckAt.AfterWrite
         );
-        cache?.MarkInvalid(item.Label, failure.CheckId, failure.CheckLabel, failure.Detail);
+        cache?.MarkInvalid(
+          item.Label,
+          afterWrite,
+          CheckAt.AfterWrite,
+          await item.FingerprintAsync(ct).ConfigureAwait(false)
+        );
         if (
           CheckRunScope.Current?.Recorder is { } recorder
           && await recorder.MarkInvalid(item.Label, afterWrite).Run(ct).ConfigureAwait(false)

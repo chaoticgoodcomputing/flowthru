@@ -256,7 +256,20 @@ public class CheckCommandTests
       new Dictionary<string, InvalidityChange>
       {
         [itemLabel] = new InvalidityChange(
-          new InvalidItemMark(checkLabel.Replace(' ', '-'), checkLabel, "1 of 1 rows fail", now),
+          new InvalidItemMark(
+            new Dictionary<string, MarkedFailure>
+            {
+              [checkLabel.Replace(' ', '-')] = new(
+                checkLabel,
+                DefinitionHash: "",
+                ItemFingerprint: null,
+                CheckAt.AfterWrite,
+                "1 of 1 rows fail",
+                now
+              ),
+            },
+            now
+          ),
           now
         ),
       }
@@ -271,7 +284,7 @@ public class CheckCommandTests
   }
 
   [Test]
-  public async Task Check_LiftsAnInvalidMark_WhenTheCheckThatSetItNowPasses()
+  public async Task Check_NeverClearsAnInvalidMark_EvenWhenEveryCheckPasses()
   {
     Write("orders.json", new Order("O1", 5m));
     Write("copy.json", new Order("O1", 5m));
@@ -281,23 +294,38 @@ public class CheckCommandTests
     var exit = await Check(new[] { "check" }, output: output);
 
     Assert.That(exit, Is.EqualTo(0));
-    Assert.That(output.ToString(), Does.Contain("Copy: invalid mark lifted"));
-    Assert.That(await IsMarkedInvalid("Copy"), Is.False);
+    Assert.That(output.ToString(), Does.Contain("✓ Copy: ids should not be blank"));
+    Assert.That(
+      output.ToString(),
+      Does.Contain("⊘ Copy: marked invalid; readers refuse it until a step rewrites it")
+    );
+    Assert.That(await IsMarkedInvalid("Copy"), Is.True);
   }
 
   [Test]
-  public async Task Check_KeepsAnInvalidMark_WhileTheCheckThatSetItStillFails()
+  public async Task Check_MarksAnItemAStepWritesInvalid_WhenOneOfItsChecksFails()
   {
     Write("orders.json", new Order("O1", 5m));
     Write("copy.json", new Order("", 5m));
-    await MarkInvalid("Copy", "ids should not be blank");
     var output = new StringWriter();
 
     var exit = await Check(new[] { "check" }, output: output);
 
     Assert.That(exit, Is.EqualTo(1));
-    Assert.That(output.ToString(), Does.Not.Contain("invalid mark lifted"));
+    Assert.That(output.ToString(), Does.Contain("⊘ Copy: marked invalid"));
     Assert.That(await IsMarkedInvalid("Copy"), Is.True);
+  }
+
+  [Test]
+  public async Task Check_NeverMarksAnInputNoStepWrites()
+  {
+    Write("orders.json", new Order("O1", -5m));
+    Write("copy.json", new Order("O1", 5m));
+
+    var exit = await Check(new[] { "check" });
+
+    Assert.That(exit, Is.EqualTo(1));
+    Assert.That(await IsMarkedInvalid("Orders"), Is.False);
   }
 
   [Test]

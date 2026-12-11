@@ -371,8 +371,9 @@ public sealed class StateMigrator
   }
 
   /// <summary>
-  /// Merge <paramref name="moves"/> into the document's marks, keeping the
-  /// later of two marks on one item. Returns the labels whose mark changed.
+  /// Merge <paramref name="moves"/>, marks in the cache manifest's shape, into
+  /// the document's marks in the current shape, keeping the later of two
+  /// marks on one item. Returns the labels whose mark changed.
   /// </summary>
   private static List<string> MergeMarks(
     JsonObject document,
@@ -389,7 +390,7 @@ public sealed class StateMigrator
     {
       if (marks[label] is JsonObject existing && RecordedAt(existing) >= RecordedAt(mark))
         continue;
-      marks[label] = mark.DeepClone();
+      marks[label] = RecordedMetadataMarkFailuresUpgrader.UpgradeMark(label, mark);
       added.Add(label);
     }
     return added;

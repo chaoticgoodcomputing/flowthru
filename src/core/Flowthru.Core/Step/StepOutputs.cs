@@ -132,7 +132,8 @@ public static class StepOutputs
     }
 
     // Every output is written and passed: record the outcomes against what
-    // the stores now hold, and lift any invalid mark.
+    // the stores now hold, and clear any invalid mark: a rewrite that passes
+    // replaces the mark with its results, which are none.
     if (CheckCache.Current is { } cache)
     {
       foreach (var output in outputs)
@@ -160,11 +161,19 @@ public static class StepOutputs
         continue;
       cache.MarkInvalid(
         output.Label,
-        DiscardedCheckId,
-        "the step's other outputs should pass their audit",
-        failedLabel is null
-          ? "discarded: another output of the step that wrote it failed"
-          : $"discarded: '{failedLabel}', another output of the step that wrote it, failed"
+        new Dictionary<string, MarkedFailure>
+        {
+          [DiscardedCheckId] = new MarkedFailure(
+            "the step's other outputs should pass their audit",
+            DefinitionHash: "",
+            ItemFingerprint: null,
+            CheckAt.AfterWrite,
+            failedLabel is null
+              ? "discarded: another output of the step that wrote it failed"
+              : $"discarded: '{failedLabel}', another output of the step that wrote it, failed",
+            cache.Now
+          ),
+        }
       );
     }
   }
@@ -218,7 +227,7 @@ public abstract class StepOutput
 
   /// <summary>
   /// Once every output is written and passed: record the checks' outcomes
-  /// against the stored fingerprint and lift the item's invalid mark.
+  /// against the stored fingerprint and clear the item's invalid mark.
   /// </summary>
   internal abstract Task RecordAsync(CheckCache cache, CancellationToken ct);
 
@@ -308,6 +317,8 @@ internal sealed class StepOutput<T> : StepOutput
       return FlowIO.Pure<RuntimeError?>(null);
     var item = _checked!;
     var stored = _staged?.Load() ?? item.Storage.Load();
+    var cache = CheckCache.Current;
+    var recorder = CheckRunScope.Current?.Recorder;
     return stored.Bind<RuntimeError?>(value =>
     {
       var report = item.EvaluateAt(CheckAt.AfterWrite, _role, value, out _);
@@ -315,17 +326,28 @@ internal sealed class StepOutput<T> : StepOutput
       var failure = Failure(report, CheckAt.AfterWrite);
       if (failure is null || _staged is not null)
         return FlowIO.Pure<RuntimeError?>(failure);
-      // The write can't be withheld: the data stays, marked invalid, and
-      // readers refuse it until a step rewrites it and it passes.
-      CheckCache.Current?.MarkInvalid(
-        item.Label,
-        failure.CheckId,
-        failure.CheckLabel,
-        failure.Detail
-      );
-      return CheckRunScope.Current?.Recorder is { } recorder
-        ? recorder.MarkInvalid(item.Label, report).Map<RuntimeError?>(_ => failure)
-        : FlowIO.Pure<RuntimeError?>(failure);
+      // The write can't be withheld: the data stays, its mark replaced by
+      // every check it failed, and readers refuse it until a step rewrites
+      // it and it passes.
+      return FlowIO
+        .LiftAsync(
+          async ct =>
+          {
+            cache?.MarkInvalid(
+              item.Label,
+              report,
+              CheckAt.AfterWrite,
+              await item.FingerprintAsync(ct).ConfigureAwait(false)
+            );
+            return FlowUnit.Default;
+          },
+          source: $"StepOutputs.MarkInvalid[{item.Label}]"
+        )
+        .Bind(_ =>
+          recorder is not null
+            ? recorder.MarkInvalid(item.Label, report).Map<RuntimeError?>(_ => failure)
+            : FlowIO.Pure<RuntimeError?>(failure)
+        );
     });
   }
 

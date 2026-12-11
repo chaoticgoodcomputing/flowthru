@@ -72,14 +72,16 @@ public static class StepInputs
       ? FlowIO.Fail<T>(Refused(itemLabel, invalid))
       : null;
 
-  private static RuntimeError.CheckFailed Refused(string itemLabel, InvalidItemMark invalid) =>
-    new(
+  private static RuntimeError.CheckFailed Refused(string itemLabel, InvalidItemMark invalid)
+  {
+    var (checkId, earliest) = invalid.Earliest();
+    return new(
       itemLabel,
-      invalid.CheckId,
-      invalid.CheckLabel,
-      $"the item is marked invalid: its stored data failed this check after it was written "
-        + $"({invalid.Detail}); a step must rewrite it so its checks pass, or `flowthru check` "
-        + "must find them passing, before it can be read",
-      CheckAt.AfterWrite
+      checkId,
+      earliest.CheckLabel,
+      $"the item is marked invalid: its stored data failed {invalid.Describe()}; a step must "
+        + "rewrite it so its checks pass before it can be read",
+      earliest.Timing
     );
+  }
 }

@@ -71,7 +71,7 @@ public class CheckCacheFlowTests
     catch (IOException) { }
   }
 
-  private string PathOf(string name) => Path.Combine(_dir, name);
+  internal string PathOf(string name) => Path.Combine(_dir, name);
 
   private static void WriteJson(string path, IEnumerable<Company> rows) =>
     File.WriteAllText(
@@ -79,7 +79,7 @@ public class CheckCacheFlowTests
       "[" + string.Join(",", rows.Select(r => $"{{\"Id\":\"{r.Id}\",\"Rating\":{r.Rating}}}")) + "]"
     );
 
-  private async Task<FlowResult> RunAsync<TCatalog>(
+  internal async Task<FlowResult> RunAsync<TCatalog>(
     Func<TCatalog> catalog,
     Func<TCatalog, BuiltFlow> flow,
     FlowSliceStrategy? slice = null,
@@ -417,9 +417,9 @@ public class CheckCacheFlowTests
     Assert.That(consumed, Is.EqualTo(2));
   }
 
-  // ── A passing flowthru check lifts the invalid mark ─────────────────────
+  // ── Marks clear only on a rewrite ───────────────────────────────────────
 
-  private async Task<OnDemandReport> CheckAsync<TCatalog>(
+  internal async Task<OnDemandReport> CheckAsync<TCatalog>(
     Func<TCatalog> catalog,
     Func<TCatalog, BuiltFlow> flow
   )
@@ -441,13 +441,76 @@ public class CheckCacheFlowTests
     return await sp.GetRequiredService<IFlowthruService>().CheckAsync();
   }
 
-  [Test]
-  public async Task AFlowthruCheck_ThatFindsTheFailedCheckPassing_LiftsTheInvalidMark()
+  /// <summary>The mark recorded for <paramref name="itemLabel"/>; <c>null</c> when it's valid.</summary>
+  private async Task<InvalidItemMark?> MarkOf(string itemLabel)
   {
-    var mid = new FingerprintedStore<IEnumerable<Company>>();
-    var consumed = 0;
-    InvalidCatalog Catalog() => new(PathOf("companies.json"), mid, PathOf("out.json"));
-    BuiltFlow Flow(InvalidCatalog c) =>
+    var load = await RecordedMetadataStore.LoadAsync(
+      ItemFactory.Singleton.Json<RecordedMetadata>("flowthru.metadata", _metadataPath)
+    );
+    Assert.That(load.TryGetMetadata(out var metadata), Is.True, $"refused: {load}");
+    return metadata!.InvalidItems.GetValueOrDefault(itemLabel);
+  }
+
+  /// <summary>
+  /// A catalog whose written item <c>Mid</c> has two checks at
+  /// <c>AfterWrite</c> and on demand, and one only on demand; its input has
+  /// one on-demand check of its own.
+  /// </summary>
+  public sealed class MarkCatalog(
+    string input,
+    FingerprintedStore<IEnumerable<Company>> mid,
+    string output
+  ) : CatalogAbstract
+  {
+    public IItem<IEnumerable<Company>> Companies =>
+      Declare(
+        Item.Of<IEnumerable<Company>>("Companies")
+          .CheckEach(
+            condition: c => c.Rating <= 1m,
+            label: "input ratings should be at most one",
+            at: CheckAt.OnDemand
+          )
+          .Bind(b => b.Json().AtPath(input))
+      );
+
+    public IItem<IEnumerable<Company>> Mid =>
+      Declare(
+        Item.Of<IEnumerable<Company>>("Mid")
+          .CheckEach(
+            condition: c => c.Rating >= 0m,
+            label: "rating should not be negative",
+            at: CheckAt.AfterWrite | CheckAt.OnDemand
+          )
+          .CheckEach(
+            condition: c => c.Id.Length > 0,
+            label: "ids should not be blank",
+            at: CheckAt.AfterWrite | CheckAt.OnDemand
+          )
+          .CheckEach(
+            condition: c => c.Rating <= 1m,
+            label: "rating should be at most one",
+            at: CheckAt.OnDemand
+          )
+          .Bind(_ => mid.Binding())
+      );
+
+    public IItem<IEnumerable<Company>> Out =>
+      Declare(Item.Of<IEnumerable<Company>>("Out").Bind(b => b.Json().AtPath(output)));
+
+    /// <summary>The declared check of <c>Mid</c> labelled <paramref name="label"/>.</summary>
+    public ItemCheck<IEnumerable<Company>> MidCheck(string label) =>
+      ((Item<IEnumerable<Company>>)Mid).Checks.Single(c => c.Label == label);
+  }
+
+  private sealed class MarkHarness(CheckCacheFlowTests tests)
+  {
+    public FingerprintedStore<IEnumerable<Company>> Mid { get; } = new();
+    public int Consumed { get; private set; }
+
+    public MarkCatalog Catalog() =>
+      new(tests.PathOf("companies.json"), Mid, tests.PathOf("out.json"));
+
+    public BuiltFlow Flow(MarkCatalog c) =>
       FlowBuilder.CreateFlow(
         "main",
         p =>
@@ -456,7 +519,7 @@ public class CheckCacheFlowTests
               "consume",
               (IEnumerable<Company> r) =>
               {
-                consumed++;
+                Consumed++;
                 return r;
               },
               c.Mid,
@@ -464,35 +527,153 @@ public class CheckCacheFlowTests
               codeVersion: null
             )
       );
-    var onlyConsume = new FlowSliceStrategy.Only(new HashSet<string> { "consume" });
 
+    public Task<FlowResult> Run() => tests.RunAsync(Catalog, Flow);
+
+    public Task<FlowResult> Consume() =>
+      tests.RunAsync(Catalog, Flow, new FlowSliceStrategy.Only(new HashSet<string> { "consume" }));
+
+    public Task<OnDemandReport> Check() => tests.CheckAsync(Catalog, Flow);
+  }
+
+  [Test]
+  public async Task AnItemFixedByHand_StaysMarked_UntilAStepRewritesIt()
+  {
+    var h = new MarkHarness(this);
     WriteJson(PathOf("companies.json"), [new Company("C1", -1m)]);
-    var bad = await RunAsync(Catalog, Flow);
-    Assert.That(bad.IsSuccess, Is.False);
+    Assert.That((await h.Run()).IsSuccess, Is.False);
 
-    // Still bad: the check runs, fails again, and the mark stands.
-    var stillBad = await CheckAsync(Catalog, Flow);
-    Assert.That(stillBad.HasErrors, Is.True);
+    // Fixed out of band: every check passes on what's stored now, and the
+    // mark stands anyway, since failing data is no better than missing data.
+    h.Mid.Put([.. Good]);
+    var check = await h.Check();
+    Assert.That(check.HasErrors, Is.False);
     Assert.That(
-      stillBad.Items.Single(i => i.ItemLabel == "Mid").Failed("rating should not be negative"),
+      check.Items.Single(i => i.ItemLabel == "Mid").Passed("rating should not be negative"),
       Is.True
     );
-    Assert.That(stillBad.LiftedInvalidMarks, Is.Empty);
-    var refused = await RunAsync(Catalog, Flow, onlyConsume);
-    Assert.That(refused.IsSuccess, Is.False, "the mark still stands");
+    Assert.That(check.InvalidItems, Is.EqualTo(new[] { "Mid" }));
+    Assert.That(await MarkOf("Mid"), Is.Not.Null);
+    var refused = await h.Consume();
+    Assert.That(refused.IsSuccess, Is.False, "only a rewrite clears the mark");
+    Assert.That(h.Consumed, Is.EqualTo(0));
 
-    // Fixed out of band: no step rewrites it, but flowthru check finds it passing.
-    mid.Put([.. Good]);
-    var check = await CheckAsync(Catalog, Flow);
-    Assert.That(check.HasErrors, Is.False);
-    var midReport = check.Items.Single(i => i.ItemLabel == "Mid");
-    Assert.That(midReport.Passed("rating should not be negative"), Is.True);
-    Assert.That(midReport["rating should not be negative"].Reused, Is.False);
-    Assert.That(check.LiftedInvalidMarks, Is.EqualTo(new[] { "Mid" }));
+    // A step rewrites it, and its checks pass.
+    WriteJson(PathOf("companies.json"), Good);
+    var rewritten = await h.Run();
+    Assert.That(rewritten.IsSuccess, Is.True, rewritten.FirstFailure?.Error.Message);
+    Assert.That(await MarkOf("Mid"), Is.Null);
+    Assert.That(h.Consumed, Is.EqualTo(1));
+  }
 
-    var accepted = await RunAsync(Catalog, Flow, onlyConsume);
-    Assert.That(accepted.IsSuccess, Is.True, accepted.FirstFailure?.Error.Message);
-    Assert.That(consumed, Is.EqualTo(1));
+  [Test]
+  public async Task EveryFailingCheck_IsInTheMark_WithItsDefinitionAndTheDataItJudged()
+  {
+    var h = new MarkHarness(this);
+    WriteJson(PathOf("companies.json"), [new Company("", -1m)]);
+
+    Assert.That((await h.Run()).IsSuccess, Is.False);
+
+    var mark = await MarkOf("Mid");
+    var rating = h.Catalog().MidCheck("rating should not be negative");
+    var ids = h.Catalog().MidCheck("ids should not be blank");
+    Assert.That(mark, Is.Not.Null);
+    Assert.That(mark!.Failures.Keys, Is.EquivalentTo(new[] { rating.Id, ids.Id }));
+    Assert.That(mark.Failures[rating.Id].CheckLabel, Is.EqualTo(rating.Label));
+    Assert.That(mark.Failures[rating.Id].DefinitionHash, Is.EqualTo(rating.DefinitionHash));
+    Assert.That(mark.Failures[ids.Id].DefinitionHash, Is.EqualTo(ids.DefinitionHash));
+    Assert.That(mark.Failures[rating.Id].Timing, Is.EqualTo(CheckAt.AfterWrite));
+    Assert.That(
+      mark.Failures.Values.Select(f => f.ItemFingerprint),
+      Is.All.EqualTo(h.Mid.CurrentFingerprint),
+      "each entry names the stored data it judged"
+    );
+  }
+
+  [Test]
+  public async Task AnOnDemandFailure_AddsItsEntry_AndKeepsTheOthers()
+  {
+    var h = new MarkHarness(this);
+    WriteJson(PathOf("companies.json"), [new Company("C1", -1m)]);
+    Assert.That((await h.Run()).IsSuccess, Is.False);
+    var rating = h.Catalog().MidCheck("rating should not be negative");
+    var atMostOne = h.Catalog().MidCheck("rating should be at most one");
+
+    // By hand: the rating is no longer negative, but now above one.
+    h.Mid.Put([new Company("C1", 2m)]);
+    var check = await h.Check();
+
+    Assert.That(check.HasErrors, Is.True);
+    var mark = await MarkOf("Mid");
+    Assert.That(
+      mark!.Failures.Keys,
+      Is.EquivalentTo(new[] { rating.Id, atMostOne.Id }),
+      "the on-demand failure is added; the AfterWrite entry stays though its check now passes"
+    );
+    Assert.That(mark.Failures[atMostOne.Id].Timing, Is.EqualTo(CheckAt.OnDemand));
+    Assert.That(mark.Failures[atMostOne.Id].ItemFingerprint, Is.EqualTo(h.Mid.CurrentFingerprint));
+    Assert.That(
+      mark.Failures[rating.Id].ItemFingerprint,
+      Is.Not.EqualTo(h.Mid.CurrentFingerprint),
+      "the AfterWrite entry still names the data it judged"
+    );
+  }
+
+  [Test]
+  public async Task AnOnDemandFailure_OnAValidItemTheRunWrites_MarksIt()
+  {
+    var h = new MarkHarness(this);
+    WriteJson(PathOf("companies.json"), Good);
+    Assert.That((await h.Run()).IsSuccess, Is.True);
+
+    h.Mid.Put([new Company("C1", 2m)]);
+    var check = await h.Check();
+
+    Assert.That(check.HasErrors, Is.True);
+    var mark = await MarkOf("Mid");
+    Assert.That(
+      mark!.Failures.Keys,
+      Is.EqualTo(new[] { h.Catalog().MidCheck("rating should be at most one").Id })
+    );
+    Assert.That((await h.Consume()).IsSuccess, Is.False, "readers refuse it");
+  }
+
+  [Test]
+  public async Task AnOnDemandFailure_OnAnInputNoStepWrites_MarksNothing()
+  {
+    var h = new MarkHarness(this);
+    WriteJson(PathOf("companies.json"), [new Company("C1", 2m)]);
+
+    var check = await h.Check();
+
+    Assert.That(
+      check
+        .Items.Single(i => i.ItemLabel == "Companies")
+        .Failed("input ratings should be at most one"),
+      Is.True
+    );
+    Assert.That(await MarkOf("Companies"), Is.Null, "no rewrite could ever clear it");
+  }
+
+  [Test]
+  public async Task ARewrite_ReplacesTheMarkWithItsOwnResults()
+  {
+    var h = new MarkHarness(this);
+    var ids = h.Catalog().MidCheck("ids should not be blank");
+    WriteJson(PathOf("companies.json"), [new Company("", -1m)]);
+    Assert.That((await h.Run()).IsSuccess, Is.False);
+    Assert.That((await MarkOf("Mid"))!.Failures, Has.Count.EqualTo(2));
+
+    // A rewrite failing one check leaves only that check in the mark.
+    WriteJson(PathOf("companies.json"), [new Company("", 0.5m)]);
+    Assert.That((await h.Run()).IsSuccess, Is.False);
+    Assert.That((await MarkOf("Mid"))!.Failures.Keys, Is.EqualTo(new[] { ids.Id }));
+
+    // A rewrite that passes clears it.
+    WriteJson(PathOf("companies.json"), Good);
+    var passed = await h.Run();
+    Assert.That(passed.IsSuccess, Is.True, passed.FirstFailure?.Error.Message);
+    Assert.That(await MarkOf("Mid"), Is.Null);
   }
 
   [Test]
@@ -555,7 +736,10 @@ public class CheckCacheFlowTests
         return FlowUnit.Default;
       });
 
-    public FlowIO<string> Fingerprint() => FlowIO.Pure($"v{_version}");
+    public FlowIO<string> Fingerprint() => FlowIO.Pure(CurrentFingerprint);
+
+    /// <summary>The fingerprint of what's stored now.</summary>
+    public string CurrentFingerprint => $"v{_version}";
 
     /// <summary>Replace what's stored out of band, as a fix outside any step would.</summary>
     public void Put(T data)

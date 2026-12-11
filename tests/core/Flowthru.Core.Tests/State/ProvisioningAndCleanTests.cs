@@ -466,12 +466,16 @@ public class ProvisioningAndCleanTests
 
     var document = plan.Documents.Single(d => d.Location == MetadataPath);
     Assert.That(document.FromVersion, Is.EqualTo(1));
-    Assert.That(document.ToVersion, Is.EqualTo(2));
+    Assert.That(document.ToVersion, Is.EqualTo(RecordedMetadataSchema.CurrentVersion));
     Assert.That(string.Join("\n", document.Steps), Does.Contain("ownership records"));
     var stored = JsonNode.Parse(File.ReadAllText(MetadataPath))!;
-    Assert.That((int)stored["SchemaVersion"]!, Is.EqualTo(2));
+    Assert.That((int)stored["SchemaVersion"]!, Is.EqualTo(RecordedMetadataSchema.CurrentVersion));
     Assert.That(stored["OwnedNamespaces"]!.AsObject(), Is.Empty);
-    Assert.That(stored["InvalidItems"]!["Out"], Is.Not.Null, "the marks carry over");
+    Assert.That(
+      stored["InvalidItems"]!["Out"]!["Failures"]!["x"],
+      Is.Not.Null,
+      "the marks carry over"
+    );
   }
 }
 
