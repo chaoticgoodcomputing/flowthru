@@ -89,11 +89,12 @@ internal sealed class EFCoreProvisioning : ISupportsProvisioning
               string? created = null;
               if (Namespace is not null && _namespaces is not null)
               {
-                created =
-                  await _namespaces.IdentifyAsync(connection, _schema!, null, ct).ConfigureAwait(false)
+                created = await _namespaces
+                  .IdentifyAsync(connection, _schema!, null, ct)
+                  .ConfigureAwait(false)
                   is null
-                    ? await _namespaces.TryCreateAsync(connection, _schema!, ct).ConfigureAwait(false)
-                    : null;
+                  ? await _namespaces.TryCreateAsync(connection, _schema!, ct).ConfigureAwait(false)
+                  : null;
               }
               await CreateMissingTablesAsync(context, connection, ct).ConfigureAwait(false);
               return created is null
@@ -146,6 +147,43 @@ internal sealed class EFCoreProvisioning : ISupportsProvisioning
       },
       source: $"EFCore.DropNamespace[{_entity.Name}]"
     );
+
+  /// <summary>
+  /// <c>true</c> when the entity's table is missing and a run would create it
+  /// (<see cref="Provision"/>) before writing: the write target probe then
+  /// passes. A run provisions before pre-flight, so only a dry run, which
+  /// creates nothing, sees a missing table here. <c>false</c> when the
+  /// database can't be reached, so the probe still reports that.
+  /// </summary>
+  public async Task<bool> CreatesMissingTableAsync(CancellationToken ct)
+  {
+    if (!_writable || !_relational)
+      return false;
+    try
+    {
+      return await WithConnectionAsync(
+          async (context, connection) =>
+          {
+            var entityType = context.Model.FindEntityType(_entity);
+            var table = entityType?.GetTableName();
+            return table is not null
+              && !await TableExistsAsync(
+                  context,
+                  connection,
+                  new TableName(entityType!.GetSchema(), table),
+                  ct
+                )
+                .ConfigureAwait(false);
+          },
+          ct
+        )
+        .ConfigureAwait(false);
+    }
+    catch (Exception) when (!ct.IsCancellationRequested)
+    {
+      return false;
+    }
+  }
 
   private async Task<TResult> WithConnectionAsync<TResult>(
     Func<DbContext, DbConnection, Task<TResult>> use,
@@ -212,7 +250,10 @@ internal sealed class EFCoreProvisioning : ISupportsProvisioning
     var missing = new HashSet<TableName>();
     foreach (var name in needed)
     {
-      if (name == root || !await TableExistsAsync(context, connection, name, ct).ConfigureAwait(false))
+      if (
+        name == root
+        || !await TableExistsAsync(context, connection, name, ct).ConfigureAwait(false)
+      )
         missing.Add(name);
     }
 
@@ -362,9 +403,7 @@ internal sealed class PostgresNamespaces
     CancellationToken ct
   )
   {
-    await using var transaction = await connection
-      .BeginTransactionAsync(ct)
-      .ConfigureAwait(false);
+    await using var transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
     var current = await IdentifyAsync(connection, schema, transaction, ct).ConfigureAwait(false);
     if (current != expectedObjectId)
       throw new InvalidOperationException(

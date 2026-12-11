@@ -314,6 +314,8 @@ public sealed class EFCoreSingleStorageAdapter<T>
           }
           catch (Exception ex)
           {
+            if (await _provisioning.CreatesMissingTableAsync(ct).ConfigureAwait(false))
+              return ValidationResult.Success(); // a run creates it before writing
             return ValidationResult.Failure(
               catalogKey: typeof(T).Name,
               errorType: ValidationErrorType.NotFound,

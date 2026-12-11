@@ -41,7 +41,8 @@ public class EFCoreProvisioningTests
     using var connection = new SqliteConnection($"Data Source={_dbPath}");
     connection.Open();
     using var command = connection.CreateCommand();
-    command.CommandText = $"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = '{name}'";
+    command.CommandText =
+      $"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = '{name}'";
     return (long)command.ExecuteScalar()!;
   }
 
@@ -71,7 +72,18 @@ public class EFCoreProvisioningTests
     Assert.That(result, Is.EqualTo(ProvisionResult.NothingCreated));
     Assert.That(CountTables("Items"), Is.EqualTo(1));
     Assert.That(adapter.Namespace, Is.Null, "SQLite has no namespace Flowthru can own.");
-    await Run(adapter.Save([new TestEntity { Id = 1, Name = "a", Value = 1 }]));
+    await Run(
+      adapter.Save(
+        [
+          new TestEntity
+          {
+            Id = 1,
+            Name = "a",
+            Value = 1,
+          },
+        ]
+      )
+    );
     Assert.That((await Run(adapter.Load())).Count(), Is.EqualTo(1));
   }
 
@@ -80,7 +92,18 @@ public class EFCoreProvisioningTests
   {
     var adapter = Adapter();
     await Run(adapter.Provision());
-    await Run(adapter.Save([new TestEntity { Id = 1, Name = "a", Value = 1 }]));
+    await Run(
+      adapter.Save(
+        [
+          new TestEntity
+          {
+            Id = 1,
+            Name = "a",
+            Value = 1,
+          },
+        ]
+      )
+    );
 
     await Run(adapter.Provision());
 
@@ -93,7 +116,10 @@ public class EFCoreProvisioningTests
     var adapter = Adapter();
 
     Assert.That(await Run(adapter.IdentifyNamespace()), Is.Null);
-    Assert.That(await adapter.DropNamespace("1").Run(), Is.InstanceOf<EffResult<FlowUnit>.Failure>());
+    Assert.That(
+      await adapter.DropNamespace("1").Run(),
+      Is.InstanceOf<EffResult<FlowUnit>.Failure>()
+    );
   }
 
   [Test]
@@ -106,5 +132,27 @@ public class EFCoreProvisioningTests
 
     Assert.That(await Run(adapter.Provision()), Is.EqualTo(ProvisionResult.NothingCreated));
     Assert.That(adapter.Namespace, Is.Null);
+  }
+
+  [Test]
+  public async Task TheWriteTargetProbe_PassesForATableARunWouldCreate()
+  {
+    // A dry run doesn't provision: the probe sees the table missing, and a
+    // run would create it before writing.
+    var probe = await Run(Adapter().ProbeWriteTarget());
+
+    Assert.That(probe.IsValid, Is.True, probe.ToString());
+    Assert.That(CountTables("Items"), Is.Zero, "The probe creates nothing.");
+  }
+
+  [Test]
+  public async Task TheWriteTargetProbe_OfAReadOnlyView_StillFailsOnAMissingTable()
+  {
+    var view = new EFCoreStorageAdapter<TestEntity>(
+      () => new TestDbContext(_options),
+      queryCustomizer: q => q.Where(e => e.Id > 0)
+    );
+
+    Assert.That((await Run(view.ProbeWriteTarget())).IsValid, Is.False);
   }
 }
