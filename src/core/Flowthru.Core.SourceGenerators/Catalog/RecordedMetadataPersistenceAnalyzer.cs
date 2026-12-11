@@ -107,12 +107,14 @@ public sealed class RecordedMetadataPersistenceAnalyzer : DiagnosticAnalyzer
       var syntax = property
         .DeclaringSyntaxReferences.Select(r => r.GetSyntax(context.CancellationToken))
         .OfType<PropertyDeclarationSyntax>()
-        .Select(p => ItemDeclarationSyntax.Of(p))
+        .Select(p =>
+          ItemDeclarationSyntax.Of(p, property, context.Compilation, context.CancellationToken)
+        )
         .FirstOrDefault(d => d is not null);
       if (syntax is not null)
       {
         optIns = syntax.OptIns;
-        if (context.Compilation.ContainsSyntaxTree(syntax.Of.SyntaxTree))
+        if (!syntax.ViaHelper && context.Compilation.ContainsSyntaxTree(syntax.Of.SyntaxTree))
           declaration = syntax.Of.GetLocation();
       }
       else if (property.DeclaringSyntaxReferences.IsEmpty && attribute is not null)

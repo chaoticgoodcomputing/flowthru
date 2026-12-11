@@ -39,6 +39,14 @@ public class Ft1414ViewWithoutOptInAnalyzerTests
 
       public IItem<IEnumerable<Order>> Helper => Declare(Build("Helper"));
 
+      public IItem<IEnumerable<Order>> HelperStreams =>
+        Declare(Build("HelperStreams").Streamable().Bind(b => b.Json().AtPath("s.json")));
+
+      public IItem<IEnumerable<Order>> Dynamic => Declare(Field);
+
+      private static readonly ItemAnchor<IEnumerable<Order>, SingleEnvironment> Field =
+        Item.Of<IEnumerable<Order>>("Dynamic");
+
       public IItem<IEnumerable<Order>> Audited =>
         Declare(
           Item.Of<IEnumerable<Order>>("Audited")
@@ -168,7 +176,21 @@ public class Ft1414ViewWithoutOptInAnalyzerTests
 
   [Test]
   public async Task AsStream_OnADeclarationItCantRead_IsLeftToRunTime() =>
-    Assert.That(await SameProject("catalog.Helper.AsStream()"), Is.Empty);
+    Assert.That(await SameProject("catalog.Dynamic.AsStream()"), Is.Empty);
+
+  [Test]
+  public async Task AsStream_OnAHelperBuiltItemWithoutStreamable_IsAnError_WithNoFixLocation()
+  {
+    var diagnostics = await SameProject("catalog.Helper.AsStream()");
+
+    Assert.That(diagnostics.Select(d => d.Id), Is.EqualTo(new[] { "FT1414" }), Render(diagnostics));
+    // The helper's Item.Of builds other items too; the fix doesn't add an opt-in there.
+    Assert.That(diagnostics[0].AdditionalLocations, Is.Empty);
+  }
+
+  [Test]
+  public async Task AsStream_OnAHelperBuiltItemOptedInAtTheCallSite_IsFine() =>
+    Assert.That(await SameProject("catalog.HelperStreams.AsStream()"), Is.Empty);
 
   [Test]
   public async Task AsStream_OnAnItemThatIsntACatalogProperty_IsLeftToRunTime() =>
@@ -189,7 +211,17 @@ public class Ft1414ViewWithoutOptInAnalyzerTests
 
   [Test]
   public async Task AcrossProjects_ADeclarationTheGeneratorCouldntRead_IsLeftToRunTime() =>
-    Assert.That(await OtherProject("catalog.Helper.AsStream()"), Is.Empty);
+    Assert.That(await OtherProject("catalog.Dynamic.AsStream()"), Is.Empty);
+
+  [Test]
+  public async Task AcrossProjects_AHelperBuiltItem_IsChecked()
+  {
+    Assert.That(await OtherProject("catalog.HelperStreams.AsStream()"), Is.Empty);
+    Assert.That(
+      (await OtherProject("catalog.Helper.AsStream()")).Select(d => d.Id),
+      Is.EqualTo(new[] { "FT1414" })
+    );
+  }
 
   [Test]
   public async Task InPlace_OnAnItemWithNoInPlaceOptIn_IsAnError_NamingEachOptInThatWouldDo()
@@ -239,7 +271,7 @@ public class Ft1414ViewWithoutOptInAnalyzerTests
   }
 
   [Test]
-  public void TheGenerator_ListsEveryInlineDeclarationsOptIns()
+  public void TheGenerator_ListsEveryReadableDeclarationsOptIns()
   {
     var generated = AnalyzerTestHarness
       .RunGenerator(
@@ -259,7 +291,11 @@ public class Ft1414ViewWithoutOptInAnalyzerTests
         .And.Contain(
           "DeclaredCapabilitiesAttribute(typeof(global::Shop.Catalog), \"Exported\", \"BulkExportable\")"
         )
-        .And.Not.Contain("\"Helper\"")
+        .And.Contain(
+          "DeclaredCapabilitiesAttribute(typeof(global::Shop.Catalog), \"HelperStreams\", \"Streamable\")"
+        )
+        .And.Contain("DeclaredCapabilitiesAttribute(typeof(global::Shop.Catalog), \"Helper\")")
+        .And.Not.Contain("\"Dynamic\"")
         .And.Not.Contain("InternalCatalog")
     );
   }

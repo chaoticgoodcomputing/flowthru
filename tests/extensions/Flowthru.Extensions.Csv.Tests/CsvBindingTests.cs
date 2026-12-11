@@ -200,4 +200,8 @@ public class CsvBindingTests
       Throws.ArgumentException
     );
   }
+
+  [Test]
+  public void TheCsvFormat_CanBeWritten() =>
+    Assert.That(typeof(IWritableFormat).IsAssignableFrom(typeof(CsvFormat<FlatRow>)), Is.True);
 }

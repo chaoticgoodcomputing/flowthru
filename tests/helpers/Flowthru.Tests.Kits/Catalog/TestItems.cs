@@ -290,7 +290,9 @@ public static class TestBindings
 /// <typeparam name="TRow">The streamed row type.</typeparam>
 public sealed record StreamingAdapterBinding<TRow>
   : StoreBinding<IEnumerable<TRow>, StreamingAdapterBinding<TRow>>,
-    IStreamableBinding<TRow>
+    IStreamableBinding<TRow>,
+    IWritableFormat,
+    IWritableMedium
   where TRow : notnull
 {
   private readonly IStorageAdapter<IEnumerable<TRow>> _adapter;
@@ -381,7 +383,9 @@ public sealed record StreamingSinkAdapterBinding<TRow>
 /// <typeparam name="T">The item's container type.</typeparam>
 public sealed record ByteAddressableAdapterBinding<T>
   : StoreBinding<T, ByteAddressableAdapterBinding<T>>,
-    IByteAddressableBinding
+    IByteAddressableBinding,
+    IWritableFormat,
+    IWritableMedium
   where T : notnull
 {
   private readonly IStorageAdapter<T> _adapter;

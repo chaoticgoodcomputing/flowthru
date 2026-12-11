@@ -286,7 +286,7 @@ public abstract class CatalogAbstract
       logger,
       binding.ResourceChecks,
       binding.ServiceDependencies,
-      binding.Traits,
+      BindingWritability.Traits(binding),
       item.Constraints,
       structuralChecks: binding.StructuralChecks,
       observations: item.Observations,
@@ -345,7 +345,7 @@ public abstract class CatalogAbstract
       logger,
       staging.ResourceChecks,
       staging.ServiceDependencies,
-      staging.Traits,
+      BindingWritability.Traits(staging),
       structuralChecks: staging.StructuralChecks
     )
     {

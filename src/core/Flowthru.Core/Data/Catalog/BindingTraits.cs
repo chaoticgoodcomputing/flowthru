@@ -52,8 +52,10 @@ public sealed record BindingTraits
   /// Why the binding can't be written, or <c>null</c> when it can. Set when
   /// the Catalog Developer chose a binding that reads only part of its store
   /// (an EF Core table filtered with <c>WithQuery</c>), so a save would
-  /// replace data the item doesn't show. Hermetic pre-flight fails a flow
-  /// that writes such an item.
+  /// replace data the item doesn't show. A catalog item's traits also carry
+  /// it when its binding's format half isn't an <see cref="IWritableFormat"/>
+  /// or its medium half isn't an <see cref="IWritableMedium"/>. Hermetic
+  /// pre-flight fails a flow that writes such an item.
   /// </summary>
   public string? ReadOnlyReason { get; init; }
 }

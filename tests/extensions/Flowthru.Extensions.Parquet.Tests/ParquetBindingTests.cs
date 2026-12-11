@@ -204,4 +204,8 @@ public class ParquetBindingTests
 
     Assert.That(binding.Values["FilePattern"], Is.EqualTo("*.parquet"));
   }
+
+  [Test]
+  public void TheParquetFormat_CanBeWritten() =>
+    Assert.That(typeof(IWritableFormat).IsAssignableFrom(typeof(ParquetFormat<FlatRow>)), Is.True);
 }

@@ -161,4 +161,9 @@ public class HttpMediumTests
         .And.Message.Contain("'Rows'")
     );
   }
+
+  [Test]
+  public void TheHttpMedium_OnlyReads() =>
+    // Steps can't write it: FT1425 at build time, FT3013 at pre-flight.
+    Assert.That(typeof(IWritableMedium).IsAssignableFrom(typeof(HttpMedium)), Is.False);
 }

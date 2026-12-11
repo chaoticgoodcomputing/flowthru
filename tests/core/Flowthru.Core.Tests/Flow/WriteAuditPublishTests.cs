@@ -625,6 +625,8 @@ public class WriteAuditPublishTests
   /// </summary>
   private sealed record DecliningDeleteStore
     : StoreBinding<IEnumerable<Company>, DecliningDeleteStore>,
+      IWritableFormat,
+      IWritableMedium,
       IDeletableBinding
   {
     protected override DecliningDeleteStore Self => this;

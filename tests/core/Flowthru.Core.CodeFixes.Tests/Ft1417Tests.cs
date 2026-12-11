@@ -133,6 +133,62 @@ public class Ft1417Tests
   }
 
   [Test]
+  public async Task AnOptInAfterAHelperThatBinds_IsReported_WithNoFix()
+  {
+    const string catalog = """
+      namespace TestProject
+      {
+          using System.Collections.Generic;
+          using Flowthru.Data.Catalog;
+
+          public class Catalog : CatalogAbstract
+          {
+              public IItem<IEnumerable<int>> Orders => Declare(Bound("Orders").{|FT1417:Transient()|});
+
+              private static ItemAnchor<IEnumerable<int>, SingleEnvironment> Bound(string label) =>
+                  Item.Of<IEnumerable<int>>(label).Bind(b => b.Memory());
+          }
+      }
+      """;
+    var test =
+      new CSharpCodeFixTest<OptInAfterBindAnalyzer, Ft1417MoveOptInBeforeBindFix, NUnit4Verifier>();
+    test.TestState.Sources.Add(("/0/Stubs.cs", Stubs));
+    test.TestState.Sources.Add(("/0/Catalog.cs", catalog));
+    test.FixedState.Sources.Add(("/0/Stubs.cs", Stubs));
+    test.FixedState.Sources.Add(("/0/Catalog.cs", catalog));
+    await test.RunAsync();
+  }
+
+  [Test]
+  public async Task AnOptInAfterAHelperThatDoesntBind_IsNotReported()
+  {
+    var test = new CSharpAnalyzerTest<OptInAfterBindAnalyzer, NUnit4Verifier>();
+    test.TestState.Sources.Add(("/0/Stubs.cs", Stubs));
+    test.TestState.Sources.Add(
+      (
+        "/0/Catalog.cs",
+        """
+        namespace TestProject
+        {
+            using System.Collections.Generic;
+            using Flowthru.Data.Catalog;
+
+            public class Catalog : CatalogAbstract
+            {
+                public IItem<IEnumerable<int>> Orders =>
+                    Declare(Raw("Orders").Transient().Bind(b => b.Memory()));
+
+                private static ItemAnchor<IEnumerable<int>, SingleEnvironment> Raw(string label) =>
+                    Item.Of<IEnumerable<int>>(label);
+            }
+        }
+        """
+      )
+    );
+    await test.RunAsync();
+  }
+
+  [Test]
   public async Task AnotherLibrarysBindAndTransient_AreNotReported()
   {
     var test = new CSharpAnalyzerTest<OptInAfterBindAnalyzer, NUnit4Verifier>();

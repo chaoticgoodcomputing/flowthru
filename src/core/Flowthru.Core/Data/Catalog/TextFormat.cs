@@ -6,7 +6,7 @@ namespace Flowthru.Data.Catalog;
 /// Plain-text format: one file holds one <see cref="string"/>. Built with
 /// <c>.Bind(b =&gt; b.Text().AtPath(…))</c>.
 /// </summary>
-public sealed record TextFormat : FileFormat<string, TextFormat>
+public sealed record TextFormat : FileFormat<string, TextFormat>, IWritableFormat
 {
   internal TextFormat() { }
 

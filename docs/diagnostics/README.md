@@ -59,6 +59,31 @@ Other prefixes:
 - **Analyzer release tracking.** New analyzer rules are also listed in the
   project's `AnalyzerReleases.Unshipped.md`.
 
+## Declarations the analyzers read
+
+The catalog analyzers ([FT1102](./FT1102.md), [FT1414](./FT1414.md),
+[FT1415](./FT1415.md), [FT1417](./FT1417.md), [FT1419](./FT1419.md),
+[FT1425](./FT1425.md)) judge an item by reading its declaration. They read:
+
+- an anchor chain written inline: `Declare(Item.Of<T>("Orders")…)`;
+- a chain built by a helper in the same project, when the helper's body is the
+  chain itself: an expression-bodied method or property
+  (`=> Item.Of<T>(label).ReadOnly()`), or one whose body is a single
+  `return`. The helper may start the chain (`Declare(Raw("Orders").Bind(…))`),
+  be called on another type (`Anchors.Raw("Orders")`) or on the anchor as an
+  extension method (`Item.Of<T>("Orders").Audited()`), take the anchor as a
+  parameter, and call other helpers, up to eight deep;
+- a catalog in another project, through the attribute Flowthru's source
+  generator records on that project's assembly for every declaration it can
+  read the same way.
+
+They don't read an anchor held in a field, a local or an auto-property; a
+helper with other statements before its `return`, or several returns; a
+helper they can't tell from its overloads by name and argument count; a
+virtual, abstract or overriding helper; or a helper compiled in another
+assembly. Those items are judged later: by hermetic pre-flight, or when the
+view or the catalog runs, as each page says.
+
 ## Per-page format
 
 ```markdown
@@ -126,6 +151,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT1418 | Removed `StorageTraits` member | [FT1418](./FT1418.md) |
 | FT1419 | Recorded metadata item isn't declared `.Persistent()` | [FT1419](./FT1419.md) |
 | FT1420 | `BindRecordedMetadata` override returns an untyped binding | [FT1420](./FT1420.md) |
+| FT1425 | Step output whose binding can only be read | [FT1425](./FT1425.md) |
 | FT2001 | Single-producer invariant violated | no page yet |
 | FT2002 | Step type alignment violated | no page yet |
 | FT2010 | Schema property uses a set type that may not round-trip | no page yet |
