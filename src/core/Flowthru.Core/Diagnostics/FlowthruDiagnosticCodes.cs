@@ -83,6 +83,7 @@ public static class FlowthruDiagnosticCodes
   public const string RuntimeSchemaMismatch = "FT4005";
   public const string RuntimeConstraintViolated = "FT4006";
   public const string RuntimeCheckFailed = "FT4007";
+  public const string RuntimeUpstreamFailed = "FT4008";
 
   // ── FT5xxx — warnings ───────────────────────────────────────────────────
 

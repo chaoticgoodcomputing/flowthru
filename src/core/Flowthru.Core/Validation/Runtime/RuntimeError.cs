@@ -64,6 +64,28 @@ public abstract record RuntimeError
   }
 
   /// <summary>
+  /// The step didn't run because a step it depends on failed: one that
+  /// produces one of its inputs, or one further upstream. Its inputs were
+  /// never produced, so running it would read whatever an earlier run left
+  /// there.
+  /// </summary>
+  /// <param name="StepLabel">The step that didn't run.</param>
+  /// <param name="FailedSteps">
+  /// The upstream steps whose own failure stopped it, in the flow's order.
+  /// Steps between that failed only because they depend on these aren't named.
+  /// </param>
+  public sealed record UpstreamFailed(string StepLabel, IReadOnlyList<string> FailedSteps)
+    : RuntimeError
+  {
+    public override string Message =>
+      FailedSteps.Count == 1
+        ? $"Step '{StepLabel}' didn't run: upstream step '{FailedSteps[0]}' failed"
+        : $"Step '{StepLabel}' didn't run: upstream steps "
+          + string.Join(", ", FailedSteps.Select(s => $"'{s}'"))
+          + " failed";
+  }
+
+  /// <summary>
   /// The flow was cancelled via <see cref="CancellationToken"/>. Distinct
   /// from <see cref="External"/> because cancellation is a control-flow
   /// signal, not a failure mode the user can fix in their flow code.

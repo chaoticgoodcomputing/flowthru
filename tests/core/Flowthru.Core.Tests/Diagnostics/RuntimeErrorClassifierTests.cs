@@ -43,6 +43,20 @@ public class RuntimeErrorClassifierTests
   }
 
   [Test]
+  public void Classify_UpstreamFailed_AssignsFT4008()
+  {
+    var report = RuntimeErrorClassifier.Classify(
+      new RuntimeError.UpstreamFailed("Report", ["Load", "Clean"])
+    );
+    Assert.That(report.DiagnosticCode, Is.EqualTo("FT4008"));
+    Assert.That(report.Category, Is.EqualTo("UpstreamFailed"));
+    Assert.That(
+      report.Message,
+      Is.EqualTo("Step 'Report' didn't run: upstream steps 'Load', 'Clean' failed")
+    );
+  }
+
+  [Test]
   public void Classify_Cancelled_AssignsFT4003()
   {
     var report = RuntimeErrorClassifier.Classify(new RuntimeError.Cancelled("user"));

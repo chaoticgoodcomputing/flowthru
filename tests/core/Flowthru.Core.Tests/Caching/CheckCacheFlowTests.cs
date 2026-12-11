@@ -386,7 +386,7 @@ public class CheckCacheFlowTests
     WriteJson(PathOf("companies.json"), [new Company("C1", -1m)]);
     var bad = await Run();
     var badCause = (RuntimeError.CheckFailed)
-      ((RuntimeError.StepFailed)bad.StepResults.OfType<StepResult.Failed>().Single().Error).Cause;
+      ((RuntimeError.StepFailed)bad.FirstFailure!.Error).Cause;
     Assert.That(badCause.Timing, Is.EqualTo(CheckAt.AfterWrite));
     Assert.That(mid.Has, Is.True, "the data stays in the store for inspection");
     Assert.That(
