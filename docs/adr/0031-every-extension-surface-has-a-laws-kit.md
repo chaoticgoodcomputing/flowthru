@@ -2,6 +2,9 @@
 status: accepted
 contexts:
   - /src/core
+  - /src/extensions
+  - /tests/core
+  - /tests/extensions
 exemplars:
   - /tests/core/Flowthru.Core.Architecture.Tests/LawsKitCoverageTests.cs
   - /tests/helpers/Flowthru.Tests.Kits/LawsForAttribute.cs
@@ -11,7 +14,9 @@ exemplars:
 
 # Every extension surface has a laws kit
 
-[Extension interfaces carry obligations only](./0022-extension-interfaces-carry-obligations-only.md), so the compiler makes an implementer write every member. It can't say whether the members keep their promises: that a staged write stays invisible until it's published, that `Exists` agrees with `Load`, that a streamed read yields the rows a load does. Laws kits say that. Until now a kit existed only where someone had written one: about a dozen kits, each run by a few of the implementations it covers, beside some sixty public interfaces with members and no kit at all.
+*(2026-12-11: moved here from Core's ADR directory, where it was number 24, because Core and the extensions decide it together. Core leaves that number unused.)*
+
+[Extension interfaces carry obligations only](/docs/adr/0030-extension-interfaces-carry-obligations-only.md), so the compiler makes an implementer write every member. It can't say whether the members keep their promises: that a staged write stays invisible until it's published, that `Exists` agrees with `Load`, that a streamed read yields the rows a load does. Laws kits say that. Until now a kit existed only where someone had written one: about a dozen kits, each run by a few of the implementations it covers, beside some sixty public interfaces with members and no kit at all.
 
 ## Decided
 
