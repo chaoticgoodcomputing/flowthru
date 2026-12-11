@@ -37,7 +37,10 @@ public class XmlBindingTests
       .Bind(b => b.Xml().AtPath("manifest.xml"))
       .Binding!;
 
-    Assert.That(binding, Is.TypeOf<XmlBinding<XmlTestItem>>());
+    Assert.That(
+      binding,
+      Is.TypeOf<FileBinding<XmlTestItem, XmlFormat<XmlTestItem>, LocalMedium>>()
+    );
     Assert.That(binding.Format, Is.EqualTo("xml"));
     Assert.That(binding.Values[BindingKeys.Path], Is.EqualTo("manifest.xml"));
   }
@@ -66,13 +69,29 @@ public class XmlBindingTests
   }
 
   [Test]
-  public void NonFilesystemPath_IsRejectedWhenTheAdapterIsBuilt()
+  public void AUriInAtPath_IsRejectedWhenTheAdapterIsBuilt()
   {
     var binding = Item.Of<XmlTestItem>("Manifest")
       .Bind(b => b.Xml().AtPath("https://example.com/manifest.xml"))
       .Binding!;
 
-    Assert.That(() => binding.CreateAdapter(BindingContext.Empty), Throws.Exception);
+    Assert.That(
+      () => binding.CreateAdapter(BindingContext.Empty),
+      Throws.InvalidOperationException.With.Message.Contain(".OnHttp(")
+    );
+  }
+
+  [Test]
+  public void TheFormat_NeitherStreamsNorStages()
+  {
+    var binding = Item.Of<XmlTestItem>("Manifest").Bind(b => b.Xml().AtPath("m.xml")).Binding!;
+
+    Assert.That(
+      typeof(IStagedWriteBinding<XmlTestItem>).IsAssignableFrom(typeof(XmlFormat<XmlTestItem>)),
+      Is.False
+    );
+    Assert.That(binding.Traits.StagesWrites, Is.False);
+    Assert.That(binding.Traits.LossyRoundTrip, Is.True);
   }
 
   [Test]

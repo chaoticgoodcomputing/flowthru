@@ -227,6 +227,59 @@ public class SingletonXmlAdapterTests
     );
   }
 
+  // ── any medium ───────────────────────────────────────────────────────────
+
+  [Test]
+  public async Task AnyMedium_RoundTripsTheDocument()
+  {
+    var medium = new BufferMedium();
+    var adapter = new SingletonXmlAdapter<XmlTestItem>(medium);
+
+    Assert.That(((EffResult<bool>.Success)await adapter.Exists().Run()).Value, Is.False);
+    await adapter.Save(new XmlTestItem { Name = "remote", Count = 5 }).Run();
+    var loaded = ((EffResult<XmlTestItem>.Success)await adapter.Load().Run()).Value;
+    var probed = ((EffResult<ValidationResult>.Success)await adapter.ProbeAllRows().Run()).Value;
+
+    Assert.That(loaded.Name, Is.EqualTo("remote"));
+    Assert.That(loaded.Count, Is.EqualTo(5));
+    Assert.That(probed.IsValid, Is.True);
+  }
+
+  [Test]
+  public async Task AnyMedium_WithNothingStored_ProbesAsNotFound()
+  {
+    var adapter = new SingletonXmlAdapter<XmlTestItem>(new BufferMedium());
+
+    var probed = ((EffResult<ValidationResult>.Success)await adapter.ProbeSample(1).Run()).Value;
+
+    Assert.That(probed.IsValid, Is.False);
+    Assert.That(probed.Errors.Single().ErrorType, Is.EqualTo(ValidationErrorType.NotFound));
+  }
+
+  /// <summary>A medium that keeps its bytes in memory, standing in for a remote one.</summary>
+  private sealed class BufferMedium : IStorageMedium
+  {
+    private byte[]? _bytes;
+
+    public StorageTraits Traits => new();
+
+    public FlowIO<Stream> ReadStream() =>
+      FlowIO.Lift<Stream>(
+        () => new MemoryStream(_bytes ?? throw new FileNotFoundException("nothing stored"))
+      );
+
+    public FlowIO<FlowUnit> WriteStream(Stream stream) =>
+      FlowIO.Lift(() =>
+      {
+        using var copy = new MemoryStream();
+        stream.CopyTo(copy);
+        _bytes = copy.ToArray();
+        return FlowUnit.Default;
+      });
+
+    public FlowIO<bool> Exists() => FlowIO.Lift(() => _bytes is not null);
+  }
+
   // ── Helpers ───────────────────────────────────────────────────────────────
 
   private void WriteXml(XmlTestItem item)
