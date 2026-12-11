@@ -44,7 +44,12 @@ public static class BulkSave
       async (db, data, ct) =>
       {
         var config = BulkConfigMapper.ToBulkConfig(options);
-        await db.BulkInsertAsync(data, config, progress: options?.OnProgress, cancellationToken: ct);
+        await db.BulkInsertAsync(
+          data,
+          config,
+          progress: options?.OnProgress,
+          cancellationToken: ct
+        );
       },
       WriteMode.Append
     );
@@ -65,10 +70,9 @@ public static class BulkSave
   /// <typeparam name="TContext">The DbContext type.</typeparam>
   /// <param name="options">Optional bulk operation configuration.</param>
   /// <returns>A save for an EF Core binding's <c>.WithSave(…)</c>, with its write mode.</returns>
-  public static EFCoreSave<TContext, IEnumerable<T>> TruncateAndInsert<
-    T,
-    TContext
-  >(BulkSaveOptions? options = null)
+  public static EFCoreSave<TContext, IEnumerable<T>> TruncateAndInsert<T, TContext>(
+    BulkSaveOptions? options = null
+  )
     where T : class
     where TContext : DbContext
   {
@@ -80,7 +84,12 @@ public static class BulkSave
         else
           await db.TruncateAsync<T>(cancellationToken: ct);
         var config = BulkConfigMapper.ToBulkConfig(options);
-        await db.BulkInsertAsync(data, config, progress: options?.OnProgress, cancellationToken: ct);
+        await db.BulkInsertAsync(
+          data,
+          config,
+          progress: options?.OnProgress,
+          cancellationToken: ct
+        );
       },
       WriteMode.Overwrite
     );
@@ -124,10 +133,9 @@ public static class BulkSave
   /// <typeparam name="TContext">The DbContext type.</typeparam>
   /// <param name="options">Optional bulk operation configuration.</param>
   /// <returns>A save for an EF Core binding's <c>.WithSave(…)</c>, with its write mode.</returns>
-  public static EFCoreSave<TContext, IEnumerable<T>> InsertOrUpdateOrDelete<
-    T,
-    TContext
-  >(BulkSaveOptions? options = null)
+  public static EFCoreSave<TContext, IEnumerable<T>> InsertOrUpdateOrDelete<T, TContext>(
+    BulkSaveOptions? options = null
+  )
     where T : class
     where TContext : DbContext
   {

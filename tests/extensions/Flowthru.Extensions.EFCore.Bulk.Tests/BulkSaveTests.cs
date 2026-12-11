@@ -58,8 +58,10 @@ public class BulkSaveTests
 
   private static IEnumerable<TestCaseData> SavesAndModes()
   {
-    yield return new TestCaseData(BulkSave.Insert<TestEntity, TestDbContext>(), WriteMode.Append)
-      .SetArgDisplayNames("Insert");
+    yield return new TestCaseData(
+      BulkSave.Insert<TestEntity, TestDbContext>(),
+      WriteMode.Append
+    ).SetArgDisplayNames("Insert");
     yield return new TestCaseData(
       BulkSave.TruncateAndInsert<TestEntity, TestDbContext>(),
       WriteMode.Overwrite
