@@ -15,7 +15,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Flowthru.Extensions.EFCore.Tests;
 
 /// <summary>
-/// ADR 0013: an EF Core binding stages a write as a transaction, so a failed
+/// An EF Core binding stages a write as a transaction, so a failed
 /// <c>AfterWrite</c> check rolls the write back instead of leaving it committed
 /// and marked invalid. The checks read inside the transaction.
 /// </summary>

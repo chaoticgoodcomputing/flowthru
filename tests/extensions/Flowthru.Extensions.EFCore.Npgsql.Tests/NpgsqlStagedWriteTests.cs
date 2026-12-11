@@ -82,7 +82,7 @@ internal sealed class StagingServer : IAsyncDisposable
 }
 
 /// <summary>
-/// ADR 0013 on PostgreSQL: an EF Core binding stages a write as a
+/// Staged writes on PostgreSQL: an EF Core binding stages a write as a
 /// transaction, so a failed <c>AfterWrite</c> check on a merging save rolls
 /// it back, and the check reads the merged rows inside the transaction.
 /// </summary>

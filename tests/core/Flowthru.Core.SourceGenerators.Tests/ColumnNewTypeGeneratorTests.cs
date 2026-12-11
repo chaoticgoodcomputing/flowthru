@@ -250,7 +250,7 @@ public class ColumnNewTypeGeneratorTests
     Assert.That(match.Source, Does.Contain("#nullable enable"));
   }
 
-  // ── Authoritative definitions ([ADR-0016](/src/core/docs/adr/0016-catalog-metadata.md)) ──
+  // ── Authoritative definitions ──
 
   [Test]
   public void Definition_IsEmittedAsColumnDefinitionOnTheNewType()

@@ -4,7 +4,7 @@ using Flowthru.Data.Quality;
 namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
-/// ADR 0012: a row item's <c>.Check</c> checks the whole dataset through the
+/// A row item's <c>.Check</c> checks the whole dataset through the
 /// ODCS-named metric builder, and every metric is a fold over the rows.
 /// </summary>
 [TestFixture]

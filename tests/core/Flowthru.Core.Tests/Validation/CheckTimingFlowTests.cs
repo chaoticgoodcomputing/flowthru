@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Flowthru.Core.Tests.Validation;
 
 /// <summary>
-/// ADR 0013: what a failed check does depends on when it runs.
+/// What a failed check does depends on when it runs.
 /// <c>BeforeWrite</c> writes nothing, <c>AfterWrite</c> with staged writes
 /// doesn't promote, <c>AfterWrite</c> without them fails the step and leaves
 /// the data, <c>BeforeRead</c> stops the consumer, and pre-flight stops the

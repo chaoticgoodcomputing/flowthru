@@ -222,7 +222,7 @@ public class CacheManifestStoreTests
     Assert.That(File.Exists(Path.Combine(_tempDir, "upsert-empty.json")), Is.False);
   }
 
-  // ── Schema v3: check results nest inside their item's entry (ADR 0014) ──
+  // ── Schema v3: check results nest inside their item's entry ──
 
   [Test]
   public async Task LoadAsync_RoundTripsCheckEntries_NestedUnderTheirItem()

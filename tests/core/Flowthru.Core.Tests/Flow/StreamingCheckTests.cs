@@ -9,7 +9,7 @@ using Flowthru.Validation.Runtime;
 namespace Flowthru.Core.Tests.Flow;
 
 /// <summary>
-/// ADR 0013's streaming mode of <c>BeforeWrite</c>: when a transfer streams
+/// The streaming mode of <c>BeforeWrite</c>: when a transfer streams
 /// into a target, its row checks judge each row as it arrives, its dataset
 /// metrics settle at the end of the stream, and a failure rolls the sink back.
 /// </summary>
@@ -111,7 +111,7 @@ public class StreamingCheckTests
   [Test]
   public async Task Observations_RunOnASeparateReadAfterTheStream()
   {
-    // ADR 0017: a metric can't read a stream, so it reads what was stored.
+    // A metric can't read a stream, so it reads what was stored.
     var log = new ObservationLog();
     using (ObservationLog.Use(log))
     {

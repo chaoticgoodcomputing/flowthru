@@ -5,8 +5,8 @@ using Flowthru.Data.Storage;
 namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
-/// Built-in checks are opt-in (maintainer decision 2026-11-30, amending ADRs
-/// 0012 and 0013): an item declares the ones it wants on its anchor, each with
+/// Built-in checks are opt-in (maintainer decision 2026-11-30):
+/// an item declares the ones it wants on its anchor, each with
 /// an <c>at:</c> like any check, and they resolve to pre-flight or on-demand
 /// timings.
 /// </summary>

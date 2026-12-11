@@ -6,7 +6,7 @@ namespace FUnit.SourceGenerators.Tests;
 
 /// <summary>
 /// Tests for <see cref="ItemTestAnalyzer"/>: the build-time checks on FUnit
-/// item tests (ADR 0015).
+/// item tests.
 /// </summary>
 [TestFixture]
 public class ItemTestAnalyzerTests

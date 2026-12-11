@@ -4,7 +4,7 @@ using Flowthru.Data.Quality;
 namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
-/// ADR 0012: evaluating an item's checks yields an <see cref="ItemReport{TRow}"/>
+/// Evaluating an item's checks yields an <see cref="ItemReport{TRow}"/>
 /// that exposes each check's outcome and offenders by label.
 /// </summary>
 [TestFixture]

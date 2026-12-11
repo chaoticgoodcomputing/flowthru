@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Flowthru.Core.Tests.Validation;
 
 /// <summary>
-/// <c>flowthru check</c> (ADR 0014) on an item whose stored data can't be
+/// <c>flowthru check</c> on an item whose stored data can't be
 /// loaded: its on-demand checks are skipped and the item's report says it
 /// didn't load, a failure of the item rather than a built-in check it never
 /// declared.

@@ -2,7 +2,7 @@ namespace FUnit.SourceGenerators.Tests;
 
 /// <summary>
 /// In-source stand-ins for the Core and FUnit types the item-test analyzer
-/// (ADR 0015) keys on, under their real fully-qualified names. The marker
+/// keys on, under their real fully-qualified names. The marker
 /// interfaces <c>[FlowthruSchema]</c> would generate are implemented by hand.
 /// </summary>
 internal static class ItemTestStubs

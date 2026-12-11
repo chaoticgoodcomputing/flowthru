@@ -5,7 +5,7 @@ using Flowthru.Data.Storage;
 namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
-/// ADR 0017: an item's observations compute values with plain LINQ over its
+/// An item's observations compute values with plain LINQ over its
 /// rows (or its value) and never pass, fail or block anything.
 /// </summary>
 [TestFixture]
@@ -170,7 +170,7 @@ public class ObservationTests
       .Display;
 
   [Test]
-  public void KeyValuePairs_PrintAsKeyThenValue_LikeADR0017()
+  public void KeyValuePairs_PrintAsKeyThenValue()
   {
     Assert.That(Display(rows => rows.CountBy(c => c.Location)), Is.EqualTo("Mars 2, Moon 1"));
   }

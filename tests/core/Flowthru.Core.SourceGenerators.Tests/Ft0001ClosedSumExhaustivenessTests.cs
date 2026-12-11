@@ -95,7 +95,7 @@ public class Ft0001ClosedSumExhaustivenessTests
   [Test]
   public async Task SwitchExpressionMissingACaseBehindValueDiscardArm_FiresFt0001()
   {
-    // ADR 0011: a missing case is an error "with or without a `_` arm".
+    // A missing case is an error "with or without a `_` arm".
     // A `_` arm that produces a value hides a forgotten case just as
     // `_ => throw` does, so it covers nothing.
     var source =
@@ -150,7 +150,7 @@ public class Ft0001ClosedSumExhaustivenessTests
   [Test]
   public async Task SwitchExpressionWithEveryCaseAndDiscardArm_NoFt0001()
   {
-    // A throwing `_` arm does not opt out of FT0001 (ADR 0011), but
+    // A throwing `_` arm does not opt out of FT0001, but
     // it is harmless when every case already has an arm.
     var source =
       SampleSumDeclaration
@@ -196,7 +196,7 @@ public class Ft0001ClosedSumExhaustivenessTests
     Assert.That(diags.Where("FT0001").ToList(), Is.Empty);
   }
 
-  // ── Closed environment types (ADR 0011) ────────────────────────────────
+  // ── Closed environment types ────────────────────────────────
 
   // The shape a multi-environment catalog declares: abstract record,
   // private constructor, nested sealed cases. Consumers read arms
@@ -275,7 +275,7 @@ public class Ft0001ClosedSumExhaustivenessTests
   public async Task EnvironmentSwitchMissingACaseBehindDiscard_FiresFt0001()
   {
     // `_ => throw` is the unreachable workaround CS8509 forced on
-    // closed sums. ADR 0011: it must not hide a forgotten case.
+    // closed sums. It must not hide a forgotten case.
     var source = DeploymentConsumer(
       """
       Development => "parquet",

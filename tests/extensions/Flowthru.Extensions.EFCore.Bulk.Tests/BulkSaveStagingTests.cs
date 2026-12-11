@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Flowthru.Extensions.EFCore.Bulk.Tests;
 
 /// <summary>
-/// ADR 0013: a bulk save stages like any other EF Core save. EFCore.BulkExtensions
+/// A bulk save stages like any other EF Core save. EFCore.BulkExtensions
 /// enlists in the context's current transaction, so the staged write reads
 /// the bulk-loaded rows inside it, and discarding rolls them back.
 /// </summary>

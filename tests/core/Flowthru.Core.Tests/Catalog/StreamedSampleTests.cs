@@ -9,7 +9,7 @@ using Flowthru.Validation.Runtime;
 namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
-/// Pre-flight's sample tier reads only the sample (ADR 0013): when the
+/// Pre-flight's sample tier reads only the sample: when the
 /// item's binding streams (<see cref="ISupportsStreamingView{TRow}"/>), the
 /// first rows are pulled through the stream instead of loading the item.
 /// </summary>

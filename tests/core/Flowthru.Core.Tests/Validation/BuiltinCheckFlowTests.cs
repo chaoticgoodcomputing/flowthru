@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Flowthru.Core.Tests.Validation;
 
 /// <summary>
-/// ADR 0012: structural inspection reports as built-in checks, and the checks
+/// Structural inspection reports as built-in checks, and the checks
 /// form a prerequisite chain (resource, exists, conforms, deserializes,
 /// declared). A failed link marks every later check Skipped, not Failed.
 /// </summary>
@@ -164,7 +164,7 @@ public class BuiltinCheckFlowTests
         {
           BuiltinChecks.ShouldExist,
           BuiltinChecks.ShouldConformToSchema,
-          // An Auto row check on an input runs on the pre-flight sample (ADR 0013).
+          // An Auto row check on an input runs on the pre-flight sample.
           "rating should not be negative",
         }
       )

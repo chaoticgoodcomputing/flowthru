@@ -5,7 +5,7 @@ using Flowthru.Flow;
 namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
-/// ADR 0013: the resolved checks × timings matrix is shown, not written. It's
+/// The resolved checks × timings matrix is shown, not written. It's
 /// derived per environment from each item's role in the flows and its
 /// binding's traits.
 /// </summary>

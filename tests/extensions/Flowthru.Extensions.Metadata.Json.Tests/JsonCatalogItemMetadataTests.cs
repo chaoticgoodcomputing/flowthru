@@ -9,8 +9,8 @@ using SysIO = System.IO;
 namespace Flowthru.Extensions.Metadata.Json.Tests;
 
 /// <summary>
-/// Golden test for catalog metadata in the pre-run JSON
-/// ([ADR-0016](/src/core/docs/adr/0016-catalog-metadata.md)): each catalog
+/// Golden test for catalog metadata in the pre-run JSON:
+/// each catalog
 /// item carries its doc-comment description, its custom doc elements as
 /// custom properties, and its fields' authoritative definitions.
 /// </summary>

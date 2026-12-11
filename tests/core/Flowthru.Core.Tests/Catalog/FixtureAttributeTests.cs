@@ -5,7 +5,7 @@ namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
 /// A fixture's binding reads the format rule its <see cref="FixtureHoldsAttribute"/>
-/// declares (ADR 0015), the same rule FUnit's analyzer reports as FU202, so
+/// declares, the same rule FUnit's analyzer reports as FU202, so
 /// the two can't drift.
 /// </summary>
 [TestFixture]

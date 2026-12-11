@@ -10,10 +10,10 @@ using Flowthru.Validation.Runtime;
 namespace Flowthru.Core.Tests.Flow;
 
 /// <summary>
-/// Streamed paths run the timings the eager path runs (ADR 0013): a streamed
+/// Streamed paths run the timings the eager path runs: a streamed
 /// transfer judges what its target stores after the stream (<c>AfterWrite</c>),
 /// and a read through <c>.AsStream()</c> judges each row as it's pulled
-/// (<c>BeforeRead</c>), using the check cache (ADR 0014) like an eager read.
+/// (<c>BeforeRead</c>), using the check cache like an eager read.
 /// </summary>
 [TestFixture]
 [Category("Flow")]
@@ -243,7 +243,7 @@ public class StreamedCheckTimingTests
   public async Task AStreamedRead_ReusesACachedPass_InsteadOfJudgingAgain()
   {
     // The rows fail the check, but a pass is recorded against what's stored:
-    // the read trusts the cache (ADR 0014), as an eager read does.
+    // the read trusts the cache, as an eager read does.
     var orders = await Declared(a =>
       a.CheckEach(
         condition: r => r.Name.Length > 0,

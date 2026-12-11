@@ -9,7 +9,7 @@ using Parquet;
 namespace Flowthru.Extensions.Parquet.Tests;
 
 /// <summary>
-/// ADR 0011: <c>.Bind(b =&gt; b.Parquet().AtPath(…))</c> yields an inspectable
+/// <c>.Bind(b =&gt; b.Parquet().AtPath(…))</c> yields an inspectable
 /// Parquet binding description whose options configuration can override.
 /// </summary>
 [TestFixture]

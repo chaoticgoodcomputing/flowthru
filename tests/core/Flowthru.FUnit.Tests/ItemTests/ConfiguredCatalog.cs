@@ -7,7 +7,7 @@ namespace Flowthru.FUnit.Tests.ItemTests;
 /// <summary>
 /// A catalog that takes the host's configuration through its constructor.
 /// Item tests construct it with an empty configuration, since they ignore
-/// configuration overrides (ADR 0015).
+/// configuration overrides.
 /// </summary>
 public partial class ConfiguredCatalog : CatalogAbstract
 {

@@ -10,7 +10,7 @@ using Flowthru.Validation.Runtime;
 namespace Flowthru.Core.Tests.Caching;
 
 /// <summary>
-/// The check cache on streamed paths (ADR 0013, 0014): a streamed read
+/// The check cache on streamed paths: a streamed read
 /// refuses an item marked invalid, even through a view with its own label,
 /// and a checked streaming sink records its outcomes like an eager save.
 /// </summary>

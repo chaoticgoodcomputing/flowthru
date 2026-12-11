@@ -4,7 +4,7 @@ namespace Flowthru.Core.SourceGenerators.Tests;
 
 /// <summary>
 /// Tests for <see cref="CheckLabelNamedAnalyzer"/>, the <c>FT1405</c>
-/// analyzer. ADR 0012: every check argument is named at the call site, and an
+/// analyzer. Every check argument is named at the call site, and an
 /// analyzer enforces at least <c>label:</c>, so a check reads as
 /// <c>condition</c> then the "should" sentence.
 /// </summary>

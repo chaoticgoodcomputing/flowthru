@@ -40,7 +40,7 @@ public sealed record OutsideTier : Tier;
 public sealed record SeedService(int Value);
 
 /// <summary>
-/// ADR 0011, multiple environments: a catalog derives from
+/// Multiple environments: a catalog derives from
 /// <c>CatalogAbstract&lt;TEnv&gt;</c>, items that differ bind with
 /// <c>.Bind((env, b) =&gt; env switch { … })</c>, and the host selects the
 /// environment by its case name.
