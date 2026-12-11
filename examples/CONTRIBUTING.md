@@ -263,7 +263,7 @@ The dot-prefix convention matches `.git/`, `.vscode/`, `.idea/`, etc. — anythi
 
 Everything under `.flowthru/` is regenerable cache. Deleting the cache manifest (`.flowthru/cache.json`) costs one cold run: every step re-runs and every item is re-checked. Flowthru never writes over a manifest a newer Flowthru wrote, or one it can't read; it fails pre-flight with [FT3014](/docs/diagnostics/FT3014.md) instead.
 
-**Durable state is the exception.** Flowthru records some state no run can regenerate: which items' stored data failed an `AfterWrite` check that couldn't be withheld (invalid-item marks). It lives in each catalog's *recorded metadata*, which defaults to `.flowthru/metadata.json`, inside the gitignored cache directory. A team that wants the state kept binds it somewhere that isn't gitignored, or that the whole team shares:
+**Durable state is the exception.** Flowthru records some state no run can regenerate: which checks each item's stored data failed: an `AfterWrite` check that couldn't be withheld, or one `flowthru check` ran (invalid-item marks). It lives in each catalog's *recorded metadata*, which defaults to `.flowthru/metadata.json`, inside the gitignored cache directory. A team that wants the state kept binds it somewhere that isn't gitignored, or that the whole team shares:
 
 ```csharp
 // For every catalog that doesn't bind its own (the host):
@@ -377,8 +377,11 @@ _Avoid_: data layer (collides with three-tier/onion architecture), tier, zone, l
 **Configuration Item**: A Catalog Item whose [[Binding]] is a section of `IConfiguration` (typically `appsettings.json`) rather than a data file. Declared with `Declare(Item.Of<T>(...).Bind(b => b.FromConfiguration().AtSection(...)))`; Steps consume Configuration Items the same way they consume any other input — the framework re-reads the bound section and re-invalidates dependent step caches when the config file changes.
 _Avoid_: config, options object, settings
 
-**Recorded metadata**: Durable state Flowthru records about a Catalog's Items that no run can regenerate — which Items are marked invalid because their stored data failed an `AfterWrite` check that couldn't be withheld, and the [[Ownership record|ownership records]] of the namespaces runs created. A versioned, bindable document: by default every Catalog shares `.flowthru/metadata.json`, and a Catalog Developer binds their Catalog's elsewhere with `BindRecordedMetadata`. Unlike the cache manifest, it is never discarded on a version change; `flowthru migrate` upgrades it.
+**Recorded metadata**: Durable state Flowthru records about a Catalog's Items that no run can regenerate — which Items are marked invalid, with every Error check their stored data failed (an `AfterWrite` check that couldn't be withheld, or one `flowthru check` ran on an Item a Step writes), so readers refuse them until a Step rewrites them and the checks pass; and the [[Ownership record|ownership records]] of the namespaces runs created. A versioned, bindable document: by default every Catalog shares `.flowthru/metadata.json`, and a Catalog Developer binds their Catalog's elsewhere with `BindRecordedMetadata`. Unlike the cache manifest, it is never discarded on a version change; `flowthru migrate` upgrades it.
 _Avoid_: cache (the cache can be thrown away; recorded metadata can't), state file
+
+**Invalid mark**: The [[Recorded metadata]] entry that makes readers refuse an Item: every Error [[Check]] its stored data failed, keyed by check, each with the check's definition and the fingerprint of the data it judged. A Step's write replaces it with that write's results, so a write that passes clears it; `flowthru check` adds the failures it finds on an Item a Step writes and never removes one. Only a rewrite clears a mark: data fixed by hand stays refused, as missing data would.
+_Avoid_: invalid flag, lifting a mark
 
 **Migration (recorded state)**: Upgrading recorded metadata, and any other durable document Flowthru or an extension keeps, to the version the installed Flowthru reads — one version step at a time, with `flowthru migrate` (plan) and `flowthru migrate --apply` (write). Code changes are not migrations in this sense: they go through the analyzers' code fixes.
 _Avoid_: schema migration (suggests database DDL), upgrade (too broad)

@@ -62,6 +62,12 @@ re-runs only when the data, the check's label or condition text, or its `ttl:` w
 Code a condition *calls* (a helper method, a regex defined elsewhere) isn't part of that key:
 after editing it, pass `--force` to re-run every check.
 
+An Error check that fails on an item a Step writes marks that item invalid, adding the failure
+to its mark if it already has one: readers refuse it from the next run, and the Step that writes
+it re-runs. A check never clears a mark, even when everything passes. Only a Step rewriting the
+item does, so data fixed by hand stays refused until its Step runs again. The command lists each
+checked item still marked invalid (`⊘`). An input no Step writes is never marked.
+
 ## Upgrading recorded state
 
 Durable state Flowthru recorded, such as which items are marked invalid, lives in each catalog's
