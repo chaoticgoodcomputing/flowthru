@@ -1,3 +1,4 @@
+using Flowthru.Data.Catalog;
 using Microsoft.EntityFrameworkCore;
 
 namespace Flowthru.Extensions.EFCore.Bulk.Tests;
@@ -24,31 +25,72 @@ public class BulkSaveTests
   }
 
   [Test]
-  public void Insert_Returns_Valid_SaveFunc_Delegate()
+  public void Insert_Appends()
   {
-    var saveFunc = BulkSave.Insert<TestEntity, TestDbContext>();
-    Assert.That(saveFunc, Is.Not.Null);
+    var save = BulkSave.Insert<TestEntity, TestDbContext>();
+    Assert.That(save.Write, Is.Not.Null);
+    Assert.That(save.Mode, Is.EqualTo(WriteMode.Append));
   }
 
   [Test]
-  public void TruncateAndInsert_Returns_Valid_SaveFunc_Delegate()
+  public void TruncateAndInsert_Overwrites()
   {
-    var saveFunc = BulkSave.TruncateAndInsert<TestEntity, TestDbContext>();
-    Assert.That(saveFunc, Is.Not.Null);
+    var save = BulkSave.TruncateAndInsert<TestEntity, TestDbContext>();
+    Assert.That(save.Write, Is.Not.Null);
+    Assert.That(save.Mode, Is.EqualTo(WriteMode.Overwrite));
   }
 
   [Test]
-  public void InsertOrUpdate_Returns_Valid_SaveFunc_Delegate()
+  public void InsertOrUpdate_Merges()
   {
-    var saveFunc = BulkSave.InsertOrUpdate<TestEntity, TestDbContext>();
-    Assert.That(saveFunc, Is.Not.Null);
+    var save = BulkSave.InsertOrUpdate<TestEntity, TestDbContext>();
+    Assert.That(save.Write, Is.Not.Null);
+    Assert.That(save.Mode, Is.EqualTo(WriteMode.Merge));
   }
 
   [Test]
-  public void InsertOrUpdateOrDelete_Returns_Valid_SaveFunc_Delegate()
+  public void InsertOrUpdateOrDelete_Overwrites()
   {
-    var saveFunc = BulkSave.InsertOrUpdateOrDelete<TestEntity, TestDbContext>();
-    Assert.That(saveFunc, Is.Not.Null);
+    var save = BulkSave.InsertOrUpdateOrDelete<TestEntity, TestDbContext>();
+    Assert.That(save.Write, Is.Not.Null);
+    Assert.That(save.Mode, Is.EqualTo(WriteMode.Overwrite));
+  }
+
+  private static IEnumerable<TestCaseData> SavesAndModes()
+  {
+    yield return new TestCaseData(
+      BulkSave.Insert<TestEntity, TestDbContext>(),
+      WriteMode.Append
+    ).SetArgDisplayNames("Insert");
+    yield return new TestCaseData(
+      BulkSave.TruncateAndInsert<TestEntity, TestDbContext>(),
+      WriteMode.Overwrite
+    ).SetArgDisplayNames("TruncateAndInsert");
+    yield return new TestCaseData(
+      BulkSave.InsertOrUpdate<TestEntity, TestDbContext>(),
+      WriteMode.Merge
+    ).SetArgDisplayNames("InsertOrUpdate");
+    yield return new TestCaseData(
+      BulkSave.InsertOrUpdateOrDelete<TestEntity, TestDbContext>(),
+      WriteMode.Overwrite
+    ).SetArgDisplayNames("InsertOrUpdateOrDelete");
+  }
+
+  [TestCaseSource(nameof(SavesAndModes))]
+  public void WithSave_ReportsTheBulkSavesWriteMode_WithoutASecondArgument(
+    EFCoreSave<TestDbContext, IEnumerable<TestEntity>> save,
+    WriteMode expected
+  )
+  {
+    var table = Item.Of<IEnumerable<TestEntity>>("Rows")
+      .Bind(b => b.Using<TestDbContext>().EFCoreTable().WithSave(save))
+      .Binding!;
+    var query = Item.Of<IEnumerable<TestEntity>>("Rows")
+      .Bind(b => b.Using<TestDbContext>().EFCoreQuery().WithSave(save))
+      .Binding!;
+
+    Assert.That(table.Traits.WriteMode, Is.EqualTo(expected));
+    Assert.That(query.Traits.WriteMode, Is.EqualTo(expected));
   }
 
   [Test]

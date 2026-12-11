@@ -56,7 +56,7 @@ public class BulkSaveShadowPkRegressionTests
     Assert.ThrowsAsync<KeyNotFoundException>(async () =>
     {
       await using var ctx = factory.CreateDbContext();
-      await saveFunc(
+      await saveFunc.Write(
         ctx,
         new[]
         {

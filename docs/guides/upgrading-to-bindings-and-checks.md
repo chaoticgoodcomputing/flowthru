@@ -101,7 +101,7 @@ Publishing a staging item still picks its own rung: the native bulk copy between
 `.Transient()` is now a capability opt-in, like `.Persistent()`:
 
 - **It comes before `.Bind`.** After `.Bind` it fails the build with [FT1417](/docs/diagnostics/FT1417.md); `dotnet format analyzers --diagnostics FT1417` moves it.
-- **Every environment's binding must delete.** Its medium half (or store) implements `IDeletableBinding`, whose `CreateDelete(context)` builds the delete Core runs; an arm that doesn't is a compile error on that arm. Local files do.
+- **Every environment's binding must delete.** Its medium half (or store) implements `IDeletableBinding`, whose `CreateDelete(context)` builds the delete Core runs; an arm that doesn't is a compile error on that arm. Local files and EF Core tables (including `NpgsqlTable()`) do.
 - **An in-memory item can't be transient.** It needs no clearing: drop `.Transient()`.
 - **A custom store** that supported `.Transient()` by implementing `ISupportsDelete` on its adapter implements `IDeletableBinding` on its binding as well, and passes `IDeletableBindingLaws<T>`.
 - [FT3023](/docs/diagnostics/FT3023.md) now reports only a delete that declines in the selected environment.
@@ -221,6 +221,18 @@ Every public interface is now something you can implement, and each has a laws k
 - `AtomicFileWrite` is public, for an extension that writes a file through a hidden staging name and swaps it in.
 - `S3ReadDependency` takes a `WriteCapacity` too, and `ClampTo` lowers both capacities.
 - `VerifyEFCoreConnection` is obsolete: every EF Core binding contributes a "database should be reachable" resource check. `VerifyEFCoreConfiguration` stays.
+
+### Bulk saves carry their write mode
+
+`BulkSave.Insert`, `TruncateAndInsert`, `InsertOrUpdate` and `InsertOrUpdateOrDelete` return an `EFCoreSave<TContext, IEnumerable<T>>` instead of a bare `Func<TContext, IEnumerable<T>, CancellationToken, Task>`. It carries the save's write mode, and `.WithSave(save)` reports it, so `.WithSave(BulkSave.Insert<…>())` now reports `WriteMode.Append` and `InsertOrUpdate` reports `WriteMode.Merge`, where both used to report `WriteMode.Overwrite` unless a mode was passed. `Auto` checks on such an item now also run after the write.
+
+- **A mode passed beside a bulk save** (`.WithSave(BulkSave.Insert<…>(), WriteMode.Append)`) no longer compiles (CS1503): delete the second argument. There is no code fix: the old call doesn't bind, and a fix would have to live in Core's analyzers and name an EF Core type.
+- **A bulk save kept in a `Func<…>` field or variable** becomes an `EFCoreSave<TContext, IEnumerable<T>>`, and a direct call `save(db, rows, ct)` becomes `save.Write(db, rows, ct)`.
+- A hand-written save keeps `.WithSave(func, writeMode)`; to carry its mode with it, wrap it: `new EFCoreSave<TContext, T>(func, WriteMode.Merge)`.
+
+### Every EF Core item can be fingerprinted
+
+`.WithFingerprintColumn(…)` moved from `EFCoreTableBinding` to the base `EFCoreBinding`, so `EFCoreQuery()`, `EFCoreEntity()` and `NpgsqlTable()` have it too (calls on `EFCoreTable()` are unchanged). The fingerprint query is public as `EFCoreFingerprint.ComputeAsync` (and the selector check as `EFCoreFingerprint.ColumnOf`). `EFCoreFingerprintingStorageAdapter<T>.Inner` is now an `IStorageAdapter<IEnumerable<T>>`, since it wraps a query adapter as well as a table adapter.
 
 ### A staging derivation returns any binding
 
@@ -433,7 +445,8 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **FUnit item tests**: test an item's checks against fixture files with `[JsonFixture]`, `[CsvFixture]`, `[ExcelFixture]`, `[ParquetFixture]` and `[XmlFixture]`, with build-time analyzers FU200–FU207 and their code fixes. A fixture that doesn't load fails its test unless the test declares `[FailsToLoad]`.
 - **Catalog metadata**: item descriptions and owners lifted from XML doc comments, and `Definition` on `[FlowthruColumn]`.
 - **Observations**: `.Observe(metric:, label:)` records a value every run, cached next to check results, printed by runs and `flowthru check`, and asserted in item tests with `report.Observed<T>`.
-- **Cacheable EF Core tables**: `b.Using<Db>().EFCoreTable().WithFingerprintColumn(e => e.UpdatedAt)` fingerprints the table by its row count and the column's latest value, so the cache plan can reuse the steps that read it while it is unchanged.
+- **Cacheable EF Core items**: `b.Using<Db>().EFCoreTable().WithFingerprintColumn(e => e.UpdatedAt)` fingerprints the table by its row count and the column's latest value, so the cache plan can reuse the steps that read it while it is unchanged. `EFCoreQuery()`, `EFCoreEntity()` and `NpgsqlTable()` take it too, and a query's fingerprint covers only the rows its filter shows.
+- **Transient EF Core tables**: `.Transient()` on an EF Core or Npgsql item deletes its rows after a run that succeeds, leaving the table.
 - **Write-audit-publish for EF Core tables**: `.Staged()` on an EF Core or Npgsql table stages it in the same table in `{schema}_staging` (`{table}_staging` on SQLite), audits it there, and publishes it with one `INSERT … SELECT` inside the database ([write-audit-publish](/docs/guides/write-audit-publish.md)).
 - **Flowthru's state in an EF Core database**: `modelBuilder.AddFlowthruState()` maps one table into your context, and `b.Json().Using<MyDb>().EFCoreDocument("metadata")` keeps recorded metadata (or the cache manifest) in a row of it, with its state lock in a sibling row. The table is part of your model, so your migrations include it; a context without migrations gets it from Flowthru. A model without it, or the InMemory provider, is refused before the run ([FT3034](/docs/diagnostics/FT3034.md)). `FileFormat.Using<TService>()` names the service a medium reads through, for medium packages to build on.
 - **`flowthru unlock`** shows who holds each recorded-metadata document's state lock, and with `--apply` removes holders by id (`--all` resets every lock record). **`--wait <timeout>`** waits for the lock instead of refusing, and **`--lease <timeout>`** sets how long its entries last between renewals.

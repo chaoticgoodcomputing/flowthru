@@ -424,6 +424,30 @@ public sealed class EFCoreSingleStorageAdapter<T>
     }
   }
 
+  /// <summary>
+  /// The entity's fingerprint by <paramref name="columnName"/>
+  /// (<see cref="EFCoreFingerprint"/>), over the item's query.
+  /// </summary>
+  internal FlowIO<string> ComputeFingerprint(string columnName) =>
+    FlowIO.LiftAsync(
+      async ct =>
+      {
+        var context = GetContext();
+        try
+        {
+          return await EFCoreFingerprint
+            .ComputeAsync(View(context), columnName, ct)
+            .ConfigureAwait(false);
+        }
+        finally
+        {
+          if (_ownsContext && _contextFactory is not null)
+            await context.DisposeAsync().ConfigureAwait(false);
+        }
+      },
+      source: $"EFCoreSingleStorageAdapter.Fingerprint[{typeof(T).Name}]"
+    );
+
   private DbContext GetContext()
   {
     if (_injectedContext is not null)

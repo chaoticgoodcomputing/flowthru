@@ -295,6 +295,114 @@ public class EFCoreStorageAdapterFingerprintTests
     );
   }
 
+  // ── Query and entity items ──────────────────────────────────────────
+
+  [Test]
+  public async Task AQueryItemDeclaredWithAFingerprintColumn_IsFingerprinted_AndTracksTheColumn()
+  {
+    var item = BoundEFCoreItem.Query<TimestampedEntity, TestDbContext>(
+      "ts",
+      _factory,
+      q => q.WithFingerprintColumn(e => e.UpdatedAt)
+    );
+    var before = await Fingerprint(item);
+
+    await item.Save([Timestamped.Row(1, "a", 5)]).Run();
+    var afterSave = await Fingerprint(item);
+    await item.Save([Timestamped.Row(1, "a", 9)]).Run();
+
+    Assert.That(afterSave, Is.Not.EqualTo(before), "a new row changes the fingerprint");
+    Assert.That(await Fingerprint(item), Is.Not.EqualTo(afterSave), "a later timestamp changes it");
+  }
+
+  [Test]
+  public async Task AFilteredQueryItemsFingerprint_IgnoresRowsTheFilterHides()
+  {
+    var all = Declared();
+    var named = BoundEFCoreItem.Query<TimestampedEntity, TestDbContext>(
+      "named-a",
+      _factory,
+      q =>
+        q.WithQuery(rows => rows.Where(r => r.Name == "a")).WithFingerprintColumn(e => e.UpdatedAt)
+    );
+    await all.Save([Timestamped.Row(1, "a", 5)]).Run();
+    var before = await Fingerprint(named);
+
+    await all.Save([Timestamped.Row(1, "a", 5), Timestamped.Row(2, "b", 30)]).Run();
+
+    Assert.That(
+      await Fingerprint(named),
+      Is.EqualTo(before),
+      "a row the filter hides neither counts nor moves the latest value"
+    );
+  }
+
+  [Test]
+  public async Task AnEntityItemDeclaredWithAFingerprintColumn_IsFingerprinted_AndTracksTheColumn()
+  {
+    var item = BoundEFCoreItem.Entity<TimestampedEntity, TestDbContext>(
+      "stamp",
+      _factory,
+      e => e.WithFingerprintColumn(x => x.UpdatedAt)
+    );
+    var before = await Fingerprint(item);
+
+    await item.Save(Timestamped.Row(1, "a", 5)).Run();
+    var afterSave = await Fingerprint(item);
+    await item.Save(Timestamped.Row(1, "a", 9)).Run();
+
+    Assert.That(afterSave, Is.Not.EqualTo(before));
+    Assert.That(await Fingerprint(item), Is.Not.EqualTo(afterSave));
+  }
+
+  [Test]
+  public void QueryAndEntityItemsDeclaredWithoutAFingerprintColumn_AreNotFingerprinted()
+  {
+    Assert.That(
+      BoundEFCoreItem.Query<TimestampedEntity, TestDbContext>("ts", _factory).TryGetFingerprint(),
+      Is.Null
+    );
+    Assert.That(
+      BoundEFCoreItem
+        .Entity<TimestampedEntity, TestDbContext>("stamp", _factory)
+        .TryGetFingerprint(),
+      Is.Null
+    );
+  }
+
+  [Test]
+  public void EveryEFCoreBinding_ReportsItsFingerprintColumn()
+  {
+    const string key = EFCoreTableBinding<TimestampedEntity, TestDbContext>.FingerprintColumnKey;
+    var query = Stamped()
+      .Bind(b => b.Using<TestDbContext>().EFCoreQuery().WithFingerprintColumn(e => e.UpdatedAt))
+      .Binding!;
+    var entity = Item.Of<TimestampedEntity>("stamp")
+      .Bind(b =>
+        b.Using<TestDbContext>().EFCoreEntity().WithFingerprintColumn(e => (DateTime?)e.UpdatedAt)
+      )
+      .Binding!;
+
+    Assert.That(query.Values[key], Is.EqualTo(nameof(TimestampedEntity.UpdatedAt)));
+    Assert.That(entity.Values[key], Is.EqualTo(nameof(TimestampedEntity.UpdatedAt)));
+  }
+
+  [Test]
+  public async Task AFingerprintedQueryItem_KeepsTheAdaptersOtherFacets()
+  {
+    var item = BoundEFCoreItem.Query<TimestampedEntity, TestDbContext>(
+      "ts",
+      _factory,
+      q => q.WithFingerprintColumn(e => e.UpdatedAt)
+    );
+    await item.Save([Timestamped.Row(1, "a", 5), Timestamped.Row(2, "b", 6)]).Run();
+
+    var loaded = ((EffResult<IEnumerable<TimestampedEntity>>.Success)await item.Load().Run()).Value;
+
+    Assert.That(loaded, Is.InstanceOf<DbQuery<TimestampedEntity>>(), "still a deferred query");
+    Assert.That(item.HasEfficientCount(), Is.True, "still counts without loading");
+  }
+
   private static async Task<string> Fingerprint(IItem item)
   {
     var probe = item.TryGetFingerprint();

@@ -36,6 +36,11 @@ public IItem<IEnumerable<PreprocessedCompanySchema>> Companies =>
             .WithSave(BulkSave.Insert<PreprocessedCompanySchema, StagingDbContext>())));
 ```
 
+Each strategy says what it does to the rows already stored, and the binding reports it as its write
+mode with no second argument: `Insert` appends, `InsertOrUpdate` merges, and `TruncateAndInsert` and
+`InsertOrUpdateOrDelete` overwrite. A write that appends or merges stores something other than what
+the step returned, so the item's `Auto` checks also run after it.
+
 Tune batch size, timeout, or identity behaviour with `BulkSaveOptions`:
 
 ```csharp
