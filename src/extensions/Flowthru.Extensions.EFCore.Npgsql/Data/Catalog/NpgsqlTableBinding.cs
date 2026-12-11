@@ -1,6 +1,7 @@
 using System.Globalization;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore.Npgsql;
+using Flowthru.Data.Storage.EFCore.Npgsql.Internal;
 using Microsoft.EntityFrameworkCore;
 
 namespace Flowthru.Data.Catalog;
@@ -128,8 +129,9 @@ public sealed record NpgsqlTableBinding<TRow, TContext>
   protected override IStorageAdapter<IEnumerable<TRow>> CreateAdapter(
     IDbContextFactory<TContext> contextFactory,
     BindingContext context
-  ) =>
-    new NpgsqlCopyStorageAdapter<TRow>(
+  )
+  {
+    var table = new NpgsqlCopyStorageAdapter<TRow>(
       () => contextFactory.CreateDbContext(),
       ImportMode,
       AllowEmptyData,
@@ -137,6 +139,10 @@ public sealed record NpgsqlTableBinding<TRow, TContext>
       UntypedSaveFunc,
       StreamingBatchSize
     );
+    return FingerprintSelector is { } column
+      ? new FingerprintingNpgsqlCopyStorageAdapter<TRow>(table, column)
+      : table;
+  }
 
   /// <inheritdoc/>
   public ISupportsStreamingView<TRow> CreateStreamingView(BindingContext context) =>

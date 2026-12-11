@@ -201,6 +201,24 @@ public sealed class NpgsqlCopyStorageAdapter<T>
   /// <inheritdoc/>
   FlowIO<int> IHasEfficientCount.GetCountAsync() => ((IHasEfficientCount)_inner).GetCountAsync();
 
+  /// <summary>
+  /// The table's fingerprint by <paramref name="columnName"/>
+  /// (<see cref="EFCoreFingerprint"/>), over what <c>Load</c> reads: the
+  /// query customizer and the entity's global query filters apply.
+  /// </summary>
+  internal FlowIO<string> ComputeFingerprint(string columnName) =>
+    FlowIO.LiftAsync(
+      async ct =>
+      {
+        await using var context = _contextFactory();
+        IQueryable<T> view = context.Set<T>().AsNoTracking();
+        if (_queryCustomizer is not null)
+          view = _queryCustomizer(view);
+        return await EFCoreFingerprint.ComputeAsync(view, columnName, ct).ConfigureAwait(false);
+      },
+      source: $"NpgsqlCopyStorageAdapter.Fingerprint[{typeof(T).Name}]"
+    );
+
   // ── Bulk-transfer pairing identity (zero-I/O metadata) ────────────────
 
   /// <inheritdoc/>
