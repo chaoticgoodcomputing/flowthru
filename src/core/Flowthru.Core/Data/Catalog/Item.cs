@@ -28,47 +28,38 @@ public sealed class Item<T>
   private readonly IStorageAdapter<T> _storage;
   private readonly ILogger _logger;
 
-  public Item(string label, IStorageAdapter<T> storage)
-    : this(label, storage, ItemChecks<T>.Empty, logger: null) { }
-
   /// <summary>
-  /// An item built without a binding description whose adapter's probes are
-  /// read through <paramref name="structuralChecks"/> rather than
-  /// <see cref="StructuralChecks{T}.Standard"/>: how a store's
-  /// <c>ItemFactory</c> constructor gives its items the built-in checks its
-  /// bindings contribute.
+  /// An item built over <paramref name="storage"/> without a binding
+  /// description: what <see cref="ItemFactory"/> and a store's own
+  /// <c>ItemFactory</c> constructors return.
   /// </summary>
-  public Item(string label, IStorageAdapter<T> storage, StructuralChecks<T> structuralChecks)
-    : this(
-      label,
-      storage,
-      ItemChecks<T>.Empty,
-      logger: null,
-      structuralChecks: structuralChecks
-        ?? throw new ArgumentNullException(nameof(structuralChecks))
-    ) { }
-
-  /// <summary>
-  /// An item built without a binding description that still reports the
-  /// <paramref name="bindingTraits"/> its store's bindings would: how a
-  /// store's <c>ItemFactory</c> constructor makes an item read-only
-  /// (<see cref="BindingTraits.ReadOnlyReason"/>), so hermetic pre-flight
-  /// fails a step that writes it.
-  /// </summary>
+  /// <param name="label">The item's label.</param>
+  /// <param name="storage">The live storage adapter.</param>
+  /// <param name="structuralChecks">
+  /// How the adapter's probes become built-in check results, as the store's
+  /// bindings would contribute them; <see cref="StructuralChecks{T}.Standard"/>
+  /// when <c>null</c>.
+  /// </param>
+  /// <param name="bindingTraits">
+  /// The traits the store's bindings would report, so an item can be
+  /// read-only (<see cref="BindingTraits.ReadOnlyReason"/>) and hermetic
+  /// pre-flight fails a step that writes it; when <c>null</c>,
+  /// <see cref="BindingTraits.Memory"/> for a memory adapter and
+  /// <see cref="BindingTraits.Default"/> otherwise.
+  /// </param>
   public Item(
     string label,
     IStorageAdapter<T> storage,
-    StructuralChecks<T> structuralChecks,
-    BindingTraits bindingTraits
+    StructuralChecks<T>? structuralChecks = null,
+    BindingTraits? bindingTraits = null
   )
     : this(
       label,
       storage,
       ItemChecks<T>.Empty,
       logger: null,
-      bindingTraits: bindingTraits ?? throw new ArgumentNullException(nameof(bindingTraits)),
+      bindingTraits: bindingTraits,
       structuralChecks: structuralChecks
-        ?? throw new ArgumentNullException(nameof(structuralChecks))
     ) { }
 
   /// <summary>
@@ -530,10 +521,6 @@ public sealed class Item<T>
     ChecksAt(timings, RoleWhen(writing: false)) || ObservesAt(timings, RoleWhen(writing: false));
 
   /// <inheritdoc/>
-  public FlowIO<ItemReport> RunChecksAt(CheckAt timings, int? sampleRows = null) =>
-    RunStoredChecks(timings, CheckRunScope.Current?.Writes(Label) == true, sampleRows);
-
-  /// <inheritdoc/>
   public FlowIO<ItemReport> RunStoredChecks(
     CheckAt timings,
     bool writtenByRun,
@@ -772,7 +759,7 @@ public sealed class Item<T>
 
   /// <summary>The stored data's fingerprint; <c>null</c> when the storage has none or the probe fails.</summary>
   internal async Task<string?> FingerprintAsync(CancellationToken ct) =>
-    TryGetFingerprint() is { } probe
+    Facets.Fingerprint?.Fingerprint() is { } probe
     && await probe.Run(ct).ConfigureAwait(false) is EffResult<string>.Success ok
       ? ok.Value
       : null;
@@ -831,43 +818,26 @@ public sealed class Item<T>
     RunBuiltinChecks(BuiltinProbe.Sample).Map(run => run.Probe);
 
   /// <inheritdoc/>
-  public bool HasEfficientCount => _storage is IHasEfficientCount;
-
-  /// <inheritdoc/>
-  public FlowIO<int> GetCountAsync() =>
-    _storage is IHasEfficientCount counter
-      ? counter.GetCountAsync()
-      : FlowIO.Fail<int>(
-        new Validation.Runtime.RuntimeError.External(
-          $"Item[{Label}].GetCountAsync",
-          new InvalidOperationException(
-            $"Storage adapter for item '{Label}' (type {_storage.GetType().Name}) "
-              + "does not implement IHasEfficientCount."
-          )
-        )
-      );
-
-  /// <inheritdoc/>
-  public FlowIO<string>? TryGetFingerprint() =>
-    _storage is ISupportsFingerprint fingerprintable ? fingerprintable.Fingerprint() : null;
-
-  /// <inheritdoc/>
-  public ISupportsBulkExport? TryGetBulkExport() => _storage as ISupportsBulkExport;
+  public Type DataType => typeof(T);
 
   /// <inheritdoc/>
   /// <remarks>
-  /// Withheld when the item can't be written: its adapter is read-only, or
-  /// its constraints forbid writing.
+  /// The adapter's facets. Bulk import is withheld when the item can't be
+  /// written: its adapter is read-only, or its constraints forbid writing.
   /// </remarks>
-  public ISupportsBulkImport? TryGetBulkImport() =>
-    _storage.Traits.CanWrite && PermitsWrite ? _storage as ISupportsBulkImport : null;
+  StorageFacets IItem.StorageFacets => Facets;
 
-  /// <inheritdoc/>
-  public ISupportsStagedLeftoverCleanup? TryGetStagedLeftoverCleanup() =>
-    _storage as ISupportsStagedLeftoverCleanup;
+  private StorageFacets Facets
+  {
+    get
+    {
+      var facets = StorageFacets.Of(_storage);
+      return _storage.Traits.CanWrite && PermitsWrite ? facets : facets with { BulkImport = null };
+    }
+  }
 
-  /// <inheritdoc/>
-  public string? StorageKind => _storage is IHasStorageKind kinded ? kinded.StorageKind : null;
+  /// <summary>The adapter's storage kind (<see cref="StorageFacets.Kind"/>).</summary>
+  internal string? StorageKind => Facets.Kind;
 
   /// <inheritdoc/>
   /// <remarks>

@@ -368,6 +368,15 @@ public class FlowthruServiceTests
 
   private sealed class NoOpStep : IStepNode
   {
+    public string? CodeVersion => null;
+    public string? DeclaredCacheIdentity => null;
+    public global::Flowthru.Caching.StepUncacheableReason? DeclaredUncacheableReason => null;
+    public string FlowLabel => string.Empty;
+
+    public void OnAddedToFlow(string flowLabel) { }
+
+    public string? SourceLanguage => null;
+
     public string Label => "noop";
     public NodeTraits Traits => new();
     public IReadOnlyList<IItem> Inputs => Array.Empty<IItem>();

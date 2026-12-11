@@ -68,6 +68,13 @@ public class FUnitBulkTransferTests : FUnitContext
   private sealed class StreamableItem<T> : IItem<IEnumerable<T>>, ISupportsStreamingView<T>
     where T : notnull
   {
+    public Type DataType => typeof(IEnumerable<T>);
+
+    public global::Flowthru.Data.Storage.StorageFacets StorageFacets =>
+      global::Flowthru.Data.Storage.StorageFacets.None;
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+
     Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
       Flowthru.Data.Quality.ItemChecking.None;
 
@@ -92,6 +99,13 @@ public class FUnitBulkTransferTests : FUnitContext
   private sealed class SinkableItem<T> : IItem<IEnumerable<T>>, ISupportsStreamingSink<T>
     where T : notnull
   {
+    public Type DataType => typeof(IEnumerable<T>);
+
+    public global::Flowthru.Data.Storage.StorageFacets StorageFacets =>
+      global::Flowthru.Data.Storage.StorageFacets.None;
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+
     Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
       Flowthru.Data.Quality.ItemChecking.None;
 

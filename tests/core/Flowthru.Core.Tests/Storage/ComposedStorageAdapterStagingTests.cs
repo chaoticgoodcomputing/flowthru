@@ -82,6 +82,14 @@ public class ComposedStorageAdapterStagingTests
 
   private sealed class UnstagedMedium : IStorageMedium
   {
+    public global::Flowthru.Prelude.FlowIO<global::Flowthru.Data.Storage.ValidationResult> ProbeWriteTarget() =>
+      global::Flowthru.Prelude.FlowIO<global::Flowthru.Data.Storage.ValidationResult>.Pure(
+        global::Flowthru.Data.Storage.ValidationResult.Success()
+      );
+
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+
     public StorageTraits Traits { get; } = new();
 
     public FlowIO<Stream> ReadStream() => FlowIO.Pure<Stream>(new MemoryStream());

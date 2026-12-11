@@ -215,13 +215,10 @@ public sealed class InPlaceView<T>
   public Type DataType => typeof(InPlaceView<T>);
 
   /// <inheritdoc/>
-  public bool HasEfficientCount => Item.HasEfficientCount;
-
-  /// <inheritdoc/>
-  public string? StorageKind => Item.StorageKind;
-
-  /// <inheritdoc/>
   public IReadOnlyList<ServiceDependency> ServiceDependencies => Item.ServiceDependencies;
+
+  // The item's storage, which the engine touches in place.
+  StorageFacets IItem.StorageFacets => Item.StorageFacets;
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() => Item.Exists();
@@ -230,35 +227,11 @@ public sealed class InPlaceView<T>
   public FlowIO<ValidationResult> Validate() => Item.Validate();
 
   /// <inheritdoc/>
-  public FlowIO<string>? TryGetFingerprint() => Item.TryGetFingerprint();
-
-  /// <inheritdoc/>
-  public ISupportsStagedLeftoverCleanup? TryGetStagedLeftoverCleanup() =>
-    Item.TryGetStagedLeftoverCleanup();
-
-  /// <inheritdoc/>
   public BuiltinCheckSet Builtins => BuiltinCheckRuns.DeclaredBy(Item);
 
   /// <inheritdoc/>
   public FlowIO<BuiltinCheckRun> RunBuiltinChecks(BuiltinProbe probe, int sampleSize = 100) =>
     BuiltinCheckRuns.Of(Item, probe, sampleSize);
-
-  /// <summary>Refused: an in-place view never loads its data into .NET.</summary>
-  public FlowIO<object> LoadUntyped() => Refuse<object>("LoadUntyped", "load");
-
-  /// <summary>Refused: an in-place view never takes data from .NET.</summary>
-  public FlowIO<FlowUnit> SaveUntyped(object data) => Refuse<FlowUnit>("SaveUntyped", "save");
-
-  private FlowIO<A> Refuse<A>(string operation, string verb) =>
-    FlowIO.Fail<A>(
-      new RuntimeError.External(
-        $"InPlaceView[{Label}].{operation}",
-        new InvalidOperationException(
-          $"The in-place view of '{Label}' can't {verb} data through .NET: an engine reads and "
-            + "writes it where it lives. Use the item itself to load or save it."
-        )
-      )
-    );
 
   BindingTraits IHasBindingTraits.BindingTraits =>
     Item is IHasBindingTraits traits ? traits.BindingTraits : BindingTraits.Default;

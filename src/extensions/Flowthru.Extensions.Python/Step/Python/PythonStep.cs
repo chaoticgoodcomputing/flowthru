@@ -152,6 +152,13 @@ public sealed class PythonStep<TIn, TOut> : IStepNode<TIn, TOut>
   public string? SourceLanguage => "python";
 
   /// <inheritdoc/>
+  /// <remarks><c>null</c>: <see cref="CodeVersion"/> already covers the source and interpreter.</remarks>
+  public Caching.StepUncacheableReason? DeclaredUncacheableReason => null;
+
+  /// <inheritdoc/>
+  public string? DeclaredCacheIdentity => null;
+
+  /// <inheritdoc/>
   public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
   /// <inheritdoc/>

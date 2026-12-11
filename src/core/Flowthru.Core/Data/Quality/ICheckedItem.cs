@@ -13,7 +13,7 @@ public interface ICheckedItem
   bool HasChecks { get; }
 
   /// <summary>True when the item declares at least one observation.</summary>
-  bool HasObservations => false;
+  bool HasObservations { get; }
 
   /// <summary>
   /// Load the stored value and evaluate every check against it. Failed
@@ -33,34 +33,54 @@ public interface ICheckedItem
   /// <c>true</c> when some check runs at one of <paramref name="timings"/> on
   /// this item as an input the run doesn't write.
   /// </summary>
-  bool HasChecksAt(CheckAt timings) => HasChecks;
+  bool HasChecksAt(CheckAt timings);
 
   /// <summary>
   /// Load the stored value and evaluate the checks that run at one of
-  /// <paramref name="timings"/> on this item as an input the run doesn't
-  /// write. With <paramref name="sampleRows"/>, only the first rows are judged.
-  /// </summary>
-  FlowIO<ItemReport> RunChecksAt(CheckAt timings, int? sampleRows = null) => RunChecks();
-
-  /// <summary>
-  /// <see cref="RunChecksAt"/> for an item whose role in the run is given:
+  /// <paramref name="timings"/> for this item's role in the run:
   /// <paramref name="writtenByRun"/> when a step of the flow writes it. With
-  /// a <see cref="Caching.CheckCache.Current"/>, a check whose pass was
-  /// recorded against the stored fingerprint isn't re-run. Used
-  /// for a cached step's outputs and by <c>flowthru check</c>.
+  /// <paramref name="sampleRows"/>, only the first rows are judged. With a
+  /// <see cref="Caching.CheckCache.Current"/>, a check whose pass was recorded
+  /// against the stored fingerprint isn't re-run.
   /// </summary>
-  FlowIO<ItemReport> RunStoredChecks(CheckAt timings, bool writtenByRun, int? sampleRows = null) =>
-    RunChecksAt(timings, sampleRows);
+  /// <remarks>
+  /// <see cref="CheckedItemExtensions.RunChecksAt"/> takes the role from the
+  /// running flow.
+  /// </remarks>
+  FlowIO<ItemReport> RunStoredChecks(CheckAt timings, bool writtenByRun, int? sampleRows = null);
 
   /// <summary>
   /// <see cref="SkipChecks"/>, for only the checks that run at one of
   /// <paramref name="timings"/>.
   /// </summary>
-  ItemReport SkipChecksAt(CheckAt timings, string detail) => SkipChecks(detail);
+  ItemReport SkipChecksAt(CheckAt timings, string detail);
 
   /// <summary>
   /// Each declared check's and observation's row of the checks × timings matrix, for
   /// this item in the selected environment, given whether the flows write it.
   /// </summary>
-  IReadOnlyList<CheckTimingRow> ResolveTimings(bool writtenByRun) => [];
+  IReadOnlyList<CheckTimingRow> ResolveTimings(bool writtenByRun);
+}
+
+/// <summary>Conveniences over <see cref="ICheckedItem"/>.</summary>
+public static class CheckedItemExtensions
+{
+  /// <summary>
+  /// <see cref="ICheckedItem.RunStoredChecks"/> with the item's role taken from
+  /// the running flow: written by the run when a step of the flow being
+  /// checked writes it, an input otherwise.
+  /// </summary>
+  public static FlowIO<ItemReport> RunChecksAt(
+    this ICheckedItem item,
+    CheckAt timings,
+    int? sampleRows = null
+  )
+  {
+    ArgumentNullException.ThrowIfNull(item);
+    return item.RunStoredChecks(
+      timings,
+      CheckRunScope.Current?.Writes(item.Label) == true,
+      sampleRows
+    );
+  }
 }

@@ -208,6 +208,17 @@ public class CheckMatrixTests
 
   private sealed record WarehouseBinding : IBinding<IEnumerable<Company>>
   {
+    public global::Flowthru.Data.Quality.StructuralChecks<
+      IEnumerable<CheckMatrixTests.Company>
+    > StructuralChecks =>
+      global::Flowthru
+        .Data
+        .Quality
+        .StructuralChecks<IEnumerable<CheckMatrixTests.Company>>
+        .Standard;
+    public global::Flowthru.Data.Catalog.BindingTraits Traits =>
+      global::Flowthru.Data.Catalog.BindingTraits.Default;
+
     public string Format => "warehouse";
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
@@ -239,6 +250,18 @@ public class CheckMatrixTests
 
   private sealed record LossyBinding : IBinding<IEnumerable<Company>>
   {
+    public IReadOnlyList<global::Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+    public global::Flowthru.Data.Quality.StructuralChecks<
+      IEnumerable<CheckMatrixTests.Company>
+    > StructuralChecks =>
+      global::Flowthru
+        .Data
+        .Quality
+        .StructuralChecks<IEnumerable<CheckMatrixTests.Company>>
+        .Standard;
+
     public string Format => "lossy";
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();

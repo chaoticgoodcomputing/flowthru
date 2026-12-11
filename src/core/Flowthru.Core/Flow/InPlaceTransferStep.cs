@@ -84,6 +84,19 @@ internal sealed class InPlaceTransferStep<T> : IStepNode, IBulkTransferEndpoint
   public string? CodeVersion => MachineryCodeVersion;
 
   /// <inheritdoc/>
+  public Caching.StepUncacheableReason? DeclaredUncacheableReason => null;
+
+  /// <inheritdoc/>
+  public string? DeclaredCacheIdentity => null;
+
+  /// <inheritdoc/>
+  public string? SourceLanguage => null;
+
+  /// <inheritdoc/>
+  /// <remarks>None of its own: the endpoints' items carry the services they touch.</remarks>
+  public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
+
+  /// <inheritdoc/>
   public Validated<PreFlightError, BulkTransferDecision> Negotiation => _negotiation.Value;
 
   /// <inheritdoc/>

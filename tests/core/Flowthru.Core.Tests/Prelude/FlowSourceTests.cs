@@ -249,6 +249,30 @@ public class FlowSourceTests
   }
 
   [Test]
+  public async Task Into_SinkFailure_StopsPullingAndKeepsTheTypedError()
+  {
+    var events = new List<string>();
+    var refusal = new RuntimeError.ConstraintViolated("Target", "Save", "CanWrite");
+    var sink = new FakeSink<int>(events, batchSize: 2) { FailOnWrite = 2, Failure = refusal };
+    var pulled = 0;
+
+    var result = await FlowSource
+      .FromEnumerable(Enumerable.Range(1, 100).Select(i => pulled = i))
+      .MapError(_ => new RuntimeError.InvariantViolated(
+        "translator",
+        "the source's translator ran"
+      ))
+      .Compile()
+      .Into(sink)
+      .Run();
+
+    Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Failure>());
+    Assert.That(((EffResult<FlowUnit>.Failure)result).Error, Is.SameAs(refusal));
+    Assert.That(pulled, Is.EqualTo(4), "the driver stops pulling at the failed batch");
+    Assert.That(events, Is.EqualTo(new[] { "open", "write(2)", "write(2)", "dispose" }));
+  }
+
+  [Test]
   public async Task Into_NestsSinkLifecycleInsideResourceBracket()
   {
     var events = new List<string>();
@@ -375,24 +399,36 @@ public class FlowSourceTests
     public List<T> Written { get; } = new();
     public int BatchSize { get; }
 
-    public ValueTask OpenAsync(CancellationToken cancellationToken)
-    {
-      _events.Add("open");
-      return ValueTask.CompletedTask;
-    }
+    /// <summary>The 1-based write that fails with <see cref="Failure"/>; 0 for none.</summary>
+    public int FailOnWrite { get; init; }
 
-    public ValueTask WriteBatchAsync(IReadOnlyList<T> batch, CancellationToken cancellationToken)
-    {
-      _events.Add($"write({batch.Count})");
-      Written.AddRange(batch);
-      return ValueTask.CompletedTask;
-    }
+    public RuntimeError? Failure { get; init; }
 
-    public ValueTask CompleteAsync(CancellationToken cancellationToken)
-    {
-      _events.Add("complete");
-      return ValueTask.CompletedTask;
-    }
+    private int _writes;
+
+    public FlowIO<FlowUnit> Open() =>
+      FlowIO.Lift(() =>
+      {
+        _events.Add("open");
+        return FlowUnit.Default;
+      });
+
+    public FlowIO<FlowUnit> WriteBatch(IReadOnlyList<T> batch) =>
+      FlowIO
+        .Lift(() =>
+        {
+          _events.Add($"write({batch.Count})");
+          Written.AddRange(batch);
+          return ++_writes == FailOnWrite;
+        })
+        .Bind(failed => failed ? FlowIO.Fail<FlowUnit>(Failure!) : FlowIO.Pure(FlowUnit.Default));
+
+    public FlowIO<FlowUnit> Complete() =>
+      FlowIO.Lift(() =>
+      {
+        _events.Add("complete");
+        return FlowUnit.Default;
+      });
 
     public ValueTask DisposeAsync()
     {

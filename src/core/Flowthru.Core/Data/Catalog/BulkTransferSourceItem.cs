@@ -46,9 +46,8 @@ internal sealed class BulkTransferSourceItem<T> : IReadOnlyItem<FlowSource<T>>, 
 
   public NodeTraits Traits => _origin.Traits;
   public Type DataType => typeof(FlowSource<T>);
-  public bool HasEfficientCount => _origin.HasEfficientCount;
-  public string? StorageKind => _origin.StorageKind;
   public IReadOnlyList<ServiceDependency> ServiceDependencies => _origin.ServiceDependencies;
+  StorageFacets IItem.StorageFacets => _origin.StorageFacets;
 
   /// <summary>
   /// Open the stream for the negotiated rung. A failed negotiation
@@ -130,18 +129,4 @@ internal sealed class BulkTransferSourceItem<T> : IReadOnlyItem<FlowSource<T>>, 
     BuiltinCheckRuns.Of(_origin, probe, sampleSize);
 
   public FlowIO<ValidationResult> Validate() => _origin.Validate();
-
-  public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
-
-  public FlowIO<FlowUnit> SaveUntyped(object data) => Save((FlowSource<T>)data);
-
-  public FlowIO<string>? TryGetFingerprint() => _origin.TryGetFingerprint();
-
-  public ISupportsBulkExport? TryGetBulkExport() => _origin.TryGetBulkExport();
-
-  public ISupportsBulkImport? TryGetBulkImport() => _origin.TryGetBulkImport();
-
-  /// <inheritdoc/>
-  public ISupportsStagedLeftoverCleanup? TryGetStagedLeftoverCleanup() =>
-    _origin.TryGetStagedLeftoverCleanup();
 }

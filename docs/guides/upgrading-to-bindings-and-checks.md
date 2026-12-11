@@ -59,6 +59,34 @@ A catalog that varies by environment derives from `CatalogAbstract<TEnv>`, where
 - Built-in checks are **opt-in**. Nothing runs them automatically any more. Declare the ones an item needs on its anchor: `.CheckExists()`, `.CheckConformsToSchema()`, `.CheckEveryRowDeserializes()` and `.CheckWriteTarget()`, each with an optional `at:`. An item that declares none gets no structural pre-flight probe. `--depth` selects which declared tiers run.
 - `IItem<T>.WithMaxInspectionLevel`, `IItem.MaxInspectionLevel`, `InspectionCappedItem` and `InspectionLevel.Target` are removed. Declare only the built-ins an item should run instead of capping it. `IHasBuiltinChecks.RunBuiltinChecks` takes a `BuiltinProbe`.
 
+### Extension interfaces have no default members
+
+Flowthru's public interfaces now carry obligations only, so nothing answers silently for an implementer that forgot a member. If you implement one, write every member; the compiler lists what's missing. Conveniences moved to extension methods, so a few call sites gain parentheses.
+
+- **Calls that became extension methods.** Add `using Flowthru.Data.Catalog;` where needed.
+  - `item.Metadata` becomes `item.Metadata()`, `item.StorageKind` becomes `item.StorageKind()`, and `item.HasEfficientCount` becomes `item.HasEfficientCount()`.
+  - `item.GetCountAsync()` and `item.TryGetFingerprint()`, `TryGetBulkExport()`, `TryGetBulkImport()` and `TryGetStagedLeftoverCleanup()` keep their spelling but are extension methods on `IItem` (`ItemExtensions`). `GetCountAsync()` fails on an item with no efficient count.
+  - `ICheckedItem.RunChecksAt(…)` is an extension method (`CheckedItemExtensions`).
+- **`IItem`.** An item implements `DataType`, `Exists()`, `Checking`, `ServiceDependencies` and `StorageFacets`, and `IItem<T>` adds only `Load()` and `Save(…)`.
+  - `StorageFacets` replaces the six `TryGet*`/`StorageKind`/`HasEfficientCount` members. Return `StorageFacets.Of(adapter)` for an item over a storage adapter, your origin's `StorageFacets` for a view, or `StorageFacets.None`.
+  - To hide a capability, return `origin.StorageFacets with { BulkImport = null }`.
+  - `LoadUntyped()` and `SaveUntyped(…)` are removed.
+- **`Item<T>`.** The constructors collapse to one: `new Item<T>(label, storage, structuralChecks: null, bindingTraits: null)`. Its public `HasEfficientCount`, `GetCountAsync`, `TryGet*`, `StorageKind` and `RunChecksAt` members are gone; call the extension methods.
+- **`IFlowSink<T>`.** `OpenAsync`, `WriteBatchAsync` and `CompleteAsync` become `Open()`, `WriteBatch(batch)` and `Complete()`, each returning `FlowIO<FlowUnit>`. Wrap an async body in `FlowIO.LiftAsync(async ct => { …; return FlowUnit.Default; })`, and return `FlowIO.Fail<FlowUnit>(error)` to refuse. `FlowSource.Into` stops at the first failed call and returns its error unchanged.
+- **Members that are now abstract.** Write the old default where it was right:
+
+  | Interface | Member | Old default |
+  |---|---|---|
+  | `INode` | `ServiceDependencies` | `[]` |
+  | `IBinding<T>` | `ServiceDependencies`, `ResourceChecks`, `StructuralChecks`, `Traits` | `[]`, `[]`, `StructuralChecks<T>.Standard`, `BindingTraits.Default` |
+  | `IStorageMedium` | `ServiceDependencies`, `ProbeWriteTarget()` | `[]`, success |
+  | `IStepNode` | `FlowLabel`, `OnAddedToFlow(…)`, `CodeVersion`, `DeclaredUncacheableReason`, `DeclaredCacheIdentity`, `SourceLanguage` | `null`, no-op, `null`, `null`, `null`, `null` |
+  | `IFlowValidationHook`, `IRegistrationValidationHook` | `MinimumDepth` | `ValidationDepth.Shallow` |
+  | `ICheckedItem` | `HasObservations`, `HasChecksAt(…)`, `RunStoredChecks(…)`, `SkipChecksAt(…)`, `ResolveTimings(…)` | `false`, `HasChecks`, `RunChecks()`, `SkipChecks(detail)`, `[]` |
+  | `IFlowthruService` | `ResolveCheckTimings()`, `CheckAsync(…)` | `[]`, an empty report |
+  | `IPythonExecutor` | `GetInterpreterVersion()`, `MaxConcurrency` | `null`, `1` |
+  | `IPythonLauncher` | `Identity`, `Probe()`, `Requirements` | the type's full name, success, `[]` |
+
 ### Other removed or renamed API
 
 - `ServiceDependency.ObservationOnly` is now `ServiceDependency.CacheNeutral` (same behaviour).

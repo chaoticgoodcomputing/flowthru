@@ -96,6 +96,15 @@ public sealed record ConfigurationBinding<T> : IBinding<T>
   public BindingTraits Traits { get; } = new() { ReadOnlyReason = ReadOnlyBecause };
 
   /// <inheritdoc/>
+  public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
+
+  /// <inheritdoc/>
+  public IReadOnlyList<Quality.ResourceCheck> ResourceChecks => [];
+
+  /// <inheritdoc/>
+  public Quality.StructuralChecks<T> StructuralChecks => Quality.StructuralChecks<T>.Standard;
+
+  /// <inheritdoc/>
   public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values)
   {
     ArgumentNullException.ThrowIfNull(values);

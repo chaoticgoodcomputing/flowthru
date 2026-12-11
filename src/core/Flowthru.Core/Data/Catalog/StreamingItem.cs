@@ -34,9 +34,8 @@ internal sealed class StreamingItem<TRow> : IReadOnlyItem<FlowSource<TRow>>, IHa
   ItemChecking IItem.Checking => new(_origin.Checking.Declared, new AccessPath.Streamed());
   public NodeTraits Traits => _origin.Traits;
   public Type DataType => typeof(FlowSource<TRow>);
-  public bool HasEfficientCount => _origin.HasEfficientCount;
-  public string? StorageKind => _origin.StorageKind;
   public IReadOnlyList<ServiceDependency> ServiceDependencies => _origin.ServiceDependencies;
+  StorageFacets IItem.StorageFacets => _origin.StorageFacets;
 
   /// <summary>
   /// The stream, or a refusal when the origin is marked invalid:
@@ -71,18 +70,4 @@ internal sealed class StreamingItem<TRow> : IReadOnlyItem<FlowSource<TRow>>, IHa
     BuiltinCheckRuns.Of(_origin, probe, sampleSize);
 
   public FlowIO<ValidationResult> Validate() => _origin.Validate();
-
-  public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
-
-  public FlowIO<FlowUnit> SaveUntyped(object data) => Save((FlowSource<TRow>)data);
-
-  public FlowIO<string>? TryGetFingerprint() => _origin.TryGetFingerprint();
-
-  public ISupportsBulkExport? TryGetBulkExport() => _origin.TryGetBulkExport();
-
-  public ISupportsBulkImport? TryGetBulkImport() => _origin.TryGetBulkImport();
-
-  /// <inheritdoc/>
-  public ISupportsStagedLeftoverCleanup? TryGetStagedLeftoverCleanup() =>
-    _origin.TryGetStagedLeftoverCleanup();
 }

@@ -350,6 +350,15 @@ public interface IIntegrationFakeService { }
 /// </summary>
 internal sealed class HandRolledStepNode : IStepNode
 {
+  public string? CodeVersion => null;
+  public string? DeclaredCacheIdentity => null;
+  public global::Flowthru.Caching.StepUncacheableReason? DeclaredUncacheableReason => null;
+  public string FlowLabel => string.Empty;
+
+  public void OnAddedToFlow(string flowLabel) { }
+
+  public string? SourceLanguage => null;
+
   public HandRolledStepNode(string label)
   {
     Label = label;

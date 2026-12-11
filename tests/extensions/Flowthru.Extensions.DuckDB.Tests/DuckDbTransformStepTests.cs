@@ -736,6 +736,14 @@ public class DuckDbTransformStepTests
   /// </summary>
   private sealed class FakeRemoteMedium : IStorageMedium, ISupportsByteLocation
   {
+    public global::Flowthru.Prelude.FlowIO<global::Flowthru.Data.Storage.ValidationResult> ProbeWriteTarget() =>
+      global::Flowthru.Prelude.FlowIO<global::Flowthru.Data.Storage.ValidationResult>.Pure(
+        global::Flowthru.Data.Storage.ValidationResult.Success()
+      );
+
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+
     private readonly Uri _uri;
     private readonly RemoteAccess _access;
 

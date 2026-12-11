@@ -28,6 +28,8 @@ Core exposes three primary surfaces for extension:
 
 The extension surface is broadcast through *open* (unclosed) polymorphic types — interfaces and abstract base classes Core exposes. An extension *closes* its slice of the surface by providing concrete implementations.
 
+**Interfaces carry obligations only.** No public interface in Core or an extension has a default member, so implementing one means writing every member, even when the answer is `[]` or `null`. A convenience computed from those members is an extension method beside the interface (`ItemExtensions`, `CheckedItemExtensions`), never a defaulted member. An item reports what its storage can do through its [[Storage facets]], so a view forwards them in one line. An architecture test fails any default member, and a new runtime project must be referenced from `Flowthru.Core.Architecture.Tests` so its interfaces are checked.
+
 ## Naming Convention
 
 `Flowthru.Extensions.<Stack>`:
@@ -153,6 +155,8 @@ _Avoid_: staging resolver, staging provider
 
 **Publish rung**: A way Core can publish a staging item to its item, chosen at pre-flight with no I/O and reported in the run log: *in-place commit* (both medium halves are `IInPlacePublishBinding`s whose `ISupportsInPlacePublish` stores pair, for local files a rename on one volume), *native copy* (the staging item's bulk export into the item's bulk import), or *copy* through .NET. An extension offers the first two through capability interfaces; it never decides when publishing happens. None possible is FT3022.
 _Avoid_: promotion strategy, publish mode
+
+**Storage facets**: The `StorageFacets` record every item returns from `IItem.StorageFacets`: the optional capabilities its storage offers (fingerprint, efficient count, bulk export, bulk import, staged-leftover cleanup) and its storage kind. `StorageFacets.Of(adapter)` reads them off a storage adapter; a view returns its origin's, and a view that hides a capability returns `origin.StorageFacets with { BulkImport = null }`. Callers read them through `ItemExtensions` (`item.TryGetFingerprint()`, `item.StorageKind()`), never off the record by hand.
 
 **Medium factory**: The `IStorageMediumFactory<TMedium>` a remote [[Medium]]'s package registers in its `UseX()`, which builds the live medium for one description. It holds what a description mustn't: clients, gateways, caches, concurrency caps. The medium record finds it in the host's services by its own type, so there is no scheme dispatch, and a host swaps it (a test `HttpClient`, an offline gateway) without changing any binding.
 _Avoid_: storage-medium provider, resolver (the scheme-keyed dispatch this replaces)

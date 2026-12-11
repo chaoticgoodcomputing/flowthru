@@ -137,6 +137,14 @@ public class StreamingCheckTests
   private sealed record SinkBinding<T>(TransactionalSink<T> Sink) : IBinding<IEnumerable<T>>
     where T : notnull
   {
+    public IReadOnlyList<global::Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+    public global::Flowthru.Data.Quality.StructuralChecks<IEnumerable<T>> StructuralChecks =>
+      global::Flowthru.Data.Quality.StructuralChecks<IEnumerable<T>>.Standard;
+    public global::Flowthru.Data.Catalog.BindingTraits Traits =>
+      global::Flowthru.Data.Catalog.BindingTraits.Default;
+
     public string Format => "sink";
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
@@ -181,19 +189,21 @@ public class StreamingCheckTests
     public bool RolledBack { get; private set; }
     public int BatchSize => batchSize;
 
-    public ValueTask OpenAsync(CancellationToken cancellationToken) => ValueTask.CompletedTask;
+    public FlowIO<FlowUnit> Open() => FlowIO.Pure(FlowUnit.Default);
 
-    public ValueTask WriteBatchAsync(IReadOnlyList<T> batch, CancellationToken cancellationToken)
-    {
-      Written.AddRange(batch);
-      return ValueTask.CompletedTask;
-    }
+    public FlowIO<FlowUnit> WriteBatch(IReadOnlyList<T> batch) =>
+      FlowIO.Lift(() =>
+      {
+        Written.AddRange(batch);
+        return FlowUnit.Default;
+      });
 
-    public ValueTask CompleteAsync(CancellationToken cancellationToken)
-    {
-      Committed = true;
-      return ValueTask.CompletedTask;
-    }
+    public FlowIO<FlowUnit> Complete() =>
+      FlowIO.Lift(() =>
+      {
+        Committed = true;
+        return FlowUnit.Default;
+      });
 
     public ValueTask DisposeAsync()
     {

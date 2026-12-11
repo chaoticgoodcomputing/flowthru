@@ -81,12 +81,11 @@ public interface IPythonExecutor
   /// <c>AddPythonStep</c> calls can race during flow registration.
   /// </para>
   /// <para>
-  /// The default implementation returns null, matching the fail-safe
-  /// "uncacheable" contract — test doubles and lightweight executors
-  /// can opt out of caching support without explicit code.
+  /// An executor that can't name its interpreter (a test double, a
+  /// lightweight executor) returns null, the fail-safe "uncacheable" answer.
   /// </para>
   /// </remarks>
-  string? GetInterpreterVersion() => null;
+  string? GetInterpreterVersion();
 
   /// <summary>
   /// Maximum number of <see cref="Invoke{TInput, TOutput}"/> calls this
@@ -97,12 +96,11 @@ public interface IPythonExecutor
   /// scheduler serializes Python steps accordingly.
   /// </summary>
   /// <remarks>
-  /// Defaults to <c>1</c> — the conservative serial floor that matches
-  /// the shipped <c>SubprocessPythonExecutor</c> (one worker process, one
+  /// <c>1</c> is the conservative serial floor, what the shipped
+  /// <c>SubprocessPythonExecutor</c> gives (one worker process, one
   /// lock-serialized stdin/stdout pipe). An executor that genuinely
   /// supports concurrent invocation — a process pool, an RPC fan-out —
-  /// overrides this with its real capacity so the scheduler can let those
-  /// steps overlap.
+  /// gives its real capacity so the scheduler can let those steps overlap.
   /// </remarks>
-  int MaxConcurrency => 1;
+  int MaxConcurrency { get; }
 }

@@ -399,19 +399,21 @@ public class StreamedCheckTimingTests
     public bool Completed { get; private set; }
     public int BatchSize => batchSize;
 
-    public ValueTask OpenAsync(CancellationToken cancellationToken) => ValueTask.CompletedTask;
+    public FlowIO<FlowUnit> Open() => FlowIO.Pure(FlowUnit.Default);
 
-    public ValueTask WriteBatchAsync(IReadOnlyList<T> batch, CancellationToken cancellationToken)
-    {
-      Rows.AddRange(batch);
-      return ValueTask.CompletedTask;
-    }
+    public FlowIO<FlowUnit> WriteBatch(IReadOnlyList<T> batch) =>
+      FlowIO.Lift(() =>
+      {
+        Rows.AddRange(batch);
+        return FlowUnit.Default;
+      });
 
-    public ValueTask CompleteAsync(CancellationToken cancellationToken)
-    {
-      Completed = true;
-      return ValueTask.CompletedTask;
-    }
+    public FlowIO<FlowUnit> Complete() =>
+      FlowIO.Lift(() =>
+      {
+        Completed = true;
+        return FlowUnit.Default;
+      });
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
   }
@@ -428,24 +430,27 @@ public class StreamedCheckTimingTests
     public int Version { get; private set; }
     public int BatchSize => 10;
 
-    public ValueTask OpenAsync(CancellationToken cancellationToken)
-    {
-      _pending.Clear();
-      return ValueTask.CompletedTask;
-    }
+    public FlowIO<FlowUnit> Open() =>
+      FlowIO.Lift(() =>
+      {
+        _pending.Clear();
+        return FlowUnit.Default;
+      });
 
-    public ValueTask WriteBatchAsync(IReadOnlyList<T> batch, CancellationToken cancellationToken)
-    {
-      _pending.AddRange(batch);
-      return ValueTask.CompletedTask;
-    }
+    public FlowIO<FlowUnit> WriteBatch(IReadOnlyList<T> batch) =>
+      FlowIO.Lift(() =>
+      {
+        _pending.AddRange(batch);
+        return FlowUnit.Default;
+      });
 
-    public ValueTask CompleteAsync(CancellationToken cancellationToken)
-    {
-      Stored.AddRange(_pending);
-      Version++;
-      return ValueTask.CompletedTask;
-    }
+    public FlowIO<FlowUnit> Complete() =>
+      FlowIO.Lift(() =>
+      {
+        Stored.AddRange(_pending);
+        Version++;
+        return FlowUnit.Default;
+      });
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
   }
@@ -454,6 +459,12 @@ public class StreamedCheckTimingTests
     : IBinding<IEnumerable<T>>
     where T : notnull
   {
+    public IReadOnlyList<global::Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+    public global::Flowthru.Data.Quality.StructuralChecks<IEnumerable<T>> StructuralChecks =>
+      global::Flowthru.Data.Quality.StructuralChecks<IEnumerable<T>>.Standard;
+
     public string Format => "store";
 
     public BindingTraits Traits => StoreTraits;

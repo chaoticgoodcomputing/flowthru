@@ -281,6 +281,13 @@ public class ResourceCheckFlowTests
   /// <summary>Contributes warehouse checks without naming the warehouse as a dependency.</summary>
   private sealed record UndeclaredBinding : IBinding<string>
   {
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+    public global::Flowthru.Data.Quality.StructuralChecks<string> StructuralChecks =>
+      global::Flowthru.Data.Quality.StructuralChecks<string>.Standard;
+    public global::Flowthru.Data.Catalog.BindingTraits Traits =>
+      global::Flowthru.Data.Catalog.BindingTraits.Default;
+
     public string Format => "undeclared";
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
@@ -403,6 +410,11 @@ public class ResourceCheckFlowTests
   ) : IBinding<T>
     where T : notnull
   {
+    public global::Flowthru.Data.Quality.StructuralChecks<T> StructuralChecks =>
+      global::Flowthru.Data.Quality.StructuralChecks<T>.Standard;
+    public global::Flowthru.Data.Catalog.BindingTraits Traits =>
+      global::Flowthru.Data.Catalog.BindingTraits.Default;
+
     public string Format => "warehouse";
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();

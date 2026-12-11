@@ -139,26 +139,10 @@ public class AsStreamTests
   }
 
   [Test]
-  public async Task StreamingItem_LoadUntyped_BoxesTheSource()
-  {
-    var item = StreamingSource(new StubMedium(), new[] { 1, 2 }).AsStream();
-    var result = await item.LoadUntyped().Run();
-    Assert.That(((EffResult<object>.Success)result).Value, Is.InstanceOf<FlowSource<int>>());
-  }
-
-  [Test]
   public void StreamingItem_DataType_IsFlowSource()
   {
     var item = StreamingSource(new StubMedium(), new[] { 1 }).AsStream();
     Assert.That(((IItem)item).DataType, Is.EqualTo(typeof(FlowSource<int>)));
-  }
-
-  [Test]
-  public async Task StreamingItem_SaveUntyped_Fails()
-  {
-    var item = StreamingSource(new StubMedium(), new[] { 1 }).AsStream();
-    var result = await item.SaveUntyped(FlowSource.Empty<int>()).Run();
-    Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Failure>());
   }
 
   // ── helpers ────────────────────────────────────────────────────────────
@@ -198,6 +182,14 @@ public class AsStreamTests
 
   private sealed class StubMedium : IStorageMedium
   {
+    public global::Flowthru.Prelude.FlowIO<global::Flowthru.Data.Storage.ValidationResult> ProbeWriteTarget() =>
+      global::Flowthru.Prelude.FlowIO<global::Flowthru.Data.Storage.ValidationResult>.Pure(
+        global::Flowthru.Data.Storage.ValidationResult.Success()
+      );
+
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+
     public int ReadStreamCalls { get; private set; }
     public List<TrackingStream> Opened { get; } = new();
 

@@ -131,6 +131,14 @@ public class ComposedAdapterFingerprintTests
   // Non-fingerprintable storage medium for negative-path tests.
   private sealed class NonFingerprintMedium : IStorageMedium
   {
+    public global::Flowthru.Prelude.FlowIO<global::Flowthru.Data.Storage.ValidationResult> ProbeWriteTarget() =>
+      global::Flowthru.Prelude.FlowIO<global::Flowthru.Data.Storage.ValidationResult>.Pure(
+        global::Flowthru.Data.Storage.ValidationResult.Success()
+      );
+
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+
     public StorageTraits Traits => new();
 
     public FlowIO<Stream> ReadStream() => FlowIO.Pure<Stream>(new MemoryStream());

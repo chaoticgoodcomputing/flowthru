@@ -128,6 +128,10 @@ public class PythonServiceDependencyDispatcherTests
 
   private sealed class RecordingExecutor : IPythonExecutor
   {
+    public string? GetInterpreterVersion() => null;
+
+    public int MaxConcurrency => 1;
+
     public List<PythonServiceRegistration> InvokeCalls { get; } = new();
 
     public FlowIO<Validated<PreFlightError, FlowUnit>> InvokeInspector(

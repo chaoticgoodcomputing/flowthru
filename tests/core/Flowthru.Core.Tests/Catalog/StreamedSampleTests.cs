@@ -90,6 +90,14 @@ public class StreamedSampleTests
 
   private sealed record CountingBinding(CountingReader Reader) : IBinding<IEnumerable<int>>
   {
+    public IReadOnlyList<global::Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+    public global::Flowthru.Data.Quality.StructuralChecks<IEnumerable<int>> StructuralChecks =>
+      global::Flowthru.Data.Quality.StructuralChecks<IEnumerable<int>>.Standard;
+    public global::Flowthru.Data.Catalog.BindingTraits Traits =>
+      global::Flowthru.Data.Catalog.BindingTraits.Default;
+
     public string Format => "counting";
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
@@ -148,6 +156,11 @@ public class StreamedSampleTests
 
   private sealed class EmptyMedium : IStorageMedium
   {
+    public global::Flowthru.Prelude.FlowIO<global::Flowthru.Data.Storage.ValidationResult> ProbeWriteTarget() =>
+      global::Flowthru.Prelude.FlowIO<global::Flowthru.Data.Storage.ValidationResult>.Pure(
+        global::Flowthru.Data.Storage.ValidationResult.Success()
+      );
+
     public StorageTraits Traits => new() { CanRead = true, CanStream = true };
 
     public IReadOnlyList<ServiceDependency> ServiceDependencies => [];

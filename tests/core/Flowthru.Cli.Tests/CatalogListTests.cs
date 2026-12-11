@@ -142,6 +142,13 @@ public class CatalogListTests
 
   private sealed record WarehouseBinding : IBinding<IEnumerable<Order>>
   {
+    public global::Flowthru.Data.Quality.StructuralChecks<
+      IEnumerable<CatalogListTests.Order>
+    > StructuralChecks =>
+      global::Flowthru.Data.Quality.StructuralChecks<IEnumerable<CatalogListTests.Order>>.Standard;
+    public global::Flowthru.Data.Catalog.BindingTraits Traits =>
+      global::Flowthru.Data.Catalog.BindingTraits.Default;
+
     public string Format => "warehouse";
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();

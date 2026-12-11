@@ -224,7 +224,8 @@ public class NpgsqlBulkTransferBenchmarkTests
       ISupportsStreamingSink<TransferRecord>,
       IHasBuiltinChecks
   {
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
+      Flowthru.Data.Quality.ItemChecking.None;
 
     private readonly IItem<IEnumerable<TransferRecord>> _inner;
     private readonly ISupportsStreamingSink<TransferRecord> _sinkable;
@@ -254,6 +255,12 @@ public class NpgsqlBulkTransferBenchmarkTests
 
     public FlowIO<ValidationResult> Validate() => _inner.Validate();
 
-    public ISupportsBulkImport? TryGetBulkImport() => null; // the deliberate hiding
+    public Type DataType => typeof(IEnumerable<TransferRecord>);
+
+    public IReadOnlyList<Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      _inner.ServiceDependencies;
+
+    // The deliberate hiding: the inner item's facets without bulk import.
+    public StorageFacets StorageFacets => _inner.StorageFacets with { BulkImport = null };
   }
 }

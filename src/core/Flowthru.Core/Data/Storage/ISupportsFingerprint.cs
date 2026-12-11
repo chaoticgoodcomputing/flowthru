@@ -29,7 +29,7 @@ namespace Flowthru.Data.Storage;
 /// (alongside <see cref="IHasEfficientCount"/>), not at the
 /// <see cref="Flowthru.Data.Catalog.IItem{T}"/> layer. The framework
 /// discovers the capability via
-/// <see cref="Flowthru.Data.Catalog.IItem.TryGetFingerprint"/>,
+/// <see cref="Flowthru.Data.Catalog.ItemExtensions.TryGetFingerprint"/>,
 /// which delegates to the underlying adapter (or chained mediums)
 /// at runtime.
 /// </para>

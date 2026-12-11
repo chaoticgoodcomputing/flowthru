@@ -149,6 +149,16 @@ public sealed record FileBinding<T, TFormat, TMedium>
   public BindingTraits Traits => FormatPart.Traits;
 
   /// <inheritdoc/>
+  /// <remarks>None: a file binding resolves no service of its own.</remarks>
+  public IReadOnlyList<Validation.Runtime.ServiceDependency> ServiceDependencies => [];
+
+  /// <inheritdoc/>
+  public IReadOnlyList<Quality.ResourceCheck> ResourceChecks => [];
+
+  /// <inheritdoc/>
+  public Quality.StructuralChecks<T> StructuralChecks => Quality.StructuralChecks<T>.Standard;
+
+  /// <inheritdoc/>
   /// <remarks>The medium's values (its location), then the format's options.</remarks>
   public IReadOnlyDictionary<string, string> Values
   {

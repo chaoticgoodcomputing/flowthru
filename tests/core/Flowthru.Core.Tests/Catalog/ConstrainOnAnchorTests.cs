@@ -233,6 +233,20 @@ public class ConstrainOnAnchorTests
 
   private sealed record BulkBinding : IBinding<IEnumerable<Company>>
   {
+    public IReadOnlyList<global::Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+    public global::Flowthru.Data.Quality.StructuralChecks<
+      IEnumerable<ConstrainOnAnchorTests.Company>
+    > StructuralChecks =>
+      global::Flowthru
+        .Data
+        .Quality
+        .StructuralChecks<IEnumerable<ConstrainOnAnchorTests.Company>>
+        .Standard;
+    public global::Flowthru.Data.Catalog.BindingTraits Traits =>
+      global::Flowthru.Data.Catalog.BindingTraits.Default;
+
     public string Format => "bulk";
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
@@ -349,6 +363,14 @@ public class ConstrainOnAnchorTests
 
   private sealed record CapacityBinding : IBinding<int>
   {
+    public IReadOnlyList<global::Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+    public global::Flowthru.Data.Quality.StructuralChecks<int> StructuralChecks =>
+      global::Flowthru.Data.Quality.StructuralChecks<int>.Standard;
+    public global::Flowthru.Data.Catalog.BindingTraits Traits =>
+      global::Flowthru.Data.Catalog.BindingTraits.Default;
+
     public string Format => "capacity";
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();

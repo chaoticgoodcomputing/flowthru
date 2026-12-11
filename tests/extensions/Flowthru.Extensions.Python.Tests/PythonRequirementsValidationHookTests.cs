@@ -310,6 +310,17 @@ public class PythonRequirementsValidationHookTests
 
   private sealed class StubLauncher : IPythonLauncher
   {
+    public string Identity => GetType().Name;
+
+    public global::Flowthru.Prelude.Validated<
+      global::Flowthru.Validation.PreFlight.PreFlightError,
+      global::Flowthru.Prelude.FlowUnit
+    > Probe() =>
+      global::Flowthru.Prelude.Validated<
+        global::Flowthru.Validation.PreFlight.PreFlightError,
+        global::Flowthru.Prelude.FlowUnit
+      >.Pure(global::Flowthru.Prelude.FlowUnit.Default);
+
     public IReadOnlyList<PythonPackageRequirement> Requirements { get; }
 
     public StubLauncher(params (string Package, string? Constraint, string Reason)[] reqs)

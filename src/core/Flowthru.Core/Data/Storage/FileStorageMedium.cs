@@ -191,6 +191,10 @@ public sealed class FileStorageMedium
     FlowIO.LiftAsync(ct => LocalFileWriteProbe.ProbeAsync(_filePath, ct));
 
   /// <inheritdoc/>
+  /// <remarks>None: a local file has no shared-resource contention.</remarks>
+  public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
+
+  /// <inheritdoc/>
   /// <remarks>
   /// Reports the absolute form of the configured path. The location
   /// answers where the bytes live — or would land, for a write target

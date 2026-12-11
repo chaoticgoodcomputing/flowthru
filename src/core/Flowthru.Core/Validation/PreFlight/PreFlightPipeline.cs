@@ -460,7 +460,7 @@ public static class PreFlightPipeline
           {
             if (producedItemLabels.Contains(input.Label))
               continue;
-            if (input.StorageKind != CheckTimings.ConfigurationStorageKind)
+            if (input.StorageKind() != CheckTimings.ConfigurationStorageKind)
               continue;
             if (
               input.Checking.Declared is not { } configuration

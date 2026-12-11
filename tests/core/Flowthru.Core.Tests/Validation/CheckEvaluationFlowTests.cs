@@ -193,6 +193,14 @@ public class CheckEvaluationFlowTests
   private sealed record PreloadedBinding<T>(T Value) : IBinding<T>
     where T : notnull
   {
+    public IReadOnlyList<global::Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+    public global::Flowthru.Data.Quality.StructuralChecks<T> StructuralChecks =>
+      global::Flowthru.Data.Quality.StructuralChecks<T>.Standard;
+    public global::Flowthru.Data.Catalog.BindingTraits Traits =>
+      global::Flowthru.Data.Catalog.BindingTraits.Default;
+
     public string Format => "preloaded";
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
