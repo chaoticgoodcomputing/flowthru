@@ -32,30 +32,35 @@ describe('test-update-check hook', () => {
     assert.equal(r.stdout, '');
   });
 
-  it('passes when the mirror test project changed too', () => {
+  it('passes silently when the mirror test project changed too', () => {
     repo.write({
       'src/core/Foo/Foo.cs': 'class Foo { int x; }\n',
       'tests/core/Foo.Tests/FooTests.cs': 'class FooTests { int x; }\n',
     });
     const r = runHook(HOOK, { cwd: repo.root });
     assert.equal(r.status, 0);
-    assert.equal(r.json.decision, undefined);
+    assert.equal(r.stdout, '');
+  });
+
+  it('says nothing when nothing changed under src', () => {
+    repo.write({ 'docs/guide.md': '# Guide\n' });
+    const r = runHook(HOOK, { cwd: repo.root });
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, '');
   });
 
   it('ignores src projects that are not C# projects', () => {
     repo.write({ 'src/tools/vscode-ext/src/extension.ts': 'export {};\n' });
     const r = runHook(HOOK, { cwd: repo.root });
     assert.equal(r.status, 0);
-    assert.equal(r.json?.decision, undefined);
-    assert.doesNotMatch(r.stdout, /vscode-ext/);
+    assert.equal(r.stdout, '');
   });
 
   it('ignores ADR changes under a src docs/adr directory', () => {
     repo.write({ 'src/core/docs/adr/0001-a-decision.md': '# A decision\n' });
     const r = runHook(HOOK, { cwd: repo.root });
     assert.equal(r.status, 0);
-    assert.equal(r.json?.decision, undefined);
-    assert.doesNotMatch(r.stdout, /src\/core\/docs/);
+    assert.equal(r.stdout, '');
   });
 
   it('counts committed branch work, not only the working tree', () => {
@@ -67,7 +72,7 @@ describe('test-update-check hook', () => {
     assert.match(r.json.reason, /src\/core\/Foo/);
   });
 
-  it('passes when the branch committed the mirror test changes too', () => {
+  it('passes silently when the branch committed the mirror test changes too', () => {
     repo.git('checkout', '-q', '-b', 'feature');
     repo.commit('branch work', {
       'src/core/Foo/Foo.cs': 'class Foo { int x; }\n',
@@ -75,6 +80,6 @@ describe('test-update-check hook', () => {
     });
     const r = runHook(HOOK, { cwd: repo.root });
     assert.equal(r.status, 0);
-    assert.equal(r.json.decision, undefined);
+    assert.equal(r.stdout, '');
   });
 });

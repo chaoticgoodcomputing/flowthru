@@ -19,6 +19,8 @@
  * - tests/ directories with no src/ counterpart (helpers/, integration/) are
  *   ignored entirely — this is a one-way check from src to tests.
  * - Blocks with a per-project breakdown so the agent can justify or add tests.
+ * - Prints nothing when it passes or has nothing to check; only a block, or a
+ *   notice that it couldn't run, produces output.
  * - Allows the stop when `stop_hook_active` is set, so it blocks at most once in
  *   a row instead of looping.
  */
@@ -62,9 +64,7 @@ for (const file of changedFiles) {
   srcProjectFiles.get(key).push(file);
 }
 
-if (srcProjectFiles.size === 0) {
-  emit(notice('test-coverage check: skipped (no src/ changes on this branch).'));
-}
+if (srcProjectFiles.size === 0) emit(null);
 
 // ---------------------------------------------------------------------------
 // For each changed src project, check for corresponding tests/ changes
@@ -90,9 +90,7 @@ for (const key of [...srcProjectFiles.keys()]) {
   if (!isCSharpProject(key)) srcProjectFiles.delete(key);
 }
 
-if (srcProjectFiles.size === 0) {
-  emit(notice('test-coverage check: skipped (no C# src/ project changes on this branch).'));
-}
+if (srcProjectFiles.size === 0) emit(null);
 
 for (const [srcProject, files] of srcProjectFiles) {
   const [category, projectName] = srcProject.split('/');
@@ -116,16 +114,7 @@ for (const [srcProject, files] of srcProjectFiles) {
 // Emit result
 // ---------------------------------------------------------------------------
 
-if (missingSuite.length === 0 && noTestChanges.length === 0) {
-  const covered = [...srcProjectFiles.keys()]
-    .map((p) => `  ✓ src/${p}`)
-    .join('\n');
-  emit(notice([
-    `test-coverage check: passed (${srcProjectFiles.size} src project(s) have corresponding test changes).`,
-    '',
-    covered,
-  ].join('\n')));
-}
+if (missingSuite.length === 0 && noTestChanges.length === 0) emit(null);
 
 const report = [];
 
