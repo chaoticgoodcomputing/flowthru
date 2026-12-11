@@ -484,6 +484,123 @@ public class ItemTestAnalyzerTests
   }
 
   [Test]
+  public async Task FailsToLoadOnAnInlineTest_IsIgnored()
+  {
+    var diagnostics = await Analyze(
+      Catalog(
+        """
+        [JsonFixture("a.json")]
+        [Fails(label: IdsUnique)]
+        [Fails(label: "rating should not be negative")]
+        public void DuplicateId() { }
+
+        [FUnitItemTest]
+        [FailsToLoad]
+        public void InMemory() { }
+        """
+      )
+    );
+
+    AssertNoCompilerErrors(diagnostics);
+    Assert.That(
+      diagnostics.WithId("FU205").Single().GetMessage(),
+      Does.StartWith("'InMemory' is marked [FUnitItemTest], so [FailsToLoad] is ignored")
+    );
+  }
+
+  [Test]
+  public async Task FailsToLoadWithoutAFixture_IsNotATest()
+  {
+    var diagnostics = await Analyze(
+      Catalog(
+        """
+        [JsonFixture("a.json")]
+        [Fails(label: IdsUnique)]
+        [Fails(label: "rating should not be negative")]
+        public void DuplicateId() { }
+
+        [FailsToLoad]
+        internal void ForgotTheFixture() { }
+        """
+      )
+    );
+
+    AssertNoCompilerErrors(diagnostics);
+    Assert.That(
+      diagnostics.WithId("FU203").Select(d => d.GetMessage()),
+      Is.EqualTo(
+        new[]
+        {
+          "'ForgotTheFixture' is not a test: add a fixture attribute ([JsonFixture], …) or [FUnitItemTest]",
+        }
+      )
+    );
+  }
+
+  // ── FU207: [FailsToLoad] with an outcome of a declared check ───────────
+
+  [Test]
+  public async Task FailsToLoad_WithAnOutcomeOfADeclaredCheck_NeverHolds()
+  {
+    var diagnostics = await Analyze(
+      Catalog(
+        """
+        [JsonFixture("a.json")]
+        [Fails(label: IdsUnique)]
+        [Fails(label: "rating should not be negative")]
+        public void DuplicateId() { }
+
+        [JsonFixture("missing.json")]
+        [FailsToLoad]
+        [Fails(label: IdsUnique)]
+        [Passes(label: "rating should not be negative")]
+        [Skips(label: IdsUnique)]
+        public void Missing() { }
+        """
+      )
+    );
+
+    AssertNoCompilerErrors(diagnostics);
+    var fu207 = diagnostics.WithId("FU207").ToList();
+    Assert.That(
+      fu207.Select(d => d.GetMessage()),
+      Is.EquivalentTo(
+        new[]
+        {
+          "'Missing' declares [FailsToLoad], so \"ids should be unique\" never runs and [Fails] can't hold",
+          "'Missing' declares [FailsToLoad], so \"rating should not be negative\" never runs and [Passes] can't hold",
+        }
+      )
+    );
+    Assert.That(fu207.First().Severity, Is.EqualTo(DiagnosticSeverity.Error));
+  }
+
+  [Test]
+  public async Task FailsToLoad_WithAnOutcomeOfABuiltin_IsAllowed()
+  {
+    // The built-ins run before the load: one can pass, and the last fails with the load error.
+    var diagnostics = await Analyze(
+      Catalog(
+        """
+        [JsonFixture("a.json")]
+        [Fails(label: IdsUnique)]
+        [Fails(label: "rating should not be negative")]
+        public void DuplicateId() { }
+
+        [JsonFixture("malformed.json")]
+        [FailsToLoad]
+        [Passes(label: BuiltinChecks.ShouldExist)]
+        [Fails(label: BuiltinChecks.ShouldConformToSchema)]
+        public void Malformed() { }
+        """
+      )
+    );
+
+    AssertNoCompilerErrors(diagnostics);
+    Assert.That(diagnostics.WithId("FU207"), Is.Empty);
+  }
+
+  [Test]
   public async Task ChecksDeclaredInACheckGroup_AreAttributed()
   {
     var diagnostics = await Analyze(

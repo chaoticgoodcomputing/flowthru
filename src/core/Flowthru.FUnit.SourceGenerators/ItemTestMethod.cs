@@ -27,12 +27,15 @@ internal sealed class ItemTestMethod
   internal const string CheckOutcomeAttributeFullName =
     "Flowthru.Step.Testing.CheckOutcomeAttribute";
   internal const string FailsAttributeFullName = "Flowthru.Step.Testing.FailsAttribute";
+  internal const string PassesAttributeFullName = "Flowthru.Step.Testing.PassesAttribute";
+  internal const string FailsToLoadAttributeFullName = "Flowthru.Step.Testing.FailsToLoadAttribute";
   internal const string ItemReportFullName = "Flowthru.Data.Quality.ItemReport";
 
   private ItemTestMethod(
     IMethodSymbol symbol,
     ImmutableArray<AttributeData> fixtures,
     AttributeData? inline,
+    AttributeData? failsToLoad,
     ImmutableArray<(AttributeData Attribute, LabelUse Use)> outcomes,
     ImmutableArray<LabelUse> bodyLabels
   )
@@ -40,6 +43,7 @@ internal sealed class ItemTestMethod
     Symbol = symbol;
     Fixtures = fixtures;
     Inline = inline;
+    FailsToLoad = failsToLoad;
     Outcomes = outcomes;
     BodyLabels = bodyLabels;
   }
@@ -51,6 +55,9 @@ internal sealed class ItemTestMethod
 
   /// <summary>The <c>[FUnitItemTest]</c> attribute, if the method has one.</summary>
   public AttributeData? Inline { get; }
+
+  /// <summary>The <c>[FailsToLoad]</c> attribute, if the method has one.</summary>
+  public AttributeData? FailsToLoad { get; }
 
   /// <summary>The outcome attributes with a constant label (<c>[Fails]</c>, <c>[Passes]</c>, <c>[Skips]</c>).</summary>
   public ImmutableArray<(AttributeData Attribute, LabelUse Use)> Outcomes { get; }
@@ -82,12 +89,15 @@ internal sealed class ItemTestMethod
     var fixtures = ImmutableArray.CreateBuilder<AttributeData>();
     var outcomes = ImmutableArray.CreateBuilder<(AttributeData, LabelUse)>();
     AttributeData? inline = null;
+    AttributeData? failsToLoad = null;
     foreach (var attribute in method.GetAttributes())
     {
       if (DerivesFrom(attribute.AttributeClass, FixtureAttributeFullName))
         fixtures.Add(attribute);
       else if (attribute.AttributeClass?.ToDisplayString() == InlineAttributeFullName)
         inline = attribute;
+      else if (attribute.AttributeClass?.ToDisplayString() == FailsToLoadAttributeFullName)
+        failsToLoad = attribute;
       else if (
         DerivesFrom(attribute.AttributeClass, CheckOutcomeAttributeFullName)
         && attribute.ConstructorArguments.Length > 0
@@ -104,6 +114,7 @@ internal sealed class ItemTestMethod
       method,
       fixtures.ToImmutable(),
       inline,
+      failsToLoad,
       outcomes.ToImmutable(),
       ReadBodyLabels(method, compilation, ct)
     );

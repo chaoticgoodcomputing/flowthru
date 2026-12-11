@@ -76,3 +76,28 @@ public sealed class PassesAttribute(string label) : CheckOutcomeAttribute(label)
 [ExcludeFromCodeCoverage]
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
 public sealed class SkipsAttribute(string label) : CheckOutcomeAttribute(label) { }
+
+/// <summary>
+/// The test's fixture doesn't load: the file is missing, malformed, or
+/// lacks a field the item's rows need. Without it, a fixture that doesn't
+/// load fails the test, whatever its outcome attributes say; with it, a
+/// fixture that loads fails the test.
+/// </summary>
+/// <param name="messageContaining">
+/// Text the load error's message must contain (ordinal, case-sensitive);
+/// <c>null</c> accepts any load error.
+/// </param>
+/// <example>
+/// <code>
+/// [CsvFixture("Fixtures/companies_missing_rating_column.csv")]
+/// [FailsToLoad(messageContaining: "rating")]
+/// public void MissingRatingColumn_FailsToLoad() { }
+/// </code>
+/// </example>
+[ExcludeFromCodeCoverage]
+[AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
+public sealed class FailsToLoadAttribute(string? messageContaining = null) : Attribute
+{
+  /// <summary>Text the load error's message must contain; <c>null</c> for any.</summary>
+  public string? MessageContaining { get; } = messageContaining;
+}

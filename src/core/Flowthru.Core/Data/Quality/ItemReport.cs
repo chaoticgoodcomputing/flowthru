@@ -1,4 +1,5 @@
 using Flowthru.Data.Schema;
+using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Data.Quality;
 
@@ -121,10 +122,35 @@ public class ItemReport
       (report ?? throw new ArgumentNullException(nameof(report))).ItemLabel,
       report.Results,
       report.Observations
-    ) { }
+    )
+  {
+    Load = report.Load;
+  }
 
   /// <summary>The catalog label of the item the checks ran on.</summary>
   public string ItemLabel { get; }
+
+  /// <summary>Whether the checks had the stored data to judge.</summary>
+  internal ItemLoad Load { get; private init; } = ItemLoad.Loaded.Instance;
+
+  /// <summary>
+  /// <c>false</c> when the stored data couldn't be loaded, so the checks that
+  /// judge it didn't run (they're reported skipped). See <see cref="LoadError"/>.
+  /// </summary>
+  public bool Loaded => Load is ItemLoad.Loaded;
+
+  /// <summary>
+  /// Why the stored data couldn't be loaded; <c>null</c> when it loaded.
+  /// </summary>
+  public RuntimeError? LoadError => Load.Match<RuntimeError?>(() => null, error => error);
+
+  /// <summary>This report, for stored data that couldn't be loaded because of <paramref name="error"/>.</summary>
+  internal ItemReport LoadFailed(RuntimeError error) =>
+    new(this) { Load = new ItemLoad.Failed(error) };
+
+  /// <summary>This report with <paramref name="results"/> in place of its results.</summary>
+  internal ItemReport WithResults(IReadOnlyList<CheckResult> results) =>
+    new(ItemLabel, results, Observations) { Load = Load };
 
   /// <summary>
   /// Every check's outcome, in order: built-in checks first when the report

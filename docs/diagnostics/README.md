@@ -155,3 +155,4 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FU204 | Inline item test ignores its fixtures | [FU204](./FU204.md) |
 | FU205 | Inline item test ignores outcome attributes | [FU205](./FU205.md) |
 | FU206 | Fixture test signature FUnit can't call | [FU206](./FU206.md) |
+| FU207 | Outcome can't hold on a fixture that doesn't load | [FU207](./FU207.md) |

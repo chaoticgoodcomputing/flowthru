@@ -81,10 +81,17 @@ public class CompaniesTests : FUnitCatalogContext
   ran and passed, and `[Skips]` requires it was skipped. Built-in checks are named through
   `BuiltinChecks` constants, and only the ones the item declares (`.CheckExists()`,
   `.CheckConformsToSchema()`, …) are evaluated. A label that matches no check fails with "did you mean …?".
+- A fixture that doesn't load (a mistyped path, malformed content, a missing column) fails its
+  test, naming the fixture path and the load error, whatever the outcome attributes say. A test
+  that expects it declares `[FailsToLoad]`, optionally with
+  `messageContaining: "…"` to match part of the load error; a `[FailsToLoad]` test whose fixture
+  loads fails. Only that test fails: the rest of the class still runs. The report says the same
+  thing as `report.Loaded` and `report.LoadError`.
 - Analyzers catch mistakes at build time, each with a code fix: an unknown label (FU200; the fix
   also updates every test naming a reworded check), a check no test fails (FU201, warning), a
   fixture format that can't hold the item, such as `[CsvFixture]` on a nested schema (FU202), and
-  a method that silently isn't a test or whose attributes are ignored (FU203–FU205). They stay
+  a method that silently isn't a test or whose attributes are ignored (FU203–FU205), and a
+  `[FailsToLoad]` test that expects a declared check to fail or pass (FU207). They stay
   quiet for an item whose checks come from a helper method or a non-constant label; the test run
   still catches those. A format extension declares what its fixture holds with `[FixtureHolds]`.
 - Every check runs at full depth on a fresh catalog: no check timings, no check cache, no
