@@ -16,7 +16,9 @@ public interface IHasSingleWriterStore
   /// every adapter over the same store, whichever factory or connection
   /// built it, and different for different stores. <c>null</c> when the
   /// store admits concurrent writers (a pooled database server). Read from
-  /// configuration with no I/O, and the same on every read.
+  /// configuration with no I/O, and the same on every read. Messages show it
+  /// as it is, so it names the store the way a user would
+  /// (<c>SQLite database '/data/shop.db'</c>).
   /// </summary>
   string? SingleWriterStore { get; }
 }

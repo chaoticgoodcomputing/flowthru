@@ -181,7 +181,7 @@ public abstract record PreFlightError
   /// wait on them. Found from the bindings with no I/O, at every depth.
   /// </summary>
   /// <param name="StepLabel">The step that writes the items.</param>
-  /// <param name="Store">The single-writer store (a SQLite database).</param>
+  /// <param name="Store">The single-writer store's name (<c>SQLite database '/data/shop.db'</c>).</param>
   /// <param name="Staged">The items whose writes stage, in the step's order.</param>
   /// <param name="Unstaged">The items written directly, in the step's order.</param>
   public sealed record StagedWriteMix(
@@ -193,7 +193,7 @@ public abstract record PreFlightError
   {
     public override string Message =>
       $"Step '{StepLabel}' stages {Labels(Staged)} and writes {Labels(Unstaged)} directly into "
-      + $"'{Store}', which admits one writer at a time, so the direct writes would wait on the "
+      + $"{Store}, which admits one writer at a time, so the direct writes would wait on the "
       + "staged ones. Stage every write the step makes into it or none: give each of those "
       + "items an AfterWrite check (an item stages its write when it has one), or none; or "
       + "write them from separate steps; or keep them in separate databases.";
