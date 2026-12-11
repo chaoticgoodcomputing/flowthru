@@ -5,6 +5,7 @@ namespace RetailDataMultipipeline.Data;
 
 public partial class CoreCatalog
 {
+  #region docs:item-http
   /// <summary>
   /// Full online-retail dataset fetched over HTTP. The host connects with
   /// <c>UseHttp</c> in <c>Program.cs</c>, which also caches the download.
@@ -22,6 +23,7 @@ public partial class CoreCatalog
             .At("online-retail-dataset.csv")
         )
     );
+  #endregion
 
   public IItem<IEnumerable<CountryCurrencySchema>> CountryCurrencies =>
     Declare(
