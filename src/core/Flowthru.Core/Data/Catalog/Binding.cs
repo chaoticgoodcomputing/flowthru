@@ -283,9 +283,7 @@ public sealed class BindingBuilder<T>
 /// The receiver for service-backed store extensions, returned by
 /// <see cref="BindingBuilder{T}.Using{TService}"/>. Extension members on it
 /// infer <typeparamref name="T"/> and <typeparamref name="TService"/> from the
-/// receiver and return a description whose
-/// <see cref="IBinding{T}.ServiceDependencies"/> names
-/// <see cref="Dependency"/>.
+/// receiver and return a store's description.
 /// </summary>
 /// <typeparam name="T">The item's container type.</typeparam>
 /// <typeparam name="TService">The DI service the binding uses.</typeparam>
@@ -300,7 +298,12 @@ public sealed class ServiceBinding<T, TService>
   /// <summary>The service type.</summary>
   public Type ServiceType => typeof(TService);
 
-  /// <summary>The service as a dependency a description declares.</summary>
+  /// <summary>
+  /// The service named in <c>Using&lt;TService&gt;()</c>, as a dependency. A
+  /// store's <see cref="IBinding{T}.ServiceDependencies"/> declare the services
+  /// its adapter actually resolves, which can differ: an EF Core store names
+  /// the context but resolves, and declares, its context factory.
+  /// </summary>
   public ServiceDependency Dependency => ServiceDependency.Of<TService>();
 }
 
