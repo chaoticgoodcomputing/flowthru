@@ -9,6 +9,7 @@ using Flowthru.Prelude;
 using Flowthru.State;
 using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Flowthru.Core.Tests.Caching;
 
@@ -82,11 +83,14 @@ public class CheckCacheFlowTests
     Func<TCatalog> catalog,
     Func<TCatalog, BuiltFlow> flow,
     FlowSliceStrategy? slice = null,
-    ExecutionOptions? options = null
+    ExecutionOptions? options = null,
+    ILoggerProvider? logs = null
   )
     where TCatalog : CatalogAbstract
   {
     var services = new ServiceCollection();
+    if (logs is not null)
+      services.AddLogging(b => b.AddProvider(logs));
     services.AddFlowthru(b =>
     {
       b.RegisterCatalog(_ => catalog());
@@ -245,7 +249,7 @@ public class CheckCacheFlowTests
 
   private int _copies;
 
-  private Task<FlowResult> RunOutputFlow(bool withIdCheck) =>
+  private Task<FlowResult> RunOutputFlow(bool withIdCheck, ILoggerProvider? logs = null) =>
     RunAsync(
       () => new OutputCatalog(PathOf("companies.json"), PathOf("copy.json"), withIdCheck),
       c =>
@@ -263,7 +267,8 @@ public class CheckCacheFlowTests
               c.Copy,
               codeVersion: "copy-v1"
             )
-        )
+        ),
+      logs: logs
     );
 
   [Test]
@@ -299,12 +304,18 @@ public class CheckCacheFlowTests
     var first = await RunOutputFlow(withIdCheck: false);
     Assert.That(first.IsSuccess, Is.True, first.FirstFailure?.Error.Message);
 
-    var second = await RunOutputFlow(withIdCheck: true);
+    var logs = new global::Flowthru.Core.Tests.Diagnostics.CapturingLoggerProvider();
+    var second = await RunOutputFlow(withIdCheck: true, logs);
 
     Assert.That(
       _copies,
       Is.EqualTo(2),
       "the cached output fails the new check, so the step re-runs"
+    );
+    Assert.That(
+      logs.Entries.Select(e => e.Message),
+      Has.Some.Contains("copy re-runs: output 'Copy' fails check 'ids should not be blank'"),
+      "the log says why a cached step re-runs"
     );
     var failed = second.StepResults.OfType<StepResult.Failed>().Single();
     var cause = (RuntimeError.CheckFailed)((RuntimeError.StepFailed)failed.Error).Cause;

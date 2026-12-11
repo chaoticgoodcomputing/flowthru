@@ -902,6 +902,10 @@ public sealed class FlowthruService : IFlowthruService
               reason.Describe()
             );
           }
+          // A step whose fingerprint matched but re-runs anyway says why, or
+          // a cached step re-running looks like a cache miss for no cause.
+          foreach (var (label, reason) in cachePlan.StaleReasons)
+            _logger.LogInformation("  ↻ {StepLabel} re-runs: {Reason}", label, reason);
         }
       }
     }
