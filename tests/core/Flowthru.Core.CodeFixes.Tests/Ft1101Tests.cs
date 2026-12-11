@@ -7,7 +7,7 @@ using Microsoft.CodeAnalysis.Testing;
 namespace Flowthru.Core.CodeFixes.Tests;
 
 /// <summary>
-/// Tests for FT1101: warns when a <c>FlowBuilder.AddStep</c> invocation's
+/// Tests for FT1101: errors when a <c>FlowBuilder.AddStep</c> invocation's
 /// <c>transform:</c> argument references a step factory class lacking
 /// <c>[FlowthruStep]</c>. Inline lambdas and anonymous methods are exempted.
 /// </summary>
