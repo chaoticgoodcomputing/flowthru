@@ -98,14 +98,17 @@ public static class BulkTransferNegotiation
     // channel is opened. The status string rides into the decision's
     // Reason (or the RequireNative error) so the pairing verdict is
     // always visible, whichever way selection goes.
-    var export = source.TryGetBulkExport();
+    var declared = source.TryGetBulkExport();
+    var export = ResolveBulkExport(source);
     var import = target.TryGetBulkImport();
     string pairStatus;
     if (export is null || import is null)
     {
-      var exportStatus = export is null
-        ? $"source '{source.Label}' declares no bulk-export capability"
-        : $"source '{source.Label}' exports {export.BulkProvider}/{export.BulkWireFormat}";
+      var exportStatus =
+        export is not null
+          ? $"source '{source.Label}' exports {export.BulkProvider}/{export.BulkWireFormat}"
+        : declared is null ? $"source '{source.Label}' declares no bulk-export capability"
+        : $"source '{source.Label}' declines bulk export (it reads only part of what it stores)";
       var importStatus = import is null
         ? $"target '{target.Label}' declares no bulk-import capability"
         : $"target '{target.Label}' imports {import.BulkProvider}/{import.BulkWireFormat}";
@@ -196,6 +199,15 @@ public static class BulkTransferNegotiation
     $"BulkTransfer_{source.Label}_to_{target.Label}";
 
   /// <summary>
+  /// The bulk-export capability behind <paramref name="source"/>, or null when
+  /// it declares none or declines to export
+  /// (<see cref="ISupportsBulkExport.SupportsBulkExport"/>). Negotiation and
+  /// the native rung's execution both probe through it.
+  /// </summary>
+  internal static ISupportsBulkExport? ResolveBulkExport(IItem source) =>
+    source.TryGetBulkExport() is { SupportsBulkExport: true } export ? export : null;
+
+  /// <summary>
   /// Resolve the streaming-read capability behind <paramref name="source"/>,
   /// or null when it cannot stream. Mirrors the probe
   /// <c>CatalogItemExtensions.AsStream</c> performs, and additionally
@@ -242,4 +254,7 @@ internal interface IBulkTransferEndpoint
 {
   /// <summary>The (lazily computed, cached) negotiation outcome for this transfer.</summary>
   Validated<PreFlightError, BulkTransferDecision> Negotiation { get; }
+
+  /// <summary>The target item the transfer writes.</summary>
+  IItem Target { get; }
 }

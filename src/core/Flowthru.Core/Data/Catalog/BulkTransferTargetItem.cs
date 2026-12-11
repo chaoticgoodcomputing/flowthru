@@ -48,6 +48,9 @@ internal sealed class BulkTransferTargetItem<T>
   /// <inheritdoc/>
   public Validated<PreFlightError, BulkTransferDecision> Negotiation => _negotiation.Value;
 
+  /// <inheritdoc/>
+  public IItem Target => _origin;
+
   public FlowIO<FlowSource<T>> Load() =>
     FlowIO.Fail<FlowSource<T>>(
       new RuntimeError.External(
@@ -115,7 +118,8 @@ internal sealed class BulkTransferTargetItem<T>
                   + "streaming sink — negotiation and execution must probe identically."
               )
             ),
-          BulkTransferRung.Native => _sourceOrigin.TryGetBulkExport() is { } export
+          BulkTransferRung.Native => BulkTransferNegotiation.ResolveBulkExport(_sourceOrigin)
+            is { } export
           && _origin.TryGetBulkImport() is { } import
             ? BulkTransferBytePump.Transfer(
               export,

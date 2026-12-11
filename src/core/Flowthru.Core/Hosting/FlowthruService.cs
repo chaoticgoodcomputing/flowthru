@@ -1094,6 +1094,8 @@ public sealed class FlowthruService : IFlowthruService
             PreFlightError.ConstraintUnsatisfied cu =>
               $"preflight:constraint:{cu.ItemId}:{cu.Trait}",
             PreFlightError.BindingFailed bf => $"preflight:binding:{bf.ItemId}",
+            PreFlightError.ReadOnlyItemWritten ro =>
+              $"preflight:read-only:{ro.ItemId}:{ro.StepLabel}",
             PreFlightError.UnknownEnvironment ue => $"preflight:environment:{ue.Catalog}",
             PreFlightError.DuplicateProducer dp => $"preflight:dag:{dp.ItemId}",
             PreFlightError.CircularDependency => $"preflight:dag:cycle[{i}]",

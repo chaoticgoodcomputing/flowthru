@@ -73,6 +73,17 @@ public class PreFlightErrorClassifierTests
   }
 
   [Test]
+  public void Classify_ReadOnlyItemWritten_AssignsFT3013()
+  {
+    var report = PreFlightErrorClassifier.Classify(
+      new PreFlightError.ReadOnlyItemWritten("ActiveOrders", "refresh", "it filters the table")
+    );
+    Assert.That(report.DiagnosticCode, Is.EqualTo("FT3013"));
+    Assert.That(report.Category, Is.EqualTo("ReadOnlyItemWritten"));
+    Assert.That(report.Message, Does.Contain("ActiveOrders").And.Contain("refresh"));
+  }
+
+  [Test]
   public void Classify_CircularDependency_AssignsFT3002()
   {
     var report = PreFlightErrorClassifier.Classify(
