@@ -77,7 +77,9 @@ internal static class BindingWritabilitySymbols
   {
     if (type is null)
       return null;
-    var halves = (type is INamedTypeSymbol self ? new[] { self } : Enumerable.Empty<INamedTypeSymbol>())
+    var halves = (
+      type is INamedTypeSymbol self ? new[] { self } : Enumerable.Empty<INamedTypeSymbol>()
+    )
       .Concat(type.AllInterfaces)
       .FirstOrDefault(i =>
         i.OriginalDefinition is { Name: "IBinding", Arity: 3 } definition
@@ -88,7 +90,8 @@ internal static class BindingWritabilitySymbols
     var formatHalf = halves.TypeArguments[1];
     var mediumHalf = halves.TypeArguments[2];
     if (SymbolEqualityComparer.Default.Equals(formatHalf, mediumHalf))
-      return Concrete(formatHalf)
+      return
+        Concrete(formatHalf)
         && !(Implements(formatHalf, writableFormat) && Implements(formatHalf, writableMedium))
         ? $"its store, {formatHalf.Name}, can only be read"
         : null;
@@ -106,7 +109,9 @@ internal static class BindingWritabilitySymbols
       return Branches(expression);
     if (lambda.Block is { } block)
       return block
-        .DescendantNodes(n => n is not AnonymousFunctionExpressionSyntax and not LocalFunctionStatementSyntax)
+        .DescendantNodes(n =>
+          n is not AnonymousFunctionExpressionSyntax and not LocalFunctionStatementSyntax
+        )
         .OfType<ReturnStatementSyntax>()
         .Where(r => r.Expression is not null)
         .SelectMany(r => Branches(r.Expression!));
@@ -134,7 +139,10 @@ internal static class BindingWritabilitySymbols
 
   private static string Abbreviate(ExpressionSyntax arm)
   {
-    var text = string.Join(" ", arm.ToString().Split((char[]?)null, System.StringSplitOptions.RemoveEmptyEntries));
+    var text = string.Join(
+      " ",
+      arm.ToString().Split((char[]?)null, System.StringSplitOptions.RemoveEmptyEntries)
+    );
     return text.Length <= 80 ? text : text.Substring(0, 77) + "...";
   }
 }

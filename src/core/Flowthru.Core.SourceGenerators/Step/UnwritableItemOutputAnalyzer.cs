@@ -53,22 +53,31 @@ public sealed class UnwritableItemOutputAnalyzer : DiagnosticAnalyzer
     context.RegisterCompilationStartAction(start =>
     {
       if (
-        start.Compilation.GetTypeByMetadataName(BindingWritabilitySymbols.WritableFormatMetadataName)
+        start.Compilation.GetTypeByMetadataName(
+          BindingWritabilitySymbols.WritableFormatMetadataName
+        )
         is null
       )
         return;
       var unwritable = new ConcurrentDictionary<(SyntaxTree, TextSpan), string>();
-      var outputs = new ConcurrentQueue<(IPropertySymbol Property, Location Location, string Name)>();
+      var outputs =
+        new ConcurrentQueue<(IPropertySymbol Property, Location Location, string Name)>();
 
       start.RegisterSyntaxNodeAction(
         ctx =>
         {
           var invocation = (InvocationExpressionSyntax)ctx.Node;
-          if (invocation.Expression is MemberAccessExpressionSyntax { Name.Identifier.Text: "Bind" })
+          if (
+            invocation.Expression is MemberAccessExpressionSyntax { Name.Identifier.Text: "Bind" }
+          )
           {
             if (
-              BindingWritabilitySymbols.Reason(ctx.SemanticModel, invocation, ctx.CancellationToken)
-              is { } reason
+              BindingWritabilitySymbols.Reason(
+                ctx.SemanticModel,
+                invocation,
+                ctx.CancellationToken
+              ) is
+              { } reason
             )
               unwritable[(invocation.SyntaxTree, invocation.Span)] = reason;
             return;
@@ -83,8 +92,8 @@ public sealed class UnwritableItemOutputAnalyzer : DiagnosticAnalyzer
           foreach (var leaf in StepItemArguments.Leaves(argument.Expression))
           {
             if (
-              StepItemArguments.Property(ctx.SemanticModel, leaf, ctx.CancellationToken)
-              is { } property
+              StepItemArguments.Property(ctx.SemanticModel, leaf, ctx.CancellationToken) is
+              { } property
             )
               outputs.Enqueue((property, leaf.GetLocation(), property.Name));
           }
@@ -101,8 +110,17 @@ public sealed class UnwritableItemOutputAnalyzer : DiagnosticAnalyzer
         >(SymbolEqualityComparer.Default);
         foreach (var (property, location, name) in outputs)
         {
-          if (Reason(property, end.Compilation, unwritable, attribute, exported, end.CancellationToken)
-            is { } reason)
+          if (
+            Reason(
+              property,
+              end.Compilation,
+              unwritable,
+              attribute,
+              exported,
+              end.CancellationToken
+            ) is
+            { } reason
+          )
             end.ReportDiagnostic(
               Diagnostic.Create(
                 CatalogDiagnostics.UnwritableItemInOutputPosition,
@@ -133,7 +151,12 @@ public sealed class UnwritableItemOutputAnalyzer : DiagnosticAnalyzer
           .OfType<PropertyDeclarationSyntax>()
       )
       {
-        var declaration = ItemDeclarationSyntax.Of(syntax, property, compilation, cancellationToken);
+        var declaration = ItemDeclarationSyntax.Of(
+          syntax,
+          property,
+          compilation,
+          cancellationToken
+        );
         if (declaration is null)
           continue;
         foreach (var bind in declaration.Binds)

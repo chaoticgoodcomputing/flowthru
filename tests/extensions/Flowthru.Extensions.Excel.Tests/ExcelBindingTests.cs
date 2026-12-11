@@ -196,5 +196,8 @@ public class ExcelBindingTests
   [Test]
   public void TheExcelFormat_OnlyReads() =>
     // Steps can't write it: FT1425 at build time, FT3013 at pre-flight.
-    Assert.That(typeof(IWritableFormat).IsAssignableFrom(typeof(ExcelFormat<NullableProductRow>)), Is.False);
+    Assert.That(
+      typeof(IWritableFormat).IsAssignableFrom(typeof(ExcelFormat<NullableProductRow>)),
+      Is.False
+    );
 }

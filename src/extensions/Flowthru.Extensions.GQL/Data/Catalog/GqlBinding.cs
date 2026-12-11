@@ -278,7 +278,9 @@ public sealed record GqlSingleBinding<TResult, T, TClient>
   )
   {
     ArgumentNullException.ThrowIfNull(mutation);
-    return WithSharedOptions(new GqlWritableSingleBinding<TResult, T, TClient>(Query, SelectData, mutation));
+    return WithSharedOptions(
+      new GqlWritableSingleBinding<TResult, T, TClient>(Query, SelectData, mutation)
+    );
   }
 
   /// <inheritdoc/>

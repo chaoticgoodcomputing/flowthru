@@ -61,8 +61,8 @@ public sealed class OptInAfterBindAnalyzer : DiagnosticAnalyzer
         context.ContainingSymbol as INamedTypeSymbol ?? context.ContainingSymbol?.ContainingType,
         context.Compilation,
         context.CancellationToken
-      )
-      is { ViaHelper: true, Binds.IsEmpty: false } declaration
+      ) is
+      { ViaHelper: true, Binds.IsEmpty: false } declaration
     )
     {
       inHelper = true;

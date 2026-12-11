@@ -123,8 +123,7 @@ internal static class ItemDeclarationSyntax
       ?? getter?.ExpressionBody?.Expression
       ?? getter?.Body?.Statements.OfType<ReturnStatementSyntax>().SingleOrDefault()?.Expression;
     return
-      body
-        is InvocationExpressionSyntax { ArgumentList.Arguments: { Count: > 0 } } declare
+      body is InvocationExpressionSyntax { ArgumentList.Arguments: { Count: > 0 } } declare
       && IsDeclare(declare.Expression)
       ? declare
       : null;
@@ -164,7 +163,10 @@ internal static class ItemDeclarationSyntax
 
     public Declaration? Read(ExpressionSyntax expression, INamedTypeSymbol? owner)
     {
-      if (Walk(expression, new Frame(owner, ImmutableDictionary<string, Argument>.Empty, 0)) is not { } of)
+      if (
+        Walk(expression, new Frame(owner, ImmutableDictionary<string, Argument>.Empty, 0))
+        is not { } of
+      )
         return null;
       _optIns.Reverse();
       _binds.Reverse();
@@ -195,10 +197,7 @@ internal static class ItemDeclarationSyntax
 
         switch (current)
         {
-          case InvocationExpressionSyntax
-          {
-            Expression: MemberAccessExpressionSyntax access
-          } call:
+          case InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax access } call:
           {
             var name = access.Name.Identifier.Text;
             if (name == "Of" && IsItem(access.Expression))
@@ -218,8 +217,9 @@ internal static class ItemDeclarationSyntax
             continue;
           }
           case InvocationExpressionSyntax { Expression: SimpleNameSyntax simple } call:
-            return Helper(frame, null, simple.Identifier.Text, call.ArgumentList, invoked: true)
-              is { } helper
+            return
+              Helper(frame, null, simple.Identifier.Text, call.ArgumentList, invoked: true)
+                is { } helper
               ? Follow(helper, call.ArgumentList, receiver: null, frame)
               : null;
           case IdentifierNameSyntax identifier:
@@ -229,13 +229,14 @@ internal static class ItemDeclarationSyntax
               frame = argument.Frame;
               continue;
             }
-            return Helper(frame, null, identifier.Identifier.Text, null, invoked: false)
-              is { } property
+            return
+              Helper(frame, null, identifier.Identifier.Text, null, invoked: false) is { } property
               ? Follow(property, null, receiver: null, frame)
               : null;
           case MemberAccessExpressionSyntax access:
-            return Helper(frame, access.Expression, access.Name.Identifier.Text, null, invoked: false)
-              is { } qualifiedProperty
+            return
+              Helper(frame, access.Expression, access.Name.Identifier.Text, null, invoked: false)
+                is { } qualifiedProperty
               ? Follow(qualifiedProperty, null, receiver: null, frame)
               : null;
           default:
@@ -341,7 +342,12 @@ internal static class ItemDeclarationSyntax
     /// </summary>
     private HelperBody? Extension(string name, ArgumentListSyntax arguments)
     {
-      if (compilation is null || OptIns.Contains(name) || Restrictions.Contains(name) || name == "Bind")
+      if (
+        compilation is null
+        || OptIns.Contains(name)
+        || Restrictions.Contains(name)
+        || name == "Bind"
+      )
         return null;
       var candidates = compilation
         .GetSymbolsWithName(name, SymbolFilter.Member, cancellationToken)
@@ -384,7 +390,9 @@ internal static class ItemDeclarationSyntax
       };
       if (body is null)
         return null;
-      var parameters = symbol is IMethodSymbol m ? m.Parameters : ImmutableArray<IParameterSymbol>.Empty;
+      var parameters = symbol is IMethodSymbol m
+        ? m.Parameters
+        : ImmutableArray<IParameterSymbol>.Empty;
       return new HelperBody(symbol, body, parameters);
     }
 
