@@ -5,8 +5,7 @@ using Microsoft.CodeAnalysis;
 namespace Flowthru.Core.SourceGenerators.Tests;
 
 /// <summary>
-/// Doc-comment metadata lifting in <see cref="CatalogPropertyGenerator"/>.
-/// A catalog
+/// Doc-comment metadata lifting in <see cref="CatalogPropertyGenerator"/>. A catalog
 /// property's <c>/// &lt;summary&gt;</c> becomes the item's description, and
 /// custom XML doc elements (<c>&lt;owner&gt;</c>, <c>&lt;classification&gt;</c>)
 /// become its custom properties. The generator registers both against the

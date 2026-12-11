@@ -4,8 +4,7 @@ using Flowthru.Data.Schema;
 namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
-/// Catalog metadata from doc comments and column definitions,
-/// observed
+/// Catalog metadata from doc comments and column definitions, observed
 /// through <see cref="IItem.Metadata"/> on items a compiled catalog creates.
 /// </summary>
 [TestFixture]
