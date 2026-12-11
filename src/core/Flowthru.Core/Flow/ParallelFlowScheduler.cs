@@ -233,8 +233,10 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
         stopAcceptingNew = true;
       }
 
-      // Schedule dependents whose deps are now satisfied.
-      if (!stopAcceptingNew)
+      // Schedule dependents whose deps are now satisfied. A failed step
+      // produced nothing, so its dependents never become ready: they'd run
+      // over whatever an earlier run left in their inputs.
+      if (!stopAcceptingNew && result2 is not StepResult.Failed)
       {
         foreach (var dependent in dependents[idx2])
         {
@@ -249,7 +251,9 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
     {
       resultsByIndex[i] ??= new StepResult.Skipped(
         orderedSteps[i].Label,
-        "Earlier step failed under StopOnFirstError"
+        stopAcceptingNew
+          ? "Earlier step failed under StopOnFirstError"
+          : "A step it depends on failed"
       );
     }
 
