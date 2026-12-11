@@ -47,6 +47,29 @@ public sealed class Item<T>
     ) { }
 
   /// <summary>
+  /// An item built without a binding description that still reports the
+  /// <paramref name="bindingTraits"/> its store's bindings would: how a
+  /// store's <c>ItemFactory</c> constructor makes an item read-only
+  /// (<see cref="BindingTraits.ReadOnlyReason"/>), so hermetic pre-flight
+  /// fails a step that writes it.
+  /// </summary>
+  public Item(
+    string label,
+    IStorageAdapter<T> storage,
+    StructuralChecks<T> structuralChecks,
+    BindingTraits bindingTraits
+  )
+    : this(
+      label,
+      storage,
+      ItemChecks<T>.Empty,
+      logger: null,
+      bindingTraits: bindingTraits ?? throw new ArgumentNullException(nameof(bindingTraits)),
+      structuralChecks: structuralChecks
+        ?? throw new ArgumentNullException(nameof(structuralChecks))
+    ) { }
+
+  /// <summary>
   /// An item that evaluates <paramref name="checks"/> before every save and,
   /// through <see cref="ICheckedItem.RunChecks"/>, at pre-flight.
   /// </summary>
@@ -756,8 +779,12 @@ public sealed class Item<T>
   public ISupportsBulkExport? TryGetBulkExport() => _storage as ISupportsBulkExport;
 
   /// <inheritdoc/>
+  /// <remarks>
+  /// Withheld when the item can't be written: its adapter is read-only, or
+  /// its constraints forbid writing.
+  /// </remarks>
   public ISupportsBulkImport? TryGetBulkImport() =>
-    PermitsWrite ? _storage as ISupportsBulkImport : null;
+    _storage.Traits.CanWrite && PermitsWrite ? _storage as ISupportsBulkImport : null;
 
   /// <inheritdoc/>
   public ISupportsStagedLeftoverCleanup? TryGetStagedLeftoverCleanup() =>

@@ -37,6 +37,17 @@ public class ReadOnlyBindingPreFlightTests
     public IItem<IEnumerable<int>> Rows =>
       Declare(Item.Of<IEnumerable<int>>("Rows").Bind(b => b.Memory()));
 
+    /// <summary>
+    /// Read-only by its binding, whose adapter says so too
+    /// (<c>CanWrite = false</c>), and constrained by its anchor.
+    /// </summary>
+    public IItem<int> ConstrainedActive =>
+      Declare(
+        Item.Of<int>("ConstrainedActive")
+          .Constrain(t => t with { ReadCapacity = 1 })
+          .Bind(_ => new ReadOnlyBinding<int>(Reason, 7, AdapterCanWrite: false))
+      );
+
     public IItem<IEnumerable<int>> ActiveRows =>
       Declare(
         Item.Of<IEnumerable<int>>("ActiveRows")
@@ -91,6 +102,28 @@ public class ReadOnlyBindingPreFlightTests
   }
 
   [Test]
+  public async Task AConstrainedReadOnlyItemThatIsWritten_ReportsOnlyTheReadOnlyError()
+  {
+    var (result, _) = await Run(c =>
+      FlowBuilder.CreateFlow(
+        "main",
+        p => p.AddStep<int, int>("refresh", x => x, c.Seed, c.ConstrainedActive)
+      )
+    );
+
+    var errors = result
+      .StepResults.OfType<StepResult.Failed>()
+      .Select(f => ((RuntimeError.PreFlightFailed)f.Error).Cause)
+      .ToArray();
+    Assert.That(
+      errors,
+      Has.Length.EqualTo(1),
+      () => string.Join("; ", errors.Select(e => e.Message))
+    );
+    Assert.That(errors[0], Is.InstanceOf<PreFlightError.ReadOnlyItemWritten>());
+  }
+
+  [Test]
   public async Task AStepThatOnlyReadsAReadOnlyItem_Passes()
   {
     var (result, catalog) = await Run(c =>
@@ -117,8 +150,58 @@ public class ReadOnlyBindingPreFlightTests
     Assert.That(errors, Is.EqualTo(new[] { ("ActiveRows", "BulkTransfer_Rows_to_ActiveRows") }));
   }
 
+  /// <summary>Items built by hand, as a store's <c>ItemFactory</c> constructor builds them.</summary>
+  public sealed class HandBuiltCatalog : CatalogAbstract
+  {
+    public IItem<int> Seed { get; } = new Item<int>("Seed", Literal(21));
+
+    public IItem<int> Active { get; } =
+      new Item<int>(
+        "Active",
+        Literal(7),
+        Flowthru.Data.Quality.StructuralChecks<int>.Standard,
+        new BindingTraits { ReadOnlyReason = Reason }
+      );
+
+    private static MemoryStorageAdapter<int> Literal(int value)
+    {
+      var memory = new MemoryStorageAdapter<int>();
+      memory.Save(value).Run().GetAwaiter().GetResult();
+      return memory;
+    }
+  }
+
+  [Test]
+  public async Task AStepThatWritesAHandBuiltReadOnlyItem_FailsHermeticPreFlight()
+  {
+    var services = new ServiceCollection();
+    services.AddFlowthru(b =>
+    {
+      b.RegisterCatalog(_ => new HandBuiltCatalog());
+      b.RegisterFlow<HandBuiltCatalog>(
+        "main",
+        c =>
+          FlowBuilder.CreateFlow(
+            "main",
+            p => p.AddStep<int, int>("refresh", x => x, c.Seed, c.Active)
+          )
+      );
+    });
+    await using var sp = services.BuildServiceProvider();
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("main", Hermetic);
+
+    var error = result
+      .StepResults.OfType<StepResult.Failed>()
+      .Select(f => ((RuntimeError.PreFlightFailed)f.Error).Cause)
+      .OfType<PreFlightError.ReadOnlyItemWritten>()
+      .Single();
+    Assert.That((error.ItemId, error.Reason), Is.EqualTo(("Active", Reason)));
+  }
+
   /// <summary>A binding over memory whose Catalog Developer made it read-only.</summary>
-  private sealed record ReadOnlyBinding<T>(string Why, T Value) : IBinding<T>
+  private sealed record ReadOnlyBinding<T>(string Why, T Value, bool AdapterCanWrite = true)
+    : IBinding<T>
     where T : notnull
   {
     public string Format => "read-only";
@@ -133,7 +216,31 @@ public class ReadOnlyBindingPreFlightTests
     {
       var memory = new MemoryStorageAdapter<T>();
       memory.Save(Value).Run().GetAwaiter().GetResult();
-      return memory;
+      return AdapterCanWrite ? memory : new ReadOnlyAdapter<T>(memory);
     }
+  }
+
+  /// <summary>Memory storage whose traits say it can't be written.</summary>
+  private sealed class ReadOnlyAdapter<T>(MemoryStorageAdapter<T> inner) : IStorageAdapter<T>
+  {
+    public StorageTraits Traits { get; } = inner.Traits with { CanWrite = false };
+
+    public FlowIO<T> Load() => inner.Load();
+
+    public FlowIO<FlowUnit> Save(T data) =>
+      FlowIO.Fail<FlowUnit>(
+        new RuntimeError.External(
+          "ReadOnlyAdapter.Save",
+          new InvalidOperationException("read-only")
+        )
+      );
+
+    public FlowIO<bool> Exists() => inner.Exists();
+
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize) => inner.ProbeSample(sampleSize);
+
+    public FlowIO<ValidationResult> ProbeAllRows() => inner.ProbeAllRows();
+
+    public FlowIO<ValidationResult> ProbeWriteTarget() => inner.ProbeWriteTarget();
   }
 }

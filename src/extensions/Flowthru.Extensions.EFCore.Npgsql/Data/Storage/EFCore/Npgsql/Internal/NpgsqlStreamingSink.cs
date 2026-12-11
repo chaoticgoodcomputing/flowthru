@@ -15,7 +15,9 @@ namespace Flowthru.Data.Storage.EFCore.Npgsql.Internal;
 /// <c>EFCore.BulkExtensions</c> (its dual license is tracked in #129).
 /// The Replace import mode empties the table inside the same transaction
 /// before the first batch, so replace-vs-append semantics are identical
-/// across the native and streaming rungs.
+/// across the native and streaming rungs. When the entity has a global query
+/// filter, Replace deletes only the rows the filter shows, as an EF Core save
+/// does.
 /// </summary>
 /// <typeparam name="T">The entity type.</typeparam>
 internal sealed class NpgsqlStreamingSink<T> : IFlowSink<T>
@@ -24,6 +26,7 @@ internal sealed class NpgsqlStreamingSink<T> : IFlowSink<T>
   private readonly Func<DbContext> _contextFactory;
   private readonly NpgsqlBulkImportMode _importMode;
   private readonly string _truncateSql;
+  private readonly bool _replaceVisibleRowsOnly;
 
   private DbContext? _context;
   private IDbContextTransaction? _transaction;
@@ -33,9 +36,11 @@ internal sealed class NpgsqlStreamingSink<T> : IFlowSink<T>
     Func<DbContext> contextFactory,
     NpgsqlBulkImportMode importMode,
     string truncateSql,
-    int batchSize
+    int batchSize,
+    bool replaceVisibleRowsOnly = false
   )
   {
+    _replaceVisibleRowsOnly = replaceVisibleRowsOnly;
     _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
     _importMode = importMode;
     _truncateSql = truncateSql ?? throw new ArgumentNullException(nameof(truncateSql));
@@ -58,7 +63,13 @@ internal sealed class NpgsqlStreamingSink<T> : IFlowSink<T>
       .Database.BeginTransactionAsync(cancellationToken)
       .ConfigureAwait(false);
 
-    if (_importMode == NpgsqlBulkImportMode.Replace)
+    if (_importMode == NpgsqlBulkImportMode.Replace && _replaceVisibleRowsOnly)
+    {
+      // EF Core applies the global query filter to the delete, so the rows
+      // the filter hides survive.
+      await _context.Set<T>().ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+    }
+    else if (_importMode == NpgsqlBulkImportMode.Replace)
     {
       // Same TRUNCATE, same in-transaction placement as the native
       // rung's Replace path — a failed stream rolls the old rows back.

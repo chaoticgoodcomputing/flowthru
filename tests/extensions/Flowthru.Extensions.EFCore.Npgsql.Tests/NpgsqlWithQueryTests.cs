@@ -93,6 +93,22 @@ public class NpgsqlWithQueryTests
     );
   }
 
+  [Test]
+  public void AGlobalQueryFilter_DeclinesBulkExport_ButLeavesTheItemWritable()
+  {
+    var services = new ServiceCollection()
+      .AddDbContextFactory<ActiveOnlyTransferDbContext>(o => o.UseNpgsql(OfflineConnectionString))
+      .BuildServiceProvider();
+    var binding = Item.Of<IEnumerable<TransferRecord>>("Records")
+      .Bind(b => b.Using<ActiveOnlyTransferDbContext>().NpgsqlTable())
+      .Binding!;
+    var adapter = binding.CreateAdapter(new BindingContext(services: services));
+
+    Assert.That(((ISupportsBulkExport)adapter).SupportsBulkExport, Is.False);
+    Assert.That(binding.Traits.ReadOnlyReason, Is.Null);
+    Assert.That(adapter.Traits.CanWrite, Is.True);
+  }
+
   public sealed class TransferCatalog : CatalogAbstract
   {
     public IItem<IEnumerable<TransferRecord>> Staging =>
@@ -238,6 +254,107 @@ public class NpgsqlWithQueryTransferTests
 
     Assert.That(result.IsSuccess, Is.False);
     Assert.That(await IdsAsync(targetOptions), Is.EqualTo(new[] { 100, 101 }));
+  }
+
+  // ── A global query filter (HasQueryFilter) on the entity ──────────────
+
+  [Test]
+  public async Task AGloballyFilteredSource_TransfersOnTheStreamingRung_OnlyTheRowsItShows()
+  {
+    var sourceOptions = await CreateDatabaseAsync();
+    var targetOptions = await CreateDatabaseAsync();
+    await SeedAsync(sourceOptions, NpgsqlRawCopyTransferTests.MakeRows(1, 10));
+    var source = ActiveOnly("active_records", sourceOptions);
+    var target = Pg("promoted", targetOptions);
+
+    var decision = (
+      (Validated<PreFlightError, BulkTransferDecision>.Valid)
+        BulkTransferNegotiation.Negotiate(source, target)
+    ).Value;
+    var result = await FlowBuilder
+      .CreateFlow("promote", p => p.AddBulkTransfer(source, target))
+      .RunAsync();
+
+    Assert.That(decision.Rung, Is.EqualTo(BulkTransferRung.Streaming));
+    Assert.That(decision.Reason, Does.Contain("declines bulk export"));
+    Assert.That(result.IsSuccess, Is.True, () => result.ToString());
+    Assert.That(await IdsAsync(targetOptions), Is.EqualTo(new[] { 2, 4, 6, 8, 10 }));
+  }
+
+  [Test]
+  public async Task AReplaceIntoAGloballyFilteredTarget_OnTheNativeRung_KeepsTheRowsTheFilterHides()
+  {
+    var sourceOptions = await CreateDatabaseAsync();
+    var targetOptions = await CreateDatabaseAsync();
+    await SeedAsync(sourceOptions, NpgsqlRawCopyTransferTests.MakeRows(100, 4));
+    await SeedAsync(targetOptions, NpgsqlRawCopyTransferTests.MakeRows(1, 4));
+    var source = Pg("staging", sourceOptions);
+    var target = ActiveOnly("active_records", targetOptions);
+
+    var decision = (
+      (Validated<PreFlightError, BulkTransferDecision>.Valid)
+        BulkTransferNegotiation.Negotiate(source, target)
+    ).Value;
+    var result = await FlowBuilder
+      .CreateFlow("promote", p => p.AddBulkTransfer(source, target))
+      .RunAsync();
+
+    Assert.That(decision.Rung, Is.EqualTo(BulkTransferRung.Native));
+    Assert.That(result.IsSuccess, Is.True, () => result.ToString());
+    Assert.That(
+      await IdsAsync(targetOptions),
+      Is.EqualTo(new[] { 1, 3, 100, 101, 102, 103 }),
+      "Replace removes the rows the target shows (2, 4) and keeps the ones its filter hides."
+    );
+  }
+
+  [Test]
+  public async Task AReplaceIntoAGloballyFilteredTarget_OnTheStreamingRung_KeepsTheRowsTheFilterHides()
+  {
+    var sourceOptions = await CreateDatabaseAsync();
+    var targetOptions = await CreateDatabaseAsync();
+    await SeedAsync(sourceOptions, NpgsqlRawCopyTransferTests.MakeRows(100, 4));
+    await SeedAsync(targetOptions, NpgsqlRawCopyTransferTests.MakeRows(1, 4));
+    var source = ActiveOnly("active_staging", sourceOptions);
+    var target = ActiveOnly("active_records", targetOptions);
+
+    var result = await FlowBuilder
+      .CreateFlow("promote", p => p.AddBulkTransfer(source, target))
+      .RunAsync();
+
+    Assert.That(result.IsSuccess, Is.True, () => result.ToString());
+    Assert.That(await IdsAsync(targetOptions), Is.EqualTo(new[] { 1, 3, 100, 102 }));
+  }
+
+  [Test]
+  public async Task SavingAGloballyFilteredItem_ReplacesOnlyTheRowsItShows()
+  {
+    var options = await CreateDatabaseAsync();
+    await SeedAsync(options, NpgsqlRawCopyTransferTests.MakeRows(1, 4));
+    var item = ActiveOnly("active_records", options);
+
+    var saved = await item.Save(NpgsqlRawCopyTransferTests.MakeRows(10, 2)).Run();
+
+    Assert.That(saved, Is.InstanceOf<EffResult<FlowUnit>.Success>());
+    Assert.That(await IdsAsync(options), Is.EqualTo(new[] { 1, 3, 10, 11 }));
+  }
+
+  private static IItem<IEnumerable<TransferRecord>> ActiveOnly(
+    string label,
+    DbContextOptions<TransferDbContext> options
+  )
+  {
+    var connectionString = options
+      .Extensions.OfType<Microsoft.EntityFrameworkCore.Infrastructure.RelationalOptionsExtension>()
+      .Single()
+      .ConnectionString;
+    var activeOnly = new DbContextOptionsBuilder<ActiveOnlyTransferDbContext>()
+      .UseNpgsql(connectionString)
+      .Options;
+    return BoundNpgsqlItem.Of<TransferRecord, ActiveOnlyTransferDbContext>(
+      label,
+      () => new ActiveOnlyTransferDbContext(activeOnly)
+    );
   }
 
   private static IItem<IEnumerable<TransferRecord>> Pg(
