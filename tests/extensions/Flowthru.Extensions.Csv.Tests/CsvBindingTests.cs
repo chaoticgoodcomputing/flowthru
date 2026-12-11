@@ -39,7 +39,13 @@ public class CsvBindingTests
       .Binding!;
 
     Assert.That(binding.Traits.LossyRoundTrip, Is.True);
-    Assert.That(binding.Traits.StagesWrites, Is.True);
+    // It stages through its halves: a format that stages, on a medium that can hold a stage.
+    Assert.That(
+      binding,
+      Is.InstanceOf<
+        IBinding<IEnumerable<FlatRow>, IStagedWriteBinding<IEnumerable<FlatRow>>, IStagingMedium>
+      >()
+    );
     Assert.That(binding.Traits.WriteMode, Is.EqualTo(WriteMode.Overwrite));
   }
 
