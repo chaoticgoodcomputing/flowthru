@@ -194,10 +194,9 @@ public class FUnitContext : IDisposable
   /// </summary>
   protected Validated<PreFlightError, BulkTransferDecision> NegotiateTransfer<T>(
     IItem<IEnumerable<T>> source,
-    IItem<IEnumerable<T>> target,
-    BulkTransferOptions? options = null
+    IItem<IEnumerable<T>> target
   )
-    where T : notnull => BulkTransferNegotiation.Negotiate(source, target, options);
+    where T : notnull => BulkTransferNegotiation.Negotiate(source, target);
 
   /// <summary>
   /// Run pre-flight <see cref="INode.Validate"/> on any DAG node and

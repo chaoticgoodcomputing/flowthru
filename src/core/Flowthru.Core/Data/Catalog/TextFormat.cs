@@ -14,9 +14,6 @@ public sealed record TextFormat : FileFormat<string, TextFormat>
   protected override TextFormat Self => this;
 
   /// <inheritdoc/>
-  protected override bool StagesWrites => false;
-
-  /// <inheritdoc/>
   public override string Format => "text";
 
   /// <inheritdoc/>

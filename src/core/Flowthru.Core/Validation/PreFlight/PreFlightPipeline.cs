@@ -197,11 +197,13 @@ public static class PreFlightPipeline
       // rung. The pipeline folds each verdict into the aggregate; a
       // successful negotiation's selected rung is reported by the host
       // alongside the other plan decisions.
+      // A target its binding made read-only already fails the step
+      // (ReadOnlyBindingPreFlight), which says why; one mistake, one error.
       foreach (var step in flow.Steps)
       {
-        foreach (var output in step.Outputs)
+        foreach (var endpoint in BulkTransferEndpoints.Of(step))
         {
-          if (output is not IBulkTransferEndpoint endpoint)
+          if (BulkTransferEndpoints.TargetIsReadOnly(endpoint))
             continue;
           aggregated.Add(endpoint.Negotiation.Map(_ => FlowUnit.Default));
         }

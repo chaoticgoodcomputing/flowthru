@@ -35,6 +35,15 @@ internal static class StoredDocuments
   public const string VersionProperty = "SchemaVersion";
 
   /// <summary>
+  /// Where <paramref name="item"/>'s bytes live, when its adapter reads and
+  /// writes through a medium that can say; otherwise <c>null</c>.
+  /// </summary>
+  private static FlowIO<ByteLocation>? ByteLocationOf<T>(IItem<T> item) =>
+    item is Item<T> { Storage: IHasStorageMedium { Medium: ISupportsByteLocation located } }
+      ? located.LocateBytes()
+      : null;
+
+  /// <summary>
   /// Where <paramref name="item"/> is stored, for messages: its file path or
   /// URI when its storage can say, else its label.
   /// </summary>
@@ -43,15 +52,8 @@ internal static class StoredDocuments
     CancellationToken cancellationToken
   )
   {
-    FlowIO<ByteLocation> locate;
-    try
-    {
-      locate = item.LocateBytes();
-    }
-    catch (ArgumentException)
-    {
+    if (ByteLocationOf(item) is not { } locate)
       return item.Label;
-    }
     var located = await locate.Run(cancellationToken).ConfigureAwait(false);
     return located switch
     {
@@ -84,17 +86,10 @@ internal static class StoredDocuments
         );
     }
 
-    FlowIO<ByteLocation> locate;
-    try
-    {
-      locate = item.LocateBytes();
-    }
-    catch (ArgumentException)
-    {
+    if (ByteLocationOf(item) is not { } locate)
       return new RawRead.Failed(
         "its binding can't say where its bytes live, so Flowthru can't read its raw JSON"
       );
-    }
     var located = await locate.Run(cancellationToken).ConfigureAwait(false);
     if (located is not EffResult<ByteLocation>.Success { Value: var location })
       return new RawRead.Failed("its storage couldn't say where the document is");

@@ -132,9 +132,6 @@ public sealed class FileStorageMedium
     FlowIO.LiftAsync(ct => LocalFileWriteProbe.ProbeAsync(_filePath, ct));
 
   /// <inheritdoc/>
-  public bool IsAddressable => true;
-
-  /// <inheritdoc/>
   /// <remarks>
   /// Reports the absolute form of the configured path. The location
   /// answers where the bytes live — or would land, for a write target

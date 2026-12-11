@@ -79,12 +79,54 @@ internal static class BulkTransferBytePump
       .MapError(err => FlowSource.UnwrapFailure(err, FlowSource.Id));
 
   /// <summary>
+  /// Run one native transfer into a staged import: as
+  /// <see cref="Transfer"/>, but the import is left staged rather than
+  /// published, and handed back for the caller to judge and then publish or
+  /// discard. Both channels are disposed on every path; once staged, the
+  /// returned write owns what holds the import open.
+  /// </summary>
+  internal static FlowIO<IStagedWrite<T>> TransferStaged<T>(
+    ISupportsBulkExport export,
+    ISupportsStagedBulkImport<T> import,
+    string source
+  ) =>
+    FlowIO
+      .LiftAsync(
+        async ct =>
+        {
+          Stream? exportStream = null;
+          StagedBulkImportChannel<T>? importChannel = null;
+          try
+          {
+            exportStream = Unwrap(await export.OpenBulkExport().Run(ct).ConfigureAwait(false));
+            importChannel = Unwrap(
+              await import.OpenStagedBulkImport().Run(ct).ConfigureAwait(false)
+            );
+
+            await PumpAsync(exportStream, importChannel, ct).ConfigureAwait(false);
+
+            await importChannel.FlushAsync(ct).ConfigureAwait(false);
+            return await importChannel.StageAsync(ct).ConfigureAwait(false);
+          }
+          finally
+          {
+            if (importChannel is not null)
+              await DisposeQuietly(importChannel).ConfigureAwait(false);
+            if (exportStream is not null)
+              await DisposeQuietly(exportStream).ConfigureAwait(false);
+          }
+        },
+        source
+      )
+      .MapError(err => FlowSource.UnwrapFailure(err, FlowSource.Id));
+
+  /// <summary>
   /// The bounded-buffer copy loop. Cancellation-aware on both the read
   /// and the write side; the caller owns channel lifecycle.
   /// </summary>
   private static async Task PumpAsync(
     Stream exportStream,
-    BulkImportChannel importChannel,
+    Stream importChannel,
     CancellationToken ct
   )
   {

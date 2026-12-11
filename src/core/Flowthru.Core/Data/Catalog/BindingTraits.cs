@@ -15,20 +15,21 @@ public enum WriteMode
 
 /// <summary>
 /// The facts about a binding description that decide when its item's checks
-/// run: its write mode, whether it can stage a write, whether its
-/// format's round trip can change values, and whether it lives in memory.
-/// Reported by <see cref="IBinding{T}.Traits"/>, without I/O.
+/// run: its write mode, whether its format's round trip can change values,
+/// and whether it lives in memory. Reported by <see cref="IBinding{T}.Traits"/>,
+/// without I/O.
 /// </summary>
 /// <remarks>
 /// A save that appends or merges, or a format that loses information, makes
 /// what is stored differ from what the step returned, so <c>Auto</c> checks
-/// also run <c>AfterWrite</c>. A binding that stages writes (temp file then
-/// rename, transaction then commit) can withhold a write whose
-/// <c>AfterWrite</c> check fails.
+/// also run <c>AfterWrite</c>. Whether a binding stages its writes is a
+/// capability, not a trait: its format half is an
+/// <see cref="IStagedWriteBinding{T}"/> and its medium half an
+/// <see cref="IStagingMedium"/>.
 /// </remarks>
 public sealed record BindingTraits
 {
-  /// <summary>An overwriting, lossless, unstaged store binding.</summary>
+  /// <summary>An overwriting, lossless store binding.</summary>
   public static BindingTraits Default { get; } = new();
 
   /// <summary>The traits of an in-memory binding.</summary>
@@ -36,12 +37,6 @@ public sealed record BindingTraits
 
   /// <summary>How a save treats stored data. Default <see cref="WriteMode.Overwrite"/>.</summary>
   public WriteMode WriteMode { get; init; } = WriteMode.Overwrite;
-
-  /// <summary>
-  /// <c>true</c> when the binding can stage a write and promote it later, so
-  /// a failed <c>AfterWrite</c> check leaves the previous data in place.
-  /// </summary>
-  public bool StagesWrites { get; init; }
 
   /// <summary>
   /// <c>true</c> when the format's round trip can change values (CSV loses

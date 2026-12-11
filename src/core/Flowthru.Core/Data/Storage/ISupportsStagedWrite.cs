@@ -4,15 +4,19 @@ namespace Flowthru.Data.Storage;
 /// Optional capability: a storage adapter that can write a value without
 /// making it visible yet (a temp file then rename, a transaction then commit),
 /// so the engine can check what landed before promoting it
-/// (<c>AfterWrite</c>). The engine stages only when the item's binding reports
-/// <see cref="Catalog.BindingTraits.StagesWrites"/>.
+/// (<c>AfterWrite</c>). A binding hands it out through its format half's
+/// <see cref="Catalog.IStagedWriteBinding{T}"/>, on a medium half that is an
+/// <see cref="Catalog.IStagingMedium"/>; the engine stages only then.
 /// </summary>
 /// <typeparam name="T">The container type the adapter saves.</typeparam>
 public interface ISupportsStagedWrite<T>
 {
   /// <summary>
-  /// <c>true</c> when this adapter can stage writes here (a composed adapter
-  /// can only when its medium can); otherwise the engine saves directly.
+  /// <c>true</c> when the store accepts a staged write here; otherwise the
+  /// engine saves directly. The binding's type already promises staging, so
+  /// this is only the store's own refusal, known once the adapter is built:
+  /// an EF Core provider without transactions, or one that retries on
+  /// failure, declines.
   /// </summary>
   bool CanStage { get; }
 

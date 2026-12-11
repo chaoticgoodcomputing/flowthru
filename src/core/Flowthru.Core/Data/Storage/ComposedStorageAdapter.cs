@@ -25,8 +25,9 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
     IHasServiceDependencies,
     ISupportsStreamingView<TRow>,
     IStreamsReads,
-    ISupportsByteLocation,
+    IHasStorageMedium,
     ISupportsStagedWrite<TContainer>,
+    ISupportsStagedByteLocation<TContainer>,
     ISupportsStagedLeftoverCleanup
   where TRow : notnull
 {
@@ -186,32 +187,8 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
       .MapError(TranslateSchemaMismatch);
   }
 
-  // ── ISupportsByteLocation (the byte-addressing seam) ───────────────────
-
   /// <inheritdoc/>
-  public bool IsAddressable => _medium is ISupportsByteLocation { IsAddressable: true };
-
-  /// <inheritdoc/>
-  /// <remarks>
-  /// Delegates to the underlying <see cref="IStorageMedium"/> when it is
-  /// byte-addressable — the medium (or its gateway) is where the bytes
-  /// actually live, so it owns the answer. A non-addressable medium
-  /// surfaces a FlowIO failure naming the medium and the reason — never a
-  /// silent fallback that loads rows.
-  /// </remarks>
-  public FlowIO<ByteLocation> LocateBytes() =>
-    _medium is ISupportsByteLocation { IsAddressable: true } addressable
-      ? addressable.LocateBytes()
-      : FlowIO.Fail<ByteLocation>(
-        new RuntimeError.External(
-          $"ComposedStorageAdapter.LocateBytes[{typeof(TRow).Name}]",
-          new InvalidOperationException(
-            $"Underlying storage medium '{_medium.GetType().Name}' is not byte-addressable "
-              + "(it does not implement ISupportsByteLocation); this composed adapter cannot "
-              + "report where its bytes live."
-          )
-        )
-      );
+  IStorageMedium IHasStorageMedium.Medium => _medium;
 
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Save(TContainer data)
@@ -278,6 +255,73 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
           .Save(data)
           .Map(_ => (IStagedWrite<TContainer>)new StagedWrite(stagedAdapter, staged));
       });
+  }
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// Needs a medium that stages (<see cref="ISupportsStagedMedium"/>) into a
+  /// byte-addressable location; the staged bytes read back through this
+  /// adapter's format.
+  /// </remarks>
+  public FlowIO<IStagedByteLocation<TContainer>> StageBytes()
+  {
+    if (_medium is not ISupportsStagedMedium stager)
+    {
+      return FlowIO.Fail<IStagedByteLocation<TContainer>>(
+        new RuntimeError.External(
+          "ComposedStorageAdapter.StageBytes",
+          new InvalidOperationException(
+            $"Storage medium '{_medium.GetType().Name}' can't stage writes "
+              + "(it does not implement ISupportsStagedMedium)."
+          )
+        )
+      );
+    }
+    return stager
+      .Stage()
+      .Bind(staged =>
+        staged.Medium is ISupportsByteLocation located
+          ? FlowIO.Pure<IStagedByteLocation<TContainer>>(
+            new StagedBytes(
+              new ComposedStorageAdapter<TContainer, TRow>(
+                staged.Medium,
+                _reader,
+                _writer,
+                _container
+              ),
+              staged,
+              located
+            )
+          )
+          : staged
+            .Discard()
+            .Bind(_ =>
+              FlowIO.Fail<IStagedByteLocation<TContainer>>(
+                new RuntimeError.External(
+                  "ComposedStorageAdapter.StageBytes",
+                  new InvalidOperationException(
+                    $"Storage medium '{_medium.GetType().Name}' stages to a location that "
+                      + "can't say where its bytes live."
+                  )
+                )
+              )
+            )
+      );
+  }
+
+  private sealed class StagedBytes(
+    ComposedStorageAdapter<TContainer, TRow> staged,
+    IStagedMedium medium,
+    ISupportsByteLocation location
+  ) : IStagedByteLocation<TContainer>
+  {
+    public FlowIO<ByteLocation> LocateBytes() => location.LocateBytes();
+
+    public FlowIO<TContainer> Load() => staged.Load();
+
+    public FlowIO<FlowUnit> Promote() => medium.Promote();
+
+    public FlowIO<FlowUnit> Discard() => medium.Discard();
   }
 
   /// <inheritdoc/>

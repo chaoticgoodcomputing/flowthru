@@ -21,7 +21,8 @@ public sealed class Item<T>
     IHasResourceChecks,
     IConstrainedItem,
     IHasBindingTraits,
-    IImplicitlyBoundItem
+    IImplicitlyBoundItem,
+    IStagesWrites
 {
   private readonly IStorageAdapter<T> _storage;
   private readonly ILogger _logger;
@@ -120,6 +121,15 @@ public sealed class Item<T>
   /// built directly from an adapter, which has no declaration.
   /// </summary>
   internal ItemCapabilities? Capabilities { get; init; }
+
+  /// <summary>
+  /// The staging the item's binding offers for the selected environment,
+  /// read from its halves' capability interfaces. <see cref="ItemStaging{T}.None"/>
+  /// for an item built directly from an adapter.
+  /// </summary>
+  internal ItemStaging<T> Staging { get; init; } = ItemStaging<T>.None;
+
+  bool IStagesWrites.StagesWrites => Staging.StagesWrites;
 
   /// <summary>Set by the catalog when the declaration has no <c>.Bind</c>.</summary>
   internal bool BoundImplicitly { get; init; }
@@ -684,7 +694,7 @@ public sealed class Item<T>
       .Where(c => RunsAt(c, timing, role))
       .Where(c =>
         CheckHonoring.Resolve(c.Kind, timing, new AccessPath.Streamed(), staged)
-        is not Honoring.Unsupported
+          is not Honoring.Unsupported
       )
       .ToArray();
     if (selected.Length == 0)

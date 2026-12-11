@@ -76,7 +76,8 @@ public static class CheckHonoring
   /// <param name="path">How the use touches the stored data.</param>
   /// <param name="staged">
   /// For a read, whether every output of the reading step stages its write;
-  /// for a write, whether the item's binding stages it.
+  /// for a write, whether the item's binding stages it (for an in-place
+  /// write, the engine's write).
   /// </param>
   public static Honoring Resolve(CheckKind kind, CheckAt timing, AccessPath path, bool staged)
   {
@@ -118,7 +119,8 @@ public static class CheckHonoring
       CheckAt.BeforeWrite when staged => new Honoring.Staged(),
       _ => new Honoring.Unsupported(
         "an engine writing in place gives no rows to judge before the write; it needs the "
-          + "item's binding to stage the write (.Staged())"
+          + "item's binding to stage the engine's write (a staged bulk import, or a staged "
+          + "location for its bytes)"
       ),
     };
 }
@@ -139,9 +141,13 @@ internal static class ReadingStep
   /// </summary>
   public static bool OutputsStaged => Ambient.Value ?? false;
 
-  /// <summary><c>true</c> when every one of <paramref name="outputs"/> stages its write.</summary>
+  /// <summary>
+  /// <c>true</c> when every one of <paramref name="outputs"/> stages its
+  /// write: its binding's capabilities can hold the write unpublished until
+  /// the step's checks settle.
+  /// </summary>
   public static bool AllStaged(IEnumerable<IItem> outputs) =>
-    outputs.All(o => o is IHasBindingTraits { BindingTraits.StagesWrites: true });
+    outputs.All(o => o is IStagesWrites { StagesWrites: true });
 
   /// <summary>Run the code inside the returned scope as a step whose outputs are <paramref name="staged"/>.</summary>
   public static IDisposable Use(bool staged)
@@ -155,4 +161,15 @@ internal static class ReadingStep
   {
     public void Dispose() => Ambient.Value = previous;
   }
+}
+
+/// <summary>
+/// A step output that can say whether its write stages: Core holds the
+/// write unpublished until the checks settle, then publishes or discards it.
+/// Read from the binding's capability evidence, never from a trait.
+/// </summary>
+internal interface IStagesWrites
+{
+  /// <summary><c>true</c> when the write this output receives stages.</summary>
+  bool StagesWrites { get; }
 }

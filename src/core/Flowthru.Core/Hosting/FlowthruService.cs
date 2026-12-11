@@ -576,9 +576,7 @@ public sealed class FlowthruService : IFlowthruService
     var manifestItem = hermeticDryRun ? null : _services.GetService<IItem<CacheManifest>>();
     var manifestLoad = manifestItem is null
       ? null
-      : await CacheManifestStore
-        .LoadAsync(manifestItem, cancellationToken)
-        .ConfigureAwait(false);
+      : await CacheManifestStore.LoadAsync(manifestItem, cancellationToken).ConfigureAwait(false);
     var stateRefusals = new List<PreFlightError>();
     if (
       manifestLoad is not null
@@ -771,10 +769,8 @@ public sealed class FlowthruService : IFlowthruService
       // the same signal discipline as the uncacheable-step lines below.
       foreach (var step in effectiveFlow.Steps)
       {
-        foreach (var output in step.Outputs)
+        foreach (var endpoint in BulkTransferEndpoints.Of(step))
         {
-          if (output is not IBulkTransferEndpoint endpoint)
-            continue;
           if (
             endpoint.Negotiation is not Validated<PreFlightError, BulkTransferDecision>.Valid valid
           )

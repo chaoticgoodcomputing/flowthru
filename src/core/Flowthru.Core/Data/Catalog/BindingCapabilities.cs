@@ -52,6 +52,14 @@ public interface IStreamingSinkBinding<TRow>
 /// format half (it writes whole values), and on a medium half that is an
 /// <see cref="IStagingMedium"/>.
 /// </summary>
+/// <remarks>
+/// A binding whose halves have both stages its writes whether or not its
+/// declaration says <c>.Staged()</c>; the opt-in makes the compiler require it
+/// of every environment's binding. When the medium half is also an
+/// <see cref="IByteAddressableBinding"/>, a write staged this way can give an
+/// engine the stage's location (<see cref="Storage.ISupportsStagedByteLocation{T}"/>),
+/// so an engine's in-place write is staged too.
+/// </remarks>
 /// <typeparam name="T">The item's container type.</typeparam>
 public interface IStagedWriteBinding<T>
 {
@@ -62,7 +70,9 @@ public interface IStagedWriteBinding<T>
 /// <summary>
 /// Groups the capabilities of data that never enters .NET: an engine reads or
 /// writes it where it lives. It promises nothing by itself; each capability
-/// that extends it names the one operation it supports.
+/// that extends it names the one operation it supports. An item opted into
+/// any of them has the in-place view, <c>item.InPlace()</c>, and each
+/// operation on that view demands exactly the capability it needs.
 /// </summary>
 public interface IInPlaceBinding { }
 
@@ -80,7 +90,8 @@ public interface IByteAddressableBinding : IInPlaceBinding
 
 /// <summary>
 /// Bulk export: the binding's store can export its rows natively (a
-/// provider's <c>COPY … TO</c>) for a bulk transfer.
+/// provider's <c>COPY … TO</c>) for a bulk transfer. The capability behind
+/// <c>.BulkExportable()</c>. Depends on the medium half.
 /// </summary>
 public interface IBulkExportBinding : IInPlaceBinding
 {
@@ -90,12 +101,27 @@ public interface IBulkExportBinding : IInPlaceBinding
 
 /// <summary>
 /// Bulk import: the binding's store can import rows natively (a provider's
-/// <c>COPY … FROM</c>) for a bulk transfer.
+/// <c>COPY … FROM</c>) for a bulk transfer. The capability behind
+/// <c>.BulkImportable()</c>. Depends on the medium half.
 /// </summary>
 public interface IBulkImportBinding : IInPlaceBinding
 {
   /// <summary>Build the bulk import for this (resolved) binding.</summary>
   ISupportsBulkImport CreateBulkImport(BindingContext context);
+}
+
+/// <summary>
+/// Staged bulk import: the store can hold a native import unpublished (a
+/// transaction left open) while Core reads it back and judges the item's
+/// write checks, then publish or discard it. With it, an in-place transfer
+/// honors the target's <c>BeforeWrite</c> checks; without it, they can't run
+/// before the import takes effect. Depends on the medium half.
+/// </summary>
+/// <typeparam name="T">The item's container type.</typeparam>
+public interface IStagedBulkImportBinding<T> : IBulkImportBinding
+{
+  /// <summary>Build the staged bulk import for this (resolved) binding.</summary>
+  ISupportsStagedBulkImport<T> CreateStagedBulkImport(BindingContext context);
 }
 
 /// <summary>

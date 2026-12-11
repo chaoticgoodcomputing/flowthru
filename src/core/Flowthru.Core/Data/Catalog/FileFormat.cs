@@ -42,20 +42,13 @@ public abstract record FileFormat<T, TSelf> : IAnd<TSelf, TSelf>
   public abstract string DefaultFilePattern { get; }
 
   /// <summary>
-  /// <c>true</c> when the format writes whole values, so its adapter stages a
-  /// write on a medium that can (temporary file, then rename). Default <c>true</c>.
-  /// </summary>
-  protected virtual bool StagesWrites => true;
-
-  /// <summary>
   /// <c>true</c> when the format's round trip can change values, so <c>Auto</c>
   /// checks also run <c>AfterWrite</c>. Default <c>false</c>.
   /// </summary>
   protected virtual bool LossyRoundTrip => false;
 
   /// <summary>The traits that decide when the item's checks run.</summary>
-  public BindingTraits Traits =>
-    new() { StagesWrites = StagesWrites, LossyRoundTrip = LossyRoundTrip };
+  public BindingTraits Traits => new() { LossyRoundTrip = LossyRoundTrip };
 
   /// <summary>
   /// Build the live adapter that reads and writes this format through

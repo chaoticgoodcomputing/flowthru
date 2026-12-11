@@ -30,8 +30,20 @@ internal sealed class BulkTransferSourceItem<T> : IReadOnlyItem<FlowSource<T>>, 
 
   public string Label => _origin.Label;
 
-  // The engine reads the origin's stored data in place.
-  ItemChecking IItem.Checking => new(_origin.Checking.Declared, new AccessPath.InPlace());
+  // The native rung reads the origin's stored data in place; the streaming
+  // rung pulls its rows.
+  ItemChecking IItem.Checking => new(_origin.Checking.Declared, PathOf(_negotiation.Value));
+
+  /// <summary>How a transfer negotiated to <paramref name="negotiation"/> touches its endpoints.</summary>
+  internal static AccessPath PathOf(Validated<PreFlightError, BulkTransferDecision> negotiation) =>
+    negotiation
+      is Validated<PreFlightError, BulkTransferDecision>.Valid
+      {
+        Value.Rung: BulkTransferRung.Streaming,
+      }
+      ? new AccessPath.Streamed()
+      : new AccessPath.InPlace();
+
   public NodeTraits Traits => _origin.Traits;
   public Type DataType => typeof(FlowSource<T>);
   public bool HasEfficientCount => _origin.HasEfficientCount;
@@ -44,12 +56,19 @@ internal sealed class BulkTransferSourceItem<T> : IReadOnlyItem<FlowSource<T>>, 
   /// backstop for hosts that run with validation off.
   /// </summary>
   /// <remarks>
+  /// <para>
+  /// On the streaming rung the origin's <c>BeforeRead</c> checks judge the
+  /// rows as they're pulled, as through <c>.AsStream()</c>.
+  /// </para>
+  /// <para>
   /// On the native rung, no rows flow through the DAG at all — the
   /// target endpoint's <c>Save</c> pumps provider-native bytes directly —
-  /// so this returns a sentinel <see cref="FlowSource{T}"/> that fails
+  /// so the origin's <c>BeforeRead</c> checks run first, on a separate
+  /// read, and this returns a sentinel <see cref="FlowSource{T}"/> that fails
   /// loudly if anything ever compiles it. A pulled sentinel means
   /// negotiation and execution drifted apart, which must surface as an
   /// invariant violation rather than silently transferring nothing.
+  /// </para>
   /// </remarks>
   public FlowIO<FlowSource<T>> Load() =>
     _negotiation.Value.Match(
@@ -58,7 +77,12 @@ internal sealed class BulkTransferSourceItem<T> : IReadOnlyItem<FlowSource<T>>, 
         {
           BulkTransferRung.Streaming => BulkTransferNegotiation.ResolveStreamingView(_origin)
             is { } view
-            ? FlowIO.Pure(view.OpenStreamingSource())
+            ? Step.StepInputs.RefuseIfInvalid<FlowSource<T>>(_origin.Label)
+              ?? (
+                _origin is Item<IEnumerable<T>> { HasChecks: true } declared
+                  ? declared.JudgeStreamAt(CheckAt.BeforeRead, view.OpenStreamingSource())
+                  : FlowIO.Pure(view.OpenStreamingSource())
+              )
             : FlowIO.Fail<FlowSource<T>>(
               new RuntimeError.InvariantViolated(
                 $"BulkTransferSourceItem[{Label}].Load",
@@ -66,15 +90,17 @@ internal sealed class BulkTransferSourceItem<T> : IReadOnlyItem<FlowSource<T>>, 
                   + "streaming view — negotiation and execution must probe identically."
               )
             ),
-          BulkTransferRung.Native => FlowIO.Pure(
-            FlowSource.Lift<T>(_ =>
-              throw new InvalidOperationException(
-                $"Bulk transfer '{Label}' negotiated the native rung: bytes move provider-side "
-                  + "and the row channel is a sentinel that must never be compiled. Pulling it "
-                  + "means rung selection and execution drifted apart."
+          BulkTransferRung.Native => InPlaceChecks
+            .BeforeRead(_origin)
+            .Map(_ =>
+              FlowSource.Lift<T>(_ =>
+                throw new InvalidOperationException(
+                  $"Bulk transfer '{Label}' negotiated the native rung: bytes move provider-side "
+                    + "and the row channel is a sentinel that must never be compiled. Pulling it "
+                    + "means rung selection and execution drifted apart."
+                )
               )
-            )
-          ),
+            ),
           _ => FlowIO.Fail<FlowSource<T>>(
             new RuntimeError.InvariantViolated(
               $"BulkTransferSourceItem[{Label}].Load",

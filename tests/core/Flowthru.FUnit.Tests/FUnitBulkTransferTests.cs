@@ -44,18 +44,17 @@ public class FUnitBulkTransferTests : FUnitContext
   }
 
   [Test]
-  public void NegotiateTransfer_RequireNative_SurfacesThePreFlightError()
+  public void NegotiateTransfer_WithNoExecutableRung_SurfacesThePreFlightError()
   {
     var negotiation = NegotiateTransfer<NumberRow>(
       new StreamableItem<NumberRow>("numbers"),
-      new SinkableItem<NumberRow>("numbers-copy"),
-      new BulkTransferOptions { RequireNative = true }
+      new StreamableItem<NumberRow>("numbers-copy")
     );
 
     Assert.That(
       negotiation.IsValid,
       Is.False,
-      "RequireNative must fail negotiation for a pairing with no native capability pair."
+      "A target that neither imports natively nor sinks a stream leaves no rung to run."
     );
     var errors = ((Validated<PreFlightError, BulkTransferDecision>.Invalid)negotiation).Errors;
     Assert.That(errors.Single(), Is.InstanceOf<PreFlightError.BulkTransferRungUnavailable>());
@@ -69,7 +68,8 @@ public class FUnitBulkTransferTests : FUnitContext
   private sealed class StreamableItem<T> : IItem<IEnumerable<T>>, ISupportsStreamingView<T>
     where T : notnull
   {
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
+      Flowthru.Data.Quality.ItemChecking.None;
 
     public StreamableItem(string label) => Label = label;
 
@@ -92,7 +92,8 @@ public class FUnitBulkTransferTests : FUnitContext
   private sealed class SinkableItem<T> : IItem<IEnumerable<T>>, ISupportsStreamingSink<T>
     where T : notnull
   {
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
+      Flowthru.Data.Quality.ItemChecking.None;
 
     public SinkableItem(string label) => Label = label;
 

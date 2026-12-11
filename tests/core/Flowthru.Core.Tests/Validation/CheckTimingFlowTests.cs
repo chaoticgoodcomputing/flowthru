@@ -620,17 +620,26 @@ public class CheckTimingFlowTests
         });
     }
 
-    private sealed record Described(TestStore<T> Store, bool Staged, bool Lossy) : IBinding<T>
+    // Stages through its halves; the store's CanStage says whether it will.
+    private sealed record Described(TestStore<T> Store, bool Staged, bool Lossy)
+      : StoreBinding<T, Described>,
+        IStagedWriteBinding<T>,
+        IStagingMedium
     {
-      public string Format => "test";
+      protected override Described Self => this;
 
-      public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+      public override string Format => "test";
 
-      public BindingTraits Traits => new() { StagesWrites = Staged, LossyRoundTrip = Lossy };
+      public override IReadOnlyDictionary<string, string> Values { get; } =
+        new Dictionary<string, string>();
 
-      public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
+      public override BindingTraits Traits => new() { LossyRoundTrip = Lossy };
 
-      public IStorageAdapter<T> CreateAdapter(BindingContext context) => Store;
+      public override Described WithValues(IReadOnlyDictionary<string, string> values) => this;
+
+      public override IStorageAdapter<T> CreateAdapter(BindingContext context) => Store;
+
+      public ISupportsStagedWrite<T> CreateStagedWrite(BindingContext context) => Store;
     }
   }
 }
