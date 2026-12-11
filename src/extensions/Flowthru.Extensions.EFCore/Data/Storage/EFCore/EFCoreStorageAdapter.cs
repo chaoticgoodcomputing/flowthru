@@ -1,7 +1,4 @@
 using System.Linq.Expressions;
-using System.Reflection;
-using System.Security.Cryptography;
-using System.Text;
 using Flowthru.Data.Storage.EFCore.Internal;
 using Flowthru.Prelude;
 using Flowthru.Validation.Runtime;
@@ -416,7 +413,7 @@ public sealed class EFCoreStorageAdapter<T>
   {
     if (column is null)
       throw new ArgumentNullException(nameof(column));
-    return new EFCoreFingerprintingStorageAdapter<T>(this, column);
+    return new EFCoreFingerprintingStorageAdapter<T>(this, ComputeFingerprint, column);
   }
 
   /// <summary>
@@ -430,7 +427,7 @@ public sealed class EFCoreStorageAdapter<T>
   {
     if (column is null)
       throw new ArgumentNullException(nameof(column));
-    return new EFCoreFingerprintingStorageAdapter<T>(this, column);
+    return new EFCoreFingerprintingStorageAdapter<T>(this, ComputeFingerprint, column);
   }
 
   internal FlowIO<string> ComputeFingerprint(string columnName) =>
@@ -440,44 +437,11 @@ public sealed class EFCoreStorageAdapter<T>
         var context = GetContext();
         try
         {
-          // Two cheap aggregate queries — server-side; never materialises
-          // user data. COUNT distinguishes empty tables from tables where
-          // MAX(column) is null; MAX detects updates.
           // Through the query customizer, so rows a filter hides don't
           // change the digest.
-          var view = View(context);
-          var count = await view.CountAsync(ct).ConfigureAwait(false);
-
-          // EF Core's MaxAsync requires a typed selector; build it from
-          // the reflected property to support both DateTime and DateTime?.
-          var entityParameter = Expression.Parameter(typeof(T), "e");
-          var property = typeof(T).GetProperty(
-            columnName,
-            BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase
-          );
-          if (property is null)
-          {
-            throw new InvalidOperationException(
-              $"Fingerprint column '{columnName}' not found on entity '{typeof(T).Name}'."
-            );
-          }
-          var memberAccess = Expression.Property(entityParameter, property);
-
-          // Run server-side MAX(...) on the chosen column; convert to a
-          // nullable DateTime so empty tables (MAX = null) flow through.
-          DateTime? maxValue = null;
-          if (count > 0)
-          {
-            // Cast to DateTime? regardless of column nullability so a
-            // single query path covers both DateTime and DateTime?.
-            var converted = Expression.Convert(memberAccess, typeof(DateTime?));
-            var selector = Expression.Lambda<Func<T, DateTime?>>(converted, entityParameter);
-            maxValue = await view.MaxAsync(selector, ct).ConfigureAwait(false);
-          }
-
-          var payload = $"{count}:{(maxValue?.Ticks.ToString() ?? "null")}";
-          var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(payload));
-          return Convert.ToHexString(bytes).ToLowerInvariant();
+          return await EFCoreFingerprint
+            .ComputeAsync(View(context), columnName, ct)
+            .ConfigureAwait(false);
         }
         finally
         {
