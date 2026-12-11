@@ -776,6 +776,19 @@ public sealed class FlowthruService : IFlowthruService
               cancellationToken
             )
             .ConfigureAwait(false);
+        // Pre-run metadata (the DAG, the Mermaid plan) is written too, so a
+        // run that failed pre-flight shows the flow it would have run.
+        if (
+          await _registry
+            .MetadataBuilder.EmitPreRun(metadataContext)
+            .Run(cancellationToken)
+            .ConfigureAwait(false)
+          is EffResult<FlowUnit>.Failure preRunFailed
+        )
+          _logger.LogWarning(
+            "Pre-run metadata failed after the failed pre-flight: {Error}",
+            preRunFailed.Error.Message
+          );
         var preFlightFailed = PreFlightFailuresToFlowResult(invalid.Errors) with
         {
           CheckReports = checkReports,
