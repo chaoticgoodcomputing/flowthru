@@ -65,7 +65,8 @@ public class CacheManifestStoreTests
       new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal)
       {
         ["item-beta"] = new NodeFingerprint("hash-item-beta", t2),
-      }
+      },
+      new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal)
     );
 
     await item.Save(original).Run();
@@ -88,6 +89,7 @@ public class CacheManifestStoreTests
       {
         ["alpha"] = new NodeFingerprint("hash-alpha", DateTimeOffset.UtcNow),
       },
+      new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal),
       new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal)
     );
     await item.Save(stale).Run();
@@ -245,7 +247,8 @@ public class CacheManifestStoreTests
             ["should-not-be-empty"] = new CheckCacheEntry("hash-b", "fp-1", CheckOutcome.Failed, t),
           },
         },
-      }
+      },
+      new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal)
     );
 
     await item.Save(original).Run();
@@ -296,7 +299,8 @@ public class CacheManifestStoreTests
             {
               Checks = new Dictionary<string, CheckCacheEntry> { ["ids-should-be-unique"] = entry },
             },
-          }
+          },
+          new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal)
         )
       )
       .Run();
@@ -311,6 +315,57 @@ public class CacheManifestStoreTests
     var loaded = await CacheManifestStore.LoadAsync(item);
     Assert.That(loaded.Items["Companies"].RecordedAt, Is.EqualTo(t.AddMinutes(1)));
     Assert.That(loaded.Items["Companies"].Checks["ids-should-be-unique"], Is.EqualTo(entry));
+  }
+
+  private sealed class Clock(DateTimeOffset now) : TimeProvider
+  {
+    public DateTimeOffset Now { get; set; } = now;
+
+    public override DateTimeOffset GetUtcNow() => Now;
+  }
+
+  [Test]
+  public async Task AResourceCheckWithATtl_SurvivesAFingerprintUpsert_AndIsReusedWithinItsTtl()
+  {
+    // The run's order: the fingerprint upsert, then the check-cache save.
+    var item = MakeManifestItem("resources.json");
+    var ttl = TimeSpan.FromHours(1);
+    var clock = new Clock(new DateTimeOffset(2026, 12, 11, 9, 0, 0, TimeSpan.Zero));
+
+    async Task<CheckCache> RunAsync(Action<CheckCache> checks)
+    {
+      var cache = new CheckCache(await CacheManifestStore.LoadAsync(item), clock);
+      checks(cache);
+      await CacheManifestStore.UpsertEntriesAsync(
+        item,
+        new Dictionary<string, string> { ["PreprocessCompanies"] = $"step-{clock.Now.Ticks}" },
+        new Dictionary<string, string> { ["Companies"] = $"item-{clock.Now.Ticks}" },
+        clock.Now
+      );
+      await cache.SaveAsync(item);
+      return cache;
+    }
+
+    bool Reusable(CheckCache cache) =>
+      cache.CanReuseResource("AppDbContext", "database-should-be-reachable", "hash", ttl);
+
+    // Run 1 probes the resource and records the pass.
+    await RunAsync(cache =>
+      cache.RecordResource(
+        "AppDbContext",
+        "database-should-be-reachable",
+        "hash",
+        CheckOutcome.Passed
+      )
+    );
+
+    // Run 2 reuses it and records nothing.
+    clock.Now = clock.Now.AddMinutes(10);
+    await RunAsync(cache => Assert.That(Reusable(cache), Is.True, "run 2"));
+
+    // Run 3, still inside the ttl, reuses it again.
+    clock.Now = clock.Now.AddMinutes(10);
+    await RunAsync(cache => Assert.That(Reusable(cache), Is.True, "run 3"));
   }
 
   [Test]

@@ -227,4 +227,24 @@ public static class CatalogDiagnostics
         + "type with that name and creates it with its public parameterless constructor. A case "
         + "without one fails at startup; per-environment values belong in .Bind, not in the case."
     );
+
+  /// <summary>
+  /// FT1413: an environment case isn't sealed. It is still a case, but a
+  /// type deriving from it elsewhere would match its arm while being a
+  /// different environment.
+  /// </summary>
+  public static readonly DiagnosticDescriptor UnsealedEnvironmentCase =
+    new(
+      id: "FT1413",
+      title: "Environment case is not sealed",
+      messageFormat: "Environment case '{0}' of '{1}' should be sealed: each environment is "
+        + "exactly one case",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Warning,
+      isEnabledByDefault: true,
+      description: "Every non-abstract type nested in a closed environment type and deriving "
+        + "from it is a case, sealed or not, and FT0001 requires every switch to handle it. "
+        + "Sealing a case keeps the set of environments exactly the types declared in the "
+        + "environment type."
+    );
 }

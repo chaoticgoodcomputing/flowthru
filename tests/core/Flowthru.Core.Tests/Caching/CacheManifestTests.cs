@@ -28,7 +28,8 @@ public class CacheManifestTests
     var stale = new CacheManifest(
       CacheManifestSchema.CurrentVersion - 1,
       new Dictionary<string, NodeFingerprint>(),
-      new Dictionary<string, NodeFingerprint>()
+      new Dictionary<string, NodeFingerprint>(),
+      new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal)
     );
     Assert.That(stale.IsCurrentSchema(), Is.False);
   }

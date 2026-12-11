@@ -94,7 +94,14 @@ public static class CacheManifestStore
     var mergedSteps = MergeWithLww(current.Steps, newStepEntries, recordedAt);
     var mergedItems = MergeWithLww(current.Items, newItemEntries, recordedAt);
 
-    var updated = new CacheManifest(CacheManifestSchema.CurrentVersion, mergedSteps, mergedItems);
+    // Built from the loaded manifest, so what this method doesn't merge
+    // (resource-check outcomes, any later field) is carried forward.
+    var updated = current with
+    {
+      SchemaVersion = CacheManifestSchema.CurrentVersion,
+      Steps = mergedSteps,
+      Items = mergedItems,
+    };
     // Save failures are non-fatal — the run already succeeded; a missed
     // cache write is at worst a redundant rerun next time.
     _ = await item.Save(updated).Run(cancellationToken).ConfigureAwait(false);

@@ -36,7 +36,8 @@ namespace Flowthru.Caching;
 public sealed record CacheManifest(
   int SchemaVersion,
   IReadOnlyDictionary<string, NodeFingerprint> Steps,
-  IReadOnlyDictionary<string, NodeFingerprint> Items
+  IReadOnlyDictionary<string, NodeFingerprint> Items,
+  IReadOnlyDictionary<string, NodeFingerprint> Resources
 ) : IStructuredSerializable
 {
   // The JSON binding builds this record without running its initializers
@@ -44,7 +45,7 @@ public sealed record CacheManifest(
   // field null; the getters read that as empty.
   private readonly IReadOnlyDictionary<string, NodeFingerprint>? _steps = Steps;
   private readonly IReadOnlyDictionary<string, NodeFingerprint>? _items = Items;
-  private readonly IReadOnlyDictionary<string, NodeFingerprint>? _resources;
+  private readonly IReadOnlyDictionary<string, NodeFingerprint>? _resources = Resources;
 
   /// <summary>Each step's composite fingerprint, by step label.</summary>
   public IReadOnlyDictionary<string, NodeFingerprint> Steps
@@ -64,6 +65,7 @@ public sealed record CacheManifest(
   public static CacheManifest Empty { get; } =
     new(
       CacheManifestSchema.CurrentVersion,
+      new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal),
       new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal),
       new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal)
     );
