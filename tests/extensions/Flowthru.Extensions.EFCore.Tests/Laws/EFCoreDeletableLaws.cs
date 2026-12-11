@@ -23,7 +23,9 @@ public class EFCoreTableDeletableLaws : IDeletableBindingLaws<IEnumerable<TestEn
   protected override BindingContext Context => _host.Context("Transient");
 
   protected override IBinding<IEnumerable<TestEntity>> CreateBinding() =>
-    Item.Of<IEnumerable<TestEntity>>("Items").Bind(b => b.Using<TestDbContext>().EFCoreTable()).Binding!;
+    Item.Of<IEnumerable<TestEntity>>("Items")
+      .Bind(b => b.Using<TestDbContext>().EFCoreTable())
+      .Binding!;
 
   protected override IEnumerable<TestEntity> Sample => EFCoreDeletes.Rows;
 }
@@ -44,7 +46,9 @@ public class EFCoreQueryDeletableLaws : IDeletableBindingLaws<IEnumerable<TestEn
   protected override BindingContext Context => _host.Context("Transient");
 
   protected override IBinding<IEnumerable<TestEntity>> CreateBinding() =>
-    Item.Of<IEnumerable<TestEntity>>("Items").Bind(b => b.Using<TestDbContext>().EFCoreQuery()).Binding!;
+    Item.Of<IEnumerable<TestEntity>>("Items")
+      .Bind(b => b.Using<TestDbContext>().EFCoreQuery())
+      .Binding!;
 
   protected override IEnumerable<TestEntity> Sample => EFCoreDeletes.Rows;
 }
@@ -65,7 +69,9 @@ public class EFCoreEntityDeletableLaws : IDeletableBindingLaws<TestSingletonEnti
   protected override BindingContext Context => _host.Context("Transient");
 
   protected override IBinding<TestSingletonEntity> CreateBinding() =>
-    Item.Of<TestSingletonEntity>("Singleton").Bind(b => b.Using<TestDbContext>().EFCoreEntity()).Binding!;
+    Item.Of<TestSingletonEntity>("Singleton")
+      .Bind(b => b.Using<TestDbContext>().EFCoreEntity())
+      .Binding!;
 
   protected override TestSingletonEntity Sample => new() { Id = 1, Description = "one" };
 }
@@ -80,7 +86,7 @@ public class EFCoreDeleteLaws : ISupportsDeleteLaws
 {
   private SqliteHost _host = null!;
   private readonly Dictionary<ISupportsDelete, IStorageAdapter<IEnumerable<TestEntity>>> _tables =
-    [];
+  [];
 
   [SetUp]
   public void StartHost() => _host = new SqliteHost();
@@ -93,7 +99,10 @@ public class EFCoreDeleteLaws : ISupportsDeleteLaws
   }
 
   private ISupportsDelete Delete(
-    Func<EFCoreTableBinding<TestEntity, TestDbContext>, EFCoreTableBinding<TestEntity, TestDbContext>>? configure = null
+    Func<
+      EFCoreTableBinding<TestEntity, TestDbContext>,
+      EFCoreTableBinding<TestEntity, TestDbContext>
+    >? configure = null
   )
   {
     var context = _host.Context("Items");
@@ -112,7 +121,10 @@ public class EFCoreDeleteLaws : ISupportsDeleteLaws
   }
 
   private async Task Seed(ISupportsDelete subject) =>
-    Assert.That(await _tables[subject].Save(EFCoreDeletes.Rows).Run(), Is.InstanceOf<EffResult<FlowUnit>.Success>());
+    Assert.That(
+      await _tables[subject].Save(EFCoreDeletes.Rows).Run(),
+      Is.InstanceOf<EffResult<FlowUnit>.Success>()
+    );
 
   protected override ISupportsDelete CreateEmpty() => Delete();
 

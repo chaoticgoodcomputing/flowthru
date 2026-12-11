@@ -322,7 +322,8 @@ public class EFCoreStorageAdapterFingerprintTests
     var named = BoundEFCoreItem.Query<TimestampedEntity, TestDbContext>(
       "named-a",
       _factory,
-      q => q.WithQuery(rows => rows.Where(r => r.Name == "a")).WithFingerprintColumn(e => e.UpdatedAt)
+      q =>
+        q.WithQuery(rows => rows.Where(r => r.Name == "a")).WithFingerprintColumn(e => e.UpdatedAt)
     );
     await all.Save([Timestamped.Row(1, "a", 5)]).Run();
     var before = await Fingerprint(named);
@@ -362,7 +363,9 @@ public class EFCoreStorageAdapterFingerprintTests
       Is.Null
     );
     Assert.That(
-      BoundEFCoreItem.Entity<TimestampedEntity, TestDbContext>("stamp", _factory).TryGetFingerprint(),
+      BoundEFCoreItem
+        .Entity<TimestampedEntity, TestDbContext>("stamp", _factory)
+        .TryGetFingerprint(),
       Is.Null
     );
   }

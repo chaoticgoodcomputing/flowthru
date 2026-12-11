@@ -393,14 +393,16 @@ public class EFCoreBindingTests
         factory,
         t => t.WithSave(merge)
       );
-      await item.Save([
-          new TestEntity
-          {
-            Id = 7,
-            Name = "x",
-            Value = 0,
-          },
-        ])
+      await item.Save(
+          [
+            new TestEntity
+            {
+              Id = 7,
+              Name = "x",
+              Value = 0,
+            },
+          ]
+        )
         .Run();
       Assert.That(written, Is.EqualTo(new[] { 7 }));
     }
