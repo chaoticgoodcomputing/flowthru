@@ -2,7 +2,10 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.S3;
 using Flowthru.Data.Storage.S3.Local;
+using Flowthru.Hosting;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Flowthru.Extensions.AWS.S3.Tests;
 
@@ -79,12 +82,15 @@ public class S3ByteLocationTests
         )
       )
     );
-    var adapter = new ComposedStorageAdapter<IEnumerable<S3Order>, S3Order>(
-      new S3StorageMedium(gateway, Bucket, "orders/2026.json"),
-      new JsonFormatSerializer<S3Order>(),
-      new EnumerableContainerAdapter<S3Order>()
+    var services = new ServiceCollection();
+    services.AddFlowthru(b => b.UseS3(gateway));
+    await using var sp = services.BuildServiceProvider();
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<S3Order>>("s3-orders")
+        .ByteAddressable()
+        .Bind(b => b.Json().OnS3(Bucket).At("orders/2026.json")),
+      new BindingContext(services: sp)
     );
-    var item = new Item<IEnumerable<S3Order>>("s3-orders", adapter);
 
     var located = await item.InPlace().LocateBytes().Run();
 

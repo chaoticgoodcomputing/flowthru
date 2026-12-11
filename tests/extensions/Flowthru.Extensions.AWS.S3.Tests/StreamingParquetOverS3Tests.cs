@@ -8,6 +8,7 @@ using Flowthru.Data.Storage.S3;
 using Flowthru.Extensions.AWS.S3.Tests.Backends;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Prelude;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -268,7 +269,7 @@ public class StreamingParquetOverS3Tests
 
   private IReadOnlyItem<FlowSource<PqRow>> ParquetItem(ServiceProvider sp, string key)
   {
-    return ItemFactory
+    return TestItems
       .Bind(
         Item.Of<IEnumerable<PqRow>>(key).Streamable().Bind(b => b.Parquet().OnS3(Bucket).At(key)),
         new BindingContext(services: sp)

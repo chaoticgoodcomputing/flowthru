@@ -7,6 +7,7 @@ using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Parquet;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Prelude;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -130,7 +131,7 @@ public class ParquetOverS3ConcurrencyTests
     var items = Enumerable
       .Range(0, _objects)
       .Select(i =>
-        ItemFactory.Bind(
+        TestItems.Bind(
           Item.Of<IEnumerable<PqRow>>($"obj{i}")
             .Bind(b => b.Parquet().OnS3(_bucket).At(ObjectKey(i))),
           context
