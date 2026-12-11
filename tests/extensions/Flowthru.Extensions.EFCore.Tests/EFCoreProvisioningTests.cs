@@ -1,0 +1,110 @@
+using Flowthru.Data.Storage;
+using Flowthru.Data.Storage.EFCore;
+using Flowthru.Extensions.EFCore.Tests.Fixtures;
+using Flowthru.Prelude;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+
+namespace Flowthru.Extensions.EFCore.Tests;
+
+/// <summary>
+/// Provisioning on a provider with no namespaces Flowthru can own (SQLite):
+/// a run still creates the missing table an item writes, adds only, and
+/// claims nothing <c>flowthru clean</c> could drop.
+/// </summary>
+[TestFixture]
+public class EFCoreProvisioningTests
+{
+  private string _dbPath = null!;
+  private DbContextOptions<TestDbContext> _options = null!;
+
+  [SetUp]
+  public void SetUp()
+  {
+    _dbPath = Path.Combine(Path.GetTempPath(), $"flowthru-efcore-prov-{Guid.NewGuid():N}.db");
+    _options = new DbContextOptionsBuilder<TestDbContext>()
+      .UseSqlite($"Data Source={_dbPath}")
+      .Options;
+  }
+
+  [TearDown]
+  public void TearDown()
+  {
+    SqliteConnection.ClearAllPools();
+    File.Delete(_dbPath);
+  }
+
+  private EFCoreStorageAdapter<TestEntity> Adapter() => new(() => new TestDbContext(_options));
+
+  private long CountTables(string name)
+  {
+    using var connection = new SqliteConnection($"Data Source={_dbPath}");
+    connection.Open();
+    using var command = connection.CreateCommand();
+    command.CommandText = $"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = '{name}'";
+    return (long)command.ExecuteScalar()!;
+  }
+
+  private static async Task<T> Run<T>(FlowIO<T> io) =>
+    await io.Run() switch
+    {
+      EffResult<T>.Success ok => ok.Value,
+      EffResult<T>.Failure err => throw new AssertionException(err.Error.ToString()),
+      _ => throw new InvalidOperationException(),
+    };
+
+  [Test]
+  public async Task Provision_CreatesTheMissingTable_WhenOtherTablesExist()
+  {
+    // A table of the context already exists, which EnsureCreated gives up on.
+    using (var connection = new SqliteConnection($"Data Source={_dbPath}"))
+    {
+      connection.Open();
+      using var command = connection.CreateCommand();
+      command.CommandText = "CREATE TABLE \"Singleton\" (\"Id\" INTEGER PRIMARY KEY)";
+      command.ExecuteNonQuery();
+    }
+    var adapter = Adapter();
+
+    var result = await Run(adapter.Provision());
+
+    Assert.That(result, Is.EqualTo(ProvisionResult.NothingCreated));
+    Assert.That(CountTables("Items"), Is.EqualTo(1));
+    Assert.That(adapter.Namespace, Is.Null, "SQLite has no namespace Flowthru can own.");
+    await Run(adapter.Save([new TestEntity { Id = 1, Name = "a", Value = 1 }]));
+    Assert.That((await Run(adapter.Load())).Count(), Is.EqualTo(1));
+  }
+
+  [Test]
+  public async Task Provision_LeavesAnExistingTableAndItsRowsAlone()
+  {
+    var adapter = Adapter();
+    await Run(adapter.Provision());
+    await Run(adapter.Save([new TestEntity { Id = 1, Name = "a", Value = 1 }]));
+
+    await Run(adapter.Provision());
+
+    Assert.That((await Run(adapter.Load())).Select(e => e.Id), Is.EqualTo(new[] { 1 }));
+  }
+
+  [Test]
+  public async Task AnAdapterWithNoNamespace_RefusesToDropOne()
+  {
+    var adapter = Adapter();
+
+    Assert.That(await Run(adapter.IdentifyNamespace()), Is.Null);
+    Assert.That(await adapter.DropNamespace("1").Run(), Is.InstanceOf<EffResult<FlowUnit>.Failure>());
+  }
+
+  [Test]
+  public async Task AnInMemoryStore_HasNothingToProvision()
+  {
+    var options = new DbContextOptionsBuilder<TestDbContext>()
+      .UseInMemoryDatabase($"prov-{Guid.NewGuid():N}")
+      .Options;
+    var adapter = new EFCoreStorageAdapter<TestEntity>(() => new TestDbContext(options));
+
+    Assert.That(await Run(adapter.Provision()), Is.EqualTo(ProvisionResult.NothingCreated));
+    Assert.That(adapter.Namespace, Is.Null);
+  }
+}

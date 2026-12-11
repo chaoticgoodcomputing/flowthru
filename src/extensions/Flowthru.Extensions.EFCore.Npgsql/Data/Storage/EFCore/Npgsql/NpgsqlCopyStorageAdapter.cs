@@ -79,7 +79,8 @@ public sealed class NpgsqlCopyStorageAdapter<T>
     ISupportsStagedBulkImport<IEnumerable<T>>,
     ISupportsStreamingView<T>,
     ISupportsStreamingSink<T>,
-    ISupportsStagedWrite<IEnumerable<T>>
+    ISupportsStagedWrite<IEnumerable<T>>,
+    ISupportsProvisioning
   where T : class
 {
   /// <summary>The provider identity this adapter pairs on: <c>"postgresql"</c>.</summary>
@@ -184,6 +185,19 @@ public sealed class NpgsqlCopyStorageAdapter<T>
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeWriteTarget() => _inner.ProbeWriteTarget();
+
+  /// <inheritdoc/>
+  public StorageNamespace? Namespace => _inner.Namespace;
+
+  /// <inheritdoc/>
+  public FlowIO<ProvisionResult> Provision() => _inner.Provision();
+
+  /// <inheritdoc/>
+  public FlowIO<string?> IdentifyNamespace() => _inner.IdentifyNamespace();
+
+  /// <inheritdoc/>
+  public FlowIO<FlowUnit> DropNamespace(string expectedObjectId) =>
+    _inner.DropNamespace(expectedObjectId);
 
   /// <inheritdoc/>
   FlowIO<int> IHasEfficientCount.GetCountAsync() => ((IHasEfficientCount)_inner).GetCountAsync();
