@@ -64,6 +64,12 @@ public abstract class IItemLaws : INodeLaws
   protected virtual bool StartsEmpty => true;
 
   /// <summary>
+  /// <c>false</c> for an item that keeps nothing it could report through
+  /// <see cref="IItem.Exists"/> (a write-through sink).
+  /// </summary>
+  protected virtual bool HasStoredState => true;
+
+  /// <summary>
   /// <c>false</c> for an item whose <see cref="INode.Validate"/> doesn't
   /// judge stored data (a sink, say).
   /// </summary>
@@ -90,6 +96,8 @@ public abstract class IItemLaws : INodeLaws
   [Test]
   public async Task ExistsAfterAStoreLaw()
   {
+    if (!HasStoredState)
+      Assert.Pass("The item keeps no stored state.");
     var item = CreateItem();
 
     await StoreSample(item);

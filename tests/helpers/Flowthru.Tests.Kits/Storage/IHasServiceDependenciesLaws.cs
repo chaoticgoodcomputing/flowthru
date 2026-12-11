@@ -28,8 +28,9 @@ public abstract class IHasServiceDependenciesLaws<T>
   }
 
   /// <summary>
-  /// The adapter names at least one service (it implements the facet
-  /// because it has one), each once, the same on every read.
+  /// The adapter names each service once, the same on every read. An
+  /// adapter whose storage uses no shared service (a composed adapter over a
+  /// local file) answers with an empty list.
   /// </summary>
   [Test]
   public void ServiceDependenciesAreADistinctListLaw()
@@ -37,7 +38,7 @@ public abstract class IHasServiceDependenciesLaws<T>
     var subject = Subject();
     var dependencies = subject.ServiceDependencies;
 
-    Assert.That(dependencies, Is.Not.Empty.And.None.Null);
+    Assert.That(dependencies, Is.Not.Null.And.None.Null);
     Assert.That(dependencies, Is.Unique);
     Assert.That(subject.ServiceDependencies, Is.EqualTo(dependencies));
   }
