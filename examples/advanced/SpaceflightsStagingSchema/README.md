@@ -34,6 +34,8 @@ The capacity report lands at [`Data/_08_Reporting/Datasets/shuttle_capacity_repo
 
 The tests in [`Tests/`](./Tests/StagingSchemaTests.cs) run the example against a real server: set `FLOWTHRU_PG_TEST_CONNSTRING` to one whose role may create databases, then `dotnet test`.
 
+Without Docker (a sandbox, or CI without a container runtime), nothing needs to start a container. `ConnectionStrings__Spaceflights` points `nx run` at your server, and `FLOWTHRU_PG_TEST_CONNSTRING` points the tests here and the repository's example run (`Flowthru.Tests.Examples`) at one. Each test run creates a fresh database on that server.
+
 ## Concepts
 
 - **[Staged production items](./Data/_02_Intermediate/Catalog.Intermediate.Production.cs):** `ProductionCompanies`, `ProductionShuttles` and `ProductionReviews` are declared `.Staged()`. A Conform Step writes the item as usual; Flowthru writes its staging item (`ProductionCompanies.Staging`), runs the item's `AfterWrite` checks there (`rating should be between 0 and 1`), and only if they pass runs a `Publish_ProductionCompanies` Step that copies the rows into `public`. Pre-flight prints how each item publishes: here a native copy, one `INSERT … SELECT` inside the database.
