@@ -8,11 +8,11 @@
 | FT0001  | Flowthru.Algebra    | Error    | Switch over closed sum is missing case                                            |
 | FT1001  | Flowthru.Schema     | Error    | FlowthruSchema type must be partial                                               |
 | FT1002  | Flowthru.Schema     | Warning  | Conflicting manual schema interface                                               |
-| FT1003  | Flowthru.Schema     | Error    | FlowthruColumn property has invalid backing type                                  |
-| FT1004  | Flowthru.Schema     | Error    | FlowthruColumn properties have inconsistent backing types                         |
+| FT1003  | Flowthru.Schema     | Error    | FlowthruColumn backing type must be a recognized scalar                           |
+| FT1004  | Flowthru.Schema     | Error    | FlowthruColumn declarations disagree on backing type                              |
 | FT1005  | Flowthru.Schema     | Error    | Item schema property is mutable                                                   |
 | FT1006  | Flowthru.Schema     | Error    | FlowthruColumn declarations give a NewType conflicting Definitions                |
-| FT1101  | Flowthru.Step       | Warning  | Step factory class missing [FlowthruStep] attribute                               |
+| FT1101  | Flowthru.Step       | Error    | Step factory class missing [FlowthruStep] attribute                               |
 | FT1102  | Flowthru.Step       | Error    | Read-only catalog item used as step output                                        |
 | FT1201  | Flowthru.Storage    | Error    | Format claims to stream but materialises its input                                |
 | FT1301  | Flowthru.Step       | Error    | Step extension misses minimum container support                                   |
