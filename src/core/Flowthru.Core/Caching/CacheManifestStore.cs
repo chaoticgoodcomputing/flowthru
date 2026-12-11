@@ -192,6 +192,37 @@ public static class CacheManifestStore
     if (newStepEntries.Count == 0 && newItemEntries.Count == 0)
       return null;
 
+    return await WritingAsync(
+        item,
+        () => UpsertUnderSlotAsync(item, newStepEntries, newItemEntries, recordedAt, cancellationToken),
+        cancellationToken
+      )
+      .ConfigureAwait(false);
+  }
+
+  /// <summary>
+  /// Run <paramref name="save"/>, a re-load, merge and write of
+  /// <paramref name="item"/>, under its store's writer slot when the
+  /// operation in this async flow holds the state lock, so concurrent runs
+  /// never lose each other's cache entries.
+  /// </summary>
+  internal static Task<RuntimeError?> WritingAsync(
+    IItem<CacheManifest> item,
+    Func<Task<RuntimeError?>> save,
+    CancellationToken cancellationToken
+  ) =>
+    StateLockSession.Current is { } session
+      ? session.WritingAsync(item, save, cancellationToken)
+      : save();
+
+  private static async Task<RuntimeError?> UpsertUnderSlotAsync(
+    IItem<CacheManifest> item,
+    IReadOnlyDictionary<string, string> newStepEntries,
+    IReadOnlyDictionary<string, string> newItemEntries,
+    DateTimeOffset recordedAt,
+    CancellationToken cancellationToken
+  )
+  {
     var load = await LoadAsync(item, cancellationToken).ConfigureAwait(false);
     if (!load.TryGetManifest(out var current))
       return null;

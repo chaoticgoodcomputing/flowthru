@@ -168,3 +168,106 @@ internal sealed class ProvisioningStore(string ns = "state_schema")
     return _inner.WriteLock(content, expectedVersion);
   }
 }
+
+/// <summary>
+/// A lock record on a store that ignores the precondition of a conditional
+/// write (as some S3-compatible stores ignore <c>If-Match</c>): every write
+/// lands, whatever version it expected.
+/// </summary>
+internal sealed class IgnoringConditionsStore(bool ignoresCreate = true, bool ignoresReplace = true)
+  : IStorageMedium,
+    ISupportsStateLock
+{
+  private readonly PersistentMemoryStore _inner = new();
+  private readonly object _gate = new();
+  private StateLockRecord? _lock;
+
+  public int LockWrites { get; private set; }
+
+  public StorageTraits Traits => _inner.Traits;
+
+  public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
+
+  public FlowIO<Stream> ReadStream() => _inner.ReadStream();
+
+  public FlowIO<FlowUnit> WriteStream(Stream stream) => _inner.WriteStream(stream);
+
+  public FlowIO<bool> Exists() => _inner.Exists();
+
+  public FlowIO<ValidationResult> ProbeWriteTarget() => _inner.ProbeWriteTarget();
+
+  public string LockLocation => _inner.LockLocation;
+
+  public StateLockRecord? Record
+  {
+    get
+    {
+      lock (_gate)
+        return _lock;
+    }
+  }
+
+  public FlowIO<StateLockRecord?> ReadLock() =>
+    FlowIO.Lift(() =>
+    {
+      lock (_gate)
+        return _lock;
+    });
+
+  public FlowIO<bool> WriteLock(string content, string? expectedVersion) =>
+    FlowIO.Lift(() =>
+    {
+      lock (_gate)
+      {
+        LockWrites++;
+        var honored = expectedVersion is null
+          ? ignoresCreate || _lock is null
+          : ignoresReplace || _lock?.Version == expectedVersion;
+        if (!honored)
+          return false;
+        _lock = new StateLockRecord(content, Guid.NewGuid().ToString("N"));
+        return true;
+      }
+    });
+}
+
+/// <summary>A lockable store that counts the lock writes it took and refused.</summary>
+internal sealed class CountingLockStore : IStorageMedium, ISupportsStateLock
+{
+  private readonly PersistentMemoryStore _inner = new();
+
+  public int LockWrites { get; private set; }
+
+  public int RefusedWrites { get; private set; }
+
+  public StateLockRecord? Record =>
+    ((EffResult<StateLockRecord?>.Success)_inner.ReadLock().Run().GetAwaiter().GetResult()).Value;
+
+  public StorageTraits Traits => _inner.Traits;
+
+  public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
+
+  public FlowIO<Stream> ReadStream() => _inner.ReadStream();
+
+  public FlowIO<FlowUnit> WriteStream(Stream stream) => _inner.WriteStream(stream);
+
+  public FlowIO<bool> Exists() => _inner.Exists();
+
+  public FlowIO<ValidationResult> ProbeWriteTarget() => _inner.ProbeWriteTarget();
+
+  public string LockLocation => _inner.LockLocation;
+
+  public FlowIO<StateLockRecord?> ReadLock() => _inner.ReadLock();
+
+  public FlowIO<bool> WriteLock(string content, string? expectedVersion) =>
+    _inner
+      .WriteLock(content, expectedVersion)
+      .Map(written =>
+      {
+        if (written)
+          LockWrites++;
+        else
+          RefusedWrites++;
+        return written;
+      });
+}

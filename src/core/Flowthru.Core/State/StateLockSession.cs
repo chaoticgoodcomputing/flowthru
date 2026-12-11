@@ -10,8 +10,13 @@ namespace Flowthru.State;
 /// holder's saves the writer slot, and releases every lock when disposed.
 /// </summary>
 /// <remarks>
-/// While in use (<see cref="Use"/>), every recorded-metadata save in the
-/// operation's async flow goes through <see cref="WritingAsync"/>.
+/// While in use (<see cref="Use"/>), every recorded-metadata and cache
+/// manifest save in the operation's async flow goes through
+/// <see cref="WritingAsync"/>. The stores saved alongside the recorded
+/// metadata (the cache manifest's) are held shared whatever the session's
+/// mode, so their saves always take the writer slot; an entry of this holder
+/// missing from one of them is put back rather than counted as lost, since
+/// nothing there excludes anyone.
 /// </remarks>
 internal sealed class StateLockSession : IAsyncDisposable
 {
@@ -20,6 +25,7 @@ internal sealed class StateLockSession : IAsyncDisposable
   private readonly StateLocking _locking;
   private readonly IReadOnlyList<ISupportsStateLock> _stores;
   private readonly HashSet<string> _locations;
+  private readonly HashSet<string> _alongside;
   private readonly CancellationTokenSource _stop;
   private readonly Task _renewing;
   private RuntimeError.StateLockLost? _lost;
@@ -30,14 +36,16 @@ internal sealed class StateLockSession : IAsyncDisposable
     string id,
     StateLockMode mode,
     IReadOnlyList<ISupportsStateLock> stores,
+    IReadOnlyList<ISupportsStateLock> alongside,
     CancellationToken cancellationToken
   )
   {
     _locking = locking;
     Id = id;
     Mode = mode;
-    _stores = stores;
-    _locations = stores.Select(s => s.LockLocation).ToHashSet(StringComparer.Ordinal);
+    _stores = [.. stores, .. alongside];
+    _locations = _stores.Select(s => s.LockLocation).ToHashSet(StringComparer.Ordinal);
+    _alongside = alongside.Select(s => s.LockLocation).ToHashSet(StringComparer.Ordinal);
     _stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
     _renewing = Task.Run(() => RenewAsync(_stop.Token));
   }
@@ -70,16 +78,16 @@ internal sealed class StateLockSession : IAsyncDisposable
   /// <paramref name="document"/>, holding the document's writer slot when
   /// this session holds its lock shared.
   /// </summary>
-  public async Task<T> WritingAsync<T>(
-    IItem<RecordedMetadata> document,
+  public async Task<T> WritingAsync<TDocument, T>(
+    IItem<TDocument> document,
     Func<Task<T>> save,
     CancellationToken cancellationToken
   )
   {
     if (
-      Mode == StateLockMode.Exclusive
-      || StateLocking.LockOf(document) is not { } store
+      StateLocking.LockOf(document) is not { } store
       || !_locations.Contains(store.LockLocation)
+      || (Mode == StateLockMode.Exclusive && !_alongside.Contains(store.LockLocation))
     )
       return await save().ConfigureAwait(false);
 
@@ -117,8 +125,11 @@ internal sealed class StateLockSession : IAsyncDisposable
           (content, now) =>
           {
             // An entry of this holder's still in the record, even past its
-            // expiry, means nobody took over: it is renewed here.
-            if (content.Holders.FirstOrDefault(h => h.Id == Id) is not { } mine)
+            // expiry, means nobody took over: it is renewed here. Where the
+            // record excludes no one, a missing entry is put back.
+            if (
+              (content.Holders.FirstOrDefault(h => h.Id == Id) ?? Restored(store, now)) is not { } mine
+            )
               return (null, WriterOutcome.Lost);
             var live = content.LiveAt(now).Where(h => h.Id != Id).ToList();
             live.Add(mine with { ExpiresAt = now + _locking.Lease });
@@ -180,13 +191,16 @@ internal sealed class StateLockSession : IAsyncDisposable
               store,
               (content, now) =>
               {
-                if (content.Holders.FirstOrDefault(h => h.Id == Id) is not { } mine)
+                if (
+                  (content.Holders.FirstOrDefault(h => h.Id == Id) ?? Restored(store, now))
+                  is not { } mine
+                )
                   return (null, false);
                 var renewed = mine with { ExpiresAt = now + _locking.Lease };
                 return (
                   content with
                   {
-                    Holders = content.Holders.Select(h => h.Id == Id ? renewed : h).ToList(),
+                    Holders = [.. content.Holders.Where(h => h.Id != Id), renewed],
                   },
                   true
                 );
@@ -216,7 +230,7 @@ internal sealed class StateLockSession : IAsyncDisposable
   /// </summary>
   public async Task VerifyAsync(CancellationToken cancellationToken)
   {
-    foreach (var store in _stores)
+    foreach (var store in _stores.Where(s => !_alongside.Contains(s.LockLocation)))
     {
       var (found, _) = await _locking
         .UpdateAsync<bool?>(
@@ -233,6 +247,24 @@ internal sealed class StateLockSession : IAsyncDisposable
         );
     }
   }
+
+  /// <summary>
+  /// This holder's entry, to put back into the record of
+  /// <paramref name="store"/> when it is held only alongside; <c>null</c>
+  /// otherwise.
+  /// </summary>
+  private StateLockHolder? Restored(ISupportsStateLock store, DateTimeOffset now) =>
+    _alongside.Contains(store.LockLocation)
+      ? new StateLockHolder(
+        Id,
+        StateLockMode.Shared,
+        "save",
+        Environment.MachineName,
+        Environment.ProcessId,
+        now,
+        now + _locking.Lease
+      )
+      : null;
 
   private void MarkLost(ISupportsStateLock store, string detail) =>
     Interlocked.CompareExchange(

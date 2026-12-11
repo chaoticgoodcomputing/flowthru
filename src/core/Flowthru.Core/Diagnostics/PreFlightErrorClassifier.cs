@@ -173,6 +173,12 @@ public static class PreFlightErrorClassifier
         sf.Message,
         sf
       ),
+      PreFlightError.StateLockUnsafe su => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightStateLockUnsafe,
+        "StateLockUnsafe",
+        su.Message,
+        su
+      ),
       PreFlightError.RecordedMetadataNotPersistent np => new PreFlightErrorReport(
         FlowthruDiagnosticCodes.PreFlightRecordedMetadataNotPersistent,
         "RecordedMetadataNotPersistent",
