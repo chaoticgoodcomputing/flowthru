@@ -19,7 +19,8 @@ public sealed class FileStorageMedium
     ISupportsStagedMedium,
     ISupportsStagedLeftoverCleanup,
     ISupportsInPlacePublish,
-    ISupportsDelete
+    ISupportsDelete,
+    ISupportsStateLock
 {
   private readonly string _filePath;
 
@@ -251,5 +252,30 @@ public sealed class FileStorageMedium
         return Convert.ToHexString(bytes).ToLowerInvariant();
       },
       source: $"FileStorageMedium.Fingerprint[{_filePath}]"
+    );
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// The file beside this one, named with <c>.lock</c> appended, as an
+  /// absolute path.
+  /// </remarks>
+  public string LockLocation => Path.GetFullPath(_filePath) + ".lock";
+
+  /// <inheritdoc/>
+  public FlowIO<StateLockRecord?> ReadLock() =>
+    FlowIO.LiftAsync(
+      ct => LocalLockFile.ReadAsync(LockLocation, ct),
+      source: $"FileStorageMedium.ReadLock[{_filePath}]"
+    );
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// Atomic across processes on one machine through an operating-system lock
+  /// on the lock file, held only while it is compared and written.
+  /// </remarks>
+  public FlowIO<bool> WriteLock(string content, string? expectedVersion) =>
+    FlowIO.LiftAsync(
+      ct => LocalLockFile.WriteAsync(LockLocation, content, expectedVersion, ct),
+      source: $"FileStorageMedium.WriteLock[{_filePath}]"
     );
 }
