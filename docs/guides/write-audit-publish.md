@@ -20,6 +20,7 @@ public IItem<IEnumerable<Order>> Orders =>
 The staging item's binding is derived from the item's own, and each binding decides where its staging goes:
 
 - a local file stages at a file of the same name in a hidden `.staging` directory beside it (`_03_Primary/.staging/orders.parquet`);
+- an S3 object stages at an object of the same name under `.staging/` beside it, in the same bucket (`s3://lake/primary/.staging/orders.parquet`); configure another key as `Flowthru:Catalog:Orders.Staging:Key`;
 - an EF Core table stages in the same table in another schema of the same database (see [Stage into a database schema](#stage-into-a-database-schema)).
 
 Every environment's binding derives its own, so staging follows the environment with no extra configuration. `.Staged()` doesn't compile for a binding that can't derive a staging binding.
@@ -72,7 +73,7 @@ Pre-flight picks the cheapest way for each item, without reading or writing any 
 
 | Way | When |
 |---|---|
-| In place | Both bindings can hand data over without copying it, and the item overwrites: a local file is renamed into place. The staging file is gone afterwards, so the writing step runs again next time. |
+| In place | Both bindings can hand data over without copying it, and the item overwrites: a local file is renamed into place; an S3 object is copied inside the store (a server-side copy, through the same endpoint and credentials) and the staging object deleted. The staging file or object is gone afterwards, so the writing step runs again next time. |
 | Native copy | The item's store copies the staging data itself: a table copies its staging table in the same database with one `INSERT … SELECT`. Otherwise, the staging item's binding exports in bulk and the item's imports the same wire format (Postgres `COPY`). |
 | Copy | Otherwise: the staging item is read and written to the item, staged in the item's store when it can be. |
 
