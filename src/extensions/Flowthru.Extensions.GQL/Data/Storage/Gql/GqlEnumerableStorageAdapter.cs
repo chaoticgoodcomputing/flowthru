@@ -27,14 +27,20 @@ namespace Flowthru.Data.Storage.Gql;
 /// <strong>Relay paginated.</strong> Provide a <c>queryFunc</c>
 /// accepting <c>(cursor, pageSize, ct)</c> and a
 /// <see cref="RelayPaginationStrategy{TResult,T}"/>; the adapter
-/// iterates pages until <c>HasNextPage</c> is false.
+/// iterates pages until <c>HasNextPage</c> is false. A page that
+/// reports a next page behind a null or unchanged <c>EndCursor</c>
+/// fails the load rather than refetching the same page.
 /// </para>
 /// <para>
 /// <strong>Offset paginated.</strong> Provide a <c>queryFunc</c>
 /// accepting <c>(offset, limit, ct)</c> and an
 /// <see cref="OffsetPaginationStrategy{TResult,T}"/>; the adapter
-/// advances the offset until <c>getTotal</c> is reached or a page
-/// returns no items.
+/// advances the offset by the number of items each page returns, so a
+/// server that caps pages below <c>pageSize</c> loses no rows. Paging
+/// stops when <c>getTotal</c> is reached or a page returns no items; a
+/// short page alone does not end paging. A page identical to the one
+/// before it fails the load, since it means the server ignored the
+/// offset.
 /// </para>
 /// <para>
 /// <strong>Pre-flight inspection.</strong>
@@ -217,6 +223,17 @@ public sealed class GqlEnumerableStorageAdapter<TResult, T>
       if (pageInfo is null || !pageInfo.HasNextPage)
         break;
 
+      // A next page behind a missing or unchanged cursor would refetch
+      // the same page forever.
+      if (pageInfo.EndCursor is null || pageInfo.EndCursor == cursor)
+      {
+        throw new InvalidOperationException(
+          $"GraphQL query for '{_label}' made no progress: page {pageNumber} "
+            + $"(cursor: {cursor ?? "null"}) reported a next page but its end cursor is "
+            + $"{(pageInfo.EndCursor is null ? "null" : "unchanged")}."
+        );
+      }
+
       cursor = pageInfo.EndCursor;
     }
 
@@ -237,6 +254,7 @@ public sealed class GqlEnumerableStorageAdapter<TResult, T>
     int offset = 0;
     int? total = null;
     int pageNumber = 0;
+    List<T>? previousPage = null;
 
     while (true)
     {
@@ -268,12 +286,24 @@ public sealed class GqlEnumerableStorageAdapter<TResult, T>
 
       total ??= _offsetPagination!.GetTotal(result.Data);
 
-      var items = _offsetPagination!.GetItems(result.Data);
-      if (items is null || !items.Any())
+      var items = _offsetPagination!.GetItems(result.Data)?.ToList();
+      if (items is null || items.Count == 0)
         break;
 
+      // A server that ignores the offset argument serves the same page
+      // forever; without a total the loop would never end.
+      if (previousPage is not null && items.SequenceEqual(previousPage))
+      {
+        throw new InvalidOperationException(
+          $"GraphQL query for '{_label}' made no progress: page {pageNumber} (offset {offset}) "
+            + $"returned the same items as the page before it. Check that the query passes the "
+            + "offset argument through to the server."
+        );
+      }
+      previousPage = items;
+
       all.AddRange(items);
-      offset += _pageSize;
+      offset += items.Count;
 
       if (total.HasValue && all.Count >= total.Value)
         break;
