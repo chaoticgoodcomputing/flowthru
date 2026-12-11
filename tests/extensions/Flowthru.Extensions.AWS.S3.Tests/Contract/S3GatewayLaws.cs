@@ -180,6 +180,111 @@ public sealed class S3GatewayLaws<TBackend>
     );
   }
 
+  // ── Conditional writes (the state lock's compare-and-set) ───────────────────
+
+  [Test]
+  public async Task ReadObjectVersion_IsNullForAMissingObject()
+  {
+    var ctx = Fresh();
+
+    Assert.That(
+      await ctx.Gateway.ReadObjectVersion(ctx.Bucket, ctx.Key("absent.lock"), default),
+      Is.Null
+    );
+  }
+
+  [Test]
+  public async Task PutObjectIfVersion_WithNoTag_CreatesOnlyWhenAbsent()
+  {
+    var ctx = Fresh();
+    var key = ctx.Key("create.lock");
+
+    var created = await ctx.Gateway.PutObjectIfVersion(
+      ctx.Bucket,
+      key,
+      new MemoryStream(Bytes("first")),
+      null,
+      default
+    );
+    var again = await ctx.Gateway.PutObjectIfVersion(
+      ctx.Bucket,
+      key,
+      new MemoryStream(Bytes("second")),
+      null,
+      default
+    );
+
+    Assert.That(created, Is.True);
+    Assert.That(again, Is.False, "an object exists, so a create is refused");
+    var read = await ctx.Gateway.ReadObjectVersion(ctx.Bucket, key, default);
+    Assert.That(read!.Content, Is.EqualTo(Bytes("first")));
+    Assert.That(read.ETag, Is.Not.Empty);
+  }
+
+  [Test]
+  public async Task PutObjectIfVersion_ReplacesOnlyAtTheExpectedTag()
+  {
+    var ctx = Fresh();
+    var key = ctx.Key("replace.lock");
+    await ctx.Gateway.PutObjectIfVersion(
+      ctx.Bucket,
+      key,
+      new MemoryStream(Bytes("v1")),
+      null,
+      default
+    );
+    var v1 = (await ctx.Gateway.ReadObjectVersion(ctx.Bucket, key, default))!.ETag;
+
+    var replaced = await ctx.Gateway.PutObjectIfVersion(
+      ctx.Bucket,
+      key,
+      new MemoryStream(Bytes("v2")),
+      v1,
+      default
+    );
+    var stale = await ctx.Gateway.PutObjectIfVersion(
+      ctx.Bucket,
+      key,
+      new MemoryStream(Bytes("v3")),
+      v1,
+      default
+    );
+
+    Assert.That(replaced, Is.True);
+    Assert.That(stale, Is.False, "the object moved on from v1");
+    var read = (await ctx.Gateway.ReadObjectVersion(ctx.Bucket, key, default))!;
+    Assert.That(read.Content, Is.EqualTo(Bytes("v2")));
+    Assert.That(read.ETag, Is.Not.EqualTo(v1));
+    Assert.That(read.ETag, Is.EqualTo(await ctx.Gateway.GetETag(ctx.Bucket, key, default)));
+  }
+
+  [Test]
+  public async Task PutObjectIfVersion_WithATag_IsRefusedWhenTheObjectIsGone()
+  {
+    var ctx = Fresh();
+    var key = ctx.Key("gone.lock");
+    await ctx.Gateway.PutObjectIfVersion(
+      ctx.Bucket,
+      key,
+      new MemoryStream(Bytes("v1")),
+      null,
+      default
+    );
+    var v1 = (await ctx.Gateway.ReadObjectVersion(ctx.Bucket, key, default))!.ETag;
+    await ctx.Gateway.DeleteObject(ctx.Bucket, key, default);
+
+    Assert.That(
+      await ctx.Gateway.PutObjectIfVersion(
+        ctx.Bucket,
+        key,
+        new MemoryStream(Bytes("v2")),
+        v1,
+        default
+      ),
+      Is.False
+    );
+  }
+
   // ── Helpers ─────────────────────────────────────────────────────────────────
 
   private static byte[] Bytes(string s) => Encoding.UTF8.GetBytes(s);

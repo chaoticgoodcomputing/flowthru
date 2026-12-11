@@ -79,4 +79,34 @@ public interface IS3Gateway
   /// bytes live <em>or would land</em>.
   /// </summary>
   Task<ByteLocation> LocateObject(string bucket, string key, CancellationToken ct);
+
+  /// <summary>
+  /// Read the whole object at <paramref name="bucket"/>/<paramref name="key"/>
+  /// together with the entity tag of exactly those bytes, or
+  /// <see langword="null"/> when no object exists. The tag is what
+  /// <see cref="PutObjectIfVersion"/> compares against. Meant for small
+  /// objects: the state lock record is the only caller.
+  /// </summary>
+  Task<S3ObjectVersion?> ReadObjectVersion(string bucket, string key, CancellationToken ct);
+
+  /// <summary>
+  /// Write <paramref name="content"/> to <paramref name="bucket"/>/<paramref name="key"/>
+  /// only if the object there is still at <paramref name="expectedETag"/>, or,
+  /// when it is <see langword="null"/>, only if no object exists there. Returns
+  /// <c>false</c>, writing nothing, when the condition doesn't hold (S3 answers
+  /// 412 Precondition Failed, or 409 when a concurrent conditional write won).
+  /// Of several writers expecting the same tag, at most one succeeds.
+  /// </summary>
+  Task<bool> PutObjectIfVersion(
+    string bucket,
+    string key,
+    Stream content,
+    string? expectedETag,
+    CancellationToken ct
+  );
 }
+
+/// <summary>An object's bytes and the entity tag of exactly those bytes.</summary>
+/// <param name="Content">The object's bytes.</param>
+/// <param name="ETag">Its entity tag, without surrounding quotes.</param>
+public sealed record S3ObjectVersion(byte[] Content, string ETag);

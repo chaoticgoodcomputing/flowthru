@@ -24,7 +24,11 @@ namespace Flowthru.Data.Storage.S3;
 /// partial object behind.
 /// </para>
 /// </remarks>
-public sealed class S3StorageMedium : IStorageMedium, ISupportsFingerprint, ISupportsByteLocation
+public sealed class S3StorageMedium
+  : IStorageMedium,
+    ISupportsFingerprint,
+    ISupportsByteLocation,
+    ISupportsStateLock
 {
   private readonly IS3Gateway _gateway;
   private readonly string _bucket;
@@ -181,5 +185,41 @@ public sealed class S3StorageMedium : IStorageMedium, ISupportsFingerprint, ISup
         return etag;
       },
       source: $"S3StorageMedium.Fingerprint[s3://{_bucket}/{_key}]"
+    );
+
+  private string LockKey => _key + ".lock";
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// The lock record is the object <c>&lt;key&gt;.lock</c> beside this one,
+  /// written with S3 conditional writes; its version is the object's ETag.
+  /// </remarks>
+  public string LockLocation => $"s3://{_bucket}/{LockKey}";
+
+  /// <inheritdoc/>
+  public FlowIO<StateLockRecord?> ReadLock() =>
+    FlowIO.LiftAsync(
+      async ct =>
+      {
+        var read = await _gateway.ReadObjectVersion(_bucket, LockKey, ct).ConfigureAwait(false);
+        return read is null
+          ? null
+          : new StateLockRecord(System.Text.Encoding.UTF8.GetString(read.Content), read.ETag);
+      },
+      source: $"S3StorageMedium.ReadLock[{LockLocation}]"
+    );
+
+  /// <inheritdoc/>
+  public FlowIO<bool> WriteLock(string content, string? expectedVersion) =>
+    FlowIO.LiftAsync(
+      async ct =>
+      {
+        ArgumentNullException.ThrowIfNull(content);
+        using var body = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(content));
+        return await _gateway
+          .PutObjectIfVersion(_bucket, LockKey, body, expectedVersion, ct)
+          .ConfigureAwait(false);
+      },
+      source: $"S3StorageMedium.WriteLock[{LockLocation}]"
     );
 }

@@ -242,6 +242,76 @@ public sealed class AmazonS3Gateway : IS3Gateway, IDisposable
     }
   }
 
+  /// <inheritdoc/>
+  public async Task<S3ObjectVersion?> ReadObjectVersion(
+    string bucket,
+    string key,
+    CancellationToken ct
+  )
+  {
+    try
+    {
+      using var response = await _client.GetObjectAsync(bucket, key, ct).ConfigureAwait(false);
+      using var buffer = new MemoryStream();
+      await response.ResponseStream.CopyToAsync(buffer, ct).ConfigureAwait(false);
+      return new S3ObjectVersion(buffer.ToArray(), NormalizeETag(response.ETag) ?? "");
+    }
+    catch (AmazonS3Exception ex) when (IsNotFound(ex))
+    {
+      return null;
+    }
+  }
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// Sends <c>If-None-Match: *</c> to create and <c>If-Match: "&lt;etag&gt;"</c>
+  /// to replace: S3 conditional writes, which MinIO and most S3-compatible
+  /// stores also honor. A store that ignores them makes the state lock unsafe.
+  /// </remarks>
+  public async Task<bool> PutObjectIfVersion(
+    string bucket,
+    string key,
+    Stream content,
+    string? expectedETag,
+    CancellationToken ct
+  )
+  {
+    if (content is null)
+      throw new ArgumentNullException(nameof(content));
+    using var buffered = new MemoryStream();
+    await content.CopyToAsync(buffered, ct).ConfigureAwait(false);
+    buffered.Position = 0;
+    var request = new PutObjectRequest
+    {
+      BucketName = bucket,
+      Key = key,
+      InputStream = buffered,
+      AutoCloseStream = false,
+    };
+    if (expectedETag is null)
+      request.IfNoneMatch = "*";
+    else
+      request.IfMatch = $"\"{expectedETag}\"";
+    try
+    {
+      await _client.PutObjectAsync(request, ct).ConfigureAwait(false);
+      return true;
+    }
+    catch (AmazonS3Exception ex) when (IsConditionFailed(ex, expectedETag))
+    {
+      return false;
+    }
+  }
+
+  // The object isn't at the expected version: 412, or 409 when another
+  // conditional write to the key won the race; replacing an object that's
+  // gone reads as 404.
+  private static bool IsConditionFailed(AmazonS3Exception ex, string? expectedETag) =>
+    ex.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict
+    || string.Equals(ex.ErrorCode, "PreconditionFailed", StringComparison.Ordinal)
+    || string.Equals(ex.ErrorCode, "ConditionalRequestConflict", StringComparison.Ordinal)
+    || (expectedETag is not null && IsNotFound(ex));
+
   // A missing object, or a missing bucket, both read as "no object here".
   private static bool IsNotFound(AmazonS3Exception ex) =>
     ex.StatusCode == HttpStatusCode.NotFound
