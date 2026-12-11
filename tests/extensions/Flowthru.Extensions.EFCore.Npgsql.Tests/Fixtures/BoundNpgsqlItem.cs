@@ -33,6 +33,26 @@ internal static class BoundNpgsqlItem
       Context(createContext)
     );
 
+  /// <summary>
+  /// The same table item declared without <c>.BulkImportable()</c>, so a
+  /// transfer into it negotiates the streaming rung.
+  /// </summary>
+  public static IItem<IEnumerable<TRow>> WithoutBulkImport<TRow, TContext>(
+    string label,
+    Func<TContext> createContext,
+    Func<NpgsqlTableBinding<TRow, TContext>, NpgsqlTableBinding<TRow, TContext>>? configure = null
+  )
+    where TRow : class
+    where TContext : DbContext =>
+    TestItems.Bind(
+      Item.Of<IEnumerable<TRow>>(label)
+        .Streamable()
+        .StreamingSink()
+        .BulkExportable()
+        .Bind(b => (configure ?? (t => t))(b.Using<TContext>().NpgsqlTable())),
+      Context(createContext)
+    );
+
   /// <summary>The adapter <see cref="Of"/> binds its item to.</summary>
   public static IStorageAdapter<IEnumerable<TRow>> AdapterOf<TRow, TContext>(
     string label,
