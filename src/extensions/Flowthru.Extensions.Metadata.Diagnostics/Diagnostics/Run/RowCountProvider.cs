@@ -116,7 +116,7 @@ public sealed class RowCountProvider : IPostRunMetadataProvider
 
   private async Task<string> FormatCountAsync(IItem item, CancellationToken ct)
   {
-    if (!item.HasEfficientCount && !_options.ForceCountAll)
+    if (!item.HasEfficientCount() && !_options.ForceCountAll)
     {
       return "? (no efficient count)";
     }
