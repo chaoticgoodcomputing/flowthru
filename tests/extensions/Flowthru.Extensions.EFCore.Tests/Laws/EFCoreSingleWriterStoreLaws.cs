@@ -1,9 +1,11 @@
+using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore;
 using Flowthru.Extensions.EFCore.Tests.Fixtures;
 using Flowthru.Tests.Kits.Storage;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Flowthru.Extensions.EFCore.Tests.Laws;
 
@@ -163,4 +165,42 @@ public class EFCoreInMemorySingleWriterStoreLaws
     null;
 
   protected override bool ExpectedSingleWriter => false;
+}
+
+/// <summary>
+/// Runs <see cref="IHasSingleWriterStoreLaws{T}"/> against the adapter an
+/// <c>EFCoreTable().WithFingerprintColumn(…)</c> binding builds, on SQLite.
+/// </summary>
+[TestFixture]
+[Category("EFCore")]
+public class EFCoreFingerprintingSingleWriterStoreLaws
+  : IHasSingleWriterStoreLaws<IEnumerable<TimestampedEntity>>
+{
+  private TwoSqliteFiles _files = null!;
+
+  [SetUp]
+  public void SetUp() => _files = new TwoSqliteFiles();
+
+  [TearDown]
+  public void TearDown() => _files.Dispose();
+
+  private static IStorageAdapter<IEnumerable<TimestampedEntity>> Bound(
+    IDbContextFactory<TestDbContext> factory
+  ) =>
+    Item.Of<IEnumerable<TimestampedEntity>>("ts")
+      .Bind(b => b.Using<TestDbContext>().EFCoreTable().WithFingerprintColumn(e => e.UpdatedAt))
+      .Binding!.CreateAdapter(
+        new BindingContext(
+          services: new ServiceCollection().AddSingleton(factory).BuildServiceProvider()
+        )
+      );
+
+  protected override IStorageAdapter<IEnumerable<TimestampedEntity>> CreateAdapter() =>
+    Bound(_files.Factory);
+
+  protected override IStorageAdapter<
+    IEnumerable<TimestampedEntity>
+  > CreateAdapterOverAnotherStore() => Bound(_files.Other);
+
+  protected override bool ExpectedSingleWriter => true;
 }
