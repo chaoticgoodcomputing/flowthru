@@ -4,8 +4,8 @@ namespace Flowthru.Tests.Kits.Prelude;
 
 /// <summary>
 /// Named singletons for the external dependencies Flowthru tests can opt
-/// into. Backends declare requirements via
-/// <see cref="IResourceBackend{TScope}.RequiredCapabilities"/>; the laws
+/// into. A backend-matrix kit's backends declare requirements (for example
+/// <c>ISheetsGatewayBackend.RequiredCapabilities</c>); the laws
 /// kit checks them in <c>OneTimeSetUp</c> and yields <em>Inconclusive</em>
 /// when a dependency is absent.
 /// </summary>

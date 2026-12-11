@@ -9,11 +9,6 @@ namespace Flowthru.Tests.Kits.Prelude;
 /// of those succeeds as a value, release after a failed body included, and a
 /// resource the host holds across runs can be acquired again once released.
 /// </summary>
-/// <remarks>
-/// This kit is about the type-erased resource the engine brackets a run
-/// with; <see cref="FlowResourceLaws{TBackend, TScope}"/> is about the
-/// backends flow resources are made from.
-/// </remarks>
 [LawsFor(typeof(IFlowResource))]
 public abstract class IFlowResourceLaws
 {

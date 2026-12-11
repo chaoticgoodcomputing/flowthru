@@ -78,7 +78,7 @@ network connection; the `SheetsService` is built only after the gate clears.
 
 - Laws: `Contract/SheetsGatewayLaws.cs`
 - Backends: `Backends/OfflineSheetsBackend.cs`, `Backends/LiveGoogleSheetsBackend.cs`
-- Backend interface + rationale (why this kit does **not** inherit
-  `FlowResourceLaws`): `Support/ISheetsGatewayBackend.cs`
+- Backend interface + rationale (a gateway-shaped backend, not a resource
+  bracket): `Support/ISheetsGatewayBackend.cs`
 - Capability: `TestCapabilities.GoogleSheetsCredentials` in
   `tests/helpers/Flowthru.Tests.Kits/Prelude/TestCapabilities.cs`
