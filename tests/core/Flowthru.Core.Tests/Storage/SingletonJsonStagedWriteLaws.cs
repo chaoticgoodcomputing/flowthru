@@ -70,5 +70,9 @@ public class SingletonJsonStagedWriteLaws
     public FlowIO<Stream> ReadStream() => FlowIO.Pure<Stream>(new MemoryStream());
 
     public FlowIO<FlowUnit> WriteStream(Stream stream) => FlowIO.Pure(FlowUnit.Default);
+
+    public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
+
+    public IReadOnlyList<Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies => [];
   }
 }

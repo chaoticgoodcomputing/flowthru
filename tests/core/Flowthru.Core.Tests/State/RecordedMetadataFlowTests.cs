@@ -52,6 +52,15 @@ public class RecordedMetadataFlowTests
   private sealed record UnstagedJson<T>(string Path) : IBinding<T>
     where T : notnull, IStructuredSerializable
   {
+    public IReadOnlyList<Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
+
+    public IReadOnlyList<Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies => [];
+
+    public Flowthru.Data.Quality.StructuralChecks<T> StructuralChecks =>
+      Flowthru.Data.Quality.StructuralChecks<T>.Standard;
+
+    public BindingTraits Traits => BindingTraits.Default;
+
     public string Format => "unstaged-json";
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();

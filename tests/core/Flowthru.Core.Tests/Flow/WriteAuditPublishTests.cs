@@ -646,6 +646,20 @@ public class WriteAuditPublishTests
   /// <summary>A step that only declares what it writes.</summary>
   private sealed class WritesItems(string label, params IItem[] outputs) : IStepNode
   {
+    public string FlowLabel => string.Empty;
+
+    public void OnAddedToFlow(string flowLabel) { }
+
+    public string? CodeVersion => null;
+
+    public Flowthru.Caching.StepUncacheableReason? DeclaredUncacheableReason => null;
+
+    public string? DeclaredCacheIdentity => null;
+
+    public string? SourceLanguage => null;
+
+    public IReadOnlyList<Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies => [];
+
     public string Label { get; } = label;
 
     public NodeTraits Traits { get; } = new();
@@ -663,6 +677,20 @@ public class WriteAuditPublishTests
   private sealed class SavesTo(string label, IItem<IEnumerable<Company>> item, Company[] rows)
     : IStepNode
   {
+    public string FlowLabel => string.Empty;
+
+    public void OnAddedToFlow(string flowLabel) { }
+
+    public string? CodeVersion => null;
+
+    public Flowthru.Caching.StepUncacheableReason? DeclaredUncacheableReason => null;
+
+    public string? DeclaredCacheIdentity => null;
+
+    public string? SourceLanguage => null;
+
+    public IReadOnlyList<Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies => [];
+
     public string Label { get; } = label;
 
     public NodeTraits Traits { get; } = new();
@@ -680,6 +708,13 @@ public class WriteAuditPublishTests
   private sealed record AppendingBinding<T>(T? Seed = default) : IBinding<T>
     where T : notnull
   {
+    public IReadOnlyList<Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
+
+    public IReadOnlyList<Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies => [];
+
+    public Flowthru.Data.Quality.StructuralChecks<T> StructuralChecks =>
+      Flowthru.Data.Quality.StructuralChecks<T>.Standard;
+
     public string Format => "appending";
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
