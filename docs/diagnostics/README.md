@@ -144,6 +144,9 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT3023 | Pre-flight: a transient item can't be cleared | [FT3023](./FT3023.md) |
 | FT3024 | Pre-flight: creating what an item needs failed | [FT3024](./FT3024.md) |
 | FT3025 | Pre-flight: staged and direct writes on one single-writer store | [FT3025](./FT3025.md) |
+| FT3030 | Pre-flight: the state lock is held | [FT3030](./FT3030.md) |
+| FT3031 | Pre-flight: the state store can't hold a lock | [FT3031](./FT3031.md) |
+| FT3032 | Pre-flight: the state lock record couldn't be used | [FT3032](./FT3032.md) |
 | FT4001 | Runtime: external failure | no page yet |
 | FT4002 | Runtime: step failed | no page yet |
 | FT4003 | Runtime: cancelled | no page yet |
@@ -152,6 +155,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT4006 | Runtime: constraint violated | no page yet |
 | FT4007 | Runtime: item check failed | [FT4007](./FT4007.md) |
 | FT4008 | Runtime: a step it depends on failed | [FT4008](./FT4008.md) |
+| FT4011 | Runtime: the state lock was lost | [FT4011](./FT4011.md) |
 | FT5001 | FUnit context registered no fixtures | no page yet |
 | FT5002 | Throw inside a method with an IO/Eff return value | no page yet |
 | FT5003 | SecretText.Reveal() in a log, interpolation or format position | no page yet |

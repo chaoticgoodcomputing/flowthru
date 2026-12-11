@@ -215,7 +215,7 @@ Version 2 adds the ownership records of the schemas runs created. Version 3 keys
 
 An item marked invalid stays marked until a step rewrites it and its checks pass. Data that failed a check is treated like missing data, which only a rewrite brings back. `flowthru check` used to lift a mark when the check that set it passed on what's stored; now nothing but a rewrite clears one, so data fixed by hand stays refused until the step that writes it runs again. A cached run re-runs that step on its own, because its output is marked.
 
-`flowthru check` also adds to marks now. An Error check that fails on demand on an item a step writes adds its failure to the item's mark, and marks the item invalid if it wasn't. Readers refuse it from the next run, and the step that writes it re-runs. An input no step writes is never marked, since no rewrite could clear it; its failures still set the exit code.
+`flowthru check` also adds to marks now. An Error check that fails on demand on an item a step writes adds its failure to the item's mark, and marks the item invalid if it wasn't. Readers refuse it from the next run, and the step that writes it re-runs. An input no step writes is never marked, since no rewrite could clear it. Its failures are printed, but they don't count toward the exit code (below).
 
 A mark now lists every Error check the stored data failed, like a test report, not only the first:
 
@@ -230,6 +230,34 @@ The API changes with it:
 - `CheckCache.MarkInvalid(itemLabel, checkId, checkLabel, detail)` is `MarkInvalid(itemLabel, failures)`, which replaces the mark, and `CheckCache.AddToMark(itemLabel, failures)` adds to it.
 - `CheckAt`'s members have serialized names (`after-write`, `on-demand`, …), so a single timing can be stored.
 - A read refused for an invalid mark names every failed check in its message, and its `CheckFailed.Timing` is the timing of the earliest entry.
+
+### `flowthru check` exits with the number of items marked invalid
+
+`flowthru check` used to exit `0` or `1`, and `2` for an unknown `--item`. It now exits with the number of items in the checked scope (every item, or the `--item` selection) that are marked invalid when it finishes, so cron can tell how much is wrong and `0` still means nothing is refused:
+
+| Exit code | Meaning |
+|---|---|
+| `0` to `125` | That many checked items are marked invalid, counting marks already there. It counts items, not failed checks, and stops at 125 (exit codes wrap at 256, and the shell reserves 126 and above). |
+| `255` | It couldn't check: a bad argument, an `--item` no flow uses, flows that don't build, recorded state a run would refuse, the state lock held or lost, an item whose stored data couldn't be loaded, or an Error resource check that failed. It wins over a count. |
+
+What to change:
+
+- a script that tests for `1` tests for non-zero, and treats `255` apart if "couldn't check" should alert differently;
+- an Error failure on an input no step writes no longer fails the command, since nothing marks or refuses that input. Watch it with an `AfterWrite` check on the item its producer writes, or read `OnDemandReport.Items` from code;
+- a script that expected `0` after a passing check now gets the count of items that were already marked. Only a step rewriting an item clears its mark.
+
+The codes are constants in `Flowthru.Cli.CheckExitCodes`, and `CheckExitCodes.For(report)` maps an `OnDemandReport` to its code. `OnDemandReport.Incomplete` says whether the check judged everything it was asked to.
+
+### Runs and `flowthru check` hold a state lock
+
+A run that writes, `flowthru check`, `flowthru migrate --apply` and `flowthru clean --apply` / `clean adopt` now take a lock on each recorded-metadata document they use. Runs share it with each other; check, migrate and clean hold it alone. So a check never judges an item while a step rewrites it, and two operations never lose each other's saves.
+
+- **Overlapping a run with a check now refuses one of them** with [FT3030](/docs/diagnostics/FT3030.md), which names the holder. Pass `--wait <timeout>` (or `ExecutionOptions.StateLockWait`) to wait instead. A crashed holder frees the lock within 30 seconds, and `flowthru unlock <id> --apply` breaks it sooner. A lock lost while running fails the operation with [FT4011](/docs/diagnostics/FT4011.md), after it saves its state.
+- **Recorded metadata must be bound to a store that can hold the lock:** a local file, S3 or memory. Any other store (an HTTP source) is refused with [FT3031](/docs/diagnostics/FT3031.md). A custom state store implements `ISupportsStateLock` and passes `ISupportsStateLockLaws`.
+- **A lock record sits beside each document,** `metadata.json.lock` (or `<key>.lock` on S3). It describes only the operations running now, so keep it out of version control. Releasing the lock rewrites the record rather than deleting it, so the file stays.
+- **Upgrade only while nothing holds the lock.** The lock record isn't migrated; a record from a newer Flowthru is refused with [FT3032](/docs/diagnostics/FT3032.md) until its operations finish (or `flowthru unlock --all --apply`).
+- **API:** `IFlowthruService.CheckAsync(items, force, stateLockWait, ct)`, `StateMigrator.ApplyAsync(scope, stateLockWait, ct)`, `NamespaceCleaner.ApplyAsync(catalogs, stateLockWait, ct)` and `NamespaceCleaner.AdoptAsync(items, stateLockWait, ct)` take the wait before the cancellation token: pass the token by name or add `TimeSpan.Zero`. `StateMigrator` and `NamespaceCleaner` throw `PreFlightFailedException` carrying FT3030–FT3032 when they can't take the lock.
+- **A custom `IS3Gateway`** implements two new members: `ReadObjectVersion` (an object's bytes and ETag) and `PutObjectIfVersion` (a write conditional on the ETag, or on no object). The S3 store needs `s3:GetObject` and `s3:PutObject` on `<key>.lock`, and conditional writes that are atomic: AWS S3 and MinIO are.
 
 ### Upgrading recorded state with `flowthru migrate`
 
@@ -285,8 +313,8 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 
 - **`InvalidValues` doesn't count nulls by default.** A null is missing, not invalid (as in ODCS and Soda). Pass `countNulls: true` for the old count. Percent thresholds (`MustBe`, `MustNotBe`) now compare within the precision a failure shows.
 - **A failed pre-flight still emits run metadata.** Pre-run and post-run providers run after every pre-flight failure, including an unknown environment, a failed registration check and an invalid merged DAG, so the JSON run file is always written. Unless it's a dry run, the check results pre-flight judged are saved too, so the next run reuses them. `FlowResult.PreFlightFailed` marks such a run. The diagnostics `OutputExistenceProvider` and `RowCountProvider` say "not run" instead of reporting every output missing or probing the stores.
-- **`flowthru check` load failures.** When an item's stored data can't be loaded, `flowthru check` prints the load failure on stderr and exits 1, also for an item that only observes. It used to report a synthetic "should exist" result. The item's report says so itself (`ItemReport.Loaded`, `ItemReport.LoadError`).
-- **`catalog list` and `check` print pre-flight errors with their FT codes** and exit 1 when the flows don't build. `ResolveCheckTimings` and `CheckAsync` throw `PreFlightFailedException`, which carries the errors.
+- **`flowthru check` load failures.** When an item's stored data can't be loaded, `flowthru check` prints the load failure on stderr and exits 255, also for an item that only observes. It used to report a synthetic "should exist" result. The item's report says so itself (`ItemReport.Loaded`, `ItemReport.LoadError`).
+- **`catalog list` and `check` print pre-flight errors with their FT codes** and exit 1 (`check`: 255) when the flows don't build. `ResolveCheckTimings` and `CheckAsync` throw `PreFlightFailedException`, which carries the errors.
 - **An unbound item the run only reads fails hermetic pre-flight.** The implicit in-memory binding is for intermediates only.
 - **A binding failure** (a missing service, a malformed override) is pre-flight error FT3011, reported for every unbindable item.
 - **Staged writes** use a hidden `.{name}.flowthru-staged-*` name, and pre-flight sweeps leftovers from a crash. Directory saves are staged and swapped in once every entry is written.
@@ -309,6 +337,7 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **`RegisterCatalog` refuses a catalog that already has a binding context** from `WithBindingContext(…)`: the host's context used to replace it silently. A registered catalog binds against the host's configuration, data root and services.
 - **`ReplaceBinding` (and FUnit fixtures) bind the replacement with the catalog's services** and stage it like the item's own binding.
 - **A cached step that re-runs says why** at Information level (`↻ step re-runs: output 'X' fails check '…'`), when an output is marked invalid or fails a check added since it was written. `CachePlan.StaleReasons` carries the same reasons.
+- **A rewritten output keeps no stale mark when a sibling fails.** When one of a step's outputs fails its `AfterWrite` checks, or a later one fails to publish, a sibling output whose new data stands in its store and passed its own checks has its mark replaced, as a successful step would. It used to keep its old mark until the whole step succeeded. A sibling whose staged write was discarded keeps its old data and its old mark.
 - **A staged write whose discard fails is logged** as a warning naming the item, where the failure used to be dropped.
 - **A `.flowthru-staged-*` name is used by every Flowthru file writer**, including the local S3 gateway, the HTTP cache and the JSON and Mermaid metadata files, so pre-flight's sweep covers their leftovers too.
 - **Python pre-flight runs the launcher's probe**, which nothing called before: a missing `torchrun` or `accelerate`, too few GPUs or a missing accelerate config file now fails pre-flight. A flow without a Python step skips the Python requirements check, so a host that registers Python can run its C#-only flows without a venv.
@@ -325,6 +354,7 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **Observations**: `.Observe(metric:, label:)` records a value every run, cached next to check results, printed by runs and `flowthru check`, and asserted in item tests with `report.Observed<T>`.
 - **Cacheable EF Core tables**: `b.Using<Db>().EFCoreTable().WithFingerprintColumn(e => e.UpdatedAt)` fingerprints the table by its row count and the column's latest value, so the cache plan can reuse the steps that read it while it is unchanged.
 - **Write-audit-publish for EF Core tables**: `.Staged()` on an EF Core or Npgsql table stages it in the same table in `{schema}_staging` (`{table}_staging` on SQLite), audits it there, and publishes it with one `INSERT … SELECT` inside the database ([write-audit-publish](/docs/guides/write-audit-publish.md)).
+- **`flowthru unlock`** shows who holds each recorded-metadata document's state lock, and with `--apply` removes holders by id (`--all` resets every lock record). **`--wait <timeout>`** waits for the lock instead of refusing.
 - **`flowthru clean`** shows which schemas the catalogs' items live in that runs created, and drops them with `--apply`, checking each one's object ID first. `flowthru clean adopt <items>` records an existing schema so `clean` may drop it.
 - **Resource checks** contributed by bindings (for example "database should be reachable") run once per shared resource.
 - `BindingContext.WithMedium(medium)` is public, so a format's capability factories (`CreateStreamingView`, `CreateStagedWrite`, …) can be tested outside a flow against a live medium.
