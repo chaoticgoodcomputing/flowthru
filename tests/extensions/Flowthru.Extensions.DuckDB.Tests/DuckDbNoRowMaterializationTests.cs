@@ -81,8 +81,8 @@ public class DuckDbNoRowMaterializationTests
       f =>
         f.AddDuckDbTransform(
           label: "sort_rows",
-          input: input,
-          output: output,
+          input: input.InPlace(),
+          output: output.InPlace(),
           sql: "SELECT * FROM rows ORDER BY Country, Id",
           engine: new InProcessDuckDbEngine()
         )

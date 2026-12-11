@@ -13,10 +13,10 @@ namespace Flowthru.Step.DuckDb;
 
 /// <summary>
 /// A flow step whose entire body is SQL executed inside the embedded
-/// DuckDB engine. Wired between ordinary row-sequence Parquet items —
-/// it participates in the DAG, scheduling, and pre-flight like any
-/// other step — but at runtime the rows never enter the .NET runtime:
-/// the engine reads the input files, runs the SQL, and writes the
+/// DuckDB engine. Wired between the in-place views of ordinary row-sequence
+/// Parquet items — it participates in the DAG, scheduling, and pre-flight
+/// like any other step — but at runtime the rows never enter the .NET
+/// runtime: the engine reads the input files, runs the SQL, and writes the
 /// output file directly.
 /// </summary>
 /// <typeparam name="TOut">
@@ -84,7 +84,7 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
 
   private readonly IDuckDbEngine _engine;
   private readonly IReadOnlyList<DuckDbInputRelation> _relations;
-  private readonly FlowIO<ByteLocation> _outputLocation;
+  private readonly FlowIO<FlowUnit> _write;
   private readonly IReadOnlyList<DuckDbExpectedColumn> _expectedColumns;
   private readonly DuckDbTransformOptions _options;
   private readonly Lazy<string> _cacheIdentity;
@@ -92,13 +92,23 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
   /// <summary>
   /// Construct a typed DuckDB transform description. No IO is performed;
   /// schema-shape and wiring problems (duplicate relation names, an
-  /// output schema the verifier can't check) fail here, at wire-up.
+  /// output that isn't byte-addressable, an output schema the verifier
+  /// can't check) fail here, at wire-up.
   /// </summary>
+  /// <param name="label">Unique step label within the flow.</param>
+  /// <param name="sql">The transform body.</param>
+  /// <param name="inputs">The input relation bindings.</param>
+  /// <param name="output">
+  /// The in-place view of the output item, declared <c>.ByteAddressable()</c>:
+  /// <c>catalog.SortedEvents.InPlace()</c>.
+  /// </param>
+  /// <param name="engine">The engine the SQL runs in.</param>
+  /// <param name="options">Output-write tuning.</param>
   public DuckDbTransformStep(
     string label,
     string sql,
     IReadOnlyList<DuckDbInputRelation> inputs,
-    IItem<IEnumerable<TOut>> output,
+    [DemandsCapability(ItemCapability.ByteAddressable)] InPlaceView<IEnumerable<TOut>> output,
     IDuckDbEngine engine,
     DuckDbTransformOptions? options = null
   )
@@ -139,9 +149,11 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
 
     _relations = inputs;
     Output = output;
-    // Validates the output is byte-addressable now (throws for memory/
-    // database-backed items); resolves the location when Execute runs.
-    _outputLocation = output.LocateBytes();
+    // Demands the output is byte-addressable now (throws otherwise). The
+    // engine writes where the view says when Execute runs: into a stage when
+    // the output's checks run at write and its binding stages, so they judge
+    // the result before it is published.
+    _write = output.WriteBytes(RunEngine);
 
     // Project TOut's declared schema into the columns the SQL result is
     // verified against. An unmappable output schema is a wiring bug at
@@ -183,8 +195,8 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
   /// <summary>The input relation bindings, in wire-up order.</summary>
   public IReadOnlyList<DuckDbInputRelation> InputRelations => _relations;
 
-  /// <summary>The output item the result is written to.</summary>
-  public IItem<IEnumerable<TOut>> Output { get; }
+  /// <summary>The in-place view of the output item the result is written to.</summary>
+  public InPlaceView<IEnumerable<TOut>> Output { get; }
 
   /// <inheritdoc/>
   public IReadOnlyList<IItem> Inputs { get; }
@@ -287,14 +299,23 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
 
   /// <inheritdoc/>
   /// <remarks>
-  /// Resolves every endpoint's byte location, then hands the whole
+  /// Honors each input's <c>BeforeRead</c> checks on a separate read,
+  /// resolves every endpoint's byte location, then hands the whole
   /// transform to the engine. No item <c>Load()</c>/<c>Save()</c> is
   /// involved — the payload bytes move engine-side only, whether they
-  /// live in local files or behind <c>s3://</c> URIs.
+  /// live in local files or behind <c>s3://</c> URIs. The output's write
+  /// checks are honored as the in-place view says: on a staged output when
+  /// its binding stages, otherwise <c>AfterWrite</c> on a separate read.
   /// </remarks>
   public FlowIO<FlowUnit> Execute() =>
+    _relations
+      .Aggregate(FlowIO.Pure(FlowUnit.Default), (checks, r) => checks.Bind(_ => r.CheckBeforeRead))
+      .Bind(_ => _write);
+
+  /// <summary>Run the transform, writing its result to <paramref name="output"/>.</summary>
+  private FlowIO<FlowUnit> RunEngine(ByteLocation output) =>
     from relations in ResolveRelations()
-    from outputLocation in ResolveEndpoint(Output.Label, _outputLocation)
+    from outputLocation in ResolveEndpoint(Output.Label, FlowIO.Pure(output))
     from result in _engine.ExecuteTransform(
       new DuckDbTransformRequest(
         StepLabel: Label,
