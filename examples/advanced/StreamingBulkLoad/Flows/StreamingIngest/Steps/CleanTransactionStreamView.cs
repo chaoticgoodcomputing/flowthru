@@ -87,7 +87,9 @@ public sealed class CleanTransactionStreamView
 
   public FlowIO<ValidationResult> Validate() => _inner.Validate();
 
-  public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
+  /// <summary>The raw view's services (the Parquet origin needs none).</summary>
+  public IReadOnlyList<ServiceDependency> ServiceDependencies => _inner.ServiceDependencies;
 
-  public FlowIO<FlowUnit> SaveUntyped(object data) => Save((FlowSource<TransactionRecord>)data);
+  /// <summary>The raw view's storage facets, such as its fingerprint.</summary>
+  public StorageFacets StorageFacets => _inner.StorageFacets;
 }
