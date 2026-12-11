@@ -47,7 +47,7 @@ public interface IStreamingSinkBinding<TRow>
 
 /// <summary>
 /// Stages writes: the binding can write a value somewhere it isn't yet
-/// visible, then promote or discard it, so a check that fails after the write
+/// visible, then publish or discard it, so a check that fails after the write
 /// rolls it back. The capability behind <c>.Staged()</c>. Depends on the
 /// format half (it writes whole values), and on a medium half that is an
 /// <see cref="IStagingMedium"/>.
@@ -132,7 +132,7 @@ public interface IStagedBulkImportBinding<T> : IBulkImportBinding
 public interface IWritableMedium { }
 
 /// <summary>
-/// A medium half that can stage a write and promote or discard it (a local
+/// A medium half that can stage a write and publish or discard it (a local
 /// file's hidden temporary name and rename). A promise with no obligation:
 /// the live medium carries it out. A store that stages its writes (a
 /// transaction) implements it too, since it fills the medium half itself.

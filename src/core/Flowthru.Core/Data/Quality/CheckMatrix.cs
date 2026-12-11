@@ -221,7 +221,7 @@ public static class CheckMatrix
     {
       Honoring.Inline => "inline",
       Honoring.SeparateRead => "a separate read",
-      Honoring.Staged => "staged, settled before the outputs are promoted",
+      Honoring.Staged => "staged, settled before the outputs are published",
       Honoring.Unsupported u => $"not run ({u.Reason})",
     };
 

@@ -11,7 +11,7 @@ namespace Flowthru.Step;
 /// Every output's <c>BeforeWrite</c> checks run before any output
 /// is saved, so a failure writes nothing. After the saves, the
 /// <c>AfterWrite</c> checks judge what the stores hold: staged writes are
-/// promoted only when every output passes.
+/// published only when every output passes.
 /// </summary>
 /// <remarks>
 /// <c>FlowBuilder.AddStep</c> wires every step's saves through
@@ -35,10 +35,10 @@ public static class StepOutputs
   /// <see cref="IInvalidItemRecorder"/>.
   /// </summary>
   /// <remarks>
-  /// Staged writes are promoted one output at a time, so promotion is not
-  /// atomic across outputs: when one fails to promote, the outputs before it
+  /// Staged writes are published one output at a time, so publishing is not
+  /// atomic across outputs: when one fails to publish, the outputs before it
   /// keep their new data, it and every later output are discarded and keep
-  /// their old data, and the step fails with the promotion's error.
+  /// their old data, and the step fails with the publish's error.
   /// </remarks>
   public static FlowIO<FlowUnit> Save(params StepOutput[] outputs)
   {
@@ -53,7 +53,7 @@ public static class StepOutputs
     CancellationToken ct
   )
   {
-    // Stagers over one store share what they hold open until promotion.
+    // Stagers over one store share what they hold open until they publish.
     var session = StagedWriteSession.Open();
     try
     {
@@ -110,19 +110,19 @@ public static class StepOutputs
       return afterWrite;
     }
 
-    // Promotion can't be all or nothing across stores: a failed promotion
-    // leaves the outputs before it promoted, and discards it and the rest.
+    // Publishing can't be all or nothing across stores: a failed publish
+    // leaves the outputs before it published, and discards it and the rest.
     for (var i = 0; i < outputs.Count; i++)
     {
-      if (await outputs[i].Promote().Run(ct).ConfigureAwait(false) is EffResult<FlowUnit>.Failure f)
+      if (await outputs[i].Publish().Run(ct).ConfigureAwait(false) is EffResult<FlowUnit>.Failure f)
       {
         await DiscardAll(outputs.Skip(i), ct).ConfigureAwait(false);
         if (i > 0)
         {
           System.Diagnostics.Trace.TraceWarning(
-            $"Promoting output {i + 1} of {outputs.Count} failed after "
+            $"Publishing output {i + 1} of {outputs.Count} failed after "
               + $"{string.Join(", ", outputs.Take(i).Select(o => $"'{o.Label}'"))} "
-              + "promoted; those keep the new data and the rest keep their old data."
+              + "published; those keep the new data and the rest keep their old data."
           );
         }
         return f.Error;
@@ -170,8 +170,8 @@ public abstract class StepOutput
   /// <summary>Run the AfterWrite checks against what the store holds; the first failure, if any.</summary>
   internal abstract FlowIO<RuntimeError?> CheckAfterWrite();
 
-  /// <summary>Promote a staged write; a no-op otherwise.</summary>
-  internal abstract FlowIO<FlowUnit> Promote();
+  /// <summary>Publish a staged write; a no-op otherwise.</summary>
+  internal abstract FlowIO<FlowUnit> Publish();
 
   /// <summary>Discard a staged write; a no-op otherwise.</summary>
   internal abstract FlowIO<FlowUnit> Discard();
@@ -284,7 +284,7 @@ internal sealed class StepOutput<T> : StepOutput
     });
   }
 
-  internal override FlowIO<FlowUnit> Promote() => _staged?.Promote() ?? Done;
+  internal override FlowIO<FlowUnit> Publish() => _staged?.Publish() ?? Done;
 
   internal override FlowIO<FlowUnit> Discard() => _staged?.Discard() ?? Done;
 

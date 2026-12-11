@@ -78,7 +78,7 @@ public sealed class FileStorageMedium
 
   /// <summary>
   /// Stage a write in a hidden sibling file
-  /// (<c>.{name}.flowthru-staged-{guid}</c>); promoting renames it over this
+  /// (<c>.{name}.flowthru-staged-{guid}</c>); publishing renames it over this
   /// file, discarding deletes it (a staged write).
   /// </summary>
   public FlowIO<IStagedMedium> Stage() =>
@@ -89,7 +89,7 @@ public sealed class FileStorageMedium
 
   /// <summary>
   /// Delete the hidden staging files an earlier write to this file left
-  /// behind (a crash between staging and promoting).
+  /// behind (a crash between staging and publishing).
   /// </summary>
   public FlowIO<FlowUnit> RemoveStagedLeftovers() =>
     FlowIO.Lift(
@@ -105,14 +105,14 @@ public sealed class FileStorageMedium
   {
     public IStorageMedium Medium { get; } = new FileStorageMedium(staging);
 
-    public FlowIO<FlowUnit> Promote() =>
+    public FlowIO<FlowUnit> Publish() =>
       FlowIO.Lift(
         () =>
         {
           File.Move(staging, target, overwrite: true);
           return FlowUnit.Default;
         },
-        source: $"FileStorageMedium.Promote[{target}]"
+        source: $"FileStorageMedium.Publish[{target}]"
       );
 
     public FlowIO<FlowUnit> Discard() =>

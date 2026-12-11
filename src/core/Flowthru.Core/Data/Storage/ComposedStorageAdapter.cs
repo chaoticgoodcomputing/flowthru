@@ -319,7 +319,7 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
 
     public FlowIO<TContainer> Load() => staged.Load();
 
-    public FlowIO<FlowUnit> Promote() => medium.Promote();
+    public FlowIO<FlowUnit> Publish() => medium.Publish();
 
     public FlowIO<FlowUnit> Discard() => medium.Discard();
   }
@@ -338,7 +338,7 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
   {
     public FlowIO<TContainer> Load() => staged.Load();
 
-    public FlowIO<FlowUnit> Promote() => medium.Promote();
+    public FlowIO<FlowUnit> Publish() => medium.Publish();
 
     public FlowIO<FlowUnit> Discard() => medium.Discard();
   }
