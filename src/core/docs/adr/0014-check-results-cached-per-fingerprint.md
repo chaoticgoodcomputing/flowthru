@@ -1,26 +1,30 @@
 ---
-status: proposed
+status: accepted
 contexts:
   - /src/core
-exemplars: []
+exemplars:
+  - /src/core/Flowthru.Core/Caching/CheckCache.cs
+  - /src/core/Flowthru.Core/Caching/NodeFingerprint.cs
+  - /src/core/Flowthru.Core/Caching/CacheManifestStore.cs
 ---
 
 # Check results are cached inside their item's cache entry, keyed by the item's fingerprint and the check's definition
 
 Checks can be selected at several timings ([0013](/src/core/docs/adr/0013-check-timing.md)): after a write, before the next read, at pre-flight, on demand. Without caching, one unchanged dataset would be checked at each of them. Smart caching already skips a step whose output is up to date, which means the output is never written in that run, so its write-time checks never run. If a check was added or changed since that output was written, the cached data has never been held to it. And between a pre-flight check and the moment a step reads its input, the store can change.
 
-`CacheManifest` ([CacheManifest.cs](/src/core/Flowthru.Core/Caching/CacheManifest.cs)) already records, per item label, the fingerprint its storage reported on the last successful run (`NodeFingerprint(Value, RecordedAt)`, [NodeFingerprint.cs](/src/core/Flowthru.Core/Caching/NodeFingerprint.cs)). Check results belong next to it.
+`CacheManifest` ([CacheManifest.cs](/src/core/Flowthru.Core/Caching/CacheManifest.cs)) already recorded, per item label, the fingerprint its storage reported on the last successful run (`NodeFingerprint(Value, RecordedAt)`, [NodeFingerprint.cs](/src/core/Flowthru.Core/Caching/NodeFingerprint.cs)). Check results belong next to it.
 
 ## Decided
 
-- **Check results nest inside their item's cache entry.** `CacheManifest` moves to schema version 3: `Items[label]` gains `Checks[id] = { DefinitionHash, ItemFingerprint, Outcome, RecordedAt }`. Ids are the derived or pinned check ids from [0012](/src/core/docs/adr/0012-catalog-items-declare-checks.md).
+- **Check results nest inside their item's cache entry.** `CacheManifest` moves to schema version 3: `Items[label]` gains `Checks[id] = { DefinitionHash, ItemFingerprint, Outcome, RecordedAt }`, and an optional `Invalid` mark (the `AfterWrite` check that failed, [0013](/src/core/docs/adr/0013-check-timing.md)). Resource checks, which have no item, are cached in a top-level `Resources` map keyed by the resource's name. Ids are the derived or pinned check ids from [0012](/src/core/docs/adr/0012-catalog-items-declare-checks.md).
 - **A check re-runs only when something it depends on changed:** its definition hash changed, the item's fingerprint changed, or its optional `ttl:` expired. A check added to an item whose cached data is otherwise up to date runs alone, against that cached data.
 - **The definition hash is the label plus the condition's source text,** captured at the call site with `[CallerArgumentExpression]`. The compile spike confirmed it captures the lambda exactly (`r => r.DuplicateValues(c => c.Id).MustBe(0)`), so no generator is needed. Code the condition *calls* (a regex defined elsewhere, a helper method) isn't part of the hash; that blind spot is accepted and documented, and `flowthru check --force` re-runs everything.
 - **The cache unifies the timings.** A check that passed against fingerprint F after the write doesn't re-run before the next read if the fingerprint is still F. A new fingerprint means the store changed since, and the check runs again. This is also how a change between pre-flight and load is caught.
-- **Only passes are reused.** Failures are recorded, for reports and for the invalid-item state of [0013](/src/core/docs/adr/0013-check-timing.md), but always re-evaluated.
+- **Only passes are reused.** Failures are recorded, for reports and for the invalid-item state of [0013](/src/core/docs/adr/0013-check-timing.md), but always re-evaluated. A reused result says so (`CheckResult.Reused`).
+- **Invalid marks are durable state.** Fingerprints and passes can be rebuilt by running again; an invalid mark can't, because the data it condemns is still in the store. So the manifest is never silently replaced. Loading tells its cases apart (`CacheManifestLoad`: missing, current, older, newer, unreadable). A missing manifest starts empty. Versions 1 and 2 hold no marks, so they're discarded and rebuilt. A manifest written by a newer Flowthru, or one that can't be read, is refused at pre-flight with FT3014 and never overwritten. The message says that deleting it drops the invalid marks too. A future schema bump must carry v3 marks forward rather than discard them. A later ADR moves the marks into a durable recorded-metadata item when that work lands.
 - **Items without fingerprints always re-run their checks.** Memory bindings and some direct adapters don't support `ISupportsFingerprint` ([ISupportsFingerprint.cs](/src/core/Flowthru.Core/Data/Storage/ISupportsFingerprint.cs)), the same way steps can be uncacheable ([CachePlanBuilder.cs](/src/core/Flowthru.Core/Caching/CachePlanBuilder.cs)).
 - **`ttl:` covers checks whose result depends on more than the data,** such as `c => c.LaunchDate <= today`. A cached pass older than its TTL is re-evaluated even if the fingerprint hasn't changed. Resource checks ([0012](/src/core/docs/adr/0012-catalog-items-declare-checks.md)) have no fingerprint and always run unless given a `ttl:`.
-- **`flowthru check --env <name> [--item …] [--force]`** evaluates checks against stored data through the selected environment's bindings (the `OnDemand` timing), honoring the cache and TTLs, and sets the exit code for cron or CI. Flowthru doesn't schedule; cron or CI does.
+- **`flowthru check --env <name> [--item …] [--force]`** evaluates checks against stored data through the selected environment's bindings (the `OnDemand` timing), honoring the cache and TTLs, and sets the exit code for cron or CI. Flowthru doesn't schedule; cron or CI does. A passing run can lift an invalid mark ([0013](/src/core/docs/adr/0013-check-timing.md)); the report lists the lifted marks (`OnDemandReport.LiftedInvalidMarks`).
 - **FUnit never reads or writes the check cache.** Item tests always evaluate fresh ([0015](/src/core/docs/adr/0015-funit-item-tests.md)).
 
 ## Public API surface (Flow / Catalog developer)
@@ -50,13 +54,4 @@ A cached outcome is valid only for the exact (definition hash, item fingerprint)
 ## Consequences
 
 - **Flow / Catalog developer**: checks get cheaper the more timings they're selected at. Adding a check to an existing pipeline evaluates only that check against cached data. Editing a helper that a condition calls requires `--force`.
-- **Core developer**: the manifest schema bumps to 3, which treats existing manifests as empty once (the intended v1 behavior, per [CacheManifest.cs](/src/core/Flowthru.Core/Caching/CacheManifest.cs)). The cache plan consults check entries when deciding whether a reused item is still valid.
-
-## Anchor code
-
-To be changed by the implementation:
-
-- [src/core/Flowthru.Core/Caching/CacheManifest.cs](/src/core/Flowthru.Core/Caching/CacheManifest.cs) — schema v3, nested check entries
-- [src/core/Flowthru.Core/Caching/NodeFingerprint.cs](/src/core/Flowthru.Core/Caching/NodeFingerprint.cs) — check entries alongside item fingerprints
-- [src/core/Flowthru.Core/Caching/CachePlanBuilder.cs](/src/core/Flowthru.Core/Caching/CachePlanBuilder.cs) — check validity in the plan
-- [src/core/Flowthru.Core/Data/Storage/ISupportsFingerprint.cs](/src/core/Flowthru.Core/Data/Storage/ISupportsFingerprint.cs) — the key check results are recorded against
+- **Core developer**: the manifest schema bumps to 3, which discards existing v1 and v2 manifests once. From v3 on, the manifest can't be treated as a throwaway cache: a test fails on the next schema bump until the bump says how invalid marks survive it. The cache plan consults check entries when deciding whether a reused item is still valid.

@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Flowthru.Extensions.Google.Sheets.Tests;
 
 /// <summary>
-/// ADR 0011: <c>.Bind(b =&gt; b.Using&lt;ISheetsGateway&gt;().GoogleSheets(id, table))</c>
+/// <c>.Bind(b =&gt; b.Using&lt;ISheetsGateway&gt;().GoogleSheets(id, table))</c>
 /// describes a Sheets table item; the gateway registered with
 /// <c>AddGoogleSheets(…)</c> is resolved only when the item binds. Driven
 /// against the offline <see cref="InMemorySheetsGateway"/>.

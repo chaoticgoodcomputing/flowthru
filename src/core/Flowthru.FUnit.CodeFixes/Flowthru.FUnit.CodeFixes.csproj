@@ -16,6 +16,13 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" PrivateAssets="all" />
   </ItemGroup>
 
+  <!-- Shared with Flowthru.Core.CodeFixes: the diagnostics a whole-request
+       Fix All covers. -->
+  <ItemGroup>
+    <Compile Include="$(RepoRoot)src/core/Flowthru.Core.CodeFixes/FixAllDiagnostics.cs"
+             Link="Shared/FixAllDiagnostics.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="$(RepoRoot)src/core/Flowthru.FUnit.SourceGenerators/Flowthru.FUnit.SourceGenerators.csproj"
                       ReferenceOutputAssembly="true" />

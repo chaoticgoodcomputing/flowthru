@@ -14,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Flowthru.Extensions.EFCore.Tests;
 
 /// <summary>
-/// ADR 0012: EF Core bindings contribute resource checks on their context's
+/// EF Core bindings contribute resource checks on their context's
 /// database, and report column-type drift on a write target as a warning.
 /// </summary>
 [TestFixture]

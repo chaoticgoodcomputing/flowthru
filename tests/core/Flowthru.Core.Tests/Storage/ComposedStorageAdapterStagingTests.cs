@@ -5,7 +5,7 @@ using Flowthru.Prelude;
 namespace Flowthru.Core.Tests.Storage;
 
 /// <summary>
-/// ADR 0013: a file-backed composed adapter stages a write (temp file, then
+/// A file-backed composed adapter stages a write (temp file, then
 /// rename), so an <c>AfterWrite</c> check can read what landed before the
 /// write is promoted.
 /// </summary>

@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis;
 namespace Flowthru.Core.SourceGenerators.Tests;
 
 /// <summary>
-/// Tests for <see cref="CheckTimingAnalyzer"/>. ADR 0013: an explicit
+/// Tests for <see cref="CheckTimingAnalyzer"/>. An explicit
 /// <c>at:</c> never forces an impossible cell, and the requests the engine
 /// can't honor are reported at build time: a dataset check on a pre-flight
 /// sample (FT1402), a write timing on an item constrained

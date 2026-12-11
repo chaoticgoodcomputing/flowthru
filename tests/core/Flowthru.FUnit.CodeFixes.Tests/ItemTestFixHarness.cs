@@ -9,7 +9,7 @@ using Microsoft.CodeAnalysis.Testing;
 namespace Flowthru.FUnit.CodeFixes.Tests;
 
 /// <summary>
-/// Runs an item-test code fix (ADR 0015) on a consumer source compiled next to
+/// Runs an item-test code fix on a consumer source compiled next to
 /// the shared Core and FUnit stubs.
 /// </summary>
 internal static class ItemTestFixHarness

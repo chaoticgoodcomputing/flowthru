@@ -79,7 +79,7 @@ public sealed class FileStorageMedium
   /// <summary>
   /// Stage a write in a hidden sibling file
   /// (<c>.{name}.flowthru-staged-{guid}</c>); promoting renames it over this
-  /// file, discarding deletes it (ADR 0013's staged writes).
+  /// file, discarding deletes it (a staged write).
   /// </summary>
   public FlowIO<IStagedMedium> Stage() =>
     FlowIO.Lift<IStagedMedium>(

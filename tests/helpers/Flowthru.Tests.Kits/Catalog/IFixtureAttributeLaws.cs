@@ -4,8 +4,8 @@ using Flowthru.Data.Catalog;
 namespace Flowthru.Tests.Kits.Catalog;
 
 /// <summary>
-/// Shared laws every <see cref="FixtureAttribute"/> subclass must satisfy
-/// (ADR 0015): it builds its binding from the fixture file, without I/O; the
+/// Shared laws every <see cref="FixtureAttribute"/> subclass must satisfy:
+/// it builds its binding from the fixture file, without I/O; the
 /// item shapes and schemas it accepts come from the
 /// <see cref="FixtureHoldsAttribute"/> it declares, so the binding and FUnit's
 /// FU202 analyzer can't drift; and a relative path resolves against the

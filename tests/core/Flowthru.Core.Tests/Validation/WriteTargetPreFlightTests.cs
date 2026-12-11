@@ -8,7 +8,7 @@ using Flowthru.Validation.PreFlight;
 namespace Flowthru.Core.Tests.Validation;
 
 /// <summary>
-/// "write target should be reachable" on the items a flow writes (ADR 0012):
+/// "write target should be reachable" on the items a flow writes:
 /// pre-flight runs it on the items that declare it (.CheckWriteTarget()), at
 /// the tiers it resolves to, through the probe the item's binding answers.
 /// </summary>

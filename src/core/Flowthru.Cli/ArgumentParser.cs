@@ -34,7 +34,7 @@ namespace Flowthru.Cli;
 ///     <see cref="CliArguments.Environment"/>. <see cref="FlowthruCli"/> resolves
 ///     it (with the environment variables) and passes the name to the host.</item>
 ///   <item><c>check [--item &lt;labels&gt;] [--force]</c> — evaluate the <c>OnDemand</c>
-///     checks against stored data (ADR 0014); <c>--item</c> and <c>--force</c> are
+///     checks against stored data; <c>--item</c> and <c>--force</c> are
 ///     accepted only after <c>check</c>.</item>
 /// </list>
 /// </para>
@@ -88,13 +88,13 @@ public sealed record CliArguments(
 
   /// <summary>
   /// <c>true</c> for <c>catalog list</c>: print the checks × timings matrix
-  /// (ADR 0013) instead of running.
+  /// instead of running.
   /// </summary>
   public bool ListCatalog { get; init; }
 
   /// <summary>
   /// <c>true</c> for <c>check</c>: evaluate the <c>OnDemand</c> checks against
-  /// stored data (ADR 0014) instead of running.
+  /// stored data instead of running.
   /// </summary>
   public bool RunChecks { get; init; }
 

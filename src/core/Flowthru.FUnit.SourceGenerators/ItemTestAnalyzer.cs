@@ -9,7 +9,7 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace Flowthru.FUnit.SourceGenerators;
 
 /// <summary>
-/// Build-time checks on FUnit item tests (ADR 0015):
+/// Build-time checks on FUnit item tests:
 /// <list type="bullet">
 ///   <item><c>FU200</c>: a test names a check label the item doesn't have.</item>
 ///   <item><c>FU201</c>: an item has tests, but none of them fails one of its checks.</item>

@@ -7,7 +7,7 @@ namespace Flowthru.Step;
 
 /// <summary>
 /// The engine's hook between an input being loaded and a step reading it
-/// (ADR 0013's <c>BeforeRead</c>): the checks that run before read judge
+/// (<c>BeforeRead</c>): the checks that run before read judge
 /// what the store holds, and a failed <see cref="CheckSeverity.Error"/> check
 /// stops the step before its transform runs. An item marked invalid in the
 /// check cache is refused outright.
@@ -22,7 +22,7 @@ public static class StepInputs
   /// Load <paramref name="item"/> for a step, running its <c>BeforeRead</c>
   /// checks. The step reads the value the checks judged. With a
   /// <see cref="CheckCache.Current"/>, a check whose pass was recorded against
-  /// the stored fingerprint isn't re-run (ADR 0014), and an item marked
+  /// the stored fingerprint isn't re-run, and an item marked
   /// invalid (its stored data failed an unstaged <c>AfterWrite</c> check) is
   /// refused until a step rewrites it and its checks pass.
   /// </summary>

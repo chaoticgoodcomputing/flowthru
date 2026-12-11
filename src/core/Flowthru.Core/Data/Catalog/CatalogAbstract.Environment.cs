@@ -6,7 +6,7 @@ namespace Flowthru.Data.Catalog;
 /// A catalog that runs in one of a closed set of environments
 /// (<typeparamref name="TEnv"/>). Items that differ per environment declare
 /// <c>.Bind((env, b) =&gt; env switch { … })</c>; the host selects the
-/// environment by its case name before any item is declared (ADR 0011).
+/// environment by its case name before any item is declared.
 /// </summary>
 /// <remarks>
 /// Inside a derived catalog, <c>Item.Of&lt;T&gt;(label)</c> resolves to the
@@ -113,7 +113,7 @@ public abstract class CatalogAbstract<TEnv> : CatalogAbstract, IEnvironmentCatal
 
   private protected override object? SelectedEnvironmentValue => _environment;
 
-  // Cases are nested in the environment type (ADR 0011). Scanning only the
+  // Cases are nested in the environment type. Scanning only the
   // nested types keeps a type that fails to load elsewhere in the user's
   // assembly from breaking selection.
   private static IEnumerable<Type> Cases() =>

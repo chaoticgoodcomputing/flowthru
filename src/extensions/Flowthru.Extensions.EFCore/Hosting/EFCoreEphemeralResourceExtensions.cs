@@ -10,7 +10,7 @@ namespace Flowthru.Hosting;
 /// Extension methods on <see cref="IFlowthruBuilder"/> that provision an
 /// ephemeral EF Core database or schema around every flow run. The host owns
 /// the lifecycle and the context factory comes from DI, so catalogs hold no
-/// connections (ADR 0011).
+/// connections.
 /// </summary>
 /// <remarks>
 /// <code>

@@ -4,7 +4,7 @@ using Flowthru.Data.Quality;
 namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
-/// ADR 0013: each check runs at a set of timings (<see cref="CheckAt"/>),
+/// Each check runs at a set of timings (<see cref="CheckAt"/>),
 /// declared with <c>at:</c> or derived (<c>Auto</c>) from the item's role in
 /// the run and its binding's traits.
 /// </summary>
@@ -108,7 +108,7 @@ public class CheckTimingTests
   [Test]
   public void AnExplicitSetDisjointFromItsGroup_IsRejectedAtDeclaration()
   {
-    // ADR 0013: an explicit set never widens. The two sets share no timing,
+    // An explicit set never widens. The two sets share no timing,
     // so the check could run nowhere; it must not fall back to Auto.
     // FT1409 reports this at build time; the runtime guard still has to hold.
     var anchor = Item.Of<IEnumerable<Company>>("Companies");
@@ -179,7 +179,7 @@ public class CheckTimingTests
     );
   }
 
-  // ── Auto, per ADR 0013's table ────────────────────────────────────────
+  // ── Auto, per role and binding ────────────────────────────────────────
 
   [TestCase(CheckKind.Value, CheckAt.PreFlightSample)]
   [TestCase(CheckKind.Row, CheckAt.PreFlightSample)]
@@ -312,7 +312,7 @@ public class CheckTimingTests
   }
 
   /// <summary>
-  /// ADR 0013 collapses only <c>AfterWrite</c> on a memory binding; an explicit
+  /// Timing resolution collapses only <c>AfterWrite</c> on a memory binding; an explicit
   /// <c>BeforeRead</c> can't happen there and is reported, not rewritten.
   /// </summary>
   [Test]

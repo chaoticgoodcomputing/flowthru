@@ -3,7 +3,7 @@ namespace Flowthru.Hosting;
 /// <summary>
 /// Resolves the name of the environment a host runs in, for
 /// <c>RegisterCatalog&lt;TCatalog&gt;().SelectEnvironment(…)</c> and for
-/// choosing an <c>appsettings.{Environment}.json</c> file (ADR 0011).
+/// choosing an <c>appsettings.{Environment}.json</c> file.
 /// </summary>
 /// <remarks>
 /// Precedence: the <c>--env &lt;name&gt;</c> (or <c>--env=&lt;name&gt;</c>)

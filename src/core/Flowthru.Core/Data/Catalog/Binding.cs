@@ -10,7 +10,7 @@ namespace Flowthru.Data.Catalog;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Core invariant (ADR 0011).</b> Constructing, inspecting, or
+/// <b>Core invariant.</b> Constructing, inspecting, or
 /// re-valuing a description performs no I/O and resolves no services. Only
 /// <see cref="CreateAdapter"/> does, and Core calls it once, for the selected
 /// environment's description, after configuration overrides and the data root
@@ -57,14 +57,14 @@ public interface IBinding<T>
 
   /// <summary>
   /// Checks on the shared resources this description reads and writes
-  /// through, built with <c>Resource.Of(dependency).Using&lt;THandle&gt;().Check(…)</c>
-  /// (ADR 0012). Pre-flight runs each (resource, label) once however many
+  /// through, built with <c>Resource.Of(dependency).Using&lt;THandle&gt;().Check(…)</c>.
+  /// Pre-flight runs each (resource, label) once however many
   /// items contribute it. Defaults to none.
   /// </summary>
   IReadOnlyList<Quality.ResourceCheck> ResourceChecks => [];
 
   /// <summary>
-  /// The built-in checks (ADR 0012) the description contributes for its items:
+  /// The built-in checks the description contributes for its items:
   /// exists, conforms to the schema, every row deserializes, and write target
   /// reachable, answered by the adapter's probes. Defaults to
   /// <see cref="Quality.StructuralChecks{T}.Standard"/>; a store whose probes
@@ -73,7 +73,7 @@ public interface IBinding<T>
   Quality.StructuralChecks<T> StructuralChecks => Quality.StructuralChecks<T>.Standard;
 
   /// <summary>
-  /// The traits that decide when the item's checks run (ADR 0013): write
+  /// The traits that decide when the item's checks run: write
   /// mode, staged writes, a lossy round trip, memory. Defaults to an
   /// overwriting, lossless, unstaged store.
   /// </summary>
@@ -273,7 +273,7 @@ public sealed class BindingBuilder<T>
   /// The service is named here rather than on the store member
   /// (<c>b.EFCoreQuery&lt;TContext&gt;()</c>) because a C# 14 extension
   /// member called with explicit type arguments must be given every type
-  /// argument, including the row type (ADR 0011).
+  /// argument, including the row type.
   /// </remarks>
   public ServiceBinding<T, TService> Using<TService>()
     where TService : class => ServiceBinding<T, TService>.Instance;

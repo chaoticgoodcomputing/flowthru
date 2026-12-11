@@ -4,7 +4,7 @@ namespace Flowthru.Core.SourceGenerators.Tests;
 
 /// <summary>
 /// Tests for <see cref="StrictBindingAnalyzer"/>, the <c>FT1410</c> analyzer.
-/// ADR 0011: a catalog in strict mode (<c>RequireExplicitBindings =&gt; true</c>)
+/// A catalog in strict mode (<c>RequireExplicitBindings =&gt; true</c>)
 /// makes an item declared without <c>.Bind(…)</c> a build error.
 /// </summary>
 [TestFixture]

@@ -103,7 +103,7 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
   public IBinding<T>? Binding { get; }
 
   /// <summary>
-  /// The checks declared on this item, in declaration order (ADR 0012).
+  /// The checks declared on this item, in declaration order.
   /// They don't vary by environment.
   /// </summary>
   public ItemChecks<T> Checks { get; }
@@ -118,7 +118,7 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
   /// </param>
   /// <param name="at">
   /// The timings the check runs at; <see cref="CheckAt.Auto"/> lets the engine
-  /// derive them from the item's role and binding (ADR 0013).
+  /// derive them from the item's role and binding.
   /// </param>
   /// <param name="severity">What a failure does; <see cref="CheckSeverity.Error"/> by default.</param>
   /// <param name="id">
@@ -126,7 +126,7 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
   /// </param>
   /// <param name="ttl">
   /// How long a cached pass stays good when the data is unchanged; by default,
-  /// for as long as the data is unchanged (ADR 0014).
+  /// for as long as the data is unchanged.
   /// </param>
   /// <param name="conditionSource">Filled in by the compiler.</param>
   public TAnchor Check(
@@ -142,7 +142,7 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
 
   /// <summary>
   /// Declare several checks that run at the same timings, so each is written
-  /// once (ADR 0013). Every check <paramref name="group"/> declares runs at
+  /// once. Every check <paramref name="group"/> declares runs at
   /// <paramref name="at"/>; one that declares its own <c>at:</c> runs at the
   /// timings both sets share, and declaring one that shares none throws
   /// (an explicit set never widens).
@@ -192,7 +192,7 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
     With(Checks.Add(check), Constraints, Observations, Builtins);
 
   /// <summary>
-  /// The built-in checks this item declared (ADR 0012), in chain order. They
+  /// The built-in checks this item declared, in chain order. They
   /// are opt-in: an item runs only these, each at its resolved timings
   /// (<see cref="BuiltinChecks.Resolve(BuiltinCheckKind, CheckAt, ItemRole)"/>). They don't vary by environment.
   /// </summary>
@@ -257,7 +257,7 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
     With(Checks, Constraints, Observations, Builtins.Add(check));
 
   /// <summary>
-  /// The observations declared on this item, in declaration order (ADR 0017).
+  /// The observations declared on this item, in declaration order.
   /// They don't vary by environment.
   /// </summary>
   public ItemObservations<T> Observations { get; }
@@ -265,7 +265,7 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
   /// <summary>
   /// Observe a value about the item every time it runs: plain LINQ over the
   /// rows (or over the value, for a single-value item), recorded and
-  /// reported, never passing, failing or blocking anything (ADR 0017).
+  /// reported, never passing, failing or blocking anything.
   /// </summary>
   /// <example>
   /// <code>
@@ -293,7 +293,7 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
   }
 
   /// <summary>
-  /// The trait requirements declared with <see cref="Constrain"/> (ADR 0011).
+  /// The trait requirements declared with <see cref="Constrain"/>.
   /// They don't vary by environment.
   /// </summary>
   public ItemConstraints Constraints { get; }

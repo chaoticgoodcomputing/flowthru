@@ -1,13 +1,17 @@
 ---
-status: proposed
+status: accepted
 contexts:
   - /src/core
-exemplars: []
+exemplars:
+  - /src/core/Flowthru.Core/Data/Catalog/ItemAnchor.cs
+  - /src/core/Flowthru.Core.SourceGenerators/Algebra/ExhaustiveClosedSumSuppressor.cs
+  - /src/core/Flowthru.Core/Validation/PreFlight/ReadOnlyBindingPreFlight.cs
+  - /examples/advanced/SpaceflightsHybridCatalog/Data/_02_Intermediate/Catalog.Intermediate.cs
 ---
 
 # Catalog items are bound in place, per environment, through inspectable binding descriptions
 
-Today an item's identity and its storage are one expression: `Item.Of<T>("Companies").Csv().AtPath(…)` ([ItemAnchor.cs](/src/core/Flowthru.Core/Data/Catalog/ItemAnchor.cs), [CatalogAbstract.cs](/src/core/Flowthru.Core/Data/Catalog/CatalogAbstract.cs)). That works for one environment and fails at two. The SpaceflightsHybridCatalog example needed an abstract `Catalog`, a `DevelopmentCatalog` and a `ProductionCatalog`, with eight items written twice and the constructor plumbing (base path, `IConfiguration`, `DbContextFactory`) repeated in each subclass. EFCore builders validate their dependencies eagerly, so a binding can't be swapped after construction either. A test can't put a CSV fixture under an item whose production binding is a database table without running the production binding's code first.
+Before this decision, an item's identity and its storage were one expression: `Item.Of<T>("Companies").Csv().AtPath(…)` ([ItemAnchor.cs](/src/core/Flowthru.Core/Data/Catalog/ItemAnchor.cs), [CatalogAbstract.cs](/src/core/Flowthru.Core/Data/Catalog/CatalogAbstract.cs)). That worked for one environment and failed at two. The SpaceflightsHybridCatalog example needed an abstract `Catalog`, a `DevelopmentCatalog` and a `ProductionCatalog`, with eight items written twice and the constructor plumbing (base path, `IConfiguration`, `DbContextFactory`) repeated in each subclass. EFCore builders validate their dependencies eagerly, so a binding can't be swapped after construction either. A test can't put a CSV fixture under an item whose production binding is a database table without running the production binding's code first.
 
 A first prototype moved bindings into DI-resolved **profile** classes, one abstract member per item. A design review with Kedro and ODCS practitioners rejected that: an item had to be read in three files, and "where does this item live in production?" could only be answered by running code. This ADR replaces both the current coupling and the profile design.
 
@@ -15,24 +19,28 @@ A first prototype moved bindings into DI-resolved **profile** classes, one abstr
 
 - **An item declares its binding in place.** `.Bind(…)` is part of the item's builder chain, alongside its constraints and checks ([0012](/src/core/docs/adr/0012-catalog-items-declare-checks.md)). Single-environment catalogs derive from `CatalogAbstract` and use `.Bind(b => …)`. `Declare(…)` takes the finished item; `Catalog` has no constructor arguments.
 - **Environments are a closed set, declared once.** A multi-environment catalog derives from `CatalogAbstract<TEnv>` and items that differ use `.Bind((env, b) => env switch { … })`. On net10, `TEnv` is an abstract record with a private constructor and nested sealed cases. Partials that switch over it add `using static …Deployment;` so arms read `Development =>`. Items that don't differ keep the one-argument `Bind`. Adding an environment is one new case; every switch that doesn't handle it fails the build.
-- **Exhaustiveness is enforced at build time.** C# reports CS8509 on every switch over an abstract record, even a complete one, because it can't know the hierarchy is closed. That is why Core's own closed sums end with `_ => throw …`, and with that arm a forgotten case is silent. So:
-  - FT0001 ([ClosedSumExhaustivenessAnalyzer.cs](/src/core/Flowthru.Core.SourceGenerators/Algebra/ClosedSumExhaustivenessAnalyzer.cs)) is widened to recognize user environment types and reports a missing case as an error, with or without a `_` arm;
-  - a new `DiagnosticSuppressor` removes CS8509 from switches over a closed sum that handle every case.
+- **Exhaustiveness is enforced at build time.** C# reports CS8509 on every switch over an abstract record, even a complete one, because it can't know the hierarchy is closed. The usual answer is a `_ => throw …` arm, and with that arm a forgotten case is silent. So:
+  - environment types implement the `IClosedEnvironment` marker, which is what makes an anchor offer the two-argument `Bind`;
+  - FT0001 ([ClosedSumExhaustivenessAnalyzer.cs](/src/core/Flowthru.Core.SourceGenerators/Algebra/ClosedSumExhaustivenessAnalyzer.cs)) recognizes user environment types and reports a missing case as an error, with or without a `_` arm;
+  - the FTS0001 suppressor ([ExhaustiveClosedSumSuppressor.cs](/src/core/Flowthru.Core.SourceGenerators/Algebra/ExhaustiveClosedSumSuppressor.cs)) removes CS8509 from switches over a closed sum that handle every case;
+  - FT1412 requires each case to have a public parameterless constructor, and FT1413 warns when a case isn't sealed.
 
-  Both were verified in a compile spike against the repo's pinned Roslyn. Users write no `_` arm and get the behavior C# unions will give. When the repo moves to .NET 11, `TEnv` becomes `union Deployment(Development, Staging, Production)` and both analyzers retire for it.
+  The widened FT0001 and the suppressor were verified in a compile spike against the repo's pinned Roslyn. Users write no `_` arm and get the behavior C# unions will give. When the repo moves to .NET 11, `TEnv` becomes `union Deployment(Development, Staging, Production)` and both retire for it.
 - **Binding arms return descriptions, not adapters.** `b.Parquet().AtPath("…")` and `b.Using<SpaceflightsDbContext>().EFCoreQuery()` are inspectable data: store kind, location, context type. Only the selected environment's description becomes a live adapter. So every arm of every environment can be evaluated without DI or I/O, which is what lets pre-flight, `flowthru catalog list --env <name>` and metadata export show where each item lives in each environment.
 - **Environment cases carry no dependencies.** Services are named in the description and resolved from DI only for the selected environment. The context type is carried by a Core-defined, service-agnostic step, `b.Using<TService>()`, because a C# 14 extension-block member called with explicit type arguments must also be given the block's type parameters: `b.EFCoreQuery<SpaceflightsDbContext>()` can't infer the row type.
-- **Code fixes the shape; configuration supplies values.** Code decides which backend each environment uses. Values resolve from `IConfiguration` first, keyed by label (`Flowthru:Catalog:<Label>:<Key>`), falling back to the literal in code. Connection strings come from the host's configuration. Secrets come from `IConfiguration` providers; Flowthru adds no credentials concept. Relative paths resolve against a data root registered with `UseDataRoot(…)`. An analyzer requires labels to be valid configuration keys. FUnit ignores overrides.
-- **An item with no `.Bind` gets an in-memory binding,** provided it's only an intermediate: written and read within the run, verified at hermetic pre-flight. A strict mode makes a missing `.Bind` a build error.
+- **Code fixes the shape; configuration supplies values.** Code decides which backend each environment uses. Values resolve from `IConfiguration` first, keyed by label (`Flowthru:Catalog:<Label>:<Key>`), falling back to the literal in code. A list-valued option is a .NET configuration array (`…:NullValues:0`, `…:NullValues:1`), and a configured list replaces the code's list whole. Connection strings come from the host's configuration. Secrets come from `IConfiguration` providers; Flowthru adds no credentials concept. Relative paths resolve against a data root registered with `UseDataRoot(…)`. An analyzer (FT1406) requires labels to be valid configuration keys. FUnit ignores overrides.
+- **An item with no `.Bind` gets an in-memory binding,** provided it's only an intermediate: written and read within the run, verified at hermetic pre-flight, where a violation reports as FT3011 (`BindingFailed`). A strict mode (`RequireExplicitBindings`) makes a missing `.Bind` a build error (FT1410); its runtime throw stays as the backstop for anchors built outside `Declare(…)`.
 - **One anchor type keeps the environment through the chain.** `ItemAnchor<T, TEnv>`; the static `Item.Of<T>` gives `TEnv = SingleEnvironment`, and inside a `CatalogAbstract<TEnv>` a protected static `Item` property shadows it. With separate environment-aware and unaware anchors, a check followed by a two-argument `Bind` lost the environment (found in the spike). A two-argument `Bind` on a single-environment catalog is hidden from IntelliSense.
-- **The environment resolves from** `--env`, then `DOTNET_ENVIRONMENT`, then `ASPNETCORE_ENVIRONMENT` (hosts embedding Flowthru in ASP.NET Core), then `Development`. The case type's name is the environment name; a name that matches no case fails hermetic pre-flight.
-- **`.Constrain` is a requirement on the binding,** checked at hermetic pre-flight against the selected environment's description. This replaces the construction-time ratchet in [ConstrainedStorageAdapter.cs](/src/core/Flowthru.Core/Data/Storage/ConstrainedStorageAdapter.cs).
-- **Resource setup stays the host's job.** `EnsureCreated()` and migrations belong in `Program.cs`. `CatalogAbstract.Resource` is removed: a catalog that holds no connections has nothing to own.
+- **The environment resolves from** `--env`, then `DOTNET_ENVIRONMENT`, then `ASPNETCORE_ENVIRONMENT` (hosts embedding Flowthru in ASP.NET Core), then `Development`. The CLI resolves it and hands it to the host's registration callback (`RunStandaloneAsync(args, (services, environment) => …)`), so the host doesn't parse it. The case type's name is the environment name; a name that matches no case fails hermetic pre-flight with FT3012 (`PreFlightError.UnknownEnvironment`).
+- **`.Constrain` is a requirement on the binding,** checked at hermetic pre-flight (FT3010, [ConstraintPreFlight.cs](/src/core/Flowthru.Core/Validation/PreFlight/ConstraintPreFlight.cs)). It is compared against the traits of the adapter built from the selected environment's description, since descriptions don't report read and write capabilities. This replaced the construction-time ratchet of the old constrained storage adapter.
+- **A binding can make its item read-only.** A description reports `BindingTraits.ReadOnlyReason` when writing through it would be wrong: a configuration binding, or an EF Core binding whose `WithQuery(…)` filters the table ([FilteredQuery.cs](/src/extensions/Flowthru.Extensions.EFCore/Data/Storage/EFCore/Internal/FilteredQuery.cs)), since a save would replace rows the filter hides. A step that writes such an item fails hermetic pre-flight with FT3013, and the save refuses at runtime as a backstop.
+- **Resource setup stays the host's job.** `EnsureCreated()`, migrations and ephemeral resources (`UseEphemeralDatabase<TContext>()`, `UseEphemeralSchema<TContext>()`) belong in `Program.cs`. `CatalogAbstract.Resource` is removed: a catalog that holds no connections has nothing to own.
+- **Outside a host, a catalog is bound by hand.** `catalog.WithBindingContext(…)` gives a catalog its context, and `ItemFactory.Bind(anchor, context)` binds a single standalone anchor, which must be single-environment.
 
 ## Public API surface (Flow / Catalog developer)
 
 ```csharp
-public abstract record Deployment
+public abstract record Deployment : IClosedEnvironment
 {
   private Deployment() { }
   public sealed record Development : Deployment;
@@ -57,16 +65,20 @@ public partial class Catalog : CatalogAbstract<Deployment>
 }
 
 // Program.cs
-var environment = FlowthruEnvironment.Resolve(args);
-flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
-flowthru.RegisterCatalog<Catalog>().SelectEnvironment(environment);
+public static Task<int> Main(string[] args) =>
+  FlowthruCli.RunStandaloneAsync(args, (services, environment) =>
+    services.AddFlowthru(flowthru =>
+    {
+      flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
+      flowthru.RegisterCatalog<Catalog>().SelectEnvironment(environment);
+    }));
 ```
 
 Flows and steps are unchanged: they depend on `Catalog` and never see environments.
 
 ## Extension surface (Extension developer)
 
-Format and store extensions add members to `BindingBuilder<T>` (or to `ServiceBinding<T, TService>` when a service is needed) that return binding descriptions. A description declares its `ServiceDependency` values, its traits ([0013](/src/core/docs/adr/0013-check-timing.md)), and any resource checks ([0012](/src/core/docs/adr/0012-catalog-items-declare-checks.md)). Format constraints stay type constraints: `.Csv()` is only available for `IFlatSchema` rows.
+Format and store extensions add members to `BindingBuilder<T>` (or to `ServiceBinding<T, TService>` when a service is needed) that return binding descriptions. A description declares its `ServiceDependency` values, its traits ([0013](/src/core/docs/adr/0013-check-timing.md)), and any resource checks ([0012](/src/core/docs/adr/0012-catalog-items-declare-checks.md)). When it builds its adapter, it receives a `BindingContext` scoped to the item (`BindingContext.ItemLabel`), for errors and validation keys that name the item. The binding-capability work will change how a description declares what it can do (a typed medium, capability interfaces); a later ADR amends this section when that lands. Format constraints stay type constraints: `.Csv()` is only available for `IFlatSchema` rows.
 
 ## Core invariant (Core developer)
 
@@ -84,14 +96,4 @@ Evaluating a binding description performs no I/O and resolves no services. Every
 
 - **Flow / Catalog developer**: one place per item. Adding an environment touches every item that differs, by design. Ops can repoint locations through configuration without a rebuild. `CatalogAbstract.Resource` and the profile classes are gone.
 - **Extension developer**: builders return descriptions; EFCore-style extensions hang off `Using<TService>()`. `VerifyEFCoreConnection` / `VerifyEFCoreConfiguration` ([EFCoreFlowthruBuilderExtensions.cs](/src/extensions/Flowthru.Extensions.EFCore/Hosting/EFCoreFlowthruBuilderExtensions.cs)) give way to resource checks contributed by the binding.
-- **Core developer**: binding resolution moves from construction to environment selection. FT0001 widens and gains a sibling suppressor, which can also remove the `_ => throw` arms from Core's own closed sums.
-
-## Anchor code
-
-To be changed by the implementation:
-
-- [src/core/Flowthru.Core/Data/Catalog/ItemAnchor.cs](/src/core/Flowthru.Core/Data/Catalog/ItemAnchor.cs) — becomes `ItemAnchor<T, TEnv>` with `Bind`
-- [src/core/Flowthru.Core/Data/Catalog/CatalogAbstract.cs](/src/core/Flowthru.Core/Data/Catalog/CatalogAbstract.cs) — `Declare`, `CatalogAbstract<TEnv>`, removal of `Resource`
-- [src/core/Flowthru.Core/Data/Storage/ConstrainedStorageAdapter.cs](/src/core/Flowthru.Core/Data/Storage/ConstrainedStorageAdapter.cs) — replaced by a hermetic constraint check
-- [src/core/Flowthru.Core.SourceGenerators/Algebra/ClosedSumExhaustivenessAnalyzer.cs](/src/core/Flowthru.Core.SourceGenerators/Algebra/ClosedSumExhaustivenessAnalyzer.cs) — widened; gains a CS8509 suppressor
-- [src/extensions/Flowthru.Extensions.EFCore/Hosting/EFCoreFlowthruBuilderExtensions.cs](/src/extensions/Flowthru.Extensions.EFCore/Hosting/EFCoreFlowthruBuilderExtensions.cs) — verification hooks become binding-contributed resource checks
+- **Core developer**: binding resolution moves from construction to environment selection. FT0001 widens and gains a sibling suppressor, which lets Core's own closed sums drop their `_ => throw` arms too.

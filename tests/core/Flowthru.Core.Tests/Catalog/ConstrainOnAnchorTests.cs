@@ -7,7 +7,7 @@ using Flowthru.Validation.Runtime;
 namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
-/// ADR 0011: <c>.Constrain(t =&gt; t with { … })</c> is part of the item's
+/// <c>.Constrain(t =&gt; t with { … })</c> is part of the item's
 /// builder chain and records a trait requirement on the anchor. The
 /// requirement survives every other chain method, in any order.
 /// </summary>

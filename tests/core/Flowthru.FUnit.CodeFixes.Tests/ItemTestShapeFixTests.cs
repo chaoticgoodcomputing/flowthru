@@ -1,7 +1,7 @@
 namespace Flowthru.FUnit.CodeFixes.Tests;
 
 /// <summary>
-/// Tests for the fixes of the item-test shape diagnostics (ADR 0015):
+/// Tests for the fixes of the item-test shape diagnostics:
 /// FU203 marks a forgotten test <c>[FUnitItemTest]</c>, FU204 drops the
 /// <c>[FUnitItemTest]</c> that hides a method's fixtures, FU205 drops an
 /// outcome attribute an inline test ignores, FU207 drops an outcome that

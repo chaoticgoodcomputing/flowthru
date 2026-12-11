@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Flowthru.Extensions.EFCore.Tests;
 
 /// <summary>
-/// ADR 0011: <c>.Bind(b =&gt; b.Using&lt;TContext&gt;().EFCoreTable())</c> (and
+/// <c>.Bind(b =&gt; b.Using&lt;TContext&gt;().EFCoreTable())</c> (and
 /// <c>EFCoreQuery()</c>, <c>EFCoreEntity()</c>) describe an EF Core item
 /// without services; the context factory comes from DI when the catalog binds.
 /// </summary>
@@ -126,7 +126,7 @@ public class EFCoreBindingTests
   [Test]
   public async Task BoundItemsOfOneContext_ShareTheResourceCheckKey()
   {
-    // ADR 0012: resource checks are deduplicated on the bindings'
+    // Resource checks are deduplicated on the bindings'
     // ServiceDependencies, so every item bound through one context is
     // affected by one set of resource checks.
     await using var sp = Host();

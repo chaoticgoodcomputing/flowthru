@@ -1,13 +1,17 @@
 ---
-status: proposed
+status: accepted
 contexts:
   - /src/core
-exemplars: []
+exemplars:
+  - /src/core/Flowthru.Core/Data/Quality/DatasetMetrics.cs
+  - /src/core/Flowthru.Core/Data/Quality/BuiltinChecks.cs
+  - /src/core/Flowthru.Core/Data/Quality/ResourceCheck.cs
+  - /examples/starter/SpaceflightsFUnit/Data/_01_Raw/Catalog.Raw.cs
 ---
 
 # Catalog items declare checks, and built-in checks replace adapter inspection
 
-Flowthru validates data at pre-flight through three adapter methods ([IStorageAdapter.cs](/src/core/Flowthru.Core/Data/Storage/IStorageAdapter.cs)): `InspectShallow` (do the declared fields exist?), `InspectDeep` (does every row deserialize?) and `InspectTarget` (can we write?). They answer "is this data shaped like the schema", never "is this data *right*". A uniqueness rule, a value range, or a tolerated rate of blanks lives in step code or nowhere. The raw `companies.csv` in the Spaceflights examples has two blank `iata_approved` values in about 10,000 rows, and the preprocessing step silently reads blank as `false`. Nothing records that assumption, so nothing would notice if it stopped holding.
+Before this decision, Flowthru validated data at pre-flight through three adapter methods ([IStorageAdapter.cs](/src/core/Flowthru.Core/Data/Storage/IStorageAdapter.cs)): `InspectShallow` (do the declared fields exist?), `InspectDeep` (does every row deserialize?) and `InspectTarget` (can we write?). They answered "is this data shaped like the schema", never "is this data *right*". A uniqueness rule, a value range, or a tolerated rate of blanks lives in step code or nowhere. The raw `companies.csv` in the Spaceflights examples has two blank `iata_approved` values in about 10,000 rows, and the preprocessing step silently reads blank as `false`. Nothing records that assumption, so nothing would notice if it stopped holding.
 
 Data contracts (Bitol's Open Data Contract Standard, ODCS) put quality rules next to the schema, with stable ids and standard metrics. This ADR gives catalog items the same, in a form the C# compiler and Flowthru's three error phases can use. It amends [0007](/src/core/docs/adr/0007-hermetic-preflight-depth-and-structural-validation-as-data.md): pre-flight depth stops being a property of the run and becomes a property of each check ([0013](/src/core/docs/adr/0013-check-timing.md)).
 
@@ -15,14 +19,16 @@ Data contracts (Bitol's Open Data Contract Standard, ODCS) put quality rules nex
 
 - **Items declare checks in their builder chain.** `.CheckEach(condition: row => bool, label: "…")` checks every row independently. `.Check(condition: r => …, label: "…")` checks the dataset through a metric builder. On a single-value item, `.Check(condition: value => bool, label: "…")` checks the value.
 - **Labels are Rust-style "should" sentences.** The condition comes first and the label second, like `.expect("…")` on a Rust `Option`; the label states what must be true (`"ids should be unique"`), so a failure reads as a sentence: `Companies: ids should be unique (2 rows share id 3888)`. One claim per label. Labels may be interpolated; nothing enforces their stability.
-- **Ids derive from labels, and can be pinned.** The derived id is the kebab-case label (`ids-should-be-unique`), used by reports, the check cache and ODCS export. An optional `id:` pins it for checks with consumers outside the build; an analyzer requires `id:` once ODCS export is enabled.
-- **Every argument is named at the call site:** `condition:`, `label:`, `at:`, `ttl:`, `severity:`, `id:`, and `group:` on `.Checks(…)`. An analyzer with a code fix enforces at least `label:`.
-- **Dataset checks use an ODCS-named metric builder, and every metric is a fold.** `r.RowCount()`, `r.NullValues(…)`, `r.MissingValues(…)`, `r.InvalidValues(…, validValues: […] | pattern:)`, `r.DuplicateValues(…)`, with ODCS operators (`MustBe`, `MustNotBe`, `MustBeGreaterThan`, `MustBeGreaterOrEqualTo`, `MustBeLessThan`, `MustBeLessOrEqualTo`, `MustBeBetween`, `MustNotBeBetween`) and `unit: CheckUnit.Rows | Percent`. Being folds is what lets every check run on a stream ([0008](/src/core/docs/adr/0008-streaming-reads-as-catalog-item-type.md)), export to ODCS, and later be pushed down to a store. There is deliberately no escape hatch that needs every row in memory. An analyzer rejects the single-value `Check(rows => …)` on a row item, which C# would otherwise accept, because no constraint can say "`T` is not `IEnumerable`".
+- **Ids derive from labels, and can be pinned.** The derived id is the kebab-case label (`ids-should-be-unique`), used by reports, the check cache and ODCS export. An optional `id:` pins it for checks with consumers outside the build; when ODCS export lands, an analyzer will require `id:` on exported checks.
+- **Every argument is named at the call site:** `condition:`, `label:`, `at:`, `severity:`, `id:`, `ttl:`, and `group:` on `.CheckGroup(…)`. An analyzer with a code fix (FT1405) enforces at least `label:`.
+- **Dataset checks use an ODCS-named metric builder, and every metric is a fold.** `r.RowCount()`, `r.NullValues(…)`, `r.MissingValues(…)`, `r.InvalidValues(…, validValues: […] | pattern:)` (a `null` isn't invalid unless `countNulls: true`), `r.DuplicateValues(…)`, with ODCS operators (`MustBe`, `MustNotBe`, `MustBeGreaterThan`, `MustBeGreaterOrEqualTo`, `MustBeLessThan`, `MustBeLessOrEqualTo`, `MustBeBetween`, `MustNotBeBetween`) and `unit: CheckUnit.Rows | Percent`. In `Percent`, equality allows a tolerance of half the last digit shown (`PercentTolerance`, 0.00005 points); that tolerance is Flowthru's choice, since ODCS defines none. A failing metric keeps at most 100 offending rows (`MetricTally.MaxOffenders`), while its count stays exact. Being folds is what lets every check run on a stream ([0008](/src/core/docs/adr/0008-streaming-reads-as-catalog-item-type.md)), export to ODCS, and later be pushed down to a store. There is deliberately no escape hatch that needs every row in memory. An analyzer (FT1401) rejects the single-value `Check(rows => …)` on a row item, which C# would otherwise accept, because no constraint can say "`T` is not `IEnumerable`".
 - **Severity has three levels.** `Error` (default) fails according to the timing rules in [0013](/src/core/docs/adr/0013-check-timing.md); `Warn` reports and continues; `Info` is evaluated and recorded but never surfaced as a problem. Checks never vary by environment, severity included: volume checks that small development data can't pass are covered by testing with generated bulk data ([0015](/src/core/docs/adr/0015-funit-item-tests.md)), not by weakening the check.
-- **Built-in checks replace `InspectShallow`, `InspectDeep` and `InspectTarget`.** Bindings contribute `"should exist"`, `"should conform to the schema"`, `"every row should deserialize"` and `"write target should be reachable"`, exposed as `const string` labels on `BuiltinChecks`. They're reported and asserted exactly like declared checks.
-- **Checks form a prerequisite chain:** resource checks, then exists, then schema-conforms, then deserializes, then declared checks. A failed prerequisite marks the checks that depend on it **Skipped**, not Failed, so one cause doesn't produce a wall of symptoms.
+- **Built-in checks replace `InspectShallow`, `InspectDeep` and `InspectTarget` as concepts.** They are opt-in anchor methods, each with its own `at:`: `.CheckExists()`, `.CheckConformsToSchema()`, `.CheckEveryRowDeserializes()` and `.CheckWriteTarget()`, with the labels `"should exist"`, `"should conform to the schema"`, `"every row should deserialize"` and `"write target should be reachable"` exposed as `const string`s on `BuiltinChecks`. An item runs only the built-ins it declares. A catalog-free item declares them with `item.WithChecks(c => …)`. They're reported and asserted exactly like declared checks.
+- **Adapters keep the probes; bindings interpret them.** The adapter answers a built-in through `IStorageAdapter<T>.ProbeSample`, `ProbeAllRows` and `ProbeWriteTarget`, because descriptions do no I/O and catalog-free items have no description. A binding contributes `StructuralChecks<T>`, the policy that turns probe errors into built-in outcomes, including warnings: drift a store tolerates, such as EF Core column facets, is reported as a `Warn` check ("column types should match the model") through `WithReadWarning` rather than failing. A hand-built item passes its structural checks to the public `Item<T>(label, adapter, structuralChecks)` constructor.
+- **Built-in failures keep their pre-flight diagnostics.** A failed built-in surfaces as `MissingInput` (FT3003), `SchemaDrift` (FT3004) or `InspectionFailed` (FT3005), not as `CheckFailed` (FT3009), because those codes carry distinct remedies. The `ItemReport` still shows them as checks.
+- **Checks form a prerequisite chain:** resource checks, then exists, then schema-conforms, then deserializes, then write target, then declared checks. A failed prerequisite marks the checks that depend on it **Skipped**, not Failed, so one cause doesn't produce a wall of symptoms.
 - **Resource checks are contributed by bindings and run once per resource.** A check about a shared resource, such as "database should be reachable" for a `DbContext` that eight items bind to, is declared by the binding description, keyed by its `ServiceDependency` ([ServiceDependency.cs](/src/core/Flowthru.Core/Validation/Runtime/ServiceDependency.cs)). The engine dedupes by (resource, label), runs each once at the head of the chain, and reports it once with the items it affects. Resource conditions are async and limited to pre-flight and on-demand timings. Catalog developers write nothing.
-- **Item schemas must be deeply immutable.** Checks and steps share loaded data, so a mutable schema would let a check (or a downstream step) change what others see. An analyzer makes `set;` accessors and mutable collection types on item schemas a build error, suggesting `init`, `IReadOnlyList` or `ImmutableArray`.
+- **Item schemas must be deeply immutable.** Checks and steps share loaded data, so a mutable schema would let a check (or a downstream step) change what others see. An analyzer (FT1005) makes `set;` accessors and mutable collection types on item schemas a build error, and its fix suggests `init` or a read-only collection interface (`IReadOnlyList`, `IReadOnlyDictionary`).
 - **The role of a check follows from the DAG.** A check on an item the run only reads is an expectation of someone else's data; on an item it writes, a promise. Same syntax; the engine derives the role and routes failures accordingly ([0013](/src/core/docs/adr/0013-check-timing.md)).
 - **Out of scope: checks across items.** Referential integrity needs several items at once. ODCS itself isolates foreign keys in `relationships` (v3.1.0+) as metadata with no defined data-level verification. They may return later as export metadata.
 
@@ -32,6 +38,7 @@ Data contracts (Bitol's Open Data Contract Standard, ODCS) put quality rules nex
 public IItem<IEnumerable<CompanySchema>> Companies =>
   Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
     .Constrain(t => t with { CanWrite = false })
+    .CheckExists()
     .CheckEach(
       condition: c => c.CompanyRating.Length == 0 || Percent.IsMatch(c.CompanyRating),
       label: "rating should be a percentage or blank")
@@ -51,7 +58,7 @@ public IItem<ModelMetrics> ModelMetrics =>
 
 ## Extension surface (Extension developer)
 
-A binding description contributes its built-in checks (in place of implementing `Inspect*`) and, where several items share a resource, `ResourceChecks` built with `Resource.Of(dependency).Using<THandle>().Check(…)`. Sampling for pre-flight is the binding's job (first N rows, `TABLESAMPLE`); the evaluator consumes what it's given.
+A binding description contributes `StructuralChecks<T>`, how its adapter's probes answer the built-in checks, and, where several items share a resource, `ResourceChecks` built with `Resource.Of(dependency).Using<THandle>().Check(…)`. Sampling for pre-flight is the binding's job (first N rows, `TABLESAMPLE`); the evaluator consumes what it's given.
 
 ## Core invariant (Core developer)
 
@@ -67,15 +74,6 @@ Every dataset metric is a fold over rows. Adding a metric that needs the whole c
 
 ## Consequences
 
-- **Flow / Catalog developer**: data assumptions move out of step code into the item, with sentences as names. Mutable schemas stop compiling. `InspectShallow`/`InspectDeep` disappear as concepts; their results show up as built-in checks.
-- **Extension developer**: implement built-in checks and, for shared resources, resource checks, instead of `Inspect*` and registration hooks.
+- **Flow / Catalog developer**: data assumptions move out of step code into the item, with sentences as names. Mutable schemas stop compiling. `InspectShallow`/`InspectDeep` disappear as concepts; their results show up as built-in checks the item declares. Ordinary pre-flight now probes the write target of each output that declares `.CheckWriteTarget()`, so a file output gets a sentinel write and an S3 output a PUT and DELETE before the run.
+- **Extension developer**: implement the probes and a `StructuralChecks<T>` policy and, for shared resources, resource checks, instead of `Inspect*` and registration hooks.
 - **Core developer**: a check evaluator (one pass per item, row checks per row, metrics as folds), the prerequisite chain, and resource-check deduplication. [PreFlightPipeline.cs](/src/core/Flowthru.Core/Validation/PreFlight/PreFlightPipeline.cs) evaluates checks instead of calling adapter inspection.
-
-## Anchor code
-
-To be changed by the implementation:
-
-- [src/core/Flowthru.Core/Data/Storage/IStorageAdapter.cs](/src/core/Flowthru.Core/Data/Storage/IStorageAdapter.cs) — `Inspect*` replaced by contributed built-in checks
-- [src/core/Flowthru.Core/Validation/PreFlight/PreFlightPipeline.cs](/src/core/Flowthru.Core/Validation/PreFlight/PreFlightPipeline.cs) — evaluates checks
-- [src/core/Flowthru.Core/Validation/Runtime/ServiceDependency.cs](/src/core/Flowthru.Core/Validation/Runtime/ServiceDependency.cs) — key for resource-check deduplication
-- [src/core/Flowthru.Core/Data/Catalog/ItemAnchor.cs](/src/core/Flowthru.Core/Data/Catalog/ItemAnchor.cs) — `Check`, `CheckEach`, `Checks`

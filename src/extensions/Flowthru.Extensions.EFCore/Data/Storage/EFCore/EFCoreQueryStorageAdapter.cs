@@ -227,7 +227,7 @@ public sealed class EFCoreQueryStorageAdapter<T>
       await DefaultSave(ctx, data, ct).ConfigureAwait(false);
   }
 
-  // ── ISupportsStagedWrite (ADR 0013's AfterWrite) ──────────────────────
+  // ── ISupportsStagedWrite (AfterWrite) ─────────────────────────────────
 
   /// <inheritdoc/>
   /// <remarks>

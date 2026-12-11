@@ -4,7 +4,7 @@ namespace Flowthru.Core.SourceGenerators.Tests;
 
 /// <summary>
 /// Tests for <see cref="ItemLabelConfigurationKeyAnalyzer"/>, the
-/// <c>FT1406</c> analyzer. ADR 0011: an item's label is the configuration key
+/// <c>FT1406</c> analyzer. An item's label is the configuration key
 /// its overrides live under (<c>Flowthru:Catalog:&lt;Label&gt;:&lt;Key&gt;</c>),
 /// so it must be a valid configuration key segment.
 /// </summary>

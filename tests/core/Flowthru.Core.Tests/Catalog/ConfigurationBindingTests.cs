@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
-/// ADR 0011: an options record bound in place to a section of the host's
+/// An options record bound in place to a section of the host's
 /// configuration, <c>.Bind(b =&gt; b.FromConfiguration().AtSection(…))</c>,
 /// so a catalog needs no <see cref="IConfiguration"/> constructor argument.
 /// </summary>
@@ -194,7 +194,7 @@ public class ConfigurationBindingTests
   [Test]
   public void DeclaredItem_ReportsTheConfigurationStorageKind()
   {
-    // ADR 0013 times configuration items' checks at Hermetic; the storage
+    // Configuration items' checks run at Hermetic; the storage
     // kind is how a declared item says it is one.
     var catalog = Resolve(new() { ["Flowthru:Flows:Split:Seed"] = "7" });
 

@@ -17,7 +17,7 @@ public abstract record Stage : IClosedEnvironment
 }
 
 /// <summary>
-/// ADR 0011: the CLI owns environment selection. It resolves <c>--env</c>
+/// The CLI owns environment selection. It resolves <c>--env</c>
 /// (then the environment variables, then <c>Development</c>) once and hands
 /// the name to the host's configure callback, so <c>catalog list</c> and a run
 /// name the same environment; an unknown name fails pre-flight (FT3012).

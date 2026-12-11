@@ -11,8 +11,8 @@
  * Because the set is derivable, a hand-maintained map is guaranteed to drift.
  * This generator writes it, and `--check` gates the committed copy against a
  * fresh derivation — the same generate-then-freshness-gate pattern as
- * `scripts/generate-skill-extensions.mjs` (ADR-0025) and the `#region docs:`
- * splicing in `scripts/sync-doc-snippets.mjs` (ADR-0009).
+ * `scripts/generate-skill-extensions.mjs` and the `#region docs:`
+ * splicing in `scripts/sync-doc-snippets.mjs`.
  *
  * The managed block between the two sentinels is fully generated — never
  * hand-edit it. Prose ABOUT the contexts (the roles section) stays outside the

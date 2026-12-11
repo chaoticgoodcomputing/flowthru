@@ -5,7 +5,7 @@ namespace Flowthru.Core.SourceGenerators.Tests;
 
 /// <summary>
 /// Tests for <see cref="EnvironmentCaseConstructorAnalyzer"/>, the
-/// <c>FT1412</c> analyzer. ADR 0011: the host selects an environment by its
+/// <c>FT1412</c> analyzer. The host selects an environment by its
 /// case name and creates the case, so every case needs a public parameterless
 /// constructor.
 /// </summary>

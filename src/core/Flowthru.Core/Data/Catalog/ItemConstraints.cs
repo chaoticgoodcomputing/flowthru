@@ -4,7 +4,7 @@ namespace Flowthru.Data.Catalog;
 
 /// <summary>
 /// The trait requirements an item declared with
-/// <c>.Constrain(t =&gt; t with { … })</c> (ADR 0011). They are a requirement
+/// <c>.Constrain(t =&gt; t with { … })</c>. They are a requirement
 /// on the binding, not a wrapper around it: hermetic pre-flight checks the
 /// selected environment's binding against them, and the declared item refuses
 /// the operations they forbid.

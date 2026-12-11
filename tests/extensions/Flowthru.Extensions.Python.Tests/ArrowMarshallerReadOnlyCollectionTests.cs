@@ -7,7 +7,7 @@ namespace Flowthru.Extensions.Python.Tests;
 
 /// <summary>
 /// Pins the marshaller's handling of the read-only collection shapes that
-/// ADR 0012 asks item schemas to use (FT1005): <c>IReadOnlyList&lt;T&gt;</c>
+/// item schemas must use (FT1005): <c>IReadOnlyList&lt;T&gt;</c>
 /// and <c>ImmutableArray&lt;T&gt;</c>. Both map to Arrow's
 /// <see cref="ListType"/> and read back as the declared container.
 /// </summary>

@@ -15,7 +15,7 @@ using Testcontainers.PostgreSql;
 namespace Flowthru.Extensions.EFCore.Npgsql.Tests;
 
 /// <summary>
-/// ADR 0011: <c>.Bind(b =&gt; b.Using&lt;TContext&gt;().NpgsqlTable())</c>
+/// <c>.Bind(b =&gt; b.Using&lt;TContext&gt;().NpgsqlTable())</c>
 /// describes a PostgreSQL table item without services. Everything here is
 /// zero-I/O: the connection string is never opened.
 /// </summary>

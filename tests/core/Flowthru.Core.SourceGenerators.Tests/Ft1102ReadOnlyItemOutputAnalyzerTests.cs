@@ -259,7 +259,7 @@ public class Ft1102ReadOnlyItemOutputAnalyzerTests
     );
   }
 
-  // ── Items bound in place to configuration (ADR 0011) ──────────────────
+  // ── Items bound in place to configuration ──────────────────
   //
   // A Declare'd item is typed IItem<T>, so the type alone can't say it is
   // read-only; the analyzer reads the property's declaration instead.

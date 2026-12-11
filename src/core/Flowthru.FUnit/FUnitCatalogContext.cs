@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Flowthru.Step.Testing;
 
 /// <summary>
-/// Base class for the item tests of one catalog item (ADR 0015). Nest the
+/// Base class for the item tests of one catalog item. Nest the
 /// subclass in the catalog and mark it
 /// <see cref="FUnitItemTestsAttribute"/>; FUnit's source generator turns each
 /// test into a test-framework test.

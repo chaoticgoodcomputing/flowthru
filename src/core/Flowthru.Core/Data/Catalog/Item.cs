@@ -118,7 +118,7 @@ public sealed class Item<T>
   /// </summary>
   internal ItemCapabilities? Capabilities { get; init; }
 
-  /// <summary>Set by the catalog when the declaration has no <c>.Bind</c> (ADR 0011).</summary>
+  /// <summary>Set by the catalog when the declaration has no <c>.Bind</c>.</summary>
   internal bool BoundImplicitly { get; init; }
 
   bool IImplicitlyBoundItem.BoundImplicitly => BoundImplicitly;
@@ -126,13 +126,13 @@ public sealed class Item<T>
   /// <summary>The underlying storage adapter (exposed for advanced consumers).</summary>
   public IStorageAdapter<T> Storage => _storage;
 
-  /// <summary>The checks declared on this item (ADR 0012).</summary>
+  /// <summary>The checks declared on this item.</summary>
   public ItemChecks<T> Checks { get; }
 
   /// <inheritdoc/>
   public bool HasChecks => Checks.Count > 0;
 
-  /// <summary>The observations declared on this item (ADR 0017).</summary>
+  /// <summary>The observations declared on this item.</summary>
   public ItemObservations<T> Observations { get; }
 
   /// <inheritdoc/>
@@ -142,7 +142,7 @@ public sealed class Item<T>
   internal bool HasChecksOrObservations => HasChecks || HasObservations;
 
   /// <summary>
-  /// The built-in checks the item's binding contributed (ADR 0012); items
+  /// The built-in checks the item's binding contributed; items
   /// built without a binding description get
   /// <see cref="StructuralChecks{T}.Standard"/>.
   /// </summary>
@@ -157,7 +157,7 @@ public sealed class Item<T>
 
   /// <summary>
   /// The traits of the binding the item was declared with, which decide when
-  /// its checks run (ADR 0013). Items built without a binding description
+  /// its checks run. Items built without a binding description
   /// report <see cref="BindingTraits.Default"/>.
   /// </summary>
   public BindingTraits BindingTraits { get; }
@@ -269,7 +269,7 @@ public sealed class Item<T>
       .ToArray();
   }
 
-  /// <summary>The cached values that stand in for computing <paramref name="selected"/> (ADR 0017).</summary>
+  /// <summary>The cached values that stand in for computing <paramref name="selected"/>.</summary>
   private Dictionary<ItemObservation<T>, ObservationResult> ReusedObservations(
     IEnumerable<ItemObservation<T>> selected,
     Caching.CheckCache? cache,
@@ -372,7 +372,7 @@ public sealed class Item<T>
 
   /// <inheritdoc/>
   /// <remarks>
-  /// Saves as a one-output step does (ADR 0013): the checks that run
+  /// Saves as a one-output step does: the checks that run
   /// <c>BeforeWrite</c> judge the value first, and a failed
   /// <see cref="CheckSeverity.Error"/> check fails the save with
   /// <see cref="RuntimeError.CheckFailed"/> and nothing is written. Otherwise
@@ -494,13 +494,13 @@ public sealed class Item<T>
   /// <summary>
   /// Load what's stored and judge it with the checks that run at
   /// <paramref name="timings"/> for an item in <paramref name="role"/>,
-  /// reusing cached passes (ADR 0014): with a <see cref="CheckCache.Current"/>,
+  /// reusing cached passes: with a <see cref="CheckCache.Current"/>,
   /// a check whose pass was recorded against the stored fingerprint and its
   /// current definition doesn't run, and nothing is loaded when no check
   /// is left to run (unless <paramref name="needValue"/>). Outcomes judged on
   /// every row are recorded; a sample's aren't. The observations that run at
   /// <paramref name="timings"/> are computed on the same snapshot (never on a
-  /// sample), or reused from the cache the same way (ADR 0017).
+  /// sample), or reused from the cache the same way.
   /// </summary>
   /// <returns>
   /// The value the checks judged (<c>default</c> when nothing was loaded) and
@@ -666,8 +666,8 @@ public sealed class Item<T>
   /// <summary>
   /// <paramref name="source"/> (this item's rows, streamed) judged as it's
   /// pulled by the checks that run at <paramref name="timing"/> for an item
-  /// the run reads (ADR 0013's streaming mode), reusing cached passes and
-  /// recording what a full read settles (ADR 0014). The source itself when no
+  /// the run reads (streaming mode), reusing cached passes and
+  /// recording what a full read settles. The source itself when no
   /// check is left to run.
   /// </summary>
   internal FlowIO<FlowSource<TRow>> JudgeStreamAt<TRow>(CheckAt timing, FlowSource<TRow> source)

@@ -236,7 +236,7 @@ public static class BulkTransferNegotiation
   {
     if (target is ISupportsStreamingSink<T> direct)
       return direct;
-    // The same holds for an anchor-level constraint (ADR 0011).
+    // The same holds for an anchor-level constraint.
     return target is Item<IEnumerable<T>> { PermitsWrite: true } item
       ? item.Storage as ISupportsStreamingSink<T>
       : null;

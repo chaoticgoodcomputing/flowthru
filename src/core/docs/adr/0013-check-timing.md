@@ -1,39 +1,45 @@
 ---
-status: proposed
+status: accepted
 contexts:
   - /src/core
-exemplars: []
+exemplars:
+  - /src/core/Flowthru.Core/Data/Quality/CheckAt.cs
+  - /src/core/Flowthru.Core/Step/StepOutputs.cs
+  - /src/core/Flowthru.Core.SourceGenerators/Catalog/CheckTimingAnalyzer.cs
+  - /examples/starter/SpaceflightsFUnit/Data/_02_Intermediate/Catalog.Intermediate.cs
 ---
 
 # Each check runs at a set of timings, declared or derived, and pre-flight depth becomes a check timing
 
 A check ([0012](/src/core/docs/adr/0012-catalog-items-declare-checks.md)) could run at several moments: before a step's output is written, after it lands in the store, before another step reads it, at pre-flight, or on demand outside any run. These judge different data. A value in memory can pass and be stored as something that fails (CSV drops decimal precision and the null-vs-"" distinction). A uniqueness check before an *append* only sees the new rows. Raw inputs and cached outputs are never written in the run at all. And a pre-flight check on an input can be stale by the time the step reads it.
 
-Today the only knob is run-wide: `ValidationDepth` ([ValidationDepth.cs](/src/core/Flowthru.Core/Flow/ValidationDepth.cs), [0007](/src/core/docs/adr/0007-hermetic-preflight-depth-and-structural-validation-as-data.md)) decides how many rows pre-flight inspects, for every item at once. Checks need per-check timing, without making every catalog author reason about every timing for every check.
+Before this decision the only knob was run-wide: `ValidationDepth` ([ValidationDepth.cs](/src/core/Flowthru.Core/Flow/ValidationDepth.cs), [0007](/src/core/docs/adr/0007-hermetic-preflight-depth-and-structural-validation-as-data.md)) decided how many rows pre-flight inspected, for every item at once. Checks need per-check timing, without making every catalog author reason about every timing for every check.
 
 ## Decided
 
 - **The timings are a flags enum, `CheckAt`.** `PreFlightSample` (pre-flight on a sample; formerly Shallow), `PreFlightFull` (pre-flight on every row; formerly Deep), `BeforeWrite` (the value a step returned, before save), `AfterWrite` (what the store holds after save), `BeforeRead` (what the store holds when a step loads it), `OnDemand` (`flowthru check`, run by cron or CI), and the shorthand `Promise = BeforeWrite | AfterWrite`.
-- **Each check runs at a set of timings: its `at:`.** An item's checks form a checks × timings matrix that's sparse (many cells can't happen) and repetitive (most checks share a row). `at:` is a check's row. `.Checks(at: …, group: g => g.Check(…).CheckEach(…))` groups checks that share a row, so each check is still written once.
+- **Each check runs at a set of timings: its `at:`.** An item's checks form a checks × timings matrix that's sparse (many cells can't happen) and repetitive (most checks share a row). `at:` is a check's row. `.CheckGroup(at: …, group: g => g.Check(…).CheckEach(…))` groups checks that share a row, so each check is still written once.
 - **Without `at:`, a check is `Auto`.** The engine derives its timings from facts it already has:
   - configuration items: pre-flight;
   - items the run doesn't write: `PreFlightSample` for row checks, `PreFlightFull` for dataset checks, plus `BeforeRead`;
   - items the run writes: `BeforeWrite`, plus `AfterWrite` when the binding appends or merges, or its format loses information;
   - memory-bound items: `BeforeWrite` only, since later timings see the same immutable reference.
-- **An explicit set narrows; it never forces an impossible cell.** The engine drops cells that can't happen and reports explicit requests it can't honor: `BeforeWrite`/`AfterWrite` on an item constrained `CanWrite = false` (analyzer), `PreFlightSample` on a dataset check (analyzer: a sample can show duplicates exist but never that none do), a resource check at a non-pre-flight timing (analyzer). `AfterWrite` on a memory binding collapses into `BeforeWrite`.
-- **Pre-flight depth is now chosen per check.** `--depth shallow` runs the `PreFlightSample` checks, `--depth deep` runs both pre-flight tiers. The run-wide `None` and `Hermetic` rungs of [0007](/src/core/docs/adr/0007-hermetic-preflight-depth-and-structural-validation-as-data.md) stay. Configuration items' checks run at `Hermetic`: values already loaded into `IConfiguration` at host build count as in-process state. Providers that fetch lazily (such as Key Vault) stay `Shallow`.
-- **Bindings declare the traits `Auto` needs.** Write mode (overwrite, append, merge) and whether the binding can stage writes (temp file then rename, transaction then commit) come from the binding description. Whether a round-trip can change values is a property of the *format*, so the format extension declares it, not the user's `.Bind`.
+- **An explicit set narrows; it never forces an impossible cell.** The engine drops cells that can't happen and reports explicit requests it can't honor: `BeforeWrite`/`AfterWrite` on an item constrained `CanWrite = false` (analyzer), `PreFlightSample` on a dataset check (analyzer: a sample can show duplicates exist but never that none do), a resource check at a non-pre-flight timing (analyzer). These are FT1403, FT1402 and FT1404; a grouped check whose `at:` shares no timing with its group's is FT1409. `AfterWrite` on a memory binding collapses into `BeforeWrite`.
+- **Built-in checks only take pre-flight and on-demand timings.** They probe the store, so `BeforeWrite` and `AfterWrite` never apply to them (FT1407 reports an explicit request). Under `Auto`, exists, conforms and write target run on the pre-flight sample and deserializes on the full tier; on an item the run writes, the read-side built-ins run on demand, since the data they would judge isn't there before the run.
+- **Pre-flight depth is now chosen per check.** `--depth shallow` runs the `PreFlightSample` checks, `--depth deep` runs both pre-flight tiers, built-ins included. The run-wide `None` and `Hermetic` rungs of [0007](/src/core/docs/adr/0007-hermetic-preflight-depth-and-structural-validation-as-data.md) stay. Configuration items' checks run at `Hermetic`: values already loaded into `IConfiguration` at host build count as in-process state. Providers that fetch lazily (such as Key Vault) should stay `Shallow`; Flowthru can't yet tell them apart, so every configuration item's checks run at `Hermetic`.
+- **Bindings declare the traits `Auto` needs.** Write mode (overwrite, append, merge) and whether the binding can stage writes (temp file then rename, transaction then commit) come from the binding description (`BindingTraits`). A staged file write goes to a hidden `.{name}.flowthru-staged-{guid}` file, and pre-flight sweeps leftovers of a crashed run (non-dry runs only). Whether a round-trip can change values is a property of the *format*, so the format extension declares it, not the user's `.Bind`.
+- **Timings are universal; the guarantee depends on the binding.** No binding adds or removes a timing, because timings are the Catalog Developer's promise. What differs is what a timing guarantees, which follows from how the binding carries the check out: when it stages, failing data is never visible; when it writes in place, failing data is written and then marked invalid. The binding-capability work names these ways of honoring a timing (staged, inline, separate read, unsupported); a later ADR records them when that lands, and the docs state the guarantee for each.
 - **What a failure does depends on when it happens.**
   - `BeforeWrite`: the step fails and nothing is written.
-  - `AfterWrite` with staged writes: the write isn't promoted.
-  - `AfterWrite` without staged writes: the step fails and the item is marked invalid in the check cache ([0014](/src/core/docs/adr/0014-check-results-cached-per-fingerprint.md)). Downstream steps refuse to read it until it's rewritten and passes. The data stays in the store so it can be inspected.
+  - `AfterWrite` with staged writes: the write isn't promoted. A step's staged outputs are promoted one at a time, so promotion isn't atomic across outputs: if one fails to promote, the outputs before it keep their new data and it and the rest keep their old data.
+  - `AfterWrite` without staged writes: the step fails and the item is marked invalid in the check cache ([0014](/src/core/docs/adr/0014-check-results-cached-per-fingerprint.md)). Downstream steps, streamed reads included, refuse to read it. The data stays in the store so it can be inspected. The mark lifts when a step rewrites the item and its checks pass, or when `flowthru check` finds that the check that set the mark now passes and no other check in its report fails at `Error`.
   - `BeforeRead`: the consuming step doesn't run.
   - Pre-flight: the run doesn't start.
 
   `severity:` overrides all of these: `Warn` and `Info` failures are reported, and nothing stops.
-- **Streaming and caching aren't timings.** Streaming is a mode of `BeforeWrite`/`BeforeRead` when a transfer streams: row checks run per row, dataset metrics are folds that settle at end of stream, and a streaming sink's transaction rolls back on failure. Caching is what makes a check selected at several timings run once per fingerprint ([0014](/src/core/docs/adr/0014-check-results-cached-per-fingerprint.md)).
+- **Streaming and caching aren't timings.** Streaming is a mode of `BeforeWrite`/`BeforeRead` when a transfer streams, or when a step reads through `.AsStream()`: row checks run per row, dataset metrics are folds that settle at end of stream, and a streaming sink's transaction rolls back on failure. A streamed target's `AfterWrite` checks run on what the store holds once the stream commits, with unstaged semantics (the step fails, the item is marked invalid, the data stays). The pre-flight sample tier reads only the sample, through the binding's streaming view where it has one. Caching is what makes a check selected at several timings run once per fingerprint ([0014](/src/core/docs/adr/0014-check-results-cached-per-fingerprint.md)).
 - **Testing isn't a timing.** FUnit evaluates every check against its fixture regardless of `at:` ([0015](/src/core/docs/adr/0015-funit-item-tests.md)).
-- **The resolved matrix is shown, not written.** It's three-dimensional (checks × timings × environments), because binding traits differ per environment. `flowthru catalog list --env <name>` prints it per environment.
+- **The resolved matrix is shown, not written.** It's three-dimensional (checks × timings × environments), because binding traits differ per environment. `flowthru catalog list --env <name>` prints it per environment: resource-check rows first, once per resource and label, then each item's checks, with observation rows ([0017](/src/core/docs/adr/0017-observations.md)) marked ◆.
 
 ## Public API surface (Flow / Catalog developer)
 
@@ -45,7 +51,7 @@ public IItem<IEnumerable<CompanySchema>> Companies =>
       condition: c => c.CompanyRating.Length == 0 || Percent.IsMatch(c.CompanyRating),
       label: "rating should be a percentage or blank",
       at: CheckAt.PreFlightSample | CheckAt.BeforeRead)
-    .Checks(at: CheckAt.PreFlightFull | CheckAt.BeforeRead | CheckAt.OnDemand, group: g => g
+    .CheckGroup(at: CheckAt.PreFlightFull | CheckAt.BeforeRead | CheckAt.OnDemand, group: g => g
       .Check(condition: r => r.DuplicateValues(c => c.Id).MustBe(0), label: "ids should be unique")
       .Check(
         condition: r => r.InvalidValues(c => c.IataApproved, validValues: ["t", "f"])
@@ -84,13 +90,4 @@ An explicit `at:` is a subset of the possible timings, never a superset. The eng
 
 - **Flow / Catalog developer**: most checks need no `at:`. `--depth` keeps its meaning but now selects check tiers. A failed `AfterWrite` check leaves data in place, marked invalid, rather than deleting it.
 - **Extension developer**: new traits on binding descriptions and formats; streaming sinks must be transactional under checks.
-- **Core developer**: a hook between a step returning and its save (for `BeforeWrite`); a scheduler that resolves `Auto` per environment; an "invalid item" state honored by readers.
-
-## Anchor code
-
-To be changed by the implementation:
-
-- [src/core/Flowthru.Core/Flow/ValidationDepth.cs](/src/core/Flowthru.Core/Flow/ValidationDepth.cs) — Shallow/Deep select check tiers
-- [src/core/Flowthru.Core/Data/Storage/StorageTraits.cs](/src/core/Flowthru.Core/Data/Storage/StorageTraits.cs) — write mode, staged writes
-- [src/core/Flowthru.Core/Data/Storage/ISupportsStreamingSink.cs](/src/core/Flowthru.Core/Data/Storage/ISupportsStreamingSink.cs) — rollback on a failed check
-- [src/core/Flowthru.Core/Data/Storage/MemoryStorageAdapter.cs](/src/core/Flowthru.Core/Data/Storage/MemoryStorageAdapter.cs) — `AfterWrite` collapses into `BeforeWrite`
+- **Core developer**: a hook between a step returning and its save (for `BeforeWrite`); a scheduler that resolves `Auto` per environment; an "invalid item" state honored by readers. `ResolveCheckTimings` and `CheckAsync` report a failed pre-flight as the public `PreFlightFailedException`.

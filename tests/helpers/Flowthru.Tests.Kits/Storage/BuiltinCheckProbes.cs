@@ -6,7 +6,7 @@ using Flowthru.Prelude;
 namespace Flowthru.Tests.Kits.Storage;
 
 /// <summary>
-/// Run one of an item's built-in check probes (ADR 0012) and hand back the
+/// Run one of an item's built-in check probes and hand back the
 /// probe errors, the way pre-flight sees them.
 /// </summary>
 public static class BuiltinCheckProbes

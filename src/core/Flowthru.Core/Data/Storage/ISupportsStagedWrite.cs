@@ -3,8 +3,8 @@ namespace Flowthru.Data.Storage;
 /// <summary>
 /// Optional capability: a storage adapter that can write a value without
 /// making it visible yet (a temp file then rename, a transaction then commit),
-/// so the engine can check what landed before promoting it (ADR 0013's
-/// <c>AfterWrite</c>). The engine stages only when the item's binding reports
+/// so the engine can check what landed before promoting it
+/// (<c>AfterWrite</c>). The engine stages only when the item's binding reports
 /// <see cref="Catalog.BindingTraits.StagesWrites"/>.
 /// </summary>
 /// <typeparam name="T">The container type the adapter saves.</typeparam>

@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Flowthru.Core.Tests.Caching;
 
 /// <summary>
-/// ADR 0017 through the host: observations run at their timings, are
+/// Observations through the host: observations run at their timings, are
 /// reported on the run's <see cref="FlowResult"/>, are cached by item
 /// fingerprint next to check results, and never fail a run.
 /// </summary>

@@ -7,7 +7,7 @@ using Microsoft.Extensions.Configuration;
 namespace Flowthru.Extensions.Xml.Tests;
 
 /// <summary>
-/// ADR 0011: <c>.Bind(b =&gt; b.Xml().AtPath(…))</c> yields an inspectable XML
+/// <c>.Bind(b =&gt; b.Xml().AtPath(…))</c> yields an inspectable XML
 /// binding description (one document per file).
 /// </summary>
 [TestFixture]

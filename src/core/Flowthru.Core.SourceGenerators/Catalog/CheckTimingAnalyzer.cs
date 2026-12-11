@@ -10,14 +10,14 @@ using Microsoft.CodeAnalysis.Operations;
 namespace Flowthru.Core.SourceGenerators.Catalog;
 
 /// <summary>
-/// Reports explicit check timings (<c>at:</c>) the engine can't honor
-/// (ADR 0013): FT1402 for a dataset check on a pre-flight sample, FT1403 for
+/// Reports explicit check timings (<c>at:</c>) the engine can't honor:
+/// FT1402 for a dataset check on a pre-flight sample, FT1403 for
 /// <c>BeforeWrite</c>/<c>AfterWrite</c> on an item constrained
 /// <c>CanWrite = false</c>, FT1404 for a resource check outside pre-flight
 /// and on-demand, FT1407 for a built-in check outside the timings it can
 /// run at (or a write target on a read-only item, grouped or not), FT1408
 /// for an observation at a pre-flight sample or a write timing on a
-/// read-only item (ADR 0017), and FT1409 for a grouped check whose own
+/// read-only item, and FT1409 for a grouped check whose own
 /// <c>at:</c> shares no timing with its group's.
 /// </summary>
 /// <remarks>

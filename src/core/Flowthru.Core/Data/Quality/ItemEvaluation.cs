@@ -4,10 +4,10 @@ namespace Flowthru.Data.Quality;
 
 /// <summary>
 /// Every check on one item, evaluated at full depth against what it stores:
-/// how FUnit item tests judge a fixture (ADR 0015).
+/// how FUnit item tests judge a fixture.
 /// </summary>
 /// <remarks>
-/// Unlike pre-flight, no timing (ADR 0013) or check cache (ADR 0014) applies:
+/// Unlike pre-flight, no timing or check cache applies:
 /// the read-side built-ins the item declares run on every row, then, if they
 /// pass, every declared check. "write target should be reachable" doesn't run
 /// (its probe writes to the store, and a fixture is read), and neither do

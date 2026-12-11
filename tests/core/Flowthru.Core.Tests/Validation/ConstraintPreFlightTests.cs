@@ -12,7 +12,7 @@ using static Flowthru.Core.Tests.Catalog.Stage;
 namespace Flowthru.Core.Tests.Validation;
 
 /// <summary>
-/// ADR 0011: <c>.Constrain</c> is a requirement on the binding, checked at
+/// <c>.Constrain</c> is a requirement on the binding, checked at
 /// hermetic pre-flight against the selected environment's binding. A binding
 /// that can't meet it, or a flow that does what it forbids, fails pre-flight
 /// before any step runs.

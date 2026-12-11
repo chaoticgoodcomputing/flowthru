@@ -24,7 +24,7 @@ public partial record Settings
 
 /// <summary>
 /// A catalog whose item tests run through the generated NUnit runners, as a
-/// Catalog Developer's would (ADR 0015). The production bindings point at
+/// Catalog Developer's would. The production bindings point at
 /// files that don't exist: item tests must never read them.
 /// </summary>
 public partial class ItemTestCatalog : CatalogAbstract
@@ -68,7 +68,7 @@ public partial class ItemTestCatalog : CatalogAbstract
     [JsonFixture("Fixtures/companies_typical.json")]
     public void Typical_PassesEveryCheck() { }
 
-    // Observations are values, asserted in the body by label (ADR 0017).
+    // Observations are values, asserted in the body by label.
     [JsonFixture("Fixtures/companies_typical.json")]
     public void Typical_MaxRating(ItemReport<Company> report) =>
       Assert.That(report.Observed<decimal>(label: MaxRating), Is.EqualTo(0.9m));

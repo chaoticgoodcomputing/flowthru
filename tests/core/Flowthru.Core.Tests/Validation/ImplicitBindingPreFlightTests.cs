@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Flowthru.Core.Tests.Validation;
 
 /// <summary>
-/// ADR 0011: an item with no <c>.Bind</c> gets an in-memory binding only as
+/// An item with no <c>.Bind</c> gets an in-memory binding only as
 /// an intermediate, written and read within the run. An implicitly bound item
 /// the run reads but no step in it writes would always be empty, so hermetic
 /// pre-flight fails it with <see cref="PreFlightError.BindingFailed"/> (FT3011)

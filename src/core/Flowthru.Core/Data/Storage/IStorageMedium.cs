@@ -54,8 +54,8 @@ public interface IStorageMedium
     FlowIO<ValidationResult>.Pure(ValidationResult.Success());
 
   /// <summary>
-  /// Conflict resources this medium's reads and writes contend on
-  /// ([ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md)). Default: none — a filesystem file has no shared-resource
+  /// Conflict resources this medium's reads and writes contend on.
+  /// Default: none — a filesystem file has no shared-resource
   /// contention. A networked medium (HTTP, S3) backed by a rate-limited or
   /// single-writer endpoint declares it here; <see cref="ComposedStorageAdapter{TContainer, TRow}"/>
   /// surfaces these up to the item so the scheduler can gate concurrent
