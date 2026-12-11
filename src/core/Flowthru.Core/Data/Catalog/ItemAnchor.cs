@@ -97,7 +97,7 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
       : Array.Empty<string>();
 
   /// <summary>
-  /// <c>true</c> when the item is transient (<see cref="Transient"/>): Core
+  /// <c>true</c> when the item is declared <c>.Transient()</c>: Core
   /// clears it after a run that succeeds.
   /// </summary>
   public bool IsTransient => Traits.Transient;
