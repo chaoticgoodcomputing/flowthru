@@ -6,7 +6,7 @@ import testAffected from './test-affected.js';
 import stopHook from './_stop-hook.cjs';
 
 const HOOK = fileURLToPath(new URL('./test-affected.js', import.meta.url));
-const { buildResult, testRuns, dotnetProjects } = testAffected;
+const { buildResult, testRuns, dotnetProjects, affectedBase } = testAffected;
 const { mainlineBase } = stopHook;
 
 describe('mainlineBase', () => {
@@ -26,6 +26,27 @@ describe('mainlineBase', () => {
   it('is null when there is no main branch to compare against', () => {
     repo.git('branch', '-m', 'main', 'trunk');
     assert.equal(mainlineBase(repo.root), null);
+  });
+});
+
+describe('affectedBase', () => {
+  let repo;
+  beforeEach(() => {
+    repo = makeRepo({ 'a.txt': 'a\n' });
+  });
+  afterEach(() => repo.dispose());
+
+  it("is HEAD's parent, so only the last commit and uncommitted work count", () => {
+    repo.git('checkout', '-q', '-b', 'feature');
+    repo.commit('earlier work', { 'b.txt': 'b\n' });
+    const parent = repo.git('rev-parse', 'HEAD');
+    repo.commit('last commit', { 'c.txt': 'c\n' });
+    assert.equal(affectedBase(repo.root), parent);
+  });
+
+  it('is HEAD when HEAD is the first commit', () => {
+    assert.equal(repo.git('rev-list', '--count', 'HEAD'), '1');
+    assert.equal(affectedBase(repo.root), 'HEAD');
   });
 });
 
@@ -132,5 +153,16 @@ describe('buildResult', () => {
     });
     assert.equal(out.decision, undefined);
     assert.match(out.systemMessage, /passed/);
+  });
+
+  it('keeps a pass to one line, without the per-project table', () => {
+    const out = buildResult({
+      ...base,
+      timedOut: false,
+      exitCode: 0,
+      projectsCompleted: new Map([['Foo.Tests', { status: 'passed', failed: 0, passed: 1, skipped: 0, total: 1 }]]),
+    });
+    assert.equal(out.systemMessage.split('\n').length, 1);
+    assert.doesNotMatch(out.systemMessage, /Project Status|Foo\.Tests/);
   });
 });
