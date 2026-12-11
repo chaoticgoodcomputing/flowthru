@@ -1,0 +1,208 @@
+using Flowthru.Data.Storage;
+
+namespace Flowthru.Data.Catalog;
+
+/// <summary>
+/// Base record for a <b>file format</b>: the half of a file binding that says
+/// how values become bytes, with its options and no location. A medium
+/// supplies the location: <c>b.Json().AtPath("orders.json")</c> for a local
+/// file, or a medium package's own method for a remote one.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Format options come before the medium (<c>b.Csv().WithDelimiter(';').AtPath(…)</c>).
+/// A format alone is not a binding, so <c>.Bind(b =&gt; b.Json())</c> doesn't
+/// compile.
+/// </para>
+/// <para>
+/// A format declares what it can do by implementing capability interfaces
+/// (<see cref="IStreamableBinding{TRow}"/>, <see cref="IStreamingSinkBinding{TRow}"/>,
+/// <see cref="IStagedWriteBinding{T}"/>). Their obligations read the live
+/// medium from <see cref="BindingContext.Medium"/> through <see cref="MediumOf"/>.
+/// A derived format reports its options from <see cref="OptionValues"/> and
+/// reads them back in <see cref="WithOptionValues"/>.
+/// </para>
+/// </remarks>
+/// <typeparam name="T">The value one file holds.</typeparam>
+/// <typeparam name="TSelf">The deriving record.</typeparam>
+public abstract record FileFormat<T, TSelf> : IAnd<TSelf, TSelf>
+  where T : notnull
+  where TSelf : FileFormat<T, TSelf>
+{
+  /// <summary>This format as its own type (<c>=&gt; this</c>).</summary>
+  protected abstract TSelf Self { get; }
+
+  /// <summary>Canonical lowercase name of the format (<c>"json"</c>).</summary>
+  public abstract string Format { get; }
+
+  /// <summary>
+  /// The file pattern a directory of this format matches by default
+  /// (<c>"*.json"</c>).
+  /// </summary>
+  public abstract string DefaultFilePattern { get; }
+
+  /// <summary>
+  /// <c>true</c> when the format writes whole values, so its adapter stages a
+  /// write on a medium that can (temporary file, then rename). Default <c>true</c>.
+  /// </summary>
+  protected virtual bool StagesWrites => true;
+
+  /// <summary>
+  /// <c>true</c> when the format's round trip can change values, so <c>Auto</c>
+  /// checks also run <c>AfterWrite</c>. Default <c>false</c>.
+  /// </summary>
+  protected virtual bool LossyRoundTrip => false;
+
+  /// <summary>The traits that decide when the item's checks run.</summary>
+  public BindingTraits Traits =>
+    new() { StagesWrites = StagesWrites, LossyRoundTrip = LossyRoundTrip };
+
+  /// <summary>
+  /// Build the live adapter that reads and writes this format through
+  /// <paramref name="medium"/>.
+  /// </summary>
+  public abstract IStorageAdapter<T> CreateAdapter(IStorageMedium medium, BindingContext context);
+
+  /// <summary>
+  /// Store the value in a local file at <paramref name="path"/>. A relative
+  /// path resolves against the data root registered with <c>UseDataRoot(…)</c>.
+  /// A path with a URI scheme (<c>s3://</c>) is a pre-flight error: bind a
+  /// remote location through its medium's method.
+  /// </summary>
+  public FileBinding<T, TSelf, LocalMedium> AtPath(string path) =>
+    new(Self, new LocalMedium(path));
+
+  /// <summary>
+  /// Store the value at <paramref name="uri"/>, opened through the host's
+  /// storage-medium resolver by its scheme (<c>s3://</c>, <c>https://</c>).
+  /// A stopgap until each remote medium has its own method; it promises no
+  /// capability (see <see cref="UriMedium"/>).
+  /// </summary>
+  public FileBinding<T, TSelf, UriMedium> AtUri(string uri) => new(Self, new UriMedium(uri));
+
+  /// <summary>
+  /// The format's configurable options, keyed by configuration key. Only set
+  /// options need appear.
+  /// </summary>
+  protected virtual IEnumerable<KeyValuePair<string, string>> OptionValues() => [];
+
+  /// <summary>
+  /// A copy with the options found in <paramref name="values"/> applied.
+  /// Unknown keys are ignored; a malformed value throws, naming its key.
+  /// </summary>
+  protected virtual TSelf WithOptionValues(IReadOnlyDictionary<string, string> values) => Self;
+
+  internal IEnumerable<KeyValuePair<string, string>> Options => OptionValues();
+
+  internal TSelf WithOptions(IReadOnlyDictionary<string, string> values) =>
+    WithOptionValues(values);
+
+  /// <summary>
+  /// The live medium the file binding built for this format, from
+  /// <paramref name="context"/>. Capability obligations call it.
+  /// </summary>
+  /// <exception cref="InvalidOperationException">
+  /// <paramref name="context"/> carries no medium: the obligation was called
+  /// other than through a file binding.
+  /// </exception>
+  protected IStorageMedium MediumOf(BindingContext context)
+  {
+    ArgumentNullException.ThrowIfNull(context);
+    return context.Medium
+      ?? throw new InvalidOperationException(
+        $"The {Format} format needs a medium, but the binding context carries none. "
+          + "Formats are used through a file binding (b.Json().AtPath(…))."
+      );
+  }
+
+  TSelf IAnd<TSelf, TSelf>.Left => Self;
+
+  TSelf IAnd<TSelf, TSelf>.Right => Self;
+}
+
+/// <summary>
+/// A file binding: one <see cref="FileFormat{T, TSelf}"/> joined with one
+/// <see cref="Medium{TSelf}"/>. Any format works on any medium, and the
+/// binding's capabilities are what its two halves declare, so no type exists
+/// per format and medium pair.
+/// </summary>
+/// <typeparam name="T">The value one file holds.</typeparam>
+/// <typeparam name="TFormat">The format half.</typeparam>
+/// <typeparam name="TMedium">The medium half.</typeparam>
+public sealed record FileBinding<T, TFormat, TMedium> : IBinding<T, TFormat, TMedium>, IComposedBinding
+  where T : notnull
+  where TFormat : FileFormat<T, TFormat>
+  where TMedium : Medium<TMedium>
+{
+  /// <summary>Join <paramref name="format"/> and <paramref name="medium"/>.</summary>
+  public FileBinding(TFormat format, TMedium medium)
+  {
+    FormatPart = format ?? throw new ArgumentNullException(nameof(format));
+    MediumPart = medium ?? throw new ArgumentNullException(nameof(medium));
+  }
+
+  /// <inheritdoc/>
+  public TFormat FormatPart { get; private init; }
+
+  /// <inheritdoc/>
+  public TMedium MediumPart { get; private init; }
+
+  /// <inheritdoc/>
+  public string Format => FormatPart.Format;
+
+  /// <inheritdoc/>
+  public BindingTraits Traits => FormatPart.Traits;
+
+  /// <inheritdoc/>
+  /// <remarks>The medium's values (its location), then the format's options.</remarks>
+  public IReadOnlyDictionary<string, string> Values
+  {
+    get
+    {
+      var values = new Dictionary<string, string>(MediumPart.Values);
+      foreach (var (key, value) in FormatPart.Options)
+        values[key] = value;
+      return values;
+    }
+  }
+
+  /// <inheritdoc cref="IBinding{T, TFormat, TMedium}.WithValues"/>
+  public FileBinding<T, TFormat, TMedium> WithValues(IReadOnlyDictionary<string, string> values)
+  {
+    ArgumentNullException.ThrowIfNull(values);
+    return this with
+    {
+      FormatPart = FormatPart.WithOptions(values),
+      MediumPart = MediumPart.WithValues(values),
+    };
+  }
+
+  /// <inheritdoc/>
+  public IStorageAdapter<T> CreateAdapter(BindingContext context)
+  {
+    ArgumentNullException.ThrowIfNull(context);
+    var medium = MediumPart.CreateMedium(context);
+    return FormatPart.CreateAdapter(medium, context.WithMedium(medium));
+  }
+
+  IBinding<T> IBinding<T>.WithValues(IReadOnlyDictionary<string, string> values) =>
+    WithValues(values);
+
+  IBinding<T, TFormat, TMedium> IBinding<T, TFormat, TMedium>.WithValues(
+    IReadOnlyDictionary<string, string> values
+  ) => WithValues(values);
+
+  BindingContext IComposedBinding.WithLiveMedium(BindingContext context) =>
+    context.WithMedium(MediumPart.CreateMedium(context));
+
+}
+
+/// <summary>
+/// A binding whose format half needs a live medium in the context its
+/// capability obligations receive.
+/// </summary>
+internal interface IComposedBinding
+{
+  /// <summary><paramref name="context"/> carrying this binding's live medium.</summary>
+  BindingContext WithLiveMedium(BindingContext context);
+}

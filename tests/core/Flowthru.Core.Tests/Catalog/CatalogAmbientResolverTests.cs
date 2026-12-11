@@ -71,7 +71,7 @@ public class CatalogAmbientResolverTests
   {
     // End-to-end DI: register a fake-scheme provider, then a catalog that
     // declares an item with a non-file URI. The catalog must transparently
-    // pick up the resolver from DI so .AtPath("custom://...") works.
+    // pick up the resolver from DI so .AtUri("custom://...") works.
     var services = new ServiceCollection();
     services.AddSingleton<IStorageMediumProvider>(new FakeMediumProvider("custom"));
     services.AddFlowthru(b =>
@@ -98,7 +98,7 @@ public class CatalogAmbientResolverTests
     public IItem<AmbientRow> SingletonItem =>
       Declare(
         Item.Of<AmbientRow>("SingletonItem")
-          .Bind(b => b.Json().AtPath("custom://endpoint/data.json"))
+          .Bind(b => b.Json().AtUri("custom://endpoint/data.json"))
       );
   }
 
@@ -112,7 +112,7 @@ public class CatalogAmbientResolverTests
     public IItem<AmbientRow> RemoteItem =>
       Declare(
         Item.Of<AmbientRow>("RemoteItem")
-          .Bind(b => b.Json().AtPath("https://example.com/data.json"))
+          .Bind(b => b.Json().AtUri("https://example.com/data.json"))
       );
   }
 
@@ -123,7 +123,7 @@ public class CatalogAmbientResolverTests
 
     public IItem<AmbientRow> RemoteItem =>
       Declare(
-        Item.Of<AmbientRow>("RemoteItem").Bind(b => b.Json().AtPath("custom://endpoint/data.json"))
+        Item.Of<AmbientRow>("RemoteItem").Bind(b => b.Json().AtUri("custom://endpoint/data.json"))
       );
   }
 

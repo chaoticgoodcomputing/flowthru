@@ -19,35 +19,48 @@ public static class CatalogItemExtensions
   /// <c>IItem&lt;IEnumerable&lt;TRow&gt;&gt;</c> →
   /// <c>IReadOnlyItem&lt;FlowSource&lt;TRow&gt;&gt;</c>. The view's
   /// <c>Load()</c> yields a deferred <see cref="Prelude.FlowSource{TRow}"/>
-  /// whose peak read memory is O(batch), not O(file).
+  /// whose peak read memory is one batch, not the whole value.
   /// </summary>
   /// <remarks>
-  /// Read-only because composed streaming <em>writes</em> are out of scope
-  /// ([ADR-0008](/src/core/docs/adr/0008-streaming-reads-as-catalog-item-type.md)). Gated to streaming-capable composed formats: calling this on a
-  /// direct adapter (EFCore, Sheets, GQL) or a non-streaming format throws at
-  /// wire-up — a design-time error, never a silent O(file) materialise.
+  /// <para>
+  /// The item's declaration must opt in with <c>.Streamable()</c>, which makes
+  /// the compiler check that every binding streams. Calling it on an item
+  /// whose declaration didn't opt in is a design-time error (FT1414), with a
+  /// fix that adds the opt-in.
+  /// </para>
+  /// <para>
+  /// An item built directly from an adapter has no declaration; it streams
+  /// when its adapter does. The view is read-only: write through the item.
+  /// </para>
   /// </remarks>
+  /// <exception cref="InvalidOperationException">
+  /// The item can't stream: its declaration didn't opt into <c>.Streamable()</c>
+  /// (only reachable when FT1414 couldn't see the declaration), or it was
+  /// built from an adapter that doesn't stream.
+  /// </exception>
   public static IReadOnlyItem<FlowSource<TRow>> AsStream<TRow>(this IItem<IEnumerable<TRow>> item)
     where TRow : notnull
   {
-    if (item is null)
-      throw new ArgumentNullException(nameof(item));
-
-    var adapter = ResolveStorageAdapter(item);
-
-    if (adapter is not ISupportsStreamingView<TRow> streamable || !streamable.SupportsStreaming)
+    ArgumentNullException.ThrowIfNull(item);
+    var view = item switch
     {
-      throw new ArgumentException(
-        $"AsStream() requires item '{item.Label}' to be backed by a streaming-capable composed "
-          + $"format (an IFormatStreamReader<{typeof(TRow).Name}>). Its adapter "
-          + $"({adapter?.GetType().Name ?? "none"}) does not support streaming reads — direct "
-          + "adapters (EFCore, Sheets, GQL) and non-streaming formats cannot stream. Use the "
-          + "eager item, or a streaming-capable format.",
-        nameof(item)
-      );
-    }
-
-    return new StreamingItem<TRow>(item.Label, streamable, item);
+      Item<IEnumerable<TRow>> { Capabilities: { } capabilities } => capabilities.Get<
+        ISupportsStreamingView<TRow>
+      >(ItemCapability.Streamable)
+        ?? throw new InvalidOperationException(
+          $"Item '{item.Label}' isn't declared .Streamable(), so it has no .AsStream() view. "
+            + "Add .Streamable() to its declaration, before .Bind(…)."
+        ),
+      Item<IEnumerable<TRow>> direct => StreamingViews.Of<TRow>(direct.Storage)
+        ?? throw new InvalidOperationException(
+          $"Item '{item.Label}' was built from a {direct.Storage.GetType().Name}, which doesn't "
+            + "stream reads. Declare the item in a catalog with .Streamable(), or read it whole."
+        ),
+      _ => throw new InvalidOperationException(
+        $"Item '{item.Label}' is a {item.GetType().Name}, which has no .AsStream() view."
+      ),
+    };
+    return new StreamingItem<TRow>(item.Label, view, item);
   }
 
   /// <summary>

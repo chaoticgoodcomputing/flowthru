@@ -94,7 +94,7 @@ public class AsStreamTests
     );
     var item = new Item<IEnumerable<int>>("non-streaming", adapter);
 
-    Assert.Throws<ArgumentException>(() => item.AsStream());
+    Assert.Throws<InvalidOperationException>(() => item.AsStream());
   }
 
   [Test]

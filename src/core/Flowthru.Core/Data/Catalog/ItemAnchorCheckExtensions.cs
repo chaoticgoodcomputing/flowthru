@@ -38,8 +38,8 @@ public static class ItemAnchorCheckExtensions
   /// for as long as the data is unchanged (ADR 0014).
   /// </param>
   /// <param name="conditionSource">Filled in by the compiler.</param>
-  public static ItemAnchor<IEnumerable<TRow>, TEnv> CheckEach<TRow, TEnv>(
-    this ItemAnchor<IEnumerable<TRow>, TEnv> item,
+  public static TAnchor CheckEach<TRow, TEnv, TAnchor>(
+    this ItemAnchorBase<IEnumerable<TRow>, TEnv, TAnchor> item,
     Func<TRow, bool> condition,
     string label,
     CheckAt at = CheckAt.Auto,
@@ -48,6 +48,7 @@ public static class ItemAnchorCheckExtensions
     TimeSpan? ttl = null,
     [CallerArgumentExpression(nameof(condition))] string conditionSource = ""
   )
+    where TAnchor : ItemAnchorBase<IEnumerable<TRow>, TEnv, TAnchor>
   {
     ArgumentNullException.ThrowIfNull(item);
     return item.WithCheck(
@@ -86,8 +87,8 @@ public static class ItemAnchorCheckExtensions
   /// for as long as the data is unchanged (ADR 0014).
   /// </param>
   /// <param name="conditionSource">Filled in by the compiler.</param>
-  public static ItemAnchor<IEnumerable<TRow>, TEnv> Check<TRow, TEnv>(
-    this ItemAnchor<IEnumerable<TRow>, TEnv> item,
+  public static TAnchor Check<TRow, TEnv, TAnchor>(
+    this ItemAnchorBase<IEnumerable<TRow>, TEnv, TAnchor> item,
     Func<DatasetMetrics<TRow>, DatasetCondition<TRow>> condition,
     string label,
     CheckAt at = CheckAt.Auto,
@@ -96,6 +97,7 @@ public static class ItemAnchorCheckExtensions
     TimeSpan? ttl = null,
     [CallerArgumentExpression(nameof(condition))] string conditionSource = ""
   )
+    where TAnchor : ItemAnchorBase<IEnumerable<TRow>, TEnv, TAnchor>
   {
     ArgumentNullException.ThrowIfNull(item);
     return item.WithCheck(

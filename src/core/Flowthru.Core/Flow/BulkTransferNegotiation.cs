@@ -216,11 +216,12 @@ public static class BulkTransferNegotiation
   internal static ISupportsStreamingView<T>? ResolveStreamingView<T>(IItem<IEnumerable<T>> source)
     where T : notnull
   {
-    if (source is ISupportsStreamingView<T> { SupportsStreaming: true } direct)
+    if (StreamingViews.Of<T>(source) is { } direct)
       return direct;
 
-    var adapter = (source as Item<IEnumerable<T>>)?.Storage;
-    return adapter is ISupportsStreamingView<T> { SupportsStreaming: true } view ? view : null;
+    var item = source as Item<IEnumerable<T>>;
+    return item?.Capabilities?.Get<ISupportsStreamingView<T>>(ItemCapability.Streamable)
+      ?? StreamingViews.Of<T>(item?.Storage);
   }
 
   /// <summary>

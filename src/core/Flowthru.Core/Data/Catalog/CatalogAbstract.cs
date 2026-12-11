@@ -106,7 +106,36 @@ public abstract class CatalogAbstract
     ItemAnchor<T, TEnv> item,
     [CallerMemberName] string propertyName = ""
   )
+    where T : notnull => DeclareAnchor(item, propertyName);
+
+  /// <summary>
+  /// Declare a catalog item that opted into capabilities
+  /// (<c>.Streamable()</c>, <c>.Staged()</c>, …). Its binding's capability
+  /// views (<c>.AsStream()</c>, …) are built for the selected environment and
+  /// kept on the item.
+  /// </summary>
+  /// <example>
+  /// <code>
+  /// public IItem&lt;IEnumerable&lt;Order&gt;&gt; Orders =&gt;
+  ///   Declare(Item.Of&lt;IEnumerable&lt;Order&gt;&gt;("Orders")
+  ///     .Streamable()
+  ///     .Bind(b =&gt; b.Json().AtPath("orders.json")));
+  /// </code>
+  /// </example>
+  protected IItem<T> Declare<T, TEnv, TFormat, TMedium>(
+    ItemAnchor<T, TEnv, TFormat, TMedium> item,
+    [CallerMemberName] string propertyName = ""
+  )
     where T : notnull
+    where TFormat : class
+    where TMedium : class => DeclareAnchor(item, propertyName);
+
+  private IItem<T> DeclareAnchor<T, TEnv, TAnchor>(
+    ItemAnchorBase<T, TEnv, TAnchor> item,
+    string propertyName
+  )
+    where T : notnull
+    where TAnchor : ItemAnchorBase<T, TEnv, TAnchor>
   {
     ArgumentNullException.ThrowIfNull(item);
     try
@@ -155,11 +184,15 @@ public abstract class CatalogAbstract
     _replacedBindings[propertyName] = replacement;
   }
 
-  private Item<T> BindReplaced<T, TEnv>(ItemAnchor<T, TEnv> item, IBindingReplacement replacement)
+  private Item<T> BindReplaced<T, TEnv, TAnchor>(
+    ItemAnchorBase<T, TEnv, TAnchor> item,
+    IBindingReplacement replacement
+  )
     where T : notnull
+    where TAnchor : ItemAnchorBase<T, TEnv, TAnchor>
   {
     var context = new BindingContext(resolver: _resolver).ForItem(item.Label);
-    var binding = replacement.For<T>();
+    var (binding, evidence) = item.Resolve(context, replacement.For<T>());
     using var _scope = StorageMediumResolver.PushAmbient(_resolver);
     return new Item<T>(
       item.Label,
@@ -169,7 +202,10 @@ public abstract class CatalogAbstract
       structuralChecks: binding.StructuralChecks,
       observations: item.Observations,
       builtins: item.Builtins
-    );
+    )
+    {
+      Capabilities = CapabilitiesOf(binding, evidence, context),
+    };
   }
 
   /// <summary>
@@ -181,8 +217,9 @@ public abstract class CatalogAbstract
   /// <summary><c>true</c> once any item has been declared (and bound).</summary>
   private protected bool HasDeclaredItems => !_propertyCache.IsEmpty;
 
-  private IItem<T> Bind<T, TEnv>(ItemAnchor<T, TEnv> item)
+  private IItem<T> Bind<T, TEnv, TAnchor>(ItemAnchorBase<T, TEnv, TAnchor> item)
     where T : notnull
+    where TAnchor : ItemAnchorBase<T, TEnv, TAnchor>
   {
     var declared = item.Binding;
     if (item.BindsPerEnvironment)
@@ -203,19 +240,31 @@ public abstract class CatalogAbstract
           + "declares none. Add .Bind(b => …) to its declaration."
       );
     }
+    if (declared is null && item.Capabilities.Count > 0)
+    {
+      throw new InvalidOperationException(
+        $"Item '{item.Label}' opts into {string.Join(", ", item.Capabilities)} but declares "
+          + "no binding. Add .Bind(b => …) to its declaration."
+      );
+    }
     var context = _bindingContext ?? new BindingContext(resolver: _resolver);
-    var binding = ItemBindingException.Wrap(
+    var (binding, evidence) = ItemBindingException.Wrap(
       item.Label,
       () =>
-        RequireDeclaredResources(
-          item.Label,
-          context.Resolve(item.Label, declared ?? BindingBuilder<T>.Instance.Memory())
-        )
+      {
+        var (resolved, projected) = item.Resolve(
+          context,
+          declared ?? BindingBuilder<T>.Instance.Memory()
+        );
+        return (RequireDeclaredResources(item.Label, resolved), projected);
+      }
     );
     using var _scope = StorageMediumResolver.PushAmbient(context.Resolver ?? _resolver);
-    var adapter = ItemBindingException.Wrap(
+    var itemContext = context.ForItem(item.Label);
+    var adapter = ItemBindingException.Wrap(item.Label, () => binding.CreateAdapter(itemContext));
+    var capabilities = ItemBindingException.Wrap(
       item.Label,
-      () => binding.CreateAdapter(context.ForItem(item.Label))
+      () => CapabilitiesOf(binding, evidence, itemContext)
     );
     return new Item<T>(
       item.Label,
@@ -232,8 +281,27 @@ public abstract class CatalogAbstract
     )
     {
       BoundImplicitly = declared is null,
+      Capabilities = capabilities,
     };
   }
+
+  /// <summary>
+  /// The views the item's capability evidence builds over the resolved
+  /// <paramref name="binding"/>. A file binding's format half gets a context
+  /// carrying the binding's live medium.
+  /// </summary>
+  private static ItemCapabilities CapabilitiesOf<T>(
+    IBinding<T> binding,
+    IReadOnlyList<CapabilityEvidence> evidence,
+    BindingContext context
+  )
+    where T : notnull =>
+    evidence.Count == 0
+      ? ItemCapabilities.None
+      : ItemCapabilities.From(
+        evidence,
+        binding is IComposedBinding composed ? composed.WithLiveMedium(context) : context
+      );
 
   /// <summary>
   /// <paramref name="binding"/>, once every resource check it contributes is on

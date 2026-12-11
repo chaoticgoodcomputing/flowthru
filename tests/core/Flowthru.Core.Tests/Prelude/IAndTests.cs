@@ -1,3 +1,5 @@
+using Flowthru.Prelude;
+
 namespace Flowthru.Core.Tests.Prelude;
 
 /// <summary>

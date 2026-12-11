@@ -11,5 +11,5 @@ public static class TextExtensions
   /// <summary>
   /// Bind the item to a plain-text file: <c>.Bind(b =&gt; b.Text().AtPath(…))</c>.
   /// </summary>
-  public static TextBinding Text(this BindingBuilder<string> builder) => new();
+  public static TextFormat Text(this BindingBuilder<string> builder) => new();
 }

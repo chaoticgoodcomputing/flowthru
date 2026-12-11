@@ -1,0 +1,193 @@
+using System.Text.RegularExpressions;
+using Flowthru.Data.Storage;
+
+namespace Flowthru.Data.Catalog;
+
+/// <summary>
+/// Base record for a <b>medium</b>: the half of a file binding that says where
+/// the bytes live (a local file, an object store, a web server), as plain
+/// data. A file format (<see cref="FileFormat{T, TSelf}"/>) supplies the other
+/// half; <see cref="FileBinding{T, TFormat, TMedium}"/> joins them.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A medium declares what it can do by implementing capability interfaces
+/// (<see cref="IWritableMedium"/>, <see cref="IStagingMedium"/>,
+/// <see cref="IByteAddressableBinding"/>), so an anchor's opt-ins accept or
+/// reject it at compile time. A medium package adds one record and one entry
+/// method on <see cref="FileFormat{T, TSelf}"/>; no format changes.
+/// </para>
+/// <para>
+/// Like any description, constructing or re-valuing a medium performs no I/O.
+/// Only <see cref="CreateMedium"/> builds the live <see cref="IStorageMedium"/>.
+/// </para>
+/// </remarks>
+/// <typeparam name="TSelf">The deriving record.</typeparam>
+public abstract record Medium<TSelf> : IAnd<TSelf, TSelf>
+  where TSelf : Medium<TSelf>
+{
+  /// <summary>This medium as its own type (<c>=&gt; this</c>).</summary>
+  protected abstract TSelf Self { get; }
+
+  /// <summary>Where the bytes live, for display (a path or a URI).</summary>
+  public abstract string Location { get; }
+
+  /// <summary>
+  /// The medium's configurable values, keyed by configuration key under
+  /// <c>Flowthru:Catalog:&lt;Label&gt;</c>.
+  /// </summary>
+  public abstract IReadOnlyDictionary<string, string> Values { get; }
+
+  /// <summary>
+  /// A copy with the values found in <paramref name="values"/> applied;
+  /// unknown keys are ignored. Returns the medium's own type: configuration
+  /// can repoint a medium, never swap it for another kind.
+  /// </summary>
+  public abstract TSelf WithValues(IReadOnlyDictionary<string, string> values);
+
+  /// <summary>
+  /// Build the live medium for this (resolved) description. The only member
+  /// allowed to resolve services. A value the medium can't use (a remote
+  /// scheme in a local path) throws here, which pre-flight reports as a
+  /// binding failure.
+  /// </summary>
+  public abstract IStorageMedium CreateMedium(BindingContext context);
+
+  TSelf IAnd<TSelf, TSelf>.Left => Self;
+
+  TSelf IAnd<TSelf, TSelf>.Right => Self;
+}
+
+/// <summary>
+/// A file on the local filesystem: <c>b.Json().AtPath("orders.json")</c>. A
+/// relative path resolves against the data root registered with
+/// <c>UseDataRoot(…)</c>; configure it as <c>Flowthru:Catalog:&lt;Label&gt;:Path</c>.
+/// It can be written, stages writes (a hidden temporary name, then a rename),
+/// and is byte-addressable.
+/// </summary>
+public sealed partial record LocalMedium : Medium<LocalMedium>, IStagingMedium, IByteAddressableBinding
+{
+  /// <summary>A local file at <paramref name="path"/>.</summary>
+  /// <exception cref="ArgumentException"><paramref name="path"/> is blank.</exception>
+  public LocalMedium(string path)
+  {
+    if (string.IsNullOrWhiteSpace(path))
+      throw new ArgumentException("Path cannot be null or whitespace.", nameof(path));
+    Path = path;
+  }
+
+  /// <summary>The file path.</summary>
+  public string Path { get; private init; }
+
+  /// <inheritdoc/>
+  protected override LocalMedium Self => this;
+
+  /// <inheritdoc/>
+  public override string Location => Path;
+
+  /// <inheritdoc/>
+  public override IReadOnlyDictionary<string, string> Values =>
+    new Dictionary<string, string> { [BindingKeys.Path] = Path };
+
+  /// <inheritdoc/>
+  public override LocalMedium WithValues(IReadOnlyDictionary<string, string> values)
+  {
+    ArgumentNullException.ThrowIfNull(values);
+    return values.TryGetValue(BindingKeys.Path, out var path) && !string.IsNullOrWhiteSpace(path)
+      ? this with { Path = path }
+      : this;
+  }
+
+  /// <inheritdoc/>
+  /// <exception cref="InvalidOperationException">
+  /// The path starts with a URI scheme (<c>s3://</c>, <c>https://</c>):
+  /// <c>AtPath</c> is local-only.
+  /// </exception>
+  public override IStorageMedium CreateMedium(BindingContext context)
+  {
+    ArgumentNullException.ThrowIfNull(context);
+    if (SchemeOf(Path) is { } scheme)
+      throw new InvalidOperationException(
+        $"AtPath takes a local file path, but '{Path}' starts with {scheme}://. "
+          + "Bind a remote location through its medium's method instead of AtPath, "
+          + $"for example .AtUri(\"{Path}\")."
+      );
+    var resolver =
+      context.Resolver ?? StorageMediumResolver.Current ?? StorageMediumResolver.Filesystem;
+    return resolver.Resolve(Path);
+  }
+
+  /// <inheritdoc/>
+  public ISupportsByteLocation CreateByteLocation(BindingContext context) =>
+    CreateMedium(context) as ISupportsByteLocation ?? new FileStorageMedium(Path);
+
+  /// <summary>
+  /// The URI scheme <paramref name="path"/> starts with, or <c>null</c> for a
+  /// plain path. <c>file://</c> counts as local.
+  /// </summary>
+  internal static string? SchemeOf(string path)
+  {
+    var match = SchemePattern().Match(path);
+    return match.Success
+      && !string.Equals(match.Groups[1].Value, "file", StringComparison.OrdinalIgnoreCase)
+      ? match.Groups[1].Value
+      : null;
+  }
+
+  [GeneratedRegex("^([A-Za-z][A-Za-z0-9+.-]+)://")]
+  private static partial Regex SchemePattern();
+}
+
+/// <summary>
+/// A location given as a URI (<c>s3://bucket/key</c>, <c>https://host/path</c>),
+/// opened through the host's storage-medium resolver by its scheme:
+/// <c>b.Json().AtUri("s3://bucket/orders.json")</c>. Configure it as
+/// <c>Flowthru:Catalog:&lt;Label&gt;:Path</c>.
+/// </summary>
+/// <remarks>
+/// A stopgap until each remote medium has its own typed record. The scheme is
+/// only known at run time, so it promises no capability: it can't satisfy
+/// <c>.Staged()</c>, <c>.StreamingSink()</c> or <c>.ByteAddressable()</c>.
+/// </remarks>
+public sealed record UriMedium : Medium<UriMedium>
+{
+  /// <summary>A location at <paramref name="uri"/>.</summary>
+  /// <exception cref="ArgumentException"><paramref name="uri"/> is blank.</exception>
+  public UriMedium(string uri)
+  {
+    if (string.IsNullOrWhiteSpace(uri))
+      throw new ArgumentException("URI cannot be null or whitespace.", nameof(uri));
+    Uri = uri;
+  }
+
+  /// <summary>The URI.</summary>
+  public string Uri { get; private init; }
+
+  /// <inheritdoc/>
+  protected override UriMedium Self => this;
+
+  /// <inheritdoc/>
+  public override string Location => Uri;
+
+  /// <inheritdoc/>
+  public override IReadOnlyDictionary<string, string> Values =>
+    new Dictionary<string, string> { [BindingKeys.Path] = Uri };
+
+  /// <inheritdoc/>
+  public override UriMedium WithValues(IReadOnlyDictionary<string, string> values)
+  {
+    ArgumentNullException.ThrowIfNull(values);
+    return values.TryGetValue(BindingKeys.Path, out var uri) && !string.IsNullOrWhiteSpace(uri)
+      ? this with { Uri = uri }
+      : this;
+  }
+
+  /// <inheritdoc/>
+  public override IStorageMedium CreateMedium(BindingContext context)
+  {
+    ArgumentNullException.ThrowIfNull(context);
+    var resolver =
+      context.Resolver ?? StorageMediumResolver.Current ?? StorageMediumResolver.Filesystem;
+    return resolver.Resolve(Uri);
+  }
+}

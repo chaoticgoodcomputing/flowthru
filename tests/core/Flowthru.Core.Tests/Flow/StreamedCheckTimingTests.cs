@@ -168,7 +168,7 @@ public class StreamedCheckTimingTests
     var path = Path.Combine(_dir, "orders.json");
     await ItemFactory.Enumerable.Json<TestRow>("seed", path).Save(Rows).Run();
     return new SourceCatalog().Bind(
-      checks(Item.Of<IEnumerable<TestRow>>("orders")).Bind(b => b.Json().AtPath(path))
+      checks(Item.Of<IEnumerable<TestRow>>("orders")).Streamable().Bind(b => b.Json().AtPath(path))
     );
   }
 
@@ -283,9 +283,11 @@ public class StreamedCheckTimingTests
 
   private sealed class SourceCatalog : CatalogAbstract
   {
-    public IItem<IEnumerable<TestRow>> Bind(
-      ItemAnchor<IEnumerable<TestRow>, SingleEnvironment> anchor
-    ) => Declare(anchor, "Orders");
+    public IItem<IEnumerable<TestRow>> Bind<TFormat, TMedium>(
+      ItemAnchor<IEnumerable<TestRow>, SingleEnvironment, TFormat, TMedium> anchor
+    )
+      where TFormat : class
+      where TMedium : class => Declare(anchor, "Orders");
   }
 
   private sealed class CollectingSink<T>(int batchSize) : IFlowSink<T>

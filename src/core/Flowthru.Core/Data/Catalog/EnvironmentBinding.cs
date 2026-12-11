@@ -66,6 +66,24 @@ public static class EnvironmentBindingExtensions
       builtins: item.Builtins
     );
   }
+
+  /// <summary>
+  /// Bind the item per environment, to bindings with every capability the
+  /// item opted into. An arm whose binding lacks one doesn't compile.
+  /// </summary>
+  public static ItemAnchor<T, TEnv, TFormat, TMedium> Bind<T, TEnv, TFormat, TMedium>(
+    this ItemAnchor<T, TEnv, TFormat, TMedium> item,
+    Func<TEnv, BindingBuilder<T>, IBinding<T, TFormat, TMedium>> bind
+  )
+    where T : notnull
+    where TEnv : IClosedEnvironment
+    where TFormat : class
+    where TMedium : class
+  {
+    ArgumentNullException.ThrowIfNull(item);
+    ArgumentNullException.ThrowIfNull(bind);
+    return item.BindPerEnvironment(bind);
+  }
 }
 
 /// <summary>

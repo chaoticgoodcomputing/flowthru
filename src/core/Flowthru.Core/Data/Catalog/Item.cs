@@ -111,6 +111,13 @@ public sealed class Item<T>
   /// <inheritdoc/>
   public NodeTraits Traits => new() { CanInspect = true };
 
+  /// <summary>
+  /// The views the item's declaration opted into (<c>.Streamable()</c>, …),
+  /// built for the selected environment's binding. <c>null</c> for an item
+  /// built directly from an adapter, which has no declaration.
+  /// </summary>
+  internal ItemCapabilities? Capabilities { get; init; }
+
   /// <summary>Set by the catalog when the declaration has no <c>.Bind</c> (ADR 0011).</summary>
   internal bool BoundImplicitly { get; init; }
 
@@ -641,7 +648,7 @@ public sealed class Item<T>
 
   private static FlowIO<ItemReport>? SampleVia<TRow>(object storage, CheckStream checks, int rows)
     where TRow : notnull =>
-    storage is ISupportsStreamingView<TRow> { SupportsStreaming: true } view
+    StreamingViews.Of<TRow>(storage) is { } view
       ? view.OpenStreamingSource()
         .Take(rows)
         .Compile()

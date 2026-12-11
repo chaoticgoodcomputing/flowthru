@@ -24,6 +24,7 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
     ISupportsFingerprint,
     IHasServiceDependencies,
     ISupportsStreamingView<TRow>,
+    IStreamsReads,
     ISupportsByteLocation,
     ISupportsStagedWrite<TContainer>,
     ISupportsStagedLeftoverCleanup
@@ -144,8 +145,13 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
 
   // ── ISupportsStreamingView<TRow> (the .AsStream() seam) ────────────────
 
-  /// <inheritdoc/>
-  public bool SupportsStreaming => _reader is IFormatStreamReader<TRow>;
+  /// <summary>
+  /// <c>true</c> when the format reader streams, so
+  /// <see cref="OpenStreamingSource"/> works. For the engine's own fallbacks
+  /// over items built without a declaration; a declared item streams through
+  /// its binding's <c>IStreamableBinding&lt;TRow&gt;</c> capability.
+  /// </summary>
+  bool IStreamsReads.StreamsReads => _reader is IFormatStreamReader<TRow>;
 
   /// <inheritdoc/>
   public FlowSource<TRow> OpenStreamingSource()

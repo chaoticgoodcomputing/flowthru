@@ -137,6 +137,9 @@ public static class HandBuiltCatalogExtensions
       source.StructuralChecks,
       observations,
       builtins
-    );
+    )
+    {
+      Capabilities = source.Capabilities,
+    };
   }
 }
