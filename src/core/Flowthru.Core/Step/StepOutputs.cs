@@ -109,6 +109,10 @@ public static class StepOutputs
     {
       await DiscardAll(written, ct).ConfigureAwait(false);
       MarkDiscarded(written, (afterWrite as RuntimeError.CheckFailed)?.ItemLabel);
+      // A rewrite replaces the mark: an output written in place that passed
+      // its own checks holds its new data whatever its siblings did.
+      await RecordStandingAsync(outputs.Where(o => o.WroteInPlace && o.PassedAfterWrite), ct)
+        .ConfigureAwait(false);
       return afterWrite;
     }
 
@@ -119,6 +123,13 @@ public static class StepOutputs
       if (await outputs[i].Publish().Run(ct).ConfigureAwait(false) is EffResult<FlowUnit>.Failure f)
       {
         await DiscardAll(outputs.Skip(i), ct).ConfigureAwait(false);
+        // Those published before it, and those written in place, hold their
+        // new data, and every output passed its checks.
+        await RecordStandingAsync(
+            outputs.Take(i).Concat(outputs.Skip(i).Where(o => o.WroteInPlace)),
+            ct
+          )
+          .ConfigureAwait(false);
         if (i > 0)
           Flow.PartialPublish.Warn(
             outputs[i].Logger,
@@ -144,6 +155,24 @@ public static class StepOutputs
     foreach (var output in outputs)
       await output.ObserveAsync(ct).ConfigureAwait(false);
     return null;
+  }
+
+  /// <summary>
+  /// Record the outcomes of <paramref name="standing"/>, outputs whose new
+  /// data stands in their store after their checks passed though the step
+  /// failed, and clear their marks, as a step that succeeded would. A staging
+  /// item is left alone: what a failed step wrote to one is discarded, never
+  /// published.
+  /// </summary>
+  private static async Task RecordStandingAsync(
+    IEnumerable<StepOutput> standing,
+    CancellationToken ct
+  )
+  {
+    if (CheckCache.Current is not { } cache)
+      return;
+    foreach (var output in standing.Where(o => !o.IsStagingItem))
+      await output.RecordAsync(cache, ct).ConfigureAwait(false);
   }
 
   /// <summary>
@@ -219,6 +248,18 @@ public abstract class StepOutput
   /// <summary>Run the AfterWrite checks against what the store holds; the first failure, if any.</summary>
   internal abstract FlowIO<RuntimeError?> CheckAfterWrite();
 
+  /// <summary>
+  /// <c>true</c> once the value was written straight to its store, not
+  /// staged: discarding the step's other writes leaves it in place.
+  /// </summary>
+  internal abstract bool WroteInPlace { get; }
+
+  /// <summary>
+  /// <c>true</c> when the output has no <c>AfterWrite</c> checks, or they
+  /// judged what its store holds and none failed.
+  /// </summary>
+  internal abstract bool PassedAfterWrite { get; }
+
   /// <summary>Publish a staged write; a no-op otherwise.</summary>
   internal abstract FlowIO<FlowUnit> Publish();
 
@@ -293,7 +334,7 @@ internal sealed class StepOutput<T> : StepOutput
   internal override FlowIO<FlowUnit> Write()
   {
     if (_checked is null)
-      return _item.Save(_value);
+      return InPlace(_item.Save(_value));
     if (_checked.StagesStepWrite && _checked.Staging.Write is { } stager)
     {
       return stager
@@ -304,8 +345,22 @@ internal sealed class StepOutput<T> : StepOutput
           return FlowUnit.Default;
         });
     }
-    return _checked.WriteUnchecked(_value);
+    return InPlace(_checked.WriteUnchecked(_value));
   }
+
+  private bool _wroteInPlace;
+
+  private FlowIO<FlowUnit> InPlace(FlowIO<FlowUnit> write) =>
+    write.Map(done =>
+    {
+      _wroteInPlace = true;
+      return done;
+    });
+
+  internal override bool WroteInPlace => _wroteInPlace;
+
+  internal override bool PassedAfterWrite =>
+    !ChecksAfterWrite || _afterWrite is { Errors.Count: 0 };
 
   internal override FlowIO<RuntimeError?> CheckAfterWrite()
   {
