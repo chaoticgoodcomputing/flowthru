@@ -2,9 +2,6 @@
 status: accepted
 contexts:
   - /src/core
-  - /src/extensions
-  - /tests/core
-  - /tests/extensions
 exemplars:
   - /tests/core/Flowthru.Core.Architecture.Tests/LawsKitCoverageTests.cs
   - /tests/helpers/Flowthru.Tests.Kits/LawsForAttribute.cs

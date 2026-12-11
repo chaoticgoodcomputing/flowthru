@@ -2,7 +2,6 @@
 status: accepted
 contexts:
   - /src/core
-  - /src/extensions
 exemplars:
   - /src/core/Flowthru.Core/Data/Catalog/IStorageMediumFactory.cs
   - /src/extensions/Flowthru.Extensions.AWS.S3/Data/Catalog/S3Medium.cs

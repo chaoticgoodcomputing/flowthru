@@ -2,7 +2,6 @@
 status: accepted
 contexts:
   - /src/core
-  - /src/extensions
 exemplars:
   - /tests/core/Flowthru.Core.Architecture.Tests/InterfaceObligationTests.cs
   - /src/core/Flowthru.Core/Data/Catalog/ItemExtensions.cs
