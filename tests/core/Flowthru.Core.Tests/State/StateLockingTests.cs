@@ -43,7 +43,7 @@ public class StateLockingTests
 
   private IItem<RecordedMetadata> Document(string name = "metadata.json") =>
     TestItems.Bind(
-      Item.Of<RecordedMetadata>("flowthru.metadata")
+      Item.Of<RecordedMetadata>("flowthru.metadata").Persistent()
         .Bind(b => b.Json().AtPath(Path.Combine(_dir, name)))
     );
 
@@ -257,20 +257,78 @@ public class StateLockingTests
   [Test]
   public async Task ADocumentWhoseStoreCantLock_IsRefused()
   {
-    var unlockable = TestItems.Over<RecordedMetadata>("flowthru.metadata", new UnlockableAdapter());
-
     var refusal = Refusal(
-      await Locking()
-        .AcquireAsync(
-          [unlockable],
-          StateLockMode.Shared,
-          "run",
-          TimeSpan.Zero,
-          CancellationToken.None
-        )
+      await Acquire(
+        Locking(),
+        StateLockMode.Shared,
+        documents: [FakeStateStores.Document(new UnlockableStore())]
+      )
     );
 
     Assert.That(refusal, Is.InstanceOf<PreFlightError.StateStoreCannotLock>());
+  }
+
+  [Test]
+  public async Task ADocumentNotDeclaredPersistent_IsRefused()
+  {
+    var inMemory = TestItems.Bind(Item.Of<RecordedMetadata>("flowthru.metadata"));
+
+    var refusal = Refusal(await Acquire(Locking(), StateLockMode.Shared, documents: [inMemory]));
+
+    Assert.That(refusal, Is.InstanceOf<PreFlightError.RecordedMetadataNotPersistent>());
+    Assert.That(refusal.Message, Does.Contain(".Persistent()"));
+  }
+
+  [Test]
+  public async Task ADocumentWhoseStoreRefusesItself_IsRefused_WithWhatTheStoreSays()
+  {
+    var store = new RefusingStore("Add modelBuilder.AddFlowthruState() to OnModelCreating.");
+
+    var refusal = Refusal(
+      await Acquire(Locking(), StateLockMode.Shared, documents: [FakeStateStores.Document(store)])
+    );
+
+    Assert.That(refusal, Is.InstanceOf<PreFlightError.StateStoreUnusable>());
+    Assert.That(refusal.Message, Does.Contain("AddFlowthruState()"));
+    var lockRecord = await store.ReadLock().Run();
+    Assert.That(((EffResult<StateLockRecord?>.Success)lockRecord).Value, Is.Null);
+  }
+
+  [Test]
+  public async Task AStoreThatProvisions_IsProvisionedBeforeItsFirstLockWrite_AndRecordsWhatItCreated()
+  {
+    var store = new ProvisioningStore();
+    var document = FakeStateStores.Document(store);
+
+    var session = Held(await Acquire(Locking(), StateLockMode.Shared, documents: [document]));
+    await session.DisposeAsync();
+    _sessions.Remove(session);
+
+    Assert.That(store.Provisioned, Is.True);
+    Assert.That(store.LockWritesBeforeProvisioning, Is.Zero);
+    var load = await RecordedMetadataStore.LoadAsync(document);
+    Assert.That(load.TryGetMetadata(out var metadata), Is.True, $"{load}");
+    var owned = metadata!.OwnedNamespaces.Single();
+    Assert.That(owned.Key, Is.EqualTo(store.Namespace!.Key));
+    Assert.That(owned.Value.ObjectId, Is.EqualTo(store.ObjectId));
+    Assert.That(owned.Value.Origin, Is.EqualTo(OwnershipOrigin.Created));
+  }
+
+  [Test]
+  public async Task AStoreThatProvisions_IsNotProvisioned_WhenTheLockIsRefused()
+  {
+    var store = new ProvisioningStore();
+    var unlockable = FakeStateStores.Document(new UnlockableStore(), "other");
+
+    Refusal(
+      await Acquire(
+        Locking(),
+        StateLockMode.Shared,
+        documents: [FakeStateStores.Document(store), unlockable]
+      )
+    );
+
+    Assert.That(store.Provisioned, Is.False);
   }
 
   [TestCase("not json at all", "isn't valid JSON")]
@@ -331,24 +389,5 @@ public class StateLockingTests
     Assert.That(load.TryGetMetadata(out var metadata), Is.True);
     Assert.That(metadata!.InvalidItems, Has.Count.EqualTo(30));
     Assert.That(runs.Select(r => r.Lost), Is.All.Null);
-  }
-
-  private sealed class UnlockableAdapter : IStorageAdapter<RecordedMetadata>
-  {
-    private readonly MemoryStorageAdapter<RecordedMetadata> _inner = new();
-
-    public StorageTraits Traits => _inner.Traits;
-
-    public FlowIO<RecordedMetadata> Load() => _inner.Load();
-
-    public FlowIO<FlowUnit> Save(RecordedMetadata data) => _inner.Save(data);
-
-    public FlowIO<bool> Exists() => _inner.Exists();
-
-    public FlowIO<ValidationResult> ProbeSample(int sampleSize) => _inner.ProbeSample(sampleSize);
-
-    public FlowIO<ValidationResult> ProbeAllRows() => _inner.ProbeAllRows();
-
-    public FlowIO<ValidationResult> ProbeWriteTarget() => _inner.ProbeWriteTarget();
   }
 }

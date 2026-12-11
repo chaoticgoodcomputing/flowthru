@@ -89,6 +89,17 @@ public sealed class NamespaceCleaner
           continue;
         }
       }
+      // A record kept in a document this drop removed went with it.
+      if (
+        entry.Action == CleanAction.Drop
+        && target.HoldsState
+        && target.Document is { } holder
+        && StateStoreProvisioning.ProvisioningOf(holder)?.Namespace?.Key == entry.Namespace.Key
+      )
+      {
+        applied.Add(entry with { Done = true });
+        continue;
+      }
       var forgotten = await RecordedMetadataStore
         .SaveOwnershipAsync(
           target.Document!,
@@ -234,8 +245,22 @@ public sealed class NamespaceCleaner
   private sealed record Target(
     ISupportsProvisioning Store,
     OwnershipRecord? Record,
-    IItem<RecordedMetadata>? Document
+    IItem<RecordedMetadata>? Document,
+    bool HoldsState
   );
+
+  /// <summary>
+  /// The recorded-metadata documents in scope: each selected catalog's, and
+  /// the host's when every catalog is.
+  /// </summary>
+  private static IEnumerable<IItem<RecordedMetadata>> StateDocuments(
+    RecordedMetadataRouting routing,
+    IReadOnlyList<RecordedMetadataRouting.CatalogRoute> routes,
+    IReadOnlyCollection<string>? catalogs
+  ) =>
+    (catalogs is null || catalogs.Count == 0 ? new[] { routing.Host } : [])
+      .Concat(routes.Select(r => r.Item))
+      .Distinct();
 
   private async Task<(CleanPlan Plan, IReadOnlyDictionary<string, Target> Targets)> BuildAsync(
     IReadOnlyCollection<string>? catalogs,
@@ -249,19 +274,35 @@ public sealed class NamespaceCleaner
       .ConfigureAwait(false);
     ThrowOnRefusals(refusals);
 
-    // Group the items by the namespace they live in, in declaration order.
+    // Group the items by the namespace they live in, in declaration order,
+    // then the recorded-metadata documents in scope by theirs. A namespace
+    // that holds a document is dropped last, since the records of the others
+    // are written to their documents first.
     var groups =
       new List<(StorageNamespace Namespace, ISupportsProvisioning Store, List<string> Items)>();
-    foreach (var item in routes.SelectMany(r => r.Declared))
+    void Add(string label, ISupportsProvisioning store, StorageNamespace ns)
     {
-      if (item is not IProvisionedItem { Provisioning: { Namespace: { } ns } store })
-        continue;
       var group = groups.FirstOrDefault(g => g.Namespace.Key == ns.Key);
       if (group.Items is null)
-        groups.Add((ns, store, [item.Label]));
-      else if (!group.Items.Contains(item.Label))
-        group.Items.Add(item.Label);
+        groups.Add((ns, store, [label]));
+      else if (!group.Items.Contains(label))
+        group.Items.Add(label);
     }
+    foreach (var item in routes.SelectMany(r => r.Declared))
+    {
+      if (item is IProvisionedItem { Provisioning: { Namespace: { } ns } store })
+        Add(item.Label, store, ns);
+    }
+    var holdingState = new HashSet<string>(StringComparer.Ordinal);
+    foreach (var document in StateDocuments(routing, routes, catalogs))
+    {
+      if (StateStoreProvisioning.ProvisioningOf(document) is { Namespace: { } ns } store)
+      {
+        Add(document.Label, store, ns);
+        holdingState.Add(ns.Key);
+      }
+    }
+    groups = groups.OrderBy(g => holdingState.Contains(g.Namespace.Key)).ToList();
 
     var entries = new List<NamespaceCleanup>();
     var targets = new Dictionary<string, Target>(StringComparer.Ordinal);
@@ -270,7 +311,12 @@ public sealed class NamespaceCleaner
       var identified = await store.IdentifyNamespace().Run(cancellationToken).ConfigureAwait(false);
       var found = records.TryGetValue(ns.Key, out var recorded);
       OwnershipRecord? record = found ? recorded.Record : null;
-      targets[ns.Key] = new Target(store, record, found ? recorded.Document : null);
+      targets[ns.Key] = new Target(
+        store,
+        record,
+        found ? recorded.Document : null,
+        holdingState.Contains(ns.Key)
+      );
       if (identified is EffResult<string?>.Failure failed)
       {
         entries.Add(

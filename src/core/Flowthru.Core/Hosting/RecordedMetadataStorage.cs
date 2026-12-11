@@ -16,7 +16,7 @@ internal static class RecordedMetadataStorage
   public const string DefaultPath = ".flowthru/metadata.json";
 
   /// <summary>The default binding: <see cref="DefaultPath"/> as JSON.</summary>
-  public static IBinding<RecordedMetadata> DefaultBinding =>
+  public static IBinding<RecordedMetadata, object, IPersistentMedium> DefaultBinding =>
     BindingBuilder<RecordedMetadata>.Instance.Json().AtPath(DefaultPath);
 
   /// <summary>The label of the recorded-metadata item a catalog binds itself.</summary>
@@ -26,11 +26,12 @@ internal static class RecordedMetadataStorage
   /// The recorded-metadata item over <paramref name="binding"/>, labelled
   /// <paramref name="label"/> and resolved against the host's configuration
   /// and services (no data root: the document belongs to the project, not to
-  /// its data).
+  /// its data). Its medium half persists, so the item carries the same
+  /// evidence an item declared <c>.Persistent()</c> does.
   /// </summary>
   public static IItem<RecordedMetadata> Bind(
     IServiceProvider services,
-    IBinding<RecordedMetadata> binding,
+    IBinding<RecordedMetadata, object, IPersistentMedium> binding,
     string label = Label
   )
   {
@@ -38,7 +39,15 @@ internal static class RecordedMetadataStorage
       configuration: services.GetService<IConfiguration>(),
       services: services
     );
-    var resolved = context.Resolve(label, binding);
-    return new Item<RecordedMetadata>(label, resolved.CreateAdapter(context.ForItem(label)));
+    // Resolved through the typed WithValues, which keeps the halves' types.
+    var resolved = binding.WithValues(context.ResolvedValues(label, binding));
+    var itemContext = context.ForItem(label);
+    return new Item<RecordedMetadata>(label, resolved.CreateAdapter(itemContext))
+    {
+      Capabilities = ItemCapabilities.From(
+        [new CapabilityEvidence.Persistent(resolved.MediumPart)],
+        itemContext
+      ),
+    };
   }
 }

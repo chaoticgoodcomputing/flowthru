@@ -574,10 +574,17 @@ public sealed class FlowthruService : IFlowthruService
     // catalogs the run uses. A document there that this Flowthru can't use
     // (older, newer, unreadable) fails pre-flight too, and is never written.
     var manifestItem = hermeticDryRun ? null : _services.GetService<IItem<CacheManifest>>();
-    var manifestLoad = manifestItem is null
-      ? null
-      : await CacheManifestStore.LoadAsync(manifestItem, cancellationToken).ConfigureAwait(false);
     var stateRefusals = new List<PreFlightError>();
+    // A store that says it can't hold Flowthru's state here (a database
+    // model without the state table) is refused before it is read.
+    var manifestStoreRefusals = manifestItem is null
+      ? []
+      : Flowthru.State.StateStores.ChecksOf(manifestItem);
+    stateRefusals.AddRange(manifestStoreRefusals);
+    var manifestLoad =
+      manifestItem is null || manifestStoreRefusals.Count > 0
+        ? null
+        : await CacheManifestStore.LoadAsync(manifestItem, cancellationToken).ConfigureAwait(false);
     if (
       manifestLoad is not null
       && CacheManifestStore.RefusalOf(manifestLoad) is { } manifestRefusal
@@ -597,7 +604,20 @@ public sealed class FlowthruService : IFlowthruService
     // alone. Refused, it fails pre-flight; with validation off it goes ahead
     // without the lock, as runs did before there was one.
     Flowthru.State.StateLockSession? stateLock = null;
-    if (metadataRouting is not null && options.DryRun != DryRunOption.On)
+    // Recorded metadata that isn't persistent, or whose store can't hold it
+    // here or lock it, is refused from its binding before anything is read;
+    // a dry run is refused too, since the run it stands for would be.
+    var storeRefusals = metadataRouting is null
+      ? []
+      : await Flowthru
+        .State.StateStores.RefusalsAsync(metadataRouting.Items, cancellationToken)
+        .ConfigureAwait(false);
+    if (storeRefusals.Count > 0)
+    {
+      stateRefusals.AddRange(storeRefusals);
+      metadataUsable = options.ValidationDepth == ValidationDepth.None;
+    }
+    else if (metadataRouting is not null && options.DryRun != DryRunOption.On)
     {
       switch (
         await Locking()
@@ -623,7 +643,7 @@ public sealed class FlowthruService : IFlowthruService
     await using var stateLockLease = stateLock;
     using var stateLockScope = stateLock?.Use();
     IReadOnlyDictionary<string, InvalidItemMark>? invalidMarks = null;
-    if (metadataRouting is not null)
+    if (metadataRouting is not null && (storeRefusals.Count == 0 || metadataUsable))
     {
       var (marks, refusals) = await metadataRouting
         .LoadAsync(cancellationToken)
@@ -1320,6 +1340,8 @@ public sealed class FlowthruService : IFlowthruService
             PreFlightError.StateLocked sl => $"preflight:state-lock:{sl.Location}",
             PreFlightError.StateStoreCannotLock sc => $"preflight:state-lock:{sc.Location}",
             PreFlightError.StateLockFailed sf => $"preflight:state-lock:{sf.Location}",
+            PreFlightError.RecordedMetadataNotPersistent np => $"preflight:state:{np.Location}",
+            PreFlightError.StateStoreUnusable su => $"preflight:state:{su.Label}",
             PreFlightError.DuplicateProducer dp => $"preflight:dag:{dp.ItemId}",
             PreFlightError.CircularDependency => $"preflight:dag:cycle[{i}]",
             PreFlightError.DuplicateLabel dl => $"preflight:dag:label:{dl.Scope}:{dl.Label}",
@@ -1427,6 +1449,8 @@ public sealed class FlowthruService : IFlowthruService
     CheckCache? checkCache = null;
     if (manifestItem is not null)
     {
+      if (Flowthru.State.StateStores.ChecksOf(manifestItem) is { Count: > 0 } manifestRefusals)
+        throw new PreFlightFailedException(manifestRefusals);
       var load = await CacheManifestStore
         .LoadAsync(manifestItem, cancellationToken)
         .ConfigureAwait(false);

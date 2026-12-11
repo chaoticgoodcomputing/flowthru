@@ -142,7 +142,11 @@ public sealed class Item<T>
       ? generic.Name[..generic.Name.IndexOf('`')]
       : _storage.GetType().Name;
 
-  ISupportsProvisioning? IProvisionedItem.Provisioning => _storage as ISupportsProvisioning;
+  // A store provisions for itself; a file binding's medium (a database
+  // document) provisions for the format over it.
+  ISupportsProvisioning? IProvisionedItem.Provisioning =>
+    _storage as ISupportsProvisioning
+    ?? (_storage as IHasStorageMedium)?.Medium as ISupportsProvisioning;
 
   // The delete .Transient() declared: its binding's medium half built it, so
   // an item that isn't transient has none, whatever its adapter can do.

@@ -54,22 +54,24 @@ public abstract class CatalogAbstract
   /// <c>.flowthru/metadata.json</c> unless the host's
   /// <c>UseRecordedMetadataStorage</c> says otherwise. Since <c>.flowthru/</c>
   /// is gitignored cache, a team that wants the state kept binds it somewhere
-  /// durable.
+  /// durable. The binding's medium half must persist
+  /// (<see cref="IPersistentMedium"/>), so <c>b.Memory()</c> doesn't compile
+  /// here.
   /// </summary>
   /// <example>
   /// <code>
-  /// protected override IBinding&lt;RecordedMetadata&gt;? BindRecordedMetadata(
+  /// protected override IBinding&lt;RecordedMetadata, object, IPersistentMedium&gt;? BindRecordedMetadata(
   ///   BindingBuilder&lt;RecordedMetadata&gt; b
   /// ) =&gt; b.Json().AtPath("state/spaceflights-metadata.json");
   /// </code>
   /// </example>
   /// <param name="b">Starts the binding description, as in <c>.Bind(b =&gt; …)</c>.</param>
-  protected virtual IBinding<RecordedMetadata>? BindRecordedMetadata(
+  protected virtual IBinding<RecordedMetadata, object, IPersistentMedium>? BindRecordedMetadata(
     BindingBuilder<RecordedMetadata> b
   ) => null;
 
   /// <summary>This catalog's recorded-metadata binding; <c>null</c> for the host's.</summary>
-  internal IBinding<RecordedMetadata>? RecordedMetadataBinding() =>
+  internal IBinding<RecordedMetadata, object, IPersistentMedium>? RecordedMetadataBinding() =>
     BindRecordedMetadata(BindingBuilder<RecordedMetadata>.Instance);
 
   /// <summary>

@@ -112,7 +112,7 @@ public class StateLockFlowTests
 
   private IItem<RecordedMetadata> Metadata() =>
     TestItems.Bind(
-      Item.Of<RecordedMetadata>("flowthru.metadata")
+      Item.Of<RecordedMetadata>("flowthru.metadata").Persistent()
         .Bind(b => b.Json().AtPath(PathOf("metadata.json")))
     );
 
