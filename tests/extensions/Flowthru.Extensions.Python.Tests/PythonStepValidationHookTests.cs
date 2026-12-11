@@ -259,6 +259,10 @@ public partial class PythonStepValidationHookTests
 
   private sealed class RecordingExecutor : IPythonExecutor
   {
+    public string? GetInterpreterVersion() => null;
+
+    public int MaxConcurrency => 1;
+
     public List<(string Module, string Function)> ValidateCalls { get; } = new();
     public FlowIO<PythonStepMetadata> ValidateStepResult { get; set; } =
       FlowIO.Pure(PythonStepMetadata.Empty);

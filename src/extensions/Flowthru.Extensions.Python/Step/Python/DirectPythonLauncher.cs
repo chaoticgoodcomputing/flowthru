@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using Flowthru.Prelude;
+using Flowthru.Validation.PreFlight;
 
 namespace Flowthru.Step.Python;
 
@@ -14,14 +16,22 @@ namespace Flowthru.Step.Python;
 /// <para>
 /// Direct launch carries no Python-side package requirements beyond
 /// what the base Python extension already declares, no distributed-
-/// coordination preconditions, and no launcher-specific identity
-/// folding (the default <see cref="IPythonLauncher.Identity"/>
-/// suffices). All three optional members on
-/// <see cref="IPythonLauncher"/> use their default implementations.
+/// coordination preconditions, and no options to fold into its
+/// <see cref="Identity"/> (the type name).
 /// </para>
 /// </remarks>
 public sealed class DirectPythonLauncher : IPythonLauncher
 {
+  /// <inheritdoc/>
+  public string Identity => typeof(DirectPythonLauncher).FullName!;
+
+  /// <inheritdoc/>
+  public Validated<PreFlightError, FlowUnit> Probe() =>
+    Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default);
+
+  /// <inheritdoc/>
+  public IReadOnlyList<PythonPackageRequirement> Requirements => [];
+
   /// <inheritdoc/>
   public ProcessStartInfo Build(
     string pyExe,

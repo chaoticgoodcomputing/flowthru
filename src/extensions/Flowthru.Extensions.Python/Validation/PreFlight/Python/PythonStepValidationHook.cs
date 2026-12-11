@@ -51,6 +51,10 @@ public sealed class PythonStepValidationHook : IFlowValidationHook
   public string HookId => "python.step-shape";
 
   /// <inheritdoc/>
+  /// <remarks>Shallow: it runs the Python interpreter.</remarks>
+  public ValidationDepth MinimumDepth => ValidationDepth.Shallow;
+
+  /// <inheritdoc/>
   public FlowIO<Validated<PreFlightError, FlowUnit>> Validate(BuiltFlow flow)
   {
     if (flow is null)
