@@ -199,4 +199,5 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **Catalog metadata**: item descriptions and owners lifted from XML doc comments, and `Definition` on `[FlowthruColumn]`.
 - **Observations**: `.Observe(metric:, label:)` records a value every run, cached next to check results, printed by runs and `flowthru check`, and asserted in item tests with `report.Observed<T>`.
 - **Resource checks** contributed by bindings (for example "database should be reachable") run once per shared resource.
+- `BindingContext.WithMedium(medium)` is public, so a format's capability factories (`CreateStreamingView`, `CreateStagedWrite`, …) can be tested outside a flow against a live medium.
 - The Python Arrow marshaller handles `IReadOnlyList<T>` and `ImmutableArray<T>` properties, and the XML singleton serializer round-trips read-only collections.
