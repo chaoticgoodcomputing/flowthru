@@ -194,7 +194,8 @@ public static class CacheManifestStore
 
     return await WritingAsync(
         item,
-        () => UpsertUnderSlotAsync(item, newStepEntries, newItemEntries, recordedAt, cancellationToken),
+        () =>
+          UpsertUnderSlotAsync(item, newStepEntries, newItemEntries, recordedAt, cancellationToken),
         cancellationToken
       )
       .ConfigureAwait(false);

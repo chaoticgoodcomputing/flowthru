@@ -128,7 +128,8 @@ internal sealed class StateLockSession : IAsyncDisposable
             // expiry, means nobody took over: it is renewed here. Where the
             // record excludes no one, a missing entry is put back.
             if (
-              (content.Holders.FirstOrDefault(h => h.Id == Id) ?? Restored(store, now)) is not { } mine
+              (content.Holders.FirstOrDefault(h => h.Id == Id) ?? Restored(store, now))
+              is not { } mine
             )
               return (null, WriterOutcome.Lost);
             var live = content.LiveAt(now).Where(h => h.Id != Id).ToList();

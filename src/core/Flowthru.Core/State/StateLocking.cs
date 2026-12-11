@@ -278,14 +278,7 @@ internal sealed class StateLocking
             cancellationToken
           )
           .ConfigureAwait(false);
-        var session = new StateLockSession(
-          this,
-          id,
-          mode,
-          ordered,
-          alongside,
-          cancellationToken
-        );
+        var session = new StateLockSession(this, id, mode, ordered, alongside, cancellationToken);
         await StateStoreProvisioning
           .RecordAsync(session, created, cancellationToken)
           .ConfigureAwait(false);
@@ -400,7 +393,10 @@ internal sealed class StateLocking
       return null;
     string? ignored = null;
     if (
-      await store.WriteLock(record.Content, ProbeVersion).Run(cancellationToken).ConfigureAwait(false)
+      await store
+        .WriteLock(record.Content, ProbeVersion)
+        .Run(cancellationToken)
+        .ConfigureAwait(false)
       is EffResult<bool>.Success { Value: true }
     )
       ignored =
