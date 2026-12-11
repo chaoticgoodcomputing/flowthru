@@ -31,6 +31,11 @@ namespace Flowthru.Data.Storage.EFCore.Internal;
 /// <c>EnsureSchema</c>) and tables, without ownership. A non-relational
 /// provider (EF Core InMemory) has nothing to create.
 /// </para>
+/// <para>
+/// A derived staging table (<see cref="EFCoreStagingTables"/>) is created
+/// without foreign keys, and without the tables they reference: the keys
+/// are enforced when its rows are published into the item's table.
+/// </para>
 /// </remarks>
 internal sealed class EFCoreProvisioning : ISupportsProvisioning
 {
@@ -40,6 +45,7 @@ internal sealed class EFCoreProvisioning : ISupportsProvisioning
   private readonly bool _writable;
   private readonly bool _relational;
   private readonly string? _schema;
+  private readonly bool _staging;
   private readonly PostgresNamespaces? _namespaces;
 
   /// <param name="open">Opens the context the item reads and writes through.</param>
@@ -61,6 +67,7 @@ internal sealed class EFCoreProvisioning : ISupportsProvisioning
     _writable = writable;
     _relational = probe.Database.IsRelational();
     _schema = probe.Model.FindEntityType(entity)?.GetSchema();
+    _staging = EFCoreStagingTables.Of(probe) is not null;
     _namespaces = PostgresNamespaces.For(probe);
     if (_namespaces is not null && _schema is not null && !PostgresNamespaces.IsSystem(_schema))
     {
@@ -244,6 +251,8 @@ internal sealed class EFCoreProvisioning : ISupportsProvisioning
       if (needed.Contains(name) || !creates.TryGetValue(name, out var create))
         continue;
       needed.Add(name);
+      if (_staging)
+        create.ForeignKeys.Clear(); // a staging table's keys are enforced on publish
       foreach (var key in create.ForeignKeys)
         pending.Enqueue(new TableName(key.PrincipalSchema, key.PrincipalTable));
     }
@@ -264,7 +273,7 @@ internal sealed class EFCoreProvisioning : ISupportsProvisioning
           EnsureSchemaOperation schema => missing.Any(m => m.Schema == schema.Name),
           CreateTableOperation create => missing.Contains(new(create.Schema, create.Name)),
           CreateIndexOperation index => missing.Contains(new(index.Schema, index.Table)),
-          AddForeignKeyOperation key => missing.Contains(new(key.Schema, key.Table)),
+          AddForeignKeyOperation key => !_staging && missing.Contains(new(key.Schema, key.Table)),
           _ => false,
         }
       )
