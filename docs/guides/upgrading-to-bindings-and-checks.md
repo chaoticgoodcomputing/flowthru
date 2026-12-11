@@ -188,6 +188,11 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **`.Observe` inside a `CheckGroup` throws** when the item is declared. A group keeps only checks, and the observation used to vanish.
 - **An EF Core ephemeral resource** retries a failed context-factory resolution instead of caching the exception for the life of the host.
 - **Mermaid** draws configuration-bound items as hexagons.
+- **Without `StopOnFirstError`, a step downstream of a failed step is skipped** ("A step it depends on failed") instead of running over whatever an earlier run left in its inputs.
+- **A configuration item's fingerprint** is a full lowercase SHA-256 digest, like every other item's, so cached check results for configuration items miss once.
+- **A GraphQL query item's `Exists()`** asks the endpoint and is `false` when it answers with no data, as its sample probe already reported.
+- **Parquet** reads a file that lacks only optional columns, with those properties null.
+- **`InProcessDuckDbEngine`** reports the rows its `COPY` wrote (it reported 0), and **Google Sheets** keeps whole seconds on a date-time read from a serial number.
 
 ## New features
 
