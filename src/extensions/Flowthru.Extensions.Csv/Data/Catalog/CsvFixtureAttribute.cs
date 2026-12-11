@@ -32,7 +32,7 @@ public sealed class CsvFixtureAttribute : FixtureAttribute
 
   /// <summary>
   /// Null sentinels for nullable properties, as in
-  /// <see cref="CsvBinding{TRow}.WithNullValues"/>; unset means <c>[""]</c>.
+  /// <see cref="CsvFormat{TRow}.WithNullValues"/>; unset means <c>[""]</c>.
   /// </summary>
   public string[]? NullValues { get; set; }
 
@@ -49,7 +49,7 @@ public sealed class CsvFixtureAttribute : FixtureAttribute
   private static IBinding<IEnumerable<TRow>> Rows<TRow>(string path, string[]? nullValues)
     where TRow : notnull, IFlatSchema, ITextSerializable
   {
-    var binding = new CsvBinding<TRow>().AtPath(path);
-    return nullValues is null ? binding : binding.WithNullValues(nullValues);
+    var format = new CsvFormat<TRow>();
+    return (nullValues is null ? format : format.WithNullValues(nullValues)).AtPath(path);
   }
 }

@@ -5,24 +5,31 @@ using Flowthru.Data.Storage.Csv;
 namespace Flowthru.Data.Catalog;
 
 /// <summary>
-/// CSV binding description: a CSV file of <typeparamref name="TRow"/> rows.
-/// Built with <c>.Bind(b =&gt; b.Csv().AtPath(…))</c>; inspecting it performs
-/// no I/O.
+/// The CSV format: a file of <typeparamref name="TRow"/> rows, one per line
+/// under a header. Built with <c>.Bind(b =&gt; b.Csv().AtPath(…))</c>, options
+/// first (<c>b.Csv().WithNullValues(["", "NA"]).AtPath(…)</c>); inspecting it
+/// performs no I/O. It streams reads (<c>.Streamable()</c>) and stages writes
+/// on a medium that can (<c>.Staged()</c>).
 /// </summary>
 /// <remarks>
-/// Configurable under <c>Flowthru:Catalog:&lt;Label&gt;</c>: <c>Path</c>, and
-/// <c>NullValues</c> as a configuration array (<c>NullValues:0</c>,
-/// <c>NullValues:1</c>, …), which replaces the code's list whole.
+/// Configurable under <c>Flowthru:Catalog:&lt;Label&gt;</c>: the location's
+/// keys (<c>Path</c> for a local file), and <c>NullValues</c> as a
+/// configuration array (<c>NullValues:0</c>, <c>NullValues:1</c>, …), which
+/// replaces the code's list whole.
 /// </remarks>
-public sealed record CsvBinding<TRow>
-  : FileBinding<IEnumerable<TRow>, CsvBinding<TRow>>,
-    IStreamableBinding<TRow>
+public sealed record CsvFormat<TRow>
+  : FileFormat<IEnumerable<TRow>, CsvFormat<TRow>>,
+    IStreamableBinding<TRow>,
+    IStagedWriteBinding<IEnumerable<TRow>>
   where TRow : notnull, IFlatSchema, ITextSerializable
 {
   /// <summary>Configuration key of <see cref="NullValues"/>.</summary>
   public const string NullValuesKey = "NullValues";
 
-  internal CsvBinding() { }
+  internal CsvFormat() { }
+
+  /// <inheritdoc/>
+  protected override CsvFormat<TRow> Self => this;
 
   /// <inheritdoc/>
   public override string Format => "csv";
@@ -44,7 +51,7 @@ public sealed record CsvBinding<TRow>
   /// Null sentinels for nullable properties. The first entry is also how a
   /// null is written. Defaults to <c>[""]</c>.
   /// </summary>
-  public CsvBinding<TRow> WithNullValues(IReadOnlyList<string> nullValues)
+  public CsvFormat<TRow> WithNullValues(IReadOnlyList<string> nullValues)
   {
     ArgumentNullException.ThrowIfNull(nullValues);
     return this with { NullValues = nullValues };
@@ -55,27 +62,32 @@ public sealed record CsvBinding<TRow>
     NullValues is null ? [] : BindingValues.List(NullValuesKey, NullValues);
 
   /// <inheritdoc/>
-  protected override CsvBinding<TRow> WithOptionValues(
-    IReadOnlyDictionary<string, string> values
-  ) => this with { NullValues = BindingValues.GetList(values, NullValuesKey) ?? NullValues };
+  protected override CsvFormat<TRow> WithOptionValues(IReadOnlyDictionary<string, string> values) =>
+    this with
+    {
+      NullValues = BindingValues.GetList(values, NullValuesKey) ?? NullValues,
+    };
+
+  /// <inheritdoc/>
+  public override IStorageAdapter<IEnumerable<TRow>> CreateAdapter(
+    IStorageMedium medium,
+    BindingContext context
+  ) => Composed(medium);
 
   /// <summary>Stream the file's rows, one batch at a time.</summary>
   public ISupportsStreamingView<TRow> CreateStreamingView(BindingContext context) =>
-    (ISupportsStreamingView<TRow>)CreateAdapter(context);
+    Composed(MediumOf(context));
 
-  /// <inheritdoc/>
-  public override IStorageAdapter<IEnumerable<TRow>> CreateAdapterForFile(
-    string filePath,
-    BindingContext context
-  )
-  {
-    var format = NullValues is null
-      ? new CsvFormatSerializer<TRow>()
-      : new CsvFormatSerializer<TRow>(NullValues);
-    return new ComposedStorageAdapter<IEnumerable<TRow>, TRow>(
-      ResolveMedium(filePath, context),
-      format,
+  /// <summary>Write the file aside, then promote or discard it.</summary>
+  public ISupportsStagedWrite<IEnumerable<TRow>> CreateStagedWrite(BindingContext context) =>
+    Composed(MediumOf(context));
+
+  private ComposedStorageAdapter<IEnumerable<TRow>, TRow> Composed(IStorageMedium medium) =>
+    new(
+      medium,
+      NullValues is null
+        ? new CsvFormatSerializer<TRow>()
+        : new CsvFormatSerializer<TRow>(NullValues),
       new EnumerableContainerAdapter<TRow>()
     );
-  }
 }

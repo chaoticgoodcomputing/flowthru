@@ -7,7 +7,7 @@ using Flowthru.Tests.Kits.Storage;
 namespace Flowthru.Extensions.Csv.Tests.Laws;
 
 /// <summary>
-/// Runs <see cref="IBindingLaws{T}"/> against <see cref="CsvBinding{TRow}"/>,
+/// Runs <see cref="IBindingLaws{T}"/> against the CSV format (<see cref="CsvFormat{TRow}"/>),
 /// including its list-valued <c>NullValues</c> option.
 /// </summary>
 [TestFixture]
