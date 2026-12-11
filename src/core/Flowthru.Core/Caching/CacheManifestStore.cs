@@ -105,9 +105,7 @@ public static class CacheManifestStore
     CancellationToken cancellationToken
   )
   {
-    var raw = await StoredDocuments
-      .ReadRawAsync(item, cancellationToken)
-      .ConfigureAwait(false);
+    var raw = await StoredDocuments.ReadRawAsync(item, cancellationToken).ConfigureAwait(false);
     var marks = raw switch
     {
       RawRead.Read read => CacheManifestUpgrader.InvalidMarksOf(read.Document).Count,
@@ -165,7 +163,11 @@ public static class CacheManifestStore
   /// </param>
   /// <param name="recordedAt">Timestamp to apply to every new entry.</param>
   /// <param name="cancellationToken">Cancellation.</param>
-  public static async Task UpsertEntriesAsync(
+  /// <returns>
+  /// The save's error when the write failed; <c>null</c> when it was saved, or
+  /// when there was nothing to save or the stored manifest is refused.
+  /// </returns>
+  public static async Task<RuntimeError?> UpsertEntriesAsync(
     IItem<CacheManifest> item,
     IReadOnlyDictionary<string, string> newStepEntries,
     IReadOnlyDictionary<string, string> newItemEntries,
@@ -180,11 +182,11 @@ public static class CacheManifestStore
     if (newItemEntries is null)
       throw new ArgumentNullException(nameof(newItemEntries));
     if (newStepEntries.Count == 0 && newItemEntries.Count == 0)
-      return;
+      return null;
 
     var load = await LoadAsync(item, cancellationToken).ConfigureAwait(false);
     if (!load.TryGetManifest(out var current))
-      return;
+      return null;
     var mergedSteps = MergeWithLww(current.Steps, newStepEntries, recordedAt);
     var mergedItems = MergeWithLww(current.Items, newItemEntries, recordedAt);
 
@@ -197,8 +199,12 @@ public static class CacheManifestStore
       Items = mergedItems,
     };
     // Save failures are non-fatal — the run already succeeded; a missed
-    // cache write is at worst a redundant rerun next time.
-    _ = await item.Save(updated).Run(cancellationToken).ConfigureAwait(false);
+    // cache write is at worst a redundant rerun next time. The caller says so.
+    return
+      await item.Save(updated).Run(cancellationToken).ConfigureAwait(false)
+        is EffResult<FlowUnit>.Failure failure
+      ? failure.Error
+      : null;
   }
 
   /// <summary>

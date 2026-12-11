@@ -766,7 +766,16 @@ public sealed class FlowthruService : IFlowthruService
           preFlightStopwatch.Elapsed.TotalMilliseconds
         );
         // No step runs, but the run still reports itself: post-run metadata
-        // (the JSON run file) gets the errors and the recorded check results.
+        // (the JSON run file) gets the errors and the recorded check results,
+        // and the check passes pre-flight judged are kept for the next run.
+        if (options.DryRun != DryRunOption.On)
+          await SaveCheckStateAsync(
+              checkCache,
+              manifestItem,
+              metadataUsable ? metadataRouting : null,
+              cancellationToken
+            )
+            .ConfigureAwait(false);
         var preFlightFailed = PreFlightFailuresToFlowResult(invalid.Errors) with
         {
           CheckReports = checkReports,
@@ -1008,26 +1017,26 @@ public sealed class FlowthruService : IFlowthruService
 
         if (stepUpserts.Count > 0 || itemUpserts.Count > 0)
         {
-          await CacheManifestStore
-            .UpsertEntriesAsync(
-              cacheItem,
-              stepUpserts,
-              itemUpserts,
-              DateTimeOffset.UtcNow,
-              cancellationToken
-            )
-            .ConfigureAwait(false);
-        }
-        if (checkCache is not null)
-        {
-          await checkCache.SaveAsync(cacheItem, cancellationToken).ConfigureAwait(false);
+          WarnCacheNotSaved(
+            await CacheManifestStore
+              .UpsertEntriesAsync(
+                cacheItem,
+                stepUpserts,
+                itemUpserts,
+                DateTimeOffset.UtcNow,
+                cancellationToken
+              )
+              .ConfigureAwait(false)
+          );
         }
       }
-      if (checkCache is not null && metadataRouting is not null && metadataUsable)
-      {
-        await SaveRecordedMetadataAsync(metadataRouting, checkCache, cancellationToken)
-          .ConfigureAwait(false);
-      }
+      await SaveCheckStateAsync(
+          checkCache,
+          cacheItem,
+          metadataUsable ? metadataRouting : null,
+          cancellationToken
+        )
+        .ConfigureAwait(false);
     }
 
     // A run that succeeded clears the transient items it wrote; one that
@@ -1452,7 +1461,9 @@ public sealed class FlowthruService : IFlowthruService
     }
 
     if (checkCache is not null && manifestItem is not null)
-      await checkCache.SaveAsync(manifestItem, cancellationToken).ConfigureAwait(false);
+      WarnCacheNotSaved(
+        await checkCache.SaveAsync(manifestItem, cancellationToken).ConfigureAwait(false)
+      );
     if (checkCache is not null && metadataRouting is not null)
       await SaveRecordedMetadataAsync(metadataRouting, checkCache, cancellationToken)
         .ConfigureAwait(false);
@@ -1586,6 +1597,40 @@ public sealed class FlowthruService : IFlowthruService
     IReadOnlyDictionary<string, IStepNode> ProducerByItemLabel,
     IReadOnlyDictionary<string, IReadOnlyList<string>> OutputsByLabel
   );
+
+  // A missed cache write isn't fatal (the next run redoes the work), but it
+  // isn't silent either.
+  private void WarnCacheNotSaved(RuntimeError? error)
+  {
+    if (error is not null)
+      _logger.LogWarning(
+        "Couldn't save the cache manifest, so the next run redoes what this one recorded: {Error}",
+        error.Message
+      );
+  }
+
+  /// <summary>
+  /// Save the run's check results to the cache manifest and its invalid-mark
+  /// changes to the recorded metadata; either is skipped when the run has no
+  /// usable store for it.
+  /// </summary>
+  private async Task SaveCheckStateAsync(
+    CheckCache? checkCache,
+    IItem<CacheManifest>? manifestItem,
+    Flowthru.State.RecordedMetadataRouting? metadataRouting,
+    CancellationToken cancellationToken
+  )
+  {
+    if (checkCache is null)
+      return;
+    if (manifestItem is not null)
+      WarnCacheNotSaved(
+        await checkCache.SaveAsync(manifestItem, cancellationToken).ConfigureAwait(false)
+      );
+    if (metadataRouting is not null)
+      await SaveRecordedMetadataAsync(metadataRouting, checkCache, cancellationToken)
+        .ConfigureAwait(false);
+  }
 
   /// <summary>
   /// Save the run's invalid-mark changes, and warn when any weren't saved: a

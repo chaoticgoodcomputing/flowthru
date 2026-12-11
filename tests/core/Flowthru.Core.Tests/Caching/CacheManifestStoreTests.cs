@@ -203,6 +203,28 @@ public class CacheManifestStoreTests
     """;
 
   [Test]
+  public async Task UpsertEntriesAsync_ReportsAFailedSave()
+  {
+    // A file where the manifest's directory should be: the write can't land.
+    var blocker = Path.Combine(_tempDir, "not-a-directory");
+    File.WriteAllText(blocker, "");
+    var item = ItemFactory.Singleton.Json<CacheManifest>(
+      "cache-unwritable",
+      Path.Combine(blocker, "cache.json")
+    );
+    var entries = new Dictionary<string, string>(StringComparer.Ordinal) { ["step"] = "hash" };
+
+    var error = await CacheManifestStore.UpsertEntriesAsync(
+      item,
+      entries,
+      new Dictionary<string, string>(),
+      DateTimeOffset.UtcNow
+    );
+
+    Assert.That(error, Is.Not.Null, "the caller warns that the cache wasn't saved");
+  }
+
+  [Test]
   public async Task UpsertEntriesAsync_AddsNewStepAndItemEntries()
   {
     var item = MakeManifestItem("upsert-new.json");
