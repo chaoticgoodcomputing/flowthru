@@ -123,6 +123,12 @@ read or written, and `2` when no lock is held by a holder you named.
 The lock record sits beside the recorded-metadata document: `metadata.json.lock` for a local
 file, `<key>.lock` for S3. A store that can't hold one (an HTTP source) is refused with FT3031.
 
+The host says where that document lives. `UseRecordedMetadataStorage(b => b.Json().AtPath(…))`
+keeps it in one place for every environment; `UseRecordedMetadataStorage(sp => …)` hands it a
+catalog item whose `Bind` switches over the environment, so `--env Staging` and `--env
+Production` each lock, check and migrate their own state. `UseCacheStorage` takes the same two
+forms. Use the item form when each environment writes its own data.
+
 ## Upgrading recorded state
 
 Durable state Flowthru recorded, such as which items are marked invalid, lives in each catalog's

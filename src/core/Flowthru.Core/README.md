@@ -29,3 +29,28 @@ services.AddFlowthru(flowthru =>
 A Catalog declares typed Items; a Flow wires Steps between them. The engine validates the
 merged DAG before any Step runs, so a missing producer, a duplicate writer, or a broken type
 contract fails at pre-flight rather than mid-run.
+
+## Where Flowthru keeps its own state
+
+Flowthru keeps a cache manifest (which Steps' outputs are current) and recorded metadata
+(invalid-item marks and other state no run can regenerate), in `.flowthru/` by default. Each of
+`UseCacheStorage` and `UseRecordedMetadataStorage` takes a binding or a catalog item:
+
+```csharp
+// The same place in every environment: a binding. A relative path stays relative
+// to the working directory.
+flowthru.UseCacheStorage(b => b.Json().AtPath("state/cache.json"));
+flowthru.UseRecordedMetadataStorage(b => b.Json().AtPath("state/metadata.json"));
+
+// A different place per environment: items of a small catalog whose Bind switches
+// over the environment. A relative path resolves against the data root.
+flowthru.RegisterCatalog<StateCatalog>().SelectEnvironment(environment);
+flowthru.UseCacheStorage(sp => sp.GetRequiredService<StateCatalog>().Cache);
+flowthru.UseRecordedMetadataStorage(sp => sp.GetRequiredService<StateCatalog>().Metadata);
+```
+
+Use the item form when each environment writes its own data, so that one environment's cache
+never says another's outputs are current. The recorded metadata's store must hold a state lock
+(a local file, an S3 object or memory); pre-flight refuses one that can't (FT3031).
+[SpaceflightsHybridCatalog](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsHybridCatalog/Data/StateCatalog.cs) keeps its
+state per environment this way.
