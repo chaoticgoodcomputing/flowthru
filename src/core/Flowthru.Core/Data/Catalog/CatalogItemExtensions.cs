@@ -30,14 +30,12 @@ public static class CatalogItemExtensions
   /// fix that adds the opt-in.
   /// </para>
   /// <para>
-  /// An item built directly from an adapter has no declaration; it streams
-  /// when its adapter does. The view is read-only: write through the item.
+  /// The view is read-only: write through the item.
   /// </para>
   /// </remarks>
   /// <exception cref="InvalidOperationException">
   /// The item can't stream: its declaration didn't opt into <c>.Streamable()</c>
-  /// (only reachable when FT1414 couldn't see the declaration), or it was
-  /// built from an adapter that doesn't stream.
+  /// (only reachable when FT1414 couldn't see the declaration).
   /// </exception>
   public static IReadOnlyItem<FlowSource<TRow>> AsStream<TRow>(this IItem<IEnumerable<TRow>> item)
     where TRow : notnull
@@ -45,17 +43,12 @@ public static class CatalogItemExtensions
     ArgumentNullException.ThrowIfNull(item);
     var view = item switch
     {
-      Item<IEnumerable<TRow>> { Capabilities: { } capabilities } => capabilities.Get<
-        ISupportsStreamingView<TRow>
-      >(ItemCapability.Streamable)
+      Item<IEnumerable<TRow>> typed => typed.Capabilities.Get<ISupportsStreamingView<TRow>>(
+        ItemCapability.Streamable
+      )
         ?? throw new InvalidOperationException(
           $"Item '{item.Label}' isn't declared .Streamable(), so it has no .AsStream() view. "
             + "Add .Streamable() to its declaration, before .Bind(…)."
-        ),
-      Item<IEnumerable<TRow>> direct => StreamingViews.Of<TRow>(direct.Storage)
-        ?? throw new InvalidOperationException(
-          $"Item '{item.Label}' was built from a {direct.Storage.GetType().Name}, which doesn't "
-            + "stream reads. Declare the item in a catalog with .Streamable(), or read it whole."
         ),
       _ => throw new InvalidOperationException(
         $"Item '{item.Label}' is a {item.GetType().Name}, which has no .AsStream() view."
@@ -80,15 +73,10 @@ public static class CatalogItemExtensions
   /// capability the declaration lacks, is a design-time error (FT1414), with
   /// a fix that adds the opt-in.
   /// </para>
-  /// <para>
-  /// An item built directly from an adapter has no declaration; its view has
-  /// the in-place capabilities its adapter implements.
-  /// </para>
   /// </remarks>
   /// <exception cref="InvalidOperationException">
   /// The item has no in-place capability: its declaration opts into none (only
-  /// reachable when FT1414 couldn't see the declaration), or it was built from
-  /// an adapter that has none.
+  /// reachable when FT1414 couldn't see the declaration).
   /// </exception>
   public static InPlaceView<T> InPlace<T>(this IItem<T> item)
     where T : notnull => InPlaceView<T>.Of(item);
