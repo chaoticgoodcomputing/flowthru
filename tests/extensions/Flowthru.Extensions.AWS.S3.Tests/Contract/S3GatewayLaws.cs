@@ -1,6 +1,7 @@
 using System.Text;
 using Flowthru.Extensions.AWS.S3.Tests.Backends;
 using Flowthru.Extensions.AWS.S3.Tests.Support;
+using Flowthru.Tests.Kits;
 
 namespace Flowthru.Extensions.AWS.S3.Tests.Contract;
 
@@ -18,6 +19,7 @@ namespace Flowthru.Extensions.AWS.S3.Tests.Contract;
 /// a <em>verified</em> S3 stand-in: the same behaviour suite passes against the
 /// stub and (when configured) against real S3.
 /// </remarks>
+[LawsFor(typeof(Flowthru.Data.Storage.S3.IS3Gateway))]
 [TestFixture(typeof(LocalFileS3Backend))]
 [TestFixture(typeof(LiveS3Backend))]
 [TestFixture(typeof(S3MockContainerBackend))]
