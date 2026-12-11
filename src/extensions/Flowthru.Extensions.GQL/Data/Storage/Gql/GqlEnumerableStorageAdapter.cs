@@ -27,7 +27,9 @@ namespace Flowthru.Data.Storage.Gql;
 /// <strong>Relay paginated.</strong> Provide a <c>queryFunc</c>
 /// accepting <c>(cursor, pageSize, ct)</c> and a
 /// <see cref="RelayPaginationStrategy{TResult,T}"/>; the adapter
-/// iterates pages until <c>HasNextPage</c> is false.
+/// iterates pages until <c>HasNextPage</c> is false. A page that
+/// reports a next page behind a null or unchanged <c>EndCursor</c>
+/// fails the load rather than refetching the same page.
 /// </para>
 /// <para>
 /// <strong>Offset paginated.</strong> Provide a <c>queryFunc</c>
@@ -220,6 +222,17 @@ public sealed class GqlEnumerableStorageAdapter<TResult, T>
 
       if (pageInfo is null || !pageInfo.HasNextPage)
         break;
+
+      // A next page behind a missing or unchanged cursor would refetch
+      // the same page forever.
+      if (pageInfo.EndCursor is null || pageInfo.EndCursor == cursor)
+      {
+        throw new InvalidOperationException(
+          $"GraphQL query for '{_label}' made no progress: page {pageNumber} "
+            + $"(cursor: {cursor ?? "null"}) reported a next page but its end cursor is "
+            + $"{(pageInfo.EndCursor is null ? "null" : "unchanged")}."
+        );
+      }
 
       cursor = pageInfo.EndCursor;
     }

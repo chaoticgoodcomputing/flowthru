@@ -205,6 +205,51 @@ public class GqlEnumerableStorageAdapterTests
     Assert.That(result, Is.InstanceOf<EffResult<IEnumerable<TestUser>>.Failure>());
   }
 
+  [TestCase(null, 1)]
+  [TestCase("stuck", 2)]
+  public async Task Load_RelayPaginated_CursorDoesNotAdvance_FailsWithNoProgressError(
+    string? stuckCursor,
+    int expectedRequests
+  )
+  {
+    var requests = 0;
+    Task<IOperationResult<TestPagedResult>> Query(
+      string? cursor,
+      int pageSize,
+      CancellationToken ct
+    )
+    {
+      if (++requests > 50)
+        throw new InvalidOperationException("Fake server: adapter kept paging past 50 requests.");
+      return Task.FromResult<IOperationResult<TestPagedResult>>(
+        StubOperationResult<TestPagedResult>.Success(
+          new TestPagedResult
+          {
+            Nodes = new[] { Users[0] },
+            PageInfo = new StubPageInfo { HasNextPage = true, EndCursor = stuckCursor },
+          }
+        )
+      );
+    }
+
+    var adapter = new GqlEnumerableStorageAdapter<TestPagedResult, TestUser>(
+      label: "users",
+      pagedQueryFunc: Query,
+      pagination: Pagination.Relay<TestPagedResult, TestUser>(
+        getNodes: r => r.Nodes,
+        getPageInfo: r => r.PageInfo is { } pi ? new PageInfo(pi.HasNextPage, pi.EndCursor) : null
+      ),
+      pageSize: 1
+    );
+
+    var result = await adapter.Load().Run();
+
+    Assert.That(result, Is.InstanceOf<EffResult<IEnumerable<TestUser>>.Failure>());
+    var error = ((EffResult<IEnumerable<TestUser>>.Failure)result).Error.ToString();
+    Assert.That(error, Does.Contain("made no progress"));
+    Assert.That(requests, Is.EqualTo(expectedRequests));
+  }
+
   // ── Offset paginated ──────────────────────────────────────────────────
 
   [Test]
