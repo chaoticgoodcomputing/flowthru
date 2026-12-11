@@ -193,6 +193,31 @@ public class ParquetFormatSerializerTests
         + "ComposedStorageAdapter classify it as ValidationErrorType.SchemaMismatch."
     );
   }
+
+  [Test]
+  public async Task DeserializeRows_FileMissingOptionalColumn_ReadsItAsNull()
+  {
+    var slim = new ParquetFormatSerializer<MismatchSlim>();
+    var withOptional = new ParquetFormatSerializer<MismatchWithOptional>();
+
+    using var stream = new MemoryStream();
+    await slim.SerializeRows(
+      stream,
+      AsAsync(
+        new[]
+        {
+          new MismatchSlim { Id = 1, Name = "Alice" },
+        }
+      )
+    );
+    stream.Position = 0;
+
+    var rows = await ToList(withOptional.DeserializeRows(stream));
+
+    Assert.That(rows, Has.Count.EqualTo(1));
+    Assert.That(rows[0].Name, Is.EqualTo("Alice"));
+    Assert.That(rows[0].Note, Is.Null);
+  }
 }
 
 /// <summary>Narrow schema for the schema-mismatch test fixture.</summary>
@@ -210,4 +235,13 @@ public partial record MismatchFat
   public required int Id { get; init; }
   public required string Name { get; init; }
   public required double Score { get; init; }
+}
+
+/// <summary>Schema adding an optional column the slim file lacks.</summary>
+[Flowthru.Data.Schema.FlowthruSchema]
+public partial record MismatchWithOptional
+{
+  public required int Id { get; init; }
+  public required string Name { get; init; }
+  public string? Note { get; init; }
 }
