@@ -35,6 +35,13 @@ namespace Flowthru.Data.Catalog;
 /// without tables (InMemory) can't derive one.
 /// </para>
 /// <para>
+/// An item declared <c>.Transient()</c> has its rows deleted after a run that
+/// succeeds; the table stays. A <see cref="WithQuery"/> that filters the
+/// table can't be cleared (FT3023). <see cref="WithFingerprintColumn(System.Linq.Expressions.Expression{Func{TEntity, DateTime}})"/>
+/// lets the cache plan reuse the steps that read the item while it is
+/// unchanged.
+/// </para>
+/// <para>
 /// Configurable under <c>Flowthru:Catalog:&lt;Label&gt;</c>:
 /// <c>AllowEmpty</c> (<c>true</c>/<c>false</c>) and <c>StagingSchema</c>. The
 /// connection itself is the context's business: register the factory with
@@ -52,7 +59,8 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
     IStagingMedium,
     IPersistentMedium,
     IStageableBinding,
-    INativePublishBinding
+    INativePublishBinding,
+    IDeletableBinding
   where T : notnull
   where TEntity : class
   where TContext : DbContext
@@ -353,6 +361,24 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
       () => factory.CreateDbContext(),
       typeof(TEntity),
       writable: !FilteredQuery.Filters(QueryCustomizer)
+    );
+  }
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// Deletes the entity's rows with one <c>DELETE</c> and leaves the table,
+  /// which the context's model (and its migrations) own. The entity's global
+  /// query filters apply, as they do to a save. A <see cref="WithQuery"/>
+  /// that filters the table can't delete (<see cref="ISupportsDelete.CanDelete"/>
+  /// is <c>false</c>): it would remove rows the item doesn't show.
+  /// </remarks>
+  public ISupportsDelete CreateDelete(BindingContext context)
+  {
+    ArgumentNullException.ThrowIfNull(context);
+    var factory = ContextFactory(context);
+    return new EFCoreDelete<TEntity>(
+      () => factory.CreateDbContext(),
+      canDelete: !FilteredQuery.Filters(QueryCustomizer)
     );
   }
 
