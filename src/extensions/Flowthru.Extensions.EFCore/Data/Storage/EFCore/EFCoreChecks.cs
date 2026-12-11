@@ -56,9 +56,8 @@ public static class EFCoreChecks
   /// The built-in checks of an EF Core item: <see cref="StructuralChecks{T}.Standard"/>,
   /// with facet-only column-type drift moved into a warning: on the write
   /// target <see cref="WriteTargetColumnTypesShouldMatchTheModel"/>, on the
-  /// stored table <see cref="ColumnTypesShouldMatchTheModel"/>. Declared EF
-  /// Core items get them from their binding, <c>ItemFactory</c>-built ones
-  /// from their constructor.
+  /// stored table <see cref="ColumnTypesShouldMatchTheModel"/>. EF Core
+  /// items get them from their binding.
   /// </summary>
   public static StructuralChecks<T> Structural<T>() => StructuralOf<T>.Checks;
 

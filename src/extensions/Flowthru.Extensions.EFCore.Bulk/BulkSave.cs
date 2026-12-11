@@ -28,7 +28,7 @@ public static class BulkSave
   /// <typeparam name="T">The entity type.</typeparam>
   /// <typeparam name="TContext">The DbContext type.</typeparam>
   /// <param name="options">Optional bulk operation configuration.</param>
-  /// <returns>A <c>saveFunc</c> delegate for use with <c>EFCoreItemFactory</c>.</returns>
+  /// <returns>A save delegate for an EF Core binding's <c>.WithSave(…)</c>.</returns>
   public static Func<TContext, IEnumerable<T>, CancellationToken, Task> Insert<T, TContext>(
     BulkSaveOptions? options = null
   )
@@ -55,7 +55,7 @@ public static class BulkSave
   /// <typeparam name="T">The entity type.</typeparam>
   /// <typeparam name="TContext">The DbContext type.</typeparam>
   /// <param name="options">Optional bulk operation configuration.</param>
-  /// <returns>A <c>saveFunc</c> delegate for use with <c>EFCoreItemFactory</c>.</returns>
+  /// <returns>A save delegate for an EF Core binding's <c>.WithSave(…)</c>.</returns>
   public static Func<TContext, IEnumerable<T>, CancellationToken, Task> TruncateAndInsert<
     T,
     TContext
@@ -80,7 +80,7 @@ public static class BulkSave
   /// <typeparam name="T">The entity type.</typeparam>
   /// <typeparam name="TContext">The DbContext type.</typeparam>
   /// <param name="options">Optional bulk operation configuration.</param>
-  /// <returns>A <c>saveFunc</c> delegate for use with <c>EFCoreItemFactory</c>.</returns>
+  /// <returns>A save delegate for an EF Core binding's <c>.WithSave(…)</c>.</returns>
   public static Func<TContext, IEnumerable<T>, CancellationToken, Task> InsertOrUpdate<T, TContext>(
     BulkSaveOptions? options = null
   )
@@ -106,7 +106,7 @@ public static class BulkSave
   /// <typeparam name="T">The entity type.</typeparam>
   /// <typeparam name="TContext">The DbContext type.</typeparam>
   /// <param name="options">Optional bulk operation configuration.</param>
-  /// <returns>A <c>saveFunc</c> delegate for use with <c>EFCoreItemFactory</c>.</returns>
+  /// <returns>A save delegate for an EF Core binding's <c>.WithSave(…)</c>.</returns>
   public static Func<TContext, IEnumerable<T>, CancellationToken, Task> InsertOrUpdateOrDelete<
     T,
     TContext
