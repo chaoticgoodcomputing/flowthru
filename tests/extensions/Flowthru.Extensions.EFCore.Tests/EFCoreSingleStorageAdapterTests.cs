@@ -45,7 +45,7 @@ public class EFCoreSingleStorageAdapterTests
   [Test]
   public async Task SaveLoad_RoundTrips()
   {
-    var item = ItemFactory.Singleton.EFCore<TestSingletonEntity, TestDbContext>("single", _factory);
+    var item = BoundEFCoreItem.Entity<TestSingletonEntity, TestDbContext>("single", _factory);
 
     var entity = new TestSingletonEntity { Id = 1, Description = "the one" };
 
@@ -59,7 +59,7 @@ public class EFCoreSingleStorageAdapterTests
   [Test]
   public async Task DefaultSave_ReplacesPreviousSingleton()
   {
-    var item = ItemFactory.Singleton.EFCore<TestSingletonEntity, TestDbContext>("single", _factory);
+    var item = BoundEFCoreItem.Entity<TestSingletonEntity, TestDbContext>("single", _factory);
 
     await item.Save(new TestSingletonEntity { Id = 1, Description = "first" }).Run();
     await item.Save(new TestSingletonEntity { Id = 2, Description = "second" }).Run();
@@ -77,7 +77,7 @@ public class EFCoreSingleStorageAdapterTests
   [Test]
   public async Task ProbeSample_EmptyTable_FailsByDefault()
   {
-    var item = ItemFactory.Singleton.EFCore<TestSingletonEntity, TestDbContext>("single", _factory);
+    var item = BoundEFCoreItem.Entity<TestSingletonEntity, TestDbContext>("single", _factory);
 
     var inspect = await item.BuiltinChecks(BuiltinProbe.Sample, 0).Run();
     var validation = ((EffResult<ValidationResult>.Success)inspect).Value;
@@ -103,7 +103,7 @@ public class EFCoreSingleStorageAdapterTests
       await ctx.SaveChangesAsync();
     }
 
-    var item = ItemFactory.Singleton.EFCore<TestSingletonEntity, TestDbContext>("single", _factory);
+    var item = BoundEFCoreItem.Entity<TestSingletonEntity, TestDbContext>("single", _factory);
     var inspect = await item.BuiltinChecks(BuiltinProbe.Sample, 0).Run();
     var validation = ((EffResult<ValidationResult>.Success)inspect).Value;
     Assert.That(validation.IsValid, Is.False);
@@ -120,10 +120,10 @@ public class EFCoreSingleStorageAdapterTests
   [Test]
   public async Task ProbeSample_AllowEmptyData_PassesOnEmpty()
   {
-    var item = ItemFactory.Singleton.EFCore<TestSingletonEntity, TestDbContext>(
+    var item = BoundEFCoreItem.Entity<TestSingletonEntity, TestDbContext>(
       "single",
       _factory,
-      allowEmptyData: true
+      b => b.AllowEmpty()
     );
 
     var inspect = await item.BuiltinChecks(BuiltinProbe.Sample, 0).Run();

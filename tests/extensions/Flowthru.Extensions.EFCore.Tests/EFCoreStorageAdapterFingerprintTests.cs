@@ -3,6 +3,7 @@ using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore;
 using Flowthru.Extensions.EFCore.Tests.Fixtures;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Microsoft.EntityFrameworkCore;
 
 namespace Flowthru.Extensions.EFCore.Tests;
@@ -210,7 +211,7 @@ public class EFCoreStorageAdapterFingerprintTests
   [Test]
   public void Item_OverFingerprintingAdapter_TryGetFingerprint_NonNull()
   {
-    var item = new Item<IEnumerable<TimestampedEntity>>(
+    var item = TestItems.Over<IEnumerable<TimestampedEntity>>(
       "ts",
       BareAdapter().WithFingerprintColumn(e => e.UpdatedAt)
     );
@@ -220,7 +221,7 @@ public class EFCoreStorageAdapterFingerprintTests
   [Test]
   public void Item_OverBareEFCoreAdapter_TryGetFingerprint_ReturnsNull()
   {
-    var item = new Item<IEnumerable<TimestampedEntity>>("ts", BareAdapter());
+    var item = TestItems.Over<IEnumerable<TimestampedEntity>>("ts", BareAdapter());
     Assert.That(
       item.TryGetFingerprint(),
       Is.Null,

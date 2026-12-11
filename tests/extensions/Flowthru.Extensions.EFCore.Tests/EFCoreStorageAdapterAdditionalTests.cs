@@ -200,8 +200,11 @@ public class EFCoreStorageAdapterAdditionalTests
   {
     // A read-only constraint on the anchor makes Save fail with a typed
     // RuntimeError instead of touching the DB.
-    var item = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("items", _factory);
-    var readOnlyItem = ConstrainedItem.Of(item, traits => traits with { CanWrite = false });
+    var readOnlyItem = BoundEFCoreItem.Table<TestEntity, TestDbContext>(
+      "items",
+      _factory,
+      constrain: traits => traits with { CanWrite = false }
+    );
 
     var save = await readOnlyItem
       .Save(
