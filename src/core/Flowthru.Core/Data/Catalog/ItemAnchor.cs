@@ -230,8 +230,8 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
   /// <param name="at">The timings every check in the group runs at.</param>
   /// <param name="group">
   /// Declares the group's checks on <c>g</c> with the usual check methods.
-  /// Only the checks it adds are kept; its binding, if any, is ignored, and
-  /// an observation declared on it throws.
+  /// Only the checks it adds are kept: an observation, constraint, binding,
+  /// staging or transient trait declared on it throws.
   /// </param>
   public TAnchor CheckGroup(
     CheckAt at,
@@ -246,11 +246,22 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
       ?? throw new InvalidOperationException(
         $"Item '{Label}': the CheckGroup delegate returned null; return the group anchor."
       );
+    var dropped = new List<string>();
     if (declared.Observations.Count > 0)
+      dropped.Add($"Observe(label: \"{declared.Observations[0].Label}\")");
+    if (!declared.Constraints.IsEmpty)
+      dropped.Add("Constrain(…)");
+    if (declared.Binding is not null || declared.BindsPerEnvironment)
+      dropped.Add("Bind(…)");
+    if (declared.Traits.Staging is not null)
+      dropped.Add("Staged(…)");
+    if (declared.Traits.Transient)
+      dropped.Add("Transient()");
+    if (dropped.Count > 0)
       throw new InvalidOperationException(
         $"Item '{Label}': CheckGroup keeps only checks, but its group declares "
-          + $"Observe(label: \"{declared.Observations[0].Label}\"). "
-          + "Declare observations on the item, outside the group."
+          + $"{string.Join(", ", dropped)}. "
+          + "Declare these on the item, outside the group."
       );
     var anchor = (TAnchor)this;
     foreach (var builtin in declared.Builtins)

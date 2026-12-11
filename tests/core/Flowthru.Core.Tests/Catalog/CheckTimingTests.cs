@@ -148,6 +148,27 @@ public class CheckTimingTests
   }
 
   [Test]
+  public void AConstraintOrBindingInsideAGroup_IsRejectedAtDeclaration()
+  {
+    // Like an observation, a constraint or binding declared in a group would
+    // otherwise vanish without a word.
+    var anchor = Item.Of<IEnumerable<Company>>("Companies");
+
+    var thrown = Assert.Throws<InvalidOperationException>(
+      () =>
+        anchor.CheckGroup(
+          at: CheckAt.PreFlightFull,
+          group: g =>
+            g.Constrain(c => c with { CanWrite = false }).Bind(b => b.Memory()).Transient()
+        )
+    );
+    Assert.That(
+      thrown!.Message,
+      Does.Contain("Constrain(…)").And.Contain("Bind(…)").And.Contain("Transient()")
+    );
+  }
+
+  [Test]
   public void AnAutoGroup_KeepsAnExplicitSetInside()
   {
     var anchor = Item.Of<IEnumerable<Company>>("Companies")
