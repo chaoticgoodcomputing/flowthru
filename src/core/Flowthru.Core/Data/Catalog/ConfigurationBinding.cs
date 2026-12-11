@@ -85,6 +85,16 @@ public sealed record ConfigurationBinding<T> : IBinding<T>
   public IReadOnlyDictionary<string, string> Values =>
     new Dictionary<string, string> { [SectionKey] = Section };
 
+  private const string ReadOnlyBecause =
+    "it is bound to a section of the host's configuration, which a flow can read but not write";
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// Read-only (<see cref="BindingTraits.ReadOnlyReason"/>): a step that
+  /// writes the item fails hermetic pre-flight.
+  /// </remarks>
+  public BindingTraits Traits { get; } = new() { ReadOnlyReason = ReadOnlyBecause };
+
   /// <inheritdoc/>
   public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values)
   {

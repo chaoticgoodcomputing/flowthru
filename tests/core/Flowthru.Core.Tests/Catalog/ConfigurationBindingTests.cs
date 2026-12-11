@@ -3,6 +3,8 @@ using Flowthru.Data.Catalog.Configuration;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
+using Flowthru.Validation.PreFlight;
+using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -124,6 +126,52 @@ public class ConfigurationBindingTests
     var saved = await catalog.Split.Save(new SplitOptions()).Run();
 
     Assert.That(saved, Is.InstanceOf<EffResult<FlowUnit>.Failure>());
+  }
+
+  [Test]
+  public async Task AStepThatWritesTheItem_FailsHermeticPreFlight()
+  {
+    var configuration = new ConfigurationBuilder()
+      .AddInMemoryCollection(
+        new Dictionary<string, string?> { ["Flowthru:Flows:Split:Seed"] = "42" }
+      )
+      .Build();
+    var services = new ServiceCollection();
+    services.AddFlowthru(b =>
+    {
+      b.UseConfiguration(configuration);
+      b.RegisterCatalog<OptionsCatalog>();
+      b.RegisterFlow<OptionsCatalog>(
+        "main",
+        catalog =>
+          FlowBuilder.CreateFlow(
+            "main",
+            p =>
+              // FT1102 flags this at build time; pre-flight catches the flows
+              // the analyzer can't see.
+#pragma warning disable FT1102
+              p.AddStep<int, SplitOptions>(
+                "tune",
+                seed => new SplitOptions { Seed = seed },
+                catalog.SeedUsed,
+                catalog.Split
+              )
+#pragma warning restore FT1102
+          )
+      );
+    });
+    await using var sp = services.BuildServiceProvider();
+
+    var result = await sp.GetRequiredService<IFlowthruService>()
+      .RunAsync("main", new ExecutionOptions { ValidationDepth = ValidationDepth.Hermetic });
+
+    var error = result
+      .StepResults.OfType<StepResult.Failed>()
+      .Select(f => ((RuntimeError.PreFlightFailed)f.Error).Cause)
+      .OfType<PreFlightError.ReadOnlyItemWritten>()
+      .Single();
+    Assert.That((error.ItemId, error.StepLabel), Is.EqualTo(("Split", "tune")));
+    Assert.That(error.Reason, Does.Contain("configuration"));
   }
 
   [Test]
