@@ -268,12 +268,12 @@ public sealed class GqlEnumerableStorageAdapter<TResult, T>
 
       total ??= _offsetPagination!.GetTotal(result.Data);
 
-      var items = _offsetPagination!.GetItems(result.Data);
-      if (items is null || !items.Any())
+      var items = _offsetPagination!.GetItems(result.Data)?.ToList();
+      if (items is null || items.Count == 0)
         break;
 
       all.AddRange(items);
-      offset += _pageSize;
+      offset += items.Count;
 
       if (total.HasValue && all.Count >= total.Value)
         break;

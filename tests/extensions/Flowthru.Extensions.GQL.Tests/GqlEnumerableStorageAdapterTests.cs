@@ -240,6 +240,78 @@ public class GqlEnumerableStorageAdapterTests
     Assert.That(pageIndex, Is.EqualTo(2));
   }
 
+  [Test]
+  public async Task Load_OffsetPaginated_ServerCapsPagesWithTotal_ReturnsEveryRow()
+  {
+    var server = new FakeOffsetServer(Roster(5), serverCap: 2, reportTotal: true);
+
+    var data = LoadedRows(await OffsetAdapter(server, pageSize: 3).Load().Run());
+
+    Assert.That(data.Select(u => u.Id), Is.EqualTo(new[] { 1, 2, 3, 4, 5 }));
+    Assert.That(server.Offsets, Is.EqualTo(new[] { 0, 2, 4 }));
+  }
+
+  [Test]
+  public async Task Load_OffsetPaginated_ServerCapsPagesWithoutTotal_ReadsPastShortPagesUntilEmpty()
+  {
+    var server = new FakeOffsetServer(Roster(5), serverCap: 2, reportTotal: false);
+
+    var data = LoadedRows(await OffsetAdapter(server, pageSize: 3).Load().Run());
+
+    Assert.That(data.Select(u => u.Id), Is.EqualTo(new[] { 1, 2, 3, 4, 5 }));
+    Assert.That(
+      server.Offsets,
+      Is.EqualTo(new[] { 0, 2, 4, 5 }),
+      "A short page is not end-of-data without a total; one trailing empty page confirms it."
+    );
+  }
+
+  [Test]
+  public async Task Load_OffsetPaginated_ExactMultipleWithTotal_StopsAtTotal()
+  {
+    var server = new FakeOffsetServer(Roster(4), reportTotal: true);
+
+    var data = LoadedRows(await OffsetAdapter(server, pageSize: 2).Load().Run());
+
+    Assert.That(data.Select(u => u.Id), Is.EqualTo(new[] { 1, 2, 3, 4 }));
+    Assert.That(server.Offsets, Is.EqualTo(new[] { 0, 2 }));
+  }
+
+  [Test]
+  public async Task Load_OffsetPaginated_ExactMultipleWithoutTotal_StopsOnEmptyPage()
+  {
+    var server = new FakeOffsetServer(Roster(4), reportTotal: false);
+
+    var data = LoadedRows(await OffsetAdapter(server, pageSize: 2).Load().Run());
+
+    Assert.That(data.Select(u => u.Id), Is.EqualTo(new[] { 1, 2, 3, 4 }));
+    Assert.That(server.Offsets, Is.EqualTo(new[] { 0, 2, 4 }));
+  }
+
+  [Test]
+  public async Task Load_OffsetPaginated_EmptyFirstPageDisallowed_Fails()
+  {
+    var server = new FakeOffsetServer(Array.Empty<TestUser>(), reportTotal: true);
+
+    var result = await OffsetAdapter(server, pageSize: 2, allowEmptyData: false).Load().Run();
+
+    Assert.That(result, Is.InstanceOf<EffResult<IEnumerable<TestUser>>.Failure>());
+    Assert.That(server.Offsets, Is.EqualTo(new[] { 0 }));
+  }
+
+  [Test]
+  public async Task Load_OffsetPaginated_EmptyFirstPageAllowed_ReturnsEmpty()
+  {
+    var server = new FakeOffsetServer(Array.Empty<TestUser>(), reportTotal: false);
+
+    var data = LoadedRows(
+      await OffsetAdapter(server, pageSize: 2, allowEmptyData: true).Load().Run()
+    );
+
+    Assert.That(data, Is.Empty);
+    Assert.That(server.Offsets, Is.EqualTo(new[] { 0 }));
+  }
+
   // ── Exists ────────────────────────────────────────────────────────────
 
   [Test]
@@ -347,5 +419,70 @@ public class GqlEnumerableStorageAdapterTests
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.HasErrors, Is.True);
     Assert.That(validation.Errors[0].ErrorType, Is.EqualTo(ValidationErrorType.InspectionFailure));
+  }
+
+  // ── Offset-pagination fakes ───────────────────────────────────────────
+
+  private static TestUser[] Roster(int count) =>
+    Enumerable.Range(1, count).Select(i => new TestUser { Id = i, Name = $"User{i}" }).ToArray();
+
+  private static List<TestUser> LoadedRows(EffResult<IEnumerable<TestUser>> result) =>
+    result switch
+    {
+      EffResult<IEnumerable<TestUser>>.Success s => s.Value.ToList(),
+      EffResult<IEnumerable<TestUser>>.Failure f => throw new AssertionException(
+        $"Load failed: {f.Error}"
+      ),
+      _ => throw new AssertionException($"Unexpected result: {result}"),
+    };
+
+  private static GqlEnumerableStorageAdapter<TestPagedResult, TestUser> OffsetAdapter(
+    FakeOffsetServer server,
+    int pageSize,
+    bool allowEmptyData = false
+  ) =>
+    new(
+      label: "users",
+      pagedQueryFunc: server.Query,
+      pagination: Pagination.Offset<TestPagedResult, TestUser>(
+        getItems: r => r.Nodes,
+        getTotal: r => r.Total
+      ),
+      pageSize: pageSize,
+      allowEmptyData: allowEmptyData
+    );
+
+  /// <summary>
+  /// An offset-paginated GraphQL source that serves <c>rows[offset..]</c>,
+  /// returning at most <c>min(limit, serverCap)</c> items per page, the way
+  /// a server enforcing its own maximum page size does.
+  /// </summary>
+  private sealed class FakeOffsetServer(
+    IReadOnlyList<TestUser> rows,
+    int serverCap = int.MaxValue,
+    bool reportTotal = true,
+    bool ignoresOffset = false
+  )
+  {
+    public List<int> Offsets { get; } = new();
+
+    public Task<IOperationResult<TestPagedResult>> Query(
+      int offset,
+      int limit,
+      CancellationToken ct
+    )
+    {
+      Offsets.Add(offset);
+      if (Offsets.Count > 50)
+        throw new InvalidOperationException("Fake server: adapter kept paging past 50 requests.");
+
+      var start = ignoresOffset ? 0 : offset;
+      var page = rows.Skip(start).Take(Math.Min(limit, serverCap)).ToList();
+      return Task.FromResult<IOperationResult<TestPagedResult>>(
+        StubOperationResult<TestPagedResult>.Success(
+          new TestPagedResult { Nodes = page, Total = reportTotal ? rows.Count : null }
+        )
+      );
+    }
   }
 }
