@@ -23,11 +23,10 @@ public partial class Catalog
   public IItem<IEnumerable<CompanySchema>> Companies =>
     Declare(
       Item.Of<IEnumerable<CompanySchema>>("Companies")
-        // Raw data is never written by a flow. The constraint is checked against
-        // the binding at hermetic pre-flight. It also rules out BeforeWrite and
-        // AfterWrite for every check below; asking for either would be an
-        // analyzer error.
-        .Constrain(t => t with { CanWrite = false })
+        // Raw data is never written by a flow. A step that writes it is a build
+        // error. It also rules out BeforeWrite and AfterWrite for every check
+        // below; asking for either would be an analyzer error too.
+        .ReadOnly()
         // Built-in checks are opt-in. These two probe the stored file on the
         // pre-flight sample: the file should be there, and its header should
         // carry every column CompanySchema declares. When one fails, the checks
@@ -90,7 +89,7 @@ public partial class Catalog
   public IItem<IEnumerable<ReviewSchema>> Reviews =>
     Declare(
       Item.Of<IEnumerable<ReviewSchema>>("Reviews")
-        .Constrain(t => t with { CanWrite = false })
+        .ReadOnly()
         .CheckExists()
         .CheckConformsToSchema()
         .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty")
@@ -101,7 +100,7 @@ public partial class Catalog
   public IItem<IEnumerable<ShuttleSchema>> Shuttles =>
     Declare(
       Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
-        .Constrain(t => t with { CanWrite = false })
+        .ReadOnly()
         .CheckExists()
         .CheckConformsToSchema()
         .Check(
