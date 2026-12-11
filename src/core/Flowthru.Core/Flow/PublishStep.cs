@@ -500,8 +500,7 @@ internal static class PartialPublish
 
   /// <summary>
   /// Log that discarding <paramref name="item"/>'s staged write failed, so
-  /// what was staged may be left behind (or, for a held-back save, the error
-  /// it hit is otherwise lost).
+  /// what was staged may be left behind.
   /// </summary>
   public static void WarnDiscardFailed(ILogger logger, string item, RuntimeError error) =>
     logger.LogWarning(
