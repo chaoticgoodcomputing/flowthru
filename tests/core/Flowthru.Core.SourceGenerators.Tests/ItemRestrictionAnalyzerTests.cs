@@ -36,7 +36,62 @@ public class ItemRestrictionAnalyzerTests
 
       public IItem<string> Helper => Declare(Build("Helper"));
 
+      public IItem<string> Chained =>
+        Declare(Raw("Chained").ReadOnly().Bind(b => b.Text().AtPath("c.txt")));
+
+      public IItem<string> Nested => Declare(Outer("Nested"));
+
+      public IItem<string> Extended =>
+        Declare(Item.Of<string>("Extended").Locked().Bind(b => b.Text().AtPath("e.txt")));
+
+      public IItem<string> Passed => Declare(Capped(Item.Of<string>("Passed").ReadOnly()));
+
+      public IItem<string> Qualified =>
+        Declare(Anchors.Shared("Qualified").Bind(b => b.Text().AtPath("q.txt")));
+
+      public IItem<string> Statements => Declare(Several("Statements"));
+
+      public IItem<string> Dynamic => Declare(Field);
+
+      public IItem<string> Loop => Declare(Spin("Loop"));
+
+      private static readonly ItemAnchor<string, SingleEnvironment> Field =
+        Item.Of<string>("Dynamic").ReadOnly();
+
       private static ItemAnchor<string, SingleEnvironment> Build(string label) =>
+        Item.Of<string>(label).ReadOnly();
+
+      private static ItemAnchor<string, SingleEnvironment> Raw(string label) => Item.Of<string>(label);
+
+      private static ItemAnchor<string, SingleEnvironment> Outer(string label)
+      {
+        return Inner(label).Bind(b => b.Text().AtPath("n.txt"));
+      }
+
+      private static ItemAnchor<string, SingleEnvironment> Inner(string label) =>
+        Raw(label).ReadOnly();
+
+      private static ItemAnchor<string, SingleEnvironment> Capped(
+        ItemAnchor<string, SingleEnvironment> anchor
+      ) => anchor.MaxWriters(1);
+
+      private static ItemAnchor<string, SingleEnvironment> Several(string label)
+      {
+        var anchor = Item.Of<string>(label).ReadOnly();
+        return anchor;
+      }
+
+      private static ItemAnchor<string, SingleEnvironment> Spin(string label) =>
+        Spin(label).ReadOnly();
+    }
+
+    public static class Anchors
+    {
+      public static ItemAnchor<string, SingleEnvironment> Locked(
+        this ItemAnchor<string, SingleEnvironment> anchor
+      ) => anchor.ReadOnly();
+
+      public static ItemAnchor<string, SingleEnvironment> Shared(string label) =>
         Item.Of<string>(label).ReadOnly();
     }
     """;
@@ -150,9 +205,31 @@ public class ItemRestrictionAnalyzerTests
   public async Task ACapacityCeiling_IsNoRestrictionOnUse() =>
     Assert.That(await SameProject(Step("catalog.Notes", "catalog.Notes")), Is.Empty);
 
+  [TestCase("Helper", Description = "an expression-bodied helper builds the anchor")]
+  [TestCase("Chained", Description = "the chain continues after the helper")]
+  [TestCase("Nested", Description = "a helper whose single return calls a helper")]
+  [TestCase("Extended", Description = "an extension-method helper on the anchor")]
+  [TestCase("Passed", Description = "a helper's parameter, back to its argument")]
+  [TestCase("Qualified", Description = "a helper on another type")]
+  public async Task AHelperBuiltReadOnlyItem_Written_IsFt1102(string item)
+  {
+    var diagnostics = await SameProject(Step("catalog.Notes", $"catalog.{item}"));
+
+    Assert.That(diagnostics.Select(d => d.Id), Is.EqualTo(new[] { "FT1102" }), Render(diagnostics));
+  }
+
+  [TestCase("Statements", Description = "statements before the return")]
+  [TestCase("Dynamic", Description = "an anchor held in a field")]
+  [TestCase("Loop", Description = "a helper that reaches itself")]
+  public async Task ADeclarationTheAnalyzerCantRead_IsLeftToPreFlight(string item) =>
+    Assert.That(await SameProject(Step("catalog.Notes", $"catalog.{item}")), Is.Empty);
+
   [Test]
-  public async Task ADeclarationTheAnalyzerCantRead_IsLeftToPreFlight() =>
-    Assert.That(await SameProject(Step("catalog.Notes", "catalog.Helper")), Is.Empty);
+  public async Task AcrossProjects_AHelperBuiltReadOnlyItem_Written_IsFt1102() =>
+    Assert.That(
+      (await OtherProject(Step("catalog.Notes", "catalog.Nested"))).Select(d => d.Id),
+      Is.EqualTo(new[] { "FT1102" })
+    );
 
   [Test]
   public async Task AcrossProjects_WritingAReadOnlyItem_IsFt1102() =>

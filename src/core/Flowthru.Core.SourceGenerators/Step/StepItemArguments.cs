@@ -174,7 +174,7 @@ internal static class StepItemArguments
       return property
         .DeclaringSyntaxReferences.Select(r => r.GetSyntax(cancellationToken))
         .OfType<PropertyDeclarationSyntax>()
-        .Select(ItemDeclarationSyntax.Of)
+        .Select(p => ItemDeclarationSyntax.Of(p, property, model.Compilation, cancellationToken))
         .Any(d => d is not null && d.Restrictions.Contains(restriction));
     }
 

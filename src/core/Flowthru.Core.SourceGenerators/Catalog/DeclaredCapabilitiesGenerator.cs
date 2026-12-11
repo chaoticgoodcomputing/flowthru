@@ -27,7 +27,7 @@ public sealed class DeclaredCapabilitiesGenerator : IIncrementalGenerator
       .SyntaxProvider.CreateSyntaxProvider(
         predicate: static (node, _) =>
           node is PropertyDeclarationSyntax property
-          && ItemDeclarationSyntax.Of(property) is not null,
+          && ItemDeclarationSyntax.CallsDeclare(property),
         transform: static (ctx, ct) => Extract(ctx, ct)
       )
       .Where(static item => item is not null)
@@ -50,7 +50,8 @@ public sealed class DeclaredCapabilitiesGenerator : IIncrementalGenerator
       || property.ContainingType is not { IsGenericType: false } catalog
       || !VisibleToOtherAssemblies(catalog)
       || !DerivesFromCatalog(catalog)
-      || ItemDeclarationSyntax.Of(syntax) is not { } declaration
+      || ItemDeclarationSyntax.Of(syntax, property, ctx.SemanticModel.Compilation, ct)
+        is not { } declaration
     )
       return null;
     return (
