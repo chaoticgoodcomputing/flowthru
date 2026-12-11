@@ -6,7 +6,7 @@ namespace Flowthru.Validation.PreFlight;
 /// <summary>
 /// Pre-flight housekeeping: removes the hidden staging an earlier run left
 /// beside the flow's output items (a crash between staging a write and
-/// promoting it), so globbing, partition discovery or a person browsing the
+/// publishing it), so globbing, partition discovery or a person browsing the
 /// data directory never meets it. Never fails pre-flight; a staging file it
 /// can't remove is traced and left.
 /// </summary>

@@ -310,6 +310,21 @@ _Avoid_: task, operator, node
 **In-place view**: An Item seen as data an engine reads or writes where it lives, without its rows entering .NET: `catalog.Orders.InPlace()`. A DuckDB transform takes in-place views of its inputs and output, and `AddBulkTransfer(source.InPlace(), target.InPlace())` asks for a native transfer that fails pre-flight rather than falling back to streaming. The Item's checks still run: before a read in place on a separate read, and on a write in place either on a stage before it's published (when the binding stages the engine's write) or after it on a separate read. Needs an in-place [[Opt-in]] on the declaration; each operation needs a particular one, and FT1414 names it.
 _Avoid_: native view, raw view, byte view
 
+**Staging item**: Where a write to an Item lands first, out of sight of the Item's readers: `catalog.Orders.Staging()`, labelled `Orders.Staging`. An Item declared `.Staged()` has one. A Step that writes the Item writes its staging item instead, the [[Audit]] judges it there, and Flowthru [[Publish|publishes]] it to the Item. Read it, or hand an engine its in-place view (`catalog.Orders.Staging().InPlace()`), when a Step needs to; writing a staged Item through a view is a build error.
+_Avoid_: scratch item, temp table, shadow item
+
+**Audit**: The checks a [[Staging item]] runs on what was written to it: the Item's own checks, at their usual timings. An `AfterWrite` check that fails there fails the writing Step and marks the staging item invalid, keeping its data for inspection; the Item keeps its old data. There is no separate audit timing.
+_Avoid_: audit timing (there is none: the checks keep their timings), gate
+
+**Publish**: Making written data the Item's, after its checks passed: a [[Staging item]] is published to its Item by a step Flowthru adds after the writing Step (`Publish_Orders`), and a binding's own hidden staging publishes the same way inside one write. Flowthru picks how per pair, before the run: a rename in place, a native copy, or a copy through .NET; `--dry-run` and the run log say which.
+_Avoid_: promote, commit, swap
+
+**Discard**: What happens to staged data when the Step that wrote it fails: a hidden staged write is dropped, and a [[Staging item]] is marked invalid ("discarded") so it is never published.
+_Avoid_: rollback (only some stores can roll back), abort
+
+**Transient item**: An intermediate Item declared `.Transient()`: Flowthru clears it after a run that succeeds and keeps it after one that fails, for inspection. Its binding must be able to delete; pre-flight says when it can't (FT3023).
+_Avoid_: temp item, ephemeral item, scratch
+
 **Wide vs narrow transform (Flow Developer)**: A classification of Step logic. A *narrow* transform produces each output row from one input row at a time (parse, filter, map) and is a natural fit for an ordinary C# Step; a *wide* transform (join, aggregate, global sort, dedup) must see all of its input before it can emit any output — the set-oriented work worth handing to an engine-side SQL Step when the data is large. The Extension Developer entry, [[Wide vs narrow transform (Extension Developer)]], draws the same line by streamability (a wide transform runs in O(input) rather than O(batch) memory) — the same transforms, described by what the *engine* must do rather than what the author must see.
 _Avoid_: blocking step ("blocking" reads as thread semantics in .NET), shuffle (cluster vocabulary; Flowthru is single-node)
 
@@ -330,7 +345,7 @@ _Avoid_: dry mode, preview mode, simulation
 
 ### Catalog Developer Vocabulary
 
-**Capability**: Something a Catalog Item's binding can do beyond load and save: stream its rows (`.Streamable()`), take a streamed write (`.StreamingSink()`), stage a write before publishing it (`.Staged()`), say where its bytes live (`.ByteAddressable()`), or move its rows natively in bulk (`.BulkExportable()`, `.BulkImportable()`). The last three are in-place capabilities: any of them gives the Item an [[In-place view]]. The Catalog Developer asks for one with an [[Opt-in]]; the compiler then checks that every environment's binding has it.
+**Capability**: Something a Catalog Item's binding can do beyond load and save: stream its rows (`.Streamable()`), take a streamed write (`.StreamingSink()`), have a [[Staging item]] (`.Staged()`), say where its bytes live (`.ByteAddressable()`), or move its rows natively in bulk (`.BulkExportable()`, `.BulkImportable()`). The last three are in-place capabilities: any of them gives the Item an [[In-place view]]. The Catalog Developer asks for one with an [[Opt-in]]; the compiler then checks that every environment's binding has it.
 _Avoid_: feature, trait (Flowthru's `BindingTraits` are fixed facts about a binding, not capabilities)
 
 **Built-in check**: A structural check the Item's binding answers by probing the store — `.CheckExists()` ("should exist"), `.CheckConformsToSchema()` ("should conform to the schema"), `.CheckEveryRowDeserializes()` ("every row should deserialize") and `.CheckWriteTarget()` ("write target should be reachable"). Opt-in: declared on the Item like any check, each with an optional `at:`, and run only at pre-flight or on demand. A failed one marks the checks after it Skipped.

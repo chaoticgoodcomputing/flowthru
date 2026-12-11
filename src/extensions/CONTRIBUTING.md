@@ -30,6 +30,18 @@ The extension surface is broadcast through *open* (unclosed) polymorphic types �
 
 **Interfaces carry obligations only.** No public interface in Core or an extension has a default member, so implementing one means writing every member, even when the answer is `[]` or `null`. A convenience computed from those members is an extension method beside the interface (`ItemExtensions`, `CheckedItemExtensions`), never a defaulted member. An item reports what its storage can do through its [[Storage facets]], so a view forwards them in one line. An architecture test fails any default member, and a new runtime project must be referenced from `Flowthru.Core.Architecture.Tests` so its interfaces are checked.
 
+## Laws Kits
+
+Every extension surface has a [[Laws kit]]: an abstract `*Laws` test class that states what every implementation of an interface must do. The compiler checks that you wrote every member; the kit checks that each member keeps its promise (a staged write stays invisible until it's published, `Exists` agrees with `Load`, a streamed read yields the rows a load does). When you implement a surface, you run its kit.
+
+1. **Find the kit.** Each kit names the interfaces it covers with `[LawsFor(typeof(…))]`. Core's kits live in `tests/helpers/Flowthru.Tests.Kits`, by area (`Catalog/`, `Storage/`, `Step/`, `Prelude/`, …): search for `LawsFor(typeof(IYourInterface` to find the one for your surface. An interface that only combines others (`IFormatSerializer<TRow>`) or a marker with no members (`IStagingMedium`) has no kit of its own; the kits of what it combines, or of the capability that requires it, cover it.
+2. **Subclass it** in your extension's mirror test project, under `Laws/`, without the `I` prefix: `CsvBindingLaws : IBindingLaws<IEnumerable<Row>>`. The kit's abstract members are the factories it needs (a fresh adapter, sample rows, a missing source), so the compiler lists what your subclass must supply. One subclass per implementation, including internal ones (reach them through `InternalsVisibleTo` or the public factory that builds them).
+3. **Run it** with the project's tests. A kit that needs a live service uses the backend matrix and capability gates in [tests/extensions/CONTRIBUTING.md](/tests/extensions/CONTRIBUTING.md#backend-matrix), so it reports Inconclusive, not a failure, where the service is absent.
+
+A failing law means the implementation is wrong or the kit is. Fix one of them; don't override the law for your implementation.
+
+**A new interface needs a kit in the same change.** `LawsKitCoverageTests` (architecture tests) reads every `[LawsFor]` and fails on any public interface with members that no kit names. The kits are the list of extension surfaces; there's no hand-kept list to update. A kit for an interface your extension declares (a gateway, an engine) lives in your mirror test project, and that project gets a reference from `Flowthru.Core.Architecture.Tests` so the gate sees it. If only your own assembly implements an interface and nobody outside names it, make it `internal` instead: it isn't extension surface.
+
 ## Naming Convention
 
 `Flowthru.Extensions.<Stack>`:
@@ -62,7 +74,7 @@ Every extension must include:
 
 1. **XML docs on public API**, written for the Flow/Catalog Developer audience. The same audience-scope rule as examples/ applies: if your XML doc requires Extension or Core context to understand, it's leaking. A Flow Developer reading IntelliSense should be able to use the extension without reading the source.
 2. **A README per extension** explaining what stack the extension covers, what mental model the user should bring from that stack, and how to start using it. Diátaxis: this is reference + how-to-guide.
-3. **Tests in `tests/extensions/<Extension>`** targeting **80% coverage**. See [tests/extensions/CONTRIBUTING.md](/tests/extensions/CONTRIBUTING.md) for the testing conventions and the `tests/helpers/` utilities.
+3. **Tests in `tests/extensions/<Extension>`** targeting **80% coverage**, including a [laws kit](#laws-kits) subclass for every extension surface the extension implements. See [tests/extensions/CONTRIBUTING.md](/tests/extensions/CONTRIBUTING.md) for the testing conventions and the `tests/helpers/` utilities.
 4. **A worked example** in `examples/starter/` (for stack integrations that are entry-points for new users) or `examples/advanced/` (for compositions or production patterns). The worked example demonstrates the extension end-to-end in a runnable project — and is what downstream users will copy as a template.
 5. **A skill shard** — `src/extensions/<Extension>/skill/SKILL.md`, the agent-facing companion to the README (see [The Skill Shard](#the-skill-shard)). Its frontmatter feeds the umbrella `flowthru` skill's generated extension index; its body is the deep skill a downstream agent pulls when a project uses the extension.
 
@@ -122,7 +134,7 @@ The extension surface is designed so that **changes to Core fail extensions at c
 
 The intent: docs can't go stale because the compiler refuses to let them. If you discover a Core change that didn't surface as a compile-time signal in dependent extensions, treat that as a Core bug — file an issue against Flowthru.Core.
 
-*Current enforcement may be uneven across the extension surface; a Core review is warranted to close any remaining gaps.*
+Two architecture tests keep this true. `InterfaceObligationTests` fails a public interface member with a body, so a new member is always a compile error in every implementer, never a silent default. `LawsKitCoverageTests` fails a public interface with no [laws kit](#laws-kits), and a kit's abstract factories are compile errors in every subclass until it supplies them, so adding a law or a factory to a kit reaches every implementation's tests.
 
 ## Glossary
 
@@ -141,18 +153,27 @@ _Avoid_: plugin developer (Flowthru extensions are first-class citizens, not plu
 
 ### Extension Developer Vocabulary
 
-**Capability interface**: An interface a binding's [[Format]] or [[Medium]] half implements to say what it can do, with a typed factory as its obligation: `IStreamableBinding<TRow>` builds a streaming read view, `IStagedWriteBinding<T>` a staged write, `IByteAddressableBinding` the bytes' location. A Catalog Developer's [[Opt-in]] makes the compiler require it on every environment's binding, so a capability can't be claimed without being delivered. Formats derive from `FileFormat<T, TSelf>`, media from `Medium<TSelf>`, and a store that is both from `StoreBinding<T, TSelf>`.
+**Capability interface**: An interface a binding's [[Format]] or [[Medium]] half implements to say what it can do, with a typed factory as its obligation: `IStreamableBinding<TRow>` builds a streaming read view, `IStagedWriteBinding<T>` a staged write, `IByteAddressableBinding` the bytes' location, `IStageableBinding<TSelf>` a staging item's binding. A Catalog Developer's [[Opt-in]] makes the compiler require it on every environment's binding, so a capability can't be claimed without being delivered. Formats derive from `FileFormat<T, TSelf>`, media from `Medium<TSelf>`, and a store that is both from `StoreBinding<T, TSelf>`.
 _Avoid_: capability flag (the old runtime `SupportsStreaming`/`CanStage`/`IsAddressable` flags this replaces)
 
 **Staged in-place capability**: A [[Capability interface]] that lets an engine's in-place write be staged, so the target's checks judge what the engine wrote before it is published. `IStagedBulkImportBinding<T>` on a medium half builds an `ISupportsStagedBulkImport<T>`, whose import channel stages instead of committing (Npgsql leaves the `COPY`'s transaction open); a format that is `IStagedWriteBinding<T>` over a medium that is both `IStagingMedium` and `IByteAddressableBinding` gives the engine a stage's location to write to (`ISupportsStagedByteLocation<T>`). Core drives the stage, the checks and the publish or discard; without one, a `BeforeWrite` check on an in-place write can't be honored.
 _Avoid_: transactional import, two-phase write
+
+**Internal staging**: The staging a binding does inside one store and one write, hidden from Catalog Developers: a format that is `IStagedWriteBinding<T>` over a medium that is `IStagingMedium` (a hidden file then a rename, a transaction then a commit). Core drives it (stage, check, publish or discard) for any item whose binding has it; there is no opt-in. An item with a staging item doesn't use it for a step's write: the explicit staging wins.
+_Avoid_: implicit WAP, hidden staging item
+
+**Staging derivation**: How a binding gives an item's staging item its binding when the Catalog Developer writes `.Staged()` with no argument: the medium half (or a store) implements `IStageableBinding<TSelf>` and returns its own type at a staging place (a hidden `.staging` directory, a staging schema). Pure description: no I/O, no services. Without it `.Staged()` doesn't compile for that binding, and the Catalog Developer gives one with `.Staged(b => …)`.
+_Avoid_: staging resolver, staging provider
+
+**Publish rung**: A way Core can publish a staging item to its item, chosen at pre-flight with no I/O and reported in the run log: *in-place commit* (both medium halves are `IInPlacePublishBinding`s whose `ISupportsInPlacePublish` stores pair, for local files a rename on one volume), *native copy* (the staging item's bulk export into the item's bulk import), or *copy* through .NET. An extension offers the first two through capability interfaces; it never decides when publishing happens. None possible is FT3022.
+_Avoid_: promotion strategy, publish mode
 
 **Storage facets**: The `StorageFacets` record every item returns from `IItem.StorageFacets`: the optional capabilities its storage offers (fingerprint, efficient count, bulk export, bulk import, staged-leftover cleanup) and its storage kind. `StorageFacets.Of(adapter)` reads them off a storage adapter; a view returns its origin's, and a view that hides a capability returns `origin.StorageFacets with { BulkImport = null }`. Callers read them through `ItemExtensions` (`item.TryGetFingerprint()`, `item.StorageKind()`), never off the record by hand.
 
 **Medium factory**: The `IStorageMediumFactory<TMedium>` a remote [[Medium]]'s package registers in its `UseX()`, which builds the live medium for one description. It holds what a description mustn't: clients, gateways, caches, concurrency caps. The medium record finds it in the host's services by its own type, so there is no scheme dispatch, and a host swaps it (a test `HttpClient`, an offline gateway) without changing any binding.
 _Avoid_: storage-medium provider, resolver (the scheme-keyed dispatch this replaces)
 
-**Extension surface**: The set of open (unclosed) polymorphic types in Core that Extension Developers implement to add new capability. Three primary surfaces: new Catalog entry types, new Step types, and public interfaces for cross-cutting concerns (metadata, diagnostics). An extension *closes* its slice of the surface by providing concrete implementations of the relevant interfaces or abstract base classes.
+**Extension surface**: The set of open (unclosed) polymorphic types in Core that Extension Developers implement to add new capability. Three primary surfaces: new Catalog entry types, new Step types, and public interfaces for cross-cutting concerns (metadata, diagnostics). An extension *closes* its slice of the surface by providing concrete implementations of the relevant interfaces or abstract base classes. Every public interface on it has a [[Laws kit]], and the kits are its list: `LawsKitCoverageTests` derives the surfaces from them.
 _Avoid_: plugin API, extension point (too generic — Flowthru's surface is type-shaped, not callback-shaped)
 
 **Document upgrader**: An `IDocumentUpgrader` an extension registers (`RegisterDocumentUpgrader`) to take a versioned document it persists — durable state such as a local store's data, offered to `flowthru migrate` as an `IVersionedDocument` (`RegisterVersionedDocument`) — from one schema version to the next. It works on the document's raw JSON, never on the current C# types, so a document written by an older build stays readable after the types change. The migrator chains upgraders in version order and stamps each new version.

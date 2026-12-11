@@ -343,7 +343,7 @@ public class InPlaceViewTests
 
     Assert.That(result.IsSuccess, Is.True, Describe(result));
     Assert.That(to.Rows, Is.EqualTo(new[] { 1, 2 }));
-    Assert.That(to.Promoted, Is.EqualTo(1));
+    Assert.That(to.Published, Is.EqualTo(1));
   }
 
   [Test]
@@ -528,7 +528,7 @@ public class InPlaceViewTests
   {
     public List<int> Rows { get; private set; } = [.. rows];
     public int Exports { get; set; }
-    public int Promoted { get; set; }
+    public int Published { get; set; }
     public int Discarded { get; set; }
 
     public void Replace(IEnumerable<int> rows) => Rows = [.. rows];
@@ -686,10 +686,10 @@ public class InPlaceViewTests
     {
       public FlowIO<IEnumerable<int>> Load() => FlowIO.Pure(rows);
 
-      public FlowIO<FlowUnit> Promote() =>
+      public FlowIO<FlowUnit> Publish() =>
         FlowIO.Lift(() =>
         {
-          table.Promoted++;
+          table.Published++;
           table.Replace(rows);
           return FlowUnit.Default;
         });

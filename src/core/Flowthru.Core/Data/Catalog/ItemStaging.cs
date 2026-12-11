@@ -3,8 +3,8 @@ using Flowthru.Data.Storage;
 namespace Flowthru.Data.Catalog;
 
 /// <summary>
-/// The staging a declared item's binding offers, whether or not the item
-/// opts into <c>.Staged()</c>: read from the capability interfaces on the
+/// The staging a declared item's binding offers internally, hidden from
+/// Catalog Developers: read from the capability interfaces on the
 /// binding's two halves, so it is evidence of the binding's type, not a flag
 /// its adapter reports. Core stages a write with it when a check must judge
 /// what was written before it takes effect.
@@ -20,9 +20,12 @@ namespace Flowthru.Data.Catalog;
 /// <see cref="IStagedBulkImportBinding{T}"/>.
 /// </para>
 /// <para>
-/// <c>.Staged()</c> makes the compiler check the first of these in every
-/// environment; without it, the selected environment's binding decides.
-/// Each capability is built on first use, over the binding's live medium.
+/// The selected environment's binding decides. A staging item
+/// (<c>.Staged()</c>) offers none of these for its own writes: it already
+/// keeps a write out of sight, so the explicit staging wins. It offers only
+/// its in-place publish (<see cref="IInPlacePublishBinding"/>), as does the
+/// item it publishes to. Each capability is built on first use, over the
+/// binding's live medium.
 /// </para>
 /// </remarks>
 /// <typeparam name="T">The item's container type.</typeparam>
@@ -31,19 +34,22 @@ internal sealed class ItemStaging<T>
   private readonly Lazy<ISupportsStagedWrite<T>?> _write;
   private readonly Lazy<ISupportsStagedByteLocation<T>?> _bytes;
   private readonly Lazy<ISupportsStagedBulkImport<T>?> _bulkImport;
+  private readonly Lazy<ISupportsInPlacePublish?> _inPlacePublish;
 
   /// <summary>No staging: an item built from an adapter, or a binding without halves.</summary>
-  public static ItemStaging<T> None { get; } = new(null, null, null);
+  public static ItemStaging<T> None { get; } = new(null, null, null, null);
 
   internal ItemStaging(
     Func<ISupportsStagedWrite<T>?>? write,
     Func<ISupportsStagedByteLocation<T>?>? bytes,
-    Func<ISupportsStagedBulkImport<T>?>? bulkImport
+    Func<ISupportsStagedBulkImport<T>?>? bulkImport,
+    Func<ISupportsInPlacePublish?>? inPlacePublish
   )
   {
     _write = new(write ?? (() => null));
     _bytes = new(bytes ?? (() => null));
     _bulkImport = new(bulkImport ?? (() => null));
+    _inPlacePublish = new(inPlacePublish ?? (() => null));
   }
 
   /// <summary>A step's staged write, or <c>null</c> when the binding can't stage one.</summary>
@@ -61,6 +67,12 @@ internal sealed class ItemStaging<T>
 
   /// <summary>A staged native bulk import, or <c>null</c>.</summary>
   public ISupportsStagedBulkImport<T>? BulkImport => _bulkImport.Value;
+
+  /// <summary>
+  /// The binding's in-place publish (<see cref="IInPlacePublishBinding"/>),
+  /// or <c>null</c>: a staging item publishes from it, an item into it.
+  /// </summary>
+  public ISupportsInPlacePublish? InPlacePublish => _inPlacePublish.Value;
 }
 
 /// <summary>Reads <see cref="ItemStaging{T}"/> from a binding.</summary>
@@ -68,6 +80,22 @@ internal static class ItemStaging
 {
   /// <summary>The staging <paramref name="binding"/>'s halves offer, built over <paramref name="context"/>.</summary>
   public static ItemStaging<T> Of<T>(IBinding<T> binding, BindingContext context)
+    where T : notnull => Of(binding, context, stagesWrites: true);
+
+  /// <summary>
+  /// What a staging item's <paramref name="binding"/> offers: only its
+  /// in-place publish. A staging item already keeps a write out of sight, so
+  /// its own writes don't stage (an explicit staging item wins over a
+  /// binding's internal staging).
+  /// </summary>
+  public static ItemStaging<T> OfStagingItem<T>(IBinding<T> binding, BindingContext context)
+    where T : notnull => Of(binding, context, stagesWrites: false);
+
+  private static ItemStaging<T> Of<T>(
+    IBinding<T> binding,
+    BindingContext context,
+    bool stagesWrites
+  )
     where T : notnull
   {
     ArgumentNullException.ThrowIfNull(binding);
@@ -81,7 +109,7 @@ internal static class ItemStaging
     var medium = halves.MediumPart;
 
     Func<ISupportsStagedWrite<T>?>? write =
-      format is IStagedWriteBinding<T> staged && medium is IStagingMedium
+      stagesWrites && format is IStagedWriteBinding<T> staged && medium is IStagingMedium
         ? () => staged.CreateStagedWrite(live.Value)
         : null;
     var writes = write is null ? null : new Lazy<ISupportsStagedWrite<T>?>(write);
@@ -89,11 +117,15 @@ internal static class ItemStaging
       writes is not null && medium is IByteAddressableBinding
         ? () => writes.Value as ISupportsStagedByteLocation<T>
         : null;
-    Func<ISupportsStagedBulkImport<T>?>? bulkImport = medium is IStagedBulkImportBinding<T> import
-      ? () => import.CreateStagedBulkImport(live.Value)
+    Func<ISupportsStagedBulkImport<T>?>? bulkImport =
+      stagesWrites && medium is IStagedBulkImportBinding<T> import
+        ? () => import.CreateStagedBulkImport(live.Value)
+        : null;
+    Func<ISupportsInPlacePublish?>? inPlacePublish = medium is IInPlacePublishBinding publish
+      ? () => publish.CreateInPlacePublish(context)
       : null;
-    return write is null && bulkImport is null
+    return write is null && bulkImport is null && inPlacePublish is null
       ? ItemStaging<T>.None
-      : new(writes is null ? null : () => writes.Value, bytes, bulkImport);
+      : new(writes is null ? null : () => writes.Value, bytes, bulkImport, inPlacePublish);
   }
 }

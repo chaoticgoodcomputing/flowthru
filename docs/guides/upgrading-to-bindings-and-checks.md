@@ -66,7 +66,6 @@ Flowthru's public interfaces now carry obligations only, so nothing answers sile
 - **Calls that became extension methods.** Add `using Flowthru.Data.Catalog;` where needed.
   - `item.Metadata` becomes `item.Metadata()`, `item.StorageKind` becomes `item.StorageKind()`, and `item.HasEfficientCount` becomes `item.HasEfficientCount()`.
   - `item.GetCountAsync()` and `item.TryGetFingerprint()`, `TryGetBulkExport()`, `TryGetBulkImport()` and `TryGetStagedLeftoverCleanup()` keep their spelling but are extension methods on `IItem` (`ItemExtensions`). `GetCountAsync()` fails on an item with no efficient count.
-  - `ICheckedItem.RunChecksAt(…)` is an extension method (`CheckedItemExtensions`).
 - **`IItem`.** An item implements `DataType`, `Exists()`, `Checking`, `ServiceDependencies` and `StorageFacets`, and `IItem<T>` adds only `Load()` and `Save(…)`.
   - `StorageFacets` replaces the six `TryGet*`/`StorageKind`/`HasEfficientCount` members. Return `StorageFacets.Of(adapter)` for an item over a storage adapter, your origin's `StorageFacets` for a view, or `StorageFacets.None`.
   - To hide a capability, return `origin.StorageFacets with { BulkImport = null }`.
@@ -82,10 +81,19 @@ Flowthru's public interfaces now carry obligations only, so nothing answers sile
   | `IStorageMedium` | `ServiceDependencies`, `ProbeWriteTarget()` | `[]`, success |
   | `IStepNode` | `FlowLabel`, `OnAddedToFlow(…)`, `CodeVersion`, `DeclaredUncacheableReason`, `DeclaredCacheIdentity`, `SourceLanguage` | `null`, no-op, `null`, `null`, `null`, `null` |
   | `IFlowValidationHook`, `IRegistrationValidationHook` | `MinimumDepth` | `ValidationDepth.Shallow` |
-  | `ICheckedItem` | `HasObservations`, `HasChecksAt(…)`, `RunStoredChecks(…)`, `SkipChecksAt(…)`, `ResolveTimings(…)` | `false`, `HasChecks`, `RunChecks()`, `SkipChecks(detail)`, `[]` |
   | `IFlowthruService` | `ResolveCheckTimings()`, `CheckAsync(…)` | `[]`, an empty report |
   | `IPythonExecutor` | `GetInterpreterVersion()`, `MaxConcurrency` | `null`, `1` |
   | `IPythonLauncher` | `Identity`, `Probe()`, `Requirements` | the type's full name, success, `[]` |
+
+### Interfaces only Flowthru implements are internal
+
+Every public interface is now something you can implement, and each has a laws kit you run against your implementation (see the extension guide). Interfaces only Flowthru's own items implement are internal:
+
+- `ICheckedItem` and `CheckedItemExtensions`, `IHasResourceChecks`, `IHasBindingTraits` and `IInvalidItemRecorder`. To read an item's binding traits, resource checks or declared checks in a test, cast to `Item<T>`, whose `BindingTraits`, `ResourceChecks`, `BindingDependencies` and `RunChecks()` stay public.
+- `ItemChecking` keeps `Path` and `None`, but its constructor and `Declared` are internal. A view returns its origin's `Checking`, or `origin.Checking with { Path = new AccessPath.Streamed() }` to change the access path.
+- `CheckRunScope.Recorder` and the `Begin` overload that takes a recorder are internal; `CheckRunScope.Begin(flow)` stays.
+- In the Python extension, `IInstalledPackageProbe`, `IPythonConfigurationFlattener`, `SubprocessPythonExecutor` and `PythonRequirementsValidationHook` are internal. Register Python with `UsePython(…)` and resolve `IPythonExecutor`.
+- In `Flowthru.Misc.DataFrames`, the unused `IFrameMemberTranslator` and `IFrameMethodTranslator` are removed.
 
 ### Other removed or renamed API
 

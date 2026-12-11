@@ -69,8 +69,8 @@ public class EFCoreBindingTests
 
     public IItem<IEnumerable<TestEntity>> StagedItems =>
       Declare(
+        // A table stages its writes internally; no opt-in asks for it.
         Item.Of<IEnumerable<TestEntity>>("StagedItems")
-          .Staged()
           .Bind(b => b.Using<TestDbContext>().EFCoreTable())
       );
 

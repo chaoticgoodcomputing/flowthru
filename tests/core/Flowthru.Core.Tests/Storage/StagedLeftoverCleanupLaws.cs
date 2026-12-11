@@ -7,7 +7,7 @@ namespace Flowthru.Core.Tests.Storage;
 /// <summary>
 /// Runs <see cref="ISupportsStagedLeftoverCleanupLaws"/> against
 /// <see cref="FileStorageMedium"/>, with leftovers made by staging writes and
-/// abandoning them, as a crash between staging and promoting would.
+/// abandoning them, as a crash between staging and publishing would.
 /// </summary>
 [TestFixture]
 public class FileStorageMediumLeftoverCleanupLaws : ISupportsStagedLeftoverCleanupLaws
@@ -40,7 +40,7 @@ public class FileStorageMediumLeftoverCleanupLaws : ISupportsStagedLeftoverClean
       WriteFile(Path.Combine(directory, "sub", $".{Target}.flowthru-staged-0123")),
     ];
 
-  /// <summary>Stage a write to <paramref name="medium"/> and never promote or discard it.</summary>
+  /// <summary>Stage a write to <paramref name="medium"/> and never publish or discard it.</summary>
   internal static async Task AbandonStagedWrite(ISupportsStagedMedium medium)
   {
     var staged = ((EffResult<IStagedMedium>.Success)await medium.Stage().Run()).Value;

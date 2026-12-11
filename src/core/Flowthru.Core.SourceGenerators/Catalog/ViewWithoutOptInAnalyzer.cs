@@ -11,7 +11,8 @@ namespace Flowthru.Core.SourceGenerators.Catalog;
 /// <summary>
 /// FT1414: a capability view on a catalog item whose declaration didn't opt
 /// into the capability, such as <c>Catalog.Orders.AsStream()</c> when
-/// <c>Orders</c> is declared without <c>.Streamable()</c>.
+/// <c>Orders</c> is declared without <c>.Streamable()</c>, or
+/// <c>Catalog.Orders.Staging()</c> when it is declared without <c>.Staged()</c>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -50,7 +51,8 @@ public sealed class ViewWithoutOptInAnalyzer : DiagnosticAnalyzer
   private static readonly ImmutableDictionary<string, ImmutableArray<string>> Views =
     ImmutableDictionary<string, ImmutableArray<string>>
       .Empty.Add("AsStream", ImmutableArray.Create("Streamable"))
-      .Add("InPlace", ImmutableArray.Create("ByteAddressable", "BulkExportable", "BulkImportable"));
+      .Add("InPlace", ImmutableArray.Create("ByteAddressable", "BulkExportable", "BulkImportable"))
+      .Add("Staging", ImmutableArray.Create("Staged"));
 
   /// <inheritdoc/>
   public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
