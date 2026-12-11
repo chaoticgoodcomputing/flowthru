@@ -110,7 +110,8 @@ public interface IFlowthruService
   /// <param name="cancellationToken">Cancellation.</param>
   /// <exception cref="PreFlightFailedException">
   /// The registered flows fail pre-flight (an unknown environment, an item that
-  /// can't be bound, a structurally invalid merged DAG).
+  /// can't be bound, a structurally invalid merged DAG), or the cache manifest
+  /// is refused: a newer Flowthru wrote it, or it can't be read.
   /// </exception>
   Task<Flowthru.Data.Quality.OnDemandReport> CheckAsync(
     IReadOnlyCollection<string>? items = null,

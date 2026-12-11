@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { makeRepo, runHook } from './_test-repo.mjs';
+
+const HOOK = fileURLToPath(new URL('./test-update-check.js', import.meta.url));
+
+describe('test-update-check hook', () => {
+  let repo;
+  beforeEach(() => {
+    repo = makeRepo({
+      'src/core/Foo/Foo.cs': 'class Foo {}\n',
+      'tests/core/Foo.Tests/FooTests.cs': 'class FooTests {}\n',
+    });
+  });
+  afterEach(() => repo.dispose());
+
+  it('blocks with top-level decision JSON and exit 0 when src changed without tests', () => {
+    repo.write({ 'src/core/Foo/Foo.cs': 'class Foo { int x; }\n' });
+    const r = runHook(HOOK, { cwd: repo.root });
+    assert.equal(r.status, 0);
+    assert.equal(r.json.decision, 'block');
+    assert.match(r.json.reason, /src\/core\/Foo/);
+    assert.equal(r.json.hookSpecificOutput, undefined);
+  });
+
+  it('does not block while already continuing from a stop hook', () => {
+    repo.write({ 'src/core/Foo/Foo.cs': 'class Foo { int x; }\n' });
+    const r = runHook(HOOK, { cwd: repo.root, input: { stop_hook_active: true } });
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, '');
+  });
+
+  it('passes when the mirror test project changed too', () => {
+    repo.write({
+      'src/core/Foo/Foo.cs': 'class Foo { int x; }\n',
+      'tests/core/Foo.Tests/FooTests.cs': 'class FooTests { int x; }\n',
+    });
+    const r = runHook(HOOK, { cwd: repo.root });
+    assert.equal(r.status, 0);
+    assert.equal(r.json.decision, undefined);
+  });
+});

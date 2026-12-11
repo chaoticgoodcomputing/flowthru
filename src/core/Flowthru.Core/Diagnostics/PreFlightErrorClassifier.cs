@@ -107,6 +107,12 @@ public static class PreFlightErrorClassifier
         ro.Message,
         ro
       ),
+      PreFlightError.CacheManifestRefused cm => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightCacheManifestRefused,
+        "CacheManifestRefused",
+        cm.Message,
+        cm
+      ),
       PreFlightError.External e => new PreFlightErrorReport(
         e.Cause.DiagnosticCode,
         e.Cause.Category,

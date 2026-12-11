@@ -74,6 +74,9 @@ export function walkFiles(predicate, { includeVendored = false } = {}) {
     } catch {
       return; // unreadable dir — not this test's concern
     }
+    // A nested checkout (a git worktree such as .claude/worktrees/*) is another
+    // copy of the repo, not part of this one.
+    if (dir !== ROOT && entries.some((e) => e.name === '.git')) return;
     for (const entry of entries) {
       const full = join(dir, entry.name);
       const relative = relPath(full);

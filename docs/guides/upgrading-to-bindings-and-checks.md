@@ -64,6 +64,8 @@ A catalog that varies by environment derives from `CatalogAbstract<TEnv>`, where
 
 Check outcomes are cached in each item's manifest entry (ADR 0014). A v2 manifest loads as empty **once**, so the first run after upgrading re-runs every step.
 
+A v3 manifest also holds invalid-item marks, which can't be regenerated. An older Flowthru won't write over it: run against a manifest from a newer Flowthru, or one that can't be read, it fails pre-flight with [FT3014](/docs/diagnostics/FT3014.md) and leaves the file as it is.
+
 ### Stricter analyzers
 
 These diagnostics fail builds that compiled before:

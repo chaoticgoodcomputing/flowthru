@@ -246,7 +246,7 @@ public class CheckCommandTests
       "flowthru.cache",
       Path.Combine(_dir, "cache.json")
     );
-    var cache = new CheckCache(await CacheManifestStore.LoadAsync(manifestItem));
+    var cache = new CheckCache(await LoadManifest(manifestItem));
     cache.MarkInvalid(itemLabel, checkLabel.Replace(' ', '-'), checkLabel, "1 of 1 rows fail");
     await cache.SaveAsync(manifestItem);
   }
@@ -257,8 +257,14 @@ public class CheckCommandTests
       "flowthru.cache",
       Path.Combine(_dir, "cache.json")
     );
-    return new CheckCache(await CacheManifestStore.LoadAsync(manifestItem)).InvalidMark(itemLabel)
-      is not null;
+    return new CheckCache(await LoadManifest(manifestItem)).InvalidMark(itemLabel) is not null;
+  }
+
+  private static async Task<CacheManifest> LoadManifest(IItem<CacheManifest> manifestItem)
+  {
+    var load = await CacheManifestStore.LoadAsync(manifestItem);
+    Assert.That(load.TryGetManifest(out var manifest), Is.True, $"refused: {load}");
+    return manifest!;
   }
 
   [Test]
