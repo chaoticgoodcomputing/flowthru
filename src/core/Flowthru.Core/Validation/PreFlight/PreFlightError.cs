@@ -157,18 +157,21 @@ public abstract record PreFlightError
   }
 
   /// <summary>
-  /// An item declared <c>.Transient()</c> is written by the flow, but its
-  /// binding can't delete what it stores, so Core couldn't clear it after
-  /// the run. Found from the binding with no I/O, at every depth.
+  /// An item declared <c>.Transient()</c> is written by the flow, but the
+  /// delete its binding built declines here, so Core couldn't clear it after
+  /// the run. The compiler already checked that every binding's medium half
+  /// can delete (<see cref="Data.Catalog.IDeletableBinding"/>); this is the
+  /// backstop for a delete that refuses in the selected environment. Found
+  /// with no I/O, at every depth.
   /// </summary>
   /// <param name="ItemLabel">The transient item.</param>
-  /// <param name="StoreName">The store that can't delete.</param>
+  /// <param name="StoreName">The store whose delete declines.</param>
   public sealed record TransientItemUndeletable(string ItemLabel, string StoreName) : PreFlightError
   {
     public override string Message =>
       $"{ItemLabel} is declared .Transient(), so Core clears it after a run that succeeds, but "
-      + $"its store ({StoreName}) can't delete what it stores. Catalog Developer: bind it to a "
-      + "binding that can (a local file, an in-memory item), or drop .Transient().";
+      + $"its store ({StoreName}) declines to delete what it stores here. Catalog Developer: "
+      + "bind it to a store that can delete in this environment, or drop .Transient().";
   }
 
   /// <summary>

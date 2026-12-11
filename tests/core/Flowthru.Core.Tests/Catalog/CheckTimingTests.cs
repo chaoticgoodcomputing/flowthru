@@ -158,15 +158,14 @@ public class CheckTimingTests
       () =>
         anchor.CheckGroup(
           at: CheckAt.PreFlightFull,
-          group: g => g.ReadOnly().MaxWriters(1).Bind(b => b.Memory()).Transient()
+          group: g => g.ReadOnly().MaxWriters(1).Bind(b => b.Memory())
         )
     );
+    // An opt-in (.Transient(), .Streamable(), …) changes the anchor's type, so
+    // a group that declares one doesn't compile.
     Assert.That(
       thrown!.Message,
-      Does.Contain("ReadOnly()")
-        .And.Contain("MaxWriters(1)")
-        .And.Contain("Bind(…)")
-        .And.Contain("Transient()")
+      Does.Contain("ReadOnly()").And.Contain("MaxWriters(1)").And.Contain("Bind(…)")
     );
   }
 

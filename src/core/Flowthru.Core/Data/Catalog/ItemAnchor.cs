@@ -140,14 +140,6 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
   }
 
   /// <summary>
-  /// Make the item transient: data that only matters during a run. Core
-  /// clears it after a run that succeeds, and keeps it when the run fails, so
-  /// it can be inspected. Its binding must be able to delete what it stores;
-  /// pre-flight says when it can't.
-  /// </summary>
-  public TAnchor Transient() => WithTraits(Traits with { Transient = true });
-
-  /// <summary>
   /// Resolve <paramref name="declared"/> against <paramref name="context"/>
   /// (configuration overrides, data root) and collect the capability evidence
   /// the opt-ins project from it.
@@ -261,8 +253,6 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
       dropped.Add("Bind(…)");
     if (declared.Traits.Staging is not null)
       dropped.Add("Staged(…)");
-    if (declared.Traits.Transient)
-      dropped.Add("Transient()");
     if (dropped.Count > 0)
       throw new InvalidOperationException(
         $"Item '{Label}': CheckGroup keeps only checks, but its group declares "

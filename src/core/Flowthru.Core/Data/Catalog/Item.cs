@@ -144,17 +144,21 @@ public sealed class Item<T>
 
   ISupportsProvisioning? IProvisionedItem.Provisioning => _storage as ISupportsProvisioning;
 
-  bool IWapItem.CanDelete => _storage is ISupportsDelete { CanDelete: true };
+  // The delete .Transient() declared: its binding's medium half built it, so
+  // an item that isn't transient has none, whatever its adapter can do.
+  private ISupportsDelete? DeclaredDelete =>
+    Capabilities.Get<ISupportsDelete>(ItemCapability.Transient);
+
+  bool IWapItem.CanDelete => DeclaredDelete is { CanDelete: true };
 
   FlowIO<FlowUnit> IWapItem.Delete() =>
-    _storage is ISupportsDelete deletable
+    DeclaredDelete is { } deletable
       ? deletable.Delete()
       : FlowIO.Fail<FlowUnit>(
         new RuntimeError.External(
           $"Item[{Label}].Delete",
           new InvalidOperationException(
-            $"Item '{Label}' is stored by a {_storage.GetType().Name}, which can't delete "
-              + "what it stores."
+            $"Item '{Label}' isn't declared .Transient(), so Core doesn't delete what it stores."
           )
         )
       );

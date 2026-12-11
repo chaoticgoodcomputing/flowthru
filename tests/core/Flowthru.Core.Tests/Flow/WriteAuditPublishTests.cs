@@ -580,10 +580,39 @@ public class WriteAuditPublishTests
 
     public IItem<IEnumerable<Company>> Middle =>
       Declare(
-        Item.Of<IEnumerable<Company>>("Middle")
-          .Transient()
-          .Bind(_ => new AppendingBinding<IEnumerable<Company>>())
+        Item.Of<IEnumerable<Company>>("Middle").Transient().Bind(_ => new DecliningDeleteStore())
       );
+  }
+
+  /// <summary>
+  /// A store whose medium half builds a delete, as <c>.Transient()</c>
+  /// requires, but whose delete declines here: pre-flight's backstop.
+  /// </summary>
+  private sealed record DecliningDeleteStore
+    : StoreBinding<IEnumerable<Company>, DecliningDeleteStore>,
+      IDeletableBinding
+  {
+    protected override DecliningDeleteStore Self => this;
+
+    public override string Format => "declining";
+
+    public override IReadOnlyDictionary<string, string> Values { get; } =
+      new Dictionary<string, string>();
+
+    public override DecliningDeleteStore WithValues(IReadOnlyDictionary<string, string> values) =>
+      this;
+
+    public override IStorageAdapter<IEnumerable<Company>> CreateAdapter(BindingContext context) =>
+      new MemoryStorageAdapter<IEnumerable<Company>>();
+
+    public ISupportsDelete CreateDelete(BindingContext context) => new Declining();
+
+    private sealed class Declining : ISupportsDelete
+    {
+      public bool CanDelete => false;
+
+      public FlowIO<FlowUnit> Delete() => FlowIO.Pure(FlowUnit.Default);
+    }
   }
 
   [Test]

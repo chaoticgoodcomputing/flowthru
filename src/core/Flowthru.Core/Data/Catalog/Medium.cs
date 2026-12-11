@@ -79,7 +79,7 @@ internal interface IMediumPart
 /// relative path resolves against the data root registered with
 /// <c>UseDataRoot(…)</c>; configure it as <c>Flowthru:Catalog:&lt;Label&gt;:Path</c>.
 /// It persists, can be written, stages writes (a hidden temporary name, then
-/// a rename), and is byte-addressable. An item on it can have a staging item
+/// a rename), is byte-addressable, and can delete the file (<c>.Transient()</c>). An item on it can have a staging item
 /// (<c>.Staged()</c>): a file of the same name in a hidden <c>.staging</c>
 /// directory beside it, published by renaming it into place.
 /// </summary>
@@ -89,7 +89,8 @@ public sealed partial record LocalMedium
     IStagingMedium,
     IByteAddressableBinding,
     IStageableBinding,
-    IInPlacePublishBinding
+    IInPlacePublishBinding,
+    IDeletableBinding
 {
   /// <summary>The directory beside a file that holds its staging item's file.</summary>
   public const string StagingDirectory = ".staging";
@@ -184,6 +185,10 @@ public sealed partial record LocalMedium
 
   /// <inheritdoc/>
   public ISupportsInPlacePublish CreateInPlacePublish(BindingContext context) =>
+    (FileStorageMedium)CreateMedium(context);
+
+  /// <inheritdoc/>
+  public ISupportsDelete CreateDelete(BindingContext context) =>
     (FileStorageMedium)CreateMedium(context);
 
   /// <inheritdoc/>
