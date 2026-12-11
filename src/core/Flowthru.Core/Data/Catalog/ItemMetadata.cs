@@ -6,8 +6,8 @@ using Flowthru.Data.Schema;
 namespace Flowthru.Data.Catalog;
 
 /// <summary>
-/// Catalog metadata for one item
-/// ([ADR-0016](/src/core/docs/adr/0016-catalog-metadata.md)): the
+/// Catalog metadata for one item:
+/// the
 /// description from the catalog property's <c>/// &lt;summary&gt;</c>, the
 /// custom properties from its custom XML doc elements
 /// (<c>/// &lt;owner&gt;data-platform&lt;/owner&gt;</c>), and the schema

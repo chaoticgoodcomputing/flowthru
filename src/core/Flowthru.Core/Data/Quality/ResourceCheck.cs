@@ -7,7 +7,7 @@ namespace Flowthru.Data.Quality;
 
 /// <summary>
 /// A check on a resource that items share, such as "database should be
-/// reachable" for a <c>DbContext</c> that eight items bind to (ADR 0012).
+/// reachable" for a <c>DbContext</c> that eight items bind to.
 /// Contributed by binding descriptions through
 /// <see cref="Catalog.IBinding{T}.ResourceChecks"/>; built with
 /// <c>Resource.Of(dependency).Using&lt;THandle&gt;().Check(…)</c>.
@@ -37,7 +37,7 @@ public sealed class ResourceCheck
     {
       throw new ArgumentException(
         $"Resource check \"{label}\" asks to run at {at & ~Possible}, but a resource check "
-          + "runs only at pre-flight or on demand (ADR 0013): it probes a shared resource, "
+          + "runs only at pre-flight or on demand: it probes a shared resource, "
           + "not an item's data.",
         nameof(at)
       );
@@ -66,7 +66,7 @@ public sealed class ResourceCheck
 
   /// <summary>
   /// The timings the check asked for; <see cref="CheckAt.Auto"/> runs it from
-  /// the sample tier of pre-flight up (ADR 0013).
+  /// the sample tier of pre-flight up.
   /// </summary>
   public CheckAt At { get; }
 
@@ -80,15 +80,14 @@ public sealed class ResourceCheck
   public string ConditionSource { get; }
 
   /// <summary>
-  /// What a cached outcome is keyed by (ADR 0014): a hash of <see cref="Label"/>
+  /// What a cached outcome is keyed by: a hash of <see cref="Label"/>
   /// plus <see cref="ConditionSource"/>.
   /// </summary>
   public string DefinitionHash => CheckIds.DefinitionHash(Label, ConditionSource);
 
   /// <summary>
   /// How long a cached pass stands in for probing the resource again. A
-  /// resource has no fingerprint, so without a ttl the check always runs
-  /// (ADR 0014).
+  /// resource has no fingerprint, so without a ttl the check always runs.
   /// </summary>
   public TimeSpan? Ttl { get; }
 
@@ -100,7 +99,7 @@ public sealed class ResourceCheck
   internal async Task<CheckResult> Evaluate(IServiceProvider? services, CancellationToken ct)
   {
     // A resource has no fingerprint: a cached pass stands in for the probe
-    // only within the check's ttl (ADR 0014).
+    // only within the check's ttl.
     var cache = Caching.CheckCache.Current;
     var resource = Resource.DisplayName;
     if (cache?.CanReuseResource(resource, Id, DefinitionHash, Ttl) == true)

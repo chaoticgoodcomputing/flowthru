@@ -3,7 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 namespace Flowthru.Step.Testing;
 
 /// <summary>
-/// Marks a class nested in a catalog as the item tests of one item (ADR 0015).
+/// Marks a class nested in a catalog as the item tests of one item.
 /// The class derives from <see cref="FUnitCatalogContext"/>; each test names a
 /// fixture with a <c>FixtureAttribute</c> (<c>[JsonFixture]</c>,
 /// <c>[CsvFixture]</c>, …) or is marked <see cref="FUnitItemTestAttribute"/>.

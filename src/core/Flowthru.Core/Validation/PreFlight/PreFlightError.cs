@@ -144,7 +144,7 @@ public abstract record PreFlightError
 
   /// <summary>
   /// A check declared on an input item failed with
-  /// <c>CheckSeverity.Error</c> (ADR 0012). Reads as a sentence:
+  /// <c>CheckSeverity.Error</c>. Reads as a sentence:
   /// <c>Companies: ids should be unique (2 of 10 rows fail)</c>.
   /// </summary>
   /// <param name="ItemId">The item's catalog label.</param>
@@ -158,7 +158,7 @@ public abstract record PreFlightError
   }
 
   /// <summary>
-  /// An item's <c>.Constrain(…)</c> requirement isn't met (ADR 0011): the
+  /// An item's <c>.Constrain(…)</c> requirement isn't met: the
   /// selected environment's binding can't provide a required trait, or the
   /// flow writes or reads the item although the constraint forbids it.
   /// </summary>
@@ -172,7 +172,7 @@ public abstract record PreFlightError
   }
 
   /// <summary>
-  /// An item can't be bound in this host (ADR 0011): a service its binding
+  /// An item can't be bound in this host: a service its binding
   /// needs isn't registered, or a configured
   /// <c>Flowthru:Catalog:&lt;Label&gt;:&lt;Key&gt;</c> override is malformed.
   /// Found while the flows are assembled, with no I/O, so it fails before
@@ -188,7 +188,7 @@ public abstract record PreFlightError
   /// <summary>
   /// The environment selected for a catalog
   /// (<c>RegisterCatalog&lt;TCatalog&gt;().SelectEnvironment(name)</c>) matches
-  /// none of its environment type's cases (ADR 0011). Found from the
+  /// none of its environment type's cases. Found from the
   /// registration alone, before any flow is built, so it fails before any
   /// step runs at every depth.
   /// </summary>

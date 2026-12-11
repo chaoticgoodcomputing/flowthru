@@ -13,7 +13,7 @@ public static class CatalogDiagnostics
   /// <summary>
   /// FT1401: a row item's <c>.Check</c> binds to the single-value form
   /// (<c>Func&lt;IEnumerable&lt;TRow&gt;, bool&gt;</c>) instead of building
-  /// through the dataset metric builder (ADR 0012).
+  /// through the dataset metric builder.
   /// </summary>
   public static readonly DiagnosticDescriptor RowItemValueCheck =
     new(
@@ -26,14 +26,14 @@ public static class CatalogDiagnostics
       category: Category,
       defaultSeverity: DiagnosticSeverity.Error,
       isEnabledByDefault: true,
-      description: "ADR 0012: every dataset metric is a fold over rows, which keeps checks streamable, "
+      description: "Every dataset metric is a fold over rows, which keeps checks streamable, "
         + "exportable to ODCS and able to be pushed down to a store. C# binds a row item's "
         + ".Check(condition: rows => …) to the single-value overload, since no constraint can say "
         + "'T is not IEnumerable', so this analyzer rejects it."
     );
 
   /// <summary>
-  /// FT1402: a dataset check asks to run on a pre-flight sample (ADR 0013).
+  /// FT1402: a dataset check asks to run on a pre-flight sample.
   /// </summary>
   public static readonly DiagnosticDescriptor SampledDatasetCheck =
     new(
@@ -45,13 +45,13 @@ public static class CatalogDiagnostics
       category: Category,
       defaultSeverity: DiagnosticSeverity.Error,
       isEnabledByDefault: true,
-      description: "ADR 0013: an explicit at: never forces an impossible cell, and the engine reports "
+      description: "An explicit at: never forces an impossible cell, and the engine reports "
         + "requests it can't honor. A dataset metric needs every row."
     );
 
   /// <summary>
   /// FT1403: a check asks to run before or after write on an item constrained
-  /// <c>CanWrite = false</c> (ADR 0013).
+  /// <c>CanWrite = false</c>.
   /// </summary>
   public static readonly DiagnosticDescriptor WriteTimingOnReadOnlyItem =
     new(
@@ -62,12 +62,11 @@ public static class CatalogDiagnostics
       category: Category,
       defaultSeverity: DiagnosticSeverity.Error,
       isEnabledByDefault: true,
-      description: "ADR 0013: BeforeWrite and AfterWrite can't happen on an item that is never written."
+      description: "BeforeWrite and AfterWrite can't happen on an item that is never written."
     );
 
   /// <summary>
-  /// FT1404: a resource check asks to run outside pre-flight and on-demand
-  /// (ADR 0013).
+  /// FT1404: a resource check asks to run outside pre-flight and on-demand.
   /// </summary>
   public static readonly DiagnosticDescriptor ResourceCheckTiming =
     new(
@@ -79,13 +78,13 @@ public static class CatalogDiagnostics
       category: Category,
       defaultSeverity: DiagnosticSeverity.Error,
       isEnabledByDefault: true,
-      description: "ADR 0013: a resource check at a non-pre-flight timing is reported, not ignored."
+      description: "A resource check at a non-pre-flight timing is reported, not ignored."
     );
 
   /// <summary>
   /// FT1407: a built-in check asks for a timing it can't run at, or a write
-  /// target on an item constrained <c>CanWrite = false</c> (ADR 0012/0013,
-  /// built-ins opt-in since 2026-11-30).
+  /// target on an item constrained <c>CanWrite = false</c>
+  /// (built-ins opt-in since 2026-11-30).
   /// </summary>
   public static readonly DiagnosticDescriptor BuiltinCheckTiming =
     new(
@@ -95,14 +94,14 @@ public static class CatalogDiagnostics
       category: Category,
       defaultSeverity: DiagnosticSeverity.Error,
       isEnabledByDefault: true,
-      description: "ADR 0013: an explicit at: never forces an impossible cell. Built-in checks probe "
+      description: "An explicit at: never forces an impossible cell. Built-in checks probe "
         + "the store, so they run only at PreFlightSample, PreFlightFull or OnDemand; \"every row "
         + "should deserialize\" reads every row, so not on the sample; and an item constrained "
         + "CanWrite = false has no write target to probe."
     );
 
   /// <summary>
-  /// FT1408: an observation asks for a timing it can't run at (ADR 0017): a
+  /// FT1408: an observation asks for a timing it can't run at: a
   /// pre-flight sample, or a write timing on an item constrained
   /// <c>CanWrite = false</c>.
   /// </summary>
@@ -114,7 +113,7 @@ public static class CatalogDiagnostics
       category: Category,
       defaultSeverity: DiagnosticSeverity.Error,
       isEnabledByDefault: true,
-      description: "ADR 0017: an observation takes the same at: as a check and is narrowed like a "
+      description: "An observation takes the same at: as a check and is narrowed like a "
         + "dataset check's. A pre-flight sample doesn't describe the stored data, and an item "
         + "constrained CanWrite = false is never written, so those timings would be dropped "
         + "silently."
@@ -122,7 +121,7 @@ public static class CatalogDiagnostics
 
   /// <summary>
   /// FT1409: a check inside <c>CheckGroup(at: …)</c> declares its own
-  /// <c>at:</c> that shares no timing with the group's (ADR 0013).
+  /// <c>at:</c> that shares no timing with the group's.
   /// </summary>
   public static readonly DiagnosticDescriptor GroupedCheckSharesNoTiming =
     new(
@@ -134,13 +133,13 @@ public static class CatalogDiagnostics
       category: Category,
       defaultSeverity: DiagnosticSeverity.Error,
       isEnabledByDefault: true,
-      description: "ADR 0013: a check in a group runs at the timings its own at: shares with the "
+      description: "A check in a group runs at the timings its own at: shares with the "
         + "group's, and an explicit set never widens. An empty intersection would read as Auto, "
         + "so the declaration throws when the catalog is first read; this reports it at build time."
     );
 
   /// <summary>
-  /// FT1405: a check or observation passes its label positionally (ADR 0012).
+  /// FT1405: a check or observation passes its label positionally.
   /// </summary>
   public static readonly DiagnosticDescriptor CheckLabelNotNamed =
     new(
@@ -151,12 +150,12 @@ public static class CatalogDiagnostics
       category: Category,
       defaultSeverity: DiagnosticSeverity.Error,
       isEnabledByDefault: true,
-      description: "ADR 0012: every check argument is named at the call site (condition:, label:, "
+      description: "Every check argument is named at the call site (condition:, label:, "
         + "at:, ttl:, severity:, id:), and an analyzer enforces at least label:."
     );
 
   /// <summary>
-  /// FT1406: an item label isn't a valid configuration key segment (ADR 0011).
+  /// FT1406: an item label isn't a valid configuration key segment.
   /// </summary>
   public static readonly DiagnosticDescriptor ItemLabelNotConfigurationKey =
     new(
@@ -167,7 +166,7 @@ public static class CatalogDiagnostics
       category: Category,
       defaultSeverity: DiagnosticSeverity.Error,
       isEnabledByDefault: true,
-      description: "ADR 0011: values resolve from IConfiguration keyed by label "
+      description: "Values resolve from IConfiguration keyed by label "
         + "(Flowthru:Catalog:<Label>:<Key>), so a label must be one configuration key segment: "
         + "not blank, no ':' (and no '__', which environment variables turn into ':'), and no "
         + "surrounding whitespace."
@@ -175,7 +174,7 @@ public static class CatalogDiagnostics
 
   /// <summary>
   /// FT1410: an item declared without <c>.Bind(…)</c> in a catalog in strict
-  /// mode (<c>RequireExplicitBindings =&gt; true</c>, ADR 0011).
+  /// mode (<c>RequireExplicitBindings =&gt; true</c>).
   /// </summary>
   public static readonly DiagnosticDescriptor MissingBindInStrictCatalog =
     new(
@@ -186,14 +185,14 @@ public static class CatalogDiagnostics
       category: Category,
       defaultSeverity: DiagnosticSeverity.Error,
       isEnabledByDefault: true,
-      description: "ADR 0011: an item with no .Bind gets an in-memory binding, which only suits an "
+      description: "An item with no .Bind gets an in-memory binding, which only suits an "
         + "intermediate written and read within the run. A catalog in strict mode makes every "
         + "binding a deliberate choice, so a missing .Bind is a build error."
     );
 
   /// <summary>
   /// FT1411: a catalog item's doc comment isn't well-formed XML, so none of
-  /// its metadata (description, custom properties) can be read (ADR 0016).
+  /// its metadata (description, custom properties) can be read.
   /// </summary>
   public static readonly DiagnosticDescriptor MalformedItemDocComment =
     new(
@@ -204,14 +203,13 @@ public static class CatalogDiagnostics
       category: Category,
       defaultSeverity: DiagnosticSeverity.Warning,
       isEnabledByDefault: true,
-      description: "ADR 0016: an item's <summary> and custom doc elements (<owner>, …) become "
+      description: "An item's <summary> and custom doc elements (<owner>, …) become "
         + "its catalog metadata. A typo in a tag drops all of it; fix the XML."
     );
 
   /// <summary>
   /// FT1412: an environment case has no public parameterless constructor, so
-  /// the host can't create it when it selects the environment by name
-  /// (ADR 0011).
+  /// the host can't create it when it selects the environment by name.
   /// </summary>
   public static readonly DiagnosticDescriptor EnvironmentCaseWithoutParameterlessConstructor =
     new(
@@ -223,7 +221,7 @@ public static class CatalogDiagnostics
       category: Category,
       defaultSeverity: DiagnosticSeverity.Error,
       isEnabledByDefault: true,
-      description: "ADR 0011: SelectEnvironment(name) finds the case of the closed environment "
+      description: "SelectEnvironment(name) finds the case of the closed environment "
         + "type with that name and creates it with its public parameterless constructor. A case "
         + "without one fails at startup; per-environment values belong in .Bind, not in the case."
     );

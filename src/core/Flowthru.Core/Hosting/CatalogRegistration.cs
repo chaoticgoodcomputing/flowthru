@@ -50,7 +50,7 @@ public sealed class CatalogRegistration<TCatalog> : IEnvironmentSelection
 
 /// <summary>
 /// An environment selected for a registered catalog, checked against the
-/// catalog's cases before any flow is built (ADR 0011).
+/// catalog's cases before any flow is built.
 /// </summary>
 internal interface IEnvironmentSelection
 {

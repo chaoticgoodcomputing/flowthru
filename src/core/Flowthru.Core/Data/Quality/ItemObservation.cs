@@ -8,7 +8,7 @@ using Flowthru.Data.Catalog;
 namespace Flowthru.Data.Quality;
 
 /// <summary>
-/// One observation declared on an item (ADR 0017): a value computed with
+/// One observation declared on an item: a value computed with
 /// plain LINQ over the item's rows, or over its value for a single-value
 /// item, recorded and reported every time it runs. It never passes, fails or
 /// blocks anything. Declared with <c>.Observe(metric: …, label: …)</c>.
@@ -166,7 +166,7 @@ public sealed class ItemObservations<T> : IReadOnlyList<ItemObservation<T>>
 }
 
 /// <summary>
-/// One observed value (ADR 0017). Read through <see cref="ItemReport.Observed{T}"/>
+/// One observed value. Read through <see cref="ItemReport.Observed{T}"/>
 /// or <see cref="Observed{T}"/>.
 /// </summary>
 /// <param name="ItemLabel">The catalog label of the observed item.</param>
@@ -238,7 +238,7 @@ public sealed record ObservationResult(
 }
 
 /// <summary>
-/// The timings an observation runs at (ADR 0017): the same <c>at:</c> as
+/// The timings an observation runs at: the same <c>at:</c> as
 /// checks, with an <see cref="CheckAt.Auto"/> that resolves to where the
 /// value describes stored data.
 /// </summary>

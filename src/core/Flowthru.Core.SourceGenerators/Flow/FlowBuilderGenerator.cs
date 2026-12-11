@@ -416,7 +416,7 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
   /// <summary>
   /// Emit the body of the <c>saveOutputs</c> closure: every output goes
   /// through <c>StepOutputs.Save</c>, which checks all of them before saving
-  /// any (ADR 0013's <c>BeforeWrite</c>).
+  /// any (<c>BeforeWrite</c>).
   /// </summary>
   private static void EmitSaveOutputs(StringBuilder sb, int n)
   {

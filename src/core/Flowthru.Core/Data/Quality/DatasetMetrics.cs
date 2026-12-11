@@ -20,7 +20,7 @@ public enum CheckUnit
 /// The metric builder a dataset check's condition receives:
 /// <c>r =&gt; r.DuplicateValues(c =&gt; c.Id).MustBe(0)</c>. Metric names are the
 /// ODCS v3 library metrics, and every metric is a fold over the rows, so a
-/// dataset check can run on a stream (ADR 0012).
+/// dataset check can run on a stream.
 /// </summary>
 /// <typeparam name="TRow">The row type of the item being checked.</typeparam>
 public sealed class DatasetMetrics<TRow>

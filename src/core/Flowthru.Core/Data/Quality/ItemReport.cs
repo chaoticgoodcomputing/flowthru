@@ -16,7 +16,7 @@ public enum CheckOutcome
 
   /// <summary>
   /// The check did not run because a check it depends on failed: a resource
-  /// check, or an earlier built-in check (ADR 0012's prerequisite chain).
+  /// check, or an earlier built-in check (the prerequisite chain).
   /// </summary>
   [SerializedEnum("skipped")]
   Skipped = 2,
@@ -61,7 +61,7 @@ public record CheckResult(
 
   /// <summary>
   /// <c>true</c> when the check didn't run: a pass the check cache recorded
-  /// against the same data and definition stands in for it (ADR 0014).
+  /// against the same data and definition stands in for it.
   /// <c>false</c> when the check was evaluated.
   /// </summary>
   public bool Reused { get; init; }
@@ -101,7 +101,7 @@ public class ItemReport
   /// <summary>Create a report for item <paramref name="itemLabel"/>.</summary>
   /// <param name="itemLabel">The item's catalog label.</param>
   /// <param name="results">Every check's outcome, in order.</param>
-  /// <param name="observations">The item's observed values (ADR 0017), if any.</param>
+  /// <param name="observations">The item's observed values, if any.</param>
   public ItemReport(
     string itemLabel,
     IReadOnlyList<CheckResult> results,
@@ -159,7 +159,7 @@ public class ItemReport
   public IReadOnlyList<CheckResult> Results { get; }
 
   /// <summary>
-  /// The item's observed values (ADR 0017), in declaration order. They never
+  /// The item's observed values, in declaration order. They never
   /// pass or fail; read one with <see cref="Observed{T}"/>.
   /// </summary>
   public IReadOnlyList<ObservationResult> Observations { get; }

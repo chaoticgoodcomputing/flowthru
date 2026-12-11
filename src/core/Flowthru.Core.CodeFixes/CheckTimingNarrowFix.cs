@@ -11,8 +11,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Flowthru.Core.CodeFixes;
 
 /// <summary>
-/// Code fix for the explicit timings the engine can't honor (ADR 0013,
-/// ADR 0017). The analyzer computes what the call's own <c>at:</c> should
+/// Code fix for the explicit timings the engine can't honor.
+/// The analyzer computes what the call's own <c>at:</c> should
 /// hold (the <c>Keep</c> property) and the fix writes it:
 /// <list type="bullet">
 ///   <item>FT1402: a dataset check's sample becomes the full tier.</item>

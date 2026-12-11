@@ -32,8 +32,8 @@ public sealed class FlowthruColumnAttribute : Attribute
 
   /// <summary>
   /// Optional authoritative definition of the concept this NewType carries,
-  /// such as an ontology IRI
-  /// ([ADR-0016](/src/core/docs/adr/0016-catalog-metadata.md)). Set it once,
+  /// such as an ontology IRI.
+  /// Set it once,
   /// on any <c>[FlowthruColumn]</c> declaring the NewType: the generator
   /// emits it as <see cref="ColumnDefinitionAttribute"/> on the NewType, so
   /// every field typed with it, in every schema, inherits the definition.

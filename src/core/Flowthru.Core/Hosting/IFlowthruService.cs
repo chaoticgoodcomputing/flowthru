@@ -82,7 +82,7 @@ public interface IFlowthruService
 
   /// <summary>
   /// The checks × timings matrix of the merged registered flows, resolved in
-  /// the selected environment (ADR 0013). Runs nothing and performs no I/O.
+  /// the selected environment. Runs nothing and performs no I/O.
   /// </summary>
   /// <exception cref="PreFlightFailedException">
   /// The registered flows fail pre-flight (an unknown environment, an item that
@@ -91,11 +91,11 @@ public interface IFlowthruService
   IReadOnlyList<Flowthru.Data.Quality.CheckTimingRow> ResolveCheckTimings() => [];
 
   /// <summary>
-  /// Evaluate the <c>OnDemand</c> checks (ADR 0013) of the merged registered
+  /// Evaluate the <c>OnDemand</c> checks of the merged registered
   /// flows' items against what's stored, through the selected environment's
   /// bindings, and the <c>OnDemand</c> resource checks of their bindings. Runs
   /// no step. Honors the check cache and each check's <c>ttl:</c>
-  /// (ADR 0014) and records what it evaluates; <paramref name="force"/>
+  /// and records what it evaluates; <paramref name="force"/>
   /// re-runs every check. An item marked invalid is also judged by its
   /// <c>AfterWrite</c> checks; when the check that set the mark and every
   /// other Error check pass on what's stored now, the mark is lifted

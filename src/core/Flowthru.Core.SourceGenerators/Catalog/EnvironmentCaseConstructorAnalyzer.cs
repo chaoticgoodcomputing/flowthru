@@ -7,8 +7,7 @@ namespace Flowthru.Core.SourceGenerators.Catalog;
 
 /// <summary>
 /// FT1412: a case of a closed environment type (one implementing
-/// <c>IClosedEnvironment</c>) with no public parameterless constructor
-/// (ADR 0011).
+/// <c>IClosedEnvironment</c>) with no public parameterless constructor.
 /// </summary>
 /// <remarks>
 /// A case is what <c>CatalogAbstract&lt;TEnv&gt;.SelectEnvironment(name)</c>

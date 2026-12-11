@@ -75,7 +75,7 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
     if (options is null)
       throw new ArgumentNullException(nameof(options));
 
-    // Item checks need to know which items this run writes (ADR 0013).
+    // Item checks need to know which items this run writes.
     using var checkScope = Flowthru.Data.Quality.CheckRunScope.Begin(flow);
 
     var orderedSteps = flow.Steps;

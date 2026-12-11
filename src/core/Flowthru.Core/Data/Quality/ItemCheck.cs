@@ -48,7 +48,7 @@ public abstract class ItemCheck<T>
 
   /// <summary>
   /// The timings the check asked for with <c>at:</c>;
-  /// <see cref="CheckAt.Auto"/> when it asked for none (ADR 0013).
+  /// <see cref="CheckAt.Auto"/> when it asked for none.
   /// </summary>
   public CheckAt At { get; private set; }
 
@@ -63,7 +63,7 @@ public abstract class ItemCheck<T>
   /// <exception cref="ArgumentException">
   /// The check's own set and the group's share no timing. The intersection
   /// would be empty, and an empty <see cref="CheckAt"/> reads as
-  /// <see cref="CheckAt.Auto"/>, which would widen an explicit set (ADR 0013).
+  /// <see cref="CheckAt.Auto"/>, which would widen an explicit set.
   /// </exception>
   internal ItemCheck<T> InGroup(CheckAt at)
   {
@@ -90,7 +90,7 @@ public abstract class ItemCheck<T>
 
   /// <summary>
   /// What a cached outcome of this check is keyed by, with the item's
-  /// fingerprint (ADR 0014): a hash of <see cref="Label"/> plus
+  /// fingerprint: a hash of <see cref="Label"/> plus
   /// <see cref="ConditionSource"/>. Code the condition calls (a regex defined
   /// elsewhere, a helper method) isn't part of it; <c>flowthru check --force</c>
   /// re-runs every check after editing such code.
@@ -101,7 +101,7 @@ public abstract class ItemCheck<T>
   /// How long a cached pass stays good even when the data hasn't changed, for
   /// a check whose result depends on more than the data (such as
   /// <c>c =&gt; c.LaunchDate &lt;= today</c>); <c>null</c> keeps a pass for as
-  /// long as the item's fingerprint is unchanged (ADR 0014).
+  /// long as the item's fingerprint is unchanged.
   /// </summary>
   public TimeSpan? Ttl { get; private set; }
 
@@ -294,7 +294,7 @@ internal sealed class DatasetCheck<TRow> : ItemCheck<IEnumerable<TRow>>
 
 /// <summary>
 /// One check being fed rows one at a time: by one pass over a materialized
-/// value, or by a stream (ADR 0013).
+/// value, or by a stream.
 /// </summary>
 internal abstract class RowRun
 {
@@ -377,7 +377,7 @@ internal static class CheckIds
       : id;
 
   /// <summary>
-  /// A check's definition hash (ADR 0014): the label plus the condition's
+  /// A check's definition hash: the label plus the condition's
   /// source text as written at the call site. Code the condition calls isn't
   /// part of it.
   /// </summary>

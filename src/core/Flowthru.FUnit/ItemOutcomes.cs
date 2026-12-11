@@ -10,7 +10,7 @@ namespace Flowthru.Step.Testing;
 /// </summary>
 public sealed class ItemTestFailedException(string message) : Exception(message);
 
-/// <summary>Checks a report against a test's outcome attributes (ADR 0015).</summary>
+/// <summary>Checks a report against a test's outcome attributes.</summary>
 internal static class ItemOutcomes
 {
   /// <summary>

@@ -16,7 +16,7 @@ public static class FlowSourceTesting
 {
   /// <summary>
   /// Lift an in-memory sample sequence into a <see cref="FlowSource{T}"/> — the
-  /// streaming form of a sample list. Mirrors the ADR's
+  /// streaming form of a sample list. Mirrors the
   /// <c>Samples.Of&lt;T&gt;(...).AsStream()</c> ergonomics.
   /// </summary>
   public static FlowSource<T> AsStream<T>(this IEnumerable<T> items) =>

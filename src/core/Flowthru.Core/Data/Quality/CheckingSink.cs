@@ -3,7 +3,7 @@ using Flowthru.Validation.Runtime;
 namespace Flowthru.Data.Quality;
 
 /// <summary>
-/// A streaming sink that judges rows on their way in (ADR 0013's streaming
+/// A streaming sink that judges rows on their way in (the streaming
 /// mode of <c>BeforeWrite</c>): row checks judge each row before its batch is
 /// written, dataset metrics settle before the inner sink completes. A failed
 /// <see cref="CheckSeverity.Error"/> check throws before the batch or the

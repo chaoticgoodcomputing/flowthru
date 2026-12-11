@@ -71,7 +71,7 @@ public abstract record FileBinding<T, TSelf> : IFileBinding<T>
   /// <summary>
   /// <c>true</c> when the format's round trip can change values (CSV loses
   /// decimal precision and the null-versus-empty distinction), so <c>Auto</c>
-  /// checks also run <c>AfterWrite</c> (ADR 0013). Default <c>false</c>.
+  /// checks also run <c>AfterWrite</c>. Default <c>false</c>.
   /// </summary>
   protected virtual bool LossyRoundTrip => false;
 
