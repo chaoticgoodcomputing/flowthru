@@ -500,6 +500,131 @@ public class EFCoreStagedWriteTests
     Assert.That(timer.Elapsed, Is.LessThan(TimeSpan.FromSeconds(5)), "no lock wait");
     Assert.That(await StoredItemsAsync(), Is.EqualTo(Seeded));
   }
+
+  // ── A context that can't stage, beside a staged write ────────────────
+
+  /// <summary>
+  /// A second context over the same SQLite file whose execution strategy
+  /// retries, so it refuses the transaction a staged write needs.
+  /// </summary>
+  public sealed class RetryingDbContext(DbContextOptions<RetryingDbContext> options)
+    : DbContext(options)
+  {
+    public DbSet<TestSingletonEntity> Singleton => Set<TestSingletonEntity>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+      modelBuilder.Entity<TestSingletonEntity>().HasKey(e => e.Id);
+  }
+
+  private sealed class RetryingFactory(string path) : IDbContextFactory<RetryingDbContext>
+  {
+    public RetryingDbContext CreateDbContext() =>
+      new(
+        new DbContextOptionsBuilder<RetryingDbContext>()
+          .UseSqlite($"Data Source={path}", o => o.ExecutionStrategy(d => new RetryingStrategy(d)))
+          .Options
+      );
+  }
+
+  private sealed class RetryingStrategy(
+    Microsoft.EntityFrameworkCore.Storage.ExecutionStrategyDependencies dependencies
+  )
+    : Microsoft.EntityFrameworkCore.Storage.ExecutionStrategy(
+      dependencies,
+      maxRetryCount: 3,
+      maxRetryDelay: TimeSpan.FromMilliseconds(1)
+    )
+  {
+    protected override bool ShouldRetryOn(Exception exception) => false;
+  }
+
+  public sealed class RetryingMixCatalog : CatalogAbstract
+  {
+    public IItem<IEnumerable<TestEntity>> Incoming =>
+      Declare(
+        Item.Of<IEnumerable<TestEntity>>("Incoming")
+          .Bind(b => b.Json().AtPath(MergingCatalog.InputPath))
+      );
+
+    // Staged: checked after the merge, through a context that can stage.
+    public IItem<IEnumerable<TestEntity>> Items =>
+      Declare(
+        Item.Of<IEnumerable<TestEntity>>("Items")
+          .Check(
+            condition: r => r.RowCount().MustBeLessOrEqualTo(2),
+            label: "the table should hold at most two rows",
+            at: CheckAt.AfterWrite
+          )
+          .Bind(b => b.Using<TestDbContext>().EFCoreTable().WithSave(Upsert, WriteMode.Merge))
+      );
+
+    // Checked after the write too, but its context retries, so it can't
+    // stage and is written directly into the same SQLite file.
+    public IItem<TestSingletonEntity> Singleton =>
+      Declare(
+        Item.Of<TestSingletonEntity>("Singleton")
+          .Check(
+            condition: s => s.Description != "rejected",
+            label: "the description should not be rejected",
+            at: CheckAt.AfterWrite
+          )
+          .Bind(b => b.Using<RetryingDbContext>().EFCoreEntity())
+      );
+  }
+
+  /// <summary>
+  /// Through a real catalog, a step whose outputs share one SQLite file, one
+  /// staged and one over a context that retries (so it can't stage and is
+  /// written directly), fails pre-flight with FT3025 and writes nothing.
+  /// </summary>
+  [Test]
+  public async Task AContextThatCantStage_BesideAStagedOutput_IsRefusedWithFT3025()
+  {
+    await SeedAsync();
+    await File.WriteAllTextAsync(_inputPath, JsonSerializer.Serialize(new[] { Changed }));
+    MergingCatalog.InputPath = _inputPath;
+    var services = new ServiceCollection();
+    services.AddSingleton(_factory);
+    services.AddSingleton<IDbContextFactory<RetryingDbContext>>(new RetryingFactory(_dbPath));
+    services.AddFlowthru(b =>
+    {
+      b.RegisterCatalog<RetryingMixCatalog>();
+      b.RegisterFlow<RetryingMixCatalog>(
+        "retrying",
+        c =>
+          FlowBuilder.CreateFlow(
+            "retrying",
+            p =>
+              p.AddStep<IEnumerable<TestEntity>, IEnumerable<TestEntity>, TestSingletonEntity>(
+                "retrying",
+                rows => (rows, new TestSingletonEntity { Id = 1, Description = "written" }),
+                c.Incoming,
+                (c.Items, c.Singleton)
+              )
+          )
+      );
+    });
+    await using var sp = services.BuildServiceProvider();
+
+    var result = await sp.GetRequiredService<IFlowthruService>()
+      .RunAsync("retrying", new ExecutionOptions { ValidationDepth = ValidationDepth.Hermetic });
+
+    Assert.That(result.PreFlightFailed, Is.True, () => string.Join("; ", result.StepResults));
+    var failure = result
+      .StepResults.OfType<StepResult.Failed>()
+      .Select(f => f.Error)
+      .OfType<RuntimeError.PreFlightFailed>()
+      .Single(e => e.Cause is Flowthru.Validation.PreFlight.PreFlightError.StagedWriteMix);
+    var mix = (Flowthru.Validation.PreFlight.PreFlightError.StagedWriteMix)failure.Cause;
+    Assert.That(mix.Staged, Is.EqualTo(new[] { "Items" }));
+    Assert.That(mix.Unstaged, Is.EqualTo(new[] { "Singleton" }));
+    Assert.That(
+      Flowthru.Diagnostics.PreFlightErrorClassifier.Classify(mix).DiagnosticCode,
+      Is.EqualTo("FT3025")
+    );
+    Assert.That(await StoredItemsAsync(), Is.EqualTo(Seeded));
+    Assert.That(await StoredDescriptionAsync(), Is.EqualTo("seeded"));
+  }
 }
 
 // ── Laws ──────────────────────────────────────────────────────────────────
