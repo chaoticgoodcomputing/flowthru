@@ -26,7 +26,7 @@
       ]
     },
     "_test:context-file-guard": {
-      "//": "No CONTEXT.md or CONTEXT-MAP.md exists anywhere in the repo. Flowthru's equivalents are per-context CONTRIBUTING.md glossaries and the generated context map in root /CONTRIBUTING.md (ADR-0004). A test rather than a prose rule because four VENDORED skills under .agents/skills/ actively instruct agents to create one (domain-modeling, improve-codebase-architecture, triage, wait-what) and will keep saying so through every upstream update — docs/agents/domain.md only works if the agent read it, and domain-modeling's instruction fires mid-task. Scans vendored trees too: a stray file inside .agents/ is exactly the accident this guards. Private subtarget.",
+      "//": "No CONTEXT.md or CONTEXT-MAP.md exists anywhere in the repo. Flowthru's equivalents are per-context CONTRIBUTING.md glossaries and the generated context map in root /CONTRIBUTING.md. A test rather than a prose rule because four VENDORED skills under .agents/skills/ actively instruct agents to create one (domain-modeling, improve-codebase-architecture, triage, wait-what) and will keep saying so through every upstream update — docs/agents/domain.md only works if the agent read it, and domain-modeling's instruction fires mid-task. Scans vendored trees too: a stray file inside .agents/ is exactly the accident this guards. Private subtarget.",
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": [
@@ -61,16 +61,15 @@
       }
     },
     "_test:adr-citations": {
-      "//": "Every ADR-NNNN citation names an ADR that exists, and every Markdown link into an ADR directory resolves on disk. THIS IS THE GATE THAT MAKES RENUMBERING SAFE: #154 renumbers ADRs on relocation AND permits code comments to cite them — two rules that collide silently, because the 61 bare-text ADR-00NN citations in src/**/*.cs are comments, not Markdown links, so scripts/lint-doc-links.mjs cannot see them. The separate link-path check catches a citation whose number resolves while its path does not (18 references point into .claude/docs/adr/, a directory that has never existed). ADRs are discovered across docs/adr/ and every context-owned <context>/docs/adr/, so this survives #157's relocation unedited. Private subtarget.",
+      "//": "Code never cites an ADR, and every ADR citation in Markdown is a link that resolves on disk. Links run one way: an ADR names the code that practises it in its exemplars frontmatter, so any ADR number, ADR link, ADR file path or pointer phrase in C#, MSBuild files or scripts under src/, tests/, examples/ and scripts/ fails. In Markdown a bare ADR-NNNN fails (numbering is per directory, so it identifies nothing), as does a link into an ADR directory whose target is not on disk. ADRs are discovered across docs/adr/ and every context-owned <context>/docs/adr/. Private subtarget.",
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": [
         "{workspaceRoot}/**/*.md",
-        "{workspaceRoot}/src/**/*.cs",
-        "{workspaceRoot}/docs/adr/**/*.md",
-        "{workspaceRoot}/scripts/_test/_domain.mjs",
-        "{workspaceRoot}/scripts/_test/_lib.mjs",
-        "{workspaceRoot}/scripts/_test/adr-citations.mjs"
+        "{workspaceRoot}/src/**/*",
+        "{workspaceRoot}/tests/**/*",
+        "{workspaceRoot}/examples/**/*",
+        "{workspaceRoot}/scripts/**/*"
       ],
       "outputs": [],
       "options": {
@@ -80,7 +79,7 @@
       }
     },
     "_test:context-map-freshness": {
-      "//": "The context map in root /CONTRIBUTING.md matches a fresh derivation from the repo layout. Per #154 a directory is a context iff it DIRECTLY contains a CONTRIBUTING.md — the set is mechanically derivable, so a hand-maintained map is guaranteed to drift. Generated into a managed block by scripts/generate-context-map.mjs; same generate-then-freshness-gate pattern as _test:skill-index-freshness (ADR-0025) and the '#region docs:' splicing in scripts/sync-doc-snippets.mjs (ADR-0009). Non-mutating (--check). Fix on failure: run the generator and commit. Private subtarget.",
+      "//": "The context map in root /CONTRIBUTING.md matches a fresh derivation from the repo layout. Per #154 a directory is a context iff it DIRECTLY contains a CONTRIBUTING.md — the set is mechanically derivable, so a hand-maintained map is guaranteed to drift. Generated into a managed block by scripts/generate-context-map.mjs; same generate-then-freshness-gate pattern as _test:skill-index-freshness and the '#region docs:' splicing in scripts/sync-doc-snippets.mjs. Non-mutating (--check). Fix on failure: run the generator and commit. Private subtarget.",
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": [
@@ -98,7 +97,7 @@
       }
     },
     "_test:adr-frontmatter": {
-      "//": "An ADR declaring the #154 frontmatter contract honors it: exemplars non-empty with every path resolving, every contexts value naming a real context, and status one of accepted/superseded/rejected. exemplars is what makes an ADR falsifiable — the difference between a decision practised and one merely asserted (ADR-0019 declares 3 packages but is cited by 8). superseded and rejected are exempt from the exemplars requirement since theirs are expected to be gone — ADR-0001's exemplar was /GLOSSARY.md, which ADR-0004 deleted. MIGRATION-TOLERANT: an ADR counts as migrated once it declares contexts or exemplars, so this lands before #157 without failing the 27 unmigrated ADRs, and tightens automatically as #157 migrates each file — no follow-up edit needed to turn it on. Private subtarget.",
+      "//": "An ADR declaring the #154 frontmatter contract honors it: exemplars non-empty with every path resolving, every contexts value naming a real context, and status one of accepted/superseded/rejected. exemplars is what makes an ADR falsifiable — the difference between a decision practised and one merely asserted. superseded and rejected are exempt from the exemplars requirement since theirs are expected to be gone. MIGRATION-TOLERANT: an ADR counts as migrated once it declares contexts or exemplars, so this lands before #157 without failing the 27 unmigrated ADRs, and tightens automatically as #157 migrates each file — no follow-up edit needed to turn it on. Private subtarget.",
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": [
