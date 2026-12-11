@@ -26,6 +26,7 @@ describe('hooks run from anywhere', () => {
   beforeEach(() => {
     repo = makeRepo({
       'src/core/docs/adr/0001-a.md': adr,
+      'src/core/Foo/Foo.csproj': '<Project Sdk="Microsoft.NET.Sdk" />\n',
       'src/core/Foo/Foo.cs': 'class Foo {}\n',
       'tests/core/Foo.Tests/FooTests.cs': 'class FooTests {}\n',
       'examples/advanced/Demo/Demo.cs': 'class Demo {}\n',

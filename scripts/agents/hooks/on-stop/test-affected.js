@@ -1,16 +1,17 @@
 #!/usr/bin/env node
 
 /**
- * Stop hook: runs the `test` target of every project affected on this branch and
- * blocks on failures.
- * - Base: the merge-base with `main`, so committed branch work counts, plus
- *   uncommitted and untracked changes (nx compares the base to the working tree).
+ * Stop hook: runs the `test` target of every project affected by the latest
+ * work and blocks on failures.
+ * - Base: HEAD's parent, so the HEAD commit counts, plus uncommitted and
+ *   untracked changes (nx compares the base to the working tree). Earlier
+ *   branch commits don't, which keeps the run short; CI tests the whole branch.
  * - .NET test projects run with a minimal console logger, which the summary
  *   parsing below relies on. Other test targets (vitest, node:test) run without
  *   it, since they reject `--logger`.
  * - nx can't list projects: says the check could not run, without blocking.
  * - No affected projects: skips entirely.
- * - All tests pass: brief success message via systemMessage.
+ * - All tests pass: a one-line systemMessage with the totals.
  * - Any test failures: blocks the stop with top-level `decision: "block"`, so the
  *   agent addresses failures before concluding.
  * - Timeout: kills the child and blocks with a partial-progress report so the
@@ -23,7 +24,7 @@
 
 const { spawnSync, spawn } = require('child_process');
 const readline = require('readline');
-const { readHookInput, emit, block, notice, repoRoot: findRepoRoot, mainlineBase } = require('./_stop-hook.cjs');
+const { readHookInput, emit, block, notice, git, repoRoot: findRepoRoot } = require('./_stop-hook.cjs');
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -147,15 +148,9 @@ function buildResult(run) {
     ].join('\n'));
   }
 
-  return notice([
-    `nx affected test: passed (${totalCount} project(s): ${affectedProjects.join(', ')}).`,
-    '',
-    'Project Status:',
-    statusTable,
-    '',
-    'Test Summary:',
-    countsDisplay,
-  ].join('\n'));
+  return notice(
+    `nx affected test: passed (${totalCount} project(s), ${counts.passed} test(s) passed, ${counts.skipped} skipped).`,
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -231,6 +226,15 @@ const TASK_START_RE = /^>\s+nx run ([\w.-]+):test/;
 const SUMMARY_RE =
   /^(Passed!|Failed!)\s+-\s+Failed:\s*(\d+),\s*Passed:\s*(\d+),\s*Skipped:\s*(\d+),\s*Total:\s*(\d+).*-\s+([\w.-]+)\.dll\b/;
 
+/**
+ * The commit nx compares the working tree against: HEAD's parent, so the HEAD
+ * commit and uncommitted work count, or HEAD itself when it is the first
+ * commit.
+ */
+function affectedBase(root) {
+  return git(root, ['rev-parse', '--verify', '--quiet', 'HEAD~1']) || 'HEAD';
+}
+
 function main() {
   const input = readHookInput();
   if (input.stop_hook_active) emit(null);
@@ -242,9 +246,8 @@ function main() {
     emit(notice(`nx affected test: could not run (${err.message}).`));
   }
 
-  const mergeBase = mainlineBase(repoRoot);
-  const base = mergeBase || 'HEAD';
-  const baseNote = mergeBase ? 'the merge-base with main' : 'HEAD (no `main` branch found)';
+  const base = affectedBase(repoRoot);
+  const baseNote = base === 'HEAD' ? 'HEAD' : "HEAD's parent";
 
   // Budget = hook timeout minus a safety buffer so we always return before the
   // host hard-kills the process. Each tool's hook config (Copilot's hooks.json,
@@ -334,4 +337,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { buildResult, extractFailureBlocks, testRuns, dotnetProjects };
+module.exports = { buildResult, extractFailureBlocks, testRuns, dotnetProjects, affectedBase };

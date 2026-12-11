@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
 /**
- * Stop hook: checks that every changed `src/` project also has changes in its
- * mirror `tests/` project.
+ * Stop hook: checks that every changed C# `src/` project also has changes in
+ * its mirror `tests/` project.
  *
  * Mapping convention:
  *   src/<category>/<ProjectName>  →  tests/<category>/<ProjectName>.Tests
@@ -13,8 +13,9 @@
  *   work counts (HEAD when there is no `main`).
  * - Skipped for any src project whose tests/ mirror directory does not exist
  *   (no test project created yet — not our concern here).
- * - ADRs (any `docs/adr/` path) are skipped: they record decisions and have
- *   no tests to mirror.
+ * - Only C# projects count: a src/<category>/<ProjectName> directory with a
+ *   `.csproj` at its root. Docs, ADRs, scripts and TypeScript tools are
+ *   skipped.
  * - tests/ directories with no src/ counterpart (helpers/, integration/) are
  *   ignored entirely — this is a one-way check from src to tests.
  * - Blocks with a per-project breakdown so the agent can justify or add tests.
@@ -53,7 +54,6 @@ const srcProjectFiles = new Map();
 
 for (const file of changedFiles) {
   // Must be under src/<category>/<ProjectName>/...
-  if (/(^|\/)docs\/adr\//.test(file)) continue;
   const match = /^src\/([^/]+)\/([^/]+)\//.exec(file);
   if (!match) continue;
 
@@ -75,6 +75,24 @@ const missingSuite = []; // [{ srcProject, testProject, changedSrcFiles }]
 
 // Projects whose mirror exists but has no corresponding changes.
 const noTestChanges = []; // [{ srcProject, testProject, changedSrcFiles }]
+
+// Only C# projects: those with a .csproj at their root.
+function isCSharpProject(srcProject) {
+  const dir = path.join(repoRoot, 'src', srcProject);
+  try {
+    return fs.readdirSync(dir).some((name) => name.endsWith('.csproj'));
+  } catch {
+    return false;
+  }
+}
+
+for (const key of [...srcProjectFiles.keys()]) {
+  if (!isCSharpProject(key)) srcProjectFiles.delete(key);
+}
+
+if (srcProjectFiles.size === 0) {
+  emit(notice('test-coverage check: skipped (no C# src/ project changes on this branch).'));
+}
 
 for (const [srcProject, files] of srcProjectFiles) {
   const [category, projectName] = srcProject.split('/');
