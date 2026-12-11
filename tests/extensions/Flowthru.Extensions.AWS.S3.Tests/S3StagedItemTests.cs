@@ -141,6 +141,9 @@ public sealed class S3StagedItemTests<TBackend>
       ((RuntimeError.StepFailed)result.FirstFailure!.Error).Cause;
     Assert.That(cause.ItemLabel, Is.EqualTo("Orders.Staging"));
     Assert.That(await Get("out/orders.json"), Does.Contain("OLD"));
-    Assert.That(await Get("out/.staging/orders.json"), Does.Contain("\"id\": 1").Or.Contain("\"id\":1"));
+    Assert.That(
+      await Get("out/.staging/orders.json"),
+      Does.Contain("\"id\": 1").Or.Contain("\"id\":1")
+    );
   }
 }

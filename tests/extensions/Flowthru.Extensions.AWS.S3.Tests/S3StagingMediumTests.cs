@@ -30,9 +30,7 @@ public class S3StagingMediumTests
       .Binding!;
     var medium = (S3Medium)((IBinding<IEnumerable<S3Order>, object, object>)binding).MediumPart;
 
-    var staging = medium.DeriveStaging(
-      new StagingRequest<IEnumerable<S3Order>>("Orders", binding)
-    );
+    var staging = medium.DeriveStaging(new StagingRequest<IEnumerable<S3Order>>("Orders", binding));
 
     Assert.That(staging.Values[S3Medium.BucketKey], Is.EqualTo("lake"));
     Assert.That(staging.Values[S3Medium.KeyKey], Is.EqualTo("raw/.staging/orders.json"));

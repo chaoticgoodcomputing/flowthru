@@ -117,9 +117,10 @@ public sealed record S3Medium
     var slash = Key.LastIndexOf('/');
     return this with
     {
-      Key = slash < 0
-        ? $"{StagingPrefix}/{Key}"
-        : $"{Key[..slash]}/{StagingPrefix}/{Key[(slash + 1)..]}",
+      Key =
+        slash < 0
+          ? $"{StagingPrefix}/{Key}"
+          : $"{Key[..slash]}/{StagingPrefix}/{Key[(slash + 1)..]}",
     };
   }
 
