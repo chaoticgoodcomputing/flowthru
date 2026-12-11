@@ -119,6 +119,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT1411 | Catalog item doc comment is not well-formed XML | [FT1411](./FT1411.md) |
 | FT1412 | Environment case has no public parameterless constructor | [FT1412](./FT1412.md) |
 | FT1413 | Environment case is not sealed | [FT1413](./FT1413.md) |
+| FT1414 | Capability view on an item whose declaration doesn't opt in | [FT1414](./FT1414.md) |
 | FT2001 | Single-producer invariant violated | no page yet |
 | FT2002 | Step type alignment violated | no page yet |
 | FT2010 | Schema property uses a set type that may not round-trip | no page yet |
