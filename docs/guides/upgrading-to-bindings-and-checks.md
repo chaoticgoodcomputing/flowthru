@@ -23,6 +23,7 @@ public IItem<IEnumerable<Company>> Companies =>
 - Service-backed items name their service with `Using<TService>()`: `b.Using<SpaceflightsDbContext>().EFCoreTable(…)` (or `EFCoreQuery`, `EFCoreEntity`; `NpgsqlTable` for PostgreSQL) for EF Core, `b.Using<TClient>().Gql(…)` for GraphQL, `b.Using<ISheetsGateway>().GoogleSheets(…)` for Google Sheets.
 - Options records bind with `b.FromConfiguration().AtSection("Flowthru:…")` instead of `CreateItem(() => … .FromConfiguration(_configuration) …)`. The catalog no longer takes `IConfiguration`; register it on the host with `UseConfiguration(…)`.
 - The cache manifest is declared with `UseCacheStorage(b => b.Json().AtPath(…))`.
+- A `DirectoryOf<T>` item binds with `.Bind(b => b.Directory(f => f.Json()).AtPath("reports/"))` instead of `.Directory(f => f.Json())` on the anchor. `FilePattern` and the format's options are configurable under the item's label too.
 - A catalog built outside DI binds with `catalog.WithBindingContext(…)`. A standalone item binds with `ItemFactory.Bind(anchor, context)`.
 
 ### Remote files bind through a typed medium; format options come first
@@ -37,9 +38,18 @@ public IItem<IEnumerable<Company>> Companies =>
   Their configuration keys are `Bucket` and `Key` (S3) and `BaseUri` and `Path` (HTTP), under `Flowthru:Catalog:<Label>`. A remote path is never resolved against the data root.
 - A format's options come before its location: `b.Excel().WithSheet("Sheet1").AtPath(…)`, `b.Parquet().WithOptions(…).AtPath(…)`, `b.Csv().WithNullValues(…).AtPath(…)`.
 - The file formats are renamed `CsvFormat<TRow>`, `ParquetFormat<TRow>`, `ExcelFormat<TRow>` and `XmlFormat<T>`. A bound file is a `FileBinding<T, TFormat, TMedium>`. XML now works on any medium.
-- The storage-medium resolver is removed: `IStorageMediumProvider`, `IStorageMediumResolver`, `StorageMediumResolver`, `FileStorageMediumProvider`, `BindingContext.Resolver`, `CatalogAbstract.Resolver` and its resolver constructors, `AtUri` and `UriMedium`. A custom remote medium is a `Medium<TSelf>` record with an entry method on `FileFormat<T, TFormat>` and an `IStorageMediumFactory<TMedium>` registered on the host. To give HTTP your own `HttpClient`, register a `HttpMediumFactory`.
+- The storage-medium resolver is removed: `IStorageMediumProvider`, `IStorageMediumResolver`, `StorageMediumResolver`, `FileStorageMediumProvider`, `S3StorageMediumProvider`, `HttpStorageMediumProvider`, `BindingContext.Resolver`, `CatalogAbstract.Resolver` and its resolver constructors, `AtUri` and `UriMedium`. A custom remote medium is a `Medium<TSelf>` record with an entry method on `FileFormat<T, TFormat>` and an `IStorageMediumFactory<TMedium>` registered on the host. To give HTTP your own `HttpClient`, register a `HttpMediumFactory`.
 - The direct item factories (`ItemFactory.Enumerable.Csv(…)`, `.Json(…)`, `.Parquet(…)`, `.Excel(…)`, `ItemFactory.Singleton.Json(…)`) lose their `resolver` parameter and open local files only. Bind a remote file in a catalog, or with `ItemFactory.Bind(Item.Of<T>(…).Bind(…), new BindingContext(services: …))`.
 - The EF Core, GraphQL and Google Sheets bindings derive from `StoreBinding<T, TSelf>`, and their `WithValues` returns the binding's own type.
+
+### Capabilities are opted into on the declaration
+
+What an item can do beyond load and save is now asked for on its declaration, before `.Bind`, and the compiler checks that every environment's binding can do it. A view or an operation that needs a capability on an item that doesn't opt in is [FT1414](/docs/diagnostics/FT1414.md), a build error.
+
+- **`.AsStream()` needs `.Streamable()`.** `Item.Of<IEnumerable<Order>>("Orders").Streamable().Bind(…)`. FT1414's code fix adds it.
+- **DuckDB transforms take in-place views.** Pass `catalog.Orders.InPlace()` to `DuckDbInputRelation.From(…)` and as the `output:` of `AddDuckDbTransform`, and declare each of those items `.ByteAddressable()`. `DuckDbTransformStep<T>.Output` is the view.
+- **`BulkTransferOptions` is removed.** `AddBulkTransfer(source, target, new BulkTransferOptions { RequireNative = true })` becomes `AddBulkTransfer(source.InPlace(), target.InPlace())`, with the source declared `.BulkExportable()` and the target `.BulkImportable()`: a transfer between in-place views runs natively or fails pre-flight. `AddBulkTransfer(source, target)` on the items still falls back to streaming. `BulkTransferNegotiation.Negotiate` and `FUnitContext.NegotiateTransfer` lose their `options` parameter.
+- **The runtime capability flags are removed.** `ISupportsStreamingView<T>.SupportsStreaming` and `ISupportsByteLocation.IsAddressable` (with their implementations on `ComposedStorageAdapter`, `FileStorageMedium` and `S3StorageMedium`) are gone: implementing the interface is the claim. The item-level `LocateBytes()` and `ComposedStorageAdapter.LocateBytes()` are gone too; call `item.InPlace().LocateBytes()` on a `.ByteAddressable()` item.
 
 ### `[JsonItem]` paths resolve against the data root
 
@@ -79,6 +89,7 @@ Flowthru's public interfaces now carry obligations only, so nothing answers sile
   | `INode` | `ServiceDependencies` | `[]` |
   | `IBinding<T>` | `ServiceDependencies`, `ResourceChecks`, `StructuralChecks`, `Traits` | `[]`, `[]`, `StructuralChecks<T>.Standard`, `BindingTraits.Default` |
   | `IStorageMedium` | `ServiceDependencies`, `ProbeWriteTarget()` | `[]`, success |
+  | `ISupportsBulkExport` | `SupportsBulkExport` | new: `true`, or `false` when the exporter declines (a filtered read) |
   | `IStepNode` | `FlowLabel`, `OnAddedToFlow(…)`, `CodeVersion`, `DeclaredUncacheableReason`, `DeclaredCacheIdentity`, `SourceLanguage` | `null`, no-op, `null`, `null`, `null`, `null` |
   | `IFlowValidationHook`, `IRegistrationValidationHook` | `MinimumDepth` | `ValidationDepth.Shallow` |
   | `IFlowthruService` | `ResolveCheckTimings()`, `CheckAsync(…)` | `[]`, an empty report |
@@ -97,7 +108,8 @@ Every public interface is now something you can implement, and each has a laws k
 
 ### Other removed or renamed API
 
-- `ServiceDependency.ObservationOnly` is now `ServiceDependency.CacheNeutral` (same behaviour).
+- `ServiceDependency.ObservationOnly` is now `ServiceDependency.CacheNeutral` (same behaviour), and `ServiceUsage.IsObservationOnly` is `ServiceUsage.IsCacheNeutral`.
+- `CacheManifestStore.LoadAsync` returns a `CacheManifestLoad` (`Missing`, `Current`, `Older`, `HoldsInvalidMarks`, `Newer` or `Unreadable`) instead of a manifest that was empty whenever it was missing, older or unreadable. `CacheManifest` gains a `Resources` map for resource-check results.
 - `CatalogAbstract.Resource` is removed: a catalog holds no connections. Flow resources come from `IFlowResourceProvider` services.
 - `IItem<T>.WithGqlConcurrency` and the GQL `ItemFactory` constructors are removed. Use the binding's `WithConcurrency`.
 - `Flowthru.Data.Catalog.Configuration.ConfigurationItem<T>` is internal. Bind configuration with `b.FromConfiguration().AtSection(…)`.
