@@ -49,6 +49,38 @@ public partial class ItemTestCatalog
   }
 }
 
+public partial class ItemTestCatalog
+{
+  /// <summary>
+  /// Fixture tests of an item with no built-in check, whose fixtures may not
+  /// load. Abstract, so no runner is generated; <see cref="ItemTestOutcomeTests"/>
+  /// runs them.
+  /// </summary>
+  [FUnitItemTests(nameof(BareCompanies))]
+  public abstract class UnloadableBareCompaniesTests : FUnitCatalogContext
+  {
+    [JsonFixture("Fixtures/no_such_fixture.json")]
+    public void MissingFile() { }
+
+    [JsonFixture("Fixtures/companies_malformed.json")]
+    public void MalformedFile() { }
+
+    [CsvFixture("Fixtures/companies_missing_rating_column.csv")]
+    public void MissingColumn() { }
+
+    [JsonFixture("Fixtures/companies_typical.json")]
+    public void Typical() { }
+
+    [JsonFixture("Fixtures/companies_typical.json")]
+    [FailsToLoad]
+    public void FailsToLoadButLoads() { }
+
+    [JsonFixture("Fixtures/no_such_fixture.json")]
+    [FailsToLoad(messageContaining: "nothing like this")]
+    public void FailsToLoadWithTheWrongMessage() { }
+  }
+}
+
 /// <summary>
 /// ADR 0015 outcome semantics: the <c>[Fails]</c> set is exact,
 /// <c>[Passes]</c> needs ran-and-passed, <c>[Skips]</c> needs skipped, and an
@@ -67,6 +99,63 @@ public class ItemTestOutcomeTests
   {
     using var probe = new Probe();
     return Assert.Throws<ItemTestFailedException>(() => probe.Run(method, fixture))!.Message;
+  }
+
+  private sealed class UnloadableProbe : ItemTestCatalog.UnloadableBareCompaniesTests
+  {
+    public void Run(string method, string fixture) => RunItemTest(method, 0, fixture);
+  }
+
+  private static string LoadFailureOf(string method, string fixture)
+  {
+    using var probe = new UnloadableProbe();
+    return Assert.Throws<ItemTestFailedException>(() => probe.Run(method, fixture))!.Message;
+  }
+
+  [TestCase("MissingFile", "Fixtures/no_such_fixture.json")]
+  [TestCase("MalformedFile", "Fixtures/companies_malformed.json")]
+  [TestCase("MissingColumn", "Fixtures/companies_missing_rating_column.csv")]
+  public void AFixtureThatDoesNotLoad_FailsATestWithNoOutcomes_NamingThePathAndTheError(
+    string method,
+    string fixture
+  ) =>
+    Assert.That(
+      LoadFailureOf(method, fixture),
+      Does.Contain($"fixture \"{fixture}\" couldn't be loaded").And.Contain("[FailsToLoad]")
+    );
+
+  [Test]
+  public void TheLoadFailureMessage_CarriesTheLoadError() =>
+    Assert.That(
+      LoadFailureOf("MissingFile", "Fixtures/no_such_fixture.json"),
+      Does.Contain("Load error: ").And.Contain("File not found at path:")
+    );
+
+  [Test]
+  public void FailsToLoad_OnAFixtureThatLoads_FailsTheTest() =>
+    Assert.That(
+      LoadFailureOf("FailsToLoadButLoads", "Fixtures/companies_typical.json"),
+      Does.Contain(
+        "[FailsToLoad] expected the fixture \"Fixtures/companies_typical.json\" not to load, but it loaded"
+      )
+    );
+
+  [Test]
+  public void FailsToLoad_WithAMessageTheErrorDoesNotContain_FailsTheTest() =>
+    Assert.That(
+      LoadFailureOf("FailsToLoadWithTheWrongMessage", "Fixtures/no_such_fixture.json"),
+      Does.Contain("expected the load error to contain \"nothing like this\"")
+    );
+
+  [Test]
+  public void ABadFixture_FailsOnlyItsOwnTest()
+  {
+    using var probe = new UnloadableProbe();
+
+    Assert.Throws<ItemTestFailedException>(
+      () => probe.Run("MissingFile", "Fixtures/no_such_fixture.json")
+    );
+    Assert.DoesNotThrow(() => probe.Run("Typical", "Fixtures/companies_typical.json"));
   }
 
   [Test]

@@ -14,7 +14,9 @@ public sealed class ItemTestFailedException(string message) : Exception(message)
 internal static class ItemOutcomes
 {
   /// <summary>
-  /// Every <c>[Fails]</c> label failed and nothing else did; every
+  /// The fixture at <paramref name="fixturePath"/> loaded, unless the test
+  /// declares <c>[FailsToLoad]</c>, in which case it didn't. Every
+  /// <c>[Fails]</c> label failed and nothing else did; every
   /// <c>[Passes]</c> label ran and passed; every <c>[Skips]</c> label was
   /// skipped. A label that names no check fails the test with the report's
   /// "did you mean …?".
@@ -22,11 +24,15 @@ internal static class ItemOutcomes
   /// <exception cref="ItemTestFailedException">An outcome didn't hold.</exception>
   internal static void Assert(
     string testName,
+    string fixturePath,
     ItemReport report,
+    FailsToLoadAttribute? failsToLoad,
     IEnumerable<CheckOutcomeAttribute> outcomes
   )
   {
     var problems = new List<string>();
+    if (LoadProblem(fixturePath, report.LoadError, failsToLoad) is { } loadProblem)
+      problems.Add(loadProblem);
     var expected = outcomes.ToList();
     var resolved = new List<(CheckOutcomeAttribute Outcome, CheckResult Result)>();
     foreach (var outcome in expected)
@@ -86,6 +92,29 @@ internal static class ItemOutcomes
       message.Append($"\n  {result.Outcome, -7} \"{result.Label}\"{Detail(result)}");
     throw new ItemTestFailedException(message.ToString());
   }
+
+  /// <summary>
+  /// What's wrong with the fixture's load against <c>[FailsToLoad]</c>, or
+  /// <c>null</c> when it held.
+  /// </summary>
+  private static string? LoadProblem(
+    string fixturePath,
+    Flowthru.Validation.Runtime.RuntimeError? error,
+    FailsToLoadAttribute? failsToLoad
+  ) =>
+    (error, failsToLoad) switch
+    {
+      (null, null) => null,
+      (null, not null) =>
+        $"[FailsToLoad] expected the fixture \"{fixturePath}\" not to load, but it loaded.",
+      (not null, null) => $"the fixture \"{fixturePath}\" couldn't be loaded: fix it, or "
+        + $"declare [FailsToLoad] if the test expects it not to load. Load error: {error.Message}",
+      (not null, { MessageContaining: { } part })
+        when !error.Message.Contains(part, StringComparison.Ordinal) =>
+        $"[FailsToLoad] expected the load error to contain \"{part}\", but it was: "
+          + error.Message,
+      _ => null,
+    };
 
   private static string Name(CheckOutcomeAttribute outcome) =>
     outcome.GetType().Name.Replace("Attribute", "", StringComparison.Ordinal);
