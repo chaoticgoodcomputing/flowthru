@@ -3,21 +3,21 @@ using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Parquet;
 using Flowthru.Extensions.Parquet.Tests.Fixtures;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 using SysIO = System.IO;
 
 namespace Flowthru.Extensions.Parquet.Tests;
 
 /// <summary>
-/// Smart-constructor smoke tests for the Parquet extension methods —
-/// <c>ItemFactory.Enumerable.Parquet&lt;T&gt;(...)</c> and
-/// <c>ItemFactory.Directory.Parquet&lt;T&gt;(...)</c>. Verifies the
-/// composed adapter wires correctly and end-to-end schema-mismatch
-/// translation reaches the FlowIO boundary as the typed variant.
+/// Items bound with <c>b.Parquet()</c> and <c>b.Directory(f =&gt; f.Parquet())</c>.
+/// Verifies the composed adapter wires correctly and end-to-end
+/// schema-mismatch translation reaches the FlowIO boundary as the typed
+/// variant.
 /// </summary>
 [TestFixture]
 [Category("Parquet")]
-public class ParquetItemFactoryExtensionsTests
+public class ParquetItemTests
 {
   private string _root = null!;
 
@@ -46,13 +46,15 @@ public class ParquetItemFactoryExtensionsTests
     }
   }
 
-  // ── Enumerable.Parquet<T> ────────────────────────────────────────────
+  // ── b.Parquet() ────────────────────────────────────────────
 
   [Test]
   public async Task EnumerableParquet_RoundTripsThroughComposedAdapter()
   {
     var path = SysIO.Path.Combine(_root, "rows.parquet");
-    var item = ItemFactory.Enumerable.Parquet<FlatRow>("rows", path);
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<FlatRow>>("rows").Bind(b => b.Parquet().AtPath(path))
+    );
 
     var input = new[]
     {
@@ -84,7 +86,9 @@ public class ParquetItemFactoryExtensionsTests
   [Test]
   public void EnumerableParquet_BuildsItemWithExpectedLabel()
   {
-    var item = ItemFactory.Enumerable.Parquet<FlatRow>("rows", "ignored.parquet");
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<FlatRow>>("rows").Bind(b => b.Parquet().AtPath("ignored.parquet"))
+    );
     Assert.That(item.Label, Is.EqualTo("rows"));
   }
 
@@ -94,7 +98,9 @@ public class ParquetItemFactoryExtensionsTests
     var path = SysIO.Path.Combine(_root, "slim.parquet");
 
     // Write under the slim schema...
-    var slim = ItemFactory.Enumerable.Parquet<MismatchSlim>("slim", path);
+    var slim = TestItems.Bind(
+      Item.Of<IEnumerable<MismatchSlim>>("slim").Bind(b => b.Parquet().AtPath(path))
+    );
     var saveResult = await slim.Save(
         new[]
         {
@@ -111,7 +117,9 @@ public class ParquetItemFactoryExtensionsTests
     // ...then try to load it under a wider schema. The composed adapter
     // should surface this as the typed RuntimeError.SchemaMismatch
     // variant rather than a generic External wrapping the exception.
-    var fat = ItemFactory.Enumerable.Parquet<MismatchFat>("fat", path);
+    var fat = TestItems.Bind(
+      Item.Of<IEnumerable<MismatchFat>>("fat").Bind(b => b.Parquet().AtPath(path))
+    );
     var loadResult = await fat.Load().Run();
 
     Assert.That(loadResult, Is.InstanceOf<EffResult<IEnumerable<MismatchFat>>.Failure>());
@@ -125,12 +133,15 @@ public class ParquetItemFactoryExtensionsTests
     );
   }
 
-  // ── Directory.Parquet<T> ─────────────────────────────────────────────
+  // ── b.Directory(f => f.Parquet()) ─────────────────────────────────────────────
 
   [Test]
   public async Task DirectoryParquet_RoundTripsOneFilePerEntry()
   {
-    var item = ItemFactory.Directory.Parquet<FlatRow>("dir", _root);
+    var item = TestItems.Bind(
+      Item.Of<DirectoryOf<IEnumerable<FlatRow>>>("dir")
+        .Bind(b => b.Directory(f => f.Parquet()).AtPath(_root))
+    );
 
     var input = new DirectoryOf<IEnumerable<FlatRow>>(
       new Dictionary<string, IEnumerable<FlatRow>>
@@ -168,7 +179,9 @@ public class ParquetItemFactoryExtensionsTests
   {
     var stale = SysIO.Path.Combine(_root, "stale.parquet");
     // Pre-seed a stale file via the single-file smart constructor.
-    var pre = ItemFactory.Enumerable.Parquet<FlatRow>("pre", stale);
+    var pre = TestItems.Bind(
+      Item.Of<IEnumerable<FlatRow>>("pre").Bind(b => b.Parquet().AtPath(stale))
+    );
     await pre.Save(
         new[]
         {
@@ -183,7 +196,10 @@ public class ParquetItemFactoryExtensionsTests
       .Run();
     Assert.That(SysIO.File.Exists(stale), Is.True);
 
-    var item = ItemFactory.Directory.Parquet<FlatRow>("dir", _root);
+    var item = TestItems.Bind(
+      Item.Of<DirectoryOf<IEnumerable<FlatRow>>>("dir")
+        .Bind(b => b.Directory(f => f.Parquet()).AtPath(_root))
+    );
     var fresh = new DirectoryOf<IEnumerable<FlatRow>>(
       new Dictionary<string, IEnumerable<FlatRow>>
       {
@@ -212,7 +228,10 @@ public class ParquetItemFactoryExtensionsTests
   [Test]
   public void DirectoryParquet_BuildsItemWithExpectedLabel()
   {
-    var item = ItemFactory.Directory.Parquet<FlatRow>("shuttles", _root);
+    var item = TestItems.Bind(
+      Item.Of<DirectoryOf<IEnumerable<FlatRow>>>("shuttles")
+        .Bind(b => b.Directory(f => f.Parquet()).AtPath(_root))
+    );
     Assert.That(item.Label, Is.EqualTo("shuttles"));
   }
 }
