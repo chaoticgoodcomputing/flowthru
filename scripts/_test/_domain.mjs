@@ -133,18 +133,31 @@ export function authoredMarkdown() {
   return authoredFiles('.md').filter((p) => !p.startsWith('docs/reference/src/'));
 }
 
-/** Extensions of the files that count as code: C#, MSBuild, and scripts. */
+/**
+ * Extensions of the files that count as code: C#, MSBuild, scripts, and JSON
+ * (whose `"//"` fields are comments, as in nx `project.json`).
+ */
 const CODE_EXTENSIONS = [
   '.cs', '.csx', '.csproj', '.props', '.targets',
   '.mjs', '.js', '.cjs', '.ts', '.sh', '.ps1', '.py',
+  '.json',
 ];
 
 /** The roots whose code is repo-authored: everything else is docs, config or vendored. */
 const CODE_ROOTS = ['src/', 'tests/', 'examples/', 'scripts/'];
 
-/** Repo-authored code: C#, MSBuild files and scripts under the code roots. */
+/** Workspace config that counts as code wherever it sits: its `"//"` fields are comments. */
+const WORKSPACE_CONFIG_RE = /(?:^|\/)(?:project|nx|package)\.json$/;
+
+/**
+ * Repo-authored code: C#, MSBuild files, scripts and JSON under the code roots,
+ * plus nx and npm workspace config (`project.json`, `nx.json`, `package.json`)
+ * anywhere in the repo.
+ */
 export function authoredCode() {
-  return authoredFiles(CODE_EXTENSIONS).filter((p) => CODE_ROOTS.some((r) => p.startsWith(r)));
+  return authoredFiles(CODE_EXTENSIONS).filter(
+    (p) => CODE_ROOTS.some((r) => p.startsWith(r)) || WORKSPACE_CONFIG_RE.test(p),
+  );
 }
 
 // ---------------------------------------------------------------------------

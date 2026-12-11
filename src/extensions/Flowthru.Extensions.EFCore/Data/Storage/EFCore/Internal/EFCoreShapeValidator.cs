@@ -337,9 +337,9 @@ internal static class EFCoreShapeValidator
   /// the provider's schema table carries none of them. A non-positive size
   /// or precision means the column has no such bound (Npgsql reports an
   /// unbounded <c>varchar</c> as size -1 and a bare <c>numeric</c> as
-  /// precision 0).
+  /// precision 0), and so does one beyond <see cref="int"/>.
   /// </summary>
-  private static ColumnFacets? ReadFacets(DataTable schemaTable, DataRow row)
+  internal static ColumnFacets? ReadFacets(DataTable schemaTable, DataRow row)
   {
     if (
       !schemaTable.Columns.Contains("ColumnSize")
@@ -356,9 +356,16 @@ internal static class EFCoreShapeValidator
     static int? Positive(DataTable table, DataRow row, string column) =>
       Read(table, row, column) is int value && value > 0 ? value : null;
 
+    // A bound beyond int (a provider reporting a long size for an unbounded
+    // type) reads as unbounded rather than overflowing.
     static int? Read(DataTable table, DataRow row, string column) =>
-      table.Columns.Contains(column) && row[column] is not DBNull and not null
-        ? Convert.ToInt32(row[column], System.Globalization.CultureInfo.InvariantCulture)
+      table.Columns.Contains(column)
+      && row[column] is not DBNull and not null
+      && Convert.ToInt64(row[column], System.Globalization.CultureInfo.InvariantCulture)
+        is var value
+          and >= int.MinValue
+          and <= int.MaxValue
+        ? (int)value
         : null;
   }
 
@@ -430,7 +437,7 @@ internal static class EFCoreShapeValidator
   );
 
   /// <summary>A live column's size, precision and scale; <c>null</c> is unbounded.</summary>
-  private sealed record ColumnFacets(int? Size, int? Precision, int? Scale)
+  internal sealed record ColumnFacets(int? Size, int? Precision, int? Scale)
   {
     /// <summary>
     /// True when the model's mapping declares the same bounds. The scale is

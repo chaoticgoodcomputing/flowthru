@@ -8,7 +8,9 @@
  *   src/<category>/<ProjectName>  →  tests/<category>/<ProjectName>.Tests
  *
  * Rules:
- * - Only fires when src/ files have changed vs HEAD.
+ * - Only fires when src/ files have changed on this branch: from the merge-base
+ *   with `main` to the working tree, plus untracked files, so committed branch
+ *   work counts (HEAD when there is no `main`).
  * - Skipped for any src project whose tests/ mirror directory does not exist
  *   (no test project created yet — not our concern here).
  * - tests/ directories with no src/ counterpart (helpers/, integration/) are
@@ -20,7 +22,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { readHookInput, emit, block, notice, git, lines, repoRoot: findRepoRoot } = require('./_stop-hook.cjs');
+const { readHookInput, emit, block, notice, repoRoot: findRepoRoot, changedOnBranch } = require('./_stop-hook.cjs');
 
 const input = readHookInput();
 if (input.stop_hook_active) emit(null);
@@ -33,14 +35,10 @@ try {
 }
 
 // ---------------------------------------------------------------------------
-// Collect changed files vs HEAD (staged + unstaged + untracked new files)
+// Collect files changed on this branch (committed, staged, unstaged, untracked)
 // ---------------------------------------------------------------------------
 
-const gitLines = (args) => lines(git(repoRoot, args));
-
-const trackedChanges = gitLines(['diff', '--name-only', 'HEAD']);
-const untrackedNew = gitLines(['ls-files', '--others', '--exclude-standard']);
-const changedFiles = [...new Set([...trackedChanges, ...untrackedNew])];
+const changedFiles = changedOnBranch(repoRoot);
 
 if (changedFiles.length === 0) emit(null);
 
@@ -62,7 +60,7 @@ for (const file of changedFiles) {
 }
 
 if (srcProjectFiles.size === 0) {
-  emit(notice('test-coverage check: skipped (no src/ changes in working tree).'));
+  emit(notice('test-coverage check: skipped (no src/ changes on this branch).'));
 }
 
 // ---------------------------------------------------------------------------

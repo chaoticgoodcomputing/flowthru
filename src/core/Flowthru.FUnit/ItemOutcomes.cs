@@ -31,7 +31,8 @@ internal static class ItemOutcomes
   )
   {
     var problems = new List<string>();
-    if (LoadProblem(fixturePath, report.LoadError, failsToLoad) is { } loadProblem)
+    var failedBuiltin = report.Failures.FirstOrDefault(r => IsBuiltin(r.Label));
+    if (LoadProblem(fixturePath, report.LoadError, failedBuiltin, failsToLoad) is { } loadProblem)
       problems.Add(loadProblem);
     var expected = outcomes.ToList();
     var resolved = new List<(CheckOutcomeAttribute Outcome, CheckResult Result)>();
@@ -100,11 +101,16 @@ internal static class ItemOutcomes
   private static string? LoadProblem(
     string fixturePath,
     Flowthru.Validation.Runtime.RuntimeError? error,
+    CheckResult? failedBuiltin,
     FailsToLoadAttribute? failsToLoad
   ) =>
     (error, failsToLoad) switch
     {
       (null, null) => null,
+      (null, not null) when failedBuiltin is not null =>
+        $"[FailsToLoad] expected the fixture \"{fixturePath}\" not to load, but the load "
+          + $"wasn't attempted: \"{failedBuiltin.Label}\" failed first. To expect that, "
+          + $"declare [Fails(label: \"{failedBuiltin.Label}\")] instead of [FailsToLoad].",
       (null, not null) =>
         $"[FailsToLoad] expected the fixture \"{fixturePath}\" not to load, but it loaded.",
       (not null, null) => $"the fixture \"{fixturePath}\" couldn't be loaded: fix it, or "
@@ -115,6 +121,13 @@ internal static class ItemOutcomes
           + error.Message,
       _ => null,
     };
+
+  private static bool IsBuiltin(string label) =>
+    label
+      is BuiltinChecks.ShouldExist
+        or BuiltinChecks.ShouldConformToSchema
+        or BuiltinChecks.EveryRowShouldDeserialize
+        or BuiltinChecks.WriteTargetShouldBeReachable;
 
   private static string Name(CheckOutcomeAttribute outcome) =>
     outcome.GetType().Name.Replace("Attribute", "", StringComparison.Ordinal);

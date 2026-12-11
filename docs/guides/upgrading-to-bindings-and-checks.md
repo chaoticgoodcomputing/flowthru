@@ -4,7 +4,7 @@ description: Release notes for the catalog bindings, checks, item tests and obse
 review: draft
 ---
 
-This release changes how a catalog item is declared. An item now names its storage with `.Bind(b => …)` and declares the data-quality rules it promises. Checks run at timings you choose, their results are cached, FUnit can test them against fixture files, and `.Observe` records values every run. The decisions behind the release are ADRs [0011](/src/core/docs/adr/0011-items-bound-in-place-per-environment.md) to [0017](/src/core/docs/adr/0017-observations.md).
+This release changes how a catalog item is declared. An item now names its storage with `.Bind(b => …)` and declares the data-quality rules it promises. Checks run at timings you choose, their results are cached, FUnit can test them against fixture files, and `.Observe` records values every run.
 
 `CHANGELOG.md` is generated from commit subjects when a release is cut, so it lists *what* changed. This page says what you have to *do*: breaking changes first, then behaviour that changed without breaking the build, then what's new.
 
@@ -62,7 +62,7 @@ A catalog that varies by environment derives from `CatalogAbstract<TEnv>`, where
 
 ### The cache manifest is schema v4, and invalid marks are recorded metadata
 
-Check outcomes are cached in each item's manifest entry (ADR 0014). The manifest is pure cache: a v1 or v2 manifest loads as empty **once**, so the first run after upgrading re-runs every step.
+Check outcomes are cached in each item's manifest entry. The manifest is pure cache: a v1 or v2 manifest loads as empty **once**, so the first run after upgrading re-runs every step.
 
 Invalid-item marks are different: no run can regenerate them. They live in each catalog's **recorded metadata**, `.flowthru/metadata.json` unless the host's `UseRecordedMetadataStorage` or the catalog's `BindRecordedMetadata` says otherwise. A v3 manifest that still holds marks fails pre-flight with [FT3020](/docs/diagnostics/FT3020.md) until you move them with `flowthru migrate` (below). A v3 manifest without marks is discarded like any older cache.
 
@@ -122,7 +122,7 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 
 - **`InvalidValues` doesn't count nulls by default.** A null is missing, not invalid (as in ODCS and Soda). Pass `countNulls: true` for the old count. Percent thresholds (`MustBe`, `MustNotBe`) now compare within the precision a failure shows.
 - **A failed pre-flight still emits post-run metadata.** Post-run providers run after every pre-flight failure, including an unknown environment, a failed registration check and an invalid merged DAG, so the JSON run file is always written. `FlowResult.PreFlightFailed` marks such a run. The diagnostics `OutputExistenceProvider` and `RowCountProvider` say "not run" instead of reporting every output missing or probing the stores.
-- **`flowthru check` load failures.** When an item's stored data can't be loaded, `flowthru check` prints the load failure on stderr and exits 1, also for an item that only observes. It used to report a synthetic "should exist" result. The item's report says so itself (`ItemReport.Loaded`, `ItemReport.LoadError`); `OnDemandReport.LoadFailures` is gone.
+- **`flowthru check` load failures.** When an item's stored data can't be loaded, `flowthru check` prints the load failure on stderr and exits 1, also for an item that only observes. It used to report a synthetic "should exist" result. The item's report says so itself (`ItemReport.Loaded`, `ItemReport.LoadError`).
 - **`catalog list` and `check` print pre-flight errors with their FT codes** and exit 1 when the flows don't build. `ResolveCheckTimings` and `CheckAsync` throw `PreFlightFailedException`, which carries the errors.
 - **An unbound item the run only reads fails hermetic pre-flight.** The implicit in-memory binding is for intermediates only.
 - **A binding failure** (a missing service, a malformed override) is pre-flight error FT3011, reported for every unbindable item.
@@ -139,12 +139,12 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 
 ## New features
 
-- **Checks** (ADR 0012): `.CheckEach` for rows, `.Check` for single values and datasets, ODCS-named dataset metrics (`DuplicateValues`, `InvalidValues`, `RowCount`, …), severities, ids, and a prerequisite chain that skips later checks when a built-in fails.
-- **Check timings** (ADR 0013): `at:` with `CheckAt.PreFlightSample`, `PreFlightFull`, `BeforeWrite`, `AfterWrite`, `BeforeRead` and `OnDemand`. `Auto` resolves from the item's role and binding. `.CheckGroup(at:, group:)` shares one set of timings. Streamed paths run the timings the eager path runs.
-- **Cached check results** (ADR 0014): a pass is reused while the check's definition and the item's fingerprint are unchanged (within `ttl:`). An item whose Error check failed is marked invalid and refused until it is rewritten or a check run passes.
+- **Checks**: `.CheckEach` for rows, `.Check` for single values and datasets, ODCS-named dataset metrics (`DuplicateValues`, `InvalidValues`, `RowCount`, …), severities, ids, and a prerequisite chain that skips later checks when a built-in fails.
+- **Check timings**: `at:` with `CheckAt.PreFlightSample`, `PreFlightFull`, `BeforeWrite`, `AfterWrite`, `BeforeRead` and `OnDemand`. `Auto` resolves from the item's role and binding. `.CheckGroup(at:, group:)` shares one set of timings. Streamed paths run the timings the eager path runs.
+- **Cached check results**: a pass is reused while the check's definition and the item's fingerprint are unchanged (within `ttl:`). An item whose Error check failed is marked invalid and refused until it is rewritten or a check run passes.
 - **`flowthru check`** evaluates `OnDemand` checks against stored data (`--item`, `--force`), and **`flowthru catalog list`** prints each check's resolved timings, observations and resource checks.
-- **FUnit item tests** (ADR 0015): test an item's checks against fixture files with `[JsonFixture]`, `[CsvFixture]`, `[ExcelFixture]`, `[ParquetFixture]` and `[XmlFixture]`, with build-time analyzers FU200–FU207 and their code fixes. A fixture that doesn't load fails its test unless the test declares `[FailsToLoad]`.
-- **Catalog metadata** (ADR 0016): item descriptions and owners lifted from XML doc comments, and `Definition` on `[FlowthruColumn]`.
-- **Observations** (ADR 0017): `.Observe(metric:, label:)` records a value every run, cached next to check results, printed by runs and `flowthru check`, and asserted in item tests with `report.Observed<T>`.
+- **FUnit item tests**: test an item's checks against fixture files with `[JsonFixture]`, `[CsvFixture]`, `[ExcelFixture]`, `[ParquetFixture]` and `[XmlFixture]`, with build-time analyzers FU200–FU207 and their code fixes. A fixture that doesn't load fails its test unless the test declares `[FailsToLoad]`.
+- **Catalog metadata**: item descriptions and owners lifted from XML doc comments, and `Definition` on `[FlowthruColumn]`.
+- **Observations**: `.Observe(metric:, label:)` records a value every run, cached next to check results, printed by runs and `flowthru check`, and asserted in item tests with `report.Observed<T>`.
 - **Resource checks** contributed by bindings (for example "database should be reachable") run once per shared resource.
 - The Python Arrow marshaller handles `IReadOnlyList<T>` and `ImmutableArray<T>` properties, and the XML singleton serializer round-trips read-only collections.

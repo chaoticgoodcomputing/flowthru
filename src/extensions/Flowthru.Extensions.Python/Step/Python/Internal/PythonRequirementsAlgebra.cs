@@ -26,7 +26,8 @@ internal static class PythonRequirementsAlgebra
   /// Empty input yields an empty result; this is the identity.
   /// </param>
   /// <returns>
-  /// One <see cref="EffectiveRequirement"/> per distinct package name,
+  /// One <see cref="EffectiveRequirement"/> per distinct package name
+  /// (compared under PEP 503 normalization),
   /// ordered by package name (case-insensitive) for deterministic
   /// diagnostic ordering. Requirements whose
   /// <see cref="PythonPackageRequirement.VersionConstraint"/> fails
@@ -37,7 +38,7 @@ internal static class PythonRequirementsAlgebra
     IEnumerable<PythonPackageRequirement> requirements
   )
   {
-    // Per-package accumulator: package-name (canonicalised lower)
+    // Per-package accumulator: package-name (PEP 503 normalized)
     // → (canonical-cased name, folded constraint, list of (reason,
     //    raw-constraint-string-for-display)).
     var byPackage = new Dictionary<
@@ -55,7 +56,8 @@ internal static class PythonRequirementsAlgebra
       if (string.IsNullOrWhiteSpace(req.Package))
         continue;
       var key = req.Package.Trim();
-      var canonical = key.ToLowerInvariant();
+      // PEP 503: "typing_extensions" and "typing-extensions" are one package.
+      var canonical = PythonPackageNames.Normalize(key);
 
       PythonVersionConstraint clauseConstraint;
       string? unparseable = null;

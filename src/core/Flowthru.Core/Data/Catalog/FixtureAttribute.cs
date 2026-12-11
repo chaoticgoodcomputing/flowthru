@@ -128,7 +128,9 @@ public abstract class FixtureAttribute : Attribute
 
   /// <summary>The error for a type this fixture's format can't hold.</summary>
   protected NotSupportedException Unsupported<T>(string requirement) =>
-    new($"{GetType().Name} \"{Path}\" can't hold {typeof(T).Name}: {requirement}.");
+    new(
+      $"{GetType().Name} \"{Path}\" can't hold {BindingContext.NameOf(typeof(T))}: {requirement}."
+    );
 }
 
 /// <summary>

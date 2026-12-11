@@ -248,6 +248,12 @@ public sealed class GqlEnumerableStorageAdapter<TResult, T>
     return all;
   }
 
+  /// <summary>
+  /// Identical consecutive pages, with no total reported, that mean the server
+  /// ignores the offset.
+  /// </summary>
+  private const int MaxIdenticalPages = 3;
+
   private async Task<IEnumerable<T>> LoadOffsetPaged(CancellationToken ct)
   {
     var all = new List<T>();
@@ -255,6 +261,7 @@ public sealed class GqlEnumerableStorageAdapter<TResult, T>
     int? total = null;
     int pageNumber = 0;
     List<T>? previousPage = null;
+    int identicalPages = 1;
 
     while (true)
     {
@@ -291,19 +298,37 @@ public sealed class GqlEnumerableStorageAdapter<TResult, T>
         break;
 
       // A server that ignores the offset argument serves the same page
-      // forever; without a total the loop would never end.
-      if (previousPage is not null && items.SequenceEqual(previousPage))
+      // forever. With a total, the total bounds the loop, and overshooting it
+      // is the sign. Without one, a run of identical pages is: two in a row
+      // can be real data (duplicate adjacent rows), so it takes three. Rows
+      // that compare by reference never match, so the run can't catch them.
+      if (!total.HasValue)
       {
-        throw new InvalidOperationException(
-          $"GraphQL query for '{_label}' made no progress: page {pageNumber} (offset {offset}) "
-            + $"returned the same items as the page before it. Check that the query passes the "
-            + "offset argument through to the server."
-        );
+        identicalPages =
+          previousPage is not null && items.SequenceEqual(previousPage) ? identicalPages + 1 : 1;
+        if (identicalPages >= MaxIdenticalPages)
+        {
+          throw new InvalidOperationException(
+            $"GraphQL query for '{_label}' made no progress: page {pageNumber} (offset {offset}) "
+              + $"returned the same items as the {MaxIdenticalPages - 1} pages before it. Check "
+              + "that the query passes the offset argument through to the server."
+          );
+        }
+        previousPage = items;
       }
-      previousPage = items;
 
       all.AddRange(items);
       offset += items.Count;
+
+      if (total.HasValue && all.Count > total.Value)
+      {
+        throw new InvalidOperationException(
+          $"GraphQL query for '{_label}' made no progress: after page {pageNumber} "
+            + $"(offset {offset - items.Count}) it has read {all.Count} items, more than the "
+            + $"total of {total.Value} the server reported. Check that the query passes the "
+            + "offset argument through to the server."
+        );
+      }
 
       if (total.HasValue && all.Count >= total.Value)
         break;

@@ -64,6 +64,17 @@ public class FixtureAttributeTests
     );
 
   [Test]
+  public void Rows_ForAValueOnlyFormat_NameTheItemTypeAsCSharpWould() =>
+    Assert.That(
+      () => new ValueFixtureAttribute("rows.x").CreateBinding<IEnumerable<JsonExtArrayRow>>(),
+      Throws
+        .TypeOf<NotSupportedException>()
+        .With.Message.StartsWith(
+          "ValueFixtureAttribute \"rows.x\" can't hold IEnumerable<JsonExtArrayRow>: "
+        )
+    );
+
+  [Test]
   public void ASchemaMissingARequiredInterface_IsUnsupported_InTheDeclaredWords() =>
     Assert.That(
       () => new RowsFixtureAttribute("rows.x").CreateBinding<IEnumerable<Plain>>(),

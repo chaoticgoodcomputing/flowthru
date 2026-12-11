@@ -41,6 +41,12 @@ public partial class ItemTestCatalog
     [JsonFixture("Fixtures/companies_typical.json")]
     public void BodyAssertionFails() => Assert.Fail("body ran");
 
+    // "should exist" fails before the load is attempted, so [FailsToLoad]
+    // can't hold: the test must declare the built-in's failure instead.
+    [JsonFixture("Fixtures/no_such_fixture.json")]
+    [FailsToLoad]
+    public void FailsToLoadBehindAFailedBuiltin() { }
+
     // Two fixtures naming one file: as JSON it holds typical rows; read as
     // CSV it doesn't conform. Each must run as itself.
     [JsonFixture("Fixtures/companies_typical.json")]
@@ -139,6 +145,18 @@ public class ItemTestOutcomeTests
         "[FailsToLoad] expected the fixture \"Fixtures/companies_typical.json\" not to load, but it loaded"
       )
     );
+
+  [Test]
+  public void FailsToLoad_BehindAFailedBuiltin_SaysTheLoadWasNotAttempted()
+  {
+    var message = FailureOf("FailsToLoadBehindAFailedBuiltin", "Fixtures/no_such_fixture.json");
+    Assert.That(
+      message,
+      Does.Contain("the load wasn't attempted: \"should exist\" failed first")
+        .And.Contain("declare [Fails(label: \"should exist\")]")
+        .And.Not.Contain("but it loaded")
+    );
+  }
 
   [Test]
   public void FailsToLoad_WithAMessageTheErrorDoesNotContain_FailsTheTest() =>

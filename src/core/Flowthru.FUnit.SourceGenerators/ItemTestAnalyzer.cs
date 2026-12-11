@@ -84,8 +84,9 @@ public sealed class ItemTestAnalyzer : DiagnosticAnalyzer
       defaultSeverity: DiagnosticSeverity.Error,
       isEnabledByDefault: true,
       description: "Each fixture format declares, with [FixtureHolds] on its attribute, whether it "
-        + "holds rows or a single value and what the schema must be. CSV holds rows of a flat "
-        + "schema, so it can't hold a nested schema; use a [JsonFixture] instead."
+        + "holds rows or a single value and what the schema must be, and the message names the "
+        + "rule this item breaks. Use a format that holds the item: a [JsonFixture] holds rows "
+        + "or a single value of any [FlowthruSchema] record."
     );
 
   /// <summary>FU203: a method of an item-test class that never runs as a test.</summary>

@@ -357,20 +357,45 @@ public class GqlEnumerableStorageAdapterTests
     Assert.That(server.Offsets, Is.EqualTo(new[] { 0 }));
   }
 
-  [TestCase(false)]
-  [TestCase(true)]
-  public async Task Load_OffsetPaginated_ServerIgnoresOffset_FailsWithNoProgressError(
-    bool reportTotal
-  )
+  [Test]
+  public async Task Load_OffsetPaginated_ServerIgnoresOffsetWithoutTotal_FailsAfterThreeIdenticalPages()
   {
-    var server = new FakeOffsetServer(Roster(5), reportTotal: reportTotal, ignoresOffset: true);
+    var server = new FakeOffsetServer(Roster(5), reportTotal: false, ignoresOffset: true);
 
     var result = await OffsetAdapter(server, pageSize: 2).Load().Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<IEnumerable<TestUser>>.Failure>());
     var error = ((EffResult<IEnumerable<TestUser>>.Failure)result).Error.ToString();
-    Assert.That(error, Does.Contain("offset 2").And.Contain("same items"));
-    Assert.That(server.Offsets, Is.EqualTo(new[] { 0, 2 }));
+    Assert.That(error, Does.Contain("offset 4").And.Contain("same items"));
+    Assert.That(server.Offsets, Is.EqualTo(new[] { 0, 2, 4 }));
+  }
+
+  [Test]
+  public async Task Load_OffsetPaginated_ServerIgnoresOffsetWithTotal_FailsWhenTheTotalIsOvershot()
+  {
+    var server = new FakeOffsetServer(Roster(5), reportTotal: true, ignoresOffset: true);
+
+    var result = await OffsetAdapter(server, pageSize: 2).Load().Run();
+
+    Assert.That(result, Is.InstanceOf<EffResult<IEnumerable<TestUser>>.Failure>());
+    var error = ((EffResult<IEnumerable<TestUser>>.Failure)result).Error.ToString();
+    Assert.That(error, Does.Contain("offset 4").And.Contain("more than the total of 5"));
+    Assert.That(server.Offsets, Is.EqualTo(new[] { 0, 2, 4 }));
+  }
+
+  [TestCase(false)]
+  [TestCase(true)]
+  public async Task Load_OffsetPaginated_TwoIdenticalConsecutivePages_LoadsEveryRow(
+    bool reportTotal
+  )
+  {
+    var repeated = new TestUser { Id = 1, Name = "User1" };
+    var other = new TestUser { Id = 2, Name = "User2" };
+    var server = new FakeOffsetServer([repeated, repeated, other], reportTotal: reportTotal);
+
+    var data = LoadedRows(await OffsetAdapter(server, pageSize: 1).Load().Run());
+
+    Assert.That(data, Is.EqualTo(new[] { repeated, repeated, other }));
   }
 
   // ── Exists ────────────────────────────────────────────────────────────

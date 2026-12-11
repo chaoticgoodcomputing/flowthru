@@ -27,8 +27,10 @@ namespace Flowthru.Data.Catalog;
 ///       }));
 /// }
 ///
-/// // Program.cs
-/// flowthru.RegisterCatalog&lt;Catalog&gt;().SelectEnvironment(FlowthruEnvironment.Resolve(args));
+/// // Program.cs: the CLI resolves --env and hands it to the host
+/// await FlowthruCli.RunStandaloneAsync(args, (services, environment) =&gt;
+///   services.AddFlowthru(flowthru =&gt;
+///     flowthru.RegisterCatalog&lt;Catalog&gt;().SelectEnvironment(environment)));
 /// </code>
 /// </example>
 /// <typeparam name="TEnv">The closed environment type.</typeparam>
