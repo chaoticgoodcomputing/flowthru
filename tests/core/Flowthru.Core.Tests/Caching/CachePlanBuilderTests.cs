@@ -354,7 +354,8 @@ public class CachePlanBuilderTests
       new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal)
       {
         ["in"] = new NodeFingerprint("fp-in", T),
-      }
+      },
+      new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal)
     );
 
     var plan = await CachePlanBuilder.BuildAsync(flow, staleSchemaManifest);
@@ -891,7 +892,12 @@ public class CachePlanBuilderTests
     {
       itemDict[label] = new NodeFingerprint(value, T);
     }
-    return new CacheManifest(CacheManifestSchema.CurrentVersion, stepDict, itemDict);
+    return new CacheManifest(
+      CacheManifestSchema.CurrentVersion,
+      stepDict,
+      itemDict,
+      new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal)
+    );
   }
 
   /// <summary>

@@ -339,8 +339,10 @@ public sealed class CheckCache
           items[label] = existing with { Invalid = mark };
       }
     }
-    return new CacheManifest(CacheManifestSchema.CurrentVersion, current.Steps, items)
+    return current with
     {
+      SchemaVersion = CacheManifestSchema.CurrentVersion,
+      Items = items,
       Resources = resources,
     };
   }
