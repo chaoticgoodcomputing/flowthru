@@ -158,7 +158,7 @@ internal static class InPlaceChecks
       return failure;
     }
 
-    var published = await staged.Promote().Run(ct).ConfigureAwait(false);
+    var published = await staged.Publish().Run(ct).ConfigureAwait(false);
     if (published is EffResult<FlowUnit>.Failure publishFailed)
       return publishFailed.Error;
 

@@ -29,14 +29,11 @@ public class CheckHonoringTests
   public void PreFlightAndOnDemand_ReadWhatIsStored_WhateverTheView(CheckAt timing)
   {
     foreach (var path in new[] { InMemory, Streamed, InPlace })
-      Assert.That(
-        Resolve(CheckKind.Dataset, timing, path),
-        Is.InstanceOf<Honoring.SeparateRead>()
-      );
+      Assert.That(Resolve(CheckKind.Dataset, timing, path), Is.InstanceOf<Honoring.SeparateRead>());
   }
 
   [Test]
-  public void AWholeRead_JudgesInline_AndAStagedWholeWriteSettlesAfterWriteBeforePromoting()
+  public void AWholeRead_JudgesInline_AndAStagedWholeWriteSettlesAfterWriteBeforePublishing()
   {
     Assert.That(
       Resolve(CheckKind.Dataset, CheckAt.BeforeRead, InMemory),

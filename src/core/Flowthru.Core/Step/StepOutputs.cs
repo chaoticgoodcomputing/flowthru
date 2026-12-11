@@ -11,7 +11,7 @@ namespace Flowthru.Step;
 /// Every output's <c>BeforeWrite</c> checks run before any output
 /// is saved, so a failure writes nothing. After the saves, the
 /// <c>AfterWrite</c> checks judge what the stores hold: staged writes are
-/// promoted only when every output passes.
+/// published only when every output passes.
 /// </summary>
 /// <remarks>
 /// <c>FlowBuilder.AddStep</c> wires every step's saves through
@@ -23,7 +23,7 @@ public static class StepOutputs
   public static StepOutput Of<T>(IItem<T> item, T value)
   {
     ArgumentNullException.ThrowIfNull(item);
-    return new StepOutput<T>(item, value);
+    return new StepOutput<T>(Flow.StagingRedirect.Target(item), value);
   }
 
   /// <summary>
@@ -35,10 +35,10 @@ public static class StepOutputs
   /// <see cref="IInvalidItemRecorder"/>.
   /// </summary>
   /// <remarks>
-  /// Staged writes are promoted one output at a time, so promotion is not
-  /// atomic across outputs: when one fails to promote, the outputs before it
+  /// Staged writes are published one output at a time, so publishing is not
+  /// atomic across outputs: when one fails to publish, the outputs before it
   /// keep their new data, it and every later output are discarded and keep
-  /// their old data, and the step fails with the promotion's error.
+  /// their old data, and the step fails with the publish's error.
   /// </remarks>
   public static FlowIO<FlowUnit> Save(params StepOutput[] outputs)
   {
@@ -53,7 +53,7 @@ public static class StepOutputs
     CancellationToken ct
   )
   {
-    // Stagers over one store share what they hold open until promotion.
+    // Stagers over one store share what they hold open until they publish.
     var session = StagedWriteSession.Open();
     try
     {
@@ -84,6 +84,7 @@ public static class StepOutputs
       if (await output.Write().Run(ct).ConfigureAwait(false) is EffResult<FlowUnit>.Failure f)
       {
         await DiscardAll(written, ct).ConfigureAwait(false);
+        MarkDiscarded(written, output.Label);
         return f.Error;
       }
       written.Add(output);
@@ -107,24 +108,25 @@ public static class StepOutputs
     if (afterWrite is not null)
     {
       await DiscardAll(written, ct).ConfigureAwait(false);
+      MarkDiscarded(written, (afterWrite as RuntimeError.CheckFailed)?.ItemLabel);
       return afterWrite;
     }
 
-    // Promotion can't be all or nothing across stores: a failed promotion
-    // leaves the outputs before it promoted, and discards it and the rest.
+    // Publishing can't be all or nothing across stores: a failed publish
+    // leaves the outputs before it published, and discards it and the rest.
     for (var i = 0; i < outputs.Count; i++)
     {
-      if (await outputs[i].Promote().Run(ct).ConfigureAwait(false) is EffResult<FlowUnit>.Failure f)
+      if (await outputs[i].Publish().Run(ct).ConfigureAwait(false) is EffResult<FlowUnit>.Failure f)
       {
         await DiscardAll(outputs.Skip(i), ct).ConfigureAwait(false);
         if (i > 0)
-        {
-          System.Diagnostics.Trace.TraceWarning(
-            $"Promoting output {i + 1} of {outputs.Count} failed after "
-              + $"{string.Join(", ", outputs.Take(i).Select(o => $"'{o.Label}'"))} "
-              + "promoted; those keep the new data and the rest keep their old data."
+          Flow.PartialPublish.Warn(
+            outputs[i].Logger,
+            outputs[i].Label,
+            i,
+            outputs.Count,
+            outputs.Take(i).Select(o => o.Label)
           );
-        }
         return f.Error;
       }
     }
@@ -142,6 +144,33 @@ public static class StepOutputs
       await output.ObserveAsync(ct).ConfigureAwait(false);
     return null;
   }
+
+  /// <summary>
+  /// Discard the staging items among <paramref name="written"/>: what a step
+  /// wrote to one stays for inspection, marked invalid so it is never
+  /// published, unless its own checks already marked it.
+  /// </summary>
+  private static void MarkDiscarded(IEnumerable<StepOutput> written, string? failedLabel)
+  {
+    if (CheckCache.Current is not { } cache)
+      return;
+    foreach (var output in written)
+    {
+      if (!output.IsStagingItem || cache.InvalidMark(output.Label) is not null)
+        continue;
+      cache.MarkInvalid(
+        output.Label,
+        DiscardedCheckId,
+        "the step's other outputs should pass their audit",
+        failedLabel is null
+          ? "discarded: another output of the step that wrote it failed"
+          : $"discarded: '{failedLabel}', another output of the step that wrote it, failed"
+      );
+    }
+  }
+
+  /// <summary>The check id of the mark a discarded staging item carries.</summary>
+  internal const string DiscardedCheckId = "discarded";
 
   private static async Task DiscardAll(IEnumerable<StepOutput> outputs, CancellationToken ct)
   {
@@ -161,6 +190,12 @@ public abstract class StepOutput
   /// <summary>The label of the item this output is bound for.</summary>
   internal abstract string Label { get; }
 
+  /// <summary>The run's logger, as the item resolved it.</summary>
+  internal abstract Microsoft.Extensions.Logging.ILogger Logger { get; }
+
+  /// <summary><c>true</c> when the output is a staging item, published after the step.</summary>
+  internal abstract bool IsStagingItem { get; }
+
   /// <summary>Run the BeforeWrite checks; the first failed Error check, if any.</summary>
   internal abstract RuntimeError? CheckBeforeWrite();
 
@@ -170,8 +205,8 @@ public abstract class StepOutput
   /// <summary>Run the AfterWrite checks against what the store holds; the first failure, if any.</summary>
   internal abstract FlowIO<RuntimeError?> CheckAfterWrite();
 
-  /// <summary>Promote a staged write; a no-op otherwise.</summary>
-  internal abstract FlowIO<FlowUnit> Promote();
+  /// <summary>Publish a staged write; a no-op otherwise.</summary>
+  internal abstract FlowIO<FlowUnit> Publish();
 
   /// <summary>Discard a staged write; a no-op otherwise.</summary>
   internal abstract FlowIO<FlowUnit> Discard();
@@ -213,6 +248,11 @@ internal sealed class StepOutput<T> : StepOutput
   }
 
   internal override string Label => _item.Label;
+
+  internal override bool IsStagingItem => _item is Item<T> { PublishesTo: not null };
+
+  internal override Microsoft.Extensions.Logging.ILogger Logger =>
+    (_item as Item<T>)?.Logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
 
   internal override RuntimeError? CheckBeforeWrite()
   {
@@ -284,7 +324,7 @@ internal sealed class StepOutput<T> : StepOutput
     });
   }
 
-  internal override FlowIO<FlowUnit> Promote() => _staged?.Promote() ?? Done;
+  internal override FlowIO<FlowUnit> Publish() => _staged?.Publish() ?? Done;
 
   internal override FlowIO<FlowUnit> Discard() => _staged?.Discard() ?? Done;
 

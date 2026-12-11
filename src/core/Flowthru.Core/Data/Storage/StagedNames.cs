@@ -22,7 +22,7 @@ internal static class StagedNames
 
   /// <summary>
   /// A fresh hidden staging file beside <paramref name="target"/>, in the same
-  /// directory so promoting it is a rename: <c>.{name}.flowthru-staged-{guid}</c>.
+  /// directory so publishing it is a rename: <c>.{name}.flowthru-staged-{guid}</c>.
   /// </summary>
   internal static string ForFile(string target) =>
     Path.Combine(DirectoryOf(target), $".{Path.GetFileName(target)}{Marker}{Guid.NewGuid():N}");
@@ -36,7 +36,7 @@ internal static class StagedNames
 
   /// <summary>
   /// Delete the staging files left beside <paramref name="target"/> by an
-  /// earlier write that never promoted or discarded.
+  /// earlier write that never published or discarded.
   /// </summary>
   internal static void RemoveFileLeftovers(string target)
   {

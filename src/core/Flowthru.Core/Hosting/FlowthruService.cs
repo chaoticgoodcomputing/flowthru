@@ -783,6 +783,26 @@ public sealed class FlowthruService : IFlowthruService
           );
         }
       }
+      foreach (var publish in effectiveFlow.Steps.OfType<Flowthru.Flow.PublishStep>())
+      {
+        if (
+          publish.Negotiation
+          is not Validated<
+            PreFlightError,
+            IReadOnlyList<Flowthru.Flow.PublishDecision>
+          >.Valid decisions
+        )
+          continue;
+        foreach (var decision in decisions.Value)
+          _logger.LogInformation(
+            "  ⇪ {StepLabel} publishes {Staging} → {Item}: {Rung} — {Reason}",
+            decision.StepLabel,
+            decision.StagingLabel,
+            decision.ItemLabel,
+            decision.Rung,
+            decision.Reason
+          );
+      }
 
       // Pre-flight passed — build the cache plan from the
       // framework-managed manifest. Plan is consumed by the scheduler
@@ -836,6 +856,15 @@ public sealed class FlowthruService : IFlowthruService
           }
         }
       }
+    }
+    else if (options.DryRun != DryRunOption.On)
+    {
+      // Validation is off, but a run that writes still clears the staging an
+      // earlier run left beside its outputs, or it would build up.
+      await new Flowthru.Validation.PreFlight.StagedLeftoverCleanupHook()
+        .Validate(effectiveFlow)
+        .Run(cancellationToken)
+        .ConfigureAwait(false);
     }
 
     // Pre-run metadata.
@@ -975,8 +1004,41 @@ public sealed class FlowthruService : IFlowthruService
       }
     }
 
+    // A run that succeeded clears the transient items it wrote; one that
+    // failed keeps them, so they can be inspected.
+    if (options.DryRun != DryRunOption.On && flowResult.IsSuccess)
+      await ClearTransientItemsAsync(effectiveFlow, cancellationToken).ConfigureAwait(false);
+
     return await EmitPostRunAsync(metadataContext, flowResult, runActivity, cancellationToken)
       .ConfigureAwait(false);
+  }
+
+  /// <summary>
+  /// Delete every item declared <c>.Transient()</c> that <paramref name="flow"/>
+  /// writes. A delete that fails is logged, not fatal: the run's work is done.
+  /// </summary>
+  private async Task ClearTransientItemsAsync(BuiltFlow flow, CancellationToken cancellationToken)
+  {
+    foreach (
+      var item in Flowthru.Validation.PreFlight.WriteAuditPublishPreFlight.TransientItemsWritten(
+        flow
+      )
+    )
+    {
+      if (item is not Flowthru.Data.Catalog.IWapItem { CanDelete: true } transient)
+        continue;
+      if (
+        await transient.Delete().Run(cancellationToken).ConfigureAwait(false)
+        is EffResult<FlowUnit>.Failure failed
+      )
+        _logger.LogWarning(
+          "  ⚠ Could not clear transient item '{Item}': {Error}",
+          item.Label,
+          failed.Error.Message
+        );
+      else
+        _logger.LogInformation("  ⌫ Cleared transient item '{Item}'", item.Label);
+    }
   }
 
   /// <summary>
@@ -1162,6 +1224,9 @@ public sealed class FlowthruService : IFlowthruService
             PreFlightError.CircularDependency => $"preflight:dag:cycle[{i}]",
             PreFlightError.DuplicateLabel dl => $"preflight:dag:label:{dl.Scope}:{dl.Label}",
             PreFlightError.BulkTransferRungUnavailable bt => $"preflight:transfer:{bt.StepLabel}",
+            PreFlightError.PublishRungUnavailable pr =>
+              $"preflight:publish:{pr.StepLabel}:{pr.ItemLabel}",
+            PreFlightError.TransientItemUndeletable tu => $"preflight:transient:{tu.ItemLabel}",
             PreFlightError.RegistrationCheckFailed rcf => $"preflight:registration:{rcf.HookId}",
             PreFlightError.External ext => $"preflight:external:{ext.Cause.Category}",
             _ => $"preflight:[{i}]",

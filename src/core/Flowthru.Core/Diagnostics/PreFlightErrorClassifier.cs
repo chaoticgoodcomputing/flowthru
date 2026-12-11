@@ -77,6 +77,18 @@ public static class PreFlightErrorClassifier
         b.Message,
         b
       ),
+      PreFlightError.PublishRungUnavailable pr => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightPublishRungUnavailable,
+        "PublishRungUnavailable",
+        pr.Message,
+        pr
+      ),
+      PreFlightError.TransientItemUndeletable tu => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightTransientItemUndeletable,
+        "TransientItemUndeletable",
+        tu.Message,
+        tu
+      ),
       PreFlightError.CheckFailed cf => new PreFlightErrorReport(
         FlowthruDiagnosticCodes.PreFlightCheckFailed,
         "CheckFailed",

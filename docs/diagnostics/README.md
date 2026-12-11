@@ -140,6 +140,8 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT3015 | Pre-flight: check timing a step can't honor | [FT3015](./FT3015.md) |
 | FT3020 | Pre-flight: recorded state needs `flowthru migrate` | [FT3020](./FT3020.md) |
 | FT3021 | Pre-flight: recorded metadata refused | [FT3021](./FT3021.md) |
+| FT3022 | Pre-flight: a staging item can't be published | [FT3022](./FT3022.md) |
+| FT3023 | Pre-flight: a transient item can't be cleared | [FT3023](./FT3023.md) |
 | FT4001 | Runtime: external failure | no page yet |
 | FT4002 | Runtime: step failed | no page yet |
 | FT4003 | Runtime: cancelled | no page yet |

@@ -302,6 +302,168 @@ public class EFCoreStagedWriteTests
     Assert.That(await StoredItemsAsync(), Is.EqualTo(new[] { changed, Seeded[1] }));
     Assert.That(await StoredDescriptionAsync(), Is.EqualTo("accepted"));
   }
+
+  // ── An unstaged output beside a staged one ────────────────────────────
+
+  public sealed class MixedCatalog : CatalogAbstract
+  {
+    public IItem<IEnumerable<TestEntity>> Incoming =>
+      Declare(
+        Item.Of<IEnumerable<TestEntity>>("Incoming")
+          .Bind(b => b.Json().AtPath(MergingCatalog.InputPath))
+      );
+
+    // Staged: checked after the merge.
+    public IItem<IEnumerable<TestEntity>> Items =>
+      Declare(
+        Item.Of<IEnumerable<TestEntity>>("Items")
+          .Check(
+            condition: r => r.RowCount().MustBeLessOrEqualTo(2),
+            label: "the table should hold at most two rows",
+            at: CheckAt.AfterWrite
+          )
+          .Bind(b => b.Using<TestDbContext>().EFCoreTable().WithSave(Upsert, WriteMode.Merge))
+      );
+
+    // Unstaged: no AfterWrite check, over the same SQLite file.
+    public IItem<TestSingletonEntity> Singleton =>
+      Declare(
+        Item.Of<TestSingletonEntity>("Singleton")
+          .Bind(b =>
+            FailSingletonSave
+              ? b.Using<TestDbContext>()
+                .EFCoreEntity()
+                .WithSave(
+                  (_, _, _) => throw new InvalidOperationException("the singleton save failed")
+                )
+              : b.Using<TestDbContext>().EFCoreEntity()
+          )
+      );
+
+    public static bool FailSingletonSave { get; set; }
+  }
+
+  private Task<FlowResult> RunMixedOutputsAsync(bool stagedFirst, params TestEntity[] incoming) =>
+    RunMixedOutputsAsync(stagedFirst, failSingletonSave: false, incoming);
+
+  private async Task<FlowResult> RunMixedOutputsAsync(
+    bool stagedFirst,
+    bool failSingletonSave,
+    params TestEntity[] incoming
+  )
+  {
+    await File.WriteAllTextAsync(_inputPath, JsonSerializer.Serialize(incoming));
+    MergingCatalog.InputPath = _inputPath;
+    MixedCatalog.FailSingletonSave = failSingletonSave;
+    var services = new ServiceCollection();
+    services.AddSingleton(_factory);
+    services.AddFlowthru(b => b.RegisterCatalog<MixedCatalog>());
+    await using var sp = services.BuildServiceProvider();
+    var catalog = sp.GetRequiredService<MixedCatalog>();
+    var singleton = new TestSingletonEntity { Id = 1, Description = "written" };
+    var flow = FlowBuilder.CreateFlow(
+      "mixed",
+      b =>
+      {
+        if (stagedFirst)
+        {
+          b.AddStep<IEnumerable<TestEntity>, IEnumerable<TestEntity>, TestSingletonEntity>(
+            "mixed",
+            rows => (rows, singleton),
+            catalog.Incoming,
+            (catalog.Items, catalog.Singleton)
+          );
+        }
+        else
+        {
+          b.AddStep<IEnumerable<TestEntity>, TestSingletonEntity, IEnumerable<TestEntity>>(
+            "mixed",
+            rows => (singleton, rows),
+            catalog.Incoming,
+            (catalog.Singleton, catalog.Items)
+          );
+        }
+      }
+    );
+    return await flow.RunAsync();
+  }
+
+  /// <summary>
+  /// An unstaged write stays in its store whichever output comes first: a
+  /// failed check on a staged output over the same SQLite file rolls back only
+  /// the staged write.
+  /// </summary>
+  [TestCase(true)]
+  [TestCase(false)]
+  public async Task AnUnstagedOutputOverAStagedOnesSqliteDatabase_StaysWhenTheStagedOneFails_InEitherOrder(
+    bool stagedFirst
+  )
+  {
+    await SeedAsync();
+
+    var result = await RunMixedOutputsAsync(
+      stagedFirst,
+      new TestEntity
+      {
+        Id = 3,
+        Name = "three",
+        Value = 3,
+      }
+    );
+
+    Assert.That(CheckFailure(result).ItemLabel, Is.EqualTo("Items"));
+    Assert.That(await StoredItemsAsync(), Is.EqualTo(Seeded));
+    Assert.That(await StoredDescriptionAsync(), Is.EqualTo("written"));
+  }
+
+  [TestCase(true)]
+  [TestCase(false)]
+  public async Task AnUnstagedOutputOverAStagedOnesSqliteDatabase_CommitsBesideIt_InEitherOrder(
+    bool stagedFirst
+  )
+  {
+    await SeedAsync();
+    var changed = new TestEntity
+    {
+      Id = 2,
+      Name = "two, changed",
+      Value = 22,
+    };
+
+    var result = await RunMixedOutputsAsync(stagedFirst, changed);
+
+    Assert.That(result.IsSuccess, Is.True, () => string.Join("; ", result.StepResults));
+    Assert.That(await StoredItemsAsync(), Is.EqualTo(new[] { Seeded[0], changed }));
+    Assert.That(await StoredDescriptionAsync(), Is.EqualTo("written"));
+  }
+
+  /// <summary>
+  /// An unstaged save held until the staged output's transaction ends still
+  /// fails the step when it fails, whichever output comes first.
+  /// </summary>
+  [TestCase(true)]
+  [TestCase(false)]
+  public async Task AFailingUnstagedSaveBesideAStagedOne_FailsTheStep_InEitherOrder(
+    bool stagedFirst
+  )
+  {
+    await SeedAsync();
+
+    var result = await RunMixedOutputsAsync(
+      stagedFirst,
+      failSingletonSave: true,
+      new TestEntity
+      {
+        Id = 2,
+        Name = "two, changed",
+        Value = 22,
+      }
+    );
+
+    var failed = result.StepResults.OfType<StepResult.Failed>().Single();
+    Assert.That(failed.Error.ToString(), Does.Contain("the singleton save failed"));
+    Assert.That(await StoredDescriptionAsync(), Is.EqualTo("seeded"));
+  }
 }
 
 // ── Laws ──────────────────────────────────────────────────────────────────

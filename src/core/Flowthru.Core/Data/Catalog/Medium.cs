@@ -79,13 +79,20 @@ internal interface IMediumPart
 /// relative path resolves against the data root registered with
 /// <c>UseDataRoot(…)</c>; configure it as <c>Flowthru:Catalog:&lt;Label&gt;:Path</c>.
 /// It can be written, stages writes (a hidden temporary name, then a rename),
-/// and is byte-addressable.
+/// and is byte-addressable. An item on it can have a staging item
+/// (<c>.Staged()</c>): a file of the same name in a hidden <c>.staging</c>
+/// directory beside it, published by renaming it into place.
 /// </summary>
 public sealed partial record LocalMedium
   : Medium<LocalMedium>,
     IStagingMedium,
-    IByteAddressableBinding
+    IByteAddressableBinding,
+    IStageableBinding<LocalMedium>,
+    IInPlacePublishBinding
 {
+  /// <summary>The directory beside a file that holds its staging item's file.</summary>
+  public const string StagingDirectory = ".staging";
+
   /// <summary>A local file at <paramref name="path"/>.</summary>
   /// <exception cref="ArgumentException"><paramref name="path"/> is blank.</exception>
   public LocalMedium(string path)
@@ -141,6 +148,28 @@ public sealed partial record LocalMedium
 
   /// <inheritdoc/>
   public ISupportsByteLocation CreateByteLocation(BindingContext context) =>
+    (FileStorageMedium)CreateMedium(context);
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// The same file name in the <see cref="StagingDirectory"/> directory beside
+  /// it: <c>data/orders.csv</c> stages at <c>data/.staging/orders.csv</c>, on
+  /// the same volume, so publishing is a rename.
+  /// </remarks>
+  public LocalMedium DeriveStaging()
+  {
+    var directory = System.IO.Path.GetDirectoryName(Path);
+    var name = System.IO.Path.GetFileName(Path);
+    return this with
+    {
+      Path = string.IsNullOrEmpty(directory)
+        ? System.IO.Path.Combine(StagingDirectory, name)
+        : System.IO.Path.Combine(directory, StagingDirectory, name),
+    };
+  }
+
+  /// <inheritdoc/>
+  public ISupportsInPlacePublish CreateInPlacePublish(BindingContext context) =>
     (FileStorageMedium)CreateMedium(context);
 
   /// <inheritdoc/>

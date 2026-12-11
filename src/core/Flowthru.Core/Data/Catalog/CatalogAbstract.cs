@@ -69,8 +69,16 @@ public abstract class CatalogAbstract
   internal IBinding<RecordedMetadata>? RecordedMetadataBinding() =>
     BindRecordedMetadata(BindingBuilder<RecordedMetadata>.Instance);
 
-  /// <summary>Every item declared so far (read through its property).</summary>
-  internal IEnumerable<IItem> DeclaredItems => _propertyCache.Values.OfType<IItem>();
+  /// <summary>
+  /// Every item declared so far (read through its property), with the
+  /// staging items they declare.
+  /// </summary>
+  internal IEnumerable<IItem> DeclaredItems =>
+    _propertyCache
+      .Values.OfType<IItem>()
+      .SelectMany(item =>
+        item is IWapItem { StagingItem: { } staging } ? new[] { item, staging } : new[] { item }
+      );
 
   /// <summary>
   /// Declare a catalog item from its finished anchor, caching it on first
@@ -250,11 +258,18 @@ public abstract class CatalogAbstract
       item.Label,
       () => CapabilitiesOf(binding, evidence, itemContext)
     );
-    return new Item<T>(
+    var logger = context.Services?.GetService(typeof(ILogger)) as ILogger;
+    var staging = item.Traits.Staging is { } declaration
+      ? ItemBindingException.Wrap(
+        item.Label,
+        () => BindStaging(item, declaration, binding, context, logger)
+      )
+      : null;
+    var bound = new Item<T>(
       item.Label,
       adapter,
       item.Checks,
-      context.Services?.GetService(typeof(ILogger)) as ILogger,
+      logger,
       binding.ResourceChecks,
       binding.ServiceDependencies,
       binding.Traits,
@@ -267,6 +282,66 @@ public abstract class CatalogAbstract
       BoundImplicitly = declared is null,
       Capabilities = capabilities,
       Staging = ItemStaging.Of(binding, itemContext),
+      StagingItem = staging,
+      IsTransient = item.Traits.Transient,
+    };
+    if (staging is not null)
+      staging.PublishesTo = bound;
+    return bound;
+  }
+
+  /// <summary>
+  /// The staging item <paramref name="item"/> declares: bound to the binding
+  /// it gave (<c>.Staged(b =&gt; …)</c>), or to the one its resolved
+  /// <paramref name="binding"/> derives (<c>.Staged()</c>). It carries the
+  /// item's checks, which audit what a step writes to it, and nothing else.
+  /// </summary>
+  private static Item<T> BindStaging<T, TEnv, TAnchor>(
+    ItemAnchorBase<T, TEnv, TAnchor> item,
+    StagingDeclaration<T> declaration,
+    IBinding<T> binding,
+    BindingContext context,
+    ILogger? logger
+  )
+    where T : notnull
+    where TAnchor : ItemAnchorBase<T, TEnv, TAnchor>
+  {
+    var label = WapItems.StagingLabel(item.Label);
+    var staging = declaration switch
+    {
+      StagingDeclaration<T>.Derived => (binding as IDerivesStaging<T>)?.DeriveStaging()
+        is { } derived
+        // Derived from a binding already resolved against the data root.
+        ? derived.WithValues(context.ResolvedValues(label, derived, rootsCodePath: false))
+        : throw new InvalidOperationException(
+          $"Item '{item.Label}': its {binding.Format} binding can't derive a staging binding. "
+            + "Give the staging item's binding with .Staged(b => …) instead of .Staged()."
+        ),
+      StagingDeclaration<T>.Explicit given => context.Resolve(
+        label,
+        given.Bind(BindingBuilder<T>.Instance)
+          ?? throw new InvalidOperationException(
+            $"Item '{item.Label}': the .Staged(…) delegate returned null; return a binding "
+              + "description."
+          )
+      ),
+    };
+    staging = RequireDeclaredResources(label, staging);
+    var stagingContext = context.ForItem(label);
+    var capabilities = CapabilitiesOf(staging, item.StagingEvidence(staging), stagingContext);
+    return new Item<T>(
+      label,
+      staging.CreateAdapter(stagingContext),
+      item.Checks,
+      logger,
+      staging.ResourceChecks,
+      staging.ServiceDependencies,
+      staging.Traits,
+      structuralChecks: staging.StructuralChecks
+    )
+    {
+      Capabilities = capabilities,
+      Staging = ItemStaging.OfStagingItem(staging, stagingContext),
     };
   }
 

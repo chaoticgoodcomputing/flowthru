@@ -5,7 +5,7 @@ using Flowthru.Prelude;
 namespace Flowthru.Core.Tests.Storage;
 
 /// <summary>
-/// A crash between staging a write and promoting it leaves the staging
+/// A crash between staging a write and publishing it leaves the staging
 /// behind. Staging uses a hidden, recognizable name, so file storage can
 /// find and remove what an earlier run left.
 /// </summary>

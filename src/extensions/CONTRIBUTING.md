@@ -141,11 +141,20 @@ _Avoid_: plugin developer (Flowthru extensions are first-class citizens, not plu
 
 ### Extension Developer Vocabulary
 
-**Capability interface**: An interface a binding's [[Format]] or [[Medium]] half implements to say what it can do, with a typed factory as its obligation: `IStreamableBinding<TRow>` builds a streaming read view, `IStagedWriteBinding<T>` a staged write, `IByteAddressableBinding` the bytes' location. A Catalog Developer's [[Opt-in]] makes the compiler require it on every environment's binding, so a capability can't be claimed without being delivered. Formats derive from `FileFormat<T, TSelf>`, media from `Medium<TSelf>`, and a store that is both from `StoreBinding<T, TSelf>`.
+**Capability interface**: An interface a binding's [[Format]] or [[Medium]] half implements to say what it can do, with a typed factory as its obligation: `IStreamableBinding<TRow>` builds a streaming read view, `IStagedWriteBinding<T>` a staged write, `IByteAddressableBinding` the bytes' location, `IStageableBinding<TSelf>` a staging item's binding. A Catalog Developer's [[Opt-in]] makes the compiler require it on every environment's binding, so a capability can't be claimed without being delivered. Formats derive from `FileFormat<T, TSelf>`, media from `Medium<TSelf>`, and a store that is both from `StoreBinding<T, TSelf>`.
 _Avoid_: capability flag (the old runtime `SupportsStreaming`/`CanStage`/`IsAddressable` flags this replaces)
 
 **Staged in-place capability**: A [[Capability interface]] that lets an engine's in-place write be staged, so the target's checks judge what the engine wrote before it is published. `IStagedBulkImportBinding<T>` on a medium half builds an `ISupportsStagedBulkImport<T>`, whose import channel stages instead of committing (Npgsql leaves the `COPY`'s transaction open); a format that is `IStagedWriteBinding<T>` over a medium that is both `IStagingMedium` and `IByteAddressableBinding` gives the engine a stage's location to write to (`ISupportsStagedByteLocation<T>`). Core drives the stage, the checks and the publish or discard; without one, a `BeforeWrite` check on an in-place write can't be honored.
 _Avoid_: transactional import, two-phase write
+
+**Internal staging**: The staging a binding does inside one store and one write, hidden from Catalog Developers: a format that is `IStagedWriteBinding<T>` over a medium that is `IStagingMedium` (a hidden file then a rename, a transaction then a commit). Core drives it (stage, check, publish or discard) for any item whose binding has it; there is no opt-in. An item with a staging item doesn't use it for a step's write: the explicit staging wins.
+_Avoid_: implicit WAP, hidden staging item
+
+**Staging derivation**: How a binding gives an item's staging item its binding when the Catalog Developer writes `.Staged()` with no argument: the medium half (or a store) implements `IStageableBinding<TSelf>` and returns its own type at a staging place (a hidden `.staging` directory, a staging schema). Pure description: no I/O, no services. Without it `.Staged()` doesn't compile for that binding, and the Catalog Developer gives one with `.Staged(b => …)`.
+_Avoid_: staging resolver, staging provider
+
+**Publish rung**: A way Core can publish a staging item to its item, chosen at pre-flight with no I/O and reported in the run log: *in-place commit* (both medium halves are `IInPlacePublishBinding`s whose `ISupportsInPlacePublish` stores pair, for local files a rename on one volume), *native copy* (the staging item's bulk export into the item's bulk import), or *copy* through .NET. An extension offers the first two through capability interfaces; it never decides when publishing happens. None possible is FT3022.
+_Avoid_: promotion strategy, publish mode
 
 **Storage facets**: The `StorageFacets` record every item returns from `IItem.StorageFacets`: the optional capabilities its storage offers (fingerprint, efficient count, bulk export, bulk import, staged-leftover cleanup) and its storage kind. `StorageFacets.Of(adapter)` reads them off a storage adapter; a view returns its origin's, and a view that hides a capability returns `origin.StorageFacets with { BulkImport = null }`. Callers read them through `ItemExtensions` (`item.TryGetFingerprint()`, `item.StorageKind()`), never off the record by hand.
 

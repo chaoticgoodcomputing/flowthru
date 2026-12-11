@@ -17,7 +17,9 @@ public sealed class FileStorageMedium
     ISupportsFingerprint,
     ISupportsByteLocation,
     ISupportsStagedMedium,
-    ISupportsStagedLeftoverCleanup
+    ISupportsStagedLeftoverCleanup,
+    ISupportsInPlacePublish,
+    ISupportsDelete
 {
   private readonly string _filePath;
 
@@ -78,7 +80,7 @@ public sealed class FileStorageMedium
 
   /// <summary>
   /// Stage a write in a hidden sibling file
-  /// (<c>.{name}.flowthru-staged-{guid}</c>); promoting renames it over this
+  /// (<c>.{name}.flowthru-staged-{guid}</c>); publishing renames it over this
   /// file, discarding deletes it (a staged write).
   /// </summary>
   public FlowIO<IStagedMedium> Stage() =>
@@ -89,7 +91,7 @@ public sealed class FileStorageMedium
 
   /// <summary>
   /// Delete the hidden staging files an earlier write to this file left
-  /// behind (a crash between staging and promoting).
+  /// behind (a crash between staging and publishing).
   /// </summary>
   public FlowIO<FlowUnit> RemoveStagedLeftovers() =>
     FlowIO.Lift(
@@ -105,14 +107,14 @@ public sealed class FileStorageMedium
   {
     public IStorageMedium Medium { get; } = new FileStorageMedium(staging);
 
-    public FlowIO<FlowUnit> Promote() =>
+    public FlowIO<FlowUnit> Publish() =>
       FlowIO.Lift(
         () =>
         {
           File.Move(staging, target, overwrite: true);
           return FlowUnit.Default;
         },
-        source: $"FileStorageMedium.Promote[{target}]"
+        source: $"FileStorageMedium.Publish[{target}]"
       );
 
     public FlowIO<FlowUnit> Discard() =>
@@ -126,6 +128,63 @@ public sealed class FileStorageMedium
         source: $"FileStorageMedium.Discard[{target}]"
       );
   }
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// Another local file on the same volume, so publishing it is a rename.
+  /// </remarks>
+  public bool CanPublishInPlaceFrom(ISupportsInPlacePublish staging) =>
+    staging is FileStorageMedium file
+    && !string.Equals(
+      Path.GetFullPath(file._filePath),
+      Path.GetFullPath(_filePath),
+      StringComparison.Ordinal
+    )
+    && string.Equals(
+      Path.GetPathRoot(Path.GetFullPath(file._filePath)),
+      Path.GetPathRoot(Path.GetFullPath(_filePath)),
+      StringComparison.Ordinal
+    );
+
+  /// <inheritdoc/>
+  /// <remarks>Renames the staging file over this one, creating its directory if needed.</remarks>
+  public FlowIO<FlowUnit> PublishInPlaceFrom(ISupportsInPlacePublish staging) =>
+    FlowIO.Lift(
+      () =>
+      {
+        if (staging is not FileStorageMedium file)
+          throw new InvalidOperationException(
+            $"Can't publish a {staging.GetType().Name} in place over the local file '{_filePath}'."
+          );
+        if (!File.Exists(file._filePath))
+          throw new FileNotFoundException(
+            $"The staging file '{file._filePath}' doesn't exist, so there is nothing to publish "
+              + $"over '{_filePath}'.",
+            file._filePath
+          );
+        var directory = Path.GetDirectoryName(Path.GetFullPath(_filePath));
+        if (!string.IsNullOrEmpty(directory))
+          Directory.CreateDirectory(directory);
+        File.Move(file._filePath, _filePath, overwrite: true);
+        return FlowUnit.Default;
+      },
+      source: $"FileStorageMedium.PublishInPlaceFrom[{_filePath}]"
+    );
+
+  /// <inheritdoc/>
+  public bool CanDelete => true;
+
+  /// <inheritdoc/>
+  public FlowIO<FlowUnit> Delete() =>
+    FlowIO.Lift(
+      () =>
+      {
+        if (File.Exists(_filePath))
+          File.Delete(_filePath);
+        return FlowUnit.Default;
+      },
+      source: $"FileStorageMedium.Delete[{_filePath}]"
+    );
 
   /// <inheritdoc/>
   public FlowIO<ValidationResult> ProbeWriteTarget() =>

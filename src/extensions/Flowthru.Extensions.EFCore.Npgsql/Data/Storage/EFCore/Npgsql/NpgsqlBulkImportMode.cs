@@ -12,7 +12,7 @@ namespace Flowthru.Data.Storage.EFCore.Npgsql;
 /// Raw <c>COPY FROM</c> appends by nature; Flowthru makes the choice
 /// explicit here instead of inheriting that accident. The default is
 /// <see cref="Replace"/> because a bulk transfer's motivating use is
-/// promotion — "make the target table this source table" — and because it
+/// publishing — "make the target table this source table" — and because it
 /// matches the EFCore item's default save semantics (replace).
 /// </remarks>
 public enum NpgsqlBulkImportMode

@@ -35,7 +35,7 @@ public abstract record Honoring
 
   /// <summary>
   /// Judged before the data takes effect: the write goes to a stage, and is
-  /// promoted only if the check passes. On a streamed read, the step's
+  /// published only if the check passes. On a streamed read, the step's
   /// staged outputs are discarded if the verdict at the end of the stream
   /// fails.
   /// </summary>
@@ -108,7 +108,7 @@ public static class CheckHonoring
       ),
       _ => new Honoring.Unsupported(
         "a dataset check on a streamed write gives its verdict only after every row is "
-          + "written; it needs the item's binding to stage the write (.Staged())"
+          + "written; it needs the item's binding to stage the write"
       ),
     };
 
