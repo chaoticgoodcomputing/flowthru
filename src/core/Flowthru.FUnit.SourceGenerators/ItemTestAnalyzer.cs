@@ -18,8 +18,11 @@ namespace Flowthru.FUnit.SourceGenerators;
 ///   <item><c>FU203</c>: a method looks like a test but has neither a fixture
 ///     nor <c>[FUnitItemTest]</c>, so it never runs.</item>
 ///   <item><c>FU204</c>: an <c>[FUnitItemTest]</c> method has fixtures, which are ignored.</item>
-///   <item><c>FU205</c>: an <c>[FUnitItemTest]</c> method has outcome attributes, which are ignored.</item>
+///   <item><c>FU205</c>: an <c>[FUnitItemTest]</c> method has outcome attributes or
+///     <c>[FailsToLoad]</c>, which are ignored.</item>
 ///   <item><c>FU206</c>: a fixture test takes parameters other than one <c>ItemReport&lt;TRow&gt;</c>.</item>
+///   <item><c>FU207</c>: a <c>[FailsToLoad]</c> test declares <c>[Fails]</c> or <c>[Passes]</c>
+///     for a declared check, which never runs when the fixture doesn't load.</item>
 /// </list>
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
@@ -122,7 +125,7 @@ public sealed class ItemTestAnalyzer : DiagnosticAnalyzer
       defaultSeverity: DiagnosticSeverity.Warning,
       isEnabledByDefault: true,
       description: "An inline test builds its own rows and evaluates them in its body, so FUnit has "
-        + "no report to hold [Fails], [Passes] or [Skips] against."
+        + "no report to hold [Fails], [Passes], [Skips] or [FailsToLoad] against."
     );
 
   /// <summary>FU206: a fixture test's signature isn't one FUnit can call.</summary>
@@ -139,9 +142,23 @@ public sealed class ItemTestAnalyzer : DiagnosticAnalyzer
         + "or nothing. Any other parameter would fail the test at run time."
     );
 
+  /// <summary>FU207: a <c>[FailsToLoad]</c> test expects a declared check to fail or pass.</summary>
+  public static readonly DiagnosticDescriptor Fu207 =
+    new(
+      id: "FU207",
+      title: "Outcome can't hold on a fixture that doesn't load",
+      messageFormat: "'{0}' declares [FailsToLoad], so \"{1}\" never runs and [{2}] can't hold",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "When a fixture doesn't load, the item's declared checks have no rows to judge "
+        + "and are skipped, so [Fails] or [Passes] on one of them fails the test every time. "
+        + "Only the built-in checks, which run before the load, can pass or fail."
+    );
+
   /// <inheritdoc/>
   public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
-    ImmutableArray.Create(Fu200, Fu201, Fu202, Fu203, Fu204, Fu205, Fu206);
+    ImmutableArray.Create(Fu200, Fu201, Fu202, Fu203, Fu204, Fu205, Fu206, Fu207);
 
   /// <inheritdoc/>
   public override void Initialize(AnalysisContext context)
@@ -229,6 +246,7 @@ public sealed class ItemTestAnalyzer : DiagnosticAnalyzer
     foreach (var method in methods)
     {
       ReportShape(context, method);
+      ReportUnreachableOutcomes(context, subject, method);
       foreach (var fixture in method.Fixtures)
       {
         if (FixtureRule.Violation(fixture.AttributeClass!, subject.ItemType) is not { } reason)
@@ -276,7 +294,7 @@ public sealed class ItemTestAnalyzer : DiagnosticAnalyzer
         && symbol.ReturnsVoid
         && !symbol.IsStatic
         && !symbol.IsOverride;
-      if (looksLikeATest || !method.Outcomes.IsEmpty)
+      if (looksLikeATest || !method.Outcomes.IsEmpty || method.FailsToLoad is not null)
         context.ReportDiagnostic(Diagnostic.Create(Fu203, name, symbol.Name));
       return;
     }
@@ -291,13 +309,50 @@ public sealed class ItemTestAnalyzer : DiagnosticAnalyzer
         context.ReportDiagnostic(Diagnostic.Create(Fu206, name, symbol.Name));
       return;
     }
-    foreach (var (attribute, _) in method.Outcomes)
+    var ignored = method.Outcomes.Select(o => o.Attribute);
+    if (method.FailsToLoad is { } failsToLoad)
+      ignored = new[] { failsToLoad }.Concat(ignored);
+    foreach (var attribute in ignored)
     {
       var location =
         attribute.ApplicationSyntaxReference?.GetSyntax(context.CancellationToken).GetLocation()
         ?? name;
       context.ReportDiagnostic(
         Diagnostic.Create(Fu205, location, symbol.Name, ShortName(attribute.AttributeClass!))
+      );
+    }
+  }
+
+  /// <summary>
+  /// FU207: on a fixture test marked <c>[FailsToLoad]</c>, each <c>[Fails]</c>
+  /// or <c>[Passes]</c> naming a check that isn't built in.
+  /// </summary>
+  private static void ReportUnreachableOutcomes(
+    SymbolAnalysisContext context,
+    ItemUnderTest subject,
+    ItemTestMethod method
+  )
+  {
+    if (method.FailsToLoad is null || method.Inline is not null || method.Fixtures.IsEmpty)
+      return;
+    foreach (var (attribute, use) in method.Outcomes)
+    {
+      var kind = attribute.AttributeClass?.ToDisplayString();
+      if (
+        kind
+          is not (ItemTestMethod.FailsAttributeFullName or ItemTestMethod.PassesAttributeFullName)
+        || subject.Builtins.Contains(use.Label)
+      )
+        continue;
+      context.ReportDiagnostic(
+        Diagnostic.Create(
+          Fu207,
+          attribute.ApplicationSyntaxReference?.GetSyntax(context.CancellationToken).GetLocation()
+            ?? use.Location,
+          method.Symbol.Name,
+          use.Label,
+          ShortName(attribute.AttributeClass!)
+        )
       );
     }
   }

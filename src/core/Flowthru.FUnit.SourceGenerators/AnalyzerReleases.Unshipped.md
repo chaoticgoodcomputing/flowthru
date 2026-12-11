@@ -15,3 +15,4 @@
 | FU204   | Flowthru.FUnit | Warning  | [FUnitItemTest] method's fixture attributes are ignored             |
 | FU205   | Flowthru.FUnit | Warning  | [FUnitItemTest] method's outcome attributes are ignored             |
 | FU206   | Flowthru.FUnit | Error    | Fixture test signature FUnit can't call                             |
+| FU207   | Flowthru.FUnit | Error    | [FailsToLoad] test expects a declared check to fail or pass         |

@@ -181,6 +181,9 @@ internal static class ItemTestStubs
       [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
       public sealed class SkipsAttribute : CheckOutcomeAttribute { public SkipsAttribute(string label) : base(label) { } }
 
+      [AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
+      public sealed class FailsToLoadAttribute : Attribute { public FailsToLoadAttribute(string messageContaining = null) { } }
+
       public class FUnitCatalogContext
       {
         protected ItemReport<TRow> Evaluate<TRow>(IEnumerable<TRow> rows) => null!;
