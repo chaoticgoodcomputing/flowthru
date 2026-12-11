@@ -823,13 +823,7 @@ public class DuckDbTransformStepTests
       _access = access ?? new RemoteAccess.Anonymous();
     }
 
-    public StorageTraits Traits =>
-      new()
-      {
-        CanRead = true,
-        CanWrite = true,
-        IsPersistent = true,
-      };
+    public StorageTraits Traits => new() { CanRead = true, CanWrite = true };
 
     public FlowIO<ByteLocation> LocateBytes() =>
       FlowIO.Pure<ByteLocation>(new ByteLocation.RemoteUri(_uri, _access));

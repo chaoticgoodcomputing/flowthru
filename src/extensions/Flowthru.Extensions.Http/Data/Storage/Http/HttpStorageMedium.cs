@@ -46,7 +46,7 @@ public sealed class HttpStorageMedium : IStorageMedium, ISupportsFingerprint
   }
 
   /// <inheritdoc/>
-  public StorageTraits Traits => new() { CanWrite = false, CanStream = true };
+  public StorageTraits Traits => new() { CanWrite = false };
 
   /// <inheritdoc/>
   /// <remarks>

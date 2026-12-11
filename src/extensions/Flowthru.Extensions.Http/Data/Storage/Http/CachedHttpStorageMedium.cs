@@ -71,7 +71,7 @@ public sealed class CachedHttpStorageMedium : IStorageMedium, ISupportsFingerpri
   }
 
   /// <inheritdoc/>
-  public StorageTraits Traits => new() { CanWrite = false, CanStream = true };
+  public StorageTraits Traits => new() { CanWrite = false };
 
   /// <inheritdoc/>
   /// <remarks>

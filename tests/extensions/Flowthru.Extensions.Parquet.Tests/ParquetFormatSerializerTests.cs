@@ -33,11 +33,11 @@ public class ParquetFormatSerializerTests
   // ── Traits ──────────────────────────────────────────────────────────
 
   [Test]
-  public void Traits_CanStream_IsTrue()
+  public void Streams()
   {
     Assert.That(
-      new ParquetFormatSerializer<FlatRow>().Traits.CanStream,
-      Is.True,
+      new ParquetFormatSerializer<FlatRow>(),
+      Is.InstanceOf<IFormatStreamReader<FlatRow>>(),
       "Parquet's row-group cursor enables genuine streaming for early-break consumers."
     );
   }

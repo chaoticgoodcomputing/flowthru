@@ -1,4 +1,5 @@
 using System.Text;
+using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Csv;
 using Flowthru.Extensions.Csv.Tests.Fixtures;
 
@@ -114,9 +115,9 @@ public class CsvFormatSerializerTests
   // ── Traits ──────────────────────────────────────────────────────────
 
   [Test]
-  public void Traits_CanStream_IsTrue()
+  public void Streams()
   {
-    Assert.That(new CsvFormatSerializer<FlatRow>().Traits.CanStream, Is.True);
+    Assert.That(new CsvFormatSerializer<FlatRow>(), Is.InstanceOf<IFormatStreamReader<FlatRow>>());
   }
 
   // ── Null-argument guards ────────────────────────────────────────────

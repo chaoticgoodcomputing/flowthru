@@ -39,7 +39,6 @@ public class GqlSingleStorageAdapterTests
     var adapter = ReadOnly(new TestUser { Id = 1, Name = "Alice" });
     Assert.That(adapter.Traits.CanWrite, Is.False);
     Assert.That(adapter.Traits.CanRead, Is.True);
-    Assert.That(adapter.Traits.IsPersistent, Is.False);
   }
 
   [Test]

@@ -95,7 +95,7 @@ public sealed class CsvFormatSerializer<TRow>
   public IReadOnlyList<string> NullValues => _nullValues;
 
   /// <inheritdoc/>
-  public StorageTraits Traits => new() { CanStream = true };
+  public StorageTraits Traits => new();
 
   /// <inheritdoc/>
   public async IAsyncEnumerable<TRow> DeserializeRows(

@@ -33,7 +33,7 @@ public sealed class GqlQueryStorageAdapter<TResult, T>
   public GqlQueryStorageAdapter(GqlQuery<TResult, T> query)
   {
     _query = query ?? throw new ArgumentNullException(nameof(query));
-    Traits = new StorageTraits { CanWrite = false, IsPersistent = false };
+    Traits = new StorageTraits { CanWrite = false };
   }
 
   /// <inheritdoc/>
@@ -134,7 +134,7 @@ public sealed class GqlQueryStorageAdapter<TFilter, TResult, T>
   public GqlQueryStorageAdapter(GqlQuery<TFilter, TResult, T> query)
   {
     _query = query ?? throw new ArgumentNullException(nameof(query));
-    Traits = new StorageTraits { CanWrite = false, IsPersistent = false };
+    Traits = new StorageTraits { CanWrite = false };
   }
 
   /// <inheritdoc/>

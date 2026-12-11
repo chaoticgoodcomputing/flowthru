@@ -111,14 +111,7 @@ public sealed class GoogleSheetsStorageAdapter<TRow>
   }
 
   /// <inheritdoc/>
-  public StorageTraits Traits =>
-    new()
-    {
-      // A Save replaces the table's rows in one atomic batchUpdate (the seam
-      // contract), so the transactional claim is honest. No read cursor.
-      IsTransactional = true,
-      CanStream = false,
-    };
+  public StorageTraits Traits => new();
 
   /// <inheritdoc/>
   public IReadOnlyList<ServiceDependency> ServiceDependencies => _serviceDependencies;

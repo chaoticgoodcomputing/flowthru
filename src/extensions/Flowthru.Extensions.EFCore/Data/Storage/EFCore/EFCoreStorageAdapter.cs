@@ -102,12 +102,7 @@ public sealed class EFCoreStorageAdapter<T>
     // single-writer; pooled servers stay unbounded) through the service
     // dependency below, not through the traits.
     var conflict = EFCoreConflictProfile.Probe(context);
-    Traits = new StorageTraits
-    {
-      IsTransactional = true,
-      CanStream = true,
-      CanWrite = !_filtered,
-    };
+    Traits = new StorageTraits { CanWrite = !_filtered };
     _serviceDependencies = new[] { conflict.Dependency };
     _sharedIdentity = EFCoreStaging.SharedIdentity(conflict);
     // The caller owns an injected context, and any transaction on it.
@@ -135,12 +130,7 @@ public sealed class EFCoreStorageAdapter<T>
 
     using var context = contextFactory();
     var conflict = EFCoreConflictProfile.Probe(context);
-    Traits = new StorageTraits
-    {
-      IsTransactional = true,
-      CanStream = true,
-      CanWrite = !_filtered,
-    };
+    Traits = new StorageTraits { CanWrite = !_filtered };
     _serviceDependencies = new[] { conflict.Dependency };
     _sharedIdentity = EFCoreStaging.SharedIdentity(conflict);
     _canStage = EFCoreStaging.CanStage(context);

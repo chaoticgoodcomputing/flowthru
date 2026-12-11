@@ -102,12 +102,7 @@ public sealed class EFCoreQueryStorageAdapter<T>
     _saveFunc = saveFunc;
     _filtered = FilteredQuery.Filters(queryCustomizer);
     var conflict = EFCoreConflictProfile.Probe(context);
-    Traits = new StorageTraits
-    {
-      IsTransactional = true,
-      CanStream = true,
-      CanWrite = !_filtered,
-    };
+    Traits = new StorageTraits { CanWrite = !_filtered };
     _serviceDependencies = new[] { conflict.Dependency };
     _sharedIdentity = EFCoreStaging.SharedIdentity(conflict);
     // The caller owns an injected context, and any transaction on it.
@@ -141,12 +136,7 @@ public sealed class EFCoreQueryStorageAdapter<T>
     _filtered = FilteredQuery.Filters(queryCustomizer);
     using var ctx = contextFactory();
     var conflict = EFCoreConflictProfile.Probe(ctx);
-    Traits = new StorageTraits
-    {
-      IsTransactional = true,
-      CanStream = true,
-      CanWrite = !_filtered,
-    };
+    Traits = new StorageTraits { CanWrite = !_filtered };
     _serviceDependencies = new[] { conflict.Dependency };
     _contextFactory = contextFactory;
     _sharedIdentity = EFCoreStaging.SharedIdentity(conflict);
