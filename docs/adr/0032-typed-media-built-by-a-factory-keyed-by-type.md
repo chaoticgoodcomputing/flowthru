@@ -35,3 +35,7 @@ exemplars:
 - **Catalog developer:** a remote file is `.OnS3(…).At(…)` or `.OnHttp(…).At(…)`. Its bucket, key, base URI and path are configurable like a local path. The host must call `UseS3()` or `UseHttp()`, and a missing call fails naming the item.
 - **Extension developer:** a new remote medium is a `Medium<TSelf>` record with its capability interfaces, an entry method on `FileFormat<T, TFormat>`, and a factory registered by its `UseX()`.
 - **Core developer:** Core knows no remote scheme. A document Core reads raw (the cache manifest, recorded metadata) is read through its item's own medium.
+
+## Amendment (2026-12-11)
+
+The direct item factories this record kept for local paths (`ItemFactory.Enumerable.Csv(…)`, `.Json(…)` and the rest) are retired. Every item is declared in a catalog and binds its file with `AtPath(…)` or a medium's own method, so `AtPath`'s refusal of a scheme is now the only local-path rule.

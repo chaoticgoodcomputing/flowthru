@@ -226,6 +226,18 @@ public IItem<IEnumerable<AuditEvent>> AuditEvents =>
 
 `EFCoreEntity()` supports it too: without `.AllowEmpty()`, an empty table is a validation failure. Configuration can also set it per item, as `Flowthru:Catalog:AuditEvents:AllowEmpty`.
 
+## Cacheable tables
+
+An EF Core entry has no fingerprint by default, so the cache plan can't tell whether its table changed, and the steps that read it always run. Name a timestamp column with `.WithFingerprintColumn(…)` on an `EFCoreTable()` entry:
+
+```csharp
+public IItem<IEnumerable<Order>> Orders =>
+    Declare(Item.Of<IEnumerable<Order>>("Orders")
+        .Bind(b => b.Using<AppDbContext>().EFCoreTable().WithFingerprintColumn(o => o.UpdatedAt)));
+```
+
+Pre-flight then fingerprints the table by its row count and the column's latest value, read through the entry's `WithQuery`, and the cache plan reuses the steps that read it while both are unchanged. An edit that changes neither, such as an update that doesn't touch the column, goes unseen, so pick a column every write sets. The column must be a `DateTime` or `DateTime?` property, named by a simple selector (`o => o.UpdatedAt`). `EFCoreQuery()`, `EFCoreEntity()` and `NpgsqlTable()` entries can't be fingerprinted yet.
+
 ## Schema initialization
 
 `EnsureCreated()` is the simplest way to initialize the database for non-production pipelines. For production, use EF migrations:
