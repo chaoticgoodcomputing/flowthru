@@ -137,6 +137,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT3012 | Pre-flight: unknown environment | [FT3012](./FT3012.md) |
 | FT3013 | Pre-flight: read-only item written | [FT3013](./FT3013.md) |
 | FT3014 | Pre-flight: cache manifest refused | [FT3014](./FT3014.md) |
+| FT3015 | Pre-flight: check timing a step can't honor | [FT3015](./FT3015.md) |
 | FT4001 | Runtime: external failure | no page yet |
 | FT4002 | Runtime: step failed | no page yet |
 | FT4003 | Runtime: cancelled | no page yet |
