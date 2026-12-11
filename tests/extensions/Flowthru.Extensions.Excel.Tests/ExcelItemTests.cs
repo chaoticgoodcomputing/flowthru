@@ -3,22 +3,20 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Extensions.Excel.Tests.Fixtures;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 using SysIO = System.IO;
 
 namespace Flowthru.Extensions.Excel.Tests;
 
 /// <summary>
-/// Smart-constructor smoke tests for the
-/// <c>CsvItemFactoryExtensions</c>-equivalent Excel extension methods —
-/// verifies <c>ItemFactory.Enumerable.Excel&lt;T&gt;(...)</c> and
-/// <c>ItemFactory.Directory.Excel&lt;T&gt;(...)</c> wire up the
-/// composed adapter correctly and that the read-only contract holds
+/// Items bound with <c>b.Excel()</c> and <c>b.Directory(f =&gt; f.Excel())</c>
+/// wire up the composed adapter correctly, and the read-only contract holds
 /// at the storage-traits level.
 /// </summary>
 [TestFixture]
 [Category("Excel")]
-public class ExcelItemFactoryExtensionsTests
+public class ExcelItemTests
 {
   private string _root = null!;
 
@@ -69,7 +67,7 @@ public class ExcelItemFactoryExtensionsTests
     workbook.SaveAs(path);
   }
 
-  // ── Enumerable.Excel<T> ──────────────────────────────────────────────
+  // ── b.Excel() ──────────────────────────────────────────────
 
   [Test]
   public async Task EnumerableExcel_LoadsThroughComposedAdapter()
@@ -85,7 +83,10 @@ public class ExcelItemFactoryExtensionsTests
       ]
     );
 
-    var item = ItemFactory.Enumerable.Excel<ProductRow>("products", path, "Products");
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<ProductRow>>("products")
+        .Bind(b => b.Excel().WithSheet("Products").AtPath(path))
+    );
 
     var loadResult = await item.Load().Run();
     var rows = ((EffResult<IEnumerable<ProductRow>>.Success)loadResult).Value.ToList();
@@ -98,7 +99,10 @@ public class ExcelItemFactoryExtensionsTests
   [Test]
   public void EnumerableExcel_BuildsItemWithExpectedLabel()
   {
-    var item = ItemFactory.Enumerable.Excel<ProductRow>("products", "ignored.xlsx", "Sheet1");
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<ProductRow>>("products")
+        .Bind(b => b.Excel().WithSheet("Sheet1").AtPath("ignored.xlsx"))
+    );
     Assert.That(item.Label, Is.EqualTo("products"));
   }
 
@@ -106,7 +110,10 @@ public class ExcelItemFactoryExtensionsTests
   public async Task EnumerableExcel_SaveReportsFailureBecauseFormatIsReadOnly()
   {
     var path = SysIO.Path.Combine(_root, "products.xlsx");
-    var item = ItemFactory.Enumerable.Excel<ProductRow>("products", path, "Sheet1");
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<ProductRow>>("products")
+        .Bind(b => b.Excel().WithSheet("Sheet1").AtPath(path))
+    );
 
     var saveResult = await item.Save(
         new[]
@@ -142,7 +149,10 @@ public class ExcelItemFactoryExtensionsTests
       ]
     );
 
-    var item = ItemFactory.Enumerable.Excel<ProductRow>("products", path, "Products");
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<ProductRow>>("products")
+        .Bind(b => b.Excel().WithSheet("Products").AtPath(path))
+    );
     var loadResult = await item.Load().Run();
 
     Assert.That(loadResult, Is.InstanceOf<EffResult<IEnumerable<ProductRow>>.Failure>());
@@ -156,7 +166,7 @@ public class ExcelItemFactoryExtensionsTests
     );
   }
 
-  // ── Directory.Excel<T> ───────────────────────────────────────────────
+  // ── b.Directory(f => f.Excel()) ───────────────────────────────────────────────
 
   [Test]
   public async Task DirectoryExcel_LoadsOneFilePerEntry()
@@ -178,7 +188,10 @@ public class ExcelItemFactoryExtensionsTests
       ]
     );
 
-    var item = ItemFactory.Directory.Excel<ProductRow>("dir", _root, "Products");
+    var item = TestItems.Bind(
+      Item.Of<DirectoryOf<IEnumerable<ProductRow>>>("dir")
+        .Bind(b => b.Directory(f => f.Excel().WithSheet("Products")).AtPath(_root))
+    );
     var loadResult = await item.Load().Run();
     var loaded = ((EffResult<DirectoryOf<IEnumerable<ProductRow>>>.Success)loadResult).Value;
 
@@ -194,7 +207,10 @@ public class ExcelItemFactoryExtensionsTests
   [Test]
   public void DirectoryExcel_BuildsItemWithExpectedLabel()
   {
-    var item = ItemFactory.Directory.Excel<ProductRow>("shuttles", _root, "Sheet1");
+    var item = TestItems.Bind(
+      Item.Of<DirectoryOf<IEnumerable<ProductRow>>>("shuttles")
+        .Bind(b => b.Directory(f => f.Excel().WithSheet("Sheet1")).AtPath(_root))
+    );
     Assert.That(item.Label, Is.EqualTo("shuttles"));
   }
 }
