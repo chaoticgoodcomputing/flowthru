@@ -108,7 +108,7 @@ public sealed class BindingContext
   }
 
   // A type as C# writes it: IDbContextFactory<MyDb>, not IDbContextFactory`1.
-  private static string NameOf(Type type) =>
+  internal static string NameOf(Type type) =>
     type.IsGenericType
       ? type.Name[..type.Name.IndexOf('`', StringComparison.Ordinal)]
         + "<"
