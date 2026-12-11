@@ -66,7 +66,7 @@ public class S3ByteLocationTests
   }
 
   [Test]
-  public async Task LocateBytes_ComposedItemOverS3_ResolvesThroughTheGatewaySeam()
+  public async Task InPlace_LocateBytes_ComposedItemOverS3_ResolvesThroughTheGatewaySeam()
   {
     var gateway = new RecordingGateway(
       new ByteLocation.RemoteUri(
@@ -86,7 +86,7 @@ public class S3ByteLocationTests
     );
     var item = new Item<IEnumerable<S3Order>>("s3-orders", adapter);
 
-    var located = await item.LocateBytes().Run();
+    var located = await item.InPlace().LocateBytes().Run();
 
     var location = (ByteLocation.RemoteUri)((EffResult<ByteLocation>.Success)located).Value;
     Assert.Multiple(() =>

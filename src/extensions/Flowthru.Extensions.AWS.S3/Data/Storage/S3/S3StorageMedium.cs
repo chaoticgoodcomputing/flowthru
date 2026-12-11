@@ -143,9 +143,6 @@ public sealed class S3StorageMedium : IStorageMedium, ISupportsFingerprint, ISup
     });
 
   /// <inheritdoc/>
-  public bool IsAddressable => true;
-
-  /// <inheritdoc/>
   /// <remarks>
   /// Routes through the gateway — the credential owner — so the access
   /// handoff is minted by the same seam that reads and writes the object,
