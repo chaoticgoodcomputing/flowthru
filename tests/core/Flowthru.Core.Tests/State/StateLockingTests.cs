@@ -21,6 +21,7 @@ public class StateLockingTests
 {
   private string _dir = null!;
   private readonly List<StateLockSession> _sessions = [];
+  private FakeTimeProvider? _clock;
 
   [SetUp]
   public void SetUp()
@@ -32,9 +33,17 @@ public class StateLockingTests
   [TearDown]
   public async Task TearDown()
   {
+    // Releasing rewrites the record, and on a fake clock a release that
+    // collides with a renewal pauses on that clock before trying again.
     foreach (var session in _sessions)
-      await session.DisposeAsync();
+    {
+      if (_clock is null)
+        await session.DisposeAsync();
+      else
+        await Driving(_clock, session.DisposeAsync().AsTask());
+    }
     _sessions.Clear();
+    _clock = null;
     try
     {
       Directory.Delete(_dir, recursive: true);
@@ -60,12 +69,13 @@ public class StateLockingTests
   /// Locking on a fake clock, for the tests about leases: time moves only
   /// when <see cref="RenewedAsync"/> or the test moves it.
   /// </summary>
-  private static (StateLocking Locking, FakeTimeProvider Clock) OnAFakeClock(
+  private (StateLocking Locking, FakeTimeProvider Clock) OnAFakeClock(
     TimeSpan lease,
     TimeSpan renewal
   )
   {
     var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
+    _clock = clock;
     return (new StateLocking(clock, lease, renewal, poll: TimeSpan.FromMilliseconds(20)), clock);
   }
 
@@ -113,6 +123,13 @@ public class StateLockingTests
       await Task.Delay(5);
     }
     await task;
+  }
+
+  /// <inheritdoc cref="Driving(FakeTimeProvider, Task)"/>
+  private static async Task<T> Driving<T>(FakeTimeProvider clock, Task<T> task)
+  {
+    await Driving(clock, (Task)task);
+    return await task;
   }
 
   private async Task<StateLockAcquisition> Acquire(
@@ -272,7 +289,7 @@ public class StateLockingTests
       await RenewedAsync(locking, clock, run);
 
     Assert.That(
-      Refusal(await Acquire(locking, StateLockMode.Exclusive)),
+      Refusal(await Driving(clock, Acquire(locking, StateLockMode.Exclusive))),
       Is.InstanceOf<PreFlightError.StateLocked>()
     );
     Assert.That(run.Lost, Is.Null);
@@ -327,7 +344,7 @@ public class StateLockingTests
       },
       CancellationToken.None
     );
-    await saving.Task;
+    await Driving(clock, saving.Task);
     for (var i = 0; i < 9; i++)
       await RenewedAsync(locking, clock, first, second);
     var record = ((EffResult<StateLockRecord?>.Success)await store.ReadLock().Run()).Value!;
