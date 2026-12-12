@@ -7,8 +7,9 @@ namespace Flowthru.Tests.Kits.Storage;
 /// Laws every <see cref="IStorageMedium"/> implementer must satisfy.
 /// Subclasses produce a fresh medium per test (with whatever isolation
 /// they need — temp directory, in-memory backend, etc.) and inherit
-/// tests covering existence semantics, write-then-read round-trip,
-/// target inspection, and the medium's description
+/// tests covering existence semantics, write-then-read round-trip (a
+/// shorter overwrite, an empty payload, a forward-only input), a read of
+/// nothing failing as a value, target inspection, and the medium's description
 /// (<see cref="IStorageMedium.Traits"/>, <see cref="IStorageMedium.ServiceDependencies"/>).
 /// </summary>
 /// <remarks>
@@ -148,6 +149,127 @@ public abstract class IStorageMediumLaws
 
     var exists = await medium.Exists().Run();
     Assert.That(((EffResult<bool>.Success)exists).Value, Is.False);
+  }
+
+  /// <summary>
+  /// Overwriting held bytes with a shorter payload leaves exactly the shorter
+  /// payload: nothing of the longer one survives past its end. Skipped for a
+  /// read-only medium.
+  /// </summary>
+  [Test]
+  public async Task OverwriteWithShorterPayloadTruncatesLaw()
+  {
+    var medium = await WritableHolding(LongPayload);
+    if (medium is null)
+      return;
+
+    await Write(medium, new MemoryStream(Payload));
+
+    Assert.That(
+      await ReadAll(medium),
+      Is.EqualTo(Payload),
+      "A shorter write must replace the held bytes, not overwrite their start."
+    );
+  }
+
+  /// <summary>
+  /// An empty payload is a payload: once written, the medium exists and reads
+  /// back no bytes. Skipped for a read-only medium.
+  /// </summary>
+  [Test]
+  public async Task EmptyPayloadRoundTripsLaw()
+  {
+    var medium = await WritableHolding(Payload);
+    if (medium is null)
+      return;
+
+    await Write(medium, new MemoryStream([]));
+
+    var exists = await medium.Exists().Run();
+    Assert.That(exists, Is.InstanceOf<EffResult<bool>.Success>());
+    Assert.That(((EffResult<bool>.Success)exists).Value, Is.True, "An empty write exists.");
+    Assert.That(await ReadAll(medium), Is.Empty, "An empty write reads back no bytes.");
+  }
+
+  /// <summary>
+  /// <see cref="IStorageMedium.WriteStream"/> takes a forward-only input (a
+  /// network body, a pipe): it reads the input to its end and never seeks or
+  /// asks its length. Skipped for a read-only medium.
+  /// </summary>
+  [Test]
+  public async Task WriteFromNonSeekableInputLaw()
+  {
+    var medium = CreateMedium();
+    if (!medium.Traits.CanWrite)
+    {
+      Assert.Pass("Medium is read-only (Traits.CanWrite=false).");
+    }
+
+    using var inner = new MemoryStream(LongPayload);
+    await Write(medium, new NonSeekableStream(inner));
+
+    Assert.That(await ReadAll(medium), Is.EqualTo(LongPayload));
+  }
+
+  /// <summary>
+  /// Reading a medium that holds nothing fails as a value, never by throwing:
+  /// pre-flight and the runner read a missing source as an error they report.
+  /// </summary>
+  [Test]
+  public async Task ReadOfMissingFailsAsAValueLaw()
+  {
+    var medium = CreateMedium();
+
+    EffResult<Stream> result;
+    try
+    {
+      result = await medium.ReadStream().Run();
+    }
+    catch (Exception e)
+    {
+      Assert.Fail(
+        $"ReadStream of a missing source threw {e.GetType().Name} instead of failing as a value: {e.Message}"
+      );
+      return;
+    }
+
+    if (result is EffResult<Stream>.Success { Value: var stream })
+    {
+      await stream.DisposeAsync();
+      Assert.Fail("ReadStream of a medium that holds nothing must fail, not succeed.");
+    }
+  }
+
+  /// <summary>
+  /// 4 KiB of printable ASCII: longer than <see cref="Payload"/>, and text,
+  /// so a medium that stores a text format's bytes as text holds it.
+  /// </summary>
+  private static readonly byte[] LongPayload = Enumerable
+    .Range(0, 4096)
+    .Select(i => (byte)('a' + i % 26))
+    .ToArray();
+
+  /// <summary>
+  /// A medium holding <paramref name="payload"/>, or <c>null</c> (and the law
+  /// passes) when the medium is read-only.
+  /// </summary>
+  private async Task<IStorageMedium?> WritableHolding(byte[] payload)
+  {
+    if (!CreateMedium().Traits.CanWrite)
+    {
+      Assert.Pass("Medium is read-only (Traits.CanWrite=false).");
+      return null;
+    }
+    return await CreateMediumHolding(payload);
+  }
+
+  private static async Task Write(IStorageMedium medium, Stream input)
+  {
+    await using (input)
+    {
+      var written = await medium.WriteStream(input).Run();
+      Assert.That(written, Is.InstanceOf<EffResult<FlowUnit>.Success>(), $"{written}");
+    }
   }
 
   // ── Inspect-target law ─────────────────────────────────────────────────
