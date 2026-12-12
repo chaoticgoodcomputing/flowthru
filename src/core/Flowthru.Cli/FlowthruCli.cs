@@ -115,6 +115,14 @@ public static class FlowthruCli
           + "Call services.AddFlowthru(b => …) inside the configureServices callback."
       );
 
+    // An argument that would change nothing is a usage error, not a no-op
+    // whose output claims it applied.
+    if (UsageProblem(parsed, provider, flowthru) is { } problem)
+    {
+      await Console.Error.WriteLineAsync(problem).ConfigureAwait(false);
+      return parsed.RunChecks ? CheckExitCodes.CouldNotCheck : 2;
+    }
+
     if (parsed.ListCatalog)
     {
       IReadOnlyList<Flowthru.Data.Quality.CheckTimingRow> timings;
@@ -204,6 +212,58 @@ public static class FlowthruCli
       : await flowthru.RunAsync(parsed.FlowLabel, options, cancellationToken).ConfigureAwait(false);
 
     return await RenderResult(result).ConfigureAwait(false);
+  }
+
+  /// <summary>
+  /// Why <paramref name="parsed"/> asks for something this host can't do:
+  /// an <c>--env</c> no registered catalog selects, or a <c>--flow</c> no
+  /// flow is registered under; <c>null</c> when it can.
+  /// </summary>
+  private static string? UsageProblem(
+    CliArguments parsed,
+    IServiceProvider provider,
+    IFlowthruService flowthru
+  )
+  {
+    if (
+      parsed.Environment is { } environment
+      && provider.GetService<FlowthruServiceBuilder>() is { } registry
+      && !registry.SelectedEnvironments.Contains(environment, StringComparer.OrdinalIgnoreCase)
+    )
+    {
+      var selected = registry.SelectedEnvironments;
+      return $"--env {environment} would change nothing: "
+        + (
+          selected.Count == 0
+            ? "no registered catalog selects an environment. Select one with "
+              + "RegisterCatalog<TCatalog>().SelectEnvironment(environment), passing the "
+              + "environment RunStandaloneAsync hands to configureServices."
+            : $"the registered catalogs select {string.Join(", ", selected.Distinct())}."
+        );
+    }
+    if (parsed.FlowLabel is { } flowLabel && RegisteredFlows(flowthru) is { } registered)
+    {
+      if (!registered.Contains(flowLabel, StringComparer.Ordinal))
+        return $"--flow {flowLabel}: no flow is registered with that label. Registered flows: "
+          + $"{string.Join(", ", registered)}.";
+    }
+    return null;
+  }
+
+  /// <summary>
+  /// The registered flow labels; <c>null</c> when the flows don't build, which
+  /// the run then reports with each error's FT code.
+  /// </summary>
+  private static IReadOnlyList<string>? RegisteredFlows(IFlowthruService flowthru)
+  {
+    try
+    {
+      return flowthru.RegisteredFlowLabels;
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+    {
+      return null;
+    }
   }
 
   /// <summary>
@@ -538,7 +598,7 @@ public static class FlowthruCli
     {
       statuses = parsed.ApplyUnlock
         ? await locks
-          .BreakAsync(parsed.UnlockHolders, parsed.UnlockAll, cancellationToken)
+          .BreakAsync(parsed.UnlockHolders, parsed.UnlockAll, parsed.ForceUnlock, cancellationToken)
           .ConfigureAwait(false)
         : await locks.ListAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -551,6 +611,7 @@ public static class FlowthruCli
     var now = DateTimeOffset.UtcNow;
     var output = new System.Text.StringBuilder();
     var named = parsed.UnlockHolders.ToHashSet(StringComparer.Ordinal);
+    var refused = 0;
     var found = new HashSet<string>(StringComparer.Ordinal);
     foreach (var status in statuses)
     {
@@ -570,13 +631,30 @@ public static class FlowthruCli
         found.Add(removed.Id);
         output.AppendLine($"  ⌫ removed {removed.Describe()}");
       }
+      var refusedIds = status.Refused.Select(h => h.Id).ToHashSet(StringComparer.Ordinal);
       foreach (var holder in status.Holders)
       {
         if (named.Contains(holder.Id))
           found.Add(holder.Id);
-        var expired = holder.ExpiresAt <= now ? " — expired; the next operation drops it" : "";
+        var live = holder.ExpiresAt > now;
+        var expired = live ? "" : " — expired; the next operation drops it";
+        if (refusedIds.Contains(holder.Id))
+        {
+          refused++;
+          output.AppendLine(
+            $"  ✗ kept {holder.Describe()}: its lease is live, so it is still {Doing(holder)}"
+          );
+          continue;
+        }
         var removing = !parsed.ApplyUnlock && (parsed.UnlockAll || named.Contains(holder.Id));
-        output.AppendLine($"  {(removing ? "⌫ would remove" : "-")} {holder.Describe()}{expired}");
+        var line = (removing, live) switch
+        {
+          (true, true) =>
+            $"⌫ would remove {holder.Describe()} — live: still {Doing(holder)}; needs --force",
+          (true, false) => $"⌫ would remove {holder.Describe()}{expired}",
+          _ => $"- {holder.Describe()}{expired}",
+        };
+        output.AppendLine($"  {line}");
       }
       if (status.Writer is { } writer && writer.ExpiresAt > now)
         output.AppendLine($"  ✎ {writer.Id} is saving the document");
@@ -584,22 +662,43 @@ public static class FlowthruCli
     var unknown = named.Where(id => !found.Contains(id)).ToList();
     foreach (var id in unknown)
       output.AppendLine($"✗ No state lock is held by {id}.");
+    if (refused > 0)
+      output.AppendLine(
+        "Nothing live was removed. Removing a live holder lets other operations in while it "
+          + "works, and it then fails with FT4011; let it finish, or run with --apply --force."
+      );
     if (!parsed.ApplyUnlock && (parsed.UnlockAll || named.Count > 0) && unknown.Count < named.Count)
       output.AppendLine("Nothing was removed. Run with --apply to remove them.");
     await Console.Out.WriteAsync(output.ToString()).ConfigureAwait(false);
     if (statuses.Any(s => s.Problem is not null && !(parsed.ApplyUnlock && parsed.UnlockAll)))
       return 1;
-    return unknown.Count > 0 ? 2 : 0;
+    if (unknown.Count > 0)
+      return 2;
+    return refused > 0 ? 1 : 0;
   }
 
-  private static async Task<int> RenderResult(FlowResult result)
+  /// <summary>What a live holder of <paramref name="holder"/>'s kind is in the middle of.</summary>
+  private static string Doing(Flowthru.State.StateLockHolder holder) =>
+    holder.Operation switch
+    {
+      "run" => "running and may yet save its invalid marks",
+      "check" => "checking stored data and will save the marks it finds",
+      "migrate" => "rewriting the recorded metadata (exclusive)",
+      "clean" => "dropping namespaces and rewriting ownership records (exclusive)",
+      "adopt" => "recording which namespaces Flowthru owns (exclusive)",
+      var other => $"running `{other}`",
+    };
+
+  internal static async Task<int> RenderResult(FlowResult result)
   {
     foreach (var stepResult in result.StepResults)
     {
       switch (stepResult)
       {
         case StepResult.Succeeded s:
-          await Console.Out.WriteLineAsync($"✓ {s.StepLabel}").ConfigureAwait(false);
+          // A step the cache plan short-circuited didn't run: say so.
+          var reason = s.Reason is { } r ? $" ({r})" : "";
+          await Console.Out.WriteLineAsync($"✓ {s.StepLabel}{reason}").ConfigureAwait(false);
           break;
         case StepResult.Skipped sk:
           await Console

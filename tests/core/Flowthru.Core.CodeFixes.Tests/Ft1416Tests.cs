@@ -8,7 +8,7 @@ namespace Flowthru.Core.CodeFixes.Tests;
 
 /// <summary>
 /// Tests for the FT1416 code fix: a removed <c>.Constrain(t =&gt; t with { … })</c>
-/// becomes the restrictions that replace it, in place, and the opt-ins that
+/// becomes the constraints that replace it, in place, and the opt-ins that
 /// replace it, right after <c>Item.Of</c>.
 /// </summary>
 [TestFixture]

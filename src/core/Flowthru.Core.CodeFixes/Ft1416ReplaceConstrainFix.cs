@@ -16,7 +16,7 @@ namespace Flowthru.Core.CodeFixes;
 
 /// <summary>
 /// Code fix for FT1416: replace a removed <c>.Constrain(t =&gt; t with { … })</c>
-/// with what the analyzer worked out. Restrictions (<c>.ReadOnly()</c>,
+/// with what the analyzer worked out. Constraints (<c>.ReadOnly()</c>,
 /// <c>.MaxWriters(1)</c>, …) take the call's place; opt-ins
 /// (<c>.Persistent()</c>, <c>.Streamable()</c>) go right after <c>Item.Of</c>,
 /// since an opt-in must come before <c>.Bind</c>. A call that asks for nothing
@@ -45,7 +45,7 @@ public sealed class Ft1416ReplaceConstrainFix : CodeFixProvider
     if (Site(diagnostic) is not { } site)
       return Task.CompletedTask;
 
-    var replacement = site.OptIns + site.Restrictions;
+    var replacement = site.OptIns + site.Constraints;
     context.RegisterCodeFix(
       CodeAction.Create(
         title: replacement.Length == 0
@@ -64,14 +64,14 @@ public sealed class Ft1416ReplaceConstrainFix : CodeFixProvider
     SyntaxTree tree,
     TextSpan constrain,
     TextSpan of,
-    string restrictions,
+    string constraints,
     string optIns
   ) : System.IEquatable<ConstrainSite>
   {
     public SyntaxTree Tree { get; } = tree;
     public TextSpan Constrain { get; } = constrain;
     public TextSpan Of { get; } = of;
-    public string Restrictions { get; } = restrictions;
+    public string Constraints { get; } = constraints;
     public string OptIns { get; } = optIns;
 
     public bool Equals(ConstrainSite? other) =>
@@ -86,13 +86,13 @@ public sealed class Ft1416ReplaceConstrainFix : CodeFixProvider
     diagnostic.Location is { IsInSource: true, SourceTree: { } tree }
     && diagnostic.AdditionalLocations.FirstOrDefault() is { IsInSource: true } of
     && diagnostic.Properties.TryGetValue(
-      ConstrainRemovedAnalyzer.RestrictionsProperty,
-      out var restrictions
+      ConstrainRemovedAnalyzer.ConstraintsProperty,
+      out var constraints
     )
-    && restrictions is not null
+    && constraints is not null
     && diagnostic.Properties.TryGetValue(ConstrainRemovedAnalyzer.OptInsProperty, out var optIns)
     && optIns is not null
-      ? new ConstrainSite(tree, diagnostic.Location.SourceSpan, of.SourceSpan, restrictions, optIns)
+      ? new ConstrainSite(tree, diagnostic.Location.SourceSpan, of.SourceSpan, constraints, optIns)
       : null;
 
   private static async Task<Solution> ApplyAsync(
@@ -123,11 +123,11 @@ public sealed class Ft1416ReplaceConstrainFix : CodeFixProvider
           continue;
         // With nothing to put back, take the line break before the dot too.
         var start =
-          site.Restrictions.Length == 0
+          site.Constraints.Length == 0
             ? access.Expression.Span.End
             : access.OperatorToken.SpanStart;
         changes.Add(
-          new TextChange(TextSpan.FromBounds(start, invocation.Span.End), site.Restrictions)
+          new TextChange(TextSpan.FromBounds(start, invocation.Span.End), site.Constraints)
         );
       }
       // One insertion per declaration, each opt-in once.

@@ -35,7 +35,7 @@ public static class ConsoleErrorFormatter
       sb.Append(
         "  This indicates a bug in Flowthru itself — a pre-flight check "
           + "that should have caught the condition was missing or wrong. "
-          + "Please file an issue at https://github.com/anthropics/flowthru/issues."
+          + "Please file an issue at https://github.com/chaoticgoodcomputing/flowthru/issues."
       );
     }
     return sb.ToString();

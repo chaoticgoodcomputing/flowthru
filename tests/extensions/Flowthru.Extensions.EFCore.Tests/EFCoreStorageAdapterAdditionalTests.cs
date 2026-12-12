@@ -203,7 +203,7 @@ public class EFCoreStorageAdapterAdditionalTests
     var readOnlyItem = BoundEFCoreItem.Table<TestEntity, TestDbContext>(
       "items",
       _factory,
-      restrict: a => a.ReadOnly()
+      constrain: a => a.ReadOnly()
     );
 
     var save = await readOnlyItem

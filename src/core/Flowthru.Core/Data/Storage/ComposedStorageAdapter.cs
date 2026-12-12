@@ -237,7 +237,10 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
         );
         return stagedAdapter
           .Save(data)
-          .Map(_ => (IStagedWrite<TContainer>)new StagedWrite(stagedAdapter, staged));
+          .Map(_ => (IStagedWrite<TContainer>)new StagedWrite(stagedAdapter, staged))
+          .Catch(failed =>
+            Flow.CleanupDeadline.DiscardThenFail<IStagedWrite<TContainer>>(staged, failed)
+          );
       });
   }
 
@@ -310,9 +313,9 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
 
   /// <inheritdoc/>
   /// <remarks>Forwards to the medium; a no-op when its staging can't be left behind.</remarks>
-  public FlowIO<FlowUnit> RemoveStagedLeftovers() =>
+  public FlowIO<FlowUnit> RemoveStagedLeftovers(DateTimeOffset writtenBefore) =>
     _medium is ISupportsStagedLeftoverCleanup cleanup
-      ? cleanup.RemoveStagedLeftovers()
+      ? cleanup.RemoveStagedLeftovers(writtenBefore)
       : FlowIO.Pure(FlowUnit.Default);
 
   /// <inheritdoc/>

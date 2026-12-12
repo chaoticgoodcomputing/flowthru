@@ -132,6 +132,16 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
     _environmentSelections.Add(selection);
 
   /// <summary>
+  /// The environment names the registered catalogs select
+  /// (<c>RegisterCatalog&lt;TCatalog&gt;().SelectEnvironment(name)</c>), in
+  /// registration order; empty when no catalog selects one. A host reads it
+  /// to refuse an environment nothing would bind in, as the CLI does with
+  /// <c>--env</c>.
+  /// </summary>
+  public IReadOnlyList<string> SelectedEnvironments =>
+    _environmentSelections.Select(s => s.EnvironmentName).OfType<string>().ToList();
+
+  /// <summary>
   /// Every selected environment name that matches no case of its catalog's
   /// environment type. Read from the registrations alone, so the host can
   /// report it before any catalog is constructed or flow built.

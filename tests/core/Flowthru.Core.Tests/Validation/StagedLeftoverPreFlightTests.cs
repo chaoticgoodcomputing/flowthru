@@ -71,6 +71,8 @@ public class StagedLeftoverPreFlightTests
   public async Task ARun_RemovesLeftoverStagingBesideItsOutputs()
   {
     File.WriteAllText(Leftover, "half-written");
+    // A crashed run's: written longer than a lease ago.
+    File.SetLastWriteTimeUtc(Leftover, DateTime.UtcNow - TimeSpan.FromHours(1));
 
     var result = await Service()
       .RunAsync(

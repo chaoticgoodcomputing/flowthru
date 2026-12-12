@@ -9,7 +9,7 @@ namespace Flowthru.Data.Catalog;
 /// that reach its storage some other way than <c>Load()</c>: a streaming
 /// read (<see cref="AsStream{TRow}"/>), an engine working on the stored
 /// data in place (<see cref="InPlace{T}"/>), and the item's staging item
-/// (<see cref="Staging{T}"/>). The item itself is unchanged. Restrictions
+/// (<see cref="Staging{T}"/>). The item itself is unchanged. Constraints
 /// (<c>.ReadOnly()</c>, …) and capability opt-ins are declared on the item
 /// anchor, not here.
 /// </summary>

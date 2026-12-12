@@ -251,7 +251,7 @@ public static class BulkTransferNegotiation
   /// The native import <paramref name="target"/>'s declaration opted into
   /// (<c>.BulkImportable()</c>), or null when it didn't. Withheld, like the
   /// streaming sink, when the item is declared <c>.ReadOnly()</c>, so the
-  /// restriction can't be bypassed.
+  /// constraint can't be bypassed.
   /// </summary>
   internal static ISupportsBulkImport? ResolveBulkImport(IItem target) =>
     target is IDeclaredItem { PermitsWrite: true } item
@@ -275,7 +275,7 @@ public static class BulkTransferNegotiation
   /// The streaming write <paramref name="target"/>'s declaration opted into
   /// (<c>.StreamingSink()</c>, which also requires a writable medium), or null
   /// when it didn't. Withheld, like the bulk import, when the item is
-  /// declared <c>.ReadOnly()</c>, so the restriction can't be bypassed.
+  /// declared <c>.ReadOnly()</c>, so the constraint can't be bypassed.
   /// </summary>
   internal static ISupportsStreamingSink<T>? ResolveStreamingSink<T>(IItem<IEnumerable<T>> target)
     where T : notnull =>

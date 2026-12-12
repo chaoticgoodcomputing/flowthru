@@ -1,4 +1,5 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Diagnostics;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
@@ -322,7 +323,7 @@ public class FlowthruServiceTests
   }
 
   [Test]
-  public async Task UnknownFlowLabel_Throws()
+  public async Task UnknownFlowLabel_FailsPreFlightWithFT3016()
   {
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
@@ -334,7 +335,13 @@ public class FlowthruServiceTests
     await using var sp = services.BuildServiceProvider();
     var flowthru = sp.GetRequiredService<IFlowthruService>();
 
-    Assert.ThrowsAsync<InvalidOperationException>(() => flowthru.RunAsync("missing"));
+    var result = await flowthru.RunAsync("missing");
+
+    Assert.That(result.PreFlightFailed, Is.True);
+    var failure = result.StepResults.OfType<StepResult.Failed>().Single();
+    var report = RuntimeErrorClassifier.Classify(failure.Error);
+    Assert.That(report.DiagnosticCode, Is.EqualTo("FT3016"));
+    Assert.That(report.Message, Does.Contain("'missing'").And.Contain("Flows: only"));
   }
 
   [Test]

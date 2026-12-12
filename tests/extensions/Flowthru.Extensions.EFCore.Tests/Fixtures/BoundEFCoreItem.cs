@@ -18,7 +18,7 @@ internal static class BoundEFCoreItem
   /// <param name="label">The item's label.</param>
   /// <param name="factory">The context factory the binding resolves.</param>
   /// <param name="configure">Options on the binding (<c>.AllowEmpty()</c>, <c>.WithQuery(…)</c>, …).</param>
-  /// <param name="restrict">Restrictions on the anchor (<c>.ReadOnly()</c>, <c>.MaxReaders(n)</c>, …), when given.</param>
+  /// <param name="constrain">Constraints on the anchor (<c>.ReadOnly()</c>, <c>.MaxReaders(n)</c>, …), when given.</param>
   public static IItem<IEnumerable<TRow>> Table<TRow, TContext>(
     string label,
     IDbContextFactory<TContext> factory,
@@ -26,12 +26,12 @@ internal static class BoundEFCoreItem
     Func<
       ItemAnchor<IEnumerable<TRow>, SingleEnvironment>,
       ItemAnchor<IEnumerable<TRow>, SingleEnvironment>
-    >? restrict = null
+    >? constrain = null
   )
     where TRow : class
     where TContext : DbContext =>
     TestItems.Bind(
-      (restrict ?? (a => a))(Item.Of<IEnumerable<TRow>>(label))
+      (constrain ?? (a => a))(Item.Of<IEnumerable<TRow>>(label))
         .Bind(b => (configure ?? (t => t))(b.Using<TContext>().EFCoreTable())),
       Context(factory)
     );

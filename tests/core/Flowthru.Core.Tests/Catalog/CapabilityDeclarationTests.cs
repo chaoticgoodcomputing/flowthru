@@ -163,4 +163,48 @@ public class CapabilityDeclarationTests
       Throws.InvalidOperationException.With.Message.Contain("before .Bind")
     );
   }
+
+  // FT1426 reports these at build time; the runtime guard still has to hold.
+#pragma warning disable FT1426
+  private sealed class TwiceBound : CatalogAbstract<Deployment>
+  {
+    public ItemAnchor<IEnumerable<Order>, Deployment> Plain =>
+      Item.Of<IEnumerable<Order>>("Plain")
+        .Bind(b => b.Json().AtPath("a.json"))
+        .Bind(b => b.Json().AtPath("b.json"));
+
+    public ItemAnchor<IEnumerable<Order>, Deployment> PerEnvironmentThenPlain =>
+      Item.Of<IEnumerable<Order>>("PerEnvironment")
+        .Bind((env, b) => b.Json().AtPath("a.json"))
+        .Bind(b => b.Json().AtPath("b.json"));
+
+    public object Capable =>
+      Item.Of<IEnumerable<Order>>("Capable")
+        .Streamable()
+        .Bind(b => b.Json().AtPath("a.json"))
+        .Bind((env, b) => b.Json().AtPath("b.json"));
+  }
+#pragma warning restore FT1426
+
+  [Test]
+  public void BindingTwice_Throws_AsStagingTwiceDoes()
+  {
+    var catalog = new TwiceBound();
+
+    Assert.Multiple(() =>
+    {
+      Assert.That(
+        () => catalog.Plain,
+        Throws.InvalidOperationException.With.Message.Contain("'Plain': .Bind(…) is declared twice")
+      );
+      Assert.That(
+        () => catalog.PerEnvironmentThenPlain,
+        Throws.InvalidOperationException.With.Message.Contain(".Bind(…) is declared twice")
+      );
+      Assert.That(
+        () => catalog.Capable,
+        Throws.InvalidOperationException.With.Message.Contain(".Bind(…) is declared twice")
+      );
+    });
+  }
 }

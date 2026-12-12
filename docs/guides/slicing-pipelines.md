@@ -1,6 +1,6 @@
 ---
 title: Slicing Flows
-description: Execute subsets of a flow with --from, --to, --only, and related slicing flags — useful for testing specific steps, debugging data flow, or running portions of a large flow.
+description: Execute subsets of a flow with --from, --to, --only, --exclude and --flow — useful for testing specific steps, debugging data flow, or running portions of a large flow.
 ---
 
 Execute subsets of your flow using slicing strategies. This is useful for testing specific steps, debugging data flow, or running specific portions of large flows.
@@ -16,21 +16,16 @@ This means `--from PreprocessShuttles` and `--from raw_shuttles` are equivalent 
 
 ## CLI Usage
 
-Flowthru supports four slicing flags. All flags compose via intersection.
+Flowthru supports four slicing flags (`--from`, `--to`, `--only`, `--exclude`), which compose via intersection, and `--flow`, which runs one registered flow on its own.
 
 ### Flow Selection
 
 **Run a specific flow from a multi-flow project:**
 ```bash
-dotnet run --flows DataScience
+dotnet run --flow DataScience
 ```
 
-**Run multiple flows:**
-```bash
-dotnet run --flows DataScience,Reporting
-```
-
-Flowthru always merges all registered flows into a unified DAG before execution. `--flows` filters to steps belonging to specific flows by name prefix. Without this flag, all flows execute.
+Flowthru always merges all registered flows into a unified DAG before execution. `--flow` runs what the named flow's declared outputs need, across flow boundaries. Without it, all flows execute. `--flow` can't be combined with the slicing flags; to filter by flow alongside them, exclude the flows you don't want with `--exclude flows:<Label>` (below).
 
 ### From
 
@@ -67,21 +62,31 @@ dotnet run --only model_input
 
 `--only` is an explicit allowlist. Upstream dependencies are automatically included to keep the sub-DAG executable, but nothing downstream is added.
 
+### Exclude
+
+**Drop matching steps from the rest of the slice:**
+```bash
+dotnet run --exclude ExportReport
+dotnet run --to model_input --exclude flows:Ingest
+```
+
+A bare label drops the steps it names (a step, or the steps that read or write an item). The `flows:` prefix drops every step a flow declared. Without another slicing flag, `--exclude` drops from the whole merged DAG. Excluding a step whose output a kept step reads leaves that output as an external input: the kept step reads what is already stored, and pre-flight checks it is there.
+
 ### Combining Flags
 
 Multiple flags narrow the result set via intersection:
 
 ```bash
-dotnet run --flows DataScience --to model_input
+dotnet run --from raw_companies --to model_input
 ```
 
-This runs steps in the DataScience flow that are required to produce `model_input`.
+This runs the steps downstream of `raw_companies` that are required to produce `model_input`.
 
 **Common patterns:**
 
 ```bash
 # Run a single flow
-dotnet run --flows DataScience
+dotnet run --flow DataScience
 
 # Run a segment between two points
 dotnet run --from ValidateRawData --to CreateModelInput
@@ -92,67 +97,49 @@ dotnet run --only TrainModel,EvaluateModel
 # Find the producer of a catalog item across all flows
 dotnet run --to final_report
 
-# Run a specific flow up to a catalog item output
-dotnet run --flows Reporting --to ShuttleCapacityChart
-
-# Filter multiple flows and run to a specific output
-dotnet run --flows DataScience,DataEvaluation --to validation_metrics
+# Run up to a catalog item output, leaving one flow out
+dotnet run --to ShuttleCapacityChart --exclude flows:DataScience
 ```
 
 ### Comma-Separated Values
 
-All flags accept comma-separated lists:
+The slicing flags accept comma-separated lists, and may be repeated (a repeated flag is a union). Labels may use glob wildcards (`*`, `?`):
 
 ```bash
-dotnet run --flows DataScience,Reporting --only TrainModel,EvaluateModel
+dotnet run --only TrainModel,EvaluateModel --exclude flows:Ingest,flows:Reporting
+dotnet run --only 'Preprocess*'
 ```
 
 ## Programmatic Usage
 
-Use `FlowSliceStrategy` with `IFlowthruService`:
+Pass a `FlowSliceStrategy` to `IFlowthruService.RunAsync`. Strategies are a small algebra: the primitives `From`, `To`, `Only` and `Flows`, combined with `And` (intersection), `Or` (union) and `Not`:
 
 ```csharp
-using Flowthru.Flows;
+using Flowthru.Flow;
 
-var strategy = new FlowSliceStrategy
-{
-    Flows = new HashSet<string> { "DataScience" },
-    From  = new HashSet<string> { "PreprocessCompanies", "PreprocessShuttles" },
-    To    = new HashSet<string> { "CreateModelInput" },
-};
+var strategy = FlowSliceStrategy.Difference(
+    new FlowSliceStrategy.And(
+        FlowSliceStrategy.FromLabels("PreprocessCompanies", "PreprocessShuttles"),
+        FlowSliceStrategy.ToLabels("CreateModelInput")),
+    FlowSliceStrategy.InFlows("Reporting"));
 
-var result = await service.ExecuteFlowAsync(options, exportMetadata: true, metadataOutputDirectory: null, cancellationToken);
+var result = await service.RunAsync(strategy, cancellationToken: cancellationToken);
 ```
 
-### All Strategy Properties
-
-```csharp
-var strategy = new FlowSliceStrategy
-{
-    Flows = new HashSet<string> { "DataScience", "Reporting" }, // filter by flow name prefix
-    From  = new HashSet<string> { "StepA", "raw_data" },        // step/item + downstream
-    To    = new HashSet<string> { "StepC", "model_input" },     // step/item + upstream
-    Only  = new HashSet<string> { "StepD", "final_output" },    // explicit allowlist + upstream deps
-};
-```
-
-All properties are optional. Omit them to run all flows without slicing:
-
-```csharp
-var options = new ExecutionOptions(); // No slicing — all flows execute
-```
+`FlowSliceStrategy.Difference(a, b)` is `And(a, Not(b))`, what `--exclude` builds. Run without a strategy (`service.RunAsync(flowLabel: null)`) to execute every flow.
 
 ## How Slicing Works
 
 Slicing guarantees runnability — the result is always a valid sub-DAG:
 
-1. **Flows** restricts to steps whose label begins with the specified flow name prefix (e.g., `"DataScience.TrainModel"`).
+1. **Flows** keeps the steps the named flows declared.
 2. **Only** resolves each label to a step (or its producing step), then expands upstream to include all transitive dependencies.
 3. **From** resolves each label to a step (or all steps consuming that catalog item), then expands downstream.
 4. **To** resolves each label to a step (or its producing step), then expands upstream.
-5. Multiple flags intersect — each narrows the result set.
+5. **Exclude** removes the matching steps from the rest (`Not`).
+6. Multiple flags intersect — each narrows the result set.
 
-**Slicing is additive only.** There is no `--except` flag because subtractive operations break the runnability guarantee.
+A step left out whose output a kept step reads doesn't make the slice unrunnable: that output becomes an external input, which pre-flight checks is already stored.
 
 ## Cross-Flow Queries
 
@@ -170,20 +157,18 @@ These queries search the merged DAG of all flows, making cross-flow dependencies
 
 ## Errors
 
-Slicing validates during pre-flight:
+A pattern that matches nothing fails pre-flight (FT3016) before any step runs, at every validation depth, `--dry-run` included, rather than running fewer steps than asked:
 
 ```
-✗ Flows filter matched no steps. Specified: Typo
-```
-
-```
-✗ From references 'InvalidStep' which does not match any step label
-  or catalog item consumed by any step in the flow.
+✗ Only pattern 'TrainModle' matches no step or item label. Did you mean 'TrainModel'?
 ```
 
 ```
-✗ To references 'input_a' which does not match any step label
-  or catalog item produced by any step in the flow.
+✗ Exclude pattern 'ExportRepot' matches no step or item label. Did you mean 'ExportReport'?
 ```
 
-Invalid slices fail before execution begins, consistent with Flowthru's fail-fast philosophy.
+```
+✗ Flows pattern 'Reportng' matches no step's flow. Did you mean 'Reporting'? Flows: DataScience, Reporting.
+```
+
+A glob matches when any label matches it. An unknown `--flow` is a usage error (exit 2) that lists the registered flows. See [FT3016](../diagnostics/FT3016.md).

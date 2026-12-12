@@ -148,7 +148,7 @@ public abstract record RuntimeError
   }
 
   /// <summary>
-  /// An operation was blocked by a restriction declared on the catalog item:
+  /// An operation was blocked by a constraint declared on the catalog item:
   /// a write to an item declared <c>.ReadOnly()</c>, or a read of one declared
   /// <c>.WriteOnly()</c>. A flow that does this fails pre-flight first
   /// (FT3010) or doesn't build (FT1102, FT1415), so this is what a direct
@@ -158,7 +158,7 @@ public abstract record RuntimeError
   /// <param name="ItemLabel">Catalog label of the item the operation targeted.</param>
   /// <param name="Operation">Which operation was blocked (<c>"Load"</c>, <c>"Save"</c>, etc.).</param>
   /// <param name="Constraint">
-  /// The restriction that blocked it, as an <see cref="Data.Catalog.ItemConstraints"/>
+  /// The constraint that blocked it, as an <see cref="Data.Catalog.ItemConstraints"/>
   /// member name (<c>"ReadOnly"</c> or <c>"WriteOnly"</c>).
   /// </param>
   public sealed record ConstraintViolated(string ItemLabel, string Operation, string Constraint)

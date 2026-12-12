@@ -232,6 +232,80 @@ public class StateLockingTests
   }
 
   [Test]
+  public async Task ASaveThatOutlivesTheLease_KeepsItsWriterSlot()
+  {
+    var locking = Locking(
+      lease: TimeSpan.FromMilliseconds(300),
+      renewal: TimeSpan.FromMilliseconds(50)
+    );
+    var first = Held(await Acquire(locking, StateLockMode.Shared));
+    var second = Held(await Acquire(locking, StateLockMode.Shared));
+    var store = StateLocking.LockOf(Document())!;
+    var saving = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    // The first run's save runs three leases long.
+    var slow = first.WritingAsync(
+      Document(),
+      async () =>
+      {
+        saving.SetResult();
+        await release.Task;
+        return true;
+      },
+      CancellationToken.None
+    );
+    await saving.Task;
+    await Task.Delay(900);
+    var record = ((EffResult<StateLockRecord?>.Success)await store.ReadLock().Run()).Value!;
+    var content = StateLockContent.Parse(record, out _)!;
+
+    Assert.That(content.Writer?.Id, Is.EqualTo(first.Id));
+    Assert.That(content.Writer!.ExpiresAt, Is.GreaterThan(DateTimeOffset.UtcNow));
+
+    // The second run's save waits for it rather than writing mid-save.
+    var secondSaved = false;
+    var other = second.WritingAsync(
+      Document(),
+      () =>
+      {
+        secondSaved = true;
+        return Task.FromResult(true);
+      },
+      CancellationToken.None
+    );
+    await Task.Delay(300);
+    Assert.That(secondSaved, Is.False);
+    release.SetResult();
+    await slow;
+    await other;
+    Assert.That(secondSaved, Is.True);
+  }
+
+  [Test]
+  public async Task Acquiring_CancelledPartWay_LetsGoOfTheLocksItTook()
+  {
+    using var cancel = new CancellationTokenSource();
+    var contended = FakeStateStores.Document(new ContendedLockStore(cancel), "other");
+    var locking = Locking();
+
+    Assert.ThrowsAsync(
+      Is.InstanceOf<OperationCanceledException>(),
+      () =>
+        locking.AcquireAsync(
+          [Document("a.json"), contended],
+          StateLockMode.Shared,
+          "run",
+          TimeSpan.Zero,
+          cancel.Token
+        )
+    );
+
+    // a.json was taken before the cancellation, and let go after it.
+    Held(await Acquire(locking, StateLockMode.Exclusive, default, Document("a.json")));
+  }
+
+  [Test]
   public async Task TwoItemsOverOneDocument_ShareOneLock()
   {
     var locking = Locking();

@@ -10,7 +10,7 @@ namespace Flowthru.Core.SourceGenerators.Catalog;
 /// <summary>
 /// Reads a catalog item's declaration from its property's syntax: the
 /// <c>Declare(Item.Of&lt;T&gt;(…)…)</c> chain, and the capability opt-ins and
-/// use restrictions it calls. Generators and analyzers judge the same
+/// constraints it calls. Generators and analyzers judge the same
 /// declaration the same way.
 /// </summary>
 /// <remarks>
@@ -39,17 +39,17 @@ namespace Flowthru.Core.SourceGenerators.Catalog;
 /// </remarks>
 internal static class ItemDeclarationSyntax
 {
-  /// <summary>The restriction that forbids writing the item.</summary>
+  /// <summary>The constraint that forbids writing the item.</summary>
   public const string ReadOnly = "ReadOnly";
 
-  /// <summary>The restriction that forbids reading the item.</summary>
+  /// <summary>The constraint that forbids reading the item.</summary>
   public const string WriteOnly = "WriteOnly";
 
   /// <summary>How many helpers deep a chain is followed.</summary>
   public const int MaxHelperDepth = 8;
 
-  /// <summary>The use restrictions a chain can call that the analyzers judge steps by.</summary>
-  public static readonly ImmutableArray<string> Restrictions = ImmutableArray.Create(
+  /// <summary>The constraints a chain can call that the analyzers judge steps by.</summary>
+  public static readonly ImmutableArray<string> Constraints = ImmutableArray.Create(
     ReadOnly,
     WriteOnly
   );
@@ -156,7 +156,7 @@ internal static class ItemDeclarationSyntax
   private sealed class Reader(Compilation? compilation, CancellationToken cancellationToken)
   {
     private readonly List<string> _optIns = new();
-    private readonly List<string> _restrictions = new();
+    private readonly List<string> _constraints = new();
     private readonly List<InvocationExpressionSyntax> _binds = new();
     private readonly HashSet<ISymbol> _following = new(SymbolEqualityComparer.Default);
     private bool _viaHelper;
@@ -170,16 +170,16 @@ internal static class ItemDeclarationSyntax
         return null;
       _optIns.Reverse();
       _binds.Reverse();
-      var restrictions = new List<string>();
-      for (var i = _restrictions.Count - 1; i >= 0; i--)
+      var constraints = new List<string>();
+      for (var i = _constraints.Count - 1; i >= 0; i--)
       {
-        if (!restrictions.Contains(_restrictions[i]))
-          restrictions.Add(_restrictions[i]);
+        if (!constraints.Contains(_constraints[i]))
+          constraints.Add(_constraints[i]);
       }
       return new Declaration(
         of,
         _optIns.ToImmutableArray(),
-        restrictions.ToImmutableArray(),
+        constraints.ToImmutableArray(),
         _binds.ToImmutableArray(),
         _viaHelper
       );
@@ -249,8 +249,8 @@ internal static class ItemDeclarationSyntax
     {
       if (OptIns.Contains(name))
         _optIns.Add(name);
-      if (Restrictions.Contains(name) && call.ArgumentList.Arguments.Count == 0)
-        _restrictions.Add(name);
+      if (Constraints.Contains(name) && call.ArgumentList.Arguments.Count == 0)
+        _constraints.Add(name);
       if (name == "Bind")
         _binds.Add(call);
     }
@@ -345,7 +345,7 @@ internal static class ItemDeclarationSyntax
       if (
         compilation is null
         || OptIns.Contains(name)
-        || Restrictions.Contains(name)
+        || Constraints.Contains(name)
         || name == "Bind"
       )
         return null;
@@ -446,8 +446,8 @@ internal static class ItemDeclarationSyntax
   /// <summary>An item declaration read from syntax.</summary>
   /// <param name="Of">The <c>Item.Of&lt;T&gt;(label)</c> call that starts the chain.</param>
   /// <param name="OptIns">The capability opt-ins the chain calls, in chain order.</param>
-  /// <param name="Restrictions">
-  /// The use restrictions (<c>ReadOnly</c>, <c>WriteOnly</c>) the chain calls, in chain order.
+  /// <param name="Constraints">
+  /// The constraints (<c>ReadOnly</c>, <c>WriteOnly</c>) the chain calls, in chain order.
   /// </param>
   /// <param name="Binds">The <c>.Bind(…)</c> calls the chain makes, in chain order.</param>
   /// <param name="ViaHelper">
@@ -457,7 +457,7 @@ internal static class ItemDeclarationSyntax
   public sealed record Declaration(
     InvocationExpressionSyntax Of,
     ImmutableArray<string> OptIns,
-    ImmutableArray<string> Restrictions,
+    ImmutableArray<string> Constraints,
     ImmutableArray<InvocationExpressionSyntax> Binds,
     bool ViaHelper
   );

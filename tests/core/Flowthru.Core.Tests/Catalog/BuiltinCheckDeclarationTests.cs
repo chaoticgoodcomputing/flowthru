@@ -53,7 +53,7 @@ public class BuiltinCheckDeclarationTests
   }
 
   [Test]
-  public void Builtins_SurviveBindRestrictionAndCheckGroup_InAnyOrder()
+  public void Builtins_SurviveBindConstraintAndCheckGroup_InAnyOrder()
   {
     var anchor = Item.Of<IEnumerable<Company>>("Companies")
       .CheckExists()
@@ -66,8 +66,7 @@ public class BuiltinCheckDeclarationTests
             .CheckEach(condition: c => c.Rating >= 0m, label: "rating should not be negative")
       )
       .Observe(metric: rows => rows.Count(), label: "row count")
-      .CheckConformsToSchema(at: CheckAt.PreFlightSample)
-      .Bind(b => b.Memory());
+      .CheckConformsToSchema(at: CheckAt.PreFlightSample);
 
     Assert.That(
       anchor.Builtins.Select(b => (b.Label, b.At)),

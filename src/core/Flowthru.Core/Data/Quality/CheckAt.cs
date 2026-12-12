@@ -23,7 +23,7 @@ public enum CheckAt
   [SerializedEnum("auto")]
   Auto = 0,
 
-  /// <summary>Pre-flight, on a sample of the stored rows (<c>--depth shallow</c> and deeper).</summary>
+  /// <summary>Pre-flight, on a sample of the stored rows (<c>--validation-depth shallow</c> and deeper).</summary>
   /// <remarks>
   /// Only the sample is read when the binding streams rows and the item is
   /// declared as <c>IEnumerable&lt;TRow&gt;</c>. An item declared as
@@ -33,7 +33,7 @@ public enum CheckAt
   [SerializedEnum("pre-flight-sample")]
   PreFlightSample = 1 << 0,
 
-  /// <summary>Pre-flight, on every stored row (<c>--depth deep</c>).</summary>
+  /// <summary>Pre-flight, on every stored row (<c>--validation-depth deep</c>).</summary>
   [SerializedEnum("pre-flight-full")]
   PreFlightFull = 1 << 1,
 

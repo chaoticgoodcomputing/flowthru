@@ -63,7 +63,7 @@ Other prefixes:
 
 The catalog analyzers ([FT1102](./FT1102.md), [FT1414](./FT1414.md),
 [FT1415](./FT1415.md), [FT1417](./FT1417.md), [FT1419](./FT1419.md),
-[FT1425](./FT1425.md)) judge an item by reading its declaration. They read:
+[FT1425](./FT1425.md), [FT1426](./FT1426.md)) judge an item by reading its declaration. They read:
 
 - an anchor chain written inline: `Declare(Item.Of<T>("Orders")…)`;
 - a chain built by a helper in the same project, when the helper's body is the
@@ -146,12 +146,13 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT1413 | Environment case is not sealed | [FT1413](./FT1413.md) |
 | FT1414 | Capability view on an item whose declaration doesn't opt in | [FT1414](./FT1414.md) |
 | FT1415 | Write-only catalog item used as step input | [FT1415](./FT1415.md) |
-| FT1416 | `.Constrain(…)` is replaced by restrictions and opt-ins | [FT1416](./FT1416.md) |
+| FT1416 | `.Constrain(…)` is replaced by constraints and opt-ins | [FT1416](./FT1416.md) |
 | FT1417 | Capability opt-in declared after `.Bind(…)` | [FT1417](./FT1417.md) |
 | FT1418 | Removed `StorageTraits` member | [FT1418](./FT1418.md) |
 | FT1419 | Recorded metadata item isn't declared `.Persistent()` | [FT1419](./FT1419.md) |
 | FT1420 | `BindRecordedMetadata` override returns an untyped binding | [FT1420](./FT1420.md) |
 | FT1425 | Step output whose binding can only be read | [FT1425](./FT1425.md) |
+| FT1426 | Item declaration binds twice | [FT1426](./FT1426.md) |
 | FT2001 | Single-producer invariant violated | no page yet |
 | FT2002 | Step type alignment violated | no page yet |
 | FT2010 | Schema property uses a set type that may not round-trip | no page yet |
@@ -170,6 +171,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT3013 | Pre-flight: read-only item written | [FT3013](./FT3013.md) |
 | FT3014 | Pre-flight: cache manifest refused | [FT3014](./FT3014.md) |
 | FT3015 | Pre-flight: check timing a step can't honor | [FT3015](./FT3015.md) |
+| FT3016 | Pre-flight: a selector matches nothing | [FT3016](./FT3016.md) |
 | FT3020 | Pre-flight: recorded state needs `flowthru migrate` | [FT3020](./FT3020.md) |
 | FT3021 | Pre-flight: recorded metadata refused | [FT3021](./FT3021.md) |
 | FT3022 | Pre-flight: a staging item can't be published | [FT3022](./FT3022.md) |

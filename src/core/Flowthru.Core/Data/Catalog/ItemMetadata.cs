@@ -9,11 +9,11 @@ namespace Flowthru.Data.Catalog;
 /// Catalog metadata for one item: the description from the catalog
 /// property's <c>/// &lt;summary&gt;</c>, the custom properties from its
 /// custom XML doc elements
-/// (<c>/// &lt;owner&gt;data-platform&lt;/owner&gt;</c>), and the schema
+/// (<c>/// &lt;grain&gt;one row per order&lt;/grain&gt;</c>), and the schema
 /// fields with their authoritative definitions.
 /// </summary>
 /// <param name="Description">The item's <c>&lt;summary&gt;</c> text; <c>null</c> when undocumented.</param>
-/// <param name="CustomProperties">Custom doc elements by element name, such as <c>owner</c>.</param>
+/// <param name="CustomProperties">Custom doc elements by element name, such as <c>grain</c>.</param>
 /// <param name="Fields">The item's row-type fields; empty for non-record row types.</param>
 public sealed record ItemMetadata(
   string? Description,

@@ -15,7 +15,7 @@ namespace Flowthru.Core.Tests.Validation;
 /// <c>BeforeWrite</c> writes nothing, <c>AfterWrite</c> with staged writes
 /// doesn't publish, <c>AfterWrite</c> without them fails the step and leaves
 /// the data, <c>BeforeRead</c> stops the consumer, and pre-flight stops the
-/// run. <c>--depth</c> selects the pre-flight tiers.
+/// run. <c>--validation-depth</c> selects the pre-flight tiers.
 /// </summary>
 [TestFixture]
 [Category("Validation")]

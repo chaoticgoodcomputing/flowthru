@@ -11,8 +11,9 @@ namespace Flowthru.State;
 /// <remarks>
 /// A lock nobody renews frees itself when its lease expires, so breaking one
 /// is only for not waiting that long, or for a lock record that can't be
-/// read. Breaking a live holder's lock makes it lose its lease: it still
-/// saves its state, and reports that it lost the lock (FT4011).
+/// read. A holder whose lease is live is still running, so it is broken only
+/// when forced; it then loses its lease, still saves its state, and reports
+/// that it lost the lock (FT4011).
 /// </remarks>
 public sealed class StateLocks
 {
@@ -69,13 +70,21 @@ public sealed class StateLocks
   /// <summary>
   /// Remove the holders <paramref name="holderIds"/> names from every
   /// document's lock (with the writer slot, when one of them holds it); with
-  /// <paramref name="all"/>, reset every lock record, an unreadable one
-  /// included.
+  /// <paramref name="all"/>, every holder, and reset an unreadable lock
+  /// record. A holder whose lease is still live is kept, and reported in
+  /// <see cref="StateLockStatus.Refused"/>, unless <paramref name="force"/>
+  /// is set: it is still running, and breaking its lock lets another
+  /// operation in while it works.
   /// </summary>
+  /// <param name="holderIds">The holders to remove.</param>
+  /// <param name="all">Every holder instead of <paramref name="holderIds"/>.</param>
+  /// <param name="force">Remove holders whose lease is live too.</param>
+  /// <param name="cancellationToken">Cancellation.</param>
   /// <returns>Each document's lock after the change, with the holders removed from it.</returns>
   public async Task<IReadOnlyList<StateLockStatus>> BreakAsync(
     IReadOnlyCollection<string> holderIds,
     bool all = false,
+    bool force = false,
     CancellationToken cancellationToken = default
   )
   {
@@ -89,13 +98,19 @@ public sealed class StateLocks
         statuses.Add(new StateLockStatus(location, [], null, CanLock: false, Problem: null));
         continue;
       }
+      IReadOnlyList<StateLockHolder> refused = [];
       var (removed, failure) = await Locking
         .UpdateAsync<IReadOnlyList<StateLockHolder>>(
           store,
-          (content, _) =>
+          (content, now) =>
           {
-            var breaking = content.Holders.Where(h => all || ids.Contains(h.Id)).ToList();
-            var writerBroken = content.Writer is { } w && (all || ids.Contains(w.Id));
+            var named = content.Holders.Where(h => all || ids.Contains(h.Id)).ToList();
+            refused = force ? [] : named.Where(h => h.ExpiresAt > now).ToList();
+            var breaking = named.Except(refused).ToList();
+            var writerBroken =
+              content.Writer is { } w
+              && (all || ids.Contains(w.Id))
+              && !refused.Any(h => h.Id == w.Id);
             return breaking.Count == 0 && !writerBroken
               ? (null, [])
               : (
@@ -116,6 +131,7 @@ public sealed class StateLocks
       ) with
       {
         Removed = removed ?? [],
+        Refused = failure is null ? refused : [],
       };
       statuses.Add(failure is null ? after : after with { Problem = failure });
     }
@@ -172,4 +188,11 @@ public sealed record StateLockStatus(
 {
   /// <summary>The holders <see cref="StateLocks.BreakAsync"/> removed; empty otherwise.</summary>
   public IReadOnlyList<StateLockHolder> Removed { get; init; } = [];
+
+  /// <summary>
+  /// The holders <see cref="StateLocks.BreakAsync"/> was asked to remove but
+  /// kept, because their lease is still live and it wasn't forced; empty
+  /// otherwise.
+  /// </summary>
+  public IReadOnlyList<StateLockHolder> Refused { get; init; } = [];
 }

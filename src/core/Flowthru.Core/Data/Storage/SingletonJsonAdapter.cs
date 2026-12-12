@@ -257,7 +257,7 @@ public sealed class SingletonJsonAdapter<T>
         return stagedAdapter
           .Save(data)
           .Map(_ => (IStagedWrite<T>)new StagedDocument(stagedAdapter, staged))
-          .Catch(failed => staged.Discard().Bind(_ => FlowIO.Fail<IStagedWrite<T>>(failed)));
+          .Catch(failed => Flow.CleanupDeadline.DiscardThenFail<IStagedWrite<T>>(staged, failed));
       });
   }
 
@@ -273,9 +273,9 @@ public sealed class SingletonJsonAdapter<T>
 
   /// <inheritdoc/>
   /// <remarks>Forwards to the medium; a no-op when its staging can't be left behind.</remarks>
-  public FlowIO<FlowUnit> RemoveStagedLeftovers() =>
+  public FlowIO<FlowUnit> RemoveStagedLeftovers(DateTimeOffset writtenBefore) =>
     _medium is ISupportsStagedLeftoverCleanup cleanup
-      ? cleanup.RemoveStagedLeftovers()
+      ? cleanup.RemoveStagedLeftovers(writtenBefore)
       : FlowIO.Pure(FlowUnit.Default);
 
   /// <inheritdoc/>

@@ -60,7 +60,9 @@ public class StagedLeftoverCleanupTests
     File.WriteAllText(PathOf(".other.json.flowthru-staged-0123"), "[]");
     File.WriteAllText(PathOf(".rows.json.keep"), "");
 
-    await Value(new FileStorageMedium(PathOf("rows.json")).RemoveStagedLeftovers());
+    await Value(
+      new FileStorageMedium(PathOf("rows.json")).RemoveStagedLeftovers(DateTimeOffset.MaxValue)
+    );
 
     Assert.That(
       Directory.GetFiles(_dir).Select(Path.GetFileName),
@@ -73,7 +75,7 @@ public class StagedLeftoverCleanupTests
   {
     var medium = new FileStorageMedium(Path.Combine(_dir, "missing", "rows.json"));
 
-    var result = await medium.RemoveStagedLeftovers().Run();
+    var result = await medium.RemoveStagedLeftovers(DateTimeOffset.MaxValue).Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Success>());
   }
@@ -85,7 +87,9 @@ public class StagedLeftoverCleanupTests
 
     var adapter = Adapter("rows.json");
     Assert.That(adapter, Is.InstanceOf<ISupportsStagedLeftoverCleanup>());
-    await Value(((ISupportsStagedLeftoverCleanup)adapter).RemoveStagedLeftovers());
+    await Value(
+      ((ISupportsStagedLeftoverCleanup)adapter).RemoveStagedLeftovers(DateTimeOffset.MaxValue)
+    );
 
     Assert.That(Directory.GetFiles(_dir), Is.Empty);
   }
@@ -104,7 +108,7 @@ public class StagedLeftoverCleanupTests
       "*.txt",
       path => new TextFileStorageAdapter(path)
     );
-    await Value(adapter.RemoveStagedLeftovers());
+    await Value(adapter.RemoveStagedLeftovers(DateTimeOffset.MaxValue));
 
     Assert.That(
       Directory.EnumerateFileSystemEntries(_dir).Select(Path.GetFileName),
@@ -134,7 +138,7 @@ public class StagedLeftoverCleanupTests
     Write(".flowthru-staged-0123.replaced/a.txt", "old a");
     Write("b.txt", "old b");
 
-    await Value(TextDirectory().RemoveStagedLeftovers());
+    await Value(TextDirectory().RemoveStagedLeftovers(DateTimeOffset.MaxValue));
 
     Assert.That(Entries(), Is.EquivalentTo(new[] { "a.txt", "b.txt" }));
     Assert.That(File.ReadAllText(PathOf("a.txt")), Is.EqualTo("old a"));
@@ -153,7 +157,7 @@ public class StagedLeftoverCleanupTests
     Write("a.txt", "new a");
     Write("c.txt", "new c");
 
-    await Value(TextDirectory().RemoveStagedLeftovers());
+    await Value(TextDirectory().RemoveStagedLeftovers(DateTimeOffset.MaxValue));
 
     Assert.That(Entries(), Is.EquivalentTo(new[] { "a.txt", "b.txt" }));
     Assert.That(File.ReadAllText(PathOf("a.txt")), Is.EqualTo("old a"));
@@ -168,7 +172,7 @@ public class StagedLeftoverCleanupTests
     Write(".flowthru-staged-0123.placed/a.txt", "");
     Write("a.txt", "new a");
 
-    await Value(TextDirectory().RemoveStagedLeftovers());
+    await Value(TextDirectory().RemoveStagedLeftovers(DateTimeOffset.MaxValue));
 
     Assert.That(Entries(), Is.EquivalentTo(new[] { "a.txt" }));
     Assert.That(File.ReadAllText(PathOf("a.txt")), Is.EqualTo("new a"));

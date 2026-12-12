@@ -303,6 +303,64 @@ public class StateLockFlowTests
     );
   }
 
+  /// <summary>Plant staging beside mid.json, last written <paramref name="age"/> ago.</summary>
+  private string PlantStaging(string suffix, TimeSpan age)
+  {
+    var path = PathOf($".mid.json.flowthru-staged-{suffix}");
+    File.WriteAllText(path, "[]");
+    File.SetLastWriteTimeUtc(path, DateTime.UtcNow - age);
+    return path;
+  }
+
+  [Test]
+  public async Task ARun_KeepsStagingAnotherLiveRunMayStillPublish()
+  {
+    WriteInput(new Company("C1", 0.5m));
+    // Another run took the lock ten minutes ago and is still writing.
+    var other = new StateLockHolder(
+      "other-run",
+      StateLockMode.Shared,
+      "run",
+      "elsewhere",
+      1,
+      DateTimeOffset.UtcNow - TimeSpan.FromMinutes(10),
+      DateTimeOffset.UtcNow + TimeSpan.FromMinutes(10)
+    );
+    await StateLocking
+      .LockOf(Metadata())!
+      .WriteLock(
+        new StateLockContent(StateLockContent.CurrentVersion, [other], null).Serialize(),
+        null
+      )
+      .Run();
+    // Staged since it took the lock, but long enough ago to be past any lease.
+    var inFlight = PlantStaging("inflight", TimeSpan.FromMinutes(5));
+    // Staged before it took the lock: no live run's.
+    var crashed = PlantStaging("crashed", TimeSpan.FromHours(1));
+    using var host = Host();
+
+    var result = await host.GetRequiredService<IFlowthruService>().RunAsync();
+
+    Assert.That(result.IsSuccess, Is.True, string.Join("; ", result.StepResults));
+    Assert.That(File.Exists(inFlight), Is.True, "the other run's staging was swept");
+    Assert.That(File.Exists(crashed), Is.False, "a crashed run's staging was kept");
+  }
+
+  [Test]
+  public async Task ARun_AloneInTheLock_SweepsOnlyStagingOlderThanALease()
+  {
+    WriteInput(new Company("C1", 0.5m));
+    var fresh = PlantStaging("fresh", TimeSpan.FromSeconds(1));
+    var stale = PlantStaging("stale", TimeSpan.FromMinutes(5));
+    using var host = Host();
+
+    var result = await host.GetRequiredService<IFlowthruService>().RunAsync();
+
+    Assert.That(result.IsSuccess, Is.True, string.Join("; ", result.StepResults));
+    Assert.That(File.Exists(fresh), Is.True, "staging younger than a lease may be a run's");
+    Assert.That(File.Exists(stale), Is.False);
+  }
+
   [Test]
   public async Task Unlock_ListsTheHolders_AndBreaksOnlyTheOneNamed()
   {
@@ -328,10 +386,50 @@ public class StateLockFlowTests
     Assert.That(listed.Location, Is.EqualTo(PathOf("metadata.json") + ".lock"));
     Assert.That(listed.Holders.Select(h => h.Id), Is.EquivalentTo(new[] { first.Id, second.Id }));
 
-    var broken = (await locks.BreakAsync([first.Id])).Single();
+    var kept = (await locks.BreakAsync([first.Id])).Single();
+
+    Assert.That(kept.Removed, Is.Empty, "a live holder is broken only when forced");
+    Assert.That(kept.Refused.Select(h => h.Id), Is.EqualTo(new[] { first.Id }));
+    Assert.That(kept.Holders, Has.Count.EqualTo(2));
+
+    var broken = (await locks.BreakAsync([first.Id], force: true)).Single();
 
     Assert.That(broken.Removed.Select(h => h.Id), Is.EqualTo(new[] { first.Id }));
+    Assert.That(broken.Refused, Is.Empty);
     Assert.That(broken.Holders.Select(h => h.Id), Is.EqualTo(new[] { second.Id }));
+  }
+
+  [Test]
+  public async Task UnlockAll_KeepsLiveHolders_AndRemovesThoseWhoseLeaseLapsed()
+  {
+    var store = StateLocking.LockOf(Metadata())!;
+    var now = DateTimeOffset.UtcNow;
+    StateLockHolder Holder(string id, string operation, StateLockMode mode, TimeSpan expiresIn) =>
+      new(id, mode, operation, "host", 1, now - TimeSpan.FromMinutes(1), now + expiresIn);
+    await store
+      .WriteLock(
+        new StateLockContent(
+          StateLockContent.CurrentVersion,
+          [
+            Holder("gone", "run", StateLockMode.Shared, TimeSpan.FromSeconds(-5)),
+            Holder("live", "migrate", StateLockMode.Exclusive, TimeSpan.FromMinutes(5)),
+          ],
+          null
+        ).Serialize(),
+        null
+      )
+      .Run();
+    using var host = Host();
+    var locks = host.GetRequiredService<StateLocks>();
+
+    var after = (await locks.BreakAsync([], all: true)).Single();
+
+    Assert.That(after.Removed.Select(h => h.Id), Is.EqualTo(new[] { "gone" }));
+    Assert.That(after.Refused.Select(h => h.Id), Is.EqualTo(new[] { "live" }));
+    Assert.That(after.Holders.Select(h => h.Id), Is.EqualTo(new[] { "live" }));
+
+    var forced = (await locks.BreakAsync([], all: true, force: true)).Single();
+    Assert.That(forced.Holders, Is.Empty);
   }
 
   [Test]
@@ -369,7 +467,7 @@ public class StateLockFlowTests
     var holder = (await host.GetRequiredService<StateLocks>().ListAsync())
       .Single()
       .Holders.Single();
-    await host.GetRequiredService<StateLocks>().BreakAsync([holder.Id]);
+    await host.GetRequiredService<StateLocks>().BreakAsync([holder.Id], force: true);
     gate.SetResult();
     var result = await run;
 

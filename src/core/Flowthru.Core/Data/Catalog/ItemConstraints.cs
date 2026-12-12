@@ -1,9 +1,9 @@
 namespace Flowthru.Data.Catalog;
 
 /// <summary>
-/// What an item's declaration restricts flows to doing with it:
+/// How an item's declaration constrains what flows do with it:
 /// <c>.ReadOnly()</c>, <c>.WriteOnly()</c>, <c>.MaxWriters(n)</c> and
-/// <c>.MaxReaders(n)</c>. A restriction is a declared value, not a requirement
+/// <c>.MaxReaders(n)</c>. A constraint is a declared value, not a requirement
 /// on the binding: any binding satisfies it, so it is decided from the
 /// declaration alone, in every environment, without building an adapter.
 /// </summary>
@@ -22,7 +22,7 @@ namespace Flowthru.Data.Catalog;
 /// </remarks>
 public sealed record ItemConstraints
 {
-  /// <summary>No restrictions.</summary>
+  /// <summary>No constraints.</summary>
   public static ItemConstraints Empty { get; } = new();
 
   /// <summary><c>true</c> when no step may write the item (<c>.ReadOnly()</c>).</summary>
@@ -45,25 +45,25 @@ public sealed record ItemConstraints
   /// </summary>
   public int? MaxReaders { get; init; }
 
-  /// <summary><c>true</c> when the declaration restricts nothing.</summary>
+  /// <summary><c>true</c> when the declaration has no constraints.</summary>
   public bool IsEmpty => this == Empty;
 
-  /// <summary>These restrictions, with the item made read-only.</summary>
+  /// <summary>These constraints, with the item made read-only.</summary>
   internal ItemConstraints WithReadOnly(string label) =>
     WriteOnly ? throw Contradiction(label) : this with { ReadOnly = true };
 
-  /// <summary>These restrictions, with the item made write-only.</summary>
+  /// <summary>These constraints, with the item made write-only.</summary>
   internal ItemConstraints WithWriteOnly(string label) =>
     ReadOnly ? throw Contradiction(label) : this with { WriteOnly = true };
 
-  /// <summary>These restrictions, with at most <paramref name="writers"/> concurrent writers.</summary>
+  /// <summary>These constraints, with at most <paramref name="writers"/> concurrent writers.</summary>
   internal ItemConstraints WithMaxWriters(int writers)
   {
     ArgumentOutOfRangeException.ThrowIfLessThan(writers, 1);
     return this with { MaxWriters = Math.Min(writers, MaxWriters ?? int.MaxValue) };
   }
 
-  /// <summary>These restrictions, with at most <paramref name="readers"/> concurrent readers.</summary>
+  /// <summary>These constraints, with at most <paramref name="readers"/> concurrent readers.</summary>
   internal ItemConstraints WithMaxReaders(int readers)
   {
     ArgumentOutOfRangeException.ThrowIfLessThan(readers, 1);
