@@ -14,7 +14,7 @@ namespace Flowthru.Data.Catalog;
 /// </summary>
 /// <remarks>
 /// Listing declares every item of every catalog, so each binding resolves as
-/// a run would resolve it: configuration overrides and the data root applied,
+/// a run would resolve it: configuration overrides applied, roots resolved,
 /// the live adapter built. A secret never reaches a listing
 /// (<see cref="BindingValueListing.Redacted"/>).
 /// </remarks>

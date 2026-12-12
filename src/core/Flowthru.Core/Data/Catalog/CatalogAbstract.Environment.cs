@@ -22,7 +22,7 @@ namespace Flowthru.Data.Catalog;
 ///     Declare(Item.Of&lt;IEnumerable&lt;PreprocessedCompanySchema&gt;&gt;("PreprocessedCompanies")
 ///       .Bind((env, b) =&gt; env switch
 ///       {
-///         Development =&gt; b.Parquet().AtPath("_02_Intermediate/preprocessed_companies.parquet"),
+///         Development =&gt; b.Parquet().OnLocal(LocalRoot.Data).At("_02_Intermediate/preprocessed_companies.parquet"),
 ///         Staging or Production =&gt; b.Using&lt;SpaceflightsDbContext&gt;().EFCoreQuery(),
 ///       }));
 /// }

@@ -119,6 +119,12 @@ public static class PreFlightErrorClassifier
         bf.Message,
         bf
       ),
+      PreFlightError.RootUnbound ru => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightRootUnbound,
+        "RootUnbound",
+        ru.Message,
+        ru
+      ),
       PreFlightError.SliceMatchesNothing sm => new PreFlightErrorReport(
         FlowthruDiagnosticCodes.PreFlightSliceMatchesNothing,
         "SliceMatchesNothing",

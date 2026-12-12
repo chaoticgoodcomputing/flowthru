@@ -2,15 +2,15 @@ namespace Flowthru.Data.Catalog;
 
 /// <summary>
 /// Ways to give a catalog built outside a host what a registered catalog gets
-/// from it: a <see cref="BindingContext"/> (data root, services,
+/// from it: a <see cref="BindingContext"/> (roots, services,
 /// configuration).
 /// </summary>
 public static class HandBuiltCatalogExtensions
 {
   /// <summary>
   /// Give a catalog constructed outside DI the <see cref="BindingContext"/> its
-  /// items bind against: relative paths resolve against
-  /// <see cref="BindingContext.DataRoot"/>, <c>b.Using&lt;TService&gt;()</c>
+  /// items bind against: local bindings find their roots in
+  /// <see cref="BindingContext.Roots"/>, <c>b.Using&lt;TService&gt;()</c>
   /// bindings take their service from <see cref="BindingContext.Services"/>,
   /// and <c>Flowthru:Catalog:&lt;Label&gt;:&lt;Key&gt;</c> overrides come from
   /// <see cref="BindingContext.Configuration"/>. A catalog registered with
@@ -20,7 +20,7 @@ public static class HandBuiltCatalogExtensions
   /// <example>
   /// <code>
   /// var shard = new CountryShardCatalog("France")
-  ///   .WithBindingContext(new BindingContext(dataRoot: dataPath));
+  ///   .WithBindingContext(new BindingContext().WithRoot(LocalRoot.Data, dataPath));
   /// </code>
   /// </example>
   /// <param name="catalog">The hand-built catalog.</param>

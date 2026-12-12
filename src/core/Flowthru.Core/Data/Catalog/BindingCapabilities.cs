@@ -206,11 +206,11 @@ public interface IStagingMedium : IWritableMedium { }
 /// <para>
 /// The derivation is a description, like the binding it comes from: no I/O,
 /// no services. Core derives it from the binding the selected environment
-/// resolved (after configuration overrides and the data root), so every
+/// resolved (after configuration overrides), so every
 /// environment's binding derives its own staging binding. Configuration
 /// under the staging item's label (<c>Orders.Staging</c>) then overrides the
-/// derived binding's values, and a relative local path resolves against the
-/// data root.
+/// derived binding's values, and a derived local path stays on the item's
+/// root.
 /// </para>
 /// </remarks>
 public interface IStageableBinding

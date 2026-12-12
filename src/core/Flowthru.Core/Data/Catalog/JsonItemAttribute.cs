@@ -5,14 +5,15 @@ namespace Flowthru.Data.Catalog;
 /// <summary>
 /// Marks a partial <see cref="IItem{T}"/> property as JSON-backed. The
 /// source generator emits the property body,
-/// <c>Declare(Item.Of&lt;T&gt;("Name").Bind(b =&gt; b.Json().AtPath("path")))</c>:
+/// <c>Declare(Item.Of&lt;T&gt;("Name").Bind(b =&gt; b.Json().OnLocal(LocalRoot.Data).At("path")))</c>:
 /// the label is the property name and the container type is the property's.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The path is a binding value like any other: relative paths resolve
-/// against the host's data root, and
-/// <c>Flowthru:Catalog:&lt;Name&gt;:Path</c> overrides it. Declare the item
+/// The path is a binding value like any other: a relative path is under the
+/// well-known root <see cref="LocalRoot.Data"/>, an absolute one is bound
+/// with <c>AtPath</c>, and <c>Flowthru:Catalog:&lt;Name&gt;:Path</c>
+/// overrides it. Declare the item
 /// by hand when it needs checks, constraints or another format.
 /// </para>
 /// <para>
@@ -30,7 +31,7 @@ namespace Flowthru.Data.Catalog;
 [ExcludeFromCodeCoverage] // Decorator only; behaviour exercised through CatalogPropertyGenerator output.
 public sealed class JsonItemAttribute : Attribute
 {
-  /// <summary>The JSON file path (relative or absolute).</summary>
+  /// <summary>The JSON file path: relative to <see cref="LocalRoot.Data"/>, or absolute.</summary>
   public string Path { get; }
 
   public JsonItemAttribute(string path)

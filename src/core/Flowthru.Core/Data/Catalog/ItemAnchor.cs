@@ -154,7 +154,7 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
 
   /// <summary>
   /// Resolve <paramref name="declared"/> against <paramref name="context"/>
-  /// (configuration overrides, data root) and collect the capability evidence
+  /// (configuration overrides) and collect the capability evidence
   /// the opt-ins project from it.
   /// </summary>
   internal virtual (IBinding<T> Resolved, IReadOnlyList<CapabilityEvidence> Evidence) Resolve(
@@ -556,7 +556,7 @@ public sealed class ItemAnchor<T, TEnv> : ItemAnchorBase<T, TEnv, ItemAnchor<T, 
 
   /// <summary>
   /// Bind the item in every environment. The builder's members return
-  /// binding descriptions (<c>b.Memory()</c>, <c>b.Json().AtPath(…)</c>);
+  /// binding descriptions (<c>b.Memory()</c>, <c>b.Json().OnLocal(…).At(…)</c>);
   /// nothing here performs I/O or resolves services.
   /// </summary>
   public ItemAnchor<T, TEnv> Bind(Func<BindingBuilder<T>, IBinding<T>> bind)
@@ -617,7 +617,7 @@ public sealed class ItemAnchor<T, TEnv> : ItemAnchorBase<T, TEnv, ItemAnchor<T, 
 /// <code>
 /// public IItem&lt;IEnumerable&lt;CompanySchema&gt;&gt; Companies =&gt;
 ///   Declare(Item.Of&lt;IEnumerable&lt;CompanySchema&gt;&gt;("Companies")
-///     .Bind(b =&gt; b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
+///     .Bind(b =&gt; b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv")));
 ///
 /// // An intermediate with no Bind lives in memory.
 /// public IItem&lt;IEnumerable&lt;CompanySchema&gt;&gt; XTrain =&gt;

@@ -5,12 +5,12 @@ namespace Flowthru.Data.Catalog;
 /// <summary>
 /// Base record for a <b>file format</b>: the half of a file binding that says
 /// how values become bytes, with its options and no location. A medium
-/// supplies the location: <c>b.Json().AtPath("orders.json")</c> for a local
-/// file, or a medium package's own method for a remote one.
+/// supplies the location: <c>b.Json().OnLocal(Roots.Data).At("orders.json")</c>
+/// for a local file, or a medium package's own method for a remote one.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Format options come before the medium (<c>b.Csv().WithDelimiter(';').AtPath(…)</c>).
+/// Format options come before the medium (<c>b.Csv().WithDelimiter(';').OnLocal(…).At(…)</c>).
 /// A format alone is not a binding, so <c>.Bind(b =&gt; b.Json())</c> doesn't
 /// compile.
 /// </para>
@@ -57,11 +57,27 @@ public abstract record FileFormat<T, TSelf> : IAnd<TSelf, TSelf>
   public abstract IStorageAdapter<T> CreateAdapter(IStorageMedium medium, BindingContext context);
 
   /// <summary>
-  /// Store the value in a local file at <paramref name="path"/>. A relative
-  /// path resolves against the data root registered with <c>UseDataRoot(…)</c>.
-  /// A path with a URI scheme (<c>s3://</c>) is a pre-flight error: bind a
-  /// remote location through its medium's method
-  /// (<c>.OnS3(bucket).At(key)</c>, <c>.OnHttp(baseUri).At(path)</c>).
+  /// Store the value in a local file under <paramref name="root"/>; name the
+  /// file, relative to the root's directory, with
+  /// <see cref="LocalLocation{T, TFormat}.At"/>:
+  /// <c>b.Csv().OnLocal(Roots.Data).At("_01_Raw/companies.csv")</c>. The host
+  /// binds the root (<c>flowthru.BindRoot(Roots.Data, directory)</c>);
+  /// a root nothing binds fails pre-flight.
+  /// </summary>
+  public LocalLocation<T, TSelf> OnLocal(LocalRoot root)
+  {
+    ArgumentNullException.ThrowIfNull(root);
+    return new(this, root);
+  }
+
+  /// <summary>
+  /// Store the value in the local file at <paramref name="path"/>, which must
+  /// be absolute: the escape hatch for a one-off file outside every root. A
+  /// relative path literal is a build error (FT1421) and any other relative
+  /// path a pre-flight error; name its root with
+  /// <c>.OnLocal(root).At(path)</c>. A path with a URI scheme
+  /// (<c>s3://</c>) is a pre-flight error: bind a remote location through its
+  /// medium's method (<c>.OnS3(bucket).At(key)</c>, <c>.OnHttp(baseUri).At(path)</c>).
   /// </summary>
   public FileBinding<T, TSelf, LocalMedium> AtPath(string path) => On(new LocalMedium(path));
 
@@ -117,13 +133,41 @@ public abstract record FileFormat<T, TSelf> : IAnd<TSelf, TSelf>
     return context.Medium
       ?? throw new InvalidOperationException(
         $"The {Format} format needs a medium, but the binding context carries none. "
-          + "Formats are used through a file binding (b.Json().AtPath(…))."
+          + "Formats are used through a file binding (b.Json().OnLocal(root).At(…))."
       );
   }
 
   TSelf IAnd<TSelf, TSelf>.Left => Self;
 
   TSelf IAnd<TSelf, TSelf>.Right => Self;
+}
+
+/// <summary>
+/// A file format and a <see cref="LocalRoot"/>, waiting for the file's path
+/// under the root: <c>.OnLocal(Roots.Data).At("_01_Raw/companies.csv")</c>.
+/// </summary>
+/// <typeparam name="T">The value the file holds.</typeparam>
+/// <typeparam name="TFormat">The file format.</typeparam>
+public sealed class LocalLocation<T, TFormat>
+  where T : notnull
+  where TFormat : FileFormat<T, TFormat>
+{
+  private readonly FileFormat<T, TFormat> _format;
+  private readonly LocalRoot _root;
+
+  internal LocalLocation(FileFormat<T, TFormat> format, LocalRoot root)
+  {
+    _format = format;
+    _root = root;
+  }
+
+  /// <summary>
+  /// Store the value in the file at <paramref name="path"/>, relative to the
+  /// root's directory.
+  /// </summary>
+  /// <exception cref="ArgumentException"><paramref name="path"/> is blank or absolute.</exception>
+  public FileBinding<T, TFormat, LocalMedium> At(string path) =>
+    _format.On(new LocalMedium(_root, path));
 }
 
 /// <summary>

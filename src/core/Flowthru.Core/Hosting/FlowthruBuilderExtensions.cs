@@ -16,31 +16,69 @@ namespace Flowthru.Hosting;
 public static class FlowthruBuilderExtensions
 {
   /// <summary>
-  /// Set the directory that relative paths in item bindings
-  /// (<c>.Bind(b =&gt; b.Csv().AtPath("_01_Raw/companies.csv"))</c>) resolve
-  /// against. Absolute paths and URIs are used as written. Last call wins.
+  /// Say where <paramref name="root"/> is: the directory the local bindings
+  /// that name it (<c>b.Csv().OnLocal(root).At("companies.csv")</c>) sit
+  /// under, e.g. <c>flowthru.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"))</c>.
+  /// Configuration can override it under <c>Flowthru:Roots:&lt;Name&gt;</c>.
+  /// A root a binding names that nothing binds fails pre-flight (FT3019).
   /// </summary>
   /// <param name="builder">The builder.</param>
-  /// <param name="path">The data root directory.</param>
-  public static IFlowthruBuilder UseDataRoot(this IFlowthruBuilder builder, string path)
+  /// <param name="root">The root, as the catalog declares it.</param>
+  /// <param name="directory">
+  /// Its directory, which must be absolute: a root never depends on the
+  /// current directory.
+  /// </param>
+  /// <exception cref="ArgumentException"><paramref name="directory"/> is blank or relative.</exception>
+  /// <exception cref="InvalidOperationException">
+  /// <paramref name="root"/> is already bound to another directory. Binding
+  /// it again to the same directory does nothing; to move it per
+  /// environment, configure <c>Flowthru:Roots:&lt;Name&gt;</c>.
+  /// </exception>
+  public static IFlowthruBuilder BindRoot(
+    this IFlowthruBuilder builder,
+    LocalRoot root,
+    string directory
+  )
   {
     ArgumentNullException.ThrowIfNull(builder);
-    if (string.IsNullOrWhiteSpace(path))
-      throw new ArgumentException("Data root cannot be null or whitespace.", nameof(path));
-    builder.Services.Replace(ServiceDescriptor.Singleton(new DataRoot(path)));
+    ArgumentNullException.ThrowIfNull(root);
+    // Validates the directory the same way a hand-built context does.
+    BindingContext.Empty.WithRoot(root, directory);
+    var bound = builder
+      .Services.Select(d => d.ImplementationInstance)
+      .OfType<RootBinding>()
+      .FirstOrDefault(b => b.Root.Equals(root));
+    if (bound is not null)
+    {
+      if (SameDirectory(bound.Directory, directory))
+        return builder;
+      throw new InvalidOperationException(
+        $"Root '{root.Name}' is already bound to '{bound.Directory}', so it can't also be bound "
+          + $"to '{directory}'. Bind each root once; to move it per environment, configure "
+          + $"{root.ConfigurationKey}."
+      );
+    }
+    builder.Services.AddSingleton(new RootBinding(root, directory));
     return builder;
   }
 
+  private static bool SameDirectory(string a, string b) =>
+    string.Equals(
+      Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)),
+      Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)),
+      OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal
+    );
+
   /// <summary>
   /// Store Flowthru's cache manifest where a binding description says, e.g.
-  /// <c>UseCacheStorage(b =&gt; b.Json().AtPath(".flowthru/cache.json"))</c>.
+  /// <c>UseCacheStorage(b =&gt; b.Json().OnLocal(Roots.State).At("cache.json"))</c>.
   /// Use this when the manifest lives in the same place in every environment.
   /// The item is labelled <see cref="CacheStorage.Label"/>, so its binding
   /// values are overridable under
-  /// <c>Flowthru:Catalog:flowthru.cache:&lt;Key&gt;</c>. A relative path is
-  /// not resolved against the data root: the manifest belongs to the
-  /// project, not to its data. The default, if no overload is called, is
-  /// <c>.flowthru/cache.json</c>. Last call wins.
+  /// <c>Flowthru:Catalog:flowthru.cache:&lt;Key&gt;</c>. A root it names
+  /// resolves like any binding's (<c>BindRoot</c>). The default, if no
+  /// overload is called, is <c>.flowthru/cache.json</c> in the process's
+  /// working directory. Last call wins.
   /// </summary>
   /// <remarks>
   /// Unlike recorded metadata, the manifest may be held in memory
@@ -70,8 +108,7 @@ public static class FlowthruBuilderExtensions
   /// Use this when the manifest's place differs per environment: declare it
   /// in a catalog with <c>.Bind((env, b) =&gt; env switch { … })</c>, register
   /// the catalog, and hand its item here. The item binds like any catalog
-  /// item: under its own label, and a relative path resolves against the
-  /// data root. Last call wins.
+  /// item: under its own label, against the host's roots. Last call wins.
   /// </summary>
   /// <param name="builder">The builder.</param>
   /// <param name="item">Returns the cache manifest item; runs once, when the host first needs it.</param>
@@ -88,16 +125,17 @@ public static class FlowthruBuilderExtensions
 
   /// <summary>
   /// Store the host's recorded metadata where a binding description says, e.g.
-  /// <c>UseRecordedMetadataStorage(b =&gt; b.Json().AtPath("state/metadata.json"))</c>.
+  /// <c>UseRecordedMetadataStorage(b =&gt; b.Json().OnLocal(Roots.State).At("metadata.json"))</c>.
   /// Use this when the document lives in the same place in every environment.
   /// Recorded metadata is durable state, such as invalid-item marks, that no
   /// run can regenerate; every catalog that doesn't bind its own
   /// (<c>CatalogAbstract.BindRecordedMetadata</c>) shares this one. The
-  /// default is <c>.flowthru/metadata.json</c>, which is gitignored: bind it
-  /// somewhere durable to keep the state. The item is labelled
-  /// <c>flowthru.metadata</c>, so its binding values are overridable under
-  /// <c>Flowthru:Catalog:flowthru.metadata:&lt;Key&gt;</c>. A relative path is
-  /// not resolved against the data root. Last call wins.
+  /// default is <c>.flowthru/metadata.json</c> in the process's working
+  /// directory, which is gitignored: bind it somewhere durable to keep the
+  /// state. The item is labelled <c>flowthru.metadata</c>, so its binding
+  /// values are overridable under
+  /// <c>Flowthru:Catalog:flowthru.metadata:&lt;Key&gt;</c>. A root it names
+  /// resolves like any binding's (<c>BindRoot</c>). Last call wins.
   /// </summary>
   /// <remarks>
   /// The binding's medium half must persist (<see cref="IPersistentMedium"/>),
@@ -132,8 +170,8 @@ public static class FlowthruBuilderExtensions
   /// Use this when the document's place differs per environment: declare it
   /// in a catalog with <c>.Persistent().Bind((env, b) =&gt; env switch { … })</c>,
   /// register the catalog, and hand its item here. The item binds like any
-  /// catalog item: under its own label, and a relative path resolves against
-  /// the data root. Last call wins.
+  /// catalog item: under its own label, against the host's roots. Last call
+  /// wins.
   /// </summary>
   /// <remarks>
   /// The item must be declared <c>.Persistent()</c>, so the compiler checks
@@ -256,10 +294,25 @@ public static class FlowthruBuilderExtensions
 }
 
 /// <summary>
-/// The data root registered with
-/// <see cref="FlowthruBuilderExtensions.UseDataRoot"/>.
+/// A root bound with <see cref="FlowthruBuilderExtensions.BindRoot"/>.
 /// </summary>
-internal sealed record DataRoot(string Path);
+internal sealed record RootBinding(LocalRoot Root, string Directory)
+{
+  /// <summary>
+  /// The binding context of a host: its configuration, its bound roots and
+  /// its services.
+  /// </summary>
+  public static BindingContext HostContext(IServiceProvider services) =>
+    services
+      .GetServices<RootBinding>()
+      .Aggregate(
+        new BindingContext(
+          configuration: services.GetService<IConfiguration>(),
+          services: services
+        ),
+        (context, bound) => context.WithRoot(bound.Root, bound.Directory)
+      );
+}
 
 /// <summary>The framework-owned cache manifest item.</summary>
 internal static class CacheStorage
@@ -270,23 +323,26 @@ internal static class CacheStorage
   /// <summary>Where the manifest lives unless the host says otherwise.</summary>
   public const string DefaultPath = ".flowthru/cache.json";
 
-  /// <summary>The default binding: <see cref="DefaultPath"/> as JSON.</summary>
+  /// <summary>
+  /// The default binding: <see cref="DefaultPath"/> as JSON, in the
+  /// process's working directory.
+  /// </summary>
   public static IBinding<CacheManifest> DefaultBinding =>
-    BindingBuilder<CacheManifest>.Instance.Json().AtPath(DefaultPath);
+    BindingBuilder<CacheManifest>
+      .Instance.Json()
+      .OnLocal(LocalRoot.WorkingDirectory)
+      .At(DefaultPath);
 
   /// <summary>
   /// The manifest item over <paramref name="binding"/>, resolved against the
-  /// host's configuration and services (no data root).
+  /// host's configuration, roots and services.
   /// </summary>
   public static IItem<CacheManifest> Bind(
     IServiceProvider services,
     IBinding<CacheManifest> binding
   )
   {
-    var context = new BindingContext(
-      configuration: services.GetService<IConfiguration>(),
-      services: services
-    );
+    var context = RootBinding.HostContext(services);
     var resolved = context.Resolve(Label, binding);
     return new Item<CacheManifest>(Label, resolved.CreateAdapter(context.ForItem(Label)));
   }

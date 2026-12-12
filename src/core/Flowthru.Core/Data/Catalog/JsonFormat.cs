@@ -5,7 +5,7 @@ namespace Flowthru.Data.Catalog;
 
 /// <summary>
 /// Singleton-JSON format: one JSON file holds one <typeparamref name="T"/>.
-/// Built with <c>.Bind(b =&gt; b.Json().AtPath(…))</c>; inspecting it performs
+/// Built with <c>.Bind(b =&gt; b.Json().OnLocal(…).At(…))</c>; inspecting it performs
 /// no I/O. It stages writes, so a failed <c>AfterWrite</c> check withholds the
 /// document on a medium that stages.
 /// </summary>
@@ -36,7 +36,7 @@ public sealed record JsonFormat<T> : FileFormat<T, JsonFormat<T>>, IStagedWriteB
 
 /// <summary>
 /// JSON-array format: one JSON file holds an array of <typeparamref name="TRow"/>.
-/// Built with <c>.Bind(b =&gt; b.Json().AtPath(…))</c>; inspecting it performs
+/// Built with <c>.Bind(b =&gt; b.Json().OnLocal(…).At(…))</c>; inspecting it performs
 /// no I/O. It streams reads and stages writes.
 /// </summary>
 public sealed record JsonArrayFormat<TRow>

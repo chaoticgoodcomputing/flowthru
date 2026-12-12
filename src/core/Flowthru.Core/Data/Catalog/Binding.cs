@@ -13,8 +13,8 @@ namespace Flowthru.Data.Catalog;
 /// <b>Core invariant.</b> Constructing, inspecting, or
 /// re-valuing a description performs no I/O and resolves no services. Only
 /// <see cref="CreateAdapter"/> does, and Core calls it once, for the selected
-/// environment's description, after configuration overrides and the data root
-/// have been applied (<see cref="BindingContext.Resolve{T}"/>).
+/// environment's description, after configuration overrides have been
+/// applied (<see cref="BindingContext.Resolve{T}"/>).
 /// </para>
 /// <para>
 /// <b>Extension surface.</b> Format and store extensions add members to
@@ -129,8 +129,8 @@ public interface IBinding<T, out TFormat, out TMedium> : IBinding<T>
 public static class BindingKeys
 {
   /// <summary>
-  /// A file or URI location. A relative value resolves against the data root
-  /// registered with <c>UseDataRoot(…)</c>.
+  /// A file or URI location: a local file's path under its root (or an
+  /// absolute path), or a remote path under its base URI.
   /// </summary>
   public const string Path = "Path";
 }

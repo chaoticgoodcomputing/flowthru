@@ -40,7 +40,7 @@ public static class EnvironmentBindingExtensions
   /// <code>
   /// .Bind((env, b) =&gt; env switch
   /// {
-  ///   Development =&gt; b.Csv().AtPath("_02_Intermediate/companies.csv"),
+  ///   Development =&gt; b.Csv().OnLocal(LocalRoot.Data).At("_02_Intermediate/companies.csv"),
   ///   Staging or Production =&gt; b.Using&lt;SpaceflightsDbContext&gt;().EFCoreQuery(),
   /// })
   /// </code>

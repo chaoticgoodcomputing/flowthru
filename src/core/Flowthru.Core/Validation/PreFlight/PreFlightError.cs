@@ -286,6 +286,24 @@ public abstract record PreFlightError
   }
 
   /// <summary>
+  /// Local bindings name a root (<c>.OnLocal(root).At(…)</c>) that the host
+  /// never bound (<c>BindRoot</c>) and configuration doesn't set
+  /// (<c>Flowthru:Roots:&lt;Name&gt;</c>). One error per root, naming every
+  /// item on it the run binds: Flowthru never falls back to the current
+  /// directory.
+  /// </summary>
+  /// <param name="Root">The root's name.</param>
+  /// <param name="ItemIds">The labels of the items on it, in the order they bound.</param>
+  public sealed record RootUnbound(string Root, IReadOnlyList<string> ItemIds) : PreFlightError
+  {
+    public override string Message =>
+      $"Root '{Root}' isn't bound, and {(ItemIds.Count == 1 ? "item" : "items")} "
+      + $"{string.Join(", ", ItemIds)} {(ItemIds.Count == 1 ? "is" : "are")} on it. Bind it "
+      + $"with flowthru.BindRoot(…, directory), or set its directory under "
+      + $"{Data.Catalog.LocalRoot.ConfigurationSection}:{Root}.";
+  }
+
+  /// <summary>
   /// The environment selected for a catalog
   /// (<c>RegisterCatalog&lt;TCatalog&gt;().SelectEnvironment(name)</c>) matches
   /// none of its environment type's cases. Found from the

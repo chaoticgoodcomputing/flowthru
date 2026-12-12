@@ -62,7 +62,7 @@ public abstract class CatalogAbstract
   /// <code>
   /// protected override IBinding&lt;RecordedMetadata, object, IPersistentMedium&gt;? BindRecordedMetadata(
   ///   BindingBuilder&lt;RecordedMetadata&gt; b
-  /// ) =&gt; b.Json().AtPath("state/spaceflights-metadata.json");
+  /// ) =&gt; b.Json().OnLocal(LocalRoot.Data).At("state/spaceflights-metadata.json");
   /// </code>
   /// </example>
   /// <param name="b">Starts the binding description, as in <c>.Bind(b =&gt; …)</c>.</param>
@@ -88,14 +88,14 @@ public abstract class CatalogAbstract
   /// <summary>
   /// Declare a catalog item from its finished anchor, caching it on first
   /// access. The anchor's binding description
-  /// is resolved (configuration overrides, data root) and turned into the live
+  /// is resolved (configuration overrides, roots) and turned into the live
   /// storage adapter here; an anchor with no <c>.Bind</c> is bound in memory.
   /// </summary>
   /// <example>
   /// <code>
   /// public IItem&lt;IEnumerable&lt;CompanySchema&gt;&gt; Companies =&gt;
   ///   Declare(Item.Of&lt;IEnumerable&lt;CompanySchema&gt;&gt;("Companies")
-  ///     .Bind(b =&gt; b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
+  ///     .Bind(b =&gt; b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv")));
   /// </code>
   /// </example>
   protected IItem<T> Declare<T, TEnv>(
@@ -115,7 +115,7 @@ public abstract class CatalogAbstract
   /// public IItem&lt;IEnumerable&lt;Order&gt;&gt; Orders =&gt;
   ///   Declare(Item.Of&lt;IEnumerable&lt;Order&gt;&gt;("Orders")
   ///     .Streamable()
-  ///     .Bind(b =&gt; b.Json().AtPath("orders.json")));
+  ///     .Bind(b =&gt; b.Json().OnLocal(LocalRoot.Data).At("orders.json")));
   /// </code>
   /// </example>
   protected IItem<T> Declare<T, TEnv, TFormat, TMedium>(
@@ -165,7 +165,7 @@ public abstract class CatalogAbstract
   /// through <paramref name="replacement"/> instead of its own <c>.Bind</c>,
   /// whatever the environment: how FUnit binds an item to a fixture.
   /// The replacement binding ignores configuration overrides and the
-  /// data root, but reaches the attached context's services and gets the
+  /// context's roots, but reaches the attached context's services and gets the
   /// staging its halves give it, as the item's own binding would. Call before
   /// the property is first read.
   /// </summary>
@@ -301,7 +301,7 @@ public abstract class CatalogAbstract
         item.Label,
         binding,
         bindsImplicitly: declared is null,
-        context.ConfiguredKeys(item.Label)
+        context
       ),
       Capabilities = capabilities,
       Staging = ItemStaging.Of(binding, itemContext),
@@ -332,8 +332,7 @@ public abstract class CatalogAbstract
     var label = WapItems.StagingLabel(item.Label);
     var staging = declaration switch
     {
-      // A path derived from a binding already resolved against the data root
-      // is absolute; a relative one the derivation made up resolves against it.
+      // A derived local path stays on the item's root.
       StagingDeclaration<T>.Derived => context.Resolve(label, Derive(item.Label, binding)),
       StagingDeclaration<T>.Explicit given => context.Resolve(
         label,
@@ -358,12 +357,7 @@ public abstract class CatalogAbstract
       structuralChecks: staging.StructuralChecks
     )
     {
-      BindingListing = BindingListing.Of(
-        label,
-        staging,
-        bindsImplicitly: false,
-        context.ConfiguredKeys(label)
-      ),
+      BindingListing = BindingListing.Of(label, staging, bindsImplicitly: false, context),
       Capabilities = capabilities,
       Staging = ItemStaging.OfStagingItem(staging, stagingContext),
     };

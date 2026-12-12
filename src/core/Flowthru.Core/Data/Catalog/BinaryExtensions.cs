@@ -9,7 +9,7 @@ namespace Flowthru.Data.Catalog;
 public static class BinaryExtensions
 {
   /// <summary>
-  /// Bind the item to a binary file: <c>.Bind(b =&gt; b.Binary().AtPath(…))</c>.
+  /// Bind the item to a binary file: <c>.Bind(b =&gt; b.Binary().OnLocal(…).At(…))</c>.
   /// </summary>
   public static BinaryFormat Binary(this BindingBuilder<byte[]> builder) => new();
 }
