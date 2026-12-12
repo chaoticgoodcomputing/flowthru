@@ -16,7 +16,7 @@ namespace Flowthru.Core.Tests.Catalog;
 public class MediumTests
 {
   [Test]
-  public void ARemoteMediumsPath_IsNotResolvedAgainstTheDataRoot()
+  public void ARemoteMediumsPath_IsNotUnderALocalRoot()
   {
     var context = new BindingContext().WithRoot(LocalRoot.Data, "/data-root");
     var binding = Item.Of<JsonExtSingletonRow>("Row")

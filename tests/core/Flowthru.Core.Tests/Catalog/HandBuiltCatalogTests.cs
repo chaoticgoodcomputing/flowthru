@@ -13,7 +13,7 @@ namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
 /// Catalogs built outside a host: <c>catalog.WithBindingContext(…)</c> gives a
-/// hand-built catalog the data root, services and configuration a registered
+/// hand-built catalog the roots, services and configuration a registered
 /// one gets. <c>TestItems.Bind(…)</c>, which declares an anchor in a one-item
 /// catalog, binds the same way.
 /// </summary>

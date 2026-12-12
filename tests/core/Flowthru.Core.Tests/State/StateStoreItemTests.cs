@@ -36,7 +36,7 @@ public class StateStoreItemTests
 {
   public sealed record Row(int Id) : IStructuredSerializable;
 
-  /// <summary>The host's state, a local file per environment, relative to the data root.</summary>
+  /// <summary>The host's state, a local file per environment, under LocalRoot.Data.</summary>
   public sealed class StateCatalog : CatalogAbstract<Where>
   {
     public IItem<CacheManifest> Cache =>

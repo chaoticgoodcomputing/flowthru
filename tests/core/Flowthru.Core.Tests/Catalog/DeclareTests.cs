@@ -11,7 +11,7 @@ namespace Flowthru.Core.Tests.Catalog;
 /// <summary>
 /// Single environment: <c>Declare(…)</c> turns a finished item
 /// anchor into a catalog item, building the live adapter from the binding
-/// description resolved against the host's configuration and data root.
+/// description resolved against the host's configuration and roots.
 /// </summary>
 [TestFixture]
 [Category("Catalog")]
