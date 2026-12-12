@@ -42,6 +42,8 @@ public sealed record PersistentMemoryMedium
   public override IReadOnlyDictionary<string, string> Values { get; } =
     new Dictionary<string, string>();
 
+  public override IReadOnlyList<string> AcceptedKeys => [];
+
   /// <inheritdoc/>
   /// <remarks>Nothing to configure: the same memory.</remarks>
   public override PersistentMemoryMedium WithValues(IReadOnlyDictionary<string, string> values) =>

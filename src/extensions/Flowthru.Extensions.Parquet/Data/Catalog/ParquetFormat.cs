@@ -56,6 +56,10 @@ public sealed record ParquetFormat<TRow>
   }
 
   /// <inheritdoc/>
+  /// <remarks>One key per tuning option (<see cref="ParquetItemOptions{TRow}"/>).</remarks>
+  public override IReadOnlyList<string> AcceptedKeys => OptionCodecs.Select(c => c.Key).ToList();
+
+  /// <inheritdoc/>
   protected override IEnumerable<KeyValuePair<string, string>> OptionValues() =>
     Options is null
       ? []

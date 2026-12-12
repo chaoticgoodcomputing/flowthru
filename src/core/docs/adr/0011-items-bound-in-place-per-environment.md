@@ -8,6 +8,7 @@ exemplars:
   - /src/core/Flowthru.Core/Validation/PreFlight/ReadOnlyBindingPreFlight.cs
   - /src/core/Flowthru.Core/Data/Catalog/CatalogListing.cs
   - /src/core/Flowthru.Core/Data/Catalog/LocalRoot.cs
+  - /src/core/Flowthru.Core/Validation/PreFlight/ConfigurationOverridePreFlight.cs
   - /examples/advanced/SpaceflightsHybridCatalog/Data/_02_Intermediate/Catalog.Intermediate.cs
 ---
 
@@ -116,7 +117,7 @@ Evaluating a binding description performs no I/O and resolves no services. Every
 - **The host binds roots:** `flowthru.BindRoot(root, directory)`, or `new BindingContext().WithRoot(root, directory)` for a catalog built outside a host. Configuration sets or overrides a root's directory under `Flowthru:Roots:<Name>`. A root's directory must be absolute. Binding a root twice to another directory throws; binding it again to the same directory is a no-op. An error, not last-wins, because two registrations that disagree are a wiring mistake that last-wins would hide, and configuration is the supported way to move a root per environment.
 - **A root a binding names that nothing binds fails pre-flight** (FT3019, `PreFlightError.RootUnbound`), once per root, naming every item on it. Flowthru never falls back to the current directory.
 - **`AtPath` keeps only absolute paths**, as the escape hatch for a one-off file. A relative literal is a build error (FT1421); any other relative path, including a relative `Path` override on an `AtPath` item, fails when the item binds (FT3011).
-- **Overrides:** a local item's configurable keys are `Root` (the root's name) and `Path`. A `Path` override stays relative to the root; an absolute one on a rooted item fails when the item binds.
+- **Overrides:** a local item's configurable keys are `Root` (the root's name) and `Path`. A `Path` override stays relative to the root; an absolute one on a rooted item fails when the item binds. A `Flowthru:Roots:<Name>` that names no root an item, a state store or `BindRoot` uses fails pre-flight (FT3018) and suggests the closest name, as FT3017 does for `Flowthru:Catalog`, which doesn't judge `Flowthru:Roots`.
 - **`UseDataRoot`, its `DataRoot` singleton and `BindingContext(dataRoot: …)` are removed.** FT1422 reports them, and one code fix rewrites FT1421 and FT1422 onto `LocalRoot.Data` (`dotnet format analyzers --diagnostics FT1421 FT1422`).
 - **State stores keep their defaults:** the cache manifest and recorded metadata default to `.flowthru/…` on an internal root bound to the process's working directory, and either can be bound on any root (`UseCacheStorage(b => b.Json().OnLocal(root).At(…))`). Whether those defaults should move is a separate decision.
 - `flowthru catalog list` shows each local binding's root and the directory it resolved to.
@@ -128,3 +129,12 @@ Considered:
 - **The catalog declares its root** (a `CatalogAbstract` member). Same single-root limit, and the catalog would hold a host's directory.
 - **Bindings name their root** (chosen). The link is explicit at the binding, several roots resolve independently, and the shape matches `.OnS3(bucket).At(key)`.
 
+## Amendment (2026-12-11): an override must reach something
+
+"Code fixes the shape; configuration supplies values" left one gap: a binding ignored a key it didn't read, so a mistyped label or key, or a `Path` on an item that lives in S3, left the item where the code put it without a word. Now:
+
+- **A binding declares the keys it reads.** `IBinding<T>.AcceptedKeys` lists every configuration key `WithValues` reads, set or not, a list option once by its bare key. It's abstract on each half (`Medium<TSelf>`, `FileFormat<T, TSelf>`) and on `StoreBinding<T, TSelf>`, so a binding can't omit it, and a file binding accepts its medium's keys and its format's. `IBindingLaws<T>` records every key `WithValues` looks up and fails one that isn't declared.
+- **Pre-flight fails an override that reaches nothing** (FT3017, [ConfigurationOverridePreFlight.cs](/src/core/Flowthru.Core/Validation/PreFlight/ConfigurationOverridePreFlight.cs)): a `Flowthru:Catalog:<Label>` section whose label names no item, or a key the item's binding in the selected environment doesn't accept. It reads every item of each registered catalog (the enumeration the duplicate-label check uses), with staging items and Flowthru's state items, so an item no flow uses still counts. Labels and keys compare ignoring case, as .NET configuration does. A key only another environment's binding reads fails: configuration is per host, so a key for another environment belongs in that environment's configuration.
+- **The listing and pre-flight agree.** `catalog list`'s `⚠` marks exactly the keys pre-flight fails (`BindingListing.IgnoredConfigurationKeys`, now judged by `AcceptedKeys`), and the labels that name no item.
+
+A new code rather than FT3011: FT3011 says an item can't be bound, and a stray label names no item at all. Rejected: a warning (it would keep the silent failure for anyone not reading logs), and judging keys by the binding's reported `Values` (EF Core reports `FingerprintColumn` but never reads it, and a CSV file that kept its default `NullValues` reports none).

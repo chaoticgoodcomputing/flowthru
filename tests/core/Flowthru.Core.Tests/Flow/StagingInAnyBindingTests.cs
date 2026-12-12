@@ -250,6 +250,8 @@ public class StagingInAnyBindingTests
     public override IReadOnlyDictionary<string, string> Values =>
       new Dictionary<string, string> { ["Vault"] = Path };
 
+    public override IReadOnlyList<string> AcceptedKeys => ["Vault"];
+
     public override VaultMedium WithValues(IReadOnlyDictionary<string, string> values) =>
       values.TryGetValue("Vault", out var path) ? this with { Path = path } : this;
 
@@ -275,6 +277,8 @@ public class StagingInAnyBindingTests
 
     public override IReadOnlyDictionary<string, string> Values =>
       new Dictionary<string, string> { ["Scratch"] = Path };
+
+    public override IReadOnlyList<string> AcceptedKeys => [];
 
     public override ScratchMedium WithValues(IReadOnlyDictionary<string, string> values) => this;
 
@@ -321,6 +325,8 @@ public class StagingInAnyBindingTests
 
     public override IReadOnlyDictionary<string, string> Values =>
       new Dictionary<string, string> { ["Database"] = Database, ["Table"] = Table };
+
+    public override IReadOnlyList<string> AcceptedKeys => [];
 
     public override TableStore<TRow> WithValues(IReadOnlyDictionary<string, string> values) => this;
 

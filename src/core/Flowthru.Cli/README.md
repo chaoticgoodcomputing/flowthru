@@ -84,10 +84,12 @@ store), each binding value after configuration overrides, its constraints, and i
 (`persistent`, `transient`, `staged`, …) with its staging item's binding. A value configuration set
 names its key (`← Flowthru:Catalog:<Label>:<Key>`). A local file or directory under a root shows
 the root's name and the directory it resolved to, with `(← Flowthru:Roots:<Name>)` when
-configuration set the directory; an item on a root nothing binds is marked `✗`. A key configured under an
-item that matches none of its binding's values is flagged with `⚠`: the binding ignores it, so it
-is usually a typo. An item whose binding can't be built is marked `✗` with the reason; the rest
-are still listed, and the command exits `1`.
+configuration set the directory; an item on a root nothing binds is marked `✗`. A key configured
+under an item that its binding doesn't read is flagged with `⚠` and the keys the binding reads, and
+a configured `Flowthru:Catalog:<Label>` whose label names no item is flagged with `⚠` after the
+catalogs. Both reach nothing, so a run fails pre-flight on them (`FT3017`); they are usually a
+typo, or a key of another medium. An item whose binding can't be built is marked `✗` with the
+reason; the rest are still listed, and the command exits `1`.
 
 Secrets are never printed. A value whose key names a secret (one containing `password`, `pwd`,
 `secret`, `token`, `credential`, `apikey`, `accesskey`, `accountkey`, `privatekey`,

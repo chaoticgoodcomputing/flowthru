@@ -241,6 +241,8 @@ public class ResourceCheckFlowTests
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
 
+    public IReadOnlyList<string> AcceptedKeys => [];
+
     public IBinding<string> WithValues(IReadOnlyDictionary<string, string> values) => this;
 
     public IReadOnlyList<ResourceCheck> ResourceChecks => WarehouseChecks(CheckSeverity.Error);
@@ -367,6 +369,8 @@ public class ResourceCheckFlowTests
     public string Format => "warehouse";
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+
+    public IReadOnlyList<string> AcceptedKeys => [];
 
     public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
 

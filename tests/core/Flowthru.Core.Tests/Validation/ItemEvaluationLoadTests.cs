@@ -65,6 +65,8 @@ public class ItemEvaluationLoadTests
     public string Format => "drifting";
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
 
+    public IReadOnlyList<string> AcceptedKeys => [];
+
     public IBinding<int> WithValues(IReadOnlyDictionary<string, string> values) => this;
 
     public IStorageAdapter<int> CreateAdapter(BindingContext context) => new Adapter();

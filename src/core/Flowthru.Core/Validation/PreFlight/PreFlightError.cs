@@ -364,6 +364,46 @@ public abstract record PreFlightError
   }
 
   /// <summary>
+  /// A configuration override under <c>Flowthru:Catalog</c> reaches nothing:
+  /// its label matches no item of a registered catalog, or its key isn't one
+  /// the item's binding in the selected environment reads
+  /// (<see cref="Data.Catalog.IBinding{T}.AcceptedKeys"/>). The override
+  /// would otherwise be ignored and the item read or written where the code
+  /// says. Found from the declarations and configuration alone, so it fails
+  /// before any step runs at every depth.
+  /// </summary>
+  /// <param name="Key">
+  /// The configuration key that reaches nothing: a section
+  /// (<c>Flowthru:Catalog:Compnies</c>) for an unknown label, or a key
+  /// (<c>Flowthru:Catalog:Orders:Path</c>; a list once, by its bare key).
+  /// </param>
+  /// <param name="ItemId">The item the label names; <c>null</c> when it names none.</param>
+  /// <param name="Binding">How the item is bound (<c>csv on s3</c>); <c>null</c> when the label names no item.</param>
+  /// <param name="AcceptedKeys">The keys the item's binding reads; empty when the label names no item.</param>
+  /// <param name="Suggestion">The closest item label or accepted key, when one is close; <c>null</c> otherwise.</param>
+  public sealed record OverrideReachesNothing(
+    string Key,
+    string? ItemId,
+    string? Binding,
+    IReadOnlyList<string> AcceptedKeys,
+    string? Suggestion
+  ) : PreFlightError
+  {
+    public override string Message =>
+      (
+        ItemId is null
+          ? $"{Key} reaches nothing: no item of a registered catalog is labelled "
+            + $"'{Key[(Key.LastIndexOf(':') + 1)..]}'."
+          : $"{Key} reaches nothing: item '{ItemId}' is bound to {Binding}, which "
+            + (
+              AcceptedKeys.Count == 0
+                ? "reads no configuration keys."
+                : $"reads {string.Join(", ", AcceptedKeys)}."
+            )
+      ) + (Suggestion is null ? "" : $" Did you mean '{Suggestion}'?");
+  }
+
+  /// <summary>
   /// A step writes an item whose binding its Catalog Developer made
   /// read-only (<see cref="Data.Catalog.BindingTraits.ReadOnlyReason"/>): an
   /// EF Core table filtered with <c>WithQuery</c>, say, whose save would

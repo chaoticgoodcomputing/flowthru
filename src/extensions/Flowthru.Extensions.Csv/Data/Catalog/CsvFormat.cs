@@ -58,6 +58,9 @@ public sealed record CsvFormat<TRow>
   }
 
   /// <inheritdoc/>
+  public override IReadOnlyList<string> AcceptedKeys => [NullValuesKey];
+
+  /// <inheritdoc/>
   protected override IEnumerable<KeyValuePair<string, string>> OptionValues() =>
     NullValues is null ? [] : BindingValues.List(NullValuesKey, NullValues);
 

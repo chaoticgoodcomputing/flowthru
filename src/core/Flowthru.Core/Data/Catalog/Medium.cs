@@ -39,9 +39,18 @@ public abstract record Medium<TSelf> : IAnd<TSelf, TSelf>
   public abstract IReadOnlyDictionary<string, string> Values { get; }
 
   /// <summary>
+  /// Every configuration key <see cref="WithValues"/> reads, set or not
+  /// (<c>Path</c>; <c>Bucket</c> and <c>Key</c>). A file binding accepts
+  /// these and its format's (<see cref="IBinding{T}.AcceptedKeys"/>);
+  /// pre-flight fails any other configured key.
+  /// </summary>
+  public abstract IReadOnlyList<string> AcceptedKeys { get; }
+
+  /// <summary>
   /// A copy with the values found in <paramref name="values"/> applied;
-  /// unknown keys are ignored. Returns the medium's own type: configuration
-  /// can repoint a medium, never swap it for another kind.
+  /// keys outside <see cref="AcceptedKeys"/> are ignored. Returns the
+  /// medium's own type: configuration can repoint a medium, never swap it
+  /// for another kind.
   /// </summary>
   public abstract TSelf WithValues(IReadOnlyDictionary<string, string> values);
 
@@ -137,6 +146,13 @@ public sealed partial record LocalMedium
     Root is { } root
       ? new Dictionary<string, string> { [RootKey] = root.Name, [BindingKeys.Path] = Path }
       : new Dictionary<string, string> { [BindingKeys.Path] = Path };
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// <c>Root</c> and <c>Path</c>, whether or not the file is under a root:
+  /// configuring <c>Root</c> moves an absolute-path item onto that root.
+  /// </remarks>
+  public override IReadOnlyList<string> AcceptedKeys => [RootKey, BindingKeys.Path];
 
   /// <inheritdoc/>
   /// <exception cref="InvalidOperationException">A configured root name isn't a usable name.</exception>

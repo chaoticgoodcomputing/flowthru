@@ -50,6 +50,7 @@ public class CapabilityBindCompilationTests
       protected override Warehouse<TRow> Self => this;
       public override string Format => "warehouse";
       public override IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+      public override IReadOnlyList<string> AcceptedKeys => [];
       public override Warehouse<TRow> WithValues(IReadOnlyDictionary<string, string> values) => this;
       public override IStorageAdapter<IEnumerable<TRow>> CreateAdapter(BindingContext context) => throw new NotImplementedException();
       public ISupportsStreamingView<TRow> CreateStreamingView(BindingContext context) => throw new NotImplementedException();
@@ -63,6 +64,7 @@ public class CapabilityBindCompilationTests
       protected override Ledger<TRow> Self => this;
       public override string Format => "ledger";
       public override IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+      public override IReadOnlyList<string> AcceptedKeys => [];
       public override Ledger<TRow> WithValues(IReadOnlyDictionary<string, string> values) => this;
       public override IStorageAdapter<IEnumerable<TRow>> CreateAdapter(BindingContext context) => throw new NotImplementedException();
     }
@@ -72,6 +74,7 @@ public class CapabilityBindCompilationTests
     {
       public string Format => "plain";
       public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+      public IReadOnlyList<string> AcceptedKeys => [];
       public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
       public IStorageAdapter<T> CreateAdapter(BindingContext context) => throw new NotImplementedException();
       public IReadOnlyList<Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies => [];
@@ -86,6 +89,7 @@ public class CapabilityBindCompilationTests
       protected override Feed Self => this;
       public override string Location => Url;
       public override IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+      public override IReadOnlyList<string> AcceptedKeys => [];
       public override Feed WithValues(IReadOnlyDictionary<string, string> values) => this;
       public override IStorageMedium CreateMedium(BindingContext context) => throw new NotImplementedException();
     }

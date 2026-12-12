@@ -24,6 +24,10 @@ public sealed record JsonFormat<T> : FileFormat<T, JsonFormat<T>>, IStagedWriteB
   public override string DefaultFilePattern => "*.json";
 
   /// <inheritdoc/>
+  /// <remarks>None: the format has no options.</remarks>
+  public override IReadOnlyList<string> AcceptedKeys => [];
+
+  /// <inheritdoc/>
   public override IStorageAdapter<T> CreateAdapter(IStorageMedium medium, BindingContext context) =>
     medium is FileStorageMedium fileMedium
       ? new SingletonJsonAdapter<T>(fileMedium.FilePath)
@@ -55,6 +59,10 @@ public sealed record JsonArrayFormat<TRow>
 
   /// <inheritdoc/>
   public override string DefaultFilePattern => "*.json";
+
+  /// <inheritdoc/>
+  /// <remarks>None: the format has no options.</remarks>
+  public override IReadOnlyList<string> AcceptedKeys => [];
 
   /// <inheritdoc/>
   public override IStorageAdapter<IEnumerable<TRow>> CreateAdapter(

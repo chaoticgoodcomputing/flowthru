@@ -37,6 +37,7 @@ public class Ft1425UnwritableItemOutputAnalyzerTests
       protected override Feed Self => this;
       public override string Location => Url;
       public override IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+      public override IReadOnlyList<string> AcceptedKeys => [];
       public override Feed WithValues(IReadOnlyDictionary<string, string> values) => this;
       public override IStorageMedium CreateMedium(BindingContext context) => throw new NotImplementedException();
     }
@@ -47,6 +48,7 @@ public class Ft1425UnwritableItemOutputAnalyzerTests
       protected override Report Self => this;
       public override string Format => "report";
       public override string DefaultFilePattern => "*.report";
+      public override IReadOnlyList<string> AcceptedKeys => [];
       public override IStorageAdapter<string> CreateAdapter(IStorageMedium medium, BindingContext context) =>
         throw new NotImplementedException();
     }
@@ -57,6 +59,7 @@ public class Ft1425UnwritableItemOutputAnalyzerTests
       protected override Answer Self => this;
       public override string Format => "answer";
       public override IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+      public override IReadOnlyList<string> AcceptedKeys => [];
       public override Answer WithValues(IReadOnlyDictionary<string, string> values) => this;
       public override IStorageAdapter<string> CreateAdapter(BindingContext context) => throw new NotImplementedException();
     }
@@ -66,6 +69,7 @@ public class Ft1425UnwritableItemOutputAnalyzerTests
       protected override Ledger Self => this;
       public override string Format => "ledger";
       public override IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+      public override IReadOnlyList<string> AcceptedKeys => [];
       public override Ledger WithValues(IReadOnlyDictionary<string, string> values) => this;
       public override IStorageAdapter<string> CreateAdapter(BindingContext context) => throw new NotImplementedException();
     }

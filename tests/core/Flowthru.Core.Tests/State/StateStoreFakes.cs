@@ -25,6 +25,8 @@ internal sealed record FakeStateMedium(IStorageMedium Live)
   public override IReadOnlyDictionary<string, string> Values { get; } =
     new Dictionary<string, string>();
 
+  public override IReadOnlyList<string> AcceptedKeys => [];
+
   public override FakeStateMedium WithValues(IReadOnlyDictionary<string, string> values) => this;
 
   public override IStorageMedium CreateMedium(BindingContext context) => Live;

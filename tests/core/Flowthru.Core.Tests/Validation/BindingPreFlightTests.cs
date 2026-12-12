@@ -169,6 +169,8 @@ public class BindingPreFlightTests
     public IReadOnlyDictionary<string, string> Values =>
       new Dictionary<string, string> { ["Strict"] = Strict ? "true" : "false" };
 
+    public IReadOnlyList<string> AcceptedKeys => ["Strict"];
+
     public IBinding<int> WithValues(IReadOnlyDictionary<string, string> values) =>
       values.TryGetValue("Strict", out var strict)
         ? this with

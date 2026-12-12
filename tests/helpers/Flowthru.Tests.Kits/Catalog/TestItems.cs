@@ -284,6 +284,8 @@ public static class TestBindings
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
 
+    public IReadOnlyList<string> AcceptedKeys => [];
+
     public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
 
     public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
@@ -326,6 +328,8 @@ public sealed record StreamingAdapterBinding<TRow>
   /// <inheritdoc/>
   public override IReadOnlyDictionary<string, string> Values { get; } =
     new Dictionary<string, string>();
+
+  public override IReadOnlyList<string> AcceptedKeys => [];
 
   /// <inheritdoc/>
   public override StreamingAdapterBinding<TRow> WithValues(
@@ -373,6 +377,8 @@ public sealed record StreamingSinkAdapterBinding<TRow>
   public override IReadOnlyDictionary<string, string> Values { get; } =
     new Dictionary<string, string>();
 
+  public override IReadOnlyList<string> AcceptedKeys => [];
+
   /// <inheritdoc/>
   public override StreamingSinkAdapterBinding<TRow> WithValues(
     IReadOnlyDictionary<string, string> values
@@ -416,6 +422,8 @@ public sealed record ByteAddressableAdapterBinding<T>
   /// <inheritdoc/>
   public override IReadOnlyDictionary<string, string> Values { get; } =
     new Dictionary<string, string>();
+
+  public override IReadOnlyList<string> AcceptedKeys => [];
 
   /// <inheritdoc/>
   public override ByteAddressableAdapterBinding<T> WithValues(
@@ -475,6 +483,8 @@ public sealed record CapableAdapterBinding<TRow>
   /// <inheritdoc/>
   public override IReadOnlyDictionary<string, string> Values { get; } =
     new Dictionary<string, string>();
+
+  public override IReadOnlyList<string> AcceptedKeys => [];
 
   /// <inheritdoc/>
   public override CapableAdapterBinding<TRow> WithValues(

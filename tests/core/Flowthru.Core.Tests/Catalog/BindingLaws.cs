@@ -142,6 +142,71 @@ public class JsonBindingLaws : IBindingLaws<JsonExtSingletonRow>
     };
 }
 
+/// <summary>
+/// Runs <see cref="IBindingLaws{T}"/> against a JSON file binding on a root,
+/// whose local medium reads <c>Root</c> beside <c>Path</c>.
+/// </summary>
+[LawsSubject(typeof(FileBinding<,,>))]
+[LawsSubject(typeof(LocalMedium))]
+[TestFixture]
+public class RootedJsonBindingLaws : IBindingLaws<JsonExtSingletonRow>
+{
+  protected override IBinding<JsonExtSingletonRow> CreateBinding() =>
+    Item.Of<JsonExtSingletonRow>("Row")
+      .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("missing/row.json"))
+      .Binding!;
+
+  protected override BindingContext Context =>
+    new BindingContext().WithRoot(LocalRoot.Data, Scratch).ForItem("Laws");
+
+  protected override IEnumerable<JsonExtSingletonRow> SampleValues() =>
+    [new JsonExtSingletonRow { Id = 1, Name = "one" }];
+
+  protected override IReadOnlyDictionary<string, string> ChangedValues() =>
+    new Dictionary<string, string>
+    {
+      [LocalMedium.RootKey] = "Elsewhere",
+      [BindingKeys.Path] = "elsewhere/row.json",
+    };
+}
+
+/// <summary>
+/// Runs <see cref="IBindingLaws{T}"/> against a <see cref="DirectoryBinding{T}"/>
+/// on a root, which reads <c>Root</c> beside <c>Path</c> and <c>FilePattern</c>.
+/// </summary>
+[LawsSubject(typeof(DirectoryBinding<>))]
+[TestFixture]
+public class RootedDirectoryBindingLaws : IBindingLaws<DirectoryOf<JsonExtSingletonRow>>
+{
+  protected override IBinding<DirectoryOf<JsonExtSingletonRow>> CreateBinding() =>
+    Item.Of<DirectoryOf<JsonExtSingletonRow>>("Docs")
+      .Bind(b => b.Directory(f => f.Json()).OnLocal(LocalRoot.Data).At("missing/docs"))
+      .Binding!;
+
+  protected override BindingContext Context =>
+    new BindingContext().WithRoot(LocalRoot.Data, Scratch).ForItem("Laws");
+
+  protected override IEnumerable<DirectoryOf<JsonExtSingletonRow>> SampleValues() =>
+    [
+      new DirectoryOf<JsonExtSingletonRow>(
+        new Dictionary<string, JsonExtSingletonRow> { ["a.json"] = new() { Id = 1, Name = "a" } }
+      ),
+    ];
+
+  protected override void AssertSameValue(
+    DirectoryOf<JsonExtSingletonRow> expected,
+    DirectoryOf<JsonExtSingletonRow> actual
+  ) => Assert.That(actual.Values, Is.EquivalentTo(expected.Values));
+
+  protected override IReadOnlyDictionary<string, string> ChangedValues() =>
+    new Dictionary<string, string>
+    {
+      [LocalMedium.RootKey] = "Elsewhere",
+      [BindingKeys.Path] = "elsewhere/docs",
+      [DirectoryBinding<JsonExtSingletonRow>.FilePatternKey] = "*.doc.json",
+    };
+}
+
 /// <summary>Runs <see cref="IBindingLaws{T}"/> against a file binding over <see cref="TextFormat"/>.</summary>
 [LawsSubject(typeof(FileBinding<,,>))]
 [LawsSubject(typeof(TextFormat))]

@@ -298,7 +298,9 @@ public static class FlowthruCli
         .ConfigureAwait(false);
       return 1;
     }
-    await Console.Out.WriteAsync(CatalogListText.Render(catalogs)).ConfigureAwait(false);
+    await Console
+      .Out.WriteAsync(CatalogListText.Render(catalogs, inspector.UnknownLabels()))
+      .ConfigureAwait(false);
     var unbound =
       catalogs.Count(c => c.Problem is not null)
       + catalogs.Sum(c => c.Items.Count(i => i.Problem is not null));

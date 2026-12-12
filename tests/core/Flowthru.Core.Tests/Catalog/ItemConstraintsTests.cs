@@ -351,6 +351,8 @@ public class ItemConstraintsTests
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
 
+    public IReadOnlyList<string> AcceptedKeys => [];
+
     public IBinding<IEnumerable<Company>> WithValues(IReadOnlyDictionary<string, string> values) =>
       this;
 
@@ -472,6 +474,8 @@ public class ItemConstraintsTests
     public string Format => "capacity";
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+
+    public IReadOnlyList<string> AcceptedKeys => [];
 
     public IBinding<int> WithValues(IReadOnlyDictionary<string, string> values) => this;
 

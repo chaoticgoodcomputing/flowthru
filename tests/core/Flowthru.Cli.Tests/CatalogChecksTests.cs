@@ -163,6 +163,8 @@ public class CatalogChecksTests
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
 
+    public IReadOnlyList<string> AcceptedKeys => [];
+
     public IBinding<IEnumerable<Order>> WithValues(IReadOnlyDictionary<string, string> values) =>
       this;
 

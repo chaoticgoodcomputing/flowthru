@@ -79,6 +79,19 @@ public sealed class CatalogInspector
     return listings;
   }
 
+  /// <summary>
+  /// The configured <c>Flowthru:Catalog:&lt;Label&gt;</c> sections whose label
+  /// names no item of a registered catalog, nor one of Flowthru's state items:
+  /// the overrides pre-flight fails for their label (FT3017). A key an item's
+  /// binding doesn't read is marked on the item's listing instead
+  /// (<see cref="BindingListing.IgnoredConfigurationKeys"/>).
+  /// </summary>
+  public IReadOnlyList<PreFlightError> UnknownLabels() =>
+    Flowthru
+      .Validation.PreFlight.ConfigurationOverridePreFlight.Check(_services, _registry.CatalogTypes)
+      .Where(e => e is PreFlightError.OverrideReachesNothing { ItemId: null })
+      .ToList();
+
   // The host's state store, when resolving it succeeds; listing only marks it.
   private object? StateItem<TItem>()
   {

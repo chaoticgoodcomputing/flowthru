@@ -131,6 +131,12 @@ public static class PreFlightErrorClassifier
         sm.Message,
         sm
       ),
+      PreFlightError.OverrideReachesNothing on => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightOverrideReachesNothing,
+        "OverrideReachesNothing",
+        on.Message,
+        on
+      ),
       PreFlightError.UnknownEnvironment ue => new PreFlightErrorReport(
         FlowthruDiagnosticCodes.PreFlightUnknownEnvironment,
         "UnknownEnvironment",

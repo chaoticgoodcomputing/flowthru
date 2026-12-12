@@ -345,6 +345,8 @@ public class ReadOnlyBindingPreFlightTests
     public override IReadOnlyDictionary<string, string> Values =>
       new Dictionary<string, string> { [BindingKeys.Path] = Path };
 
+    public override IReadOnlyList<string> AcceptedKeys => [BindingKeys.Path];
+
     public override FeedMedium WithValues(IReadOnlyDictionary<string, string> values) =>
       this with
       {
@@ -363,6 +365,8 @@ public class ReadOnlyBindingPreFlightTests
     public override string Format => "report";
 
     public override string DefaultFilePattern => "*.txt";
+
+    public override IReadOnlyList<string> AcceptedKeys => [];
 
     public override IStorageAdapter<string> CreateAdapter(
       IStorageMedium medium,
@@ -386,6 +390,8 @@ public class ReadOnlyBindingPreFlightTests
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
 
     public BindingTraits Traits => new() { ReadOnlyReason = Why };
+
+    public IReadOnlyList<string> AcceptedKeys => [];
 
     public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
 

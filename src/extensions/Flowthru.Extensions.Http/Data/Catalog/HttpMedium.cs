@@ -68,6 +68,9 @@ public sealed record HttpMedium : Medium<HttpMedium>, IPersistentMedium
     };
 
   /// <inheritdoc/>
+  public override IReadOnlyList<string> AcceptedKeys => [BaseUriKey, BindingKeys.Path];
+
+  /// <inheritdoc/>
   /// <exception cref="InvalidOperationException">
   /// A configured base URI isn't an absolute <c>http</c> or <c>https</c> URI,
   /// or a configured path is blank.

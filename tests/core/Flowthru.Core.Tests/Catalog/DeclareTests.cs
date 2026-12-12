@@ -157,6 +157,8 @@ public class DeclareTests
     public IReadOnlyDictionary<string, string> Values =>
       new Dictionary<string, string> { [BindingKeys.Path] = Path };
 
+    public IReadOnlyList<string> AcceptedKeys => [BindingKeys.Path];
+
     public IBinding<string> WithValues(IReadOnlyDictionary<string, string> values) =>
       this with
       {
@@ -235,6 +237,8 @@ public class DeclareTests
     public string Format => "label-capturing";
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+
+    public IReadOnlyList<string> AcceptedKeys => [];
 
     public IBinding<int> WithValues(IReadOnlyDictionary<string, string> values) => this;
 

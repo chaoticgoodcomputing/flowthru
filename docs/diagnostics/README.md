@@ -176,6 +176,8 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT3014 | Pre-flight: cache manifest refused | [FT3014](./FT3014.md) |
 | FT3015 | Pre-flight: check timing a step can't honor | [FT3015](./FT3015.md) |
 | FT3016 | Pre-flight: a selector matches nothing | [FT3016](./FT3016.md) |
+| FT3017 | Pre-flight: a configuration override reaches nothing | [FT3017](./FT3017.md) |
+| FT3018 | Pre-flight: a configured root names no root | [FT3018](./FT3018.md) |
 | FT3019 | Pre-flight: a root isn't bound | [FT3019](./FT3019.md) |
 | FT3020 | Pre-flight: recorded state needs `flowthru migrate` | [FT3020](./FT3020.md) |
 | FT3021 | Pre-flight: recorded metadata refused | [FT3021](./FT3021.md) |

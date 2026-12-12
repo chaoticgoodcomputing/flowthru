@@ -127,6 +127,8 @@ public sealed record BucketMedium(string Bucket, string Path) : Medium<BucketMed
   public override IReadOnlyDictionary<string, string> Values =>
     new Dictionary<string, string> { ["Bucket"] = Bucket, [BindingKeys.Path] = Path };
 
+  public override IReadOnlyList<string> AcceptedKeys => ["Bucket", BindingKeys.Path];
+
   public override BucketMedium WithValues(IReadOnlyDictionary<string, string> values) =>
     this with
     {

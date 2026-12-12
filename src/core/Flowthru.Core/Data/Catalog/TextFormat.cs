@@ -20,6 +20,10 @@ public sealed record TextFormat : FileFormat<string, TextFormat>, IWritableForma
   public override string DefaultFilePattern => "*.txt";
 
   /// <inheritdoc/>
+  /// <remarks>None: the format has no options.</remarks>
+  public override IReadOnlyList<string> AcceptedKeys => [];
+
+  /// <inheritdoc/>
   public override IStorageAdapter<string> CreateAdapter(
     IStorageMedium medium,
     BindingContext context

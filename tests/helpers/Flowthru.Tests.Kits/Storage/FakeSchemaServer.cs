@@ -207,6 +207,8 @@ public sealed record FakeSchemaBinding<T>(FakeSchemaServer Server, string Schema
   /// <inheritdoc/>
   public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
 
+  public IReadOnlyList<string> AcceptedKeys => [];
+
   /// <inheritdoc/>
   public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
 

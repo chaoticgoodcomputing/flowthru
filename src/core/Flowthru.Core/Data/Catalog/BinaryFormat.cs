@@ -20,6 +20,10 @@ public sealed record BinaryFormat : FileFormat<byte[], BinaryFormat>, IWritableF
   public override string DefaultFilePattern => "*";
 
   /// <inheritdoc/>
+  /// <remarks>None: the format has no options.</remarks>
+  public override IReadOnlyList<string> AcceptedKeys => [];
+
+  /// <inheritdoc/>
   public override IStorageAdapter<byte[]> CreateAdapter(
     IStorageMedium medium,
     BindingContext context
