@@ -50,20 +50,20 @@ public class CatalogInspectorTests
             (env, b) =>
               env switch
               {
-                Deployment.Development => b.Json().AtPath("dev/orders.json"),
-                Deployment.Production => b.Json().AtPath("prod/orders.json"),
+                Deployment.Development => b.Json().OnLocal(LocalRoot.Data).At("dev/orders.json"),
+                Deployment.Production => b.Json().OnLocal(LocalRoot.Data).At("prod/orders.json"),
               }
           )
       );
 
     public IItem<IEnumerable<Order>> Totals =>
       Declare(
-        Item.Of<IEnumerable<Order>>("Totals").Staged().Bind(b => b.Json().AtPath("totals.json"))
+        Item.Of<IEnumerable<Order>>("Totals").Staged().Bind(b => b.Json().OnLocal(LocalRoot.Data).At("totals.json"))
       );
 
     public IItem<IEnumerable<Order>> Scratch =>
       Declare(
-        Item.Of<IEnumerable<Order>>("Scratch").Transient().Bind(b => b.Json().AtPath("s.json"))
+        Item.Of<IEnumerable<Order>>("Scratch").Transient().Bind(b => b.Json().OnLocal(LocalRoot.Data).At("s.json"))
       );
 
     public IItem<int> Counter => Declare(Item.Of<int>("Counter"));
@@ -83,8 +83,8 @@ public class CatalogInspectorTests
             (env, b) =>
               env switch
               {
-                Deployment.Development => b.Json().AtPath(".flowthru/cache.json"),
-                Deployment.Production => b.Json().AtPath("state/cache.json"),
+                Deployment.Development => b.Json().OnLocal(LocalRoot.Data).At(".flowthru/cache.json"),
+                Deployment.Production => b.Json().OnLocal(LocalRoot.Data).At("state/cache.json"),
               }
           )
       );
@@ -103,7 +103,7 @@ public class CatalogInspectorTests
           .AddInMemoryCollection(configuration ?? new Dictionary<string, string?>())
           .Build()
       );
-      b.UseDataRoot(_root);
+      b.BindRoot(LocalRoot.Data, _root);
       b.RegisterCatalog<Shop>().SelectEnvironment(environment);
       b.RegisterCatalog<StateCatalog>().SelectEnvironment(environment);
       b.UseCacheStorage(sp => sp.GetRequiredService<StateCatalog>().Cache);
@@ -130,7 +130,7 @@ public class CatalogInspectorTests
   }
 
   [Test]
-  public void List_GivesTheSelectedEnvironmentsBinding_ResolvedAgainstTheDataRoot()
+  public void List_GivesTheSelectedEnvironmentsBinding_WithItsRootAndDirectory()
   {
     var orders = ItemOf(List("Production"), "Orders");
 
@@ -139,9 +139,26 @@ public class CatalogInspectorTests
     Assert.That(orders.Binding.Medium, Is.EqualTo("local"));
     Assert.That(orders.Binding.Implicit, Is.False);
     var path = orders.Binding.Values.Single(v => v.Key == "Path");
-    Assert.That(path.Value, Is.EqualTo(Path.Combine(_root, "prod/orders.json")));
+    Assert.That(path.Value, Is.EqualTo("prod/orders.json"));
     Assert.That(path.ConfigurationKey, Is.Null);
     Assert.That(path.Redacted, Is.False);
+    Assert.That(orders.Binding.Values.Single(v => v.Key == "Root").Value, Is.EqualTo("Data"));
+    Assert.That(orders.Binding.Root, Is.EqualTo(new RootListing("Data", _root, null)));
+  }
+
+  [Test]
+  public void List_NamesTheConfigurationKeyThatMovedARoot()
+  {
+    var moved = Path.Combine(_root, "moved");
+    var orders = ItemOf(
+      List("Production", new Dictionary<string, string?> { ["Flowthru:Roots:Data"] = moved }),
+      "Orders"
+    );
+
+    Assert.That(
+      orders.Binding!.Root,
+      Is.EqualTo(new RootListing("Data", moved, "Flowthru:Roots:Data"))
+    );
   }
 
   [Test]
@@ -152,15 +169,15 @@ public class CatalogInspectorTests
         "Development",
         new Dictionary<string, string?>
         {
-          ["Flowthru:Catalog:Orders:Path"] = "/srv/orders.json",
-          ["Flowthru:Catalog:Orders:Pth"] = "/srv/typo.json",
+          ["Flowthru:Catalog:Orders:Path"] = "srv/orders.json",
+          ["Flowthru:Catalog:Orders:Pth"] = "srv/typo.json",
         }
       ),
       "Orders"
     );
 
     var path = orders.Binding!.Values.Single(v => v.Key == "Path");
-    Assert.That(path.Value, Is.EqualTo("/srv/orders.json"));
+    Assert.That(path.Value, Is.EqualTo("srv/orders.json"));
     Assert.That(path.ConfigurationKey, Is.EqualTo("Flowthru:Catalog:Orders:Path"));
     Assert.That(
       orders.Binding.IgnoredConfigurationKeys,

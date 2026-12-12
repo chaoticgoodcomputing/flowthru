@@ -35,8 +35,8 @@ public class JsonArrayStreamableBindingLaws : IStreamableBindingLaws<JsonExtArra
     TestItems.Bind(
       Item.Of<IEnumerable<JsonExtArrayRow>>("Rows")
         .Streamable()
-        .Bind(b => b.Json().AtPath($"rows-{Guid.NewGuid():N}.json")),
-      new BindingContext(dataRoot: _root)
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At($"rows-{Guid.NewGuid():N}.json")),
+      new BindingContext().WithRoot(LocalRoot.Data, _root)
     );
 
   protected override IReadOnlyList<JsonExtArrayRow> SampleRows { get; } =

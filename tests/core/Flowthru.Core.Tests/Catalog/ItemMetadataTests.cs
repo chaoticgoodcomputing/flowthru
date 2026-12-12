@@ -11,10 +11,16 @@ namespace Flowthru.Core.Tests.Catalog;
 [TestFixture]
 public class ItemMetadataTests
 {
+  // A [JsonItem] with a relative path is on LocalRoot.Data.
+  private static MetadataCatalog NewCatalog() =>
+    new MetadataCatalog().WithBindingContext(
+      new BindingContext().WithRoot(LocalRoot.Data, Path.GetTempPath())
+    );
+
   [Test]
   public void DocumentedCatalogProperty_CarriesDescriptionAndCustomProperties()
   {
-    var metadata = new MetadataCatalog().Companies.Metadata();
+    var metadata = NewCatalog().Companies.Metadata();
 
     Assert.That(metadata.Description, Is.EqualTo("Raw company records."));
     Assert.That(
@@ -32,7 +38,7 @@ public class ItemMetadataTests
   [Test]
   public void DocumentedJsonItemProperty_CarriesItsDescription()
   {
-    var metadata = new MetadataCatalog().Shuttles.Metadata();
+    var metadata = NewCatalog().Shuttles.Metadata();
 
     Assert.That(metadata.Description, Is.EqualTo("Shuttles from disk."));
     Assert.That(metadata.CustomProperties, Is.Empty);
@@ -41,7 +47,7 @@ public class ItemMetadataTests
   [Test]
   public void UndocumentedCatalogProperty_HasNoDescription()
   {
-    var metadata = new MetadataCatalog().Undocumented.Metadata();
+    var metadata = NewCatalog().Undocumented.Metadata();
 
     Assert.That(metadata.Description, Is.Null);
     Assert.That(metadata.CustomProperties, Is.Empty);
@@ -77,7 +83,7 @@ public class ItemMetadataTests
   [Test]
   public void ItemMetadata_CarriesTheFieldsOfItsRowType()
   {
-    var metadata = new MetadataCatalog().Reviews.Metadata();
+    var metadata = NewCatalog().Reviews.Metadata();
 
     Assert.That(
       metadata.Fields.Select(f => f.Definition),
@@ -90,7 +96,7 @@ public class ItemMetadataTests
   [Test]
   public void DocumentedDeclaredProperty_CarriesDescriptionAndCustomProperties()
   {
-    var metadata = new MetadataCatalog().Declared.Metadata();
+    var metadata = NewCatalog().Declared.Metadata();
 
     Assert.That(metadata.Description, Is.EqualTo("Companies declared from an anchor."));
     Assert.That(

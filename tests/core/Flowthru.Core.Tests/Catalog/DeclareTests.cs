@@ -90,7 +90,7 @@ public class DeclareTests
 #pragma warning restore FT1410
   }
 
-  // ── Hosting: UseDataRoot and configuration reach the binding ──────────
+  // ── Hosting: bound roots and configuration reach the binding ──────────
 
   public sealed class PathCatalog : CatalogAbstract
   {
@@ -104,7 +104,7 @@ public class DeclareTests
   }
 
   [Test]
-  public void RegisteredCatalog_ResolvesBindingsAgainstDataRootAndConfiguration()
+  public void RegisteredCatalog_ResolvesBindingsAgainstBoundRootsAndConfiguration()
   {
     var configuration = new ConfigurationBuilder()
       .AddInMemoryCollection(
@@ -115,7 +115,7 @@ public class DeclareTests
     services.AddFlowthru(b =>
     {
       b.UseConfiguration(configuration);
-      b.UseDataRoot("/data-root");
+      b.BindRoot(LocalRoot.Data, "/data-root");
       b.RegisterCatalog(_ => new PathCatalog());
     });
 
@@ -130,10 +130,10 @@ public class DeclareTests
   }
 
   [Test]
-  public void UseDataRoot_RejectsAnEmptyRoot()
+  public void BindRoot_RejectsAnEmptyDirectory()
   {
     var services = new ServiceCollection();
-    Assert.Throws<ArgumentException>(() => services.AddFlowthru(b => b.UseDataRoot(" ")));
+    Assert.Throws<ArgumentException>(() => services.AddFlowthru(b => b.BindRoot(LocalRoot.Data, " ")));
   }
 
   private static string AdapterPath(IItem<string> item) =>
@@ -161,8 +161,11 @@ public class DeclareTests
         Path = values.GetValueOrDefault(BindingKeys.Path, Path),
       };
 
+    // A relative path is on LocalRoot.Data, resolved from the context.
     public IStorageAdapter<string> CreateAdapter(BindingContext context) =>
-      new RecordingAdapter(Path);
+      new RecordingAdapter(
+        System.IO.Path.IsPathRooted(Path) ? Path : context.ResolvePath(LocalRoot.Data, Path)
+      );
   }
 
   private sealed class RecordingAdapter(string path) : IStorageAdapter<string>
@@ -205,12 +208,12 @@ public class DeclareTests
   [Test]
   public void ForItem_KeepsEverythingElseAndSetsTheLabel()
   {
-    var context = new BindingContext(dataRoot: "/data-root");
+    var context = new BindingContext().WithRoot(LocalRoot.Data, "/data-root");
 
     var forItem = context.ForItem("Companies");
 
     Assert.That(forItem.ItemLabel, Is.EqualTo("Companies"));
-    Assert.That(forItem.DataRoot, Is.EqualTo("/data-root"));
+    Assert.That(forItem.DirectoryOf(LocalRoot.Data), Is.EqualTo("/data-root"));
     Assert.That(context.ItemLabel, Is.Null);
   }
 

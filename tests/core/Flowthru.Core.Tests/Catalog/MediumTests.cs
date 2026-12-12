@@ -18,7 +18,7 @@ public class MediumTests
   [Test]
   public void ARemoteMediumsPath_IsNotResolvedAgainstTheDataRoot()
   {
-    var context = new BindingContext(dataRoot: "/data-root");
+    var context = new BindingContext().WithRoot(LocalRoot.Data, "/data-root");
     var binding = Item.Of<JsonExtSingletonRow>("Row")
       .Bind(b => b.Json().OnBucket("lake").At("rows/row.json"))
       .Binding!;
@@ -29,17 +29,17 @@ public class MediumTests
   }
 
   [Test]
-  public void ALocalPath_IsStillResolvedAgainstTheDataRoot()
+  public void ALocalPath_ResolvesUnderItsRoot()
   {
-    var context = new BindingContext(dataRoot: "/data-root");
+    var context = new BindingContext().WithRoot(LocalRoot.Data, "/data-root");
     var binding = Item.Of<JsonExtSingletonRow>("Row")
-      .Bind(b => b.Json().AtPath("row.json"))
+      .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("row.json"))
       .Binding!;
 
     var resolved = context.Resolve("Row", binding);
 
     Assert.That(
-      resolved.Values[BindingKeys.Path],
+      context.ResolvePath(LocalRoot.Data, resolved.Values[BindingKeys.Path]),
       Is.EqualTo(System.IO.Path.Combine("/data-root", "row.json"))
     );
   }

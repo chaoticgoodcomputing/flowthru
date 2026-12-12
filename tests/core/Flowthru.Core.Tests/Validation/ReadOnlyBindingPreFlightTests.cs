@@ -226,16 +226,16 @@ public class ReadOnlyBindingPreFlightTests
       Declare(Item.Of<string>("Feed").Bind(b => b.Text().On(new FeedMedium("feed.txt"))));
 
     public IItem<string> Report =>
-      Declare(Item.Of<string>("Report").Bind(_ => new ReportFormat().AtPath("report.txt")));
+      Declare(Item.Of<string>("Report").Bind(_ => new ReportFormat().OnLocal(LocalRoot.Data).At("report.txt")));
 
     public IItem<DirectoryOf<string>> Reports =>
       Declare(
         Item.Of<DirectoryOf<string>>("Reports")
-          .Bind(b => b.Directory(_ => new ReportFormat()).AtPath("reports"))
+          .Bind(b => b.Directory(_ => new ReportFormat()).OnLocal(LocalRoot.Data).At("reports"))
       );
 
     public IItem<string> Notes =>
-      Declare(Item.Of<string>("Notes").Bind(b => b.Text().AtPath("notes.txt")));
+      Declare(Item.Of<string>("Notes").Bind(b => b.Text().OnLocal(LocalRoot.Data).At("notes.txt")));
   }
 
   private static async Task<PreFlightError.ReadOnlyItemWritten[]> RunTyped(
@@ -246,7 +246,7 @@ public class ReadOnlyBindingPreFlightTests
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
     {
-      b.UseDataRoot(root);
+      b.BindRoot(LocalRoot.Data, root);
       b.RegisterCatalog(_ => new TypedCatalog());
       b.RegisterFlow<TypedCatalog>("main", flow);
     });
@@ -349,7 +349,7 @@ public class ReadOnlyBindingPreFlightTests
       };
 
     public override IStorageMedium CreateMedium(BindingContext context) =>
-      new LocalMedium(Path).CreateMedium(context);
+      new LocalMedium(LocalRoot.Data, Path).CreateMedium(context);
   }
 
   /// <summary>A format that can be read but not written (a spreadsheet, say).</summary>

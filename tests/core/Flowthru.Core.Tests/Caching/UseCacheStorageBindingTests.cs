@@ -77,17 +77,18 @@ public class UseCacheStorageBindingTests
   }
 
   [Test]
-  public async Task UseCacheStorage_DoesNotResolveTheManifestPathAgainstTheDataRoot()
+  public async Task UseCacheStorage_OnARoot_ResolvesUnderTheRootTheHostBinds()
   {
-    var dataRoot = Path.Combine(_tempDir, "data");
-    var manifest = Path.Combine(_tempDir, "cache", "manifest.json");
-    var relative = Path.GetRelativePath(Environment.CurrentDirectory, manifest);
+    var state = LocalRoot.Named("State");
+    var stateDirectory = Path.Combine(_tempDir, "state");
     using var sp = Host(b =>
-      b.UseDataRoot(dataRoot).UseCacheStorage(c => c.Json().AtPath(relative))
+      b.BindRoot(LocalRoot.Data, Path.Combine(_tempDir, "data"))
+        .BindRoot(state, stateDirectory)
+        .UseCacheStorage(c => c.Json().OnLocal(state).At("cache/manifest.json"))
     );
 
     await SaveEmptyManifest(sp.GetRequiredService<IItem<CacheManifest>>());
 
-    Assert.That(File.Exists(manifest), Is.True);
+    Assert.That(File.Exists(Path.Combine(stateDirectory, "cache", "manifest.json")), Is.True);
   }
 }
