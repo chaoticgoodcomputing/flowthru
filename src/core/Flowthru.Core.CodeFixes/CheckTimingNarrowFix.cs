@@ -20,6 +20,7 @@ namespace Flowthru.Core.CodeFixes;
 ///   <item>FT1404: a resource check keeps only pre-flight and on-demand.</item>
 ///   <item>FT1408: an observation does both of FT1402's and FT1403's.</item>
 ///   <item>FT1409: a grouped check drops its own <c>at:</c> and runs at the group's.</item>
+///   <item>FT1428: timings <c>Auto</c> derives become <c>CheckAt.Auto</c>.</item>
 /// </list>
 /// With nothing left, <c>at:</c> goes (or becomes <c>CheckAt.Auto</c> where
 /// the parameter is required, as on <c>CheckGroup</c>).
@@ -34,7 +35,8 @@ public sealed class CheckTimingNarrowFix : CodeFixProvider
       CatalogDiagnostics.WriteTimingOnReadOnlyItem.Id,
       CatalogDiagnostics.ResourceCheckTiming.Id,
       CatalogDiagnostics.ObservationTiming.Id,
-      CatalogDiagnostics.GroupedCheckSharesNoTiming.Id
+      CatalogDiagnostics.GroupedCheckSharesNoTiming.Id,
+      CatalogDiagnostics.RestatedAutoTimings.Id
     );
 
   /// <inheritdoc/>
@@ -82,7 +84,8 @@ public sealed class CheckTimingNarrowFix : CodeFixProvider
     {
       "FT1402" => "Check the full dataset at pre-flight (PreFlightFull)",
       "FT1409" => "Remove at: (run at the group's timings)",
-      _ when keep == 0 => "Remove at: (run at the derived timings)",
+      "FT1428" => "Write the derived timings as CheckAt.Auto",
+      _ when (keep & ~64) == 0 => "Remove at: (run at the derived timings)",
       _ => "Keep only the timings it can run at",
     };
 }

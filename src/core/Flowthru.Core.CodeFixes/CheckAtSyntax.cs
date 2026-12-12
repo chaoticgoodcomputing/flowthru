@@ -12,9 +12,14 @@ namespace Flowthru.Core.CodeFixes;
 /// </summary>
 internal static class CheckAtSyntax
 {
-  // CheckAt's flag values (Flowthru.Data.Quality.CheckAt), in declaration order.
+  // CheckAt's flag values (Flowthru.Data.Quality.CheckAt): Auto first, as
+  // it reads (CheckAt.Auto | CheckAt.OnDemand), then the timings in
+  // declaration order.
+  private const int Auto = 64;
+
   private static readonly (int Flag, string Name)[] Flags =
   [
+    (Auto, "Auto"),
     (1, "PreFlightSample"),
     (2, "PreFlightFull"),
     (4, "BeforeWrite"),
@@ -25,17 +30,18 @@ internal static class CheckAtSyntax
 
   /// <summary>
   /// <paramref name="root"/> with <paramref name="argument"/> holding
-  /// <paramref name="keep"/>. With nothing to keep, the argument goes (the
-  /// call falls back to its <c>Auto</c> default), or becomes
+  /// <paramref name="keep"/>. With no timing to keep but <c>Auto</c>, the
+  /// argument goes (the call falls back to its <c>Auto</c> default), or becomes
   /// <c>CheckAt.Auto</c> when <paramref name="required"/>.
   /// </summary>
   public static SyntaxNode Narrow(SyntaxNode root, ArgumentSyntax argument, int keep, bool required)
   {
-    if (keep == 0 && !required && argument.Parent is ArgumentListSyntax list)
+    var timings = keep & ~Auto;
+    if (timings == 0 && !required && argument.Parent is ArgumentListSyntax list)
       return root.ReplaceNode(list, list.WithArguments(list.Arguments.Remove(argument)));
     var qualifier = Qualifier(argument.Expression);
     var value =
-      keep == 0
+      timings == 0
         ? SyntaxFactory.MemberAccessExpression(
           SyntaxKind.SimpleMemberAccessExpression,
           qualifier,
@@ -57,7 +63,7 @@ internal static class CheckAtSyntax
       .OfType<MemberAccessExpressionSyntax>()
       .FirstOrDefault(m =>
         Flags.Any(f => f.Name == m.Name.Identifier.ValueText)
-        || m.Name.Identifier.ValueText is "Promise" or "Auto"
+        || m.Name.Identifier.ValueText is "Promise"
       )
       ?.Expression.WithoutTrivia() ?? SyntaxFactory.IdentifierName("CheckAt");
 
