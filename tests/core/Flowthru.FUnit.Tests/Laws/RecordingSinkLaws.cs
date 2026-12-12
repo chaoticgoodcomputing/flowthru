@@ -1,5 +1,6 @@
 using Flowthru.Prelude;
 using Flowthru.Step.Testing;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Prelude;
 
 namespace Flowthru.FUnit.Tests.Laws;
@@ -9,6 +10,7 @@ namespace Flowthru.FUnit.Tests.Laws;
 /// <see cref="RecordingSink{T}"/>: what it publishes is what it recorded,
 /// once completed.
 /// </summary>
+[LawsSubject(typeof(RecordingSink<>))]
 [TestFixture]
 public class RecordingSinkLaws : IFlowSinkLaws<int>
 {
