@@ -7,7 +7,9 @@ namespace Flowthru.Validation.PreFlight.DuckDb;
 
 /// <summary>
 /// Pre-flight validation hook that walks every DuckDB transform step in
-/// the built flow and runs the hermetic SQL schema check for each:
+/// the built flow and runs its hermetic checks: every endpoint's bytes must
+/// be Parquet (FTDDB3004; items bind per environment, so this judges the
+/// environment the run selected), and the SQL schema check:
 /// empty in-memory tables built from the <em>declared</em> input record
 /// schemas (named per the step's relation bindings), the SQL
 /// <c>DESCRIBE</c>d against them — binding without executing — and the
@@ -63,7 +65,9 @@ public sealed class DuckDbTransformValidationHook : IFlowValidationHook
           if (step is not IDuckDbTransformDescriptor transform)
             continue;
 
-          var failures = await DuckDbSqlSchemaCheck.RunAsync(transform, ct).ConfigureAwait(false);
+          var failures = await DuckDbEndpointEncodings
+            .CheckAsync(transform, ct)
+            .ConfigureAwait(false);
           perStep.Add(
             failures.Count == 0
               ? Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default)

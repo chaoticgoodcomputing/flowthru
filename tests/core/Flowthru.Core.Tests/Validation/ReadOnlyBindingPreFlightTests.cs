@@ -364,6 +364,8 @@ public class ReadOnlyBindingPreFlightTests
 
     public override string Format => "report";
 
+    public override ByteEncoding ByteEncoding => new ByteEncoding.Opaque(Format);
+
     public override string DefaultFilePattern => "*.txt";
 
     public override IReadOnlyList<string> AcceptedKeys => [];

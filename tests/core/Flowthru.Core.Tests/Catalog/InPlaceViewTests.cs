@@ -121,6 +121,100 @@ public class InPlaceViewTests
     Assert.That(ex!.Message, Does.Contain(".ByteAddressable()"));
   }
 
+  // ── How the bytes are encoded ──────────────────────────────────────────
+
+  [Test]
+  public void AByteAddressableView_IsEncodedAsItsFormatDeclares()
+  {
+    var rows = Declare(
+      Item.Of<IEnumerable<TestRow>>("Rows")
+        .ByteAddressable()
+        .Bind(b => b.Json().AtPath(Path.Combine(_dir, "rows.json")))
+    );
+
+    Assert.That(rows.InPlace().ByteEncoding, Is.EqualTo(new ByteEncoding.Json()));
+  }
+
+  [Test]
+  public void AFormatNoEngineReads_IsOpaque_AndNamedByItsFormat()
+  {
+    var notes = Declare(
+      Item.Of<string>("Notes")
+        .ByteAddressable()
+        .Bind(b => b.Text().AtPath(Path.Combine(_dir, "n.txt")))
+    );
+
+    var encoding = notes.InPlace().ByteEncoding;
+
+    Assert.That(encoding, Is.EqualTo(new ByteEncoding.Opaque("text")));
+    Assert.That(encoding.Name, Is.EqualTo("text"));
+  }
+
+  [Test]
+  public void AStore_IsOpaqueUnlessItDeclaresAnEncoding()
+  {
+    var location = new FixedLocation(Path.Combine(_dir, "rows.parquet"));
+
+    var opaque = TestItems.Bind(
+      Item.Of<IEnumerable<int>>("opaque")
+        .ByteAddressable()
+        .Bind(_ =>
+          TestBindings.ByteAddressable(new MemoryStorageAdapter<IEnumerable<int>>(), location)
+        )
+    );
+    var parquet = TestItems.Bind(
+      Item.Of<IEnumerable<int>>("parquet")
+        .ByteAddressable()
+        .Bind(_ =>
+          TestBindings.ByteAddressable(
+            new MemoryStorageAdapter<IEnumerable<int>>(),
+            location,
+            new ByteEncoding.Parquet()
+          )
+        )
+    );
+
+    Assert.That(
+      opaque.InPlace().ByteEncoding,
+      Is.EqualTo(new ByteEncoding.Opaque("byte-addressable-adapter"))
+    );
+    Assert.That(parquet.InPlace().ByteEncoding, Is.EqualTo(new ByteEncoding.Parquet()));
+  }
+
+  [Test]
+  public void AViewThatIsntByteAddressable_HasNoEncoding_AndNamesTheOptIn()
+  {
+    var table = Declare(
+      Item.Of<IEnumerable<int>>("Table").BulkExportable().Bind(_ => new TableBinding(new Table()))
+    );
+
+    var ex = Assert.Throws<InvalidOperationException>(() => _ = table.InPlace().ByteEncoding);
+    Assert.That(ex!.Message, Does.Contain(".ByteAddressable()"));
+  }
+
+  [Test]
+  public void ByteEncoding_MatchesEveryCase()
+  {
+    ByteEncoding[] encodings =
+    [
+      new ByteEncoding.Parquet(),
+      new ByteEncoding.Csv(),
+      new ByteEncoding.Json(),
+      new ByteEncoding.Opaque("excel"),
+    ];
+
+    var names = encodings.Select(e =>
+      e.Match(
+        onParquet: p => p.Name,
+        onCsv: c => c.Name,
+        onJson: j => j.Name,
+        onOpaque: o => $"opaque:{o.Format}"
+      )
+    );
+
+    Assert.That(names, Is.EqualTo(new[] { "parquet", "csv", "json", "opaque:excel" }));
+  }
+
   // ── An engine writing bytes ────────────────────────────────────────────
 
   [Test]
@@ -538,6 +632,13 @@ public class InPlaceViewTests
 
     public FlowIO<FlowUnit> Execute(StepRun run) =>
       output.WriteBytes(run, l => EngineWrites(l, content));
+  }
+
+  /// <summary>Bytes at a fixed local path.</summary>
+  private sealed class FixedLocation(string path) : ISupportsByteLocation
+  {
+    public FlowIO<ByteLocation> LocateBytes() =>
+      FlowIO.Pure<ByteLocation>(new ByteLocation.LocalFile(path));
   }
 
   /// <summary>

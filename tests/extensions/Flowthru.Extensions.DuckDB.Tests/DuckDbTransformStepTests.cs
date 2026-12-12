@@ -777,7 +777,7 @@ public class DuckDbTransformStepTests
     return TestItems.Bind(
       Item.Of<IEnumerable<EventRow>>(label)
         .ByteAddressable()
-        .Bind(_ => TestBindings.ByteAddressable(adapter, medium))
+        .Bind(_ => TestBindings.ByteAddressable(adapter, medium, new ByteEncoding.Parquet()))
     );
   }
 

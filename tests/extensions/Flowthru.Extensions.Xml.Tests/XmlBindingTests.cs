@@ -46,6 +46,18 @@ public class XmlBindingTests
   }
 
   [Test]
+  public void Format_DeclaresAnOpaqueEncoding()
+  {
+    var binding =
+      (FileBinding<XmlTestItem, XmlFormat<XmlTestItem>, LocalMedium>)
+        Item.Of<XmlTestItem>("Manifest")
+          .Bind(b => b.Xml().OnLocal(LocalRoot.Data).At("manifest.xml"))
+          .Binding!;
+
+    Assert.That(binding.FormatPart.ByteEncoding, Is.EqualTo(new ByteEncoding.Opaque("xml")));
+  }
+
+  [Test]
   public void RoundTripsThroughBind_AtTheConfiguredPath()
   {
     var configuration = new ConfigurationBuilder()

@@ -1,3 +1,4 @@
+using Flowthru.Data.Storage;
 using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Validation.Runtime.DuckDb;
@@ -26,6 +27,7 @@ namespace Flowthru.Validation.Runtime.DuckDb;
 ///   <item>FTDDB4001 — remote-bytes-unsupported (endpoint behind a remote URI whose scheme the engine can't reach)</item>
 ///   <item>FTDDB4002 — engine-failed (DuckDB rejected or aborted the transform)</item>
 ///   <item>FTDDB4003 — httpfs-unavailable (the httpfs extension an s3:// endpoint needs could not be loaded)</item>
+///   <item>FTDDB4004 — endpoint-not-parquet (an endpoint's bytes aren't Parquet; pre-flight reports it as FTDDB3004)</item>
 /// </list>
 /// </para>
 /// </remarks>
@@ -99,5 +101,31 @@ public abstract record DuckDbRuntimeError : IExtensionRuntimeError
 
     /// <inheritdoc/>
     public override string DiagnosticCode => "FTDDB4003";
+  }
+
+  /// <summary>
+  /// An endpoint's bytes aren't Parquet, so the transform refused to run
+  /// before the engine read or wrote anything. Pre-flight reports the same
+  /// endpoint as FTDDB3004; this is the guard for a run that skipped it.
+  /// </summary>
+  /// <param name="StepLabel">The transform step the endpoint belongs to.</param>
+  /// <param name="Endpoint">Which endpoint: <c>input relation 'name'</c>, or <c>output</c>.</param>
+  /// <param name="ItemLabel">The endpoint's catalog item.</param>
+  /// <param name="Encoding">How the item's binding encodes its bytes.</param>
+  public sealed record EndpointNotParquet(
+    string StepLabel,
+    string Endpoint,
+    string ItemLabel,
+    ByteEncoding Encoding
+  ) : DuckDbRuntimeError
+  {
+    /// <inheritdoc/>
+    public override string Message =>
+      $"DuckDB transform '{StepLabel}' {Endpoint} (item '{ItemLabel}') is stored as "
+      + $"{Encoding.Name}, but the engine reads and writes Parquet only; nothing was "
+      + "read or written.";
+
+    /// <inheritdoc/>
+    public override string DiagnosticCode => "FTDDB4004";
   }
 }

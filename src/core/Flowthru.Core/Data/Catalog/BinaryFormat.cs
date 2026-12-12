@@ -17,6 +17,10 @@ public sealed record BinaryFormat : FileFormat<byte[], BinaryFormat>, IWritableF
   public override string Format => "binary";
 
   /// <inheritdoc/>
+  /// <remarks>Opaque: raw bytes, whatever the item's value means by them.</remarks>
+  public override ByteEncoding ByteEncoding => new ByteEncoding.Opaque(Format);
+
+  /// <inheritdoc/>
   public override string DefaultFilePattern => "*";
 
   /// <inheritdoc/>

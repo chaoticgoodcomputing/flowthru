@@ -1,3 +1,4 @@
+using Flowthru.Data.Storage;
 using Flowthru.Validation.PreFlight;
 
 namespace Flowthru.Validation.PreFlight.DuckDb;
@@ -26,6 +27,7 @@ namespace Flowthru.Validation.PreFlight.DuckDb;
 ///   <item>FTDDB3001 — SQL failed to prepare against the declared input schemas</item>
 ///   <item>FTDDB3002 — SQL result schema doesn't satisfy the declared output schema</item>
 ///   <item>FTDDB3003 — an input's declared schema can't be modelled for checking</item>
+///   <item>FTDDB3004 — an endpoint's bytes aren't Parquet</item>
 /// </list>
 /// </para>
 /// </remarks>
@@ -124,5 +126,35 @@ public abstract record DuckDbPreFlightError : IExtensionPreFlightError
 
     /// <inheritdoc/>
     public override string DiagnosticCode => "FTDDB3003";
+  }
+
+  /// <summary>
+  /// An endpoint's binding stores its bytes in an encoding other than
+  /// Parquet, the only one a DuckDB transform reads and writes. Byte
+  /// addressing says where the bytes are, not what they are, so a CSV item on
+  /// a local file is a well-typed endpoint; the engine would fail to read
+  /// it, or, for an output, write Parquet bytes into a file its item reads as
+  /// something else. Items bind per environment, so this is checked for the
+  /// environment the run selected.
+  /// </summary>
+  /// <param name="StepLabel">The transform step the endpoint belongs to.</param>
+  /// <param name="Endpoint">Which endpoint: <c>input relation 'name'</c>, or <c>output</c>.</param>
+  /// <param name="ItemLabel">The endpoint's catalog item.</param>
+  /// <param name="Encoding">How the item's binding encodes its bytes.</param>
+  public sealed record EndpointNotParquet(
+    string StepLabel,
+    string Endpoint,
+    string ItemLabel,
+    ByteEncoding Encoding
+  ) : DuckDbPreFlightError
+  {
+    /// <inheritdoc/>
+    public override string Message =>
+      $"DuckDB transform '{StepLabel}' {Endpoint} (item '{ItemLabel}') is stored as "
+      + $"{Encoding.Name}, but the engine reads and writes Parquet only. Bind the item "
+      + "with b.Parquet() in this environment, or convert it in a step before this one.";
+
+    /// <inheritdoc/>
+    public override string DiagnosticCode => "FTDDB3004";
   }
 }

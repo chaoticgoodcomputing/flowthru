@@ -37,6 +37,9 @@ public sealed record ParquetFormat<TRow>
   public override string Format => "parquet";
 
   /// <inheritdoc/>
+  public override ByteEncoding ByteEncoding => new ByteEncoding.Parquet();
+
+  /// <inheritdoc/>
   public override string DefaultFilePattern => "*.parquet";
 
   /// <summary>

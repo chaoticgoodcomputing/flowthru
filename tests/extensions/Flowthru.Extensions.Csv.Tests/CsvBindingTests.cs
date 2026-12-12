@@ -51,6 +51,18 @@ public class CsvBindingTests
   }
 
   [Test]
+  public void AByteAddressableCsvItem_IsEncodedAsCsv()
+  {
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<FlatRow>>("Rows")
+        .ByteAddressable()
+        .Bind(b => b.Csv().AtPath(Path.Combine(_root, "rows.csv")))
+    );
+
+    Assert.That(item.InPlace().ByteEncoding, Is.EqualTo(new ByteEncoding.Csv()));
+  }
+
+  [Test]
   public void Description_ExposesFormatPathAndOptions_WithoutAnAdapter()
   {
     var binding = Item.Of<IEnumerable<FlatRow>>("Rows")

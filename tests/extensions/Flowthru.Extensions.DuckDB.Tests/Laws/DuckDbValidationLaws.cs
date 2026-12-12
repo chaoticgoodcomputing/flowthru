@@ -69,6 +69,18 @@ public class DuckDbPreFlightErrorLaws : IExtensionPreFlightErrorLaws
       new DuckDbPreFlightError.SqlPreparationFailed("other", [], "unknown table"),
       new DuckDbPreFlightError.ResultSchemaMismatch("step", "out", "EventRow", "missing Id"),
       new DuckDbPreFlightError.InputSchemaUnsupported("step", "events", "Events", "nested column"),
+      new DuckDbPreFlightError.EndpointNotParquet(
+        "step",
+        "input relation 'events'",
+        "Events",
+        new ByteEncoding.Csv()
+      ),
+      new DuckDbPreFlightError.EndpointNotParquet(
+        "step",
+        "output",
+        "Report",
+        new ByteEncoding.Opaque("excel")
+      ),
     ];
 }
 
@@ -87,6 +99,12 @@ public class DuckDbRuntimeErrorLaws : IExtensionRuntimeErrorLaws
       new DuckDbRuntimeError.EngineFailed("step", "out of memory"),
       new DuckDbRuntimeError.EngineFailed("other", "disk full"),
       new DuckDbRuntimeError.HttpfsUnavailable("step", "INSTALL httpfs failed"),
+      new DuckDbRuntimeError.EndpointNotParquet(
+        "step",
+        "output",
+        "Sorted",
+        new ByteEncoding.Json()
+      ),
     ];
 }
 

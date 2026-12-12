@@ -14,8 +14,9 @@ namespace Flowthru.Data.Catalog;
 /// <para>
 /// Each operation demands exactly the capability it needs: a bulk transfer's
 /// source needs <c>.BulkExportable()</c>, its target <c>.BulkImportable()</c>,
-/// and <see cref="LocateBytes"/> and <see cref="WriteBytes"/> need
-/// <c>.ByteAddressable()</c>. A missing one throws when the flow is wired.
+/// and <see cref="LocateBytes"/>, <see cref="WriteBytes"/> and
+/// <see cref="ByteEncoding"/> need <c>.ByteAddressable()</c>. A missing one
+/// throws when the flow is wired.
 /// </para>
 /// <para>
 /// The view is a node of the flow graph standing for its item: label,
@@ -36,7 +37,7 @@ public sealed class InPlaceView<T>
     ISingleWriterOutput
   where T : notnull
 {
-  private readonly ISupportsByteLocation? _bytes;
+  private readonly AddressedBytes? _bytes;
   private readonly ISupportsBulkExport? _bulkExport;
   private readonly ISupportsBulkImport? _bulkImport;
   private readonly ItemStaging<T> _staging;
@@ -44,7 +45,7 @@ public sealed class InPlaceView<T>
   private InPlaceView(
     IItem<T> item,
     IReadOnlyList<string> capabilities,
-    ISupportsByteLocation? bytes,
+    AddressedBytes? bytes,
     ISupportsBulkExport? bulkExport,
     ISupportsBulkImport? bulkImport,
     ItemStaging<T> staging
@@ -79,7 +80,17 @@ public sealed class InPlaceView<T>
   /// </summary>
   /// <exception cref="InvalidOperationException">The view isn't byte-addressable.</exception>
   public FlowIO<ByteLocation> LocateBytes() =>
-    Require(_bytes, ItemCapability.ByteAddressable).LocateBytes();
+    Require(_bytes, ItemCapability.ByteAddressable).Locator.LocateBytes();
+
+  /// <summary>
+  /// How the item's bytes are encoded, as its binding's format half declares
+  /// it: Parquet, CSV, JSON, or opaque. Demands <c>.ByteAddressable()</c>.
+  /// Known as soon as the item binds, with no I/O, so an engine that reads
+  /// only some encodings refuses the item before it runs. A staged write is
+  /// encoded the same way.
+  /// </summary>
+  /// <exception cref="InvalidOperationException">The view isn't byte-addressable.</exception>
+  public ByteEncoding ByteEncoding => Require(_bytes, ItemCapability.ByteAddressable).Encoding;
 
   /// <summary>
   /// The separate read that honors the item's <c>BeforeRead</c> checks before
@@ -114,7 +125,7 @@ public sealed class InPlaceView<T>
     return InPlaceChecks.Write(
       run.Run,
       Item,
-      bytes.LocateBytes().Bind(write),
+      bytes.Locator.LocateBytes().Bind(write),
       _staging.Bytes is { } staging ? () => StageBytes(staging, write) : null,
       $"InPlaceView[{Label}].WriteBytes"
     );
@@ -170,7 +181,7 @@ public sealed class InPlaceView<T>
           + ".BulkExportable() or .BulkImportable() before .Bind(…)."
       );
     var declared = typed.Capabilities;
-    var bytes = declared.Get<ISupportsByteLocation>(ItemCapability.ByteAddressable);
+    var bytes = declared.Get<AddressedBytes>(ItemCapability.ByteAddressable);
     var export = declared.Get<ISupportsBulkExport>(ItemCapability.BulkExportable);
     var import = declared.Get<ISupportsBulkImport>(ItemCapability.BulkImportable);
     if (bytes is null && export is null && import is null)

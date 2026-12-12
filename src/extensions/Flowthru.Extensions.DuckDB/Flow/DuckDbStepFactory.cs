@@ -37,6 +37,14 @@ namespace Flowthru.Flow;
 /// checks run on a separate read of the result.
 /// </para>
 /// <para>
+/// Every endpoint must be stored as Parquet. <c>.ByteAddressable()</c> says
+/// where an item's bytes are, not what they are, and items bind per
+/// environment, so pre-flight checks each endpoint's encoding
+/// (<c>item.InPlace().ByteEncoding</c>) in the selected environment and
+/// refuses any other (FTDDB3004); a run that skipped pre-flight refuses it
+/// before the engine touches anything.
+/// </para>
+/// <para>
 /// The SQL is schema-validated in phases: at pre-flight the hermetic
 /// check registered by <c>UseDuckDb()</c> binds it against empty
 /// in-engine tables built from the declared input schemas and verifies

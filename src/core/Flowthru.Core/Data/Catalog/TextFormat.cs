@@ -17,6 +17,10 @@ public sealed record TextFormat : FileFormat<string, TextFormat>, IWritableForma
   public override string Format => "text";
 
   /// <inheritdoc/>
+  /// <remarks>Opaque: plain text has no row structure an engine could read.</remarks>
+  public override ByteEncoding ByteEncoding => new ByteEncoding.Opaque(Format);
+
+  /// <inheritdoc/>
   public override string DefaultFilePattern => "*.txt";
 
   /// <inheritdoc/>

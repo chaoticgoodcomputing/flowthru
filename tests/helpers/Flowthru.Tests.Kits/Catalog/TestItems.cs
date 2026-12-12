@@ -259,18 +259,20 @@ public static class TestBindings
 
   /// <summary>
   /// A store binding over <paramref name="adapter"/> whose bytes are where
-  /// <paramref name="location"/> says, so an anchor can opt into
+  /// <paramref name="location"/> says, encoded as <paramref name="encoding"/>
+  /// (opaque when not given), so an anchor can opt into
   /// <c>.ByteAddressable()</c> and hand its in-place view to an engine.
   /// </summary>
   public static ByteAddressableAdapterBinding<T> ByteAddressable<T>(
     IStorageAdapter<T> adapter,
-    ISupportsByteLocation location
+    ISupportsByteLocation location,
+    ByteEncoding? encoding = null
   )
     where T : notnull
   {
     ArgumentNullException.ThrowIfNull(adapter);
     ArgumentNullException.ThrowIfNull(location);
-    return new ByteAddressableAdapterBinding<T>(adapter, location);
+    return new ByteAddressableAdapterBinding<T>(adapter, location, encoding);
   }
 
   private sealed record AdapterBinding<T>(
@@ -406,11 +408,17 @@ public sealed record ByteAddressableAdapterBinding<T>
 {
   private readonly IStorageAdapter<T> _adapter;
   private readonly ISupportsByteLocation _location;
+  private readonly ByteEncoding? _encoding;
 
-  internal ByteAddressableAdapterBinding(IStorageAdapter<T> adapter, ISupportsByteLocation location)
+  internal ByteAddressableAdapterBinding(
+    IStorageAdapter<T> adapter,
+    ISupportsByteLocation location,
+    ByteEncoding? encoding
+  )
   {
     _adapter = adapter;
     _location = location;
+    _encoding = encoding;
   }
 
   /// <inheritdoc/>
@@ -418,6 +426,9 @@ public sealed record ByteAddressableAdapterBinding<T>
 
   /// <inheritdoc/>
   public override string Format => "byte-addressable-adapter";
+
+  /// <inheritdoc/>
+  public override ByteEncoding ByteEncoding => _encoding ?? base.ByteEncoding;
 
   /// <inheritdoc/>
   public override IReadOnlyDictionary<string, string> Values { get; } =

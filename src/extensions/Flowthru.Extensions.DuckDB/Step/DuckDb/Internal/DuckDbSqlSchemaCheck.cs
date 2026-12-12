@@ -151,6 +151,7 @@ internal static class DuckDbSqlSchemaCheck
       errorType: error switch
       {
         DuckDbPreFlightError.InputSchemaUnsupported => ValidationErrorType.InspectionFailure,
+        DuckDbPreFlightError.EndpointNotParquet => ValidationErrorType.InvalidFormat,
         _ => ValidationErrorType.SchemaMismatch,
       },
       message: error.Message,

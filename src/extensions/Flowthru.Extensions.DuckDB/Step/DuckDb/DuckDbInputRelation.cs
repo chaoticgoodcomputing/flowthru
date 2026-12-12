@@ -34,6 +34,7 @@ public sealed class DuckDbInputRelation
     IItem item,
     string relationName,
     FlowIO<ByteLocation> location,
+    ByteEncoding encoding,
     Func<StepRun, FlowIO<FlowUnit>> checkBeforeRead,
     string rowSchemaName,
     Internal.DuckDbSchemaProjection declaredSchema
@@ -43,6 +44,7 @@ public sealed class DuckDbInputRelation
     CheckBeforeRead = checkBeforeRead;
     RelationName = relationName;
     Location = location;
+    Encoding = encoding;
     RowSchemaName = rowSchemaName;
     DeclaredSchema = declaredSchema;
   }
@@ -68,6 +70,12 @@ public sealed class DuckDbInputRelation
   /// step at execution time.
   /// </summary>
   internal FlowIO<ByteLocation> Location { get; }
+
+  /// <summary>
+  /// How the item's binding encodes its bytes; the transform refuses any
+  /// encoding but Parquet.
+  /// </summary>
+  internal ByteEncoding Encoding { get; }
 
   /// <summary>The declared row record type's name, for diagnostics.</summary>
   internal string RowSchemaName { get; }
@@ -117,13 +125,15 @@ public sealed class DuckDbInputRelation
 
     // LocateBytes() demands the capability eagerly (throwing for a view
     // that isn't byte-addressable) and defers the actual resolution until
-    // the returned effect runs. The declared-schema projection is captured
-    // here, where TRow is statically known, so pre-flight can model the
-    // relation without reflection.
+    // the returned effect runs. The encoding is known now, since the item
+    // is bound; pre-flight refuses one that isn't Parquet. The
+    // declared-schema projection is captured here, where TRow is statically
+    // known, so pre-flight can model the relation without reflection.
     return new DuckDbInputRelation(
       item,
       name,
       item.LocateBytes(),
+      item.ByteEncoding,
       item.CheckBeforeRead,
       typeof(TRow).Name,
       Internal.DuckDbDeclaredSchema.Project<TRow>()

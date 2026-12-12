@@ -20,7 +20,10 @@ namespace Flowthru.Data.Catalog;
 /// </remarks>
 /// <typeparam name="T">The item's container type.</typeparam>
 /// <typeparam name="TSelf">The deriving record.</typeparam>
-public abstract record StoreBinding<T, TSelf> : IBinding<T, TSelf, TSelf>, IAnd<TSelf, TSelf>
+public abstract record StoreBinding<T, TSelf>
+  : IBinding<T, TSelf, TSelf>,
+    IAnd<TSelf, TSelf>,
+    IDeclaresByteEncoding
   where T : notnull
   where TSelf : StoreBinding<T, TSelf>
 {
@@ -29,6 +32,14 @@ public abstract record StoreBinding<T, TSelf> : IBinding<T, TSelf, TSelf>, IAnd<
 
   /// <inheritdoc/>
   public abstract string Format { get; }
+
+  /// <summary>
+  /// How the store's bytes are encoded, for an engine that reads or writes
+  /// them in place. <see cref="ByteEncoding.Opaque"/> by default: a store
+  /// that is <see cref="IByteAddressableBinding"/> over bytes in a well-known
+  /// encoding overrides it.
+  /// </summary>
+  public virtual ByteEncoding ByteEncoding => new ByteEncoding.Opaque(Format);
 
   /// <inheritdoc/>
   public abstract IReadOnlyDictionary<string, string> Values { get; }

@@ -250,14 +250,16 @@ public sealed class ItemAnchor<T, TEnv, TFormat, TMedium>
 
   /// <summary>
   /// Opt into byte addressing: every binding's medium half must say where its
-  /// bytes live (<see cref="IByteAddressableBinding"/>).
+  /// bytes live (<see cref="IByteAddressableBinding"/>). Its format half says
+  /// how they are encoded (<see cref="ByteEncoding"/>), which the in-place
+  /// view carries for an engine to check.
   /// </summary>
   public ItemAnchor<T, TEnv, TFormat, IAnd<IByteAddressableBinding, TMedium>> ByteAddressable() =>
     With<TFormat, IAnd<IByteAddressableBinding, TMedium>>(
       ItemCapability.ByteAddressable,
       f => f,
       m => m.Right,
-      (_, m) => new CapabilityEvidence.ByteAddressable(m.Left)
+      (f, m) => new CapabilityEvidence.ByteAddressable(m.Left, CapabilityEvidence.EncodingOf(f))
     );
 
   /// <summary>
@@ -546,12 +548,24 @@ internal abstract record CapabilityEvidence
     public override object Create(BindingContext context) => Source.CreateDelete(context);
   }
 
-  public sealed record ByteAddressable(IByteAddressableBinding Source) : CapabilityEvidence
+  public sealed record ByteAddressable(IByteAddressableBinding Source, ByteEncoding Encoding)
+    : CapabilityEvidence
   {
     public override string Capability => ItemCapability.ByteAddressable;
 
-    public override object Create(BindingContext context) => Source.CreateByteLocation(context);
+    public override object Create(BindingContext context) =>
+      new AddressedBytes(Source.CreateByteLocation(context), Encoding);
   }
+
+  /// <summary>
+  /// How <paramref name="formatHalf"/> encodes its bytes: what it declares,
+  /// or <see cref="ByteEncoding.Opaque"/> when it declares nothing (a binding
+  /// that derives from neither <c>FileFormat</c> nor <c>StoreBinding</c>).
+  /// </summary>
+  public static ByteEncoding EncodingOf(object formatHalf) =>
+    formatHalf is IDeclaresByteEncoding declared
+      ? declared.ByteEncoding
+      : new ByteEncoding.Opaque("undeclared");
 
   public sealed record BulkExportable(IBulkExportBinding Source) : CapabilityEvidence
   {
@@ -567,6 +581,12 @@ internal abstract record CapabilityEvidence
     public override object Create(BindingContext context) => Source.CreateBulkImport(context);
   }
 }
+
+/// <summary>
+/// The view <c>.ByteAddressable()</c> builds: where the item's bytes live, and
+/// how they are encoded.
+/// </summary>
+internal sealed record AddressedBytes(ISupportsByteLocation Locator, ByteEncoding Encoding);
 
 /// <summary>
 /// What Core reads about a declared item's evidence without knowing its type:

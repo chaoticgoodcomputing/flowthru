@@ -35,6 +35,10 @@ public sealed record ExcelFormat<TRow> : FileFormat<IEnumerable<TRow>, ExcelForm
   public override string Format => "excel";
 
   /// <inheritdoc/>
+  /// <remarks>Opaque: a workbook is read through its format, not by an engine in place.</remarks>
+  public override ByteEncoding ByteEncoding => new ByteEncoding.Opaque(Format);
+
+  /// <inheritdoc/>
   /// <remarks>Excel stores numbers as doubles and blanks cells for null and empty alike. So <c>Auto</c> checks also run after write.</remarks>
   protected override bool LossyRoundTrip => true;
 

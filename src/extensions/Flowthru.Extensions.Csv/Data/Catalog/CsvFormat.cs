@@ -35,6 +35,9 @@ public sealed record CsvFormat<TRow>
   public override string Format => "csv";
 
   /// <inheritdoc/>
+  public override ByteEncoding ByteEncoding => new ByteEncoding.Csv();
+
+  /// <inheritdoc/>
   /// <remarks>CSV stores every value as text: decimals lose precision and null reads back as empty (or as a null marker). So <c>Auto</c> checks also run after write.</remarks>
   protected override bool LossyRoundTrip => true;
 

@@ -91,6 +91,18 @@ public interface IByteAddressableBinding : IInPlaceBinding
 }
 
 /// <summary>
+/// A format half that says how it encodes its bytes: every file format and
+/// every store. An item's byte-addressable view carries it
+/// (<see cref="InPlaceView{T}.ByteEncoding"/>); a format half without it is
+/// <see cref="ByteEncoding.Opaque"/>.
+/// </summary>
+internal interface IDeclaresByteEncoding
+{
+  /// <summary>How the half encodes its bytes.</summary>
+  ByteEncoding ByteEncoding { get; }
+}
+
+/// <summary>
 /// Bulk export: the binding's store can export its rows natively (a
 /// provider's <c>COPY … TO</c>) for a bulk transfer. The capability behind
 /// <c>.BulkExportable()</c>. Depends on the medium half.

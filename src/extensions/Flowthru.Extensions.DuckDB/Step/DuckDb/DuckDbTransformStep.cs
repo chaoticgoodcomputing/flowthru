@@ -259,7 +259,8 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
   /// <inheritdoc/>
   /// <remarks>
   /// <para>
-  /// Runs the hermetic SQL schema check: empty in-memory tables are
+  /// Runs the hermetic checks pre-flight runs: every endpoint's bytes must
+  /// be Parquet (FTDDB3004), and the SQL schema check: empty in-memory tables are
   /// built from the <em>declared</em> input record schemas (named per
   /// this step's relation bindings), the SQL is <c>DESCRIBE</c>d against
   /// them — binding without executing — and the described result schema
@@ -279,7 +280,7 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
     FlowIO.LiftAsync(
       async ct =>
       {
-        var failures = await DuckDbSqlSchemaCheck.RunAsync(this, ct).ConfigureAwait(false);
+        var failures = await DuckDbEndpointEncodings.CheckAsync(this, ct).ConfigureAwait(false);
         return failures.Count == 0
           ? ValidationResult.Success()
           : new ValidationResult(
@@ -295,6 +296,9 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
   IItem IDuckDbTransformDescriptor.OutputItem => Output;
 
   /// <inheritdoc/>
+  ByteEncoding IDuckDbTransformDescriptor.OutputEncoding => Output.ByteEncoding;
+
+  /// <inheritdoc/>
   string IDuckDbTransformDescriptor.OutputSchemaName => typeof(TOut).Name;
 
   /// <inheritdoc/>
@@ -303,21 +307,46 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
 
   /// <inheritdoc/>
   /// <remarks>
-  /// Honors each input's <c>BeforeRead</c> checks on a separate read,
-  /// resolves every endpoint's byte location, then hands the whole
-  /// transform to the engine. No item <c>Load()</c>/<c>Save()</c> is
+  /// Refuses an endpoint whose bytes aren't Parquet before touching
+  /// anything (pre-flight reports it first, as FTDDB3004; this guards a run
+  /// that skipped pre-flight). Then honors each input's <c>BeforeRead</c>
+  /// checks on a separate read, resolves every endpoint's byte location, and
+  /// hands the whole transform to the engine. No item <c>Load()</c>/<c>Save()</c> is
   /// involved — the payload bytes move engine-side only, whether they
   /// live in local files or behind <c>s3://</c> URIs. The output's write
   /// checks are honored as the in-place view says: on a staged output when
   /// its binding stages, otherwise <c>AfterWrite</c> on a separate read.
   /// </remarks>
   public FlowIO<FlowUnit> Execute(StepRun run) =>
-    _relations
-      .Aggregate(
-        FlowIO.Pure(FlowUnit.Default),
-        (checks, r) => checks.Bind(_ => r.CheckBeforeRead(run))
+    RequireParquetEndpoints()
+      .Bind(_ =>
+        _relations.Aggregate(
+          FlowIO.Pure(FlowUnit.Default),
+          (checks, r) => checks.Bind(_ => r.CheckBeforeRead(run))
+        )
       )
       .Bind(_ => Output.WriteBytes(run, RunEngine));
+
+  /// <summary>
+  /// Fail with <see cref="DuckDbRuntimeError.EndpointNotParquet"/> for the
+  /// first endpoint whose bytes aren't Parquet: the engine would fail to read
+  /// such an input, and would write Parquet bytes into such an output.
+  /// </summary>
+  private FlowIO<FlowUnit> RequireParquetEndpoints() =>
+    DuckDbEndpointEncodings.NotParquet(this) switch
+    {
+      [var first, ..] => FlowIO.Fail<FlowUnit>(
+        new RuntimeError.ExtensionError(
+          new DuckDbRuntimeError.EndpointNotParquet(
+            Label,
+            first.Endpoint,
+            first.ItemLabel,
+            first.Encoding
+          )
+        )
+      ),
+      [] => FlowIO.Pure(FlowUnit.Default),
+    };
 
   /// <summary>Run the transform, writing its result to <paramref name="output"/>.</summary>
   private FlowIO<FlowUnit> RunEngine(ByteLocation output) =>

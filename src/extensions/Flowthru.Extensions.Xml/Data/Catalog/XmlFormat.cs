@@ -26,6 +26,10 @@ public sealed record XmlFormat<T> : FileFormat<T, XmlFormat<T>>, IWritableFormat
   public override string Format => "xml";
 
   /// <inheritdoc/>
+  /// <remarks>Opaque: engines that read files in place don't read XML.</remarks>
+  public override ByteEncoding ByteEncoding => new ByteEncoding.Opaque(Format);
+
+  /// <inheritdoc/>
   /// <remarks>XML stores every value as text, so null and empty can read back alike. So <c>Auto</c> checks also run after write.</remarks>
   protected override bool LossyRoundTrip => true;
 

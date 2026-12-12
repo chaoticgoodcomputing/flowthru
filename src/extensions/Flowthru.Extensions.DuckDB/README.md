@@ -128,7 +128,8 @@ runs the same check via the step's `Validate()`.
 Pre-flight diagnostic codes (`FTDDB30xx`): `FTDDB3001` — the SQL doesn't prepare against the
 declared input schemas (unknown column/relation, syntax error); `FTDDB3002` — the result schema
 doesn't satisfy the declared output schema; `FTDDB3003` — an input's declared schema has a
-property the checks can't model.
+property the checks can't model; `FTDDB3004` — an endpoint's item isn't stored as Parquet in the
+selected environment (a byte-addressable CSV item, say).
 
 ## S3 endpoints
 
@@ -211,7 +212,12 @@ section or code-first via `UseDuckDb(opts => ...)`.
   section above). With `AllowExtensionDownload = false`, a missing `httpfs` is the typed
   `FTDDB4003` failure — explicit, never papered over.
 - **Parquet endpoints only.** Inputs are bound via `read_parquet`; the output is written with
-  `COPY ... (FORMAT PARQUET)`. Other formats (CSV, Postgres via `ATTACH`) are planned.
+  `COPY ... (FORMAT PARQUET)`. `.ByteAddressable()` says where an item's bytes are, not what
+  they are, so a CSV item on a local file still type-checks as an endpoint: the transform reads
+  each endpoint's encoding from its in-place view (`item.InPlace().ByteEncoding`) and refuses
+  anything but Parquet at pre-flight (`FTDDB3004`), or, in a run that skipped pre-flight, before
+  the engine reads or writes anything (`FTDDB4004`). Other formats (CSV, Postgres via `ATTACH`)
+  are planned.
 - **Schema checks cover flat primitive/enum schemas.** Nested and `IScalar` schema properties
   aren't checkable — the output schema rejects them at wire-up; an input schema carrying them
   fails pre-flight with a typed error (`FTDDB3003`) rather than silently skipping the check.

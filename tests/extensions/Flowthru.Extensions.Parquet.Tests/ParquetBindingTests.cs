@@ -55,6 +55,18 @@ public class ParquetBindingTests
   }
 
   [Test]
+  public void AByteAddressableParquetItem_IsEncodedAsParquet()
+  {
+    var item = Flowthru.Tests.Kits.Catalog.TestItems.Bind(
+      Item.Of<IEnumerable<FlatRow>>("Rows")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(Path.Combine(_root, "rows.parquet")))
+    );
+
+    Assert.That(item.InPlace().ByteEncoding, Is.EqualTo(new ByteEncoding.Parquet()));
+  }
+
+  [Test]
   public void TheFormat_StreamsReadsAndStagesWrites_ButDoesNotStreamWrites()
   {
     var format = typeof(ParquetFormat<FlatRow>);

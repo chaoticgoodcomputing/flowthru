@@ -37,6 +37,18 @@ public class ExcelBindingTests
   }
 
   [Test]
+  public void Format_DeclaresAnOpaqueEncoding()
+  {
+    var binding =
+      (FileBinding<IEnumerable<NullableProductRow>, ExcelFormat<NullableProductRow>, LocalMedium>)
+        Item.Of<IEnumerable<NullableProductRow>>("Products")
+          .Bind(b => b.Excel().OnLocal(LocalRoot.Data).At("products.xlsx"))
+          .Binding!;
+
+    Assert.That(binding.FormatPart.ByteEncoding, Is.EqualTo(new ByteEncoding.Opaque("excel")));
+  }
+
+  [Test]
   public void Description_ExposesFormatPathSheetAndNullValues()
   {
     var binding =

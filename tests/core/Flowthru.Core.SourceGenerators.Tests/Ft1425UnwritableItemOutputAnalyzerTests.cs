@@ -47,6 +47,7 @@ public class Ft1425UnwritableItemOutputAnalyzerTests
     {
       protected override Report Self => this;
       public override string Format => "report";
+      public override ByteEncoding ByteEncoding => new ByteEncoding.Opaque(Format);
       public override string DefaultFilePattern => "*.report";
       public override IReadOnlyList<string> AcceptedKeys => [];
       public override IStorageAdapter<string> CreateAdapter(IStorageMedium medium, BindingContext context) =>

@@ -1,4 +1,5 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Storage;
 
 namespace Flowthru.Step.DuckDb.Internal;
 
@@ -24,6 +25,9 @@ internal interface IDuckDbTransformDescriptor
 
   /// <summary>The output item the result is written to, for diagnostics.</summary>
   IItem OutputItem { get; }
+
+  /// <summary>How the output item's binding encodes its bytes.</summary>
+  ByteEncoding OutputEncoding { get; }
 
   /// <summary>The declared output record type's name, for diagnostics.</summary>
   string OutputSchemaName { get; }

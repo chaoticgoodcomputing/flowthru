@@ -29,8 +29,9 @@ namespace Flowthru.Flow;
 public static class DuckDbFlowValidationExtensions
 {
   /// <summary>
-  /// Run the hermetic SQL schema check for every DuckDB transform in
-  /// <paramref name="flow"/> and aggregate the findings — every broken
+  /// Run the hermetic checks for every DuckDB transform in
+  /// <paramref name="flow"/> (Parquet endpoints, and the SQL against the
+  /// declared schemas) and aggregate the findings — every broken
   /// transform reports at once, with the same diagnostics (and FTDDB3xxx
   /// codes, carried in <see cref="ValidationError.Details"/>) that
   /// pre-flight would surface. A flow with no DuckDB transforms is
@@ -53,8 +54,8 @@ public static class DuckDbFlowValidationExtensions
       if (step is not IDuckDbTransformDescriptor transform)
         continue;
 
-      var failures = await DuckDbSqlSchemaCheck
-        .RunAsync(transform, cancellationToken)
+      var failures = await DuckDbEndpointEncodings
+        .CheckAsync(transform, cancellationToken)
         .ConfigureAwait(false);
       errors.AddRange(failures.Select(f => DuckDbSqlSchemaCheck.ToValidationError(step.Label, f)));
     }

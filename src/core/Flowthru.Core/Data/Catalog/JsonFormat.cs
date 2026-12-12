@@ -21,6 +21,9 @@ public sealed record JsonFormat<T> : FileFormat<T, JsonFormat<T>>, IStagedWriteB
   public override string Format => "json";
 
   /// <inheritdoc/>
+  public override ByteEncoding ByteEncoding => new ByteEncoding.Json();
+
+  /// <inheritdoc/>
   public override string DefaultFilePattern => "*.json";
 
   /// <inheritdoc/>
@@ -56,6 +59,9 @@ public sealed record JsonArrayFormat<TRow>
 
   /// <inheritdoc/>
   public override string Format => "json";
+
+  /// <inheritdoc/>
+  public override ByteEncoding ByteEncoding => new ByteEncoding.Json();
 
   /// <inheritdoc/>
   public override string DefaultFilePattern => "*.json";

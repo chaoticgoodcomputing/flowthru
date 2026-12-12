@@ -25,7 +25,7 @@ namespace Flowthru.Data.Catalog;
 /// </remarks>
 /// <typeparam name="T">The value one file holds.</typeparam>
 /// <typeparam name="TSelf">The deriving record.</typeparam>
-public abstract record FileFormat<T, TSelf> : IAnd<TSelf, TSelf>
+public abstract record FileFormat<T, TSelf> : IAnd<TSelf, TSelf>, IDeclaresByteEncoding
   where T : notnull
   where TSelf : FileFormat<T, TSelf>
 {
@@ -34,6 +34,15 @@ public abstract record FileFormat<T, TSelf> : IAnd<TSelf, TSelf>
 
   /// <summary>Canonical lowercase name of the format (<c>"json"</c>).</summary>
   public abstract string Format { get; }
+
+  /// <summary>
+  /// How this format encodes a file's bytes, for an engine that reads or
+  /// writes them in place (<c>item.InPlace().ByteEncoding</c>): a well-known
+  /// encoding (<see cref="ByteEncoding.Parquet"/>, <see cref="ByteEncoding.Csv"/>,
+  /// <see cref="ByteEncoding.Json"/>) when engines can read it natively, or
+  /// <see cref="ByteEncoding.Opaque"/> when only this format can.
+  /// </summary>
+  public abstract ByteEncoding ByteEncoding { get; }
 
   /// <summary>
   /// The file pattern a directory of this format matches by default
