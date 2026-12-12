@@ -10,8 +10,6 @@
 
   <ItemGroup>
     <PackageReference Include="coverlet.collector" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="NUnit" />
     <PackageReference Include="NUnit.Analyzers" />
@@ -22,10 +20,10 @@
     <Using Include="NUnit.Framework" />
   </ItemGroup>
 
+  <!-- Builds the meta-package and every package it depends on before the
+       tests run: MetaPackageTests packs that build output without building. -->
   <ItemGroup>
     <ProjectReference Include="$(RepoRoot)src\core\Flowthru\Flowthru.csproj" />
-    <ProjectReference Include="..\..\helpers\Flowthru.Tests.Helpers\Flowthru.Tests.Helpers.csproj" />
-
   </ItemGroup>
 
 </Project>
