@@ -138,6 +138,8 @@ public class BindInPlaceTests
     public IReadOnlyDictionary<string, string> Values =>
       new Dictionary<string, string> { ["Path"] = Path, ["Sheet"] = Sheet };
 
+    public IReadOnlyList<string> AcceptedKeys => ["Path", "Sheet"];
+
     public IBinding<string> WithValues(IReadOnlyDictionary<string, string> values) =>
       this with
       {

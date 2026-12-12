@@ -1293,6 +1293,7 @@ public sealed class FlowthruService : IFlowthruService
               $"preflight:honoring:{cu.ItemId}:{cu.StepLabel}:{cu.CheckLabel}",
             PreFlightError.UnknownEnvironment ue => $"preflight:environment:{ue.Catalog}",
             PreFlightError.SliceMatchesNothing sm => $"preflight:slice:{sm.Selector}:{sm.Pattern}",
+            PreFlightError.OverrideReachesNothing on => $"preflight:configuration:{on.Key}",
             PreFlightError.CacheManifestRefused => "preflight:cache-manifest",
             PreFlightError.StateNeedsMigration sm => $"preflight:state:{sm.Location}",
             PreFlightError.RecordedMetadataRefused rm => $"preflight:state:{rm.Location}",
@@ -1637,6 +1638,7 @@ public sealed class FlowthruService : IFlowthruService
     }
 
     labelErrors.AddRange(DuplicateItemLabelPreFlight.Check(_services, _registry.CatalogTypes));
+    labelErrors.AddRange(ConfigurationOverridePreFlight.Check(_services, _registry.CatalogTypes));
 
     // Label uniqueness and bound items are prerequisites for meaningful
     // dependency analysis — bail with the accumulated errors before analysing.

@@ -141,7 +141,7 @@ public class CatalogListTests
   }
 
   [Test]
-  public async Task CatalogList_NamesTheConfigurationKeyBehindAnOverride_AndAnIgnoredOne()
+  public async Task CatalogList_NamesTheConfigurationKeyBehindAnOverride_AndOnesThatReachNothing()
   {
     var exit = await Run(
       ["catalog", "list"],
@@ -149,6 +149,7 @@ public class CatalogListTests
       {
         ["Flowthru:Catalog:Orders:Path"] = "/srv/orders.json",
         ["Flowthru:Catalog:Orders:Pth"] = "/srv/typo.json",
+        ["Flowthru:Catalog:Ordres:Path"] = "/srv/label-typo.json",
       }
     );
 
@@ -157,8 +158,13 @@ public class CatalogListTests
     Assert.That(text, Does.Contain("Path  /srv/orders.json  ← Flowthru:Catalog:Orders:Path"));
     Assert.That(
       text,
+      Does.Contain("⚠ Flowthru:Catalog:Orders:Pth reaches nothing: the binding reads Path")
+    );
+    Assert.That(
+      text,
       Does.Contain(
-        "⚠ Flowthru:Catalog:Orders:Pth matches no value of the json binding, so it is ignored"
+        "⚠ Flowthru:Catalog:Ordres reaches nothing: no item of a registered catalog is "
+          + "labelled 'Ordres'. Did you mean 'Orders'?"
       )
     );
     Assert.That(text, Does.Not.Contain("typo.json"), "an ignored key's value isn't printed");
@@ -218,6 +224,8 @@ public class CatalogListTests
         ["Endpoint"] = "https://api.example/v1",
       };
 
+    public IReadOnlyList<string> AcceptedKeys => [.. Values.Keys];
+
     public IBinding<int> WithValues(IReadOnlyDictionary<string, string> values) =>
       this with
       {
@@ -242,6 +250,8 @@ public class CatalogListTests
     public string Format => "warehouse";
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+
+    public IReadOnlyList<string> AcceptedKeys => [];
 
     public IBinding<int> WithValues(IReadOnlyDictionary<string, string> values) => this;
 

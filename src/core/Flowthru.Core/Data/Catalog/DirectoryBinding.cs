@@ -68,6 +68,14 @@ public sealed record DirectoryBinding<T>
     }
   }
 
+  /// <inheritdoc/>
+  /// <remarks><c>Path</c> and <c>FilePattern</c>, then the file format's keys.</remarks>
+  public override IReadOnlyList<string> AcceptedKeys =>
+    new[] { BindingKeys.Path, FilePatternKey }
+      .Concat(File.AcceptedKeys)
+      .Distinct(StringComparer.OrdinalIgnoreCase)
+      .ToList();
+
   /// <summary>Set the directory path.</summary>
   public DirectoryBinding<T> AtPath(string path)
   {
@@ -149,6 +157,9 @@ internal abstract record DirectoryFile<T>
 
   public abstract IReadOnlyDictionary<string, string> Values { get; }
 
+  /// <summary>The configuration keys <see cref="WithValues"/> reads: the format's.</summary>
+  public abstract IReadOnlyList<string> AcceptedKeys { get; }
+
   public abstract DirectoryFile<T> WithValues(IReadOnlyDictionary<string, string> values);
 
   public abstract IStorageAdapter<T> CreateAdapterForFile(string filePath, BindingContext context);
@@ -165,6 +176,8 @@ internal abstract record DirectoryFile<T>
 
     public override IReadOnlyDictionary<string, string> Values =>
       File.Options.ToDictionary(kv => kv.Key, kv => kv.Value);
+
+    public override IReadOnlyList<string> AcceptedKeys => File.AcceptedKeys;
 
     public override DirectoryFile<T> WithValues(IReadOnlyDictionary<string, string> values) =>
       this with

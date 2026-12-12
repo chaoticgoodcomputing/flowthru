@@ -85,6 +85,9 @@ public sealed record ConfigurationBinding<T> : IBinding<T>
   public IReadOnlyDictionary<string, string> Values =>
     new Dictionary<string, string> { [SectionKey] = Section };
 
+  /// <inheritdoc/>
+  public IReadOnlyList<string> AcceptedKeys => [SectionKey];
+
   private const string ReadOnlyBecause =
     "it is bound to a section of the host's configuration, which a flow can read but not write";
 

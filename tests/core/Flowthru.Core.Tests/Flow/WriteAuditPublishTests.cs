@@ -636,6 +636,8 @@ public class WriteAuditPublishTests
     public override IReadOnlyDictionary<string, string> Values { get; } =
       new Dictionary<string, string>();
 
+    public override IReadOnlyList<string> AcceptedKeys => [];
+
     public override DecliningDeleteStore WithValues(IReadOnlyDictionary<string, string> values) =>
       this;
 
@@ -787,6 +789,8 @@ public class WriteAuditPublishTests
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
 
     public BindingTraits Traits => BindingTraits.Default with { WriteMode = WriteMode.Append };
+
+    public IReadOnlyList<string> AcceptedKeys => [];
 
     public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
 

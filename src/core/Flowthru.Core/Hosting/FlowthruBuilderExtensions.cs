@@ -288,6 +288,14 @@ internal static class CacheStorage
       services: services
     );
     var resolved = context.Resolve(Label, binding);
-    return new Item<CacheManifest>(Label, resolved.CreateAdapter(context.ForItem(Label)));
+    return new Item<CacheManifest>(Label, resolved.CreateAdapter(context.ForItem(Label)))
+    {
+      BindingListing = BindingListing.Of(
+        Label,
+        resolved,
+        bindsImplicitly: false,
+        context.ConfiguredKeys(Label)
+      ),
+    };
   }
 }

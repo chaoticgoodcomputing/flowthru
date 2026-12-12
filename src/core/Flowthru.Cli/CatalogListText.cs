@@ -28,19 +28,30 @@ internal static class CatalogListText
 {
   private const int Column = 13;
 
-  public static string Render(IReadOnlyList<CatalogListing> catalogs)
+  /// <param name="catalogs">The registered catalogs (<see cref="CatalogInspector.List"/>).</param>
+  /// <param name="unknownLabels">
+  /// Configured <c>Flowthru:Catalog</c> sections whose label names no item
+  /// (<see cref="CatalogInspector.UnknownLabels"/>), listed last.
+  /// </param>
+  public static string Render(
+    IReadOnlyList<CatalogListing> catalogs,
+    IReadOnlyList<Flowthru.Validation.PreFlight.PreFlightError> unknownLabels
+  )
   {
     var text = new StringBuilder();
     if (catalogs.Count == 0)
-    {
       text.AppendLine("No catalog is registered. Register one with RegisterCatalog<TCatalog>().");
-      return text.ToString();
-    }
     for (var i = 0; i < catalogs.Count; i++)
     {
       if (i > 0)
         text.AppendLine();
       Catalog(text, catalogs[i]);
+    }
+    if (unknownLabels.Count > 0)
+    {
+      text.AppendLine();
+      foreach (var unknown in unknownLabels)
+        text.AppendLine($"⚠ {unknown.Message}");
     }
     return text.ToString();
   }
@@ -123,10 +134,12 @@ internal static class CatalogListText
       var source = value.ConfigurationKey is { } key ? $"  ← {key}" : "";
       text.AppendLine($"{pad}{value.Key.PadRight(width)}  {value.Value}{source}");
     }
+    var accepted =
+      binding.AcceptedKeys.Count == 0
+        ? "reads no configuration keys"
+        : $"reads {string.Join(", ", binding.AcceptedKeys)}";
     foreach (var ignored in binding.IgnoredConfigurationKeys)
-      text.AppendLine(
-        $"{pad}⚠ {ignored} matches no value of the {binding.Format} binding, so it is ignored"
-      );
+      text.AppendLine($"{pad}⚠ {ignored} reaches nothing: the binding {accepted}");
   }
 
   private static void Field(StringBuilder text, string name, string value) =>

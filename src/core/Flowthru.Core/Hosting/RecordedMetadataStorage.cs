@@ -44,6 +44,12 @@ internal static class RecordedMetadataStorage
     var itemContext = context.ForItem(label);
     return new Item<RecordedMetadata>(label, resolved.CreateAdapter(itemContext))
     {
+      BindingListing = BindingListing.Of(
+        label,
+        resolved,
+        bindsImplicitly: false,
+        context.ConfiguredKeys(label)
+      ),
       Capabilities = ItemCapabilities.From(
         [new CapabilityEvidence.Persistent(resolved.MediumPart)],
         itemContext

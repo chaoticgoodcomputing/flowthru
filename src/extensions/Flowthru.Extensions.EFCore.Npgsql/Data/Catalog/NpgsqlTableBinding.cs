@@ -106,6 +106,9 @@ public sealed record NpgsqlTableBinding<TRow, TContext>
     ];
 
   /// <inheritdoc/>
+  protected override IEnumerable<string> OptionKeys() => [ImportModeKey, StreamingBatchSizeKey];
+
+  /// <inheritdoc/>
   protected override NpgsqlTableBinding<TRow, TContext> WithOptionValues(
     IReadOnlyDictionary<string, string> values
   )

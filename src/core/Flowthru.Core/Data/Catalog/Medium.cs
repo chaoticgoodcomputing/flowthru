@@ -39,9 +39,18 @@ public abstract record Medium<TSelf> : IAnd<TSelf, TSelf>, IMediumPart
   public abstract IReadOnlyDictionary<string, string> Values { get; }
 
   /// <summary>
+  /// Every configuration key <see cref="WithValues"/> reads, set or not
+  /// (<c>Path</c>; <c>Bucket</c> and <c>Key</c>). A file binding accepts
+  /// these and its format's (<see cref="IBinding{T}.AcceptedKeys"/>);
+  /// pre-flight fails any other configured key.
+  /// </summary>
+  public abstract IReadOnlyList<string> AcceptedKeys { get; }
+
+  /// <summary>
   /// A copy with the values found in <paramref name="values"/> applied;
-  /// unknown keys are ignored. Returns the medium's own type: configuration
-  /// can repoint a medium, never swap it for another kind.
+  /// keys outside <see cref="AcceptedKeys"/> are ignored. Returns the
+  /// medium's own type: configuration can repoint a medium, never swap it
+  /// for another kind.
   /// </summary>
   public abstract TSelf WithValues(IReadOnlyDictionary<string, string> values);
 
@@ -116,6 +125,9 @@ public sealed partial record LocalMedium
   /// <inheritdoc/>
   public override IReadOnlyDictionary<string, string> Values =>
     new Dictionary<string, string> { [BindingKeys.Path] = Path };
+
+  /// <inheritdoc/>
+  public override IReadOnlyList<string> AcceptedKeys => [BindingKeys.Path];
 
   /// <inheritdoc/>
   public override LocalMedium WithValues(IReadOnlyDictionary<string, string> values)

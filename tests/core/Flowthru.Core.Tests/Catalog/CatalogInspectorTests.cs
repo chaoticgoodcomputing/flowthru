@@ -162,10 +162,60 @@ public class CatalogInspectorTests
     var path = orders.Binding!.Values.Single(v => v.Key == "Path");
     Assert.That(path.Value, Is.EqualTo("/srv/orders.json"));
     Assert.That(path.ConfigurationKey, Is.EqualTo("Flowthru:Catalog:Orders:Path"));
+    Assert.That(orders.Binding.AcceptedKeys, Is.EqualTo(new[] { "Path" }));
     Assert.That(
       orders.Binding.IgnoredConfigurationKeys,
       Is.EqualTo(new[] { "Flowthru:Catalog:Orders:Pth" })
     );
+  }
+
+  [Test]
+  public void List_JudgesAConfiguredKey_ByTheKeysTheBindingReads()
+  {
+    // The listing judges a configured key by the binding's AcceptedKeys, as
+    // pre-flight does, so the two agree on what reaches nothing.
+    var remote = ItemOf(
+      List(
+        "Development",
+        new Dictionary<string, string?> { ["Flowthru:Catalog:Remote:Table"] = "x" }
+      ),
+      "Remote"
+    );
+
+    Assert.That(remote.Binding!.IgnoredConfigurationKeys, Is.Empty);
+    Assert.That(remote.Binding.AcceptedKeys, Does.Contain("Table"));
+  }
+
+  [Test]
+  public void UnknownLabels_GivesTheConfiguredSectionsThatNameNoItem()
+  {
+    var services = new ServiceCollection();
+    services.AddFlowthru(b =>
+    {
+      b.UseConfiguration(
+        new ConfigurationBuilder()
+          .AddInMemoryCollection(
+            new Dictionary<string, string?>
+            {
+              ["Flowthru:Catalog:Orders:Pth"] = "/srv/typo.json",
+              ["Flowthru:Catalog:Ordrs:Path"] = "/srv/orders.json",
+            }
+          )
+          .Build()
+      );
+      b.UseDataRoot(_root);
+      b.RegisterCatalog<Shop>().SelectEnvironment("Development");
+    });
+
+    var unknown = services
+      .BuildServiceProvider()
+      .GetRequiredService<CatalogInspector>()
+      .UnknownLabels()
+      .Cast<PreFlightError.OverrideReachesNothing>()
+      .Single();
+
+    Assert.That(unknown.Key, Is.EqualTo("Flowthru:Catalog:Ordrs"));
+    Assert.That(unknown.Suggestion, Is.EqualTo("Orders"));
   }
 
   [Test]
@@ -297,6 +347,8 @@ public class CatalogInspectorTests
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
 
+    public IReadOnlyList<string> AcceptedKeys => [];
+
     public IBinding<int> WithValues(IReadOnlyDictionary<string, string> values) => this;
 
     public IReadOnlyList<Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies => [];
@@ -324,6 +376,8 @@ public class CatalogInspectorTests
         ["Endpoint"] = "https://api.example/v1",
         ["Table"] = "orders",
       };
+
+    public IReadOnlyList<string> AcceptedKeys => [.. Values.Keys];
 
     public IBinding<int> WithValues(IReadOnlyDictionary<string, string> values) =>
       this with

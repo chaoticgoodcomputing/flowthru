@@ -155,6 +155,8 @@ public class DeclaredEvidenceOnlyTests
     public override IReadOnlyDictionary<string, string> Values =>
       new Dictionary<string, string> { ["Table"] = Table };
 
+    public override IReadOnlyList<string> AcceptedKeys => [];
+
     public override BulkStore WithValues(IReadOnlyDictionary<string, string> values) => this;
 
     public override IStorageAdapter<IEnumerable<TestRow>> CreateAdapter(BindingContext context) =>

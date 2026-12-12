@@ -33,8 +33,12 @@ public abstract record StoreBinding<T, TSelf> : IBinding<T, TSelf, TSelf>, IAnd<
   /// <inheritdoc/>
   public abstract IReadOnlyDictionary<string, string> Values { get; }
 
+  /// <inheritdoc/>
+  public abstract IReadOnlyList<string> AcceptedKeys { get; }
+
   /// <summary>
-  /// A copy with <paramref name="values"/> applied; unknown keys are ignored.
+  /// A copy with <paramref name="values"/> applied; keys outside
+  /// <see cref="AcceptedKeys"/> are ignored.
   /// Returns the store's own type, so configuration never changes what it can do.
   /// </summary>
   public abstract TSelf WithValues(IReadOnlyDictionary<string, string> values);

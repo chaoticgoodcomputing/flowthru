@@ -7,6 +7,7 @@ exemplars:
   - /src/core/Flowthru.Core.SourceGenerators/Algebra/ExhaustiveClosedSumSuppressor.cs
   - /src/core/Flowthru.Core/Validation/PreFlight/ReadOnlyBindingPreFlight.cs
   - /src/core/Flowthru.Core/Data/Catalog/CatalogListing.cs
+  - /src/core/Flowthru.Core/Validation/PreFlight/ConfigurationOverridePreFlight.cs
   - /examples/advanced/SpaceflightsHybridCatalog/Data/_02_Intermediate/Catalog.Intermediate.cs
 ---
 
@@ -105,3 +106,13 @@ Evaluating a binding description performs no I/O and resolves no services. Every
 [ADR 0020](./0020-binding-capabilities.md) splits a binding description into a format half and a medium half (`IBinding<T, TFormat, TMedium>`), with stores filling both. `AtPath` is local only: a location with a scheme fails pre-flight and points at the medium's own method. Capability opt-ins on the anchor (`.Streamable()`, `.Staged()`, …) constrain every environment's arm at compile time; configuration overrides still change a binding's values, never its type, so they keep its capabilities.
 
 `ItemFactory.Bind(anchor, context)` is retired with the rest of `ItemFactory`. Outside a host, a catalog is still bound by hand with `catalog.WithBindingContext(…)`; there is no standalone item, so an item that lives outside a host lives in a hand-built catalog.
+
+## Amendment (2026-12-11): an override must reach something
+
+"Code fixes the shape; configuration supplies values" left one gap: a binding ignored a key it didn't read, so a mistyped label or key, or a `Path` on an item that lives in S3, left the item where the code put it without a word. Now:
+
+- **A binding declares the keys it reads.** `IBinding<T>.AcceptedKeys` lists every configuration key `WithValues` reads, set or not, a list option once by its bare key. It's abstract on each half (`Medium<TSelf>`, `FileFormat<T, TSelf>`) and on `StoreBinding<T, TSelf>`, so a binding can't omit it, and a file binding accepts its medium's keys and its format's. `IBindingLaws<T>` records every key `WithValues` looks up and fails one that isn't declared.
+- **Pre-flight fails an override that reaches nothing** (FT3017, [ConfigurationOverridePreFlight.cs](/src/core/Flowthru.Core/Validation/PreFlight/ConfigurationOverridePreFlight.cs)): a `Flowthru:Catalog:<Label>` section whose label names no item, or a key the item's binding in the selected environment doesn't accept. It reads every item of each registered catalog (the enumeration the duplicate-label check uses), with staging items and Flowthru's state items, so an item no flow uses still counts. Labels and keys compare ignoring case, as .NET configuration does. A key only another environment's binding reads fails: configuration is per host, so a key for another environment belongs in that environment's configuration.
+- **The listing and pre-flight agree.** `catalog list`'s `⚠` marks exactly the keys pre-flight fails (`BindingListing.IgnoredConfigurationKeys`, now judged by `AcceptedKeys`), and the labels that name no item.
+
+A new code rather than FT3011: FT3011 says an item can't be bound, and a stray label names no item at all. Rejected: a warning (it would keep the silent failure for anyone not reading logs), and judging keys by the binding's reported `Values` (EF Core reports `FingerprintColumn` but never reads it, and a CSV file that kept its default `NullValues` reports none).

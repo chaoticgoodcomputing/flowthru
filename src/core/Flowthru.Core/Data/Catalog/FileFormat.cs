@@ -87,6 +87,15 @@ public abstract record FileFormat<T, TSelf> : IAnd<TSelf, TSelf>
     where TService : class => new(Self);
 
   /// <summary>
+  /// Every option key <see cref="WithOptionValues"/> reads, set or not
+  /// (<c>NullValues</c>, <c>Sheet</c>); empty for a format with no options.
+  /// A list option is named once, by its bare key. A file binding accepts
+  /// these and its medium's (<see cref="IBinding{T}.AcceptedKeys"/>);
+  /// pre-flight fails any other configured key.
+  /// </summary>
+  public abstract IReadOnlyList<string> AcceptedKeys { get; }
+
+  /// <summary>
   /// The format's configurable options, keyed by configuration key. Only set
   /// options need appear.
   /// </summary>
@@ -94,7 +103,8 @@ public abstract record FileFormat<T, TSelf> : IAnd<TSelf, TSelf>
 
   /// <summary>
   /// A copy with the options found in <paramref name="values"/> applied.
-  /// Unknown keys are ignored; a malformed value throws, naming its key.
+  /// Keys outside <see cref="AcceptedKeys"/> are ignored; a malformed value
+  /// throws, naming its key.
   /// </summary>
   protected virtual TSelf WithOptionValues(IReadOnlyDictionary<string, string> values) => Self;
 
@@ -184,6 +194,14 @@ public sealed record FileBinding<T, TFormat, TMedium>
       return values;
     }
   }
+
+  /// <inheritdoc/>
+  /// <remarks>The medium's keys, then the format's.</remarks>
+  public IReadOnlyList<string> AcceptedKeys =>
+    MediumPart
+      .AcceptedKeys.Concat(FormatPart.AcceptedKeys)
+      .Distinct(StringComparer.OrdinalIgnoreCase)
+      .ToList();
 
   /// <inheritdoc cref="IBinding{T, TFormat, TMedium}.WithValues"/>
   public FileBinding<T, TFormat, TMedium> WithValues(IReadOnlyDictionary<string, string> values)

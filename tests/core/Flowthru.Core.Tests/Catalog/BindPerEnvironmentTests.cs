@@ -286,6 +286,8 @@ public sealed record LiteralBinding<T>(T Value) : IBinding<T>
 
   public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
 
+  public IReadOnlyList<string> AcceptedKeys => [];
+
   public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
 
   public IStorageAdapter<T> CreateAdapter(BindingContext context) => Seeded(Value);
@@ -314,6 +316,8 @@ public sealed record ServiceReadBinding<T, TService>(Func<TService, T> Read) : I
 
   public IReadOnlyList<ServiceDependency> ServiceDependencies { get; } =
     [ServiceDependency.Of<TService>()];
+
+  public IReadOnlyList<string> AcceptedKeys => [];
 
   public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
 
