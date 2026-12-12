@@ -6,8 +6,17 @@
 REQUIRED_DOTNET_MAJOR=$(grep -o '"version":[[:space:]]*"[^"]*"' "$ROOT_DIR/global.json" \
   | grep -o '[0-9][0-9]*' | head -1)
 
+REQUIRED_DOTNET_SDK=$(grep -o '"version":[[:space:]]*"[^"]*"' "$ROOT_DIR/global.json" \
+  | grep -o '[0-9][0-9.]*[0-9]' | head -1)
+
 if command -v dotnet &>/dev/null; then
-  DOTNET_VERSION=$(dotnet --version 2>/dev/null)
+  # dotnet exits non-zero (155) when no installed SDK satisfies global.json.
+  if ! DOTNET_VERSION=$(cd "$ROOT_DIR" && dotnet --version 2>/dev/null); then
+    warn "No installed .NET SDK satisfies global.json, which pins $REQUIRED_DOTNET_SDK (rollForward: latestFeature)."
+    warn "Installed SDKs: $(dotnet --list-sdks 2>/dev/null | cut -d' ' -f1 | tr '\n' ' ')"
+    warn "Download: https://dotnet.microsoft.com/download/dotnet/10.0"
+    return 1
+  fi
   DOTNET_MAJOR=$(echo "$DOTNET_VERSION" | cut -d. -f1)
 
   if [ "$DOTNET_MAJOR" -ge "$REQUIRED_DOTNET_MAJOR" ]; then
