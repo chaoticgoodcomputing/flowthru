@@ -187,7 +187,7 @@ _(source: [`SpaceflightsHybridCatalog/StateCatalog.cs`](https://github.com/chaot
 // The cache manifest and recorded metadata differ per environment, so
 // they're catalog items (Data/StateCatalog.cs) handed to the item
 // overloads. Stores that are the same everywhere would use the binding
-// overloads instead: UseCacheStorage(b => b.Json().AtPath(…)).
+// overloads instead: UseCacheStorage(b => b.Json().OnLocal(root).At(…)).
 flowthru.RegisterCatalog<StateCatalog>().SelectEnvironment(environment);
 flowthru.UseCacheStorage(sp => sp.GetRequiredService<StateCatalog>().Cache);
 flowthru.UseRecordedMetadataStorage(sp => sp.GetRequiredService<StateCatalog>().Metadata);
