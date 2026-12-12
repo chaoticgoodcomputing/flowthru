@@ -106,6 +106,12 @@ public static class RecordedMetadataStore
   /// recent. Writes nothing when there are no changes or the stored document
   /// can't be used.
   /// </summary>
+  /// <param name="writeLock">
+  /// The state lock the save goes under: an operation holding the document's
+  /// lock shared takes its writer slot for the re-load, merge and write.
+  /// <see cref="StateWriteLock.Unlocked"/> writes without one, so an
+  /// overlapping operation may lose this save or have it lost.
+  /// </param>
   /// <returns>
   /// <c>false</c> when the changes weren't saved: the document can't be used,
   /// or writing it failed. The caller reports it, since a lost invalid mark
@@ -114,15 +120,18 @@ public static class RecordedMetadataStore
   public static Task<bool> SaveAsync(
     IItem<RecordedMetadata> item,
     IReadOnlyDictionary<string, InvalidityChange> changes,
+    StateWriteLock writeLock,
     CancellationToken cancellationToken = default
   )
   {
     ArgumentNullException.ThrowIfNull(item);
     ArgumentNullException.ThrowIfNull(changes);
+    ArgumentNullException.ThrowIfNull(writeLock);
     return changes.Count == 0
       ? Task.FromResult(true)
       : UpdateAsync(
         item,
+        writeLock,
         stored =>
           stored with
           {
@@ -144,6 +153,12 @@ public static class RecordedMetadataStore
   /// <see cref="SaveAsync"/> does for invalid marks. Each change replaces the
   /// stored record when it is at least as recent.
   /// </summary>
+  /// <param name="writeLock">
+  /// The state lock the save goes under: an operation holding the document's
+  /// lock shared takes its writer slot for the re-load, merge and write.
+  /// <see cref="StateWriteLock.Unlocked"/> writes without one, so an
+  /// overlapping operation may lose this save or have it lost.
+  /// </param>
   /// <returns>
   /// <c>false</c> when the changes weren't saved: the document can't be used,
   /// or writing it failed.
@@ -151,15 +166,18 @@ public static class RecordedMetadataStore
   public static Task<bool> SaveOwnershipAsync(
     IItem<RecordedMetadata> item,
     IReadOnlyDictionary<string, OwnershipChange> changes,
+    StateWriteLock writeLock,
     CancellationToken cancellationToken = default
   )
   {
     ArgumentNullException.ThrowIfNull(item);
     ArgumentNullException.ThrowIfNull(changes);
+    ArgumentNullException.ThrowIfNull(writeLock);
     return changes.Count == 0
       ? Task.FromResult(true)
       : UpdateAsync(
         item,
+        writeLock,
         stored =>
           stored with
           {
@@ -177,19 +195,17 @@ public static class RecordedMetadataStore
 
   private static Task<bool> UpdateAsync(
     IItem<RecordedMetadata> item,
+    StateWriteLock writeLock,
     Func<RecordedMetadata, RecordedMetadata> update,
     CancellationToken cancellationToken
   ) =>
     // Under a run's shared state lock, the re-load, merge and write take the
     // document's writer slot, so concurrent runs never lose each other's saves.
-    StateLockSession.Current
-      is { } session
-      ? session.WritingAsync(
-        item,
-        () => LoadMergeAndWriteAsync(item, update, cancellationToken),
-        cancellationToken
-      )
-      : LoadMergeAndWriteAsync(item, update, cancellationToken);
+    writeLock.WritingAsync(
+      item,
+      () => LoadMergeAndWriteAsync(item, update, cancellationToken),
+      cancellationToken
+    );
 
   private static async Task<bool> LoadMergeAndWriteAsync(
     IItem<RecordedMetadata> item,

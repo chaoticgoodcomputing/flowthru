@@ -201,6 +201,7 @@ internal sealed class RecordedMetadataRouting
   /// <returns>The labels of the items whose changes weren't saved.</returns>
   public async Task<IReadOnlyList<string>> SaveAsync(
     IReadOnlyDictionary<string, InvalidityChange> changes,
+    StateWriteLock writeLock,
     CancellationToken cancellationToken
   )
   {
@@ -211,6 +212,7 @@ internal sealed class RecordedMetadataRouting
         .SaveAsync(
           byDocument.Key,
           byDocument.ToDictionary(c => c.Key, c => c.Value, StringComparer.Ordinal),
+          writeLock,
           cancellationToken
         )
         .ConfigureAwait(false);

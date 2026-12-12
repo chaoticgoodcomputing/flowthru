@@ -17,6 +17,7 @@ namespace Flowthru.Data.Catalog;
 /// <typeparam name="TRow">The row type produced by the stream.</typeparam>
 internal sealed class StreamingItem<TRow>
   : IReadOnlyItem<FlowSource<TRow>>,
+    IRunItem<FlowSource<TRow>>,
     IHasBuiltinChecks,
     IConstrainedItem
   where TRow : notnull
@@ -50,7 +51,14 @@ internal sealed class StreamingItem<TRow>
   ItemConstraints IConstrainedItem.Constraints =>
     _origin is IConstrainedItem constrained ? constrained.Constraints : ItemConstraints.Empty;
 
-  public FlowIO<FlowSource<TRow>> Load() =>
+  public FlowIO<FlowSource<TRow>> Load() => Load(Flow.StepRun.None);
+
+  /// <summary>
+  /// The stream for a step of <paramref name="run"/>: refused when the run
+  /// marks the origin invalid, and judged by the origin's <c>BeforeRead</c>
+  /// checks as rows are pulled, reusing the run's cached passes.
+  /// </summary>
+  public FlowIO<FlowSource<TRow>> Load(Flow.StepRun run) =>
     _origin is Item<IEnumerable<TRow>> { PermitsRead: false }
       ? FlowIO.Fail<FlowSource<TRow>>(
         new RuntimeError.ConstraintViolated(
@@ -59,12 +67,14 @@ internal sealed class StreamingItem<TRow>
           nameof(ItemConstraints.WriteOnly)
         )
       )
-      : Step.StepInputs.RefuseIfInvalid<FlowSource<TRow>>(_origin.Label)
+      : Step.StepInputs.RefuseIfInvalid<FlowSource<TRow>>(run.Run, _origin.Label)
         ?? (
           _origin is Item<IEnumerable<TRow>> { HasChecks: true } declared
-            ? declared.JudgeStreamAt(CheckAt.BeforeRead, _source.OpenStreamingSource())
+            ? declared.JudgeStreamAt(CheckAt.BeforeRead, _source.OpenStreamingSource(), run)
             : FlowIO.Pure(_source.OpenStreamingSource())
         );
+
+  public FlowIO<FlowUnit> Save(Flow.StepRun run, FlowSource<TRow> data) => Save(data);
 
   public FlowIO<FlowUnit> Save(FlowSource<TRow> data) =>
     FlowIO.Fail<FlowUnit>(

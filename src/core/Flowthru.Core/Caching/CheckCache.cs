@@ -7,10 +7,11 @@ namespace Flowthru.Caching;
 /// <summary>
 /// The check results of a run, cached inside each item's
 /// <see cref="CacheManifest"/> entry. Decides whether a cached
-/// outcome can stand in for running a check, records new outcomes, and holds
-/// the run's view of the invalid-item marks, which are durable
-/// state: loaded from and saved to the recorded metadata
-/// (<see cref="RecordedMetadata"/>), never the cache manifest.
+/// outcome can stand in for running a check, and records new outcomes. It
+/// only caches: the invalid-item marks are durable state, held by the run's
+/// mark ledger and saved to the recorded metadata
+/// (<see cref="RecordedMetadata"/>), so a lost or refused manifest never
+/// loses a mark.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -30,9 +31,9 @@ namespace Flowthru.Caching;
 /// re-runs everything.
 /// </para>
 /// <para>
-/// <strong>Ambient.</strong> The host opens one per run with <see cref="Use"/>;
-/// item loads and saves inside steps read it through <see cref="Current"/>.
-/// Outside any scope nothing is cached. FUnit never opens one: item tests
+/// <strong>Per run.</strong> The host builds one per run and passes it down
+/// in the run's state (<see cref="Flow.RunState"/>) to every load and save.
+/// A run without one caches nothing. FUnit never builds one: item tests
 /// always evaluate fresh.
 /// </para>
 /// <para>
@@ -42,8 +43,6 @@ namespace Flowthru.Caching;
 /// </remarks>
 public sealed class CheckCache
 {
-  private static readonly AsyncLocal<CheckCache?> Ambient = new();
-
   private readonly object _gate = new();
   private readonly TimeProvider _clock;
   private readonly Dictionary<string, NodeFingerprint> _items;
@@ -59,8 +58,6 @@ public sealed class CheckCache
     string ObservationId,
     ObservationCacheEntry Entry
   )> _observed = [];
-  private readonly Dictionary<string, InvalidItemMark> _marks;
-  private readonly Dictionary<string, InvalidityChange> _invalidity = new(StringComparer.Ordinal);
 
   /// <summary>A cache over the check entries of <paramref name="manifest"/>.</summary>
   /// <param name="manifest">
@@ -69,59 +66,16 @@ public sealed class CheckCache
   /// </param>
   /// <param name="clock">The time that ttls count against; the system clock by default.</param>
   /// <param name="force">
-  /// Re-run every check (<c>--force</c>); outcomes are still recorded and
-  /// invalid marks still honored.
+  /// Re-run every check (<c>--force</c>); outcomes are still recorded.
   /// </param>
   public CheckCache(CacheManifest manifest, TimeProvider? clock = null, bool force = false)
-    : this(manifest, invalidMarks: null, clock, force) { }
-
-  /// <summary>
-  /// A cache over the check entries of <paramref name="manifest"/> that starts
-  /// from the invalid marks recorded in <paramref name="invalidMarks"/>.
-  /// </summary>
-  /// <param name="manifest">
-  /// The manifest to start from (<see cref="CacheManifestLoad.TryGetManifest"/>);
-  /// one at another schema version counts as empty.
-  /// </param>
-  /// <param name="invalidMarks">
-  /// Each invalid item's mark, by item label, from the recorded metadata of the
-  /// catalogs the run uses; <c>null</c> for none.
-  /// </param>
-  /// <param name="clock">The time that ttls count against; the system clock by default.</param>
-  /// <param name="force">
-  /// Re-run every check (<c>--force</c>); outcomes are still recorded and
-  /// invalid marks still honored.
-  /// </param>
-  public CheckCache(
-    CacheManifest manifest,
-    IReadOnlyDictionary<string, InvalidItemMark>? invalidMarks,
-    TimeProvider? clock = null,
-    bool force = false
-  )
   {
     ArgumentNullException.ThrowIfNull(manifest);
-    _marks = invalidMarks is null
-      ? new Dictionary<string, InvalidItemMark>(StringComparer.Ordinal)
-      : new Dictionary<string, InvalidItemMark>(invalidMarks, StringComparer.Ordinal);
     var current = manifest.IsCurrentSchema() ? manifest : CacheManifest.Empty;
     _items = new Dictionary<string, NodeFingerprint>(current.Items, StringComparer.Ordinal);
     _resources = new Dictionary<string, NodeFingerprint>(current.Resources, StringComparer.Ordinal);
     _clock = clock ?? TimeProvider.System;
     Force = force;
-  }
-
-  /// <summary>The cache of the run executing on this logical call context, if any.</summary>
-  public static CheckCache? Current => Ambient.Value;
-
-  /// <summary>
-  /// Make <paramref name="cache"/> the <see cref="Current"/> one; disposing
-  /// the result restores the previous one.
-  /// </summary>
-  public static IDisposable Use(CheckCache? cache)
-  {
-    var previous = Ambient.Value;
-    Ambient.Value = cache;
-    return new Restore(previous);
   }
 
   /// <summary><c>true</c> when no cached outcome is reused (<c>--force</c>).</summary>
@@ -289,133 +243,6 @@ public sealed class CheckCache
   }
 
   /// <summary>
-  /// Replace the mark of <paramref name="itemLabel"/> with
-  /// <paramref name="failures"/>: a step rewrote it, and these are the checks
-  /// the stored data failed. Readers refuse it until a step rewrites it and
-  /// its checks pass (<see cref="ClearInvalid"/>).
-  /// </summary>
-  /// <param name="itemLabel">The item's label.</param>
-  /// <param name="failures">Each failed check, by check id.</param>
-  /// <exception cref="ArgumentException"><paramref name="failures"/> is empty.</exception>
-  public void MarkInvalid(string itemLabel, IReadOnlyDictionary<string, MarkedFailure> failures)
-  {
-    ArgumentNullException.ThrowIfNull(failures);
-    if (failures.Count == 0)
-      throw new ArgumentException(
-        "A mark records at least one failed check; a rewrite that passes clears it instead.",
-        nameof(failures)
-      );
-    var now = _clock.GetUtcNow();
-    var mark = new InvalidItemMark(
-      new Dictionary<string, MarkedFailure>(failures, StringComparer.Ordinal),
-      now
-    );
-    lock (_gate)
-    {
-      _marks[itemLabel] = mark;
-      _invalidity[itemLabel] = new InvalidityChange(mark, now);
-    }
-  }
-
-  /// <summary>
-  /// Add <paramref name="failures"/> to the mark of
-  /// <paramref name="itemLabel"/>, marking it invalid if it isn't: checks
-  /// failed on its stored data outside a write (<c>flowthru check</c>). Each
-  /// replaces the entry its check had; no entry is removed.
-  /// </summary>
-  /// <param name="itemLabel">The item's label.</param>
-  /// <param name="failures">Each failed check, by check id; nothing changes when empty.</param>
-  public void AddToMark(string itemLabel, IReadOnlyDictionary<string, MarkedFailure> failures)
-  {
-    ArgumentNullException.ThrowIfNull(failures);
-    if (failures.Count == 0)
-      return;
-    var now = _clock.GetUtcNow();
-    lock (_gate)
-    {
-      var merged = _marks.TryGetValue(itemLabel, out var prior)
-        ? new Dictionary<string, MarkedFailure>(prior.Failures, StringComparer.Ordinal)
-        : new Dictionary<string, MarkedFailure>(StringComparer.Ordinal);
-      foreach (var (checkId, failure) in failures)
-        merged[checkId] = failure;
-      var mark = new InvalidItemMark(merged, now);
-      _marks[itemLabel] = mark;
-      _invalidity[itemLabel] = new InvalidityChange(mark, now);
-    }
-  }
-
-  /// <summary>
-  /// <see cref="MarkInvalid(string, IReadOnlyDictionary{string, MarkedFailure})"/>
-  /// with the failed Error checks of <paramref name="report"/>, judged at
-  /// <paramref name="timing"/> on data with <paramref name="itemFingerprint"/>.
-  /// </summary>
-  internal void MarkInvalid(
-    string itemLabel,
-    ItemReport report,
-    CheckAt timing,
-    string? itemFingerprint
-  ) =>
-    MarkInvalid(
-      itemLabel,
-      InvalidItemMark.FailuresOf(report, timing, itemFingerprint, _clock.GetUtcNow())
-    );
-
-  /// <summary>
-  /// <see cref="AddToMark(string, IReadOnlyDictionary{string, MarkedFailure})"/>
-  /// with the failed Error checks of <paramref name="report"/>, judged at
-  /// <paramref name="timing"/> on data with <paramref name="itemFingerprint"/>.
-  /// </summary>
-  internal void AddToMark(
-    string itemLabel,
-    ItemReport report,
-    CheckAt timing,
-    string? itemFingerprint
-  ) =>
-    AddToMark(
-      itemLabel,
-      InvalidItemMark.FailuresOf(report, timing, itemFingerprint, _clock.GetUtcNow())
-    );
-
-  /// <summary>
-  /// The current time on this cache's clock, for entries built outside it.
-  /// </summary>
-  internal DateTimeOffset Now => _clock.GetUtcNow();
-
-  /// <summary>Why <paramref name="itemLabel"/> is invalid; <c>null</c> when it's valid.</summary>
-  public InvalidItemMark? InvalidMark(string itemLabel)
-  {
-    lock (_gate)
-    {
-      return _marks.TryGetValue(itemLabel, out var mark) ? mark : null;
-    }
-  }
-
-  /// <summary>
-  /// Clear the invalid mark of <paramref name="itemLabel"/>: a step rewrote
-  /// it and its checks passed. Nothing else clears a mark.
-  /// </summary>
-  public void ClearInvalid(string itemLabel)
-  {
-    lock (_gate)
-    {
-      _marks.Remove(itemLabel);
-      _invalidity[itemLabel] = new InvalidityChange(null, _clock.GetUtcNow());
-    }
-  }
-
-  /// <summary>
-  /// Each invalid mark this cache set or cleared, by item label, for the
-  /// recorded metadata (<see cref="RecordedMetadataStore.SaveAsync"/>).
-  /// </summary>
-  public IReadOnlyDictionary<string, InvalidityChange> InvalidityChanges()
-  {
-    lock (_gate)
-    {
-      return new Dictionary<string, InvalidityChange>(_invalidity, StringComparer.Ordinal);
-    }
-  }
-
-  /// <summary>
   /// <paramref name="onDisk"/> with what this cache recorded merged in: each
   /// check entry and observation last-write-wins by its timestamp, so
   /// concurrent runs keep each other's disjoint results. An older
@@ -476,25 +303,32 @@ public sealed class CheckCache
   /// before saving, like <see cref="CacheManifestStore.UpsertEntriesAsync"/>).
   /// A failed save is not fatal: at worst the checks run again next time. A
   /// refused manifest (<see cref="CacheManifestLoad"/>) is left as it is.
-  /// Invalid marks aren't cache: they're saved to the recorded metadata
-  /// (<see cref="InvalidityChanges"/>).
   /// </summary>
+  /// <param name="item">The cache manifest.</param>
+  /// <param name="writeLock">
+  /// The state lock the save goes under, which takes the manifest's writer
+  /// slot when the operation holds its lock record; <see cref="StateWriteLock.Unlocked"/>
+  /// to save without one.
+  /// </param>
+  /// <param name="cancellationToken">Cancellation.</param>
   /// <returns>
   /// The save's error when the write failed; <c>null</c> when it was saved, or
   /// when there was nothing to save or the stored manifest is refused.
   /// </returns>
   public async Task<RuntimeError?> SaveAsync(
     IItem<CacheManifest> item,
+    StateWriteLock writeLock,
     CancellationToken cancellationToken = default
   )
   {
     ArgumentNullException.ThrowIfNull(item);
+    ArgumentNullException.ThrowIfNull(writeLock);
     lock (_gate)
     {
       if (_recorded.Count == 0 && _observed.Count == 0)
         return null;
     }
-    return await CacheManifestStore
+    return await writeLock
       .WritingAsync(
         item,
         async () =>
@@ -551,10 +385,5 @@ public sealed class CheckCache
       [observationId] = entry,
     };
     entries[key] = existing with { Observations = observations };
-  }
-
-  private sealed class Restore(CheckCache? previous) : IDisposable
-  {
-    public void Dispose() => Ambient.Value = previous;
   }
 }

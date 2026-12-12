@@ -171,6 +171,12 @@ public static class CacheManifestStore
   /// </param>
   /// <param name="newItemEntries">New item label → fingerprint pairs to record, stamped the same way.</param>
   /// <param name="recordedAt">Timestamp to apply to every new entry.</param>
+  /// <param name="writeLock">
+  /// The state lock the save goes under, which takes the manifest's writer
+  /// slot when the operation holds its lock record, so concurrent runs never
+  /// lose each other's entries; <see cref="StateWriteLock.Unlocked"/> to save
+  /// without one.
+  /// </param>
   /// <param name="cancellationToken">Cancellation.</param>
   /// <returns>
   /// The save's error when the write failed; <c>null</c> when it was saved, or
@@ -181,11 +187,13 @@ public static class CacheManifestStore
     IReadOnlyDictionary<string, string> newStepEntries,
     IReadOnlyDictionary<string, string> newItemEntries,
     DateTimeOffset recordedAt,
+    StateWriteLock writeLock,
     CancellationToken cancellationToken = default
   )
   {
     if (item is null)
       throw new ArgumentNullException(nameof(item));
+    ArgumentNullException.ThrowIfNull(writeLock);
     if (newStepEntries is null)
       throw new ArgumentNullException(nameof(newStepEntries));
     if (newItemEntries is null)
@@ -193,7 +201,8 @@ public static class CacheManifestStore
     if (newStepEntries.Count == 0 && newItemEntries.Count == 0)
       return null;
 
-    return await WritingAsync(
+    return await writeLock
+      .WritingAsync(
         item,
         () =>
           UpsertUnderSlotAsync(item, newStepEntries, newItemEntries, recordedAt, cancellationToken),
@@ -201,21 +210,6 @@ public static class CacheManifestStore
       )
       .ConfigureAwait(false);
   }
-
-  /// <summary>
-  /// Run <paramref name="save"/>, a re-load, merge and write of
-  /// <paramref name="item"/>, under its store's writer slot when the
-  /// operation in this async flow holds the state lock, so concurrent runs
-  /// never lose each other's cache entries.
-  /// </summary>
-  internal static Task<RuntimeError?> WritingAsync(
-    IItem<CacheManifest> item,
-    Func<Task<RuntimeError?>> save,
-    CancellationToken cancellationToken
-  ) =>
-    StateLockSession.Current is { } session
-      ? session.WritingAsync(item, save, cancellationToken)
-      : save();
 
   private static async Task<RuntimeError?> UpsertUnderSlotAsync(
     IItem<CacheManifest> item,

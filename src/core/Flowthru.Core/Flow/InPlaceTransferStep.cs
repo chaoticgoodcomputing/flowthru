@@ -110,13 +110,13 @@ internal sealed class InPlaceTransferStep<T> : IStepNode, IBulkTransferEndpoint
   /// A failed negotiation surfaces as the pre-flight error it would have
   /// been, the backstop for hosts that run without validation.
   /// </remarks>
-  public FlowIO<FlowUnit> Execute() =>
+  public FlowIO<FlowUnit> Execute(StepRun run) =>
     Negotiation.Match(
-      onValid: _ => _source.CheckBeforeRead().Bind(_ => Transfer()),
+      onValid: _ => _source.CheckBeforeRead(run).Bind(_ => Transfer(run.Run)),
       onInvalid: errors => FlowIO.Fail<FlowUnit>(new RuntimeError.PreFlightFailed(errors[0]))
     );
 
-  private FlowIO<FlowUnit> Transfer()
+  private FlowIO<FlowUnit> Transfer(RunState run)
   {
     var source = $"InPlaceTransferStep[{Label}]";
     if (_target.Item is Item<IEnumerable<T>> { PermitsWrite: false })
@@ -128,6 +128,7 @@ internal sealed class InPlaceTransferStep<T> : IStepNode, IBulkTransferEndpoint
         )
       );
     return InPlaceChecks.Write(
+      run,
       _target.Item,
       BulkTransferBytePump.Transfer(_export, _import, source),
       _target.StagedBulkImport is { } staged

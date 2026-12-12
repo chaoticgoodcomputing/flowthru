@@ -1,3 +1,6 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
 namespace Flowthru.Data.Storage;
 
 /// <summary>
@@ -17,17 +20,33 @@ namespace Flowthru.Data.Storage;
 /// The engine opens a session around each save and closes it when the save
 /// ends, disposing every shared resource whether or not it was published or
 /// discarded. Outside a save, <see cref="Current"/> is <c>null</c> and a
-/// stager holds its own resources.
+/// stager holds its own resources. A test of a stager opens one itself with
+/// <see cref="Begin"/>.
+/// </para>
+/// <para>
+/// It is read from the call context, not passed in, because it reaches a
+/// store through <see cref="IStorageAdapter{T}.Save"/> and
+/// <see cref="ISupportsStagedWrite{T}.Stage"/>, which every storage extension
+/// implements, while only a store that admits one writer at a time needs it.
+/// The engine opens it explicitly around each save, so no store's behaviour
+/// depends on anything outside that save.
 /// </para>
 /// </remarks>
-public sealed class StagedWriteSession
+public sealed class StagedWriteSession : IAsyncDisposable
 {
   private static readonly AsyncLocal<StagedWriteSession?> Ambient = new();
 
   private readonly Dictionary<object, IAsyncDisposable> _shared = [];
   private readonly object _gate = new();
+  private readonly ILogger _logger;
+  private readonly StagedWriteSession? _outer;
+  private int _closed;
 
-  private StagedWriteSession() { }
+  private StagedWriteSession(ILogger logger, StagedWriteSession? outer)
+  {
+    _logger = logger;
+    _outer = outer;
+  }
 
   /// <summary>The session of the save in progress; <c>null</c> outside one.</summary>
   public static StagedWriteSession? Current => Ambient.Value;
@@ -61,19 +80,40 @@ public sealed class StagedWriteSession
   }
 
   /// <summary>
-  /// Open a session for the calling flow of execution. Call from the async
-  /// method that saves, so the session flows into its stagers and is gone
-  /// once it returns.
+  /// Open a session for the calling flow of execution, as the engine does
+  /// around each save: the writes staged after it, until it is disposed, share
+  /// what their stores hold open. Call it from the method that stages (a test
+  /// included), so the session flows into its stagers and is gone once that
+  /// method returns.
   /// </summary>
-  internal static StagedWriteSession Open()
+  /// <param name="logger">Where a shared resource that fails to close is logged; none by default.</param>
+  /// <example>
+  /// <code>
+  /// await using var session = StagedWriteSession.Begin();
+  /// var first = await stager.Stage(a).Run();
+  /// var second = await stager.Stage(b).Run(); // joins the first's transaction
+  /// </code>
+  /// </example>
+  public static StagedWriteSession Begin(ILogger? logger = null)
   {
-    var session = new StagedWriteSession();
+    var session = new StagedWriteSession(logger ?? NullLogger.Instance, Ambient.Value);
     Ambient.Value = session;
     return session;
   }
 
-  /// <summary>Dispose every shared resource and leave the session.</summary>
-  internal async Task CloseAsync()
+  /// <summary>
+  /// Dispose every shared resource and leave the session. A resource that
+  /// fails to close is logged, not thrown: the save it served is over.
+  /// </summary>
+  public ValueTask DisposeAsync()
+  {
+    // Left here, not in the async close, so the caller's flow sees it.
+    if (ReferenceEquals(Ambient.Value, this))
+      Ambient.Value = _outer;
+    return Interlocked.Exchange(ref _closed, 1) == 1 ? ValueTask.CompletedTask : CloseAsync();
+  }
+
+  private async ValueTask CloseAsync()
   {
     IAsyncDisposable[] shared;
     lock (_gate)
@@ -81,8 +121,6 @@ public sealed class StagedWriteSession
       shared = [.. _shared.Values];
       _shared.Clear();
     }
-    if (ReferenceEquals(Ambient.Value, this))
-      Ambient.Value = null;
     List<Exception>? errors = null;
     foreach (var resource in shared)
     {
@@ -97,8 +135,9 @@ public sealed class StagedWriteSession
     }
     if (errors is not null)
     {
-      System.Diagnostics.Trace.TraceWarning(
-        $"Closing a staged-write session failed: {string.Join("; ", errors.Select(e => e.Message))}"
+      _logger.LogWarning(
+        "Closing a staged-write session failed: {Errors}",
+        string.Join("; ", errors.Select(e => e.Message))
       );
     }
   }

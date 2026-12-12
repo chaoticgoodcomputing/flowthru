@@ -26,11 +26,13 @@ internal static class RunProvisioning
   /// can't be written, in which case a created namespace is logged with how
   /// to adopt it.
   /// </param>
+  /// <param name="writeLock">The state lock the ownership records are saved under.</param>
   /// <param name="logger">The run's logger.</param>
   /// <param name="cancellationToken">Cancels provisioning.</param>
   public static async Task<IReadOnlyList<PreFlightError>> RunAsync(
     BuiltFlow flow,
     RecordedMetadataRouting? routing,
+    StateWriteLock writeLock,
     ILogger logger,
     CancellationToken cancellationToken
   )
@@ -88,7 +90,7 @@ internal static class RunProvisioning
     foreach (var (document, forDocument) in changes)
     {
       var saved = await RecordedMetadataStore
-        .SaveOwnershipAsync(document, forDocument, cancellationToken)
+        .SaveOwnershipAsync(document, forDocument, writeLock, cancellationToken)
         .ConfigureAwait(false);
       if (!saved)
       {

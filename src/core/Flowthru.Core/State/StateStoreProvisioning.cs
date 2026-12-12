@@ -75,10 +75,9 @@ internal static class StateStoreProvisioning
   {
     if (created.Count == 0)
       return;
-    using var _ = session.Use();
     foreach (var namespaceCreated in created)
     {
-      var now = DateTimeOffset.UtcNow;
+      var now = session.Clock.GetUtcNow();
       await RecordedMetadataStore
         .SaveOwnershipAsync(
           namespaceCreated.Document,
@@ -98,6 +97,7 @@ internal static class StateStoreProvisioning
               now
             ),
           },
+          StateWriteLock.Holding(session),
           cancellationToken
         )
         .ConfigureAwait(false);

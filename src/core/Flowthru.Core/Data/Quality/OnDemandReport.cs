@@ -17,7 +17,8 @@ public sealed record OnDemandReport(
   /// <summary>
   /// The checked items marked invalid once the check is done: marked by an
   /// earlier write, or by an Error check this one found failing on an item a
-  /// step writes. A check never clears a mark, even when everything passes:
+  /// step writes, the item's own or a resource check of a resource it is
+  /// bound through. A check never clears a mark, even when everything passes:
   /// only a step rewriting the item does.
   /// </summary>
   public IReadOnlyList<string> InvalidItems { get; init; } = [];
@@ -31,15 +32,12 @@ public sealed record OnDemandReport(
 
   /// <summary>
   /// <c>true</c> when the check couldn't judge everything it was asked to: an
-  /// item with checks to run couldn't be loaded, an Error resource check
-  /// failed (the store or service it checks isn't healthy), or the check lost
-  /// the state lock. <see cref="InvalidItems"/> then undercounts what may be
-  /// wrong.
+  /// item with checks to run couldn't be loaded, or the check lost the state
+  /// lock. <see cref="InvalidItems"/> then undercounts what may be wrong. An
+  /// Error resource check that failed isn't one: it marks the items a step
+  /// writes through that resource, like any failed check.
   /// </summary>
-  public bool Incomplete =>
-    StateLockLost is not null
-    || Items.Any(i => !i.Loaded)
-    || Resources.Any(r => r.Results.Any(c => c.Failed && c.Severity == CheckSeverity.Error));
+  public bool Incomplete => StateLockLost is not null || Items.Any(i => !i.Loaded);
 
   /// <summary>Nothing checked.</summary>
   public static OnDemandReport Empty { get; } = new([], [], []);

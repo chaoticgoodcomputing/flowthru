@@ -26,20 +26,21 @@ internal static class InPlaceChecks
   /// checks and observations before an engine reads it in place. Refused when
   /// the item is marked invalid; a no-op when nothing runs then.
   /// </summary>
-  public static FlowIO<FlowUnit> BeforeRead<T>(IItem<T> item)
+  public static FlowIO<FlowUnit> BeforeRead<T>(Flow.RunState run, IItem<T> item)
   {
-    if (Step.StepInputs.RefuseIfInvalid<FlowUnit>(item.Label) is { } refused)
+    if (Step.StepInputs.RefuseIfInvalid<FlowUnit>(run, item.Label) is { } refused)
       return refused;
     if (item is not Item<T> { HasChecksOrObservations: true } declared)
       return FlowIO.Pure(FlowUnit.Default);
-    var role = declared.RoleWhen(writing: false);
+    var role = declared.RoleWhen(run.Writes(item.Label));
     if (
       !declared.ChecksAt(CheckAt.BeforeRead, role) && !declared.ObservesAt(CheckAt.BeforeRead, role)
     )
       return FlowIO.Pure(FlowUnit.Default);
     return FlowIO
       .LiftAsync(
-        ct => declared.LoadCheckedAsync(CheckAt.BeforeRead, role, null, needValue: false, ct),
+        ct =>
+          declared.LoadCheckedAsync(CheckAt.BeforeRead, role, null, needValue: false, run, ct),
         source: $"Item[{item.Label}].InPlaceChecks"
       )
       .Bind(read =>
@@ -68,6 +69,7 @@ internal static class InPlaceChecks
   /// otherwise <paramref name="direct"/> followed by a separate read for the
   /// <c>AfterWrite</c> checks. The target's observations read what was stored.
   /// </summary>
+  /// <param name="run">The run whose cache and marks the checks record into.</param>
   /// <param name="target">The item the engine writes.</param>
   /// <param name="direct">The engine's write straight to the item's storage.</param>
   /// <param name="stage">
@@ -76,6 +78,7 @@ internal static class InPlaceChecks
   /// </param>
   /// <param name="source">Diagnostic label.</param>
   public static FlowIO<FlowUnit> Write<T>(
+    Flow.RunState run,
     IItem<T> target,
     FlowIO<FlowUnit> direct,
     Func<FlowIO<IStagedWrite<T>>>? stage,
@@ -91,20 +94,20 @@ internal static class InPlaceChecks
     var write =
       judged != CheckAt.Auto && stage is not null
         ? FlowIO
-          .LiftAsync(ct => StagedAsync(item, role, judged, stage(), ct), source)
+          .LiftAsync(ct => StagedAsync(run, item, role, judged, stage(), ct), source)
           .Bind(failed =>
             failed is null ? FlowIO.Pure(FlowUnit.Default) : FlowIO.Fail<FlowUnit>(failed)
           )
       : (judged & CheckAt.AfterWrite) != 0
         ? direct.Bind(_ =>
           FlowIO
-            .LiftAsync(ct => AfterWriteAsync(item, null, ct), source)
+            .LiftAsync(ct => AfterWriteAsync(run, item, null, ct), source)
             .Bind(failed =>
               failed is null ? FlowIO.Pure(FlowUnit.Default) : FlowIO.Fail<FlowUnit>(failed)
             )
         )
       : direct;
-    return write.Bind(_ => ObserveStored(item, role, source));
+    return write.Bind(_ => ObserveStored(run, item, role, source));
   }
 
   /// <summary>
@@ -113,6 +116,7 @@ internal static class InPlaceChecks
   /// </summary>
   /// <returns>The failure; <c>null</c> once the write is published.</returns>
   private static async Task<RuntimeError?> StagedAsync<T>(
+    Flow.RunState run,
     Item<T> item,
     ItemRole role,
     CheckAt judged,
@@ -153,8 +157,10 @@ internal static class InPlaceChecks
     }
     if (failure is not null)
     {
-      // Not cancellable: a discard must leave the stored data as it was.
-      await staged.Discard().Run(CancellationToken.None).ConfigureAwait(false);
+      // Not under the step's token: a discard must leave the stored data as
+      // it was, even when the run is being cancelled.
+      using var deadline = run.CleanupDeadline();
+      await staged.Discard().Run(deadline.Token).ConfigureAwait(false);
       return failure;
     }
 
@@ -162,12 +168,12 @@ internal static class InPlaceChecks
     if (published is EffResult<FlowUnit>.Failure publishFailed)
       return publishFailed.Error;
 
-    var cache = CheckCache.Current;
-    if (cache is null)
-      return null;
-    if (cache.InvalidMark(item.Label) is not null)
-      cache.ClearInvalid(item.Label);
-    if (await item.FingerprintAsync(ct).ConfigureAwait(false) is { } fingerprint)
+    // A rewrite that passed clears the mark.
+    run.Marks?.ClearInvalid(item.Label);
+    if (
+      run.Checks is { } cache
+      && await item.FingerprintAsync(ct).ConfigureAwait(false) is { } fingerprint
+    )
       foreach (var report in reports)
         cache.Record(report, item.Checks, fingerprint);
     return null;
@@ -184,13 +190,14 @@ internal static class InPlaceChecks
   /// </summary>
   /// <returns>The first failed Error check or failed read; <c>null</c> on a pass.</returns>
   public static async Task<RuntimeError?> AfterWriteAsync<T>(
+    Flow.RunState run,
     Item<T> item,
     ItemReport? settled,
     CancellationToken ct
   )
   {
     var role = item.RoleWhen(writing: true);
-    var cache = CheckCache.Current;
+    var cache = run.Checks;
     ItemReport? afterWrite = null;
     if (item.ChecksAt(CheckAt.AfterWrite, role))
     {
@@ -207,25 +214,24 @@ internal static class InPlaceChecks
           error.Detail ?? "",
           CheckAt.AfterWrite
         );
-        cache?.MarkInvalid(
-          item.Label,
-          afterWrite,
-          CheckAt.AfterWrite,
-          await item.FingerprintAsync(ct).ConfigureAwait(false)
-        );
-        if (
-          CheckRunScope.Current?.Recorder is { } recorder
-          && await recorder.MarkInvalid(item.Label, afterWrite).Run(ct).ConfigureAwait(false)
-            is EffResult<FlowUnit>.Failure recording
-        )
-          return recording.Error;
+        if (run.Marks is { } marks)
+        {
+          // Under a deadline, not the step's token: data that failed and
+          // stays must be marked even when the run is being cancelled.
+          using var deadline = run.CleanupDeadline();
+          marks.MarkInvalid(
+            item.Label,
+            afterWrite,
+            CheckAt.AfterWrite,
+            await item.FingerprintAsync(deadline.Token).ConfigureAwait(false)
+          );
+        }
         return failure;
       }
     }
+    run.Marks?.ClearInvalid(item.Label);
     if (cache is null)
       return null;
-    if (cache.InvalidMark(item.Label) is not null)
-      cache.ClearInvalid(item.Label);
     if (await item.FingerprintAsync(ct).ConfigureAwait(false) is not { } fingerprint)
       return null;
     if (
@@ -243,13 +249,18 @@ internal static class InPlaceChecks
   /// The item's write-time observations, on a separate read of what was
   /// stored. They never fail the write.
   /// </summary>
-  public static FlowIO<FlowUnit> ObserveStored<T>(Item<T> item, ItemRole role, string source) =>
+  public static FlowIO<FlowUnit> ObserveStored<T>(
+    Flow.RunState run,
+    Item<T> item,
+    ItemRole role,
+    string source
+  ) =>
     !item.HasObservations
       ? FlowIO.Pure(FlowUnit.Default)
       : FlowIO.LiftAsync(
         async ct =>
         {
-          await item.ObserveStoredAsync(CheckAt.BeforeWrite | CheckAt.AfterWrite, role, ct)
+          await item.ObserveStoredAsync(CheckAt.BeforeWrite | CheckAt.AfterWrite, role, run, ct)
             .ConfigureAwait(false);
           return FlowUnit.Default;
         },

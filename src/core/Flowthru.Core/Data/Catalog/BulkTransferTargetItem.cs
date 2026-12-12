@@ -19,6 +19,7 @@ namespace Flowthru.Data.Catalog;
 /// <typeparam name="T">The row type moving through the transfer.</typeparam>
 internal sealed class BulkTransferTargetItem<T>
   : IItem<FlowSource<T>>,
+    IRunItem<FlowSource<T>>,
     IBulkTransferEndpoint,
     IHasBuiltinChecks,
     Data.Quality.IStagesWrites,
@@ -77,6 +78,8 @@ internal sealed class BulkTransferTargetItem<T>
   /// <inheritdoc/>
   public IItem Target => _origin;
 
+  public FlowIO<FlowSource<T>> Load(Flow.StepRun run) => Load();
+
   public FlowIO<FlowSource<T>> Load() =>
     FlowIO.Fail<FlowSource<T>>(
       new RuntimeError.External(
@@ -111,15 +114,21 @@ internal sealed class BulkTransferTargetItem<T>
   /// staged import when the target's binding stages one, otherwise the
   /// <c>AfterWrite</c> checks by a separate read once the import committed.
   /// </remarks>
-  public FlowIO<FlowUnit> Save(FlowSource<T> data) =>
+  public FlowIO<FlowUnit> Save(FlowSource<T> data) => Save(Flow.StepRun.None, data);
+
+  /// <summary>
+  /// <see cref="Save(FlowSource{T})"/> for a step of <paramref name="step"/>:
+  /// the target's checks record their outcomes and marks in its run.
+  /// </summary>
+  public FlowIO<FlowUnit> Save(Flow.StepRun step, FlowSource<T> data) =>
     _negotiation.Value.Match(
       onValid: decision =>
         decision.Rung switch
         {
           BulkTransferRung.Streaming => BulkTransferNegotiation.ResolveStreamingSink(_origin)
             is { } sinkable
-            ? Stream(data, CheckedSink(sinkable.OpenStreamingSink()))
-              .Bind(_ => ObserveTransferred())
+            ? Stream(step.Run, data, CheckedSink(sinkable.OpenStreamingSink()))
+              .Bind(_ => ObserveTransferred(step.Run))
             : FlowIO.Fail<FlowUnit>(
               new RuntimeError.InvariantViolated(
                 $"BulkTransferTargetItem[{Label}].Save",
@@ -130,7 +139,7 @@ internal sealed class BulkTransferTargetItem<T>
           BulkTransferRung.Native => BulkTransferNegotiation.ResolveBulkExport(_sourceOrigin)
             is { } export
           && BulkTransferNegotiation.ResolveBulkImport(_origin) is { } import
-            ? Native(export, import)
+            ? Native(step.Run, export, import)
             : FlowIO.Fail<FlowUnit>(
               new RuntimeError.InvariantViolated(
                 $"BulkTransferTargetItem[{Label}].Save",
@@ -148,10 +157,15 @@ internal sealed class BulkTransferTargetItem<T>
       onInvalid: errors => FlowIO.Fail<FlowUnit>(new RuntimeError.PreFlightFailed(errors[0]))
     );
 
-  private FlowIO<FlowUnit> Native(ISupportsBulkExport export, ISupportsBulkImport import)
+  private FlowIO<FlowUnit> Native(
+    Flow.RunState run,
+    ISupportsBulkExport export,
+    ISupportsBulkImport import
+  )
   {
     var source = $"BulkTransferTargetItem[{Label}].Save";
     return InPlaceChecks.Write(
+      run,
       _origin,
       BulkTransferBytePump.Transfer(export, import, source),
       _origin is Item<IEnumerable<T>> { Staging.BulkImport: { } staged }
@@ -165,9 +179,10 @@ internal sealed class BulkTransferTargetItem<T>
   /// The target's observations can't read a stream, so they run on
   /// a separate read of what the transfer stored. They never fail the transfer.
   /// </summary>
-  private FlowIO<FlowUnit> ObserveTransferred() =>
+  private FlowIO<FlowUnit> ObserveTransferred(Flow.RunState run) =>
     _origin is Item<IEnumerable<T>> item
       ? InPlaceChecks.ObserveStored(
+        run,
         item,
         item.RoleWhen(writing: true),
         $"BulkTransferTargetItem[{Label}]"
@@ -179,14 +194,15 @@ internal sealed class BulkTransferTargetItem<T>
   /// read once it committed: a streamed write can't be withheld, so a failure
   /// leaves the data in place, marked invalid.
   /// </summary>
-  private FlowIO<FlowUnit> Stream(FlowSource<T> data, IFlowSink<T> sink) =>
+  private FlowIO<FlowUnit> Stream(Flow.RunState run, FlowSource<T> data, IFlowSink<T> sink) =>
     data.Compile()
       .Into(sink)
       .Bind(done =>
         _origin is Item<IEnumerable<T>> { HasChecks: true } item
           ? FlowIO
             .LiftAsync(
-              ct => InPlaceChecks.AfterWriteAsync(item, (sink as CheckingSink<T>)?.Settled, ct),
+              ct =>
+                InPlaceChecks.AfterWriteAsync(run, item, (sink as CheckingSink<T>)?.Settled, ct),
               source: $"BulkTransferTargetItem[{Label}].Checks"
             )
             .Bind(failed => failed is null ? FlowIO.Pure(done) : FlowIO.Fail<FlowUnit>(failed))

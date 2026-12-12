@@ -178,7 +178,14 @@ public interface IStepNode : INode
   /// The engine names this without knowing the typed shape of the
   /// step.
   /// </summary>
-  FlowIO<FlowUnit> Execute();
+  /// <param name="run">
+  /// The state of the run this execution belongs to, from
+  /// <see cref="Flow.RunState.For"/>: its invalid marks, check cache and
+  /// clock. Loads go through <see cref="StepInputs.Load"/> and saves through
+  /// <see cref="StepOutputs.Save"/> with it, so the run's marks are honored
+  /// and its checks recorded.
+  /// </param>
+  FlowIO<FlowUnit> Execute(Flow.StepRun run);
 }
 
 /// <summary>

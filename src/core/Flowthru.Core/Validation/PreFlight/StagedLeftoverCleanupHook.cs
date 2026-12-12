@@ -1,5 +1,6 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Flow;
+using Microsoft.Extensions.Logging;
 
 namespace Flowthru.Validation.PreFlight;
 
@@ -8,7 +9,7 @@ namespace Flowthru.Validation.PreFlight;
 /// beside the flow's output items (a crash between staging a write and
 /// publishing it), so globbing, partition discovery or a person browsing the
 /// data directory never meets it. Never fails pre-flight; a staging file it
-/// can't remove is traced and left.
+/// can't remove is logged and left.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -24,7 +25,9 @@ namespace Flowthru.Validation.PreFlight;
 /// </para>
 /// </remarks>
 /// <param name="writtenBefore">Keep staging last written at or after this time.</param>
-internal sealed class StagedLeftoverCleanupHook(DateTimeOffset writtenBefore) : IFlowValidationHook
+/// <param name="logger">Where a staging file that can't be removed is reported.</param>
+internal sealed class StagedLeftoverCleanupHook(DateTimeOffset writtenBefore, ILogger logger)
+  : IFlowValidationHook
 {
   /// <inheritdoc/>
   public string HookId => "core.staged-leftover-cleanup";
@@ -54,9 +57,10 @@ internal sealed class StagedLeftoverCleanupHook(DateTimeOffset writtenBefore) : 
             is EffResult<FlowUnit>.Failure failed
           )
           {
-            System.Diagnostics.Trace.TraceWarning(
-              $"Could not remove leftover staged writes of item '{item.Label}': "
-                + failed.Error.Message
+            logger.LogWarning(
+              "Could not remove leftover staged writes of item '{Item}': {Error}",
+              item.Label,
+              failed.Error.Message
             );
           }
         }

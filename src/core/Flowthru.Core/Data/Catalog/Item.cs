@@ -230,11 +230,15 @@ public sealed class Item<T>
   /// </summary>
   public BindingTraits BindingTraits { get; }
 
-  /// <summary>The item's role in the current run (<see cref="CheckRunScope"/>).</summary>
+  /// <summary>
+  /// The item's role in a run that writes it (<paramref name="writing"/>: a
+  /// step of the run writes it, as <see cref="Flow.RunState"/> says) or only
+  /// reads it.
+  /// </summary>
   internal ItemRole RoleWhen(bool writing) =>
     CheckTimings.RoleOf(
       BindingTraits,
-      writtenByRun: writing || CheckRunScope.Current?.Writes(Label) == true,
+      writtenByRun: writing,
       configuration: StorageKind == CheckTimings.ConfigurationStorageKind
     );
 
@@ -294,13 +298,14 @@ public sealed class Item<T>
   internal async Task<IReadOnlyList<ObservationResult>> ObserveStoredAsync(
     CheckAt timing,
     ItemRole role,
+    Flow.RunState run,
     CancellationToken ct
   )
   {
     var selected = ObservationsAt(timing, role);
     if (selected.Length == 0)
       return [];
-    var cache = Caching.CheckCache.Current;
+    var cache = run.Checks;
     var fingerprint = cache is null ? null : await FingerprintAsync(ct).ConfigureAwait(false);
     var reused = ReusedObservations(selected, cache, fingerprint);
     IReadOnlyList<ObservationResult> computed = [];
@@ -312,23 +317,24 @@ public sealed class Item<T>
         computed = await _storage.Load().Run(ct).ConfigureAwait(false) switch
         {
           EffResult<T>.Success ok => Observations.Observe(Label, ok.Value, pending.Contains, out _),
-          EffResult<T>.Failure f => Unobserved(pending, f.Error.Message),
+          EffResult<T>.Failure f => Unobserved(pending, f.Error.Message, run.Clock),
         };
       }
       catch (Exception ex) when (ex is not OperationCanceledException)
       {
-        computed = Unobserved(pending, ex.Message);
+        computed = Unobserved(pending, ex.Message, run.Clock);
       }
     }
-    return Settle(selected, reused, computed, fingerprint);
+    return Settle(selected, reused, computed, fingerprint, run);
   }
 
   private IReadOnlyList<ObservationResult> Unobserved(
     IEnumerable<ItemObservation<T>> observations,
-    string why
+    string why,
+    TimeProvider clock
   )
   {
-    var now = DateTimeOffset.UtcNow;
+    var now = clock.GetUtcNow();
     return observations
       .Select(o => new ObservationResult(Label, o.Id, o.Label, null, null, now)
       {
@@ -370,7 +376,7 @@ public sealed class Item<T>
 
   /// <summary>
   /// Every selected observation's result in declaration order: the computed
-  /// ones recorded in the check cache against <paramref name="fingerprint"/>
+  /// ones recorded in the run's check cache against <paramref name="fingerprint"/>
   /// (when the item has one), and all of them added to the run's
   /// <see cref="ObservationLog"/>.
   /// </summary>
@@ -378,7 +384,8 @@ public sealed class Item<T>
     IReadOnlyList<ItemObservation<T>> selected,
     IReadOnlyDictionary<ItemObservation<T>, ObservationResult> reused,
     IReadOnlyList<ObservationResult> computed,
-    string? fingerprint
+    string? fingerprint,
+    Flow.RunState run
   )
   {
     var results = selected
@@ -387,7 +394,7 @@ public sealed class Item<T>
       )
       .OfType<ObservationResult>()
       .ToArray();
-    if (Caching.CheckCache.Current is { } cache && fingerprint is not null)
+    if (run.Checks is { } cache && fingerprint is not null)
     {
       foreach (var result in computed)
       {
@@ -406,7 +413,7 @@ public sealed class Item<T>
       }
     }
     if (results.Length > 0)
-      ObservationLog.Current?.Add(results);
+      run.Observations.Add(results);
     return results;
   }
 
@@ -455,12 +462,13 @@ public sealed class Item<T>
   /// <see cref="RuntimeError.CheckFailed"/> and nothing is written. Otherwise
   /// the checked snapshot is written (so a lazy sequence is enumerated once),
   /// and the checks that run <c>AfterWrite</c> judge what the store holds.
+  /// Outside a step nothing is cached and no mark is read or recorded; a step
+  /// saves through its run (<see cref="Step.StepOutputs.Save"/>).
   /// </remarks>
   public FlowIO<FlowUnit> Save(T data) =>
-    Flow.StagingRedirect.Target(this) is var target && !ReferenceEquals(target, this)
-      ? target.Save(data)
-    : HasChecksOrObservations ? Step.StepOutputs.Save(Step.StepOutputs.Of(this, data))
-    : WriteUnchecked(data);
+    HasChecksOrObservations
+      ? Step.StepOutputs.Save(Flow.StepRun.None, Step.StepOutputs.Of(this, data))
+      : WriteUnchecked(data);
 
   /// <summary>
   /// Save <paramref name="data"/> without running checks, refusing when the
@@ -552,11 +560,20 @@ public sealed class Item<T>
   public FlowIO<ItemReport> RunStoredChecks(
     CheckAt timings,
     bool writtenByRun,
+    Flow.RunState run,
     int? sampleRows = null
   ) =>
     FlowIO
       .LiftAsync(
-        ct => LoadCheckedAsync(timings, RoleWhen(writtenByRun), sampleRows, needValue: false, ct),
+        ct =>
+          LoadCheckedAsync(
+            timings,
+            RoleWhen(writtenByRun),
+            sampleRows,
+            needValue: false,
+            run,
+            ct
+          ),
         source: $"Item[{Label}].Checks"
       )
       .Bind(loaded =>
@@ -568,7 +585,7 @@ public sealed class Item<T>
   /// <summary>
   /// Load what's stored and judge it with the checks that run at
   /// <paramref name="timings"/> for an item in <paramref name="role"/>,
-  /// reusing cached passes: with a <see cref="Flowthru.Caching.CheckCache.Current"/>,
+  /// reusing cached passes: with a check cache in <paramref name="run"/>,
   /// a check whose pass was recorded against the stored fingerprint and its
   /// current definition doesn't run, and nothing is loaded when no check
   /// is left to run (unless <paramref name="needValue"/>). Outcomes judged on
@@ -585,13 +602,14 @@ public sealed class Item<T>
     ItemRole role,
     int? sampleRows,
     bool needValue,
+    Flow.RunState run,
     CancellationToken ct
   )
   {
     var selected = Checks.Where(c => RunsAt(c, timings, role)).ToArray();
     // A sample doesn't describe the stored data, so nothing is observed on one.
     var observing = sampleRows is null ? ObservationsAt(timings, role) : [];
-    var cache = Caching.CheckCache.Current;
+    var cache = run.Checks;
     var fingerprint =
       cache is null || selected.Length + observing.Length == 0
         ? null
@@ -604,7 +622,7 @@ public sealed class Item<T>
 
     if (allReused && !needValue)
     {
-      var cached = Settle(observing, reusedObservations, [], fingerprint);
+      var cached = Settle(observing, reusedObservations, [], fingerprint, run);
       return new EffResult<(T, ItemReport)>.Success(
         (default!, Report(new ItemReport(Label, []), cached))
       );
@@ -654,7 +672,7 @@ public sealed class Item<T>
       o => observing.Contains(o) && !reusedObservations.ContainsKey(o),
       out evaluated
     );
-    var observed = Settle(observing, reusedObservations, computed, fingerprint);
+    var observed = Settle(observing, reusedObservations, computed, fingerprint, run);
     return new EffResult<(T, ItemReport)>.Success((evaluated, Report(ran, observed)));
 
     // Every selected check's result, in declaration order.
@@ -752,10 +770,14 @@ public sealed class Item<T>
   /// don't all stage) is left out; pre-flight reports an explicit request
   /// for one.
   /// </summary>
-  internal FlowIO<FlowSource<TRow>> JudgeStreamAt<TRow>(CheckAt timing, FlowSource<TRow> source)
+  internal FlowIO<FlowSource<TRow>> JudgeStreamAt<TRow>(
+    CheckAt timing,
+    FlowSource<TRow> source,
+    Flow.StepRun step
+  )
   {
-    var role = RoleWhen(writing: false);
-    var staged = ReadingStep.OutputsStaged;
+    var role = RoleWhen(step.Run.Writes(Label));
+    var staged = step.OutputsStaged;
     var selected = Checks
       .Where(c => RunsAt(c, timing, role))
       .Where(c =>
@@ -768,7 +790,7 @@ public sealed class Item<T>
     return FlowIO.LiftAsync(
       async ct =>
       {
-        var cache = Caching.CheckCache.Current;
+        var cache = step.Run.Checks;
         var fingerprint = cache is null ? null : await FingerprintAsync(ct).ConfigureAwait(false);
         var pending = selected
           .Where(c => cache?.CanReuse(Label, c.Id, c.DefinitionHash, fingerprint, c.Ttl) != true)

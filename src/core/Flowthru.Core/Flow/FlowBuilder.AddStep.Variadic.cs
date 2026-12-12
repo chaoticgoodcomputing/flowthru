@@ -261,7 +261,7 @@ public sealed partial class FlowBuilder
     // values in a list. The fold is the runtime-arity equivalent of the
     // unrolled `input1.Load().Bind(v1 => input2.Load().Bind(v2 => …))`
     // chain emitted by the typed AddStep generator.
-    Func<FlowIO<IEnumerable<TIn>>> loadInputs = () =>
+    Func<StepRun, FlowIO<IEnumerable<TIn>>> loadInputs = run =>
     {
       var acc = FlowIO.Pure<List<TIn>>(new List<TIn>(inputsArr.Length));
       foreach (var item in inputsArr)
@@ -269,7 +269,7 @@ public sealed partial class FlowBuilder
         var captured = item;
         acc = acc.Bind(list =>
           StepInputs
-            .Load(captured)
+            .Load(run, captured)
             .Map<List<TIn>>(value =>
             {
               list.Add(value);
@@ -282,8 +282,8 @@ public sealed partial class FlowBuilder
 
     // saveOutputs: single-output, identical to the typed (N, 1) cell.
     var capturedOutput = outputs;
-    Func<TOut, FlowIO<FlowUnit>> saveOutputs = output =>
-      StepOutputs.Save(StepOutputs.Of(capturedOutput, output));
+    Func<StepRun, TOut, FlowIO<FlowUnit>> saveOutputs = (run, output) =>
+      StepOutputs.Save(run, StepOutputs.Of(capturedOutput, output));
 
     return Add(
       new Step<IEnumerable<TIn>, TOut>(

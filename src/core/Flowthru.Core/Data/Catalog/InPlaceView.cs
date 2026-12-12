@@ -87,7 +87,12 @@ public sealed class InPlaceView<T>
   /// failed with <see cref="RuntimeError.CheckFailed"/> when an Error check
   /// fails. A no-op when no check runs then.
   /// </summary>
-  public FlowIO<FlowUnit> CheckBeforeRead() => InPlaceChecks.BeforeRead(Item);
+  /// <param name="run">The step's run, as its scheduler passed it: its marks and check cache.</param>
+  public FlowIO<FlowUnit> CheckBeforeRead(Flow.StepRun run)
+  {
+    ArgumentNullException.ThrowIfNull(run);
+    return InPlaceChecks.BeforeRead(run.Run, Item);
+  }
 
   /// <summary>
   /// Have an engine write the item's bytes in place, honoring its write
@@ -98,13 +103,16 @@ public sealed class InPlaceView<T>
   /// discarded. Otherwise it gets the item's own location, and the
   /// <c>AfterWrite</c> checks judge what was stored afterwards.
   /// </summary>
+  /// <param name="run">The step's run, as its scheduler passed it: the checks record into it.</param>
   /// <param name="write">The engine's write to the location it is given.</param>
   /// <exception cref="InvalidOperationException">The view isn't byte-addressable.</exception>
-  public FlowIO<FlowUnit> WriteBytes(Func<ByteLocation, FlowIO<FlowUnit>> write)
+  public FlowIO<FlowUnit> WriteBytes(Flow.StepRun run, Func<ByteLocation, FlowIO<FlowUnit>> write)
   {
+    ArgumentNullException.ThrowIfNull(run);
     ArgumentNullException.ThrowIfNull(write);
     var bytes = Require(_bytes, ItemCapability.ByteAddressable);
     return InPlaceChecks.Write(
+      run.Run,
       Item,
       bytes.LocateBytes().Bind(write),
       _staging.Bytes is { } staging ? () => StageBytes(staging, write) : null,

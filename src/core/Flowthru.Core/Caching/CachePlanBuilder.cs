@@ -51,13 +51,17 @@ public static class CachePlanBuilder
   /// <paramref name="manifest"/>. Reads each external input's
   /// fingerprint and each cacheable step's output existence; if
   /// <paramref name="manifest"/> isn't on the current schema version,
-  /// every cacheable step is marked stale (forcing a re-record).
+  /// every cacheable step is marked stale (forcing a re-record). With
+  /// <paramref name="run"/>, a reused output must also hold up: not marked
+  /// invalid in the run, and passing its write-time checks (cached passes
+  /// from the run's check cache stand in for them).
   /// </summary>
   public static async Task<CachePlan> BuildAsync(
     BuiltFlow flow,
     CacheManifest manifest,
     IServiceProfileProvider? profiles = null,
-    CancellationToken cancellationToken = default
+    CancellationToken cancellationToken = default,
+    RunState? run = null
   )
   {
     if (flow is null)
@@ -248,12 +252,12 @@ public static class CachePlanBuilder
       // stored fingerprint stands in for its check, so only checks added or
       // changed since run, alone. An Error failure means the step must
       // re-run, so its write-time checks decide at their usual timings.
-      if (manifestMatches && outputsExist && CheckCache.Current is { } checkCache)
+      if (manifestMatches && outputsExist && run is not null)
       {
         foreach (var output in step.Outputs)
         {
           if (
-            await WhyNotValidAsync(output, checkCache, cancellationToken).ConfigureAwait(false) is
+            await WhyNotValidAsync(output, run, cancellationToken).ConfigureAwait(false) is
             { } reason
           )
           {
@@ -338,11 +342,11 @@ public static class CachePlanBuilder
   // Why a reused output doesn't hold up; null when it does.
   private static async Task<string?> WhyNotValidAsync(
     IItem output,
-    CheckCache checkCache,
+    RunState run,
     CancellationToken cancellationToken
   )
   {
-    if (checkCache.InvalidMark(output.Label) is { } mark)
+    if (run.InvalidMark(output.Label) is { } mark)
       return $"output '{output.Label}' is marked invalid: {mark.Describe()}";
     // Run for observations too: a reused output reports its (cached)
     // observed values even when it declares no checks.
@@ -352,7 +356,7 @@ public static class CachePlanBuilder
     )
       return null;
     var proven = await checkedItem
-      .RunStoredChecks(Data.Quality.CheckAt.Promise, writtenByRun: true)
+      .RunStoredChecks(Data.Quality.CheckAt.Promise, writtenByRun: true, run)
       .Run(cancellationToken)
       .ConfigureAwait(false);
     return proven switch

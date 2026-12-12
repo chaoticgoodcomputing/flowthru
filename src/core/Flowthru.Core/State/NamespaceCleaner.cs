@@ -107,6 +107,7 @@ public sealed class NamespaceCleaner
           {
             [entry.Namespace.Key] = new(null, DateTimeOffset.UtcNow),
           },
+          StateWriteLock.Holding(stateLock),
           cancellationToken
         )
         .ConfigureAwait(false);
@@ -225,6 +226,7 @@ public sealed class NamespaceCleaner
           {
             [ns.Key] = new(record, now),
           },
+          StateWriteLock.Holding(stateLock),
           cancellationToken
         )
         .ConfigureAwait(false);

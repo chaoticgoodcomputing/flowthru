@@ -10,8 +10,8 @@ namespace Flowthru.State;
 /// holder's saves the writer slot, and releases every lock when disposed.
 /// </summary>
 /// <remarks>
-/// While in use (<see cref="Use"/>), every recorded-metadata and cache
-/// manifest save in the operation's async flow goes through
+/// The operation passes it down (<see cref="StateWriteLock.Holding"/>), and
+/// every recorded-metadata and cache manifest save it makes goes through
 /// <see cref="WritingAsync"/>. The stores saved alongside the recorded
 /// metadata (the cache manifest's) are held shared whatever the session's
 /// mode, so their saves always take the writer slot; an entry of this holder
@@ -20,8 +20,6 @@ namespace Flowthru.State;
 /// </remarks>
 internal sealed class StateLockSession : IAsyncDisposable
 {
-  private static readonly AsyncLocal<StateLockSession?> s_current = new();
-
   private readonly StateLocking _locking;
   private readonly IReadOnlyList<ISupportsStateLock> _stores;
   private readonly HashSet<string> _locations;
@@ -50,9 +48,6 @@ internal sealed class StateLockSession : IAsyncDisposable
     _renewing = Task.Run(() => RenewAsync(_stop.Token));
   }
 
-  /// <summary>The session in use in this async flow; <c>null</c> when none is.</summary>
-  public static StateLockSession? Current => s_current.Value;
-
   /// <summary>The holder id this operation holds its locks under.</summary>
   public string Id { get; }
 
@@ -65,13 +60,8 @@ internal sealed class StateLockSession : IAsyncDisposable
   /// </summary>
   public RuntimeError.StateLockLost? Lost => Volatile.Read(ref _lost);
 
-  /// <summary>Make this the session saves in this async flow go through, until disposed.</summary>
-  public IDisposable Use()
-  {
-    var prior = s_current.Value;
-    s_current.Value = this;
-    return new Restore(prior);
-  }
+  /// <summary>The clock the session's leases are stamped and judged by.</summary>
+  public TimeProvider Clock => _locking.Clock;
 
   /// <summary>
   /// Run <paramref name="save"/>, the re-load, merge and write of
@@ -159,7 +149,12 @@ internal sealed class StateLockSession : IAsyncDisposable
           );
           return false;
         case WriterOutcome.Busy:
-          await Task.Delay(Random.Shared.Next(50, 250), cancellationToken).ConfigureAwait(false);
+          await Task.Delay(
+              TimeSpan.FromMilliseconds(Random.Shared.Next(50, 250)),
+              _locking.Clock,
+              cancellationToken
+            )
+            .ConfigureAwait(false);
           continue;
         default:
           // The lock record couldn't be read or written: save anyway, as an
@@ -333,10 +328,5 @@ internal sealed class StateLockSession : IAsyncDisposable
     catch (OperationCanceledException) { }
     await _locking.ReleaseAllAsync(_stores, Id).ConfigureAwait(false);
     _stop.Dispose();
-  }
-
-  private sealed class Restore(StateLockSession? prior) : IDisposable
-  {
-    public void Dispose() => s_current.Value = prior;
   }
 }

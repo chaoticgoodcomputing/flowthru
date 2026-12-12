@@ -577,107 +577,51 @@ public sealed class FlowthruService : IFlowthruService
     IReadOnlyList<ItemReport> checkReports = [];
     IReadOnlyList<ResourceReport> resourceReports = [];
 
-    // Check outcomes are cached per item fingerprint: pre-flight,
-    // the cache plan, and every step's loads and saves read and record
-    // through the run's check cache. --no-cache re-runs every check but
-    // still records; invalid marks are honored either way. A dry run below
-    // Shallow needs no live environment and checks no stored data, so it
-    // doesn't read the manifest (cache storage may be remote).
+    // The run's state: its invalid marks, read from the recorded metadata of
+    // the catalogs the run uses; its check cache, from the cache manifest
+    // (check outcomes are cached per item fingerprint, and --no-cache re-runs
+    // every check but still records); and the state lock it holds shared, from
+    // before it reads the marks until it has saved them. Runs overlap, but
+    // never with `flowthru check`, `migrate --apply` or `clean`, which hold it
+    // alone. Pre-flight, the cache plan, and every step's loads and saves
+    // work against it.
+    //
+    // Anything refused (a manifest or document this Flowthru can't use, a
+    // store that can't hold it, a lock another operation holds) fails
+    // pre-flight, and nothing is written over it. With validation off the run
+    // goes ahead with what it could read, and saves without the lock. A dry
+    // run takes no lock; one below Shallow needs no live environment and
+    // reads no recorded state (cache storage may be remote).
     var hermeticDryRun =
       options.DryRun == DryRunOption.On && options.ValidationDepth < ValidationDepth.Shallow;
-    //
-    // A manifest a newer Flowthru wrote, or one that can't be read, is
-    // refused: pre-flight fails on it, and with validation off the run goes
-    // ahead without a cache. Neither save path writes over it.
-    //
-    // Invalid marks are durable state, read from the recorded metadata of the
-    // catalogs the run uses. A document there that this Flowthru can't use
-    // (older, newer, unreadable) fails pre-flight too, and is never written.
-    var manifestItem = hermeticDryRun ? null : _services.GetService<IItem<CacheManifest>>();
-    var stateRefusals = new List<PreFlightError>();
-    // A store that says it can't hold Flowthru's state here (a database
-    // model without the state table) is refused before it is read.
-    var manifestStoreRefusals = manifestItem is null
-      ? []
-      : Flowthru.State.StateStores.ChecksOf(manifestItem);
-    stateRefusals.AddRange(manifestStoreRefusals);
-    var manifestLoad =
-      manifestItem is null || manifestStoreRefusals.Count > 0
-        ? null
-        : await CacheManifestStore.LoadAsync(manifestItem, cancellationToken).ConfigureAwait(false);
-    if (
-      manifestLoad is not null
-      && CacheManifestStore.RefusalOf(manifestLoad) is { } manifestRefusal
-    )
-      stateRefusals.Add(manifestRefusal);
-    var metadataRouting = hermeticDryRun
-      ? null
-      : Flowthru.State.RecordedMetadataRouting.Build(
-        _services,
-        _registry.CatalogTypes,
-        declareAll: false
-      );
-    var metadataUsable = true;
-    // A run that writes holds its recorded metadata's state lock shared, from
-    // before it reads the marks until it has saved them: runs overlap, but
-    // never with `flowthru check`, `migrate --apply` or `clean`, which hold it
-    // alone. Refused, it fails pre-flight; with validation off it goes ahead
-    // without the lock, as runs did before there was one.
-    Flowthru.State.StateLockSession? stateLock = null;
-    // Recorded metadata that isn't persistent, or whose store can't hold it
-    // here or lock it, is refused from its binding before anything is read;
-    // a dry run is refused too, since the run it stands for would be.
-    var storeRefusals = metadataRouting is null
-      ? []
-      : await Flowthru
-        .State.StateStores.RefusalsAsync(metadataRouting.Items, cancellationToken)
-        .ConfigureAwait(false);
-    if (storeRefusals.Count > 0)
-    {
-      stateRefusals.AddRange(storeRefusals);
-      metadataUsable = options.ValidationDepth == ValidationDepth.None;
-    }
-    else if (metadataRouting is not null && options.DryRun != DryRunOption.On)
-    {
-      switch (
-        await Locking()
-          .AcquireAsync(
-            metadataRouting.Items,
-            Flowthru.State.StateLockMode.Shared,
-            "run",
-            options.StateLockWait,
-            cancellationToken,
-            CacheLock(manifestItem)
-          )
-          .ConfigureAwait(false)
+    var locking = Locking();
+    await using var opened = await RunStateOpening
+      .OpenAsync(
+        effectiveFlow,
+        new RunStateOptions(
+          "run",
+          Flowthru.State.StateLockMode.Shared,
+          options.StateLockWait,
+          Hermetic: hermeticDryRun,
+          Locks: options.DryRun != DryRunOption.On,
+          ForceChecks: options.BypassCacheReads,
+          GoesAheadRefused: options.ValidationDepth == ValidationDepth.None
+        ),
+        hermeticDryRun ? null : _services.GetService<IItem<CacheManifest>>(),
+        () =>
+          Flowthru.State.RecordedMetadataRouting.Build(
+            _services,
+            _registry.CatalogTypes,
+            declareAll: false
+          ),
+        locking,
+        _logger,
+        cancellationToken
       )
-      {
-        case Flowthru.State.StateLockAcquisition.Acquired acquired:
-          stateLock = acquired.Session;
-          break;
-        case Flowthru.State.StateLockAcquisition.Refused refused:
-          stateRefusals.AddRange(refused.Errors);
-          metadataUsable = options.ValidationDepth == ValidationDepth.None;
-          break;
-      }
-    }
-    await using var stateLockLease = stateLock;
-    using var stateLockScope = stateLock?.Use();
-    IReadOnlyDictionary<string, InvalidItemMark>? invalidMarks = null;
-    if (metadataRouting is not null && (storeRefusals.Count == 0 || metadataUsable))
-    {
-      var (marks, refusals) = await metadataRouting
-        .LoadAsync(cancellationToken)
-        .ConfigureAwait(false);
-      invalidMarks = marks;
-      stateRefusals.AddRange(refusals);
-      metadataUsable = metadataUsable && refusals.Count == 0;
-    }
-    var checkCache =
-      manifestLoad is not null && manifestLoad.TryGetManifest(out var startingManifest)
-        ? new CheckCache(startingManifest, invalidMarks, force: options.BypassCacheReads)
-        : null;
-    using var checkCacheScope = CheckCache.Use(checkCache);
+      .ConfigureAwait(false);
+    var run = opened.Run;
+    var stateLock = opened.StateLock;
+    var stateRefusals = opened.Refusals;
     if (stateRefusals.Count > 0 && options.ValidationDepth == ValidationDepth.None)
     {
       foreach (var refusal in stateRefusals)
@@ -700,7 +644,8 @@ public sealed class FlowthruService : IFlowthruService
       provisioningFailures = await Flowthru
         .State.RunProvisioning.RunAsync(
           effectiveFlow,
-          metadataUsable ? metadataRouting : null,
+          opened.SavesMetadataTo,
+          run.WriteLock,
           _logger,
           cancellationToken
         )
@@ -723,12 +668,11 @@ public sealed class FlowthruService : IFlowthruService
       options.DryRun == DryRunOption.On ? DateTimeOffset.MinValue
       : stateLock is not null
         ? await stateLock.SweepCutoffAsync(cancellationToken).ConfigureAwait(false)
-      : DateTimeOffset.UtcNow - Locking().Lease;
+      : run.Clock.GetUtcNow() - locking.Lease;
 
     // Every value observed from here on (pre-flight, step loads and saves)
     // lands in the run's observation log.
-    var observationLog = new ObservationLog();
-    using var observationScope = ObservationLog.Use(observationLog);
+    var observationLog = run.Observations;
 
     if (options.ValidationDepth != ValidationDepth.None)
     {
@@ -765,7 +709,9 @@ public sealed class FlowthruService : IFlowthruService
       // A run that writes first clears the staging an earlier run left
       // beside its outputs; a dry run writes nothing and touches nothing.
       if (options.DryRun != DryRunOption.On)
-        hooks.Add(new Flowthru.Validation.PreFlight.StagedLeftoverCleanupHook(sweepCutoff));
+        hooks.Add(
+          new Flowthru.Validation.PreFlight.StagedLeftoverCleanupHook(sweepCutoff, _logger)
+        );
 
       // Caller-supplied service probes are Full-scope only (they reach live
       // resources); pass null at Hermetic scope so the intent is explicit at
@@ -800,7 +746,8 @@ public sealed class FlowthruService : IFlowthruService
           maxDegreeOfParallelism: 1,
           scope: scope,
           serviceProviderIsService: serviceProviderIsService,
-          services: _services
+          services: _services,
+          run: run
         )
         .Run(cancellationToken)
         .ConfigureAwait(false);
@@ -851,12 +798,7 @@ public sealed class FlowthruService : IFlowthruService
         // (the JSON run file) gets the errors and the recorded check results,
         // and the check passes pre-flight judged are kept for the next run.
         if (options.DryRun != DryRunOption.On)
-          await SaveCheckStateAsync(
-              checkCache,
-              manifestItem,
-              metadataUsable ? metadataRouting : null
-            )
-            .ConfigureAwait(false);
+          await RunStateOpening.SaveAsync(opened, saveCache: true, _logger).ConfigureAwait(false);
         // Pre-run metadata (the DAG, the Mermaid plan) is written too, so a
         // run that failed pre-flight shows the flow it would have run.
         if (
@@ -947,7 +889,8 @@ public sealed class FlowthruService : IFlowthruService
               effectiveFlow,
               manifest,
               _services.GetService<IServiceProfileProvider>(),
-              cancellationToken
+              cancellationToken,
+              run
             )
             .ConfigureAwait(false);
           options = options with { CachePlan = cachePlan };
@@ -985,7 +928,7 @@ public sealed class FlowthruService : IFlowthruService
     {
       // Validation is off, but a run that writes still clears the staging an
       // earlier run left beside its outputs, or it would build up.
-      await new Flowthru.Validation.PreFlight.StagedLeftoverCleanupHook(sweepCutoff)
+      await new Flowthru.Validation.PreFlight.StagedLeftoverCleanupHook(sweepCutoff, _logger)
         .Validate(effectiveFlow)
         .Run(cancellationToken)
         .ConfigureAwait(false);
@@ -1015,18 +958,9 @@ public sealed class FlowthruService : IFlowthruService
     var scheduler =
       _services.GetService<IFlowScheduler>()
       ?? ActivatorUtilities.CreateInstance<ParallelFlowScheduler>(_services);
-    FlowResult flowResult;
-    using (
-      Flowthru.Data.Quality.CheckRunScope.Begin(
-        effectiveFlow,
-        _services.GetService<Flowthru.Data.Quality.IInvalidItemRecorder>()
-      )
-    )
-    {
-      flowResult = await scheduler
-        .ExecuteAsync(effectiveFlow, options, cancellationToken)
-        .ConfigureAwait(false);
-    }
+    var flowResult = await scheduler
+      .ExecuteAsync(effectiveFlow, run, options, cancellationToken)
+      .ConfigureAwait(false);
     flowResult = flowResult with
     {
       CheckReports = checkReports,
@@ -1116,7 +1050,8 @@ public sealed class FlowthruService : IFlowthruService
                   cacheItem,
                   stepUpserts,
                   itemUpserts,
-                  DateTimeOffset.UtcNow,
+                  run.Clock.GetUtcNow(),
+                  run.WriteLock,
                   cancellationToken
                 )
                 .ConfigureAwait(false)
@@ -1126,8 +1061,7 @@ public sealed class FlowthruService : IFlowthruService
       }
       finally
       {
-        await SaveCheckStateAsync(checkCache, cacheItem, metadataUsable ? metadataRouting : null)
-          .ConfigureAwait(false);
+        await RunStateOpening.SaveAsync(opened, saveCache: true, _logger).ConfigureAwait(false);
       }
       // The lease lapsed or was broken mid-run: the state was saved, but
       // another operation may have written it meanwhile, so the run fails.
@@ -1389,14 +1323,6 @@ public sealed class FlowthruService : IFlowthruService
     return new FlowResult(failures) { PreFlightFailed = true };
   }
 
-  /// <summary>
-  /// The cache manifest's lock record, held alongside the recorded metadata
-  /// so concurrent saves of the manifest take turns; none when the manifest
-  /// is in memory or its store can't hold one.
-  /// </summary>
-  private static ISupportsStateLock[] CacheLock(IItem<CacheManifest>? manifestItem) =>
-    Flowthru.State.StateLocking.LockOf(manifestItem) is { } store ? [store] : [];
-
   private Flowthru.State.StateLocking Locking() =>
     _services.GetService<Flowthru.State.StateLocking>() ?? new Flowthru.State.StateLocking();
 
@@ -1442,70 +1368,38 @@ public sealed class FlowthruService : IFlowthruService
     if (unknown.Length > 0)
       return new OnDemandReport([], [], unknown);
     var selected = requested is null ? used : used.Where(i => requested.Contains(i.Label)).ToList();
-    var written = new HashSet<string>(
-      flow.Steps.SelectMany(s => s.Outputs.Select(o => o.Label)),
-      StringComparer.Ordinal
-    );
-
-    var manifestItem = _services.GetService<IItem<CacheManifest>>();
-    var metadataRouting = Flowthru.State.RecordedMetadataRouting.Build(
-      _services,
-      _registry.CatalogTypes,
-      declareAll: false
-    );
     // A check holds the state lock alone, from before it reads the marks
     // until it has saved them, so no step rewrites an item between the check
-    // judging its stored data and the check marking it.
-    Flowthru.State.StateLockSession? stateLock = null;
-    if (metadataRouting is not null)
-    {
-      switch (
-        await Locking()
-          .AcquireAsync(
-            metadataRouting.Items,
-            Flowthru.State.StateLockMode.Exclusive,
-            "check",
-            stateLockWait,
-            cancellationToken,
-            CacheLock(manifestItem)
-          )
-          .ConfigureAwait(false)
+    // judging its stored data and the check marking it. Anything refused
+    // stops it before it judges anything.
+    await using var opened = await RunStateOpening
+      .OpenAsync(
+        flow,
+        new RunStateOptions(
+          "check",
+          Flowthru.State.StateLockMode.Exclusive,
+          stateLockWait,
+          Hermetic: false,
+          Locks: true,
+          ForceChecks: force,
+          GoesAheadRefused: false
+        ),
+        _services.GetService<IItem<CacheManifest>>(),
+        () =>
+          Flowthru.State.RecordedMetadataRouting.Build(
+            _services,
+            _registry.CatalogTypes,
+            declareAll: false
+          ),
+        Locking(),
+        _logger,
+        cancellationToken
       )
-      {
-        case Flowthru.State.StateLockAcquisition.Acquired acquired:
-          stateLock = acquired.Session;
-          break;
-        case Flowthru.State.StateLockAcquisition.Refused refused:
-          throw new PreFlightFailedException(refused.Errors);
-      }
-    }
-    await using var stateLockLease = stateLock;
-    using var stateLockScope = stateLock?.Use();
-    CheckCache? checkCache = null;
-    if (manifestItem is not null)
-    {
-      if (Flowthru.State.StateStores.ChecksOf(manifestItem) is { Count: > 0 } manifestRefusals)
-        throw new PreFlightFailedException(manifestRefusals);
-      var load = await CacheManifestStore
-        .LoadAsync(manifestItem, cancellationToken)
-        .ConfigureAwait(false);
-      var refusals = new List<PreFlightError>();
-      if (CacheManifestStore.RefusalOf(load) is { } refusal)
-        refusals.Add(refusal);
-      IReadOnlyDictionary<string, InvalidItemMark>? marks = null;
-      if (metadataRouting is not null)
-      {
-        var loaded = await metadataRouting.LoadAsync(cancellationToken).ConfigureAwait(false);
-        marks = loaded.Marks;
-        refusals.AddRange(loaded.Refusals);
-      }
-      if (refusals.Count > 0)
-        throw new PreFlightFailedException(refusals);
-      checkCache = load.TryGetManifest(out var manifest)
-        ? new CheckCache(manifest, marks, force: force)
-        : null;
-    }
-    using var checkCacheScope = CheckCache.Use(checkCache);
+      .ConfigureAwait(false);
+    if (opened.Refusals.Count > 0)
+      throw new PreFlightFailedException(opened.Refusals);
+    var run = opened.Run;
+    var marks = run.Marks!;
 
     // Resource checks: each (resource, label) once, with the items it affects.
     var resourceReports = new List<ResourceReport>();
@@ -1520,28 +1414,28 @@ public sealed class FlowthruService : IFlowthruService
       foreach (var byLabel in byResource.GroupBy(e => e.Check.Label, StringComparer.Ordinal))
       {
         results.Add(
-          await byLabel.First().Check.Evaluate(_services, cancellationToken).ConfigureAwait(false)
+          await byLabel
+            .First()
+            .Check.Evaluate(_services, run.Checks, cancellationToken)
+            .ConfigureAwait(false)
         );
       }
-      resourceReports.Add(
-        new ResourceReport(
-          byResource.Key,
-          results,
-          byResource.Select(e => e.Item).Distinct(StringComparer.Ordinal).ToArray()
-        )
-      );
+      var affected = byResource.Select(e => e.Item).Distinct(StringComparer.Ordinal).ToArray();
+      resourceReports.Add(new ResourceReport(byResource.Key, results, affected));
+      // An item whose resource fails an Error check is marked like one whose
+      // own check failed, if a step writes it.
+      var failed = results.Where(r => r.Failed && r.Severity == CheckSeverity.Error).ToArray();
+      if (failed.Length == 0)
+        continue;
+      foreach (var item in affected.Where(run.Writes))
+        MarkOnDemand(marks, new ItemReport(item, failed), fingerprint: null);
     }
 
     var itemReports = new List<ItemReport>();
     foreach (var item in selected)
     {
       if (
-        await CheckOnDemandAsync(
-            item,
-            writtenByRun: written.Contains(item.Label),
-            cancellationToken
-          )
-          .ConfigureAwait(false)
+        await CheckOnDemandAsync(item, run, cancellationToken).ConfigureAwait(false)
         is not { } report
       )
         continue;
@@ -1551,36 +1445,44 @@ public sealed class FlowthruService : IFlowthruService
       // marked invalid until a step rewrites it. A pass never clears a mark,
       // and an input no step writes is never marked, since no rewrite could
       // clear it.
-      if (checkCache is not null && written.Contains(item.Label) && report.Errors.Count > 0)
-      {
-        checkCache.AddToMark(
-          item.Label,
+      if (run.Writes(item.Label) && report.Errors.Count > 0)
+        MarkOnDemand(
+          marks,
           report,
-          CheckAt.OnDemand,
           await FingerprintOrNullAsync(item, cancellationToken).ConfigureAwait(false)
         );
-        _logger.LogWarning(
-          "Marked {Item} invalid: {Checks} failed on what's stored; a step must rewrite it",
-          item.Label,
-          string.Join(", ", report.Errors.Select(e => $"\"{e.Label}\""))
-        );
-      }
     }
 
-    await SaveCheckStateAsync(checkCache, manifestItem, metadataRouting).ConfigureAwait(false);
-    var stillInvalid = checkCache is null
-      ? []
-      : selected
-        .Where(i => checkCache.InvalidMark(i.Label) is not null)
-        .Select(i => i.Label)
-        .ToList();
-    if (stateLock is not null)
+    await RunStateOpening.SaveAsync(opened, saveCache: true, _logger).ConfigureAwait(false);
+    var stillInvalid = selected
+      .Where(i => marks.InvalidMark(i.Label) is not null)
+      .Select(i => i.Label)
+      .ToList();
+    if (opened.StateLock is { } stateLock)
       await stateLock.VerifyAsync(cancellationToken).ConfigureAwait(false);
     return new OnDemandReport(itemReports, resourceReports, [])
     {
       InvalidItems = stillInvalid,
-      StateLockLost = stateLock?.Lost,
+      StateLockLost = opened.StateLock?.Lost,
     };
+  }
+
+  /// <summary>
+  /// Add the failed Error checks of <paramref name="report"/> to its item's
+  /// mark, and say so.
+  /// </summary>
+  private void MarkOnDemand(
+    Flowthru.State.MarkLedger marks,
+    ItemReport report,
+    string? fingerprint
+  )
+  {
+    marks.AddToMark(report.ItemLabel, report, CheckAt.OnDemand, fingerprint);
+    _logger.LogWarning(
+      "Marked {Item} invalid: {Checks} failed on what's stored; a step must rewrite it",
+      report.ItemLabel,
+      string.Join(", ", report.Errors.Select(e => $"\"{e.Label}\""))
+    );
   }
 
   /// <summary>
@@ -1590,10 +1492,11 @@ public sealed class FlowthruService : IFlowthruService
   /// </summary>
   private static async Task<ItemReport?> CheckOnDemandAsync(
     IItem item,
-    bool writtenByRun,
+    RunState run,
     CancellationToken cancellationToken
   )
   {
+    var writtenByRun = run.Writes(item.Label);
     // The built-ins the item declared at OnDemand run first, as the head of
     // its chain: a failed one skips its on-demand checks.
     var builtinLabels = BuiltinCheckRuns.DeclaredAt(item, CheckAt.OnDemand, writtenByRun);
@@ -1629,7 +1532,7 @@ public sealed class FlowthruService : IFlowthruService
       return new ItemReport(item.Label, [.. builtins, .. skipped.Results]);
     }
     var checkedResult = await checkedItem
-      .RunStoredChecks(CheckAt.OnDemand, writtenByRun)
+      .RunStoredChecks(CheckAt.OnDemand, writtenByRun, run)
       .Run(cancellationToken)
       .ConfigureAwait(false);
     // Stored data that can't be loaded fails the item: its on-demand checks
@@ -1779,65 +1682,6 @@ public sealed class FlowthruService : IFlowthruService
     IReadOnlyDictionary<string, IReadOnlyList<string>> OutputsByLabel
   );
 
-  // A missed cache write isn't fatal (the next run redoes the work), but it
-  // isn't silent either.
-  private void WarnCacheNotSaved(RuntimeError? error)
-  {
-    if (error is not null)
-      _logger.LogWarning(
-        "Couldn't save the cache manifest, so the next run redoes what this one recorded: {Error}",
-        error.Message
-      );
-  }
-
-  /// <summary>
-  /// Save the run's check results to the cache manifest and its invalid-mark
-  /// changes to the recorded metadata; either is skipped when the run has no
-  /// usable store for it.
-  /// </summary>
-  /// <summary>
-  /// Save the check results and invalid marks <paramref name="checkCache"/>
-  /// holds. Not under the operation's token: an operation cancelled by
-  /// Ctrl-C still records the marks it found, under a bounded deadline.
-  /// </summary>
-  private async Task SaveCheckStateAsync(
-    CheckCache? checkCache,
-    IItem<CacheManifest>? manifestItem,
-    Flowthru.State.RecordedMetadataRouting? metadataRouting
-  )
-  {
-    if (checkCache is null)
-      return;
-    using var deadline = CleanupDeadline.Start();
-    var cancellationToken = deadline.Token;
-    if (manifestItem is not null)
-      WarnCacheNotSaved(
-        await checkCache.SaveAsync(manifestItem, cancellationToken).ConfigureAwait(false)
-      );
-    if (metadataRouting is not null)
-      await SaveRecordedMetadataAsync(metadataRouting, checkCache, cancellationToken)
-        .ConfigureAwait(false);
-  }
-
-  /// <summary>
-  /// Save the run's invalid-mark changes, and warn when any weren't saved: a
-  /// lost mark would let a later run read data a check failed.
-  /// </summary>
-  private async Task SaveRecordedMetadataAsync(
-    Flowthru.State.RecordedMetadataRouting routing,
-    CheckCache checkCache,
-    CancellationToken cancellationToken
-  )
-  {
-    var unsaved = await routing
-      .SaveAsync(checkCache.InvalidityChanges(), cancellationToken)
-      .ConfigureAwait(false);
-    if (unsaved.Count > 0)
-    {
-      _logger.LogWarning(
-        "Couldn't save recorded metadata, so invalid-mark changes for {Items} were lost. A later run may read an item a check failed.",
-        string.Join(", ", unsaved)
-      );
-    }
-  }
+  private void WarnCacheNotSaved(Validation.Runtime.RuntimeError? error) =>
+    RunStateOpening.WarnCacheNotSaved(_logger, error);
 }
