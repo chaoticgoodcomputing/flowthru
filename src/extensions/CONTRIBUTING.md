@@ -32,6 +32,8 @@ The extension surface is broadcast through *open* (unclosed) polymorphic types �
 
 **`IItem` isn't an extension surface.** Core declares every item (`Item.Of<T>(…)…Bind(…)` in a catalog) and builds it from the binding the selected environment names. What an item can do comes only from its declaration's opt-ins, whose evidence its binding's halves build; Core never reads a capability off an item's own type or its adapter's. A class that implements `IItem<T>` together with `ISupportsStreamingSink<TRow>` or `ISupportsBulkImport` is never asked: no rung, view or sample finds it. A new data source is a binding.
 
+**A step factory crosses a language boundary.** A Flow Developer writes a Step as a C# transform and wires it with `AddStep`, whatever engine runs it. An engine that runs C# Step logic, such as a query engine behind `IQueryable<T>`, plugs in behind `AddStep` through the container or view the Step consumes. It doesn't add an `Add<Extension>Step` of its own. An extension adds a step factory only when the Step's body is written in another language: Python source for `AddPythonStep`, SQL text for `AddDuckDbTransform`. A factory for any other reason splits Flow Developers' Steps by engine, so moving a Step to another engine means rewiring the Flow, not changing an Item's declaration.
+
 ## Adding a data source
 
 A source of data, whether a new place for bytes, a new byte format or a new kind of store, is a binding. Never implement `IItem`.
