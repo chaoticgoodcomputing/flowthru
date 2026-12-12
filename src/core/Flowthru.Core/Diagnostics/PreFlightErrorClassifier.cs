@@ -125,6 +125,12 @@ public static class PreFlightErrorClassifier
         ru.Message,
         ru
       ),
+      PreFlightError.RootOverrideReachesNothing ro => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightRootOverrideReachesNothing,
+        "RootOverrideReachesNothing",
+        ro.Message,
+        ro
+      ),
       PreFlightError.SliceMatchesNothing sm => new PreFlightErrorReport(
         FlowthruDiagnosticCodes.PreFlightSliceMatchesNothing,
         "SliceMatchesNothing",

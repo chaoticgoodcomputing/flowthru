@@ -1288,6 +1288,7 @@ public sealed class FlowthruService : IFlowthruService
               $"preflight:constraint:{cu.ItemId}:{cu.Constraint}",
             PreFlightError.BindingFailed bf => $"preflight:binding:{bf.ItemId}",
             PreFlightError.RootUnbound ru => $"preflight:root:{ru.Root}",
+            PreFlightError.RootOverrideReachesNothing ro => $"preflight:configuration:{ro.Key}",
             PreFlightError.ReadOnlyItemWritten ro =>
               $"preflight:read-only:{ro.ItemId}:{ro.StepLabel}",
             PreFlightError.CheckUnhonorable cu =>
@@ -1640,6 +1641,7 @@ public sealed class FlowthruService : IFlowthruService
     labelErrors.AddRange(BindingFailurePreFlight.Errors(unboundItems));
     labelErrors.AddRange(DuplicateItemLabelPreFlight.Check(_services, _registry.CatalogTypes));
     labelErrors.AddRange(ConfigurationOverridePreFlight.Check(_services, _registry.CatalogTypes));
+    labelErrors.AddRange(RootOverridePreFlight.Check(_services, _registry.CatalogTypes));
 
     // Label uniqueness and bound items are prerequisites for meaningful
     // dependency analysis — bail with the accumulated errors before analysing.
