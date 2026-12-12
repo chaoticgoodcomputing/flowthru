@@ -60,6 +60,7 @@
 | FT3014  | Flowthru.Validation | Error    | Pre-flight: the cache manifest is newer or unreadable and was not overwritten     |
 | FT3015  | Flowthru.Validation | Error    | Pre-flight: a check asks for a timing a step's use of its item can't honor        |
 | FT3016  | Flowthru.Validation | Error    | Pre-flight: a slice pattern or flow label matches nothing                         |
+| FT3017  | Flowthru.Validation | Error    | Pre-flight: a configuration override reaches no item or no key its binding reads  |
 | FT3020  | Flowthru.Validation | Error    | Pre-flight: recorded state is at an older version and needs flowthru migrate      |
 | FT3021  | Flowthru.Validation | Error    | Pre-flight: recorded metadata is newer or unreadable and was not overwritten      |
 | FT3022  | Flowthru.Validation | Error    | Pre-flight: a staging item has no rung to publish it to its item                  |

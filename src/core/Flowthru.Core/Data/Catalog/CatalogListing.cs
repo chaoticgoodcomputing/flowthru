@@ -62,10 +62,15 @@ public sealed record ItemListing(
 /// <param name="Implicit"><c>true</c> when the item declares no <c>.Bind</c> and is kept in memory.</param>
 /// <param name="Services">The host services the binding uses, as C# writes their types.</param>
 /// <param name="Values">The binding's values, by key.</param>
+/// <param name="AcceptedKeys">
+/// The configuration keys the binding reads (<see cref="IBinding{T}.AcceptedKeys"/>),
+/// set or not.
+/// </param>
 /// <param name="IgnoredConfigurationKeys">
 /// Keys configuration sets under <c>Flowthru:Catalog:&lt;Label&gt;</c> that
-/// match no value of the binding, as full configuration keys; the binding
-/// ignores them.
+/// aren't among <paramref name="AcceptedKeys"/>, as full configuration keys,
+/// a list once (<c>…:NullValues</c>). They reach nothing, so pre-flight
+/// fails them (FT3017).
 /// </param>
 public sealed record BindingListing(
   string Format,
@@ -73,6 +78,7 @@ public sealed record BindingListing(
   bool Implicit,
   IReadOnlyList<string> Services,
   IReadOnlyList<BindingValueListing> Values,
+  IReadOnlyList<string> AcceptedKeys,
   IReadOnlyList<string> IgnoredConfigurationKeys
 )
 {
@@ -107,9 +113,9 @@ public sealed record BindingListing(
         );
       })
       .ToList();
-    var bound = binding.Values.Keys.Select(ListBase).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    var accepted = binding.AcceptedKeys;
     var ignored = configured
-      .Keys.Where(k => !bound.Contains(k))
+      .Keys.Where(k => !accepted.Contains(k, StringComparer.OrdinalIgnoreCase))
       .Select(k => ConfigurationKey(label, k))
       .ToList();
     return new BindingListing(
@@ -124,15 +130,19 @@ public sealed record BindingListing(
         )
         .ToList(),
       values,
+      accepted,
       ignored
     );
   }
 
-  private static string ConfigurationKey(string label, string key) =>
+  /// <summary>How the binding reads: <c>csv on s3</c>, <c>efcore-query</c>.</summary>
+  internal string Shape => Medium is { } medium ? $"{Format} on {medium}" : Format;
+
+  internal static string ConfigurationKey(string label, string key) =>
     $"{BindingContext.CatalogSection}:{label}:{key}";
 
   // A list's entries (NullValues:0, NullValues:1) are one value to configure.
-  private static string ListBase(string key) =>
+  internal static string ListBase(string key) =>
     Regex.Replace(key, @":\d+$", "", RegexOptions.None, TimeSpan.FromSeconds(1));
 
   // A file binding's medium half; a store is its own medium.

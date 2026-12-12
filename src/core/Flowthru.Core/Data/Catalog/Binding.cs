@@ -42,8 +42,19 @@ public interface IBinding<T>
   IReadOnlyDictionary<string, string> Values { get; }
 
   /// <summary>
+  /// Every configuration key <see cref="WithValues"/> reads, whether or not
+  /// it is set: the keys an operator may write under
+  /// <c>Flowthru:Catalog:&lt;Label&gt;</c>. A list option is named once, by
+  /// its bare key (<c>NullValues</c>, not <c>NullValues:0</c>). A file
+  /// binding's keys are its medium's and its format's together. Pre-flight
+  /// fails a configured key that isn't one of them (FT3017), so a key
+  /// missing from this list can never be overridden.
+  /// </summary>
+  IReadOnlyList<string> AcceptedKeys { get; }
+
+  /// <summary>
   /// A copy of this description with <paramref name="values"/> in place of
-  /// <see cref="Values"/>. Unknown keys are ignored.
+  /// <see cref="Values"/>. Keys outside <see cref="AcceptedKeys"/> are ignored.
   /// </summary>
   IBinding<T> WithValues(IReadOnlyDictionary<string, string> values);
 
@@ -329,6 +340,10 @@ public sealed record MemoryBinding<T> : IBinding<T>
 
   /// <inheritdoc/>
   public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+
+  /// <inheritdoc/>
+  /// <remarks>None: memory has nothing to configure.</remarks>
+  public IReadOnlyList<string> AcceptedKeys => [];
 
   /// <inheritdoc/>
   public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
