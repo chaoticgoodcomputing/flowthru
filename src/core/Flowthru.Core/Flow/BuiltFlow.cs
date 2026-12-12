@@ -42,13 +42,24 @@ public sealed class BuiltFlow
   /// <see cref="IFlowScheduler"/> through DI.
   /// </summary>
   public Task<FlowResult> RunAsync(CancellationToken cancellationToken = default) =>
-    new ParallelFlowScheduler().ExecuteAsync(this, ExecutionOptions.Default, cancellationToken);
+    new ParallelFlowScheduler().ExecuteAsync(
+      this,
+      RunState.Detached(this),
+      ExecutionOptions.Default,
+      cancellationToken
+    );
 
   /// <summary>Run the entire flow under <paramref name="options"/> via the default scheduler.</summary>
   public Task<FlowResult> RunAsync(
     ExecutionOptions options,
     CancellationToken cancellationToken = default
-  ) => new ParallelFlowScheduler().ExecuteAsync(this, options, cancellationToken);
+  ) =>
+    new ParallelFlowScheduler().ExecuteAsync(
+      this,
+      RunState.Detached(this),
+      options,
+      cancellationToken
+    );
 
   /// <summary>
   /// Run only the subgraph that produces the items named in
@@ -74,6 +85,7 @@ public sealed class BuiltFlow
     );
     return new ParallelFlowScheduler().ExecuteAsync(
       sliced,
+      RunState.Detached(sliced),
       options ?? ExecutionOptions.Default,
       cancellationToken
     );
@@ -105,6 +117,7 @@ public sealed class BuiltFlow
     );
     return new ParallelFlowScheduler().ExecuteAsync(
       sliced,
+      RunState.Detached(sliced),
       options ?? ExecutionOptions.Default,
       cancellationToken
     );

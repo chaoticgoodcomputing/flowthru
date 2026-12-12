@@ -207,8 +207,8 @@ public class PythonExecutorConflictTests
       transform: x => executor.Invoke<int, int>("module", "fn", x),
       inputs: new IItem[] { input },
       outputs: new IItem[] { output },
-      loadInputs: () => input.Load(),
-      saveOutputs: v => output.Save(v),
+      loadInputs: _ => input.Load(),
+      saveOutputs: (_, v) => output.Save(v),
       serviceDependencies: services
     );
 

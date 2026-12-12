@@ -182,8 +182,8 @@ public class PythonStepCodeVersionTests
       transform: x => FlowIO.Pure(x),
       inputs: new IItem[] { input },
       outputs: new IItem[] { output },
-      loadInputs: () => input.Load(),
-      saveOutputs: r => output.Save(r),
+      loadInputs: _ => input.Load(),
+      saveOutputs: (_, r) => output.Save(r),
       codeVersion: "py-v1"
     );
 
@@ -203,8 +203,8 @@ public class PythonStepCodeVersionTests
       transform: x => FlowIO.Pure(x),
       inputs: new IItem[] { input },
       outputs: new IItem[] { output },
-      loadInputs: () => input.Load(),
-      saveOutputs: r => output.Save(r)
+      loadInputs: _ => input.Load(),
+      saveOutputs: (_, r) => output.Save(r)
     );
 
     Assert.That(((IStepNode)step).CodeVersion, Is.Null);

@@ -1,5 +1,6 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
+using Flowthru.Flow;
 using Flowthru.Prelude;
 
 namespace Flowthru.Step.DuckDb;
@@ -33,7 +34,7 @@ public sealed class DuckDbInputRelation
     IItem item,
     string relationName,
     FlowIO<ByteLocation> location,
-    FlowIO<FlowUnit> checkBeforeRead,
+    Func<StepRun, FlowIO<FlowUnit>> checkBeforeRead,
     string rowSchemaName,
     Internal.DuckDbSchemaProjection declaredSchema
   )
@@ -53,10 +54,11 @@ public sealed class DuckDbInputRelation
   public IItem Item { get; }
 
   /// <summary>
-  /// The separate read that honors the item's <c>BeforeRead</c> checks; run
-  /// by the step before the engine reads the bytes.
+  /// The separate read that honors the item's <c>BeforeRead</c> checks and
+  /// refuses it when the run marks it invalid; run by the step, with its
+  /// run, before the engine reads the bytes.
   /// </summary>
-  internal FlowIO<FlowUnit> CheckBeforeRead { get; }
+  internal Func<StepRun, FlowIO<FlowUnit>> CheckBeforeRead { get; }
 
   /// <summary>The name the transform SQL refers to this input by.</summary>
   public string RelationName { get; }
@@ -122,7 +124,7 @@ public sealed class DuckDbInputRelation
       item,
       name,
       item.LocateBytes(),
-      item.CheckBeforeRead(),
+      item.CheckBeforeRead,
       typeof(TRow).Name,
       Internal.DuckDbDeclaredSchema.Project<TRow>()
     );

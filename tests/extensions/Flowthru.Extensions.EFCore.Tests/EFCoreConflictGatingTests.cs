@@ -292,8 +292,8 @@ public class EFCoreConflictGatingTests
           transform,
           new IItem[] { root },
           new IItem[] { output },
-          loadInputs: () => root.Load(),
-          saveOutputs: v => output.Save(v)
+          loadInputs: _ => root.Load(),
+          saveOutputs: (_, v) => output.Save(v)
         );
 
       var flow = FlowBuilder.CreateFlow(
@@ -366,8 +366,8 @@ public class EFCoreConflictGatingTests
           transform,
           new IItem[] { input },
           new IItem[] { output },
-          loadInputs: () => input.Load(),
-          saveOutputs: v => output.Save(v)
+          loadInputs: _ => input.Load(),
+          saveOutputs: (_, v) => output.Save(v)
         );
 
       var flow = FlowBuilder.CreateFlow(

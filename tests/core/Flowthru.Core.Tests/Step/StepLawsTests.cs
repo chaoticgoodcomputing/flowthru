@@ -31,8 +31,8 @@ public class StepStandardImplLawsTests : IStepNodeLaws<int, int>
       transform: x => FlowIO.Pure(x * 2),
       inputs: new IItem[] { input },
       outputs: new IItem[] { output },
-      loadInputs: () => input.Load(),
-      saveOutputs: result => output.Save(result)
+      loadInputs: _ => input.Load(),
+      saveOutputs: (_, result) => output.Save(result)
     );
   }
 }

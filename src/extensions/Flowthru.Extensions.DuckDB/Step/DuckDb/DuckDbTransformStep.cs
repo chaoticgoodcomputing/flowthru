@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
+using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Step.DuckDb.Internal;
 using Flowthru.Validation.PreFlight.DuckDb;
@@ -84,7 +85,6 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
 
   private readonly IDuckDbEngine _engine;
   private readonly IReadOnlyList<DuckDbInputRelation> _relations;
-  private readonly FlowIO<FlowUnit> _write;
   private readonly IReadOnlyList<DuckDbExpectedColumn> _expectedColumns;
   private readonly DuckDbTransformOptions _options;
   private readonly Lazy<string> _cacheIdentity;
@@ -153,7 +153,7 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
     // engine writes where the view says when Execute runs: into a stage when
     // the output's checks run at write and its binding stages, so they judge
     // the result before it is published.
-    _write = output.WriteBytes(RunEngine);
+    _ = output.LocateBytes();
 
     // Project TOut's declared schema into the columns the SQL result is
     // verified against. An unmappable output schema is a wiring bug at
@@ -311,10 +311,13 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
   /// checks are honored as the in-place view says: on a staged output when
   /// its binding stages, otherwise <c>AfterWrite</c> on a separate read.
   /// </remarks>
-  public FlowIO<FlowUnit> Execute() =>
+  public FlowIO<FlowUnit> Execute(StepRun run) =>
     _relations
-      .Aggregate(FlowIO.Pure(FlowUnit.Default), (checks, r) => checks.Bind(_ => r.CheckBeforeRead))
-      .Bind(_ => _write);
+      .Aggregate(
+        FlowIO.Pure(FlowUnit.Default),
+        (checks, r) => checks.Bind(_ => r.CheckBeforeRead(run))
+      )
+      .Bind(_ => Output.WriteBytes(run, RunEngine));
 
   /// <summary>Run the transform, writing its result to <paramref name="output"/>.</summary>
   private FlowIO<FlowUnit> RunEngine(ByteLocation output) =>

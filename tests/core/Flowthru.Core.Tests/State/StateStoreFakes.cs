@@ -100,9 +100,9 @@ internal sealed class RefusingStore(params string[] problems)
 }
 
 /// <summary>
-/// A lockable store that provisions a namespace on first use: the first
-/// <see cref="Provision"/> creates it, later ones find it. It counts the
-/// lock writes made before it was provisioned.
+/// A lockable store that provisions a namespace and its table on first use:
+/// the first <see cref="Provision"/> creates them, later ones find them. It
+/// counts the lock writes made before it was provisioned.
 /// </summary>
 internal sealed class ProvisioningStore(string ns = "state_schema")
   : IStorageMedium,
@@ -119,7 +119,14 @@ internal sealed class ProvisioningStore(string ns = "state_schema")
 
   public string ObjectId { get; } = "oid-" + Guid.NewGuid().ToString("N")[..8];
 
+  public string TableObjectId { get; } = "oid-" + Guid.NewGuid().ToString("N")[..8];
+
+  public bool TableDropped { get; private set; }
+
   public StorageNamespace? Namespace { get; } = new($"fake:{ns}", ns);
+
+  public StorageTable? Table { get; } =
+    new($"fake:{ns}|state", $"table \"{ns}\".\"state\"", ns, "state");
 
   public FlowIO<ProvisionResult> Provision() =>
     FlowIO.Lift(() =>
@@ -128,7 +135,27 @@ internal sealed class ProvisioningStore(string ns = "state_schema")
         return ProvisionResult.NothingCreated;
       Provisioned = true;
       Dropped = false;
-      return ProvisionResult.CreatedNamespace(ObjectId);
+      TableDropped = false;
+      return ProvisionResult
+        .CreatedNamespace(ObjectId)
+        .WithTables([new ProvisionedTable(Table!, TableObjectId)]);
+    });
+
+  public FlowIO<IReadOnlyList<StorageObject>> ListNamespace() =>
+    FlowIO.Lift<IReadOnlyList<StorageObject>>(
+      () => Provisioned && !TableDropped ? [new StorageObject(Table!.Key, Table.Display)] : []
+    );
+
+  public FlowIO<string?> IdentifyTable(StorageTable table) =>
+    FlowIO.Lift(() => Provisioned && !TableDropped ? TableObjectId : (string?)null);
+
+  public FlowIO<FlowUnit> DropTable(StorageTable table, string expectedObjectId) =>
+    FlowIO.Lift(() =>
+    {
+      if (expectedObjectId != TableObjectId || TableDropped)
+        throw new InvalidOperationException("not the table Flowthru created");
+      TableDropped = true;
+      return FlowUnit.Default;
     });
 
   public FlowIO<string?> IdentifyNamespace() =>

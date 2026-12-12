@@ -46,7 +46,8 @@ public class StreamingCheckTests
     Func<
       ItemAnchor<IEnumerable<TestRow>, SingleEnvironment>,
       ItemAnchor<IEnumerable<TestRow>, SingleEnvironment>
-    > checks
+    > checks,
+    ObservationLog? observations = null
   )
   {
     var source = TestItems.Bind(
@@ -62,7 +63,15 @@ public class StreamingCheckTests
         .Bind(_ => new SinkBinding<TestRow>(sink))
     );
     var flow = FlowBuilder.CreateFlow("transfer", p => p.AddBulkTransfer(source, target));
-    return (await flow.RunAsync(), sink);
+    var run = TestRuns.For(flow);
+    var result = await new ParallelFlowScheduler().ExecuteAsync(
+      flow,
+      run,
+      ExecutionOptions.Default
+    );
+    if (observations is not null)
+      observations.Add(run.Observations.All);
+    return (result, sink);
   }
 
   private static RuntimeError.CheckFailed CheckFailure(FlowResult result) =>
@@ -117,14 +126,12 @@ public class StreamingCheckTests
   {
     // A metric can't read a stream, so it reads what was stored.
     var log = new ObservationLog();
-    using (ObservationLog.Use(log))
-    {
-      var (result, sink) = await Transfer(a =>
-        a.Observe(metric: rows => rows.Count(), label: "row count")
-      );
-      Assert.That(result.IsSuccess, Is.True, result.FirstFailure?.Error.Message);
-      Assert.That(sink.Committed, Is.True);
-    }
+    var (result, sink) = await Transfer(
+      a => a.Observe(metric: rows => rows.Count(), label: "row count"),
+      log
+    );
+    Assert.That(result.IsSuccess, Is.True, result.FirstFailure?.Error.Message);
+    Assert.That(sink.Committed, Is.True);
 
     var observed = log.All.Single();
     Assert.That(observed.ItemLabel, Is.EqualTo("warehouse"));

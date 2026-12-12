@@ -8,9 +8,11 @@ exemplars:
   - /src/core/Flowthru.Core/State/RunProvisioning.cs
   - /src/core/Flowthru.Core/State/NamespaceCleaner.cs
   - /src/core/Flowthru.Core/State/StateStoreProvisioning.cs
+  - /src/core/Flowthru.Core/State/RecordedMetadataTableOwnershipUpgrader.cs
   - /src/extensions/Flowthru.Extensions.EFCore/Data/Storage/EFCore/Internal/EFCoreProvisioning.cs
   - /tests/core/Flowthru.Core.Tests/State/ProvisioningAndCleanTests.cs
   - /tests/extensions/Flowthru.Extensions.EFCore.Npgsql.Tests/NpgsqlProvisioningTests.cs
+  - /tests/extensions/Flowthru.Extensions.EFCore.Tests/EFCoreProvisioningTests.cs
 ---
 
 # Runs only add; `flowthru clean` drops only what runs created
@@ -40,6 +42,20 @@ EF Core's ephemeral resources (`UseEphemeralDatabase`, `UseEphemeralSchema`) cre
 - **A state store that provisions is provisioned by the operations that take the state lock.** Before a run that writes, `flowthru check`, `migrate --apply`, `clean --apply` or `clean adopt` writes its first lock record, the store of each recorded-metadata document it locks provisions, if it implements `ISupportsProvisioning`; never on a plan or a dry run. A failure refuses the operation (FT3024). A namespace it created is recorded in that document, in the catalog `(state)`, once the lock is held.
 - **`clean` drops a state namespace last.** It considers the namespaces of the recorded-metadata documents in scope too, and orders a namespace holding one after the others, since dropping the rest writes to it. Dropping it removes the document, records included, so there is nothing left to forget.
 - **Who creates the EF Core state table is the context's migrations' call.** A context with no migrations gets the table from Flowthru, like any table an item writes, and a PostgreSQL schema other than `public` it created for it is Flowthru's to drop. A context whose latest migration snapshot maps the table owns it: Flowthru never creates or drops it, and its store doesn't provision. A context with migrations that don't create it is refused before the run (FT3034): creating the table outside them would break the next migration that does.
+
+### Amendment (2026-12-11): `clean` owns tables, not just schemas
+
+The first rule recorded only namespaces and dropped each with `DROP SCHEMA … CASCADE`, so an adopted schema lost every table in it, including ones Flowthru never created, and a table a run created in `public` or a SQLite file was never Flowthru's to drop. Ownership is now per table, and nothing is dropped with what it holds.
+
+- **Each table provisioning creates is recorded**, wherever it lives: a schema Flowthru created, an adopted schema, `public`, or a SQLite file. `Provision` reports each table it created with the provider's identity for it: a PostgreSQL table's `pg_class` OID, and a SQLite table's definition (the SHA-256 of its `CREATE TABLE` text), since SQLite has no object IDs. Core records them in the recorded metadata, version 4, under `OwnedTables`, keyed by the table's key (provider, data source and database, schema and table; never credentials). A table that already existed is never recorded. Other providers still get tables, without ownership.
+- **`clean --apply` drops exactly what Flowthru owns**: each recorded table whose object ID still matches, explicitly, then each recorded namespace (created or adopted) whose object ID still matches and that is empty once those tables are gone. No drop cascades: `DROP TABLE` and `DROP SCHEMA` refuse what something else depends on, so a table no run created survives, and keeps its schema, which is kept with its record until a later `clean` finds it empty. Adopting a namespace never adopts the tables in it. Owned tables a foreign key links go in dependency order: a drop that fails is tried again after the others.
+- **The plan lists each table and namespace** it would drop, keep or forget, and why: what a kept schema still holds, and which records keep a state table.
+- **A table recreated outside Flowthru isn't Flowthru's.** Its object ID no longer matches, so it is kept and its record removed (a namespace in that case is still refused, since `clean adopt` can claim it again; nothing claims a table).
+- **Flowthru's own state goes last, and only when settled.** A state table a run created is recorded in the document it holds (catalog `(state)`) and dropped after everything else, and only when that document would hold no record of something clean keeps and no recorded-metadata document outside the clean's scope shares the table. Otherwise it is kept, saying which records hold it.
+- **Migrated records.** Version 3 recorded no tables, so the upgrade adds an empty `OwnedTables` section and marks each namespace a run created `TablesUnrecorded`. For such a namespace, while its object ID matches, `clean` treats the table each declared item writes in it as Flowthru's (the tables a run created there before), and keeps every other table in it. An adopted namespace isn't marked: its tables were never Flowthru's.
+- **The seam grows by four members.** `ISupportsProvisioning` adds `Table`, `ListNamespace()`, `IdentifyTable(table)` and `DropTable(table, expectedObjectId)`; `DropNamespace` must refuse a namespace that isn't empty. Each drop checks the object ID again in the transaction that drops.
+- **Rejected: keep `CASCADE` for schemas Flowthru created.** A table a user later put in such a schema would go with it, and safety comes first: `clean` never drops what Flowthru didn't create. **Rejected: ownership per table by name, or by a marker row.** The same reasons as for namespaces. **Rejected: adopting tables with `clean adopt`.** Adoption stays a namespace claim; a table no run created is never dropped.
+- **Not covered yet:** a state table another project's documents share (rows `clean` can't see) is dropped with them when this project owns it; SQL Server and other providers' tables have no identity; a SQLite table recreated with the same definition can't be told apart.
 
 ## Considered options
 

@@ -244,6 +244,19 @@ public sealed class EFCoreQueryStorageAdapter<T>
   public FlowIO<FlowUnit> DropNamespace(string expectedObjectId) =>
     _provisioning.DropNamespace(expectedObjectId);
 
+  /// <inheritdoc/>
+  public StorageTable? Table => _provisioning.Table;
+
+  /// <inheritdoc/>
+  public FlowIO<IReadOnlyList<StorageObject>> ListNamespace() => _provisioning.ListNamespace();
+
+  /// <inheritdoc/>
+  public FlowIO<string?> IdentifyTable(StorageTable table) => _provisioning.IdentifyTable(table);
+
+  /// <inheritdoc/>
+  public FlowIO<FlowUnit> DropTable(StorageTable table, string expectedObjectId) =>
+    _provisioning.DropTable(table, expectedObjectId);
+
   // ── ISupportsStagedWrite (AfterWrite) ─────────────────────────────────
 
   /// <inheritdoc/>

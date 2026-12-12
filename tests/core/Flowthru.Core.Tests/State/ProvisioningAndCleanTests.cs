@@ -6,7 +6,6 @@ using Flowthru.Data.Storage;
 using Flowthru.Diagnostics;
 using Flowthru.Flow;
 using Flowthru.Hosting;
-using Flowthru.Prelude;
 using Flowthru.State;
 using Flowthru.Tests.Kits.Storage;
 using Flowthru.Validation.PreFlight;
@@ -16,10 +15,11 @@ namespace Flowthru.Core.Tests.State;
 
 /// <summary>
 /// Provisioning and <c>flowthru clean</c>: a run that writes creates the
-/// namespaces its items need, before its first write and never on a dry
-/// run, and records the ones it created as Flowthru's. Only a recorded
-/// namespace whose object ID still matches is ever dropped, and only by
-/// <c>flowthru clean --apply</c>.
+/// namespaces and tables its items need, before its first write and never on
+/// a dry run, and records the ones it created as Flowthru's. Clean drops only
+/// a recorded table whose object ID still matches, then only a recorded
+/// namespace left empty: never a table Flowthru didn't create, and never
+/// with <c>CASCADE</c>.
 /// </summary>
 [TestFixture]
 [Category("State")]
@@ -29,110 +29,11 @@ public class ProvisioningAndCleanTests
   public sealed record Row(string Id) : IStructuredSerializable;
 
   /// <summary>
-  /// A database server's namespaces as the fake stores see them: each has an
-  /// object ID, which is new every time one is created.
+  /// <c>Out</c> is table <c>analytics.out</c>; <c>Published</c> is table
+  /// <c>public.published</c> and stages in <c>staging.published</c>.
   /// </summary>
-  public sealed class FakeServer
-  {
-    private long _nextId = 16384;
-
-    public Dictionary<string, long> Namespaces { get; } = new(StringComparer.Ordinal);
-
-    public List<string> Dropped { get; } = [];
-
-    public int ProvisionCalls { get; set; }
-
-    public bool FailProvisioning { get; set; }
-
-    public long Create(string name) => Namespaces[name] = ++_nextId;
-  }
-
-  /// <summary>An in-memory store that lives in a namespace of <see cref="FakeServer"/>.</summary>
-  internal sealed class ProvisionedStore<T>(FakeServer server, string name)
-    : IStorageAdapter<T>,
-      ISupportsProvisioning
-  {
-    private readonly MemoryStorageAdapter<T> _data = new();
-
-    public StorageTraits Traits => _data.Traits;
-
-    public StorageNamespace Namespace => new($"fake|{name}", $"schema \"{name}\"");
-
-    StorageNamespace? ISupportsProvisioning.Namespace => Namespace;
-
-    public FlowIO<T> Load() => _data.Load();
-
-    public FlowIO<FlowUnit> Save(T data) =>
-      server.Namespaces.ContainsKey(name)
-        ? _data.Save(data)
-        : FlowIO.Fail<FlowUnit>(
-          new Flowthru.Validation.Runtime.RuntimeError.External(
-            "fake.save",
-            new InvalidOperationException($"schema \"{name}\" does not exist")
-          )
-        );
-
-    public FlowIO<bool> Exists() => _data.Exists();
-
-    public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
-      FlowIO.Pure(ValidationResult.Success());
-
-    public FlowIO<ValidationResult> ProbeAllRows() => FlowIO.Pure(ValidationResult.Success());
-
-    public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
-
-    public FlowIO<ProvisionResult> Provision() =>
-      FlowIO.Lift(() =>
-      {
-        server.ProvisionCalls++;
-        if (server.FailProvisioning)
-          throw new InvalidOperationException("permission denied to create schema");
-        return server.Namespaces.ContainsKey(name)
-          ? ProvisionResult.NothingCreated
-          : ProvisionResult.CreatedNamespace(server.Create(name).ToString());
-      });
-
-    public FlowIO<string?> IdentifyNamespace() =>
-      FlowIO.Lift(() => server.Namespaces.TryGetValue(name, out var id) ? id.ToString() : null);
-
-    public FlowIO<FlowUnit> DropNamespace(string expectedObjectId) =>
-      FlowIO.Lift(() =>
-      {
-        if (!server.Namespaces.TryGetValue(name, out var id) || id.ToString() != expectedObjectId)
-          throw new InvalidOperationException($"schema \"{name}\" isn't {expectedObjectId}");
-        server.Namespaces.Remove(name);
-        server.Dropped.Add(name);
-        return FlowUnit.Default;
-      });
-  }
-
-  private sealed record ProvisionedBinding<T>(FakeServer Server, string Name) : IBinding<T>
-    where T : notnull
-  {
-    public IReadOnlyList<Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
-
-    public IReadOnlyList<Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies => [];
-
-    public Flowthru.Data.Quality.StructuralChecks<T> StructuralChecks =>
-      Flowthru.Data.Quality.StructuralChecks<T>.Standard;
-
-    public BindingTraits Traits => BindingTraits.Default;
-
-    public string Format => "fake";
-
-    public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
-
-    public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
-
-    public IStorageAdapter<T> CreateAdapter(BindingContext context) =>
-      new ProvisionedStore<T>(Server, Name);
-  }
-
-  /// <summary>
-  /// <c>Out</c> lives in <c>analytics</c>; <c>Published</c> lives in
-  /// <c>public</c> and stages in <c>staging</c>.
-  /// </summary>
-  public sealed class WarehouseCatalog(string dir, FakeServer server) : CatalogAbstract("Warehouse")
+  public sealed class WarehouseCatalog(string dir, FakeSchemaServer server)
+    : CatalogAbstract("Warehouse")
   {
     public IItem<IEnumerable<Row>> In =>
       Declare(
@@ -142,19 +43,19 @@ public class ProvisioningAndCleanTests
     public IItem<IEnumerable<Row>> Out =>
       Declare(
         Item.Of<IEnumerable<Row>>("Out")
-          .Bind(_ => new ProvisionedBinding<IEnumerable<Row>>(server, "analytics"))
+          .Bind(_ => new FakeSchemaBinding<IEnumerable<Row>>(server, "analytics", "out"))
       );
 
     public IItem<IEnumerable<Row>> Published =>
       Declare(
         Item.Of<IEnumerable<Row>>("Published")
-          .Staged(_ => new ProvisionedBinding<IEnumerable<Row>>(server, "staging"))
-          .Bind(_ => new ProvisionedBinding<IEnumerable<Row>>(server, "public"))
+          .Staged(_ => new FakeSchemaBinding<IEnumerable<Row>>(server, "staging", "published"))
+          .Bind(_ => new FakeSchemaBinding<IEnumerable<Row>>(server, "public", "published"))
       );
   }
 
   private string _dir = null!;
-  private FakeServer _server = null!;
+  private FakeSchemaServer _server = null!;
 
   [SetUp]
   public void SetUp()
@@ -162,7 +63,7 @@ public class ProvisioningAndCleanTests
     _dir = Path.Combine(Path.GetTempPath(), $"flowthru-provisioning-{Guid.NewGuid():N}");
     Directory.CreateDirectory(_dir);
     File.WriteAllText(Path.Combine(_dir, "in.json"), """[{"Id":"A"},{"Id":"B"}]""");
-    _server = new FakeServer();
+    _server = new FakeSchemaServer();
     _server.Create("public");
   }
 
@@ -213,8 +114,12 @@ public class ProvisioningAndCleanTests
       .RunAsync((string?)null, options ?? ExecutionOptions.Default);
   }
 
-  private JsonObject OwnedNamespaces() =>
-    JsonNode.Parse(File.ReadAllText(MetadataPath))!["OwnedNamespaces"]!.AsObject();
+  private JsonObject Section(string name) =>
+    JsonNode.Parse(File.ReadAllText(MetadataPath))![name]!.AsObject();
+
+  private JsonObject OwnedNamespaces() => Section("OwnedNamespaces");
+
+  private JsonObject OwnedTables() => Section("OwnedTables");
 
   private async Task<T> WithCleaner<T>(Func<NamespaceCleaner, Task<T>> use)
   {
@@ -222,10 +127,13 @@ public class ProvisioningAndCleanTests
     return await use(sp.GetRequiredService<NamespaceCleaner>());
   }
 
+  private static string Key(string schema, string table) =>
+    FakeSchemaServer.TableKey(schema, table);
+
   // ── Provisioning ───────────────────────────────────────────────────────
 
   [Test]
-  public async Task ARun_CreatesTheMissingNamespaces_BeforeItsFirstWrite()
+  public async Task ARun_CreatesTheMissingNamespacesAndTables_BeforeItsFirstWrite()
   {
     var result = await RunAsync();
 
@@ -234,10 +142,14 @@ public class ProvisioningAndCleanTests
       _server.Namespaces.Keys,
       Is.EquivalentTo(new[] { "public", "analytics", "staging" })
     );
+    Assert.That(
+      _server.Tables.Keys,
+      Is.EquivalentTo(new[] { "analytics.out", "public.published", "staging.published" })
+    );
   }
 
   [Test]
-  public async Task ARun_RecordsTheNamespacesItCreated_WithTheirObjectIds()
+  public async Task ARun_RecordsTheNamespacesAndTablesItCreated_WithTheirObjectIds()
   {
     await RunAsync();
 
@@ -253,15 +165,36 @@ public class ProvisioningAndCleanTests
     );
     Assert.That((string?)analytics["Item"], Is.EqualTo("Out"));
     Assert.That((string?)analytics["Catalog"], Is.EqualTo("Warehouse"));
+    Assert.That((bool?)analytics["TablesUnrecorded"], Is.Not.True);
     Assert.That((string?)owned["fake|staging"]!["Item"], Is.EqualTo("Published.Staging"));
+
+    var tables = OwnedTables();
+    Assert.That(
+      tables.Select(t => t.Key),
+      Is.EquivalentTo(
+        new[] { Key("analytics", "out"), Key("public", "published"), Key("staging", "published") }
+      ),
+      "A table Flowthru created is Flowthru's wherever it lives, public included."
+    );
+    var published = tables[Key("public", "published")]!;
+    Assert.That(
+      (string?)published["ObjectId"],
+      Is.EqualTo(_server.Tables["public.published"].ToString())
+    );
+    Assert.That((string?)published["Item"], Is.EqualTo("Published"));
+    Assert.That((string?)published["Schema"], Is.EqualTo("public"));
+    Assert.That((string?)published["Name"], Is.EqualTo("published"));
   }
 
   [Test]
-  public async Task ANamespaceThatAlreadyExisted_IsNotRecorded()
+  public async Task ANamespaceOrTableThatAlreadyExisted_IsNotRecorded()
   {
+    _server.CreateTable("public", "published");
+
     await RunAsync();
 
     Assert.That(OwnedNamespaces().ContainsKey("fake|public"), Is.False);
+    Assert.That(OwnedTables().ContainsKey(Key("public", "published")), Is.False);
   }
 
   [TestCase(ValidationDepth.Hermetic)]
@@ -273,19 +206,22 @@ public class ProvisioningAndCleanTests
 
     Assert.That(_server.ProvisionCalls, Is.Zero);
     Assert.That(_server.Namespaces.Keys, Is.EquivalentTo(new[] { "public" }));
+    Assert.That(_server.Tables, Is.Empty);
   }
 
   [Test]
   public async Task NormalRuns_NeverDropAnything()
   {
     await RunAsync();
-    var ids = new Dictionary<string, long>(_server.Namespaces);
+    var namespaces = new Dictionary<string, long>(_server.Namespaces);
+    var tables = new Dictionary<string, long>(_server.Tables);
 
     await RunAsync();
     await RunAsync(new ExecutionOptions { DryRun = DryRunOption.On });
 
     Assert.That(_server.Dropped, Is.Empty);
-    Assert.That(_server.Namespaces, Is.EquivalentTo(ids));
+    Assert.That(_server.Namespaces, Is.EquivalentTo(namespaces));
+    Assert.That(_server.Tables, Is.EquivalentTo(tables));
   }
 
   [Test]
@@ -309,30 +245,50 @@ public class ProvisioningAndCleanTests
   // ── flowthru clean ─────────────────────────────────────────────────────
 
   [Test]
-  public async Task ThePlan_DropsWhatFlowthruCreated_KeepsTheRest_AndDropsNothing()
+  public async Task ThePlan_ListsEachTableAndSchemaItWouldDrop_AndDropsNothing()
   {
     await RunAsync();
 
     var plan = await WithCleaner(c => c.PlanAsync());
 
+    Assert.That(
+      plan.Tables.ToDictionary(t => t.Table.Key, t => t.Action),
+      Is.EquivalentTo(
+        new Dictionary<string, CleanAction>
+        {
+          [Key("analytics", "out")] = CleanAction.Drop,
+          [Key("public", "published")] = CleanAction.Drop,
+          [Key("staging", "published")] = CleanAction.Drop,
+        }
+      )
+    );
     var byName = plan.Namespaces.ToDictionary(n => n.Namespace.Key, n => n.Action);
     Assert.That(byName["fake|analytics"], Is.EqualTo(CleanAction.Drop));
     Assert.That(byName["fake|staging"], Is.EqualTo(CleanAction.Drop));
     Assert.That(byName["fake|public"], Is.EqualTo(CleanAction.Keep));
     Assert.That(_server.Dropped, Is.Empty, "the plan drops nothing");
     Assert.That(plan.HasProblems, Is.False);
+    Assert.That(plan.ChangesAnything, Is.True);
   }
 
   [Test]
-  public async Task Apply_DropsOnlyTheOwnedNamespaces_AndRemovesTheirRecords()
+  public async Task Apply_DropsTheOwnedTables_ThenTheSchemasLeftEmpty_AndRemovesTheirRecords()
   {
     await RunAsync();
 
     var applied = await WithCleaner(c => c.ApplyAsync());
 
-    Assert.That(_server.Dropped, Is.EquivalentTo(new[] { "analytics", "staging" }));
+    Assert.That(
+      _server.Dropped.Take(3),
+      Is.EquivalentTo(new[] { "analytics.out", "public.published", "staging.published" }),
+      "Tables go before the schemas that held them."
+    );
+    Assert.That(_server.Dropped.Skip(3), Is.EquivalentTo(new[] { "analytics", "staging" }));
     Assert.That(_server.Namespaces.Keys, Is.EquivalentTo(new[] { "public" }));
+    Assert.That(_server.Tables, Is.Empty);
     Assert.That(OwnedNamespaces(), Is.Empty);
+    Assert.That(OwnedTables(), Is.Empty);
+    Assert.That(applied.Tables.All(t => t.Done && t.Failure is null), Is.True);
     Assert.That(
       applied.Namespaces.Where(n => n.Action == CleanAction.Drop).All(n => n.Done),
       Is.True
@@ -348,16 +304,115 @@ public class ProvisioningAndCleanTests
     var second = await WithCleaner(c => c.ApplyAsync());
     var result = await RunAsync();
 
+    Assert.That(second.Tables, Is.Empty);
     Assert.That(second.Namespaces.Select(n => n.Action), Is.All.EqualTo(CleanAction.Keep));
     Assert.That(result.IsSuccess, Is.True);
     Assert.That(OwnedNamespaces().Select(o => o.Key), Has.Member("fake|analytics"));
+    Assert.That(OwnedTables().Select(o => o.Key), Has.Member(Key("analytics", "out")));
+  }
+
+  [Test]
+  public async Task ATableNoRunCreated_IsNeverDropped_EvenInPublic()
+  {
+    var existing = _server.CreateTable("public", "published");
+    await RunAsync();
+
+    var plan = await WithCleaner(c => c.PlanAsync());
+    await WithCleaner(c => c.ApplyAsync());
+
+    Assert.That(plan.Tables.Select(t => t.Table.Key), Has.No.Member(Key("public", "published")));
+    Assert.That(_server.Tables["public.published"], Is.EqualTo(existing));
+  }
+
+  [Test]
+  public async Task AForeignTableInAnAdoptedSchema_Survives_AndKeepsTheSchema()
+  {
+    _server.Create("analytics");
+    var audit = _server.CreateTable("analytics", "audit");
+    await RunAsync();
+    await WithCleaner(c => c.AdoptAsync(["Out"]));
+
+    var plan = await WithCleaner(c => c.PlanAsync());
+    var applied = await WithCleaner(c => c.ApplyAsync());
+
+    Assert.That(
+      plan.Tables.Single(t => t.Table.Key == Key("analytics", "out")).Action,
+      Is.EqualTo(CleanAction.Drop),
+      "The run created analytics.out in the schema it later adopted."
+    );
+    var analytics = plan.Namespaces.Single(n => n.Namespace.Key == "fake|analytics");
+    Assert.That(analytics.Action, Is.EqualTo(CleanAction.Keep));
+    Assert.That(analytics.Reason, Does.Contain("table \"analytics\".\"audit\""));
+    Assert.That(_server.Tables["analytics.audit"], Is.EqualTo(audit), "the foreign table survives");
+    Assert.That(_server.Tables.ContainsKey("analytics.out"), Is.False);
+    Assert.That(_server.Namespaces.ContainsKey("analytics"), Is.True);
+    Assert.That(
+      OwnedNamespaces().ContainsKey("fake|analytics"),
+      Is.True,
+      "the schema stays Flowthru's, so a later clean drops it once it is empty"
+    );
+    Assert.That(applied.HasProblems, Is.False);
+  }
+
+  [Test]
+  public async Task AnAdoptedSchema_IsDroppedOnceEmpty()
+  {
+    _server.Create("analytics");
+    var audit = _server.CreateTable("analytics", "audit");
+    await RunAsync();
+    await WithCleaner(c => c.AdoptAsync(["Out"]));
+    await WithCleaner(c => c.ApplyAsync());
+    _server.DropTable("analytics", "audit");
+
+    var applied = await WithCleaner(c => c.ApplyAsync());
+
+    Assert.That(applied.Namespaces.Single(n => n.Namespace.Key == "fake|analytics").Done, Is.True);
+    Assert.That(_server.Namespaces.ContainsKey("analytics"), Is.False);
+    Assert.That(audit, Is.Positive);
+  }
+
+  [Test]
+  public async Task AForeignTableInASchemaFlowthruCreated_Survives_AndKeepsTheSchema()
+  {
+    await RunAsync();
+    var audit = _server.CreateTable("analytics", "audit");
+
+    var applied = await WithCleaner(c => c.ApplyAsync());
+
+    Assert.That(_server.Tables["analytics.audit"], Is.EqualTo(audit));
+    Assert.That(_server.Tables.ContainsKey("analytics.out"), Is.False);
+    Assert.That(_server.Namespaces.ContainsKey("analytics"), Is.True);
+    Assert.That(
+      applied.Namespaces.Single(n => n.Namespace.Key == "fake|analytics").Action,
+      Is.EqualTo(CleanAction.Keep)
+    );
+    Assert.That(OwnedNamespaces().ContainsKey("fake|analytics"), Is.True);
+    Assert.That(applied.HasProblems, Is.False);
+  }
+
+  [Test]
+  public async Task ATableCreatedAgainOutsideFlowthru_IsKept_AndItsRecordRemoved()
+  {
+    await RunAsync();
+    _server.DropTable("analytics", "out");
+    var recreated = _server.CreateTable("analytics", "out");
+
+    var plan = await WithCleaner(c => c.PlanAsync());
+    await WithCleaner(c => c.ApplyAsync());
+
+    var entry = plan.Tables.Single(t => t.Table.Key == Key("analytics", "out"));
+    Assert.That(entry.Action, Is.EqualTo(CleanAction.Forget));
+    Assert.That(entry.Reason, Does.Contain("outside Flowthru"));
+    Assert.That(_server.Tables["analytics.out"], Is.EqualTo(recreated));
+    Assert.That(OwnedTables().ContainsKey(Key("analytics", "out")), Is.False);
+    Assert.That(_server.Namespaces.ContainsKey("analytics"), Is.True, "it still holds the table");
   }
 
   [Test]
   public async Task ANamespaceCreatedAgainOutsideFlowthru_IsRefused_AndNotDropped()
   {
     await RunAsync();
-    _server.Namespaces.Remove("staging");
+    _server.DropSchemaCascade("staging");
     _server.Create("staging");
 
     var applied = await WithCleaner(c => c.ApplyAsync());
@@ -370,10 +425,10 @@ public class ProvisioningAndCleanTests
   }
 
   [Test]
-  public async Task ARecordWhoseNamespaceIsGone_IsForgotten()
+  public async Task ARecordWhoseNamespaceIsGone_IsForgotten_WithItsTables()
   {
     await RunAsync();
-    _server.Namespaces.Remove("analytics");
+    _server.DropSchemaCascade("analytics");
 
     var plan = await WithCleaner(c => c.PlanAsync());
     await WithCleaner(c => c.ApplyAsync());
@@ -382,12 +437,35 @@ public class ProvisioningAndCleanTests
       plan.Namespaces.Single(n => n.Namespace.Key == "fake|analytics").Action,
       Is.EqualTo(CleanAction.Forget)
     );
+    Assert.That(
+      plan.Tables.Single(t => t.Table.Key == Key("analytics", "out")).Action,
+      Is.EqualTo(CleanAction.Forget)
+    );
     Assert.That(OwnedNamespaces().ContainsKey("fake|analytics"), Is.False);
+    Assert.That(OwnedTables().ContainsKey(Key("analytics", "out")), Is.False);
     Assert.That(_server.Dropped, Does.Not.Contain("analytics"));
   }
 
   [Test]
-  public async Task Adopt_RecordsAnExistingNamespace_SoCleanMayDropIt()
+  public async Task ATableRecordedForAnItemNoLongerDeclared_IsKept_WithItsRecord()
+  {
+    await RunAsync();
+    var document = JsonNode.Parse(File.ReadAllText(MetadataPath))!.AsObject();
+    document["OwnedTables"]![Key("analytics", "out")]!["Item"] = "Renamed";
+    File.WriteAllText(MetadataPath, document.ToJsonString());
+
+    var applied = await WithCleaner(c => c.ApplyAsync());
+
+    var entry = applied.Tables.Single(t => t.Table.Key == Key("analytics", "out"));
+    Assert.That(entry.Action, Is.EqualTo(CleanAction.Keep));
+    Assert.That(entry.Reason, Does.Contain("Renamed"));
+    Assert.That(_server.Tables.ContainsKey("analytics.out"), Is.True);
+    Assert.That(OwnedTables().ContainsKey(Key("analytics", "out")), Is.True);
+    Assert.That(_server.Namespaces.ContainsKey("analytics"), Is.True);
+  }
+
+  [Test]
+  public async Task Adopt_RecordsAnExistingNamespace_SoCleanMayDropItOnceEmpty()
   {
     _server.Create("analytics");
     await RunAsync();
@@ -404,7 +482,8 @@ public class ProvisioningAndCleanTests
     Assert.That((string?)OwnedNamespaces()["fake|analytics"]!["Origin"], Is.EqualTo("Adopted"));
     Assert.That(
       after.Namespaces.Single(n => n.Namespace.Key == "fake|analytics").Action,
-      Is.EqualTo(CleanAction.Drop)
+      Is.EqualTo(CleanAction.Drop),
+      "it holds only the table the run created"
     );
     Assert.That(_server.Dropped, Is.Empty, "adopting drops nothing");
   }
@@ -439,10 +518,10 @@ public class ProvisioningAndCleanTests
     await Task.CompletedTask;
   }
 
-  // ── The recorded metadata's version 2 ──────────────────────────────────
+  // ── Migrating ownership records ────────────────────────────────────────
 
   [Test]
-  public async Task Migrate_UpgradesVersion1_ByAddingAnEmptyOwnershipSection()
+  public async Task Migrate_UpgradesVersion1_ByAddingEmptyOwnershipSections()
   {
     File.WriteAllText(
       MetadataPath,
@@ -464,11 +543,96 @@ public class ProvisioningAndCleanTests
     var stored = JsonNode.Parse(File.ReadAllText(MetadataPath))!;
     Assert.That((int)stored["SchemaVersion"]!, Is.EqualTo(RecordedMetadataSchema.CurrentVersion));
     Assert.That(stored["OwnedNamespaces"]!.AsObject(), Is.Empty);
+    Assert.That(stored["OwnedTables"]!.AsObject(), Is.Empty);
     Assert.That(
       stored["InvalidItems"]!["Out"]!["Failures"]!["x"],
       Is.Not.Null,
       "the marks carry over"
     );
+  }
+
+  /// <summary>A version 3 document recording <c>analytics</c> (created) and <c>staging</c> (adopted).</summary>
+  private void WriteVersion3Records()
+  {
+    var analytics = _server.Namespaces["analytics"];
+    var staging = _server.Namespaces["staging"];
+    File.WriteAllText(
+      MetadataPath,
+      $$"""
+      { "SchemaVersion": 3, "InvalidItems": {}, "OwnedNamespaces": {
+        "fake|analytics": { "Namespace": "schema \"analytics\"", "ObjectId": "{{analytics}}",
+          "Catalog": "Warehouse", "Item": "Out", "Store": "fake", "Environment": null,
+          "Origin": "Created", "RecordedAt": "2026-12-01T00:00:00+00:00" },
+        "fake|staging": { "Namespace": "schema \"staging\"", "ObjectId": "{{staging}}",
+          "Catalog": "Warehouse", "Item": "Published.Staging", "Store": "fake",
+          "Environment": null, "Origin": "Adopted", "RecordedAt": "2026-12-01T00:00:00+00:00" } } }
+      """
+    );
+  }
+
+  private async Task MigrateAsync()
+  {
+    using var sp = Host();
+    await sp.GetRequiredService<StateMigrator>().ApplyAsync(MigrationScope.All);
+  }
+
+  [Test]
+  public async Task Migrate_UpgradesVersion3_KeepingEveryNamespaceRecord()
+  {
+    _server.CreateTable("analytics", "out");
+    _server.CreateTable("staging", "published");
+    WriteVersion3Records();
+
+    await MigrateAsync();
+
+    var owned = OwnedNamespaces();
+    Assert.That(
+      owned.Select(o => o.Key),
+      Is.EquivalentTo(new[] { "fake|analytics", "fake|staging" })
+    );
+    Assert.That(
+      (string?)owned["fake|analytics"]!["ObjectId"],
+      Is.EqualTo(_server.Namespaces["analytics"].ToString())
+    );
+    Assert.That((bool?)owned["fake|analytics"]!["TablesUnrecorded"], Is.True);
+    Assert.That(
+      (bool?)owned["fake|staging"]!["TablesUnrecorded"],
+      Is.Not.True,
+      "Flowthru never owned the tables of a schema it adopted."
+    );
+    Assert.That(OwnedTables(), Is.Empty);
+  }
+
+  [Test]
+  public async Task AMigratedSchemaFlowthruCreated_LosesOnlyItsItemsTables_AndGoesOnceEmpty()
+  {
+    _server.CreateTable("analytics", "out");
+    var audit = _server.CreateTable("analytics", "audit");
+    _server.CreateTable("staging", "published");
+    WriteVersion3Records();
+    await MigrateAsync();
+
+    var plan = await WithCleaner(c => c.PlanAsync());
+    await WithCleaner(c => c.ApplyAsync());
+
+    var out_ = plan.Tables.Single(t => t.Table.Key == Key("analytics", "out"));
+    Assert.That(out_.Action, Is.EqualTo(CleanAction.Drop));
+    Assert.That(out_.Reason, Does.Contain("before it recorded"));
+    Assert.That(
+      plan.Tables.Select(t => t.Table.Key),
+      Has.No.Member(Key("staging", "published")),
+      "An adopted schema's tables were never Flowthru's."
+    );
+    Assert.That(_server.Tables.ContainsKey("analytics.out"), Is.False);
+    Assert.That(_server.Tables["analytics.audit"], Is.EqualTo(audit), "the foreign table survives");
+    Assert.That(_server.Tables.ContainsKey("staging.published"), Is.True);
+    Assert.That(_server.Namespaces.ContainsKey("analytics"), Is.True);
+
+    _server.DropTable("analytics", "audit");
+    await WithCleaner(c => c.ApplyAsync());
+
+    Assert.That(_server.Namespaces.ContainsKey("analytics"), Is.False);
+    Assert.That(OwnedNamespaces().ContainsKey("fake|analytics"), Is.False);
   }
 }
 
@@ -481,21 +645,24 @@ public class ProvisioningAndCleanTests
 [Category("State")]
 public class FakeProvisionedStoreLaws : ISupportsProvisioningLaws
 {
-  private readonly ProvisioningAndCleanTests.FakeServer _server = new();
+  private readonly FakeSchemaServer _server = new();
 
   protected override Task<ISupportsProvisioning> CreateUnprovisioned() =>
     Task.FromResult<ISupportsProvisioning>(
-      new ProvisioningAndCleanTests.ProvisionedStore<ProvisioningAndCleanTests.Row>(
-        _server,
-        $"ns_{Guid.NewGuid():N}"
-      )
+      new FakeSchemaStore<ProvisioningAndCleanTests.Row>(_server, $"ns_{Guid.NewGuid():N}", "t")
     );
 
   protected override Task<bool> RecreateNamespace(ISupportsProvisioning subject)
   {
     var name = subject.Namespace!.Key.Split('|')[^1];
-    _server.Namespaces.Remove(name);
+    _server.DropSchemaCascade(name);
     _server.Create(name);
+    return Task.FromResult(true);
+  }
+
+  protected override Task<bool> AddForeignTable(ISupportsProvisioning subject)
+  {
+    _server.CreateTable(subject.Namespace!.Key.Split('|')[^1], "foreign");
     return Task.FromResult(true);
   }
 }

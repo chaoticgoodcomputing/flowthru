@@ -64,51 +64,10 @@ internal static class WriteAuditPublish
 }
 
 /// <summary>
-/// Marks the async flow in which a step's writes to staged items go to
-/// their staging items: the scope of a <see cref="StagedOutputsStep"/>'s
-/// execution.
-/// </summary>
-internal static class StagingRedirect
-{
-  private static readonly AsyncLocal<bool> Active = new();
-
-  /// <summary><c>true</c> inside a step whose staged outputs are redirected.</summary>
-  public static bool IsActive => Active.Value;
-
-  /// <summary>
-  /// The item a step writes in place of <paramref name="item"/>: its staging
-  /// item while a redirect is active, otherwise itself.
-  /// </summary>
-  public static Data.Catalog.IItem<T> Target<T>(Data.Catalog.IItem<T> item) =>
-    IsActive && item is Item<T> { StagingItem: { } staging } ? staging : item;
-
-  /// <summary>Run <paramref name="body"/> with the redirect active.</summary>
-  public static FlowIO<FlowUnit> Within(Func<FlowIO<FlowUnit>> body) =>
-    FlowIO
-      .LiftAsync(
-        async ct =>
-        {
-          // Set inside the async body, so it flows to everything the step
-          // awaits and to nothing outside it.
-          Active.Value = true;
-          return await body().Run(ct).ConfigureAwait(false);
-        },
-        source: "StagingRedirect"
-      )
-      .Bind(result =>
-        result switch
-        {
-          EffResult<FlowUnit>.Failure f => FlowIO.Fail<FlowUnit>(f.Error),
-          EffResult<FlowUnit>.Success => FlowIO.Pure(FlowUnit.Default),
-        }
-      );
-}
-
-/// <summary>
 /// A step whose writes to staged items go to their staging items: it
 /// reports the staging items as its outputs, so the DAG, caching and
-/// pre-flight see what it really writes, and runs the step with the
-/// redirect active.
+/// pre-flight see what it really writes, and runs the step redirecting
+/// (<see cref="StepRun.RedirectingToStaging"/>).
 /// </summary>
 internal sealed class StagedOutputsStep(IStepNode inner, IReadOnlyList<IItem> outputs) : IStepNode
 {
@@ -137,5 +96,5 @@ internal sealed class StagedOutputsStep(IStepNode inner, IReadOnlyList<IItem> ou
 
   public string? SourceLanguage => inner.SourceLanguage;
 
-  public FlowIO<FlowUnit> Execute() => StagingRedirect.Within(inner.Execute);
+  public FlowIO<FlowUnit> Execute(StepRun run) => inner.Execute(run.RedirectingToStaging());
 }

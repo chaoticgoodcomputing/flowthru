@@ -13,7 +13,10 @@ namespace Flowthru.Data.Catalog;
 /// conflict keys and cache identity for free.
 /// </summary>
 /// <typeparam name="T">The row type moving through the transfer.</typeparam>
-internal sealed class BulkTransferSourceItem<T> : IReadOnlyItem<FlowSource<T>>, IHasBuiltinChecks
+internal sealed class BulkTransferSourceItem<T>
+  : IReadOnlyItem<FlowSource<T>>,
+    IRunItem<FlowSource<T>>,
+    IHasBuiltinChecks
   where T : notnull
 {
   private readonly IItem<IEnumerable<T>> _origin;
@@ -69,17 +72,20 @@ internal sealed class BulkTransferSourceItem<T> : IReadOnlyItem<FlowSource<T>>, 
   /// invariant violation rather than silently transferring nothing.
   /// </para>
   /// </remarks>
-  public FlowIO<FlowSource<T>> Load() =>
+  public FlowIO<FlowSource<T>> Load() => Load(Flow.StepRun.None);
+
+  /// <summary>The stream (or the native rung's sentinel) for a step of <paramref name="run"/>.</summary>
+  public FlowIO<FlowSource<T>> Load(Flow.StepRun run) =>
     _negotiation.Value.Match(
       onValid: decision =>
         decision.Rung switch
         {
           BulkTransferRung.Streaming => BulkTransferNegotiation.ResolveStreamingView(_origin)
             is { } view
-            ? Step.StepInputs.RefuseIfInvalid<FlowSource<T>>(_origin.Label)
+            ? Step.StepInputs.RefuseIfInvalid<FlowSource<T>>(run.Run, _origin.Label)
               ?? (
                 _origin is Item<IEnumerable<T>> { HasChecks: true } declared
-                  ? declared.JudgeStreamAt(CheckAt.BeforeRead, view.OpenStreamingSource())
+                  ? declared.JudgeStreamAt(CheckAt.BeforeRead, view.OpenStreamingSource(), run)
                   : FlowIO.Pure(view.OpenStreamingSource())
               )
             : FlowIO.Fail<FlowSource<T>>(
@@ -90,7 +96,7 @@ internal sealed class BulkTransferSourceItem<T> : IReadOnlyItem<FlowSource<T>>, 
               )
             ),
           BulkTransferRung.Native => InPlaceChecks
-            .BeforeRead(_origin)
+            .BeforeRead(run.Run, _origin)
             .Map(_ =>
               FlowSource.Lift<T>(_ =>
                 throw new InvalidOperationException(
@@ -109,6 +115,8 @@ internal sealed class BulkTransferSourceItem<T> : IReadOnlyItem<FlowSource<T>>, 
         },
       onInvalid: errors => FlowIO.Fail<FlowSource<T>>(new RuntimeError.PreFlightFailed(errors[0]))
     );
+
+  public FlowIO<FlowUnit> Save(Flow.StepRun run, FlowSource<T> data) => Save(data);
 
   public FlowIO<FlowUnit> Save(FlowSource<T> data) =>
     FlowIO.Fail<FlowUnit>(

@@ -47,8 +47,9 @@ namespace Flowthru.Cli;
 ///     <c>--apply</c>, <c>--catalog</c> and <c>--all</c> are accepted only after
 ///     <c>migrate</c>.</item>
 ///   <item><c>clean [--apply] [--catalog &lt;labels&gt;]</c> — show, or with <c>--apply</c>
-///     make, the drop of every namespace (a Postgres schema) the catalogs' items live in
-///     that Flowthru created or adopted; <c>clean adopt &lt;items&gt;</c> records that
+///     make, the drop of every table Flowthru created for the catalogs' items, then of each
+///     namespace (a Postgres schema) they live in that Flowthru created or adopted and that is
+///     empty once those tables are gone; <c>clean adopt &lt;items&gt;</c> records that
 ///     Flowthru owns the namespaces those items live in, and drops nothing.</item>
 ///   <item><c>unlock [&lt;holders&gt; | --all] [--apply [--force]]</c> — show who holds the
 ///     state lock of each recorded-metadata document, or with <c>--apply</c> remove the named
@@ -154,7 +155,7 @@ public sealed record CliArguments(
   public bool MigrateAllCatalogs { get; init; }
 
   /// <summary>
-  /// <c>true</c> for <c>clean</c>: plan, or apply, the drop of the namespaces
+  /// <c>true</c> for <c>clean</c>: plan, or apply, the drop of the tables and namespaces
   /// Flowthru owns.
   /// </summary>
   public bool Clean { get; init; }
@@ -709,16 +710,18 @@ public static class ArgumentParser
     + "    --catalog <labels>             Only these catalogs (comma-separated; repeatable)\n"
     + "    --all                          Every catalog in the project (the default when\n"
     + "                                   there is only one)\n"
-    + "  clean                            Show which namespaces (schemas) the catalogs' items\n"
-    + "                                   live in that Flowthru created, and would drop;\n"
-    + "                                   drops nothing. Runs never drop anything\n"
-    + "    --apply                        Drop them with DROP SCHEMA … CASCADE: every table\n"
-    + "                                   in them goes, including ones Flowthru didn't create\n"
-    + "                                   (only schemas Flowthru created or adopted, and only\n"
-    + "                                   while their object IDs still match)\n"
+    + "  clean                            Show each table Flowthru created for the catalogs'\n"
+    + "                                   items, and each schema it created or adopted, that\n"
+    + "                                   it would drop; drops nothing. Runs never drop\n"
+    + "                                   anything\n"
+    + "    --apply                        Drop those tables, then each of those schemas left\n"
+    + "                                   empty (never CASCADE: what Flowthru didn't create\n"
+    + "                                   stays, and keeps its schema), only while their\n"
+    + "                                   object IDs still match\n"
     + "    --catalog <labels>             Only these catalogs (comma-separated; repeatable)\n"
-    + "  clean adopt <items>              Record that Flowthru owns the namespaces these items\n"
-    + "                                   live in, so clean may drop them; drops nothing\n"
+    + "  clean adopt <items>              Record that Flowthru owns the schemas these items\n"
+    + "                                   live in, so clean may drop them once they are empty;\n"
+    + "                                   adopts no table and drops nothing\n"
     + "  unlock                           Show who holds the state lock of each recorded-\n"
     + "                                   metadata document; changes nothing\n"
     + "    <holders>                      The holder ids to remove (comma-separated)\n"

@@ -95,8 +95,9 @@ public class Program
       flowthru.BindRoot(LocalRoot.Data, dataPath);
       // Flowthru's own state lives in the production database, in the
       // flowthru_state table ProductionDbContext maps with AddFlowthruState():
-      // the recorded metadata (the schemas runs created, which `flowthru clean`
-      // may drop; the run's state lock beside it) and the cache manifest.
+      // the recorded metadata (the schemas and tables runs created, which
+      // `flowthru clean` may drop; the run's state lock beside it) and the
+      // cache manifest.
       #region docs:state-in-postgres
       flowthru.UseRecordedMetadataStorage(b =>
         b.Json().Using<ProductionDbContext>().EFCoreDocument("metadata")

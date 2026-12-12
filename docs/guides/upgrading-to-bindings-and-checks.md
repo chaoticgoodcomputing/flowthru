@@ -275,9 +275,9 @@ Flowthru's public interfaces now carry obligations only, so nothing answers sile
 
 Every public interface is now something you can implement, and each has a laws kit you run against your implementation (see the extension guide). Interfaces only Flowthru's own items implement are internal:
 
-- `ICheckedItem` and `CheckedItemExtensions`, `IHasResourceChecks`, `IHasBindingTraits` and `IInvalidItemRecorder`. To read an item's binding traits, resource checks or declared checks in a test, cast to `Item<T>`, whose `BindingTraits`, `ResourceChecks`, `BindingDependencies` and `RunChecks()` stay public.
+- `ICheckedItem`, `IHasResourceChecks` and `IHasBindingTraits`. `CheckedItemExtensions` and `IInvalidItemRecorder` are removed: a run records its invalid marks in recorded metadata, so read them there. To read an item's binding traits, resource checks or declared checks in a test, cast to `Item<T>`, whose `BindingTraits`, `ResourceChecks`, `BindingDependencies` and `RunChecks()` stay public.
 - `ItemChecking` keeps `Path` and `None`, but its constructor and `Declared` are internal. A view returns its origin's `Checking`, or `origin.Checking with { Path = new AccessPath.Streamed() }` to change the access path.
-- `CheckRunScope.Recorder` and the `Begin` overload that takes a recorder are internal; `CheckRunScope.Begin(flow)` stays.
+- `CheckRunScope` is removed: see "A run's state is passed explicitly" below.
 - In the Python extension, `IInstalledPackageProbe`, `IPythonConfigurationFlattener`, `SubprocessPythonExecutor` and `PythonRequirementsValidationHook` are internal. Register Python with `UsePython(…)` and resolve `IPythonExecutor`.
 - In `Flowthru.Misc.DataFrames`, the unused `IFrameMemberTranslator` and `IFrameMethodTranslator` are removed.
 
@@ -387,9 +387,9 @@ An older Flowthru never writes over a newer manifest or a newer recorded-metadat
 
 Runs never drop anything. See [SpaceflightsStagingSchema](/examples/advanced/SpaceflightsStagingSchema/) for a worked migration.
 
-### Recorded metadata is version 3
+### Recorded metadata is version 4
 
-Version 2 adds the ownership records of the schemas runs created. Version 3 keys each invalid mark by every check the stored data failed (below). A version 1 or 2 document fails pre-flight with [FT3020](/docs/diagnostics/FT3020.md) until `flowthru migrate --apply` upgrades it. Every invalid mark is kept: a version 2 mark becomes a mark with one entry, for the check it named, with an empty definition hash and no fingerprint, since version 2 didn't record them.
+Version 2 adds the ownership records of the schemas runs created. Version 3 keys each invalid mark by every check the stored data failed (below). Version 4 adds the ownership records of the tables runs created ([`clean` owns tables](#flowthru-clean-owns-tables-not-just-schemas)). A version 1, 2 or 3 document fails pre-flight with [FT3020](/docs/diagnostics/FT3020.md) until `flowthru migrate --apply` upgrades it. Every invalid mark is kept: a version 2 mark becomes a mark with one entry, for the check it named, with an empty definition hash and no fingerprint, since version 2 didn't record them.
 
 ### `flowthru check` no longer lifts invalid marks
 
@@ -418,7 +418,9 @@ The API changes with it:
 | Exit code | Meaning |
 |---|---|
 | `0` to `125` | That many checked items are marked invalid, counting marks already there. It counts items, not failed checks, and stops at 125 (exit codes wrap at 256, and the shell reserves 126 and above). |
-| `255` | It couldn't check: a bad argument, an `--item` no flow uses, flows that don't build, recorded state a run would refuse, the state lock held or lost, an item whose stored data couldn't be loaded, or an Error resource check that failed. It wins over a count. |
+| `255` | It couldn't check: a bad argument, an `--item` no flow uses, flows that don't build, recorded state a run would refuse, the state lock held or lost, or an item whose stored data couldn't be loaded. It wins over a count. |
+
+An Error resource check that fails counts as a failed check on every item in scope that a step writes through the resource: it is added to each one's mark, so the exit code counts them. It used to exit `255`. `OnDemandReport.Incomplete` no longer counts a failed resource check.
 
 What to change:
 
@@ -442,6 +444,22 @@ A run that writes, `flowthru check`, `flowthru migrate --apply` and `flowthru cl
 - **The cache manifest has a lock record too,** `cache.json.lock` (or `<key>.lock`) beside it, held shared by runs and checks so their cache saves take turns. It never refuses an operation. Keep it out of version control with the others.
 - **The lease is a host setting.** `ExecutionDefaults.StateLockLease` (default 30 seconds, at least 3; `ConfigureExecution(o => o.StateLockLease = …)` or `Flowthru:Execution:StateLockLease`) or `--lease <timeout>` for one command; holders renew every third of it. Hosts sharing a store whose clocks differ by more than two thirds of the lease drop each other's live entries ([FT4011](/docs/diagnostics/FT4011.md)): lengthen the lease to at least one and a half times the difference. The internal `StateLocking` built with a lease and no renewal now renews every third of that lease, not every 10 seconds.
 
+### A run's state is passed explicitly
+
+A run's invalid marks, check cache, state lock, clock and observations used to reach steps and items through ambient context (`AsyncLocal`s) that the host set and anything could read. Now the host builds one `RunState` per run or `flowthru check` and passes it down: the scheduler gives each step a `StepRun`, and the step loads and saves through it. Nothing works differently for a step declared with `AddStep` or a generated Python step; a hand-written step, scheduler or test changes:
+
+- **`IStepNode.Execute()` is `Execute(StepRun run)`.** Load inputs with `StepInputs.Load(run, item)` and save outputs with `StepOutputs.Save(run, StepOutputs.Of(item, value), …)`. A step that calls `item.Load()` or `item.Save(…)` itself runs outside the run: marks aren't refused or recorded, cached passes aren't used, and a write to a staged item isn't redirected to its staging item. The same goes for an item view you write that forwards `Load()` to a Flowthru view such as `AsStream()`: pass Flowthru's view to the step instead.
+- **`Step<TIn, TOut>`'s `loadInputs` and `saveOutputs`** take the run: `run => StepInputs.Load(run, input)` and `(run, output) => StepOutputs.Save(run, StepOutputs.Of(item, output))`. So do `PythonStep`'s.
+- **`IFlowScheduler.ExecuteAsync(flow, run, options, ct)`** takes the run, and runs each step with `step.Execute(run.For(step))`. `scheduler.ExecuteAsync(flow, options, ct)` stays, as an extension method that runs against `RunState.Detached(flow)`: no cache, no marks, no lock, as `BuiltFlow.RunAsync` does. In a test, execute a step alone with `step.Execute(StepRun.Detached(step))`.
+- **`StepInputs.Load` and `StepOutputs.Save`** take the `StepRun` first. **`InPlaceView.CheckBeforeRead(run)`** and **`InPlaceView.WriteBytes(run, write)`** take it too; an engine step calls them in `Execute`.
+- **Removed:** `CheckRunScope`, `CheckCache.Current` and `CheckCache.Use`, `ObservationLog.Current` and `ObservationLog.Use`, and the internal ambient lock session. `CheckCache` only caches now: `MarkInvalid`, `AddToMark`, `InvalidMark`, `ClearInvalid` and `InvalidityChanges` are gone, since marks no longer live in it, and its constructor is `CheckCache(manifest, clock, force)`.
+- **Saves of state documents name their lock.** `CacheManifestStore.UpsertEntriesAsync(…, recordedAt, writeLock, ct)`, `CheckCache.SaveAsync(item, writeLock, ct)` and `RecordedMetadataStore.SaveAsync(item, changes, writeLock, ct)` / `SaveOwnershipAsync(…)` take a `StateWriteLock`. Pass `StateWriteLock.Unlocked` from a tool or test that knows nothing else writes the document; Flowthru's own operations save under the lock they hold, and write without one only where a run with validation off went ahead without it, which warns.
+- **`StagedWriteSession.Open()` and `CloseAsync()`** are `StagedWriteSession.Begin(logger)` and `DisposeAsync()`. The session stays ambient for the storage adapters inside a save (`StagedWriteSession.Current`), since adapters are called without the run; a test of a store that shares a connection across staged writes opens one with `await using var session = StagedWriteSession.Begin();`.
+- **Generated Python steps** load through `StepInputs.Load` and save all their outputs through one `StepOutputs.Save`: they now refuse inputs marked invalid, run `BeforeRead` checks, and judge every output's `BeforeWrite` checks before saving any, as C# steps always did.
+- **Marks don't need the cache manifest.** A run whose cache manifest is lost or refused (with validation off) still refuses every marked item and records the marks it finds; it used to skip both.
+- **The lock's clock.** `StateLocking`'s clock now also times the pause before retrying a contended lock record or a busy writer slot, so a test on a fake clock must move it for those to proceed.
+- **Diagnostics through `ILogger`.** A failed cleanup of a staged leftover, a failed observation and a failed close of a staged-write session log a warning through the run's logger instead of `System.Diagnostics.Trace`.
+
 ### `flowthru unlock --apply` keeps live holders
 
 `flowthru unlock <id> --apply` and `unlock --all --apply` remove only holders whose lease lapsed. A live holder is kept and named with what it is doing, and `unlock` exits `1`; add `--force` to remove it anyway. `--force` without `--apply` is a usage error. In code, `StateLocks.BreakAsync(holderIds, all, force, ct)` takes `force` before the cancellation token, and `StateLockStatus.Refused` lists the holders kept.
@@ -454,9 +472,15 @@ A flag another command takes is a usage error (exit `2`, `255` for `check`) nami
 
 `catalog list` used to print the check-timing matrix. It now prints the catalog itself: every registered catalog's items with their bindings in the environment (see the CLI README). Run `flowthru catalog checks --env <name>` for the matrix; its output is unchanged. `catalog list` doesn't build the flows, so a flow that fails pre-flight no longer fails it, and an item whose binding can't be built is listed with the reason and makes it exit `1`. `catalog` with any other subcommand, or none, is a usage error (exit `2`).
 
-### `flowthru clean --apply` drops whole schemas
+### `flowthru clean` owns tables, not just schemas
 
-`clean --apply` drops each schema it owns with `DROP SCHEMA … CASCADE`, so every table and view in it goes, including ones no Flowthru item declares. That includes a schema recorded with `clean adopt`: adopt only a schema whose whole contents runs may discard. Run `clean` without `--apply` first to see the plan.
+A run now records each table it creates, wherever it lives: a schema it created, an adopted schema, `public`, or a SQLite file. `clean --apply` drops exactly those tables, then each recorded schema left empty. Nothing goes with `CASCADE`: a table no run created survives, and keeps its schema. Run `clean` without `--apply` first; the plan lists each table and schema it would drop.
+
+- **`clean` now drops tables in `public`** that a run created, production tables included, and Flowthru's own EF Core state table when a run created it (last, and only once its records are settled). A table that existed before the run is never dropped. If a run created a table you want to keep, drop its record: it is under `OwnedTables` in the recorded metadata.
+- **A schema `clean` owns is dropped only once it is empty.** One holding a table no run created is kept, with its record, and the plan names what it still holds. `clean adopt` claims a schema, never the tables in it.
+- **Recorded metadata is version 4** ([FT3020](/docs/diagnostics/FT3020.md) until `flowthru migrate --apply`). The migration keeps every namespace record and adds an empty `OwnedTables` section. A schema a run created before this version is marked `TablesUnrecorded`, since its tables were never recorded: `clean` treats the table of each declared item in it as Flowthru's while the schema's object ID still matches, and keeps every other table in it. An adopted schema isn't marked.
+- **SQLite tables are owned too.** A SQLite table has no object ID, so its identity is the SHA-256 of its definition: one recreated with the same definition can't be told apart.
+- **API:** `ISupportsProvisioning` has four new members, `Table`, `ListNamespace()`, `IdentifyTable(table)` and `DropTable(table, expectedObjectId)`, and `DropNamespace` must refuse a namespace that isn't empty rather than cascade; `ISupportsProvisioningLaws` checks all of it. `ProvisionResult.CreatedTables` lists the tables `Provision()` created (`WithTables(…)` sets them), and `NothingCreated` now means nothing at all. `CleanPlan` is `CleanPlan(Tables, Namespaces)`, with `TableCleanup` entries; `CleanAction.Forget` also covers a table recreated outside Flowthru. `RecordedMetadata.OwnedTables` holds `TableOwnershipRecord`s, `OwnershipRecord.TablesUnrecorded` marks a migrated schema, and `RecordedMetadataStore.SaveOwnershipAsync` takes table changes (`TableOwnershipChange`) beside namespace changes.
 
 ### A slice that matches nothing fails pre-flight
 

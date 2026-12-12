@@ -156,7 +156,7 @@ public class PythonStepGenerator : IIncrementalGenerator
             transform: tin => executor.Invoke<{{inputTuple}}, {{outputTuple}}>(module, function, tin),
             inputs: new global::Flowthru.Data.Catalog.IItem[] { {{inputsListExpr}} },
             outputs: new global::Flowthru.Data.Catalog.IItem[] { {{outputsListExpr}} },
-            loadInputs: () => {{loadInputsExpr}},
+            loadInputs: run => {{loadInputsExpr}},
             saveOutputs: {{saveOutputsExpr}},
             serviceDependencies: services,
             // FlowLabel is stamped centrally by FlowBuilder.Add via
@@ -255,51 +255,43 @@ public class PythonStepGenerator : IIncrementalGenerator
   }
 
   /// <summary>
-  /// Build the <c>loadInputs</c> closure body. For arity 1 this is
-  /// just <c>input.Load()</c>; for arity ≥ 2 it sequences each
-  /// item's <c>Load()</c> in a single FlowIO LINQ chain that yields
-  /// a typed value tuple.
+  /// Build the <c>loadInputs</c> closure body, given the step's <c>run</c>.
+  /// For arity 1 this is <c>StepInputs.Load(run, input)</c>; for arity ≥ 2
+  /// it sequences each item's load in a single FlowIO LINQ chain that
+  /// yields a typed value tuple. Loading through the run refuses an item
+  /// it marks invalid and runs the item's <c>BeforeRead</c> checks.
   /// </summary>
   private static string LoadInputsExpression(int inputCount)
   {
     if (inputCount == 1)
-      return "input.Load()";
+      return "global::Flowthru.Step.StepInputs.Load(run, input)";
 
-    // from a in input1.Load() from b in input2.Load() ... select (a, b, ...)
+    // from v1 in StepInputs.Load(run, input1) ... select (v1, v2, ...)
     var sb = new StringBuilder();
     var letters = Enumerable.Range(0, inputCount).Select(i => $"v{i + 1}").ToArray();
     for (int i = 1; i <= inputCount; i++)
     {
-      sb.Append($"from {letters[i - 1]} in input{i}.Load() ");
+      sb.Append($"from {letters[i - 1]} in global::Flowthru.Step.StepInputs.Load(run, input{i}) ");
     }
     sb.Append($"select ({string.Join(", ", letters)})");
     return sb.ToString();
   }
 
   /// <summary>
-  /// Build the <c>saveOutputs</c> closure body. For arity 1 this is
-  /// just <c>out_ =&gt; output.Save(out_)</c>; for arity ≥ 2 it
-  /// destructures the output tuple and chains each item's
-  /// <c>Save</c> in a FlowIO sequence yielding <c>FlowUnit</c>.
+  /// Build the <c>saveOutputs</c> closure, given the step's run and its
+  /// output: every output goes through one <c>StepOutputs.Save</c>, which
+  /// checks all of them before saving any and records into the run.
   /// </summary>
   private static string SaveOutputsExpression(int outputCount, string outputTupleType)
   {
     if (outputCount == 1)
-      return "out_ => output.Save(out_)";
+      return "(run, out_) => global::Flowthru.Step.StepOutputs.Save(run, "
+        + "global::Flowthru.Step.StepOutputs.Of(output, out_))";
 
-    // out_ => { var (o1, o2, ...) = out_; return from _ in output1.Save(o1) from __ in output2.Save(o2) ... select FlowUnit.Default; }
-    var letters = Enumerable.Range(0, outputCount).Select(i => $"o{i + 1}").ToArray();
-    var dummies = Enumerable.Range(0, outputCount).Select(i => $"_x{i + 1}").ToArray();
-    var sb = new StringBuilder();
-    sb.Append("out_ => { var (");
-    sb.Append(string.Join(", ", letters));
-    sb.Append(") = out_; return ");
-    for (int i = 1; i <= outputCount; i++)
-    {
-      sb.Append($"from {dummies[i - 1]} in output{i}.Save({letters[i - 1]}) ");
-    }
-    sb.Append("select global::Flowthru.Prelude.FlowUnit.Default; }");
-    return sb.ToString();
+    var outputs = Enumerable
+      .Range(1, outputCount)
+      .Select(i => $"global::Flowthru.Step.StepOutputs.Of(output{i}, out_.Item{i})");
+    return $"(run, out_) => global::Flowthru.Step.StepOutputs.Save(run, {string.Join(", ", outputs)})";
   }
 
   // ── XML doc emission ──────────────────────────────────────────────────

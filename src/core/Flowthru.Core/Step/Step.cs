@@ -25,16 +25,33 @@ namespace Flowthru.Step;
 /// </typeparam>
 public sealed class Step<TIn, TOut> : IStepNode<TIn, TOut>
 {
-  private readonly Func<FlowIO<TIn>> _loadInputs;
-  private readonly Func<TOut, FlowIO<FlowUnit>> _saveOutputs;
+  private readonly Func<Flow.StepRun, FlowIO<TIn>> _loadInputs;
+  private readonly Func<Flow.StepRun, TOut, FlowIO<FlowUnit>> _saveOutputs;
 
+  /// <summary>A step over <paramref name="transform"/>.</summary>
+  /// <param name="label">The step's label.</param>
+  /// <param name="transform">The transform.</param>
+  /// <param name="inputs">The items it reads.</param>
+  /// <param name="outputs">The items it writes.</param>
+  /// <param name="loadInputs">
+  /// Load the inputs for one execution, given its run: through
+  /// <see cref="StepInputs.Load"/>, so the run's marks are honored.
+  /// </param>
+  /// <param name="saveOutputs">
+  /// Save the outputs of one execution, given its run: through
+  /// <see cref="StepOutputs.Save"/>, so the run records the checks.
+  /// </param>
+  /// <param name="traits">The step's traits.</param>
+  /// <param name="serviceDependencies">The services its transform depends on.</param>
+  /// <param name="flowLabel">The flow that declares it; stamped when it is added to one.</param>
+  /// <param name="codeVersion">The transform's code identity; <c>null</c> when unknown.</param>
   public Step(
     string label,
     Func<TIn, FlowIO<TOut>> transform,
     IReadOnlyList<IItem> inputs,
     IReadOnlyList<IItem> outputs,
-    Func<FlowIO<TIn>> loadInputs,
-    Func<TOut, FlowIO<FlowUnit>> saveOutputs,
+    Func<Flow.StepRun, FlowIO<TIn>> loadInputs,
+    Func<Flow.StepRun, TOut, FlowIO<FlowUnit>> saveOutputs,
     NodeTraits? traits = null,
     IReadOnlyList<ServiceDependency>? serviceDependencies = null,
     string? flowLabel = null,
@@ -98,9 +115,12 @@ public sealed class Step<TIn, TOut> : IStepNode<TIn, TOut>
   public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
   /// <inheritdoc/>
-  public FlowIO<FlowUnit> Execute() =>
-    from input in _loadInputs()
-    from output in Transform(input)
-    from _ in _saveOutputs(output)
-    select FlowUnit.Default;
+  public FlowIO<FlowUnit> Execute(Flow.StepRun run)
+  {
+    ArgumentNullException.ThrowIfNull(run);
+    return from input in _loadInputs(run)
+      from output in Transform(input)
+      from _ in _saveOutputs(run, output)
+      select FlowUnit.Default;
+  }
 }

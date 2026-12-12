@@ -580,6 +580,10 @@ internal sealed class StateLocking
     }
   }
 
-  internal static Task Jitter(CancellationToken cancellationToken) =>
-    Task.Delay(Random.Shared.Next(5, 40), cancellationToken);
+  /// <summary>
+  /// A short random pause on <see cref="Clock"/> before trying a contended
+  /// lock record again, so writers that collided don't collide again in step.
+  /// </summary>
+  internal Task Jitter(CancellationToken cancellationToken) =>
+    Task.Delay(TimeSpan.FromMilliseconds(Random.Shared.Next(5, 40)), Clock, cancellationToken);
 }

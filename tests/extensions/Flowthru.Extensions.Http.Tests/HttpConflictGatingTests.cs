@@ -242,8 +242,8 @@ public sealed class HttpConflictGatingTests
         transform,
         new IItem[] { input },
         new IItem[] { output },
-        loadInputs: () => input.Load(),
-        saveOutputs: v => output.Save(v)
+        loadInputs: _ => input.Load(),
+        saveOutputs: (_, v) => output.Save(v)
       );
 
     var flow = FlowBuilder.CreateFlow(

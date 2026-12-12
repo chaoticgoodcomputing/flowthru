@@ -40,7 +40,12 @@ public class StreamedSampleTests
     (
       (EffResult<ItemReport>.Success)
         await ((ICheckedItem)item)
-          .RunChecksAt(CheckAt.PreFlightSample, PreFlightPipeline.PreFlightSampleRows)
+          .RunStoredChecks(
+            CheckAt.PreFlightSample,
+            writtenByRun: false,
+            Flowthru.Core.Tests.Flow.TestRuns.With(),
+            PreFlightPipeline.PreFlightSampleRows
+          )
           .Run()
     ).Value;
 

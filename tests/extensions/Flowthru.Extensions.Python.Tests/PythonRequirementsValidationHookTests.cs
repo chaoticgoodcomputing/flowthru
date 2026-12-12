@@ -316,8 +316,8 @@ public class PythonRequirementsValidationHookTests
             transform: x => FlowIO.Pure(x),
             inputs: new IItem[] { input },
             outputs: new IItem[] { output },
-            loadInputs: () => input.Load(),
-            saveOutputs: v => output.Save(v)
+            loadInputs: _ => input.Load(),
+            saveOutputs: (_, v) => output.Save(v)
           )
         );
       }

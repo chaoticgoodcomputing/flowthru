@@ -252,7 +252,7 @@ public class WriteAuditPublishTests
   }
 
   [Test]
-  public async Task AStepThatSavesThroughTheItem_WritesItsStagingItem()
+  public async Task AStepThatSavesThroughItsRun_WritesItsStagingItem()
   {
     WriteJson(PathOf("orders.json"), Old);
     var catalog = Derived();
@@ -736,10 +736,10 @@ public class WriteAuditPublishTests
 
     public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
-    public FlowIO<FlowUnit> Execute() => FlowIO.Pure(FlowUnit.Default);
+    public FlowIO<FlowUnit> Execute(StepRun run) => FlowIO.Pure(FlowUnit.Default);
   }
 
-  /// <summary>A step that saves through the item itself, as a Python step does.</summary>
+  /// <summary>A hand-written step that saves through its run, as a Python step does.</summary>
   private sealed class SavesTo(string label, IItem<IEnumerable<Company>> item, Company[] rows)
     : IStepNode
   {
@@ -767,7 +767,8 @@ public class WriteAuditPublishTests
 
     public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
-    public FlowIO<FlowUnit> Execute() => item.Save(rows);
+    public FlowIO<FlowUnit> Execute(StepRun run) =>
+      Flowthru.Step.StepOutputs.Save(run, Flowthru.Step.StepOutputs.Of(item, rows));
   }
 
   /// <summary>An in-memory binding that appends, and can't delete what it holds.</summary>

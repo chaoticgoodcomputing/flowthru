@@ -119,11 +119,12 @@ checked item is refused:
 
 | Exit code | Meaning |
 |---|---|
-| `0` to `125` | That many items in scope (every item, or the `--item` selection) are marked invalid. Marks that were already there count, as do marks this check added. It counts items, not failed checks, and stops at 125. |
-| `255` | It couldn't check: a bad argument, an `--item` no Flow uses, Flows that don't build, recorded state a run would refuse, the state lock held by another operation (FT3030) or lost (FT4011), an item whose stored data couldn't be loaded, or an Error resource check that failed. This wins over a count. |
+| `0` to `125` | That many items in scope (every item, or the `--item` selection) are marked invalid. Marks that were already there count, as do marks this check added. An Error resource check that fails marks every item in scope that a Step writes through that resource. It counts items, not failed checks, and stops at 125. |
+| `255` | It couldn't check: a bad argument, an `--item` no Flow uses, Flows that don't build, recorded state a run would refuse, the state lock held by another operation (FT3030) or lost (FT4011), or an item whose stored data couldn't be loaded. This wins over a count. |
 
 An Error check that fails on an input no Step writes is printed, but it isn't counted: nothing
-marks or refuses that input. In cron, branch on the code:
+marks or refuses that input. The same goes for an Error resource check whose resource binds only
+such inputs. In cron, branch on the code:
 
 ```bash
 dotnet run -- check --env Production
@@ -228,24 +229,37 @@ unreadable, or missing an upgrader; nothing is written then) or the state lock i
 ## Cleaning up what runs created
 
 Before a run writes an item, it creates the schema and table the item needs when they are
-missing. Runs never drop anything, and a `--dry-run` creates nothing. A schema a run created is
-recorded, with its object ID, in the recorded metadata; `clean` drops those:
+missing. Runs never drop anything, and a `--dry-run` creates nothing. Each table and schema a run
+created is recorded, with its object ID, in the recorded metadata; `clean` drops exactly those:
 
 ```bash
-dotnet run -- clean                       # show which recorded schemas it would drop; drops nothing
-dotnet run -- clean --apply               # drop them, and every table in them
-dotnet run -- clean --catalog Warehouse   # only the namespaces this catalog's items live in
+dotnet run -- clean                       # list each recorded table and schema it would drop; drops nothing
+dotnet run -- clean --apply               # drop the tables, then each schema left empty
+dotnet run -- clean --catalog Warehouse   # only what this catalog's items use
 dotnet run -- clean adopt Orders.Staging  # record the existing schema this item lives in
 ```
 
-`clean --apply` drops each schema with `DROP SCHEMA … CASCADE`: every table and view in it goes,
-including ones no Flowthru item declares. An adopted schema (`clean adopt`) is dropped the same
-way, so adopt only a schema whose whole contents runs may discard. Run `clean` without `--apply`
-first to see the plan.
+`clean --apply` drops the tables runs created first, wherever they live: a schema a run created,
+an adopted schema, `public`, or a SQLite file. Then it drops each recorded schema that is empty
+once they are gone. Nothing is dropped with `CASCADE`: a table no run created, in `public` or in
+a recorded schema, survives, and a schema that still holds one is kept with its record, so a
+later `clean` drops it once it is empty. Adopting a schema (`clean adopt`) never adopts the tables
+in it. Flowthru's own state table, when a run created it, goes last, and only once the recorded
+metadata it holds records nothing `clean` keeps.
 
-`clean` drops a schema only while its object ID matches the record, so one recreated under
-the same name is refused and kept. A recorded schema that no longer exists is forgotten. A
-schema no run created is kept, with a hint to `clean adopt` it. It exits `0` when the plan is
-shown or applied, `1` when a schema is refused, a drop or adoption fails, the recorded
-metadata needs `flowthru migrate`, or the state lock is held, and `2` for an unknown catalog or
-item.
+The plan names each table and schema and what happens to it:
+
+```text
+⌫ drop table "staging"."orders" on tcp://db:5432/warehouse (Orders.Staging): created for Orders.Staging on 2026-12-11 09:30 UTC.
+⌫ drop table "public"."orders" on tcp://db:5432/warehouse (Orders): created for Orders on 2026-12-11 09:30 UTC.
+• keep schema "landing" on tcp://db:5432/warehouse (RawOrders): it still holds table "landing"."audit", which clean doesn't drop, so it is kept with its ownership record (created for RawOrders on 2026-12-11 09:30 UTC).
+⌫ drop schema "staging" on tcp://db:5432/warehouse (Orders.Staging): created for Orders.Staging on 2026-12-11 09:30 UTC.
+Nothing was dropped. Run with --apply to clean.
+```
+
+`clean` drops a table or schema only while its object ID matches the record, so one recreated
+under the same name is never dropped: a schema is refused and kept, a table is kept and its
+record removed. A recorded table or schema that no longer exists is forgotten. A schema no run
+created is kept, with a hint to `clean adopt` it. It exits `0` when the plan is shown or
+applied, `1` when something is refused, a drop or adoption fails, the recorded metadata needs
+`flowthru migrate`, or the state lock is held, and `2` for an unknown catalog or item.

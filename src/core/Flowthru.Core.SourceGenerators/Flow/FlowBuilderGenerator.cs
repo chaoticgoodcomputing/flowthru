@@ -328,18 +328,18 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
 
     // loadInputs closure — sequence inputs through bind
     sb.AppendLine(
-      $"    global::System.Func<global::Flowthru.Prelude.FlowIO<{tinType}>> loadInputs = () =>"
+      $"    global::System.Func<global::Flowthru.Flow.StepRun, global::Flowthru.Prelude.FlowIO<{tinType}>> loadInputs = run =>"
     );
     if (m == 1)
     {
-      sb.AppendLine("      global::Flowthru.Step.StepInputs.Load(i1);");
+      sb.AppendLine("      global::Flowthru.Step.StepInputs.Load(run, i1);");
     }
     else
     {
       sb.Append("      ");
       for (var i = 1; i <= m; i++)
       {
-        sb.Append($"global::Flowthru.Step.StepInputs.Load(i{i}).Bind(v{i} =>\n      ");
+        sb.Append($"global::Flowthru.Step.StepInputs.Load(run, i{i}).Bind(v{i} =>\n      ");
       }
       var values = string.Join(", ", Enumerable.Range(1, m).Select(i => $"v{i}"));
       sb.Append($"global::Flowthru.Prelude.FlowIO.Pure<{tinType}>(({values}))");
@@ -352,7 +352,7 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
 
     // saveOutputs closure — sequence saves through bind
     sb.AppendLine(
-      $"    global::System.Func<{toutType}, global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> saveOutputs = output =>"
+      $"    global::System.Func<global::Flowthru.Flow.StepRun, {toutType}, global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> saveOutputs = (run, output) =>"
     );
     EmitSaveOutputs(sb, n);
 
@@ -427,7 +427,9 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
           .Range(1, n)
           .Select(i => $"global::Flowthru.Step.StepOutputs.Of(o{i}, output.Item{i})")
           .ToArray();
-    sb.AppendLine($"      global::Flowthru.Step.StepOutputs.Save({string.Join(", ", outputs)});");
+    sb.AppendLine(
+      $"      global::Flowthru.Step.StepOutputs.Save(run, {string.Join(", ", outputs)});"
+    );
   }
 
   /// <summary>Destructure the <c>outputs</c> parameter into <c>o1..oN</c> locals.</summary>
@@ -680,10 +682,10 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
   {
     EmitTransformNullGuard(sb);
     sb.AppendLine(
-      "    global::System.Func<global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> loadInputs = () => global::Flowthru.Prelude.FlowIO.Pure(global::Flowthru.Prelude.FlowUnit.Default);"
+      "    global::System.Func<global::Flowthru.Flow.StepRun, global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> loadInputs = _ => global::Flowthru.Prelude.FlowIO.Pure(global::Flowthru.Prelude.FlowUnit.Default);"
     );
     sb.AppendLine(
-      "    global::System.Func<global::Flowthru.Prelude.FlowUnit, global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> saveOutputs = _ => global::Flowthru.Prelude.FlowIO.Pure(global::Flowthru.Prelude.FlowUnit.Default);"
+      "    global::System.Func<global::Flowthru.Flow.StepRun, global::Flowthru.Prelude.FlowUnit, global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> saveOutputs = (_, _) => global::Flowthru.Prelude.FlowIO.Pure(global::Flowthru.Prelude.FlowUnit.Default);"
     );
     sb.AppendLine(
       "    return Add(new global::Flowthru.Step.Step<global::Flowthru.Prelude.FlowUnit, global::Flowthru.Prelude.FlowUnit>("
@@ -717,10 +719,10 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     EmitTransformNullGuard(sb);
     EmitOutputDestructuring(sb, n);
     sb.AppendLine(
-      "    global::System.Func<global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> loadInputs = () => global::Flowthru.Prelude.FlowIO.Pure(global::Flowthru.Prelude.FlowUnit.Default);"
+      "    global::System.Func<global::Flowthru.Flow.StepRun, global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> loadInputs = _ => global::Flowthru.Prelude.FlowIO.Pure(global::Flowthru.Prelude.FlowUnit.Default);"
     );
     sb.AppendLine(
-      $"    global::System.Func<{toutType}, global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> saveOutputs = output =>"
+      $"    global::System.Func<global::Flowthru.Flow.StepRun, {toutType}, global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> saveOutputs = (run, output) =>"
     );
     EmitSaveOutputs(sb, n);
 
@@ -757,17 +759,17 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     EmitTransformNullGuard(sb);
     EmitInputDestructuring(sb, m);
     sb.AppendLine(
-      $"    global::System.Func<global::Flowthru.Prelude.FlowIO<{tinType}>> loadInputs = () =>"
+      $"    global::System.Func<global::Flowthru.Flow.StepRun, global::Flowthru.Prelude.FlowIO<{tinType}>> loadInputs = run =>"
     );
     if (m == 1)
     {
-      sb.AppendLine("      global::Flowthru.Step.StepInputs.Load(i1);");
+      sb.AppendLine("      global::Flowthru.Step.StepInputs.Load(run, i1);");
     }
     else
     {
       sb.Append("      ");
       for (var i = 1; i <= m; i++)
-        sb.Append($"global::Flowthru.Step.StepInputs.Load(i{i}).Bind(v{i} =>\n      ");
+        sb.Append($"global::Flowthru.Step.StepInputs.Load(run, i{i}).Bind(v{i} =>\n      ");
       var values = string.Join(", ", Enumerable.Range(1, m).Select(i => $"v{i}"));
       sb.Append($"global::Flowthru.Prelude.FlowIO.Pure<{tinType}>(({values}))");
       for (var i = 1; i <= m; i++)
@@ -776,7 +778,7 @@ public sealed class FlowBuilderGenerator : IIncrementalGenerator
     }
 
     sb.AppendLine(
-      "    global::System.Func<global::Flowthru.Prelude.FlowUnit, global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> saveOutputs = _ => global::Flowthru.Prelude.FlowIO.Pure(global::Flowthru.Prelude.FlowUnit.Default);"
+      "    global::System.Func<global::Flowthru.Flow.StepRun, global::Flowthru.Prelude.FlowUnit, global::Flowthru.Prelude.FlowIO<global::Flowthru.Prelude.FlowUnit>> saveOutputs = (_, _) => global::Flowthru.Prelude.FlowIO.Pure(global::Flowthru.Prelude.FlowUnit.Default);"
     );
     var inputsArray = string.Join(", ", Enumerable.Range(1, m).Select(i => $"i{i}"));
     sb.AppendLine(
