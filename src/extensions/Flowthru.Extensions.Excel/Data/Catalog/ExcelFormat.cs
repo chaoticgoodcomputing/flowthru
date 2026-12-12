@@ -7,7 +7,7 @@ namespace Flowthru.Data.Catalog;
 /// <summary>
 /// The Excel format: one worksheet of an .xlsx workbook, read as
 /// <typeparamref name="TRow"/> rows. Built with
-/// <c>.Bind(b =&gt; b.Excel().WithSheet(…).AtPath(…))</c>; inspecting it
+/// <c>.Bind(b =&gt; b.Excel().WithSheet(…).OnLocal(…).At(…))</c>; inspecting it
 /// performs no I/O. Excel items are read-only, and a workbook is read whole,
 /// so the format neither streams nor stages.
 /// </summary>
@@ -100,7 +100,7 @@ public sealed record ExcelFormat<TRow> : FileFormat<IEnumerable<TRow>, ExcelForm
     if (Sheet is null)
       throw new InvalidOperationException(
         "The excel format requires WithSheet(...): "
-          + ".Bind(b => b.Excel().WithSheet(\"Sheet1\").AtPath(\"…\"))."
+          + ".Bind(b => b.Excel().WithSheet(\"Sheet1\").OnLocal(root).At(\"…\"))."
       );
     var format = NullValues is null
       ? new ExcelFormatSerializer<TRow>(Sheet)

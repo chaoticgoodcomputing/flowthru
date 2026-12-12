@@ -431,7 +431,7 @@ internal class EFCoreDocumentStore : IStorageMedium, ISupportsStateLock, ISuppor
       [
         $"{_contextName} uses the EF Core InMemory provider, which keeps nothing once the "
           + "process ends. Keep Flowthru's state in a relational database, or in a local file "
-          + "(b.Json().AtPath(\"metadata.json\")).",
+          + "(b.Json().OnLocal(root).At(\"metadata.json\")).",
       ];
     if (!probe.Database.IsRelational())
       return
