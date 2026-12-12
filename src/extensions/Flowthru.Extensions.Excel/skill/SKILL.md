@@ -32,7 +32,9 @@ public IItem<IEnumerable<ShuttleSchema>> Shuttles =>
   Declare(
     Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
       .CheckConformsToSchema()
-      .Bind(b => b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/shuttles.xlsx"))
+      .Bind(b =>
+        b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/shuttles.xlsx")
+      )
   );
 ```
 _(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Data/_01_Raw/Catalog.Raw.cs))_

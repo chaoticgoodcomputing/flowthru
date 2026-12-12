@@ -28,7 +28,11 @@ dotnet add package Flowthru.Extensions.Parquet
 public IItem<IEnumerable<PreprocessedShuttleSchema>> PreprocessedShuttles =>
   Declare(
     Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
-      .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_02_Intermediate/Datasets/preprocessed_shuttles.parquet"))
+      .Bind(b =>
+        b.Parquet()
+          .OnLocal(LocalRoot.Data)
+          .At("_02_Intermediate/Datasets/preprocessed_shuttles.parquet")
+      )
   );
 ```
 _(source: [`Spaceflights/Catalog.Intermediate.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Data/_02_Intermediate/Catalog.Intermediate.cs))_
