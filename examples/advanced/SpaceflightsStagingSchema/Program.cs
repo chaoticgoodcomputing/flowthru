@@ -150,8 +150,7 @@ public class Program
   /// </summary>
   private static string StartContainer(IServiceCollection services)
   {
-    var pg = new PostgreSqlBuilder()
-      .WithImage("postgres:17")
+    var pg = new PostgreSqlBuilder("postgres:17")
       .WithDatabase("spaceflights")
       .WithUsername("flowthru")
       .WithPassword("flowthru")
