@@ -151,6 +151,8 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT1418 | Removed `StorageTraits` member | [FT1418](./FT1418.md) |
 | FT1419 | Recorded metadata item isn't declared `.Persistent()` | [FT1419](./FT1419.md) |
 | FT1420 | `BindRecordedMetadata` override returns an untyped binding | [FT1420](./FT1420.md) |
+| FT1421 | `.AtPath(…)` given a relative path | [FT1421](./FT1421.md) |
+| FT1422 | The data root is replaced by named roots | [FT1422](./FT1422.md) |
 | FT1425 | Step output whose binding can only be read | [FT1425](./FT1425.md) |
 | FT1426 | Item declaration binds twice | [FT1426](./FT1426.md) |
 | FT1427 | .CheckExists() is on by default | [FT1427](./FT1427.md) |
@@ -174,6 +176,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT3014 | Pre-flight: cache manifest refused | [FT3014](./FT3014.md) |
 | FT3015 | Pre-flight: check timing a step can't honor | [FT3015](./FT3015.md) |
 | FT3016 | Pre-flight: a selector matches nothing | [FT3016](./FT3016.md) |
+| FT3019 | Pre-flight: a root isn't bound | [FT3019](./FT3019.md) |
 | FT3020 | Pre-flight: recorded state needs `flowthru migrate` | [FT3020](./FT3020.md) |
 | FT3021 | Pre-flight: recorded metadata refused | [FT3021](./FT3021.md) |
 | FT3022 | Pre-flight: a staging item can't be published | [FT3022](./FT3022.md) |
