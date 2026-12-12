@@ -4,6 +4,7 @@ using Flowthru.Data.Storage.S3;
 using Flowthru.Extensions.AWS.S3.Tests.Backends;
 using Flowthru.Extensions.AWS.S3.Tests.Support;
 using Flowthru.Hosting;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Storage;
 using Microsoft.Extensions.Configuration;
@@ -17,6 +18,7 @@ namespace Flowthru.Extensions.AWS.S3.Tests.Laws;
 /// object stages at the same name under <c>.staging/</c> beside it, and the
 /// two pair in place.
 /// </summary>
+[LawsSubject(typeof(S3Medium))]
 [TestFixture]
 [Category("AwsS3")]
 [Category("Laws")]
@@ -55,11 +57,58 @@ public class S3MediumStageableLaws : IStageableBindingLaws<IEnumerable<S3Order>>
 }
 
 /// <summary>
+/// Runs <see cref="IInPlacePublishBindingLaws"/> against <see cref="S3Medium"/>,
+/// whose factory comes from <c>UseLocalS3</c> over the scratch directory.
+/// </summary>
+[LawsSubject(typeof(S3Medium))]
+[TestFixture]
+[Category("AwsS3")]
+[Category("Laws")]
+public class S3MediumInPlacePublishLaws : IInPlacePublishBindingLaws
+{
+  private ServiceProvider? _services;
+  private string? _servicesRoot;
+
+  [TearDown]
+  public void DisposeServices()
+  {
+    _services?.Dispose();
+    _services = null;
+  }
+
+  protected override IInPlacePublishBinding CreateBinding()
+  {
+    var binding = Item.Of<IEnumerable<S3Order>>("Orders")
+      .Bind(b => b.Json().OnS3("demo").At("raw/orders.json"))
+      .Binding!;
+    return (IInPlacePublishBinding)
+      ((IBinding<IEnumerable<S3Order>, object, object>)binding).MediumPart;
+  }
+
+  protected override BindingContext Context
+  {
+    get
+    {
+      if (_services is null || _servicesRoot != Scratch)
+      {
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        services.AddFlowthru(b => b.UseLocalS3(Scratch));
+        _services = services.BuildServiceProvider();
+        _servicesRoot = Scratch;
+      }
+      return new BindingContext(services: _services).ForItem("Orders");
+    }
+  }
+}
+
+/// <summary>
 /// Runs <see cref="ISupportsInPlacePublishLaws"/> against
 /// <see cref="S3StorageMedium"/>: a server-side copy, then the staging object
 /// is deleted. Over the offline gateway always, and over a live bucket (S3 or
 /// MinIO) when one is configured.
 /// </summary>
+[LawsSubject(typeof(S3StorageMedium))]
 [TestFixture(typeof(LocalFileS3Backend))]
 [TestFixture(typeof(LiveS3Backend))]
 [Category("AwsS3")]

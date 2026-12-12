@@ -1,5 +1,6 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Hosting;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Catalog;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,6 +12,7 @@ namespace Flowthru.Extensions.AWS.S3.Tests.Laws;
 /// with its factory from <c>UseLocalS3</c> so objects live under the scratch
 /// directory.
 /// </summary>
+[LawsSubject(typeof(S3Medium))]
 [TestFixture]
 [Category("AwsS3")]
 public class S3MediumByteAddressableLaws : IByteAddressableBindingLaws

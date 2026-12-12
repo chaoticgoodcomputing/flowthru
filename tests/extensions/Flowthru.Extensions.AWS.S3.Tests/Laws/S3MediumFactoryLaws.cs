@@ -3,6 +3,7 @@ using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.S3;
 using Flowthru.Data.Storage.S3.Local;
 using Flowthru.Hosting;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Catalog;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,6 +15,7 @@ namespace Flowthru.Extensions.AWS.S3.Tests.Laws;
 /// factory a host registers with <c>UseS3</c>, over a file-backed gateway
 /// that counts the operations it serves.
 /// </summary>
+[LawsSubject(typeof(S3MediumFactory))]
 [TestFixture]
 [Category("AwsS3")]
 public class S3MediumFactoryLaws : IStorageMediumFactoryLaws<S3Medium>

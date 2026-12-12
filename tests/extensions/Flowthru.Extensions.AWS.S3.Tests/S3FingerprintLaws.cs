@@ -1,6 +1,7 @@
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.S3;
 using Flowthru.Data.Storage.S3.Local;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Extensions.AWS.S3.Tests;
@@ -10,6 +11,7 @@ namespace Flowthru.Extensions.AWS.S3.Tests;
 /// over the local stub. The mutator overwrites the object with different bytes so
 /// the content hash — and therefore the ETag-derived fingerprint — changes.
 /// </summary>
+[LawsSubject(typeof(S3StorageMedium))]
 [TestFixture]
 public class S3FingerprintLaws : ISupportsFingerprintLaws
 {
