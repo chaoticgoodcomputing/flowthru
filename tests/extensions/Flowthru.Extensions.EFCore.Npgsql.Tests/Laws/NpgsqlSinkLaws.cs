@@ -1,8 +1,10 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore.Npgsql;
+using Flowthru.Data.Storage.EFCore.Npgsql.Internal;
 using Flowthru.Extensions.EFCore.Npgsql.Tests.Fixtures;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Prelude;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,6 +19,7 @@ namespace Flowthru.Extensions.EFCore.Npgsql.Tests.Laws;
 /// database per law. Needs PostgreSQL: Docker, or
 /// <c>FLOWTHRU_PG_TEST_CONNSTRING</c> pointing at a server.
 /// </summary>
+[LawsSubject(typeof(NpgsqlStreamingSink<>))]
 [TestFixture]
 [Category("RequiresDocker")]
 public class NpgsqlStreamingSinkLaws : IFlowSinkLaws<TransferRecord>
@@ -109,6 +112,7 @@ public class NpgsqlStreamingSinkLaws : IFlowSinkLaws<TransferRecord>
 /// <c>WithQuery</c> filters the table hands out: it refuses every write, so
 /// a load can't replace the rows the filter hides. It never connects.
 /// </summary>
+[LawsSubject(typeof(RefusingSink<>))]
 [TestFixture]
 public class NpgsqlRefusingSinkLaws : IFlowSinkLaws<TransferRecord>
 {

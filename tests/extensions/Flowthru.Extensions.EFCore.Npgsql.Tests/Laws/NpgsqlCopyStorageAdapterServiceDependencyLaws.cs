@@ -1,6 +1,7 @@
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore.Npgsql;
 using Flowthru.Extensions.EFCore.Npgsql.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,6 +13,7 @@ namespace Flowthru.Extensions.EFCore.Npgsql.Tests.Laws;
 /// is never opened: building the adapter and reading its dependencies is
 /// zero-I/O.
 /// </summary>
+[LawsSubject(typeof(NpgsqlCopyStorageAdapter<>))]
 [TestFixture]
 public class NpgsqlCopyStorageAdapterServiceDependencyLaws
   : IHasServiceDependenciesLaws<IEnumerable<TransferRecord>>
