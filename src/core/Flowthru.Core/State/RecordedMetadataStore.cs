@@ -24,6 +24,15 @@ public sealed record InvalidityChange(InvalidItemMark? Mark, DateTimeOffset At);
 public sealed record OwnershipChange(OwnershipRecord? Record, DateTimeOffset At);
 
 /// <summary>
+/// A change to a table's ownership record: <see cref="Record"/> made, or
+/// removed when <c>null</c> (the table was dropped), at <see cref="At"/>.
+/// Saves merge changes last-write-wins by <see cref="At"/>.
+/// </summary>
+/// <param name="Record">The new record; <c>null</c> when the record is removed.</param>
+/// <param name="At">When the change was made.</param>
+public sealed record TableOwnershipChange(TableOwnershipRecord? Record, DateTimeOffset At);
+
+/// <summary>
 /// Load and save helpers for the <see cref="IItem{T}"/> over a catalog's
 /// <see cref="RecordedMetadata"/>.
 /// </summary>
@@ -152,11 +161,36 @@ public static class RecordedMetadataStore
     IItem<RecordedMetadata> item,
     IReadOnlyDictionary<string, OwnershipChange> changes,
     CancellationToken cancellationToken = default
+  ) =>
+    SaveOwnershipAsync(
+      item,
+      changes,
+      new Dictionary<string, TableOwnershipChange>(StringComparer.Ordinal),
+      cancellationToken
+    );
+
+  /// <summary>
+  /// Merge namespace ownership <paramref name="namespaces"/>, keyed by
+  /// namespace key, and table ownership <paramref name="tables"/>, keyed by
+  /// table key, into the stored document (re-loaded just before saving) and
+  /// write it in one save, as <see cref="SaveAsync"/> does for invalid marks.
+  /// Each change replaces the stored record when it is at least as recent.
+  /// </summary>
+  /// <returns>
+  /// <c>false</c> when the changes weren't saved: the document can't be used,
+  /// or writing it failed.
+  /// </returns>
+  public static Task<bool> SaveOwnershipAsync(
+    IItem<RecordedMetadata> item,
+    IReadOnlyDictionary<string, OwnershipChange> namespaces,
+    IReadOnlyDictionary<string, TableOwnershipChange> tables,
+    CancellationToken cancellationToken = default
   )
   {
     ArgumentNullException.ThrowIfNull(item);
-    ArgumentNullException.ThrowIfNull(changes);
-    return changes.Count == 0
+    ArgumentNullException.ThrowIfNull(namespaces);
+    ArgumentNullException.ThrowIfNull(tables);
+    return namespaces.Count == 0 && tables.Count == 0
       ? Task.FromResult(true)
       : UpdateAsync(
         item,
@@ -165,7 +199,14 @@ public static class RecordedMetadataStore
           {
             OwnedNamespaces = Merge(
               stored.OwnedNamespaces,
-              changes,
+              namespaces,
+              r => r.RecordedAt,
+              c => c.Record,
+              c => c.At
+            ),
+            OwnedTables = Merge(
+              stored.OwnedTables,
+              tables,
               r => r.RecordedAt,
               c => c.Record,
               c => c.At

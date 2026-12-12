@@ -23,8 +23,8 @@ namespace Flowthru.State;
 /// <para>
 /// <strong>Sections.</strong> Each kind of durable state is a typed section:
 /// a property of its own, added with a schema bump and an upgrader:
-/// <see cref="InvalidItems"/>, then <see cref="OwnedNamespaces"/>. Recorded
-/// table metadata is expected to follow.
+/// <see cref="InvalidItems"/>, then <see cref="OwnedNamespaces"/>, then
+/// <see cref="OwnedTables"/>. Recorded table metadata is expected to follow.
 /// </para>
 /// </remarks>
 /// <param name="SchemaVersion">The document's schema version (<see cref="RecordedMetadataSchema"/>).</param>
@@ -35,6 +35,11 @@ public sealed record RecordedMetadata(
 ) : IStructuredSerializable
 {
   private readonly IReadOnlyDictionary<string, OwnershipRecord>? _ownedNamespaces;
+
+  private readonly IReadOnlyDictionary<string, TableOwnershipRecord>? _ownedTables;
+
+  private static readonly IReadOnlyDictionary<string, TableOwnershipRecord> NoTables =
+    new Dictionary<string, TableOwnershipRecord>(StringComparer.Ordinal);
 
   private static readonly IReadOnlyDictionary<string, OwnershipRecord> NoOwners = new Dictionary<
     string,
@@ -66,7 +71,7 @@ public sealed record RecordedMetadata(
 
   /// <summary>
   /// The namespaces Flowthru created or a user adopted, which
-  /// <c>flowthru clean</c> may drop, by
+  /// <c>flowthru clean</c> may drop once they are empty, by
   /// <see cref="Flowthru.Data.Storage.StorageNamespace.Key"/>. A namespace
   /// with no record is never dropped.
   /// </summary>
@@ -74,6 +79,17 @@ public sealed record RecordedMetadata(
   {
     get => _ownedNamespaces ?? NoOwners;
     init => _ownedNamespaces = value;
+  }
+
+  /// <summary>
+  /// The tables Flowthru created, which <c>flowthru clean</c> may drop, by
+  /// <see cref="Flowthru.Data.Storage.StorageTable.Key"/>. A table with no
+  /// record is never dropped.
+  /// </summary>
+  public IReadOnlyDictionary<string, TableOwnershipRecord> OwnedTables
+  {
+    get => _ownedTables ?? NoTables;
+    init => _ownedTables = value;
   }
 
   /// <summary>An empty document at the current schema version.</summary>
@@ -95,9 +111,10 @@ public static class RecordedMetadataSchema
   ///   <item><c>1</c>: invalid-item marks, moved out of the version 3 cache manifest.</item>
   ///   <item><c>2</c>: ownership records of the namespaces <c>flowthru clean</c> may drop.</item>
   ///   <item><c>3</c>: each invalid mark keyed by every check it failed, with the check's definition and the fingerprint of the data it judged.</item>
+  ///   <item><c>4</c>: ownership records of the tables Flowthru created; a namespace record from before says its tables went unrecorded.</item>
   /// </list>
   /// </remarks>
-  public const int CurrentVersion = 3;
+  public const int CurrentVersion = 4;
 
   /// <summary>The document name <c>flowthru migrate</c> and upgraders use for recorded metadata.</summary>
   public const string Document = "flowthru.metadata";

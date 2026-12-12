@@ -96,6 +96,43 @@ public class RecordedMetadataMarkFailuresUpgraderLaws : IDocumentUpgraderLaws
     };
 }
 
+/// <summary>
+/// Runs <see cref="IDocumentUpgraderLaws"/> against Core's
+/// <see cref="RecordedMetadataTableOwnershipUpgrader"/>: version 3 recorded
+/// metadata gains an empty table-ownership section, and a namespace record
+/// that isn't an object can't be upgraded.
+/// </summary>
+[TestFixture]
+public class RecordedMetadataTableOwnershipUpgraderLaws : IDocumentUpgraderLaws
+{
+  protected override IDocumentUpgrader CreateUpgrader() =>
+    new RecordedMetadataTableOwnershipUpgrader();
+
+  protected override JsonObject SampleDocument =>
+    Metadata(
+      new JsonObject
+      {
+        ["Namespace"] = "schema \"staging\"",
+        ["ObjectId"] = "16385",
+        ["Catalog"] = "Warehouse",
+        ["Item"] = "Orders.Staging",
+        ["Store"] = "EFCoreStorageAdapter`1",
+        ["Origin"] = "Created",
+        ["RecordedAt"] = "2026-12-01T00:00:00+00:00",
+      }
+    );
+
+  protected override JsonObject? UnupgradableDocument => Metadata(JsonValue.Create("nope")!);
+
+  private static JsonObject Metadata(JsonNode record) =>
+    new()
+    {
+      ["SchemaVersion"] = 3,
+      ["InvalidItems"] = new JsonObject(),
+      ["OwnedNamespaces"] = new JsonObject { ["pg|db|staging"] = record },
+    };
+}
+
 /// <summary>Runs <see cref="IDocumentUpgraderLaws"/> against the test double <see cref="RenameUpgrader"/>.</summary>
 [TestFixture]
 public class RenameUpgraderLaws : IDocumentUpgraderLaws
