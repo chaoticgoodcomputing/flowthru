@@ -284,42 +284,6 @@ public class CheckCacheTests
     );
   }
 
-  [Test]
-  public void AnInvalidMark_StandsUntilCleared_AndIsReportedAsAChange()
-  {
-    var clock = new Clock(T0);
-    var cache = new CheckCache(CacheManifest.Empty, clock);
-    cache.MarkInvalid(
-      "Companies",
-      TestMarks.Failed("ids-should-be-unique", "ids should be unique", "2 duplicates")
-    );
-
-    var change = cache.InvalidityChanges()["Companies"];
-    Assert.That(change.Mark?.Earliest().Key, Is.EqualTo("ids-should-be-unique"));
-    var reloaded = new CheckCache(
-      CacheManifest.Empty,
-      new Dictionary<string, InvalidItemMark> { ["Companies"] = change.Mark! },
-      clock
-    );
-    Assert.That(
-      reloaded.InvalidMark("Companies")?.Earliest().Key,
-      Is.EqualTo("ids-should-be-unique")
-    );
-    Assert.That(
-      cache.ApplyTo(CacheManifest.Empty).Items,
-      Is.Empty,
-      "marks aren't cache: the manifest never holds them"
-    );
-
-    clock.Now = T0.AddMinutes(1);
-    reloaded.ClearInvalid("Companies");
-    Assert.That(reloaded.InvalidMark("Companies"), Is.Null);
-    Assert.That(
-      reloaded.InvalidityChanges()["Companies"],
-      Is.EqualTo(new Flowthru.State.InvalidityChange(null, T0.AddMinutes(1)))
-    );
-  }
-
   // ── Observed values ─────────────────────────────────────────
 
   [Test]

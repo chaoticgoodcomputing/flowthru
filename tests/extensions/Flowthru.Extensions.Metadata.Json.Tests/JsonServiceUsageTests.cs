@@ -73,8 +73,8 @@ public class JsonServiceUsageTests
         x => FlowIO.Pure(x),
         new IItem[] { root },
         new IItem[] { output },
-        loadInputs: () => root.Load(),
-        saveOutputs: v => output.Save(v),
+        loadInputs: _ => root.Load(),
+        saveOutputs: (_, v) => output.Save(v),
         serviceDependencies: deps
       );
 

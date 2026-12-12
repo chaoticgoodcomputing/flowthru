@@ -1,3 +1,4 @@
+using Flowthru.Core.Tests.Flow;
 using System.Text;
 using Flowthru.Core.Tests.Storage;
 using Flowthru.Data.Catalog;
@@ -23,6 +24,9 @@ namespace Flowthru.Core.Tests.Catalog;
 [TestFixture]
 public class InPlaceViewTests
 {
+  /// <summary>A step of a run with no recorded state.</summary>
+  private static StepRun AStep => new(TestRuns.With(), outputsStaged: false, redirectsToStaging: false);
+
   private string _dir = null!;
 
   [SetUp]
@@ -132,7 +136,7 @@ public class InPlaceViewTests
 
     var result = await output
       .InPlace()
-      .WriteBytes(location => EngineWrites(location, """[{"Id":-1,"Name":"bad"}]"""))
+      .WriteBytes(AStep, location => EngineWrites(location, """[{"Id":-1,"Name":"bad"}]"""))
       .Run();
 
     var failure = (RuntimeError.CheckFailed)((EffResult<FlowUnit>.Failure)result).Error;
@@ -154,7 +158,7 @@ public class InPlaceViewTests
 
     var result = await output
       .InPlace()
-      .WriteBytes(location =>
+      .WriteBytes(AStep, location =>
       {
         written = ((ByteLocation.LocalFile)location).Path;
         return EngineWrites(location, """[{"Id":1,"Name":"ok"}]""");
@@ -180,7 +184,7 @@ public class InPlaceViewTests
 
     var result = await output
       .InPlace()
-      .WriteBytes(location =>
+      .WriteBytes(AStep, location =>
       {
         written = ((ByteLocation.LocalFile)location).Path;
         return EngineWrites(location, "bad");
@@ -208,7 +212,7 @@ public class InPlaceViewTests
         .Bind(b => b.Text().AtPath(path))
     );
 
-    var result = await output.InPlace().WriteBytes(location => EngineWrites(location, "bad")).Run();
+    var result = await output.InPlace().WriteBytes(AStep, location => EngineWrites(location, "bad")).Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Success>(), result.ToString());
   }
@@ -522,7 +526,8 @@ public class InPlaceViewTests
 
     public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
-    public FlowIO<FlowUnit> Execute() => output.WriteBytes(l => EngineWrites(l, content));
+    public FlowIO<FlowUnit> Execute(StepRun run) =>
+      output.WriteBytes(run, l => EngineWrites(l, content));
   }
 
   /// <summary>

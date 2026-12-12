@@ -205,8 +205,8 @@ public class CacheEndToEndTests
       },
       inputs: new IItem[] { catalog.Input },
       outputs: new IItem[] { catalog.Output },
-      loadInputs: () => catalog.Input.Load(),
-      saveOutputs: result => catalog.Output.Save(result),
+      loadInputs: _ => catalog.Input.Load(),
+      saveOutputs: (_, result) => catalog.Output.Save(result),
       codeVersion: "transform-v1"
     );
 

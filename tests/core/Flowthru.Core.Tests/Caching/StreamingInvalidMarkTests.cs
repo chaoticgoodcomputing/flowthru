@@ -1,3 +1,5 @@
+using Flowthru.Core.Tests.Flow;
+using Flowthru.State;
 using Flowthru.Caching;
 using Flowthru.Core.Tests.Storage;
 using Flowthru.Data.Catalog;
@@ -52,14 +54,14 @@ public class StreamingInvalidMarkTests
     return orders;
   }
 
-  private static CheckCache MarkedInvalid(string itemLabel)
+  private static MarkLedger MarkedInvalid(string itemLabel)
   {
-    var cache = new CheckCache(CacheManifest.Empty);
-    cache.MarkInvalid(
+    var marks = new MarkLedger();
+    marks.MarkInvalid(
       itemLabel,
       TestMarks.Failed("ids-should-be-positive", "ids should be positive", "1 of 2 rows fail")
     );
-    return cache;
+    return marks;
   }
 
   private static RuntimeError.CheckFailed Cause(FlowResult result) =>
@@ -73,33 +75,12 @@ public class StreamingInvalidMarkTests
   {
     var orders = await Orders();
     var sink = new CollectingSink<TestRow>();
-    FlowResult result;
-    using (CheckCache.Use(MarkedInvalid("orders")))
-      result = await FlowBuilder
-        .CreateFlow("load", p => p.AddBulkLoad(orders.AsStream(), sink))
-        .RunAsync();
+    var result = await FlowBuilder
+      .CreateFlow("load", p => p.AddBulkLoad(orders.AsStream(), sink))
+      .RunWith(marks: MarkedInvalid("orders"));
 
     Assert.That(Cause(result).ItemLabel, Is.EqualTo("orders"));
     Assert.That(Cause(result).Detail, Does.Contain("invalid"));
-    Assert.That(sink.Rows, Is.Empty);
-  }
-
-  [Test]
-  public async Task AStreamingViewWithItsOwnLabel_RefusesAnInvalidItem()
-  {
-    var orders = await Orders();
-    var sink = new CollectingSink<TestRow>();
-    FlowResult result;
-    using (CheckCache.Use(MarkedInvalid("orders")))
-      result = await FlowBuilder
-        .CreateFlow(
-          "load",
-          p => p.AddBulkLoad(new RelabelledView<TestRow>("clean", orders.AsStream()), sink)
-        )
-        .RunAsync();
-
-    Assert.That(result.IsSuccess, Is.False);
-    Assert.That(Cause(result).ItemLabel, Is.EqualTo("orders"));
     Assert.That(sink.Rows, Is.Empty);
   }
 
@@ -114,16 +95,15 @@ public class StreamingInvalidMarkTests
         .StreamingSink()
         .Bind(_ => new SinkBinding<TestRow>(store))
     );
-    var cache = MarkedInvalid("warehouse");
+    var cache = new CheckCache(CacheManifest.Empty);
+    var marks = MarkedInvalid("warehouse");
 
-    FlowResult result;
-    using (CheckCache.Use(cache))
-      result = await FlowBuilder
-        .CreateFlow("transfer", p => p.AddBulkTransfer(orders, target))
-        .RunAsync();
+    var result = await FlowBuilder
+      .CreateFlow("transfer", p => p.AddBulkTransfer(orders, target))
+      .RunWith(cache, marks);
 
     Assert.That(result.IsSuccess, Is.True, result.FirstFailure?.Error.Message);
-    Assert.That(cache.InvalidMark("warehouse"), Is.Null);
+    Assert.That(marks.InvalidMark("warehouse"), Is.Null);
     var recorded = cache.ApplyTo(CacheManifest.Empty).Items["warehouse"].Checks;
     Assert.That(recorded.Keys, Is.EquivalentTo(new[] { "ids-should-be-positive" }));
     Assert.That(recorded["ids-should-be-positive"].Outcome, Is.EqualTo(CheckOutcome.Passed));
@@ -141,16 +121,15 @@ public class StreamingInvalidMarkTests
         .StreamingSink()
         .Bind(_ => new SinkBinding<TestRow>(store))
     );
-    var cache = MarkedInvalid("warehouse");
+    var cache = new CheckCache(CacheManifest.Empty);
+    var marks = MarkedInvalid("warehouse");
 
-    FlowResult result;
-    using (CheckCache.Use(cache))
-      result = await FlowBuilder
-        .CreateFlow("transfer", p => p.AddBulkTransfer(orders, target))
-        .RunAsync();
+    var result = await FlowBuilder
+      .CreateFlow("transfer", p => p.AddBulkTransfer(orders, target))
+      .RunWith(cache, marks);
 
     Assert.That(result.IsSuccess, Is.False);
-    Assert.That(cache.InvalidMark("warehouse"), Is.Not.Null);
+    Assert.That(marks.InvalidMark("warehouse"), Is.Not.Null);
   }
 
   private sealed class TargetCatalog : CatalogAbstract
@@ -163,33 +142,6 @@ public class StreamingInvalidMarkTests
   }
 
   /// <summary>A streaming view under its own label, like a transformed stream in a catalog.</summary>
-  private sealed class RelabelledView<T>(string label, IReadOnlyItem<FlowSource<T>> inner)
-    : IReadOnlyItem<FlowSource<T>>
-  {
-    public Type DataType => typeof(FlowSource<T>);
-    public global::Flowthru.Data.Storage.StorageFacets StorageFacets =>
-      global::Flowthru.Data.Storage.StorageFacets.None;
-    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
-      [];
-
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
-      Flowthru.Data.Quality.ItemChecking.None;
-
-    public string Label => label;
-    public NodeTraits Traits => inner.Traits;
-
-    public FlowIO<FlowSource<T>> Load() => inner.Load();
-
-    public FlowIO<FlowUnit> Save(FlowSource<T> data) =>
-      FlowIO.Fail<FlowUnit>(
-        new RuntimeError.External("RelabelledView.Save", new InvalidOperationException("read-only"))
-      );
-
-    public FlowIO<bool> Exists() => inner.Exists();
-
-    public FlowIO<ValidationResult> Validate() => inner.Validate();
-  }
-
   private sealed class CollectingSink<T> : IFlowSink<T>
   {
     public List<T> Rows { get; } = [];

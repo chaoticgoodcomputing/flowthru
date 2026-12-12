@@ -1,4 +1,5 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Step;
 using Flowthru.Tests.Kits.Catalog;
@@ -153,7 +154,7 @@ public abstract class IStepNodeLaws : INodeLaws
     var step = CreateStep();
     await PrepareInputs(step);
 
-    await Ok(step.Execute());
+    await Ok(step.Execute(StepRun.Detached(step)));
 
     if (OutputsExistAfterExecute)
       foreach (var output in step.Outputs)

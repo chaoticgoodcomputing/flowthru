@@ -350,12 +350,13 @@ public class ParallelFlowSchedulerTests
 
     public Task<FlowResult> ExecuteAsync(
       BuiltFlow flow,
+      RunState run,
       ExecutionOptions options,
       CancellationToken cancellationToken = default
     )
     {
       _trace.Add(flow.Label);
-      return new ParallelFlowScheduler().ExecuteAsync(flow, options, cancellationToken);
+      return new ParallelFlowScheduler().ExecuteAsync(flow, run, options, cancellationToken);
     }
   }
 }

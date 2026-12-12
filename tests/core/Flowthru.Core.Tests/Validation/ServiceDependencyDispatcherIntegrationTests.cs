@@ -82,8 +82,8 @@ public class ServiceDependencyDispatcherIntegrationTests
           transform: _ => FlowIO.Pure(0),
           inputs: System.Array.Empty<IItem>(),
           outputs: new IItem[] { output },
-          loadInputs: () => FlowIO.Pure(FlowUnit.Default),
-          saveOutputs: value => output.Save(value),
+          loadInputs: _ => FlowIO.Pure(FlowUnit.Default),
+          saveOutputs: (_, value) => output.Save(value),
           serviceDependencies: new[] { (ServiceDependency)new ServiceDependency.External(extRef) }
         );
         b.Add(step);
@@ -202,8 +202,8 @@ public class ServiceDependencyDispatcherIntegrationTests
           transform: _ => FlowIO.Pure(FlowUnit.Default),
           inputs: System.Array.Empty<IItem>(),
           outputs: System.Array.Empty<IItem>(),
-          loadInputs: () => FlowIO.Pure(FlowUnit.Default),
-          saveOutputs: _ => FlowIO.Pure(FlowUnit.Default),
+          loadInputs: _ => FlowIO.Pure(FlowUnit.Default),
+          saveOutputs: (_, _) => FlowIO.Pure(FlowUnit.Default),
           serviceDependencies: new[]
           {
             (ServiceDependency)new ServiceDependency.External(sharedRef),
@@ -214,8 +214,8 @@ public class ServiceDependencyDispatcherIntegrationTests
           transform: _ => FlowIO.Pure(FlowUnit.Default),
           inputs: System.Array.Empty<IItem>(),
           outputs: System.Array.Empty<IItem>(),
-          loadInputs: () => FlowIO.Pure(FlowUnit.Default),
-          saveOutputs: _ => FlowIO.Pure(FlowUnit.Default),
+          loadInputs: _ => FlowIO.Pure(FlowUnit.Default),
+          saveOutputs: (_, _) => FlowIO.Pure(FlowUnit.Default),
           serviceDependencies: new[]
           {
             (ServiceDependency)new ServiceDependency.External(sharedRef),
@@ -252,8 +252,8 @@ public class ServiceDependencyDispatcherIntegrationTests
           transform: _ => FlowIO.Pure(FlowUnit.Default),
           inputs: System.Array.Empty<IItem>(),
           outputs: System.Array.Empty<IItem>(),
-          loadInputs: () => FlowIO.Pure(FlowUnit.Default),
-          saveOutputs: _ => FlowIO.Pure(FlowUnit.Default),
+          loadInputs: _ => FlowIO.Pure(FlowUnit.Default),
+          saveOutputs: (_, _) => FlowIO.Pure(FlowUnit.Default),
           serviceDependencies: new[] { ServiceDependency.Of<EmptyCatalog>() }
         );
         b.Add(step);

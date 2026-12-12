@@ -1,3 +1,4 @@
+using Flowthru.State;
 using Flowthru.Caching;
 using Flowthru.Core.Tests.Storage;
 using Flowthru.Data.Catalog;
@@ -50,9 +51,9 @@ public class StreamedCheckTimingTests
         (RuntimeError.StepFailed)result.StepResults.OfType<StepResult.Failed>().Single().Error
       ).Cause;
 
-  private static CheckCache MarkedInvalid(string itemLabel)
+  private static MarkLedger MarkedInvalid(string itemLabel)
   {
-    var cache = new CheckCache(CacheManifest.Empty);
+    var cache = new MarkLedger();
     cache.MarkInvalid(
       itemLabel,
       Flowthru.Core.Tests.Caching.TestMarks.Failed(
@@ -105,13 +106,12 @@ public class StreamedCheckTimingTests
       a => a.Check(condition: r => r.RowCount().MustBeLessOrEqualTo(4), label: "at most four rows")
     );
     var cache = new CheckCache(CacheManifest.Empty);
+    var marks = new MarkLedger();
     var source = await Source();
 
-    FlowResult result;
-    using (CheckCache.Use(cache))
-      result = await FlowBuilder
-        .CreateFlow("transfer", p => p.AddBulkTransfer(source, target))
-        .RunAsync();
+    var result = await FlowBuilder
+      .CreateFlow("transfer", p => p.AddBulkTransfer(source, target))
+      .RunWith(cache, marks);
 
     var failure = CheckFailure(result);
     Assert.That(failure.CheckLabel, Is.EqualTo("at most four rows"));
@@ -119,7 +119,7 @@ public class StreamedCheckTimingTests
     // An unstaged write stays in the store, marked invalid.
     Assert.That(store.Stored, Has.Count.EqualTo(5));
     Assert.That(
-      cache.InvalidMark("warehouse")?.Earliest().Value.CheckLabel,
+      marks.InvalidMark("warehouse")?.Earliest().Value.CheckLabel,
       Is.EqualTo("at most four rows")
     );
   }
@@ -133,17 +133,16 @@ public class StreamedCheckTimingTests
       Appending,
       a => a.Check(condition: r => r.RowCount().MustBeLessOrEqualTo(4), label: "at most four rows")
     );
-    var cache = MarkedInvalid("warehouse");
+    var cache = new CheckCache(CacheManifest.Empty);
+    var marks = MarkedInvalid("warehouse");
     var source = await Source();
 
-    FlowResult result;
-    using (CheckCache.Use(cache))
-      result = await FlowBuilder
-        .CreateFlow("transfer", p => p.AddBulkTransfer(source, target))
-        .RunAsync();
+    var result = await FlowBuilder
+      .CreateFlow("transfer", p => p.AddBulkTransfer(source, target))
+      .RunWith(cache, marks);
 
     Assert.That(result.IsSuccess, Is.True, result.FirstFailure?.Error.Message);
-    Assert.That(cache.InvalidMark("warehouse"), Is.Null);
+    Assert.That(marks.InvalidMark("warehouse"), Is.Null);
     var recorded = cache.ApplyTo(CacheManifest.Empty).Items["warehouse"].Checks;
     Assert.That(recorded["at-most-four-rows"].Outcome, Is.EqualTo(CheckOutcome.Passed));
     Assert.That(recorded["at-most-four-rows"].ItemFingerprint, Is.EqualTo("v1"));
@@ -227,13 +226,11 @@ public class StreamedCheckTimingTests
       )
     );
 
-    EffResult<int> counted;
-    using (ReadingStep.Use(staged: true))
-    {
-      var loaded = await orders.AsStream().Load().Run();
-      var source = ((EffResult<FlowSource<TestRow>>.Success)loaded).Value;
-      counted = await source.Compile().Fold(0, (n, _) => n + 1).Run();
-    }
+    // A step whose outputs all stage.
+    var step = new StepRun(TestRuns.With(), outputsStaged: true, redirectsToStaging: false);
+    var loaded = await ((IRunItem<FlowSource<TestRow>>)orders.AsStream()).Load(step).Run();
+    var source = ((EffResult<FlowSource<TestRow>>.Success)loaded).Value;
+    var counted = await source.Compile().Fold(0, (n, _) => n + 1).Run();
 
     Assert.That(counted, Is.InstanceOf<EffResult<int>.Failure>());
     Assert.That(
@@ -346,13 +343,12 @@ public class StreamedCheckTimingTests
       a.CheckEach(condition: r => r.Id > 0, label: "ids should be positive", at: CheckAt.BeforeRead)
     );
     var cache = new CheckCache(CacheManifest.Empty);
+    var marks = new MarkLedger();
     var sink = new CollectingSink<TestRow>(batchSize: 10);
 
-    FlowResult result;
-    using (CheckCache.Use(cache))
-      result = await FlowBuilder
-        .CreateFlow("load", p => p.AddBulkLoad(orders.AsStream(), sink))
-        .RunAsync();
+    var result = await FlowBuilder
+      .CreateFlow("load", p => p.AddBulkLoad(orders.AsStream(), sink))
+      .RunWith(cache, marks);
 
     Assert.That(result.IsSuccess, Is.True, result.FirstFailure?.Error.Message);
     Assert.That(sink.Rows, Has.Count.EqualTo(Rows.Length));
@@ -375,6 +371,7 @@ public class StreamedCheckTimingTests
     );
     var declared = (Item<IEnumerable<TestRow>>)orders;
     var cache = new CheckCache(CacheManifest.Empty);
+    var marks = new MarkLedger();
     cache.Record(
       "orders",
       declared.Checks[0].Id,
@@ -384,11 +381,9 @@ public class StreamedCheckTimingTests
     );
     var sink = new CollectingSink<TestRow>(batchSize: 10);
 
-    FlowResult result;
-    using (CheckCache.Use(cache))
-      result = await FlowBuilder
-        .CreateFlow("load", p => p.AddBulkLoad(orders.AsStream(), sink))
-        .RunAsync();
+    var result = await FlowBuilder
+      .CreateFlow("load", p => p.AddBulkLoad(orders.AsStream(), sink))
+      .RunWith(cache, marks);
 
     Assert.That(result.IsSuccess, Is.True, result.FirstFailure?.Error.Message);
     Assert.That(sink.Rows, Has.Count.EqualTo(Rows.Length));

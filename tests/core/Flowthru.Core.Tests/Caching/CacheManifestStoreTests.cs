@@ -1,6 +1,7 @@
 using Flowthru.Caching;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
+using Flowthru.State;
 using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Core.Tests.Caching;
@@ -165,7 +166,7 @@ public class CacheManifestStoreTests
       new Dictionary<string, string> { ["copy"] = "new-hash" },
       new Dictionary<string, string> { ["Companies"] = "new-fp" },
       DateTimeOffset.UtcNow
-    );
+    , StateWriteLock.Unlocked);
 
     Assert.That(File.ReadAllBytes(path), Is.EqualTo(before));
   }
@@ -179,12 +180,8 @@ public class CacheManifestStoreTests
     var before = File.ReadAllBytes(path);
     var cache = new CheckCache(CacheManifest.Empty);
     cache.Record("Companies", "ids-should-be-unique", "hash", "fp", CheckOutcome.Passed);
-    cache.MarkInvalid(
-      "Shuttles",
-      TestMarks.Failed("rating", "rating should not be negative", "1 row failed")
-    );
 
-    await cache.SaveAsync(MakeManifestItem($"{name}.json"));
+    await cache.SaveAsync(MakeManifestItem($"{name}.json"), StateWriteLock.Unlocked);
 
     Assert.That(File.ReadAllBytes(path), Is.EqualTo(before));
   }
@@ -235,7 +232,7 @@ public class CacheManifestStoreTests
       entries,
       new Dictionary<string, string>(),
       DateTimeOffset.UtcNow
-    );
+    , StateWriteLock.Unlocked);
 
     Assert.That(error, Is.Not.Null, "the caller warns that the cache wasn't saved");
   }
@@ -254,7 +251,7 @@ public class CacheManifestStoreTests
       ["item-beta"] = "hash-item-beta",
     };
 
-    await CacheManifestStore.UpsertEntriesAsync(item, newStepEntries, newItemEntries, now);
+    await CacheManifestStore.UpsertEntriesAsync(item, newStepEntries, newItemEntries, now, StateWriteLock.Unlocked);
 
     var loaded = await LoadManifestAsync(item);
     Assert.That(loaded.Steps["step-alpha"].Value, Is.EqualTo("hash-step-alpha"));
@@ -277,7 +274,7 @@ public class CacheManifestStoreTests
       new Dictionary<string, string>(StringComparer.Ordinal) { ["alpha"] = "later-value" },
       empty,
       late
-    );
+    , StateWriteLock.Unlocked);
 
     // Step 2 — try to write an earlier-timestamped update. LWW should reject it.
     await CacheManifestStore.UpsertEntriesAsync(
@@ -285,7 +282,7 @@ public class CacheManifestStoreTests
       new Dictionary<string, string>(StringComparer.Ordinal) { ["alpha"] = "earlier-value" },
       empty,
       early
-    );
+    , StateWriteLock.Unlocked);
 
     var loaded = await LoadManifestAsync(item);
     Assert.That(
@@ -316,7 +313,7 @@ public class CacheManifestStoreTests
       },
       empty,
       tEarly
-    );
+    , StateWriteLock.Unlocked);
 
     await CacheManifestStore.UpsertEntriesAsync(
       item,
@@ -327,7 +324,7 @@ public class CacheManifestStoreTests
       },
       empty,
       tLate
-    );
+    , StateWriteLock.Unlocked);
 
     var loaded = await LoadManifestAsync(item);
     Assert.That(
@@ -352,7 +349,7 @@ public class CacheManifestStoreTests
   {
     var item = MakeManifestItem("upsert-empty.json");
     var empty = new Dictionary<string, string>(StringComparer.Ordinal);
-    await CacheManifestStore.UpsertEntriesAsync(item, empty, empty, DateTimeOffset.UtcNow);
+    await CacheManifestStore.UpsertEntriesAsync(item, empty, empty, DateTimeOffset.UtcNow, StateWriteLock.Unlocked);
 
     // No file should have been created since there was nothing to write.
     Assert.That(File.Exists(Path.Combine(_tempDir, "upsert-empty.json")), Is.False);
@@ -432,7 +429,7 @@ public class CacheManifestStoreTests
       new Dictionary<string, string> { ["copy"] = "new-hash" },
       new Dictionary<string, string>(),
       DateTimeOffset.UtcNow
-    );
+    , StateWriteLock.Unlocked);
 
     var loaded = await LoadManifestAsync(item);
     Assert.That(loaded.SchemaVersion, Is.EqualTo(CacheManifestSchema.CurrentVersion));
@@ -466,7 +463,7 @@ public class CacheManifestStoreTests
       new Dictionary<string, string>(),
       new Dictionary<string, string> { ["Companies"] = "fp-1" },
       t.AddMinutes(1)
-    );
+    , StateWriteLock.Unlocked);
 
     var loaded = await LoadManifestAsync(item);
     Assert.That(loaded.Items["Companies"].RecordedAt, Is.EqualTo(t.AddMinutes(1)));
@@ -497,8 +494,8 @@ public class CacheManifestStoreTests
         new Dictionary<string, string> { ["PreprocessCompanies"] = $"step-{clock.Now.Ticks}" },
         new Dictionary<string, string> { ["Companies"] = $"item-{clock.Now.Ticks}" },
         clock.Now
-      );
-      await cache.SaveAsync(item);
+      , StateWriteLock.Unlocked);
+      await cache.SaveAsync(item, StateWriteLock.Unlocked);
       return cache;
     }
 
@@ -568,7 +565,6 @@ public class CacheManifestStoreTests
     var cache = new CheckCache(loaded);
     Assert.That(cache.CanReuse("Companies", "ids-should-be-unique", "FFF6", "a4ea", null), Is.True);
     Assert.That(cache.ReusableObservation("Companies", "mean-rating", "hash", "a4ea"), Is.Null);
-    Assert.That(cache.InvalidMark("Shuttles"), Is.Null);
     cache.RecordObservation("Companies", "mean-rating", "hash", "a4ea", "0.76", t);
     var merged = cache.ApplyTo(loaded);
     Assert.That(merged.Items["Companies"].Observations["mean-rating"].Value, Is.EqualTo("0.76"));
@@ -628,8 +624,8 @@ public class CacheManifestStoreTests
       new Dictionary<string, string> { ["copy"] = "new-hash" },
       new Dictionary<string, string>(),
       DateTimeOffset.UtcNow
-    );
-    await cache.SaveAsync(MakeManifestItem("v3-marks.json"));
+    , StateWriteLock.Unlocked);
+    await cache.SaveAsync(MakeManifestItem("v3-marks.json"), StateWriteLock.Unlocked);
 
     Assert.That(File.ReadAllBytes(path), Is.EqualTo(before));
   }

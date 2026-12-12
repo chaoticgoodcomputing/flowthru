@@ -119,7 +119,7 @@ public class RecordedMetadataStoreTests
     await RecordedMetadataStore.SaveAsync(
       MetadataItem("newer.json"),
       new Dictionary<string, InvalidityChange> { ["Mid"] = new InvalidityChange(Mark("x", T1), T1) }
-    );
+    , StateWriteLock.Unlocked);
 
     Assert.That(
       load,
@@ -148,7 +148,7 @@ public class RecordedMetadataStoreTests
     await RecordedMetadataStore.SaveAsync(
       MetadataItem($"{name}.json"),
       new Dictionary<string, InvalidityChange> { ["Mid"] = new InvalidityChange(Mark("x", T1), T1) }
-    );
+    , StateWriteLock.Unlocked);
 
     Assert.That(load, Is.InstanceOf<RecordedMetadataLoad.Unreadable>());
     Assert.That(((RecordedMetadataLoad.Unreadable)load).Location, Is.EqualTo(path));
@@ -180,7 +180,7 @@ public class RecordedMetadataStoreTests
         ["Mid"] = new InvalidityChange(Mark("earlier", T1), T1),
         ["New"] = new InvalidityChange(Mark("new", T1), T1),
       }
-    );
+    , StateWriteLock.Unlocked);
 
     var load = await RecordedMetadataStore.LoadAsync(item);
     Assert.That(load.TryGetMetadata(out var metadata), Is.True);
@@ -204,7 +204,7 @@ public class RecordedMetadataStoreTests
     await RecordedMetadataStore.SaveAsync(
       item,
       new Dictionary<string, InvalidityChange> { ["Mid"] = new InvalidityChange(null, T2) }
-    );
+    , StateWriteLock.Unlocked);
 
     var load = await RecordedMetadataStore.LoadAsync(item);
     Assert.That(load.TryGetMetadata(out var metadata), Is.True);
@@ -232,7 +232,7 @@ public class RecordedMetadataStoreTests
         {
           ["Mid"] = new InvalidityChange(Mark("rating", T1), T1),
         }
-      );
+      , StateWriteLock.Unlocked);
 
       Assert.That(saved, Is.False);
     }

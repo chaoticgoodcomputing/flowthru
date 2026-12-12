@@ -1,3 +1,4 @@
+using Flowthru.State;
 using Flowthru.Caching;
 using Flowthru.Core.Tests.Caching;
 using Flowthru.Data.Catalog;
@@ -34,6 +35,14 @@ public class SiblingOutputMarkTests
         .Bind(_ => store.Binding())
     );
 
+  /// <summary>A step of a run holding <paramref name="marks"/>.</summary>
+  private static Flowthru.Flow.StepRun Run(MarkLedger marks) =>
+    new(
+      Flowthru.Core.Tests.Flow.TestRuns.With(marks: marks),
+      outputsStaged: false,
+      redirectsToStaging: false
+    );
+
   private static InvalidItemMark OldMark() =>
     TestMarks.Mark("old", "an old check should hold", "failed before", DateTimeOffset.UtcNow);
 
@@ -42,15 +51,13 @@ public class SiblingOutputMarkTests
   {
     var a = Checked("A", new());
     var b = Checked("B", new());
-    var cache = new CheckCache(
-      CacheManifest.Empty,
+    var marks = new MarkLedger(
       new Dictionary<string, InvalidItemMark> { ["A"] = OldMark(), ["B"] = OldMark() }
     );
 
-    EffResult<FlowUnit> saved;
-    using (CheckCache.Use(cache))
-      saved = await StepOutputs
-        .Save(
+    var saved = await StepOutputs
+      .Save(
+        Run(marks),
           StepOutputs.Of<IEnumerable<Company>>(a, [new Company("A1", 1m)]),
           StepOutputs.Of<IEnumerable<Company>>(b, [new Company("B1", -1m)])
         )
@@ -60,13 +67,13 @@ public class SiblingOutputMarkTests
     var failure = (RuntimeError.CheckFailed)((EffResult<FlowUnit>.Failure)saved).Error;
     Assert.That(failure.ItemLabel, Is.EqualTo("B"));
     Assert.That(
-      cache.InvalidMark("A"),
+      marks.InvalidMark("A"),
       Is.Null,
       "A was rewritten and passed: its mark is replaced"
     );
-    Assert.That(cache.InvalidityChanges()["A"].Mark, Is.Null);
+    Assert.That(marks.InvalidityChanges()["A"].Mark, Is.Null);
     Assert.That(
-      cache.InvalidMark("B")!.Failures.Values.Select(f => f.CheckLabel),
+      marks.InvalidMark("B")!.Failures.Values.Select(f => f.CheckLabel),
       Is.EqualTo(new[] { "rating should not be negative" }),
       "B's mark is replaced by what it failed now"
     );
@@ -77,18 +84,18 @@ public class SiblingOutputMarkTests
   {
     var a = Checked("A", new());
     var b = Checked("B", new());
-    var cache = new CheckCache(CacheManifest.Empty, new Dictionary<string, InvalidItemMark>());
+    var marks = new MarkLedger();
 
-    using (CheckCache.Use(cache))
-      await StepOutputs
-        .Save(
+    await StepOutputs
+      .Save(
+          Run(marks),
           StepOutputs.Of<IEnumerable<Company>>(a, [new Company("A1", -1m)]),
           StepOutputs.Of<IEnumerable<Company>>(b, [new Company("B1", -1m)])
         )
         .Run();
 
-    Assert.That(cache.InvalidMark("A"), Is.Not.Null);
-    Assert.That(cache.InvalidMark("B"), Is.Not.Null);
+    Assert.That(marks.InvalidMark("A"), Is.Not.Null);
+    Assert.That(marks.InvalidMark("B"), Is.Not.Null);
   }
 
   [Test]
@@ -108,21 +115,18 @@ public class SiblingOutputMarkTests
       );
       var b = Checked("B", new());
       var old = OldMark();
-      var cache = new CheckCache(
-        CacheManifest.Empty,
-        new Dictionary<string, InvalidItemMark> { ["A"] = old }
-      );
+      var marks = new MarkLedger(new Dictionary<string, InvalidItemMark> { ["A"] = old });
 
-      using (CheckCache.Use(cache))
-        await StepOutputs
-          .Save(
+      await StepOutputs
+        .Save(
+            Run(marks),
             StepOutputs.Of<IEnumerable<Company>>(a, [new Company("A1", 1m)]),
             StepOutputs.Of<IEnumerable<Company>>(b, [new Company("B1", -1m)])
           )
           .Run();
 
       Assert.That(File.Exists(path), Is.False, "A's staged write was discarded");
-      Assert.That(cache.InvalidMark("A"), Is.EqualTo(old));
+      Assert.That(marks.InvalidMark("A"), Is.EqualTo(old));
     }
     finally
     {

@@ -285,7 +285,7 @@ public class CheckCommandTests
           now
         ),
       }
-    );
+    , StateWriteLock.Unlocked);
   }
 
   private async Task<bool> IsMarkedInvalid(string itemLabel)

@@ -347,7 +347,7 @@ public class DuckDbTransformStepTests
       engine: _engine
     );
 
-    var outcome = await step.Execute().Run();
+    var outcome = await step.Execute(StepRun.Detached(step)).Run();
     Assert.That(outcome, Is.InstanceOf<EffResult<FlowUnit>.Failure>());
     var error = Unwrap(((EffResult<FlowUnit>.Failure)outcome).Error);
     Assert.That(error, Is.InstanceOf<RuntimeError.ExtensionError>());
@@ -387,7 +387,7 @@ public class DuckDbTransformStepTests
       engine: _engine
     );
 
-    var outcome = await step.Execute().Run();
+    var outcome = await step.Execute(StepRun.Detached(step)).Run();
     Assert.That(outcome, Is.InstanceOf<EffResult<FlowUnit>.Failure>());
     var error = Unwrap(((EffResult<FlowUnit>.Failure)outcome).Error);
     Assert.That(error, Is.InstanceOf<RuntimeError.ExtensionError>());
@@ -427,7 +427,7 @@ public class DuckDbTransformStepTests
       engine: recorder
     );
 
-    var outcome = await step.Execute().Run();
+    var outcome = await step.Execute(StepRun.Detached(step)).Run();
     Assert.That(
       outcome,
       Is.InstanceOf<EffResult<FlowUnit>.Success>(),
