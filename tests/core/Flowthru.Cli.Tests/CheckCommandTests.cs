@@ -183,7 +183,7 @@ public class CheckCommandTests
     Write("copy.json", new Order("O1", 5m));
     var output = new StringWriter();
 
-    var exit = await Check(new[] { "check", "--env", "Production" }, output: output);
+    var exit = await Check(new[] { "check" }, output: output);
 
     Assert.That(exit, Is.EqualTo(0));
     Assert.That(_totals, Is.EqualTo(2));

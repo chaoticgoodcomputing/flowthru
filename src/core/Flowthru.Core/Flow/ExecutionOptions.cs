@@ -60,7 +60,6 @@ public sealed record ExecutionOptions
   /// </remarks>
   public bool BypassCacheReads { get; init; } = false;
 
-  /// <summary>The default: a failure stops only its dependents; shallow validation, no dry run, sequential.</summary>
   /// <summary>
   /// How long a run that writes waits for the state lock of its recorded
   /// metadata while <c>flowthru check</c>, <c>migrate --apply</c> or
@@ -71,5 +70,6 @@ public sealed record ExecutionOptions
   /// <remarks>The CLI flag is <c>--wait &lt;timeout&gt;</c>.</remarks>
   public TimeSpan StateLockWait { get; init; } = TimeSpan.Zero;
 
+  /// <summary>The default: a failure stops only its dependents; shallow validation, no dry run, sequential.</summary>
   public static ExecutionOptions Default { get; } = new();
 }

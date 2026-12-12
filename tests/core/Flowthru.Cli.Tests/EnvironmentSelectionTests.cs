@@ -176,4 +176,53 @@ public class EnvironmentSelectionTests
       Does.Contain("FT3012").And.Contain("'Prod'").And.Contain("Development, Staging")
     );
   }
+
+  [Test]
+  public async Task AnEnvNoCatalogSelects_IsAUsageError_AndRunsNothing()
+  {
+    var exit = await FlowthruCli.RunStandaloneAsync(
+      ["--env", "Staging"],
+      services =>
+        services.AddFlowthru(b =>
+        {
+          // The one-argument overload: the host ignores the environment.
+          b.RegisterCatalog<StageCatalog>(_ => new StageCatalog());
+          b.RegisterFlow<StageCatalog>(
+            "main",
+            c =>
+              FlowBuilder.CreateFlow(
+                "main",
+                p =>
+                  p.AddStep<int, int>(
+                    "step",
+                    x =>
+                    {
+                      _ran = true;
+                      return x;
+                    },
+                    c.Seed,
+                    c.Result
+                  )
+              )
+          );
+        })
+    );
+
+    Assert.That(exit, Is.EqualTo(2));
+    Assert.That(_ran, Is.False);
+    Assert.That(
+      _err.ToString(),
+      Does.Contain("--env Staging would change nothing").And.Contain("SelectEnvironment")
+    );
+  }
+
+  [Test]
+  public async Task AnUnknownFlow_IsAUsageError_NamingTheRegisteredFlows()
+  {
+    var exit = await FlowthruCli.RunStandaloneAsync(["--flow", "nope"], Configure);
+
+    Assert.That(exit, Is.EqualTo(2));
+    Assert.That(_ran, Is.False);
+    Assert.That(_err.ToString(), Does.Contain("--flow nope").And.Contain("Registered flows:"));
+  }
 }

@@ -123,17 +123,20 @@ internal static class DirectorySwap
 
   /// <summary>
   /// Recover every interrupted swap inside <paramref name="directory"/>, then
-  /// delete the remaining staging directories.
+  /// delete the remaining staging directories. A swap any of whose
+  /// directories was last written at or after <paramref name="writtenBefore"/>
+  /// may belong to a save still running, and is left alone.
   /// </summary>
-  internal static void RecoverAll(string directory)
+  internal static void RecoverAll(string directory, DateTimeOffset writtenBefore)
   {
     if (!Directory.Exists(directory))
       return;
     var root = Path.GetFullPath(directory);
     var stagings = Directory
       .EnumerateDirectories(root, StagedNames.DirectoryPattern)
-      .Select(BaseStaging)
-      .Distinct(StringComparer.Ordinal)
+      .GroupBy(BaseStaging, StringComparer.Ordinal)
+      .Where(swap => swap.All(part => StagedNames.WrittenBefore(part, writtenBefore)))
+      .Select(swap => swap.Key)
       .ToList();
     foreach (var staging in stagings)
       Recover(root, staging);

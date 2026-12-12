@@ -130,6 +130,19 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
     return WithTraits(Traits with { Staging = new StagingDeclaration<T>.Explicit(staging) });
   }
 
+  /// <summary>
+  /// Throws when the declaration is already bound: a second <c>.Bind(…)</c>
+  /// would silently replace the first.
+  /// </summary>
+  internal void RequireUnbound()
+  {
+    if (Binding is not null || BindsPerEnvironment)
+      throw new InvalidOperationException(
+        $"Item '{Label}': .Bind(…) is declared twice; declare it once (bind per environment "
+          + "with .Bind((env, b) => …) to choose a binding by environment)."
+      );
+  }
+
   /// <summary>Throws when the declaration already has a staging item.</summary>
   private protected void RequireUnstaged()
   {
@@ -307,7 +320,7 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
   /// <summary>
   /// Check that every stored row reads into the item's type:
   /// <see cref="BuiltinChecks.EveryRowShouldDeserialize"/>. It reads every row,
-  /// so it runs at <see cref="CheckAt.PreFlightFull"/> (<c>--depth deep</c>) or
+  /// so it runs at <see cref="CheckAt.PreFlightFull"/> (<c>--validation-depth deep</c>) or
   /// on demand, never on the sample.
   /// </summary>
   /// <param name="at">
@@ -323,7 +336,7 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
   /// <see cref="BuiltinChecks.WriteTargetShouldBeReachable"/>. The probe has
   /// side effects (a sentinel file, an S3 PUT and DELETE), so it runs only on
   /// items that declare it. Without <paramref name="at"/>, it runs on the
-  /// pre-flight sample tier (<c>--depth shallow</c> and deeper).
+  /// pre-flight sample tier (<c>--validation-depth shallow</c> and deeper).
   /// </summary>
   /// <param name="at">
   /// The timings it runs at, within pre-flight and on demand;
@@ -527,6 +540,7 @@ public sealed class ItemAnchor<T, TEnv> : ItemAnchorBase<T, TEnv, ItemAnchor<T, 
   {
     if (bind is null)
       throw new ArgumentNullException(nameof(bind));
+    RequireUnbound();
     var binding =
       bind(BindingBuilder<T>.Instance)
       ?? throw new InvalidOperationException(

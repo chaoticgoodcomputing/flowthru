@@ -92,13 +92,14 @@ public sealed class FileStorageMedium
 
   /// <summary>
   /// Delete the hidden staging files an earlier write to this file left
-  /// behind (a crash between staging and publishing).
+  /// behind (a crash between staging and publishing), keeping those last
+  /// written at or after <paramref name="writtenBefore"/>.
   /// </summary>
-  public FlowIO<FlowUnit> RemoveStagedLeftovers() =>
+  public FlowIO<FlowUnit> RemoveStagedLeftovers(DateTimeOffset writtenBefore) =>
     FlowIO.Lift(
       () =>
       {
-        StagedNames.RemoveFileLeftovers(_filePath);
+        StagedNames.RemoveFileLeftovers(_filePath, writtenBefore);
         return FlowUnit.Default;
       },
       source: $"FileStorageMedium.RemoveStagedLeftovers[{_filePath}]"

@@ -188,7 +188,7 @@ internal sealed class PublishStep : IStepNode
         var outcome = await _pairs[i].Prepare(decisions[i].Rung).Run(ct).ConfigureAwait(false);
         if (outcome is EffResult<PreparedPublish>.Failure f)
         {
-          await DiscardAll(prepared, 0, ct).ConfigureAwait(false);
+          await DiscardAll(prepared, 0).ConfigureAwait(false);
           return f.Error;
         }
         prepared.Add(((EffResult<PreparedPublish>.Success)outcome).Value);
@@ -202,7 +202,7 @@ internal sealed class PublishStep : IStepNode
           await prepared[i].Publish().Run(ct).ConfigureAwait(false) is EffResult<FlowUnit>.Failure f
         )
         {
-          await DiscardAll(prepared, i, ct).ConfigureAwait(false);
+          await DiscardAll(prepared, i).ConfigureAwait(false);
           if (i > 0)
             PartialPublish.Warn(
               _pairs[i].Logger,
@@ -225,13 +225,15 @@ internal sealed class PublishStep : IStepNode
     return null;
   }
 
-  // Discard prepared[from..]; prepared[i] belongs to _pairs[i].
-  private async Task DiscardAll(List<PreparedPublish> prepared, int from, CancellationToken ct)
+  // Discard prepared[from..]; prepared[i] belongs to _pairs[i]. Not under the
+  // step's token: a publish cancelled by Ctrl-C must still leave nothing prepared.
+  private async Task DiscardAll(List<PreparedPublish> prepared, int from)
   {
+    using var deadline = CleanupDeadline.Start();
     for (var i = from; i < prepared.Count; i++)
     {
       if (
-        await prepared[i].Discard().Run(ct).ConfigureAwait(false)
+        await prepared[i].Discard().Run(deadline.Token).ConfigureAwait(false)
         is EffResult<FlowUnit>.Failure failed
       )
         PartialPublish.WarnDiscardFailed(_pairs[i].Logger, _pairs[i].Target.Label, failed.Error);

@@ -115,9 +115,9 @@ public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>, ISupportsStaged
       .Bind(_medium.WriteStream);
 
   /// <inheritdoc/>
-  public FlowIO<FlowUnit> RemoveStagedLeftovers() =>
+  public FlowIO<FlowUnit> RemoveStagedLeftovers(DateTimeOffset writtenBefore) =>
     _medium is ISupportsStagedLeftoverCleanup cleanup
-      ? cleanup.RemoveStagedLeftovers()
+      ? cleanup.RemoveStagedLeftovers(writtenBefore)
       : FlowIO<FlowUnit>.Pure(FlowUnit.Default);
 
   /// <inheritdoc/>

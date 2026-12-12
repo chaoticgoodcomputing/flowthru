@@ -36,14 +36,31 @@ internal static class StagedNames
 
   /// <summary>
   /// Delete the staging files left beside <paramref name="target"/> by an
-  /// earlier write that never published or discarded.
+  /// earlier write that never published or discarded, keeping any last
+  /// written at or after <paramref name="writtenBefore"/>: a live run may
+  /// still publish it.
   /// </summary>
-  internal static void RemoveFileLeftovers(string target)
+  internal static void RemoveFileLeftovers(string target, DateTimeOffset writtenBefore)
   {
     var directory = DirectoryOf(target);
     if (!Directory.Exists(directory))
       return;
     foreach (var leftover in Directory.EnumerateFiles(directory, FilePattern(target)))
-      File.Delete(leftover);
+    {
+      if (WrittenBefore(leftover, writtenBefore))
+        File.Delete(leftover);
+    }
+  }
+
+  /// <summary>
+  /// Whether the file or directory at <paramref name="path"/> was last written
+  /// before <paramref name="cutoff"/>; <c>false</c> once it is gone.
+  /// </summary>
+  internal static bool WrittenBefore(string path, DateTimeOffset cutoff)
+  {
+    var info = Directory.Exists(path)
+      ? (FileSystemInfo)new DirectoryInfo(path)
+      : new FileInfo(path);
+    return info.Exists && new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero) < cutoff;
   }
 }

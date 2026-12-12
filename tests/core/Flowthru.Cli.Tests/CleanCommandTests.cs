@@ -217,6 +217,19 @@ public class CleanCommandTests
   }
 
   [Test]
+  public async Task CleanApply_WithARunOnlyFlag_IsAUsageError_AndDropsNothing()
+  {
+    await Cli();
+    _out.GetStringBuilder().Clear();
+
+    var exit = await Cli("clean", "--apply", "--dry-run");
+
+    Assert.That(exit, Is.EqualTo(2));
+    Assert.That(_err.ToString(), Does.Contain("--dry-run doesn't apply to `clean`"));
+    Assert.That(_server.Namespaces.Keys, Is.EquivalentTo(new[] { "public", "analytics" }));
+  }
+
+  [Test]
   public async Task CleanApply_DropsOnlyWhatFlowthruOwns()
   {
     await Cli();

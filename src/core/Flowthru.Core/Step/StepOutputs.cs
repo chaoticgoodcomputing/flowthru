@@ -83,7 +83,7 @@ public static class StepOutputs
     {
       if (await output.Write().Run(ct).ConfigureAwait(false) is EffResult<FlowUnit>.Failure f)
       {
-        await DiscardAll(written, ct).ConfigureAwait(false);
+        await DiscardAll(written).ConfigureAwait(false);
         MarkDiscarded(written, output.Label);
         return f.Error;
       }
@@ -107,7 +107,7 @@ public static class StepOutputs
     }
     if (afterWrite is not null)
     {
-      await DiscardAll(written, ct).ConfigureAwait(false);
+      await DiscardAll(written).ConfigureAwait(false);
       MarkDiscarded(written, (afterWrite as RuntimeError.CheckFailed)?.ItemLabel);
       // A rewrite replaces the mark: an output written in place that passed
       // its own checks holds its new data whatever its siblings did.
@@ -122,7 +122,7 @@ public static class StepOutputs
     {
       if (await outputs[i].Publish().Run(ct).ConfigureAwait(false) is EffResult<FlowUnit>.Failure f)
       {
-        await DiscardAll(outputs.Skip(i), ct).ConfigureAwait(false);
+        await DiscardAll(outputs.Skip(i)).ConfigureAwait(false);
         // Those published before it, and those written in place, hold their
         // new data, and every output passed its checks.
         await RecordStandingAsync(
@@ -210,12 +210,18 @@ public static class StepOutputs
   /// <summary>The check id of the mark a discarded staging item carries.</summary>
   internal const string DiscardedCheckId = "discarded";
 
-  private static async Task DiscardAll(IEnumerable<StepOutput> outputs, CancellationToken ct)
+  /// <summary>
+  /// Discard <paramref name="outputs"/>' staged writes. Not under the step's
+  /// token: a write cancelled by Ctrl-C must still leave nothing staged.
+  /// </summary>
+  private static async Task DiscardAll(IEnumerable<StepOutput> outputs)
   {
+    using var deadline = Flow.CleanupDeadline.Start();
     foreach (var output in outputs)
     {
       if (
-        await output.Discard().Run(ct).ConfigureAwait(false) is EffResult<FlowUnit>.Failure failed
+        await output.Discard().Run(deadline.Token).ConfigureAwait(false)
+        is EffResult<FlowUnit>.Failure failed
       )
         Flow.PartialPublish.WarnDiscardFailed(output.Logger, output.Label, failed.Error);
     }
@@ -382,13 +388,16 @@ internal sealed class StepOutput<T> : StepOutput
       // it and it passes.
       return FlowIO
         .LiftAsync(
-          async ct =>
+          async _ =>
           {
+            // Under a deadline, not the step's token: data that failed and
+            // stays must be marked even when the run is being cancelled.
+            using var deadline = Flow.CleanupDeadline.Start();
             cache?.MarkInvalid(
               item.Label,
               report,
               CheckAt.AfterWrite,
-              await item.FingerprintAsync(ct).ConfigureAwait(false)
+              await item.FingerprintAsync(deadline.Token).ConfigureAwait(false)
             );
             return FlowUnit.Default;
           },

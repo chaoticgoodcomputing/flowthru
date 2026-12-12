@@ -271,3 +271,38 @@ internal sealed class CountingLockStore : IStorageMedium, ISupportsStateLock
         return written;
       });
 }
+
+/// <summary>
+/// A lockable store another writer always beats to its lock record: every
+/// conditional write is refused, and the first refusal cancels
+/// <paramref name="cancel"/>, as a Ctrl-C mid-acquire would.
+/// </summary>
+internal sealed class ContendedLockStore(CancellationTokenSource cancel)
+  : IStorageMedium,
+    ISupportsStateLock
+{
+  private readonly PersistentMemoryStore _inner = new();
+
+  public StorageTraits Traits => _inner.Traits;
+
+  public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
+
+  public FlowIO<Stream> ReadStream() => _inner.ReadStream();
+
+  public FlowIO<FlowUnit> WriteStream(Stream stream) => _inner.WriteStream(stream);
+
+  public FlowIO<bool> Exists() => _inner.Exists();
+
+  public FlowIO<ValidationResult> ProbeWriteTarget() => _inner.ProbeWriteTarget();
+
+  public string LockLocation => _inner.LockLocation;
+
+  public FlowIO<StateLockRecord?> ReadLock() => _inner.ReadLock();
+
+  public FlowIO<bool> WriteLock(string content, string? expectedVersion) =>
+    FlowIO.Lift(() =>
+    {
+      cancel.Cancel();
+      return false;
+    });
+}

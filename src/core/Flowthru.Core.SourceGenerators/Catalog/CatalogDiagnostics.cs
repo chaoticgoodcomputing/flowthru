@@ -203,7 +203,7 @@ public static class CatalogDiagnostics
       category: Category,
       defaultSeverity: DiagnosticSeverity.Warning,
       isEnabledByDefault: true,
-      description: "An item's <summary> and custom doc elements (<owner>, …) become "
+      description: "An item's <summary> and custom doc elements (<grain>, …) become "
         + "its catalog metadata. A typo in a tag drops all of it; fix the XML."
     );
 
@@ -331,6 +331,24 @@ public static class CatalogDiagnostics
         + "must have the capability, and a binding that doesn't is a compile error on that arm. "
         + "Declared after .Bind(…), there is nothing left to check, so building the catalog "
         + "throws. The code fix moves the opt-in to just before .Bind(…)."
+    );
+
+  /// <summary>
+  /// FT1426: an item declaration calls <c>.Bind(…)</c> on a chain that is
+  /// already bound. The second binding would replace the first, so building
+  /// the catalog throws; this reports it at build time.
+  /// </summary>
+  public static readonly DiagnosticDescriptor BindTwice =
+    new(
+      id: "FT1426",
+      title: "Item declaration binds twice",
+      messageFormat: "Item '{0}' calls .Bind(…) twice. Bind it once; to choose a binding by "
+        + "environment, bind per environment with .Bind((env, b) => …).",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "An item has one binding: a second .Bind(…) would silently replace the "
+        + "first, so building the catalog throws. Remove one of them, or bind per environment."
     );
 
   /// <summary>

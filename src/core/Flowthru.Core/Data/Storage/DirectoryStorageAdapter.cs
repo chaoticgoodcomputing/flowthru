@@ -190,13 +190,15 @@ public sealed class DirectoryStorageAdapter<T>
   /// <summary>
   /// Clear the hidden staging directories an earlier save left inside the
   /// bound directory. A save that crashed mid-swap is rolled back first, so
-  /// the old files it had set aside are restored rather than deleted.
+  /// the old files it had set aside are restored rather than deleted. A save
+  /// whose staging was last written at or after
+  /// <paramref name="writtenBefore"/> may still be running, and is left.
   /// </summary>
-  public FlowIO<FlowUnit> RemoveStagedLeftovers() =>
+  public FlowIO<FlowUnit> RemoveStagedLeftovers(DateTimeOffset writtenBefore) =>
     FlowIO.Lift(
       () =>
       {
-        DirectorySwap.RecoverAll(_directoryPath);
+        DirectorySwap.RecoverAll(_directoryPath, writtenBefore);
         return FlowUnit.Default;
       },
       source: $"DirectoryStorageAdapter.RemoveStagedLeftovers[{_directoryPath}]"
