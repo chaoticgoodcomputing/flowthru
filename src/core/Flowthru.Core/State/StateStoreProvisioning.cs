@@ -90,10 +90,9 @@ internal static class StateStoreProvisioning
   {
     if (created.Count == 0)
       return;
-    using var _ = session.Use();
     foreach (var namespaceCreated in created)
     {
-      var now = DateTimeOffset.UtcNow;
+      var now = session.Clock.GetUtcNow();
       var namespaces = new Dictionary<string, OwnershipChange>(StringComparer.Ordinal);
       if (namespaceCreated is { Namespace: { } ns, ObjectId: { } id })
         namespaces[ns.Key] = new(
@@ -128,6 +127,7 @@ internal static class StateStoreProvisioning
             ),
             StringComparer.Ordinal
           ),
+          StateWriteLock.Holding(session),
           cancellationToken
         )
         .ConfigureAwait(false);

@@ -694,15 +694,149 @@ public class CheckCacheFlowTests
       )
     );
     var cache = new CheckCache(((CacheManifestLoad.Current)load).Manifest);
-    using (CheckCache.Use(cache))
+    var report = await ((ICheckedItem)item)
+      .RunStoredChecks(
+        CheckAt.BeforeRead,
+        writtenByRun: false,
+        Core.Tests.Flow.TestRuns.With(cache)
+      )
+      .Run();
+    var result = ((EffResult<ItemReport>.Success)report).Value["rating should not be negative"];
+    Assert.That(result.Passed, Is.True);
+    Assert.That(result.Reused, Is.True);
+  }
+
+  // ── Marks don't depend on the cache manifest ───────────────────────────
+
+  private static readonly ExecutionOptions ValidationOff = ExecutionOptions.Default with
+  {
+    ValidationDepth = ValidationDepth.None,
+  };
+
+  [Test]
+  public async Task WithTheCacheManifestUnreadable_AMarkedItemIsStillRefused()
+  {
+    var h = new MarkHarness(this);
+    WriteJson(PathOf("companies.json"), [new Company("C1", -1m)]);
+    Assert.That((await h.Run()).IsSuccess, Is.False);
+    Assert.That(await MarkOf("Mid"), Is.Not.Null);
+
+    // The cache is lost: the run goes ahead without it, validation being off.
+    File.WriteAllText(_cachePath, "{ not json");
+    var refused = await RunAsync(
+      h.Catalog,
+      h.Flow,
+      new FlowSliceStrategy.Only(new HashSet<string> { "consume" }),
+      ValidationOff
+    );
+
+    Assert.That(refused.IsSuccess, Is.False);
+    var cause = (RuntimeError.CheckFailed)
+      ((RuntimeError.StepFailed)refused.FirstFailure!.Error).Cause;
+    Assert.That(cause.ItemLabel, Is.EqualTo("Mid"));
+    Assert.That(cause.Detail, Does.Contain("invalid"));
+    Assert.That(h.Consumed, Is.EqualTo(0));
+  }
+
+  [Test]
+  public async Task WithTheCacheManifestUnreadable_ARunStillRecordsItsMarks()
+  {
+    var h = new MarkHarness(this);
+    File.WriteAllText(_cachePath, "{ not json");
+    WriteJson(PathOf("companies.json"), [new Company("C1", -1m)]);
+
+    var result = await RunAsync(h.Catalog, h.Flow, options: ValidationOff);
+
+    Assert.That(result.IsSuccess, Is.False);
+    var mark = await MarkOf("Mid");
+    Assert.That(mark, Is.Not.Null, "the mark is saved though the cache can't be");
+    Assert.That(
+      mark!.Failures.Values.Select(f => f.CheckLabel),
+      Does.Contain("rating should not be negative")
+    );
+    Assert.That(File.ReadAllText(_cachePath), Is.EqualTo("{ not json"), "never written over");
+  }
+
+  // ── A failing resource check marks what a step writes through it ───────
+
+  public sealed class Warehouse
+  {
+    public bool Answers { get; set; }
+  }
+
+  public sealed class ResourceCatalog(
+    string input,
+    FingerprintedStore<IEnumerable<Company>> mid,
+    string output
+  ) : CatalogAbstract
+  {
+    public IItem<IEnumerable<Company>> Companies =>
+      Declare(Item.Of<IEnumerable<Company>>("Companies").Bind(b => b.Json().AtPath(input)));
+
+    public IItem<IEnumerable<Company>> Mid =>
+      Declare(
+        Item.Of<IEnumerable<Company>>("Mid")
+          .Bind(_ =>
+            mid.Binding(
+              Resource
+                .Of(ServiceDependency.Of<Warehouse>())
+                .Using<Warehouse>()
+                .Check(
+                  condition: (w, _) => Task.FromResult(w.Answers),
+                  label: "warehouse should answer",
+                  at: CheckAt.OnDemand
+                )
+            )
+          )
+      );
+
+    public IItem<IEnumerable<Company>> Out =>
+      Declare(Item.Of<IEnumerable<Company>>("Out").Bind(b => b.Json().AtPath(output)));
+  }
+
+  [Test]
+  public async Task AFailingErrorResourceCheck_MarksTheItemsAStepWritesThroughIt()
+  {
+    var mid = new FingerprintedStore<IEnumerable<Company>>();
+    mid.Put([.. Good]);
+    var services = new ServiceCollection();
+    services.AddSingleton(new Warehouse { Answers = false });
+    services.AddFlowthru(b =>
     {
-      var report = await ((ICheckedItem)item)
-        .RunStoredChecks(CheckAt.BeforeRead, writtenByRun: false)
-        .Run();
-      var result = ((EffResult<ItemReport>.Success)report).Value["rating should not be negative"];
-      Assert.That(result.Passed, Is.True);
-      Assert.That(result.Reused, Is.True);
-    }
+      b.RegisterCatalog(_ => new ResourceCatalog(
+        PathOf("companies.json"),
+        mid,
+        PathOf("out.json")
+      ));
+      b.RegisterFlow<ResourceCatalog>(
+        "main",
+        c =>
+          FlowBuilder.CreateFlow(
+            "main",
+            p =>
+              p.AddStep(
+                  "produce",
+                  (IEnumerable<Company> r) => r,
+                  c.Companies,
+                  c.Mid,
+                  codeVersion: null
+                )
+                .AddStep("consume", (IEnumerable<Company> r) => r, c.Mid, c.Out, codeVersion: null)
+          )
+      );
+      b.UseCacheStorage(c => c.Json().AtPath(_cachePath));
+      b.UseRecordedMetadataStorage(m => m.Json().AtPath(_metadataPath));
+    });
+    using var sp = services.BuildServiceProvider();
+
+    var report = await sp.GetRequiredService<IFlowthruService>().CheckAsync();
+
+    Assert.That(report.Incomplete, Is.False, "a failed resource check is counted, not 255");
+    Assert.That(report.InvalidItems, Is.EqualTo(new[] { "Mid" }));
+    Assert.That(
+      (await MarkOf("Mid"))!.Failures.Values.Select(f => f.CheckLabel),
+      Is.EqualTo(new[] { "warehouse should answer" })
+    );
   }
 
   /// <summary>
@@ -717,7 +851,9 @@ public class CheckCacheFlowTests
 
     public bool Has { get; private set; }
 
-    public IBinding<T> Binding() => new Described(this);
+    public IBinding<T> Binding(
+      IReadOnlyList<global::Flowthru.Data.Quality.ResourceCheck>? resourceChecks = null
+    ) => new Described(this, resourceChecks ?? []);
 
     public StorageTraits Traits { get; } = new();
 
@@ -755,11 +891,13 @@ public class CheckCacheFlowTests
 
     public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
 
-    private sealed record Described(FingerprintedStore<T> Store) : IBinding<T>
+    private sealed record Described(
+      FingerprintedStore<T> Store,
+      IReadOnlyList<global::Flowthru.Data.Quality.ResourceCheck> ResourceChecks
+    ) : IBinding<T>
     {
-      public IReadOnlyList<global::Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
       public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
-        [];
+        [.. ResourceChecks.Select(c => c.Resource).Distinct()];
       public global::Flowthru.Data.Quality.StructuralChecks<T> StructuralChecks =>
         global::Flowthru.Data.Quality.StructuralChecks<T>.Standard;
       public global::Flowthru.Data.Catalog.BindingTraits Traits =>

@@ -27,11 +27,13 @@ internal static class RunProvisioning
   /// can't be written, in which case what was created is logged as
   /// unrecorded.
   /// </param>
+  /// <param name="writeLock">The state lock the ownership records are saved under.</param>
   /// <param name="logger">The run's logger.</param>
   /// <param name="cancellationToken">Cancels provisioning.</param>
   public static async Task<IReadOnlyList<PreFlightError>> RunAsync(
     BuiltFlow flow,
     RecordedMetadataRouting? routing,
+    StateWriteLock writeLock,
     ILogger logger,
     CancellationToken cancellationToken
   )
@@ -112,7 +114,13 @@ internal static class RunProvisioning
     foreach (var (document, forDocument) in changes)
     {
       var saved = await RecordedMetadataStore
-        .SaveOwnershipAsync(document, forDocument.Namespaces, forDocument.Tables, cancellationToken)
+        .SaveOwnershipAsync(
+          document,
+          forDocument.Namespaces,
+          forDocument.Tables,
+          writeLock,
+          cancellationToken
+        )
         .ConfigureAwait(false);
       if (!saved)
       {

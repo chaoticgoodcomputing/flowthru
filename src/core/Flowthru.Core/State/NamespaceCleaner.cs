@@ -86,7 +86,7 @@ public sealed class NamespaceCleaner
       .ConfigureAwait(false);
     await DropNamespacesAsync(work.Namespaces.Where(n => !n.HoldsState), cancellationToken)
       .ConfigureAwait(false);
-    await ForgetAsync(work, dropped, cancellationToken).ConfigureAwait(false);
+    await ForgetAsync(work, dropped, stateLock, cancellationToken).ConfigureAwait(false);
 
     // Flowthru's own state, last: a document goes with the table that holds
     // it, so it may go only once every record it holds is settled.
@@ -108,7 +108,7 @@ public sealed class NamespaceCleaner
     }
     await DropNamespacesAsync(work.Namespaces.Where(n => n.HoldsState), cancellationToken)
       .ConfigureAwait(false);
-    await ForgetAsync(work, dropped, cancellationToken).ConfigureAwait(false);
+    await ForgetAsync(work, dropped, stateLock, cancellationToken).ConfigureAwait(false);
     return work.ToPlan();
   }
 
@@ -638,6 +638,7 @@ public sealed class NamespaceCleaner
   private static async Task ForgetAsync(
     Work work,
     IReadOnlySet<IItem<RecordedMetadata>> dropped,
+    StateLockSession stateLock,
     CancellationToken cancellationToken
   )
   {
@@ -653,7 +654,7 @@ public sealed class NamespaceCleaner
         !n.Forgotten && n.Document is not null && Settled(n.Entry.Action, n.Entry.Done)
       )
       .ToList();
-    var now = DateTimeOffset.UtcNow;
+    var now = stateLock.Clock.GetUtcNow();
     foreach (
       var document in tables
         .Select(t => t.Document!)
@@ -678,6 +679,7 @@ public sealed class NamespaceCleaner
               _ => new TableOwnershipChange(null, now),
               StringComparer.Ordinal
             ),
+            StateWriteLock.Holding(stateLock),
             cancellationToken
           )
           .ConfigureAwait(false);
@@ -825,6 +827,7 @@ public sealed class NamespaceCleaner
           {
             [ns.Key] = new(record, now),
           },
+          StateWriteLock.Holding(stateLock),
           cancellationToken
         )
         .ConfigureAwait(false);

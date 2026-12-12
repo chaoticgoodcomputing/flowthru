@@ -532,8 +532,8 @@ public class DuckDbCacheIdentityTests
       },
       inputs: new IItem[] { catalog.Sorted },
       outputs: new IItem[] { catalog.Final },
-      loadInputs: () => catalog.Sorted.Load(),
-      saveOutputs: rows => catalog.Final.Save(rows),
+      loadInputs: _ => catalog.Sorted.Load(),
+      saveOutputs: (_, rows) => catalog.Final.Save(rows),
       codeVersion: "downstream-v1"
     );
 

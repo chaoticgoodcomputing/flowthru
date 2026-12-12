@@ -138,21 +138,12 @@ public static class CheckHonoring
 }
 
 /// <summary>
-/// Whether the step running now stages every output it writes: what a
-/// streamed read needs before it can judge dataset checks at
-/// <see cref="CheckAt.BeforeRead"/>. The scheduler sets it around each step.
+/// Whether a step stages every output it writes: what a streamed read needs
+/// before it can judge dataset checks at <see cref="CheckAt.BeforeRead"/>.
+/// The run decides it per step (<see cref="Flow.RunState.For"/>).
 /// </summary>
 internal static class ReadingStep
 {
-  private static readonly AsyncLocal<bool?> Ambient = new();
-
-  /// <summary>
-  /// <c>true</c> when the running step's outputs all stage their writes;
-  /// <c>false</c> outside a step, so a read the scheduler didn't start
-  /// judges conservatively.
-  /// </summary>
-  public static bool OutputsStaged => Ambient.Value ?? false;
-
   /// <summary>
   /// <c>true</c> when every one of <paramref name="outputs"/> stages its
   /// write: its binding's capabilities can hold the write unpublished until
@@ -160,19 +151,6 @@ internal static class ReadingStep
   /// </summary>
   public static bool AllStaged(IEnumerable<IItem> outputs) =>
     outputs.All(o => o is IStagesWrites { StagesWrites: true });
-
-  /// <summary>Run the code inside the returned scope as a step whose outputs are <paramref name="staged"/>.</summary>
-  public static IDisposable Use(bool staged)
-  {
-    var previous = Ambient.Value;
-    Ambient.Value = staged;
-    return new Scope(previous);
-  }
-
-  private sealed class Scope(bool? previous) : IDisposable
-  {
-    public void Dispose() => Ambient.Value = previous;
-  }
 }
 
 /// <summary>

@@ -20,9 +20,10 @@ public static class CheckExitCodes
   /// <summary>
   /// The check couldn't judge everything it was asked to: a bad argument, an
   /// unknown <c>--item</c>, flows that don't build, recorded state a run
-  /// would refuse, a state lock it couldn't take or lost, an item whose stored
-  /// data couldn't be loaded, or an Error resource check that failed. It wins
-  /// over a count, which would undercount.
+  /// would refuse, a state lock it couldn't take or lost, or an item whose
+  /// stored data couldn't be loaded. It wins over a count, which would
+  /// undercount. An Error resource check that failed is counted, not this: it
+  /// marks the items a step writes through the resource.
   /// </summary>
   public const int CouldNotCheck = 255;
 

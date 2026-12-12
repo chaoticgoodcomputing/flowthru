@@ -283,31 +283,14 @@ public static class ObservationTimings
 
 /// <summary>
 /// Every observation recorded during one run, latest value per item and
-/// label, in the order first observed. Ambient for the run, like
-/// <see cref="Caching.CheckCache"/>, so loads and saves inside steps record
-/// into it.
+/// label, in the order first observed. The run's state holds one
+/// (<see cref="Flow.RunState"/>), so loads and saves inside steps record into it.
 /// </summary>
 public sealed class ObservationLog
 {
-  private static readonly AsyncLocal<ObservationLog?> Ambient = new();
-
   private readonly object _gate = new();
   private readonly List<(string Item, string Id)> _order = [];
   private readonly Dictionary<(string Item, string Id), ObservationResult> _latest = new();
-
-  /// <summary>The log of the run executing on this logical call context, if any.</summary>
-  public static ObservationLog? Current => Ambient.Value;
-
-  /// <summary>
-  /// Make <paramref name="log"/> the <see cref="Current"/> one; disposing the
-  /// result restores the previous one.
-  /// </summary>
-  public static IDisposable Use(ObservationLog? log)
-  {
-    var previous = Ambient.Value;
-    Ambient.Value = log;
-    return new Restore(previous);
-  }
 
   /// <summary>Record <paramref name="results"/>, replacing earlier values of the same observations.</summary>
   public void Add(IEnumerable<ObservationResult> results)
@@ -335,11 +318,6 @@ public sealed class ObservationLog
         return _order.Select(k => _latest[k]).ToArray();
       }
     }
-  }
-
-  private sealed class Restore(ObservationLog? previous) : IDisposable
-  {
-    public void Dispose() => Ambient.Value = previous;
   }
 }
 

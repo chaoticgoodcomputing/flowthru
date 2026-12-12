@@ -297,8 +297,8 @@ public class HermeticValidationTests
       transform: x => FlowIO.Pure(x),
       inputs: new IItem[] { input },
       outputs: new IItem[] { output },
-      loadInputs: () => input.Load(),
-      saveOutputs: v => output.Save(v),
+      loadInputs: _ => input.Load(),
+      saveOutputs: (_, v) => output.Save(v),
       serviceDependencies: new ServiceDependency[] { ServiceDependency.Of<IUnregisteredService>() }
     );
 
@@ -339,8 +339,8 @@ public class HermeticValidationTests
       transform: x => FlowIO.Pure(x),
       inputs: new IItem[] { input },
       outputs: new IItem[] { output },
-      loadInputs: () => input.Load(),
-      saveOutputs: v => output.Save(v),
+      loadInputs: _ => input.Load(),
+      saveOutputs: (_, v) => output.Save(v),
       serviceDependencies: new ServiceDependency[]
       {
         new ServiceDependency.External(new FakeExternalRef("ext-1", "Ext One", "no-such-category")),

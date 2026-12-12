@@ -210,7 +210,7 @@ public class MermaidServiceLegendTests
 
     public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
-    public FlowIO<FlowUnit> Execute() => FlowIO.Pure(FlowUnit.Default);
+    public FlowIO<FlowUnit> Execute(StepRun run) => FlowIO.Pure(FlowUnit.Default);
   }
 
   private sealed record FakeResourceDependency(string Name) : IExtensionServiceDependency

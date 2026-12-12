@@ -803,8 +803,8 @@ public class CachePlanBuilderTests
       transform: x => FlowIO.Pure(x),
       inputs: new IItem[] { input },
       outputs: new IItem[] { output },
-      loadInputs: () => FlowIO.Pure(0),
-      saveOutputs: _ => FlowIO.Pure(FlowUnit.Default),
+      loadInputs: _ => FlowIO.Pure(0),
+      saveOutputs: (_, _) => FlowIO.Pure(FlowUnit.Default),
       codeVersion: codeVersion,
       serviceDependencies: serviceDependencies
     );
@@ -852,7 +852,7 @@ public class CachePlanBuilderTests
 
     public FlowIO<ValidationResult> Validate() => _inner.Validate();
 
-    public FlowIO<FlowUnit> Execute() => _inner.Execute();
+    public FlowIO<FlowUnit> Execute(StepRun run) => _inner.Execute(run);
   }
 
   /// <summary>
@@ -888,7 +888,7 @@ public class CachePlanBuilderTests
 
     public FlowIO<ValidationResult> Validate() => _inner.Validate();
 
-    public FlowIO<FlowUnit> Execute() => _inner.Execute();
+    public FlowIO<FlowUnit> Execute(StepRun run) => _inner.Execute(run);
   }
 
   private static CacheManifest Manifest(

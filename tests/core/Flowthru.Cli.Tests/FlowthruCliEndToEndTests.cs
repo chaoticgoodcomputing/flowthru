@@ -314,6 +314,6 @@ public class FlowthruCliEndToEndTests
     public FlowIO<Flowthru.Data.Storage.ValidationResult> Validate() =>
       FlowIO.Pure(Flowthru.Data.Storage.ValidationResult.Success());
 
-    public FlowIO<FlowUnit> Execute() => FlowIO.Pure(FlowUnit.Default);
+    public FlowIO<FlowUnit> Execute(StepRun run) => FlowIO.Pure(FlowUnit.Default);
   }
 }

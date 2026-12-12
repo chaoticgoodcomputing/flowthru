@@ -152,12 +152,12 @@ internal sealed class PublishStep : IStepNode
       ? _pairs.Zip(valid.Value, (pair, decision) => pair.Write(decision.Rung))
       : [];
 
-  public FlowIO<FlowUnit> Execute() =>
+  public FlowIO<FlowUnit> Execute(StepRun run) =>
     Negotiation.Match(
       onValid: decisions =>
         FlowIO
           .LiftAsync<RuntimeError?>(
-            ct => PublishAsync(decisions, ct),
+            ct => PublishAsync(run.Run, decisions, ct),
             source: $"PublishStep[{Label}]"
           )
           .Bind(error =>
@@ -167,6 +167,7 @@ internal sealed class PublishStep : IStepNode
     );
 
   private async Task<RuntimeError?> PublishAsync(
+    RunState run,
     IReadOnlyList<PublishDecision> decisions,
     CancellationToken ct
   )
@@ -174,11 +175,11 @@ internal sealed class PublishStep : IStepNode
     // A staging item whose audit failed is refused, like any invalid item.
     foreach (var pair in _pairs)
     {
-      if (pair.Refusal() is { } refused)
+      if (pair.Refusal(run) is { } refused)
         return refused;
     }
 
-    var session = StagedWriteSession.Open();
+    var session = StagedWriteSession.Begin(run.Logger);
     try
     {
       // Prepare every pair out of sight before publishing any.
@@ -188,7 +189,7 @@ internal sealed class PublishStep : IStepNode
         var outcome = await _pairs[i].Prepare(decisions[i].Rung).Run(ct).ConfigureAwait(false);
         if (outcome is EffResult<PreparedPublish>.Failure f)
         {
-          await DiscardAll(prepared, 0).ConfigureAwait(false);
+          await DiscardAll(run, prepared, 0).ConfigureAwait(false);
           return f.Error;
         }
         prepared.Add(((EffResult<PreparedPublish>.Success)outcome).Value);
@@ -202,7 +203,7 @@ internal sealed class PublishStep : IStepNode
           await prepared[i].Publish().Run(ct).ConfigureAwait(false) is EffResult<FlowUnit>.Failure f
         )
         {
-          await DiscardAll(prepared, i).ConfigureAwait(false);
+          await DiscardAll(run, prepared, i).ConfigureAwait(false);
           if (i > 0)
             PartialPublish.Warn(
               _pairs[i].Logger,
@@ -217,19 +218,19 @@ internal sealed class PublishStep : IStepNode
     }
     finally
     {
-      await session.CloseAsync().ConfigureAwait(false);
+      await session.DisposeAsync().ConfigureAwait(false);
     }
 
     foreach (var pair in _pairs)
-      await pair.SettleAsync(ct).ConfigureAwait(false);
+      await pair.SettleAsync(run, ct).ConfigureAwait(false);
     return null;
   }
 
   // Discard prepared[from..]; prepared[i] belongs to _pairs[i]. Not under the
   // step's token: a publish cancelled by Ctrl-C must still leave nothing prepared.
-  private async Task DiscardAll(List<PreparedPublish> prepared, int from)
+  private async Task DiscardAll(RunState run, List<PreparedPublish> prepared, int from)
   {
-    using var deadline = CleanupDeadline.Start();
+    using var deadline = run.CleanupDeadline();
     for (var i = from; i < prepared.Count; i++)
     {
       if (
@@ -267,7 +268,7 @@ internal abstract class PublishPair
   public abstract Validated<PreFlightError, PublishDecision> Negotiate(string stepLabel);
 
   /// <summary>The refusal to publish a staging item marked invalid, or <c>null</c>.</summary>
-  public abstract RuntimeError? Refusal();
+  public abstract RuntimeError? Refusal(RunState run);
 
   /// <summary>Prepare the publish on <paramref name="rung"/>, out of sight where it can be.</summary>
   public abstract FlowIO<PreparedPublish> Prepare(PublishRung rung);
@@ -280,7 +281,7 @@ internal abstract class PublishPair
   public abstract (string Item, string? Store, bool Staged) Write(PublishRung rung);
 
   /// <summary>After publishing: clear the item's invalid mark and observe what it holds.</summary>
-  public abstract Task SettleAsync(CancellationToken ct);
+  public abstract Task SettleAsync(RunState run, CancellationToken ct);
 }
 
 /// <summary>A staging item and the item it publishes to.</summary>
@@ -392,8 +393,8 @@ internal sealed class PublishPair<T>(Item<T> staging, Item<T> target) : PublishP
         + "(a different store or volume)";
   }
 
-  public override RuntimeError? Refusal() =>
-    CheckCache.Current?.InvalidMark(staging.Label) is { } invalid
+  public override RuntimeError? Refusal(RunState run) =>
+    run.InvalidMark(staging.Label) is { } invalid
       ? new RuntimeError.CheckFailed(
         staging.Label,
         invalid.Earliest().Key,
@@ -479,16 +480,15 @@ internal sealed class PublishPair<T>(Item<T> staging, Item<T> target) : PublishP
       )
     );
 
-  public override async Task SettleAsync(CancellationToken ct)
+  public override async Task SettleAsync(RunState run, CancellationToken ct)
   {
-    if (CheckCache.Current is { } cache && cache.InvalidMark(target.Label) is not null)
-      cache.ClearInvalid(target.Label);
+    run.Marks?.ClearInvalid(target.Label);
     if (!target.HasObservations)
       return;
     try
     {
       await target
-        .ObserveStoredAsync(CheckAt.AfterWrite, target.RoleWhen(writing: true), ct)
+        .ObserveStoredAsync(CheckAt.AfterWrite, target.RoleWhen(writing: true), run, ct)
         .ConfigureAwait(false);
     }
     catch (Exception ex) when (ex is not OperationCanceledException)

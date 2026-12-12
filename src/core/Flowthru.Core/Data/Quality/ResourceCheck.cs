@@ -99,13 +99,17 @@ public sealed class ResourceCheck
   /// <summary>
   /// Run the condition. A condition that throws fails the check with the
   /// exception's message, since an unreachable resource often throws rather
-  /// than answering false.
+  /// than answering false. With <paramref name="cache"/>, a cached pass within
+  /// the check's ttl stands in for the probe, and the outcome is recorded.
   /// </summary>
-  internal async Task<CheckResult> Evaluate(IServiceProvider? services, CancellationToken ct)
+  internal async Task<CheckResult> Evaluate(
+    IServiceProvider? services,
+    Caching.CheckCache? cache,
+    CancellationToken ct
+  )
   {
     // A resource has no fingerprint: a cached pass stands in for the probe
     // only within the check's ttl.
-    var cache = Caching.CheckCache.Current;
     var resource = Resource.DisplayName;
     if (cache?.CanReuseResource(resource, Id, DefinitionHash, Ttl) == true)
       return new CheckResult(Id, Label, Severity, CheckOutcome.Passed, null, ConditionSource, [])

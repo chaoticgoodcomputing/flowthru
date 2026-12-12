@@ -40,14 +40,16 @@ internal interface ICheckedItem
   /// <paramref name="timings"/> for this item's role in the run:
   /// <paramref name="writtenByRun"/> when a step of the flow writes it. With
   /// <paramref name="sampleRows"/>, only the first rows are judged. With a
-  /// <see cref="Caching.CheckCache.Current"/>, a check whose pass was recorded
-  /// against the stored fingerprint isn't re-run.
+  /// check cache in <paramref name="run"/>, a check whose pass was recorded
+  /// against the stored fingerprint isn't re-run, and the observations computed
+  /// land in the run's log.
   /// </summary>
-  /// <remarks>
-  /// <see cref="CheckedItemExtensions.RunChecksAt"/> takes the role from the
-  /// running flow.
-  /// </remarks>
-  FlowIO<ItemReport> RunStoredChecks(CheckAt timings, bool writtenByRun, int? sampleRows = null);
+  FlowIO<ItemReport> RunStoredChecks(
+    CheckAt timings,
+    bool writtenByRun,
+    Flow.RunState run,
+    int? sampleRows = null
+  );
 
   /// <summary>
   /// <see cref="SkipChecks"/>, for only the checks that run at one of
@@ -60,27 +62,4 @@ internal interface ICheckedItem
   /// this item in the selected environment, given whether the flows write it.
   /// </summary>
   IReadOnlyList<CheckTimingRow> ResolveTimings(bool writtenByRun);
-}
-
-/// <summary>Conveniences over <see cref="ICheckedItem"/>.</summary>
-internal static class CheckedItemExtensions
-{
-  /// <summary>
-  /// <see cref="ICheckedItem.RunStoredChecks"/> with the item's role taken from
-  /// the running flow: written by the run when a step of the flow being
-  /// checked writes it, an input otherwise.
-  /// </summary>
-  public static FlowIO<ItemReport> RunChecksAt(
-    this ICheckedItem item,
-    CheckAt timings,
-    int? sampleRows = null
-  )
-  {
-    ArgumentNullException.ThrowIfNull(item);
-    return item.RunStoredChecks(
-      timings,
-      CheckRunScope.Current?.Writes(item.Label) == true,
-      sampleRows
-    );
-  }
 }

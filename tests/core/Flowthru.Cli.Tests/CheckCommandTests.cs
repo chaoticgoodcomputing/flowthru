@@ -288,7 +288,8 @@ public class CheckCommandTests
           ),
           now
         ),
-      }
+      },
+      StateWriteLock.Unlocked
     );
   }
 

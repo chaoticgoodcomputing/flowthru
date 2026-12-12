@@ -4,6 +4,7 @@ using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
+using Flowthru.State;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.DependencyInjection;
@@ -152,17 +153,29 @@ public class CheckTimingFlowTests
   public async Task AFailedAfterWriteCheck_WithoutStagedWrites_FailsTheStep_AndLeavesTheData()
   {
     var (flow, store) = AfterWriteFlow(staged: false);
-    var recorder = new RecordingInvalidItems();
+    var marks = new MarkLedger();
+    var run = new RunState(
+      flow.Steps.SelectMany(s => s.Outputs.Select(o => o.Label)),
+      checks: null,
+      marks,
+      StateWriteLock.Unlocked,
+      TimeProvider.System,
+      Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance
+    );
 
-    FlowResult result;
-    using (CheckRunScope.Begin(flow, recorder))
-      result = await flow.RunAsync();
+    var result = await new ParallelFlowScheduler().ExecuteAsync(
+      flow,
+      run,
+      ExecutionOptions.Default
+    );
 
     var failed = result.StepResults.OfType<StepResult.Failed>().Single();
     var cause = (RuntimeError.CheckFailed)((RuntimeError.StepFailed)failed.Error).Cause;
     Assert.That(cause.Timing, Is.EqualTo(CheckAt.AfterWrite));
     Assert.That(store.Stored, Is.EqualTo(ClampNegatives(Negative)));
-    Assert.That(recorder.Invalid, Is.EqualTo(new[] { "Output" }));
+    // What the host saves to the recorded metadata once the run ends.
+    Assert.That(marks.InvalidityChanges().Keys, Is.EqualTo(new[] { "Output" }));
+    Assert.That(marks.InvalidityChanges()["Output"].Mark, Is.Not.Null);
   }
 
   [Test]
@@ -565,17 +578,6 @@ public class CheckTimingFlowTests
       var store = new TestStore<T>();
       store.Seed(Value);
       return store;
-    }
-  }
-
-  private sealed class RecordingInvalidItems : IInvalidItemRecorder
-  {
-    public List<string> Invalid { get; } = [];
-
-    public FlowIO<FlowUnit> MarkInvalid(string itemLabel, ItemReport report)
-    {
-      Invalid.Add(itemLabel);
-      return FlowIO.Pure(FlowUnit.Default);
     }
   }
 

@@ -1,4 +1,5 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Step;
 using Flowthru.Step.Python;
 using Flowthru.Validation.Runtime;
 
@@ -121,8 +122,8 @@ public static partial class PythonStepFactory
       transform: in_ => executor.Invoke<TIn, TOut>(module, function, in_),
       inputs: new[] { (IItem)input },
       outputs: new[] { (IItem)output },
-      loadInputs: () => input.Load(),
-      saveOutputs: out_ => output.Save(out_),
+      loadInputs: run => StepInputs.Load(run, input),
+      saveOutputs: (run, out_) => StepOutputs.Save(run, StepOutputs.Of(output, out_)),
       serviceDependencies: services,
       // FlowLabel is stamped by FlowBuilder.Add via IStepNode.OnAddedToFlow —
       // we no longer thread `flowLabel: builder.Label` through every factory,

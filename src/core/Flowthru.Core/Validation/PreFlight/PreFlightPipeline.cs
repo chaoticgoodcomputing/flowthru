@@ -112,6 +112,8 @@ public static class PreFlightPipeline
   /// <see cref="Run"/>, also returning the check report of every input item
   /// pre-flight checked: built-in checks first, then declared
   /// checks, with the checks after a failed prerequisite marked Skipped.
+  /// With <paramref name="run"/>, the run's check cache stands in for checks
+  /// whose pass it recorded, and records what pre-flight computes.
   /// </summary>
   public static FlowIO<PreFlightReport> RunWithReport(
     BuiltFlow flow,
@@ -122,11 +124,13 @@ public static class PreFlightPipeline
     int maxDegreeOfParallelism = 1,
     PreFlightScope scope = PreFlightScope.Full,
     IServiceProviderIsService? serviceProviderIsService = null,
-    IServiceProvider? services = null
+    IServiceProvider? services = null,
+    RunState? run = null
   )
   {
     if (flow is null)
       throw new ArgumentNullException(nameof(flow));
+    var state = run ?? RunState.None;
     if (maxDegreeOfParallelism < 1)
     {
       throw new ArgumentOutOfRangeException(
@@ -318,7 +322,7 @@ public static class PreFlightPipeline
           var affected = new List<string>();
           foreach (var (check, items) in byResource)
           {
-            var result = await check.Evaluate(services, ct).ConfigureAwait(false);
+            var result = await check.Evaluate(services, state.Checks, ct).ConfigureAwait(false);
             results.Add(result);
             affected.AddRange(items.Where(i => !affected.Contains(i)));
             if (!Prerequisites.Blocks(result))
@@ -424,7 +428,10 @@ public static class PreFlightPipeline
         int? sampleRows
       )
       {
-        var result = await item.RunChecksAt(tiers, sampleRows).Run(ct).ConfigureAwait(false);
+        // Pre-flight judges what the store holds before any step writes it.
+        var result = await item.RunStoredChecks(tiers, writtenByRun: false, state, sampleRows)
+          .Run(ct)
+          .ConfigureAwait(false);
         return result switch
         {
           EffResult<ItemReport>.Success ok => (

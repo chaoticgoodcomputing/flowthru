@@ -110,8 +110,8 @@ public class StepMetadataIntegrationTests
       transform: x => FlowIO.Pure(x),
       inputs: new IItem[] { input },
       outputs: new IItem[] { output },
-      loadInputs: () => input.Load(),
-      saveOutputs: r => output.Save(r),
+      loadInputs: _ => input.Load(),
+      saveOutputs: (_, r) => output.Save(r),
       serviceDependencies: serviceDeps,
       flowLabel: "svc-flow"
     );
@@ -153,8 +153,8 @@ public class StepMetadataIntegrationTests
       transform: x => FlowIO.Pure(x),
       inputs: new IItem[] { input },
       outputs: new IItem[] { output },
-      loadInputs: () => input.Load(),
-      saveOutputs: r => output.Save(r)
+      loadInputs: _ => input.Load(),
+      saveOutputs: (_, r) => output.Save(r)
     // intentionally no flowLabel: argument
     );
 
@@ -194,8 +194,8 @@ public class StepMetadataIntegrationTests
       transform: x => FlowIO.Pure(x),
       inputs: new IItem[] { input },
       outputs: new IItem[] { output },
-      loadInputs: () => input.Load(),
-      saveOutputs: r => output.Save(r),
+      loadInputs: _ => input.Load(),
+      saveOutputs: (_, r) => output.Save(r),
       flowLabel: "preset-origin"
     );
 
@@ -374,7 +374,7 @@ internal sealed class HandRolledStepNode : IStepNode
 
   public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
-  public FlowIO<FlowUnit> Execute() => FlowIO.Pure(FlowUnit.Default);
+  public FlowIO<FlowUnit> Execute(StepRun run) => FlowIO.Pure(FlowUnit.Default);
   // Intentionally does NOT override OnAddedToFlow — default no-op applies.
   // Intentionally does NOT override FlowLabel — default empty string applies.
 }

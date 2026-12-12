@@ -2,7 +2,9 @@ using Flowthru.Caching;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
+using Flowthru.Flow;
 using Flowthru.Validation.Runtime;
+using Microsoft.Extensions.Logging;
 
 namespace Flowthru.Step;
 
@@ -23,7 +25,7 @@ public static class StepOutputs
   public static StepOutput Of<T>(IItem<T> item, T value)
   {
     ArgumentNullException.ThrowIfNull(item);
-    return new StepOutput<T>(Flow.StagingRedirect.Target(item), value);
+    return new StepOutput<T>(item, value);
   }
 
   /// <summary>
@@ -31,42 +33,53 @@ public static class StepOutputs
   /// <see cref="RuntimeError.CheckFailed"/> on the first failed
   /// <see cref="CheckSeverity.Error"/> check: at <c>BeforeWrite</c> nothing
   /// is saved; at <c>AfterWrite</c> staged writes are discarded, and an
-  /// unstaged write stays in its store and is reported to the run's
-  /// <see cref="IInvalidItemRecorder"/>.
+  /// unstaged write stays in its store, marked invalid in the run.
   /// </summary>
+  /// <param name="run">
+  /// The step's run, as its scheduler passed it: its check cache records the
+  /// outcomes and its marks the failures, and a step that redirects writes
+  /// staged items to their staging items.
+  /// </param>
+  /// <param name="outputs">The step's outputs.</param>
   /// <remarks>
   /// Staged writes are published one output at a time, so publishing is not
   /// atomic across outputs: when one fails to publish, the outputs before it
   /// keep their new data, it and every later output are discarded and keep
   /// their old data, and the step fails with the publish's error.
   /// </remarks>
-  public static FlowIO<FlowUnit> Save(params StepOutput[] outputs)
+  public static FlowIO<FlowUnit> Save(StepRun run, params StepOutput[] outputs)
   {
+    ArgumentNullException.ThrowIfNull(run);
     ArgumentNullException.ThrowIfNull(outputs);
     return FlowIO
-      .LiftAsync<RuntimeError?>(ct => SaveAsync(outputs, ct), source: "StepOutputs.Save")
+      .LiftAsync<RuntimeError?>(
+        ct => SaveAsync(run, outputs.Select(o => o.Begin(run)).ToArray(), ct),
+        source: "StepOutputs.Save"
+      )
       .Bind(error => error is null ? FlowIO.Pure(FlowUnit.Default) : FlowIO.Fail<FlowUnit>(error));
   }
 
   private static async Task<RuntimeError?> SaveAsync(
-    IReadOnlyList<StepOutput> outputs,
+    StepRun run,
+    IReadOnlyList<OutputWrite> outputs,
     CancellationToken ct
   )
   {
     // Stagers over one store share what they hold open until they publish.
-    var session = StagedWriteSession.Open();
+    var session = StagedWriteSession.Begin(run.Run.Logger);
     try
     {
-      return await SaveInSessionAsync(outputs, ct).ConfigureAwait(false);
+      return await SaveInSessionAsync(run.Run, outputs, ct).ConfigureAwait(false);
     }
     finally
     {
-      await session.CloseAsync().ConfigureAwait(false);
+      await session.DisposeAsync().ConfigureAwait(false);
     }
   }
 
   private static async Task<RuntimeError?> SaveInSessionAsync(
-    IReadOnlyList<StepOutput> outputs,
+    RunState run,
+    IReadOnlyList<OutputWrite> outputs,
     CancellationToken ct
   )
   {
@@ -78,13 +91,13 @@ public static class StepOutputs
     }
 
     // Save (staging where AfterWrite checks can withhold the write).
-    var written = new List<StepOutput>();
+    var written = new List<OutputWrite>();
     foreach (var output in outputs)
     {
       if (await output.Write().Run(ct).ConfigureAwait(false) is EffResult<FlowUnit>.Failure f)
       {
-        await DiscardAll(written).ConfigureAwait(false);
-        MarkDiscarded(written, output.Label);
+        await DiscardAll(run, written).ConfigureAwait(false);
+        MarkDiscarded(run, written, output.Label);
         return f.Error;
       }
       written.Add(output);
@@ -107,11 +120,11 @@ public static class StepOutputs
     }
     if (afterWrite is not null)
     {
-      await DiscardAll(written).ConfigureAwait(false);
-      MarkDiscarded(written, (afterWrite as RuntimeError.CheckFailed)?.ItemLabel);
+      await DiscardAll(run, written).ConfigureAwait(false);
+      MarkDiscarded(run, written, (afterWrite as RuntimeError.CheckFailed)?.ItemLabel);
       // A rewrite replaces the mark: an output written in place that passed
       // its own checks holds its new data whatever its siblings did.
-      await RecordStandingAsync(outputs.Where(o => o.WroteInPlace && o.PassedAfterWrite), ct)
+      await RecordStandingAsync(run, outputs.Where(o => o.WroteInPlace && o.PassedAfterWrite))
         .ConfigureAwait(false);
       return afterWrite;
     }
@@ -122,12 +135,12 @@ public static class StepOutputs
     {
       if (await outputs[i].Publish().Run(ct).ConfigureAwait(false) is EffResult<FlowUnit>.Failure f)
       {
-        await DiscardAll(outputs.Skip(i)).ConfigureAwait(false);
+        await DiscardAll(run, outputs.Skip(i)).ConfigureAwait(false);
         // Those published before it, and those written in place, hold their
         // new data, and every output passed its checks.
         await RecordStandingAsync(
-            outputs.Take(i).Concat(outputs.Skip(i).Where(o => o.WroteInPlace)),
-            ct
+            run,
+            outputs.Take(i).Concat(outputs.Skip(i).Where(o => o.WroteInPlace))
           )
           .ConfigureAwait(false);
         if (i > 0)
@@ -145,11 +158,8 @@ public static class StepOutputs
     // Every output is written and passed: record the outcomes against what
     // the stores now hold, and clear any invalid mark: a rewrite that passes
     // replaces the mark with its results, which are none.
-    if (CheckCache.Current is { } cache)
-    {
-      foreach (var output in outputs)
-        await output.RecordAsync(cache, ct).ConfigureAwait(false);
-    }
+    foreach (var output in outputs)
+      await output.RecordAsync(ct).ConfigureAwait(false);
 
     // Observations describe what was written; they never fail the save.
     foreach (var output in outputs)
@@ -162,17 +172,14 @@ public static class StepOutputs
   /// data stands in their store after their checks passed though the step
   /// failed, and clear their marks, as a step that succeeded would. A staging
   /// item is left alone: what a failed step wrote to one is discarded, never
-  /// published.
+  /// published. Under a deadline, not the step's token: a step cancelled
+  /// part-way still records the marks its writes replaced.
   /// </summary>
-  private static async Task RecordStandingAsync(
-    IEnumerable<StepOutput> standing,
-    CancellationToken ct
-  )
+  private static async Task RecordStandingAsync(RunState run, IEnumerable<OutputWrite> standing)
   {
-    if (CheckCache.Current is not { } cache)
-      return;
+    using var deadline = run.CleanupDeadline();
     foreach (var output in standing.Where(o => !o.IsStagingItem))
-      await output.RecordAsync(cache, ct).ConfigureAwait(false);
+      await output.RecordAsync(deadline.Token).ConfigureAwait(false);
   }
 
   /// <summary>
@@ -180,15 +187,19 @@ public static class StepOutputs
   /// wrote to one stays for inspection, marked invalid so it is never
   /// published, unless its own checks already marked it.
   /// </summary>
-  private static void MarkDiscarded(IEnumerable<StepOutput> written, string? failedLabel)
+  private static void MarkDiscarded(
+    RunState run,
+    IEnumerable<OutputWrite> written,
+    string? failedLabel
+  )
   {
-    if (CheckCache.Current is not { } cache)
+    if (run.Marks is not { } marks)
       return;
     foreach (var output in written)
     {
-      if (!output.IsStagingItem || cache.InvalidMark(output.Label) is not null)
+      if (!output.IsStagingItem || marks.InvalidMark(output.Label) is not null)
         continue;
-      cache.MarkInvalid(
+      marks.MarkInvalid(
         output.Label,
         new Dictionary<string, MarkedFailure>
         {
@@ -200,7 +211,7 @@ public static class StepOutputs
             failedLabel is null
               ? "discarded: another output of the step that wrote it failed"
               : $"discarded: '{failedLabel}', another output of the step that wrote it, failed",
-            cache.Now
+            marks.Now
           ),
         }
       );
@@ -214,9 +225,9 @@ public static class StepOutputs
   /// Discard <paramref name="outputs"/>' staged writes. Not under the step's
   /// token: a write cancelled by Ctrl-C must still leave nothing staged.
   /// </summary>
-  private static async Task DiscardAll(IEnumerable<StepOutput> outputs)
+  private static async Task DiscardAll(RunState run, IEnumerable<OutputWrite> outputs)
   {
-    using var deadline = Flow.CleanupDeadline.Start();
+    using var deadline = run.CleanupDeadline();
     foreach (var output in outputs)
     {
       if (
@@ -235,6 +246,24 @@ public static class StepOutputs
 public abstract class StepOutput
 {
   private protected StepOutput() { }
+
+  /// <summary>Start saving this output for a step of <paramref name="run"/>.</summary>
+  internal abstract OutputWrite Begin(StepRun run);
+}
+
+internal sealed class StepOutput<T>(IItem<T> item, T value) : StepOutput
+{
+  internal override OutputWrite Begin(StepRun run) =>
+    new OutputWrite<T>(run, run.Target(item), value);
+}
+
+/// <summary>
+/// One output of one step's save, bound to its run: checked, written, judged,
+/// then published or discarded.
+/// </summary>
+internal abstract class OutputWrite
+{
+  private protected OutputWrite() { }
 
   /// <summary>The label of the item this output is bound for.</summary>
   internal abstract string Label { get; }
@@ -276,7 +305,7 @@ public abstract class StepOutput
   /// Once every output is written and passed: record the checks' outcomes
   /// against the stored fingerprint and clear the item's invalid mark.
   /// </summary>
-  internal abstract Task RecordAsync(CheckCache cache, CancellationToken ct);
+  internal abstract Task RecordAsync(CancellationToken ct);
 
   /// <summary>
   /// Once every output is written: report the observations computed before
@@ -285,10 +314,11 @@ public abstract class StepOutput
   internal abstract Task ObserveAsync(CancellationToken ct);
 }
 
-internal sealed class StepOutput<T> : StepOutput
+internal sealed class OutputWrite<T> : OutputWrite
 {
   private static readonly FlowIO<FlowUnit> Done = FlowIO.Pure(FlowUnit.Default);
 
+  private readonly StepRun _step;
   private readonly IItem<T> _item;
   private readonly Item<T>? _checked;
   private readonly ItemRole _role;
@@ -298,8 +328,9 @@ internal sealed class StepOutput<T> : StepOutput
   private ItemReport? _afterWrite;
   private IReadOnlyList<ObservationResult> _observedBeforeWrite = [];
 
-  internal StepOutput(IItem<T> item, T value)
+  internal OutputWrite(StepRun step, IItem<T> item, T value)
   {
+    _step = step;
     _item = item;
     _value = value;
     // Only declared items carry timed checks; any other item saves (and
@@ -340,7 +371,7 @@ internal sealed class StepOutput<T> : StepOutput
   internal override FlowIO<FlowUnit> Write()
   {
     if (_checked is null)
-      return InPlace(_item.Save(_value));
+      return InPlace(_item is IRunItem<T> view ? view.Save(_step, _value) : _item.Save(_value));
     if (_checked.StagesStepWrite && _checked.Staging.Write is { } stager)
     {
       return stager
@@ -374,8 +405,7 @@ internal sealed class StepOutput<T> : StepOutput
       return FlowIO.Pure<RuntimeError?>(null);
     var item = _checked!;
     var stored = _staged?.Load() ?? item.Storage.Load();
-    var cache = CheckCache.Current;
-    var recorder = CheckRunScope.Current?.Recorder;
+    var run = _step.Run;
     return stored.Bind<RuntimeError?>(value =>
     {
       var report = item.EvaluateAt(CheckAt.AfterWrite, _role, value, out _);
@@ -386,28 +416,24 @@ internal sealed class StepOutput<T> : StepOutput
       // The write can't be withheld: the data stays, its mark replaced by
       // every check it failed, and readers refuse it until a step rewrites
       // it and it passes.
-      return FlowIO
-        .LiftAsync(
-          async _ =>
-          {
-            // Under a deadline, not the step's token: data that failed and
-            // stays must be marked even when the run is being cancelled.
-            using var deadline = Flow.CleanupDeadline.Start();
-            cache?.MarkInvalid(
-              item.Label,
-              report,
-              CheckAt.AfterWrite,
-              await item.FingerprintAsync(deadline.Token).ConfigureAwait(false)
-            );
-            return FlowUnit.Default;
-          },
-          source: $"StepOutputs.MarkInvalid[{item.Label}]"
-        )
-        .Bind(_ =>
-          recorder is not null
-            ? recorder.MarkInvalid(item.Label, report).Map<RuntimeError?>(_ => failure)
-            : FlowIO.Pure<RuntimeError?>(failure)
-        );
+      if (run.Marks is not { } marks)
+        return FlowIO.Pure<RuntimeError?>(failure);
+      return FlowIO.LiftAsync<RuntimeError?>(
+        async _ =>
+        {
+          // Under a deadline, not the step's token: data that failed and
+          // stays must be marked even when the run is being cancelled.
+          using var deadline = run.CleanupDeadline();
+          marks.MarkInvalid(
+            item.Label,
+            report,
+            CheckAt.AfterWrite,
+            await item.FingerprintAsync(deadline.Token).ConfigureAwait(false)
+          );
+          return failure;
+        },
+        source: $"StepOutputs.MarkInvalid[{item.Label}]"
+      );
     });
   }
 
@@ -415,11 +441,10 @@ internal sealed class StepOutput<T> : StepOutput
 
   internal override FlowIO<FlowUnit> Discard() => _staged?.Discard() ?? Done;
 
-  internal override async Task RecordAsync(CheckCache cache, CancellationToken ct)
+  internal override async Task RecordAsync(CancellationToken ct)
   {
-    if (cache.InvalidMark(_item.Label) is not null)
-      cache.ClearInvalid(_item.Label);
-    if (_checked is null)
+    _step.Run.Marks?.ClearInvalid(_item.Label);
+    if (_checked is null || _step.Run.Checks is not { } cache)
       return;
     var fingerprint = await _checked.FingerprintAsync(ct).ConfigureAwait(false);
     if (fingerprint is null)
@@ -449,7 +474,7 @@ internal sealed class StepOutput<T> : StepOutput
         // for the store only when it holds exactly what was observed.
         var traits = _checked.BindingTraits;
         var fingerprint =
-          CheckCache.Current is not null
+          _step.Run.Checks is not null
           && traits.WriteMode == WriteMode.Overwrite
           && !traits.LossyRoundTrip
             ? await _checked.FingerprintAsync(ct).ConfigureAwait(false)
@@ -458,17 +483,18 @@ internal sealed class StepOutput<T> : StepOutput
           _checked.ObservationsAt(CheckAt.BeforeWrite, _role),
           new Dictionary<ItemObservation<T>, ObservationResult>(),
           _observedBeforeWrite,
-          fingerprint
+          fingerprint,
+          _step.Run
         );
       }
-      await _checked.ObserveStoredAsync(CheckAt.AfterWrite, _role, ct).ConfigureAwait(false);
+      await _checked
+        .ObserveStoredAsync(CheckAt.AfterWrite, _role, _step.Run, ct)
+        .ConfigureAwait(false);
     }
     catch (Exception ex) when (ex is not OperationCanceledException)
     {
       // An observation gates nothing, not even through a bug of its own.
-      System.Diagnostics.Trace.TraceWarning(
-        $"Observations of item '{_item.Label}' failed: {ex.Message}"
-      );
+      Logger.LogWarning("Observations of item '{Item}' failed: {Message}", _item.Label, ex.Message);
     }
   }
 

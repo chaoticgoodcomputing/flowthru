@@ -116,11 +116,12 @@ checked item is refused:
 
 | Exit code | Meaning |
 |---|---|
-| `0` to `125` | That many items in scope (every item, or the `--item` selection) are marked invalid. Marks that were already there count, as do marks this check added. It counts items, not failed checks, and stops at 125. |
-| `255` | It couldn't check: a bad argument, an `--item` no Flow uses, Flows that don't build, recorded state a run would refuse, the state lock held by another operation (FT3030) or lost (FT4011), an item whose stored data couldn't be loaded, or an Error resource check that failed. This wins over a count. |
+| `0` to `125` | That many items in scope (every item, or the `--item` selection) are marked invalid. Marks that were already there count, as do marks this check added. An Error resource check that fails marks every item in scope that a Step writes through that resource. It counts items, not failed checks, and stops at 125. |
+| `255` | It couldn't check: a bad argument, an `--item` no Flow uses, Flows that don't build, recorded state a run would refuse, the state lock held by another operation (FT3030) or lost (FT4011), or an item whose stored data couldn't be loaded. This wins over a count. |
 
 An Error check that fails on an input no Step writes is printed, but it isn't counted: nothing
-marks or refuses that input. In cron, branch on the code:
+marks or refuses that input. The same goes for an Error resource check whose resource binds only
+such inputs. In cron, branch on the code:
 
 ```bash
 dotnet run -- check --env Production

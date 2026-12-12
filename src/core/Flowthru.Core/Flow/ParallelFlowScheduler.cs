@@ -72,17 +72,17 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
   /// <inheritdoc/>
   public async Task<FlowResult> ExecuteAsync(
     BuiltFlow flow,
+    RunState run,
     ExecutionOptions options,
     CancellationToken cancellationToken = default
   )
   {
     if (flow is null)
       throw new ArgumentNullException(nameof(flow));
+    if (run is null)
+      throw new ArgumentNullException(nameof(run));
     if (options is null)
       throw new ArgumentNullException(nameof(options));
-
-    // Item checks need to know which items this run writes.
-    using var checkScope = Flowthru.Data.Quality.CheckRunScope.Begin(flow);
 
     var orderedSteps = flow.Steps;
     var resultsByIndex = new StepResult?[orderedSteps.Count];
@@ -224,7 +224,7 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
         foreach (var key in keysByStep[idx])
           inFlightByKey[key] = inFlightByKey.GetValueOrDefault(key) + 1;
         ready.RemoveAt(r);
-        inFlight[ExecuteOneAsync(step, idx, options, cancellationToken)] = 0;
+        inFlight[ExecuteOneAsync(step, idx, run, options, cancellationToken)] = 0;
         // list shifted; the same index now points at the next ready step
       }
 
@@ -315,6 +315,7 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
   private async Task<(int Index, StepResult Result)> ExecuteOneAsync(
     IStepNode step,
     int index,
+    RunState run,
     ExecutionOptions options,
     CancellationToken cancellationToken
   )
@@ -333,11 +334,7 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
 
     if (options.DryRun == DryRunOption.On)
     {
-      var scope = Flowthru.Data.Quality.CheckRunScope.Current;
-      var plan = Flowthru.Data.Quality.CheckMatrix.HonoringPlan(
-        step,
-        label => scope?.Writes(label) == true
-      );
+      var plan = Flowthru.Data.Quality.CheckMatrix.HonoringPlan(step, run.Writes);
       return (
         index,
         new StepResult.Skipped(
@@ -362,10 +359,7 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
     _logger.LogInformation("  → {StepLabel} executing…", step.Label);
 
     var sw = Stopwatch.StartNew();
-    EffResult<FlowUnit> result;
-    // A streamed read judges dataset checks only when the step's outputs stage.
-    using (Data.Quality.ReadingStep.Use(Data.Quality.ReadingStep.AllStaged(step.Outputs)))
-      result = await step.Execute().Run(cancellationToken).ConfigureAwait(false);
+    var result = await step.Execute(run.For(step)).Run(cancellationToken).ConfigureAwait(false);
     sw.Stop();
 
     var stepResult = result switch

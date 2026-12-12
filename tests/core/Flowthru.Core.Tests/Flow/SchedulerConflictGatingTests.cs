@@ -68,8 +68,8 @@ public class SchedulerConflictGatingTests
         transform: track,
         inputs: new IItem[] { root },
         outputs: new IItem[] { output },
-        loadInputs: () => root.Load(),
-        saveOutputs: v => output.Save(v),
+        loadInputs: _ => root.Load(),
+        saveOutputs: (_, v) => output.Save(v),
         serviceDependencies: deps
       );
 
@@ -153,8 +153,8 @@ public class SchedulerConflictGatingTests
         track,
         new IItem[] { root },
         new IItem[] { output },
-        loadInputs: () => root.Load(),
-        saveOutputs: v => output.Save(v)
+        loadInputs: _ => root.Load(),
+        saveOutputs: (_, v) => output.Save(v)
       );
 
     var flow = FlowBuilder.CreateFlow(
@@ -194,8 +194,8 @@ public class SchedulerConflictGatingTests
         track,
         new IItem[] { shared },
         new IItem[] { output },
-        loadInputs: () => shared.Load(),
-        saveOutputs: v => output.Save(v)
+        loadInputs: _ => shared.Load(),
+        saveOutputs: (_, v) => output.Save(v)
       );
 
     var flow = FlowBuilder.CreateFlow(
