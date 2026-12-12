@@ -50,7 +50,7 @@ If your output would contradict something `/CONTRIBUTING.md` (or a per-context C
 
 Architectural decisions live in **per-context `docs/adr/` directories** — root `docs/adr/` for repo-wide and multi-context decisions, and `<context>/docs/adr/` for a context's own. A context may own ADRs once it has a `CONTRIBUTING.md`; `docs/` is the single exclusion. The generated context map in `/CONTRIBUTING.md` lists which directories exist.
 
-Despite sitting under `docs/`, root ADRs are **not published**: `ingest-docs.mjs` ingests only `docs/{tutorials,guides,explanation,reference}`, and its link interceptor resolves `docs/adr/` as repo source so a citation never points at a page that cannot exist.
+Despite sitting under `docs/`, root ADRs are **maintainers' records, not user docs**: the user-facing sections are `docs/{tutorials,guides,explanation,reference}`, and those never name an ADR (the `_test:adr-citations` gate).
 
 **An ADR on `main` is implemented.** `main` is the canonical state of the repository, so an ADR merged into it describes something the repo actually does — it arrives with the work that implements it. A decision still under review lives on its own `adr/<slug>` branch and merges when its implementation does. There is deliberately no `proposed` status: it would need an exemption from the non-empty-`exemplars` rule, and every exemption is a way to assert a decision without practising it.
 

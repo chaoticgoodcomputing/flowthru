@@ -5,7 +5,6 @@ contexts:
 exemplars:
   - /docs/project.json
   - /scripts/docfx-metadata.sh
-  - /src/website/scripts/ingest-docs.mjs
 ---
 
 # Per-package documentation: colocated, committed, self-contained; scope-primary site IA
@@ -27,3 +26,7 @@ Because a package's namespace need not match its assembly (`Flowthru.Extensions.
 - `src/website/scripts/ingest-docs.mjs` becomes a scope router (`docs/**` → `Docs`; `src/**/docs/**` → `Packages/<pkg>`; `examples/**` → `Examples/<example>`), and `codecov.yml` `component_management` becomes generated from the shippable-package set (closing the existing flags-generated / components-hand-maintained drift seam).
 
 Code this decision governs: `scripts/docfx-metadata.sh`, `docs/project.json` (`_build-reference`), `src/website/scripts/ingest-docs.mjs`, `src/website/astro.config.mjs` (sidebar), `codecov.yml`, `scripts/sync-codecov-flags.mjs`.
+
+## Amendment (2026-12-11): the docs site is retired
+
+The Astro/Starlight site that published `docs/` is removed, with its ingest pipeline (`ingest-docs.mjs`) and sidebar. What this ADR decided about the site no longer applies: the scope-primary IA, the scope router, and the consolidation step at site build. Colocated, committed, self-contained per-package docs stand, read in the repository. The canonical site URLs already committed in generated reference now point at a site that is no longer deployed; choosing a new cross-package link target is left for when the reference is next regenerated.

@@ -171,4 +171,4 @@ A pattern that matches nothing fails pre-flight (FT3016) before any step runs, a
 ✗ Flows pattern 'Reportng' matches no step's flow. Did you mean 'Reporting'? Flows: DataScience, Reporting.
 ```
 
-A glob matches when any label matches it. An unknown `--flow` is a usage error (exit 2) that lists the registered flows. See [FT3016](../diagnostics/FT3016.md).
+A glob matches when any label matches it. An unknown `--flow` is a usage error (exit 2) that lists the registered flows. See [FT3016](/docs/diagnostics/FT3016.md).

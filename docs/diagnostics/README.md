@@ -6,8 +6,7 @@ pre-flight and runtime error values. Each documented ID has its own page
 (`FT____.md`, `FU___.md`, `FTS____.md`) describing what triggers it, why the
 rule exists, the minimal fix, and any auto-fix available.
 
-`docs/diagnostics/` is repo-internal: it is not ingested or served by the
-website.
+`docs/diagnostics/` is repo-internal reference, read in the repository.
 
 ## Diagnostic taxonomy
 

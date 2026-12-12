@@ -97,9 +97,8 @@ export function walkFiles(predicate, { includeVendored = false } = {}) {
  * Files a contributor actually authors: tracked, plus untracked-but-not-ignored.
  *
  * Asking git rather than re-deriving the rules is what keeps this honest. The repo
- * carries several large GENERATED trees — docfx output under `docs/reference/src/`,
- * the 783-file Starlight mirror under `src/website/src/content/docs/docs/`,
- * `docs/scratch/` — that are all gitignored. A hand-maintained skip list would
+ * carries large GENERATED trees — docfx output under `docs/reference/src/`,
+ * `docs/scratch/` — that are gitignored. A hand-maintained skip list would
  * drift from `.gitignore` the moment a new generated tree appears; this cannot.
  */
 function authoredFiles(extension) {
