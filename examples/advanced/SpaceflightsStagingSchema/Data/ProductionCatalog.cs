@@ -6,9 +6,10 @@ namespace SpaceflightsStagingSchema.Data;
 
 /// <summary>
 /// Catalog of the production tables in PostgreSQL's <c>public</c> schema.
-/// A run creates a missing table before it writes it; it never drops or
-/// empties one beyond what its items' writes do, and never claims
-/// <c>public</c>, so <c>flowthru clean</c> never drops it.
+/// A run creates a missing table before it writes it, and records it as
+/// Flowthru's, so <c>flowthru clean</c> may drop it; it never drops or
+/// empties one beyond what its items' writes do. A table that existed before
+/// the run is never Flowthru's, and neither is <c>public</c> itself.
 ///
 /// Also exposes the DataScience/Reporting option records bound from
 /// configuration so steps can pull them as ordinary fingerprintable inputs.

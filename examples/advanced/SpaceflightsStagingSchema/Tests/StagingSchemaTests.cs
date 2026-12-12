@@ -10,10 +10,10 @@ namespace SpaceflightsStagingSchema.Tests;
 
 /// <summary>
 /// The example against a real PostgreSQL server: runs create the
-/// <c>landing</c> and <c>public_staging</c> schemas and record them, a dry run
-/// creates nothing, a rerun drops nothing, and <c>flowthru clean</c> drops
-/// only what runs created. Flowthru's own state is a table in the same
-/// database. Point <c>FLOWTHRU_PG_TEST_CONNSTRING</c> at a
+/// <c>landing</c> and <c>public_staging</c> schemas and the tables they write,
+/// and record them, a dry run creates nothing, a rerun drops nothing, and
+/// <c>flowthru clean</c> drops only what runs created. Flowthru's own state is
+/// a table in the same database. Point <c>FLOWTHRU_PG_TEST_CONNSTRING</c> at a
 /// server whose role may create databases; each test gets a fresh one.
 /// </summary>
 [TestFixture]
@@ -85,8 +85,8 @@ public class StagingSchemaTests
   private async Task<long> ProductionCompaniesAsync() =>
     (long)(await ScalarAsync("SELECT count(*) FROM public.\"Companies\""))!;
 
-  /// <summary>The recorded metadata's ownership records, read from its row of the state table.</summary>
-  private async Task<JsonObject> OwnedNamespacesAsync() =>
+  /// <summary>A section of the recorded metadata, read from its row of the state table.</summary>
+  private async Task<JsonObject> RecordedAsync(string section) =>
     JsonNode.Parse(
       (string)
         (
@@ -94,7 +94,12 @@ public class StagingSchemaTests
             "SELECT \"Content\" FROM public.flowthru_state WHERE \"Key\" = 'metadata'"
           )
         )!
-    )!["OwnedNamespaces"]!.AsObject();
+    )![section]!.AsObject();
+
+  private Task<JsonObject> OwnedNamespacesAsync() => RecordedAsync("OwnedNamespaces");
+
+  private async Task<bool> TableExistsAsync(string qualified) =>
+    await ScalarAsync($"SELECT to_regclass('{qualified}')::text") is string;
 
   [Test]
   public async Task ARun_PublishesProduction_AndRecordsOnlyTheSchemasItCreated()
@@ -108,6 +113,21 @@ public class StagingSchemaTests
       (await OwnedNamespacesAsync()).Select(n => n.Key.Split('|')[^1]),
       Is.EquivalentTo(new[] { "landing", "public_staging" }),
       "public existed before the run, so it is never Flowthru's."
+    );
+    Assert.That(
+      (await RecordedAsync("OwnedTables")).Select(t =>
+        t.Key.Split('|')[^2] + "." + t.Key.Split('|')[^1]
+      ),
+      Is.SupersetOf(
+        new[]
+        {
+          "public.Companies",
+          "public_staging.Companies",
+          "landing.Companies",
+          "public.flowthru_state",
+        }
+      ),
+      "Each table a run created is Flowthru's, the ones in public included."
     );
   }
 
@@ -187,22 +207,56 @@ public class StagingSchemaTests
   }
 
   [Test]
-  public async Task Clean_ShowsThePlan_ThenDropsLandingAndStaging_AndKeepsProduction()
+  public async Task Clean_ShowsThePlan_ThenDropsWhatRunsCreated_TheStateTableLast()
   {
     await RunAsync();
-    var companies = await ProductionCompaniesAsync();
 
     var plan = await CleanAsync(apply: false);
+    Assert.That(plan.HasProblems, Is.False);
+    Assert.That(plan.Tables.Select(t => t.Action), Is.All.EqualTo(CleanAction.Drop));
+    Assert.That(
+      plan.Tables.Select(t => t.Table.Display),
+      Has.Some.StartsWith("table \"public\".\"Companies\"")
+    );
+    Assert.That(plan.Tables[^1].Table.Name, Is.EqualTo("flowthru_state"));
     Assert.That(plan.Namespaces.Select(n => n.Action), Is.All.EqualTo(CleanAction.Drop));
     Assert.That(plan.Namespaces, Has.Count.EqualTo(2));
     Assert.That(await SchemaOidAsync("landing"), Is.Not.Null, "A plan drops nothing.");
 
     var applied = await CleanAsync(apply: true);
 
+    Assert.That(
+      applied
+        .Tables.Where(t => !t.Done || t.Failure is not null)
+        .Select(t => $"{t.Table}: {t.Failure}"),
+      Is.Empty
+    );
     Assert.That(applied.Namespaces.Select(n => n.Done), Is.All.True);
     Assert.That(await SchemaOidAsync("landing"), Is.Null);
     Assert.That(await SchemaOidAsync("public_staging"), Is.Null);
-    Assert.That(await ProductionCompaniesAsync(), Is.EqualTo(companies));
-    Assert.That(await OwnedNamespacesAsync(), Is.Empty);
+    Assert.That(await TableExistsAsync("public.\"Companies\""), Is.False);
+    Assert.That(await TableExistsAsync("public.flowthru_state"), Is.False);
+    Assert.That(await SchemaOidAsync("public"), Is.Not.Null, "public existed before the run.");
+  }
+
+  [Test]
+  public async Task Clean_KeepsATableNoRunCreated()
+  {
+    await ScalarAsync("CREATE TABLE public.notes (id int); SELECT 1");
+    await ScalarAsync("CREATE SCHEMA landing; CREATE TABLE landing.audit (id int); SELECT 1");
+    await RunAsync();
+
+    var applied = await CleanAsync(apply: true);
+
+    Assert.That(await TableExistsAsync("public.notes"), Is.True);
+    Assert.That(await TableExistsAsync("landing.audit"), Is.True);
+    Assert.That(await TableExistsAsync("landing.\"Companies\""), Is.False);
+    Assert.That(
+      applied.Namespaces.Single(n => n.Namespace.Display.StartsWith("schema \"landing\"")).Action,
+      Is.EqualTo(CleanAction.Keep),
+      "landing existed before the run, so it is never Flowthru's."
+    );
+    Assert.That(await SchemaOidAsync("landing"), Is.Not.Null);
+    Assert.That(await SchemaOidAsync("public_staging"), Is.Null);
   }
 }
