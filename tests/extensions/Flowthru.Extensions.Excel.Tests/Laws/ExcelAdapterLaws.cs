@@ -3,6 +3,7 @@ using ClosedXML.Excel;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Extensions.Excel.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Extensions.Excel.Tests.Laws;
@@ -45,6 +46,7 @@ internal static class Workbooks
 /// an Excel binding builds. The well-formed workbook already holds
 /// <see cref="SampleData"/>; a missing file is the missing source.
 /// </summary>
+[LawsSubject(typeof(ExcelFormat<>))]
 [TestFixture]
 [Category("Excel")]
 public class ExcelStorageAdapterLaws : IStorageAdapterLaws<IEnumerable<ProductRow>>

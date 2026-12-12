@@ -2,6 +2,7 @@ using ClosedXML.Excel;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Excel;
 using Flowthru.Extensions.Excel.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Extensions.Excel.Tests.Laws;
@@ -13,6 +14,7 @@ namespace Flowthru.Extensions.Excel.Tests.Laws;
 /// law, and that the reader yields the rows the ClosedXML-built
 /// fixture encodes.
 /// </summary>
+[LawsSubject(typeof(ExcelFormatSerializer<>))]
 [TestFixture]
 [Category("Excel")]
 public class ExcelFormatRowReaderLaws_ProductRow : IFormatRowReaderLaws<ProductRow>
@@ -75,6 +77,7 @@ public class ExcelFormatRowReaderLaws_ProductRow : IFormatRowReaderLaws<ProductR
 /// planner-emitted <c>[SerializedEnum]</c> mappings end-to-end on the
 /// Excel read path.
 /// </summary>
+[LawsSubject(typeof(ExcelFormatSerializer<>))]
 [TestFixture]
 [Category("Excel")]
 public class ExcelFormatRowReaderLaws_CheckStatusRow : IFormatRowReaderLaws<CheckStatusRow>
