@@ -70,7 +70,11 @@ public class Ft1427Tests
   > Test(params (string Before, string After)[] documents)
   {
     var test =
-      new CSharpCodeFixTest<DefaultBuiltinCheckAnalyzer, Ft1427RemoveCheckExistsFix, NUnit4Verifier>();
+      new CSharpCodeFixTest<
+        DefaultBuiltinCheckAnalyzer,
+        Ft1427RemoveCheckExistsFix,
+        NUnit4Verifier
+      >();
     test.TestState.Sources.Add(("/0/Stubs.cs", Stubs));
     test.FixedState.Sources.Add(("/0/Stubs.cs", Stubs));
     for (var i = 0; i < documents.Length; i++)

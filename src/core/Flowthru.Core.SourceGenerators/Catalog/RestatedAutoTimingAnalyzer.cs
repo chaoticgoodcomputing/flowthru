@@ -162,8 +162,7 @@ public sealed class RestatedAutoTimingAnalyzer : DiagnosticAnalyzer
     var bind = CheckTimingAnalyzer
       .Chain(invocation)
       .FirstOrDefault(call =>
-        call.TargetMethod.Name == "Bind"
-        && ItemAnchorSymbols.IsAnchor(call.TargetMethod.ReturnType)
+        call.TargetMethod.Name == "Bind" && ItemAnchorSymbols.IsAnchor(call.TargetMethod.ReturnType)
       );
     if (bind is null)
       return false;
@@ -186,7 +185,9 @@ public sealed class RestatedAutoTimingAnalyzer : DiagnosticAnalyzer
   private static string Spelled(int timings) =>
     string.Join(
       " | ",
-      CheckTimingAnalyzer.Describe(timings).Split(new[] { " | " }, System.StringSplitOptions.None)
+      CheckTimingAnalyzer
+        .Describe(timings)
+        .Split(new[] { " | " }, System.StringSplitOptions.None)
         .Select(name => "CheckAt." + name)
     );
 }

@@ -517,14 +517,14 @@ public sealed class Item<T>
     var builtins = Builtins
       .Where(b => !b.IsDefault || b.Resolve(builtinRole).At != CheckTimings.None)
       .Select(b => new CheckTimingRow(
-      Label,
-      b.Label,
-      CheckKind.Builtin,
-      b.At,
-      builtinRole,
-      BuiltinChecks.Possible(b.Kind, builtinRole),
-      b.Resolve(builtinRole)
-    ));
+        Label,
+        b.Label,
+        CheckKind.Builtin,
+        b.At,
+        builtinRole,
+        BuiltinChecks.Possible(b.Kind, builtinRole),
+        b.Resolve(builtinRole)
+      ));
     var declared = Checks.Select(c => new CheckTimingRow(
       Label,
       c.Label,

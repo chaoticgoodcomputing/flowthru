@@ -88,9 +88,7 @@ public static class BuiltinChecks
       // What a step writes to memory has no store to probe.
       ItemRole.Memory => CheckTimings.None,
       // Configuration is never written.
-      ItemRole.Configuration => writeTarget
-        ? CheckTimings.None
-        : kind.PreFlight | CheckAt.OnDemand,
+      ItemRole.Configuration => writeTarget ? CheckTimings.None : kind.PreFlight | CheckAt.OnDemand,
       ItemRole.Unwritten => kind.PreFlight | CheckAt.OnDemand,
       // Before the run, what a step will write isn't stored yet.
       ItemRole.Written => writeTarget ? kind.PreFlight | CheckAt.OnDemand : CheckAt.OnDemand,
@@ -120,7 +118,9 @@ public static class BuiltinChecks
   {
     var possible = Possible(kind, role);
     var requested = CheckTimings.Explicit(declared);
-    var derived = CheckTimings.Derives(declared) ? kind.AutoPreFlight & possible : CheckTimings.None;
+    var derived = CheckTimings.Derives(declared)
+      ? kind.AutoPreFlight & possible
+      : CheckTimings.None;
     return new ResolvedTimings(derived | (requested & possible), requested & ~possible);
   }
 

@@ -87,8 +87,7 @@ public class DuplicateItemLabelPreFlightTests
     );
     Assert.That(
       error.Message,
-      Does.Contain("'Companies'")
-        .And.Contain("RawCatalog.Companies and ReportingCatalog.Companies")
+      Does.Contain("'Companies'").And.Contain("RawCatalog.Companies and ReportingCatalog.Companies")
     );
     Assert.That(
       PreFlightErrorClassifier.Classify(error).DiagnosticCode,
@@ -138,7 +137,11 @@ public class DuplicateItemLabelPreFlightTests
       b.RegisterCatalog<ReportingCatalog>();
       b.RegisterFlow<RawCatalog>(
         "main",
-        c => FlowBuilder.CreateFlow("main", p => p.AddStep<int, int>("copy", x => x, c.Companies, c.Result))
+        c =>
+          FlowBuilder.CreateFlow(
+            "main",
+            p => p.AddStep<int, int>("copy", x => x, c.Companies, c.Result)
+          )
       );
     });
 

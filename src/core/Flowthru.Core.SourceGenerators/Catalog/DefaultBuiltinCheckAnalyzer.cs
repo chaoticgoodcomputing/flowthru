@@ -75,7 +75,8 @@ public sealed class DefaultBuiltinCheckAnalyzer : DiagnosticAnalyzer
       .Chain(CheckTimingAnalyzer.EnclosingGroup(invocation) ?? invocation)
       .LastOrDefault(call => call.TargetMethod.Name == "Of")
       ?.Arguments.FirstOrDefault()
-      ?.Value.ConstantValue is { HasValue: true, Value: string label }
+      ?.Value.ConstantValue
+      is { HasValue: true, Value: string label }
       ? label
       : "?";
 }

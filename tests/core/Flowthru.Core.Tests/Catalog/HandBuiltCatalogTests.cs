@@ -175,9 +175,7 @@ public class HandBuiltCatalogTests
   [Test]
   public async Task AStandaloneItemOptedOutOfCheckExists_RunsNoBuiltins()
   {
-    var input = TestItems.Bind(
-      Item.Of<int>("input").WithoutCheckExists().Bind(b => b.Memory())
-    );
+    var input = TestItems.Bind(Item.Of<int>("input").WithoutCheckExists().Bind(b => b.Memory()));
     var output = TestItems.Memory<int>("output");
     var flow = FlowBuilder.CreateFlow(
       "missing",

@@ -45,10 +45,9 @@ public class DefaultBuiltinCheckAnalyzerTests
     Assert.That(diags[0].Severity, Is.EqualTo(DiagnosticSeverity.Warning));
     Assert.That(diags[0].GetMessage(), Does.Contain("'Companies'"));
     Assert.That(
-      diags[0].Location.SourceTree!.ToString().Substring(
-        diags[0].Location.SourceSpan.Start,
-        diags[0].Location.SourceSpan.Length
-      ),
+      diags[0]
+        .Location.SourceTree!.ToString()
+        .Substring(diags[0].Location.SourceSpan.Start, diags[0].Location.SourceSpan.Length),
       Is.EqualTo("CheckExists()")
     );
   }

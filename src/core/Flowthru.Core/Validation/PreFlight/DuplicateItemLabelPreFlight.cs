@@ -69,10 +69,7 @@ internal static class DuplicateItemLabelPreFlight
     var kept = new List<Declaration>();
     foreach (var declaration in declarations)
     {
-      if (
-        declaration.Item is not null
-        && kept.Any(k => ReferenceEquals(k.Item, declaration.Item))
-      )
+      if (declaration.Item is not null && kept.Any(k => ReferenceEquals(k.Item, declaration.Item)))
         continue;
       kept.Add(declaration);
     }

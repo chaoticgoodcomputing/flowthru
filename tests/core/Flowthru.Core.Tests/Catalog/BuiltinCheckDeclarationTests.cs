@@ -267,9 +267,7 @@ public class BuiltinCheckDeclarationTests
   {
     Assert.That(
       BuiltinChecks.Resolve(BuiltinChecks.ShouldExist, CheckAt.Auto | CheckAt.OnDemand, Unwritten),
-      Is.EqualTo(
-        new ResolvedTimings(CheckAt.PreFlightSample | CheckAt.OnDemand, CheckTimings.None)
-      )
+      Is.EqualTo(new ResolvedTimings(CheckAt.PreFlightSample | CheckAt.OnDemand, CheckTimings.None))
     );
   }
 

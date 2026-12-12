@@ -238,7 +238,9 @@ public static class CheckTimings
     }
     // One side derives, the other names timings: they meet exactly when the
     // named ones are among the deriving side's explicit ones.
-    var (named, beside) = Derives(own) ? (groupExplicit, ownExplicit) : (ownExplicit, groupExplicit);
+    var (named, beside) = Derives(own)
+      ? (groupExplicit, ownExplicit)
+      : (ownExplicit, groupExplicit);
     if ((named & ~beside) == None)
       return named;
     throw new ArgumentException(
