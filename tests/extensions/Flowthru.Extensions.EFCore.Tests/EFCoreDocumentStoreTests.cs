@@ -298,6 +298,50 @@ public class EFCoreDocumentStoreTests
     Assert.That(Rows("metadata"), Is.EqualTo(1));
   }
 
+  [TestCase(new byte[] { 0x7b, 0xff, 0xfe, 0x7d }, "aren't valid UTF-8", TestName = "{m}(NotUtf8)")]
+  [TestCase(new byte[] { 0x7b, 0x00, 0x7d }, "contain a NUL", TestName = "{m}(ContainsNul)")]
+  public async Task AWriteOfBytesTheRowCantKeep_FailsNamingTheDocument_AndKeepsWhatItHeld(
+    byte[] payload,
+    string problem
+  )
+  {
+    var store = DocumentStores.Provisioned(_file);
+    var held = await store.WriteStream(new MemoryStream("{}"u8.ToArray())).Run();
+    Assert.That(held, Is.InstanceOf<EffResult<FlowUnit>.Success>(), $"{held}");
+
+    var refused = await store.WriteStream(new MemoryStream(payload)).Run();
+
+    Assert.That(refused, Is.InstanceOf<EffResult<FlowUnit>.Failure>());
+    var message = ((EffResult<FlowUnit>.Failure)refused).Error.Message;
+    Assert.That(message, Does.Contain("/metadata"));
+    Assert.That(message, Does.Contain(problem));
+    Assert.That(await ReadText(store), Is.EqualTo("{}"));
+  }
+
+  [Test]
+  public async Task UnicodeText_AndAByteOrderMark_ReadBackAsWritten()
+  {
+    var store = DocumentStores.Provisioned(_file);
+    byte[] payload = [0xef, 0xbb, 0xbf, .. "{\"name\":\"Ünïcödé ✓ 𝄞\"}"u8];
+
+    var written = await store.WriteStream(new MemoryStream(payload)).Run();
+
+    Assert.That(written, Is.InstanceOf<EffResult<FlowUnit>.Success>(), $"{written}");
+    var read = await store.ReadStream().Run();
+    using var stream = ((EffResult<Stream>.Success)read).Value;
+    using var bytes = new MemoryStream();
+    await stream.CopyToAsync(bytes);
+    Assert.That(bytes.ToArray(), Is.EqualTo(payload));
+  }
+
+  private static async Task<string> ReadText(IStorageMedium store)
+  {
+    var read = await store.ReadStream().Run();
+    Assert.That(read, Is.InstanceOf<EffResult<Stream>.Success>(), $"{read}");
+    using var reader = new StreamReader(((EffResult<Stream>.Success)read).Value);
+    return await reader.ReadToEndAsync();
+  }
+
   [Test]
   public async Task ADryRun_CreatesNoStateTable()
   {
