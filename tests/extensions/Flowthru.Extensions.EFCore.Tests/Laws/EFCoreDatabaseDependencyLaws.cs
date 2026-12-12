@@ -1,3 +1,4 @@
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Validation;
 using Flowthru.Validation.Runtime;
 using Flowthru.Validation.Runtime.EFCore;
@@ -5,6 +6,7 @@ using Flowthru.Validation.Runtime.EFCore;
 namespace Flowthru.Extensions.EFCore.Tests.Laws;
 
 /// <summary>Runs <see cref="IExtensionServiceDependencyLaws"/> against <see cref="EFCoreDatabaseDependency"/>.</summary>
+[LawsSubject(typeof(EFCoreDatabaseDependency))]
 [TestFixture]
 public class EFCoreDatabaseDependencyLaws : IExtensionServiceDependencyLaws
 {
@@ -19,6 +21,7 @@ public class EFCoreDatabaseDependencyLaws : IExtensionServiceDependencyLaws
 /// Runs <see cref="ICapacityConstrainableLaws"/> against <see cref="EFCoreDatabaseDependency"/>,
 /// read through <see cref="EFCoreDatabaseProfileContributor"/>.
 /// </summary>
+[LawsSubject(typeof(EFCoreDatabaseDependency))]
 [TestFixture]
 public class EFCoreDatabaseDependencyCapacityLaws : ICapacityConstrainableLaws
 {
@@ -30,6 +33,7 @@ public class EFCoreDatabaseDependencyCapacityLaws : ICapacityConstrainableLaws
 }
 
 /// <summary>Runs <see cref="IServiceProfileContributorLaws"/> against <see cref="EFCoreDatabaseProfileContributor"/>.</summary>
+[LawsSubject(typeof(EFCoreDatabaseProfileContributor))]
 [TestFixture]
 public class EFCoreDatabaseProfileContributorLaws : IServiceProfileContributorLaws
 {

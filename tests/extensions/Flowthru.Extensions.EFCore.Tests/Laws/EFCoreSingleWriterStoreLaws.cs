@@ -2,6 +2,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore;
 using Flowthru.Extensions.EFCore.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -41,6 +42,7 @@ internal sealed class TwoSqliteFiles : IDisposable
 }
 
 /// <summary>Runs <see cref="IHasSingleWriterStoreLaws{T}"/> against <see cref="EFCoreStorageAdapter{T}"/> on SQLite.</summary>
+[LawsSubject(typeof(EFCoreStorageAdapter<>))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreTableSingleWriterStoreLaws : IHasSingleWriterStoreLaws<IEnumerable<TestEntity>>
@@ -67,6 +69,7 @@ public class EFCoreTableSingleWriterStoreLaws : IHasSingleWriterStoreLaws<IEnume
 /// <see cref="EFCoreStorageAdapter{T}"/> over an injected SQLite context, which
 /// can't stage but still writes the single-writer database.
 /// </summary>
+[LawsSubject(typeof(EFCoreStorageAdapter<>))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreInjectedContextSingleWriterStoreLaws
@@ -103,6 +106,7 @@ public class EFCoreInjectedContextSingleWriterStoreLaws
 }
 
 /// <summary>Runs <see cref="IHasSingleWriterStoreLaws{T}"/> against <see cref="EFCoreQueryStorageAdapter{T}"/> on SQLite.</summary>
+[LawsSubject(typeof(EFCoreQueryStorageAdapter<>))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreQuerySingleWriterStoreLaws : IHasSingleWriterStoreLaws<IEnumerable<TestEntity>>
@@ -125,6 +129,7 @@ public class EFCoreQuerySingleWriterStoreLaws : IHasSingleWriterStoreLaws<IEnume
 }
 
 /// <summary>Runs <see cref="IHasSingleWriterStoreLaws{T}"/> against <see cref="EFCoreSingleStorageAdapter{T}"/> on SQLite.</summary>
+[LawsSubject(typeof(EFCoreSingleStorageAdapter<>))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreEntitySingleWriterStoreLaws : IHasSingleWriterStoreLaws<TestSingletonEntity>
@@ -151,6 +156,7 @@ public class EFCoreEntitySingleWriterStoreLaws : IHasSingleWriterStoreLaws<TestS
 /// <see cref="EFCoreStorageAdapter{T}"/> on EF Core's in-memory provider,
 /// which admits concurrent writers.
 /// </summary>
+[LawsSubject(typeof(EFCoreStorageAdapter<>))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreInMemorySingleWriterStoreLaws
@@ -171,6 +177,7 @@ public class EFCoreInMemorySingleWriterStoreLaws
 /// Runs <see cref="IHasSingleWriterStoreLaws{T}"/> against the adapter an
 /// <c>EFCoreTable().WithFingerprintColumn(…)</c> binding builds, on SQLite.
 /// </summary>
+[LawsSubject(typeof(EFCoreFingerprintingStorageAdapter<>))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreFingerprintingSingleWriterStoreLaws

@@ -1,13 +1,16 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
+using Flowthru.Data.Storage.EFCore.Internal;
 using Flowthru.Extensions.EFCore.Tests.Fixtures;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Extensions.EFCore.Tests.Laws;
 
 /// <summary>Runs <see cref="IDeletableBindingLaws{T}"/> against <see cref="EFCoreTableBinding{TRow, TContext}"/> on SQLite.</summary>
+[LawsSubject(typeof(EFCoreTableBinding<,>))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreTableDeletableLaws : IDeletableBindingLaws<IEnumerable<TestEntity>>
@@ -31,6 +34,7 @@ public class EFCoreTableDeletableLaws : IDeletableBindingLaws<IEnumerable<TestEn
 }
 
 /// <summary>Runs <see cref="IDeletableBindingLaws{T}"/> against <see cref="EFCoreQueryBinding{TRow, TContext}"/> on SQLite.</summary>
+[LawsSubject(typeof(EFCoreQueryBinding<,>))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreQueryDeletableLaws : IDeletableBindingLaws<IEnumerable<TestEntity>>
@@ -54,6 +58,7 @@ public class EFCoreQueryDeletableLaws : IDeletableBindingLaws<IEnumerable<TestEn
 }
 
 /// <summary>Runs <see cref="IDeletableBindingLaws{T}"/> against <see cref="EFCoreEntityBinding{T, TContext}"/> on SQLite.</summary>
+[LawsSubject(typeof(EFCoreEntityBinding<,>))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreEntityDeletableLaws : IDeletableBindingLaws<TestSingletonEntity>
@@ -80,6 +85,7 @@ public class EFCoreEntityDeletableLaws : IDeletableBindingLaws<TestSingletonEnti
 /// Runs <see cref="ISupportsDeleteLaws"/> against the delete an EF Core table
 /// binding builds, on SQLite. A query that filters the table can't delete.
 /// </summary>
+[LawsSubject(typeof(EFCoreDelete<>))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreDeleteLaws : ISupportsDeleteLaws
