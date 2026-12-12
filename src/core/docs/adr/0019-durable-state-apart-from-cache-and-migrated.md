@@ -31,6 +31,12 @@ The cache manifest held two kinds of state. Fingerprints and cached check outcom
 - **No backup files.** Each document is written whole through its binding's staged write when it has one, else its atomic save. Durable state is written to its new home before it leaves the old one, and nothing is written while any document is blocked.
 - **Code migrations stay with the analyzers** (`dotnet format analyzers --diagnostics …`): `flowthru migrate` runs inside the user's `Main`, so it can't fix code that doesn't compile.
 
+## Amendment (2026-12-11): marks are kept in a ledger of their own
+
+- **A run's marks don't depend on the cache manifest.** The check cache used to hold the run's invalid marks beside its cached outcomes, and was built only when the manifest loaded. So a run whose manifest was lost, or refused with validation off, read no marks and recorded none: marked data was read as valid, and data that failed a check went unrecorded, the failure this ADR exists to prevent. The marks now live in a mark ledger built from the recorded metadata alone, whatever became of the manifest; the check cache only caches. The two are saved independently, under the operation's lock, so a manifest that can't be written costs only cached passes.
+- **The ledger and the cache travel in the run's state**, which the host builds once for a run or `flowthru check` and passes to every step, load and save, rather than in ambient context a caller had to remember to set.
+- **Clearing a mark records a change only when there was one.** Rewriting an item that wasn't marked leaves its document untouched.
+
 ## Public API surface (Flow / Catalog developer)
 
 ```csharp
@@ -88,7 +94,7 @@ No code path writes over a durable document that isn't at the current version, a
 
 - **Flow / Catalog developer**: `.flowthru/` is regenerable cache again; durable state should be bound somewhere that isn't gitignored. After an upgrade that changes recorded state, runs fail pre-flight until `flowthru migrate --apply`.
 - **Extension developer**: a document an extension persists gets versioned upgrades by registering it and its upgraders.
-- **Core developer**: the first migration moves marks out of a version 3 manifest into recorded metadata version 1 and rewrites the manifest at version 4, keeping its cached results. `CheckCache` keeps invalid marks apart from cache entries and reports changes for the recorded metadata.
+- **Core developer**: the first migration moves marks out of a version 3 manifest into recorded metadata version 1 and rewrites the manifest at version 4, keeping its cached results. ~~`CheckCache` keeps invalid marks apart from cache entries and reports changes for the recorded metadata.~~ *(2026-12-11: amended. The mark ledger holds invalid marks and reports changes for the recorded metadata; `CheckCache` holds only cache entries. See the amendment above.)*
 
 ## Anchor code
 

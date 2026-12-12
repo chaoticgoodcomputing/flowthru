@@ -213,9 +213,9 @@ Flowthru's public interfaces now carry obligations only, so nothing answers sile
 
 Every public interface is now something you can implement, and each has a laws kit you run against your implementation (see the extension guide). Interfaces only Flowthru's own items implement are internal:
 
-- `ICheckedItem` and `CheckedItemExtensions`, `IHasResourceChecks`, `IHasBindingTraits` and `IInvalidItemRecorder`. To read an item's binding traits, resource checks or declared checks in a test, cast to `Item<T>`, whose `BindingTraits`, `ResourceChecks`, `BindingDependencies` and `RunChecks()` stay public.
+- `ICheckedItem`, `IHasResourceChecks` and `IHasBindingTraits`. `CheckedItemExtensions` and `IInvalidItemRecorder` are removed: a run records its invalid marks in recorded metadata, so read them there. To read an item's binding traits, resource checks or declared checks in a test, cast to `Item<T>`, whose `BindingTraits`, `ResourceChecks`, `BindingDependencies` and `RunChecks()` stay public.
 - `ItemChecking` keeps `Path` and `None`, but its constructor and `Declared` are internal. A view returns its origin's `Checking`, or `origin.Checking with { Path = new AccessPath.Streamed() }` to change the access path.
-- `CheckRunScope.Recorder` and the `Begin` overload that takes a recorder are internal; `CheckRunScope.Begin(flow)` stays.
+- `CheckRunScope` is removed: see "A run's state is passed explicitly" below.
 - In the Python extension, `IInstalledPackageProbe`, `IPythonConfigurationFlattener`, `SubprocessPythonExecutor` and `PythonRequirementsValidationHook` are internal. Register Python with `UsePython(…)` and resolve `IPythonExecutor`.
 - In `Flowthru.Misc.DataFrames`, the unused `IFrameMemberTranslator` and `IFrameMethodTranslator` are removed.
 
@@ -334,7 +334,9 @@ The API changes with it:
 | Exit code | Meaning |
 |---|---|
 | `0` to `125` | That many checked items are marked invalid, counting marks already there. It counts items, not failed checks, and stops at 125 (exit codes wrap at 256, and the shell reserves 126 and above). |
-| `255` | It couldn't check: a bad argument, an `--item` no flow uses, flows that don't build, recorded state a run would refuse, the state lock held or lost, an item whose stored data couldn't be loaded, or an Error resource check that failed. It wins over a count. |
+| `255` | It couldn't check: a bad argument, an `--item` no flow uses, flows that don't build, recorded state a run would refuse, the state lock held or lost, or an item whose stored data couldn't be loaded. It wins over a count. |
+
+An Error resource check that fails counts as a failed check on every item in scope that a step writes through the resource: it is added to each one's mark, so the exit code counts them. It used to exit `255`. `OnDemandReport.Incomplete` no longer counts a failed resource check.
 
 What to change:
 
@@ -357,6 +359,22 @@ A run that writes, `flowthru check`, `flowthru migrate --apply` and `flowthru cl
 - **A store that ignores conditional writes is refused** with [FT3040](/docs/diagnostics/FT3040.md). The first time an operation takes a lock, Flowthru writes the record back unchanged with a version it isn't at, and as a create over it; a store that accepts either (an S3-compatible store ignoring `If-Match` or `If-None-Match`) can't keep operations apart. Use a store that applies them.
 - **The cache manifest has a lock record too,** `cache.json.lock` (or `<key>.lock`) beside it, held shared by runs and checks so their cache saves take turns. It never refuses an operation. Keep it out of version control with the others.
 - **The lease is a host setting.** `ExecutionDefaults.StateLockLease` (default 30 seconds, at least 3; `ConfigureExecution(o => o.StateLockLease = …)` or `Flowthru:Execution:StateLockLease`) or `--lease <timeout>` for one command; holders renew every third of it. Hosts sharing a store whose clocks differ by more than two thirds of the lease drop each other's live entries ([FT4011](/docs/diagnostics/FT4011.md)): lengthen the lease to at least one and a half times the difference. The internal `StateLocking` built with a lease and no renewal now renews every third of that lease, not every 10 seconds.
+
+### A run's state is passed explicitly
+
+A run's invalid marks, check cache, state lock, clock and observations used to reach steps and items through ambient context (`AsyncLocal`s) that the host set and anything could read. Now the host builds one `RunState` per run or `flowthru check` and passes it down: the scheduler gives each step a `StepRun`, and the step loads and saves through it. Nothing works differently for a step declared with `AddStep` or a generated Python step; a hand-written step, scheduler or test changes:
+
+- **`IStepNode.Execute()` is `Execute(StepRun run)`.** Load inputs with `StepInputs.Load(run, item)` and save outputs with `StepOutputs.Save(run, StepOutputs.Of(item, value), …)`. A step that calls `item.Load()` or `item.Save(…)` itself runs outside the run: marks aren't refused or recorded, cached passes aren't used, and a write to a staged item isn't redirected to its staging item. The same goes for an item view you write that forwards `Load()` to a Flowthru view such as `AsStream()`: pass Flowthru's view to the step instead.
+- **`Step<TIn, TOut>`'s `loadInputs` and `saveOutputs`** take the run: `run => StepInputs.Load(run, input)` and `(run, output) => StepOutputs.Save(run, StepOutputs.Of(item, output))`. So do `PythonStep`'s.
+- **`IFlowScheduler.ExecuteAsync(flow, run, options, ct)`** takes the run, and runs each step with `step.Execute(run.For(step))`. `scheduler.ExecuteAsync(flow, options, ct)` stays, as an extension method that runs against `RunState.Detached(flow)`: no cache, no marks, no lock, as `BuiltFlow.RunAsync` does. In a test, execute a step alone with `step.Execute(StepRun.Detached(step))`.
+- **`StepInputs.Load` and `StepOutputs.Save`** take the `StepRun` first. **`InPlaceView.CheckBeforeRead(run)`** and **`InPlaceView.WriteBytes(run, write)`** take it too; an engine step calls them in `Execute`.
+- **Removed:** `CheckRunScope`, `CheckCache.Current` and `CheckCache.Use`, `ObservationLog.Current` and `ObservationLog.Use`, and the internal ambient lock session. `CheckCache` only caches now: `MarkInvalid`, `AddToMark`, `InvalidMark`, `ClearInvalid` and `InvalidityChanges` are gone, since marks no longer live in it, and its constructor is `CheckCache(manifest, clock, force)`.
+- **Saves of state documents name their lock.** `CacheManifestStore.UpsertEntriesAsync(…, recordedAt, writeLock, ct)`, `CheckCache.SaveAsync(item, writeLock, ct)` and `RecordedMetadataStore.SaveAsync(item, changes, writeLock, ct)` / `SaveOwnershipAsync(…)` take a `StateWriteLock`. Pass `StateWriteLock.Unlocked` from a tool or test that knows nothing else writes the document; Flowthru's own operations save under the lock they hold, and write without one only where a run with validation off went ahead without it, which warns.
+- **`StagedWriteSession.Open()` and `CloseAsync()`** are `StagedWriteSession.Begin(logger)` and `DisposeAsync()`. The session stays ambient for the storage adapters inside a save (`StagedWriteSession.Current`), since adapters are called without the run; a test of a store that shares a connection across staged writes opens one with `await using var session = StagedWriteSession.Begin();`.
+- **Generated Python steps** load through `StepInputs.Load` and save all their outputs through one `StepOutputs.Save`: they now refuse inputs marked invalid, run `BeforeRead` checks, and judge every output's `BeforeWrite` checks before saving any, as C# steps always did.
+- **Marks don't need the cache manifest.** A run whose cache manifest is lost or refused (with validation off) still refuses every marked item and records the marks it finds; it used to skip both.
+- **The lock's clock.** `StateLocking`'s clock now also times the pause before retrying a contended lock record or a busy writer slot, so a test on a fake clock must move it for those to proceed.
+- **Diagnostics through `ILogger`.** A failed cleanup of a staged leftover, a failed observation and a failed close of a staged-write session log a warning through the run's logger instead of `System.Diagnostics.Trace`.
 
 ### `flowthru unlock --apply` keeps live holders
 

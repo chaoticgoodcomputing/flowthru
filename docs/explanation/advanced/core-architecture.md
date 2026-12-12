@@ -141,7 +141,7 @@ Both are pre-flight failures. Both surface as cases on `DependencyAnalyzer.Resul
 
 The name *algebra* matters. Construction returns a description, not an action: a `BuiltFlow` is a value you can inspect, slice, persist, or run multiple times. Construction itself is total — the only way `Build()` fails is by raising `FlowBuildException` for one of `DependencyAnalyzer`'s closed-sum violation cases, and even those are pre-flight, not runtime.
 
-The runtime — [`ParallelFlowScheduler`](/src/core/Flowthru.Core/Flow/ParallelFlowScheduler.cs) — interprets the `BuiltFlow` by walking the topological order, calling `step.Execute().Run(ct)` on each, and collecting `EffResult<FlowUnit>`s into [`StepResult`](/src/core/Flowthru.Core/Flow/StepResult.cs) (another closed sum: `Succeeded | Failed | Skipped`). The scheduler does not know about the FP types beyond `EffResult` pattern-matching — interpretation is straightforward by design, because the description side carries all the structure.
+The runtime — [`ParallelFlowScheduler`](/src/core/Flowthru.Core/Flow/ParallelFlowScheduler.cs) — interprets the `BuiltFlow` by walking the topological order, calling `step.Execute(run.For(step)).Run(ct)` on each, where `run` is the run's state (its marks, check cache, state lock and clock), passed down rather than read from ambient context, and collecting `EffResult<FlowUnit>`s into [`StepResult`](/src/core/Flowthru.Core/Flow/StepResult.cs) (another closed sum: `Succeeded | Failed | Skipped`). The scheduler does not know about the FP types beyond `EffResult` pattern-matching — interpretation is straightforward by design, because the description side carries all the structure.
 
 This separation — **build a description, then interpret it** — is what makes the same `BuiltFlow` runnable in the parallel scheduler, in dry-run mode, sliced to a subgraph, or by a future scheduler we haven't written yet. None of those interpreters need to be aware of each other.
 
@@ -288,16 +288,16 @@ pipeline.AddStep<IEnumerable<IrisRawSchema>, IEnumerable<IrisFeatureSchema>, …
 the generated overload — emitted by `FlowBuilderGenerator` for the user's specific arity — does three things:
 
 1. **Wraps the user's transform with `FlowIO.Lift`.** Synchronous transforms become `FlowIO.Lift(() => transform(input))`; async transforms become `FlowIO.LiftAsync(_ => transform(input))`. Any exception thrown by the user becomes a `RuntimeError.External` value — failures-as-values, captured at the boundary.
-2. **Builds a `loadInputs` closure** that chains the catalog items' `Load()` calls through `Bind`, materialising the input tuple: `input1.Load().Bind(v1 => input2.Load().Bind(v2 => Pure((v1, v2))))`.
-3. **Builds a `saveOutputs` closure** that chains the outputs' `Save(...)` calls through `Bind`, propagating the first failure and short-circuiting the rest.
+2. **Builds a `loadInputs` closure** that takes the step's run and chains the inputs' loads through `Bind`, materialising the input tuple: `run => StepInputs.Load(run, input1).Bind(v1 => StepInputs.Load(run, input2).Bind(v2 => Pure((v1, v2))))`. Loading through the run is what refuses an item marked invalid and runs its `BeforeRead` checks.
+3. **Builds a `saveOutputs` closure** that saves every output through one `StepOutputs.Save(run, …)`, which judges all their `BeforeWrite` checks before it saves any, and records the run's marks and cached check results.
 
-The resulting [`Step<TIn, TOut>`](/src/core/Flowthru.Core/Step/Step.cs) holds these as private fields, and its `Execute()` method composes them in three lines of LINQ:
+The resulting [`Step<TIn, TOut>`](/src/core/Flowthru.Core/Step/Step.cs) holds these as private fields, and its `Execute(run)` method composes them in three lines of LINQ:
 
 ```csharp
-public FlowIO<FlowUnit> Execute() =>
-  from input  in _loadInputs()
+public FlowIO<FlowUnit> Execute(StepRun run) =>
+  from input  in _loadInputs(run)
   from output in Transform(input)
-  from _      in _saveOutputs(output)
+  from _      in _saveOutputs(run, output)
   select FlowUnit.Default;
 ```
 
