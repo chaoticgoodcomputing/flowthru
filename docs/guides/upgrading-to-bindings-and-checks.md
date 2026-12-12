@@ -253,7 +253,7 @@ These change the kits in `Flowthru.Tests.Kits`, so they affect your extension's 
 
 - **Mark every laws subclass with `[LawsSubject(typeof(TheImplementation))]`.** The architecture tests fail an implementation of a kit's interface that no subclass in its mirror test project names, so a custom implementation in this repository needs the attribute on each of its laws subclasses. Outside this repository nothing checks it, but the attribute documents what a subclass covers.
 - **`IBindingLaws<T>` builds the adapter.** It checks that the binding's writability markers agree with the adapter's `StorageTraits.CanWrite`, and saves and loads a writable binding's values. A writable binding's subclass overrides `SampleValues()` (the law fails on an empty list) and, when the values don't compare with `Equals`, `AssertSameValue`. A binding whose adapter resolves services overrides `Context`; one whose round trip needs a live store overrides `RoundTripContextAsync()`.
-- **`IStorageMediumLaws` has four more laws:** an overwrite with a shorter payload truncates, an empty payload round-trips, a write accepts a stream that can't seek, and a read of a missing place fails as a value rather than a throw.
+- **`IStorageMediumLaws` has five more laws:** an overwrite with a shorter payload truncates, an empty payload round-trips, a write accepts a stream that can't seek, a read of a missing place fails as a value rather than a throw, and binary bytes (every byte value, NUL included) either read back exactly or are refused as a failed write that leaves what the medium held. Every writable medium must keep NUL-free UTF-8 text; a medium that can't keep other bytes refuses them rather than storing something else.
 
 ### Other removed or renamed API
 
@@ -515,6 +515,14 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - a non-owned navigation the item's query doesn't `Include` (it used to read back empty);
 - `ImmutableArray<T>` (EF Core can't snapshot or materialize it);
 - an owned collection with a fixed-size initializer, such as `= []` on an `IReadOnlyList<T>`. Every load would throw. Give it no initializer (mark it `required`) or `new List<T>()`.
+
+### A directory save refuses keys its load can't read back
+
+A `DirectoryOf<T>` save (`b.Directory(…)`) fails, before it writes anything, when an entry's key names a file the directory's load would never read: a file in a subdirectory (load reads the directory's top level only), or a name the file pattern doesn't match (`notes.md` under `*.json`). The failure names the key and why. Saves used to write such files, and the next load silently left them out. Key each entry by a file name directly inside the directory that matches the pattern, or bind a pattern that matches your names (`.WithFilePattern("*.svg")`).
+
+### The EF Core document store refuses bytes it can't keep as text
+
+A document in Flowthru's state table (`.EFCoreDocument(key)`) is kept as UTF-8 text. A write whose bytes aren't valid UTF-8, or contain NUL, now fails before anything is stored, naming the document. Such a write used to succeed and read back mangled or empty. Bind a text format such as `b.Json()` to the document, or keep binary data in a file. A document that starts with a UTF-8 byte-order mark now keeps it, so it reads back byte for byte.
 
 ## Changed behaviour
 

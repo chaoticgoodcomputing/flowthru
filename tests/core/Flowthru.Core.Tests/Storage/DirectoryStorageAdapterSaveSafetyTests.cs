@@ -71,11 +71,74 @@ public class DirectoryStorageAdapterSaveSafetyTests
     // rooted keys that resolve inside the directory.
     var inside = SysIO.Path.Combine(_dir, "a.txt");
 
-    var result = await Adapter().Save(Entries((inside, "x"), ("sub/b.txt", "y"))).Run();
+    var result = await Adapter().Save(Entries((inside, "x"), ("b.txt", "y"))).Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Success>());
     Assert.That(SysIO.File.ReadAllText(inside), Is.EqualTo("x"));
-    Assert.That(SysIO.File.ReadAllText(SysIO.Path.Combine(_dir, "sub", "b.txt")), Is.EqualTo("y"));
+    Assert.That(SysIO.File.ReadAllText(SysIO.Path.Combine(_dir, "b.txt")), Is.EqualTo("y"));
+  }
+
+  [TestCase("sub/b.txt")]
+  [TestCase("sub/../sub/b.txt")]
+  public async Task Save_KeyInASubdirectory_FailsNamingTheKeyAndWritesNothing(string key)
+  {
+    // Load reads the directory's top level only, so a file in a
+    // subdirectory would never come back.
+    var result = await Adapter().Save(Entries(("a.txt", "x"), (key, "y"))).Run();
+
+    AssertRefused(result, key, "subdirectory");
+    Assert.That(SysIO.Directory.EnumerateFileSystemEntries(_dir), Is.Empty);
+  }
+
+  [TestCase("b.md")]
+  [TestCase("b")]
+  [TestCase("b.txt.bak")]
+  public async Task Save_KeyOutsideTheFilePattern_FailsNamingTheKeyAndWritesNothing(string key)
+  {
+    // Load reads only the files matching the pattern, so this one would never come back.
+    var result = await Adapter().Save(Entries(("a.txt", "x"), (key, "y"))).Run();
+
+    AssertRefused(result, key, "*.txt");
+    Assert.That(SysIO.Directory.EnumerateFileSystemEntries(_dir), Is.Empty);
+  }
+
+  [Test]
+  public async Task Save_RefusedKey_LeavesTheExistingFilesAlone()
+  {
+    SysIO.File.WriteAllText(SysIO.Path.Combine(_dir, "old.txt"), "old");
+
+    var result = await Adapter().Save(Entries(("a.txt", "x"), ("a.md", "y"))).Run();
+
+    Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Failure>());
+    Assert.That(
+      SysIO.Directory.EnumerateFileSystemEntries(_dir).Select(SysIO.Path.GetFileName),
+      Is.EqualTo(new[] { "old.txt" })
+    );
+    Assert.That(SysIO.File.ReadAllText(SysIO.Path.Combine(_dir, "old.txt")), Is.EqualTo("old"));
+  }
+
+  [Test]
+  public async Task Save_EveryKeyLoadReadsBack_RoundTrips()
+  {
+    var saved = Entries(("a.txt", "x"), (SysIO.Path.Combine(_dir, "b.txt"), "y"));
+
+    var result = await Adapter().Save(saved).Run();
+    var loaded = await Adapter().Load().Run();
+
+    Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Success>());
+    var entries = ((EffResult<DirectoryOf<string>>.Success)loaded).Value;
+    Assert.That(
+      entries.Select(e => (SysIO.Path.GetFileName(e.Key), e.Value)),
+      Is.EquivalentTo(new[] { ("a.txt", "x"), ("b.txt", "y") })
+    );
+  }
+
+  private static void AssertRefused(EffResult<FlowUnit> result, string key, string why)
+  {
+    Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Failure>());
+    var message = ((EffResult<FlowUnit>.Failure)result).Error.Message;
+    Assert.That(message, Does.Contain($"'{key}'"));
+    Assert.That(message, Does.Contain(why));
   }
 
   [Test]
@@ -165,17 +228,27 @@ public class DirectoryStorageAdapterAtomicSaveTests
   public async Task Save_Succeeds_ReplacesTheContentsAndLeavesNoStaging()
   {
     var result = await Adapter()
-      .Save(Entries(("a.txt", "new a"), ("b.txt", "new b"), ("sub/c.txt", "new c")))
+      .Save(Entries(("a.txt", "new a"), ("b.txt", "new b"), ("c.txt", "new c")))
       .Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Success>());
     Assert.That(
       SysIO.Directory.EnumerateFileSystemEntries(_dir).Select(SysIO.Path.GetFileName),
-      Is.EquivalentTo(new[] { "a.txt", "b.txt", "sub" })
+      Is.EquivalentTo(new[] { "a.txt", "b.txt", "c.txt" })
     );
     Assert.That(Read("a.txt"), Is.EqualTo("new a"));
     Assert.That(Read("b.txt"), Is.EqualTo("new b"));
-    Assert.That(Read(SysIO.Path.Combine("sub", "c.txt")), Is.EqualTo("new c"));
+    Assert.That(Read("c.txt"), Is.EqualTo("new c"));
+  }
+
+  [TestCase("sub/c.txt")]
+  [TestCase("c.md")]
+  public async Task Save_KeyLoadCannotReadBack_LeavesTheOldContents(string key)
+  {
+    var result = await Adapter().Save(Entries(("a.txt", "new a"), (key, "new c"))).Run();
+
+    Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Failure>());
+    AssertOldContentsIntact();
   }
 
   [Test]
