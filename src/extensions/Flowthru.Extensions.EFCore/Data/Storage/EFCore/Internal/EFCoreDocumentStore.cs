@@ -126,13 +126,73 @@ internal class EFCoreDocumentStore : IStorageMedium, ISupportsStateLock, ISuppor
     );
 
   /// <inheritdoc/>
+  /// <remarks>
+  /// The row keeps the document as text, so the payload must be UTF-8 without
+  /// NUL, as every text format writes. Other bytes (a binary format's) fail
+  /// the write, naming the document, before anything is stored.
+  /// </remarks>
   public FlowIO<FlowUnit> WriteStream(Stream stream) =>
+    FlowIO
+      .LiftAsync(
+        async ct =>
+        {
+          using var buffer = new MemoryStream();
+          await stream.CopyToAsync(buffer, ct).ConfigureAwait(false);
+          return buffer.ToArray();
+        },
+        source: WriteSource
+      )
+      .Bind(payload =>
+        TextOf(payload, out var problem) is { } content
+          ? Keep(content)
+          : FlowIO.Fail<FlowUnit>(
+            new RuntimeError.External(
+              WriteSource,
+              new InvalidDataException(
+                $"Can't store the document at {Location}: its bytes {problem}. The EF Core "
+                  + "document store keeps a document as UTF-8 text, so it can't hold a binary "
+                  + "format's bytes. Keep the document in a text format (b.Json()), or in a file."
+              )
+            )
+          )
+      );
+
+  private string WriteSource => $"EFCoreDocument.Write[{_key}]";
+
+  private static readonly UTF8Encoding StrictUtf8 =
+    new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+  /// <summary>
+  /// <paramref name="payload"/> as the text the row keeps, or <c>null</c> with
+  /// the <paramref name="problem"/> when the row can't keep it: bytes that
+  /// aren't UTF-8, or a NUL (which PostgreSQL's text can't hold). A byte-order
+  /// mark is kept as a character, so the bytes read back as written.
+  /// </summary>
+  private static string? TextOf(byte[] payload, out string problem)
+  {
+    string content;
+    try
+    {
+      content = StrictUtf8.GetString(payload);
+    }
+    catch (DecoderFallbackException)
+    {
+      problem = "aren't valid UTF-8";
+      return null;
+    }
+    if (content.Contains('\0'))
+    {
+      problem = "contain a NUL";
+      return null;
+    }
+    problem = "";
+    return content;
+  }
+
+  private FlowIO<FlowUnit> Keep(string content) =>
     FlowIO.LiftAsync(
       async ct =>
       {
-        string content;
-        using (var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true))
-          content = await reader.ReadToEndAsync(ct).ConfigureAwait(false);
         for (var attempt = 1; ; attempt++)
         {
           try
@@ -171,7 +231,7 @@ internal class EFCoreDocumentStore : IStorageMedium, ISupportsStateLock, ISuppor
           }
         }
       },
-      source: $"EFCoreDocument.Write[{_key}]"
+      source: WriteSource
     );
 
   /// <inheritdoc/>

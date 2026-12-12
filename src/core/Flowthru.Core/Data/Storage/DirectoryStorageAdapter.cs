@@ -23,7 +23,10 @@ namespace Flowthru.Data.Storage;
 /// matching the adapter's <c>filePattern</c> replaced by them. A failed
 /// entry leaves the old contents. Re-runs are deterministic — the
 /// directory state after Save matches the <see cref="DirectoryOf{T}"/>
-/// that produced it. Every entry key must resolve inside the directory.
+/// that produced it. Every entry key must name a file Load reads back: one
+/// directly inside the directory (not in a subdirectory) whose name matches
+/// <c>filePattern</c>. A save with any other key fails, naming the key,
+/// before it writes anything.
 /// </para>
 /// <para>
 /// <strong>Load semantics:</strong> files matching <c>filePattern</c>
@@ -121,7 +124,7 @@ public sealed class DirectoryStorageAdapter<T>
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Save(DirectoryOf<T> data)
   {
-    // Validation (CanWrite, every key inside the directory) runs before any
+    // Validation (CanWrite, every key a file Load reads back) runs before any
     // IO; the entries are then written into a hidden staging directory and
     // swapped in only once every one has been written. Per-file failures
     // surface as their typed RuntimeError, not a wrapped IOException.
@@ -206,8 +209,10 @@ public sealed class DirectoryStorageAdapter<T>
 
   /// <summary>
   /// The full path an entry key names: a relative key joins the directory,
-  /// a rooted key stands as given. Either way it must land inside the
-  /// directory; a rooted key elsewhere, or a <c>..</c> that climbs out, throws.
+  /// a rooted key stands as given. Either way it must name a file Load reads
+  /// back, or it throws: a rooted key elsewhere, a <c>..</c> that climbs out,
+  /// a key in a subdirectory (Load reads the top level only), or a name the
+  /// file pattern doesn't match.
   /// </summary>
   private string ResolveEntryPath(string key)
   {
@@ -228,8 +233,47 @@ public sealed class DirectoryStorageAdapter<T>
         nameof(key)
       );
     }
+    var parent = SysIO.Path.GetDirectoryName(full);
+    if (
+      !string.Equals(
+        parent,
+        SysIO.Path.TrimEndingDirectorySeparator(root),
+        StringComparison.Ordinal
+      )
+    )
+    {
+      throw new ArgumentException(
+        $"Directory entry key '{key}' names a file in a subdirectory of '{root}'. Load reads "
+          + "only the directory's top level, so the file would never be read back. Key each "
+          + "entry by a file name directly inside the directory.",
+        nameof(key)
+      );
+    }
+    if (!MatchesFilePattern(SysIO.Path.GetFileName(full)))
+    {
+      throw new ArgumentException(
+        $"Directory entry key '{key}' doesn't match the file pattern '{_filePattern}' of "
+          + $"'{root}'. Load reads only the files that match it, so the file would never be "
+          + "read back. Name the entry to match the pattern, or bind a pattern that matches it.",
+        nameof(key)
+      );
+    }
     return full;
   }
+
+  /// <summary>
+  /// Whether Load's enumeration would read a file named
+  /// <paramref name="fileName"/>: the same match
+  /// <see cref="SysIO.Directory.EnumerateFiles(string, string)"/> makes,
+  /// case-insensitive where the platform's file names are.
+  /// </summary>
+  private bool MatchesFilePattern(string fileName) =>
+    _filePattern is "*" or "*.*"
+    || SysIO.Enumeration.FileSystemName.MatchesWin32Expression(
+      SysIO.Enumeration.FileSystemName.TranslateWin32Expression(_filePattern),
+      fileName,
+      ignoreCase: OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+    );
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() => FlowIO.Lift(() => SysIO.Directory.Exists(_directoryPath));

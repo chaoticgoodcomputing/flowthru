@@ -8,7 +8,9 @@ namespace Flowthru.Data.Catalog;
 /// <summary>
 /// A document in Flowthru's state table, as the location of a file binding:
 /// <c>b.Json().Using&lt;MyDb&gt;().EFCoreDocument("metadata")</c>. One row
-/// holds the format's bytes as text. Inspecting it performs no I/O.
+/// holds the format's bytes as text, so they must be UTF-8 without NUL: a write
+/// of other bytes (a binary format's) fails, naming the document. Inspecting
+/// it performs no I/O.
 /// </summary>
 /// <remarks>
 /// <para>
