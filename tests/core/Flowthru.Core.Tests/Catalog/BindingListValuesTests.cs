@@ -120,6 +120,8 @@ public class BindingListValuesTests
         ? new Dictionary<string, string>()
         : BindingValues.List("NullValues", NullValues).ToDictionary();
 
+    public IReadOnlyList<string> AcceptedKeys => ["NullValues"];
+
     public IBinding<string> WithValues(IReadOnlyDictionary<string, string> values) =>
       this with
       {

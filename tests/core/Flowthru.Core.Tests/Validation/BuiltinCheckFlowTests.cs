@@ -394,6 +394,8 @@ public class BuiltinCheckFlowTests
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
 
+    public IReadOnlyList<string> AcceptedKeys => [];
+
     public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
 
     public IStorageAdapter<T> CreateAdapter(BindingContext context)

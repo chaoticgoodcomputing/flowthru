@@ -558,6 +558,8 @@ public class InPlaceViewTests
     public override IReadOnlyDictionary<string, string> Values { get; } =
       new Dictionary<string, string>();
 
+    public override IReadOnlyList<string> AcceptedKeys => [];
+
     public override TableBinding WithValues(IReadOnlyDictionary<string, string> values) => this;
 
     public override IStorageAdapter<IEnumerable<int>> CreateAdapter(BindingContext context) =>

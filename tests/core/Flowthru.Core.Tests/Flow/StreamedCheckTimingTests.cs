@@ -491,6 +491,8 @@ public class StreamedCheckTimingTests
     public override IReadOnlyDictionary<string, string> Values { get; } =
       new Dictionary<string, string>();
 
+    public override IReadOnlyList<string> AcceptedKeys => [];
+
     public override AppendingBinding<T> WithValues(IReadOnlyDictionary<string, string> values) =>
       this;
 

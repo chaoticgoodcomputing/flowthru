@@ -256,6 +256,8 @@ public class StreamingInvalidMarkTests
     public override IReadOnlyDictionary<string, string> Values { get; } =
       new Dictionary<string, string>();
 
+    public override IReadOnlyList<string> AcceptedKeys => [];
+
     public override SinkBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
 
     public override IStorageAdapter<IEnumerable<T>> CreateAdapter(BindingContext context) =>

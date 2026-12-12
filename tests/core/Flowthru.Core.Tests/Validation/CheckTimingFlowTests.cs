@@ -500,6 +500,8 @@ public class CheckTimingFlowTests
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
 
+    public IReadOnlyList<string> AcceptedKeys => [];
+
     public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
 
     public IStorageAdapter<T> CreateAdapter(BindingContext context) => new Adapter(Value);
@@ -557,6 +559,8 @@ public class CheckTimingFlowTests
     public string Format => "preloaded";
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
+
+    public IReadOnlyList<string> AcceptedKeys => [];
 
     public IBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
 
@@ -691,6 +695,8 @@ public class CheckTimingFlowTests
         new Dictionary<string, string>();
 
       public override BindingTraits Traits => new() { LossyRoundTrip = Lossy };
+
+      public override IReadOnlyList<string> AcceptedKeys => [];
 
       public override Described WithValues(IReadOnlyDictionary<string, string> values) => this;
 
