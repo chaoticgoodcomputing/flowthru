@@ -13,7 +13,7 @@ namespace Flowthru.Core.SourceGenerators.Catalog;
 /// FT1416: an item declaration still calls <c>.Constrain(t =&gt; t with { … })</c>,
 /// which is removed. The call no longer binds, so this reports it next to the
 /// compiler's error with what replaces it, and gives the code fix the rewrite:
-/// the restrictions that replace it in place (<c>.ReadOnly()</c>,
+/// the constraints that replace it in place (<c>.ReadOnly()</c>,
 /// <c>.WriteOnly()</c>, <c>.MaxWriters(n)</c>, <c>.MaxReaders(n)</c>) and the
 /// opt-ins to add after <c>Item.Of</c> (<c>.Persistent()</c>,
 /// <c>.Streamable()</c>).
@@ -27,8 +27,8 @@ namespace Flowthru.Core.SourceGenerators.Catalog;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ConstrainRemovedAnalyzer : DiagnosticAnalyzer
 {
-  /// <summary>The diagnostic property holding the restriction calls that replace the call.</summary>
-  public const string RestrictionsProperty = "Restrictions";
+  /// <summary>The diagnostic property holding the constraint calls that replace the call.</summary>
+  public const string ConstraintsProperty = "Constraints";
 
   /// <summary>The diagnostic property holding the opt-in calls to add after <c>Item.Of</c>.</summary>
   public const string OptInsProperty = "OptIns";
@@ -85,9 +85,9 @@ public sealed class ConstrainRemovedAnalyzer : DiagnosticAnalyzer
     if (rewrite is { } fix && itemOf is not null)
     {
       properties = properties
-        .Add(RestrictionsProperty, fix.Restrictions)
+        .Add(ConstraintsProperty, fix.Constraints)
         .Add(OptInsProperty, fix.OptIns);
-      var replacement = fix.OptIns + fix.Restrictions;
+      var replacement = fix.OptIns + fix.Constraints;
       detail =
         replacement.Length == 0
           ? "It asks for nothing a binding doesn't already give, so remove it"
@@ -118,7 +118,7 @@ public sealed class ConstrainRemovedAnalyzer : DiagnosticAnalyzer
   /// The calls that replace <paramref name="invocation"/>, or <c>null</c> with
   /// <paramref name="reason"/> when it can't be rewritten mechanically.
   /// </summary>
-  private static (string Restrictions, string OptIns)? Rewrite(
+  private static (string Constraints, string OptIns)? Rewrite(
     InvocationExpressionSyntax invocation,
     bool rows,
     out string? reason
@@ -138,7 +138,7 @@ public sealed class ConstrainRemovedAnalyzer : DiagnosticAnalyzer
       return null;
     }
 
-    var restrictions = new List<string>();
+    var constraints = new List<string>();
     var optIns = new List<string>();
     foreach (var assignment in withExpression.Initializer.Expressions)
     {
@@ -163,10 +163,10 @@ public sealed class ConstrainRemovedAnalyzer : DiagnosticAnalyzer
       switch (name)
       {
         case "WriteCapacity":
-          restrictions.Add($".MaxWriters({value})");
+          constraints.Add($".MaxWriters({value})");
           continue;
         case "ReadCapacity":
-          restrictions.Add($".MaxReaders({value})");
+          constraints.Add($".MaxReaders({value})");
           continue;
       }
       if (flag is null)
@@ -177,10 +177,10 @@ public sealed class ConstrainRemovedAnalyzer : DiagnosticAnalyzer
       switch (name, flag.Value)
       {
         case ("CanWrite", false):
-          restrictions.Add(".ReadOnly()");
+          constraints.Add(".ReadOnly()");
           break;
         case ("CanRead", false):
-          restrictions.Add(".WriteOnly()");
+          constraints.Add(".WriteOnly()");
           break;
         case ("IsPersistent", true):
           optIns.Add(".Persistent()");
@@ -213,12 +213,12 @@ public sealed class ConstrainRemovedAnalyzer : DiagnosticAnalyzer
           return null;
       }
     }
-    if (restrictions.Contains(".ReadOnly()") && restrictions.Contains(".WriteOnly()"))
+    if (constraints.Contains(".ReadOnly()") && constraints.Contains(".WriteOnly()"))
     {
       reason = "CanWrite = false with CanRead = false leaves the item unusable.";
       return null;
     }
-    return (string.Concat(restrictions), string.Concat(optIns));
+    return (string.Concat(constraints), string.Concat(optIns));
   }
 
   private static string? Parameter(LambdaExpressionSyntax lambda) =>

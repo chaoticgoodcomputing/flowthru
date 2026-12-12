@@ -555,7 +555,7 @@ internal abstract record CapabilityEvidence
 
 /// <summary>
 /// What Core reads about a declared item's evidence without knowing its type:
-/// the views its declaration opted into, and the restrictions that withhold
+/// the views its declaration opted into, and the constraints that withhold
 /// them. Only a catalog's own items have it; an <see cref="IItem"/> of any
 /// other kind has no capabilities, whatever interfaces it implements.
 /// </summary>

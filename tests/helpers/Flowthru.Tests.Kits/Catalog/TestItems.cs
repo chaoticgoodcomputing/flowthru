@@ -94,7 +94,7 @@ public static class TestItems
   /// <param name="sink">The streaming write the item declares.</param>
   /// <param name="bulkExport">The native export the item declares.</param>
   /// <param name="bulkImport">The native import the item declares.</param>
-  /// <param name="declare">Checks or restrictions on the anchor, before the opt-ins.</param>
+  /// <param name="declare">Checks or constraints on the anchor, before the opt-ins.</param>
   public static IItem<IEnumerable<TRow>> Capable<TRow>(
     string label,
     IStorageAdapter<IEnumerable<TRow>> adapter,

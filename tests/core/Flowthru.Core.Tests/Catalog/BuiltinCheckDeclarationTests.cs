@@ -53,7 +53,7 @@ public class BuiltinCheckDeclarationTests
   }
 
   [Test]
-  public void Builtins_SurviveBindRestrictionAndCheckGroup_InAnyOrder()
+  public void Builtins_SurviveBindConstraintAndCheckGroup_InAnyOrder()
   {
     var anchor = Item.Of<IEnumerable<Company>>("Companies")
       .CheckExists()

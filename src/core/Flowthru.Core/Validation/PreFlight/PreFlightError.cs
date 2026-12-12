@@ -241,10 +241,10 @@ public abstract record PreFlightError
   /// </summary>
   /// <param name="ItemId">The item's catalog label.</param>
   /// <param name="Constraint">
-  /// The restriction at issue, as an <see cref="Data.Catalog.ItemConstraints"/>
+  /// The constraint at issue, as an <see cref="Data.Catalog.ItemConstraints"/>
   /// member name (<c>"ReadOnly"</c> or <c>"WriteOnly"</c>).
   /// </param>
-  /// <param name="Detail">What the flow does that the restriction forbids.</param>
+  /// <param name="Detail">What the flow does that the constraint forbids.</param>
   public sealed record ConstraintUnsatisfied(string ItemId, string Constraint, string Detail)
     : PreFlightError
   {

@@ -4,7 +4,7 @@ namespace Flowthru.Data.Catalog;
 
 /// <summary>
 /// The capability opt-ins (<c>.Streamable()</c>, <c>.Staged()</c>, …) and the
-/// use restrictions (<c>.ReadOnly()</c>, <c>.WriteOnly()</c>) one catalog
+/// constraints (<c>.ReadOnly()</c>, <c>.WriteOnly()</c>) one catalog
 /// item's declaration chains, written on the catalog's assembly by Flowthru's
 /// source generator. Analyzers in another project read it to judge views such
 /// as <c>.AsStream()</c>, and steps that write or read the item, on an item
@@ -35,11 +35,11 @@ public sealed class DeclaredCapabilitiesAttribute(
   public IReadOnlyList<string> Capabilities { get; } = capabilities;
 
   /// <summary>
-  /// The use restrictions the declaration chains, as
+  /// The constraints the declaration chains, as
   /// <see cref="ItemConstraints"/> member names (<c>"ReadOnly"</c>,
   /// <c>"WriteOnly"</c>); empty when it declares none.
   /// </summary>
-  public string[] Restrictions { get; init; } = [];
+  public string[] Constraints { get; init; } = [];
 
   /// <summary>
   /// Why the item's binding can only be read in at least one environment

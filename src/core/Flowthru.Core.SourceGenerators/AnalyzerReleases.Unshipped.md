@@ -32,7 +32,7 @@
 | FT1413  | Flowthru.Catalog    | Warning  | Environment case is not sealed                                                    |
 | FT1414  | Flowthru.Catalog    | Error    | Capability view on an item whose declaration doesn't opt in                       |
 | FT1415  | Flowthru.Catalog    | Error    | Write-only catalog item used as step input                                        |
-| FT1416  | Flowthru.Catalog    | Error    | .Constrain(…) is replaced by restrictions and opt-ins                             |
+| FT1416  | Flowthru.Catalog    | Error    | .Constrain(…) is replaced by constraints and opt-ins                              |
 | FT1417  | Flowthru.Catalog    | Error    | Capability opt-in declared after .Bind(…)                                         |
 | FT1418  | Flowthru.Storage    | Error    | Removed StorageTraits member                                                      |
 | FT1419  | Flowthru.Catalog    | Error    | Recorded metadata item isn't declared .Persistent()                               |

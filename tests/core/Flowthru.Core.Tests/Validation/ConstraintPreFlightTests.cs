@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Flowthru.Core.Tests.Validation;
 
 /// <summary>
-/// An item's restrictions are checked at hermetic pre-flight against what the
+/// An item's constraints are checked at hermetic pre-flight against what the
 /// flow does with it: a step that writes a <c>.ReadOnly()</c> item or reads a
 /// <c>.WriteOnly()</c> one fails before any step runs. The check reads the
 /// declaration only; it never consults the adapter. (The analyzers catch the
