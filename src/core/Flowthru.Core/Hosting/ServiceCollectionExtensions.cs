@@ -121,6 +121,10 @@ public static class ServiceCollectionExtensions
       sp,
       sp.GetRequiredService<FlowthruServiceBuilder>()
     ));
+    services.AddSingleton(sp => new Flowthru.Data.Catalog.CatalogInspector(
+      sp,
+      sp.GetRequiredService<FlowthruServiceBuilder>()
+    ));
 
     services.AddSingleton(builder);
     services.AddSingleton<IFlowthruService>(sp => new FlowthruService(

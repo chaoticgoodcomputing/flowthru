@@ -208,6 +208,25 @@ public sealed class BindingContext
     return values;
   }
 
+  /// <summary>
+  /// The keys configuration sets under <c>Flowthru:Catalog:&lt;label&gt;</c>,
+  /// relative to it (<c>Path</c>, <c>NullValues:0</c>); empty without
+  /// configuration. What <c>catalog list</c> reads to say which values came
+  /// from configuration.
+  /// </summary>
+  internal IReadOnlyList<string> ConfiguredKeys(string label)
+  {
+    ArgumentNullException.ThrowIfNull(label);
+    if (Configuration is null)
+      return [];
+    return Configuration
+      .GetSection($"{CatalogSection}:{label}")
+      .AsEnumerable(makePathsRelative: true)
+      .Where(e => e.Value is not null)
+      .Select(e => e.Key)
+      .ToList();
+  }
+
   private static void RemoveListEntries(Dictionary<string, string> values, string key)
   {
     var prefix = key + ":";

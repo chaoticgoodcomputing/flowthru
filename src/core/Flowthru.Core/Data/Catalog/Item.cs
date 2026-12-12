@@ -189,6 +189,15 @@ public sealed class Item<T>
   /// <summary>Set by the catalog when the declaration has no <c>.Bind</c>.</summary>
   internal bool BoundImplicitly { get; init; }
 
+  /// <summary>
+  /// The effective binding the catalog bound the item with, as
+  /// <c>catalog list</c> shows it; <c>null</c> for an item Core keeps for
+  /// itself or a fixture's.
+  /// </summary>
+  internal BindingListing? BindingListing { get; init; }
+
+  BindingListing? IDeclaredItem.Binding => BindingListing;
+
   bool IImplicitlyBoundItem.BoundImplicitly => BoundImplicitly;
 
   /// <summary>The underlying storage adapter (exposed for advanced consumers).</summary>

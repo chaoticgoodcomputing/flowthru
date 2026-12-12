@@ -584,6 +584,9 @@ internal interface IDeclaredItem
 
   /// <summary><c>false</c> when the item is declared <c>.ReadOnly()</c>.</summary>
   bool PermitsWrite { get; }
+
+  /// <summary>The effective binding, as <c>catalog list</c> shows it; <c>null</c> when unknown.</summary>
+  BindingListing? Binding { get; }
 }
 
 /// <summary>
