@@ -60,6 +60,7 @@ _(source: [`Minimal/TransformGreetingsStep.cs`](https://github.com/chaoticgoodco
 
 - **`Create(deps) => input => …`** is the canonical authoring shape. Inject services as `Create` parameters (`Create(ILogger logger)`); keep the transform body a pure function of `input`.
 - **Tuples carry arity.** A `(A, B)` input or `(X, Y)` output tuple is how a Step declares more than one input/output — the example above is a 1→2 transform.
+- **Inputs are borrowed.** Flowthru owns the values a Step reads: an in-memory Item hands every reader the same instance, so never dispose an input. Once every Step of the run that reads an in-memory Item has succeeded, Flowthru lets go of it, and reading it after the run fails; bind it to a store, or run with `ExecutionOptions { ReleaseIntermediates = false }`, to keep it.
 - **Options-as-input.** A Step's configuration is just another typed input (often a nested `Options` record), sourced from the catalog as a configuration-bound item (see [catalog-developers.md](catalog-developers.md)). A config change then invalidates the step's cached output like any other input change — don't reach for ambient/global config.
 
 ## Flows

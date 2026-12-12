@@ -429,6 +429,7 @@ public class ZeroArityStepTests
     var src = TestItems.Memory<int>("mixed-source");
     var mid = TestItems.Memory<int>("mixed-mid");
     var sideEffectRan = false;
+    int? consumed = null;
 
     var flow = FlowBuilder.CreateFlow(
       "mixed-arity",
@@ -443,20 +444,15 @@ public class ZeroArityStepTests
         ); // (0, 0)
         b.AddStep<int>("seed", () => 10, src); // (0, 1)
         b.AddStep<int, int>("double", x => x * 2, src, mid); // (1, 1)
-        b.AddStep<int>(
-          "consume",
-          _ =>
-          { /* sink, no output */
-          },
-          mid
-        ); // (1, 0)
+        b.AddStep<int>("consume", x => consumed = x, mid); // (1, 0)
       }
     );
 
     var result = await flow.RunAsync();
     Assert.That(result.IsSuccess, Is.True);
     Assert.That(sideEffectRan, Is.True);
-    Assert.That(((EffResult<int>.Success)await mid.Load().Run()).Value, Is.EqualTo(20));
+    // "mid" is released once "consume" has read it, so the sink is what saw it.
+    Assert.That(consumed, Is.EqualTo(20));
   }
 
   // ── Null-arg validation ────────────────────────────────────────────────

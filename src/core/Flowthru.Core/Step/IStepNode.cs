@@ -145,6 +145,14 @@ public interface IStepNode : INode
   /// <summary>
   /// Items this step reads at the start of <see cref="Execute"/>.
   /// </summary>
+  /// <remarks>
+  /// The values loaded from them are borrowed for the length of one
+  /// <see cref="Execute"/>, and Core owns them: an item bound in memory hands
+  /// every reader the same instance, so a step must not dispose its inputs.
+  /// They are also every item the step reads. A scheduler releases an
+  /// in-memory item once every step of the run listing it here has succeeded,
+  /// so a step that reads an item it doesn't list may find it gone.
+  /// </remarks>
   IReadOnlyList<IItem> Inputs { get; }
 
   /// <summary>

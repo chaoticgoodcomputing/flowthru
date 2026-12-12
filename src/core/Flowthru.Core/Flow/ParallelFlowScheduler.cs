@@ -46,6 +46,14 @@ namespace Flowthru.Flow;
 /// outside). Dependents of a failure still fail; every other step that
 /// didn't start is <see cref="StepResult.Skipped"/>.
 /// </para>
+/// <para>
+/// <strong>In-memory intermediates are released.</strong> Once every step of
+/// the run that reads an in-memory item the run writes has succeeded (or the
+/// cache served it), the scheduler lets go of the item's value, so peak memory
+/// follows what is still to be read rather than everything written
+/// (<see cref="ExecutionOptions.ReleaseIntermediates"/>). A failed reader keeps
+/// its inputs held, and the run's outputs are never released.
+/// </para>
 /// </remarks>
 public sealed class ParallelFlowScheduler : IFlowScheduler
 {
@@ -163,6 +171,11 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
       keysByStep[i] = keys is null ? Array.Empty<string>() : keys.Distinct().ToArray();
     }
 
+    // ── Release of in-memory intermediates ────────────────────────────
+    // Planned before any step runs; a step reports here once it succeeded or
+    // the cache served it, never when it failed, so a retry still reads.
+    var release = IntermediateRelease.Plan(orderedSteps, options);
+
     // ── Initial ready set ─────────────────────────────────────────────
     // A List (not a Queue) so the dispatch pass can skip a step blocked
     // on a full key and still dispatch a later, unblocked one.
@@ -208,6 +221,7 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
           {
             Reason = "cached",
           };
+          release.Done(idx);
           foreach (var dependent in dependents[idx])
             if (--pendingDeps[dependent] == 0)
               ready.Add(dependent);
@@ -239,6 +253,9 @@ public sealed class ParallelFlowScheduler : IFlowScheduler
       // Release the completed step's keys.
       foreach (var key in keysByStep[idx2])
         inFlightByKey[key] = inFlightByKey.GetValueOrDefault(key) - 1;
+
+      if (result2 is StepResult.Succeeded)
+        release.Done(idx2);
 
       if (result2 is StepResult.Failed)
       {

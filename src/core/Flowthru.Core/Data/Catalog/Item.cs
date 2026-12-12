@@ -25,7 +25,8 @@ public sealed class Item<T>
     IWapItem,
     IProvisionedItem,
     ISingleWriterOutput,
-    IDeclaredItem
+    IDeclaredItem,
+    IReleasableItem
 {
   private readonly IStorageAdapter<T> _storage;
   private readonly ILogger _logger;
@@ -869,6 +870,10 @@ public sealed class Item<T>
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() => _storage.Exists();
+
+  bool IReleasableItem.HoldsValueInMemory => _storage is MemoryStorageAdapter<T>;
+
+  void IReleasableItem.Release(string why) => (_storage as MemoryStorageAdapter<T>)?.Release(why);
 
   /// <inheritdoc/>
   public FlowIO<BuiltinCheckRun> RunBuiltinChecks(BuiltinProbe probe, int sampleSize = 100) =>

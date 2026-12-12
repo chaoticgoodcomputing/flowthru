@@ -70,6 +70,31 @@ public sealed record ExecutionOptions
   /// <remarks>The CLI flag is <c>--wait &lt;timeout&gt;</c>.</remarks>
   public TimeSpan StateLockWait { get; init; } = TimeSpan.Zero;
 
+  /// <summary>
+  /// When true (default), the run lets go of the value of each in-memory item
+  /// it writes as soon as every step of the run that reads the item has
+  /// succeeded (a step served from the cache counts), so the garbage
+  /// collector can reclaim it while the rest of the run goes on. Without it,
+  /// every in-memory intermediate stays reachable until the run ends.
+  /// </summary>
+  /// <remarks>
+  /// <para>
+  /// What the run keeps: an item no step of the run reads (its outputs, which
+  /// the host may read afterwards), an item the run reads but didn't write
+  /// (the host seeded it, or an earlier run wrote it), and an item a step
+  /// failed or never got to read (a retry reads it again). Only items bound in
+  /// memory are released; any other binding reads its store afresh for each
+  /// step, so there is nothing to let go of.
+  /// </para>
+  /// <para>
+  /// Reading a released item fails, naming the step after which it was
+  /// released; it never reads as empty. Writing it holds a value again. Set
+  /// this to false to keep every in-memory value after the run, for instance
+  /// to inspect intermediates. Honoured by <c>ParallelFlowScheduler</c>.
+  /// </para>
+  /// </remarks>
+  public bool ReleaseIntermediates { get; init; } = true;
+
   /// <summary>The default: a failure stops only its dependents; shallow validation, no dry run, sequential.</summary>
   public static ExecutionOptions Default { get; } = new();
 }
