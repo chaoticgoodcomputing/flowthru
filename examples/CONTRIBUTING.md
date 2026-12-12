@@ -125,7 +125,7 @@ Built-in checks are opt-in: a Catalog Item runs only the ones it declares on its
 - **Inputs** (Items no Flow writes: raw datasets, templates, HTTP/GQL/Sheets sources) declare `.CheckExists()` and `.CheckConformsToSchema()`, so a missing file or a dropped column fails pre-flight.
 - **Configuration Items** declare `.CheckExists()`, so a missing `appsettings` section fails pre-flight instead of silently binding defaults.
 - **Outputs to a database or remote store** (EF Core tables, Google Sheets, S3) declare `.CheckWriteTarget()`. Its probe has side effects and, for EF Core, also checks the table's columns against the entity. Local file outputs leave it off unless the example is about it.
-- `.CheckEveryRowDeserializes()` reads every row, so it runs only at `--depth deep` or on demand; declare it where an example demonstrates that depth.
+- `.CheckEveryRowDeserializes()` reads every row, so it runs only at `--validation-depth deep` or on demand; declare it where an example demonstrates that depth.
 
 ```csharp
 public IItem<IEnumerable<CompanySchema>> Companies =>
@@ -367,7 +367,7 @@ _Avoid_: profile, stage (collides with [[Staging item]]), catalog subclass (the 
 _Avoid_: expectation, assertion, validation (Flowthru's validation is pre-flight as a whole), test (an [[Item test]] tests checks)
 
 **Check timing**: When a [[Check]] runs: a set of `CheckAt` flags passed as `at:` (`PreFlightSample`, `PreFlightFull`, `BeforeWrite`, `AfterWrite`, `BeforeRead`, `OnDemand`, and `Promise` for both writes), or, without `at:`, `Auto`, which Flowthru derives from the Item's role in the run and its binding. `.CheckGroup(at:, group:)` gives several checks one set. A `BeforeWrite` failure fails the Step and nothing is written; an `AfterWrite` failure on data that couldn't be withheld marks the Item invalid, and readers refuse it until it is rewritten or `flowthru check` passes. `flowthru catalog list --env <name>` prints each check's resolved timings.
-_Avoid_: validation depth (`--depth` picks which pre-flight timings run, not when a check runs), hook
+_Avoid_: validation depth (`--validation-depth` picks which pre-flight timings run, not when a check runs), hook
 
 **Observation**: A value an Item records about its data every run, judged by nothing: `.Observe(metric: r => r.Average(c => c.Rating), label: "mean rating")`. Observations never fail a run. Runs and `flowthru check` print them, they're cached beside check results, and an [[Item test]] asserts one with `report.Observed<decimal>(label: "mean rating")`.
 _Avoid_: metric (the lambda an observation applies), check (an observation can't fail), observation-only (the old name of a cache-neutral service dependency, which is unrelated)
