@@ -287,6 +287,45 @@ public abstract record PreFlightError
   }
 
   /// <summary>
+  /// A selector of the steps to run matches nothing: a slice pattern
+  /// (<c>--from</c>, <c>--to</c>, <c>--only</c>, <c>--exclude</c>) that
+  /// names no step or item, a <c>flows:</c> pattern that names no step's
+  /// flow, or a <c>--flow</c> label no flow is registered under. A typo would
+  /// otherwise run fewer steps than asked, or none, and report success. Found
+  /// from the merged flow alone, so it fails before any step runs at every
+  /// depth.
+  /// </summary>
+  /// <param name="Selector">
+  /// What the pattern selects with: <c>From</c>, <c>To</c>, <c>Only</c>,
+  /// <c>Flows</c> (a <see cref="Flow.FlowSliceStrategy"/> primitive),
+  /// <c>Exclude</c> (a label pattern inside a <c>Not</c>, as
+  /// <c>--exclude</c> builds) or <c>Flow</c> (a registered flow label).
+  /// </param>
+  /// <param name="Pattern">The pattern as given.</param>
+  /// <param name="Suggestion">The closest label, when one is close; <c>null</c> otherwise.</param>
+  /// <param name="Flows">
+  /// The flow labels there are, for <c>Flow</c> and <c>Flows</c>; empty for
+  /// step and item patterns, which can be many.
+  /// </param>
+  public sealed record SliceMatchesNothing(
+    string Selector,
+    string Pattern,
+    string? Suggestion,
+    IReadOnlyList<string> Flows
+  ) : PreFlightError
+  {
+    public override string Message =>
+      Selector switch
+      {
+        "Flow" => $"No flow is registered with label '{Pattern}'.",
+        "Flows" => $"Flows pattern '{Pattern}' matches no step's flow.",
+        _ => $"{Selector} pattern '{Pattern}' matches no step or item label.",
+      }
+      + (Suggestion is null ? "" : $" Did you mean '{Suggestion}'?")
+      + (Flows.Count == 0 ? "" : $" Flows: {string.Join(", ", Flows)}.");
+  }
+
+  /// <summary>
   /// A step writes an item whose binding its Catalog Developer made
   /// read-only (<see cref="Data.Catalog.BindingTraits.ReadOnlyReason"/>): an
   /// EF Core table filtered with <c>WithQuery</c>, say, whose save would
@@ -439,7 +478,7 @@ public abstract record PreFlightError
       + (Waited > TimeSpan.Zero ? $", still after waiting {Waited}" : "")
       + ". Its state can't be written by two operations at once. Wait for it with "
       + "--wait <timeout>; or, if that process is gone, break the lock with "
-      + $"`flowthru unlock {string.Join(",", Holders.Select(h => h.Id))} --apply` "
+      + $"`flowthru unlock {string.Join(",", Holders.Select(h => h.Id))} --apply --force` "
       + "(a lock nobody renews frees itself when it expires).";
   }
 

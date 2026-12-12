@@ -237,68 +237,90 @@ internal sealed class StateLocking
     var ordered = stores.OrderBy(s => s.Key, StringComparer.Ordinal).Select(s => s.Value).ToList();
     var id = Guid.NewGuid().ToString("N")[..12];
     var started = Clock.GetUtcNow();
-    while (true)
+    // Whatever this holder has written into a lock record is taken back if
+    // acquiring throws (cancellation included) before the session that
+    // would release it exists; once it does, disposing it releases them.
+    var taken = new List<ISupportsStateLock>();
+    IReadOnlyList<ISupportsStateLock> alongside = [];
+    StateLockSession? session = null;
+    try
     {
-      var taken = new List<ISupportsStateLock>();
-      (ISupportsStateLock Store, IReadOnlyList<StateLockHolder> Holders)? blocked = null;
-      foreach (var store in ordered)
+      while (true)
       {
-        var attempt = await TryTakeAsync(store, id, mode, operation, cancellationToken)
-          .ConfigureAwait(false);
-        if (attempt is StateLockAttempt.Taken)
-        {
-          taken.Add(store);
-          continue;
-        }
-        await ReleaseAllAsync(taken, id).ConfigureAwait(false);
-        if (attempt is StateLockAttempt.Failed failed)
-          return new StateLockAcquisition.Refused(
-            [new PreFlightError.StateLockFailed(store.LockLocation, failed.Detail)]
-          );
-        blocked = (store, ((StateLockAttempt.Held)attempt).Holders);
-        break;
-      }
-      if (blocked is null)
-      {
+        taken.Clear();
+        (ISupportsStateLock Store, IReadOnlyList<StateLockHolder> Holders)? blocked = null;
         foreach (var store in ordered)
         {
-          if (await ProbeAsync(store, cancellationToken).ConfigureAwait(false) is { } ignored)
+          var attempt = await TryTakeAsync(store, id, mode, operation, cancellationToken)
+            .ConfigureAwait(false);
+          if (attempt is StateLockAttempt.Taken)
           {
-            await ReleaseAllAsync(ordered, id).ConfigureAwait(false);
-            return new StateLockAcquisition.Refused(
-              [new PreFlightError.StateLockUnsafe(store.LockLocation, ignored)]
-            );
+            taken.Add(store);
+            continue;
           }
+          await ReleaseAllAsync(taken, id).ConfigureAwait(false);
+          taken.Clear();
+          if (attempt is StateLockAttempt.Failed failed)
+            return new StateLockAcquisition.Refused(
+              [new PreFlightError.StateLockFailed(store.LockLocation, failed.Detail)]
+            );
+          blocked = (store, ((StateLockAttempt.Held)attempt).Holders);
+          break;
         }
-        var alongside = await TakeAlongsideAsync(
-            savedAlongside,
-            stores.Keys,
-            id,
-            operation,
-            cancellationToken
-          )
-          .ConfigureAwait(false);
-        var session = new StateLockSession(this, id, mode, ordered, alongside, cancellationToken);
-        await StateStoreProvisioning
-          .RecordAsync(session, created, cancellationToken)
-          .ConfigureAwait(false);
-        return new StateLockAcquisition.Acquired(session);
-      }
+        if (blocked is null)
+        {
+          foreach (var store in ordered)
+          {
+            if (await ProbeAsync(store, cancellationToken).ConfigureAwait(false) is { } ignored)
+            {
+              await ReleaseAllAsync(ordered, id).ConfigureAwait(false);
+              taken.Clear();
+              return new StateLockAcquisition.Refused(
+                [new PreFlightError.StateLockUnsafe(store.LockLocation, ignored)]
+              );
+            }
+          }
+          alongside = await TakeAlongsideAsync(
+              savedAlongside,
+              stores.Keys,
+              id,
+              operation,
+              cancellationToken
+            )
+            .ConfigureAwait(false);
+          session = new StateLockSession(this, id, mode, ordered, alongside, cancellationToken);
+          await StateStoreProvisioning
+            .RecordAsync(session, created, cancellationToken)
+            .ConfigureAwait(false);
+          var acquired = new StateLockAcquisition.Acquired(session);
+          session = null;
+          taken.Clear();
+          return acquired;
+        }
 
-      var waited = Clock.GetUtcNow() - started;
-      if (waited >= wait)
-        return new StateLockAcquisition.Refused(
-          [
-            new PreFlightError.StateLocked(
-              blocked.Value.Store.LockLocation,
-              blocked.Value.Holders,
-              wait > TimeSpan.Zero ? waited : TimeSpan.Zero
-            ),
-          ]
-        );
-      var remaining = wait - waited;
-      await Task.Delay(remaining < Poll ? remaining : Poll, Clock, cancellationToken)
-        .ConfigureAwait(false);
+        var waited = Clock.GetUtcNow() - started;
+        if (waited >= wait)
+          return new StateLockAcquisition.Refused(
+            [
+              new PreFlightError.StateLocked(
+                blocked.Value.Store.LockLocation,
+                blocked.Value.Holders,
+                wait > TimeSpan.Zero ? waited : TimeSpan.Zero
+              ),
+            ]
+          );
+        var remaining = wait - waited;
+        await Task.Delay(remaining < Poll ? remaining : Poll, Clock, cancellationToken)
+          .ConfigureAwait(false);
+      }
+    }
+    catch
+    {
+      if (session is not null)
+        await session.DisposeAsync().ConfigureAwait(false);
+      else
+        await ReleaseAllAsync([.. taken, .. alongside], id).ConfigureAwait(false);
+      throw;
     }
   }
 
@@ -366,6 +388,11 @@ internal sealed class StateLocking
       catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
       {
         // Saved without it, as before there was one: the cache is rebuildable.
+      }
+      catch (OperationCanceledException)
+      {
+        await ReleaseAllAsync([.. taken, store], id).ConfigureAwait(false);
+        throw;
       }
     }
     return taken;

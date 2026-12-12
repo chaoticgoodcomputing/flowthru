@@ -47,9 +47,10 @@ namespace Flowthru.Cli;
 ///     make, the drop of every namespace (a Postgres schema) the catalogs' items live in
 ///     that Flowthru created or adopted; <c>clean adopt &lt;items&gt;</c> records that
 ///     Flowthru owns the namespaces those items live in, and drops nothing.</item>
-///   <item><c>unlock [&lt;holders&gt; | --all] [--apply]</c> — show who holds the state lock
-///     of each recorded-metadata document, or with <c>--apply</c> remove the named holders
-///     (or, with <c>--all</c>, reset every lock record).</item>
+///   <item><c>unlock [&lt;holders&gt; | --all] [--apply [--force]]</c> — show who holds the
+///     state lock of each recorded-metadata document, or with <c>--apply</c> remove the named
+///     holders whose lease lapsed (or, with <c>--all</c>, every such holder and an unreadable
+///     lock record); <c>--force</c> removes live holders too.</item>
 ///   <item><c>--wait &lt;timeout&gt;</c> — how long a run, <c>check</c>, <c>migrate --apply</c>
 ///     or <c>clean --apply</c> / <c>clean adopt</c> waits for the state lock while another
 ///     operation holds it (<c>30s</c>, <c>5m</c>, <c>1h</c>, <c>500ms</c>, or a
@@ -79,6 +80,12 @@ namespace Flowthru.Cli;
 /// <c>flows:Label</c> prefix to match by flow rather than by step/item
 /// label — for example <c>--exclude flows:Ingest</c> drops every step
 /// attributed to the <c>Ingest</c> flow.
+/// </para>
+/// <para>
+/// <strong>Each command takes only its own flags.</strong> A flag another
+/// command takes (<c>clean --apply --dry-run</c>, <c>check --only X</c>) is a
+/// usage error naming the flag and the command, never silently ignored.
+/// <c>--env</c> and <c>--help</c> apply to every command.
 /// </para>
 /// <para>
 /// <strong>Flag mixing.</strong> <c>--flow</c> may not be combined with
@@ -183,6 +190,12 @@ public sealed record CliArguments(
 
   /// <summary><c>--apply</c> on <c>unlock</c>: remove the holders instead of only showing them.</summary>
   public bool ApplyUnlock { get; init; }
+
+  /// <summary>
+  /// <c>--force</c> on <c>unlock --apply</c>: remove holders whose lease is
+  /// still live too, not only those whose lease lapsed.
+  /// </summary>
+  public bool ForceUnlock { get; init; }
 }
 
 /// <summary>
@@ -231,6 +244,16 @@ public static class ArgumentParser
     var unlockHolders = new List<string>();
     var unlockAll = false;
     var applyUnlock = false;
+    var forceUnlock = false;
+
+    var command =
+      listCatalog ? CatalogListCommand
+      : runChecks ? "check"
+      : migrate ? "migrate"
+      : adopt ? "clean adopt"
+      : clean ? "clean"
+      : unlock ? "unlock"
+      : RunCommand;
 
     for (
       var i =
@@ -241,6 +264,7 @@ public static class ArgumentParser
       i++
     )
     {
+      RejectForeignFlag(command, args[i]);
       switch (args[i])
       {
         case "--flow":
@@ -344,6 +368,9 @@ public static class ArgumentParser
         case "--apply" when unlock:
           applyUnlock = true;
           break;
+        case "--force" when unlock:
+          forceUnlock = true;
+          break;
         case "--wait":
           if (i + 1 >= args.Count)
             throw new ArgumentException(
@@ -379,6 +406,8 @@ public static class ArgumentParser
 
     if (unlockAll && unlockHolders.Count > 0)
       throw new ArgumentException("unlock takes holder ids or --all, not both.");
+    if (forceUnlock && !applyUnlock)
+      throw new ArgumentException("unlock --force only applies with --apply.");
     if (applyUnlock && !unlockAll && unlockHolders.Count == 0)
       throw new ArgumentException(
         "unlock --apply requires the ids of the holders to remove (from `unlock`), or --all."
@@ -434,8 +463,78 @@ public static class ArgumentParser
       UnlockHolders = unlockHolders,
       UnlockAll = unlockAll,
       ApplyUnlock = applyUnlock,
+      ForceUnlock = forceUnlock,
     };
   }
+
+  private const string RunCommand = "run";
+  private const string CatalogListCommand = "catalog list";
+
+  /// <summary>
+  /// The flags each command takes. A flag another command takes is refused
+  /// by name, so one that would do nothing (<c>clean --apply --dry-run</c>)
+  /// never passes silently.
+  /// </summary>
+  private static readonly IReadOnlyDictionary<string, string[]> FlagsOf = new Dictionary<
+    string,
+    string[]
+  >(StringComparer.Ordinal)
+  {
+    [RunCommand] =
+    [
+      "--flow",
+      "--from",
+      "--to",
+      "--only",
+      "--exclude",
+      "--dry-run",
+      "--validation-depth",
+      "--stop-on-first-error",
+      "--continue-on-error",
+      "--no-cache",
+      "--list",
+      "--wait",
+      "--lease",
+    ],
+    [CatalogListCommand] = [],
+    ["check"] = ["--item", "--force", "--wait", "--lease"],
+    ["migrate"] = ["--apply", "--catalog", "--all", "--wait", "--lease"],
+    ["clean"] = ["--apply", "--catalog", "--wait", "--lease"],
+    ["clean adopt"] = ["--wait", "--lease"],
+    ["unlock"] = ["--all", "--apply", "--force"],
+  };
+
+  /// <summary>Flags every command takes.</summary>
+  private static readonly string[] CommonFlags = [FlowthruEnvironment.Flag, "--help", "-h"];
+
+  /// <summary>
+  /// Throw when <paramref name="token"/> is a flag that some command takes
+  /// but <paramref name="command"/> doesn't; an unknown flag falls through to
+  /// the parser's own "Unknown argument".
+  /// </summary>
+  private static void RejectForeignFlag(string command, string token)
+  {
+    if (!token.StartsWith('-'))
+      return;
+    var flag = token.Split('=', 2)[0];
+    if (CommonFlags.Contains(flag) || FlagsOf[command].Contains(flag))
+      return;
+    var owners = FlagsOf.Where(c => c.Value.Contains(flag)).Select(c => Describe(c.Key)).ToList();
+    if (owners.Count == 0)
+      return;
+    var takes = FlagsOf[command].Concat(CommonFlags.Take(2)).ToList();
+    throw new ArgumentException(
+      $"{flag} doesn't apply to {Describe(command)}: it's an option of "
+        + $"{string.Join(" and ", owners)}. {Capitalize(Describe(command))} takes "
+        + $"{string.Join(", ", takes)}."
+    );
+  }
+
+  private static string Describe(string command) =>
+    command == RunCommand ? "a run" : $"`{command}`";
+
+  private static string Capitalize(string text) =>
+    text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
   /// <summary>
   /// A <c>--wait</c> (or <c>--lease</c>) value: a number with a unit
@@ -566,7 +665,7 @@ public static class ArgumentParser
     + "       <program> migrate [--apply] [--catalog <labels> | --all]\n"
     + "       <program> clean [--apply] [--catalog <labels>]\n"
     + "       <program> clean adopt <items>\n"
-    + "       <program> unlock [<holders> | --all] [--apply]\n"
+    + "       <program> unlock [<holders> | --all] [--apply [--force]]\n"
     + "\n"
     + "Commands:\n"
     + "  catalog list                     Print each item check's resolved timings (where it\n"
@@ -586,8 +685,10 @@ public static class ArgumentParser
     + "  clean                            Show which namespaces (schemas) the catalogs' items\n"
     + "                                   live in that Flowthru created, and would drop;\n"
     + "                                   drops nothing. Runs never drop anything\n"
-    + "    --apply                        Drop them (only those Flowthru created or adopted,\n"
-    + "                                   and only while their object IDs still match)\n"
+    + "    --apply                        Drop them with DROP SCHEMA … CASCADE: every table\n"
+    + "                                   in them goes, including ones Flowthru didn't create\n"
+    + "                                   (only schemas Flowthru created or adopted, and only\n"
+    + "                                   while their object IDs still match)\n"
     + "    --catalog <labels>             Only these catalogs (comma-separated; repeatable)\n"
     + "  clean adopt <items>              Record that Flowthru owns the namespaces these items\n"
     + "                                   live in, so clean may drop them; drops nothing\n"
@@ -595,10 +696,12 @@ public static class ArgumentParser
     + "                                   metadata document; changes nothing\n"
     + "    <holders>                      The holder ids to remove (comma-separated)\n"
     + "    --all                          Every holder, and an unreadable lock record\n"
-    + "    --apply                        Remove them (a lock nobody renews also frees itself\n"
-    + "                                   when it expires)\n"
+    + "    --apply                        Remove those whose lease lapsed (a lock nobody\n"
+    + "                                   renews also frees itself when it expires)\n"
+    + "    --force                        With --apply, remove live holders too; each one\n"
+    + "                                   reports that it lost the lock (FT4011)\n"
     + "\n"
-    + "Options:\n"
+    + "Options of a run (the commands above take only their own, plus --env and --help):\n"
     + "  --flow <label>                   Name of the flow to run (slice to its outputs)\n"
     + "  --from <labels>                  Slice downstream from steps/items (comma-separated)\n"
     + "  --to <labels>                    Slice upstream to steps/items (comma-separated)\n"

@@ -30,7 +30,7 @@ namespace Flowthru.Core.Tests.Flow;
 /// <item>Slice produces the minimal upstream sub-DAG for the target items.</item>
 /// <item>Topological ordering of the input list is preserved in the slice.</item>
 /// <item>Multiple targets union their upstream cones; the result is still a valid sub-DAG.</item>
-/// <item>Unknown / external-only labels are silently skipped (no exception).</item>
+/// <item><see cref="FlowSlicing.SliceTo"/> skips unknown / external-only labels; a run whose slice pattern matches nothing fails pre-flight (FT3016).</item>
 /// <item>Merged-DAG slicing via <c>FlowthruService.RunAsync(flowLabel)</c> walks dependencies across flow boundaries.</item>
 /// <item><strong>Phantom-merged-flow attribution:</strong> a step's <see cref="IStepNode.FlowLabel"/> still names its pre-merge defining flow, not <c>"__merged__"</c>.</item>
 /// <item><strong>External-input reclassification:</strong> when a producer is sliced out, its outputs become external inputs of the slice — pre-flight inspects them rather than failing because the producer isn't in the slice.</item>
@@ -367,10 +367,9 @@ public class SlicingTests
   }
 
   [Test]
-  public async Task RunSliceAsync_UnknownLabel_RunsZeroSteps()
+  public async Task RunSliceAsync_UnknownLabel_FailsPreFlight_SuggestingTheClosestLabel()
   {
-    // Consistent with FlowSlicing.SliceTo: unknown targets are silently
-    // skipped. RunSliceAsync therefore executes no steps and returns Success.
+    // A typo would run zero steps and succeed: it fails pre-flight instead.
     var src = TestItems.Memory<int>("rsa-unknown-src");
     var sink = TestItems.Memory<int>("rsa-unknown-sink");
     await src.Save(7).Run();
@@ -380,19 +379,49 @@ public class SlicingTests
       builder => builder.AddStep<int, int>("only", x => x, src, sink)
     );
 
-    var result = await flow.RunSliceAsync(new[] { "no_such_item" });
-    Assert.That(
-      result.IsSuccess,
-      Is.True,
-      "Unknown targets reduce the slice to zero steps — still a successful (empty) run."
-    );
-    Assert.That(result.StepResults, Is.Empty);
+    var result = await flow.RunSliceAsync(new[] { "rsa-unknown-snik" });
 
+    Assert.That(result.PreFlightFailed, Is.True);
+    var failure = result.StepResults.OfType<StepResult.Failed>().Single();
+    var report = RuntimeErrorClassifier.Classify(failure.Error);
+    Assert.That(report.DiagnosticCode, Is.EqualTo("FT3016"));
+    Assert.That(report.Message, Does.Contain("Did you mean 'rsa-unknown-sink'?"));
     var sinkExists = await sink.Exists().Run();
+    Assert.That(((EffResult<bool>.Success)sinkExists).Value, Is.False, "no step ran");
+  }
+
+  [TestCase("Only", "nope")]
+  [TestCase("From", "nope*")]
+  [TestCase("To", "nope")]
+  [TestCase("Exclude", "nope")]
+  [TestCase("Flows", "Nope")]
+  public async Task AnyPatternMatchingNothing_FailsPreFlight(string selector, string pattern)
+  {
+    var src = TestItems.Memory<int>("pm-src");
+    var sink = TestItems.Memory<int>("pm-sink");
+    await src.Save(7).Run();
+    var flow = FlowBuilder.CreateFlow(
+      "flow",
+      builder => builder.AddStep<int, int>("step", x => x, src, sink)
+    );
+    var strategy = selector switch
+    {
+      "Only" => FlowSliceStrategy.OnlyLabels("step", pattern),
+      "From" => FlowSliceStrategy.FromLabels(pattern),
+      "To" => FlowSliceStrategy.ToLabels(pattern),
+      "Exclude" => FlowSliceStrategy.Difference(
+        new FlowSliceStrategy.All(),
+        FlowSliceStrategy.OnlyLabels(pattern)
+      ),
+      _ => FlowSliceStrategy.InFlows("flow", pattern),
+    };
+
+    var result = await flow.RunSliceAsync(strategy);
+
+    Assert.That(result.PreFlightFailed, Is.True);
     Assert.That(
-      ((EffResult<bool>.Success)sinkExists).Value,
-      Is.False,
-      "Sink should remain unwritten — zero steps ran."
+      result.StepResults.OfType<StepResult.Failed>().Single().StepLabel,
+      Does.EndWith($":{pattern}")
     );
   }
 
@@ -766,7 +795,7 @@ public class SlicingTests
   }
 
   [Test]
-  public void FlowthruService_RunAsync_UnknownFlowLabel_Throws()
+  public async Task FlowthruService_RunAsync_UnknownFlowLabel_FailsPreFlight()
   {
     var src = TestItems.Memory<int>("xfu-src");
     var sink = TestItems.Memory<int>("xfu-sink");
@@ -785,9 +814,12 @@ public class SlicingTests
     var sp = services.BuildServiceProvider();
     var flowthru = sp.GetRequiredService<IFlowthruService>();
 
-    Assert.ThrowsAsync<InvalidOperationException>(
-      () => flowthru.RunAsync("not-registered"),
-      "Unlike SliceTo, RunAsync(flowLabel) is the registered-label entry point and rejects unknown labels eagerly."
+    var result = await flowthru.RunAsync("not-registered");
+
+    Assert.That(result.PreFlightFailed, Is.True);
+    Assert.That(
+      result.StepResults.Select(r => r.StepLabel),
+      Is.EqualTo(new[] { "preflight:slice:Flow:not-registered" })
     );
   }
 

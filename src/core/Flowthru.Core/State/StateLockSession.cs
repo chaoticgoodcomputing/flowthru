@@ -198,10 +198,20 @@ internal sealed class StateLockSession : IAsyncDisposable
                 )
                   return (null, false);
                 var renewed = mine with { ExpiresAt = now + _locking.Lease };
+                // A save in progress keeps its writer slot as long as the
+                // holder lives, or a save that outlives a lease would let
+                // another run's save in mid-write.
                 return (
                   content with
                   {
                     Holders = [.. content.Holders.Where(h => h.Id != Id), renewed],
+                    Writer =
+                      content.Writer?.Id == Id
+                        ? content.Writer with
+                        {
+                          ExpiresAt = now + _locking.Lease,
+                        }
+                        : content.Writer,
                   },
                   true
                 );
@@ -247,6 +257,42 @@ internal sealed class StateLockSession : IAsyncDisposable
             + "while it ran."
         );
     }
+  }
+
+  /// <summary>
+  /// The time before which no other live holder of this session's locks
+  /// wrote anything, less one lease for the clocks to differ by: staging
+  /// written before it belongs to no running operation that holds these
+  /// locks, so a sweep may remove it. <see cref="DateTimeOffset.MinValue"/>
+  /// (remove nothing) when a lock record can't be read.
+  /// </summary>
+  /// <remarks>
+  /// Every holder writes only after it took its lock, so staging last written
+  /// before the earliest live holder's <see cref="StateLockHolder.AcquiredAt"/>
+  /// is no live holder's. An operation that joins after this read writes after
+  /// it too, so the cutoff never reaches its staging either.
+  /// </remarks>
+  public async Task<DateTimeOffset> SweepCutoffAsync(CancellationToken cancellationToken)
+  {
+    var earliest = _locking.Clock.GetUtcNow();
+    foreach (var store in _stores)
+    {
+      var (others, failure) = await _locking
+        .UpdateAsync<IReadOnlyList<StateLockHolder>>(
+          store,
+          (content, now) => (null, content.LiveAt(now).Where(h => h.Id != Id).ToList()),
+          cancellationToken
+        )
+        .ConfigureAwait(false);
+      if (failure is not null || others is null)
+        return DateTimeOffset.MinValue;
+      foreach (var holder in others)
+      {
+        if (holder.AcquiredAt < earliest)
+          earliest = holder.AcquiredAt;
+      }
+    }
+    return earliest - _locking.Lease;
   }
 
   /// <summary>

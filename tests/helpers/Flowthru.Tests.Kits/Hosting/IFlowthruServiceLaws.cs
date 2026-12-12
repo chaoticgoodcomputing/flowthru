@@ -110,20 +110,21 @@ public abstract class IFlowthruServiceLaws : FlowthruHostKit
 
   /// <summary>
   /// A label no flow is registered under is refused before anything runs:
-  /// the call throws <see cref="InvalidOperationException"/>, naming the
-  /// registered flows.
+  /// pre-flight fails (FT3016), naming the registered flows.
   /// </summary>
   [Test]
-  public void AnUnknownFlowIsRefusedLaw()
+  public async Task AnUnknownFlowIsRefusedLaw()
   {
     var runs = new StrongBox<int>();
     var service = Service(b =>
       b.RegisterFlow("main", () => AddOne("main", Stored("in", 1), Empty("out"), runs))
     );
 
-    var refused = Assert.ThrowsAsync<InvalidOperationException>(() => service.RunAsync("nope"));
+    var refused = await service.RunAsync("nope");
 
-    Assert.That(refused!.Message, Does.Contain("main"));
+    Assert.That(refused.PreFlightFailed, Is.True);
+    var failure = refused.StepResults.OfType<StepResult.Failed>().Single();
+    Assert.That(failure.Error.Message, Does.Contain("main"));
     Assert.That(runs.Value, Is.Zero);
   }
 

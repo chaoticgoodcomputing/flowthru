@@ -45,7 +45,7 @@ public class CatalogListTests
     var ran = false;
 
     var exit = await FlowthruCli.RunStandaloneAsync(
-      new[] { "catalog", "list", "--env", "Staging" },
+      new[] { "catalog", "list" },
       services =>
         services.AddFlowthru(b =>
         {
@@ -74,7 +74,7 @@ public class CatalogListTests
     Assert.That(exit, Is.EqualTo(0));
     Assert.That(ran, Is.False);
     var text = output.ToString();
-    Assert.That(text, Does.Contain("Staging"));
+    Assert.That(text, Does.Contain("Check timings in environment"));
     Assert.That(text, Does.Contain("Orders (in memory)"));
     Assert.That(text, Does.Contain("ids should not be blank"));
   }

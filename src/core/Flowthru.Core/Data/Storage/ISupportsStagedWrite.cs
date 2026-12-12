@@ -58,10 +58,22 @@ public interface ISupportsStagedMedium
 /// earlier run staged and never published or discarded. Pre-flight calls it on
 /// every output item before the run writes.
 /// </summary>
+/// <remarks>
+/// Runs that share a state lock overlap, so staging beside an output may
+/// belong to a run still writing it. Pre-flight passes the time before which
+/// no live run wrote anything; staging last written at or after it is kept.
+/// </remarks>
 public interface ISupportsStagedLeftoverCleanup
 {
-  /// <summary>Remove staging an earlier run left behind; succeeds when there is none.</summary>
-  FlowIO<FlowUnit> RemoveStagedLeftovers();
+  /// <summary>
+  /// Remove staging an earlier run left behind and last wrote before
+  /// <paramref name="writtenBefore"/>; succeeds when there is none.
+  /// </summary>
+  /// <param name="writtenBefore">
+  /// Keep staging last written at or after this time: a live run may still
+  /// publish it.
+  /// </param>
+  FlowIO<FlowUnit> RemoveStagedLeftovers(DateTimeOffset writtenBefore);
 }
 
 /// <summary>A medium's staging location, published or discarded exactly once.</summary>

@@ -180,7 +180,7 @@ A catalog that varies by environment derives from `CatalogAbstract<TEnv>`, where
 ### `Inspect*` is replaced by opt-in built-in checks
 
 - `IItem.InspectShallow`, `InspectDeep` and `InspectTarget` are removed. Adapter probes are renamed `ProbeSample`, `ProbeAllRows` and `ProbeWriteTarget`.
-- Built-in checks are **opt-in**. Nothing runs them automatically any more. Declare the ones an item needs on its anchor: `.CheckExists()`, `.CheckConformsToSchema()`, `.CheckEveryRowDeserializes()` and `.CheckWriteTarget()`, each with an optional `at:`. An item that declares none gets no structural pre-flight probe. `--depth` selects which declared tiers run.
+- Built-in checks are **opt-in**. Nothing runs them automatically any more. Declare the ones an item needs on its anchor: `.CheckExists()`, `.CheckConformsToSchema()`, `.CheckEveryRowDeserializes()` and `.CheckWriteTarget()`, each with an optional `at:`. An item that declares none gets no structural pre-flight probe. `--validation-depth` selects which declared tiers run.
 - `IItem<T>.WithMaxInspectionLevel`, `IItem.MaxInspectionLevel`, `InspectionCappedItem` and `InspectionLevel.Target` are removed. Declare only the built-ins an item should run instead of capping it. `IHasBuiltinChecks.RunBuiltinChecks` takes a `BuiltinProbe`.
 
 ### Extension interfaces have no default members
@@ -362,7 +362,7 @@ The codes are constants in `Flowthru.Cli.CheckExitCodes`, and `CheckExitCodes.Fo
 
 A run that writes, `flowthru check`, `flowthru migrate --apply` and `flowthru clean --apply` / `clean adopt` now take a lock on each recorded-metadata document they use. Runs share it with each other; check, migrate and clean hold it alone. So a check never judges an item while a step rewrites it, and two operations never lose each other's saves.
 
-- **Overlapping a run with a check now refuses one of them** with [FT3030](/docs/diagnostics/FT3030.md), which names the holder. Pass `--wait <timeout>` (or `ExecutionOptions.StateLockWait`) to wait instead. A crashed holder frees the lock within 30 seconds, and `flowthru unlock <id> --apply` breaks it sooner. A lock lost while running fails the operation with [FT4011](/docs/diagnostics/FT4011.md), after it saves its state.
+- **Overlapping a run with a check now refuses one of them** with [FT3030](/docs/diagnostics/FT3030.md), which names the holder. Pass `--wait <timeout>` (or `ExecutionOptions.StateLockWait`) to wait instead. A crashed holder frees the lock within 30 seconds, and `flowthru unlock <id> --apply --force` breaks it sooner. A lock lost while running fails the operation with [FT4011](/docs/diagnostics/FT4011.md), after it saves its state.
 - **Recorded metadata must be bound to a store that can hold the lock:** a local file, S3 or an EF Core document. Any other store (an HTTP source) is refused with [FT3031](/docs/diagnostics/FT3031.md). A custom state store implements `ISupportsStateLock` and passes `ISupportsStateLockLaws`.
 - **A lock record sits beside each document,** `metadata.json.lock` (or `<key>.lock` on S3, and the row keyed `<key>.lock` in an EF Core state table). It describes only the operations running now, so keep it out of version control. Releasing the lock rewrites the record rather than deleting it, so the file stays.
 - **Upgrade only while nothing holds the lock.** The lock record isn't migrated; a record from a newer Flowthru is refused with [FT3032](/docs/diagnostics/FT3032.md) until its operations finish (or `flowthru unlock --all --apply`).
@@ -371,6 +371,30 @@ A run that writes, `flowthru check`, `flowthru migrate --apply` and `flowthru cl
 - **A store that ignores conditional writes is refused** with [FT3040](/docs/diagnostics/FT3040.md). The first time an operation takes a lock, Flowthru writes the record back unchanged with a version it isn't at, and as a create over it; a store that accepts either (an S3-compatible store ignoring `If-Match` or `If-None-Match`) can't keep operations apart. Use a store that applies them.
 - **The cache manifest has a lock record too,** `cache.json.lock` (or `<key>.lock`) beside it, held shared by runs and checks so their cache saves take turns. It never refuses an operation. Keep it out of version control with the others.
 - **The lease is a host setting.** `ExecutionDefaults.StateLockLease` (default 30 seconds, at least 3; `ConfigureExecution(o => o.StateLockLease = …)` or `Flowthru:Execution:StateLockLease`) or `--lease <timeout>` for one command; holders renew every third of it. Hosts sharing a store whose clocks differ by more than two thirds of the lease drop each other's live entries ([FT4011](/docs/diagnostics/FT4011.md)): lengthen the lease to at least one and a half times the difference. The internal `StateLocking` built with a lease and no renewal now renews every third of that lease, not every 10 seconds.
+
+### `flowthru unlock --apply` keeps live holders
+
+`flowthru unlock <id> --apply` and `unlock --all --apply` remove only holders whose lease lapsed. A live holder is kept and named with what it is doing, and `unlock` exits `1`; add `--force` to remove it anyway. `--force` without `--apply` is a usage error. In code, `StateLocks.BreakAsync(holderIds, all, force, ct)` takes `force` before the cancellation token, and `StateLockStatus.Refused` lists the holders kept.
+
+### Each CLI command takes only its own flags
+
+A flag another command takes is a usage error (exit `2`, `255` for `check`) naming the flag and the command, where it used to be ignored: `clean --apply --dry-run` used to drop schemas, and `check --only X` checked every item. `check` selects items with `--item`; `--only` selects steps and belongs to runs. `catalog list` takes only `--env`. `--env` given to a host whose catalogs select no environment (the one-argument `RunStandaloneAsync` callback) is a usage error too, since it would change nothing, and so is a `--flow` no flow is registered under, which lists the registered flows instead of throwing.
+
+### `flowthru clean --apply` drops whole schemas
+
+`clean --apply` drops each schema it owns with `DROP SCHEMA … CASCADE`, so every table and view in it goes, including ones no Flowthru item declares. That includes a schema recorded with `clean adopt`: adopt only a schema whose whole contents runs may discard. Run `clean` without `--apply` first to see the plan.
+
+### A slice that matches nothing fails pre-flight
+
+A `--from`, `--to`, `--only` or `--exclude` pattern that matches no step or item label, a `flows:` label no step's flow carries, and an unknown flow label fail pre-flight with [FT3016](/docs/diagnostics/FT3016.md), with the closest label when one is close. They used to run fewer steps than asked, or none, and succeed. `IFlowthruService.RunAsync("unknown")` returns that pre-flight failure instead of throwing `InvalidOperationException`, and `BuiltFlow.RunSliceAsync` fails the same way for a label it can't find.
+
+### `.Bind(…)` twice throws
+
+An item declaration that calls `.Bind(…)` twice (plain or per environment, in any order) throws when the catalog is built, as `.Staged(…)` twice does: the second binding used to replace the first silently. [FT1426](/docs/diagnostics/FT1426.md) reports it at build time when the declaration chain shows it.
+
+### The staged-leftover sweep takes a cutoff
+
+`ISupportsStagedLeftoverCleanup.RemoveStagedLeftovers()` is `RemoveStagedLeftovers(DateTimeOffset writtenBefore)`: remove only leftovers last written before the cutoff, since a newer one may be another run's write in progress. An implementation reads each leftover's last-write time and skips the newer ones; `ISupportsStagedLeftoverCleanupLaws` checks it. `StagedLeftoverCleanupHook` takes the cutoff in its constructor.
 
 ### Upgrading recorded state with `flowthru migrate`
 
@@ -409,6 +433,7 @@ dotnet format analyzers --diagnostics FT0001 FT1005 FT1405 FT1416 FT1417 FT1418
 - **FT1102** also flags a configuration-bound item, or an item declared `.ReadOnly()`, used as a step output. **FT1415** flags an item declared `.WriteOnly()` used as a step input. **FT1425** flags a step output whose binding can only be read (see [A step may write only a binding whose halves can be written](#a-step-may-write-only-a-binding-whose-halves-can-be-written)).
 - **The catalog analyzers read helper-built declarations.** FT1102, FT1414, FT1415, FT1417, FT1419 and FT1425 now follow an anchor built by a helper in the same project whose body is the chain itself (an expression-bodied method or property, or a single `return`), and the source generator records such declarations for other projects. An item that a helper declares `.ReadOnly()`, or that a helper builds without `.Streamable()`, can now fail the build where it used to fail at pre-flight or when the view ran. FT1414 and FT1417 offer no fix when the place to change is inside the helper. See [Declarations the analyzers read](/docs/diagnostics/README.md#declarations-the-analyzers-read) for where the line is.
 - **FT1416**: a leftover `.Constrain(…)`. Its code fix rewrites it into restrictions and opt-ins.
+- **FT1426**: `.Bind(…)` called twice in one declaration. It has no fix: keep the binding you meant.
 - **FT1417**: a capability opt-in (`.Transient()`, `.Streamable()`, …) after `.Bind`. Its code fix moves it before `.Bind`.
 - **FT1418**: an assignment to a removed `StorageTraits` member. Its code fix deletes it.
 - **FT1410**: in a strict catalog (`RequireExplicitBindings => true`), an item without `.Bind` is a build error.
@@ -434,7 +459,9 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **`catalog list` and `check` print pre-flight errors with their FT codes** and exit 1 (`check`: 255) when the flows don't build. `ResolveCheckTimings` and `CheckAsync` throw `PreFlightFailedException`, which carries the errors.
 - **An unbound item the run only reads fails hermetic pre-flight.** The implicit in-memory binding is for intermediates only.
 - **A binding failure** (a missing service, a malformed override) is pre-flight error FT3011, reported for every unbindable item.
-- **Staged writes** use a hidden `.{name}.flowthru-staged-*` name, and pre-flight sweeps leftovers from a crash. Directory saves are staged and swapped in once every entry is written.
+- **Staged writes** use a hidden `.{name}.flowthru-staged-*` name, and pre-flight sweeps leftovers from a crash. Directory saves are staged and swapped in once every entry is written. The sweep removes only leftovers older than every live run that shares the state lock, less one lease, so it never deletes another run's write in progress; without a state lock it removes those older than one lease. A fresh leftover from a crash goes at a later run.
+- **Ctrl-C keeps the state consistent.** A cancelled run still discards its staged writes and saves its cached check results and invalid marks, each bounded by 30 seconds, then reports the cancellation. A save outlasting the lease keeps its writer slot, and cancelling while taking the state lock releases what was taken.
+- **The CLI prints `✓ step (cached)`** for a step skipped because its cached result was reused.
 - **EF Core saves stage as a transaction** when the item has `AfterWrite` checks. A failed check rolls the write back, where it used to stay committed and marked invalid. A custom `WithSave` runs inside that transaction, so it must not begin its own. Inside a transaction on SQLite, `BulkSave.TruncateAndInsert` empties the table with `DELETE`, because SQLite's truncate runs `VACUUM`. On PostgreSQL, a save that truncates (`BulkSave.TruncateAndInsert`, or a custom `WithSave` running `TRUNCATE`) now holds the table's `ACCESS EXCLUSIVE` lock until the `AfterWrite` checks pass and the transaction commits, so other readers of that table wait through the checks.
 - **A hermetic dry run doesn't read the cache manifest.**
 - **EF Core read probes** warn, rather than fail, on facet-only column-type drift (`numeric(18,6)` against `numeric`), like write probes (#153).
@@ -474,7 +501,7 @@ When an EF Core adapter is built, it now rejects these shapes (`EFCoreCollection
 - **Transient EF Core tables**: `.Transient()` on an EF Core or Npgsql item deletes its rows after a run that succeeds, leaving the table.
 - **Write-audit-publish for EF Core tables**: `.Staged()` on an EF Core or Npgsql table stages it in the same table in `{schema}_staging` (`{table}_staging` on SQLite), audits it there, and publishes it with one `INSERT … SELECT` inside the database ([write-audit-publish](/docs/guides/write-audit-publish.md)).
 - **Flowthru's state in an EF Core database**: `modelBuilder.AddFlowthruState()` maps one table into your context, and `b.Json().Using<MyDb>().EFCoreDocument("metadata")` keeps recorded metadata (or the cache manifest) in a row of it, with its state lock in a sibling row. The table is part of your model, so your migrations include it; a context without migrations gets it from Flowthru. A model without it, or the InMemory provider, is refused before the run ([FT3034](/docs/diagnostics/FT3034.md)). `FileFormat.Using<TService>()` names the service a medium reads through, for medium packages to build on.
-- **`flowthru unlock`** shows who holds each recorded-metadata document's state lock, and with `--apply` removes holders by id (`--all` resets every lock record). **`--wait <timeout>`** waits for the lock instead of refusing, and **`--lease <timeout>`** sets how long its entries last between renewals.
+- **`flowthru unlock`** shows who holds each recorded-metadata document's state lock, and with `--apply` removes holders by id whose lease lapsed (`--all` removes every lapsed holder and resets an unreadable record; `--force` removes live ones too). **`--wait <timeout>`** waits for the lock instead of refusing, and **`--lease <timeout>`** sets how long its entries last between renewals.
 - **Write-audit-publish for S3 objects**: `.Staged()` on an item bound with `.OnS3(bucket).At(key)` stages it at the same name under `.staging/` beside the object, and publishes it in place with a server-side copy, then deletes the staging object ([write-audit-publish](/docs/guides/write-audit-publish.md)).
 - **`flowthru clean`** shows which schemas the catalogs' items live in that runs created, and drops them with `--apply`, checking each one's object ID first. `flowthru clean adopt <items>` records an existing schema so `clean` may drop it.
 - **Resource checks** contributed by bindings (for example "database should be reachable") run once per shared resource.

@@ -1,7 +1,7 @@
 using Flowthru.Data.Catalog;
-using Flowthru.Data.Storage;
 using Flowthru.Diagnostics.Mermaid.Internal;
-using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
+using Microsoft.Extensions.Configuration;
 
 namespace Flowthru.Extensions.Metadata.Mermaid.Tests;
 
@@ -12,10 +12,21 @@ namespace Flowthru.Extensions.Metadata.Mermaid.Tests;
 [Category("Metadata.Mermaid")]
 public class MermaidItemShapeTests
 {
+  public sealed class Options
+  {
+    public int Size { get; init; }
+  }
+
   [Test]
   public void ItemNodeSyntax_AConfigurationBoundItem_RendersAsAHexagon()
   {
-    var item = new KindedItem("Options", storageKind: "configuration");
+    var configuration = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?> { ["Options:Size"] = "3" })
+      .Build();
+    var item = TestItems.Bind(
+      Item.Of<Options>("Options").Bind(b => b.FromConfiguration().AtSection("Options")),
+      new BindingContext(configuration)
+    );
 
     var syntax = MermaidDiagramRenderer.ItemNodeSyntax("Options", item);
 
@@ -25,34 +36,10 @@ public class MermaidItemShapeTests
   [Test]
   public void ItemNodeSyntax_AnItemWithNoStorageKind_RendersAsACylinder()
   {
-    var item = new KindedItem("Rows", storageKind: null);
+    var item = TestItems.Memory<int>("Rows");
 
     var syntax = MermaidDiagramRenderer.ItemNodeSyntax("Rows", item);
 
     Assert.That(syntax, Does.Contain("[("));
-  }
-
-  private sealed class KindedItem(string label, string? storageKind) : IItem<int>
-  {
-    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
-      Flowthru.Data.Quality.ItemChecking.None;
-
-    public string Label { get; } = label;
-
-    public StorageFacets StorageFacets { get; } = new() { Kind = storageKind };
-
-    public Type DataType => typeof(int);
-
-    public IReadOnlyList<Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies => [];
-
-    public NodeTraits Traits { get; } = new();
-
-    public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
-
-    public FlowIO<int> Load() => FlowIO.Pure(0);
-
-    public FlowIO<FlowUnit> Save(int data) => FlowIO.Pure(FlowUnit.Default);
-
-    public FlowIO<bool> Exists() => FlowIO.Pure(true);
   }
 }

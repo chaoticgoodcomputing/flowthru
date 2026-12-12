@@ -119,6 +119,12 @@ public static class PreFlightErrorClassifier
         bf.Message,
         bf
       ),
+      PreFlightError.SliceMatchesNothing sm => new PreFlightErrorReport(
+        FlowthruDiagnosticCodes.PreFlightSliceMatchesNothing,
+        "SliceMatchesNothing",
+        sm.Message,
+        sm
+      ),
       PreFlightError.UnknownEnvironment ue => new PreFlightErrorReport(
         FlowthruDiagnosticCodes.PreFlightUnknownEnvironment,
         "UnknownEnvironment",

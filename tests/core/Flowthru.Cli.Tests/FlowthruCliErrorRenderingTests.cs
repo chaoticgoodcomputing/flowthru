@@ -140,6 +140,33 @@ public class FlowthruCliErrorRenderingTests
       "InvariantViolated must render the 'file an issue' affordance — that's the "
         + "whole point of distinguishing it from user-actionable errors."
     );
+    Assert.That(
+      rendered,
+      Does.Contain("https://github.com/chaoticgoodcomputing/flowthru/issues"),
+      "The affordance links the repository Directory.Build.props names."
+    );
+  }
+
+  [Test]
+  public async Task RenderResult_ACachedStep_SaysItWasCached()
+  {
+    var consoleOut = new StringWriter();
+    Console.SetOut(consoleOut);
+    Console.SetError(new StringWriter());
+
+    var exit = await FlowthruCli.RenderResult(
+      new FlowResult(
+        [
+          new StepResult.Succeeded("ran", TimeSpan.FromMilliseconds(5)),
+          new StepResult.Succeeded("reused", TimeSpan.Zero) { Reason = "cached" },
+        ]
+      )
+    );
+
+    Assert.That(exit, Is.EqualTo(0));
+    var lines = consoleOut.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    Assert.That(lines, Does.Contain("✓ ran"));
+    Assert.That(lines, Does.Contain("✓ reused (cached)"));
   }
 
   [Test]

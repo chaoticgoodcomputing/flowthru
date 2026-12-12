@@ -219,7 +219,9 @@ public class SingletonXmlAdapterTests
 
     await adapter.Save(new XmlTestItem { Name = "a", Count = 1 }).Run();
     Assert.That(adapter, Is.InstanceOf<ISupportsStagedLeftoverCleanup>());
-    await ((ISupportsStagedLeftoverCleanup)adapter).RemoveStagedLeftovers().Run();
+    await ((ISupportsStagedLeftoverCleanup)adapter)
+      .RemoveStagedLeftovers(DateTimeOffset.MaxValue)
+      .Run();
 
     Assert.That(
       Directory.GetFiles(_tempDir).Select(Path.GetFileName),
