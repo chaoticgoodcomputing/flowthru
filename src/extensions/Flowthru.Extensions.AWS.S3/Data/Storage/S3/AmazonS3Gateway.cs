@@ -314,6 +314,10 @@ public sealed class AmazonS3Gateway : IS3Gateway, IDisposable
   /// One <c>CopyObject</c> request up to 5 GiB; a larger object is copied
   /// as a multipart upload of <c>UploadPartCopy</c> parts, which the store
   /// assembles at once when the upload completes (and aborts on failure).
+  /// A multipart copy carries what a single copy would: the source's content
+  /// headers, user metadata and server-side encryption go on the upload, and
+  /// every part is pinned to the source's ETag, so a source replaced
+  /// part-way fails the copy rather than mixing two versions.
   /// </remarks>
   public async Task CopyObject(
     string sourceBucket,
@@ -323,12 +327,12 @@ public sealed class AmazonS3Gateway : IS3Gateway, IDisposable
     CancellationToken ct
   )
   {
-    long size;
+    GetObjectMetadataResponse source;
     try
     {
-      size = (
-        await _client.GetObjectMetadataAsync(sourceBucket, sourceKey, ct).ConfigureAwait(false)
-      ).ContentLength;
+      source = await _client
+        .GetObjectMetadataAsync(sourceBucket, sourceKey, ct)
+        .ConfigureAwait(false);
     }
     catch (AmazonS3Exception ex) when (IsNotFound(ex))
     {
@@ -338,6 +342,7 @@ public sealed class AmazonS3Gateway : IS3Gateway, IDisposable
         ex
       );
     }
+    var size = source.ContentLength;
     if (size <= MaxSingleCopyBytes)
     {
       await _client
@@ -357,7 +362,7 @@ public sealed class AmazonS3Gateway : IS3Gateway, IDisposable
 
     var upload = await _client
       .InitiateMultipartUploadAsync(
-        new InitiateMultipartUploadRequest { BucketName = destinationBucket, Key = destinationKey },
+        MultipartCopyUpload(source, destinationBucket, destinationKey),
         ct
       )
       .ConfigureAwait(false);
@@ -378,6 +383,7 @@ public sealed class AmazonS3Gateway : IS3Gateway, IDisposable
               PartNumber = (int)part,
               FirstByte = first,
               LastByte = Math.Min(first + CopyPartBytes, size) - 1,
+              ETagToMatch = [source.ETag],
             },
             ct
           )
@@ -409,6 +415,42 @@ public sealed class AmazonS3Gateway : IS3Gateway, IDisposable
         .ConfigureAwait(false);
       throw;
     }
+  }
+
+  /// <summary>
+  /// The multipart upload a copy of <paramref name="source"/> starts: what a
+  /// single <c>CopyObject</c> keeps by default (content headers, user
+  /// metadata, server-side encryption), since a multipart upload starts with
+  /// none of it.
+  /// </summary>
+  internal static InitiateMultipartUploadRequest MultipartCopyUpload(
+    GetObjectMetadataResponse source,
+    string destinationBucket,
+    string destinationKey
+  )
+  {
+    var request = new InitiateMultipartUploadRequest
+    {
+      BucketName = destinationBucket,
+      Key = destinationKey,
+      ContentType = source.Headers.ContentType,
+    };
+    request.Headers.CacheControl = source.Headers.CacheControl;
+    request.Headers.ContentDisposition = source.Headers.ContentDisposition;
+    request.Headers.ContentEncoding = source.Headers.ContentEncoding;
+    foreach (var key in source.Metadata.Keys)
+      request.Metadata.Add(key, source.Metadata[key]);
+    if (
+      source.ServerSideEncryptionMethod is { } method
+      && method != ServerSideEncryptionMethod.None
+    )
+    {
+      request.ServerSideEncryptionMethod = method;
+      request.ServerSideEncryptionKeyManagementServiceKeyId =
+        source.ServerSideEncryptionKeyManagementServiceKeyId;
+      request.BucketKeyEnabled = source.BucketKeyEnabled;
+    }
+    return request;
   }
 
   // The object isn't at the expected version: 412, or 409 when another
