@@ -561,7 +561,7 @@ public static class FlowthruCli
     if (!any)
     {
       await Console
-        .Out.WriteLineAsync("No check runs on demand (declare one with at: CheckAt.OnDemand).")
+        .Out.WriteLineAsync("No check runs on demand (add CheckAt.OnDemand to a check's at:, as in at: CheckAt.Auto | CheckAt.OnDemand).")
         .ConfigureAwait(false);
     }
     if (report.StateLockLost is { } lost)
