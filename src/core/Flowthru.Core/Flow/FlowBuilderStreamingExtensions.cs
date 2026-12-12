@@ -20,7 +20,7 @@ public static class FlowBuilderStreamingExtensions
   /// <typeparam name="T">The row type flowing from source to sink.</typeparam>
   /// <param name="builder">The flow builder.</param>
   /// <param name="source">A streaming source view (from <c>item.AsStream()</c>).</param>
-  /// <param name="sink">The batch sink (e.g. an EFCore.Bulk streaming sink).</param>
+  /// <param name="sink">The batch sink (e.g. the EF Core extension's <c>BulkSink.Insert</c>).</param>
   /// <param name="label">Optional step label; defaults to <c>BulkLoad_{source.Label}</c>.</param>
   /// <param name="sinkLabel">Optional output-item label; defaults to <c>{source.Label}.sink</c>.</param>
   public static FlowBuilder AddBulkLoad<T>(

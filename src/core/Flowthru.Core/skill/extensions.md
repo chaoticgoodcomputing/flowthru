@@ -42,8 +42,7 @@ Treat each pulled extension skill as an extra bit of competence matched to this 
 
 | Package | Capability | Enable | Deep skill |
 |---------|-----------|--------|-----------|
-| `Flowthru.Extensions.EFCore` | Back Catalog Items with a relational DB via an EF Core DbContext — as a table, single entity, or deferred query. | `AddDbContextFactory(…) + b.UseEFCore()` | `--skill flowthru-efcore` |
-| `Flowthru.Extensions.EFCore.Bulk` | Swap an EF Core Item's per-row save for a provider-native bulk-copy — Insert, TruncateAndInsert, InsertOrUpdate, or InsertOrUpdateOrDelete. | `.WithSave(BulkSave.…) on an EF Core item` | `--skill flowthru-efcore-bulk` |
+| `Flowthru.Extensions.EFCore` | Back Catalog Items with a relational DB via an EF Core DbContext — as a table, single entity, or deferred query — with bulk saves for large writes. | `AddDbContextFactory(…) + b.UseEFCore()` | `--skill flowthru-efcore` |
 | `Flowthru.Extensions.EFCore.Npgsql` | Declare a table Item with .NpgsqlTable and AddBulkTransfer promotes Postgres-to-Postgres as a binary COPY passthrough — no row materialised in .NET. | `.NpgsqlTable(…) + flow.AddBulkTransfer(…)` | `--skill flowthru-efcore-npgsql` |
 
 ### Execution engines

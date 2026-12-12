@@ -67,7 +67,7 @@ A failing law means the implementation is wrong or the kit is. Fix one of them; 
 
 - For stack integrations, `<Stack>` is the integration partner: `EFCore`, `Python`, `Parquet`, `Excel`, `Xml`, `Http`, `GQL`.
 - For cross-cutting extensions, `<Stack>` names the host concern the extension hooks into: `Metadata.Mermaid`, `Metadata.Json`, `Metadata.Diagnostics`.
-- Sub-packages for variants on the same stack get a dotted suffix: `Flowthru.Extensions.EFCore.Bulk` complements `Flowthru.Extensions.EFCore`. Use a sub-package when the variant has its own dependency footprint or audience.
+- Sub-packages for variants on the same stack get a dotted suffix: `Flowthru.Extensions.EFCore.Npgsql` complements `Flowthru.Extensions.EFCore`. Use a sub-package when the variant has its own dependency footprint or audience.
 - Source-generator companion packages use `.SourceGenerators`: `Flowthru.Extensions.Python.SourceGenerators` is the source-generator companion to `Flowthru.Extensions.Python`.
 
 ## Diagnostic ID Namespaces
@@ -78,6 +78,7 @@ Roslyn analyzer and source-generator diagnostic IDs are namespaced by extension.
 |-----------|--------|---------|
 | `Flowthru.Extensions.Python` | `FTPY` | `FTPY1501` |
 | `Flowthru.Extensions.DuckDB` | `FTDDB` | `FTDDB3001` |
+| `Flowthru.Extensions.EFCore` | `FTEF` | `FTEF3001` |
 | (future) `Flowthru.Extensions.SQL` | `FTSQL` | `FTSQL1501` |
 | (future) `Flowthru.Extensions.Kafka` | `FTKFK` | `FTKFK1501` |
 

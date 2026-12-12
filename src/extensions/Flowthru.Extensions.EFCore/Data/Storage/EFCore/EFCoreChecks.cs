@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
+using Flowthru.Data.Storage.EFCore.Internal;
 using Flowthru.Validation.Runtime;
 using Microsoft.EntityFrameworkCore;
 
@@ -53,6 +54,23 @@ public static class EFCoreChecks
     where TContext : DbContext => ResourceChecksOf<TContext>.Checks;
 
   /// <summary>
+  /// The resource checks a bulk save adds on <typeparamref name="TContext"/>'s
+  /// database: for <see cref="BulkSave.InsertOrUpdate"/>, that the server runs
+  /// <c>MERGE</c> (PostgreSQL 15 or later); for
+  /// <see cref="BulkSave.InsertOrUpdateOrDelete"/>, that its <c>MERGE</c>
+  /// deletes rows not matched by source (PostgreSQL 17 or later). A server
+  /// too old fails the check with FTEF3002. The other bulk saves add none.
+  /// </summary>
+  public static IReadOnlyList<ResourceCheck> ForBulkSave<TContext>(BulkSave save)
+    where TContext : DbContext =>
+    save switch
+    {
+      BulkSave.InsertOrUpdate => BulkChecksOf<TContext>.Merge,
+      BulkSave.InsertOrUpdateOrDelete => BulkChecksOf<TContext>.MergeDelete,
+      _ => [],
+    };
+
+  /// <summary>
   /// The built-in checks of an EF Core item: <see cref="StructuralChecks{T}.Standard"/>,
   /// with facet-only column-type drift moved into a warning: on the write
   /// target <see cref="WriteTargetColumnTypesShouldMatchTheModel"/>, on the
@@ -71,6 +89,38 @@ public static class EFCoreChecks
     // TypeMismatch.
     private static bool IsFacetDrift(ValidationError error) =>
       error.ErrorType == ValidationErrorType.TypeMismatch;
+  }
+
+  private static class BulkChecksOf<TContext>
+    where TContext : DbContext
+  {
+    internal static readonly IReadOnlyList<ResourceCheck> Merge = Checks(
+      BulkSave.InsertOrUpdate,
+      EFCoreBulk.ServerShouldRunMerge
+    );
+
+    internal static readonly IReadOnlyList<ResourceCheck> MergeDelete = Checks(
+      BulkSave.InsertOrUpdateOrDelete,
+      EFCoreBulk.ServerShouldRunMergeDelete
+    );
+
+    private static IReadOnlyList<ResourceCheck> Checks(BulkSave save, string label) =>
+      Resource
+        .Of(ServiceDependency.Of<IDbContextFactory<TContext>>())
+        .Using<IDbContextFactory<TContext>>()
+        .Check(condition: (factory, ct) => RunsMerge(factory, save, ct), label: label);
+
+    private static async Task<bool> RunsMerge(
+      IDbContextFactory<TContext> factory,
+      BulkSave save,
+      CancellationToken ct
+    )
+    {
+      await using var context = await factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+      return await EFCoreBulk.ServerRefusal(context, save, ct).ConfigureAwait(false) is { } refusal
+        ? throw new InvalidOperationException($"{refusal.DiagnosticCode}: {refusal.Message}")
+        : true;
+    }
   }
 
   private static class ResourceChecksOf<TContext>

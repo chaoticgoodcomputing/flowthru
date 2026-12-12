@@ -93,8 +93,8 @@ public static class BuildMethodCoverageStep
 
   /// <summary>
   /// Splits a Cobertura fully-qualified class name into (namespace, short class name).
-  /// "Flowthru.Extensions.EFCore.Bulk.Internal.BulkConfigMapper"
-  ///   → ("Flowthru.Extensions.EFCore.Bulk.Internal", "BulkConfigMapper")
+  /// "Flowthru.Data.Storage.EFCore.Internal.EFCoreBulk"
+  ///   → ("Flowthru.Data.Storage.EFCore.Internal", "EFCoreBulk")
   /// </summary>
   private static (string Namespace, string ShortClassName) SplitClassName(string fullyQualified)
   {

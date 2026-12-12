@@ -10,7 +10,6 @@
         "./src/extensions/Flowthru.Extensions.Csv/skill",
         "./src/extensions/Flowthru.Extensions.DuckDB/skill",
         "./src/extensions/Flowthru.Extensions.EFCore/skill",
-        "./src/extensions/Flowthru.Extensions.EFCore.Bulk/skill",
         "./src/extensions/Flowthru.Extensions.EFCore.Npgsql/skill",
         "./src/extensions/Flowthru.Extensions.Excel/skill",
         "./src/extensions/Flowthru.Extensions.GQL/skill",

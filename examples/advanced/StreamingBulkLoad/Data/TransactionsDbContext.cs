@@ -6,7 +6,7 @@ namespace StreamingBulkLoad.Data;
 /// <summary>
 /// SQLite-backed EF Core context holding the single <c>Transactions</c> table
 /// that both ingest variants load into. SQLite means the example runs with no
-/// external database — <c>EFCore.BulkExtensions</c> supports it — and the file
+/// external database (the bulk saves and the bulk sink run on it) and the file
 /// is inspectable between runs.
 /// </summary>
 /// <remarks>

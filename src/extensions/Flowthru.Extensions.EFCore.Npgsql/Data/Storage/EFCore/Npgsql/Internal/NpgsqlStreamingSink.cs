@@ -9,10 +9,9 @@ namespace Flowthru.Data.Storage.EFCore.Npgsql.Internal;
 /// <see cref="ISupportsStreamingSink{TRow}"/> capability: batches land via
 /// plain EF Core (<c>AddRange</c> + <c>SaveChangesAsync</c>, change
 /// tracker cleared per batch so memory stays O(batch)) inside a single
-/// transaction. Mirrors the <c>EFCoreBulkSink</c> transaction discipline —
-/// commit only in <see cref="Complete"/>, roll back on disposal
-/// without completion — while deliberately avoiding
-/// <c>EFCore.BulkExtensions</c> (its dual license is tracked in #129).
+/// transaction. Mirrors the EF Core extension's <c>EFCoreBulkSink</c>
+/// transaction discipline: commit only in <see cref="Complete"/>, roll back
+/// on disposal without completion.
 /// The Replace import mode empties the table inside the same transaction
 /// before the first batch, so replace-vs-append semantics are identical
 /// across the native and streaming rungs. When the entity has a global query

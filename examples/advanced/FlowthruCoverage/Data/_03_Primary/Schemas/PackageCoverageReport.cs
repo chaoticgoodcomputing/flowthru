@@ -21,7 +21,7 @@ public partial record PackageCoverageReport
 public partial record NamespaceCoverage
 {
   /// <summary>
-  /// The namespace (e.g. "Flowthru.Extensions.EFCore.Bulk.Internal").
+  /// The namespace (e.g. "Flowthru.Data.Storage.EFCore.Internal").
   /// Empty string for types declared at the root namespace.
   /// </summary>
   public required string Namespace { get; init; }
@@ -50,7 +50,7 @@ public partial record MethodCoverage
 {
   /// <summary>
   /// Method name and signature as reported by Cobertura
-  /// (e.g. "ToBulkConfig(Flowthru.Extensions.EFCore.Bulk.BulkSaveOptions)").
+  /// (e.g. "ModeOf(Flowthru.Data.Catalog.BulkSave)").
   /// </summary>
   public required string MethodSignature { get; init; }
 

@@ -6,7 +6,8 @@ namespace Flowthru.Data.Catalog;
 /// be built (<see cref="IBinding{T}.CreateAdapter"/>, typically a missing
 /// service). Thrown from the catalog property that declares the item, and
 /// turned into <c>PreFlightError.BindingFailed</c> where the host assembles
-/// its flows.
+/// its flows, or into the extension's own error when the binding refused with
+/// a <see cref="BindingRefusedException"/>.
 /// </summary>
 /// <remarks>
 /// A catalog property can't return a <c>Validated</c>, so the failure crosses

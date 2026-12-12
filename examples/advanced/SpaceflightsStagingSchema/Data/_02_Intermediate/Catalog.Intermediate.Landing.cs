@@ -1,6 +1,5 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage.EFCore;
-using Flowthru.Extensions.EFCore.Bulk;
 using SpaceflightsStagingSchema.Data._02_Intermediate.Schemas;
 
 namespace SpaceflightsStagingSchema.Data;
@@ -14,7 +13,7 @@ public partial class LandingCatalog
         .Bind(b =>
           b.Using<LandingDbContext>()
             .EFCoreQuery()
-            .WithSave(BulkSave.TruncateAndInsert<PreprocessedCompanySchema, LandingDbContext>())
+            .WithBulkSave(BulkSave.TruncateAndInsert)
             .WithScope(DbScope.Explicit(SharedScope))
         )
     );
@@ -29,7 +28,7 @@ public partial class LandingCatalog
         .Bind(b =>
           b.Using<LandingDbContext>()
             .EFCoreQuery()
-            .WithSave(BulkSave.TruncateAndInsert<PreprocessedShuttleSchema, LandingDbContext>())
+            .WithBulkSave(BulkSave.TruncateAndInsert)
             .WithScope(DbScope.Explicit(SharedScope))
         )
     );
@@ -44,7 +43,7 @@ public partial class LandingCatalog
         .Bind(b =>
           b.Using<LandingDbContext>()
             .EFCoreQuery()
-            .WithSave(BulkSave.TruncateAndInsert<PreprocessedReviewSchema, LandingDbContext>())
+            .WithBulkSave(BulkSave.TruncateAndInsert)
             .WithScope(DbScope.Explicit(SharedScope))
         )
     );

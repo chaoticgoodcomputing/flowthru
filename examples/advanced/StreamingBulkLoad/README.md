@@ -15,7 +15,7 @@ This project:
 
 ## Getting Started
 
-Runs with no external database — SQLite via `EFCore.BulkExtensions`, and the dataset is generated on first run. From this directory:
+Runs with no external database — SQLite through the EF Core extension's bulk save and bulk sink, and the dataset is generated on first run. From this directory:
 
 ```bash
 nx run StreamingBulkLoad:run       # or: dotnet run
@@ -47,7 +47,7 @@ podman run --rm --memory=256m -v "$PWD/../../..":/work -w /work/examples/advance
 - **[Streaming ingest with `.AsStream()` + `AddBulkLoad`](./Flows/StreamingIngest/StreamingIngestFlow.cs):** the whole load is one on-DAG step — the streaming Parquet view drives an EF Core bulk sink batch-by-batch inside one transaction, so peak memory is O(batch) no matter how large the file. This is the runnable form of the #111 downstream case.
 - **[Lazy `.Map` / `.Where` streaming combinators](./Flows/StreamingIngest/Steps/CleanTransactionStreamView.cs):** the normalise + filter transform is applied as lazy `FlowSource` combinators over the stream, wrapped as a read-only Catalog Item so `AddBulkLoad` consumes it on the DAG. No row is pulled until the sink drains it.
 - **[Eager and streaming as a per-edge wiring choice](./Flows/EagerIngest/EagerIngestFlow.cs):** the same [normalise + filter](./Flows/Shared/TransactionCleaning.cs) runs on both paths over the same schema — the eager Flow consumes the materialised `IEnumerable` (O(file)); the streaming Flow consumes the `.AsStream()` view (O(batch)). The transform code is byte-for-byte identical; only the grain differs.
-- **[EFCore.Bulk streaming sink](./Data/_02_Intermediate/Catalog.Intermediate.cs):** `BulkSink.Insert<T, TContext>` opens one transaction, bulk-inserts one batch per arriving chunk, and commits on success — rolling back the whole write on a mid-stream failure, so O(batch) memory and all-or-nothing stay honest together.
+- **[EF Core streaming bulk sink](./Data/_02_Intermediate/Catalog.Intermediate.cs):** `BulkSink.Insert<T, TContext>` opens one transaction, bulk-inserts one batch per arriving chunk, and commits on success — rolling back the whole write on a mid-stream failure, so O(batch) memory and all-or-nothing stay honest together. The eager table gets the same bulk insert from `.WithBulkSave(BulkSave.Insert)`.
 - **[Multi-row-group Parquet as the streaming knob](./Data/_01_Raw/Catalog.Raw.cs):** the dataset is written with small (10,000-row) row groups so a modest file still spans many groups. The streaming reader yields one group at a time — the row-group size is what bounds streaming's peak.
 - **[Self-measurement via a background RSS sampler](./Program.cs):** `Program.cs` polls `Process.WorkingSet64` and `GC.GetTotalMemory` on a background thread while each variant runs, tracks the peak, and writes `{ Variant, RowCount, PeakWorkingSetBytes, PeakManagedBytes, DurationMs }` to a Raw CSV.
 - **[The example proving its own thesis](./Flows/Reporting/ReportingFlow.cs):** a pure-Flowthru Reporting Flow reads the measurement CSV back like any other input, summarises the eager-vs-streaming verdict, and renders it from a [checked-in Markdown template](./Data/_01_Raw/Templates/memory_report.md) — the same self-analysing shape as FlowthruCoverage.

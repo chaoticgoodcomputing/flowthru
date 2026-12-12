@@ -77,7 +77,7 @@ Both new step kinds are first-class cacheable — endpoints hold bytes and finge
 - **Catalog developer** — nothing new in v1; items are declared exactly as today.
 - **Extension developer** — a new extension (`Flowthru.Extensions.DuckDB`) owning the engine step + SQL validation; `ISupportsBulkExport`/`Import` implementations on the Npgsql-backed media; the [wide vs narrow transform](/src/extensions/CONTRIBUTING.md#glossary) vocabulary governs which step shapes may claim streaming.
 - **Core developer** — two narrow seams (byte-location capability; transfer pairing interfaces + `AddBulkTransfer` negotiation) and the cache-identity extension for query-text-bearing steps. `Item.Introspection`, the scheduler, and the DAG model are untouched.
-- **Issues** — #126 and #127 close as consolidated into the milestone cut from this ADR; #131 tracks the typed rung; #129 (EFCore.BulkExtensions licensing) is adjacent but independent — its outcome determines the foundation for the streaming-sink work this ADR's bottom rung relies on.
+- **Issues** — #126 and #127 close as consolidated into the milestone cut from this ADR; #131 tracks the typed rung; #129 (EFCore.BulkExtensions licensing) is adjacent but independent — its outcome determines the foundation for the streaming-sink work this ADR's bottom rung relies on. *(2026-12-12: amended. #129 is resolved: `Flowthru.Extensions.EFCore.Bulk` is retired, and the EF Core streaming sink and bulk saves run on linq2db (MIT) in `Flowthru.Extensions.EFCore`. See the amendment to [ADR-0008](/src/core/docs/adr/0008-streaming-reads-as-catalog-item-type.md).)*
 
 ## Anchor code
 

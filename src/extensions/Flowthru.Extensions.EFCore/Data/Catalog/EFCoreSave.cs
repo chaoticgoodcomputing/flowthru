@@ -5,8 +5,9 @@ namespace Flowthru.Data.Catalog;
 /// <summary>
 /// A custom write for an EF Core binding together with what it does to the
 /// rows already stored, so <c>.WithSave(save)</c> reports the right write
-/// mode without a second argument. <c>BulkSave.Insert</c> returns one that
-/// appends, <c>BulkSave.InsertOrUpdate</c> one that merges.
+/// mode without a second argument: a save built in a helper class can say
+/// it appends or merges where it is defined. A bulk save is declared with
+/// <c>.WithBulkSave(…)</c> instead, which reports its mode the same way.
 /// </summary>
 /// <param name="Write">The write: the context, the item's value, and a cancellation token.</param>
 /// <param name="Mode">

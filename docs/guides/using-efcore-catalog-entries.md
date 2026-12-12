@@ -179,7 +179,7 @@ The default save strategy is `RemoveRange` + `AddRange` (full replace semantics,
     }, WriteMode.Merge))
 ```
 
-The second argument says what the save does to the rows already stored: `WriteMode.Overwrite` (the default) replaces them, `WriteMode.Append` adds to them and `WriteMode.Merge` upserts. A save that appends or merges stores something other than what the step returned, so the entry's `Auto` checks also run after the write. A save built elsewhere can carry its mode with it as an `EFCoreSave<TContext, T>`, which `.WithSave(save)` takes alone; the [bulk saves](/src/extensions/Flowthru.Extensions.EFCore.Bulk/README.md) (`BulkSave.Insert`, `BulkSave.InsertOrUpdate`, …) are built that way:
+The second argument says what the save does to the rows already stored: `WriteMode.Overwrite` (the default) replaces them, `WriteMode.Append` adds to them and `WriteMode.Merge` upserts. A save that appends or merges stores something other than what the step returned, so the entry's `Auto` checks also run after the write. A save built elsewhere can carry its mode with it as an `EFCoreSave<TContext, T>`, which `.WithSave(save)` takes alone:
 
 ```csharp
 public static readonly EFCoreSave<AppDbContext, IEnumerable<Company>> UpsertCompanies =
@@ -218,6 +218,16 @@ To add a wrapper around the default save (e.g., logging or metrics), reference `
     await EFCoreStorageAdapter<Company>.DefaultSave(ctx, data, ct);
 })
 ```
+
+## Bulk saves
+
+When an entry is written tens of thousands of rows at a time, the change tracker is most of the cost. `.WithBulkSave(…)` replaces the save with the provider's bulk path, in one transaction:
+
+```csharp
+.Bind(b => b.Using<AppDbContext>().EFCoreTable().WithBulkSave(BulkSave.InsertOrUpdate))
+```
+
+`BulkSave.Insert` appends, `TruncateAndInsert` replaces the table, `InsertOrUpdate` upserts by primary key and `InsertOrUpdateOrDelete` also deletes the rows the input doesn't have; the entry reports the matching write mode. SQLite runs only the first two, and PostgreSQL needs version 15 for `InsertOrUpdate` and 17 for `InsertOrUpdateOrDelete`. A bulk save the database can't run fails pre-flight (`FTEF3001`, `FTEF3002`) instead of partway through a write. The [extension's README](/src/extensions/Flowthru.Extensions.EFCore/README.md#bulk-saves) covers the options and what a bulk save skips.
 
 ## Read-only entries
 

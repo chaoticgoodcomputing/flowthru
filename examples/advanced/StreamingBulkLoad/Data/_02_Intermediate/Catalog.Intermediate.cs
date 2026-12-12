@@ -1,5 +1,5 @@
 using Flowthru.Data.Catalog;
-using Flowthru.Extensions.EFCore.Bulk;
+using Flowthru.Data.Storage.EFCore;
 using Flowthru.Prelude;
 using Microsoft.EntityFrameworkCore;
 using StreamingBulkLoad.Data._01_Raw.Schemas;
@@ -10,40 +10,22 @@ public partial class Catalog
 {
   /// <summary>
   /// The SQLite <c>Transactions</c> table as an <em>eager</em> bulk-write target.
-  /// Its Save <see cref="Enumerable.ToList{TSource}"/>s the whole dataset — the
-  /// very buffering the streaming path avoids — so peak memory is O(file), then
-  /// hands the materialised list to the shipped <see cref="BulkSave.Insert{T, TContext}"/>
-  /// helper inside a single transaction (so it commits once, the same way the
-  /// streaming sink does — the variants differ in <em>memory grain</em>, not in
-  /// how they talk to SQLite).
+  /// The step hands it the whole dataset, already in memory because the eager
+  /// Parquet Load buffered the file, so peak memory is O(file). The bulk save
+  /// inserts it in <see cref="BulkBatchSize"/>-row batches inside one
+  /// transaction: it commits once, the same way the streaming sink does, so the
+  /// variants differ in <em>memory grain</em>, not in how they talk to SQLite.
   /// </summary>
   public IItem<IEnumerable<TransactionRecord>> EagerTransactionsTable =>
     Declare(
       Item.Of<IEnumerable<TransactionRecord>>("EagerTransactionsTable")
         .CheckWriteTarget()
-        .Bind(b => b.Using<TransactionsDbContext>().EFCoreTable().WithSave(SaveEagerly))
+        .Bind(b =>
+          b.Using<TransactionsDbContext>()
+            .EFCoreTable()
+            .WithBulkSave(BulkSave.Insert, new BulkSaveOptions { BatchSize = BulkBatchSize })
+        )
     );
-
-  private static readonly EFCoreSave<
-    TransactionsDbContext,
-    IEnumerable<TransactionRecord>
-  > BulkInsert = BulkSave.Insert<TransactionRecord, TransactionsDbContext>(
-    new BulkSaveOptions { BatchSize = BulkBatchSize }
-  );
-
-  private static async Task SaveEagerly(
-    TransactionsDbContext db,
-    IEnumerable<TransactionRecord> data,
-    CancellationToken ct
-  )
-  {
-    // Materialise the whole file into memory (the eager cost), then one
-    // transactional bulk insert.
-    var all = data as IList<TransactionRecord> ?? data.ToList();
-    await using var transaction = await db.Database.BeginTransactionAsync(ct);
-    await BulkInsert.Write(db, all, ct);
-    await transaction.CommitAsync(ct);
-  }
 
   /// <summary>
   /// A fresh streaming bulk-insert sink over the same <c>Transactions</c> table.
@@ -57,7 +39,7 @@ public partial class Catalog
     IDbContextFactory<TransactionsDbContext> contextFactory
   ) =>
     BulkSink.Insert<TransactionRecord, TransactionsDbContext>(
-      contextFactory.CreateDbContext,
+      contextFactory,
       new BulkSaveOptions { BatchSize = BulkBatchSize }
     );
 }

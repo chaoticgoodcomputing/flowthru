@@ -138,3 +138,7 @@ Considered:
 - **The listing and pre-flight agree.** `catalog list`'s `⚠` marks exactly the keys pre-flight fails (`BindingListing.IgnoredConfigurationKeys`, now judged by `AcceptedKeys`), and the labels that name no item.
 
 A new code rather than FT3011: FT3011 says an item can't be bound, and a stray label names no item at all. Rejected: a warning (it would keep the silent failure for anyone not reading logs), and judging keys by the binding's reported `Values` (EF Core reports `FingerprintColumn` but never reads it, and a CSV file that kept its default `NullValues` reports none).
+
+## Amendment (2026-12-12): an extension can refuse a binding with its own error
+
+A binding that can't do what it was declared to do in the selected environment, and whose extension can say why, throws `BindingRefusedException` from `CreateAdapter` with the extension's `IExtensionPreFlightError`. Pre-flight reports that error (`PreFlightError.External`, under the extension's code) instead of FT3011, at the same hermetic depth and for every such item. The first is the EF Core bulk save on a provider that can't run it (FTEF3001). Any other exception from `CreateAdapter` is still FT3011.

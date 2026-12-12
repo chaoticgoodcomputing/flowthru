@@ -18,7 +18,7 @@ keys — plus one PostgreSQL idea: `COPY` in binary format is Postgres's own bul
 two tables mapped from the *same entity type* speak it to each other directly. The Item behaves
 exactly like an `EFCoreTable` for ordinary reads, writes, and inspection; the COPY channel only
 exists for `AddBulkTransfer`. Built on [Npgsql](https://www.npgsql.org/)'s raw binary COPY API
-directly — no dependency on EFCore.BulkExtensions.
+directly.
 
 ## Install
 

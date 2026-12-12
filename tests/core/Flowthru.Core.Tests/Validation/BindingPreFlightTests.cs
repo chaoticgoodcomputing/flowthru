@@ -151,6 +151,96 @@ public class BindingPreFlightTests
     Assert.Throws<ItemBindingException>(() => _ = catalog.Ticks);
   }
 
+  public sealed class RefusingCatalog : CatalogAbstract
+  {
+    public IItem<int> Seed => Declare(Item.Of<int>("Seed").Bind(b => b.Literal(1)));
+
+    public IItem<int> Ticks => Declare(Item.Of<int>("Ticks").Bind(_ => new RefusingBinding()));
+  }
+
+  [Test]
+  public async Task ARefusedBinding_FailsHermeticPreFlight_WithTheExtensionsOwnError()
+  {
+    var ran = false;
+    var collection = new ServiceCollection();
+    collection.AddFlowthru(b =>
+    {
+      b.RegisterCatalog<RefusingCatalog>();
+      b.RegisterFlow<RefusingCatalog>(
+        "main",
+        c =>
+          FlowBuilder.CreateFlow(
+            "main",
+            p =>
+              p.AddStep<int, int>(
+                "tick",
+                x =>
+                {
+                  ran = true;
+                  return x;
+                },
+                c.Seed,
+                c.Ticks
+              )
+          )
+      );
+    });
+
+    var result = await collection
+      .BuildServiceProvider()
+      .GetRequiredService<IFlowthruService>()
+      .RunAsync("main", Hermetic);
+
+    Assert.That(result.IsSuccess, Is.False);
+    var failed = result.StepResults.OfType<StepResult.Failed>().Single();
+    var cause = ((RuntimeError.PreFlightFailed)failed.Error).Cause;
+    Assert.That(cause, Is.InstanceOf<PreFlightError.External>());
+    var external = ((PreFlightError.External)cause).Cause;
+    Assert.That(external, Is.EqualTo(new ClockRefusal("Ticks")));
+    Assert.That(external.DiagnosticCode, Is.EqualTo("FTTEST3001"));
+    Assert.That(ran, Is.False);
+  }
+
+  [Test]
+  public void BindingRefusedException_CarriesTheErrorAndItsMessage()
+  {
+    var refused = new BindingRefusedException(new ClockRefusal("Ticks"));
+
+    Assert.That(refused.Error, Is.EqualTo(new ClockRefusal("Ticks")));
+    Assert.That(refused.Message, Is.EqualTo(new ClockRefusal("Ticks").Message));
+    Assert.That(refused, Is.InstanceOf<InvalidOperationException>());
+  }
+
+  private sealed record ClockRefusal(string ItemLabel) : IExtensionPreFlightError
+  {
+    public string Message => $"Item '{ItemLabel}' can't tell the time here.";
+    public string Category => "clock";
+    public string DiagnosticCode => "FTTEST3001";
+  }
+
+  /// <summary>A binding its extension refuses in every host, with its own pre-flight error.</summary>
+  private sealed record RefusingBinding : IBinding<int>
+  {
+    public IReadOnlyList<global::Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+    public global::Flowthru.Data.Quality.StructuralChecks<int> StructuralChecks =>
+      global::Flowthru.Data.Quality.StructuralChecks<int>.Standard;
+    public global::Flowthru.Data.Catalog.BindingTraits Traits =>
+      global::Flowthru.Data.Catalog.BindingTraits.Default;
+
+    public string Format => "refusing-clock";
+
+    public IReadOnlyDictionary<string, string> Values => new Dictionary<string, string>();
+
+    public IReadOnlyList<string> AcceptedKeys => [];
+
+    public IBinding<int> WithValues(IReadOnlyDictionary<string, string> values) => this;
+
+    public IStorageAdapter<int> CreateAdapter(BindingContext context) =>
+      throw new BindingRefusedException(new ClockRefusal(context.ItemLabel ?? "?"));
+  }
+
   public sealed class Clock;
 
   /// <summary>A binding that needs a <see cref="Clock"/> and has one option, <c>Strict</c>.</summary>

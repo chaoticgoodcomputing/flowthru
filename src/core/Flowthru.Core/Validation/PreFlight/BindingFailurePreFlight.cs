@@ -5,8 +5,10 @@ namespace Flowthru.Validation.PreFlight;
 /// <summary>
 /// The pre-flight errors for the items a run's flows couldn't bind: one
 /// <see cref="PreFlightError.RootUnbound"/> per root nothing binds, naming
-/// every item on it, and one <see cref="PreFlightError.BindingFailed"/> per
-/// other item.
+/// every item on it, one <see cref="PreFlightError.External"/> per item whose
+/// binding refused with its extension's error
+/// (<see cref="BindingRefusedException"/>), and one
+/// <see cref="PreFlightError.BindingFailed"/> per other item.
 /// </summary>
 internal static class BindingFailurePreFlight
 {
@@ -25,7 +27,11 @@ internal static class BindingFailurePreFlight
           roots[index].Items.Add(failure.ItemLabel);
         continue;
       }
-      others.Add(new PreFlightError.BindingFailed(failure.ItemLabel, failure.Message));
+      others.Add(
+        failure.InnerException is BindingRefusedException refused
+          ? new PreFlightError.External(refused.Error)
+          : new PreFlightError.BindingFailed(failure.ItemLabel, failure.Message)
+      );
     }
     return roots
       .Select(r => (PreFlightError)new PreFlightError.RootUnbound(r.Root.Name, r.Items))

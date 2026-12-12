@@ -19,11 +19,12 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <!-- Bulk saves (BulkCopy, MERGE) over the context's own connection and transaction. MIT. -->
+    <PackageReference Include="linq2db.EntityFrameworkCore" />
   </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="Flowthru.Extensions.EFCore.Tests" />
-    <InternalsVisibleTo Include="Flowthru.Extensions.EFCore.Bulk.Tests" />
   </ItemGroup>
 
   <ItemGroup>

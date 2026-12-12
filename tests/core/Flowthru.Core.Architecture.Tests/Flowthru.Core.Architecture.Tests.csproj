@@ -37,7 +37,6 @@
     <ProjectReference Include="$(RepoRoot)src/extensions/Flowthru.Extensions.Python/Flowthru.Extensions.Python.csproj" />
     <ProjectReference Include="$(RepoRoot)src/core/Flowthru.FUnit/Flowthru.FUnit.csproj" />
     <ProjectReference Include="$(RepoRoot)src/extensions/Flowthru.Extensions.AWS.S3/Flowthru.Extensions.AWS.S3.csproj" />
-    <ProjectReference Include="$(RepoRoot)src/extensions/Flowthru.Extensions.EFCore.Bulk/Flowthru.Extensions.EFCore.Bulk.csproj" />
     <ProjectReference Include="$(RepoRoot)src/extensions/Flowthru.Extensions.EFCore.Npgsql/Flowthru.Extensions.EFCore.Npgsql.csproj" />
     <ProjectReference Include="$(RepoRoot)src/misc/Flowthru.Misc.DataFrames/Flowthru.Misc.DataFrames.csproj" />
   </ItemGroup>
@@ -53,7 +52,6 @@
     <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.Csv.Tests/Flowthru.Extensions.Csv.Tests.csproj" />
     <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.DuckDB.Tests/Flowthru.Extensions.DuckDB.Tests.csproj" />
     <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.EFCore.Tests/Flowthru.Extensions.EFCore.Tests.csproj" />
-    <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.EFCore.Bulk.Tests/Flowthru.Extensions.EFCore.Bulk.Tests.csproj" />
     <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.EFCore.Npgsql.Tests/Flowthru.Extensions.EFCore.Npgsql.Tests.csproj" />
     <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.Excel.Tests/Flowthru.Extensions.Excel.Tests.csproj" />
     <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.GQL.Tests/Flowthru.Extensions.GQL.Tests.csproj" />

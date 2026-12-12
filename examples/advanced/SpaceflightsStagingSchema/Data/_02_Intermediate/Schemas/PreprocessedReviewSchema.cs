@@ -11,8 +11,8 @@ public partial record PreprocessedReviewSchema
   /// <summary>
   /// Auto-generated surrogate key. Reviews have no natural primary key in the
   /// raw data, so the database assigns one on insert. Declared explicitly
-  /// (rather than as an EF shadow property) because <c>EFCore.BulkExtensions</c>
-  /// does not support shadow primary keys.
+  /// (rather than as an EF shadow property) because the bulk save reads the
+  /// row's own properties, not EF Core's change tracker.
   /// </summary>
   public int Id { get; init; }
 

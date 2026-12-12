@@ -17,8 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Npgsql directly (PostgreSQL license) — deliberately NOT
-         EFCore.BulkExtensions, whose dual license is tracked in #129. -->
+    <!-- Npgsql directly (PostgreSQL license) for the binary COPY API. -->
     <PackageReference Include="Npgsql" />
   </ItemGroup>
 

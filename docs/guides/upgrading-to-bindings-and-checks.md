@@ -342,6 +342,8 @@ These change the kits in `Flowthru.Tests.Kits`, so they affect your extension's 
 
 ### Bulk saves carry their write mode
 
+> `Flowthru.Extensions.EFCore.Bulk` has since been retired. Its saves are `.WithBulkSave(BulkSave.…)` in `Flowthru.Extensions.EFCore`: see [Upgrading from EFCore.Bulk](/docs/guides/upgrading-from-efcore-bulk.md).
+
 `BulkSave.Insert`, `TruncateAndInsert`, `InsertOrUpdate` and `InsertOrUpdateOrDelete` return an `EFCoreSave<TContext, IEnumerable<T>>` instead of a bare `Func<TContext, IEnumerable<T>, CancellationToken, Task>`. It carries the save's write mode, and `.WithSave(save)` reports it, so `.WithSave(BulkSave.Insert<…>())` now reports `WriteMode.Append` and `InsertOrUpdate` reports `WriteMode.Merge`, where both used to report `WriteMode.Overwrite` unless a mode was passed. `Auto` checks on such an item now also run after the write.
 
 - **A mode passed beside a bulk save** (`.WithSave(BulkSave.Insert<…>(), WriteMode.Append)`) no longer compiles (CS1503): delete the second argument. There is no code fix: the old call doesn't bind, and a fix would have to live in Core's analyzers and name an EF Core type.

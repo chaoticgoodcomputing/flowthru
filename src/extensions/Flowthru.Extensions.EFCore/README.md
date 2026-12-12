@@ -69,7 +69,8 @@ count and that column's latest value are unchanged.
 
 An item declared `.Transient()` has its rows deleted after a run that succeeds; the table stays. A
 `.WithSave(…)` names what the save does to the stored rows (`WriteMode.Append`, `WriteMode.Merge`),
-or takes an `EFCoreSave<TContext, T>` that carries it, as the bulk saves do.
+or takes an `EFCoreSave<TContext, T>` that carries it. For large writes, `.WithBulkSave(…)`
+replaces the save with a bulk one (see [Bulk saves](#bulk-saves)).
 
 `UseEFCore()` is the opt-in scheduler gate that serializes concurrent writes to a single-writer
 database (e.g. SQLite) when running at `Parallelism > 1`; reads and pooled-server writes stay
@@ -86,6 +87,57 @@ SQLite admits one writer at a time, so a step may stage all of its writes into o
 none. A step that stages some (items with `AfterWrite` checks) and writes others directly (items
 without, or a context that can't stage) fails pre-flight with
 `FT3025`. PostgreSQL and other pooled servers take the mix.
+
+## Bulk saves
+
+A step that writes tens of thousands of rows spends most of its time in EF Core's change tracker.
+`.WithBulkSave(…)` on an `EFCoreTable()` or `EFCoreQuery()` binding skips it: the rows go to the
+database with the provider's bulk path (binary `COPY` on PostgreSQL, `SqlBulkCopy` on SQL Server,
+multi-row `INSERT`s on SQLite), all in one transaction, through
+[linq2db.EntityFrameworkCore](https://github.com/linq2db/linq2db) (MIT) over the context's own
+connection.
+
+```csharp
+public IItem<IEnumerable<Order>> Orders =>
+    Declare(Item.Of<IEnumerable<Order>>("Orders")
+        .Bind(b => b.Using<ShopDbContext>()
+            .EFCoreTable()
+            .WithBulkSave(BulkSave.InsertOrUpdate, new BulkSaveOptions { BatchSize = 5000 })));
+```
+
+| `BulkSave` | Does | Write mode | SQLite | PostgreSQL | SQL Server |
+|---|---|---|---|---|---|
+| `Insert` | Appends the rows | `Append` | yes | yes | yes |
+| `TruncateAndInsert` | Empties the table, then inserts | `Overwrite` | yes | yes | yes |
+| `InsertOrUpdate` | Upserts by primary key (`MERGE`) | `Merge` | no | 15 or later | yes |
+| `InsertOrUpdateOrDelete` | Upserts, and deletes the rows the input doesn't have | `Overwrite` | no | 17 or later | yes |
+
+The two that match rows copy the input into a temporary table and run one `MERGE` from it. The
+binding reports the save's write mode, so `Auto` checks also run after an `Insert` or an
+`InsertOrUpdate`. `BulkSaveOptions` tunes the write: `BatchSize` (2000 rows a round trip),
+`TimeoutSeconds`, and `KeepIdentity`. Without `KeepIdentity`, the database numbers the rows of a
+key it generates on add (an `int` key by EF Core's convention); set it, or configure the key
+`.ValueGeneratedNever()`, to write the rows' own keys. On PostgreSQL the key's identity sequence
+doesn't move past the keys written that way.
+
+A bulk save the item can't run fails pre-flight, never partway through a write:
+
+- **`FTEF3001`**, when the item binds, at every depth: the provider isn't SQLite, PostgreSQL or
+  SQL Server (or isn't relational, like the in-memory provider); the save matches rows on SQLite,
+  which has no `MERGE`; or the entity has a member the bulk copy can't write (an owned collection,
+  an owned type stored as JSON or in a table of its own, a complex property, or an owned type that
+  may be null and has non-nullable value properties). Owned types stored in the entity's own table
+  (`OwnsOne`) are written.
+- **`FTEF3002`**, in the database's pre-flight resource check (`Shallow` depth and deeper): the
+  server is too old for the save's `MERGE`. A `Hermetic` run doesn't connect, so on an old server
+  the `MERGE` fails when the step writes and its transaction rolls back.
+
+A bulk save writes the rows' properties without EF Core: interceptors, value generators that run in
+.NET, and shadow properties the database doesn't fill are skipped.
+
+For a stream larger than memory, `BulkSink.Insert<T, TContext>(factory, options)` is the sink end of
+`flow.AddBulkLoad(source.AsStream(), sink)`: one bulk copy per batch inside one transaction, which
+commits when the stream ends and rolls back if it fails partway.
 
 ## Flowthru's state in the database
 

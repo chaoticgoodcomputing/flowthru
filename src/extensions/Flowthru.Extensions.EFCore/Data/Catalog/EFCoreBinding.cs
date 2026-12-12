@@ -141,6 +141,15 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
   /// </summary>
   public WriteMode SaveWriteMode { get; private init; } = WriteMode.Overwrite;
 
+  /// <summary>
+  /// The bulk save that replaces the default save (<c>WithBulkSave</c>);
+  /// <c>null</c> when the item saves through EF Core or a custom save.
+  /// </summary>
+  public BulkSave? BulkStrategy { get; private init; }
+
+  /// <summary>The tuning of <see cref="BulkStrategy"/>; <c>null</c> without one.</summary>
+  public BulkSaveOptions? BulkOptions { get; private init; }
+
   /// <inheritdoc/>
   public override IReadOnlyDictionary<string, string> Values
   {
@@ -174,10 +183,14 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
   /// <summary>
   /// The database's resource checks (<see cref="EFCoreChecks.For{TContext}"/>):
   /// reachable, and every entity keyed. Every EF Core binding over the same
-  /// context contributes them, and pre-flight runs them once.
+  /// context contributes them, and pre-flight runs them once. A bulk save that
+  /// runs a <c>MERGE</c> adds the check that the server has it
+  /// (<see cref="EFCoreChecks.ForBulkSave{TContext}"/>).
   /// </summary>
   public override IReadOnlyList<Quality.ResourceCheck> ResourceChecks =>
-    EFCoreChecks.For<TContext>();
+    BulkStrategy is { } bulk
+      ? [.. EFCoreChecks.For<TContext>(), .. EFCoreChecks.ForBulkSave<TContext>(bulk)]
+      : EFCoreChecks.For<TContext>();
 
   /// <summary>
   /// The built-in checks, with facet-only column-type drift
@@ -275,7 +288,8 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
 
   /// <summary>
   /// Replace the default save (remove the existing rows, add the new ones,
-  /// <c>SaveChanges</c>) with <paramref name="saveFunc"/>.
+  /// <c>SaveChanges</c>) with <paramref name="saveFunc"/>. Replaces a bulk
+  /// save declared before it.
   /// </summary>
   /// <param name="saveFunc">The write.</param>
   /// <param name="writeMode">
@@ -285,8 +299,8 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
   /// <see cref="WriteMode.Merge"/> upserts. A save that appends or merges
   /// stores something other than what the step returned, so the item's
   /// <c>Auto</c> checks also run after the write. A save that already says
-  /// what it does (<see cref="EFCoreSave{TContext, T}"/>, such as
-  /// <c>BulkSave.Insert</c>) goes to the other overload, without a mode.
+  /// what it does (<see cref="EFCoreSave{TContext, T}"/>) goes to the other
+  /// overload, without a mode.
   /// </param>
   public TSelf WithSave(
     Func<TContext, T, CancellationToken, Task> saveFunc,
@@ -294,14 +308,18 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
   )
   {
     ArgumentNullException.ThrowIfNull(saveFunc);
-    return Self with { SaveFunc = saveFunc, SaveWriteMode = writeMode };
+    return Self with
+    {
+      SaveFunc = saveFunc,
+      SaveWriteMode = writeMode,
+      BulkStrategy = null,
+      BulkOptions = null,
+    };
   }
 
   /// <summary>
   /// Replace the default save with <paramref name="save"/>, which says what it
-  /// does to the rows already stored (<see cref="EFCoreSave{TContext, T}.Mode"/>),
-  /// as <c>BulkSave.Insert</c> (append) and <c>BulkSave.InsertOrUpdate</c>
-  /// (merge) do.
+  /// does to the rows already stored (<see cref="EFCoreSave{TContext, T}.Mode"/>).
   /// </summary>
   public TSelf WithSave(EFCoreSave<TContext, T> save)
   {
@@ -337,11 +355,54 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
     return self.WithOptionValues(values);
   }
 
+  /// <summary>
+  /// Replace the default save with the bulk save <paramref name="save"/>,
+  /// tuned by <paramref name="options"/>. The binding reports the write mode
+  /// the save has (<see cref="BulkSave"/>). Replaces a save declared before
+  /// it.
+  /// </summary>
+  protected TSelf WithBulk(BulkSave save, BulkSaveOptions? options)
+  {
+    if (!Enum.IsDefined(save))
+      throw new ArgumentOutOfRangeException(nameof(save), save, "Not a BulkSave.");
+    var tuning = options ?? new BulkSaveOptions();
+    return Self with
+    {
+      SaveFunc = (db, data, ct) =>
+        EFCoreBulk.Write(db, (IEnumerable<TEntity>)(object)data, save, tuning, ct),
+      SaveWriteMode = EFCoreBulk.ModeOf(save),
+      BulkStrategy = save,
+      BulkOptions = tuning,
+    };
+  }
+
   /// <inheritdoc/>
+  /// <exception cref="BindingRefusedException">
+  /// The context's provider can't run the item's bulk save (FTEF3001).
+  /// </exception>
   public override IStorageAdapter<T> CreateAdapter(BindingContext context)
   {
     ArgumentNullException.ThrowIfNull(context);
-    return CreateAdapter(ContextFactory(context), context);
+    var factory = ContextFactory(context);
+    if (BulkStrategy is { } bulk)
+      RefuseUnsupportedBulkSave(factory, bulk, context.ItemLabel);
+    return CreateAdapter(factory, context);
+  }
+
+  // The provider comes from the context's options, so this opens no
+  // connection: it fails the item when it binds, before any step runs.
+  private static void RefuseUnsupportedBulkSave(
+    IDbContextFactory<TContext> factory,
+    BulkSave bulk,
+    string? itemLabel
+  )
+  {
+    using var probe = factory.CreateDbContext();
+    if (
+      EFCoreBulk.Refusal(probe, typeof(TEntity), bulk, itemLabel ?? typeof(TEntity).Name) is
+      { } refusal
+    )
+      throw new BindingRefusedException(refusal);
   }
 
   /// <inheritdoc/>
@@ -478,6 +539,35 @@ public sealed record EFCoreTableBinding<TRow, TContext>
   /// <inheritdoc/>
   public override string Format => "efcore-table";
 
+  /// <summary>
+  /// Save the step's rows with a bulk save instead of EF Core's change
+  /// tracker: one bulk copy (binary <c>COPY</c> on PostgreSQL), or a
+  /// <c>MERGE</c> from a bulk-copied temporary table for the saves that match
+  /// rows by primary key, all in one transaction. Reach for it when a step
+  /// writes tens of thousands of rows or more.
+  /// </summary>
+  /// <remarks>
+  /// The binding reports the write mode <paramref name="save"/> has, so
+  /// <c>Auto</c> checks also run after <see cref="BulkSave.Insert"/> and
+  /// <see cref="BulkSave.InsertOrUpdate"/>. A save the context's provider
+  /// can't run fails the item when it binds (FTEF3001), and one its server
+  /// can't run fails the database's pre-flight resource check (FTEF3002):
+  /// SQLite has no <c>MERGE</c>, and PostgreSQL has it from 15 (with
+  /// <c>WHEN NOT MATCHED BY SOURCE</c> from 17). The save bypasses EF Core's
+  /// change tracker, so interceptors and values computed by it don't run.
+  /// </remarks>
+  /// <param name="save">What the save does to the rows already stored.</param>
+  /// <param name="options">Batch size, timeout and identity handling; the defaults suit most writes.</param>
+  /// <example>
+  /// <code>
+  /// .Bind(b =&gt; b.Using&lt;ShopDbContext&gt;().EFCoreTable().WithBulkSave(BulkSave.InsertOrUpdate))
+  /// </code>
+  /// </example>
+  public EFCoreTableBinding<TRow, TContext> WithBulkSave(
+    BulkSave save,
+    BulkSaveOptions? options = null
+  ) => WithBulk(save, options);
+
   /// <inheritdoc/>
   protected override IStorageAdapter<IEnumerable<TRow>> CreateAdapter(
     IDbContextFactory<TContext> contextFactory,
@@ -515,6 +605,35 @@ public sealed record EFCoreQueryBinding<TRow, TContext>
 
   /// <inheritdoc/>
   public override string Format => "efcore-query";
+
+  /// <summary>
+  /// Save the step's rows with a bulk save instead of EF Core's change
+  /// tracker: one bulk copy (binary <c>COPY</c> on PostgreSQL), or a
+  /// <c>MERGE</c> from a bulk-copied temporary table for the saves that match
+  /// rows by primary key, all in one transaction. Reach for it when a step
+  /// writes tens of thousands of rows or more.
+  /// </summary>
+  /// <remarks>
+  /// The binding reports the write mode <paramref name="save"/> has, so
+  /// <c>Auto</c> checks also run after <see cref="BulkSave.Insert"/> and
+  /// <see cref="BulkSave.InsertOrUpdate"/>. A save the context's provider
+  /// can't run fails the item when it binds (FTEF3001), and one its server
+  /// can't run fails the database's pre-flight resource check (FTEF3002):
+  /// SQLite has no <c>MERGE</c>, and PostgreSQL has it from 15 (with
+  /// <c>WHEN NOT MATCHED BY SOURCE</c> from 17). The save bypasses EF Core's
+  /// change tracker, so interceptors and values computed by it don't run.
+  /// </remarks>
+  /// <param name="save">What the save does to the rows already stored.</param>
+  /// <param name="options">Batch size, timeout and identity handling; the defaults suit most writes.</param>
+  /// <example>
+  /// <code>
+  /// .Bind(b =&gt; b.Using&lt;ShopDbContext&gt;().EFCoreTable().WithBulkSave(BulkSave.InsertOrUpdate))
+  /// </code>
+  /// </example>
+  public EFCoreQueryBinding<TRow, TContext> WithBulkSave(
+    BulkSave save,
+    BulkSaveOptions? options = null
+  ) => WithBulk(save, options);
 
   /// <summary>
   /// The database the query runs against, for routing a query across

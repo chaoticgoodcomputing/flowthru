@@ -1,6 +1,5 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage.EFCore;
-using Flowthru.Extensions.EFCore.Bulk;
 using SpaceflightsStagingSchema.Data._05_ModelInput.Schemas;
 
 namespace SpaceflightsStagingSchema.Data;
@@ -15,7 +14,7 @@ public partial class ProductionCatalog
         .Bind(b =>
           b.Using<ProductionDbContext>()
             .EFCoreQuery()
-            .WithSave(BulkSave.TruncateAndInsert<TrainingData, ProductionDbContext>())
+            .WithBulkSave(BulkSave.TruncateAndInsert)
             .WithScope(DbScope.Explicit(LandingCatalog.SharedScope))
         )
     );
@@ -28,7 +27,7 @@ public partial class ProductionCatalog
         .Bind(b =>
           b.Using<ProductionDbContext>()
             .EFCoreQuery()
-            .WithSave(BulkSave.TruncateAndInsert<TestData, ProductionDbContext>())
+            .WithBulkSave(BulkSave.TruncateAndInsert)
             .WithScope(DbScope.Explicit(LandingCatalog.SharedScope))
         )
     );

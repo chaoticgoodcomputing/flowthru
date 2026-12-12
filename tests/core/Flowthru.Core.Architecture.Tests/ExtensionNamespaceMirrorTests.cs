@@ -115,6 +115,9 @@ public class ExtensionNamespaceMirrorTests
           // live alongside Core's Validation.Runtime closed
           // sums — same placement as Python's PythonServiceDependency.
           "Flowthru.Validation.Runtime.EFCore",
+          // The bulk saves' pre-flight errors (FTEF3xxx), beside Core's
+          // PreFlightError — same placement as DuckDB's.
+          "Flowthru.Validation.PreFlight.EFCore",
         },
         ForbiddenAlgebraRoots: new[] { "Flowthru.Data.Storage" }
       ),

@@ -1,6 +1,5 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage.EFCore;
-using Flowthru.Extensions.EFCore.Bulk;
 using SpaceflightsStagingSchema.Data._07_ModelOutput.Schemas;
 
 namespace SpaceflightsStagingSchema.Data;
@@ -16,8 +15,9 @@ public partial class ProductionCatalog
     );
 
   /// <summary>
-  /// Per-row model predictions on the test set. Bulk-inserted via
-  /// <c>BulkSave.TruncateAndInsert</c>; consumed by Reporting as a deferred query handle.
+  /// Per-row model predictions on the test set. Bulk-inserted with
+  /// <c>.WithBulkSave(BulkSave.TruncateAndInsert)</c>; consumed by Reporting as a deferred
+  /// query handle.
   /// </summary>
   #region docs:item-efcore-bulk
   public IItem<IEnumerable<ModelPredictions>> ModelPredictions =>
@@ -27,7 +27,7 @@ public partial class ProductionCatalog
         .Bind(b =>
           b.Using<ProductionDbContext>()
             .EFCoreQuery()
-            .WithSave(BulkSave.TruncateAndInsert<ModelPredictions, ProductionDbContext>())
+            .WithBulkSave(BulkSave.TruncateAndInsert)
             .WithScope(DbScope.Explicit(LandingCatalog.SharedScope))
         )
     );
