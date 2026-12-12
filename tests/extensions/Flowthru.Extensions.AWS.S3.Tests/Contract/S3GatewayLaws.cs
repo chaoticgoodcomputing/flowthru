@@ -10,8 +10,7 @@ namespace Flowthru.Extensions.AWS.S3.Tests.Contract;
 /// <summary>
 /// The <see cref="Flowthru.Data.Storage.S3.IS3Gateway"/> contract as
 /// backend-agnostic laws, run identically over every <see cref="IS3GatewayBackend"/>
-/// via <c>[TestFixture(typeof(...))]</c> — the S3 analogue of the Sheets gateway
-/// laws. The offline tier (<see cref="LocalFileS3Backend"/>) always runs; the live
+/// via <c>[TestFixture(typeof(...))]</c>. The offline tier (<see cref="LocalFileS3Backend"/>) always runs; the live
 /// tier (<see cref="LiveS3Backend"/>) gates on <see cref="Flowthru.Tests.Kits.Prelude.TestCapabilities.AwsS3"/>
 /// and reports Inconclusive when no test bucket is configured, so the default flow
 /// stays green on CI.

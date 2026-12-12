@@ -39,7 +39,7 @@ Other prefixes:
 |-----------------|----------------------------------------|-------|
 | `FU0xx`–`FU2xx` | FUnit analyzers (`Flowthru.FUnit.SourceGenerators`) | `FU0xx` step-test coverage and guards, `FU1xx` stub registration, `FU2xx` item tests. Mostly warnings: FUnit is opt-in. |
 | `FTS____`       | Core diagnostic suppressors            | Hide a compiler diagnostic Flowthru proves wrong (`FTS0001` hides `CS8509` on complete closed-sum switches). |
-| `FT<suffix>____` | Extensions (`FTPY`, `FTGS`, `FTDDB`, …) | Each extension owns a prefix and numbers within it using the ranges above; see [src/extensions/CONTRIBUTING.md](/src/extensions/CONTRIBUTING.md#diagnostic-id-namespaces). |
+| `FT<suffix>____` | Extensions (`FTPY`, `FTDDB`, …) | Each extension owns a prefix and numbers within it using the ranges above; see [src/extensions/CONTRIBUTING.md](/src/extensions/CONTRIBUTING.md#diagnostic-id-namespaces). |
 
 ## Conventions
 

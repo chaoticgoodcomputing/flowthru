@@ -18,7 +18,7 @@ public interface IVersionedDocument
 {
   /// <summary>
   /// The document's name, shared by every copy of it and by its upgraders
-  /// (<see cref="IDocumentUpgrader.Document"/>), e.g. <c>"sheets.local"</c>.
+  /// (<see cref="IDocumentUpgrader.Document"/>), e.g. <c>"flowthru.cache"</c>.
   /// </summary>
   string Document { get; }
 

@@ -35,8 +35,6 @@
     <PackageVersion Include="EFCore.BulkExtensions" Version="10.0.1" /> <!-- tracks current stable; revisit before publish -->
     <PackageVersion Include="ExcelDataReader" Version="3.7.0" /> <!-- tracks current stable; revisit before publish -->
     <PackageVersion Include="ExcelDataReader.DataSet" Version="3.7.0" /> <!-- tracks current stable; revisit before publish -->
-    <PackageVersion Include="Google.Apis.Auth" Version="1.74.0" /> <!-- tracks current stable; revisit before publish -->
-    <PackageVersion Include="Google.Apis.Sheets.v4" Version="1.74.0.4061" /> <!-- tracks current stable; revisit before publish -->
     <PackageVersion Include="HotChocolate.AspNetCore" Version="15.1.14" /> <!-- tracks current stable; revisit before publish -->
     <PackageVersion Include="MathNet.Numerics" Version="5.0.0" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.4" /> <!-- tracks current stable; revisit before publish -->

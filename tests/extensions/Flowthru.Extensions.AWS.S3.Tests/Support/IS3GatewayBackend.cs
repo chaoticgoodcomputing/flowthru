@@ -4,10 +4,9 @@ using Flowthru.Tests.Kits.Prelude;
 namespace Flowthru.Extensions.AWS.S3.Tests.Support;
 
 /// <summary>
-/// Backend abstraction for <see cref="Contract.S3GatewayLaws{TBackend}"/> — the
-/// S3 analogue of the EF Core / Sheets backend matrix, for a behavioral contract
-/// over a live object store rather than a resource bracket. Mirrors
-/// <c>ISheetsGatewayBackend</c>: the laws touch only <see cref="IS3Gateway"/> and
+/// Backend abstraction for <see cref="Contract.S3GatewayLaws{TBackend}"/>: a
+/// backend matrix for a behavioral contract over a live object store rather
+/// than a resource bracket. The laws touch only <see cref="IS3Gateway"/> and
 /// neutral types, and run identically over every backend.
 /// </summary>
 /// <remarks>

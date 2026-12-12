@@ -35,7 +35,6 @@ Treat each pulled extension skill as an extra bit of competence matched to this 
 | Package | Capability | Enable | Deep skill |
 |---------|-----------|--------|-----------|
 | `Flowthru.Extensions.AWS.S3` | Read/write any-format Item against an S3 object (`.OnS3(bucket).At(key)`) — a remote object medium with atomic writes and a pre-flight write-probe; format is untouched. | `b.UseS3(…) / b.UseLocalS3(…)` | `--skill flowthru-s3` |
-| `Flowthru.Extensions.Google.Sheets` | A Google Sheets tab as a typed Item, addressed by (spreadsheetId, tableName) — read source rows, write derived rows back, offline or live. | `b.AddGoogleSheets(…)` | `--skill flowthru-google-sheets` |
 | `Flowthru.Extensions.GQL` | Read (and optionally write) Catalog Items against a GraphQL API via a StrawberryShake client — an Item is a named handle on a query, load runs the operation and a projection pulls rows out. | `— (declare a .Gql() item; UseGql() only caps concurrency)` | `--skill flowthru-gql` |
 | `Flowthru.Extensions.Http` | Read any-format Item from a web server (`.OnHttp(baseUri).At(path)`) — a remote read medium with conditional-GET caching; format is untouched. | `b.UseHttp(…)` | `--skill flowthru-http` |
 

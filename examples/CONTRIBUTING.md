@@ -122,9 +122,9 @@ The full rationale is recorded in the architecture decision records under [`src/
 
 Every Catalog Item runs "should exist" without declaring it: an Item a Flow reads but doesn't write fails pre-flight when its data or configuration section is missing. Examples don't declare `.CheckExists()` (FT1427 warns about it). The other built-in checks are opt-in, and examples declare them so each one shows the pre-flight behaviour a downstream project should copy:
 
-- **Inputs** (Items no Flow writes: raw datasets, templates, HTTP/GQL/Sheets sources) declare `.CheckConformsToSchema()`, so a dropped column fails pre-flight.
+- **Inputs** (Items no Flow writes: raw datasets, templates, HTTP/GQL sources) declare `.CheckConformsToSchema()`, so a dropped column fails pre-flight.
 - **Configuration Items** declare nothing: "should exist" already fails pre-flight on a missing `appsettings` section.
-- **Outputs to a database or remote store** (EF Core tables, Google Sheets, S3) declare `.CheckWriteTarget()`. Its probe has side effects and, for EF Core, also checks the table's columns against the entity. Local file outputs leave it off unless the example is about it.
+- **Outputs to a database or remote store** (EF Core tables, S3) declare `.CheckWriteTarget()`. Its probe has side effects and, for EF Core, also checks the table's columns against the entity. Local file outputs leave it off unless the example is about it.
 - `.CheckEveryRowDeserializes()` reads every row, so it runs only at `--validation-depth deep` or on demand; declare it where an example demonstrates that depth.
 - An input another system writes after the run starts opts out with `.WithoutCheckExists()`.
 

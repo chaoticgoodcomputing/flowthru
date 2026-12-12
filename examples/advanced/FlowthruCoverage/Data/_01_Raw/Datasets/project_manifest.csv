@@ -14,7 +14,6 @@ Flowthru.Extensions.EFCore,Library,Extensions
 Flowthru.Extensions.EFCore.Bulk,Library,Extensions
 Flowthru.Extensions.EFCore.Npgsql,Library,Extensions
 Flowthru.Extensions.Excel,Library,Extensions
-Flowthru.Extensions.Google.Sheets,Library,Extensions
 Flowthru.Extensions.GQL,Library,Extensions
 Flowthru.Extensions.Http,Library,Extensions
 Flowthru.Extensions.Metadata.Diagnostics,Library,Extensions
@@ -42,7 +41,6 @@ Flowthru.Extensions.EFCore.Bulk.Tests,LibraryTest,Extensions
 Flowthru.Extensions.EFCore.Npgsql.Tests,LibraryTest,Extensions
 Flowthru.Extensions.EFCore.Tests,LibraryTest,Extensions
 Flowthru.Extensions.Excel.Tests,LibraryTest,Extensions
-Flowthru.Extensions.Google.Sheets.Tests,LibraryTest,Extensions
 Flowthru.Extensions.GQL.Tests,LibraryTest,Extensions
 Flowthru.Extensions.Http.Tests,LibraryTest,Extensions
 Flowthru.Extensions.Metadata.Diagnostics.Tests,LibraryTest,Extensions
@@ -58,7 +56,6 @@ Flowthru.Tests.Helpers,IntegrationTest,
 Flowthru.Tests.Kits,IntegrationTest,
 Flowthru.Tests.Examples,IntegrationTest,
 Flowthru.Tests.Packaging,IntegrationTest,
-GoogleSheets,Example,
 Iris,Example,
 IrisFUnit,Example,
 IrisPython,Example,

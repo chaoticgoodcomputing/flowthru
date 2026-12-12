@@ -10,6 +10,10 @@ This release changes how a catalog item is declared. An item now names its stora
 
 ## Breaking changes
 
+### The Google Sheets extension is removed
+
+`Flowthru.Extensions.Google.Sheets` and the `GoogleSheets` starter template are gone, with no replacement. A project that reads or writes Google Sheets stays on 0.30, or exports the sheet to a file format (CSV, Excel) and binds that.
+
 ### Items bind in place; the builder chain is gone
 
 The format-on-anchor chain and `.Build()` are removed (`Item.Of<T>("x").Json().AtPath(…).Build()`), along with `CatalogAbstract.CreateItem(…)`, the per-item `.WithResolver(…)`, and the format builders the extensions added to the item anchor. Declare an item with `.Bind`:
@@ -20,7 +24,7 @@ public IItem<IEnumerable<Company>> Companies =>
 ```
 
 - A local file names its root (`.OnLocal(LocalRoot.Data).At(…)`), and `Flowthru:Catalog:<Label>:<Key>` configuration overrides any binding value (for example `Flowthru:Catalog:Companies:Path`). A catalog no longer takes a base path or a storage-medium resolver in its constructor: the host binds the roots (see "Local bindings name their root" below), and remote media are typed.
-- Service-backed items name their service with `Using<TService>()`: `b.Using<SpaceflightsDbContext>().EFCoreTable(…)` (or `EFCoreQuery`, `EFCoreEntity`; `NpgsqlTable` for PostgreSQL) for EF Core, `b.Using<TClient>().Gql(…)` for GraphQL, `b.Using<ISheetsGateway>().GoogleSheets(…)` for Google Sheets.
+- Service-backed items name their service with `Using<TService>()`: `b.Using<SpaceflightsDbContext>().EFCoreTable(…)` (or `EFCoreQuery`, `EFCoreEntity`; `NpgsqlTable` for PostgreSQL) for EF Core and `b.Using<TClient>().Gql(…)` for GraphQL.
 - Options records bind with `b.FromConfiguration().AtSection("Flowthru:…")` instead of `CreateItem(() => … .FromConfiguration(_configuration) …)`. The catalog no longer takes `IConfiguration`; register it on the host with `UseConfiguration(…)`.
 - The cache manifest is declared with `UseCacheStorage(b => b.Json().AtPath(…))`, or `UseCacheStorage(sp => …)` with a catalog item when its place differs per environment (see "State stores take a binding or a catalog item" below).
 - A `DirectoryOf<T>` item binds with `.Bind(b => b.Directory(f => f.Json()).OnLocal(LocalRoot.Data).At("reports/"))` instead of `.Directory(f => f.Json())` on the anchor. `FilePattern` and the format's options are configurable under the item's label too.
@@ -31,7 +35,7 @@ public IItem<IEnumerable<Company>> Companies =>
 An item is built one way: a catalog property that returns `Declare(Item.Of<T>("label")…Bind(…))`. The ways to build an item outside a catalog are removed:
 
 - `ItemFactory`, with `ItemFactory.Enumerable`, `ItemFactory.Singleton`, `ItemFactory.Directory` and `ItemFactory.Bind(anchor, context)`.
-- The constructors the extensions added to it: `CsvItemFactoryExtensions`, `ExcelItemFactoryExtensions`, `ParquetItemFactoryExtensions`, `XmlItemFactoryExtensions`, `EFCoreItemFactoryExtensions` and `GoogleSheetsItemFactoryExtensions`. The Sheets binding entry, `b.Using<ISheetsGateway>().GoogleSheets(…)`, moves to `GoogleSheetsExtensions`, so the call doesn't change.
+- The constructors the extensions added to it: `CsvItemFactoryExtensions`, `ExcelItemFactoryExtensions`, `ParquetItemFactoryExtensions`, `XmlItemFactoryExtensions` and `EFCoreItemFactoryExtensions`.
 - `new Item<T>(label, adapter, structuralChecks, bindingTraits)`. `Item<T>`'s constructors are internal.
 - `item.WithChecks(c => …)`. Declare checks on the anchor instead.
 
@@ -44,7 +48,6 @@ An item is built one way: a catalog property that returns `Declare(Item.Of<T>("l
 | `ItemFactory.Enumerable.Memory<Row>("Rows")`, `ItemFactory.Singleton.Memory<T>(…)` | `Declare(Item.Of<IEnumerable<Row>>("Rows"))`, since an item with no `.Bind` lives in memory, or `.Bind(b => b.Memory())` |
 | `ItemFactory.Enumerable.EFCore<E, Db>("Rows", factory, allowEmptyData: true, queryCustomizer: q, saveFunc: s)` | `.Bind(b => b.Using<Db>().EFCoreTable().AllowEmpty().WithQuery(q).WithSave(s))`, with `IDbContextFactory<Db>` registered on the host (`AddDbContextFactory<Db>(…)`) |
 | `ItemFactory.Enumerable.EFCoreQuery<E, Db>(…)`, `ItemFactory.Singleton.EFCore<E, Db>(…)` | `b.Using<Db>().EFCoreQuery()`, `b.Using<Db>().EFCoreEntity()` |
-| `ItemFactory.Enumerable.GoogleSheets<Row>("Rows", id, table, gateway, saveFunc)` | `.Bind(b => b.Using<ISheetsGateway>().GoogleSheets(id, table).WithSave(saveFunc))`, with the gateway registered by `AddGoogleSheets(…)` |
 | `ItemFactory.Bind(anchor, context)` | Declare the anchor in a catalog and give a hand-built catalog its context with `catalog.WithBindingContext(context)` |
 | `ItemFactory.Enumerable.Csv<Row>(…).WithChecks(c => c.CheckExists())` | `Item.Of<IEnumerable<Row>>(…).CheckExists().Bind(…)` |
 | `UseCacheStorage(_ => ItemFactory.Singleton.Json<CacheManifest>("flowthru.cache", path))` | `UseCacheStorage(b => b.Json().AtPath(path))`; `UseRecordedMetadataStorage(b => …)` likewise |
@@ -52,7 +55,7 @@ An item is built one way: a catalog property that returns `Declare(Item.Of<T>("l
 What changes when you move an item:
 
 - **Relative paths sit under a root.** A factory item opened a relative path against the working directory; a declared item names a root, and its path resolves under the directory the host binds to that root, or the one `WithBindingContext` gives a hand-built catalog.
-- **Live objects come from services.** The EF Core and Sheets constructors took a context factory or a gateway; a binding resolves its service from the host when the item binds, so register it there (or put it in the `BindingContext` of a hand-built catalog).
+- **Live objects come from services.** The EF Core constructors took a context factory; a binding resolves its service from the host when the item binds, so register it there (or put it in the `BindingContext` of a hand-built catalog).
 - **Views need their opt-in.** A factory item streamed or moved in place whenever its storage could, so `.AsStream()` and `.InPlace()` worked without asking. A declared item has only the capabilities its declaration opts into: declare `.Streamable()` before calling `.AsStream()`, and `.ByteAddressable()`, `.BulkExportable()` or `.BulkImportable()` before calling `.InPlace()`.
 - **A custom adapter needs a binding.** An item over your own `IStorageAdapter<T>` is declared through a `StoreBinding<T, TSelf>` whose `CreateAdapter` returns it. An EF Core table fingerprinted with the adapter's `WithFingerprintColumn(…)` declares the column on its binding instead: `b.Using<Db>().EFCoreTable().WithFingerprintColumn(e => e.UpdatedAt)`.
 
@@ -71,7 +74,7 @@ There is no automatic fix. The deleted names no longer bind, so an analyzer can'
 - A format's options come before its location: `b.Excel().WithSheet("Sheet1").AtPath(…)`, `b.Parquet().WithOptions(…).AtPath(…)`, `b.Csv().WithNullValues(…).AtPath(…)`.
 - The file formats are renamed `CsvFormat<TRow>`, `ParquetFormat<TRow>`, `ExcelFormat<TRow>` and `XmlFormat<T>`. A bound file is a `FileBinding<T, TFormat, TMedium>`. XML now works on any medium.
 - The storage-medium resolver is removed: `IStorageMediumProvider`, `IStorageMediumResolver`, `StorageMediumResolver`, `FileStorageMediumProvider`, `S3StorageMediumProvider`, `HttpStorageMediumProvider`, `BindingContext.Resolver`, `CatalogAbstract.Resolver` and its resolver constructors, `AtUri` and `UriMedium`. A custom remote medium is a `Medium<TSelf>` record with an entry method on `FileFormat<T, TFormat>` and an `IStorageMediumFactory<TMedium>` registered on the host. To give HTTP your own `HttpClient`, register a `HttpMediumFactory`.
-- The EF Core, GraphQL and Google Sheets bindings derive from `StoreBinding<T, TSelf>`, and their `WithValues` returns the binding's own type.
+- The EF Core and GraphQL bindings derive from `StoreBinding<T, TSelf>`, and their `WithValues` returns the binding's own type.
 
 ### Capabilities are opted into on the declaration
 
@@ -208,7 +211,7 @@ A catalog that varies by environment derives from `CatalogAbstract<TEnv>`, where
 [FT1416](/docs/diagnostics/FT1416.md) reports each leftover call, and its code fix rewrites the mechanical ones across a solution: `dotnet format analyzers --diagnostics FT1416 --severity error`.
 
 - **Constraints are checked earlier.** A step that writes a `.ReadOnly()` item, or reads a `.WriteOnly()` one, is a build error ([FT1102](/docs/diagnostics/FT1102.md), [FT1415](/docs/diagnostics/FT1415.md)). Hermetic pre-flight ([FT3010](/docs/diagnostics/FT3010.md)) reports only what the analyzers can't see, and no longer reads the adapter's traits.
-- **Requirements on the storage are typed.** `.Persistent()` is an opt-in: every `Bind` arm's binding must implement `IPersistentMedium` on its medium half, or the arm doesn't compile. Files, directories, S3, HTTP, EF Core and Google Sheets do; memory and configuration don't. Pre-flight no longer fails a "raised" trait, and a ceiling above the store's capacity is simply no ceiling.
+- **Requirements on the storage are typed.** `.Persistent()` is an opt-in: every `Bind` arm's binding must implement `IPersistentMedium` on its medium half, or the arm doesn't compile. Files, directories, S3, HTTP and EF Core do; memory and configuration don't. Pre-flight no longer fails a "raised" trait, and a ceiling above the store's capacity is simply no ceiling.
 - **Declaring both `.ReadOnly()` and `.WriteOnly()` throws** when the item is declared, as does a ceiling below 1.
 - **API.** `ItemConstraints` is a record of `ReadOnly`, `WriteOnly`, `MaxWriters` and `MaxReaders`; `Apply`, `Unsatisfied` and `Then` are removed. `IConstrainedItem.AdapterTraits` is removed. `PreFlightError.ConstraintUnsatisfied.Trait` and `RuntimeError.ConstraintViolated.TraitName` are renamed `Constraint`, and hold the constraint's name (`"ReadOnly"`, `"WriteOnly"`). `StorageTraits.WriteCapacity` and `ReadCapacity` are removed: a store's capacity is its service dependency's, and an item's ceiling is `.MaxWriters`/`.MaxReaders`.
 
@@ -268,7 +271,6 @@ Labels and keys compare ignoring case. Every item of a registered catalog counts
 | Npgsql table | `AllowEmpty`, `StagingSchema`, `ImportMode`, `StreamingBatchSize` |
 | GraphQL single, deferred | `AllowEmpty`, `Endpoint`, `MaxConcurrency` |
 | GraphQL collection (paged) | `AllowEmpty`, `Endpoint`, `MaxConcurrency`, `PageSize` |
-| Google Sheets | `SpreadsheetId`, `TableName` |
 | memory | none |
 
 ### `CheckAt.Auto` is a flag that combines with others
@@ -577,7 +579,7 @@ dotnet format analyzers --diagnostics FT0001 FT1005 FT1405 FT1416 FT1417 FT1418 
 
 ### Rows must have their required members
 
-The JSON, Excel, XML and Google Sheets readers now fail a row that omits a C# `required` member. They used to load it with a default value. The "every row should deserialize" built-in check catches this at pre-flight.
+The JSON, Excel and XML readers now fail a row that omits a C# `required` member. They used to load it with a default value. The "every row should deserialize" built-in check catches this at pre-flight.
 
 ### EF Core rejects collection shapes it would drop
 
@@ -630,7 +632,7 @@ A document in Flowthru's state table (`.EFCoreDocument(key)`) is kept as UTF-8 t
 - **A staged write whose discard fails is logged** as a warning naming the item, where the failure used to be dropped.
 - **A `.flowthru-staged-*` name is used by every Flowthru file writer**, including the local S3 gateway, the HTTP cache and the JSON and Mermaid metadata files, so pre-flight's sweep covers their leftovers too.
 - **Python pre-flight runs the launcher's probe**, which nothing called before: a missing `torchrun` or `accelerate`, too few GPUs or a missing accelerate config file now fails pre-flight. A flow without a Python step skips the Python requirements check, so a host that registers Python can run its C#-only flows without a venv.
-- **`InProcessDuckDbEngine`** reports the rows its `COPY` wrote (it reported 0), and **Google Sheets** keeps whole seconds on a date-time read from a serial number.
+- **`InProcessDuckDbEngine`** reports the rows its `COPY` wrote (it reported 0).
 
 ## New features
 

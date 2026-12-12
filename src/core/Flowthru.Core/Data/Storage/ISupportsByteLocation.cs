@@ -10,7 +10,7 @@ namespace Flowthru.Data.Storage;
 /// <remarks>
 /// <para>
 /// Only storage whose backend is genuinely byte-shaped implements it: file
-/// and object media. Direct adapters (EF Core, Sheets, GQL) and in-memory
+/// and object media. Direct adapters (EF Core, GQL) and in-memory
 /// storage have no byte location, so they don't implement it.
 /// </para>
 /// <para>

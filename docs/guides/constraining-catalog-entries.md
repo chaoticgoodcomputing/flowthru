@@ -97,7 +97,7 @@ public IItem<IEnumerable<Event>> Events =>
         }));
 ```
 
-Files, directories, S3 objects, HTTP resources, EF Core tables and Google Sheets persist. Memory and configuration don't.
+Files, directories, S3 objects, HTTP resources and EF Core tables persist. Memory and configuration don't.
 
 ## Available Constraints and Opt-ins
 
