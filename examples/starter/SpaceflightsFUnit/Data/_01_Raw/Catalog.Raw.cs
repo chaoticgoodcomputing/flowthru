@@ -136,9 +136,11 @@ public partial class Catalog
   //   [Passes(label: "…")]  this check ran and passed (not merely skipped). Use it to
   //                  pin a boundary.
   //   [Skips(label: "…")]   this check was skipped because a prerequisite failed.
-  //   [FailsToLoad]         the fixture itself doesn't load (missing, malformed, a
-  //                  column short). Without it, a fixture that doesn't load fails
-  //                  the test, so a mistyped path can't pass for "nothing fails".
+  //   [FailsToLoad]         the fixture itself doesn't load. Only for an item that
+  //                  opted out of "should exist" (.WithoutCheckExists()): on every
+  //                  other item a missing or malformed fixture fails "should
+  //                  exist", so the test declares [Fails(label: BuiltinChecks.ShouldExist)].
+  //                  Either way a mistyped path can't pass for "nothing fails".
   //
   // Checks are named by their exact message. There are no generated symbols.
   //   - Test run: FUnit knows every check registered on the item, so a message
