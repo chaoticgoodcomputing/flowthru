@@ -426,5 +426,5 @@ _Avoid_: backend, storage (too broad: a database binding is both format and medi
 
 **Opt-in**: A call on an Item's declaration, before `.Bind`, that asks for a [[Capability]]: `Item.Of<IEnumerable<Order>>("Orders").Streamable().Bind(…)`. Opt-ins can come in any order. A view that needs a capability (`catalog.Orders.AsStream()`) is a build error (FT1414) when the declaration doesn't opt in.
 
-**Restriction**: A call on an Item's declaration that limits how Flows may use it, whatever its binding: `.ReadOnly()` (no Step writes it), `.WriteOnly()` (no Step reads it), `.MaxWriters(n)` and `.MaxReaders(n)` (at most `n` Steps use its store at once). A Step that writes a read-only Item, or reads a write-only one, is a build error (FT1102, FT1415), or a pre-flight error (FT3010) where the build can't see the declaration. Unlike an [[Opt-in]], a restriction asks nothing of the binding.
-_Avoid_: flag, mode
+**Constraint**: A call on an Item's declaration that limits how Flows may use it, whatever its binding: `.ReadOnly()` (no Step writes it), `.WriteOnly()` (no Step reads it), `.MaxWriters(n)` and `.MaxReaders(n)` (at most `n` Steps use its store at once). A Step that writes a read-only Item, or reads a write-only one, is a build error (FT1102, FT1415), or a pre-flight error (FT3010) where the build can't see the declaration. Unlike an [[Opt-in]], a constraint asks nothing of the binding.
+_Avoid_: restriction (its earlier name), flag, mode

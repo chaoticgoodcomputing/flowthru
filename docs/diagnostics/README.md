@@ -146,7 +146,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT1413 | Environment case is not sealed | [FT1413](./FT1413.md) |
 | FT1414 | Capability view on an item whose declaration doesn't opt in | [FT1414](./FT1414.md) |
 | FT1415 | Write-only catalog item used as step input | [FT1415](./FT1415.md) |
-| FT1416 | `.Constrain(…)` is replaced by restrictions and opt-ins | [FT1416](./FT1416.md) |
+| FT1416 | `.Constrain(…)` is replaced by constraints and opt-ins | [FT1416](./FT1416.md) |
 | FT1417 | Capability opt-in declared after `.Bind(…)` | [FT1417](./FT1417.md) |
 | FT1418 | Removed `StorageTraits` member | [FT1418](./FT1418.md) |
 | FT1419 | Recorded metadata item isn't declared `.Persistent()` | [FT1419](./FT1419.md) |

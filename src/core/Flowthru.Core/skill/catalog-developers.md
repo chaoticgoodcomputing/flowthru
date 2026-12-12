@@ -83,9 +83,9 @@ Rules of thumb:
 
 Each takes `at:` like any check (only pre-flight and on-demand timings apply; `FT1407` flags the rest). They form a prerequisite chain — exists, conforms, deserializes, write target, then your own checks — and a failed link marks the later ones Skipped. FUnit item tests name them by the `BuiltinChecks` constants, and only declared built-ins appear in the report.
 
-## Restricting how flows use an item
+## Constraining how flows use an item
 
-A raw input no flow should ever write is declared `.ReadOnly()`; an export no flow should read back, `.WriteOnly()`. `.MaxWriters(n)` and `.MaxReaders(n)` cap how many steps use the item's store at once. These are restrictions: they ask nothing of the binding, so any binding satisfies them. A step that writes a read-only item, or reads a write-only one, is a build error (FT1102, FT1415), or a pre-flight error (FT3010) when the declaration isn't written inline. To require something of the storage instead, such as that it persists past the run, use an opt-in before `.Bind`: `.Persistent()` makes every `Bind` arm's binding prove it.
+A raw input no flow should ever write is declared `.ReadOnly()`; an export no flow should read back, `.WriteOnly()`. `.MaxWriters(n)` and `.MaxReaders(n)` cap how many steps use the item's store at once. These are constraints: they ask nothing of the binding, so any binding satisfies them. A step that writes a read-only item, or reads a write-only one, is a build error (FT1102, FT1415), or a pre-flight error (FT3010) when the declaration isn't written inline. To require something of the storage instead, such as that it persists past the run, use an opt-in before `.Bind`: `.Persistent()` makes every `Bind` arm's binding prove it.
 
 ## The three storage axes
 
@@ -119,7 +119,7 @@ For this to resolve, the host registers the configuration with `b.UseConfigurati
 
 ## Older forms
 
-Projects written before bindings declared items with `CreateItem(…)` and a format chain ending in `.Build()`. Those forms no longer exist: every catalog item is `Declare(Item.Of<T>("label")…Bind(…))`. `.Constrain(t => t with { … })` is gone too: restrict the item on that chain with `.ReadOnly()`, `.WriteOnly()`, `.MaxWriters(n)` or `.MaxReaders(n)`, and require persistent storage with the `.Persistent()` opt-in (FT1416's code fix rewrites the old calls). Older projects also got every structural check automatically; built-ins are now declared per item (see above), so add `.CheckExists().CheckConformsToSchema()` to inputs when migrating. `ItemFactory` and `new Item<T>(…)` are gone too: there is no standalone item, so a harness or test declares its items in a catalog.
+Projects written before bindings declared items with `CreateItem(…)` and a format chain ending in `.Build()`. Those forms no longer exist: every catalog item is `Declare(Item.Of<T>("label")…Bind(…))`. `.Constrain(t => t with { … })` is gone too: constrain the item on that chain with `.ReadOnly()`, `.WriteOnly()`, `.MaxWriters(n)` or `.MaxReaders(n)`, and require persistent storage with the `.Persistent()` opt-in (FT1416's code fix rewrites the old calls). Older projects also got every structural check automatically; built-ins are now declared per item (see above), so add `.CheckExists().CheckConformsToSchema()` to inputs when migrating. `ItemFactory` and `new Item<T>(…)` are gone too: there is no standalone item, so a harness or test declares its items in a catalog.
 
 ## Outside a host
 
