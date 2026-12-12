@@ -43,14 +43,29 @@
     <ProjectReference Include="$(RepoRoot)src/misc/Flowthru.Misc.DataFrames/Flowthru.Misc.DataFrames.csproj" />
   </ItemGroup>
 
-  <!-- The laws kits, read by LawsKitCoverageTests: Core's in Flowthru.Tests.Kits, and an
-       extension's kits for its own interfaces in its mirror test project. -->
+  <!-- The laws kits and their subclasses, read by LawsKitCoverageTests: Core's kits in
+       Flowthru.Tests.Kits, an extension's kits for its own interfaces in its mirror test
+       project, and every implementation's kit subclasses in its mirror test project. -->
   <ItemGroup>
     <ProjectReference Include="$(RepoRoot)tests/helpers/Flowthru.Tests.Kits/Flowthru.Tests.Kits.csproj" />
+    <ProjectReference Include="$(RepoRoot)tests/core/Flowthru.Core.Tests/Flowthru.Core.Tests.csproj" />
+    <ProjectReference Include="$(RepoRoot)tests/core/Flowthru.FUnit.Tests/Flowthru.FUnit.Tests.csproj" />
     <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Flowthru.Extensions.AWS.S3.Tests.csproj" />
-    <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.Google.Sheets.Tests/Flowthru.Extensions.Google.Sheets.Tests.csproj" />
+    <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.Csv.Tests/Flowthru.Extensions.Csv.Tests.csproj" />
     <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.DuckDB.Tests/Flowthru.Extensions.DuckDB.Tests.csproj" />
+    <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.EFCore.Tests/Flowthru.Extensions.EFCore.Tests.csproj" />
+    <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.EFCore.Bulk.Tests/Flowthru.Extensions.EFCore.Bulk.Tests.csproj" />
+    <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.EFCore.Npgsql.Tests/Flowthru.Extensions.EFCore.Npgsql.Tests.csproj" />
+    <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.Excel.Tests/Flowthru.Extensions.Excel.Tests.csproj" />
+    <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.Google.Sheets.Tests/Flowthru.Extensions.Google.Sheets.Tests.csproj" />
+    <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.GQL.Tests/Flowthru.Extensions.GQL.Tests.csproj" />
+    <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.Http.Tests/Flowthru.Extensions.Http.Tests.csproj" />
+    <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.Metadata.Diagnostics.Tests/Flowthru.Extensions.Metadata.Diagnostics.Tests.csproj" />
+    <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.Metadata.Json.Tests/Flowthru.Extensions.Metadata.Json.Tests.csproj" />
+    <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.Metadata.Mermaid.Tests/Flowthru.Extensions.Metadata.Mermaid.Tests.csproj" />
+    <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.Parquet.Tests/Flowthru.Extensions.Parquet.Tests.csproj" />
     <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.Python.Tests/Flowthru.Extensions.Python.Tests.csproj" />
+    <ProjectReference Include="$(RepoRoot)tests/extensions/Flowthru.Extensions.Xml.Tests/Flowthru.Extensions.Xml.Tests.csproj" />
     <ProjectReference Include="$(RepoRoot)tests/misc/Flowthru.Misc.DataFrames.Tests/Flowthru.Misc.DataFrames.Tests.csproj" />
   </ItemGroup>
 
