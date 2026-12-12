@@ -33,11 +33,12 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
   private const int BeforeWrite = 4;
   private const int AfterWrite = 8;
   private const int OnDemand = 32;
+  private const int Auto = 64;
   private const int ResourceTimings = PreFlightSample | PreFlightFull | OnDemand;
   private const int Writes = BeforeWrite | AfterWrite;
 
-  private const string CheckAtMetadataName = "Flowthru.Data.Quality.CheckAt";
-  private const string DatasetMetricsMetadataName = "Flowthru.Data.Quality.DatasetMetrics`1";
+  internal const string CheckAtMetadataName = "Flowthru.Data.Quality.CheckAt";
+  internal const string DatasetMetricsMetadataName = "Flowthru.Data.Quality.DatasetMetrics`1";
   private const string ResourceChecksMetadataName = "Flowthru.Data.Quality.ResourceChecks`1";
 
   /// <inheritdoc/>
@@ -92,15 +93,15 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
 
     if (IsResourceCheck(method, symbols))
     {
-      if (at is { } requested && (requested & ~ResourceTimings) != 0)
+      if (at is { } requested && (requested & ~(ResourceTimings | Auto)) != 0)
         Report(
           context,
           CatalogDiagnostics.ResourceCheckTiming,
           atSyntax,
           invocation,
-          Keep(invocation, atSyntax, requested & ResourceTimings),
+          Keep(invocation, atSyntax, requested & (ResourceTimings | Auto)),
           Label(invocation),
-          Describe(requested & ~ResourceTimings)
+          Describe(requested & ~(ResourceTimings | Auto))
         );
       return;
     }
@@ -120,10 +121,8 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
       (builtin is not null || method.Name is "Check" or "CheckEach")
       && group is not null
       && at is { } own
-      && own != 0
       && AtArgument(group, symbols.CheckAt, out _) is { } groupAt
-      && groupAt != 0
-      && (own & groupAt) == 0
+      && GroupConflict(own, groupAt) is { } conflict
     )
     {
       Report(
@@ -134,7 +133,8 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
         Keep(invocation, atSyntax, 0),
         builtin ?? Label(invocation),
         Describe(own),
-        Describe(groupAt)
+        Describe(groupAt),
+        conflict
       );
       return;
     }
@@ -171,7 +171,7 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
       && (
         group is null
           ? ChainConstrainsReadOnly(invocation)
-          : AtArgument(group, symbols.CheckAt, out _) == 0 && ChainConstrainsReadOnly(group)
+          : AtArgument(group, symbols.CheckAt, out _) == Auto && ChainConstrainsReadOnly(group)
       )
     )
     {
@@ -199,7 +199,7 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
     SyntaxNode? atSyntax
   )
   {
-    if (at is not { } own || own == 0)
+    if (at is not { } own || (own & ~Auto) == 0)
       return;
     var sampled = own & PreFlightSample;
     var writes = (own & Writes) != 0 && ChainConstrainsReadOnly(invocation) ? own & Writes : 0;
@@ -302,22 +302,27 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
       label == DeserializesLabel
         ? PreFlightFull | OnDemand
         : PreFlightSample | PreFlightFull | OnDemand;
-    if (Effective(invocation, own, checkAt) is not { } effective || (effective & ~allowed) == 0)
+    if (
+      Effective(invocation, own, checkAt) is not { } effective
+      || (effective & ~(allowed | Auto)) == 0
+    )
       return;
     var reason =
       label == DeserializesLabel
         ? "it reads every row, so it runs only at PreFlightFull or OnDemand"
         : "it probes the store, so it runs only at PreFlightSample, PreFlightFull or OnDemand";
     var properties = ImmutableDictionary<string, string?>.Empty;
-    if (atSyntax is not null && own is { } declared && declared != 0)
-      properties = properties.Add("Fix", "Narrow").Add("Keep", (declared & allowed).ToString());
+    if (atSyntax is not null && own is { } declared && (declared & ~Auto) != 0)
+      properties = properties
+        .Add("Fix", "Narrow")
+        .Add("Keep", (declared & (allowed | Auto)).ToString());
     context.ReportDiagnostic(
       Diagnostic.Create(
         CatalogDiagnostics.BuiltinCheckTiming,
         (atSyntax ?? invocation.Syntax).GetLocation(),
         properties,
         label,
-        $"{reason}, not {Describe(effective & ~allowed)}."
+        $"{reason}, not {Describe(effective & ~(allowed | Auto))}."
       )
     );
   }
@@ -334,18 +339,22 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
     );
 
   private static bool IsDatasetCheck(IMethodSymbol method, Symbols symbols) =>
-    symbols.DatasetMetrics is not null
+    IsDatasetCheck(method, symbols.DatasetMetrics);
+
+  /// <summary><c>true</c> when <paramref name="method"/> is a dataset <c>Check</c>: its condition takes the metric builder.</summary>
+  internal static bool IsDatasetCheck(IMethodSymbol method, INamedTypeSymbol? datasetMetrics) =>
+    datasetMetrics is not null
     && method.Parameters.Any(p =>
       p.Name == "condition"
       && p.Type is INamedTypeSymbol { TypeArguments.Length: > 0 } func
       && SymbolEqualityComparer.Default.Equals(
         (func.TypeArguments[0] as INamedTypeSymbol)?.OriginalDefinition,
-        symbols.DatasetMetrics
+        datasetMetrics
       )
     );
 
-  /// <summary>The constant <c>at:</c> value; 0 (Auto) when defaulted, null when not constant.</summary>
-  private static int? AtArgument(
+  /// <summary>The constant <c>at:</c> value; Auto when defaulted, null when not constant.</summary>
+  internal static int? AtArgument(
     IInvocationOperation invocation,
     INamedTypeSymbol checkAt,
     out SyntaxNode? syntax
@@ -358,7 +367,7 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
     if (argument is null)
       return null;
     if (argument.ArgumentKind == ArgumentKind.DefaultValue)
-      return 0;
+      return Auto;
     syntax = argument.Syntax;
     return argument.Value.ConstantValue is { HasValue: true, Value: int value } ? value : null;
   }
@@ -374,14 +383,49 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
     var groupAt = AtArgument(group, checkAt, out _);
     if (groupAt is null || own is null)
       return null;
-    // An Auto group leaves the check's own set alone (ItemCheck.InGroup).
-    return own == 0 ? groupAt
-      : groupAt == 0 ? own
-      : own & groupAt;
+    return WithinGroup(own.Value, groupAt.Value);
+  }
+
+  /// <summary>
+  /// The set a check declared as <paramref name="own"/> in a group with
+  /// <paramref name="group"/> runs at, as <c>CheckTimings.WithinGroup</c>
+  /// computes it; null when that throws.
+  /// </summary>
+  private static int? WithinGroup(int own, int group)
+  {
+    if (own == Auto)
+      return group;
+    if (group == Auto)
+      return own;
+    var ownDerives = (own & Auto) != 0;
+    var groupDerives = (group & Auto) != 0;
+    var ownExplicit = own & ~Auto;
+    var groupExplicit = group & ~Auto;
+    if (ownDerives && groupDerives)
+      return Auto | (ownExplicit & groupExplicit);
+    if (!ownDerives && !groupDerives)
+      return (ownExplicit & groupExplicit) == 0 ? null : ownExplicit & groupExplicit;
+    var named = ownDerives ? groupExplicit : ownExplicit;
+    var beside = ownDerives ? ownExplicit : groupExplicit;
+    return (named & ~beside) == 0 ? named : null;
+  }
+
+  /// <summary>
+  /// Why a check declared as <paramref name="own"/> can't sit in a group with
+  /// <paramref name="group"/>; null when it can.
+  /// </summary>
+  private static string? GroupConflict(int own, int group)
+  {
+    if (WithinGroup(own, group) is not null)
+      return null;
+    return (own & Auto) == 0 && (group & Auto) == 0
+      ? "they share no timing, so it would run nowhere"
+      : "only one of them holds Auto, and whether Auto includes the timings the other names "
+        + "depends on the item's role in the run";
   }
 
   /// <summary>The <c>CheckGroup</c> call whose group lambda declares <paramref name="invocation"/>.</summary>
-  private static IInvocationOperation? EnclosingGroup(IInvocationOperation invocation)
+  internal static IInvocationOperation? EnclosingGroup(IInvocationOperation invocation)
   {
     for (var node = invocation.Parent; node is not null; node = node.Parent)
     {
@@ -401,7 +445,7 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
   /// <c>true</c> when the fluent chain <paramref name="invocation"/> belongs to
   /// calls <c>.ReadOnly()</c>.
   /// </summary>
-  private static bool ChainConstrainsReadOnly(IInvocationOperation invocation) =>
+  internal static bool ChainConstrainsReadOnly(IInvocationOperation invocation) =>
     Chain(invocation)
       .Any(call =>
         call.TargetMethod.Name == ItemDeclarationSyntax.ReadOnly
@@ -409,7 +453,7 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
       );
 
   /// <summary>Every call in the fluent chain through <paramref name="invocation"/>.</summary>
-  private static IEnumerable<IInvocationOperation> Chain(IInvocationOperation invocation)
+  internal static IEnumerable<IInvocationOperation> Chain(IInvocationOperation invocation)
   {
     // Up to the outermost call of the chain.
     var top = invocation;
@@ -449,15 +493,17 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
     };
   }
 
-  private static string Label(IInvocationOperation invocation) =>
+  internal static string Label(IInvocationOperation invocation) =>
     invocation.Arguments.FirstOrDefault(a => a.Parameter?.Name == "label")?.Value.ConstantValue
       is { HasValue: true, Value: string label }
       ? label
       : invocation.TargetMethod.Name;
 
-  private static string Describe(int timings)
+  internal static string Describe(int timings)
   {
     var names = new List<string>();
+    if ((timings & Auto) != 0)
+      names.Add("Auto");
     if ((timings & PreFlightSample) != 0)
       names.Add("PreFlightSample");
     if ((timings & PreFlightFull) != 0)
@@ -470,7 +516,7 @@ public sealed class CheckTimingAnalyzer : DiagnosticAnalyzer
       names.Add("BeforeRead");
     if ((timings & OnDemand) != 0)
       names.Add("OnDemand");
-    return string.Join(" | ", names);
+    return names.Count == 0 ? "no timing" : string.Join(" | ", names);
   }
 
   private static void Report(
