@@ -303,9 +303,9 @@ An older Flowthru never writes over a newer manifest or a newer recorded-metadat
 
 Runs never drop anything. See [SpaceflightsStagingSchema](/examples/advanced/SpaceflightsStagingSchema/) for a worked migration.
 
-### Recorded metadata is version 3
+### Recorded metadata is version 4
 
-Version 2 adds the ownership records of the schemas runs created. Version 3 keys each invalid mark by every check the stored data failed (below). A version 1 or 2 document fails pre-flight with [FT3020](/docs/diagnostics/FT3020.md) until `flowthru migrate --apply` upgrades it. Every invalid mark is kept: a version 2 mark becomes a mark with one entry, for the check it named, with an empty definition hash and no fingerprint, since version 2 didn't record them.
+Version 2 adds the ownership records of the schemas runs created. Version 3 keys each invalid mark by every check the stored data failed (below). Version 4 adds the ownership records of the tables runs created ([`clean` owns tables](#flowthru-clean-owns-tables-not-just-schemas)). A version 1, 2 or 3 document fails pre-flight with [FT3020](/docs/diagnostics/FT3020.md) until `flowthru migrate --apply` upgrades it. Every invalid mark is kept: a version 2 mark becomes a mark with one entry, for the check it named, with an empty definition hash and no fingerprint, since version 2 didn't record them.
 
 ### `flowthru check` no longer lifts invalid marks
 
@@ -366,9 +366,15 @@ A run that writes, `flowthru check`, `flowthru migrate --apply` and `flowthru cl
 
 A flag another command takes is a usage error (exit `2`, `255` for `check`) naming the flag and the command, where it used to be ignored: `clean --apply --dry-run` used to drop schemas, and `check --only X` checked every item. `check` selects items with `--item`; `--only` selects steps and belongs to runs. `catalog list` takes only `--env`. `--env` given to a host whose catalogs select no environment (the one-argument `RunStandaloneAsync` callback) is a usage error too, since it would change nothing, and so is a `--flow` no flow is registered under, which lists the registered flows instead of throwing.
 
-### `flowthru clean --apply` drops whole schemas
+### `flowthru clean` owns tables, not just schemas
 
-`clean --apply` drops each schema it owns with `DROP SCHEMA … CASCADE`, so every table and view in it goes, including ones no Flowthru item declares. That includes a schema recorded with `clean adopt`: adopt only a schema whose whole contents runs may discard. Run `clean` without `--apply` first to see the plan.
+A run now records each table it creates, wherever it lives: a schema it created, an adopted schema, `public`, or a SQLite file. `clean --apply` drops exactly those tables, then each recorded schema left empty. Nothing goes with `CASCADE`: a table no run created survives, and keeps its schema. Run `clean` without `--apply` first; the plan lists each table and schema it would drop.
+
+- **`clean` now drops tables in `public`** that a run created, production tables included, and Flowthru's own EF Core state table when a run created it (last, and only once its records are settled). A table that existed before the run is never dropped. If a run created a table you want to keep, drop its record: it is under `OwnedTables` in the recorded metadata.
+- **A schema `clean` owns is dropped only once it is empty.** One holding a table no run created is kept, with its record, and the plan names what it still holds. `clean adopt` claims a schema, never the tables in it.
+- **Recorded metadata is version 4** ([FT3020](/docs/diagnostics/FT3020.md) until `flowthru migrate --apply`). The migration keeps every namespace record and adds an empty `OwnedTables` section. A schema a run created before this version is marked `TablesUnrecorded`, since its tables were never recorded: `clean` treats the table of each declared item in it as Flowthru's while the schema's object ID still matches, and keeps every other table in it. An adopted schema isn't marked.
+- **SQLite tables are owned too.** A SQLite table has no object ID, so its identity is the SHA-256 of its definition: one recreated with the same definition can't be told apart.
+- **API:** `ISupportsProvisioning` has four new members, `Table`, `ListNamespace()`, `IdentifyTable(table)` and `DropTable(table, expectedObjectId)`, and `DropNamespace` must refuse a namespace that isn't empty rather than cascade; `ISupportsProvisioningLaws` checks all of it. `ProvisionResult.CreatedTables` lists the tables `Provision()` created (`WithTables(…)` sets them), and `NothingCreated` now means nothing at all. `CleanPlan` is `CleanPlan(Tables, Namespaces)`, with `TableCleanup` entries; `CleanAction.Forget` also covers a table recreated outside Flowthru. `RecordedMetadata.OwnedTables` holds `TableOwnershipRecord`s, `OwnershipRecord.TablesUnrecorded` marks a migrated schema, and `RecordedMetadataStore.SaveOwnershipAsync` takes table changes (`TableOwnershipChange`) beside namespace changes.
 
 ### A slice that matches nothing fails pre-flight
 
