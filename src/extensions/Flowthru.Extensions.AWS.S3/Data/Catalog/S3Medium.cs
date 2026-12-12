@@ -66,6 +66,9 @@ public sealed record S3Medium
     new Dictionary<string, string> { [BucketKey] = Bucket, [KeyKey] = Key };
 
   /// <inheritdoc/>
+  public override IReadOnlyList<string> AcceptedKeys => [BucketKey, KeyKey];
+
+  /// <inheritdoc/>
   /// <exception cref="InvalidOperationException">A configured bucket or key is blank.</exception>
   public override S3Medium WithValues(IReadOnlyDictionary<string, string> values)
   {

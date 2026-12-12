@@ -56,6 +56,9 @@ public sealed record EFCoreDocumentMedium<TContext>
     new Dictionary<string, string> { [KeyKey] = Key };
 
   /// <inheritdoc/>
+  public override IReadOnlyList<string> AcceptedKeys => [KeyKey];
+
+  /// <inheritdoc/>
   public override EFCoreDocumentMedium<TContext> WithValues(
     IReadOnlyDictionary<string, string> values
   )

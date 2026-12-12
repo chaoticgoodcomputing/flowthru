@@ -310,6 +310,16 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
   }
 
   /// <inheritdoc/>
+  /// <remarks>
+  /// <c>AllowEmpty</c> and <c>StagingSchema</c>, then the derived binding's
+  /// own (<see cref="OptionKeys"/>). <c>FingerprintColumn</c> and
+  /// <c>Staging</c> are reported in <see cref="StoreBinding{T, TSelf}.Values"/>
+  /// but never read, so configuring them fails pre-flight.
+  /// </remarks>
+  public override IReadOnlyList<string> AcceptedKeys =>
+    [AllowEmptyKey, StagingSchemaKey, .. OptionKeys()];
+
+  /// <inheritdoc/>
   public override TSelf WithValues(IReadOnlyDictionary<string, string> values)
   {
     ArgumentNullException.ThrowIfNull(values);
@@ -413,8 +423,15 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
   protected virtual IEnumerable<KeyValuePair<string, string>> OptionValues() => [];
 
   /// <summary>
+  /// The option keys <see cref="WithOptionValues"/> reads, set or not; none
+  /// unless a derived binding reads its own.
+  /// </summary>
+  protected virtual IEnumerable<string> OptionKeys() => [];
+
+  /// <summary>
   /// A copy with the options found in <paramref name="values"/> applied.
-  /// Unknown keys are ignored; a malformed value throws, naming its key.
+  /// Keys outside <see cref="OptionKeys"/> are ignored; a malformed value
+  /// throws, naming its key.
   /// </summary>
   protected virtual TSelf WithOptionValues(IReadOnlyDictionary<string, string> values) => Self;
 

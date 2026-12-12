@@ -117,6 +117,14 @@ public abstract record GqlBinding<T, TClient, TSelf> : StoreBinding<T, TSelf>
   }
 
   /// <inheritdoc/>
+  /// <remarks>
+  /// <c>AllowEmpty</c>, <c>Endpoint</c> and <c>MaxConcurrency</c>, then the
+  /// derived binding's own (<see cref="OptionKeys"/>).
+  /// </remarks>
+  public override IReadOnlyList<string> AcceptedKeys =>
+    [AllowEmptyKey, EndpointKey, MaxConcurrencyKey, .. OptionKeys()];
+
+  /// <inheritdoc/>
   public override TSelf WithValues(IReadOnlyDictionary<string, string> values)
   {
     ArgumentNullException.ThrowIfNull(values);
@@ -164,8 +172,15 @@ public abstract record GqlBinding<T, TClient, TSelf> : StoreBinding<T, TSelf>
   protected virtual IEnumerable<KeyValuePair<string, string>> OptionValues() => [];
 
   /// <summary>
+  /// The option keys <see cref="WithOptionValues"/> reads, set or not; none
+  /// unless a derived binding reads its own.
+  /// </summary>
+  protected virtual IEnumerable<string> OptionKeys() => [];
+
+  /// <summary>
   /// A copy with the options found in <paramref name="values"/> applied.
-  /// Unknown keys are ignored; a malformed value throws, naming its key.
+  /// Keys outside <see cref="OptionKeys"/> are ignored; a malformed value
+  /// throws, naming its key.
   /// </summary>
   protected virtual TSelf WithOptionValues(IReadOnlyDictionary<string, string> values) => Self;
 
@@ -219,6 +234,9 @@ public abstract record GqlPagedBinding<TRow, TClient, TSelf>
     ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
     return (Self with { PageSize = pageSize });
   }
+
+  /// <inheritdoc/>
+  protected override IEnumerable<string> OptionKeys() => [PageSizeKey];
 
   /// <inheritdoc/>
   protected override IEnumerable<KeyValuePair<string, string>> OptionValues() =>

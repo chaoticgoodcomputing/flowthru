@@ -66,6 +66,9 @@ public sealed record ExcelFormat<TRow> : FileFormat<IEnumerable<TRow>, ExcelForm
   }
 
   /// <inheritdoc/>
+  public override IReadOnlyList<string> AcceptedKeys => [SheetKey, NullValuesKey];
+
+  /// <inheritdoc/>
   protected override IEnumerable<KeyValuePair<string, string>> OptionValues()
   {
     if (Sheet is not null)

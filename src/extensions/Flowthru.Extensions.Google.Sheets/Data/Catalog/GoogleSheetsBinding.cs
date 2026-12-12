@@ -87,6 +87,9 @@ public sealed record GoogleSheetsBinding<TRow>
       [TableNameKey] = TableName,
     };
 
+  /// <inheritdoc/>
+  public override IReadOnlyList<string> AcceptedKeys => [SpreadsheetIdKey, TableNameKey];
+
   /// <summary>The gateway the adapter resolves from DI.</summary>
   public override IReadOnlyList<ServiceDependency> ServiceDependencies =>
     [ServiceDependency.Of<ISheetsGateway>()];

@@ -33,6 +33,10 @@ public sealed record XmlFormat<T> : FileFormat<T, XmlFormat<T>>, IWritableFormat
   public override string DefaultFilePattern => "*.xml";
 
   /// <inheritdoc/>
+  /// <remarks>None: the format has no options.</remarks>
+  public override IReadOnlyList<string> AcceptedKeys => [];
+
+  /// <inheritdoc/>
   public override IStorageAdapter<T> CreateAdapter(IStorageMedium medium, BindingContext context) =>
     new SingletonXmlAdapter<T>(medium);
 }
