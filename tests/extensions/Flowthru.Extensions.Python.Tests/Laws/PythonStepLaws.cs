@@ -3,6 +3,7 @@ using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Step;
 using Flowthru.Step.Python;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Step;
 using Flowthru.Validation.PreFlight;
@@ -16,6 +17,7 @@ namespace Flowthru.Extensions.Python.Tests.Laws;
 /// input in C#, so the laws cover the step's own wiring (loading, the
 /// transform, saving), not the Python bridge.
 /// </summary>
+[LawsSubject(typeof(PythonStep<,>))]
 [TestFixture]
 public class PythonStepLaws : IStepNodeLaws<PythonStepLaws.LawIn, PythonStepLaws.LawOut>
 {
