@@ -43,7 +43,7 @@ This supersedes [ADR-0004](/docs/adr/0004-multi-context-contributing-supersedes-
 
 - **ADRs are repo-only.** Never built into the docs site. Documentation must not reference a specific ADR — only that an ADR directory exists. The sole exception is **code comments**, and therefore the reference documentation generated from them. *(2026-12-11: amended by [ADR-0029](/docs/adr/0029-adr-links-run-one-way-from-adr-to-code.md). Code comments no longer cite ADRs.)*
 
-- **Numbering is per-directory; citations carry the path.** ADRs are renumbered on relocation, so a bare `ADR-NNNN` no longer identifies anything — five ADR directories now each start at `0001`. Every citation is therefore a markdown link carrying the full root-anchored path. This is a transitive requirement, not a style preference: markdown must not contain dead links, C# docstrings are built into markdown reference documentation, therefore docstrings must not contain dead links.
+- **Numbering is per-directory; citations carry the path.** ADRs are renumbered on relocation, so a bare `ADR-NNNN` no longer identifies anything — five ADR directories now each start at `0001` *(2026-12-12: four, since `src/tools` was removed)*. Every citation is therefore a markdown link carrying the full root-anchored path. This is a transitive requirement, not a style preference: markdown must not contain dead links, C# docstrings are built into markdown reference documentation, therefore docstrings must not contain dead links.
 
 ## An ADR reaches `main` with the work that implements it
 
