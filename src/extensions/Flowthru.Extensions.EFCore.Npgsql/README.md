@@ -133,7 +133,8 @@ public IItem<IEnumerable<Order>> ProductionOrders =>
         .Bind(b => b.Using<ProductionDbContext>().NpgsqlTable()));
 ```
 
-A run creates and records the staging schema, and `flowthru clean --apply` drops it. The publish
+A run creates and records the staging schema and table, and `flowthru clean --apply` drops the
+table, then the schema once it is empty. The publish
 is a `DELETE` plus `INSERT … SELECT` inside the database, in one transaction, so no rows leave
 PostgreSQL. See the
 [write-audit-publish guide](https://github.com/chaoticgoodcomputing/flowthru/blob/main/docs/guides/write-audit-publish.md).

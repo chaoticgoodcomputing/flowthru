@@ -162,16 +162,16 @@ internal sealed class RecordedMetadataRouting
   }
 
   /// <summary>
-  /// Every ownership record the documents hold, by namespace key, with the
-  /// document holding it, and the refusals of documents that can't be used.
-  /// When two documents record one namespace, the later record wins.
+  /// Every ownership record the documents hold, of namespaces and of tables,
+  /// by key, with the document holding it, and the refusals of documents that
+  /// can't be used. When two documents record one key, the later record wins.
   /// </summary>
-  public async Task<(
-    IReadOnlyDictionary<string, (OwnershipRecord Record, IItem<RecordedMetadata> Document)> Records,
-    IReadOnlyList<Validation.PreFlight.PreFlightError> Refusals
-  )> LoadOwnershipAsync(CancellationToken cancellationToken)
+  public async Task<Ownership> LoadOwnershipAsync(CancellationToken cancellationToken)
   {
-    var records = new Dictionary<string, (OwnershipRecord, IItem<RecordedMetadata>)>(
+    var namespaces = new Dictionary<string, (OwnershipRecord, IItem<RecordedMetadata>)>(
+      StringComparer.Ordinal
+    );
+    var tables = new Dictionary<string, (TableOwnershipRecord, IItem<RecordedMetadata>)>(
       StringComparer.Ordinal
     );
     var refusals = new List<Validation.PreFlight.PreFlightError>();
@@ -190,12 +190,36 @@ internal sealed class RecordedMetadataRouting
         continue;
       foreach (var (key, record) in metadata.OwnedNamespaces)
       {
-        if (!records.TryGetValue(key, out var prior) || prior.Item1.RecordedAt < record.RecordedAt)
-          records[key] = (record, item);
+        if (
+          !namespaces.TryGetValue(key, out var prior)
+          || prior.Item1.RecordedAt < record.RecordedAt
+        )
+          namespaces[key] = (record, item);
+      }
+      foreach (var (key, record) in metadata.OwnedTables)
+      {
+        if (!tables.TryGetValue(key, out var prior) || prior.Item1.RecordedAt < record.RecordedAt)
+          tables[key] = (record, item);
       }
     }
-    return (records, refusals);
+    return new Ownership(namespaces, tables, refusals);
   }
+
+  /// <summary>The ownership records the documents hold (<see cref="LoadOwnershipAsync"/>).</summary>
+  /// <param name="Namespaces">Each namespace record by namespace key, with the document holding it.</param>
+  /// <param name="Tables">Each table record by table key, with the document holding it.</param>
+  /// <param name="Refusals">The refusals of documents that can't be used.</param>
+  public sealed record Ownership(
+    IReadOnlyDictionary<
+      string,
+      (OwnershipRecord Record, IItem<RecordedMetadata> Document)
+    > Namespaces,
+    IReadOnlyDictionary<
+      string,
+      (TableOwnershipRecord Record, IItem<RecordedMetadata> Document)
+    > Tables,
+    IReadOnlyList<Validation.PreFlight.PreFlightError> Refusals
+  );
 
   /// <summary>Save each change to the document that holds its item.</summary>
   /// <returns>The labels of the items whose changes weren't saved.</returns>

@@ -204,8 +204,7 @@ public class EFCoreDerivedStagingTests
     Assert.That(result.IsSuccess, Is.False);
     Assert.That(Rows("Items"), Is.EqualTo(new[] { (1, 1.0), (2, 2.0) }));
     Assert.That(Rows("Items_staging"), Is.EqualTo(new[] { (3, 3.0), (4, -4.0) }));
-    var metadata = File.ReadAllText(Path.Combine(_dir, "metadata.json"));
-    Assert.That(metadata, Does.Contain("Items.Staging"));
+    Assert.That(InvalidItems(), Does.Contain("Items.Staging"));
   }
 
   [Test]
@@ -227,10 +226,18 @@ public class EFCoreDerivedStagingTests
 
     Assert.That(result.IsSuccess, Is.True, () => string.Join("; ", result.StepResults));
     Assert.That(Rows("Items"), Is.EqualTo(new[] { (5, 5.0) }));
-    Assert.That(
-      File.ReadAllText(Path.Combine(_dir, "metadata.json")),
-      Does.Not.Contain("Items.Staging")
-    );
+    Assert.That(InvalidItems(), Does.Not.Contain("Items.Staging"));
+  }
+
+  /// <summary>The labels the recorded metadata marks invalid.</summary>
+  private IEnumerable<string> InvalidItems()
+  {
+    using var metadata = JsonDocument.Parse(File.ReadAllText(Path.Combine(_dir, "metadata.json")));
+    return metadata
+      .RootElement.GetProperty("InvalidItems")
+      .EnumerateObject()
+      .Select(p => p.Name)
+      .ToList();
   }
 
   // ── Where a staging table can't be derived ──────────────────────────────

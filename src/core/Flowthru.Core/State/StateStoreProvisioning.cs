@@ -9,8 +9,8 @@ namespace Flowthru.State;
 /// operation that writes state takes its first lock, each recorded-metadata
 /// document's store that can provision (<see cref="ISupportsProvisioning"/>)
 /// creates what it is missing, such as the table its documents and lock
-/// records live in. A namespace it created is recorded in that document, so
-/// <c>flowthru clean</c> may drop it like any namespace a run created.
+/// records live in. A namespace or table it created is recorded in that
+/// document, so <c>flowthru clean</c> may drop it like any a run created.
 /// </summary>
 /// <remarks>
 /// Only operations that take the state lock provision: a run that isn't a
@@ -20,17 +20,23 @@ namespace Flowthru.State;
 /// </remarks>
 internal static class StateStoreProvisioning
 {
-  /// <summary>A namespace a state store created, and the document it holds.</summary>
+  /// <summary>
+  /// What a state store created, and the document it holds: the namespace
+  /// (<c>null</c> when it created none) and each table.
+  /// </summary>
   internal sealed record Created(
     IItem<RecordedMetadata> Document,
-    StorageNamespace Namespace,
-    string ObjectId,
+    StorageNamespace? Namespace,
+    string? ObjectId,
     string StoreName
-  );
+  )
+  {
+    public IReadOnlyList<ProvisionedTable> Tables { get; init; } = [];
+  }
 
   /// <summary>
   /// Provision the store of each of <paramref name="documents"/> once.
-  /// Returns the failures (FT3024) and each namespace a store created.
+  /// Returns the failures (FT3024) and what each store created.
   /// </summary>
   public static async Task<(
     IReadOnlyList<PreFlightError> Failures,
@@ -53,17 +59,26 @@ internal static class StateStoreProvisioning
         failures.Add(new PreFlightError.ProvisioningFailed(document.Label, failed.Error.Message));
         continue;
       }
-      if (
-        ((EffResult<ProvisionResult>.Success)outcome).Value.CreatedNamespaceObjectId is { } id
-        && store.Namespace is { } ns
-      )
-        created.Add(new Created(document, ns, id, store.GetType().Name));
+      var result = ((EffResult<ProvisionResult>.Success)outcome).Value;
+      var ns = result.CreatedNamespaceObjectId is null ? null : store.Namespace;
+      if (ns is not null || result.CreatedTables.Count > 0)
+        created.Add(
+          new Created(
+            document,
+            ns,
+            ns is null ? null : result.CreatedNamespaceObjectId,
+            store.GetType().Name
+          )
+          {
+            Tables = result.CreatedTables,
+          }
+        );
     }
     return (failures, created);
   }
 
   /// <summary>
-  /// Record each namespace in <paramref name="created"/> as Flowthru's, in the
+  /// Record each namespace and table in <paramref name="created"/> as Flowthru's, in the
   /// document its store holds, under <paramref name="session"/>'s lock. A
   /// record that can't be written is left for <c>flowthru clean adopt</c>.
   /// </summary>
@@ -79,32 +94,47 @@ internal static class StateStoreProvisioning
     foreach (var namespaceCreated in created)
     {
       var now = DateTimeOffset.UtcNow;
+      var namespaces = new Dictionary<string, OwnershipChange>(StringComparer.Ordinal);
+      if (namespaceCreated is { Namespace: { } ns, ObjectId: { } id })
+        namespaces[ns.Key] = new(
+          new OwnershipRecord(
+            ns.Display,
+            id,
+            StateCatalogLabel,
+            namespaceCreated.Document.Label,
+            namespaceCreated.StoreName,
+            null,
+            OwnershipOrigin.Created,
+            now
+          ),
+          now
+        );
       await RecordedMetadataStore
         .SaveOwnershipAsync(
           namespaceCreated.Document,
-          new Dictionary<string, OwnershipChange>(StringComparer.Ordinal)
-          {
-            [namespaceCreated.Namespace.Key] = new(
-              new OwnershipRecord(
-                namespaceCreated.Namespace.Display,
-                namespaceCreated.ObjectId,
+          namespaces,
+          namespaceCreated.Tables.ToDictionary(
+            t => t.Table.Key,
+            t => new TableOwnershipChange(
+              RunProvisioning.TableRecord(
+                t,
                 StateCatalogLabel,
                 namespaceCreated.Document.Label,
                 namespaceCreated.StoreName,
                 null,
-                OwnershipOrigin.Created,
                 now
               ),
               now
             ),
-          },
+            StringComparer.Ordinal
+          ),
           cancellationToken
         )
         .ConfigureAwait(false);
     }
   }
 
-  /// <summary>The catalog an ownership record of a state store's namespace names.</summary>
+  /// <summary>The catalog an ownership record of a state store's namespace or table names.</summary>
   public const string StateCatalogLabel = "(state)";
 
   /// <summary>

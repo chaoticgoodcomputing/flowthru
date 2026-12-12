@@ -144,13 +144,25 @@ public class NpgsqlStateDocumentProvisioningLaws : ISupportsProvisioningLaws
     await command.ExecuteNonQueryAsync();
     return true;
   }
+
+  protected override async Task<bool> AddForeignTable(ISupportsProvisioning subject)
+  {
+    await using var connection = new NpgsqlConnection(_databases[subject]);
+    await connection.OpenAsync();
+    await using var command = new NpgsqlCommand(
+      $"CREATE TABLE {Schema}.foreign_audit (id int)",
+      connection
+    );
+    await command.ExecuteNonQueryAsync();
+    return true;
+  }
 }
 
 /// <summary>
 /// Flowthru's state in PostgreSQL: the state table is created where the
-/// model puts it; a schema of its own that a run created is recorded, and
-/// <c>flowthru clean --apply</c> drops it last, after the namespaces whose
-/// records it holds.
+/// model puts it, and recorded as Flowthru's, in <c>public</c> too; a schema
+/// of its own that a run created is recorded as well. <c>flowthru clean
+/// --apply</c> drops them last, after everything whose records they hold.
 /// </summary>
 [TestFixture]
 [Category("RequiresDocker")]
@@ -184,14 +196,18 @@ public class NpgsqlStateDocumentTests
     await ScalarAsync($"SELECT count(*) FROM pg_namespace WHERE nspname = '{schema}'") is 1L;
 
   [Test]
-  public async Task TheStateTableInPublic_IsCreated_ButNeverOwned()
+  public async Task TheStateTableInPublic_IsCreated_AndClaimed_ButPublicNever()
   {
     var store = PostgresStateStores.Over(PostgresStateStores.Factory(_connectionString));
 
     var created = await PostgresStateStores.ProvisionAsync(store);
 
-    Assert.That(created, Is.EqualTo(ProvisionResult.NothingCreated));
+    Assert.That(created.CreatedNamespaceObjectId, Is.Null);
     Assert.That(((ISupportsProvisioning)store).Namespace, Is.Null);
+    Assert.That(
+      created.CreatedTables.Select(t => t.Table.Name),
+      Is.EqualTo(new[] { "flowthru_state" })
+    );
     Assert.That(
       await ScalarAsync("SELECT to_regclass('public.flowthru_state')::text"),
       Is.EqualTo("flowthru_state")
@@ -221,10 +237,10 @@ public class NpgsqlStateDocumentTests
 
   public sealed class EmptyCatalog : CatalogAbstract;
 
-  private ServiceProvider Host(string dir)
+  private ServiceProvider Host(string dir, string? schema = "flowthru")
   {
     var services = new ServiceCollection();
-    services.AddSingleton(PostgresStateStores.Factory(_connectionString, "flowthru"));
+    services.AddSingleton(PostgresStateStores.Factory(_connectionString, schema));
     services.AddFlowthru(b =>
     {
       b.RegisterCatalog(_ => new EmptyCatalog());
@@ -256,18 +272,64 @@ public class NpgsqlStateDocumentTests
             "SELECT \"Content\" FROM flowthru.flowthru_state WHERE \"Key\" = 'metadata'"
           )
         )!;
-      var owned = JsonDocument.Parse(content).RootElement.GetProperty("OwnedNamespaces");
+      var root = JsonDocument.Parse(content).RootElement;
       Assert.That(
-        owned.EnumerateObject().Select(p => p.Name.Split('|')[^1]),
+        root.GetProperty("OwnedNamespaces").EnumerateObject().Select(p => p.Name.Split('|')[^1]),
         Is.EqualTo(new[] { "flowthru" })
+      );
+      Assert.That(
+        root.GetProperty("OwnedTables").EnumerateObject().Select(p => p.Name.Split('|')[^1]),
+        Is.EqualTo(new[] { "flowthru_state" })
       );
 
       CleanPlan applied;
       await using (var sp = Host(dir))
         applied = await sp.GetRequiredService<NamespaceCleaner>().ApplyAsync();
 
+      Assert.That(applied.Tables.Single().Done, Is.True, applied.Tables.Single().Failure);
       Assert.That(applied.Namespaces.Single().Done, Is.True, applied.Namespaces.Single().Failure);
       Assert.That(await SchemaExistsAsync("flowthru"), Is.False);
+    }
+    finally
+    {
+      Directory.Delete(dir, recursive: true);
+    }
+  }
+
+  [Test]
+  public async Task AnOwnedStateTableInPublic_IsDroppedLast_AndPublicStays()
+  {
+    var dir = Path.Combine(Path.GetTempPath(), $"flowthru-pg-state-{Guid.NewGuid():N}");
+    Directory.CreateDirectory(dir);
+    try
+    {
+      await using (var sp = Host(dir, schema: null))
+      {
+        var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("noop");
+        Assert.That(result.IsSuccess, Is.True, () => result.ToString());
+      }
+      Assert.That(
+        await ScalarAsync("SELECT to_regclass('public.flowthru_state')::text"),
+        Is.EqualTo("flowthru_state")
+      );
+
+      CleanPlan plan;
+      await using (var sp = Host(dir, schema: null))
+        plan = await sp.GetRequiredService<NamespaceCleaner>().PlanAsync();
+      CleanPlan applied;
+      await using (var sp = Host(dir, schema: null))
+        applied = await sp.GetRequiredService<NamespaceCleaner>().ApplyAsync();
+
+      var state = plan.Tables.Single();
+      Assert.That(state.Action, Is.EqualTo(CleanAction.Drop));
+      Assert.That(state.Table.Display, Does.StartWith("table \"flowthru_state\" on "));
+      Assert.That(plan.Namespaces, Is.Empty, "public is never Flowthru's");
+      Assert.That(applied.Tables.Single().Done, Is.True, applied.Tables.Single().Failure);
+      Assert.That(
+        await ScalarAsync("SELECT to_regclass('public.flowthru_state')::text"),
+        Is.Null.Or.EqualTo(DBNull.Value)
+      );
+      Assert.That(await SchemaExistsAsync("public"), Is.True);
     }
     finally
     {

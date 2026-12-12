@@ -19,7 +19,9 @@ materialise).
 
 A run creates what an item writes when it is missing: the table, the tables its foreign keys
 reference and, on PostgreSQL, its schema. It only adds, never on `--dry-run`, and never drops;
-`flowthru clean` drops the PostgreSQL schemas runs created, checking each one's object ID first.
+`flowthru clean` drops the tables runs created on PostgreSQL and SQLite, then each PostgreSQL
+schema runs created once it is empty, checking each one's object ID first. A table no run created
+is never dropped.
 
 ## Install
 
@@ -122,8 +124,9 @@ each document reads and writes through the context factory you registered.
   lock is its own row so its renewals never contend with the document's saves.
 - **Who creates the table.** A context without migrations gets it from Flowthru, created the
   first time an operation takes the state lock (never by a plan or a dry run). A PostgreSQL schema
-  other than `public` that Flowthru created for it is recorded like any other, and
-  `flowthru clean --apply` drops it after the namespaces whose records it holds. A context whose
+  other than `public` that Flowthru created for it, and the table itself, are recorded like any
+  other, and `flowthru clean --apply` drops them last, after everything whose records the table
+  holds, and only when it holds no record of something clean keeps. A context whose
   migrations create the table owns it: Flowthru never creates or drops it, so add a migration
   (`dotnet ef migrations add AddFlowthruState`) and apply it.
 - **Refused before the run** (FT3034): a context whose model doesn't map the table, one whose
@@ -153,8 +156,8 @@ public IItem<IEnumerable<Order>> Orders =>
 - A provider without tables (the in-memory provider) can't derive one: give the staging binding
   yourself with `.Staged(b => …)`.
 
-A run creates the staging schema and table, records a PostgreSQL schema it created, and
-`flowthru clean --apply` drops it. The staging table has the table's columns and keys but none of
+A run creates the staging schema and table, records each it created, and
+`flowthru clean --apply` drops the table, then the schema once it is empty. The staging table has the table's columns and keys but none of
 its foreign keys, so a child can be audited before its parents are published; the keys are
 enforced on publish. On PostgreSQL and SQLite the publish is one `DELETE` plus
 `INSERT … SELECT` inside the database, in a transaction; other relational providers copy the rows
