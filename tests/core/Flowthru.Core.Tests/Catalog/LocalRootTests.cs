@@ -222,6 +222,68 @@ public class LocalRootTests
   }
 
   [Test]
+  public async Task AConfiguredRootNothingUses_FailsPreFlight_SuggestingTheClosestRoot()
+  {
+    File.WriteAllText(Path.Combine(_raw, "companies.txt"), "acme");
+    var configuration = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?> { ["Flowthru:Roots:Rw"] = _raw })
+      .Build();
+
+    var result = await RunCompaniesToReport(b =>
+      b.UseConfiguration(configuration).BindRoot(Roots.Raw, _raw).BindRoot(Roots.Reports, _reports)
+    );
+
+    var stray = Causes(result).OfType<PreFlightError.RootOverrideReachesNothing>().Single();
+    Assert.That(stray.Key, Is.EqualTo("Flowthru:Roots:Rw"));
+    Assert.That(stray.Suggestion, Is.EqualTo("Raw"));
+    Assert.That(stray.RootsInUse, Is.EquivalentTo(new[] { "Raw", "Reports" }));
+    Assert.That(stray.Message, Does.Contain("Did you mean 'Raw'?"));
+    Assert.That(
+      Flowthru.Diagnostics.PreFlightErrorClassifier.Classify(stray).DiagnosticCode,
+      Is.EqualTo("FT3018")
+    );
+  }
+
+  [Test]
+  public async Task AMistypedRoot_ForARootNothingBinds_NamesBoth()
+  {
+    var configuration = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?> { ["Flowthru:Roots:Rw"] = _raw })
+      .Build();
+
+    var result = await RunCompaniesToReport(b =>
+      b.UseConfiguration(configuration).BindRoot(Roots.Reports, _reports)
+    );
+
+    var causes = Causes(result).ToList();
+    Assert.That(causes.OfType<PreFlightError.RootUnbound>().Single().Root, Is.EqualTo("Raw"));
+    Assert.That(
+      causes.OfType<PreFlightError.RootOverrideReachesNothing>().Single().Suggestion,
+      Is.EqualTo("Raw")
+    );
+  }
+
+  [Test]
+  public async Task AConfiguredRootTheHostBinds_PassesPreFlight_ThoughNoItemIsOnIt()
+  {
+    File.WriteAllText(Path.Combine(_raw, "companies.txt"), "acme");
+    File.WriteAllText(Path.Combine(_raw, "shuttles.txt"), "falcon");
+    var spare = LocalRoot.Named("Spare");
+    var configuration = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?> { ["Flowthru:Roots:spare"] = _raw })
+      .Build();
+
+    var result = await RunCompaniesToReport(b =>
+      b.UseConfiguration(configuration)
+        .BindRoot(Roots.Raw, _raw)
+        .BindRoot(Roots.Reports, _reports)
+        .BindRoot(spare, _reports)
+    );
+
+    Assert.That(result.IsSuccess, Is.True, () => result.ToString());
+  }
+
+  [Test]
   public async Task AConfiguredRelativeRoot_FailsPreFlight_NamingTheKey()
   {
     var configuration = new ConfigurationBuilder()
