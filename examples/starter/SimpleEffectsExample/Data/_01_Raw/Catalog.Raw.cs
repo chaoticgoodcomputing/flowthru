@@ -14,7 +14,6 @@ public partial class Catalog
   public IItem<string> ReportTemplate =>
     Declare(
       Item.Of<string>("ReportTemplate")
-        .CheckExists()
         .CheckConformsToSchema()
         .Bind(b => b.Text().AtPath("_01_Raw/Datasets/report-template.txt"))
     );
