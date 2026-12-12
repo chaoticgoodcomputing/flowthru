@@ -1,5 +1,6 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Extensions.Parquet.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Extensions.Parquet.Tests.Laws;
@@ -8,6 +9,7 @@ namespace Flowthru.Extensions.Parquet.Tests.Laws;
 /// Runs <see cref="IStreamableBindingLaws{TRow}"/> against the Parquet format
 /// (<see cref="ParquetFormat{TRow}"/>) on a local file.
 /// </summary>
+[LawsSubject(typeof(ParquetFormat<>))]
 [TestFixture]
 public class ParquetStreamableBindingLaws : IStreamableBindingLaws<FlatRow>
 {
