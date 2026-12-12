@@ -1,11 +1,13 @@
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Run;
 using Flowthru.Extensions.Metadata.Diagnostics.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Diagnostics;
 
 namespace Flowthru.Extensions.Metadata.Diagnostics.Tests.Laws;
 
 /// <summary>Runs <see cref="IPostRunMetadataProviderLaws"/> against <see cref="StepTimingProvider"/>.</summary>
+[LawsSubject(typeof(StepTimingProvider))]
 [TestFixture]
 public class StepTimingProviderLaws : IPostRunMetadataProviderLaws
 {
@@ -14,6 +16,7 @@ public class StepTimingProviderLaws : IPostRunMetadataProviderLaws
 }
 
 /// <summary>Runs <see cref="IPostRunMetadataProviderLaws"/> against <see cref="RunSummaryProvider"/>.</summary>
+[LawsSubject(typeof(RunSummaryProvider))]
 [TestFixture]
 public class RunSummaryProviderLaws : IPostRunMetadataProviderLaws
 {
@@ -25,6 +28,7 @@ public class RunSummaryProviderLaws : IPostRunMetadataProviderLaws
 /// Runs <see cref="IPostRunMetadataProviderLaws"/> against
 /// <see cref="OutputExistenceProvider"/>, reporting every output, missing or not.
 /// </summary>
+[LawsSubject(typeof(OutputExistenceProvider))]
 [TestFixture]
 public class OutputExistenceProviderLaws : IPostRunMetadataProviderLaws
 {
@@ -39,6 +43,7 @@ public class OutputExistenceProviderLaws : IPostRunMetadataProviderLaws
 /// Runs <see cref="IPostRunMetadataProviderLaws"/> against
 /// <see cref="RowCountProvider"/>, counting inputs and outputs.
 /// </summary>
+[LawsSubject(typeof(RowCountProvider))]
 [TestFixture]
 public class RowCountProviderLaws : IPostRunMetadataProviderLaws
 {
