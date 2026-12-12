@@ -65,13 +65,16 @@ public class ParquetBindingTests
   }
 
   [Test]
-  public void Description_WithoutOptions_ReportsOnlyThePath()
+  public void Description_WithoutOptions_ReportsOnlyTheRootAndPath()
   {
     var binding = Item.Of<IEnumerable<FlatRow>>("Rows")
       .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("rows.parquet"))
       .Binding!;
 
-    Assert.That(binding.Values.Keys, Is.EquivalentTo(new[] { BindingKeys.Path }));
+    Assert.That(
+      binding.Values.Keys,
+      Is.EquivalentTo(new[] { LocalMedium.RootKey, BindingKeys.Path })
+    );
   }
 
   [Test]

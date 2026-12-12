@@ -62,7 +62,7 @@ public class HttpMediumTests
   }
 
   [Test]
-  public void Configuration_RepointsTheBase_AndThePathIsntResolvedAgainstTheDataRoot()
+  public void Configuration_RepointsTheBase_AndThePathIsntUnderALocalRoot()
   {
     var configuration = new ConfigurationBuilder()
       .AddInMemoryCollection(

@@ -97,7 +97,7 @@ public class CsvBindingTests
   }
 
   [Test]
-  public void ResolvedDescription_ReadsTheFileUnderTheDataRoot()
+  public void ResolvedDescription_ReadsTheFileUnderItsRoot()
   {
     File.WriteAllText(Path.Combine(_root, "_01_Raw", "rows.csv"), "Id,Name,Value\n1,alpha,1.5\n");
     var context = new BindingContext().WithRoot(LocalRoot.Data, _root);
@@ -108,12 +108,10 @@ public class CsvBindingTests
     var resolved = context.Resolve("Rows", binding);
     var loaded = resolved.CreateAdapter(context).Load().Run().GetAwaiter().GetResult();
 
-    Assert.That(
-      ((FileBinding<IEnumerable<FlatRow>, CsvFormat<FlatRow>, LocalMedium>)resolved)
-        .MediumPart
-        .Path,
-      Is.EqualTo(Path.Combine(_root, "_01_Raw/rows.csv"))
-    );
+    var medium = ((FileBinding<IEnumerable<FlatRow>, CsvFormat<FlatRow>, LocalMedium>)resolved)
+      .MediumPart;
+    Assert.That(medium.Root, Is.EqualTo(LocalRoot.Data));
+    Assert.That(medium.Path, Is.EqualTo("_01_Raw/rows.csv"));
     var rows = ((EffResult<IEnumerable<FlatRow>>.Success)loaded).Value.ToList();
     Assert.That(rows, Has.Count.EqualTo(1));
     Assert.That(rows[0].Name, Is.EqualTo("alpha"));

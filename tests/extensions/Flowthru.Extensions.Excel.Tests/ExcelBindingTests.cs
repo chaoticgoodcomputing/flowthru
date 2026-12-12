@@ -54,6 +54,7 @@ public class ExcelBindingTests
       Is.EquivalentTo(
         new Dictionary<string, string>
         {
+          ["Root"] = "Data",
           ["Path"] = "products.xlsx",
           ["Sheet"] = "First",
           ["NullValues:0"] = "NA",
@@ -131,7 +132,8 @@ public class ExcelBindingTests
       .Binding!;
 
     Assert.That(
-      () => binding.CreateAdapter(BindingContext.Empty),
+      () =>
+        binding.CreateAdapter(new BindingContext().WithRoot(LocalRoot.Data, Path.GetTempPath())),
       Throws.InvalidOperationException.With.Message.Contain("WithSheet")
     );
   }
