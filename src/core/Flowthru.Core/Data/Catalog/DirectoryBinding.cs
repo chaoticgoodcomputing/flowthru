@@ -140,7 +140,7 @@ public sealed record DirectoryBinding<T>
       Path = values.TryGetValue(BindingKeys.Path, out var path) ? path : Path,
       Root =
         values.TryGetValue(LocalMedium.RootKey, out var root) && !string.IsNullOrWhiteSpace(root)
-          ? RootNamed(root)
+          ? LocalRoot.FromValue(LocalMedium.RootKey, root)
           : Root,
       FilePattern = values.TryGetValue(FilePatternKey, out var pattern) ? pattern : FilePattern,
     };
@@ -179,18 +179,6 @@ public sealed record DirectoryBinding<T>
     string.Equals(key, BindingKeys.Path, StringComparison.OrdinalIgnoreCase)
     || string.Equals(key, LocalMedium.RootKey, StringComparison.OrdinalIgnoreCase)
     || string.Equals(key, FilePatternKey, StringComparison.OrdinalIgnoreCase);
-
-  private static LocalRoot RootNamed(string name)
-  {
-    try
-    {
-      return LocalRoot.Named(name);
-    }
-    catch (ArgumentException ex)
-    {
-      throw BindingValues.Malformed(LocalMedium.RootKey, name, "a root name: " + ex.Message);
-    }
-  }
 }
 
 /// <summary>

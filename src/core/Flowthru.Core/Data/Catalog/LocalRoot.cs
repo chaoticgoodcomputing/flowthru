@@ -90,6 +90,25 @@ public sealed class LocalRoot : IEquatable<LocalRoot>
     return new LocalRoot(name);
   }
 
+  /// <summary>
+  /// The root a binding value names (<c>Flowthru:Catalog:&lt;Label&gt;:Root</c>),
+  /// Flowthru's own roots included.
+  /// </summary>
+  /// <exception cref="InvalidOperationException"><paramref name="name"/> isn't a usable name.</exception>
+  internal static LocalRoot FromValue(string key, string name)
+  {
+    if (string.Equals(name, WorkingDirectory.Name, StringComparison.OrdinalIgnoreCase))
+      return WorkingDirectory;
+    try
+    {
+      return Named(name);
+    }
+    catch (ArgumentException ex)
+    {
+      throw BindingValues.Malformed(key, name, "a root name: " + ex.Message);
+    }
+  }
+
   /// <inheritdoc/>
   public bool Equals(LocalRoot? other) =>
     other is not null && string.Equals(Name, other.Name, StringComparison.OrdinalIgnoreCase);

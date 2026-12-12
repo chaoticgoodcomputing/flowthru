@@ -147,20 +147,8 @@ public sealed partial record LocalMedium
     if (values.TryGetValue(BindingKeys.Path, out var path) && !string.IsNullOrWhiteSpace(path))
       medium = medium with { Path = path };
     if (values.TryGetValue(RootKey, out var name) && !string.IsNullOrWhiteSpace(name))
-      medium = medium with { Root = RootNamed(name) };
+      medium = medium with { Root = LocalRoot.FromValue(RootKey, name) };
     return medium;
-  }
-
-  private static LocalRoot RootNamed(string name)
-  {
-    try
-    {
-      return LocalRoot.Named(name);
-    }
-    catch (ArgumentException ex)
-    {
-      throw BindingValues.Malformed(RootKey, name, "a root name: " + ex.Message);
-    }
   }
 
   /// <inheritdoc/>
