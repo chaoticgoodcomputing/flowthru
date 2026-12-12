@@ -61,7 +61,8 @@ public static class FlowthruCli
   /// <c>ASPNETCORE_ENVIRONMENT</c>, then <c>Development</c>. The host selects
   /// it with <c>RegisterCatalog&lt;TCatalog&gt;().SelectEnvironment(environment)</c>
   /// and needn't parse <paramref name="args"/> itself, so <c>catalog list</c>,
-  /// <c>check</c> and runs name the environment the catalog was bound in.
+  /// <c>catalog checks</c>, <c>check</c> and runs name the environment the
+  /// catalog was bound in.
   /// </summary>
   /// <example>
   /// <code>
@@ -124,6 +125,11 @@ public static class FlowthruCli
     }
 
     if (parsed.ListCatalog)
+    {
+      return await ListCatalogAsync(provider).ConfigureAwait(false);
+    }
+
+    if (parsed.ListCatalogChecks)
     {
       IReadOnlyList<Flowthru.Data.Quality.CheckTimingRow> timings;
       try
@@ -264,6 +270,48 @@ public static class FlowthruCli
     {
       return null;
     }
+  }
+
+  /// <summary>
+  /// <c>flowthru catalog list</c>: print every registered catalog's items with
+  /// their effective bindings, secrets redacted. Exits <c>0</c> when every
+  /// item is listed, and <c>1</c> when a catalog selects an unknown environment
+  /// or an item can't be bound (the rest are still listed).
+  /// </summary>
+  private static async Task<int> ListCatalogAsync(IServiceProvider provider)
+  {
+    var inspector =
+      provider.GetService<Flowthru.Data.Catalog.CatalogInspector>()
+      ?? throw new InvalidOperationException(
+        "CatalogInspector is not registered. Call services.AddFlowthru(b => …) inside the "
+          + "configureServices callback."
+      );
+    IReadOnlyList<Flowthru.Data.Catalog.CatalogListing> catalogs;
+    try
+    {
+      catalogs = inspector.List();
+    }
+    catch (PreFlightFailedException ex)
+    {
+      await Console
+        .Error.WriteAsync(ConsoleErrorFormatter.FormatAll(ex.Errors))
+        .ConfigureAwait(false);
+      return 1;
+    }
+    await Console.Out.WriteAsync(CatalogListText.Render(catalogs)).ConfigureAwait(false);
+    var unbound =
+      catalogs.Count(c => c.Problem is not null)
+      + catalogs.Sum(c => c.Items.Count(i => i.Problem is not null));
+    if (unbound == 0)
+      return 0;
+    await Console
+      .Error.WriteLineAsync(
+        unbound == 1
+          ? "1 catalog or item couldn't be bound; it's marked ✗ above."
+          : $"{unbound} catalogs or items couldn't be bound; they're marked ✗ above."
+      )
+      .ConfigureAwait(false);
+    return 1;
   }
 
   /// <summary>

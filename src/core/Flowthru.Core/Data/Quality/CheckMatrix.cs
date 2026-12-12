@@ -74,7 +74,7 @@ public sealed record TimingHonoring(CheckAt Timing, Honoring Honoring);
 /// <summary>
 /// The resolved checks × timings matrix of a flow. It differs per
 /// environment, because binding traits do, so it's shown
-/// (<c>flowthru catalog list --env &lt;name&gt;</c>) rather than written in code.
+/// (<c>flowthru catalog checks --env &lt;name&gt;</c>) rather than written in code.
 /// </summary>
 public static class CheckMatrix
 {

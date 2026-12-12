@@ -19,7 +19,7 @@ public abstract record Stage : IClosedEnvironment
 /// <summary>
 /// The CLI owns environment selection. It resolves <c>--env</c>
 /// (then the environment variables, then <c>Development</c>) once and hands
-/// the name to the host's configure callback, so <c>catalog list</c> and a run
+/// the name to the host's configure callback, so <c>catalog list</c>, <c>catalog checks</c> and a run
 /// name the same environment; an unknown name fails pre-flight (FT3012).
 /// </summary>
 [TestFixture]
@@ -134,7 +134,19 @@ public class EnvironmentSelectionTests
     );
 
     Assert.That(exit, Is.EqualTo(0), () => _err.ToString());
-    Assert.That(_out.ToString(), Does.Contain("environment 'staging'"));
+    Assert.That(_out.ToString(), Does.Contain("Catalog 'StageCatalog', environment Staging"));
+  }
+
+  [Test]
+  public async Task CatalogChecks_NamesTheEnvironmentTheHostSelected()
+  {
+    var exit = await FlowthruCli.RunStandaloneAsync(
+      ["catalog", "checks", "--env", "staging"],
+      Configure
+    );
+
+    Assert.That(exit, Is.EqualTo(0), () => _err.ToString());
+    Assert.That(_out.ToString(), Does.Contain("Check timings in environment 'staging'"));
   }
 
   [Test]
@@ -162,11 +174,14 @@ public class EnvironmentSelectionTests
     );
   }
 
-  [Test]
-  public async Task AnUnknownEnvironment_FailsCatalogListWithFT3012_ListingTheCases()
+  [TestCase("list")]
+  [TestCase("checks")]
+  public async Task AnUnknownEnvironment_FailsCatalogCommandsWithFT3012_ListingTheCases(
+    string command
+  )
   {
     var exit = await FlowthruCli.RunStandaloneAsync(
-      ["catalog", "list", "--env", "Prod"],
+      ["catalog", command, "--env", "Prod"],
       Configure
     );
 

@@ -8,7 +8,7 @@ namespace Flowthru.Validation.PreFlight;
 /// The hermetic pre-flight check that every timing a Catalog Developer asked
 /// for explicitly (<c>at:</c>) can be honored on the access path each step
 /// uses (<see cref="CheckHonoring"/>). A timing left to <c>Auto</c> narrows
-/// instead, and <c>catalog list</c> shows the narrowing. It reads only the
+/// instead, and <c>catalog checks</c> shows the narrowing. It reads only the
 /// flow's shape and declared traits, so it runs at every scope.
 /// </summary>
 internal static class CheckHonoringPreFlight

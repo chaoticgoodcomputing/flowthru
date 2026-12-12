@@ -294,6 +294,12 @@ public abstract class CatalogAbstract
     )
     {
       BoundImplicitly = declared is null,
+      BindingListing = BindingListing.Of(
+        item.Label,
+        binding,
+        bindsImplicitly: declared is null,
+        context.ConfiguredKeys(item.Label)
+      ),
       Capabilities = capabilities,
       Staging = ItemStaging.Of(binding, itemContext),
       StagingItem = staging,
@@ -349,6 +355,12 @@ public abstract class CatalogAbstract
       structuralChecks: staging.StructuralChecks
     )
     {
+      BindingListing = BindingListing.Of(
+        label,
+        staging,
+        bindsImplicitly: false,
+        context.ConfiguredKeys(label)
+      ),
       Capabilities = capabilities,
       Staging = ItemStaging.OfStagingItem(staging, stagingContext),
     };

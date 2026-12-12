@@ -35,6 +35,9 @@ namespace Flowthru.Cli;
 ///     <c>FlowthruEnvironment.FromArgs</c> and recorded in
 ///     <see cref="CliArguments.Environment"/>. <see cref="FlowthruCli"/> resolves
 ///     it (with the environment variables) and passes the name to the host.</item>
+///   <item><c>catalog list</c> — print every registered catalog's items with their
+///     effective bindings in the environment; <c>catalog checks</c> — print the
+///     check-timing matrix. Both take only <c>--env</c>.</item>
 ///   <item><c>check [--item &lt;labels&gt;] [--force]</c> — evaluate the <c>OnDemand</c>
 ///     checks against stored data; <c>--item</c> and <c>--force</c> are
 ///     accepted only after <c>check</c>.</item>
@@ -115,10 +118,16 @@ public sealed record CliArguments(
   public string? Environment { get; init; }
 
   /// <summary>
-  /// <c>true</c> for <c>catalog list</c>: print the checks × timings matrix
-  /// instead of running.
+  /// <c>true</c> for <c>catalog list</c>: print every registered catalog's
+  /// items with their effective bindings instead of running.
   /// </summary>
   public bool ListCatalog { get; init; }
+
+  /// <summary>
+  /// <c>true</c> for <c>catalog checks</c>: print the checks × timings matrix
+  /// instead of running.
+  /// </summary>
+  public bool ListCatalogChecks { get; init; }
 
   /// <summary>
   /// <c>true</c> for <c>check</c>: evaluate the <c>OnDemand</c> checks against
@@ -225,7 +234,17 @@ public static class ArgumentParser
     // FlowthruEnvironment owns the --env rules (both spellings, last wins,
     // a value is required); the loop below only skips its tokens.
     var environment = FlowthruEnvironment.FromArgs(args);
+    if (
+      args.Count >= 1
+      && args[0] == "catalog"
+      && (args.Count < 2 || args[1] is not ("list" or "checks"))
+    )
+      throw new ArgumentException(
+        "catalog takes a subcommand: `catalog list` (the items and their bindings) or "
+          + "`catalog checks` (the check timings)."
+      );
     var listCatalog = args.Count >= 2 && args[0] == "catalog" && args[1] == "list";
+    var listCatalogChecks = args.Count >= 2 && args[0] == "catalog" && args[1] == "checks";
     var runChecks = args.Count >= 1 && args[0] == "check";
     var checkItems = new List<string>();
     var forceChecks = false;
@@ -248,6 +267,7 @@ public static class ArgumentParser
 
     var command =
       listCatalog ? CatalogListCommand
+      : listCatalogChecks ? CatalogChecksCommand
       : runChecks ? "check"
       : migrate ? "migrate"
       : adopt ? "clean adopt"
@@ -257,7 +277,7 @@ public static class ArgumentParser
 
     for (
       var i =
-        listCatalog || adopt ? 2
+        listCatalog || listCatalogChecks || adopt ? 2
         : runChecks || migrate || clean || unlock ? 1
         : 0;
       i < args.Count;
@@ -445,6 +465,7 @@ public static class ArgumentParser
     {
       Environment = environment,
       ListCatalog = listCatalog,
+      ListCatalogChecks = listCatalogChecks,
       RunChecks = runChecks,
       CheckItems = checkItems,
       ForceChecks = forceChecks,
@@ -469,6 +490,7 @@ public static class ArgumentParser
 
   private const string RunCommand = "run";
   private const string CatalogListCommand = "catalog list";
+  private const string CatalogChecksCommand = "catalog checks";
 
   /// <summary>
   /// The flags each command takes. A flag another command takes is refused
@@ -497,6 +519,7 @@ public static class ArgumentParser
       "--lease",
     ],
     [CatalogListCommand] = [],
+    [CatalogChecksCommand] = [],
     ["check"] = ["--item", "--force", "--wait", "--lease"],
     ["migrate"] = ["--apply", "--catalog", "--all", "--wait", "--lease"],
     ["clean"] = ["--apply", "--catalog", "--wait", "--lease"],
@@ -661,6 +684,7 @@ public static class ArgumentParser
   public const string HelpText =
     "Usage: <program> [options]\n"
     + "       <program> catalog list [--env <name>]\n"
+    + "       <program> catalog checks [--env <name>]\n"
     + "       <program> check [--env <name>] [--item <labels>] [--force]\n"
     + "       <program> migrate [--apply] [--catalog <labels> | --all]\n"
     + "       <program> clean [--apply] [--catalog <labels>]\n"
@@ -668,7 +692,10 @@ public static class ArgumentParser
     + "       <program> unlock [<holders> | --all] [--apply [--force]]\n"
     + "\n"
     + "Commands:\n"
-    + "  catalog list                     Print each item check's resolved timings (where it\n"
+    + "  catalog list                     Print every registered catalog's items: type, binding\n"
+    + "                                   in the environment (values from configuration named,\n"
+    + "                                   secrets redacted), constraints, description; runs nothing\n"
+    + "  catalog checks                   Print each item check's resolved timings (where it\n"
     + "                                   runs, can run, or can't) in the environment; runs nothing\n"
     + "  check                            Evaluate the OnDemand checks against stored data;\n"
     + "                                   exits with the number of checked items marked invalid\n"

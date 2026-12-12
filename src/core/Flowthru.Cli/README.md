@@ -40,7 +40,8 @@ would use under any host works here unchanged.
 
 A Catalog with several environments takes the two-argument callback. The CLI resolves the
 environment once (`--env`, then `DOTNET_ENVIRONMENT`, then `ASPNETCORE_ENVIRONMENT`, then
-`Development`) and passes the name in, so runs, `catalog list` and `check` all use the same one:
+`Development`) and passes the name in, so runs, `catalog list`, `catalog checks` and `check` all
+use the same one:
 
 ```csharp
 public static Task<int> Main(string[] args) =>
@@ -52,6 +53,52 @@ public static Task<int> Main(string[] args) =>
 A name that matches no environment fails pre-flight with `FT3012` and lists the valid names.
 `--env` given to a host whose catalogs select no environment (the one-argument callback) is a
 usage error (exit `2`): it would change nothing.
+
+## Listing the catalog
+
+`catalog list` prints every registered catalog, the ones holding Flowthru's own state included,
+and each item as the environment binds it. It builds no Flow, takes no lock and reads no data:
+
+```bash
+dotnet run -- catalog list --env Production
+```
+
+```text
+Catalog 'Catalog', environment Production (16 items)
+
+  Companies: IEnumerable<CompanySchema>
+    Raw company data imported from external sources.
+    binding      csv on local
+      Path  /srv/spaceflights/_01_Raw/companies.csv  ← Flowthru:Catalog:Companies:Path
+    constraints  read-only
+    metadata     grain = one row per company
+
+  ModelInputTable: IEnumerable<ModelInputTableSchema>
+    binding      efcore-table using IDbContextFactory<SpaceflightsDbContext>
+      AllowEmpty  false
+```
+
+Each item shows its type, its `<summary>` and custom doc elements, its format and medium (or
+store), each binding value after configuration overrides and the data root, its constraints, and
+its opt-ins (`persistent`, `transient`, `staged`, …) with its staging item's binding. A value
+configuration set names its key (`← Flowthru:Catalog:<Label>:<Key>`). A key configured under an
+item that matches none of its binding's values is flagged with `⚠`: the binding ignores it, so it
+is usually a typo. An item whose binding can't be built is marked `✗` with the reason; the rest
+are still listed, and the command exits `1`.
+
+Secrets are never printed. A value whose key names a secret (one containing `password`, `pwd`,
+`secret`, `token`, `credential`, `apikey`, `accesskey`, `accountkey`, `privatekey`,
+`connectionstring`, `signature` or `authorization`) shows `[redacted]`, as does a value shaped
+like a connection string (`Host=…;Password=…`), whatever its key. A URI keeps its scheme, host and
+path, and its user information and query show `[redacted]`. A key configured but ignored is shown
+without its value.
+
+`catalog checks` prints each check's resolved timings in the environment instead: where it runs,
+can run, or can't, with observations and resource checks:
+
+```bash
+dotnet run -- catalog checks --env Production
+```
 
 ## Checking stored data on demand
 
@@ -110,7 +157,8 @@ dotnet run -- check --env Production --wait 5m      # 30s, 5m, 1h, 500ms or 00:0
 dotnet run -- --wait 30s                            # a run waits for a check to finish
 ```
 
-`--dry-run`, `migrate` and `clean` without `--apply`, and `catalog list` take no lock. A run
+`--dry-run`, `migrate` and `clean` without `--apply`, `catalog list` and `catalog checks` take no
+lock. A run
 with `--validation-depth none` goes ahead unlocked, with a warning.
 
 Each holder's entry lasts a lease, 30 seconds by default, and the holder renews it every third of

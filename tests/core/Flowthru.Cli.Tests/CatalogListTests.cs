@@ -1,176 +1,260 @@
 using Flowthru.Cli;
 using Flowthru.Data.Catalog;
-using Flowthru.Flow;
+using Flowthru.Data.Storage;
 using Flowthru.Hosting;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Flowthru.Cli.Tests;
 
 /// <summary>
-/// <c>flowthru catalog list --env &lt;name&gt;</c> prints the resolved
-/// checks × timings matrix of the registered flows, and runs nothing.
+/// <c>flowthru catalog list --env &lt;name&gt;</c> prints every registered
+/// catalog's items: type, description, effective binding (naming the
+/// configuration key behind each override), constraints, opt-ins and custom
+/// metadata, with secrets redacted. It builds no flow and runs nothing.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
 public class CatalogListTests
 {
-  public sealed record Order(string Id);
+  public sealed record Order : Flowthru.Data.Schema.IStructuredSerializable
+  {
+    public int Id { get; init; }
+  }
 
-  public sealed class OrdersCatalog : CatalogAbstract
+  public sealed class ShopCatalog : CatalogAbstract<Stage>
   {
     public IItem<IEnumerable<Order>> Orders =>
       Declare(
         Item.Of<IEnumerable<Order>>("Orders")
-          .CheckEach(condition: o => o.Id.Length > 0, label: "ids should not be blank")
+          .ReadOnly()
+          .Bind(
+            (env, b) =>
+              env switch
+              {
+                Stage.Development => b.Json().AtPath("dev/orders.json"),
+                Stage.Staging => b.Json().AtPath("staging/orders.json"),
+              }
+          )
       );
 
-    public IItem<IEnumerable<Order>> Copy => Declare(Item.Of<IEnumerable<Order>>("OrdersCopy"));
+    public IItem<IEnumerable<Order>> Totals =>
+      Declare(
+        Item.Of<IEnumerable<Order>>("Totals").Staged().Bind(b => b.Json().AtPath("totals.json"))
+      );
+
+    public IItem<int> Remote => Declare(Item.Of<int>("Remote").Bind(_ => new RemoteBinding()));
   }
 
-  [Test]
-  public void CatalogList_ParsesAsItsOwnCommand_WithAnEnvironment()
+  public sealed class BrokenCatalog : CatalogAbstract
   {
-    var parsed = ArgumentParser.Parse(new[] { "catalog", "list", "--env", "Staging" });
+    public IItem<int> Fine => Declare(Item.Of<int>("Fine").Bind(b => b.Memory()));
+
+    public IItem<int> Broken => Declare(Item.Of<int>("Broken").Bind(_ => new BrokenBinding()));
+  }
+
+  private StringWriter _out = null!;
+  private StringWriter _err = null!;
+  private string _root = null!;
+
+  [OneTimeSetUp]
+  public void Document() =>
+    // What the catalog generator registers from the property's doc comment.
+    CatalogItemMetadata.Register(
+      typeof(ShopCatalog),
+      nameof(ShopCatalog.Orders),
+      "Orders placed in the shop.",
+      new Dictionary<string, string> { ["grain"] = "one row per order" }
+    );
+
+  [SetUp]
+  public void Capture()
+  {
+    _out = new StringWriter();
+    _err = new StringWriter();
+    Console.SetOut(_out);
+    Console.SetError(_err);
+    _root = Path.Combine(Path.GetTempPath(), "flowthru-catalog-list-" + Guid.NewGuid());
+  }
+
+  [TearDown]
+  public void Release()
+  {
+    Console.SetOut(new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true });
+    Console.SetError(new StreamWriter(Console.OpenStandardError()) { AutoFlush = true });
+    _out.Dispose();
+    _err.Dispose();
+  }
+
+  private Task<int> Run(string[] args, Dictionary<string, string?>? configuration = null) =>
+    FlowthruCli.RunStandaloneAsync(
+      args,
+      (services, environment) =>
+        services.AddFlowthru(b =>
+        {
+          b.UseConfiguration(
+            new ConfigurationBuilder()
+              .AddInMemoryCollection(configuration ?? new Dictionary<string, string?>())
+              .Build()
+          );
+          b.UseDataRoot(_root);
+          b.RegisterCatalog<ShopCatalog>().SelectEnvironment(environment);
+        })
+    );
+
+  [Test]
+  public void CatalogList_ParsesAsItsOwnCommand()
+  {
+    var parsed = ArgumentParser.Parse(["catalog", "list", "--env", "Staging"]);
 
     Assert.That(parsed.ListCatalog, Is.True);
-    Assert.That(parsed.Environment, Is.EqualTo("Staging"));
+    Assert.That(parsed.ListCatalogChecks, Is.False);
+  }
+
+  [TestCase("catalog")]
+  [TestCase("catalog", "lsit")]
+  public async Task Catalog_WithoutListOrChecks_IsAUsageError(params string[] args)
+  {
+    var exit = await Run(args);
+
+    Assert.That(exit, Is.EqualTo(2));
+    Assert.That(_err.ToString(), Does.Contain("`catalog list`").And.Contain("`catalog checks`"));
   }
 
   [Test]
-  public async Task CatalogList_PrintsTheCheckTimingMatrix_AndRunsNothing()
+  public async Task CatalogList_PrintsEachItemsBindingInTheEnvironment_AndNoMatrix()
   {
-    var output = new StringWriter();
-    Console.SetOut(output);
-    Console.SetError(new StringWriter());
-    var ran = false;
+    var exit = await Run(["catalog", "list", "--env", "Staging"]);
 
-    var exit = await FlowthruCli.RunStandaloneAsync(
-      new[] { "catalog", "list" },
-      services =>
-        services.AddFlowthru(b =>
-        {
-          b.RegisterCatalog(_ => new OrdersCatalog());
-          b.RegisterFlow<OrdersCatalog>(
-            "main",
-            c =>
-              FlowBuilder.CreateFlow(
-                "main",
-                p =>
-                  p.AddStep<IEnumerable<Order>, IEnumerable<Order>>(
-                    "copy",
-                    rows =>
-                    {
-                      ran = true;
-                      return rows;
-                    },
-                    c.Orders,
-                    c.Copy
-                  )
-              )
-          );
-        })
-    );
-
-    Assert.That(exit, Is.EqualTo(0));
-    Assert.That(ran, Is.False);
-    var text = output.ToString();
-    Assert.That(text, Does.Contain("Check timings in environment"));
-    Assert.That(text, Does.Contain("Orders (in memory)"));
-    Assert.That(text, Does.Contain("ids should not be blank"));
-  }
-
-  // ── Observations and resource checks are listed too ──────────────────────
-
-  public sealed class Warehouse;
-
-  public sealed class ObservedCatalog : CatalogAbstract
-  {
-    public IItem<IEnumerable<Order>> Orders =>
-      Declare(
-        Item.Of<IEnumerable<Order>>("Orders")
-          .Observe(metric: rows => rows.Count(), label: "order count")
-          .Bind(_ => new WarehouseBinding())
-      );
-
-    public IItem<IEnumerable<Order>> Copy => Declare(Item.Of<IEnumerable<Order>>("OrdersCopy"));
+    Assert.That(exit, Is.EqualTo(0), () => _err.ToString());
+    var text = _out.ToString();
+    Assert.That(text, Does.Contain("Catalog 'ShopCatalog', environment Staging (3 items)"));
+    Assert.That(text, Does.Contain("  Orders: IEnumerable<Order>"));
+    Assert.That(text, Does.Contain("    Orders placed in the shop."));
+    Assert.That(text, Does.Contain("    binding      json on local"));
+    Assert.That(text, Does.Contain($"Path  {Path.Combine(_root, "staging/orders.json")}"));
+    Assert.That(text, Does.Contain("    constraints  read-only"));
+    Assert.That(text, Does.Contain("    metadata     grain = one row per order"));
+    Assert.That(text, Does.Contain("    declared     staged"));
+    Assert.That(text, Does.Contain("    staging      Totals.Staging, json on local"));
+    Assert.That(text, Does.Not.Contain("Check timings"));
   }
 
   [Test]
-  public async Task CatalogList_ListsObservations_AndOnDemandResourceChecks()
+  public async Task CatalogList_NamesTheConfigurationKeyBehindAnOverride_AndAnIgnoredOne()
   {
-    var output = new StringWriter();
-    Console.SetOut(output);
-    Console.SetError(new StringWriter());
-
-    var exit = await FlowthruCli.RunStandaloneAsync(
-      new[] { "catalog", "list" },
-      services =>
-        services.AddFlowthru(b =>
-        {
-          b.RegisterCatalog(_ => new ObservedCatalog());
-          b.RegisterFlow<ObservedCatalog>(
-            "main",
-            c =>
-              FlowBuilder.CreateFlow(
-                "main",
-                p =>
-                  p.AddStep<IEnumerable<Order>, IEnumerable<Order>>(
-                    "copy",
-                    rows => rows,
-                    c.Orders,
-                    c.Copy
-                  )
-              )
-          );
-        })
+    var exit = await Run(
+      ["catalog", "list"],
+      new()
+      {
+        ["Flowthru:Catalog:Orders:Path"] = "/srv/orders.json",
+        ["Flowthru:Catalog:Orders:Pth"] = "/srv/typo.json",
+      }
     );
 
-    Assert.That(exit, Is.EqualTo(0));
-    var lines = output.ToString().Split('\n');
-    Assert.That(lines, Has.Some.Contains("Warehouse (shared resource)"));
+    Assert.That(exit, Is.EqualTo(0), () => _err.ToString());
+    var text = _out.ToString();
+    Assert.That(text, Does.Contain("Path  /srv/orders.json  ← Flowthru:Catalog:Orders:Path"));
     Assert.That(
-      lines.Single(l => l.Contains("warehouse should answer")).TrimEnd(),
-      Does.EndWith("○  ○  -  -  -  ●"),
-      "a resource check pinned to OnDemand shows"
+      text,
+      Does.Contain(
+        "⚠ Flowthru:Catalog:Orders:Pth matches no value of the json binding, so it is ignored"
+      )
+    );
+    Assert.That(text, Does.Not.Contain("typo.json"), "an ignored key's value isn't printed");
+  }
+
+  [Test]
+  public async Task CatalogList_NeverPrintsASecret()
+  {
+    var exit = await Run(
+      ["catalog", "list"],
+      new() { ["Flowthru:Catalog:Remote:Endpoint"] = "https://svc:hunter2@api.example/v1?sig=zz9" }
+    );
+
+    Assert.That(exit, Is.EqualTo(0), () => _err.ToString());
+    var text = _out.ToString();
+    Assert.That(text, Does.Contain("Password    [redacted]"));
+    Assert.That(text, Does.Contain("Connection  [redacted]"));
+    Assert.That(
+      text,
+      Does.Contain(
+        "Endpoint    https://[redacted]@api.example/v1?[redacted]  ← Flowthru:Catalog:Remote:Endpoint"
+      )
     );
     Assert.That(
-      lines.Single(l => l.Contains("order count")).TrimEnd(),
-      Does.StartWith("  ◆ order count").And.EndWith("-  ○  -  -  ●  ●"),
-      "an observation shows with its resolved timings"
+      text + _err,
+      Does.Not.Contain("s3cr3t").And.Not.Contain("hunter2").And.Not.Contain("zz9")
     );
   }
 
-  private sealed record WarehouseBinding : IBinding<IEnumerable<Order>>
+  [Test]
+  public async Task CatalogList_ListsTheRest_WhenAnItemCantBeBound_AndExitsOne()
   {
-    public global::Flowthru.Data.Quality.StructuralChecks<
-      IEnumerable<CatalogListTests.Order>
-    > StructuralChecks =>
-      global::Flowthru.Data.Quality.StructuralChecks<IEnumerable<CatalogListTests.Order>>.Standard;
-    public global::Flowthru.Data.Catalog.BindingTraits Traits =>
-      global::Flowthru.Data.Catalog.BindingTraits.Default;
+    var exit = await FlowthruCli.RunStandaloneAsync(
+      ["catalog", "list"],
+      services => services.AddFlowthru(b => b.RegisterCatalog(_ => new BrokenCatalog()))
+    );
 
+    Assert.That(exit, Is.EqualTo(1));
+    var text = _out.ToString();
+    Assert.That(text, Does.Contain("  Fine: Int32"));
+    Assert.That(text, Does.Contain("  Broken: Int32"));
+    Assert.That(text, Does.Contain("✗ couldn't be bound: no warehouse here"));
+    Assert.That(_err.ToString(), Does.Contain("1 catalog or item couldn't be bound"));
+  }
+
+  // ── Bindings ───────────────────────────────────────────────────────────
+
+  private sealed record RemoteBinding : IBinding<int>
+  {
+    public string Format => "remote";
+
+    public IReadOnlyDictionary<string, string> Values { get; init; } =
+      new Dictionary<string, string>
+      {
+        ["Password"] = "s3cr3t",
+        ["Connection"] = "Host=db;Password=s3cr3t",
+        ["Endpoint"] = "https://api.example/v1",
+      };
+
+    public IBinding<int> WithValues(IReadOnlyDictionary<string, string> values) =>
+      this with
+      {
+        Values = Values.ToDictionary(v => v.Key, v => values.GetValueOrDefault(v.Key, v.Value)),
+      };
+
+    public IReadOnlyList<Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies => [];
+
+    public IReadOnlyList<Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
+
+    public Flowthru.Data.Quality.StructuralChecks<int> StructuralChecks =>
+      Flowthru.Data.Quality.StructuralChecks<int>.Standard;
+
+    public BindingTraits Traits => BindingTraits.Default;
+
+    public IStorageAdapter<int> CreateAdapter(BindingContext context) =>
+      new MemoryStorageAdapter<int>();
+  }
+
+  private sealed record BrokenBinding : IBinding<int>
+  {
     public string Format => "warehouse";
 
     public IReadOnlyDictionary<string, string> Values { get; } = new Dictionary<string, string>();
 
-    public IBinding<IEnumerable<Order>> WithValues(IReadOnlyDictionary<string, string> values) =>
-      this;
+    public IBinding<int> WithValues(IReadOnlyDictionary<string, string> values) => this;
 
-    public IReadOnlyList<Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
-      [Flowthru.Validation.Runtime.ServiceDependency.Of<Warehouse>()];
+    public IReadOnlyList<Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies => [];
 
-    public IReadOnlyList<Flowthru.Data.Quality.ResourceCheck> ResourceChecks =>
-      Flowthru
-        .Data.Quality.Resource.Of(Flowthru.Validation.Runtime.ServiceDependency.Of<Warehouse>())
-        .Using<Warehouse>()
-        .Check(
-          condition: (_, _) => Task.FromResult(true),
-          label: "warehouse should answer",
-          at: Flowthru.Data.Quality.CheckAt.OnDemand
-        );
+    public IReadOnlyList<Flowthru.Data.Quality.ResourceCheck> ResourceChecks => [];
 
-    public Flowthru.Data.Storage.IStorageAdapter<IEnumerable<Order>> CreateAdapter(
-      BindingContext context
-    ) => new Flowthru.Data.Storage.MemoryStorageAdapter<IEnumerable<Order>>();
+    public Flowthru.Data.Quality.StructuralChecks<int> StructuralChecks =>
+      Flowthru.Data.Quality.StructuralChecks<int>.Standard;
+
+    public BindingTraits Traits => BindingTraits.Default;
+
+    public IStorageAdapter<int> CreateAdapter(BindingContext context) =>
+      throw new InvalidOperationException("no warehouse here");
   }
 }
