@@ -243,7 +243,7 @@ export function contextFixHint(value, all = contexts()) {
 /** Find a directory anywhere under the conventional roots whose basename is `name`. */
 function findDirectoryNamed(name) {
   if (!name || name.includes('/')) return null;
-  const roots = ['src/core', 'src/extensions', 'src/tools', 'tests/core', 'tests/extensions', 'examples', 'src', 'tests', 'docs'];
+  const roots = ['src/core', 'src/extensions', 'tests/core', 'tests/extensions', 'examples', 'src', 'tests', 'docs'];
   for (const root of roots) {
     const candidate = join(ROOT, root, name);
     try {

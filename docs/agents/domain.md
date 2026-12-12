@@ -8,7 +8,7 @@ Behavioral rules for agent *output* when working in Flowthru. The canonical sour
 | Flow / Catalog Developer vocabulary + example structure conventions | `/examples/CONTRIBUTING.md` | `scripts/agents/hooks/on-start/load-examples-contributing.js` |
 | Documentation tone / Diátaxis framework | `/docs/CONTRIBUTING.md` | (read on demand when touching `docs/`) |
 
-Other per-context CONTRIBUTING files — `src/core/`, `src/extensions/`, `src/tools/`, `tests/core/`, `tests/extensions/` — are read on demand when working in those areas.
+Other per-context CONTRIBUTING files — `src/core/`, `src/extensions/`, `tests/core/`, `tests/extensions/` — are read on demand when working in those areas.
 
 ## Never create `CONTEXT.md` or `CONTEXT-MAP.md`
 

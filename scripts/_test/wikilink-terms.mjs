@@ -6,8 +6,8 @@
  * Before this gate there was NO wikilink resolution anywhere in the repo:
  * `scripts/_test/skill-links.mjs` parses standard Markdown links only, so a
  * `[[Term]]` pointing at nothing was invisible. Three had already rotted unnoticed:
- * two in `tests/extensions/CONTRIBUTING.md` and one in
- * `src/tools/flowthru-vscode/README.md`.
+ * two in `tests/extensions/CONTRIBUTING.md` and one in a since-removed
+ * VSCode extension's README.
  *
  * Two distinct failures:
  *

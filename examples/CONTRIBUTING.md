@@ -255,7 +255,7 @@ The `Kedro*` prefix on older projects is historical — they were direct ports o
 
 ## Local State
 
-Flowthru tooling (notably the Inspector) writes per-project local state under `.flowthru/` — pre-flight Manifest snapshots, cache manifests, log archives, user preferences, and by default the recorded metadata. Every Flowthru project's `.gitignore` should include:
+Flowthru writes per-project local state under `.flowthru/` — pre-flight Manifest snapshots, cache manifests, log archives, user preferences, and by default the recorded metadata. Every Flowthru project's `.gitignore` should include:
 
 ```
 .flowthru/

@@ -16,9 +16,9 @@ comment:
 flags:
   .:
     carryforward: true
-  docs:
+  agents:
     carryforward: true
-  flowthru-vscode:
+  docs:
     carryforward: true
   Flowthru.Cli.Tests:
     carryforward: true
