@@ -13,8 +13,10 @@ namespace Flowthru.Core.SourceGenerators.Catalog;
 /// Incremental source generator that emits <c>partial</c> property bodies
 /// for catalog properties annotated with <c>[JsonItem("path")]</c>. The
 /// generated body declares the item bound to a JSON file,
-/// <c>Declare(Item.Of&lt;T&gt;("Name").Bind(b =&gt; b.Json().AtPath("path")))</c>,
-/// with the property's name as the label and the path from the attribute.
+/// <c>Declare(Item.Of&lt;T&gt;("Name").Bind(b =&gt; b.Json().OnLocal(LocalRoot.Data).At("path")))</c>,
+/// with the property's name as the label and the path from the attribute: a
+/// relative path is under the well-known <c>LocalRoot.Data</c>, and an
+/// absolute one is bound with <c>AtPath</c>.
 /// </summary>
 [Generator]
 public sealed class CatalogPropertyGenerator : IIncrementalGenerator
@@ -192,8 +194,11 @@ public sealed class CatalogPropertyGenerator : IIncrementalGenerator
         sb.AppendLine(
           $"  public partial global::Flowthru.Data.Catalog.IItem<{containerType}> {item.PropertyName} =>"
         );
+        var location = LocalPathSyntax.IsAbsoluteOrUri(item.Path)
+          ? $"AtPath(\"{pathLiteral}\")"
+          : $"OnLocal(global::Flowthru.Data.Catalog.LocalRoot.Data).At(\"{pathLiteral}\")";
         sb.AppendLine(
-          $"    Declare(global::Flowthru.Data.Catalog.Item.Of<{containerType}>(\"{item.PropertyName}\").Bind(b => b.Json().AtPath(\"{pathLiteral}\")));"
+          $"    Declare(global::Flowthru.Data.Catalog.Item.Of<{containerType}>(\"{item.PropertyName}\").Bind(b => b.Json().{location}));"
         );
         sb.AppendLine();
       }
