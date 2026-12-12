@@ -91,7 +91,7 @@ public class Program
       // UseConfiguration registers the IConfiguration so the Catalog's
       // configuration-bound options items can resolve their sections.
       flowthru.UseConfiguration(configuration);
-      // Relative AtPath(...) values in the catalogs resolve against this root.
+      // The catalogs' items are on LocalRoot.Data, under this directory.
       flowthru.BindRoot(LocalRoot.Data, dataPath);
       // Flowthru's own state lives in the production database, in the
       // flowthru_state table ProductionDbContext maps with AddFlowthruState():

@@ -50,14 +50,14 @@ public class SizedBenchmarkCatalog : CatalogAbstract
         // The engine path reads it in place.
         .ByteAddressable()
         .CheckConformsToSchema()
-        .Bind(b => b.Parquet().AtPath(RawReadingsPath(RowCount)))
+        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At(RawReadingsPath(RowCount)))
     );
 
   /// <summary>The eager LINQ path's output for this size.</summary>
   public IItem<IEnumerable<OptimizedReadingRow>> EagerOptimized =>
     Declare(
       Item.Of<IEnumerable<OptimizedReadingRow>>($"optimized_eager_{RowCount}")
-        .Bind(b => b.Parquet().AtPath(EagerOptimizedPath(RowCount)))
+        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At(EagerOptimizedPath(RowCount)))
     );
 
   /// <summary>The DuckDB engine path's output for this size.</summary>
@@ -65,7 +65,7 @@ public class SizedBenchmarkCatalog : CatalogAbstract
     Declare(
       Item.Of<IEnumerable<OptimizedReadingRow>>($"optimized_engine_{RowCount}")
         .ByteAddressable()
-        .Bind(b => b.Parquet().AtPath(EngineOptimizedPath(RowCount)))
+        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At(EngineOptimizedPath(RowCount)))
     );
 
   // Path builders, under LocalRoot.Data, are shared with the harness so

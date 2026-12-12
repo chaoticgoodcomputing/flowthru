@@ -88,7 +88,7 @@ public class Program
     services.AddFlowthru(flowthru =>
     {
       flowthru.UseConfiguration(configuration);
-      // Relative AtPath(...) values in the catalog resolve against this root.
+      // The catalog's items are on LocalRoot.Data, under this directory.
       flowthru.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"));
       flowthru.RegisterCatalog(_ => new Catalog());
 

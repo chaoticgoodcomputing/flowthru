@@ -108,7 +108,7 @@ public class Program
         python.VenvPath = outputPath;
       });
 
-      // Relative AtPath(...) values in CoreCatalog resolve against this root.
+      // CoreCatalog's items are on LocalRoot.Data, under this directory.
       flowthru.BindRoot(LocalRoot.Data, dataPath);
       flowthru.RegisterCatalog<CoreCatalog>(_ => new CoreCatalog());
 
