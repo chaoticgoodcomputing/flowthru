@@ -239,7 +239,17 @@ public class StateLockCommandTests
     Assert.That(_out.ToString(), Does.Contain("would remove").And.Contain("--apply"));
     Assert.That((await Locks()).Single().Holders, Has.Count.EqualTo(1));
 
-    var exit = await Cli("unlock", holder.Id, "--apply");
+    var refused = await Cli("unlock", holder.Id, "--apply");
+    Assert.That(refused, Is.EqualTo(1), "a live holder is kept without --force");
+    Assert.That(
+      _out.ToString(),
+      Does.Contain($"kept run {holder.Id}")
+        .And.Contain("its lease is live, so it is still running")
+        .And.Contain("--apply --force")
+    );
+    Assert.That((await Locks()).Single().Holders, Has.Count.EqualTo(1));
+
+    var exit = await Cli("unlock", holder.Id, "--apply", "--force");
     _gate!.SetResult();
 
     Assert.That(exit, Is.EqualTo(0));

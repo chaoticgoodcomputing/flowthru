@@ -53,6 +53,43 @@ public class ArgumentParserTests
     Assert.Throws<ArgumentException>(() => ArgumentParser.Parse(new[] { "--env" }));
   }
 
+  [TestCase("--dry-run", "clean", "--apply", "--dry-run")]
+  [TestCase("--dry-run", "migrate", "--apply", "--dry-run")]
+  [TestCase("--only", "check", "--only", "Orders")]
+  [TestCase("--validation-depth", "check", "--validation-depth", "deep")]
+  [TestCase("--wait", "catalog", "list", "--wait", "5s")]
+  [TestCase("--wait", "unlock", "--wait", "5s")]
+  [TestCase("--catalog", "clean", "adopt", "Orders", "--catalog", "A")]
+  [TestCase("--item", "--item", "Orders")]
+  [TestCase("--apply", "check", "--apply")]
+  [TestCase("--force", "migrate", "--force")]
+  public void ACommand_RefusesAFlagOnlyAnotherCommandTakes(string flag, params string[] args)
+  {
+    var thrown = Assert.Throws<ArgumentException>(() => ArgumentParser.Parse(args));
+
+    Assert.That(thrown!.Message, Does.StartWith($"{flag} doesn't apply to "));
+    Assert.That(thrown.Message, Does.Contain("it's an option of"));
+  }
+
+  [TestCase("clean", "--apply", "--env", "Prod", "--wait", "5s", "--lease", "10s")]
+  [TestCase("clean", "adopt", "Orders", "--wait", "5s", "--env=Prod")]
+  [TestCase("check", "--item", "Orders", "--force", "--wait", "5s", "--help")]
+  [TestCase("migrate", "--apply", "--all", "--lease", "10s")]
+  [TestCase("unlock", "a1", "--apply", "--force", "--env", "Prod")]
+  [TestCase("catalog", "list", "--env", "Prod", "-h")]
+  [TestCase("--flow", "f", "--dry-run", "--validation-depth", "deep", "--no-cache", "--wait", "1s")]
+  public void ACommand_TakesItsOwnFlags(params string[] args)
+  {
+    Assert.DoesNotThrow(() => ArgumentParser.Parse(args));
+  }
+
+  [Test]
+  public void UnlockForce_OnlyAppliesWithApply()
+  {
+    Assert.Throws<ArgumentException>(() => ArgumentParser.Parse(["unlock", "a1", "--force"]));
+    Assert.That(ArgumentParser.Parse(["unlock", "a1", "--apply", "--force"]).ForceUnlock, Is.True);
+  }
+
   [Test]
   public void DryRunFlag_FlipsExecutionOption()
   {
