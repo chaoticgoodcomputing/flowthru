@@ -63,7 +63,7 @@ _(source: [`SpaceflightsEFCore/Catalog.ModelInput.cs`](https://github.com/chaoti
 
 Add `.WithQuery(q => q.OrderBy(…))` to shape or order the read (a `WithQuery` that filters, such as `Where` or `Take`, makes the item read-only: a step that writes it fails pre-flight with FT3013), `.WithSave(…)` to replace the default save (pass `WriteMode.Append` or `WriteMode.Merge` when it keeps existing rows, so `Auto` checks also run after the write; a `BulkSave.*` or other `EFCoreSave<TContext, T>` carries its own mode), `.AllowEmpty()` for a table that may legitimately be empty, and `.WithFingerprintColumn(e => e.UpdatedAt)` (on any EF Core item) so the cache plan can reuse the steps that read it while its row count and that column's latest value are unchanged (without it the item has no fingerprint and its readers always run). `.Transient()` (before `.Bind`) deletes an intermediate table's rows after a run that succeeds.
 
-Built-in checks are opt-in. `.CheckWriteTarget()` on a table a Flow writes makes pre-flight confirm the table is reachable and its columns match the entity (the item above declares it). On a table no Flow writes, declare `.CheckExists().CheckConformsToSchema()` to compare the live columns with the entity on a sample of rows.
+"Should exist" runs on every item; the other built-in checks are opt-in. `.CheckWriteTarget()` on a table a Flow writes makes pre-flight confirm the table is reachable and its columns match the entity (the item above declares it). On a table no Flow writes, declare `.CheckConformsToSchema()` to compare the live columns with the entity on a sample of rows.
 
 ## Keep Flowthru's state in the database
 

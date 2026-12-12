@@ -79,11 +79,14 @@ public class CompaniesTests : FUnitCatalogContext
   a single-value item, each in its format's extension package.
 - `[Fails]` is the exact set of failures (none means nothing fails), `[Passes]` requires the check
   ran and passed, and `[Skips]` requires it was skipped. Built-in checks are named through
-  `BuiltinChecks` constants, and only the ones the item declares (`.CheckExists()`,
-  `.CheckConformsToSchema()`, …) are evaluated. A label that matches no check fails with "did you mean …?".
+  `BuiltinChecks` constants, and only the ones the item runs are evaluated: "should exist", which
+  every item runs unless it opts out with `.WithoutCheckExists()`, and the ones it declares
+  (`.CheckConformsToSchema()`, …). A label that matches no check fails with "did you mean …?".
 - A fixture that doesn't load (a mistyped path, malformed content, a missing column) fails its
-  test, naming the fixture path and the load error, whatever the outcome attributes say. A test
-  that expects it declares `[FailsToLoad]`, optionally with
+  test, naming the fixture path and the load error, whatever the outcome attributes say. On an
+  item that runs "should exist", that check fails first, so the test declares
+  `[Fails(label: BuiltinChecks.ShouldExist)]`. On an item that opted out, a test that expects
+  it declares `[FailsToLoad]`, optionally with
   `messageContaining: "…"` to match part of the load error; a `[FailsToLoad]` test whose fixture
   loads fails. Only that test fails: the rest of the class still runs. The report says the same
   thing as `report.Loaded` and `report.LoadError`.

@@ -40,7 +40,6 @@ To read a whole **folder** of like documents as one Item, lift the format with t
 public IItem<DirectoryOf<CoberturaReport>> CoverageXmlFiles =>
   Declare(
     Item.Of<DirectoryOf<CoberturaReport>>("CoverageXmlFiles")
-      .CheckExists()
       .CheckConformsToSchema()
       .Bind(b => b.Directory(file => file.Xml()).AtPath("_01_Raw/Datasets"))
   );

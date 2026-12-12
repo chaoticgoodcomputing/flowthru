@@ -34,7 +34,6 @@ Wire the client in host DI (`services.AddYourClient().ConfigureHttpClient(...)`)
 public IItem<GqlQuery<IGetCompaniesResult, IGetCompanies_Companies>> Companies =>
   Declare(
     Item.Of<GqlQuery<IGetCompaniesResult, IGetCompanies_Companies>>("GQLCompanies")
-      .CheckExists()
       .CheckConformsToSchema()
       .Bind(b =>
         b.Using<ISpaceflightsClient>()
@@ -60,7 +59,7 @@ To *write* many rows (seeding), you don't need a special item — a plain step c
 - **You own the client.** Nothing works until your StrawberryShake client is registered in DI and its `BaseAddress` is configured. The extension only consumes the operation delegates you pass.
 - **Register the client as a singleton.** The catalog is a singleton and resolves the client once, when it binds the item; a scoped client fails scope validation or is captured for the host's lifetime.
 - **Deferred means deferred.** Loading a `.GqlDeferred` item does zero network I/O until a step calls `.ToList()`. Don't expect rows in the catalog; expect a handle.
-- **Checks ask the endpoint.** `Exists()` and the read-side built-ins (`.CheckExists()`, `.CheckConformsToSchema()`) run the query, deferred or not, at pre-flight and in `flowthru check`. That's safe because a GraphQL query must not change data; keeping queries side-effect free is the endpoint's job. Write through a mutation.
-- **Empty results fail pre-flight by default** on an Item that declares the read-side built-ins (`.CheckExists().CheckConformsToSchema()`; built-ins are opt-in). If the query can legitimately return no rows (e.g. an unseeded server), add `.AllowEmpty()` — otherwise a null/empty envelope trips inspection.
+- **Checks ask the endpoint.** `Exists()` and the read-side built-ins ("should exist", which every Item runs, and `.CheckConformsToSchema()`) run the query, deferred or not, at pre-flight and in `flowthru check`. That's safe because a GraphQL query must not change data; keeping queries side-effect free is the endpoint's job. Write through a mutation.
+- **Empty results fail pre-flight by default** on an Item the Flow reads ("should exist" runs on every Item unless it opts out with `.WithoutCheckExists()`). If the query can legitimately return no rows (e.g. an unseeded server), add `.AllowEmpty()` — otherwise a null/empty envelope trips inspection.
 - **`UseGql()` is only for throttling.** Item declaration never needs it. Call `b.UseGql()` once *and* declare `.WithConcurrency(...)` on the binding to cap concurrent calls to a rate-limited endpoint under `Parallelism > 1`; without `UseGql()`, the cap resolves to unbounded (a no-op).
 - **Pre-flight probe.** Add a `FlowServiceInspector<TClient>` to health-check the endpoint before a Flow runs; the medium keeps catalog construction I/O-free so this is where connectivity is verified.
