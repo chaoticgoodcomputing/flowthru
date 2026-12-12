@@ -109,8 +109,7 @@ internal static class S3MockContainer
   /// </summary>
   public static async Task<(IContainer Container, AmazonS3Client Client)> StartAsync(string bucket)
   {
-    var container = new ContainerBuilder()
-      .WithImage(Image)
+    var container = new ContainerBuilder(Image)
       .WithEnvironment("COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS", bucket)
       .WithPortBinding(HttpPort, assignRandomHostPort: true)
       .WithWaitStrategy(
