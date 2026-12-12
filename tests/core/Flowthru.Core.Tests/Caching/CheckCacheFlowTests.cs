@@ -176,9 +176,7 @@ public class CheckCacheFlowTests
       );
 
     public IItem<IEnumerable<Company>> Missing =>
-      Declare(
-        Item.Of<IEnumerable<Company>>("Missing").CheckExists().Bind(b => b.Json().AtPath(missing))
-      );
+      Declare(Item.Of<IEnumerable<Company>>("Missing").Bind(b => b.Json().AtPath(missing)));
 
     public IItem<IEnumerable<Company>> Copy =>
       Declare(Item.Of<IEnumerable<Company>>("Copy").Bind(b => b.Json().AtPath(output)));

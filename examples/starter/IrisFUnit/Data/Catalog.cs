@@ -16,7 +16,6 @@ public partial class Catalog : CatalogAbstract
   public IItem<SplitAndEncodeStep.Options> SplitOptions =>
     Declare(
       Item.Of<SplitAndEncodeStep.Options>("SplitOptions")
-        .CheckExists()
         .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataEngineering:SplitOptions"))
     );
   #endregion
@@ -25,7 +24,6 @@ public partial class Catalog : CatalogAbstract
   public IItem<TrainModelStep.Options> TrainModelOptions =>
     Declare(
       Item.Of<TrainModelStep.Options>("TrainModelOptions")
-        .CheckExists()
         .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataScience:TrainModelOptions"))
     );
 }

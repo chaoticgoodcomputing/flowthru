@@ -54,7 +54,6 @@ Bind the Item's format as usual and name the resource under its base URI:
 public IItem<IEnumerable<RetailTransactionSchema>> RetailTransactionsRaw =>
   Declare(
     Item.Of<IEnumerable<RetailTransactionSchema>>("RetailTransactionsRaw")
-      .CheckExists()
       .CheckConformsToSchema()
       .Bind(b =>
         b.Csv()

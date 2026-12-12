@@ -9,20 +9,24 @@ namespace Flowthru.Data.Quality;
 /// engine derives the set from the item's role and binding.
 /// </summary>
 /// <remarks>
+/// <para>
+/// <see cref="Auto"/> is a flag like the others, so it combines additively:
+/// <c>CheckAt.Auto | CheckAt.OnDemand</c> runs at the derived timings and on
+/// demand. A set without <see cref="Auto"/> is exactly the timings it names,
+/// and an empty set (<c>0</c>) is no timing at all.
+/// The derived timings never include <see cref="OnDemand"/>, for checks,
+/// observations and built-in checks alike: <c>flowthru check</c> runs only
+/// what asks for it.
+/// </para>
+/// <para>
 /// Each member has a serialized name, so a single timing can be recorded
 /// (an invalid mark's <see cref="Caching.MarkedFailure.Timing"/>). A
 /// combination that isn't a member has none.
+/// </para>
 /// </remarks>
 [Flags]
 public enum CheckAt
 {
-  /// <summary>
-  /// No explicit set: the engine resolves the timings from the item's role in
-  /// the run and its binding's traits (<see cref="CheckTimings.Resolve"/>).
-  /// </summary>
-  [SerializedEnum("auto")]
-  Auto = 0,
-
   /// <summary>Pre-flight, on a sample of the stored rows (<c>--validation-depth shallow</c> and deeper).</summary>
   /// <remarks>
   /// Only the sample is read when the binding streams rows and the item is
@@ -52,6 +56,16 @@ public enum CheckAt
   /// <summary>Outside any run: <c>flowthru check</c>, run by cron or CI.</summary>
   [SerializedEnum("on-demand")]
   OnDemand = 1 << 5,
+
+  /// <summary>
+  /// The timings the engine derives from the item's role in the run and its
+  /// binding's traits (<see cref="CheckTimings.Resolve"/>): what a check
+  /// without <c>at:</c> runs at. Combine it with other timings to add them:
+  /// <c>CheckAt.Auto | CheckAt.OnDemand</c>. It never derives
+  /// <see cref="OnDemand"/>.
+  /// </summary>
+  [SerializedEnum("auto")]
+  Auto = 1 << 6,
 
   /// <summary>Shorthand for <see cref="BeforeWrite"/> | <see cref="AfterWrite"/>.</summary>
   [SerializedEnum("promise")]
@@ -130,8 +144,10 @@ public abstract record ItemRole
 /// <param name="At">The timings the check runs at.</param>
 /// <param name="Unhonored">
 /// Timings the check asked for with <c>at:</c> that the item's role or binding
-/// rules out; <see cref="CheckAt.Auto"/> (no flags) when every request is
-/// honored. The engine reports these instead of silently ignoring them.
+/// rules out; <see cref="CheckTimings.None"/> when every request is
+/// honored. Only explicit timings count: <see cref="CheckAt.Auto"/> derives
+/// what can happen, so it is never unhonored. The engine reports these instead
+/// of silently ignoring them.
 /// </param>
 public readonly record struct ResolvedTimings(CheckAt At, CheckAt Unhonored);
 
@@ -142,9 +158,16 @@ public static class CheckTimings
   public const CheckAt PreFlight = CheckAt.PreFlightSample | CheckAt.PreFlightFull;
 
   /// <summary>
-  /// The timings a check runs at. <see cref="CheckAt.Auto"/> resolves from
-  /// the item's role and binding; an explicit set is narrowed to the cells the item's
-  /// role and binding allow, and never widened.
+  /// No timing: what a resolved set holds when nothing runs, and what
+  /// <see cref="ResolvedTimings.Unhonored"/> holds when every request is honored.
+  /// </summary>
+  public const CheckAt None = 0;
+
+  /// <summary>
+  /// The timings a check runs at. The <see cref="CheckAt.Auto"/> flag adds
+  /// the timings derived from the item's role and binding; the explicit flags
+  /// beside it are narrowed to the cells the item's role and binding allow,
+  /// and never widened.
   /// </summary>
   /// <param name="kind">What the check judges.</param>
   /// <param name="declared">The check's <c>at:</c>.</param>
@@ -159,18 +182,74 @@ public static class CheckTimings
   {
     ArgumentNullException.ThrowIfNull(traits);
     RejectBuiltin(kind);
-    if (declared == CheckAt.Auto)
-      return new ResolvedTimings(Auto(kind, role, traits), CheckAt.Auto);
+    var derived = Derives(declared) ? Auto(kind, role, traits) : None;
+    var requested = Explicit(declared);
 
     // What a memory binding holds after the write is the reference the step
     // returned, so its AfterWrite is its BeforeWrite. Only AfterWrite
     // collapses: an explicit BeforeRead stays a request the item
     // can't honor, and is reported like any other.
-    if (role is ItemRole.Memory && (declared & CheckAt.AfterWrite) != 0)
-      declared = (declared & ~CheckAt.AfterWrite) | CheckAt.BeforeWrite;
+    if (role is ItemRole.Memory && (requested & CheckAt.AfterWrite) != 0)
+      requested = (requested & ~CheckAt.AfterWrite) | CheckAt.BeforeWrite;
 
     var possible = Possible(kind, role);
-    return new ResolvedTimings(declared & possible, declared & ~possible);
+    return new ResolvedTimings(derived | (requested & possible), requested & ~possible);
+  }
+
+  /// <summary><c>true</c> when <paramref name="declared"/> holds the <see cref="CheckAt.Auto"/> flag.</summary>
+  public static bool Derives(CheckAt declared) => (declared & CheckAt.Auto) != 0;
+
+  /// <summary>The timings <paramref name="declared"/> names explicitly: every flag but <see cref="CheckAt.Auto"/>.</summary>
+  public static CheckAt Explicit(CheckAt declared) => declared & ~CheckAt.Auto;
+
+  /// <summary>
+  /// The set a check declared as <paramref name="own"/> inside a
+  /// <c>CheckGroup(at: <paramref name="group"/>)</c> runs at: the timings both
+  /// sets resolve to. A side that is exactly <see cref="CheckAt.Auto"/> leaves
+  /// the other alone; two sets that both hold <see cref="CheckAt.Auto"/> share
+  /// it and the explicit timings they have in common.
+  /// </summary>
+  /// <exception cref="ArgumentException">
+  /// The two sets share no timing, so the check would run nowhere; or only one
+  /// of them holds <see cref="CheckAt.Auto"/> and the other names a timing
+  /// outside its explicit ones, so the intersection depends on the item's role
+  /// in each run and can't be declared.
+  /// </exception>
+  internal static CheckAt WithinGroup(CheckAt own, CheckAt group, string label)
+  {
+    if (own == CheckAt.Auto)
+      return group;
+    if (group == CheckAt.Auto)
+      return own;
+    var ownExplicit = Explicit(own);
+    var groupExplicit = Explicit(group);
+    if (Derives(own) && Derives(group))
+      return CheckAt.Auto | (ownExplicit & groupExplicit);
+    if (!Derives(own) && !Derives(group))
+    {
+      if ((ownExplicit & groupExplicit) == None)
+        throw new ArgumentException(
+          $"Check '{label}' declares at: {own}, which shares no timing with its group's at: "
+            + $"{group}; it would run nowhere. Drop one of the two sets or move the check out "
+            + "of the group.",
+          nameof(group)
+        );
+      return ownExplicit & groupExplicit;
+    }
+    // One side derives, the other names timings: they meet exactly when the
+    // named ones are among the deriving side's explicit ones.
+    var (named, beside) = Derives(own)
+      ? (groupExplicit, ownExplicit)
+      : (ownExplicit, groupExplicit);
+    if ((named & ~beside) == None)
+      return named;
+    throw new ArgumentException(
+      $"Check '{label}' declares at: {own} inside a group with at: {group}. Whether Auto "
+        + "includes the timings only one side names depends on the item's role in the run, so "
+        + "the set can't be declared this way. Name the timings on both sides, or put Auto on "
+        + "both.",
+      nameof(group)
+    );
   }
 
   /// <summary>
@@ -225,6 +304,7 @@ public static class CheckTimings
       );
   }
 
+  /// <summary>The timings <see cref="CheckAt.Auto"/> derives for a check of <paramref name="kind"/>.</summary>
   private static CheckAt Auto(CheckKind kind, ItemRole role, BindingTraits traits)
   {
     var preFlight = kind == CheckKind.Dataset ? CheckAt.PreFlightFull : CheckAt.PreFlightSample;

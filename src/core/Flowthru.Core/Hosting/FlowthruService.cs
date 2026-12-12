@@ -1737,6 +1737,8 @@ public sealed class FlowthruService : IFlowthruService
         .ToList();
     }
 
+    labelErrors.AddRange(DuplicateItemLabelPreFlight.Check(_services, _registry.CatalogTypes));
+
     // Label uniqueness and bound items are prerequisites for meaningful
     // dependency analysis — bail with the accumulated errors before analysing.
     if (labelErrors.Count > 0)

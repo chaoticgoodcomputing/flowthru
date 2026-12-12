@@ -54,7 +54,7 @@ the catalog resolves it once, when it binds the item.
 `Parallelism > 1`.
 
 Checking an Item asks the endpoint. The item's `Exists()` and the read-side built-in checks
-(`.CheckExists()`, `.CheckConformsToSchema()`) run the query, a deferred handle's too, so
+("should exist", which every item runs, and `.CheckConformsToSchema()`) run the query, a deferred handle's too, so
 pre-flight and `flowthru check` send it to the API. `Exists()` is `false` when the endpoint
 answers with no data. Flowthru runs a query whenever it needs an answer because a GraphQL query
 must not change data: keeping queries free of side effects is the endpoint's job. Write through

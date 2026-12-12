@@ -91,7 +91,11 @@ public class CheckCommandTests
             severity: severity,
             ttl: ttl
           )
-          .Observe(metric: rows => rows.Sum(o => o.Total), label: "total")
+          .Observe(
+            metric: rows => rows.Sum(o => o.Total),
+            label: "total",
+            at: CheckAt.Auto | CheckAt.OnDemand
+          )
           .Bind(b => b.Json().AtPath(orders))
       );
 

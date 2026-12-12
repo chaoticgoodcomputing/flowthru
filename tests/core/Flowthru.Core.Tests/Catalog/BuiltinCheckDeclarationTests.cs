@@ -5,10 +5,9 @@ using Flowthru.Data.Storage;
 namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
-/// Built-in checks are opt-in (maintainer decision 2026-11-30):
-/// an item declares the ones it wants on its anchor, each with
-/// an <c>at:</c> like any check, and they resolve to pre-flight or on-demand
-/// timings.
+/// "Should exist" is on by default and the other built-in checks are opt-in:
+/// an item declares the ones it wants on its anchor, each with an <c>at:</c>
+/// like any check, and they resolve to pre-flight or on-demand timings.
 /// </summary>
 [TestFixture]
 [Category("Catalog")]
@@ -22,11 +21,83 @@ public class BuiltinCheckDeclarationTests
   // ── Declaring ─────────────────────────────────────────────────────────
 
   [Test]
-  public void AnAnchor_DeclaresNoBuiltins_ByDefault()
+  public void AnAnchor_RunsShouldExist_ByDefault()
   {
     var anchor = Item.Of<IEnumerable<Company>>("Companies").Bind(b => b.Memory());
 
-    Assert.That(anchor.Builtins, Is.Empty);
+    Assert.That(
+      anchor.Builtins.Select(b => (b.Label, b.At, b.IsDefault)),
+      Is.EqualTo(new[] { (BuiltinChecks.ShouldExist, CheckAt.Auto, true) })
+    );
+    Assert.That(anchor.Builtins.OptedOut, Is.Empty);
+  }
+
+  [Test]
+  public void DeclaringCheckExists_ReplacesTheDefault()
+  {
+    var anchor = Item.Of<IEnumerable<Company>>("Companies")
+      .CheckExists(at: CheckAt.Auto | CheckAt.OnDemand);
+
+    Assert.That(
+      anchor.Builtins.Select(b => (b.Label, b.At, b.IsDefault)),
+      Is.EqualTo(new[] { (BuiltinChecks.ShouldExist, CheckAt.Auto | CheckAt.OnDemand, false) })
+    );
+  }
+
+  [Test]
+  public void WithoutCheckExists_OptsOutOfTheDefault()
+  {
+    var anchor = Item.Of<IEnumerable<Company>>("Companies")
+      .WithoutCheckExists()
+      .CheckConformsToSchema();
+
+    Assert.That(
+      anchor.Builtins.Select(b => b.Label),
+      Is.EqualTo(new[] { BuiltinChecks.ShouldConformToSchema })
+    );
+    Assert.That(anchor.Builtins.OptedOut, Is.EqualTo(new[] { BuiltinCheckKind.Exists }));
+  }
+
+  [Test]
+  public void OptingOutOfCheckExists_AndDeclaringIt_Throws_InEitherOrder()
+  {
+    Assert.Throws<ArgumentException>(
+      () =>
+        Item.Of<IEnumerable<Company>>("Companies")
+          .WithoutCheckExists()
+          .CheckExists(at: CheckAt.OnDemand)
+    );
+    Assert.Throws<ArgumentException>(
+      () =>
+        Item.Of<IEnumerable<Company>>("Companies")
+          .CheckExists(at: CheckAt.OnDemand)
+          .WithoutCheckExists()
+    );
+  }
+
+  [Test]
+  public void WithoutCheckExists_InAGroup_Throws()
+  {
+    Assert.Throws<InvalidOperationException>(
+      () =>
+        Item.Of<IEnumerable<Company>>("Companies")
+          .CheckGroup(at: CheckAt.Auto, group: g => g.WithoutCheckExists())
+    );
+  }
+
+  [Test]
+  public void ACheckGroup_LeavesTheDefaultAlone()
+  {
+    var anchor = Item.Of<IEnumerable<Company>>("Companies")
+      .CheckGroup(
+        at: CheckAt.OnDemand,
+        group: g => g.CheckEach(condition: c => c.Rating >= 0m, label: "rating should be set")
+      );
+
+    Assert.That(
+      anchor.Builtins.Select(b => (b.Label, b.At, b.IsDefault)),
+      Is.EqualTo(new[] { (BuiltinChecks.ShouldExist, CheckAt.Auto, true) })
+    );
   }
 
   [Test]
@@ -35,8 +106,7 @@ public class BuiltinCheckDeclarationTests
     var anchor = Item.Of<IEnumerable<Company>>("Companies")
       .CheckWriteTarget(at: CheckAt.OnDemand)
       .CheckEveryRowDeserializes(at: CheckAt.PreFlightFull)
-      .CheckConformsToSchema()
-      .CheckExists();
+      .CheckConformsToSchema();
 
     Assert.That(
       anchor.Builtins.Select(b => (b.Label, b.At)),
@@ -56,7 +126,6 @@ public class BuiltinCheckDeclarationTests
   public void Builtins_SurviveBindConstraintAndCheckGroup_InAnyOrder()
   {
     var anchor = Item.Of<IEnumerable<Company>>("Companies")
-      .CheckExists()
       .Bind(b => b.Memory())
       .ReadOnly()
       .CheckGroup(
@@ -100,7 +169,9 @@ public class BuiltinCheckDeclarationTests
   {
     Assert.Throws<ArgumentException>(
       () =>
-        Item.Of<IEnumerable<Company>>("Companies").CheckExists().CheckExists(at: CheckAt.OnDemand)
+        Item.Of<IEnumerable<Company>>("Companies")
+          .CheckExists(at: CheckAt.PreFlightSample)
+          .CheckExists(at: CheckAt.OnDemand)
     );
   }
 
@@ -115,7 +186,11 @@ public class BuiltinCheckDeclarationTests
       item.Builtins.Select(b => b.Label),
       Is.EqualTo(new[] { BuiltinChecks.ShouldExist, BuiltinChecks.ShouldConformToSchema })
     );
-    Assert.That(((IHasBuiltinChecks)catalog.Bare).Builtins, Is.Empty);
+    Assert.That(
+      ((IHasBuiltinChecks)catalog.Bare).Builtins.Select(b => b.Label),
+      Is.EqualTo(new[] { BuiltinChecks.ShouldExist })
+    );
+    Assert.That(((IHasBuiltinChecks)catalog.Unchecked).Builtins, Is.Empty);
   }
 
   public sealed class BuiltinCatalog : CatalogAbstract
@@ -123,7 +198,6 @@ public class BuiltinCheckDeclarationTests
     public IItem<IEnumerable<Company>> Companies =>
       Declare(
         Item.Of<IEnumerable<Company>>("Companies")
-          .CheckExists()
           .CheckConformsToSchema()
           .Bind(_ => new StoredBinding<IEnumerable<Company>>())
       );
@@ -132,6 +206,24 @@ public class BuiltinCheckDeclarationTests
       Declare(
         Item.Of<IEnumerable<Company>>("Bare").Bind(_ => new StoredBinding<IEnumerable<Company>>())
       );
+
+    public IItem<IEnumerable<Company>> Unchecked =>
+      Declare(
+        Item.Of<IEnumerable<Company>>("Unchecked")
+          .WithoutCheckExists()
+          .Bind(_ => new StoredBinding<IEnumerable<Company>>())
+      );
+
+    public IItem<IEnumerable<Company>> InMemoryForTheRun =>
+      Declare(Item.Of<IEnumerable<Company>>("InMemoryForTheRun"));
+  }
+
+  [Test]
+  public void AnItemWithNoBind_RunsNoDefaultBuiltin()
+  {
+    var catalog = new BuiltinCatalog();
+
+    Assert.That(((IHasBuiltinChecks)catalog.InMemoryForTheRun).Builtins, Is.Empty);
   }
 
   // ── Resolving timings ─────────────────────────────────────────────────
@@ -144,20 +236,39 @@ public class BuiltinCheckDeclarationTests
   {
     Assert.That(
       BuiltinChecks.Resolve(label, CheckAt.Auto, Unwritten),
-      Is.EqualTo(new ResolvedTimings(expected, CheckAt.Auto))
+      Is.EqualTo(new ResolvedTimings(expected, CheckTimings.None))
     );
   }
 
-  [TestCase(BuiltinChecks.ShouldExist, CheckAt.OnDemand)]
-  [TestCase(BuiltinChecks.ShouldConformToSchema, CheckAt.OnDemand)]
-  [TestCase(BuiltinChecks.EveryRowShouldDeserialize, CheckAt.OnDemand)]
+  [TestCase(BuiltinChecks.ShouldExist, CheckTimings.None)]
+  [TestCase(BuiltinChecks.ShouldConformToSchema, CheckTimings.None)]
+  [TestCase(BuiltinChecks.EveryRowShouldDeserialize, CheckTimings.None)]
   [TestCase(BuiltinChecks.WriteTargetShouldBeReachable, CheckAt.PreFlightSample)]
-  public void Auto_OnAnItemTheRunWrites_IsOnDemand_ExceptTheWriteTarget(
+  public void Auto_OnAnItemTheRunWrites_DerivesNothing_ButTheWriteTarget(
     string label,
     CheckAt expected
   )
   {
     Assert.That(BuiltinChecks.Resolve(label, CheckAt.Auto, Written).At, Is.EqualTo(expected));
+  }
+
+  [TestCase(BuiltinChecks.ShouldExist, CheckAt.OnDemand)]
+  [TestCase(BuiltinChecks.WriteTargetShouldBeReachable, CheckAt.PreFlightSample | CheckAt.OnDemand)]
+  public void AutoAndOnDemand_OnAnItemTheRunWrites_AddsOnDemand(string label, CheckAt expected)
+  {
+    Assert.That(
+      BuiltinChecks.Resolve(label, CheckAt.Auto | CheckAt.OnDemand, Written),
+      Is.EqualTo(new ResolvedTimings(expected, CheckTimings.None))
+    );
+  }
+
+  [Test]
+  public void AutoAndOnDemand_OnAnItemTheRunReads_IsBoth()
+  {
+    Assert.That(
+      BuiltinChecks.Resolve(BuiltinChecks.ShouldExist, CheckAt.Auto | CheckAt.OnDemand, Unwritten),
+      Is.EqualTo(new ResolvedTimings(CheckAt.PreFlightSample | CheckAt.OnDemand, CheckTimings.None))
+    );
   }
 
   [Test]
@@ -182,7 +293,10 @@ public class BuiltinCheckDeclarationTests
       new ItemRole.Memory()
     );
 
-    Assert.That(resolved, Is.EqualTo(new ResolvedTimings(CheckAt.Auto, CheckAt.PreFlightSample)));
+    Assert.That(
+      resolved,
+      Is.EqualTo(new ResolvedTimings(CheckTimings.None, CheckAt.PreFlightSample))
+    );
   }
 
   [Test]
@@ -220,7 +334,7 @@ public class BuiltinCheckDeclarationTests
         BuiltinChecks.WriteTargetShouldBeReachable,
         new ItemRole.Configuration()
       ),
-      Is.EqualTo(CheckAt.Auto)
+      Is.EqualTo(CheckTimings.None)
     );
   }
 
@@ -282,7 +396,6 @@ public class BuiltinCheckDeclarationTests
     public IItem<IEnumerable<Company>> Raw =>
       Declare(
         Item.Of<IEnumerable<Company>>("Raw")
-          .CheckExists()
           .CheckEveryRowDeserializes()
           .CheckEach(condition: c => c.Rating >= 0m, label: "rating should not be negative")
           .Bind(_ => new StoredBinding<IEnumerable<Company>>())

@@ -10,7 +10,6 @@ public partial class Catalog
   public IItem<IEnumerable<CompanyRawSchema>> Companies =>
     Declare(
       Item.Of<IEnumerable<CompanyRawSchema>>("RawCompanies")
-        .CheckExists()
         .CheckConformsToSchema()
         .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv"))
     );
@@ -19,7 +18,6 @@ public partial class Catalog
   public IItem<IEnumerable<ReviewRawSchema>> Reviews =>
     Declare(
       Item.Of<IEnumerable<ReviewRawSchema>>("RawReviews")
-        .CheckExists()
         .CheckConformsToSchema()
         .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/reviews.csv"))
     );
@@ -28,7 +26,6 @@ public partial class Catalog
   public IItem<IEnumerable<ShuttleRawSchema>> Shuttles =>
     Declare(
       Item.Of<IEnumerable<ShuttleRawSchema>>("RawShuttles")
-        .CheckExists()
         .CheckConformsToSchema()
         .Bind(b => b.Excel().WithSheet("Sheet1").AtPath("_01_Raw/Datasets/shuttles.xlsx"))
     );
@@ -37,7 +34,6 @@ public partial class Catalog
   public IItem<IEnumerable<KedroModelInputSchema>> KedroModelInputTable =>
     Declare(
       Item.Of<IEnumerable<KedroModelInputSchema>>("KedroModelInputTable")
-        .CheckExists()
         .CheckConformsToSchema()
         .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/kedro_model_input_table.csv"))
     );

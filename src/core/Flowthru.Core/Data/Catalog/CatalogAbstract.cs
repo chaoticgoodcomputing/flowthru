@@ -290,7 +290,10 @@ public abstract class CatalogAbstract
       item.Constraints,
       structuralChecks: binding.StructuralChecks,
       observations: item.Observations,
-      builtins: item.Builtins
+      // An item with no .Bind lives in memory for the run: nothing is stored
+      // before it to probe, and reading it without writing it already fails
+      // pre-flight (ImplicitBindingPreFlight).
+      builtins: declared is null ? item.Builtins.WithoutDefaults() : item.Builtins
     )
     {
       BoundImplicitly = declared is null,

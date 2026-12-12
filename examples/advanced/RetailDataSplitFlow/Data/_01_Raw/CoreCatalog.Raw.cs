@@ -13,7 +13,6 @@ public partial class CoreCatalog
   public IItem<IEnumerable<RetailTransactionSchema>> RetailTransactionsRaw =>
     Declare(
       Item.Of<IEnumerable<RetailTransactionSchema>>("RetailTransactionsRaw")
-        .CheckExists()
         .CheckConformsToSchema()
         .Bind(b =>
           b.Csv()
@@ -28,7 +27,6 @@ public partial class CoreCatalog
   public IItem<IEnumerable<CountryCurrencySchema>> CountryCurrencies =>
     Declare(
       Item.Of<IEnumerable<CountryCurrencySchema>>("CountryCurrencies")
-        .CheckExists()
         .CheckConformsToSchema()
         .Bind(b => b.Json().AtPath("_01_Raw/Datasets/country_currencies.json"))
     );
@@ -36,7 +34,6 @@ public partial class CoreCatalog
   public IItem<IEnumerable<OfxRateResponseSchema>> OfxRates =>
     Declare(
       Item.Of<IEnumerable<OfxRateResponseSchema>>("OfxRates")
-        .CheckExists()
         .CheckConformsToSchema()
         .Bind(b => b.Json().AtPath("_01_Raw/Datasets/ofx_rates.json"))
     );

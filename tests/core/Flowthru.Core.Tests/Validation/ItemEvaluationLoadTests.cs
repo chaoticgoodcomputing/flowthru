@@ -25,6 +25,7 @@ public class ItemEvaluationLoadTests
     public IItem<IEnumerable<Company>> Bare =>
       Declare(
         Item.Of<IEnumerable<Company>>("Bare")
+          .WithoutCheckExists()
           .CheckEach(condition: c => c.Id.Length > 0, label: IdNotBlank)
           .Bind(b => b.Json().AtPath(path))
       );
@@ -32,7 +33,6 @@ public class ItemEvaluationLoadTests
     public IItem<IEnumerable<Company>> Existing =>
       Declare(
         Item.Of<IEnumerable<Company>>("Existing")
-          .CheckExists()
           .CheckEach(condition: c => c.Id.Length > 0, label: IdNotBlank)
           .Bind(b => b.Json().AtPath(path))
       );

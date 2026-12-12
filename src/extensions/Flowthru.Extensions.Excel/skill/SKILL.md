@@ -31,7 +31,6 @@ Declare an Excel-backed Item. Unlike the other formats, Excel **requires a sheet
 public IItem<IEnumerable<ShuttleSchema>> Shuttles =>
   Declare(
     Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
-      .CheckExists()
       .CheckConformsToSchema()
       .Bind(b => b.Excel().WithSheet("Sheet1").AtPath("_01_Raw/Datasets/shuttles.xlsx"))
   );

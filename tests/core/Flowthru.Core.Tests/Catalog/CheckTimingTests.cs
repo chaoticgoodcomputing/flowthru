@@ -201,6 +201,131 @@ public class CheckTimingTests
     );
   }
 
+  [Test]
+  public void AutoInsideAnAutoGroup_KeepsAutoAndTheSharedTimings()
+  {
+    var anchor = Item.Of<IEnumerable<Company>>("Companies")
+      .CheckGroup(
+        at: CheckAt.Auto | CheckAt.OnDemand | CheckAt.AfterWrite,
+        group: g =>
+          g.Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty")
+            .Check(
+              condition: r => r.RowCount().MustBeGreaterThan(1),
+              label: "should hold two rows",
+              at: CheckAt.Auto | CheckAt.OnDemand
+            )
+      );
+
+    Assert.That(
+      anchor.Checks.Select(c => c.At),
+      Is.EqualTo(
+        new[]
+        {
+          CheckAt.Auto | CheckAt.OnDemand | CheckAt.AfterWrite,
+          CheckAt.Auto | CheckAt.OnDemand,
+        }
+      )
+    );
+  }
+
+  [Test]
+  public void AnExplicitSetInsideAnAutoAndGroup_KeepsWhatTheGroupNames()
+  {
+    var anchor = Item.Of<IEnumerable<Company>>("Companies")
+      .CheckGroup(
+        at: CheckAt.Auto | CheckAt.OnDemand,
+        group: g =>
+          g.Check(
+            condition: r => r.RowCount().MustBeGreaterThan(0),
+            label: "should not be empty",
+            at: CheckAt.OnDemand
+          )
+      );
+
+    Assert.That(anchor.Checks.Single().At, Is.EqualTo(CheckAt.OnDemand));
+  }
+
+  [Test]
+  public void AutoOnOneSideOnly_AgainstATimingOutsideTheOther_IsRejected()
+  {
+    // Whether Auto covers PreFlightFull depends on the item's role, so no
+    // single set can be declared. FT1409 reports it at build time.
+    var anchor = Item.Of<IEnumerable<Company>>("Companies");
+
+#pragma warning disable FT1409
+    var thrown = Assert.Throws<ArgumentException>(
+      () =>
+        anchor.CheckGroup(
+          at: CheckAt.Auto | CheckAt.OnDemand,
+          group: g =>
+            g.Check(
+              condition: r => r.RowCount().MustBeGreaterThan(0),
+              label: "should not be empty",
+              at: CheckAt.PreFlightFull
+            )
+        )
+    );
+#pragma warning restore FT1409
+    Assert.That(thrown!.Message, Does.Contain("should not be empty"));
+  }
+
+  [Test]
+  public void AutoAndOnDemand_IsTheDerivedTimingsPlusOnDemand()
+  {
+    var resolved = CheckTimings.Resolve(
+      CheckKind.Dataset,
+      CheckAt.Auto | CheckAt.OnDemand,
+      new ItemRole.Unwritten(),
+      Overwrites
+    );
+
+    Assert.That(
+      resolved,
+      Is.EqualTo(
+        new ResolvedTimings(
+          CheckAt.PreFlightFull | CheckAt.BeforeRead | CheckAt.OnDemand,
+          CheckTimings.None
+        )
+      )
+    );
+  }
+
+  [Test]
+  public void AutoAndATimingTheRoleCantHonor_ReportsOnlyThatTiming()
+  {
+    var resolved = CheckTimings.Resolve(
+      CheckKind.Row,
+      CheckAt.Auto | CheckAt.AfterWrite,
+      new ItemRole.Unwritten(),
+      Overwrites
+    );
+
+    Assert.That(
+      resolved,
+      Is.EqualTo(
+        new ResolvedTimings(CheckAt.PreFlightSample | CheckAt.BeforeRead, CheckAt.AfterWrite)
+      )
+    );
+  }
+
+  [Test]
+  public void TheEmptySet_RunsNowhere()
+  {
+    Assert.That(
+      CheckTimings.Resolve(CheckKind.Row, CheckTimings.None, new ItemRole.Unwritten(), Overwrites),
+      Is.EqualTo(new ResolvedTimings(CheckTimings.None, CheckTimings.None))
+    );
+  }
+
+  [TestCase(CheckAt.Auto, true, CheckTimings.None)]
+  [TestCase(CheckAt.Auto | CheckAt.OnDemand, true, CheckAt.OnDemand)]
+  [TestCase(CheckAt.OnDemand, false, CheckAt.OnDemand)]
+  public void DerivesAndExplicit_SplitASet(CheckAt at, bool derives, CheckAt named)
+  {
+    Assert.That(CheckTimings.Derives(at), Is.EqualTo(derives));
+    Assert.That(CheckTimings.Explicit(at), Is.EqualTo(named));
+  }
+
   // ── Auto, per role and binding ────────────────────────────────────────
 
   [TestCase(CheckKind.Value, CheckAt.PreFlightSample)]
@@ -216,7 +341,7 @@ public class CheckTimingTests
     );
 
     Assert.That(resolved.At, Is.EqualTo(expected));
-    Assert.That(resolved.Unhonored, Is.EqualTo(CheckAt.Auto));
+    Assert.That(resolved.Unhonored, Is.EqualTo(CheckTimings.None));
   }
 
   [TestCase(CheckKind.Value, CheckAt.PreFlightSample | CheckAt.BeforeRead)]
@@ -330,7 +455,7 @@ public class CheckTimingTests
     );
 
     Assert.That(resolved.At, Is.EqualTo(CheckAt.BeforeWrite));
-    Assert.That(resolved.Unhonored, Is.EqualTo(CheckAt.Auto));
+    Assert.That(resolved.Unhonored, Is.EqualTo(CheckTimings.None));
   }
 
   /// <summary>

@@ -47,7 +47,6 @@ public class SizedBenchmarkCatalog : CatalogAbstract
       Item.Of<IEnumerable<RawReadingRow>>($"raw_readings_{RowCount}")
         // The engine path reads it in place.
         .ByteAddressable()
-        .CheckExists()
         .CheckConformsToSchema()
         .Bind(b => b.Parquet().AtPath(RawReadingsPath(RowCount)))
     );

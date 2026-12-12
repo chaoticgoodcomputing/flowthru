@@ -52,7 +52,6 @@ internal static class LawFixtures
   public static IItem<IEnumerable<TestRow>> DeclaredJson(string dir) =>
     TestItems.Bind(
       Item.Of<IEnumerable<TestRow>>("Rows")
-        .CheckExists()
         .CheckConformsToSchema()
         .Streamable()
         .ByteAddressable()

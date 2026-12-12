@@ -1,5 +1,6 @@
 using Flowthru.Cli;
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Microsoft.Extensions.DependencyInjection;
@@ -89,7 +90,11 @@ public class CatalogChecksTests
     public IItem<IEnumerable<Order>> Orders =>
       Declare(
         Item.Of<IEnumerable<Order>>("Orders")
-          .Observe(metric: rows => rows.Count(), label: "order count")
+          .Observe(
+            metric: rows => rows.Count(),
+            label: "order count",
+            at: CheckAt.Auto | CheckAt.OnDemand
+          )
           .Bind(_ => new WarehouseBinding())
       );
 

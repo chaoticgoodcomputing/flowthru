@@ -69,7 +69,7 @@ public class CheckMatrixTests
   [Test]
   public void EveryDeclaredCheck_HasARowWithItsResolvedTimings()
   {
-    var rows = Matrix();
+    var rows = Matrix().Where(r => r.Kind != CheckKind.Builtin);
 
     Assert.That(
       rows.Select(r => (r.ItemLabel, r.CheckLabel, r.Role, r.Resolved.At, r.Resolved.Unhonored)),
@@ -81,7 +81,7 @@ public class CheckMatrixTests
             "rating should not be negative",
             new ItemRole.Unwritten(),
             CheckAt.PreFlightSample | CheckAt.BeforeRead,
-            CheckAt.Auto
+            CheckTimings.None
           ),
           (
             "Raw",
@@ -95,17 +95,28 @@ public class CheckMatrixTests
             "rating should be at most 1",
             new ItemRole.Written(),
             CheckAt.Promise,
-            CheckAt.Auto
+            CheckTimings.None
           ),
           (
             "Scratch",
             "id should not be blank",
             new ItemRole.Memory(),
             CheckAt.BeforeWrite,
-            CheckAt.Auto
+            CheckTimings.None
           ),
         }
       )
+    );
+  }
+
+  [Test]
+  public void TheDefaultShouldExist_HasARowOnlyWhereItRuns()
+  {
+    var builtins = Matrix().Where(r => r.Kind == CheckKind.Builtin).ToList();
+
+    Assert.That(
+      builtins.Select(r => (r.ItemLabel, r.CheckLabel, r.Resolved.At)),
+      Is.EqualTo(new[] { ("Raw", BuiltinChecks.ShouldExist, CheckAt.PreFlightSample) })
     );
   }
 
@@ -166,7 +177,7 @@ public class CheckMatrixTests
       Is.EqualTo(
         new (string, string, CheckAt, CheckAt)[]
         {
-          ("Raw", "mean rating", CheckAt.BeforeRead | CheckAt.OnDemand, CheckAt.Auto),
+          ("Raw", "mean rating", CheckAt.BeforeRead, CheckTimings.None),
           ("Raw", "row count", CheckAt.PreFlightFull, CheckAt.AfterWrite),
         }
       )

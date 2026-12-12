@@ -36,7 +36,6 @@ public partial class ItemTestCatalog : CatalogAbstract
   public IItem<IEnumerable<Company>> Companies =>
     Declare(
       Item.Of<IEnumerable<Company>>("Companies")
-        .CheckExists()
         .CheckConformsToSchema()
         .CheckEveryRowDeserializes()
         .CheckEach(condition: c => c.Rating is >= 0m and <= 1m, label: RatingInRange)
@@ -45,10 +44,14 @@ public partial class ItemTestCatalog : CatalogAbstract
         .Bind(b => b.Json().AtPath("/nonexistent/production/companies.json"))
     );
 
-  /// <summary>Companies' checks, with no built-in declared: item tests run none (opt-in).</summary>
+  /// <summary>
+  /// Companies' checks, opted out of the default "should exist": item tests
+  /// run no built-in.
+  /// </summary>
   public IItem<IEnumerable<Company>> BareCompanies =>
     Declare(
       Item.Of<IEnumerable<Company>>("BareCompanies")
+        .WithoutCheckExists()
         .CheckEach(condition: c => c.Rating is >= 0m and <= 1m, label: RatingInRange)
         .Bind(b => b.Json().AtPath("/nonexistent/production/bare_companies.json"))
     );

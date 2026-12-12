@@ -121,21 +121,23 @@ public static class CatalogDiagnostics
 
   /// <summary>
   /// FT1409: a check inside <c>CheckGroup(at: …)</c> declares its own
-  /// <c>at:</c> that shares no timing with the group's.
+  /// <c>at:</c> that the group's can't narrow: the two share no timing, or
+  /// only one holds <c>Auto</c> and the other names a timing outside it.
   /// </summary>
   public static readonly DiagnosticDescriptor GroupedCheckSharesNoTiming =
     new(
       id: "FT1409",
-      title: "Grouped check shares no timing with its group",
-      messageFormat: "Check \"{0}\" declares {1}, which shares no timing with its group's {2}, so "
-        + "it would run nowhere. Drop its at: to run at the group's timings, or move it out of "
-        + "the group.",
+      title: "Grouped check's at: can't be narrowed by its group's",
+      messageFormat: "Check \"{0}\" declares {1}, which can't be narrowed by its group's {2}: "
+        + "{3}. Drop its at: to run at the group's timings, or move it out of the group.",
       category: Category,
       defaultSeverity: DiagnosticSeverity.Error,
       isEnabledByDefault: true,
       description: "A check in a group runs at the timings its own at: shares with the "
-        + "group's, and an explicit set never widens. An empty intersection would read as Auto, "
-        + "so the declaration throws when the catalog is first read; this reports it at build time."
+        + "group's, and an explicit set never widens. When the two share no timing, the check "
+        + "would run nowhere; when only one holds Auto, the shared timings depend on the item's "
+        + "role in each run. Either way the declaration throws when the catalog is first read; "
+        + "this reports it at build time."
     );
 
   /// <summary>
@@ -349,6 +351,45 @@ public static class CatalogDiagnostics
       isEnabledByDefault: true,
       description: "An item has one binding: a second .Bind(…) would silently replace the "
         + "first, so building the catalog throws. Remove one of them, or bind per environment."
+    );
+
+  /// <summary>
+  /// FT1427: an item declares <c>.CheckExists()</c> at <c>Auto</c>, which
+  /// every item runs without declaring it. The code fix removes the call; run
+  /// it over a solution with <c>dotnet format analyzers --diagnostics FT1427</c>.
+  /// </summary>
+  public static readonly DiagnosticDescriptor RedundantCheckExists =
+    new(
+      id: "FT1427",
+      title: ".CheckExists() is on by default",
+      messageFormat: "Item '{0}' declares .CheckExists(), which every item runs without "
+        + "declaring it. Remove it; declare it only to give it other timings.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Warning,
+      isEnabledByDefault: true,
+      description: "\"should exist\" is on by default: an item the run reads without writing "
+        + "it fails pre-flight when it isn't there. Declaring .CheckExists() without at: (or "
+        + "with at: CheckAt.Auto) restates the default. Opt out with .WithoutCheckExists()."
+    );
+
+  /// <summary>
+  /// FT1428: an explicit <c>at:</c> on an item declared <c>.ReadOnly()</c>
+  /// spells out every timing <c>Auto</c> derives there, plus maybe others.
+  /// The code fix writes <c>CheckAt.Auto | …</c> for the rest, or drops
+  /// <c>at:</c> when nothing is left.
+  /// </summary>
+  public static readonly DiagnosticDescriptor RestatedAutoTimings =
+    new(
+      id: "FT1428",
+      title: "Explicit at: restates the Auto timings",
+      messageFormat: "\"{0}\" declares {1}, which spells out what Auto derives on an item "
+        + "declared .ReadOnly() ({2}). Write {3}.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Info,
+      isEnabledByDefault: true,
+      description: "CheckAt.Auto combines with other timings: CheckAt.Auto | CheckAt.OnDemand "
+        + "runs at the derived timings and on demand. Restating the derived ones by hand repeats "
+        + "the engine's rules in the catalog, and they stop matching if the rules change."
     );
 
   /// <summary>

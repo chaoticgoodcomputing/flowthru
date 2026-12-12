@@ -33,7 +33,6 @@ A **catalog item** is a typed handle to a piece of stored data — `IItem<T>`, w
 ```csharp
 public IItem<IEnumerable<CompanySchema>> Companies =>
   Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
-    .CheckExists()
     .CheckConformsToSchema()
     .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
 
@@ -53,7 +52,6 @@ The project's own example:
 public IItem<IEnumerable<CompanySchema>> Companies =>
   Declare(
     Item.Of<IEnumerable<CompanySchema>>("Companies")
-      .CheckExists()
       .CheckConformsToSchema()
       .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv"))
   );
@@ -63,25 +61,26 @@ _(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputin
 
 The `"label"` is the item's identity in the DAG and diagnostics; keep it stable. Many projects split the catalog across `partial class` files (one per data layer) — that's starter convention, not a requirement; a single catalog class works identically.
 
-## Built-in checks are opt-in
+## Built-in checks: "should exist" by default, the rest opt-in
 
-The binding can answer four structural questions about the stored data, but an item asks only the ones it declares on its chain. Nothing runs automatically: an item with no built-in declared gets no pre-flight structural validation.
+The binding can answer four structural questions about the stored data. Every item asks the first, "should exist", without declaring it; the others it asks only when it declares them on its chain.
 
 | Anchor method | Label (`BuiltinChecks.*`) | Runs by default (`at: CheckAt.Auto`) |
 |---|---|---|
-| `.CheckExists()` | `"should exist"` | pre-flight sample tier (`--validation-depth shallow`, the default), on an item the run doesn't write |
+| `.CheckExists()` (on by default; `.WithoutCheckExists()` opts out) | `"should exist"` | pre-flight sample tier (`--validation-depth shallow`, the default), on an item the run doesn't write; a configuration item at `hermetic` |
 | `.CheckConformsToSchema()` | `"should conform to the schema"` | pre-flight sample tier (`--validation-depth shallow`, the default), on an item the run doesn't write |
 | `.CheckEveryRowDeserializes()` | `"every row should deserialize"` | pre-flight full tier (`--validation-depth deep`) — it reads every row |
 | `.CheckWriteTarget()` | `"write target should be reachable"` | pre-flight sample tier; the probe has side effects (a sentinel file, an S3 PUT/DELETE), so declare it only where you want it |
 
 Rules of thumb:
 
-- **Raw inputs** (anything no flow writes) declare at least `.CheckExists().CheckConformsToSchema()`, so a missing file or a dropped column fails pre-flight instead of mid-run.
-- **Configuration items** declare `.CheckExists()` to catch a missing `appsettings` section; the configuration binding has no schema probe.
+- **Raw inputs** (anything no flow writes) declare `.CheckConformsToSchema()`, so a dropped column fails pre-flight instead of mid-run; a missing file already does.
+- **Configuration items** declare nothing: a missing `appsettings` section fails "should exist" at pre-flight, and loading it fails too. The configuration binding has no schema probe.
+- **An input another system writes after the run starts** opts out with `.WithoutCheckExists()`. Don't declare `.CheckExists()` without `at:`: it restates the default (FT1427).
 - **Outputs to a database or remote store** declare `.CheckWriteTarget()`; for EF Core it also checks the table's shape against the entity. Local file outputs rarely need it.
-- On an item the run writes, the read-side built-ins can't judge data that isn't there yet, so they run on demand (`flowthru check`) instead of at pre-flight.
+- On an item the run writes, the read-side built-ins can't judge data that isn't there yet, so `Auto` gives them no timing. Ask for `flowthru check` with `at: CheckAt.Auto | CheckAt.OnDemand`: `Auto` adds to the timings beside it.
 
-Each takes `at:` like any check (only pre-flight and on-demand timings apply; `FT1407` flags the rest). They form a prerequisite chain — exists, conforms, deserializes, write target, then your own checks — and a failed link marks the later ones Skipped. FUnit item tests name them by the `BuiltinChecks` constants, and only declared built-ins appear in the report.
+Each takes `at:` like any check (only pre-flight and on-demand timings apply; `FT1407` flags the rest). They form a prerequisite chain — exists, conforms, deserializes, write target, then your own checks — and a failed link marks the later ones Skipped. FUnit item tests name them by the `BuiltinChecks` constants, and only the built-ins the item runs ("should exist" unless it opted out, plus the declared ones) appear in the report.
 
 ## Constraining how flows use an item
 
@@ -108,7 +107,6 @@ A step's options are modeled as a catalog item too, bound from `appsettings.json
 public IItem<SplitAndEncodeStep.Options> SplitOptions =>
   Declare(
     Item.Of<SplitAndEncodeStep.Options>("SplitOptions")
-      .CheckExists()
       .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataEngineering:SplitOptions"))
   );
 ```
@@ -119,7 +117,7 @@ For this to resolve, the host registers the configuration with `b.UseConfigurati
 
 ## Older forms
 
-Projects written before bindings declared items with `CreateItem(…)` and a format chain ending in `.Build()`. Those forms no longer exist: every catalog item is `Declare(Item.Of<T>("label")…Bind(…))`. `.Constrain(t => t with { … })` is gone too: constrain the item on that chain with `.ReadOnly()`, `.WriteOnly()`, `.MaxWriters(n)` or `.MaxReaders(n)`, and require persistent storage with the `.Persistent()` opt-in (FT1416's code fix rewrites the old calls). Older projects also got every structural check automatically; built-ins are now declared per item (see above), so add `.CheckExists().CheckConformsToSchema()` to inputs when migrating. `ItemFactory` and `new Item<T>(…)` are gone too: there is no standalone item, so a harness or test declares its items in a catalog.
+Projects written before bindings declared items with `CreateItem(…)` and a format chain ending in `.Build()`. Those forms no longer exist: every catalog item is `Declare(Item.Of<T>("label")…Bind(…))`. `.Constrain(t => t with { … })` is gone too: constrain the item on that chain with `.ReadOnly()`, `.WriteOnly()`, `.MaxWriters(n)` or `.MaxReaders(n)`, and require persistent storage with the `.Persistent()` opt-in (FT1416's code fix rewrites the old calls). Older projects also got every structural check automatically; now "should exist" runs on every item and the other built-ins are declared per item (see above), so add `.CheckConformsToSchema()` to inputs when migrating. `ItemFactory` and `new Item<T>(…)` are gone too: there is no standalone item, so a harness or test declares its items in a catalog.
 
 ## Outside a host
 

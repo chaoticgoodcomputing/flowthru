@@ -55,9 +55,9 @@ public IItem<IEnumerable<ModelInputTableSchema>> ModelInputTable =>
 ```
 
 `b.Using<TContext>()` names the context; `.EFCoreTable()`, `.EFCoreEntity()` and `.EFCoreQuery()`
-pick the shape. Built-in checks are opt-in: declare `.CheckWriteTarget()` on a table a Flow writes
-so pre-flight confirms it's reachable and its columns match the entity, and
-`.CheckExists().CheckConformsToSchema()` on a table no Flow writes. Register the factory as a singleton (`AddDbContextFactory` does): the catalog
+pick the shape. Every item checks it exists before a run that reads it; the other built-in checks
+are opt-in: declare `.CheckWriteTarget()` on a table a Flow writes so pre-flight confirms it's
+reachable and its columns match the entity, and `.CheckConformsToSchema()` on a table no Flow writes. Register the factory as a singleton (`AddDbContextFactory` does): the catalog
 resolves it once, when it binds the item.
 
 An EF Core item has no fingerprint unless its binding names a timestamp column,

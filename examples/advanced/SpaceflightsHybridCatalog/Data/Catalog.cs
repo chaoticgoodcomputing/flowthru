@@ -48,7 +48,6 @@ public partial class Catalog : CatalogAbstract<Deployment>
   public IItem<SplitDataStep.ModelOptions> ModelOptions =>
     Declare(
       Item.Of<SplitDataStep.ModelOptions>("ModelOptions")
-        .CheckExists()
         .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataScience:ModelOptions"))
     );
 
@@ -56,7 +55,6 @@ public partial class Catalog : CatalogAbstract<Deployment>
   public IItem<CreateConfusionMatrixStep.Options> ConfusionMatrixOptions =>
     Declare(
       Item.Of<CreateConfusionMatrixStep.Options>("ConfusionMatrixOptions")
-        .CheckExists()
         .Bind(b =>
           b.FromConfiguration().AtSection("Flowthru:Flows:Reporting:ConfusionMatrixOptions")
         )
