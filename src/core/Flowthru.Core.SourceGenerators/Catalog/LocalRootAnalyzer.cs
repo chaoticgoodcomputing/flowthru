@@ -12,8 +12,9 @@ namespace Flowthru.Core.SourceGenerators.Catalog;
 /// Local bindings name their root. Reports:
 /// <list type="bullet">
 ///   <item>FT1421: <c>.AtPath("…")</c> on a file format or a directory binding,
-///     given a relative path the compiler can read (a literal or a
-///     constant). Any other relative path fails pre-flight instead.</item>
+///     given a relative path the compiler can read (a literal, a constant,
+///     or an interpolated string whose leading text is relative). Any other
+///     relative path fails pre-flight instead.</item>
 ///   <item>FT1422: the removed data root: a <c>UseDataRoot(…)</c> call on a
 ///     Flowthru builder, or a <c>dataRoot:</c> argument to
 ///     <c>new BindingContext(…)</c>. Neither binds any more, so this reports
@@ -86,10 +87,7 @@ public sealed class LocalRootAnalyzer : DiagnosticAnalyzer
     if (owner is not (FileFormatType or DirectoryBindingType))
       return;
     var argument = invocation.ArgumentList.Arguments[0].Expression;
-    if (
-      context.SemanticModel.GetConstantValue(argument, context.CancellationToken)
-      is not { HasValue: true, Value: string path }
-    )
+    if (ReadablePrefix(context, argument) is not { } path)
       return;
     if (path.Trim().Length == 0 || LocalPathSyntax.IsAbsoluteOrUri(path))
       return;
@@ -103,6 +101,26 @@ public sealed class LocalRootAnalyzer : DiagnosticAnalyzer
         path
       )
     );
+  }
+
+  /// <summary>
+  /// The path, or the start of it, that the compiler can read: a constant's
+  /// value, or an interpolated string's leading text
+  /// (<c>$"_03_Primary/{name}.parquet"</c> starts <c>_03_Primary/</c>).
+  /// </summary>
+  private static string? ReadablePrefix(SyntaxNodeAnalysisContext context, ExpressionSyntax argument)
+  {
+    if (
+      context.SemanticModel.GetConstantValue(argument, context.CancellationToken)
+      is { HasValue: true, Value: string path }
+    )
+      return path;
+    return argument is InterpolatedStringExpressionSyntax
+    {
+      Contents: { Count: > 0 } contents,
+    } && contents[0] is InterpolatedStringTextSyntax text
+      ? text.TextToken.ValueText
+      : null;
   }
 
   private static void AnalyzeUseDataRoot(

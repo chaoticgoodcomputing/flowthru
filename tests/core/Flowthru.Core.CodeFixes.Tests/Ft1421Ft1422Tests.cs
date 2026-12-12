@@ -143,6 +143,30 @@ public class Ft1421Ft1422Tests
       .RunAsync();
 
   [Test]
+  public async Task AnInterpolatedPathWithARelativeStart_MovesOntoTheDataRoot() =>
+    await Test(
+        (
+          """
+          using Flowthru.Data.Catalog;
+
+          public class Catalog
+          {
+              public object Shard(string country) => new JsonFormat<int>().{|FT1421:AtPath($"_03_Primary/{country}.json")|};
+          }
+          """,
+          """
+          using Flowthru.Data.Catalog;
+
+          public class Catalog
+          {
+              public object Shard(string country) => new JsonFormat<int>().OnLocal(LocalRoot.Data).At($"_03_Primary/{country}.json");
+          }
+          """
+        )
+      )
+      .RunAsync();
+
+  [Test]
   public async Task AnAbsolutePath_OrAPathTheCompilerCantRead_IsNotReported() =>
     await new CSharpAnalyzerTest<LocalRootAnalyzer, NUnit4Verifier>
     {
@@ -163,6 +187,8 @@ public class Ft1421Ft1422Tests
                 public object Windows => new JsonFormat<int>().AtPath(@"C:\data\companies.json");
                 public object Uri => new JsonFormat<int>().AtPath("file:///srv/companies.json");
                 public object Computed => new JsonFormat<int>().AtPath(System.IO.Path.Combine(_dir, "a.json"));
+                public object Interpolated => new JsonFormat<int>().AtPath($"{_dir}/a.json");
+                public object Rooted => new JsonFormat<int>().AtPath($"/srv/{_dir}.json");
             }
             """
           ),
