@@ -219,6 +219,14 @@ Every public interface is now something you can implement, and each has a laws k
 - In the Python extension, `IInstalledPackageProbe`, `IPythonConfigurationFlattener`, `SubprocessPythonExecutor` and `PythonRequirementsValidationHook` are internal. Register Python with `UsePython(…)` and resolve `IPythonExecutor`.
 - In `Flowthru.Misc.DataFrames`, the unused `IFrameMemberTranslator` and `IFrameMethodTranslator` are removed.
 
+### Laws kits check the implementation they run against
+
+These change the kits in `Flowthru.Tests.Kits`, so they affect your extension's tests, not your flows:
+
+- **Mark every laws subclass with `[LawsSubject(typeof(TheImplementation))]`.** The architecture tests fail an implementation of a kit's interface that no subclass in its mirror test project names, so a custom implementation in this repository needs the attribute on each of its laws subclasses. Outside this repository nothing checks it, but the attribute documents what a subclass covers.
+- **`IBindingLaws<T>` builds the adapter.** It checks that the binding's writability markers agree with the adapter's `StorageTraits.CanWrite`, and saves and loads a writable binding's values. A writable binding's subclass overrides `SampleValues()` (the law fails on an empty list) and, when the values don't compare with `Equals`, `AssertSameValue`. A binding whose adapter resolves services overrides `Context`; one whose round trip needs a live store overrides `RoundTripContextAsync()`.
+- **`IStorageMediumLaws` has four more laws:** an overwrite with a shorter payload truncates, an empty payload round-trips, a write accepts a stream that can't seek, and a read of a missing place fails as a value rather than a throw.
+
 ### Other removed or renamed API
 
 - `ServiceDependency.ObservationOnly` is now `ServiceDependency.CacheNeutral` (same behaviour), and `ServiceUsage.IsObservationOnly` is `ServiceUsage.IsCacheNeutral`.
