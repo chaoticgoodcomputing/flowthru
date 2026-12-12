@@ -1,11 +1,13 @@
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Core.Tests.Storage;
 
 /// <summary>Runs <see cref="ISupportsDeleteLaws"/> against <see cref="FileStorageMedium"/>.</summary>
+[LawsSubject(typeof(FileStorageMedium))]
 [TestFixture]
 public class FileStorageMediumDeleteLaws : ISupportsDeleteLaws
 {
@@ -31,6 +33,7 @@ public class FileStorageMediumDeleteLaws : ISupportsDeleteLaws
 }
 
 /// <summary>Runs <see cref="ISupportsDeleteLaws"/> against <see cref="MemoryStorageAdapter{T}"/>.</summary>
+[LawsSubject(typeof(MemoryStorageAdapter<>))]
 [TestFixture]
 public class MemoryStorageAdapterDeleteLaws : ISupportsDeleteLaws
 {
@@ -52,6 +55,7 @@ public class MemoryStorageAdapterDeleteLaws : ISupportsDeleteLaws
 /// <see cref="ComposedStorageAdapter{TContainer, TRow}"/>: it deletes through
 /// a file medium, and refuses over a medium that can't delete.
 /// </summary>
+[LawsSubject(typeof(ComposedStorageAdapter<,>))]
 [TestFixture]
 public class ComposedStorageAdapterDeleteLaws : ISupportsDeleteLaws
 {
@@ -89,6 +93,7 @@ public class ComposedStorageAdapterDeleteLaws : ISupportsDeleteLaws
 /// <see cref="SingletonJsonAdapter{T}"/>: it deletes through a file medium,
 /// and refuses over a medium that can't delete.
 /// </summary>
+[LawsSubject(typeof(SingletonJsonAdapter<>))]
 [TestFixture]
 public class SingletonJsonAdapterDeleteLaws : ISupportsDeleteLaws
 {

@@ -1,4 +1,5 @@
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Prelude;
 
 namespace Flowthru.Core.Tests.Laws;
@@ -8,6 +9,7 @@ namespace Flowthru.Core.Tests.Laws;
 /// <see cref="FlowResource{TScope}"/> made with <see cref="FlowResource.Make"/>
 /// that holds a temporary directory for the run.
 /// </summary>
+[LawsSubject(typeof(FlowResource<>))]
 [TestFixture]
 public class FlowResourceLaws : IFlowResourceLaws
 {
@@ -31,6 +33,7 @@ public class FlowResourceLaws : IFlowResourceLaws
 }
 
 /// <summary>Runs <see cref="IFlowResourceLaws"/> against <see cref="FlowResource.Empty"/>.</summary>
+[LawsSubject(typeof(FlowResource<>))]
 [TestFixture]
 public class EmptyFlowResourceLaws : IFlowResourceLaws
 {

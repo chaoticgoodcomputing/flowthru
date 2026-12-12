@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Catalog.Configuration;
 using Flowthru.Data.Storage;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 using Microsoft.Extensions.Configuration;
 
@@ -46,6 +47,7 @@ public abstract class FileBackedFingerprintLaws : ISupportsFingerprintLaws
 }
 
 /// <summary>Runs <see cref="ISupportsFingerprintLaws"/> against <see cref="BinaryFileStorageAdapter"/>.</summary>
+[LawsSubject(typeof(BinaryFileStorageAdapter))]
 [TestFixture]
 public class BinaryFileStorageAdapterFingerprintLaws : FileBackedFingerprintLaws
 {
@@ -55,6 +57,7 @@ public class BinaryFileStorageAdapterFingerprintLaws : FileBackedFingerprintLaws
 }
 
 /// <summary>Runs <see cref="ISupportsFingerprintLaws"/> against <see cref="TextFileStorageAdapter"/>.</summary>
+[LawsSubject(typeof(TextFileStorageAdapter))]
 [TestFixture]
 public class TextFileStorageAdapterFingerprintLaws : FileBackedFingerprintLaws
 {
@@ -68,6 +71,7 @@ public class TextFileStorageAdapterFingerprintLaws : FileBackedFingerprintLaws
 /// <see cref="ComposedStorageAdapter{TContainer, TRow}"/>, which fingerprints
 /// through its medium.
 /// </summary>
+[LawsSubject(typeof(ComposedStorageAdapter<,>))]
 [TestFixture]
 public class ComposedStorageAdapterFingerprintLaws : FileBackedFingerprintLaws
 {
@@ -85,6 +89,7 @@ public class ComposedStorageAdapterFingerprintLaws : FileBackedFingerprintLaws
 /// Runs <see cref="ISupportsFingerprintLaws"/> against
 /// <see cref="SingletonJsonAdapter{T}"/>, which fingerprints through its medium.
 /// </summary>
+[LawsSubject(typeof(SingletonJsonAdapter<>))]
 [TestFixture]
 public class SingletonJsonAdapterFingerprintLaws : FileBackedFingerprintLaws
 {
@@ -131,6 +136,7 @@ public abstract class ConfigurationFingerprintLaws : ISupportsFingerprintLaws
 }
 
 /// <summary>Runs <see cref="ISupportsFingerprintLaws"/> against a configuration item.</summary>
+[LawsSubject(typeof(ConfigurationItem<>))]
 [TestFixture]
 public class ConfigurationItemFingerprintLaws : ConfigurationFingerprintLaws
 {
@@ -140,6 +146,7 @@ public class ConfigurationItemFingerprintLaws : ConfigurationFingerprintLaws
 }
 
 /// <summary>Runs <see cref="ISupportsFingerprintLaws"/> against the configuration storage adapter.</summary>
+[LawsSubject(typeof(ConfigurationStorageAdapter<>))]
 [TestFixture]
 public class ConfigurationStorageAdapterFingerprintLaws : ConfigurationFingerprintLaws
 {
@@ -154,6 +161,7 @@ public class ConfigurationStorageAdapterFingerprintLaws : ConfigurationFingerpri
 /// file medium's staging: leftovers are staged writes abandoned through the
 /// adapter, as a crash between staging and promoting would leave them.
 /// </summary>
+[LawsSubject(typeof(ComposedStorageAdapter<,>))]
 [TestFixture]
 public class ComposedStorageAdapterLeftoverCleanupLaws : ISupportsStagedLeftoverCleanupLaws
 {
@@ -199,6 +207,7 @@ public class ComposedStorageAdapterLeftoverCleanupLaws : ISupportsStagedLeftover
 /// <see cref="SingletonJsonAdapter{T}"/>, which sweeps its file medium's
 /// staging: leftovers are staged writes abandoned through the adapter.
 /// </summary>
+[LawsSubject(typeof(SingletonJsonAdapter<>))]
 [TestFixture]
 public class SingletonJsonAdapterLeftoverCleanupLaws : ISupportsStagedLeftoverCleanupLaws
 {

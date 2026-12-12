@@ -2,6 +2,7 @@ using Flowthru.Core.Tests.Storage;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Core.Tests.Laws;
@@ -10,6 +11,7 @@ namespace Flowthru.Core.Tests.Laws;
 /// Runs <see cref="IHasServiceDependenciesLaws{T}"/> against a composed
 /// adapter over a local file, which uses no shared service.
 /// </summary>
+[LawsSubject(typeof(ComposedStorageAdapter<,>))]
 [TestFixture]
 public class ComposedStorageAdapterServiceDependencyLaws
   : IHasServiceDependenciesLaws<IEnumerable<TestRow>>
@@ -23,6 +25,7 @@ public class ComposedStorageAdapterServiceDependencyLaws
 }
 
 /// <summary>Runs <see cref="IHasStorageKindLaws{T}"/> against the configuration binding's adapter.</summary>
+[LawsSubject(typeof(ConfigurationStorageAdapter<>))]
 [TestFixture]
 public class ConfigurationStorageAdapterStorageKindLaws : IHasStorageKindLaws<LawSettings>
 {
@@ -33,6 +36,7 @@ public class ConfigurationStorageAdapterStorageKindLaws : IHasStorageKindLaws<La
 }
 
 /// <summary>Runs <see cref="ISupportsStateLockLaws"/> against <see cref="FileStorageMedium"/>.</summary>
+[LawsSubject(typeof(FileStorageMedium))]
 public class FileStorageMediumStateLockLaws : ISupportsStateLockLaws
 {
   private readonly List<string> _directories = [];

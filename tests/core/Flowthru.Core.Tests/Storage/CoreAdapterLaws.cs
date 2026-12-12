@@ -1,12 +1,14 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Catalog.Configuration;
 using Flowthru.Data.Storage;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 using Microsoft.Extensions.Configuration;
 
 namespace Flowthru.Core.Tests.Storage;
 
 /// <summary>Runs <see cref="IStorageAdapterLaws{T}"/> against <see cref="BinaryFileStorageAdapter"/>.</summary>
+[LawsSubject(typeof(BinaryFileStorageAdapter))]
 [TestFixture]
 public class BinaryFileStorageAdapterLaws : IStorageAdapterLaws<byte[]>
 {
@@ -28,6 +30,7 @@ public class BinaryFileStorageAdapterLaws : IStorageAdapterLaws<byte[]>
 }
 
 /// <summary>Runs <see cref="IStorageAdapterLaws{T}"/> against <see cref="TextFileStorageAdapter"/>.</summary>
+[LawsSubject(typeof(TextFileStorageAdapter))]
 [TestFixture]
 public class TextFileStorageAdapterLaws : IStorageAdapterLaws<string>
 {
@@ -52,6 +55,7 @@ public class TextFileStorageAdapterLaws : IStorageAdapterLaws<string>
 /// Runs <see cref="IStorageAdapterLaws{T}"/> against
 /// <see cref="DirectoryStorageAdapter{T}"/> over text files.
 /// </summary>
+[LawsSubject(typeof(DirectoryStorageAdapter<>))]
 [TestFixture]
 public class DirectoryStorageAdapterLaws : IStorageAdapterLaws<DirectoryOf<string>>
 {
@@ -101,6 +105,7 @@ public class DirectoryStorageAdapterLaws : IStorageAdapterLaws<DirectoryOf<strin
 }
 
 /// <summary>Runs <see cref="IStorageAdapterLaws{T}"/> against <see cref="SingletonJsonAdapter{T}"/>.</summary>
+[LawsSubject(typeof(SingletonJsonAdapter<>))]
 [TestFixture]
 public class SingletonJsonAdapterLaws : IStorageAdapterLaws<SingletonRow>
 {
@@ -131,6 +136,7 @@ public class SingletonJsonAdapterLaws : IStorageAdapterLaws<SingletonRow>
 /// Runs <see cref="IStorageAdapterLaws{T}"/> against the configuration
 /// adapter (read-only): the well-formed adapter reads a populated section.
 /// </summary>
+[LawsSubject(typeof(ConfigurationStorageAdapter<>))]
 [TestFixture]
 public class ConfigurationStorageAdapterLaws
   : IStorageAdapterLaws<ConfigurationStorageAdapterLaws.Settings>

@@ -1,6 +1,8 @@
 using Flowthru.Core.Tests.Storage;
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Catalog.Configuration;
 using Flowthru.Data.Quality;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Quality;
 using Microsoft.Extensions.Configuration;
 
@@ -39,6 +41,7 @@ public abstract class DeclaredJsonBuiltinLaws : IHasBuiltinChecksLaws
 }
 
 /// <summary>Runs <see cref="IHasBuiltinChecksLaws"/> against a declared <see cref="Item{T}"/>.</summary>
+[LawsSubject(typeof(Item<>))]
 [TestFixture]
 public class ItemBuiltinCheckLaws : DeclaredJsonBuiltinLaws
 {
@@ -47,6 +50,7 @@ public class ItemBuiltinCheckLaws : DeclaredJsonBuiltinLaws
 }
 
 /// <summary>Runs <see cref="IHasBuiltinChecksLaws"/> against the streaming view.</summary>
+[LawsSubject(typeof(StreamingItem<>))]
 [TestFixture]
 public class StreamingItemBuiltinCheckLaws : DeclaredJsonBuiltinLaws
 {
@@ -58,6 +62,7 @@ public class StreamingItemBuiltinCheckLaws : DeclaredJsonBuiltinLaws
 }
 
 /// <summary>Runs <see cref="IHasBuiltinChecksLaws"/> against the in-place view.</summary>
+[LawsSubject(typeof(InPlaceView<>))]
 [TestFixture]
 public class InPlaceViewBuiltinCheckLaws : DeclaredJsonBuiltinLaws
 {
@@ -69,6 +74,7 @@ public class InPlaceViewBuiltinCheckLaws : DeclaredJsonBuiltinLaws
 }
 
 /// <summary>Runs <see cref="IHasBuiltinChecksLaws"/> against a bulk transfer's source endpoint.</summary>
+[LawsSubject(typeof(BulkTransferSourceItem<>))]
 [TestFixture]
 public class BulkTransferSourceBuiltinCheckLaws : DeclaredJsonBuiltinLaws
 {
@@ -80,6 +86,7 @@ public class BulkTransferSourceBuiltinCheckLaws : DeclaredJsonBuiltinLaws
 }
 
 /// <summary>Runs <see cref="IHasBuiltinChecksLaws"/> against a bulk transfer's target endpoint.</summary>
+[LawsSubject(typeof(BulkTransferTargetItem<>))]
 [TestFixture]
 public class BulkTransferTargetBuiltinCheckLaws : DeclaredJsonBuiltinLaws
 {
@@ -94,6 +101,7 @@ public class BulkTransferTargetBuiltinCheckLaws : DeclaredJsonBuiltinLaws
 /// Runs <see cref="IHasBuiltinChecksLaws"/> against a configuration item,
 /// which declares no built-ins but probes its section's presence.
 /// </summary>
+[LawsSubject(typeof(ConfigurationItem<>))]
 [TestFixture]
 public class ConfigurationItemBuiltinCheckLaws : IHasBuiltinChecksLaws
 {

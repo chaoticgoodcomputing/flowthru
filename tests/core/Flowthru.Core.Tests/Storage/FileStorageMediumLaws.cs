@@ -1,4 +1,5 @@
 using Flowthru.Data.Storage;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Core.Tests.Storage;
@@ -8,6 +9,7 @@ namespace Flowthru.Core.Tests.Storage;
 /// <see cref="FileStorageMedium"/>. Each test runs in a freshly-created
 /// temp directory and cleans up on tear-down.
 /// </summary>
+[LawsSubject(typeof(FileStorageMedium))]
 [TestFixture]
 public class FileStorageMediumLaws : IStorageMediumLaws
 {

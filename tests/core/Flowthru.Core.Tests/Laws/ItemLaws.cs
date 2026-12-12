@@ -1,14 +1,17 @@
 using Flowthru.Core.Tests.Flow;
 using Flowthru.Core.Tests.Storage;
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Catalog.Configuration;
 using Flowthru.Data.Quality;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Catalog;
 using Microsoft.Extensions.Configuration;
 
 namespace Flowthru.Core.Tests.Laws;
 
 /// <summary>Runs <see cref="IItemLaws{T}"/> against a declared JSON file <see cref="Item{T}"/>.</summary>
+[LawsSubject(typeof(Item<>))]
 [TestFixture]
 public class JsonItemLaws : IItemLaws<IEnumerable<TestRow>>
 {
@@ -32,6 +35,7 @@ public class JsonItemLaws : IItemLaws<IEnumerable<TestRow>>
 }
 
 /// <summary>Runs <see cref="IItemLaws{T}"/> against a memory <see cref="Item{T}"/>.</summary>
+[LawsSubject(typeof(Item<>))]
 [TestFixture]
 public class MemoryItemLaws : IItemLaws<int>
 {
@@ -43,6 +47,7 @@ public class MemoryItemLaws : IItemLaws<int>
 }
 
 /// <summary>Runs <see cref="IItemLaws{T}"/> against the streaming view, <c>item.AsStream()</c>.</summary>
+[LawsSubject(typeof(StreamingItem<>))]
 [TestFixture]
 public class StreamingItemLaws : IItemLaws<FlowSource<TestRow>>
 {
@@ -75,6 +80,7 @@ public class StreamingItemLaws : IItemLaws<FlowSource<TestRow>>
 }
 
 /// <summary>Runs <see cref="IItemLaws"/> against the in-place view, <c>item.InPlace()</c>.</summary>
+[LawsSubject(typeof(InPlaceView<>))]
 [TestFixture]
 public class InPlaceViewLaws : IItemLaws
 {
@@ -103,6 +109,7 @@ public class InPlaceViewLaws : IItemLaws
 }
 
 /// <summary>Runs <see cref="IItemLaws{T}"/> against a bulk transfer's source endpoint.</summary>
+[LawsSubject(typeof(BulkTransferSourceItem<>))]
 [TestFixture]
 public class BulkTransferSourceItemLaws : IItemLaws<FlowSource<TestRow>>
 {
@@ -138,6 +145,7 @@ public class BulkTransferSourceItemLaws : IItemLaws<FlowSource<TestRow>>
 /// Runs <see cref="IItemLaws{T}"/> against a bulk transfer's target
 /// endpoint, which is written through and read through its origin.
 /// </summary>
+[LawsSubject(typeof(BulkTransferTargetItem<>))]
 [TestFixture]
 public class BulkTransferTargetItemLaws : IItemLaws<FlowSource<TestRow>>
 {
@@ -173,6 +181,7 @@ public class BulkTransferTargetItemLaws : IItemLaws<FlowSource<TestRow>>
 }
 
 /// <summary>Runs <see cref="IItemLaws{T}"/> against the write-through item of a streaming load.</summary>
+[LawsSubject(typeof(FlowSinkItem<>))]
 [TestFixture]
 public class FlowSinkItemLaws : IItemLaws<FlowSource<int>>
 {
@@ -192,6 +201,7 @@ public class FlowSinkItemLaws : IItemLaws<FlowSource<int>>
 }
 
 /// <summary>Runs <see cref="IItemLaws{T}"/> against a configuration item.</summary>
+[LawsSubject(typeof(ConfigurationItem<>))]
 [TestFixture]
 public class ConfigurationItemLaws : IItemLaws<LawSettings>
 {

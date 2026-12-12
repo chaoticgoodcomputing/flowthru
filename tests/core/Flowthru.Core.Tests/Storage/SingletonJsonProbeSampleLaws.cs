@@ -1,5 +1,6 @@
 using System.Text;
 using Flowthru.Data.Storage;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Core.Tests.Storage;
@@ -11,6 +12,7 @@ namespace Flowthru.Core.Tests.Storage;
 /// adapter inspects them directly. This is the reference shape every
 /// other adapter's laws subclass compares against.
 /// </summary>
+[LawsSubject(typeof(SingletonJsonAdapter<>))]
 public sealed class SingletonJsonProbeSampleLaws : IProbeSampleLaws<ProbeSampleKitRow>
 {
   /// <inheritdoc/>

@@ -1,5 +1,6 @@
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Core.Tests.Storage;
@@ -9,6 +10,7 @@ namespace Flowthru.Core.Tests.Storage;
 /// <see cref="FileStorageMedium"/>, with leftovers made by staging writes and
 /// abandoning them, as a crash between staging and publishing would.
 /// </summary>
+[LawsSubject(typeof(FileStorageMedium))]
 [TestFixture]
 public class FileStorageMediumLeftoverCleanupLaws : ISupportsStagedLeftoverCleanupLaws
 {
@@ -55,6 +57,7 @@ public class FileStorageMediumLeftoverCleanupLaws : ISupportsStagedLeftoverClean
 /// save that crashed before its swap, and one that crashed after committing
 /// it, leave behind.
 /// </summary>
+[LawsSubject(typeof(DirectoryStorageAdapter<>))]
 [TestFixture]
 public class DirectoryStorageAdapterLeftoverCleanupLaws : ISupportsStagedLeftoverCleanupLaws
 {
