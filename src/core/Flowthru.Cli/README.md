@@ -4,7 +4,12 @@ The standalone entry point for running Flowthru Flows from a `Main`. `RunStandal
 the DI container, parses command-line flags, dispatches to the requested Flow, renders each
 Step's outcome to the console, and returns a process exit code — `0` on success, `1` on a Flow
 failure, `2` on a usage error (`check` has its own codes, below). Flags cover the common runner needs: list registered Flows, run
-a single Flow by label, or slice the merged DAG with `--from` / `--to` / `--only`.
+a single Flow by label, or slice the merged DAG with `--from` / `--to` / `--only` / `--exclude`.
+
+Each command takes only its own flags, plus `--env` and `--help`: a flag another command takes
+(`clean --apply --dry-run`, `check --only X`) is a usage error naming the flag and the command,
+never silently ignored. An unknown `--flow` is a usage error listing the registered Flows, and
+a slice pattern that matches no step or item fails pre-flight with `FT3016`.
 
 [![coverage](https://codecov.io/gh/chaoticgoodcomputing/flowthru/branch/main/graph/badge.svg?component=flowthru_cli)](https://codecov.io/gh/chaoticgoodcomputing/flowthru)
 
@@ -45,6 +50,8 @@ public static Task<int> Main(string[] args) =>
 ```
 
 A name that matches no environment fails pre-flight with `FT3012` and lists the valid names.
+`--env` given to a host whose catalogs select no environment (the one-argument callback) is a
+usage error (exit `2`): it would change nothing.
 
 ## Checking stored data on demand
 
@@ -119,14 +126,18 @@ dotnet run -- check --lease 2m             # 3s or more; tolerates clocks 80s ap
 `unlock` shows who holds each lock and removes a holder by its id:
 
 ```bash
-dotnet run -- unlock                       # show the holders; changes nothing
-dotnet run -- unlock 3f9c1a2b7d4e --apply  # remove that holder
-dotnet run -- unlock --all --apply         # reset every lock record, an unreadable one included
+dotnet run -- unlock                               # show the holders; changes nothing
+dotnet run -- unlock 3f9c1a2b7d4e --apply          # remove that holder, if its lease lapsed
+dotnet run -- unlock --all --apply                 # remove every lapsed holder; reset an unreadable record
+dotnet run -- unlock 3f9c1a2b7d4e --apply --force  # remove it even while its lease is live
 ```
 
-A holder you remove while it's still running keeps going and saves its state, then fails with
-FT4011. `unlock` exits `0` when it shows or removes the holders, `1` when a lock record can't be
-read or written, and `2` when no lock is held by a holder you named.
+`--apply` removes only holders whose lease lapsed. A holder whose lease is live is kept and
+named, with what it is doing (a run that may yet save its invalid marks, a `clean` dropping
+namespaces, …). A holder you remove with `--force` while it's still running keeps going and saves
+its state, then fails with FT4011, and other operations got in meanwhile. `unlock` exits `0` when it
+shows or removes the holders, `1` when a lock record can't be read or written or a live holder was
+kept, and `2` when no lock is held by a holder you named.
 
 The lock record sits beside the recorded-metadata document: `metadata.json.lock` for a local
 file, `<key>.lock` for S3, and a row keyed `<key>.lock` for an EF Core document. A store that
@@ -170,10 +181,15 @@ recorded, with its object ID, in the recorded metadata; `clean` drops those:
 
 ```bash
 dotnet run -- clean                       # show which recorded schemas it would drop; drops nothing
-dotnet run -- clean --apply               # drop them
+dotnet run -- clean --apply               # drop them, and every table in them
 dotnet run -- clean --catalog Warehouse   # only the namespaces this catalog's items live in
 dotnet run -- clean adopt Orders.Staging  # record the existing schema this item lives in
 ```
+
+`clean --apply` drops each schema with `DROP SCHEMA … CASCADE`: every table and view in it goes,
+including ones no Flowthru item declares. An adopted schema (`clean adopt`) is dropped the same
+way, so adopt only a schema whose whole contents runs may discard. Run `clean` without `--apply`
+first to see the plan.
 
 `clean` drops a schema only while its object ID matches the record, so one recreated under
 the same name is refused and kept. A recorded schema that no longer exists is forgotten. A

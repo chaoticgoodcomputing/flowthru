@@ -69,9 +69,9 @@ The binding can answer four structural questions about the stored data, but an i
 
 | Anchor method | Label (`BuiltinChecks.*`) | Runs by default (`at: CheckAt.Auto`) |
 |---|---|---|
-| `.CheckExists()` | `"should exist"` | pre-flight sample tier (`--depth shallow`, the default), on an item the run doesn't write |
-| `.CheckConformsToSchema()` | `"should conform to the schema"` | pre-flight sample tier (`--depth shallow`, the default), on an item the run doesn't write |
-| `.CheckEveryRowDeserializes()` | `"every row should deserialize"` | pre-flight full tier (`--depth deep`) — it reads every row |
+| `.CheckExists()` | `"should exist"` | pre-flight sample tier (`--validation-depth shallow`, the default), on an item the run doesn't write |
+| `.CheckConformsToSchema()` | `"should conform to the schema"` | pre-flight sample tier (`--validation-depth shallow`, the default), on an item the run doesn't write |
+| `.CheckEveryRowDeserializes()` | `"every row should deserialize"` | pre-flight full tier (`--validation-depth deep`) — it reads every row |
 | `.CheckWriteTarget()` | `"write target should be reachable"` | pre-flight sample tier; the probe has side effects (a sentinel file, an S3 PUT/DELETE), so declare it only where you want it |
 
 Rules of thumb:
