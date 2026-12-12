@@ -1,6 +1,7 @@
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Gql;
 using Flowthru.Extensions.GQL.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 using Flowthru.Validation.Runtime;
 using Flowthru.Validation.Runtime.Gql;
@@ -29,6 +30,7 @@ internal static class GqlLawQueries
 }
 
 /// <summary>Runs <see cref="IHasStorageKindLaws{T}"/> against <see cref="GqlEnumerableStorageAdapter{TResult, T}"/>.</summary>
+[LawsSubject(typeof(GqlEnumerableStorageAdapter<,>))]
 [TestFixture]
 public class GqlEnumerableStorageAdapterStorageKindLaws : IHasStorageKindLaws<IEnumerable<TestUser>>
 {
@@ -37,6 +39,7 @@ public class GqlEnumerableStorageAdapterStorageKindLaws : IHasStorageKindLaws<IE
 }
 
 /// <summary>Runs <see cref="IHasStorageKindLaws{T}"/> against <see cref="GqlSingleStorageAdapter{TResult, T}"/>.</summary>
+[LawsSubject(typeof(GqlSingleStorageAdapter<,>))]
 [TestFixture]
 public class GqlSingleStorageAdapterStorageKindLaws : IHasStorageKindLaws<TestUser>
 {
@@ -49,6 +52,7 @@ public class GqlSingleStorageAdapterStorageKindLaws : IHasStorageKindLaws<TestUs
 }
 
 /// <summary>Runs <see cref="IHasStorageKindLaws{T}"/> against <see cref="GqlQueryStorageAdapter{TResult, T}"/>.</summary>
+[LawsSubject(typeof(GqlQueryStorageAdapter<,>))]
 [TestFixture]
 public class GqlQueryStorageAdapterStorageKindLaws
   : IHasStorageKindLaws<GqlQuery<TestPagedResult, TestUser>>
@@ -68,6 +72,7 @@ public class GqlQueryStorageAdapterStorageKindLaws
 /// Runs <see cref="IHasStorageKindLaws{T}"/> against
 /// <see cref="GqlQueryStorageAdapter{TFilter, TResult, T}"/>.
 /// </summary>
+[LawsSubject(typeof(GqlQueryStorageAdapter<,,>))]
 [TestFixture]
 public class GqlFilteredQueryStorageAdapterStorageKindLaws
   : IHasStorageKindLaws<GqlQuery<TestFilter, TestPagedResult, TestUser>>
@@ -89,6 +94,7 @@ public class GqlFilteredQueryStorageAdapterStorageKindLaws
 /// Runs <see cref="IHasStorageKindLaws{T}"/> against the adapter a throttled
 /// GraphQL binding wraps around its query.
 /// </summary>
+[LawsSubject(typeof(ThrottledGqlAdapter<>))]
 [TestFixture]
 public class ThrottledGqlAdapterStorageKindLaws : IHasStorageKindLaws<IEnumerable<TestUser>>
 {
@@ -103,6 +109,7 @@ public class ThrottledGqlAdapterStorageKindLaws : IHasStorageKindLaws<IEnumerabl
 /// Runs <see cref="IHasServiceDependenciesLaws{T}"/> against the adapter a
 /// throttled GraphQL binding wraps around its query.
 /// </summary>
+[LawsSubject(typeof(ThrottledGqlAdapter<>))]
 [TestFixture]
 public class ThrottledGqlAdapterServiceDependencyLaws
   : IHasServiceDependenciesLaws<IEnumerable<TestUser>>

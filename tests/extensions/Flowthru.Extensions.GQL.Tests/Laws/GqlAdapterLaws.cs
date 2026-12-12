@@ -1,6 +1,7 @@
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Gql;
 using Flowthru.Extensions.GQL.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 using Flowthru.Validation.Runtime;
 using Flowthru.Validation.Runtime.Gql;
@@ -56,6 +57,7 @@ internal sealed class TestUserComparer : IEqualityComparer<TestUser>
 /// <see cref="GqlEnumerableStorageAdapter{TResult, T}"/> (read-only). A query
 /// that answers with null data is the missing source.
 /// </summary>
+[LawsSubject(typeof(GqlEnumerableStorageAdapter<,>))]
 [TestFixture]
 public class GqlEnumerableStorageAdapterLaws : IStorageAdapterLaws<IEnumerable<TestUser>>
 {
@@ -83,6 +85,7 @@ public class GqlEnumerableStorageAdapterLaws : IStorageAdapterLaws<IEnumerable<T
 /// round-trips through the endpoint. A query that answers with null data is
 /// the missing source.
 /// </summary>
+[LawsSubject(typeof(GqlSingleStorageAdapter<,>))]
 [TestFixture]
 public class GqlSingleStorageAdapterLaws : IStorageAdapterLaws<TestUser>
 {
@@ -112,6 +115,7 @@ public class GqlSingleStorageAdapterLaws : IStorageAdapterLaws<TestUser>
 /// <see cref="GqlQueryStorageAdapter{TResult, T}"/> (read-only). A query that
 /// answers with null data is the missing source.
 /// </summary>
+[LawsSubject(typeof(GqlQueryStorageAdapter<,>))]
 [TestFixture]
 public class GqlQueryStorageAdapterLaws : IStorageAdapterLaws<GqlQuery<TestPagedResult, TestUser>>
 {
@@ -140,6 +144,7 @@ public class GqlQueryStorageAdapterLaws : IStorageAdapterLaws<GqlQuery<TestPaged
 /// <see cref="GqlQueryStorageAdapter{TFilter, TResult, T}"/> (read-only). A
 /// query that answers with null data is the missing source.
 /// </summary>
+[LawsSubject(typeof(GqlQueryStorageAdapter<,,>))]
 [TestFixture]
 public class GqlFilteredQueryStorageAdapterLaws
   : IStorageAdapterLaws<GqlQuery<TestFilter, TestPagedResult, TestUser>>
@@ -170,6 +175,7 @@ public class GqlFilteredQueryStorageAdapterLaws
 /// GQL binding with an endpoint dependency builds, over the collection
 /// adapter.
 /// </summary>
+[LawsSubject(typeof(ThrottledGqlAdapter<>))]
 [TestFixture]
 public class ThrottledGqlAdapterLaws : IStorageAdapterLaws<IEnumerable<TestUser>>
 {

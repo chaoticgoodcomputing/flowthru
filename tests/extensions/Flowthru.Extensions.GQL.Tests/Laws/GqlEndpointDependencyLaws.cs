@@ -1,3 +1,4 @@
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Validation;
 using Flowthru.Validation.Runtime;
 using Flowthru.Validation.Runtime.Gql;
@@ -5,6 +6,7 @@ using Flowthru.Validation.Runtime.Gql;
 namespace Flowthru.Extensions.GQL.Tests.Laws;
 
 /// <summary>Runs <see cref="IExtensionServiceDependencyLaws"/> against <see cref="GqlEndpointDependency"/>.</summary>
+[LawsSubject(typeof(GqlEndpointDependency))]
 [TestFixture]
 public class GqlEndpointDependencyLaws : IExtensionServiceDependencyLaws
 {
@@ -19,6 +21,7 @@ public class GqlEndpointDependencyLaws : IExtensionServiceDependencyLaws
 /// Runs <see cref="ICapacityConstrainableLaws"/> against <see cref="GqlEndpointDependency"/>,
 /// read through <see cref="GqlEndpointProfileContributor"/>.
 /// </summary>
+[LawsSubject(typeof(GqlEndpointDependency))]
 [TestFixture]
 public class GqlEndpointDependencyCapacityLaws : ICapacityConstrainableLaws
 {
@@ -30,6 +33,7 @@ public class GqlEndpointDependencyCapacityLaws : ICapacityConstrainableLaws
 }
 
 /// <summary>Runs <see cref="IServiceProfileContributorLaws"/> against <see cref="GqlEndpointProfileContributor"/>.</summary>
+[LawsSubject(typeof(GqlEndpointProfileContributor))]
 [TestFixture]
 public class GqlEndpointProfileContributorLaws : IServiceProfileContributorLaws
 {
