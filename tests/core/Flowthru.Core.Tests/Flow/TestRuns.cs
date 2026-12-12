@@ -32,11 +32,8 @@ internal static class TestRuns
     With(checks, marks, flow.Steps.SelectMany(s => s.Outputs.Select(o => o.Label)));
 
   /// <summary>One step of <see cref="With"/>.</summary>
-  public static StepRun Step(
-    IStepNode step,
-    CheckCache? checks = null,
-    MarkLedger? marks = null
-  ) => With(checks, marks, step.Outputs.Select(o => o.Label)).For(step);
+  public static StepRun Step(IStepNode step, CheckCache? checks = null, MarkLedger? marks = null) =>
+    With(checks, marks, step.Outputs.Select(o => o.Label)).For(step);
 
   /// <summary>
   /// Run <paramref name="flow"/> with the default scheduler against

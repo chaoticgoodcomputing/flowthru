@@ -494,11 +494,7 @@ internal sealed class OutputWrite<T> : OutputWrite
     catch (Exception ex) when (ex is not OperationCanceledException)
     {
       // An observation gates nothing, not even through a bug of its own.
-      Logger.LogWarning(
-        "Observations of item '{Item}' failed: {Message}",
-        _item.Label,
-        ex.Message
-      );
+      Logger.LogWarning("Observations of item '{Item}' failed: {Message}", _item.Label, ex.Message);
     }
   }
 

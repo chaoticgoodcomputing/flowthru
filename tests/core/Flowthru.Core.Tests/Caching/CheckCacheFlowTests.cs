@@ -697,7 +697,11 @@ public class CheckCacheFlowTests
     );
     var cache = new CheckCache(((CacheManifestLoad.Current)load).Manifest);
     var report = await ((ICheckedItem)item)
-      .RunStoredChecks(CheckAt.BeforeRead, writtenByRun: false, Core.Tests.Flow.TestRuns.With(cache))
+      .RunStoredChecks(
+        CheckAt.BeforeRead,
+        writtenByRun: false,
+        Core.Tests.Flow.TestRuns.With(cache)
+      )
       .Run();
     var result = ((EffResult<ItemReport>.Success)report).Value["rating should not be negative"];
     Assert.That(result.Passed, Is.True);
@@ -729,7 +733,8 @@ public class CheckCacheFlowTests
     );
 
     Assert.That(refused.IsSuccess, Is.False);
-    var cause = (RuntimeError.CheckFailed)((RuntimeError.StepFailed)refused.FirstFailure!.Error).Cause;
+    var cause = (RuntimeError.CheckFailed)
+      ((RuntimeError.StepFailed)refused.FirstFailure!.Error).Cause;
     Assert.That(cause.ItemLabel, Is.EqualTo("Mid"));
     Assert.That(cause.Detail, Does.Contain("invalid"));
     Assert.That(h.Consumed, Is.EqualTo(0));
@@ -800,7 +805,11 @@ public class CheckCacheFlowTests
     services.AddSingleton(new Warehouse { Answers = false });
     services.AddFlowthru(b =>
     {
-      b.RegisterCatalog(_ => new ResourceCatalog(PathOf("companies.json"), mid, PathOf("out.json")));
+      b.RegisterCatalog(_ => new ResourceCatalog(
+        PathOf("companies.json"),
+        mid,
+        PathOf("out.json")
+      ));
       b.RegisterFlow<ResourceCatalog>(
         "main",
         c =>

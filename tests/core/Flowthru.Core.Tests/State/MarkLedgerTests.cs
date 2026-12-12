@@ -81,8 +81,8 @@ public class MarkLedgerTests
   {
     var ledger = new MarkLedger();
 
-    Assert.Throws<ArgumentException>(() =>
-      ledger.MarkInvalid("Companies", new Dictionary<string, MarkedFailure>())
+    Assert.Throws<ArgumentException>(
+      () => ledger.MarkInvalid("Companies", new Dictionary<string, MarkedFailure>())
     );
   }
 }

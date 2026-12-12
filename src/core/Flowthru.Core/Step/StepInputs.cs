@@ -74,9 +74,7 @@ public static class StepInputs
   /// streaming view can carry its own label.
   /// </summary>
   internal static FlowIO<T>? RefuseIfInvalid<T>(RunState run, string itemLabel) =>
-    run.InvalidMark(itemLabel) is { } invalid
-      ? FlowIO.Fail<T>(Refused(itemLabel, invalid))
-      : null;
+    run.InvalidMark(itemLabel) is { } invalid ? FlowIO.Fail<T>(Refused(itemLabel, invalid)) : null;
 
   private static RuntimeError.CheckFailed Refused(string itemLabel, InvalidItemMark invalid)
   {

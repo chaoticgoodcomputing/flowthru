@@ -1,5 +1,5 @@
-using Flowthru.Core.Tests.Flow;
 using System.Text;
+using Flowthru.Core.Tests.Flow;
 using Flowthru.Core.Tests.Storage;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
@@ -25,7 +25,8 @@ namespace Flowthru.Core.Tests.Catalog;
 public class InPlaceViewTests
 {
   /// <summary>A step of a run with no recorded state.</summary>
-  private static StepRun AStep => new(TestRuns.With(), outputsStaged: false, redirectsToStaging: false);
+  private static StepRun AStep =>
+    new(TestRuns.With(), outputsStaged: false, redirectsToStaging: false);
 
   private string _dir = null!;
 
@@ -158,11 +159,14 @@ public class InPlaceViewTests
 
     var result = await output
       .InPlace()
-      .WriteBytes(AStep, location =>
-      {
-        written = ((ByteLocation.LocalFile)location).Path;
-        return EngineWrites(location, """[{"Id":1,"Name":"ok"}]""");
-      })
+      .WriteBytes(
+        AStep,
+        location =>
+        {
+          written = ((ByteLocation.LocalFile)location).Path;
+          return EngineWrites(location, """[{"Id":1,"Name":"ok"}]""");
+        }
+      )
       .Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Success>(), result.ToString());
@@ -184,11 +188,14 @@ public class InPlaceViewTests
 
     var result = await output
       .InPlace()
-      .WriteBytes(AStep, location =>
-      {
-        written = ((ByteLocation.LocalFile)location).Path;
-        return EngineWrites(location, "bad");
-      })
+      .WriteBytes(
+        AStep,
+        location =>
+        {
+          written = ((ByteLocation.LocalFile)location).Path;
+          return EngineWrites(location, "bad");
+        }
+      )
       .Run();
 
     var failure = (RuntimeError.CheckFailed)((EffResult<FlowUnit>.Failure)result).Error;
@@ -212,7 +219,10 @@ public class InPlaceViewTests
         .Bind(b => b.Text().AtPath(path))
     );
 
-    var result = await output.InPlace().WriteBytes(AStep, location => EngineWrites(location, "bad")).Run();
+    var result = await output
+      .InPlace()
+      .WriteBytes(AStep, location => EngineWrites(location, "bad"))
+      .Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Success>(), result.ToString());
   }

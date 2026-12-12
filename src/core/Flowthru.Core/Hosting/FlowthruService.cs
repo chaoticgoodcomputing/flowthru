@@ -1471,11 +1471,7 @@ public sealed class FlowthruService : IFlowthruService
   /// Add the failed Error checks of <paramref name="report"/> to its item's
   /// mark, and say so.
   /// </summary>
-  private void MarkOnDemand(
-    Flowthru.State.MarkLedger marks,
-    ItemReport report,
-    string? fingerprint
-  )
+  private void MarkOnDemand(Flowthru.State.MarkLedger marks, ItemReport report, string? fingerprint)
   {
     marks.AddToMark(report.ItemLabel, report, CheckAt.OnDemand, fingerprint);
     _logger.LogWarning(

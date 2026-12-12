@@ -1,9 +1,9 @@
-using Flowthru.State;
 using Flowthru.Caching;
 using Flowthru.Core.Tests.Caching;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
 using Flowthru.Prelude;
+using Flowthru.State;
 using Flowthru.Step;
 using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
@@ -58,10 +58,10 @@ public class SiblingOutputMarkTests
     var saved = await StepOutputs
       .Save(
         Run(marks),
-          StepOutputs.Of<IEnumerable<Company>>(a, [new Company("A1", 1m)]),
-          StepOutputs.Of<IEnumerable<Company>>(b, [new Company("B1", -1m)])
-        )
-        .Run();
+        StepOutputs.Of<IEnumerable<Company>>(a, [new Company("A1", 1m)]),
+        StepOutputs.Of<IEnumerable<Company>>(b, [new Company("B1", -1m)])
+      )
+      .Run();
 
     Assert.That(saved, Is.InstanceOf<EffResult<FlowUnit>.Failure>());
     var failure = (RuntimeError.CheckFailed)((EffResult<FlowUnit>.Failure)saved).Error;
@@ -88,11 +88,11 @@ public class SiblingOutputMarkTests
 
     await StepOutputs
       .Save(
-          Run(marks),
-          StepOutputs.Of<IEnumerable<Company>>(a, [new Company("A1", -1m)]),
-          StepOutputs.Of<IEnumerable<Company>>(b, [new Company("B1", -1m)])
-        )
-        .Run();
+        Run(marks),
+        StepOutputs.Of<IEnumerable<Company>>(a, [new Company("A1", -1m)]),
+        StepOutputs.Of<IEnumerable<Company>>(b, [new Company("B1", -1m)])
+      )
+      .Run();
 
     Assert.That(marks.InvalidMark("A"), Is.Not.Null);
     Assert.That(marks.InvalidMark("B"), Is.Not.Null);
@@ -119,11 +119,11 @@ public class SiblingOutputMarkTests
 
       await StepOutputs
         .Save(
-            Run(marks),
-            StepOutputs.Of<IEnumerable<Company>>(a, [new Company("A1", 1m)]),
-            StepOutputs.Of<IEnumerable<Company>>(b, [new Company("B1", -1m)])
-          )
-          .Run();
+          Run(marks),
+          StepOutputs.Of<IEnumerable<Company>>(a, [new Company("A1", 1m)]),
+          StepOutputs.Of<IEnumerable<Company>>(b, [new Company("B1", -1m)])
+        )
+        .Run();
 
       Assert.That(File.Exists(path), Is.False, "A's staged write was discarded");
       Assert.That(marks.InvalidMark("A"), Is.EqualTo(old));

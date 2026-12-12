@@ -39,8 +39,7 @@ internal static class InPlaceChecks
       return FlowIO.Pure(FlowUnit.Default);
     return FlowIO
       .LiftAsync(
-        ct =>
-          declared.LoadCheckedAsync(CheckAt.BeforeRead, role, null, needValue: false, run, ct),
+        ct => declared.LoadCheckedAsync(CheckAt.BeforeRead, role, null, needValue: false, run, ct),
         source: $"Item[{item.Label}].InPlaceChecks"
       )
       .Bind(read =>

@@ -57,6 +57,5 @@ public sealed class StateWriteLock
     Data.Catalog.IItem<TDocument> document,
     Func<Task<T>> save,
     CancellationToken cancellationToken
-  ) =>
-    Session is { } session ? session.WritingAsync(document, save, cancellationToken) : save();
+  ) => Session is { } session ? session.WritingAsync(document, save, cancellationToken) : save();
 }

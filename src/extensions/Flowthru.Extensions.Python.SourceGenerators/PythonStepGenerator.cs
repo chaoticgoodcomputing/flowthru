@@ -271,9 +271,7 @@ public class PythonStepGenerator : IIncrementalGenerator
     var letters = Enumerable.Range(0, inputCount).Select(i => $"v{i + 1}").ToArray();
     for (int i = 1; i <= inputCount; i++)
     {
-      sb.Append(
-        $"from {letters[i - 1]} in global::Flowthru.Step.StepInputs.Load(run, input{i}) "
-      );
+      sb.Append($"from {letters[i - 1]} in global::Flowthru.Step.StepInputs.Load(run, input{i}) ");
     }
     sb.Append($"select ({string.Join(", ", letters)})");
     return sb.ToString();

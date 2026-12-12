@@ -118,8 +118,7 @@ public sealed class RunState
   /// mark must still be saved, but a bound on the run's clock so a store that
   /// hangs can't hold the process. Dispose it when done.
   /// </summary>
-  internal CancellationTokenSource CleanupDeadline() =>
-    new(Flow.CleanupDeadline.Timeout, Clock);
+  internal CancellationTokenSource CleanupDeadline() => new(Flow.CleanupDeadline.Timeout, Clock);
 }
 
 /// <summary>

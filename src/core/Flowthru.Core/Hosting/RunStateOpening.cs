@@ -169,7 +169,10 @@ internal static class RunStateOpening
             // The cache manifest's lock record, held alongside so concurrent
             // saves of the manifest take turns; none when the manifest is in
             // memory or its store can't hold one.
-            StateLocking.LockOf(manifestItem) is { } store ? [store] : []
+            StateLocking.LockOf(manifestItem)
+              is { } store
+              ? [store]
+              : []
           )
           .ConfigureAwait(false)
       )

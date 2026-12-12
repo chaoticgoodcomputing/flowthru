@@ -87,9 +87,7 @@ public class StateLockingTests
       var record = ((EffResult<StateLockRecord?>.Success)await store.ReadLock().Run()).Value;
       var content = record is null ? null : StateLockContent.Parse(record, out _);
       if (
-        holders.All(h =>
-          content?.Holders.FirstOrDefault(e => e.Id == h.Id)?.ExpiresAt >= renewedBy
-        )
+        holders.All(h => content?.Holders.FirstOrDefault(e => e.Id == h.Id)?.ExpiresAt >= renewedBy)
       )
         return;
       await Task.Delay(10);

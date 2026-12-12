@@ -566,14 +566,7 @@ public sealed class Item<T>
     FlowIO
       .LiftAsync(
         ct =>
-          LoadCheckedAsync(
-            timings,
-            RoleWhen(writtenByRun),
-            sampleRows,
-            needValue: false,
-            run,
-            ct
-          ),
+          LoadCheckedAsync(timings, RoleWhen(writtenByRun), sampleRows, needValue: false, run, ct),
         source: $"Item[{Label}].Checks"
       )
       .Bind(loaded =>
