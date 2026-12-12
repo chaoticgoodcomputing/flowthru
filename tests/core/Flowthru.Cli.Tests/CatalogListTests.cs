@@ -32,15 +32,15 @@ public class CatalogListTests
             (env, b) =>
               env switch
               {
-                Stage.Development => b.Json().AtPath("dev/orders.json"),
-                Stage.Staging => b.Json().AtPath("staging/orders.json"),
+                Stage.Development => b.Json().OnLocal(LocalRoot.Data).At("dev/orders.json"),
+                Stage.Staging => b.Json().OnLocal(LocalRoot.Data).At("staging/orders.json"),
               }
           )
       );
 
     public IItem<IEnumerable<Order>> Totals =>
       Declare(
-        Item.Of<IEnumerable<Order>>("Totals").Staged().Bind(b => b.Json().AtPath("totals.json"))
+        Item.Of<IEnumerable<Order>>("Totals").Staged().Bind(b => b.Json().OnLocal(LocalRoot.Data).At("totals.json"))
       );
 
     public IItem<int> Remote => Declare(Item.Of<int>("Remote").Bind(_ => new RemoteBinding()));
@@ -97,7 +97,7 @@ public class CatalogListTests
               .AddInMemoryCollection(configuration ?? new Dictionary<string, string?>())
               .Build()
           );
-          b.UseDataRoot(_root);
+          b.BindRoot(LocalRoot.Data, _root);
           b.RegisterCatalog<ShopCatalog>().SelectEnvironment(environment);
         })
     );
@@ -132,7 +132,8 @@ public class CatalogListTests
     Assert.That(text, Does.Contain("  Orders: IEnumerable<Order>"));
     Assert.That(text, Does.Contain("    Orders placed in the shop."));
     Assert.That(text, Does.Contain("    binding      json on local"));
-    Assert.That(text, Does.Contain($"Path  {Path.Combine(_root, "staging/orders.json")}"));
+    Assert.That(text, Does.Contain($"Root  Data = {_root}{Environment.NewLine}"));
+    Assert.That(text, Does.Contain("Path  staging/orders.json"));
     Assert.That(text, Does.Contain("    constraints  read-only"));
     Assert.That(text, Does.Contain("    metadata     grain = one row per order"));
     Assert.That(text, Does.Contain("    declared     staged"));
@@ -147,14 +148,14 @@ public class CatalogListTests
       ["catalog", "list"],
       new()
       {
-        ["Flowthru:Catalog:Orders:Path"] = "/srv/orders.json",
-        ["Flowthru:Catalog:Orders:Pth"] = "/srv/typo.json",
+        ["Flowthru:Catalog:Orders:Path"] = "srv/orders.json",
+        ["Flowthru:Catalog:Orders:Pth"] = "srv/typo.json",
       }
     );
 
     Assert.That(exit, Is.EqualTo(0), () => _err.ToString());
     var text = _out.ToString();
-    Assert.That(text, Does.Contain("Path  /srv/orders.json  ← Flowthru:Catalog:Orders:Path"));
+    Assert.That(text, Does.Contain("Path  srv/orders.json  ← Flowthru:Catalog:Orders:Path"));
     Assert.That(
       text,
       Does.Contain(
@@ -162,6 +163,16 @@ public class CatalogListTests
       )
     );
     Assert.That(text, Does.Not.Contain("typo.json"), "an ignored key's value isn't printed");
+  }
+
+  [Test]
+  public async Task CatalogList_ShowsTheDirectoryConfigurationMovedARootTo()
+  {
+    var moved = Path.Combine(_root, "moved");
+    var exit = await Run(["catalog", "list"], new() { ["Flowthru:Roots:Data"] = moved });
+
+    Assert.That(exit, Is.EqualTo(0), () => _err.ToString());
+    Assert.That(_out.ToString(), Does.Contain($"Root  Data = {moved}  (← Flowthru:Roots:Data)"));
   }
 
   [Test]

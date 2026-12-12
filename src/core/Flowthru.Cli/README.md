@@ -69,8 +69,8 @@ Catalog 'Catalog', environment Production (16 items)
   Companies: IEnumerable<CompanySchema>
     Raw company data imported from external sources.
     binding      csv on local
-      Path  _01_Raw/companies.csv
       Root  Data = /srv/spaceflights  (← Flowthru:Roots:Data)
+      Path  _01_Raw/companies.csv
     constraints  read-only
     metadata     grain = one row per company
 

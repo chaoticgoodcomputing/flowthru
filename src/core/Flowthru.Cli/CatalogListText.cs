@@ -15,8 +15,8 @@ namespace Flowthru.Cli;
 ///   Companies: IEnumerable&lt;CompanySchema&gt;
 ///     Raw company records.
 ///     binding      csv on local
-///       Path  raw/companies.csv  ← Flowthru:Catalog:Companies:Path
 ///       Root  Data = /srv/data  (← Flowthru:Roots:Data)
+///       Path  raw/companies.csv  ← Flowthru:Catalog:Companies:Path
 ///     constraints  read-only
 ///     metadata     grain = one row per company
 ///
