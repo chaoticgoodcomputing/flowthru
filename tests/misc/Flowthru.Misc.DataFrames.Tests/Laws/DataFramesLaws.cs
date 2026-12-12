@@ -1,4 +1,5 @@
 using Flowthru.Misc.DataFrames.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 
 namespace Flowthru.Misc.DataFrames.Tests.Laws;
 
@@ -13,6 +14,7 @@ public class RecordingFrameQueryProviderLaws : IFrameQueryProviderLaws
 }
 
 /// <summary>Runs <see cref="IFrameWindowSpecLaws"/> against <see cref="FrameWindowSpec{TSource}"/>.</summary>
+[LawsSubject(typeof(FrameWindowSpec<>))]
 [TestFixture]
 public class FrameWindowSpecLaws : IFrameWindowSpecLaws
 {
