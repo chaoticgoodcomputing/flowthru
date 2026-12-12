@@ -110,7 +110,8 @@ public class StorageFacetsTests
 
     public FlowIO<int> GetCountAsync() => FlowIO.Pure(3);
 
-    public FlowIO<FlowUnit> RemoveStagedLeftovers() => FlowIO.Pure(FlowUnit.Default);
+    public FlowIO<FlowUnit> RemoveStagedLeftovers(DateTimeOffset writtenBefore) =>
+      FlowIO.Pure(FlowUnit.Default);
 
     public FlowSource<int> OpenStreamingSource() => FlowSource.FromEnumerable([1, 2, 3]);
   }

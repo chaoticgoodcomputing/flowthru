@@ -682,6 +682,7 @@ public class WriteAuditPublishTests
     var pattern = StagedNames.FilePattern(PathOf("copy.json"));
     var leftover = Path.Combine(_dir, pattern.Replace("*", "0123"));
     File.WriteAllText(leftover, "[]");
+    File.SetLastWriteTimeUtc(leftover, DateTime.UtcNow - TimeSpan.FromHours(1));
 
     var result = await RunAsync(
       catalog,

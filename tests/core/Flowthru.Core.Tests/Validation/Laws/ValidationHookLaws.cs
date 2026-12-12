@@ -14,7 +14,8 @@ namespace Flowthru.Core.Tests.Validation.Laws;
 [TestFixture]
 public class StagedLeftoverCleanupHookLaws : IFlowValidationHookLaws
 {
-  protected override IFlowValidationHook CreateHook() => new StagedLeftoverCleanupHook();
+  protected override IFlowValidationHook CreateHook() =>
+    new StagedLeftoverCleanupHook(DateTimeOffset.MaxValue);
 
   protected override (IFlowValidationHook Hook, BuiltFlow Flow)? Rejection() => null;
 }

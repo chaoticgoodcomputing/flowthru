@@ -54,6 +54,7 @@ public static class EnvironmentBindingExtensions
   {
     ArgumentNullException.ThrowIfNull(item);
     ArgumentNullException.ThrowIfNull(bind);
+    item.RequireUnbound();
     // Carry the checks and constraints forward, or one declared before .Bind
     // is dropped.
     return new ItemAnchor<T, TEnv>(

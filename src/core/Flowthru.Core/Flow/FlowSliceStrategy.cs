@@ -31,9 +31,10 @@ namespace Flowthru.Flow;
 /// </list>
 /// <para>
 /// A label that matches BOTH a step and an item label contributes
-/// each match (union). Labels that match neither are silently
-/// dropped — they make no contribution. This matches the legacy
-/// "silently skip unknown labels" behaviour from main.
+/// each match (union). A pattern that matches neither, or a
+/// <see cref="Flows"/> label no step's flow carries, fails pre-flight
+/// (FT3016, <see cref="PreFlightError.SliceMatchesNothing"/>) rather
+/// than running fewer steps than asked.
 /// </para>
 /// <para>
 /// <strong>Composition.</strong> <see cref="And"/> is set
@@ -148,6 +149,89 @@ public abstract record FlowSliceStrategy
     new And(left, new Not(right));
 
   // ── Resolution ───────────────────────────────────────────────────────
+
+  /// <summary>
+  /// Every pattern in this strategy that matches nothing in
+  /// <paramref name="orderedSteps"/>: a <see cref="From"/>, <see cref="To"/>
+  /// or <see cref="Only"/> pattern matching no step label and no label of an
+  /// item a step reads or writes, or a <see cref="Flows"/> label no step's
+  /// flow carries. Exclusions (inside <see cref="Not"/>) count too: excluding
+  /// a typo excludes nothing.
+  /// </summary>
+  internal IReadOnlyList<PreFlightError> Unmatched(IReadOnlyList<IStepNode> orderedSteps)
+  {
+    ArgumentNullException.ThrowIfNull(orderedSteps);
+    var labels = orderedSteps
+      .Select(s => s.Label)
+      .Concat(orderedSteps.SelectMany(s => s.Inputs.Concat(s.Outputs)).Select(i => i.Label))
+      .Distinct(StringComparer.Ordinal)
+      .ToList();
+    var flows = orderedSteps
+      .Select(s => s.FlowLabel)
+      .Where(l => l.Length > 0)
+      .Distinct(StringComparer.Ordinal)
+      .ToList();
+    var errors = new List<PreFlightError>();
+    Collect(this, excluded: false);
+    return errors;
+
+    // A label pattern inside Not is an exclusion (--exclude).
+    void Collect(FlowSliceStrategy strategy, bool excluded)
+    {
+      switch (strategy)
+      {
+        case From f:
+          Check(excluded ? "Exclude" : nameof(From), f.LabelPatterns, labels, glob: true);
+          break;
+        case To t:
+          Check(excluded ? "Exclude" : nameof(To), t.LabelPatterns, labels, glob: true);
+          break;
+        case Only o:
+          Check(excluded ? "Exclude" : nameof(Only), o.LabelPatterns, labels, glob: true);
+          break;
+        case Flows fl:
+          Check(nameof(Flows), fl.FlowLabels, flows, glob: false);
+          break;
+        case And a:
+          Collect(a.A, excluded);
+          Collect(a.B, excluded);
+          break;
+        case Or o:
+          Collect(o.A, excluded);
+          Collect(o.B, excluded);
+          break;
+        case Not n:
+          Collect(n.Inner, !excluded);
+          break;
+        case All:
+        case None:
+          break;
+        default:
+          throw new InvalidOperationException("Unreachable: FlowSliceStrategy is a closed sum");
+      }
+    }
+
+    void Check(string selector, IReadOnlySet<string> patterns, List<string> candidates, bool glob)
+    {
+      foreach (var pattern in patterns.OrderBy(p => p, StringComparer.Ordinal))
+      {
+        var matched = glob
+          ? candidates.Any(c => FlowSlicing.MatchesGlob(c, pattern))
+          : candidates.Contains(pattern, StringComparer.Ordinal);
+        if (matched)
+          continue;
+        var wildcard = glob && pattern.IndexOfAny(['*', '?']) >= 0;
+        errors.Add(
+          new PreFlightError.SliceMatchesNothing(
+            selector,
+            pattern,
+            wildcard ? null : Flowthru.Data.Quality.LabelSuggestion.Closest(pattern, candidates),
+            glob ? [] : candidates
+          )
+        );
+      }
+    }
+  }
 
   /// <summary>
   /// Resolve this strategy against the given step list and producer

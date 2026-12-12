@@ -212,6 +212,32 @@ public sealed class FlowthruService : IFlowthruService
     }
     var merged = ((Validated<PreFlightError, MergedFlow>.Valid)_merged.Value).Value;
 
+    // A selector that matches nothing would run fewer steps than asked, or
+    // none, and succeed: refuse it before anything runs, at every depth.
+    var unmatched =
+      strategy is not null ? strategy.Unmatched(merged.Flow.Steps)
+      : flowLabel is not null && !merged.OutputsByLabel.ContainsKey(flowLabel)
+        ?
+        [
+          new PreFlightError.SliceMatchesNothing(
+            "Flow",
+            flowLabel,
+            Flowthru.Data.Quality.LabelSuggestion.Closest(flowLabel, merged.OutputsByLabel.Keys),
+            [.. merged.OutputsByLabel.Keys]
+          ),
+        ]
+      : [];
+    if (unmatched.Count > 0)
+    {
+      return await EmitEarlyPreFlightFailureAsync(
+          PreFlightFailuresToFlowResult(unmatched),
+          flowLabel,
+          options,
+          cancellationToken
+        )
+        .ConfigureAwait(false);
+    }
+
     // Three slicing modes:
     //   • flowLabel non-null → legacy "slice to flow's declared outputs" path
     //   • strategy non-null  → apply the closed-sum algebra to the merged DAG
@@ -232,13 +258,7 @@ public sealed class FlowthruService : IFlowthruService
     }
     else
     {
-      if (!merged.OutputsByLabel.TryGetValue(flowLabel, out var targets))
-      {
-        throw new InvalidOperationException(
-          $"No flow registered with label '{flowLabel}'. Registered flows: "
-            + string.Join(", ", merged.OutputsByLabel.Keys)
-        );
-      }
+      var targets = merged.OutputsByLabel[flowLabel];
       effectiveFlow = new BuiltFlow(
         label: flowLabel,
         orderedSteps: FlowSlicing.SliceTo(merged.Flow.Steps, merged.ProducerByItemLabel, targets),
@@ -695,6 +715,16 @@ public sealed class FlowthruService : IFlowthruService
       }
     }
 
+    // Staging an earlier run left beside the outputs is swept before this
+    // one writes, but only what no running operation holding these locks
+    // could still publish. Without the lock (validation off and refused), only
+    // what is older than a lease.
+    var sweepCutoff =
+      options.DryRun == DryRunOption.On ? DateTimeOffset.MinValue
+      : stateLock is not null
+        ? await stateLock.SweepCutoffAsync(cancellationToken).ConfigureAwait(false)
+      : DateTimeOffset.UtcNow - Locking().Lease;
+
     // Every value observed from here on (pre-flight, step loads and saves)
     // lands in the run's observation log.
     var observationLog = new ObservationLog();
@@ -735,7 +765,7 @@ public sealed class FlowthruService : IFlowthruService
       // A run that writes first clears the staging an earlier run left
       // beside its outputs; a dry run writes nothing and touches nothing.
       if (options.DryRun != DryRunOption.On)
-        hooks.Add(new Flowthru.Validation.PreFlight.StagedLeftoverCleanupHook());
+        hooks.Add(new Flowthru.Validation.PreFlight.StagedLeftoverCleanupHook(sweepCutoff));
 
       // Caller-supplied service probes are Full-scope only (they reach live
       // resources); pass null at Hermetic scope so the intent is explicit at
@@ -824,8 +854,7 @@ public sealed class FlowthruService : IFlowthruService
           await SaveCheckStateAsync(
               checkCache,
               manifestItem,
-              metadataUsable ? metadataRouting : null,
-              cancellationToken
+              metadataUsable ? metadataRouting : null
             )
             .ConfigureAwait(false);
         // Pre-run metadata (the DAG, the Mermaid plan) is written too, so a
@@ -956,7 +985,7 @@ public sealed class FlowthruService : IFlowthruService
     {
       // Validation is off, but a run that writes still clears the staging an
       // earlier run left beside its outputs, or it would build up.
-      await new Flowthru.Validation.PreFlight.StagedLeftoverCleanupHook()
+      await new Flowthru.Validation.PreFlight.StagedLeftoverCleanupHook(sweepCutoff)
         .Validate(effectiveFlow)
         .Run(cancellationToken)
         .ConfigureAwait(false);
@@ -1019,84 +1048,87 @@ public sealed class FlowthruService : IFlowthruService
     if (options.DryRun != DryRunOption.On)
     {
       var cacheItem = _services.GetService<IItem<CacheManifest>>();
-      if (cacheItem is not null)
+      // The marks are saved even when Ctrl-C cancelled the run part-way
+      // through the cache upsert, which is rebuildable and simply stops.
+      try
       {
-        var ranSuccessfully = new HashSet<string>(
-          flowResult
-            .StepResults.OfType<StepResult.Succeeded>()
-            .Where(s => s.Reason != "cached")
-            .Select(s => s.StepLabel),
-          StringComparer.Ordinal
-        );
-
-        var postRunFingerprints = await CacheManifestStore
-          .ComputePostRunFingerprintsAsync(
-            effectiveFlow,
-            ranSuccessfully,
-            _services.GetService<IServiceProfileProvider>(),
-            cancellationToken
-          )
-          .ConfigureAwait(false);
-
-        // Build the combined Steps + Items maps. Phase 8: items get their
-        // own manifest entries alongside steps, so the persisted state
-        // mirrors the per-DAG-node fingerprinting design.
-        var stepUpserts = new Dictionary<string, string>(StringComparer.Ordinal);
-        var itemUpserts = new Dictionary<string, string>(
-          postRunFingerprints.Items,
-          StringComparer.Ordinal
-        );
-
-        // Fresh steps (when a plan exists): refresh RecordedAt with the
-        // same composite, plus persist the pre-flight-probed item
-        // fingerprints (external inputs + freshly-confirmed outputs of
-        // cached steps). Under --no-cache the plan is null and only the
-        // post-run-computed entries land.
-        if (options.CachePlan is { } finalPlan)
+        if (cacheItem is not null)
         {
-          foreach (var label in finalPlan.FreshStepLabels)
+          var ranSuccessfully = new HashSet<string>(
+            flowResult
+              .StepResults.OfType<StepResult.Succeeded>()
+              .Where(s => s.Reason != "cached")
+              .Select(s => s.StepLabel),
+            StringComparer.Ordinal
+          );
+
+          var postRunFingerprints = await CacheManifestStore
+            .ComputePostRunFingerprintsAsync(
+              effectiveFlow,
+              ranSuccessfully,
+              _services.GetService<IServiceProfileProvider>(),
+              cancellationToken
+            )
+            .ConfigureAwait(false);
+
+          // Build the combined Steps + Items maps. Phase 8: items get their
+          // own manifest entries alongside steps, so the persisted state
+          // mirrors the per-DAG-node fingerprinting design.
+          var stepUpserts = new Dictionary<string, string>(StringComparer.Ordinal);
+          var itemUpserts = new Dictionary<string, string>(
+            postRunFingerprints.Items,
+            StringComparer.Ordinal
+          );
+
+          // Fresh steps (when a plan exists): refresh RecordedAt with the
+          // same composite, plus persist the pre-flight-probed item
+          // fingerprints (external inputs + freshly-confirmed outputs of
+          // cached steps). Under --no-cache the plan is null and only the
+          // post-run-computed entries land.
+          if (options.CachePlan is { } finalPlan)
           {
-            if (finalPlan.NewStepFingerprints.TryGetValue(label, out var composite))
+            foreach (var label in finalPlan.FreshStepLabels)
             {
-              stepUpserts[label] = composite;
+              if (finalPlan.NewStepFingerprints.TryGetValue(label, out var composite))
+              {
+                stepUpserts[label] = composite;
+              }
+            }
+            foreach (var (label, fp) in finalPlan.NewItemFingerprints)
+            {
+              // Pre-flight's Items map seeds the upsert; the post-run map
+              // overlays any updates from steps that actually ran.
+              if (!itemUpserts.ContainsKey(label))
+                itemUpserts[label] = fp;
             }
           }
-          foreach (var (label, fp) in finalPlan.NewItemFingerprints)
+          // Stale-that-ran: record newly-derived composites.
+          foreach (var (label, composite) in postRunFingerprints.Steps)
           {
-            // Pre-flight's Items map seeds the upsert; the post-run map
-            // overlays any updates from steps that actually ran.
-            if (!itemUpserts.ContainsKey(label))
-              itemUpserts[label] = fp;
+            stepUpserts[label] = composite;
+          }
+
+          if (stepUpserts.Count > 0 || itemUpserts.Count > 0)
+          {
+            WarnCacheNotSaved(
+              await CacheManifestStore
+                .UpsertEntriesAsync(
+                  cacheItem,
+                  stepUpserts,
+                  itemUpserts,
+                  DateTimeOffset.UtcNow,
+                  cancellationToken
+                )
+                .ConfigureAwait(false)
+            );
           }
         }
-        // Stale-that-ran: record newly-derived composites.
-        foreach (var (label, composite) in postRunFingerprints.Steps)
-        {
-          stepUpserts[label] = composite;
-        }
-
-        if (stepUpserts.Count > 0 || itemUpserts.Count > 0)
-        {
-          WarnCacheNotSaved(
-            await CacheManifestStore
-              .UpsertEntriesAsync(
-                cacheItem,
-                stepUpserts,
-                itemUpserts,
-                DateTimeOffset.UtcNow,
-                cancellationToken
-              )
-              .ConfigureAwait(false)
-          );
-        }
       }
-      await SaveCheckStateAsync(
-          checkCache,
-          cacheItem,
-          metadataUsable ? metadataRouting : null,
-          cancellationToken
-        )
-        .ConfigureAwait(false);
+      finally
+      {
+        await SaveCheckStateAsync(checkCache, cacheItem, metadataUsable ? metadataRouting : null)
+          .ConfigureAwait(false);
+      }
       // The lease lapsed or was broken mid-run: the state was saved, but
       // another operation may have written it meanwhile, so the run fails.
       if (stateLock is not null)
@@ -1326,6 +1358,7 @@ public sealed class FlowthruService : IFlowthruService
             PreFlightError.CheckUnhonorable cu =>
               $"preflight:honoring:{cu.ItemId}:{cu.StepLabel}:{cu.CheckLabel}",
             PreFlightError.UnknownEnvironment ue => $"preflight:environment:{ue.Catalog}",
+            PreFlightError.SliceMatchesNothing sm => $"preflight:slice:{sm.Selector}:{sm.Pattern}",
             PreFlightError.CacheManifestRefused => "preflight:cache-manifest",
             PreFlightError.StateNeedsMigration sm => $"preflight:state:{sm.Location}",
             PreFlightError.RecordedMetadataRefused rm => $"preflight:state:{rm.Location}",
@@ -1534,13 +1567,7 @@ public sealed class FlowthruService : IFlowthruService
       }
     }
 
-    if (checkCache is not null && manifestItem is not null)
-      WarnCacheNotSaved(
-        await checkCache.SaveAsync(manifestItem, cancellationToken).ConfigureAwait(false)
-      );
-    if (checkCache is not null && metadataRouting is not null)
-      await SaveRecordedMetadataAsync(metadataRouting, checkCache, cancellationToken)
-        .ConfigureAwait(false);
+    await SaveCheckStateAsync(checkCache, manifestItem, metadataRouting).ConfigureAwait(false);
     var stillInvalid = checkCache is null
       ? []
       : selected
@@ -1768,15 +1795,21 @@ public sealed class FlowthruService : IFlowthruService
   /// changes to the recorded metadata; either is skipped when the run has no
   /// usable store for it.
   /// </summary>
+  /// <summary>
+  /// Save the check results and invalid marks <paramref name="checkCache"/>
+  /// holds. Not under the operation's token: an operation cancelled by
+  /// Ctrl-C still records the marks it found, under a bounded deadline.
+  /// </summary>
   private async Task SaveCheckStateAsync(
     CheckCache? checkCache,
     IItem<CacheManifest>? manifestItem,
-    Flowthru.State.RecordedMetadataRouting? metadataRouting,
-    CancellationToken cancellationToken
+    Flowthru.State.RecordedMetadataRouting? metadataRouting
   )
   {
     if (checkCache is null)
       return;
+    using var deadline = CleanupDeadline.Start();
+    var cancellationToken = deadline.Token;
     if (manifestItem is not null)
       WarnCacheNotSaved(
         await checkCache.SaveAsync(manifestItem, cancellationToken).ConfigureAwait(false)

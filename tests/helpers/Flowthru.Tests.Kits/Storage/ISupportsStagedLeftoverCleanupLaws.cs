@@ -7,8 +7,9 @@ namespace Flowthru.Tests.Kits.Storage;
 /// Shared laws every <see cref="ISupportsStagedLeftoverCleanup"/> must
 /// satisfy: the sweep removes the staging an earlier run left behind, and
 /// only that. Files a user put there, including ones whose names look like
-/// staging, survive byte for byte; the sweep succeeds when there is nothing to
-/// remove, when the location doesn't exist yet, and when run twice.
+/// staging, survive byte for byte; staging written since the cutoff the sweep
+/// is given survives too; the sweep succeeds when there is nothing to remove,
+/// when the location doesn't exist yet, and when run twice.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -95,7 +96,7 @@ public abstract class ISupportsStagedLeftoverCleanupLaws
     Assert.That(leftovers, Is.Not.Empty, "PlantLeftovers must leave something to remove.");
     Assert.That(leftovers.All(Present), Is.True, "Every planted leftover must exist.");
 
-    await Ok(CreateCleanup(Location).RemoveStagedLeftovers());
+    await Ok(CreateCleanup(Location).RemoveStagedLeftovers(DateTimeOffset.MaxValue));
 
     Assert.That(leftovers.Where(Present), Is.Empty, "The sweep left staging behind.");
   }
@@ -108,11 +109,27 @@ public abstract class ISupportsStagedLeftoverCleanupLaws
     var before = Snapshot(userFiles);
     var leftovers = await PlantLeftovers(Location);
 
-    await Ok(CreateCleanup(Location).RemoveStagedLeftovers());
+    await Ok(CreateCleanup(Location).RemoveStagedLeftovers(DateTimeOffset.MaxValue));
 
     Assert.That(leftovers.Where(Present), Is.Empty, "The sweep left staging behind.");
     Assert.That(userFiles.Where(f => !File.Exists(f)), Is.Empty, "The sweep removed user files.");
     Assert.That(Snapshot(userFiles), Is.EquivalentTo(before), "The sweep changed user files.");
+  }
+
+  /// <summary>
+  /// Staging last written at or after the cutoff is kept: another run that
+  /// holds the state lock may still be writing it, and will publish it.
+  /// </summary>
+  [Test]
+  public async Task KeepsStagingWrittenSinceTheCutoffLaw()
+  {
+    // File times can be as coarse as two seconds.
+    var cutoff = DateTimeOffset.UtcNow - TimeSpan.FromSeconds(5);
+    var leftovers = await PlantLeftovers(Location);
+
+    await Ok(CreateCleanup(Location).RemoveStagedLeftovers(cutoff));
+
+    Assert.That(leftovers.Where(p => !Present(p)), Is.Empty, "The sweep removed live staging.");
   }
 
   /// <summary>With no staging to remove, the sweep succeeds and changes nothing.</summary>
@@ -122,7 +139,7 @@ public abstract class ISupportsStagedLeftoverCleanupLaws
     var userFiles = PlantUserFiles(Location);
     var before = Snapshot(userFiles);
 
-    await Ok(CreateCleanup(Location).RemoveStagedLeftovers());
+    await Ok(CreateCleanup(Location).RemoveStagedLeftovers(DateTimeOffset.MaxValue));
 
     Assert.That(Snapshot(userFiles), Is.EquivalentTo(before));
   }
@@ -133,7 +150,7 @@ public abstract class ISupportsStagedLeftoverCleanupLaws
   {
     var missing = Path.Combine(Root, "missing", "deeper");
 
-    await Ok(CreateCleanup(missing).RemoveStagedLeftovers());
+    await Ok(CreateCleanup(missing).RemoveStagedLeftovers(DateTimeOffset.MaxValue));
 
     Assert.That(Directory.Exists(Path.Combine(Root, "missing")), Is.False);
   }
@@ -147,8 +164,8 @@ public abstract class ISupportsStagedLeftoverCleanupLaws
     await PlantLeftovers(Location);
     var cleanup = CreateCleanup(Location);
 
-    await Ok(cleanup.RemoveStagedLeftovers());
-    await Ok(cleanup.RemoveStagedLeftovers());
+    await Ok(cleanup.RemoveStagedLeftovers(DateTimeOffset.MaxValue));
+    await Ok(cleanup.RemoveStagedLeftovers(DateTimeOffset.MaxValue));
 
     Assert.That(Snapshot(userFiles), Is.EquivalentTo(before));
   }

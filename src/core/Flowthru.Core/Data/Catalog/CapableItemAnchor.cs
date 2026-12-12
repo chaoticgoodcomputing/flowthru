@@ -111,6 +111,7 @@ public sealed class ItemAnchor<T, TEnv, TFormat, TMedium>
   )
   {
     ArgumentNullException.ThrowIfNull(bind);
+    RequireUnbound();
     var binding =
       bind(BindingBuilder<T>.Instance)
       ?? throw new InvalidOperationException(
@@ -132,7 +133,21 @@ public sealed class ItemAnchor<T, TEnv, TFormat, TMedium>
   /// <summary>The per-environment bind; only the environment extension calls it.</summary>
   internal ItemAnchor<T, TEnv, TFormat, TMedium> BindPerEnvironment(
     Func<TEnv, BindingBuilder<T>, IBinding<T, TFormat, TMedium>> bind
-  ) => new(Label, null, bind, Checks, Constraints, Observations, Builtins, _projections, Traits);
+  )
+  {
+    RequireUnbound();
+    return new(
+      Label,
+      null,
+      bind,
+      Checks,
+      Constraints,
+      Observations,
+      Builtins,
+      _projections,
+      Traits
+    );
+  }
 
   /// <summary>
   /// Add one capability: wrap each half's requirement, and lift the earlier
