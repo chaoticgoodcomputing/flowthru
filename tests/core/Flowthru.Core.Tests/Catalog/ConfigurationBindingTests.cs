@@ -1,5 +1,6 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Catalog.Configuration;
+using Flowthru.Data.Quality;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
@@ -219,5 +220,67 @@ public class ConfigurationBindingTests
 
     var error = Assert.Catch<InvalidOperationException>(() => _ = catalog.Split);
     Assert.That(error!.Message, Does.Contain("Split").And.Contain("UseConfiguration"));
+  }
+
+  [TestCase(ValidationDepth.Hermetic)]
+  [TestCase(ValidationDepth.Shallow)]
+  [TestCase(ValidationDepth.Deep)]
+  public async Task AMissingSection_FailsPreFlight_WithNoCheckDeclared(ValidationDepth depth)
+  {
+    var configuration = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?> { ["Unrelated:Key"] = "1" })
+      .Build();
+    var services = new ServiceCollection();
+    services.AddFlowthru(b =>
+    {
+      b.UseConfiguration(configuration);
+      b.RegisterCatalog<OptionsCatalog>();
+      b.RegisterFlow<OptionsCatalog>(
+        "main",
+        catalog =>
+          FlowBuilder.CreateFlow(
+            "main",
+            p => p.AddStep<SplitOptions, int>("seed", o => o.Seed, catalog.Split, catalog.SeedUsed)
+          )
+      );
+    });
+
+    await using var sp = services.BuildServiceProvider();
+    var result = await sp.GetRequiredService<IFlowthruService>()
+      .RunAsync("main", new ExecutionOptions { ValidationDepth = depth });
+
+    Assert.That(result.IsSuccess, Is.False);
+    Assert.That(result.FirstFailure!.Error, Is.InstanceOf<RuntimeError.PreFlightFailed>());
+    var report = result.CheckReports.Single(r => r.ItemLabel == "Split");
+    Assert.That(report.Failed(BuiltinChecks.ShouldExist), Is.True);
+  }
+
+  [Test]
+  public async Task AMissingSection_RunsWhenTheItemOptsOut_AndFailsTheLoad()
+  {
+    var configuration = new ConfigurationBuilder().Build();
+    var services = new ServiceCollection();
+    services.AddFlowthru(b =>
+    {
+      b.UseConfiguration(configuration);
+      b.RegisterCatalog<OptedOutCatalog>();
+    });
+
+    await using var sp = services.BuildServiceProvider();
+    var catalog = sp.GetRequiredService<OptedOutCatalog>();
+
+    Assert.That(((IHasBuiltinChecks)catalog.Split).Builtins, Is.Empty);
+    var loaded = await catalog.Split.Load().Run();
+    Assert.That(loaded, Is.InstanceOf<EffResult<SplitOptions>.Failure>());
+  }
+
+  public sealed class OptedOutCatalog : CatalogAbstract
+  {
+    public IItem<SplitOptions> Split =>
+      Declare(
+        Item.Of<SplitOptions>("Split")
+          .WithoutCheckExists()
+          .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:Split"))
+      );
   }
 }

@@ -28,7 +28,7 @@ public class FlowthruServiceTests
 
     // Built-ins are opt-in: only an input that declares one is probed.
     public IItem<int> CheckedInput =>
-      Declare(Item.Of<int>("checked-input").CheckExists().Bind(b => b.Memory()));
+      Declare(Item.Of<int>("checked-input").Bind(b => b.Memory()));
   }
 
   /// <summary>A non-CatalogAbstract reference type — proves the constraint is `class`, not CatalogAbstract.</summary>

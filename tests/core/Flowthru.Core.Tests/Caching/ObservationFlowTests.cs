@@ -73,8 +73,12 @@ public class ObservationFlowTests
     public IItem<IEnumerable<Company>> Companies =>
       Declare(
         Item.Of<IEnumerable<Company>>("Companies")
-          // Auto on an input: BeforeRead (and OnDemand).
-          .Observe(metric: rows => CountInput(rows), label: "mean rating")
+          // Auto on an input: BeforeRead; plus OnDemand.
+          .Observe(
+            metric: rows => CountInput(rows),
+            label: "mean rating",
+            at: CheckAt.Auto | CheckAt.OnDemand
+          )
           .Bind(b => b.Json().AtPath(input))
       );
 
@@ -85,8 +89,12 @@ public class ObservationFlowTests
             .Observe(metric: rows => rows.First(c => c.Rating > 5m).Id, label: "first high rating")
             .Bind(b => b.Json().AtPath(output))
           : Item.Of<IEnumerable<Company>>("Copy")
-            // Auto on a written item: AfterWrite (and OnDemand).
-            .Observe(metric: rows => CountOutput(rows), label: "row count")
+            // Auto on a written item: AfterWrite; plus OnDemand.
+            .Observe(
+              metric: rows => CountOutput(rows),
+              label: "row count",
+              at: CheckAt.Auto | CheckAt.OnDemand
+            )
             .Bind(b => b.Json().AtPath(output))
       );
 

@@ -66,22 +66,20 @@ public class ConfigurationItemTests
   }
 
   [Test]
-  public async Task Load_MissingSection_ReturnsDefaultInstance()
+  public async Task Load_MissingSection_Fails_NamingTheSection()
   {
-    // A missing section binds to a fresh T (new T()); this matches
-    // IConfiguration.Get<T>() returning null and the item filling in
-    // the default. Authors who want to surface "missing config" as a
-    // failure should compose with Exists() in pre-flight.
+    // A missing section is a missing input, not a default instance: the
+    // run must not go on with new T().
     var config = new ConfigurationBuilder().Build();
     var item = new ConfigurationItem<FeatureFlagsConfig>("flags", config.GetSection("Missing"));
 
     var loaded = await item.Load().Run();
-    Assert.That(loaded, Is.InstanceOf<EffResult<FeatureFlagsConfig>.Success>());
 
-    var value = ((EffResult<FeatureFlagsConfig>.Success)loaded).Value;
-    Assert.That(value.UseV2, Is.False);
-    Assert.That(value.RetryCount, Is.EqualTo(0));
-    Assert.That(value.Region, Is.Null);
+    Assert.That(loaded, Is.InstanceOf<EffResult<FeatureFlagsConfig>.Failure>());
+    Assert.That(
+      ((EffResult<FeatureFlagsConfig>.Failure)loaded).Error.Message,
+      Does.Contain("'Missing'").And.Contain("'flags'")
+    );
   }
 
   // ── Save() read-only enforcement ──────────────────────────────────────

@@ -309,8 +309,8 @@ public class StreamedCheckTimingTests
     var explicitRow = rows.Single(r => r.CheckLabel == "explicit rows");
 
     Assert.That(auto.Path, Is.InstanceOf<AccessPath.Streamed>());
-    Assert.That(auto.Resolved.At & CheckAt.BeforeRead, Is.EqualTo(CheckAt.Auto));
-    Assert.That(auto.Resolved.Unhonored, Is.EqualTo(CheckAt.Auto));
+    Assert.That(auto.Resolved.At & CheckAt.BeforeRead, Is.EqualTo(CheckTimings.None));
+    Assert.That(auto.Resolved.Unhonored, Is.EqualTo(CheckTimings.None));
     Assert.That(explicitRow.Resolved.Unhonored, Is.EqualTo(CheckAt.BeforeRead));
     Assert.That(
       CheckMatrix.Render(rows),

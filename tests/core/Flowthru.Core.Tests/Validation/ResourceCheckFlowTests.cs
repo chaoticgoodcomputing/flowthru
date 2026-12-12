@@ -58,7 +58,6 @@ public class ResourceCheckFlowTests
     public IItem<string> Orders =>
       Declare(
         Item.Of<string>("Orders")
-          .CheckExists()
           .CheckConformsToSchema()
           .CheckEveryRowDeserializes()
           .Check(condition: o => o.Length > 0, label: "orders should not be blank")
@@ -68,7 +67,6 @@ public class ResourceCheckFlowTests
     public IItem<string> Returns =>
       Declare(
         Item.Of<string>("Returns")
-          .CheckExists()
           .CheckConformsToSchema()
           .CheckEveryRowDeserializes()
           .Bind(_ => new WarehouseBinding<string>("R1", severity, At: at))
@@ -78,7 +76,6 @@ public class ResourceCheckFlowTests
     public IItem<string> Audit =>
       Declare(
         Item.Of<string>("Audit")
-          .CheckExists()
           .CheckConformsToSchema()
           .CheckEveryRowDeserializes()
           .Bind(_ => new WarehouseBinding<string>("A1", severity, ContributesChecks: false))
@@ -121,6 +118,14 @@ public class ResourceCheckFlowTests
   }
 
   private static readonly ExecutionOptions Deep = new() { ValidationDepth = ValidationDepth.Deep };
+
+  [TestCase(CheckAt.Auto, CheckAt.PreFlightSample)]
+  [TestCase(CheckAt.Auto | CheckAt.OnDemand, CheckAt.PreFlightSample | CheckAt.OnDemand)]
+  [TestCase(CheckAt.OnDemand, CheckAt.OnDemand)]
+  public void AResourceChecksAuto_IsThePreFlightSample_PlusWhatItNames(CheckAt at, CheckAt resolved)
+  {
+    Assert.That(WarehouseChecks(CheckSeverity.Error, at).Single().ResolvedAt, Is.EqualTo(resolved));
+  }
 
   [Test]
   public async Task TwoItemsBoundThroughOneService_RunItsResourceCheckOnce()
