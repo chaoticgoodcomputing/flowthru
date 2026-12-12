@@ -32,7 +32,7 @@ public IItem<IEnumerable<ShuttleSchema>> Shuttles =>
   Declare(
     Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
       .CheckConformsToSchema()
-      .Bind(b => b.Excel().WithSheet("Sheet1").AtPath("_01_Raw/Datasets/shuttles.xlsx"))
+      .Bind(b => b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/shuttles.xlsx"))
   );
 ```
 _(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Data/_01_Raw/Catalog.Raw.cs))_
@@ -42,7 +42,7 @@ _(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputin
 
 - **Read-only:** Excel is for ingesting, not emitting. An Excel-backed Item reports that it can't be written, and a Flow that tries to save to one fails fast (pre-flight) before it touches the workbook. To write a spreadsheet-shaped output, save to CSV instead.
 - **Sheet is mandatory:** omit `.WithSheet(...)` and the binding won't resolve a target — always name the sheet you want.
-- **Paths** are relative to the host's data root (`UseDataRoot(…)`); `b.Directory(f => f.Excel().WithSheet("…")).AtPath("…")` reads a folder of like workbooks as one Item.
+- **Paths** are under the root the item names, which the host binds (`BindRoot(LocalRoot.Data, …)`); `b.Directory(f => f.Excel().WithSheet("…")).OnLocal(LocalRoot.Data).At("…")` reads a folder of like workbooks as one Item.
 - **Container:** Excel backs row-sequence items (`IItem<IEnumerable<TSchema>>`), mapping each row under the header onto your schema record.
 - **Nulls:** if nullable columns use placeholder strings for blanks, declare them with `.WithNullValues(...)` so they parse as `null` rather than literal text.
 - **Medium is orthogonal:** `.Excel()` doesn't care where the `.xlsx` lives (that's the medium's job). Combine with the Http or S3 medium (their own skills) to read a remote workbook with the same declaration.

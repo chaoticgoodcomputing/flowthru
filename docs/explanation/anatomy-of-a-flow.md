@@ -80,13 +80,13 @@ public partial class Catalog
 {
   public IItem<IEnumerable<IrisRawSchema>> IrisRaw =>
     Declare(Item.Of<IEnumerable<IrisRawSchema>>("IrisRaw")
-      .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/iris.csv")));
+      .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/iris.csv")));
 }
 ```
 
 1. The **schema** is a list (`IEnumerable`) of `IrisRawSchema` entries.
 2. The **name** is `IrisRaw`. You'd be able to reference this catalog item in your flows with `catalog.IrisRaw`.
-3. The **binding** is CSV, and the data will be stored in the Data directory at `Data/_01_Raw/Datasets/iris.csv`. Paths are relative to the data root that `Program.cs` registers with `UseDataRoot(…)`.
+3. The **binding** is CSV, and the data will be stored in the Data directory at `Data/_01_Raw/Datasets/iris.csv`. The item names its root, `LocalRoot.Data`, and the path is under it; `Program.cs` binds that root to the `Data` directory with `BindRoot(…)`.
 
 In this example:
 
@@ -96,7 +96,7 @@ public partial class Catalog
 {
   public IItem<IEnumerable<IrisFeatureSchema>> IrisFeatures =>
     Declare(Item.Of<IEnumerable<IrisFeatureSchema>>("IrisFeatures")
-      .Bind(b => b.Parquet().AtPath("_04_Feature/Datasets/iris_features.parquet")));
+      .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_04_Feature/Datasets/iris_features.parquet")));
 }
 ```
 
@@ -149,7 +149,7 @@ The root catalog file links together all of the layer-specific catalog item exte
 public partial class Catalog : CatalogAbstract { }
 ```
 
-This is a small file that you shouldn't need to update often if you're just adding, removing, or modifying catalog items. The catalog takes no constructor arguments: paths resolve against the data root, and anything a binding needs from the host (configuration values, database contexts) is resolved when the catalog is registered.
+This is a small file that you shouldn't need to update often if you're just adding, removing, or modifying catalog items. The catalog takes no constructor arguments: local paths resolve under the roots the host binds, and anything a binding needs from the host (configuration values, database contexts) is resolved when the catalog is registered.
 
 ## Flows
 
@@ -229,7 +229,7 @@ private static void ConfigureServices(IServiceCollection services, string basePa
 {
     services.AddFlowthru(flowthru =>
     {
-        flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
+        flowthru.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"));
         flowthru.RegisterCatalog<Catalog>();
 
         flowthru.RegisterFlow(

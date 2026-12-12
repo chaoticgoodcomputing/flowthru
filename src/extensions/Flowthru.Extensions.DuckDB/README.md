@@ -48,7 +48,7 @@ opts into `.ByteAddressable()` (a missing opt-in is a build error, FT1414):
 public IItem<IEnumerable<Event>> Events =>
   Declare(Item.Of<IEnumerable<Event>>("Events")
     .ByteAddressable()
-    .Bind(b => b.Parquet().AtPath("raw/events.parquet")));
+    .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("raw/events.parquet")));
 
 public static BuiltFlow Create(Catalog catalog, IDuckDbEngine engine) =>
   FlowBuilder.CreateFlow("Analytics", flow =>

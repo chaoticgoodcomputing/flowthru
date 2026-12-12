@@ -30,10 +30,10 @@ Declare an XML-backed Item over a serializable type. Note the container is the t
 ```csharp
 public IItem<CoberturaReport> CoverageReport =>
     Declare(Item.Of<CoberturaReport>("CoverageReport")
-        .Bind(b => b.Xml().AtPath("_01_Raw/coverage.xml")));
+        .Bind(b => b.Xml().OnLocal(LocalRoot.Data).At("_01_Raw/coverage.xml")));
 ```
 
-The path is relative to the data root the host registers with `UseDataRoot(…)`; configuration can repoint it per item as `Flowthru:Catalog:<Label>:Path`.
+The path is under the item's root, `LocalRoot.Data`, which the host binds to a directory with `BindRoot(…)`; configuration can repoint it per item as `Flowthru:Catalog:<Label>:Path`.
 
 To read a directory of like documents as one Item, lift the format with the universal
 `b.Directory(...)`:
@@ -41,5 +41,5 @@ To read a directory of like documents as one Item, lift the format with the univ
 ```csharp
 public IItem<DirectoryOf<CoberturaReport>> CoverageXmlFiles =>
     Declare(Item.Of<DirectoryOf<CoberturaReport>>("CoverageXmlFiles")
-        .Bind(b => b.Directory(file => file.Xml()).AtPath("_01_Raw/Datasets")));
+        .Bind(b => b.Directory(file => file.Xml()).OnLocal(LocalRoot.Data).At("_01_Raw/Datasets")));
 ```

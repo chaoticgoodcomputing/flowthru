@@ -183,7 +183,7 @@ public partial class Catalog
   public IItem<IEnumerable<__SCHEMA__>> __NAME__ =>
     Declare(Item.Of<IEnumerable<__SCHEMA__>>("__NAME__")
       .CheckConformsToSchema()
-      .Bind(b => b.__FORMAT__().AtPath("__PATH__")));
+      .Bind(b => b.__FORMAT__().OnLocal(LocalRoot.Data).At("__PATH__")));
   
   /// ...
 }
@@ -198,14 +198,14 @@ Let's break down what information we need, and where to put it:
 1. In the `__NAME__` sections, we'll put the name of the catalog item, as we want to reference it in our code, later
 2. In the `__SCHEMA__` sections, we'll use the name of the schema we created for the file
 3. In the `__FORMAT__` section, we'll say how our data is stored — in this case, CSV
-4. In the `__PATH__` section, we'll state where the data is located, relative to the project's `Data/` folder. `Program.cs` registers that folder as the data root with `UseDataRoot(…)`, so catalog paths start inside it.
+4. In the `__PATH__` section, we'll state where the data is located, relative to the project's `Data/` folder. The item names that folder's root, `LocalRoot.Data`, and `Program.cs` binds the root to the folder with `BindRoot(…)`, so catalog paths start inside it.
 
 For our CompanySchema then:
 
 1. For the name, we'll simply name it Companies. Straightforward enough, right?
 2. For the schema, we'll use our CompanySchema that we created earlier.
 3. For the format, this data is stored as a CSV
-4. And, for the path, the data is located at `/Data/_01_Raw/Datasets/companies.csv`, so its path under the data root is `_01_Raw/Datasets/companies.csv`.
+4. And, for the path, the data is located at `/Data/_01_Raw/Datasets/companies.csv`, so its path under `LocalRoot.Data` is `_01_Raw/Datasets/companies.csv`.
 
 Our entry for Companies, then, will look like:
 
@@ -216,7 +216,7 @@ public IItem<IEnumerable<CompanySchema>> Companies =>
   Declare(
     Item.Of<IEnumerable<CompanySchema>>("Companies")
       .CheckConformsToSchema()
-      .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv"))
+      .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv"))
   );
 ```
 _(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Data/_01_Raw/Catalog.Raw.cs))_
@@ -238,7 +238,7 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<CompanySchema>>("Companies")
         .CheckConformsToSchema()
-        .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv"))
     );
 
   /// <summary>Raw review data imported from external sources.</summary>
@@ -246,7 +246,7 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<ReviewSchema>>("Reviews")
         .CheckConformsToSchema()
-        .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/reviews.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/reviews.csv"))
     );
 
   /// <summary>Raw shuttle data imported from external sources (Excel).</summary>
@@ -254,7 +254,7 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
         .CheckConformsToSchema()
-        .Bind(b => b.Excel().WithSheet("Sheet1").AtPath("_01_Raw/Datasets/shuttles.xlsx"))
+        .Bind(b => b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/shuttles.xlsx"))
     );
 }
 ```

@@ -34,7 +34,7 @@ A **catalog item** is a typed handle to a piece of stored data — `IItem<T>`, w
 public IItem<IEnumerable<CompanySchema>> Companies =>
   Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
     .CheckConformsToSchema()
-    .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
+    .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv")));
 
 public IItem<IEnumerable<CompanySchema>> CleanedCompanies =>
   Declare(Item.Of<IEnumerable<CompanySchema>>("CleanedCompanies"));   // in memory
@@ -42,7 +42,7 @@ public IItem<IEnumerable<CompanySchema>> CleanedCompanies =>
 
 A step in the same run must write such an item: one the run reads but never writes fails hermetic pre-flight (FT3011). An item read from memory on purpose says so with `.Bind(b => b.Memory())`. A catalog that overrides `RequireExplicitBindings => true` makes a missing `.Bind` a build error (FT1410), with a code fix that adds `.Bind(b => b.Memory())` for you to replace.
 
-Relative paths resolve against the data root the host registers with `UseDataRoot(…)`. Every binding value can be overridden from configuration without a rebuild, keyed by label: `Flowthru:Catalog:<Label>:<Key>` (e.g. `Flowthru:Catalog:Companies:Path`).
+A local file names its **root**, the way an S3 object names its bucket: `.OnLocal(LocalRoot.Data).At("_01_Raw/companies.csv")`. A root is a typed name (`LocalRoot.Named("Raw")` declares another; Core ships `LocalRoot.Data`), and the host binds it to an absolute directory with `b.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"))`. Configuration can set or move it under `Flowthru:Roots:<Name>`. A root no host binds fails pre-flight (FT3019), naming the root and its items. `.AtPath(…)` takes only an absolute path: a relative literal is a build error (FT1421) whose code fix moves it onto `LocalRoot.Data`. Every binding value can be overridden from configuration without a rebuild, keyed by label: `Flowthru:Catalog:<Label>:<Key>` (e.g. `Flowthru:Catalog:Companies:Path`, which stays under the item's root, or `Flowthru:Catalog:Companies:Root`, which moves it to another root).
 
 The project's own example:
 
@@ -53,7 +53,7 @@ public IItem<IEnumerable<CompanySchema>> Companies =>
   Declare(
     Item.Of<IEnumerable<CompanySchema>>("Companies")
       .CheckConformsToSchema()
-      .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv"))
+      .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv"))
   );
 ```
 _(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Data/_01_Raw/Catalog.Raw.cs))_
@@ -94,9 +94,9 @@ An item is defined by three independent axes — read them off the binding above
 |------|--------------------|--------------------|---------------------|
 | **Container** | What in-memory shape? | `IItem<IEnumerable<T>>` = many rows; `IItem<T>` = a singleton. | Core |
 | **Format** | How do bytes serialize? | `b.Json()`, `b.Csv()`, `b.Excel().WithSheet(...)`, `b.Parquet()`, … — or a service-backed store after `b.Using<TService>()` (`.EFCoreTable()`, `.GqlDeferred(...)`) | **Extensions** ([extensions.md](extensions.md)) |
-| **Medium** | Where do the bytes live? | `.AtPath(...)` for a local path; a remote store's own method for anything else: `.OnS3(bucket).At(key)`, `.OnHttp(baseUri).At(path)`. | Core (filesystem) + **Extensions** (Http, S3) |
+| **Medium** | Where do the bytes live? | `.OnLocal(root).At(...)` for a local file under a root (`.AtPath(...)` for an absolute path); a remote store's own method for anything else: `.OnS3(bucket).At(key)`, `.OnHttp(baseUri).At(path)`. | Core (filesystem) + **Extensions** (Http, S3) |
 
-These axes are orthogonal: a Parquet format doesn't know about HTTP, and the HTTP medium doesn't know about Parquet — the binding joins them. So "read a Parquet file over HTTP" is just `.Bind(b => b.Parquet().OnHttp("https://…/").At("rates.parquet"))` once `UseHttp()` is registered. Format options come before the location (`b.Excel().WithSheet("Sheet1").AtPath(…)`). `AtPath` rejects a URI with a scheme and names the medium method to use instead. A folder of like files is `b.Directory(f => f.Csv()).AtPath("…")`, an `IItem<DirectoryOf<…>>`. **JSON is built into Core; every other format and non-filesystem medium comes from an extension** — check [extensions.md](extensions.md) for what's available and which package/`UseXxx()` to add.
+These axes are orthogonal: a Parquet format doesn't know about HTTP, and the HTTP medium doesn't know about Parquet — the binding joins them. So "read a Parquet file over HTTP" is just `.Bind(b => b.Parquet().OnHttp("https://…/").At("rates.parquet"))` once `UseHttp()` is registered. Format options come before the location (`b.Excel().WithSheet("Sheet1").AtPath(…)`). `AtPath` rejects a URI with a scheme and names the medium method to use instead. A folder of like files is `b.Directory(f => f.Csv()).OnLocal(LocalRoot.Data).At("…")`, an `IItem<DirectoryOf<…>>`. **JSON is built into Core; every other format and non-filesystem medium comes from an extension** — check [extensions.md](extensions.md) for what's available and which package/`UseXxx()` to add.
 
 ## Configuration-bound items
 
@@ -121,7 +121,7 @@ Projects written before bindings declared items with `CreateItem(…)` and a for
 
 ## Outside a host
 
-A catalog constructed directly (`new ShardCatalog(…)`, not resolved from DI) gets no data root, services or configuration from a host. Give it them with `.WithBindingContext(new BindingContext(dataRoot: dataPath, services: provider, configuration: config))` before reading any item (not on a catalog a `RegisterCatalog` factory returns: the host refuses it, since it binds registered catalogs itself); relative `AtPath(…)` values then resolve against the data root and `b.Using<TService>()` bindings resolve their service.
+A catalog constructed directly (`new ShardCatalog(…)`, not resolved from DI) gets no roots, services or configuration from a host. Give it them with `.WithBindingContext(new BindingContext(configuration: config, services: provider).WithRoot(LocalRoot.Data, dataPath))` before reading any item (not on a catalog a `RegisterCatalog` factory returns: the host refuses it, since it binds registered catalogs itself); `.OnLocal(LocalRoot.Data).At(…)` paths then resolve under `dataPath` and `b.Using<TService>()` bindings resolve their service.
 
 ## Environments
 
@@ -130,7 +130,7 @@ A catalog that runs against different stores per environment derives from `Catal
 ```csharp
 .Bind((env, b) => env switch
 {
-  Development => b.Parquet().AtPath("_02_Intermediate/Datasets/companies.parquet"),
+  Development => b.Parquet().OnLocal(LocalRoot.Data).At("_02_Intermediate/Datasets/companies.parquet"),
   Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreQuery(),
 })
 ```
@@ -141,8 +141,8 @@ Partials that switch add `using static <Namespace>.Deployment;` so arms read `De
 
 Flowthru keeps two documents of its own: the cache manifest (which steps' outputs are current) and the recorded metadata (invalid-item marks and other state no run can regenerate). Both default to `.flowthru/` beside the project. The host moves them with `UseCacheStorage` and `UseRecordedMetadataStorage`, each of which takes either of two arguments:
 
-- **A binding**, when the store is the same in every environment: `b.UseCacheStorage(c => c.Json().AtPath("state/cache.json"))`. A relative path stays relative to the working directory, not the data root.
-- **A catalog item**, when the store differs per environment: declare the documents in a small catalog with the two-argument `Bind`, register it with the same environment, and hand its items over. Relative paths resolve against the data root, like any item's, and each is overridable under `Flowthru:Catalog:<Label>:Path`.
+- **A binding**, when the store is the same in every environment: `b.UseCacheStorage(c => c.Json().OnLocal(LocalRoot.Named("State")).At("cache.json"))`, with the host binding that root like any other (or `c.Json().AtPath("/var/flowthru/cache.json")`). The defaults stay beside the project, in the working directory's `.flowthru/`.
+- **A catalog item**, when the store differs per environment: declare the documents in a small catalog with the two-argument `Bind`, register it with the same environment, and hand its items over. Their local paths sit under a root, like any item's, and each is overridable under `Flowthru:Catalog:<Label>:Path`.
 
 Keep state per environment when each environment writes its own data: a Staging run's cache must not say Production's tables are current.
 
@@ -156,9 +156,9 @@ public IItem<CacheManifest> Cache =>
         (env, b) =>
           env switch
           {
-            Development => b.Json().AtPath(".flowthru/cache.json"),
-            Staging => b.Json().AtPath("state/staging/cache.json"),
-            Production => b.Json().AtPath("state/production/cache.json"),
+            Development => b.Json().OnLocal(LocalRoot.Data).At(".flowthru/cache.json"),
+            Staging => b.Json().OnLocal(LocalRoot.Data).At("state/staging/cache.json"),
+            Production => b.Json().OnLocal(LocalRoot.Data).At("state/production/cache.json"),
           }
       )
   );
@@ -172,9 +172,9 @@ public IItem<RecordedMetadata> Metadata =>
         (env, b) =>
           env switch
           {
-            Development => b.Json().AtPath(".flowthru/metadata.json"),
-            Staging => b.Json().AtPath("state/staging/metadata.json"),
-            Production => b.Json().AtPath("state/production/metadata.json"),
+            Development => b.Json().OnLocal(LocalRoot.Data).At(".flowthru/metadata.json"),
+            Staging => b.Json().OnLocal(LocalRoot.Data).At("state/staging/metadata.json"),
+            Production => b.Json().OnLocal(LocalRoot.Data).At("state/production/metadata.json"),
           }
       )
   );
@@ -199,4 +199,4 @@ Recorded metadata must outlive the run, since no run can regenerate it. Its bind
 
 ## Registration
 
-The catalog registers once in the host: `b.UseDataRoot(Path.Combine(basePath, "Data"))` then `b.RegisterCatalog<Catalog>()`. The catalog takes no constructor arguments; services a binding names with `b.Using<TService>()` are resolved from DI when the item binds. From there, a flow factory receives it and references items by property (`catalog.Names`) when wiring steps — see [flow-developers.md](flow-developers.md).
+The catalog registers once in the host: `b.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"))` then `b.RegisterCatalog<Catalog>()`. The catalog takes no constructor arguments; services a binding names with `b.Using<TService>()` are resolved from DI when the item binds. From there, a flow factory receives it and references items by property (`catalog.Names`) when wiring steps — see [flow-developers.md](flow-developers.md).

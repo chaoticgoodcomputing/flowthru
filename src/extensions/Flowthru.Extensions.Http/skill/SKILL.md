@@ -15,7 +15,7 @@ Adds the **HTTP(S) medium** to every file format. Medium is one axis of a Catalo
 
 **Mental model:** an HTTP-backed Item is a remote *read* source. Bring the mental model of fetching a file over the web — a GET returns bytes, with an optional `User-Agent`, a timeout, and conditional-GET caching so a large file isn't re-downloaded every run. The format code never learns it's talking to HTTP, and this medium never learns the bytes are CSV; the binding joins them.
 
-**Target it by binding the format to a resource.** Nothing else changes: `.Bind(b => b.Csv().OnHttp("https://…/").At("data.csv"))` reads and maps to your `[FlowthruSchema]` exactly as a local file would. `AtPath` stays local and rejects an `https://` path. The base URI and path are configurable under `Flowthru:Catalog:<Label>` as `BaseUri` and `Path`, and never resolve against the data root.
+**Target it by binding the format to a resource.** Nothing else changes: `.Bind(b => b.Csv().OnHttp("https://…/").At("data.csv"))` reads and maps to your `[FlowthruSchema]` exactly as a local file would. `AtPath` stays local and rejects an `https://` path. The base URI and path are configurable under `Flowthru:Catalog:<Label>` as `BaseUri` and `Path`, and are never under a local root.
 
 ## Register
 
