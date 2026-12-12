@@ -36,7 +36,7 @@ public class StateStoreItemTests
 {
   public sealed record Row(int Id) : IStructuredSerializable;
 
-  /// <summary>The host's state, a local file per environment, relative to the data root.</summary>
+  /// <summary>The host's state, a local file per environment, under LocalRoot.Data.</summary>
   public sealed class StateCatalog : CatalogAbstract<Where>
   {
     public IItem<CacheManifest> Cache =>
@@ -46,8 +46,8 @@ public class StateStoreItemTests
             (env, b) =>
               env switch
               {
-                Laptop => b.Json().AtPath("laptop/cache.json"),
-                Server => b.Json().AtPath("server/cache.json"),
+                Laptop => b.Json().OnLocal(LocalRoot.Data).At("laptop/cache.json"),
+                Server => b.Json().OnLocal(LocalRoot.Data).At("server/cache.json"),
               }
           )
       );
@@ -60,8 +60,8 @@ public class StateStoreItemTests
             (env, b) =>
               env switch
               {
-                Laptop => b.Json().AtPath("laptop/metadata.json"),
-                Server => b.Json().AtPath("server/metadata.json"),
+                Laptop => b.Json().OnLocal(LocalRoot.Data).At("laptop/metadata.json"),
+                Server => b.Json().OnLocal(LocalRoot.Data).At("server/metadata.json"),
               }
           )
       );
@@ -70,10 +70,16 @@ public class StateStoreItemTests
   public sealed class DataCatalog : CatalogAbstract
   {
     public IItem<IEnumerable<Row>> Input =>
-      Declare(Item.Of<IEnumerable<Row>>("Input").Bind(b => b.Json().AtPath("input.json")));
+      Declare(
+        Item.Of<IEnumerable<Row>>("Input")
+          .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("input.json"))
+      );
 
     public IItem<IEnumerable<Row>> Output =>
-      Declare(Item.Of<IEnumerable<Row>>("Output").Bind(b => b.Json().AtPath("output.json")));
+      Declare(
+        Item.Of<IEnumerable<Row>>("Output")
+          .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("output.json"))
+      );
   }
 
   private string _dir = null!;
@@ -101,7 +107,7 @@ public class StateStoreItemTests
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
     {
-      b.UseDataRoot(_dir);
+      b.BindRoot(LocalRoot.Data, _dir);
       b.RegisterCatalog<StateCatalog>().SelectEnvironment(environment);
       b.RegisterCatalog(_ => new DataCatalog());
       b.RegisterFlow<DataCatalog>(

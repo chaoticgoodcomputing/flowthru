@@ -9,6 +9,6 @@ public partial class Catalog
   public IItem<LinearRegressionModel> Regressor =>
     Declare(
       Item.Of<LinearRegressionModel>("Regressor")
-        .Bind(b => b.Json().AtPath("_04_Models/Datasets/regressor.json"))
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_04_Models/Datasets/regressor.json"))
     );
 }

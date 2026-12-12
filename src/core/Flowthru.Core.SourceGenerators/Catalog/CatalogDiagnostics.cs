@@ -463,4 +463,47 @@ public static class CatalogDiagnostics
         + "pre-flight refuses it (FT3013).",
       customTags: WellKnownDiagnosticTags.CompilationEnd
     );
+
+  /// <summary>
+  /// FT1421: <c>.AtPath("…")</c> is given a relative path literal. A local
+  /// binding names the root its path is under (<c>.OnLocal(root).At(path)</c>);
+  /// <c>AtPath</c> keeps only absolute paths.
+  /// </summary>
+  public static readonly DiagnosticDescriptor RelativeAtPath =
+    new(
+      id: "FT1421",
+      title: "AtPath given a relative path",
+      messageFormat: "AtPath(\"{0}\") is relative, so it would depend on the current directory. "
+        + "Name the root it's under: .OnLocal(LocalRoot.Data).At(\"{0}\"), or a root the "
+        + "catalog declares.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "A local binding names the directory its path is under, as an S3 binding "
+        + "names its bucket: b.Csv().OnLocal(Roots.Data).At(\"companies.csv\"), with the host "
+        + "binding the root (flowthru.BindRoot(Roots.Data, directory)). AtPath takes only an "
+        + "absolute path, for a one-off file outside every root. The code fix moves the path "
+        + "onto Core's well-known root LocalRoot.Data; run `dotnet format analyzers "
+        + "--diagnostics FT1421` to migrate a solution."
+    );
+
+  /// <summary>
+  /// FT1422: the host-wide data root is removed: <c>UseDataRoot(…)</c> on the
+  /// builder, or <c>dataRoot:</c> on a <c>BindingContext</c>.
+  /// </summary>
+  public static readonly DiagnosticDescriptor DataRootRemoved =
+    new(
+      id: "FT1422",
+      title: "The data root is replaced by named roots",
+      messageFormat: "{0} is removed: local bindings name their root. Use {1}.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "One host-wide data root linked every relative path to a directory set "
+        + "elsewhere. A local binding now names its root (.OnLocal(root).At(path)) and the host "
+        + "binds each root: flowthru.BindRoot(LocalRoot.Data, directory), or "
+        + "new BindingContext().WithRoot(LocalRoot.Data, directory) for a catalog built outside "
+        + "a host. The code fix rewrites both onto LocalRoot.Data; run `dotnet format analyzers "
+        + "--diagnostics FT1422` to migrate a solution."
+    );
 }

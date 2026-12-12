@@ -41,12 +41,12 @@ The cache manifest held two kinds of state. Fingerprints and cached check outcom
 
 ```csharp
 // The host's document, for every catalog that doesn't bind its own:
-flowthru.UseRecordedMetadataStorage(b => b.Json().AtPath("state/metadata.json"));
+flowthru.UseRecordedMetadataStorage(b => b.Json().OnLocal(LocalRoot.Data).At("state/metadata.json"));
 
 // One catalog's document:
 protected override IBinding<RecordedMetadata>? BindRecordedMetadata(
   BindingBuilder<RecordedMetadata> b
-) => b.Json().AtPath("state/spaceflights-metadata.json");
+) => b.Json().OnLocal(LocalRoot.Data).At("state/spaceflights-metadata.json");
 ```
 
 ```bash

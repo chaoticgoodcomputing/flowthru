@@ -29,7 +29,7 @@ public partial class Catalog : CatalogAbstract
     public IItem<IEnumerable<Company>> Companies =>
         Declare(Item.Of<IEnumerable<Company>>("Companies")
             .ReadOnly()
-            .Bind(b => b.Csv().AtPath("_01_Raw/companies.csv")));
+            .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/companies.csv")));
 }
 ```
 
@@ -54,7 +54,7 @@ A ceiling only ever lowers: `.MaxWriters(4)` over a store that allows one writer
 public IItem<IEnumerable<Country>> Countries =>
     Declare(Item.Of<IEnumerable<Country>>("Countries")
         .ReadOnly()
-        .Bind(b => b.Csv().AtPath("reference/countries.csv")));
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("reference/countries.csv")));
 
 // A production table read for reporting
 public IItem<IEnumerable<SalesRecord>> ProductionSales =>
@@ -79,7 +79,7 @@ public IItem<IEnumerable<Customer>> Customers =>
     Declare(Item.Of<IEnumerable<Customer>>("Customers")
         .ReadOnly()
         .MaxReaders(4)
-        .Bind(b => b.Csv().AtPath("data/customers.csv")));
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("data/customers.csv")));
 ```
 
 ### Requiring Persistent Storage
@@ -92,7 +92,7 @@ public IItem<IEnumerable<Event>> Events =>
         .Persistent()
         .Bind((env, b) => env switch
         {
-            Deployment.Development => b.Json().AtPath("events.json"),
+            Deployment.Development => b.Json().OnLocal(LocalRoot.Data).At("events.json"),
             Deployment.Production => b.Using<EventsDbContext>().EFCoreTable(),
         }));
 ```

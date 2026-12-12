@@ -53,13 +53,13 @@ public static class Program
     }
 
     // No host here: the harness runs its flows directly, so the catalog is
-    // built by hand and given the data root and the context factory its
+    // built by hand and given the Data root and the context factory its
     // eager EFCore item takes from services.
     await using var services = new ServiceCollection()
       .AddTransactionsDb(dataDir)
       .BuildServiceProvider();
     var catalog = new Catalog().WithBindingContext(
-      new BindingContext(dataRoot: dataDir, services: services)
+      new BindingContext(services: services).WithRoot(LocalRoot.Data, dataDir)
     );
     var contexts = services.GetRequiredService<IDbContextFactory<TransactionsDbContext>>();
 
@@ -101,7 +101,7 @@ public static class Program
     var services = new ServiceCollection().AddTransactionsDb(dataDir);
     services.AddFlowthru(flowthru =>
     {
-      flowthru.UseDataRoot(dataDir);
+      flowthru.BindRoot(LocalRoot.Data, dataDir);
       flowthru.RegisterCatalog<Catalog>();
       flowthru
         .RegisterFlow<Catalog, IDbContextFactory<TransactionsDbContext>>(

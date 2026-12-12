@@ -13,7 +13,7 @@ namespace SpaceflightsHybridCatalog.Data;
 //                                         must handle every Deployment case
 //
 // What a binding arm returns:
-//   A description, not a live adapter. `b.Parquet().AtPath("…")` and
+//   A description, not a live adapter. `b.Parquet().OnLocal(LocalRoot.Data).At("…")` and
 //   `b.Using<SpaceflightsDbContext>().EFCoreTable()` are inspectable data (store kind,
 //   location, context type). Only the selected environment's description is
 //   turned into an adapter. FUnit item tests replace the binding with a fixture
@@ -26,7 +26,8 @@ namespace SpaceflightsHybridCatalog.Data;
 //
 //     Flowthru:Catalog:<Label>:Path    e.g. Flowthru__Catalog__Companies__Path=/mnt/landing/companies.csv
 //
-//   Relative paths resolve against the data root registered in Program.cs.
+//   Local items are on LocalRoot.Data, which Program.cs binds to a directory
+//   (and Flowthru:Roots:Data can move).
 //   EFCore bindings take their connection from the DbContext registration,
 //   which reads ConnectionStrings:Spaceflights. So ops can repoint a dataset or
 //   database by changing appsettings or an environment variable, with no

@@ -12,6 +12,10 @@ public partial class CoreCatalog
   public IItem<IEnumerable<WeeklyDtuSchema>> AllCountriesWeeklyDtu =>
     Declare(
       Item.Of<IEnumerable<WeeklyDtuSchema>>("AllCountriesWeeklyDtu")
-        .Bind(b => b.Parquet().AtPath("_03_Primary/Datasets/all_countries_weekly_dtu.parquet"))
+        .Bind(b =>
+          b.Parquet()
+            .OnLocal(LocalRoot.Data)
+            .At("_03_Primary/Datasets/all_countries_weekly_dtu.parquet")
+        )
     );
 }

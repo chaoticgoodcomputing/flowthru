@@ -1,4 +1,5 @@
 using Flowthru.Cli;
+using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
 using Flowthru.Diagnostics.Mermaid;
@@ -41,9 +42,9 @@ public class Program
     #region docs:register-flows
     services.AddFlowthru(flowthru =>
     {
-      // Relative paths in the Catalog's .Bind(…) declarations resolve against
-      // this data root.
-      flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
+      // The Catalog's items are on LocalRoot.Data, so their .At(…) paths are
+      // under this directory.
+      flowthru.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"));
       flowthru.RegisterCatalog<Catalog>();
       flowthru.ConfigureMetadata(meta =>
       {

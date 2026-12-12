@@ -55,20 +55,23 @@ public class CapabilityDeclarationTests
             (env, b) =>
               env switch
               {
-                Deployment.Development => b.Json().AtPath("dev-orders.json"),
-                Deployment.Production => b.Json().AtPath("prod-orders.json"),
+                Deployment.Development => b.Json().OnLocal(LocalRoot.Data).At("dev-orders.json"),
+                Deployment.Production => b.Json().OnLocal(LocalRoot.Data).At("prod-orders.json"),
               }
           )
       );
 
     public IItem<IEnumerable<Order>> Plain =>
-      Declare(Item.Of<IEnumerable<Order>>("Plain").Bind(b => b.Json().AtPath("plain.json")));
+      Declare(
+        Item.Of<IEnumerable<Order>>("Plain")
+          .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("plain.json"))
+      );
   }
 
   private Shop Catalog(Deployment environment, IConfiguration? configuration = null)
   {
     var catalog = new Shop().WithBindingContext(
-      new BindingContext(configuration: configuration, dataRoot: _root)
+      new BindingContext(configuration: configuration).WithRoot(LocalRoot.Data, _root)
     );
     catalog.SelectEnvironment(environment);
     return catalog;
@@ -127,8 +130,8 @@ public class CapabilityDeclarationTests
     var orders = TestItems.Bind(
       Item.Of<IEnumerable<Order>>("Orders")
         .Streamable()
-        .Bind(b => b.Json().AtPath("standalone.json")),
-      new BindingContext(dataRoot: _root)
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("standalone.json")),
+      new BindingContext().WithRoot(LocalRoot.Data, _root)
     );
 
     Assert.That(await Stream(orders), Is.EqualTo(new[] { 4, 5 }));
@@ -156,7 +159,8 @@ public class CapabilityDeclarationTests
   [Test]
   public void AnOptInAfterBind_Throws()
   {
-    var bound = Item.Of<IEnumerable<Order>>("Orders").Bind(b => b.Json().AtPath("o.json"));
+    var bound = Item.Of<IEnumerable<Order>>("Orders")
+      .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("o.json"));
 
     Assert.That(
       () => bound.Streamable(),
@@ -170,19 +174,19 @@ public class CapabilityDeclarationTests
   {
     public ItemAnchor<IEnumerable<Order>, Deployment> Plain =>
       Item.Of<IEnumerable<Order>>("Plain")
-        .Bind(b => b.Json().AtPath("a.json"))
-        .Bind(b => b.Json().AtPath("b.json"));
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("a.json"))
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("b.json"));
 
     public ItemAnchor<IEnumerable<Order>, Deployment> PerEnvironmentThenPlain =>
       Item.Of<IEnumerable<Order>>("PerEnvironment")
-        .Bind((env, b) => b.Json().AtPath("a.json"))
-        .Bind(b => b.Json().AtPath("b.json"));
+        .Bind((env, b) => b.Json().OnLocal(LocalRoot.Data).At("a.json"))
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("b.json"));
 
     public object Capable =>
       Item.Of<IEnumerable<Order>>("Capable")
         .Streamable()
-        .Bind(b => b.Json().AtPath("a.json"))
-        .Bind((env, b) => b.Json().AtPath("b.json"));
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("a.json"))
+        .Bind((env, b) => b.Json().OnLocal(LocalRoot.Data).At("b.json"));
   }
 #pragma warning restore FT1426
 

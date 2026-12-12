@@ -6,7 +6,7 @@ namespace Flowthru.Data.Catalog;
 
 /// <summary>
 /// The XML format: one XML document holds one <typeparamref name="T"/>.
-/// Built with <c>.Bind(b =&gt; b.Xml().AtPath(…))</c>; inspecting it performs
+/// Built with <c>.Bind(b =&gt; b.Xml().OnLocal(…).At(…))</c>; inspecting it performs
 /// no I/O. A document is read and written whole, so the format neither
 /// streams nor stages.
 /// </summary>

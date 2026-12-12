@@ -36,7 +36,7 @@ public class CsvBindingTests
   public void ACsvRoundTrip_IsLossy_AndItsWritesAreStaged()
   {
     var binding = Item.Of<IEnumerable<FlatRow>>("Rows")
-      .Bind(b => b.Csv().AtPath("_01_Raw/rows.csv"))
+      .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/rows.csv"))
       .Binding!;
 
     Assert.That(binding.Traits.LossyRoundTrip, Is.True);
@@ -54,7 +54,7 @@ public class CsvBindingTests
   public void Description_ExposesFormatPathAndOptions_WithoutAnAdapter()
   {
     var binding = Item.Of<IEnumerable<FlatRow>>("Rows")
-      .Bind(b => b.Csv().WithNullValues(["", "NA"]).AtPath("_01_Raw/rows.csv"))
+      .Bind(b => b.Csv().WithNullValues(["", "NA"]).OnLocal(LocalRoot.Data).At("_01_Raw/rows.csv"))
       .Binding;
 
     var csv = (FileBinding<IEnumerable<FlatRow>, CsvFormat<FlatRow>, LocalMedium>)binding!;
@@ -84,8 +84,8 @@ public class CsvBindingTests
     var rows = TestItems.Bind(
       Item.Of<IEnumerable<FlatRow>>("Rows")
         .Streamable()
-        .Bind(b => b.Csv().AtPath("_01_Raw/rows.csv")),
-      new BindingContext(dataRoot: _root)
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/rows.csv")),
+      new BindingContext().WithRoot(LocalRoot.Data, _root)
     );
 
     var loaded = await rows.AsStream().Load().Run();
@@ -97,23 +97,22 @@ public class CsvBindingTests
   }
 
   [Test]
-  public void ResolvedDescription_ReadsTheFileUnderTheDataRoot()
+  public void ResolvedDescription_ReadsTheFileUnderItsRoot()
   {
     File.WriteAllText(Path.Combine(_root, "_01_Raw", "rows.csv"), "Id,Name,Value\n1,alpha,1.5\n");
-    var context = new BindingContext(dataRoot: _root);
+    var context = new BindingContext().WithRoot(LocalRoot.Data, _root);
     var binding = Item.Of<IEnumerable<FlatRow>>("Rows")
-      .Bind(b => b.Csv().AtPath("_01_Raw/rows.csv"))
+      .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/rows.csv"))
       .Binding!;
 
     var resolved = context.Resolve("Rows", binding);
     var loaded = resolved.CreateAdapter(context).Load().Run().GetAwaiter().GetResult();
 
-    Assert.That(
-      ((FileBinding<IEnumerable<FlatRow>, CsvFormat<FlatRow>, LocalMedium>)resolved)
-        .MediumPart
-        .Path,
-      Is.EqualTo(Path.Combine(_root, "_01_Raw/rows.csv"))
-    );
+    var medium = (
+      (FileBinding<IEnumerable<FlatRow>, CsvFormat<FlatRow>, LocalMedium>)resolved
+    ).MediumPart;
+    Assert.That(medium.Root, Is.EqualTo(LocalRoot.Data));
+    Assert.That(medium.Path, Is.EqualTo("_01_Raw/rows.csv"));
     var rows = ((EffResult<IEnumerable<FlatRow>>.Success)loaded).Value.ToList();
     Assert.That(rows, Has.Count.EqualTo(1));
     Assert.That(rows[0].Name, Is.EqualTo("alpha"));
@@ -123,7 +122,7 @@ public class CsvBindingTests
   public void NullValues_AreDescribedAsAConfigurationArray()
   {
     var binding = Item.Of<IEnumerable<FlatRow>>("Rows")
-      .Bind(b => b.Csv().WithNullValues(["", "NA"]).AtPath("rows.csv"))
+      .Bind(b => b.Csv().WithNullValues(["", "NA"]).OnLocal(LocalRoot.Data).At("rows.csv"))
       .Binding!;
 
     Assert.That(binding.Values["NullValues:0"], Is.EqualTo(""));
@@ -146,9 +145,9 @@ public class CsvBindingTests
         }
       )
       .Build();
-    var context = new BindingContext(configuration: configuration, dataRoot: _root);
+    var context = new BindingContext(configuration: configuration).WithRoot(LocalRoot.Data, _root);
     var binding = Item.Of<IEnumerable<NullableRow>>("Rows")
-      .Bind(b => b.Csv().AtPath("_01_Raw/rows.csv"))
+      .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/rows.csv"))
       .Binding!;
 
     var loaded = context
@@ -169,9 +168,11 @@ public class CsvBindingTests
   {
     File.WriteAllText(Path.Combine(_root, "_01_Raw", "a.csv"), "Id,Name,Value\n1,alpha,1.5\n");
     File.WriteAllText(Path.Combine(_root, "_01_Raw", "b.csv"), "Id,Name,Value\n2,beta,2.5\n");
-    var context = new BindingContext(dataRoot: _root);
+    var context = new BindingContext().WithRoot(LocalRoot.Data, _root);
     var binding = Item.Of<DirectoryOf<IEnumerable<FlatRow>>>("Parts")
-      .Bind(b => b.Directory(f => f.Csv().WithNullValues(["NA"])).AtPath("_01_Raw"))
+      .Bind(b =>
+        b.Directory(f => f.Csv().WithNullValues(["NA"])).OnLocal(LocalRoot.Data).At("_01_Raw")
+      )
       .Binding!;
 
     Assert.That(binding.Values["FilePattern"], Is.EqualTo("*.csv"));

@@ -286,6 +286,48 @@ public abstract record PreFlightError
   }
 
   /// <summary>
+  /// A configured <c>Flowthru:Roots:&lt;Name&gt;</c> names no root the host
+  /// binds, an item of a registered catalog is on, or Flowthru's state uses.
+  /// The directory would move nothing, and the items stay where the host
+  /// bound them. Found from the declarations and configuration alone, so it
+  /// fails before any step runs at every depth.
+  /// </summary>
+  /// <param name="Key">The configuration key (<c>Flowthru:Roots:Rw</c>).</param>
+  /// <param name="Root">The root name it configures.</param>
+  /// <param name="RootsInUse">The names of the roots in use.</param>
+  /// <param name="Suggestion">The closest root in use, when one is close; <c>null</c> otherwise.</param>
+  public sealed record RootOverrideReachesNothing(
+    string Key,
+    string Root,
+    IReadOnlyList<string> RootsInUse,
+    string? Suggestion
+  ) : PreFlightError
+  {
+    public override string Message =>
+      $"{Key} reaches nothing: no item, state store or BindRoot uses a root named '{Root}'"
+      + (RootsInUse.Count == 0 ? "." : $" (roots in use: {string.Join(", ", RootsInUse)}).")
+      + (Suggestion is null ? "" : $" Did you mean '{Suggestion}'?");
+  }
+
+  /// <summary>
+  /// Local bindings name a root (<c>.OnLocal(root).At(…)</c>) that the host
+  /// never bound (<c>BindRoot</c>) and configuration doesn't set
+  /// (<c>Flowthru:Roots:&lt;Name&gt;</c>). One error per root, naming every
+  /// item on it the run binds: Flowthru never falls back to the current
+  /// directory.
+  /// </summary>
+  /// <param name="Root">The root's name.</param>
+  /// <param name="ItemIds">The labels of the items on it, in the order they bound.</param>
+  public sealed record RootUnbound(string Root, IReadOnlyList<string> ItemIds) : PreFlightError
+  {
+    public override string Message =>
+      $"Root '{Root}' isn't bound, and {(ItemIds.Count == 1 ? "item" : "items")} "
+      + $"{string.Join(", ", ItemIds)} {(ItemIds.Count == 1 ? "is" : "are")} on it. Bind it "
+      + $"with flowthru.BindRoot(…, directory), or set its directory under "
+      + $"{Data.Catalog.LocalRoot.ConfigurationSection}:{Root}.";
+  }
+
+  /// <summary>
   /// The environment selected for a catalog
   /// (<c>RegisterCatalog&lt;TCatalog&gt;().SelectEnvironment(name)</c>) matches
   /// none of its environment type's cases. Found from the

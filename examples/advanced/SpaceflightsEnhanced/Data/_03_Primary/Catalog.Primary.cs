@@ -9,21 +9,25 @@ public partial class Catalog
   public IItem<IEnumerable<ModelInputSchema>> ModelInputTable =>
     Declare(
       Item.Of<IEnumerable<ModelInputSchema>>("ModelInputTable")
-        .Bind(b => b.Parquet().AtPath("_03_Primary/Datasets/model_input_table.parquet"))
+        .Bind(b =>
+          b.Parquet().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/model_input_table.parquet")
+        )
     );
 
   /// <summary>Model input table exported as minified JSON.</summary>
   public IItem<IEnumerable<ModelInputSchema>> ModelInputTableJsonMinified =>
     Declare(
       Item.Of<IEnumerable<ModelInputSchema>>("ModelInputTableJsonMinified")
-        .Bind(b => b.Json().AtPath("_03_Primary/Datasets/model_input_table.min.json"))
+        .Bind(b =>
+          b.Json().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/model_input_table.min.json")
+        )
     );
 
   /// <summary>Model input table exported as CSV (for debugging).</summary>
   public IItem<IEnumerable<ModelInputSchema>> ModelInputTableCsv =>
     Declare(
       Item.Of<IEnumerable<ModelInputSchema>>("ModelInputTableCsv")
-        .Bind(b => b.Csv().AtPath("_03_Primary/Datasets/model_input_table.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/model_input_table.csv"))
     );
 
   /// <summary>Training features (X_train). Stored in memory.</summary>
@@ -34,7 +38,7 @@ public partial class Catalog
   public IItem<IEnumerable<FeatureRow>> XTest =>
     Declare(
       Item.Of<IEnumerable<FeatureRow>>("XTest")
-        .Bind(b => b.Parquet().AtPath("_03_Primary/Datasets/x_test.parquet"))
+        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/x_test.parquet"))
     );
 
   /// <summary>Training targets (y_train). Stored in memory.</summary>
@@ -45,6 +49,6 @@ public partial class Catalog
   public IItem<IEnumerable<TargetValue>> YTest =>
     Declare(
       Item.Of<IEnumerable<TargetValue>>("YTest")
-        .Bind(b => b.Parquet().AtPath("_03_Primary/Datasets/y_test.parquet"))
+        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/y_test.parquet"))
     );
 }

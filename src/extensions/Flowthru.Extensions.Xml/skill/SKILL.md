@@ -28,10 +28,10 @@ Bring the `System.Xml.Serialization` mental model: annotate the document type wi
 ```csharp
 public IItem<CoberturaReport> CoverageReport =>
   Declare(Item.Of<CoberturaReport>("CoverageReport")
-    .Bind(b => b.Xml().AtPath("_01_Raw/coverage.xml")));
+    .Bind(b => b.Xml().OnLocal(LocalRoot.Data).At("_01_Raw/coverage.xml")));
 ```
 
-The path is relative to the host's data root (`UseDataRoot(…)`).
+The path is under the root the item names, which the host binds (`BindRoot(LocalRoot.Data, …)`).
 
 To read a whole **folder** of like documents as one Item, lift the format with the universal `b.Directory(file => file.Xml())` — the container becomes `DirectoryOf<T>` and the path points at a directory:
 
@@ -41,7 +41,7 @@ public IItem<DirectoryOf<CoberturaReport>> CoverageXmlFiles =>
   Declare(
     Item.Of<DirectoryOf<CoberturaReport>>("CoverageXmlFiles")
       .CheckConformsToSchema()
-      .Bind(b => b.Directory(file => file.Xml()).AtPath("_01_Raw/Datasets"))
+      .Bind(b => b.Directory(file => file.Xml()).OnLocal(LocalRoot.Data).At("_01_Raw/Datasets"))
   );
 ```
 _(source: [`FlowthruCoverage/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/FlowthruCoverage/Data/_01_Raw/Catalog.Raw.cs))_

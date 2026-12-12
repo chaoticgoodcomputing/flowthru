@@ -36,12 +36,12 @@ public IItem<IEnumerable<PreprocessedCompanySchema>> PreprocessedCompanies =>
         .GroupBy(c => c.IataApproved)
         .ToDictionary(g => g.Key, g => g.Average(c => c.CompanyRating)),
       label: "mean rating by iata approval")
-    .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_companies.parquet")));
+    .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_02_Intermediate/Datasets/preprocessed_companies.parquet")));
 
 public IItem<ModelMetrics> ModelMetrics =>
   Declare(Item.Of<ModelMetrics>("ModelMetrics")
     .Observe(metric: m => m.R2Score, label: "r2 score")
-    .Bind(b => b.Json().AtPath("_07_ModelOutput/Datasets/model_metrics.json")));
+    .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_07_ModelOutput/Datasets/model_metrics.json")));
 ```
 
 ## Considered options

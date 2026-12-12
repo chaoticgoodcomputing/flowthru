@@ -14,9 +14,9 @@ namespace StreamingBulkLoad.Data;
 /// registered in <c>Program.cs</c>, so they all target the same SQLite file. The
 /// eager item takes it from DI through <c>b.Using&lt;TransactionsDbContext&gt;()</c>;
 /// the streaming sink takes it as an argument (<see cref="NewTransactionSink"/>), so
-/// the catalog itself takes no constructor arguments. Relative paths resolve against
-/// the data root: the hosted run registers it with <c>UseDataRoot</c>, and the
-/// self-measuring harness, which builds the catalog by hand, passes it with
+/// the catalog itself takes no constructor arguments. Its files are on
+/// <c>LocalRoot.Data</c>: the hosted run binds it with <c>BindRoot</c>, and the
+/// self-measuring harness, which builds the catalog by hand, binds it with
 /// <c>WithBindingContext(…)</c>.
 /// </remarks>
 public partial class Catalog : CatalogAbstract

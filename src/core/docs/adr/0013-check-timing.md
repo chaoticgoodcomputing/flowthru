@@ -57,7 +57,7 @@ public IItem<IEnumerable<CompanySchema>> Companies =>
         condition: r => r.InvalidValues(c => c.IataApproved, validValues: ["t", "f"])
           .MustBeLessOrEqualTo(0.1, unit: CheckUnit.Percent),
         label: "iata flag should almost always be present"))
-    .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
+    .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv")));
 
 public IItem<IEnumerable<PreprocessedCompanySchema>> PreprocessedCompanies =>
   Declare(Item.Of<IEnumerable<PreprocessedCompanySchema>>("PreprocessedCompanies")
@@ -68,7 +68,7 @@ public IItem<IEnumerable<PreprocessedCompanySchema>> PreprocessedCompanies =>
       condition: r => r.DuplicateValues(c => c.Id).MustBe(0),
       label: "ids should be unique",
       at: CheckAt.AfterWrite | CheckAt.OnDemand)
-    .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_companies.parquet")));
+    .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_02_Intermediate/Datasets/preprocessed_companies.parquet")));
 ```
 
 ## Extension surface (Extension developer)

@@ -1,4 +1,5 @@
 using Flowthru.Cli;
+using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
 using Flowthru.Diagnostics.Mermaid;
@@ -50,8 +51,8 @@ public class Program
       // factories no longer take a second FlowConfig parameter
       // (Phase 5/8 of the smart-caching RFC).
       flowthru.UseConfiguration(configuration);
-      // Relative AtPath(...) values in the catalog resolve against this root.
-      flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
+      // The catalog's items are on LocalRoot.Data, under this directory.
+      flowthru.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"));
       flowthru.RegisterCatalog(_ => new Catalog());
 
       flowthru.ConfigureMetadata(meta =>

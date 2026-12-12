@@ -66,9 +66,12 @@ public class Program
 
     // Shard catalogs are constructed once and closure-captured by the
     // flow factories below; no DI registration needed because each shard
-    // is bound to a specific country. They bind against the same data root
-    // and configuration overrides the host gives CoreCatalog.
-    var shardContext = new BindingContext(configuration: configuration, dataRoot: dataPath);
+    // is bound to a specific country. They bind against the same root
+    // directory and configuration overrides the host gives CoreCatalog.
+    var shardContext = new BindingContext(configuration: configuration).WithRoot(
+      LocalRoot.Data,
+      dataPath
+    );
     var shardCatalogs = countries
       .Select(c => new CountryShardCatalog(c).WithBindingContext(shardContext))
       .ToList();
@@ -105,8 +108,8 @@ public class Program
         python.VenvPath = outputPath;
       });
 
-      // Relative AtPath(...) values in CoreCatalog resolve against this root.
-      flowthru.UseDataRoot(dataPath);
+      // CoreCatalog's items are on LocalRoot.Data, under this directory.
+      flowthru.BindRoot(LocalRoot.Data, dataPath);
       flowthru.RegisterCatalog<CoreCatalog>(_ => new CoreCatalog());
 
       flowthru

@@ -14,7 +14,9 @@ public partial class Catalog
   public IItem<IEnumerable<ShuttleCapacityReport>> ShuttleCapacityReport =>
     Declare(
       Item.Of<IEnumerable<ShuttleCapacityReport>>("ShuttleCapacityReport")
-        .Bind(b => b.Json().AtPath("_08_Reporting/Datasets/shuttle_capacity_report.json"))
+        .Bind(b =>
+          b.Json().OnLocal(LocalRoot.Data).At("_08_Reporting/Datasets/shuttle_capacity_report.json")
+        )
     );
 
   /// <summary>Shuttle passenger capacity bar chart (in-memory GenericChart).</summary>

@@ -52,7 +52,7 @@ internal static class ConfigurationOverridePreFlight
       return [];
 
     var catalogs = catalogTypes.Distinct().ToList();
-    var targets = Targets(services, catalogs, configuration);
+    var targets = Targets(services, catalogs);
     var errors = new List<PreFlightError>();
     foreach (var section in sections)
     {
@@ -102,8 +102,7 @@ internal static class ConfigurationOverridePreFlight
   /// </summary>
   private static Dictionary<string, Target> Targets(
     IServiceProvider services,
-    IReadOnlyList<Type> catalogTypes,
-    IConfiguration configuration
+    IReadOnlyList<Type> catalogTypes
   )
   {
     var targets = new Dictionary<string, Target>(StringComparer.OrdinalIgnoreCase);
@@ -142,10 +141,7 @@ internal static class ConfigurationOverridePreFlight
       if (OwnMetadataBinding(catalog) is not { } binding)
         continue;
       var label = RecordedMetadataStorage.LabelFor(catalog.CatalogLabel);
-      targets.TryAdd(
-        label,
-        new Target(label, OwnMetadataListing(binding, label, services, configuration))
-      );
+      targets.TryAdd(label, new Target(label, OwnMetadataListing(binding, label, services)));
     }
     return targets;
   }
@@ -184,18 +180,17 @@ internal static class ConfigurationOverridePreFlight
   private static BindingListing? OwnMetadataListing(
     IBinding<RecordedMetadata> binding,
     string label,
-    IServiceProvider services,
-    IConfiguration configuration
+    IServiceProvider services
   )
   {
     try
     {
-      var context = new BindingContext(configuration: configuration, services: services);
+      var context = RootBinding.HostContext(services);
       return BindingListing.Of(
         label,
         binding.WithValues(context.ResolvedValues(label, binding)),
         bindsImplicitly: false,
-        context.ConfiguredKeys(label)
+        context
       );
     }
     catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)

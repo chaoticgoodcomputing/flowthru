@@ -73,7 +73,7 @@ public partial class Catalog : CatalogAbstract { }
 // Program.cs
 services.AddFlowthru(flowthru =>
 {
-    flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
+    flowthru.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"));
     flowthru.RegisterCatalog<Catalog>();
     // …register flows
 });

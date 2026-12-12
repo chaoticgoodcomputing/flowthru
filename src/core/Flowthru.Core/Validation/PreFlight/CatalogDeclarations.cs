@@ -7,7 +7,8 @@ namespace Flowthru.Validation.PreFlight;
 /// Every item the registered catalogs declare, read through each catalog's
 /// public item properties, so items no flow uses count too. What the
 /// pre-flight checks that judge the whole catalog read
-/// (<see cref="DuplicateItemLabelPreFlight"/>, <see cref="ConfigurationOverridePreFlight"/>).
+/// (<see cref="DuplicateItemLabelPreFlight"/>, <see cref="ConfigurationOverridePreFlight"/>,
+/// <see cref="RootOverridePreFlight"/>).
 /// </summary>
 /// <remarks>
 /// Reading a property declares and binds its item, which does no I/O. An
@@ -22,7 +23,13 @@ internal static class CatalogDeclarations
   /// The bound item; <c>null</c> when its binding failed, which is reported
   /// on its own (FT3011) and still leaves the item its label.
   /// </param>
-  internal sealed record Declaration(string Label, string Where, IItem? Item);
+  /// <param name="Failure">Why the binding failed, when <paramref name="Item"/> is <c>null</c>.</param>
+  internal sealed record Declaration(
+    string Label,
+    string Where,
+    IItem? Item,
+    ItemBindingException? Failure = null
+  );
 
   /// <summary>
   /// The declarations of the catalogs <paramref name="catalogTypes"/> that
@@ -48,7 +55,12 @@ internal static class CatalogDeclarations
       {
         if (Read(catalog, property) is { } declared)
           declarations.Add(
-            new Declaration(declared.Label, $"{catalogLabel}.{property.Name}", declared.Item)
+            new Declaration(
+              declared.Label,
+              $"{catalogLabel}.{property.Name}",
+              declared.Item,
+              declared.Failure
+            )
           );
       }
     }
@@ -63,15 +75,18 @@ internal static class CatalogDeclarations
       )
       .OrderBy(p => p.Name, StringComparer.Ordinal);
 
-  private static (string Label, IItem? Item)? Read(object catalog, PropertyInfo property)
+  private static (string Label, IItem? Item, ItemBindingException? Failure)? Read(
+    object catalog,
+    PropertyInfo property
+  )
   {
     try
     {
-      return property.GetValue(catalog) is IItem item ? (item.Label, item) : null;
+      return property.GetValue(catalog) is IItem item ? (item.Label, item, null) : null;
     }
     catch (TargetInvocationException ex) when (ex.InnerException is ItemBindingException unbound)
     {
-      return (unbound.ItemLabel, null);
+      return (unbound.ItemLabel, null, unbound);
     }
     catch (TargetInvocationException)
     {

@@ -28,13 +28,13 @@ public partial class CoreCatalog
     Declare(
       Item.Of<IEnumerable<CountryCurrencySchema>>("CountryCurrencies")
         .CheckConformsToSchema()
-        .Bind(b => b.Json().AtPath("_01_Raw/Datasets/country_currencies.json"))
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/country_currencies.json"))
     );
 
   public IItem<IEnumerable<OfxRateResponseSchema>> OfxRates =>
     Declare(
       Item.Of<IEnumerable<OfxRateResponseSchema>>("OfxRates")
         .CheckConformsToSchema()
-        .Bind(b => b.Json().AtPath("_01_Raw/Datasets/ofx_rates.json"))
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/ofx_rates.json"))
     );
 }

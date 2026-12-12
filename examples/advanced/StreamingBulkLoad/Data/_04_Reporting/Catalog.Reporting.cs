@@ -12,6 +12,6 @@ public partial class Catalog
   public IItem<byte[]> MemoryReport =>
     Declare(
       Item.Of<byte[]>("MemoryReport")
-        .Bind(b => b.Binary().AtPath("_04_Reporting/Datasets/memory_report.md"))
+        .Bind(b => b.Binary().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/memory_report.md"))
     );
 }

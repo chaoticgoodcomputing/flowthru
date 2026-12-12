@@ -9,7 +9,7 @@ namespace Flowthru.Data.Catalog;
 public static class TextExtensions
 {
   /// <summary>
-  /// Bind the item to a plain-text file: <c>.Bind(b =&gt; b.Text().AtPath(…))</c>.
+  /// Bind the item to a plain-text file: <c>.Bind(b =&gt; b.Text().OnLocal(…).At(…))</c>.
   /// </summary>
   public static TextFormat Text(this BindingBuilder<string> builder) => new();
 }

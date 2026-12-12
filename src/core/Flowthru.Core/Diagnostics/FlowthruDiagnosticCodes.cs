@@ -70,6 +70,8 @@ public static class FlowthruDiagnosticCodes
   public const string PreFlightCheckUnhonorable = "FT3015";
   public const string PreFlightSliceMatchesNothing = "FT3016";
   public const string PreFlightOverrideReachesNothing = "FT3017";
+  public const string PreFlightRootOverrideReachesNothing = "FT3018";
+  public const string PreFlightRootUnbound = "FT3019";
   public const string PreFlightStateNeedsMigration = "FT3020";
   public const string PreFlightRecordedMetadataRefused = "FT3021";
   public const string PreFlightPublishRungUnavailable = "FT3022";

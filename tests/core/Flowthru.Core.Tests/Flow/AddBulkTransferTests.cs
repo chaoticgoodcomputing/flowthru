@@ -169,7 +169,8 @@ public class AddBulkTransferTests
     // JSON streams, but the declaration didn't ask for it: negotiation reads
     // the declared capabilities, not the adapter's type.
     var source = TestItems.Bind(
-      Item.Of<IEnumerable<TestRow>>("orders").Bind(b => b.Json().AtPath("orders.json"))
+      Item.Of<IEnumerable<TestRow>>("orders")
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("orders.json"))
     );
     var target = new StubSinkTarget<TestRow>("warehouse");
 

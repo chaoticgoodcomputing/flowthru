@@ -39,7 +39,7 @@ public IItem<IEnumerable<RetailTransactionSchema>> RetailTransactionsRaw =>
 ```
 
 `AtPath` stays local: it rejects an `https://` path and points you here. The resource is never
-joined to the data root, and configuration can repoint it per item under
+under a local root, and configuration can repoint it per item under
 `Flowthru:Catalog:<Label>` as `BaseUri` (a mirror, a staging server) and `Path`. A resource is
 read-only: an item bound to it can be read and streamed, but not written or staged.
 

@@ -191,7 +191,7 @@ public sealed record CsvFormat<TRow>
 
 A few things to notice:
 
-- The extension method hangs off [`BindingBuilder<T>`](/src/core/Flowthru.Core/Data/Catalog/Binding.cs), the `b` in `.Bind(b => …)`. It returns a *binding description*: inspectable data (format, location, options) with no I/O. Core turns the description into a live adapter only when the catalog declares the item, after configuration overrides (`Flowthru:Catalog:<Label>:<Key>`) and the data root have been applied. Service-backed stores hang off `b.Using<TService>()` instead, so the service is named in the description and resolved from DI later.
+- The extension method hangs off [`BindingBuilder<T>`](/src/core/Flowthru.Core/Data/Catalog/Binding.cs), the `b` in `.Bind(b => …)`. It returns a *binding description*: inspectable data (format, location, options) with no I/O. Core turns the description into a live adapter only when the catalog declares the item, after configuration overrides (`Flowthru:Catalog:<Label>:<Key>`) have been applied and a local path's root has been resolved to its directory. Service-backed stores hang off `b.Using<TService>()` instead, so the service is named in the description and resolved from DI later.
 - The generic constraints (`IFlatSchema`, `ITextSerializable`) come from the schema source generator's marker interfaces — that's how "you can't save a nested schema as CSV" becomes a build error rather than a runtime check. The extension does not have to police this itself; the type system does.
 - Composition is preferred where possible: `ComposedStorageAdapter` combines a [medium](/src/core/Flowthru.Core/Data/Storage/IStorageMedium.cs), a [format](/src/core/Flowthru.Core/Data/Storage/IFormatSerializer.cs), and a [container](/src/core/Flowthru.Core/Data/Storage/IContainerAdapter.cs). New format × existing mediums (or vice versa) costs one implementation, not M×N. See [storage-composition.md](./storage-composition.md) for the full picture.
 - A new medium (where the bytes live) is a [`Medium<TSelf>`](/src/core/Flowthru.Core/Data/Catalog/Medium.cs) record with an entry method on every file format, and a factory its `UseX()` registers; [S3Medium.cs](/src/extensions/Flowthru.Extensions.AWS.S3/Data/Catalog/S3Medium.cs) is the canonical example.
@@ -310,7 +310,7 @@ Catalog Developers have a parallel experience. They write:
 ```csharp
 public IItem<IEnumerable<IrisRawSchema>> IrisRaw =>
   Declare(Item.Of<IEnumerable<IrisRawSchema>>("IrisRaw")
-    .Bind(b => b.Json().AtPath("_01_Raw/Datasets/iris.json")));
+    .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/iris.json")));
 ```
 
 `Declare` returns an `IItem<IEnumerable<IrisRawSchema>>` whose `Load()` and `Save(…)` are `FlowIO`-typed. But the catalog developer never calls those methods — they hand the `IItem<…>` to a step's `AddStep` call, and the framework calls `Load`/`Save` from inside the generated `loadInputs` / `saveOutputs` closures. From the catalog developer's perspective, an `IItem<T>` is a typed handle to a place data lives. The fact that it's also a Kleisli arrow into the runtime is a framework concern.

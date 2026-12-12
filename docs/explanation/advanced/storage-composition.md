@@ -77,7 +77,7 @@ public IItem<IEnumerable<Company>> Companies =>
   Declare(
     Item.Of<IEnumerable<Company>>("Companies")
       .ReadOnly()
-      .Bind(b => b.Csv().AtPath("data/companies.csv"))
+      .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("data/companies.csv"))
   );
 ```
 

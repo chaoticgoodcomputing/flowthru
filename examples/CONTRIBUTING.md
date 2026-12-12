@@ -132,7 +132,7 @@ Every Catalog Item runs "should exist" without declaring it: an Item a Flow read
 public IItem<IEnumerable<CompanySchema>> Companies =>
   Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
     .CheckConformsToSchema()
-    .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
+    .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv")));
 ```
 
 To run a check at its derived timings and on demand too, write `at: CheckAt.Auto | CheckAt.OnDemand`: `Auto` adds to the timings beside it.
@@ -269,12 +269,12 @@ Everything under `.flowthru/` is regenerable cache. Deleting the cache manifest 
 
 ```csharp
 // For every catalog that doesn't bind its own (the host):
-flowthru.UseRecordedMetadataStorage(b => b.Json().AtPath("state/metadata.json"));
+flowthru.UseRecordedMetadataStorage(b => b.Json().OnLocal(LocalRoot.Data).At("state/metadata.json"));
 
 // For one catalog (its Catalog Developer):
 protected override IBinding<RecordedMetadata, object, IPersistentMedium>? BindRecordedMetadata(
   BindingBuilder<RecordedMetadata> b
-) => b.Json().AtPath("state/spaceflights-metadata.json");
+) => b.Json().OnLocal(LocalRoot.Data).At("state/spaceflights-metadata.json");
 
 // In the database the catalogs already use (its context calls modelBuilder.AddFlowthruState()):
 flowthru.UseRecordedMetadataStorage(b => b.Json().Using<MyDb>().EFCoreDocument("metadata"));
@@ -359,7 +359,7 @@ _Avoid_: dry mode, preview mode, simulation
 
 ### Catalog Developer Vocabulary
 
-**Binding**: Where and how a Catalog Item is stored, declared on the Item with `.Bind(b => b.Csv().AtPath("raw/companies.csv"))`: a [[Format]] and a [[Medium]], or a store such as `b.Using<ShopDbContext>().EFCoreTable(…)`. A binding is a description: reading it does no I/O and needs no services, so every environment's bindings can be listed and checked before anything connects. Its values can be overridden without a rebuild under `Flowthru:Catalog:<Label>:<Key>`; its type can't. An Item without `.Bind` gets an in-memory binding when it is only an intermediate, and a strict Catalog (`RequireExplicitBindings`) makes a missing `.Bind` a build error (FT1410). FUnit replaces the binding with a fixture and never touches the real one. `flowthru catalog list --env <name>` prints each Item's binding in that environment, naming the configuration key behind each overridden value and redacting secrets.
+**Binding**: Where and how a Catalog Item is stored, declared on the Item with `.Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("raw/companies.csv"))`: a [[Format]] and a [[Medium]], or a store such as `b.Using<ShopDbContext>().EFCoreTable(…)`. A binding is a description: reading it does no I/O and needs no services, so every environment's bindings can be listed and checked before anything connects. Its values can be overridden without a rebuild under `Flowthru:Catalog:<Label>:<Key>`; its type can't. An Item without `.Bind` gets an in-memory binding when it is only an intermediate, and a strict Catalog (`RequireExplicitBindings`) makes a missing `.Bind` a build error (FT1410). FUnit replaces the binding with a fixture and never touches the real one. `flowthru catalog list --env <name>` prints each Item's binding in that environment, naming the configuration key behind each overridden value and redacting secrets.
 _Avoid_: backing, adapter (the live object a binding builds), profile (an earlier design that kept bindings apart from Items)
 
 **Environment**: One case of a Catalog's closed environment type, such as `Development`, `Staging` and `Production` nested in an abstract `Deployment` record. A Catalog that varies derives from `CatalogAbstract<TEnv>` and binds the Items that differ with `.Bind((env, b) => env switch { … })`; a switch that misses a case is a build error (FT0001), so adding an environment asks every divergent Item for a decision. The run's environment comes from `--env`, then `DOTNET_ENVIRONMENT`, then `ASPNETCORE_ENVIRONMENT`, then `Development`; a name with no case fails pre-flight (FT3012). Checks never vary by environment.
@@ -420,11 +420,14 @@ _Avoid_: lease, ownership marker
 **Clean**: `flowthru clean` lists each table and [[Namespace]] with an [[Ownership record]] that it would drop, and `clean --apply` drops them: the tables first, each only while its object ID still matches, then each namespace left empty. Nothing is dropped with what it holds, so a table no run created survives and keeps its namespace. `clean adopt <items>` records an existing namespace as Flowthru's, so a later clean may drop it once it is empty, and drops nothing.
 _Avoid_: purge, teardown command
 
-**Format**: The half of a file binding that says how the bytes are read and written: `b.Json()`, `b.Csv()`, `b.Parquet()`. A format's capabilities are about its encoding, such as streaming rows. Combined with a [[Medium]] to make a binding: `b.Csv().AtPath("orders.csv")`.
+**Format**: The half of a file binding that says how the bytes are read and written: `b.Json()`, `b.Csv()`, `b.Parquet()`. A format's capabilities are about its encoding, such as streaming rows. Combined with a [[Medium]] to make a binding: `b.Csv().OnLocal(LocalRoot.Data).At("orders.csv")`.
 _Avoid_: serializer, file type
 
-**Medium**: The half of a file binding that says where the bytes live and how they're reached: a local path (`AtPath`), or a remote store through its own method (`.OnS3(bucket).At(key)`, `.OnHttp(baseUri).At(path)`). A medium's capabilities are about the store, such as staging a write or exposing the bytes' location. `AtPath` takes local paths only; a location with a scheme (`s3://`) fails pre-flight.
+**Medium**: The half of a file binding that says where the bytes live and how they're reached: a local file under a [[Root]] (`.OnLocal(LocalRoot.Data).At(path)`), or a remote store through its own method (`.OnS3(bucket).At(key)`, `.OnHttp(baseUri).At(path)`). A medium's capabilities are about the store, such as staging a write or exposing the bytes' location. `.AtPath(…)` takes an absolute local path only: a relative one is a build error (FT1421) or fails pre-flight, and a location with a scheme (`s3://`) fails pre-flight.
 _Avoid_: backend, storage (too broad: a database binding is both format and medium)
+
+**Root**: A named directory that local files sit under, the way an S3 object sits in a bucket: `LocalRoot.Data` (shipped by Flowthru) or one a Catalog declares with `LocalRoot.Named("Raw")`. An Item names its root and a path under it (`b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/companies.csv")`); the host says where the root is with `flowthru.BindRoot(LocalRoot.Data, "/srv/data")`, and configuration can move it under `Flowthru:Roots:<Name>`. A root no host binds fails pre-flight (FT3019), naming the Items on it. `flowthru catalog list` shows each local Item's root and the directory it resolved to.
+_Avoid_: data root, base path, data directory
 
 **Opt-in**: A call on an Item's declaration, before `.Bind`, that asks for a [[Capability]]: `Item.Of<IEnumerable<Order>>("Orders").Streamable().Bind(…)`. Opt-ins can come in any order. A view that needs a capability (`catalog.Orders.AsStream()`) is a build error (FT1414) when the declaration doesn't opt in.
 

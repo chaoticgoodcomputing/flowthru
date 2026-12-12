@@ -16,7 +16,7 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<BenchmarkMeasurement>>("Measurements")
         .CheckConformsToSchema()
-        .Bind(b => b.Csv().AtPath(MeasurementsPath))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At(MeasurementsPath))
     );
 
   /// <summary>Markdown template for the benchmark report — <c>{{token}}</c> placeholders filled by the renderer Step.</summary>
@@ -24,6 +24,6 @@ public partial class Catalog
     Declare(
       Item.Of<string>("BenchmarkReportTemplate")
         .CheckConformsToSchema()
-        .Bind(b => b.Text().AtPath("_01_Raw/Templates/benchmark_report.md"))
+        .Bind(b => b.Text().OnLocal(LocalRoot.Data).At("_01_Raw/Templates/benchmark_report.md"))
     );
 }

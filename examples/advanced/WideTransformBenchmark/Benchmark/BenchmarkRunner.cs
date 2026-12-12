@@ -97,7 +97,9 @@ public static class BenchmarkRunner
     EnsureDirectories(dataPath);
     await FabricateMissingAsync(dataPath, sizes);
 
-    var catalog = new Catalog().WithBindingContext(new BindingContext(dataRoot: dataPath));
+    var catalog = new Catalog().WithBindingContext(
+      new BindingContext().WithRoot(LocalRoot.Data, dataPath)
+    );
     var staged = await TryLoadMeasurementsAsync(catalog, dataPath);
     var stagedSizes = staged?.Select(m => m.InputRows).Distinct().OrderBy(s => s).ToArray();
 

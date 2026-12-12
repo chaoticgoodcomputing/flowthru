@@ -1287,6 +1287,8 @@ public sealed class FlowthruService : IFlowthruService
             PreFlightError.ConstraintUnsatisfied cu =>
               $"preflight:constraint:{cu.ItemId}:{cu.Constraint}",
             PreFlightError.BindingFailed bf => $"preflight:binding:{bf.ItemId}",
+            PreFlightError.RootUnbound ru => $"preflight:root:{ru.Root}",
+            PreFlightError.RootOverrideReachesNothing ro => $"preflight:configuration:{ro.Key}",
             PreFlightError.ReadOnlyItemWritten ro =>
               $"preflight:read-only:{ro.ItemId}:{ro.StepLabel}",
             PreFlightError.CheckUnhonorable cu =>
@@ -1578,6 +1580,7 @@ public sealed class FlowthruService : IFlowthruService
     var outputsByLabel = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
     var stepLabelsSeen = new HashSet<string>(StringComparer.Ordinal);
     var labelErrors = new List<PreFlightError>();
+    var unboundItems = new List<ItemBindingException>();
 
     // Resolving a catalog selects its environment, which throws on an unknown
     // name; report it as a value instead (catalog list, check).
@@ -1606,9 +1609,7 @@ public sealed class FlowthruService : IFlowthruService
       }
       if (unbound.Count > 0 || perFlow is null)
       {
-        labelErrors.AddRange(
-          unbound.Select(ex => new PreFlightError.BindingFailed(ex.ItemLabel, ex.Message))
-        );
+        unboundItems.AddRange(unbound);
         continue;
       }
       if (!outputsByLabel.TryAdd(registration.Label, Array.Empty<string>()))
@@ -1637,8 +1638,10 @@ public sealed class FlowthruService : IFlowthruService
         .ToList();
     }
 
+    labelErrors.AddRange(BindingFailurePreFlight.Errors(unboundItems));
     labelErrors.AddRange(DuplicateItemLabelPreFlight.Check(_services, _registry.CatalogTypes));
     labelErrors.AddRange(ConfigurationOverridePreFlight.Check(_services, _registry.CatalogTypes));
+    labelErrors.AddRange(RootOverridePreFlight.Check(_services, _registry.CatalogTypes));
 
     // Label uniqueness and bound items are prerequisites for meaningful
     // dependency analysis — bail with the accumulated errors before analysing.

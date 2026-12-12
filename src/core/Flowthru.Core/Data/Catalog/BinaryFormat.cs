@@ -4,7 +4,7 @@ namespace Flowthru.Data.Catalog;
 
 /// <summary>
 /// Binary format: one file holds one <see cref="byte"/> array (PNG, PDF, …).
-/// Built with <c>.Bind(b =&gt; b.Binary().AtPath(…))</c>.
+/// Built with <c>.Bind(b =&gt; b.Binary().OnLocal(…).At(…))</c>.
 /// </summary>
 public sealed record BinaryFormat : FileFormat<byte[], BinaryFormat>, IWritableFormat
 {

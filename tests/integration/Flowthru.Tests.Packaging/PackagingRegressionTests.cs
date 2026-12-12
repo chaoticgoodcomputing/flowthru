@@ -76,7 +76,7 @@ public class PackagingRegressionTests
       {
         public IItem<IEnumerable<AtlasPoint>> AtlasPoints =>
           Declare(Item.Of<IEnumerable<AtlasPoint>>("AtlasPoints")
-            .Bind(b => b.Json().AtPath("_03_Primary/Datasets/atlas-points.json")));
+            .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/atlas-points.json")));
       }
 
       public class Program { public static void Main() { } }

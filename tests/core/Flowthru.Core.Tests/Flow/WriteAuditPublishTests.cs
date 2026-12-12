@@ -379,7 +379,7 @@ public class WriteAuditPublishTests
     Assert.Throws<InvalidOperationException>(
       () =>
         Item.Of<IEnumerable<Company>>("Orders")
-          .Bind(b => b.Json().AtPath("orders.json"))
+          .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("orders.json"))
           .Staged(b => b.Memory())
     );
 #pragma warning restore FT1417

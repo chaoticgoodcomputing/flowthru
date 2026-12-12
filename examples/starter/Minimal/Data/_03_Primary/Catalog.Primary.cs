@@ -11,7 +11,7 @@ public partial class Catalog
   public IItem<IEnumerable<GoodbyeSchema>> Goodbyes =>
     Declare(
       Item.Of<IEnumerable<GoodbyeSchema>>("Goodbyes")
-        .Bind(b => b.Csv().AtPath("_03_Primary/Datasets/goodbyes.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/goodbyes.csv"))
     );
 
   /// <summary>
@@ -20,6 +20,6 @@ public partial class Catalog
   public IItem<IEnumerable<SoLongSchema>> SoLongs =>
     Declare(
       Item.Of<IEnumerable<SoLongSchema>>("SoLongs")
-        .Bind(b => b.Csv().AtPath("_03_Primary/Datasets/solongs.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/solongs.csv"))
     );
 }

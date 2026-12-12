@@ -12,6 +12,8 @@ public class ParquetFormatAndLaws : IAndLaws
 {
   protected override object CreateSubject() =>
     FormatHalf(
-      Item.Of<IEnumerable<FlatRow>>("Rows").Bind(b => b.Parquet().AtPath("rows.parquet")).Binding!
+      Item.Of<IEnumerable<FlatRow>>("Rows")
+        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("rows.parquet"))
+        .Binding!
     );
 }

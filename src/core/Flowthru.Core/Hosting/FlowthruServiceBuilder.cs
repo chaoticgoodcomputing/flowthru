@@ -98,7 +98,7 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
       throw new ArgumentNullException(nameof(factory));
     // Wrap the user-supplied factory so any catalog that derives from
     // CatalogAbstract resolves its items against the host: its configuration
-    // and data root, and the services a binding's medium or store needs.
+    // and roots, and the services a binding's medium or store needs.
     Services.AddSingleton(sp =>
     {
       var catalog = factory(sp);
@@ -111,16 +111,10 @@ public sealed class FlowthruServiceBuilder : IFlowthruBuilder
           throw new InvalidOperationException(
             $"Catalog '{abstractCatalog.CatalogLabel}' registered with RegisterCatalog already "
               + "has a binding context from WithBindingContext(…). A registered catalog binds "
-              + "against the host's configuration, data root and services: return it from the "
+              + "against the host's configuration, roots and services: return it from the "
               + "factory without WithBindingContext(…)."
           );
-        abstractCatalog.AttachBindingContext(
-          new BindingContext(
-            configuration: sp.GetService<IConfiguration>(),
-            dataRoot: sp.GetService<DataRoot>()?.Path,
-            services: sp
-          )
-        );
+        abstractCatalog.AttachBindingContext(RootBinding.HostContext(sp));
       }
       return catalog;
     });

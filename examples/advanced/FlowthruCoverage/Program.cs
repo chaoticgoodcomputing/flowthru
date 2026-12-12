@@ -65,8 +65,8 @@ public class Program
       // UseConfiguration registers the IConfiguration that the Catalog's
       // configuration-bound options items resolve their sections against.
       flowthru.UseConfiguration(configuration);
-      // Relative AtPath(...) values in the catalog resolve against this root.
-      flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
+      // The catalog's items are on LocalRoot.Data, under this directory.
+      flowthru.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"));
       flowthru.RegisterCatalog(_ => new Catalog());
 
       // Persist the cache manifest under the project root so successive

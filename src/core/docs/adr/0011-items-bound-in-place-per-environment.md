@@ -7,6 +7,7 @@ exemplars:
   - /src/core/Flowthru.Core.SourceGenerators/Algebra/ExhaustiveClosedSumSuppressor.cs
   - /src/core/Flowthru.Core/Validation/PreFlight/ReadOnlyBindingPreFlight.cs
   - /src/core/Flowthru.Core/Data/Catalog/CatalogListing.cs
+  - /src/core/Flowthru.Core/Data/Catalog/LocalRoot.cs
   - /src/core/Flowthru.Core/Validation/PreFlight/ConfigurationOverridePreFlight.cs
   - /examples/advanced/SpaceflightsHybridCatalog/Data/_02_Intermediate/Catalog.Intermediate.cs
 ---
@@ -30,7 +31,7 @@ A first prototype moved bindings into DI-resolved **profile** classes, one abstr
   The widened FT0001 and the suppressor were verified in a compile spike against the repo's pinned Roslyn. Users write no `_` arm and get the behavior C# unions will give. When the repo moves to .NET 11, `TEnv` becomes `union Deployment(Development, Staging, Production)` and both retire for it.
 - **Binding arms return descriptions, not adapters.** `b.Parquet().AtPath("…")` and `b.Using<SpaceflightsDbContext>().EFCoreQuery()` are inspectable data: store kind, location, context type. Only the selected environment's description becomes a live adapter. So every arm of every environment can be evaluated without DI or I/O, which is what lets pre-flight, `flowthru catalog list --env <name>` and metadata export show where each item lives in each environment.
 - **Environment cases carry no dependencies.** Services are named in the description and resolved from DI only for the selected environment. The context type is carried by a Core-defined, service-agnostic step, `b.Using<TService>()`, because a C# 14 extension-block member called with explicit type arguments must also be given the block's type parameters: `b.EFCoreQuery<SpaceflightsDbContext>()` can't infer the row type.
-- **Code fixes the shape; configuration supplies values.** Code decides which backend each environment uses. Values resolve from `IConfiguration` first, keyed by label (`Flowthru:Catalog:<Label>:<Key>`), falling back to the literal in code. A list-valued option is a .NET configuration array (`…:NullValues:0`, `…:NullValues:1`), and a configured list replaces the code's list whole. A single value (`…:NullValues = "NA"`) is a one-element list, and configuration can't express an empty one. Connection strings come from the host's configuration. Secrets come from `IConfiguration` providers; Flowthru adds no credentials concept. Relative paths resolve against a data root registered with `UseDataRoot(…)`. An analyzer (FT1406) requires labels to be valid configuration keys. FUnit ignores overrides.
+- **Code fixes the shape; configuration supplies values.** Code decides which backend each environment uses. Values resolve from `IConfiguration` first, keyed by label (`Flowthru:Catalog:<Label>:<Key>`), falling back to the literal in code. A list-valued option is a .NET configuration array (`…:NullValues:0`, `…:NullValues:1`), and a configured list replaces the code's list whole. A single value (`…:NullValues = "NA"`) is a one-element list, and configuration can't express an empty one. Connection strings come from the host's configuration. Secrets come from `IConfiguration` providers; Flowthru adds no credentials concept. Relative paths resolve against a data root registered with `UseDataRoot(…)`. *(2026-12-11: amended. The data root is replaced by named roots: a local binding names its root, `.OnLocal(root).At(path)`, and the host binds it; see the amendment below.)* An analyzer (FT1406) requires labels to be valid configuration keys. FUnit ignores overrides.
 - **An item with no `.Bind` gets an in-memory binding,** provided it's only an intermediate: written and read within the run, verified at hermetic pre-flight, where a violation reports as FT3011 (`BindingFailed`). A strict mode (`RequireExplicitBindings`) makes a missing `.Bind` a build error (FT1410); its runtime throw stays as the backstop for anchors built outside `Declare(…)`.
 - **One anchor type keeps the environment through the chain.** `ItemAnchor<T, TEnv>`; the static `Item.Of<T>` gives `TEnv = SingleEnvironment`, and inside a `CatalogAbstract<TEnv>` a protected static `Item` property shadows it. With separate environment-aware and unaware anchors, a check followed by a two-argument `Bind` lost the environment (found in the spike). A two-argument `Bind` on a single-environment catalog is hidden from IntelliSense.
 - **The environment resolves from** `--env`, then `DOTNET_ENVIRONMENT`, then `ASPNETCORE_ENVIRONMENT` (hosts embedding Flowthru in ASP.NET Core), then `Development`. The CLI resolves it and hands it to the host's registration callback (`RunStandaloneAsync(args, (services, environment) => …)`), so the host doesn't parse it. The case type's name is the environment name; a name that matches no case fails hermetic pre-flight with FT3012 (`PreFlightError.UnknownEnvironment`).
@@ -56,13 +57,13 @@ public partial class Catalog : CatalogAbstract<Deployment>
   public IItem<IEnumerable<CompanySchema>> Companies =>
     Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
       .ReadOnly()
-      .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
+      .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv")));
 
   public IItem<IEnumerable<PreprocessedCompanySchema>> PreprocessedCompanies =>
     Declare(Item.Of<IEnumerable<PreprocessedCompanySchema>>("PreprocessedCompanies")
       .Bind((env, b) => env switch
       {
-        Development => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_companies.parquet"),
+        Development => b.Parquet().OnLocal(LocalRoot.Data).At("_02_Intermediate/Datasets/preprocessed_companies.parquet"),
         Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreQuery(),
       }));
 }
@@ -72,7 +73,7 @@ public static Task<int> Main(string[] args) =>
   FlowthruCli.RunStandaloneAsync(args, (services, environment) =>
     services.AddFlowthru(flowthru =>
     {
-      flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
+      flowthru.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"));
       flowthru.RegisterCatalog<Catalog>().SelectEnvironment(environment);
     }));
 ```
@@ -106,6 +107,27 @@ Evaluating a binding description performs no I/O and resolves no services. Every
 [ADR 0020](./0020-binding-capabilities.md) splits a binding description into a format half and a medium half (`IBinding<T, TFormat, TMedium>`), with stores filling both. `AtPath` is local only: a location with a scheme fails pre-flight and points at the medium's own method. Capability opt-ins on the anchor (`.Streamable()`, `.Staged()`, …) constrain every environment's arm at compile time; configuration overrides still change a binding's values, never its type, so they keep its capabilities.
 
 `ItemFactory.Bind(anchor, context)` is retired with the rest of `ItemFactory`. Outside a host, a catalog is still bound by hand with `catalog.WithBindingContext(…)`; there is no standalone item, so an item that lives outside a host lives in a hand-built catalog.
+
+## Amendment (2026-12-11): local bindings name their root
+
+`UseDataRoot(path)` plus a relative `.AtPath("…")` was global data with an indirect link: nothing at the binding said which directory its path was relative to, and with no data root registered a relative path silently resolved against the process's current directory. A binding now names its root, as an S3 binding names its bucket.
+
+- **A root is a typed, named value** ([LocalRoot.cs](/src/core/Flowthru.Core/Data/Catalog/LocalRoot.cs)): `public static readonly LocalRoot Raw = LocalRoot.Named("Raw");`, declared once by the catalog. Core ships one well-known root, `LocalRoot.Data`, which is what the code fixes migrate to.
+- **A local binding names its root:** `b.Csv().OnLocal(Roots.Raw).At("companies.csv")`, and `b.Directory(f => …).OnLocal(root).At("dir")` for a directory. Staging items stay on their item's root.
+- **The host binds roots:** `flowthru.BindRoot(root, directory)`, or `new BindingContext().WithRoot(root, directory)` for a catalog built outside a host. Configuration sets or overrides a root's directory under `Flowthru:Roots:<Name>`. A root's directory must be absolute. Binding a root twice to another directory throws; binding it again to the same directory is a no-op. An error, not last-wins, because two registrations that disagree are a wiring mistake that last-wins would hide, and configuration is the supported way to move a root per environment.
+- **A root a binding names that nothing binds fails pre-flight** (FT3019, `PreFlightError.RootUnbound`), once per root, naming every item on it. Flowthru never falls back to the current directory.
+- **`AtPath` keeps only absolute paths**, as the escape hatch for a one-off file. A relative literal is a build error (FT1421); any other relative path, including a relative `Path` override on an `AtPath` item, fails when the item binds (FT3011).
+- **Overrides:** a local item's configurable keys are `Root` (the root's name) and `Path`. A `Path` override stays relative to the root; an absolute one on a rooted item fails when the item binds. A `Flowthru:Roots:<Name>` that names no root an item, a state store or `BindRoot` uses fails pre-flight (FT3018) and suggests the closest name, as FT3017 does for `Flowthru:Catalog`, which doesn't judge `Flowthru:Roots`.
+- **`UseDataRoot`, its `DataRoot` singleton and `BindingContext(dataRoot: …)` are removed.** FT1422 reports them, and one code fix rewrites FT1421 and FT1422 onto `LocalRoot.Data` (`dotnet format analyzers --diagnostics FT1421 FT1422`).
+- **State stores keep their defaults:** the cache manifest and recorded metadata default to `.flowthru/…` on an internal root bound to the process's working directory, and either can be bound on any root (`UseCacheStorage(b => b.Json().OnLocal(root).At(…))`). Whether those defaults should move is a separate decision.
+- `flowthru catalog list` shows each local binding's root and the directory it resolved to.
+
+Considered:
+
+- **Fail fast on a relative path with no data root** (keep `UseDataRoot`). Removes the silent current directory, but keeps the indirect link: a binding still doesn't say what it's relative to.
+- **The catalog's registration owns its root** (`RegisterCatalog<T>().WithRoot(dir)`). Local to the catalog, but one root per catalog, and an item in a shared catalog still can't say which directory it means.
+- **The catalog declares its root** (a `CatalogAbstract` member). Same single-root limit, and the catalog would hold a host's directory.
+- **Bindings name their root** (chosen). The link is explicit at the binding, several roots resolve independently, and the shape matches `.OnS3(bucket).At(key)`.
 
 ## Amendment (2026-12-11): an override must reach something
 

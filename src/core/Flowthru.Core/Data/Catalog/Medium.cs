@@ -23,7 +23,7 @@ namespace Flowthru.Data.Catalog;
 /// </para>
 /// </remarks>
 /// <typeparam name="TSelf">The deriving record.</typeparam>
-public abstract record Medium<TSelf> : IAnd<TSelf, TSelf>, IMediumPart
+public abstract record Medium<TSelf> : IAnd<TSelf, TSelf>
   where TSelf : Medium<TSelf>
 {
   /// <summary>This medium as its own type (<c>=&gt; this</c>).</summary>
@@ -62,35 +62,21 @@ public abstract record Medium<TSelf> : IAnd<TSelf, TSelf>, IMediumPart
   /// </summary>
   public abstract IStorageMedium CreateMedium(BindingContext context);
 
-  /// <summary>
-  /// <c>true</c> when the medium's <see cref="BindingKeys.Path"/> value is a
-  /// local path that resolves against the data root; only the local file
-  /// medium's does.
-  /// </summary>
-  private protected virtual bool ResolvesAgainstDataRoot => false;
-
-  bool IMediumPart.ResolvesAgainstDataRoot => ResolvesAgainstDataRoot;
-
   TSelf IAnd<TSelf, TSelf>.Left => Self;
 
   TSelf IAnd<TSelf, TSelf>.Right => Self;
 }
 
-/// <summary>What Core reads from any medium half, whatever its type.</summary>
-internal interface IMediumPart
-{
-  /// <summary>Whether its <see cref="BindingKeys.Path"/> resolves against the data root.</summary>
-  bool ResolvesAgainstDataRoot { get; }
-}
-
 /// <summary>
-/// A file on the local filesystem: <c>b.Json().AtPath("orders.json")</c>. A
-/// relative path resolves against the data root registered with
-/// <c>UseDataRoot(…)</c>; configure it as <c>Flowthru:Catalog:&lt;Label&gt;:Path</c>.
+/// A file on the local filesystem, under a named <see cref="LocalRoot"/>
+/// (<c>b.Json().OnLocal(Roots.Data).At("orders.json")</c>) or at an absolute
+/// path (<c>b.Json().AtPath("/srv/orders.json")</c>). Configure it as
+/// <c>Flowthru:Catalog:&lt;Label&gt;:Root</c> (the root's name) and
+/// <c>…:Path</c> (relative to the root, or absolute without one).
 /// It persists, can be written, stages writes (a hidden temporary name, then
 /// a rename), is byte-addressable, and can delete the file (<c>.Transient()</c>). An item on it can have a staging item
 /// (<c>.Staged()</c>): a file of the same name in a hidden <c>.staging</c>
-/// directory beside it, published by renaming it into place.
+/// directory beside it, on the same root, published by renaming it into place.
 /// </summary>
 public sealed partial record LocalMedium
   : Medium<LocalMedium>,
@@ -99,12 +85,19 @@ public sealed partial record LocalMedium
     IByteAddressableBinding,
     IStageableBinding,
     IInPlacePublishBinding,
-    IDeletableBinding
+    IDeletableBinding,
+    ILocalRooted
 {
   /// <summary>The directory beside a file that holds its staging item's file.</summary>
   public const string StagingDirectory = ".staging";
 
-  /// <summary>A local file at <paramref name="path"/>.</summary>
+  /// <summary>Configuration key of <see cref="Root"/>: the root's name.</summary>
+  public const string RootKey = "Root";
+
+  /// <summary>
+  /// A local file at <paramref name="path"/>, which must be absolute: a
+  /// relative one fails when the item binds.
+  /// </summary>
   /// <exception cref="ArgumentException"><paramref name="path"/> is blank.</exception>
   public LocalMedium(string path)
   {
@@ -113,38 +106,73 @@ public sealed partial record LocalMedium
     Path = path;
   }
 
-  /// <summary>The file path.</summary>
+  /// <summary>
+  /// A local file at <paramref name="path"/> under <paramref name="root"/>.
+  /// </summary>
+  /// <exception cref="ArgumentException">
+  /// <paramref name="path"/> is blank or absolute.
+  /// </exception>
+  public LocalMedium(LocalRoot root, string path)
+    : this(path)
+  {
+    ArgumentNullException.ThrowIfNull(root);
+    if (LocalRoot.IsAbsolute(path))
+      throw new ArgumentException(
+        $"'{path}' is absolute; a path under root '{root.Name}' is relative to its directory. "
+          + "Bind an absolute path with .AtPath(…) instead.",
+        nameof(path)
+      );
+    Root = root;
+  }
+
+  /// <summary>
+  /// The root <see cref="Path"/> is under, or <c>null</c> when
+  /// <see cref="Path"/> is absolute.
+  /// </summary>
+  public LocalRoot? Root { get; private init; }
+
+  /// <summary>The file path: relative to <see cref="Root"/>, or absolute without one.</summary>
   public string Path { get; private init; }
 
   /// <inheritdoc/>
   protected override LocalMedium Self => this;
 
   /// <inheritdoc/>
-  public override string Location => Path;
+  public override string Location => Root is { } root ? $"{Path} (under root {root.Name})" : Path;
 
   /// <inheritdoc/>
+  /// <remarks><c>Root</c> (when the file is under one) and <c>Path</c>.</remarks>
   public override IReadOnlyDictionary<string, string> Values =>
-    new Dictionary<string, string> { [BindingKeys.Path] = Path };
+    Root is { } root
+      ? new Dictionary<string, string> { [RootKey] = root.Name, [BindingKeys.Path] = Path }
+      : new Dictionary<string, string> { [BindingKeys.Path] = Path };
 
   /// <inheritdoc/>
-  public override IReadOnlyList<string> AcceptedKeys => [BindingKeys.Path];
+  /// <remarks>
+  /// <c>Root</c> and <c>Path</c>, whether or not the file is under a root:
+  /// configuring <c>Root</c> moves an absolute-path item onto that root.
+  /// </remarks>
+  public override IReadOnlyList<string> AcceptedKeys => [RootKey, BindingKeys.Path];
 
   /// <inheritdoc/>
+  /// <exception cref="InvalidOperationException">A configured root name isn't a usable name.</exception>
   public override LocalMedium WithValues(IReadOnlyDictionary<string, string> values)
   {
     ArgumentNullException.ThrowIfNull(values);
-    return values.TryGetValue(BindingKeys.Path, out var path) && !string.IsNullOrWhiteSpace(path)
-      ? this with
-      {
-        Path = path,
-      }
-      : this;
+    var medium = this;
+    if (values.TryGetValue(BindingKeys.Path, out var path) && !string.IsNullOrWhiteSpace(path))
+      medium = medium with { Path = path };
+    if (values.TryGetValue(RootKey, out var name) && !string.IsNullOrWhiteSpace(name))
+      medium = medium with { Root = LocalRoot.FromValue(RootKey, name) };
+    return medium;
   }
 
   /// <inheritdoc/>
   /// <exception cref="InvalidOperationException">
-  /// The path starts with a URI scheme (<c>s3://</c>, <c>https://</c>):
-  /// <c>AtPath</c> is local-only.
+  /// The path starts with a URI scheme (<c>s3://</c>, <c>https://</c>): a
+  /// local medium is local-only. Or the root isn't bound, the path is
+  /// relative with no root, or absolute under one
+  /// (<see cref="BindingContext.ResolvePath"/>).
   /// </exception>
   public override IStorageMedium CreateMedium(BindingContext context)
   {
@@ -155,9 +183,7 @@ public sealed partial record LocalMedium
           + "Bind a remote location through its medium's method instead of AtPath: "
           + ".OnS3(bucket).At(key) for s3://, .OnHttp(baseUri).At(path) for http(s)://."
       );
-    return new FileStorageMedium(
-      Uri.TryCreate(Path, UriKind.Absolute, out var uri) && uri.IsFile ? uri.LocalPath : Path
-    );
+    return new FileStorageMedium(context.ResolvePath(Root, Path));
   }
 
   /// <inheritdoc/>
@@ -180,7 +206,7 @@ public sealed partial record LocalMedium
 
   /// <summary>
   /// Where a file here stages: the same file name in the
-  /// <see cref="StagingDirectory"/> directory beside it,
+  /// <see cref="StagingDirectory"/> directory beside it, on the same root,
   /// <c>data/orders.csv</c> at <c>data/.staging/orders.csv</c>.
   /// </summary>
   public LocalMedium StagingMedium()
@@ -202,9 +228,6 @@ public sealed partial record LocalMedium
   /// <inheritdoc/>
   public ISupportsDelete CreateDelete(BindingContext context) =>
     (FileStorageMedium)CreateMedium(context);
-
-  /// <inheritdoc/>
-  private protected override bool ResolvesAgainstDataRoot => true;
 
   /// <summary>
   /// The URI scheme <paramref name="path"/> starts with, or <c>null</c> for a

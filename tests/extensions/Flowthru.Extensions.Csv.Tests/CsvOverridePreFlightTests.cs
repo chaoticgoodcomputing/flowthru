@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Flowthru.Extensions.Csv.Tests;
 
 /// <summary>
-/// A CSV file binding reads <c>Path</c> and <c>NullValues</c>: configuring
+/// A local CSV file binding reads <c>Root</c>, <c>Path</c> and <c>NullValues</c>: configuring
 /// an option the code never set is an override that reaches something, and
 /// a key no CSV file reads fails pre-flight (FT3017).
 /// </summary>
@@ -21,7 +21,10 @@ public class CsvOverridePreFlightTests
   public sealed class RowsCatalog : CatalogAbstract
   {
     public IItem<IEnumerable<NullableRow>> Rows =>
-      Declare(Item.Of<IEnumerable<NullableRow>>("Rows").Bind(b => b.Csv().AtPath("rows.csv")));
+      Declare(
+        Item.Of<IEnumerable<NullableRow>>("Rows")
+          .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("rows.csv"))
+      );
 
     public IItem<int> Count => Declare(Item.Of<int>("Count"));
   }
@@ -52,7 +55,7 @@ public class CsvOverridePreFlightTests
     services.AddFlowthru(b =>
     {
       b.UseConfiguration(new ConfigurationBuilder().AddInMemoryCollection(configuration).Build());
-      b.UseDataRoot(_root);
+      b.BindRoot(LocalRoot.Data, _root);
       b.RegisterCatalog<RowsCatalog>();
       b.RegisterFlow<RowsCatalog>(
         "main",
@@ -86,6 +89,6 @@ public class CsvOverridePreFlightTests
       ((RuntimeError.PreFlightFailed)result.FirstFailure!.Error).Cause;
     Assert.That(cause.Key, Is.EqualTo("Flowthru:Catalog:Rows:Sheet"));
     Assert.That(cause.Binding, Is.EqualTo("csv on local"));
-    Assert.That(cause.AcceptedKeys, Is.EqualTo(new[] { "Path", "NullValues" }));
+    Assert.That(cause.AcceptedKeys, Is.EqualTo(new[] { "Root", "Path", "NullValues" }));
   }
 }

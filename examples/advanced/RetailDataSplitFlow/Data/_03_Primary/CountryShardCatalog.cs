@@ -11,8 +11,8 @@ namespace RetailDataMultipipeline.Data;
 /// </summary>
 /// <remarks>
 /// Shards are constructed in <c>Program.cs</c> rather than resolved from DI,
-/// which gives each the host's data root and configuration with
-/// <c>WithBindingContext(…)</c>, so their paths stay relative like
+/// which gives each the host's <c>LocalRoot.Data</c> directory and configuration
+/// with <c>WithBindingContext(…)</c>, so their items sit on the same root as
 /// <see cref="CoreCatalog"/>'s.
 /// </remarks>
 public class CountryShardCatalog : CatalogAbstract
@@ -29,7 +29,9 @@ public class CountryShardCatalog : CatalogAbstract
     Declare(
       Item.Of<IEnumerable<WeeklyDtuSchema>>($"WeeklyDtu_{Slugify(Country)}")
         .Bind(b =>
-          b.Parquet().AtPath($"_03_Primary/Datasets/weekly_dtu_{Slugify(Country)}.parquet")
+          b.Parquet()
+            .OnLocal(LocalRoot.Data)
+            .At($"_03_Primary/Datasets/weekly_dtu_{Slugify(Country)}.parquet")
         )
     );
 

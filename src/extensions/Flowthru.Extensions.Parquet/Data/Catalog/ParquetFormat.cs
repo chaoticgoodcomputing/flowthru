@@ -9,8 +9,8 @@ namespace Flowthru.Data.Catalog;
 
 /// <summary>
 /// The Parquet format: a Parquet file of <typeparamref name="TRow"/> rows.
-/// Built with <c>.Bind(b =&gt; b.Parquet().AtPath(…))</c>, options first
-/// (<c>b.Parquet().WithOptions(…).AtPath(…)</c>); inspecting it performs no
+/// Built with <c>.Bind(b =&gt; b.Parquet().OnLocal(…).At(…))</c>, options first
+/// (<c>b.Parquet().WithOptions(…).OnLocal(…).At(…)</c>); inspecting it performs no
 /// I/O. It streams reads (<c>.Streamable()</c>) and stages writes on a medium
 /// that can (<c>.Staged()</c>).
 /// </summary>

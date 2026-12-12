@@ -37,7 +37,7 @@ public class BindInPlaceTests
     Assert.That(Item.Of<int>("Answer").Binding, Is.Null);
   }
 
-  // ── Resolution: configuration overrides and the data root ─────────────
+  // ── Resolution: configuration overrides and roots ──────────────────────
 
   [Test]
   public void Resolve_ConfigurationKeyOverridesTheCodeLiteral()
@@ -81,24 +81,30 @@ public class BindInPlaceTests
   }
 
   [Test]
-  public void Resolve_RelativePath_ResolvesAgainstTheDataRoot()
+  public void Resolve_KeepsALocalPathUnderItsRoot_AndResolvePathJoinsThem()
   {
     var root = Path.Combine(Path.GetTempPath(), "flowthru-data-root");
-    var context = new BindingContext(dataRoot: root);
+    var context = new BindingContext().WithRoot(LocalRoot.Data, root);
+    var binding = BindingBuilder<string>
+      .Instance.Text()
+      .OnLocal(LocalRoot.Data)
+      .At("_01_Raw/companies.dat");
 
-    var resolved = context.Resolve(
-      "Companies",
-      new FakeFileBinding("_01_Raw/companies.dat", "First")
+    var resolved = context.Resolve("Companies", binding);
+
+    Assert.That(resolved.Values["Root"], Is.EqualTo("Data"));
+    Assert.That(resolved.Values["Path"], Is.EqualTo("_01_Raw/companies.dat"));
+    Assert.That(
+      context.ResolvePath(LocalRoot.Data, resolved.Values["Path"]),
+      Is.EqualTo(Path.Combine(root, "_01_Raw/companies.dat"))
     );
-
-    Assert.That(resolved.Values["Path"], Is.EqualTo(Path.Combine(root, "_01_Raw/companies.dat")));
   }
 
   [TestCase("/absolute/companies.dat")]
   [TestCase("https://example.com/companies.dat")]
   public void Resolve_AbsolutePathOrUri_IsUntouched(string path)
   {
-    var context = new BindingContext(dataRoot: "/data-root");
+    var context = new BindingContext().WithRoot(LocalRoot.Data, "/data-root");
 
     var resolved = context.Resolve("Companies", new FakeFileBinding(path, "First"));
 
@@ -106,18 +112,28 @@ public class BindInPlaceTests
   }
 
   [Test]
-  public void Resolve_OverriddenRelativePath_AlsoResolvesAgainstTheDataRoot()
+  public void Resolve_AnOverriddenPath_StaysUnderTheItemsRoot()
   {
     var configuration = new ConfigurationBuilder()
       .AddInMemoryCollection(
         new Dictionary<string, string?> { ["Flowthru:Catalog:Companies:Path"] = "elsewhere.dat" }
       )
       .Build();
-    var context = new BindingContext(configuration: configuration, dataRoot: "/data-root");
+    var context = new BindingContext(configuration: configuration).WithRoot(
+      LocalRoot.Data,
+      "/data-root"
+    );
 
-    var resolved = context.Resolve("Companies", new FakeFileBinding("companies.dat", "First"));
+    var resolved = context.Resolve(
+      "Companies",
+      BindingBuilder<string>.Instance.Text().OnLocal(LocalRoot.Data).At("companies.dat")
+    );
 
-    Assert.That(resolved.Values["Path"], Is.EqualTo(Path.Combine("/data-root", "elsewhere.dat")));
+    Assert.That(resolved.Values["Root"], Is.EqualTo("Data"));
+    Assert.That(
+      context.ResolvePath(LocalRoot.Data, resolved.Values["Path"]),
+      Is.EqualTo(Path.Combine("/data-root", "elsewhere.dat"))
+    );
   }
 
   /// <summary>

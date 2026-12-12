@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Microsoft.Extensions.Configuration;
 
 namespace Flowthru.Core.Tests.Catalog;
@@ -35,7 +36,7 @@ public class FileBindingTests
   public void JsonSingleton_IsDescribedWithoutAnAdapter()
   {
     var binding = Item.Of<JsonExtSingletonRow>("Row")
-      .Bind(b => b.Json().AtPath("row.json"))
+      .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("row.json"))
       .Binding;
 
     Assert.That(
@@ -52,7 +53,8 @@ public class FileBindingTests
     var value = new JsonExtSingletonRow { Id = 7, Name = "seven" };
 
     var loaded = RoundTrip(
-      Item.Of<JsonExtSingletonRow>("Row").Bind(b => b.Json().AtPath("row.json")),
+      Item.Of<JsonExtSingletonRow>("Row")
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("row.json")),
       value
     );
 
@@ -70,7 +72,7 @@ public class FileBindingTests
     };
 
     var binding = Item.Of<IEnumerable<JsonExtArrayRow>>("Rows")
-      .Bind(b => b.Json().AtPath("rows.json"));
+      .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("rows.json"));
     var loaded = RoundTrip(binding, rows);
 
     Assert.That(
@@ -90,9 +92,9 @@ public class FileBindingTests
         new Dictionary<string, string?> { ["Flowthru:Catalog:Row:Path"] = "elsewhere.json" }
       )
       .Build();
-    var context = new BindingContext(configuration: configuration, dataRoot: _root);
+    var context = new BindingContext(configuration: configuration).WithRoot(LocalRoot.Data, _root);
     var binding = Item.Of<JsonExtSingletonRow>("Row")
-      .Bind(b => b.Json().AtPath("row.json"))
+      .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("row.json"))
       .Binding!;
 
     Save(
@@ -124,7 +126,8 @@ public class FileBindingTests
   [Test]
   public void Text_RoundTripsThroughBind()
   {
-    var binding = Item.Of<string>("Notes").Bind(b => b.Text().AtPath("notes.txt"));
+    var binding = Item.Of<string>("Notes")
+      .Bind(b => b.Text().OnLocal(LocalRoot.Data).At("notes.txt"));
 
     Assert.That(binding.Binding!.Format, Is.EqualTo("text"));
     Assert.That(RoundTrip(binding, "hello"), Is.EqualTo("hello"));
@@ -133,7 +136,8 @@ public class FileBindingTests
   [Test]
   public void Binary_RoundTripsThroughBind()
   {
-    var binding = Item.Of<byte[]>("Blob").Bind(b => b.Binary().AtPath("blob.bin"));
+    var binding = Item.Of<byte[]>("Blob")
+      .Bind(b => b.Binary().OnLocal(LocalRoot.Data).At("blob.bin"));
 
     Assert.That(binding.Binding!.Format, Is.EqualTo("binary"));
     Assert.That(RoundTrip(binding, new byte[] { 1, 2, 3 }), Is.EqualTo(new byte[] { 1, 2, 3 }));
@@ -155,7 +159,7 @@ public class FileBindingTests
   public void Directory_IsDescribedWithTheFileFormatsPattern()
   {
     var binding = Item.Of<DirectoryOf<JsonExtSingletonRow>>("Docs")
-      .Bind(b => b.Directory(f => f.Json()).AtPath("docs"))
+      .Bind(b => b.Directory(f => f.Json()).OnLocal(LocalRoot.Data).At("docs"))
       .Binding;
 
     var directory = (DirectoryBinding<JsonExtSingletonRow>)binding!;
@@ -181,7 +185,7 @@ public class FileBindingTests
 
     var loaded = RoundTrip(
       Item.Of<DirectoryOf<JsonExtSingletonRow>>("Docs")
-        .Bind(b => b.Directory(f => f.Json()).AtPath("docs")),
+        .Bind(b => b.Directory(f => f.Json()).OnLocal(LocalRoot.Data).At("docs")),
       docs
     );
 
@@ -200,9 +204,9 @@ public class FileBindingTests
         new Dictionary<string, string?> { ["Flowthru:Catalog:Docs:FilePattern"] = "*.data" }
       )
       .Build();
-    var context = new BindingContext(configuration: configuration, dataRoot: _root);
+    var context = new BindingContext(configuration: configuration).WithRoot(LocalRoot.Data, _root);
     var binding = Item.Of<DirectoryOf<JsonExtSingletonRow>>("Docs")
-      .Bind(b => b.Directory(f => f.Json()).AtPath("docs"))
+      .Bind(b => b.Directory(f => f.Json()).OnLocal(LocalRoot.Data).At("docs"))
       .Binding!;
 
     var loaded = Load(context.Resolve("Docs", binding).CreateAdapter(context));
@@ -215,7 +219,7 @@ public class FileBindingTests
   private T RoundTrip<T>(ItemAnchor<T, SingleEnvironment> anchor, T value)
     where T : notnull
   {
-    var context = new BindingContext(dataRoot: _root);
+    var context = new BindingContext().WithRoot(LocalRoot.Data, _root);
     var adapter = context.Resolve(anchor.Label, anchor.Binding!).CreateAdapter(context);
     Save(adapter, value);
     return Load(adapter);
@@ -232,7 +236,7 @@ public class FileBindingTests
   public void ARowFileBinding_StagesWrites_ThroughItsHalves_AndIsLossless()
   {
     var binding = Item.Of<IEnumerable<JsonExtArrayRow>>("Rows")
-      .Bind(b => b.Json().AtPath("rows.json"))
+      .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("rows.json"))
       .Binding!;
 
     Assert.That(binding.Traits, Is.EqualTo(new BindingTraits { LossyRoundTrip = false }));
@@ -244,7 +248,9 @@ public class FileBindingTests
   {
     Assert.That(
       StagesWrites(
-        Item.Of<JsonExtSingletonRow>("Row").Bind(b => b.Json().AtPath("row.json")).Binding!
+        Item.Of<JsonExtSingletonRow>("Row")
+          .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("row.json"))
+          .Binding!
       ),
       Is.True
     );
@@ -254,7 +260,11 @@ public class FileBindingTests
   public void ATextFileBinding_DoesNotStageWrites()
   {
     Assert.That(
-      StagesWrites(Item.Of<string>("Notes").Bind(b => b.Text().AtPath("notes.txt")).Binding!),
+      StagesWrites(
+        Item.Of<string>("Notes")
+          .Bind(b => b.Text().OnLocal(LocalRoot.Data).At("notes.txt"))
+          .Binding!
+      ),
       Is.False
     );
   }
@@ -262,7 +272,8 @@ public class FileBindingTests
   // Staging is evidence from the binding's halves: a format that stages over
   // a medium that can hold a staged write.
   private static bool StagesWrites<T>(IBinding<T> binding)
-    where T : notnull => ItemStaging.Of(binding, BindingContext.Empty.ForItem("Item")).StagesWrites;
+    where T : notnull =>
+    ItemStaging.Of(binding, TestItems.DefaultContext.ForItem("Item")).StagesWrites;
 
   private static T Load<T>(IStorageAdapter<T> adapter)
     where T : notnull

@@ -9,6 +9,7 @@ public partial class Catalog
 {
   public IItem<byte[]> ModelWeights =>
     Declare(
-      Item.Of<byte[]>("ModelWeights").Bind(b => b.Binary().AtPath("_06_Models/Datasets/model.pkl"))
+      Item.Of<byte[]>("ModelWeights")
+        .Bind(b => b.Binary().OnLocal(LocalRoot.Data).At("_06_Models/Datasets/model.pkl"))
     );
 }

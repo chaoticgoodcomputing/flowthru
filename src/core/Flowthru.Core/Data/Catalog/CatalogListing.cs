@@ -51,8 +51,8 @@ public sealed record ItemListing(
 
 /// <summary>
 /// An item's effective binding in the selected environment: its format and
-/// medium, and each value after configuration overrides and the data root,
-/// with secrets redacted (<see cref="BindingValueListing.Redacted"/>).
+/// medium, each value after configuration overrides, and the root a local
+/// binding is under, with secrets redacted (<see cref="BindingValueListing.Redacted"/>).
 /// </summary>
 /// <param name="Format">The format or store (<c>csv</c>, <c>efcore</c>, <c>memory</c>; <see cref="IBinding{T}.Format"/>).</param>
 /// <param name="Medium">
@@ -83,18 +83,26 @@ public sealed record BindingListing(
 )
 {
   /// <summary>
+  /// The root a local binding is under, with the directory it resolved to;
+  /// <c>null</c> for a binding on no root.
+  /// </summary>
+  public RootListing? Root { get; init; }
+
+  /// <summary>
   /// The listing of <paramref name="binding"/>, the resolved description of
   /// the item <paramref name="label"/>, given the keys configuration sets for
-  /// it (<see cref="BindingContext.ConfiguredKeys"/>).
+  /// it (<see cref="BindingContext.ConfiguredKeys"/>) and the
+  /// <paramref name="context"/> its root resolves in.
   /// </summary>
   internal static BindingListing Of<T>(
     string label,
     IBinding<T> binding,
     bool bindsImplicitly,
-    IReadOnlyList<string> configuredKeys
+    BindingContext context
   )
     where T : notnull
   {
+    var configuredKeys = context.ConfiguredKeys(label);
     var configured = configuredKeys
       .GroupBy(ListBase, StringComparer.OrdinalIgnoreCase)
       .ToDictionary(g => g.Key, g => g.Key, StringComparer.OrdinalIgnoreCase);
@@ -132,11 +140,21 @@ public sealed record BindingListing(
       values,
       accepted,
       ignored
-    );
+    )
+    {
+      Root = RootOf(binding) is { } root ? RootListing.Of(root, context) : null,
+    };
   }
 
   /// <summary>How the binding reads: <c>csv on s3</c>, <c>efcore-query</c>.</summary>
   internal string Shape => Medium is { } medium ? $"{Format} on {medium}" : Format;
+
+  // A local file's medium half, or a local directory binding (its own medium).
+  internal static LocalRoot? RootOf<T>(IBinding<T> binding)
+    where T : notnull =>
+    binding is IBinding<T, object, object> { MediumPart: ILocalRooted { Root: { } root } }
+      ? root
+      : null;
 
   internal static string ConfigurationKey(string label, string key) =>
     $"{BindingContext.CatalogSection}:{label}:{key}";
@@ -165,6 +183,22 @@ public sealed record BindingListing(
     return Regex
       .Replace(name, "(?<=[a-z0-9])(?=[A-Z])", "-", RegexOptions.None, TimeSpan.FromSeconds(1))
       .ToLowerInvariant();
+  }
+}
+
+/// <summary>The root a local binding is under, and where it is in this host.</summary>
+/// <param name="Name">The root's name (<c>Data</c>).</param>
+/// <param name="Directory">The directory it resolved to.</param>
+/// <param name="ConfigurationKey">
+/// The configuration key that set the directory (<c>Flowthru:Roots:Data</c>);
+/// <c>null</c> when the host bound it in code (<c>BindRoot</c>).
+/// </param>
+public sealed record RootListing(string Name, string Directory, string? ConfigurationKey)
+{
+  internal static RootListing Of(LocalRoot root, BindingContext context)
+  {
+    var (directory, key) = context.ResolveRoot(root);
+    return new RootListing(root.Name, directory, key);
   }
 }
 

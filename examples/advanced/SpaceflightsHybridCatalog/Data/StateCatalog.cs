@@ -12,7 +12,7 @@ namespace SpaceflightsHybridCatalog.Data;
 // would be `UseCacheStorage(b => …)` in Program.cs; one that differs per
 // environment is a catalog item like these, handed to `UseCacheStorage(sp => …)`.
 //
-// Relative paths resolve against the data root, like any item's, and each path
+// Local paths are under LocalRoot.Data, like any item's, and each path
 // is overridable under Flowthru:Catalog:<Label>:Path. The recorded metadata is
 // declared .Persistent(), so every environment's store must keep it past the
 // run, and that store must hold a state lock (a local file, an S3 object or an
@@ -30,9 +30,9 @@ public sealed class StateCatalog : CatalogAbstract<Deployment>
           (env, b) =>
             env switch
             {
-              Development => b.Json().AtPath(".flowthru/cache.json"),
-              Staging => b.Json().AtPath("state/staging/cache.json"),
-              Production => b.Json().AtPath("state/production/cache.json"),
+              Development => b.Json().OnLocal(LocalRoot.Data).At(".flowthru/cache.json"),
+              Staging => b.Json().OnLocal(LocalRoot.Data).At("state/staging/cache.json"),
+              Production => b.Json().OnLocal(LocalRoot.Data).At("state/production/cache.json"),
             }
         )
     );
@@ -46,9 +46,9 @@ public sealed class StateCatalog : CatalogAbstract<Deployment>
           (env, b) =>
             env switch
             {
-              Development => b.Json().AtPath(".flowthru/metadata.json"),
-              Staging => b.Json().AtPath("state/staging/metadata.json"),
-              Production => b.Json().AtPath("state/production/metadata.json"),
+              Development => b.Json().OnLocal(LocalRoot.Data).At(".flowthru/metadata.json"),
+              Staging => b.Json().OnLocal(LocalRoot.Data).At("state/staging/metadata.json"),
+              Production => b.Json().OnLocal(LocalRoot.Data).At("state/production/metadata.json"),
             }
         )
     );

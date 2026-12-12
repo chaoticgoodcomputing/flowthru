@@ -37,6 +37,8 @@
 | FT1418  | Flowthru.Storage    | Error    | Removed StorageTraits member                                                      |
 | FT1419  | Flowthru.Catalog    | Error    | Recorded metadata item isn't declared .Persistent()                               |
 | FT1420  | Flowthru.Catalog    | Error    | BindRecordedMetadata override returns an untyped binding                          |
+| FT1421  | Flowthru.Catalog    | Error    | AtPath given a relative path                                                      |
+| FT1422  | Flowthru.Catalog    | Error    | The data root is replaced by named roots                                          |
 | FT1425  | Flowthru.Catalog    | Error    | Step output whose binding can only be read                                        |
 | FT1426  | Flowthru.Catalog    | Error    | Item declaration binds twice                                                      |
 | FT1427  | Flowthru.Catalog    | Warning  | .CheckExists() is on by default                                                   |
@@ -61,6 +63,8 @@
 | FT3015  | Flowthru.Validation | Error    | Pre-flight: a check asks for a timing a step's use of its item can't honor        |
 | FT3016  | Flowthru.Validation | Error    | Pre-flight: a slice pattern or flow label matches nothing                         |
 | FT3017  | Flowthru.Validation | Error    | Pre-flight: a configuration override reaches no item or no key its binding reads  |
+| FT3018  | Flowthru.Validation | Error    | Pre-flight: a Flowthru:Roots override names no root an item or the host uses      |
+| FT3019  | Flowthru.Validation | Error    | Pre-flight: local bindings name a root nothing binds                              |
 | FT3020  | Flowthru.Validation | Error    | Pre-flight: recorded state is at an older version and needs flowthru migrate      |
 | FT3021  | Flowthru.Validation | Error    | Pre-flight: recorded metadata is newer or unreadable and was not overwritten      |
 | FT3022  | Flowthru.Validation | Error    | Pre-flight: a staging item has no rung to publish it to its item                  |

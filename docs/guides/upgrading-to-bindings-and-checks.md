@@ -16,14 +16,14 @@ The format-on-anchor chain and `.Build()` are removed (`Item.Of<T>("x").Json().A
 
 ```csharp
 public IItem<IEnumerable<Company>> Companies =>
-  Declare(Item.Of<IEnumerable<Company>>("Companies").Bind(b => b.Csv().AtPath("raw/companies.csv")));
+  Declare(Item.Of<IEnumerable<Company>>("Companies").Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("raw/companies.csv")));
 ```
 
-- Relative paths resolve against the host's data root, and `Flowthru:Catalog:<Label>:<Key>` configuration overrides any binding value (for example `Flowthru:Catalog:Companies:Path`). A catalog no longer takes a base path or a storage-medium resolver in its constructor: the host attaches the data root, and remote media are typed (below).
+- A local file names its root (`.OnLocal(LocalRoot.Data).At(…)`), and `Flowthru:Catalog:<Label>:<Key>` configuration overrides any binding value (for example `Flowthru:Catalog:Companies:Path`). A catalog no longer takes a base path or a storage-medium resolver in its constructor: the host binds the roots (see "Local bindings name their root" below), and remote media are typed.
 - Service-backed items name their service with `Using<TService>()`: `b.Using<SpaceflightsDbContext>().EFCoreTable(…)` (or `EFCoreQuery`, `EFCoreEntity`; `NpgsqlTable` for PostgreSQL) for EF Core, `b.Using<TClient>().Gql(…)` for GraphQL, `b.Using<ISheetsGateway>().GoogleSheets(…)` for Google Sheets.
 - Options records bind with `b.FromConfiguration().AtSection("Flowthru:…")` instead of `CreateItem(() => … .FromConfiguration(_configuration) …)`. The catalog no longer takes `IConfiguration`; register it on the host with `UseConfiguration(…)`.
 - The cache manifest is declared with `UseCacheStorage(b => b.Json().AtPath(…))`, or `UseCacheStorage(sp => …)` with a catalog item when its place differs per environment (see "State stores take a binding or a catalog item" below).
-- A `DirectoryOf<T>` item binds with `.Bind(b => b.Directory(f => f.Json()).AtPath("reports/"))` instead of `.Directory(f => f.Json())` on the anchor. `FilePattern` and the format's options are configurable under the item's label too.
+- A `DirectoryOf<T>` item binds with `.Bind(b => b.Directory(f => f.Json()).OnLocal(LocalRoot.Data).At("reports/"))` instead of `.Directory(f => f.Json())` on the anchor. `FilePattern` and the format's options are configurable under the item's label too.
 - A catalog built outside DI binds with `catalog.WithBindingContext(…)`. There are no standalone items any more: see the next section.
 
 ### `ItemFactory` is retired: every item is declared in a catalog
@@ -37,10 +37,10 @@ An item is built one way: a catalog property that returns `Declare(Item.Of<T>("l
 
 | Was | Now |
 |---|---|
-| `ItemFactory.Enumerable.Csv<Row>("Rows", path)` | `Declare(Item.Of<IEnumerable<Row>>("Rows").Bind(b => b.Csv().AtPath(path)))` |
-| `ItemFactory.Enumerable.Json<Row>(…)`, `.Parquet<Row>(…, options)`, `.Excel<Row>(…, sheetName)` | `b.Json().AtPath(…)`, `b.Parquet().WithOptions(options).AtPath(…)`, `b.Excel().WithSheet(sheetName).AtPath(…)` |
-| `ItemFactory.Singleton.Json<T>(…)`, `ItemFactory.Singleton.Xml<T>(…)` | `Item.Of<T>(…).Bind(b => b.Json().AtPath(…))`, `b.Xml().AtPath(…)` |
-| `ItemFactory.Directory.Csv<Row>("Reports", dir, "*.csv")` | `Item.Of<DirectoryOf<IEnumerable<Row>>>("Reports").Bind(b => b.Directory(f => f.Csv()).AtPath(dir).WithFilePattern("*.csv"))` |
+| `ItemFactory.Enumerable.Csv<Row>("Rows", path)` | `Declare(Item.Of<IEnumerable<Row>>("Rows").Bind(b => b.Csv().OnLocal(root).At(path)))`, or `.AtPath(path)` when `path` is absolute |
+| `ItemFactory.Enumerable.Json<Row>(…)`, `.Parquet<Row>(…, options)`, `.Excel<Row>(…, sheetName)` | `b.Json().OnLocal(root).At(…)`, `b.Parquet().WithOptions(options).OnLocal(root).At(…)`, `b.Excel().WithSheet(sheetName).OnLocal(root).At(…)` |
+| `ItemFactory.Singleton.Json<T>(…)`, `ItemFactory.Singleton.Xml<T>(…)` | `Item.Of<T>(…).Bind(b => b.Json().OnLocal(root).At(…))`, `b.Xml().OnLocal(root).At(…)` |
+| `ItemFactory.Directory.Csv<Row>("Reports", dir, "*.csv")` | `Item.Of<DirectoryOf<IEnumerable<Row>>>("Reports").Bind(b => b.Directory(f => f.Csv()).OnLocal(root).At(dir).WithFilePattern("*.csv"))` |
 | `ItemFactory.Enumerable.Memory<Row>("Rows")`, `ItemFactory.Singleton.Memory<T>(…)` | `Declare(Item.Of<IEnumerable<Row>>("Rows"))`, since an item with no `.Bind` lives in memory, or `.Bind(b => b.Memory())` |
 | `ItemFactory.Enumerable.EFCore<E, Db>("Rows", factory, allowEmptyData: true, queryCustomizer: q, saveFunc: s)` | `.Bind(b => b.Using<Db>().EFCoreTable().AllowEmpty().WithQuery(q).WithSave(s))`, with `IDbContextFactory<Db>` registered on the host (`AddDbContextFactory<Db>(…)`) |
 | `ItemFactory.Enumerable.EFCoreQuery<E, Db>(…)`, `ItemFactory.Singleton.EFCore<E, Db>(…)` | `b.Using<Db>().EFCoreQuery()`, `b.Using<Db>().EFCoreEntity()` |
@@ -51,12 +51,12 @@ An item is built one way: a catalog property that returns `Declare(Item.Of<T>("l
 
 What changes when you move an item:
 
-- **Relative paths resolve against the data root.** A factory item opened a relative path against the working directory; a declared item resolves it against the host's data root, or the root `WithBindingContext` gives a hand-built catalog.
+- **Relative paths sit under a root.** A factory item opened a relative path against the working directory; a declared item names a root, and its path resolves under the directory the host binds to that root, or the one `WithBindingContext` gives a hand-built catalog.
 - **Live objects come from services.** The EF Core and Sheets constructors took a context factory or a gateway; a binding resolves its service from the host when the item binds, so register it there (or put it in the `BindingContext` of a hand-built catalog).
 - **Views need their opt-in.** A factory item streamed or moved in place whenever its storage could, so `.AsStream()` and `.InPlace()` worked without asking. A declared item has only the capabilities its declaration opts into: declare `.Streamable()` before calling `.AsStream()`, and `.ByteAddressable()`, `.BulkExportable()` or `.BulkImportable()` before calling `.InPlace()`.
 - **A custom adapter needs a binding.** An item over your own `IStorageAdapter<T>` is declared through a `StoreBinding<T, TSelf>` whose `CreateAdapter` returns it. An EF Core table fingerprinted with the adapter's `WithFingerprintColumn(…)` declares the column on its binding instead: `b.Using<Db>().EFCoreTable().WithFingerprintColumn(e => e.UpdatedAt)`.
 
-There is no automatic fix. The deleted names no longer bind, so an analyzer can't see what a call meant; the replacement is a catalog member, not an expression, so the declaration's shape changes; and a mechanical rewrite would move relative paths from the working directory to the data root without telling you.
+There is no automatic fix. The deleted names no longer bind, so an analyzer can't see what a call meant; the replacement is a catalog member, not an expression, so the declaration's shape changes; and a mechanical rewrite would move relative paths from the working directory to a root without telling you.
 
 ### Remote files bind through a typed medium; format options come first
 
@@ -148,9 +148,44 @@ Tests that kept recorded metadata in memory move it to a temporary file, or, in 
 
 A store can now refuse to keep Flowthru's state in a host before anything connects, by implementing `ISupportsStateStoreCheck` ([FT3034](/docs/diagnostics/FT3034.md)); its laws kit is `ISupportsStateStoreCheckLaws`. A store that provisions (`ISupportsProvisioning`) is provisioned before the first lock write of an operation that takes the state lock, and a namespace it creates is recorded in its document, so `flowthru clean --apply` drops it, after the namespaces whose records it holds.
 
-### `[JsonItem]` paths resolve against the data root
+### `[JsonItem]` paths are on `LocalRoot.Data`
 
-A `[JsonItem]` property now generates `Declare(Item.Of<T>("Name").Bind(b => b.Json().AtPath("path")))`. Its relative path resolves against the host's data root (not a catalog base path), and `Flowthru:Catalog:<Name>:Path` overrides it.
+A `[JsonItem]` property now generates `Declare(Item.Of<T>("Name").Bind(b => b.Json().OnLocal(LocalRoot.Data).At("path")))` for a relative path (an absolute one keeps `.AtPath("path")`). Its path resolves under the directory the host binds to `LocalRoot.Data` (not a catalog base path), and `Flowthru:Catalog:<Name>:Path` overrides it.
+
+### Local bindings name their root; `UseDataRoot` is removed
+
+A local file names the root it is under, the way an S3 object names its bucket, and the host binds each root to a directory. `UseDataRoot(…)` and the single data root it set are gone:
+
+```csharp
+// Before
+.Bind(b => b.Csv().AtPath("_01_Raw/companies.csv"))
+flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
+
+// After
+.Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/companies.csv"))
+flowthru.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"));
+```
+
+`LocalRoot.Data` is the migration target; declare others with `LocalRoot.Named("Raw")` (a static class of roots, like `Roots.Raw`, reads best). Two code fixes do the migration:
+
+```sh
+dotnet format analyzers --diagnostics FT1421 FT1422 --severity error
+```
+
+[FT1421](/docs/diagnostics/FT1421.md) moves a relative `.AtPath(…)` literal onto `LocalRoot.Data`; [FT1422](/docs/diagnostics/FT1422.md) rewrites `UseDataRoot(x)` to `BindRoot(LocalRoot.Data, x)` and `new BindingContext(dataRoot: x)` to `new BindingContext().WithRoot(LocalRoot.Data, x)`. A project without Flowthru's analyzers (a host that only references other projects) needs those edits by hand.
+
+What else changes:
+
+- **`.AtPath(…)` takes only an absolute path.** A relative path the compiler can't read (built at run time) fails when its item binds (FT3011). So does an absolute path under a root, or a relative `Flowthru:Catalog:<Label>:Path` on an `.AtPath(…)` item.
+- **A root no host binds fails pre-flight** ([FT3019](/docs/diagnostics/FT3019.md)), naming the root and its items. Before, a missing `UseDataRoot` left relative paths resolving against the working directory.
+- **A `Flowthru:Roots:<Name>` that names no root in use fails pre-flight** ([FT3018](/docs/diagnostics/FT3018.md)), suggesting the closest root. A root is in use when the host binds it, an item of a registered catalog is on it, or Flowthru's state is.
+- **A root's directory is absolute.** `BindRoot` throws on a relative directory, and so does a relative `Flowthru:Roots:<Name>` when an item binds.
+- **Binding a root twice to different directories throws**; binding it twice to the same directory is allowed. Move a root per environment with `Flowthru:Roots:<Name>`, which wins over `BindRoot`.
+- **Item overrides:** `Flowthru:Catalog:<Label>:Path` stays relative to the item's root, and `Flowthru:Catalog:<Label>:Root` moves the item to another root.
+- **`BindingContext`:** the `dataRoot:` constructor parameter, `DataRoot` and `ResolvePath(string)` are removed. Use `WithRoot(root, directory)`, `DirectoryOf(root)` and `ResolvePath(root, path)`.
+- **`LocalMedium`'s values** include `Root` for an item on a root, so `catalog list` and `BindingListing.Values` show it; `BindingListing.Root` gives the root's name, its directory and the configuration key that set it.
+- **`IMediumPart` is removed.** A medium that used it to opt out of data-root resolution has nothing to replace: no path is resolved against a root unless its binding names one.
+- **State store bindings resolve against the host's roots.** `UseCacheStorage(b => b.Json().OnLocal(root).At(…))` resolves under the root the host binds. The defaults stay in the working directory's `.flowthru/`.
 
 ### Environments are a closed type, not catalog subclasses
 
@@ -219,7 +254,7 @@ Labels and keys compare ignoring case. Every item of a registered catalog counts
 
 | Binding | Accepted keys |
 |---|---|
-| local file (`AtPath`) | `Path`, plus the format's |
+| local file (`OnLocal(…).At(…)`, `AtPath`) | `Root`, `Path`, plus the format's |
 | S3 (`OnS3(…).At(…)`) | `Bucket`, `Key`, plus the format's |
 | HTTP (`OnHttp(…).At(…)`) | `BaseUri`, `Path`, plus the format's |
 | EF Core document (`EFCoreDocument(…)`) | `Key`, plus the format's |
@@ -227,7 +262,7 @@ Labels and keys compare ignoring case. Every item of a registered catalog counts
 | Excel | `Sheet`, `NullValues` |
 | Parquet | `RowGroupSize`, `CompressionMethod`, `CompressionLevel`, `UseDictionaryEncoding`, `DictionaryEncodingThreshold`, `UseDeltaBinaryPackedEncoding`, `UseDateOnlyForDates`, `UseTimeOnlyForTimeMillis`, `UseTimeOnlyForTimeMicros`, `UseBigDecimal`, `MaximumSmallPoolFreeBytes`, `MaximumLargePoolFreeBytes` |
 | JSON, text, binary, XML | none |
-| directory (`Directory(…)`) | `Path`, `FilePattern`, plus the file format's |
+| directory (`Directory(…)`) | `Root`, `Path`, `FilePattern`, plus the file format's |
 | configuration (`FromConfiguration()`) | `Section` |
 | EF Core table, query, entity | `AllowEmpty`, `StagingSchema` |
 | Npgsql table | `AllowEmpty`, `StagingSchema`, `ImportMode`, `StreamingBatchSize` |
@@ -520,7 +555,7 @@ Code changes aren't migrated by `flowthru migrate`: apply the analyzers' code fi
 These diagnostics fail builds that compiled before. Every one that has a code fix can be fixed across a whole solution from the command line, for example:
 
 ```sh
-dotnet format analyzers --diagnostics FT0001 FT1005 FT1405 FT1416 FT1417 FT1418
+dotnet format analyzers --diagnostics FT0001 FT1005 FT1405 FT1416 FT1417 FT1418 FT1421 FT1422
 ```
 
 `dotnet format analyzers` applies a diagnostic's code fix everywhere the diagnostic is reported. Run it once per batch of diagnostics, rebuild, and review the diff. FT1006's fix keeps the last `Definition` of each NewType (by file path, then position) and removes the others, so check that the one kept is the one you want.
@@ -532,6 +567,7 @@ dotnet format analyzers --diagnostics FT0001 FT1005 FT1405 FT1416 FT1417 FT1418
 - **FT1102** also flags a configuration-bound item, or an item declared `.ReadOnly()`, used as a step output. **FT1415** flags an item declared `.WriteOnly()` used as a step input. **FT1425** flags a step output whose binding can only be read (see [A step may write only a binding whose halves can be written](#a-step-may-write-only-a-binding-whose-halves-can-be-written)).
 - **The catalog analyzers read helper-built declarations.** FT1102, FT1414, FT1415, FT1417, FT1419 and FT1425 now follow an anchor built by a helper in the same project whose body is the chain itself (an expression-bodied method or property, or a single `return`), and the source generator records such declarations for other projects. An item that a helper declares `.ReadOnly()`, or that a helper builds without `.Streamable()`, can now fail the build where it used to fail at pre-flight or when the view ran. FT1414 and FT1417 offer no fix when the place to change is inside the helper. See [Declarations the analyzers read](/docs/diagnostics/README.md#declarations-the-analyzers-read) for where the line is.
 - **FT1416**: a leftover `.Constrain(…)`. Its code fix rewrites it into constraints and opt-ins.
+- **FT1421**: a relative `.AtPath(…)`. **FT1422**: `UseDataRoot(…)` or `new BindingContext(dataRoot: …)`. Their code fixes move the item onto `LocalRoot.Data` and bind it (see "Local bindings name their root").
 - **FT1426**: `.Bind(…)` called twice in one declaration. It has no fix: keep the binding you meant.
 - **FT1427** (Warning): a `.CheckExists()` that restates the default. Its code fix removes it. **FT1428** (Info): an explicit `at:` that spells out what `Auto` derives. Its code fix writes `CheckAt.Auto`. **FT1409** also reports a grouped check whose `at:` and its group's meet only depending on the item's role.
 - **FT1417**: a capability opt-in (`.Transient()`, `.Streamable()`, …) after `.Bind`. Its code fix moves it before `.Bind`.

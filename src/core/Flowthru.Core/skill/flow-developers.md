@@ -110,9 +110,9 @@ Flows register in the host's `AddFlowthru(...)` block; the entrypoint hands off 
 ```csharp
 services.AddFlowthru(flowthru =>
 {
-  // Relative paths in the Catalog's .Bind(…) declarations resolve against
-  // this data root.
-  flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
+  // The Catalog's items are on LocalRoot.Data, so their .At(…) paths are
+  // under this directory.
+  flowthru.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"));
   flowthru.RegisterCatalog<Catalog>();
   flowthru.ConfigureMetadata(meta =>
   {

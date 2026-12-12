@@ -1,4 +1,5 @@
 using Flowthru.Cli;
+using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
 using Flowthru.Diagnostics.Mermaid;
@@ -109,8 +110,8 @@ public class Program
       // and Flowthru:Catalog:<Label>:* overrides resolve against.
       flowthru.UseConfiguration(configuration);
 
-      // Relative AtPath(...) values resolve against this root.
-      flowthru.UseDataRoot(dataPath);
+      // Items on LocalRoot.Data are under this directory.
+      flowthru.BindRoot(LocalRoot.Data, dataPath);
 
       // ── Environment selection ───────────────────────────────────────────
       // One Catalog. Each item's .Bind(...) covers every Deployment case;
@@ -124,7 +125,7 @@ public class Program
       // The cache manifest and recorded metadata differ per environment, so
       // they're catalog items (Data/StateCatalog.cs) handed to the item
       // overloads. Stores that are the same everywhere would use the binding
-      // overloads instead: UseCacheStorage(b => b.Json().AtPath(…)).
+      // overloads instead: UseCacheStorage(b => b.Json().OnLocal(root).At(…)).
       flowthru.RegisterCatalog<StateCatalog>().SelectEnvironment(environment);
       flowthru.UseCacheStorage(sp => sp.GetRequiredService<StateCatalog>().Cache);
       flowthru.UseRecordedMetadataStorage(sp => sp.GetRequiredService<StateCatalog>().Metadata);

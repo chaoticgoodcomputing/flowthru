@@ -36,7 +36,7 @@ public class ConfigurationOverridePreFlightTests
             (env, b) =>
               env switch
               {
-                Development => b.Json().AtPath("orders.json"),
+                Development => b.Json().OnLocal(LocalRoot.Data).At("orders.json"),
                 Staging => b.Literal<IEnumerable<Order>>([]),
               }
           )
@@ -44,12 +44,17 @@ public class ConfigurationOverridePreFlightTests
 
     public IItem<IEnumerable<Order>> Totals =>
       Declare(
-        Item.Of<IEnumerable<Order>>("Totals").Staged().Bind(b => b.Json().AtPath("totals.json"))
+        Item.Of<IEnumerable<Order>>("Totals")
+          .Staged()
+          .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("totals.json"))
       );
 
     // No flow below uses it; it still counts.
     public IItem<IEnumerable<Order>> Archive =>
-      Declare(Item.Of<IEnumerable<Order>>("Archive").Bind(b => b.Json().AtPath("archive.json")));
+      Declare(
+        Item.Of<IEnumerable<Order>>("Archive")
+          .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("archive.json"))
+      );
 
     public IItem<int> Broken => Declare(Item.Of<int>("Broken").Bind(_ => new BrokenBinding()));
 
@@ -72,7 +77,7 @@ public class ConfigurationOverridePreFlightTests
     services.AddFlowthru(b =>
     {
       b.UseConfiguration(new ConfigurationBuilder().AddInMemoryCollection(configuration).Build());
-      b.UseDataRoot(_root);
+      b.BindRoot(LocalRoot.Data, _root);
       b.RegisterCatalog<Shop>().SelectEnvironment(environment);
       more?.Invoke(b);
     });
@@ -97,9 +102,9 @@ public class ConfigurationOverridePreFlightTests
     var errors = Check(
       new Dictionary<string, string?>
       {
-        ["Flowthru:Catalog:Orders:Path"] = "/srv/orders.json",
-        ["Flowthru:Catalog:totals:path"] = "/srv/totals.json",
-        ["Flowthru:Catalog:Archive:Path"] = "/srv/archive.json",
+        ["Flowthru:Catalog:Orders:Path"] = "srv/orders.json",
+        ["Flowthru:Catalog:totals:path"] = "srv/totals.json",
+        ["Flowthru:Catalog:Archive:Path"] = "srv/archive.json",
       }
     );
 
@@ -117,12 +122,12 @@ public class ConfigurationOverridePreFlightTests
     Assert.That(error.Key, Is.EqualTo("Flowthru:Catalog:Orders:Bucket"));
     Assert.That(error.ItemId, Is.EqualTo("Orders"));
     Assert.That(error.Binding, Is.EqualTo("json on local"));
-    Assert.That(error.AcceptedKeys, Is.EqualTo(new[] { "Path" }));
+    Assert.That(error.AcceptedKeys, Is.EqualTo(new[] { "Root", "Path" }));
     Assert.That(
       error.Message,
       Is.EqualTo(
         "Flowthru:Catalog:Orders:Bucket reaches nothing: item 'Orders' is bound to json on "
-          + "local, which reads Path."
+          + "local, which reads Root, Path."
       )
     );
     Assert.That(
@@ -135,7 +140,7 @@ public class ConfigurationOverridePreFlightTests
   public void AMistypedKey_SuggestsTheKeyMeant()
   {
     var error = Check(
-        new Dictionary<string, string?> { ["Flowthru:Catalog:Orders:Pth"] = "/srv/orders.json" }
+        new Dictionary<string, string?> { ["Flowthru:Catalog:Orders:Pth"] = "srv/orders.json" }
       )
       .Single();
 
@@ -162,7 +167,7 @@ public class ConfigurationOverridePreFlightTests
   public void ALabelForNoItem_Fails_WithTheLabelMeant()
   {
     var error = Check(
-        new Dictionary<string, string?> { ["Flowthru:Catalog:Ordres:Path"] = "/srv/orders.json" }
+        new Dictionary<string, string?> { ["Flowthru:Catalog:Ordres:Path"] = "srv/orders.json" }
       )
       .Single();
 
@@ -184,7 +189,7 @@ public class ConfigurationOverridePreFlightTests
   public void OnlyTheSelectedEnvironmentsBinding_Counts(string environment, int errors)
   {
     var found = Check(
-      new Dictionary<string, string?> { ["Flowthru:Catalog:Orders:Path"] = "/srv/orders.json" },
+      new Dictionary<string, string?> { ["Flowthru:Catalog:Orders:Path"] = "srv/orders.json" },
       environment
     );
 
@@ -199,9 +204,9 @@ public class ConfigurationOverridePreFlightTests
     var errors = Check(
       new Dictionary<string, string?>
       {
-        ["Flowthru:Catalog:Totals.Staging:Path"] = "/srv/staging/totals.json",
-        ["Flowthru:Catalog:flowthru.cache:Path"] = "/srv/cache.json",
-        ["Flowthru:Catalog:flowthru.metadata:Path"] = "/srv/metadata.json",
+        ["Flowthru:Catalog:Totals.Staging:Path"] = "staging/totals.json",
+        ["Flowthru:Catalog:flowthru.cache:Path"] = "state/cache.json",
+        ["Flowthru:Catalog:flowthru.metadata:Path"] = "state/metadata.json",
         ["Flowthru:Catalog:flowthru.cache:Bucket"] = "lake",
       }
     );

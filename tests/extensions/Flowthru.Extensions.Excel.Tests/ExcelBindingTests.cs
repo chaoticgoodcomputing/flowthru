@@ -42,7 +42,13 @@ public class ExcelBindingTests
     var binding =
       (FileBinding<IEnumerable<NullableProductRow>, ExcelFormat<NullableProductRow>, LocalMedium>)
         Item.Of<IEnumerable<NullableProductRow>>("Products")
-          .Bind(b => b.Excel().WithSheet("First").WithNullValues(["NA"]).AtPath("products.xlsx"))
+          .Bind(b =>
+            b.Excel()
+              .WithSheet("First")
+              .WithNullValues(["NA"])
+              .OnLocal(LocalRoot.Data)
+              .At("products.xlsx")
+          )
           .Binding!;
 
     Assert.That(binding.Format, Is.EqualTo("excel"));
@@ -54,6 +60,7 @@ public class ExcelBindingTests
       Is.EquivalentTo(
         new Dictionary<string, string>
         {
+          ["Root"] = "Data",
           ["Path"] = "products.xlsx",
           ["Sheet"] = "First",
           ["NullValues:0"] = "NA",
@@ -66,8 +73,8 @@ public class ExcelBindingTests
   public void ReadsTheSheetThroughBind()
   {
     var rows = Load(
-      new BindingContext(dataRoot: _root),
-      b => b.Excel().WithSheet("First").AtPath("products.xlsx")
+      new BindingContext().WithRoot(LocalRoot.Data, _root),
+      b => b.Excel().WithSheet("First").OnLocal(LocalRoot.Data).At("products.xlsx")
     );
 
     Assert.That(rows.Single().OptionalName, Is.EqualTo("first"));
@@ -87,8 +94,8 @@ public class ExcelBindingTests
       .Build();
 
     var rows = Load(
-      new BindingContext(configuration: configuration, dataRoot: _root),
-      b => b.Excel().WithSheet("First").AtPath("products.xlsx")
+      new BindingContext(configuration: configuration).WithRoot(LocalRoot.Data, _root),
+      b => b.Excel().WithSheet("First").OnLocal(LocalRoot.Data).At("products.xlsx")
     );
 
     Assert.That(rows.Single().OptionalName, Is.Null);
@@ -97,9 +104,9 @@ public class ExcelBindingTests
   [Test]
   public void Adapter_IsReadOnly()
   {
-    var context = new BindingContext(dataRoot: _root);
+    var context = new BindingContext().WithRoot(LocalRoot.Data, _root);
     var binding = Item.Of<IEnumerable<NullableProductRow>>("Products")
-      .Bind(b => b.Excel().WithSheet("First").AtPath("products.xlsx"))
+      .Bind(b => b.Excel().WithSheet("First").OnLocal(LocalRoot.Data).At("products.xlsx"))
       .Binding!;
 
     var adapter = context.Resolve("Products", binding).CreateAdapter(context);
@@ -127,11 +134,12 @@ public class ExcelBindingTests
   public void CreateAdapter_WithoutASheet_NamesTheMissingWithSheet()
   {
     var binding = Item.Of<IEnumerable<NullableProductRow>>("Products")
-      .Bind(b => b.Excel().AtPath("products.xlsx"))
+      .Bind(b => b.Excel().OnLocal(LocalRoot.Data).At("products.xlsx"))
       .Binding!;
 
     Assert.That(
-      () => binding.CreateAdapter(BindingContext.Empty),
+      () =>
+        binding.CreateAdapter(new BindingContext().WithRoot(LocalRoot.Data, Path.GetTempPath())),
       Throws.InvalidOperationException.With.Message.Contain("WithSheet")
     );
   }
@@ -143,7 +151,7 @@ public class ExcelBindingTests
     Assert.That(
       () =>
         Item.Of<IEnumerable<NullableProductRow>>("Products")
-          .Bind(b => b.Excel().WithSheet(sheet).AtPath("products.xlsx")),
+          .Bind(b => b.Excel().WithSheet(sheet).OnLocal(LocalRoot.Data).At("products.xlsx")),
       Throws.ArgumentException
     );
   }
@@ -152,7 +160,7 @@ public class ExcelBindingTests
   public void DirectoryOfExcel_UsesTheXlsxPattern()
   {
     var binding = Item.Of<DirectoryOf<IEnumerable<NullableProductRow>>>("Books")
-      .Bind(b => b.Directory(f => f.Excel().WithSheet("First")).AtPath("books"))
+      .Bind(b => b.Directory(f => f.Excel().WithSheet("First")).OnLocal(LocalRoot.Data).At("books"))
       .Binding!;
 
     Assert.That(binding.Values["FilePattern"], Is.EqualTo("*.xlsx"));

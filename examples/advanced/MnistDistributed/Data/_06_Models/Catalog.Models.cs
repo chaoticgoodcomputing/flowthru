@@ -11,7 +11,8 @@ public partial class Catalog
   /// </summary>
   public IItem<byte[]> ModelWeights =>
     Declare(
-      Item.Of<byte[]>("ModelWeights").Bind(b => b.Binary().AtPath("_06_Models/Datasets/model.pkl"))
+      Item.Of<byte[]>("ModelWeights")
+        .Bind(b => b.Binary().OnLocal(LocalRoot.Data).At("_06_Models/Datasets/model.pkl"))
     );
 
   /// <summary>
@@ -25,6 +26,6 @@ public partial class Catalog
   public IItem<byte[]> VerificationOutput =>
     Declare(
       Item.Of<byte[]>("VerificationOutput")
-        .Bind(b => b.Binary().AtPath("_06_Models/Datasets/verification.pkl"))
+        .Bind(b => b.Binary().OnLocal(LocalRoot.Data).At("_06_Models/Datasets/verification.pkl"))
     );
 }

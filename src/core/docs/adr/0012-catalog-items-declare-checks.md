@@ -48,12 +48,12 @@ public IItem<IEnumerable<CompanySchema>> Companies =>
         .MustBeLessOrEqualTo(0.1, unit: CheckUnit.Percent),
       label: "iata flag should almost always be present",
       severity: CheckSeverity.Warn)
-    .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
+    .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv")));
 
 public IItem<ModelMetrics> ModelMetrics =>
   Declare(Item.Of<ModelMetrics>("ModelMetrics")
     .Check(condition: m => m.R2Score <= 1m, label: "r2 score should be at most 1")
-    .Bind(b => b.Json().AtPath("_07_ModelOutput/Datasets/model_metrics.json")));
+    .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_07_ModelOutput/Datasets/model_metrics.json")));
 ```
 
 ## Extension surface (Extension developer)

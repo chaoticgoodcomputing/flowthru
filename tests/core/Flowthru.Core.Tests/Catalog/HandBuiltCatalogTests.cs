@@ -13,7 +13,7 @@ namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
 /// Catalogs built outside a host: <c>catalog.WithBindingContext(…)</c> gives a
-/// hand-built catalog the data root, services and configuration a registered
+/// hand-built catalog the roots, services and configuration a registered
 /// one gets. <c>TestItems.Bind(…)</c>, which declares an anchor in a one-item
 /// catalog, binds the same way.
 /// </summary>
@@ -40,7 +40,10 @@ public class HandBuiltCatalogTests
   public sealed class ShardCatalog : CatalogAbstract
   {
     public IItem<string> Notes =>
-      Declare(Item.Of<string>("Notes").Bind(b => b.Text().AtPath("_03_Primary/notes.txt")));
+      Declare(
+        Item.Of<string>("Notes")
+          .Bind(b => b.Text().OnLocal(LocalRoot.Data).At("_03_Primary/notes.txt"))
+      );
 
     public IItem<int> Seed =>
       Declare(Item.Of<int>("Seed").Bind(b => b.Using<SeedService>().Read(s => s.Value)));
@@ -49,9 +52,11 @@ public class HandBuiltCatalogTests
   // ── catalog.WithBindingContext ────────────────────────────────────────
 
   [Test]
-  public async Task WithBindingContext_ResolvesRelativePathsAgainstTheDataRoot()
+  public async Task WithBindingContext_ResolvesPathsUnderTheRootsItBinds()
   {
-    var catalog = new ShardCatalog().WithBindingContext(new BindingContext(dataRoot: _root));
+    var catalog = new ShardCatalog().WithBindingContext(
+      new BindingContext().WithRoot(LocalRoot.Data, _root)
+    );
 
     await catalog.Notes.Save("hello").Run();
 
@@ -67,7 +72,7 @@ public class HandBuiltCatalogTests
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
       b.RegisterCatalog(_ =>
-        new ShardCatalog().WithBindingContext(new BindingContext(dataRoot: _root))
+        new ShardCatalog().WithBindingContext(new BindingContext().WithRoot(LocalRoot.Data, _root))
       )
     );
     using var sp = services.BuildServiceProvider();
@@ -100,7 +105,7 @@ public class HandBuiltCatalogTests
       )
       .Build();
     var catalog = new ShardCatalog().WithBindingContext(
-      new BindingContext(configuration: configuration, dataRoot: _root)
+      new BindingContext(configuration: configuration).WithRoot(LocalRoot.Data, _root)
     );
 
     await catalog.Notes.Save("moved").Run();
@@ -111,11 +116,13 @@ public class HandBuiltCatalogTests
   [Test]
   public void WithBindingContext_AfterAnItemIsDeclared_Throws()
   {
-    var catalog = new ShardCatalog();
+    var catalog = new ShardCatalog().WithBindingContext(
+      new BindingContext().WithRoot(LocalRoot.Data, _root)
+    );
     _ = catalog.Notes;
 
     var ex = Assert.Throws<InvalidOperationException>(
-      () => catalog.WithBindingContext(new BindingContext(dataRoot: _root))
+      () => catalog.WithBindingContext(new BindingContext().WithRoot(LocalRoot.Data, _root))
     );
     Assert.That(ex!.Message, Does.Contain("already declared"));
   }
@@ -126,8 +133,8 @@ public class HandBuiltCatalogTests
   public async Task TestItemsBind_BindsAStandaloneAnchorAgainstTheContext()
   {
     var item = TestItems.Bind(
-      Item.Of<string>("Notes").Bind(b => b.Text().AtPath("notes.txt")),
-      new BindingContext(dataRoot: _root)
+      Item.Of<string>("Notes").Bind(b => b.Text().OnLocal(LocalRoot.Data).At("notes.txt")),
+      new BindingContext().WithRoot(LocalRoot.Data, _root)
     );
 
     await item.Save("standalone").Run();

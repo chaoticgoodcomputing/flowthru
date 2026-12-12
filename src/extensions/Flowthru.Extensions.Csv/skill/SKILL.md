@@ -23,7 +23,7 @@ Reference the package — there is **no `UseXxx()` call**. Once referenced, `.Cs
 dotnet add package Flowthru.Extensions.Csv
 ```
 
-Declare a CSV-backed Item and point it at a path under the host's data root (`UseDataRoot(…)`):
+Declare a CSV-backed Item and point it at a path under a root the host binds (`BindRoot(LocalRoot.Data, …)`):
 
 <!-- flowthru:snippet:docs:catalog-raw-companies:start -->
 ```csharp
@@ -32,7 +32,7 @@ public IItem<IEnumerable<CompanySchema>> Companies =>
   Declare(
     Item.Of<IEnumerable<CompanySchema>>("Companies")
       .CheckConformsToSchema()
-      .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv"))
+      .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv"))
   );
 ```
 _(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Data/_01_Raw/Catalog.Raw.cs))_
@@ -44,4 +44,4 @@ _(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputin
 - **Read and write:** unlike Excel (read-only), a CSV Item round-trips both ways. A Step can save its output to a `.csv` Item as well as load from one.
 - **Medium is orthogonal:** `.Csv()` doesn't care whether the bytes live on local disk, S3, or elsewhere (that's the medium's job). Combine with the Http or S3 medium (their own skills) to read/write remote CSV with the same declaration.
 - **Nulls:** if blank cells arrive as placeholder strings rather than empty, declare them with `.WithNullValues(...)` so they parse as `null` instead of literal text. Configuration can replace the list per item (`Flowthru:Catalog:<Label>:NullValues:0`, `:1`, …).
-- **Directories:** `b.Directory(f => f.Csv()).AtPath("…")` reads a folder of like files as one `IItem<DirectoryOf<IEnumerable<TSchema>>>`.
+- **Directories:** `b.Directory(f => f.Csv()).OnLocal(LocalRoot.Data).At("…")` reads a folder of like files as one `IItem<DirectoryOf<IEnumerable<TSchema>>>`.

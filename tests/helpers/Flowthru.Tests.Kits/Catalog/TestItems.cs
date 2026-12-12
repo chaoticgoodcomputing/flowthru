@@ -14,10 +14,20 @@ namespace Flowthru.Tests.Kits.Catalog;
 public static class TestItems
 {
   /// <summary>
+  /// The context <see cref="Bind{T}(ItemAnchor{T, SingleEnvironment}, BindingContext?)"/>
+  /// uses when given none: no configuration and no services, with
+  /// <see cref="LocalRoot.Data"/> bound to <see cref="DataDirectory"/>.
+  /// </summary>
+  public static BindingContext DefaultContext { get; } =
+    new BindingContext().WithRoot(LocalRoot.Data, DataDirectory);
+
+  /// <summary>Where <see cref="LocalRoot.Data"/> is in <see cref="DefaultContext"/>.</summary>
+  public static string DataDirectory => Path.Combine(Path.GetTempPath(), "flowthru-test-items");
+
+  /// <summary>
   /// Bind <paramref name="item"/> as a one-item catalog would, against
-  /// <paramref name="context"/> (<see cref="BindingContext.Empty"/>, paths as
-  /// written and no services, when omitted). An anchor with no <c>.Bind</c>
-  /// is bound in memory.
+  /// <paramref name="context"/> (<see cref="DefaultContext"/> when omitted).
+  /// An anchor with no <c>.Bind</c> is bound in memory.
   /// </summary>
   public static IItem<T> Bind<T>(
     ItemAnchor<T, SingleEnvironment> item,
@@ -27,7 +37,7 @@ public static class TestItems
   {
     ArgumentNullException.ThrowIfNull(item);
     return new OneItemCatalog(item.Label)
-      .WithBindingContext(context ?? BindingContext.Empty)
+      .WithBindingContext(context ?? DefaultContext)
       .Declared(item);
   }
 
@@ -46,7 +56,7 @@ public static class TestItems
   {
     ArgumentNullException.ThrowIfNull(item);
     return new OneItemCatalog(item.Label)
-      .WithBindingContext(context ?? BindingContext.Empty)
+      .WithBindingContext(context ?? DefaultContext)
       .Declared(item);
   }
 

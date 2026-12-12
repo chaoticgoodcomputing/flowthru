@@ -9,20 +9,22 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<CompanySchema>>("Companies")
         .CheckConformsToSchema()
-        .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv"))
     );
 
   public IItem<IEnumerable<ReviewSchema>> Reviews =>
     Declare(
       Item.Of<IEnumerable<ReviewSchema>>("Reviews")
         .CheckConformsToSchema()
-        .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/reviews.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/reviews.csv"))
     );
 
   public IItem<IEnumerable<ShuttleSchema>> Shuttles =>
     Declare(
       Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
         .CheckConformsToSchema()
-        .Bind(b => b.Excel().WithSheet("Sheet1").AtPath("_01_Raw/Datasets/shuttles.xlsx"))
+        .Bind(b =>
+          b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/shuttles.xlsx")
+        )
     );
 }

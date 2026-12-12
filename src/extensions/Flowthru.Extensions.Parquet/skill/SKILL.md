@@ -28,7 +28,11 @@ dotnet add package Flowthru.Extensions.Parquet
 public IItem<IEnumerable<PreprocessedShuttleSchema>> PreprocessedShuttles =>
   Declare(
     Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
-      .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_shuttles.parquet"))
+      .Bind(b =>
+        b.Parquet()
+          .OnLocal(LocalRoot.Data)
+          .At("_02_Intermediate/Datasets/preprocessed_shuttles.parquet")
+      )
   );
 ```
 _(source: [`Spaceflights/Catalog.Intermediate.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Data/_02_Intermediate/Catalog.Intermediate.cs))_
@@ -37,6 +41,6 @@ _(source: [`Spaceflights/Catalog.Intermediate.cs`](https://github.com/chaoticgoo
 ## Notes
 
 - **Defaults:** Snappy compression, 1,000,000-row groups, dictionary encoding. Tune with `.WithOptions(...)` on the binding.
-- **Paths** are relative to the host's data root (`UseDataRoot(…)`); `b.Directory(f => f.Parquet()).AtPath("…")` reads a folder of like files as one Item.
+- **Paths** are under the root the item names, which the host binds (`BindRoot(LocalRoot.Data, …)`); `b.Directory(f => f.Parquet()).OnLocal(LocalRoot.Data).At("…")` reads a folder of like files as one Item.
 - **Container:** Parquet backs row-sequence items (`IItem<IEnumerable<TSchema>>`); it maps your `[FlowthruSchema]` record to and from the columnar layout — you don't manage columns or row groups.
 - **Medium is orthogonal:** `.Parquet()` doesn't care where the `.parquet` lives. Combine with the Http or S3 medium (their own skills) to read/write remote Parquet with the same declaration.

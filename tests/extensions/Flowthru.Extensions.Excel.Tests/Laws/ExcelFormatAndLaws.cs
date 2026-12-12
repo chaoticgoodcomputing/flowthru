@@ -13,7 +13,7 @@ public class ExcelFormatAndLaws : IAndLaws
   protected override object CreateSubject() =>
     FormatHalf(
       Item.Of<IEnumerable<NullableProductRow>>("Products")
-        .Bind(b => b.Excel().AtPath("products.xlsx"))
+        .Bind(b => b.Excel().OnLocal(LocalRoot.Data).At("products.xlsx"))
         .Binding!
     );
 }

@@ -7,7 +7,7 @@ namespace Flowthru.Core.SourceGenerators.Tests;
 /// Behavioural tests for <see cref="CatalogPropertyGenerator"/>. The
 /// generator emits partial property bodies for catalog properties
 /// annotated with <c>[JsonItem("path")]</c> as a declared item bound to a
-/// JSON file: <c>Declare(Item.Of&lt;T&gt;("Name").Bind(b =&gt; b.Json().AtPath("path")))</c>,
+/// JSON file: <c>Declare(Item.Of&lt;T&gt;("Name").Bind(b =&gt; b.Json().OnLocal(LocalRoot.Data).At("path")))</c>,
 /// where <c>T</c> is the property's container type.
 /// </summary>
 [TestFixture]
@@ -78,10 +78,35 @@ public class CatalogPropertyGeneratorTests
     );
     Assert.That(
       emitted,
-      Does.Contain(".Bind(b => b.Json().AtPath(\"data/rows.json\")))"),
-      "The path should propagate from the JsonItem attribute into a JSON binding."
+      Does.Contain(
+        ".Bind(b => b.Json().OnLocal(global::Flowthru.Data.Catalog.LocalRoot.Data).At(\"data/rows.json\")))"
+      ),
+      "A relative path from the JsonItem attribute goes on LocalRoot.Data."
     );
     Assert.That(emitted, Does.Not.Contain("CreateItem"));
+  }
+
+  [Test]
+  public void AnAbsoluteJsonItemPath_StaysOnAtPath()
+  {
+    const string source = """
+      using System.Collections.Generic;
+      using Flowthru.Data.Catalog;
+      namespace Sample;
+
+      public record Row(int X);
+
+      public partial class Catalog : CatalogAbstract
+      {
+        [JsonItem("/srv/rows.json")]
+        public partial IItem<IEnumerable<Row>> Rows { get; }
+      }
+      """;
+
+    Assert.That(
+      EmitFirstSource(source),
+      Does.Contain(".Bind(b => b.Json().AtPath(\"/srv/rows.json\")))")
+    );
   }
 
   // ── Singleton shape ───────────────────────────────────────────────────
