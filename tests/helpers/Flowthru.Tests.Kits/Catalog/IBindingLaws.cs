@@ -7,8 +7,9 @@ namespace Flowthru.Tests.Kits.Catalog;
 /// <summary>
 /// Shared laws every <see cref="IBinding{T}"/> description must satisfy:
 /// its <see cref="IBinding{T}.Values"/> round-trip through
-/// <see cref="IBinding{T}.WithValues"/>, unknown keys are ignored, and
-/// constructing and inspecting it does no I/O. A two-half binding
+/// <see cref="IBinding{T}.WithValues"/>, unknown keys are ignored, every key
+/// <c>WithValues</c> reads is one of its <see cref="IBinding{T}.AcceptedKeys"/>,
+/// and constructing and inspecting it does no I/O. A two-half binding
 /// (<see cref="IBinding{T, TFormat, TMedium}"/>) also keeps its halves
 /// through <c>WithValues</c>, and its values are its halves' values.
 /// </summary>
@@ -216,6 +217,135 @@ public abstract class IBindingLaws<T>
     var revalued = binding.WithValues(values);
 
     Assert.That(revalued.Values, Is.EquivalentTo(binding.Values));
+  }
+
+  // ── Accepted-key laws ─────────────────────────────────────────────────
+
+  /// <summary>
+  /// <see cref="IBinding{T}.AcceptedKeys"/> names each key once (ignoring
+  /// case, as configuration does), as one configuration key segment: a list
+  /// option by its bare key (<c>NullValues</c>), never an entry
+  /// (<c>NullValues:0</c>).
+  /// </summary>
+  [Test]
+  public void AcceptedKeysAreDistinctBareKeysLaw()
+  {
+    var accepted = CreateBinding().AcceptedKeys;
+
+    Assert.That(accepted, Is.Not.Null);
+    Assert.That(accepted, Has.None.Null.And.None.Empty, "An accepted key is never blank.");
+    Assert.That(
+      accepted.Where(k => k is not null && k.Contains(':', StringComparison.Ordinal)),
+      Is.Empty,
+      "An accepted key is one segment: name a list by its bare key."
+    );
+    Assert.That(
+      accepted.GroupBy(k => k, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1),
+      Is.Empty,
+      "An accepted key is named once."
+    );
+  }
+
+  /// <summary>
+  /// Every key <see cref="IBinding{T}.WithValues"/> reads is one of the
+  /// binding's <see cref="IBinding{T}.AcceptedKeys"/>. Pre-flight fails a
+  /// configured key that isn't accepted, so a key read but not declared could
+  /// never be overridden. Read keys are recorded from <c>WithValues</c> given
+  /// no values (so every key is looked up and missed) and given its own values
+  /// with <see cref="ChangedValues"/> (so options read only beside others are
+  /// reached too).
+  /// </summary>
+  [Test]
+  public void EveryKeyReadIsAcceptedLaw()
+  {
+    var binding = CreateBinding();
+    var values = new Dictionary<string, string>(binding.Values);
+    foreach (var (key, value) in ChangedValues())
+      values[key] = value;
+
+    var none = new RecordingValues(new Dictionary<string, string>());
+    _ = binding.WithValues(none);
+    var some = new RecordingValues(values);
+    _ = binding.WithValues(some);
+
+    var undeclared = none
+      .Read.Concat(some.Read)
+      .Select(BareKey)
+      .Where(k => !binding.AcceptedKeys.Contains(k, StringComparer.OrdinalIgnoreCase))
+      .Distinct(StringComparer.OrdinalIgnoreCase)
+      .ToList();
+    Assert.That(
+      undeclared,
+      Is.Empty,
+      $"{binding.GetType().Name}.WithValues reads keys its AcceptedKeys doesn't declare."
+    );
+  }
+
+  /// <summary>
+  /// Every key in <see cref="ChangedValues"/> is accepted: those are the
+  /// options an operator configures.
+  /// </summary>
+  [Test]
+  public void ChangedValuesAreAcceptedLaw()
+  {
+    var binding = CreateBinding();
+
+    var undeclared = ChangedValues()
+      .Keys.Select(BareKey)
+      .Where(k => !binding.AcceptedKeys.Contains(k, StringComparer.OrdinalIgnoreCase))
+      .Distinct(StringComparer.OrdinalIgnoreCase)
+      .ToList();
+
+    Assert.That(undeclared, Is.Empty, "Every changed value's key must be accepted.");
+  }
+
+  // A list entry (NullValues:0) is configured under its bare key.
+  private static string BareKey(string key) =>
+    System.Text.RegularExpressions.Regex.Replace(key, @":\d+$", "");
+
+  /// <summary>
+  /// Values that record every key looked up in them, ignoring case as Core's
+  /// resolved values do. Enumerating them records nothing.
+  /// </summary>
+  private sealed class RecordingValues(IReadOnlyDictionary<string, string> values)
+    : IReadOnlyDictionary<string, string>
+  {
+    private readonly Dictionary<string, string> _values =
+      new(values, StringComparer.OrdinalIgnoreCase);
+
+    public List<string> Read { get; } = [];
+
+    public string this[string key]
+    {
+      get
+      {
+        Read.Add(key);
+        return _values[key];
+      }
+    }
+
+    public IEnumerable<string> Keys => _values.Keys;
+
+    public IEnumerable<string> Values => _values.Values;
+
+    public int Count => _values.Count;
+
+    public bool ContainsKey(string key)
+    {
+      Read.Add(key);
+      return _values.ContainsKey(key);
+    }
+
+    public bool TryGetValue(string key, out string value)
+    {
+      Read.Add(key);
+      return _values.TryGetValue(key, out value!);
+    }
+
+    public IEnumerator<KeyValuePair<string, string>> GetEnumerator() => _values.GetEnumerator();
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() =>
+      GetEnumerator();
   }
 
   // ── Resource-check law ────────────────────────────────────────────────
