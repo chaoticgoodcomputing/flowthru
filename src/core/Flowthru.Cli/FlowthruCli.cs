@@ -357,11 +357,31 @@ public static class FlowthruCli
     return plan.Blocked.Count > 0 ? 1 : 0;
   }
 
+  /// <summary>One line of <c>flowthru clean</c>'s plan or outcome: a table or a schema.</summary>
+  private static string CleanLine(
+    Flowthru.State.CleanAction action,
+    bool applied,
+    bool done,
+    string? failure,
+    string what,
+    string items,
+    string reason
+  ) =>
+    (action, applied, done, failure) switch
+    {
+      (_, _, _, { } failed) => $"✗ {what} ({items}): {failed}.",
+      (Flowthru.State.CleanAction.Drop, true, true, _) => $"⌫ dropped {what} ({items}): {reason}.",
+      (Flowthru.State.CleanAction.Drop, _, _, _) => $"⌫ drop {what} ({items}): {reason}.",
+      (Flowthru.State.CleanAction.Forget, _, _, _) => $"– {what} ({items}): {reason}.",
+      (Flowthru.State.CleanAction.Keep, _, _, _) => $"• keep {what} ({items}): {reason}.",
+      _ => $"✗ keep {what} ({items}): {reason}.",
+    };
+
   /// <summary>
-  /// <c>flowthru clean</c>: print which namespaces the catalogs' items live in
-  /// Flowthru would drop, and drop them with <c>--apply</c>; <c>clean adopt</c>
-  /// records that Flowthru owns existing ones. Exits <c>0</c> when the plan is
-  /// shown or applied, <c>1</c> when a namespace is refused, a drop or adoption
+  /// <c>flowthru clean</c>: print each table and schema Flowthru owns that it
+  /// would drop, and drop them with <c>--apply</c>; <c>clean adopt</c>
+  /// records that Flowthru owns existing schemas. Exits <c>0</c> when the plan is
+  /// shown or applied, <c>1</c> when something is refused, a drop or adoption
   /// fails, or the recorded metadata can't be used, and <c>2</c> when a
   /// catalog or item label is unknown.
   /// </summary>
@@ -402,32 +422,33 @@ public static class FlowthruCli
           .ApplyAsync(parsed.CleanCatalogs, parsed.StateLockWait, cancellationToken)
           .ConfigureAwait(false)
         : await cleaner.PlanAsync(parsed.CleanCatalogs, cancellationToken).ConfigureAwait(false);
-      if (plan.Namespaces.Count == 0)
-        output.AppendLine("No item the catalogs declare lives in a namespace Flowthru can drop.");
+      if (plan.Tables.Count == 0 && plan.Namespaces.Count == 0)
+        output.AppendLine("Flowthru owns no table or schema the catalogs' items use.");
+      foreach (var entry in plan.Tables)
+        output.AppendLine(
+          CleanLine(
+            entry.Action,
+            parsed.ApplyClean,
+            entry.Done,
+            entry.Failure,
+            entry.Table.Display,
+            entry.Item,
+            entry.Reason
+          )
+        );
       foreach (var entry in plan.Namespaces)
-      {
-        var items = string.Join(", ", entry.Items);
-        var line = (entry.Action, parsed.ApplyClean, entry.Done, entry.Failure) switch
-        {
-          (_, _, _, { } failure) => $"✗ {entry.Namespace.Display} ({items}): {failure}.",
-          (Flowthru.State.CleanAction.Drop, true, true, _) =>
-            $"⌫ dropped {entry.Namespace.Display} ({items}): {entry.Reason}.",
-          (Flowthru.State.CleanAction.Drop, _, _, _) =>
-            $"⌫ drop {entry.Namespace.Display} ({items}): {entry.Reason}.",
-          (Flowthru.State.CleanAction.Forget, _, _, _) =>
-            $"– {entry.Namespace.Display} ({items}): {entry.Reason}.",
-          (Flowthru.State.CleanAction.Keep, _, _, _) =>
-            $"• keep {entry.Namespace.Display} ({items}): {entry.Reason}.",
-          _ => $"✗ keep {entry.Namespace.Display} ({items}): {entry.Reason}.",
-        };
-        output.AppendLine(line);
-      }
-      if (
-        !parsed.ApplyClean
-        && plan.Namespaces.Any(n =>
-          n.Action is Flowthru.State.CleanAction.Drop or Flowthru.State.CleanAction.Forget
-        )
-      )
+        output.AppendLine(
+          CleanLine(
+            entry.Action,
+            parsed.ApplyClean,
+            entry.Done,
+            entry.Failure,
+            entry.Namespace.Display,
+            string.Join(", ", entry.Items),
+            entry.Reason
+          )
+        );
+      if (!parsed.ApplyClean && plan.ChangesAnything)
         output.AppendLine("Nothing was dropped. Run with --apply to clean.");
       await Console.Out.WriteAsync(output.ToString()).ConfigureAwait(false);
       return plan.HasProblems ? 1 : 0;
@@ -684,7 +705,7 @@ public static class FlowthruCli
       "run" => "running and may yet save its invalid marks",
       "check" => "checking stored data and will save the marks it finds",
       "migrate" => "rewriting the recorded metadata (exclusive)",
-      "clean" => "dropping namespaces and rewriting ownership records (exclusive)",
+      "clean" => "dropping what Flowthru owns and rewriting ownership records (exclusive)",
       "adopt" => "recording which namespaces Flowthru owns (exclusive)",
       var other => $"running `{other}`",
     };
