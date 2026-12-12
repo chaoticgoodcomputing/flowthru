@@ -82,7 +82,7 @@ public class CsvItemTests
   public void EnumerableCsv_BuildsItemWithExpectedLabel()
   {
     var item = TestItems.Bind(
-      Item.Of<IEnumerable<FlatRow>>("companies").Bind(b => b.Csv().AtPath("ignored.csv"))
+      Item.Of<IEnumerable<FlatRow>>("companies").Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("ignored.csv"))
     );
     Assert.That(item.Label, Is.EqualTo("companies"));
   }

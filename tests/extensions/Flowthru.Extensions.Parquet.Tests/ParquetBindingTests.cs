@@ -44,7 +44,7 @@ public class ParquetBindingTests
     var binding =
       (FileBinding<IEnumerable<FlatRow>, ParquetFormat<FlatRow>, LocalMedium>)
         Item.Of<IEnumerable<FlatRow>>("Rows")
-          .Bind(b => b.Parquet().WithOptions(options).AtPath("rows.parquet"))
+          .Bind(b => b.Parquet().WithOptions(options).OnLocal(LocalRoot.Data).At("rows.parquet"))
           .Binding!;
 
     Assert.That(binding.Format, Is.EqualTo("parquet"));
@@ -68,7 +68,7 @@ public class ParquetBindingTests
   public void Description_WithoutOptions_ReportsOnlyThePath()
   {
     var binding = Item.Of<IEnumerable<FlatRow>>("Rows")
-      .Bind(b => b.Parquet().AtPath("rows.parquet"))
+      .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("rows.parquet"))
       .Binding!;
 
     Assert.That(binding.Values.Keys, Is.EquivalentTo(new[] { BindingKeys.Path }));
@@ -92,9 +92,9 @@ public class ParquetBindingTests
         Value = 2.5,
       },
     };
-    var context = new BindingContext(dataRoot: _root);
+    var context = new BindingContext().WithRoot(LocalRoot.Data, _root);
     var binding = Item.Of<IEnumerable<FlatRow>>("Rows")
-      .Bind(b => b.Parquet().AtPath("rows.parquet"))
+      .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("rows.parquet"))
       .Binding!;
     var adapter = context.Resolve("Rows", binding).CreateAdapter(context);
 
@@ -124,7 +124,7 @@ public class ParquetBindingTests
       .Bind(b =>
         b.Parquet()
           .WithOptions(new ParquetItemOptions<FlatRow> { UseBigDecimal = true })
-          .AtPath("rows.parquet")
+          .OnLocal(LocalRoot.Data).At("rows.parquet")
       )
       .Binding!;
 
@@ -152,7 +152,7 @@ public class ParquetBindingTests
       .Build();
     var context = new BindingContext(configuration: configuration);
     var binding = Item.Of<IEnumerable<FlatRow>>("Rows")
-      .Bind(b => b.Parquet().AtPath("rows.parquet"))
+      .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("rows.parquet"))
       .Binding!;
 
     var options = (
@@ -175,7 +175,7 @@ public class ParquetBindingTests
       .Build();
     var context = new BindingContext(configuration: configuration);
     var binding = Item.Of<IEnumerable<FlatRow>>("Rows")
-      .Bind(b => b.Parquet().AtPath("rows.parquet"))
+      .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("rows.parquet"))
       .Binding!;
 
     Assert.That(
@@ -190,7 +190,7 @@ public class ParquetBindingTests
     Assert.That(
       () =>
         Item.Of<IEnumerable<FlatRow>>("Rows")
-          .Bind(b => b.Parquet().WithOptions(null!).AtPath("rows.parquet")),
+          .Bind(b => b.Parquet().WithOptions(null!).OnLocal(LocalRoot.Data).At("rows.parquet")),
       Throws.ArgumentNullException
     );
   }
@@ -199,7 +199,7 @@ public class ParquetBindingTests
   public void DirectoryOfParquet_UsesTheParquetPattern()
   {
     var binding = Item.Of<DirectoryOf<IEnumerable<FlatRow>>>("Parts")
-      .Bind(b => b.Directory(f => f.Parquet()).AtPath("parts"))
+      .Bind(b => b.Directory(f => f.Parquet()).OnLocal(LocalRoot.Data).At("parts"))
       .Binding!;
 
     Assert.That(binding.Values["FilePattern"], Is.EqualTo("*.parquet"));

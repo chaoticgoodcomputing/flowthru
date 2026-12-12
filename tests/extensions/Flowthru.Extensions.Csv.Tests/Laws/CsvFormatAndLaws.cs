@@ -12,6 +12,6 @@ public class CsvFormatAndLaws : IAndLaws
 {
   protected override object CreateSubject() =>
     FormatHalf(
-      Item.Of<IEnumerable<FlatRow>>("Rows").Bind(b => b.Csv().AtPath("rows.csv")).Binding!
+      Item.Of<IEnumerable<FlatRow>>("Rows").Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("rows.csv")).Binding!
     );
 }

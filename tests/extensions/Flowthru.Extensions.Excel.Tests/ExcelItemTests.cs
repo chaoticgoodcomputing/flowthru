@@ -101,7 +101,7 @@ public class ExcelItemTests
   {
     var item = TestItems.Bind(
       Item.Of<IEnumerable<ProductRow>>("products")
-        .Bind(b => b.Excel().WithSheet("Sheet1").AtPath("ignored.xlsx"))
+        .Bind(b => b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("ignored.xlsx"))
     );
     Assert.That(item.Label, Is.EqualTo("products"));
   }

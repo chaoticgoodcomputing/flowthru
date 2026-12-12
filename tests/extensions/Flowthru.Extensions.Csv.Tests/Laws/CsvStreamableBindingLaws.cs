@@ -33,8 +33,8 @@ public class CsvStreamableBindingLaws : IStreamableBindingLaws<FlatRow>
     TestItems.Bind(
       Item.Of<IEnumerable<FlatRow>>("Rows")
         .Streamable()
-        .Bind(b => b.Csv().AtPath($"rows-{Guid.NewGuid():N}.csv")),
-      new BindingContext(dataRoot: _root)
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At($"rows-{Guid.NewGuid():N}.csv")),
+      new BindingContext().WithRoot(LocalRoot.Data, _root)
     );
 
   // Values the format round-trips exactly: no nulls, binary-exact doubles.

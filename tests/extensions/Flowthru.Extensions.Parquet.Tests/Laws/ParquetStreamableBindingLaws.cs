@@ -33,8 +33,8 @@ public class ParquetStreamableBindingLaws : IStreamableBindingLaws<FlatRow>
     TestItems.Bind(
       Item.Of<IEnumerable<FlatRow>>("Rows")
         .Streamable()
-        .Bind(b => b.Parquet().AtPath($"rows-{Guid.NewGuid():N}.parquet")),
-      new BindingContext(dataRoot: _root)
+        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At($"rows-{Guid.NewGuid():N}.parquet")),
+      new BindingContext().WithRoot(LocalRoot.Data, _root)
     );
 
   // Values the format round-trips exactly: no nulls, binary-exact doubles.

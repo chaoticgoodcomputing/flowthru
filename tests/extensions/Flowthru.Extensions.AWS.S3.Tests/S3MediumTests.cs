@@ -80,7 +80,7 @@ public class S3MediumTests
 
     var resolved =
       (FileBinding<IEnumerable<S3Order>, JsonArrayFormat<S3Order>, S3Medium>)
-        new BindingContext(configuration: configuration, dataRoot: "/data-root").Resolve(
+        new BindingContext(configuration: configuration).WithRoot(LocalRoot.Data, "/data-root").Resolve(
           "Orders",
           Orders()
         );

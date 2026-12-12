@@ -75,7 +75,7 @@ public class HttpMediumTests
 
     var resolved =
       (FileBinding<IEnumerable<HttpBackedRow>, JsonArrayFormat<HttpBackedRow>, HttpMedium>)
-        new BindingContext(configuration: configuration, dataRoot: "/data-root").Resolve(
+        new BindingContext(configuration: configuration).WithRoot(LocalRoot.Data, "/data-root").Resolve(
           "Rows",
           Rows()
         );

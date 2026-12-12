@@ -34,7 +34,7 @@ public class XmlBindingTests
   public void Description_ExposesFormatAndPath()
   {
     var binding = Item.Of<XmlTestItem>("Manifest")
-      .Bind(b => b.Xml().AtPath("manifest.xml"))
+      .Bind(b => b.Xml().OnLocal(LocalRoot.Data).At("manifest.xml"))
       .Binding!;
 
     Assert.That(
@@ -53,9 +53,9 @@ public class XmlBindingTests
         new Dictionary<string, string?> { ["Flowthru:Catalog:Manifest:Path"] = "other.xml" }
       )
       .Build();
-    var context = new BindingContext(configuration: configuration, dataRoot: _root);
+    var context = new BindingContext(configuration: configuration).WithRoot(LocalRoot.Data, _root);
     var binding = Item.Of<XmlTestItem>("Manifest")
-      .Bind(b => b.Xml().AtPath("manifest.xml"))
+      .Bind(b => b.Xml().OnLocal(LocalRoot.Data).At("manifest.xml"))
       .Binding!;
     var adapter = context.Resolve("Manifest", binding).CreateAdapter(context);
 
@@ -84,7 +84,7 @@ public class XmlBindingTests
   [Test]
   public void TheFormat_NeitherStreamsNorStages()
   {
-    var binding = Item.Of<XmlTestItem>("Manifest").Bind(b => b.Xml().AtPath("m.xml")).Binding!;
+    var binding = Item.Of<XmlTestItem>("Manifest").Bind(b => b.Xml().OnLocal(LocalRoot.Data).At("m.xml")).Binding!;
 
     Assert.That(
       typeof(IStagedWriteBinding<XmlTestItem>).IsAssignableFrom(typeof(XmlFormat<XmlTestItem>)),
@@ -97,7 +97,7 @@ public class XmlBindingTests
   public void DirectoryOfXml_UsesTheXmlPattern()
   {
     var binding = Item.Of<DirectoryOf<XmlTestItem>>("Docs")
-      .Bind(b => b.Directory(f => f.Xml()).AtPath("docs"))
+      .Bind(b => b.Directory(f => f.Xml()).OnLocal(LocalRoot.Data).At("docs"))
       .Binding!;
 
     Assert.That(binding.Values["FilePattern"], Is.EqualTo("*.xml"));
