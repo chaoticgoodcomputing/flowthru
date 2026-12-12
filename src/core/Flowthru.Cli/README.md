@@ -69,7 +69,8 @@ Catalog 'Catalog', environment Production (16 items)
   Companies: IEnumerable<CompanySchema>
     Raw company data imported from external sources.
     binding      csv on local
-      Path  /srv/spaceflights/_01_Raw/companies.csv  ← Flowthru:Catalog:Companies:Path
+      Path  _01_Raw/companies.csv
+      Root  Data = /srv/spaceflights  (← Flowthru:Roots:Data)
     constraints  read-only
     metadata     grain = one row per company
 
@@ -79,9 +80,11 @@ Catalog 'Catalog', environment Production (16 items)
 ```
 
 Each item shows its type, its `<summary>` and custom doc elements, its format and medium (or
-store), each binding value after configuration overrides and the data root, its constraints, and
-its opt-ins (`persistent`, `transient`, `staged`, …) with its staging item's binding. A value
-configuration set names its key (`← Flowthru:Catalog:<Label>:<Key>`). A key configured under an
+store), each binding value after configuration overrides, its constraints, and its opt-ins
+(`persistent`, `transient`, `staged`, …) with its staging item's binding. A value configuration set
+names its key (`← Flowthru:Catalog:<Label>:<Key>`). A local file or directory under a root shows
+the root's name and the directory it resolved to, with `(← Flowthru:Roots:<Name>)` when
+configuration set the directory; an item on a root nothing binds is marked `✗`. A key configured under an
 item that matches none of its binding's values is flagged with `⚠`: the binding ignores it, so it
 is usually a typo. An item whose binding can't be built is marked `✗` with the reason; the rest
 are still listed, and the command exits `1`.

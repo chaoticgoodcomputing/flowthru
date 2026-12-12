@@ -15,7 +15,8 @@ namespace Flowthru.Cli;
 ///   Companies: IEnumerable&lt;CompanySchema&gt;
 ///     Raw company records.
 ///     binding      csv on local
-///       Path       /srv/data/companies.csv  ← Flowthru:Catalog:Companies:Path
+///       Path  raw/companies.csv  ← Flowthru:Catalog:Companies:Path
+///       Root  Data = /srv/data  (← Flowthru:Roots:Data)
 ///     constraints  read-only
 ///     metadata     grain = one row per company
 ///
@@ -121,13 +122,21 @@ internal static class CatalogListText
     foreach (var value in binding.Values)
     {
       var source = value.ConfigurationKey is { } key ? $"  ← {key}" : "";
-      text.AppendLine($"{pad}{value.Key.PadRight(width)}  {value.Value}{source}");
+      text.AppendLine($"{pad}{value.Key.PadRight(width)}  {Shown(binding, value)}{source}");
     }
     foreach (var ignored in binding.IgnoredConfigurationKeys)
       text.AppendLine(
         $"{pad}⚠ {ignored} matches no value of the {binding.Format} binding, so it is ignored"
       );
   }
+
+  // A local binding's root shows the directory it resolved to, and the
+  // configuration key that set the directory, if one did.
+  private static string Shown(BindingListing binding, BindingValueListing value) =>
+    binding.Root is { } root
+    && string.Equals(value.Key, LocalMedium.RootKey, StringComparison.OrdinalIgnoreCase)
+      ? $"{root.Name} = {root.Directory}" + (root.ConfigurationKey is { } key ? $"  (← {key})" : "")
+      : value.Value;
 
   private static void Field(StringBuilder text, string name, string value) =>
     text.AppendLine($"    {name.PadRight(Column)}{value}");
