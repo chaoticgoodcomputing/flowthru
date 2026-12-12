@@ -120,20 +120,22 @@ The full rationale is recorded in the architecture decision records under [`src/
 
 ## Built-in Checks on Catalog Items
 
-Built-in checks are opt-in: a Catalog Item runs only the ones it declares on its `Item.Of<…>(…)` chain, and an Item that declares none gets no pre-flight structural validation. Examples declare them so each one shows the pre-flight behaviour a downstream project should copy:
+Every Catalog Item runs "should exist" without declaring it: an Item a Flow reads but doesn't write fails pre-flight when its data or configuration section is missing. Examples don't declare `.CheckExists()` (FT1427 warns about it). The other built-in checks are opt-in, and examples declare them so each one shows the pre-flight behaviour a downstream project should copy:
 
-- **Inputs** (Items no Flow writes: raw datasets, templates, HTTP/GQL/Sheets sources) declare `.CheckExists()` and `.CheckConformsToSchema()`, so a missing file or a dropped column fails pre-flight.
-- **Configuration Items** declare `.CheckExists()`, so a missing `appsettings` section fails pre-flight instead of silently binding defaults.
+- **Inputs** (Items no Flow writes: raw datasets, templates, HTTP/GQL/Sheets sources) declare `.CheckConformsToSchema()`, so a dropped column fails pre-flight.
+- **Configuration Items** declare nothing: "should exist" already fails pre-flight on a missing `appsettings` section.
 - **Outputs to a database or remote store** (EF Core tables, Google Sheets, S3) declare `.CheckWriteTarget()`. Its probe has side effects and, for EF Core, also checks the table's columns against the entity. Local file outputs leave it off unless the example is about it.
 - `.CheckEveryRowDeserializes()` reads every row, so it runs only at `--validation-depth deep` or on demand; declare it where an example demonstrates that depth.
+- An input another system writes after the run starts opts out with `.WithoutCheckExists()`.
 
 ```csharp
 public IItem<IEnumerable<CompanySchema>> Companies =>
   Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
-    .CheckExists()
     .CheckConformsToSchema()
     .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv")));
 ```
+
+To run a check at its derived timings and on demand too, write `at: CheckAt.Auto | CheckAt.OnDemand`: `Auto` adds to the timings beside it.
 
 ## README Standards
 
@@ -378,7 +380,7 @@ _Avoid_: data test, contract test, fixture test
 **Capability**: Something a Catalog Item's binding can do beyond load and save: stream its rows (`.Streamable()`), take a streamed write (`.StreamingSink()`), have a [[Staging item]] (`.Staged()`), say where its bytes live (`.ByteAddressable()`), move its rows natively in bulk (`.BulkExportable()`, `.BulkImportable()`), keep its data past the run (`.Persistent()`), or be cleared after a run that succeeds (`.Transient()`). Byte addressing and the two bulk capabilities are in-place capabilities: any of them gives the Item an [[In-place view]]. An Item has a capability only when its declaration opts in, whatever its storage could do. The Catalog Developer asks for one with an [[Opt-in]]; the compiler then checks that every environment's binding has it.
 _Avoid_: feature, trait (Flowthru's `BindingTraits` are fixed facts about a binding, not capabilities)
 
-**Built-in check**: A structural check the Item's binding answers by probing the store — `.CheckExists()` ("should exist"), `.CheckConformsToSchema()` ("should conform to the schema"), `.CheckEveryRowDeserializes()` ("every row should deserialize") and `.CheckWriteTarget()` ("write target should be reachable"). Opt-in: declared on the Item like any check, each with an optional `at:`, and run only at pre-flight or on demand. A failed one marks the checks after it Skipped.
+**Built-in check**: A structural check the Item's binding answers by probing the store — `.CheckExists()` ("should exist"), `.CheckConformsToSchema()` ("should conform to the schema"), `.CheckEveryRowDeserializes()` ("every row should deserialize") and `.CheckWriteTarget()` ("write target should be reachable"). "Should exist" runs on every Item without declaring it (`.WithoutCheckExists()` opts out); the others are opt-in, declared on the Item like any check. Each takes an optional `at:` and runs only at pre-flight or on demand. A failed one marks the checks after it Skipped.
 _Avoid_: inspection, InspectShallow/InspectDeep (the pre-check names)
 
 **Data category**: A directory under `Data/` indicating where in the Flow lifecycle a Catalog Item sits — `_01_Raw`, `_02_Intermediate`, `_03_Primary`, `_04_Feature`, `_05_ModelInput`, `_06_Models`, `_07_ModelOutput`, `_08_Reporting`. The Catalog is split into `Catalog.{Category}.cs` partial files per category; not every project uses all eight.
