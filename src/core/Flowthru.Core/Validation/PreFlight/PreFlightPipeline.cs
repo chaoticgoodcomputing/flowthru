@@ -347,11 +347,11 @@ public static class PreFlightPipeline
       // rather than as a wall of symptoms. An item that declares neither
       // reports nothing.
       async Task<(Validated<PreFlightError, FlowUnit> Outcome, ItemReport? Report)> InspectOne(
-        IItem input
+        IItem input,
+        CheckAt tiers
       )
       {
-        var tiers = TiersFor(inspectionLevel);
-        if (tiers == CheckAt.Auto)
+        if (tiers == CheckTimings.None)
           return (Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default), null);
         // The sample tier alone judges the first rows; with the full tier,
         // every row is read anyway.
@@ -450,10 +450,10 @@ public static class PreFlightPipeline
 
       var perInput = new List<(Validated<PreFlightError, FlowUnit> Outcome, ItemReport? Report)>();
 
-      // Configuration items' checks run from Hermetic depth up:
-      // their values were loaded into IConfiguration when the host was built,
-      // so checking them reaches nothing outside the process. At Full scope
-      // they go through the per-input path with every other input.
+      // Configuration items' checks, built-ins included, run from Hermetic
+      // depth up: their values were loaded into IConfiguration when the host
+      // was built, so checking them reaches nothing outside the process. At
+      // Full scope they go through the per-input path with every other input.
       if (scope == PreFlightScope.Hermetic)
       {
         var seenConfiguration = new HashSet<string>(StringComparer.Ordinal);
@@ -465,16 +465,9 @@ public static class PreFlightPipeline
               continue;
             if (input.StorageKind() != CheckTimings.ConfigurationStorageKind)
               continue;
-            if (
-              input.Checking.Declared is not { } configuration
-              || !configuration.HasChecksAt(CheckTimings.PreFlight)
-            )
-              continue;
             if (!seenConfiguration.Add(input.Label))
               continue;
-            perInput.Add(
-              await RunChecks(configuration, CheckTimings.PreFlight, null).ConfigureAwait(false)
-            );
+            perInput.Add(await InspectOne(input, CheckTimings.PreFlight).ConfigureAwait(false));
           }
         }
       }
@@ -483,7 +476,7 @@ public static class PreFlightPipeline
         // Sequential fast path — preserves deterministic ordering.
         foreach (var input in externalInputs)
         {
-          perInput.Add(await InspectOne(input).ConfigureAwait(false));
+          perInput.Add(await InspectOne(input, TiersFor(inspectionLevel)).ConfigureAwait(false));
         }
       }
       else
@@ -507,7 +500,8 @@ public static class PreFlightPipeline
                 await gate.WaitAsync(ct).ConfigureAwait(false);
                 try
                 {
-                  return await InspectOne(captured).ConfigureAwait(false);
+                  return await InspectOne(captured, TiersFor(inspectionLevel))
+                    .ConfigureAwait(false);
                 }
                 finally
                 {
@@ -720,7 +714,7 @@ public static class PreFlightPipeline
   private static CheckAt TiersFor(InspectionLevel level) =>
     level switch
     {
-      InspectionLevel.None => CheckAt.Auto,
+      InspectionLevel.None => CheckTimings.None,
       InspectionLevel.Shallow => CheckAt.PreFlightSample,
       InspectionLevel.Deep => CheckTimings.PreFlight,
       _ => throw new ArgumentOutOfRangeException(nameof(level), level, null),

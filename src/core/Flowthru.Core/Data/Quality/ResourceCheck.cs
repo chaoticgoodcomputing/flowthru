@@ -33,10 +33,10 @@ public sealed class ResourceCheck
     TimeSpan? ttl = null
   )
   {
-    if ((at & ~Possible) != 0)
+    if ((CheckTimings.Explicit(at) & ~Possible) != 0)
     {
       throw new ArgumentException(
-        $"Resource check \"{label}\" asks to run at {at & ~Possible}, but a resource check "
+        $"Resource check \"{label}\" asks to run at {CheckTimings.Explicit(at) & ~Possible}, but a resource check "
           + "runs only at pre-flight or on demand: it probes a shared resource, "
           + "not an item's data.",
         nameof(at)
@@ -73,8 +73,13 @@ public sealed class ResourceCheck
   /// <summary>The only timings a resource check can run at.</summary>
   public const CheckAt Possible = CheckTimings.PreFlight | CheckAt.OnDemand;
 
-  /// <summary>The timings the check runs at, with <see cref="CheckAt.Auto"/> resolved.</summary>
-  public CheckAt ResolvedAt => At == CheckAt.Auto ? CheckAt.PreFlightSample : At;
+  /// <summary>
+  /// The timings the check runs at: <see cref="CheckAt.Auto"/> derives the
+  /// pre-flight sample tier, beside the explicit timings.
+  /// </summary>
+  public CheckAt ResolvedAt =>
+    (CheckTimings.Derives(At) ? CheckAt.PreFlightSample : CheckTimings.None)
+    | CheckTimings.Explicit(At);
 
   /// <summary>The condition's source text as written at the call site.</summary>
   public string ConditionSource { get; }

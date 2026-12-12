@@ -4,15 +4,18 @@ namespace Flowthru.Data.Quality;
 
 /// <summary>
 /// The labels of the built-in checks: structural checks a binding
-/// answers through the adapter's probes. They're opt-in: an item runs only the
-/// ones it declares (<c>.CheckExists()</c>, <c>.CheckConformsToSchema()</c>,
+/// answers through the adapter's probes. <see cref="ShouldExist"/> is on by
+/// default (<see cref="BuiltinCheckSet.Defaults"/>): every catalog item runs it
+/// unless it opts out with <c>.WithoutCheckExists()</c>, and it judges the items
+/// a run reads without writing them. The others are opt-in: an item runs them
+/// only when it declares them (<c>.CheckConformsToSchema()</c>,
 /// <c>.CheckEveryRowDeserializes()</c>, <c>.CheckWriteTarget()</c>), each at
 /// its own timings. They're reported and asserted like declared checks:
 /// <c>report[label: BuiltinChecks.ShouldConformToSchema]</c>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The declared ones form a prerequisite chain: resource checks, then
+/// The ones an item runs form a prerequisite chain: resource checks, then
 /// <see cref="ShouldExist"/>, then <see cref="ShouldConformToSchema"/>, then
 /// <see cref="EveryRowShouldDeserialize"/>, then
 /// <see cref="WriteTargetShouldBeReachable"/>, then the declared checks. A
@@ -20,11 +23,13 @@ namespace Flowthru.Data.Quality;
 /// </para>
 /// <para>
 /// Timings (<see cref="Resolve(BuiltinCheckKind, CheckAt, ItemRole)"/>): built-ins probe the store, so they run
-/// only at pre-flight or on demand. Without <c>at:</c>, exists and conforms run
-/// on the pre-flight sample, deserializes on the full pre-flight tier (a sample
-/// can't show that every row reads), and the write target on the sample tier
-/// (its probe reads no rows). On an item the run writes, the stored data isn't
-/// there to judge before the run, so the read-side built-ins run on demand.
+/// only at pre-flight or on demand. <see cref="CheckAt.Auto"/> derives a
+/// pre-flight tier wherever pre-flight can judge the check: exists and
+/// conforms on the sample, deserializes on the full tier (a sample can't show
+/// that every row reads), and the write target on the sample tier (its probe
+/// reads no rows). On an item the run writes, the stored data isn't there to
+/// judge before the run, so the read-side built-ins derive nothing; like any
+/// check, they run on demand only with <see cref="CheckAt.OnDemand"/>.
 /// </para>
 /// </remarks>
 public static class BuiltinChecks
@@ -81,9 +86,11 @@ public static class BuiltinChecks
     return role switch
     {
       // What a step writes to memory has no store to probe.
-      ItemRole.Memory => CheckAt.Auto,
+      ItemRole.Memory => CheckTimings.None,
       // Configuration is never written.
-      ItemRole.Configuration => writeTarget ? CheckAt.Auto : kind.PreFlight | CheckAt.OnDemand,
+      ItemRole.Configuration => writeTarget
+        ? CheckTimings.None
+        : kind.PreFlight | CheckAt.OnDemand,
       ItemRole.Unwritten => kind.PreFlight | CheckAt.OnDemand,
       // Before the run, what a step will write isn't stored yet.
       ItemRole.Written => writeTarget ? kind.PreFlight | CheckAt.OnDemand : CheckAt.OnDemand,
@@ -102,21 +109,19 @@ public static class BuiltinChecks
   /// <summary>
   /// The timings the built-in <paramref name="kind"/>, declared with
   /// <paramref name="declared"/>, runs at on an item in <paramref name="role"/>.
-  /// <see cref="CheckAt.Auto"/> picks the kind's
+  /// The <see cref="CheckAt.Auto"/> flag adds the kind's
   /// <see cref="BuiltinCheckKind.AutoPreFlight"/> tier (the sample for exists,
-  /// conforms and the write target; the full tier for deserializes), or on
-  /// demand where pre-flight can't happen. An explicit set is narrowed to
-  /// <see cref="Possible(BuiltinCheckKind, ItemRole)"/>, and the rest is
-  /// reported unhonored.
+  /// conforms and the write target; the full tier for deserializes) where
+  /// pre-flight can happen, and nothing where it can't. The explicit flags are
+  /// narrowed to <see cref="Possible(BuiltinCheckKind, ItemRole)"/>, and the
+  /// rest is reported unhonored.
   /// </summary>
   public static ResolvedTimings Resolve(BuiltinCheckKind kind, CheckAt declared, ItemRole role)
   {
     var possible = Possible(kind, role);
-    if (declared != CheckAt.Auto)
-      return new ResolvedTimings(declared & possible, declared & ~possible);
-    var auto =
-      (kind.AutoPreFlight & possible) != 0 ? kind.AutoPreFlight : possible & CheckAt.OnDemand;
-    return new ResolvedTimings(auto, CheckAt.Auto);
+    var requested = CheckTimings.Explicit(declared);
+    var derived = CheckTimings.Derives(declared) ? kind.AutoPreFlight & possible : CheckTimings.None;
+    return new ResolvedTimings(derived | (requested & possible), requested & ~possible);
   }
 
   /// <summary>
@@ -305,8 +310,8 @@ internal sealed record BuiltinOutcome(
 }
 
 /// <summary>
-/// A built-in check an item declared (opt-in since 2026-11-30), with
-/// the timings it asked for.
+/// A built-in check an item runs, with the timings it asked for: one it
+/// declared, or one that is on by default (<see cref="IsDefault"/>).
 /// </summary>
 /// <param name="Kind">Which of the four built-ins it is.</param>
 /// <param name="At">
@@ -326,6 +331,13 @@ public sealed record BuiltinCheck(BuiltinCheckKind Kind, CheckAt At)
   /// <summary>The check's id: its kebab-case label.</summary>
   public string Id => CheckIds.FromLabel(Label);
 
+  /// <summary>
+  /// <c>true</c> when the item runs the check without declaring it: it is on by
+  /// default (<see cref="BuiltinCheckSet.Defaults"/>). Declaring it replaces the
+  /// default; opting out removes it.
+  /// </summary>
+  public bool IsDefault { get; init; }
+
   /// <summary>The timings it runs at on an item in <paramref name="role"/>.</summary>
   public ResolvedTimings Resolve(ItemRole role) => BuiltinChecks.Resolve(Kind, At, role);
 
@@ -333,40 +345,48 @@ public sealed record BuiltinCheck(BuiltinCheckKind Kind, CheckAt At)
   /// This check declared inside a <c>CheckGroup(at: …)</c>: its own set
   /// narrowed by the group's, as for a declared check.
   /// </summary>
-  /// <exception cref="ArgumentException">The two sets share no timing.</exception>
-  internal BuiltinCheck InGroup(CheckAt group)
-  {
-    var narrowed =
-      At == CheckAt.Auto ? group
-      : group == CheckAt.Auto ? At
-      : At & group;
-    if (At != CheckAt.Auto && group != CheckAt.Auto && narrowed == CheckAt.Auto)
-      throw new ArgumentException(
-        $"Built-in check '{Label}' declares at: {At}, which shares no timing with its group's "
-          + $"at: {group}; it would run nowhere. Drop one of the two sets or move the check out "
-          + "of the group.",
-        nameof(group)
-      );
-    return this with { At = narrowed };
-  }
+  /// <exception cref="ArgumentException">
+  /// The two sets share no timing, or meet only depending on the item's role.
+  /// </exception>
+  internal BuiltinCheck InGroup(CheckAt group) =>
+    this with
+    {
+      At = CheckTimings.WithinGroup(At, group, Label),
+    };
 }
 
 /// <summary>
-/// The built-in checks one item declared, in chain order. Immutable: adding
-/// one returns a new set. Carried by the item anchor through every chain
-/// method and onto the declared item.
+/// The built-in checks one item runs, in chain order: the ones on by default
+/// (<see cref="Defaults"/>) it didn't opt out of, and the ones it declared.
+/// Immutable: adding one returns a new set. Carried by the item anchor through
+/// every chain method and onto the declared item.
 /// </summary>
 public sealed class BuiltinCheckSet : IReadOnlyList<BuiltinCheck>
 {
   private readonly BuiltinCheck[] _checks;
+  private readonly BuiltinCheckKind[] _optedOut;
 
-  private BuiltinCheckSet(BuiltinCheck[] checks)
+  private BuiltinCheckSet(BuiltinCheck[] checks, BuiltinCheckKind[] optedOut)
   {
     _checks = checks;
+    _optedOut = optedOut;
   }
 
-  /// <summary>No built-in checks: what an item runs unless it declares some.</summary>
-  public static BuiltinCheckSet Empty { get; } = new([]);
+  /// <summary>
+  /// No built-in checks: what an item outside a catalog declaration runs, such
+  /// as a staging item or one of Flowthru's own state items.
+  /// </summary>
+  public static BuiltinCheckSet Empty { get; } = new([], []);
+
+  /// <summary>
+  /// The built-ins every catalog item runs without declaring them:
+  /// <see cref="BuiltinChecks.ShouldExist"/>, at <see cref="CheckAt.Auto"/>, so
+  /// an item the run reads without writing it (a source, a configuration
+  /// section, an output an earlier run left) fails pre-flight when it isn't
+  /// there. An item the run writes derives no timing for it.
+  /// </summary>
+  public static BuiltinCheckSet Defaults { get; } =
+    new([new BuiltinCheck(BuiltinCheckKind.Exists, CheckAt.Auto) { IsDefault = true }], []);
 
   /// <inheritdoc/>
   public int Count => _checks.Length;
@@ -374,25 +394,80 @@ public sealed class BuiltinCheckSet : IReadOnlyList<BuiltinCheck>
   /// <inheritdoc/>
   public BuiltinCheck this[int index] => _checks[index];
 
-  /// <summary>The declared built-in labelled <paramref name="label"/>, or <c>null</c>.</summary>
+  /// <summary>
+  /// The default built-ins the item opted out of (<c>.WithoutCheckExists()</c>),
+  /// in chain order.
+  /// </summary>
+  public IReadOnlyList<BuiltinCheckKind> OptedOut => _optedOut;
+
+  /// <summary>The built-in labelled <paramref name="label"/> the item runs, or <c>null</c>.</summary>
   public BuiltinCheck? Find(string label) => _checks.FirstOrDefault(c => c.Label == label);
 
-  /// <summary>This set with <paramref name="check"/> added, kept in chain order.</summary>
-  /// <exception cref="ArgumentException">The item already declares <paramref name="check"/>'s kind.</exception>
+  /// <summary>
+  /// This set with <paramref name="check"/> declared, kept in chain order. A
+  /// declared check replaces the default of its kind.
+  /// </summary>
+  /// <exception cref="ArgumentException">
+  /// The item already declares <paramref name="check"/>'s kind, or opted out of it.
+  /// </exception>
   internal BuiltinCheckSet Add(BuiltinCheck check)
   {
     ArgumentNullException.ThrowIfNull(check);
-    if (Find(check.Label) is not null)
+    if (_optedOut.Contains(check.Kind))
+      throw new ArgumentException(
+        $"The item opts out of the built-in check \"{check.Label}\" and declares it too; "
+          + "keep one of the two.",
+        nameof(check)
+      );
+    if (Find(check.Label) is { IsDefault: false })
       throw new ArgumentException(
         $"The item already declares the built-in check \"{check.Label}\"; declare it once, "
           + "with every timing it needs in at:.",
         nameof(check)
       );
-    return new([.. _checks.Append(check).OrderBy(c => c.Kind.Order)]);
+    return new(
+      [.. _checks.Where(c => c.Kind != check.Kind).Append(check).OrderBy(c => c.Kind.Order)],
+      _optedOut
+    );
+  }
+
+  /// <summary>This set without the default built-in <paramref name="kind"/>.</summary>
+  /// <exception cref="ArgumentException">
+  /// <paramref name="kind"/> isn't on by default, or the item declares it.
+  /// </exception>
+  internal BuiltinCheckSet Without(BuiltinCheckKind kind)
+  {
+    ArgumentNullException.ThrowIfNull(kind);
+    if (Defaults.Find(kind.Label) is null)
+      throw new ArgumentException(
+        $"The built-in check \"{kind.Label}\" isn't on by default, so there is nothing to opt "
+          + "out of.",
+        nameof(kind)
+      );
+    if (Find(kind.Label) is { IsDefault: false })
+      throw new ArgumentException(
+        $"The item declares the built-in check \"{kind.Label}\" and opts out of it too; keep "
+          + "one of the two.",
+        nameof(kind)
+      );
+    if (_optedOut.Contains(kind))
+      return this;
+    return new(
+      [.. _checks.Where(c => c.Kind != kind)],
+      [.. _optedOut.Append(kind).OrderBy(k => k.Order)]
+    );
   }
 
   /// <summary>
-  /// The labels of the declared built-ins that run at one of
+  /// This set with only the checks the item declared: what an item with no
+  /// <c>.Bind</c> runs, since it lives in memory for the run and nothing is
+  /// stored before it to probe.
+  /// </summary>
+  internal BuiltinCheckSet WithoutDefaults() =>
+    _checks.Any(c => c.IsDefault) ? new([.. _checks.Where(c => !c.IsDefault)], _optedOut) : this;
+
+  /// <summary>
+  /// The labels of the built-ins that run at one of
   /// <paramref name="timings"/> on an item in <paramref name="role"/>, in chain order.
   /// </summary>
   internal IReadOnlyList<string> At(CheckAt timings, ItemRole role) =>

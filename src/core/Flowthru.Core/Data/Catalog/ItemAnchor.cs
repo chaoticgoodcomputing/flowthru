@@ -59,7 +59,7 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
   {
     Traits = traits ?? DeclaredTraits<T>.None;
     Observations = observations ?? ItemObservations<T>.Empty;
-    Builtins = builtins ?? BuiltinCheckSet.Empty;
+    Builtins = builtins ?? BuiltinCheckSet.Defaults;
     Label = label ?? throw new ArgumentNullException(nameof(label));
     Binding = binding;
     EnvironmentBinding = environmentBinding;
@@ -247,13 +247,15 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
     // The group anchor's environment is irrelevant: checks never vary by
     // environment, and only the checks it declares are kept.
     var declared =
-      group(new ItemAnchor<T, SingleEnvironment>(Label))
+      group(new ItemAnchor<T, SingleEnvironment>(Label, builtins: BuiltinCheckSet.Empty))
       ?? throw new InvalidOperationException(
         $"Item '{Label}': the CheckGroup delegate returned null; return the group anchor."
       );
     var dropped = new List<string>();
     if (declared.Observations.Count > 0)
       dropped.Add($"Observe(label: \"{declared.Observations[0].Label}\")");
+    if (declared.Builtins.OptedOut.Contains(BuiltinCheckKind.Exists))
+      dropped.Add("WithoutCheckExists()");
     if (declared.Constraints.ReadOnly)
       dropped.Add("ReadOnly()");
     if (declared.Constraints.WriteOnly)
@@ -285,23 +287,41 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
     With(Checks.Add(check), Constraints, Observations, Builtins);
 
   /// <summary>
-  /// The built-in checks this item declared, in chain order. They
-  /// are opt-in: an item runs only these, each at its resolved timings
+  /// The built-in checks this item runs, in chain order: "should exist", which
+  /// is on by default (<see cref="BuiltinCheckSet.Defaults"/>) unless the item
+  /// opts out with <see cref="WithoutCheckExists"/>, and the ones it declared.
+  /// Each runs at its resolved timings
   /// (<see cref="BuiltinChecks.Resolve(BuiltinCheckKind, CheckAt, ItemRole)"/>). They don't vary by environment.
   /// </summary>
   public BuiltinCheckSet Builtins { get; }
 
   /// <summary>
   /// Check that the stored data is there to read:
-  /// <see cref="BuiltinChecks.ShouldExist"/>. Without <paramref name="at"/>, it
-  /// runs on the pre-flight sample of an item the run reads.
+  /// <see cref="BuiltinChecks.ShouldExist"/>. Every item runs this check
+  /// without declaring it, at <see cref="CheckAt.Auto"/>: on the pre-flight
+  /// sample of an item the run reads without writing it. Declare it only to
+  /// give it other timings, such as <c>CheckAt.Auto | CheckAt.OnDemand</c>.
   /// </summary>
   /// <param name="at">
   /// The timings it runs at, within pre-flight and on demand;
   /// <see cref="CheckAt.Auto"/> derives them (<see cref="BuiltinChecks.Resolve(BuiltinCheckKind, CheckAt, ItemRole)"/>).
   /// </param>
+  /// <exception cref="ArgumentException">
+  /// The item already declares it, or opts out of it with <see cref="WithoutCheckExists"/>.
+  /// </exception>
   public TAnchor CheckExists(CheckAt at = CheckAt.Auto) =>
     WithBuiltin(new BuiltinCheck(BuiltinCheckKind.Exists, at));
+
+  /// <summary>
+  /// Don't run <see cref="BuiltinChecks.ShouldExist"/>, which every item runs
+  /// by default. For an input that is legitimately absent at pre-flight, such
+  /// as one another system writes after the run has started, or whose probe
+  /// shouldn't run before every run. A missing input then fails the step that
+  /// reads it, at run time.
+  /// </summary>
+  /// <exception cref="ArgumentException">The item declares <see cref="CheckExists"/>.</exception>
+  public TAnchor WithoutCheckExists() =>
+    With(Checks, Constraints, Observations, Builtins.Without(BuiltinCheckKind.Exists));
 
   /// <summary>
   /// Check that the stored data has the fields and format the item's schema
@@ -345,7 +365,10 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
   public TAnchor CheckWriteTarget(CheckAt at = CheckAt.Auto) =>
     WithBuiltin(new BuiltinCheck(BuiltinCheckKind.WriteTargetReachable, at));
 
-  /// <summary>A copy of this anchor with the built-in <paramref name="check"/> declared.</summary>
+  /// <summary>
+  /// A copy of this anchor with the built-in <paramref name="check"/> declared,
+  /// replacing a default of its kind.
+  /// </summary>
   internal TAnchor WithBuiltin(BuiltinCheck check) =>
     With(Checks, Constraints, Observations, Builtins.Add(check));
 

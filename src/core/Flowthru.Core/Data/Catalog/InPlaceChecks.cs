@@ -86,10 +86,10 @@ internal static class InPlaceChecks
       return direct;
     var role = item.RoleWhen(writing: true);
     var judged =
-      (item.ChecksAt(CheckAt.BeforeWrite, role) ? CheckAt.BeforeWrite : CheckAt.Auto)
-      | (item.ChecksAt(CheckAt.AfterWrite, role) ? CheckAt.AfterWrite : CheckAt.Auto);
+      (item.ChecksAt(CheckAt.BeforeWrite, role) ? CheckAt.BeforeWrite : CheckTimings.None)
+      | (item.ChecksAt(CheckAt.AfterWrite, role) ? CheckAt.AfterWrite : CheckTimings.None);
     var write =
-      judged != CheckAt.Auto && stage is not null
+      judged != CheckTimings.None && stage is not null
         ? FlowIO
           .LiftAsync(ct => StagedAsync(item, role, judged, stage(), ct), source)
           .Bind(failed =>
