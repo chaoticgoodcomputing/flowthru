@@ -5,6 +5,7 @@ using Flowthru.Flow;
 using Flowthru.Step;
 using Flowthru.Step.DuckDb;
 using Flowthru.Step.DuckDb.Internal;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Step;
 
@@ -14,6 +15,7 @@ namespace Flowthru.Extensions.DuckDB.Tests.Laws;
 /// Runs <see cref="IStepNodeLaws"/> against <see cref="DuckDbTransformStep{TOut}"/>,
 /// sorting a Parquet file into another on an in-process engine.
 /// </summary>
+[LawsSubject(typeof(DuckDbTransformStep<>))]
 [TestFixture]
 public class DuckDbTransformStepLaws : IStepNodeLaws
 {
