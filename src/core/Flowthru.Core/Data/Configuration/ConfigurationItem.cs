@@ -88,8 +88,23 @@ internal sealed class ConfigurationItem<T>
   public NodeTraits Traits => new() { CanInspect = true };
 
   /// <inheritdoc/>
+  /// <remarks>
+  /// A section that isn't there fails the load rather than binding a default
+  /// <typeparamref name="T"/>: the item's "should exist" check, on by default,
+  /// reports it at pre-flight, and this is the backstop for a run without one.
+  /// </remarks>
   public FlowIO<T> Load() =>
-    FlowIO.Lift(() => _section.Get<T>() ?? new T(), source: $"ConfigurationItem[{Label}].Load");
+    _section.Exists()
+      ? FlowIO.Lift(() => _section.Get<T>() ?? new T(), source: $"ConfigurationItem[{Label}].Load")
+      : FlowIO.Fail<T>(
+        new RuntimeError.External(
+          $"ConfigurationItem[{Label}].Load",
+          new InvalidOperationException(
+            $"Configuration section '{_section.Path}' for item '{Label}' is not present in the "
+              + "bound IConfiguration."
+          )
+        )
+      );
 
   /// <summary>
   /// Always fails — configuration items are read-only. The source-gen
@@ -117,7 +132,10 @@ internal sealed class ConfigurationItem<T>
     FlowIO.Lift(() => _section.Exists(), source: $"ConfigurationItem[{Label}].Exists");
 
   /// <inheritdoc/>
-  /// <remarks>None: a standalone configuration item declares no built-in checks.</remarks>
+  /// <remarks>
+  /// None of its own: the catalog item that wraps it carries the built-ins its
+  /// declaration runs, "should exist" among them by default.
+  /// </remarks>
   public BuiltinCheckSet Builtins => BuiltinCheckSet.Empty;
 
   /// <inheritdoc/>

@@ -126,7 +126,7 @@ public class HandBuiltCatalogTests
   public async Task TestItemsBind_BindsAStandaloneAnchorAgainstTheContext()
   {
     var item = TestItems.Bind(
-      Item.Of<string>("Notes").CheckExists().Bind(b => b.Text().AtPath("notes.txt")),
+      Item.Of<string>("Notes").Bind(b => b.Text().AtPath("notes.txt")),
       new BindingContext(dataRoot: _root)
     );
 
@@ -154,9 +154,9 @@ public class HandBuiltCatalogTests
   // ── Built-ins on a standalone item ──────────────────────────────────────
 
   [Test]
-  public async Task AStandaloneItemDeclaringCheckExists_RunsItAtPreFlight()
+  public async Task AStandaloneItemDeclaringNoChecks_StillChecksItExists_AtPreFlight()
   {
-    var input = TestItems.Bind(Item.Of<int>("input").CheckExists().Bind(b => b.Memory()));
+    var input = TestItems.Bind(Item.Of<int>("input").Bind(b => b.Memory()));
     var output = TestItems.Memory<int>("output");
     var flow = FlowBuilder.CreateFlow(
       "missing",
@@ -168,14 +168,14 @@ public class HandBuiltCatalogTests
     Assert.That(
       inner.IsValid,
       Is.False,
-      "The declared CheckExists should catch the missing input."
+      "The default should-exist check should catch the missing input."
     );
   }
 
   [Test]
-  public async Task AStandaloneItemDeclaringNoChecks_RunsNoBuiltins()
+  public async Task AStandaloneItemOptedOutOfCheckExists_RunsNoBuiltins()
   {
-    var input = TestItems.Memory<int>("input");
+    var input = TestItems.Bind(Item.Of<int>("input").WithoutCheckExists().Bind(b => b.Memory()));
     var output = TestItems.Memory<int>("output");
     var flow = FlowBuilder.CreateFlow(
       "missing",

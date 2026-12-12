@@ -27,8 +27,8 @@ public class CheckTimingNarrowFixTests
         [System.Flags]
         public enum CheckAt
         {
-            Auto = 0, PreFlightSample = 1, PreFlightFull = 2, BeforeWrite = 4,
-            AfterWrite = 8, BeforeRead = 16, OnDemand = 32, Promise = BeforeWrite | AfterWrite,
+            PreFlightSample = 1, PreFlightFull = 2, BeforeWrite = 4,
+            AfterWrite = 8, BeforeRead = 16, OnDemand = 32, Auto = 64, Promise = BeforeWrite | AfterWrite,
         }
 
         public sealed class DatasetMetrics<TRow> { public DatasetMetric<TRow> RowCount() => new(); }

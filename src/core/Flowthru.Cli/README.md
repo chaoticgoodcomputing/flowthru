@@ -102,7 +102,8 @@ dotnet run -- catalog checks --env Production
 
 ## Checking stored data on demand
 
-Checks declared with `at: CheckAt.OnDemand` run outside any Flow run, against what the
+Checks and observations whose `at:` includes `CheckAt.OnDemand` (for example
+`at: CheckAt.Auto | CheckAt.OnDemand`) run outside any Flow run, against what the
 selected environment's stores hold. Schedule the command with cron or CI; it runs no Step:
 
 ```bash

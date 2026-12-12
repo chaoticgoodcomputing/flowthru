@@ -25,7 +25,6 @@ public partial class FormatFixtureCatalog : CatalogAbstract
   public IItem<IEnumerable<Company>> Companies =>
     Declare(
       Item.Of<IEnumerable<Company>>("Companies")
-        .CheckExists()
         .CheckEach(condition: c => c.Rating is >= 0m and <= 1m, label: RatingInRange)
         .Check(condition: r => r.DuplicateValues(c => c.Id).MustBe(0), label: IdsUnique)
         .Bind(b => b.Json().AtPath("/nonexistent/production/companies.json"))

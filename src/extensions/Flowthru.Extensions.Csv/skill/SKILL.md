@@ -31,7 +31,6 @@ Declare a CSV-backed Item and point it at a path under the host's data root (`Us
 public IItem<IEnumerable<CompanySchema>> Companies =>
   Declare(
     Item.Of<IEnumerable<CompanySchema>>("Companies")
-      .CheckExists()
       .CheckConformsToSchema()
       .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv"))
   );

@@ -239,33 +239,39 @@ public sealed record ObservationResult(
 
 /// <summary>
 /// The timings an observation runs at: the same <c>at:</c> as
-/// checks, with an <see cref="CheckAt.Auto"/> that resolves to where the
-/// value describes stored data.
+/// checks, with an <see cref="CheckAt.Auto"/> that derives where the
+/// value describes stored data during a run.
 /// </summary>
 public static class ObservationTimings
 {
   /// <summary>
-  /// <see cref="CheckAt.Auto"/> resolves to <see cref="CheckAt.AfterWrite"/>
+  /// The <see cref="CheckAt.Auto"/> flag derives <see cref="CheckAt.AfterWrite"/>
   /// for an item the run writes, <see cref="CheckAt.BeforeWrite"/> for a
-  /// memory binding, <see cref="CheckAt.BeforeRead"/> for an input, plus
-  /// <see cref="CheckAt.OnDemand"/> wherever it can happen. An explicit set
-  /// is narrowed like a dataset check's: never a pre-flight sample, which
-  /// doesn't describe the stored data.
+  /// memory binding, and <see cref="CheckAt.BeforeRead"/> for an input. Like a
+  /// check's, it never derives <see cref="CheckAt.OnDemand"/>: an observation
+  /// reports in <c>flowthru check</c> when it asks for it
+  /// (<c>CheckAt.Auto | CheckAt.OnDemand</c>). The explicit flags are narrowed
+  /// like a dataset check's: never a pre-flight sample, which doesn't describe
+  /// the stored data.
   /// </summary>
   public static ResolvedTimings Resolve(CheckAt declared, ItemRole role, BindingTraits traits)
   {
     ArgumentNullException.ThrowIfNull(traits);
-    if (declared != CheckAt.Auto)
-      return CheckTimings.Resolve(CheckKind.Dataset, declared, role, traits);
-    return new ResolvedTimings(
-      role switch
-      {
-        ItemRole.Configuration or ItemRole.Unwritten => CheckAt.BeforeRead | CheckAt.OnDemand,
-        ItemRole.Written => CheckAt.AfterWrite | CheckAt.OnDemand,
-        ItemRole.Memory => CheckAt.BeforeWrite,
-      },
-      CheckAt.Auto
+    var named = CheckTimings.Resolve(
+      CheckKind.Dataset,
+      CheckTimings.Explicit(declared),
+      role,
+      traits
     );
+    if (!CheckTimings.Derives(declared))
+      return named;
+    var derived = role switch
+    {
+      ItemRole.Configuration or ItemRole.Unwritten => CheckAt.BeforeRead,
+      ItemRole.Written => CheckAt.AfterWrite,
+      ItemRole.Memory => CheckAt.BeforeWrite,
+    };
+    return named with { At = named.At | derived };
   }
 
   /// <summary>

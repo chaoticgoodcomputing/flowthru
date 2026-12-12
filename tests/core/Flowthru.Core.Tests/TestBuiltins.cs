@@ -4,8 +4,8 @@ using Flowthru.Data.Quality;
 namespace Flowthru.Core.Tests;
 
 /// <summary>
-/// Built-in checks are opt-in. Tests of the probes declare them on the
-/// item's anchor here.
+/// "Should exist" is on by default and the other built-in checks are opt-in.
+/// Tests of the probes declare them on the item's anchor here.
 /// </summary>
 internal static class TestBuiltins
 {
@@ -20,6 +20,7 @@ internal static class TestBuiltins
   /// <summary>
   /// <paramref name="item"/> declaring the built-ins <paramref name="labels"/>
   /// names at their Auto timings; the read-side ones when none are named.
+  /// "Should exist" is the default, so naming it declares nothing.
   /// </summary>
   internal static ItemAnchor<T, SingleEnvironment> Declaring<T>(
     this ItemAnchor<T, SingleEnvironment> item,
@@ -30,7 +31,7 @@ internal static class TestBuiltins
     foreach (var label in labels.Length > 0 ? labels : ReadSide)
       item = label switch
       {
-        BuiltinChecks.ShouldExist => item.CheckExists(),
+        BuiltinChecks.ShouldExist => item,
         BuiltinChecks.ShouldConformToSchema => item.CheckConformsToSchema(),
         BuiltinChecks.EveryRowShouldDeserialize => item.CheckEveryRowDeserializes(),
         BuiltinChecks.WriteTargetShouldBeReachable => item.CheckWriteTarget(),

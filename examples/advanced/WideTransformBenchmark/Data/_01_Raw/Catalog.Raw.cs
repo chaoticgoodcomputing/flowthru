@@ -15,7 +15,6 @@ public partial class Catalog
   public IItem<IEnumerable<BenchmarkMeasurement>> Measurements =>
     Declare(
       Item.Of<IEnumerable<BenchmarkMeasurement>>("Measurements")
-        .CheckExists()
         .CheckConformsToSchema()
         .Bind(b => b.Csv().AtPath(MeasurementsPath))
     );
@@ -24,7 +23,6 @@ public partial class Catalog
   public IItem<string> BenchmarkReportTemplate =>
     Declare(
       Item.Of<string>("BenchmarkReportTemplate")
-        .CheckExists()
         .CheckConformsToSchema()
         .Bind(b => b.Text().AtPath("_01_Raw/Templates/benchmark_report.md"))
     );

@@ -54,7 +54,7 @@ public class BuiltinCheckFlowTests
 
     private static ItemAnchor<IEnumerable<Company>, SingleEnvironment> AllReadSide(
       ItemAnchor<IEnumerable<Company>, SingleEnvironment> item
-    ) => item.CheckExists().CheckConformsToSchema().CheckEveryRowDeserializes();
+    ) => item.CheckConformsToSchema().CheckEveryRowDeserializes();
   }
 
   private static ServiceProvider Host(
@@ -203,10 +203,33 @@ public class BuiltinCheckFlowTests
   );
 
   [Test]
-  public async Task AnItemThatDeclaresNoBuiltin_RunsNone()
+  public async Task AnItemThatDeclaresNoBuiltin_StillChecksItExists()
   {
-    // The probe would report the input missing, but nothing asked for it.
     await using var sp = Host(Missing, builtins: item => item);
+
+    var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("main", Deep);
+
+    Assert.That(result.IsSuccess, Is.False);
+    var report = result.CheckReports.Single(r => r.ItemLabel == "Raw");
+    Assert.That(
+      report.Results.Select(r => (r.Label, r.Outcome)),
+      Is.EqualTo(
+        new[]
+        {
+          (BuiltinChecks.ShouldExist, CheckOutcome.Failed),
+          ("rating should not be negative", CheckOutcome.Skipped),
+        }
+      )
+    );
+    var cause = ((RuntimeError.PreFlightFailed)result.FirstFailure!.Error).Cause;
+    Assert.That(cause, Is.InstanceOf<PreFlightError.MissingInput>());
+  }
+
+  [Test]
+  public async Task AnItemOptedOutOfCheckExists_RunsNoBuiltin()
+  {
+    // The probe would report the input missing, but the item opted out.
+    await using var sp = Host(Missing, builtins: item => item.WithoutCheckExists());
 
     var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("main", Deep);
 
@@ -221,9 +244,13 @@ public class BuiltinCheckFlowTests
   [Test]
   public async Task TheChain_HoldsAmongDeclaredBuiltins_AnUndeclaredLinksFailureFallsToTheNext()
   {
-    // Only "every row should deserialize" is declared, so the missing file
-    // (an exists failure) fails it, and the declared check is skipped.
-    await using var sp = Host(Missing, builtins: item => item.CheckEveryRowDeserializes());
+    // Only "every row should deserialize" runs (the item opted out of "should
+    // exist"), so the missing file (an exists failure) fails it, and the
+    // declared check is skipped.
+    await using var sp = Host(
+      Missing,
+      builtins: item => item.WithoutCheckExists().CheckEveryRowDeserializes()
+    );
 
     var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("main", Deep);
 
@@ -248,7 +275,7 @@ public class BuiltinCheckFlowTests
   {
     // An exception in the probe can't be classified; it must not pass silently.
     var threw = ValidationResult.FromException("Raw", new InvalidOperationException("boom"));
-    await using var sp = Host(threw, builtins: item => item.CheckExists());
+    await using var sp = Host(threw, builtins: item => item);
 
     var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("main", Deep);
 
@@ -276,7 +303,7 @@ public class BuiltinCheckFlowTests
       ValidationErrorType.SchemaMismatch,
       "column 'rating' is missing"
     );
-    await using var sp = Host(missingColumn, builtins: item => item.CheckExists());
+    await using var sp = Host(missingColumn, builtins: item => item);
 
     var result = await sp.GetRequiredService<IFlowthruService>().RunAsync("main", Deep);
 

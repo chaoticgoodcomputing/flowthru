@@ -182,7 +182,6 @@ public partial class Catalog
 
   public IItem<IEnumerable<__SCHEMA__>> __NAME__ =>
     Declare(Item.Of<IEnumerable<__SCHEMA__>>("__NAME__")
-      .CheckExists()
       .CheckConformsToSchema()
       .Bind(b => b.__FORMAT__().AtPath("__PATH__")));
   
@@ -192,7 +191,7 @@ public partial class Catalog
 
 `Item.Of` names the item and its type, `.Bind` says how and where it's stored, and `Declare` turns the finished declaration into the catalog item your Flows use.
 
-The two `.Check…()` lines are **built-in checks**. Flowthru runs them before any Step does (at *pre-flight*), so a missing file or a file without the columns your schema expects stops the run with a clear message instead of failing halfway through. Built-in checks are opt-in: an item runs only the ones it declares. For raw inputs like these, declare at least `.CheckExists()` (the file is there) and `.CheckConformsToSchema()` (its columns match the schema).
+`.CheckConformsToSchema()` is a **built-in check**. Flowthru runs built-in checks before any Step does (at *pre-flight*), so a file without the columns your schema expects stops the run with a clear message instead of failing halfway through. Every item already checks that its data exists ("should exist") without declaring it, so a missing file stops the run the same way; the other built-in checks are opt-in. For raw inputs like these, declare `.CheckConformsToSchema()` (its columns match the schema).
 
 Let's break down what information we need, and where to put it:
 
@@ -216,7 +215,6 @@ Our entry for Companies, then, will look like:
 public IItem<IEnumerable<CompanySchema>> Companies =>
   Declare(
     Item.Of<IEnumerable<CompanySchema>>("Companies")
-      .CheckExists()
       .CheckConformsToSchema()
       .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv"))
   );
@@ -239,7 +237,6 @@ public partial class Catalog
   public IItem<IEnumerable<CompanySchema>> Companies =>
     Declare(
       Item.Of<IEnumerable<CompanySchema>>("Companies")
-        .CheckExists()
         .CheckConformsToSchema()
         .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv"))
     );
@@ -248,7 +245,6 @@ public partial class Catalog
   public IItem<IEnumerable<ReviewSchema>> Reviews =>
     Declare(
       Item.Of<IEnumerable<ReviewSchema>>("Reviews")
-        .CheckExists()
         .CheckConformsToSchema()
         .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/reviews.csv"))
     );
@@ -257,7 +253,6 @@ public partial class Catalog
   public IItem<IEnumerable<ShuttleSchema>> Shuttles =>
     Declare(
       Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
-        .CheckExists()
         .CheckConformsToSchema()
         .Bind(b => b.Excel().WithSheet("Sheet1").AtPath("_01_Raw/Datasets/shuttles.xlsx"))
     );

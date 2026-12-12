@@ -23,7 +23,7 @@ namespace Flowthru.Core.Tests.Validation;
 /// <item>Declaring <see cref="BuiltinChecks.WriteTargetShouldBeReachable"/>
 ///   — the pipeline calls <c>ProbeWriteTarget()</c> on an item that
 ///   declares it.</item>
-/// <item>Not declaring it — built-ins are opt-in, so an item that leaves
+/// <item>Not declaring it — the write target check is opt-in, so an item that leaves
 ///   it out is never probed (the equivalent of the legacy
 ///   <c>SkipTargetInspection()</c> escape hatch).</item>
 /// <item>Slicing — items become "external" or "internal" depending on

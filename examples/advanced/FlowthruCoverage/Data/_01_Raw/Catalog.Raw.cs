@@ -12,7 +12,6 @@ public partial class Catalog
   public IItem<DirectoryOf<CoberturaReport>> CoverageXmlFiles =>
     Declare(
       Item.Of<DirectoryOf<CoberturaReport>>("CoverageXmlFiles")
-        .CheckExists()
         .CheckConformsToSchema()
         .Bind(b => b.Directory(file => file.Xml()).AtPath("_01_Raw/Datasets"))
     );
@@ -22,7 +21,6 @@ public partial class Catalog
   public IItem<IEnumerable<ProjectManifestEntry>> ProjectManifest =>
     Declare(
       Item.Of<IEnumerable<ProjectManifestEntry>>("ProjectManifest")
-        .CheckExists()
         .CheckConformsToSchema()
         .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/project_manifest.csv"))
     );
@@ -36,7 +34,6 @@ public partial class Catalog
   public IItem<IEnumerable<SrcInventoryEntry>> SrcInventory =>
     Declare(
       Item.Of<IEnumerable<SrcInventoryEntry>>("SrcInventory")
-        .CheckExists()
         .CheckConformsToSchema()
         .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/src_inventory.csv"))
     );
@@ -49,7 +46,6 @@ public partial class Catalog
   public IItem<string> UnitCoverageReportTemplate =>
     Declare(
       Item.Of<string>("UnitCoverageReportTemplate")
-        .CheckExists()
         .CheckConformsToSchema()
         .Bind(b => b.Text().AtPath("_01_Raw/Templates/unit_coverage_report.md"))
     );

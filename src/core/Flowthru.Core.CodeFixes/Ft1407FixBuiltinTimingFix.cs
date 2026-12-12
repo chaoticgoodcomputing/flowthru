@@ -76,7 +76,7 @@ public sealed class Ft1407FixBuiltinTimingFix : CodeFixProvider
 
     context.RegisterCodeFix(
       CodeAction.Create(
-        title: keep == 0
+        title: (keep & ~64) == 0
           ? "Remove at: (run at the derived timings)"
           : "Keep only the timings it can run at",
         createChangedDocument: _ =>

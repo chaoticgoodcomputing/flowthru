@@ -180,8 +180,36 @@ A catalog that varies by environment derives from `CatalogAbstract<TEnv>`, where
 ### `Inspect*` is replaced by opt-in built-in checks
 
 - `IItem.InspectShallow`, `InspectDeep` and `InspectTarget` are removed. Adapter probes are renamed `ProbeSample`, `ProbeAllRows` and `ProbeWriteTarget`.
-- Built-in checks are **opt-in**. Nothing runs them automatically any more. Declare the ones an item needs on its anchor: `.CheckExists()`, `.CheckConformsToSchema()`, `.CheckEveryRowDeserializes()` and `.CheckWriteTarget()`, each with an optional `at:`. An item that declares none gets no structural pre-flight probe. `--validation-depth` selects which declared tiers run.
+- "Should exist" is **on by default** (see [Every item checks that it exists](#every-item-checks-that-it-exists)). The other built-ins are **opt-in**: declare the ones an item needs on its anchor, `.CheckConformsToSchema()`, `.CheckEveryRowDeserializes()` and `.CheckWriteTarget()`, each with an optional `at:`. `--validation-depth` selects which tiers run.
 - `IItem<T>.WithMaxInspectionLevel`, `IItem.MaxInspectionLevel`, `InspectionCappedItem` and `InspectionLevel.Target` are removed. Declare only the built-ins an item should run instead of capping it. `IHasBuiltinChecks.RunBuiltinChecks` takes a `BuiltinProbe`.
+
+### Every item checks that it exists
+
+Every catalog item now runs the built-in "should exist" check without declaring it. An item a run reads but doesn't write (a source file, a table another system fills, a configuration section, an output an earlier run left) fails pre-flight with FT3003 when it isn't there, instead of failing the step that reads it. An item the run writes derives no timing for it, and an item with no `.Bind` (memory for the run) doesn't run it.
+
+- **Remove `.CheckExists()`.** Without `at:` (or with `at: CheckAt.Auto`) it restates the default, and [FT1427](/docs/diagnostics/FT1427.md) warns. Its code fix removes the call and keeps any comment above it: `dotnet format analyzers --diagnostics FT1427`. `.CheckExists(at: …)` with other timings still replaces the default's.
+- **Opt out with `.WithoutCheckExists()`** for an input that is legitimately absent at pre-flight (another system writes it after the run starts) or whose probe shouldn't run before every run. Declaring both throws when the item is declared.
+- **`BuiltinCheckSet`.** An anchor's `Builtins` holds the default, marked `BuiltinCheck.IsDefault`, until the item declares or opts out of it; `BuiltinCheckSet.Defaults` is the starting set and `OptedOut` lists what an item opted out of. `catalog list` shows a default row only where it runs.
+- **FUnit item tests run it too**, like every check the item runs. A missing fixture now fails "should exist" before the load: a test that expected it with `[FailsToLoad]` declares `[Fails(label: BuiltinChecks.ShouldExist)]` instead, as the test failure says.
+- "Should conform to the schema" stays opt-in.
+
+### A missing configuration section fails
+
+A configuration item whose section isn't in the bound `IConfiguration` fails pre-flight ("should exist", from `--validation-depth hermetic` up, since the values are already in the process). Loading it at run time fails too. It used to bind a default instance (`new T()`) silently. Add the section, or give its values defaults in `appsettings.json`.
+
+### Duplicate item labels fail pre-flight
+
+Two catalog items that share a label, in one catalog or across the registered ones, fail pre-flight with [FT3007](/docs/diagnostics/FT3007.md), which names every `Catalog.Property` that declares it. Labels key the dependency graph, configuration overrides and recorded state, so the two used to merge into one node that only one of them described. Every item property of a registered catalog counts, used by a flow or not; an environment catalog counts its selected environment's declarations. Two properties that return the same item are one declaration. `PreFlightError.DuplicateLabel` has the scope `"item"` and a `Declarations` list.
+
+### `CheckAt.Auto` is a flag that combines with others
+
+`CheckAt.Auto` was `0`, so `CheckAt.Auto | CheckAt.OnDemand` meant only `OnDemand`. It's now a flag of its own (`1 << 6`), and it means the same everywhere: the timings the engine derives from the item's role and binding, never `OnDemand`. Combining it adds timings: `at: CheckAt.Auto | CheckAt.OnDemand` runs at the derived timings and in `flowthru check`.
+
+- **Observations no longer run on demand by default.** An observation without `at:` used to report in `flowthru check`; give it `at: CheckAt.Auto | CheckAt.OnDemand` to keep that.
+- **Built-in checks on an item the run writes** derive no timing. `.CheckConformsToSchema()` or `.CheckEveryRowDeserializes()` without `at:` on an output used to run on demand; give it `at: CheckAt.Auto | CheckAt.OnDemand` to keep that. The write target still derives the pre-flight sample.
+- **A set without `Auto` is exactly what it names**, and `0` is no timing at all. Code that wrote `CheckAt.Auto` to mean "no flags" (comparing `ResolvedTimings.Unhonored` against it, say) compares against `CheckTimings.None`. `CheckTimings.Derives` and `CheckTimings.Explicit` split a set into its two halves.
+- **Groups.** A check in a `CheckGroup` runs at what its own `at:` and the group's share. When only one of them holds `Auto` and the other names a timing outside it, which timings they share depends on the item's role, so declaring it throws; [FT1409](/docs/diagnostics/FT1409.md) reports it at build time.
+- **A hand-written copy of the derived set** (`at: CheckAt.PreFlightFull | CheckAt.BeforeRead | CheckAt.OnDemand` on a dataset check of a `.ReadOnly()` item) gets the suggestion [FT1428](/docs/diagnostics/FT1428.md), whose fix writes `CheckAt.Auto | CheckAt.OnDemand`: `dotnet format analyzers --diagnostics FT1428 --severity info`.
 
 ### Extension interfaces have no default members
 
@@ -446,6 +474,7 @@ dotnet format analyzers --diagnostics FT0001 FT1005 FT1405 FT1416 FT1417 FT1418
 - **The catalog analyzers read helper-built declarations.** FT1102, FT1414, FT1415, FT1417, FT1419 and FT1425 now follow an anchor built by a helper in the same project whose body is the chain itself (an expression-bodied method or property, or a single `return`), and the source generator records such declarations for other projects. An item that a helper declares `.ReadOnly()`, or that a helper builds without `.Streamable()`, can now fail the build where it used to fail at pre-flight or when the view ran. FT1414 and FT1417 offer no fix when the place to change is inside the helper. See [Declarations the analyzers read](/docs/diagnostics/README.md#declarations-the-analyzers-read) for where the line is.
 - **FT1416**: a leftover `.Constrain(…)`. Its code fix rewrites it into constraints and opt-ins.
 - **FT1426**: `.Bind(…)` called twice in one declaration. It has no fix: keep the binding you meant.
+- **FT1427** (Warning): a `.CheckExists()` that restates the default. Its code fix removes it. **FT1428** (Info): an explicit `at:` that spells out what `Auto` derives. Its code fix writes `CheckAt.Auto`. **FT1409** also reports a grouped check whose `at:` and its group's meet only depending on the item's role.
 - **FT1417**: a capability opt-in (`.Transient()`, `.Streamable()`, …) after `.Bind`. Its code fix moves it before `.Bind`.
 - **FT1418**: an assignment to a removed `StorageTraits` member. Its code fix deletes it.
 - **FT1410**: in a strict catalog (`RequireExplicitBindings => true`), an item without `.Bind` is a build error.

@@ -11,7 +11,6 @@ public partial class Catalog
   public IItem<IEnumerable<IrisRawSchema>> IrisRaw =>
     Declare(
       Item.Of<IEnumerable<IrisRawSchema>>("IrisRaw")
-        .CheckExists()
         .CheckConformsToSchema()
         .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/iris.csv"))
     );

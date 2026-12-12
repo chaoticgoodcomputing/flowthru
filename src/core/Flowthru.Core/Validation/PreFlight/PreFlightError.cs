@@ -55,19 +55,39 @@ public abstract record PreFlightError
   }
 
   /// <summary>
-  /// Two registered flows share a flow label, or two steps across the
-  /// merged DAG share a step label. Flowthru requires both to be unique:
-  /// flow labels key the per-flow slice, step labels key the merged DAG
-  /// node set (§2.4). Detected while assembling the merged flow — a
+  /// Two registered flows share a flow label, two steps across the merged DAG
+  /// share a step label, or two catalog items across the registered catalogs
+  /// share an item label. Flowthru requires all three to be unique: flow
+  /// labels key the per-flow slice, step labels key the merged DAG node set
+  /// (§2.4), and item labels key the DAG's places, configuration overrides
+  /// and recorded state. Detected while assembling the merged flow — a
   /// plan-build precondition, surfaced as data so a smoke test reports it
-  /// rather than crashing. <see cref="Scope"/> distinguishes the two
-  /// namespaces (<c>"flow"</c> / <c>"step"</c>).
+  /// rather than crashing. <see cref="Scope"/> distinguishes the three
+  /// namespaces (<c>"flow"</c> / <c>"step"</c> / <c>"item"</c>).
   /// </summary>
   public sealed record DuplicateLabel(string Label, string Scope) : PreFlightError
   {
+    /// <summary>The <see cref="Scope"/> of a duplicate item label.</summary>
+    public const string ItemScope = "item";
+
+    /// <summary>
+    /// For an item label, every declaration that names it, as
+    /// <c>Catalog.Property</c>; empty for flow and step labels.
+    /// </summary>
+    public IReadOnlyList<string> Declarations { get; init; } = [];
+
     public override string Message =>
-      $"Duplicate {Scope} label '{Label}': {Scope} labels must be unique "
-      + (Scope == "flow" ? "within a single FlowthruService." : "across the merged DAG (§2.4).");
+      Scope switch
+      {
+        "flow" =>
+          $"Duplicate flow label '{Label}': flow labels must be unique within a single FlowthruService.",
+        ItemScope =>
+          $"Duplicate item label '{Label}': declared by {string.Join(" and ", Declarations)}. "
+            + "Item labels key the dependency graph, configuration overrides and recorded "
+            + "state, so each must name one item; give each declaration its own label.",
+        _ =>
+          $"Duplicate {Scope} label '{Label}': {Scope} labels must be unique across the merged DAG (§2.4).",
+      };
   }
 
   /// <summary>

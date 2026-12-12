@@ -19,7 +19,6 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<TransactionRecord>>("RawTransactions")
         .Streamable()
-        .CheckExists()
         .CheckConformsToSchema()
         .Bind(b =>
           b.Parquet()
@@ -45,7 +44,6 @@ public partial class Catalog
   public IItem<IEnumerable<MemorySample>> MemorySamples =>
     Declare(
       Item.Of<IEnumerable<MemorySample>>("MemorySamples")
-        .CheckExists()
         .CheckConformsToSchema()
         .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/memory_samples.csv"))
     );
@@ -54,7 +52,6 @@ public partial class Catalog
   public IItem<string> MemoryReportTemplate =>
     Declare(
       Item.Of<string>("MemoryReportTemplate")
-        .CheckExists()
         .CheckConformsToSchema()
         .Bind(b => b.Text().AtPath("_01_Raw/Templates/memory_report.md"))
     );

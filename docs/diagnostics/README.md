@@ -139,7 +139,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT1406 | Item label is not a valid configuration key | [FT1406](./FT1406.md) |
 | FT1407 | Built-in check at a timing it can't run at | [FT1407](./FT1407.md) |
 | FT1408 | Observation at a timing it can't run at | [FT1408](./FT1408.md) |
-| FT1409 | Grouped check shares no timing with its group | [FT1409](./FT1409.md) |
+| FT1409 | Grouped check's at: can't be narrowed by its group's | [FT1409](./FT1409.md) |
 | FT1410 | Item declared without .Bind in a strict catalog | [FT1410](./FT1410.md) |
 | FT1411 | Catalog item doc comment is not well-formed XML | [FT1411](./FT1411.md) |
 | FT1412 | Environment case has no public parameterless constructor | [FT1412](./FT1412.md) |
@@ -153,6 +153,8 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT1420 | `BindRecordedMetadata` override returns an untyped binding | [FT1420](./FT1420.md) |
 | FT1425 | Step output whose binding can only be read | [FT1425](./FT1425.md) |
 | FT1426 | Item declaration binds twice | [FT1426](./FT1426.md) |
+| FT1427 | .CheckExists() is on by default | [FT1427](./FT1427.md) |
+| FT1428 | Explicit at: restates the Auto timings | [FT1428](./FT1428.md) |
 | FT2001 | Single-producer invariant violated | no page yet |
 | FT2002 | Step type alignment violated | no page yet |
 | FT2010 | Schema property uses a set type that may not round-trip | no page yet |
@@ -162,7 +164,7 @@ Core and FUnit IDs. Extension IDs are documented with their extension.
 | FT3004 | Pre-flight: schema drift | no page yet |
 | FT3005 | Pre-flight: inspection failed | no page yet |
 | FT3006 | Pre-flight: registration check failed | no page yet |
-| FT3007 | Pre-flight: duplicate label | no page yet |
+| FT3007 | Pre-flight: duplicate label | [FT3007](./FT3007.md) |
 | FT3008 | Pre-flight: bulk transfer rung unavailable | no page yet |
 | FT3009 | Pre-flight: item check failed | [FT3009](./FT3009.md) |
 | FT3010 | Pre-flight: item constraint unsatisfied | [FT3010](./FT3010.md) |

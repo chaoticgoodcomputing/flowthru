@@ -13,7 +13,6 @@ public partial class Catalog
   public IItem<TrainingConfigSchema> TrainingConfig =>
     Declare(
       Item.Of<TrainingConfigSchema>("TrainingConfig")
-        .CheckExists()
         .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:Train:TrainingConfig"))
     );
 }

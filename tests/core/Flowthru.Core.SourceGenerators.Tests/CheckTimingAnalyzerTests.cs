@@ -15,7 +15,7 @@ namespace Flowthru.Core.SourceGenerators.Tests;
 [TestFixture]
 public class CheckTimingAnalyzerTests
 {
-  private const string Stubs = """
+  internal const string Stubs = """
     using System;
     using System.Collections.Generic;
     using System.Threading;
@@ -26,8 +26,8 @@ public class CheckTimingAnalyzerTests
       [Flags]
       public enum CheckAt
       {
-        Auto = 0, PreFlightSample = 1, PreFlightFull = 2, BeforeWrite = 4,
-        AfterWrite = 8, BeforeRead = 16, OnDemand = 32, Promise = BeforeWrite | AfterWrite,
+        PreFlightSample = 1, PreFlightFull = 2, BeforeWrite = 4,
+        AfterWrite = 8, BeforeRead = 16, OnDemand = 32, Auto = 64, Promise = BeforeWrite | AfterWrite,
       }
       public sealed class DatasetMetrics<TRow> { public DatasetMetric<TRow> RowCount() => new(); }
       public sealed class DatasetMetric<TRow> { public DatasetCondition<TRow> MustBe(double v) => new(); }
@@ -60,6 +60,15 @@ public class CheckTimingAnalyzerTests
         public ItemAnchor<T, TEnv> CheckWriteTarget(CheckAt at = CheckAt.Auto) => this;
         public ItemAnchor<T, TEnv> Observe<TValue>(
           Func<T, TValue> metric, string label, CheckAt at = CheckAt.Auto) => this;
+        public ItemAnchor<T, TEnv> WithoutCheckExists() => this;
+        public ItemAnchor<T, TEnv> Bind(Func<BindingBuilder, object> bind) => this;
+      }
+
+      public sealed class BindingBuilder
+      {
+        public object Json() => new();
+        public object Memory() => new();
+        public object FromConfiguration() => new();
       }
 
       public static class Item
@@ -98,7 +107,7 @@ public class CheckTimingAnalyzerTests
       .ToList();
   }
 
-  private static string Catalog(string body) =>
+  internal static string Catalog(string body) =>
     $$"""
       using System.Collections.Generic;
       using System.Threading.Tasks;
@@ -594,6 +603,50 @@ public class CheckTimingAnalyzerTests
                 at: CheckAt.BeforeRead | CheckAt.AfterWrite))
             .CheckGroup(at: CheckAt.Auto, group: g => g
               .CheckEach(condition: c => c.Id != "", label: "ids should be short", at: CheckAt.AfterWrite));
+        """
+      )
+    );
+
+    Assert.That(diags, Is.Empty);
+  }
+
+  [Test]
+  public async Task Ft1409_AutoOnOneSideOnly_AgainstATimingOutsideTheOther_Fires()
+  {
+    var diags = await Analyze(
+      Catalog(
+        """
+        public object Companies =>
+          Item.Of<IEnumerable<Company>>("Companies")
+            .CheckGroup(at: CheckAt.Auto | CheckAt.OnDemand, group: g => g
+              .CheckEach(condition: c => c.Id != "", label: "ids should be set",
+                at: CheckAt.PreFlightFull));
+        """
+      )
+    );
+
+    Assert.That(diags.Select(d => d.Id), Is.EqualTo(new[] { "FT1409" }));
+    Assert.That(
+      diags[0].GetMessage(),
+      Does.Contain("ids should be set")
+        .And.Contain("PreFlightFull")
+        .And.Contain("Auto | OnDemand")
+        .And.Contain("role")
+    );
+  }
+
+  [Test]
+  public async Task Ft1409_AutoOnOneSide_WithTheOthersTimingsBesideIt_OrOnBoth_IsSilent()
+  {
+    var diags = await Analyze(
+      Catalog(
+        """
+        public object Companies =>
+          Item.Of<IEnumerable<Company>>("Companies")
+            .CheckGroup(at: CheckAt.Auto | CheckAt.OnDemand, group: g => g
+              .CheckEach(condition: c => c.Id != "", label: "ids should be set", at: CheckAt.OnDemand)
+              .CheckEach(condition: c => c.Id != "x", label: "ids should not be x",
+                at: CheckAt.Auto | CheckAt.AfterWrite));
         """
       )
     );

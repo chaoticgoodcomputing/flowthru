@@ -227,8 +227,8 @@ public sealed class Item<T>
 
   /// <inheritdoc/>
   /// <remarks>
-  /// Declared on the anchor (<c>.CheckExists()</c> and the like); items built
-  /// without one declare none.
+  /// The anchor's: "should exist" unless the item opted out, plus what it
+  /// declares (<c>.CheckConformsToSchema()</c> and the like).
   /// </remarks>
   public BuiltinCheckSet Builtins { get; }
 
@@ -520,15 +520,20 @@ public sealed class Item<T>
       writtenByRun,
       configuration: StorageKind == CheckTimings.ConfigurationStorageKind
     );
-    var builtins = Builtins.Select(b => new CheckTimingRow(
-      Label,
-      b.Label,
-      CheckKind.Builtin,
-      b.At,
-      builtinRole,
-      BuiltinChecks.Possible(b.Kind, builtinRole),
-      b.Resolve(builtinRole)
-    ));
+    // A default built-in the item's role gives no timing (an item the run
+    // writes has nothing stored to probe before it) isn't a row: the item
+    // never declared it, and it never runs.
+    var builtins = Builtins
+      .Where(b => !b.IsDefault || b.Resolve(builtinRole).At != CheckTimings.None)
+      .Select(b => new CheckTimingRow(
+        Label,
+        b.Label,
+        CheckKind.Builtin,
+        b.At,
+        builtinRole,
+        BuiltinChecks.Possible(b.Kind, builtinRole),
+        b.Resolve(builtinRole)
+      ));
     var declared = Checks.Select(c => new CheckTimingRow(
       Label,
       c.Label,

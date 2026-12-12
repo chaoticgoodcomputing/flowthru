@@ -172,7 +172,7 @@ public static class CheckMatrix
       .ToList();
     var unsupported = honorings
       .Where(h => h.Honoring is Honoring.Unsupported && (row.Resolved.At & h.Timing) != 0)
-      .Aggregate(CheckAt.Auto, (all, h) => all | h.Timing);
+      .Aggregate(CheckTimings.None, (all, h) => all | h.Timing);
     return row with
     {
       Path = path,
@@ -238,7 +238,7 @@ public static class CheckMatrix
         c.At,
         new ItemRole.Unwritten(),
         ResourceCheck.Possible,
-        new ResolvedTimings(c.ResolvedAt, CheckAt.Auto)
+        new ResolvedTimings(c.ResolvedAt, CheckTimings.None)
       )
       {
         Entry = CheckMatrixEntry.ResourceCheck,
