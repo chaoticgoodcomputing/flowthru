@@ -15,10 +15,12 @@ public partial class Catalog
 
   /// <summary>Raw company records.</summary>
   /// <remarks>
-  /// Shows explicit check timings. Each check runs at a set of timings
-  /// (<c>CheckAt</c> flags). Checks that share a set can be grouped with
-  /// <c>.CheckGroup(at, …)</c>, so each check is still written once. Checks without
-  /// <c>at:</c> are <c>Auto</c> (see Reviews and Shuttles below).
+  /// Shows check timings. Each check runs at a set of timings (<c>CheckAt</c>
+  /// flags). Checks without <c>at:</c> are <c>Auto</c>: the engine derives the
+  /// set from the item's role. <c>Auto</c> combines with other timings, so
+  /// <c>CheckAt.Auto | CheckAt.OnDemand</c> adds <c>flowthru check</c>. Checks
+  /// that share a set can be grouped with <c>.CheckGroup(at, …)</c>, so each
+  /// check is still written once.
   /// </remarks>
   public IItem<IEnumerable<CompanySchema>> Companies =>
     Declare(
@@ -27,29 +29,29 @@ public partial class Catalog
         // error. It also rules out BeforeWrite and AfterWrite for every check
         // below; asking for either would be an analyzer error too.
         .ReadOnly()
-        // Built-in checks are opt-in. These two probe the stored file on the
-        // pre-flight sample: the file should be there, and its header should
-        // carry every column CompanySchema declares. When one fails, the checks
-        // after it are skipped rather than failed.
-        .CheckExists()
+        // Every item runs the built-in "should exist" check without declaring
+        // it, so a missing file fails pre-flight. The other built-ins are
+        // opt-in. This one probes the same pre-flight sample: the file's header
+        // should carry every column CompanySchema declares. When one fails, the
+        // checks after it are skipped rather than failed.
         .CheckConformsToSchema()
-        // Row check: cheap, so it's worth running on a sample in every pre-flight,
-        // and again before a step reads the data if the stored file has changed
-        // since (the check cache compares fingerprints, so an unchanged file
-        // isn't re-checked).
+        // Row check without at:, so Auto. On an item no flow writes, that's a
+        // sample in every pre-flight, and again before a step reads the data if
+        // the stored file has changed since (the check cache compares
+        // fingerprints, so an unchanged file isn't re-checked).
         // About half of upstream ratings are blank (the step drops those rows), so
         // blank is allowed here, but a non-blank rating has to be a percentage.
         .CheckEach(
           condition: c => c.CompanyRating.Length == 0 || Percent.IsMatch(c.CompanyRating),
-          label: "rating should be a percentage or blank",
-          at: CheckAt.PreFlightSample | CheckAt.BeforeRead
+          label: "rating should be a percentage or blank"
         )
-        // Dataset checks need every row, so they can't run on a pre-flight sample
-        // (a sample can show duplicates exist, never that none do). These two
-        // share a timing set, so they're grouped. OnDemand also lets
-        // `flowthru check --env …` audit the upstream file between runs.
+        // Dataset checks need every row, so Auto runs them on the full
+        // pre-flight tier, never a sample (a sample can show duplicates exist,
+        // never that none do), plus BeforeRead. Auto is a flag like the others:
+        // adding OnDemand also lets `flowthru check --env …` audit the upstream
+        // file between runs. These two share that set, so they're grouped.
         .CheckGroup(
-          at: CheckAt.PreFlightFull | CheckAt.BeforeRead | CheckAt.OnDemand,
+          at: CheckAt.Auto | CheckAt.OnDemand,
           group: g =>
             g.Check(
                 condition: r => r.DuplicateValues(c => c.Id).MustBe(0),
@@ -67,17 +69,24 @@ public partial class Catalog
         )
         // Observations record values, not outcomes: they never pass, fail or
         // block anything. The metric is plain LINQ over the rows. Auto runs them
-        // where the value describes stored data: before a step reads this input,
-        // and in `flowthru check`. An unchanged file reports its cached values.
-        .Observe(metric: rows => rows.Count(), label: "row count")
+        // where the value describes stored data during a run: before a step
+        // reads this input. OnDemand adds `flowthru check`. An unchanged file
+        // reports its cached values.
+        .Observe(
+          metric: rows => rows.Count(),
+          label: "row count",
+          at: CheckAt.Auto | CheckAt.OnDemand
+        )
         .Observe(
           metric: rows => rows.Count(c => c.CompanyRating.Length == 0),
-          label: "blank ratings"
+          label: "blank ratings",
+          at: CheckAt.Auto | CheckAt.OnDemand
         )
         .Observe(
           metric: rows =>
             rows.CountBy(c => c.CompanyLocation).OrderByDescending(kv => kv.Value).Take(10),
-          label: "rows per location (top 10)"
+          label: "rows per location (top 10)",
+          at: CheckAt.Auto | CheckAt.OnDemand
         )
         .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/companies.csv"))
     );
@@ -90,7 +99,6 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<ReviewSchema>>("Reviews")
         .ReadOnly()
-        .CheckExists()
         .CheckConformsToSchema()
         .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty")
         .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/reviews.csv"))
@@ -101,7 +109,6 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
         .ReadOnly()
-        .CheckExists()
         .CheckConformsToSchema()
         .Check(
           condition: r => r.DuplicateValues(s => s.Id).MustBe(0),
