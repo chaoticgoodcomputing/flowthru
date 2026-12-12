@@ -1,10 +1,12 @@
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Diagnostics;
 
 namespace Flowthru.Extensions.Metadata.Json.Tests.Laws;
 
 /// <summary>Runs <see cref="IMetadataProviderLaws"/> against <see cref="JsonMetadataProvider"/>.</summary>
+[LawsSubject(typeof(JsonMetadataProvider))]
 [TestFixture]
 public class JsonMetadataProviderLaws : IMetadataProviderLaws
 {
@@ -24,6 +26,7 @@ public class JsonMetadataProviderLaws : IMetadataProviderLaws
 }
 
 /// <summary>Runs <see cref="IPostRunMetadataProviderLaws"/> against <see cref="JsonMetadataProvider"/>.</summary>
+[LawsSubject(typeof(JsonMetadataProvider))]
 [TestFixture]
 public class JsonPostRunMetadataProviderLaws : IPostRunMetadataProviderLaws
 {
