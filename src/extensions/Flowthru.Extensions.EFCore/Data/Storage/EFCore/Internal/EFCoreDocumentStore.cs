@@ -443,7 +443,8 @@ internal class EFCoreDocumentStore : IStorageMedium, ISupportsStateLock, ISuppor
 /// <summary>
 /// An <see cref="EFCoreDocumentStore"/> whose context has no migrations, so
 /// Flowthru creates the state table (and a PostgreSQL schema it names) the
-/// first time an operation takes the state lock.
+/// first time an operation takes the state lock, records both as its own, and
+/// <c>flowthru clean</c> may drop them last.
 /// </summary>
 internal sealed class ProvisionedEFCoreDocumentStore : EFCoreDocumentStore, ISupportsProvisioning
 {
@@ -465,6 +466,19 @@ internal sealed class ProvisionedEFCoreDocumentStore : EFCoreDocumentStore, ISup
   /// <inheritdoc/>
   public FlowIO<FlowUnit> DropNamespace(string expectedObjectId) =>
     _provisioning.DropNamespace(expectedObjectId);
+
+  /// <inheritdoc/>
+  StorageTable? ISupportsProvisioning.Table => _provisioning.Table;
+
+  /// <inheritdoc/>
+  public FlowIO<IReadOnlyList<StorageObject>> ListNamespace() => _provisioning.ListNamespace();
+
+  /// <inheritdoc/>
+  public FlowIO<string?> IdentifyTable(StorageTable table) => _provisioning.IdentifyTable(table);
+
+  /// <inheritdoc/>
+  public FlowIO<FlowUnit> DropTable(StorageTable table, string expectedObjectId) =>
+    _provisioning.DropTable(table, expectedObjectId);
 }
 
 /// <summary>Who creates a context's state table.</summary>

@@ -199,6 +199,19 @@ public sealed class NpgsqlCopyStorageAdapter<T>
     _inner.DropNamespace(expectedObjectId);
 
   /// <inheritdoc/>
+  public StorageTable? Table => _inner.Table;
+
+  /// <inheritdoc/>
+  public FlowIO<IReadOnlyList<StorageObject>> ListNamespace() => _inner.ListNamespace();
+
+  /// <inheritdoc/>
+  public FlowIO<string?> IdentifyTable(StorageTable table) => _inner.IdentifyTable(table);
+
+  /// <inheritdoc/>
+  public FlowIO<FlowUnit> DropTable(StorageTable table, string expectedObjectId) =>
+    _inner.DropTable(table, expectedObjectId);
+
+  /// <inheritdoc/>
   FlowIO<int> IHasEfficientCount.GetCountAsync() => ((IHasEfficientCount)_inner).GetCountAsync();
 
   /// <summary>
