@@ -10,7 +10,7 @@ namespace Flowthru.Data.Storage;
 /// These are the adapter's own account, read by the adapter itself (a
 /// read-only adapter refuses <c>Save</c>) and by layers that compose
 /// adapters. Pre-flight doesn't judge an item by them: what an item may do is
-/// its declaration's restrictions (<see cref="Flowthru.Data.Catalog.ItemConstraints"/>),
+/// its declaration's constraints (<see cref="Flowthru.Data.Catalog.ItemConstraints"/>),
 /// and what its binding can do is the capabilities its binding's halves
 /// declare (<c>.Persistent()</c>, <c>.Streamable()</c>, …), both known
 /// without building the adapter.

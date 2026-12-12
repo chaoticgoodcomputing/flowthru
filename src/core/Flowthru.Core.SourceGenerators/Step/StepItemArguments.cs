@@ -11,7 +11,7 @@ namespace Flowthru.Core.SourceGenerators.Step;
 
 /// <summary>
 /// The catalog items a <c>FlowBuilder.AddStep</c> call passes as its
-/// <c>inputs:</c> or <c>outputs:</c>, and the use restrictions
+/// <c>inputs:</c> or <c>outputs:</c>, and the constraints
 /// (<c>.ReadOnly()</c>, <c>.WriteOnly()</c>) their declarations carry. Shared
 /// by FT1102 (a read-only item written) and FT1415 (a write-only item read).
 /// </summary>
@@ -25,7 +25,7 @@ internal static class StepItemArguments
 
   /// <summary>
   /// The views that are the same item for reading and writing, so a
-  /// restriction on the item applies to them (<c>catalog.Orders.AsStream()</c>).
+  /// constraint on the item applies to them (<c>catalog.Orders.AsStream()</c>).
   /// </summary>
   private static readonly ImmutableHashSet<string> Views = ImmutableHashSet.Create(
     "AsStream",
@@ -162,7 +162,7 @@ internal static class StepItemArguments
   /// <summary>
   /// <c>true</c> when <paramref name="expression"/> names a catalog item (or a
   /// <c>.AsStream()</c> or <c>.InPlace()</c> view of one) whose declaration
-  /// calls <paramref name="restriction"/>. The declaration is read from source
+  /// calls <paramref name="constraint"/>. The declaration is read from source
   /// in this compilation, or from the <c>DeclaredCapabilitiesAttribute</c> the
   /// generator wrote on another assembly. <c>false</c> when the declaration
   /// can't be read: pre-flight still catches it.
@@ -170,7 +170,7 @@ internal static class StepItemArguments
   public static bool Declares(
     SemanticModel model,
     ExpressionSyntax expression,
-    string restriction,
+    string constraint,
     ConcurrentDictionary<
       IAssemblySymbol,
       ImmutableDictionary<(string Catalog, string Property), ImmutableArray<string>>
@@ -201,14 +201,14 @@ internal static class StepItemArguments
         .DeclaringSyntaxReferences.Select(r => r.GetSyntax(cancellationToken))
         .OfType<PropertyDeclarationSyntax>()
         .Select(p => ItemDeclarationSyntax.Of(p, property, model.Compilation, cancellationToken))
-        .Any(d => d is not null && d.Restrictions.Contains(restriction));
+        .Any(d => d is not null && d.Constraints.Contains(constraint));
     }
 
     var byItem = exported.GetOrAdd(property.ContainingAssembly, Exported);
     return byItem.TryGetValue(
         (property.ContainingType.ToDisplayString(), property.Name),
-        out var restrictions
-      ) && restrictions.Contains(restriction);
+        out var constraints
+      ) && constraints.Contains(constraint);
   }
 
   private static ImmutableDictionary<
@@ -232,15 +232,15 @@ internal static class StepItemArguments
         || data.ConstructorArguments[1].Value is not string property
       )
         continue;
-      var restrictions = data
+      var constraints = data
         .NamedArguments.Where(n =>
-          n.Key == "Restrictions" && n.Value.Kind == TypedConstantKind.Array
+          n.Key == "Constraints" && n.Value.Kind == TypedConstantKind.Array
         )
         .SelectMany(n => n.Value.Values)
         .Select(v => v.Value as string)
         .OfType<string>()
         .ToImmutableArray();
-      found[(catalog.ToDisplayString(), property)] = restrictions;
+      found[(catalog.ToDisplayString(), property)] = constraints;
     }
     return found.ToImmutable();
   }

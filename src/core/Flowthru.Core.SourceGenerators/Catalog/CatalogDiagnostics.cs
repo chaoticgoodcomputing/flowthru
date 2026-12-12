@@ -291,13 +291,13 @@ public static class CatalogDiagnostics
   /// <summary>
   /// FT1416: a declaration still calls <c>.Constrain(…)</c>, which is removed.
   /// Reported so <c>dotnet format analyzers</c> can migrate it: the code fix
-  /// rewrites the trait assignments it understands into restrictions and
+  /// rewrites the trait assignments it understands into constraints and
   /// opt-ins.
   /// </summary>
   public static readonly DiagnosticDescriptor ConstrainRemoved =
     new(
       id: "FT1416",
-      title: ".Constrain(…) is replaced by restrictions and opt-ins",
+      title: ".Constrain(…) is replaced by constraints and opt-ins",
       messageFormat: "Item '{0}' calls .Constrain(…), which is removed. {1}.",
       category: Category,
       defaultSeverity: DiagnosticSeverity.Error,

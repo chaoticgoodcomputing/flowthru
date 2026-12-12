@@ -87,7 +87,7 @@ public class EFCoreConflictGatingTests
     // reads parallelize (the test above); capped, the lowered capacity flows
     // through the item's service dependencies to the scheduler and they
     // serialize — proving the ceiling reaches the conflict gate.
-    var maxConcurrent = await RunTwoReadsAsync(Gated, restrict: a => a.MaxReaders(1));
+    var maxConcurrent = await RunTwoReadsAsync(Gated, constrain: a => a.MaxReaders(1));
     Assert.That(
       maxConcurrent,
       Is.EqualTo(1),
@@ -324,7 +324,7 @@ public class EFCoreConflictGatingTests
     Func<
       ItemAnchor<IEnumerable<TestEntity>, SingleEnvironment>,
       ItemAnchor<IEnumerable<TestEntity>, SingleEnvironment>
-    >? restrict = null
+    >? constrain = null
   )
   {
     var (factory, dbPath) = TestDbContextFactoryBuilder.Build();
@@ -338,13 +338,13 @@ public class EFCoreConflictGatingTests
         "efr-in-a",
         factory,
         b => b.AllowEmpty(),
-        restrict
+        constrain
       );
       var inB = BoundEFCoreItem.Table<TestEntity, TestDbContext>(
         "efr-in-b",
         factory,
         b => b.AllowEmpty(),
-        restrict
+        constrain
       );
 
       var (recordEntry, recordExit, max) = MakeConcurrencyMeter();

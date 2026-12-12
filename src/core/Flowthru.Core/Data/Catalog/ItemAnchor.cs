@@ -386,7 +386,7 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
   }
 
   /// <summary>
-  /// What the declaration restricts flows to doing with the item:
+  /// How the declaration constrains what flows do with the item:
   /// <see cref="ReadOnly"/>, <see cref="WriteOnly"/>,
   /// <see cref="MaxWriters"/> and <see cref="MaxReaders"/>. They don't vary
   /// by environment.

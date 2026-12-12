@@ -4,7 +4,7 @@ using Flowthru.Flow;
 namespace Flowthru.Validation.PreFlight;
 
 /// <summary>
-/// The hermetic pre-flight check of item restrictions: a step that writes an
+/// The hermetic pre-flight check of item constraints: a step that writes an
 /// item declared <c>.ReadOnly()</c>, or reads one declared <c>.WriteOnly()</c>.
 /// It reads only the declaration, never the binding or its adapter, so it runs
 /// at every scope and judges every environment alike.
@@ -17,7 +17,7 @@ namespace Flowthru.Validation.PreFlight;
 /// </remarks>
 internal static class ConstraintPreFlight
 {
-  /// <summary>One failure per step that uses an item as its restriction forbids.</summary>
+  /// <summary>One failure per step that uses an item as its constraint forbids.</summary>
   public static IEnumerable<Validated<PreFlightError, FlowUnit>> Check(BuiltFlow flow)
   {
     foreach (var step in flow.Steps)

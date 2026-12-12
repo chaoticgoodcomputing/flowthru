@@ -8,7 +8,7 @@ using Flowthru.Validation.Runtime;
 namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
-/// An item's restrictions (<c>.ReadOnly()</c>, <c>.WriteOnly()</c>,
+/// An item's constraints (<c>.ReadOnly()</c>, <c>.WriteOnly()</c>,
 /// <c>.MaxWriters(n)</c>, <c>.MaxReaders(n)</c>) are declared values on the
 /// anchor. They survive every other chain method, in any order, and the
 /// declared item enforces them.
@@ -20,7 +20,7 @@ public class ItemConstraintsTests
   public sealed record Company(string Id, decimal Rating);
 
   [Test]
-  public void ReadOnly_RecordsTheRestrictionOnTheAnchor()
+  public void ReadOnly_RecordsTheConstraintOnTheAnchor()
   {
     var anchor = Item.Of<IEnumerable<Company>>("Companies").ReadOnly();
 
@@ -29,7 +29,7 @@ public class ItemConstraintsTests
   }
 
   [Test]
-  public void AnAnchorWithNoRestriction_HasNoConstraints()
+  public void AnAnchorWithNoConstraint_HasNoConstraints()
   {
     var anchor = Item.Of<IEnumerable<Company>>("Companies").Bind(b => b.Memory());
 
@@ -38,7 +38,7 @@ public class ItemConstraintsTests
   }
 
   [Test]
-  public void Restrictions_Compose()
+  public void Constraints_Compose()
   {
     var anchor = Item.Of<IEnumerable<Company>>("Companies").ReadOnly().MaxWriters(1).MaxReaders(4);
 
@@ -86,7 +86,7 @@ public class ItemConstraintsTests
   }
 
   [Test]
-  public void Restrictions_SurviveALaterBind_AndChecks()
+  public void Constraints_SurviveALaterBind_AndChecks()
   {
     var anchor = Item.Of<IEnumerable<Company>>("Companies")
       .ReadOnly()
@@ -100,7 +100,7 @@ public class ItemConstraintsTests
   }
 
   [Test]
-  public void ChecksAndBinding_SurviveALaterRestriction()
+  public void ChecksAndBinding_SurviveALaterConstraint()
   {
     var anchor = Item.Of<IEnumerable<Company>>("Companies")
       .Bind(b => b.Memory())
@@ -113,7 +113,7 @@ public class ItemConstraintsTests
   }
 
   [Test]
-  public void Restrictions_SurviveAnOptIn()
+  public void Constraints_SurviveAnOptIn()
   {
     var anchor = Item.Of<string>("Notes")
       .MaxReaders(2)
@@ -139,13 +139,13 @@ public class ItemConstraintsTests
     Assert.That(
       anchor.Constraints.IsEmpty,
       Is.True,
-      "Persistence is a capability, not a restriction."
+      "Persistence is a capability, not a constraint."
     );
   }
 
   public sealed class StageCatalog : CatalogAbstract<Stage>
   {
-    public ItemAnchor<IEnumerable<Company>, Stage> RestrictedThenBound =>
+    public ItemAnchor<IEnumerable<Company>, Stage> ConstrainedThenBound =>
       Item.Of<IEnumerable<Company>>("Companies")
         .ReadOnly()
         .CheckEach(condition: c => c.Rating >= 0m, label: "rating should not be negative")
@@ -158,7 +158,7 @@ public class ItemConstraintsTests
             }
         );
 
-    public ItemAnchor<IEnumerable<Company>, Stage> BoundThenRestricted =>
+    public ItemAnchor<IEnumerable<Company>, Stage> BoundThenConstrained =>
       Item.Of<IEnumerable<Company>>("Companies")
         .Bind(
           (env, b) =>
@@ -172,9 +172,9 @@ public class ItemConstraintsTests
   }
 
   [Test]
-  public void Restrictions_SurviveALaterPerEnvironmentBind()
+  public void Constraints_SurviveALaterPerEnvironmentBind()
   {
-    var anchor = new StageCatalog().RestrictedThenBound;
+    var anchor = new StageCatalog().ConstrainedThenBound;
 
     Assert.That(anchor.Constraints.ReadOnly, Is.True);
     Assert.That(anchor.Checks, Has.Count.EqualTo(1));
@@ -182,16 +182,16 @@ public class ItemConstraintsTests
   }
 
   [Test]
-  public void APerEnvironmentBinding_SurvivesALaterRestriction()
+  public void APerEnvironmentBinding_SurvivesALaterConstraint()
   {
-    var anchor = new StageCatalog().BoundThenRestricted;
+    var anchor = new StageCatalog().BoundThenConstrained;
 
     Assert.That(anchor.Constraints.ReadOnly, Is.True);
     Assert.That(anchor.BindsPerEnvironment, Is.True);
   }
 
   [Test]
-  public void ARestriction_LeavesTheOriginalAnchorUnchanged()
+  public void AConstraint_LeavesTheOriginalAnchorUnchanged()
   {
     var bare = Item.Of<IEnumerable<Company>>("Companies");
     _ = bare.ReadOnly();
@@ -200,7 +200,7 @@ public class ItemConstraintsTests
   }
 
   [Test]
-  public void ARestrictionInsideACheckGroup_Throws()
+  public void AConstraintInsideACheckGroup_Throws()
   {
     var ex = Assert.Throws<InvalidOperationException>(
       () =>
@@ -213,7 +213,7 @@ public class ItemConstraintsTests
     Assert.That(ex!.Message, Does.Contain("ReadOnly()"));
   }
 
-  // ── Runtime: the declared item enforces its restrictions ─────────────
+  // ── Runtime: the declared item enforces its constraints ─────────────
 
   public sealed class ReadOnlyCatalog : CatalogAbstract
   {

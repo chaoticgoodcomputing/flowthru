@@ -15,7 +15,7 @@ namespace Flowthru.Core.SourceGenerators.Tests;
 /// the analyzers can't read is left to pre-flight.
 /// </summary>
 [TestFixture]
-public class ItemRestrictionAnalyzerTests
+public class ItemConstraintAnalyzerTests
 {
   private const string CatalogSource = """
     using System.Collections.Generic;
@@ -202,7 +202,7 @@ public class ItemRestrictionAnalyzerTests
   }
 
   [Test]
-  public async Task ACapacityCeiling_IsNoRestrictionOnUse() =>
+  public async Task ACapacityCeiling_IsNoConstraintOnUse() =>
     Assert.That(await SameProject(Step("catalog.Notes", "catalog.Notes")), Is.Empty);
 
   [TestCase("Helper", Description = "an expression-bodied helper builds the anchor")]
@@ -246,11 +246,11 @@ public class ItemRestrictionAnalyzerTests
     );
 
   [Test]
-  public async Task AcrossProjects_UsesTheRestrictionsAllow_AreFine() =>
+  public async Task AcrossProjects_UsesTheConstraintsAllow_AreFine() =>
     Assert.That(await OtherProject(Step("catalog.Prices", "catalog.Audit")), Is.Empty);
 
   [Test]
-  public void TheGenerator_RecordsTheRestrictions()
+  public void TheGenerator_RecordsTheConstraints()
   {
     var generated = AnalyzerTestHarness
       .RunGenerator(
@@ -263,8 +263,8 @@ public class ItemRestrictionAnalyzerTests
 
     Assert.That(
       generated,
-      Does.Contain("\"Prices\", Restrictions = new[] { \"ReadOnly\" }")
-        .And.Contain("\"Audit\", Restrictions = new[] { \"WriteOnly\" }")
+      Does.Contain("\"Prices\", Constraints = new[] { \"ReadOnly\" }")
+        .And.Contain("\"Audit\", Constraints = new[] { \"WriteOnly\" }")
         .And.Contain("\"Notes\")]")
     );
   }

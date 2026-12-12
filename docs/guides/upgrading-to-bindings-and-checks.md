@@ -156,7 +156,7 @@ A `[JsonItem]` property now generates `Declare(Item.Of<T>("Name").Bind(b => b.Js
 
 A catalog that varies by environment derives from `CatalogAbstract<TEnv>`, where `TEnv` is a closed environment type (an abstract record with a private constructor and nested case records). Items that differ bind per case with `.Bind((env, b) => env switch { … })`. Select the environment with `RegisterCatalog<T>().SelectEnvironment(name)`. The CLI owns `--env`: `RunStandaloneAsync(args, (services, environment) => …)` hands the host the resolved name, so hosts no longer call `FlowthruEnvironment.Resolve(args)`. A name that matches no case fails hermetic pre-flight with [FT3012](/docs/diagnostics/FT3012.md) instead of throwing when the catalog is resolved.
 
-### `.Constrain` is replaced by restrictions and opt-ins
+### `.Constrain` is replaced by constraints and opt-ins
 
 `IItem<T>.Constrain(…)`, the `ConstrainedStorageAdapter` behind it, and the anchor's `.Constrain(Func<StorageTraits, StorageTraits>)` are removed. An item's constraints are declared values now, judged from the declaration rather than from the adapter the selected environment builds:
 
@@ -172,10 +172,10 @@ A catalog that varies by environment derives from `CatalogAbstract<TEnv>`, where
 
 [FT1416](/docs/diagnostics/FT1416.md) reports each leftover call, and its code fix rewrites the mechanical ones across a solution: `dotnet format analyzers --diagnostics FT1416 --severity error`.
 
-- **Restrictions are checked earlier.** A step that writes a `.ReadOnly()` item, or reads a `.WriteOnly()` one, is a build error ([FT1102](/docs/diagnostics/FT1102.md), [FT1415](/docs/diagnostics/FT1415.md)). Hermetic pre-flight ([FT3010](/docs/diagnostics/FT3010.md)) reports only what the analyzers can't see, and no longer reads the adapter's traits.
+- **Constraints are checked earlier.** A step that writes a `.ReadOnly()` item, or reads a `.WriteOnly()` one, is a build error ([FT1102](/docs/diagnostics/FT1102.md), [FT1415](/docs/diagnostics/FT1415.md)). Hermetic pre-flight ([FT3010](/docs/diagnostics/FT3010.md)) reports only what the analyzers can't see, and no longer reads the adapter's traits.
 - **Requirements on the storage are typed.** `.Persistent()` is an opt-in: every `Bind` arm's binding must implement `IPersistentMedium` on its medium half, or the arm doesn't compile. Files, directories, S3, HTTP, EF Core and Google Sheets do; memory and configuration don't. Pre-flight no longer fails a "raised" trait, and a ceiling above the store's capacity is simply no ceiling.
 - **Declaring both `.ReadOnly()` and `.WriteOnly()` throws** when the item is declared, as does a ceiling below 1.
-- **API.** `ItemConstraints` is a record of `ReadOnly`, `WriteOnly`, `MaxWriters` and `MaxReaders`; `Apply`, `Unsatisfied` and `Then` are removed. `IConstrainedItem.AdapterTraits` is removed. `PreFlightError.ConstraintUnsatisfied.Trait` and `RuntimeError.ConstraintViolated.TraitName` are renamed `Constraint`, and hold the restriction's name (`"ReadOnly"`, `"WriteOnly"`). `StorageTraits.WriteCapacity` and `ReadCapacity` are removed: a store's capacity is its service dependency's, and an item's ceiling is `.MaxWriters`/`.MaxReaders`.
+- **API.** `ItemConstraints` is a record of `ReadOnly`, `WriteOnly`, `MaxWriters` and `MaxReaders`; `Apply`, `Unsatisfied` and `Then` are removed. `IConstrainedItem.AdapterTraits` is removed. `PreFlightError.ConstraintUnsatisfied.Trait` and `RuntimeError.ConstraintViolated.TraitName` are renamed `Constraint`, and hold the constraint's name (`"ReadOnly"`, `"WriteOnly"`). `StorageTraits.WriteCapacity` and `ReadCapacity` are removed: a store's capacity is its service dependency's, and an item's ceiling is `.MaxWriters`/`.MaxReaders`.
 
 ### `Inspect*` is replaced by opt-in built-in checks
 
@@ -418,7 +418,7 @@ dotnet format analyzers --diagnostics FT0001 FT1005 FT1405 FT1416 FT1417 FT1418
 - **FT1406**: an item label must be a configuration key segment (no `:`, no `__`, no surrounding whitespace), or no `Flowthru:Catalog:<Label>` override could reach it.
 - **FT1102** also flags a configuration-bound item, or an item declared `.ReadOnly()`, used as a step output. **FT1415** flags an item declared `.WriteOnly()` used as a step input. **FT1425** flags a step output whose binding can only be read (see [A step may write only a binding whose halves can be written](#a-step-may-write-only-a-binding-whose-halves-can-be-written)).
 - **The catalog analyzers read helper-built declarations.** FT1102, FT1414, FT1415, FT1417, FT1419 and FT1425 now follow an anchor built by a helper in the same project whose body is the chain itself (an expression-bodied method or property, or a single `return`), and the source generator records such declarations for other projects. An item that a helper declares `.ReadOnly()`, or that a helper builds without `.Streamable()`, can now fail the build where it used to fail at pre-flight or when the view ran. FT1414 and FT1417 offer no fix when the place to change is inside the helper. See [Declarations the analyzers read](/docs/diagnostics/README.md#declarations-the-analyzers-read) for where the line is.
-- **FT1416**: a leftover `.Constrain(…)`. Its code fix rewrites it into restrictions and opt-ins.
+- **FT1416**: a leftover `.Constrain(…)`. Its code fix rewrites it into constraints and opt-ins.
 - **FT1426**: `.Bind(…)` called twice in one declaration. It has no fix: keep the binding you meant.
 - **FT1417**: a capability opt-in (`.Transient()`, `.Streamable()`, …) after `.Bind`. Its code fix moves it before `.Bind`.
 - **FT1418**: an assignment to a removed `StorageTraits` member. Its code fix deletes it.

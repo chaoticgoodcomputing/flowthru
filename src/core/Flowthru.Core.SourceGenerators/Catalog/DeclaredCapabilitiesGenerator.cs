@@ -13,9 +13,9 @@ namespace Flowthru.Core.SourceGenerators.Catalog;
 /// catalog item on a public catalog whose declaration it can read
 /// (<c>Declare(Item.Of&lt;T&gt;(…)…)</c>, inline or built by a helper; see
 /// <see cref="ItemDeclarationSyntax"/>), listing the opt-ins and use
-/// restrictions its chain calls, and why its binding can only be read, if it
+/// constraints its chain calls, and why its binding can only be read, if it
 /// can. FT1414 reads the opt-ins to judge a view on an item from another
-/// project, FT1102 and FT1415 read the restrictions to judge a step that
+/// project, FT1102 and FT1415 read the constraints to judge a step that
 /// writes or reads it, and FT1425 reads the binding's writability.
 /// </summary>
 [Generator]
@@ -44,7 +44,7 @@ public sealed class DeclaredCapabilitiesGenerator : IIncrementalGenerator
     string Catalog,
     string Property,
     EquatableArray Capabilities,
-    EquatableArray Restrictions,
+    EquatableArray Constraints,
     string? Unwritable
   )? Extract(GeneratorSyntaxContext ctx, System.Threading.CancellationToken ct)
   {
@@ -62,7 +62,7 @@ public sealed class DeclaredCapabilitiesGenerator : IIncrementalGenerator
       catalog.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
       property.Name,
       new EquatableArray(declaration.OptIns),
-      new EquatableArray(declaration.Restrictions),
+      new EquatableArray(declaration.Constraints),
       Unwritable(ctx.SemanticModel, declaration, ct)
     );
   }
@@ -117,7 +117,7 @@ public sealed class DeclaredCapabilitiesGenerator : IIncrementalGenerator
       string Catalog,
       string Property,
       EquatableArray Capabilities,
-      EquatableArray Restrictions,
+      EquatableArray Constraints,
       string? Unwritable
     )> items
   )
@@ -135,16 +135,16 @@ public sealed class DeclaredCapabilitiesGenerator : IIncrementalGenerator
     )
     {
       var capabilities = string.Concat(item.Capabilities.Values.Select(c => $", \"{c}\""));
-      var restrictions = item.Restrictions.Values.IsEmpty
+      var constraints = item.Constraints.Values.IsEmpty
         ? ""
-        : ", Restrictions = new[] { "
-          + string.Join(", ", item.Restrictions.Values.Select(r => $"\"{r}\""))
+        : ", Constraints = new[] { "
+          + string.Join(", ", item.Constraints.Values.Select(r => $"\"{r}\""))
           + " }";
       var unwritable = item.Unwritable is null
         ? ""
         : ", Unwritable = " + SymbolDisplay.FormatLiteral(item.Unwritable, quote: true);
       sb.AppendLine(
-        $"[assembly: global::Flowthru.Data.Catalog.DeclaredCapabilitiesAttribute(typeof({item.Catalog}), \"{item.Property}\"{capabilities}{restrictions}{unwritable})]"
+        $"[assembly: global::Flowthru.Data.Catalog.DeclaredCapabilitiesAttribute(typeof({item.Catalog}), \"{item.Property}\"{capabilities}{constraints}{unwritable})]"
       );
     }
     ctx.AddSource(
