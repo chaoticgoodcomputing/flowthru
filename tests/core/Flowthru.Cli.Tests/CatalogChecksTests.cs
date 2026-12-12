@@ -7,12 +7,12 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Flowthru.Cli.Tests;
 
 /// <summary>
-/// <c>flowthru catalog list --env &lt;name&gt;</c> prints the resolved
+/// <c>flowthru catalog checks --env &lt;name&gt;</c> prints the resolved
 /// checks × timings matrix of the registered flows, and runs nothing.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
-public class CatalogListTests
+public class CatalogChecksTests
 {
   public sealed record Order(string Id);
 
@@ -28,16 +28,17 @@ public class CatalogListTests
   }
 
   [Test]
-  public void CatalogList_ParsesAsItsOwnCommand_WithAnEnvironment()
+  public void CatalogChecks_ParsesAsItsOwnCommand_WithAnEnvironment()
   {
-    var parsed = ArgumentParser.Parse(new[] { "catalog", "list", "--env", "Staging" });
+    var parsed = ArgumentParser.Parse(new[] { "catalog", "checks", "--env", "Staging" });
 
-    Assert.That(parsed.ListCatalog, Is.True);
+    Assert.That(parsed.ListCatalogChecks, Is.True);
+    Assert.That(parsed.ListCatalog, Is.False);
     Assert.That(parsed.Environment, Is.EqualTo("Staging"));
   }
 
   [Test]
-  public async Task CatalogList_PrintsTheCheckTimingMatrix_AndRunsNothing()
+  public async Task CatalogChecks_PrintsTheCheckTimingMatrix_AndRunsNothing()
   {
     var output = new StringWriter();
     Console.SetOut(output);
@@ -45,7 +46,7 @@ public class CatalogListTests
     var ran = false;
 
     var exit = await FlowthruCli.RunStandaloneAsync(
-      new[] { "catalog", "list" },
+      new[] { "catalog", "checks" },
       services =>
         services.AddFlowthru(b =>
         {
@@ -96,14 +97,14 @@ public class CatalogListTests
   }
 
   [Test]
-  public async Task CatalogList_ListsObservations_AndOnDemandResourceChecks()
+  public async Task CatalogChecks_ListsObservations_AndOnDemandResourceChecks()
   {
     var output = new StringWriter();
     Console.SetOut(output);
     Console.SetError(new StringWriter());
 
     var exit = await FlowthruCli.RunStandaloneAsync(
-      new[] { "catalog", "list" },
+      new[] { "catalog", "checks" },
       services =>
         services.AddFlowthru(b =>
         {
@@ -143,9 +144,13 @@ public class CatalogListTests
   private sealed record WarehouseBinding : IBinding<IEnumerable<Order>>
   {
     public global::Flowthru.Data.Quality.StructuralChecks<
-      IEnumerable<CatalogListTests.Order>
+      IEnumerable<CatalogChecksTests.Order>
     > StructuralChecks =>
-      global::Flowthru.Data.Quality.StructuralChecks<IEnumerable<CatalogListTests.Order>>.Standard;
+      global::Flowthru
+        .Data
+        .Quality
+        .StructuralChecks<IEnumerable<CatalogChecksTests.Order>>
+        .Standard;
     public global::Flowthru.Data.Catalog.BindingTraits Traits =>
       global::Flowthru.Data.Catalog.BindingTraits.Default;
 
