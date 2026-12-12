@@ -38,6 +38,7 @@
 | FT1419  | Flowthru.Catalog    | Error    | Recorded metadata item isn't declared .Persistent()                               |
 | FT1420  | Flowthru.Catalog    | Error    | BindRecordedMetadata override returns an untyped binding                          |
 | FT1425  | Flowthru.Catalog    | Error    | Step output whose binding can only be read                                        |
+| FT1426  | Flowthru.Catalog    | Error    | Item declaration binds twice                                                      |
 | FT2001  | Flowthru.Validation | Error    | Single-producer invariant violated                                                |
 | FT2002  | Flowthru.Validation | Error    | Step type alignment violated                                                      |
 | FT2010  | Flowthru.Validation | Warning  | Schema property uses a set type that may not round-trip correctly                 |
@@ -56,6 +57,7 @@
 | FT3013  | Flowthru.Validation | Error    | Pre-flight: a step writes an item its Catalog Developer bound read-only           |
 | FT3014  | Flowthru.Validation | Error    | Pre-flight: the cache manifest is newer or unreadable and was not overwritten     |
 | FT3015  | Flowthru.Validation | Error    | Pre-flight: a check asks for a timing a step's use of its item can't honor        |
+| FT3016  | Flowthru.Validation | Error    | Pre-flight: a slice pattern or flow label matches nothing                         |
 | FT3020  | Flowthru.Validation | Error    | Pre-flight: recorded state is at an older version and needs flowthru migrate      |
 | FT3021  | Flowthru.Validation | Error    | Pre-flight: recorded metadata is newer or unreadable and was not overwritten      |
 | FT3022  | Flowthru.Validation | Error    | Pre-flight: a staging item has no rung to publish it to its item                  |
