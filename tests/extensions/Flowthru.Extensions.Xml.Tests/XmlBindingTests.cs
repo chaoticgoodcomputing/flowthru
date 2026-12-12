@@ -84,7 +84,9 @@ public class XmlBindingTests
   [Test]
   public void TheFormat_NeitherStreamsNorStages()
   {
-    var binding = Item.Of<XmlTestItem>("Manifest").Bind(b => b.Xml().OnLocal(LocalRoot.Data).At("m.xml")).Binding!;
+    var binding = Item.Of<XmlTestItem>("Manifest")
+      .Bind(b => b.Xml().OnLocal(LocalRoot.Data).At("m.xml"))
+      .Binding!;
 
     Assert.That(
       typeof(IStagedWriteBinding<XmlTestItem>).IsAssignableFrom(typeof(XmlFormat<XmlTestItem>)),

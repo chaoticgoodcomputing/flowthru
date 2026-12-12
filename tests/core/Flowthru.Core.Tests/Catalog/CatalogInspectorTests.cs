@@ -58,12 +58,16 @@ public class CatalogInspectorTests
 
     public IItem<IEnumerable<Order>> Totals =>
       Declare(
-        Item.Of<IEnumerable<Order>>("Totals").Staged().Bind(b => b.Json().OnLocal(LocalRoot.Data).At("totals.json"))
+        Item.Of<IEnumerable<Order>>("Totals")
+          .Staged()
+          .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("totals.json"))
       );
 
     public IItem<IEnumerable<Order>> Scratch =>
       Declare(
-        Item.Of<IEnumerable<Order>>("Scratch").Transient().Bind(b => b.Json().OnLocal(LocalRoot.Data).At("s.json"))
+        Item.Of<IEnumerable<Order>>("Scratch")
+          .Transient()
+          .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("s.json"))
       );
 
     public IItem<int> Counter => Declare(Item.Of<int>("Counter"));
@@ -83,7 +87,9 @@ public class CatalogInspectorTests
             (env, b) =>
               env switch
               {
-                Deployment.Development => b.Json().OnLocal(LocalRoot.Data).At(".flowthru/cache.json"),
+                Deployment.Development => b.Json()
+                  .OnLocal(LocalRoot.Data)
+                  .At(".flowthru/cache.json"),
                 Deployment.Production => b.Json().OnLocal(LocalRoot.Data).At("state/cache.json"),
               }
           )

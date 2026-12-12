@@ -127,7 +127,8 @@ public class ParquetBindingTests
       .Bind(b =>
         b.Parquet()
           .WithOptions(new ParquetItemOptions<FlatRow> { UseBigDecimal = true })
-          .OnLocal(LocalRoot.Data).At("rows.parquet")
+          .OnLocal(LocalRoot.Data)
+          .At("rows.parquet")
       )
       .Binding!;
 

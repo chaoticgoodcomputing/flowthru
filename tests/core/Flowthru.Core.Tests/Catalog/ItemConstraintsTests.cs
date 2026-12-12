@@ -130,7 +130,9 @@ public class ItemConstraintsTests
   [Test]
   public void Persistent_IsAnOptIn_ThatTheDeclaredItemCarries()
   {
-    var anchor = Item.Of<string>("Notes").Persistent().Bind(b => b.Text().OnLocal(LocalRoot.Data).At("notes.txt"));
+    var anchor = Item.Of<string>("Notes")
+      .Persistent()
+      .Bind(b => b.Text().OnLocal(LocalRoot.Data).At("notes.txt"));
 
     var item = (Item<string>)TestItems.Bind(anchor);
 

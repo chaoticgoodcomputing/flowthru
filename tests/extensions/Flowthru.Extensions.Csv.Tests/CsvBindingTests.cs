@@ -108,8 +108,9 @@ public class CsvBindingTests
     var resolved = context.Resolve("Rows", binding);
     var loaded = resolved.CreateAdapter(context).Load().Run().GetAwaiter().GetResult();
 
-    var medium = ((FileBinding<IEnumerable<FlatRow>, CsvFormat<FlatRow>, LocalMedium>)resolved)
-      .MediumPart;
+    var medium = (
+      (FileBinding<IEnumerable<FlatRow>, CsvFormat<FlatRow>, LocalMedium>)resolved
+    ).MediumPart;
     Assert.That(medium.Root, Is.EqualTo(LocalRoot.Data));
     Assert.That(medium.Path, Is.EqualTo("_01_Raw/rows.csv"));
     var rows = ((EffResult<IEnumerable<FlatRow>>.Success)loaded).Value.ToList();
@@ -169,7 +170,9 @@ public class CsvBindingTests
     File.WriteAllText(Path.Combine(_root, "_01_Raw", "b.csv"), "Id,Name,Value\n2,beta,2.5\n");
     var context = new BindingContext().WithRoot(LocalRoot.Data, _root);
     var binding = Item.Of<DirectoryOf<IEnumerable<FlatRow>>>("Parts")
-      .Bind(b => b.Directory(f => f.Csv().WithNullValues(["NA"])).OnLocal(LocalRoot.Data).At("_01_Raw"))
+      .Bind(b =>
+        b.Directory(f => f.Csv().WithNullValues(["NA"])).OnLocal(LocalRoot.Data).At("_01_Raw")
+      )
       .Binding!;
 
     Assert.That(binding.Values["FilePattern"], Is.EqualTo("*.csv"));

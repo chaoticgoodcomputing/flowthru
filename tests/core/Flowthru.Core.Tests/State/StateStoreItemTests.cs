@@ -70,10 +70,16 @@ public class StateStoreItemTests
   public sealed class DataCatalog : CatalogAbstract
   {
     public IItem<IEnumerable<Row>> Input =>
-      Declare(Item.Of<IEnumerable<Row>>("Input").Bind(b => b.Json().OnLocal(LocalRoot.Data).At("input.json")));
+      Declare(
+        Item.Of<IEnumerable<Row>>("Input")
+          .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("input.json"))
+      );
 
     public IItem<IEnumerable<Row>> Output =>
-      Declare(Item.Of<IEnumerable<Row>>("Output").Bind(b => b.Json().OnLocal(LocalRoot.Data).At("output.json")));
+      Declare(
+        Item.Of<IEnumerable<Row>>("Output")
+          .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("output.json"))
+      );
   }
 
   private string _dir = null!;

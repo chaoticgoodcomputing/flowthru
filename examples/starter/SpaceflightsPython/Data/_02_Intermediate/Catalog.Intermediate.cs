@@ -8,12 +8,20 @@ public partial class Catalog
   public IItem<IEnumerable<PreprocessedCompanySchema>> PreprocessedCompanies =>
     Declare(
       Item.Of<IEnumerable<PreprocessedCompanySchema>>("PreprocessedCompanies")
-        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_02_Intermediate/Datasets/preprocessed_companies.parquet"))
+        .Bind(b =>
+          b.Parquet()
+            .OnLocal(LocalRoot.Data)
+            .At("_02_Intermediate/Datasets/preprocessed_companies.parquet")
+        )
     );
 
   public IItem<IEnumerable<PreprocessedShuttleSchema>> PreprocessedShuttles =>
     Declare(
       Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
-        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_02_Intermediate/Datasets/preprocessed_shuttles.parquet"))
+        .Bind(b =>
+          b.Parquet()
+            .OnLocal(LocalRoot.Data)
+            .At("_02_Intermediate/Datasets/preprocessed_shuttles.parquet")
+        )
     );
 }

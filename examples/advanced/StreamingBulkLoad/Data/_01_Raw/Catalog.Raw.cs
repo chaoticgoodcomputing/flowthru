@@ -25,7 +25,8 @@ public partial class Catalog
             .WithOptions(
               new ParquetItemOptions<TransactionRecord> { RowGroupSize = WriteRowGroupSize }
             )
-            .OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/transactions.parquet")
+            .OnLocal(LocalRoot.Data)
+            .At("_01_Raw/Datasets/transactions.parquet")
         )
     );
 

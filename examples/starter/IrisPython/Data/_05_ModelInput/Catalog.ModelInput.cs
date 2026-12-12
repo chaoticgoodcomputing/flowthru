@@ -11,13 +11,17 @@ public partial class Catalog
   public IItem<IEnumerable<FeatureVectorSchema>> TrainX =>
     Declare(
       Item.Of<IEnumerable<FeatureVectorSchema>>("TrainX")
-        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_05_ModelInput/Datasets/train_x.parquet"))
+        .Bind(b =>
+          b.Parquet().OnLocal(LocalRoot.Data).At("_05_ModelInput/Datasets/train_x.parquet")
+        )
     );
 
   public IItem<IEnumerable<TargetLabelSchema>> TrainY =>
     Declare(
       Item.Of<IEnumerable<TargetLabelSchema>>("TrainY")
-        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_05_ModelInput/Datasets/train_y.parquet"))
+        .Bind(b =>
+          b.Parquet().OnLocal(LocalRoot.Data).At("_05_ModelInput/Datasets/train_y.parquet")
+        )
     );
 
   public IItem<IEnumerable<FeatureVectorSchema>> TestX =>

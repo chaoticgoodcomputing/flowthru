@@ -27,7 +27,9 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<ShuttleRawSchema>>("RawShuttles")
         .CheckConformsToSchema()
-        .Bind(b => b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/shuttles.xlsx"))
+        .Bind(b =>
+          b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/shuttles.xlsx")
+        )
     );
 
   /// <summary>Reference model input table from Kedro pipeline (for validation).</summary>
@@ -35,6 +37,8 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<KedroModelInputSchema>>("KedroModelInputTable")
         .CheckConformsToSchema()
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/kedro_model_input_table.csv"))
+        .Bind(b =>
+          b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/kedro_model_input_table.csv")
+        )
     );
 }

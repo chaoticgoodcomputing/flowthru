@@ -87,7 +87,8 @@ public class ParquetItemTests
   public void EnumerableParquet_BuildsItemWithExpectedLabel()
   {
     var item = TestItems.Bind(
-      Item.Of<IEnumerable<FlatRow>>("rows").Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("ignored.parquet"))
+      Item.Of<IEnumerable<FlatRow>>("rows")
+        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("ignored.parquet"))
     );
     Assert.That(item.Label, Is.EqualTo("rows"));
   }

@@ -40,7 +40,10 @@ public class HandBuiltCatalogTests
   public sealed class ShardCatalog : CatalogAbstract
   {
     public IItem<string> Notes =>
-      Declare(Item.Of<string>("Notes").Bind(b => b.Text().OnLocal(LocalRoot.Data).At("_03_Primary/notes.txt")));
+      Declare(
+        Item.Of<string>("Notes")
+          .Bind(b => b.Text().OnLocal(LocalRoot.Data).At("_03_Primary/notes.txt"))
+      );
 
     public IItem<int> Seed =>
       Declare(Item.Of<int>("Seed").Bind(b => b.Using<SeedService>().Read(s => s.Value)));
@@ -51,7 +54,9 @@ public class HandBuiltCatalogTests
   [Test]
   public async Task WithBindingContext_ResolvesPathsUnderTheRootsItBinds()
   {
-    var catalog = new ShardCatalog().WithBindingContext(new BindingContext().WithRoot(LocalRoot.Data, _root));
+    var catalog = new ShardCatalog().WithBindingContext(
+      new BindingContext().WithRoot(LocalRoot.Data, _root)
+    );
 
     await catalog.Notes.Save("hello").Run();
 

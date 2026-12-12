@@ -9,14 +9,18 @@ public partial class Catalog
   public IItem<IEnumerable<ModelInputSchema>> ModelInputTable =>
     Declare(
       Item.Of<IEnumerable<ModelInputSchema>>("ModelInputTable")
-        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/model_input_table.parquet"))
+        .Bind(b =>
+          b.Parquet().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/model_input_table.parquet")
+        )
     );
 
   /// <summary>Model input table exported as minified JSON.</summary>
   public IItem<IEnumerable<ModelInputSchema>> ModelInputTableJsonMinified =>
     Declare(
       Item.Of<IEnumerable<ModelInputSchema>>("ModelInputTableJsonMinified")
-        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/model_input_table.min.json"))
+        .Bind(b =>
+          b.Json().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/model_input_table.min.json")
+        )
     );
 
   /// <summary>Model input table exported as CSV (for debugging).</summary>

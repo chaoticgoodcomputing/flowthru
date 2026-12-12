@@ -108,17 +108,19 @@ public sealed class LocalRootAnalyzer : DiagnosticAnalyzer
   /// value, or an interpolated string's leading text
   /// (<c>$"_03_Primary/{name}.parquet"</c> starts <c>_03_Primary/</c>).
   /// </summary>
-  private static string? ReadablePrefix(SyntaxNodeAnalysisContext context, ExpressionSyntax argument)
+  private static string? ReadablePrefix(
+    SyntaxNodeAnalysisContext context,
+    ExpressionSyntax argument
+  )
   {
     if (
-      context.SemanticModel.GetConstantValue(argument, context.CancellationToken)
-      is { HasValue: true, Value: string path }
+      context.SemanticModel.GetConstantValue(argument, context.CancellationToken) is
+      { HasValue: true, Value: string path }
     )
       return path;
-    return argument is InterpolatedStringExpressionSyntax
-    {
-      Contents: { Count: > 0 } contents,
-    } && contents[0] is InterpolatedStringTextSyntax text
+    return
+      argument is InterpolatedStringExpressionSyntax { Contents: { Count: > 0 } contents }
+      && contents[0] is InterpolatedStringTextSyntax text
       ? text.TextToken.ValueText
       : null;
   }

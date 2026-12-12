@@ -8,7 +8,11 @@ public partial class CoreCatalog
   public IItem<IEnumerable<CountryTransactionSummarySchema>> CountryTransactionSummary =>
     Declare(
       Item.Of<IEnumerable<CountryTransactionSummarySchema>>("CountryTransactionSummary")
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_08_Reporting/Datasets/country_transaction_summary.csv"))
+        .Bind(b =>
+          b.Csv()
+            .OnLocal(LocalRoot.Data)
+            .At("_08_Reporting/Datasets/country_transaction_summary.csv")
+        )
     );
 
   public IItem<byte[]> DollarsChart =>
@@ -20,7 +24,9 @@ public partial class CoreCatalog
   public IItem<byte[]> TransactionsChart =>
     Declare(
       Item.Of<byte[]>("TransactionsChart")
-        .Bind(b => b.Binary().OnLocal(LocalRoot.Data).At("_08_Reporting/Charts/transactions_chart.png"))
+        .Bind(b =>
+          b.Binary().OnLocal(LocalRoot.Data).At("_08_Reporting/Charts/transactions_chart.png")
+        )
     );
 
   public IItem<byte[]> UsersChart =>

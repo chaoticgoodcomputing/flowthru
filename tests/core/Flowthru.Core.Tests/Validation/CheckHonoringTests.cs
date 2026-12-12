@@ -105,7 +105,9 @@ public class CheckHonoringTests
   public void AnItem_GivesItsOwnChecks_UsedWhole()
   {
     var item = TestItems.Bind(
-      Item.Of<IEnumerable<Row>>("rows").Streamable().Bind(b => b.Json().OnLocal(LocalRoot.Data).At("rows.json"))
+      Item.Of<IEnumerable<Row>>("rows")
+        .Streamable()
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("rows.json"))
     );
 
     var checking = ((IItem)item).Checking;
@@ -118,7 +120,9 @@ public class CheckHonoringTests
   public void AStreamView_GivesItsOriginsChecks_Streamed()
   {
     var item = TestItems.Bind(
-      Item.Of<IEnumerable<Row>>("rows").Streamable().Bind(b => b.Json().OnLocal(LocalRoot.Data).At("rows.json"))
+      Item.Of<IEnumerable<Row>>("rows")
+        .Streamable()
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("rows.json"))
     );
 
     var checking = ((IItem)item.AsStream()).Checking;

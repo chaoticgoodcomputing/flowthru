@@ -12,7 +12,9 @@ public partial class Catalog
   public IItem<IEnumerable<ShuttleCapacityReport>> ShuttleCapacityReport =>
     Declare(
       Item.Of<IEnumerable<ShuttleCapacityReport>>("ShuttleCapacityReport")
-        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_08_Reporting/Datasets/shuttle_capacity_report.json"))
+        .Bind(b =>
+          b.Json().OnLocal(LocalRoot.Data).At("_08_Reporting/Datasets/shuttle_capacity_report.json")
+        )
     );
 
   public IItem<GenericChart> ShuttlePassengerCapacityChart =>

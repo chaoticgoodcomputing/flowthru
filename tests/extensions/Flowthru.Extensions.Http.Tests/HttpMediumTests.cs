@@ -75,10 +75,9 @@ public class HttpMediumTests
 
     var resolved =
       (FileBinding<IEnumerable<HttpBackedRow>, JsonArrayFormat<HttpBackedRow>, HttpMedium>)
-        new BindingContext(configuration: configuration).WithRoot(LocalRoot.Data, "/data-root").Resolve(
-          "Rows",
-          Rows()
-        );
+        new BindingContext(configuration: configuration)
+          .WithRoot(LocalRoot.Data, "/data-root")
+          .Resolve("Rows", Rows());
 
     Assert.That(resolved.MediumPart.Location, Is.EqualTo("http://mirror.example/rows.json"));
   }

@@ -40,7 +40,9 @@ public class CatalogListTests
 
     public IItem<IEnumerable<Order>> Totals =>
       Declare(
-        Item.Of<IEnumerable<Order>>("Totals").Staged().Bind(b => b.Json().OnLocal(LocalRoot.Data).At("totals.json"))
+        Item.Of<IEnumerable<Order>>("Totals")
+          .Staged()
+          .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("totals.json"))
       );
 
     public IItem<int> Remote => Declare(Item.Of<int>("Remote").Bind(_ => new RemoteBinding()));

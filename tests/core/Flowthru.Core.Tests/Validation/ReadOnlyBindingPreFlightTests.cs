@@ -226,7 +226,10 @@ public class ReadOnlyBindingPreFlightTests
       Declare(Item.Of<string>("Feed").Bind(b => b.Text().On(new FeedMedium("feed.txt"))));
 
     public IItem<string> Report =>
-      Declare(Item.Of<string>("Report").Bind(_ => new ReportFormat().OnLocal(LocalRoot.Data).At("report.txt")));
+      Declare(
+        Item.Of<string>("Report")
+          .Bind(_ => new ReportFormat().OnLocal(LocalRoot.Data).At("report.txt"))
+      );
 
     public IItem<DirectoryOf<string>> Reports =>
       Declare(

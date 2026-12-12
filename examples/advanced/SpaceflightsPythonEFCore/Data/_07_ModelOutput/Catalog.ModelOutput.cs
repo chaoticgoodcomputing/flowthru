@@ -13,7 +13,9 @@ public partial class Catalog
   public IItem<ModelMetrics> ModelMetrics =>
     Declare(
       Item.Of<ModelMetrics>("ModelMetrics")
-        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_07_ModelOutput/Datasets/model_metrics.json"))
+        .Bind(b =>
+          b.Json().OnLocal(LocalRoot.Data).At("_07_ModelOutput/Datasets/model_metrics.json")
+        )
     );
 
   public IItem<IEnumerable<ModelPredictions>> ModelPredictions =>

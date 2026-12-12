@@ -42,7 +42,13 @@ public class ExcelBindingTests
     var binding =
       (FileBinding<IEnumerable<NullableProductRow>, ExcelFormat<NullableProductRow>, LocalMedium>)
         Item.Of<IEnumerable<NullableProductRow>>("Products")
-          .Bind(b => b.Excel().WithSheet("First").WithNullValues(["NA"]).OnLocal(LocalRoot.Data).At("products.xlsx"))
+          .Bind(b =>
+            b.Excel()
+              .WithSheet("First")
+              .WithNullValues(["NA"])
+              .OnLocal(LocalRoot.Data)
+              .At("products.xlsx")
+          )
           .Binding!;
 
     Assert.That(binding.Format, Is.EqualTo("excel"));

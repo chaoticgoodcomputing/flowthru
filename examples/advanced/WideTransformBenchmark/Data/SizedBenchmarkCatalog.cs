@@ -35,7 +35,9 @@ public class SizedBenchmarkCatalog : CatalogAbstract
   /// container, so they're given the Data root's directory directly.
   /// </summary>
   public static SizedBenchmarkCatalog Under(string dataPath, int rowCount) =>
-    new SizedBenchmarkCatalog(rowCount).WithBindingContext(new BindingContext().WithRoot(LocalRoot.Data, dataPath));
+    new SizedBenchmarkCatalog(rowCount).WithBindingContext(
+      new BindingContext().WithRoot(LocalRoot.Data, dataPath)
+    );
 
   /// <summary>
   /// The fabricated multi-column readings dataset, written once per size by

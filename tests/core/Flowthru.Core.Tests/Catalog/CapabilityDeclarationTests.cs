@@ -62,7 +62,10 @@ public class CapabilityDeclarationTests
       );
 
     public IItem<IEnumerable<Order>> Plain =>
-      Declare(Item.Of<IEnumerable<Order>>("Plain").Bind(b => b.Json().OnLocal(LocalRoot.Data).At("plain.json")));
+      Declare(
+        Item.Of<IEnumerable<Order>>("Plain")
+          .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("plain.json"))
+      );
   }
 
   private Shop Catalog(Deployment environment, IConfiguration? configuration = null)
@@ -156,7 +159,8 @@ public class CapabilityDeclarationTests
   [Test]
   public void AnOptInAfterBind_Throws()
   {
-    var bound = Item.Of<IEnumerable<Order>>("Orders").Bind(b => b.Json().OnLocal(LocalRoot.Data).At("o.json"));
+    var bound = Item.Of<IEnumerable<Order>>("Orders")
+      .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("o.json"));
 
     Assert.That(
       () => bound.Streamable(),

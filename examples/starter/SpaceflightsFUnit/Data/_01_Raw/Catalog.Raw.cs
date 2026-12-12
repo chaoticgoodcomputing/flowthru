@@ -114,7 +114,9 @@ public partial class Catalog
           condition: r => r.DuplicateValues(s => s.Id).MustBe(0),
           label: "ids should be unique"
         )
-        .Bind(b => b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/shuttles.xlsx"))
+        .Bind(b =>
+          b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/shuttles.xlsx")
+        )
     );
 
 #if FUNIT_ENABLED

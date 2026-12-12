@@ -22,8 +22,7 @@ public static class TestItems
     new BindingContext().WithRoot(LocalRoot.Data, DataDirectory);
 
   /// <summary>Where <see cref="LocalRoot.Data"/> is in <see cref="DefaultContext"/>.</summary>
-  public static string DataDirectory =>
-    Path.Combine(Path.GetTempPath(), "flowthru-test-items");
+  public static string DataDirectory => Path.Combine(Path.GetTempPath(), "flowthru-test-items");
 
   /// <summary>
   /// Bind <paramref name="item"/> as a one-item catalog would, against

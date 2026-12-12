@@ -24,12 +24,22 @@ public class BindingHalvesAndLaws(string subject) : IAndLaws
     new()
     {
       ["BinaryFormat"] = () =>
-        FormatHalf(Item.Of<byte[]>("Blob").Bind(b => b.Binary().OnLocal(LocalRoot.Data).At("blob.bin")).Binding!),
+        FormatHalf(
+          Item.Of<byte[]>("Blob")
+            .Bind(b => b.Binary().OnLocal(LocalRoot.Data).At("blob.bin"))
+            .Binding!
+        ),
       ["TextFormat"] = () =>
-        FormatHalf(Item.Of<string>("Notes").Bind(b => b.Text().OnLocal(LocalRoot.Data).At("notes.txt")).Binding!),
+        FormatHalf(
+          Item.Of<string>("Notes")
+            .Bind(b => b.Text().OnLocal(LocalRoot.Data).At("notes.txt"))
+            .Binding!
+        ),
       ["JsonFormat"] = () =>
         FormatHalf(
-          Item.Of<JsonExtSingletonRow>("Row").Bind(b => b.Json().OnLocal(LocalRoot.Data).At("row.json")).Binding!
+          Item.Of<JsonExtSingletonRow>("Row")
+            .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("row.json"))
+            .Binding!
         ),
       ["JsonArrayFormat"] = () =>
         FormatHalf(
@@ -38,7 +48,11 @@ public class BindingHalvesAndLaws(string subject) : IAndLaws
             .Binding!
         ),
       ["LocalMedium"] = () =>
-        MediumHalf(Item.Of<string>("Notes").Bind(b => b.Text().OnLocal(LocalRoot.Data).At("notes.txt")).Binding!),
+        MediumHalf(
+          Item.Of<string>("Notes")
+            .Bind(b => b.Text().OnLocal(LocalRoot.Data).At("notes.txt"))
+            .Binding!
+        ),
       ["DirectoryBinding"] = () =>
         Item.Of<DirectoryOf<JsonExtSingletonRow>>("Docs")
           .Bind(b => b.Directory(f => f.Json()).OnLocal(LocalRoot.Data).At("docs"))

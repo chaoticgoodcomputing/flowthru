@@ -8,6 +8,10 @@ public partial class CoreCatalog
   public IItem<IEnumerable<RetailTransactionIntermediateSchema>> AllRetailTransactions =>
     Declare(
       Item.Of<IEnumerable<RetailTransactionIntermediateSchema>>("AllRetailTransactions")
-        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_02_Intermediate/Datasets/all_retail_transactions.parquet"))
+        .Bind(b =>
+          b.Parquet()
+            .OnLocal(LocalRoot.Data)
+            .At("_02_Intermediate/Datasets/all_retail_transactions.parquet")
+        )
     );
 }

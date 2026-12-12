@@ -80,10 +80,9 @@ public class S3MediumTests
 
     var resolved =
       (FileBinding<IEnumerable<S3Order>, JsonArrayFormat<S3Order>, S3Medium>)
-        new BindingContext(configuration: configuration).WithRoot(LocalRoot.Data, "/data-root").Resolve(
-          "Orders",
-          Orders()
-        );
+        new BindingContext(configuration: configuration)
+          .WithRoot(LocalRoot.Data, "/data-root")
+          .Resolve("Orders", Orders());
 
     Assert.That(resolved.MediumPart, Is.EqualTo(new S3Medium("staging", "orders.json")));
   }

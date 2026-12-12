@@ -39,7 +39,8 @@ public partial class Catalog
             env switch
             {
               Development => b.Parquet()
-                .OnLocal(LocalRoot.Data).At("_02_Intermediate/Datasets/preprocessed_companies.parquet"),
+                .OnLocal(LocalRoot.Data)
+                .At("_02_Intermediate/Datasets/preprocessed_companies.parquet"),
               Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreQuery(),
             }
         )
@@ -61,7 +62,8 @@ public partial class Catalog
             env switch
             {
               Development => b.Parquet()
-                .OnLocal(LocalRoot.Data).At("_02_Intermediate/Datasets/preprocessed_shuttles.parquet"),
+                .OnLocal(LocalRoot.Data)
+                .At("_02_Intermediate/Datasets/preprocessed_shuttles.parquet"),
               Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreQuery(),
             }
         )

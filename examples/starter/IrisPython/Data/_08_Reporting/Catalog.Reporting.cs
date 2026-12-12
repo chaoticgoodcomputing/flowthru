@@ -11,6 +11,8 @@ public partial class Catalog
   public IItem<AccuracyReportSchema> AccuracyReport =>
     Declare(
       Item.Of<AccuracyReportSchema>("AccuracyReport")
-        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_08_Reporting/Datasets/accuracy_report.json"))
+        .Bind(b =>
+          b.Json().OnLocal(LocalRoot.Data).At("_08_Reporting/Datasets/accuracy_report.json")
+        )
     );
 }

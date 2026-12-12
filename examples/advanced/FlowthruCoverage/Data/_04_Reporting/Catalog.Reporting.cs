@@ -11,13 +11,17 @@ public partial class Catalog
   public IItem<IEnumerable<PivotCoverageRow>> PivotCoverage =>
     Declare(
       Item.Of<IEnumerable<PivotCoverageRow>>("PivotCoverage")
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/coverage_heatmap.csv"))
+        .Bind(b =>
+          b.Csv().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/coverage_heatmap.csv")
+        )
     );
 
   public IItem<byte[]> CoverageHeatmap =>
     Declare(
       Item.Of<byte[]>("CoverageHeatmap")
-        .Bind(b => b.Binary().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/coverage_heatmap.png"))
+        .Bind(b =>
+          b.Binary().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/coverage_heatmap.png")
+        )
     );
 
   /// <summary>
@@ -29,7 +33,11 @@ public partial class Catalog
   public IItem<IEnumerable<ProvenanceIcicleNode>> ProvenanceIcicleCoverage =>
     Declare(
       Item.Of<IEnumerable<ProvenanceIcicleNode>>("ProvenanceIcicleCoverage")
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/icicle_coverage_provenance.csv"))
+        .Bind(b =>
+          b.Csv()
+            .OnLocal(LocalRoot.Data)
+            .At("_04_Reporting/Datasets/icicle_coverage_provenance.csv")
+        )
     );
 
   /// <summary>
@@ -42,7 +50,8 @@ public partial class Catalog
       Item.Of<DirectoryOf<byte[]>>("ProvenanceCoverageIcicles")
         .Bind(b =>
           b.Directory(file => file.Binary())
-            .OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/icicles_provenance")
+            .OnLocal(LocalRoot.Data)
+            .At("_04_Reporting/Datasets/icicles_provenance")
             .WithFilePattern("*.svg")
         )
     );
@@ -63,14 +72,18 @@ public partial class Catalog
   public IItem<IEnumerable<MethodHitSummaryRow>> UncoveredMethodHits =>
     Declare(
       Item.Of<IEnumerable<MethodHitSummaryRow>>("UncoveredMethodHits")
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/uncovered_method_hits.csv"))
+        .Bind(b =>
+          b.Csv().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/uncovered_method_hits.csv")
+        )
     );
 
   /// <summary>Methods with zero total hits — method-name variant (overloads collapsed).</summary>
   public IItem<IEnumerable<MethodHitSummaryRow>> UncoveredMethodNames =>
     Declare(
       Item.Of<IEnumerable<MethodHitSummaryRow>>("UncoveredMethodNames")
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/uncovered_method_names.csv"))
+        .Bind(b =>
+          b.Csv().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/uncovered_method_names.csv")
+        )
     );
 
   /// <summary>
@@ -82,13 +95,17 @@ public partial class Catalog
   public IItem<byte[]> UnitCoverageReport =>
     Declare(
       Item.Of<byte[]>("UnitCoverageReport")
-        .Bind(b => b.Binary().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/unit_coverage_report.md"))
+        .Bind(b =>
+          b.Binary().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/unit_coverage_report.md")
+        )
     );
 
   /// <summary>Per-source-package coverage rolled up to the maximum across test projects.</summary>
   public IItem<IEnumerable<PackageCoverageMaxRow>> PackageCoverageMax =>
     Declare(
       Item.Of<IEnumerable<PackageCoverageMaxRow>>("PackageCoverageMax")
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/package_coverage_max.csv"))
+        .Bind(b =>
+          b.Csv().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/package_coverage_max.csv")
+        )
     );
 }

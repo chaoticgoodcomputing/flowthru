@@ -68,7 +68,10 @@ public class Program
     // flow factories below; no DI registration needed because each shard
     // is bound to a specific country. They bind against the same root
     // directory and configuration overrides the host gives CoreCatalog.
-    var shardContext = new BindingContext(configuration: configuration).WithRoot(LocalRoot.Data, dataPath);
+    var shardContext = new BindingContext(configuration: configuration).WithRoot(
+      LocalRoot.Data,
+      dataPath
+    );
     var shardCatalogs = countries
       .Select(c => new CountryShardCatalog(c).WithBindingContext(shardContext))
       .ToList();

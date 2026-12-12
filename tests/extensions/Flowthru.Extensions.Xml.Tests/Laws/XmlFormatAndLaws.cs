@@ -11,5 +11,9 @@ namespace Flowthru.Extensions.Xml.Tests.Laws;
 public class XmlFormatAndLaws : IAndLaws
 {
   protected override object CreateSubject() =>
-    FormatHalf(Item.Of<XmlTestItem>("Manifest").Bind(b => b.Xml().OnLocal(LocalRoot.Data).At("manifest.xml")).Binding!);
+    FormatHalf(
+      Item.Of<XmlTestItem>("Manifest")
+        .Bind(b => b.Xml().OnLocal(LocalRoot.Data).At("manifest.xml"))
+        .Binding!
+    );
 }

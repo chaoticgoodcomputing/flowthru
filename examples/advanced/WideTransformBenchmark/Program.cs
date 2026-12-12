@@ -156,7 +156,9 @@ public static class Program
   {
     var sizes = BenchmarkRunner.ResolveSizes();
     var dataPath = Path.Combine(basePath, "Data");
-    var catalog = new Catalog().WithBindingContext(new BindingContext().WithRoot(LocalRoot.Data, dataPath));
+    var catalog = new Catalog().WithBindingContext(
+      new BindingContext().WithRoot(LocalRoot.Data, dataPath)
+    );
 
     Console.WriteLine(
       $"Wide-transform benchmark: sizes [{string.Join(", ", sizes.Select(s => s.ToString("N0", CultureInfo.InvariantCulture)))}]"

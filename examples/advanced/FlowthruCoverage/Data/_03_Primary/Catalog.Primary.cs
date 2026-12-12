@@ -23,13 +23,17 @@ public partial class Catalog
   public IItem<IEnumerable<MethodHitSummaryRow>> MethodHitSummary =>
     Declare(
       Item.Of<IEnumerable<MethodHitSummaryRow>>("MethodHitSummary")
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/method_hit_summary.csv"))
+        .Bind(b =>
+          b.Csv().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/method_hit_summary.csv")
+        )
     );
 
   /// <summary>Method-name-only summary with overloads collapsed.</summary>
   public IItem<IEnumerable<MethodHitSummaryRow>> MethodNameSummary =>
     Declare(
       Item.Of<IEnumerable<MethodHitSummaryRow>>("MethodNameSummary")
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/method_name_summary.csv"))
+        .Bind(b =>
+          b.Csv().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/method_name_summary.csv")
+        )
     );
 }

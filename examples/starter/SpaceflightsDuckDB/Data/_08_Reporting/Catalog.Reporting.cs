@@ -14,13 +14,17 @@ public partial class Catalog
       Item.Of<IEnumerable<CompanySummarySchema>>("CompanySummaries")
         // The DuckDB transforms read or write it in place.
         .ByteAddressable()
-        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_08_Reporting/Datasets/company_summaries.parquet"))
+        .Bind(b =>
+          b.Parquet().OnLocal(LocalRoot.Data).At("_08_Reporting/Datasets/company_summaries.parquet")
+        )
     );
 
   /// <summary>Top-rated companies report.</summary>
   public IItem<IEnumerable<CompanyRatingReport>> CompanyRatingReport =>
     Declare(
       Item.Of<IEnumerable<CompanyRatingReport>>("CompanyRatingReport")
-        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_08_Reporting/Datasets/company_rating_report.json"))
+        .Bind(b =>
+          b.Json().OnLocal(LocalRoot.Data).At("_08_Reporting/Datasets/company_rating_report.json")
+        )
     );
 }

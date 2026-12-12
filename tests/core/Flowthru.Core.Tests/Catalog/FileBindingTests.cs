@@ -53,7 +53,8 @@ public class FileBindingTests
     var value = new JsonExtSingletonRow { Id = 7, Name = "seven" };
 
     var loaded = RoundTrip(
-      Item.Of<JsonExtSingletonRow>("Row").Bind(b => b.Json().OnLocal(LocalRoot.Data).At("row.json")),
+      Item.Of<JsonExtSingletonRow>("Row")
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("row.json")),
       value
     );
 
@@ -125,7 +126,8 @@ public class FileBindingTests
   [Test]
   public void Text_RoundTripsThroughBind()
   {
-    var binding = Item.Of<string>("Notes").Bind(b => b.Text().OnLocal(LocalRoot.Data).At("notes.txt"));
+    var binding = Item.Of<string>("Notes")
+      .Bind(b => b.Text().OnLocal(LocalRoot.Data).At("notes.txt"));
 
     Assert.That(binding.Binding!.Format, Is.EqualTo("text"));
     Assert.That(RoundTrip(binding, "hello"), Is.EqualTo("hello"));
@@ -134,7 +136,8 @@ public class FileBindingTests
   [Test]
   public void Binary_RoundTripsThroughBind()
   {
-    var binding = Item.Of<byte[]>("Blob").Bind(b => b.Binary().OnLocal(LocalRoot.Data).At("blob.bin"));
+    var binding = Item.Of<byte[]>("Blob")
+      .Bind(b => b.Binary().OnLocal(LocalRoot.Data).At("blob.bin"));
 
     Assert.That(binding.Binding!.Format, Is.EqualTo("binary"));
     Assert.That(RoundTrip(binding, new byte[] { 1, 2, 3 }), Is.EqualTo(new byte[] { 1, 2, 3 }));
@@ -245,7 +248,9 @@ public class FileBindingTests
   {
     Assert.That(
       StagesWrites(
-        Item.Of<JsonExtSingletonRow>("Row").Bind(b => b.Json().OnLocal(LocalRoot.Data).At("row.json")).Binding!
+        Item.Of<JsonExtSingletonRow>("Row")
+          .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("row.json"))
+          .Binding!
       ),
       Is.True
     );
@@ -255,7 +260,11 @@ public class FileBindingTests
   public void ATextFileBinding_DoesNotStageWrites()
   {
     Assert.That(
-      StagesWrites(Item.Of<string>("Notes").Bind(b => b.Text().OnLocal(LocalRoot.Data).At("notes.txt")).Binding!),
+      StagesWrites(
+        Item.Of<string>("Notes")
+          .Bind(b => b.Text().OnLocal(LocalRoot.Data).At("notes.txt"))
+          .Binding!
+      ),
       Is.False
     );
   }

@@ -62,7 +62,11 @@ public partial class Catalog
           label: "mean rating by iata approval",
           at: CheckAt.Auto | CheckAt.OnDemand
         )
-        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_02_Intermediate/Datasets/preprocessed_companies.parquet"))
+        .Bind(b =>
+          b.Parquet()
+            .OnLocal(LocalRoot.Data)
+            .At("_02_Intermediate/Datasets/preprocessed_companies.parquet")
+        )
     );
 
   /// <summary>Shuttles with parsed numeric and boolean fields.</summary>
@@ -78,7 +82,11 @@ public partial class Catalog
           condition: r => r.DuplicateValues(s => s.Id).MustBe(0),
           label: "ids should be unique"
         )
-        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_02_Intermediate/Datasets/preprocessed_shuttles.parquet"))
+        .Bind(b =>
+          b.Parquet()
+            .OnLocal(LocalRoot.Data)
+            .At("_02_Intermediate/Datasets/preprocessed_shuttles.parquet")
+        )
     );
 
 #if FUNIT_ENABLED

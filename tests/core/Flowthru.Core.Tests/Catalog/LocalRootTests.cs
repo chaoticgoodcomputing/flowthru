@@ -32,13 +32,19 @@ public class LocalRootTests
   public sealed class RootedCatalog : CatalogAbstract
   {
     public IItem<string> Companies =>
-      Declare(Item.Of<string>("Companies").Bind(b => b.Text().OnLocal(Roots.Raw).At("companies.txt")));
+      Declare(
+        Item.Of<string>("Companies").Bind(b => b.Text().OnLocal(Roots.Raw).At("companies.txt"))
+      );
 
     public IItem<string> Shuttles =>
-      Declare(Item.Of<string>("Shuttles").Bind(b => b.Text().OnLocal(Roots.Raw).At("shuttles.txt")));
+      Declare(
+        Item.Of<string>("Shuttles").Bind(b => b.Text().OnLocal(Roots.Raw).At("shuttles.txt"))
+      );
 
     public IItem<string> Report =>
-      Declare(Item.Of<string>("Report").Bind(b => b.Text().OnLocal(Roots.Reports).At("report.txt")));
+      Declare(
+        Item.Of<string>("Report").Bind(b => b.Text().OnLocal(Roots.Reports).At("report.txt"))
+      );
 
     public IItem<string> Staged =>
       Declare(
@@ -232,8 +238,7 @@ public class LocalRootTests
 
   public sealed class AtPathCatalog(string path) : CatalogAbstract
   {
-    public IItem<string> File =>
-      Declare(Item.Of<string>("File").Bind(b => b.Text().AtPath(path)));
+    public IItem<string> File => Declare(Item.Of<string>("File").Bind(b => b.Text().AtPath(path)));
   }
 
   [Test]
@@ -293,13 +298,14 @@ public class LocalRootTests
   {
     var services = new ServiceCollection();
 
-    Assert.DoesNotThrow(() =>
-      services.AddFlowthru(b => b.BindRoot(Roots.Raw, _raw).BindRoot(Roots.Raw, _raw + "/"))
+    Assert.DoesNotThrow(
+      () => services.AddFlowthru(b => b.BindRoot(Roots.Raw, _raw).BindRoot(Roots.Raw, _raw + "/"))
     );
-    var error = Assert.Throws<InvalidOperationException>(() =>
-      new ServiceCollection().AddFlowthru(b =>
-        b.BindRoot(Roots.Raw, _raw).BindRoot(LocalRoot.Named("raw"), _reports)
-      )
+    var error = Assert.Throws<InvalidOperationException>(
+      () =>
+        new ServiceCollection().AddFlowthru(b =>
+          b.BindRoot(Roots.Raw, _raw).BindRoot(LocalRoot.Named("raw"), _reports)
+        )
     );
     Assert.That(error!.Message, Does.Contain(_raw).And.Contain(_reports));
   }
@@ -307,11 +313,11 @@ public class LocalRootTests
   [Test]
   public void BindRoot_RejectsABlankOrRelativeDirectory()
   {
-    Assert.Throws<ArgumentException>(() =>
-      new ServiceCollection().AddFlowthru(b => b.BindRoot(Roots.Raw, " "))
+    Assert.Throws<ArgumentException>(
+      () => new ServiceCollection().AddFlowthru(b => b.BindRoot(Roots.Raw, " "))
     );
-    Assert.Throws<ArgumentException>(() =>
-      new ServiceCollection().AddFlowthru(b => b.BindRoot(Roots.Raw, "Data"))
+    Assert.Throws<ArgumentException>(
+      () => new ServiceCollection().AddFlowthru(b => b.BindRoot(Roots.Raw, "Data"))
     );
   }
 
@@ -331,8 +337,8 @@ public class LocalRootTests
 
   [Test]
   public void At_RejectsAnAbsolutePath() =>
-    Assert.Throws<ArgumentException>(() =>
-      BindingBuilder<string>.Instance.Text().OnLocal(Roots.Raw).At("/srv/a.txt")
+    Assert.Throws<ArgumentException>(
+      () => BindingBuilder<string>.Instance.Text().OnLocal(Roots.Raw).At("/srv/a.txt")
     );
 
   [Test]
@@ -357,9 +363,6 @@ public class LocalRootTests
       () => binding.CreateAdapter(BindingContext.Empty),
       Throws.InstanceOf<InvalidOperationException>().With.Message.Contains("Raw")
     );
-    Assert.That(
-      binding.CreateAdapter(new BindingContext().WithRoot(Roots.Raw, _raw)),
-      Is.Not.Null
-    );
+    Assert.That(binding.CreateAdapter(new BindingContext().WithRoot(Roots.Raw, _raw)), Is.Not.Null);
   }
 }

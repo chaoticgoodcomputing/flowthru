@@ -29,7 +29,9 @@ public class CountryShardCatalog : CatalogAbstract
     Declare(
       Item.Of<IEnumerable<WeeklyDtuSchema>>($"WeeklyDtu_{Slugify(Country)}")
         .Bind(b =>
-          b.Parquet().OnLocal(LocalRoot.Data).At($"_03_Primary/Datasets/weekly_dtu_{Slugify(Country)}.parquet")
+          b.Parquet()
+            .OnLocal(LocalRoot.Data)
+            .At($"_03_Primary/Datasets/weekly_dtu_{Slugify(Country)}.parquet")
         )
     );
 

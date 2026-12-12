@@ -133,7 +133,9 @@ public class DeclareTests
   public void BindRoot_RejectsAnEmptyDirectory()
   {
     var services = new ServiceCollection();
-    Assert.Throws<ArgumentException>(() => services.AddFlowthru(b => b.BindRoot(LocalRoot.Data, " ")));
+    Assert.Throws<ArgumentException>(
+      () => services.AddFlowthru(b => b.BindRoot(LocalRoot.Data, " "))
+    );
   }
 
   private static string AdapterPath(IItem<string> item) =>
