@@ -660,7 +660,7 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
         ", ",
         Enumerable.Range(1, outputTypes.Count).Select(i => $"output{i}")
       )}} },
-          loadInputs: () => {{LoadInputsExpr(inputTypes.Count)}},
+          loadInputs: run => {{LoadInputsExpr(inputTypes.Count)}},
           saveOutputs: {{SaveOutputsExpr(outputTypes.Count)}},
           serviceDependencies: services,
           codeVersion: codeVersion
@@ -731,11 +731,11 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
   private static string LoadInputsExpr(int n)
   {
     if (n == 1)
-      return "input1.Load()";
+      return "global::Flowthru.Step.StepInputs.Load(run, input1)";
     var letters = Enumerable.Range(1, n).Select(i => $"v{i}").ToArray();
     var sb = new StringBuilder();
     for (int i = 1; i <= n; i++)
-      sb.Append($"from {letters[i - 1]} in input{i}.Load() ");
+      sb.Append($"from {letters[i - 1]} in global::Flowthru.Step.StepInputs.Load(run, input{i}) ");
     sb.Append($"select ({string.Join(", ", letters)})");
     return sb.ToString();
   }
@@ -743,17 +743,12 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
   private static string SaveOutputsExpr(int n)
   {
     if (n == 1)
-      return "out_ => output1.Save(out_)";
-    var letters = Enumerable.Range(1, n).Select(i => $"o{i}").ToArray();
-    var dummies = Enumerable.Range(1, n).Select(i => $"_x{i}").ToArray();
-    var sb = new StringBuilder();
-    sb.Append("out_ => { var (");
-    sb.Append(string.Join(", ", letters));
-    sb.Append(") = out_; return ");
-    for (int i = 1; i <= n; i++)
-      sb.Append($"from {dummies[i - 1]} in output{i}.Save({letters[i - 1]}) ");
-    sb.Append("select global::Flowthru.Prelude.FlowUnit.Default; }");
-    return sb.ToString();
+      return "(run, out_) => global::Flowthru.Step.StepOutputs.Save(run, "
+        + "global::Flowthru.Step.StepOutputs.Of(output1, out_))";
+    var outputs = Enumerable
+      .Range(1, n)
+      .Select(i => $"global::Flowthru.Step.StepOutputs.Of(output{i}, out_.Item{i})");
+    return $"(run, out_) => global::Flowthru.Step.StepOutputs.Save(run, {string.Join(", ", outputs)})";
   }
 
   /// <summary>

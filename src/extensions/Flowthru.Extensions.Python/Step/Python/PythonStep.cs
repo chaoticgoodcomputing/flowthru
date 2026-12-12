@@ -1,5 +1,6 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
+using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Validation.Runtime;
 
@@ -44,8 +45,8 @@ namespace Flowthru.Step.Python;
 /// <typeparam name="TOut">Transform output type — same shape rules.</typeparam>
 public sealed class PythonStep<TIn, TOut> : IStepNode<TIn, TOut>
 {
-  private readonly Func<FlowIO<TIn>> _loadInputs;
-  private readonly Func<TOut, FlowIO<FlowUnit>> _saveOutputs;
+  private readonly Func<StepRun, FlowIO<TIn>> _loadInputs;
+  private readonly Func<StepRun, TOut, FlowIO<FlowUnit>> _saveOutputs;
 
   /// <summary>
   /// The shared Python worker every step's transform invokes. Declared
@@ -71,8 +72,8 @@ public sealed class PythonStep<TIn, TOut> : IStepNode<TIn, TOut>
     Func<TIn, FlowIO<TOut>> transform,
     IReadOnlyList<IItem> inputs,
     IReadOnlyList<IItem> outputs,
-    Func<FlowIO<TIn>> loadInputs,
-    Func<TOut, FlowIO<FlowUnit>> saveOutputs,
+    Func<StepRun, FlowIO<TIn>> loadInputs,
+    Func<StepRun, TOut, FlowIO<FlowUnit>> saveOutputs,
     NodeTraits? traits = null,
     IReadOnlyList<ServiceDependency>? serviceDependencies = null,
     string? flowLabel = null,
@@ -162,9 +163,9 @@ public sealed class PythonStep<TIn, TOut> : IStepNode<TIn, TOut>
   public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
   /// <inheritdoc/>
-  public FlowIO<FlowUnit> Execute() =>
-    from input in _loadInputs()
+  public FlowIO<FlowUnit> Execute(StepRun run) =>
+    from input in _loadInputs(run)
     from output in Transform(input)
-    from _ in _saveOutputs(output)
+    from _ in _saveOutputs(run, output)
     select FlowUnit.Default;
 }
