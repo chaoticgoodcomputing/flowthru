@@ -12,7 +12,15 @@ namespace Flowthru.Data.Storage;
 /// Thread-safe for reads. Concurrent writes to the same path should be
 /// coordinated externally.
 /// </remarks>
-public sealed class FileStorageMedium : IStorageMedium, ISupportsFingerprint, ISupportsByteLocation
+public sealed class FileStorageMedium
+  : IStorageMedium,
+    ISupportsFingerprint,
+    ISupportsByteLocation,
+    ISupportsStagedMedium,
+    ISupportsStagedLeftoverCleanup,
+    ISupportsInPlacePublish,
+    ISupportsDelete,
+    ISupportsStateLock
 {
   private readonly string _filePath;
 
@@ -60,60 +68,133 @@ public sealed class FileStorageMedium : IStorageMedium, ISupportsFingerprint, IS
         throw new ArgumentNullException(nameof(stream));
       }
 
-      var directory = Path.GetDirectoryName(_filePath);
-      if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-      {
-        Directory.CreateDirectory(directory);
-      }
-
-      // Write to temp file first, then atomic rename — avoids partial
-      // writes on failure.
-      var tempPath = $"{_filePath}.tmp.{Guid.NewGuid():N}";
-      try
-      {
-        await using (
-          var fileStream = new FileStream(
-            tempPath,
-            FileMode.Create,
-            FileAccess.Write,
-            FileShare.None,
-            bufferSize: 4096,
-            useAsync: true
-          )
-        )
-        {
-          await stream.CopyToAsync(fileStream, ct).ConfigureAwait(false);
-          await fileStream.FlushAsync(ct).ConfigureAwait(false);
-        }
-        File.Move(tempPath, _filePath, overwrite: true);
-        return FlowUnit.Default;
-      }
-      catch
-      {
-        if (File.Exists(tempPath))
-        {
-          try
-          {
-            File.Delete(tempPath);
-          }
-          catch
-          {
-            // Cleanup failure is non-fatal.
-          }
-        }
-        throw;
-      }
+      // Write to a temp file first, then rename — avoids partial writes
+      // on failure.
+      await AtomicFileWrite
+        .WriteAsync(_filePath, (file, token) => stream.CopyToAsync(file, token), ct)
+        .ConfigureAwait(false);
+      return FlowUnit.Default;
     });
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() => FlowIO.Lift(() => File.Exists(_filePath));
 
+  /// <summary>
+  /// Stage a write in a hidden sibling file
+  /// (<c>.{name}.flowthru-staged-{guid}</c>); publishing renames it over this
+  /// file, discarding deletes it (a staged write).
+  /// </summary>
+  public FlowIO<IStagedMedium> Stage() =>
+    FlowIO.Lift<IStagedMedium>(
+      () => new StagedFile(_filePath, StagedNames.ForFile(_filePath)),
+      source: $"FileStorageMedium.Stage[{_filePath}]"
+    );
+
+  /// <summary>
+  /// Delete the hidden staging files an earlier write to this file left
+  /// behind (a crash between staging and publishing), keeping those last
+  /// written at or after <paramref name="writtenBefore"/>.
+  /// </summary>
+  public FlowIO<FlowUnit> RemoveStagedLeftovers(DateTimeOffset writtenBefore) =>
+    FlowIO.Lift(
+      () =>
+      {
+        StagedNames.RemoveFileLeftovers(_filePath, writtenBefore);
+        return FlowUnit.Default;
+      },
+      source: $"FileStorageMedium.RemoveStagedLeftovers[{_filePath}]"
+    );
+
+  private sealed class StagedFile(string target, string staging) : IStagedMedium
+  {
+    public IStorageMedium Medium { get; } = new FileStorageMedium(staging);
+
+    public FlowIO<FlowUnit> Publish() =>
+      FlowIO.Lift(
+        () =>
+        {
+          File.Move(staging, target, overwrite: true);
+          return FlowUnit.Default;
+        },
+        source: $"FileStorageMedium.Publish[{target}]"
+      );
+
+    public FlowIO<FlowUnit> Discard() =>
+      FlowIO.Lift(
+        () =>
+        {
+          if (File.Exists(staging))
+            File.Delete(staging);
+          return FlowUnit.Default;
+        },
+        source: $"FileStorageMedium.Discard[{target}]"
+      );
+  }
+
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() =>
+  /// <remarks>
+  /// Another local file on the same volume, so publishing it is a rename.
+  /// </remarks>
+  public bool CanPublishInPlaceFrom(ISupportsInPlacePublish staging) =>
+    staging is FileStorageMedium file
+    && !string.Equals(
+      Path.GetFullPath(file._filePath),
+      Path.GetFullPath(_filePath),
+      StringComparison.Ordinal
+    )
+    && string.Equals(
+      Path.GetPathRoot(Path.GetFullPath(file._filePath)),
+      Path.GetPathRoot(Path.GetFullPath(_filePath)),
+      StringComparison.Ordinal
+    );
+
+  /// <inheritdoc/>
+  /// <remarks>Renames the staging file over this one, creating its directory if needed.</remarks>
+  public FlowIO<FlowUnit> PublishInPlaceFrom(ISupportsInPlacePublish staging) =>
+    FlowIO.Lift(
+      () =>
+      {
+        if (staging is not FileStorageMedium file)
+          throw new InvalidOperationException(
+            $"Can't publish a {staging.GetType().Name} in place over the local file '{_filePath}'."
+          );
+        if (!File.Exists(file._filePath))
+          throw new FileNotFoundException(
+            $"The staging file '{file._filePath}' doesn't exist, so there is nothing to publish "
+              + $"over '{_filePath}'.",
+            file._filePath
+          );
+        var directory = Path.GetDirectoryName(Path.GetFullPath(_filePath));
+        if (!string.IsNullOrEmpty(directory))
+          Directory.CreateDirectory(directory);
+        File.Move(file._filePath, _filePath, overwrite: true);
+        return FlowUnit.Default;
+      },
+      source: $"FileStorageMedium.PublishInPlaceFrom[{_filePath}]"
+    );
+
+  /// <inheritdoc/>
+  public bool CanDelete => true;
+
+  /// <inheritdoc/>
+  public FlowIO<FlowUnit> Delete() =>
+    FlowIO.Lift(
+      () =>
+      {
+        if (File.Exists(_filePath))
+          File.Delete(_filePath);
+        return FlowUnit.Default;
+      },
+      source: $"FileStorageMedium.Delete[{_filePath}]"
+    );
+
+  /// <inheritdoc/>
+  public FlowIO<ValidationResult> ProbeWriteTarget() =>
     FlowIO.LiftAsync(ct => LocalFileWriteProbe.ProbeAsync(_filePath, ct));
 
   /// <inheritdoc/>
-  public bool IsAddressable => true;
+  /// <remarks>None: a local file has no shared-resource contention.</remarks>
+  public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
 
   /// <inheritdoc/>
   /// <remarks>
@@ -172,5 +253,30 @@ public sealed class FileStorageMedium : IStorageMedium, ISupportsFingerprint, IS
         return Convert.ToHexString(bytes).ToLowerInvariant();
       },
       source: $"FileStorageMedium.Fingerprint[{_filePath}]"
+    );
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// The file beside this one, named with <c>.lock</c> appended, as an
+  /// absolute path.
+  /// </remarks>
+  public string LockLocation => Path.GetFullPath(_filePath) + ".lock";
+
+  /// <inheritdoc/>
+  public FlowIO<StateLockRecord?> ReadLock() =>
+    FlowIO.LiftAsync(
+      ct => LocalLockFile.ReadAsync(LockLocation, ct),
+      source: $"FileStorageMedium.ReadLock[{_filePath}]"
+    );
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// Atomic across processes on one machine through an operating-system lock
+  /// on the lock file, held only while it is compared and written.
+  /// </remarks>
+  public FlowIO<bool> WriteLock(string content, string? expectedVersion) =>
+    FlowIO.LiftAsync(
+      ct => LocalLockFile.WriteAsync(LockLocation, content, expectedVersion, ct),
+      source: $"FileStorageMedium.WriteLock[{_filePath}]"
     );
 }

@@ -14,24 +14,21 @@ namespace Flowthru.Core.Tests.Catalog;
 public class CatalogPropertyGeneratorTests
 {
   private string _tempDir = null!;
-  private string _originalCwd = null!;
 
   [SetUp]
   public void SetUp()
   {
-    _originalCwd = Directory.GetCurrentDirectory();
     _tempDir = Path.Combine(Path.GetTempPath(), $"flowthru-2C-{Guid.NewGuid():N}");
     Directory.CreateDirectory(_tempDir);
-    Directory.SetCurrentDirectory(_tempDir);
   }
+
+  // A [JsonItem] with a relative path is on LocalRoot.Data.
+  private TestCatalog NewCatalog() =>
+    new TestCatalog().WithBindingContext(new BindingContext().WithRoot(LocalRoot.Data, _tempDir));
 
   [TearDown]
   public void TearDown()
   {
-    // Restore the runner's CWD before deleting the temp dir, otherwise the
-    // next test's working directory will be a deleted path and OS-level
-    // GetCwd will throw.
-    Directory.SetCurrentDirectory(_originalCwd);
     if (Directory.Exists(_tempDir))
     {
       try
@@ -48,33 +45,48 @@ public class CatalogPropertyGeneratorTests
   [Test]
   public void EnumerableJsonItem_CompilesAndReturnsStableInstance()
   {
-    var catalog = new TestCatalog();
+    var catalog = NewCatalog();
     var item1 = catalog.Numbers;
     var item2 = catalog.Numbers;
 
     Assert.That(item1, Is.Not.Null, "Generated property should produce an IItem.");
-    Assert.That(ReferenceEquals(item1, item2), Is.True,
-      "Repeated property access should return the SAME instance — object identity is load-bearing for the DAG.");
-    Assert.That(item1.Label, Is.EqualTo("Numbers"),
-      "Label should be inferred from the property name.");
-    Assert.That(item1.DataType, Is.EqualTo(typeof(IEnumerable<NumberRow>)),
-      "DataType should reflect the property's container type.");
+    Assert.That(
+      ReferenceEquals(item1, item2),
+      Is.True,
+      "Repeated property access should return the SAME instance — object identity is load-bearing for the DAG."
+    );
+    Assert.That(
+      item1.Label,
+      Is.EqualTo("Numbers"),
+      "Label should be inferred from the property name."
+    );
+    Assert.That(
+      item1.DataType,
+      Is.EqualTo(typeof(IEnumerable<NumberRow>)),
+      "DataType should reflect the property's container type."
+    );
   }
 
   [Test]
   public async Task EnumerableJsonItem_RoundTrips()
   {
-    var catalog = new TestCatalog();
+    var catalog = NewCatalog();
     var item = catalog.Numbers;
 
-    var saveResult = await item.Save(new[]
-    {
-      new NumberRow { Value = 10 },
-      new NumberRow { Value = 20 },
-      new NumberRow { Value = 30 },
-    }).Run();
-    Assert.That(saveResult, Is.InstanceOf<EffResult<FlowUnit>.Success>(),
-      "Save through the [JsonItem]-generated property should succeed.");
+    var saveResult = await item.Save(
+        new[]
+        {
+          new NumberRow { Value = 10 },
+          new NumberRow { Value = 20 },
+          new NumberRow { Value = 30 },
+        }
+      )
+      .Run();
+    Assert.That(
+      saveResult,
+      Is.InstanceOf<EffResult<FlowUnit>.Success>(),
+      "Save through the [JsonItem]-generated property should succeed."
+    );
 
     var loadResult = await item.Load().Run();
     Assert.That(loadResult, Is.InstanceOf<EffResult<IEnumerable<NumberRow>>.Success>());
@@ -86,7 +98,7 @@ public class CatalogPropertyGeneratorTests
   [Test]
   public async Task SingletonJsonItem_RoundTrips()
   {
-    var catalog = new TestCatalog();
+    var catalog = NewCatalog();
     var item = catalog.Config;
 
     var saveResult = await item.Save(new ConfigRow { Threshold = 0.42 }).Run();
@@ -99,14 +111,17 @@ public class CatalogPropertyGeneratorTests
   }
 
   [Test]
-  public void ManualCreateItem_StillWorks()
+  public void ManualDeclare_StillWorks()
   {
-    var catalog = new TestCatalog();
+    var catalog = NewCatalog();
     var item1 = catalog.ManuallyCreatedItem;
     var item2 = catalog.ManuallyCreatedItem;
 
-    Assert.That(ReferenceEquals(item1, item2), Is.True,
-      "Manual CreateItem fallback should preserve the identity caching.");
+    Assert.That(
+      ReferenceEquals(item1, item2),
+      Is.True,
+      "A manual Declare next to generated properties should preserve the identity caching."
+    );
     Assert.That(item1.Label, Is.EqualTo("ManuallyCreatedItem"));
   }
 }
@@ -132,8 +147,8 @@ public partial class TestCatalog : CatalogAbstract
   public partial IItem<ConfigRow> Config { get; }
 
   public IItem<IEnumerable<NumberRow>> ManuallyCreatedItem =>
-    CreateItem(() => ItemFactory.Enumerable.Json<NumberRow>(
-      label: "ManuallyCreatedItem",
-      filePath: "manual.json"
-    ));
+    Declare(
+      Item.Of<IEnumerable<NumberRow>>("ManuallyCreatedItem")
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("manual.json"))
+    );
 }

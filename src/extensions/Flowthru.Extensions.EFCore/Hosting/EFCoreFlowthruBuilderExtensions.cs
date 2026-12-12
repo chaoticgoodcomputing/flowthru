@@ -23,7 +23,7 @@ namespace Flowthru.Hosting;
 public static class EFCoreFlowthruBuilderExtensions
 {
   /// <summary>
-  /// Enable EF Core scheduler conflict gating ([ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md)). Registers the
+  /// Enable EF Core scheduler conflict gating. Registers the
   /// <see cref="IServiceProfileContributor"/> that resolves an EF Core
   /// database dependency to its read/write capacity, so the scheduler
   /// serializes concurrent writes to a single-writer database (SQLite)
@@ -34,7 +34,7 @@ public static class EFCoreFlowthruBuilderExtensions
   /// EF Core catalog items always <em>declare</em> their database as a
   /// conflict resource; this call supplies the contributor that turns
   /// that declaration into an enforced capacity. Without it, EF Core
-  /// concurrency is ungated — preserving pre-[ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md) behaviour, but a
+  /// concurrency is ungated — preserving the behaviour from before conflict gating, but a
   /// SQLite flow run at <c>Parallelism &gt; 1</c> can still hit
   /// "database is locked". Call it once when wiring an EF Core catalog.
   /// </para>
@@ -48,10 +48,12 @@ public static class EFCoreFlowthruBuilderExtensions
   /// <param name="builder">The Flowthru builder.</param>
   public static IFlowthruBuilder UseEFCore(this IFlowthruBuilder builder)
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
 
     builder.Services.TryAddEnumerable(
-      ServiceDescriptor.Singleton<IServiceProfileContributor, EFCoreDatabaseProfileContributor>());
+      ServiceDescriptor.Singleton<IServiceProfileContributor, EFCoreDatabaseProfileContributor>()
+    );
 
     return builder;
   }
@@ -71,59 +73,75 @@ public static class EFCoreFlowthruBuilderExtensions
   /// <c>"EFCore.Connection[TContext]"</c> so failures are
   /// attributable in the host's diagnostic surface.
   /// </param>
+  /// <remarks>
+  /// Obsolete: every EF Core binding contributes the
+  /// <c>"database should be reachable"</c> resource check
+  /// (<see cref="Flowthru.Data.Storage.EFCore.EFCoreChecks.For{TContext}"/>),
+  /// which pre-flight runs once per context from <c>Shallow</c> up.
+  /// </remarks>
+  [Obsolete(
+    "EF Core bindings already contribute the \"database should be reachable\" resource check, "
+      + "which pre-flight runs once per context. Remove this call."
+  )]
   public static IFlowthruBuilder VerifyEFCoreConnection<TContext>(
     this IFlowthruBuilder builder,
     string? hookId = null
   )
     where TContext : DbContext
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
     var id = hookId ?? $"EFCore.Connection[{typeof(TContext).Name}]";
 
-    return builder.RegisterValidationHook(id, services =>
-      FlowIO.LiftAsync<Validated<PreFlightError, FlowUnit>>(async ct =>
-      {
-        var factory = services.GetService<IDbContextFactory<TContext>>();
-        if (factory is null)
-        {
-          return Validated<PreFlightError, FlowUnit>.Fail(
-            new PreFlightError.RegistrationCheckFailed(
-              HookId: id,
-              CheckMessage: $"IDbContextFactory<{typeof(TContext).Name}> is not registered in DI",
-              Details: "Call services.AddDbContextFactory<...>(...) before AddFlowthru."
-            )
-          );
-        }
-
-        try
-        {
-          await using var ctx = await factory.CreateDbContextAsync(ct).ConfigureAwait(false);
-          // CanConnectAsync is the lightest connection probe EF Core
-          // exposes — opens a connection, runs a trivial query, closes.
-          var canConnect = await ctx.Database.CanConnectAsync(ct).ConfigureAwait(false);
-          if (!canConnect)
+    return builder.RegisterValidationHook(
+      id,
+      services =>
+        FlowIO.LiftAsync<Validated<PreFlightError, FlowUnit>>(
+          async ct =>
           {
-            return Validated<PreFlightError, FlowUnit>.Fail(
-              new PreFlightError.RegistrationCheckFailed(
-                HookId: id,
-                CheckMessage: $"DbContext '{typeof(TContext).Name}' could not connect to its database",
-                Details: GetConnectionDescription(ctx)
-              )
-            );
-          }
-          return Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default);
-        }
-        catch (Exception ex)
-        {
-          return Validated<PreFlightError, FlowUnit>.Fail(
-            new PreFlightError.RegistrationCheckFailed(
-              HookId: id,
-              CheckMessage: $"Connection probe for '{typeof(TContext).Name}' threw: {ex.Message}",
-              Details: ex.GetType().Name
-            )
-          );
-        }
-      }, source: id)
+            var factory = services.GetService<IDbContextFactory<TContext>>();
+            if (factory is null)
+            {
+              return Validated<PreFlightError, FlowUnit>.Fail(
+                new PreFlightError.RegistrationCheckFailed(
+                  HookId: id,
+                  CheckMessage: $"IDbContextFactory<{typeof(TContext).Name}> is not registered in DI",
+                  Details: "Call services.AddDbContextFactory<...>(...) before AddFlowthru."
+                )
+              );
+            }
+
+            try
+            {
+              await using var ctx = await factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+              // CanConnectAsync is the lightest connection probe EF Core
+              // exposes — opens a connection, runs a trivial query, closes.
+              var canConnect = await ctx.Database.CanConnectAsync(ct).ConfigureAwait(false);
+              if (!canConnect)
+              {
+                return Validated<PreFlightError, FlowUnit>.Fail(
+                  new PreFlightError.RegistrationCheckFailed(
+                    HookId: id,
+                    CheckMessage: $"DbContext '{typeof(TContext).Name}' could not connect to its database",
+                    Details: GetConnectionDescription(ctx)
+                  )
+                );
+              }
+              return Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default);
+            }
+            catch (Exception ex)
+            {
+              return Validated<PreFlightError, FlowUnit>.Fail(
+                new PreFlightError.RegistrationCheckFailed(
+                  HookId: id,
+                  CheckMessage: $"Connection probe for '{typeof(TContext).Name}' threw: {ex.Message}",
+                  Details: ex.GetType().Name
+                )
+              );
+            }
+          },
+          source: id
+        )
     );
   }
 
@@ -144,78 +162,88 @@ public static class EFCoreFlowthruBuilderExtensions
   )
     where TContext : DbContext
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
     var id = hookId ?? $"EFCore.Configuration[{typeof(TContext).Name}]";
 
-    return builder.RegisterValidationHook(id, services =>
-      FlowIO.LiftAsync<Validated<PreFlightError, FlowUnit>>(async ct =>
-      {
-        var factory = services.GetService<IDbContextFactory<TContext>>();
-        if (factory is null)
-        {
-          return Validated<PreFlightError, FlowUnit>.Fail(
-            new PreFlightError.RegistrationCheckFailed(
-              HookId: id,
-              CheckMessage: $"IDbContextFactory<{typeof(TContext).Name}> is not registered in DI"
-            )
-          );
-        }
-
-        try
-        {
-          await using var ctx = await factory.CreateDbContextAsync(ct).ConfigureAwait(false);
-          var findings = new List<PreFlightError>();
-
-          // Force the model to build — surfaces orphaned mappings,
-          // configuration mismatches, conflicting fluent API calls.
-          var model = ctx.Model;
-
-          foreach (var entityType in model.GetEntityTypes())
+    return builder.RegisterValidationHook(
+      id,
+      services =>
+        FlowIO.LiftAsync<Validated<PreFlightError, FlowUnit>>(
+          async ct =>
           {
-            // Skip owned entities — they don't declare their own
-            // key independent of the owner.
-            if (entityType.IsOwned())
+            var factory = services.GetService<IDbContextFactory<TContext>>();
+            if (factory is null)
             {
-              continue;
+              return Validated<PreFlightError, FlowUnit>.Fail(
+                new PreFlightError.RegistrationCheckFailed(
+                  HookId: id,
+                  CheckMessage: $"IDbContextFactory<{typeof(TContext).Name}> is not registered in DI"
+                )
+              );
             }
 
-            var primaryKey = entityType.FindPrimaryKey();
-            if (primaryKey is null)
+            try
             {
-              findings.Add(new PreFlightError.RegistrationCheckFailed(
-                HookId: id,
-                CheckMessage: $"Entity '{entityType.ClrType.Name}' has no primary key configured"
-              ));
-              continue;
-            }
+              await using var ctx = await factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+              var findings = new List<PreFlightError>();
 
-            var arrayKey = primaryKey.Properties.FirstOrDefault(p => p.ClrType.IsArray);
-            if (arrayKey is not null)
+              // Force the model to build — surfaces orphaned mappings,
+              // configuration mismatches, conflicting fluent API calls.
+              var model = ctx.Model;
+
+              foreach (var entityType in model.GetEntityTypes())
+              {
+                // Skip owned entities — they don't declare their own
+                // key independent of the owner.
+                if (entityType.IsOwned())
+                {
+                  continue;
+                }
+
+                var primaryKey = entityType.FindPrimaryKey();
+                if (primaryKey is null)
+                {
+                  findings.Add(
+                    new PreFlightError.RegistrationCheckFailed(
+                      HookId: id,
+                      CheckMessage: $"Entity '{entityType.ClrType.Name}' has no primary key configured"
+                    )
+                  );
+                  continue;
+                }
+
+                var arrayKey = primaryKey.Properties.FirstOrDefault(p => p.ClrType.IsArray);
+                if (arrayKey is not null)
+                {
+                  findings.Add(
+                    new PreFlightError.RegistrationCheckFailed(
+                      HookId: id,
+                      CheckMessage: $"Entity '{entityType.ClrType.Name}' uses array property "
+                        + $"'{arrayKey.Name}' as a key — arrays use reference equality and break "
+                        + "EF Core change tracking. Use a primitive key or a composite of primitives."
+                    )
+                  );
+                }
+              }
+
+              return findings.Count == 0
+                ? Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default)
+                : Validated<PreFlightError, FlowUnit>.Fail(findings);
+            }
+            catch (Exception ex)
             {
-              findings.Add(new PreFlightError.RegistrationCheckFailed(
-                HookId: id,
-                CheckMessage: $"Entity '{entityType.ClrType.Name}' uses array property "
-                  + $"'{arrayKey.Name}' as a key — arrays use reference equality and break "
-                  + "EF Core change tracking. Use a primitive key or a composite of primitives."
-              ));
+              return Validated<PreFlightError, FlowUnit>.Fail(
+                new PreFlightError.RegistrationCheckFailed(
+                  HookId: id,
+                  CheckMessage: $"Model build for '{typeof(TContext).Name}' threw: {ex.Message}",
+                  Details: ex.GetType().Name
+                )
+              );
             }
-          }
-
-          return findings.Count == 0
-            ? Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default)
-            : Validated<PreFlightError, FlowUnit>.Fail(findings);
-        }
-        catch (Exception ex)
-        {
-          return Validated<PreFlightError, FlowUnit>.Fail(
-            new PreFlightError.RegistrationCheckFailed(
-              HookId: id,
-              CheckMessage: $"Model build for '{typeof(TContext).Name}' threw: {ex.Message}",
-              Details: ex.GetType().Name
-            )
-          );
-        }
-      }, source: id),
+          },
+          source: id
+        ),
       // Hermetic: building the model is in-memory metadata work — no DB
       // connection is opened — so this check participates in a zero-I/O
       // smoke test (DryRun.On + ValidationDepth.Hermetic).
@@ -239,71 +267,79 @@ public static class EFCoreFlowthruBuilderExtensions
   )
     where TContext : DbContext
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
     var id = hookId ?? $"EFCore.Schema[{typeof(TContext).Name}]";
 
-    return builder.RegisterValidationHook(id, services =>
-      FlowIO.LiftAsync<Validated<PreFlightError, FlowUnit>>(async ct =>
-      {
-        var factory = services.GetService<IDbContextFactory<TContext>>();
-        if (factory is null)
-        {
-          return Validated<PreFlightError, FlowUnit>.Fail(
-            new PreFlightError.RegistrationCheckFailed(
-              HookId: id,
-              CheckMessage: $"IDbContextFactory<{typeof(TContext).Name}> is not registered in DI"
-            )
-          );
-        }
-
-        try
-        {
-          await using var ctx = await factory.CreateDbContextAsync(ct).ConfigureAwait(false);
-          var findings = new List<PreFlightError>();
-
-          foreach (var entityType in ctx.Model.GetEntityTypes())
+    return builder.RegisterValidationHook(
+      id,
+      services =>
+        FlowIO.LiftAsync<Validated<PreFlightError, FlowUnit>>(
+          async ct =>
           {
-            if (entityType.IsOwned() || entityType.FindPrimaryKey() is null)
+            var factory = services.GetService<IDbContextFactory<TContext>>();
+            if (factory is null)
             {
-              continue;
-            }
-            if (string.IsNullOrEmpty(entityType.GetTableName()))
-            {
-              continue;
-            }
-
-            var shapeResult = await EFCoreShapeValidator
-              .ValidateAsync(ctx, entityType.ClrType, entityType.ClrType.Name, ct)
-              .ConfigureAwait(false);
-
-            if (!shapeResult.IsValid)
-            {
-              foreach (var error in shapeResult.Errors)
-              {
-                findings.Add(new PreFlightError.RegistrationCheckFailed(
+              return Validated<PreFlightError, FlowUnit>.Fail(
+                new PreFlightError.RegistrationCheckFailed(
                   HookId: id,
-                  CheckMessage: $"{entityType.ClrType.Name}: {error.Message}",
-                  Details: error.Details
-                ));
-              }
+                  CheckMessage: $"IDbContextFactory<{typeof(TContext).Name}> is not registered in DI"
+                )
+              );
             }
-          }
 
-          return findings.Count == 0
-            ? Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default)
-            : Validated<PreFlightError, FlowUnit>.Fail(findings);
-        }
-        catch (Exception ex)
-        {
-          return Validated<PreFlightError, FlowUnit>.Fail(
-            new PreFlightError.RegistrationCheckFailed(
-              HookId: id,
-              CheckMessage: $"Schema probe for '{typeof(TContext).Name}' threw: {ex.Message}",
-              Details: ex.GetType().Name
-            )
-          );
-        }
-      }, source: id)
+            try
+            {
+              await using var ctx = await factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+              var findings = new List<PreFlightError>();
+
+              foreach (var entityType in ctx.Model.GetEntityTypes())
+              {
+                if (entityType.IsOwned() || entityType.FindPrimaryKey() is null)
+                {
+                  continue;
+                }
+                if (string.IsNullOrEmpty(entityType.GetTableName()))
+                {
+                  continue;
+                }
+
+                var shapeResult = await EFCoreShapeValidator
+                  .ValidateAsync(ctx, entityType.ClrType, entityType.ClrType.Name, ct)
+                  .ConfigureAwait(false);
+
+                if (!shapeResult.IsValid)
+                {
+                  foreach (var error in shapeResult.Errors)
+                  {
+                    findings.Add(
+                      new PreFlightError.RegistrationCheckFailed(
+                        HookId: id,
+                        CheckMessage: $"{entityType.ClrType.Name}: {error.Message}",
+                        Details: error.Details
+                      )
+                    );
+                  }
+                }
+              }
+
+              return findings.Count == 0
+                ? Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default)
+                : Validated<PreFlightError, FlowUnit>.Fail(findings);
+            }
+            catch (Exception ex)
+            {
+              return Validated<PreFlightError, FlowUnit>.Fail(
+                new PreFlightError.RegistrationCheckFailed(
+                  HookId: id,
+                  CheckMessage: $"Schema probe for '{typeof(TContext).Name}' threw: {ex.Message}",
+                  Details: ex.GetType().Name
+                )
+              );
+            }
+          },
+          source: id
+        )
     );
   }
 

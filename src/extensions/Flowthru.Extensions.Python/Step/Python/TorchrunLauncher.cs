@@ -79,14 +79,15 @@ public sealed class TorchrunLauncher : IPythonLauncher
   public string Identity => $"TorchrunLauncher(nproc_per_node={NProcPerNode})";
 
   /// <inheritdoc/>
-  public IReadOnlyList<PythonPackageRequirement> Requirements { get; } = new[]
-  {
-    new PythonPackageRequirement(
-      Package: "torch",
-      VersionConstraint: ">=2.0",
-      Reason: "Required by TorchrunLauncher (PyTorch DDP entry point)"
-    ),
-  };
+  public IReadOnlyList<PythonPackageRequirement> Requirements { get; } =
+    new[]
+    {
+      new PythonPackageRequirement(
+        Package: "torch",
+        VersionConstraint: ">=2.0",
+        Reason: "Required by TorchrunLauncher (PyTorch DDP entry point)"
+      ),
+    };
 
   /// <inheritdoc/>
   public ProcessStartInfo Build(
@@ -95,10 +96,7 @@ public sealed class TorchrunLauncher : IPythonLauncher
     IReadOnlyDictionary<string, string> envVars
   )
   {
-    var binary = BinaryPath ?? Path.Combine(
-      Path.GetDirectoryName(pyExe) ?? string.Empty,
-      "torchrun"
-    );
+    var binary = ResolveBinary(pyExe);
 
     var psi = new ProcessStartInfo
     {
@@ -143,25 +141,19 @@ public sealed class TorchrunLauncher : IPythonLauncher
   /// emit false positives that block legitimate setups.
   /// </para>
   /// </remarks>
-  public Validated<PreFlightError, FlowUnit> Probe()
+  public Validated<PreFlightError, FlowUnit> Probe(string pyExe)
   {
-    var binary = BinaryPath;
-    if (string.IsNullOrWhiteSpace(binary))
-    {
-      // Without a pyExe context we can't resolve the venv binary; assume
-      // it's reachable on PATH and let the launch attempt surface a
-      // PreFlightError if not.
-      binary = "torchrun";
-    }
-
+    var binary = ResolveBinary(pyExe);
     if (!IsBinaryAvailable(binary))
     {
       return Validated<PreFlightError, FlowUnit>.Fail(
-        new PreFlightError.External(new PythonPreFlightError.ServiceInspectionFailed(
-          ServiceClassPath: "TorchrunLauncher",
-          Detail: $"torchrun binary not found at '{binary}'. Install torch (which ships torchrun) "
-            + "via `uv add torch` or set TorchrunLauncher.BinaryPath."
-        ))
+        new PreFlightError.External(
+          new PythonPreFlightError.ServiceInspectionFailed(
+            ServiceClassPath: "TorchrunLauncher",
+            Detail: $"torchrun binary not found at '{binary}'. Install torch (which ships torchrun) "
+              + "via `uv add torch` or set TorchrunLauncher.BinaryPath."
+          )
+        )
       );
     }
 
@@ -169,10 +161,12 @@ public sealed class TorchrunLauncher : IPythonLauncher
     if (gpuCount is int n && NProcPerNode > n)
     {
       return Validated<PreFlightError, FlowUnit>.Fail(
-        new PreFlightError.External(new PythonPreFlightError.ServiceInspectionFailed(
-          ServiceClassPath: "TorchrunLauncher",
-          Detail: $"NProcPerNode={NProcPerNode} exceeds available GPU count ({n}) reported by nvidia-smi."
-        ))
+        new PreFlightError.External(
+          new PythonPreFlightError.ServiceInspectionFailed(
+            ServiceClassPath: "TorchrunLauncher",
+            Detail: $"NProcPerNode={NProcPerNode} exceeds available GPU count ({n}) reported by nvidia-smi."
+          )
+        )
       );
     }
 
@@ -188,8 +182,10 @@ public sealed class TorchrunLauncher : IPythonLauncher
   /// </summary>
   private string? ResolveRedirectsFlag()
   {
-    if (RedirectsFlag is not null) return RedirectsFlag;
-    if (NProcPerNode <= 1) return null;
+    if (RedirectsFlag is not null)
+      return RedirectsFlag;
+    if (NProcPerNode <= 1)
+      return null;
 
     // `i:3` redirects rank i's stdout (1) + stderr (2) bits to a
     // per-rank log file. We leave rank 0 unredirected so its stdout
@@ -197,6 +193,11 @@ public sealed class TorchrunLauncher : IPythonLauncher
     var clauses = Enumerable.Range(1, NProcPerNode - 1).Select(i => $"{i}:3");
     return string.Join(",", clauses);
   }
+
+  // Build and Probe resolve the binary the same way: the configured path,
+  // else the torchrun script next to the venv's interpreter.
+  private string ResolveBinary(string pyExe) =>
+    BinaryPath ?? Path.Combine(Path.GetDirectoryName(pyExe) ?? string.Empty, "torchrun");
 
   private static bool IsBinaryAvailable(string path)
   {
@@ -222,8 +223,10 @@ public sealed class TorchrunLauncher : IPythonLauncher
       };
       psi.ArgumentList.Add(path);
       using var proc = Process.Start(psi);
-      if (proc is null) return false;
-      if (!proc.WaitForExit(TimeSpan.FromSeconds(2))) return false;
+      if (proc is null)
+        return false;
+      if (!proc.WaitForExit(TimeSpan.FromSeconds(2)))
+        return false;
       return proc.ExitCode == 0;
     }
     catch
@@ -246,9 +249,12 @@ public sealed class TorchrunLauncher : IPythonLauncher
       };
       psi.ArgumentList.Add("-L");
       using var proc = Process.Start(psi);
-      if (proc is null) return null;
-      if (!proc.WaitForExit(TimeSpan.FromSeconds(5))) return null;
-      if (proc.ExitCode != 0) return null;
+      if (proc is null)
+        return null;
+      if (!proc.WaitForExit(TimeSpan.FromSeconds(5)))
+        return null;
+      if (proc.ExitCode != 0)
+        return null;
       var output = proc.StandardOutput.ReadToEnd();
       // One GPU per non-blank line — "GPU 0: NVIDIA A100..." etc.
       return output

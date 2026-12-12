@@ -2,7 +2,7 @@ namespace Flowthru.Data.Storage;
 
 /// <summary>
 /// Capability marker for an <see cref="IStorageAdapter{T}"/> that
-/// declares a canonical <see cref="Flowthru.Data.Catalog.IItem.StorageKind"/>
+/// declares a canonical <see cref="Flowthru.Data.Catalog.ItemExtensions.StorageKind"/>
 /// identifier for the items it backs. Adapters bound to a runtime
 /// service (a GraphQL endpoint, an HTTP API, a database connection)
 /// implement this so metadata providers can surface a distinct shape —
@@ -16,7 +16,7 @@ namespace Flowthru.Data.Storage;
 /// implementing the interface, and <see cref="Flowthru.Data.Catalog.Item{T}"/>
 /// surfaces the capability via runtime <c>is</c> tests. File-backed
 /// adapters that don't implement this interface produce items whose
-/// <see cref="Flowthru.Data.Catalog.IItem.StorageKind"/> stays null —
+/// <see cref="Flowthru.Data.Catalog.ItemExtensions.StorageKind"/> stays null —
 /// the default file-backed-or-unspecified case.
 /// </para>
 /// <para>

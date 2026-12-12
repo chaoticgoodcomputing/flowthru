@@ -29,8 +29,8 @@ public sealed class DefaultServiceProfileProvider : IServiceProfileProvider
 /// <summary>
 /// The default <see cref="IServiceProfileProvider"/> — aggregates every
 /// registered <see cref="IServiceProfileContributor"/> by conservative
-/// meet. Mirrors the <c>StorageMediumResolver</c> composition pattern:
-/// resolve <c>IEnumerable&lt;IServiceProfileContributor&gt;</c> and fold.
+/// meet: resolve <c>IEnumerable&lt;IServiceProfileContributor&gt;</c> and
+/// fold.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -50,19 +50,23 @@ public sealed class CompositeServiceProfileProvider : IServiceProfileProvider
 
   public CompositeServiceProfileProvider(IEnumerable<IServiceProfileContributor> contributors)
   {
-    _contributors = (contributors ?? throw new ArgumentNullException(nameof(contributors))).ToList();
+    _contributors = (
+      contributors ?? throw new ArgumentNullException(nameof(contributors))
+    ).ToList();
   }
 
   /// <inheritdoc/>
   public ServiceProfile Resolve(ServiceDependency dependency)
   {
-    if (dependency is null) throw new ArgumentNullException(nameof(dependency));
+    if (dependency is null)
+      throw new ArgumentNullException(nameof(dependency));
 
     ServiceProfile? met = null;
     foreach (var contributor in _contributors)
     {
       var contributed = contributor.Contribute(dependency);
-      if (contributed is null) continue;
+      if (contributed is null)
+        continue;
       met = met is null
         ? contributed
         : new ServiceProfile

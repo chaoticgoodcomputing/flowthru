@@ -76,10 +76,10 @@ public interface IPythonLauncher
   /// <c>CodeVersion</c> so a launcher change invalidates cached
   /// results. Distributed-training launchers produce
   /// non-bitwise-reproducible outputs versus single-process runs;
-  /// treating them as cache-equivalent would be wrong. Default:
-  /// the implementation's full type name.
+  /// treating them as cache-equivalent would be wrong. Include every
+  /// option that changes the outputs (e.g. the process count).
   /// </summary>
-  string Identity => GetType().FullName ?? GetType().Name;
+  string Identity { get; }
 
   /// <summary>
   /// Pre-flight probe — fail fast on launcher misconfiguration before
@@ -87,22 +87,21 @@ public interface IPythonLauncher
   /// classes from a generic process launcher: domain-
   /// specific checks (GPU count vs <c>nproc_per_node</c>, framework
   /// config validity, NCCL availability) that a generic launcher
-  /// could not express. Default: no-op
-  /// (<see cref="Validated{TError,TValue}.Pure"/>) — appropriate for
-  /// launchers like <see cref="DirectPythonLauncher"/> whose only
-  /// preconditions are also Python's preconditions.
+  /// could not express. A launcher like <see cref="DirectPythonLauncher"/>,
+  /// whose only preconditions are also Python's, returns
+  /// <see cref="Validated{TError,TValue}.Pure"/>. <paramref name="pyExe"/> is
+  /// the interpreter <see cref="Build"/> receives, so a launcher checks the
+  /// binary it would actually start.
   /// </summary>
-  Validated<PreFlightError, FlowUnit> Probe() =>
-    Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default);
+  Validated<PreFlightError, FlowUnit> Probe(string pyExe);
 
   /// <summary>
   /// Python-side packages this launcher requires in the venv (e.g.
   /// <c>accelerate</c> for <c>AccelerateLauncher</c>). Aggregated
   /// with every other declared
   /// <see cref="PythonPackageRequirement"/> across the live DI
-  /// container and enforced by the requirements algebra.
-  /// Default: empty.
+  /// container and enforced by the requirements algebra. A launcher that
+  /// needs none gives an empty list.
   /// </summary>
-  IReadOnlyList<PythonPackageRequirement> Requirements =>
-    Array.Empty<PythonPackageRequirement>();
+  IReadOnlyList<PythonPackageRequirement> Requirements { get; }
 }

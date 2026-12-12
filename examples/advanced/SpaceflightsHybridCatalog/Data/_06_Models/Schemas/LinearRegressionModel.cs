@@ -8,7 +8,7 @@ namespace SpaceflightsHybridCatalog.Data._06_Models.Schemas;
 [FlowthruSchema]
 public partial record LinearRegressionModel
 {
-  public double[] Coefficients { get; init; } = Array.Empty<double>();
+  public IReadOnlyList<double> Coefficients { get; init; } = [];
   public double Intercept { get; init; }
-  public string[] FeatureNames { get; init; } = Array.Empty<string>();
+  public IReadOnlyList<string> FeatureNames { get; init; } = [];
 }

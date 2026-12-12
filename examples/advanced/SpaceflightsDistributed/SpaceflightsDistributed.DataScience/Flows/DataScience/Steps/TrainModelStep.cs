@@ -86,8 +86,8 @@ public static class TrainModelStep
       var model = Invoke(Create(), training);
 
       // 7 features in FeatureVector
-      Assert.That(model.Coefficients, Has.Length.EqualTo(7));
-      Assert.That(model.FeatureNames, Has.Length.EqualTo(7));
+      Assert.That(model.Coefficients, Has.Count.EqualTo(7));
+      Assert.That(model.FeatureNames, Has.Count.EqualTo(7));
     }
 
     [FUnitStepTest(typeof(TrainModelStep))]

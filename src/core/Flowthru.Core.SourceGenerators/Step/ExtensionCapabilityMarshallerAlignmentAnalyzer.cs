@@ -23,9 +23,12 @@ namespace Flowthru.Core.SourceGenerators.Step;
 public sealed class ExtensionCapabilityMarshallerAlignmentAnalyzer : DiagnosticAnalyzer
 {
   internal const string StepExtensionInterfaceFullName = "Flowthru.Step.IStepExtension";
-  internal const string CapabilitiesAttributeFullName = "Flowthru.Step.StepExtensionCapabilitiesAttribute";
-  internal const string ContainerMarshallerOpenName = "Flowthru.Step.Marshalling.IContainerMarshaller<TExtension>";
-  internal const string QueryableMarshallerOpenName = "Flowthru.Step.Marshalling.IQueryableMarshaller<TExtension>";
+  internal const string CapabilitiesAttributeFullName =
+    "Flowthru.Step.StepExtensionCapabilitiesAttribute";
+  internal const string ContainerMarshallerOpenName =
+    "Flowthru.Step.Marshalling.IContainerMarshaller<TExtension>";
+  internal const string QueryableMarshallerOpenName =
+    "Flowthru.Step.Marshalling.IQueryableMarshaller<TExtension>";
 
   // Mirrors StepContainerKind bit layout.
   private const int Singleton = 1;
@@ -48,58 +51,88 @@ public sealed class ExtensionCapabilityMarshallerAlignmentAnalyzer : DiagnosticA
   private static void AnalyzeNamedType(SymbolAnalysisContext context)
   {
     var type = (INamedTypeSymbol)context.Symbol;
-    if (type.TypeKind != TypeKind.Class) return;
-    if (!ImplementsInterface(type, StepExtensionInterfaceFullName)) return;
+    if (type.TypeKind != TypeKind.Class)
+      return;
+    if (!ImplementsInterface(type, StepExtensionInterfaceFullName))
+      return;
 
-    var capabilitiesAttr = type.GetAttributes().FirstOrDefault(a =>
-      a.AttributeClass?.ToDisplayString() == CapabilitiesAttributeFullName);
-    if (capabilitiesAttr is null) return;
+    var capabilitiesAttr = type.GetAttributes()
+      .FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == CapabilitiesAttributeFullName);
+    if (capabilitiesAttr is null)
+      return;
 
-    if (!TryReadCapabilityBits(capabilitiesAttr, out var inputs, out var outputs)) return;
+    if (!TryReadCapabilityBits(capabilitiesAttr, out var inputs, out var outputs))
+      return;
 
     var declared = inputs | outputs;
     var hasContainer = ImplementsOpenGenericInterface(type, ContainerMarshallerOpenName);
     var hasQueryable = ImplementsOpenGenericInterface(type, QueryableMarshallerOpenName);
 
-    var location = capabilitiesAttr.ApplicationSyntaxReference?
-      .GetSyntax(context.CancellationToken).GetLocation() ?? type.Locations.FirstOrDefault();
+    var location =
+      capabilitiesAttr
+        .ApplicationSyntaxReference?.GetSyntax(context.CancellationToken)
+        .GetLocation() ?? type.Locations.FirstOrDefault();
 
     // ── Floor: any Singleton/Enumerable declaration requires IContainerMarshaller<Self>. ──
     var declaresFloor = (declared & FloorBits) != 0;
     if (declaresFloor && !hasContainer)
     {
-      Report(context, location, type.Name,
+      Report(
+        context,
+        location,
+        type.Name,
         "declares Singleton/Enumerable container support but does not implement "
-        + "Flowthru.Step.Marshalling.IContainerMarshaller<" + type.Name + ">. "
-        + "Add the marker interface, or remove the capability from the attribute.");
+          + "Flowthru.Step.Marshalling.IContainerMarshaller<"
+          + type.Name
+          + ">. "
+          + "Add the marker interface, or remove the capability from the attribute."
+      );
     }
     else if (!declaresFloor && hasContainer)
     {
-      Report(context, location, type.Name,
-        "implements Flowthru.Step.Marshalling.IContainerMarshaller<" + type.Name + "> but the "
-        + "[StepExtensionCapabilities] attribute declares neither Singleton nor Enumerable. "
-        + "Declare the kinds in the attribute, or remove the marker interface.");
+      Report(
+        context,
+        location,
+        type.Name,
+        "implements Flowthru.Step.Marshalling.IContainerMarshaller<"
+          + type.Name
+          + "> but the "
+          + "[StepExtensionCapabilities] attribute declares neither Singleton nor Enumerable. "
+          + "Declare the kinds in the attribute, or remove the marker interface."
+      );
     }
 
     // ── Opt-in: Queryable. ──
     var declaresQueryable = (declared & Queryable) != 0;
     if (declaresQueryable && !hasQueryable)
     {
-      Report(context, location, type.Name,
+      Report(
+        context,
+        location,
+        type.Name,
         "declares Queryable container support but does not implement "
-        + "Flowthru.Step.Marshalling.IQueryableMarshaller<" + type.Name + ">. "
-        + "Add the marker interface, or remove Queryable from the attribute.");
+          + "Flowthru.Step.Marshalling.IQueryableMarshaller<"
+          + type.Name
+          + ">. "
+          + "Add the marker interface, or remove Queryable from the attribute."
+      );
     }
     else if (!declaresQueryable && hasQueryable)
     {
-      Report(context, location, type.Name,
-        "implements Flowthru.Step.Marshalling.IQueryableMarshaller<" + type.Name + "> but the "
-        + "[StepExtensionCapabilities] attribute does not declare Queryable. "
-        + "Add Queryable to the attribute's Inputs or Outputs, or remove the marker interface.");
+      Report(
+        context,
+        location,
+        type.Name,
+        "implements Flowthru.Step.Marshalling.IQueryableMarshaller<"
+          + type.Name
+          + "> but the "
+          + "[StepExtensionCapabilities] attribute does not declare Queryable. "
+          + "Add Queryable to the attribute's Inputs or Outputs, or remove the marker interface."
+      );
     }
 
     // Note: StepContainerKind.Source (a FlowSource<T> streaming payload) has
-    // no marshaller marker — per [ADR-0008](/src/core/docs/adr/0008-streaming-reads-as-catalog-item-type.md) a FlowSource is consumed by
+    // no marshaller marker — a FlowSource is consumed by
     // compiling back into FlowIO, not marshalled across a marker seam — so
     // there is no alignment check for it here.
   }
@@ -125,9 +158,12 @@ public sealed class ExtensionCapabilityMarshallerAlignmentAnalyzer : DiagnosticA
   {
     inputs = 0;
     outputs = 0;
-    if (attr.ConstructorArguments.Length < 2) return false;
-    if (attr.ConstructorArguments[0].Value is not int i) return false;
-    if (attr.ConstructorArguments[1].Value is not int o) return false;
+    if (attr.ConstructorArguments.Length < 2)
+      return false;
+    if (attr.ConstructorArguments[0].Value is not int i)
+      return false;
+    if (attr.ConstructorArguments[1].Value is not int o)
+      return false;
     inputs = i;
     outputs = o;
     return true;
@@ -136,7 +172,11 @@ public sealed class ExtensionCapabilityMarshallerAlignmentAnalyzer : DiagnosticA
   private static bool ImplementsInterface(INamedTypeSymbol type, string fullName) =>
     type.AllInterfaces.Any(i => i.ToDisplayString() == fullName);
 
-  private static bool ImplementsOpenGenericInterface(INamedTypeSymbol type, string openGenericFullName) =>
+  private static bool ImplementsOpenGenericInterface(
+    INamedTypeSymbol type,
+    string openGenericFullName
+  ) =>
     type.AllInterfaces.Any(i =>
-      i.IsGenericType && i.OriginalDefinition.ToDisplayString() == openGenericFullName);
+      i.IsGenericType && i.OriginalDefinition.ToDisplayString() == openGenericFullName
+    );
 }

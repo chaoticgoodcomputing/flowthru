@@ -45,9 +45,8 @@ internal static class SheetsSchemaBuilder
     // An IScalar surfaces as its backing primitive's column type, so the created
     // column matches what FieldValueEncoder actually writes (a Number-backed
     // NewType writes a Number field, not text).
-    var type = binding.Kind == PropertyKind.IScalar
-      ? binding.IScalar!.BackingType
-      : binding.EffectiveType;
+    var type =
+      binding.Kind == PropertyKind.IScalar ? binding.IScalar!.BackingType : binding.EffectiveType;
 
     // byte[] is the one classified-Primitive type with no table column type —
     // reject it loudly. Other blobs are unreachable behind IFlatSchema.
@@ -55,18 +54,24 @@ internal static class SheetsSchemaBuilder
     {
       throw new SchemaMismatchException(
         $"Property '{binding.FieldName}' on '{rowType.Name}' is a byte[] blob, which "
-        + "has no Google Sheets column type. Drop the column or serialize it to text "
-        + "in a projecting Step before writing.");
+          + "has no Google Sheets column type. Drop the column or serialize it to text "
+          + "in a projecting Step before writing."
+      );
     }
 
     // Temporal shapes map one-to-one onto the dedicated column types.
-    if (type == typeof(DateTime)) return ColumnType.DateTime;
-    if (type == typeof(DateOnly)) return ColumnType.Date;
-    if (type == typeof(TimeOnly)) return ColumnType.Time;
+    if (type == typeof(DateTime))
+      return ColumnType.DateTime;
+    if (type == typeof(DateOnly))
+      return ColumnType.Date;
+    if (type == typeof(TimeOnly))
+      return ColumnType.Time;
 
-    if (type == typeof(bool)) return ColumnType.Bool;
+    if (type == typeof(bool))
+      return ColumnType.Bool;
 
-    if (IsNumeric(type)) return ColumnType.Number;
+    if (IsNumeric(type))
+      return ColumnType.Number;
 
     // Everything else — string, enum (serialized form), a text-backed IScalar,
     // Guid, TimeSpan, DateTimeOffset, Half/Int128/UInt128 — lands on a text

@@ -72,14 +72,15 @@ public sealed class AccelerateLauncher : IPythonLauncher
   /// to reflect attributes here for the same DRY guarantee — slice 4
   /// keeps it explicit for readability.
   /// </remarks>
-  public IReadOnlyList<PythonPackageRequirement> Requirements { get; } = new[]
-  {
-    new PythonPackageRequirement(
-      Package: "accelerate",
-      VersionConstraint: ">=0.30",
-      Reason: "Required by AccelerateLauncher (HuggingFace meta-launcher entry point)"
-    ),
-  };
+  public IReadOnlyList<PythonPackageRequirement> Requirements { get; } =
+    new[]
+    {
+      new PythonPackageRequirement(
+        Package: "accelerate",
+        VersionConstraint: ">=0.30",
+        Reason: "Required by AccelerateLauncher (HuggingFace meta-launcher entry point)"
+      ),
+    };
 
   /// <inheritdoc/>
   public ProcessStartInfo Build(
@@ -88,10 +89,7 @@ public sealed class AccelerateLauncher : IPythonLauncher
     IReadOnlyDictionary<string, string> envVars
   )
   {
-    var binary = BinaryPath ?? Path.Combine(
-      Path.GetDirectoryName(pyExe) ?? string.Empty,
-      "accelerate"
-    );
+    var binary = ResolveBinary(pyExe);
 
     var psi = new ProcessStartInfo
     {
@@ -131,46 +129,46 @@ public sealed class AccelerateLauncher : IPythonLauncher
   /// <c>accelerate env</c>) is a heavier check deferred until a real
   /// case demonstrates the binary-presence check isn't enough.
   /// </remarks>
-  public Validated<PreFlightError, FlowUnit> Probe()
+  public Validated<PreFlightError, FlowUnit> Probe(string pyExe)
   {
-    var binary = BinaryPath;
-    if (string.IsNullOrWhiteSpace(binary))
-    {
-      // No pyExe context here — assume PATH and let the launch
-      // attempt surface a precise PreFlightError if accelerate isn't
-      // installed. The FTPY3011 pre-flight check from the
-      // requirements algebra already catches "accelerate not in venv"
-      // — this probe is the binary-resolution backstop.
-      binary = "accelerate";
-    }
-
+    var binary = ResolveBinary(pyExe);
     if (!IsBinaryAvailable(binary))
     {
       return Validated<PreFlightError, FlowUnit>.Fail(
-        new PreFlightError.External(new PythonPreFlightError.ServiceInspectionFailed(
-          ServiceClassPath: "AccelerateLauncher",
-          Detail: $"accelerate binary not found at '{binary}'. "
-            + "Install via `uv add accelerate` or set AccelerateLauncher.BinaryPath."
-        ))
+        new PreFlightError.External(
+          new PythonPreFlightError.ServiceInspectionFailed(
+            ServiceClassPath: "AccelerateLauncher",
+            Detail: $"accelerate binary not found at '{binary}'. "
+              + "Install via `uv add accelerate` or set AccelerateLauncher.BinaryPath."
+          )
+        )
       );
     }
 
     if (!string.IsNullOrWhiteSpace(ConfigFile) && !File.Exists(ConfigFile))
     {
       return Validated<PreFlightError, FlowUnit>.Fail(
-        new PreFlightError.External(new PythonPreFlightError.ServiceInspectionFailed(
-          ServiceClassPath: "AccelerateLauncher",
-          Detail: $"Configured accelerate config file does not exist: '{ConfigFile}'."
-        ))
+        new PreFlightError.External(
+          new PythonPreFlightError.ServiceInspectionFailed(
+            ServiceClassPath: "AccelerateLauncher",
+            Detail: $"Configured accelerate config file does not exist: '{ConfigFile}'."
+          )
+        )
       );
     }
 
     return Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default);
   }
 
+  // Build and Probe resolve the binary the same way: the configured path,
+  // else the accelerate script next to the venv's interpreter.
+  private string ResolveBinary(string pyExe) =>
+    BinaryPath ?? Path.Combine(Path.GetDirectoryName(pyExe) ?? string.Empty, "accelerate");
+
   private static bool IsBinaryAvailable(string path)
   {
-    if (Path.IsPathRooted(path)) return File.Exists(path);
+    if (Path.IsPathRooted(path))
+      return File.Exists(path);
 
     var lookup = OperatingSystem.IsWindows() ? "where" : "which";
     try
@@ -185,8 +183,10 @@ public sealed class AccelerateLauncher : IPythonLauncher
       };
       psi.ArgumentList.Add(path);
       using var proc = Process.Start(psi);
-      if (proc is null) return false;
-      if (!proc.WaitForExit(TimeSpan.FromSeconds(2))) return false;
+      if (proc is null)
+        return false;
+      if (!proc.WaitForExit(TimeSpan.FromSeconds(2)))
+        return false;
       return proc.ExitCode == 0;
     }
     catch

@@ -5,29 +5,36 @@ namespace RetailDataMultipipeline.Data;
 
 public partial class CoreCatalog
 {
+  #region docs:item-http
   /// <summary>
-  /// Full online-retail dataset fetched over HTTP. The resolver routes
-  /// the https:// URI through the HTTP storage medium at runtime.
+  /// Full online-retail dataset fetched over HTTP. The host connects with
+  /// <c>UseHttp</c> in <c>Program.cs</c>, which also caches the download.
   /// </summary>
   public IItem<IEnumerable<RetailTransactionSchema>> RetailTransactionsRaw =>
-    CreateItem(() =>
-    {
-      var b = Item.Of<IEnumerable<RetailTransactionSchema>>("RetailTransactionsRaw")
-        .Csv()
-        .AtPath("https://raw.githubusercontent.com/databricks/Spark-The-Definitive-Guide/refs/heads/master/data/retail-data/all/online-retail-dataset.csv");
-      if (_resolver is not null) b = b.WithResolver(_resolver);
-      return b.Build();
-    });
+    Declare(
+      Item.Of<IEnumerable<RetailTransactionSchema>>("RetailTransactionsRaw")
+        .CheckConformsToSchema()
+        .Bind(b =>
+          b.Csv()
+            .OnHttp(
+              "https://raw.githubusercontent.com/databricks/Spark-The-Definitive-Guide/refs/heads/master/data/retail-data/all/"
+            )
+            .At("online-retail-dataset.csv")
+        )
+    );
+  #endregion
 
   public IItem<IEnumerable<CountryCurrencySchema>> CountryCurrencies =>
-    CreateItem(() => Item.Of<IEnumerable<CountryCurrencySchema>>("CountryCurrencies")
-      .Json()
-      .AtPath($"{_basePath}/_01_Raw/Datasets/country_currencies.json")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<CountryCurrencySchema>>("CountryCurrencies")
+        .CheckConformsToSchema()
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/country_currencies.json"))
+    );
 
   public IItem<IEnumerable<OfxRateResponseSchema>> OfxRates =>
-    CreateItem(() => Item.Of<IEnumerable<OfxRateResponseSchema>>("OfxRates")
-      .Json()
-      .AtPath($"{_basePath}/_01_Raw/Datasets/ofx_rates.json")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<OfxRateResponseSchema>>("OfxRates")
+        .CheckConformsToSchema()
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/ofx_rates.json"))
+    );
 }

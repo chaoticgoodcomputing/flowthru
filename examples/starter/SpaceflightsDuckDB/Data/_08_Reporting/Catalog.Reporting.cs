@@ -10,15 +10,21 @@ public partial class Catalog
 {
   /// <summary>Per-company summary rows aggregated from the model input table.</summary>
   public IItem<IEnumerable<CompanySummarySchema>> CompanySummaries =>
-    CreateItem(() => Item.Of<IEnumerable<CompanySummarySchema>>("CompanySummaries")
-      .Parquet()
-      .AtPath($"{_basePath}/_08_Reporting/Datasets/company_summaries.parquet")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<CompanySummarySchema>>("CompanySummaries")
+        // The DuckDB transforms read or write it in place.
+        .ByteAddressable()
+        .Bind(b =>
+          b.Parquet().OnLocal(LocalRoot.Data).At("_08_Reporting/Datasets/company_summaries.parquet")
+        )
+    );
 
   /// <summary>Top-rated companies report.</summary>
   public IItem<IEnumerable<CompanyRatingReport>> CompanyRatingReport =>
-    CreateItem(() => Item.Of<IEnumerable<CompanyRatingReport>>("CompanyRatingReport")
-      .Json()
-      .AtPath($"{_basePath}/_08_Reporting/Datasets/company_rating_report.json")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<CompanyRatingReport>>("CompanyRatingReport")
+        .Bind(b =>
+          b.Json().OnLocal(LocalRoot.Data).At("_08_Reporting/Datasets/company_rating_report.json")
+        )
+    );
 }

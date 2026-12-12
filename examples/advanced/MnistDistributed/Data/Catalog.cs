@@ -1,5 +1,4 @@
 using Flowthru.Data.Catalog;
-using Microsoft.Extensions.Configuration;
 
 namespace MnistDistributed.Data;
 
@@ -8,14 +7,4 @@ namespace MnistDistributed.Data;
 /// training config (singleton, configuration-bound) and the trained
 /// model (binary blob, on-disk file).
 /// </summary>
-public partial class Catalog : CatalogAbstract
-{
-  private readonly string _basePath;
-  private readonly IConfiguration _configuration;
-
-  public Catalog(string basePath, IConfiguration configuration)
-  {
-    _basePath = basePath;
-    _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
-  }
-}
+public partial class Catalog : CatalogAbstract { }

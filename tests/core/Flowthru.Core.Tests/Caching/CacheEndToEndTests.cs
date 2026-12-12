@@ -51,7 +51,13 @@ public class CacheEndToEndTests
   {
     if (Directory.Exists(_tempDir))
     {
-      try { Directory.Delete(_tempDir, recursive: true); } catch { /* best effort */ }
+      try
+      {
+        Directory.Delete(_tempDir, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -60,26 +66,41 @@ public class CacheEndToEndTests
   {
     var firstRun = await RunFlowAsync();
     Assert.That(firstRun.IsSuccess, Is.True, "First run should succeed.");
-    Assert.That(_transformInvoked, Is.True, "First run is a cold cache miss; the transform should execute.");
+    Assert.That(
+      _transformInvoked,
+      Is.True,
+      "First run is a cold cache miss; the transform should execute."
+    );
 
     var firstStep = (StepResult.Succeeded)firstRun.StepResults.Single();
-    Assert.That(firstStep.Reason, Is.Null,
-      "A real execution should not carry the cached reason.");
-    Assert.That(File.Exists(_cachePath), Is.True,
-      "Successful run should write the cache manifest to disk.");
+    Assert.That(firstStep.Reason, Is.Null, "A real execution should not carry the cached reason.");
+    Assert.That(
+      File.Exists(_cachePath),
+      Is.True,
+      "Successful run should write the cache manifest to disk."
+    );
 
     // Run #2 — inputs unchanged, output still present, manifest hit expected.
     _transformInvoked = false;
     var secondRun = await RunFlowAsync();
     Assert.That(secondRun.IsSuccess, Is.True);
-    Assert.That(_transformInvoked, Is.False,
-      "Second run should short-circuit: the transform must NOT be invoked.");
+    Assert.That(
+      _transformInvoked,
+      Is.False,
+      "Second run should short-circuit: the transform must NOT be invoked."
+    );
 
     var secondStep = (StepResult.Succeeded)secondRun.StepResults.Single();
-    Assert.That(secondStep.Reason, Is.EqualTo("cached"),
-      "Cache hit must surface as Reason=\"cached\".");
-    Assert.That(secondStep.Duration, Is.EqualTo(TimeSpan.Zero),
-      "Cached steps emit zero duration — no wall-clock work happened.");
+    Assert.That(
+      secondStep.Reason,
+      Is.EqualTo("cached"),
+      "Cache hit must surface as Reason=\"cached\"."
+    );
+    Assert.That(
+      secondStep.Duration,
+      Is.EqualTo(TimeSpan.Zero),
+      "Cached steps emit zero duration — no wall-clock work happened."
+    );
   }
 
   [Test]
@@ -97,22 +118,30 @@ public class CacheEndToEndTests
     _transformInvoked = false;
     var rerun = await RunFlowAsync(new ExecutionOptions { BypassCacheReads = true });
     Assert.That(rerun.IsSuccess, Is.True);
-    Assert.That(_transformInvoked, Is.True,
+    Assert.That(
+      _transformInvoked,
+      Is.True,
       "BypassCacheReads must force the transform to execute even when the manifest "
-      + "would otherwise have served a hit.");
+        + "would otherwise have served a hit."
+    );
 
     var step = (StepResult.Succeeded)rerun.StepResults.Single();
-    Assert.That(step.Reason, Is.Null,
-      "Re-executed step should not carry the cached reason.");
+    Assert.That(step.Reason, Is.Null, "Re-executed step should not carry the cached reason.");
 
     // The manifest must still be present (writes happen) and its
     // contents either unchanged or refreshed in place.
-    Assert.That(File.Exists(_cachePath), Is.True,
-      "BypassCacheReads suppresses reads but not writes — the manifest must persist.");
+    Assert.That(
+      File.Exists(_cachePath),
+      Is.True,
+      "BypassCacheReads suppresses reads but not writes — the manifest must persist."
+    );
     var secondManifestText = File.ReadAllText(_cachePath);
-    Assert.That(secondManifestText, Is.Not.Empty,
+    Assert.That(
+      secondManifestText,
+      Is.Not.Empty,
       "Manifest should still contain entries after a --no-cache run; only the timestamp "
-      + "may have moved.");
+        + "may have moved."
+    );
   }
 
   [Test]
@@ -128,12 +157,18 @@ public class CacheEndToEndTests
     _transformInvoked = false;
     var rerun = await RunFlowAsync();
     Assert.That(rerun.IsSuccess, Is.True);
-    Assert.That(_transformInvoked, Is.True,
-      "Input change must propagate to a cache miss — the transform runs again.");
+    Assert.That(
+      _transformInvoked,
+      Is.True,
+      "Input change must propagate to a cache miss — the transform runs again."
+    );
 
     var step = (StepResult.Succeeded)rerun.StepResults.Single();
-    Assert.That(step.Reason, Is.Null,
-      "Real execution after a miss should not carry the cached reason.");
+    Assert.That(
+      step.Reason,
+      Is.Null,
+      "Real execution after a miss should not carry the cached reason."
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -146,14 +181,11 @@ public class CacheEndToEndTests
     services.AddFlowthru(b =>
     {
       b.RegisterCatalog(_ => new TestCatalog(_inputPath, _outputPath));
-      b.RegisterFlow<TestCatalog>("cache-e2e", catalog =>
-        FlowBuilder.CreateFlow("cache-e2e", fb =>
-          fb.Add(BuildCacheableStep(catalog))));
-      b.UseCacheStorage(_ =>
-        Item.Of<CacheManifest>("flowthru.cache")
-          .Json()
-          .AtPath(_cachePath)
-          .Build());
+      b.RegisterFlow<TestCatalog>(
+        "cache-e2e",
+        catalog => FlowBuilder.CreateFlow("cache-e2e", fb => fb.Add(BuildCacheableStep(catalog)))
+      );
+      b.UseCacheStorage(c => c.Json().AtPath(_cachePath));
     });
 
     using var sp = services.BuildServiceProvider();
@@ -173,8 +205,8 @@ public class CacheEndToEndTests
       },
       inputs: new IItem[] { catalog.Input },
       outputs: new IItem[] { catalog.Output },
-      loadInputs: () => catalog.Input.Load(),
-      saveOutputs: result => catalog.Output.Save(result),
+      loadInputs: _ => catalog.Input.Load(),
+      saveOutputs: (_, result) => catalog.Output.Save(result),
       codeVersion: "transform-v1"
     );
 
@@ -182,14 +214,16 @@ public class CacheEndToEndTests
   {
     private readonly string _inputPath;
     private readonly string _outputPath;
+
     public TestCatalog(string inputPath, string outputPath)
     {
       _inputPath = inputPath;
       _outputPath = outputPath;
     }
-    public IItem<byte[]> Input => CreateItem(() =>
-      new Item<byte[]>("e2e-input", new BinaryFileStorageAdapter(_inputPath)));
-    public IItem<byte[]> Output => CreateItem(() =>
-      new Item<byte[]>("e2e-output", new BinaryFileStorageAdapter(_outputPath)));
+
+    public IItem<byte[]> Input =>
+      Declare(Item.Of<byte[]>("e2e-input").Bind(b => b.Binary().AtPath(_inputPath)));
+    public IItem<byte[]> Output =>
+      Declare(Item.Of<byte[]>("e2e-output").Bind(b => b.Binary().AtPath(_outputPath)));
   }
 }

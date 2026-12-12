@@ -87,7 +87,12 @@ internal static class AnalyzerTestHarness
     params Assembly[] extraReferences
   ) => RunGenerator(generator, new[] { source }, extraReferences);
 
-  private static CSharpCompilation CreateCompilation(
+  /// <summary>
+  /// Compile <paramref name="sources"/> against the standard reference set
+  /// plus <paramref name="extraReferences"/>, for fixtures that inspect
+  /// symbols or emit the assembly themselves.
+  /// </summary>
+  internal static CSharpCompilation CreateCompilation(
     IEnumerable<string> sources,
     Assembly[] extraReferences
   )
@@ -102,16 +107,19 @@ internal static class AnalyzerTestHarness
       MetadataReference.CreateFromFile(typeof(Task).Assembly.Location),
       MetadataReference.CreateFromFile(typeof(Attribute).Assembly.Location),
     };
-    foreach (var name in new[]
+    foreach (
+      var name in new[]
+      {
+        "System.Runtime",
+        "System.Collections",
+        "System.Linq",
+        "netstandard",
+        "System.Threading.Tasks",
+      }
+    )
     {
-      "System.Runtime",
-      "System.Collections",
-      "System.Linq",
-      "netstandard",
-      "System.Threading.Tasks",
-    })
-    {
-      var asm = AppDomain.CurrentDomain.GetAssemblies()
+      var asm = AppDomain
+        .CurrentDomain.GetAssemblies()
         .FirstOrDefault(a => a.GetName().Name == name);
       if (asm is not null && !string.IsNullOrEmpty(asm.Location))
       {
@@ -136,8 +144,10 @@ internal static class AnalyzerTestHarness
   /// Most fixtures want to know "did FT0001 fire?" rather than "did
   /// any diagnostic fire?".
   /// </summary>
-  public static IEnumerable<Diagnostic> Where(this IEnumerable<Diagnostic> diagnostics, string diagnosticId) =>
-    diagnostics.Where(d => d.Id == diagnosticId);
+  public static IEnumerable<Diagnostic> Where(
+    this IEnumerable<Diagnostic> diagnostics,
+    string diagnosticId
+  ) => diagnostics.Where(d => d.Id == diagnosticId);
 }
 
 /// <summary>

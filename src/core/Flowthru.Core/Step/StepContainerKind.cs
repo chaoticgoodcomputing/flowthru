@@ -37,8 +37,7 @@ public enum StepContainerKind
   /// <summary>
   /// A bare <c>T</c> — single value, neither enumerable nor queryable.
   /// Required for any extension consuming
-  /// <c>Flowthru.Data.Catalog.Configuration.ConfigurationItem&lt;T&gt;</c>
-  /// (scalar options records) or other singleton-shaped items.
+  /// configuration-bound items (scalar options records) or other singleton-shaped items.
   /// </summary>
   Singleton = 1 << 0,
 
@@ -61,7 +60,7 @@ public enum StepContainerKind
   /// resource-safe streaming catalog payload produced by
   /// <c>.AsStream()</c>, whose sole consumption path is
   /// compile-to-<c>FlowIO</c>. Supersedes the removed bare-
-  /// <c>IAsyncEnumerable</c> <c>AsyncStream</c> kind (see [ADR-0008](/src/core/docs/adr/0008-streaming-reads-as-catalog-item-type.md)):
+  /// <c>IAsyncEnumerable</c> <c>AsyncStream</c> kind:
   /// <c>FlowSource</c> keeps enumeration inside the effect envelope,
   /// so errors-as-values, disposal, and cancellation are preserved by
   /// construction. Nice-to-have; not part of the Phase 9 minimum floor.

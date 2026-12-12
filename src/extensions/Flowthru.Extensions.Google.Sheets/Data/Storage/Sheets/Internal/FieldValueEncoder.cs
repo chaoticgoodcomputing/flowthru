@@ -46,13 +46,18 @@ internal static class FieldValueEncoder
     }
     if (binding.EffectiveType == typeof(DateOnly))
     {
-      return FieldValue.Temporal(((DateOnly)value).ToDateTime(TimeOnly.MinValue), TemporalKind.Date);
+      return FieldValue.Temporal(
+        ((DateOnly)value).ToDateTime(TimeOnly.MinValue),
+        TemporalKind.Date
+      );
     }
     if (binding.EffectiveType == typeof(TimeOnly))
     {
       var time = (TimeOnly)value;
       return FieldValue.Temporal(
-        SheetsTranslator.SerialEpoch.Add(time.ToTimeSpan()), TemporalKind.Time);
+        SheetsTranslator.SerialEpoch.Add(time.ToTimeSpan()),
+        TemporalKind.Time
+      );
     }
 
     return binding.Kind switch
@@ -72,7 +77,8 @@ internal static class FieldValueEncoder
 
     throw new SchemaMismatchException(
       $"Enum value '{value}' for field '{binding.FieldName}' "
-      + $"(type '{binding.EffectiveType.Name}') has no serialized representation.");
+        + $"(type '{binding.EffectiveType.Name}') has no serialized representation."
+    );
   }
 
   private static FieldValue EncodeScalar(object value, PropertyBinding binding)

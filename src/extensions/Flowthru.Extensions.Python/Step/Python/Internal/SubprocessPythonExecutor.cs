@@ -37,7 +37,7 @@ namespace Flowthru.Step.Python.Internal;
 /// <see cref="AppContext.BaseDirectory"/>.
 /// </para>
 /// </remarks>
-public sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourceProvider, IDisposable
+internal sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourceProvider, IDisposable
 {
   private readonly PythonRuntimeOptions _options;
   private readonly IPythonConfigurationFlattener _flattener;
@@ -58,6 +58,11 @@ public sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourcePro
   // (deleted on success, preserved on failure) after post-run.
   private string? _transitDir;
   private int _invocationCounter;
+
+  // Where transit directories go: the flow's, and an invocation's own when
+  // no flow acquired one. Tests point it at a scratch folder.
+  internal string TransitRoot { get; init; } =
+    Path.Combine(Path.GetTempPath(), "flowthru", "transit");
 
   // Cached interpreter version string, probed lazily on first
   // GetInterpreterVersion() call. _interpreterVersionProbed is the
@@ -120,32 +125,42 @@ public sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourcePro
 
   // ── IFlowResourceProvider ───────────────────────────────────────────────────────────────
 
-  public IFlowResource? FlowResource => Flowthru.Prelude.FlowResource.Make<string>(
-    acquire: FlowIO.LiftAsync<string>(ct =>
-    {
-      var dir = Path.Combine(Path.GetTempPath(), "flowthru", "transit", Guid.NewGuid().ToString("N"));
-      Directory.CreateDirectory(dir);
-      _transitDir = dir;
-      _invocationCounter = 0;
-      _logger.LogDebug("Transit directory acquired: {TransitDir}", dir);
-      return Task.FromResult(dir);
-    }, source: "SubprocessPythonExecutor.TransitDir.Acquire"),
-    release: (dir, bodyError) => FlowIO.LiftAsync<FlowUnit>(ct =>
-    {
-      if (bodyError is not null)
-      {
-        _logger.LogWarning(
-          "Transit directory preserved for debugging (flow failed): {TransitDir}", dir);
-      }
-      else if (Directory.Exists(dir))
-      {
-        Directory.Delete(dir, recursive: true);
-        _logger.LogDebug("Transit directory cleaned up: {TransitDir}", dir);
-      }
-      _transitDir = null;
-      return Task.FromResult(FlowUnit.Default);
-    }, source: "SubprocessPythonExecutor.TransitDir.Release")
-  );
+  public IFlowResource? FlowResource =>
+    Flowthru.Prelude.FlowResource.Make<string>(
+      acquire: FlowIO.LiftAsync<string>(
+        ct =>
+        {
+          var dir = Path.Combine(TransitRoot, Guid.NewGuid().ToString("N"));
+          Directory.CreateDirectory(dir);
+          _transitDir = dir;
+          _invocationCounter = 0;
+          _logger.LogDebug("Transit directory acquired: {TransitDir}", dir);
+          return Task.FromResult(dir);
+        },
+        source: "SubprocessPythonExecutor.TransitDir.Acquire"
+      ),
+      release: (dir, bodyError) =>
+        FlowIO.LiftAsync<FlowUnit>(
+          ct =>
+          {
+            if (bodyError is not null)
+            {
+              _logger.LogWarning(
+                "Transit directory preserved for debugging (flow failed): {TransitDir}",
+                dir
+              );
+            }
+            else if (Directory.Exists(dir))
+            {
+              Directory.Delete(dir, recursive: true);
+              _logger.LogDebug("Transit directory cleaned up: {TransitDir}", dir);
+            }
+            _transitDir = null;
+            return Task.FromResult(FlowUnit.Default);
+          },
+          source: "SubprocessPythonExecutor.TransitDir.Release"
+        )
+    );
 
   /// <inheritdoc />
   public FlowIO<TOutput> Invoke<TInput, TOutput>(
@@ -153,35 +168,66 @@ public sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourcePro
     string functionName,
     TInput input
   ) =>
-    FlowIO.LiftAsync<TOutput>(
-      ct => Task.FromResult(InvokeCore<TInput, TOutput>(moduleName, functionName, input)),
-      source: $"SubprocessPythonExecutor.Invoke[{moduleName}.{functionName}]"
-    ).MapError(err => err switch
-    {
-      RuntimeError.External ext when ext.Cause is InvalidOperationException ioe
-        => new RuntimeError.ExtensionError(ClassifyInvokeFailure(moduleName, functionName, ioe.Message)),
-      // Any other typed exception escaping LiftAsync is classified by its
-      // type/message — most commonly NotSupportedException from
-      // ArrowMarshaller. Build a multi-line detail string that carries the
-      // exception type name and full message so the user-facing surface
-      // (.Message, metadata JSON) shows the real cause, not a generic wrapper.
-      RuntimeError.External ext
-        => new RuntimeError.ExtensionError(
-          ClassifyInvokeFailure(moduleName, functionName, FormatInnerExceptionDetail(ext.Cause))
-        ),
-      _ => err,
-    });
+    FlowIO
+      .LiftAsync<TOutput>(
+        ct => Task.FromResult(InvokeCore<TInput, TOutput>(moduleName, functionName, input)),
+        source: $"SubprocessPythonExecutor.Invoke[{moduleName}.{functionName}]"
+      )
+      .MapError(err =>
+        err switch
+        {
+          RuntimeError.External ext when ext.Cause is InvalidOperationException ioe =>
+            new RuntimeError.ExtensionError(
+              ClassifyInvokeFailure(moduleName, functionName, ioe.Message)
+            ),
+          // Any other typed exception escaping LiftAsync is classified by its
+          // type/message — most commonly NotSupportedException from
+          // ArrowMarshaller. Build a multi-line detail string that carries the
+          // exception type name and full message so the user-facing surface
+          // (.Message, metadata JSON) shows the real cause, not a generic wrapper.
+          RuntimeError.External ext => new RuntimeError.ExtensionError(
+            ClassifyInvokeFailure(moduleName, functionName, FormatInnerExceptionDetail(ext.Cause))
+          ),
+          _ => err,
+        }
+      );
 
   private TOutput InvokeCore<TInput, TOutput>(string moduleName, string functionName, TInput input)
   {
     EnsureStarted();
 
     var invocationId = Interlocked.Increment(ref _invocationCounter);
-    var invocationDir = _transitDir is not null
-      ? Path.Combine(_transitDir, invocationId.ToString("D4"))
-      : Path.Combine(Path.GetTempPath(), "flowthru", "transit", Guid.NewGuid().ToString("N"));
+    // Without a flow's transit directory (the executor used outside a host
+    // run) the invocation owns its directory and removes it once the output
+    // is decoded; a failed invocation's stays for debugging, as a flow's does.
+    var ownsDir = _transitDir is null;
+    var invocationDir = ownsDir
+      ? Path.Combine(TransitRoot, Guid.NewGuid().ToString("N"))
+      : Path.Combine(_transitDir!, invocationId.ToString("D4"));
     Directory.CreateDirectory(invocationDir);
 
+    var output = InvokeIn<TInput, TOutput>(moduleName, functionName, input, invocationDir);
+    if (ownsDir)
+    {
+      try
+      {
+        Directory.Delete(invocationDir, recursive: true);
+      }
+      catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+      {
+        _logger.LogDebug(ex, "Could not remove transit directory {TransitDir}", invocationDir);
+      }
+    }
+    return output;
+  }
+
+  private TOutput InvokeIn<TInput, TOutput>(
+    string moduleName,
+    string functionName,
+    TInput input,
+    string invocationDir
+  )
+  {
     var inputKind = ClassifyType(typeof(TInput));
     var outputKind = ClassifyType(typeof(TOutput));
 
@@ -227,15 +273,21 @@ public sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourcePro
 
   /// <inheritdoc />
   public FlowIO<PythonStepMetadata> ValidateStep(string moduleName, string functionName) =>
-    FlowIO.LiftAsync<PythonStepMetadata>(
-      ct => Task.FromResult(ValidateStepCore(moduleName, functionName)),
-      source: $"SubprocessPythonExecutor.ValidateStep[{moduleName}.{functionName}]"
-    ).MapError(err => err switch
-    {
-      RuntimeError.External ext when ext.Cause is InvalidOperationException ioe
-        => new RuntimeError.ExtensionError(ClassifyValidateFailure(moduleName, functionName, ioe.Message)),
-      _ => err,
-    });
+    FlowIO
+      .LiftAsync<PythonStepMetadata>(
+        ct => Task.FromResult(ValidateStepCore(moduleName, functionName)),
+        source: $"SubprocessPythonExecutor.ValidateStep[{moduleName}.{functionName}]"
+      )
+      .MapError(err =>
+        err switch
+        {
+          RuntimeError.External ext when ext.Cause is InvalidOperationException ioe =>
+            new RuntimeError.ExtensionError(
+              ClassifyValidateFailure(moduleName, functionName, ioe.Message)
+            ),
+          _ => err,
+        }
+      );
 
   private PythonStepMetadata ValidateStepCore(string moduleName, string functionName)
   {
@@ -276,17 +328,22 @@ public sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourcePro
     PythonServiceRegistration registration
   )
   {
-    if (registration is null) throw new ArgumentNullException(nameof(registration));
+    if (registration is null)
+      throw new ArgumentNullException(nameof(registration));
 
-    return FlowIO.LiftAsync<Validated<PreFlightError, FlowUnit>>(
-      ct => Task.FromResult(InvokeInspectorCore(registration)),
-      source: $"SubprocessPythonExecutor.InvokeInspector[{registration.ServiceClassPath}]"
-    ).MapError(err => err switch
-    {
-      RuntimeError.External ext when ext.Cause is InvalidOperationException ioe
-        => new RuntimeError.ExtensionError(new PythonRuntimeError.WorkerCrashed(ioe.Message)),
-      _ => err,
-    });
+    return FlowIO
+      .LiftAsync<Validated<PreFlightError, FlowUnit>>(
+        ct => Task.FromResult(InvokeInspectorCore(registration)),
+        source: $"SubprocessPythonExecutor.InvokeInspector[{registration.ServiceClassPath}]"
+      )
+      .MapError(err =>
+        err switch
+        {
+          RuntimeError.External ext when ext.Cause is InvalidOperationException ioe =>
+            new RuntimeError.ExtensionError(new PythonRuntimeError.WorkerCrashed(ioe.Message)),
+          _ => err,
+        }
+      );
   }
 
   private Validated<PreFlightError, FlowUnit> InvokeInspectorCore(
@@ -310,20 +367,24 @@ public sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourcePro
     {
       var msg = resp["message"]?.GetValue<string>() ?? "Unknown error";
       return Validated<PreFlightError, FlowUnit>.Fail(
-        new PreFlightError.External(new PythonPreFlightError.ServiceInspectionFailed(
-          ServiceClassPath: registration.ServiceClassPath,
-          Detail: msg
-        ))
+        new PreFlightError.External(
+          new PythonPreFlightError.ServiceInspectionFailed(
+            ServiceClassPath: registration.ServiceClassPath,
+            Detail: msg
+          )
+        )
       );
     }
 
     if (resp["result"] is not JsonObject result)
     {
       return Validated<PreFlightError, FlowUnit>.Fail(
-        new PreFlightError.External(new PythonPreFlightError.ServiceInspectionFailed(
-          ServiceClassPath: registration.ServiceClassPath,
-          Detail: "Inspector returned a malformed payload (no 'result' object)."
-        ))
+        new PreFlightError.External(
+          new PythonPreFlightError.ServiceInspectionFailed(
+            ServiceClassPath: registration.ServiceClassPath,
+            Detail: "Inspector returned a malformed payload (no 'result' object)."
+          )
+        )
       );
     }
 
@@ -352,7 +413,8 @@ public sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourcePro
     }
 
     var source = result["source"]?.GetValue<string>();
-    if (string.IsNullOrWhiteSpace(source)) source = serviceClassPath;
+    if (string.IsNullOrWhiteSpace(source))
+      source = serviceClassPath;
     var message = result["message"]?.GetValue<string>() ?? "(no message)";
     var errorTypeText = result["error_type"]?.GetValue<string>();
 
@@ -361,10 +423,9 @@ public sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourcePro
       : $"[{errorTypeText}] {message}";
 
     return Validated<PreFlightError, FlowUnit>.Fail(
-      new PreFlightError.External(new PythonPreFlightError.ServiceInspectionFailed(
-        ServiceClassPath: source!,
-        Detail: detail
-      ))
+      new PreFlightError.External(
+        new PythonPreFlightError.ServiceInspectionFailed(ServiceClassPath: source!, Detail: detail)
+      )
     );
   }
 
@@ -412,10 +473,12 @@ public sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourcePro
   {
     // Double-checked-lock memoization — AddPythonStep calls can race
     // during flow construction, but the probe must run exactly once.
-    if (_interpreterVersionProbed) return _interpreterVersion;
+    if (_interpreterVersionProbed)
+      return _interpreterVersion;
     lock (_interpreterVersionLock)
     {
-      if (_interpreterVersionProbed) return _interpreterVersion;
+      if (_interpreterVersionProbed)
+        return _interpreterVersion;
       _interpreterVersion = ProbeInterpreterVersion();
       _interpreterVersionProbed = true;
       return _interpreterVersion;
@@ -457,18 +520,25 @@ public sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourcePro
       psi.ArgumentList.Add("--version");
 
       using var proc = Process.Start(psi);
-      if (proc is null) return null;
+      if (proc is null)
+        return null;
 
       // `python --version` is sub-millisecond on a warm cache; a
       // five-second ceiling is generous for cold disk reads and
       // virtualised filesystems without ever masking a real hang.
       if (!proc.WaitForExit(TimeSpan.FromSeconds(5)))
       {
-        try { proc.Kill(entireProcessTree: true); }
-        catch { /* best-effort */ }
+        try
+        {
+          proc.Kill(entireProcessTree: true);
+        }
+        catch
+        { /* best-effort */
+        }
         return null;
       }
-      if (proc.ExitCode != 0) return null;
+      if (proc.ExitCode != 0)
+        return null;
 
       // Python 2 wrote --version to stderr; Python 3 writes to stdout.
       // Concatenate both so the probe survives either convention. Both
@@ -638,7 +708,8 @@ public sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourcePro
   }
 
   internal static bool IsDirectoryType(Type type) =>
-    type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Flowthru.Data.Storage.DirectoryOf<>);
+    type.IsGenericType
+    && type.GetGenericTypeDefinition() == typeof(Flowthru.Data.Storage.DirectoryOf<>);
 
   internal static bool IsValueTuple(Type type)
   {
@@ -722,7 +793,12 @@ public sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourcePro
   // ── Encoding ──────────────────────────────────────────────────────────────────────────
 
   internal static string EncodeValue(
-    object value, Type type, string kind, string transitDir, string filePrefix) =>
+    object value,
+    Type type,
+    string kind,
+    string transitDir,
+    string filePrefix
+  ) =>
     kind switch
     {
       "scalar" => JsonSerializer.Serialize(value, type),
@@ -734,7 +810,11 @@ public sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourcePro
     };
 
   internal static string EncodeDirectory(
-    object value, Type directoryType, string transitDir, string filePrefix)
+    object value,
+    Type directoryType,
+    string transitDir,
+    string filePrefix
+  )
   {
     var innerType = directoryType.GetGenericArguments()[0];
     var innerKind = ClassifyType(innerType);
@@ -755,7 +835,11 @@ public sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourcePro
   }
 
   internal static string EncodeTabular(
-    object value, Type collectionType, string transitDir, string filePrefix)
+    object value,
+    Type collectionType,
+    string transitDir,
+    string filePrefix
+  )
   {
     var elemType = collectionType.GetGenericArguments()[0];
     var toRecordBatch = typeof(ArrowMarshaller)
@@ -776,7 +860,11 @@ public sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourcePro
   }
 
   internal static string EncodeMulti(
-    object tuple, Type tupleType, string transitDir, string filePrefix)
+    object tuple,
+    Type tupleType,
+    string transitDir,
+    string filePrefix
+  )
   {
     if (tuple is not ITuple t)
     {
@@ -794,7 +882,13 @@ public sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourcePro
         new JsonObject
         {
           ["kind"] = elemKind,
-          ["value"] = EncodeValue(t[i]!, elementTypes[i], elemKind, transitDir, $"{filePrefix}_{i}"),
+          ["value"] = EncodeValue(
+            t[i]!,
+            elementTypes[i],
+            elemKind,
+            transitDir,
+            $"{filePrefix}_{i}"
+          ),
         }
       );
     }
@@ -831,7 +925,11 @@ public sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourcePro
     foreach (var kvp in entriesJson)
     {
       var encoded = kvp.Value!.GetValue<string>();
-      var decoded = InvokeUnwrapping(decodeMethod, null, new object[] { encoded, innerType, innerKind });
+      var decoded = InvokeUnwrapping(
+        decodeMethod,
+        null,
+        new object[] { encoded, innerType, innerKind }
+      );
       dict[kvp.Key] = decoded;
     }
 
@@ -989,7 +1087,9 @@ public sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourcePro
         _stderrReaderCts?.Cancel();
         _stderrReaderTask?.Wait(TimeSpan.FromSeconds(2));
       }
-      catch { /* best-effort cleanup */ }
+      catch
+      { /* best-effort cleanup */
+      }
       finally
       {
         _stderrReaderCts?.Dispose();
@@ -1039,23 +1139,29 @@ public sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourcePro
     string message
   )
   {
-    if (message.IndexOf("ImportError", StringComparison.OrdinalIgnoreCase) >= 0
+    if (
+      message.IndexOf("ImportError", StringComparison.OrdinalIgnoreCase) >= 0
       || message.IndexOf("ModuleNotFoundError", StringComparison.OrdinalIgnoreCase) >= 0
-      || message.IndexOf("could not be imported", StringComparison.OrdinalIgnoreCase) >= 0)
+      || message.IndexOf("could not be imported", StringComparison.OrdinalIgnoreCase) >= 0
+    )
     {
       return new PythonRuntimeError.ModuleNotFound(moduleName, message);
     }
 
-    if (message.IndexOf("AttributeError", StringComparison.OrdinalIgnoreCase) >= 0
+    if (
+      message.IndexOf("AttributeError", StringComparison.OrdinalIgnoreCase) >= 0
       || message.IndexOf("not found in module", StringComparison.OrdinalIgnoreCase) >= 0
-      || message.IndexOf("has no attribute", StringComparison.OrdinalIgnoreCase) >= 0)
+      || message.IndexOf("has no attribute", StringComparison.OrdinalIgnoreCase) >= 0
+    )
     {
       return new PythonRuntimeError.FunctionMissing(moduleName, functionName);
     }
 
-    if (message.IndexOf("@step", StringComparison.OrdinalIgnoreCase) >= 0
+    if (
+      message.IndexOf("@step", StringComparison.OrdinalIgnoreCase) >= 0
       || message.IndexOf("__flowthru_inputs__", StringComparison.Ordinal) >= 0
-      || message.IndexOf("decorator", StringComparison.OrdinalIgnoreCase) >= 0)
+      || message.IndexOf("decorator", StringComparison.OrdinalIgnoreCase) >= 0
+    )
     {
       return new PythonRuntimeError.DecoratorAbsent(moduleName, functionName);
     }
@@ -1065,10 +1171,10 @@ public sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourcePro
 
   internal static bool LooksLikeMarshalling(string message) =>
     message.IndexOf("marshal", StringComparison.OrdinalIgnoreCase) >= 0
-      || message.IndexOf("dtype", StringComparison.OrdinalIgnoreCase) >= 0
-      || message.IndexOf("Arrow", StringComparison.OrdinalIgnoreCase) >= 0
-      || message.IndexOf("base64", StringComparison.OrdinalIgnoreCase) >= 0
-      || message.IndexOf("not supported for Arrow", StringComparison.OrdinalIgnoreCase) >= 0;
+    || message.IndexOf("dtype", StringComparison.OrdinalIgnoreCase) >= 0
+    || message.IndexOf("Arrow", StringComparison.OrdinalIgnoreCase) >= 0
+    || message.IndexOf("base64", StringComparison.OrdinalIgnoreCase) >= 0
+    || message.IndexOf("not supported for Arrow", StringComparison.OrdinalIgnoreCase) >= 0;
 
   /// <summary>
   /// Invoke a <see cref="MethodInfo"/> and, on failure, unwrap the
@@ -1108,7 +1214,8 @@ public sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourcePro
     var depth = 0;
     while (cursor is not null)
     {
-      if (depth > 0) sb.Append(" → ");
+      if (depth > 0)
+        sb.Append(" → ");
       sb.Append(cursor.GetType().Name).Append(": ").Append(cursor.Message);
       cursor = cursor.InnerException;
       depth++;

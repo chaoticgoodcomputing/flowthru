@@ -60,7 +60,8 @@ public abstract record PythonPreFlightError : IExtensionPreFlightError
     /// <inheritdoc/>
     public override string Message =>
       $"Python step '{StepLabel}' {Side.ToString().ToLowerInvariant()} schema count: "
-        + $"C# expects {Expected}, decorator declares {Actual}.";
+      + $"C# expects {Expected}, decorator declares {Actual}.";
+
     /// <inheritdoc/>
     public override string DiagnosticCode => "FTPY3007";
   }
@@ -80,8 +81,9 @@ public abstract record PythonPreFlightError : IExtensionPreFlightError
     /// <inheritdoc/>
     public override string Message =>
       $"Python step '{StepLabel}' {Side.ToString().ToLowerInvariant()} schema mismatch at "
-        + $"position {Position + 1}: C# declares '{ExpectedName}', "
-        + $"decorator declares '{ActualName}'.";
+      + $"position {Position + 1}: C# declares '{ExpectedName}', "
+      + $"decorator declares '{ActualName}'.";
+
     /// <inheritdoc/>
     public override string DiagnosticCode => "FTPY3008";
   }
@@ -101,7 +103,8 @@ public abstract record PythonPreFlightError : IExtensionPreFlightError
     /// <inheritdoc/>
     public override string Message =>
       $"Python function '{Module}.{Function}' has {Actual} parameter(s), "
-        + $"but step '{StepLabel}' is registered with {Expected} input(s).";
+      + $"but step '{StepLabel}' is registered with {Expected} input(s).";
+
     /// <inheritdoc/>
     public override string DiagnosticCode => "FTPY3009";
   }
@@ -110,14 +113,13 @@ public abstract record PythonPreFlightError : IExtensionPreFlightError
   /// A Python service's sidecar inspector reported a failure during
   /// pre-flight.
   /// </summary>
-  public sealed record ServiceInspectionFailed(
-    string ServiceClassPath,
-    string Detail
-  ) : PythonPreFlightError
+  public sealed record ServiceInspectionFailed(string ServiceClassPath, string Detail)
+    : PythonPreFlightError
   {
     /// <inheritdoc/>
     public override string Message =>
       $"Python service '{ServiceClassPath}' inspection failed: {Detail}";
+
     /// <inheritdoc/>
     public override string DiagnosticCode => "FTPY3010";
   }
@@ -149,12 +151,10 @@ public abstract record PythonPreFlightError : IExtensionPreFlightError
     {
       get
       {
-        var declarerList = Declarers.Count == 0
-          ? "(no declarer attribution)"
-          : string.Join("; ", Declarers);
+        var declarerList =
+          Declarers.Count == 0 ? "(no declarer attribution)" : string.Join("; ", Declarers);
         var constraint = string.IsNullOrWhiteSpace(RequiredConstraint) ? "*" : RequiredConstraint;
-        return
-          $"Python package '{Package}' (constraint: {constraint}) is required but not installed "
+        return $"Python package '{Package}' (constraint: {constraint}) is required but not installed "
           + $"in the configured venv. Declared by: {declarerList}. "
           + $"Run `uv add {Package}{(constraint == "*" ? "" : constraint)}` to resolve.";
       }
@@ -186,11 +186,9 @@ public abstract record PythonPreFlightError : IExtensionPreFlightError
     {
       get
       {
-        var declarerList = Declarers.Count == 0
-          ? "(no declarer attribution)"
-          : string.Join("; ", Declarers);
-        return
-          $"Python package '{Package}' is installed at version '{InstalledVersion}' "
+        var declarerList =
+          Declarers.Count == 0 ? "(no declarer attribution)" : string.Join("; ", Declarers);
+        return $"Python package '{Package}' is installed at version '{InstalledVersion}' "
           + $"but the folded constraint '{RequiredConstraint}' is not satisfied. "
           + $"Declared by: {declarerList}.";
       }

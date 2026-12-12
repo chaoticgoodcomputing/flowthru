@@ -1,14 +1,14 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Core.Tests.Storage;
 
 /// <summary>
 /// End-to-end streaming for the core JSON format (#120): a JSON item's
 /// <c>.AsStream()</c> yields a working <c>FlowSource</c> that reads the array
-/// incrementally. The trait/marker honesty (CanStream ⇔ IFormatStreamReader)
-/// is enforced separately by <see cref="JsonFormatSerializerLaws_TestRow"/>.
+/// incrementally.
 /// </summary>
 [TestFixture]
 public class JsonStreamingTests
@@ -27,7 +27,13 @@ public class JsonStreamingTests
   {
     if (Directory.Exists(_tempDir))
     {
-      try { Directory.Delete(_tempDir, recursive: true); } catch { /* best-effort */ }
+      try
+      {
+        Directory.Delete(_tempDir, recursive: true);
+      }
+      catch
+      { /* best-effort */
+      }
     }
   }
 
@@ -36,14 +42,15 @@ public class JsonStreamingTests
   {
     var serializer = new JsonFormatSerializer<TestRow>();
     Assert.That(serializer, Is.InstanceOf<IFormatStreamReader<TestRow>>());
-    Assert.That(serializer.Traits.CanStream, Is.True);
   }
 
   [Test]
   public async Task Json_AsStream_ReadsTheArrayIncrementally()
   {
     var path = Path.Combine(_tempDir, "rows.json");
-    var item = ItemFactory.Enumerable.Json<TestRow>("rows", path);
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<TestRow>>("rows").Streamable().Bind(b => b.Json().AtPath(path))
+    );
 
     var input = new[]
     {

@@ -115,7 +115,8 @@ public sealed class MermaidMetadataProviderBuilder
   /// </summary>
   public MermaidMetadataProviderBuilder WithPerFlow(Action<PerFlowOptions> configure)
   {
-    if (configure is null) throw new ArgumentNullException(nameof(configure));
+    if (configure is null)
+      throw new ArgumentNullException(nameof(configure));
     configure(_perFlow);
     return this;
   }

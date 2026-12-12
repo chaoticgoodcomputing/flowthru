@@ -19,9 +19,9 @@ namespace Flowthru.Prelude;
 /// <para>
 /// <strong>Release receives the body's error.</strong> The release closure
 /// is invoked with the primary <see cref="RuntimeError"/> that caused the
-/// body to abort, or <c>null</c> on success. This lets release implement
-/// policies like <c>PreserveOnFailure</c> without requiring framework-level
-/// configuration.
+/// body to abort, or <c>null</c> on success, so a release can decide what to
+/// do on failure (log differently, keep a handle open for inspection)
+/// without framework-level configuration.
 /// </para>
 /// <para>
 /// <strong>Failures are values.</strong> Unlike a try/catch-driven shape,
@@ -101,10 +101,7 @@ public static class FlowResource
   /// default catalog override when no resource is needed.
   /// </summary>
   public static FlowResource<FlowUnit> Empty { get; } =
-    new(
-      FlowIO<FlowUnit>.Pure(FlowUnit.Default),
-      (_, _) => FlowIO<FlowUnit>.Pure(FlowUnit.Default)
-    );
+    new(FlowIO<FlowUnit>.Pure(FlowUnit.Default), (_, _) => FlowIO<FlowUnit>.Pure(FlowUnit.Default));
 
   /// <summary>Builds a resource from explicit acquire and release effects.</summary>
   public static FlowResource<TScope> Make<TScope>(
@@ -116,8 +113,5 @@ public static class FlowResource
   /// Builds a resource that returns a precomputed value with no release work.
   /// </summary>
   public static FlowResource<TScope> Pure<TScope>(TScope value) =>
-    new(
-      FlowIO<TScope>.Pure(value),
-      (_, _) => FlowIO<FlowUnit>.Pure(FlowUnit.Default)
-    );
+    new(FlowIO<TScope>.Pure(value), (_, _) => FlowIO<FlowUnit>.Pure(FlowUnit.Default));
 }

@@ -53,15 +53,16 @@ public sealed class SchemaCollectionShapeAnalyzer : DiagnosticAnalyzer
   // set-shaped interfaces (ISet, IReadOnlySet) both qualify because the
   // STJ dispatch hazard is rooted in "set" being a wrapper class shape,
   // not in mutability.
-  private static readonly HashSet<string> _setShapedTypes = new(System.StringComparer.Ordinal)
-  {
-    "System.Collections.Generic.HashSet<T>",
-    "System.Collections.Generic.SortedSet<T>",
-    "System.Collections.Generic.ISet<T>",
-    "System.Collections.Generic.IReadOnlySet<T>",
-    "System.Collections.Immutable.ImmutableHashSet<T>",
-    "System.Collections.Immutable.ImmutableSortedSet<T>",
-  };
+  private static readonly HashSet<string> _setShapedTypes =
+    new(System.StringComparer.Ordinal)
+    {
+      "System.Collections.Generic.HashSet<T>",
+      "System.Collections.Generic.SortedSet<T>",
+      "System.Collections.Generic.ISet<T>",
+      "System.Collections.Generic.IReadOnlySet<T>",
+      "System.Collections.Immutable.ImmutableHashSet<T>",
+      "System.Collections.Immutable.ImmutableSortedSet<T>",
+    };
 
   /// <inheritdoc/>
   public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
@@ -83,14 +84,17 @@ public sealed class SchemaCollectionShapeAnalyzer : DiagnosticAnalyzer
     var hasAttr = typeSymbol
       .GetAttributes()
       .Any(a => a.AttributeClass?.ToDisplayString() == AttributeFullName);
-    if (!hasAttr) return;
+    if (!hasAttr)
+      return;
 
     foreach (var property in typeSymbol.GetMembers().OfType<IPropertySymbol>())
     {
-      if (property.DeclaredAccessibility != Accessibility.Public || property.IsStatic) continue;
+      if (property.DeclaredAccessibility != Accessibility.Public || property.IsStatic)
+        continue;
 
       var offending = FindSetShapedType(property.Type);
-      if (offending is null) continue;
+      if (offending is null)
+        continue;
 
       var location = property.Locations.FirstOrDefault() ?? Location.None;
       context.ReportDiagnostic(
@@ -116,8 +120,10 @@ public sealed class SchemaCollectionShapeAnalyzer : DiagnosticAnalyzer
   private static ITypeSymbol? FindSetShapedType(ITypeSymbol type)
   {
     // Unwrap T? → T for the value-type case.
-    if (type is INamedTypeSymbol named
-      && named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
+    if (
+      type is INamedTypeSymbol named
+      && named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+    )
     {
       return FindSetShapedType(named.TypeArguments[0]);
     }
@@ -148,7 +154,8 @@ public sealed class SchemaCollectionShapeAnalyzer : DiagnosticAnalyzer
       foreach (var arg in n.TypeArguments)
       {
         var inner = FindSetShapedType(arg);
-        if (inner is not null) return inner;
+        if (inner is not null)
+          return inner;
       }
     }
 

@@ -1,10 +1,10 @@
 using Flowthru.Data.Schema;
 using Flowthru.Step;
-using SpaceflightsEnhanced.Data._03_Primary.Schemas;
-using SpaceflightsEnhanced.Data._04_Models.Schemas;
 using MathNet.Numerics;
 using MathNet.Numerics.LinearAlgebra;
 using MathNet.Numerics.LinearRegression;
+using SpaceflightsEnhanced.Data._03_Primary.Schemas;
+using SpaceflightsEnhanced.Data._04_Models.Schemas;
 
 namespace SpaceflightsEnhanced.Flows.DataScience.Steps;
 

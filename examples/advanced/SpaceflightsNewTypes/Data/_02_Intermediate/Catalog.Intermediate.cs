@@ -12,18 +12,18 @@ public partial class Catalog
   // a `ShuttleId`-typed column to Parquet silently drops it. The starter
   // Spaceflights example uses Parquet here because it stores raw `string`s.
   // Once the Parquet IScalar gap is closed, these can be reverted to
-  // `Item.Of<...>(...).Parquet()` without changing the schemas.
+  // `.Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At(…))` without changing the schemas.
   // ─────────────────────────────────────────────────────────────────────────
 
   /// <summary>Preprocessed company data with validated and strongly-typed fields.</summary>
   public IItem<IEnumerable<PreprocessedCompanySchema>> PreprocessedCompanies =>
-    CreateItem(() => Item.Of<IEnumerable<PreprocessedCompanySchema>>("PreprocessedCompanies")
-      .Memory()
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<PreprocessedCompanySchema>>("PreprocessedCompanies").Bind(b => b.Memory())
+    );
 
   /// <summary>Preprocessed shuttle data with validated and strongly-typed fields.</summary>
   public IItem<IEnumerable<PreprocessedShuttleSchema>> PreprocessedShuttles =>
-    CreateItem(() => Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
-      .Memory()
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles").Bind(b => b.Memory())
+    );
 }

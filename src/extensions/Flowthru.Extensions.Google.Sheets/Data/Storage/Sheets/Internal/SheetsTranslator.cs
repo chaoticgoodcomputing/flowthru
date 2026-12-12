@@ -17,7 +17,8 @@ internal static class SheetsTranslator
   /// 1899-12-30, and the integer part counts whole days, the fractional part
   /// the time of day. (Sheets reproduces the historical Lotus 1-2-3 epoch.)
   /// </summary>
-  internal static readonly DateTime SerialEpoch = new(1899, 12, 30, 0, 0, 0, DateTimeKind.Unspecified);
+  internal static readonly DateTime SerialEpoch =
+    new(1899, 12, 30, 0, 0, 0, DateTimeKind.Unspecified);
 
   // ── Field masks ────────────────────────────────────────────────────────
 
@@ -44,16 +45,17 @@ internal static class SheetsTranslator
   /// round-trip verbatim (spike #93); the rest map conservatively to Sheets'
   /// nearest native column type.
   /// </summary>
-  internal static string ToColumnTypeString(ColumnType type) => type switch
-  {
-    ColumnType.Text => "TEXT",
-    ColumnType.Number => "DOUBLE",
-    ColumnType.Bool => "CHECKBOX",
-    ColumnType.DateTime => "DATE_TIME",
-    ColumnType.Date => "DATE",
-    ColumnType.Time => "TIME",
-    _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown column type."),
-  };
+  internal static string ToColumnTypeString(ColumnType type) =>
+    type switch
+    {
+      ColumnType.Text => "TEXT",
+      ColumnType.Number => "DOUBLE",
+      ColumnType.Bool => "CHECKBOX",
+      ColumnType.DateTime => "DATE_TIME",
+      ColumnType.Date => "DATE",
+      ColumnType.Time => "TIME",
+      _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown column type."),
+    };
 
   /// <summary>
   /// Map a Google Sheets column-type string back to a neutral
@@ -61,34 +63,43 @@ internal static class SheetsTranslator
   /// <see cref="ColumnType.Text"/> — the values API surfaces it as raw text,
   /// and the schema-driven adapter does the coercion.
   /// </summary>
-  internal static ColumnType FromColumnTypeString(string? columnType) => columnType switch
-  {
-    "DOUBLE" => ColumnType.Number,
-    "CHECKBOX" => ColumnType.Bool,
-    "DATE_TIME" => ColumnType.DateTime,
-    "DATE" => ColumnType.Date,
-    "TIME" => ColumnType.Time,
-    _ => ColumnType.Text,
-  };
+  internal static ColumnType FromColumnTypeString(string? columnType) =>
+    columnType switch
+    {
+      "DOUBLE" => ColumnType.Number,
+      "CHECKBOX" => ColumnType.Bool,
+      "DATE_TIME" => ColumnType.DateTime,
+      "DATE" => ColumnType.Date,
+      "TIME" => ColumnType.Time,
+      _ => ColumnType.Text,
+    };
 
   // ── Serial-date conversion (pure, both directions) ──────────────────────
 
   /// <summary>Convert a CLR <see cref="DateTime"/> to a Sheets serial number.</summary>
-  internal static double ToSerial(DateTime value) =>
-    (value - SerialEpoch).TotalDays;
+  internal static double ToSerial(DateTime value) => (value - SerialEpoch).TotalDays;
 
-  /// <summary>Convert a Sheets serial number back to a CLR <see cref="DateTime"/>.</summary>
+  /// <summary>
+  /// Convert a Sheets serial number back to a CLR <see cref="DateTime"/>,
+  /// rounded to the microsecond: a serial is a double, so a whole second comes
+  /// back a hair under itself, and truncating would lose the second.
+  /// </summary>
   internal static DateTime FromSerial(double serial) =>
-    SerialEpoch.AddDays(serial);
+    SerialEpoch.AddTicks(
+      (long)Math.Round(serial * MicrosecondsPerDay) * TimeSpan.TicksPerMicrosecond
+    );
+
+  private const double MicrosecondsPerDay = TimeSpan.TicksPerDay / TimeSpan.TicksPerMicrosecond;
 
   /// <summary>Map a temporal kind to the Sheets <c>numberFormat</c> type token.</summary>
-  internal static string NumberFormatType(TemporalKind kind) => kind switch
-  {
-    TemporalKind.Date => "DATE",
-    TemporalKind.DateTime => "DATE_TIME",
-    TemporalKind.Time => "TIME",
-    _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown temporal kind."),
-  };
+  internal static string NumberFormatType(TemporalKind kind) =>
+    kind switch
+    {
+      TemporalKind.Date => "DATE",
+      TemporalKind.DateTime => "DATE_TIME",
+      TemporalKind.Time => "TIME",
+      _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown temporal kind."),
+    };
 
   // ── Neutral schema ↔ Google Table ───────────────────────────────────────
 
@@ -108,18 +119,25 @@ internal static class SheetsTranslator
   /// further row). Sheets grows the table on subsequent writes; this is just
   /// the floor.
   /// </param>
-  internal static Table ToTable(string name, TableSchema schema, int sheetId, int initialDataRows = 1)
+  internal static Table ToTable(
+    string name,
+    TableSchema schema,
+    int sheetId,
+    int initialDataRows = 1
+  )
   {
     var columns = new List<TableColumnProperties>(schema.ColumnCount);
     for (var i = 0; i < schema.ColumnCount; i++)
     {
       var column = schema.Columns[i];
-      columns.Add(new TableColumnProperties
-      {
-        ColumnIndex = i,
-        ColumnName = column.Name,
-        ColumnType = ToColumnTypeString(column.Type),
-      });
+      columns.Add(
+        new TableColumnProperties
+        {
+          ColumnIndex = i,
+          ColumnName = column.Name,
+          ColumnType = ToColumnTypeString(column.Type),
+        }
+      );
     }
 
     return new Table
@@ -147,13 +165,15 @@ internal static class SheetsTranslator
   /// </summary>
   internal static ResolvedTable? ToResolvedTable(Table? table)
   {
-    if (table?.Range is null) return null;
+    if (table?.Range is null)
+      return null;
 
     var ordered = (table.ColumnProperties ?? new List<TableColumnProperties>())
       .OrderBy(c => c.ColumnIndex ?? 0)
       .Select(c => new TableColumn(
         Name: c.ColumnName ?? string.Empty,
-        Type: FromColumnTypeString(c.ColumnType)))
+        Type: FromColumnTypeString(c.ColumnType)
+      ))
       .ToList();
 
     var range = table.Range;
@@ -165,7 +185,9 @@ internal static class SheetsTranslator
         StartRowIndex: range.StartRowIndex ?? 0,
         EndRowIndex: range.EndRowIndex ?? 0,
         StartColumnIndex: range.StartColumnIndex ?? 0,
-        EndColumnIndex: range.EndColumnIndex ?? 0));
+        EndColumnIndex: range.EndColumnIndex ?? 0
+      )
+    );
   }
 
   // ── Neutral FieldValue → Google CellData ─────────────────────────────────
@@ -176,32 +198,33 @@ internal static class SheetsTranslator
   /// <see cref="CellData"/> with no value (which, under
   /// <see cref="WriteFieldsMask"/>, blanks the cell).
   /// </summary>
-  internal static CellData ToCellData(FieldValue field) => field.Kind switch
-  {
-    FieldKind.Number => new CellData
+  internal static CellData ToCellData(FieldValue field) =>
+    field.Kind switch
     {
-      UserEnteredValue = new ExtendedValue { NumberValue = field.NumberValue },
-    },
-    FieldKind.Bool => new CellData
-    {
-      UserEnteredValue = new ExtendedValue { BoolValue = field.BoolValue },
-    },
-    FieldKind.Text => new CellData
-    {
-      UserEnteredValue = new ExtendedValue { StringValue = field.TextValue },
-    },
-    FieldKind.Temporal => new CellData
-    {
-      UserEnteredValue = new ExtendedValue { NumberValue = ToSerial(field.TemporalValue) },
-      UserEnteredFormat = new CellFormat
+      FieldKind.Number => new CellData
       {
-        NumberFormat = new NumberFormat { Type = NumberFormatType(field.TemporalKind) },
+        UserEnteredValue = new ExtendedValue { NumberValue = field.NumberValue },
       },
-    },
-    // Empty: a CellData with a null UserEnteredValue clears the cell under the
-    // write mask.
-    _ => new CellData(),
-  };
+      FieldKind.Bool => new CellData
+      {
+        UserEnteredValue = new ExtendedValue { BoolValue = field.BoolValue },
+      },
+      FieldKind.Text => new CellData
+      {
+        UserEnteredValue = new ExtendedValue { StringValue = field.TextValue },
+      },
+      FieldKind.Temporal => new CellData
+      {
+        UserEnteredValue = new ExtendedValue { NumberValue = ToSerial(field.TemporalValue) },
+        UserEnteredFormat = new CellFormat
+        {
+          NumberFormat = new NumberFormat { Type = NumberFormatType(field.TemporalKind) },
+        },
+      },
+      // Empty: a CellData with a null UserEnteredValue clears the cell under the
+      // write mask.
+      _ => new CellData(),
+    };
 
   /// <summary>Translate a neutral row into Google <see cref="RowData"/>, padded to <paramref name="width"/>.</summary>
   internal static RowData ToRowData(IReadOnlyList<FieldValue> row, int width)
@@ -225,20 +248,21 @@ internal static class SheetsTranslator
   /// coercion to a temporal value is the schema-driven adapter's job, not the
   /// gateway's.
   /// </summary>
-  internal static FieldValue FromRawValue(object? raw) => raw switch
-  {
-    null => FieldValue.Empty,
-    bool b => FieldValue.Bool(b),
-    double d => FieldValue.Number(d),
-    // Json.NET (the Sheets client's serializer) surfaces unformatted numbers
-    // as long/int when they have no fractional part.
-    long l => FieldValue.Number(l),
-    int i => FieldValue.Number(i),
-    decimal m => FieldValue.Number((double)m),
-    string s when s.Length == 0 => FieldValue.Empty,
-    string s => FieldValue.Text(s),
-    _ => FieldValue.Text(raw.ToString() ?? string.Empty),
-  };
+  internal static FieldValue FromRawValue(object? raw) =>
+    raw switch
+    {
+      null => FieldValue.Empty,
+      bool b => FieldValue.Bool(b),
+      double d => FieldValue.Number(d),
+      // Json.NET (the Sheets client's serializer) surfaces unformatted numbers
+      // as long/int when they have no fractional part.
+      long l => FieldValue.Number(l),
+      int i => FieldValue.Number(i),
+      decimal m => FieldValue.Number((double)m),
+      string s when s.Length == 0 => FieldValue.Empty,
+      string s => FieldValue.Text(s),
+      _ => FieldValue.Text(raw.ToString() ?? string.Empty),
+    };
 
   /// <summary>
   /// Translate a <see cref="ValueRange"/> (from <c>values.get</c> over a
@@ -248,7 +272,8 @@ internal static class SheetsTranslator
   internal static TableData FromValueRange(TableSchema schema, ValueRange? range)
   {
     var rawRows = range?.Values;
-    if (rawRows is null || rawRows.Count == 0) return TableData.Empty(schema);
+    if (rawRows is null || rawRows.Count == 0)
+      return TableData.Empty(schema);
 
     var rows = new List<IReadOnlyList<FieldValue>>(rawRows.Count);
     foreach (var rawRow in rawRows)
@@ -281,7 +306,10 @@ internal static class SheetsTranslator
   /// </summary>
   /// <param name="table">The resolved table whose data region is replaced.</param>
   /// <param name="rows">The neutral rows to write, anchored just below the header.</param>
-  internal static BatchUpdateSpreadsheetRequest BuildReplaceBatch(ResolvedTable table, TableData rows)
+  internal static BatchUpdateSpreadsheetRequest BuildReplaceBatch(
+    ResolvedTable table,
+    TableData rows
+  )
   {
     var range = table.Range;
     // Data rows start one row below the header.
@@ -296,21 +324,23 @@ internal static class SheetsTranslator
     //    shorter than (no trailing rows).
     if (range.EndRowIndex > dataStartRow && width > 0)
     {
-      requests.Add(new Request
-      {
-        UpdateCells = new UpdateCellsRequest
+      requests.Add(
+        new Request
         {
-          Range = new GridRange
+          UpdateCells = new UpdateCellsRequest
           {
-            SheetId = range.SheetId,
-            StartRowIndex = dataStartRow,
-            EndRowIndex = range.EndRowIndex,
-            StartColumnIndex = range.StartColumnIndex,
-            EndColumnIndex = range.EndColumnIndex,
+            Range = new GridRange
+            {
+              SheetId = range.SheetId,
+              StartRowIndex = dataStartRow,
+              EndRowIndex = range.EndRowIndex,
+              StartColumnIndex = range.StartColumnIndex,
+              EndColumnIndex = range.EndColumnIndex,
+            },
+            Fields = ClearFieldsMask,
           },
-          Fields = ClearFieldsMask,
-        },
-      });
+        }
+      );
     }
 
     // 2) Write the new typed rows anchored just below the header at the table's
@@ -324,20 +354,22 @@ internal static class SheetsTranslator
         rowData.Add(ToRowData(row, width));
       }
 
-      requests.Add(new Request
-      {
-        UpdateCells = new UpdateCellsRequest
+      requests.Add(
+        new Request
         {
-          Start = new GridCoordinate
+          UpdateCells = new UpdateCellsRequest
           {
-            SheetId = range.SheetId,
-            RowIndex = dataStartRow,
-            ColumnIndex = range.StartColumnIndex,
+            Start = new GridCoordinate
+            {
+              SheetId = range.SheetId,
+              RowIndex = dataStartRow,
+              ColumnIndex = range.StartColumnIndex,
+            },
+            Rows = rowData,
+            Fields = WriteFieldsMask,
           },
-          Rows = rowData,
-          Fields = WriteFieldsMask,
-        },
-      });
+        }
+      );
     }
 
     return new BatchUpdateSpreadsheetRequest { Requests = requests };
@@ -349,7 +381,11 @@ internal static class SheetsTranslator
   /// <paramref name="schema"/> on <paramref name="sheetId"/>.
   /// </summary>
   internal static BatchUpdateSpreadsheetRequest BuildAddTableBatch(
-    string name, TableSchema schema, int sheetId, int initialDataRows = 1) =>
+    string name,
+    TableSchema schema,
+    int sheetId,
+    int initialDataRows = 1
+  ) =>
     new()
     {
       Requests = new List<Request>

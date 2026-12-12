@@ -46,20 +46,19 @@ public interface IStorageMedium
   FlowIO<bool> Exists();
 
   /// <summary>
-  /// Probes whether this medium is accessible as a write destination.
-  /// Default: success. Override for mediums that can meaningfully probe
-  /// write access ahead of execution (e.g., filesystem path checks).
+  /// Probes whether this medium is accessible as a write destination, ahead
+  /// of execution (a filesystem path check). A medium that can't tell
+  /// without writing returns <see cref="ValidationResult.Success"/>.
   /// </summary>
-  FlowIO<ValidationResult> InspectTarget() =>
-    FlowIO<ValidationResult>.Pure(ValidationResult.Success());
+  FlowIO<ValidationResult> ProbeWriteTarget();
 
   /// <summary>
-  /// Conflict resources this medium's reads and writes contend on
-  /// ([ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md)). Default: none — a filesystem file has no shared-resource
-  /// contention. A networked medium (HTTP, S3) backed by a rate-limited or
+  /// Conflict resources this medium's reads and writes contend on. A
+  /// filesystem file has no shared-resource contention, so it gives an empty
+  /// list. A networked medium (HTTP, S3) backed by a rate-limited or
   /// single-writer endpoint declares it here; <see cref="ComposedStorageAdapter{TContainer, TRow}"/>
   /// surfaces these up to the item so the scheduler can gate concurrent
   /// steps that share the endpoint.
   /// </summary>
-  IReadOnlyList<ServiceDependency> ServiceDependencies => Array.Empty<ServiceDependency>();
+  IReadOnlyList<ServiceDependency> ServiceDependencies { get; }
 }

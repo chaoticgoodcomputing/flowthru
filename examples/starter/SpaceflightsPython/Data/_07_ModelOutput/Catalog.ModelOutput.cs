@@ -9,14 +9,18 @@ namespace SpaceflightsPython.Data;
 public partial class Catalog
 {
   public IItem<ModelMetrics> ModelMetrics =>
-    CreateItem(() => Item.Of<ModelMetrics>("ModelMetrics")
-      .Json()
-      .AtPath($"{_basePath}/_07_ModelOutput/Datasets/model_metrics.json")
-      .Build());
+    Declare(
+      Item.Of<ModelMetrics>("ModelMetrics")
+        .Bind(b =>
+          b.Json().OnLocal(LocalRoot.Data).At("_07_ModelOutput/Datasets/model_metrics.json")
+        )
+    );
 
   public IItem<IEnumerable<ModelPredictions>> ModelPredictions =>
-    CreateItem(() => Item.Of<IEnumerable<ModelPredictions>>("ModelPredictions")
-      .Json()
-      .AtPath($"{_basePath}/_07_ModelOutput/Datasets/model_predictions.json")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<ModelPredictions>>("ModelPredictions")
+        .Bind(b =>
+          b.Json().OnLocal(LocalRoot.Data).At("_07_ModelOutput/Datasets/model_predictions.json")
+        )
+    );
 }

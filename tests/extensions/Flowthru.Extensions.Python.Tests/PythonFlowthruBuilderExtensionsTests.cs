@@ -99,10 +99,16 @@ public class PythonFlowthruBuilderExtensionsTests
     var first = sp.GetRequiredService<IPythonConfigurationFlattener>();
     var second = sp.GetRequiredService<IPythonConfigurationFlattener>();
 
-    Assert.That(first, Is.InstanceOf<PythonConfigurationFlattener>(),
-      "Default implementation must be the concrete PythonConfigurationFlattener.");
-    Assert.That(second, Is.SameAs(first),
-      "Registration must be a DI singleton — the same instance every resolution.");
+    Assert.That(
+      first,
+      Is.InstanceOf<PythonConfigurationFlattener>(),
+      "Default implementation must be the concrete PythonConfigurationFlattener."
+    );
+    Assert.That(
+      second,
+      Is.SameAs(first),
+      "Registration must be a DI singleton — the same instance every resolution."
+    );
   }
 
   [Test]
@@ -127,10 +133,16 @@ public class PythonFlowthruBuilderExtensionsTests
     using var sp = builder.Services.BuildServiceProvider();
 
     var executor = sp.GetRequiredService<IPythonExecutor>();
-    Assert.That(executor, Is.InstanceOf<SubprocessPythonExecutor>(),
-      "The default IPythonExecutor must be the subprocess implementation.");
-    Assert.That(sp.GetRequiredService<IPythonExecutor>(), Is.SameAs(executor),
-      "IPythonExecutor must be a singleton.");
+    Assert.That(
+      executor,
+      Is.InstanceOf<SubprocessPythonExecutor>(),
+      "The default IPythonExecutor must be the subprocess implementation."
+    );
+    Assert.That(
+      sp.GetRequiredService<IPythonExecutor>(),
+      Is.SameAs(executor),
+      "IPythonExecutor must be a singleton."
+    );
   }
 
   [Test]
@@ -141,8 +153,11 @@ public class PythonFlowthruBuilderExtensionsTests
     using var sp = builder.Services.BuildServiceProvider();
 
     var dispatchers = sp.GetServices<IServiceDependencyDispatcher>().ToArray();
-    Assert.That(dispatchers, Is.Not.Empty,
-      "UsePython() must contribute an IServiceDependencyDispatcher so PythonServiceDependency can be routed.");
+    Assert.That(
+      dispatchers,
+      Is.Not.Empty,
+      "UsePython() must contribute an IServiceDependencyDispatcher so PythonServiceDependency can be routed."
+    );
     Assert.That(
       dispatchers.Any(d => d is PythonServiceDependencyDispatcher),
       Is.True,
@@ -158,8 +173,11 @@ public class PythonFlowthruBuilderExtensionsTests
     using var sp = builder.Services.BuildServiceProvider();
 
     var contributors = sp.GetServices<IServiceProfileContributor>().ToArray();
-    Assert.That(contributors, Is.Not.Empty,
-      "UsePython() must contribute an IServiceProfileContributor so the scheduler can gate Python steps.");
+    Assert.That(
+      contributors,
+      Is.Not.Empty,
+      "UsePython() must contribute an IServiceProfileContributor so the scheduler can gate Python steps."
+    );
     Assert.That(
       contributors.Any(c => c is PythonExecutorProfileContributor),
       Is.True,
@@ -175,8 +193,7 @@ public class PythonFlowthruBuilderExtensionsTests
     using var sp = builder.Services.BuildServiceProvider();
 
     var hooks = sp.GetServices<IFlowValidationHook>().ToArray();
-    Assert.That(hooks, Is.Not.Empty,
-      "UsePython() must contribute its pre-flight validation hook.");
+    Assert.That(hooks, Is.Not.Empty, "UsePython() must contribute its pre-flight validation hook.");
     Assert.That(
       hooks.Any(h => h is PythonStepValidationHook),
       Is.True,
@@ -192,10 +209,16 @@ public class PythonFlowthruBuilderExtensionsTests
     using var sp = builder.Services.BuildServiceProvider();
 
     var options = sp.GetRequiredService<IOptions<PythonRuntimeOptions>>();
-    Assert.That(options.Value, Is.Not.Null,
-      "IOptions<PythonRuntimeOptions> must resolve even when no Flowthru:Python section is present.");
-    Assert.That(options.Value.UvPath, Is.EqualTo("uv"),
-      "Unbound options should keep the type-defined defaults.");
+    Assert.That(
+      options.Value,
+      Is.Not.Null,
+      "IOptions<PythonRuntimeOptions> must resolve even when no Flowthru:Python section is present."
+    );
+    Assert.That(
+      options.Value.UvPath,
+      Is.EqualTo("uv"),
+      "Unbound options should keep the type-defined defaults."
+    );
   }
 
   // ── TryAddSingleton semantics ──────────────────────────────────────────
@@ -215,10 +238,16 @@ public class PythonFlowthruBuilderExtensionsTests
     using var sp = services.BuildServiceProvider();
 
     var resolved = sp.GetRequiredService<IPythonExecutor>();
-    Assert.That(resolved, Is.SameAs(fake),
-      "TryAddSingleton must not overwrite a user-supplied IPythonExecutor.");
-    Assert.That(resolved, Is.Not.InstanceOf<SubprocessPythonExecutor>(),
-      "The subprocess default must be skipped when an executor is already registered.");
+    Assert.That(
+      resolved,
+      Is.SameAs(fake),
+      "TryAddSingleton must not overwrite a user-supplied IPythonExecutor."
+    );
+    Assert.That(
+      resolved,
+      Is.Not.InstanceOf<SubprocessPythonExecutor>(),
+      "The subprocess default must be skipped when an executor is already registered."
+    );
   }
 
   // ── Configuration binding ──────────────────────────────────────────────
@@ -226,24 +255,35 @@ public class PythonFlowthruBuilderExtensionsTests
   [Test]
   public void UsePython_BindsFlowthruPythonSection_ToOptions()
   {
-    var configuration = ConfigFrom(new Dictionary<string, string?>
-    {
-      ["Flowthru:Python:VenvPath"] = "/tmp/test-venv",
-      ["Flowthru:Python:UvPath"] = "uv2",
-      ["Flowthru:Python:ConfigurationSection"] = "MySection",
-    });
+    var configuration = ConfigFrom(
+      new Dictionary<string, string?>
+      {
+        ["Flowthru:Python:VenvPath"] = "/tmp/test-venv",
+        ["Flowthru:Python:UvPath"] = "uv2",
+        ["Flowthru:Python:ConfigurationSection"] = "MySection",
+      }
+    );
     var (builder, _) = MakeBuilder(configuration);
     builder.UsePython();
     using var sp = builder.Services.BuildServiceProvider();
 
     var options = sp.GetRequiredService<IOptions<PythonRuntimeOptions>>().Value;
 
-    Assert.That(options.VenvPath, Is.EqualTo("/tmp/test-venv"),
-      "VenvPath must round-trip from the Flowthru:Python section.");
-    Assert.That(options.UvPath, Is.EqualTo("uv2"),
-      "UvPath in the config section must override the type-defined default.");
-    Assert.That(options.ConfigurationSection, Is.EqualTo("MySection"),
-      "ConfigurationSection must round-trip from config — operators rely on this name to scope the Python env-var bridge.");
+    Assert.That(
+      options.VenvPath,
+      Is.EqualTo("/tmp/test-venv"),
+      "VenvPath must round-trip from the Flowthru:Python section."
+    );
+    Assert.That(
+      options.UvPath,
+      Is.EqualTo("uv2"),
+      "UvPath in the config section must override the type-defined default."
+    );
+    Assert.That(
+      options.ConfigurationSection,
+      Is.EqualTo("MySection"),
+      "ConfigurationSection must round-trip from config — operators rely on this name to scope the Python env-var bridge."
+    );
   }
 
   // ── PostConfigure overload ─────────────────────────────────────────────
@@ -254,10 +294,9 @@ public class PythonFlowthruBuilderExtensionsTests
     // IConfiguration sets VenvPath one way; the PostConfigure callback
     // runs afterward and must win. ModuleSearchPaths mutation through
     // the callback must also be observable.
-    var configuration = ConfigFrom(new Dictionary<string, string?>
-    {
-      ["Flowthru:Python:VenvPath"] = "/from-config",
-    });
+    var configuration = ConfigFrom(
+      new Dictionary<string, string?> { ["Flowthru:Python:VenvPath"] = "/from-config" }
+    );
     var (builder, _) = MakeBuilder(configuration);
 
     builder.UsePython(opts =>
@@ -269,10 +308,16 @@ public class PythonFlowthruBuilderExtensionsTests
     using var sp = builder.Services.BuildServiceProvider();
     var options = sp.GetRequiredService<IOptions<PythonRuntimeOptions>>().Value;
 
-    Assert.That(options.VenvPath, Is.EqualTo("/override"),
-      "PostConfigure must run after IConfiguration binding so the code-first override wins.");
-    Assert.That(options.ModuleSearchPaths, Does.Contain("/extra"),
-      "PostConfigure mutations to ModuleSearchPaths must be observed on the resolved options.");
+    Assert.That(
+      options.VenvPath,
+      Is.EqualTo("/override"),
+      "PostConfigure must run after IConfiguration binding so the code-first override wins."
+    );
+    Assert.That(
+      options.ModuleSearchPaths,
+      Does.Contain("/extra"),
+      "PostConfigure mutations to ModuleSearchPaths must be observed on the resolved options."
+    );
   }
 
   [Test]
@@ -290,7 +335,8 @@ public class PythonFlowthruBuilderExtensionsTests
       Assert.That(sp.GetService<IPythonServiceInspectorRegistry>(), Is.Not.Null);
       Assert.That(sp.GetService<IPythonExecutor>(), Is.Not.Null);
       Assert.That(
-        sp.GetServices<IServiceDependencyDispatcher>().Any(d => d is PythonServiceDependencyDispatcher),
+        sp.GetServices<IServiceDependencyDispatcher>()
+          .Any(d => d is PythonServiceDependencyDispatcher),
         Is.True
       );
       Assert.That(
@@ -309,6 +355,10 @@ public class PythonFlowthruBuilderExtensionsTests
   /// </summary>
   private sealed class FakeExecutor : IPythonExecutor
   {
+    public string? GetInterpreterVersion() => null;
+
+    public int MaxConcurrency => 1;
+
     public FlowIO<Validated<PreFlightError, FlowUnit>> InvokeInspector(
       PythonServiceRegistration registration
     ) => FlowIO.Pure(Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default));
@@ -317,9 +367,8 @@ public class PythonFlowthruBuilderExtensionsTests
       string moduleName,
       string functionName,
       TInput input
-    ) => FlowIO.Fail<TOutput>(
-      new RuntimeError.InvariantViolated("FakeExecutor", "Invoke not used")
-    );
+    ) =>
+      FlowIO.Fail<TOutput>(new RuntimeError.InvariantViolated("FakeExecutor", "Invoke not used"));
 
     public FlowIO<PythonStepMetadata> ValidateStep(string moduleName, string functionName) =>
       FlowIO.Fail<PythonStepMetadata>(

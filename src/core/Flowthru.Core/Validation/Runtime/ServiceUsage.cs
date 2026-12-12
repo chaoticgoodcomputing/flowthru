@@ -8,7 +8,7 @@ public sealed record ServiceUsageMember(string StepLabel, ConflictOp Op);
 
 /// <summary>
 /// A distinct service used across a flow, with its resolved
-/// <see cref="ServiceProfile"/> and the steps that touch it ([ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md)). The
+/// <see cref="ServiceProfile"/> and the steps that touch it. The
 /// unified signal behind DAG metadata — the Mermaid services legend and the
 /// JSON <c>services</c> array both project this. A "conflict group" is the
 /// derived view: a service whose capacity is finite and exceeded by the
@@ -43,12 +43,12 @@ public sealed record ServiceUsage
   public required IReadOnlyList<ServiceUsageMember> UsedBy { get; init; }
 
   /// <summary>
-  /// True when this service is an <see cref="ServiceDependency.ObservationOnly"/>
+  /// True when this service is an <see cref="ServiceDependency.CacheNeutral"/>
   /// surface (e.g. <c>ILogger</c>) — it can't change outputs or contend on
   /// concurrency, so it's pure observation. Consumers that render a
   /// readability-first view (the Mermaid diagram) filter these out.
   /// </summary>
-  public required bool IsObservationOnly { get; init; }
+  public required bool IsCacheNeutral { get; init; }
 
   /// <summary>
   /// True when a finite capacity is exceeded by the steps using this service
@@ -56,12 +56,14 @@ public sealed record ServiceUsage
   /// declared-but-uncontended case (members within capacity) is false.
   /// </summary>
   public bool Serializes =>
-    UsedBy.GroupBy(m => m.Op).Any(g =>
-    {
-      var capacity = g.Key == ConflictOp.Read ? ReadCapacity : WriteCapacity;
-      return capacity < int.MaxValue
-        && g.Select(m => m.StepLabel).Distinct(StringComparer.Ordinal).Count() > capacity;
-    });
+    UsedBy
+      .GroupBy(m => m.Op)
+      .Any(g =>
+      {
+        var capacity = g.Key == ConflictOp.Read ? ReadCapacity : WriteCapacity;
+        return capacity < int.MaxValue
+          && g.Select(m => m.StepLabel).Distinct(StringComparer.Ordinal).Count() > capacity;
+      });
 }
 
 /// <summary>
@@ -79,9 +81,13 @@ public static class ServiceUsageAnalyzer
   /// <paramref name="profiles"/>, ordered by resource identity. Empty when
   /// the flow declares no service dependencies.
   /// </summary>
-  public static IReadOnlyList<ServiceUsage> Analyze(BuiltFlow flow, IServiceProfileProvider profiles)
+  public static IReadOnlyList<ServiceUsage> Analyze(
+    BuiltFlow flow,
+    IServiceProfileProvider profiles
+  )
   {
-    if (flow is null) throw new ArgumentNullException(nameof(flow));
+    if (flow is null)
+      throw new ArgumentNullException(nameof(flow));
     return Analyze(flow.Steps, profiles);
   }
 
@@ -91,10 +97,14 @@ public static class ServiceUsageAnalyzer
   /// steps in a per-flow diagram.
   /// </summary>
   public static IReadOnlyList<ServiceUsage> Analyze(
-    IEnumerable<IStepNode> steps, IServiceProfileProvider profiles)
+    IEnumerable<IStepNode> steps,
+    IServiceProfileProvider profiles
+  )
   {
-    if (steps is null) throw new ArgumentNullException(nameof(steps));
-    if (profiles is null) throw new ArgumentNullException(nameof(profiles));
+    if (steps is null)
+      throw new ArgumentNullException(nameof(steps));
+    if (profiles is null)
+      throw new ArgumentNullException(nameof(profiles));
 
     var byId = new Dictionary<string, Builder>(StringComparer.Ordinal);
 
@@ -117,20 +127,21 @@ public static class ServiceUsageAnalyzer
         }
         b.Ops.Add(op);
         b.Members.Add(new ServiceUsageMember(step.Label, op));
-        if (dep is ServiceDependency.ObservationOnly) b.IsObservationOnly = true;
+        if (dep is ServiceDependency.CacheNeutral)
+          b.IsCacheNeutral = true;
         if (op == ConflictOp.Use)
         {
           // Cacheability only applies to step-injected services. Cache-
-          // neutral when the dep is observation-only (e.g. a logger) or its
+          // neutral when the dep is CacheNeutral (e.g. a logger) or its
           // profile declares it doesn't affect outputs (e.g. the Python
           // worker, fingerprinted by CodeVersion).
-          b.Cacheable = dep is ServiceDependency.ObservationOnly || !profile.AffectsOutputs;
+          b.Cacheable = dep is ServiceDependency.CacheNeutral || !profile.AffectsOutputs;
         }
       }
     }
 
-    return byId.Values
-      .OrderBy(b => b.DagId, StringComparer.Ordinal)
+    return byId
+      .Values.OrderBy(b => b.DagId, StringComparer.Ordinal)
       .Select(b => new ServiceUsage
       {
         DagId = b.DagId,
@@ -139,23 +150,28 @@ public static class ServiceUsageAnalyzer
         WriteCapacity = b.WriteCapacity,
         ReadCapacity = b.ReadCapacity,
         Cacheable = b.Cacheable,
-        IsObservationOnly = b.IsObservationOnly,
-        UsedBy = b.Members
-          .OrderBy(m => m.StepLabel, StringComparer.Ordinal)
+        IsCacheNeutral = b.IsCacheNeutral,
+        UsedBy = b
+          .Members.OrderBy(m => m.StepLabel, StringComparer.Ordinal)
           .ThenBy(m => m.Op)
           .ToList(),
       })
       .ToList();
   }
 
-  private sealed class Builder(string dagId, string displayName, int writeCapacity, int readCapacity)
+  private sealed class Builder(
+    string dagId,
+    string displayName,
+    int writeCapacity,
+    int readCapacity
+  )
   {
     public string DagId { get; } = dagId;
     public string DisplayName { get; } = displayName;
     public int WriteCapacity { get; set; } = writeCapacity;
     public int ReadCapacity { get; set; } = readCapacity;
     public bool? Cacheable { get; set; }
-    public bool IsObservationOnly { get; set; }
+    public bool IsCacheNeutral { get; set; }
     public HashSet<ConflictOp> Ops { get; } = new();
     public HashSet<ServiceUsageMember> Members { get; } = new();
   }

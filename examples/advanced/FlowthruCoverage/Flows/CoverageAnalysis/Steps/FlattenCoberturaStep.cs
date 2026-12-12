@@ -17,10 +17,7 @@ namespace FlowthruCoverage.Flows.Coverage.Steps;
 [FlowthruStep]
 public static class FlattenCoberturaStep
 {
-  public static Func<
-    DirectoryOf<CoberturaReport>,
-    IEnumerable<LineCoverageRow>
-  > Create()
+  public static Func<DirectoryOf<CoberturaReport>, IEnumerable<LineCoverageRow>> Create()
   {
     return documents =>
       documents.SelectMany(entry =>
@@ -54,16 +51,23 @@ public static class FlattenCoberturaStep
   /// <summary>FUnit tests for <see cref="FlattenCoberturaStep"/>.</summary>
   public class Tests : FUnitContext
   {
-    private static KeyValuePair<string, CoberturaReport> Entry(string fileName, params CoberturaPackage[] packages) =>
-      new(fileName, new CoberturaReport { Packages = packages.ToList() });
+    private static KeyValuePair<string, CoberturaReport> Entry(
+      string fileName,
+      params CoberturaPackage[] packages
+    ) => new(fileName, new CoberturaReport { Packages = packages.ToList() });
 
-    private static DirectoryOf<CoberturaReport> Dir(params KeyValuePair<string, CoberturaReport>[] entries) =>
-      new(entries);
+    private static DirectoryOf<CoberturaReport> Dir(
+      params KeyValuePair<string, CoberturaReport>[] entries
+    ) => new(entries);
 
     private static CoberturaPackage Package(string name, params CoberturaClass[] classes) =>
       new() { Name = name, Classes = classes.ToList() };
 
-    private static CoberturaClass Class(string name, string filename, params CoberturaMethod[] methods) =>
+    private static CoberturaClass Class(
+      string name,
+      string filename,
+      params CoberturaMethod[] methods
+    ) =>
       new()
       {
         Name = name,
@@ -71,7 +75,11 @@ public static class FlattenCoberturaStep
         Methods = methods.ToList(),
       };
 
-    private static CoberturaMethod Method(string name, string signature, params (int Number, int Hits)[] lines) =>
+    private static CoberturaMethod Method(
+      string name,
+      string signature,
+      params (int Number, int Hits)[] lines
+    ) =>
       new()
       {
         Name = name,
@@ -95,12 +103,15 @@ public static class FlattenCoberturaStep
     [FUnitStepTest(typeof(FlattenCoberturaStep))]
     public void TestProjectName_IsDerivedFromFileNameWithoutExtension()
     {
-      var dir = Dir(Entry(
-        "Flowthru.Core.Tests.xml",
-        Package("Flowthru.Core",
-          Class("Flowthru.Core.Foo", "Foo.cs",
-            Method("Bar", "()", (10, 1))))
-      ));
+      var dir = Dir(
+        Entry(
+          "Flowthru.Core.Tests.xml",
+          Package(
+            "Flowthru.Core",
+            Class("Flowthru.Core.Foo", "Foo.cs", Method("Bar", "()", (10, 1)))
+          )
+        )
+      );
 
       var result = Invoke(FlattenCoberturaStep.Create(), dir).ToList();
 
@@ -115,12 +126,15 @@ public static class FlattenCoberturaStep
     [FUnitStepTest(typeof(FlattenCoberturaStep))]
     public void NestedHierarchy_FlattensToOneRowPerLine()
     {
-      var dir = Dir(Entry(
-        "TestRun.xml",
-        Package("Flowthru.Core",
-          Class("Flowthru.Core.Foo", "src/Foo.cs",
-            Method("Bar", "(int)", (10, 5), (11, 0))))
-      ));
+      var dir = Dir(
+        Entry(
+          "TestRun.xml",
+          Package(
+            "Flowthru.Core",
+            Class("Flowthru.Core.Foo", "src/Foo.cs", Method("Bar", "(int)", (10, 5), (11, 0)))
+          )
+        )
+      );
 
       var result = Invoke(FlattenCoberturaStep.Create(), dir).ToList();
 
@@ -144,8 +158,14 @@ public static class FlattenCoberturaStep
     public void MultipleDocuments_PreserveTestProjectPerDocument()
     {
       var dir = Dir(
-        Entry("A.Tests.xml", Package("PkgA", Class("PkgA.Foo", "Foo.cs", Method("M", "()", (1, 1))))),
-        Entry("B.Tests.xml", Package("PkgB", Class("PkgB.Bar", "Bar.cs", Method("N", "()", (1, 0)))))
+        Entry(
+          "A.Tests.xml",
+          Package("PkgA", Class("PkgA.Foo", "Foo.cs", Method("M", "()", (1, 1))))
+        ),
+        Entry(
+          "B.Tests.xml",
+          Package("PkgB", Class("PkgB.Bar", "Bar.cs", Method("N", "()", (1, 0))))
+        )
       );
 
       var result = Invoke(FlattenCoberturaStep.Create(), dir).ToList();

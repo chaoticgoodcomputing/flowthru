@@ -8,8 +8,8 @@ namespace IrisPython.Data;
 public partial class Catalog
 {
   public IItem<byte[]> ModelWeights =>
-    CreateItem(() => Item.Of<byte[]>("ModelWeights")
-      .Binary()
-      .AtPath($"{_basePath}/_06_Models/Datasets/model.pkl")
-      .Build());
+    Declare(
+      Item.Of<byte[]>("ModelWeights")
+        .Bind(b => b.Binary().OnLocal(LocalRoot.Data).At("_06_Models/Datasets/model.pkl"))
+    );
 }

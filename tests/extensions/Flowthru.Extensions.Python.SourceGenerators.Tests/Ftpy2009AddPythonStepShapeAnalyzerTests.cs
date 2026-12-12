@@ -58,8 +58,11 @@ public class Ftpy2009AddPythonStepShapeAnalyzerTests
       }
     );
 
-    Assert.That(result.Diagnostics.Where("FTPY2009").ToList(), Is.Empty,
-      "Both type arguments only carry marshallable properties; FTPY2009 must stay silent.");
+    Assert.That(
+      result.Diagnostics.Where("FTPY2009").ToList(),
+      Is.Empty,
+      "Both type arguments only carry marshallable properties; FTPY2009 must stay silent."
+    );
   }
 
   // ── TIn unmarshallable ────────────────────────────────────────────────
@@ -103,10 +106,16 @@ public class Ftpy2009AddPythonStepShapeAnalyzerTests
     );
 
     var ft2009 = result.Diagnostics.Where("FTPY2009").ToList();
-    Assert.That(ft2009, Is.Not.Empty,
-      "FTPY2009 must fire when a TIn slot reaches an unmarshallable property.");
-    Assert.That(ft2009[0].GetMessage(), Does.Contain("Handle"),
-      "Diagnostic must name the offending property.");
+    Assert.That(
+      ft2009,
+      Is.Not.Empty,
+      "FTPY2009 must fire when a TIn slot reaches an unmarshallable property."
+    );
+    Assert.That(
+      ft2009[0].GetMessage(),
+      Does.Contain("Handle"),
+      "Diagnostic must name the offending property."
+    );
   }
 
   // ── TOut unmarshallable ───────────────────────────────────────────────
@@ -150,8 +159,11 @@ public class Ftpy2009AddPythonStepShapeAnalyzerTests
     );
 
     var ft2009 = result.Diagnostics.Where("FTPY2009").ToList();
-    Assert.That(ft2009, Is.Not.Empty,
-      "FTPY2009 must fire when a TOut slot reaches an unmarshallable property.");
+    Assert.That(
+      ft2009,
+      Is.Not.Empty,
+      "FTPY2009 must fire when a TOut slot reaches an unmarshallable property."
+    );
     Assert.That(ft2009[0].GetMessage(), Does.Contain("Ptr"));
   }
 
@@ -196,8 +208,11 @@ public class Ftpy2009AddPythonStepShapeAnalyzerTests
       }
     );
 
-    Assert.That(result.Diagnostics.Where("FTPY2009").ToList(), Is.Not.Empty,
-      "FTPY2009 must unwrap IEnumerable<T> and still flag unmarshallable schema properties.");
+    Assert.That(
+      result.Diagnostics.Where("FTPY2009").ToList(),
+      Is.Not.Empty,
+      "FTPY2009 must unwrap IEnumerable<T> and still flag unmarshallable schema properties."
+    );
   }
 
   // ── ValueTuple TIn ────────────────────────────────────────────────────
@@ -244,10 +259,16 @@ public class Ftpy2009AddPythonStepShapeAnalyzerTests
     );
 
     var ft2009 = result.Diagnostics.Where("FTPY2009").ToList();
-    Assert.That(ft2009, Is.Not.Empty,
-      "FTPY2009 must flag the bad slot when a value-tuple TIn mixes good and bad schemas.");
-    Assert.That(ft2009[0].GetMessage(), Does.Contain("P"),
-      "Diagnostic must point at the unmarshallable property in the bad slot.");
+    Assert.That(
+      ft2009,
+      Is.Not.Empty,
+      "FTPY2009 must flag the bad slot when a value-tuple TIn mixes good and bad schemas."
+    );
+    Assert.That(
+      ft2009[0].GetMessage(),
+      Does.Contain("P"),
+      "Diagnostic must point at the unmarshallable property in the bad slot."
+    );
   }
 
   // ── DirectoryOf<T> input ──────────────────────────────────────────────
@@ -291,8 +312,11 @@ public class Ftpy2009AddPythonStepShapeAnalyzerTests
       }
     );
 
-    Assert.That(result.Diagnostics.Where("FTPY2009").ToList(), Is.Not.Empty,
-      "FTPY2009 must unwrap DirectoryOf<T> to its schema and flag unmarshallable properties on it.");
+    Assert.That(
+      result.Diagnostics.Where("FTPY2009").ToList(),
+      Is.Not.Empty,
+      "FTPY2009 must unwrap DirectoryOf<T> to its schema and flag unmarshallable properties on it."
+    );
   }
 
   // ── Nested IEnumerable<(Good, Bad)> ───────────────────────────────────
@@ -339,8 +363,11 @@ public class Ftpy2009AddPythonStepShapeAnalyzerTests
       }
     );
 
-    Assert.That(result.Diagnostics.Where("FTPY2009").ToList(), Is.Not.Empty,
-      "FTPY2009 must walk IEnumerable<(A, B)> down into B and flag its unmarshallable property.");
+    Assert.That(
+      result.Diagnostics.Where("FTPY2009").ToList(),
+      Is.Not.Empty,
+      "FTPY2009 must walk IEnumerable<(A, B)> down into B and flag its unmarshallable property."
+    );
   }
 
   // ── FTPY2008 + FTPY2009 coexistence ───────────────────────────────────────
@@ -355,9 +382,7 @@ public class Ftpy2009AddPythonStepShapeAnalyzerTests
     // broken schema.
     var py = new GeneratorTestHarness.InMemoryAdditionalText(
       path: "Flows/Demo/run.py",
-      text:
-        "@step(inputs=[BadSchema], outputs=[BadSchema])\n" +
-        "def run(rows):\n    return rows\n"
+      text: "@step(inputs=[BadSchema], outputs=[BadSchema])\n" + "def run(rows):\n    return rows\n"
     );
 
     var source = """
@@ -393,9 +418,15 @@ public class Ftpy2009AddPythonStepShapeAnalyzerTests
       }
     );
 
-    Assert.That(result.Diagnostics.Where("FTPY2008").ToList(), Is.Not.Empty,
-      "@step decorator path still fires FTPY2008.");
-    Assert.That(result.Diagnostics.Where("FTPY2009").ToList(), Is.Not.Empty,
-      "AddPythonStep call-site path additionally fires FTPY2009.");
+    Assert.That(
+      result.Diagnostics.Where("FTPY2008").ToList(),
+      Is.Not.Empty,
+      "@step decorator path still fires FTPY2008."
+    );
+    Assert.That(
+      result.Diagnostics.Where("FTPY2009").ToList(),
+      Is.Not.Empty,
+      "AddPythonStep call-site path additionally fires FTPY2009."
+    );
   }
 }

@@ -35,19 +35,15 @@ public interface IStepNode : INode
   /// registered flows into a single execution DAG, each step's
   /// <see cref="FlowLabel"/> still names its flow of origin so
   /// downstream metadata renderers can group / colour / cross-link
-  /// per-flow even within the merged graph. Default-interface-method
-  /// returning <c>""</c> preserves source compatibility with existing
-  /// implementors that haven't been updated yet.
+  /// per-flow even within the merged graph.
   /// </remarks>
-  string FlowLabel => string.Empty;
+  string FlowLabel { get; }
 
   /// <summary>
   /// Chokepoint hook invoked by <c>FlowBuilder.Add</c> when this step
-  /// is appended to a flow. The default implementation is a no-op —
-  /// hand-rolled <see cref="IStepNode"/> implementations that already
-  /// carry a meaningful <see cref="FlowLabel"/> need not opt in.
-  /// Framework-shipped concrete step types override this to stamp the
-  /// defining flow's label when construction left the slot empty,
+  /// is appended to a flow. A step stamps the defining flow's label when
+  /// construction left the slot empty (a hand-rolled step that already
+  /// carries a meaningful <see cref="FlowLabel"/> does nothing),
   /// closing the drift hazard where an extension factory forgets to
   /// thread <c>flowLabel: builder.Label</c> through its constructor.
   /// Implementations should be idempotent and stamp-if-empty so an
@@ -57,7 +53,7 @@ public interface IStepNode : INode
   /// The defining flow's label, supplied by the
   /// <c>FlowBuilder</c> appending this step.
   /// </param>
-  void OnAddedToFlow(string flowLabel) { /* default: no-op */ }
+  void OnAddedToFlow(string flowLabel);
 
   /// <summary>
   /// Build-time identity of the step's transform logic. Source-generated
@@ -65,9 +61,9 @@ public interface IStepNode : INode
   /// <c>StepMetadataGenerator</c>-computed SHA-256 prefix of the step
   /// class's normalized source text; the Python extension stamps an
   /// equivalent identity derived from <c>.py</c> source, interpreter
-  /// version, and dependency manifest. Default-interface implementation
-  /// returns <c>null</c> — the explicit "unknown identity" signal that
-  /// downstream cache-plan consumers treat as cache-miss.
+  /// version, and dependency manifest. <c>null</c> is the explicit
+  /// "unknown identity" signal that downstream cache-plan consumers treat
+  /// as cache-miss.
   /// </summary>
   /// <remarks>
   /// <para>
@@ -75,8 +71,8 @@ public interface IStepNode : INode
   /// the same step with the same inputs will produce equivalent outputs.
   /// Hand-rolled <see cref="IStepNode"/> implementations should leave
   /// this null unless they can offer that guarantee. Returning a stale
-  /// or fabricated value silently invalidates downstream caches — the
-  /// null default is the fail-safe.
+  /// or fabricated value silently invalidates downstream caches — null is
+  /// the fail-safe.
   /// </para>
   /// <para>
   /// <strong>Scope (v1).</strong> The source-generator-computed digest
@@ -88,15 +84,15 @@ public interface IStepNode : INode
   /// not the whole.
   /// </para>
   /// </remarks>
-  string? CodeVersion => null;
+  string? CodeVersion { get; }
 
   /// <summary>
   /// Non-null when this step declares itself uncacheable regardless of
   /// its other cache eligibility. The cache planner records the returned
   /// reason verbatim, so the opt-out is always observable — in pre-flight
   /// logging, in the JSON metadata projection, and anywhere else
-  /// uncacheable reasons surface. Default-interface implementation
-  /// returns <c>null</c>: ordinary steps don't opt out.
+  /// uncacheable reasons surface. Ordinary steps don't opt out
+  /// (<c>null</c>).
   /// </summary>
   /// <remarks>
   /// Intended for step types whose transform behaviour is driven by
@@ -110,14 +106,14 @@ public interface IStepNode : INode
   /// declaring it through <see cref="DeclaredCacheIdentity"/> so the
   /// step stays cacheable; opt out only when it can't.
   /// </remarks>
-  Caching.StepUncacheableReason? DeclaredUncacheableReason => null;
+  Caching.StepUncacheableReason? DeclaredUncacheableReason { get; }
 
   /// <summary>
   /// The step's declared contribution to its own cache identity — an
   /// opaque token folded into the composite cache fingerprint alongside
   /// <see cref="CodeVersion"/> and the step's input fingerprints.
-  /// Default-interface implementation returns <c>null</c>: ordinary
-  /// steps contribute nothing beyond their compiled code identity.
+  /// Ordinary steps contribute nothing beyond their compiled code identity
+  /// (<c>null</c>).
   /// </summary>
   /// <remarks>
   /// <para>
@@ -144,7 +140,7 @@ public interface IStepNode : INode
   /// use <see cref="DeclaredUncacheableReason"/> instead.
   /// </para>
   /// </remarks>
-  string? DeclaredCacheIdentity => null;
+  string? DeclaredCacheIdentity { get; }
 
   /// <summary>
   /// Items this step reads at the start of <see cref="Execute"/>.
@@ -160,8 +156,8 @@ public interface IStepNode : INode
   /// Canonical lowercase identifier for the language a step's transform
   /// was authored in. <c>null</c> or empty signals the host runtime's
   /// primary language (i.e., .NET / C#) — metadata providers should
-  /// omit any language tag in that case. Non-default extensions (e.g.,
-  /// the Python extension's <c>PythonStep</c>) override to a stable
+  /// omit any language tag in that case. Other languages' extensions (e.g.,
+  /// the Python extension's <c>PythonStep</c>) give a stable
   /// identifier so renderers can surface the distinction without
   /// taking a dependency on the extension's concrete step type.
   /// </summary>
@@ -174,7 +170,7 @@ public interface IStepNode : INode
   /// the slot, language extensions populate it, providers consume it.
   /// </para>
   /// </remarks>
-  string? SourceLanguage => null;
+  string? SourceLanguage { get; }
 
   /// <summary>
   /// Untyped, end-to-end execution: load each input item, run the
@@ -182,7 +178,14 @@ public interface IStepNode : INode
   /// The engine names this without knowing the typed shape of the
   /// step.
   /// </summary>
-  FlowIO<FlowUnit> Execute();
+  /// <param name="run">
+  /// The state of the run this execution belongs to, from
+  /// <see cref="Flow.RunState.For"/>: its invalid marks, check cache and
+  /// clock. Loads go through <see cref="StepInputs.Load"/> and saves through
+  /// <see cref="StepOutputs.Save"/> with it, so the run's marks are honored
+  /// and its checks recorded.
+  /// </param>
+  FlowIO<FlowUnit> Execute(Flow.StepRun run);
 }
 
 /// <summary>

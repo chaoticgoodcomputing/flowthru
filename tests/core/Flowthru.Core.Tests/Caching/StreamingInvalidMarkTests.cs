@@ -1,0 +1,250 @@
+using Flowthru.Caching;
+using Flowthru.Core.Tests.Flow;
+using Flowthru.Core.Tests.Storage;
+using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
+using Flowthru.Data.Storage;
+using Flowthru.Flow;
+using Flowthru.Prelude;
+using Flowthru.State;
+using Flowthru.Tests.Kits.Catalog;
+using Flowthru.Validation.Runtime;
+
+namespace Flowthru.Core.Tests.Caching;
+
+/// <summary>
+/// The check cache on streamed paths: a streamed read
+/// refuses an item marked invalid, even through a view with its own label,
+/// and a checked streaming sink records its outcomes like an eager save.
+/// </summary>
+[TestFixture]
+[Category("Caching")]
+public class StreamingInvalidMarkTests
+{
+  private string _dir = null!;
+
+  [SetUp]
+  public void SetUp()
+  {
+    _dir = Path.Combine(Path.GetTempPath(), $"flowthru-streaming-invalid-{Guid.NewGuid():N}");
+    Directory.CreateDirectory(_dir);
+  }
+
+  [TearDown]
+  public void TearDown()
+  {
+    if (Directory.Exists(_dir))
+      Directory.Delete(_dir, recursive: true);
+  }
+
+  private static readonly TestRow[] Rows =
+  [
+    new() { Id = 1, Name = "alpha" },
+    new() { Id = 2, Name = "beta" },
+  ];
+
+  private async Task<IItem<IEnumerable<TestRow>>> Orders()
+  {
+    var orders = TestItems.Bind(
+      Item.Of<IEnumerable<TestRow>>("orders")
+        .Streamable()
+        .Bind(b => b.Json().AtPath(Path.Combine(_dir, "orders.json")))
+    );
+    await orders.Save(Rows).Run();
+    return orders;
+  }
+
+  private static MarkLedger MarkedInvalid(string itemLabel)
+  {
+    var marks = new MarkLedger();
+    marks.MarkInvalid(
+      itemLabel,
+      TestMarks.Failed("ids-should-be-positive", "ids should be positive", "1 of 2 rows fail")
+    );
+    return marks;
+  }
+
+  private static RuntimeError.CheckFailed Cause(FlowResult result) =>
+    (RuntimeError.CheckFailed)
+      (
+        (RuntimeError.StepFailed)result.StepResults.OfType<StepResult.Failed>().Single().Error
+      ).Cause;
+
+  [Test]
+  public async Task AStreamedRead_RefusesAnInvalidItem()
+  {
+    var orders = await Orders();
+    var sink = new CollectingSink<TestRow>();
+    var result = await FlowBuilder
+      .CreateFlow("load", p => p.AddBulkLoad(orders.AsStream(), sink))
+      .RunWith(marks: MarkedInvalid("orders"));
+
+    Assert.That(Cause(result).ItemLabel, Is.EqualTo("orders"));
+    Assert.That(Cause(result).Detail, Does.Contain("invalid"));
+    Assert.That(sink.Rows, Is.Empty);
+  }
+
+  [Test]
+  public async Task ACheckedStreamingSink_RecordsItsOutcomes_AndLiftsTheMark()
+  {
+    var orders = await Orders();
+    var store = new FingerprintedSink<TestRow>();
+    var target = new TargetCatalog().Bind(
+      Item.Of<IEnumerable<TestRow>>("warehouse")
+        .CheckEach(condition: r => r.Id > 0, label: "ids should be positive")
+        .StreamingSink()
+        .Bind(_ => new SinkBinding<TestRow>(store))
+    );
+    var cache = new CheckCache(CacheManifest.Empty);
+    var marks = MarkedInvalid("warehouse");
+
+    var result = await FlowBuilder
+      .CreateFlow("transfer", p => p.AddBulkTransfer(orders, target))
+      .RunWith(cache, marks);
+
+    Assert.That(result.IsSuccess, Is.True, result.FirstFailure?.Error.Message);
+    Assert.That(marks.InvalidMark("warehouse"), Is.Null);
+    var recorded = cache.ApplyTo(CacheManifest.Empty).Items["warehouse"].Checks;
+    Assert.That(recorded.Keys, Is.EquivalentTo(new[] { "ids-should-be-positive" }));
+    Assert.That(recorded["ids-should-be-positive"].Outcome, Is.EqualTo(CheckOutcome.Passed));
+    Assert.That(recorded["ids-should-be-positive"].ItemFingerprint, Is.EqualTo("v1"));
+  }
+
+  [Test]
+  public async Task AFailedStreamingSinkCheck_KeepsTheMark()
+  {
+    var orders = await Orders();
+    var store = new FingerprintedSink<TestRow>();
+    var target = new TargetCatalog().Bind(
+      Item.Of<IEnumerable<TestRow>>("warehouse")
+        .CheckEach(condition: r => r.Id > 1, label: "ids should be positive")
+        .StreamingSink()
+        .Bind(_ => new SinkBinding<TestRow>(store))
+    );
+    var cache = new CheckCache(CacheManifest.Empty);
+    var marks = MarkedInvalid("warehouse");
+
+    var result = await FlowBuilder
+      .CreateFlow("transfer", p => p.AddBulkTransfer(orders, target))
+      .RunWith(cache, marks);
+
+    Assert.That(result.IsSuccess, Is.False);
+    Assert.That(marks.InvalidMark("warehouse"), Is.Not.Null);
+  }
+
+  private sealed class TargetCatalog : CatalogAbstract
+  {
+    public IItem<IEnumerable<TestRow>> Bind<TFormat, TMedium>(
+      ItemAnchor<IEnumerable<TestRow>, SingleEnvironment, TFormat, TMedium> anchor
+    )
+      where TFormat : class
+      where TMedium : class => Declare(anchor, "Warehouse");
+  }
+
+  /// <summary>A streaming view under its own label, like a transformed stream in a catalog.</summary>
+  private sealed class CollectingSink<T> : IFlowSink<T>
+  {
+    public List<T> Rows { get; } = [];
+    public int BatchSize => 10;
+
+    public FlowIO<FlowUnit> Open() => FlowIO.Pure(FlowUnit.Default);
+
+    public FlowIO<FlowUnit> WriteBatch(IReadOnlyList<T> batch) =>
+      FlowIO.Lift(() =>
+      {
+        Rows.AddRange(batch);
+        return FlowUnit.Default;
+      });
+
+    public FlowIO<FlowUnit> Complete() => FlowIO.Pure(FlowUnit.Default);
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+  }
+
+  /// <summary>A sink whose store has a fingerprint that changes on every committed stream.</summary>
+  private sealed class FingerprintedSink<T> : IFlowSink<T>
+  {
+    private readonly List<T> _pending = [];
+
+    public List<T> Stored { get; private set; } = [];
+    public int Version { get; private set; }
+    public int BatchSize => 10;
+
+    public FlowIO<FlowUnit> Open() =>
+      FlowIO.Lift(() =>
+      {
+        _pending.Clear();
+        return FlowUnit.Default;
+      });
+
+    public FlowIO<FlowUnit> WriteBatch(IReadOnlyList<T> batch) =>
+      FlowIO.Lift(() =>
+      {
+        _pending.AddRange(batch);
+        return FlowUnit.Default;
+      });
+
+    public FlowIO<FlowUnit> Complete() =>
+      FlowIO.Lift(() =>
+      {
+        Stored = [.. _pending];
+        Version++;
+        return FlowUnit.Default;
+      });
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+  }
+
+  private sealed record SinkBinding<T>(FingerprintedSink<T> Sink)
+    : StoreBinding<IEnumerable<T>, SinkBinding<T>>,
+      IStreamingSinkBinding<T>,
+      IWritableMedium
+    where T : notnull
+  {
+    protected override SinkBinding<T> Self => this;
+
+    public override string Format => "sink";
+
+    public override IReadOnlyDictionary<string, string> Values { get; } =
+      new Dictionary<string, string>();
+
+    public override IReadOnlyList<string> AcceptedKeys => [];
+
+    public override SinkBinding<T> WithValues(IReadOnlyDictionary<string, string> values) => this;
+
+    public override IStorageAdapter<IEnumerable<T>> CreateAdapter(BindingContext context) =>
+      new SinkAdapter<T>(Sink);
+
+    public ISupportsStreamingSink<T> CreateStreamingSink(BindingContext context) =>
+      new SinkAdapter<T>(Sink);
+  }
+
+  private sealed class SinkAdapter<T>(FingerprintedSink<T> sink)
+    : IStorageAdapter<IEnumerable<T>>,
+      ISupportsStreamingSink<T>,
+      ISupportsFingerprint
+    where T : notnull
+  {
+    public StorageTraits Traits { get; } = new();
+
+    public IFlowSink<T> OpenStreamingSink() => sink;
+
+    public FlowIO<string> Fingerprint() => FlowIO.Pure($"v{sink.Version}");
+
+    public FlowIO<IEnumerable<T>> Load() => FlowIO.Pure<IEnumerable<T>>(sink.Stored);
+
+    public FlowIO<FlowUnit> Save(IEnumerable<T> data) =>
+      FlowIO.Fail<FlowUnit>(
+        new RuntimeError.External("SinkAdapter.Save", new InvalidOperationException("sink only"))
+      );
+
+    public FlowIO<bool> Exists() => FlowIO.Pure(true);
+
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
+      FlowIO.Pure(ValidationResult.Success());
+
+    public FlowIO<ValidationResult> ProbeAllRows() => FlowIO.Pure(ValidationResult.Success());
+
+    public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
+  }
+}

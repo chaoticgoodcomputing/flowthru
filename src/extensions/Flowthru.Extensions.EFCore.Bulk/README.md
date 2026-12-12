@@ -26,16 +26,20 @@ support and caveats apply.
 dotnet add package Flowthru.Extensions.EFCore.Bulk
 ```
 
-Hand a `BulkSave` strategy to the EF Core Item's `.WithSave(...)`:
+Hand a `BulkSave` strategy to the EF Core binding's `.WithSave(...)`:
 
 ```csharp
 public IItem<IEnumerable<PreprocessedCompanySchema>> Companies =>
-    CreateItem(() => Item.Of<IEnumerable<PreprocessedCompanySchema>>("StagingCompanies")
-        .EFCoreQuery<PreprocessedCompanySchema, StagingDbContext>()
-        .WithContextFactory(_contextFactory)
-        .WithSave(BulkSave.Insert<PreprocessedCompanySchema, StagingDbContext>())
-        .Build());
+    Declare(Item.Of<IEnumerable<PreprocessedCompanySchema>>("StagingCompanies")
+        .Bind(b => b.Using<StagingDbContext>()
+            .EFCoreQuery()
+            .WithSave(BulkSave.Insert<PreprocessedCompanySchema, StagingDbContext>())));
 ```
+
+Each strategy says what it does to the rows already stored, and the binding reports it as its write
+mode with no second argument: `Insert` appends, `InsertOrUpdate` merges, and `TruncateAndInsert` and
+`InsertOrUpdateOrDelete` overwrite. A write that appends or merges stores something other than what
+the step returned, so the item's `Auto` checks also run after it.
 
 Tune batch size, timeout, or identity behaviour with `BulkSaveOptions`:
 

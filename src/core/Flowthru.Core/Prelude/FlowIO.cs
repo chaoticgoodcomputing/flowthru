@@ -201,10 +201,8 @@ public sealed class FlowIO<A>
 
   public FlowIO<B> Select<B>(Func<A, B> f) => Map(f);
 
-  public FlowIO<C> SelectMany<B, C>(
-    Func<A, FlowIO<B>> bind,
-    Func<A, B, C> project
-  ) => Bind(t => bind(t).Map(n => project(t, n)));
+  public FlowIO<C> SelectMany<B, C>(Func<A, FlowIO<B>> bind, Func<A, B, C> project) =>
+    Bind(t => bind(t).Map(n => project(t, n)));
 }
 
 /// <summary>

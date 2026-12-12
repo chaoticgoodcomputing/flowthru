@@ -1,4 +1,5 @@
 using Flowthru.Cli;
+using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
 using Flowthru.Hosting;
 using Microsoft.EntityFrameworkCore;
@@ -44,17 +45,20 @@ public class Program
       options.UseSqlite($"Data Source={dbPath}")
     );
 
-    // Ensure the SQLite file + schema exist before AddFlowthru registers
-    // the VerifyEFCoreConnection pre-flight hook. The hook probes the file
-    // via File.Exists, so creation has to be a host-level concern that runs
-    // before pre-flight — not a catalog-construction side-effect (catalogs
-    // are resolved after pre-flight). A real deployment would replace this
+    // Ensure the SQLite file + schema exist before pre-flight: the EF Core
+    // items' "database should be reachable" resource check connects to it,
+    // so creation has to be a host-level concern that runs before pre-flight
+    // — not a catalog-construction side-effect (catalogs are resolved after
+    // pre-flight). A real deployment would replace this
     // with EF Core migrations.
     Directory.CreateDirectory(dataPath);
-    using (var ctx = new SpaceflightsDbContext(
-      new DbContextOptionsBuilder<SpaceflightsDbContext>()
-        .UseSqlite($"Data Source={dbPath}")
-        .Options))
+    using (
+      var ctx = new SpaceflightsDbContext(
+        new DbContextOptionsBuilder<SpaceflightsDbContext>()
+          .UseSqlite($"Data Source={dbPath}")
+          .Options
+      )
+    )
     {
       ctx.Database.EnsureCreated();
     }
@@ -69,16 +73,15 @@ public class Program
     services.AddFlowthru(b =>
     {
       // UseConfiguration registers the IConfiguration so the Catalog's
-      // ConfigurationItem<T> bindings can resolve their sections. Option
+      // configuration-bound options items can resolve their sections. Option
       // records are exposed on the catalog as ordinary inputs — flow
       // factories no longer take a second FlowConfig parameter
       // (Phase 5/8 of the smart-caching RFC).
       b.UseConfiguration(configuration);
-      b.RegisterCatalog(sp => new Catalog(
-        basePath: Path.Combine(basePath, "Data"),
-        contextFactory: sp.GetRequiredService<IDbContextFactory<SpaceflightsDbContext>>(),
-        configuration: sp.GetRequiredService<IConfiguration>()
-      ));
+      // The Catalog's items are on LocalRoot.Data, so their .At(…) paths are
+      // under this directory.
+      b.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"));
+      b.RegisterCatalog<Catalog>();
 
       b.RegisterFlow<Catalog>("DataProcessing", DataProcessingFlow.Create)
         .WithDescription("Preprocesses companies and shuttles data");
@@ -89,16 +92,15 @@ public class Program
       b.RegisterFlow<Catalog>("Reporting", ReportingFlow.Create)
         .WithDescription("Generates passenger capacity reports and visualizations");
 
-      // Pre-flight registration hooks — catch host misconfiguration at
-      // startup rather than at first flow run.
-      b.VerifyEFCoreConnection<SpaceflightsDbContext>();
+      // The EF Core items' resource checks already probe the connection at
+      // pre-flight. This hook builds the model offline, so a misconfigured
+      // entity also fails a Hermetic smoke test.
       b.VerifyEFCoreConfiguration<SpaceflightsDbContext>();
 
       b.ConfigureMetadata(meta =>
       {
         var metadataPath = Path.Combine(basePath, "Metadata");
-        meta
-          .AddJsonMetadata(opt => opt.WithOutputDirectory(metadataPath))
+        meta.AddJsonMetadata(opt => opt.WithOutputDirectory(metadataPath))
           .AddMermaidMetadata(opt => opt.WithOutputDirectory(metadataPath));
       });
     });

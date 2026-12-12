@@ -5,7 +5,7 @@ namespace IrisPython.Flows.DataEngineering.Schemas;
 /// <summary>
 /// Train/test split options for the Iris Python <c>split_data</c> step.
 /// Sourced from <c>Flowthru:Flows:DataEngineering:SplitDataOptions</c>
-/// via <see cref="Flowthru.Data.Catalog.Configuration.ConfigurationItem{T}"/>
+/// via a configuration binding (<c>b.FromConfiguration()</c>)
 /// and marshalled to Python as a JSON scalar (Phase 9 singleton path).
 /// </summary>
 [FlowthruSchema]

@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Flowthru.Hosting;
 
@@ -29,8 +30,10 @@ public static class ServiceCollectionExtensions
     Action<IFlowthruBuilder> configure
   )
   {
-    if (services is null) throw new ArgumentNullException(nameof(services));
-    if (configure is null) throw new ArgumentNullException(nameof(configure));
+    if (services is null)
+      throw new ArgumentNullException(nameof(services));
+    if (configure is null)
+      throw new ArgumentNullException(nameof(configure));
 
     var builder = new FlowthruServiceBuilder(services);
     configure(builder);
@@ -54,13 +57,12 @@ public static class ServiceCollectionExtensions
     services.TryAddSingleton<IFlowScheduler, ParallelFlowScheduler>();
 
     // Service-profile provider — composes every registered
-    // IServiceProfileContributor by conservative meet (same shape as the
-    // IStorageMediumProvider → StorageMediumResolver pattern below). With
-    // no contributors it returns Unbounded for everything, so conflict
+    // IServiceProfileContributor by conservative meet. With no contributors it returns Unbounded for everything, so conflict
     // gating is a no-op until an extension declares a resource's capacity.
     // TryAdd preserves any provider a host registered ahead of AddFlowthru.
-    services.TryAddSingleton<IServiceProfileProvider>(sp =>
-      new CompositeServiceProfileProvider(sp.GetServices<IServiceProfileContributor>()));
+    services.TryAddSingleton<IServiceProfileProvider>(sp => new CompositeServiceProfileProvider(
+      sp.GetServices<IServiceProfileContributor>()
+    ));
 
     // Execution defaults (Parallelism, …) flow through the standard
     // Options pipeline so they can be set via ConfigureExecution(...)
@@ -69,40 +71,71 @@ public static class ServiceCollectionExtensions
     // resolved, before any flow logic runs) instead of the scheduler
     // silently clamping it at runtime. ValidateOnStart upgrades that to
     // host-startup time under a generic host.
-    services.AddOptions<ExecutionDefaults>()
+    services
+      .AddOptions<ExecutionDefaults>()
       .Validate(d => d.Parallelism >= 1, "Flowthru: ExecutionDefaults.Parallelism must be >= 1.")
+      .Validate(
+        d => d.StateLockLease >= ExecutionDefaults.MinimumStateLockLease,
+        "Flowthru: ExecutionDefaults.StateLockLease must be at least 3 seconds."
+      )
       .ValidateOnStart();
-
-    // Storage-medium resolver — composes any IStorageMediumProvider
-    // registered by extensions (UseHttp, UseS3, …) into a single
-    // dispatcher that format extensions consume. Bare paths and
-    // file:// URIs always resolve via the built-in fallback, so a
-    // host that doesn't register any provider still gets a working
-    // resolver. TryAdd preserves the override-before-AddFlowthru
-    // pattern.
-    services.TryAddSingleton<IStorageMediumResolver>(sp =>
-      new StorageMediumResolver(sp.GetServices<IStorageMediumProvider>())
-    );
 
     // Default cache manifest storage — TryAdd preserves any prior
     // UseCacheStorage(...) registration from the configure callback.
     // Phase 6 of the smart-caching RFC: framework-managed item, not
     // part of any user-visible DAG.
-    services.TryAddSingleton<IItem<CacheManifest>>(_ =>
-      Item.Of<CacheManifest>("flowthru.cache")
-        .Json()
-        .AtPath(".flowthru/cache.json")
-        .Build()
+    services.TryAddSingleton<IItem<CacheManifest>>(sp =>
+      CacheStorage.Bind(sp, CacheStorage.DefaultBinding)
     );
 
-    services.AddSingleton(builder);
-    services.AddSingleton<IFlowthruService>(sp =>
-      new FlowthruService(
-        sp,
-        sp.GetRequiredService<FlowthruServiceBuilder>(),
-        sp.GetRequiredService<ILogger>()
-      )
+    // Recorded metadata: durable state (invalid-item marks) kept apart from
+    // the cache. A catalog may bind its own; this is the host's, shared by
+    // every catalog that doesn't. TryAdd preserves UseRecordedMetadataStorage.
+    services.TryAddSingleton<IItem<Flowthru.State.RecordedMetadata>>(sp =>
+      RecordedMetadataStorage.Bind(sp, RecordedMetadataStorage.DefaultBinding)
     );
+    services.AddSingleton<Flowthru.State.IDocumentUpgrader, CacheManifestUpgrader>();
+    services.AddSingleton<
+      Flowthru.State.IDocumentUpgrader,
+      Flowthru.State.RecordedMetadataOwnershipUpgrader
+    >();
+    services.AddSingleton<
+      Flowthru.State.IDocumentUpgrader,
+      Flowthru.State.RecordedMetadataMarkFailuresUpgrader
+    >();
+    services.AddSingleton<
+      Flowthru.State.IDocumentUpgrader,
+      Flowthru.State.RecordedMetadataTableOwnershipUpgrader
+    >();
+    // The state lock's protocol, with the host's lease; a host (or a test)
+    // may register its own clock and timings first.
+    services.TryAddSingleton(sp => new Flowthru.State.StateLocking(
+      sp.GetService<TimeProvider>(),
+      lease: sp.GetService<IOptions<ExecutionDefaults>>()?.Value.StateLockLease
+    ));
+    services.AddSingleton(sp => new Flowthru.State.StateLocks(
+      sp,
+      sp.GetRequiredService<FlowthruServiceBuilder>()
+    ));
+    services.AddSingleton(sp => new Flowthru.State.StateMigrator(
+      sp,
+      sp.GetRequiredService<FlowthruServiceBuilder>()
+    ));
+    services.AddSingleton(sp => new Flowthru.State.NamespaceCleaner(
+      sp,
+      sp.GetRequiredService<FlowthruServiceBuilder>()
+    ));
+    services.AddSingleton(sp => new Flowthru.Data.Catalog.CatalogInspector(
+      sp,
+      sp.GetRequiredService<FlowthruServiceBuilder>()
+    ));
+
+    services.AddSingleton(builder);
+    services.AddSingleton<IFlowthruService>(sp => new FlowthruService(
+      sp,
+      sp.GetRequiredService<FlowthruServiceBuilder>(),
+      sp.GetRequiredService<ILogger>()
+    ));
     return services;
   }
 }

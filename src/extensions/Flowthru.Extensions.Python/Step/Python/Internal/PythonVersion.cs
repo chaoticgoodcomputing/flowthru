@@ -20,11 +20,8 @@ internal readonly record struct PythonVersion(
   int PreReleaseNumber
 ) : IComparable<PythonVersion>
 {
-  public static readonly PythonVersion Zero = new(
-    ImmutableArray.Create(0),
-    PythonPreReleaseKind.None,
-    0
-  );
+  public static readonly PythonVersion Zero =
+    new(ImmutableArray.Create(0), PythonPreReleaseKind.None, 0);
 
   /// <summary>
   /// Parse a version string (PEP 440 subset). Returns <c>true</c> on
@@ -37,7 +34,8 @@ internal readonly record struct PythonVersion(
   public static bool TryParse(string input, out PythonVersion version)
   {
     version = Zero;
-    if (string.IsNullOrWhiteSpace(input)) return false;
+    if (string.IsNullOrWhiteSpace(input))
+      return false;
 
     var s = input.Trim();
     // String overloads (not char) — char overloads of StartsWith /
@@ -53,9 +51,12 @@ internal readonly record struct PythonVersion(
     // (epoch is order-significant; local versions are a distinct
     // tag-equality semantic). The hook's lenient-parse fallback
     // catches these and skips the constraint check.
-    if (s.Length == 0 || s[0] == '.') return false;
-    if (s.IndexOf('!') >= 0) return false;
-    if (s.IndexOf('+') >= 0) return false;
+    if (s.Length == 0 || s[0] == '.')
+      return false;
+    if (s.IndexOf('!') >= 0)
+      return false;
+    if (s.IndexOf('+') >= 0)
+      return false;
 
     // Split release segment from prerelease segment. The prerelease
     // marker is any of a/b/c/rc/alpha/beta after a numeric prefix,
@@ -70,7 +71,8 @@ internal readonly record struct PythonVersion(
     var preReleasePart = s.Substring(releaseEnd);
 
     var releaseSegments = releasePart.Split(new[] { '.' }, StringSplitOptions.RemoveEmptyEntries);
-    if (releaseSegments.Length == 0) return false;
+    if (releaseSegments.Length == 0)
+      return false;
 
     var parsedRelease = ImmutableArray.CreateBuilder<int>(releaseSegments.Length);
     foreach (var segment in releaseSegments)
@@ -81,19 +83,17 @@ internal readonly record struct PythonVersion(
     }
 
     var (kind, number) = ParsePreRelease(preReleasePart);
-    if (kind == PythonPreReleaseKind.Invalid) return false;
+    if (kind == PythonPreReleaseKind.Invalid)
+      return false;
 
-    version = new PythonVersion(
-      parsedRelease.MoveToImmutable(),
-      kind,
-      number
-    );
+    version = new PythonVersion(parsedRelease.MoveToImmutable(), kind, number);
     return true;
   }
 
   private static (PythonPreReleaseKind, int) ParsePreRelease(string s)
   {
-    if (string.IsNullOrEmpty(s)) return (PythonPreReleaseKind.None, 0);
+    if (string.IsNullOrEmpty(s))
+      return (PythonPreReleaseKind.None, 0);
 
     // Permissive separators per PEP 440 normalisation (§ "Pre-release
     // separators"): strip a leading '.', '-', or '_' before the kind tag.
@@ -101,24 +101,39 @@ internal readonly record struct PythonVersion(
 
     var (kind, rest) = trimmed switch
     {
-      var x when x.StartsWith("alpha", StringComparison.OrdinalIgnoreCase) =>
-        (PythonPreReleaseKind.Alpha, x.Substring(5)),
-      var x when x.StartsWith("beta", StringComparison.OrdinalIgnoreCase) =>
-        (PythonPreReleaseKind.Beta, x.Substring(4)),
-      var x when x.StartsWith("rc", StringComparison.OrdinalIgnoreCase) =>
-        (PythonPreReleaseKind.ReleaseCandidate, x.Substring(2)),
+      var x when x.StartsWith("alpha", StringComparison.OrdinalIgnoreCase) => (
+        PythonPreReleaseKind.Alpha,
+        x.Substring(5)
+      ),
+      var x when x.StartsWith("beta", StringComparison.OrdinalIgnoreCase) => (
+        PythonPreReleaseKind.Beta,
+        x.Substring(4)
+      ),
+      var x when x.StartsWith("rc", StringComparison.OrdinalIgnoreCase) => (
+        PythonPreReleaseKind.ReleaseCandidate,
+        x.Substring(2)
+      ),
       // single-letter forms must not be followed by another letter
       // (otherwise "abc" would be parsed as alpha + "bc")
-      var x when x.Length > 0 && (x[0] == 'a' || x[0] == 'A') &&
-        (x.Length == 1 || !char.IsLetter(x[1])) =>
-        (PythonPreReleaseKind.Alpha, x.Substring(1)),
-      var x when x.Length > 0 && (x[0] == 'b' || x[0] == 'B') &&
-        (x.Length == 1 || !char.IsLetter(x[1])) =>
-        (PythonPreReleaseKind.Beta, x.Substring(1)),
+      var x
+        when x.Length > 0
+          && (x[0] == 'a' || x[0] == 'A')
+          && (x.Length == 1 || !char.IsLetter(x[1])) => (
+        PythonPreReleaseKind.Alpha,
+        x.Substring(1)
+      ),
+      var x
+        when x.Length > 0
+          && (x[0] == 'b' || x[0] == 'B')
+          && (x.Length == 1 || !char.IsLetter(x[1])) => (PythonPreReleaseKind.Beta, x.Substring(1)),
       // PEP 440 also accepts bare 'c' as an alias for 'rc'.
-      var x when x.Length > 0 && (x[0] == 'c' || x[0] == 'C') &&
-        (x.Length == 1 || !char.IsLetter(x[1])) =>
-        (PythonPreReleaseKind.ReleaseCandidate, x.Substring(1)),
+      var x
+        when x.Length > 0
+          && (x[0] == 'c' || x[0] == 'C')
+          && (x.Length == 1 || !char.IsLetter(x[1])) => (
+        PythonPreReleaseKind.ReleaseCandidate,
+        x.Substring(1)
+      ),
       // Anything else (post/dev/local tails, garbage) — we silently
       // accept by treating the *version up to here* as a final
       // release, ignoring the tail. PEP 440-installed strings often
@@ -127,7 +142,8 @@ internal readonly record struct PythonVersion(
       _ => (PythonPreReleaseKind.None, string.Empty),
     };
 
-    if (kind == PythonPreReleaseKind.None) return (PythonPreReleaseKind.None, 0);
+    if (kind == PythonPreReleaseKind.None)
+      return (PythonPreReleaseKind.None, 0);
 
     // Allow optional separator between kind and number ('a.1', 'a-1').
     rest = rest.TrimStart('.', '-', '_');
@@ -154,7 +170,8 @@ internal readonly record struct PythonVersion(
       var a = i < Release.Length ? Release[i] : 0;
       var b = i < other.Release.Length ? other.Release[i] : 0;
       var cmp = a.CompareTo(b);
-      if (cmp != 0) return cmp;
+      if (cmp != 0)
+        return cmp;
     }
 
     // Same release segments — prerelease ordering: any prerelease

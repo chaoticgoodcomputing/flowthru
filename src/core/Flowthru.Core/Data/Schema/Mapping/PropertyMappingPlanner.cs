@@ -81,8 +81,14 @@ public static class PropertyMappingPlanner
     if (IsClrPrimitive(effectiveType))
     {
       return new PropertyBinding(
-        property, fieldName, PropertyKind.Primitive,
-        isNullable, effectiveType, nullSentinels, @enum: null, iScalar: null
+        property,
+        fieldName,
+        PropertyKind.Primitive,
+        isNullable,
+        effectiveType,
+        nullSentinels,
+        @enum: null,
+        iScalar: null
       );
     }
 
@@ -91,9 +97,14 @@ public static class PropertyMappingPlanner
     {
       var (forward, reverse) = SerializedEnumMappings.Build(effectiveType);
       return new PropertyBinding(
-        property, fieldName, PropertyKind.Enum,
-        isNullable, effectiveType, nullSentinels,
-        @enum: new EnumBindingInfo(effectiveType, forward, reverse), iScalar: null
+        property,
+        fieldName,
+        PropertyKind.Enum,
+        isNullable,
+        effectiveType,
+        nullSentinels,
+        @enum: new EnumBindingInfo(effectiveType, forward, reverse),
+        iScalar: null
       );
     }
 
@@ -101,8 +112,14 @@ public static class PropertyMappingPlanner
     if (effectiveType.IsArray && effectiveType.GetElementType() == typeof(byte))
     {
       return new PropertyBinding(
-        property, fieldName, PropertyKind.Primitive,
-        isNullable, effectiveType, nullSentinels, @enum: null, iScalar: null
+        property,
+        fieldName,
+        PropertyKind.Primitive,
+        isNullable,
+        effectiveType,
+        nullSentinels,
+        @enum: null,
+        iScalar: null
       );
     }
 
@@ -110,8 +127,14 @@ public static class PropertyMappingPlanner
     if (IsKnownBclScalarStruct(effectiveType))
     {
       return new PropertyBinding(
-        property, fieldName, PropertyKind.Primitive,
-        isNullable, effectiveType, nullSentinels, @enum: null, iScalar: null
+        property,
+        fieldName,
+        PropertyKind.Primitive,
+        isNullable,
+        effectiveType,
+        nullSentinels,
+        @enum: null,
+        iScalar: null
       );
     }
 
@@ -119,15 +142,27 @@ public static class PropertyMappingPlanner
     if (TryGetIScalarBinding(effectiveType, out var iScalarInfo))
     {
       return new PropertyBinding(
-        property, fieldName, PropertyKind.IScalar,
-        isNullable, effectiveType, nullSentinels, @enum: null, iScalar: iScalarInfo
+        property,
+        fieldName,
+        PropertyKind.IScalar,
+        isNullable,
+        effectiveType,
+        nullSentinels,
+        @enum: null,
+        iScalar: iScalarInfo
       );
     }
 
     // Anything else: nested.
     return new PropertyBinding(
-      property, fieldName, PropertyKind.Nested,
-      isNullable, effectiveType, nullSentinels, @enum: null, iScalar: null
+      property,
+      fieldName,
+      PropertyKind.Nested,
+      isNullable,
+      effectiveType,
+      nullSentinels,
+      @enum: null,
+      iScalar: null
     );
   }
 
@@ -165,8 +200,7 @@ public static class PropertyMappingPlanner
     }
 
     // Single public readable instance property — the value accessor.
-    var publicReadableProps = type
-      .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+    var publicReadableProps = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
       .Where(p => p.CanRead && p.GetIndexParameters().Length == 0)
       .Where(p => p.DeclaringType == type)
       .ToList();

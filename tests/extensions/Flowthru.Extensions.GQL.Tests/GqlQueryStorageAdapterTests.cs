@@ -43,8 +43,11 @@ public class GqlQueryStorageAdapterTests
     var result = await adapter.Load().Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<GqlQuery<TestPagedResult, TestUser>>.Success>());
-    Assert.That(queryCalls, Is.Zero,
-      "Load() must not trigger the underlying query — the handle is deferred.");
+    Assert.That(
+      queryCalls,
+      Is.Zero,
+      "Load() must not trigger the underlying query — the handle is deferred."
+    );
   }
 
   [Test]
@@ -80,9 +83,10 @@ public class GqlQueryStorageAdapterTests
   {
     var query = new GqlQuery<TestPagedResult, TestUser>(
       label: "users",
-      queryFunc: _ => Task.FromResult<IOperationResult<TestPagedResult>>(
-        StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
-      ),
+      queryFunc: _ =>
+        Task.FromResult<IOperationResult<TestPagedResult>>(
+          StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
+        ),
       selectData: r => r.Nodes,
       allowEmptyData: false
     );
@@ -93,13 +97,14 @@ public class GqlQueryStorageAdapterTests
   }
 
   [Test]
-  public async Task Exists_AlwaysTrue()
+  public async Task Exists_EndpointAnswersWithData_IsTrue()
   {
     var query = new GqlQuery<TestPagedResult, TestUser>(
       label: "users",
-      queryFunc: _ => Task.FromResult<IOperationResult<TestPagedResult>>(
-        StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
-      ),
+      queryFunc: _ =>
+        Task.FromResult<IOperationResult<TestPagedResult>>(
+          StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
+        ),
       selectData: r => r.Nodes,
       allowEmptyData: false
     );
@@ -109,28 +114,47 @@ public class GqlQueryStorageAdapterTests
     Assert.That(((EffResult<bool>.Success)result).Value, Is.True);
   }
 
-  // ── InspectShallow ────────────────────────────────────────────────────
-
   [Test]
-  public async Task InspectShallow_QueryReachable_Succeeds()
+  public async Task Exists_EndpointReturnsNoData_IsFalse()
   {
     var query = new GqlQuery<TestPagedResult, TestUser>(
       label: "users",
-      queryFunc: _ => Task.FromResult<IOperationResult<TestPagedResult>>(
-        StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
-      ),
+      queryFunc: _ =>
+        Task.FromResult<IOperationResult<TestPagedResult>>(
+          StubOperationResult<TestPagedResult>.EmptyData()
+        ),
       selectData: r => r.Nodes,
       allowEmptyData: false
     );
     var adapter = new GqlQueryStorageAdapter<TestPagedResult, TestUser>(query);
 
-    var result = await adapter.InspectShallow(0).Run();
+    var result = await adapter.Exists().Run();
+    Assert.That(((EffResult<bool>.Success)result).Value, Is.False);
+  }
+
+  // ── ProbeSample ────────────────────────────────────────────────────
+
+  [Test]
+  public async Task ProbeSample_QueryReachable_Succeeds()
+  {
+    var query = new GqlQuery<TestPagedResult, TestUser>(
+      label: "users",
+      queryFunc: _ =>
+        Task.FromResult<IOperationResult<TestPagedResult>>(
+          StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
+        ),
+      selectData: r => r.Nodes,
+      allowEmptyData: false
+    );
+    var adapter = new GqlQueryStorageAdapter<TestPagedResult, TestUser>(query);
+
+    var result = await adapter.ProbeSample(0).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.True);
   }
 
   [Test]
-  public async Task InspectShallow_QueryThrows_ReportsNotFound()
+  public async Task ProbeSample_QueryThrows_ReportsNotFound()
   {
     var query = new GqlQuery<TestPagedResult, TestUser>(
       label: "users",
@@ -140,7 +164,7 @@ public class GqlQueryStorageAdapterTests
     );
     var adapter = new GqlQueryStorageAdapter<TestPagedResult, TestUser>(query);
 
-    var result = await adapter.InspectShallow(0).Run();
+    var result = await adapter.ProbeSample(0).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.HasErrors, Is.True);
     Assert.That(validation.Errors[0].ErrorType, Is.EqualTo(ValidationErrorType.NotFound));
@@ -167,7 +191,9 @@ public class GqlQueryStorageAdapterTests
 
     var adapter = new GqlQueryStorageAdapter<TestFilter, TestPagedResult, TestUser>(query);
     var loadResult = await adapter.Load().Run();
-    var handle = ((EffResult<GqlQuery<TestFilter, TestPagedResult, TestUser>>.Success)loadResult).Value;
+    var handle = (
+      (EffResult<GqlQuery<TestFilter, TestPagedResult, TestUser>>.Success)loadResult
+    ).Value;
 
     var filter = new TestFilter { NameContains = "Al" };
     await handle.WithFilter(filter).ToListAsync();
@@ -181,16 +207,20 @@ public class GqlQueryStorageAdapterTests
   {
     var query = new GqlQuery<TestFilter, TestPagedResult, TestUser>(
       label: "users",
-      queryFunc: (_, _) => Task.FromResult<IOperationResult<TestPagedResult>>(
-        StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
-      ),
+      queryFunc: (_, _) =>
+        Task.FromResult<IOperationResult<TestPagedResult>>(
+          StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
+        ),
       selectData: r => r.Nodes,
       allowEmptyData: false
     );
 
     var withFilter = query.WithFilter(new TestFilter { NameContains = "x" });
-    Assert.That(query.Filter, Is.Null,
-      "Original handle should be unchanged — WithFilter returns a new handle.");
+    Assert.That(
+      query.Filter,
+      Is.Null,
+      "Original handle should be unchanged — WithFilter returns a new handle."
+    );
     Assert.That(withFilter.Filter, Is.Not.Null);
     await Task.CompletedTask;
   }

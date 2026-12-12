@@ -1,14 +1,14 @@
-using Amazon.Runtime;
 using Amazon.S3;
 using Amazon.S3.Model;
-using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Parquet;
 using Flowthru.Data.Storage.S3;
+using Flowthru.Extensions.AWS.S3.Tests.Backends;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Prelude;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,24 +18,24 @@ namespace Flowthru.Extensions.AWS.S3.Tests;
 
 /// <summary>
 /// Regression coverage for reading a <strong>multi-row-group</strong>
-/// <c>s3://</c> Parquet object back through the <em>streaming</em> catalog view —
-/// the [ADR-0008](/src/core/docs/adr/0008-streaming-reads-as-catalog-item-type.md) path that bounds peak read memory to O(one row group) instead of
+/// S3 Parquet object back through the <em>streaming</em> catalog view —
+/// the path that bounds peak read memory to O(one row group) instead of
 /// O(whole object). Drives the production wiring end-to-end:
-/// <c>ItemFactory.Enumerable.Parquet(...).AsStream()</c> →
+/// a <c>.Streamable()</c> item's <c>.AsStream()</c> →
 /// <c>Load()</c> (deferred <see cref="FlowSource{T}"/>) →
-/// <c>Compile().ToList()</c>/<c>Fold</c>, over a real MinIO S3 server whose
+/// <c>Compile().ToList()</c>/<c>Fold</c>, over a real S3 HTTP server (Adobe S3Mock) whose
 /// forward-only response body forces the Parquet reader's
 /// <c>SeekableSpill</c> (temp-file spill, one row group resident at a time).
 /// A wide fan-out of concurrent streaming reads mirrors the parallel scheduler
-/// dispatching a whole layer of <c>s3://</c> inputs (issue #124).
+/// dispatching a whole layer of S3 inputs (issue #124).
 /// </summary>
 /// <remarks>
 /// <para>
-/// <strong>Self-provisioning MinIO, gated on <see cref="TestCapabilities.Docker"/>.</strong>
+/// <strong>Self-provisioning S3Mock, gated on <see cref="TestCapabilities.Docker"/>.</strong>
 /// Unlike <see cref="ParquetOverS3ConcurrencyTests"/> (which targets any external
 /// S3 endpoint via <c>FLOWTHRU_S3_TEST_*</c>), this tier spins up a
-/// <c>Testcontainers</c>-managed MinIO container — mirroring
-/// <see cref="Backends.MinioContainerBackend"/> — so it needs no AWS account and
+/// <c>Testcontainers</c>-managed S3Mock container — shared with
+/// <see cref="Backends.S3MockContainerBackend"/> — so it needs no AWS account and
 /// no external endpoint. When Docker/podman is unavailable the fixture reports
 /// <em>Inconclusive</em> (never a failure), so a runtime-less host stays green.
 /// </para>
@@ -59,12 +59,9 @@ namespace Flowthru.Extensions.AWS.S3.Tests;
 [Category("RequiresDocker")]
 public class StreamingParquetOverS3Tests
 {
-  private const string AccessKey = "minioadmin";
-  private const string SecretKey = "minioadmin";
   private const string Bucket = "flowthru-streaming";
 
   private IContainer? _container;
-  private string _endpoint = null!;
   private int _rows;
   private int _rowGroupSize;
   private int _objects;
@@ -73,38 +70,23 @@ public class StreamingParquetOverS3Tests
     Environment.GetEnvironmentVariable(key) is { Length: > 0 } v ? v : dflt;
 
   [OneTimeSetUp]
-  public async Task StartMinioAndSeed()
+  public async Task StartS3MockAndSeed()
   {
     // Capability gate: no Docker/podman ⇒ Inconclusive before the container ever
-    // starts. Mirrors MinioContainerBackend / the extension-test gating convention.
-    Assume.That(TestCapabilities.Docker.IsAvailable(),
-      $"[{TestCapabilities.Docker.Name}] {TestCapabilities.Docker.MissingMessage}");
+    // starts. Mirrors S3MockContainerBackend / the extension-test gating convention.
+    Assume.That(
+      TestCapabilities.Docker.IsAvailable(),
+      $"[{TestCapabilities.Docker.Name}] {TestCapabilities.Docker.MissingMessage}"
+    );
 
     _rows = int.Parse(Env("FLOWTHRU_STREAM_ROWS", "40000"));
     _rowGroupSize = int.Parse(Env("FLOWTHRU_STREAM_ROWGROUP", "4000"));
     _objects = int.Parse(Env("FLOWTHRU_STREAM_OBJECTS", "8"));
 
-    _container = new ContainerBuilder()
-      .WithImage("minio/minio:latest")
-      .WithEnvironment("MINIO_ROOT_USER", AccessKey)
-      .WithEnvironment("MINIO_ROOT_PASSWORD", SecretKey)
-      .WithCommand("server", "/data")
-      .WithPortBinding(9000, assignRandomHostPort: true)
-      .WithWaitStrategy(Wait.ForUnixContainer()
-        .UntilHttpRequestIsSucceeded(r => r.ForPath("/minio/health/ready").ForPort(9000)))
-      .Build();
-    await _container.StartAsync();
-    _endpoint = $"http://{_container.Hostname}:{_container.GetMappedPublicPort(9000)}";
-
-    using var admin = new AmazonS3Client(
-      new BasicAWSCredentials(AccessKey, SecretKey),
-      new AmazonS3Config
-      {
-        ServiceURL = _endpoint,
-        ForcePathStyle = true,
-        AuthenticationRegion = "us-east-1",
-      });
-    await admin.PutBucketAsync(Bucket);
+    // The bucket is created at container startup; StartAsync returns once it is listable.
+    var (container, admin) = await S3MockContainer.StartAsync(Bucket);
+    _container = container;
+    using var _ = admin;
 
     // A small RowGroupSize relative to the row count forces several row groups,
     // so a streaming read genuinely advances group-by-group (rather than a
@@ -116,31 +98,37 @@ public class StreamingParquetOverS3Tests
     using (var probe = new MemoryStream(bytes, writable: false))
     using (var reader = await ParquetReader.CreateAsync(probe))
     {
-      Assert.That(reader.RowGroupCount, Is.GreaterThan(1),
+      Assert.That(
+        reader.RowGroupCount,
+        Is.GreaterThan(1),
         "Seed object must span multiple row groups to exercise streaming; "
-        + $"lower FLOWTHRU_STREAM_ROWGROUP below FLOWTHRU_STREAM_ROWS ({_rows}).");
+          + $"lower FLOWTHRU_STREAM_ROWGROUP below FLOWTHRU_STREAM_ROWS ({_rows})."
+      );
     }
 
     foreach (var i in Enumerable.Range(0, _objects))
     {
       using var body = new MemoryStream(bytes, writable: false);
-      await admin.PutObjectAsync(new PutObjectRequest
-      {
-        BucketName = Bucket,
-        Key = ObjectKey(i),
-        InputStream = body,
-        AutoCloseStream = false,
-      });
+      await admin.PutObjectAsync(
+        new PutObjectRequest
+        {
+          BucketName = Bucket,
+          Key = ObjectKey(i),
+          InputStream = body,
+          AutoCloseStream = false,
+        }
+      );
     }
 
     TestContext.Out.WriteLine(
       $"[s3-streaming] seeded {_objects} objects x {_rows} rows "
-      + $"(rowGroupSize={_rowGroupSize}), {bytes.Length:N0} bytes/object into "
-      + $"'{Bucket}' at {_endpoint}");
+        + $"(rowGroupSize={_rowGroupSize}), {bytes.Length:N0} bytes/object into "
+        + $"'{Bucket}' on {S3MockContainer.Image}"
+    );
   }
 
   [OneTimeTearDown]
-  public async Task StopMinio()
+  public async Task StopS3Mock()
   {
     if (_container is not null)
     {
@@ -187,9 +175,7 @@ public class StreamingParquetOverS3Tests
   public async Task ConcurrentStreamedReads_StayConsistent()
   {
     using var sp = BuildProvider();
-    var items = Enumerable.Range(0, _objects)
-      .Select(i => ParquetItem(sp, ObjectKey(i)))
-      .ToList();
+    var items = Enumerable.Range(0, _objects).Select(i => ParquetItem(sp, ObjectKey(i))).ToList();
 
     var maxPar = int.Parse(Env("FLOWTHRU_STREAM_MAXPAR", _objects.ToString()));
     using var gate = new SemaphoreSlim(maxPar, maxPar);
@@ -200,7 +186,8 @@ public class StreamingParquetOverS3Tests
     var expectedIdSum = (long)_rows * (_rows - 1) / 2;
 
     async Task<(string Label, long Count, long IdSum, string? Error)> StreamCount(
-      IReadOnlyItem<FlowSource<PqRow>> item)
+      IReadOnlyItem<FlowSource<PqRow>> item
+    )
     {
       await gate.WaitAsync();
       try
@@ -212,8 +199,12 @@ public class StreamingParquetOverS3Tests
         }
 
         var source = ((EffResult<FlowSource<PqRow>>.Success)loaded).Value;
-        var tally = await source.Compile()
-          .Fold(new ReadTally(0, 0), static (t, row) => new ReadTally(t.Count + 1, t.IdSum + row.Id))
+        var tally = await source
+          .Compile()
+          .Fold(
+            new ReadTally(0, 0),
+            static (t, row) => new ReadTally(t.Count + 1, t.IdSum + row.Id)
+          )
           .Run();
 
         if (tally is EffResult<ReadTally>.Failure tf)
@@ -241,17 +232,25 @@ public class StreamingParquetOverS3Tests
     var wrongSum = results.Where(r => r.Error is null && r.IdSum != expectedIdSum).ToList();
     TestContext.Out.WriteLine(
       $"[s3-streaming] maxPar={maxPar} "
-      + $"ok={results.Count(r => r.Error is null && r.Count == _rows && r.IdSum == expectedIdSum)}/{_objects} "
-      + $"failed={failures.Count} wrongCount={wrongCount.Count} wrongSum={wrongSum.Count}");
+        + $"ok={results.Count(r => r.Error is null && r.Count == _rows && r.IdSum == expectedIdSum)}/{_objects} "
+        + $"failed={failures.Count} wrongCount={wrongCount.Count} wrongSum={wrongSum.Count}"
+    );
     foreach (var f in failures.Take(5))
     {
       TestContext.Out.WriteLine($"[s3-streaming]   FAIL {f.Label}: {f.Error}");
     }
 
-    Assert.That(failures, Is.Empty,
-      $"Concurrent streaming reads produced {failures.Count} decode/integrity failures (issue #124).");
+    Assert.That(
+      failures,
+      Is.Empty,
+      $"Concurrent streaming reads produced {failures.Count} decode/integrity failures (issue #124)."
+    );
     Assert.That(wrongCount, Is.Empty, "Some streaming reads returned the wrong row count.");
-    Assert.That(wrongSum, Is.Empty, "Some streaming reads returned corrupted/reordered rows (Id checksum mismatch).");
+    Assert.That(
+      wrongSum,
+      Is.Empty,
+      "Some streaming reads returned corrupted/reordered rows (Id checksum mismatch)."
+    );
   }
 
   // ── wiring ──────────────────────────────────────────────────────────────
@@ -261,25 +260,20 @@ public class StreamingParquetOverS3Tests
     var services = new ServiceCollection();
     services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
     // Production wiring over the injected-gateway swap point: an AmazonS3Gateway
-    // pointed at the MinIO container with its basic credentials. No process-env
-    // mutation — mirrors MinioContainerBackend's client build.
-    var client = new AmazonS3Client(
-      new BasicAWSCredentials(AccessKey, SecretKey),
-      new AmazonS3Config
-      {
-        ServiceURL = _endpoint,
-        ForcePathStyle = true,
-        AuthenticationRegion = "us-east-1",
-      });
+    // pointed at the S3Mock container. No process-env mutation — the same client
+    // build S3MockContainerBackend uses.
+    var client = S3MockContainer.CreateClient(_container!);
     services.AddFlowthru(b => b.UseS3(new AmazonS3Gateway(client)));
     return services.BuildServiceProvider();
   }
 
   private IReadOnlyItem<FlowSource<PqRow>> ParquetItem(ServiceProvider sp, string key)
   {
-    var resolver = sp.GetRequiredService<IStorageMediumResolver>();
-    return ItemFactory.Enumerable
-      .Parquet<PqRow>(label: key, filePath: $"s3://{Bucket}/{key}", resolver: resolver)
+    return TestItems
+      .Bind(
+        Item.Of<IEnumerable<PqRow>>(key).Streamable().Bind(b => b.Parquet().OnS3(Bucket).At(key)),
+        new BindingContext(services: sp)
+      )
       .AsStream();
   }
 
@@ -291,7 +285,8 @@ public class StreamingParquetOverS3Tests
     // ParquetOverS3ConcurrencyTests; the only difference is an explicit small
     // RowGroupSize so the object spans multiple groups.
     var serializer = new ParquetFormatSerializer<PqRow>(
-      new ParquetItemOptions<PqRow> { RowGroupSize = rowGroupSize });
+      new ParquetItemOptions<PqRow> { RowGroupSize = rowGroupSize }
+    );
     using var ms = new MemoryStream();
     await serializer.SerializeRows(ms, Generate(rows));
     return ms.ToArray();
@@ -312,7 +307,8 @@ public class StreamingParquetOverS3Tests
         Flags = i % 7,
         Payload = new string((char)('a' + (i % 26)), 64),
       };
-      if ((i & 4095) == 0) await Task.Yield();
+      if ((i & 4095) == 0)
+        await Task.Yield();
     }
   }
 
@@ -320,7 +316,8 @@ public class StreamingParquetOverS3Tests
     result is EffResult<T>.Success s
       ? s.Value
       : throw new AssertionException(
-          $"Expected a successful effect, got failure: {((EffResult<T>.Failure)result).Error}");
+        $"Expected a successful effect, got failure: {((EffResult<T>.Failure)result).Error}"
+      );
 
   /// <summary>A streaming read's running total — row count plus an Id checksum.</summary>
   private readonly record struct ReadTally(long Count, long IdSum);

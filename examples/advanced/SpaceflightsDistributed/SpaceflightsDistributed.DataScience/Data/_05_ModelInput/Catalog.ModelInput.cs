@@ -7,9 +7,9 @@ public partial class DataScienceCatalog
 {
   /// <summary>Training split stored in memory — transient between pipeline runs.</summary>
   public IItem<IEnumerable<TrainingData>> TrainSplit =>
-    CreateItem(() => Item.Of<IEnumerable<TrainingData>>("XTrain").Memory().Build());
+    Declare(Item.Of<IEnumerable<TrainingData>>("XTrain").Bind(b => b.Memory()));
 
   /// <summary>Test split stored in memory — transient between pipeline runs.</summary>
   public IItem<IEnumerable<TestData>> TestSplit =>
-    CreateItem(() => Item.Of<IEnumerable<TestData>>("XTest").Memory().Build());
+    Declare(Item.Of<IEnumerable<TestData>>("XTest").Bind(b => b.Memory()));
 }

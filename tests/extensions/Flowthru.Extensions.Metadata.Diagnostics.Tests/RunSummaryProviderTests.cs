@@ -30,8 +30,7 @@ public class RunSummaryProviderTests
 
     Assert.That(logger.Messages, Has.Some.Contains("DataScience"));
     Assert.That(logger.Messages, Has.Some.Contains("success"));
-    Assert.That(logger.Messages, Has.Some.Contains("2.500s"),
-      "Total run duration should appear.");
+    Assert.That(logger.Messages, Has.Some.Contains("2.500s"), "Total run duration should appear.");
     Assert.That(logger.Messages, Has.Some.Contains("2 succeeded"));
     Assert.That(logger.Messages, Has.Some.Contains("Slowest:  b"));
   }
@@ -51,7 +50,8 @@ public class RunSummaryProviderTests
         new StepResult.Failed(
           "b",
           new RuntimeError.External("test", new InvalidOperationException("boom")),
-          TimeSpan.FromMilliseconds(500)),
+          TimeSpan.FromMilliseconds(500)
+        ),
       }
     );
 
@@ -67,7 +67,7 @@ public class RunSummaryProviderTests
     var logger = new RecordingLogger();
     var provider = new RunSummaryProvider(new RunSummaryOptions(), logger);
     var ctx = Build(
-      requested: "Reporting",  // user invoked the slice
+      requested: "Reporting", // user invoked the slice
       effective: "Reporting",
       runDuration: TimeSpan.FromMilliseconds(50),
       results: new[]
@@ -82,7 +82,10 @@ public class RunSummaryProviderTests
   // ── Helpers ─────────────────────────────────────────────────────────
 
   private static FlowRunMetadataContext Build(
-    string? requested, string effective, TimeSpan runDuration, StepResult[] results
+    string? requested,
+    string effective,
+    TimeSpan runDuration,
+    StepResult[] results
   )
   {
     var flow = FlowBuilder.CreateFlow(effective, _ => { });

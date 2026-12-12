@@ -27,20 +27,20 @@ public static class OptimizeReadingsEagerStep
 {
   public static Func<IEnumerable<RawReadingRow>, IEnumerable<OptimizedReadingRow>> Create()
   {
-    return rows => rows
-      .OrderBy(r => r.DeviceId, StringComparer.Ordinal)
-      .ThenBy(r => r.Channel, StringComparer.Ordinal)
-      .ThenBy(r => r.ObservedAt)
-      .DistinctBy(r => (r.DeviceId, r.Channel, r.ObservedAt))
-      .Select(r => new OptimizedReadingRow
-      {
-        DeviceId = r.DeviceId,
-        Channel = r.Channel,
-        ObservedAt = r.ObservedAt,
-        Reading = r.Reading,
-        Unit = r.Unit,
-      })
-      .ToList();
+    return rows =>
+      rows.OrderBy(r => r.DeviceId, StringComparer.Ordinal)
+        .ThenBy(r => r.Channel, StringComparer.Ordinal)
+        .ThenBy(r => r.ObservedAt)
+        .DistinctBy(r => (r.DeviceId, r.Channel, r.ObservedAt))
+        .Select(r => new OptimizedReadingRow
+        {
+          DeviceId = r.DeviceId,
+          Channel = r.Channel,
+          ObservedAt = r.ObservedAt,
+          Reading = r.Reading,
+          Unit = r.Unit,
+        })
+        .ToList();
   }
 
 #if FUNIT_ENABLED
@@ -114,29 +114,42 @@ public static class OptimizeReadingsEagerStep
         .Select(r => (r.DeviceId, r.Channel, r.ObservedAt.Second))
         .ToList();
 
-      Assert.That(keys, Is.EqualTo(new[]
-      {
-        ("dev-0001", "humidity", 2),
-        ("dev-0001", "humidity", 5),
-        ("dev-0001", "vibration", 0),
-        ("dev-0002", "temp", 0),
-      }));
+      Assert.That(
+        keys,
+        Is.EqualTo(
+          new[]
+          {
+            ("dev-0001", "humidity", 2),
+            ("dev-0001", "humidity", 5),
+            ("dev-0001", "vibration", 0),
+            ("dev-0002", "temp", 0),
+          }
+        )
+      );
     }
 
     [FUnitStepTest(typeof(OptimizeReadingsEagerStep))]
     public void Projection_PrunesLineageColumns_AndKeepsValues()
     {
-      var result = Invoke(OptimizeReadingsEagerStep.Create(), new[] { Row(rowId: 7, reading: 42.5) })
+      var result = Invoke(
+          OptimizeReadingsEagerStep.Create(),
+          new[] { Row(rowId: 7, reading: 42.5) }
+        )
         .Single();
 
-      Assert.That(result, Is.EqualTo(new OptimizedReadingRow
-      {
-        DeviceId = "dev-0001",
-        Channel = "temp",
-        ObservedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
-        Reading = 42.5,
-        Unit = "C",
-      }));
+      Assert.That(
+        result,
+        Is.EqualTo(
+          new OptimizedReadingRow
+          {
+            DeviceId = "dev-0001",
+            Channel = "temp",
+            ObservedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            Reading = 42.5,
+            Unit = "C",
+          }
+        )
+      );
     }
   }
 #endif

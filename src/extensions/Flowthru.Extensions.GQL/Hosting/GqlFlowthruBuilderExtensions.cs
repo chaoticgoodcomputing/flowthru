@@ -11,16 +11,16 @@ namespace Flowthru.Hosting;
 /// own StrawberryShake client and passes operation delegates — so this is
 /// the one piece of host wiring it needs: registering the
 /// <see cref="IServiceProfileContributor"/> that enforces opt-in endpoint
-/// concurrency caps ([ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md), issue #104).
+/// concurrency caps (issue #104).
 /// </summary>
 public static class GqlFlowthruBuilderExtensions
 {
   /// <summary>
   /// Enable GraphQL scheduler conflict gating. Registers the contributor
   /// that resolves an endpoint throttle declared via
-  /// <c>IItem&lt;T&gt;.WithGqlConcurrency(...)</c> into an enforced
+  /// a GQL binding's <c>.WithConcurrency(...)</c> into an enforced
   /// capacity. Call it once when a catalog throttles a rate-limited GQL
-  /// endpoint; without it, <c>WithGqlConcurrency</c> declarations resolve
+  /// endpoint; without it, <c>WithConcurrency</c> declarations resolve
   /// to unbounded and the cap is a no-op (default GQL behaviour).
   /// </summary>
   /// <remarks>
@@ -31,10 +31,12 @@ public static class GqlFlowthruBuilderExtensions
   /// <param name="builder">The Flowthru builder.</param>
   public static IFlowthruBuilder UseGql(this IFlowthruBuilder builder)
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
 
     builder.Services.TryAddEnumerable(
-      ServiceDescriptor.Singleton<IServiceProfileContributor, GqlEndpointProfileContributor>());
+      ServiceDescriptor.Singleton<IServiceProfileContributor, GqlEndpointProfileContributor>()
+    );
 
     return builder;
   }

@@ -47,9 +47,10 @@ public sealed class Fu100AddStubRegistrationFix : CodeFixProvider
     // Look for an existing [FUnitStubContainer] anywhere in the project.
     var solution = context.Document.Project.Solution;
     var existingContainer = await FindExistingStubContainerAsync(
-      context.Document.Project,
-      context.CancellationToken
-    ).ConfigureAwait(false);
+        context.Document.Project,
+        context.CancellationToken
+      )
+      .ConfigureAwait(false);
 
     if (existingContainer is not null)
     {
@@ -93,9 +94,7 @@ public sealed class Fu100AddStubRegistrationFix : CodeFixProvider
   {
     foreach (var document in project.Documents)
     {
-      var syntaxRoot = await document
-        .GetSyntaxRootAsync(cancellationToken)
-        .ConfigureAwait(false);
+      var syntaxRoot = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
       if (syntaxRoot is null)
       {
         continue;

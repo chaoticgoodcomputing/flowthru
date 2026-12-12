@@ -22,8 +22,7 @@ namespace Flowthru.Data.Storage;
 /// <c>AzureBlobSas</c>. Core naming an <see cref="S3Compatible"/> case does not
 /// leak medium knowledge upward: the S3-compatible access shape is a de-facto
 /// protocol (AWS, MinIO, R2, LocalStack), and typing it here moves ownership of
-/// the vocabulary from an extension's doc comment into Core's type system. See
-/// [ADR-0010](/src/core/docs/adr/0010-typed-access-handoff-and-secret-containment.md).
+/// the vocabulary from an extension's doc comment into Core's type system.
 /// </para>
 /// <para>
 /// <see cref="Secrets"/> is the single scrub-list vocabulary: the credential
@@ -110,11 +109,7 @@ public abstract record RemoteAccess
 /// <param name="KeyId">The access key id.</param>
 /// <param name="SecretKey">The secret access key.</param>
 /// <param name="SessionToken">The session token for temporary credentials, or null for long-lived ones.</param>
-public sealed record S3Credentials(
-  SecretText KeyId,
-  SecretText SecretKey,
-  SecretText? SessionToken
-)
+public sealed record S3Credentials(SecretText KeyId, SecretText SecretKey, SecretText? SessionToken)
 {
   /// <summary>
   /// Every credential value, for a reveal site's scrub-list. The reflection law
@@ -122,7 +117,5 @@ public sealed record S3Credentials(
   /// record, so a value can never silently escape redaction.
   /// </summary>
   public IReadOnlyList<SecretText> Secrets =>
-    SessionToken is null
-      ? new[] { KeyId, SecretKey }
-      : new[] { KeyId, SecretKey, SessionToken };
+    SessionToken is null ? new[] { KeyId, SecretKey } : new[] { KeyId, SecretKey, SessionToken };
 }

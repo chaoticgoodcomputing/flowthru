@@ -1,5 +1,6 @@
 using Flowthru.Data.Storage.S3.Local;
 using Flowthru.Extensions.AWS.S3.Tests.Support;
+using Flowthru.Tests.Kits.Prelude;
 
 namespace Flowthru.Extensions.AWS.S3.Tests.Backends;
 
@@ -20,6 +21,10 @@ public sealed class LocalFileS3Backend : IS3GatewayBackend
   private readonly object _gate = new();
   private int _counter;
 
+  public IReadOnlyList<TestCapability> RequiredCapabilities => [];
+
+  public Task InitializeAsync() => Task.CompletedTask;
+
   public S3GatewayContext CreateResource()
   {
     var n = Interlocked.Increment(ref _counter);
@@ -32,7 +37,8 @@ public sealed class LocalFileS3Backend : IS3GatewayBackend
     return new S3GatewayContext(
       Gateway: new LocalFileS3Gateway(root),
       Bucket: "laws-bucket",
-      KeyPrefix: $"k{n}/{Guid.NewGuid():N}/");
+      KeyPrefix: $"k{n}/{Guid.NewGuid():N}/"
+    );
   }
 
   public Task Cleanup()
@@ -43,8 +49,13 @@ public sealed class LocalFileS3Backend : IS3GatewayBackend
       {
         if (Directory.Exists(root))
         {
-          try { Directory.Delete(root, recursive: true); }
-          catch { /* best effort */ }
+          try
+          {
+            Directory.Delete(root, recursive: true);
+          }
+          catch
+          { /* best effort */
+          }
         }
       }
       _roots.Clear();

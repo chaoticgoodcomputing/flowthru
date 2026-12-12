@@ -26,7 +26,7 @@ namespace Flowthru.Step.Marshalling;
 /// the floor's <see cref="IContainerMarshaller{TExtension}"/> is the
 /// only one strictly required. Streaming
 /// (<see cref="StepContainerKind.Source"/>) has no marshaller marker:
-/// per [ADR-0008](/src/core/docs/adr/0008-streaming-reads-as-catalog-item-type.md) a <c>FlowSource&lt;T&gt;</c> is consumed by compiling
+/// a <c>FlowSource&lt;T&gt;</c> is consumed by compiling
 /// back into <c>FlowIO</c>, not shuttled across a marker seam.
 /// </para>
 /// </remarks>
@@ -35,9 +35,8 @@ namespace Flowthru.Step.Marshalling;
 /// <see cref="IStepExtension"/>). Self-referencing typically — e.g.
 /// <c>PythonStepExtension : IContainerMarshaller&lt;PythonStepExtension&gt;</c>.
 /// </typeparam>
-public interface IContainerMarshaller<TExtension> where TExtension : IStepExtension
-{
-}
+public interface IContainerMarshaller<TExtension>
+  where TExtension : IStepExtension { }
 
 /// <summary>
 /// Marker interface declaring that <typeparamref name="TExtension"/>
@@ -49,6 +48,5 @@ public interface IContainerMarshaller<TExtension> where TExtension : IStepExtens
 /// <typeparam name="TExtension">
 /// The step extension's descriptor class.
 /// </typeparam>
-public interface IQueryableMarshaller<TExtension> where TExtension : IStepExtension
-{
-}
+public interface IQueryableMarshaller<TExtension>
+  where TExtension : IStepExtension { }

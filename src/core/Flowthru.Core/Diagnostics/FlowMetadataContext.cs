@@ -92,15 +92,35 @@ public sealed record FlowMetadataContext
 
   /// <summary>
   /// The resolved service-profile provider for this run — lets a metadata
-  /// provider compute the flow's
-  /// <see cref="Flowthru.Validation.Runtime.ConflictGroup"/>s (which steps
-  /// serialize against a shared finite-capacity resource, [ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md)). Null
+  /// provider compute the flow's conflict groups (which steps
+  /// serialize against a shared finite-capacity resource). Null
   /// when the host built the context without one (e.g. the
   /// <see cref="Unsliced"/> test convenience); consumers fall back to the
   /// permissive default, under which no resource is constrained and there
   /// are no conflict groups.
   /// </summary>
   public Flowthru.Validation.Runtime.IServiceProfileProvider? ServiceProfiles { get; init; }
+
+  /// <summary>
+  /// The check report of every input item pre-flight checked,
+  /// built-in checks included. Empty when pre-flight was skipped.
+  /// </summary>
+  public IReadOnlyList<Flowthru.Data.Quality.ItemReport> CheckReports { get; init; } = [];
+
+  /// <summary>
+  /// The outcome of every resource check pre-flight ran, one report per
+  /// shared resource. Empty when pre-flight was skipped.
+  /// </summary>
+  public IReadOnlyList<Flowthru.Data.Quality.ResourceReport> ResourceReports { get; init; } = [];
+
+  /// <summary>
+  /// The rung each publish in <see cref="MergedFlow"/> runs on (in-place,
+  /// native or copy) and why, for the staging items Core publishes to their
+  /// items. Negotiated from the bindings with no I/O, so a dry run carries the
+  /// same rungs a real run does. Empty when nothing is published; a publish
+  /// whose negotiation failed (FT3022) is absent.
+  /// </summary>
+  public IReadOnlyList<PublishDecision> PublishDecisions => PublishStep.DecisionsIn(MergedFlow);
 
   /// <summary>
   /// Build an unsliced context — every step in <paramref name="flow"/>
@@ -110,14 +130,13 @@ public sealed record FlowMetadataContext
   /// </summary>
   public static FlowMetadataContext Unsliced(BuiltFlow flow)
   {
-    if (flow is null) throw new ArgumentNullException(nameof(flow));
+    if (flow is null)
+      throw new ArgumentNullException(nameof(flow));
     return new FlowMetadataContext
     {
       MergedFlow = flow,
       EffectiveFlow = flow,
-      ActiveStepLabels = flow.Steps
-        .Select(s => s.Label)
-        .ToHashSet(StringComparer.Ordinal),
+      ActiveStepLabels = flow.Steps.Select(s => s.Label).ToHashSet(StringComparer.Ordinal),
       RequestedFlowLabel = null,
     };
   }

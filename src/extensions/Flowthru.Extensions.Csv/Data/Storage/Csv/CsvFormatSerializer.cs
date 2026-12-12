@@ -46,11 +46,15 @@ namespace Flowthru.Data.Storage.Csv;
 /// classifier surfaces it as <see cref="ValidationErrorType.SchemaMismatch"/>
 /// rather than the generic deserialization-error variant. The
 /// translation lands at the provider boundary; Core stays agnostic of
-/// CsvHelper's exception hierarchy.
+/// CsvHelper's exception hierarchy. Only required columns must be present
+/// (data ⊇ schema): a nullable property's column may be absent and reads as
+/// <c>null</c>, and the error names every missing required column.
 /// </para>
 /// </remarks>
 public sealed class CsvFormatSerializer<TRow>
-  : IFormatSerializer<TRow>, IFormatStreamReader<TRow>, ISupportsIScalar
+  : IFormatSerializer<TRow>,
+    IFormatStreamReader<TRow>,
+    ISupportsIScalar
   where TRow : notnull, IFlatSchema, ITextSerializable
 {
   private readonly CsvConfiguration _configuration;
@@ -91,12 +95,13 @@ public sealed class CsvFormatSerializer<TRow>
   public IReadOnlyList<string> NullValues => _nullValues;
 
   /// <inheritdoc/>
-  public StorageTraits Traits => new() { CanStream = true };
+  public StorageTraits Traits => new();
 
   /// <inheritdoc/>
   public async IAsyncEnumerable<TRow> DeserializeRows(
     Stream stream,
-    [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    [EnumeratorCancellation] CancellationToken cancellationToken = default
+  )
   {
     if (stream is null)
     {
@@ -108,7 +113,8 @@ public sealed class CsvFormatSerializer<TRow>
 
     csv.Context.RegisterClassMap(new SerializedLabelClassMap<TRow>(_nullValues));
 
-    var enumerator = csv.GetRecordsAsync<TRow>(cancellationToken).GetAsyncEnumerator(cancellationToken);
+    var enumerator = csv.GetRecordsAsync<TRow>(cancellationToken)
+      .GetAsyncEnumerator(cancellationToken);
     try
     {
       while (true)
@@ -120,10 +126,7 @@ public sealed class CsvFormatSerializer<TRow>
         }
         catch (HeaderValidationException ex)
         {
-          throw new SchemaMismatchException(
-            $"CSV header does not match schema '{typeof(TRow).Name}': {ex.Message.Split('\n')[0]}",
-            ex
-          );
+          throw new SchemaMismatchException(MissingColumns(ex), ex);
         }
 
         if (!hasMore)
@@ -170,6 +173,17 @@ public sealed class CsvFormatSerializer<TRow>
     }
 
     await csv.FlushAsync().ConfigureAwait(false);
+  }
+
+  // Every missing required column in one message, not just the first.
+  private static string MissingColumns(HeaderValidationException ex)
+  {
+    var missing = ex
+      .InvalidHeaders.SelectMany(h => h.Names)
+      .Distinct(StringComparer.Ordinal)
+      .Select(n => $"'{n}'");
+    return $"CSV header does not match schema '{typeof(TRow).Name}': missing column(s) "
+      + string.Join(", ", missing);
   }
 
   private static CsvConfiguration BuildDefaultConfiguration() =>

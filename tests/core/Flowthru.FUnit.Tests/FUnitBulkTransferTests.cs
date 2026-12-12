@@ -4,6 +4,7 @@ using Flowthru.Flow;
 using Flowthru.FUnit.Tests.Fixtures;
 using Flowthru.Prelude;
 using Flowthru.Step.Testing;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.Runtime;
 
@@ -24,77 +25,67 @@ public class FUnitBulkTransferTests : FUnitContext
   [Test]
   public void NegotiateTransfer_HeterogeneousPair_ReportsStreamingRung()
   {
-    var negotiation = NegotiateTransfer<NumberRow>(
-      new StreamableItem<NumberRow>("numbers"),
-      new SinkableItem<NumberRow>("numbers-copy")
-    );
+    var negotiation = NegotiateTransfer<NumberRow>(Streamable("numbers"), Sinkable("numbers-copy"));
 
     Assert.That(negotiation.IsValid, Is.True);
     var decision = ((Validated<PreFlightError, BulkTransferDecision>.Valid)negotiation).Value;
-    Assert.That(decision.Rung, Is.EqualTo(BulkTransferRung.Streaming),
-      "A pair with no native capabilities must negotiate the streaming fallback.");
-    Assert.That(decision.Reason, Does.Contain("streaming fallback"),
-      "The reported rung must carry its selection rationale.");
+    Assert.That(
+      decision.Rung,
+      Is.EqualTo(BulkTransferRung.Streaming),
+      "A pair with no native capabilities must negotiate the streaming fallback."
+    );
+    Assert.That(
+      decision.Reason,
+      Does.Contain("streaming fallback"),
+      "The reported rung must carry its selection rationale."
+    );
   }
 
   [Test]
-  public void NegotiateTransfer_RequireNative_SurfacesThePreFlightError()
+  public void NegotiateTransfer_WithNoExecutableRung_SurfacesThePreFlightError()
   {
     var negotiation = NegotiateTransfer<NumberRow>(
-      new StreamableItem<NumberRow>("numbers"),
-      new SinkableItem<NumberRow>("numbers-copy"),
-      new BulkTransferOptions { RequireNative = true }
+      Streamable("numbers"),
+      Streamable("numbers-copy")
     );
 
-    Assert.That(negotiation.IsValid, Is.False,
-      "RequireNative must fail negotiation for a pairing with no native capability pair.");
+    Assert.That(
+      negotiation.IsValid,
+      Is.False,
+      "A target that neither imports natively nor sinks a stream leaves no rung to run."
+    );
     var errors = ((Validated<PreFlightError, BulkTransferDecision>.Invalid)negotiation).Errors;
     Assert.That(errors.Single(), Is.InstanceOf<PreFlightError.BulkTransferRungUnavailable>());
   }
 
   // ---------------------------------------------------------------------------
-  // Item doubles — a streamable source and a sinkable target, the minimum
-  // shape the streaming rung's feasibility checks probe for.
+  // Declared items: a source opted into .Streamable() and a target opted into
+  // .StreamingSink(), the minimum shape the streaming rung's feasibility
+  // checks read. A capability exists only because a declaration opts in.
   // ---------------------------------------------------------------------------
 
-  private sealed class StreamableItem<T> : IItem<IEnumerable<T>>, ISupportsStreamingView<T>
-    where T : notnull
+  private static IItem<IEnumerable<NumberRow>> Streamable(string label) =>
+    TestItems.Capable(
+      label,
+      new MemoryStorageAdapter<IEnumerable<NumberRow>>(),
+      streaming: new EmptyStream()
+    );
+
+  private static IItem<IEnumerable<NumberRow>> Sinkable(string label) =>
+    TestItems.Capable(
+      label,
+      new MemoryStorageAdapter<IEnumerable<NumberRow>>(),
+      sink: new RecordingSinkTarget()
+    );
+
+  private sealed class EmptyStream : ISupportsStreamingView<NumberRow>
   {
-    public StreamableItem(string label) => Label = label;
-
-    public string Label { get; }
-    public NodeTraits Traits => new();
-
-    public bool SupportsStreaming => true;
-    public FlowSource<T> OpenStreamingSource() => FlowSource.FromEnumerable(Array.Empty<T>());
-
-    public FlowIO<IEnumerable<T>> Load() => FlowIO.Pure(Enumerable.Empty<T>());
-    public FlowIO<FlowUnit> Save(IEnumerable<T> data) => FlowIO.Pure(FlowUnit.Default);
-    public FlowIO<bool> Exists() => FlowIO.Pure(true);
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) =>
-      FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectDeep() => FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
+    public FlowSource<NumberRow> OpenStreamingSource() =>
+      FlowSource.FromEnumerable(Array.Empty<NumberRow>());
   }
 
-  private sealed class SinkableItem<T> : IItem<IEnumerable<T>>, ISupportsStreamingSink<T>
-    where T : notnull
+  private sealed class RecordingSinkTarget : ISupportsStreamingSink<NumberRow>
   {
-    public SinkableItem(string label) => Label = label;
-
-    public string Label { get; }
-    public NodeTraits Traits => new();
-
-    public IFlowSink<T> OpenStreamingSink() => new RecordingSink<T>();
-
-    public FlowIO<IEnumerable<T>> Load() => FlowIO.Pure(Enumerable.Empty<T>());
-    public FlowIO<FlowUnit> Save(IEnumerable<T> data) => FlowIO.Pure(FlowUnit.Default);
-    public FlowIO<bool> Exists() => FlowIO.Pure(false);
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) =>
-      FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectDeep() => FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
+    public IFlowSink<NumberRow> OpenStreamingSink() => new RecordingSink<NumberRow>();
   }
 }

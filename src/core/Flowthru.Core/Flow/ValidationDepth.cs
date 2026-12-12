@@ -7,7 +7,7 @@ namespace Flowthru.Flow;
 /// knowable without touching an external resource; <see cref="Shallow"/>
 /// and <see cref="Deep"/> additionally probe live resources, and only
 /// <em>those</em> two materialise the row-depth levels exposed on
-/// <c>IItem</c>'s <c>InspectShallow</c>/<c>InspectDeep</c>/<c>InspectTarget</c>.
+/// <c>IItem</c>'s <c>ProbeSample</c>/<c>ProbeAllRows</c>/<c>ProbeWriteTarget</c>.
 /// </summary>
 /// <remarks>
 /// Assembling the merged DAG and checking it for cycles, the

@@ -12,8 +12,9 @@ public partial class Catalog
   /// the fetched UTC timestamp.
   /// </summary>
   public IItem<string> ReportTemplate =>
-    CreateItem(() => Item.Of<string>("ReportTemplate")
-      .Text()
-      .AtPath($"{_basePath}/_01_Raw/Datasets/report-template.txt")
-      .Build());
+    Declare(
+      Item.Of<string>("ReportTemplate")
+        .CheckConformsToSchema()
+        .Bind(b => b.Text().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/report-template.txt"))
+    );
 }

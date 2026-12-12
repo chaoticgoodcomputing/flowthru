@@ -59,6 +59,23 @@ public interface IS3Gateway
   Task DeleteObject(string bucket, string key, CancellationToken ct);
 
   /// <summary>
+  /// Copy the object at <paramref name="sourceBucket"/>/<paramref name="sourceKey"/>
+  /// to <paramref name="destinationBucket"/>/<paramref name="destinationKey"/>,
+  /// replacing any object there, inside the store: the bytes never pass
+  /// through the caller (S3's server-side copy). Like a PUT, the destination
+  /// changes all at once. The source stays. Publishing a staging object in
+  /// place copies it into the item's object, then deletes it.
+  /// </summary>
+  /// <exception cref="System.IO.FileNotFoundException">No object exists at the source.</exception>
+  Task CopyObject(
+    string sourceBucket,
+    string sourceKey,
+    string destinationBucket,
+    string destinationKey,
+    CancellationToken ct
+  );
+
+  /// <summary>
   /// The current entity tag for <paramref name="bucket"/>/<paramref name="key"/>,
   /// or <see langword="null"/> when no object exists (or the backend exposes no
   /// validator). A stable, content-sensitive, cheap-to-derive identity — the
@@ -79,4 +96,34 @@ public interface IS3Gateway
   /// bytes live <em>or would land</em>.
   /// </summary>
   Task<ByteLocation> LocateObject(string bucket, string key, CancellationToken ct);
+
+  /// <summary>
+  /// Read the whole object at <paramref name="bucket"/>/<paramref name="key"/>
+  /// together with the entity tag of exactly those bytes, or
+  /// <see langword="null"/> when no object exists. The tag is what
+  /// <see cref="PutObjectIfVersion"/> compares against. Meant for small
+  /// objects: the state lock record is the only caller.
+  /// </summary>
+  Task<S3ObjectVersion?> ReadObjectVersion(string bucket, string key, CancellationToken ct);
+
+  /// <summary>
+  /// Write <paramref name="content"/> to <paramref name="bucket"/>/<paramref name="key"/>
+  /// only if the object there is still at <paramref name="expectedETag"/>, or,
+  /// when it is <see langword="null"/>, only if no object exists there. Returns
+  /// <c>false</c>, writing nothing, when the condition doesn't hold (S3 answers
+  /// 412 Precondition Failed, or 409 when a concurrent conditional write won).
+  /// Of several writers expecting the same tag, at most one succeeds.
+  /// </summary>
+  Task<bool> PutObjectIfVersion(
+    string bucket,
+    string key,
+    Stream content,
+    string? expectedETag,
+    CancellationToken ct
+  );
 }
+
+/// <summary>An object's bytes and the entity tag of exactly those bytes.</summary>
+/// <param name="Content">The object's bytes.</param>
+/// <param name="ETag">Its entity tag, without surrounding quotes.</param>
+public sealed record S3ObjectVersion(byte[] Content, string ETag);

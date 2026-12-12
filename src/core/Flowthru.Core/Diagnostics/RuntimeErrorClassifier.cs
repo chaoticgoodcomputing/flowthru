@@ -24,7 +24,8 @@ public static class RuntimeErrorClassifier
   /// </summary>
   public static RuntimeErrorReport Classify(RuntimeError error)
   {
-    if (error is null) throw new ArgumentNullException(nameof(error));
+    if (error is null)
+      throw new ArgumentNullException(nameof(error));
     return error switch
     {
       RuntimeError.External e => new RuntimeErrorReport(
@@ -38,6 +39,12 @@ public static class RuntimeErrorClassifier
         "StepFailed",
         s.Message,
         s
+      ),
+      RuntimeError.UpstreamFailed u => new RuntimeErrorReport(
+        FlowthruDiagnosticCodes.RuntimeUpstreamFailed,
+        "UpstreamFailed",
+        u.Message,
+        u
       ),
       RuntimeError.Cancelled c => new RuntimeErrorReport(
         FlowthruDiagnosticCodes.RuntimeCancelled,
@@ -63,6 +70,18 @@ public static class RuntimeErrorClassifier
         "ConstraintViolated",
         cv.Message,
         cv
+      ),
+      RuntimeError.CheckFailed chk => new RuntimeErrorReport(
+        FlowthruDiagnosticCodes.RuntimeCheckFailed,
+        "CheckFailed",
+        chk.Message,
+        chk
+      ),
+      RuntimeError.StateLockLost sl => new RuntimeErrorReport(
+        FlowthruDiagnosticCodes.RuntimeStateLockLost,
+        "StateLockLost",
+        sl.Message,
+        sl
       ),
       RuntimeError.ExtensionError x => new RuntimeErrorReport(
         x.Cause.DiagnosticCode,

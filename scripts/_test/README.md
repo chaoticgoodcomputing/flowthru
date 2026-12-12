@@ -23,8 +23,8 @@ or multiple repos / external indices.
 | `project-mirror.mjs` | The mirror property holds: every csproj has a sibling test/code-fix/source-gen csproj where the layout demands it | Filesystem-shape check across projects. |
 | `context-file-guard.mjs` | No `CONTEXT.md` / `CONTEXT-MAP.md` exists anywhere | Walks the filesystem for a banned filename — there is no type graph to reflect over. |
 | `wikilink-terms.mjs` | Every `[[Term]]` resolves to a glossary entry in some context's `CONTRIBUTING.md` | Resolves Markdown prose against Markdown glossaries; no assembly involved. |
-| `adr-citations.mjs` | Every `ADR-NNNN` names a real ADR, and every link into an ADR directory resolves | Straddles `.cs` comments and `.md` prose — the bare-text citations are invisible to a link linter. |
-| `adr-frontmatter.mjs` | A migrated ADR's `contexts` / `exemplars` / `status` frontmatter is valid | Reads YAML frontmatter and resolves exemplar paths on disk. |
+| `adr-citations.mjs` | Code (C#, MSBuild files, scripts) cites no ADR; in Markdown every ADR citation is a link that resolves | Straddles code comments and `.md` prose — a bare-text citation in a comment is invisible to a link linter. Links run one way, ADR → code via `exemplars`, so in code any citation fails. |
+| `adr-frontmatter.mjs` | A migrated ADR's `contexts` / `exemplars` / `status` frontmatter is valid, and the ADR lives where its `contexts` place it (`adr-frontmatter.test.mjs` covers the placement rule) | Reads YAML frontmatter and resolves exemplar paths on disk. |
 | `capability-matrix.cs` | Source for the capability matrix derivation tool | Companion compiled binary, not a meta-test itself. |
 | `_lib.mjs` | Shared helpers used by the scripts above | — |
 | `_domain.mjs` | Shared definitions of context / glossary term / ADR for the four gates above | — |

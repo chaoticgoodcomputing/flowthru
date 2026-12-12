@@ -19,7 +19,8 @@ public sealed record TableRange(
   int StartRowIndex,
   int EndRowIndex,
   int StartColumnIndex,
-  int EndColumnIndex);
+  int EndColumnIndex
+);
 
 /// <summary>
 /// A table resolved by name: its schema (the column names and types read back
@@ -30,7 +31,4 @@ public sealed record TableRange(
 /// <param name="Name">The table's name — its stable catalog-item identity.</param>
 /// <param name="Schema">The columns and types the live table carries.</param>
 /// <param name="Range">The grid extent the table occupies, header included.</param>
-public sealed record ResolvedTable(
-  string Name,
-  TableSchema Schema,
-  TableRange Range);
+public sealed record ResolvedTable(string Name, TableSchema Schema, TableRange Range);

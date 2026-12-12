@@ -52,6 +52,7 @@ public class SubprocessPythonExecutorIntegrationTests
   public partial record UnsupportedDayRow
   {
     public required int Id { get; init; }
+
     // DateOnly is intentionally not Arrow-marshalable; this exercises the
     // "marshalling failure surfaces unwrapped via FormatInnerExceptionDetail"
     // path. The user must see "NotSupportedException" + property name, not
@@ -91,7 +92,9 @@ public class SubprocessPythonExecutorIntegrationTests
   {
     var venv = PythonHermeticVenv.Provision(
       tempDirPrefix: "flowthru-pytest",
-      "pandas>=2.0.0", "pyarrow>=18.0.0", "numpy>=1.24.0"
+      "pandas>=2.0.0",
+      "pyarrow>=18.0.0",
+      "numpy>=1.24.0"
     );
     _tempProjectDir = venv.TempProjectDir;
     _venvPath = venv.VenvPath;
@@ -106,8 +109,13 @@ public class SubprocessPythonExecutorIntegrationTests
     // to release the child process.
     foreach (var executor in _liveExecutors)
     {
-      try { executor.Dispose(); }
-      catch { /* best effort */ }
+      try
+      {
+        executor.Dispose();
+      }
+      catch
+      { /* best effort */
+      }
     }
     _liveExecutors.Clear();
 
@@ -121,11 +129,13 @@ public class SubprocessPythonExecutorIntegrationTests
     Microsoft.Extensions.Logging.ILogger? logger = null
   )
   {
-    var options = overrideOptions ?? new PythonRuntimeOptions
-    {
-      VenvPath = _venvPath,
-      ModuleSearchPaths = new List<string> { _tempProjectDir },
-    };
+    var options =
+      overrideOptions
+      ?? new PythonRuntimeOptions
+      {
+        VenvPath = _venvPath,
+        ModuleSearchPaths = new List<string> { _tempProjectDir },
+      };
     var executor = new SubprocessPythonExecutor(
       Options.Create(options),
       new NullFlattener(),
@@ -141,8 +151,13 @@ public class SubprocessPythonExecutorIntegrationTests
   {
     foreach (var executor in _liveExecutors)
     {
-      try { executor.Dispose(); }
-      catch { /* best effort */ }
+      try
+      {
+        executor.Dispose();
+      }
+      catch
+      { /* best effort */
+      }
     }
     _liveExecutors.Clear();
   }
@@ -161,6 +176,41 @@ public class SubprocessPythonExecutorIntegrationTests
   }
 
   [Test]
+  public async Task Invoke_OutsideAFlow_RemovesItsTransitDirectory()
+  {
+    var root = Directory.CreateTempSubdirectory("flowthru-transit-").FullName;
+    try
+    {
+      var options = new PythonRuntimeOptions
+      {
+        VenvPath = _venvPath,
+        ModuleSearchPaths = new List<string> { _tempProjectDir },
+      };
+      var executor = new SubprocessPythonExecutor(
+        Options.Create(options),
+        new NullFlattener(),
+        new DirectPythonLauncher(),
+        NullLogger.Instance
+      )
+      {
+        TransitRoot = root,
+      };
+      _liveExecutors.Add(executor);
+
+      var result = await executor
+        .Invoke<byte[], byte[]>("test_steps.bytes_reverse", "rev", [1, 2, 3])
+        .Run();
+
+      AssertSuccess(result, out _);
+      Assert.That(Directory.EnumerateFileSystemEntries(root), Is.Empty);
+    }
+    finally
+    {
+      Directory.Delete(root, recursive: true);
+    }
+  }
+
+  [Test]
   public void GetInterpreterVersion_ReturnsPythonVersionString()
   {
     // The probe shells out to `python --version` once and caches the
@@ -171,14 +221,23 @@ public class SubprocessPythonExecutorIntegrationTests
     var executor = CreateExecutor();
 
     var first = executor.GetInterpreterVersion();
-    Assert.That(first, Is.Not.Null.And.Not.Empty,
-      "Probe should succeed against the provisioned venv.");
-    Assert.That(first, Does.StartWith("Python "),
-      $"Expected version string starting with 'Python', got '{first}'.");
+    Assert.That(
+      first,
+      Is.Not.Null.And.Not.Empty,
+      "Probe should succeed against the provisioned venv."
+    );
+    Assert.That(
+      first,
+      Does.StartWith("Python "),
+      $"Expected version string starting with 'Python', got '{first}'."
+    );
 
     var second = executor.GetInterpreterVersion();
-    Assert.That(second, Is.SameAs(first),
-      "Repeated calls should return the cached string instance (no re-probe).");
+    Assert.That(
+      second,
+      Is.SameAs(first),
+      "Repeated calls should return the cached string instance (no re-probe)."
+    );
   }
 
   [Test]
@@ -213,9 +272,14 @@ public class SubprocessPythonExecutorIntegrationTests
     // surface depends on whether the worker's pipe is half-closed or fully
     // dead by the time we ask — we just assert that the call surfaces as a
     // Failure, not a hung or successful operation.
-    var afterDispose = await executor.Invoke<int, string>("test_steps.scalar_echo", "echo", 3).Run();
-    Assert.That(afterDispose, Is.InstanceOf<EffResult<string>.Failure>(),
-      "Invoke after Dispose must fail — the subprocess and pipes are gone.");
+    var afterDispose = await executor
+      .Invoke<int, string>("test_steps.scalar_echo", "echo", 3)
+      .Run();
+    Assert.That(
+      afterDispose,
+      Is.InstanceOf<EffResult<string>.Failure>(),
+      "Invoke after Dispose must fail — the subprocess and pipes are gone."
+    );
   }
 
   [Test]
@@ -225,8 +289,10 @@ public class SubprocessPythonExecutorIntegrationTests
     _liveExecutors.Remove(executor);
 
     Assert.DoesNotThrow(() => executor.Dispose());
-    Assert.DoesNotThrow(() => executor.Dispose(),
-      "A second Dispose must be a no-op — the executor short-circuits on _disposed.");
+    Assert.DoesNotThrow(
+      () => executor.Dispose(),
+      "A second Dispose must be a no-op — the executor short-circuits on _disposed."
+    );
     Assert.DoesNotThrow(() => executor.Dispose());
   }
 
@@ -249,12 +315,14 @@ public class SubprocessPythonExecutorIntegrationTests
     var rows = new[]
     {
       new IntRow { Id = 1, Name = "alpha" },
-      new IntRow { Id = 2, Name = "beta"  },
+      new IntRow { Id = 2, Name = "beta" },
       new IntRow { Id = 3, Name = "gamma" },
     };
 
     var io = executor.Invoke<IEnumerable<IntRow>, IEnumerable<IntRow>>(
-      "test_steps.tabular_increment", "bump", rows
+      "test_steps.tabular_increment",
+      "bump",
+      rows
     );
     var result = await io.Run();
     AssertSuccess(result, out var output);
@@ -276,15 +344,19 @@ public class SubprocessPythonExecutorIntegrationTests
     };
 
     var io = executor.Invoke<IEnumerable<PyDecimalRow>, IEnumerable<PyDecimalRow>>(
-      "test_steps.tabular_decimal_passthrough", "passthrough", rows
+      "test_steps.tabular_decimal_passthrough",
+      "passthrough",
+      rows
     );
     var result = await io.Run();
     AssertSuccess(result, out var output);
 
     var materialized = output.ToList();
     Assert.That(materialized.Select(r => r.Id), Is.EqualTo(new[] { 1, 2, 3 }));
-    Assert.That(materialized.Select(r => r.Amount),
-      Is.EqualTo(new[] { 1234.5678m, -987.6543m, 0m }));
+    Assert.That(
+      materialized.Select(r => r.Amount),
+      Is.EqualTo(new[] { 1234.5678m, -987.6543m, 0m })
+    );
   }
 
   [Test]
@@ -296,11 +368,13 @@ public class SubprocessPythonExecutorIntegrationTests
     var rows = new[]
     {
       new GuidRow { Id = g1, Name = "alpha" },
-      new GuidRow { Id = g2, Name = "beta"  },
+      new GuidRow { Id = g2, Name = "beta" },
     };
 
     var io = executor.Invoke<IEnumerable<GuidRow>, IEnumerable<GuidRow>>(
-      "test_steps.tabular_guid_passthrough", "passthrough", rows
+      "test_steps.tabular_guid_passthrough",
+      "passthrough",
+      rows
     );
     var result = await io.Run();
     AssertSuccess(result, out var output);
@@ -321,7 +395,9 @@ public class SubprocessPythonExecutorIntegrationTests
     };
 
     var io = executor.Invoke<IEnumerable<IntRow>, (int, IEnumerable<IntRow>)>(
-      "test_steps.tabular_count_and_pass", "count_and_pass", rows
+      "test_steps.tabular_count_and_pass",
+      "count_and_pass",
+      rows
     );
     var result = await io.Run();
     AssertSuccess(result, out var output);
@@ -349,14 +425,24 @@ public class SubprocessPythonExecutorIntegrationTests
   public async Task Invoke_DirectoryOf_RoundTripsThroughDirectoryProtocol()
   {
     var executor = CreateExecutor();
-    var dir = new DirectoryOf<IEnumerable<IntRow>>(new Dictionary<string, IEnumerable<IntRow>>
-    {
-      ["a.csv"] = new[] { new IntRow { Id = 1, Name = "one" } },
-      ["b.csv"] = new[] { new IntRow { Id = 2, Name = "two" } },
-    });
+    var dir = new DirectoryOf<IEnumerable<IntRow>>(
+      new Dictionary<string, IEnumerable<IntRow>>
+      {
+        ["a.csv"] = new[]
+        {
+          new IntRow { Id = 1, Name = "one" },
+        },
+        ["b.csv"] = new[]
+        {
+          new IntRow { Id = 2, Name = "two" },
+        },
+      }
+    );
 
     var io = executor.Invoke<DirectoryOf<IEnumerable<IntRow>>, DirectoryOf<IEnumerable<IntRow>>>(
-      "test_steps.directory_passthrough", "passthrough", dir
+      "test_steps.directory_passthrough",
+      "passthrough",
+      dir
     );
     var result = await io.Run();
     AssertSuccess(result, out var output);
@@ -389,8 +475,11 @@ public class SubprocessPythonExecutorIntegrationTests
     var io = executor.ValidateStep("test_steps.does_not_exist", "anything");
     var result = await io.Run();
     var error = AssertExtensionFailure<PythonStepMetadata>(result);
-    Assert.That(error, Is.InstanceOf<PythonRuntimeError.ModuleNotFound>(),
-      $"Expected ModuleNotFound; got {error.GetType().Name}: {error.Message}");
+    Assert.That(
+      error,
+      Is.InstanceOf<PythonRuntimeError.ModuleNotFound>(),
+      $"Expected ModuleNotFound; got {error.GetType().Name}: {error.Message}"
+    );
   }
 
   [Test]
@@ -400,8 +489,11 @@ public class SubprocessPythonExecutorIntegrationTests
     var io = executor.ValidateStep("test_steps.decorated", "no_such_function");
     var result = await io.Run();
     var error = AssertExtensionFailure<PythonStepMetadata>(result);
-    Assert.That(error, Is.InstanceOf<PythonRuntimeError.FunctionMissing>(),
-      $"Expected FunctionMissing; got {error.GetType().Name}: {error.Message}");
+    Assert.That(
+      error,
+      Is.InstanceOf<PythonRuntimeError.FunctionMissing>(),
+      $"Expected FunctionMissing; got {error.GetType().Name}: {error.Message}"
+    );
   }
 
   [Test]
@@ -411,8 +503,11 @@ public class SubprocessPythonExecutorIntegrationTests
     var io = executor.ValidateStep("test_steps.undecorated", "plain_fn");
     var result = await io.Run();
     var error = AssertExtensionFailure<PythonStepMetadata>(result);
-    Assert.That(error, Is.InstanceOf<PythonRuntimeError.DecoratorAbsent>(),
-      $"Expected DecoratorAbsent; got {error.GetType().Name}: {error.Message}");
+    Assert.That(
+      error,
+      Is.InstanceOf<PythonRuntimeError.DecoratorAbsent>(),
+      $"Expected DecoratorAbsent; got {error.GetType().Name}: {error.Message}"
+    );
   }
 
   // ── InvokeInspector ─────────────────────────────────────────────────
@@ -465,18 +560,27 @@ public class SubprocessPythonExecutorIntegrationTests
     var result = await io.Run();
     var error = AssertExtensionFailure<int>(result);
 
-    Assert.That(error, Is.InstanceOf<PythonRuntimeError.WorkerError>(),
-      $"Expected WorkerError; got {error.GetType().Name}: {error.Message}");
+    Assert.That(
+      error,
+      Is.InstanceOf<PythonRuntimeError.WorkerError>(),
+      $"Expected WorkerError; got {error.GetType().Name}: {error.Message}"
+    );
     var werr = (PythonRuntimeError.WorkerError)error;
-    Assert.That(werr.PythonMessage, Does.Contain("ValueError").Or.Contain("intentional boom"),
-      "WorkerError must propagate the Python-side traceback so the user can locate the failure.");
+    Assert.That(
+      werr.PythonMessage,
+      Does.Contain("ValueError").Or.Contain("intentional boom"),
+      "WorkerError must propagate the Python-side traceback so the user can locate the failure."
+    );
   }
 
   [Test]
   public async Task Invoke_CSharpMarshallingFailure_SurfacesNotSupportedWithDetail()
   {
     var executor = CreateExecutor();
-    var rows = new[] { new UnsupportedDayRow { Id = 1, Day = new DateOnly(2024, 1, 1) } };
+    var rows = new[]
+    {
+      new UnsupportedDayRow { Id = 1, Day = new DateOnly(2024, 1, 1) },
+    };
 
     // This blows up inside ArrowMarshaller.ToRecordBatch — BEFORE the worker
     // sees anything. The regression we're guarding here is the
@@ -484,15 +588,23 @@ public class SubprocessPythonExecutorIntegrationTests
     // "NotSupportedException" + the offending property/type, not the generic
     // "Exception has been thrown by the target of an invocation." wrapper.
     var io = executor.Invoke<IEnumerable<UnsupportedDayRow>, IEnumerable<UnsupportedDayRow>>(
-      "test_steps.tabular_identity", "identity", rows
+      "test_steps.tabular_identity",
+      "identity",
+      rows
     );
     var result = await io.Run();
     var failure = (EffResult<IEnumerable<UnsupportedDayRow>>.Failure)result;
 
-    Assert.That(failure.Error.Message, Does.Not.Contain("Exception has been thrown by the target of an invocation"),
-      "The MapError pipeline must unwrap reflection's TargetInvocationException so the real cause surfaces.");
-    Assert.That(failure.Error.Message, Does.Contain("Day").Or.Contain("DateOnly"),
-      "The offending property/type must be named in the user-facing message.");
+    Assert.That(
+      failure.Error.Message,
+      Does.Not.Contain("Exception has been thrown by the target of an invocation"),
+      "The MapError pipeline must unwrap reflection's TargetInvocationException so the real cause surfaces."
+    );
+    Assert.That(
+      failure.Error.Message,
+      Does.Contain("Day").Or.Contain("DateOnly"),
+      "The offending property/type must be named in the user-facing message."
+    );
   }
 
   // ── Helpers ─────────────────────────────────────────────────────────
@@ -507,16 +619,19 @@ public class SubprocessPythonExecutorIntegrationTests
     Directory.CreateDirectory(stepsDir);
     File.WriteAllText(Path.Combine(stepsDir, "__init__.py"), "");
 
-    File.WriteAllText(Path.Combine(stepsDir, "scalar_echo.py"),
+    File.WriteAllText(
+      Path.Combine(stepsDir, "scalar_echo.py"),
       """
       from flowthru import step
 
       @step(inputs=["int"], outputs=["str"])
       def echo(n: int) -> str:
           return f"answer: {n}"
-      """);
+      """
+    );
 
-    File.WriteAllText(Path.Combine(stepsDir, "tabular_increment.py"),
+    File.WriteAllText(
+      Path.Combine(stepsDir, "tabular_increment.py"),
       """
       import pandas as pd
       from flowthru import step
@@ -526,9 +641,11 @@ public class SubprocessPythonExecutorIntegrationTests
           out = df.copy()
           out["Id"] = out["Id"] + 1
           return out
-      """);
+      """
+    );
 
-    File.WriteAllText(Path.Combine(stepsDir, "tabular_count_and_pass.py"),
+    File.WriteAllText(
+      Path.Combine(stepsDir, "tabular_count_and_pass.py"),
       """
       import pandas as pd
       from flowthru import step
@@ -536,18 +653,22 @@ public class SubprocessPythonExecutorIntegrationTests
       @step(inputs=["IntRow"], outputs=["int", "IntRow"])
       def count_and_pass(df: pd.DataFrame):
           return len(df), df
-      """);
+      """
+    );
 
-    File.WriteAllText(Path.Combine(stepsDir, "bytes_reverse.py"),
+    File.WriteAllText(
+      Path.Combine(stepsDir, "bytes_reverse.py"),
       """
       from flowthru import step
 
       @step(inputs=["bytes"], outputs=["bytes"])
       def rev(data: bytes) -> bytes:
           return bytes(reversed(data))
-      """);
+      """
+    );
 
-    File.WriteAllText(Path.Combine(stepsDir, "directory_passthrough.py"),
+    File.WriteAllText(
+      Path.Combine(stepsDir, "directory_passthrough.py"),
       """
       from flowthru import step
 
@@ -555,9 +676,11 @@ public class SubprocessPythonExecutorIntegrationTests
       def passthrough(entries: dict) -> dict:
           # entries is dict[str, pd.DataFrame] — pass through verbatim.
           return entries
-      """);
+      """
+    );
 
-    File.WriteAllText(Path.Combine(stepsDir, "tabular_identity.py"),
+    File.WriteAllText(
+      Path.Combine(stepsDir, "tabular_identity.py"),
       """
       import pandas as pd
       from flowthru import step
@@ -565,9 +688,11 @@ public class SubprocessPythonExecutorIntegrationTests
       @step(inputs=["Unsupported"], outputs=["Unsupported"])
       def identity(df: pd.DataFrame) -> pd.DataFrame:
           return df
-      """);
+      """
+    );
 
-    File.WriteAllText(Path.Combine(stepsDir, "tabular_decimal_passthrough.py"),
+    File.WriteAllText(
+      Path.Combine(stepsDir, "tabular_decimal_passthrough.py"),
       """
       import pandas as pd
       from flowthru import step
@@ -578,9 +703,11 @@ public class SubprocessPythonExecutorIntegrationTests
           # values. Returning the frame unchanged proves the Arrow→pandas
           # and pandas→Arrow conversions both round-trip the Decimal128 column.
           return df
-      """);
+      """
+    );
 
-    File.WriteAllText(Path.Combine(stepsDir, "tabular_guid_passthrough.py"),
+    File.WriteAllText(
+      Path.Combine(stepsDir, "tabular_guid_passthrough.py"),
       """
       import pandas as pd
       from flowthru import step
@@ -588,9 +715,11 @@ public class SubprocessPythonExecutorIntegrationTests
       @step(inputs=["GuidRow"], outputs=["GuidRow"])
       def passthrough(df: pd.DataFrame) -> pd.DataFrame:
           return df
-      """);
+      """
+    );
 
-    File.WriteAllText(Path.Combine(stepsDir, "decorated.py"),
+    File.WriteAllText(
+      Path.Combine(stepsDir, "decorated.py"),
       """
       from flowthru import step
 
@@ -601,27 +730,33 @@ public class SubprocessPythonExecutorIntegrationTests
       )
       def transform(x):
           return x
-      """);
+      """
+    );
 
-    File.WriteAllText(Path.Combine(stepsDir, "undecorated.py"),
+    File.WriteAllText(
+      Path.Combine(stepsDir, "undecorated.py"),
       """
       def plain_fn(x):
           return x
-      """);
+      """
+    );
 
-    File.WriteAllText(Path.Combine(stepsDir, "raises.py"),
+    File.WriteAllText(
+      Path.Combine(stepsDir, "raises.py"),
       """
       from flowthru import step
 
       @step(inputs=["int"], outputs=["int"])
       def boom(n: int) -> int:
           raise ValueError("intentional boom for test coverage")
-      """);
+      """
+    );
 
     // Stderr-bridge probes — exercise the three classification paths
     // (structured logging records, raw print(), unhandled exception
     // traceback) against the StderrLineClassifier.
-    File.WriteAllText(Path.Combine(stepsDir, "logs_via_stdlib.py"),
+    File.WriteAllText(
+      Path.Combine(stepsDir, "logs_via_stdlib.py"),
       """
       import logging
       from flowthru import step
@@ -633,9 +768,11 @@ public class SubprocessPythonExecutorIntegrationTests
           _log.info("informational %d", n)
           _log.warning("warning %d", n)
           return n
-      """);
+      """
+    );
 
-    File.WriteAllText(Path.Combine(stepsDir, "prints_to_stdout.py"),
+    File.WriteAllText(
+      Path.Combine(stepsDir, "prints_to_stdout.py"),
       """
       from flowthru import step
 
@@ -643,7 +780,8 @@ public class SubprocessPythonExecutorIntegrationTests
       def emit(n: int) -> int:
           print(f"raw-print-line {n}")
           return n
-      """);
+      """
+    );
 
     // Service probes for InvokeInspector. Each "service" is a zero-arg class;
     // the matching "_inspector" module exports an `inspect(svc)` function
@@ -652,29 +790,36 @@ public class SubprocessPythonExecutorIntegrationTests
     Directory.CreateDirectory(svcDir);
     File.WriteAllText(Path.Combine(svcDir, "__init__.py"), "");
 
-    File.WriteAllText(Path.Combine(svcDir, "ok_service.py"),
+    File.WriteAllText(
+      Path.Combine(svcDir, "ok_service.py"),
       """
       class OkService:
           def __init__(self):
               pass
-      """);
+      """
+    );
 
-    File.WriteAllText(Path.Combine(svcDir, "ok_service_inspector.py"),
+    File.WriteAllText(
+      Path.Combine(svcDir, "ok_service_inspector.py"),
       """
       from flowthru import ValidationResult
 
       def inspect(svc):
           return ValidationResult.success()
-      """);
+      """
+    );
 
-    File.WriteAllText(Path.Combine(svcDir, "broken_service.py"),
+    File.WriteAllText(
+      Path.Combine(svcDir, "broken_service.py"),
       """
       class BrokenService:
           def __init__(self):
               pass
-      """);
+      """
+    );
 
-    File.WriteAllText(Path.Combine(svcDir, "broken_service_inspector.py"),
+    File.WriteAllText(
+      Path.Combine(svcDir, "broken_service_inspector.py"),
       """
       from flowthru import ValidationResult, ValidationErrorType
 
@@ -684,7 +829,8 @@ public class SubprocessPythonExecutorIntegrationTests
               error_type=ValidationErrorType.Misconfigured,
               message="probe says the service is unhealthy",
           )
-      """);
+      """
+    );
   }
 
   /// <summary>
@@ -713,11 +859,17 @@ public class SubprocessPythonExecutorIntegrationTests
   {
     var failure = result as EffResult<A>.Failure;
     Assert.That(failure, Is.Not.Null, $"Expected Failure; got {result.GetType().Name}");
-    Assert.That(failure!.Error, Is.InstanceOf<RuntimeError.ExtensionError>(),
-      $"Expected ExtensionError wrapper; got {failure.Error.GetType().Name}: {failure.Error.Message}");
+    Assert.That(
+      failure!.Error,
+      Is.InstanceOf<RuntimeError.ExtensionError>(),
+      $"Expected ExtensionError wrapper; got {failure.Error.GetType().Name}: {failure.Error.Message}"
+    );
     var ext = (RuntimeError.ExtensionError)failure.Error;
-    Assert.That(ext.Cause, Is.InstanceOf<PythonRuntimeError>(),
-      $"Expected PythonRuntimeError inner; got {ext.Cause.GetType().Name}");
+    Assert.That(
+      ext.Cause,
+      Is.InstanceOf<PythonRuntimeError>(),
+      $"Expected PythonRuntimeError inner; got {ext.Cause.GetType().Name}"
+    );
     return (PythonRuntimeError)ext.Cause;
   }
 
@@ -729,8 +881,11 @@ public class SubprocessPythonExecutorIntegrationTests
   /// </summary>
   private sealed class NullFlattener : IPythonConfigurationFlattener
   {
-    private static readonly IReadOnlyDictionary<string, string> _empty =
-      new Dictionary<string, string>(StringComparer.Ordinal);
+    private static readonly IReadOnlyDictionary<string, string> _empty = new Dictionary<
+      string,
+      string
+    >(StringComparer.Ordinal);
+
     public IReadOnlyDictionary<string, string> Flatten() => _empty;
   }
 }

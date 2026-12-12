@@ -87,7 +87,8 @@ public sealed partial class FlowBuilder
   /// </remarks>
   public FlowBuilder Add(IStepNode step)
   {
-    if (step is null) throw new ArgumentNullException(nameof(step));
+    if (step is null)
+      throw new ArgumentNullException(nameof(step));
     step.OnAddedToFlow(Label);
     _steps.Add(step);
     return this;
@@ -96,18 +97,25 @@ public sealed partial class FlowBuilder
   /// <summary>
   /// Resolve dependencies and return an immutable
   /// <see cref="BuiltFlow"/>. Throws <see cref="FlowBuildException"/>
-  /// on cycle or duplicate-producer violations — those are bugs in
-  /// the flow's wiring, surfaced eagerly here instead of at run time.
+  /// on cycle or duplicate-producer violations, or a staged item written
+  /// through a view — those are bugs in the flow's wiring, surfaced eagerly
+  /// here instead of at run time. A step that writes an item declared
+  /// <c>.Staged()</c> writes its staging item, and the flow gains the step
+  /// that publishes it.
   /// </summary>
   public BuiltFlow Build()
   {
-    var result = DependencyAnalyzer.Analyse(_steps);
+    // A write to a staged item goes to its staging item, and Core publishes
+    // it in a step of its own after the writer.
+    var result = DependencyAnalyzer.Analyse(WriteAuditPublish.Rewrite(_steps, Label));
     return result switch
     {
       DependencyAnalyzer.Result.Ok ok => new BuiltFlow(Label, ok.Order, ok.ProducerByItemLabel),
       DependencyAnalyzer.Result.CycleDetected c => throw new FlowBuildException(c.Message),
       DependencyAnalyzer.Result.DuplicateProducer d => throw new FlowBuildException(d.Message),
-      _ => throw new InvalidOperationException("Unreachable: DependencyAnalyzer.Result is a closed sum"),
+      _ => throw new InvalidOperationException(
+        "Unreachable: DependencyAnalyzer.Result is a closed sum"
+      ),
     };
   }
 
@@ -118,7 +126,8 @@ public sealed partial class FlowBuilder
   /// </summary>
   public static BuiltFlow CreateFlow(string label, Action<FlowBuilder> configure)
   {
-    if (configure is null) throw new ArgumentNullException(nameof(configure));
+    if (configure is null)
+      throw new ArgumentNullException(nameof(configure));
     var builder = new FlowBuilder(label);
     configure(builder);
     return builder.Build();
@@ -128,5 +137,6 @@ public sealed partial class FlowBuilder
 /// <summary>Thrown when <see cref="FlowBuilder.Build"/> rejects the wiring.</summary>
 public sealed class FlowBuildException : Exception
 {
-  public FlowBuildException(string message) : base(message) { }
+  public FlowBuildException(string message)
+    : base(message) { }
 }

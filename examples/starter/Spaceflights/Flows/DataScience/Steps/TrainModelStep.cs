@@ -86,7 +86,8 @@ public static class TrainModelStep
       stopwatch.Stop();
       logger.LogInformation(
         "Training completed in {Elapsed:F0} ms (intercept={Intercept:F2})",
-        stopwatch.Elapsed.TotalMilliseconds, model.Intercept
+        stopwatch.Elapsed.TotalMilliseconds,
+        model.Intercept
       );
 
       return model;

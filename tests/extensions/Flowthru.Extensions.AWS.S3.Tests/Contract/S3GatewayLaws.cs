@@ -1,6 +1,9 @@
 using System.Text;
+using Flowthru.Data.Storage.S3;
+using Flowthru.Data.Storage.S3.Local;
 using Flowthru.Extensions.AWS.S3.Tests.Backends;
 using Flowthru.Extensions.AWS.S3.Tests.Support;
+using Flowthru.Tests.Kits;
 
 namespace Flowthru.Extensions.AWS.S3.Tests.Contract;
 
@@ -18,9 +21,12 @@ namespace Flowthru.Extensions.AWS.S3.Tests.Contract;
 /// a <em>verified</em> S3 stand-in: the same behaviour suite passes against the
 /// stub and (when configured) against real S3.
 /// </remarks>
+[LawsSubject(typeof(LocalFileS3Gateway))]
+[LawsSubject(typeof(AmazonS3Gateway))]
+[LawsFor(typeof(Flowthru.Data.Storage.S3.IS3Gateway))]
 [TestFixture(typeof(LocalFileS3Backend))]
 [TestFixture(typeof(LiveS3Backend))]
-[TestFixture(typeof(MinioContainerBackend))]
+[TestFixture(typeof(S3MockContainerBackend))]
 [Category("AwsS3")]
 [Category("Laws")]
 public sealed class S3GatewayLaws<TBackend>
@@ -73,13 +79,19 @@ public sealed class S3GatewayLaws<TBackend>
     var ctx = Fresh();
     var key = ctx.Key("exists.bin");
 
-    Assert.That(await ctx.Gateway.ObjectExists(ctx.Bucket, key, default), Is.False,
-      "A key with no object should not exist.");
+    Assert.That(
+      await ctx.Gateway.ObjectExists(ctx.Bucket, key, default),
+      Is.False,
+      "A key with no object should not exist."
+    );
 
     await ctx.Gateway.PutObject(ctx.Bucket, key, new MemoryStream(Bytes("x")), default);
 
-    Assert.That(await ctx.Gateway.ObjectExists(ctx.Bucket, key, default), Is.True,
-      "After a PUT the object should exist.");
+    Assert.That(
+      await ctx.Gateway.ObjectExists(ctx.Bucket, key, default),
+      Is.True,
+      "After a PUT the object should exist."
+    );
   }
 
   // ── Overwrite ───────────────────────────────────────────────────────────────
@@ -93,8 +105,59 @@ public sealed class S3GatewayLaws<TBackend>
     await ctx.Gateway.PutObject(ctx.Bucket, key, new MemoryStream(Bytes("first")), default);
     await ctx.Gateway.PutObject(ctx.Bucket, key, new MemoryStream(Bytes("second")), default);
 
-    Assert.That(await ReadAll(ctx, key), Is.EqualTo(Bytes("second")),
-      "A second PUT to the same key should replace the object.");
+    Assert.That(
+      await ReadAll(ctx, key),
+      Is.EqualTo(Bytes("second")),
+      "A second PUT to the same key should replace the object."
+    );
+  }
+
+  // ── Copy ────────────────────────────────────────────────────────────────────
+
+  [Test]
+  public async Task CopyObject_GivesTheDestinationTheSourcesBytes_AndKeepsTheSource()
+  {
+    var ctx = Fresh();
+    var source = ctx.Key("copy/.staging/orders.bin");
+    var destination = ctx.Key("copy/orders.bin");
+    await ctx.Gateway.PutObject(ctx.Bucket, source, new MemoryStream(Bytes("staged")), default);
+
+    await ctx.Gateway.CopyObject(ctx.Bucket, source, ctx.Bucket, destination, default);
+
+    Assert.That(await ReadAll(ctx, destination), Is.EqualTo(Bytes("staged")));
+    Assert.That(await ReadAll(ctx, source), Is.EqualTo(Bytes("staged")));
+  }
+
+  [Test]
+  public async Task CopyObject_ReplacesTheDestination()
+  {
+    var ctx = Fresh();
+    var source = ctx.Key("replace/source.bin");
+    var destination = ctx.Key("replace/destination.bin");
+    await ctx.Gateway.PutObject(ctx.Bucket, destination, new MemoryStream(Bytes("old")), default);
+    await ctx.Gateway.PutObject(ctx.Bucket, source, new MemoryStream(Bytes("new")), default);
+
+    await ctx.Gateway.CopyObject(ctx.Bucket, source, ctx.Bucket, destination, default);
+
+    Assert.That(await ReadAll(ctx, destination), Is.EqualTo(Bytes("new")));
+  }
+
+  [Test]
+  public void CopyObject_FromNoObject_ThrowsFileNotFound()
+  {
+    var ctx = Fresh();
+
+    Assert.That(
+      async () =>
+        await ctx.Gateway.CopyObject(
+          ctx.Bucket,
+          ctx.Key("missing.bin"),
+          ctx.Bucket,
+          ctx.Key("anywhere.bin"),
+          default
+        ),
+      Throws.InstanceOf<FileNotFoundException>()
+    );
   }
 
   // ── Delete ──────────────────────────────────────────────────────────────────
@@ -107,11 +170,17 @@ public sealed class S3GatewayLaws<TBackend>
     await ctx.Gateway.PutObject(ctx.Bucket, key, new MemoryStream(Bytes("bye")), default);
 
     await ctx.Gateway.DeleteObject(ctx.Bucket, key, default);
-    Assert.That(await ctx.Gateway.ObjectExists(ctx.Bucket, key, default), Is.False,
-      "After delete the object should be gone.");
+    Assert.That(
+      await ctx.Gateway.ObjectExists(ctx.Bucket, key, default),
+      Is.False,
+      "After delete the object should be gone."
+    );
 
-    Assert.That(async () => await ctx.Gateway.DeleteObject(ctx.Bucket, key, default),
-      Throws.Nothing, "Deleting an absent object should be a no-op, not a throw.");
+    Assert.That(
+      async () => await ctx.Gateway.DeleteObject(ctx.Bucket, key, default),
+      Throws.Nothing,
+      "Deleting an absent object should be a no-op, not a throw."
+    );
   }
 
   // ── Not-found read ──────────────────────────────────────────────────────────
@@ -123,7 +192,8 @@ public sealed class S3GatewayLaws<TBackend>
     Assert.That(
       async () => await ctx.Gateway.GetObject(ctx.Bucket, ctx.Key("nope.bin"), default),
       Throws.Exception,
-      "Reading an absent object should throw (the medium lifts this into a FlowIO failure).");
+      "Reading an absent object should throw (the medium lifts this into a FlowIO failure)."
+    );
   }
 
   // ── ETag fingerprint source ───────────────────────────────────────────────────
@@ -134,8 +204,11 @@ public sealed class S3GatewayLaws<TBackend>
     var ctx = Fresh();
     var key = ctx.Key("etag.bin");
 
-    Assert.That(await ctx.Gateway.GetETag(ctx.Bucket, key, default), Is.Null,
-      "An absent object has no ETag.");
+    Assert.That(
+      await ctx.Gateway.GetETag(ctx.Bucket, key, default),
+      Is.Null,
+      "An absent object has no ETag."
+    );
 
     await ctx.Gateway.PutObject(ctx.Bucket, key, new MemoryStream(Bytes("alpha")), default);
     var first = await ctx.Gateway.GetETag(ctx.Bucket, key, default);
@@ -144,11 +217,124 @@ public sealed class S3GatewayLaws<TBackend>
     Assert.That(first, Is.Not.Null.And.Not.Empty, "A present object should have an ETag.");
     Assert.That(second, Is.EqualTo(first), "Repeat ETag reads without a change should be stable.");
 
-    await ctx.Gateway.PutObject(ctx.Bucket, key, new MemoryStream(Bytes("beta-different")), default);
+    await ctx.Gateway.PutObject(
+      ctx.Bucket,
+      key,
+      new MemoryStream(Bytes("beta-different")),
+      default
+    );
     var afterChange = await ctx.Gateway.GetETag(ctx.Bucket, key, default);
 
-    Assert.That(afterChange, Is.Not.EqualTo(first),
-      "Changing the object content should change the ETag.");
+    Assert.That(
+      afterChange,
+      Is.Not.EqualTo(first),
+      "Changing the object content should change the ETag."
+    );
+  }
+
+  // ── Conditional writes (the state lock's compare-and-set) ───────────────────
+
+  [Test]
+  public async Task ReadObjectVersion_IsNullForAMissingObject()
+  {
+    var ctx = Fresh();
+
+    Assert.That(
+      await ctx.Gateway.ReadObjectVersion(ctx.Bucket, ctx.Key("absent.lock"), default),
+      Is.Null
+    );
+  }
+
+  [Test]
+  public async Task PutObjectIfVersion_WithNoTag_CreatesOnlyWhenAbsent()
+  {
+    var ctx = Fresh();
+    var key = ctx.Key("create.lock");
+
+    var created = await ctx.Gateway.PutObjectIfVersion(
+      ctx.Bucket,
+      key,
+      new MemoryStream(Bytes("first")),
+      null,
+      default
+    );
+    var again = await ctx.Gateway.PutObjectIfVersion(
+      ctx.Bucket,
+      key,
+      new MemoryStream(Bytes("second")),
+      null,
+      default
+    );
+
+    Assert.That(created, Is.True);
+    Assert.That(again, Is.False, "an object exists, so a create is refused");
+    var read = await ctx.Gateway.ReadObjectVersion(ctx.Bucket, key, default);
+    Assert.That(read!.Content, Is.EqualTo(Bytes("first")));
+    Assert.That(read.ETag, Is.Not.Empty);
+  }
+
+  [Test]
+  public async Task PutObjectIfVersion_ReplacesOnlyAtTheExpectedTag()
+  {
+    var ctx = Fresh();
+    var key = ctx.Key("replace.lock");
+    await ctx.Gateway.PutObjectIfVersion(
+      ctx.Bucket,
+      key,
+      new MemoryStream(Bytes("v1")),
+      null,
+      default
+    );
+    var v1 = (await ctx.Gateway.ReadObjectVersion(ctx.Bucket, key, default))!.ETag;
+
+    var replaced = await ctx.Gateway.PutObjectIfVersion(
+      ctx.Bucket,
+      key,
+      new MemoryStream(Bytes("v2")),
+      v1,
+      default
+    );
+    var stale = await ctx.Gateway.PutObjectIfVersion(
+      ctx.Bucket,
+      key,
+      new MemoryStream(Bytes("v3")),
+      v1,
+      default
+    );
+
+    Assert.That(replaced, Is.True);
+    Assert.That(stale, Is.False, "the object moved on from v1");
+    var read = (await ctx.Gateway.ReadObjectVersion(ctx.Bucket, key, default))!;
+    Assert.That(read.Content, Is.EqualTo(Bytes("v2")));
+    Assert.That(read.ETag, Is.Not.EqualTo(v1));
+    Assert.That(read.ETag, Is.EqualTo(await ctx.Gateway.GetETag(ctx.Bucket, key, default)));
+  }
+
+  [Test]
+  public async Task PutObjectIfVersion_WithATag_IsRefusedWhenTheObjectIsGone()
+  {
+    var ctx = Fresh();
+    var key = ctx.Key("gone.lock");
+    await ctx.Gateway.PutObjectIfVersion(
+      ctx.Bucket,
+      key,
+      new MemoryStream(Bytes("v1")),
+      null,
+      default
+    );
+    var v1 = (await ctx.Gateway.ReadObjectVersion(ctx.Bucket, key, default))!.ETag;
+    await ctx.Gateway.DeleteObject(ctx.Bucket, key, default);
+
+    Assert.That(
+      await ctx.Gateway.PutObjectIfVersion(
+        ctx.Bucket,
+        key,
+        new MemoryStream(Bytes("v2")),
+        v1,
+        default
+      ),
+      Is.False
+    );
   }
 
   // ── Helpers ─────────────────────────────────────────────────────────────────

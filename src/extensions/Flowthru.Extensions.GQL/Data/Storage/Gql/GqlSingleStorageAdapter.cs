@@ -35,19 +35,18 @@ namespace Flowthru.Data.Storage.Gql;
 /// <see cref="RuntimeError.External"/>.
 /// </para>
 /// <para>
-/// <strong>Pre-flight inspection.</strong> <see cref="InspectShallow"/>
+/// <strong>Pre-flight inspection.</strong> <see cref="ProbeSample"/>
 /// executes the full query against the live endpoint to validate
 /// reachability, authentication, and schema compatibility. For
 /// single-item queries the query itself is the minimal probe.
 /// </para>
 /// </remarks>
-public sealed class GqlSingleStorageAdapter<TResult, T>
-  : IStorageAdapter<T>, IHasStorageKind
+public sealed class GqlSingleStorageAdapter<TResult, T> : IStorageAdapter<T>, IHasStorageKind
   where TResult : class
   where T : class
 {
   /// <inheritdoc/>
-  public string StorageKind => "gql";
+  public string StorageKind => GqlStorageKind.Value;
 
   private readonly string _label;
   private readonly Func<CancellationToken, Task<IOperationResult<TResult>>> _queryFunc;
@@ -79,11 +78,7 @@ public sealed class GqlSingleStorageAdapter<TResult, T>
     _mutationFunc = mutationFunc;
     _allowEmptyData = allowEmptyData;
 
-    Traits = new StorageTraits
-    {
-      CanWrite = mutationFunc is not null,
-      IsPersistent = false,
-    };
+    Traits = new StorageTraits { CanWrite = mutationFunc is not null };
   }
 
   /// <inheritdoc/>
@@ -91,57 +86,69 @@ public sealed class GqlSingleStorageAdapter<TResult, T>
 
   /// <inheritdoc/>
   public FlowIO<T> Load() =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      var result = await _queryFunc(ct).ConfigureAwait(false);
-      result.EnsureNoErrors();
-
-      if (result.Data is null)
+    FlowIO.LiftAsync(
+      async ct =>
       {
-        throw new InvalidOperationException(
-          $"GraphQL query for '{_label}' returned null data with no errors. "
-            + "Verify the query returns a non-null field, or set allowEmptyData: true."
-        );
-      }
+        var result = await _queryFunc(ct).ConfigureAwait(false);
+        result.EnsureNoErrors();
 
-      return _selectData(result.Data);
-    }, source: $"GqlSingleStorageAdapter.Load[{_label}]");
+        if (result.Data is null)
+        {
+          throw new InvalidOperationException(
+            $"GraphQL query for '{_label}' returned null data with no errors. "
+              + "Verify the query returns a non-null field, or set allowEmptyData: true."
+          );
+        }
+
+        return _selectData(result.Data);
+      },
+      source: $"GqlSingleStorageAdapter.Load[{_label}]"
+    );
 
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Save(T data)
   {
     if (_mutationFunc is null)
     {
-      return FlowIO.Fail<FlowUnit>(new RuntimeError.External(
-        $"GqlSingleStorageAdapter.Save[{_label}]",
-        new InvalidOperationException(
-          $"Cannot write to GQL adapter '{_label}': no mutation delegate was provided. "
-            + "Supply a mutationFunc when creating the catalog item, or constrain the item with CanWrite = false."
-        )));
+      return FlowIO.Fail<FlowUnit>(
+        new RuntimeError.External(
+          $"GqlSingleStorageAdapter.Save[{_label}]",
+          new InvalidOperationException(
+            $"Cannot write to GQL adapter '{_label}': no mutation delegate was provided. "
+              + "Bind it with .WithMutation(…), or declare the item .ReadOnly()."
+          )
+        )
+      );
     }
 
-    return FlowIO.LiftAsync(async ct =>
-    {
-      var result = await _mutationFunc(data, ct).ConfigureAwait(false);
-      result.EnsureNoErrors();
-      return FlowUnit.Default;
-    }, source: $"GqlSingleStorageAdapter.Save[{_label}]");
+    return FlowIO.LiftAsync(
+      async ct =>
+      {
+        var result = await _mutationFunc(data, ct).ConfigureAwait(false);
+        result.EnsureNoErrors();
+        return FlowUnit.Default;
+      },
+      source: $"GqlSingleStorageAdapter.Save[{_label}]"
+    );
   }
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      try
+    FlowIO.LiftAsync(
+      async ct =>
       {
-        var result = await _queryFunc(ct).ConfigureAwait(false);
-        return !result.Errors.Any() && result.Data is not null;
-      }
-      catch
-      {
-        return false;
-      }
-    }, source: $"GqlSingleStorageAdapter.Exists[{_label}]");
+        try
+        {
+          var result = await _queryFunc(ct).ConfigureAwait(false);
+          return !result.Errors.Any() && result.Data is not null;
+        }
+        catch
+        {
+          return false;
+        }
+      },
+      source: $"GqlSingleStorageAdapter.Exists[{_label}]"
+    );
 
   /// <inheritdoc/>
   /// <remarks>
@@ -150,60 +157,63 @@ public sealed class GqlSingleStorageAdapter<TResult, T>
   /// validates endpoint reachability, authentication, and that the
   /// server accepts the query shape.
   /// </remarks>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      IOperationResult<TResult> result;
-      try
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
+    FlowIO.LiftAsync(
+      async ct =>
       {
-        result = await _queryFunc(ct).ConfigureAwait(false);
-      }
-      catch (Exception ex)
-      {
-        return ValidationResult.Failure(
-          catalogKey: _label,
-          errorType: ValidationErrorType.NotFound,
-          message: $"GraphQL endpoint for '{_label}' is unreachable.",
-          details: ex.Message
-        );
-      }
+        IOperationResult<TResult> result;
+        try
+        {
+          result = await _queryFunc(ct).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+          return ValidationResult.Failure(
+            catalogKey: _label,
+            errorType: ValidationErrorType.NotFound,
+            message: $"GraphQL endpoint for '{_label}' is unreachable.",
+            details: ex.Message
+          );
+        }
 
-      if (result.Errors.Any())
-      {
-        var details = string.Join("; ", result.Errors.Select(e => e.Message));
-        return ValidationResult.Failure(
-          catalogKey: _label,
-          errorType: ValidationErrorType.InspectionFailure,
-          message: $"GraphQL query for '{_label}' returned errors.",
-          details: details
-        );
-      }
+        if (result.Errors.Any())
+        {
+          var details = string.Join("; ", result.Errors.Select(e => e.Message));
+          return ValidationResult.Failure(
+            catalogKey: _label,
+            errorType: ValidationErrorType.InspectionFailure,
+            message: $"GraphQL query for '{_label}' returned errors.",
+            details: details
+          );
+        }
 
-      if (result.Data is null && !_allowEmptyData)
-      {
-        return ValidationResult.Failure(
-          catalogKey: _label,
-          errorType: ValidationErrorType.EmptyDataset,
-          message: $"GraphQL query for '{_label}' returned null data.",
-          details: "Set allowEmptyData: true when creating the catalog item if null data is valid for this query."
-        );
-      }
+        if (result.Data is null && !_allowEmptyData)
+        {
+          return ValidationResult.Failure(
+            catalogKey: _label,
+            errorType: ValidationErrorType.EmptyDataset,
+            message: $"GraphQL query for '{_label}' returned null data.",
+            details: "Set allowEmptyData: true when creating the catalog item if null data is valid for this query."
+          );
+        }
 
-      return ValidationResult.Success();
-    }, source: $"GqlSingleStorageAdapter.InspectShallow[{_label}]");
+        return ValidationResult.Success();
+      },
+      source: $"GqlSingleStorageAdapter.ProbeSample[{_label}]"
+    );
 
   /// <inheritdoc/>
   /// <remarks>
   /// For single-item queries, deep inspection is equivalent to shallow
   /// inspection — there is only one result to validate.
   /// </remarks>
-  public FlowIO<ValidationResult> InspectDeep() => InspectShallow(sampleSize: 0);
+  public FlowIO<ValidationResult> ProbeAllRows() => ProbeSample(sampleSize: 0);
 
   /// <inheritdoc/>
   /// <remarks>
   /// GQL mutations cannot be probed without side effects. Endpoint
-  /// reachability is already validated by <see cref="InspectShallow"/>
+  /// reachability is already validated by <see cref="ProbeSample"/>
   /// on the read-side query.
   /// </remarks>
-  public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
+  public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
 }

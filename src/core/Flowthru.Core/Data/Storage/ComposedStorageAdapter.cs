@@ -24,7 +24,11 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
     ISupportsFingerprint,
     IHasServiceDependencies,
     ISupportsStreamingView<TRow>,
-    ISupportsByteLocation
+    IHasStorageMedium,
+    ISupportsStagedWrite<TContainer>,
+    ISupportsStagedByteLocation<TContainer>,
+    ISupportsStagedLeftoverCleanup,
+    ISupportsDelete
   where TRow : notnull
 {
   private readonly IStorageMedium _medium;
@@ -62,28 +66,19 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
 
   /// <inheritdoc/>
   /// <remarks>
-  /// Composed traits — most-restrictive wins on constraints; both layers
-  /// must agree on capabilities. Medium-level traits dominate; format
-  /// contributes the streaming capability.
+  /// Composed traits: readable when the medium is, writable when the medium
+  /// is and the format has a writer that writes.
   /// </remarks>
   public StorageTraits Traits =>
     new()
     {
       CanRead = _medium.Traits.CanRead,
       CanWrite = _medium.Traits.CanWrite && _writer is not null && _writer.Traits.CanWrite,
-      IsPersistent = _medium.Traits.IsPersistent,
-      CanStream = _medium.Traits.CanStream && _reader.Traits.CanStream,
-      CanAppend = _medium.Traits.CanAppend,
-      IsTransactional = _medium.Traits.IsTransactional,
-      // Concurrency capacity is a medium-level property (the endpoint, not
-      // the format, is the contended resource); carry it through honestly.
-      WriteCapacity = _medium.Traits.WriteCapacity,
-      ReadCapacity = _medium.Traits.ReadCapacity,
     };
 
   /// <inheritdoc/>
   /// <remarks>
-  /// Surfaces the underlying medium's conflict resources ([ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md)) so a
+  /// Surfaces the underlying medium's conflict resources so a
   /// composed item — e.g. JSON over a rate-limited HTTP endpoint — gates
   /// the same way a direct adapter does. File-backed mediums declare none,
   /// so file-format items stay ungated.
@@ -106,21 +101,23 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
   /// </remarks>
   public FlowIO<TContainer> Load() =>
     from stream in _medium.ReadStream()
-    from container in FlowIO.LiftAsync(
-      async ct =>
-      {
-        try
+    from container in FlowIO
+      .LiftAsync(
+        async ct =>
         {
-          var rows = _reader.DeserializeRows(stream, ct);
-          return await _container.FromRows(rows).ConfigureAwait(false);
-        }
-        finally
-        {
-          stream.Dispose();
-        }
-      },
-      source: $"ComposedStorageAdapter.Load[{typeof(TRow).Name}]"
-    ).MapError(TranslateSchemaMismatch)
+          try
+          {
+            var rows = _reader.DeserializeRows(stream, ct);
+            return await _container.FromRows(rows).ConfigureAwait(false);
+          }
+          finally
+          {
+            stream.Dispose();
+          }
+        },
+        source: $"ComposedStorageAdapter.Load[{typeof(TRow).Name}]"
+      )
+      .MapError(TranslateSchemaMismatch)
     select container;
 
   /// <summary>
@@ -132,16 +129,14 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
   private static RuntimeError TranslateSchemaMismatch(RuntimeError error) =>
     error is RuntimeError.External external && external.Cause is SchemaMismatchException smx
       ? new RuntimeError.SchemaMismatch(
-          Source: external.Source,
-          Detail: smx.Message,
-          InnerExceptionInfo: smx.InnerException?.ToString()
-        )
+        Source: external.Source,
+        Detail: smx.Message,
+        InnerExceptionInfo: smx.InnerException?.ToString()
+      )
       : error;
 
   // ── ISupportsStreamingView<TRow> (the .AsStream() seam) ────────────────
 
-  /// <inheritdoc/>
-  public bool SupportsStreaming => _reader is IFormatStreamReader<TRow>;
 
   /// <inheritdoc/>
   public FlowSource<TRow> OpenStreamingSource()
@@ -150,8 +145,8 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
     {
       throw new InvalidOperationException(
         $"Format '{_reader.GetType().Name}' does not support streaming reads for "
-        + $"'{typeof(TRow).Name}' (it is not an IFormatStreamReader<{typeof(TRow).Name}>). "
-        + "Use the eager Load() path, or bind a streaming-capable format."
+          + $"'{typeof(TRow).Name}' (it is not an IFormatStreamReader<{typeof(TRow).Name}>). "
+          + "Use the eager Load() path, or bind a streaming-capable format."
       );
     }
 
@@ -164,36 +159,20 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
     var reader = _reader;
     var resource = FlowResource.Make<Stream>(
       acquire: _medium.ReadStream(),
-      release: (stream, _) => FlowIO.Lift(() => { stream.Dispose(); return FlowUnit.Default; })
+      release: (stream, _) =>
+        FlowIO.Lift(() =>
+        {
+          stream.Dispose();
+          return FlowUnit.Default;
+        })
     );
     return FlowSource
       .Bracket(resource, (stream, ct) => reader.DeserializeRows(stream, ct))
       .MapError(TranslateSchemaMismatch);
   }
 
-  // ── ISupportsByteLocation (the byte-addressing seam) ───────────────────
-
   /// <inheritdoc/>
-  public bool IsAddressable => _medium is ISupportsByteLocation { IsAddressable: true };
-
-  /// <inheritdoc/>
-  /// <remarks>
-  /// Delegates to the underlying <see cref="IStorageMedium"/> when it is
-  /// byte-addressable — the medium (or its gateway) is where the bytes
-  /// actually live, so it owns the answer. A non-addressable medium
-  /// surfaces a FlowIO failure naming the medium and the reason — never a
-  /// silent fallback that loads rows.
-  /// </remarks>
-  public FlowIO<ByteLocation> LocateBytes() =>
-    _medium is ISupportsByteLocation { IsAddressable: true } addressable
-      ? addressable.LocateBytes()
-      : FlowIO.Fail<ByteLocation>(new RuntimeError.External(
-          $"ComposedStorageAdapter.LocateBytes[{typeof(TRow).Name}]",
-          new InvalidOperationException(
-            $"Underlying storage medium '{_medium.GetType().Name}' is not byte-addressable "
-            + "(it does not implement ISupportsByteLocation); this composed adapter cannot "
-            + "report where its bytes live."
-          )));
+  IStorageMedium IHasStorageMedium.Medium => _medium;
 
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Save(TContainer data)
@@ -226,20 +205,162 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
   /// <inheritdoc/>
   public FlowIO<bool> Exists() => _medium.Exists();
 
+  // ── ISupportsStagedWrite<TContainer> (AfterWrite) ───────────────────────
+
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+  public bool CanStage => _medium is ISupportsStagedMedium;
+
+  /// <inheritdoc/>
+  public FlowIO<IStagedWrite<TContainer>> Stage(TContainer data)
+  {
+    if (_medium is not ISupportsStagedMedium stager)
+    {
+      return FlowIO.Fail<IStagedWrite<TContainer>>(
+        new RuntimeError.External(
+          "ComposedStorageAdapter.Stage",
+          new InvalidOperationException(
+            $"Storage medium '{_medium.GetType().Name}' can't stage writes "
+              + "(it does not implement ISupportsStagedMedium); check CanStage first."
+          )
+        )
+      );
+    }
+    return stager
+      .Stage()
+      .Bind(staged =>
+      {
+        var stagedAdapter = new ComposedStorageAdapter<TContainer, TRow>(
+          staged.Medium,
+          _reader,
+          _writer,
+          _container
+        );
+        return stagedAdapter
+          .Save(data)
+          .Map(_ => (IStagedWrite<TContainer>)new StagedWrite(stagedAdapter, staged))
+          .Catch(failed =>
+            Flow.CleanupDeadline.DiscardThenFail<IStagedWrite<TContainer>>(staged, failed)
+          );
+      });
+  }
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// Needs a medium that stages (<see cref="ISupportsStagedMedium"/>) into a
+  /// byte-addressable location; the staged bytes read back through this
+  /// adapter's format.
+  /// </remarks>
+  public FlowIO<IStagedByteLocation<TContainer>> StageBytes()
+  {
+    if (_medium is not ISupportsStagedMedium stager)
+    {
+      return FlowIO.Fail<IStagedByteLocation<TContainer>>(
+        new RuntimeError.External(
+          "ComposedStorageAdapter.StageBytes",
+          new InvalidOperationException(
+            $"Storage medium '{_medium.GetType().Name}' can't stage writes "
+              + "(it does not implement ISupportsStagedMedium)."
+          )
+        )
+      );
+    }
+    return stager
+      .Stage()
+      .Bind(staged =>
+        staged.Medium is ISupportsByteLocation located
+          ? FlowIO.Pure<IStagedByteLocation<TContainer>>(
+            new StagedBytes(
+              new ComposedStorageAdapter<TContainer, TRow>(
+                staged.Medium,
+                _reader,
+                _writer,
+                _container
+              ),
+              staged,
+              located
+            )
+          )
+          : staged
+            .Discard()
+            .Bind(_ =>
+              FlowIO.Fail<IStagedByteLocation<TContainer>>(
+                new RuntimeError.External(
+                  "ComposedStorageAdapter.StageBytes",
+                  new InvalidOperationException(
+                    $"Storage medium '{_medium.GetType().Name}' stages to a location that "
+                      + "can't say where its bytes live."
+                  )
+                )
+              )
+            )
+      );
+  }
+
+  private sealed class StagedBytes(
+    ComposedStorageAdapter<TContainer, TRow> staged,
+    IStagedMedium medium,
+    ISupportsByteLocation location
+  ) : IStagedByteLocation<TContainer>
+  {
+    public FlowIO<ByteLocation> LocateBytes() => location.LocateBytes();
+
+    public FlowIO<TContainer> Load() => staged.Load();
+
+    public FlowIO<FlowUnit> Publish() => medium.Publish();
+
+    public FlowIO<FlowUnit> Discard() => medium.Discard();
+  }
+
+  /// <inheritdoc/>
+  /// <remarks>Forwards to the medium; a no-op when its staging can't be left behind.</remarks>
+  public FlowIO<FlowUnit> RemoveStagedLeftovers(DateTimeOffset writtenBefore) =>
+    _medium is ISupportsStagedLeftoverCleanup cleanup
+      ? cleanup.RemoveStagedLeftovers(writtenBefore)
+      : FlowIO.Pure(FlowUnit.Default);
+
+  /// <inheritdoc/>
+  public bool CanDelete => _medium is ISupportsDelete { CanDelete: true };
+
+  /// <inheritdoc/>
+  /// <remarks>Forwards to the medium; fails when the medium can't delete.</remarks>
+  public FlowIO<FlowUnit> Delete() =>
+    _medium is ISupportsDelete deletable
+      ? deletable.Delete()
+      : FlowIO.Fail<FlowUnit>(
+        new RuntimeError.External(
+          "ComposedStorageAdapter.Delete",
+          new InvalidOperationException(
+            $"Storage medium '{_medium.GetType().Name}' can't delete what it stores."
+          )
+        )
+      );
+
+  private sealed class StagedWrite(
+    ComposedStorageAdapter<TContainer, TRow> staged,
+    IStagedMedium medium
+  ) : IStagedWrite<TContainer>
+  {
+    public FlowIO<TContainer> Load() => staged.Load();
+
+    public FlowIO<FlowUnit> Publish() => medium.Publish();
+
+    public FlowIO<FlowUnit> Discard() => medium.Discard();
+  }
+
+  /// <inheritdoc/>
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
     FlowIO.LiftAsync<ValidationResult>(async ct =>
       await InspectInternal(ct, sampleSize, full: false).ConfigureAwait(false)
     );
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectDeep() =>
+  public FlowIO<ValidationResult> ProbeAllRows() =>
     FlowIO.LiftAsync<ValidationResult>(async ct =>
       await InspectInternal(ct, sampleSize: 0, full: true).ConfigureAwait(false)
     );
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() => _medium.InspectTarget();
+  public FlowIO<ValidationResult> ProbeWriteTarget() => _medium.ProbeWriteTarget();
 
   /// <inheritdoc/>
   /// <remarks>
@@ -255,12 +376,15 @@ public sealed class ComposedStorageAdapter<TContainer, TRow>
   public FlowIO<string> Fingerprint() =>
     _medium is ISupportsFingerprint fingerprintable
       ? fingerprintable.Fingerprint()
-      : FlowIO.Fail<string>(new RuntimeError.External(
+      : FlowIO.Fail<string>(
+        new RuntimeError.External(
           $"ComposedStorageAdapter.Fingerprint[{typeof(TRow).Name}]",
           new InvalidOperationException(
             $"Underlying storage medium '{_medium.GetType().Name}' does not implement "
-            + "ISupportsFingerprint; this composed adapter cannot produce a leaf fingerprint."
-          )));
+              + "ISupportsFingerprint; this composed adapter cannot produce a leaf fingerprint."
+          )
+        )
+      );
 
   // ── Inspection core ────────────────────────────────────────────────────
 

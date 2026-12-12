@@ -14,7 +14,5 @@ public partial class Catalog
   /// on the Parquet/IScalar gap.
   /// </remarks>
   public IItem<IEnumerable<ModelInputTableSchema>> ModelInputTable =>
-    CreateItem(() => Item.Of<IEnumerable<ModelInputTableSchema>>("ModelInputTable")
-      .Memory()
-      .Build());
+    Declare(Item.Of<IEnumerable<ModelInputTableSchema>>("ModelInputTable").Bind(b => b.Memory()));
 }

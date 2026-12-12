@@ -1,7 +1,7 @@
 using System.Text;
-using Flowthru.Extensions.Csv.Tests.Fixtures;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Csv;
+using Flowthru.Extensions.Csv.Tests.Fixtures;
 using Flowthru.Prelude;
 using SysIO = System.IO;
 
@@ -10,8 +10,8 @@ namespace Flowthru.Extensions.Csv.Tests;
 /// <summary>
 /// End-to-end tests for the
 /// <see cref="DirectoryStorageAdapter{T}"/> + per-file CSV adapter
-/// composition that backs <c>ItemFactory.Directory.Csv&lt;TRow&gt;</c>.
-/// Covers Load / Save / Exists / InspectShallow contracts under the
+/// composition that backs <c>b.Directory(f =&gt; f.Csv())</c>.
+/// Covers Load / Save / Exists / ProbeSample contracts under the
 /// directory-spread shape.
 /// </summary>
 [TestFixture]
@@ -32,8 +32,13 @@ public class DirectoryCsvStorageAdapterTests
   {
     if (SysIO.Directory.Exists(_tempDir))
     {
-      try { SysIO.Directory.Delete(_tempDir, recursive: true); }
-      catch { /* best effort */ }
+      try
+      {
+        SysIO.Directory.Delete(_tempDir, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -142,15 +147,31 @@ public class DirectoryCsvStorageAdapterTests
     var dir = new DirectoryOf<IEnumerable<FlatRow>>(
       new Dictionary<string, IEnumerable<FlatRow>>
       {
-        ["a.csv"] = new[] { new FlatRow { Id = 1, Name = "Alice", Value = 1.5 } },
-        ["b.csv"] = new[] { new FlatRow { Id = 2, Name = "Bob", Value = 2.5 } },
+        ["a.csv"] = new[]
+        {
+          new FlatRow
+          {
+            Id = 1,
+            Name = "Alice",
+            Value = 1.5,
+          },
+        },
+        ["b.csv"] = new[]
+        {
+          new FlatRow
+          {
+            Id = 2,
+            Name = "Bob",
+            Value = 2.5,
+          },
+        },
       }
     );
 
     await Adapter(_tempDir).Save(dir).Run();
 
-    var files = SysIO.Directory
-      .EnumerateFiles(_tempDir, "*.csv")
+    var files = SysIO
+      .Directory.EnumerateFiles(_tempDir, "*.csv")
       .Select(SysIO.Path.GetFileName)
       .OrderBy(n => n)
       .ToList();
@@ -165,14 +186,22 @@ public class DirectoryCsvStorageAdapterTests
     var dir = new DirectoryOf<IEnumerable<FlatRow>>(
       new Dictionary<string, IEnumerable<FlatRow>>
       {
-        ["fresh.csv"] = new[] { new FlatRow { Id = 1, Name = "Fresh", Value = 1.0 } },
+        ["fresh.csv"] = new[]
+        {
+          new FlatRow
+          {
+            Id = 1,
+            Name = "Fresh",
+            Value = 1.0,
+          },
+        },
       }
     );
 
     await Adapter(_tempDir).Save(dir).Run();
 
-    var files = SysIO.Directory
-      .EnumerateFiles(_tempDir, "*.csv")
+    var files = SysIO
+      .Directory.EnumerateFiles(_tempDir, "*.csv")
       .Select(SysIO.Path.GetFileName)
       .ToList();
     Assert.That(files, Is.EqualTo(new[] { "fresh.csv" }));
@@ -184,11 +213,29 @@ public class DirectoryCsvStorageAdapterTests
     var input = new DirectoryOf<IEnumerable<FlatRow>>(
       new Dictionary<string, IEnumerable<FlatRow>>
       {
-        ["one.csv"] = new[] { new FlatRow { Id = 1, Name = "X", Value = 1.0 } },
+        ["one.csv"] = new[]
+        {
+          new FlatRow
+          {
+            Id = 1,
+            Name = "X",
+            Value = 1.0,
+          },
+        },
         ["two.csv"] = new[]
         {
-          new FlatRow { Id = 2, Name = "Y", Value = 2.0 },
-          new FlatRow { Id = 3, Name = "Z", Value = 3.0 },
+          new FlatRow
+          {
+            Id = 2,
+            Name = "Y",
+            Value = 2.0,
+          },
+          new FlatRow
+          {
+            Id = 3,
+            Name = "Z",
+            Value = 3.0,
+          },
         },
       }
     );
@@ -207,31 +254,31 @@ public class DirectoryCsvStorageAdapterTests
     Assert.That(byBase["two.csv"], Has.Count.EqualTo(2));
   }
 
-  // ── InspectShallow ───────────────────────────────────────────────────
+  // ── ProbeSample ───────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectShallow_MissingDirectory_ReturnsInvalidResult()
+  public async Task ProbeSample_MissingDirectory_ReturnsInvalidResult()
   {
-    var result = await Adapter("/nonexistent/path/xyz_flowthru").InspectShallow(5).Run();
+    var result = await Adapter("/nonexistent/path/xyz_flowthru").ProbeSample(5).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.False);
   }
 
   [Test]
-  public async Task InspectShallow_ValidCsvFile_ReturnsValidResult()
+  public async Task ProbeSample_ValidCsvFile_ReturnsValidResult()
   {
     WriteCsv("data.csv", "Id,Name,Value\n1,Alice,1.5\n");
-    var result = await Adapter(_tempDir).InspectShallow(5).Run();
+    var result = await Adapter(_tempDir).ProbeSample(5).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.True);
   }
 
   [Test]
-  public async Task InspectShallow_SecondFileInvalid_ReturnsInvalidResult()
+  public async Task ProbeSample_SecondFileInvalid_ReturnsInvalidResult()
   {
     WriteCsv("a.csv", "Id,Name,Value\n1,Alice,1.5\n");
     WriteCsv("b.csv", "Id,Name,Value\nnot_a_number,Bob,2.5\n");
-    var result = await Adapter(_tempDir).InspectShallow(5).Run();
+    var result = await Adapter(_tempDir).ProbeSample(5).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.False);
   }

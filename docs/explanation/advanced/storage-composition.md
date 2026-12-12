@@ -42,127 +42,49 @@ var adapter = new ComposedStorageAdapter<IEnumerable<Company>, Company>(
 );
 ```
 
-## Storage Traits: Capability and Constraint Declaration
+## Storage Traits: Can It Be Read, Can It Be Written
 
-Each layer declares its capabilities through a `StorageTraits` property. This is a record struct with eight boolean flags:
+Each live layer says two things about itself through a `StorageTraits` property:
 
 ```csharp
-public record struct StorageTraits
+public record StorageTraits
 {
     public bool CanRead { get; init; } = true;
     public bool CanWrite { get; init; } = true;
-    public bool CanInspect { get; init; } = true;
-    public bool IsPersistent { get; init; } = true;
-    public bool RequiresNetwork { get; init; } = false;
-    public bool CanStream { get; init; } = false;
-    public bool CanAppend { get; init; } = false;
-    public bool IsTransactional { get; init; } = false;
 }
 ```
 
-### Baseline Semantics
-
-The default values encode **filesystem-file** semantics — the baseline data source that most developers understand intuitively:
-
-- **Constraints narrow from baseline**: A medium can be less capable (memory is not persistent, HTTP sources can't write)
-- **Capabilities widen beyond baseline**: A format can add features (CSV can stream, databases are transactional)
-
-This design means the common case requires no explicit trait configuration:
+Both default to `true`, so most layers set nothing. A layer narrows them: an HTTP medium can't be written, and Excel's format has no writer.
 
 ```csharp
-// Filesystem-file baseline — all defaults are correct
-public StorageTraits Traits => new StorageTraits();
-```
-
-### Trait Composition: AND Logic
-
-When `ComposedStorageAdapter` merges traits from medium and format, it uses AND logic — the most restrictive constraint wins, and only capabilities supported by *both* layers are available:
-
-```csharp
-public StorageTraits Traits
+public class ExcelFormatSerializer<TRow> : IFormatRowReader<TRow>
 {
-    get
-    {
-        var mediumTraits = _medium.Traits;
-        var formatTraits = _format.Traits;
-        
-        return new StorageTraits
-        {
-            CanRead = mediumTraits.CanRead && formatTraits.CanRead,
-            CanWrite = mediumTraits.CanWrite && formatTraits.CanWrite,
-            CanStream = mediumTraits.CanStream && formatTraits.CanStream,
-            // ... all 8 traits merged this way
-        };
-    }
+    public StorageTraits Traits => new() { CanWrite = false };
+    // … DeserializeRows
 }
 ```
 
-**Why AND logic?** A composed adapter can only do what *both* layers support:
+`ComposedStorageAdapter` combines them: it can be read when its medium can, and written when its medium can and its format has a writer that writes.
 
-- CSV format can stream, but memory medium has the full dataset loaded → `CanStream = false`
-- File medium persists data, but Excel format is read-only → `CanWrite = false`
-- Network medium requires connectivity, local format doesn't → `RequiresNetwork = true` (constraint propagates)
+Everything else a store can do is not a trait. Persistence, streaming, bulk transfer, staging, deletion: each is a [capability interface](#item-level-constraints-and-opt-ins) a binding's format or medium half implements, which a Catalog Developer asks for with an opt-in and the compiler checks on every environment's binding. A format that genuinely reads row by row implements `IFormatStreamReader<TRow>`; `FT1201` reports one that buffers its whole input anyway.
 
-### Practical Examples
+## Item-Level Constraints and Opt-ins
 
-**Read-only format (Excel):**
-```csharp
-public class ExcelFormatSerializer<TRow> : IFormatSerializer<TRow>
-{
-    public StorageTraits Traits => new StorageTraits { CanWrite = false };
-    // All other traits use filesystem baseline defaults
-}
-```
-
-**Non-persistent medium (in-memory):**
-```csharp
-public class MemoryStorageMedium : IStorageMedium
-{
-    public StorageTraits Traits => new StorageTraits { IsPersistent = false };
-}
-```
-
-**Network-dependent, transactional adapter (database):**
-```csharp
-public class EFCoreStorageAdapter<T> : IStorageAdapter<IEnumerable<T>>
-{
-    public StorageTraits Traits { get; }
-    
-    public EFCoreStorageAdapter(DbContext context, bool readOnly)
-    {
-        Traits = new StorageTraits
-        {
-            CanWrite = !readOnly,
-            RequiresNetwork = true,
-            IsTransactional = true,
-            CanStream = true  // EF Core supports streaming queries
-        };
-    }
-}
-```
-
-## Catalog-Level Constraint Narrowing
-
-After adapter creation, pipeline authors can further constrain catalog entries using `Item<T>.Constrain()`:
+Traits describe whether an adapter can be read and written. They don't decide what an item may do: an item's constraints and opt-ins are declared on its builder chain, alongside `.Check(…)` and `.Bind(…)`, and checked against the declaration, not against the adapter the selected environment built.
 
 ```csharp
-public IItem<IEnumerable<Company>> Companies => GetOrCreateEntry(() =>
-    ItemFactory.Enumerable.Csv<Company>("companies", "data/companies.csv")
-        .Constrain(traits => traits with { CanWrite = false })
-);
+public IItem<IEnumerable<Company>> Companies =>
+  Declare(
+    Item.Of<IEnumerable<Company>>("Companies")
+      .ReadOnly()
+      .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("data/companies.csv"))
+  );
 ```
 
-The `Constrain()` method enforces a **one-way ratchet**: you can only make entries *more* restrictive, never *less*. Attempting to grant capabilities the adapter doesn't support throws `InvalidOperationException` during catalog initialization:
+There are two kinds:
 
-```csharp
-// ❌ Runtime error: adapter doesn't support streaming
-csvEntry.Constrain(traits => traits with { CanStream = true })
-
-// ✅ Valid: narrowing constraint
-csvEntry.Constrain(traits => traits with { CanWrite = false })
-```
-
-This fail-fast behavior catches configuration errors during pipeline construction (pre-flight phase), not during node execution.
+- **Constraints** (`.ReadOnly()`, `.WriteOnly()`, `.MaxWriters(n)`, `.MaxReaders(n)`) say how flows may use the item. Any binding satisfies them. The analyzers report a step that writes a read-only item (`FT1102`) or reads a write-only one (`FT1415`), and hermetic pre-flight reports what the analyzers can't see (`FT3010`). At run time a read-only item refuses `Save` and withholds its bulk-import and streaming-sink write paths, a write-only item refuses `Load`, and a ceiling lowers the capacity the scheduler sees for the item's backing service.
+- **Opt-ins** (`.Persistent()`, `.Streamable()` and the other capability opt-ins) say what every binding must provide. They are types, not traits: a binding's medium half implements `IPersistentMedium`, say, and the compiler rejects a `Bind` arm whose binding doesn't. An item has a capability only through its opt-in: a bulk transfer's streaming rung uses the source's `.Streamable()` and the target's `.StreamingSink()`, its native rung the source's `.BulkExportable()` and the target's `.BulkImportable()`, and `.Transient()` deletes through the delete its binding builds, never through what the live adapter happens to implement.
 
 ## Multiplicative Flexibility
 
@@ -186,7 +108,7 @@ Rather than a deep class hierarchy of storage adapters, Flowthru uses compositio
 
 ### 2. Fail-Fast Validation
 
-Trait constraints surface at catalog initialization, not at node execution. If a pipeline tries to write to a read-only source, it fails *before* processing any data.
+An item's constraints surface at build time where the analyzers can see them, and at hermetic pre-flight otherwise, not at step execution. If a flow tries to write to a read-only item, it fails *before* processing any data.
 
 ### 3. Explicit Over Implicit
 
@@ -204,7 +126,7 @@ The trait system solves all three:
 
 - **Composable**: Eight independent boolean flags
 - **Queryable**: `adapter.Traits.CanWrite` checked before operation
-- **Fail-fast**: `Item.Constrain()` validates at initialization
+- **Fail-fast**: an item's constraints (`.ReadOnly()`, …) are checked at build time and hermetic pre-flight
 
 The old interfaces remain as `[Obsolete]` for backward compatibility but have no effect on pipeline behavior.
 
@@ -218,5 +140,5 @@ The storage architecture is implemented in:
 - `src/core/Flowthru/Data/Storage/Medium/` — medium implementations with traits
 - `src/core/Flowthru/Data/Storage/Format/` — format serializers with traits
 
-Catalog entry factories (`ItemFactory.Enumerable.Csv<T>(...)`) construct composed adapters with sensible defaults. Extension authors creating custom adapters should declare traits that accurately reflect their capabilities.
+Format bindings (`.Bind(b => b.Csv())`) construct composed adapters with sensible defaults. Extension authors creating custom adapters should declare traits that accurately reflect their capabilities.
 

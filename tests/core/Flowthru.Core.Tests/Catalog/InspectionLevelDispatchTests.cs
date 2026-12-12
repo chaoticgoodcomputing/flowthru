@@ -1,4 +1,5 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Prelude;
@@ -8,25 +9,11 @@ namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>
 /// Tests for <see cref="PreFlightPipeline"/>'s level-based dispatch onto a
-/// catalog item's <c>Inspect*</c> methods. The pipeline picks
-/// <see cref="IItem.InspectShallow(int)"/>, <see cref="IItem.InspectDeep"/>,
-/// or <see cref="IItem.InspectTarget"/> from the caller-requested
-/// <see cref="InspectionLevel"/>, capped by the item's optional
-/// <see cref="IItem.MaxInspectionLevel"/>. The <c>None</c> level (whether
-/// global or via cap) skips inspection entirely.
+/// catalog item's built-in check probes. The run's
+/// <see cref="InspectionLevel"/> picks the pre-flight tiers; each declared
+/// built-in runs at its tier through the <see cref="BuiltinProbe"/> that
+/// answers it. <c>None</c> skips inspection entirely.
 /// </summary>
-/// <remarks>
-/// <para>
-/// Ports the intent of the old <c>IItemValidateDimDispatchTests</c>. The old
-/// dispatch lived on a default interface member on <c>INode.Validate()</c>
-/// that read the implementer's <c>PreferredInspectionLevel</c>; the FP
-/// rewrite moved the level-selection decision into the pipeline itself.
-/// <see cref="MaxInspectionLevelTests"/> covers the cap interaction with a
-/// global <c>Deep</c> level — this fixture pins the remaining global-level
-/// branches (Shallow, Target, None) and the Math.Min relationship between
-/// global and cap.
-/// </para>
-/// </remarks>
 [TestFixture]
 public class InspectionLevelDispatchTests
 {
@@ -35,7 +22,7 @@ public class InspectionLevelDispatchTests
   // ─────────────────────────────────────────────────────────────────────────
 
   [Test]
-  public async Task PreFlight_GlobalShallow_DispatchesToInspectShallow()
+  public async Task PreFlight_GlobalShallow_DispatchesToProbeSample()
   {
     var probe = new InspectionProbeItem<int>("shallow-target");
 
@@ -43,12 +30,15 @@ public class InspectionLevelDispatchTests
       .Run(BuildSingleStepFlow(probe), inspectionLevel: InspectionLevel.Shallow)
       .Run();
 
-    Assert.That(probe.LastInvoked, Is.EqualTo("InspectShallow"),
-      "A global Shallow level must route to InspectShallow on uncapped items.");
+    Assert.That(
+      probe.LastInvoked,
+      Is.EqualTo("ProbeSample"),
+      "A global Shallow level must route to ProbeSample."
+    );
   }
 
   [Test]
-  public async Task PreFlight_GlobalDeep_DispatchesToInspectDeep()
+  public async Task PreFlight_GlobalDeep_DispatchesToProbeAllRows()
   {
     var probe = new InspectionProbeItem<int>("deep-target");
 
@@ -56,21 +46,81 @@ public class InspectionLevelDispatchTests
       .Run(BuildSingleStepFlow(probe), inspectionLevel: InspectionLevel.Deep)
       .Run();
 
-    Assert.That(probe.LastInvoked, Is.EqualTo("InspectDeep"),
-      "A global Deep level must route to InspectDeep on uncapped items.");
+    Assert.That(
+      probe.LastInvoked,
+      Is.EqualTo("ProbeAllRows"),
+      "A global Deep level must route to ProbeAllRows."
+    );
   }
 
   [Test]
-  public async Task PreFlight_GlobalTarget_DispatchesToInspectTarget()
+  public async Task PreFlight_DeclaredWriteTarget_DispatchesToProbeWriteTarget()
   {
-    var probe = new InspectionProbeItem<int>("target-target");
+    // Built-ins are opt-in (2026-11-30): the write-target probe runs on an
+    // item that declares it, at its tier (the sample tier), not because of
+    // the level.
+    var probe = new InspectionProbeItem<int>(
+      "target-target",
+      BuiltinChecks.WriteTargetShouldBeReachable
+    );
 
     await PreFlightPipeline
-      .Run(BuildSingleStepFlow(probe), inspectionLevel: InspectionLevel.Target)
+      .Run(BuildSingleStepFlow(probe), inspectionLevel: InspectionLevel.Shallow)
       .Run();
 
-    Assert.That(probe.LastInvoked, Is.EqualTo("InspectTarget"),
-      "A global Target level must route to InspectTarget on uncapped items.");
+    Assert.That(
+      probe.LastInvoked,
+      Is.EqualTo("ProbeWriteTarget"),
+      "An Auto write-target check runs in the sample tier."
+    );
+  }
+
+  [Test]
+  public void InspectionLevel_IsOnlyTheRunDepth()
+  {
+    // The write-target rung (Target) became BuiltinProbe.WriteTarget (33g).
+    Assert.That(Enum.GetNames<InspectionLevel>(), Is.EqualTo(new[] { "None", "Shallow", "Deep" }));
+  }
+
+  [Test]
+  public async Task PreFlight_NoDeclaredBuiltin_ProbesNothing()
+  {
+    var probe = new InspectionProbeItem<int>("bare");
+    var bare = new BareItem<int>(probe);
+
+    await PreFlightPipeline
+      .Run(BuildSingleStepFlow(bare), inspectionLevel: InspectionLevel.Deep)
+      .Run();
+
+    Assert.That(probe.LastInvoked, Is.Null, "An item that declares no built-in runs none.");
+  }
+
+  /// <summary>The probe item, declaring no built-in checks.</summary>
+  private sealed class BareItem<T>(InspectionProbeItem<T> inner) : IItem<T>, IHasBuiltinChecks
+  {
+    public global::Flowthru.Data.Storage.StorageFacets StorageFacets =>
+      global::Flowthru.Data.Storage.StorageFacets.None;
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
+      Flowthru.Data.Quality.ItemChecking.None;
+
+    public string Label => inner.Label;
+    public NodeTraits Traits => inner.Traits;
+    public Type DataType => inner.DataType;
+    public BuiltinCheckSet Builtins => BuiltinCheckSet.Empty;
+
+    public FlowIO<T> Load() => inner.Load();
+
+    public FlowIO<FlowUnit> Save(T data) => inner.Save(data);
+
+    public FlowIO<bool> Exists() => inner.Exists();
+
+    public FlowIO<BuiltinCheckRun> RunBuiltinChecks(BuiltinProbe probe, int sampleSize = 100) =>
+      inner.RunBuiltinChecks(probe, sampleSize);
+
+    public FlowIO<ValidationResult> Validate() => inner.Validate();
   }
 
   [Test]
@@ -82,89 +132,97 @@ public class InspectionLevelDispatchTests
       .Run(BuildSingleStepFlow(probe), inspectionLevel: InspectionLevel.None)
       .Run();
 
-    Assert.That(probe.LastInvoked, Is.Null,
-      "A global None level must skip inspection on every input — no Inspect* call.");
-  }
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // Global × Cap interaction — Math.Min(global, cap)
-  // ─────────────────────────────────────────────────────────────────────────
-
-  [Test]
-  public async Task PreFlight_GlobalShallow_CapDeep_RunsShallow()
-  {
-    // The cap is the ceiling, not the floor — when the global level is
-    // already below the cap, the global wins.
-    var probe = new InspectionProbeItem<int>("shallow-under-deep-cap");
-    var capped = probe.WithMaxInspectionLevel(InspectionLevel.Deep);
-
-    await PreFlightPipeline
-      .Run(BuildSingleStepFlow(capped), inspectionLevel: InspectionLevel.Shallow)
-      .Run();
-
-    Assert.That(probe.LastInvoked, Is.EqualTo("InspectShallow"),
-      "min(Shallow=1, Deep=2) = Shallow; the cap should not promote.");
-  }
-
-  [Test]
-  public async Task PreFlight_GlobalDeep_CapTarget_RunsDeep()
-  {
-    // Likewise — Deep < Target by enum value, so the global wins.
-    var probe = new InspectionProbeItem<int>("deep-under-target-cap");
-    var capped = probe.WithMaxInspectionLevel(InspectionLevel.Target);
-
-    await PreFlightPipeline
-      .Run(BuildSingleStepFlow(capped), inspectionLevel: InspectionLevel.Deep)
-      .Run();
-
-    Assert.That(probe.LastInvoked, Is.EqualTo("InspectDeep"),
-      "min(Deep=2, Target=3) = Deep; the cap should not promote.");
+    Assert.That(
+      probe.LastInvoked,
+      Is.Null,
+      "A global None level must skip inspection on every input — no built-in check runs."
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
   // Probe item — records which Inspect method was invoked.
   // ─────────────────────────────────────────────────────────────────────────
 
-  private sealed class InspectionProbeItem<T> : IItem<T>
+  private sealed class InspectionProbeItem<T> : IItem<T>, IHasBuiltinChecks
   {
-    public InspectionProbeItem(string label) => Label = label;
+    public global::Flowthru.Data.Storage.StorageFacets StorageFacets =>
+      global::Flowthru.Data.Storage.StorageFacets.None;
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
+      Flowthru.Data.Quality.ItemChecking.None;
+
+    public InspectionProbeItem(string label, params string[] builtins)
+    {
+      Label = label;
+      foreach (var builtin in builtins.Length > 0 ? builtins : ReadSide)
+        Builtins = Builtins.Add(new BuiltinCheck(builtin, CheckAt.Auto));
+    }
+
+    private static readonly string[] ReadSide =
+    [
+      BuiltinChecks.ShouldExist,
+      BuiltinChecks.ShouldConformToSchema,
+      BuiltinChecks.EveryRowShouldDeserialize,
+    ];
+
+    public BuiltinCheckSet Builtins { get; } = BuiltinCheckSet.Empty;
 
     public string Label { get; }
     public NodeTraits Traits => new() { CanInspect = true };
     public Type DataType => typeof(T);
     public string? LastInvoked { get; private set; }
 
-    public FlowIO<T> Load() => FlowIO.Fail<T>(
-      new Flowthru.Validation.Runtime.RuntimeError.External("probe-load", new NotImplementedException())
-    );
-    public FlowIO<FlowUnit> Save(T data) => FlowIO.Fail<FlowUnit>(
-      new Flowthru.Validation.Runtime.RuntimeError.External("probe-save", new NotImplementedException())
-    );
+    public FlowIO<T> Load() =>
+      FlowIO.Fail<T>(
+        new Flowthru.Validation.Runtime.RuntimeError.External(
+          "probe-load",
+          new NotImplementedException()
+        )
+      );
+
+    public FlowIO<FlowUnit> Save(T data) =>
+      FlowIO.Fail<FlowUnit>(
+        new Flowthru.Validation.Runtime.RuntimeError.External(
+          "probe-save",
+          new NotImplementedException()
+        )
+      );
+
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
 
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100)
+    public FlowIO<BuiltinCheckRun> RunBuiltinChecks(BuiltinProbe probe, int sampleSize = 100) =>
+      (
+        probe switch
+        {
+          BuiltinProbe.AllRows => ProbeAllRows(),
+          BuiltinProbe.WriteTarget => ProbeWriteTarget(),
+          _ => ProbeSample(sampleSize),
+        }
+      ).Map(result => new BuiltinCheckRun(result, []));
+
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize = 100)
     {
-      LastInvoked = "InspectShallow";
-      return FlowIO.Pure(ValidationResult.Success());
-    }
-    public FlowIO<ValidationResult> InspectDeep()
-    {
-      LastInvoked = "InspectDeep";
-      return FlowIO.Pure(ValidationResult.Success());
-    }
-    public FlowIO<ValidationResult> InspectTarget()
-    {
-      LastInvoked = "InspectTarget";
+      LastInvoked = "ProbeSample";
       return FlowIO.Pure(ValidationResult.Success());
     }
 
-    public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
-    public FlowIO<FlowUnit> SaveUntyped(object data) => Save((T)data);
-    public FlowIO<ValidationResult> Validate() => InspectShallow();
+    public FlowIO<ValidationResult> ProbeAllRows()
+    {
+      LastInvoked = "ProbeAllRows";
+      return FlowIO.Pure(ValidationResult.Success());
+    }
+
+    public FlowIO<ValidationResult> ProbeWriteTarget()
+    {
+      LastInvoked = "ProbeWriteTarget";
+      return FlowIO.Pure(ValidationResult.Success());
+    }
+
+    public FlowIO<ValidationResult> Validate() => ProbeSample();
   }
 
   private static BuiltFlow BuildSingleStepFlow<T>(IItem<T> input) =>
-    FlowBuilder.CreateFlow("dispatch-test", b =>
-      b.AddStep<T>("consume", _ => { }, input)
-    );
+    FlowBuilder.CreateFlow("dispatch-test", b => b.AddStep<T>("consume", _ => { }, input));
 }

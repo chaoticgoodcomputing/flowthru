@@ -1,5 +1,6 @@
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Csv;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Extensions.Csv.Tests;
@@ -10,6 +11,7 @@ namespace Flowthru.Extensions.Csv.Tests;
 /// full law set (round-trip, wire-format inspection, unknown-string
 /// failure, undeclared-int failure) applies.
 /// </summary>
+[LawsSubject(typeof(CsvFormatSerializer<>))]
 public sealed class CsvSerializedEnumLaws : ISerializedEnumLaws
 {
   /// <inheritdoc/>

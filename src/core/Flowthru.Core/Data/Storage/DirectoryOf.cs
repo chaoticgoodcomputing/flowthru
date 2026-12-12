@@ -7,8 +7,8 @@ namespace Flowthru.Data.Storage;
 /// keyed by full file path. Each entry is one independent unit of
 /// <typeparamref name="T"/>; the directory holds N units of the same
 /// shape. Backing container for
-/// <see cref="DirectoryStorageAdapter{T}"/> and the
-/// <c>ItemFactory.DirectoryOf</c> family of smart constructors.
+/// <see cref="DirectoryStorageAdapter{T}"/>, which items bound with
+/// <c>b.Directory(f =&gt; …)</c> read and write.
 /// </summary>
 /// <typeparam name="T">
 /// Payload type for each file — e.g., <c>byte[]</c> for one binary
@@ -37,15 +37,18 @@ public sealed class DirectoryOf<T> : IReadOnlyDictionary<string, T>
 
   public DirectoryOf(IDictionary<string, T> entries)
   {
-    if (entries is null) throw new ArgumentNullException(nameof(entries));
+    if (entries is null)
+      throw new ArgumentNullException(nameof(entries));
     _entries = new Dictionary<string, T>(entries, StringComparer.Ordinal);
   }
 
   public DirectoryOf(IEnumerable<KeyValuePair<string, T>> entries)
   {
-    if (entries is null) throw new ArgumentNullException(nameof(entries));
+    if (entries is null)
+      throw new ArgumentNullException(nameof(entries));
     _entries = new Dictionary<string, T>(StringComparer.Ordinal);
-    foreach (var kvp in entries) _entries.Add(kvp.Key, kvp.Value);
+    foreach (var kvp in entries)
+      _entries.Add(kvp.Key, kvp.Value);
   }
 
   public static DirectoryOf<T> Empty { get; } =
@@ -55,8 +58,12 @@ public sealed class DirectoryOf<T> : IReadOnlyDictionary<string, T>
   public IEnumerable<string> Keys => _entries.Keys;
   public IEnumerable<T> Values => _entries.Values;
   public int Count => _entries.Count;
+
   public bool ContainsKey(string key) => _entries.ContainsKey(key);
+
   public bool TryGetValue(string key, out T value) => _entries.TryGetValue(key, out value!);
+
   public IEnumerator<KeyValuePair<string, T>> GetEnumerator() => _entries.GetEnumerator();
+
   IEnumerator IEnumerable.GetEnumerator() => _entries.GetEnumerator();
 }

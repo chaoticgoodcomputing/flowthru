@@ -35,24 +35,28 @@ public static class StepDiagnostics
 
   /// <summary>
   /// FT1102: a step's <c>outputs:</c> argument is (or contains) a value
-  /// whose type implements <c>IReadOnlyItem&lt;T&gt;</c>. Read-only
-  /// items — the canonical example being
-  /// <c>Flowthru.Data.Catalog.Configuration.ConfigurationItem&lt;T&gt;</c> —
-  /// always fail on <c>Save</c>, so wiring them as a step output is a
-  /// runtime failure the type system can catch at build time.
+  /// whose type implements <c>IReadOnlyItem&lt;T&gt;</c>, a catalog
+  /// member declared in this compilation whose declaration binds it with
+  /// Flowthru's <c>FromConfiguration</c>, or a catalog item whose declaration
+  /// is <c>.ReadOnly()</c> (read from source in this compilation, or from the
+  /// generated <c>DeclaredCapabilitiesAttribute</c> of another). Read-only
+  /// items always fail on <c>Save</c>, so wiring them as a step output is a
+  /// failure the analyzer can catch at build time.
   /// </summary>
   public static readonly DiagnosticDescriptor ReadOnlyItemInOutputPosition =
     new(
       id: "FT1102",
       title: "Read-only catalog item used as step output",
-      messageFormat: "Item '{0}' implements IReadOnlyItem<T> and cannot be a step output. "
-        + "Read-only items (e.g. ConfigurationItem<T>) are inputs only — Save always fails. "
+      messageFormat: "Item '{0}' is read-only and cannot be a step output. "
+        + "Read-only items (IReadOnlyItem<T>, items declared .ReadOnly(), or items bound with "
+        + "b.FromConfiguration()) are inputs only — Save always fails. "
         + "Replace the outputs argument with a writable item, or remove the step's write side-effect.",
       category: Category,
       defaultSeverity: DiagnosticSeverity.Error,
       isEnabledByDefault: true,
       description: "Read-only catalog items declare their read-only contract via the IReadOnlyItem<T> "
-        + "marker. Passing one to FlowBuilder.AddStep's outputs parameter would only fail at runtime "
+        + "marker, with .ReadOnly() on their declaration, or by being bound to configuration "
+        + "(b.FromConfiguration()). Passing one to FlowBuilder.AddStep's outputs parameter would only fail later "
         + "during Save — the analyzer pushes that error to build-time so the user sees it as a "
         + "compile error, not a wasted pipeline run. To opt out of this check, narrow the item's "
         + "static type to IItem<T> before passing it."
@@ -80,7 +84,7 @@ public static class StepDiagnostics
       isEnabledByDefault: true,
       description: "Per Phase 9 of the smart-caching/extensibility RFCs, step extensions that ship "
         + "to NuGet must cover Singleton and Enumerable container shapes at minimum so that catalog "
-        + "items of either shape (including ConfigurationItem<T> scalars) can flow into the extension. "
+        + "items of either shape (including configuration-bound scalars) can flow into the extension. "
         + "Authors iterating on a new extension can set Status = InDevelopment to downgrade the "
         + "diagnostic to a warning until the extension's algebra is complete."
     );

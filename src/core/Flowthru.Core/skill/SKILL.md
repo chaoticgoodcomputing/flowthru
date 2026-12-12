@@ -25,7 +25,7 @@ Read the deep guides **on demand, not eagerly**: [flow-developers.md](flow-devel
 Flowthru requires **code shapes**, not folder layouts. The only structural requirements are:
 
 - A schema is a `[FlowthruSchema] public partial record`.
-- A catalog is a class deriving `CatalogAbstract`, exposing `IItem<T>` properties via `CreateItem(...)`.
+- A catalog is a class deriving `CatalogAbstract`, exposing `IItem<T>` properties via `Declare(Item.Of<T>("label").Bind(b => …))`.
 - A step is a `[FlowthruStep] public static class` with a `Create(deps) => input => output` method.
 - A flow is built with `FlowBuilder.CreateFlow(...)` and returns an immutable `BuiltFlow`.
 - Flows register in the host via `services.AddFlowthru(b => b.RegisterCatalog(...).RegisterFlow(...))`.
@@ -39,7 +39,7 @@ Tasks are ordinarily: *"I have X input data, and I want Y output data."* Given t
 1. **Plan the transformation steps** — the discrete transforms from input to output.
 2. **Plan the intermediate shapes** — the data between each step.
 3. **Write the schemas** — see [catalog-developers.md](catalog-developers.md).
-4. **Create the catalog items** referencing those schemas — see [catalog-developers.md](catalog-developers.md).
+4. **Create the catalog items** referencing those schemas, declaring the built-in checks each needs (inputs: `.CheckConformsToSchema()`; "should exist" runs on every item without declaring it) — see [catalog-developers.md](catalog-developers.md).
 5. **Write the steps** — see [flow-developers.md](flow-developers.md).
 6. **Wire the flow** — steps to items, typed end to end — see [flow-developers.md](flow-developers.md).
 7. **Register the flow** in the host's `AddFlowthru(...)` block.

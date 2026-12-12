@@ -103,7 +103,10 @@ public static class PythonStepCacheRegistry
     if (string.IsNullOrWhiteSpace(pyFilePath))
       throw new ArgumentException("PyFilePath must not be empty.", nameof(pyFilePath));
 
-    _entries[Key(module, function)] = new Entry(pyFilePath, lockfileCandidates ?? Array.Empty<string>());
+    _entries[Key(module, function)] = new Entry(
+      pyFilePath,
+      lockfileCandidates ?? Array.Empty<string>()
+    );
   }
 
   /// <summary>
@@ -113,8 +116,10 @@ public static class PythonStepCacheRegistry
   /// </summary>
   public static Entry? Lookup(string module, string function)
   {
-    if (string.IsNullOrWhiteSpace(module)) return null;
-    if (string.IsNullOrWhiteSpace(function)) return null;
+    if (string.IsNullOrWhiteSpace(module))
+      return null;
+    if (string.IsNullOrWhiteSpace(function))
+      return null;
     return _entries.TryGetValue(Key(module, function), out var e) ? e : null;
   }
 
@@ -126,6 +131,5 @@ public static class PythonStepCacheRegistry
   /// </summary>
   internal static void ClearForTests() => _entries.Clear();
 
-  private static string Key(string module, string function) =>
-    module + "." + function;
+  private static string Key(string module, string function) => module + "." + function;
 }

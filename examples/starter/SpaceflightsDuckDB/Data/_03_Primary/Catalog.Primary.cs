@@ -11,8 +11,12 @@ public partial class Catalog
 {
   /// <summary>Unified model input table combining shuttle, company, and review data.</summary>
   public IItem<IEnumerable<ModelInputTableSchema>> ModelInputTable =>
-    CreateItem(() => Item.Of<IEnumerable<ModelInputTableSchema>>("ModelInputTable")
-      .Parquet()
-      .AtPath($"{_basePath}/_03_Primary/Datasets/model_input_table.parquet")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<ModelInputTableSchema>>("ModelInputTable")
+        // The DuckDB transforms read or write it in place.
+        .ByteAddressable()
+        .Bind(b =>
+          b.Parquet().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/model_input_table.parquet")
+        )
+    );
 }

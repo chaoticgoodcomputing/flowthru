@@ -141,7 +141,7 @@ Both are pre-flight failures. Both surface as cases on `DependencyAnalyzer.Resul
 
 The name *algebra* matters. Construction returns a description, not an action: a `BuiltFlow` is a value you can inspect, slice, persist, or run multiple times. Construction itself is total — the only way `Build()` fails is by raising `FlowBuildException` for one of `DependencyAnalyzer`'s closed-sum violation cases, and even those are pre-flight, not runtime.
 
-The runtime — [`ParallelFlowScheduler`](/src/core/Flowthru.Core/Flow/ParallelFlowScheduler.cs) — interprets the `BuiltFlow` by walking the topological order, calling `step.Execute().Run(ct)` on each, and collecting `EffResult<FlowUnit>`s into [`StepResult`](/src/core/Flowthru.Core/Flow/StepResult.cs) (another closed sum: `Succeeded | Failed | Skipped`). The scheduler does not know about the FP types beyond `EffResult` pattern-matching — interpretation is straightforward by design, because the description side carries all the structure.
+The runtime — [`ParallelFlowScheduler`](/src/core/Flowthru.Core/Flow/ParallelFlowScheduler.cs) — interprets the `BuiltFlow` by walking the topological order, calling `step.Execute(run.For(step)).Run(ct)` on each, where `run` is the run's state (its marks, check cache, state lock and clock), passed down rather than read from ambient context, and collecting `EffResult<FlowUnit>`s into [`StepResult`](/src/core/Flowthru.Core/Flow/StepResult.cs) (another closed sum: `Succeeded | Failed | Skipped`). The scheduler does not know about the FP types beyond `EffResult` pattern-matching — interpretation is straightforward by design, because the description side carries all the structure.
 
 This separation — **build a description, then interpret it** — is what makes the same `BuiltFlow` runnable in the parallel scheduler, in dry-run mode, sliced to a subgraph, or by a future scheduler we haven't written yet. None of those interpreters need to be aware of each other.
 
@@ -153,32 +153,50 @@ There are four such points, in roughly increasing depth:
 
 ### 2.1 New formats and storage mediums
 
-The most common extension shape: support for CSV, Parquet, Excel, EFCore, HTTP. Look at [Flowthru.Extensions.Csv/Data/Catalog/CsvItemFactoryExtensions.cs](/src/extensions/Flowthru.Extensions.Csv/Data/Catalog/CsvItemFactoryExtensions.cs) for the canonical shape:
+The most common extension shape: support for CSV, Parquet, Excel, EFCore, HTTP. Look at [Flowthru.Extensions.Csv/Data/Catalog/CsvFormat.cs](/src/extensions/Flowthru.Extensions.Csv/Data/Catalog/CsvFormat.cs) and [CsvExtensions.cs](/src/extensions/Flowthru.Extensions.Csv/Data/Catalog/CsvExtensions.cs) for the canonical shape:
 
 ```csharp
 namespace Flowthru.Data.Catalog;   // *Core's* namespace, not the extension's
 
-public static class CsvItemFactoryExtensions
+public static class CsvExtensions
 {
-  public static IItem<IEnumerable<TRow>> Csv<TRow>(
-    this EnumerableItemFactory _,
-    string label, string filePath, …)
-    where TRow : notnull, IFlatSchema, ITextSerializable
-    => new Item<IEnumerable<TRow>>(
-         label,
-         new ComposedStorageAdapter<IEnumerable<TRow>, TRow>(
-           new FileStorageMedium(filePath),
-           new CsvFormatSerializer<TRow>(),
-           new EnumerableContainerAdapter<TRow>()));
+  // The entry point Catalog Developers call: .Bind(b => b.Csv().AtPath(…))
+  public static CsvFormat<TRow> Csv<TRow>(this BindingBuilder<IEnumerable<TRow>> builder)
+    where TRow : notnull, IFlatSchema, ITextSerializable => new();
+}
+
+// The format half of a file binding. AtPath(…), or a medium's own method
+// (.OnS3(bucket).At(key)), joins it with the medium half.
+public sealed record CsvFormat<TRow>
+  : FileFormat<IEnumerable<TRow>, CsvFormat<TRow>>,
+    IStreamableBinding<TRow>          // a capability: CSV reads as a stream
+  where TRow : notnull, IFlatSchema, ITextSerializable
+{
+  protected override CsvFormat<TRow> Self => this;
+
+  public override string Format => "csv";
+
+  // Called only for the selected environment, over the live medium the
+  // medium half built.
+  public override IStorageAdapter<IEnumerable<TRow>> CreateAdapter(
+    IStorageMedium medium, BindingContext context) =>
+    new ComposedStorageAdapter<IEnumerable<TRow>, TRow>(
+      medium,
+      new CsvFormatSerializer<TRow>(),
+      new EnumerableContainerAdapter<TRow>());
+
+  public ISupportsStreamingView<TRow> CreateStreamingView(BindingContext context) => …;
 }
 ```
 
 A few things to notice:
 
-- The extension method hangs off [`EnumerableItemFactory`](/src/core/Flowthru.Core/Data/Catalog/ItemFactory.cs) — a *factory anchor* that exists specifically so extensions can attach smart constructors. Core ships JSON and Memory by extension methods on the same anchor; extensions add CSV, Parquet, EFCore, etc. End users see a uniform `ItemFactory.Enumerable.<format>(…)` surface.
+- The extension method hangs off [`BindingBuilder<T>`](/src/core/Flowthru.Core/Data/Catalog/Binding.cs), the `b` in `.Bind(b => …)`. It returns a *binding description*: inspectable data (format, location, options) with no I/O. Core turns the description into a live adapter only when the catalog declares the item, after configuration overrides (`Flowthru:Catalog:<Label>:<Key>`) have been applied and a local path's root has been resolved to its directory. Service-backed stores hang off `b.Using<TService>()` instead, so the service is named in the description and resolved from DI later.
 - The generic constraints (`IFlatSchema`, `ITextSerializable`) come from the schema source generator's marker interfaces — that's how "you can't save a nested schema as CSV" becomes a build error rather than a runtime check. The extension does not have to police this itself; the type system does.
 - Composition is preferred where possible: `ComposedStorageAdapter` combines a [medium](/src/core/Flowthru.Core/Data/Storage/IStorageMedium.cs), a [format](/src/core/Flowthru.Core/Data/Storage/IFormatSerializer.cs), and a [container](/src/core/Flowthru.Core/Data/Storage/IContainerAdapter.cs). New format × existing mediums (or vice versa) costs one implementation, not M×N. See [storage-composition.md](./storage-composition.md) for the full picture.
-- For storage shapes where composition doesn't apply — databases, HTTP — implementations satisfy [`IStorageAdapter<T>`](/src/core/Flowthru.Core/Data/Storage/IStorageAdapter.cs) directly. EFCore in [EFCoreStorageAdapter.cs](/src/extensions/Flowthru.Extensions.EFCore/Data/Storage/EFCore/EFCoreStorageAdapter.cs) is the canonical example.
+- A new medium (where the bytes live) is a [`Medium<TSelf>`](/src/core/Flowthru.Core/Data/Catalog/Medium.cs) record with an entry method on every file format, and a factory its `UseX()` registers; [S3Medium.cs](/src/extensions/Flowthru.Extensions.AWS.S3/Data/Catalog/S3Medium.cs) is the canonical example.
+- What a binding can do (stream, stage, expose its bytes) is a capability interface on the half that provides it. The Catalog Developer opts in on the item, and the compiler checks every binding against it.
+- For storage shapes where composition doesn't apply — databases, services — the binding derives from [`StoreBinding<T, TSelf>`](/src/core/Flowthru.Core/Data/Catalog/StoreBinding.cs) and its adapters satisfy [`IStorageAdapter<T>`](/src/core/Flowthru.Core/Data/Storage/IStorageAdapter.cs) directly. EFCore in [EFCoreStorageAdapter.cs](/src/extensions/Flowthru.Extensions.EFCore/Data/Storage/EFCore/EFCoreStorageAdapter.cs) is the canonical example.
 
 The adapter's `Load` and `Save` return `FlowIO<…>`. This is the one place extension authors *do* see Prelude types — they're writing the leaf effects that Core's machinery composes.
 
@@ -190,7 +208,7 @@ An archetype extension takes on more responsibility: it needs to wrap its underl
 
 ### 2.3 Registration-time validation hooks
 
-Extensions can plug into the pre-flight phase by registering `IRegistrationValidationHook`s on the host builder. The canonical example is [`VerifyEFCoreConnection<TContext>()`](/src/extensions/Flowthru.Extensions.EFCore/Hosting/EFCoreFlowthruBuilderExtensions.cs):
+Extensions can plug into the pre-flight phase by registering `IRegistrationValidationHook`s on the host builder. The canonical example is [`VerifyEFCoreConfiguration<TContext>()`](/src/extensions/Flowthru.Extensions.EFCore/Hosting/EFCoreFlowthruBuilderExtensions.cs):
 
 ```csharp
 return builder.RegisterValidationHook(id, services =>
@@ -200,8 +218,10 @@ return builder.RegisterValidationHook(id, services =>
     if (factory is null)
       return Validated<PreFlightError, FlowUnit>.Fail(
         new PreFlightError.RegistrationCheckFailed(...));
-    // … probe live connection, return Pure(Default) or Fail(...) …
-  }, source: id));
+    // … build the model, check every entity's key,
+    //   return Pure(Default) or Fail(findings) …
+  }, source: id),
+  ValidationDepth.Hermetic); // in-memory metadata only, no connection
 ```
 
 Hooks run once per process at host startup (or eagerly via `ValidateRegistrationAsync`). They return `FlowIO<Validated<PreFlightError, FlowUnit>>` — note the layering: the **outer** `FlowIO` is for the act of running the check (it can fail with an act-of-God `RuntimeError`), the **inner** `Validated` is for the check's result (pre-flight semantics, accumulating). Hooks are how an extension says "before any flow runs, check that *my* preconditions hold."
@@ -268,16 +288,16 @@ pipeline.AddStep<IEnumerable<IrisRawSchema>, IEnumerable<IrisFeatureSchema>, …
 the generated overload — emitted by `FlowBuilderGenerator` for the user's specific arity — does three things:
 
 1. **Wraps the user's transform with `FlowIO.Lift`.** Synchronous transforms become `FlowIO.Lift(() => transform(input))`; async transforms become `FlowIO.LiftAsync(_ => transform(input))`. Any exception thrown by the user becomes a `RuntimeError.External` value — failures-as-values, captured at the boundary.
-2. **Builds a `loadInputs` closure** that chains the catalog items' `Load()` calls through `Bind`, materialising the input tuple: `input1.Load().Bind(v1 => input2.Load().Bind(v2 => Pure((v1, v2))))`.
-3. **Builds a `saveOutputs` closure** that chains the outputs' `Save(...)` calls through `Bind`, propagating the first failure and short-circuiting the rest.
+2. **Builds a `loadInputs` closure** that takes the step's run and chains the inputs' loads through `Bind`, materialising the input tuple: `run => StepInputs.Load(run, input1).Bind(v1 => StepInputs.Load(run, input2).Bind(v2 => Pure((v1, v2))))`. Loading through the run is what refuses an item marked invalid and runs its `BeforeRead` checks.
+3. **Builds a `saveOutputs` closure** that saves every output through one `StepOutputs.Save(run, …)`, which judges all their `BeforeWrite` checks before it saves any, and records the run's marks and cached check results.
 
-The resulting [`Step<TIn, TOut>`](/src/core/Flowthru.Core/Step/Step.cs) holds these as private fields, and its `Execute()` method composes them in three lines of LINQ:
+The resulting [`Step<TIn, TOut>`](/src/core/Flowthru.Core/Step/Step.cs) holds these as private fields, and its `Execute(run)` method composes them in three lines of LINQ:
 
 ```csharp
-public FlowIO<FlowUnit> Execute() =>
-  from input  in _loadInputs()
+public FlowIO<FlowUnit> Execute(StepRun run) =>
+  from input  in _loadInputs(run)
   from output in Transform(input)
-  from _      in _saveOutputs(output)
+  from _      in _saveOutputs(run, output)
   select FlowUnit.Default;
 ```
 
@@ -289,12 +309,11 @@ Catalog Developers have a parallel experience. They write:
 
 ```csharp
 public IItem<IEnumerable<IrisRawSchema>> IrisRaw =>
-  CreateItem(() => ItemFactory.Enumerable.Json<IrisRawSchema>(
-    label: "IrisRaw",
-    filePath: $"{_basePath}/_01_Raw/Datasets/iris.json"));
+  Declare(Item.Of<IEnumerable<IrisRawSchema>>("IrisRaw")
+    .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/iris.json")));
 ```
 
-The smart constructor returns an `IItem<IEnumerable<IrisRawSchema>>` whose `Load()` and `Save(…)` are `FlowIO`-typed. But the catalog developer never calls those methods — they hand the `IItem<…>` to a step's `AddStep` call, and the framework calls `Load`/`Save` from inside the generated `loadInputs` / `saveOutputs` closures. From the catalog developer's perspective, an `IItem<T>` is a typed handle to a place data lives. The fact that it's also a Kleisli arrow into the runtime is a framework concern.
+`Declare` returns an `IItem<IEnumerable<IrisRawSchema>>` whose `Load()` and `Save(…)` are `FlowIO`-typed. But the catalog developer never calls those methods — they hand the `IItem<…>` to a step's `AddStep` call, and the framework calls `Load`/`Save` from inside the generated `loadInputs` / `saveOutputs` closures. From the catalog developer's perspective, an `IItem<T>` is a typed handle to a place data lives. The fact that it's also a Kleisli arrow into the runtime is a framework concern.
 
 [CatalogAbstract](/src/core/Flowthru.Core/Data/Catalog/CatalogAbstract.cs) caches each property's item by name on first access, so the DAG sees one stable `IItem<T>` instance per catalog property — object identity is what makes catalogs usable as DAG vertices.
 
@@ -305,7 +324,7 @@ The boundary is enforced by *what each role names*:
 | Role                | Names                                                                                                         | Does not name                                                                                           |
 | ------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | Flow Developer      | `Func<TIn, TOut>`, schemas, `[FlowthruStep]`, `IItem<T>` (held, not invoked)                                  | `FlowIO`, `EffResult`, `Bind`, `Validated`, `RuntimeError`                                              |
-| Catalog Developer   | `IItem<T>`, `ItemFactory.<Cardinality>.<Format>(...)`, `CatalogAbstract`, schema attributes                   | `FlowIO` (returned but not invoked), `IStorageAdapter`, `RuntimeError`                                  |
+| Catalog Developer   | `IItem<T>`, `Item.Of<T>(…).Bind(b => b.<Format>()…)`, `CatalogAbstract`, schema attributes                    | `FlowIO` (returned but not invoked), `IStorageAdapter`, `RuntimeError`                                  |
 | Extension Developer | `IItem<T>`, `IStorageAdapter<T>`, `FlowIO`, `Validated`, `IExtensionPreFlightError`, `IExtensionRuntimeError` | The closed-sum cases of `RuntimeError` / `PreFlightError` (write through `External` / `ExtensionError`) |
 | Core Developer      | Everything                                                                                                    | —                                                                                                       |
 
@@ -317,7 +336,7 @@ The four source generators in [src/core/Flowthru.Core.SourceGenerators/](/src/co
 
 - [FlowBuilderGenerator](/src/core/Flowthru.Core.SourceGenerators/Flow/FlowBuilderGenerator.cs) — emits the `AddStep<…>` matrix that translates raw `Func<TIn, TOut>` into `FlowIO`-wrapped Kleisli arrows. This is the single largest contributor to the boundary.
 - [SchemaInterfaceGenerator](/src/core/Flowthru.Core.SourceGenerators/Schema/SchemaInterfaceGenerator.cs) — analyses `[FlowthruSchema]` records, classifies them as flat / nested, and emits the marker interfaces (`IFlatSchema`, `INestedSchema`, `ITextSerializable`, `IStructuredSerializable`) that gate which adapters will accept the schema. This is what makes "save nested schema as CSV" a build error rather than a runtime explosion.
-- [CatalogPropertyGenerator](/src/core/Flowthru.Core.SourceGenerators/Catalog/CatalogPropertyGenerator.cs) — emits the bodies for attribute-driven partial properties (`[JsonItem(...)]`, `[CsvItem(...)]`, etc.) on the catalog so Catalog Developers don't have to repeat `CreateItem(() => ItemFactory.…)` boilerplate.
+- [CatalogPropertyGenerator](/src/core/Flowthru.Core.SourceGenerators/Catalog/CatalogPropertyGenerator.cs) — emits the bodies for attribute-driven partial properties (`[JsonItem(...)]`, `[CsvItem(...)]`, etc.) on the catalog so Catalog Developers don't have to repeat `Declare(Item.Of<…>(…).Bind(…))` boilerplate for plain JSON items.
 - [StepMetadataGenerator](/src/core/Flowthru.Core.SourceGenerators/Step/StepMetadataGenerator.cs) — emits a companion `{StepName}_Metadata` record alongside every `[FlowthruStep]`-decorated class, so diagnostics, metadata exporters, and architecture tests can walk every step in an assembly without reflecting at runtime.
 
 The generators are *part* of the design, not an optimisation. Without them, the boundary would have to be enforced by convention or by burdening the user with FP-typed APIs. With them, the user's code is straightforward C# and the framework absorbs the structure.

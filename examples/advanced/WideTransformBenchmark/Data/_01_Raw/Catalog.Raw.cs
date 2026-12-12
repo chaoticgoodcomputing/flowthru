@@ -13,17 +13,17 @@ public partial class Catalog
   /// pattern, except the staging step here is running the benchmark Flows.
   /// </summary>
   public IItem<IEnumerable<BenchmarkMeasurement>> Measurements =>
-    CreateItem(() =>
+    Declare(
       Item.Of<IEnumerable<BenchmarkMeasurement>>("Measurements")
-        .Csv()
-        .AtPath($"{_basePath}/_01_Raw/Datasets/benchmark_measurements.csv")
-        .Build());
+        .CheckConformsToSchema()
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At(MeasurementsPath))
+    );
 
   /// <summary>Markdown template for the benchmark report — <c>{{token}}</c> placeholders filled by the renderer Step.</summary>
   public IItem<string> BenchmarkReportTemplate =>
-    CreateItem(() =>
+    Declare(
       Item.Of<string>("BenchmarkReportTemplate")
-        .Text()
-        .AtPath($"{_basePath}/_01_Raw/Templates/benchmark_report.md")
-        .Build());
+        .CheckConformsToSchema()
+        .Bind(b => b.Text().OnLocal(LocalRoot.Data).At("_01_Raw/Templates/benchmark_report.md"))
+    );
 }

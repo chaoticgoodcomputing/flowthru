@@ -44,18 +44,19 @@ public static class DuckDbFlowValidationExtensions
     CancellationToken cancellationToken = default
   )
   {
-    if (flow is null) throw new ArgumentNullException(nameof(flow));
+    if (flow is null)
+      throw new ArgumentNullException(nameof(flow));
 
     var errors = new List<ValidationError>();
     foreach (var step in flow.Steps)
     {
-      if (step is not IDuckDbTransformDescriptor transform) continue;
+      if (step is not IDuckDbTransformDescriptor transform)
+        continue;
 
-      var failures = await DuckDbSqlSchemaCheck.RunAsync(transform, cancellationToken)
+      var failures = await DuckDbSqlSchemaCheck
+        .RunAsync(transform, cancellationToken)
         .ConfigureAwait(false);
-      errors.AddRange(failures.Select(f =>
-        DuckDbSqlSchemaCheck.ToValidationError(step.Label, f)
-      ));
+      errors.AddRange(failures.Select(f => DuckDbSqlSchemaCheck.ToValidationError(step.Label, f)));
     }
 
     return errors.Count == 0 ? ValidationResult.Success() : new ValidationResult(errors);

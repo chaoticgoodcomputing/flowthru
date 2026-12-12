@@ -17,34 +17,27 @@ public static class SplitDataStep
   public static Func<
     (IEnumerable<ModelInputTableSchema>, ModelOptions),
     (IEnumerable<TrainingData>, IEnumerable<TestData>)
-  > Create() => input =>
-  {
-    var (rawData, options) = input;
-    var data = rawData.ToList();
+  > Create() =>
+    input =>
+    {
+      var (rawData, options) = input;
+      var data = rawData.ToList();
 
-    var random = new Random(options.RandomState);
-    var shuffled = data.OrderBy(_ => random.Next()).ToList();
+      var random = new Random(options.RandomState);
+      var shuffled = data.OrderBy(_ => random.Next()).ToList();
 
-    var splitIndex = (int)(shuffled.Count * (1 - options.TestSize));
+      var splitIndex = (int)(shuffled.Count * (1 - options.TestSize));
 
-    var trainData = shuffled
-      .Take(splitIndex)
-      .Select(row => new TrainingData
-      {
-        Features = ToFeatureVector(row),
-        Label = row.Price,
-      });
+      var trainData = shuffled
+        .Take(splitIndex)
+        .Select(row => new TrainingData { Features = ToFeatureVector(row), Label = row.Price });
 
-    var testData = shuffled
-      .Skip(splitIndex)
-      .Select(row => new TestData
-      {
-        Features = ToFeatureVector(row),
-        Label = row.Price,
-      });
+      var testData = shuffled
+        .Skip(splitIndex)
+        .Select(row => new TestData { Features = ToFeatureVector(row), Label = row.Price });
 
-    return (trainData, testData);
-  };
+      return (trainData, testData);
+    };
 
   private static FeatureVector ToFeatureVector(ModelInputTableSchema row) =>
     new FeatureVector

@@ -1,8 +1,6 @@
 using Flowthru.Data.Catalog;
-using Flowthru.Data.Catalog.Configuration;
 using SpaceflightsEnhanced.Flows.DataEvaluation.Steps;
 using SpaceflightsEnhanced.Flows.DataScience.Steps;
-using Microsoft.Extensions.Configuration;
 
 namespace SpaceflightsEnhanced.Data;
 
@@ -26,38 +24,19 @@ namespace SpaceflightsEnhanced.Data;
 /// </remarks>
 public partial class Catalog : CatalogAbstract
 {
-  private readonly string _basePath;
-  private readonly IConfiguration _configuration;
-
-  /// <summary>
-  /// Initializes a new instance of the <see cref="Catalog"/> class.
-  /// </summary>
-  /// <param name="basePath">The base path for data storage.</param>
-  /// <param name="configuration">
-  /// The host's <see cref="IConfiguration"/>, sourced from <c>appsettings.json</c>.
-  /// Option records are bound from the <c>Flowthru:Flows:*</c> sections via
-  /// <see cref="ConfigurationItem{T}"/> so a change in the file invalidates the
-  /// affected downstream cache automatically.
-  /// </param>
-  public Catalog(string basePath, IConfiguration configuration)
-  {
-    _basePath = basePath;
-    _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
-  }
-
   /// <summary>Train/test split options sourced from <c>Flowthru:Flows:DataScience:ModelParams</c>.</summary>
   public IItem<CreateTestTrainSplitStep.TestTrainSplitParams> ModelParams =>
-    CreateItem(() =>
+    Declare(
       Item.Of<CreateTestTrainSplitStep.TestTrainSplitParams>("ModelParams")
-        .FromConfiguration(_configuration)
-        .AtSection("Flowthru:Flows:DataScience:ModelParams")
-        .Build());
+        .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataScience:ModelParams"))
+    );
 
   /// <summary>Cross-validation options sourced from <c>Flowthru:Flows:DataEvaluation:CrossValidationParams</c>.</summary>
   public IItem<CrossValidateModelStep.Params> CrossValidationParams =>
-    CreateItem(() =>
+    Declare(
       Item.Of<CrossValidateModelStep.Params>("CrossValidationParams")
-        .FromConfiguration(_configuration)
-        .AtSection("Flowthru:Flows:DataEvaluation:CrossValidationParams")
-        .Build());
+        .Bind(b =>
+          b.FromConfiguration().AtSection("Flowthru:Flows:DataEvaluation:CrossValidationParams")
+        )
+    );
 }

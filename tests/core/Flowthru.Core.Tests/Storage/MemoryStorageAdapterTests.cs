@@ -21,28 +21,34 @@ namespace Flowthru.Core.Tests.Storage;
 public class MemoryStorageAdapterTests
 {
   // ─────────────────────────────────────────────────────────────────────────
-  // InspectShallow
+  // ProbeSample
   // ─────────────────────────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectShallow_AfterSave_Succeeds()
+  public async Task ProbeSample_AfterSave_Succeeds()
   {
     var adapter = new MemoryStorageAdapter<MemoryRow>();
     await adapter.Save(SeedRow()).Run();
 
-    var validation = await RunInspect(adapter.InspectShallow(sampleSize: 10));
-    Assert.That(validation.IsValid, Is.True,
-      "InspectShallow on a memory adapter that has been saved should succeed.");
+    var validation = await RunInspect(adapter.ProbeSample(sampleSize: 10));
+    Assert.That(
+      validation.IsValid,
+      Is.True,
+      "ProbeSample on a memory adapter that has been saved should succeed."
+    );
   }
 
   [Test]
-  public async Task InspectShallow_EmptyAdapter_FailsWithNotFound()
+  public async Task ProbeSample_EmptyAdapter_FailsWithNotFound()
   {
     var adapter = new MemoryStorageAdapter<MemoryRow>();
 
-    var validation = await RunInspect(adapter.InspectShallow(sampleSize: 10));
-    Assert.That(validation.IsValid, Is.False,
-      "A fresh memory adapter has no data — InspectShallow should report missing.");
+    var validation = await RunInspect(adapter.ProbeSample(sampleSize: 10));
+    Assert.That(
+      validation.IsValid,
+      Is.False,
+      "A fresh memory adapter has no data — ProbeSample should report missing."
+    );
     Assert.That(
       validation.Errors,
       Has.Some.Matches<ValidationError>(e => e.ErrorType == ValidationErrorType.NotFound),
@@ -51,28 +57,34 @@ public class MemoryStorageAdapterTests
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // InspectDeep
+  // ProbeAllRows
   // ─────────────────────────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectDeep_AfterSave_Succeeds()
+  public async Task ProbeAllRows_AfterSave_Succeeds()
   {
     var adapter = new MemoryStorageAdapter<MemoryRow>();
     await adapter.Save(SeedRow()).Run();
 
-    var validation = await RunInspect(adapter.InspectDeep());
-    Assert.That(validation.IsValid, Is.True,
-      "Memory adapter has no on-disk representation — InspectDeep mirrors InspectShallow.");
+    var validation = await RunInspect(adapter.ProbeAllRows());
+    Assert.That(
+      validation.IsValid,
+      Is.True,
+      "Memory adapter has no on-disk representation — ProbeAllRows mirrors ProbeSample."
+    );
   }
 
   [Test]
-  public async Task InspectDeep_EmptyAdapter_FailsWithNotFound()
+  public async Task ProbeAllRows_EmptyAdapter_FailsWithNotFound()
   {
     var adapter = new MemoryStorageAdapter<MemoryRow>();
 
-    var validation = await RunInspect(adapter.InspectDeep());
-    Assert.That(validation.IsValid, Is.False,
-      "InspectDeep on an empty memory adapter should report NotFound, matching InspectShallow.");
+    var validation = await RunInspect(adapter.ProbeAllRows());
+    Assert.That(
+      validation.IsValid,
+      Is.False,
+      "ProbeAllRows on an empty memory adapter should report NotFound, matching ProbeSample."
+    );
     Assert.That(
       validation.Errors,
       Has.Some.Matches<ValidationError>(e => e.ErrorType == ValidationErrorType.NotFound)
@@ -80,25 +92,31 @@ public class MemoryStorageAdapterTests
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // InspectTarget
+  // ProbeWriteTarget
   // ─────────────────────────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectTarget_AlwaysSucceeds()
+  public async Task ProbeWriteTarget_AlwaysSucceeds()
   {
     // Memory adapters are non-persistent and have no destination to probe —
-    // InspectTarget is a trivial success regardless of save state.
+    // ProbeWriteTarget is a trivial success regardless of save state.
     var empty = new MemoryStorageAdapter<MemoryRow>();
     var saved = new MemoryStorageAdapter<MemoryRow>();
     await saved.Save(SeedRow()).Run();
 
-    var emptyResult = await RunInspect(empty.InspectTarget());
-    var savedResult = await RunInspect(saved.InspectTarget());
+    var emptyResult = await RunInspect(empty.ProbeWriteTarget());
+    var savedResult = await RunInspect(saved.ProbeWriteTarget());
 
-    Assert.That(emptyResult.IsValid, Is.True,
-      "InspectTarget on an empty memory adapter is trivially valid.");
-    Assert.That(savedResult.IsValid, Is.True,
-      "InspectTarget on a saved memory adapter is trivially valid.");
+    Assert.That(
+      emptyResult.IsValid,
+      Is.True,
+      "ProbeWriteTarget on an empty memory adapter is trivially valid."
+    );
+    Assert.That(
+      savedResult.IsValid,
+      Is.True,
+      "ProbeWriteTarget on a saved memory adapter is trivially valid."
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -125,20 +143,6 @@ public class MemoryStorageAdapterTests
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // Traits
-  // ─────────────────────────────────────────────────────────────────────────
-
-  [Test]
-  public void Traits_ReportIsPersistentFalse()
-  {
-    // Pins the trait that drives pre-flight's per-item treatment: in-memory
-    // data is ephemeral and doesn't survive across pipeline runs.
-    var adapter = new MemoryStorageAdapter<MemoryRow>();
-    Assert.That(adapter.Traits.IsPersistent, Is.False,
-      "MemoryStorageAdapter is non-persistent by design.");
-  }
-
-  // ─────────────────────────────────────────────────────────────────────────
   // Helpers
   // ─────────────────────────────────────────────────────────────────────────
 
@@ -154,8 +158,7 @@ public class MemoryStorageAdapterTests
     return ((EffResult<bool>.Success)result).Value;
   }
 
-  private static MemoryRow SeedRow() =>
-    new() { Id = 7, Name = "memory-seed" };
+  private static MemoryRow SeedRow() => new() { Id = 7, Name = "memory-seed" };
 
   /// <summary>Plain row type — no <c>[FlowthruSchema]</c> required because
   /// memory adapter stores values directly without serialization.</summary>

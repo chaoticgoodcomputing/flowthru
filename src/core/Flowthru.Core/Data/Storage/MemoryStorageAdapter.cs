@@ -10,18 +10,19 @@ namespace Flowthru.Data.Storage;
 /// <remarks>
 /// <para>
 /// Thread-safe for concurrent <c>Load</c>/<c>Save</c>. Data persists only
-/// for the lifetime of the adapter instance — <see cref="StorageTraits.IsPersistent"/>
-/// is <c>false</c>.
+/// for the lifetime of the adapter instance, which is why a memory binding
+/// isn't an <see cref="Flowthru.Data.Catalog.IPersistentMedium"/>, and why it
+/// holds no state lock: recorded metadata can't be bound to memory.
 /// </para>
 /// </remarks>
-public sealed class MemoryStorageAdapter<T> : IStorageAdapter<T>
+public sealed class MemoryStorageAdapter<T> : IStorageAdapter<T>, ISupportsDelete
 {
   private T? _data;
   private bool _hasData;
   private readonly object _lock = new();
 
   /// <inheritdoc/>
-  public StorageTraits Traits { get; } = new() { IsPersistent = false };
+  public StorageTraits Traits { get; } = new();
 
   /// <inheritdoc/>
   public FlowIO<T> Load() =>
@@ -62,7 +63,7 @@ public sealed class MemoryStorageAdapter<T> : IStorageAdapter<T>
     });
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
     FlowIO.Lift(() =>
     {
       lock (_lock)
@@ -70,18 +71,32 @@ public sealed class MemoryStorageAdapter<T> : IStorageAdapter<T>
         return _hasData
           ? ValidationResult.Success()
           : ValidationResult.Failure(
-              catalogKey: typeof(T).Name,
-              errorType: ValidationErrorType.NotFound,
-              message: $"In-memory adapter for '{typeof(T).Name}' has no data — Save() must be called before inspection succeeds.",
-              details: "Memory adapters are not pre-populated; a fresh instance inspects as missing until written."
-            );
+            catalogKey: typeof(T).Name,
+            errorType: ValidationErrorType.NotFound,
+            message: $"In-memory adapter for '{typeof(T).Name}' has no data — Save() must be called before inspection succeeds.",
+            details: "Memory adapters are not pre-populated; a fresh instance inspects as missing until written."
+          );
       }
     });
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectDeep() => InspectShallow(sampleSize: 0);
+  public FlowIO<ValidationResult> ProbeAllRows() => ProbeSample(sampleSize: 0);
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() =>
-    FlowIO.Pure(ValidationResult.Success());
+  public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
+
+  /// <inheritdoc/>
+  public bool CanDelete => true;
+
+  /// <inheritdoc/>
+  public FlowIO<FlowUnit> Delete() =>
+    FlowIO.Lift(() =>
+    {
+      lock (_lock)
+      {
+        _data = default;
+        _hasData = false;
+      }
+      return FlowUnit.Default;
+    });
 }

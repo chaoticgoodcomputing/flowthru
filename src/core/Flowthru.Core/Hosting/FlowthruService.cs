@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Flowthru.Caching;
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Diagnostics;
 using Flowthru.Flow;
@@ -62,11 +63,7 @@ public sealed class FlowthruService : IFlowthruService
   private readonly SemaphoreSlim _registrationGate = new(1, 1);
   private ValidationDepth? _registrationCacheDepth;
 
-  public FlowthruService(
-    IServiceProvider services,
-    FlowthruServiceBuilder registry,
-    ILogger logger
-  )
+  public FlowthruService(IServiceProvider services, FlowthruServiceBuilder registry, ILogger logger)
   {
     _services = services ?? throw new ArgumentNullException(nameof(services));
     _registry = registry ?? throw new ArgumentNullException(nameof(registry));
@@ -85,9 +82,8 @@ public sealed class FlowthruService : IFlowthruService
   public IReadOnlyList<string> RegisteredFlowLabels =>
     _merged.Value.Match(
       onValid: merged => (IReadOnlyList<string>)merged.OutputsByLabel.Keys.ToList(),
-      onInvalid: errors => throw new FlowBuildException(
-        string.Join("; ", errors.Select(e => e.Message))
-      )
+      onInvalid: errors =>
+        throw new FlowBuildException(string.Join("; ", errors.Select(e => e.Message)))
     );
 
   /// <summary>
@@ -102,7 +98,10 @@ public sealed class FlowthruService : IFlowthruService
     var defaults = _services.GetService<IOptions<ExecutionDefaults>>()?.Value;
     return defaults is null
       ? ExecutionOptions.Default
-      : ExecutionOptions.Default with { Parallelism = defaults.Parallelism };
+      : ExecutionOptions.Default with
+      {
+        Parallelism = defaults.Parallelism,
+      };
   }
 
   /// <inheritdoc/>
@@ -126,7 +125,8 @@ public sealed class FlowthruService : IFlowthruService
     CancellationToken cancellationToken = default
   )
   {
-    if (strategy is null) throw new ArgumentNullException(nameof(strategy));
+    if (strategy is null)
+      throw new ArgumentNullException(nameof(strategy));
     return RunAsyncCore(flowLabel: null, strategy: strategy, options, cancellationToken);
   }
 
@@ -145,34 +145,55 @@ public sealed class FlowthruService : IFlowthruService
     // flow logic runs.
     options ??= BuildDefaultOptions();
 
+    // An environment name that matches no case of its catalog is
+    // found from the registrations alone: report it before any hook resolves
+    // a catalog or any flow is built, at every depth.
+    if (_registry.UnknownEnvironments() is { Count: > 0 } unknownEnvironments)
+    {
+      return await EmitEarlyPreFlightFailureAsync(
+          PreFlightFailuresToFlowResult(unknownEnvironments),
+          flowLabel,
+          options,
+          cancellationToken
+        )
+        .ConfigureAwait(false);
+    }
+
     // Registration validation runs before any flow touches data, gated by
     // the run's depth: None skips it (no validation requested), Hermetic
     // runs only the zero-I/O wiring hooks, Shallow+ runs every hook. The
     // result is cached per highest-succeeded depth so repeat runs are
     // no-ops without masking deeper probes.
-    var registrationOutcome = options.ValidationDepth == ValidationDepth.None
-      ? Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default)
-      : await ValidateRegistrationAsync(options.ValidationDepth, cancellationToken).ConfigureAwait(false);
+    var registrationOutcome =
+      options.ValidationDepth == ValidationDepth.None
+        ? Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default)
+        : await ValidateRegistrationAsync(options.ValidationDepth, cancellationToken)
+          .ConfigureAwait(false);
     if (registrationOutcome is Validated<PreFlightError, FlowUnit>.Invalid registrationInvalid)
     {
       // Surface every hook failure as its own synthetic step result so
       // the FlowResult shape stays consistent with per-flow pre-flight
       // failures. Distinct hookId labels per registration check make
       // the source of each failure visible in the report.
-      var registrationFailures = registrationInvalid.Errors
-        .Select((err, i) =>
-        {
-          var label = err is PreFlightError.RegistrationCheckFailed rcf
-            ? $"preflight:registration:{rcf.HookId}"
-            : $"preflight:registration:[{i}]";
-          return (StepResult)new StepResult.Failed(
-            label,
-            new RuntimeError.PreFlightFailed(err),
-            TimeSpan.Zero
-          );
-        })
+      var registrationFailures = registrationInvalid
+        .Errors.Select(
+          (err, i) =>
+          {
+            var label = err is PreFlightError.RegistrationCheckFailed rcf
+              ? $"preflight:registration:{rcf.HookId}"
+              : $"preflight:registration:[{i}]";
+            return (StepResult)
+              new StepResult.Failed(label, new RuntimeError.PreFlightFailed(err), TimeSpan.Zero);
+          }
+        )
         .ToList();
-      return new FlowResult(registrationFailures);
+      return await EmitEarlyPreFlightFailureAsync(
+          new FlowResult(registrationFailures) { PreFlightFailed = true },
+          flowLabel,
+          options,
+          cancellationToken
+        )
+        .ConfigureAwait(false);
     }
 
     // Plan-build precondition: a structurally invalid merged DAG (cycle,
@@ -181,9 +202,41 @@ public sealed class FlowthruService : IFlowthruService
     // other pre-flight failure, and inspectable by a Hermetic smoke test.
     if (_merged.Value is Validated<PreFlightError, MergedFlow>.Invalid mergedInvalid)
     {
-      return PreFlightFailuresToFlowResult(mergedInvalid.Errors);
+      return await EmitEarlyPreFlightFailureAsync(
+          PreFlightFailuresToFlowResult(mergedInvalid.Errors),
+          flowLabel,
+          options,
+          cancellationToken
+        )
+        .ConfigureAwait(false);
     }
     var merged = ((Validated<PreFlightError, MergedFlow>.Valid)_merged.Value).Value;
+
+    // A selector that matches nothing would run fewer steps than asked, or
+    // none, and succeed: refuse it before anything runs, at every depth.
+    var unmatched =
+      strategy is not null ? strategy.Unmatched(merged.Flow.Steps)
+      : flowLabel is not null && !merged.OutputsByLabel.ContainsKey(flowLabel)
+        ?
+        [
+          new PreFlightError.SliceMatchesNothing(
+            "Flow",
+            flowLabel,
+            Flowthru.Data.Quality.LabelSuggestion.Closest(flowLabel, merged.OutputsByLabel.Keys),
+            [.. merged.OutputsByLabel.Keys]
+          ),
+        ]
+      : [];
+    if (unmatched.Count > 0)
+    {
+      return await EmitEarlyPreFlightFailureAsync(
+          PreFlightFailuresToFlowResult(unmatched),
+          flowLabel,
+          options,
+          cancellationToken
+        )
+        .ConfigureAwait(false);
+    }
 
     // Three slicing modes:
     //   • flowLabel non-null → legacy "slice to flow's declared outputs" path
@@ -205,13 +258,7 @@ public sealed class FlowthruService : IFlowthruService
     }
     else
     {
-      if (!merged.OutputsByLabel.TryGetValue(flowLabel, out var targets))
-      {
-        throw new InvalidOperationException(
-          $"No flow registered with label '{flowLabel}'. Registered flows: "
-          + string.Join(", ", merged.OutputsByLabel.Keys)
-        );
-      }
+      var targets = merged.OutputsByLabel[flowLabel];
       effectiveFlow = new BuiltFlow(
         label: flowLabel,
         orderedSteps: FlowSlicing.SliceTo(merged.Flow.Steps, merged.ProducerByItemLabel, targets),
@@ -238,7 +285,8 @@ public sealed class FlowthruService : IFlowthruService
     {
       _logger.LogInformation(
         "→ Running flow '{FlowLabel}' ({StepCount} step(s) after slicing)",
-        flowLabel ?? "(merged)", effectiveFlow.Steps.Count
+        flowLabel ?? "(merged)",
+        effectiveFlow.Steps.Count
       );
     }
     else
@@ -250,12 +298,13 @@ public sealed class FlowthruService : IFlowthruService
     }
     var runStopwatch = Stopwatch.StartNew();
 
-    // Acquire FlowResources declared on registered catalogs.
+    // Acquire FlowResources declared by IFlowResourceProvider services
+    // (resource setup is the host's job: catalogs declare none).
     // Per §2.6 / FlowResource.Use's bracket spec, this runs BEFORE
     // pre-flight (so probes can exercise live handles) and releases
     // AFTER post-run metadata, LIFO. The release closure is fed:
-    //   • the body's primary RuntimeError (if any) so policies like
-    //     PreserveOnFailure see the actual body failure;
+    //   • the body's primary RuntimeError (if any), so a release can see
+    //     the actual body failure;
     //   • or null on clean body success.
     // Release failures behave per the bracket contract:
     //   • body success + release fail → release errors surface as
@@ -271,37 +320,8 @@ public sealed class FlowthruService : IFlowthruService
     // executes for real and acquires; Shallow+ acquires so probes have a
     // live handle.
     var acquireResources =
-      options.DryRun != DryRunOption.On
-      || options.ValidationDepth >= ValidationDepth.Shallow;
+      options.DryRun != DryRunOption.On || options.ValidationDepth >= ValidationDepth.Shallow;
     var acquired = new List<(IFlowResource Resource, object? Scope)>();
-    var catalogTypesToAcquire = acquireResources
-      ? _registry.CatalogTypes
-      : Enumerable.Empty<Type>();
-    foreach (var catalogType in catalogTypesToAcquire)
-    {
-      if (_services.GetService(catalogType) is CatalogAbstract catalog
-          && catalog.Resource is { } resource)
-      {
-        var acquireResult = await resource.AcquireUntyped().Run(cancellationToken).ConfigureAwait(false);
-        if (acquireResult is EffResult<object?>.Failure acquireFailure)
-        {
-          // Acquire failed — release already-acquired LIFO, feeding
-          // the acquire error as bodyError so any release closures
-          // see the failure context.
-          await ReleaseLifoAsync(acquired, acquireFailure.Error, cancellationToken).ConfigureAwait(false);
-          runActivity?.SetStatus(ActivityStatusCode.Error, acquireFailure.Error.Message);
-          return new FlowResult(new[]
-          {
-            (StepResult)new StepResult.Failed("resource.acquire", acquireFailure.Error, TimeSpan.Zero),
-          });
-        }
-        acquired.Add((resource, ((EffResult<object?>.Success)acquireResult).Value));
-      }
-    }
-
-    // Acquire FlowResources declared by IFlowResourceProvider services.
-    // Same bracket contract — and same acquisition gate — as catalog
-    // resources above.
     var resourceProvidersToAcquire = acquireResources
       ? _services.GetServices<IFlowResourceProvider>()
       : Enumerable.Empty<IFlowResourceProvider>();
@@ -309,15 +329,22 @@ public sealed class FlowthruService : IFlowthruService
     {
       if (provider.FlowResource is { } resource)
       {
-        var acquireResult = await resource.AcquireUntyped().Run(cancellationToken).ConfigureAwait(false);
+        var acquireResult = await resource
+          .AcquireUntyped()
+          .Run(cancellationToken)
+          .ConfigureAwait(false);
         if (acquireResult is EffResult<object?>.Failure acquireFailure)
         {
-          await ReleaseLifoAsync(acquired, acquireFailure.Error, cancellationToken).ConfigureAwait(false);
+          await ReleaseLifoAsync(acquired, acquireFailure.Error, cancellationToken)
+            .ConfigureAwait(false);
           runActivity?.SetStatus(ActivityStatusCode.Error, acquireFailure.Error.Message);
-          return new FlowResult(new[]
-          {
-            (StepResult)new StepResult.Failed("resource.acquire", acquireFailure.Error, TimeSpan.Zero),
-          });
+          return new FlowResult(
+            new[]
+            {
+              (StepResult)
+                new StepResult.Failed("resource.acquire", acquireFailure.Error, TimeSpan.Zero),
+            }
+          );
         }
         acquired.Add((resource, ((EffResult<object?>.Success)acquireResult).Value));
       }
@@ -332,13 +359,11 @@ public sealed class FlowthruService : IFlowthruService
     {
       MergedFlow = merged.Flow,
       EffectiveFlow = effectiveFlow,
-      ActiveStepLabels = effectiveFlow.Steps
-        .Select(s => s.Label)
-        .ToHashSet(StringComparer.Ordinal),
+      ActiveStepLabels = effectiveFlow.Steps.Select(s => s.Label).ToHashSet(StringComparer.Ordinal),
       RequestedFlowLabel = flowLabel,
       BypassCacheReads = options.BypassCacheReads,
       // Hand providers the resolved profiles so they can surface conflict
-      // groups ([ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md)) — the same provider the scheduler gates on.
+      // groups — the same provider the scheduler gates on.
       ServiceProfiles = _services.GetService<IServiceProfileProvider>(),
     };
 
@@ -348,8 +373,13 @@ public sealed class FlowthruService : IFlowthruService
     try
     {
       bodyResult = await RunCoreAsync(
-        effectiveFlow, metadataContext, options, runActivity, cancellationToken
-      ).ConfigureAwait(false);
+          effectiveFlow,
+          metadataContext,
+          options,
+          runActivity,
+          cancellationToken
+        )
+        .ConfigureAwait(false);
     }
     catch (Exception ex)
     {
@@ -363,10 +393,11 @@ public sealed class FlowthruService : IFlowthruService
     }
 
     var releaseErrors = await ReleaseLifoAsync(
-      acquired,
-      bodyResult.FirstFailure?.Error,
-      cancellationToken
-    ).ConfigureAwait(false);
+        acquired,
+        bodyResult.FirstFailure?.Error,
+        cancellationToken
+      )
+      .ConfigureAwait(false);
 
     // Bracket discipline: surface release errors only on body success.
     // Body-failure paths suppress them — the user already has the
@@ -377,8 +408,9 @@ public sealed class FlowthruService : IFlowthruService
       var augmented = bodyResult.StepResults.ToList();
       for (var i = 0; i < releaseErrors.Count; i++)
       {
-        augmented.Add(new StepResult.Failed(
-          $"resource.release[{i}]", releaseErrors[i], TimeSpan.Zero));
+        augmented.Add(
+          new StepResult.Failed($"resource.release[{i}]", releaseErrors[i], TimeSpan.Zero)
+        );
       }
       finalResult = new FlowResult(augmented, bodyResult.Duration);
     }
@@ -393,7 +425,8 @@ public sealed class FlowthruService : IFlowthruService
     {
       _logger.LogWarning(
         "Flow run finished with failures in {Duration:F2} ms: {Reason}",
-        ms, finalResult.FirstFailure?.Error.Message
+        ms,
+        finalResult.FirstFailure?.Error.Message
       );
     }
     else
@@ -431,9 +464,7 @@ public sealed class FlowthruService : IFlowthruService
       // Admit only hooks whose MinimumDepth is at or below the requested
       // depth — a Hermetic run skips the live probes (default Shallow) and
       // runs only the zero-I/O wiring checks.
-      var hooks = _registry.RegistrationHooks
-        .Where(h => h.MinimumDepth <= depth)
-        .ToList();
+      var hooks = _registry.RegistrationHooks.Where(h => h.MinimumDepth <= depth).ToList();
       if (hooks.Count == 0)
       {
         _registrationCacheDepth = depth;
@@ -446,19 +477,24 @@ public sealed class FlowthruService : IFlowthruService
       var aggregate = Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default);
       foreach (var hook in hooks)
       {
-        var hookResult = await hook.Validate(_services).Run(cancellationToken).ConfigureAwait(false);
+        var hookResult = await hook.Validate(_services)
+          .Run(cancellationToken)
+          .ConfigureAwait(false);
         var hookOutcome = hookResult switch
         {
           EffResult<Validated<PreFlightError, FlowUnit>>.Success ok => ok.Value,
           EffResult<Validated<PreFlightError, FlowUnit>>.Failure f =>
-            // Hook itself threw / failed — surface as a registration
-            // check failure attributed to the hook id.
-            Validated<PreFlightError, FlowUnit>.Fail(
-              new PreFlightError.RegistrationCheckFailed(
-                HookId: hook.HookId,
-                CheckMessage: $"hook implementation failed: {f.Error.Message}"
-              )
-            ),
+          // Hook itself threw / failed — surface as a registration
+          // check failure attributed to the hook id.
+          Validated<
+            PreFlightError,
+            FlowUnit
+          >.Fail(
+            new PreFlightError.RegistrationCheckFailed(
+              HookId: hook.HookId,
+              CheckMessage: $"hook implementation failed: {f.Error.Message}"
+            )
+          ),
           _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
         };
         aggregate = Combine(aggregate, hookOutcome);
@@ -486,14 +522,19 @@ public sealed class FlowthruService : IFlowthruService
   private static Validated<PreFlightError, FlowUnit> Combine(
     Validated<PreFlightError, FlowUnit> a,
     Validated<PreFlightError, FlowUnit> b
-  ) => (a, b) switch
-  {
-    (Validated<PreFlightError, FlowUnit>.Invalid ai, Validated<PreFlightError, FlowUnit>.Invalid bi) =>
-      Validated<PreFlightError, FlowUnit>.Fail((IReadOnlyList<PreFlightError>)ai.Errors.Concat(bi.Errors).ToArray()),
-    (Validated<PreFlightError, FlowUnit>.Invalid ai, _) => ai,
-    (_, Validated<PreFlightError, FlowUnit>.Invalid bi) => bi,
-    _ => b,
-  };
+  ) =>
+    (a, b) switch
+    {
+      (
+        Validated<PreFlightError, FlowUnit>.Invalid ai,
+        Validated<PreFlightError, FlowUnit>.Invalid bi
+      ) => Validated<PreFlightError, FlowUnit>.Fail(
+        (IReadOnlyList<PreFlightError>)ai.Errors.Concat(bi.Errors).ToArray()
+      ),
+      (Validated<PreFlightError, FlowUnit>.Invalid ai, _) => ai,
+      (_, Validated<PreFlightError, FlowUnit>.Invalid bi) => bi,
+      _ => b,
+    };
 
   /// <summary>
   /// Release every acquired resource LIFO, feeding
@@ -513,7 +554,10 @@ public sealed class FlowthruService : IFlowthruService
     for (var i = acquired.Count - 1; i >= 0; i--)
     {
       var (resource, scope) = acquired[i];
-      var releaseResult = await resource.ReleaseUntyped(scope, bodyError).Run(cancellationToken).ConfigureAwait(false);
+      var releaseResult = await resource
+        .ReleaseUntyped(scope, bodyError)
+        .Run(cancellationToken)
+        .ConfigureAwait(false);
       if (releaseResult is EffResult<FlowUnit>.Failure failure)
       {
         errors.Add(failure.Error);
@@ -530,6 +574,106 @@ public sealed class FlowthruService : IFlowthruService
     CancellationToken cancellationToken
   )
   {
+    IReadOnlyList<ItemReport> checkReports = [];
+    IReadOnlyList<ResourceReport> resourceReports = [];
+
+    // The run's state: its invalid marks, read from the recorded metadata of
+    // the catalogs the run uses; its check cache, from the cache manifest
+    // (check outcomes are cached per item fingerprint, and --no-cache re-runs
+    // every check but still records); and the state lock it holds shared, from
+    // before it reads the marks until it has saved them. Runs overlap, but
+    // never with `flowthru check`, `migrate --apply` or `clean`, which hold it
+    // alone. Pre-flight, the cache plan, and every step's loads and saves
+    // work against it.
+    //
+    // Anything refused (a manifest or document this Flowthru can't use, a
+    // store that can't hold it, a lock another operation holds) fails
+    // pre-flight, and nothing is written over it. With validation off the run
+    // goes ahead with what it could read, and saves without the lock. A dry
+    // run takes no lock; one below Shallow needs no live environment and
+    // reads no recorded state (cache storage may be remote).
+    var hermeticDryRun =
+      options.DryRun == DryRunOption.On && options.ValidationDepth < ValidationDepth.Shallow;
+    var locking = Locking();
+    await using var opened = await RunStateOpening
+      .OpenAsync(
+        effectiveFlow,
+        new RunStateOptions(
+          "run",
+          Flowthru.State.StateLockMode.Shared,
+          options.StateLockWait,
+          Hermetic: hermeticDryRun,
+          Locks: options.DryRun != DryRunOption.On,
+          ForceChecks: options.BypassCacheReads,
+          GoesAheadRefused: options.ValidationDepth == ValidationDepth.None
+        ),
+        hermeticDryRun ? null : _services.GetService<IItem<CacheManifest>>(),
+        () =>
+          Flowthru.State.RecordedMetadataRouting.Build(
+            _services,
+            _registry.CatalogTypes,
+            declareAll: false
+          ),
+        locking,
+        _logger,
+        cancellationToken
+      )
+      .ConfigureAwait(false);
+    var run = opened.Run;
+    var stateLock = opened.StateLock;
+    var stateRefusals = opened.Refusals;
+    if (stateRefusals.Count > 0 && options.ValidationDepth == ValidationDepth.None)
+    {
+      foreach (var refusal in stateRefusals)
+      {
+        _logger.LogWarning(
+          "  ⚠ {Refusal} Validation is off, so the run goes ahead without it.",
+          refusal.Message
+        );
+      }
+    }
+
+    // Provisioning: before the first write (and before pre-flight's probes,
+    // which then find what was created), every item the run writes creates
+    // what it is missing, such as its schema and table. It only adds, so it
+    // is safe to repeat; a dry run never provisions. A namespace it creates
+    // is recorded as Flowthru's, so `flowthru clean` may drop it later.
+    IReadOnlyList<PreFlightError> provisioningFailures = [];
+    if (options.DryRun != DryRunOption.On)
+    {
+      provisioningFailures = await Flowthru
+        .State.RunProvisioning.RunAsync(
+          effectiveFlow,
+          opened.SavesMetadataTo,
+          run.WriteLock,
+          _logger,
+          cancellationToken
+        )
+        .ConfigureAwait(false);
+      if (options.ValidationDepth == ValidationDepth.None)
+      {
+        foreach (var failure in provisioningFailures)
+          _logger.LogWarning(
+            "  ⚠ {Failure} Validation is off, so the run goes ahead.",
+            failure.Message
+          );
+      }
+    }
+
+    // Staging an earlier run left beside the outputs is swept before this
+    // one writes, but only what no running operation holding these locks
+    // could still publish. Without the lock (validation off and refused), only
+    // what is older than a lease.
+    var sweepCutoff =
+      options.DryRun == DryRunOption.On ? DateTimeOffset.MinValue
+      : stateLock is not null
+        ? await stateLock.SweepCutoffAsync(cancellationToken).ConfigureAwait(false)
+      : run.Clock.GetUtcNow() - locking.Lease;
+
+    // Every value observed from here on (pre-flight, step loads and saves)
+    // lands in the run's observation log.
+    var observationLog = run.Observations;
+
     if (options.ValidationDepth != ValidationDepth.None)
     {
       // Map the depth rung onto the pipeline's I/O boundary. Shallow/Deep
@@ -556,10 +700,18 @@ public sealed class FlowthruService : IFlowthruService
       // exactly the hooks the run's depth allows — a Hermetic run keeps its
       // hermetic-classified hooks (their checks reach nothing outside the
       // process) while every live-probing hook (default Shallow) is skipped.
-      var hooks = _registry.ValidationHooks
-        .Concat(_services.GetServices<Flowthru.Validation.PreFlight.IFlowValidationHook>())
+      var hooks = _registry
+        .ValidationHooks.Concat(
+          _services.GetServices<Flowthru.Validation.PreFlight.IFlowValidationHook>()
+        )
         .Where(h => h.MinimumDepth <= options.ValidationDepth)
         .ToList();
+      // A run that writes first clears the staging an earlier run left
+      // beside its outputs; a dry run writes nothing and touches nothing.
+      if (options.DryRun != DryRunOption.On)
+        hooks.Add(
+          new Flowthru.Validation.PreFlight.StagedLeftoverCleanupHook(sweepCutoff, _logger)
+        );
 
       // Caller-supplied service probes are Full-scope only (they reach live
       // resources); pass null at Hermetic scope so the intent is explicit at
@@ -585,7 +737,7 @@ public sealed class FlowthruService : IFlowthruService
       _logger.LogInformation("→ Pre-flight checks…");
       var preFlightStopwatch = Stopwatch.StartNew();
       var preFlightResult = await PreFlightPipeline
-        .Run(
+        .RunWithReport(
           effectiveFlow,
           hooks,
           probes,
@@ -593,29 +745,86 @@ public sealed class FlowthruService : IFlowthruService
           inspectionLevel,
           maxDegreeOfParallelism: 1,
           scope: scope,
-          serviceProviderIsService: serviceProviderIsService
+          serviceProviderIsService: serviceProviderIsService,
+          services: _services,
+          run: run
         )
         .Run(cancellationToken)
         .ConfigureAwait(false);
       preFlightStopwatch.Stop();
 
+      if (preFlightResult is EffResult<PreFlightReport>.Success { Value: var preFlightReport })
+      {
+        checkReports = preFlightReport.Items;
+        resourceReports = preFlightReport.Resources;
+        metadataContext = metadataContext with
+        {
+          CheckReports = checkReports,
+          ResourceReports = resourceReports,
+        };
+        // Resource checks print under the resource's name, ahead of the
+        // items whose chains they head. No item logs their Warn failures,
+        // so they're printed here too.
+        LogCheckReports(
+          resourceReports.Select(r => new ItemReport(r.Resource.DisplayName, r.Results)).ToList(),
+          logWarnings: true
+        );
+        LogCheckReports(checkReports, logWarnings: false);
+      }
       var preFlightOutcome = preFlightResult switch
       {
-        EffResult<Validated<PreFlightError, FlowUnit>>.Success ok => ok.Value,
-        EffResult<Validated<PreFlightError, FlowUnit>>.Failure f =>
-          Validated<PreFlightError, FlowUnit>.Fail(
-            new PreFlightError.InspectionFailed("preflight", f.Error.Message)
-          ),
+        EffResult<PreFlightReport>.Success ok => ok.Value.Outcome,
+        EffResult<PreFlightReport>.Failure f => Validated<PreFlightError, FlowUnit>.Fail(
+          new PreFlightError.InspectionFailed("preflight", f.Error.Message)
+        ),
         _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
       };
+      foreach (var refusal in Enumerable.Reverse(stateRefusals.Concat(provisioningFailures)))
+      {
+        preFlightOutcome = Combine(
+          Validated<PreFlightError, FlowUnit>.Fail(refusal),
+          preFlightOutcome
+        );
+      }
 
       if (preFlightOutcome is Validated<PreFlightError, FlowUnit>.Invalid invalid)
       {
         _logger.LogWarning(
           "  ✗ Pre-flight failed with {ErrorCount} error(s) in {Duration:F2} ms",
-          invalid.Errors.Count, preFlightStopwatch.Elapsed.TotalMilliseconds
+          invalid.Errors.Count,
+          preFlightStopwatch.Elapsed.TotalMilliseconds
         );
-        return PreFlightFailuresToFlowResult(invalid.Errors);
+        // No step runs, but the run still reports itself: post-run metadata
+        // (the JSON run file) gets the errors and the recorded check results,
+        // and the check passes pre-flight judged are kept for the next run.
+        if (options.DryRun != DryRunOption.On)
+          await RunStateOpening.SaveAsync(opened, saveCache: true, _logger).ConfigureAwait(false);
+        // Pre-run metadata (the DAG, the Mermaid plan) is written too, so a
+        // run that failed pre-flight shows the flow it would have run.
+        if (
+          await _registry
+            .MetadataBuilder.EmitPreRun(metadataContext)
+            .Run(cancellationToken)
+            .ConfigureAwait(false)
+          is EffResult<FlowUnit>.Failure preRunFailed
+        )
+          _logger.LogWarning(
+            "Pre-run metadata failed after the failed pre-flight: {Error}",
+            preRunFailed.Error.Message
+          );
+        var preFlightFailed = PreFlightFailuresToFlowResult(invalid.Errors) with
+        {
+          CheckReports = checkReports,
+          ResourceReports = resourceReports,
+          Observations = observationLog.All,
+        };
+        return await EmitPostRunAsync(
+            metadataContext,
+            preFlightFailed,
+            runActivity,
+            cancellationToken
+          )
+          .ConfigureAwait(false);
       }
 
       _logger.LogInformation(
@@ -631,15 +840,30 @@ public sealed class FlowthruService : IFlowthruService
       // the same signal discipline as the uncacheable-step lines below.
       foreach (var step in effectiveFlow.Steps)
       {
-        foreach (var output in step.Outputs)
+        foreach (var endpoint in BulkTransferEndpoints.Of(step))
         {
-          if (output is not IBulkTransferEndpoint endpoint) continue;
-          if (endpoint.Negotiation is not Validated<PreFlightError, BulkTransferDecision>.Valid valid) continue;
+          if (
+            endpoint.Negotiation is not Validated<PreFlightError, BulkTransferDecision>.Valid valid
+          )
+            continue;
           _logger.LogInformation(
             "  ⇄ {StepLabel} transfer rung: {Rung} — {Reason}",
-            valid.Value.StepLabel, valid.Value.Rung, valid.Value.Reason
+            valid.Value.StepLabel,
+            valid.Value.Rung,
+            valid.Value.Reason
           );
         }
+      }
+      foreach (var decision in Flowthru.Flow.PublishStep.DecisionsIn(effectiveFlow))
+      {
+        _logger.LogInformation(
+          "  ⇪ {StepLabel} publishes {Staging} → {Item}: {Rung} — {Reason}",
+          decision.StepLabel,
+          decision.StagingLabel,
+          decision.ItemLabel,
+          decision.Rung,
+          decision.Reason
+        );
       }
 
       // Pre-flight passed — build the cache plan from the
@@ -654,15 +878,20 @@ public sealed class FlowthruService : IFlowthruService
         var cacheItem = _services.GetService<IItem<CacheManifest>>();
         if (cacheItem is not null)
         {
-          var manifest = await CacheManifestStore
+          var load = await CacheManifestStore
             .LoadAsync(cacheItem, cancellationToken)
             .ConfigureAwait(false);
+          // Refused between the run's first load and now (a newer Flowthru
+          // wrote it meanwhile): plan from nothing, so every step runs.
+          var manifest = load.TryGetManifest(out var loaded) ? loaded : CacheManifest.Empty;
           var cachePlan = await CachePlanBuilder
             .BuildAsync(
               effectiveFlow,
               manifest,
               _services.GetService<IServiceProfileProvider>(),
-              cancellationToken)
+              cancellationToken,
+              run
+            )
             .ConfigureAwait(false);
           options = options with { CachePlan = cachePlan };
           metadataContext = metadataContext with { CachePlan = cachePlan };
@@ -684,24 +913,40 @@ public sealed class FlowthruService : IFlowthruService
               continue;
             _logger.LogInformation(
               "  ⊘ {StepLabel} uncacheable: {Reason}",
-              label, reason.Describe()
+              label,
+              reason.Describe()
             );
           }
+          // A step whose fingerprint matched but re-runs anyway says why, or
+          // a cached step re-running looks like a cache miss for no cause.
+          foreach (var (label, reason) in cachePlan.StaleReasons)
+            _logger.LogInformation("  ↻ {StepLabel} re-runs: {Reason}", label, reason);
         }
       }
     }
+    else if (options.DryRun != DryRunOption.On)
+    {
+      // Validation is off, but a run that writes still clears the staging an
+      // earlier run left beside its outputs, or it would build up.
+      await new Flowthru.Validation.PreFlight.StagedLeftoverCleanupHook(sweepCutoff, _logger)
+        .Validate(effectiveFlow)
+        .Run(cancellationToken)
+        .ConfigureAwait(false);
+    }
 
     // Pre-run metadata.
-    var preRun = await _registry.MetadataBuilder
-      .EmitPreRun(metadataContext)
+    var preRun = await _registry
+      .MetadataBuilder.EmitPreRun(metadataContext)
       .Run(cancellationToken)
       .ConfigureAwait(false);
     if (preRun is EffResult<FlowUnit>.Failure preRunFailure)
     {
-      return new FlowResult(new[]
-      {
-        (StepResult)new StepResult.Failed("metadata.preRun", preRunFailure.Error, TimeSpan.Zero),
-      });
+      return new FlowResult(
+        new[]
+        {
+          (StepResult)new StepResult.Failed("metadata.preRun", preRunFailure.Error, TimeSpan.Zero),
+        }
+      );
     }
 
     // Execute via the DI-resolved scheduler. Core ships
@@ -710,11 +955,19 @@ public sealed class FlowthruService : IFlowthruService
     // ActivatorUtilities resolves the scheduler's ctor params (the
     // shared "Flowthru"-category ILogger) from the service provider
     // when no override is registered.
-    var scheduler = _services.GetService<IFlowScheduler>()
+    var scheduler =
+      _services.GetService<IFlowScheduler>()
       ?? ActivatorUtilities.CreateInstance<ParallelFlowScheduler>(_services);
     var flowResult = await scheduler
-      .ExecuteAsync(effectiveFlow, options, cancellationToken)
+      .ExecuteAsync(effectiveFlow, run, options, cancellationToken)
       .ConfigureAwait(false);
+    flowResult = flowResult with
+    {
+      CheckReports = checkReports,
+      ResourceReports = resourceReports,
+      Observations = observationLog.All,
+    };
+    LogObservations(flowResult.Observations);
 
     // Cache manifest upsert — for every successfully-run step (real
     // or cached short-circuit), record its composite fingerprint with
@@ -729,87 +982,171 @@ public sealed class FlowthruService : IFlowthruService
     if (options.DryRun != DryRunOption.On)
     {
       var cacheItem = _services.GetService<IItem<CacheManifest>>();
-      if (cacheItem is not null)
+      // The marks are saved even when Ctrl-C cancelled the run part-way
+      // through the cache upsert, which is rebuildable and simply stops.
+      try
       {
-        var ranSuccessfully = new HashSet<string>(
-          flowResult.StepResults
-            .OfType<StepResult.Succeeded>()
-            .Where(s => s.Reason != "cached")
-            .Select(s => s.StepLabel),
-          StringComparer.Ordinal
-        );
-
-        var postRunFingerprints = await CacheManifestStore
-          .ComputePostRunFingerprintsAsync(
-            effectiveFlow,
-            ranSuccessfully,
-            _services.GetService<IServiceProfileProvider>(),
-            cancellationToken)
-          .ConfigureAwait(false);
-
-        // Build the combined Steps + Items maps. Phase 8: items get their
-        // own manifest entries alongside steps, so the persisted state
-        // mirrors the per-DAG-node fingerprinting design.
-        var stepUpserts = new Dictionary<string, string>(StringComparer.Ordinal);
-        var itemUpserts = new Dictionary<string, string>(postRunFingerprints.Items, StringComparer.Ordinal);
-
-        // Fresh steps (when a plan exists): refresh RecordedAt with the
-        // same composite, plus persist the pre-flight-probed item
-        // fingerprints (external inputs + freshly-confirmed outputs of
-        // cached steps). Under --no-cache the plan is null and only the
-        // post-run-computed entries land.
-        if (options.CachePlan is { } finalPlan)
+        if (cacheItem is not null)
         {
-          foreach (var label in finalPlan.FreshStepLabels)
+          var ranSuccessfully = new HashSet<string>(
+            flowResult
+              .StepResults.OfType<StepResult.Succeeded>()
+              .Where(s => s.Reason != "cached")
+              .Select(s => s.StepLabel),
+            StringComparer.Ordinal
+          );
+
+          var postRunFingerprints = await CacheManifestStore
+            .ComputePostRunFingerprintsAsync(
+              effectiveFlow,
+              ranSuccessfully,
+              _services.GetService<IServiceProfileProvider>(),
+              cancellationToken
+            )
+            .ConfigureAwait(false);
+
+          // Build the combined Steps + Items maps. Phase 8: items get their
+          // own manifest entries alongside steps, so the persisted state
+          // mirrors the per-DAG-node fingerprinting design.
+          var stepUpserts = new Dictionary<string, string>(StringComparer.Ordinal);
+          var itemUpserts = new Dictionary<string, string>(
+            postRunFingerprints.Items,
+            StringComparer.Ordinal
+          );
+
+          // Fresh steps (when a plan exists): refresh RecordedAt with the
+          // same composite, plus persist the pre-flight-probed item
+          // fingerprints (external inputs + freshly-confirmed outputs of
+          // cached steps). Under --no-cache the plan is null and only the
+          // post-run-computed entries land.
+          if (options.CachePlan is { } finalPlan)
           {
-            if (finalPlan.NewStepFingerprints.TryGetValue(label, out var composite))
+            foreach (var label in finalPlan.FreshStepLabels)
             {
-              stepUpserts[label] = composite;
+              if (finalPlan.NewStepFingerprints.TryGetValue(label, out var composite))
+              {
+                stepUpserts[label] = composite;
+              }
+            }
+            foreach (var (label, fp) in finalPlan.NewItemFingerprints)
+            {
+              // Pre-flight's Items map seeds the upsert; the post-run map
+              // overlays any updates from steps that actually ran.
+              if (!itemUpserts.ContainsKey(label))
+                itemUpserts[label] = fp;
             }
           }
-          foreach (var (label, fp) in finalPlan.NewItemFingerprints)
+          // Stale-that-ran: record newly-derived composites.
+          foreach (var (label, composite) in postRunFingerprints.Steps)
           {
-            // Pre-flight's Items map seeds the upsert; the post-run map
-            // overlays any updates from steps that actually ran.
-            if (!itemUpserts.ContainsKey(label)) itemUpserts[label] = fp;
+            stepUpserts[label] = composite;
+          }
+
+          if (stepUpserts.Count > 0 || itemUpserts.Count > 0)
+          {
+            WarnCacheNotSaved(
+              await CacheManifestStore
+                .UpsertEntriesAsync(
+                  cacheItem,
+                  stepUpserts,
+                  itemUpserts,
+                  run.Clock.GetUtcNow(),
+                  run.WriteLock,
+                  cancellationToken
+                )
+                .ConfigureAwait(false)
+            );
           }
         }
-        // Stale-that-ran: record newly-derived composites.
-        foreach (var (label, composite) in postRunFingerprints.Steps)
-        {
-          stepUpserts[label] = composite;
-        }
-
-        if (stepUpserts.Count > 0 || itemUpserts.Count > 0)
-        {
-          await CacheManifestStore
-            .UpsertEntriesAsync(
-              cacheItem,
-              stepUpserts,
-              itemUpserts,
-              DateTimeOffset.UtcNow,
-              cancellationToken)
-            .ConfigureAwait(false);
-        }
       }
+      finally
+      {
+        await RunStateOpening.SaveAsync(opened, saveCache: true, _logger).ConfigureAwait(false);
+      }
+      // The lease lapsed or was broken mid-run: the state was saved, but
+      // another operation may have written it meanwhile, so the run fails.
+      if (stateLock is not null)
+        await stateLock.VerifyAsync(cancellationToken).ConfigureAwait(false);
+      if (stateLock?.Lost is { } lost)
+        flowResult = new FlowResult(
+          [.. flowResult.StepResults, new StepResult.Failed("state-lock", lost, TimeSpan.Zero)],
+          flowResult.Duration
+        )
+        {
+          CheckReports = flowResult.CheckReports,
+          ResourceReports = flowResult.ResourceReports,
+          Observations = flowResult.Observations,
+        };
     }
 
-    // Post-run metadata — same static context plus the run result.
+    // A run that succeeded clears the transient items it wrote; one that
+    // failed keeps them, so they can be inspected.
+    if (options.DryRun != DryRunOption.On && flowResult.IsSuccess)
+      await ClearTransientItemsAsync(effectiveFlow, cancellationToken).ConfigureAwait(false);
+
+    return await EmitPostRunAsync(metadataContext, flowResult, runActivity, cancellationToken)
+      .ConfigureAwait(false);
+  }
+
+  /// <summary>
+  /// Delete every item declared <c>.Transient()</c> that <paramref name="flow"/>
+  /// writes. A delete that fails is logged, not fatal: the run's work is done.
+  /// </summary>
+  private async Task ClearTransientItemsAsync(BuiltFlow flow, CancellationToken cancellationToken)
+  {
+    foreach (
+      var item in Flowthru.Validation.PreFlight.WriteAuditPublishPreFlight.TransientItemsWritten(
+        flow
+      )
+    )
+    {
+      if (item is not Flowthru.Data.Catalog.IWapItem { CanDelete: true } transient)
+        continue;
+      if (
+        await transient.Delete().Run(cancellationToken).ConfigureAwait(false)
+        is EffResult<FlowUnit>.Failure failed
+      )
+        _logger.LogWarning(
+          "  ⚠ Could not clear transient item '{Item}': {Error}",
+          item.Label,
+          failed.Error.Message
+        );
+      else
+        _logger.LogInformation("  ⌫ Cleared transient item '{Item}'", item.Label);
+    }
+  }
+
+  /// <summary>
+  /// Post-run metadata: the same static context plus the run result. A
+  /// provider failure is appended to the result as <c>metadata.postRun</c>.
+  /// </summary>
+  private async Task<FlowResult> EmitPostRunAsync(
+    FlowMetadataContext metadataContext,
+    FlowResult flowResult,
+    Activity? runActivity,
+    CancellationToken cancellationToken
+  )
+  {
     var runMetadataContext = new FlowRunMetadataContext
     {
       Static = metadataContext,
       Result = flowResult,
     };
-    var postRun = await _registry.MetadataBuilder
-      .EmitPostRun(runMetadataContext)
+    var postRun = await _registry
+      .MetadataBuilder.EmitPostRun(runMetadataContext)
       .Run(cancellationToken)
       .ConfigureAwait(false);
     if (postRun is EffResult<FlowUnit>.Failure postRunFailure)
     {
       var augmented = flowResult.StepResults.ToList();
-      augmented.Add(new StepResult.Failed(
-        "metadata.postRun", postRunFailure.Error, TimeSpan.Zero));
-      var augmentedResult = new FlowResult(augmented, flowResult.Duration);
+      augmented.Add(new StepResult.Failed("metadata.postRun", postRunFailure.Error, TimeSpan.Zero));
+      var augmentedResult = new FlowResult(augmented, flowResult.Duration)
+      {
+        CheckReports = flowResult.CheckReports,
+        ResourceReports = flowResult.ResourceReports,
+        Observations = flowResult.Observations,
+        PreFlightFailed = flowResult.PreFlightFailed,
+      };
       runActivity?.SetStatus(ActivityStatusCode.Error, postRunFailure.Error.Message);
       return augmentedResult;
     }
@@ -819,6 +1156,111 @@ public sealed class FlowthruService : IFlowthruService
       flowResult.FirstFailure?.Error.Message
     );
     return flowResult;
+  }
+
+  /// <summary>
+  /// Post-run metadata for a run that failed pre-flight before a flow was
+  /// built (an unknown environment, a failed registration check, an invalid
+  /// merged DAG): the context holds an empty flow, since none is built yet,
+  /// so the run still leaves its trail (the JSON run file among it).
+  /// </summary>
+  private Task<FlowResult> EmitEarlyPreFlightFailureAsync(
+    FlowResult failed,
+    string? flowLabel,
+    ExecutionOptions options,
+    CancellationToken cancellationToken
+  )
+  {
+    var empty = new BuiltFlow(
+      label: flowLabel ?? "(merged)",
+      orderedSteps: [],
+      producerByItemLabel: new Dictionary<string, IStepNode>(StringComparer.Ordinal)
+    );
+    var context = new FlowMetadataContext
+    {
+      MergedFlow = empty,
+      EffectiveFlow = empty,
+      ActiveStepLabels = new HashSet<string>(StringComparer.Ordinal),
+      RequestedFlowLabel = flowLabel,
+      BypassCacheReads = options.BypassCacheReads,
+    };
+    return EmitPostRunAsync(context, failed, runActivity: null, cancellationToken);
+  }
+
+  /// <summary>
+  /// Print the run's observations, one line each, marking a value
+  /// reused from the check cache.
+  /// </summary>
+  private void LogObservations(IReadOnlyList<ObservationResult> observations)
+  {
+    if (observations.Count == 0)
+      return;
+    _logger.LogInformation("→ Observations");
+    foreach (var observation in observations)
+    {
+      _logger.LogInformation(
+        "  ◆ {Item}: {Observation} = {Value}{Cached}",
+        observation.ItemLabel,
+        observation.Label,
+        observation.Display,
+        observation.Reused ? " (cached)" : ""
+      );
+    }
+  }
+
+  /// <summary>
+  /// Print every pre-flight check the way the run reports any check: a failed
+  /// <see cref="CheckSeverity.Error"/> check as <c>✗</c>, a skipped one as
+  /// <c>–</c> with the prerequisite that failed, a passing one at debug level.
+  /// A failed <see cref="CheckSeverity.Warn"/> check prints as <c>⚠</c> when
+  /// <paramref name="logWarnings"/> is set (an item logs its own); a failed
+  /// <see cref="CheckSeverity.Info"/> check is never surfaced.
+  /// </summary>
+  private void LogCheckReports(IReadOnlyList<ItemReport> reports, bool logWarnings)
+  {
+    foreach (var report in reports)
+    {
+      foreach (var result in report.Results)
+      {
+        switch (result.Outcome)
+        {
+          case CheckOutcome.Passed:
+            _logger.LogDebug(
+              "  ✓ {Item}: {Check}{Cached}",
+              report.ItemLabel,
+              result.Label,
+              result.Reused ? " (cached)" : ""
+            );
+            break;
+          case CheckOutcome.Skipped:
+            _logger.LogInformation(
+              "  – {Item}: {Check} ({Detail})",
+              report.ItemLabel,
+              result.Label,
+              result.Detail
+            );
+            break;
+          case CheckOutcome.Failed when result.Severity == CheckSeverity.Error:
+            _logger.LogWarning(
+              "  ✗ {Item}: {Check} ({Detail})",
+              report.ItemLabel,
+              result.Label,
+              result.Detail
+            );
+            break;
+          case CheckOutcome.Failed when result.Severity == CheckSeverity.Warn && logWarnings:
+            _logger.LogWarning(
+              "  ⚠ {Item}: {Check} ({Detail})",
+              report.ItemLabel,
+              result.Label,
+              result.Detail
+            );
+            break;
+          case CheckOutcome.Failed:
+            break;
+        }
+      }
+    }
   }
 
   /// <summary>
@@ -833,30 +1275,288 @@ public sealed class FlowthruService : IFlowthruService
   private static FlowResult PreFlightFailuresToFlowResult(IReadOnlyList<PreFlightError> errors)
   {
     var failures = errors
-      .Select((err, i) =>
-      {
-        var label = err switch
+      .Select(
+        (err, i) =>
         {
-          PreFlightError.MissingInput mi => $"preflight:input:{mi.ItemId}",
-          PreFlightError.SchemaDrift sd => $"preflight:input:{sd.ItemId}",
-          PreFlightError.InspectionFailed iff => $"preflight:input:{iff.ItemId}",
-          PreFlightError.DuplicateProducer dp => $"preflight:dag:{dp.ItemId}",
-          PreFlightError.CircularDependency => $"preflight:dag:cycle[{i}]",
-          PreFlightError.DuplicateLabel dl => $"preflight:dag:label:{dl.Scope}:{dl.Label}",
-          PreFlightError.BulkTransferRungUnavailable bt => $"preflight:transfer:{bt.StepLabel}",
-          PreFlightError.RegistrationCheckFailed rcf => $"preflight:registration:{rcf.HookId}",
-          PreFlightError.External ext => $"preflight:external:{ext.Cause.Category}",
-          _ => $"preflight:[{i}]",
-        };
-        return (StepResult)new StepResult.Failed(
-          label,
-          new RuntimeError.PreFlightFailed(err),
-          TimeSpan.Zero
-        );
-      })
+          var label = err switch
+          {
+            PreFlightError.MissingInput mi => $"preflight:input:{mi.ItemId}",
+            PreFlightError.SchemaDrift sd => $"preflight:input:{sd.ItemId}",
+            PreFlightError.InspectionFailed iff => $"preflight:input:{iff.ItemId}",
+            PreFlightError.CheckFailed cf => $"preflight:input:{cf.ItemId}:{cf.CheckId}",
+            PreFlightError.ConstraintUnsatisfied cu =>
+              $"preflight:constraint:{cu.ItemId}:{cu.Constraint}",
+            PreFlightError.BindingFailed bf => $"preflight:binding:{bf.ItemId}",
+            PreFlightError.RootUnbound ru => $"preflight:root:{ru.Root}",
+            PreFlightError.RootOverrideReachesNothing ro => $"preflight:configuration:{ro.Key}",
+            PreFlightError.ReadOnlyItemWritten ro =>
+              $"preflight:read-only:{ro.ItemId}:{ro.StepLabel}",
+            PreFlightError.CheckUnhonorable cu =>
+              $"preflight:honoring:{cu.ItemId}:{cu.StepLabel}:{cu.CheckLabel}",
+            PreFlightError.UnknownEnvironment ue => $"preflight:environment:{ue.Catalog}",
+            PreFlightError.SliceMatchesNothing sm => $"preflight:slice:{sm.Selector}:{sm.Pattern}",
+            PreFlightError.OverrideReachesNothing on => $"preflight:configuration:{on.Key}",
+            PreFlightError.CacheManifestRefused => "preflight:cache-manifest",
+            PreFlightError.StateNeedsMigration sm => $"preflight:state:{sm.Location}",
+            PreFlightError.RecordedMetadataRefused rm => $"preflight:state:{rm.Location}",
+            PreFlightError.StateLocked sl => $"preflight:state-lock:{sl.Location}",
+            PreFlightError.StateStoreCannotLock sc => $"preflight:state-lock:{sc.Location}",
+            PreFlightError.StateLockFailed sf => $"preflight:state-lock:{sf.Location}",
+            PreFlightError.StateLockUnsafe lu => $"preflight:state-lock:{lu.Location}",
+            PreFlightError.RecordedMetadataNotPersistent np => $"preflight:state:{np.Location}",
+            PreFlightError.StateStoreUnusable su => $"preflight:state:{su.Label}",
+            PreFlightError.DuplicateProducer dp => $"preflight:dag:{dp.ItemId}",
+            PreFlightError.CircularDependency => $"preflight:dag:cycle[{i}]",
+            PreFlightError.DuplicateLabel dl => $"preflight:dag:label:{dl.Scope}:{dl.Label}",
+            PreFlightError.BulkTransferRungUnavailable bt => $"preflight:transfer:{bt.StepLabel}",
+            PreFlightError.PublishRungUnavailable pr =>
+              $"preflight:publish:{pr.StepLabel}:{pr.ItemLabel}",
+            PreFlightError.TransientItemUndeletable tu => $"preflight:transient:{tu.ItemLabel}",
+            PreFlightError.ProvisioningFailed pf => $"preflight:provisioning:{pf.ItemLabel}",
+            PreFlightError.StagedWriteMix sw => $"preflight:staged-mix:{sw.StepLabel}:{sw.Store}",
+            PreFlightError.RegistrationCheckFailed rcf => $"preflight:registration:{rcf.HookId}",
+            PreFlightError.External ext => $"preflight:external:{ext.Cause.Category}",
+            _ => $"preflight:[{i}]",
+          };
+          return (StepResult)
+            new StepResult.Failed(label, new RuntimeError.PreFlightFailed(err), TimeSpan.Zero);
+        }
+      )
       .ToList();
-    return new FlowResult(failures);
+    return new FlowResult(failures) { PreFlightFailed = true };
   }
+
+  private Flowthru.State.StateLocking Locking() =>
+    _services.GetService<Flowthru.State.StateLocking>() ?? new Flowthru.State.StateLocking();
+
+  /// <inheritdoc/>
+  public IReadOnlyList<Flowthru.Data.Quality.CheckTimingRow> ResolveCheckTimings() =>
+    _merged.Value switch
+    {
+      Validated<PreFlightError, MergedFlow>.Valid valid => Flowthru.Data.Quality.CheckMatrix.Of(
+        valid.Value.Flow
+      ),
+      Validated<PreFlightError, MergedFlow>.Invalid invalid => throw new PreFlightFailedException(
+        invalid.Errors
+      ),
+      _ => throw new InvalidOperationException("Unreachable: Validated is a closed sum"),
+    };
+
+  /// <inheritdoc/>
+  public async Task<OnDemandReport> CheckAsync(
+    IReadOnlyCollection<string>? items = null,
+    bool force = false,
+    TimeSpan stateLockWait = default,
+    CancellationToken cancellationToken = default
+  )
+  {
+    var flow = _merged.Value switch
+    {
+      Validated<PreFlightError, MergedFlow>.Valid valid => valid.Value.Flow,
+      Validated<PreFlightError, MergedFlow>.Invalid invalid => throw new PreFlightFailedException(
+        invalid.Errors
+      ),
+      _ => throw new InvalidOperationException("Unreachable: Validated is a closed sum"),
+    };
+
+    var used = flow
+      .Steps.SelectMany(s => s.Inputs.Concat(s.Outputs))
+      .GroupBy(i => i.Label, StringComparer.Ordinal)
+      .Select(g => g.First())
+      .ToList();
+    var requested = items is { Count: > 0 }
+      ? new HashSet<string>(items, StringComparer.Ordinal)
+      : null;
+    var unknown = requested?.Where(r => used.All(i => i.Label != r)).ToArray() ?? [];
+    if (unknown.Length > 0)
+      return new OnDemandReport([], [], unknown);
+    var selected = requested is null ? used : used.Where(i => requested.Contains(i.Label)).ToList();
+    // A check holds the state lock alone, from before it reads the marks
+    // until it has saved them, so no step rewrites an item between the check
+    // judging its stored data and the check marking it. Anything refused
+    // stops it before it judges anything.
+    await using var opened = await RunStateOpening
+      .OpenAsync(
+        flow,
+        new RunStateOptions(
+          "check",
+          Flowthru.State.StateLockMode.Exclusive,
+          stateLockWait,
+          Hermetic: false,
+          Locks: true,
+          ForceChecks: force,
+          GoesAheadRefused: false
+        ),
+        _services.GetService<IItem<CacheManifest>>(),
+        () =>
+          Flowthru.State.RecordedMetadataRouting.Build(
+            _services,
+            _registry.CatalogTypes,
+            declareAll: false
+          ),
+        Locking(),
+        _logger,
+        cancellationToken
+      )
+      .ConfigureAwait(false);
+    if (opened.Refusals.Count > 0)
+      throw new PreFlightFailedException(opened.Refusals);
+    var run = opened.Run;
+    var marks = run.Marks!;
+
+    // Resource checks: each (resource, label) once, with the items it affects.
+    var resourceReports = new List<ResourceReport>();
+    var resourceChecks = selected
+      .OfType<IHasResourceChecks>()
+      .SelectMany(i => i.ResourceChecks.Select(c => (Check: c, Item: i.Label)))
+      .Where(e => (e.Check.ResolvedAt & CheckAt.OnDemand) != 0)
+      .GroupBy(e => e.Check.Resource);
+    foreach (var byResource in resourceChecks)
+    {
+      var results = new List<CheckResult>();
+      foreach (var byLabel in byResource.GroupBy(e => e.Check.Label, StringComparer.Ordinal))
+      {
+        results.Add(
+          await byLabel
+            .First()
+            .Check.Evaluate(_services, run.Checks, cancellationToken)
+            .ConfigureAwait(false)
+        );
+      }
+      var affected = byResource.Select(e => e.Item).Distinct(StringComparer.Ordinal).ToArray();
+      resourceReports.Add(new ResourceReport(byResource.Key, results, affected));
+      // An item whose resource fails an Error check is marked like one whose
+      // own check failed, if a step writes it.
+      var failed = results.Where(r => r.Failed && r.Severity == CheckSeverity.Error).ToArray();
+      if (failed.Length == 0)
+        continue;
+      foreach (var item in affected.Where(run.Writes))
+        MarkOnDemand(marks, new ItemReport(item, failed), fingerprint: null);
+    }
+
+    var itemReports = new List<ItemReport>();
+    foreach (var item in selected)
+    {
+      if (
+        await CheckOnDemandAsync(item, run, cancellationToken).ConfigureAwait(false)
+        is not { } report
+      )
+        continue;
+      if (report.Results.Count > 0 || report.Observations.Count > 0 || !report.Loaded)
+        itemReports.Add(report);
+      // Failing data a step writes is no better than missing data: it is
+      // marked invalid until a step rewrites it. A pass never clears a mark,
+      // and an input no step writes is never marked, since no rewrite could
+      // clear it.
+      if (run.Writes(item.Label) && report.Errors.Count > 0)
+        MarkOnDemand(
+          marks,
+          report,
+          await FingerprintOrNullAsync(item, cancellationToken).ConfigureAwait(false)
+        );
+    }
+
+    await RunStateOpening.SaveAsync(opened, saveCache: true, _logger).ConfigureAwait(false);
+    var stillInvalid = selected
+      .Where(i => marks.InvalidMark(i.Label) is not null)
+      .Select(i => i.Label)
+      .ToList();
+    if (opened.StateLock is { } stateLock)
+      await stateLock.VerifyAsync(cancellationToken).ConfigureAwait(false);
+    return new OnDemandReport(itemReports, resourceReports, [])
+    {
+      InvalidItems = stillInvalid,
+      StateLockLost = opened.StateLock?.Lost,
+    };
+  }
+
+  /// <summary>
+  /// Add the failed Error checks of <paramref name="report"/> to its item's
+  /// mark, and say so.
+  /// </summary>
+  private void MarkOnDemand(Flowthru.State.MarkLedger marks, ItemReport report, string? fingerprint)
+  {
+    marks.AddToMark(report.ItemLabel, report, CheckAt.OnDemand, fingerprint);
+    _logger.LogWarning(
+      "Marked {Item} invalid: {Checks} failed on what's stored; a step must rewrite it",
+      report.ItemLabel,
+      string.Join(", ", report.Errors.Select(e => $"\"{e.Label}\""))
+    );
+  }
+
+  /// <summary>
+  /// Judge <paramref name="item"/>'s stored data with its <c>OnDemand</c>
+  /// checks, the built-ins it declared at <c>OnDemand</c> first; <c>null</c>
+  /// when it has nothing to run on demand.
+  /// </summary>
+  private static async Task<ItemReport?> CheckOnDemandAsync(
+    IItem item,
+    RunState run,
+    CancellationToken cancellationToken
+  )
+  {
+    var writtenByRun = run.Writes(item.Label);
+    // The built-ins the item declared at OnDemand run first, as the head of
+    // its chain: a failed one skips its on-demand checks.
+    var builtinLabels = BuiltinCheckRuns.DeclaredAt(item, CheckAt.OnDemand, writtenByRun);
+    var declaresChecks =
+      item.Checking.Declared is { } declaring && (declaring.HasChecks || declaring.HasObservations);
+    if (builtinLabels.Count == 0 && !declaresChecks)
+      return null;
+    IReadOnlyList<CheckResult> builtins = [];
+    CheckResult? builtinFailed = null;
+    if (builtinLabels.Count > 0)
+    {
+      var outcome = await BuiltinChecks
+        .RunAsync(
+          item,
+          builtinLabels,
+          Flowthru.Validation.PreFlight.PreFlightPipeline.PreFlightSampleRows,
+          cancellationToken
+        )
+        .ConfigureAwait(false);
+      if (outcome.ProbeFailure is { } why)
+        outcome = BuiltinChecks.Unprobed(builtinLabels, why);
+      builtins = outcome.Results;
+      builtinFailed = outcome.Failed;
+    }
+    if (item.Checking.Declared is not { } checkedItem || !declaresChecks)
+      return new ItemReport(item.Label, builtins);
+    if (builtinFailed is not null)
+    {
+      var skipped = checkedItem.SkipChecksAt(
+        CheckAt.OnDemand,
+        Prerequisites.Because(builtinFailed.Label)
+      );
+      return new ItemReport(item.Label, [.. builtins, .. skipped.Results]);
+    }
+    var checkedResult = await checkedItem
+      .RunStoredChecks(CheckAt.OnDemand, writtenByRun, run)
+      .Run(cancellationToken)
+      .ConfigureAwait(false);
+    // Stored data that can't be loaded fails the item: its on-demand checks
+    // are skipped and the report says why, rather than failing a built-in
+    // check the item may never have declared.
+    var report = checkedResult switch
+    {
+      EffResult<ItemReport>.Success ok => ok.Value,
+      EffResult<ItemReport>.Failure f => checkedItem
+        .SkipChecksAt(CheckAt.OnDemand, "the stored data couldn't be loaded")
+        .LoadFailed(f.Error),
+      _ => throw new InvalidOperationException("Unreachable: EffResult is a closed sum"),
+    };
+    return builtins.Count > 0 ? report.WithResults([.. builtins, .. report.Results]) : report;
+  }
+
+  /// <summary>The fingerprint of what <paramref name="item"/> stores; <c>null</c> when it has none or the probe fails.</summary>
+  private static async Task<string?> FingerprintOrNullAsync(
+    IItem item,
+    CancellationToken cancellationToken
+  ) =>
+    item.TryGetFingerprint() is { } probe
+    && await probe.Run(cancellationToken).ConfigureAwait(false) is EffResult<string>.Success ok
+      ? ok.Value
+      : null;
 
   /// <summary>
   /// Materialise every registered flow's <see cref="BuiltFlow"/>,
@@ -880,10 +1580,38 @@ public sealed class FlowthruService : IFlowthruService
     var outputsByLabel = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
     var stepLabelsSeen = new HashSet<string>(StringComparer.Ordinal);
     var labelErrors = new List<PreFlightError>();
+    var unboundItems = new List<ItemBindingException>();
+
+    // Resolving a catalog selects its environment, which throws on an unknown
+    // name; report it as a value instead (catalog list, check).
+    if (_registry.UnknownEnvironments() is { Count: > 0 } unknownEnvironments)
+    {
+      return Validated<PreFlightError, MergedFlow>.Fail(unknownEnvironments);
+    }
 
     foreach (var registration in _registry.Flows)
     {
-      var perFlow = registration.Resolver(_services);
+      // Resolving a flow reads its catalog items, which binds them: an item
+      // whose binding can't resolve (a missing service, a malformed
+      // override) is a pre-flight error, not an exception out of the run.
+      // Every such item of the flow is reported, not only the first read.
+      BuiltFlow? perFlow;
+      IReadOnlyList<ItemBindingException> unbound;
+      try
+      {
+        (perFlow, unbound) = ItemBindingException.Collecting(
+          () => registration.Resolver(_services)
+        );
+      }
+      catch (ItemBindingException ex)
+      {
+        (perFlow, unbound) = (null, [ex]);
+      }
+      if (unbound.Count > 0 || perFlow is null)
+      {
+        unboundItems.AddRange(unbound);
+        continue;
+      }
       if (!outputsByLabel.TryAdd(registration.Label, Array.Empty<string>()))
       {
         // Duplicate flow label — skip the whole registration so its steps
@@ -904,12 +1632,19 @@ public sealed class FlowthruService : IFlowthruService
         allSteps.Add(step);
       }
 
-      outputsByLabel[registration.Label] =
-        perFlow.Steps.SelectMany(s => s.Outputs.Select(o => o.Label)).Distinct().ToList();
+      outputsByLabel[registration.Label] = perFlow
+        .Steps.SelectMany(s => s.Outputs.Select(o => o.Label))
+        .Distinct()
+        .ToList();
     }
 
-    // Label uniqueness is a prerequisite for meaningful dependency
-    // analysis — bail with the accumulated label errors before analysing.
+    labelErrors.AddRange(BindingFailurePreFlight.Errors(unboundItems));
+    labelErrors.AddRange(DuplicateItemLabelPreFlight.Check(_services, _registry.CatalogTypes));
+    labelErrors.AddRange(ConfigurationOverridePreFlight.Check(_services, _registry.CatalogTypes));
+    labelErrors.AddRange(RootOverridePreFlight.Check(_services, _registry.CatalogTypes));
+
+    // Label uniqueness and bound items are prerequisites for meaningful
+    // dependency analysis — bail with the accumulated errors before analysing.
     if (labelErrors.Count > 0)
     {
       return Validated<PreFlightError, MergedFlow>.Fail(labelErrors);
@@ -928,14 +1663,12 @@ public sealed class FlowthruService : IFlowthruService
           outputsByLabel
         )
       ),
-      DependencyAnalyzer.Result.CycleDetected c =>
-        Validated<PreFlightError, MergedFlow>.Fail(
-          new PreFlightError.CircularDependency(c.Cycle)
-        ),
-      DependencyAnalyzer.Result.DuplicateProducer d =>
-        Validated<PreFlightError, MergedFlow>.Fail(
-          new PreFlightError.DuplicateProducer(d.ItemLabel, d.StepLabels)
-        ),
+      DependencyAnalyzer.Result.CycleDetected c => Validated<PreFlightError, MergedFlow>.Fail(
+        new PreFlightError.CircularDependency(c.Cycle)
+      ),
+      DependencyAnalyzer.Result.DuplicateProducer d => Validated<PreFlightError, MergedFlow>.Fail(
+        new PreFlightError.DuplicateProducer(d.ItemLabel, d.StepLabels)
+      ),
       _ => throw new InvalidOperationException(
         "Unreachable: DependencyAnalyzer.Result is a closed sum"
       ),
@@ -951,4 +1684,7 @@ public sealed class FlowthruService : IFlowthruService
     IReadOnlyDictionary<string, IStepNode> ProducerByItemLabel,
     IReadOnlyDictionary<string, IReadOnlyList<string>> OutputsByLabel
   );
+
+  private void WarnCacheNotSaved(Validation.Runtime.RuntimeError? error) =>
+    RunStateOpening.WarnCacheNotSaved(_logger, error);
 }

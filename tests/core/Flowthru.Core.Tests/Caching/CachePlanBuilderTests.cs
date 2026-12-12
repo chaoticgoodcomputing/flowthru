@@ -32,7 +32,11 @@ public class CachePlanBuilderTests
   [Test]
   public async Task EmptyFlow_ProducesEmptyPlan()
   {
-    var flow = new BuiltFlow("empty", Array.Empty<IStepNode>(), new Dictionary<string, IStepNode>());
+    var flow = new BuiltFlow(
+      "empty",
+      Array.Empty<IStepNode>(),
+      new Dictionary<string, IStepNode>()
+    );
     var plan = await CachePlanBuilder.BuildAsync(flow, CacheManifest.Empty);
 
     Assert.That(plan.FreshStepLabels, Is.Empty);
@@ -50,12 +54,12 @@ public class CachePlanBuilderTests
     var step = MakeStep("transform", "code-v1", input, output);
     var flow = BuildFlow(step);
 
-    var composite = CachePlanBuilder.ComposeStepFingerprint(
-      "code-v1", new[] { ("in", "fp-in-1") });
+    var composite = CachePlanBuilder.ComposeStepFingerprint("code-v1", new[] { ("in", "fp-in-1") });
 
     var manifest = Manifest(
       steps: new[] { ("transform", composite) },
-      items: new[] { ("in", "fp-in-1") });
+      items: new[] { ("in", "fp-in-1") }
+    );
 
     var plan = await CachePlanBuilder.BuildAsync(flow, manifest);
 
@@ -64,9 +68,12 @@ public class CachePlanBuilderTests
     Assert.That(plan.UncacheableStepLabels, Is.Empty);
     Assert.That(plan.NewStepFingerprints["transform"], Is.EqualTo(composite));
     Assert.That(plan.NewItemFingerprints["in"], Is.EqualTo("fp-in-1"));
-    Assert.That(plan.NewItemFingerprints["out"], Is.EqualTo("fp-out-1"),
+    Assert.That(
+      plan.NewItemFingerprints["out"],
+      Is.EqualTo("fp-out-1"),
       "Fresh-path output fingerprints are probed at pre-flight so the post-run upsert "
-      + "records intermediate item identities alongside their producer's composite.");
+        + "records intermediate item identities alongside their producer's composite."
+    );
   }
 
   [Test]
@@ -77,17 +84,20 @@ public class CachePlanBuilderTests
     var step = MakeStep("transform", "code-v1", input, output);
     var flow = BuildFlow(step);
 
-    var composite = CachePlanBuilder.ComposeStepFingerprint(
-      "code-v1", new[] { ("in", "fp-in") });
+    var composite = CachePlanBuilder.ComposeStepFingerprint("code-v1", new[] { ("in", "fp-in") });
     var manifest = Manifest(
       steps: new[] { ("transform", composite) },
-      items: new[] { ("in", "fp-in") });
+      items: new[] { ("in", "fp-in") }
+    );
 
     var plan = await CachePlanBuilder.BuildAsync(flow, manifest);
 
-    Assert.That(plan.StaleStepLabels, Is.EquivalentTo(new[] { "transform" }),
+    Assert.That(
+      plan.StaleStepLabels,
+      Is.EquivalentTo(new[] { "transform" }),
       "Output missing on disk forces stale even when both composite and input "
-      + "fingerprints match the manifest — we can't reuse data that isn't there.");
+        + "fingerprints match the manifest — we can't reuse data that isn't there."
+    );
   }
 
   [Test]
@@ -100,8 +110,11 @@ public class CachePlanBuilderTests
 
     var plan = await CachePlanBuilder.BuildAsync(flow, CacheManifest.Empty);
 
-    Assert.That(plan.StaleStepLabels, Is.EquivalentTo(new[] { "transform" }),
-      "First run: nothing recorded, so the step must run.");
+    Assert.That(
+      plan.StaleStepLabels,
+      Is.EquivalentTo(new[] { "transform" }),
+      "First run: nothing recorded, so the step must run."
+    );
   }
 
   [Test]
@@ -115,7 +128,8 @@ public class CachePlanBuilderTests
     // Input matches its manifest entry; only the step composite is wrong.
     var manifest = Manifest(
       steps: new[] { ("transform", "stale-composite") },
-      items: new[] { ("in", "fp-in") });
+      items: new[] { ("in", "fp-in") }
+    );
 
     var plan = await CachePlanBuilder.BuildAsync(flow, manifest);
 
@@ -134,16 +148,22 @@ public class CachePlanBuilderTests
     // doesn't — Phase 8 cascade rule forces the consumer stale before
     // the step composite is ever consulted.
     var composite = CachePlanBuilder.ComposeStepFingerprint(
-      "code-v1", new[] { ("in", "fp-in-new") });
+      "code-v1",
+      new[] { ("in", "fp-in-new") }
+    );
     var manifest = Manifest(
       steps: new[] { ("transform", composite) },
-      items: new[] { ("in", "fp-in-old") });
+      items: new[] { ("in", "fp-in-old") }
+    );
 
     var plan = await CachePlanBuilder.BuildAsync(flow, manifest);
 
-    Assert.That(plan.StaleStepLabels, Is.EquivalentTo(new[] { "transform" }),
+    Assert.That(
+      plan.StaleStepLabels,
+      Is.EquivalentTo(new[] { "transform" }),
       "An external input's leaf fingerprint mismatch makes the consuming step stale "
-      + "via the cascade rule, independent of any step composite agreement.");
+        + "via the cascade rule, independent of any step composite agreement."
+    );
   }
 
   [Test]
@@ -156,7 +176,8 @@ public class CachePlanBuilderTests
       codeVersion: "code-v1",
       input: input,
       output: output,
-      serviceDependencies: new[] { ServiceDependency.Of<object>() });
+      serviceDependencies: new[] { ServiceDependency.Of<object>() }
+    );
     var flow = BuildFlow(step);
 
     var plan = await CachePlanBuilder.BuildAsync(flow, CacheManifest.Empty);
@@ -174,9 +195,12 @@ public class CachePlanBuilderTests
 
     var plan = await CachePlanBuilder.BuildAsync(flow, CacheManifest.Empty);
 
-    Assert.That(plan.UncacheableStepLabels, Is.EquivalentTo(new[] { "transform" }),
+    Assert.That(
+      plan.UncacheableStepLabels,
+      Is.EquivalentTo(new[] { "transform" }),
       "Without CodeVersion the framework cannot detect code changes — fail-safe is to "
-      + "treat the step as uncacheable.");
+        + "treat the step as uncacheable."
+    );
   }
 
   [Test]
@@ -194,20 +218,26 @@ public class CachePlanBuilderTests
     );
     var flow = BuildFlow(step);
 
-    var composite = CachePlanBuilder.ComposeStepFingerprint(
-      "code-v1", new[] { ("in", "fp-in") });
+    var composite = CachePlanBuilder.ComposeStepFingerprint("code-v1", new[] { ("in", "fp-in") });
     var manifest = Manifest(
       steps: new[] { ("transform", composite) },
-      items: new[] { ("in", "fp-in") });
+      items: new[] { ("in", "fp-in") }
+    );
 
     var plan = await CachePlanBuilder.BuildAsync(flow, manifest);
 
-    Assert.That(plan.UncacheableStepLabels, Is.EquivalentTo(new[] { "transform" }),
-      "A step-declared opt-out must override every other eligibility signal.");
+    Assert.That(
+      plan.UncacheableStepLabels,
+      Is.EquivalentTo(new[] { "transform" }),
+      "A step-declared opt-out must override every other eligibility signal."
+    );
     var reason = plan.UncacheableReasons["transform"];
     Assert.That(reason, Is.InstanceOf<StepUncacheableReason.DeclaredByStep>());
-    Assert.That(reason.Describe(), Is.EqualTo("query text isn't fingerprinted yet"),
-      "DeclaredByStep renders the step's own reason verbatim.");
+    Assert.That(
+      reason.Describe(),
+      Is.EqualTo("query text isn't fingerprinted yet"),
+      "DeclaredByStep renders the step's own reason verbatim."
+    );
   }
 
   [Test]
@@ -220,9 +250,12 @@ public class CachePlanBuilderTests
 
     var plan = await CachePlanBuilder.BuildAsync(flow, CacheManifest.Empty);
 
-    Assert.That(plan.UncacheableStepLabels, Is.EquivalentTo(new[] { "transform" }),
+    Assert.That(
+      plan.UncacheableStepLabels,
+      Is.EquivalentTo(new[] { "transform" }),
       "Inputs that don't implement ISupportsFingerprint (TryGetFingerprint returns null) "
-      + "make their consuming step uncacheable.");
+        + "make their consuming step uncacheable."
+    );
   }
 
   [Test]
@@ -238,8 +271,11 @@ public class CachePlanBuilderTests
 
     var plan = await CachePlanBuilder.BuildAsync(flow, CacheManifest.Empty);
 
-    Assert.That(plan.StaleStepLabels, Is.EquivalentTo(new[] { "A", "B" }),
-      "Cascade rule: any input produced by a non-fresh parent forces the consumer stale.");
+    Assert.That(
+      plan.StaleStepLabels,
+      Is.EquivalentTo(new[] { "A", "B" }),
+      "Cascade rule: any input produced by a non-fresh parent forces the consumer stale."
+    );
     Assert.That(plan.FreshStepLabels, Is.Empty);
   }
 
@@ -256,9 +292,12 @@ public class CachePlanBuilderTests
 
     var plan = await CachePlanBuilder.BuildAsync(flow, CacheManifest.Empty);
 
-    Assert.That(plan.UncacheableStepLabels, Is.EquivalentTo(new[] { "A", "B" }),
+    Assert.That(
+      plan.UncacheableStepLabels,
+      Is.EquivalentTo(new[] { "A", "B" }),
       "Uncacheable parents cascade as uncacheable — B can never be safely cached because "
-      + "we cannot identify A's outputs.");
+        + "we cannot identify A's outputs."
+    );
   }
 
   [Test]
@@ -276,13 +315,18 @@ public class CachePlanBuilderTests
     // not parent step composites. The mid item supplies its own
     // fingerprint to B's composite.
     var compositeA = CachePlanBuilder.ComposeStepFingerprint(
-      "code-A-v1", new[] { ("seed", "fp-seed") });
+      "code-A-v1",
+      new[] { ("seed", "fp-seed") }
+    );
     var compositeB = CachePlanBuilder.ComposeStepFingerprint(
-      "code-B-v1", new[] { ("mid", "fp-mid") });
+      "code-B-v1",
+      new[] { ("mid", "fp-mid") }
+    );
 
     var manifest = Manifest(
       steps: new[] { ("A", compositeA), ("B", compositeB) },
-      items: new[] { ("seed", "fp-seed"), ("mid", "fp-mid") });
+      items: new[] { ("seed", "fp-seed"), ("mid", "fp-mid") }
+    );
 
     var plan = await CachePlanBuilder.BuildAsync(flow, manifest);
 
@@ -300,8 +344,7 @@ public class CachePlanBuilderTests
     var flow = BuildFlow(step);
 
     // The manifest's saved values match what we'd compute now…
-    var composite = CachePlanBuilder.ComposeStepFingerprint(
-      "code-v1", new[] { ("in", "fp-in") });
+    var composite = CachePlanBuilder.ComposeStepFingerprint("code-v1", new[] { ("in", "fp-in") });
     var staleSchemaManifest = new CacheManifest(
       CacheManifestSchema.CurrentVersion - 1,
       new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal)
@@ -311,13 +354,18 @@ public class CachePlanBuilderTests
       new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal)
       {
         ["in"] = new NodeFingerprint("fp-in", T),
-      });
+      },
+      new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal)
+    );
 
     var plan = await CachePlanBuilder.BuildAsync(flow, staleSchemaManifest);
 
-    Assert.That(plan.StaleStepLabels, Is.EquivalentTo(new[] { "transform" }),
+    Assert.That(
+      plan.StaleStepLabels,
+      Is.EquivalentTo(new[] { "transform" }),
       "…but the schema-version mismatch invalidates every entry — first run after a "
-      + "framework bump re-records every cacheable step.");
+        + "framework bump re-records every cacheable step."
+    );
   }
 
   [Test]
@@ -334,10 +382,10 @@ public class CachePlanBuilderTests
 
     // Manifest has B's correct composite + B's input recorded; A has nothing.
     var compositeB = CachePlanBuilder.ComposeStepFingerprint(
-      "code-B-v1", new[] { ("in-b", "fp-b") });
-    var manifest = Manifest(
-      steps: new[] { ("B", compositeB) },
-      items: new[] { ("in-b", "fp-b") });
+      "code-B-v1",
+      new[] { ("in-b", "fp-b") }
+    );
+    var manifest = Manifest(steps: new[] { ("B", compositeB) }, items: new[] { ("in-b", "fp-b") });
 
     var plan = await CachePlanBuilder.BuildAsync(flow, manifest);
 
@@ -356,7 +404,8 @@ public class CachePlanBuilderTests
     var inputs = new[] { ("in", "fp-in") };
     Assert.That(
       CachePlanBuilder.ComposeStepFingerprint("code-v1", inputs, declaredCacheIdentity: null),
-      Is.EqualTo(CachePlanBuilder.ComposeStepFingerprint("code-v1", inputs)));
+      Is.EqualTo(CachePlanBuilder.ComposeStepFingerprint("code-v1", inputs))
+    );
   }
 
   [Test]
@@ -369,14 +418,22 @@ public class CachePlanBuilderTests
 
     Assert.Multiple(() =>
     {
-      Assert.That(withA, Is.Not.EqualTo(without),
+      Assert.That(
+        withA,
+        Is.Not.EqualTo(without),
         "Declaring an identity must move the composite — otherwise the wire-up data "
-        + "is invisible to the cache.");
-      Assert.That(withA, Is.Not.EqualTo(withB),
-        "Different declared identities must produce different composites.");
-      Assert.That(withA,
+          + "is invisible to the cache."
+      );
+      Assert.That(
+        withA,
+        Is.Not.EqualTo(withB),
+        "Different declared identities must produce different composites."
+      );
+      Assert.That(
+        withA,
         Is.EqualTo(CachePlanBuilder.ComposeStepFingerprint("code-v1", inputs, "sql:aaa")),
-        "The composition must be deterministic for a fixed identity.");
+        "The composition must be deterministic for a fixed identity."
+      );
     });
   }
 
@@ -385,21 +442,27 @@ public class CachePlanBuilderTests
   {
     var input = new FakeFingerprintItem<int>("in", fingerprint: "fp-in", exists: true);
     var output = new FakeFingerprintItem<int>("out", fingerprint: "fp-out", exists: true);
-    var step = new DeclaredIdentityStep(
-      MakeStep("transform", "code-v1", input, output), "sql:v1");
+    var step = new DeclaredIdentityStep(MakeStep("transform", "code-v1", input, output), "sql:v1");
     var flow = BuildFlow(step);
 
     var composite = CachePlanBuilder.ComposeStepFingerprint(
-      "code-v1", new[] { ("in", "fp-in") }, "sql:v1");
+      "code-v1",
+      new[] { ("in", "fp-in") },
+      "sql:v1"
+    );
     var manifest = Manifest(
       steps: new[] { ("transform", composite) },
-      items: new[] { ("in", "fp-in") });
+      items: new[] { ("in", "fp-in") }
+    );
 
     var plan = await CachePlanBuilder.BuildAsync(flow, manifest);
 
-    Assert.That(plan.FreshStepLabels, Is.EquivalentTo(new[] { "transform" }),
+    Assert.That(
+      plan.FreshStepLabels,
+      Is.EquivalentTo(new[] { "transform" }),
       "Unchanged declared identity + unchanged inputs + existing output → cache hit. "
-      + "A declaring step is first-class cacheable, not a special case.");
+        + "A declaring step is first-class cacheable, not a special case."
+    );
     Assert.That(plan.UncacheableStepLabels, Is.Empty);
   }
 
@@ -409,22 +472,31 @@ public class CachePlanBuilderTests
     var input = new FakeFingerprintItem<int>("in", fingerprint: "fp-in", exists: true);
     var output = new FakeFingerprintItem<int>("out", fingerprint: "fp-out", exists: true);
     var step = new DeclaredIdentityStep(
-      MakeStep("transform", "code-v1", input, output), "sql:v2-edited");
+      MakeStep("transform", "code-v1", input, output),
+      "sql:v2-edited"
+    );
     var flow = BuildFlow(step);
 
     // Manifest recorded under the previous identity — the query has
     // since been edited, so nothing else about the step changed.
     var recorded = CachePlanBuilder.ComposeStepFingerprint(
-      "code-v1", new[] { ("in", "fp-in") }, "sql:v1");
+      "code-v1",
+      new[] { ("in", "fp-in") },
+      "sql:v1"
+    );
     var manifest = Manifest(
       steps: new[] { ("transform", recorded) },
-      items: new[] { ("in", "fp-in") });
+      items: new[] { ("in", "fp-in") }
+    );
 
     var plan = await CachePlanBuilder.BuildAsync(flow, manifest);
 
-    Assert.That(plan.StaleStepLabels, Is.EquivalentTo(new[] { "transform" }),
+    Assert.That(
+      plan.StaleStepLabels,
+      Is.EquivalentTo(new[] { "transform" }),
       "A changed declared identity must invalidate even though code version, inputs, "
-      + "and outputs are all unchanged — the wire-up data IS the transform.");
+        + "and outputs are all unchanged — the wire-up data IS the transform."
+    );
   }
 
   [Test]
@@ -437,24 +509,32 @@ public class CachePlanBuilderTests
     var mid = new FakeFingerprintItem<int>("mid", fingerprint: "fp-mid", exists: true);
     var output = new FakeFingerprintItem<int>("out", fingerprint: "fp-out", exists: true);
 
-    var stepA = new DeclaredIdentityStep(
-      MakeStep("A", "code-A-v1", seedInput, mid), "sql:edited");
+    var stepA = new DeclaredIdentityStep(MakeStep("A", "code-A-v1", seedInput, mid), "sql:edited");
     var stepB = MakeStep("B", "code-B-v1", mid, output);
     var flow = BuildFlow(stepA, stepB);
 
     var recordedA = CachePlanBuilder.ComposeStepFingerprint(
-      "code-A-v1", new[] { ("seed", "fp-seed") }, "sql:original");
+      "code-A-v1",
+      new[] { ("seed", "fp-seed") },
+      "sql:original"
+    );
     var compositeB = CachePlanBuilder.ComposeStepFingerprint(
-      "code-B-v1", new[] { ("mid", "fp-mid") });
+      "code-B-v1",
+      new[] { ("mid", "fp-mid") }
+    );
     var manifest = Manifest(
       steps: new[] { ("A", recordedA), ("B", compositeB) },
-      items: new[] { ("seed", "fp-seed"), ("mid", "fp-mid") });
+      items: new[] { ("seed", "fp-seed"), ("mid", "fp-mid") }
+    );
 
     var plan = await CachePlanBuilder.BuildAsync(flow, manifest);
 
-    Assert.That(plan.StaleStepLabels, Is.EquivalentTo(new[] { "A", "B" }),
+    Assert.That(
+      plan.StaleStepLabels,
+      Is.EquivalentTo(new[] { "A", "B" }),
       "Editing the parent's wire-up data invalidates the parent AND cascades to the "
-      + "child, even though the child's own composite still matches the manifest.");
+        + "child, even though the child's own composite still matches the manifest."
+    );
   }
 
   [Test]
@@ -464,24 +544,32 @@ public class CachePlanBuilderTests
     var mid = new FakeFingerprintItem<int>("mid", fingerprint: "fp-mid", exists: true);
     var output = new FakeFingerprintItem<int>("out", fingerprint: "fp-out", exists: true);
 
-    var stepA = new DeclaredIdentityStep(
-      MakeStep("A", "code-A-v1", seedInput, mid), "sql:v1");
+    var stepA = new DeclaredIdentityStep(MakeStep("A", "code-A-v1", seedInput, mid), "sql:v1");
     var stepB = MakeStep("B", "code-B-v1", mid, output);
     var flow = BuildFlow(stepA, stepB);
 
     var compositeA = CachePlanBuilder.ComposeStepFingerprint(
-      "code-A-v1", new[] { ("seed", "fp-seed") }, "sql:v1");
+      "code-A-v1",
+      new[] { ("seed", "fp-seed") },
+      "sql:v1"
+    );
     var compositeB = CachePlanBuilder.ComposeStepFingerprint(
-      "code-B-v1", new[] { ("mid", "fp-mid") });
+      "code-B-v1",
+      new[] { ("mid", "fp-mid") }
+    );
     var manifest = Manifest(
       steps: new[] { ("A", compositeA), ("B", compositeB) },
-      items: new[] { ("seed", "fp-seed"), ("mid", "fp-mid") });
+      items: new[] { ("seed", "fp-seed"), ("mid", "fp-mid") }
+    );
 
     var plan = await CachePlanBuilder.BuildAsync(flow, manifest);
 
-    Assert.That(plan.FreshStepLabels, Is.EquivalentTo(new[] { "A", "B" }),
+    Assert.That(
+      plan.FreshStepLabels,
+      Is.EquivalentTo(new[] { "A", "B" }),
       "A declaring parent whose identity is unchanged behaves like any other fresh "
-      + "parent — its children stay cache-eligible and fresh.");
+        + "parent — its children stay cache-eligible and fresh."
+    );
   }
 
   // ── Uncacheable reason capture (regression: MagicAtlas Bug 3) ─────────
@@ -499,8 +587,10 @@ public class CachePlanBuilderTests
     var plan = await CachePlanBuilder.BuildAsync(BuildFlow(step), CacheManifest.Empty);
 
     Assert.That(plan.UncacheableReasons, Does.ContainKey("transform"));
-    Assert.That(plan.UncacheableReasons["transform"],
-      Is.TypeOf<StepUncacheableReason.NoCodeVersion>());
+    Assert.That(
+      plan.UncacheableReasons["transform"],
+      Is.TypeOf<StepUncacheableReason.NoCodeVersion>()
+    );
   }
 
   [Test]
@@ -509,9 +599,12 @@ public class CachePlanBuilderTests
     var input = new FakeFingerprintItem<int>("in", fingerprint: "fp-in", exists: true);
     var output = new FakeFingerprintItem<int>("out", fingerprint: "fp-out", exists: true);
     var step = MakeStep(
-      label: "transform", codeVersion: "code-v1",
-      input: input, output: output,
-      serviceDependencies: new[] { ServiceDependency.Of<object>(), ServiceDependency.Of<string>() });
+      label: "transform",
+      codeVersion: "code-v1",
+      input: input,
+      output: output,
+      serviceDependencies: new[] { ServiceDependency.Of<object>(), ServiceDependency.Of<string>() }
+    );
 
     var plan = await CachePlanBuilder.BuildAsync(BuildFlow(step), CacheManifest.Empty);
 
@@ -520,71 +613,86 @@ public class CachePlanBuilderTests
     Assert.That(((StepUncacheableReason.HasServiceDependencies)reason).Count, Is.EqualTo(2));
   }
 
-  // ── ObservationOnly carve-out ────────────────────────────────────────
+  // ── CacheNeutral carve-out ────────────────────────────────────────
 
   [Test]
-  public async Task ObservationOnlyDeps_DoNotMarkStepUncacheable()
+  public async Task CacheNeutralDeps_DoNotMarkStepUncacheable()
   {
-    // ServiceDependency.ObservationOnly variants (e.g., ILogger) are skipped
+    // ServiceDependency.CacheNeutral variants (e.g., ILogger) are skipped
     // when computing cache eligibility — observation
     // surfaces don't affect step output values, so their presence
     // can't invalidate a cached result.
     var input = new FakeFingerprintItem<int>("in", fingerprint: "fp-in", exists: true);
     var output = new FakeFingerprintItem<int>("out", fingerprint: "fp-out", exists: true);
     var step = MakeStep(
-      label: "transform", codeVersion: "code-v1",
-      input: input, output: output,
+      label: "transform",
+      codeVersion: "code-v1",
+      input: input,
+      output: output,
       serviceDependencies: new ServiceDependency[]
       {
-        new ServiceDependency.ObservationOnly(typeof(Microsoft.Extensions.Logging.ILogger)),
-      });
+        new ServiceDependency.CacheNeutral(typeof(Microsoft.Extensions.Logging.ILogger)),
+      }
+    );
 
-    var composite = CachePlanBuilder.ComposeStepFingerprint(
-      "code-v1", new[] { ("in", "fp-in") });
+    var composite = CachePlanBuilder.ComposeStepFingerprint("code-v1", new[] { ("in", "fp-in") });
     var manifest = Manifest(
       steps: new[] { ("transform", composite) },
-      items: new[] { ("in", "fp-in") });
+      items: new[] { ("in", "fp-in") }
+    );
 
     var plan = await CachePlanBuilder.BuildAsync(BuildFlow(step), manifest);
 
-    Assert.That(plan.FreshStepLabels, Is.EquivalentTo(new[] { "transform" }),
-      "A step with only observation-only deps must remain eligible for caching when "
-      + "its inputs and code version match the manifest.");
-    Assert.That(plan.UncacheableStepLabels, Is.Empty,
-      "Observation-only deps must not push the step into the uncacheable bucket.");
+    Assert.That(
+      plan.FreshStepLabels,
+      Is.EquivalentTo(new[] { "transform" }),
+      "A step with only cache-neutral deps must remain eligible for caching when "
+        + "its inputs and code version match the manifest."
+    );
+    Assert.That(
+      plan.UncacheableStepLabels,
+      Is.Empty,
+      "Cache-neutral deps must not push the step into the uncacheable bucket."
+    );
   }
 
   [Test]
-  public async Task ObservationOnlyPlusRegularDep_StillUncacheable_CountExcludesObservation()
+  public async Task CacheNeutralPlusRegularDep_StillUncacheable_CountExcludesCacheNeutral()
   {
-    // The carve-out is for observation-only refs specifically; a step
+    // The carve-out is for cache-neutral refs specifically; a step
     // that also declares a regular service dep is still uncacheable.
     // The reason's Count surfaces only the cache-affecting deps so
     // the developer-facing message stays meaningful.
     var input = new FakeFingerprintItem<int>("in", fingerprint: "fp-in", exists: true);
     var output = new FakeFingerprintItem<int>("out", fingerprint: "fp-out", exists: true);
     var step = MakeStep(
-      label: "transform", codeVersion: "code-v1",
-      input: input, output: output,
+      label: "transform",
+      codeVersion: "code-v1",
+      input: input,
+      output: output,
       serviceDependencies: new ServiceDependency[]
       {
-        new ServiceDependency.ObservationOnly(typeof(Microsoft.Extensions.Logging.ILogger)),
+        new ServiceDependency.CacheNeutral(typeof(Microsoft.Extensions.Logging.ILogger)),
         ServiceDependency.Of<object>(),
-      });
+      }
+    );
 
     var plan = await CachePlanBuilder.BuildAsync(BuildFlow(step), CacheManifest.Empty);
 
     Assert.That(plan.UncacheableStepLabels, Is.EquivalentTo(new[] { "transform" }));
     var reason = plan.UncacheableReasons["transform"];
     Assert.That(reason, Is.TypeOf<StepUncacheableReason.HasServiceDependencies>());
-    Assert.That(((StepUncacheableReason.HasServiceDependencies)reason).Count, Is.EqualTo(1),
-      "Count surfaces cache-affecting deps only — the ObservationOnly logger is excluded.");
+    Assert.That(
+      ((StepUncacheableReason.HasServiceDependencies)reason).Count,
+      Is.EqualTo(1),
+      "Count surfaces cache-affecting deps only — the CacheNeutral logger is excluded."
+    );
   }
 
   [Test]
-  public async Task ObservationOnlyParent_DoesNotCascadeUncacheabilityToChildren()
+  public async Task CacheNeutralParent_DoesNotCascadeUncacheabilityToChildren()
   {
-    // The original motivation for the observation-only carve-out was the cascade: an
+    // The original motivation for the cache-neutral carve-out was the cascade: an
     // ILogger-declaring parent step uncacheabilised every downstream
     // consumer too. With the carve-out the parent is cache-eligible,
     // so the cascade rule has nothing to propagate.
@@ -592,28 +700,42 @@ public class CachePlanBuilderTests
     var mid = new FakeFingerprintItem<int>("mid", fingerprint: "fp-mid", exists: true);
     var output = new FakeFingerprintItem<int>("out", fingerprint: "fp-out", exists: true);
     var stepA = MakeStep(
-      label: "A", codeVersion: "code-A-v1",
-      input: seedInput, output: mid,
+      label: "A",
+      codeVersion: "code-A-v1",
+      input: seedInput,
+      output: mid,
       serviceDependencies: new ServiceDependency[]
       {
-        new ServiceDependency.ObservationOnly(typeof(Microsoft.Extensions.Logging.ILogger)),
-      });
+        new ServiceDependency.CacheNeutral(typeof(Microsoft.Extensions.Logging.ILogger)),
+      }
+    );
     var stepB = MakeStep("B", "code-B-v1", mid, output);
 
     var compositeA = CachePlanBuilder.ComposeStepFingerprint(
-      "code-A-v1", new[] { ("seed", "fp-seed") });
+      "code-A-v1",
+      new[] { ("seed", "fp-seed") }
+    );
     var compositeB = CachePlanBuilder.ComposeStepFingerprint(
-      "code-B-v1", new[] { ("mid", "fp-mid") });
+      "code-B-v1",
+      new[] { ("mid", "fp-mid") }
+    );
     var manifest = Manifest(
       steps: new[] { ("A", compositeA), ("B", compositeB) },
-      items: new[] { ("seed", "fp-seed"), ("mid", "fp-mid") });
+      items: new[] { ("seed", "fp-seed"), ("mid", "fp-mid") }
+    );
 
     var plan = await CachePlanBuilder.BuildAsync(BuildFlow(stepA, stepB), manifest);
 
-    Assert.That(plan.UncacheableStepLabels, Is.Empty,
-      "Observation-only deps on the parent must not cascade into the child.");
-    Assert.That(plan.FreshStepLabels, Is.EquivalentTo(new[] { "A", "B" }),
-      "Both steps eligible and matching the manifest → both fresh.");
+    Assert.That(
+      plan.UncacheableStepLabels,
+      Is.Empty,
+      "Cache-neutral deps on the parent must not cascade into the child."
+    );
+    Assert.That(
+      plan.FreshStepLabels,
+      Is.EquivalentTo(new[] { "A", "B" }),
+      "Both steps eligible and matching the manifest → both fresh."
+    );
   }
 
   [Test]
@@ -631,8 +753,10 @@ public class CachePlanBuilderTests
 
     var reason = plan.UncacheableReasons["transform"];
     Assert.That(reason, Is.TypeOf<StepUncacheableReason.UnfingerprintableInput>());
-    Assert.That(((StepUncacheableReason.UnfingerprintableInput)reason).ItemLabel,
-      Is.EqualTo("memory_input"));
+    Assert.That(
+      ((StepUncacheableReason.UnfingerprintableInput)reason).ItemLabel,
+      Is.EqualTo("memory_input")
+    );
   }
 
   [Test]
@@ -648,14 +772,19 @@ public class CachePlanBuilderTests
 
     var plan = await CachePlanBuilder.BuildAsync(BuildFlow(stepA, stepB), CacheManifest.Empty);
 
-    Assert.That(plan.UncacheableReasons["A"], Is.TypeOf<StepUncacheableReason.NoCodeVersion>(),
-      "Root cause keeps its specific reason (NoCodeVersion), not Cascade.");
+    Assert.That(
+      plan.UncacheableReasons["A"],
+      Is.TypeOf<StepUncacheableReason.NoCodeVersion>(),
+      "Root cause keeps its specific reason (NoCodeVersion), not Cascade."
+    );
     var bReason = plan.UncacheableReasons["B"];
     Assert.That(bReason, Is.TypeOf<StepUncacheableReason.CascadeFromStep>());
-    Assert.That(((StepUncacheableReason.CascadeFromStep)bReason).ParentStepLabel,
+    Assert.That(
+      ((StepUncacheableReason.CascadeFromStep)bReason).ParentStepLabel,
       Is.EqualTo("A"),
       "Cascaded child should name its immediate uncacheable parent so the trail "
-      + "from a leaf back to the root cause is one hop per step.");
+        + "from a leaf back to the root cause is one hop per step."
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -668,22 +797,27 @@ public class CachePlanBuilderTests
     IItem<int> input,
     IItem<int> output,
     IReadOnlyList<ServiceDependency>? serviceDependencies = null
-  ) => new Step<int, int>(
-    label: label,
-    transform: x => FlowIO.Pure(x),
-    inputs: new IItem[] { input },
-    outputs: new IItem[] { output },
-    loadInputs: () => FlowIO.Pure(0),
-    saveOutputs: _ => FlowIO.Pure(FlowUnit.Default),
-    codeVersion: codeVersion,
-    serviceDependencies: serviceDependencies
-  );
+  ) =>
+    new Step<int, int>(
+      label: label,
+      transform: x => FlowIO.Pure(x),
+      inputs: new IItem[] { input },
+      outputs: new IItem[] { output },
+      loadInputs: _ => FlowIO.Pure(0),
+      saveOutputs: (_, _) => FlowIO.Pure(FlowUnit.Default),
+      codeVersion: codeVersion,
+      serviceDependencies: serviceDependencies
+    );
 
   private static BuiltFlow BuildFlow(params IStepNode[] steps) =>
-    FlowBuilder.CreateFlow("test", b =>
-    {
-      foreach (var step in steps) b.Add(step);
-    });
+    FlowBuilder.CreateFlow(
+      "test",
+      b =>
+      {
+        foreach (var step in steps)
+          b.Add(step);
+      }
+    );
 
   /// <summary>
   /// Decorator that adds a <see cref="IStepNode.DeclaredUncacheableReason"/>
@@ -693,6 +827,13 @@ public class CachePlanBuilderTests
   /// </summary>
   private sealed class SelfDeclaredUncacheableStep : IStepNode
   {
+    public string? DeclaredCacheIdentity => null;
+    public string FlowLabel => string.Empty;
+
+    public void OnAddedToFlow(string flowLabel) { }
+
+    public string? SourceLanguage => null;
+
     private readonly IStepNode _inner;
 
     public SelfDeclaredUncacheableStep(IStepNode inner, StepUncacheableReason reason)
@@ -708,8 +849,10 @@ public class CachePlanBuilderTests
     public IReadOnlyList<IItem> Inputs => _inner.Inputs;
     public IReadOnlyList<IItem> Outputs => _inner.Outputs;
     public IReadOnlyList<ServiceDependency> ServiceDependencies => _inner.ServiceDependencies;
+
     public FlowIO<ValidationResult> Validate() => _inner.Validate();
-    public FlowIO<FlowUnit> Execute() => _inner.Execute();
+
+    public FlowIO<FlowUnit> Execute(StepRun run) => _inner.Execute(run);
   }
 
   /// <summary>
@@ -720,6 +863,13 @@ public class CachePlanBuilderTests
   /// </summary>
   private sealed class DeclaredIdentityStep : IStepNode
   {
+    public global::Flowthru.Caching.StepUncacheableReason? DeclaredUncacheableReason => null;
+    public string FlowLabel => string.Empty;
+
+    public void OnAddedToFlow(string flowLabel) { }
+
+    public string? SourceLanguage => null;
+
     private readonly IStepNode _inner;
 
     public DeclaredIdentityStep(IStepNode inner, string identity)
@@ -735,8 +885,10 @@ public class CachePlanBuilderTests
     public IReadOnlyList<IItem> Inputs => _inner.Inputs;
     public IReadOnlyList<IItem> Outputs => _inner.Outputs;
     public IReadOnlyList<ServiceDependency> ServiceDependencies => _inner.ServiceDependencies;
+
     public FlowIO<ValidationResult> Validate() => _inner.Validate();
-    public FlowIO<FlowUnit> Execute() => _inner.Execute();
+
+    public FlowIO<FlowUnit> Execute(StepRun run) => _inner.Execute(run);
   }
 
   private static CacheManifest Manifest(
@@ -754,17 +906,25 @@ public class CachePlanBuilderTests
     {
       itemDict[label] = new NodeFingerprint(value, T);
     }
-    return new CacheManifest(CacheManifestSchema.CurrentVersion, stepDict, itemDict);
+    return new CacheManifest(
+      CacheManifestSchema.CurrentVersion,
+      stepDict,
+      itemDict,
+      new Dictionary<string, NodeFingerprint>(StringComparer.Ordinal)
+    );
   }
 
   /// <summary>
   /// Test stub: an <see cref="IItem{T}"/> that exposes a configurable
-  /// <see cref="TryGetFingerprint"/> result (null → unfingerprintable)
+  /// fingerprint (null → unfingerprintable)
   /// and a configurable <see cref="Exists"/> verdict. Load and Save
   /// fail because the cache-plan walk should never invoke them.
   /// </summary>
-  private sealed class FakeFingerprintItem<T> : IItem<T>
+  private sealed class FakeFingerprintItem<T> : IItem<T>, ISupportsFingerprint
   {
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
+      Flowthru.Data.Quality.ItemChecking.None;
+
     private readonly string? _fingerprint;
     private readonly bool _exists;
 
@@ -779,21 +939,20 @@ public class CachePlanBuilderTests
     public NodeTraits Traits => new();
     public Type DataType => typeof(T);
 
-    public FlowIO<T> Load() => FlowIO.Fail<T>(
-      new RuntimeError.External("fake-load", new NotSupportedException()));
+    public FlowIO<T> Load() =>
+      FlowIO.Fail<T>(new RuntimeError.External("fake-load", new NotSupportedException()));
+
     public FlowIO<FlowUnit> Save(T data) => FlowIO.Pure(FlowUnit.Default);
+
     public FlowIO<bool> Exists() => FlowIO.Pure(_exists);
 
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) =>
-      FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectDeep() => FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
+    public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
 
-    public FlowIO<object> LoadUntyped() => Load().Map(v => (object)v!);
-    public FlowIO<FlowUnit> SaveUntyped(object data) => Save((T)data);
-    public FlowIO<ValidationResult> Validate() => InspectShallow();
+    public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
 
-    public FlowIO<string>? TryGetFingerprint() =>
-      _fingerprint is null ? null : FlowIO.Pure(_fingerprint);
+    public StorageFacets StorageFacets =>
+      new() { Fingerprint = _fingerprint is null ? null : this };
+
+    public FlowIO<string> Fingerprint() => FlowIO.Pure(_fingerprint!);
   }
 }

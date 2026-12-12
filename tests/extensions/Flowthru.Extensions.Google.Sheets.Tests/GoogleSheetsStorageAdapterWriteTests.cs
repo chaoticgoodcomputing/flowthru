@@ -3,7 +3,9 @@ using Flowthru.Data.Schema;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Sheets;
 using Flowthru.Data.Storage.Sheets.InMemory;
+using Flowthru.Extensions.Google.Sheets.Tests.Support;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Extensions.Google.Sheets.Tests;
@@ -23,9 +25,14 @@ public sealed class GoogleSheetsStorageAdapterWriteTests
 
   public enum Tier
   {
-    [SerializedEnum("free")] Free,
-    [SerializedEnum("pro")] Pro,
-    [SerializedEnum("enterprise")] Enterprise,
+    [SerializedEnum("free")]
+    Free,
+
+    [SerializedEnum("pro")]
+    Pro,
+
+    [SerializedEnum("enterprise")]
+    Enterprise,
   }
 
   public sealed class Person : IFlatSchema
@@ -39,27 +46,31 @@ public sealed class GoogleSheetsStorageAdapterWriteTests
     public string? Nickname { get; set; }
   }
 
-  private static TableSchema PersonSchema() => new(new TableColumn[]
-  {
-    new("Name", ColumnType.Text),
-    new("Age", ColumnType.Number),
-    new("Score", ColumnType.Number),
-    new("Active", ColumnType.Bool),
-    new("JoinedOn", ColumnType.DateTime),
-    new("Plan", ColumnType.Text),
-    new("Nickname", ColumnType.Text),
-  });
+  private static TableSchema PersonSchema() =>
+    new(
+      new TableColumn[]
+      {
+        new("Name", ColumnType.Text),
+        new("Age", ColumnType.Number),
+        new("Score", ColumnType.Number),
+        new("Active", ColumnType.Bool),
+        new("JoinedOn", ColumnType.DateTime),
+        new("Plan", ColumnType.Text),
+        new("Nickname", ColumnType.Text),
+      }
+    );
 
-  private static Person SamplePerson(string name = "Ada") => new()
-  {
-    Name = name,
-    Age = 36,
-    Score = 99.5,
-    Active = true,
-    JoinedOn = new DateTime(2023, 4, 15, 9, 30, 0),
-    Plan = Tier.Pro,
-    Nickname = "Countess",
-  };
+  private static Person SamplePerson(string name = "Ada") =>
+    new()
+    {
+      Name = name,
+      Age = 36,
+      Score = 99.5,
+      Active = true,
+      JoinedOn = new DateTime(2023, 4, 15, 9, 30, 0),
+      Plan = Tier.Pro,
+      Nickname = "Countess",
+    };
 
   private static async Task<A> Expect<A>(FlowIO<A> io)
   {
@@ -115,8 +126,10 @@ public sealed class GoogleSheetsStorageAdapterWriteTests
     var byName = resolved!.Schema.Columns.ToDictionary(c => c.Name, c => c.Type);
     Assert.Multiple(() =>
     {
-      Assert.That(resolved.Schema.Columns.Select(c => c.Name),
-        Is.EqualTo(new[] { "Name", "Age", "Score", "Active", "JoinedOn", "Plan", "Nickname" }));
+      Assert.That(
+        resolved.Schema.Columns.Select(c => c.Name),
+        Is.EqualTo(new[] { "Name", "Age", "Score", "Active", "JoinedOn", "Plan", "Nickname" })
+      );
       Assert.That(byName["Name"], Is.EqualTo(ColumnType.Text));
       Assert.That(byName["Age"], Is.EqualTo(ColumnType.Number));
       Assert.That(byName["Score"], Is.EqualTo(ColumnType.Number));
@@ -139,10 +152,7 @@ public sealed class GoogleSheetsStorageAdapterWriteTests
     gateway.Seed(SpreadsheetId, TableName, PersonSchema());
     var adapter = new GoogleSheetsStorageAdapter<Person>(SpreadsheetId, TableName, gateway);
 
-    await Expect(adapter.Save(new[]
-    {
-      SamplePerson("A"), SamplePerson("B"), SamplePerson("C"),
-    }));
+    await Expect(adapter.Save(new[] { SamplePerson("A"), SamplePerson("B"), SamplePerson("C") }));
     Assert.That((await Expect(adapter.Load())).Count(), Is.EqualTo(3));
 
     // A second Save with fewer rows must replace, not merge — no stale C/B.
@@ -179,19 +189,25 @@ public sealed class GoogleSheetsStorageAdapterWriteTests
 
     var invoked = false;
     var adapter = new GoogleSheetsStorageAdapter<Person>(
-      SpreadsheetId, TableName, gateway,
+      SpreadsheetId,
+      TableName,
+      gateway,
       saveFunc: (_, _, _, _, _) =>
       {
         invoked = true;
         // Deliberately write nothing — proves the default replace did not run.
         return Task.CompletedTask;
-      });
+      }
+    );
 
     await Expect(adapter.Save(new[] { SamplePerson() }));
 
     Assert.That(invoked, Is.True);
-    Assert.That((await Expect(adapter.Load())).Count(), Is.EqualTo(0),
-      "saveFunc replaced the default, which would otherwise have written a row");
+    Assert.That(
+      (await Expect(adapter.Load())).Count(),
+      Is.EqualTo(0),
+      "saveFunc replaced the default, which would otherwise have written a row"
+    );
   }
 
   [Test]
@@ -202,13 +218,16 @@ public sealed class GoogleSheetsStorageAdapterWriteTests
 
     var preStepRan = false;
     var adapter = new GoogleSheetsStorageAdapter<Person>(
-      SpreadsheetId, TableName, gateway,
+      SpreadsheetId,
+      TableName,
+      gateway,
       saveFunc: async (gw, ssId, tbl, rows, ct) =>
       {
         preStepRan = true;
         // A custom pre-step then the public default replace.
         await GoogleSheetsStorageAdapter<Person>.DefaultSave(gw, ssId, tbl, rows, ct);
-      });
+      }
+    );
 
     await Expect(adapter.Save(new[] { SamplePerson("Composed") }));
 
@@ -219,16 +238,17 @@ public sealed class GoogleSheetsStorageAdapterWriteTests
   }
 
   [Test]
-  public async Task Save_FailsClearly_WhenConstrainedReadOnly()
+  public async Task Save_FailsClearly_WhenDeclaredReadOnly()
   {
     var gateway = new InMemorySheetsGateway();
     gateway.Seed(SpreadsheetId, TableName, PersonSchema());
     var adapter = new GoogleSheetsStorageAdapter<Person>(SpreadsheetId, TableName, gateway);
 
-    // The user-facing read-only path: constrain CanWrite to false. The
-    // constrained wrapper rejects Save before it reaches the gateway.
-    var readOnly = new Item<IEnumerable<Person>>("People", adapter)
-      .Constrain(t => t with { CanWrite = false });
+    // The user-facing read-only path: the anchor is declared .ReadOnly(),
+    // and the item rejects Save before it reaches the gateway.
+    var readOnly = TestItems.Bind(
+      Item.Of<IEnumerable<Person>>("People").ReadOnly().Bind(_ => TestBindings.Adapter(adapter))
+    );
 
     var result = await readOnly.Save(new[] { SamplePerson() }).Run();
 

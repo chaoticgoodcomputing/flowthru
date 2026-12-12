@@ -3,6 +3,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 
 namespace Flowthru.Core.Tests.Validation;
@@ -60,33 +61,41 @@ public class ParallelPreFlightTests
     var input2 = MakeItem("input_2", new FailingInspectionAdapter("input_2"));
     var input3 = MakeItem("input_3", new FailingInspectionAdapter("input_3"));
 
-    var output1 = ItemFactory.Singleton.Memory<int>("output_1");
-    var output2 = ItemFactory.Singleton.Memory<int>("output_2");
-    var output3 = ItemFactory.Singleton.Memory<int>("output_3");
+    var output1 = TestItems.Memory<int>("output_1");
+    var output2 = TestItems.Memory<int>("output_2");
+    var output3 = TestItems.Memory<int>("output_3");
 
-    var flow = FlowBuilder.CreateFlow("parallel-aggregate", b =>
-    {
-      b.AddStep<int, int>("step1", x => x, input1, output1);
-      b.AddStep<int, int>("step2", x => x, input2, output2);
-      b.AddStep<int, int>("step3", x => x, input3, output3);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "parallel-aggregate",
+      b =>
+      {
+        b.AddStep<int, int>("step1", x => x, input1, output1);
+        b.AddStep<int, int>("step2", x => x, input2, output2);
+        b.AddStep<int, int>("step3", x => x, input3, output3);
+      }
+    );
 
     // Act
-    var result = await PreFlightPipeline
-      .Run(flow, maxDegreeOfParallelism: 3)
-      .Run();
+    var result = await PreFlightPipeline.Run(flow, maxDegreeOfParallelism: 3).Run();
     var inner = ((EffResult<Validated<PreFlightError, FlowUnit>>.Success)result).Value;
 
     // Assert
     Assert.That(inner, Is.InstanceOf<Validated<PreFlightError, FlowUnit>.Invalid>());
     var invalid = (Validated<PreFlightError, FlowUnit>.Invalid)inner;
-    Assert.That(invalid.Errors, Has.Count.EqualTo(3),
-      "All 3 per-entry errors must be aggregated regardless of dispatch order.");
-    var labels = invalid.Errors.OfType<PreFlightError.InspectionFailed>()
+    Assert.That(
+      invalid.Errors,
+      Has.Count.EqualTo(3),
+      "All 3 per-entry errors must be aggregated regardless of dispatch order."
+    );
+    var labels = invalid
+      .Errors.OfType<PreFlightError.InspectionFailed>()
       .Select(e => e.ItemId)
       .ToHashSet();
-    Assert.That(labels, Is.EquivalentTo(new[] { "input_1", "input_2", "input_3" }),
-      "Every input's failure must be present.");
+    Assert.That(
+      labels,
+      Is.EquivalentTo(new[] { "input_1", "input_2", "input_3" }),
+      "Every input's failure must be present."
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -101,40 +110,52 @@ public class ParallelPreFlightTests
     // windows must overlap — the structural proof that the dispatch
     // actually fans out concurrently.
     var log = new ConcurrentBag<(string Label, DateTime Start, DateTime End)>();
-    var input1 = MakeItem("input_1", new RecordingInspectionAdapter(log, "input_1", InspectionDelay));
-    var input2 = MakeItem("input_2", new RecordingInspectionAdapter(log, "input_2", InspectionDelay));
-    var input3 = MakeItem("input_3", new RecordingInspectionAdapter(log, "input_3", InspectionDelay));
+    var input1 = MakeItem(
+      "input_1",
+      new RecordingInspectionAdapter(log, "input_1", InspectionDelay)
+    );
+    var input2 = MakeItem(
+      "input_2",
+      new RecordingInspectionAdapter(log, "input_2", InspectionDelay)
+    );
+    var input3 = MakeItem(
+      "input_3",
+      new RecordingInspectionAdapter(log, "input_3", InspectionDelay)
+    );
 
-    var output1 = ItemFactory.Singleton.Memory<int>("output_1");
-    var output2 = ItemFactory.Singleton.Memory<int>("output_2");
-    var output3 = ItemFactory.Singleton.Memory<int>("output_3");
+    var output1 = TestItems.Memory<int>("output_1");
+    var output2 = TestItems.Memory<int>("output_2");
+    var output3 = TestItems.Memory<int>("output_3");
 
-    var flow = FlowBuilder.CreateFlow("parallel-overlap", b =>
-    {
-      b.AddStep<int, int>("step1", x => x, input1, output1);
-      b.AddStep<int, int>("step2", x => x, input2, output2);
-      b.AddStep<int, int>("step3", x => x, input3, output3);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "parallel-overlap",
+      b =>
+      {
+        b.AddStep<int, int>("step1", x => x, input1, output1);
+        b.AddStep<int, int>("step2", x => x, input2, output2);
+        b.AddStep<int, int>("step3", x => x, input3, output3);
+      }
+    );
 
     // Act
-    await PreFlightPipeline
-      .Run(flow, maxDegreeOfParallelism: 3)
-      .Run();
+    await PreFlightPipeline.Run(flow, maxDegreeOfParallelism: 3).Run();
 
     // Assert
     var entries = log.ToList();
-    Assert.That(entries, Has.Count.EqualTo(3),
-      "Every input's window must have been recorded.");
+    Assert.That(entries, Has.Count.EqualTo(3), "Every input's window must have been recorded.");
 
     var anyOverlap = entries
       .SelectMany(a => entries, (a, b) => (a, b))
       .Where(pair => pair.a.Label != pair.b.Label)
       .Any(pair => Overlaps(pair.a, pair.b));
 
-    Assert.That(anyOverlap, Is.True,
+    Assert.That(
+      anyOverlap,
+      Is.True,
       "With maxDegreeOfParallelism = 3, at least two inspection windows "
-      + "should overlap — parallelism is load-bearing and must produce "
-      + "actual concurrent execution, not just correct aggregation.");
+        + "should overlap — parallelism is load-bearing and must produce "
+        + "actual concurrent execution, not just correct aggregation."
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -149,25 +170,35 @@ public class ParallelPreFlightTests
     // non-overlapping windows so the legacy single-threaded behaviour
     // is preserved when the caller opts in to sequential mode.
     var log = new ConcurrentBag<(string Label, DateTime Start, DateTime End)>();
-    var input1 = MakeItem("input_1", new RecordingInspectionAdapter(log, "input_1", InspectionDelay));
-    var input2 = MakeItem("input_2", new RecordingInspectionAdapter(log, "input_2", InspectionDelay));
-    var input3 = MakeItem("input_3", new RecordingInspectionAdapter(log, "input_3", InspectionDelay));
+    var input1 = MakeItem(
+      "input_1",
+      new RecordingInspectionAdapter(log, "input_1", InspectionDelay)
+    );
+    var input2 = MakeItem(
+      "input_2",
+      new RecordingInspectionAdapter(log, "input_2", InspectionDelay)
+    );
+    var input3 = MakeItem(
+      "input_3",
+      new RecordingInspectionAdapter(log, "input_3", InspectionDelay)
+    );
 
-    var output1 = ItemFactory.Singleton.Memory<int>("output_1");
-    var output2 = ItemFactory.Singleton.Memory<int>("output_2");
-    var output3 = ItemFactory.Singleton.Memory<int>("output_3");
+    var output1 = TestItems.Memory<int>("output_1");
+    var output2 = TestItems.Memory<int>("output_2");
+    var output3 = TestItems.Memory<int>("output_3");
 
-    var flow = FlowBuilder.CreateFlow("parallel-sequential", b =>
-    {
-      b.AddStep<int, int>("step1", x => x, input1, output1);
-      b.AddStep<int, int>("step2", x => x, input2, output2);
-      b.AddStep<int, int>("step3", x => x, input3, output3);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "parallel-sequential",
+      b =>
+      {
+        b.AddStep<int, int>("step1", x => x, input1, output1);
+        b.AddStep<int, int>("step2", x => x, input2, output2);
+        b.AddStep<int, int>("step3", x => x, input3, output3);
+      }
+    );
 
     // Act — maxDegreeOfParallelism = 1 forces the sequential fast path.
-    await PreFlightPipeline
-      .Run(flow, maxDegreeOfParallelism: 1)
-      .Run();
+    await PreFlightPipeline.Run(flow, maxDegreeOfParallelism: 1).Run();
 
     // Assert
     var entries = log.ToList();
@@ -178,9 +209,12 @@ public class ParallelPreFlightTests
       .Where(pair => pair.a.Label != pair.b.Label)
       .Any(pair => Overlaps(pair.a, pair.b));
 
-    Assert.That(anyOverlap, Is.False,
+    Assert.That(
+      anyOverlap,
+      Is.False,
       "With maxDegreeOfParallelism = 1, inspection windows should never "
-      + "overlap — the sequential fast path is observable.");
+        + "overlap — the sequential fast path is observable."
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -188,10 +222,10 @@ public class ParallelPreFlightTests
   // ─────────────────────────────────────────────────────────────────────────
 
   private static IItem<int> MakeItem(string label, IStorageAdapter<int> adapter) =>
-    new Item<int>(label, adapter);
+    TestItems.Bind(Item.Of<int>(label).Declaring().Bind(_ => TestBindings.Adapter(adapter)));
 
   /// <summary>
-  /// Adapter whose <see cref="InspectShallow"/> always returns a failing
+  /// Adapter whose <see cref="ProbeSample"/> always returns a failing
   /// <see cref="ValidationResult"/> — used to verify error aggregation
   /// under parallel dispatch.
   /// </summary>
@@ -209,21 +243,22 @@ public class ParallelPreFlightTests
 
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
 
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
-      FlowIO.Pure(ValidationResult.Failure(
-        _label,
-        ValidationErrorType.InspectionFailure,
-        $"Simulated inspection failure for '{_label}'"
-      ));
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
+      FlowIO.Pure(
+        ValidationResult.Failure(
+          _label,
+          ValidationErrorType.InspectionFailure,
+          $"Simulated inspection failure for '{_label}'"
+        )
+      );
 
-    public FlowIO<ValidationResult> InspectDeep() => InspectShallow(0);
+    public FlowIO<ValidationResult> ProbeAllRows() => ProbeSample(0);
 
-    public FlowIO<ValidationResult> InspectTarget() =>
-      FlowIO.Pure(ValidationResult.Success());
+    public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
   }
 
   /// <summary>
-  /// Storage adapter whose <see cref="InspectShallow"/> records a
+  /// Storage adapter whose <see cref="ProbeSample"/> records a
   /// timestamped execution window to a shared log and then delays —
   /// used to verify concurrent vs. serial dispatch by inspecting the
   /// recorded windows for overlap.
@@ -253,7 +288,7 @@ public class ParallelPreFlightTests
 
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
 
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
       FlowIO.LiftAsync(async ct =>
       {
         var start = DateTime.UtcNow;
@@ -262,9 +297,8 @@ public class ParallelPreFlightTests
         return ValidationResult.Success();
       });
 
-    public FlowIO<ValidationResult> InspectDeep() => InspectShallow(0);
+    public FlowIO<ValidationResult> ProbeAllRows() => ProbeSample(0);
 
-    public FlowIO<ValidationResult> InspectTarget() =>
-      FlowIO.Pure(ValidationResult.Success());
+    public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
   }
 }

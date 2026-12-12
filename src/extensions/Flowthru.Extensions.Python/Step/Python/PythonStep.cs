@@ -1,5 +1,6 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
+using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Validation.Runtime;
 
@@ -44,8 +45,8 @@ namespace Flowthru.Step.Python;
 /// <typeparam name="TOut">Transform output type — same shape rules.</typeparam>
 public sealed class PythonStep<TIn, TOut> : IStepNode<TIn, TOut>
 {
-  private readonly Func<FlowIO<TIn>> _loadInputs;
-  private readonly Func<TOut, FlowIO<FlowUnit>> _saveOutputs;
+  private readonly Func<StepRun, FlowIO<TIn>> _loadInputs;
+  private readonly Func<StepRun, TOut, FlowIO<FlowUnit>> _saveOutputs;
 
   /// <summary>
   /// The shared Python worker every step's transform invokes. Declared
@@ -71,8 +72,8 @@ public sealed class PythonStep<TIn, TOut> : IStepNode<TIn, TOut>
     Func<TIn, FlowIO<TOut>> transform,
     IReadOnlyList<IItem> inputs,
     IReadOnlyList<IItem> outputs,
-    Func<FlowIO<TIn>> loadInputs,
-    Func<TOut, FlowIO<FlowUnit>> saveOutputs,
+    Func<StepRun, FlowIO<TIn>> loadInputs,
+    Func<StepRun, TOut, FlowIO<FlowUnit>> saveOutputs,
     NodeTraits? traits = null,
     IReadOnlyList<ServiceDependency>? serviceDependencies = null,
     string? flowLabel = null,
@@ -92,12 +93,12 @@ public sealed class PythonStep<TIn, TOut> : IStepNode<TIn, TOut>
     // (decorator-derived @step(services=[…]) refs, or none). This is the
     // single construction chokepoint shared by the 1×1 factory, the
     // generated arity matrix, and direct construction — so every Python
-    // step uniformly carries the executor as a conflict resource.
-    var deps = new List<ServiceDependency>(serviceDependencies ?? Array.Empty<ServiceDependency>())
-    {
-      ExecutorDependency,
-    };
-    ServiceDependencies = deps;
+    // step uniformly carries the executor as a conflict resource, once
+    // even when the caller already declared it.
+    ServiceDependencies = (serviceDependencies ?? Array.Empty<ServiceDependency>())
+      .Append(ExecutorDependency)
+      .Distinct()
+      .ToList();
     FlowLabel = flowLabel ?? string.Empty;
     CodeVersion = codeVersion;
   }
@@ -152,13 +153,19 @@ public sealed class PythonStep<TIn, TOut> : IStepNode<TIn, TOut>
   public string? SourceLanguage => "python";
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> Validate() =>
-    FlowIO.Pure(ValidationResult.Success());
+  /// <remarks><c>null</c>: <see cref="CodeVersion"/> already covers the source and interpreter.</remarks>
+  public Caching.StepUncacheableReason? DeclaredUncacheableReason => null;
 
   /// <inheritdoc/>
-  public FlowIO<FlowUnit> Execute() =>
-    from input in _loadInputs()
+  public string? DeclaredCacheIdentity => null;
+
+  /// <inheritdoc/>
+  public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
+
+  /// <inheritdoc/>
+  public FlowIO<FlowUnit> Execute(StepRun run) =>
+    from input in _loadInputs(run)
     from output in Transform(input)
-    from _ in _saveOutputs(output)
+    from _ in _saveOutputs(run, output)
     select FlowUnit.Default;
 }

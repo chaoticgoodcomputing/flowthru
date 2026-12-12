@@ -21,7 +21,9 @@ public sealed class SheetsExceptionTests
   [TestCase(SheetsWriteCeiling.PayloadTooLarge, "single-batch size")]
   [TestCase(SheetsWriteCeiling.ProcessingTimeout, "processing timeout")]
   public void WriteCeiling_CarriesCodeSpreadsheetAndCeilingSpecificDetail(
-    SheetsWriteCeiling ceiling, string expectedDetail)
+    SheetsWriteCeiling ceiling,
+    string expectedDetail
+  )
   {
     var cause = new InvalidOperationException("boom");
     var ex = new SheetsWriteCeilingException(SpreadsheetId, ceiling, cause);
@@ -33,8 +35,11 @@ public sealed class SheetsExceptionTests
       Assert.That(ex.InnerException, Is.SameAs(cause), "the underlying cause is chained");
       Assert.That(ex.Message, Does.Contain(SheetsWriteCeilingException.Code));
       Assert.That(ex.Message, Does.Contain(SpreadsheetId));
-      Assert.That(ex.Message, Does.Contain(expectedDetail),
-        "each ceiling explains its own actionable cause");
+      Assert.That(
+        ex.Message,
+        Does.Contain(expectedDetail),
+        "each ceiling explains its own actionable cause"
+      );
     });
   }
 
@@ -42,16 +47,24 @@ public sealed class SheetsExceptionTests
   public void WriteCeiling_IsNotTransient_SoTheRetryLayerWontRetryIt()
   {
     var ex = new SheetsWriteCeilingException(
-      SpreadsheetId, SheetsWriteCeiling.PayloadTooLarge, new Exception());
-    Assert.That(ex, Is.Not.InstanceOf<SheetsRateLimitException>(),
-      "an over-ceiling write fails the same way on retry, so it must be permanent");
+      SpreadsheetId,
+      SheetsWriteCeiling.PayloadTooLarge,
+      new Exception()
+    );
+    Assert.That(
+      ex,
+      Is.Not.InstanceOf<SheetsRateLimitException>(),
+      "an over-ceiling write fails the same way on retry, so it must be permanent"
+    );
   }
 
   [Test]
   public void WriteCeiling_NullSpreadsheetId_Throws()
   {
     Assert.Throws<ArgumentNullException>(
-      () => new SheetsWriteCeilingException(null!, SheetsWriteCeiling.PayloadTooLarge, new Exception()));
+      () =>
+        new SheetsWriteCeilingException(null!, SheetsWriteCeiling.PayloadTooLarge, new Exception())
+    );
   }
 
   // ── SheetsRateLimitException (the transient 429 shape) ────────────────────
@@ -118,7 +131,11 @@ public sealed class SheetsExceptionTests
   {
     var cause = new Exception("403");
     var ex = new SheetsSpreadsheetAccessException(
-      SpreadsheetId, SheetsSpreadsheetAccessFailure.AccessDenied, "denied", cause);
+      SpreadsheetId,
+      SheetsSpreadsheetAccessFailure.AccessDenied,
+      "denied",
+      cause
+    );
     Assert.That(ex.InnerException, Is.SameAs(cause));
   }
 
@@ -126,20 +143,33 @@ public sealed class SheetsExceptionTests
   public void Access_NullSpreadsheetId_Throws()
   {
     Assert.Throws<ArgumentNullException>(
-      () => new SheetsSpreadsheetAccessException(
-        null!, SheetsSpreadsheetAccessFailure.NotFound, "msg"));
+      () =>
+        new SheetsSpreadsheetAccessException(null!, SheetsSpreadsheetAccessFailure.NotFound, "msg")
+    );
     Assert.Throws<ArgumentNullException>(
-      () => new SheetsSpreadsheetAccessException(
-        null!, SheetsSpreadsheetAccessFailure.NotFound, "msg", new Exception()));
+      () =>
+        new SheetsSpreadsheetAccessException(
+          null!,
+          SheetsSpreadsheetAccessFailure.NotFound,
+          "msg",
+          new Exception()
+        )
+    );
   }
 
   [Test]
   public void Access_IsNotTransient()
   {
     var ex = new SheetsSpreadsheetAccessException(
-      SpreadsheetId, SheetsSpreadsheetAccessFailure.NotFound, "msg");
-    Assert.That(ex, Is.Not.InstanceOf<SheetsRateLimitException>(),
-      "a missing/forbidden spreadsheet is permanent, not retryable");
+      SpreadsheetId,
+      SheetsSpreadsheetAccessFailure.NotFound,
+      "msg"
+    );
+    Assert.That(
+      ex,
+      Is.Not.InstanceOf<SheetsRateLimitException>(),
+      "a missing/forbidden spreadsheet is permanent, not retryable"
+    );
   }
 
   // ── Design-time / constraint: byte[] has no faithful column type ──────────
@@ -153,10 +183,11 @@ public sealed class SheetsExceptionTests
   public void SchemaBuilder_RejectsByteArrayColumn_WithActionableMessage()
   {
     // A byte[] column has no Sheets column type; create-if-absent must reject it
-    // rather than silently stringify a blob. This is the store-model consequence
-    // the ADR calls out (one phase later than a design-time constraint, but loud).
+    // rather than silently stringify a blob. This is a consequence of the store
+    // model (one phase later than a design-time constraint, but loud).
     var ex = Assert.Throws<SchemaMismatchException>(
-      () => SheetsSchemaBuilder.BuildFromRow<BlobRow>());
+      () => SheetsSchemaBuilder.BuildFromRow<BlobRow>()
+    );
     Assert.That(ex!.Message, Does.Contain("byte[]"));
     Assert.That(ex.Message, Does.Contain("Payload"));
   }

@@ -5,6 +5,8 @@ contexts:
 exemplars:
   - /src/core/Flowthru.Core/Prelude/FlowSource.cs
   - /src/core/Flowthru.Core/Prelude/FlowResource.cs
+  - /src/core/Flowthru.Core/Data/Catalog/Item.Introspection.cs
+  - /src/core/Flowthru.Core/Step/StepContainerKind.cs
 ---
 
 # Streaming is a `FlowSource<T>` catalog payload — a minimal, vendored Prelude primitive consumed by compiling back into `FlowIO`
@@ -31,7 +33,7 @@ The naive encoding — a bare `IAsyncEnumerable<TRow>` payload — fails, becaus
 
 ### Catalog surface and the seam
 
-- **`.AsStream()` is a container-axis modifier returning a read-only view.** `IItem<IEnumerable<T>>.AsStream() → IReadOnlyItem<FlowSource<T>>` — read-only because composed streaming *writes* are out of scope (below) and `IItem<T>` is read+write, so a writable `FlowSource` item would type a `Save` it has no path for (sharpest in core JSON). It mirrors the `Constrain()` / `WithMaxInspectionLevel()` derived-view idiom.
+- **`.AsStream()` is a container-axis modifier returning a read-only view.** `IItem<IEnumerable<T>>.AsStream() → IReadOnlyItem<FlowSource<T>>` — read-only because composed streaming *writes* are out of scope (below) and `IItem<T>` is read+write, so a writable `FlowSource` item would type a `Save` it has no path for (sharpest in core JSON). It mirrors the `Constrain()` derived-view idiom.
 - **The seam is a capability interface on `ComposedStorageAdapter`, and streaming `Load()` is a new deferred path — not an `IContainerAdapter`.** `.AsStream()` needs to reach the medium and the `IFormatStreamReader` (both private today), and must compose through `ConstrainedStorageAdapter`; a capability interface (exposing medium + reader) provides this. Streaming `Load()` cannot reuse the eager path or an `IContainerAdapter` — `IContainerAdapter.FromRows` returns an eager `Task<TContainer>` that cannot express deferred acquisition — so it is a distinct `Load()` that returns a `FlowSource` description bracketing `medium.ReadStream()` on first pull. (Exact interface shapes are issue-level.)
 - **`.AsStream()` is gated to composed `IFormatStreamReader` formats; on a direct adapter it is a design-time/pre-flight error, never a silent materialize.** EFCore / Sheets / GQL are direct `IStorageAdapter<IEnumerable<T>>`s with no format serializer, so `.AsStream()` on them cannot stream; the call must fail loudly rather than wrap an eager `Load()` in a `FlowSource` (which would be O(dataset) masquerading as streaming — the exact dishonesty this ADR exists to kill).
 
@@ -49,7 +51,7 @@ The naive encoding — a bare `IAsyncEnumerable<TRow>` payload — fails, becaus
 
 ### Sink, scheduler, formats, tooling
 
-- **The streaming sink is `IFlowSink<T>` with a batch lifecycle** (open transaction → write batches → commit; dispose-on-error → rollback), driving `EFCore.BulkExtensions` **per batch inside one transaction** so the write is genuinely O(batch) *and* `IsTransactional=true` stays honest. This is a real `EFCoreStorageAdapter`/`BulkSave` refactor (their one-shot `Func<TContext, IEnumerable<T>, …>` saveFunc cannot host it), scoped as its own issue — because as-is, handing `BulkInsertAsync` a lazy enumerable re-materialises it (O(dataset)) and the "O(batch) end-to-end" claim fails.
+- **The streaming sink is `IFlowSink<T>` with a batch lifecycle** (open transaction → write batches → commit; dispose-on-error → rollback), driving `EFCore.BulkExtensions` **per batch inside one transaction** so the write is genuinely O(batch) *and* `IsTransactional=true` stays honest. This is a real `EFCoreStorageAdapter`/`BulkSave` refactor (their one-shot `Func<TContext, IEnumerable<T>, …>` saveFunc cannot host it), scoped as its own issue — because as-is, handing `BulkInsertAsync` a lazy enumerable re-materialises it (O(dataset)) and the "O(batch) end-to-end" claim fails. *(2026-12-11: amended. The lifecycle members are `Open()`, `WriteBatch(batch)` and `Complete()`, each returning `FlowIO<FlowUnit>`: a sink fails as a value, and `FlowSource.Into` stops pulling at the first failure and returns the sink's error unchanged. See [ADR-0030](/docs/adr/0030-extension-interfaces-carry-obligations-only.md).)*
 - **The `s3:read` cap stays; it now gates temp-file disk.** The earlier "streaming relaxes the cap" claim is dropped (the cap is a medium property; container kind is invisible there; "relax" is a join against a conservative-meet model; and the temp spill consumes one-object-of-disk per read). The stale `ParallelFlowScheduler` comment claiming item-derived keys are "a later slice" (contradicted by the live `ConflictKeys.Of` wiring) is corrected.
 - **Documented limitation — fused steps do not overlap read and write.** Under whole-step conflict gating a fused streaming step holds *both* its `s3:read` and `efcore:write` keys for the entire stream lifetime, so a sink more parallel than the reader cannot use its parallelism (≈ N·Tw where an eager decompose could approach Tw). This is *not* a memory or correctness regression — peak stays O(batch) — and is accepted for v1 as an explicit documented limitation, because the alternative (decompose to intermediate storage) costs the very memory streaming exists to save.
 - **Seek-required formats spill via a core, `FlowResource`-registered "make-seekable" primitive** — not a per-extension `MemoryStream` (Parquet and Excel both need it; a per-extension temp file would live outside the bracket the ADR centralises). When `!stream.CanSeek`, copy to a bounded temp `FileStream`: peak RAM = one row group, peak disk = one object. S3 byte-range reads are a follow-up.
@@ -122,4 +124,10 @@ The common cases (declare a stream, bulk-load to a sink, stateless map/filter) r
 - `src/extensions/Flowthru.Extensions.Parquet/.../ParquetFormatSerializer.cs` — use the core make-seekable spill; cancellation token.
 - `src/extensions/Flowthru.Extensions.EFCore.Bulk/BulkSave.cs` + `EFCoreStorageAdapter.cs` — the `IFlowSink<T>` per-batch/transaction sink.
 - `src/core/Flowthru.Core/Flow/ParallelFlowScheduler.cs` + `.../S3ReadDependency.cs` — keep the cap; correct the stale comment; document the fused-step key-hold limitation.
-- FUnit harness + a new mismatch analyzer + the trait-honesty analyzer; `tests/…/Backends/MinioContainerBackend.cs` — the constrained-memory regression tier.
+- FUnit harness + a new mismatch analyzer + the trait-honesty analyzer; `tests/…/Backends/S3MockContainerBackend.cs` — the constrained-memory regression tier (the streaming tier is `StreamingParquetOverS3Tests`).
+
+## Amendment (2026-12-11)
+
+[ADR 0020](./0020-binding-capabilities.md) replaces the capability gate of `.AsStream()`. Streaming is now a binding capability (`IStreamableBinding<TRow>`) that the item's declaration opts into with `.Streamable()`, checked by the compiler on every binding arm. `ISupportsStreamingView.SupportsStreaming` is gone, and `.AsStream()` on an item declared without the opt-in is a design-time error (FT1414) instead of a wire-up throw. A streamed read carries its item's checks; a dataset check at `BeforeRead` on it needs the reading step's outputs staged (FT3015).
+
+`ItemFactory` is retired, so the factory items in the example above no longer exist: every item is declared in a catalog, and `.AsStream()` reads the view its declaration's `.Streamable()` built. Nothing infers streaming from an adapter's type any more.

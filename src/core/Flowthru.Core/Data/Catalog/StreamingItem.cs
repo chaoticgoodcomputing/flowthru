@@ -1,3 +1,4 @@
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
 using Flowthru.Validation.Runtime;
@@ -14,7 +15,11 @@ namespace Flowthru.Data.Catalog;
 /// backed by the same medium.
 /// </summary>
 /// <typeparam name="TRow">The row type produced by the stream.</typeparam>
-internal sealed class StreamingItem<TRow> : IReadOnlyItem<FlowSource<TRow>>
+internal sealed class StreamingItem<TRow>
+  : IReadOnlyItem<FlowSource<TRow>>,
+    IRunItem<FlowSource<TRow>>,
+    IHasBuiltinChecks,
+    IConstrainedItem
   where TRow : notnull
 {
   private readonly ISupportsStreamingView<TRow> _source;
@@ -28,32 +33,66 @@ internal sealed class StreamingItem<TRow> : IReadOnlyItem<FlowSource<TRow>>
   }
 
   public string Label { get; }
+
+  // A streamed read of the origin item: its checks, judged as rows are pulled.
+  ItemChecking IItem.Checking => new(_origin.Checking.Declared, new AccessPath.Streamed());
   public NodeTraits Traits => _origin.Traits;
   public Type DataType => typeof(FlowSource<TRow>);
-  public InspectionLevel? MaxInspectionLevel => _origin.MaxInspectionLevel;
-  public bool HasEfficientCount => _origin.HasEfficientCount;
-  public string? StorageKind => _origin.StorageKind;
   public IReadOnlyList<ServiceDependency> ServiceDependencies => _origin.ServiceDependencies;
+  StorageFacets IItem.StorageFacets => _origin.StorageFacets;
 
-  public FlowIO<FlowSource<TRow>> Load() => FlowIO.Pure(_source.OpenStreamingSource());
+  /// <summary>
+  /// The stream, or a refusal when the origin is marked invalid:
+  /// checked here as well as at the step, since a view wrapping this one can
+  /// carry its own label. The origin's <c>BeforeRead</c> checks judge the rows
+  /// as they're pulled.
+  /// </summary>
+  // The origin's constraints, so pre-flight's use check sees a streamed read.
+  ItemConstraints IConstrainedItem.Constraints =>
+    _origin is IConstrainedItem constrained ? constrained.Constraints : ItemConstraints.Empty;
+
+  public FlowIO<FlowSource<TRow>> Load() => Load(Flow.StepRun.None);
+
+  /// <summary>
+  /// The stream for a step of <paramref name="run"/>: refused when the run
+  /// marks the origin invalid, and judged by the origin's <c>BeforeRead</c>
+  /// checks as rows are pulled, reusing the run's cached passes.
+  /// </summary>
+  public FlowIO<FlowSource<TRow>> Load(Flow.StepRun run) =>
+    _origin is Item<IEnumerable<TRow>> { PermitsRead: false }
+      ? FlowIO.Fail<FlowSource<TRow>>(
+        new RuntimeError.ConstraintViolated(
+          _origin.Label,
+          "Load",
+          nameof(ItemConstraints.WriteOnly)
+        )
+      )
+      : Step.StepInputs.RefuseIfInvalid<FlowSource<TRow>>(run.Run, _origin.Label)
+        ?? (
+          _origin is Item<IEnumerable<TRow>> { HasChecks: true } declared
+            ? declared.JudgeStreamAt(CheckAt.BeforeRead, _source.OpenStreamingSource(), run)
+            : FlowIO.Pure(_source.OpenStreamingSource())
+        );
+
+  public FlowIO<FlowUnit> Save(Flow.StepRun run, FlowSource<TRow> data) => Save(data);
 
   public FlowIO<FlowUnit> Save(FlowSource<TRow> data) =>
-    FlowIO.Fail<FlowUnit>(new RuntimeError.External(
-      $"StreamingItem[{Label}].Save",
-      new InvalidOperationException(
-        $"Streaming item '{Label}' is read-only — .AsStream() produces an input-only view. "
-        + "Write through the eager item instead.")));
+    FlowIO.Fail<FlowUnit>(
+      new RuntimeError.External(
+        $"StreamingItem[{Label}].Save",
+        new InvalidOperationException(
+          $"Streaming item '{Label}' is read-only — .AsStream() produces an input-only view. "
+            + "Write through the eager item instead."
+        )
+      )
+    );
 
   public FlowIO<bool> Exists() => _origin.Exists();
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) => _origin.InspectShallow(sampleSize);
-  public FlowIO<ValidationResult> InspectDeep() => _origin.InspectDeep();
-  public FlowIO<ValidationResult> InspectTarget() => _origin.InspectTarget();
-  public FlowIO<ValidationResult> Validate() => _origin.InspectShallow();
 
-  public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
-  public FlowIO<FlowUnit> SaveUntyped(object data) => Save((FlowSource<TRow>)data);
+  public BuiltinCheckSet Builtins => BuiltinCheckRuns.DeclaredBy(_origin);
 
-  public FlowIO<string>? TryGetFingerprint() => _origin.TryGetFingerprint();
-  public ISupportsBulkExport? TryGetBulkExport() => _origin.TryGetBulkExport();
-  public ISupportsBulkImport? TryGetBulkImport() => _origin.TryGetBulkImport();
+  public FlowIO<BuiltinCheckRun> RunBuiltinChecks(BuiltinProbe probe, int sampleSize = 100) =>
+    BuiltinCheckRuns.Of(_origin, probe, sampleSize);
+
+  public FlowIO<ValidationResult> Validate() => _origin.Validate();
 }

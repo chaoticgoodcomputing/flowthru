@@ -2,6 +2,7 @@ using ClosedXML.Excel;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Excel;
 using Flowthru.Extensions.Excel.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Extensions.Excel.Tests.Laws;
@@ -13,6 +14,7 @@ namespace Flowthru.Extensions.Excel.Tests.Laws;
 /// law, and that the reader yields the rows the ClosedXML-built
 /// fixture encodes.
 /// </summary>
+[LawsSubject(typeof(ExcelFormatSerializer<>))]
 [TestFixture]
 [Category("Excel")]
 public class ExcelFormatRowReaderLaws_ProductRow : IFormatRowReaderLaws<ProductRow>
@@ -22,12 +24,28 @@ public class ExcelFormatRowReaderLaws_ProductRow : IFormatRowReaderLaws<ProductR
   protected override IFormatRowReader<ProductRow> CreateReader() =>
     new ExcelFormatSerializer<ProductRow>(SheetName);
 
-  protected override IEnumerable<ProductRow> ExpectedRows => new[]
-  {
-    new ProductRow { Id = 1, Name = "Widget", Price = 9.99 },
-    new ProductRow { Id = 2, Name = "Gadget", Price = 19.99 },
-    new ProductRow { Id = 3, Name = "Gizmo", Price = 29.99 },
-  };
+  protected override IEnumerable<ProductRow> ExpectedRows =>
+    new[]
+    {
+      new ProductRow
+      {
+        Id = 1,
+        Name = "Widget",
+        Price = 9.99,
+      },
+      new ProductRow
+      {
+        Id = 2,
+        Name = "Gadget",
+        Price = 19.99,
+      },
+      new ProductRow
+      {
+        Id = 3,
+        Name = "Gizmo",
+        Price = 29.99,
+      },
+    };
 
   protected override Stream CreateFixtureStream()
   {
@@ -59,6 +77,7 @@ public class ExcelFormatRowReaderLaws_ProductRow : IFormatRowReaderLaws<ProductR
 /// planner-emitted <c>[SerializedEnum]</c> mappings end-to-end on the
 /// Excel read path.
 /// </summary>
+[LawsSubject(typeof(ExcelFormatSerializer<>))]
 [TestFixture]
 [Category("Excel")]
 public class ExcelFormatRowReaderLaws_CheckStatusRow : IFormatRowReaderLaws<CheckStatusRow>
@@ -71,11 +90,12 @@ public class ExcelFormatRowReaderLaws_CheckStatusRow : IFormatRowReaderLaws<Chec
   protected override IFormatRowReader<CheckStatusRow> CreateReader() =>
     new ExcelFormatSerializer<CheckStatusRow>(SheetName);
 
-  protected override IEnumerable<CheckStatusRow> ExpectedRows => new[]
-  {
-    new CheckStatusRow { Id = Id1, Status = CheckStatus.Complete },
-    new CheckStatusRow { Id = Id2, Status = CheckStatus.Incomplete },
-  };
+  protected override IEnumerable<CheckStatusRow> ExpectedRows =>
+    new[]
+    {
+      new CheckStatusRow { Id = Id1, Status = CheckStatus.Complete },
+      new CheckStatusRow { Id = Id2, Status = CheckStatus.Incomplete },
+    };
 
   protected override Stream CreateFixtureStream()
   {

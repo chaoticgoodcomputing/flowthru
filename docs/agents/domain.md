@@ -8,7 +8,7 @@ Behavioral rules for agent *output* when working in Flowthru. The canonical sour
 | Flow / Catalog Developer vocabulary + example structure conventions | `/examples/CONTRIBUTING.md` | `scripts/agents/hooks/on-start/load-examples-contributing.js` |
 | Documentation tone / Diátaxis framework | `/docs/CONTRIBUTING.md` | (read on demand when touching `docs/`) |
 
-Other per-context CONTRIBUTING files — `src/core/`, `src/extensions/`, `src/tools/`, `tests/core/`, `tests/extensions/` — are read on demand when working in those areas.
+Other per-context CONTRIBUTING files — `src/core/`, `src/extensions/`, `tests/core/`, `tests/extensions/` — are read on demand when working in those areas.
 
 ## Never create `CONTEXT.md` or `CONTEXT-MAP.md`
 
@@ -50,13 +50,17 @@ If your output would contradict something `/CONTRIBUTING.md` (or a per-context C
 
 Architectural decisions live in **per-context `docs/adr/` directories** — root `docs/adr/` for repo-wide and multi-context decisions, and `<context>/docs/adr/` for a context's own. A context may own ADRs once it has a `CONTRIBUTING.md`; `docs/` is the single exclusion. The generated context map in `/CONTRIBUTING.md` lists which directories exist.
 
-Despite sitting under `docs/`, root ADRs are **not published**: `ingest-docs.mjs` ingests only `docs/{tutorials,guides,explanation,reference}`, and its link interceptor resolves `docs/adr/` as repo source so a citation never points at a page that cannot exist.
+Despite sitting under `docs/`, root ADRs are **maintainers' records, not user docs**: the user-facing sections are `docs/{tutorials,guides,explanation,reference}`, and those never name an ADR (the `_test:adr-citations` gate).
 
 **An ADR on `main` is implemented.** `main` is the canonical state of the repository, so an ADR merged into it describes something the repo actually does — it arrives with the work that implements it. A decision still under review lives on its own `adr/<slug>` branch and merges when its implementation does. There is deliberately no `proposed` status: it would need an exemption from the non-empty-`exemplars` rule, and every exemption is a way to assert a decision without practising it.
 
-**Numbering is per-directory**, so several directories each start at `0001` and a bare `ADR-NNNN` identifies nothing. Every citation — prose, and `.cs` doc comments alike — must be a link carrying the full root-anchored path: `[ADR-0006](/src/core/docs/adr/0006-….md)`. `CONTRIBUTING.md` files are the exception in the other direction: they reference only *that* an ADR directory exists, never a specific ADR.
+**Links between ADRs and code run one way: from the ADR to the code.** An ADR names the files that practise it in its `exemplars` frontmatter; code and code comments (`.cs` files, XML doc comments, `//` comments, scripts) never cite an ADR, linked or bare. A citation in code goes stale without anyone noticing, and it carries into the generated reference docs, which are published while ADRs are not. If code needs its reasoning explained, explain it in the comment itself, and add the file to the ADR's `exemplars` if it shows the decision.
 
-Citations are validated: `_test:adr-citations` fails on a **bare** `ADR-NNNN` (not resolvable under per-directory numbering) and on any Markdown link into an ADR directory that does not resolve on disk — including in `.cs` doc comments, which the Markdown link linter cannot see but which are built into reference documentation. `_test:adr-frontmatter` validates the `contexts` / `exemplars` / `status` contract on ADRs that declare it.
+**Numbering is per-directory**, so several directories each start at `0001` and a bare `ADR-NNNN` identifies nothing. Prose may still cite an ADR, but only as a link carrying the full root-anchored path: `[ADR-0006](/src/core/docs/adr/0006-….md)`. `CONTRIBUTING.md` files are stricter: they reference only *that* an ADR directory exists, never a specific ADR.
+
+Citations are validated: `_test:adr-citations` fails on any ADR citation in code (C#, MSBuild files and scripts under `src/`, `tests/`, `examples/` and `scripts/`), and in Markdown on a **bare** `ADR-NNNN` (not resolvable under per-directory numbering) and on any link into an ADR directory that does not resolve on disk. `_test:adr-frontmatter` validates the `contexts` / `exemplars` / `status` contract on ADRs that declare it.
+
+Exemplars are kept honest by a Stop hook (`scripts/agents/hooks/on-stop/adr-sweep.mjs`): when a session's branch has touched a file some ADR lists as an exemplar, the agent is asked once, per version of that file, to check that the ADR still describes the code. When it no longer does, update the ADR or its `exemplars`.
 
 Record a new ADR when a decision satisfies all three of: hard to reverse, surprising without context, and the result of a real trade-off. Template and conventions: [.agents/skills/domain-modeling/ADR-FORMAT.md](/.agents/skills/domain-modeling/ADR-FORMAT.md). The producer skill is `/domain-modeling`.
 

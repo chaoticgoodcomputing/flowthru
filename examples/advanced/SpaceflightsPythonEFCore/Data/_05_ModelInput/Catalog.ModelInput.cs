@@ -10,14 +10,14 @@ namespace SpaceflightsPythonEFCore.Data;
 public partial class Catalog
 {
   public IItem<IEnumerable<XValues>> XTest =>
-    CreateItem(() => Item.Of<IEnumerable<XValues>>("XTest").Memory().Build());
+    Declare(Item.Of<IEnumerable<XValues>>("XTest").Bind(b => b.Memory()));
 
   public IItem<IEnumerable<XValues>> XTrain =>
-    CreateItem(() => Item.Of<IEnumerable<XValues>>("XTrain").Memory().Build());
+    Declare(Item.Of<IEnumerable<XValues>>("XTrain").Bind(b => b.Memory()));
 
   public IItem<IEnumerable<YValues>> YTest =>
-    CreateItem(() => Item.Of<IEnumerable<YValues>>("YTest").Memory().Build());
+    Declare(Item.Of<IEnumerable<YValues>>("YTest").Bind(b => b.Memory()));
 
   public IItem<IEnumerable<YValues>> YTrain =>
-    CreateItem(() => Item.Of<IEnumerable<YValues>>("YTrain").Memory().Build());
+    Declare(Item.Of<IEnumerable<YValues>>("YTrain").Bind(b => b.Memory()));
 }

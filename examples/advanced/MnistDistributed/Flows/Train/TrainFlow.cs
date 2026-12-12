@@ -15,31 +15,34 @@ public static class TrainFlow
 {
   public static BuiltFlow Create(Catalog catalog, IPythonExecutor executor)
   {
-    return FlowBuilder.CreateFlow("Train", pipeline =>
-    {
-      pipeline.AddPythonStep(
-        label: "TrainCnnDistributed",
-        module: "Flows.Train.Steps.train_ddp",
-        function: "train_ddp",
-        input: catalog.TrainingConfig,
-        output: catalog.ModelWeights,
-        executor: executor
-      );
+    return FlowBuilder.CreateFlow(
+      "Train",
+      pipeline =>
+      {
+        pipeline.AddPythonStep(
+          label: "TrainCnnDistributed",
+          module: "Flows.Train.Steps.train_ddp",
+          function: "train_ddp",
+          input: catalog.TrainingConfig,
+          output: catalog.ModelWeights,
+          executor: executor
+        );
 
-      // Second distributed step sharing the same executor. Verifies
-      // that the rank-aware worker stays alive across multiple
-      // invokes (the slice-5 multi-shot path) — the DAG runs this
-      // after TrainCnnDistributed because of the ModelWeights
-      // dependency, both invokes flowing through the same N-rank
-      // worker pool.
-      pipeline.AddPythonStep(
-        label: "VerifyModel",
-        module: "Flows.Train.Steps.verify_model",
-        function: "verify_model",
-        input: catalog.ModelWeights,
-        output: catalog.VerificationOutput,
-        executor: executor
-      );
-    });
+        // Second distributed step sharing the same executor. Verifies
+        // that the rank-aware worker stays alive across multiple
+        // invokes (the slice-5 multi-shot path) — the DAG runs this
+        // after TrainCnnDistributed because of the ModelWeights
+        // dependency, both invokes flowing through the same N-rank
+        // worker pool.
+        pipeline.AddPythonStep(
+          label: "VerifyModel",
+          module: "Flows.Train.Steps.verify_model",
+          function: "verify_model",
+          input: catalog.ModelWeights,
+          output: catalog.VerificationOutput,
+          executor: executor
+        );
+      }
+    );
   }
 }

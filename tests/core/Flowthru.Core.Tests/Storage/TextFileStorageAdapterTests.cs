@@ -2,6 +2,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using static Flowthru.Core.Tests.Storage.StorageAdapterTestHelpers;
 
@@ -9,7 +10,7 @@ namespace Flowthru.Core.Tests.Storage;
 
 /// <summary>
 /// Per-adapter coverage for <see cref="TextFileStorageAdapter"/>:
-/// <c>InspectShallow</c> / <c>InspectDeep</c> / <c>InspectTarget</c> /
+/// <c>ProbeSample</c> / <c>ProbeAllRows</c> / <c>ProbeWriteTarget</c> /
 /// <c>Exists</c> / <c>Save</c>+<c>Load</c> in isolation, plus the
 /// adapter-NotFound -> pre-flight <see cref="PreFlightError.MissingInput"/>
 /// path the <c>SrcInventory</c> FT4004-wrapping bug ran through.
@@ -31,63 +32,83 @@ public class TextFileStorageAdapterTests
   {
     if (Directory.Exists(_tempDir))
     {
-      try { Directory.Delete(_tempDir, recursive: true); }
-      catch { /* best effort */ }
+      try
+      {
+        Directory.Delete(_tempDir, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
-  // ── InspectShallow ────────────────────────────────────────────────────
+  // ── ProbeSample ────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectShallow_FileExists_Succeeds()
+  public async Task ProbeSample_FileExists_Succeeds()
   {
     var path = await WriteSeed();
 
-    var inspection = await UnwrapSuccess(new TextFileStorageAdapter(path).InspectShallow(sampleSize: 10));
+    var inspection = await UnwrapSuccess(
+      new TextFileStorageAdapter(path).ProbeSample(sampleSize: 10)
+    );
 
-    Assert.That(inspection.IsValid, Is.True,
-      $"Expected InspectShallow to succeed on a written file. First error: {FormatFirstError(inspection)}");
+    Assert.That(
+      inspection.IsValid,
+      Is.True,
+      $"Expected ProbeSample to succeed on a written file. First error: {FormatFirstError(inspection)}"
+    );
   }
 
   [Test]
-  public async Task InspectShallow_FileMissing_FailsWithNotFound()
+  public async Task ProbeSample_FileMissing_FailsWithNotFound()
   {
     var path = Path.Combine(_tempDir, "missing.txt");
 
-    var inspection = await UnwrapSuccess(new TextFileStorageAdapter(path).InspectShallow(sampleSize: 10));
+    var inspection = await UnwrapSuccess(
+      new TextFileStorageAdapter(path).ProbeSample(sampleSize: 10)
+    );
 
-    Assert.That(inspection.IsValid, Is.False, "InspectShallow on a missing file must fail.");
-    Assert.That(inspection.Errors,
+    Assert.That(inspection.IsValid, Is.False, "ProbeSample on a missing file must fail.");
+    Assert.That(
+      inspection.Errors,
       Has.Some.Matches<ValidationError>(e => e.ErrorType == ValidationErrorType.NotFound),
       "Adapter must classify missing-file as NotFound — pre-flight maps "
-        + "ValidationErrorType.NotFound to PreFlightError.MissingInput.");
+        + "ValidationErrorType.NotFound to PreFlightError.MissingInput."
+    );
   }
 
-  // ── InspectDeep ───────────────────────────────────────────────────────
+  // ── ProbeAllRows ───────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectDeep_FileExists_Succeeds()
+  public async Task ProbeAllRows_FileExists_Succeeds()
   {
     var path = await WriteSeed();
 
-    var inspection = await UnwrapSuccess(new TextFileStorageAdapter(path).InspectDeep());
+    var inspection = await UnwrapSuccess(new TextFileStorageAdapter(path).ProbeAllRows());
 
-    Assert.That(inspection.IsValid, Is.True,
-      $"Expected InspectDeep to succeed on a written file. First error: {FormatFirstError(inspection)}");
+    Assert.That(
+      inspection.IsValid,
+      Is.True,
+      $"Expected ProbeAllRows to succeed on a written file. First error: {FormatFirstError(inspection)}"
+    );
   }
 
-  // ── InspectTarget ─────────────────────────────────────────────────────
+  // ── ProbeWriteTarget ─────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectTarget_WritableDirectory_Succeeds()
+  public async Task ProbeWriteTarget_WritableDirectory_Succeeds()
   {
     var path = Path.Combine(_tempDir, "writable.txt");
 
-    var inspection = await UnwrapSuccess(new TextFileStorageAdapter(path).InspectTarget());
+    var inspection = await UnwrapSuccess(new TextFileStorageAdapter(path).ProbeWriteTarget());
 
-    Assert.That(inspection.IsValid, Is.True,
-      $"Expected InspectTarget to succeed for a writable temp directory. "
-        + $"First error: {FormatFirstError(inspection)}");
+    Assert.That(
+      inspection.IsValid,
+      Is.True,
+      $"Expected ProbeWriteTarget to succeed for a writable temp directory. "
+        + $"First error: {FormatFirstError(inspection)}"
+    );
   }
 
   // ── Exists ────────────────────────────────────────────────────────────
@@ -124,8 +145,11 @@ public class TextFileStorageAdapterTests
     await UnwrapSuccess(adapter.Save(data));
     var loaded = await UnwrapSuccess(adapter.Load());
 
-    Assert.That(loaded, Is.EqualTo(data),
-      "Round-trip should preserve the exact text content (including embedded newlines).");
+    Assert.That(
+      loaded,
+      Is.EqualTo(data),
+      "Round-trip should preserve the exact text content (including embedded newlines)."
+    );
   }
 
   // ── Pre-flight integration: adapter NotFound -> MissingInput ─────────
@@ -142,22 +166,36 @@ public class TextFileStorageAdapterTests
   public async Task PreFlight_AdapterReportsNotFound_EmitsMissingInput()
   {
     var missingPath = Path.Combine(_tempDir, "absent.txt");
-    var input = new Item<string>("text-input", new TextFileStorageAdapter(missingPath));
-    var output = ItemFactory.Singleton.Memory<string>("text-output");
+    var input = TestItems.Bind(
+      Item.Of<string>("text-input")
+        .Declaring()
+        .Bind(_ => TestBindings.Adapter(new TextFileStorageAdapter(missingPath)))
+    );
+    var output = TestItems.Memory<string>("text-output");
 
-    var flow = FlowBuilder.CreateFlow("text-missing", b =>
-      b.AddStep<string, string>("identity", x => x, input, output)
+    var flow = FlowBuilder.CreateFlow(
+      "text-missing",
+      b => b.AddStep<string, string>("identity", x => x, input, output)
     );
 
     var validated = await UnwrapSuccess(PreFlightPipeline.Run(flow));
 
-    Assert.That(validated, Is.InstanceOf<Validated<PreFlightError, FlowUnit>.Invalid>(),
-      "Pre-flight must surface an Invalid when the bound adapter reports NotFound.");
+    Assert.That(
+      validated,
+      Is.InstanceOf<Validated<PreFlightError, FlowUnit>.Invalid>(),
+      "Pre-flight must surface an Invalid when the bound adapter reports NotFound."
+    );
     var errors = ((Validated<PreFlightError, FlowUnit>.Invalid)validated).Errors;
-    Assert.That(errors, Has.Some.InstanceOf<PreFlightError.MissingInput>(),
-      "Adapter NotFound must translate to PreFlightError.MissingInput (not InspectionFailed).");
-    Assert.That(errors.OfType<PreFlightError.MissingInput>().Any(e => e.ItemId == "text-input"),
-      Is.True, "MissingInput must name the failing item label.");
+    Assert.That(
+      errors,
+      Has.Some.InstanceOf<PreFlightError.MissingInput>(),
+      "Adapter NotFound must translate to PreFlightError.MissingInput (not InspectionFailed)."
+    );
+    Assert.That(
+      errors.OfType<PreFlightError.MissingInput>().Any(e => e.ItemId == "text-input"),
+      Is.True,
+      "MissingInput must name the failing item label."
+    );
   }
 
   private async Task<string> WriteSeed()

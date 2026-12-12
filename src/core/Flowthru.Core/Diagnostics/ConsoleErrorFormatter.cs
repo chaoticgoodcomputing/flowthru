@@ -23,7 +23,8 @@ public static class ConsoleErrorFormatter
   /// <summary>Render a <see cref="RuntimeErrorReport"/>.</summary>
   public static string Format(RuntimeErrorReport report)
   {
-    if (report is null) throw new ArgumentNullException(nameof(report));
+    if (report is null)
+      throw new ArgumentNullException(nameof(report));
     var sb = new StringBuilder();
     sb.Append('[').Append(report.DiagnosticCode).Append("] ");
     sb.Append(report.Category).Append(": ");
@@ -33,8 +34,8 @@ public static class ConsoleErrorFormatter
       sb.AppendLine();
       sb.Append(
         "  This indicates a bug in Flowthru itself — a pre-flight check "
-        + "that should have caught the condition was missing or wrong. "
-        + "Please file an issue at https://github.com/anthropics/flowthru/issues."
+          + "that should have caught the condition was missing or wrong. "
+          + "Please file an issue at https://github.com/chaoticgoodcomputing/flowthru/issues."
       );
     }
     return sb.ToString();
@@ -43,7 +44,8 @@ public static class ConsoleErrorFormatter
   /// <summary>Render a <see cref="PreFlightErrorReport"/>.</summary>
   public static string Format(PreFlightErrorReport report)
   {
-    if (report is null) throw new ArgumentNullException(nameof(report));
+    if (report is null)
+      throw new ArgumentNullException(nameof(report));
     var sb = new StringBuilder();
     sb.Append('[').Append(report.DiagnosticCode).Append("] ");
     sb.Append(report.Category).Append(": ");
@@ -57,8 +59,10 @@ public static class ConsoleErrorFormatter
   /// </summary>
   public static string FormatAll(IReadOnlyList<PreFlightError> errors)
   {
-    if (errors is null) throw new ArgumentNullException(nameof(errors));
-    if (errors.Count == 0) return string.Empty;
+    if (errors is null)
+      throw new ArgumentNullException(nameof(errors));
+    if (errors.Count == 0)
+      return string.Empty;
 
     var sb = new StringBuilder();
     sb.Append("Pre-flight failed (")

@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 
 namespace Flowthru.Core.Tests.Validation;
@@ -18,15 +19,19 @@ public class PreFlightEdgeCaseTests
   [Test]
   public void TwoStepCycle_BuildThrows_WithCycleDescription()
   {
-    var a = ItemFactory.Singleton.Memory<int>("cycle-a");
-    var b = ItemFactory.Singleton.Memory<int>("cycle-b");
+    var a = TestItems.Memory<int>("cycle-a");
+    var b = TestItems.Memory<int>("cycle-b");
 
-    var ex = Assert.Throws<FlowBuildException>(() =>
-      FlowBuilder.CreateFlow("cyclic", builder =>
-      {
-        builder.AddStep<int, int>("a-to-b", x => x, a, b);
-        builder.AddStep<int, int>("b-to-a", x => x, b, a);
-      })
+    var ex = Assert.Throws<FlowBuildException>(
+      () =>
+        FlowBuilder.CreateFlow(
+          "cyclic",
+          builder =>
+          {
+            builder.AddStep<int, int>("a-to-b", x => x, a, b);
+            builder.AddStep<int, int>("b-to-a", x => x, b, a);
+          }
+        )
     );
     Assert.That(ex!.Message, Does.Contain("Cycle detected"));
     Assert.That(ex.Message, Does.Contain("a-to-b"));
@@ -36,17 +41,21 @@ public class PreFlightEdgeCaseTests
   [Test]
   public void ThreeStepCycle_DetectedAndReported()
   {
-    var a = ItemFactory.Singleton.Memory<int>("3-cyc-a");
-    var b = ItemFactory.Singleton.Memory<int>("3-cyc-b");
-    var c = ItemFactory.Singleton.Memory<int>("3-cyc-c");
+    var a = TestItems.Memory<int>("3-cyc-a");
+    var b = TestItems.Memory<int>("3-cyc-b");
+    var c = TestItems.Memory<int>("3-cyc-c");
 
-    var ex = Assert.Throws<FlowBuildException>(() =>
-      FlowBuilder.CreateFlow("3cycle", builder =>
-      {
-        builder.AddStep<int, int>("a→b", x => x, a, b);
-        builder.AddStep<int, int>("b→c", x => x, b, c);
-        builder.AddStep<int, int>("c→a", x => x, c, a);
-      })
+    var ex = Assert.Throws<FlowBuildException>(
+      () =>
+        FlowBuilder.CreateFlow(
+          "3cycle",
+          builder =>
+          {
+            builder.AddStep<int, int>("a→b", x => x, a, b);
+            builder.AddStep<int, int>("b→c", x => x, b, c);
+            builder.AddStep<int, int>("c→a", x => x, c, a);
+          }
+        )
     );
     Assert.That(ex!.Message, Does.Contain("Cycle detected"));
   }
@@ -54,17 +63,23 @@ public class PreFlightEdgeCaseTests
   [Test]
   public void TwoStepsWritingSameOutput_FailSingleProducerLaw()
   {
-    var input = ItemFactory.Singleton.Memory<int>("mw-in");
-    var shared = ItemFactory.Singleton.Memory<int>("mw-shared");
+    var input = TestItems.Memory<int>("mw-in");
+    var shared = TestItems.Memory<int>("mw-shared");
 
-    var ex = Assert.Throws<FlowBuildException>(() =>
-      FlowBuilder.CreateFlow("mw", builder =>
-      {
-        builder.AddStep<int, int>("first", x => x + 1, input, shared);
-        builder.AddStep<int, int>("second", x => x + 2, input, shared);
-      })
+    var ex = Assert.Throws<FlowBuildException>(
+      () =>
+        FlowBuilder.CreateFlow(
+          "mw",
+          builder =>
+          {
+            builder.AddStep<int, int>("first", x => x + 1, input, shared);
+            builder.AddStep<int, int>("second", x => x + 2, input, shared);
+          }
+        )
     );
-    Assert.That(ex!.Message, Does.Contain("'mw-shared'"),
+    Assert.That(
+      ex!.Message,
+      Does.Contain("'mw-shared'"),
       "Single-producer violation should name the contested item."
     );
     Assert.That(ex.Message, Does.Contain("first"));
@@ -74,12 +89,13 @@ public class PreFlightEdgeCaseTests
   [Test]
   public async Task PreFlightHook_ReturningInspectionFailed_AccumulatesAlongsideAdapter()
   {
-    var input = ItemFactory.Singleton.Memory<int>("ef-in");
-    var output = ItemFactory.Singleton.Memory<int>("ef-out");
+    var input = TestItems.Bind(Item.Of<int>("ef-in").Declaring().Bind(b => b.Memory()));
+    var output = TestItems.Memory<int>("ef-out");
     // No Save on input → adapter inspection will report MissingInput.
 
-    var flow = FlowBuilder.CreateFlow("ef", b =>
-      b.AddStep<int, int>("noop", x => x, input, output)
+    var flow = FlowBuilder.CreateFlow(
+      "ef",
+      b => b.AddStep<int, int>("noop", x => x, input, output)
     );
 
     var hook = new InspectionFailedHook(
@@ -87,17 +103,19 @@ public class PreFlightEdgeCaseTests
       new PreFlightError.SchemaDrift("ef-in", "expected-shape", "actual-shape")
     );
 
-    var result = await PreFlightPipeline
-      .Run(flow, new IFlowValidationHook[] { hook })
-      .Run();
+    var result = await PreFlightPipeline.Run(flow, new IFlowValidationHook[] { hook }).Run();
     var inner = ((EffResult<Validated<PreFlightError, FlowUnit>>.Success)result).Value;
     Assert.That(inner, Is.InstanceOf<Validated<PreFlightError, FlowUnit>.Invalid>());
     var errors = ((Validated<PreFlightError, FlowUnit>.Invalid)inner).Errors;
 
-    Assert.That(errors.OfType<PreFlightError.MissingInput>().Any(), Is.True,
+    Assert.That(
+      errors.OfType<PreFlightError.MissingInput>().Any(),
+      Is.True,
       "Adapter inspection's missing-input failure should be present."
     );
-    Assert.That(errors.OfType<PreFlightError.SchemaDrift>().Any(), Is.True,
+    Assert.That(
+      errors.OfType<PreFlightError.SchemaDrift>().Any(),
+      Is.True,
       "Hook's schema-drift failure should accumulate alongside the adapter's failure (no short-circuit)."
     );
   }
@@ -109,33 +127,44 @@ public class PreFlightEdgeCaseTests
     // by some step in the same flow. Confirm: a 3-step linear chain
     // with one external input passes pre-flight even though the two
     // intermediates haven't been written yet.
-    var raw = ItemFactory.Singleton.Memory<int>("pf-raw");
-    var mid = ItemFactory.Singleton.Memory<int>("pf-mid");
-    var final = ItemFactory.Singleton.Memory<int>("pf-final");
+    var raw = TestItems.Memory<int>("pf-raw");
+    var mid = TestItems.Memory<int>("pf-mid");
+    var final = TestItems.Memory<int>("pf-final");
     await raw.Save(1).Run();
 
-    var flow = FlowBuilder.CreateFlow("pf-3step", b =>
-    {
-      b.AddStep<int, int>("a", x => x + 1, raw, mid);
-      b.AddStep<int, int>("b", x => x + 1, mid, final);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "pf-3step",
+      b =>
+      {
+        b.AddStep<int, int>("a", x => x + 1, raw, mid);
+        b.AddStep<int, int>("b", x => x + 1, mid, final);
+      }
+    );
 
     var result = await PreFlightPipeline.Run(flow).Run();
     var inner = ((EffResult<Validated<PreFlightError, FlowUnit>>.Success)result).Value;
-    Assert.That(inner.IsValid, Is.True,
+    Assert.That(
+      inner.IsValid,
+      Is.True,
       "Pre-flight on a chain where only the source is external should pass — intermediates won't exist until run time."
     );
   }
 
   private sealed class InspectionFailedHook : IFlowValidationHook
   {
+    public global::Flowthru.Flow.ValidationDepth MinimumDepth =>
+      global::Flowthru.Flow.ValidationDepth.Shallow;
+
     private readonly PreFlightError _error;
+
     public InspectionFailedHook(string id, PreFlightError error)
     {
       HookId = id;
       _error = error;
     }
+
     public string HookId { get; }
+
     public FlowIO<Validated<PreFlightError, FlowUnit>> Validate(BuiltFlow flow) =>
       FlowIO.Pure<Validated<PreFlightError, FlowUnit>>(
         Validated<PreFlightError, FlowUnit>.Fail(_error)

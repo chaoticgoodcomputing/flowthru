@@ -1,206 +1,119 @@
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
+using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Data.Catalog;
 
 /// <summary>
-/// Pure-function combinators on <see cref="IItem{T}"/>. Each method
-/// returns a new <see cref="IItem{T}"/> with the requested
-/// transformation applied; the original item is unchanged. The
-/// FP-aligned shape lets catalog authors compose item adjustments
-/// inline at the catalog declaration site.
+/// Views derived from a declared <see cref="IItem{T}"/>, for consumers
+/// that reach its storage some other way than <c>Load()</c>: a streaming
+/// read (<see cref="AsStream{TRow}"/>), an engine working on the stored
+/// data in place (<see cref="InPlace{T}"/>), and the item's staging item
+/// (<see cref="Staging{T}"/>). The item itself is unchanged. Constraints
+/// (<c>.ReadOnly()</c>, …) and capability opt-ins are declared on the item
+/// anchor, not here.
 /// </summary>
 public static class CatalogItemExtensions
 {
-  /// <summary>
-  /// Narrow the trait surface of a catalog item — e.g. mark it
-  /// read-only via <c>item.Constrain(t =&gt; t with { CanWrite = false })</c>.
-  /// </summary>
-  /// <remarks>
-  /// <para>
-  /// Constraints are a one-way ratchet: each trait can only narrow
-  /// (true → false), never widen (false → true). A widening attempt
-  /// throws at catalog wire-up time so misuses fail loud at the
-  /// declaration site, not mid-flow.
-  /// </para>
-  /// <para>
-  /// At runtime, operations the constraint forbids surface as
-  /// <see cref="RuntimeError.ConstraintViolated"/> rather than
-  /// reaching the underlying adapter — distinct from
-  /// <see cref="RuntimeError.External"/> (real system error) and
-  /// <see cref="RuntimeError.InvariantViolated"/> (Flowthru bug).
-  /// </para>
-  /// </remarks>
-  public static IItem<T> Constrain<T>(
-    this IItem<T> item,
-    Func<StorageTraits, StorageTraits> narrow
-  )
-  {
-    if (item is null) throw new ArgumentNullException(nameof(item));
-    if (narrow is null) throw new ArgumentNullException(nameof(narrow));
-
-    var inner = ResolveStorageAdapter(item)
-      ?? throw new ArgumentException(
-        $"Constrain requires the item to expose its underlying IStorageAdapter<{typeof(T).Name}>. "
-        + $"Item '{item.Label}' (type {item.GetType().Name}) does not expose one — wrap it in "
-        + "an Item<T> via the standard ItemFactory smart constructors before constraining.",
-        nameof(item)
-      );
-
-    var narrowed = narrow(inner.Traits);
-    return new Item<T>(item.Label, new ConstrainedStorageAdapter<T>(inner, narrowed, item.Label));
-  }
-
-  /// <summary>
-  /// Cap pre-flight inspection at <paramref name="max"/> for this item.
-  /// The pre-flight pipeline runs <c>min(globalLevel, max)</c> for
-  /// this item; other items run at the global level. Use this to opt
-  /// expensive items down (e.g. a 50M-row DB table) without changing
-  /// the global <c>ExecutionOptions.ValidationDepth</c>.
-  /// </summary>
-  /// <remarks>
-  /// Caps are pure-function — the original item is unchanged. Caps
-  /// can only narrow: a cap of <c>Deep</c> on an item already capped
-  /// at <c>Shallow</c> stays <c>Shallow</c> (the tighter of the two
-  /// wins). Caps and constraints compose freely.
-  /// </remarks>
-  public static IItem<T> WithMaxInspectionLevel<T>(this IItem<T> item, InspectionLevel max)
-  {
-    if (item is null) throw new ArgumentNullException(nameof(item));
-
-    // Tighter-of-two semantics: chained caps narrow rather than
-    // overwrite. A consumer can call .WithMaxInspectionLevel(Deep)
-    // on a Shallow-capped item and the cap stays Shallow.
-    var existing = item.MaxInspectionLevel;
-    var effective = existing is null
-      ? max
-      : (InspectionLevel)Math.Min((int)existing, (int)max);
-
-    return new InspectionCappedItem<T>(item, effective);
-  }
-
   /// <summary>
   /// Derive a read-only <em>streaming</em> view of a collection item:
   /// <c>IItem&lt;IEnumerable&lt;TRow&gt;&gt;</c> →
   /// <c>IReadOnlyItem&lt;FlowSource&lt;TRow&gt;&gt;</c>. The view's
   /// <c>Load()</c> yields a deferred <see cref="Prelude.FlowSource{TRow}"/>
-  /// whose peak read memory is O(batch), not O(file).
+  /// whose peak read memory is one batch, not the whole value.
   /// </summary>
   /// <remarks>
-  /// Read-only because composed streaming <em>writes</em> are out of scope
-  /// ([ADR-0008](/src/core/docs/adr/0008-streaming-reads-as-catalog-item-type.md)). Gated to streaming-capable composed formats: calling this on a
-  /// direct adapter (EFCore, Sheets, GQL) or a non-streaming format throws at
-  /// wire-up — a design-time error, never a silent O(file) materialise. A
-  /// <c>.Constrain()</c> wrapper is unwrapped to reach the composed format.
+  /// <para>
+  /// The item's declaration must opt in with <c>.Streamable()</c>, which makes
+  /// the compiler check that every binding streams. Calling it on an item
+  /// whose declaration didn't opt in is a design-time error (FT1414), with a
+  /// fix that adds the opt-in.
+  /// </para>
+  /// <para>
+  /// The view is read-only: write through the item.
+  /// </para>
   /// </remarks>
+  /// <exception cref="InvalidOperationException">
+  /// The item can't stream: its declaration didn't opt into <c>.Streamable()</c>
+  /// (only reachable when FT1414 couldn't see the declaration).
+  /// </exception>
   public static IReadOnlyItem<FlowSource<TRow>> AsStream<TRow>(this IItem<IEnumerable<TRow>> item)
     where TRow : notnull
   {
-    if (item is null) throw new ArgumentNullException(nameof(item));
-
-    var adapter = ResolveStorageAdapter(item);
-    if (adapter is ConstrainedStorageAdapter<IEnumerable<TRow>> constrained)
+    ArgumentNullException.ThrowIfNull(item);
+    var view = item switch
     {
-      adapter = constrained.Inner;
-    }
-
-    if (adapter is not ISupportsStreamingView<TRow> streamable || !streamable.SupportsStreaming)
-    {
-      throw new ArgumentException(
-        $"AsStream() requires item '{item.Label}' to be backed by a streaming-capable composed "
-        + $"format (an IFormatStreamReader<{typeof(TRow).Name}>). Its adapter "
-        + $"({adapter?.GetType().Name ?? "none"}) does not support streaming reads — direct "
-        + "adapters (EFCore, Sheets, GQL) and non-streaming formats cannot stream. Use the "
-        + "eager item, or a streaming-capable format.",
-        nameof(item)
-      );
-    }
-
-    return new StreamingItem<TRow>(item.Label, streamable, item);
+      Item<IEnumerable<TRow>> typed => typed.Capabilities.Get<ISupportsStreamingView<TRow>>(
+        ItemCapability.Streamable
+      )
+        ?? throw new InvalidOperationException(
+          $"Item '{item.Label}' isn't declared .Streamable(), so it has no .AsStream() view. "
+            + "Add .Streamable() to its declaration, before .Bind(…)."
+        ),
+      _ => throw new InvalidOperationException(
+        $"Item '{item.Label}' is a {item.GetType().Name}, which has no .AsStream() view."
+      ),
+    };
+    return new StreamingItem<TRow>(item.Label, view, item);
   }
 
   /// <summary>
-  /// Demand the <em>byte location</em> of a catalog item: where the item's
-  /// bytes live — a local file path or a remote URI plus access handoff —
-  /// without loading rows. The seam for consumers that read the storage
-  /// natively (an embedded engine, a bulk copier) rather than through
-  /// <c>Load()</c>.
+  /// Derive the <em>in-place</em> view of a catalog item: a handle an engine
+  /// uses to read or write the item's stored data where it lives, without
+  /// loading rows into .NET. Pass it to an engine-side step, such as
+  /// <c>AddBulkTransfer(source.InPlace(), target.InPlace())</c> or a DuckDB
+  /// transform.
   /// </summary>
   /// <remarks>
-  /// Gated to byte-addressable adapters: demanding the location of an item
-  /// backed by a direct adapter (EFCore, Sheets, GQL), in-memory storage,
-  /// or a non-addressable medium throws at wire-up — a loud error naming
-  /// the item, never a silent fallback that materialises rows. A
-  /// <c>.Constrain()</c> wrapper is unwrapped to reach the composed
-  /// adapter, mirroring <see cref="AsStream"/>. The returned effect is
-  /// deferred: running it resolves the location and — for a remote
-  /// location — mints the access handoff through the medium's gateway.
+  /// <para>
+  /// The item's declaration must opt into an in-place capability:
+  /// <c>.ByteAddressable()</c>, <c>.BulkExportable()</c> or
+  /// <c>.BulkImportable()</c>. Each operation on the view demands the one it
+  /// needs, and calling the view, or passing it where an operation needs a
+  /// capability the declaration lacks, is a design-time error (FT1414), with
+  /// a fix that adds the opt-in.
+  /// </para>
   /// </remarks>
-  public static FlowIO<ByteLocation> LocateBytes<T>(this IItem<T> item)
-  {
-    if (item is null) throw new ArgumentNullException(nameof(item));
-
-    var adapter = ResolveStorageAdapter(item);
-    if (adapter is ConstrainedStorageAdapter<T> constrained)
-    {
-      adapter = constrained.Inner;
-    }
-
-    if (adapter is not ISupportsByteLocation { IsAddressable: true } addressable)
-    {
-      throw new ArgumentException(
-        $"LocateBytes() requires item '{item.Label}' to be backed by a byte-addressable "
-        + $"adapter (a composed format over a file or object medium). Its adapter "
-        + $"({adapter?.GetType().Name ?? "none"}) cannot report where its bytes live — "
-        + "direct adapters (EFCore, Sheets, GQL) and in-memory storage have no byte "
-        + "location. Read the item through Load() instead.",
-        nameof(item)
-      );
-    }
-
-    return addressable.LocateBytes();
-  }
+  /// <exception cref="InvalidOperationException">
+  /// The item has no in-place capability: its declaration opts into none (only
+  /// reachable when FT1414 couldn't see the declaration).
+  /// </exception>
+  public static InPlaceView<T> InPlace<T>(this IItem<T> item)
+    where T : notnull => InPlaceView<T>.Of(item);
 
   /// <summary>
-  /// Best-effort extraction of the underlying <see cref="IStorageAdapter{T}"/>
-  /// from a catalog item. Recognises <see cref="Item{T}"/> directly and
-  /// <see cref="ConstrainedStorageAdapter{T}"/>-wrapped items; falls back to
-  /// <c>null</c> for custom <see cref="IItem{T}"/> implementations that
-  /// don't expose an adapter.
+  /// The item's <em>staging item</em>: where a step's write to the item lands
+  /// first, so the item's checks can audit it before Core publishes it to the
+  /// item. A step that writes the item already writes its staging item; read
+  /// it, or hand its in-place view to an engine
+  /// (<c>catalog.Orders.Staging().InPlace()</c>), when a step needs to.
   /// </summary>
-  private static IStorageAdapter<T>? ResolveStorageAdapter<T>(IItem<T> item) =>
-    item is Item<T> standard ? standard.Storage : null;
-}
-
-/// <summary>
-/// Item wrapper that carries a per-item inspection-depth cap. Delegates
-/// every operation to the wrapped item; only the
-/// <see cref="IItem.MaxInspectionLevel"/> property is overridden so
-/// the pre-flight pipeline can consult the cap.
-/// </summary>
-internal sealed class InspectionCappedItem<T> : IItem<T>
-{
-  private readonly IItem<T> _inner;
-
-  internal InspectionCappedItem(IItem<T> inner, InspectionLevel cap)
+  /// <remarks>
+  /// <para>
+  /// The item's declaration must opt in with <c>.Staged()</c> (or
+  /// <c>.Staged(b =&gt; …)</c>). Calling it on an item whose declaration
+  /// didn't is a design-time error (FT1414), with a fix that adds the opt-in.
+  /// </para>
+  /// <para>
+  /// The staging item's label is the item's with <c>.Staging</c> appended
+  /// (<c>Orders.Staging</c>). It carries the item's checks, which audit what is
+  /// written to it.
+  /// </para>
+  /// </remarks>
+  /// <exception cref="InvalidOperationException">
+  /// The item has no staging item: its declaration doesn't opt into
+  /// <c>.Staged()</c> (only reachable when FT1414 couldn't see the
+  /// declaration), or it wasn't declared in a catalog.
+  /// </exception>
+  public static IItem<T> Staging<T>(this IItem<T> item)
+    where T : notnull
   {
-    _inner = inner;
-    MaxInspectionLevel = cap;
+    ArgumentNullException.ThrowIfNull(item);
+    return item is Item<T> { StagingItem: { } staging }
+      ? staging
+      : throw new InvalidOperationException(
+        $"Item '{item.Label}' isn't declared .Staged(), so it has no staging item. Add "
+          + ".Staged() (or .Staged(b => …)) to its declaration, before .Bind(…)."
+      );
   }
-
-  public string Label => _inner.Label;
-  public NodeTraits Traits => _inner.Traits;
-  public Type DataType => _inner.DataType;
-  public InspectionLevel? MaxInspectionLevel { get; }
-
-  public FlowIO<T> Load() => _inner.Load();
-  public FlowIO<FlowUnit> Save(T data) => _inner.Save(data);
-  public FlowIO<bool> Exists() => _inner.Exists();
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) =>
-    _inner.InspectShallow(sampleSize);
-  public FlowIO<ValidationResult> InspectDeep() => _inner.InspectDeep();
-  public FlowIO<ValidationResult> InspectTarget() => _inner.InspectTarget();
-
-  public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
-  public FlowIO<FlowUnit> SaveUntyped(object data) => Save((T)data);
-  public FlowIO<ValidationResult> Validate() => InspectShallow();
 }

@@ -60,34 +60,34 @@ public static class BuildUnitCoverageReportStep
     "cold_spots_sections",
   };
 
-  public static Func<
-    (IEnumerable<ProvenanceIcicleNode>, string, Options),
-    byte[]
-  > Create()
+  public static Func<(IEnumerable<ProvenanceIcicleNode>, string, Options), byte[]> Create()
   {
     return inputs =>
     {
       var (nodes, template, options) = inputs;
       var threshold = options.UnitThreshold;
       var all = nodes.ToList();
-      var projects = all
-        .Where(n => n.Level == "Project" && n.TotalLines > 0)
+      var projects = all.Where(n => n.Level == "Project" && n.TotalLines > 0)
         .OrderByDescending(n => LinesToThreshold(n, threshold))
         .ThenBy(p => p.Id, StringComparer.Ordinal)
         .ToList();
 
-      var methodsNeedingUnit = all
-        .Where(n => n.Level == "Method" && n.TotalLines > 0 && n.UnitCovered == 0)
+      var methodsNeedingUnit = all.Where(n =>
+          n.Level == "Method" && n.TotalLines > 0 && n.UnitCovered == 0
+        )
         .ToList();
       var quickWins = methodsNeedingUnit.Where(m => m.IntegrationCovered > 0).ToList();
       var coldSpots = methodsNeedingUnit.Where(m => m.IntegrationCovered == 0).ToList();
 
       var subs = new Dictionary<string, string>(StringComparer.Ordinal)
       {
-        ["threshold_pct"] = ((int)Math.Round(threshold * 100))
-          .ToString(CultureInfo.InvariantCulture),
+        ["threshold_pct"] = ((int)Math.Round(threshold * 100)).ToString(
+          CultureInfo.InvariantCulture
+        ),
         ["total_libraries"] = projects.Count.ToString(CultureInfo.InvariantCulture),
-        ["failing_count"] = projects.Count(p => IsFailing(p, threshold)).ToString(CultureInfo.InvariantCulture),
+        ["failing_count"] = projects
+          .Count(p => IsFailing(p, threshold))
+          .ToString(CultureInfo.InvariantCulture),
         ["quick_wins_count"] = quickWins.Count.ToString(CultureInfo.InvariantCulture),
         ["cold_spots_count"] = coldSpots.Count.ToString(CultureInfo.InvariantCulture),
         ["scoreboard_table"] = RenderScoreboardTable(projects, threshold),
@@ -120,8 +120,7 @@ public static class BuildUnitCoverageReportStep
   private static bool IsFailing(ProvenanceIcicleNode n, double threshold) =>
     n.TotalLines > 0 && (double)n.UnitCovered / n.TotalLines < threshold;
 
-  private static double Pct(int covered, int total) =>
-    total > 0 ? 100.0 * covered / total : 0.0;
+  private static double Pct(int covered, int total) => total > 0 ? 100.0 * covered / total : 0.0;
 
   private static string FormatPct(double pct) =>
     pct.ToString("0.0", CultureInfo.InvariantCulture) + "%";
@@ -146,12 +145,12 @@ public static class BuildUnitCoverageReportStep
       var label = pass ? $"✓ {p.Label}" : $"**{p.Label}**";
       var gap = pass ? "—" : FormatLines(LinesToThreshold(p, threshold));
       sb.AppendLine(
-        $"| {label} " +
-        $"| {FormatLines(p.TotalLines)} " +
-        $"| {FormatPct(Pct(p.UnitCovered, p.TotalLines))} " +
-        $"| {FormatPct(Pct(p.IntegrationCovered, p.TotalLines))} " +
-        $"| {FormatPct(Pct(p.AnyCovered, p.TotalLines))} " +
-        $"| {gap} |"
+        $"| {label} "
+          + $"| {FormatLines(p.TotalLines)} "
+          + $"| {FormatPct(Pct(p.UnitCovered, p.TotalLines))} "
+          + $"| {FormatPct(Pct(p.IntegrationCovered, p.TotalLines))} "
+          + $"| {FormatPct(Pct(p.AnyCovered, p.TotalLines))} "
+          + $"| {gap} |"
       );
     }
     return sb.ToString().TrimEnd();
@@ -173,15 +172,14 @@ public static class BuildUnitCoverageReportStep
       sb.AppendLine($"### {project.Label}");
       sb.AppendLine();
       sb.AppendLine(
-        $"Unit: **{FormatPct(Pct(project.UnitCovered, project.TotalLines))}** " +
-        $"({FormatLines(project.UnitCovered)} / {FormatLines(project.TotalLines)} lines). " +
-        $"Needs **{FormatLines(LinesToThreshold(project, threshold))}** more lines covered to hit threshold."
+        $"Unit: **{FormatPct(Pct(project.UnitCovered, project.TotalLines))}** "
+          + $"({FormatLines(project.UnitCovered)} / {FormatLines(project.TotalLines)} lines). "
+          + $"Needs **{FormatLines(LinesToThreshold(project, threshold))}** more lines covered to hit threshold."
       );
       sb.AppendLine();
 
       var idPrefix = project.Id + "::";
-      var subtrees = all
-        .Where(n =>
+      var subtrees = all.Where(n =>
           (n.Level == "Directory" || n.Level == "File")
           && n.Id.StartsWith(idPrefix, StringComparison.Ordinal)
           && IsFailing(n, threshold)
@@ -194,8 +192,8 @@ public static class BuildUnitCoverageReportStep
       if (subtrees.Count == 0)
       {
         sb.AppendLine(
-          "_No directory or file under this library is itself below threshold — " +
-          "the gap is spread across many small sites._"
+          "_No directory or file under this library is itself below threshold — "
+            + "the gap is spread across many small sites._"
         );
         sb.AppendLine();
         continue;
@@ -207,11 +205,11 @@ public static class BuildUnitCoverageReportStep
       {
         var rel = st.Id[idPrefix.Length..].TrimEnd('/');
         sb.AppendLine(
-          $"| `{rel}` " +
-          $"| {st.Level} " +
-          $"| {FormatLines(st.TotalLines)} " +
-          $"| {FormatPct(Pct(st.UnitCovered, st.TotalLines))} " +
-          $"| {FormatLines(LinesToThreshold(st, threshold))} |"
+          $"| `{rel}` "
+            + $"| {st.Level} "
+            + $"| {FormatLines(st.TotalLines)} "
+            + $"| {FormatPct(Pct(st.UnitCovered, st.TotalLines))} "
+            + $"| {FormatLines(LinesToThreshold(st, threshold))} |"
         );
       }
       sb.AppendLine();
@@ -231,9 +229,8 @@ public static class BuildUnitCoverageReportStep
       .GroupBy(m => GetProjectId(m.Id), StringComparer.Ordinal)
       .ToDictionary(
         g => g.Key,
-        g => g.OrderByDescending(n => n.TotalLines)
-          .ThenBy(n => n.Id, StringComparer.Ordinal)
-          .ToList(),
+        g =>
+          g.OrderByDescending(n => n.TotalLines).ThenBy(n => n.Id, StringComparer.Ordinal).ToList(),
         StringComparer.Ordinal
       );
 
@@ -248,9 +245,7 @@ public static class BuildUnitCoverageReportStep
       foreach (var m in methodList)
       {
         var path = ExtractRelativePath(m.Id);
-        sb.AppendLine(
-          $"- `{path}` → **{m.Label}** ({FormatLines(m.TotalLines)} lines)"
-        );
+        sb.AppendLine($"- `{path}` → **{m.Label}** ({FormatLines(m.TotalLines)} lines)");
       }
       sb.AppendLine();
     }
@@ -267,7 +262,8 @@ public static class BuildUnitCoverageReportStep
   private static string ExtractRelativePath(string methodId)
   {
     var first = methodId.IndexOf("::", StringComparison.Ordinal);
-    if (first < 0) return string.Empty;
+    if (first < 0)
+      return string.Empty;
     var rest = methodId[(first + 2)..];
     var second = rest.IndexOf("::", StringComparison.Ordinal);
     return second < 0 ? rest : rest[..second];
@@ -281,15 +277,15 @@ public static class BuildUnitCoverageReportStep
     // label so tests can assert on substitution without depending on the
     // production template's prose.
     private const string EchoTemplate =
-      "threshold={{threshold_pct}}\n" +
-      "total={{total_libraries}}\n" +
-      "failing={{failing_count}}\n" +
-      "qw_count={{quick_wins_count}}\n" +
-      "cs_count={{cold_spots_count}}\n" +
-      "SCOREBOARD:\n{{scoreboard_table}}\n" +
-      "DRILLDOWN:\n{{drilldown_sections}}\n" +
-      "QUICK_WINS:\n{{quick_wins_sections}}\n" +
-      "COLD_SPOTS:\n{{cold_spots_sections}}\n";
+      "threshold={{threshold_pct}}\n"
+      + "total={{total_libraries}}\n"
+      + "failing={{failing_count}}\n"
+      + "qw_count={{quick_wins_count}}\n"
+      + "cs_count={{cold_spots_count}}\n"
+      + "SCOREBOARD:\n{{scoreboard_table}}\n"
+      + "DRILLDOWN:\n{{drilldown_sections}}\n"
+      + "QUICK_WINS:\n{{quick_wins_sections}}\n"
+      + "COLD_SPOTS:\n{{cold_spots_sections}}\n";
 
     private static ProvenanceIcicleNode Node(
       string id,
@@ -300,20 +296,23 @@ public static class BuildUnitCoverageReportStep
       int any,
       int unit,
       int integration
-    ) => new()
-    {
-      Id = id,
-      ParentId = parentId,
-      Label = label,
-      Level = level,
-      TotalLines = total,
-      AnyCovered = any,
-      UnitCovered = unit,
-      IntegrationCovered = integration,
-    };
+    ) =>
+      new()
+      {
+        Id = id,
+        ParentId = parentId,
+        Label = label,
+        Level = level,
+        TotalLines = total,
+        AnyCovered = any,
+        UnitCovered = unit,
+        IntegrationCovered = integration,
+      };
 
     private string Run(IEnumerable<ProvenanceIcicleNode> nodes, string template = EchoTemplate) =>
-      Encoding.UTF8.GetString(Invoke(BuildUnitCoverageReportStep.Create(), (nodes, template, new Options())));
+      Encoding.UTF8.GetString(
+        Invoke(BuildUnitCoverageReportStep.Create(), (nodes, template, new Options()))
+      );
 
     [FUnitStepTest(typeof(BuildUnitCoverageReportStep))]
     public void PassingLibrary_ScoreboardHasCheckmark_DrilldownIsEmpty()
@@ -342,9 +341,9 @@ public static class BuildUnitCoverageReportStep
 
       var md = Run(nodes);
 
-      Assert.That(md, Does.Contain("**Pkg**"));   // bolded in scoreboard
-      Assert.That(md, Does.Contain("### Pkg"));   // drill-down header
-      Assert.That(md, Does.Contain("30"));        // 30 lines to threshold
+      Assert.That(md, Does.Contain("**Pkg**")); // bolded in scoreboard
+      Assert.That(md, Does.Contain("### Pkg")); // drill-down header
+      Assert.That(md, Does.Contain("30")); // 30 lines to threshold
       Assert.That(md, Does.Contain("failing=1"));
     }
 
@@ -360,7 +359,10 @@ public static class BuildUnitCoverageReportStep
           "Pkg::A.cs",
           "A.QuickWin()",
           "Method",
-          total: 10, any: 10, unit: 0, integration: 10
+          total: 10,
+          any: 10,
+          unit: 0,
+          integration: 10
         ),
       };
 
@@ -387,7 +389,10 @@ public static class BuildUnitCoverageReportStep
           "Pkg::A.cs",
           "A.ColdSpot()",
           "Method",
-          total: 5, any: 0, unit: 0, integration: 0
+          total: 5,
+          any: 0,
+          unit: 0,
+          integration: 0
         ),
       };
 
@@ -412,7 +417,10 @@ public static class BuildUnitCoverageReportStep
           "Pkg::A.cs",
           "A.Covered()",
           "Method",
-          total: 10, any: 10, unit: 10, integration: 0
+          total: 10,
+          any: 10,
+          unit: 10,
+          integration: 0
         ),
       };
 

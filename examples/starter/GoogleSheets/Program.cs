@@ -38,14 +38,9 @@ namespace GoogleSheets;
 /// </remarks>
 public class Program
 {
-  // The id of the spreadsheet the tables live in. Offline this is just a key in
-  // the JSON store; against the live API it is the id from the sheet's URL.
-  private const string SpreadsheetId = "example-spreadsheet";
-
   // The checked-in raw input sheet (the spreadsheet's starting contents) and the
   // derived working copy the gateway reads from and flushes to on each run.
-  private static readonly string LocalSheetsDir =
-    Path.Combine("Data", ".local-sheets");
+  private static readonly string LocalSheetsDir = Path.Combine("Data", ".local-sheets");
   private const string RawFileName = "raw.json";
   private const string WorkingFileName = "working.json";
 
@@ -82,8 +77,7 @@ public class Program
     // A unique temp working file per call keeps parallel test runs disjoint and
     // avoids polluting the project's inspectable working.json.
     var rawPath = RequireRawPath(resolvedBase);
-    var workingPath = Path.Combine(
-      Path.GetTempPath(), $"flowthru-sheets-{Guid.NewGuid():N}.json");
+    var workingPath = Path.Combine(Path.GetTempPath(), $"flowthru-sheets-{Guid.NewGuid():N}.json");
     File.Copy(rawPath, workingPath, overwrite: true);
 
     var services = new ServiceCollection();
@@ -101,15 +95,19 @@ public class Program
     {
       throw new FileNotFoundException(
         $"Raw input sheet not found at '{rawPath}'. It is checked in under "
-        + $"{LocalSheetsDir}/{RawFileName}; the example cannot run without it.",
-        rawPath);
+          + $"{LocalSheetsDir}/{RawFileName}; the example cannot run without it.",
+        rawPath
+      );
     }
 
     return rawPath;
   }
 
   private static void ConfigureServices(
-    IServiceCollection services, string basePath, string workingPath)
+    IServiceCollection services,
+    string basePath,
+    string workingPath
+  )
   {
     var configuration = new ConfigurationBuilder()
       .SetBasePath(basePath)
@@ -126,11 +124,11 @@ public class Program
 
     services.AddFlowthru(flowthru =>
     {
-      // Register the gateway (retry-on-429 wrapped by default), then hand the
-      // same instance to the catalog so its Sheets items route through it. This
-      // mirrors the EF Core example's injected-context pattern.
+      // Register the gateway (retry-on-429 wrapped by default). The catalog's
+      // items bind with b.Using<ISheetsGateway>(), so they resolve this
+      // registration; the catalog itself takes no arguments.
       flowthru.AddGoogleSheets(gateway);
-      flowthru.RegisterCatalog(_ => new Catalog(gateway, SpreadsheetId));
+      flowthru.RegisterCatalog<Catalog>();
 
       flowthru
         .RegisterFlow<Catalog>("Sales", SalesFlow.Create)

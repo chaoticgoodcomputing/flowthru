@@ -56,7 +56,9 @@ public static class CreateConfusionMatrixStep
 
       if (!predictions.Any())
       {
-        throw new InvalidOperationException("Cannot create confusion matrix from empty predictions");
+        throw new InvalidOperationException(
+          "Cannot create confusion matrix from empty predictions"
+        );
       }
 
       var sortedActuals = predictions.Select(p => p.Actual).OrderBy(v => v).ToList();

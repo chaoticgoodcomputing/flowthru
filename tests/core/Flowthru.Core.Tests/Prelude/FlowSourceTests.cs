@@ -25,7 +25,8 @@ public class FlowSourceTests
   [Test]
   public async Task MapAndWhere_TransformLazily()
   {
-    var result = await FlowSource.FromEnumerable(new[] { 1, 2, 3, 4 })
+    var result = await FlowSource
+      .FromEnumerable(new[] { 1, 2, 3, 4 })
       .Where(x => x % 2 == 0)
       .Map(x => x * 10)
       .Compile()
@@ -38,7 +39,8 @@ public class FlowSourceTests
   [Test]
   public async Task Fold_AccumulatesAcrossTheStream()
   {
-    var result = await FlowSource.FromEnumerable(new[] { 1, 2, 3, 4 })
+    var result = await FlowSource
+      .FromEnumerable(new[] { 1, 2, 3, 4 })
       .Compile()
       .Fold(0, (acc, x) => acc + x)
       .Run();
@@ -50,8 +52,13 @@ public class FlowSourceTests
   public async Task Drain_RunsWithoutMaterialising()
   {
     var seen = new List<int>();
-    var result = await FlowSource.FromEnumerable(new[] { 1, 2, 3 })
-      .Map(x => { seen.Add(x); return x; })
+    var result = await FlowSource
+      .FromEnumerable(new[] { 1, 2, 3 })
+      .Map(x =>
+      {
+        seen.Add(x);
+        return x;
+      })
       .Compile()
       .Drain()
       .Run();
@@ -82,10 +89,12 @@ public class FlowSourceTests
   public void BuiltButNeverCompiled_AcquiresNothing()
   {
     var acquired = false;
-    _ = FlowSource.Bracket(
-      TrackingResource(onAcquire: () => acquired = true, onRelease: _ => { }),
-      (scope, ct) => Range(1, 3, ct)
-    ).Map(x => x + 1); // combinators are pure description
+    _ = FlowSource
+      .Bracket(
+        TrackingResource(onAcquire: () => acquired = true, onRelease: _ => { }),
+        (scope, ct) => Range(1, 3, ct)
+      )
+      .Map(x => x + 1); // combinators are pure description
 
     Assert.That(acquired, Is.False);
   }
@@ -96,10 +105,7 @@ public class FlowSourceTests
   public async Task Release_RunsOnCompletion_WithNoError()
   {
     var sequence = new List<string>();
-    var source = FlowSource.Bracket(
-      Sequenced(sequence),
-      (scope, ct) => Range(1, 2, ct)
-    );
+    var source = FlowSource.Bracket(Sequenced(sequence), (scope, ct) => Range(1, 2, ct));
 
     await source.Compile().Drain().Run();
     Assert.That(sequence, Is.EqualTo(new[] { "acquire", "release(ok)" }));
@@ -109,15 +115,15 @@ public class FlowSourceTests
   public async Task Release_RunsOnMidStreamFailure_WithBodyError()
   {
     var sequence = new List<string>();
-    var source = FlowSource.Bracket(
-      Sequenced(sequence),
-      (scope, ct) => ThrowAfter(1, ct)
-    );
+    var source = FlowSource.Bracket(Sequenced(sequence), (scope, ct) => ThrowAfter(1, ct));
 
     var result = await source.Compile().Drain().Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Failure>());
-    Assert.That(((EffResult<FlowUnit>.Failure)result).Error, Is.InstanceOf<RuntimeError.External>());
+    Assert.That(
+      ((EffResult<FlowUnit>.Failure)result).Error,
+      Is.InstanceOf<RuntimeError.External>()
+    );
     Assert.That(sequence, Is.EqualTo(new[] { "acquire", "release(External)" }));
   }
 
@@ -126,15 +132,15 @@ public class FlowSourceTests
   {
     var sequence = new List<string>();
     using var cts = new CancellationTokenSource();
-    var source = FlowSource.Bracket(
-      Sequenced(sequence),
-      (scope, ct) => CancelAfter(1, cts, ct)
-    );
+    var source = FlowSource.Bracket(Sequenced(sequence), (scope, ct) => CancelAfter(1, cts, ct));
 
     var result = await source.Compile().Drain().Run(cts.Token);
 
     Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Failure>());
-    Assert.That(((EffResult<FlowUnit>.Failure)result).Error, Is.InstanceOf<RuntimeError.Cancelled>());
+    Assert.That(
+      ((EffResult<FlowUnit>.Failure)result).Error,
+      Is.InstanceOf<RuntimeError.Cancelled>()
+    );
     Assert.That(sequence, Is.EqualTo(new[] { "acquire", "release(Cancelled)" }));
   }
 
@@ -145,14 +151,18 @@ public class FlowSourceTests
   {
     var result = await FlowSource.Lift<int>(ThrowAfter1).Compile().ToList().Run();
     Assert.That(result, Is.InstanceOf<EffResult<IReadOnlyList<int>>.Failure>());
-    Assert.That(((EffResult<IReadOnlyList<int>>.Failure)result).Error, Is.InstanceOf<RuntimeError.External>());
+    Assert.That(
+      ((EffResult<IReadOnlyList<int>>.Failure)result).Error,
+      Is.InstanceOf<RuntimeError.External>()
+    );
   }
 
   [Test]
   public async Task MapError_TranslatesTheTerminalFailure()
   {
     var mapped = new RuntimeError.SchemaMismatch("test", "translated");
-    var result = await FlowSource.Lift<int>(ThrowAfter1)
+    var result = await FlowSource
+      .Lift<int>(ThrowAfter1)
       .MapError(_ => mapped)
       .Compile()
       .ToList()
@@ -177,7 +187,8 @@ public class FlowSourceTests
   public async Task SkipErrors_KeepsSuccesses_AndReportsFailures()
   {
     var reported = new List<RuntimeError>();
-    var result = await FlowSource.Lift<int>(ThrowAfter1)
+    var result = await FlowSource
+      .Lift<int>(ThrowAfter1)
       .Attempt()
       .SkipErrors(reported.Add)
       .Compile()
@@ -191,7 +202,8 @@ public class FlowSourceTests
   [Test]
   public async Task Rethrow_ReRaisesTheInBandFailureTerminally()
   {
-    var result = await FlowSource.Lift<int>(ThrowAfter1)
+    var result = await FlowSource
+      .Lift<int>(ThrowAfter1)
       .Attempt()
       .Rethrow()
       .Compile()
@@ -209,10 +221,17 @@ public class FlowSourceTests
     var events = new List<string>();
     var sink = new FakeSink<int>(events, batchSize: 2);
 
-    var result = await FlowSource.FromEnumerable(new[] { 1, 2, 3, 4, 5 }).Compile().Into(sink).Run();
+    var result = await FlowSource
+      .FromEnumerable(new[] { 1, 2, 3, 4, 5 })
+      .Compile()
+      .Into(sink)
+      .Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Success>());
-    Assert.That(events, Is.EqualTo(new[] { "open", "write(2)", "write(2)", "write(1)", "complete", "dispose" }));
+    Assert.That(
+      events,
+      Is.EqualTo(new[] { "open", "write(2)", "write(2)", "write(1)", "complete", "dispose" })
+    );
     Assert.That(sink.Written, Is.EqualTo(new[] { 1, 2, 3, 4, 5 }));
   }
 
@@ -230,19 +249,55 @@ public class FlowSourceTests
   }
 
   [Test]
+  public async Task Into_SinkFailure_StopsPullingAndKeepsTheTypedError()
+  {
+    var events = new List<string>();
+    var refusal = new RuntimeError.ConstraintViolated("Target", "Save", "CanWrite");
+    var sink = new FakeSink<int>(events, batchSize: 2) { FailOnWrite = 2, Failure = refusal };
+    var pulled = 0;
+
+    var result = await FlowSource
+      .FromEnumerable(Enumerable.Range(1, 100).Select(i => pulled = i))
+      .MapError(_ => new RuntimeError.InvariantViolated(
+        "translator",
+        "the source's translator ran"
+      ))
+      .Compile()
+      .Into(sink)
+      .Run();
+
+    Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Failure>());
+    Assert.That(((EffResult<FlowUnit>.Failure)result).Error, Is.SameAs(refusal));
+    Assert.That(pulled, Is.EqualTo(4), "the driver stops pulling at the failed batch");
+    Assert.That(events, Is.EqualTo(new[] { "open", "write(2)", "write(2)", "dispose" }));
+  }
+
+  [Test]
   public async Task Into_NestsSinkLifecycleInsideResourceBracket()
   {
     var events = new List<string>();
     var resource = FlowResource.Make(
-      acquire: FlowIO.Lift(() => { events.Add("acquire"); return 0; }),
-      release: (_, _) => FlowIO.Lift(() => { events.Add("release"); return FlowUnit.Default; })
+      acquire: FlowIO.Lift(() =>
+      {
+        events.Add("acquire");
+        return 0;
+      }),
+      release: (_, _) =>
+        FlowIO.Lift(() =>
+        {
+          events.Add("release");
+          return FlowUnit.Default;
+        })
     );
     var sink = new FakeSink<int>(events, batchSize: 10);
     var source = FlowSource.Bracket(resource, (scope, ct) => Range(1, 3, ct));
 
     await source.Compile().Into(sink).Run();
 
-    Assert.That(events, Is.EqualTo(new[] { "acquire", "open", "write(3)", "complete", "dispose", "release" }));
+    Assert.That(
+      events,
+      Is.EqualTo(new[] { "acquire", "open", "write(3)", "complete", "dispose", "release" })
+    );
     Assert.That(sink.Written, Is.EqualTo(new[] { 1, 2, 3 }));
   }
 
@@ -251,23 +306,44 @@ public class FlowSourceTests
   private static IReadOnlyList<T> Value<T>(EffResult<IReadOnlyList<T>> result) =>
     ((EffResult<IReadOnlyList<T>>.Success)result).Value;
 
-  private static FlowResource<int> TrackingResource(Action onAcquire, Action<RuntimeError?> onRelease) =>
+  private static FlowResource<int> TrackingResource(
+    Action onAcquire,
+    Action<RuntimeError?> onRelease
+  ) =>
     FlowResource.Make(
-      acquire: FlowIO.Lift(() => { onAcquire(); return 0; }),
-      release: (_, error) => FlowIO.Lift(() => { onRelease(error); return FlowUnit.Default; })
+      acquire: FlowIO.Lift(() =>
+      {
+        onAcquire();
+        return 0;
+      }),
+      release: (_, error) =>
+        FlowIO.Lift(() =>
+        {
+          onRelease(error);
+          return FlowUnit.Default;
+        })
     );
 
   private static FlowResource<int> Sequenced(List<string> sequence) =>
     FlowResource.Make(
-      acquire: FlowIO.Lift(() => { sequence.Add("acquire"); return 0; }),
-      release: (_, error) => FlowIO.Lift(() =>
+      acquire: FlowIO.Lift(() =>
       {
-        sequence.Add(error is null ? "release(ok)" : $"release({error.GetType().Name})");
-        return FlowUnit.Default;
-      })
+        sequence.Add("acquire");
+        return 0;
+      }),
+      release: (_, error) =>
+        FlowIO.Lift(() =>
+        {
+          sequence.Add(error is null ? "release(ok)" : $"release({error.GetType().Name})");
+          return FlowUnit.Default;
+        })
     );
 
-  private static async IAsyncEnumerable<int> Range(int start, int count, [EnumeratorCancellation] CancellationToken ct)
+  private static async IAsyncEnumerable<int> Range(
+    int start,
+    int count,
+    [EnumeratorCancellation] CancellationToken ct
+  )
   {
     await Task.CompletedTask.ConfigureAwait(false);
     for (var i = 0; i < count; i++)
@@ -277,7 +353,10 @@ public class FlowSourceTests
     }
   }
 
-  private static async IAsyncEnumerable<int> ThrowAfter(int emit, [EnumeratorCancellation] CancellationToken ct)
+  private static async IAsyncEnumerable<int> ThrowAfter(
+    int emit,
+    [EnumeratorCancellation] CancellationToken ct
+  )
   {
     await Task.CompletedTask.ConfigureAwait(false);
     for (var i = 0; i < emit; i++)
@@ -320,24 +399,36 @@ public class FlowSourceTests
     public List<T> Written { get; } = new();
     public int BatchSize { get; }
 
-    public ValueTask OpenAsync(CancellationToken cancellationToken)
-    {
-      _events.Add("open");
-      return ValueTask.CompletedTask;
-    }
+    /// <summary>The 1-based write that fails with <see cref="Failure"/>; 0 for none.</summary>
+    public int FailOnWrite { get; init; }
 
-    public ValueTask WriteBatchAsync(IReadOnlyList<T> batch, CancellationToken cancellationToken)
-    {
-      _events.Add($"write({batch.Count})");
-      Written.AddRange(batch);
-      return ValueTask.CompletedTask;
-    }
+    public RuntimeError? Failure { get; init; }
 
-    public ValueTask CompleteAsync(CancellationToken cancellationToken)
-    {
-      _events.Add("complete");
-      return ValueTask.CompletedTask;
-    }
+    private int _writes;
+
+    public FlowIO<FlowUnit> Open() =>
+      FlowIO.Lift(() =>
+      {
+        _events.Add("open");
+        return FlowUnit.Default;
+      });
+
+    public FlowIO<FlowUnit> WriteBatch(IReadOnlyList<T> batch) =>
+      FlowIO
+        .Lift(() =>
+        {
+          _events.Add($"write({batch.Count})");
+          Written.AddRange(batch);
+          return ++_writes == FailOnWrite;
+        })
+        .Bind(failed => failed ? FlowIO.Fail<FlowUnit>(Failure!) : FlowIO.Pure(FlowUnit.Default));
+
+    public FlowIO<FlowUnit> Complete() =>
+      FlowIO.Lift(() =>
+      {
+        _events.Add("complete");
+        return FlowUnit.Default;
+      });
 
     public ValueTask DisposeAsync()
     {

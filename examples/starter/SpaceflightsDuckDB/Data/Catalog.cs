@@ -11,16 +11,4 @@ namespace SpaceflightsDuckDB.Data;
 /// nothing on the Catalog is DuckDB-specific. Swapping a step between C# and SQL
 /// never touches this class.
 /// </remarks>
-public partial class Catalog : CatalogAbstract
-{
-  private readonly string _basePath;
-
-  /// <summary>
-  /// Initializes a new instance of the <see cref="Catalog"/> class.
-  /// </summary>
-  /// <param name="basePath">The base path for data storage.</param>
-  public Catalog(string basePath)
-  {
-    _basePath = basePath;
-  }
-}
+public partial class Catalog : CatalogAbstract { }

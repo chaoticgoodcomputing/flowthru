@@ -1,0 +1,55 @@
+using System.Runtime.CompilerServices;
+using Flowthru.Data.Schema;
+
+namespace Flowthru.Data.Catalog;
+
+/// <summary>
+/// A CSV fixture for an FUnit item test: a header row, then one
+/// row per line. Holds a row item of a flat schema. For that test, the item
+/// is bound to this file instead of its own <c>.Bind</c>, whatever it's
+/// stored as in production.
+/// </summary>
+/// <example>
+/// <code>
+/// [CsvFixture("Fixtures/companies_duplicate_id.csv")]
+/// [Fails(label: "ids should be unique")]
+/// public void DuplicateId_FailsUniqueness() { }
+/// </code>
+/// </example>
+[FixtureHolds(
+  FixtureShapes.Rows,
+  typeof(IFlatSchema),
+  typeof(ITextSerializable),
+  Requirement = "a flat [FlowthruSchema] record"
+)]
+public sealed class CsvFixtureAttribute : FixtureAttribute
+{
+  /// <summary>Name the CSV fixture at <paramref name="path"/>.</summary>
+  /// <param name="path">The fixture file, relative to this source file.</param>
+  /// <param name="sourceFilePath">Filled in by the compiler.</param>
+  public CsvFixtureAttribute(string path, [CallerFilePath] string sourceFilePath = "")
+    : base(path, sourceFilePath) { }
+
+  /// <summary>
+  /// Null sentinels for nullable properties, as in
+  /// <see cref="CsvFormat{TRow}.WithNullValues"/>; unset means <c>[""]</c>.
+  /// </summary>
+  public string[]? NullValues { get; set; }
+
+  /// <inheritdoc/>
+  public override IBinding<T> CreateBinding<T>() =>
+    InvokeGeneric<IBinding<T>>(
+      typeof(CsvFixtureAttribute),
+      nameof(Rows),
+      SchemaTypeOf<T>(),
+      ResolvedPath,
+      NullValues
+    );
+
+  private static IBinding<IEnumerable<TRow>> Rows<TRow>(string path, string[]? nullValues)
+    where TRow : notnull, IFlatSchema, ITextSerializable
+  {
+    var format = new CsvFormat<TRow>();
+    return (nullValues is null ? format : format.WithNullValues(nullValues)).AtPath(path);
+  }
+}

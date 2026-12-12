@@ -2,6 +2,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Schema;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using SysIO = System.IO;
 
 namespace Flowthru.Core.Tests.Storage;
@@ -52,8 +53,13 @@ public class JsonFormatSerializerEdgeCaseTests
   {
     if (SysIO.Directory.Exists(_root))
     {
-      try { SysIO.Directory.Delete(_root, recursive: true); }
-      catch { /* best effort */ }
+      try
+      {
+        SysIO.Directory.Delete(_root, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -61,12 +67,24 @@ public class JsonFormatSerializerEdgeCaseTests
   public async Task Nullable_Optional_RoundTripsAsNull()
   {
     var path = SysIO.Path.Combine(_root, "nullable.json");
-    var item = ItemFactory.Enumerable.Json<JsonEdge_Nullable>("nullable", path);
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<JsonEdge_Nullable>>("nullable").Bind(b => b.Json().AtPath(path))
+    );
 
     var input = new[]
     {
-      new JsonEdge_Nullable { Id = 1, Optional = "alpha", OptionalTimestamp = new DateTime(2025, 1, 1) },
-      new JsonEdge_Nullable { Id = 2, Optional = null, OptionalTimestamp = null },
+      new JsonEdge_Nullable
+      {
+        Id = 1,
+        Optional = "alpha",
+        OptionalTimestamp = new DateTime(2025, 1, 1),
+      },
+      new JsonEdge_Nullable
+      {
+        Id = 2,
+        Optional = null,
+        OptionalTimestamp = null,
+      },
     };
 
     var saveResult = await item.Save(input).Run();
@@ -85,7 +103,9 @@ public class JsonFormatSerializerEdgeCaseTests
   public async Task Nested_RoundTripsItemsCollection()
   {
     var path = SysIO.Path.Combine(_root, "nested.json");
-    var item = ItemFactory.Singleton.Json<JsonEdge_NestedOuter>("nested", path);
+    var item = TestItems.Bind(
+      Item.Of<JsonEdge_NestedOuter>("nested").Bind(b => b.Json().AtPath(path))
+    );
 
     var input = new JsonEdge_NestedOuter
     {
@@ -110,7 +130,9 @@ public class JsonFormatSerializerEdgeCaseTests
   public async Task EmptyCollection_RoundTripsAsZeroRows()
   {
     var path = SysIO.Path.Combine(_root, "empty.json");
-    var item = ItemFactory.Enumerable.Json<JsonEdge_Nullable>("empty", path);
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<JsonEdge_Nullable>>("empty").Bind(b => b.Json().AtPath(path))
+    );
 
     await item.Save(Array.Empty<JsonEdge_Nullable>()).Run();
     var loadResult = await item.Load().Run();
@@ -123,9 +145,41 @@ public class JsonFormatSerializerEdgeCaseTests
   public async Task Load_OnMissingFile_FailsWithExternalError()
   {
     var path = SysIO.Path.Combine(_root, "does-not-exist.json");
-    var item = ItemFactory.Enumerable.Json<JsonEdge_Nullable>("missing", path);
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<JsonEdge_Nullable>>("missing").Bind(b => b.Json().AtPath(path))
+    );
 
     var loadResult = await item.Load().Run();
     Assert.That(loadResult, Is.InstanceOf<EffResult<IEnumerable<JsonEdge_Nullable>>.Failure>());
+  }
+
+  [Test]
+  public async Task Load_RowMissingARequiredProperty_FailsNamingIt()
+  {
+    var path = SysIO.Path.Combine(_root, "missing-required.json");
+    await SysIO.File.WriteAllTextAsync(path, """[{ "Id": 1 }, { "Optional": "no id" }]""");
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<JsonEdge_Nullable>>("missing-required").Bind(b => b.Json().AtPath(path))
+    );
+
+    var loadResult = await item.Load().Run();
+
+    Assert.That(loadResult, Is.InstanceOf<EffResult<IEnumerable<JsonEdge_Nullable>>.Failure>());
+    var failure = (EffResult<IEnumerable<JsonEdge_Nullable>>.Failure)loadResult;
+    Assert.That(failure.Error.Message, Does.Contain("Id"));
+  }
+
+  [Test]
+  public async Task Load_RowMissingAnOptionalProperty_Succeeds()
+  {
+    var path = SysIO.Path.Combine(_root, "missing-optional.json");
+    await SysIO.File.WriteAllTextAsync(path, """[{ "Id": 1 }]""");
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<JsonEdge_Nullable>>("missing-optional").Bind(b => b.Json().AtPath(path))
+    );
+
+    var loadResult = await item.Load().Run();
+
+    Assert.That(loadResult, Is.InstanceOf<EffResult<IEnumerable<JsonEdge_Nullable>>.Success>());
   }
 }

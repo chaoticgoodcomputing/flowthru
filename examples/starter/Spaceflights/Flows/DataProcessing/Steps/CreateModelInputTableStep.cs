@@ -50,7 +50,8 @@ public static class CreateModelInputTableStep
       {
         logger.LogWarning(
           "Dropped {Dropped}/{Total} reviews with unparseable rating scores",
-          droppedReviews, reviewList.Count
+          droppedReviews,
+          reviewList.Count
         );
       }
 
@@ -91,8 +92,11 @@ public static class CreateModelInputTableStep
 
       logger.LogInformation(
         "Joined {Shuttles} shuttle rows × {Companies} company rows × {Reviews} reviews "
-        + "→ {Out} model-input rows",
-        shuttleList.Count, companyList.Count, parsedReviews.Count, modelInputTable.Count
+          + "→ {Out} model-input rows",
+        shuttleList.Count,
+        companyList.Count,
+        parsedReviews.Count,
+        modelInputTable.Count
       );
 
       return modelInputTable;

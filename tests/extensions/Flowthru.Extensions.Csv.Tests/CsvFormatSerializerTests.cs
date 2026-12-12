@@ -1,6 +1,7 @@
 using System.Text;
-using Flowthru.Extensions.Csv.Tests.Fixtures;
+using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Csv;
+using Flowthru.Extensions.Csv.Tests.Fixtures;
 
 namespace Flowthru.Extensions.Csv.Tests;
 
@@ -39,8 +40,18 @@ public class CsvFormatSerializerTests
   {
     var rows = new[]
     {
-      new FlatRow { Id = 1, Name = "Alice", Value = 1.5 },
-      new FlatRow { Id = 2, Name = "Bob", Value = 2.5 },
+      new FlatRow
+      {
+        Id = 1,
+        Name = "Alice",
+        Value = 1.5,
+      },
+      new FlatRow
+      {
+        Id = 2,
+        Name = "Bob",
+        Value = 2.5,
+      },
     };
     var serializer = new CsvFormatSerializer<FlatRow>();
     using var stream = new MemoryStream();
@@ -71,7 +82,10 @@ public class CsvFormatSerializerTests
   [Test]
   public async Task SerializedLabel_WritesExternalColumnNames()
   {
-    var rows = new[] { new LabeledRow { CompanyId = 42, CompanyName = "Acme" } };
+    var rows = new[]
+    {
+      new LabeledRow { CompanyId = 42, CompanyName = "Acme" },
+    };
     var serializer = new CsvFormatSerializer<LabeledRow>();
     using var stream = new MemoryStream();
 
@@ -101,9 +115,9 @@ public class CsvFormatSerializerTests
   // ── Traits ──────────────────────────────────────────────────────────
 
   [Test]
-  public void Traits_CanStream_IsTrue()
+  public void Streams()
   {
-    Assert.That(new CsvFormatSerializer<FlatRow>().Traits.CanStream, Is.True);
+    Assert.That(new CsvFormatSerializer<FlatRow>(), Is.InstanceOf<IFormatStreamReader<FlatRow>>());
   }
 
   // ── Null-argument guards ────────────────────────────────────────────
@@ -148,5 +162,18 @@ public class CsvFormatSerializerTests
     var result = await ToList(serializer.DeserializeRows(stream));
     Assert.That(result[0].Status, Is.EqualTo(CheckStatus.Complete));
     Assert.That(result[1].Status, Is.EqualTo(CheckStatus.Incomplete));
+  }
+
+  // ── required ────────────────────────────────────────────────────────
+
+  [Test]
+  public void Deserialize_MissingRequiredColumn_FailsInsteadOfDefaulting()
+  {
+    // FlatRow's Value is `required`: a file without it is a row that doesn't
+    // deserialize, not a row with Value = 0 (the gap JSON had).
+    var serializer = new CsvFormatSerializer<FlatRow>();
+    using var stream = new MemoryStream(Encoding.UTF8.GetBytes("Id,Name\n1,Alice\n"));
+
+    Assert.That(async () => await ToList(serializer.DeserializeRows(stream)), Throws.Exception);
   }
 }

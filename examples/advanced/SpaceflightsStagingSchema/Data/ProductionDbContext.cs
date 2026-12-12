@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Flowthru.Data.Storage.EFCore;
 using Microsoft.EntityFrameworkCore;
 using SpaceflightsStagingSchema.Data._02_Intermediate.Schemas;
 using SpaceflightsStagingSchema.Data._05_ModelInput.Schemas;
@@ -11,7 +12,7 @@ namespace SpaceflightsStagingSchema.Data;
 /// EF Core context for the persistent production database. Three normalized
 /// source tables (Companies, Shuttles, Reviews) with FK constraints, plus the
 /// science-side tables that DataScience writes (splits, model, metrics,
-/// predictions).
+/// predictions), and Flowthru's state table.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -21,9 +22,15 @@ namespace SpaceflightsStagingSchema.Data;
 /// over the three normalized tables.
 /// </para>
 /// <para>
-/// FK enforcement is the <em>integrity contract</em> that distinguishes
-/// production from staging. Promoting a row whose FK target is missing fails
-/// at insert time — fail-fast moved from C# code to the database engine.
+/// Foreign keys are the <em>integrity contract</em> that distinguishes
+/// production from <c>landing</c> and the staging tables. Publishing a row whose
+/// key target is missing fails at insert time: fail-fast moved from C# code
+/// to the database engine.
+/// </para>
+/// <para>
+/// The keys cascade on delete: publishing companies replaces them, which
+/// removes the shuttles and reviews that referenced the old rows until their
+/// own publish steps replace them in the same run.
 /// </para>
 /// </remarks>
 public class ProductionDbContext : DbContext
@@ -34,7 +41,7 @@ public class ProductionDbContext : DbContext
   public ProductionDbContext(DbContextOptions<ProductionDbContext> options)
     : base(options) { }
 
-  // _02_Intermediate tables, promoted from staging with FK enforcement
+  // _02_Intermediate tables, published from staging under the foreign keys
   public DbSet<PreprocessedCompanySchema> Companies => Set<PreprocessedCompanySchema>();
   public DbSet<PreprocessedShuttleSchema> Shuttles => Set<PreprocessedShuttleSchema>();
   public DbSet<PreprocessedReviewSchema> Reviews => Set<PreprocessedReviewSchema>();
@@ -54,10 +61,18 @@ public class ProductionDbContext : DbContext
   {
     base.OnModelCreating(modelBuilder);
 
-    // All production tables live under the public schema. Sharing a database
-    // with the staging schema unlocks server-side INSERT-FROM-SELECT for the
-    // promotion path.
+    // All production tables live under the public schema. A staged item's
+    // staging table is this table in public_staging, created without its
+    // foreign keys, in the same database: Flowthru publishes it with a
+    // server-side INSERT … SELECT.
     modelBuilder.HasDefaultSchema(SchemaName);
+
+    // Flowthru's state table (public.flowthru_state): the recorded metadata
+    // and the cache manifest Program.cs binds with EFCoreDocument(…). This
+    // context has no migrations, so the first run creates it.
+    #region docs:add-flowthru-state
+    modelBuilder.AddFlowthruState();
+    #endregion
 
     modelBuilder.Entity<PreprocessedCompanySchema>(entity =>
     {
@@ -75,7 +90,7 @@ public class ProductionDbContext : DbContext
         .HasOne<PreprocessedCompanySchema>()
         .WithMany()
         .HasForeignKey(s => s.CompanyId)
-        .OnDelete(DeleteBehavior.Restrict);
+        .OnDelete(DeleteBehavior.Cascade);
     });
 
     modelBuilder.Entity<PreprocessedReviewSchema>(entity =>

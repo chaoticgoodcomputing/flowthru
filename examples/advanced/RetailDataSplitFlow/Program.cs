@@ -1,5 +1,5 @@
 using Flowthru.Cli;
-using Flowthru.Data.Storage;
+using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
 using Flowthru.Diagnostics.Mermaid;
@@ -66,8 +66,15 @@ public class Program
 
     // Shard catalogs are constructed once and closure-captured by the
     // flow factories below; no DI registration needed because each shard
-    // is bound to a specific country.
-    var shardCatalogs = countries.Select(c => new CountryShardCatalog(c, dataPath)).ToList();
+    // is bound to a specific country. They bind against the same root
+    // directory and configuration overrides the host gives CoreCatalog.
+    var shardContext = new BindingContext(configuration: configuration).WithRoot(
+      LocalRoot.Data,
+      dataPath
+    );
+    var shardCatalogs = countries
+      .Select(c => new CountryShardCatalog(c).WithBindingContext(shardContext))
+      .ToList();
 
     services.AddFlowthru(flowthru =>
     {
@@ -77,7 +84,8 @@ public class Program
       // (Analysis:Parallelism) alongside the country list. Steps with
       // cross-dependencies still respect topological order.
       flowthru.ConfigureExecution(o =>
-        o.Parallelism = configuration.GetValue("Analysis:Parallelism", 8));
+        o.Parallelism = configuration.GetValue("Analysis:Parallelism", 8)
+      );
 
       // HTTP storage medium — routes https:// catalog item paths through
       // a cached HTTP client. Conditional GET avoids re-downloading the
@@ -100,10 +108,9 @@ public class Program
         python.VenvPath = outputPath;
       });
 
-      flowthru.RegisterCatalog<CoreCatalog>(sp => new CoreCatalog(
-        dataPath,
-        sp.GetRequiredService<IStorageMediumResolver>()
-      ));
+      // CoreCatalog's items are on LocalRoot.Data, under this directory.
+      flowthru.BindRoot(LocalRoot.Data, dataPath);
+      flowthru.RegisterCatalog<CoreCatalog>(_ => new CoreCatalog());
 
       flowthru
         .RegisterFlow<CoreCatalog>("DataIngestion", DataIngestionFlow.Create)
@@ -114,7 +121,10 @@ public class Program
         .WithDescription("Per-country weekly DTU computation (one step per country)");
 
       flowthru
-        .RegisterFlow<CoreCatalog>("Consolidation", core => ConsolidationFlow.Create(core, shardCatalogs))
+        .RegisterFlow<CoreCatalog>(
+          "Consolidation",
+          core => ConsolidationFlow.Create(core, shardCatalogs)
+        )
         .WithDescription("Variadic fan-in over all per-country shards");
 
       flowthru

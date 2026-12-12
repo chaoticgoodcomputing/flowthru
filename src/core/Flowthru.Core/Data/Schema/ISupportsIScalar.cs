@@ -25,6 +25,4 @@ namespace Flowthru.Data.Schema;
 /// implement this marker.
 /// </para>
 /// </remarks>
-public interface ISupportsIScalar
-{
-}
+public interface ISupportsIScalar { }

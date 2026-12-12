@@ -33,28 +33,30 @@ flowthru.AddGoogleSheets(sheetsService);         // retry-on-429 wrapped by defa
 // swap point; the Catalog and Flow do not change between the two.
 var gateway = new JsonFileSheetsGateway(workingPath);
 flowthru.AddGoogleSheets(gateway);
-flowthru.RegisterCatalog(_ => new Catalog(gateway, spreadsheetId));
+flowthru.RegisterCatalog<Catalog>();
 ```
 
-The Catalog takes the `ISheetsGateway` by injection (like the EF Core example's injected `DbContext`), so it never sees auth. `AddGoogleSheets` also accepts a `Func<SheetsService>` (fresh client per run) and a `SheetsRetryOptions` to tune backoff; `AddGoogleSheetsWithoutRetry` opts out.
+The Catalog never sees the gateway or auth: each item names `ISheetsGateway` in its binding, and the registered gateway is resolved from DI when the item binds. `AddGoogleSheets` also accepts a `Func<SheetsService>` (fresh client per run) and a `SheetsRetryOptions` to tune backoff; `AddGoogleSheetsWithoutRetry` opts out.
 
 ## Declare a Sheets-backed Item
+
+Bind the item with `.Bind(b => b.Using<ISheetsGateway>().GoogleSheets(spreadsheetId, tableName))`:
 
 <!-- flowthru:snippet:docs:item-google-sheets:start -->
 ```csharp
 public IItem<IEnumerable<RawSaleSchema>> RawSales =>
-  CreateItem(() => ItemFactory.Enumerable.GoogleSheets<RawSaleSchema>(
-    label: "RawSales",
-    spreadsheetId: _spreadsheetId,
-    tableName: "RawSales",
-    gateway: _sheets));
+  Declare(
+    Item.Of<IEnumerable<RawSaleSchema>>("RawSales")
+      .CheckConformsToSchema()
+      .Bind(b => b.Using<ISheetsGateway>().GoogleSheets(SpreadsheetId, tableName: "RawSales"))
+  );
 ```
 _(source: [`GoogleSheets/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/GoogleSheets/Data/_01_Raw/Catalog.Raw.cs))_
 <!-- flowthru:snippet:docs:item-google-sheets:end -->
 
 ## Gotchas (FTGS diagnostics)
 
-These fire at **pre-flight** (before Step logic runs) — the codes are grep-able in build/run output:
+These fire at **pre-flight** (before Step logic runs) from the built-in checks the Item runs — "should exist" (on by default) and `.CheckConformsToSchema()` on a table a Flow reads, `.CheckWriteTarget()` on one it writes. The codes are grep-able in build/run output:
 
 - **`FTGS1601` spreadsheet not found / `FTGS1602` access denied** — bad `spreadsheetId` or the auth principal lacks access. Share the sheet with your service account's email.
 - **`FTGS1603` table not found** — the spreadsheet is reachable but has no tab named `tableName`. A *read* fails here; a *write* creates the table instead. Names are matched case-insensitively.

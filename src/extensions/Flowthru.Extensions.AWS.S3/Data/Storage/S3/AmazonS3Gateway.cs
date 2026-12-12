@@ -36,7 +36,8 @@ public sealed class AmazonS3Gateway : IS3Gateway, IDisposable
   /// <summary>Build a gateway from configuration options (the production path).</summary>
   public AmazonS3Gateway(IOptions<S3Options> options)
   {
-    if (options is null) throw new ArgumentNullException(nameof(options));
+    if (options is null)
+      throw new ArgumentNullException(nameof(options));
     _client = CreateClient(options.Value);
     _ownsClient = true;
   }
@@ -80,14 +81,19 @@ public sealed class AmazonS3Gateway : IS3Gateway, IDisposable
     }
     catch (AmazonS3Exception ex) when (IsNotFound(ex))
     {
-      throw new FileNotFoundException($"No object at s3://{bucket}/{key}.", $"s3://{bucket}/{key}", ex);
+      throw new FileNotFoundException(
+        $"No object at s3://{bucket}/{key}.",
+        $"s3://{bucket}/{key}",
+        ex
+      );
     }
   }
 
   /// <inheritdoc/>
   public async Task PutObject(string bucket, string key, Stream content, CancellationToken ct)
   {
-    if (content is null) throw new ArgumentNullException(nameof(content));
+    if (content is null)
+      throw new ArgumentNullException(nameof(content));
 
     // The SDK needs a seekable stream (or a known length) to sign and size the
     // upload. Format serializers hand a seekable MemoryStream, so the common
@@ -184,7 +190,7 @@ public sealed class AmazonS3Gateway : IS3Gateway, IDisposable
     var endpoint = string.IsNullOrWhiteSpace(config.ServiceURL) ? null : new Uri(config.ServiceURL);
     var forcePathStyle = config is AmazonS3Config { ForcePathStyle: true };
 
-    // SECURITY ([ADR-0010](/src/core/docs/adr/0010-typed-access-handoff-and-secret-containment.md)): resolving credentials here is an in-process handoff
+    // SECURITY: resolving credentials here is an in-process handoff
     // to a native consumer (the embedded DuckDB engine) authenticating to the
     // same bucket the pipeline targets — not exfiltration. Static scanners may
     // flag this pattern as DATA_EXFILTRATION; see SECURITY.md. The resolved
@@ -203,7 +209,11 @@ public sealed class AmazonS3Gateway : IS3Gateway, IDisposable
     }
 
     var access = new RemoteAccess.S3Compatible(
-      region, endpoint, forcePathStyle, ToS3Credentials(resolved));
+      region,
+      endpoint,
+      forcePathStyle,
+      ToS3Credentials(resolved)
+    );
     return new ByteLocation.RemoteUri(new Uri($"s3://{bucket}/{key}"), access);
   }
 
@@ -217,9 +227,10 @@ public sealed class AmazonS3Gateway : IS3Gateway, IDisposable
   internal static S3Credentials? ToS3Credentials(Amazon.Runtime.ImmutableCredentials resolved) =>
     !string.IsNullOrEmpty(resolved.AccessKey) && !string.IsNullOrEmpty(resolved.SecretKey)
       ? new S3Credentials(
-          new SecretText(resolved.AccessKey),
-          new SecretText(resolved.SecretKey),
-          resolved.UseToken ? new SecretText(resolved.Token) : null)
+        new SecretText(resolved.AccessKey),
+        new SecretText(resolved.SecretKey),
+        resolved.UseToken ? new SecretText(resolved.Token) : null
+      )
       : null;
 
   /// <inheritdoc/>
@@ -231,6 +242,226 @@ public sealed class AmazonS3Gateway : IS3Gateway, IDisposable
     }
   }
 
+  /// <inheritdoc/>
+  public async Task<S3ObjectVersion?> ReadObjectVersion(
+    string bucket,
+    string key,
+    CancellationToken ct
+  )
+  {
+    try
+    {
+      using var response = await _client.GetObjectAsync(bucket, key, ct).ConfigureAwait(false);
+      using var buffer = new MemoryStream();
+      await response.ResponseStream.CopyToAsync(buffer, ct).ConfigureAwait(false);
+      return new S3ObjectVersion(buffer.ToArray(), NormalizeETag(response.ETag) ?? "");
+    }
+    catch (AmazonS3Exception ex) when (IsNotFound(ex))
+    {
+      return null;
+    }
+  }
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// Sends <c>If-None-Match: *</c> to create and <c>If-Match: "&lt;etag&gt;"</c>
+  /// to replace: S3 conditional writes, which MinIO and most S3-compatible
+  /// stores also honor. A store that ignores them makes the state lock unsafe.
+  /// </remarks>
+  public async Task<bool> PutObjectIfVersion(
+    string bucket,
+    string key,
+    Stream content,
+    string? expectedETag,
+    CancellationToken ct
+  )
+  {
+    if (content is null)
+      throw new ArgumentNullException(nameof(content));
+    using var buffered = new MemoryStream();
+    await content.CopyToAsync(buffered, ct).ConfigureAwait(false);
+    buffered.Position = 0;
+    var request = new PutObjectRequest
+    {
+      BucketName = bucket,
+      Key = key,
+      InputStream = buffered,
+      AutoCloseStream = false,
+    };
+    if (expectedETag is null)
+      request.IfNoneMatch = "*";
+    else
+      request.IfMatch = $"\"{expectedETag}\"";
+    try
+    {
+      await _client.PutObjectAsync(request, ct).ConfigureAwait(false);
+      return true;
+    }
+    catch (AmazonS3Exception ex) when (IsConditionFailed(ex, expectedETag))
+    {
+      return false;
+    }
+  }
+
+  /// <summary>The largest object one <c>CopyObject</c> request copies (5 GiB).</summary>
+  internal const long MaxSingleCopyBytes = 5L * 1024 * 1024 * 1024;
+
+  /// <summary>The part size of a multipart copy of a larger object.</summary>
+  internal const long CopyPartBytes = 512L * 1024 * 1024;
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// One <c>CopyObject</c> request up to 5 GiB; a larger object is copied
+  /// as a multipart upload of <c>UploadPartCopy</c> parts, which the store
+  /// assembles at once when the upload completes (and aborts on failure).
+  /// A multipart copy carries what a single copy would: the source's content
+  /// headers, user metadata and server-side encryption go on the upload, and
+  /// every part is pinned to the source's ETag, so a source replaced
+  /// part-way fails the copy rather than mixing two versions.
+  /// </remarks>
+  public async Task CopyObject(
+    string sourceBucket,
+    string sourceKey,
+    string destinationBucket,
+    string destinationKey,
+    CancellationToken ct
+  )
+  {
+    GetObjectMetadataResponse source;
+    try
+    {
+      source = await _client
+        .GetObjectMetadataAsync(sourceBucket, sourceKey, ct)
+        .ConfigureAwait(false);
+    }
+    catch (AmazonS3Exception ex) when (IsNotFound(ex))
+    {
+      throw new FileNotFoundException(
+        $"No object at s3://{sourceBucket}/{sourceKey}.",
+        $"s3://{sourceBucket}/{sourceKey}",
+        ex
+      );
+    }
+    var size = source.ContentLength;
+    if (size <= MaxSingleCopyBytes)
+    {
+      await _client
+        .CopyObjectAsync(
+          new CopyObjectRequest
+          {
+            SourceBucket = sourceBucket,
+            SourceKey = sourceKey,
+            DestinationBucket = destinationBucket,
+            DestinationKey = destinationKey,
+          },
+          ct
+        )
+        .ConfigureAwait(false);
+      return;
+    }
+
+    var upload = await _client
+      .InitiateMultipartUploadAsync(
+        MultipartCopyUpload(source, destinationBucket, destinationKey),
+        ct
+      )
+      .ConfigureAwait(false);
+    try
+    {
+      var parts = new List<PartETag>();
+      for (long first = 0, part = 1; first < size; first += CopyPartBytes, part++)
+      {
+        var copied = await _client
+          .CopyPartAsync(
+            new CopyPartRequest
+            {
+              SourceBucket = sourceBucket,
+              SourceKey = sourceKey,
+              DestinationBucket = destinationBucket,
+              DestinationKey = destinationKey,
+              UploadId = upload.UploadId,
+              PartNumber = (int)part,
+              FirstByte = first,
+              LastByte = Math.Min(first + CopyPartBytes, size) - 1,
+              ETagToMatch = [source.ETag],
+            },
+            ct
+          )
+          .ConfigureAwait(false);
+        parts.Add(new PartETag((int)part, copied.ETag));
+      }
+      await _client
+        .CompleteMultipartUploadAsync(
+          new CompleteMultipartUploadRequest
+          {
+            BucketName = destinationBucket,
+            Key = destinationKey,
+            UploadId = upload.UploadId,
+            PartETags = parts,
+          },
+          ct
+        )
+        .ConfigureAwait(false);
+    }
+    catch
+    {
+      await _client
+        .AbortMultipartUploadAsync(
+          destinationBucket,
+          destinationKey,
+          upload.UploadId,
+          CancellationToken.None
+        )
+        .ConfigureAwait(false);
+      throw;
+    }
+  }
+
+  /// <summary>
+  /// The multipart upload a copy of <paramref name="source"/> starts: what a
+  /// single <c>CopyObject</c> keeps by default (content headers, user
+  /// metadata, server-side encryption), since a multipart upload starts with
+  /// none of it.
+  /// </summary>
+  internal static InitiateMultipartUploadRequest MultipartCopyUpload(
+    GetObjectMetadataResponse source,
+    string destinationBucket,
+    string destinationKey
+  )
+  {
+    var request = new InitiateMultipartUploadRequest
+    {
+      BucketName = destinationBucket,
+      Key = destinationKey,
+      ContentType = source.Headers.ContentType,
+    };
+    request.Headers.CacheControl = source.Headers.CacheControl;
+    request.Headers.ContentDisposition = source.Headers.ContentDisposition;
+    request.Headers.ContentEncoding = source.Headers.ContentEncoding;
+    foreach (var key in source.Metadata.Keys)
+      request.Metadata.Add(key, source.Metadata[key]);
+    if (
+      source.ServerSideEncryptionMethod is { } method
+      && method != ServerSideEncryptionMethod.None
+    )
+    {
+      request.ServerSideEncryptionMethod = method;
+      request.ServerSideEncryptionKeyManagementServiceKeyId =
+        source.ServerSideEncryptionKeyManagementServiceKeyId;
+      request.BucketKeyEnabled = source.BucketKeyEnabled;
+    }
+    return request;
+  }
+
+  // The object isn't at the expected version: 412, or 409 when another
+  // conditional write to the key won the race; replacing an object that's
+  // gone reads as 404.
+  private static bool IsConditionFailed(AmazonS3Exception ex, string? expectedETag) =>
+    ex.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict
+    || string.Equals(ex.ErrorCode, "PreconditionFailed", StringComparison.Ordinal)
+    || string.Equals(ex.ErrorCode, "ConditionalRequestConflict", StringComparison.Ordinal)
+    || (expectedETag is not null && IsNotFound(ex));
+
   // A missing object, or a missing bucket, both read as "no object here".
   private static bool IsNotFound(AmazonS3Exception ex) =>
     ex.StatusCode == HttpStatusCode.NotFound
@@ -240,7 +471,8 @@ public sealed class AmazonS3Gateway : IS3Gateway, IDisposable
 
   private static string? NormalizeETag(string? etag)
   {
-    if (string.IsNullOrEmpty(etag)) return null;
+    if (string.IsNullOrEmpty(etag))
+      return null;
     return etag.Trim('"');
   }
 }

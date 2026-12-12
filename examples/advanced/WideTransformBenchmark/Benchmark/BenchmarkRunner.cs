@@ -64,14 +64,18 @@ public static class BenchmarkRunner
       return DefaultSizes;
     }
 
-    var parsed = raw
-      .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+    var parsed = raw.Split(
+        ',',
+        StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries
+      )
       .Select(token =>
         int.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out var size)
         && size > 0
           ? size
           : throw new InvalidOperationException(
-              $"{SizesEnvVar} must be a comma-separated list of positive integers; got '{raw}'."))
+            $"{SizesEnvVar} must be a comma-separated list of positive integers; got '{raw}'."
+          )
+      )
       .Distinct()
       .OrderBy(size => size)
       .ToArray();
@@ -93,8 +97,10 @@ public static class BenchmarkRunner
     EnsureDirectories(dataPath);
     await FabricateMissingAsync(dataPath, sizes);
 
-    var catalog = new Catalog(dataPath);
-    var staged = await TryLoadMeasurementsAsync(catalog);
+    var catalog = new Catalog().WithBindingContext(
+      new BindingContext().WithRoot(LocalRoot.Data, dataPath)
+    );
+    var staged = await TryLoadMeasurementsAsync(catalog, dataPath);
     var stagedSizes = staged?.Select(m => m.InputRows).Distinct().OrderBy(s => s).ToArray();
 
     if (stagedSizes is not null && stagedSizes.SequenceEqual(sizes))
@@ -112,16 +118,17 @@ public static class BenchmarkRunner
     EnsureDirectories(dataPath);
     foreach (var size in sizes)
     {
-      if (File.Exists(SizedBenchmarkCatalog.RawReadingsPath(dataPath, size)))
+      if (File.Exists(Path.Combine(dataPath, SizedBenchmarkCatalog.RawReadingsPath(size))))
       {
         continue;
       }
 
       Console.WriteLine($"Fabricating readings_{size}.parquet ({size:N0} rows)...");
-      var catalog = new SizedBenchmarkCatalog(dataPath, size);
+      var catalog = SizedBenchmarkCatalog.Under(dataPath, size);
       await RunIoOrThrow(
         catalog.RawReadings.Save(ReadingsGenerator.Generate(size)),
-        $"fabricate readings_{size}.parquet");
+        $"fabricate readings_{size}.parquet"
+      );
     }
   }
 
@@ -142,7 +149,7 @@ public static class BenchmarkRunner
 
     // Warm up both paths at the smallest size, then discard the outputs so
     // the measured runs start from a clean slate.
-    var warmupCatalog = new SizedBenchmarkCatalog(dataPath, sizes.Min());
+    var warmupCatalog = SizedBenchmarkCatalog.Under(dataPath, sizes.Min());
     Console.WriteLine($"Warming up both transform paths at {warmupCatalog.RowCount:N0} rows...");
     DeleteOutputs(dataPath, warmupCatalog.RowCount);
     await RunFlowOrThrow(EagerOptimizeFlow.Create(warmupCatalog), "warmup eager");
@@ -153,42 +160,51 @@ public static class BenchmarkRunner
 
     foreach (var size in sizes)
     {
-      var catalog = new SizedBenchmarkCatalog(dataPath, size);
+      var catalog = SizedBenchmarkCatalog.Under(dataPath, size);
 
       // Delete both outputs before the pair of measured runs — a measured run
       // must produce its output, not find it (see the class remarks).
       DeleteOutputs(dataPath, size);
 
       var (eagerMs, eagerAllocated) = await MeasureFlowAsync(
-        EagerOptimizeFlow.Create(catalog), $"eager {size:N0}");
+        EagerOptimizeFlow.Create(catalog),
+        $"eager {size:N0}"
+      );
       var (engineMs, engineAllocated) = await MeasureFlowAsync(
-        EngineOptimizeFlow.Create(catalog, engine), $"engine {size:N0}");
+        EngineOptimizeFlow.Create(catalog, engine),
+        $"engine {size:N0}"
+      );
 
       // Honesty check, outside the measurement windows: both paths must have
       // produced the same optimized dataset.
       var outputRows = await VerifyEquivalenceAsync(catalog);
 
-      measurements.Add(new BenchmarkMeasurement
-      {
-        TransformPath = "Eager",
-        InputRows = size,
-        OutputRows = outputRows,
-        ElapsedMs = eagerMs,
-        AllocatedBytes = eagerAllocated,
-      });
-      measurements.Add(new BenchmarkMeasurement
-      {
-        TransformPath = "Engine",
-        InputRows = size,
-        OutputRows = outputRows,
-        ElapsedMs = engineMs,
-        AllocatedBytes = engineAllocated,
-      });
+      measurements.Add(
+        new BenchmarkMeasurement
+        {
+          TransformPath = "Eager",
+          InputRows = size,
+          OutputRows = outputRows,
+          ElapsedMs = eagerMs,
+          AllocatedBytes = eagerAllocated,
+        }
+      );
+      measurements.Add(
+        new BenchmarkMeasurement
+        {
+          TransformPath = "Engine",
+          InputRows = size,
+          OutputRows = outputRows,
+          ElapsedMs = engineMs,
+          AllocatedBytes = engineAllocated,
+        }
+      );
 
       Console.WriteLine(
-        $"  {size,10:N0} rows -> {outputRows,10:N0} | eager {eagerMs,6:N0} ms "
-        + $"({FormatMb(eagerAllocated)} alloc) | engine {engineMs,6:N0} ms "
-        + $"({FormatMb(engineAllocated)} alloc)");
+        $"  {size, 10:N0} rows -> {outputRows, 10:N0} | eager {eagerMs, 6:N0} ms "
+          + $"({FormatMb(eagerAllocated)} alloc) | engine {engineMs, 6:N0} ms "
+          + $"({FormatMb(engineAllocated)} alloc)"
+      );
     }
 
     return measurements;
@@ -202,7 +218,9 @@ public static class BenchmarkRunner
   /// <c>DuckDbSortBenchmarkTests</c>.)
   /// </summary>
   private static async Task<(long ElapsedMs, long AllocatedBytes)> MeasureFlowAsync(
-    BuiltFlow flow, string what)
+    BuiltFlow flow,
+    string what
+  )
   {
     GC.Collect();
     GC.WaitForPendingFinalizers();
@@ -218,7 +236,8 @@ public static class BenchmarkRunner
     {
       var failure = result.FirstFailure;
       throw new InvalidOperationException(
-        $"Measured run '{what}' failed: {failure?.Error?.ToString() ?? "unknown error"}");
+        $"Measured run '{what}' failed: {failure?.Error?.ToString() ?? "unknown error"}"
+      );
     }
 
     return (watch.ElapsedMilliseconds, allocatedAfter - allocatedBefore);
@@ -239,7 +258,8 @@ public static class BenchmarkRunner
     {
       throw new InvalidOperationException(
         $"Path outputs disagree at {catalog.RowCount:N0} input rows: eager wrote "
-        + $"{eager.Count:N0} rows, engine wrote {engine.Count:N0}.");
+          + $"{eager.Count:N0} rows, engine wrote {engine.Count:N0}."
+      );
     }
 
     var stride = Math.Max(1, eager.Count / 1_000);
@@ -249,7 +269,8 @@ public static class BenchmarkRunner
       {
         throw new InvalidOperationException(
           $"Path outputs disagree at {catalog.RowCount:N0} input rows, output row {i}: "
-          + $"eager={eager[i]} engine={engine[i]}.");
+            + $"eager={eager[i]} engine={engine[i]}."
+        );
       }
     }
 
@@ -260,8 +281,8 @@ public static class BenchmarkRunner
 
   private static void DeleteOutputs(string dataPath, int size)
   {
-    File.Delete(SizedBenchmarkCatalog.EagerOptimizedPath(dataPath, size));
-    File.Delete(SizedBenchmarkCatalog.EngineOptimizedPath(dataPath, size));
+    File.Delete(Path.Combine(dataPath, SizedBenchmarkCatalog.EagerOptimizedPath(size)));
+    File.Delete(Path.Combine(dataPath, SizedBenchmarkCatalog.EngineOptimizedPath(size)));
   }
 
   private static void EnsureDirectories(string dataPath)
@@ -272,9 +293,12 @@ public static class BenchmarkRunner
     Directory.CreateDirectory(Path.Combine(dataPath, "_04_Reporting", "Datasets"));
   }
 
-  private static async Task<List<BenchmarkMeasurement>?> TryLoadMeasurementsAsync(Catalog catalog)
+  private static async Task<List<BenchmarkMeasurement>?> TryLoadMeasurementsAsync(
+    Catalog catalog,
+    string dataPath
+  )
   {
-    if (!File.Exists($"{catalog.DataPath}/_01_Raw/Datasets/benchmark_measurements.csv"))
+    if (!File.Exists(Path.Combine(dataPath, Catalog.MeasurementsPath)))
     {
       return null;
     }
@@ -286,7 +310,9 @@ public static class BenchmarkRunner
   }
 
   public static async Task SaveMeasurementsAsync(
-    Catalog catalog, IEnumerable<BenchmarkMeasurement> measurements)
+    Catalog catalog,
+    IEnumerable<BenchmarkMeasurement> measurements
+  )
   {
     await RunIoOrThrow(catalog.Measurements.Save(measurements), "write benchmark_measurements.csv");
   }
@@ -298,7 +324,8 @@ public static class BenchmarkRunner
     {
       var failure = result.FirstFailure;
       throw new InvalidOperationException(
-        $"{what} failed: {failure?.Error?.ToString() ?? "unknown error"}");
+        $"{what} failed: {failure?.Error?.ToString() ?? "unknown error"}"
+      );
     }
   }
 
@@ -312,7 +339,9 @@ public static class BenchmarkRunner
   }
 
   private static async Task<IEnumerable<OptimizedReadingRow>> LoadOrThrow(
-    IItem<IEnumerable<OptimizedReadingRow>> item, string what)
+    IItem<IEnumerable<OptimizedReadingRow>> item,
+    string what
+  )
   {
     var outcome = await item.Load().Run();
     if (outcome is EffResult<IEnumerable<OptimizedReadingRow>>.Success success)
@@ -323,6 +352,5 @@ public static class BenchmarkRunner
     throw new InvalidOperationException($"Loading {what} ('{item.Label}') failed: {outcome}");
   }
 
-  private static string FormatMb(long bytes) =>
-    $"{bytes / (1024.0 * 1024.0):N1} MiB";
+  private static string FormatMb(long bytes) => $"{bytes / (1024.0 * 1024.0):N1} MiB";
 }

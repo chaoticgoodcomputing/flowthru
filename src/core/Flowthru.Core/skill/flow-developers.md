@@ -70,26 +70,29 @@ A Flow factory is a `public static class` with a `Create` method returning `Buil
 ```csharp
 public static BuiltFlow Create(Catalog catalog)
 {
-  return FlowBuilder.CreateFlow("Greetings", pipeline =>
-  {
-    pipeline.AddStep<IEnumerable<NameSchema>, IEnumerable<GreetingSchema>>(
-      label: "CreateHello",
-      transform: CreateHelloStep.Create(),
-      inputs: catalog.Names,
-      outputs: catalog.HelloGreetings
-    );
+  return FlowBuilder.CreateFlow(
+    "Greetings",
+    pipeline =>
+    {
+      pipeline.AddStep<IEnumerable<NameSchema>, IEnumerable<GreetingSchema>>(
+        label: "CreateHello",
+        transform: CreateHelloStep.Create(),
+        inputs: catalog.Names,
+        outputs: catalog.HelloGreetings
+      );
 
-    pipeline.AddStep<
-      IEnumerable<GreetingSchema>,
-      IEnumerable<GoodbyeSchema>,
-      IEnumerable<SoLongSchema>
-    >(
-      label: "TransformGreetings",
-      transform: TransformGreetingsStep.Create(),
-      inputs: catalog.HelloGreetings,
-      outputs: (catalog.Goodbyes, catalog.SoLongs)
-    );
-  });
+      pipeline.AddStep<
+        IEnumerable<GreetingSchema>,
+        IEnumerable<GoodbyeSchema>,
+        IEnumerable<SoLongSchema>
+      >(
+        label: "TransformGreetings",
+        transform: TransformGreetingsStep.Create(),
+        inputs: catalog.HelloGreetings,
+        outputs: (catalog.Goodbyes, catalog.SoLongs)
+      );
+    }
+  );
 }
 ```
 _(source: [`Minimal/GreetingsFlow.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Minimal/Flows/Greetings/GreetingsFlow.cs))_
@@ -107,7 +110,10 @@ Flows register in the host's `AddFlowthru(...)` block; the entrypoint hands off 
 ```csharp
 services.AddFlowthru(flowthru =>
 {
-  flowthru.RegisterCatalog(_ => new Catalog(basePath));
+  // The Catalog's items are on LocalRoot.Data, so their .At(…) paths are
+  // under this directory.
+  flowthru.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"));
+  flowthru.RegisterCatalog<Catalog>();
   flowthru.ConfigureMetadata(meta =>
   {
     var metadataPath = Path.Combine(basePath, "Metadata");
@@ -117,7 +123,9 @@ services.AddFlowthru(flowthru =>
 
   flowthru
     .RegisterFlow<Catalog>("Greetings", GreetingsFlow.Create)
-    .WithDescription("A minimal pipeline demonstrating name transformation into multiple greeting formats");
+    .WithDescription(
+      "A minimal pipeline demonstrating name transformation into multiple greeting formats"
+    );
 });
 ```
 _(source: [`Minimal/Program.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Minimal/Program.cs))_

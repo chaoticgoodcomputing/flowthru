@@ -28,12 +28,12 @@ name — a workbook can hold many sheets, so you say which one:
 
 ```csharp
 public IItem<IEnumerable<ShuttleSchema>> Shuttles =>
-    CreateItem(() => Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
-        .Excel()
-        .AtPath($"{_basePath}/Data/_01_Raw/shuttles.xlsx")
-        .WithSheet("Sheet1")
-        .Build());
+    Declare(Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
+        .Bind(b => b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("_01_Raw/shuttles.xlsx")));
 ```
+
+The path is under the item's root, `LocalRoot.Data`, which the host binds to a directory with `BindRoot(…)`; configuration can repoint it per item as `Flowthru:Catalog:<Label>:Path`. The sheet can be repointed the same way, as
+`Flowthru:Catalog:<Label>:Sheet`.
 
 If your nullable columns use placeholder strings for blanks, declare them with `.WithNullValues(...)`
 so they parse as `null` rather than literal text.

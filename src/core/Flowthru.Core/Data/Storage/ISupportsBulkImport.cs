@@ -24,9 +24,9 @@ namespace Flowthru.Data.Storage;
 /// The interface lives in Core's cross-cutting capability surface
 /// (alongside <see cref="ISupportsFingerprint"/>) so any two extensions
 /// can pair without referencing each other. The framework discovers the
-/// capability via
-/// <see cref="Flowthru.Data.Catalog.IItem.TryGetBulkImport"/>, which
-/// delegates to the underlying adapter.
+/// capability through a binding whose medium half implements
+/// <see cref="Flowthru.Data.Catalog.IBulkImportBinding"/>, for an item
+/// declared <c>.BulkImportable()</c>.
 /// </para>
 /// </remarks>
 public interface ISupportsBulkImport

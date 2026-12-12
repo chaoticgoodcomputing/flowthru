@@ -40,7 +40,8 @@ public partial record TimestampedEntity
 /// </summary>
 public sealed class TestDbContext : DbContext
 {
-  public TestDbContext(DbContextOptions<TestDbContext> options) : base(options) { }
+  public TestDbContext(DbContextOptions<TestDbContext> options)
+    : base(options) { }
 
   public DbSet<TestEntity> Items => Set<TestEntity>();
   public DbSet<TestSingletonEntity> Singleton => Set<TestSingletonEntity>();
@@ -58,7 +59,9 @@ public sealed class TestDbContext : DbContext
 internal sealed class TestSqliteFactory : IDbContextFactory<TestDbContext>
 {
   private readonly DbContextOptions<TestDbContext> _options;
+
   public TestSqliteFactory(DbContextOptions<TestDbContext> options) => _options = options;
+
   public TestDbContext CreateDbContext() => new(_options);
 }
 

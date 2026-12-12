@@ -40,15 +40,11 @@ public enum BulkTransferRung
 /// <param name="StepLabel">The transfer step the decision belongs to.</param>
 /// <param name="Rung">The selected execution rung.</param>
 /// <param name="Reason">Human-readable selection rationale.</param>
-public sealed record BulkTransferDecision(
-  string StepLabel,
-  BulkTransferRung Rung,
-  string Reason
-);
+public sealed record BulkTransferDecision(string StepLabel, BulkTransferRung Rung, string Reason);
 
 /// <summary>
 /// Pre-flight rung negotiation for
-/// <see cref="FlowBuilderBulkTransferExtensions.AddBulkTransfer{T}"/>:
+/// <see cref="FlowBuilderBulkTransferExtensions.AddBulkTransfer{T}(FlowBuilder, IItem{IEnumerable{T}}, IItem{IEnumerable{T}}, string?)"/>:
 /// probe both endpoints' capabilities, check pair compatibility, and
 /// select an execution rung — or fail with an accumulated
 /// <see cref="PreFlightError.BulkTransferRungUnavailable"/> when no rung
@@ -76,7 +72,6 @@ public static class BulkTransferNegotiation
   /// <typeparam name="T">The row type moving from source to target.</typeparam>
   /// <param name="source">The transfer's source item.</param>
   /// <param name="target">The transfer's target item.</param>
-  /// <param name="options">Transfer options; null = <see cref="BulkTransferOptions.Default"/>.</param>
   /// <param name="stepLabel">
   /// The transfer step's label, reported on the decision and any errors.
   /// Defaults to the label <c>AddBulkTransfer</c> derives from the
@@ -85,70 +80,34 @@ public static class BulkTransferNegotiation
   public static Validated<PreFlightError, BulkTransferDecision> Negotiate<T>(
     IItem<IEnumerable<T>> source,
     IItem<IEnumerable<T>> target,
-    BulkTransferOptions? options = null,
     string? stepLabel = null
   )
     where T : notnull
   {
-    if (source is null) throw new ArgumentNullException(nameof(source));
-    if (target is null) throw new ArgumentNullException(nameof(target));
+    if (source is null)
+      throw new ArgumentNullException(nameof(source));
+    if (target is null)
+      throw new ArgumentNullException(nameof(target));
 
     var label = stepLabel ?? DefaultStepLabel(source, target);
-    var effectiveOptions = options ?? BulkTransferOptions.Default;
 
-    // Capability-pair probe — type tests and identity metadata only, no
-    // channel is opened. The status string rides into the decision's
-    // Reason (or the RequireNative error) so the pairing verdict is
-    // always visible, whichever way selection goes.
-    var export = source.TryGetBulkExport();
-    var import = target.TryGetBulkImport();
-    string pairStatus;
-    if (export is null || import is null)
-    {
-      var exportStatus = export is null
-        ? $"source '{source.Label}' declares no bulk-export capability"
-        : $"source '{source.Label}' exports {export.BulkProvider}/{export.BulkWireFormat}";
-      var importStatus = import is null
-        ? $"target '{target.Label}' declares no bulk-import capability"
-        : $"target '{target.Label}' imports {import.BulkProvider}/{import.BulkWireFormat}";
-      pairStatus = $"no native capability pair ({exportStatus}; {importStatus})";
-    }
-    else if (
-      !string.Equals(export.BulkProvider, import.BulkProvider, StringComparison.Ordinal)
-      || !string.Equals(export.BulkWireFormat, import.BulkWireFormat, StringComparison.Ordinal)
+    // Capability-pair probe over the declared evidence (.BulkExportable() on
+    // the source, .BulkImportable() on the target) and its identity metadata
+    // only; no channel is opened. The status string rides into the
+    // decision's Reason so the pairing verdict is always visible, whichever
+    // way selection goes.
+    if (
+      Native(
+        label,
+        source,
+        DeclaredBulkExport(source),
+        target,
+        ResolveBulkImport(target),
+        out var pairStatus
+      ) is
+      { } native
     )
-    {
-      pairStatus =
-        $"capability pair incompatible (source '{source.Label}' exports "
-        + $"{export.BulkProvider}/{export.BulkWireFormat}; target '{target.Label}' imports "
-        + $"{import.BulkProvider}/{import.BulkWireFormat})";
-    }
-    else
-    {
-      // Matched pair — the native rung executes it as a provider-native
-      // byte passthrough. Naming the pairing keeps the selection just as
-      // visible as a downgrade would be.
-      return Validated<PreFlightError, BulkTransferDecision>.Pure(
-        new BulkTransferDecision(
-          label,
-          BulkTransferRung.Native,
-          $"native rung selected — capability pair matched "
-          + $"({export.BulkProvider}/{export.BulkWireFormat})"
-        )
-      );
-    }
-
-    if (effectiveOptions.RequireNative)
-    {
-      return Validated<PreFlightError, BulkTransferDecision>.Fail(
-        new PreFlightError.BulkTransferRungUnavailable(
-          label,
-          $"RequireNative is set but no native path is available — {pairStatus}. "
-          + "Pair the endpoints on the same provider-native capability (equal provider "
-          + "and wire format), or unset RequireNative to allow the streaming fallback."
-        )
-      );
-    }
+      return Validated<PreFlightError, BulkTransferDecision>.Pure(native);
 
     // Streaming-fallback feasibility. The two requirements are
     // independent, so they accumulate rather than short-circuit — a
@@ -156,21 +115,25 @@ public static class BulkTransferNegotiation
     var errors = new List<PreFlightError>();
     if (ResolveStreamingView(source) is null)
     {
-      errors.Add(new PreFlightError.BulkTransferRungUnavailable(
-        label,
-        $"the streaming fallback needs a streaming-capable source, but '{source.Label}' cannot "
-        + "stream reads. Use a streaming-capable format for the source, or wire an ordinary "
-        + "step for the eager path."
-      ));
+      errors.Add(
+        new PreFlightError.BulkTransferRungUnavailable(
+          label,
+          $"the streaming fallback needs a streaming-capable source, but '{source.Label}' cannot "
+            + "stream reads. Declare it .Streamable() (every binding's format must stream), or "
+            + "wire an ordinary step for the eager path."
+        )
+      );
     }
     if (ResolveStreamingSink(target) is null)
     {
-      errors.Add(new PreFlightError.BulkTransferRungUnavailable(
-        label,
-        $"the streaming fallback needs a sink-capable target, but '{target.Label}' cannot "
-        + "receive a batch sink. Use a sink-capable target, or wire an ordinary step for "
-        + "the eager path."
-      ));
+      errors.Add(
+        new PreFlightError.BulkTransferRungUnavailable(
+          label,
+          $"the streaming fallback needs a sink-capable target, but '{target.Label}' cannot "
+            + "receive a batch sink. Declare it .StreamingSink() (every binding must stream "
+            + "writes), or wire an ordinary step for the eager path."
+        )
+      );
     }
     if (errors.Count > 0)
     {
@@ -187,6 +150,82 @@ public static class BulkTransferNegotiation
   }
 
   /// <summary>
+  /// Negotiate an in-place transfer, which runs natively or not at all: the
+  /// native rung when the source's export and the target's import pair (same
+  /// provider and wire format, and the source doesn't decline), otherwise a
+  /// <see cref="PreFlightError.BulkTransferRungUnavailable"/> naming the
+  /// pairing. There is no streaming fallback: the Flow Developer asked for
+  /// the transfer in place.
+  /// </summary>
+  internal static Validated<PreFlightError, BulkTransferDecision> NegotiateInPlace(
+    string label,
+    IItem source,
+    ISupportsBulkExport export,
+    IItem target,
+    ISupportsBulkImport import
+  ) =>
+    Native(label, source, export, target, import, out var pairStatus) is { } native
+      ? Validated<PreFlightError, BulkTransferDecision>.Pure(native)
+      : Validated<PreFlightError, BulkTransferDecision>.Fail(
+        new PreFlightError.BulkTransferRungUnavailable(
+          label,
+          $"an in-place transfer runs natively, but {pairStatus}. Pair the endpoints on the "
+            + "same provider-native capability (equal provider and wire format), or pass the "
+            + "items themselves to AddBulkTransfer to allow the streaming fallback."
+        )
+      );
+
+  /// <summary>
+  /// The native decision when <paramref name="declared"/> exports and
+  /// <paramref name="import"/> pairs with it; otherwise <c>null</c>, with
+  /// <paramref name="pairStatus"/> saying why not.
+  /// </summary>
+  internal static BulkTransferDecision? Native(
+    string label,
+    IItem source,
+    ISupportsBulkExport? declared,
+    IItem target,
+    ISupportsBulkImport? import,
+    out string pairStatus
+  )
+  {
+    var export = declared is { SupportsBulkExport: true } ? declared : null;
+    if (export is null || import is null)
+    {
+      var exportStatus =
+        export is not null
+          ? $"source '{source.Label}' exports {export.BulkProvider}/{export.BulkWireFormat}"
+        : declared is null ? $"source '{source.Label}' isn't declared .BulkExportable()"
+        : $"source '{source.Label}' declines bulk export (it reads only part of what it stores)";
+      var importStatus = import is null
+        ? $"target '{target.Label}' isn't declared .BulkImportable()"
+        : $"target '{target.Label}' imports {import.BulkProvider}/{import.BulkWireFormat}";
+      pairStatus = $"no native capability pair ({exportStatus}; {importStatus})";
+      return null;
+    }
+    if (
+      !string.Equals(export.BulkProvider, import.BulkProvider, StringComparison.Ordinal)
+      || !string.Equals(export.BulkWireFormat, import.BulkWireFormat, StringComparison.Ordinal)
+    )
+    {
+      pairStatus =
+        $"capability pair incompatible (source '{source.Label}' exports "
+        + $"{export.BulkProvider}/{export.BulkWireFormat}; target '{target.Label}' imports "
+        + $"{import.BulkProvider}/{import.BulkWireFormat})";
+      return null;
+    }
+    // Matched pair — the native rung executes it as a provider-native byte
+    // passthrough. Naming the pairing keeps the selection just as visible as
+    // a downgrade would be.
+    pairStatus = $"capability pair matched ({export.BulkProvider}/{export.BulkWireFormat})";
+    return new BulkTransferDecision(
+      label,
+      BulkTransferRung.Native,
+      $"native rung selected — {pairStatus}"
+    );
+  }
+
+  /// <summary>
   /// The step label <c>AddBulkTransfer</c> derives when the caller does
   /// not supply one.
   /// </summary>
@@ -194,50 +233,91 @@ public static class BulkTransferNegotiation
     $"BulkTransfer_{source.Label}_to_{target.Label}";
 
   /// <summary>
-  /// Resolve the streaming-read capability behind <paramref name="source"/>,
-  /// or null when it cannot stream. Mirrors the probe
-  /// <c>CatalogItemExtensions.AsStream</c> performs (including the
-  /// <c>Constrain()</c> unwrap, which never affects reads), and
-  /// additionally recognises items that implement the capability directly.
+  /// The native export <paramref name="source"/>'s declaration opted into
+  /// (<c>.BulkExportable()</c>), or null when it didn't, declines to export
+  /// (<see cref="ISupportsBulkExport.SupportsBulkExport"/>), or is declared
+  /// <c>.WriteOnly()</c>. Negotiation and the native rung's execution both
+  /// probe through it.
   /// </summary>
-  internal static ISupportsStreamingView<T>? ResolveStreamingView<T>(IItem<IEnumerable<T>> source)
-    where T : notnull
-  {
-    if (source is ISupportsStreamingView<T> { SupportsStreaming: true } direct) return direct;
+  internal static ISupportsBulkExport? ResolveBulkExport(IItem source) =>
+    DeclaredBulkExport(source) is { SupportsBulkExport: true } export ? export : null;
 
-    var adapter = (source as Item<IEnumerable<T>>)?.Storage;
-    if (adapter is ConstrainedStorageAdapter<IEnumerable<T>> constrained)
-    {
-      adapter = constrained.Inner;
-    }
-    return adapter is ISupportsStreamingView<T> { SupportsStreaming: true } view ? view : null;
-  }
+  private static ISupportsBulkExport? DeclaredBulkExport(IItem source) =>
+    source is IDeclaredItem { PermitsRead: true } item
+      ? item.Capabilities.Get<ISupportsBulkExport>(ItemCapability.BulkExportable)
+      : null;
 
   /// <summary>
-  /// Resolve the streaming-sink capability behind <paramref name="target"/>,
-  /// or null when it cannot receive a batch sink. Deliberately does
-  /// <em>not</em> unwrap <c>Constrain()</c> wrappers: narrowing an item's
-  /// write traits must also withhold its raw sink, or the constraint could
-  /// be bypassed.
+  /// The native import <paramref name="target"/>'s declaration opted into
+  /// (<c>.BulkImportable()</c>), or null when it didn't. Withheld, like the
+  /// streaming sink, when the item is declared <c>.ReadOnly()</c>, so the
+  /// constraint can't be bypassed.
+  /// </summary>
+  internal static ISupportsBulkImport? ResolveBulkImport(IItem target) =>
+    target is IDeclaredItem { PermitsWrite: true } item
+      ? item.Capabilities.Get<ISupportsBulkImport>(ItemCapability.BulkImportable)
+      : null;
+
+  /// <summary>
+  /// The streaming read <paramref name="source"/>'s declaration opted into
+  /// (<c>.Streamable()</c>), as <c>.AsStream()</c> requires, or null when it
+  /// didn't or is declared <c>.WriteOnly()</c>. Only a catalog's own items
+  /// have one: an item of another kind has no capabilities, whatever
+  /// interfaces it implements.
+  /// </summary>
+  internal static ISupportsStreamingView<T>? ResolveStreamingView<T>(IItem<IEnumerable<T>> source)
+    where T : notnull =>
+    source is IDeclaredItem { PermitsRead: true } item
+      ? item.Capabilities.Get<ISupportsStreamingView<T>>(ItemCapability.Streamable)
+      : null;
+
+  /// <summary>
+  /// The streaming write <paramref name="target"/>'s declaration opted into
+  /// (<c>.StreamingSink()</c>, which also requires a writable medium), or null
+  /// when it didn't. Withheld, like the bulk import, when the item is
+  /// declared <c>.ReadOnly()</c>, so the constraint can't be bypassed.
   /// </summary>
   internal static ISupportsStreamingSink<T>? ResolveStreamingSink<T>(IItem<IEnumerable<T>> target)
-    where T : notnull
-  {
-    if (target is ISupportsStreamingSink<T> direct) return direct;
-    return (target as Item<IEnumerable<T>>)?.Storage as ISupportsStreamingSink<T>;
-  }
+    where T : notnull =>
+    target is IDeclaredItem { PermitsWrite: true } item
+      ? item.Capabilities.Get<ISupportsStreamingSink<T>>(ItemCapability.StreamingSink)
+      : null;
 }
 
 /// <summary>
 /// Framework-internal window onto a bulk transfer step's negotiation,
 /// implemented by the target endpoint item
-/// <c>AddBulkTransfer</c> wires as the step's output. The pre-flight
-/// pipeline probes step outputs for this interface to fold negotiation
-/// failures into the aggregate, and the host probes it to report the
-/// selected rung in the run's validation output.
+/// <c>AddBulkTransfer</c> wires as the step's output, or by the in-place
+/// transfer step itself. The pre-flight pipeline folds negotiation failures
+/// into the aggregate, and the host reports the selected rung in the run's
+/// validation output.
 /// </summary>
 internal interface IBulkTransferEndpoint
 {
   /// <summary>The (lazily computed, cached) negotiation outcome for this transfer.</summary>
   Validated<PreFlightError, BulkTransferDecision> Negotiation { get; }
+
+  /// <summary>The target item the transfer writes.</summary>
+  IItem Target { get; }
+}
+
+/// <summary>Finds the bulk transfers of a flow's steps.</summary>
+internal static class BulkTransferEndpoints
+{
+  /// <summary>
+  /// The bulk transfer <paramref name="step"/> runs, if any: the step itself
+  /// (an in-place transfer) or one of its outputs (a transfer between items).
+  /// </summary>
+  public static IEnumerable<IBulkTransferEndpoint> Of(Step.IStepNode step) =>
+    (step is IBulkTransferEndpoint own ? [own] : Enumerable.Empty<IBulkTransferEndpoint>()).Concat(
+      step.Outputs.OfType<IBulkTransferEndpoint>()
+    );
+
+  /// <summary>
+  /// <c>true</c> when the transfer's target is read-only by its binding: the
+  /// step already fails pre-flight for writing it (FT3013), which says why,
+  /// so the negotiation's own verdict would report the same mistake twice.
+  /// </summary>
+  public static bool TargetIsReadOnly(IBulkTransferEndpoint endpoint) =>
+    endpoint.Target is IHasBindingTraits { BindingTraits.ReadOnlyReason: not null };
 }

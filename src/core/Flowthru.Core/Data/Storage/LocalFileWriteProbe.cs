@@ -3,7 +3,7 @@ namespace Flowthru.Data.Storage;
 /// <summary>
 /// Shared write-access probe for local filesystem paths. Used by
 /// file-based storage adapters and media to implement
-/// <c>InspectTarget()</c> consistently.
+/// <c>ProbeWriteTarget()</c> consistently.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -14,6 +14,11 @@ namespace Flowthru.Data.Storage;
 /// <c>Directory.CreateDirectory()</c> at write time. Only an inaccessible
 /// filesystem root or refused-write at the nearest existing ancestor
 /// produces a <see cref="ValidationErrorType.WriteAccessDenied"/> result.
+/// </para>
+/// <para>
+/// When a file already sits at the target, it must take a write too: a
+/// read-only file there fails the probe even in a writable directory. The
+/// check opens it for writing without truncating, so its content is untouched.
 /// </para>
 /// </remarks>
 public static class LocalFileWriteProbe
@@ -27,7 +32,7 @@ public static class LocalFileWriteProbe
   /// Every observable failure mode — including null/empty/whitespace
   /// inputs — surfaces as a <see cref="ValidationResult.Failure"/>
   /// (fail-as-value). The probe does not throw. This is the contract
-  /// every <c>InspectTarget()</c>-shaped probe in Flowthru holds: pre-flight
+  /// every <c>ProbeWriteTarget()</c>-shaped probe in Flowthru holds: pre-flight
   /// aggregates findings into FT3xxx diagnostics, so a thrown
   /// <see cref="ArgumentException"/> would bypass the aggregation surface
   /// and reach the user as a stack trace instead of an actionable
@@ -48,6 +53,18 @@ public static class LocalFileWriteProbe
 
     var fullPath = Path.GetFullPath(filePath);
     var directory = Path.GetDirectoryName(fullPath);
+
+    // A file already at the target must itself take a write: a writable
+    // directory doesn't help when the file in it is read-only.
+    if (File.Exists(fullPath) && ExistingFileRefusesWrites(fullPath) is { } refused)
+    {
+      return ValidationResult.Failure(
+        catalogKey: Path.GetFileName(filePath),
+        errorType: ValidationErrorType.WriteAccessDenied,
+        message: $"Write access denied for existing file: {fullPath}",
+        details: refused
+      );
+    }
 
     if (string.IsNullOrEmpty(directory))
     {
@@ -106,6 +123,25 @@ public static class LocalFileWriteProbe
           // Probe cleanup failure is non-fatal.
         }
       }
+    }
+  }
+
+  /// <summary>
+  /// Open the existing file for writing without truncating or changing it;
+  /// the reason it refuses, or <c>null</c> when it takes writes.
+  /// </summary>
+  private static string? ExistingFileRefusesWrites(string path)
+  {
+    try
+    {
+      if (File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly))
+        return "The file is marked read-only.";
+      using var _ = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+      return null;
+    }
+    catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+    {
+      return ex.Message;
     }
   }
 }

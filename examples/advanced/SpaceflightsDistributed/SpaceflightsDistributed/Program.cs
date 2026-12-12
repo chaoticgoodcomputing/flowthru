@@ -1,4 +1,5 @@
 using Flowthru.Cli;
+using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
 using Flowthru.Diagnostics.Mermaid;
@@ -47,20 +48,17 @@ public class Program
     services.AddFlowthru(flowthru =>
     {
       // UseConfiguration registers the IConfiguration so each subproject's
-      // Catalog ConfigurationItem<T> bindings can resolve their sections.
+      // configuration-bound options items can resolve their sections.
       // Option records are exposed on the catalogs as ordinary inputs —
       // flow factories no longer take separate FlowConfig parameters
       // (Phase 5/8 of the smart-caching RFC).
       flowthru.UseConfiguration(configuration);
-      flowthru.RegisterCatalog(_ => new DataProcessingCatalog(dataPath));
-      flowthru.RegisterCatalog(sp => new DataScienceCatalog(
-        dataPath,
-        sp.GetRequiredService<IConfiguration>()
-      ));
-      flowthru.RegisterCatalog(sp => new ReportingCatalog(
-        dataPath,
-        sp.GetRequiredService<IConfiguration>()
-      ));
+      // Every subproject's catalog binds its files on LocalRoot.Data; this
+      // says where that root is.
+      flowthru.BindRoot(LocalRoot.Data, dataPath);
+      flowthru.RegisterCatalog(_ => new DataProcessingCatalog());
+      flowthru.RegisterCatalog(_ => new DataScienceCatalog());
+      flowthru.RegisterCatalog(_ => new ReportingCatalog());
 
       flowthru.ConfigureMetadata(meta =>
       {
@@ -75,13 +73,19 @@ public class Program
 
       flowthru
         .RegisterFlow<DataProcessingCatalog, DataScienceCatalog>(
-          "DataScience", DataScienceFlow.Create)
+          "DataScience",
+          DataScienceFlow.Create
+        )
         .WithDescription("Trains linear regression model for shuttle price prediction");
 
       flowthru
         .RegisterFlow<DataProcessingCatalog, DataScienceCatalog, ReportingCatalog>(
-          "Reporting", ReportingFlow.Create)
-        .WithDescription("Generates passenger capacity reports and confusion matrix visualizations");
+          "Reporting",
+          ReportingFlow.Create
+        )
+        .WithDescription(
+          "Generates passenger capacity reports and confusion matrix visualizations"
+        );
     });
 
     services.AddLogging(logging =>

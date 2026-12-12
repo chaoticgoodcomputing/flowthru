@@ -77,13 +77,14 @@
       ]
     },
     "_test:link-audit": {
-      "//": "GATING. Deterministic filesystem audit of internal links in hand-authored docs: flags root-absolute links (404 under base) and relative links whose target page doesn't exist. Pure function of the docs source — NX caches it honestly and it returns the same result locally and in CI, unlike the Starlight build validator (which is incremental-cache-sensitive and skips relative links). Private subtarget; composed into docs:test.",
+      "//": "GATING. Deterministic filesystem audit of internal links in hand-authored docs: flags root-absolute links (404 under base) and relative links whose target page doesn't exist. The repo's only internal-link check. Pure function of the docs source — NX caches it honestly and it returns the same result locally and in CI. Private subtarget; composed into docs:test.",
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": [
         "{workspaceRoot}/docs/tutorials/**/*.md",
         "{workspaceRoot}/docs/guides/**/*.md",
         "{workspaceRoot}/docs/explanation/**/*.md",
+        "{workspaceRoot}/docs/diagnostics/**/*.md",
         "{workspaceRoot}/scripts/lint-doc-links.mjs"
       ],
       "outputs": [],

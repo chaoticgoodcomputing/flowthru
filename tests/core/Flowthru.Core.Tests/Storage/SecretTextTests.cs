@@ -5,7 +5,7 @@ using Flowthru.Data.Storage;
 namespace Flowthru.Core.Tests.Storage;
 
 /// <summary>
-/// Pins the <see cref="SecretText"/> containment invariants ([ADR-0010](/src/core/docs/adr/0010-typed-access-handoff-and-secret-containment.md)): the
+/// Pins the <see cref="SecretText"/> containment invariants: the
 /// value is reachable only through <see cref="SecretText.Reveal"/>; it never
 /// surfaces through <c>ToString</c> (including by composition through an
 /// enclosing record); System.Text.Json refuses it in both directions; and
@@ -64,11 +64,15 @@ public class SecretTextTests
     var holder = new Holder("my-bucket", new SecretText(Value));
     var rendered = holder.ToString();
 
-    Assert.That(rendered, Does.Not.Contain(Value),
+    Assert.That(
+      rendered,
+      Does.Not.Contain(Value),
       "A containing record's synthesized ToString must recurse into the redacted leaf."
     );
     Assert.That(rendered, Does.Contain(SecretText.Redacted));
-    Assert.That(rendered, Does.Contain("my-bucket"),
+    Assert.That(
+      rendered,
+      Does.Contain("my-bucket"),
       "Non-secret members must still render — only the SecretText leaf is redacted."
     );
   }
@@ -136,7 +140,9 @@ public class SecretTextTests
   [Test]
   public void Equals_DiffersByCase_IsFalse()
   {
-    Assert.That(new SecretText("abc").Equals(new SecretText("ABC")), Is.False,
+    Assert.That(
+      new SecretText("abc").Equals(new SecretText("ABC")),
+      Is.False,
       "Equality is ordinal — case-sensitive."
     );
   }

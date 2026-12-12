@@ -1,4 +1,5 @@
 using Flowthru.Data.Storage;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Core.Tests.Storage;
@@ -10,6 +11,7 @@ namespace Flowthru.Core.Tests.Storage;
 /// <see cref="JsonFormatSerializer{TRow}"/> +
 /// <see cref="EnumerableContainerAdapter{T}"/>.
 /// </summary>
+[LawsSubject(typeof(ComposedStorageAdapter<,>))]
 [TestFixture]
 public class ComposedStorageAdapterLaws : IStorageAdapterLaws<IEnumerable<TestRow>>
 {

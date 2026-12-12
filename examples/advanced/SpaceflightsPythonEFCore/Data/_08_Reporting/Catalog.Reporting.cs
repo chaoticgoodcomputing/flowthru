@@ -8,20 +8,30 @@ namespace SpaceflightsPythonEFCore.Data;
 public partial class Catalog
 {
   public IItem<string> CapacityPlotExpress =>
-    CreateItem(() => Item.Of<string>("CapacityPlotExpress")
-      .Text()
-      .AtPath($"{_basePath}/_08_Reporting/Datasets/shuttle_passenger_capacity_plot_exp.json")
-      .Build());
+    Declare(
+      Item.Of<string>("CapacityPlotExpress")
+        .Bind(b =>
+          b.Text()
+            .OnLocal(LocalRoot.Data)
+            .At("_08_Reporting/Datasets/shuttle_passenger_capacity_plot_exp.json")
+        )
+    );
 
   public IItem<string> CapacityPlotGraphObj =>
-    CreateItem(() => Item.Of<string>("CapacityPlotGraphObj")
-      .Text()
-      .AtPath($"{_basePath}/_08_Reporting/Datasets/shuttle_passenger_capacity_plot_go.json")
-      .Build());
+    Declare(
+      Item.Of<string>("CapacityPlotGraphObj")
+        .Bind(b =>
+          b.Text()
+            .OnLocal(LocalRoot.Data)
+            .At("_08_Reporting/Datasets/shuttle_passenger_capacity_plot_go.json")
+        )
+    );
 
   public IItem<byte[]> ConfusionMatrix =>
-    CreateItem(() => Item.Of<byte[]>("ConfusionMatrix")
-      .Binary()
-      .AtPath($"{_basePath}/_08_Reporting/Images/confusion_matrix.png")
-      .Build());
+    Declare(
+      Item.Of<byte[]>("ConfusionMatrix")
+        .Bind(b =>
+          b.Binary().OnLocal(LocalRoot.Data).At("_08_Reporting/Images/confusion_matrix.png")
+        )
+    );
 }

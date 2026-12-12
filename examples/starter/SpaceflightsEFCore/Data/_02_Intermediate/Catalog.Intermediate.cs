@@ -6,14 +6,16 @@ namespace SpaceflightsEFCore.Data;
 public partial class Catalog
 {
   public IItem<IEnumerable<PreprocessedCompanySchema>> PreprocessedCompanies =>
-    CreateItem(() => Item.Of<IEnumerable<PreprocessedCompanySchema>>("PreprocessedCompanies")
-      .EFCoreQuery<PreprocessedCompanySchema, SpaceflightsDbContext>()
-      .WithContextFactory(_contextFactory)
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<PreprocessedCompanySchema>>("PreprocessedCompanies")
+        .CheckWriteTarget()
+        .Bind(b => b.Using<SpaceflightsDbContext>().EFCoreQuery())
+    );
 
   public IItem<IEnumerable<PreprocessedShuttleSchema>> PreprocessedShuttles =>
-    CreateItem(() => Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
-      .EFCoreQuery<PreprocessedShuttleSchema, SpaceflightsDbContext>()
-      .WithContextFactory(_contextFactory)
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
+        .CheckWriteTarget()
+        .Bind(b => b.Using<SpaceflightsDbContext>().EFCoreQuery())
+    );
 }

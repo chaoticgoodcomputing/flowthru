@@ -68,8 +68,11 @@ public class SingletonXmlAdapterTests
   public async Task Save_CreatesParentDirectoryIfMissing()
   {
     var nestedPath = Path.Combine(_tempDir, "nested", "deeper", "item.xml");
-    Assert.That(Directory.Exists(Path.GetDirectoryName(nestedPath)!), Is.False,
-      "Precondition: parent directory must not exist yet.");
+    Assert.That(
+      Directory.Exists(Path.GetDirectoryName(nestedPath)!),
+      Is.False,
+      "Precondition: parent directory must not exist yet."
+    );
 
     var adapter = new SingletonXmlAdapter<XmlTestItem>(nestedPath);
     var result = await adapter.Save(new XmlTestItem { Name = "Deep", Count = 5 }).Run();
@@ -78,53 +81,213 @@ public class SingletonXmlAdapterTests
     Assert.That(File.Exists(nestedPath), Is.True);
   }
 
-  // ── InspectShallow ────────────────────────────────────────────────────────
+  // ── ProbeSample ────────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectShallow_FileExists_ReturnsValidResult()
+  public async Task ProbeSample_FileExists_ReturnsValidResult()
   {
     WriteXml(new XmlTestItem { Name = "Alpha", Count = 1 });
     var adapter = new SingletonXmlAdapter<XmlTestItem>(_filePath);
-    var result = await adapter.InspectShallow(1).Run();
+    var result = await adapter.ProbeSample(1).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.True);
   }
 
   [Test]
-  public async Task InspectShallow_MissingFile_ReturnsInvalidResult()
+  public async Task ProbeSample_MissingFile_ReturnsInvalidResult()
   {
-    var adapter = new SingletonXmlAdapter<XmlTestItem>(
-      Path.Combine(_tempDir, "missing.xml")
-    );
-    var result = await adapter.InspectShallow(1).Run();
+    var adapter = new SingletonXmlAdapter<XmlTestItem>(Path.Combine(_tempDir, "missing.xml"));
+    var result = await adapter.ProbeSample(1).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.False);
-    Assert.That(validation.Errors, Has.Some.Matches<ValidationError>(
-      e => e.ErrorType == ValidationErrorType.NotFound));
+    Assert.That(
+      validation.Errors,
+      Has.Some.Matches<ValidationError>(e => e.ErrorType == ValidationErrorType.NotFound)
+    );
   }
 
   [Test]
-  public async Task InspectShallow_MalformedFile_ReturnsDeserializationError()
+  public async Task ProbeSample_MalformedFile_ReturnsDeserializationError()
   {
     File.WriteAllText(_filePath, "<<<not valid xml>>>");
     var adapter = new SingletonXmlAdapter<XmlTestItem>(_filePath);
 
-    var result = await adapter.InspectShallow(1).Run();
+    var result = await adapter.ProbeSample(1).Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.False);
-    Assert.That(validation.Errors, Has.Some.Matches<ValidationError>(
-      e => e.ErrorType == ValidationErrorType.DeserializationError));
+    Assert.That(
+      validation.Errors,
+      Has.Some.Matches<ValidationError>(e =>
+        e.ErrorType == ValidationErrorType.DeserializationError
+      )
+    );
   }
 
-  // ── InspectTarget ─────────────────────────────────────────────────────────
+  // ── ProbeWriteTarget ─────────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectTarget_WritableDirectory_ReturnsSuccess()
+  public async Task ProbeWriteTarget_WritableDirectory_ReturnsSuccess()
   {
     var adapter = new SingletonXmlAdapter<XmlTestItem>(_filePath);
-    var result = await adapter.InspectTarget().Run();
+    var result = await adapter.ProbeWriteTarget().Run();
     var validation = ((EffResult<ValidationResult>.Success)result).Value;
     Assert.That(validation.IsValid, Is.True);
+  }
+
+  // ── required ─────────────────────────────────────────────────────────────
+
+  [Test]
+  public async Task Load_MissingRequiredElement_FailsInsteadOfDefaulting()
+  {
+    File.WriteAllText(
+      _filePath,
+      """<RequiredItem id="1"><display-name>a</display-name></RequiredItem>"""
+    );
+
+    var result = await new SingletonXmlAdapter<XmlRequiredItem>(_filePath).Load().Run();
+
+    Assert.That(result, Is.InstanceOf<EffResult<XmlRequiredItem>.Failure>());
+    Assert.That(((EffResult<XmlRequiredItem>.Failure)result).Error.Message, Does.Contain("Count"));
+  }
+
+  [Test]
+  public async Task Load_MissingRequiredAttribute_FailsInsteadOfDefaulting()
+  {
+    File.WriteAllText(
+      _filePath,
+      """<RequiredItem><display-name>a</display-name><Count>2</Count></RequiredItem>"""
+    );
+
+    var result = await new SingletonXmlAdapter<XmlRequiredItem>(_filePath).Load().Run();
+
+    Assert.That(result, Is.InstanceOf<EffResult<XmlRequiredItem>.Failure>());
+    Assert.That(((EffResult<XmlRequiredItem>.Failure)result).Error.Message, Does.Contain("id"));
+  }
+
+  [Test]
+  public async Task Load_AllRequiredPresent_LoadsWithoutTheOptionalOnes()
+  {
+    File.WriteAllText(
+      _filePath,
+      """<RequiredItem id="1"><display-name>a</display-name><Count>2</Count></RequiredItem>"""
+    );
+
+    var result = await new SingletonXmlAdapter<XmlRequiredItem>(_filePath).Load().Run();
+
+    var loaded = ((EffResult<XmlRequiredItem>.Success)result).Value;
+    Assert.That(
+      (loaded.Id, loaded.Name, loaded.Count, loaded.Note),
+      Is.EqualTo((1, "a", 2, (string?)null))
+    );
+  }
+
+  [Test]
+  public async Task Load_ARequiredChoice_IsSatisfiedByAnyOfItsElements()
+  {
+    File.WriteAllText(_filePath, """<Owner><Dog><Name>Rex</Name></Dog></Owner>""");
+
+    var result = await new SingletonXmlAdapter<XmlChoiceItem>(_filePath).Load().Run();
+
+    var loaded = ((EffResult<XmlChoiceItem>.Success)result).Value;
+    Assert.That(loaded.Pet, Is.InstanceOf<XmlDog>());
+  }
+
+  [Test]
+  public async Task Load_ARequiredChoiceWithNoneOfItsElements_Fails()
+  {
+    File.WriteAllText(_filePath, """<Owner />""");
+
+    var result = await new SingletonXmlAdapter<XmlChoiceItem>(_filePath).Load().Run();
+
+    Assert.That(result, Is.InstanceOf<EffResult<XmlChoiceItem>.Failure>());
+    Assert.That(
+      ((EffResult<XmlChoiceItem>.Failure)result).Error.Message,
+      Does.Contain("Cat").And.Contain("Dog")
+    );
+  }
+
+  // ── staged writes ────────────────────────────────────────────────────────
+
+  [Test]
+  public async Task Save_StagesUnderTheSharedHiddenName_ThatPreFlightSweeps()
+  {
+    // A crash mid-save leaves the staging file; it must carry the name the
+    // staged-leftover sweep recognizes, and the adapter must offer the sweep.
+    var leftover = Path.Combine(_tempDir, ".item.xml.flowthru-staged-0123");
+    File.WriteAllText(leftover, "<half");
+    var adapter = new SingletonXmlAdapter<XmlTestItem>(_filePath);
+
+    await adapter.Save(new XmlTestItem { Name = "a", Count = 1 }).Run();
+    Assert.That(adapter, Is.InstanceOf<ISupportsStagedLeftoverCleanup>());
+    await ((ISupportsStagedLeftoverCleanup)adapter)
+      .RemoveStagedLeftovers(DateTimeOffset.MaxValue)
+      .Run();
+
+    Assert.That(
+      Directory.GetFiles(_tempDir).Select(Path.GetFileName),
+      Is.EqualTo(new[] { "item.xml" })
+    );
+  }
+
+  // ── any medium ───────────────────────────────────────────────────────────
+
+  [Test]
+  public async Task AnyMedium_RoundTripsTheDocument()
+  {
+    var medium = new BufferMedium();
+    var adapter = new SingletonXmlAdapter<XmlTestItem>(medium);
+
+    Assert.That(((EffResult<bool>.Success)await adapter.Exists().Run()).Value, Is.False);
+    await adapter.Save(new XmlTestItem { Name = "remote", Count = 5 }).Run();
+    var loaded = ((EffResult<XmlTestItem>.Success)await adapter.Load().Run()).Value;
+    var probed = ((EffResult<ValidationResult>.Success)await adapter.ProbeAllRows().Run()).Value;
+
+    Assert.That(loaded.Name, Is.EqualTo("remote"));
+    Assert.That(loaded.Count, Is.EqualTo(5));
+    Assert.That(probed.IsValid, Is.True);
+  }
+
+  [Test]
+  public async Task AnyMedium_WithNothingStored_ProbesAsNotFound()
+  {
+    var adapter = new SingletonXmlAdapter<XmlTestItem>(new BufferMedium());
+
+    var probed = ((EffResult<ValidationResult>.Success)await adapter.ProbeSample(1).Run()).Value;
+
+    Assert.That(probed.IsValid, Is.False);
+    Assert.That(probed.Errors.Single().ErrorType, Is.EqualTo(ValidationErrorType.NotFound));
+  }
+
+  /// <summary>A medium that keeps its bytes in memory, standing in for a remote one.</summary>
+  private sealed class BufferMedium : IStorageMedium
+  {
+    public global::Flowthru.Prelude.FlowIO<global::Flowthru.Data.Storage.ValidationResult> ProbeWriteTarget() =>
+      global::Flowthru.Prelude.FlowIO<global::Flowthru.Data.Storage.ValidationResult>.Pure(
+        global::Flowthru.Data.Storage.ValidationResult.Success()
+      );
+
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+
+    private byte[]? _bytes;
+
+    public StorageTraits Traits => new();
+
+    public FlowIO<Stream> ReadStream() =>
+      FlowIO.Lift<Stream>(
+        () => new MemoryStream(_bytes ?? throw new FileNotFoundException("nothing stored"))
+      );
+
+    public FlowIO<FlowUnit> WriteStream(Stream stream) =>
+      FlowIO.Lift(() =>
+      {
+        using var copy = new MemoryStream();
+        stream.CopyTo(copy);
+        _bytes = copy.ToArray();
+        return FlowUnit.Default;
+      });
+
+    public FlowIO<bool> Exists() => FlowIO.Lift(() => _bytes is not null);
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────────

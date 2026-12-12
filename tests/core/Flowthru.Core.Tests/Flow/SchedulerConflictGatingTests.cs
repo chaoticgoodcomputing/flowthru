@@ -3,6 +3,7 @@ using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Step;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Core.Tests.Flow;
@@ -14,7 +15,7 @@ namespace Flowthru.Core.Tests.Flow;
 /// conflict key, derived from a step's
 /// <see cref="IStepNode.ServiceDependencies"/>. Two steps that share a
 /// capacity-1 service must serialize even under high parallelism, while
-/// steps with no constrained dependency run concurrently. ([ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md).)
+/// steps with no constrained dependency run concurrently.
 /// </summary>
 [TestFixture]
 public class SchedulerConflictGatingTests
@@ -36,26 +37,28 @@ public class SchedulerConflictGatingTests
   // co-run at Parallelism >= 2 unless a conflict key holds them apart.
   private static async Task<int> RunTwoIndependentStepsAsync(bool declareSerialDep)
   {
-    var root = ItemFactory.Singleton.Memory<int>($"cg-root-{declareSerialDep}");
-    var outA = ItemFactory.Singleton.Memory<int>($"cg-a-{declareSerialDep}");
-    var outB = ItemFactory.Singleton.Memory<int>($"cg-b-{declareSerialDep}");
+    var root = TestItems.Memory<int>($"cg-root-{declareSerialDep}");
+    var outA = TestItems.Memory<int>($"cg-a-{declareSerialDep}");
+    var outB = TestItems.Memory<int>($"cg-b-{declareSerialDep}");
     await root.Save(0).Run();
 
     var running = 0;
     var maxRunning = 0;
     var gate = new object();
 
-    Func<int, FlowIO<int>> track = x => FlowIO.LiftAsync(
-      async ct =>
-      {
-        var now = Interlocked.Increment(ref running);
-        lock (gate) maxRunning = Math.Max(maxRunning, now);
-        await Task.Delay(60, ct).ConfigureAwait(false); // window for overlap to be observable
-        Interlocked.Decrement(ref running);
-        return x;
-      },
-      source: "cg:track"
-    );
+    Func<int, FlowIO<int>> track = x =>
+      FlowIO.LiftAsync(
+        async ct =>
+        {
+          var now = Interlocked.Increment(ref running);
+          lock (gate)
+            maxRunning = Math.Max(maxRunning, now);
+          await Task.Delay(60, ct).ConfigureAwait(false); // window for overlap to be observable
+          Interlocked.Decrement(ref running);
+          return x;
+        },
+        source: "cg:track"
+      );
 
     var deps = declareSerialDep ? new[] { ServiceDependency.Of<ISerialResource>() } : null;
 
@@ -65,16 +68,19 @@ public class SchedulerConflictGatingTests
         transform: track,
         inputs: new IItem[] { root },
         outputs: new IItem[] { output },
-        loadInputs: () => root.Load(),
-        saveOutputs: v => output.Save(v),
+        loadInputs: _ => root.Load(),
+        saveOutputs: (_, v) => output.Save(v),
         serviceDependencies: deps
       );
 
-    var flow = FlowBuilder.CreateFlow("cg-flow", b =>
-    {
-      b.Add(Step("step-a", outA));
-      b.Add(Step("step-b", outB));
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "cg-flow",
+      b =>
+      {
+        b.Add(Step("step-a", outA));
+        b.Add(Step("step-b", outB));
+      }
+    );
 
     var scheduler = new ParallelFlowScheduler(profiles: new SerialResourceProvider());
     var result = await scheduler.ExecuteAsync(flow, new ExecutionOptions { Parallelism = 4 });
@@ -87,7 +93,9 @@ public class SchedulerConflictGatingTests
   public async Task CapacityOne_SharedServiceDep_SerializesSteps()
   {
     var maxConcurrent = await RunTwoIndependentStepsAsync(declareSerialDep: true);
-    Assert.That(maxConcurrent, Is.EqualTo(1),
+    Assert.That(
+      maxConcurrent,
+      Is.EqualTo(1),
       "Two steps sharing a capacity-1 service must never co-run, even at Parallelism=4."
     );
   }
@@ -96,9 +104,11 @@ public class SchedulerConflictGatingTests
   public async Task NoConstrainedDep_StepsRunConcurrently()
   {
     var maxConcurrent = await RunTwoIndependentStepsAsync(declareSerialDep: false);
-    Assert.That(maxConcurrent, Is.EqualTo(2),
+    Assert.That(
+      maxConcurrent,
+      Is.EqualTo(2),
       "With no constrained dependency, two independent steps run concurrently at Parallelism=4 — "
-      + "proves the harness observes overlap, so the serialized case above is meaningful."
+        + "proves the harness observes overlap, so the serialized case above is meaningful."
     );
   }
 
@@ -109,17 +119,19 @@ public class SchedulerConflictGatingTests
     var running = 0;
     var maxRunning = 0;
     var gate = new object();
-    Func<int, FlowIO<int>> track = x => FlowIO.LiftAsync(
-      async ct =>
-      {
-        var now = Interlocked.Increment(ref running);
-        lock (gate) maxRunning = Math.Max(maxRunning, now);
-        await Task.Delay(60, ct).ConfigureAwait(false);
-        Interlocked.Decrement(ref running);
-        return x;
-      },
-      source: source
-    );
+    Func<int, FlowIO<int>> track = x =>
+      FlowIO.LiftAsync(
+        async ct =>
+        {
+          var now = Interlocked.Increment(ref running);
+          lock (gate)
+            maxRunning = Math.Max(maxRunning, now);
+          await Task.Delay(60, ct).ConfigureAwait(false);
+          Interlocked.Decrement(ref running);
+          return x;
+        },
+        source: source
+      );
     return (track, () => maxRunning);
   }
 
@@ -129,22 +141,38 @@ public class SchedulerConflictGatingTests
     // Two steps each WRITE a distinct item backed by the same serial
     // resource (write capacity 1) → they must serialize. Models concurrent
     // SQLite writes to one database reaching the scheduler via the items.
-    var root = ItemFactory.Singleton.Memory<int>("cg-w-root");
+    var root = TestItems.Memory<int>("cg-w-root");
     await root.Save(0).Run();
     var outA = new DepItem("cg-w-a", ServiceDependency.Of<ISerialResource>());
     var outB = new DepItem("cg-w-b", ServiceDependency.Of<ISerialResource>());
 
     var (track, max) = MakeTracker("cg:w");
     IStepNode Step(string label, IItem<int> output) =>
-      new Step<int, int>(label, track, new IItem[] { root }, new IItem[] { output },
-        loadInputs: () => root.Load(), saveOutputs: v => output.Save(v));
+      new Step<int, int>(
+        label,
+        track,
+        new IItem[] { root },
+        new IItem[] { output },
+        loadInputs: _ => root.Load(),
+        saveOutputs: (_, v) => output.Save(v)
+      );
 
-    var flow = FlowBuilder.CreateFlow("cg-write", b => { b.Add(Step("w-a", outA)); b.Add(Step("w-b", outB)); });
-    var result = await new ParallelFlowScheduler(profiles: new SerialResourceProvider())
-      .ExecuteAsync(flow, new ExecutionOptions { Parallelism = 4 });
+    var flow = FlowBuilder.CreateFlow(
+      "cg-write",
+      b =>
+      {
+        b.Add(Step("w-a", outA));
+        b.Add(Step("w-b", outB));
+      }
+    );
+    var result = await new ParallelFlowScheduler(
+      profiles: new SerialResourceProvider()
+    ).ExecuteAsync(flow, new ExecutionOptions { Parallelism = 4 });
 
     Assert.That(result.IsSuccess, Is.True);
-    Assert.That(max(), Is.EqualTo(1),
+    Assert.That(
+      max(),
+      Is.EqualTo(1),
       "Two steps writing items backed by the same capacity-1 resource must serialize."
     );
   }
@@ -156,20 +184,36 @@ public class SchedulerConflictGatingTests
     // unbounded (SQLite allows many readers), so they parallelize — proving
     // read/write asymmetry: the write key gates, the read key does not.
     var shared = new DepItem("cg-r-shared", ServiceDependency.Of<ISerialResource>());
-    var outA = ItemFactory.Singleton.Memory<int>("cg-r-a");
-    var outB = ItemFactory.Singleton.Memory<int>("cg-r-b");
+    var outA = TestItems.Memory<int>("cg-r-a");
+    var outB = TestItems.Memory<int>("cg-r-b");
 
     var (track, max) = MakeTracker("cg:r");
     IStepNode Step(string label, IItem<int> output) =>
-      new Step<int, int>(label, track, new IItem[] { shared }, new IItem[] { output },
-        loadInputs: () => shared.Load(), saveOutputs: v => output.Save(v));
+      new Step<int, int>(
+        label,
+        track,
+        new IItem[] { shared },
+        new IItem[] { output },
+        loadInputs: _ => shared.Load(),
+        saveOutputs: (_, v) => output.Save(v)
+      );
 
-    var flow = FlowBuilder.CreateFlow("cg-read", b => { b.Add(Step("r-a", outA)); b.Add(Step("r-b", outB)); });
-    var result = await new ParallelFlowScheduler(profiles: new SerialResourceProvider())
-      .ExecuteAsync(flow, new ExecutionOptions { Parallelism = 4 });
+    var flow = FlowBuilder.CreateFlow(
+      "cg-read",
+      b =>
+      {
+        b.Add(Step("r-a", outA));
+        b.Add(Step("r-b", outB));
+      }
+    );
+    var result = await new ParallelFlowScheduler(
+      profiles: new SerialResourceProvider()
+    ).ExecuteAsync(flow, new ExecutionOptions { Parallelism = 4 });
 
     Assert.That(result.IsSuccess, Is.True);
-    Assert.That(max(), Is.EqualTo(2),
+    Assert.That(
+      max(),
+      Is.EqualTo(2),
       "Concurrent reads of a shared resource must parallelize — reads aren't gated by the write capacity."
     );
   }
@@ -177,17 +221,31 @@ public class SchedulerConflictGatingTests
   /// <summary>Minimal test item that declares service dependencies (for item-derived gating).</summary>
   private sealed class DepItem : IItem<int>
   {
+    public Type DataType => typeof(int);
+    public global::Flowthru.Data.Storage.StorageFacets StorageFacets =>
+      global::Flowthru.Data.Storage.StorageFacets.None;
+
+    Flowthru.Data.Quality.ItemChecking Flowthru.Data.Catalog.IItem.Checking =>
+      Flowthru.Data.Quality.ItemChecking.None;
+
     private readonly IReadOnlyList<ServiceDependency> _deps;
-    public DepItem(string label, params ServiceDependency[] deps) { Label = label; _deps = deps; }
+
+    public DepItem(string label, params ServiceDependency[] deps)
+    {
+      Label = label;
+      _deps = deps;
+    }
+
     public string Label { get; }
     public NodeTraits Traits { get; } = new();
     public IReadOnlyList<ServiceDependency> ServiceDependencies => _deps;
+
     public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
+
     public FlowIO<int> Load() => FlowIO.Pure(0);
+
     public FlowIO<FlowUnit> Save(int data) => FlowIO.Pure(FlowUnit.Default);
+
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) => FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectDeep() => FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
   }
 }

@@ -25,6 +25,4 @@ namespace Flowthru.Data.Schema;
   Inherited = false,
   AllowMultiple = false
 )]
-public sealed class FlowthruSchemaAttribute : Attribute
-{
-}
+public sealed class FlowthruSchemaAttribute : Attribute { }

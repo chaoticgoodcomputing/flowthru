@@ -1,8 +1,8 @@
 using Flowthru.Data.Schema;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Sheets;
-using Flowthru.Data.Storage.Sheets.Internal;
 using Flowthru.Data.Storage.Sheets.InMemory;
+using Flowthru.Data.Storage.Sheets.Internal;
 using Flowthru.Prelude;
 
 namespace Flowthru.Extensions.Google.Sheets.Tests;
@@ -22,20 +22,26 @@ public sealed class GoogleSheetsStorageAdapterTests
 
   public enum Tier
   {
-    [SerializedEnum("free")] Free,
-    [SerializedEnum("pro")] Pro,
-    [SerializedEnum("enterprise")] Enterprise,
+    [SerializedEnum("free")]
+    Free,
+
+    [SerializedEnum("pro")]
+    Pro,
+
+    [SerializedEnum("enterprise")]
+    Enterprise,
   }
 
   // Serialized value the enum decoder reads, distinct from the C# name to prove
   // the [SerializedEnum] mapping (not Enum.Parse) drives decoding.
-  private static string Serialized(Tier tier) => tier switch
-  {
-    Tier.Free => "free",
-    Tier.Pro => "pro",
-    Tier.Enterprise => "enterprise",
-    _ => throw new ArgumentOutOfRangeException(nameof(tier)),
-  };
+  private static string Serialized(Tier tier) =>
+    tier switch
+    {
+      Tier.Free => "free",
+      Tier.Pro => "pro",
+      Tier.Enterprise => "enterprise",
+      _ => throw new ArgumentOutOfRangeException(nameof(tier)),
+    };
 
   public sealed class Person : IFlatSchema
   {
@@ -48,20 +54,30 @@ public sealed class GoogleSheetsStorageAdapterTests
     public string? Nickname { get; set; }
   }
 
-  private static TableSchema PersonSchema() => new(new TableColumn[]
-  {
-    new("Name", ColumnType.Text),
-    new("Age", ColumnType.Number),
-    new("Score", ColumnType.Number),
-    new("Active", ColumnType.Bool),
-    new("JoinedOn", ColumnType.DateTime),
-    new("Plan", ColumnType.Text),
-    new("Nickname", ColumnType.Text),
-  });
+  private static TableSchema PersonSchema() =>
+    new(
+      new TableColumn[]
+      {
+        new("Name", ColumnType.Text),
+        new("Age", ColumnType.Number),
+        new("Score", ColumnType.Number),
+        new("Active", ColumnType.Bool),
+        new("JoinedOn", ColumnType.DateTime),
+        new("Plan", ColumnType.Text),
+        new("Nickname", ColumnType.Text),
+      }
+    );
 
   private static IReadOnlyList<FieldValue> PersonRow(
-    string name, int age, double score, bool active, DateTime joined, Tier plan, string? nickname)
-    => new[]
+    string name,
+    int age,
+    double score,
+    bool active,
+    DateTime joined,
+    Tier plan,
+    string? nickname
+  ) =>
+    new[]
     {
       FieldValue.Text(name),
       FieldValue.Number(age),
@@ -88,10 +104,12 @@ public sealed class GoogleSheetsStorageAdapterTests
   {
     var joined = new DateTime(2023, 4, 15, 9, 30, 0);
     var gateway = new InMemorySheetsGateway();
-    gateway.Seed(SpreadsheetId, TableName, PersonSchema(), new[]
-    {
-      PersonRow("Ada", 36, 99.5, true, joined, Tier.Pro, "Countess"),
-    });
+    gateway.Seed(
+      SpreadsheetId,
+      TableName,
+      PersonSchema(),
+      new[] { PersonRow("Ada", 36, 99.5, true, joined, Tier.Pro, "Countess") }
+    );
 
     var adapter = new GoogleSheetsStorageAdapter<Person>(SpreadsheetId, TableName, gateway);
     var rows = (await Expect(adapter.Load())).ToList();
@@ -117,10 +135,12 @@ public sealed class GoogleSheetsStorageAdapterTests
   {
     var joined = new DateTime(2020, 1, 1, 0, 0, 0);
     var gateway = new InMemorySheetsGateway();
-    gateway.Seed(SpreadsheetId, TableName, PersonSchema(), new[]
-    {
-      PersonRow("Grace", 40, 1.0, false, joined, Tier.Free, null),
-    });
+    gateway.Seed(
+      SpreadsheetId,
+      TableName,
+      PersonSchema(),
+      new[] { PersonRow("Grace", 40, 1.0, false, joined, Tier.Free, null) }
+    );
 
     var adapter = new GoogleSheetsStorageAdapter<Person>(SpreadsheetId, TableName, gateway);
     var rows = (await Expect(adapter.Load())).ToList();
@@ -133,10 +153,12 @@ public sealed class GoogleSheetsStorageAdapterTests
   public async Task Load_LeavesNullable_AsNull_WhenFieldEmpty()
   {
     var gateway = new InMemorySheetsGateway();
-    gateway.Seed(SpreadsheetId, TableName, PersonSchema(), new[]
-    {
-      PersonRow("Edsger", 50, 0, true, new DateTime(2021, 6, 1), Tier.Enterprise, null),
-    });
+    gateway.Seed(
+      SpreadsheetId,
+      TableName,
+      PersonSchema(),
+      new[] { PersonRow("Edsger", 50, 0, true, new DateTime(2021, 6, 1), Tier.Enterprise, null) }
+    );
 
     var adapter = new GoogleSheetsStorageAdapter<Person>(SpreadsheetId, TableName, gateway);
     var rows = (await Expect(adapter.Load())).ToList();
@@ -148,16 +170,18 @@ public sealed class GoogleSheetsStorageAdapterTests
   public async Task Load_MatchesColumns_ByName_IndependentOfOrder()
   {
     // Columns deliberately shuffled relative to property declaration order.
-    var schema = new TableSchema(new TableColumn[]
-    {
-      new("Plan", ColumnType.Text),
-      new("JoinedOn", ColumnType.DateTime),
-      new("Name", ColumnType.Text),
-      new("Active", ColumnType.Bool),
-      new("Score", ColumnType.Number),
-      new("Nickname", ColumnType.Text),
-      new("Age", ColumnType.Number),
-    });
+    var schema = new TableSchema(
+      new TableColumn[]
+      {
+        new("Plan", ColumnType.Text),
+        new("JoinedOn", ColumnType.DateTime),
+        new("Name", ColumnType.Text),
+        new("Active", ColumnType.Bool),
+        new("Score", ColumnType.Number),
+        new("Nickname", ColumnType.Text),
+        new("Age", ColumnType.Number),
+      }
+    );
     var joined = new DateTime(2022, 2, 2);
     var rowFields = new[]
     {
@@ -191,17 +215,19 @@ public sealed class GoogleSheetsStorageAdapterTests
   [Test]
   public async Task Load_ToleratesExtraColumns_IgnoringUnmapped()
   {
-    var schema = new TableSchema(new TableColumn[]
-    {
-      new("Name", ColumnType.Text),
-      new("Age", ColumnType.Number),
-      new("Score", ColumnType.Number),
-      new("Active", ColumnType.Bool),
-      new("JoinedOn", ColumnType.DateTime),
-      new("Plan", ColumnType.Text),
-      new("Nickname", ColumnType.Text),
-      new("InternalNote", ColumnType.Text), // not on Person
-    });
+    var schema = new TableSchema(
+      new TableColumn[]
+      {
+        new("Name", ColumnType.Text),
+        new("Age", ColumnType.Number),
+        new("Score", ColumnType.Number),
+        new("Active", ColumnType.Bool),
+        new("JoinedOn", ColumnType.DateTime),
+        new("Plan", ColumnType.Text),
+        new("Nickname", ColumnType.Text),
+        new("InternalNote", ColumnType.Text), // not on Person
+      }
+    );
     var joined = new DateTime(2024, 1, 1);
     var fields = new List<FieldValue>(PersonRow("Margaret", 45, 5, true, joined, Tier.Pro, "Mags"))
     {
@@ -249,34 +275,36 @@ public sealed class GoogleSheetsStorageAdapterTests
   }
 
   [Test]
-  public async Task InspectShallow_Succeeds_WhenAllRequiredColumnsPresent()
+  public async Task ProbeSample_Succeeds_WhenAllRequiredColumnsPresent()
   {
     var gateway = new InMemorySheetsGateway();
     gateway.Seed(SpreadsheetId, TableName, PersonSchema());
     var adapter = new GoogleSheetsStorageAdapter<Person>(SpreadsheetId, TableName, gateway);
 
-    var result = await Expect(adapter.InspectShallow(0));
+    var result = await Expect(adapter.ProbeSample(0));
 
     Assert.That(result.IsValid, Is.True);
   }
 
   [Test]
-  public async Task InspectShallow_FailsSchemaMismatch_WhenRequiredColumnMissing()
+  public async Task ProbeSample_FailsSchemaMismatch_WhenRequiredColumnMissing()
   {
     // Drop the required "Age" column; "Nickname" is nullable so its absence is fine.
-    var schema = new TableSchema(new TableColumn[]
-    {
-      new("Name", ColumnType.Text),
-      new("Score", ColumnType.Number),
-      new("Active", ColumnType.Bool),
-      new("JoinedOn", ColumnType.DateTime),
-      new("Plan", ColumnType.Text),
-    });
+    var schema = new TableSchema(
+      new TableColumn[]
+      {
+        new("Name", ColumnType.Text),
+        new("Score", ColumnType.Number),
+        new("Active", ColumnType.Bool),
+        new("JoinedOn", ColumnType.DateTime),
+        new("Plan", ColumnType.Text),
+      }
+    );
     var gateway = new InMemorySheetsGateway();
     gateway.Seed(SpreadsheetId, TableName, schema);
     var adapter = new GoogleSheetsStorageAdapter<Person>(SpreadsheetId, TableName, gateway);
 
-    var result = await Expect(adapter.InspectShallow(0));
+    var result = await Expect(adapter.ProbeSample(0));
 
     Assert.That(result.HasErrors, Is.True);
     Assert.That(result.Errors[0].ErrorType, Is.EqualTo(ValidationErrorType.SchemaMismatch));
@@ -284,7 +312,7 @@ public sealed class GoogleSheetsStorageAdapterTests
   }
 
   [Test]
-  public async Task InspectShallow_FailsNotFound_WhenTableMissing_ButSpreadsheetPresent()
+  public async Task ProbeSample_FailsNotFound_WhenTableMissing_ButSpreadsheetPresent()
   {
     // Spreadsheet reachable, table absent → table-not-found (FTGS1603), distinct
     // from a missing spreadsheet.
@@ -292,46 +320,48 @@ public sealed class GoogleSheetsStorageAdapterTests
     gateway.RegisterSpreadsheet(SpreadsheetId);
     var adapter = new GoogleSheetsStorageAdapter<Person>(SpreadsheetId, "Nope", gateway);
 
-    var result = await Expect(adapter.InspectShallow(0));
+    var result = await Expect(adapter.ProbeSample(0));
 
     Assert.That(result.Errors[0].ErrorType, Is.EqualTo(ValidationErrorType.NotFound));
     Assert.That(result.Errors[0].Message, Does.Contain("FTGS1603"));
   }
 
   [Test]
-  public async Task InspectShallow_FailsNotFound_WhenSpreadsheetMissing()
+  public async Task ProbeSample_FailsNotFound_WhenSpreadsheetMissing()
   {
     // Unregistered spreadsheet → spreadsheet-not-found (FTGS1601), the hard
     // failure that #82 separates from table-not-found.
     var gateway = new InMemorySheetsGateway();
     var adapter = new GoogleSheetsStorageAdapter<Person>("ghost-sheet", TableName, gateway);
 
-    var result = await Expect(adapter.InspectShallow(0));
+    var result = await Expect(adapter.ProbeSample(0));
 
     Assert.That(result.Errors[0].ErrorType, Is.EqualTo(ValidationErrorType.NotFound));
     Assert.That(result.Errors[0].Message, Does.Contain("FTGS1601"));
   }
 
   [Test]
-  public async Task InspectShallow_FailsSchemaMismatch_WhenColumnTypeDisagreesWithRow()
+  public async Task ProbeSample_FailsSchemaMismatch_WhenColumnTypeDisagreesWithRow()
   {
     // Live "Age" is Text, but Person.Age (int) maps to Number via the same
     // SheetsSchemaBuilder mapping create-if-absent uses → column-type mismatch.
-    var schema = new TableSchema(new TableColumn[]
-    {
-      new("Name", ColumnType.Text),
-      new("Age", ColumnType.Text), // disagrees: int → Number
-      new("Score", ColumnType.Number),
-      new("Active", ColumnType.Bool),
-      new("JoinedOn", ColumnType.DateTime),
-      new("Plan", ColumnType.Text),
-      new("Nickname", ColumnType.Text),
-    });
+    var schema = new TableSchema(
+      new TableColumn[]
+      {
+        new("Name", ColumnType.Text),
+        new("Age", ColumnType.Text), // disagrees: int → Number
+        new("Score", ColumnType.Number),
+        new("Active", ColumnType.Bool),
+        new("JoinedOn", ColumnType.DateTime),
+        new("Plan", ColumnType.Text),
+        new("Nickname", ColumnType.Text),
+      }
+    );
     var gateway = new InMemorySheetsGateway();
     gateway.Seed(SpreadsheetId, TableName, schema);
     var adapter = new GoogleSheetsStorageAdapter<Person>(SpreadsheetId, TableName, gateway);
 
-    var result = await Expect(adapter.InspectShallow(0));
+    var result = await Expect(adapter.ProbeSample(0));
 
     Assert.That(result.HasErrors, Is.True);
     Assert.That(result.Errors[0].ErrorType, Is.EqualTo(ValidationErrorType.SchemaMismatch));
@@ -340,22 +370,24 @@ public sealed class GoogleSheetsStorageAdapterTests
   }
 
   [Test]
-  public async Task InspectDeep_Succeeds_WhenRowsDecode()
+  public async Task ProbeAllRows_Succeeds_WhenRowsDecode()
   {
     var gateway = new InMemorySheetsGateway();
-    gateway.Seed(SpreadsheetId, TableName, PersonSchema(), new[]
-    {
-      PersonRow("Tim", 30, 1, true, new DateTime(2025, 5, 5), Tier.Free, null),
-    });
+    gateway.Seed(
+      SpreadsheetId,
+      TableName,
+      PersonSchema(),
+      new[] { PersonRow("Tim", 30, 1, true, new DateTime(2025, 5, 5), Tier.Free, null) }
+    );
     var adapter = new GoogleSheetsStorageAdapter<Person>(SpreadsheetId, TableName, gateway);
 
-    var result = await Expect(adapter.InspectDeep());
+    var result = await Expect(adapter.ProbeAllRows());
 
     Assert.That(result.IsValid, Is.True);
   }
 
   [Test]
-  public async Task InspectTarget_Passes_WhenTableAbsent_ForCreateIfAbsent()
+  public async Task ProbeWriteTarget_Passes_WhenTableAbsent_ForCreateIfAbsent()
   {
     // Write side: spreadsheet reachable, table absent → PASS, because Save's
     // create-if-absent will create the table from Person.
@@ -363,44 +395,92 @@ public sealed class GoogleSheetsStorageAdapterTests
     gateway.RegisterSpreadsheet(SpreadsheetId);
     var adapter = new GoogleSheetsStorageAdapter<Person>(SpreadsheetId, "WillBeCreated", gateway);
 
-    var result = await Expect(adapter.InspectTarget());
+    var result = await Expect(adapter.ProbeWriteTarget());
 
     Assert.That(result.IsValid, Is.True);
   }
 
   [Test]
-  public async Task InspectTarget_Validates_WhenTablePresent()
+  public async Task ProbeWriteTarget_Validates_WhenTablePresent()
   {
     // Write side: an existing table must fit Person — a type mismatch fails.
-    var schema = new TableSchema(new TableColumn[]
-    {
-      new("Name", ColumnType.Text),
-      new("Age", ColumnType.Text), // disagrees: int → Number
-      new("Score", ColumnType.Number),
-      new("Active", ColumnType.Bool),
-      new("JoinedOn", ColumnType.DateTime),
-      new("Plan", ColumnType.Text),
-      new("Nickname", ColumnType.Text),
-    });
+    var schema = new TableSchema(
+      new TableColumn[]
+      {
+        new("Name", ColumnType.Text),
+        new("Age", ColumnType.Text), // disagrees: int → Number
+        new("Score", ColumnType.Number),
+        new("Active", ColumnType.Bool),
+        new("JoinedOn", ColumnType.DateTime),
+        new("Plan", ColumnType.Text),
+        new("Nickname", ColumnType.Text),
+      }
+    );
     var gateway = new InMemorySheetsGateway();
     gateway.Seed(SpreadsheetId, TableName, schema);
     var adapter = new GoogleSheetsStorageAdapter<Person>(SpreadsheetId, TableName, gateway);
 
-    var result = await Expect(adapter.InspectTarget());
+    var result = await Expect(adapter.ProbeWriteTarget());
 
     Assert.That(result.Errors[0].ErrorType, Is.EqualTo(ValidationErrorType.SchemaMismatch));
     Assert.That(result.Errors[0].Message, Does.Contain("FTGS1605"));
   }
 
+  public sealed class Ticket : IFlatSchema
+  {
+    public required string Id { get; init; }
+    public required string? Owner { get; init; }
+  }
+
   [Test]
-  public async Task InspectTarget_FailsNotFound_WhenSpreadsheetMissing()
+  public async Task Load_ATableMissingARequiredColumn_FailsInsteadOfDefaulting()
+  {
+    // The activator bypasses `required`; a missing required column (even a
+    // nullable one) must not load as rows holding defaults.
+    var gateway = new InMemorySheetsGateway();
+    gateway.Seed(
+      SpreadsheetId,
+      TableName,
+      new TableSchema(new TableColumn[] { new("Id", ColumnType.Text) }),
+      new[] { new[] { FieldValue.Text("T1") } }
+    );
+    var adapter = new GoogleSheetsStorageAdapter<Ticket>(SpreadsheetId, TableName, gateway);
+
+    var result = await adapter.Load().Run();
+
+    Assert.That(result, Is.InstanceOf<EffResult<IEnumerable<Ticket>>.Failure>());
+    Assert.That(
+      ((EffResult<IEnumerable<Ticket>>.Failure)result).Error.Message,
+      Does.Contain("Owner")
+    );
+  }
+
+  [Test]
+  public async Task ProbeSample_ATableMissingARequiredNullableColumn_FailsTheShape()
+  {
+    var gateway = new InMemorySheetsGateway();
+    gateway.Seed(
+      SpreadsheetId,
+      TableName,
+      new TableSchema(new TableColumn[] { new("Id", ColumnType.Text) })
+    );
+    var adapter = new GoogleSheetsStorageAdapter<Ticket>(SpreadsheetId, TableName, gateway);
+
+    var result = await Expect(adapter.ProbeSample(10));
+
+    Assert.That(result.Errors[0].ErrorType, Is.EqualTo(ValidationErrorType.SchemaMismatch));
+    Assert.That(result.Errors[0].Details, Does.Contain("Owner"));
+  }
+
+  [Test]
+  public async Task ProbeWriteTarget_FailsNotFound_WhenSpreadsheetMissing()
   {
     // Write side: a missing spreadsheet fails — Flowthru creates tables, not
     // spreadsheets.
     var gateway = new InMemorySheetsGateway();
     var adapter = new GoogleSheetsStorageAdapter<Person>("ghost-sheet", TableName, gateway);
 
-    var result = await Expect(adapter.InspectTarget());
+    var result = await Expect(adapter.ProbeWriteTarget());
 
     Assert.That(result.Errors[0].ErrorType, Is.EqualTo(ValidationErrorType.NotFound));
     Assert.That(result.Errors[0].Message, Does.Contain("FTGS1601"));

@@ -56,6 +56,7 @@ public abstract record DuckDbRuntimeError : IExtensionRuntimeError
       + $"transform reaches local files and s3:// objects only — '{Uri.Scheme}://' "
       + "endpoints aren't supported. Back the item with local or S3 storage, or "
       + "stage the object before this step.";
+
     /// <inheritdoc/>
     public override string DiagnosticCode => "FTDDB4001";
   }
@@ -71,6 +72,7 @@ public abstract record DuckDbRuntimeError : IExtensionRuntimeError
     /// <inheritdoc/>
     public override string Message =>
       $"DuckDB transform '{StepLabel}' failed inside the engine: {Detail}";
+
     /// <inheritdoc/>
     public override string DiagnosticCode => "FTDDB4002";
   }
@@ -94,6 +96,7 @@ public abstract record DuckDbRuntimeError : IExtensionRuntimeError
     public override string Message =>
       $"DuckDB transform '{StepLabel}' has an s3:// endpoint, but the httpfs "
       + $"extension could not be loaded: {Detail}";
+
     /// <inheritdoc/>
     public override string DiagnosticCode => "FTDDB4003";
   }

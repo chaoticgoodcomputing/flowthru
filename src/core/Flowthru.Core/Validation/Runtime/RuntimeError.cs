@@ -64,6 +64,28 @@ public abstract record RuntimeError
   }
 
   /// <summary>
+  /// The step didn't run because a step it depends on failed: one that
+  /// produces one of its inputs, or one further upstream. Its inputs were
+  /// never produced, so running it would read whatever an earlier run left
+  /// there.
+  /// </summary>
+  /// <param name="StepLabel">The step that didn't run.</param>
+  /// <param name="FailedSteps">
+  /// The upstream steps whose own failure stopped it, in the flow's order.
+  /// Steps between that failed only because they depend on these aren't named.
+  /// </param>
+  public sealed record UpstreamFailed(string StepLabel, IReadOnlyList<string> FailedSteps)
+    : RuntimeError
+  {
+    public override string Message =>
+      FailedSteps.Count == 1
+        ? $"Step '{StepLabel}' didn't run: upstream step '{FailedSteps[0]}' failed"
+        : $"Step '{StepLabel}' didn't run: upstream steps "
+          + string.Join(", ", FailedSteps.Select(s => $"'{s}'"))
+          + " failed";
+  }
+
+  /// <summary>
   /// The flow was cancelled via <see cref="CancellationToken"/>. Distinct
   /// from <see cref="External"/> because cancellation is a control-flow
   /// signal, not a failure mode the user can fix in their flow code.
@@ -71,6 +93,23 @@ public abstract record RuntimeError
   public sealed record Cancelled(string Reason) : RuntimeError
   {
     public override string Message => $"Cancelled: {Reason}";
+  }
+
+  /// <summary>
+  /// The operation lost the state lock it held on a recorded-metadata
+  /// document: its lease lapsed without being renewed and another operation
+  /// took over, or <c>flowthru unlock</c> broke it. The operation's state was
+  /// still saved, but another operation may have written the same document
+  /// meanwhile.
+  /// </summary>
+  /// <param name="Location">Where the lock record lives.</param>
+  /// <param name="Detail">How it was lost, as a sentence.</param>
+  public sealed record StateLockLost(string Location, string Detail) : RuntimeError
+  {
+    public override string Message =>
+      $"Lost the recorded metadata's lock at {Location}: {Detail} This run's state was saved, "
+      + "but another operation may have written it meanwhile: run `flowthru check` to "
+      + "judge the stored data again.";
   }
 
   /// <summary>
@@ -109,26 +148,25 @@ public abstract record RuntimeError
   }
 
   /// <summary>
-  /// An operation was blocked by a trait constraint applied to the
-  /// catalog item — typically because the item was wrapped in a
-  /// read-only constraint via <c>IItem&lt;T&gt;.Constrain(...)</c>.
-  /// Distinct from <see cref="External"/> (real system error) and
-  /// <see cref="InvariantViolated"/> (Flowthru bug): this signals
-  /// the catalog author deliberately forbade the operation at
-  /// wire-up time, and a step downstream tried it anyway.
+  /// An operation was blocked by a constraint declared on the catalog item:
+  /// a write to an item declared <c>.ReadOnly()</c>, or a read of one declared
+  /// <c>.WriteOnly()</c>. A flow that does this fails pre-flight first
+  /// (FT3010) or doesn't build (FT1102, FT1415), so this is what a direct
+  /// call outside a flow gets. Distinct from <see cref="External"/> (real
+  /// system error) and <see cref="InvariantViolated"/> (Flowthru bug).
   /// </summary>
   /// <param name="ItemLabel">Catalog label of the item the operation targeted.</param>
   /// <param name="Operation">Which operation was blocked (<c>"Load"</c>, <c>"Save"</c>, etc.).</param>
-  /// <param name="TraitName">Which trait constraint blocked it (<c>"CanRead"</c>, <c>"CanWrite"</c>, etc.).</param>
-  public sealed record ConstraintViolated(
-    string ItemLabel,
-    string Operation,
-    string TraitName
-  ) : RuntimeError
+  /// <param name="Constraint">
+  /// The constraint that blocked it, as an <see cref="Data.Catalog.ItemConstraints"/>
+  /// member name (<c>"ReadOnly"</c> or <c>"WriteOnly"</c>).
+  /// </param>
+  public sealed record ConstraintViolated(string ItemLabel, string Operation, string Constraint)
+    : RuntimeError
   {
     public override string Message =>
       $"Operation '{Operation}' on item '{ItemLabel}' is blocked: "
-      + $"the item's '{TraitName}' trait was constrained to false at catalog wire-up.";
+      + $"the item is declared {Constraint}().";
   }
 
   /// <summary>
@@ -152,10 +190,36 @@ public abstract record RuntimeError
   /// end while accommodating that the row iterator throws (rather
   /// than failing the <c>FlowIO</c> from inside <c>yield return</c>).
   /// </remarks>
-  public sealed record SchemaMismatch(string Source, string Detail, string? InnerExceptionInfo = null)
-    : RuntimeError
+  public sealed record SchemaMismatch(
+    string Source,
+    string Detail,
+    string? InnerExceptionInfo = null
+  ) : RuntimeError
   {
     public override string Message => $"Schema mismatch in '{Source}': {Detail}";
+  }
+
+  /// <summary>
+  /// A check declared on an item failed with <c>CheckSeverity.Error</c>
+  /// while a step was running. What that stopped depends on
+  /// <paramref name="Timing"/>: at <c>BeforeWrite</c> nothing was
+  /// written, at <c>AfterWrite</c> a staged write wasn't published (an unstaged
+  /// one stays in the store), at <c>BeforeRead</c> the step didn't run.
+  /// </summary>
+  /// <param name="ItemLabel">The item's catalog label.</param>
+  /// <param name="CheckId">The check's id.</param>
+  /// <param name="CheckLabel">The check's "should" label.</param>
+  /// <param name="Detail">A short account of what failed.</param>
+  /// <param name="Timing">When the check ran.</param>
+  public sealed record CheckFailed(
+    string ItemLabel,
+    string CheckId,
+    string CheckLabel,
+    string Detail,
+    Flowthru.Data.Quality.CheckAt Timing = Flowthru.Data.Quality.CheckAt.BeforeWrite
+  ) : RuntimeError
+  {
+    public override string Message => $"{ItemLabel}: {CheckLabel} ({Detail})";
   }
 
   /// <summary>

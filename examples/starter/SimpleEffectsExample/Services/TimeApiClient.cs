@@ -63,7 +63,8 @@ public sealed class TimeApiClient : IRemoteTimeService, IDisposable
       );
     }
 
-    return DateTimeOffset.Parse(payload.DateTime, System.Globalization.CultureInfo.InvariantCulture)
+    return DateTimeOffset
+      .Parse(payload.DateTime, System.Globalization.CultureInfo.InvariantCulture)
       .ToUniversalTime();
   }
 

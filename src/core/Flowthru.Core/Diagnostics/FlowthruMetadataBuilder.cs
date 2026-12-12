@@ -16,7 +16,8 @@ public sealed class FlowthruMetadataBuilder
   /// <summary>Register a pre-run provider (runs before flow execution).</summary>
   public FlowthruMetadataBuilder AddProvider(IMetadataProvider provider)
   {
-    if (provider is null) throw new ArgumentNullException(nameof(provider));
+    if (provider is null)
+      throw new ArgumentNullException(nameof(provider));
     _preRun.Add(provider);
     return this;
   }
@@ -24,7 +25,8 @@ public sealed class FlowthruMetadataBuilder
   /// <summary>Register a post-run provider (runs after flow execution).</summary>
   public FlowthruMetadataBuilder AddProvider(IPostRunMetadataProvider provider)
   {
-    if (provider is null) throw new ArgumentNullException(nameof(provider));
+    if (provider is null)
+      throw new ArgumentNullException(nameof(provider));
     _postRun.Add(provider);
     return this;
   }
@@ -41,21 +43,24 @@ public sealed class FlowthruMetadataBuilder
   /// </summary>
   public FlowIO<FlowUnit> EmitPreRun(FlowMetadataContext ctx)
   {
-    if (ctx is null) throw new ArgumentNullException(nameof(ctx));
+    if (ctx is null)
+      throw new ArgumentNullException(nameof(ctx));
     return RunAll(_preRun.Select(p => p.Emit(ctx)));
   }
 
   /// <summary>Run every post-run provider with <paramref name="ctx"/>.</summary>
   public FlowIO<FlowUnit> EmitPostRun(FlowRunMetadataContext ctx)
   {
-    if (ctx is null) throw new ArgumentNullException(nameof(ctx));
+    if (ctx is null)
+      throw new ArgumentNullException(nameof(ctx));
     return RunAll(_postRun.Select(p => p.Emit(ctx)));
   }
 
   private static FlowIO<FlowUnit> RunAll(IEnumerable<FlowIO<FlowUnit>> effects)
   {
     var seq = effects.ToList();
-    if (seq.Count == 0) return FlowIO.Pure(FlowUnit.Default);
+    if (seq.Count == 0)
+      return FlowIO.Pure(FlowUnit.Default);
     return seq.Aggregate((acc, next) => acc.Bind(_ => next));
   }
 }

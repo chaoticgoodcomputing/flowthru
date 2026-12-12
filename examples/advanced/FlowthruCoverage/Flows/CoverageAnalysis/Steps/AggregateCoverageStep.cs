@@ -14,14 +14,10 @@ namespace FlowthruCoverage.Flows.Coverage.Steps;
 [FlowthruStep]
 public static class AggregateCoverageStep
 {
-  public static Func<
-    IEnumerable<LineCoverageRow>,
-    IEnumerable<PackageCoverageRow>
-  > Create()
+  public static Func<IEnumerable<LineCoverageRow>, IEnumerable<PackageCoverageRow>> Create()
   {
     return rows =>
-      rows
-        .GroupBy(r => (r.TestProject, r.SrcPackage))
+      rows.GroupBy(r => (r.TestProject, r.SrcPackage))
         .Select(g =>
         {
           var total = g.Count();
@@ -97,12 +93,7 @@ public static class AggregateCoverageStep
     [FUnitStepTest(typeof(AggregateCoverageStep))]
     public void PartialCoverage_RoundsToTwoDecimals()
     {
-      var rows = new[]
-      {
-        Row("T", "P", 1),
-        Row("T", "P", 0),
-        Row("T", "P", 0),
-      };
+      var rows = new[] { Row("T", "P", 1), Row("T", "P", 0), Row("T", "P", 0) };
 
       var result = Invoke(AggregateCoverageStep.Create(), rows).Single();
 
@@ -126,12 +117,10 @@ public static class AggregateCoverageStep
       var result = Invoke(AggregateCoverageStep.Create(), rows).ToList();
 
       Assert.That(result, Has.Count.EqualTo(3));
-      Assert.That(result.Select(r => (r.TestProject, r.SrcPackage)), Is.EquivalentTo(new[]
-      {
-        ("TestA", "PkgA"),
-        ("TestA", "PkgB"),
-        ("TestB", "PkgA"),
-      }));
+      Assert.That(
+        result.Select(r => (r.TestProject, r.SrcPackage)),
+        Is.EquivalentTo(new[] { ("TestA", "PkgA"), ("TestA", "PkgB"), ("TestB", "PkgA") })
+      );
     }
 
     /// <summary>
@@ -150,12 +139,10 @@ public static class AggregateCoverageStep
 
       var result = Invoke(AggregateCoverageStep.Create(), rows).ToList();
 
-      Assert.That(result.Select(r => (r.SrcPackage, r.TestProject)), Is.EqualTo(new[]
-      {
-        ("PkgA", "TestA"),
-        ("PkgA", "TestB"),
-        ("PkgZ", "TestB"),
-      }));
+      Assert.That(
+        result.Select(r => (r.SrcPackage, r.TestProject)),
+        Is.EqualTo(new[] { ("PkgA", "TestA"), ("PkgA", "TestB"), ("PkgZ", "TestB") })
+      );
     }
   }
 #endif

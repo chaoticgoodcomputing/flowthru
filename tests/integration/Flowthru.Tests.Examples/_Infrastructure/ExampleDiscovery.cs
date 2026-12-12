@@ -19,7 +19,7 @@ namespace Flowthru.Tests.Examples.Infrastructure;
 ///   <item>Verify the assembly contains a type with a <c>ConfigureServices</c> method
 ///         returning <see cref="IServiceProvider"/>.</item>
 ///   <item>Locate the source project by searching the <c>examples/</c> directory tree
-///         for a matching <c>.csproj</c> file, excluding <c>examples/archived/</c>.</item>
+///         for a matching <c>.csproj</c> file.</item>
 /// </list>
 /// </remarks>
 public static class ExampleDiscovery
@@ -81,32 +81,23 @@ public static class ExampleDiscovery
 
   /// <summary>
   /// Searches the <c>examples/</c> directory tree for a <c>.csproj</c> matching
-  /// <paramref name="assemblyName"/>, excluding <c>examples/archived/</c>.
+  /// <paramref name="assemblyName"/>.
   /// Returns the directory containing the <c>.csproj</c> and the top-level category folder
   /// (e.g. <c>"starter"</c> or <c>"advanced"</c>).
   /// </summary>
   private static (string? SourcePath, string Category) FindSourceProject(string assemblyName)
   {
-    var matches = Directory.GetFiles(
-      ExamplesDirectory,
-      $"{assemblyName}.csproj",
-      SearchOption.AllDirectories
-    );
-
-    foreach (var csproj in matches)
+    var csproj = Directory
+      .GetFiles(ExamplesDirectory, $"{assemblyName}.csproj", SearchOption.AllDirectories)
+      .FirstOrDefault();
+    if (csproj == null)
     {
-      var relative = Path.GetRelativePath(ExamplesDirectory, csproj);
-      var segments = relative.Split(Path.DirectorySeparatorChar);
-
-      if (segments[0].Equals("archived", StringComparison.OrdinalIgnoreCase))
-      {
-        continue;
-      }
-
-      return (Path.GetDirectoryName(csproj)!, segments[0]);
+      return (null, string.Empty);
     }
 
-    return (null, string.Empty);
+    var category = Path.GetRelativePath(ExamplesDirectory, csproj)
+      .Split(Path.DirectorySeparatorChar)[0];
+    return (Path.GetDirectoryName(csproj)!, category);
   }
 
   /// <summary>
@@ -229,21 +220,25 @@ public static class ExampleDiscovery
     foreach (var config in new[] { "Debug", "Release" })
     {
       var candidate = Path.Combine(
-        WorkspaceRoot, "dist", "examples", category, name, config, "net10.0"
+        WorkspaceRoot,
+        "dist",
+        "examples",
+        category,
+        name,
+        config,
+        "net10.0"
       );
-      if (Directory.Exists(candidate)) return candidate;
+      if (Directory.Exists(candidate))
+        return candidate;
     }
 
-    var flat = Path.Combine(
-      WorkspaceRoot, "dist", "examples", category, name, "net10.0"
-    );
-    if (Directory.Exists(flat)) return flat;
+    var flat = Path.Combine(WorkspaceRoot, "dist", "examples", category, name, "net10.0");
+    if (Directory.Exists(flat))
+      return flat;
 
     // No output dir found — return the Debug candidate so the failure
     // path is explicit (FileNotFoundException at first use) instead
     // of silently resolving to a wrong venv.
-    return Path.Combine(
-      WorkspaceRoot, "dist", "examples", category, name, "Debug", "net10.0"
-    );
+    return Path.Combine(WorkspaceRoot, "dist", "examples", category, name, "Debug", "net10.0");
   }
 }

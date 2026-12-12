@@ -154,7 +154,8 @@ public abstract class ISerializedEnumLaws
       Is.True,
       "On-disk payload must contain the declared serialized string for "
         + "[SerializedEnum(\"t\")] Complete as a complete token, not the CLR member "
-        + "name 'Complete' or its ordinal. Got payload: " + text
+        + "name 'Complete' or its ordinal. Got payload: "
+        + text
     );
     Assert.That(
       System.Text.RegularExpressions.Regex.IsMatch(text, @"\bmythic_rare\b"),
@@ -225,11 +226,7 @@ public abstract class ISerializedEnumLaws
       );
     }
     var serializer = CreateSerializer();
-    var bogus = new KitRow
-    {
-      Status = (KitCheckStatus)999,
-      Rarity = KitRarity.Common,
-    };
+    var bogus = new KitRow { Status = (KitCheckStatus)999, Rarity = KitRarity.Common };
 
     Assert.That(
       async () =>
@@ -263,9 +260,7 @@ public abstract class ISerializedEnumLaws
     );
     task.GetAwaiter().GetResult();
     var text = System.Text.Encoding.UTF8.GetString(stream.ToArray());
-    text = System.Text.RegularExpressions.Regex.Replace(
-      text, @"\bt\b", "definitely_unknown_value"
-    );
+    text = System.Text.RegularExpressions.Regex.Replace(text, @"\bt\b", "definitely_unknown_value");
     return System.Text.Encoding.UTF8.GetBytes(text);
   }
 
@@ -300,9 +295,12 @@ public abstract class ISerializedEnumLaws
 public enum KitCheckStatus
 {
   /// <summary>Complete; serialized as <c>"t"</c>.</summary>
-  [SerializedEnum("t")] Complete,
+  [SerializedEnum("t")]
+  Complete,
+
   /// <summary>Incomplete; serialized as <c>"f"</c>.</summary>
-  [SerializedEnum("f")] Incomplete,
+  [SerializedEnum("f")]
+  Incomplete,
 }
 
 /// <summary>
@@ -313,10 +311,17 @@ public enum KitCheckStatus
 /// </summary>
 public enum KitRarity
 {
-  [SerializedEnum("common")] Common,
-  [SerializedEnum("uncommon")] Uncommon,
-  [SerializedEnum("rare")] Rare,
-  [SerializedEnum("mythic_rare")] MythicRare,
+  [SerializedEnum("common")]
+  Common,
+
+  [SerializedEnum("uncommon")]
+  Uncommon,
+
+  [SerializedEnum("rare")]
+  Rare,
+
+  [SerializedEnum("mythic_rare")]
+  MythicRare,
 }
 
 /// <summary>
@@ -328,6 +333,7 @@ public partial record KitRow
 {
   /// <summary>Two-member enum field.</summary>
   public required KitCheckStatus Status { get; init; }
+
   /// <summary>Four-member enum field with snake_case serialization.</summary>
   public required KitRarity Rarity { get; init; }
 }

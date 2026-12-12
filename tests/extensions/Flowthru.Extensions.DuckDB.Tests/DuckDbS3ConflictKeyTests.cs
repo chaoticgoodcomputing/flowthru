@@ -4,15 +4,18 @@ using Flowthru.Data.Storage.Parquet;
 using Flowthru.Data.Storage.S3;
 using Flowthru.Data.Storage.S3.Local;
 using Flowthru.Extensions.DuckDB.Tests.Fixtures;
+using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.Step.DuckDb;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
+using Microsoft.Extensions.DependencyInjection;
 using SysIO = System.IO;
 
 namespace Flowthru.Extensions.DuckDB.Tests;
 
 /// <summary>
-/// Pins [ADR-0008](/src/core/docs/adr/0008-streaming-reads-as-catalog-item-type.md)'s note for engine transforms: the <c>s3:read</c>
+/// Pins the rule for engine transforms: the <c>s3:read</c>
 /// concurrency cap is a <em>medium</em> property, inherited by any step
 /// through ordinary item wiring — a DuckDB transform whose endpoint
 /// items are S3-backed picks up the cap via
@@ -26,22 +29,33 @@ namespace Flowthru.Extensions.DuckDB.Tests;
 public class DuckDbS3ConflictKeyTests
 {
   private string _root = null!;
+  private readonly List<ServiceProvider> _providers = [];
 
   [SetUp]
   public void SetUp()
   {
     _root = SysIO.Path.Combine(
-      SysIO.Path.GetTempPath(), $"flowthru-duckdb-s3keys-{Guid.NewGuid():N}");
+      SysIO.Path.GetTempPath(),
+      $"flowthru-duckdb-s3keys-{Guid.NewGuid():N}"
+    );
     SysIO.Directory.CreateDirectory(_root);
   }
 
   [TearDown]
   public void TearDown()
   {
+    foreach (var provider in _providers)
+      provider.Dispose();
+    _providers.Clear();
     if (SysIO.Directory.Exists(_root))
     {
-      try { SysIO.Directory.Delete(_root, recursive: true); }
-      catch { /* best effort */ }
+      try
+      {
+        SysIO.Directory.Delete(_root, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -54,46 +68,59 @@ public class DuckDbS3ConflictKeyTests
     var step = new DuckDbTransformStep<EventRow>(
       label: "sort_s3",
       sql: "SELECT * FROM s3_events",
-      inputs: new[] { DuckDbInputRelation.From(input) },
-      output: output,
+      inputs: new[] { DuckDbInputRelation.From(input.InPlace()) },
+      output: output.InPlace(),
       engine: new NullEngine()
     );
 
-    var keys = ConflictKeys.Of(step)
+    var keys = ConflictKeys
+      .Of(step)
       .Select(pair => ConflictKeys.KeyFor(pair.Dep, pair.Op))
       .ToList();
 
     Assert.Multiple(() =>
     {
-      Assert.That(keys, Does.Contain("Read:s3:read"),
-        "The S3-backed input must surface the medium's s3:read cap under the Read op.");
-      Assert.That(keys, Does.Contain("Write:s3:read"),
-        "The S3-backed output surfaces the same dependency under the Write op — a "
-        + "distinct key, so bounding reads never serializes writes.");
       Assert.That(
-        keys, Does.Contain($"Use:{typeof(IDuckDbEngine).FullName}"),
-        "The engine's own service dependency must survive alongside the inherited keys.");
+        keys,
+        Does.Contain("Read:s3:read"),
+        "The S3-backed input must surface the medium's s3:read cap under the Read op."
+      );
+      Assert.That(
+        keys,
+        Does.Contain("Write:s3:read"),
+        "The S3-backed output surfaces the same dependency under the Write op — a "
+          + "distinct key, so bounding reads never serializes writes."
+      );
+      Assert.That(
+        keys,
+        Does.Contain($"Use:{typeof(IDuckDbEngine).FullName}"),
+        "The engine's own service dependency must survive alongside the inherited keys."
+      );
     });
   }
 
   [Test]
   public void UncappedS3Endpoints_CarryNoReadConflictKey()
   {
-    // [ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md) posture: the cap is opt-in; an unbounded medium attaches no
+    // The cap is opt-in; an unbounded medium attaches no
     // dependency, so the scheduler's default behaviour is unchanged.
     var input = S3Item("s3_events", "in/events.parquet", readCapacity: int.MaxValue);
-    var output = ItemFactory.Enumerable.Parquet<EventRow>(
-      "sorted", SysIO.Path.Combine(_root, "sorted.parquet"));
+    var output = TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>("sorted")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().AtPath(SysIO.Path.Combine(_root, "sorted.parquet")))
+    );
 
     var step = new DuckDbTransformStep<EventRow>(
       label: "sort_uncapped",
       sql: "SELECT * FROM s3_events",
-      inputs: new[] { DuckDbInputRelation.From(input) },
-      output: output,
+      inputs: new[] { DuckDbInputRelation.From(input.InPlace()) },
+      output: output.InPlace(),
       engine: new NullEngine()
     );
 
-    var keys = ConflictKeys.Of(step)
+    var keys = ConflictKeys
+      .Of(step)
       .Select(pair => ConflictKeys.KeyFor(pair.Dep, pair.Op))
       .ToList();
 
@@ -103,20 +130,26 @@ public class DuckDbS3ConflictKeyTests
   // ── Harness ─────────────────────────────────────────────────────────────
 
   /// <summary>
-  /// An S3-backed Parquet item over the offline file-stub gateway — the
-  /// real <see cref="S3StorageMedium"/>, so the conflict-dependency wiring
-  /// under test is production code, not a double.
+  /// An S3-backed Parquet item over the offline file-stub gateway, read with
+  /// at most <paramref name="readCapacity"/> concurrent reads — the real
+  /// <see cref="S3StorageMedium"/>, so the conflict-dependency wiring under
+  /// test is production code, not a double.
   /// </summary>
-  private IItem<IEnumerable<EventRow>> S3Item(string label, string key, int readCapacity) =>
-    new Item<IEnumerable<EventRow>>(
-      label,
-      new ComposedStorageAdapter<IEnumerable<EventRow>, EventRow>(
-        new S3StorageMedium(
-          new LocalFileS3Gateway(_root), "test-bucket", key, readCapacity),
-        new ParquetFormatSerializer<EventRow>(),
-        new EnumerableContainerAdapter<EventRow>()
-      )
+  private IItem<IEnumerable<EventRow>> S3Item(string label, string key, int readCapacity)
+  {
+    var services = new ServiceCollection();
+    if (readCapacity < int.MaxValue)
+      services.Configure<S3Options>(o => o.MaxConcurrentReads = readCapacity);
+    services.AddFlowthru(b => b.UseS3(new LocalFileS3Gateway(_root)));
+    var provider = services.BuildServiceProvider();
+    _providers.Add(provider);
+    return TestItems.Bind(
+      Item.Of<IEnumerable<EventRow>>(label)
+        .ByteAddressable()
+        .Bind(b => b.Parquet().OnS3("test-bucket").At(key)),
+      new BindingContext(services: provider)
     );
+  }
 
   private sealed class NullEngine : IDuckDbEngine
   {

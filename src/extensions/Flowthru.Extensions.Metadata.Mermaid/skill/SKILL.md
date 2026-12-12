@@ -23,9 +23,9 @@ dotnet add package Flowthru.Extensions.Metadata.Mermaid
 
 <!-- flowthru:snippet:docs:register-metadata-mermaid:start -->
 ```csharp
-meta.AddMermaidMetadata(opt => opt
-  .WithOutputDirectory(metadataPath)
-  .WithShowFullDag(false));
+meta.AddMermaidMetadata(opt =>
+  opt.WithOutputDirectory(metadataPath).WithShowFullDag(false)
+);
 ```
 _(source: [`Spaceflights/Program.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Program.cs))_
 <!-- flowthru:snippet:docs:register-metadata-mermaid:end -->
@@ -39,5 +39,6 @@ _(source: [`Spaceflights/Program.cs`](https://github.com/chaoticgoodcomputing/fl
 ## Notes
 
 - Two Markdown artifacts per run: a **pre-run** topology diagram and a **post-run** outcome-coloured diagram.
+- A publish step Core adds for a `.Staged()` item labels its edge into the item with the publish rung (`in-place`, `native` or `copy`), in the plan and the run diagram.
 - `.WithShowFullDag(false)` collapses the diagram to the operative steps; drop it (or set `true`) for the full DAG.
 - It's a sink on the existing introspection surface — the Flow is unchanged and needs no schema or catalog edits.

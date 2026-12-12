@@ -26,6 +26,8 @@ dotnet test --collect:"XPlat Code Coverage"                    # produce Cobertu
 nx run FlowthruCoverage:run                                    # stage inputs, then run the analysis
 ```
 
+The coverage XML checked into [`Data/_01_Raw/Datasets/`](./Data/_01_Raw/Datasets/) is refreshed by hand, not on every run: `nx run FlowthruCoverage:run:with-tests` runs the monorepo's tests, stages their fresh coverage, and runs the analysis. Between refreshes the committed XML describes the code as it was then, so it can name types that have since been renamed or deleted.
+
 The headline outputs in [`Data/_04_Reporting/Datasets/`](./Data/_04_Reporting/Datasets/):
 
 - [`unit_coverage_report.md`](./Data/_04_Reporting/Datasets/unit_coverage_report.md) — the prescriptive work-queue: scoreboard, quick-wins, cold-spots, and a per-library checklist.

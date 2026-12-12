@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 /**
  * `_test:adr-frontmatter` — an ADR that declares the #154 frontmatter contract
- * honors it: `exemplars` is non-empty and every path resolves, and every
- * `contexts` value names a real context.
+ * honors it: `exemplars` is non-empty and every path resolves, every
+ * `contexts` value names a real context, and the ADR lives where its contexts
+ * place it (one context ⇒ that context's `docs/adr/`; several ⇒ the root
+ * `docs/adr/`). Placement is what keeps `contexts` honest: an ADR that grows a
+ * second deciding context has to move to the root, so narrowing `contexts` to
+ * avoid the move shows up as a choice rather than drift.
  *
  * The contract:
  *   contexts   — who DECIDED (direct application only)
@@ -22,12 +26,12 @@
  *
  * `exemplars` is what makes an ADR falsifiable: it is the difference between a
  * decision that is *practised* and one that is merely *asserted*. The concurrency
- * ADR (then ADR-0019, now [ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md)) declared 3 packages but is cited by 8; only 12 of 27 ADRs carry a governed-code
+ * ADR declared 3 packages but is cited by 8; only 12 of 27 ADRs carry a governed-code
  * section at all. An accepted decision with nothing demonstrating it is a claim.
  *
  * `superseded` and `rejected` ADRs are exempt from the exemplars requirement —
- * their exemplars are expected to have been deleted. ADR-0001 is the proof: its
- * exemplar was `/GLOSSARY.md`, which ADR-0004 removed.
+ * their exemplars are expected to have been deleted. The glossary decision is the
+ * proof: its exemplar was `/GLOSSARY.md`, which a later decision removed.
  *
  * **Migration tolerance.** This gate lands BEFORE #157 relocates and renumbers
  * the ADRs, so it must not fail the 27 that have not been migrated yet. An ADR
@@ -53,6 +57,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from './_lib.mjs';
 import {
+  adrHome,
   adrs,
   contexts,
   contextFixHint,
@@ -68,10 +73,10 @@ const VALID_STATUS = ['accepted', 'superseded', 'rejected'];
  * Statuses exempt from the non-empty-exemplars requirement — and the ONLY two,
  * deliberately.
  *
- * Both describe a decision whose exemplars are expected to be GONE: ADR-0001's
- * exemplar was /GLOSSARY.md, which ADR-0004 deleted. There is no exemption for a
- * decision whose exemplars do not exist YET, because such an ADR does not belong
- * on `main` at all — see the header note.
+ * Both describe a decision whose exemplars are expected to be GONE: the glossary
+ * decision's exemplar was /GLOSSARY.md, which a later decision deleted. There is
+ * no exemption for a decision whose exemplars do not exist YET, because such an
+ * ADR does not belong on `main` at all — see the header note.
  */
 const EXEMPT_FROM_EXEMPLARS = new Set(['superseded', 'rejected']);
 
@@ -156,6 +161,18 @@ for (const adr of known) {
     if (findContext(value, allContexts)) continue;
     violations.push(
       `${adr.file}: \`${value}\` is not a context — ${contextFixHint(value, allContexts)}`,
+    );
+  }
+
+  // --- placement ---------------------------------------------------------
+  // Superseded and rejected ADRs are frozen where they are: their value is
+  // being findable at the number the superseding ADR cites.
+  const home = adrHome(declaredContexts, allContexts);
+  if (home !== null && home !== adr.dir && !EXEMPT_FROM_EXEMPLARS.has(statusWord)) {
+    violations.push(
+      `${adr.file}: its contexts (${declaredContexts.join(', ')}) place it in \`${home}/\`, ` +
+        `not \`${adr.dir}/\` — one context means that context's docs/adr/, several mean the ` +
+        `root docs/adr/. Move it there as the next free number and update every link to it.`,
     );
   }
 }

@@ -1,69 +1,49 @@
 using Flowthru.Data.Catalog;
-using Flowthru.Data.Catalog.Configuration;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using SpaceflightsStagingSchema.Flows.DataScience.Steps;
 using SpaceflightsStagingSchema.Flows.Reporting.Steps;
 
 namespace SpaceflightsStagingSchema.Data;
 
 /// <summary>
-/// Catalog of persistent production tables in PostgreSQL's <c>public</c>
-/// schema. Schema lifecycle is migration-style — created once via
-/// <c>EnsureCreated</c>, persists across runs (within the Testcontainers
-/// session); no <c>FlowResource</c> is declared.
+/// Catalog of the production tables in PostgreSQL's <c>public</c> schema.
+/// A run creates a missing table before it writes it, and records it as
+/// Flowthru's, so <c>flowthru clean</c> may drop it; it never drops or
+/// empties one beyond what its items' writes do. A table that existed before
+/// the run is never Flowthru's, and neither is <c>public</c> itself.
 ///
 /// Also exposes the DataScience/Reporting option records bound from
 /// configuration so steps can pull them as ordinary fingerprintable inputs.
 /// </summary>
 /// <remarks>
 /// <para>
-/// All items declare <see cref="Flowthru.Extensions.EFCore.Data.DbScope.Explicit(string)"/>
-/// with <see cref="StagingCatalog.SharedScope"/>. The shared scope is what
-/// activates server-side <c>INSERT-FROM-SELECT</c> when a promote step
-/// outputs a <c>DbQuery</c> from <see cref="StagingCatalog"/> against an
-/// item here.
+/// All items declare <see cref="Flowthru.Data.Storage.EFCore.DbScope.Explicit(string)"/>
+/// with <see cref="LandingCatalog.SharedScope"/>, so a step that returns a
+/// query over one table writes another server-side. A staged item's staging
+/// table lives in <c>public_staging</c>, in the same database, so Flowthru
+/// publishes it with one server-side <c>INSERT … SELECT</c>.
 /// </para>
 /// <para>
 /// DataScience and Reporting read from this catalog and write back to it.
 /// Reporting reads from <see cref="Shuttles"/> and
-/// <see cref="ModelPredictions"/> only — never staging, never the model
+/// <see cref="ModelPredictions"/> only — never landing or staging, never the model
 /// input view.
 /// </para>
 /// </remarks>
 public partial class ProductionCatalog : CatalogAbstract
 {
-  private readonly IDbContextFactory<ProductionDbContext> _contextFactory;
-  private readonly string _basePath;
-  private readonly IConfiguration _configuration;
-
-  public ProductionCatalog(
-    IDbContextFactory<ProductionDbContext> contextFactory,
-    string basePath,
-    IConfiguration configuration
-  )
-  {
-    _contextFactory = contextFactory;
-    _basePath = basePath;
-    _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
-
-    using var ctx = contextFactory.CreateDbContext();
-    ctx.Database.EnsureCreated();
-  }
-
   /// <summary>Train/test split options sourced from <c>Flowthru:Flows:DataScience:ModelOptions</c>.</summary>
   public IItem<SplitDataStep.ModelOptions> ModelOptions =>
-    CreateItem(() =>
+    Declare(
       Item.Of<SplitDataStep.ModelOptions>("ModelOptions")
-        .FromConfiguration(_configuration)
-        .AtSection("Flowthru:Flows:DataScience:ModelOptions")
-        .Build());
+        .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataScience:ModelOptions"))
+    );
 
   /// <summary>Confusion-matrix options sourced from <c>Flowthru:Flows:Reporting:ConfusionMatrixOptions</c>.</summary>
   public IItem<CreateConfusionMatrixStep.Options> ConfusionMatrixOptions =>
-    CreateItem(() =>
+    Declare(
       Item.Of<CreateConfusionMatrixStep.Options>("ConfusionMatrixOptions")
-        .FromConfiguration(_configuration)
-        .AtSection("Flowthru:Flows:Reporting:ConfusionMatrixOptions")
-        .Build());
+        .Bind(b =>
+          b.FromConfiguration().AtSection("Flowthru:Flows:Reporting:ConfusionMatrixOptions")
+        )
+    );
 }

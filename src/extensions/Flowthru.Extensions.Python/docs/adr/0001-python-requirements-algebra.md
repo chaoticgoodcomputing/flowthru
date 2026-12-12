@@ -33,7 +33,7 @@ Marshallers added later (e.g., a Parquet streaming marshaller) declare their own
 Same algebra, two backstops, errors caught at whichever phase has enough information:
 
 - **Design-time (`FTPY1501`–`FTPY15xx`).** Roslyn analyzer walks the syntax tree for `UsePython(...)` calls, registered launchers, and registered service inspectors. Reads `uv.lock` (resolved from the project's output directory or `pyproject.toml`'s parent). Computes the algebra statically. Fails the build with a paste-ready `uv add <packages>` command in the diagnostic message. Ships with a companion code fix per Core's rule. Cannot see DI-injected capabilities the analyzer can't resolve statically — pre-flight catches those.
-- **Pre-flight (`PythonRequirementsValidationHook : IFlowValidationHook`).** Collects all `IPythonCapability` instances from the live DI container. One `python -m pip list --format=json` subprocess (same short-lived pattern as the existing `--version` probe in `SubprocessPythonExecutor`). Computes the algebra against the actual venv. Accumulates errors via `Validated<PythonPreFlightError, FlowUnit>` so the user sees the full set, not the first failure.
+- **Pre-flight (`PythonRequirementsValidationHook : IFlowValidationHook`).** Collects all `IPythonCapability` instances from the live DI container. One subprocess that lists installed distributions through `importlib.metadata` with the venv's interpreter (same short-lived pattern as the existing `--version` probe in `SubprocessPythonExecutor`). It doesn't use `pip list`, because `uv sync` prunes pip from the venvs it builds. Installed names are matched to requirements under PEP 503 normalization. Computes the algebra against the actual venv. Accumulates errors via `Validated<PythonPreFlightError, FlowUnit>` so the user sees the full set, not the first failure.
 
 ## Non-goals
 
@@ -61,7 +61,7 @@ This mirrors the existing capability algebra over container kinds (`[StepExtensi
 
 ### Enforcement
 
-- `src/extensions/Flowthru.Extensions.Python/Step/Python/Internal/InstalledPackageProbe.cs` — `pip list` subprocess probe feeding pre-flight
+- `src/extensions/Flowthru.Extensions.Python/Step/Python/Internal/InstalledPackageProbe.cs` — `importlib.metadata` subprocess probe feeding pre-flight
 - `src/extensions/Flowthru.Extensions.Python/Validation/PreFlight/Python/PythonRequirementsValidationHook.cs` — pre-flight hook (FTPY3011/FTPY3012)
 - `src/extensions/Flowthru.Extensions.Python/Validation/PreFlight/Python/PythonPreFlightError.cs` — `MissingRequirement` and `VersionConstraintNotSatisfied` error variants
 - `src/extensions/Flowthru.Extensions.Python.SourceGenerators/PythonRequirementsAnalyzer.cs` — design-time analyzer (FTPY1501/FTPY1502)

@@ -18,6 +18,14 @@
     <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
   </ItemGroup>
 
+  <!-- Shared with Core: the "did you mean …?" rule, linked in so the build
+       (FUnit item-test analyzer) and the test run (ItemReport) can't suggest
+       different labels. -->
+  <ItemGroup>
+    <Compile Include="$(RepoRoot)src/core/Flowthru.Core/Data/Quality/LabelSuggestion.cs"
+             Link="Shared/LabelSuggestion.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
     <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />

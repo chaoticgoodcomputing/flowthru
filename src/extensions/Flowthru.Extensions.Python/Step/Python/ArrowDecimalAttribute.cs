@@ -29,9 +29,15 @@ public sealed class ArrowDecimalAttribute : Attribute
   public ArrowDecimalAttribute(int precision, int scale)
   {
     if (precision is < 1 or > 38)
-      throw new ArgumentOutOfRangeException(nameof(precision), "Decimal128 precision must be 1..38.");
+      throw new ArgumentOutOfRangeException(
+        nameof(precision),
+        "Decimal128 precision must be 1..38."
+      );
     if (scale < 0 || scale > precision)
-      throw new ArgumentOutOfRangeException(nameof(scale), "Scale must satisfy 0 <= scale <= precision.");
+      throw new ArgumentOutOfRangeException(
+        nameof(scale),
+        "Scale must satisfy 0 <= scale <= precision."
+      );
     Precision = precision;
     Scale = scale;
   }

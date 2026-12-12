@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
+using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Step.DuckDb.Internal;
 using Flowthru.Validation.PreFlight.DuckDb;
@@ -13,10 +14,10 @@ namespace Flowthru.Step.DuckDb;
 
 /// <summary>
 /// A flow step whose entire body is SQL executed inside the embedded
-/// DuckDB engine. Wired between ordinary row-sequence Parquet items —
-/// it participates in the DAG, scheduling, and pre-flight like any
-/// other step — but at runtime the rows never enter the .NET runtime:
-/// the engine reads the input files, runs the SQL, and writes the
+/// DuckDB engine. Wired between the in-place views of ordinary row-sequence
+/// Parquet items — it participates in the DAG, scheduling, and pre-flight
+/// like any other step — but at runtime the rows never enter the .NET
+/// runtime: the engine reads the input files, runs the SQL, and writes the
 /// output file directly.
 /// </summary>
 /// <typeparam name="TOut">
@@ -84,7 +85,6 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
 
   private readonly IDuckDbEngine _engine;
   private readonly IReadOnlyList<DuckDbInputRelation> _relations;
-  private readonly FlowIO<ByteLocation> _outputLocation;
   private readonly IReadOnlyList<DuckDbExpectedColumn> _expectedColumns;
   private readonly DuckDbTransformOptions _options;
   private readonly Lazy<string> _cacheIdentity;
@@ -92,21 +92,33 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
   /// <summary>
   /// Construct a typed DuckDB transform description. No IO is performed;
   /// schema-shape and wiring problems (duplicate relation names, an
-  /// output schema the verifier can't check) fail here, at wire-up.
+  /// output that isn't byte-addressable, an output schema the verifier
+  /// can't check) fail here, at wire-up.
   /// </summary>
+  /// <param name="label">Unique step label within the flow.</param>
+  /// <param name="sql">The transform body.</param>
+  /// <param name="inputs">The input relation bindings.</param>
+  /// <param name="output">
+  /// The in-place view of the output item, declared <c>.ByteAddressable()</c>:
+  /// <c>catalog.SortedEvents.InPlace()</c>.
+  /// </param>
+  /// <param name="engine">The engine the SQL runs in.</param>
+  /// <param name="options">Output-write tuning.</param>
   public DuckDbTransformStep(
     string label,
     string sql,
     IReadOnlyList<DuckDbInputRelation> inputs,
-    IItem<IEnumerable<TOut>> output,
+    [DemandsCapability(ItemCapability.ByteAddressable)] InPlaceView<IEnumerable<TOut>> output,
     IDuckDbEngine engine,
     DuckDbTransformOptions? options = null
   )
   {
     Label = label ?? throw new ArgumentNullException(nameof(label));
     Sql = sql ?? throw new ArgumentNullException(nameof(sql));
-    if (inputs is null) throw new ArgumentNullException(nameof(inputs));
-    if (output is null) throw new ArgumentNullException(nameof(output));
+    if (inputs is null)
+      throw new ArgumentNullException(nameof(inputs));
+    if (output is null)
+      throw new ArgumentNullException(nameof(output));
     _engine = engine ?? throw new ArgumentNullException(nameof(engine));
     _options = options ?? DuckDbTransformOptions.Default;
 
@@ -117,7 +129,8 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
     if (inputs.Count == 0)
     {
       throw new ArgumentException(
-        "A DuckDB transform needs at least one input relation.", nameof(inputs)
+        "A DuckDB transform needs at least one input relation.",
+        nameof(inputs)
       );
     }
 
@@ -128,7 +141,7 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
       {
         throw new ArgumentException(
           $"Relation name '{relation.RelationName}' is bound more than once. Give each "
-          + "input a distinct name via DuckDbInputRelation.From(item, relationName).",
+            + "input a distinct name via DuckDbInputRelation.From(item, relationName).",
           nameof(inputs)
         );
       }
@@ -136,19 +149,21 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
 
     _relations = inputs;
     Output = output;
-    // Validates the output is byte-addressable now (throws for memory/
-    // database-backed items); resolves the location when Execute runs.
-    _outputLocation = output.LocateBytes();
+    // Demands the output is byte-addressable now (throws otherwise). The
+    // engine writes where the view says when Execute runs: into a stage when
+    // the output's checks run at write and its binding stages, so they judge
+    // the result before it is published.
+    _ = output.LocateBytes();
 
     // Project TOut's declared schema into the columns the SQL result is
     // verified against. An unmappable output schema is a wiring bug at
     // the author's call site, so it throws here rather than surfacing
     // later as a confusing runtime mismatch.
     var outputProjection = DuckDbDeclaredSchema.Project<TOut>();
-    _expectedColumns = outputProjection.Columns
+    _expectedColumns =
+      outputProjection.Columns
       ?? throw new ArgumentException(
-        $"Output schema for this DuckDB transform can't be verified: "
-        + outputProjection.Problem,
+        $"Output schema for this DuckDB transform can't be verified: " + outputProjection.Problem,
         nameof(output)
       );
 
@@ -180,8 +195,8 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
   /// <summary>The input relation bindings, in wire-up order.</summary>
   public IReadOnlyList<DuckDbInputRelation> InputRelations => _relations;
 
-  /// <summary>The output item the result is written to.</summary>
-  public IItem<IEnumerable<TOut>> Output { get; }
+  /// <summary>The in-place view of the output item the result is written to.</summary>
+  public InPlaceView<IEnumerable<TOut>> Output { get; }
 
   /// <inheritdoc/>
   public IReadOnlyList<IItem> Inputs { get; }
@@ -210,6 +225,10 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
   /// offers for a fixed query, engine version, and write options.
   /// </remarks>
   public string? CodeVersion => MachineryCodeVersion;
+
+  /// <inheritdoc/>
+  /// <remarks><c>null</c>: the SQL and engine reduce to <see cref="DeclaredCacheIdentity"/>.</remarks>
+  public Caching.StepUncacheableReason? DeclaredUncacheableReason => null;
 
   /// <inheritdoc/>
   /// <remarks>
@@ -264,8 +283,8 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
         return failures.Count == 0
           ? ValidationResult.Success()
           : new ValidationResult(
-              failures.Select(f => DuckDbSqlSchemaCheck.ToValidationError(Label, f))
-            );
+            failures.Select(f => DuckDbSqlSchemaCheck.ToValidationError(Label, f))
+          );
       },
       source: $"DuckDbTransformStep[{Label}].Validate"
     );
@@ -284,22 +303,36 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
 
   /// <inheritdoc/>
   /// <remarks>
-  /// Resolves every endpoint's byte location, then hands the whole
+  /// Honors each input's <c>BeforeRead</c> checks on a separate read,
+  /// resolves every endpoint's byte location, then hands the whole
   /// transform to the engine. No item <c>Load()</c>/<c>Save()</c> is
   /// involved — the payload bytes move engine-side only, whether they
-  /// live in local files or behind <c>s3://</c> URIs.
+  /// live in local files or behind <c>s3://</c> URIs. The output's write
+  /// checks are honored as the in-place view says: on a staged output when
+  /// its binding stages, otherwise <c>AfterWrite</c> on a separate read.
   /// </remarks>
-  public FlowIO<FlowUnit> Execute() =>
+  public FlowIO<FlowUnit> Execute(StepRun run) =>
+    _relations
+      .Aggregate(
+        FlowIO.Pure(FlowUnit.Default),
+        (checks, r) => checks.Bind(_ => r.CheckBeforeRead(run))
+      )
+      .Bind(_ => Output.WriteBytes(run, RunEngine));
+
+  /// <summary>Run the transform, writing its result to <paramref name="output"/>.</summary>
+  private FlowIO<FlowUnit> RunEngine(ByteLocation output) =>
     from relations in ResolveRelations()
-    from outputLocation in ResolveEndpoint(Output.Label, _outputLocation)
-    from result in _engine.ExecuteTransform(new DuckDbTransformRequest(
-      StepLabel: Label,
-      Relations: relations,
-      Sql: Sql,
-      OutputLocation: outputLocation,
-      ExpectedColumns: _expectedColumns,
-      Options: _options
-    ))
+    from outputLocation in ResolveEndpoint(Output.Label, FlowIO.Pure(output))
+    from result in _engine.ExecuteTransform(
+      new DuckDbTransformRequest(
+        StepLabel: Label,
+        Relations: relations,
+        Sql: Sql,
+        OutputLocation: outputLocation,
+        ExpectedColumns: _expectedColumns,
+        Options: _options
+      )
+    )
     select FlowUnit.Default;
 
   // ── Cache identity ──────────────────────────────────────────────────────
@@ -313,9 +346,12 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
   private string ComposeCacheIdentity()
   {
     var sqlHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Sql)));
-    var bindings = string.Join(",", _relations
-      .OrderBy(r => r.RelationName, StringComparer.Ordinal)
-      .Select(r => $"{r.RelationName}={r.Item.Label}"));
+    var bindings = string.Join(
+      ",",
+      _relations
+        .OrderBy(r => r.RelationName, StringComparer.Ordinal)
+        .Select(r => $"{r.RelationName}={r.Item.Label}")
+    );
     var rowGroupSize = _options.RowGroupSize is { } size
       ? size.ToString(CultureInfo.InvariantCulture)
       : "engine-default";
@@ -360,15 +396,17 @@ public sealed class DuckDbTransformStep<TOut> : IStepNode, IDuckDbTransformDescr
     string itemLabel,
     FlowIO<ByteLocation> location
   ) =>
-    location.Bind(resolved => resolved.Match(
-      onLocalFile: local => FlowIO.Pure<ByteLocation>(local),
-      onRemoteUri: remote =>
-        string.Equals(remote.Uri.Scheme, "s3", StringComparison.OrdinalIgnoreCase)
-          ? FlowIO.Pure<ByteLocation>(remote)
-          : FlowIO.Fail<ByteLocation>(
+    location.Bind(resolved =>
+      resolved.Match(
+        onLocalFile: local => FlowIO.Pure<ByteLocation>(local),
+        onRemoteUri: remote =>
+          string.Equals(remote.Uri.Scheme, "s3", StringComparison.OrdinalIgnoreCase)
+            ? FlowIO.Pure<ByteLocation>(remote)
+            : FlowIO.Fail<ByteLocation>(
               new RuntimeError.ExtensionError(
                 new DuckDbRuntimeError.RemoteBytesUnsupported(itemLabel, remote.Uri)
-              ))
-    ));
-
+              )
+            )
+      )
+    );
 }

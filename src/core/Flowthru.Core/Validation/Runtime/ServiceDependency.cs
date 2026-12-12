@@ -2,7 +2,7 @@ namespace Flowthru.Validation.Runtime;
 
 /// <summary>
 /// Language-agnostic identity of a runtime service a step depends on.
-/// Used as the element type of <see cref="IStepNode.ServiceDependencies"/>
+/// Used as the element type of <see cref="Flowthru.Data.Catalog.INode.ServiceDependencies"/>
 /// and the carrier through which the pre-flight inspector pipeline
 /// resolves and probes services. Core ships the <see cref="CSharp"/>
 /// variant; extensions add their own variants via the open
@@ -61,7 +61,7 @@ public abstract record ServiceDependency
 
   /// <summary>
   /// A C# service identified by an interface or class type, classified
-  /// as <em>observation-only</em>: its calls don't affect the step's
+  /// as <em>cache-neutral</em>: its calls don't affect the step's
   /// output values, only the IO timeline. DI resolution is identical
   /// to <see cref="CSharp"/> — the <see cref="ServiceType"/> is the
   /// lookup key used against the host's
@@ -84,7 +84,7 @@ public abstract record ServiceDependency
   /// uncacheabilises every Flow in the workspace.
   /// </para>
   /// </remarks>
-  public sealed record ObservationOnly(Type ServiceType) : ServiceDependency
+  public sealed record CacheNeutral(Type ServiceType) : ServiceDependency
   {
     /// <inheritdoc/>
     public override string DagId => ServiceType.FullName ?? ServiceType.Name;
@@ -94,8 +94,8 @@ public abstract record ServiceDependency
   }
 
   /// <summary>Build a <see cref="CSharp"/> ref from a generic type parameter.</summary>
-  public static ServiceDependency Of<TService>() where TService : class =>
-    new CSharp(typeof(TService));
+  public static ServiceDependency Of<TService>()
+    where TService : class => new CSharp(typeof(TService));
 
   /// <summary>Build a <see cref="CSharp"/> ref from a runtime <see cref="Type"/>.</summary>
   public static ServiceDependency Of(Type serviceType) => new CSharp(serviceType);

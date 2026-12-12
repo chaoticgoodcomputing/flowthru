@@ -33,11 +33,7 @@ public static class TrainModelStep
   /// <c>appsettings.json</c> invalidates this step's cached output.
   /// </summary>
   public static Func<
-    (
-      IEnumerable<FeatureVectorSchema>,
-      IEnumerable<TargetLabelSchema>,
-      Options
-    ),
+    (IEnumerable<FeatureVectorSchema>, IEnumerable<TargetLabelSchema>, Options),
     ModelWeightsSchema
   > Create(ILogger logger) =>
     input =>
@@ -55,8 +51,12 @@ public static class TrainModelStep
 
       logger.LogInformation(
         "Training one-vs-rest logistic regression on {Samples} samples "
-        + "× {Features} features × {Classes} classes ({Iters} iters, lr={LR})",
-        numSamples, numFeatures, numClasses, numIterations, learningRate
+          + "× {Features} features × {Classes} classes ({Iters} iters, lr={LR})",
+        numSamples,
+        numFeatures,
+        numClasses,
+        numIterations,
+        learningRate
       );
       var stopwatch = Stopwatch.StartNew();
 
@@ -97,7 +97,8 @@ public static class TrainModelStep
           for (var i = 0; i < numSamples; i++)
           {
             z[i] = 0;
-            for (var j = 0; j < numFeatures + 1; j++) z[i] += X[i, j] * theta[j];
+            for (var j = 0; j < numFeatures + 1; j++)
+              z[i] += X[i, j] * theta[j];
           }
           var h = z.Select(Sigmoid).ToArray();
 
@@ -105,10 +106,12 @@ public static class TrainModelStep
           for (var j = 0; j < numFeatures + 1; j++)
           {
             gradient[j] = 0;
-            for (var i = 0; i < numSamples; i++) gradient[j] += X[i, j] * (h[i] - y[i]);
+            for (var i = 0; i < numSamples; i++)
+              gradient[j] += X[i, j] * (h[i] - y[i]);
             gradient[j] /= numSamples;
           }
-          for (var j = 0; j < numFeatures + 1; j++) theta[j] -= learningRate * gradient[j];
+          for (var j = 0; j < numFeatures + 1; j++)
+            theta[j] -= learningRate * gradient[j];
         }
         weights.Add(theta);
       }
@@ -126,7 +129,8 @@ public static class TrainModelStep
 
       stopwatch.Stop();
       logger.LogInformation(
-        "Training completed in {Elapsed:F0} ms", stopwatch.Elapsed.TotalMilliseconds
+        "Training completed in {Elapsed:F0} ms",
+        stopwatch.Elapsed.TotalMilliseconds
       );
 
       return new ModelWeightsSchema
@@ -143,21 +147,25 @@ public static class TrainModelStep
   public class Tests : FUnitContext
   {
     private static IEnumerable<FeatureVectorSchema> SampleFeatures(int count) =>
-      Enumerable.Range(0, count).Select(i => new FeatureVectorSchema
-      {
-        SepalLength = 5.0 + i * 0.1,
-        SepalWidth = 3.0,
-        PetalLength = 1.5 + i * 0.05,
-        PetalWidth = 0.3,
-      });
+      Enumerable
+        .Range(0, count)
+        .Select(i => new FeatureVectorSchema
+        {
+          SepalLength = 5.0 + i * 0.1,
+          SepalWidth = 3.0,
+          PetalLength = 1.5 + i * 0.05,
+          PetalWidth = 0.3,
+        });
 
     private static IEnumerable<TargetLabelSchema> SampleLabels(int count) =>
-      Enumerable.Range(0, count).Select(i => new TargetLabelSchema
-      {
-        Setosa = i % 3 == 0 ? 1.0 : 0.0,
-        Versicolor = i % 3 == 1 ? 1.0 : 0.0,
-        Virginica = i % 3 == 2 ? 1.0 : 0.0,
-      });
+      Enumerable
+        .Range(0, count)
+        .Select(i => new TargetLabelSchema
+        {
+          Setosa = i % 3 == 0 ? 1.0 : 0.0,
+          Versicolor = i % 3 == 1 ? 1.0 : 0.0,
+          Virginica = i % 3 == 2 ? 1.0 : 0.0,
+        });
 
     [FUnitStepTest(typeof(TrainModelStep))]
     public void ReturnsWeightsWithCorrectShape()
@@ -172,7 +180,7 @@ public static class TrainModelStep
 
       Assert.That(model.NumFeatures, Is.EqualTo(4));
       Assert.That(model.NumClasses, Is.EqualTo(3));
-      Assert.That(model.Weights.Length, Is.EqualTo((4 + 1) * 3));
+      Assert.That(model.Weights.Count, Is.EqualTo((4 + 1) * 3));
     }
 
     [FUnitStepTest(typeof(TrainModelStep))]
@@ -181,8 +189,12 @@ public static class TrainModelStep
       var trainX = SampleFeatures(6);
       var trainY = SampleLabels(6);
 
-      Assert.DoesNotThrow(() =>
-        Invoke(Create(NullLogger.Instance), (trainX, trainY, new Options { NumTrainIter = 1, LearningRate = 0.001 }))
+      Assert.DoesNotThrow(
+        () =>
+          Invoke(
+            Create(NullLogger.Instance),
+            (trainX, trainY, new Options { NumTrainIter = 1, LearningRate = 0.001 })
+          )
       );
     }
   }

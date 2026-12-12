@@ -46,7 +46,7 @@ public static class FixtureLoggingStep
 /// a <c>[FlowthruStep]</c> class declares
 /// <see cref="ILogger"/> as a parameter on its <c>Create()</c>
 /// factory; the source generator extracts it as a
-/// <see cref="ServiceDependency.ObservationOnly"/>; the host
+/// <see cref="ServiceDependency.CacheNeutral"/>; the host
 /// resolves it through DI; the step's logged lines hit the captured
 /// provider.
 /// </summary>
@@ -56,31 +56,35 @@ public class StepLoggerInjectionTests
   public sealed class TestCatalog : CatalogAbstract
   {
     public IItem<IEnumerable<int>> Input =>
-      CreateItem(() => ItemFactory.Singleton.Memory<IEnumerable<int>>("sli-input"));
+      Declare(Item.Of<IEnumerable<int>>("sli-input").Bind(b => b.Memory()));
 
     public IItem<IEnumerable<int>> Output =>
-      CreateItem(() => ItemFactory.Singleton.Memory<IEnumerable<int>>("sli-output"));
+      Declare(Item.Of<IEnumerable<int>>("sli-output").Bind(b => b.Memory()));
   }
 
   [Test]
-  public void SourceGenerator_ExtractsILoggerParameter_AsObservationOnlyServiceDependency()
+  public void SourceGenerator_ExtractsILoggerParameter_AsCacheNeutralServiceDependency()
   {
     // The [FlowthruStep] generator inspects Create() parameter types
     // and registers interface-typed params as ServiceDependencies on the
     // step's metadata. ILogger (non-generic) must round-trip through
     // this path so the engine's shared "Flowthru"-category logger is
     // resolvable at flow-construction time — AND it must be emitted
-    // as the ObservationOnly variant so the cache planner
+    // as the CacheNeutral variant so the cache planner
     // doesn't cascade uncacheability from steps that only declare a
     // logger.
     var entry = StepMetadataRegistry.TryGetEntry(typeof(FixtureLoggingStep));
-    Assert.That(entry, Is.Not.Null,
-      "ModuleInitializer should have registered the fixture step before any test runs.");
     Assert.That(
-      entry!.Services.OfType<ServiceDependency.ObservationOnly>()
+      entry,
+      Is.Not.Null,
+      "ModuleInitializer should have registered the fixture step before any test runs."
+    );
+    Assert.That(
+      entry!
+        .Services.OfType<ServiceDependency.CacheNeutral>()
         .Any(r => r.ServiceType == typeof(ILogger)),
       Is.True,
-      "Step metadata must record ILogger as an ObservationOnly ServiceDependency. Found: "
+      "Step metadata must record ILogger as a CacheNeutral ServiceDependency. Found: "
         + string.Join(", ", entry.Services.Select(s => $"{s.GetType().Name}({s.DisplayName})"))
     );
   }
@@ -103,16 +107,19 @@ public class StepLoggerInjectionTests
         "step-log",
         (catalog, stepLogger) =>
         {
-          catalog.Input.Save(new[] { 1, 0, 2, 0, 3 }.AsEnumerable())
-            .Run().GetAwaiter().GetResult();
-          return FlowBuilder.CreateFlow("step-log", p =>
-            p.AddStep<IEnumerable<int>, IEnumerable<int>>(
-              "filter-zeros",
-              FixtureLoggingStep.Create(stepLogger),
-              catalog.Input,
-              catalog.Output)
+          catalog.Input.Save(new[] { 1, 0, 2, 0, 3 }.AsEnumerable()).Run().GetAwaiter().GetResult();
+          return FlowBuilder.CreateFlow(
+            "step-log",
+            p =>
+              p.AddStep<IEnumerable<int>, IEnumerable<int>>(
+                "filter-zeros",
+                FixtureLoggingStep.Create(stepLogger),
+                catalog.Input,
+                catalog.Output
+              )
           );
-        });
+        }
+      );
     });
 
     await using var sp = services.BuildServiceProvider();
@@ -121,15 +128,17 @@ public class StepLoggerInjectionTests
     Assert.That(result.IsSuccess, Is.True);
 
     var flowthruLogs = capture.EntriesForCategory("Flowthru").ToList();
-    Assert.That(flowthruLogs, Is.Not.Empty,
+    Assert.That(
+      flowthruLogs,
+      Is.Not.Empty,
       "Step's logger should write under the shared 'Flowthru' category. "
-      + "Captured categories: "
-      + string.Join(", ", capture.Entries.Select(e => e.Category).Distinct())
+        + "Captured categories: "
+        + string.Join(", ", capture.Entries.Select(e => e.Category).Distinct())
     );
     Assert.That(
       flowthruLogs.Any(e =>
-        e.Level == LogLevel.Warning
-        && e.Message.Contains("Dropped 2 zero rows")),
+        e.Level == LogLevel.Warning && e.Message.Contains("Dropped 2 zero rows")
+      ),
       Is.True,
       "Step should emit a Warning naming the dropped-row count. Got: "
         + string.Join(" | ", flowthruLogs.Select(e => $"[{e.Level}] {e.Message}"))
@@ -155,23 +164,28 @@ public class StepLoggerInjectionTests
         "shared",
         (catalog, stepLogger) =>
         {
-          catalog.Input.Save(new[] { 0, 1 }.AsEnumerable())
-            .Run().GetAwaiter().GetResult();
-          return FlowBuilder.CreateFlow("shared", p =>
-            p.AddStep<IEnumerable<int>, IEnumerable<int>>(
-              "filter-zeros",
-              FixtureLoggingStep.Create(stepLogger),
-              catalog.Input,
-              catalog.Output)
+          catalog.Input.Save(new[] { 0, 1 }.AsEnumerable()).Run().GetAwaiter().GetResult();
+          return FlowBuilder.CreateFlow(
+            "shared",
+            p =>
+              p.AddStep<IEnumerable<int>, IEnumerable<int>>(
+                "filter-zeros",
+                FixtureLoggingStep.Create(stepLogger),
+                catalog.Input,
+                catalog.Output
+              )
           );
-        });
+        }
+      );
     });
 
     await using var sp = services.BuildServiceProvider();
     await sp.GetRequiredService<IFlowthruService>().RunAsync();
 
     var categories = capture.Entries.Select(e => e.Category).Distinct().ToList();
-    Assert.That(categories, Is.EqualTo(new[] { "Flowthru" }),
+    Assert.That(
+      categories,
+      Is.EqualTo(new[] { "Flowthru" }),
       "Engine and step logs must share the single 'Flowthru' category. Categories seen: "
         + string.Join(", ", categories)
     );
@@ -180,10 +194,12 @@ public class StepLoggerInjectionTests
     Assert.That(
       sharedCategoryLogs.Any(e => e.Message.Contains("→ Running")),
       Is.True,
-      "Engine run-start log should appear under the shared 'Flowthru' category.");
+      "Engine run-start log should appear under the shared 'Flowthru' category."
+    );
     Assert.That(
       sharedCategoryLogs.Any(e => e.Message.Contains("Dropped")),
       Is.True,
-      "Step LogWarning should appear under the same shared 'Flowthru' category.");
+      "Step LogWarning should appear under the same shared 'Flowthru' category."
+    );
   }
 }

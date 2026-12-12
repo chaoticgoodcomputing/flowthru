@@ -1,4 +1,5 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Step;
 using Flowthru.Step.Python;
 using Flowthru.Validation.Runtime;
 
@@ -63,7 +64,7 @@ public static partial class PythonStepFactory
   /// <see cref="PythonCodeVersion.Derive(string?, string?, string?)"/>
   /// from the <c>.py</c> source path, interpreter version, and
   /// dependency manifest. When null the step's
-  /// <see cref="IStepNode.CodeVersion"/> stays null and downstream
+  /// <see cref="Flowthru.Step.IStepNode.CodeVersion"/> stays null and downstream
   /// cache-plan consumers treat it as cache-miss.
   /// </param>
   public static FlowBuilder AddPythonStep<TIn, TOut>(
@@ -80,16 +81,20 @@ public static partial class PythonStepFactory
     where TIn : notnull
     where TOut : notnull
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
     if (string.IsNullOrWhiteSpace(label))
       throw new ArgumentException("Label cannot be null or whitespace.", nameof(label));
     if (string.IsNullOrWhiteSpace(module))
       throw new ArgumentException("Module name cannot be null or whitespace.", nameof(module));
     if (string.IsNullOrWhiteSpace(function))
       throw new ArgumentException("Function name cannot be null or whitespace.", nameof(function));
-    if (input is null) throw new ArgumentNullException(nameof(input));
-    if (output is null) throw new ArgumentNullException(nameof(output));
-    if (executor is null) throw new ArgumentNullException(nameof(executor));
+    if (input is null)
+      throw new ArgumentNullException(nameof(input));
+    if (output is null)
+      throw new ArgumentNullException(nameof(output));
+    if (executor is null)
+      throw new ArgumentNullException(nameof(executor));
 
     // Auto-derive a CodeVersion when the @step(cacheable=True)
     // decorator opted this step in (the source generator emits a
@@ -117,8 +122,8 @@ public static partial class PythonStepFactory
       transform: in_ => executor.Invoke<TIn, TOut>(module, function, in_),
       inputs: new[] { (IItem)input },
       outputs: new[] { (IItem)output },
-      loadInputs: () => input.Load(),
-      saveOutputs: out_ => output.Save(out_),
+      loadInputs: run => StepInputs.Load(run, input),
+      saveOutputs: (run, out_) => StepOutputs.Save(run, StepOutputs.Of(output, out_)),
       serviceDependencies: services,
       // FlowLabel is stamped by FlowBuilder.Add via IStepNode.OnAddedToFlow —
       // we no longer thread `flowLabel: builder.Label` through every factory,

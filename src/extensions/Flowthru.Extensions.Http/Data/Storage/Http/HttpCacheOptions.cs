@@ -3,7 +3,7 @@ namespace Flowthru.Data.Storage.Http;
 /// <summary>
 /// Configuration for local-disk caching of HTTP responses. When set
 /// on <see cref="HttpOptions.Cache"/>,
-/// <see cref="HttpStorageMediumProvider"/> returns a
+/// <see cref="HttpMediumFactory"/> builds a
 /// <see cref="CachedHttpStorageMedium"/> that persists response
 /// bodies to disk and uses HTTP conditional-GET semantics
 /// (<c>ETag</c> / <c>If-None-Match</c>, <c>Last-Modified</c> /

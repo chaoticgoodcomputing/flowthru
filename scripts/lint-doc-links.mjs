@@ -1,20 +1,19 @@
 #!/usr/bin/env node
 /**
- * Deterministic internal-link audit for hand-authored docs. The merge-gating
- * link check (docs:_test:link-audit) — a PURE function of the docs source, so
- * NX caches it honestly and it returns the same result locally and in CI,
- * unlike the Starlight build validator (incremental-cache-sensitive, and it
- * skips relative links entirely under errorOnRelativeLinks:false).
+ * Deterministic internal-link audit for hand-authored docs. The repo's only
+ * internal-link check, and merge-gating (docs:_test:link-audit) — a PURE
+ * function of the docs source, so NX caches it honestly and it returns the
+ * same result locally and in CI.
  *
- * Link convention (enforced here, resolved by the ingest interceptor):
+ * Link convention (enforced here):
  *   - REPO-ROOT-ANCHORED (`/docs/...`, `/src/...`, `/CONTRIBUTING.md`): the
  *     target must exist — a docs page for `/docs/...`, a real repo file/dir
- *     otherwise (the ingest interceptor rewrites the latter to a GitHub URL).
+ *     otherwise.
  *   - FILE-LOCAL DOWNWARD (`sibling.md`, `sub/page.md`, `./x.md`): resolves
  *     relative to the file; the target page must exist.
  *   - UPWARD `..` IS BANNED. It's the fragile, ambiguous form (how many levels?
  *     breaks on move) — anchor at the repo root instead. Both allowed forms
- *     render correctly on GitHub *and* on the deployed site.
+ *     render correctly on GitHub.
  *   - External (http/https/mailto) and pure-anchor (#x) links are skipped.
  *   - Links inside fenced or inline code are ignored.
  */
@@ -25,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { maskCode } from './lib/markdown-code.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const SECTIONS = ['docs/tutorials', 'docs/guides', 'docs/explanation'];
+const SECTIONS = ['docs/tutorials', 'docs/guides', 'docs/explanation', 'docs/diagnostics'];
 const LINK_RE = /\]\(([^)]+)\)/g;
 
 function walk(dir, out = []) {
@@ -39,7 +38,7 @@ function walk(dir, out = []) {
   return out;
 }
 
-// Does a path resolve to a real Starlight page? (exact .md file, dir/index.md, or name.md)
+// Does a path resolve to a real docs page? (exact .md file, dir/index.md, or name.md)
 function pageExists(abs) {
   if (existsSync(abs) && statSync(abs).isFile()) return true;
   if (existsSync(join(abs, 'index.md'))) return true;

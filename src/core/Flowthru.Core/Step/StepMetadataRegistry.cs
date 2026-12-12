@@ -51,7 +51,8 @@ public static class StepMetadataRegistry
   public sealed record Entry(string CodeVersion, IReadOnlyList<ServiceDependency> Services);
 
   private static readonly ConcurrentDictionary<Type, Entry> _entriesByType = new();
-  private static readonly IReadOnlyList<ServiceDependency> _noServices = Array.Empty<ServiceDependency>();
+  private static readonly IReadOnlyList<ServiceDependency> _noServices =
+    Array.Empty<ServiceDependency>();
 
   /// <summary>
   /// Register a (<paramref name="stepType"/>, <paramref name="codeVersion"/>,
@@ -66,10 +67,13 @@ public static class StepMetadataRegistry
   public static void Register(
     Type stepType,
     string codeVersion,
-    IReadOnlyList<ServiceDependency>? services = null)
+    IReadOnlyList<ServiceDependency>? services = null
+  )
   {
-    if (stepType is null) throw new ArgumentNullException(nameof(stepType));
-    if (codeVersion is null) throw new ArgumentNullException(nameof(codeVersion));
+    if (stepType is null)
+      throw new ArgumentNullException(nameof(stepType));
+    if (codeVersion is null)
+      throw new ArgumentNullException(nameof(codeVersion));
     _entriesByType[stepType] = new Entry(codeVersion, services ?? _noServices);
   }
 
@@ -81,7 +85,8 @@ public static class StepMetadataRegistry
   /// </summary>
   public static string? TryGet(Type stepType)
   {
-    if (stepType is null) throw new ArgumentNullException(nameof(stepType));
+    if (stepType is null)
+      throw new ArgumentNullException(nameof(stepType));
     return _entriesByType.TryGetValue(stepType, out var entry) ? entry.CodeVersion : null;
   }
 
@@ -94,7 +99,8 @@ public static class StepMetadataRegistry
   /// </summary>
   public static IReadOnlyList<ServiceDependency> TryGetServices(Type stepType)
   {
-    if (stepType is null) throw new ArgumentNullException(nameof(stepType));
+    if (stepType is null)
+      throw new ArgumentNullException(nameof(stepType));
     return _entriesByType.TryGetValue(stepType, out var entry) ? entry.Services : _noServices;
   }
 
@@ -105,7 +111,8 @@ public static class StepMetadataRegistry
   /// </summary>
   public static Entry? TryGetEntry(Type stepType)
   {
-    if (stepType is null) throw new ArgumentNullException(nameof(stepType));
+    if (stepType is null)
+      throw new ArgumentNullException(nameof(stepType));
     return _entriesByType.TryGetValue(stepType, out var entry) ? entry : null;
   }
 

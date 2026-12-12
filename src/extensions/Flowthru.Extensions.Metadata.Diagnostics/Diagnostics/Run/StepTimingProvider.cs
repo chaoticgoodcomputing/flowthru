@@ -30,43 +30,53 @@ public sealed class StepTimingProvider : IPostRunMetadataProvider
 
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Emit(FlowRunMetadataContext ctx) =>
-    FlowIO.Lift(() =>
-    {
-      if (!_options.Enabled || _logger is null) return FlowUnit.Default;
-
-      var succeeded = ctx.Result.StepResults
-        .OfType<StepResult.Succeeded>()
-        .ToList();
-      if (succeeded.Count == 0) return FlowUnit.Default;
-
-      if (_options.TopSlowest > 0)
+    FlowIO.Lift(
+      () =>
       {
-        var slowest = succeeded
-          .OrderByDescending(s => s.Duration)
-          .Take(_options.TopSlowest)
-          .ToList();
+        if (!_options.Enabled || _logger is null)
+          return FlowUnit.Default;
 
-        _logger.LogInformation(
-          "Diagnostics.StepTimings — top {Count} slowest steps:", slowest.Count);
-        foreach (var step in slowest)
+        var succeeded = ctx.Result.StepResults.OfType<StepResult.Succeeded>().ToList();
+        if (succeeded.Count == 0)
+          return FlowUnit.Default;
+
+        if (_options.TopSlowest > 0)
         {
+          var slowest = succeeded
+            .OrderByDescending(s => s.Duration)
+            .Take(_options.TopSlowest)
+            .ToList();
+
           _logger.LogInformation(
-            "  {StepLabel,-40} {Duration,8:F3}s",
-            step.StepLabel, step.Duration.TotalSeconds);
+            "Diagnostics.StepTimings — top {Count} slowest steps:",
+            slowest.Count
+          );
+          foreach (var step in slowest)
+          {
+            _logger.LogInformation(
+              "  {StepLabel,-40} {Duration,8:F3}s",
+              step.StepLabel,
+              step.Duration.TotalSeconds
+            );
+          }
         }
-      }
 
-      if (_options.SlowThreshold is { } threshold)
-      {
-        var overThreshold = succeeded.Where(s => s.Duration > threshold).ToList();
-        foreach (var step in overThreshold)
+        if (_options.SlowThreshold is { } threshold)
         {
-          _logger.LogWarning(
-            "Diagnostics.StepTimings — step {StepLabel} exceeded threshold "
-            + "({Duration:F3}s > {Threshold:F3}s)",
-            step.StepLabel, step.Duration.TotalSeconds, threshold.TotalSeconds);
+          var overThreshold = succeeded.Where(s => s.Duration > threshold).ToList();
+          foreach (var step in overThreshold)
+          {
+            _logger.LogWarning(
+              "Diagnostics.StepTimings — step {StepLabel} exceeded threshold "
+                + "({Duration:F3}s > {Threshold:F3}s)",
+              step.StepLabel,
+              step.Duration.TotalSeconds,
+              threshold.TotalSeconds
+            );
+          }
         }
-      }
-      return FlowUnit.Default;
-    }, source: "Diagnostics.StepTimings");
+        return FlowUnit.Default;
+      },
+      source: "Diagnostics.StepTimings"
+    );
 }

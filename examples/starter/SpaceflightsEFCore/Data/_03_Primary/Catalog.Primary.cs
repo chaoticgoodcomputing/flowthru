@@ -9,9 +9,11 @@ namespace SpaceflightsEFCore.Data;
 public partial class Catalog
 {
   public IItem<IEnumerable<ModelInputTableSchema>> ModelInputTable =>
-    CreateItem(() => Item.Of<IEnumerable<ModelInputTableSchema>>("ModelInputTable")
-      .EFCoreTable<ModelInputTableSchema, SpaceflightsDbContext>()
-      .WithContextFactory(_contextFactory)
-      .WithQuery(q => q.OrderBy(r => r.ShuttleId))
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<ModelInputTableSchema>>("ModelInputTable")
+        .CheckWriteTarget()
+        .Bind(b =>
+          b.Using<SpaceflightsDbContext>().EFCoreTable().WithQuery(q => q.OrderBy(r => r.ShuttleId))
+        )
+    );
 }

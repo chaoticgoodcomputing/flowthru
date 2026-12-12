@@ -39,17 +39,25 @@ services.AddFlowthru(configuration, b =>
 });
 ```
 
-Wire a transform between Parquet items:
+Wire a transform between Parquet items. The engine reads and writes the items' bytes where they
+live, so each endpoint is the item's in-place view (`.InPlace()`), and each item's declaration
+opts into `.ByteAddressable()` (a missing opt-in is a build error, FT1414):
 
 ```csharp
+// In the Catalog:
+public IItem<IEnumerable<Event>> Events =>
+  Declare(Item.Of<IEnumerable<Event>>("Events")
+    .ByteAddressable()
+    .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("raw/events.parquet")));
+
 public static BuiltFlow Create(Catalog catalog, IDuckDbEngine engine) =>
   FlowBuilder.CreateFlow("Analytics", flow =>
   {
     // Single input: the relation is named after the item's label.
     flow.AddDuckDbTransform(
       label: "sort_events",
-      input: catalog.Events,
-      output: catalog.SortedEvents,
+      input: catalog.Events.InPlace(),
+      output: catalog.SortedEvents.InPlace(),
       sql: "SELECT * FROM Events ORDER BY Country, OccurredAt",
       engine: engine);
 
@@ -58,10 +66,10 @@ public static BuiltFlow Create(Catalog catalog, IDuckDbEngine engine) =>
       label: "enrich_orders",
       inputs:
       [
-        DuckDbInputRelation.From(catalog.Orders, "orders"),
-        DuckDbInputRelation.From(catalog.Customers, "customers"),
+        DuckDbInputRelation.From(catalog.Orders.InPlace(), "orders"),
+        DuckDbInputRelation.From(catalog.Customers.InPlace(), "customers"),
       ],
-      output: catalog.EnrichedOrders,
+      output: catalog.EnrichedOrders.InPlace(),
       sql: """
         SELECT o.Id, o.Total, c.Region
         FROM orders o JOIN customers c ON o.CustomerId = c.Id
@@ -73,6 +81,12 @@ public static BuiltFlow Create(Catalog catalog, IDuckDbEngine engine) =>
 The SQL's result schema is verified against the output item's declared schema before anything is
 written; a mismatch (missing column, extra column, incompatible type) fails the step with a typed
 schema-mismatch error enumerating every disagreement — the output file is never written.
+
+The endpoints' checks are honored too. Each input's `BeforeRead` checks run on a separate read
+before the engine starts. The output's checks at write judge the result before it is published
+when the output's binding stages (a local Parquet file does: the engine writes to a stage that is
+published or discarded); otherwise its `AfterWrite` checks run on a separate read of the result,
+and a `BeforeWrite` check asked for explicitly fails pre-flight (FT3015).
 
 ## Schema-validated SQL: pre-flight and design-time
 
@@ -118,20 +132,21 @@ property the checks can't model.
 
 ## S3 endpoints
 
-Endpoints don't have to be local files: a Parquet item on an `s3://` path (via
-`Flowthru.Extensions.AWS.S3`'s `UseS3()`) works as a transform input or output unmodified — the
+Endpoints don't have to be local files: a Parquet item bound to an S3 object
+(`b.Parquet().OnS3(bucket).At(key)`, with `Flowthru.Extensions.AWS.S3`'s `UseS3()`) works as a transform input or output unmodified — the
 engine reads inputs with `read_parquet('s3://…')` and writes the output with
 `COPY … TO 's3://…'`, all inside DuckDB's `httpfs` extension. The object bytes move directly
 between the engine and the object store; nothing is staged to a local file, buffered in the CLR,
 or materialized as rows.
 
 ```csharp
-// catalog.Events on "s3://lake/raw/events.parquet", catalog.SortedEvents on
-// "s3://lake/sorted/events.parquet" — the transform wiring is identical:
+// catalog.Events bound with b.Parquet().OnS3("lake").At("raw/events.parquet"),
+// catalog.SortedEvents with .OnS3("lake").At("sorted/events.parquet") —
+// the transform wiring is identical:
 flow.AddDuckDbTransform(
   label: "sort_events",
-  input: catalog.Events,
-  output: catalog.SortedEvents,
+  input: catalog.Events.InPlace(),
+  output: catalog.SortedEvents.InPlace(),
   sql: "SELECT * FROM Events ORDER BY Country, OccurredAt",
   engine: engine);
 ```
@@ -188,8 +203,8 @@ section or code-first via `UseDuckDb(opts => ...)`.
 
 ## Limitations (honest ones)
 
-- **Local files and `s3://` objects only.** An item whose bytes live behind any other remote
-  scheme (`https://`, `ftp://`, …) fails the step with a typed error (`FTDDB4001`).
+- **Local files and S3 objects only.** An item whose bytes live behind any other remote
+  medium fails the step with a typed error (`FTDDB4001`).
   Non-byte-addressable items (memory, database) are rejected at wire-up.
 - **`httpfs` may need the network once.** The bundled engine doesn't statically link `httpfs`,
   so the first S3 transform on a host downloads it unless it was pre-provisioned (see the S3

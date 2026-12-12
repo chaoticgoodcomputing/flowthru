@@ -39,8 +39,11 @@ public class SchemaInterfaceGeneratorTests
       typeof(FlowthruSchemaAttribute).Assembly
     );
 
-    Assert.That(result.GeneratedSources, Is.Empty,
-      "Non-partial schema types must not produce generated source.");
+    Assert.That(
+      result.GeneratedSources,
+      Is.Empty,
+      "Non-partial schema types must not produce generated source."
+    );
   }
 
   // ── Flat schema emission ──────────────────────────────────────────────
@@ -68,8 +71,11 @@ public class SchemaInterfaceGeneratorTests
     Assert.That(emitted, Does.Contain("global::Flowthru.Data.Schema.ITextSerializable"));
     Assert.That(emitted, Does.Contain("global::Flowthru.Data.Schema.IBinarySerializable"));
     Assert.That(emitted, Does.Contain("global::Flowthru.Data.Schema.IStructuredSerializable"));
-    Assert.That(emitted, Does.Not.Contain("global::Flowthru.Data.Schema.INestedSchema"),
-      "A flat schema must not pick up INestedSchema in addition to IFlatSchema.");
+    Assert.That(
+      emitted,
+      Does.Not.Contain("global::Flowthru.Data.Schema.INestedSchema"),
+      "A flat schema must not pick up INestedSchema in addition to IFlatSchema."
+    );
   }
 
   [Test]
@@ -86,8 +92,11 @@ public class SchemaInterfaceGeneratorTests
       """;
 
     var emitted = EmitFirstSource(source);
-    Assert.That(emitted, Does.Contain("global::Flowthru.Data.Schema.IFlatSchema"),
-      "Empty schemas should be classified as flat.");
+    Assert.That(
+      emitted,
+      Does.Contain("global::Flowthru.Data.Schema.IFlatSchema"),
+      "Empty schemas should be classified as flat."
+    );
   }
 
   [Test]
@@ -107,8 +116,11 @@ public class SchemaInterfaceGeneratorTests
       """;
 
     var emitted = EmitFirstSource(source);
-    Assert.That(emitted, Does.Contain("global::Flowthru.Data.Schema.IFlatSchema"),
-      "byte[] should classify as a flat property (Tier 3 opaque blob).");
+    Assert.That(
+      emitted,
+      Does.Contain("global::Flowthru.Data.Schema.IFlatSchema"),
+      "byte[] should classify as a flat property (Tier 3 opaque blob)."
+    );
   }
 
   [Test]
@@ -128,8 +140,11 @@ public class SchemaInterfaceGeneratorTests
       """;
 
     var emitted = EmitFirstSource(source);
-    Assert.That(emitted, Does.Contain("global::Flowthru.Data.Schema.IFlatSchema"),
-      "Enums are scalar regardless of underlying integer type.");
+    Assert.That(
+      emitted,
+      Does.Contain("global::Flowthru.Data.Schema.IFlatSchema"),
+      "Enums are scalar regardless of underlying integer type."
+    );
   }
 
   [Test]
@@ -192,16 +207,31 @@ public class SchemaInterfaceGeneratorTests
       """;
 
     var emitted = EmitFirstSource(source);
-    Assert.That(emitted, Does.Contain("global::Flowthru.Data.Schema.INestedSchema"),
-      "A schema with non-scalar properties should be classified as nested.");
-    Assert.That(emitted, Does.Contain("global::Flowthru.Data.Schema.IStructuredSerializable"),
-      "Nested schemas must still carry IStructuredSerializable.");
-    Assert.That(emitted, Does.Not.Contain("global::Flowthru.Data.Schema.IFlatSchema"),
-      "A nested schema must not pick up IFlatSchema.");
-    Assert.That(emitted, Does.Not.Contain("global::Flowthru.Data.Schema.ITextSerializable"),
-      "Nested schemas should not advertise text serialization.");
-    Assert.That(emitted, Does.Not.Contain("global::Flowthru.Data.Schema.IBinarySerializable"),
-      "Nested schemas should not advertise binary serialization.");
+    Assert.That(
+      emitted,
+      Does.Contain("global::Flowthru.Data.Schema.INestedSchema"),
+      "A schema with non-scalar properties should be classified as nested."
+    );
+    Assert.That(
+      emitted,
+      Does.Contain("global::Flowthru.Data.Schema.IStructuredSerializable"),
+      "Nested schemas must still carry IStructuredSerializable."
+    );
+    Assert.That(
+      emitted,
+      Does.Not.Contain("global::Flowthru.Data.Schema.IFlatSchema"),
+      "A nested schema must not pick up IFlatSchema."
+    );
+    Assert.That(
+      emitted,
+      Does.Not.Contain("global::Flowthru.Data.Schema.ITextSerializable"),
+      "Nested schemas should not advertise text serialization."
+    );
+    Assert.That(
+      emitted,
+      Does.Not.Contain("global::Flowthru.Data.Schema.IBinarySerializable"),
+      "Nested schemas should not advertise binary serialization."
+    );
   }
 
   // ── Manual marker stripping ───────────────────────────────────────────
@@ -226,9 +256,15 @@ public class SchemaInterfaceGeneratorTests
     var emitted = EmitFirstSource(source);
     // Strip whitespace so we only assert on the post-`:` interface list
     // (not the user's own `: IFlatSchema` declaration).
-    var generatedInterfaceList = emitted.Split(new[] { "partial record HasManualMarker :" }, System.StringSplitOptions.None)[1];
-    Assert.That(generatedInterfaceList, Does.Not.Contain("IFlatSchema"),
-      "Manually-applied IFlatSchema must be omitted from the generated interface list.");
+    var generatedInterfaceList = emitted.Split(
+      new[] { "partial record HasManualMarker :" },
+      System.StringSplitOptions.None
+    )[1];
+    Assert.That(
+      generatedInterfaceList,
+      Does.Not.Contain("IFlatSchema"),
+      "Manually-applied IFlatSchema must be omitted from the generated interface list."
+    );
     // The other markers should still appear.
     Assert.That(generatedInterfaceList, Does.Contain("ITextSerializable"));
     Assert.That(generatedInterfaceList, Does.Contain("IBinarySerializable"));
@@ -260,8 +296,11 @@ public class SchemaInterfaceGeneratorTests
       typeof(FlowthruSchemaAttribute).Assembly
     );
 
-    Assert.That(result.GeneratedSources, Is.Empty,
-      "When the user already applied every relevant interface manually, the generator should emit nothing.");
+    Assert.That(
+      result.GeneratedSources,
+      Is.Empty,
+      "When the user already applied every relevant interface manually, the generator should emit nothing."
+    );
   }
 
   // ── FlowthruColumn promotion ──────────────────────────────────────────
@@ -286,8 +325,11 @@ public class SchemaInterfaceGeneratorTests
       """;
 
     var emitted = EmitFirstSource(source);
-    Assert.That(emitted, Does.Contain("global::Flowthru.Data.Schema.IFlatSchema"),
-      "A property carrying [FlowthruColumn] should classify the schema as flat regardless of declared type.");
+    Assert.That(
+      emitted,
+      Does.Contain("global::Flowthru.Data.Schema.IFlatSchema"),
+      "A property carrying [FlowthruColumn] should classify the schema as flat regardless of declared type."
+    );
   }
 
   // ── Hint-name / output shape ──────────────────────────────────────────
@@ -312,11 +354,15 @@ public class SchemaInterfaceGeneratorTests
       typeof(FlowthruSchemaAttribute).Assembly
     );
 
-    var match = result.GeneratedSources
-      .FirstOrDefault(g => g.HintName == "Sentinel.SchemaInterfaces.g.cs");
-    Assert.That(match.Source, Is.Not.Null,
+    var match = result.GeneratedSources.FirstOrDefault(g =>
+      g.HintName == "Sentinel.SchemaInterfaces.g.cs"
+    );
+    Assert.That(
+      match.Source,
+      Is.Not.Null,
       "Hint name should be `{TypeName}.SchemaInterfaces.g.cs`. Generated: "
-      + string.Join(", ", result.GeneratedSources.Select(g => g.HintName)));
+        + string.Join(", ", result.GeneratedSources.Select(g => g.HintName))
+    );
     Assert.That(match.Source, Does.Contain("// <auto-generated/>"));
     Assert.That(match.Source, Does.Contain("#nullable enable"));
     Assert.That(match.Source, Does.Contain("namespace Sample;"));
@@ -331,8 +377,11 @@ public class SchemaInterfaceGeneratorTests
       source,
       typeof(FlowthruSchemaAttribute).Assembly
     );
-    Assert.That(result.GeneratedSources, Is.Not.Empty,
-      "Expected at least one generated file for the given schema source.");
+    Assert.That(
+      result.GeneratedSources,
+      Is.Not.Empty,
+      "Expected at least one generated file for the given schema source."
+    );
     return result.GeneratedSources[0].Source;
   }
 }

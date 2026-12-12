@@ -18,9 +18,6 @@ The split mirrors the Diátaxis quadrants documented in [/docs/CONTRIBUTING.md](
 
 - **`examples/starter/`** — *tutorials.* A single Flowthru concept demonstrated end-to-end in a runnable project. Answers "where do I start?" Each starter should be cloneable: copy the directory, rename the project, modify. No reference to repo-internal paths, no shared infrastructure, no assumptions only valid inside Flowthru's own repo.
 - **`examples/advanced/`** — *how-to-guides.* A composition of multiple concepts or a non-default pattern (DI, distributed, GraphQL, Python interop, environment-based catalogs, library/harness). Answers "how do I do X?" Less templatable; assumes the reader has worked through the relevant starters and is building toward a specific production shape.
-- **`examples/archived/`** — *staging area.* In-progress or half-baked examples that aren't ready to land in `starter/` or `advanced/` yet. Not a graveyard — completed examples move out of `archived/` into the appropriate Diátaxis-aligned dir.
-
-If you're building an example and aren't sure where it lands, start it in `archived/`. Decide on tutorial vs how-to-guide at promotion time.
 
 ## Per-Example Requirements
 
@@ -120,6 +117,25 @@ public static Func<...> Create(ILoggerFactory loggerFactory)
 This is the escape hatch, not the default — most flows are fine with the single shared category.
 
 The full rationale is recorded in the architecture decision records under [`src/core/docs/adr/`](/src/core/docs/adr).
+
+## Built-in Checks on Catalog Items
+
+Every Catalog Item runs "should exist" without declaring it: an Item a Flow reads but doesn't write fails pre-flight when its data or configuration section is missing. Examples don't declare `.CheckExists()` (FT1427 warns about it). The other built-in checks are opt-in, and examples declare them so each one shows the pre-flight behaviour a downstream project should copy:
+
+- **Inputs** (Items no Flow writes: raw datasets, templates, HTTP/GQL/Sheets sources) declare `.CheckConformsToSchema()`, so a dropped column fails pre-flight.
+- **Configuration Items** declare nothing: "should exist" already fails pre-flight on a missing `appsettings` section.
+- **Outputs to a database or remote store** (EF Core tables, Google Sheets, S3) declare `.CheckWriteTarget()`. Its probe has side effects and, for EF Core, also checks the table's columns against the entity. Local file outputs leave it off unless the example is about it.
+- `.CheckEveryRowDeserializes()` reads every row, so it runs only at `--validation-depth deep` or on demand; declare it where an example demonstrates that depth.
+- An input another system writes after the run starts opts out with `.WithoutCheckExists()`.
+
+```csharp
+public IItem<IEnumerable<CompanySchema>> Companies =>
+  Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
+    .CheckConformsToSchema()
+    .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv")));
+```
+
+To run a check at its derived timings and on demand too, write `at: CheckAt.Auto | CheckAt.OnDemand`: `Auto` adds to the timings beside it.
 
 ## README Standards
 
@@ -239,13 +255,34 @@ The `Kedro*` prefix on older projects is historical — they were direct ports o
 
 ## Local State
 
-Flowthru tooling (notably the Inspector) writes per-project local state under `.flowthru/` — pre-flight Manifest snapshots, cache manifests, log archives, user preferences. Every Flowthru project's `.gitignore` should include:
+Flowthru writes per-project local state under `.flowthru/` — pre-flight Manifest snapshots, cache manifests, log archives, user preferences, and by default the recorded metadata. Every Flowthru project's `.gitignore` should include:
 
 ```
 .flowthru/
 ```
 
-The dot-prefix convention matches `.git/`, `.vscode/`, `.idea/`, etc. — anything under `.flowthru/` is Flowthru-owned, regenerable, and never belongs in version control.
+The dot-prefix convention matches `.git/`, `.vscode/`, `.idea/`, etc. — anything under `.flowthru/` is Flowthru-owned and never belongs in version control.
+
+Everything under `.flowthru/` is regenerable cache. Deleting the cache manifest (`.flowthru/cache.json`) costs one cold run: every step re-runs and every item is re-checked. Flowthru never writes over a manifest a newer Flowthru wrote, or one it can't read; it fails pre-flight with [FT3014](/docs/diagnostics/FT3014.md) instead.
+
+**Durable state is the exception.** Flowthru records some state no run can regenerate: which checks each item's stored data failed: an `AfterWrite` check that couldn't be withheld, or one `flowthru check` ran (invalid-item marks). It lives in each catalog's *recorded metadata*, which defaults to `.flowthru/metadata.json`, inside the gitignored cache directory. A team that wants the state kept binds it somewhere that isn't gitignored, or that the whole team shares:
+
+```csharp
+// For every catalog that doesn't bind its own (the host):
+flowthru.UseRecordedMetadataStorage(b => b.Json().OnLocal(LocalRoot.Data).At("state/metadata.json"));
+
+// For one catalog (its Catalog Developer):
+protected override IBinding<RecordedMetadata, object, IPersistentMedium>? BindRecordedMetadata(
+  BindingBuilder<RecordedMetadata> b
+) => b.Json().OnLocal(LocalRoot.Data).At("state/spaceflights-metadata.json");
+
+// In the database the catalogs already use (its context calls modelBuilder.AddFlowthruState()):
+flowthru.UseRecordedMetadataStorage(b => b.Json().Using<MyDb>().EFCoreDocument("metadata"));
+```
+
+Recorded metadata must outlive the run, so it is only ever bound to a store that persists: `b.Memory()` doesn't compile there, and a catalog item handed to `UseRecordedMetadataStorage(sp => …)` must be declared `.Persistent()` ([FT1419](/docs/diagnostics/FT1419.md), [FT3033](/docs/diagnostics/FT3033.md)).
+
+Recorded metadata is versioned. After an upgrade changes its version, a run fails pre-flight with [FT3020](/docs/diagnostics/FT3020.md) until `flowthru migrate --apply` upgrades it; a newer or unreadable document fails with [FT3021](/docs/diagnostics/FT3021.md). See [Upgrading recorded state](/docs/guides/upgrading-to-bindings-and-checks.md#upgrading-recorded-state-with-flowthru-migrate).
 
 ## Glossary
 
@@ -264,7 +301,8 @@ _Avoid_: pipeline developer, data engineer (the latter is the broader job title;
 
 **Responsibilities:**
 - Author Catalog classes and per-[[Data category]] partial files (`Catalog.{Category}.cs`)
-- Declare Catalog Items with appropriate backings (CSV, Excel, configuration sections, databases, etc.)
+- Declare Catalog Items with a [[Binding]] for every [[Environment]] (CSV, Excel, configuration sections, databases, etc.), and the [[Check|checks]] and [[Observation|observations]] that state what their data should be
+- Test those checks with [[Item test|item tests]]
 - Handle the "Extract" and "Load" portions of ETL — serializers, storage adapters, schema-format compatibility
 
 _Avoid_: data engineer, ETL developer (Catalog Devs handle Extract and Load only; Transform is the Flow Developer's domain)
@@ -277,6 +315,30 @@ _Avoid_: workflow, job, pipeline (fine as the general data-engineering concept; 
 **Step**: A logical unit of work in a Flow. Like a Jupyter notebook cell with named inputs and named outputs — but composable into a type-validated DAG rather than constrained to a linear order.
 _Avoid_: task, operator, node
 
+**In-place view**: An Item seen as data an engine reads or writes where it lives, without its rows entering .NET: `catalog.Orders.InPlace()`. A DuckDB transform takes in-place views of its inputs and output, and `AddBulkTransfer(source.InPlace(), target.InPlace())` asks for a native transfer that fails pre-flight rather than falling back to streaming. The Item's checks still run: before a read in place on a separate read, and on a write in place either on a stage before it's published (when the binding stages the engine's write) or after it on a separate read. Needs an in-place [[Opt-in]] on the declaration; each operation needs a particular one, and FT1414 names it.
+_Avoid_: native view, raw view, byte view
+
+**Staging item**: Where a write to an Item lands first, out of sight of the Item's readers: `catalog.Orders.Staging()`, labelled `Orders.Staging`. An Item declared `.Staged()` has one, its binding derived from the Item's (a file in a hidden `.staging` directory, a table in a `{schema}_staging` schema); `.Staged(b => …)` gives any binding instead, in another store or format. A Step that writes the Item writes its staging item instead, the [[Audit]] judges it there, and Flowthru [[Publish|publishes]] it to the Item. Read it, or hand an engine its in-place view (`catalog.Orders.Staging().InPlace()`), when a Step needs to; writing a staged Item through a view is a build error.
+_Avoid_: scratch item, temp table, shadow item
+
+**Audit**: The checks a [[Staging item]] runs on what was written to it: the Item's own checks, at their usual timings. An `AfterWrite` check that fails there fails the writing Step and marks the staging item invalid, keeping its data for inspection; the Item keeps its old data. There is no separate audit timing.
+_Avoid_: audit timing (there is none: the checks keep their timings), gate
+
+**Publish**: Making written data the Item's, after its checks passed: a [[Staging item]] is published to its Item by a step Flowthru adds after the writing Step (`Publish_Orders`), and a binding's own hidden staging publishes the same way inside one write. Flowthru picks how per pair, before the run: a rename in place, a native copy (an `INSERT … SELECT` inside one database, or a bulk export into a bulk import), or a copy through .NET; `--dry-run` and the run log say which.
+_Avoid_: promote, commit, swap
+
+**Discard**: What happens to staged data when the Step that wrote it fails: a hidden staged write is dropped, and a [[Staging item]] is marked invalid ("discarded") so it is never published.
+_Avoid_: rollback (only some stores can roll back), abort
+
+**Single-writer store**: A store that admits one writer at a time, such as a SQLite file. A Step's staged writes into it share one transaction that holds its only write lock until they [[Publish|publish]], so a Step stages every write into it or none; pre-flight refuses a Step that mixes them (FT3025). Stores that take concurrent writers (PostgreSQL) have no such rule.
+_Avoid_: exclusive store, locked database
+
+**Failed upstream**: The outcome of a Step that didn't run because a Step it depends on, directly or through others, failed (FT4008, naming the failed Steps). The run's other Steps still run. Distinct from Skipped, which means the Step was never due to run: a dry run, or a run stopped by `--stop-on-first-error`.
+_Avoid_: skipped (for a dependent of a failure), cascaded failure
+
+**Transient item**: An intermediate Item declared `.Transient()`: Flowthru clears it after a run that succeeds and keeps it after one that fails, for inspection. `.Transient()` is an [[Opt-in]], so it comes before `.Bind` and the compiler checks that every environment's binding can delete (a local file can; an in-memory Item can't, and needs no clearing).
+_Avoid_: temp item, ephemeral item, scratch
+
 **Wide vs narrow transform (Flow Developer)**: A classification of Step logic. A *narrow* transform produces each output row from one input row at a time (parse, filter, map) and is a natural fit for an ordinary C# Step; a *wide* transform (join, aggregate, global sort, dedup) must see all of its input before it can emit any output — the set-oriented work worth handing to an engine-side SQL Step when the data is large. The Extension Developer entry, [[Wide vs narrow transform (Extension Developer)]], draws the same line by streamability (a wide transform runs in O(input) rather than O(batch) memory) — the same transforms, described by what the *engine* must do rather than what the author must see.
 _Avoid_: blocking step ("blocking" reads as thread semantics in .NET), shuffle (cluster vocabulary; Flowthru is single-node)
 
@@ -286,20 +348,88 @@ _Avoid_: type, model, DTO
 **Catalog**: A named, typed registry of items — data and configuration alike — scoped to a particular concern. A project may host multiple Catalogs; Flows declare which they need, and Steps reference items by name (`catalog.Companies`) without knowing the actual backing (CSV file, config section, database, etc.).
 _Avoid_: repository, data source
 
-**Catalog Item**: A named, typed handle that binds a value — typically a Schema or collection of Schemas — to its backing (CSV file, Excel sheet, config section, etc.). Steps reference Items by name (`catalog.Companies`); the framework loads or saves the value at the right time.
+**Catalog Item**: A named, typed handle that binds a value — typically a Schema or collection of Schemas — to its [[Binding]] (CSV file, Excel sheet, config section, etc.). Steps reference Items by name (`catalog.Companies`); the framework loads or saves the value at the right time.
 _Avoid_: node, slot
 
 **DAG**: The graph structure of a Flow — directed (data flows one way), acyclic (no cycles), and bipartite between Steps and Items. Edges run only between Steps and Items (never Step-to-Step or Item-to-Item), so connecting two Steps requires routing through an intermediate Item.
 _Avoid_: pipeline, workflow graph
 
-**Dry-run mode**: Execution mode that runs all pre-flight checks (DAG validation, external input inspection, etc.) without invoking any Step's actual logic. The result tells you whether the Flow *would* succeed if run for real — no compute, no writes.
+**Dry-run mode**: Execution mode that runs all pre-flight checks (DAG validation, the [[Built-in check|built-in checks]] Items declare, etc.) without invoking any Step's actual logic. The result tells you whether the Flow *would* succeed if run for real — no compute, no writes.
 _Avoid_: dry mode, preview mode, simulation
 
 ### Catalog Developer Vocabulary
+
+**Binding**: Where and how a Catalog Item is stored, declared on the Item with `.Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("raw/companies.csv"))`: a [[Format]] and a [[Medium]], or a store such as `b.Using<ShopDbContext>().EFCoreTable(…)`. A binding is a description: reading it does no I/O and needs no services, so every environment's bindings can be listed and checked before anything connects. Its values can be overridden without a rebuild under `Flowthru:Catalog:<Label>:<Key>`; its type can't. An Item without `.Bind` gets an in-memory binding when it is only an intermediate, and a strict Catalog (`RequireExplicitBindings`) makes a missing `.Bind` a build error (FT1410). FUnit replaces the binding with a fixture and never touches the real one. `flowthru catalog list --env <name>` prints each Item's binding in that environment, naming the configuration key behind each overridden value and redacting secrets.
+_Avoid_: backing, adapter (the live object a binding builds), profile (an earlier design that kept bindings apart from Items)
+
+**Environment**: One case of a Catalog's closed environment type, such as `Development`, `Staging` and `Production` nested in an abstract `Deployment` record. A Catalog that varies derives from `CatalogAbstract<TEnv>` and binds the Items that differ with `.Bind((env, b) => env switch { … })`; a switch that misses a case is a build error (FT0001), so adding an environment asks every divergent Item for a decision. The run's environment comes from `--env`, then `DOTNET_ENVIRONMENT`, then `ASPNETCORE_ENVIRONMENT`, then `Development`; a name with no case fails pre-flight (FT3012). Checks never vary by environment.
+_Avoid_: profile, stage (collides with [[Staging item]]), catalog subclass (the pattern environments replaced)
+
+**Check**: A rule an Item's data should meet, declared on the Item with a "should" label that names it everywhere: `.CheckEach(condition: c => c.Id > 0, label: "ids should be positive")` judges each row, `.Check(…)` a single value or a whole dataset through ODCS-named metrics (`r => r.DuplicateValues(c => c.Id).MustBe(0)`). Severity is `Error` (the default), `Warn` or `Info`. A failure's consequence depends on its [[Check timing]]; a passing result is cached until the check's definition or the Item's data changes. [[Built-in check|Built-in checks]] are checks the binding answers.
+_Avoid_: expectation, assertion, validation (Flowthru's validation is pre-flight as a whole), test (an [[Item test]] tests checks)
+
+**Check timing**: When a [[Check]] runs: a set of `CheckAt` flags passed as `at:` (`PreFlightSample`, `PreFlightFull`, `BeforeWrite`, `AfterWrite`, `BeforeRead`, `OnDemand`, and `Promise` for both writes), or, without `at:`, `Auto`, which Flowthru derives from the Item's role in the run and its binding. `.CheckGroup(at:, group:)` gives several checks one set. A `BeforeWrite` failure fails the Step and nothing is written; an `AfterWrite` failure on data that couldn't be withheld marks the Item invalid, and readers refuse it until it is rewritten or `flowthru check` passes. `flowthru catalog checks --env <name>` prints each check's resolved timings.
+_Avoid_: validation depth (`--validation-depth` picks which pre-flight timings run, not when a check runs), hook
+
+**Observation**: A value an Item records about its data every run, judged by nothing: `.Observe(metric: r => r.Average(c => c.Rating), label: "mean rating")`. Observations never fail a run. Runs and `flowthru check` print them, they're cached beside check results, and an [[Item test]] asserts one with `report.Observed<decimal>(label: "mean rating")`.
+_Avoid_: metric (the lambda an observation applies), check (an observation can't fail), observation-only (the old name of a cache-neutral service dependency, which is unrelated)
+
+**Item test**: An FUnit test of an Item's [[Check|checks]], in a nested `[FUnitItemTests(nameof(Companies))]` class beside the Item. Each method names a fixture file by format (`[CsvFixture("companies_duplicate_ids.csv")]`, `[JsonFixture(…)]`, …), which replaces the Item's binding for that test, and declares the outcome by label: `[Fails(label: "ids should be unique")]` (together, the exact set that fails), `[Passes(…)]`, `[Skips(…)]`, or `[FailsToLoad]`. `[FUnitItemTest]` evaluates rows built in the test instead. Analyzers flag an unknown label (FU200) and a check no test fails (FU201).
+_Avoid_: data test, contract test, fixture test
+
+**Capability**: Something a Catalog Item's binding can do beyond load and save: stream its rows (`.Streamable()`), take a streamed write (`.StreamingSink()`), have a [[Staging item]] (`.Staged()`), say where its bytes live (`.ByteAddressable()`), move its rows natively in bulk (`.BulkExportable()`, `.BulkImportable()`), keep its data past the run (`.Persistent()`), or be cleared after a run that succeeds (`.Transient()`). Byte addressing and the two bulk capabilities are in-place capabilities: any of them gives the Item an [[In-place view]]. An Item has a capability only when its declaration opts in, whatever its storage could do. The Catalog Developer asks for one with an [[Opt-in]]; the compiler then checks that every environment's binding has it.
+_Avoid_: feature, trait (Flowthru's `BindingTraits` are fixed facts about a binding, not capabilities)
+
+**Built-in check**: A structural check the Item's binding answers by probing the store — `.CheckExists()` ("should exist"), `.CheckConformsToSchema()` ("should conform to the schema"), `.CheckEveryRowDeserializes()` ("every row should deserialize") and `.CheckWriteTarget()` ("write target should be reachable"). "Should exist" runs on every Item without declaring it (`.WithoutCheckExists()` opts out); the others are opt-in, declared on the Item like any check. Each takes an optional `at:` and runs only at pre-flight or on demand. A failed one marks the checks after it Skipped.
+_Avoid_: inspection, InspectShallow/InspectDeep (the pre-check names)
 
 **Data category**: A directory under `Data/` indicating where in the Flow lifecycle a Catalog Item sits — `_01_Raw`, `_02_Intermediate`, `_03_Primary`, `_04_Feature`, `_05_ModelInput`, `_06_Models`, `_07_ModelOutput`, `_08_Reporting`. The Catalog is split into `Catalog.{Category}.cs` partial files per category; not every project uses all eight.
 _Avoid_: data layer (collides with three-tier/onion architecture), tier, zone, lake layer
 *Note*: the Core context's `DAG` entry uses "category" in the formal mathematical sense (objects + morphisms); here, "category" is the classification sense (Raw, Models, etc.). Context disambiguates.
 
-**Configuration Item**: A Catalog Item whose backing is a section of `IConfiguration` (typically `appsettings.json`) rather than a data file. Built via `Item.Of<T>(...).FromConfiguration(...).AtSection(...).Build()`; Steps consume Configuration Items the same way they consume any other input — the framework re-reads the bound section and re-invalidates dependent step caches when the config file changes.
+**Configuration Item**: A Catalog Item whose [[Binding]] is a section of `IConfiguration` (typically `appsettings.json`) rather than a data file. Declared with `Declare(Item.Of<T>(...).Bind(b => b.FromConfiguration().AtSection(...)))`; Steps consume Configuration Items the same way they consume any other input — the framework re-reads the bound section and re-invalidates dependent step caches when the config file changes.
 _Avoid_: config, options object, settings
+
+**Recorded metadata**: Durable state Flowthru records about a Catalog's Items that no run can regenerate — which Items are marked invalid, with every Error check their stored data failed (an `AfterWrite` check that couldn't be withheld, or one `flowthru check` ran on an Item a Step writes), so readers refuse them until a Step rewrites them and the checks pass; and the [[Ownership record|ownership records]] of the namespaces and tables runs created. A versioned, bindable document: by default every Catalog shares `.flowthru/metadata.json`, and a Catalog Developer binds their Catalog's elsewhere with `BindRecordedMetadata`. It is always bound to a store that persists (a file, an object, a [[State table]] row), never to memory. Unlike the cache manifest, it is never discarded on a version change; `flowthru migrate` upgrades it.
+_Avoid_: cache (the cache can be thrown away; recorded metadata can't), state file
+
+**Invalid mark**: The [[Recorded metadata]] entry that makes readers refuse an Item: every Error [[Check]] its stored data failed, keyed by check, each with the check's definition and the fingerprint of the data it judged. A Step's write replaces it with that write's results, so a write that passes clears it; `flowthru check` adds the failures it finds on an Item a Step writes and never removes one. Only a rewrite clears a mark: data fixed by hand stays refused, as missing data would.
+_Avoid_: invalid flag, lifting a mark
+
+**State lock**: The lock each [[Recorded metadata]] document carries, so operations never write it over one another. A run that writes holds it shared with other runs; `flowthru check`, `flowthru migrate --apply` and `flowthru clean --apply` hold it alone, so a check never judges an Item while a Step rewrites it. Each holder has a lease it renews: one that stops renewing loses the lock when the lease expires. An operation that finds the lock held is refused (FT3030) unless it was given `--wait <timeout>`. `flowthru unlock` shows who holds it and breaks a holder's lock by id. The lock record lives beside the document (`metadata.json.lock`, or the row keyed `metadata.lock` in a [[State table]]), in any store that implements `ISupportsStateLock`.
+_Avoid_: run lock (checks, migrations and cleans hold it too), mutex, lease (the lease is how long a holder keeps it)
+
+**State table**: The table `modelBuilder.AddFlowthruState()` maps into a `DbContext`, in which Flowthru keeps its own documents ([[Recorded metadata]], the cache manifest) as rows, each bound with `b.Json().Using<TContext>().EFCoreDocument(key)`, and each document's [[State lock]] in the sibling row `<key>.lock`. Part of the context's model, so it appears in the context's migrations; a context without migrations gets it from Flowthru when an operation first takes the state lock.
+_Avoid_: metadata table, Flowthru's database
+
+**Check exit code**: What `flowthru check` exits with. A number from 0 to 125 is how many checked Items are marked invalid ([[Invalid mark]]), capped at 125. 255 means the check couldn't judge everything it was asked to. 0 means no checked Item is refused.
+_Avoid_: failure count (it counts Items, not failed checks)
+
+**Migration (recorded state)**: Upgrading recorded metadata, and any other durable document Flowthru or an extension keeps, to the version the installed Flowthru reads — one version step at a time, with `flowthru migrate` (plan) and `flowthru migrate --apply` (write). Code changes are not migrations in this sense: they go through the analyzers' code fixes.
+_Avoid_: schema migration (suggests database DDL), upgrade (too broad)
+
+**Provisioning**: What a run does before it writes an Item: it creates what the Item needs and is missing, such as a database schema and table, and the tables their foreign keys reference. It only adds: no run drops, alters or empties anything, and a `--dry-run` creates nothing. A failure fails pre-flight (FT3024).
+_Avoid_: ephemeral resource, auto-migration
+
+**Namespace**: A place in a store that holds many Items and can be created and dropped as a whole, with an identity the store guarantees: today a PostgreSQL schema, identified by its object ID. `public` and the system schemas are never Flowthru's.
+_Avoid_: owned schema
+
+**Ownership record**: The [[Recorded metadata]] entry saying a run created a table, or a [[Namespace]] (or a namespace was adopted): which one, its object ID, and the Item it was created for. The only thing that lets `flowthru clean` drop it. Owning a namespace never makes Flowthru own the tables in it.
+_Avoid_: lease, ownership marker
+
+**Clean**: `flowthru clean` lists each table and [[Namespace]] with an [[Ownership record]] that it would drop, and `clean --apply` drops them: the tables first, each only while its object ID still matches, then each namespace left empty. Nothing is dropped with what it holds, so a table no run created survives and keeps its namespace. `clean adopt <items>` records an existing namespace as Flowthru's, so a later clean may drop it once it is empty, and drops nothing.
+_Avoid_: purge, teardown command
+
+**Format**: The half of a file binding that says how the bytes are read and written: `b.Json()`, `b.Csv()`, `b.Parquet()`. A format's capabilities are about its encoding, such as streaming rows. Combined with a [[Medium]] to make a binding: `b.Csv().OnLocal(LocalRoot.Data).At("orders.csv")`.
+_Avoid_: serializer, file type
+
+**Medium**: The half of a file binding that says where the bytes live and how they're reached: a local file under a [[Root]] (`.OnLocal(LocalRoot.Data).At(path)`), or a remote store through its own method (`.OnS3(bucket).At(key)`, `.OnHttp(baseUri).At(path)`). A medium's capabilities are about the store, such as staging a write or exposing the bytes' location. `.AtPath(…)` takes an absolute local path only: a relative one is a build error (FT1421) or fails pre-flight, and a location with a scheme (`s3://`) fails pre-flight.
+_Avoid_: backend, storage (too broad: a database binding is both format and medium)
+
+**Root**: A named directory that local files sit under, the way an S3 object sits in a bucket: `LocalRoot.Data` (shipped by Flowthru) or one a Catalog declares with `LocalRoot.Named("Raw")`. An Item names its root and a path under it (`b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/companies.csv")`); the host says where the root is with `flowthru.BindRoot(LocalRoot.Data, "/srv/data")`, and configuration can move it under `Flowthru:Roots:<Name>`. A root no host binds fails pre-flight (FT3019), naming the Items on it. `flowthru catalog list` shows each local Item's root and the directory it resolved to.
+_Avoid_: data root, base path, data directory
+
+**Opt-in**: A call on an Item's declaration, before `.Bind`, that asks for a [[Capability]]: `Item.Of<IEnumerable<Order>>("Orders").Streamable().Bind(…)`. Opt-ins can come in any order. A view that needs a capability (`catalog.Orders.AsStream()`) is a build error (FT1414) when the declaration doesn't opt in.
+
+**Constraint**: A call on an Item's declaration that limits how Flows may use it, whatever its binding: `.ReadOnly()` (no Step writes it), `.WriteOnly()` (no Step reads it), `.MaxWriters(n)` and `.MaxReaders(n)` (at most `n` Steps use its store at once). A Step that writes a read-only Item, or reads a write-only one, is a build error (FT1102, FT1415), or a pre-flight error (FT3010) where the build can't see the declaration. Unlike an [[Opt-in]], a constraint asks nothing of the binding.
+_Avoid_: restriction (its earlier name), flag, mode

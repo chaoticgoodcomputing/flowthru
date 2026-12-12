@@ -14,8 +14,7 @@ namespace Flowthru.Core.SourceGenerators.Schema;
 internal static class SchemaPropertyClassifier
 {
   private const string IScalarFullName = "Flowthru.Data.Schema.IScalar";
-  private const string ColumnAttributeFullName =
-    "Flowthru.Data.Schema.FlowthruColumnAttribute";
+  private const string ColumnAttributeFullName = "Flowthru.Data.Schema.FlowthruColumnAttribute";
 
   /// <summary>
   /// True if the property type is a flat scalar — serializes to a single
@@ -146,7 +145,8 @@ internal static class SchemaPropertyClassifier
   }
 
   private static bool HasFlowthruColumnAttribute(IPropertySymbol property) =>
-    property.GetAttributes()
+    property
+      .GetAttributes()
       .Any(a => a.AttributeClass?.ToDisplayString() == ColumnAttributeFullName);
 
   private static bool IsRegisteredNewTypeReference(

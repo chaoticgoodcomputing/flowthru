@@ -1,15 +1,15 @@
 # SpaceflightsFUnit Starter
 
 > [!NOTE]
-> How do I unit-test multi-input and options-bound Steps with FUnit?
+> How do I unit-test multi-input Steps and the checks on Catalog Items with FUnit?
 
-This project demonstrates testing Steps that consume tuple inputs (joins) and configuration-bound options with `Flowthru.FUnit`, extending the co-location pattern from IrisFUnit to more complex Step shapes.
+This project demonstrates testing Steps that take joined and options-bound inputs, and testing the checks declared on Catalog Items against fixture files, with `Flowthru.FUnit`.
 
 This project:
 
-- Mirrors vanilla Spaceflights exactly — same three Flows, Steps, Schemas, and Catalog.
-- Adds 22 FUnit tests across the project's Steps, following the `Tests : FUnitContext` co-location pattern.
-- Tests a 3-way join in `CreateModelInputTableStep` and a configuration-bound option in `SplitDataStep` — patterns IrisFUnit's single-input Steps don't cover.
+- Runs the same three Flows as vanilla Spaceflights, with checks, check timings, observations and `.Constrain` declared on its Catalog Items.
+- Tests each Step next to its definition, following IrisFUnit's `Tests : FUnitContext` co-location pattern, including a 3-way join and a configuration-bound option.
+- Tests the Catalog Items' checks against CSV and JSON fixture files and in-memory rows, naming each check's expected outcome by its label.
 - Runs via `dotnet test`.
 
 Assumes you've worked through [Spaceflights](https://github.com/chaoticgoodcomputing/flowthru/tree/main/examples/starter/Spaceflights) and [IrisFUnit](https://github.com/chaoticgoodcomputing/flowthru/tree/main/examples/starter/IrisFUnit). Modeled after [`kedro-org/kedro-starters`](https://github.com/kedro-org/kedro-starters)' Spaceflights tutorial.
@@ -18,16 +18,20 @@ Assumes you've worked through [Spaceflights](https://github.com/chaoticgoodcompu
 
 ```bash
 dotnet run     # run the Flows
-dotnet test    # run the 22 FUnit step tests (1 skipped by default — see Concepts)
+dotnet test    # run the Step tests and the item tests
 ```
 
-The capacity report lands at [`Data/_08_Reporting/Datasets/shuttle_capacity_report.json`](./Data/_08_Reporting/Datasets/shuttle_capacity_report.json). Step tests are discovered from the compiled Debug assembly — no separate test project.
+The capacity report lands at [`Data/_08_Reporting/Datasets/shuttle_capacity_report.json`](./Data/_08_Reporting/Datasets/shuttle_capacity_report.json). Step tests and item tests are discovered from the compiled Debug assembly — no separate test project.
 
 ## Concepts
 
 - **[Multi-input Step testing](./Flows/DataProcessing/Steps/CreateModelInputTableStep.cs):** Steps that take N inputs are tested with `Invoke(Create(), (input1, input2, input3))`. `CreateModelInputTableStep` exercises a 3-way join across `Companies`, `Shuttles`, and `Reviews` — the tuple input shape extends IrisFUnit's single-input pattern.
 - **[Options-bound Step testing](./Flows/DataScience/Steps/SplitDataStep.cs):** when a Step consumes a Catalog Item backed by `appsettings.json` configuration, the test constructs the options inline and passes them as part of the input tuple — the same shape FlowBuilder uses at runtime.
-- **[Pragmatic coverage for opaque outputs](./Flows/Reporting/Steps/GeneratePassengerCapacityChartStep.cs):** Reporting Steps that produce chart objects or rendered images get thinner coverage (1–2 tests each), since their outputs aren't amenable to value assertions. The PNG image-export test is skipped by default — rendered image bytes aren't deterministic across backends, so the assertion has been intentionally left out of the default run.
+- **[Pragmatic coverage for opaque outputs](./Flows/Reporting/Steps/GeneratePassengerCapacityChartStep.cs):** Reporting Steps that produce chart objects get thinner coverage (1–2 tests each), since their outputs aren't amenable to value assertions.
+- **[Item tests](./Data/_01_Raw/Catalog.Raw.cs):** an `[FUnitItemTests(nameof(Companies))]` class nested in the Catalog binds the item to one fixture file per test (`[CsvFixture]`, `[JsonFixture]`) and declares each check's outcome by its label: `[Fails]`, `[Passes]`, `[Skips]`. A fixture that doesn't load fails its test, unless the test declares `[FailsToLoad]`.
+- **Fixtures in another format:** [`PreprocessedCompanies`](./Data/_02_Intermediate/Catalog.Intermediate.cs) is stored as Parquet and tested with JSON fixtures, and [`Shuttles`](./Data/_01_Raw/Catalog.Raw.cs) is stored as Excel and tested with a CSV fixture. Stacked fixture attributes run one test case per file.
+- **[Observations](./Data/_02_Intermediate/Catalog.Intermediate.cs):** values an item records rather than passes or fails, asserted in a test body with `report.Observed<T>(label:)`.
+- **[In-memory item tests](./Data/_07_ModelOutput/Catalog.ModelOutput.cs):** `[FUnitItemTest]` evaluates the checks against rows or a single value built in the test (`Evaluate`, `EvaluateValue`), for edge cases that aren't worth a fixture file.
 
 ## Structure
 

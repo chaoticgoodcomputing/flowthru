@@ -21,32 +21,38 @@ public static class ReportingFlow
     ReportingCatalog r
   )
   {
-    return FlowBuilder.CreateFlow("Reporting", pipeline =>
-    {
-      pipeline.AddStep<IEnumerable<PreprocessedShuttleSchema>, IEnumerable<ShuttleCapacityReport>>(
-        label: "ComparePassengerCapacity",
-        transform: ComparePassengerCapacityStep.Create(),
-        inputs: dp.PreprocessedShuttles,
-        outputs: r.ShuttleCapacityReport
-      );
+    return FlowBuilder.CreateFlow(
+      "Reporting",
+      pipeline =>
+      {
+        pipeline.AddStep<
+          IEnumerable<PreprocessedShuttleSchema>,
+          IEnumerable<ShuttleCapacityReport>
+        >(
+          label: "ComparePassengerCapacity",
+          transform: ComparePassengerCapacityStep.Create(),
+          inputs: dp.PreprocessedShuttles,
+          outputs: r.ShuttleCapacityReport
+        );
 
-      pipeline.AddStep<IEnumerable<PreprocessedShuttleSchema>, GenericChart>(
-        label: "GeneratePassengerCapacityChart",
-        transform: GeneratePassengerCapacityChartStep.Create(),
-        inputs: dp.PreprocessedShuttles,
-        outputs: r.ShuttlePassengerCapacityChart
-      );
+        pipeline.AddStep<IEnumerable<PreprocessedShuttleSchema>, GenericChart>(
+          label: "GeneratePassengerCapacityChart",
+          transform: GeneratePassengerCapacityChartStep.Create(),
+          inputs: dp.PreprocessedShuttles,
+          outputs: r.ShuttlePassengerCapacityChart
+        );
 
-      pipeline.AddStep<
-        IEnumerable<ModelPredictions>,
-        CreateConfusionMatrixStep.Options,
-        GenericChart
-      >(
-        label: "GenerateConfusionMatrixChart",
-        transform: CreateConfusionMatrixStep.Create(),
-        inputs: (ds.ModelPredictions, r.ConfusionMatrixOptions),
-        outputs: r.ConfusionMatrixChart
-      );
-    });
+        pipeline.AddStep<
+          IEnumerable<ModelPredictions>,
+          CreateConfusionMatrixStep.Options,
+          GenericChart
+        >(
+          label: "GenerateConfusionMatrixChart",
+          transform: CreateConfusionMatrixStep.Create(),
+          inputs: (ds.ModelPredictions, r.ConfusionMatrixOptions),
+          outputs: r.ConfusionMatrixChart
+        );
+      }
+    );
   }
 }

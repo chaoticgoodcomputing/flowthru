@@ -6,6 +6,7 @@ using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.Step;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -49,16 +50,20 @@ public class StepMetadataIntegrationTests
     // The FlowBuilder source generator threads its own `this.Label`
     // into the Step constructor's flowLabel parameter; the engine
     // surface (IStepNode.FlowLabel) is the read-back.
-    var input = ItemFactory.Singleton.Memory<int>("flb-input");
-    var output = ItemFactory.Singleton.Memory<int>("flb-output");
+    var input = TestItems.Memory<int>("flb-input");
+    var output = TestItems.Memory<int>("flb-output");
 
-    var flow = FlowBuilder.CreateFlow("ds-pipeline", b =>
-      b.AddStep<int, int>("double", x => x * 2, input, output)
+    var flow = FlowBuilder.CreateFlow(
+      "ds-pipeline",
+      b => b.AddStep<int, int>("double", x => x * 2, input, output)
     );
 
     var step = flow.Steps.Single();
-    Assert.That(step.FlowLabel, Is.EqualTo("ds-pipeline"),
-      "AddStep should stamp the FlowBuilder's label onto each constructed step.");
+    Assert.That(
+      step.FlowLabel,
+      Is.EqualTo("ds-pipeline"),
+      "AddStep should stamp the FlowBuilder's label onto each constructed step."
+    );
   }
 
   [Test]
@@ -69,16 +74,20 @@ public class StepMetadataIntegrationTests
     // FlowBuilder.AddStep must therefore default ServiceDependencies
     // to empty for the lambda case (which is what a Step constructor
     // sees when serviceDependencies is null).
-    var input = ItemFactory.Singleton.Memory<int>("inline-input");
-    var output = ItemFactory.Singleton.Memory<int>("inline-output");
+    var input = TestItems.Memory<int>("inline-input");
+    var output = TestItems.Memory<int>("inline-output");
 
-    var flow = FlowBuilder.CreateFlow("inline-flow", b =>
-      b.AddStep<int, int>("inline-step", x => x + 1, input, output)
+    var flow = FlowBuilder.CreateFlow(
+      "inline-flow",
+      b => b.AddStep<int, int>("inline-step", x => x + 1, input, output)
     );
 
     var step = flow.Steps.Single();
-    Assert.That(step.ServiceDependencies, Is.Empty,
-      "Inline lambdas have no attribute metadata; ServiceDependencies must default to empty.");
+    Assert.That(
+      step.ServiceDependencies,
+      Is.Empty,
+      "Inline lambdas have no attribute metadata; ServiceDependencies must default to empty."
+    );
   }
 
   // ── Explicit ServiceDependencies survive through FlowBuilder.Add ───────
@@ -91,21 +100,18 @@ public class StepMetadataIntegrationTests
     // declare ServiceDependencies up front. The FlowBuilder.Add path
     // must preserve them as-is — it's the only way the engine sees
     // which services the step intends to consume.
-    var input = ItemFactory.Singleton.Memory<int>("svc-input");
-    var output = ItemFactory.Singleton.Memory<int>("svc-output");
+    var input = TestItems.Memory<int>("svc-input");
+    var output = TestItems.Memory<int>("svc-output");
 
-    var serviceDeps = new ServiceDependency[]
-    {
-      ServiceDependency.Of<IIntegrationFakeService>(),
-    };
+    var serviceDeps = new ServiceDependency[] { ServiceDependency.Of<IIntegrationFakeService>() };
 
     var step = new Step<int, int>(
       label: "service-step",
       transform: x => FlowIO.Pure(x),
       inputs: new IItem[] { input },
       outputs: new IItem[] { output },
-      loadInputs: () => input.Load(),
-      saveOutputs: r => output.Save(r),
+      loadInputs: _ => input.Load(),
+      saveOutputs: (_, r) => output.Save(r),
       serviceDependencies: serviceDeps,
       flowLabel: "svc-flow"
     );
@@ -113,9 +119,11 @@ public class StepMetadataIntegrationTests
     var flow = FlowBuilder.CreateFlow("svc-flow", b => b.Add(step));
 
     var built = flow.Steps.Single();
-    Assert.That(built.ServiceDependencies,
+    Assert.That(
+      built.ServiceDependencies,
       Is.EquivalentTo(new[] { ServiceDependency.Of<IIntegrationFakeService>() }),
-      "Explicit ServiceDependencies on the constructed Step must survive FlowBuilder.Add.");
+      "Explicit ServiceDependencies on the constructed Step must survive FlowBuilder.Add."
+    );
   }
 
   // ── FlowBuilder.Add chokepoint — IStepNode.OnAddedToFlow ───────────────
@@ -134,8 +142,8 @@ public class StepMetadataIntegrationTests
   [Test]
   public void FlowBuilder_Add_StampsFlowLabel_WhenStepConstructedWithoutOne()
   {
-    var input = ItemFactory.Singleton.Memory<int>("chokepoint-in");
-    var output = ItemFactory.Singleton.Memory<int>("chokepoint-out");
+    var input = TestItems.Memory<int>("chokepoint-in");
+    var output = TestItems.Memory<int>("chokepoint-out");
 
     // Construct directly without threading flowLabel — simulates an
     // extension factory that forgot the convention. The chokepoint
@@ -145,21 +153,27 @@ public class StepMetadataIntegrationTests
       transform: x => FlowIO.Pure(x),
       inputs: new IItem[] { input },
       outputs: new IItem[] { output },
-      loadInputs: () => input.Load(),
-      saveOutputs: r => output.Save(r)
-      // intentionally no flowLabel: argument
+      loadInputs: _ => input.Load(),
+      saveOutputs: (_, r) => output.Save(r)
+    // intentionally no flowLabel: argument
     );
 
-    Assert.That(step.FlowLabel, Is.Empty,
-      "Pre-condition: constructor with no flowLabel should leave the slot empty.");
+    Assert.That(
+      step.FlowLabel,
+      Is.Empty,
+      "Pre-condition: constructor with no flowLabel should leave the slot empty."
+    );
 
     var flow = FlowBuilder.CreateFlow("chokepoint-flow", b => b.Add(step));
 
-    Assert.That(flow.Steps.Single().FlowLabel, Is.EqualTo("chokepoint-flow"),
+    Assert.That(
+      flow.Steps.Single().FlowLabel,
+      Is.EqualTo("chokepoint-flow"),
       "FlowBuilder.Add must stamp the defining flow's label via IStepNode.OnAddedToFlow "
         + "when construction left FlowLabel empty. Without this, multi-arity Python steps "
         + "and any future extension that omits `flowLabel:` from its factory drift into "
-        + "the synthetic __merged__ bucket in downstream metadata.");
+        + "the synthetic __merged__ bucket in downstream metadata."
+    );
   }
 
   /// <summary>
@@ -172,26 +186,29 @@ public class StepMetadataIntegrationTests
   [Test]
   public void FlowBuilder_Add_DoesNotOverwrite_ExplicitlySuppliedFlowLabel()
   {
-    var input = ItemFactory.Singleton.Memory<int>("explicit-in");
-    var output = ItemFactory.Singleton.Memory<int>("explicit-out");
+    var input = TestItems.Memory<int>("explicit-in");
+    var output = TestItems.Memory<int>("explicit-out");
 
     var step = new Step<int, int>(
       label: "preset-step",
       transform: x => FlowIO.Pure(x),
       inputs: new IItem[] { input },
       outputs: new IItem[] { output },
-      loadInputs: () => input.Load(),
-      saveOutputs: r => output.Save(r),
+      loadInputs: _ => input.Load(),
+      saveOutputs: (_, r) => output.Save(r),
       flowLabel: "preset-origin"
     );
 
     var flow = FlowBuilder.CreateFlow("different-flow", b => b.Add(step));
 
-    Assert.That(flow.Steps.Single().FlowLabel, Is.EqualTo("preset-origin"),
+    Assert.That(
+      flow.Steps.Single().FlowLabel,
+      Is.EqualTo("preset-origin"),
       "OnAddedToFlow must be stamp-if-empty: an explicit ctor-supplied FlowLabel is a "
         + "deliberate attribution and the chokepoint must never overwrite it. Overwriting "
         + "would silently change the flow-of-origin for any consumer that pre-stamps a step "
-        + "before threading it through a builder (e.g., test harnesses, advanced wiring).");
+        + "before threading it through a builder (e.g., test harnesses, advanced wiring)."
+    );
   }
 
   /// <summary>
@@ -210,11 +227,14 @@ public class StepMetadataIntegrationTests
     var step = new HandRolledStepNode("hand-rolled");
     var flow = FlowBuilder.CreateFlow("ignored-by-hand-rolled", b => b.Add(step));
 
-    Assert.That(flow.Steps.Single().FlowLabel, Is.Empty,
+    Assert.That(
+      flow.Steps.Single().FlowLabel,
+      Is.Empty,
       "A hand-rolled IStepNode that doesn't override OnAddedToFlow must keep its "
         + "self-reported FlowLabel — the chokepoint's default-interface no-op contract "
         + "means stamping is opt-in for framework-shipped step types only. Stamping a "
-        + "hand-rolled type would silently change its self-reported attribution.");
+        + "hand-rolled type would silently change its self-reported attribution."
+    );
   }
 
   // ── Phantom 'merged' flow attribution regression ───────────────────────
@@ -235,9 +255,9 @@ public class StepMetadataIntegrationTests
     // Two registered flows merge into a single execution DAG. After
     // merging, each step's FlowLabel must still name the flow that
     // declared it — never the merged container's synthesized label.
-    var stage1 = ItemFactory.Singleton.Memory<int>("merge-stage1");
-    var stage2 = ItemFactory.Singleton.Memory<int>("merge-stage2");
-    var stage3 = ItemFactory.Singleton.Memory<int>("merge-stage3");
+    var stage1 = TestItems.Memory<int>("merge-stage1");
+    var stage2 = TestItems.Memory<int>("merge-stage2");
+    var stage3 = TestItems.Memory<int>("merge-stage3");
     await stage1.Save(0).Run();
 
     // Probe the metadata pathway directly — same surface JSON / Mermaid
@@ -248,12 +268,22 @@ public class StepMetadataIntegrationTests
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
     {
-      b.RegisterFlow("DataEngineering", () => FlowBuilder.CreateFlow("DataEngineering", p =>
-        p.AddStep<int, int>("de-step", x => x + 1, stage1, stage2)
-      ));
-      b.RegisterFlow("DataScience", () => FlowBuilder.CreateFlow("DataScience", p =>
-        p.AddStep<int, int>("ds-step", x => x * 2, stage2, stage3)
-      ));
+      b.RegisterFlow(
+        "DataEngineering",
+        () =>
+          FlowBuilder.CreateFlow(
+            "DataEngineering",
+            p => p.AddStep<int, int>("de-step", x => x + 1, stage1, stage2)
+          )
+      );
+      b.RegisterFlow(
+        "DataScience",
+        () =>
+          FlowBuilder.CreateFlow(
+            "DataScience",
+            p => p.AddStep<int, int>("ds-step", x => x * 2, stage2, stage3)
+          )
+      );
       b.ConfigureMetadata(m => m.AddProvider(new CapturingContextProvider(captured)));
     });
 
@@ -262,27 +292,43 @@ public class StepMetadataIntegrationTests
     var result = await flowthru.RunAsync();
     Assert.That(result.IsSuccess, Is.True, "Sanity check: merged DAG should execute cleanly.");
 
-    var attribution = captured.Single().MergedFlow.Steps
-      .ToDictionary(s => s.Label, s => s.FlowLabel, StringComparer.Ordinal);
+    var attribution = captured
+      .Single()
+      .MergedFlow.Steps.ToDictionary(s => s.Label, s => s.FlowLabel, StringComparer.Ordinal);
 
     Assert.Multiple(() =>
     {
-      Assert.That(attribution.Keys, Is.EquivalentTo(new[] { "de-step", "ds-step" }),
-        "The merged DAG should expose every registered step to the metadata pathway.");
-      Assert.That(attribution["de-step"], Is.EqualTo("DataEngineering"),
-        "de-step's FlowLabel must remain 'DataEngineering' after merge — never the synthesized merged label.");
-      Assert.That(attribution["ds-step"], Is.EqualTo("DataScience"),
-        "ds-step's FlowLabel must remain 'DataScience' after merge — never the synthesized merged label.");
+      Assert.That(
+        attribution.Keys,
+        Is.EquivalentTo(new[] { "de-step", "ds-step" }),
+        "The merged DAG should expose every registered step to the metadata pathway."
+      );
+      Assert.That(
+        attribution["de-step"],
+        Is.EqualTo("DataEngineering"),
+        "de-step's FlowLabel must remain 'DataEngineering' after merge — never the synthesized merged label."
+      );
+      Assert.That(
+        attribution["ds-step"],
+        Is.EqualTo("DataScience"),
+        "ds-step's FlowLabel must remain 'DataScience' after merge — never the synthesized merged label."
+      );
 
       // The phantom-merged-flow attribution bug would manifest as any
       // step's FlowLabel being the merged-DAG's own label or the
       // historical synthesized container name. Assert against both
       // directly so a future regression is reported in exactly those
       // terms.
-      Assert.That(attribution.Values, Has.None.EqualTo("__merged__"),
-        "No step should be attributed to '__merged__' — that's the FlowthruService's internal merged-DAG label, never a per-step attribution.");
-      Assert.That(attribution.Values, Has.None.EqualTo("merged"),
-        "No step should be attributed to 'merged' — phantom-merged-flow regression sentinel.");
+      Assert.That(
+        attribution.Values,
+        Has.None.EqualTo("__merged__"),
+        "No step should be attributed to '__merged__' — that's the FlowthruService's internal merged-DAG label, never a per-step attribution."
+      );
+      Assert.That(
+        attribution.Values,
+        Has.None.EqualTo("merged"),
+        "No step should be attributed to 'merged' — phantom-merged-flow regression sentinel."
+      );
     });
   }
 }
@@ -305,14 +351,30 @@ public interface IIntegrationFakeService { }
 /// </summary>
 internal sealed class HandRolledStepNode : IStepNode
 {
-  public HandRolledStepNode(string label) { Label = label; }
+  public string? CodeVersion => null;
+  public string? DeclaredCacheIdentity => null;
+  public global::Flowthru.Caching.StepUncacheableReason? DeclaredUncacheableReason => null;
+  public string FlowLabel => string.Empty;
+
+  public void OnAddedToFlow(string flowLabel) { }
+
+  public string? SourceLanguage => null;
+
+  public HandRolledStepNode(string label)
+  {
+    Label = label;
+  }
+
   public string Label { get; }
   public NodeTraits Traits { get; } = new NodeTraits();
   public IReadOnlyList<IItem> Inputs { get; } = Array.Empty<IItem>();
   public IReadOnlyList<IItem> Outputs { get; } = Array.Empty<IItem>();
-  public IReadOnlyList<ServiceDependency> ServiceDependencies { get; } = Array.Empty<ServiceDependency>();
+  public IReadOnlyList<ServiceDependency> ServiceDependencies { get; } =
+    Array.Empty<ServiceDependency>();
+
   public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
-  public FlowIO<FlowUnit> Execute() => FlowIO.Pure(FlowUnit.Default);
+
+  public FlowIO<FlowUnit> Execute(StepRun run) => FlowIO.Pure(FlowUnit.Default);
   // Intentionally does NOT override OnAddedToFlow — default no-op applies.
   // Intentionally does NOT override FlowLabel — default empty string applies.
 }

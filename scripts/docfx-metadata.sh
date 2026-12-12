@@ -29,14 +29,13 @@ case "$SCOPE" in
   all)      FIND_PATHS=("$REPO_ROOT/src" "$REPO_ROOT/examples") ;;
 esac
 
-# Discover projects, excluding source generators, archived, and template projects
+# Discover projects, excluding source generators and template projects
 PROJECTS=()
 while IFS= read -r line; do
   PROJECTS+=("$line")
 done < <(
   find "${FIND_PATHS[@]}" \
     -name '*.csproj' \
-    -not -path '*/archived/*' \
     -not -path '*/item-templates/*' \
     -not -path '*/bin/*' \
     -not -path '*/obj/*' \

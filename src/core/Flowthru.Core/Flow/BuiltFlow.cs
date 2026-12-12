@@ -42,11 +42,24 @@ public sealed class BuiltFlow
   /// <see cref="IFlowScheduler"/> through DI.
   /// </summary>
   public Task<FlowResult> RunAsync(CancellationToken cancellationToken = default) =>
-    new ParallelFlowScheduler().ExecuteAsync(this, ExecutionOptions.Default, cancellationToken);
+    new ParallelFlowScheduler().ExecuteAsync(
+      this,
+      RunState.Detached(this),
+      ExecutionOptions.Default,
+      cancellationToken
+    );
 
   /// <summary>Run the entire flow under <paramref name="options"/> via the default scheduler.</summary>
-  public Task<FlowResult> RunAsync(ExecutionOptions options, CancellationToken cancellationToken = default) =>
-    new ParallelFlowScheduler().ExecuteAsync(this, options, cancellationToken);
+  public Task<FlowResult> RunAsync(
+    ExecutionOptions options,
+    CancellationToken cancellationToken = default
+  ) =>
+    new ParallelFlowScheduler().ExecuteAsync(
+      this,
+      RunState.Detached(this),
+      options,
+      cancellationToken
+    );
 
   /// <summary>
   /// Run only the subgraph that produces the items named in
@@ -62,13 +75,17 @@ public sealed class BuiltFlow
     CancellationToken cancellationToken = default
   )
   {
+    var targets = targetItemLabels.ToList();
+    if (Refused(new FlowSliceStrategy.To(targets.ToHashSet(StringComparer.Ordinal))) is { } refused)
+      return Task.FromResult(refused);
     var sliced = new BuiltFlow(
       Label,
-      FlowSlicing.SliceTo(_orderedSteps, _producerByItemLabel, targetItemLabels),
+      FlowSlicing.SliceTo(_orderedSteps, _producerByItemLabel, targets),
       _producerByItemLabel
     );
     return new ParallelFlowScheduler().ExecuteAsync(
       sliced,
+      RunState.Detached(sliced),
       options ?? ExecutionOptions.Default,
       cancellationToken
     );
@@ -89,7 +106,10 @@ public sealed class BuiltFlow
     CancellationToken cancellationToken = default
   )
   {
-    if (strategy is null) throw new ArgumentNullException(nameof(strategy));
+    if (strategy is null)
+      throw new ArgumentNullException(nameof(strategy));
+    if (Refused(strategy) is { } refused)
+      return Task.FromResult(refused);
     var sliced = new BuiltFlow(
       Label,
       strategy.Apply(_orderedSteps, _producerByItemLabel),
@@ -97,8 +117,38 @@ public sealed class BuiltFlow
     );
     return new ParallelFlowScheduler().ExecuteAsync(
       sliced,
+      RunState.Detached(sliced),
       options ?? ExecutionOptions.Default,
       cancellationToken
     );
+  }
+
+  /// <summary>
+  /// A pre-flight failure (FT3016) for each pattern of
+  /// <paramref name="strategy"/> that matches nothing in this flow;
+  /// <c>null</c> when every pattern matches.
+  /// </summary>
+  private FlowResult? Refused(FlowSliceStrategy strategy)
+  {
+    var unmatched = strategy.Unmatched(_orderedSteps);
+    if (unmatched.Count == 0)
+      return null;
+    return new FlowResult(
+      unmatched
+        .Select(error =>
+          (StepResult)
+            new StepResult.Failed(
+              error is PreFlightError.SliceMatchesNothing sm
+                ? $"preflight:slice:{sm.Selector}:{sm.Pattern}"
+                : "preflight:slice",
+              new RuntimeError.PreFlightFailed(error),
+              TimeSpan.Zero
+            )
+        )
+        .ToList()
+    )
+    {
+      PreFlightFailed = true,
+    };
   }
 }

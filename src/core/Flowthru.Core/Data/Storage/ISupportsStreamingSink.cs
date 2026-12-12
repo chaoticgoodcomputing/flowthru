@@ -14,6 +14,14 @@ namespace Flowthru.Data.Storage;
 /// inherently one-shot (composed file formats, in-memory stores) simply
 /// don't implement it, and pre-flight rung negotiation rejects them as
 /// streaming-transfer targets instead of silently materialising.
+/// <para>
+/// When the target item declares checks, the engine judges rows on their way
+/// into the sink: a failed row check stops the stream before its
+/// batch is written, and a failed dataset check stops it before
+/// <see cref="IFlowSink{T}.Complete"/>. Either way the sink is disposed
+/// without completing, so a sink must roll back (abort its transaction)
+/// on dispose when it was not completed.
+/// </para>
 /// </remarks>
 /// <typeparam name="TRow">The row type the sink consumes.</typeparam>
 public interface ISupportsStreamingSink<TRow>
@@ -21,7 +29,7 @@ public interface ISupportsStreamingSink<TRow>
 {
   /// <summary>
   /// Build the batch sink this target writes through. Construction must be
-  /// cheap and effect-free — the sink's <see cref="IFlowSink{T}.OpenAsync"/>
+  /// cheap and effect-free — the sink's <see cref="IFlowSink{T}.Open"/>
   /// performs the real work (open a transaction, begin a bulk writer), so a
   /// sink that is built but never driven acquires nothing.
   /// </summary>

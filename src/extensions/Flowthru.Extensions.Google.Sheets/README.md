@@ -35,7 +35,7 @@ var gateway = new JsonFileSheetsGateway(workingPath);   // offline; swap for a l
 services.AddFlowthru(flowthru =>
 {
     flowthru.AddGoogleSheets(gateway);                  // retry-on-429 wrapped by default
-    flowthru.RegisterCatalog(_ => new Catalog(gateway, spreadsheetId));
+    flowthru.RegisterCatalog<Catalog>();                // items resolve the gateway when they bind
 
     flowthru
         .RegisterFlow<Catalog>("Sales", SalesFlow.Create)
@@ -43,13 +43,14 @@ services.AddFlowthru(flowthru =>
 });
 ```
 
-Declare a Sheets-backed Item in your Catalog:
+Declare a Sheets-backed Item in your Catalog. The gateway registered with `AddGoogleSheets`
+is resolved from DI when the item binds, so the Catalog takes no constructor arguments:
 
 ```csharp
 public IItem<IEnumerable<RawSaleSchema>> RawSales =>
-    CreateItem(() => ItemFactory.Enumerable.GoogleSheets<RawSaleSchema>(
-        label: "RawSales",
-        spreadsheetId: _spreadsheetId,
-        tableName: "RawSales",
-        gateway: _sheets));
+    Declare(Item.Of<IEnumerable<RawSaleSchema>>("RawSales")
+        .Bind(b => b.Using<ISheetsGateway>().GoogleSheets(SpreadsheetId, "RawSales")));
 ```
+
+The spreadsheet id and table name are binding values, so configuration can repoint them per
+item (`Flowthru:Catalog:RawSales:<Key>`) without a rebuild.

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Reflection;
 using Apache.Arrow;
 using Apache.Arrow.Ipc;
@@ -121,7 +122,10 @@ public static class ArrowMarshaller
       // the user always gets the friendly diagnostic naming the missing
       // field AND the property requiring it.
       int columnIndex;
-      try { columnIndex = batch.Schema.GetFieldIndex(fieldName); }
+      try
+      {
+        columnIndex = batch.Schema.GetFieldIndex(fieldName);
+      }
       catch (InvalidOperationException)
       {
         columnIndex = -1;
@@ -280,7 +284,8 @@ public static class ArrowMarshaller
       return rule.Encode(arrowType, values);
     }
 
-    if (underlyingType.IsEnum) return BuildEnumArray(values, underlyingType);
+    if (underlyingType.IsEnum)
+      return BuildEnumArray(values, underlyingType);
 
     var listElementType = ArrowSchemaMapper.TryGetListElementType(underlyingType);
     if (listElementType is not null)
@@ -315,7 +320,9 @@ public static class ArrowMarshaller
     offsets.Append(0);
     foreach (var listValue in values)
     {
-      if (listValue is null)
+      // A default ImmutableArray<T> has no backing array and throws when
+      // enumerated; it's written as a null cell (and read back as default).
+      if (listValue is null || IsDefaultImmutableArray(listValue))
       {
         validity.Append(false);
         nullCount++;
@@ -357,8 +364,10 @@ public static class ArrowMarshaller
     var builder = new StringArray.Builder();
     foreach (var value in values)
     {
-      if (value is null) builder.AppendNull();
-      else builder.Append(serializedValues[value]);
+      if (value is null)
+        builder.AppendNull();
+      else
+        builder.Append(serializedValues[value]);
     }
     return builder.Build();
   }
@@ -445,8 +454,8 @@ public static class ArrowMarshaller
 
     // List / array types: recursively read the slice [offset, offset+length)
     // out of the child values array. The slice's elements are projected
-    // back into the requested CLR container (T[] or List<T>) so the C#
-    // schema property gets the exact type it asked for.
+    // back into the requested CLR container (T[], ImmutableArray<T> or
+    // List<T>) so the C# schema property gets the exact type it asked for.
     var listElementType = ArrowSchemaMapper.TryGetListElementType(underlyingType);
     if (listElementType is not null && array is ListArray listArray)
     {
@@ -490,31 +499,68 @@ public static class ArrowMarshaller
 
   /// <summary>
   /// Project a decoded element sequence into the CLR container type the
-  /// schema property declared — <c>T[]</c>, <c>List&lt;T&gt;</c>, or a
+  /// schema property declared — <c>T[]</c>, <c>ImmutableArray&lt;T&gt;</c>,
+  /// <c>List&lt;T&gt;</c>, or a
   /// generic interface like <c>IEnumerable&lt;T&gt;</c> /
   /// <c>IReadOnlyList&lt;T&gt;</c> (defaults to <c>List&lt;T&gt;</c>).
   /// </summary>
-  private static object ProjectIntoContainer(object?[] decoded, Type containerType, Type elementType)
+  private static object ProjectIntoContainer(
+    object?[] decoded,
+    Type containerType,
+    Type elementType
+  )
   {
     if (containerType.IsArray)
     {
       var arr = System.Array.CreateInstance(elementType, decoded.Length);
-      for (int i = 0; i < decoded.Length; i++) arr.SetValue(decoded[i], i);
+      for (int i = 0; i < decoded.Length; i++)
+        arr.SetValue(decoded[i], i);
       return arr;
+    }
+
+    if (
+      containerType.IsGenericType
+      && containerType.GetGenericTypeDefinition() == typeof(ImmutableArray<>)
+    )
+    {
+      var typed = System.Array.CreateInstance(elementType, decoded.Length);
+      for (int i = 0; i < decoded.Length; i++)
+        typed.SetValue(decoded[i], i);
+      return ImmutableArrayCreateRange
+        .MakeGenericMethod(elementType)
+        .Invoke(null, new object[] { typed })!;
     }
 
     // Build a List<elementType> via reflection — it implements every common
     // collection interface (IList<T>, IEnumerable<T>, IReadOnlyList<T>, etc.).
     var listType = typeof(List<>).MakeGenericType(elementType);
     var list = (System.Collections.IList)Activator.CreateInstance(listType, decoded.Length)!;
-    foreach (var v in decoded) list.Add(v);
+    foreach (var v in decoded)
+      list.Add(v);
 
-    if (containerType.IsAssignableFrom(listType)) return list;
+    if (containerType.IsAssignableFrom(listType))
+      return list;
 
     // The declared container isn't List<T> and isn't an array — e.g. a
     // user-declared IReadOnlyCollection<T>. List<T> still satisfies it
     // because List<T> implements every standard read-only interface.
     return list;
+  }
+
+  private static readonly MethodInfo ImmutableArrayCreateRange = typeof(ImmutableArray)
+    .GetMethods(BindingFlags.Public | BindingFlags.Static)
+    .Single(m =>
+      m.Name == nameof(ImmutableArray.CreateRange)
+      && m.GetParameters() is [{ ParameterType: { IsGenericType: true } p }]
+      && p.GetGenericTypeDefinition() == typeof(IEnumerable<>)
+    );
+
+  private static bool IsDefaultImmutableArray(object value)
+  {
+    var type = value.GetType();
+    return type.IsGenericType
+      && type.GetGenericTypeDefinition() == typeof(ImmutableArray<>)
+      && (bool)type.GetProperty(nameof(ImmutableArray<int>.IsDefault))!.GetValue(value)!;
   }
 
   // ──────────────────────────────────────────────────────────────

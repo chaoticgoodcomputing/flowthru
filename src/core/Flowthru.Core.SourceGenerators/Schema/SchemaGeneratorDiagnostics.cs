@@ -97,4 +97,23 @@ public static class SchemaGeneratorDiagnostics
         + "IReadOnlyList<T>. See docs/scratch/reports/magic-atlas-cache-issues.md for the "
         + "originating incident."
     );
+
+  /// <summary>
+  /// FT1005: an item schema property has a <c>set</c> accessor or a mutable
+  /// collection type.
+  /// </summary>
+  public static readonly DiagnosticDescriptor MutableSchema =
+    new(
+      id: "FT1005",
+      title: "Item schema property is mutable",
+      messageFormat: "Schema '{0}' property '{1}' {2}. Checks and steps share loaded data, so an "
+        + "item schema must be immutable. {3}.",
+      category: Category,
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "Item schemas must be deeply immutable, so a check or a downstream "
+        + "step can't change what the others see. Use init accessors and read-only collection "
+        + "types (IReadOnlyList<T>, IReadOnlyDictionary<TKey, TValue>; ImmutableArray<T> where EF "
+        + "Core doesn't store the item)."
+    );
 }

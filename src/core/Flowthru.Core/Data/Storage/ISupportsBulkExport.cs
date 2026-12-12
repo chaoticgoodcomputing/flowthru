@@ -24,10 +24,9 @@ namespace Flowthru.Data.Storage;
 /// The interface lives in Core's cross-cutting capability surface
 /// (alongside <see cref="ISupportsFingerprint"/>) so any two extensions
 /// can pair without referencing each other: both sides speak this shared
-/// vocabulary and match on the identity strings. The framework discovers
-/// the capability via
-/// <see cref="Flowthru.Data.Catalog.IItem.TryGetBulkExport"/>, which
-/// delegates to the underlying adapter.
+/// vocabulary and match on the identity strings. A binding whose medium
+/// half implements <see cref="Flowthru.Data.Catalog.IBulkExportBinding"/>
+/// builds one for an item declared <c>.BulkExportable()</c>.
 /// </para>
 /// </remarks>
 public interface ISupportsBulkExport
@@ -46,6 +45,15 @@ public interface ISupportsBulkExport
   /// encodings without breaking the pairing rule.
   /// </summary>
   string BulkWireFormat { get; }
+
+  /// <summary>
+  /// <c>false</c> when this exporter declines to export: its item reads only
+  /// part of what it stores (a filtered query, say), and an export of the
+  /// whole store would carry data the item doesn't show. Negotiation then
+  /// treats the source as having no native capability and says why. Like the
+  /// identity properties, pure metadata: reading it touches no I/O.
+  /// </summary>
+  bool SupportsBulkExport { get; }
 
   /// <summary>
   /// Open the readable byte channel carrying this item's content in

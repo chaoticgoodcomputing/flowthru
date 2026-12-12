@@ -20,14 +20,14 @@ namespace Flowthru.Core.SourceGenerators.Schema;
 public sealed class SchemaInterfaceGenerator : IIncrementalGenerator
 {
   private const string AttributeFullName = "Flowthru.Data.Schema.FlowthruSchemaAttribute";
-  private const string ColumnAttributeFullName =
-    "Flowthru.Data.Schema.FlowthruColumnAttribute";
+  private const string ColumnAttributeFullName = "Flowthru.Data.Schema.FlowthruColumnAttribute";
 
   private const string IFlatSchemaFullName = "Flowthru.Data.Schema.IFlatSchema";
   private const string INestedSchemaFullName = "Flowthru.Data.Schema.INestedSchema";
   private const string ITextSerializableFullName = "Flowthru.Data.Schema.ITextSerializable";
   private const string IBinarySerializableFullName = "Flowthru.Data.Schema.IBinarySerializable";
-  private const string IStructuredSerializableFullName = "Flowthru.Data.Schema.IStructuredSerializable";
+  private const string IStructuredSerializableFullName =
+    "Flowthru.Data.Schema.IStructuredSerializable";
 
   /// <inheritdoc/>
   public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -109,8 +109,7 @@ public sealed class SchemaInterfaceGenerator : IIncrementalGenerator
       }
 
       var isBasicallyFlat =
-        SchemaPropertyClassifier.IsFlatPropertyType(p.Type)
-        || HasFlowthruColumnAttribute(p);
+        SchemaPropertyClassifier.IsFlatPropertyType(p.Type) || HasFlowthruColumnAttribute(p);
 
       classifications.Add(new PropertyClassification(typeForName.Name, isBasicallyFlat));
     }
@@ -142,7 +141,8 @@ public sealed class SchemaInterfaceGenerator : IIncrementalGenerator
   }
 
   private static bool HasFlowthruColumnAttribute(IPropertySymbol property) =>
-    property.GetAttributes()
+    property
+      .GetAttributes()
       .Any(a => a.AttributeClass?.ToDisplayString() == ColumnAttributeFullName);
 
   private static ImmutableArray<string> DetectManualInterfaces(INamedTypeSymbol typeSymbol)
@@ -185,7 +185,8 @@ public sealed class SchemaInterfaceGenerator : IIncrementalGenerator
       ? ImmutableHashSet<string>.Empty
       : knownNewTypeNames.ToImmutableHashSet();
 
-    bool isFlat = info.IsFlat
+    bool isFlat =
+      info.IsFlat
       || info.PropertyClassifications.All(p =>
         p.IsBasicallyFlat || registry.Contains(p.SimpleTypeName)
       );

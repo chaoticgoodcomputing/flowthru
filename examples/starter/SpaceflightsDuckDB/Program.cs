@@ -1,15 +1,16 @@
 using Flowthru.Cli;
+using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
 using Flowthru.Diagnostics.Mermaid;
 using Flowthru.Hosting;
 using Flowthru.Step.DuckDb;
-using SpaceflightsDuckDB.Data;
-using SpaceflightsDuckDB.Flows.DataProcessing;
-using SpaceflightsDuckDB.Flows.Reporting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using SpaceflightsDuckDB.Data;
+using SpaceflightsDuckDB.Flows.DataProcessing;
+using SpaceflightsDuckDB.Flows.Reporting;
 
 namespace SpaceflightsDuckDB;
 
@@ -53,7 +54,10 @@ public class Program
 
     services.AddFlowthru(flowthru =>
     {
-      flowthru.RegisterCatalog(sp => new Catalog(Path.Combine(basePath, "Data")));
+      // The Catalog's items are on LocalRoot.Data, so their .At(…) paths are
+      // under this directory.
+      flowthru.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"));
+      flowthru.RegisterCatalog<Catalog>();
 
       // UseDuckDb registers the embedded engine (tunable via the
       // Flowthru:DuckDb section of appsettings.json) and the pre-flight
@@ -65,18 +69,22 @@ public class Program
       {
         var metadataPath = Path.Combine(basePath, "Metadata");
         meta.AddJsonMetadata(opt => opt.WithOutputDirectory(metadataPath));
-        meta.AddMermaidMetadata(opt => opt
-          .WithOutputDirectory(metadataPath)
-          .WithShowFullDag(false));
+        meta.AddMermaidMetadata(opt =>
+          opt.WithOutputDirectory(metadataPath).WithShowFullDag(false)
+        );
       });
 
       flowthru
         .RegisterFlow<Catalog, IDuckDbEngine, ILogger>("DataProcessing", DataProcessingFlow.Create)
-        .WithDescription("Preprocesses raw data in C# and joins it into the model input table in SQL");
+        .WithDescription(
+          "Preprocesses raw data in C# and joins it into the model input table in SQL"
+        );
 
       flowthru
         .RegisterFlow<Catalog, IDuckDbEngine, ILogger>("Reporting", ReportingFlow.Create)
-        .WithDescription("Aggregates per-company summaries in SQL and formats the top-rated report");
+        .WithDescription(
+          "Aggregates per-company summaries in SQL and formats the top-rated report"
+        );
     });
 
     services.AddLogging(logging =>

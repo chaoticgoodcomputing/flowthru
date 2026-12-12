@@ -1,5 +1,5 @@
-using Flowthru.Step;
 using Flowthru.Data.Storage.EFCore;
+using Flowthru.Step;
 using SpaceflightsStagingSchema.Data;
 using SpaceflightsStagingSchema.Data._02_Intermediate.Schemas;
 using SpaceflightsStagingSchema.Data._03_Primary.Schemas;
@@ -34,8 +34,8 @@ namespace SpaceflightsStagingSchema.Flows.DataScience.Steps;
 /// <strong>Why the unused inputs matter.</strong> <c>companies</c> and
 /// <c>reviews</c> appear unused in the lambda body but are essential as
 /// <em>DAG dependency markers</em>: the framework will not run this step
-/// until all three production tables have been promoted. Removing them from
-/// the input tuple would let the step run before promotion completes, and
+/// until all three production tables have been published. Removing them from
+/// the input tuple would let the step run before publishing completes, and
 /// the SQL join would fail at materialization time instead of failing fast
 /// in pre-flight.
 /// </para>

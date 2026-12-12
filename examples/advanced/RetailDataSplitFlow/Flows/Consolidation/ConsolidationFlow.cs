@@ -18,14 +18,17 @@ public static class ConsolidationFlow
   {
     var inputs = shards.Select(s => s.WeeklyDtu).ToList();
 
-    return FlowBuilder.CreateFlow("Consolidation", pipeline =>
-    {
-      pipeline.AddStep<IEnumerable<WeeklyDtuSchema>, IEnumerable<WeeklyDtuSchema>>(
-        label: "ConsolidateShards",
-        transform: batches => batches.SelectMany(b => b),
-        inputs: inputs,
-        outputs: core.AllCountriesWeeklyDtu
-      );
-    });
+    return FlowBuilder.CreateFlow(
+      "Consolidation",
+      pipeline =>
+      {
+        pipeline.AddStep<IEnumerable<WeeklyDtuSchema>, IEnumerable<WeeklyDtuSchema>>(
+          label: "ConsolidateShards",
+          transform: batches => batches.SelectMany(b => b),
+          inputs: inputs,
+          outputs: core.AllCountriesWeeklyDtu
+        );
+      }
+    );
   }
 }

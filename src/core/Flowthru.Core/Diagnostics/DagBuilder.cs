@@ -26,7 +26,8 @@ public static class DagBuilder
   /// </summary>
   public static DagDescription Build(BuiltFlow flow)
   {
-    if (flow is null) throw new ArgumentNullException(nameof(flow));
+    if (flow is null)
+      throw new ArgumentNullException(nameof(flow));
 
     var items = new Dictionary<string, DagItem>(StringComparer.Ordinal);
     var stepNodes = new List<DagStep>(flow.Steps.Count);
@@ -38,7 +39,10 @@ public static class DagBuilder
       {
         if (!items.ContainsKey(input.Label))
         {
-          items[input.Label] = new DagItem(input.Label, input.DataType.FullName ?? input.DataType.Name);
+          items[input.Label] = new DagItem(
+            input.Label,
+            input.DataType.FullName ?? input.DataType.Name
+          );
         }
         edges.Add(new DagEdge(input.Label, step.Label, DagEdgeKind.ItemToStep));
       }
@@ -46,7 +50,10 @@ public static class DagBuilder
       {
         if (!items.ContainsKey(output.Label))
         {
-          items[output.Label] = new DagItem(output.Label, output.DataType.FullName ?? output.DataType.Name);
+          items[output.Label] = new DagItem(
+            output.Label,
+            output.DataType.FullName ?? output.DataType.Name
+          );
         }
         edges.Add(new DagEdge(step.Label, output.Label, DagEdgeKind.StepToItem));
       }

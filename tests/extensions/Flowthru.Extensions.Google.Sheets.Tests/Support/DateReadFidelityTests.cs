@@ -21,10 +21,14 @@ public sealed class DateReadFidelityTests
 
   // 2024-06-01T12:00:00 → its Sheets serial (days since the 1899-12-30 epoch).
   private static readonly DateTime When = new(2024, 6, 1, 12, 0, 0);
+
   private static double Serial(DateTime dt) => (dt - new DateTime(1899, 12, 30)).TotalDays;
 
   private static async Task<FieldValue> ReadFirstCell(
-    InMemorySheetsGateway gateway, ColumnType columnType, FieldValue seeded)
+    InMemorySheetsGateway gateway,
+    ColumnType columnType,
+    FieldValue seeded
+  )
   {
     var schema = new TableSchema(new[] { new TableColumn("When", columnType) });
     gateway.Seed(SpreadsheetId, TableName, schema, new[] { new[] { seeded } });
@@ -40,10 +44,16 @@ public sealed class DateReadFidelityTests
   {
     var gateway = new InMemorySheetsGateway();
     var read = await ReadFirstCell(
-      gateway, columnType, FieldValue.Temporal(When, TemporalKind.DateTime));
+      gateway,
+      columnType,
+      FieldValue.Temporal(When, TemporalKind.DateTime)
+    );
 
-    Assert.That(read.Kind, Is.EqualTo(FieldKind.Number),
-      "a temporal column never reads back as Temporal — the live API returns a serial");
+    Assert.That(
+      read.Kind,
+      Is.EqualTo(FieldKind.Number),
+      "a temporal column never reads back as Temporal — the live API returns a serial"
+    );
     Assert.That(read.NumberValue, Is.EqualTo(Serial(When)));
   }
 
@@ -56,8 +66,11 @@ public sealed class DateReadFidelityTests
     var gateway = new InMemorySheetsGateway();
     var read = await ReadFirstCell(gateway, columnType, FieldValue.Number(serial));
 
-    Assert.That(read, Is.EqualTo(FieldValue.Number(serial)),
-      "a cell already stored as a serial is the live representation already");
+    Assert.That(
+      read,
+      Is.EqualTo(FieldValue.Number(serial)),
+      "a cell already stored as a serial is the live representation already"
+    );
   }
 
   [Test]
@@ -66,14 +79,21 @@ public sealed class DateReadFidelityTests
     var serial = Serial(When);
 
     var fromTemporal = await ReadFirstCell(
-      new InMemorySheetsGateway(), ColumnType.Date,
-      FieldValue.Temporal(When, TemporalKind.Date));
+      new InMemorySheetsGateway(),
+      ColumnType.Date,
+      FieldValue.Temporal(When, TemporalKind.Date)
+    );
     var fromNumber = await ReadFirstCell(
-      new InMemorySheetsGateway(), ColumnType.Date,
-      FieldValue.Number(serial));
+      new InMemorySheetsGateway(),
+      ColumnType.Date,
+      FieldValue.Number(serial)
+    );
 
-    Assert.That(fromTemporal, Is.EqualTo(fromNumber),
-      "seeding a date as Temporal or as a serial Number must be indistinguishable on read");
+    Assert.That(
+      fromTemporal,
+      Is.EqualTo(fromNumber),
+      "seeding a date as Temporal or as a serial Number must be indistinguishable on read"
+    );
   }
 
   [Test]
@@ -81,17 +101,21 @@ public sealed class DateReadFidelityTests
   {
     // A Number in a plain Number column, and text in a Text column, must pass
     // through verbatim — only temporal columns are coerced to serial.
-    var schema = new TableSchema(new[]
-    {
-      new TableColumn("Label", ColumnType.Text),
-      new TableColumn("Amount", ColumnType.Number),
-      new TableColumn("Active", ColumnType.Bool),
-    });
+    var schema = new TableSchema(
+      new[]
+      {
+        new TableColumn("Label", ColumnType.Text),
+        new TableColumn("Amount", ColumnType.Number),
+        new TableColumn("Active", ColumnType.Bool),
+      }
+    );
     var gateway = new InMemorySheetsGateway();
-    gateway.Seed(SpreadsheetId, TableName, schema, new[]
-    {
-      new[] { FieldValue.Text("hi"), FieldValue.Number(3.5), FieldValue.Bool(true) },
-    });
+    gateway.Seed(
+      SpreadsheetId,
+      TableName,
+      schema,
+      new[] { new[] { FieldValue.Text("hi"), FieldValue.Number(3.5), FieldValue.Bool(true) } }
+    );
 
     var resolved = await gateway.ResolveTable(SpreadsheetId, TableName, default);
     var row = (await gateway.ReadRows(SpreadsheetId, resolved!, default)).Rows[0];

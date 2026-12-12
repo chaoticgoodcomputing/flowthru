@@ -8,8 +8,8 @@ namespace Flowthru.Extensions.GQL.Tests;
 
 /// <summary>
 /// Coverage-fill for the GQL adapter / query surfaces not exercised by
-/// the existing fixtures: the deferred-query <c>InspectShallow /
-/// InspectDeep / InspectTarget</c> branches, <see cref="GqlQuery{TResult, T}.ToList"/>
+/// the existing fixtures: the deferred-query <c>ProbeSample /
+/// ProbeAllRows / ProbeWriteTarget</c> branches, <see cref="GqlQuery{TResult, T}.ToList"/>
 /// (sync materialisation), and <see cref="GqlQuery{TResult, T}.GetEnumerator"/>
 /// (foreach-style consumption). The filtered three-arg query overload
 /// also gets <see cref="GqlQuery{TFilter, TResult, T}.WithFilter"/>
@@ -25,14 +25,16 @@ public class GqlAdapterAdditionalTests
     new() { Id = 2, Name = "Bob" },
   };
 
-  private static GqlQuery<TestPagedResult, TestUser> NonPagedQuery() => new(
-    label: "users",
-    queryFunc: _ => Task.FromResult<IOperationResult<TestPagedResult>>(
-      StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
-    ),
-    selectData: r => r.Nodes,
-    allowEmptyData: false
-  );
+  private static GqlQuery<TestPagedResult, TestUser> NonPagedQuery() =>
+    new(
+      label: "users",
+      queryFunc: _ =>
+        Task.FromResult<IOperationResult<TestPagedResult>>(
+          StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
+        ),
+      selectData: r => r.Nodes,
+      allowEmptyData: false
+    );
 
   // ── GqlQuery (non-filtered) — sync materialisation paths ────────────
 
@@ -57,28 +59,28 @@ public class GqlAdapterAdditionalTests
   // ── GqlQueryStorageAdapter — Inspect surface ────────────────────────
 
   [Test]
-  public async Task GqlQueryAdapter_InspectShallow_HappyPath_Succeeds()
+  public async Task GqlQueryAdapter_ProbeSample_HappyPath_Succeeds()
   {
     var adapter = new GqlQueryStorageAdapter<TestPagedResult, TestUser>(NonPagedQuery());
-    var result = await adapter.InspectShallow(0).Run();
+    var result = await adapter.ProbeSample(0).Run();
     Assert.That(((EffResult<ValidationResult>.Success)result).Value.IsValid, Is.True);
   }
 
   [Test]
-  public async Task GqlQueryAdapter_InspectDeep_HappyPath_Succeeds()
+  public async Task GqlQueryAdapter_ProbeAllRows_HappyPath_Succeeds()
   {
     var adapter = new GqlQueryStorageAdapter<TestPagedResult, TestUser>(NonPagedQuery());
-    var result = await adapter.InspectDeep().Run();
+    var result = await adapter.ProbeAllRows().Run();
     Assert.That(((EffResult<ValidationResult>.Success)result).Value.IsValid, Is.True);
   }
 
   [Test]
-  public async Task GqlQueryAdapter_InspectTarget_RemoteAdapterReportsReadOnly()
+  public async Task GqlQueryAdapter_ProbeWriteTarget_RemoteAdapterReportsReadOnly()
   {
-    // GQL adapters are read-only by default — InspectTarget should
+    // GQL adapters are read-only by default — ProbeWriteTarget should
     // succeed (no write attempt) or report a sensible result.
     var adapter = new GqlQueryStorageAdapter<TestPagedResult, TestUser>(NonPagedQuery());
-    var result = await adapter.InspectTarget().Run();
+    var result = await adapter.ProbeWriteTarget().Run();
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
   }
 
@@ -94,9 +96,7 @@ public class GqlAdapterAdditionalTests
       {
         seenFilters.Add(f);
         return Task.FromResult<IOperationResult<TestPagedResult>>(
-          StubOperationResult<TestPagedResult>.Success(
-            new TestPagedResult { Nodes = Users }
-          )
+          StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
         );
       },
       selectData: r => r.Nodes,
@@ -118,9 +118,10 @@ public class GqlAdapterAdditionalTests
   {
     var query = new GqlQuery<TestFilter, TestPagedResult, TestUser>(
       label: "filtered",
-      queryFunc: (_, _) => Task.FromResult<IOperationResult<TestPagedResult>>(
-        StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
-      ),
+      queryFunc: (_, _) =>
+        Task.FromResult<IOperationResult<TestPagedResult>>(
+          StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
+        ),
       selectData: r => r.Nodes,
       allowEmptyData: false
     );
@@ -133,40 +134,40 @@ public class GqlAdapterAdditionalTests
     Assert.That(collected, Has.Count.EqualTo(2));
   }
 
-  // ── GqlSingleStorageAdapter — InspectDeep ───────────────────────────
+  // ── GqlSingleStorageAdapter — ProbeAllRows ───────────────────────────
 
   [Test]
-  public async Task GqlSingleAdapter_InspectDeep_HappyPath_Succeeds()
+  public async Task GqlSingleAdapter_ProbeAllRows_HappyPath_Succeeds()
   {
     var adapter = new GqlSingleStorageAdapter<TestSingleResult, TestUser>(
       label: "user",
-      queryFunc: _ => Task.FromResult<IOperationResult<TestSingleResult>>(
-        StubOperationResult<TestSingleResult>.Success(
-          new TestSingleResult { User = Users[0] }
-        )
-      ),
+      queryFunc: _ =>
+        Task.FromResult<IOperationResult<TestSingleResult>>(
+          StubOperationResult<TestSingleResult>.Success(new TestSingleResult { User = Users[0] })
+        ),
       selectData: r => r.User!,
       mutationFunc: null,
       allowEmptyData: false
     );
-    var result = await adapter.InspectDeep().Run();
+    var result = await adapter.ProbeAllRows().Run();
     Assert.That(((EffResult<ValidationResult>.Success)result).Value.IsValid, Is.True);
   }
 
-  // ── GqlEnumerableStorageAdapter — InspectTarget ─────────────────────
+  // ── GqlEnumerableStorageAdapter — ProbeWriteTarget ─────────────────────
 
   [Test]
-  public async Task GqlEnumerableAdapter_InspectTarget_ReturnsResult()
+  public async Task GqlEnumerableAdapter_ProbeWriteTarget_ReturnsResult()
   {
     var adapter = new GqlEnumerableStorageAdapter<TestPagedResult, TestUser>(
       label: "users",
-      queryFunc: _ => Task.FromResult<IOperationResult<TestPagedResult>>(
-        StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
-      ),
+      queryFunc: _ =>
+        Task.FromResult<IOperationResult<TestPagedResult>>(
+          StubOperationResult<TestPagedResult>.Success(new TestPagedResult { Nodes = Users })
+        ),
       selectData: r => r.Nodes,
       allowEmptyData: false
     );
-    var result = await adapter.InspectTarget().Run();
+    var result = await adapter.ProbeWriteTarget().Run();
     Assert.That(result, Is.InstanceOf<EffResult<ValidationResult>.Success>());
   }
 }

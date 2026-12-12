@@ -4,8 +4,8 @@ using Flowthru.Data.Storage;
 namespace Flowthru.Core.Tests.Storage;
 
 /// <summary>
-/// Structural containment laws for the <see cref="RemoteAccess"/> handoff
-/// ([ADR-0010](/src/core/docs/adr/0010-typed-access-handoff-and-secret-containment.md)): a handoff carrying credentials never renders them through
+/// Structural containment laws for the <see cref="RemoteAccess"/> handoff:
+/// a handoff carrying credentials never renders them through
 /// <c>ToString</c>, refuses serialization, and cannot silently drop a secret
 /// from its <see cref="RemoteAccess.Secrets"/> scrub-list. These make the
 /// guarantee a property of the types, not of case-author discipline — a future
@@ -28,9 +28,16 @@ public class RemoteAccessContainmentTests
     new(
       new Uri("s3://bucket/key.parquet"),
       new RemoteAccess.S3Compatible(
-        "us-east-1", null, false,
+        "us-east-1",
+        null,
+        false,
         new S3Credentials(
-          new SecretText(KeyId), new SecretText(SecretKey), new SecretText(SessionToken))));
+          new SecretText(KeyId),
+          new SecretText(SecretKey),
+          new SecretText(SessionToken)
+        )
+      )
+    );
 
   // ── ToString redaction, by composition through the whole location ───────
 
@@ -44,10 +51,16 @@ public class RemoteAccessContainmentTests
       Assert.That(rendered, Does.Not.Contain(KeyId));
       Assert.That(rendered, Does.Not.Contain(SecretKey));
       Assert.That(rendered, Does.Not.Contain(SessionToken));
-      Assert.That(rendered, Does.Contain(SecretText.Redacted),
-        "A handoff's synthesized ToString must redact its secret leaves.");
-      Assert.That(rendered, Does.Contain("s3://bucket/key.parquet"),
-        "The non-secret address must still render.");
+      Assert.That(
+        rendered,
+        Does.Contain(SecretText.Redacted),
+        "A handoff's synthesized ToString must redact its secret leaves."
+      );
+      Assert.That(
+        rendered,
+        Does.Contain("s3://bucket/key.parquet"),
+        "The non-secret address must still render."
+      );
     });
   }
 
@@ -56,9 +69,11 @@ public class RemoteAccessContainmentTests
   [Test]
   public void Location_WithSecrets_RefusesJsonSerialization()
   {
-    Assert.That(() => JsonSerializer.Serialize(LocationWithCredentials()),
+    Assert.That(
+      () => JsonSerializer.Serialize(LocationWithCredentials()),
       Throws.InstanceOf<JsonException>(),
-      "A handoff carrying secrets must refuse serialization — never enter the catalog or DAG.");
+      "A handoff carrying secrets must refuse serialization — never enter the catalog or DAG."
+    );
   }
 
   [Test]
@@ -86,7 +101,10 @@ public class RemoteAccessContainmentTests
   public void S3Credentials_Secrets_ContainsEverySecretTextField()
   {
     var credentials = new S3Credentials(
-      new SecretText(KeyId), new SecretText(SecretKey), new SecretText(SessionToken));
+      new SecretText(KeyId),
+      new SecretText(SecretKey),
+      new SecretText(SessionToken)
+    );
 
     var declaredSecretFields = typeof(S3Credentials)
       .GetProperties()
@@ -96,13 +114,19 @@ public class RemoteAccessContainmentTests
       .Select(v => v!)
       .ToArray();
 
-    Assert.That(declaredSecretFields, Is.Not.Empty,
-      "Guard: the record must actually carry SecretText fields for this law to bite.");
+    Assert.That(
+      declaredSecretFields,
+      Is.Not.Empty,
+      "Guard: the record must actually carry SecretText fields for this law to bite."
+    );
     foreach (var secret in declaredSecretFields)
     {
-      Assert.That(credentials.Secrets, Does.Contain(secret),
+      Assert.That(
+        credentials.Secrets,
+        Does.Contain(secret),
         "Every SecretText-typed field must be reachable from Secrets — a forgotten "
-        + "enumeration would silently escape a reveal site's redaction scrub-list.");
+          + "enumeration would silently escape a reveal site's redaction scrub-list."
+      );
     }
   }
 
@@ -117,12 +141,18 @@ public class RemoteAccessContainmentTests
   public void S3Compatible_Secrets_DelegateToItsCredentials()
   {
     var withCreds = new RemoteAccess.S3Compatible(
-      "us-east-1", null, false,
-      new S3Credentials(new SecretText(KeyId), new SecretText(SecretKey), null));
+      "us-east-1",
+      null,
+      false,
+      new S3Credentials(new SecretText(KeyId), new SecretText(SecretKey), null)
+    );
     Assert.That(withCreds.Secrets, Has.Count.EqualTo(2));
 
     var withoutCreds = new RemoteAccess.S3Compatible("us-east-1", null, false, null);
-    Assert.That(withoutCreds.Secrets, Is.Empty,
-      "An endpoint with no credentials carries no secrets to scrub.");
+    Assert.That(
+      withoutCreds.Secrets,
+      Is.Empty,
+      "An endpoint with no credentials carries no secrets to scrub."
+    );
   }
 }

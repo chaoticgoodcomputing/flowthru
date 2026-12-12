@@ -99,9 +99,11 @@ public sealed class InProcessDuckDbEngine : IDuckDbEngine
   /// <inheritdoc/>
   public FlowIO<DuckDbTransformResult> ExecuteTransform(DuckDbTransformRequest request)
   {
-    if (request is null) throw new ArgumentNullException(nameof(request));
+    if (request is null)
+      throw new ArgumentNullException(nameof(request));
 
-    return FlowIO.LiftAsync(
+    return FlowIO
+      .LiftAsync(
         ct => RunTransformAsync(request, ct),
         source: $"DuckDbEngine.ExecuteTransform[{request.StepLabel}]"
       )
@@ -142,11 +144,12 @@ public sealed class InProcessDuckDbEngine : IDuckDbEngine
     foreach (var relation in request.Relations)
     {
       await ExecuteAsync(
-        connection,
-        $"CREATE VIEW {QuoteIdentifier(relation.Name)} AS "
-        + $"SELECT * FROM read_parquet({QuoteLiteral(ReadTarget(relation))})",
-        ct
-      ).ConfigureAwait(false);
+          connection,
+          $"CREATE VIEW {QuoteIdentifier(relation.Name)} AS "
+            + $"SELECT * FROM read_parquet({QuoteLiteral(ReadTarget(relation))})",
+          ct
+        )
+        .ConfigureAwait(false);
     }
 
     // Describe the result schema (binds the query without executing it)
@@ -160,7 +163,7 @@ public sealed class InProcessDuckDbEngine : IDuckDbEngine
       // adapter's schema failure takes.
       throw new SchemaMismatchException(
         $"Transform SQL for step '{request.StepLabel}' produces a result schema that "
-        + $"doesn't match the output item's declared schema: {mismatch}."
+          + $"doesn't match the output item's declared schema: {mismatch}."
       );
     }
 
@@ -176,9 +179,8 @@ public sealed class InProcessDuckDbEngine : IDuckDbEngine
       },
       onRemoteUri: remote => DuckDbS3SecretSql.ScopeFor(remote.Uri)
     );
-    var rowsCopied = await CopyToParquetAsync(
-      connection, sql, copyTarget, request.Options, ct
-    ).ConfigureAwait(false);
+    var rowsCopied = await CopyToParquetAsync(connection, sql, copyTarget, request.Options, ct)
+      .ConfigureAwait(false);
 
     return new DuckDbTransformResult(rowsCopied, resultColumns);
   }
@@ -261,10 +263,10 @@ public sealed class InProcessDuckDbEngine : IDuckDbEngine
       {
         throw new HttpfsUnavailableException(
           $"httpfs is not installed locally and AllowExtensionDownload is false. "
-          + $"DuckDB said: {loadFailure.Message}. Pre-provision httpfs.duckdb_extension "
-          + "into the engine's extension directory (DuckDbEngineOptions.ExtensionDirectory, "
-          + "default ~/.duckdb) by running INSTALL httpfs once on a networked machine with "
-          + "the same DuckDB version and platform, or enable AllowExtensionDownload."
+            + $"DuckDB said: {loadFailure.Message}. Pre-provision httpfs.duckdb_extension "
+            + "into the engine's extension directory (DuckDbEngineOptions.ExtensionDirectory, "
+            + "default ~/.duckdb) by running INSTALL httpfs once on a networked machine with "
+            + "the same DuckDB version and platform, or enable AllowExtensionDownload."
         );
       }
     }
@@ -278,10 +280,10 @@ public sealed class InProcessDuckDbEngine : IDuckDbEngine
     {
       throw new HttpfsUnavailableException(
         $"httpfs is not installed locally and the one-time INSTALL httpfs download "
-        + $"failed. DuckDB said: {installFailure.Message}. This host likely has no "
-        + "network path to DuckDB's extension repository — pre-provision "
-        + "httpfs.duckdb_extension into the engine's extension directory "
-        + "(DuckDbEngineOptions.ExtensionDirectory, default ~/.duckdb) instead."
+          + $"failed. DuckDB said: {installFailure.Message}. This host likely has no "
+          + "network path to DuckDB's extension repository — pre-provision "
+          + "httpfs.duckdb_extension into the engine's extension directory "
+          + "(DuckDbEngineOptions.ExtensionDirectory, default ~/.duckdb) instead."
       );
     }
   }
@@ -296,8 +298,11 @@ public sealed class InProcessDuckDbEngine : IDuckDbEngine
     if (_options.Threads is { } threads)
     {
       await ExecuteAsync(
-        connection, $"SET threads={threads.ToString(CultureInfo.InvariantCulture)}", ct
-      ).ConfigureAwait(false);
+          connection,
+          $"SET threads={threads.ToString(CultureInfo.InvariantCulture)}",
+          ct
+        )
+        .ConfigureAwait(false);
     }
     if (_options.TempDirectory is { } tempDirectory)
     {
@@ -307,8 +312,11 @@ public sealed class InProcessDuckDbEngine : IDuckDbEngine
     if (_options.ExtensionDirectory is { } extensionDirectory)
     {
       await ExecuteAsync(
-        connection, $"SET extension_directory={QuoteLiteral(extensionDirectory)}", ct
-      ).ConfigureAwait(false);
+          connection,
+          $"SET extension_directory={QuoteLiteral(extensionDirectory)}",
+          ct
+        )
+        .ConfigureAwait(false);
     }
   }
 
@@ -347,13 +355,12 @@ public sealed class InProcessDuckDbEngine : IDuckDbEngine
     }
 
     using var command = connection.CreateCommand();
-    command.CommandText =
-      $"COPY ({sql}) TO {QuoteLiteral(copyTarget)} ({copyOptions})";
+    command.CommandText = $"COPY ({sql}) TO {QuoteLiteral(copyTarget)} ({copyOptions})";
 
-    // DuckDB reports the copied-row count as COPY's scalar result; fall
-    // back to 0 (informational only) if a future engine stops doing so.
-    var scalar = await command.ExecuteScalarAsync(ct).ConfigureAwait(false);
-    return scalar is null or DBNull ? 0L : Convert.ToInt64(scalar, CultureInfo.InvariantCulture);
+    // DuckDB reports the copied-row count as COPY's affected-row count;
+    // fall back to 0 (informational only) if an engine stops doing so.
+    var copied = await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    return Math.Max(copied, 0);
   }
 
   private static async Task ExecuteAsync(
@@ -398,10 +405,12 @@ public sealed class InProcessDuckDbEngine : IDuckDbEngine
         new RuntimeError.ExtensionError(
           new DuckDbRuntimeError.HttpfsUnavailable(request.StepLabel, hue.Message)
         ),
-      RuntimeError.External { Cause: DuckDBException dde } =>
-        new RuntimeError.ExtensionError(
-          new DuckDbRuntimeError.EngineFailed(request.StepLabel, RedactForRequest(dde.Message, request))
-        ),
+      RuntimeError.External { Cause: DuckDBException dde } => new RuntimeError.ExtensionError(
+        new DuckDbRuntimeError.EngineFailed(
+          request.StepLabel,
+          RedactForRequest(dde.Message, request)
+        )
+      ),
       _ => error,
     };
 
@@ -417,16 +426,17 @@ public sealed class InProcessDuckDbEngine : IDuckDbEngine
     var remoteEndpoints = new List<ByteLocation.RemoteUri>();
     foreach (var relation in request.Relations)
     {
-      if (relation.Location is ByteLocation.RemoteUri remote) remoteEndpoints.Add(remote);
+      if (relation.Location is ByteLocation.RemoteUri remote)
+        remoteEndpoints.Add(remote);
     }
     if (request.OutputLocation is ByteLocation.RemoteUri remoteOutput)
     {
       remoteEndpoints.Add(remoteOutput);
     }
-    if (remoteEndpoints.Count == 0) return message;
+    if (remoteEndpoints.Count == 0)
+      return message;
 
-    return DuckDbS3SecretSql.Redact(
-      message, DuckDbS3SecretSql.SensitiveValues(remoteEndpoints));
+    return DuckDbS3SecretSql.Redact(message, DuckDbS3SecretSql.SensitiveValues(remoteEndpoints));
   }
 
   // ── SQL text assembly ───────────────────────────────────────────────────
@@ -435,8 +445,7 @@ public sealed class InProcessDuckDbEngine : IDuckDbEngine
 
   private static string TrimTerminator(string sql) => DuckDbSql.TrimTerminator(sql);
 
-  private static string QuoteIdentifier(string identifier) =>
-    DuckDbSql.QuoteIdentifier(identifier);
+  private static string QuoteIdentifier(string identifier) => DuckDbSql.QuoteIdentifier(identifier);
 
   private static string QuoteLiteral(string value) => DuckDbSql.QuoteLiteral(value);
 
@@ -471,6 +480,7 @@ public sealed class InProcessDuckDbEngine : IDuckDbEngine
   /// <summary>The httpfs extension an <c>s3://</c> endpoint needs could not be loaded.</summary>
   private sealed class HttpfsUnavailableException : Exception
   {
-    public HttpfsUnavailableException(string message) : base(message) { }
+    public HttpfsUnavailableException(string message)
+      : base(message) { }
   }
 }

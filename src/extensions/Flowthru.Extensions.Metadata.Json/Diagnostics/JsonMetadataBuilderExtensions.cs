@@ -35,7 +35,8 @@ public static class JsonMetadataBuilderExtensions
     Action<JsonMetadataProviderBuilder>? configure = null
   )
   {
-    if (builder is null) throw new ArgumentNullException(nameof(builder));
+    if (builder is null)
+      throw new ArgumentNullException(nameof(builder));
 
     var providerBuilder = new JsonMetadataProviderBuilder();
     configure?.Invoke(providerBuilder);

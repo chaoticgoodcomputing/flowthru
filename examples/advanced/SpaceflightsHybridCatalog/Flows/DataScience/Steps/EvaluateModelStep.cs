@@ -25,7 +25,12 @@ public static class EvaluateModelStep
       if (data.Count == 0)
       {
         return (
-          new ModelMetrics { R2Score = 0, MeanAbsoluteError = 0, MaxError = 0 },
+          new ModelMetrics
+          {
+            R2Score = 0,
+            MeanAbsoluteError = 0,
+            MaxError = 0,
+          },
           Enumerable.Empty<ModelPredictions>()
         );
       }
@@ -71,7 +76,7 @@ public static class EvaluateModelStep
       (double)features.ReviewScoresRating,
     };
 
-    for (int i = 0; i < model.Coefficients.Length; i++)
+    for (int i = 0; i < model.Coefficients.Count; i++)
     {
       prediction += model.Coefficients[i] * featureValues[i];
     }

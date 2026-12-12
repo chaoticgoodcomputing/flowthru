@@ -5,18 +5,21 @@ namespace Flowthru.Data.Storage.Gql;
 
 /// <summary>
 /// Wraps a GQL storage adapter to declare its endpoint as a scheduler
-/// conflict resource ([ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md), #104). Every operation delegates to the
+/// conflict resource (#104). Every operation delegates to the
 /// inner adapter unchanged; the only addition is
 /// <see cref="IHasServiceDependencies"/>, which surfaces the opt-in
 /// endpoint concurrency cap so the scheduler throttles concurrent calls.
 /// </summary>
 /// <remarks>
-/// Constructed via <c>IItem&lt;T&gt;.WithGqlConcurrency(...)</c>; mirrors
-/// the <c>ConstrainedStorageAdapter</c> decorator idiom. Forwards
-/// <see cref="IHasStorageKind"/> so the wrapped item keeps its
-/// <c>"gql"</c> metadata shape.
+/// Constructed via a GQL binding's <c>.WithConcurrency(...)</c>, as a
+/// decorator over the item's adapter. Reports
+/// <see cref="GqlStorageKind.Value"/>, as every GraphQL adapter does, so a
+/// throttled item keeps its GraphQL metadata shape.
 /// </remarks>
-internal sealed class ThrottledGqlAdapter<T> : IStorageAdapter<T>, IHasStorageKind, IHasServiceDependencies
+internal sealed class ThrottledGqlAdapter<T>
+  : IStorageAdapter<T>,
+    IHasStorageKind,
+    IHasServiceDependencies
 {
   private readonly IStorageAdapter<T> _inner;
   private readonly IReadOnlyList<ServiceDependency> _serviceDependencies;
@@ -34,7 +37,7 @@ internal sealed class ThrottledGqlAdapter<T> : IStorageAdapter<T>, IHasStorageKi
   public IReadOnlyList<ServiceDependency> ServiceDependencies => _serviceDependencies;
 
   /// <inheritdoc/>
-  public string StorageKind => _inner is IHasStorageKind kinded ? kinded.StorageKind : "gql";
+  public string StorageKind => GqlStorageKind.Value;
 
   /// <inheritdoc/>
   public FlowIO<T> Load() => _inner.Load();
@@ -46,11 +49,11 @@ internal sealed class ThrottledGqlAdapter<T> : IStorageAdapter<T>, IHasStorageKi
   public FlowIO<bool> Exists() => _inner.Exists();
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) => _inner.InspectShallow(sampleSize);
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) => _inner.ProbeSample(sampleSize);
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectDeep() => _inner.InspectDeep();
+  public FlowIO<ValidationResult> ProbeAllRows() => _inner.ProbeAllRows();
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() => _inner.InspectTarget();
+  public FlowIO<ValidationResult> ProbeWriteTarget() => _inner.ProbeWriteTarget();
 }

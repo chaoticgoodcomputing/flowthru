@@ -1,7 +1,4 @@
 using System.Linq.Expressions;
-using System.Reflection;
-using System.Security.Cryptography;
-using System.Text;
 using Flowthru.Data.Storage.EFCore.Internal;
 using Flowthru.Prelude;
 using Flowthru.Validation.Runtime;
@@ -40,8 +37,17 @@ namespace Flowthru.Data.Storage.EFCore;
 /// context flows through to the delegate.
 /// </para>
 /// <para>
-/// <strong>Inspection.</strong> <see cref="InspectShallow"/> /
-/// <see cref="InspectDeep"/> / <see cref="InspectTarget"/> all run the
+/// <strong>Filtered reads are read-only.</strong> Every read (load,
+/// existence, count, probes, fingerprint) goes through the query
+/// customizer. A customizer that filters the table
+/// (<see cref="ReadsFilteredView"/>) makes the adapter read-only
+/// (<c>CanWrite = false</c>): a save would replace the whole table, rows
+/// the filter hides included. An empty filtered view reports that it
+/// doesn't exist.
+/// </para>
+/// <para>
+/// <strong>Inspection.</strong> <see cref="ProbeSample"/> /
+/// <see cref="ProbeAllRows"/> / <see cref="ProbeWriteTarget"/> all run the
 /// shape validator (<see cref="EFCoreShapeValidator"/>) before
 /// touching row data — a missing column or nullability mismatch is
 /// the actionable root cause and would otherwise surface as a
@@ -49,7 +55,12 @@ namespace Flowthru.Data.Storage.EFCore;
 /// </para>
 /// </remarks>
 public sealed class EFCoreStorageAdapter<T>
-  : IStorageAdapter<IEnumerable<T>>, IHasEfficientCount, IHasServiceDependencies
+  : IStorageAdapter<IEnumerable<T>>,
+    IHasEfficientCount,
+    IHasServiceDependencies,
+    ISupportsStagedWrite<IEnumerable<T>>,
+    ISupportsProvisioning,
+    IHasSingleWriterStore
   where T : class
 {
   private readonly DbContext? _injectedContext;
@@ -59,6 +70,10 @@ public sealed class EFCoreStorageAdapter<T>
   private readonly Func<IQueryable<T>, IQueryable<T>>? _queryCustomizer;
   private readonly Func<DbContext, IEnumerable<T>, CancellationToken, Task>? _saveFunc;
   private readonly IReadOnlyList<ServiceDependency> _serviceDependencies;
+  private readonly bool _canStage;
+  private readonly string? _sharedIdentity;
+  private readonly bool _filtered;
+  private readonly EFCoreProvisioning _provisioning;
 
   /// <summary>Adapter with an injected DbContext (caller owns lifetime).</summary>
   public EFCoreStorageAdapter(
@@ -73,25 +88,26 @@ public sealed class EFCoreStorageAdapter<T>
     _allowEmptyData = allowEmptyData;
     _queryCustomizer = queryCustomizer;
     _saveFunc = saveFunc;
+    _filtered = FilteredQuery.Filters(queryCustomizer);
 
     // EF Core ports into the new traits surface as: read+write capable,
     // persistent (the DB outlives the run), transactional (EF Core
     // wraps SaveChanges in a transaction). Streaming reflects EF Core's
     // IAsyncEnumerable cursor support; we always materialise on Load
     // for now but the trait stays honest about the underlying capability.
-    // WriteCapacity comes from the provider — SQLite is single-writer
-    // (1); pooled servers stay unbounded ([ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md)).
+    // How many steps may write at once comes from the provider (SQLite is
+    // single-writer; pooled servers stay unbounded) through the service
+    // dependency below, not through the traits.
     var conflict = EFCoreConflictProfile.Probe(context);
-    Traits = new StorageTraits
-    {
-      IsTransactional = true,
-      CanStream = true,
-      WriteCapacity = conflict.WriteCapacity,
-      ReadCapacity = conflict.ReadCapacity,
-    };
+    Traits = new StorageTraits { CanWrite = !_filtered };
     _serviceDependencies = new[] { conflict.Dependency };
+    _sharedIdentity = EFCoreStaging.SharedIdentity(conflict);
+    // The caller owns an injected context, and any transaction on it.
+    _canStage = false;
 
+    _provisioning = new EFCoreProvisioning(() => context, false, typeof(T), !_filtered, context);
     ValidateEntityConfiguration(context);
+    EFCoreCollectionShapeGuard.Validate(context, queryCustomizer);
   }
 
   /// <summary>Adapter with a DbContext factory (adapter creates + disposes per operation).</summary>
@@ -107,153 +123,286 @@ public sealed class EFCoreStorageAdapter<T>
     _allowEmptyData = allowEmptyData;
     _queryCustomizer = queryCustomizer;
     _saveFunc = saveFunc;
+    _filtered = FilteredQuery.Filters(queryCustomizer);
 
     using var context = contextFactory();
     var conflict = EFCoreConflictProfile.Probe(context);
-    Traits = new StorageTraits
-    {
-      IsTransactional = true,
-      CanStream = true,
-      WriteCapacity = conflict.WriteCapacity,
-      ReadCapacity = conflict.ReadCapacity,
-    };
+    Traits = new StorageTraits { CanWrite = !_filtered };
     _serviceDependencies = new[] { conflict.Dependency };
+    _sharedIdentity = EFCoreStaging.SharedIdentity(conflict);
+    _canStage = EFCoreStaging.CanStage(context);
 
+    _provisioning = new EFCoreProvisioning(contextFactory, true, typeof(T), !_filtered, context);
     ValidateEntityConfiguration(context);
+    EFCoreCollectionShapeGuard.Validate(context, queryCustomizer);
   }
 
   /// <inheritdoc/>
   public StorageTraits Traits { get; }
+
+  /// <summary>
+  /// <c>true</c> when the query customizer filters the table, so the adapter
+  /// reads a subset of its rows and refuses writes. A customizer that only
+  /// orders, loads navigations or sets tracking options reads every row.
+  /// </summary>
+  public bool ReadsFilteredView => _filtered;
 
   /// <inheritdoc/>
   public IReadOnlyList<ServiceDependency> ServiceDependencies => _serviceDependencies;
 
   /// <inheritdoc/>
   public FlowIO<IEnumerable<T>> Load() =>
-    FlowIO.LiftAsync<IEnumerable<T>>(async ct =>
-    {
-      var context = GetContext();
-      try
+    FlowIO.LiftAsync<IEnumerable<T>>(
+      async ct =>
       {
-        var dbSet = context.Set<T>();
-        var query = _queryCustomizer is not null ? _queryCustomizer(dbSet) : dbSet.AsQueryable();
-        var data = await query.ToListAsync(ct).ConfigureAwait(false);
-        return data;
-      }
-      finally
-      {
-        if (_ownsContext) await context.DisposeAsync().ConfigureAwait(false);
-      }
-    }, source: $"EFCoreStorageAdapter.Load[{typeof(T).Name}]");
+        var context = GetContext();
+        try
+        {
+          return await LoadFrom(context, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+          if (_ownsContext)
+            await context.DisposeAsync().ConfigureAwait(false);
+        }
+      },
+      source: $"EFCoreStorageAdapter.Load[{typeof(T).Name}]"
+    );
 
   /// <inheritdoc/>
   public FlowIO<FlowUnit> Save(IEnumerable<T> data)
   {
+    if (_filtered)
+      return FilteredQuery.RefuseWrite<FlowUnit>(
+        $"EFCoreStorageAdapter.Save[{typeof(T).Name}]",
+        typeof(T)
+      );
     if (!Traits.CanWrite)
     {
-      return FlowIO.Fail<FlowUnit>(new RuntimeError.External(
-        $"EFCoreStorageAdapter.Save[{typeof(T).Name}]",
-        new InvalidOperationException(
-          "Cannot write to a read-only EFCore adapter. Verify StorageTraits.CanWrite "
-          + "before calling Save() — typically the catalog item was Constrain()'d."
+      return FlowIO.Fail<FlowUnit>(
+        new RuntimeError.External(
+          $"EFCoreStorageAdapter.Save[{typeof(T).Name}]",
+          new InvalidOperationException(
+            "Cannot write through a filtered EF Core query: a filter selects some of "
+              + "the table's rows, so replacing them would be ambiguous. Bind the item "
+              + "to the whole table to write it, or declare it .ReadOnly()."
+          )
         )
-      ));
+      );
     }
 
-    return FlowIO.LiftAsync(async ct =>
-    {
-      var context = GetContext();
-      try
+    return FlowIO.LiftAsync(
+      async ct =>
       {
-        await (_saveFunc ?? DefaultSave)(context, data, ct).ConfigureAwait(false);
-        return FlowUnit.Default;
-      }
-      finally
-      {
-        if (_ownsContext) await context.DisposeAsync().ConfigureAwait(false);
-      }
-    }, source: $"EFCoreStorageAdapter.Save[{typeof(T).Name}]");
+        EFCoreStaging.RefuseUnstagedBesideStaged(_sharedIdentity, $"'{typeof(T).Name}' rows");
+        var context = GetContext();
+        try
+        {
+          await (_saveFunc ?? DefaultSave)(context, data, ct).ConfigureAwait(false);
+          return FlowUnit.Default;
+        }
+        finally
+        {
+          if (_ownsContext)
+            await context.DisposeAsync().ConfigureAwait(false);
+        }
+      },
+      source: $"EFCoreStorageAdapter.Save[{typeof(T).Name}]"
+    );
   }
 
+  // ── IHasSingleWriterStore ─────────────────────────────────────────────
+
   /// <inheritdoc/>
+  /// <remarks>
+  /// The SQLite database the adapter writes, which admits one writer at a
+  /// time; <c>null</c> on every other provider.
+  /// </remarks>
+  public string? SingleWriterStore => _sharedIdentity;
+
+  // ── ISupportsProvisioning ─────────────────────────────────────────────
+
+  /// <inheritdoc/>
+  public StorageNamespace? Namespace => _provisioning.Namespace;
+
+  /// <summary>
+  /// Create the schema and table this item writes (and the tables its foreign
+  /// keys reference) when they are missing. Adds only; never alters or drops.
+  /// </summary>
+  public FlowIO<ProvisionResult> Provision() => _provisioning.Provision();
+
+  /// <inheritdoc/>
+  public FlowIO<string?> IdentifyNamespace() => _provisioning.IdentifyNamespace();
+
+  /// <inheritdoc/>
+  public FlowIO<FlowUnit> DropNamespace(string expectedObjectId) =>
+    _provisioning.DropNamespace(expectedObjectId);
+
+  /// <inheritdoc/>
+  public StorageTable? Table => _provisioning.Table;
+
+  /// <inheritdoc/>
+  public FlowIO<IReadOnlyList<StorageObject>> ListNamespace() => _provisioning.ListNamespace();
+
+  /// <inheritdoc/>
+  public FlowIO<string?> IdentifyTable(StorageTable table) => _provisioning.IdentifyTable(table);
+
+  /// <inheritdoc/>
+  public FlowIO<FlowUnit> DropTable(StorageTable table, string expectedObjectId) =>
+    _provisioning.DropTable(table, expectedObjectId);
+
+  // ── ISupportsStagedWrite (AfterWrite) ─────────────────────────────────
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// <c>true</c> for an adapter over a context factory whose provider is
+  /// relational and doesn't retry on failure. An injected context belongs to
+  /// the caller, transactions included, so it never stages.
+  /// </remarks>
+  public bool CanStage => _canStage;
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// Runs the save (the default replace, or the custom save) inside a
+  /// transaction; the staged write reads inside it, publishing commits and
+  /// discarding rolls back. A custom save runs inside that transaction, so
+  /// it must not begin one of its own.
+  /// </remarks>
+  public FlowIO<IStagedWrite<IEnumerable<T>>> Stage(IEnumerable<T> data)
+  {
+    if (_filtered)
+      return FilteredQuery.RefuseWrite<IStagedWrite<IEnumerable<T>>>(
+        $"EFCoreStorageAdapter.Stage[{typeof(T).Name}]",
+        typeof(T)
+      );
+    if (!_canStage || _contextFactory is null)
+    {
+      return FlowIO.Fail<IStagedWrite<IEnumerable<T>>>(
+        new RuntimeError.External(
+          $"EFCoreStorageAdapter.Stage[{typeof(T).Name}]",
+          new InvalidOperationException(
+            "This EF Core adapter can't stage writes; check CanStage first."
+          )
+        )
+      );
+    }
+    return EFCoreStaging.Stage(
+      _contextFactory,
+      _sharedIdentity,
+      (context, ct) => (_saveFunc ?? DefaultSave)(context, data, ct),
+      LoadFrom,
+      $"EFCoreStorageAdapter.Stage[{typeof(T).Name}]"
+    );
+  }
+
+  private async Task<IEnumerable<T>> LoadFrom(DbContext context, CancellationToken ct) =>
+    await View(context).ToListAsync(ct).ConfigureAwait(false);
+
+  /// <summary>The rows the item reads: the table through the query customizer.</summary>
+  private IQueryable<T> View(DbContext context) =>
+    _queryCustomizer is not null ? _queryCustomizer(context.Set<T>()) : context.Set<T>();
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// <c>true</c> when the item's view holds a row: an empty table, or a
+  /// filter that matches no row, reports <c>false</c>.
+  /// </remarks>
   public FlowIO<bool> Exists() =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      var context = GetContext();
-      try
+    FlowIO.LiftAsync(
+      async ct =>
       {
+        var context = GetContext();
         try
         {
-          return await context.Set<T>().AnyAsync(ct).ConfigureAwait(false);
+          try
+          {
+            return await View(context).AnyAsync(ct).ConfigureAwait(false);
+          }
+          catch
+          {
+            // Table doesn't exist or query failed.
+            return false;
+          }
         }
-        catch
+        finally
         {
-          // Table doesn't exist or query failed.
-          return false;
+          if (_ownsContext)
+            await context.DisposeAsync().ConfigureAwait(false);
         }
-      }
-      finally
+      },
+      source: $"EFCoreStorageAdapter.Exists[{typeof(T).Name}]"
+    );
+
+  /// <inheritdoc/>
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
+    FlowIO.LiftAsync(
+      async ct => await InspectInternal(sampleSize, full: false, ct).ConfigureAwait(false),
+      source: $"EFCoreStorageAdapter.ProbeSample[{typeof(T).Name}]"
+    );
+
+  /// <inheritdoc/>
+  public FlowIO<ValidationResult> ProbeAllRows() =>
+    FlowIO.LiftAsync(
+      async ct => await InspectInternal(sampleSize: 0, full: true, ct).ConfigureAwait(false),
+      source: $"EFCoreStorageAdapter.ProbeAllRows[{typeof(T).Name}]"
+    );
+
+  /// <inheritdoc/>
+  public FlowIO<ValidationResult> ProbeWriteTarget() =>
+    FlowIO.LiftAsync(
+      async ct =>
       {
-        if (_ownsContext) await context.DisposeAsync().ConfigureAwait(false);
-      }
-    }, source: $"EFCoreStorageAdapter.Exists[{typeof(T).Name}]");
-
-  /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
-    FlowIO.LiftAsync(async ct => await InspectInternal(sampleSize, full: false, ct).ConfigureAwait(false),
-      source: $"EFCoreStorageAdapter.InspectShallow[{typeof(T).Name}]");
-
-  /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectDeep() =>
-    FlowIO.LiftAsync(async ct => await InspectInternal(sampleSize: 0, full: true, ct).ConfigureAwait(false),
-      source: $"EFCoreStorageAdapter.InspectDeep[{typeof(T).Name}]");
-
-  /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      var context = GetContext();
-      try
-      {
-        var dbSet = context.Set<T>();
+        var context = GetContext();
         try
         {
-          await dbSet.AnyAsync(ct).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-          return ValidationResult.Failure(
-            catalogKey: typeof(T).Name,
-            errorType: ValidationErrorType.NotFound,
-            message: $"Write target '{typeof(T).Name}' does not exist or is not accessible",
-            details: $"Via {context.GetType().Name} on {GetConnectionDescription(context)}: {ex.Message}"
-          );
-        }
+          var dbSet = context.Set<T>();
+          try
+          {
+            await dbSet.AnyAsync(ct).ConfigureAwait(false);
+          }
+          catch (Exception ex)
+          {
+            if (await _provisioning.CreatesMissingTableAsync(ct).ConfigureAwait(false))
+              return ValidationResult.Success(); // a run creates it before writing
+            return ValidationResult.Failure(
+              catalogKey: typeof(T).Name,
+              errorType: ValidationErrorType.NotFound,
+              message: $"Write target '{typeof(T).Name}' does not exist or is not accessible",
+              details: $"Via {context.GetType().Name} on {GetConnectionDescription(context)}: {ex.Message}"
+            );
+          }
 
-        return await EFCoreShapeValidator.ValidateAsync(
-          context, typeof(T), typeof(T).Name, ct
-        ).ConfigureAwait(false);
-      }
-      finally
-      {
-        if (_ownsContext) await context.DisposeAsync().ConfigureAwait(false);
-      }
-    }, source: $"EFCoreStorageAdapter.InspectTarget[{typeof(T).Name}]");
+          return await EFCoreShapeValidator
+            .ValidateAsync(context, typeof(T), typeof(T).Name, ct)
+            .ConfigureAwait(false);
+        }
+        finally
+        {
+          if (_ownsContext)
+            await context.DisposeAsync().ConfigureAwait(false);
+        }
+      },
+      source: $"EFCoreStorageAdapter.ProbeWriteTarget[{typeof(T).Name}]"
+    );
 
   /// <inheritdoc/>
   FlowIO<int> IHasEfficientCount.GetCountAsync() =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      var context = GetContext();
-      try
+    FlowIO.LiftAsync(
+      async ct =>
       {
-        return await context.Set<T>().CountAsync(ct).ConfigureAwait(false);
-      }
-      finally
-      {
-        if (_ownsContext) await context.DisposeAsync().ConfigureAwait(false);
-      }
-    }, source: $"EFCoreStorageAdapter.GetCountAsync[{typeof(T).Name}]");
+        var context = GetContext();
+        try
+        {
+          return await View(context).CountAsync(ct).ConfigureAwait(false);
+        }
+        finally
+        {
+          if (_ownsContext)
+            await context.DisposeAsync().ConfigureAwait(false);
+        }
+      },
+      source: $"EFCoreStorageAdapter.GetCountAsync[{typeof(T).Name}]"
+    );
 
   /// <summary>
   /// Opt this adapter into cache-plan participation. The framework will
@@ -275,8 +424,9 @@ public sealed class EFCoreStorageAdapter<T>
     Expression<Func<T, DateTime>> column
   )
   {
-    if (column is null) throw new ArgumentNullException(nameof(column));
-    return new EFCoreFingerprintingStorageAdapter<T>(this, column);
+    if (column is null)
+      throw new ArgumentNullException(nameof(column));
+    return new EFCoreFingerprintingStorageAdapter<T>(this, ComputeFingerprint, column);
   }
 
   /// <summary>
@@ -288,58 +438,32 @@ public sealed class EFCoreStorageAdapter<T>
     Expression<Func<T, DateTime?>> column
   )
   {
-    if (column is null) throw new ArgumentNullException(nameof(column));
-    return new EFCoreFingerprintingStorageAdapter<T>(this, column);
+    if (column is null)
+      throw new ArgumentNullException(nameof(column));
+    return new EFCoreFingerprintingStorageAdapter<T>(this, ComputeFingerprint, column);
   }
 
   internal FlowIO<string> ComputeFingerprint(string columnName) =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      var context = GetContext();
-      try
+    FlowIO.LiftAsync(
+      async ct =>
       {
-        // Two cheap aggregate queries — server-side; never materialises
-        // user data. COUNT distinguishes empty tables from tables where
-        // MAX(column) is null; MAX detects updates.
-        var dbSet = context.Set<T>();
-        var count = await dbSet.CountAsync(ct).ConfigureAwait(false);
-
-        // EF Core's MaxAsync requires a typed selector; build it from
-        // the reflected property to support both DateTime and DateTime?.
-        var entityParameter = Expression.Parameter(typeof(T), "e");
-        var property = typeof(T).GetProperty(
-          columnName,
-          BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase
-        );
-        if (property is null)
+        var context = GetContext();
+        try
         {
-          throw new InvalidOperationException(
-            $"Fingerprint column '{columnName}' not found on entity '{typeof(T).Name}'."
-          );
+          // Through the query customizer, so rows a filter hides don't
+          // change the digest.
+          return await EFCoreFingerprint
+            .ComputeAsync(View(context), columnName, ct)
+            .ConfigureAwait(false);
         }
-        var memberAccess = Expression.Property(entityParameter, property);
-
-        // Run server-side MAX(...) on the chosen column; convert to a
-        // nullable DateTime so empty tables (MAX = null) flow through.
-        DateTime? maxValue = null;
-        if (count > 0)
+        finally
         {
-          // Cast to DateTime? regardless of column nullability so a
-          // single query path covers both DateTime and DateTime?.
-          var converted = Expression.Convert(memberAccess, typeof(DateTime?));
-          var selector = Expression.Lambda<Func<T, DateTime?>>(converted, entityParameter);
-          maxValue = await dbSet.MaxAsync(selector, ct).ConfigureAwait(false);
+          if (_ownsContext)
+            await context.DisposeAsync().ConfigureAwait(false);
         }
-
-        var payload = $"{count}:{(maxValue?.Ticks.ToString() ?? "null")}";
-        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(payload));
-        return Convert.ToHexString(bytes).ToLowerInvariant();
-      }
-      finally
-      {
-        if (_ownsContext) await context.DisposeAsync().ConfigureAwait(false);
-      }
-    }, source: $"EFCoreStorageAdapter.Fingerprint[{typeof(T).Name}]");
+      },
+      source: $"EFCoreStorageAdapter.Fingerprint[{typeof(T).Name}]"
+    );
 
   /// <summary>
   /// Default save: <c>RemoveRange(existing) + AddRange(new)</c>. Reference
@@ -357,17 +481,21 @@ public sealed class EFCoreStorageAdapter<T>
 
   // ── Internals ─────────────────────────────────────────────────────────
 
-  private async Task<ValidationResult> InspectInternal(int sampleSize, bool full, CancellationToken ct)
+  private async Task<ValidationResult> InspectInternal(
+    int sampleSize,
+    bool full,
+    CancellationToken ct
+  )
   {
     var context = GetContext();
     try
     {
-      var dbSet = context.Set<T>();
+      var view = View(context);
 
       bool hasData;
       try
       {
-        hasData = await dbSet.AnyAsync(ct).ConfigureAwait(false);
+        hasData = await view.AnyAsync(ct).ConfigureAwait(false);
       }
       catch (Exception ex)
       {
@@ -382,52 +510,66 @@ public sealed class EFCoreStorageAdapter<T>
       // Shape validation runs ahead of emptiness/sampling — a column
       // mismatch is the actionable root cause; emptiness or sample
       // failures downstream of a bad shape are noise.
-      var shapeResult = await EFCoreShapeValidator.ValidateAsync(
-        context, typeof(T), typeof(T).Name, ct
-      ).ConfigureAwait(false);
-      if (shapeResult.HasErrors) return shapeResult;
+      var shapeResult = await EFCoreShapeValidator
+        .ValidateAsync(context, typeof(T), typeof(T).Name, ct)
+        .ConfigureAwait(false);
+      // Facet-only drift (numeric(18,6) against numeric) still reads, so the
+      // row checks run beside it; the binding reports it as a warning.
+      if (EFCoreShapeValidator.BlocksReads(shapeResult))
+        return shapeResult;
+      return EFCoreShapeValidator.WithFacetDrift(
+        shapeResult,
+        await InspectRows().ConfigureAwait(false)
+      );
 
-      if (!hasData && !_allowEmptyData)
+      async Task<ValidationResult> InspectRows()
       {
-        return ValidationResult.Failure(
-          catalogKey: typeof(T).Name,
-          errorType: ValidationErrorType.EmptyDataset,
-          message: $"Table '{typeof(T).Name}' is empty and empty data is not allowed",
-          details: "Set allowEmptyData: true on the catalog entry if empty tables are valid here."
-        );
-      }
-
-      if (hasData && (full || sampleSize > 0))
-      {
-        try
-        {
-          IQueryable<T> probe = dbSet.AsNoTracking();
-          if (!full) probe = probe.Take(sampleSize);
-          await probe.ToListAsync(ct).ConfigureAwait(false);
-        }
-        catch (Exception ex)
+        if (!hasData && !_allowEmptyData)
         {
           return ValidationResult.Failure(
             catalogKey: typeof(T).Name,
-            errorType: ValidationErrorType.DeserializationError,
-            message: $"Failed to read {(full ? "all" : "sample")} rows from table '{typeof(T).Name}'",
-            details: $"Via {context.GetType().Name} on {GetConnectionDescription(context)}: {ex.Message}"
+            errorType: ValidationErrorType.EmptyDataset,
+            message: $"Table '{typeof(T).Name}' is empty and empty data is not allowed",
+            details: "Set allowEmptyData: true on the catalog entry if empty tables are valid here."
           );
         }
-      }
 
-      return ValidationResult.Success();
+        if (hasData && (full || sampleSize > 0))
+        {
+          try
+          {
+            IQueryable<T> probe = view.AsNoTracking();
+            if (!full)
+              probe = probe.Take(sampleSize);
+            await probe.ToListAsync(ct).ConfigureAwait(false);
+          }
+          catch (Exception ex)
+          {
+            return ValidationResult.Failure(
+              catalogKey: typeof(T).Name,
+              errorType: ValidationErrorType.DeserializationError,
+              message: $"Failed to read {(full ? "all" : "sample")} rows from table '{typeof(T).Name}'",
+              details: $"Via {context.GetType().Name} on {GetConnectionDescription(context)}: {ex.Message}"
+            );
+          }
+        }
+
+        return ValidationResult.Success();
+      }
     }
     finally
     {
-      if (_ownsContext) await context.DisposeAsync().ConfigureAwait(false);
+      if (_ownsContext)
+        await context.DisposeAsync().ConfigureAwait(false);
     }
   }
 
   private DbContext GetContext()
   {
-    if (_injectedContext is not null) return _injectedContext;
-    if (_contextFactory is not null) return _contextFactory();
+    if (_injectedContext is not null)
+      return _injectedContext;
+    if (_contextFactory is not null)
+      return _contextFactory();
     throw new InvalidOperationException("EFCoreStorageAdapter has no DbContext source.");
   }
 
@@ -445,7 +587,7 @@ public sealed class EFCoreStorageAdapter<T>
     {
       throw new InvalidOperationException(
         $"Entity type '{typeof(T).Name}' is not configured in DbContext '{context.GetType().Name}'. "
-        + "Ensure the entity is added to the DbContext model."
+          + "Ensure the entity is added to the DbContext model."
       );
     }
 
@@ -454,7 +596,7 @@ public sealed class EFCoreStorageAdapter<T>
     {
       throw new InvalidOperationException(
         $"Entity type '{typeof(T).Name}' in DbContext '{context.GetType().Name}' has no primary key. "
-        + "Configure one via HasKey() in OnModelCreating."
+          + "Configure one via HasKey() in OnModelCreating."
       );
     }
 
@@ -463,8 +605,8 @@ public sealed class EFCoreStorageAdapter<T>
     {
       throw new InvalidOperationException(
         $"Property '{arrayProperty.Name}' on entity '{typeof(T).Name}' uses array type '{arrayProperty.ClrType.Name}', "
-        + "which cannot be used as an EF Core entity key (arrays use reference equality, "
-        + "breaking change-tracking). Use a primitive key or a composite of primitives."
+          + "which cannot be used as an EF Core entity key (arrays use reference equality, "
+          + "breaking change-tracking). Use a primitive key or a composite of primitives."
       );
     }
   }

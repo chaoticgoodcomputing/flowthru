@@ -9,8 +9,11 @@ namespace SpaceflightsFUnit.Data;
 public partial class Catalog
 {
   public IItem<IEnumerable<ModelInputTableSchema>> ModelInputTable =>
-    CreateItem(() => Item.Of<IEnumerable<ModelInputTableSchema>>("ModelInputTable")
-      .Parquet()
-      .AtPath($"{_basePath}/_03_Primary/Datasets/model_input_table.parquet")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<ModelInputTableSchema>>("ModelInputTable")
+        .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty")
+        .Bind(b =>
+          b.Parquet().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/model_input_table.parquet")
+        )
+    );
 }

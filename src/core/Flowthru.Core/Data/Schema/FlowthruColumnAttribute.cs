@@ -24,15 +24,20 @@ namespace Flowthru.Data.Schema;
 /// </para>
 /// </remarks>
 [ExcludeFromCodeCoverage]
-[AttributeUsage(
-  AttributeTargets.Property,
-  Inherited = false,
-  AllowMultiple = false
-)]
+[AttributeUsage(AttributeTargets.Property, Inherited = false, AllowMultiple = false)]
 public sealed class FlowthruColumnAttribute : Attribute
 {
   /// <summary>The CLR type wrapped by the generated NewType.</summary>
   public Type BackingType { get; }
+
+  /// <summary>
+  /// Optional authoritative definition of the concept this NewType carries,
+  /// such as an ontology IRI. Set it once, on any <c>[FlowthruColumn]</c>
+  /// declaring the NewType: the generator emits it as
+  /// <see cref="ColumnDefinitionAttribute"/> on the NewType, so every field
+  /// typed with it, in every schema, inherits the definition.
+  /// </summary>
+  public string? Definition { get; set; }
 
   public FlowthruColumnAttribute(Type backingType)
   {

@@ -92,8 +92,11 @@ public class PythonServiceDependencyDispatcherTests
     var validated = ((EffResult<Validated<PreFlightError, FlowUnit>>.Success)result).Value;
 
     Assert.That(validated, Is.InstanceOf<Validated<PreFlightError, FlowUnit>.Valid>());
-    Assert.That(executor.InvokeCalls, Is.Empty,
-      "Unregistered services should not delegate to the executor — non-fatal early return.");
+    Assert.That(
+      executor.InvokeCalls,
+      Is.Empty,
+      "Unregistered services should not delegate to the executor — non-fatal early return."
+    );
   }
 
   [Test]
@@ -112,8 +115,7 @@ public class PythonServiceDependencyDispatcherTests
 
     Assert.That(executor.InvokeCalls, Has.Count.EqualTo(1));
     Assert.That(executor.InvokeCalls[0].ServiceClassPath, Is.EqualTo("Services.X"));
-    Assert.That(executor.InvokeCalls[0].InspectorModule,
-      Is.EqualTo("Services.x_inspector"));
+    Assert.That(executor.InvokeCalls[0].InspectorModule, Is.EqualTo("Services.x_inspector"));
   }
 
   // ── Helpers ─────────────────────────────────────────────────────────
@@ -126,6 +128,10 @@ public class PythonServiceDependencyDispatcherTests
 
   private sealed class RecordingExecutor : IPythonExecutor
   {
+    public string? GetInterpreterVersion() => null;
+
+    public int MaxConcurrency => 1;
+
     public List<PythonServiceRegistration> InvokeCalls { get; } = new();
 
     public FlowIO<Validated<PreFlightError, FlowUnit>> InvokeInspector(
@@ -140,16 +146,19 @@ public class PythonServiceDependencyDispatcherTests
       string moduleName,
       string functionName,
       TInput input
-    ) => FlowIO.Fail<TOutput>(
-      new RuntimeError.InvariantViolated(
-        "RecordingExecutor", "Invoke not used in dispatcher tests"
-      )
-    );
+    ) =>
+      FlowIO.Fail<TOutput>(
+        new RuntimeError.InvariantViolated(
+          "RecordingExecutor",
+          "Invoke not used in dispatcher tests"
+        )
+      );
 
     public FlowIO<PythonStepMetadata> ValidateStep(string moduleName, string functionName) =>
       FlowIO.Fail<PythonStepMetadata>(
         new RuntimeError.InvariantViolated(
-          "RecordingExecutor", "ValidateStep not used in dispatcher tests"
+          "RecordingExecutor",
+          "ValidateStep not used in dispatcher tests"
         )
       );
   }

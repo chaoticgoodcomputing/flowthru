@@ -1,0 +1,14 @@
+[
+  {
+    "id": "3888",
+    "company_rating": 1.0,
+    "iata_approved": false,
+    "company_location": "Isle of Man"
+  },
+  {
+    "id": "46728",
+    "company_rating": 1.0,
+    "iata_approved": false,
+    "company_location": ""
+  }
+]

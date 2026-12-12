@@ -74,6 +74,9 @@ export function walkFiles(predicate, { includeVendored = false } = {}) {
     } catch {
       return; // unreadable dir — not this test's concern
     }
+    // A nested checkout (a git worktree such as .claude/worktrees/*) is another
+    // copy of the repo, not part of this one.
+    if (dir !== ROOT && entries.some((e) => e.name === '.git')) return;
     for (const entry of entries) {
       const full = join(dir, entry.name);
       const relative = relPath(full);
@@ -94,12 +97,13 @@ export function walkFiles(predicate, { includeVendored = false } = {}) {
  * Files a contributor actually authors: tracked, plus untracked-but-not-ignored.
  *
  * Asking git rather than re-deriving the rules is what keeps this honest. The repo
- * carries several large GENERATED trees — docfx output under `docs/reference/src/`,
- * the 783-file Starlight mirror under `src/website/src/content/docs/docs/`,
- * `docs/scratch/` — that are all gitignored. A hand-maintained skip list would
+ * carries large GENERATED trees — docfx output under `docs/reference/src/`,
+ * `docs/scratch/` — that are gitignored. A hand-maintained skip list would
  * drift from `.gitignore` the moment a new generated tree appears; this cannot.
  */
 function authoredFiles(extension) {
+  const extensions = Array.isArray(extension) ? extension : [extension];
+  const matches = (p) => extensions.some((e) => p.endsWith(e));
   let out;
   try {
     out = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], {
@@ -109,11 +113,11 @@ function authoredFiles(extension) {
     });
   } catch {
     // Not a git checkout (or git unavailable) — fall back to the filesystem walk.
-    return walkFiles((name) => name.endsWith(extension));
+    return walkFiles((name) => matches(name));
   }
   return out
     .split('\0')
-    .filter((p) => p !== '' && p.endsWith(extension) && !isVendored(p))
+    .filter((p) => p !== '' && matches(p) && !isVendored(p))
     .sort();
 }
 
@@ -128,9 +132,31 @@ export function authoredMarkdown() {
   return authoredFiles('.md').filter((p) => !p.startsWith('docs/reference/src/'));
 }
 
-/** Repo-authored C# sources. */
-export function authoredCSharp() {
-  return authoredFiles('.cs');
+/**
+ * Extensions of the files that count as code: C#, MSBuild, scripts, and JSON
+ * (whose `"//"` fields are comments, as in nx `project.json`).
+ */
+const CODE_EXTENSIONS = [
+  '.cs', '.csx', '.csproj', '.props', '.targets',
+  '.mjs', '.js', '.cjs', '.ts', '.sh', '.ps1', '.py',
+  '.json',
+];
+
+/** The roots whose code is repo-authored: everything else is docs, config or vendored. */
+const CODE_ROOTS = ['src/', 'tests/', 'examples/', 'scripts/'];
+
+/** Workspace config that counts as code wherever it sits: its `"//"` fields are comments. */
+const WORKSPACE_CONFIG_RE = /(?:^|\/)(?:project|nx|package)\.json$/;
+
+/**
+ * Repo-authored code: C#, MSBuild files, scripts and JSON under the code roots,
+ * plus nx and npm workspace config (`project.json`, `nx.json`, `package.json`)
+ * anywhere in the repo.
+ */
+export function authoredCode() {
+  return authoredFiles(CODE_EXTENSIONS).filter(
+    (p) => CODE_ROOTS.some((r) => p.startsWith(r)) || WORKSPACE_CONFIG_RE.test(p),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -181,6 +207,21 @@ export function findContext(value, all = contexts()) {
 }
 
 /**
+ * The ADR directory an ADR declaring `declared` contexts belongs in: one
+ * context ⇒ that context's `docs/adr/`; several ⇒ the root `docs/adr/`. A
+ * context that may not own ADRs (`docs`) places it at the root too, as do
+ * documentation decisions generally. Returns `null` when no context is named
+ * or one doesn't resolve: the `contexts:` check reports that.
+ */
+export function adrHome(declared, all = contexts()) {
+  const resolved = declared.map((value) => findContext(value, all));
+  if (resolved.length === 0 || resolved.some((c) => c === undefined)) return null;
+  const distinct = [...new Map(resolved.map((c) => [c.id, c])).values()];
+  if (distinct.length > 1) return 'docs/adr';
+  return distinct[0].ownsAdrs ? distinct[0].adrDir : 'docs/adr';
+}
+
+/**
  * Best-effort fix hint for a `contexts:` value that names no context.
  *
  * If a directory with that basename exists somewhere sensible, point at the
@@ -202,7 +243,7 @@ export function contextFixHint(value, all = contexts()) {
 /** Find a directory anywhere under the conventional roots whose basename is `name`. */
 function findDirectoryNamed(name) {
   if (!name || name.includes('/')) return null;
-  const roots = ['src/core', 'src/extensions', 'src/tools', 'tests/core', 'tests/extensions', 'examples', 'src', 'tests', 'docs'];
+  const roots = ['src/core', 'src/extensions', 'tests/core', 'tests/extensions', 'examples', 'src', 'tests', 'docs'];
   for (const root of roots) {
     const candidate = join(ROOT, root, name);
     try {

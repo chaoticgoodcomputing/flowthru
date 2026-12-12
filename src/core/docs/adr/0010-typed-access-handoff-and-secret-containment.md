@@ -6,6 +6,7 @@ exemplars:
   - /src/core/Flowthru.Core/Data/Storage/ByteLocation.cs
   - /src/core/Flowthru.Core/Data/Storage/SecretText.cs
   - /src/core/Flowthru.Core/Data/Storage/RemoteAccess.cs
+  - /src/core/Flowthru.Core.SourceGenerators/Security/RevealInSensitivePositionAnalyzer.cs
 ---
 
 # The byte-location access handoff is a Core-owned closed sum of contained secrets — mediums and consumers meet through the type, secrets are contained at every reveal site, and a re-scan is answered by attestation, not source-silencing
@@ -104,7 +105,7 @@ The reserved `DeferToConsumer` case keeps `credential_chain` reachable as an opt
 | **Reveal-site containment** (scrub at mint, drop raw `Cause`) | S3 gateway (`LocateBytes`) + DuckDB consumer (`RedactForRequest`) | revealed secret reaching an error → any metadata sink → disk | runtime, contained at source |
 | Minting `S3Compatible` | S3 extension (`AmazonS3Gateway.LocateObject`) | unresolvable credential chain | runtime, contained & typed via `FlowIO` |
 | Scanner re-flag | `socket.yml` / `.snyk` / `SECURITY.md` | recurring false-positive `DATA_EXFILTRATION` | out-of-band (attestation) |
-| Write-reachability | S3 sentinel (`InspectTarget`, [ADR-0020](/docs/adr/0020-s3-storage-medium-via-gateway-seam.md)) | denied / missing credentials | pre-flight (unchanged) |
+| Write-reachability | S3 sentinel (`ProbeWriteTarget`, [ADR-0020](/docs/adr/0020-s3-storage-medium-via-gateway-seam.md)) | denied / missing credentials | pre-flight (unchanged) |
 
 ## Considered options
 

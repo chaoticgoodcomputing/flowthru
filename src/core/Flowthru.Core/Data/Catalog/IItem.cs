@@ -5,9 +5,8 @@ namespace Flowthru.Data.Catalog;
 /// <summary>
 /// Catalog item — a typed place where data lives. The "place" archetype
 /// of <see cref="INode"/>: refines the umbrella with data operations
-/// (<see cref="Load"/>, <see cref="Save"/>, existence, three inspection
-/// levels) plus an untyped dispatch surface the engine uses to read and
-/// write items without naming their element type.
+/// (<see cref="Load"/>, <see cref="Save"/>, existence) on top of the untyped
+/// <see cref="IItem"/> the engine walks.
 /// </summary>
 /// <typeparam name="T">
 /// The data type stored at this item. Cardinality is encoded in <c>T</c>
@@ -21,24 +20,13 @@ public interface IItem<T> : IItem
 
   /// <summary>Saves data into the underlying storage.</summary>
   FlowIO<FlowUnit> Save(T data);
-
-  // ── IItem (untyped) default implementations ──
-
-  /// <inheritdoc/>
-  Type IItem.DataType => typeof(T);
-
-  /// <inheritdoc/>
-  FlowIO<object> IItem.LoadUntyped() => Load().Map(value => (object)value!);
-
-  /// <inheritdoc/>
-  FlowIO<FlowUnit> IItem.SaveUntyped(object data) => Save((T)data);
 }
 
 /// <summary>
 /// Marker interface for catalog items whose <see cref="IItem{T}.Save"/>
 /// always fails — i.e. items that participate in flows only as inputs.
-/// Canonical implementer is
-/// <see cref="Flowthru.Data.Catalog.Configuration.ConfigurationItem{T}"/>; any
+/// Configuration storage is the canonical case (an item bound with
+/// <c>.Bind(b =&gt; b.FromConfiguration()…)</c> refuses writes); any
 /// catalog item whose backing source is logically read-only (a remote
 /// service status feed, a frozen reference table, etc.) may opt in by
 /// implementing this interface.
@@ -61,13 +49,11 @@ public interface IItem<T> : IItem
 /// </para>
 /// </remarks>
 /// <typeparam name="T">The data type stored at this item.</typeparam>
-public interface IReadOnlyItem<T> : IItem<T>
-{
-}
+public interface IReadOnlyItem<T> : IItem<T> { }
 
 /// <summary>
-/// Untyped item facet. The engine names this when reading inputs and
-/// writing outputs in a per-step loop without knowing each item's
+/// Untyped item facet. The engine names this when it walks a step's inputs
+/// and outputs (pre-flight, caching, metadata) without knowing each item's
 /// element type.
 /// </summary>
 /// <remarks>
@@ -80,115 +66,39 @@ public interface IItem : INode
   /// <summary>The runtime type of the value this item holds.</summary>
   Type DataType { get; }
 
-  /// <summary>Untyped load — boxes the typed value as <see cref="object"/>.</summary>
-  FlowIO<object> LoadUntyped();
-
-  /// <summary>Untyped save — unboxes the supplied <see cref="object"/> to the item's element type.</summary>
-  FlowIO<FlowUnit> SaveUntyped(object data);
-
   /// <summary>True if data currently exists at this item.</summary>
   FlowIO<bool> Exists();
 
-  /// <summary>Shallow inspection — existence + sample-size check.</summary>
-  FlowIO<ValidationResult> InspectShallow(int sampleSize = 100);
-
-  /// <summary>Deep inspection — full-dataset validation.</summary>
-  FlowIO<ValidationResult> InspectDeep();
-
-  /// <summary>Reachability check on a write target.</summary>
-  FlowIO<ValidationResult> InspectTarget();
-
   /// <summary>
-  /// Optional per-item ceiling on pre-flight inspection depth. When
-  /// set, <see cref="Validation.PreFlight.PreFlightPipeline"/> uses
-  /// the minimum of (caller-requested level, this cap) for this item.
-  /// Default <c>null</c> means use whatever level the caller requested.
-  /// Catalog authors set the cap via
-  /// <c>IItem&lt;T&gt;.WithMaxInspectionLevel(...)</c> to keep
-  /// expensive inspections off this item without changing the global
-  /// <c>ExecutionOptions.ValidationDepth</c>.
-  /// </summary>
-  InspectionLevel? MaxInspectionLevel => null;
-
-  /// <summary>
-  /// True when the underlying storage adapter implements
-  /// <see cref="IHasEfficientCount"/> — i.e. a row count is available
-  /// without materialising the dataset (a SQL <c>COUNT(*)</c>, a
-  /// directory's file count, etc.). Diagnostic providers gate count
-  /// calls on this flag so they don't accidentally trigger expensive
-  /// load-and-count fallbacks.
-  /// </summary>
-  bool HasEfficientCount => false;
-
-  /// <summary>
-  /// Returns the row count from the underlying storage adapter when
-  /// it implements <see cref="IHasEfficientCount"/>. Throws via the
-  /// FlowIO failure channel when called on an item whose adapter
-  /// doesn't claim the capability — callers should check
-  /// <see cref="HasEfficientCount"/> first.
-  /// </summary>
-  FlowIO<int> GetCountAsync() =>
-    FlowIO.Fail<int>(new Validation.Runtime.RuntimeError.External(
-      "IItem.GetCountAsync",
-      new InvalidOperationException(
-        "Item's storage adapter does not implement IHasEfficientCount. "
-        + "Check IItem.HasEfficientCount before calling GetCountAsync.")));
-
-  /// <summary>
-  /// Returns a leaf fingerprint when this item's storage adapter (or
-  /// any storage medium it wraps) implements
-  /// <see cref="ISupportsFingerprint"/>; otherwise <c>null</c>. The
-  /// framework uses this during pre-flight cache planning — a
-  /// <c>null</c> return means "this item cannot participate in the
-  /// cache plan" and downstream steps consuming the item are treated
-  /// as uncacheable. Adapters return a <see cref="FlowIO{A}"/>
-  /// failure (rather than throwing) when fingerprint metadata is
-  /// transiently unavailable, so pre-flight can record
-  /// "fingerprint unknown" without aborting.
-  /// </summary>
-  FlowIO<string>? TryGetFingerprint() => null;
-
-  /// <summary>
-  /// Returns the bulk-export capability when this item's storage adapter
-  /// (or any medium it wraps) implements
-  /// <see cref="ISupportsBulkExport"/>; otherwise <c>null</c>. Probed
-  /// during pre-flight bulk-transfer rung negotiation — <c>null</c> means
-  /// this item cannot be the source of a provider-native transfer, so
-  /// negotiation falls back (visibly) to the streaming rung. The probe is
-  /// metadata-only; no channel is opened.
-  /// </summary>
-  ISupportsBulkExport? TryGetBulkExport() => null;
-
-  /// <summary>
-  /// Returns the bulk-import capability when this item's storage adapter
-  /// (or any medium it wraps) implements
-  /// <see cref="ISupportsBulkImport"/>; otherwise <c>null</c>. The
-  /// target-side twin of <see cref="TryGetBulkExport"/>: <c>null</c>
-  /// means this item cannot receive a provider-native transfer, so
-  /// negotiation falls back (visibly) to the streaming rung. The probe is
-  /// metadata-only; no channel is opened.
-  /// </summary>
-  ISupportsBulkImport? TryGetBulkImport() => null;
-
-  /// <summary>
-  /// Canonical lowercase identifier for the storage backend an item is
-  /// bound to (e.g. <c>"gql"</c>, <c>"http"</c>, <c>"database"</c>,
-  /// <c>"memory"</c>, <c>"excel"</c>). <c>null</c> or empty signals the
-  /// default file-backed/unspecified case — metadata providers should
-  /// render the item with their default shape (cylinder, in Mermaid).
-  /// Service-backed kinds (<c>gql</c>, <c>http</c>, <c>database</c>)
-  /// signal that the item's data lives behind a runtime service rather
-  /// than a static file, so providers can surface a distinct shape
-  /// (e.g. stadium) to communicate the difference.
+  /// Which checks this use of the item carries, and how it touches the
+  /// stored data: what Core reads to decide how each check is honored
+  /// (<see cref="Quality.CheckHonoring"/>). A view, such as
+  /// <c>.AsStream()</c>, gives its origin item's checks with its own access
+  /// path. An item that declares no checks gives
+  /// <see cref="Quality.ItemChecking.None"/>.
   /// </summary>
   /// <remarks>
-  /// <para>
-  /// Storage-adapter authors set this on the concrete <c>Item&lt;T&gt;</c>
-  /// they build. The Mermaid renderer keys on the value via a small
-  /// lookup table; unknown kinds fall back to the default cylinder
-  /// shape. The renderer itself never enumerates kinds — Core declares
-  /// the slot, storage extensions populate it, providers consume it.
-  /// </para>
+  /// Required, with no default, so a new kind of item or view decides it
+  /// explicitly. Implement it explicitly
+  /// (<c>ItemChecking IItem.Checking =&gt; …</c>): it's for Core, not for
+  /// Flow Developers.
   /// </remarks>
-  string? StorageKind => null;
+  Quality.ItemChecking Checking { get; }
+
+  /// <summary>
+  /// What the item's storage can do beyond loading and saving: a fingerprint,
+  /// an efficient count, bulk export and import, leftover staging cleanup and
+  /// its kind. An item over an adapter gives <see cref="StorageFacets.Of"/>
+  /// of it; a view gives its origin item's; an item with no storage of its
+  /// own gives <see cref="StorageFacets.None"/>. Read it through
+  /// <see cref="ItemExtensions"/> (<c>item.TryGetFingerprint()</c>,
+  /// <c>item.StorageKind()</c>, …).
+  /// </summary>
+  /// <remarks>
+  /// Required, with no default, so a new kind of item or view decides it
+  /// explicitly. Implement it explicitly
+  /// (<c>StorageFacets IItem.StorageFacets =&gt; …</c>): it's for Core and
+  /// extensions, not for Flow Developers.
+  /// </remarks>
+  StorageFacets StorageFacets { get; }
 }

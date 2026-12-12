@@ -15,17 +15,27 @@ namespace Flowthru.Core.Tests.Storage;
 /// <summary>Two-member enum with abbreviated serialized strings.</summary>
 public enum SeJsonCheckStatus
 {
-  [SerializedEnum("t")] Complete,
-  [SerializedEnum("f")] Incomplete,
+  [SerializedEnum("t")]
+  Complete,
+
+  [SerializedEnum("f")]
+  Incomplete,
 }
 
 /// <summary>Four-member enum exercising snake_case serialization.</summary>
 public enum SeJsonRarity
 {
-  [SerializedEnum("common")] Common,
-  [SerializedEnum("uncommon")] Uncommon,
-  [SerializedEnum("rare")] Rare,
-  [SerializedEnum("mythic_rare")] MythicRare,
+  [SerializedEnum("common")]
+  Common,
+
+  [SerializedEnum("uncommon")]
+  Uncommon,
+
+  [SerializedEnum("rare")]
+  Rare,
+
+  [SerializedEnum("mythic_rare")]
+  MythicRare,
 }
 
 [FlowthruSchema]
@@ -110,7 +120,9 @@ public class SerializedEnumJsonConverterTests
   {
     var (_, reverse) = SerializedEnumMappings.Build(typeof(SeJsonRarity));
 
-    Assert.That(reverse.TryGetValue("Common", out _), Is.False,
+    Assert.That(
+      reverse.TryGetValue("Common", out _),
+      Is.False,
       "Reverse lookup must be ordinal/case-sensitive — 'Common' != 'common'."
     );
     Assert.That(reverse.TryGetValue("common", out var v), Is.True);
@@ -123,7 +135,8 @@ public class SerializedEnumJsonConverterTests
 
   public enum SeJsonMissingAttribute
   {
-    [SerializedEnum("a")] Alpha,
+    [SerializedEnum("a")]
+    Alpha,
     Bravo, // intentionally missing [SerializedEnum]
   }
 
@@ -132,15 +145,17 @@ public class SerializedEnumJsonConverterTests
   {
     Assert.That(
       () => SerializedEnumMappings.Build(typeof(SeJsonMissingAttribute)),
-      Throws.TypeOf<InvalidOperationException>()
-        .With.Message.Contain("[SerializedEnum]")
+      Throws.TypeOf<InvalidOperationException>().With.Message.Contain("[SerializedEnum]")
     );
   }
 
   public enum SeJsonDuplicateValue
   {
-    [SerializedEnum("dup")] One,
-    [SerializedEnum("dup")] Two,
+    [SerializedEnum("dup")]
+    One,
+
+    [SerializedEnum("dup")]
+    Two,
   }
 
   [Test]
@@ -148,8 +163,7 @@ public class SerializedEnumJsonConverterTests
   {
     Assert.That(
       () => SerializedEnumMappings.Build(typeof(SeJsonDuplicateValue)),
-      Throws.TypeOf<InvalidOperationException>()
-        .With.Message.Contain("Duplicate serialized value")
+      Throws.TypeOf<InvalidOperationException>().With.Message.Contain("Duplicate serialized value")
     );
   }
 
@@ -165,10 +179,7 @@ public class SerializedEnumJsonConverterTests
   [Test]
   public void Build_NullType_ThrowsArgumentNullException()
   {
-    Assert.That(
-      () => SerializedEnumMappings.Build(null!),
-      Throws.TypeOf<ArgumentNullException>()
-    );
+    Assert.That(() => SerializedEnumMappings.Build(null!), Throws.TypeOf<ArgumentNullException>());
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -254,10 +265,7 @@ public class SerializedEnumJsonConverterTests
   {
     var options = OptionsWithEnumConverter();
     var bogus = (SeJsonCheckStatus)999;
-    Assert.That(
-      () => JsonSerializer.Serialize(bogus, options),
-      Throws.TypeOf<JsonException>()
-    );
+    Assert.That(() => JsonSerializer.Serialize(bogus, options), Throws.TypeOf<JsonException>());
   }
 
   [Test]
@@ -265,6 +273,9 @@ public class SerializedEnumJsonConverterTests
   {
     var options = OptionsWithEnumConverter();
     Assert.That(JsonSerializer.Serialize(SeJsonCheckStatus.Complete, options), Is.EqualTo("\"t\""));
-    Assert.That(JsonSerializer.Serialize(SeJsonRarity.MythicRare, options), Is.EqualTo("\"mythic_rare\""));
+    Assert.That(
+      JsonSerializer.Serialize(SeJsonRarity.MythicRare, options),
+      Is.EqualTo("\"mythic_rare\"")
+    );
   }
 }

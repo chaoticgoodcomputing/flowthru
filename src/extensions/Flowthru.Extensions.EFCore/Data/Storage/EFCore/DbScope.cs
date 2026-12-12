@@ -4,10 +4,9 @@ using System.Runtime.CompilerServices;
 namespace Flowthru.Data.Storage.EFCore;
 
 /// <summary>
-/// Identifies which database instance an EF Core lifecycle resource
-/// is operating on. Used as the scope type for
-/// <see cref="Flowthru.Prelude.FlowResource{TScope}"/> when the
-/// catalog declares an EF Core lifecycle.
+/// Identifies which database an EF Core item reads and writes, so two items
+/// in the same database can be joined or copied server-side (a fused
+/// <c>INSERT … SELECT</c>) instead of through .NET.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -16,9 +15,7 @@ namespace Flowthru.Data.Storage.EFCore;
 /// </para>
 /// <list type="bullet">
 /// <item><see cref="Inferred"/> — reference equality on the factory
-/// object. Default for resources built from
-/// <see cref="EFCoreLifecycleExtensions.EphemeralDatabase"/> /
-/// <see cref="EFCoreLifecycleExtensions.EphemeralSchema"/>.</item>
+/// object. The default for an item that names no scope.</item>
 /// <item><see cref="Explicit"/> — case-sensitive string equality on
 /// the scope name. Use when two factory instances point at the same
 /// logical database.</item>
@@ -39,6 +36,7 @@ public abstract class DbScope
   private sealed class InferredDbScope : DbScope
   {
     private readonly object _factory;
+
     internal InferredDbScope(object factory) => _factory = factory;
 
     internal override bool IsSameDatabase(DbScope other) =>
@@ -53,6 +51,7 @@ public abstract class DbScope
   private sealed class ExplicitDbScope : DbScope
   {
     private readonly string _name;
+
     internal ExplicitDbScope(string name) => _name = name;
 
     internal override bool IsSameDatabase(DbScope other) =>

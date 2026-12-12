@@ -14,6 +14,37 @@ public sealed record FlowResult
     Duration = duration;
   }
 
+  /// <summary>
+  /// The check report of every input item pre-flight checked:
+  /// built-in checks, then declared checks, with the checks after a failed
+  /// prerequisite marked <see cref="Data.Quality.CheckOutcome.Skipped"/>.
+  /// Empty when pre-flight was skipped or checked no items.
+  /// </summary>
+  public IReadOnlyList<Data.Quality.ItemReport> CheckReports { get; init; } = [];
+
+  /// <summary>
+  /// The outcome of every resource check pre-flight ran, one report per
+  /// shared resource with the items that depend on it. Empty when
+  /// pre-flight was skipped or no binding contributed resource checks.
+  /// </summary>
+  public IReadOnlyList<Data.Quality.ResourceReport> ResourceReports { get; init; } = [];
+
+  /// <summary>
+  /// Every value the run observed, latest per item and
+  /// observation, in the order first observed: at pre-flight, before a step
+  /// read an input, or before or after a step wrote an output. Values reused
+  /// from the check cache are marked <see cref="Data.Quality.ObservationResult.Reused"/>.
+  /// </summary>
+  public IReadOnlyList<Data.Quality.ObservationResult> Observations { get; init; } = [];
+
+  /// <summary>
+  /// True when the run stopped at pre-flight (an unknown environment, an
+  /// invalid merged DAG, a failed registration check or failed pre-flight
+  /// checks), so no step ran and <see cref="StepResults"/> holds only the
+  /// pre-flight errors. Post-run providers that probe outputs skip such a run.
+  /// </summary>
+  public bool PreFlightFailed { get; init; }
+
   /// <summary>Outcome for each step in declared order.</summary>
   public IReadOnlyList<StepResult> StepResults { get; }
 

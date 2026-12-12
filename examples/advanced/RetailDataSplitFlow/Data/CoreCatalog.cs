@@ -1,16 +1,9 @@
 using Flowthru.Data.Catalog;
-using Flowthru.Data.Storage;
 
 namespace RetailDataMultipipeline.Data;
 
-public partial class CoreCatalog : CatalogAbstract
-{
-  private readonly string _basePath;
-  private readonly IStorageMediumResolver? _resolver;
-
-  public CoreCatalog(string basePath, IStorageMediumResolver? resolver = null)
-  {
-    _basePath = basePath;
-    _resolver = resolver;
-  }
-}
+/// <summary>
+/// The shared catalog. Its items are on <c>LocalRoot.Data</c>, which
+/// <c>Program.cs</c> binds with <c>BindRoot</c>.
+/// </summary>
+public partial class CoreCatalog : CatalogAbstract { }

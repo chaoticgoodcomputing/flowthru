@@ -20,17 +20,24 @@ namespace WideTransformBenchmark.Data;
 /// </remarks>
 public class SizedBenchmarkCatalog : CatalogAbstract
 {
-  private readonly string _basePath;
-
   /// <summary>Fabricated rows in this shard's dataset (pre-dedup).</summary>
   public int RowCount { get; }
 
-  public SizedBenchmarkCatalog(string basePath, int rowCount)
+  public SizedBenchmarkCatalog(int rowCount)
     : base($"BenchmarkCatalog_{rowCount}")
   {
-    _basePath = basePath ?? throw new ArgumentNullException(nameof(basePath));
     RowCount = rowCount;
   }
+
+  /// <summary>
+  /// The shard for <paramref name="rowCount"/> rows, bound under
+  /// <paramref name="dataPath"/>. Shards are constructed outside the host's
+  /// container, so they're given the Data root's directory directly.
+  /// </summary>
+  public static SizedBenchmarkCatalog Under(string dataPath, int rowCount) =>
+    new SizedBenchmarkCatalog(rowCount).WithBindingContext(
+      new BindingContext().WithRoot(LocalRoot.Data, dataPath)
+    );
 
   /// <summary>
   /// The fabricated multi-column readings dataset, written once per size by
@@ -38,31 +45,39 @@ public class SizedBenchmarkCatalog : CatalogAbstract
   /// transform paths read exactly this file.
   /// </summary>
   public IItem<IEnumerable<RawReadingRow>> RawReadings =>
-    CreateItem(() =>
-      ItemFactory.Enumerable.Parquet<RawReadingRow>(
-        $"raw_readings_{RowCount}", RawReadingsPath(_basePath, RowCount)));
+    Declare(
+      Item.Of<IEnumerable<RawReadingRow>>($"raw_readings_{RowCount}")
+        // The engine path reads it in place.
+        .ByteAddressable()
+        .CheckConformsToSchema()
+        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At(RawReadingsPath(RowCount)))
+    );
 
   /// <summary>The eager LINQ path's output for this size.</summary>
   public IItem<IEnumerable<OptimizedReadingRow>> EagerOptimized =>
-    CreateItem(() =>
-      ItemFactory.Enumerable.Parquet<OptimizedReadingRow>(
-        $"optimized_eager_{RowCount}", EagerOptimizedPath(_basePath, RowCount)));
+    Declare(
+      Item.Of<IEnumerable<OptimizedReadingRow>>($"optimized_eager_{RowCount}")
+        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At(EagerOptimizedPath(RowCount)))
+    );
 
   /// <summary>The DuckDB engine path's output for this size.</summary>
   public IItem<IEnumerable<OptimizedReadingRow>> EngineOptimized =>
-    CreateItem(() =>
-      ItemFactory.Enumerable.Parquet<OptimizedReadingRow>(
-        $"optimized_engine_{RowCount}", EngineOptimizedPath(_basePath, RowCount)));
+    Declare(
+      Item.Of<IEnumerable<OptimizedReadingRow>>($"optimized_engine_{RowCount}")
+        .ByteAddressable()
+        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At(EngineOptimizedPath(RowCount)))
+    );
 
-  // Path builders are shared with the harness so "the file the item writes"
-  // and "the file the harness deletes before a measured run" can never drift.
+  // Path builders, under LocalRoot.Data, are shared with the harness so
+  // "the file the item writes" and "the file the harness deletes before a
+  // measured run" can never drift.
 
-  public static string RawReadingsPath(string basePath, int rowCount) =>
-    $"{basePath}/_01_Raw/Datasets/readings_{rowCount}.parquet";
+  public static string RawReadingsPath(int rowCount) =>
+    $"_01_Raw/Datasets/readings_{rowCount}.parquet";
 
-  public static string EagerOptimizedPath(string basePath, int rowCount) =>
-    $"{basePath}/_02_Intermediate/Datasets/optimized_eager_{rowCount}.parquet";
+  public static string EagerOptimizedPath(int rowCount) =>
+    $"_02_Intermediate/Datasets/optimized_eager_{rowCount}.parquet";
 
-  public static string EngineOptimizedPath(string basePath, int rowCount) =>
-    $"{basePath}/_02_Intermediate/Datasets/optimized_engine_{rowCount}.parquet";
+  public static string EngineOptimizedPath(int rowCount) =>
+    $"_02_Intermediate/Datasets/optimized_engine_{rowCount}.parquet";
 }

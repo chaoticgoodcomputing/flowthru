@@ -25,10 +25,7 @@ namespace FlowthruCoverage.Flows.Reporting.Steps;
 [FlowthruStep]
 public static class AggregatePackageCoverageStep
 {
-  public static Func<
-    IEnumerable<PivotCoverageRow>,
-    IEnumerable<PackageCoverageMaxRow>
-  > Create()
+  public static Func<IEnumerable<PivotCoverageRow>, IEnumerable<PackageCoverageMaxRow>> Create()
   {
     return rows =>
       rows.Where(r => !r.IsGhost)
@@ -91,11 +88,7 @@ public static class AggregatePackageCoverageStep
     [FUnitStepTest(typeof(AggregatePackageCoverageStep))]
     public void MultipleTestProjects_PerPackage_Collapses_ToMax()
     {
-      var rows = new[]
-      {
-        Row("Foo.Tests", "Foo", 0.0),
-        Row("FooSpecial.Tests", "Foo", 74.41),
-      };
+      var rows = new[] { Row("Foo.Tests", "Foo", 0.0), Row("FooSpecial.Tests", "Foo", 74.41) };
 
       var result = Invoke(AggregatePackageCoverageStep.Create(), rows).ToList();
 
@@ -130,7 +123,9 @@ public static class AggregatePackageCoverageStep
         Row("M.Tests", "M", 50.0, subgroup: "Core"),
       };
 
-      var result = Invoke(AggregatePackageCoverageStep.Create(), rows).Select(r => r.SrcPackage).ToList();
+      var result = Invoke(AggregatePackageCoverageStep.Create(), rows)
+        .Select(r => r.SrcPackage)
+        .ToList();
 
       Assert.That(result, Is.EqualTo(new[] { "A", "M", "Z" }));
     }

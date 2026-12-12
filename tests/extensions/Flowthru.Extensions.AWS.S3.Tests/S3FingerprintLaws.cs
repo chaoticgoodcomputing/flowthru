@@ -1,6 +1,7 @@
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.S3;
 using Flowthru.Data.Storage.S3.Local;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Extensions.AWS.S3.Tests;
@@ -10,6 +11,7 @@ namespace Flowthru.Extensions.AWS.S3.Tests;
 /// over the local stub. The mutator overwrites the object with different bytes so
 /// the content hash — and therefore the ETag-derived fingerprint — changes.
 /// </summary>
+[LawsSubject(typeof(S3StorageMedium))]
 [TestFixture]
 public class S3FingerprintLaws : ISupportsFingerprintLaws
 {
@@ -31,7 +33,13 @@ public class S3FingerprintLaws : ISupportsFingerprintLaws
   {
     if (Directory.Exists(_root))
     {
-      try { Directory.Delete(_root, recursive: true); } catch { /* best effort */ }
+      try
+      {
+        Directory.Delete(_root, recursive: true);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -39,14 +47,17 @@ public class S3FingerprintLaws : ISupportsFingerprintLaws
   {
     _currentKey = $"probe-{Guid.NewGuid():N}.bin";
     // Fingerprint requires an existing object — seed content before returning.
-    _gateway.PutObject(Bucket, _currentKey, new MemoryStream([1, 2, 3, 4]), default)
-      .GetAwaiter().GetResult();
+    _gateway
+      .PutObject(Bucket, _currentKey, new MemoryStream([1, 2, 3, 4]), default)
+      .GetAwaiter()
+      .GetResult();
     return new S3StorageMedium(_gateway, Bucket, _currentKey);
   }
 
   protected override async Task Mutate(ISupportsFingerprint probe)
   {
-    if (_currentKey is null) throw new InvalidOperationException("CreateProbe was not called.");
+    if (_currentKey is null)
+      throw new InvalidOperationException("CreateProbe was not called.");
     await _gateway.PutObject(Bucket, _currentKey, new MemoryStream([1, 2, 3, 4, 9]), default);
   }
 }

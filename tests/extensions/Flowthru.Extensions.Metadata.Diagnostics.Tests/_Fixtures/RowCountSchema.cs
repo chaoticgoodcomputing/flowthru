@@ -7,7 +7,7 @@ namespace Flowthru.Extensions.Metadata.Diagnostics.Tests.Fixtures;
 /// JSON documents. Lives at the top level (not nested inside a test
 /// class) so the <c>[FlowthruSchema]</c> source generator emits the
 /// <see cref="IStructuredSerializable"/> marker the
-/// <c>DirectoryItemFactory.JsonDocuments&lt;T&gt;</c> constraint
+/// JSON directory binding's constraint
 /// requires.
 /// </summary>
 [FlowthruSchema]

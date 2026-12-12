@@ -9,24 +9,31 @@ namespace RetailDataMultipipeline.Data;
 /// receive distinct qualified identifiers in DAG metadata
 /// (e.g., <c>UnitedKingdomShardCatalog.WeeklyDtu</c>).
 /// </summary>
+/// <remarks>
+/// Shards are constructed in <c>Program.cs</c> rather than resolved from DI,
+/// which gives each the host's <c>LocalRoot.Data</c> directory and configuration
+/// with <c>WithBindingContext(…)</c>, so their items sit on the same root as
+/// <see cref="CoreCatalog"/>'s.
+/// </remarks>
 public class CountryShardCatalog : CatalogAbstract
 {
-  private readonly string _basePath;
-
   public string Country { get; }
 
-  public CountryShardCatalog(string country, string basePath)
+  public CountryShardCatalog(string country)
     : base($"{ToPascalCase(country)}ShardCatalog")
   {
     Country = country;
-    _basePath = basePath;
   }
 
   public IItem<IEnumerable<WeeklyDtuSchema>> WeeklyDtu =>
-    CreateItem(() => Item.Of<IEnumerable<WeeklyDtuSchema>>($"WeeklyDtu_{Slugify(Country)}")
-      .Parquet()
-      .AtPath($"{_basePath}/_03_Primary/Datasets/weekly_dtu_{Slugify(Country)}.parquet")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<WeeklyDtuSchema>>($"WeeklyDtu_{Slugify(Country)}")
+        .Bind(b =>
+          b.Parquet()
+            .OnLocal(LocalRoot.Data)
+            .At($"_03_Primary/Datasets/weekly_dtu_{Slugify(Country)}.parquet")
+        )
+    );
 
   private static string ToPascalCase(string country) =>
     string.Concat(

@@ -1,3 +1,4 @@
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 
 namespace Flowthru.Data.Catalog;
@@ -12,7 +13,10 @@ namespace Flowthru.Data.Catalog;
 /// conflict keys and cache identity for free.
 /// </summary>
 /// <typeparam name="T">The row type moving through the transfer.</typeparam>
-internal sealed class BulkTransferSourceItem<T> : IReadOnlyItem<FlowSource<T>>
+internal sealed class BulkTransferSourceItem<T>
+  : IReadOnlyItem<FlowSource<T>>,
+    IRunItem<FlowSource<T>>,
+    IHasBuiltinChecks
   where T : notnull
 {
   private readonly IItem<IEnumerable<T>> _origin;
@@ -28,12 +32,25 @@ internal sealed class BulkTransferSourceItem<T> : IReadOnlyItem<FlowSource<T>>
   }
 
   public string Label => _origin.Label;
+
+  // The native rung reads the origin's stored data in place; the streaming
+  // rung pulls its rows.
+  ItemChecking IItem.Checking => new(_origin.Checking.Declared, PathOf(_negotiation.Value));
+
+  /// <summary>How a transfer negotiated to <paramref name="negotiation"/> touches its endpoints.</summary>
+  internal static AccessPath PathOf(Validated<PreFlightError, BulkTransferDecision> negotiation) =>
+    negotiation
+      is Validated<PreFlightError, BulkTransferDecision>.Valid
+      {
+        Value.Rung: BulkTransferRung.Streaming,
+      }
+      ? new AccessPath.Streamed()
+      : new AccessPath.InPlace();
+
   public NodeTraits Traits => _origin.Traits;
   public Type DataType => typeof(FlowSource<T>);
-  public InspectionLevel? MaxInspectionLevel => _origin.MaxInspectionLevel;
-  public bool HasEfficientCount => _origin.HasEfficientCount;
-  public string? StorageKind => _origin.StorageKind;
   public IReadOnlyList<ServiceDependency> ServiceDependencies => _origin.ServiceDependencies;
+  StorageFacets IItem.StorageFacets => _origin.StorageFacets;
 
   /// <summary>
   /// Open the stream for the negotiated rung. A failed negotiation
@@ -41,53 +58,83 @@ internal sealed class BulkTransferSourceItem<T> : IReadOnlyItem<FlowSource<T>>
   /// backstop for hosts that run with validation off.
   /// </summary>
   /// <remarks>
+  /// <para>
+  /// On the streaming rung the origin's <c>BeforeRead</c> checks judge the
+  /// rows as they're pulled, as through <c>.AsStream()</c>.
+  /// </para>
+  /// <para>
   /// On the native rung, no rows flow through the DAG at all — the
   /// target endpoint's <c>Save</c> pumps provider-native bytes directly —
-  /// so this returns a sentinel <see cref="FlowSource{T}"/> that fails
+  /// so the origin's <c>BeforeRead</c> checks run first, on a separate
+  /// read, and this returns a sentinel <see cref="FlowSource{T}"/> that fails
   /// loudly if anything ever compiles it. A pulled sentinel means
   /// negotiation and execution drifted apart, which must surface as an
   /// invariant violation rather than silently transferring nothing.
+  /// </para>
   /// </remarks>
-  public FlowIO<FlowSource<T>> Load() =>
+  public FlowIO<FlowSource<T>> Load() => Load(Flow.StepRun.None);
+
+  /// <summary>The stream (or the native rung's sentinel) for a step of <paramref name="run"/>.</summary>
+  public FlowIO<FlowSource<T>> Load(Flow.StepRun run) =>
     _negotiation.Value.Match(
-      onValid: decision => decision.Rung switch
-      {
-        BulkTransferRung.Streaming =>
-          BulkTransferNegotiation.ResolveStreamingView(_origin) is { } view
-            ? FlowIO.Pure(view.OpenStreamingSource())
-            : FlowIO.Fail<FlowSource<T>>(new RuntimeError.InvariantViolated(
+      onValid: decision =>
+        decision.Rung switch
+        {
+          BulkTransferRung.Streaming => BulkTransferNegotiation.ResolveStreamingView(_origin)
+            is { } view
+            ? Step.StepInputs.RefuseIfInvalid<FlowSource<T>>(run.Run, _origin.Label)
+              ?? (
+                _origin is Item<IEnumerable<T>> { HasChecks: true } declared
+                  ? declared.JudgeStreamAt(CheckAt.BeforeRead, view.OpenStreamingSource(), run)
+                  : FlowIO.Pure(view.OpenStreamingSource())
+              )
+            : FlowIO.Fail<FlowSource<T>>(
+              new RuntimeError.InvariantViolated(
                 $"BulkTransferSourceItem[{Label}].Load",
                 "negotiation selected the streaming rung but the source no longer resolves a "
-                + "streaming view — negotiation and execution must probe identically.")),
-        BulkTransferRung.Native =>
-          FlowIO.Pure(FlowSource.Lift<T>(_ => throw new InvalidOperationException(
-            $"Bulk transfer '{Label}' negotiated the native rung: bytes move provider-side "
-            + "and the row channel is a sentinel that must never be compiled. Pulling it "
-            + "means rung selection and execution drifted apart."))),
-        _ => FlowIO.Fail<FlowSource<T>>(new RuntimeError.InvariantViolated(
-          $"BulkTransferSourceItem[{Label}].Load",
-          $"negotiation selected rung '{decision.Rung}', which this version cannot execute.")),
-      },
+                  + "streaming view — negotiation and execution must probe identically."
+              )
+            ),
+          BulkTransferRung.Native => InPlaceChecks
+            .BeforeRead(run.Run, _origin)
+            .Map(_ =>
+              FlowSource.Lift<T>(_ =>
+                throw new InvalidOperationException(
+                  $"Bulk transfer '{Label}' negotiated the native rung: bytes move provider-side "
+                    + "and the row channel is a sentinel that must never be compiled. Pulling it "
+                    + "means rung selection and execution drifted apart."
+                )
+              )
+            ),
+          _ => FlowIO.Fail<FlowSource<T>>(
+            new RuntimeError.InvariantViolated(
+              $"BulkTransferSourceItem[{Label}].Load",
+              $"negotiation selected rung '{decision.Rung}', which this version cannot execute."
+            )
+          ),
+        },
       onInvalid: errors => FlowIO.Fail<FlowSource<T>>(new RuntimeError.PreFlightFailed(errors[0]))
     );
 
+  public FlowIO<FlowUnit> Save(Flow.StepRun run, FlowSource<T> data) => Save(data);
+
   public FlowIO<FlowUnit> Save(FlowSource<T> data) =>
-    FlowIO.Fail<FlowUnit>(new RuntimeError.External(
-      $"BulkTransferSourceItem[{Label}].Save",
-      new InvalidOperationException(
-        $"Bulk transfer source '{Label}' is a read-only view. "
-        + "Write through the origin item instead.")));
+    FlowIO.Fail<FlowUnit>(
+      new RuntimeError.External(
+        $"BulkTransferSourceItem[{Label}].Save",
+        new InvalidOperationException(
+          $"Bulk transfer source '{Label}' is a read-only view. "
+            + "Write through the origin item instead."
+        )
+      )
+    );
 
   public FlowIO<bool> Exists() => _origin.Exists();
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) => _origin.InspectShallow(sampleSize);
-  public FlowIO<ValidationResult> InspectDeep() => _origin.InspectDeep();
-  public FlowIO<ValidationResult> InspectTarget() => _origin.InspectTarget();
-  public FlowIO<ValidationResult> Validate() => _origin.InspectShallow();
 
-  public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
-  public FlowIO<FlowUnit> SaveUntyped(object data) => Save((FlowSource<T>)data);
+  public BuiltinCheckSet Builtins => BuiltinCheckRuns.DeclaredBy(_origin);
 
-  public FlowIO<string>? TryGetFingerprint() => _origin.TryGetFingerprint();
-  public ISupportsBulkExport? TryGetBulkExport() => _origin.TryGetBulkExport();
-  public ISupportsBulkImport? TryGetBulkImport() => _origin.TryGetBulkImport();
+  public FlowIO<BuiltinCheckRun> RunBuiltinChecks(BuiltinProbe probe, int sampleSize = 100) =>
+    BuiltinCheckRuns.Of(_origin, probe, sampleSize);
+
+  public FlowIO<ValidationResult> Validate() => _origin.Validate();
 }

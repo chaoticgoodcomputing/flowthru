@@ -1,36 +1,43 @@
 {
+  "version": 1,
   "hooks": {
-    "SessionStart": [
+    "sessionStart": [
       {
         "type": "command",
         "command": "node scripts/agents/hooks/on-start/load-contributing.js",
+        "cwd": ".",
         "timeout": 10
       },
       {
         "type": "command",
         "command": "node scripts/agents/hooks/on-start/load-agent-skills.js",
+        "cwd": ".",
         "timeout": 10
       },
       {
         "type": "command",
         "command": "node scripts/agents/hooks/on-start/load-examples-contributing.js",
+        "cwd": ".",
         "timeout": 10
       }
     ],
-    "Stop": [
+    "agentStop": [
       {
         "type": "command",
-        "command": "node scripts/agents/hooks/on-stop/check.js",
-        "timeout": 5
+        "command": "node scripts/agents/hooks/on-stop/adr-sweep.mjs",
+        "cwd": ".",
+        "timeout": 10
       },
       {
         "type": "command",
         "command": "node scripts/agents/hooks/on-stop/test-update-check.js",
+        "cwd": ".",
         "timeout": 10
       },
       {
         "type": "command",
         "command": "HOOK_TIMEOUT_SEC=300 node scripts/agents/hooks/on-stop/test-affected.js",
+        "cwd": ".",
         "timeout": 300
       }
     ]

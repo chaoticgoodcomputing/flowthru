@@ -87,7 +87,8 @@ public static class TrainModelStep
       stopwatch.Stop();
       logger.LogInformation(
         "Training completed in {Elapsed:F0} ms (intercept={Intercept:F2})",
-        stopwatch.Elapsed.TotalMilliseconds, model.Intercept
+        stopwatch.Elapsed.TotalMilliseconds,
+        model.Intercept
       );
 
       return model;
@@ -139,7 +140,7 @@ public static class TrainModelStep
       var model = Invoke(Create(NullLogger.Instance), input);
 
       // Assert
-      Assert.That(model.Coefficients.Length, Is.EqualTo(model.FeatureNames.Length));
+      Assert.That(model.Coefficients.Count, Is.EqualTo(model.FeatureNames.Count));
     }
   }
 #endif

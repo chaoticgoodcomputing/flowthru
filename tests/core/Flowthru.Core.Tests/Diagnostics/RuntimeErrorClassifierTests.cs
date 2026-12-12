@@ -27,6 +27,36 @@ public class RuntimeErrorClassifierTests
   }
 
   [Test]
+  public void Classify_CheckFailed_AssignsFT4007()
+  {
+    var report = RuntimeErrorClassifier.Classify(
+      new RuntimeError.CheckFailed(
+        "Companies",
+        "ids-should-be-unique",
+        "ids should be unique",
+        "2 of 10 rows fail"
+      )
+    );
+    Assert.That(report.DiagnosticCode, Is.EqualTo("FT4007"));
+    Assert.That(report.Category, Is.EqualTo("CheckFailed"));
+    Assert.That(report.Message, Is.EqualTo("Companies: ids should be unique (2 of 10 rows fail)"));
+  }
+
+  [Test]
+  public void Classify_UpstreamFailed_AssignsFT4008()
+  {
+    var report = RuntimeErrorClassifier.Classify(
+      new RuntimeError.UpstreamFailed("Report", ["Load", "Clean"])
+    );
+    Assert.That(report.DiagnosticCode, Is.EqualTo("FT4008"));
+    Assert.That(report.Category, Is.EqualTo("UpstreamFailed"));
+    Assert.That(
+      report.Message,
+      Is.EqualTo("Step 'Report' didn't run: upstream steps 'Load', 'Clean' failed")
+    );
+  }
+
+  [Test]
   public void Classify_Cancelled_AssignsFT4003()
   {
     var report = RuntimeErrorClassifier.Classify(new RuntimeError.Cancelled("user"));
@@ -39,7 +69,10 @@ public class RuntimeErrorClassifierTests
     var report = RuntimeErrorClassifier.Classify(
       new RuntimeError.InvariantViolated("check.X", "reason")
     );
-    Assert.That(report.DiagnosticCode, Is.EqualTo(FlowthruDiagnosticCodes.RuntimeInvariantViolated));
+    Assert.That(
+      report.DiagnosticCode,
+      Is.EqualTo(FlowthruDiagnosticCodes.RuntimeInvariantViolated)
+    );
   }
 
   [Test]
@@ -47,8 +80,11 @@ public class RuntimeErrorClassifierTests
   {
     var ext = new FakeExtensionRuntimeError("ext-message", "PythonRuntime", "FT4500");
     var report = RuntimeErrorClassifier.Classify(new RuntimeError.ExtensionError(ext));
-    Assert.That(report.DiagnosticCode, Is.EqualTo("FT4500"),
-      "Classifier should pull the diagnostic code from the IExtensionRuntimeError payload, not assign FT4xxx itself.");
+    Assert.That(
+      report.DiagnosticCode,
+      Is.EqualTo("FT4500"),
+      "Classifier should pull the diagnostic code from the IExtensionRuntimeError payload, not assign FT4xxx itself."
+    );
     Assert.That(report.Category, Is.EqualTo("PythonRuntime"));
   }
 
@@ -60,8 +96,11 @@ public class RuntimeErrorClassifierTests
     );
     var rendered = ConsoleErrorFormatter.Format(report);
     Assert.That(rendered, Does.Contain("FT4004"));
-    Assert.That(rendered, Does.Contain("bug in Flowthru"),
-      "InvariantViolated should render with a 'this is a Flowthru bug' affordance per §2.5.");
+    Assert.That(
+      rendered,
+      Does.Contain("bug in Flowthru"),
+      "InvariantViolated should render with a 'this is a Flowthru bug' affordance per §2.5."
+    );
   }
 
   // ── PreFlightFailed: surfaces inner FT3xxx code, NOT FT4004 ───────────
@@ -92,7 +131,10 @@ public class RuntimeErrorClassifierTests
         new PreFlightError.DuplicateProducer("itemA", new[] { "step.X", "step.Y" })
       )
     );
-    Assert.That(report.DiagnosticCode, Is.EqualTo(FlowthruDiagnosticCodes.PreFlightDuplicateProducer));
+    Assert.That(
+      report.DiagnosticCode,
+      Is.EqualTo(FlowthruDiagnosticCodes.PreFlightDuplicateProducer)
+    );
     Assert.That(report.Category, Is.EqualTo("DuplicateProducer"));
   }
 
@@ -104,7 +146,10 @@ public class RuntimeErrorClassifierTests
         new PreFlightError.CircularDependency(new[] { "step.A", "step.B", "step.A" })
       )
     );
-    Assert.That(report.DiagnosticCode, Is.EqualTo(FlowthruDiagnosticCodes.PreFlightCircularDependency));
+    Assert.That(
+      report.DiagnosticCode,
+      Is.EqualTo(FlowthruDiagnosticCodes.PreFlightCircularDependency)
+    );
   }
 
   [Test]
@@ -116,9 +161,12 @@ public class RuntimeErrorClassifierTests
       )
     );
     var rendered = ConsoleErrorFormatter.Format(report);
-    Assert.That(rendered, Does.Not.Contain("bug in Flowthru"),
+    Assert.That(
+      rendered,
+      Does.Not.Contain("bug in Flowthru"),
       "A legitimate user-actionable pre-flight failure must not be rendered as a Flowthru "
-        + "bug. The user fixes their inputs; they do not file a framework issue.");
+        + "bug. The user fixes their inputs; they do not file a framework issue."
+    );
     Assert.That(rendered, Does.Contain("FT3003"));
   }
 

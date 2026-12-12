@@ -1,4 +1,5 @@
 using Flowthru.Flow;
+using Microsoft.EntityFrameworkCore;
 using StreamingBulkLoad.Data;
 
 namespace StreamingBulkLoad.Flows.StreamingIngest;
@@ -19,10 +20,17 @@ namespace StreamingBulkLoad.Flows.StreamingIngest;
 /// </remarks>
 public static class StreamingIngestFlow
 {
-  public static BuiltFlow Create(Catalog catalog) =>
-    FlowBuilder.CreateFlow("StreamingIngest", flow =>
-      flow.AddBulkLoad(
-        source: catalog.CleanTransactionStream,
-        sink: catalog.NewTransactionSink(),
-        label: "StreamTransactionsToSqlite"));
+  public static BuiltFlow Create(
+    Catalog catalog,
+    IDbContextFactory<TransactionsDbContext> contextFactory
+  ) =>
+    FlowBuilder.CreateFlow(
+      "StreamingIngest",
+      flow =>
+        flow.AddBulkLoad(
+          source: catalog.CleanTransactionStream,
+          sink: Catalog.NewTransactionSink(contextFactory),
+          label: "StreamTransactionsToSqlite"
+        )
+    );
 }

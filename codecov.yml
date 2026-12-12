@@ -16,9 +16,9 @@ comment:
 flags:
   .:
     carryforward: true
-  docs:
+  agents:
     carryforward: true
-  flowthru-vscode:
+  docs:
     carryforward: true
   Flowthru.Cli.Tests:
     carryforward: true
@@ -75,8 +75,6 @@ flags:
   Flowthru.Misc.DataFrames.Tests:
     carryforward: true
   Flowthru.Tests:
-    carryforward: true
-  Flowthru.Tests.Kits:
     carryforward: true
   Flowthru.Tests.Packaging:
     carryforward: true

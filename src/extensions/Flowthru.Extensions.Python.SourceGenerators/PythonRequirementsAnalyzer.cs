@@ -14,7 +14,7 @@ namespace Flowthru.Extensions.Python.SourceGenerators;
 /// Design-time half of the Python requirements algebra.
 /// Reads <c>uv.lock</c> from the project's <c>AdditionalFiles</c>,
 /// folds the framework-level base requirements with any
-/// <see cref="PythonPackageRequirementAttribute"/>-decorated capability
+/// <c>PythonPackageRequirementAttribute</c>-decorated capability
 /// in the user's compilation, and emits FTPY1501 / FTPY1502 when the
 /// resolved lockfile does not satisfy the closure.
 /// </summary>
@@ -43,37 +43,39 @@ namespace Flowthru.Extensions.Python.SourceGenerators;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class PythonRequirementsAnalyzer : DiagnosticAnalyzer
 {
-  internal static readonly DiagnosticDescriptor Ftpy1501 = new(
-    id: "FTPY1501",
-    title: "Python package missing from uv.lock",
-    messageFormat: "Python package '{0}' (constraint: {1}) declared by [{2}] is not present in uv.lock. "
-      + "Run `uv add {3}` to resolve.",
-    category: "Flowthru.Validation",
-    defaultSeverity: DiagnosticSeverity.Error,
-    isEnabledByDefault: true,
-    description: "A declared Python-side package requirement is not present in the project's uv.lock. "
-      + "The Python extension's framework requirements (pyarrow, the flowthru Python companion) plus "
-      + "any capability decorated with [PythonPackageRequirement] are folded and checked against the "
-      + "resolved lockfile. Add the missing package via the suggested `uv add` command.",
-    customTags: WellKnownDiagnosticTags.CompilationEnd
-  );
+  internal static readonly DiagnosticDescriptor Ftpy1501 =
+    new(
+      id: "FTPY1501",
+      title: "Python package missing from uv.lock",
+      messageFormat: "Python package '{0}' (constraint: {1}) declared by [{2}] is not present in uv.lock. "
+        + "Run `uv add {3}` to resolve.",
+      category: "Flowthru.Validation",
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "A declared Python-side package requirement is not present in the project's uv.lock. "
+        + "The Python extension's framework requirements (pyarrow, the flowthru Python companion) plus "
+        + "any capability decorated with [PythonPackageRequirement] are folded and checked against the "
+        + "resolved lockfile. Add the missing package via the suggested `uv add` command.",
+      customTags: WellKnownDiagnosticTags.CompilationEnd
+    );
 
-  internal static readonly DiagnosticDescriptor Ftpy1502 = new(
-    id: "FTPY1502",
-    title: "Locked Python package version fails declared constraint",
-    // Two sentences with trailing period — satisfies RS1032's "single
-    // sentence without period OR multi-sentence with period" rule.
-    messageFormat: "Python package '{0}' is locked at version '{1}' in uv.lock. "
-      + "The folded constraint '{2}' (declared by [{3}]) is not satisfied.",
-    category: "Flowthru.Validation",
-    defaultSeverity: DiagnosticSeverity.Error,
-    isEnabledByDefault: true,
-    description: "uv.lock has an entry for the package but the locked version does not satisfy the "
-      + "folded constraint. The constraint string includes every contributing declarer's clauses, so "
-      + "conflicting requirements (e.g. one capability needs >=15 while another needs <14) are visible "
-      + "directly in the diagnostic message.",
-    customTags: WellKnownDiagnosticTags.CompilationEnd
-  );
+  internal static readonly DiagnosticDescriptor Ftpy1502 =
+    new(
+      id: "FTPY1502",
+      title: "Locked Python package version fails declared constraint",
+      // Two sentences with trailing period — satisfies RS1032's "single
+      // sentence without period OR multi-sentence with period" rule.
+      messageFormat: "Python package '{0}' is locked at version '{1}' in uv.lock. "
+        + "The folded constraint '{2}' (declared by [{3}]) is not satisfied.",
+      category: "Flowthru.Validation",
+      defaultSeverity: DiagnosticSeverity.Error,
+      isEnabledByDefault: true,
+      description: "uv.lock has an entry for the package but the locked version does not satisfy the "
+        + "folded constraint. The constraint string includes every contributing declarer's clauses, so "
+        + "conflicting requirements (e.g. one capability needs >=15 while another needs <14) are visible "
+        + "directly in the diagnostic message.",
+      customTags: WellKnownDiagnosticTags.CompilationEnd
+    );
 
   /// <inheritdoc/>
   public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
@@ -95,12 +97,14 @@ public sealed class PythonRequirementsAnalyzer : DiagnosticAnalyzer
     var capabilitySymbol = context.Compilation.GetTypeByMetadataName(
       "Flowthru.Step.Python.IPythonCapability"
     );
-    if (capabilitySymbol is null) return;
+    if (capabilitySymbol is null)
+      return;
 
     var attributeSymbol = context.Compilation.GetTypeByMetadataName(
       "Flowthru.Step.Python.PythonPackageRequirementAttribute"
     );
-    if (attributeSymbol is null) return;
+    if (attributeSymbol is null)
+      return;
 
     // Locate uv.lock in AdditionalFiles. Filename match is
     // case-insensitive — Windows vs Unix path conventions; uv.lock is
@@ -108,10 +112,12 @@ public sealed class PythonRequirementsAnalyzer : DiagnosticAnalyzer
     var uvLock = context.Options.AdditionalFiles.FirstOrDefault(f =>
       f.Path.EndsWith("uv.lock", StringComparison.OrdinalIgnoreCase)
     );
-    if (uvLock is null) return;
+    if (uvLock is null)
+      return;
 
     var text = uvLock.GetText(context.CancellationToken);
-    if (text is null) return;
+    if (text is null)
+      return;
 
     var installed = UvLockParser.ParsePackages(text.ToString());
 
@@ -138,34 +144,38 @@ public sealed class PythonRequirementsAnalyzer : DiagnosticAnalyzer
       if (!installed.TryGetValue(req.Package, out var installedRaw))
       {
         var constraint = req.Constraint.ToString();
-        var uvAddArg = constraint == "*"
-          ? req.Package
-          : req.Package + constraint;
-        context.ReportDiagnostic(Diagnostic.Create(
-          Ftpy1501,
-          Location.None,
-          req.Package,
-          constraint,
-          declarerList,
-          uvAddArg
-        ));
+        var uvAddArg = constraint == "*" ? req.Package : req.Package + constraint;
+        context.ReportDiagnostic(
+          Diagnostic.Create(
+            Ftpy1501,
+            Location.None,
+            req.Package,
+            constraint,
+            declarerList,
+            uvAddArg
+          )
+        );
         continue;
       }
 
-      if (req.Constraint.Clauses.Length == 0) continue;
+      if (req.Constraint.Clauses.Length == 0)
+        continue;
 
-      if (!PythonVersion.TryParse(installedRaw, out var installedVersion)) continue;
+      if (!PythonVersion.TryParse(installedRaw, out var installedVersion))
+        continue;
 
       if (!req.Constraint.Satisfies(installedVersion))
       {
-        context.ReportDiagnostic(Diagnostic.Create(
-          Ftpy1502,
-          Location.None,
-          req.Package,
-          installedRaw,
-          req.Constraint.ToString(),
-          declarerList
-        ));
+        context.ReportDiagnostic(
+          Diagnostic.Create(
+            Ftpy1502,
+            Location.None,
+            req.Package,
+            installedRaw,
+            req.Constraint.ToString(),
+            declarerList
+          )
+        );
       }
     }
   }
@@ -175,7 +185,7 @@ public sealed class PythonRequirementsAnalyzer : DiagnosticAnalyzer
   /// the consumer actually depends on:
   /// <list type="number">
   ///   <item>Types defined in the consumer's source assembly (any
-  ///         user-written <see cref="IPythonCapability"/> with the
+  ///         user-written <c>IPythonCapability</c> with the
   ///         attribute).</item>
   ///   <item>The framework's base capability
   ///         (<c>Flowthru.Step.Python.Internal.BasePythonExtensionCapability</c>) —
@@ -246,9 +256,7 @@ public sealed class PythonRequirementsAnalyzer : DiagnosticAnalyzer
   /// deduplicated; non-type symbols (methods, namespaces, locals) are
   /// filtered out by the <see cref="INamedTypeSymbol"/> cast.
   /// </summary>
-  private static IEnumerable<INamedTypeSymbol> FindSyntaxReferencedTypes(
-    Compilation compilation
-  )
+  private static IEnumerable<INamedTypeSymbol> FindSyntaxReferencedTypes(Compilation compilation)
   {
     var visited = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
 
@@ -272,8 +280,10 @@ public sealed class PythonRequirementsAnalyzer : DiagnosticAnalyzer
           _ => null,
         };
 
-        if (typeSymbol is null) continue;
-        if (!visited.Add(typeSymbol)) continue;
+        if (typeSymbol is null)
+          continue;
+        if (!visited.Add(typeSymbol))
+          continue;
 
         yield return typeSymbol;
       }
@@ -287,8 +297,10 @@ public sealed class PythonRequirementsAnalyzer : DiagnosticAnalyzer
   {
     foreach (var attr in type.GetAttributes())
     {
-      if (!SymbolEqualityComparer.Default.Equals(attr.AttributeClass, attributeSymbol)) continue;
-      if (!TryExtractRequirement(attr, type, out var requirement)) continue;
+      if (!SymbolEqualityComparer.Default.Equals(attr.AttributeClass, attributeSymbol))
+        continue;
+      if (!TryExtractRequirement(attr, type, out var requirement))
+        continue;
       yield return requirement;
     }
   }
@@ -327,10 +339,12 @@ public sealed class PythonRequirementsAnalyzer : DiagnosticAnalyzer
   {
     requirement = default!;
     var args = attr.ConstructorArguments;
-    if (args.Length == 0) return false;
+    if (args.Length == 0)
+      return false;
 
     var package = args[0].Value as string;
-    if (string.IsNullOrWhiteSpace(package)) return false;
+    if (string.IsNullOrWhiteSpace(package))
+      return false;
 
     string? constraint;
     string reason;

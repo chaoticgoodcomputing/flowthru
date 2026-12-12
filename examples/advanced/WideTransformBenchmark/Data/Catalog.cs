@@ -10,15 +10,14 @@ namespace WideTransformBenchmark.Data;
 /// fabricated dataset size, following the shard-catalog pattern from
 /// RetailDataSplitFlow.
 /// </summary>
+/// <remarks>
+/// Items are on <c>LocalRoot.Data</c>, the <c>Data/</c> tree. Hosted runs bind
+/// it with <c>BindRoot</c>; the benchmark harness constructs both catalogs
+/// directly and binds the same directory with
+/// <c>WithBindingContext(new BindingContext().WithRoot(LocalRoot.Data, …))</c>.
+/// </remarks>
 public partial class Catalog : CatalogAbstract
 {
-  private readonly string _basePath;
-
-  public Catalog(string basePath)
-  {
-    _basePath = basePath ?? throw new ArgumentNullException(nameof(basePath));
-  }
-
-  /// <summary>Root of the <c>Data/</c> tree this catalog binds under (used by the harness).</summary>
-  public string DataPath => _basePath;
+  /// <summary>Path of <see cref="Measurements"/>, under <c>LocalRoot.Data</c>.</summary>
+  public const string MeasurementsPath = "_01_Raw/Datasets/benchmark_measurements.csv";
 }

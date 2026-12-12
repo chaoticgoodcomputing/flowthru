@@ -38,8 +38,11 @@ public static class FooStep
     {
       var clock = GetRequiredService<IClock>();
       var transform = Create(clock);
-      Assert.That(Invoke(transform, 0), Is.EqualTo(7),
-        "Service variant should resolve the FixedClock(Now=7) from the stub container.");
+      Assert.That(
+        Invoke(transform, 0),
+        Is.EqualTo(7),
+        "Service variant should resolve the FixedClock(Now=7) from the stub container."
+      );
     }
 
     [FUnitStepTest(typeof(FooStep))]

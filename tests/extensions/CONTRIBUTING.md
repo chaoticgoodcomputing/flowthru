@@ -13,6 +13,7 @@ Every extension that closes a slice of an [[Extension surface]] must ship a [[La
 The typical shape:
 
 ```csharp
+[LawsSubject(typeof(CsvFormatSerializer<>))]
 [TestFixtureSource(nameof(Fixtures))]
 public class CsvTraditionalSchemaLaws : IFormatSerializerLaws<TraditionalSchema>
 {
@@ -23,6 +24,10 @@ public class CsvTraditionalSchemaLaws : IFormatSerializerLaws<TraditionalSchema>
     => new CsvFormatSerializer<TraditionalSchema>();
 }
 ```
+
+`[LawsSubject(typeof(…))]` names the implementation the subclass covers, and `LawsKitCoverageTests` fails an implementation of a kit's interface that no subclass in its mirror test project names. A backend-matrix class names every gateway its backends build. A kit whose laws build something from a binding (`IBindingLaws<T>` builds the adapter) takes the services that needs through its `Context` hook, so a binding that resolves a gateway or a context factory overrides it.
+
+To find the kit for an interface, search the kits for `LawsFor(typeof(TheInterface`. An interface your extension declares itself (a gateway, an engine) gets its kit here, in your mirror test project, marked `[LawsFor]` like Core's, and `Flowthru.Core.Architecture.Tests` references the project so `LawsKitCoverageTests` sees it.
 
 Subclasses follow the same `*Laws` naming as the kit bases they inherit (e.g., `CsvSerializedEnumLaws : ISerializedEnumLaws`, `SingletonXmlAdapterLaws : IStorageAdapterLaws<XmlSchema>`). The `I`-prefix is reserved for kit-level base classes — concrete subclasses drop it.
 
@@ -39,15 +44,16 @@ The kit package is self-contained — it does *not* depend on `Helpers`. JSON fi
 
 Some extensions need testing against multiple real backend implementations to catch provider-specific bugs that in-memory shims can't reproduce. The canonical motivating case is EFCore: a Postgres-only nullability bug in `EFCoreShapeValidator` (commit `0cb460d9`) shipped because tests ran SQLite-only.
 
-The pattern: a generic [[Laws kit]] subclass parameterizes over multiple backend *types* via `[TestFixture(typeof(TBackend))]`, with each backend implementing `IResourceBackend<TScope>` (or `IEphemeralResourceBackend<TScope>` for resources that provision and tear down external state). One scenario, multiple providers, uniform contract enforcement.
+The pattern: a generic [[Laws kit]] parameterizes over multiple backend *types* via `[TestFixture(typeof(TBackend))]`, and each kit defines the backend interface its laws need: `CreateResource()` hands the laws a fresh context, `RequiredCapabilities` gates the backend, and `InitializeAsync()` / `Cleanup()` bracket the fixture. One scenario, multiple providers, uniform contract enforcement.
 
-The canonical example lives in [/tests/extensions/Flowthru.Extensions.EFCore.Tests/Lifecycle/EFCoreResourceLaws.cs](/tests/extensions/Flowthru.Extensions.EFCore.Tests/Lifecycle/EFCoreResourceLaws.cs): one generic subclass, two `[TestFixture(typeof(...))]` attributes binding [SqliteFileBackend](/tests/extensions/Flowthru.Extensions.EFCore.Tests/Backends/SqliteFileBackend.cs) (in-process, runs always) and [PostgresContainerBackend](/tests/extensions/Flowthru.Extensions.EFCore.Tests/Backends/PostgresContainerBackend.cs) (Testcontainers-driven, gated on Docker availability). Both fixtures run by default; the Postgres tier reports Inconclusive on environments without Docker rather than failing — see [[Test capability gate]] below.
+Two live examples:
 
-The S3 gateway laws ([S3GatewayLaws](/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Contract/S3GatewayLaws.cs)) are a second instance, over three tiers: [LocalFileS3Backend](/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Backends/LocalFileS3Backend.cs) (offline stub, always runs), [MinioContainerBackend](/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Backends/MinioContainerBackend.cs) (Testcontainers-driven real MinIO, gated on Docker), and [LiveS3Backend](/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Backends/LiveS3Backend.cs) (an external S3 / S3-compatible bucket via `FLOWTHRU_S3_TEST_*`, gated on a [[Test capability gate]] via `TestCapabilities.AwsS3`). The MinIO tier makes the shipped `LocalFileS3Gateway` stub a *verified* stand-in against a real S3 server with no AWS account.
+- The Sheets gateway laws ([SheetsGatewayLaws](/tests/extensions/Flowthru.Extensions.Google.Sheets.Tests/Contract/SheetsGatewayLaws.cs), backend interface [ISheetsGatewayBackend](/tests/extensions/Flowthru.Extensions.Google.Sheets.Tests/Support/ISheetsGatewayBackend.cs)), over two tiers: [OfflineSheetsBackend](/tests/extensions/Flowthru.Extensions.Google.Sheets.Tests/Backends/OfflineSheetsBackend.cs) (a JSON-file gateway, always runs) and [LiveGoogleSheetsBackend](/tests/extensions/Flowthru.Extensions.Google.Sheets.Tests/Backends/LiveGoogleSheetsBackend.cs) (a real spreadsheet, gated on `TestCapabilities.GoogleSheetsCredentials`).
+- The S3 gateway laws ([S3GatewayLaws](/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Contract/S3GatewayLaws.cs)), over three tiers: [LocalFileS3Backend](/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Backends/LocalFileS3Backend.cs) (offline stub, always runs), [S3MockContainerBackend](/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Backends/S3MockContainerBackend.cs) (Testcontainers-driven Adobe S3Mock, a real S3 HTTP server, gated on Docker), and [LiveS3Backend](/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Backends/LiveS3Backend.cs) (an external S3 / S3-compatible bucket via `FLOWTHRU_S3_TEST_*`, gated on a [[Test capability gate]] via `TestCapabilities.AwsS3`). The S3Mock tier makes the shipped `LocalFileS3Gateway` stub a *verified* stand-in against a real S3 server with no AWS account.
 
 ### Re-entrancy contract
 
-A single backend instance lives for a whole fixture. `CreateResource()` is called per test and must return a resource whose external state is *disjoint* from every prior and concurrent call. The kit enforces this via `ConcurrentCreateResourceProducesDisjointStateLaw` — 8 parallel `CreateResource()` calls, each yielding a unique `ExternalStateIdentifier(scope)`. Violations point to shared mutable state on the backend; constructors must stay cheap and configuration-only, with any expensive shared setup amortised inside a `Lazy<T>` field that fires on first use.
+A single backend instance lives for a whole fixture. `CreateResource()` is called per test and must return a context whose external state is *disjoint* from every prior call: a fresh temp file offline, a unique key or table-name prefix against a live service. Constructors stay cheap and configuration-only; expensive shared setup (a container, an authenticated client) belongs in `InitializeAsync()`, which the kit runs only after the capability gate clears.
 
 ## Test Capability Gating
 
@@ -79,12 +85,12 @@ The convention: a resource-sensitive integration test asserts the invariant plai
 
 ```bash
 # Reproduces #111: concurrent s3:// Parquet reads exhaust memory under a 1 GB ceiling.
-# Green unconstrained; fails under the cap. MinIO runs as a sidecar; the *test process* is capped.
+# Green unconstrained; fails under the cap. An S3-compatible server (e.g. adobe/s3mock) runs as a sidecar; the *test process* is capped.
 podman run --rm --network=host --memory=1g --cpus=0.5 -v "$PWD":/work -w /work \
   -e FLOWTHRU_S3_TEST_BUCKET=... -e FLOWTHRU_S3_TEST_SERVICE_URL=http://localhost:19000 \
   -e AWS_ACCESS_KEY_ID=... -e AWS_SECRET_ACCESS_KEY=... \
   mcr.microsoft.com/dotnet/sdk:10.0 dotnet vstest \
-  dist/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/net10.0/Flowthru.Extensions.AWS.S3.Tests.dll \
+  dist/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Debug/net10.0/Flowthru.Extensions.AWS.S3.Tests.dll \
   --TestCaseFilter:"FullyQualifiedName~ParquetOverS3ConcurrencyTests"
 ```
 
@@ -94,13 +100,13 @@ podman run --rm --network=host --memory=1g --cpus=0.5 -v "$PWD":/work -w /work \
 
 The eager tier above proves the *cap holds* for whole-object reads (bounded fan-out). The streaming tier proves the streaming-read remedy: a `.AsStream()` read of a **multi-row-group** `s3://` Parquet object is O(one row group), so a *single* streaming read of an arbitrarily large object — and a whole layer of concurrent ones — survives a cap that whole-object buffering would blow. [StreamingParquetOverS3Tests](/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/StreamingParquetOverS3Tests.cs) is the reference case: it asserts only correctness (every streamed read returns all seeded rows, in order, checksum-verified); the **flat-RSS invariant is the job's to enforce** — crank `FLOWTHRU_STREAM_ROWS` and the capped test process's RSS must not track it.
 
-This tier self-provisions MinIO via Testcontainers (gated on `TestCapabilities.Docker`), so — unlike the sidecar pattern above — MinIO is launched as a **sibling container on the host socket**, outside the cap; only the *test process* is memory-limited:
+This tier self-provisions a pinned `adobe/s3mock` image via Testcontainers (gated on `TestCapabilities.Docker`; readiness is an HTTP wait, since exec-based probes fail under podman), so — unlike the sidecar pattern above — S3Mock is launched as a **sibling container on the host socket**, outside the cap; only the *test process* is memory-limited:
 
 ```bash
 # Streaming O(row group) regression (#124): a multi-row-group s3:// Parquet object
 # streamed back through .AsStream(). RSS of the *capped test process* stays FLAT as
 # FLOWTHRU_STREAM_ROWS grows; the eager whole-object path would blow the 1 GB cap.
-# Testcontainers launches MinIO as a sibling on the mounted host socket — the MinIO
+# Testcontainers launches S3Mock as a sibling on the mounted host socket — the S3Mock
 # container is NOT counted against --memory; only the test process is. A `docker`
 # shim is needed for the capability probe (`which docker`) when the runtime is podman.
 podman run --rm --network=host --memory=1g --cpus=0.5 -v "$PWD":/work -w /work \
@@ -109,7 +115,7 @@ podman run --rm --network=host --memory=1g --cpus=0.5 -v "$PWD":/work -w /work \
   -e FLOWTHRU_STREAM_ROWS=2000000 -e FLOWTHRU_STREAM_ROWGROUP=50000 \
   mcr.microsoft.com/dotnet/sdk:10.0 sh -c \
   'ln -sf "$(command -v podman || echo /usr/bin/docker)" /usr/local/bin/docker; dotnet vstest \
-   dist/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/net10.0/Flowthru.Extensions.AWS.S3.Tests.dll \
+   dist/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Debug/net10.0/Flowthru.Extensions.AWS.S3.Tests.dll \
    --TestCaseFilter:"FullyQualifiedName~StreamingParquetOverS3Tests"'
 ```
 
@@ -125,7 +131,7 @@ This context's audience is the Extension Developer — see [/src/extensions/CONT
 
 Most testing vocabulary inherits from [/tests/core/CONTRIBUTING.md](/tests/core/CONTRIBUTING.md). The entries below are unique to extension testing.
 
-**Backend matrix**: A pattern where a generic [[Laws kit]] subclass parameterises over multiple real backend *types* via `[TestFixture(typeof(TBackend))]` — same scenarios, different providers — to catch provider-specific bugs that in-memory shims can't reproduce. Infrastructure lives in `Flowthru.Tests.Kits.Prelude.IResourceBackend` and `FlowResourceLaws<TBackend, TScope>`; concrete backend implementations are extension-defined. Canonical example: [EFCoreResourceLaws](/tests/extensions/Flowthru.Extensions.EFCore.Tests/Lifecycle/EFCoreResourceLaws.cs) over SQLite (in-process) and PostgreSQL (Testcontainers). Motivating incident: commit `0cb460d9` ("fix: resolved nullability bug for PGSQL on EFCore shape validator") — a Postgres-only bug that escaped SQLite-only test coverage.
+**Backend matrix**: A pattern where a generic [[Laws kit]] subclass parameterises over multiple real backend *types* via `[TestFixture(typeof(TBackend))]` — same scenarios, different providers — to catch provider-specific bugs that in-memory shims can't reproduce. Each kit defines its own backend interface; the shared piece is the [[Test capability gate]] in `Flowthru.Tests.Kits.Prelude`. Examples: [SheetsGatewayLaws](/tests/extensions/Flowthru.Extensions.Google.Sheets.Tests/Contract/SheetsGatewayLaws.cs) over a JSON-file gateway and a live spreadsheet, and [S3GatewayLaws](/tests/extensions/Flowthru.Extensions.AWS.S3.Tests/Contract/S3GatewayLaws.cs) over a local stub, S3Mock (Testcontainers) and a live bucket. Motivating incident: commit `0cb460d9` ("fix: resolved nullability bug for PGSQL on EFCore shape validator") — a Postgres-only bug that escaped SQLite-only test coverage.
 _Avoid_: parameterized test, provider matrix
 
 **Test capability gate**: A declarative mechanism for backend-scoped optional dependencies. Backends list `RequiredCapabilities` (e.g. `TestCapabilities.Docker`); the Laws kit's `OneTimeSetUp` runs `Assume.That(cap.IsAvailable(), cap.MissingMessage)` before any expensive setup. Missing capability ⇒ Inconclusive fixture, not a failure. Lives in `Flowthru.Tests.Kits.Prelude.TestCapability` + `TestCapabilities`. Replaces ad-hoc patterns like manual `[Category(...)]` filtering or constructor-side exception throwing.

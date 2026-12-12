@@ -1,43 +1,51 @@
 #!/usr/bin/env node
 
 /**
- * Stop hook: checks that every changed `src/` project also has changes in its
- * mirror `tests/` project.
+ * Stop hook: checks that every changed C# `src/` project also has changes in
+ * its mirror `tests/` project.
  *
  * Mapping convention:
  *   src/<category>/<ProjectName>  →  tests/<category>/<ProjectName>.Tests
  *
  * Rules:
- * - Only fires when src/ files have changed vs HEAD.
+ * - Only fires when src/ files have changed on this branch: from the merge-base
+ *   with `main` to the working tree, plus untracked files, so committed branch
+ *   work counts (HEAD when there is no `main`).
  * - Skipped for any src project whose tests/ mirror directory does not exist
  *   (no test project created yet — not our concern here).
+ * - Only C# projects count: a src/<category>/<ProjectName> directory with a
+ *   `.csproj` at its root. Docs, ADRs, scripts and TypeScript tools are
+ *   skipped.
  * - tests/ directories with no src/ counterpart (helpers/, integration/) are
  *   ignored entirely — this is a one-way check from src to tests.
  * - Blocks with a per-project breakdown so the agent can justify or add tests.
+ * - Prints nothing when it passes or has nothing to check; only a block, or a
+ *   notice that it couldn't run, produces output.
+ * - Allows the stop when `stop_hook_active` is set, so it blocks at most once in
+ *   a row instead of looping.
  */
 
-const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { readHookInput, emit, block, notice, repoRoot: findRepoRoot, changedOnBranch } = require('./_stop-hook.cjs');
 
-const repoRoot = path.resolve(__dirname, '../../../..');
+const input = readHookInput();
+if (input.stop_hook_active) emit(null);
 
-// ---------------------------------------------------------------------------
-// Collect changed files vs HEAD (staged + unstaged + untracked new files)
-// ---------------------------------------------------------------------------
-
-function gitLines(args) {
-  const result = spawnSync('git', args, { cwd: repoRoot, encoding: 'utf-8', timeout: 15000 });
-  return (result.stdout || '').split('\n').map((l) => l.trim()).filter(Boolean);
+let repoRoot;
+try {
+  repoRoot = findRepoRoot(input);
+} catch (err) {
+  emit(notice(`test-coverage check: could not run (${err.message}).`));
 }
 
-const trackedChanges = gitLines(['diff', '--name-only', 'HEAD']);
-const untrackedNew = gitLines(['ls-files', '--others', '--exclude-standard']);
-const changedFiles = [...new Set([...trackedChanges, ...untrackedNew])];
+// ---------------------------------------------------------------------------
+// Collect files changed on this branch (committed, staged, unstaged, untracked)
+// ---------------------------------------------------------------------------
 
-if (changedFiles.length === 0) {
-  process.exit(0);
-}
+const changedFiles = changedOnBranch(repoRoot);
+
+if (changedFiles.length === 0) emit(null);
 
 // ---------------------------------------------------------------------------
 // Partition changed files by src project
@@ -56,12 +64,7 @@ for (const file of changedFiles) {
   srcProjectFiles.get(key).push(file);
 }
 
-if (srcProjectFiles.size === 0) {
-  process.stdout.write(JSON.stringify({
-    systemMessage: 'test-coverage check: skipped (no src/ changes in working tree).',
-  }));
-  process.exit(0);
-}
+if (srcProjectFiles.size === 0) emit(null);
 
 // ---------------------------------------------------------------------------
 // For each changed src project, check for corresponding tests/ changes
@@ -72,6 +75,22 @@ const missingSuite = []; // [{ srcProject, testProject, changedSrcFiles }]
 
 // Projects whose mirror exists but has no corresponding changes.
 const noTestChanges = []; // [{ srcProject, testProject, changedSrcFiles }]
+
+// Only C# projects: those with a .csproj at their root.
+function isCSharpProject(srcProject) {
+  const dir = path.join(repoRoot, 'src', srcProject);
+  try {
+    return fs.readdirSync(dir).some((name) => name.endsWith('.csproj'));
+  } catch {
+    return false;
+  }
+}
+
+for (const key of [...srcProjectFiles.keys()]) {
+  if (!isCSharpProject(key)) srcProjectFiles.delete(key);
+}
+
+if (srcProjectFiles.size === 0) emit(null);
 
 for (const [srcProject, files] of srcProjectFiles) {
   const [category, projectName] = srcProject.split('/');
@@ -95,52 +114,33 @@ for (const [srcProject, files] of srcProjectFiles) {
 // Emit result
 // ---------------------------------------------------------------------------
 
-if (missingSuite.length === 0 && noTestChanges.length === 0) {
-  const covered = [...srcProjectFiles.keys()]
-    .map((p) => `  ✓ src/${p}`)
-    .join('\n');
-  process.stdout.write(JSON.stringify({
-    systemMessage: [
-      `test-coverage check: passed (${srcProjectFiles.size} src project(s) have corresponding test changes).`,
-      '',
-      covered,
-    ].join('\n'),
-  }));
-  process.exit(0);
-}
+if (missingSuite.length === 0 && noTestChanges.length === 0) emit(null);
 
-const lines = [];
+const report = [];
 
 if (missingSuite.length > 0) {
-  lines.push(
+  report.push(
     `${missingSuite.length} src project(s) have changes but no test suite exists — a tests/ mirror must be created.`,
     '',
   );
   for (const { srcProject, testProject, changedSrcFiles } of missingSuite) {
-    lines.push(`  ✗ src/${srcProject}  →  tests/${testProject}  (MISSING)`);
-    for (const f of changedSrcFiles) lines.push(`      ${f}`);
-    lines.push('');
+    report.push(`  ✗ src/${srcProject}  →  tests/${testProject}  (MISSING)`);
+    for (const f of changedSrcFiles) report.push(`      ${f}`);
+    report.push('');
   }
 }
 
 if (noTestChanges.length > 0) {
-  lines.push(
+  report.push(
     `${noTestChanges.length} src project(s) have changes with no corresponding test changes.`,
     'For each project below, either add tests or explain why none are needed.',
     '',
   );
   for (const { srcProject, testProject, changedSrcFiles } of noTestChanges) {
-    lines.push(`  ○ src/${srcProject}  →  tests/${testProject}`);
-    for (const f of changedSrcFiles) lines.push(`      ${f}`);
-    lines.push('');
+    report.push(`  ○ src/${srcProject}  →  tests/${testProject}`);
+    for (const f of changedSrcFiles) report.push(`      ${f}`);
+    report.push('');
   }
 }
 
-process.stdout.write(JSON.stringify({
-  hookSpecificOutput: {
-    hookEventName: 'Stop',
-    decision: 'block',
-    reason: lines.join('\n').trim(),
-  },
-}));
-process.exit(1);
+emit(block(report.join('\n').trim()));

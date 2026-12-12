@@ -171,7 +171,7 @@ Spaceflights
 This file will already have a CSV catalog item from the minimal starter. We'll be creating three catalog items that look very similar to that one. The pattern for catalog items is:
 
 ```csharp
-using Flowthru.Data;
+using Flowthru.Data.Catalog;
 using Spaceflights.Data._01_Raw.Schemas;
 
 namespace Spaceflights.Data;
@@ -181,28 +181,31 @@ public partial class Catalog
   /// ...
 
   public IItem<IEnumerable<__SCHEMA__>> __NAME__ =>
-    CreateItem(() => Item.Of<IEnumerable<__SCHEMA__>>("__NAME__")
-      .__FORMAT__()
-      .AtPath("__PATH__")
-      .Build());
+    Declare(Item.Of<IEnumerable<__SCHEMA__>>("__NAME__")
+      .CheckConformsToSchema()
+      .Bind(b => b.__FORMAT__().OnLocal(LocalRoot.Data).At("__PATH__")));
   
   /// ...
 }
 ```
+
+`Item.Of` names the item and its type, `.Bind` says how and where it's stored, and `Declare` turns the finished declaration into the catalog item your Flows use.
+
+`.CheckConformsToSchema()` is a **built-in check**. Flowthru runs built-in checks before any Step does (at *pre-flight*), so a file without the columns your schema expects stops the run with a clear message instead of failing halfway through. Every item already checks that its data exists ("should exist") without declaring it, so a missing file stops the run the same way; the other built-in checks are opt-in. For raw inputs like these, declare `.CheckConformsToSchema()` (its columns match the schema).
 
 Let's break down what information we need, and where to put it:
 
 1. In the `__NAME__` sections, we'll put the name of the catalog item, as we want to reference it in our code, later
 2. In the `__SCHEMA__` sections, we'll use the name of the schema we created for the file
 3. In the `__FORMAT__` section, we'll say how our data is stored — in this case, CSV
-4. In the `__PATH__` section, we'll state where, in our project, the data is located.
+4. In the `__PATH__` section, we'll state where the data is located, relative to the project's `Data/` folder. The item names that folder's root, `LocalRoot.Data`, and `Program.cs` binds the root to the folder with `BindRoot(…)`, so catalog paths start inside it.
 
 For our CompanySchema then:
 
 1. For the name, we'll simply name it Companies. Straightforward enough, right?
 2. For the schema, we'll use our CompanySchema that we created earlier.
 3. For the format, this data is stored as a CSV
-4. And, for the path, the data is located at `/Data/_01_Raw/Datasets/companies.csv`.
+4. And, for the path, the data is located at `/Data/_01_Raw/Datasets/companies.csv`, so its path under `LocalRoot.Data` is `_01_Raw/Datasets/companies.csv`.
 
 Our entry for Companies, then, will look like:
 
@@ -210,10 +213,11 @@ Our entry for Companies, then, will look like:
 ```csharp
 /// <summary>Raw company data imported from external sources.</summary>
 public IItem<IEnumerable<CompanySchema>> Companies =>
-  CreateItem(() => Item.Of<IEnumerable<CompanySchema>>("Companies")
-    .Csv()
-    .AtPath($"{_basePath}/_01_Raw/Datasets/companies.csv")
-    .Build());
+  Declare(
+    Item.Of<IEnumerable<CompanySchema>>("Companies")
+      .CheckConformsToSchema()
+      .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv"))
+  );
 ```
 _(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Data/_01_Raw/Catalog.Raw.cs))_
 <!-- flowthru:snippet:docs:catalog-raw-companies:end -->
@@ -231,25 +235,29 @@ public partial class Catalog
 {
   /// <summary>Raw company data imported from external sources.</summary>
   public IItem<IEnumerable<CompanySchema>> Companies =>
-    CreateItem(() => Item.Of<IEnumerable<CompanySchema>>("Companies")
-      .Csv()
-      .AtPath($"{_basePath}/_01_Raw/Datasets/companies.csv")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<CompanySchema>>("Companies")
+        .CheckConformsToSchema()
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv"))
+    );
 
   /// <summary>Raw review data imported from external sources.</summary>
   public IItem<IEnumerable<ReviewSchema>> Reviews =>
-    CreateItem(() => Item.Of<IEnumerable<ReviewSchema>>("Reviews")
-      .Csv()
-      .AtPath($"{_basePath}/_01_Raw/Datasets/reviews.csv")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<ReviewSchema>>("Reviews")
+        .CheckConformsToSchema()
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/reviews.csv"))
+    );
 
   /// <summary>Raw shuttle data imported from external sources (Excel).</summary>
   public IItem<IEnumerable<ShuttleSchema>> Shuttles =>
-    CreateItem(() => Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
-      .Excel()
-      .AtPath($"{_basePath}/_01_Raw/Datasets/shuttles.xlsx")
-      .WithSheet("Sheet1")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
+        .CheckConformsToSchema()
+        .Bind(b =>
+          b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/shuttles.xlsx")
+        )
+    );
 }
 ```
 _(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Data/_01_Raw/Catalog.Raw.cs))_

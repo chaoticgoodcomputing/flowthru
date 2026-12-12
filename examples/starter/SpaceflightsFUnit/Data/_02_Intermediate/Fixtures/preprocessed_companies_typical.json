@@ -1,0 +1,20 @@
+[
+  {
+    "id": "34618",
+    "company_rating": 0.38,
+    "iata_approved": false,
+    "company_location": "Isle of Man"
+  },
+  {
+    "id": "16813",
+    "company_rating": 1.0,
+    "iata_approved": false,
+    "company_location": "Kiribati"
+  },
+  {
+    "id": "2859",
+    "company_rating": 0.9,
+    "iata_approved": false,
+    "company_location": "Bahrain"
+  }
+]

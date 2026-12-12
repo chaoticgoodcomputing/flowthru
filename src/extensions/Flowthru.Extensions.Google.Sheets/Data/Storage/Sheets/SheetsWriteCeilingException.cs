@@ -39,7 +39,8 @@ public sealed class SheetsWriteCeilingException : Exception
   public SheetsWriteCeilingException(
     string spreadsheetId,
     SheetsWriteCeiling ceiling,
-    Exception innerException)
+    Exception innerException
+  )
     : base(BuildMessage(spreadsheetId, ceiling), innerException)
   {
     SpreadsheetId = spreadsheetId ?? throw new ArgumentNullException(nameof(spreadsheetId));

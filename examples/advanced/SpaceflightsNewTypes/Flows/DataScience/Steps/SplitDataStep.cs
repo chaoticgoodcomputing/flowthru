@@ -28,52 +28,53 @@ public static class SplitDataStep
   public static Func<
     (IEnumerable<ModelInputTableSchema> Data, ModelOptions Options),
     (IEnumerable<TrainingData>, IEnumerable<TestData>)
-  > Create() => input =>
-  {
-    var (rawData, options) = input;
-    var data = rawData.ToList();
+  > Create() =>
+    input =>
+    {
+      var (rawData, options) = input;
+      var data = rawData.ToList();
 
-    var random = new Random(options.RandomState);
-    var shuffled = data.OrderBy(_ => random.Next()).ToList();
+      var random = new Random(options.RandomState);
+      var shuffled = data.OrderBy(_ => random.Next()).ToList();
 
-    var splitIndex = (int)(shuffled.Count * (1 - options.TestSize));
+      var splitIndex = (int)(shuffled.Count * (1 - options.TestSize));
 
-    var trainData = shuffled
-      .Take(splitIndex)
-      .Select(row => new TrainingData
-      {
-        Features = new FeatureVector
+      var trainData = shuffled
+        .Take(splitIndex)
+        .Select(row => new TrainingData
         {
-          Engines = row.Engines,
-          PassengerCapacity = row.PassengerCapacity,
-          Crew = row.Crew,
-          DCheckComplete = row.DCheckComplete,
-          MoonClearanceComplete = row.MoonClearanceComplete,
-          IataApproved = row.IataApproved,
-          CompanyRating = row.CompanyRating,
-          ReviewScoresRating = row.ReviewScoresRating,
-        },
-        Label = row.Price,
-      });
+          Features = new FeatureVector
+          {
+            Engines = row.Engines,
+            PassengerCapacity = row.PassengerCapacity,
+            Crew = row.Crew,
+            DCheckComplete = row.DCheckComplete,
+            MoonClearanceComplete = row.MoonClearanceComplete,
+            IataApproved = row.IataApproved,
+            CompanyRating = row.CompanyRating,
+            ReviewScoresRating = row.ReviewScoresRating,
+          },
+          Label = row.Price,
+        });
 
-    var testData = shuffled
-      .Skip(splitIndex)
-      .Select(row => new TestData
-      {
-        Features = new FeatureVector
+      var testData = shuffled
+        .Skip(splitIndex)
+        .Select(row => new TestData
         {
-          Engines = row.Engines,
-          PassengerCapacity = row.PassengerCapacity,
-          Crew = row.Crew,
-          DCheckComplete = row.DCheckComplete,
-          MoonClearanceComplete = row.MoonClearanceComplete,
-          IataApproved = row.IataApproved,
-          CompanyRating = row.CompanyRating,
-          ReviewScoresRating = row.ReviewScoresRating,
-        },
-        Label = row.Price,
-      });
+          Features = new FeatureVector
+          {
+            Engines = row.Engines,
+            PassengerCapacity = row.PassengerCapacity,
+            Crew = row.Crew,
+            DCheckComplete = row.DCheckComplete,
+            MoonClearanceComplete = row.MoonClearanceComplete,
+            IataApproved = row.IataApproved,
+            CompanyRating = row.CompanyRating,
+            ReviewScoresRating = row.ReviewScoresRating,
+          },
+          Label = row.Price,
+        });
 
-    return (trainData, testData);
-  };
+      return (trainData, testData);
+    };
 }

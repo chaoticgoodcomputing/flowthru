@@ -64,15 +64,12 @@ public class ItemIntrospectionTests
     // FlowSource<T> is the streaming catalog payload (.AsStream()). It
     // implements none of the sequence interfaces, so introspection must
     // recognise it structurally — otherwise it falls through to Singleton
-    // with row type FlowSource<T>, the bug [ADR-0008](/src/core/docs/adr/0008-streaming-reads-as-catalog-item-type.md) corrects.
-    Assert.That(
-      Item.ContainerKindOf<FlowSource<Row>>(),
-      Is.EqualTo(StepContainerKind.Source)
-    );
+    // with row type FlowSource<T>, the bug this test pins.
+    Assert.That(Item.ContainerKindOf<FlowSource<Row>>(), Is.EqualTo(StepContainerKind.Source));
 
   [Test]
   public void ContainerKindOf_IAsyncEnumerable_IsSingleton() =>
-    // The bare-IAsyncEnumerable AsyncStream kind was removed ([ADR-0008](/src/core/docs/adr/0008-streaming-reads-as-catalog-item-type.md));
+    // The bare-IAsyncEnumerable AsyncStream kind was removed;
     // a raw IAsyncEnumerable is no longer a recognised container kind and
     // now resolves to Singleton. FlowSource is the sole streaming kind.
     Assert.That(
@@ -110,10 +107,7 @@ public class ItemIntrospectionTests
   public void RowTypeOf_IAsyncEnumerable_ReturnsSelf() =>
     // No longer a recognised container kind — treated as a Singleton, so
     // its row type is the IAsyncEnumerable<Row> itself.
-    Assert.That(
-      Item.RowTypeOf<IAsyncEnumerable<Row>>(),
-      Is.EqualTo(typeof(IAsyncEnumerable<Row>))
-    );
+    Assert.That(Item.RowTypeOf<IAsyncEnumerable<Row>>(), Is.EqualTo(typeof(IAsyncEnumerable<Row>)));
 
   [Test]
   public void RowTypeOf_Array_ReturnsArrayType()
@@ -128,7 +122,10 @@ public class ItemIntrospectionTests
   [Test]
   public void ContainerKindOf_TypeOverload_MatchesGenericOverload()
   {
-    Assert.That(Item.ContainerKindOf(typeof(IEnumerable<Row>)), Is.EqualTo(StepContainerKind.Enumerable));
+    Assert.That(
+      Item.ContainerKindOf(typeof(IEnumerable<Row>)),
+      Is.EqualTo(StepContainerKind.Enumerable)
+    );
     Assert.That(Item.ContainerKindOf(typeof(string)), Is.EqualTo(StepContainerKind.Singleton));
   }
 

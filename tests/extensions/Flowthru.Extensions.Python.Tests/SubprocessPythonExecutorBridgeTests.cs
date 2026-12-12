@@ -74,8 +74,13 @@ public class SubprocessPythonExecutorBridgeTests
   {
     foreach (var d in _liveExecutors)
     {
-      try { d.Dispose(); }
-      catch { /* best effort */ }
+      try
+      {
+        d.Dispose();
+      }
+      catch
+      { /* best effort */
+      }
     }
     _liveExecutors.Clear();
 
@@ -87,8 +92,13 @@ public class SubprocessPythonExecutorBridgeTests
   {
     foreach (var d in _liveExecutors)
     {
-      try { d.Dispose(); }
-      catch { /* best effort */ }
+      try
+      {
+        d.Dispose();
+      }
+      catch
+      { /* best effort */
+      }
     }
     _liveExecutors.Clear();
   }
@@ -101,28 +111,37 @@ public class SubprocessPythonExecutorBridgeTests
     var capture = new CapturingLogger();
     var executor = NewExecutor(capture);
 
-    var result = await executor.Invoke<int, int>(
-      "log_probes.logs_via_stdlib", "emit", 42
-    ).Run();
+    var result = await executor.Invoke<int, int>("log_probes.logs_via_stdlib", "emit", 42).Run();
     AssertOk(result);
 
     // The probe emits two records: an INFO and a WARNING. Both flow
     // through the JSON-frame path; the classifier maps levels and
     // prefixes the logger name. We poll because the reader task
     // flushes asynchronously after the invoke returns.
-    var info = await WaitForCaptured(capture, e =>
-      e.Level == LogLevel.Information
-      && e.Message.Contains("informational 42")
-      && e.Message.Contains("test_steps.logs_via_stdlib"));
-    Assert.That(info, Is.Not.Null,
+    var info = await WaitForCaptured(
+      capture,
+      e =>
+        e.Level == LogLevel.Information
+        && e.Message.Contains("informational 42")
+        && e.Message.Contains("test_steps.logs_via_stdlib")
+    );
+    Assert.That(
+      info,
+      Is.Not.Null,
       "Expected an Information entry containing 'informational 42' under "
-      + "the test_steps.logs_via_stdlib logger. Got: " + capture.DescribeAll());
+        + "the test_steps.logs_via_stdlib logger. Got: "
+        + capture.DescribeAll()
+    );
 
-    var warn = await WaitForCaptured(capture, e =>
-      e.Level == LogLevel.Warning
-      && e.Message.Contains("warning 42"));
-    Assert.That(warn, Is.Not.Null,
-      "Expected a Warning entry containing 'warning 42'. Got: " + capture.DescribeAll());
+    var warn = await WaitForCaptured(
+      capture,
+      e => e.Level == LogLevel.Warning && e.Message.Contains("warning 42")
+    );
+    Assert.That(
+      warn,
+      Is.Not.Null,
+      "Expected a Warning entry containing 'warning 42'. Got: " + capture.DescribeAll()
+    );
   }
 
   [Test]
@@ -131,17 +150,18 @@ public class SubprocessPythonExecutorBridgeTests
     var capture = new CapturingLogger();
     var executor = NewExecutor(capture);
 
-    var result = await executor.Invoke<int, int>(
-      "log_probes.prints_to_stdout", "emit", 7
-    ).Run();
+    var result = await executor.Invoke<int, int>("log_probes.prints_to_stdout", "emit", 7).Run();
     AssertOk(result);
 
-    var entry = await WaitForCaptured(capture, e =>
-      e.Level == LogLevel.Information
-      && e.Message.Contains("raw-print-line 7"));
-    Assert.That(entry, Is.Not.Null,
-      "Expected raw print() output to bridge at Information level. Got: "
-      + capture.DescribeAll());
+    var entry = await WaitForCaptured(
+      capture,
+      e => e.Level == LogLevel.Information && e.Message.Contains("raw-print-line 7")
+    );
+    Assert.That(
+      entry,
+      Is.Not.Null,
+      "Expected raw print() output to bridge at Information level. Got: " + capture.DescribeAll()
+    );
   }
 
   [Test]
@@ -162,17 +182,19 @@ public class SubprocessPythonExecutorBridgeTests
     // from this path. We use a logging.exception call inside the step
     // instead, which DOES go through the JSON-frame handler at ERROR
     // level.
-    var result = await executor.Invoke<int, int>(
-      "log_probes.logs_exception", "emit", 0
-    ).Run();
+    var result = await executor.Invoke<int, int>("log_probes.logs_exception", "emit", 0).Run();
     AssertOk(result);
 
-    var entry = await WaitForCaptured(capture, e =>
-      e.Level == LogLevel.Error
-      && e.Message.Contains("oops"));
-    Assert.That(entry, Is.Not.Null,
+    var entry = await WaitForCaptured(
+      capture,
+      e => e.Level == LogLevel.Error && e.Message.Contains("oops")
+    );
+    Assert.That(
+      entry,
+      Is.Not.Null,
       "log.exception() should bridge at Error level with the exception text. Got: "
-      + capture.DescribeAll());
+        + capture.DescribeAll()
+    );
   }
 
   [Test]
@@ -187,19 +209,21 @@ public class SubprocessPythonExecutorBridgeTests
     var capture = new CapturingLogger();
     var executor = NewExecutor(capture);
 
-    var result = await executor.Invoke<int, int>(
-      "log_probes.calls_basicconfig", "emit", 99
-    ).Run();
+    var result = await executor.Invoke<int, int>("log_probes.calls_basicconfig", "emit", 99).Run();
     AssertOk(result);
 
     await Task.Delay(150); // let stderr drain
 
-    var matchingWarnings = capture.Entries
-      .Where(e => e.Level == LogLevel.Warning && e.Message.Contains("singleton 99"))
+    var matchingWarnings = capture
+      .Entries.Where(e => e.Level == LogLevel.Warning && e.Message.Contains("singleton 99"))
       .ToList();
-    Assert.That(matchingWarnings, Has.Count.EqualTo(1),
+    Assert.That(
+      matchingWarnings,
+      Has.Count.EqualTo(1),
       "basicConfig in user code must not duplicate stdlib log records. "
-      + $"Got {matchingWarnings.Count} matching entries: " + capture.DescribeAll());
+        + $"Got {matchingWarnings.Count} matching entries: "
+        + capture.DescribeAll()
+    );
   }
 
   // ── Probe modules specific to the bridge tests ─────────────────────
@@ -210,7 +234,8 @@ public class SubprocessPythonExecutorBridgeTests
     Directory.CreateDirectory(dir);
     File.WriteAllText(Path.Combine(dir, "__init__.py"), "");
 
-    File.WriteAllText(Path.Combine(dir, "logs_via_stdlib.py"),
+    File.WriteAllText(
+      Path.Combine(dir, "logs_via_stdlib.py"),
       """
       import logging
       from flowthru import step
@@ -222,9 +247,11 @@ public class SubprocessPythonExecutorBridgeTests
           _log.info("informational %d", n)
           _log.warning("warning %d", n)
           return n
-      """);
+      """
+    );
 
-    File.WriteAllText(Path.Combine(dir, "prints_to_stdout.py"),
+    File.WriteAllText(
+      Path.Combine(dir, "prints_to_stdout.py"),
       """
       from flowthru import step
 
@@ -232,9 +259,11 @@ public class SubprocessPythonExecutorBridgeTests
       def emit(n: int) -> int:
           print(f"raw-print-line {n}")
           return n
-      """);
+      """
+    );
 
-    File.WriteAllText(Path.Combine(dir, "logs_exception.py"),
+    File.WriteAllText(
+      Path.Combine(dir, "logs_exception.py"),
       """
       import logging
       from flowthru import step
@@ -248,9 +277,11 @@ public class SubprocessPythonExecutorBridgeTests
           except ValueError:
               _log.exception("caught: oops")
           return n
-      """);
+      """
+    );
 
-    File.WriteAllText(Path.Combine(dir, "calls_basicconfig.py"),
+    File.WriteAllText(
+      Path.Combine(dir, "calls_basicconfig.py"),
       """
       import logging
       from flowthru import step
@@ -264,7 +295,8 @@ public class SubprocessPythonExecutorBridgeTests
       def emit(n: int) -> int:
           _log.warning("singleton %d", n)
           return n
-      """);
+      """
+    );
   }
 
   // ── Test infrastructure ─────────────────────────────────────────────
@@ -309,7 +341,8 @@ public class SubprocessPythonExecutorBridgeTests
     while (DateTime.UtcNow < deadline)
     {
       var match = capture.Entries.FirstOrDefault(predicate);
-      if (match.Message is not null) return match;
+      if (match.Message is not null)
+        return match;
       await Task.Delay(PollIntervalMs);
     }
     return null;
@@ -319,11 +352,9 @@ public class SubprocessPythonExecutorBridgeTests
   /// Minimal flattener for tests — the bridge path doesn't depend on
   /// IConfiguration so we wire an empty implementation.
   /// </summary>
-  private sealed class NullFlattener
-    : Flowthru.Step.Python.Internal.IPythonConfigurationFlattener
+  private sealed class NullFlattener : Flowthru.Step.Python.Internal.IPythonConfigurationFlattener
   {
-    public IReadOnlyDictionary<string, string> Flatten() =>
-      new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, string> Flatten() => new Dictionary<string, string>();
   }
 
   internal readonly record struct LogEntry(LogLevel Level, string Message);
@@ -332,8 +363,8 @@ public class SubprocessPythonExecutorBridgeTests
   {
     public ConcurrentBag<LogEntry> Entries { get; } = new();
 
-    public IDisposable BeginScope<TState>(TState state) where TState : notnull =>
-      NullScope.Instance;
+    public IDisposable BeginScope<TState>(TState state)
+      where TState : notnull => NullScope.Instance;
 
     public bool IsEnabled(LogLevel logLevel) => true;
 
@@ -356,6 +387,7 @@ public class SubprocessPythonExecutorBridgeTests
     private sealed class NullScope : IDisposable
     {
       public static readonly NullScope Instance = new();
+
       public void Dispose() { }
     }
   }

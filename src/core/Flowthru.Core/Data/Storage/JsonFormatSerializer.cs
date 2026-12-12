@@ -29,7 +29,10 @@ namespace Flowthru.Data.Storage;
 /// </remarks>
 /// <typeparam name="TRow">The row schema type.</typeparam>
 public sealed class JsonFormatSerializer<TRow>
-  : IFormatSerializer<TRow>, IFormatStreamReader<TRow>, ISupportsIScalar, ISupportsNested
+  : IFormatSerializer<TRow>,
+    IFormatStreamReader<TRow>,
+    ISupportsIScalar,
+    ISupportsNested
   where TRow : notnull, IStructuredSerializable
 {
   private readonly JsonSerializerOptions _options;
@@ -55,6 +58,8 @@ public sealed class JsonFormatSerializer<TRow>
     // every row schema, so the declared mapping is the single source of
     // truth for on-disk enum representation (parallel to CSV/Excel/etc.).
     _options.Converters.Add(new SerializedEnumJsonConverterFactory());
+    // A default ImmutableArray<T> is null on disk, as in the Arrow marshaller.
+    _options.Converters.Add(new ImmutableArrayJsonConverterFactory());
   }
 
   /// <summary>The JSON serialization options in use.</summary>
@@ -65,25 +70,27 @@ public sealed class JsonFormatSerializer<TRow>
   /// Streaming: the read path is genuinely incremental via
   /// <see cref="JsonSerializer.DeserializeAsyncEnumerable{TValue}(Stream, JsonSerializerOptions?, CancellationToken)"/>,
   /// which yields top-level array elements without materialising the whole
-  /// array — so the serializer honestly implements
-  /// <see cref="IFormatStreamReader{TRow}"/> and declares
-  /// <see cref="StorageTraits.CanStream"/> = <c>true</c>.
+  /// array, so the serializer honestly implements
+  /// <see cref="IFormatStreamReader{TRow}"/>.
   /// </remarks>
-  public StorageTraits Traits => new() { CanStream = true };
+  public StorageTraits Traits => new();
 
   /// <inheritdoc/>
   public async IAsyncEnumerable<TRow> DeserializeRows(
     Stream stream,
-    [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    [EnumeratorCancellation] CancellationToken cancellationToken = default
+  )
   {
     if (stream is null)
     {
       throw new ArgumentNullException(nameof(stream));
     }
 
-    await foreach (var item in JsonSerializer
-      .DeserializeAsyncEnumerable<TRow>(stream, _options, cancellationToken)
-      .ConfigureAwait(false))
+    await foreach (
+      var item in JsonSerializer
+        .DeserializeAsyncEnumerable<TRow>(stream, _options, cancellationToken)
+        .ConfigureAwait(false)
+    )
     {
       if (item is null)
       {
@@ -172,6 +179,15 @@ internal sealed class SerializedLabelJsonConverter<T> : JsonConverter<T>
 {
   private readonly PropertyMappingPlan<T> _plan = PropertyMappingPlanner.Build<T>();
 
+  private readonly PropertyBinding[] _required;
+
+  public SerializedLabelJsonConverter()
+  {
+    _required = _plan
+      .Bindings.Where(b => b.Property.IsDefined(typeof(RequiredMemberAttribute), inherit: true))
+      .ToArray();
+  }
+
   public override T? Read(
     ref Utf8JsonReader reader,
     Type typeToConvert,
@@ -187,11 +203,23 @@ internal sealed class SerializedLabelJsonConverter<T> : JsonConverter<T>
 
     var instance = SchemaActivator.CreateInstance<T>();
     var optionsWithoutSelf = OptionsWithoutSelf(options);
+    var missing = _required.Length == 0 ? null : new HashSet<PropertyBinding>(_required);
 
     while (reader.Read())
     {
       if (reader.TokenType == JsonTokenType.EndObject)
       {
+        // The activator bypasses `required`, so enforce it here: a missing
+        // required property is a row that doesn't deserialize, not a default.
+        if (missing is { Count: > 0 })
+        {
+          throw new JsonException(
+            $"{typeof(T).Name} is missing required "
+              + (missing.Count == 1 ? "property " : "properties ")
+              + string.Join(", ", missing.Select(b => $"'{b.FieldName}'"))
+              + "."
+          );
+        }
         return instance;
       }
       if (reader.TokenType != JsonTokenType.PropertyName)
@@ -206,6 +234,7 @@ internal sealed class SerializedLabelJsonConverter<T> : JsonConverter<T>
       {
         var value = ReadPropertyValue(ref reader, binding, optionsWithoutSelf);
         binding.Property.SetValue(instance, value);
+        missing?.Remove(binding);
       }
       else
       {

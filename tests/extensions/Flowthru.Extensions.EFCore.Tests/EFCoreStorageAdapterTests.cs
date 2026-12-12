@@ -1,8 +1,10 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore;
 using Flowthru.Extensions.EFCore.Tests.Fixtures;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Storage;
 using Flowthru.Validation.Runtime;
 using Microsoft.EntityFrameworkCore;
 
@@ -31,8 +33,13 @@ public class EFCoreStorageAdapterTests
   {
     if (File.Exists(_dbPath))
     {
-      try { File.Delete(_dbPath); }
-      catch { /* best effort */ }
+      try
+      {
+        File.Delete(_dbPath);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
@@ -41,12 +48,22 @@ public class EFCoreStorageAdapterTests
   [Test]
   public async Task SaveLoad_RoundTrips()
   {
-    var item = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("items", _factory);
+    var item = BoundEFCoreItem.Table<TestEntity, TestDbContext>("items", _factory);
 
     var input = new[]
     {
-      new TestEntity { Id = 1, Name = "Alice", Value = 1.5 },
-      new TestEntity { Id = 2, Name = "Bob",   Value = 2.5 },
+      new TestEntity
+      {
+        Id = 1,
+        Name = "Alice",
+        Value = 1.5,
+      },
+      new TestEntity
+      {
+        Id = 2,
+        Name = "Bob",
+        Value = 2.5,
+      },
     };
 
     var save = await item.Save(input).Run();
@@ -55,24 +72,39 @@ public class EFCoreStorageAdapterTests
     var load = await item.Load().Run();
     var rows = ((EffResult<IEnumerable<TestEntity>>.Success)load).Value.ToList();
     Assert.That(rows, Has.Count.EqualTo(2));
-    Assert.That(rows.OrderBy(r => r.Id).Select(r => r.Name),
-      Is.EqualTo(new[] { "Alice", "Bob" }));
+    Assert.That(rows.OrderBy(r => r.Id).Select(r => r.Name), Is.EqualTo(new[] { "Alice", "Bob" }));
   }
 
   [Test]
   public async Task DefaultSave_ReplacesExistingRows()
   {
-    var item = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("items", _factory);
+    var item = BoundEFCoreItem.Table<TestEntity, TestDbContext>("items", _factory);
 
-    await item.Save(new[]
-    {
-      new TestEntity { Id = 99, Name = "stale", Value = 9.9 },
-    }).Run();
+    await item.Save(
+        new[]
+        {
+          new TestEntity
+          {
+            Id = 99,
+            Name = "stale",
+            Value = 9.9,
+          },
+        }
+      )
+      .Run();
 
-    await item.Save(new[]
-    {
-      new TestEntity { Id = 1, Name = "fresh", Value = 1.0 },
-    }).Run();
+    await item.Save(
+        new[]
+        {
+          new TestEntity
+          {
+            Id = 1,
+            Name = "fresh",
+            Value = 1.0,
+          },
+        }
+      )
+      .Run();
 
     var load = await item.Load().Run();
     var rows = ((EffResult<IEnumerable<TestEntity>>.Success)load).Value.ToList();
@@ -84,56 +116,108 @@ public class EFCoreStorageAdapterTests
   [Test]
   public async Task QueryCustomizer_FiltersAndOrders()
   {
-    var item = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>(
+    var item = BoundEFCoreItem.Table<TestEntity, TestDbContext>(
       "items",
       _factory,
-      queryCustomizer: q => q.Where(e => e.Value >= 2.0).OrderBy(e => e.Id)
+      b => b.WithQuery(q => q.Where(e => e.Value >= 2.0).OrderBy(e => e.Id))
     );
+    // A filtered item is read-only, so the rows go in through the whole table.
+    var table = BoundEFCoreItem.Table<TestEntity, TestDbContext>("table", _factory);
 
-    await item.Save(new[]
-    {
-      new TestEntity { Id = 1, Name = "low",  Value = 1.0 },
-      new TestEntity { Id = 2, Name = "med",  Value = 2.5 },
-      new TestEntity { Id = 3, Name = "high", Value = 5.0 },
-    }).Run();
+    await table
+      .Save(
+        new[]
+        {
+          new TestEntity
+          {
+            Id = 1,
+            Name = "low",
+            Value = 1.0,
+          },
+          new TestEntity
+          {
+            Id = 2,
+            Name = "med",
+            Value = 2.5,
+          },
+          new TestEntity
+          {
+            Id = 3,
+            Name = "high",
+            Value = 5.0,
+          },
+        }
+      )
+      .Run();
 
     var load = await item.Load().Run();
     var rows = ((EffResult<IEnumerable<TestEntity>>.Success)load).Value.ToList();
-    Assert.That(rows.Select(r => r.Name), Is.EqualTo(new[] { "med", "high" }),
-      "queryCustomizer should apply Where + OrderBy before materialisation.");
+    Assert.That(
+      rows.Select(r => r.Name),
+      Is.EqualTo(new[] { "med", "high" }),
+      "queryCustomizer should apply Where + OrderBy before materialisation."
+    );
   }
 
   [Test]
   public async Task SaveFunc_OverridesDefaultStrategy()
   {
-    var item = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>(
+    var item = BoundEFCoreItem.Table<TestEntity, TestDbContext>(
       "items",
       _factory,
-      saveFunc: async (ctx, data, ct) =>
-      {
-        // Custom save strategy: append rather than replace.
-        await ctx.Set<TestEntity>().AddRangeAsync(data, ct).ConfigureAwait(false);
-        await ctx.SaveChangesAsync(ct).ConfigureAwait(false);
-      }
+      b =>
+        b.WithSave(
+          async (ctx, data, ct) =>
+          {
+            // Custom save strategy: append rather than replace.
+            await ctx.Set<TestEntity>().AddRangeAsync(data, ct).ConfigureAwait(false);
+            await ctx.SaveChangesAsync(ct).ConfigureAwait(false);
+          }
+        )
     );
 
-    await item.Save(new[] { new TestEntity { Id = 1, Name = "a", Value = 1.0 } }).Run();
-    await item.Save(new[] { new TestEntity { Id = 2, Name = "b", Value = 2.0 } }).Run();
+    await item.Save(
+        new[]
+        {
+          new TestEntity
+          {
+            Id = 1,
+            Name = "a",
+            Value = 1.0,
+          },
+        }
+      )
+      .Run();
+    await item.Save(
+        new[]
+        {
+          new TestEntity
+          {
+            Id = 2,
+            Name = "b",
+            Value = 2.0,
+          },
+        }
+      )
+      .Run();
 
     var load = await item.Load().Run();
     var rows = ((EffResult<IEnumerable<TestEntity>>.Success)load).Value.ToList();
-    Assert.That(rows, Has.Count.EqualTo(2),
-      "Custom append-style saveFunc should preserve both rows across saves.");
+    Assert.That(
+      rows,
+      Has.Count.EqualTo(2),
+      "Custom append-style saveFunc should preserve both rows across saves."
+    );
   }
 
   // ── Inspection ───────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectShallow_EmptyTable_FailsByDefault()
+  public async Task ProbeSample_EmptyTable_FailsByDefault()
   {
-    var item = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("items", _factory);
+    var item = BoundEFCoreItem.Table<TestEntity, TestDbContext>("items", _factory);
 
-    var inspect = await item.InspectShallow(10).Run();
+    var inspect = await item.BuiltinChecks(BuiltinProbe.Sample, 10).Run();
     var validation = ((EffResult<ValidationResult>.Success)inspect).Value;
 
     Assert.That(validation.IsValid, Is.False);
@@ -145,33 +229,44 @@ public class EFCoreStorageAdapterTests
   }
 
   [Test]
-  public async Task InspectShallow_AllowEmptyData_PassesOnEmpty()
+  public async Task ProbeSample_AllowEmptyData_PassesOnEmpty()
   {
-    var item = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>(
-      "items", _factory, allowEmptyData: true
+    var item = BoundEFCoreItem.Table<TestEntity, TestDbContext>(
+      "items",
+      _factory,
+      b => b.AllowEmpty()
     );
 
-    var inspect = await item.InspectShallow(10).Run();
+    var inspect = await item.BuiltinChecks(BuiltinProbe.Sample, 10).Run();
     var validation = ((EffResult<ValidationResult>.Success)inspect).Value;
-    Assert.That(validation.IsValid, Is.True,
-      "allowEmptyData: true should pass empty tables through pre-flight.");
+    Assert.That(
+      validation.IsValid,
+      Is.True,
+      "allowEmptyData: true should pass empty tables through pre-flight."
+    );
   }
 
   [Test]
-  public async Task InspectShallow_PopulatedTable_Succeeds()
+  public async Task ProbeSample_PopulatedTable_Succeeds()
   {
-    var item = ItemFactory.Enumerable.EFCore<TestEntity, TestDbContext>("items", _factory);
-    await item.Save(new[] { new TestEntity { Id = 1, Name = "x", Value = 1.0 } }).Run();
+    var item = BoundEFCoreItem.Table<TestEntity, TestDbContext>("items", _factory);
+    await item.Save(
+        new[]
+        {
+          new TestEntity
+          {
+            Id = 1,
+            Name = "x",
+            Value = 1.0,
+          },
+        }
+      )
+      .Run();
 
-    var inspect = await item.InspectShallow(5).Run();
+    var inspect = await item.BuiltinChecks(BuiltinProbe.Sample, 5).Run();
     var validation = ((EffResult<ValidationResult>.Success)inspect).Value;
     Assert.That(validation.IsValid, Is.True);
   }
-
-  // Note: the legacy <c>Item.Constrain(traits =&gt; traits with { CanWrite = false })</c>
-  // surface is a Core-side carryover — the new IItem<T> interface
-  // doesn't expose Constrain yet. Once it returns, a read-only
-  // constraint test belongs here.
 
   // ── Configuration validation (pre-flight at adapter-construction) ────
 
@@ -180,14 +275,14 @@ public class EFCoreStorageAdapterTests
   {
     // Use a DbContext type that doesn't include UnconfiguredEntity in its model.
     Assert.That(
-      () => ItemFactory.Enumerable.EFCore<UnconfiguredEntity, TestDbContext>(
-        "unconfigured", _factory
-      ),
-      Throws.TypeOf<InvalidOperationException>()
-        .With.Message.Contains("not configured in DbContext"),
+      () => BoundEFCoreItem.Table<UnconfiguredEntity, TestDbContext>("unconfigured", _factory),
+      Throws
+        .InstanceOf<Exception>()
+        .With.InnerException.TypeOf<InvalidOperationException>()
+        .And.InnerException.Message.Contains("not configured in DbContext"),
       "The adapter should fail at construction time when its entity type isn't "
-      + "in the DbContext's model — pre-flight cost surfaces at catalog wire-up, "
-      + "not at first Load/Save."
+        + "in the DbContext's model — pre-flight cost surfaces at catalog wire-up, "
+        + "not at first Load/Save."
     );
   }
 

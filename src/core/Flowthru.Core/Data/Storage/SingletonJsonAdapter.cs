@@ -20,12 +20,17 @@ namespace Flowthru.Data.Storage;
 /// optimised file-stream paths for I/O and inspection. The
 /// <see cref="IStorageMedium"/> constructors compose over any medium —
 /// HTTP, S3, etc. — and route I/O through the medium's stream
-/// primitives, which is the path Phase 1 of the smart-caching RFC
-/// uses to make <c>Item.Of&lt;T&gt;().Json().AtPath("https://…")</c>
-/// work end-to-end.
+/// primitives, so <c>b.Json().OnHttp(baseUri).At(path)</c> works
+/// end-to-end.
 /// </para>
 /// </remarks>
-public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFingerprint
+public sealed class SingletonJsonAdapter<T>
+  : IStorageAdapter<T>,
+    IHasStorageMedium,
+    ISupportsFingerprint,
+    ISupportsStagedWrite<T>,
+    ISupportsStagedLeftoverCleanup,
+    ISupportsDelete
   where T : notnull, IStructuredSerializable
 {
   private readonly IStorageMedium _medium;
@@ -56,10 +61,17 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
     _options = ConfigureConverters(options);
   }
 
+  /// <summary>An adapter over <paramref name="medium"/> sharing already-configured <paramref name="configured"/>.</summary>
+  private SingletonJsonAdapter(IStorageMedium medium, JsonSerializerOptions configured, bool _)
+  {
+    _medium = medium;
+    _filePath = medium is FileStorageMedium fileMedium ? fileMedium.FilePath : null;
+    _options = configured;
+  }
+
   /// <summary>
   /// Construct an adapter over an arbitrary <see cref="IStorageMedium"/>
-  /// — typically the result of resolving a non-filesystem URI through
-  /// an <see cref="IStorageMediumResolver"/>. The medium's
+  /// — typically a remote one a typed medium built. The medium's
   /// <see cref="IStorageMedium.ReadStream"/> /
   /// <see cref="IStorageMedium.WriteStream"/> primitives are used for
   /// I/O and inspection.
@@ -81,6 +93,13 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
     _options = ConfigureConverters(options);
   }
 
+  /// <summary>
+  /// The serializer options this adapter reads and writes with by default, for
+  /// code that must produce the same JSON outside the adapter.
+  /// </summary>
+  internal static JsonSerializerOptions SerializerOptions() =>
+    ConfigureConverters(DefaultOptions());
+
   private static JsonSerializerOptions DefaultOptions() =>
     new()
     {
@@ -91,18 +110,24 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
 
   private static JsonSerializerOptions ConfigureConverters(JsonSerializerOptions options)
   {
-    if (options is null) throw new ArgumentNullException(nameof(options));
+    if (options is null)
+      throw new ArgumentNullException(nameof(options));
     options.Converters.Add(new SerializedLabelJsonConverterFactory());
     // [SerializedEnum]-decorated enum properties honor their declared
     // mapping (parallel to JsonFormatSerializer). Without this, enums
     // round-trip as ordinals/member names and the on-disk wire format
     // diverges from every other Flowthru format adapter.
     options.Converters.Add(new SerializedEnumJsonConverterFactory());
+    // A default ImmutableArray<T> is null on disk, as in the Arrow marshaller.
+    options.Converters.Add(new ImmutableArrayJsonConverterFactory());
     return options;
   }
 
   /// <inheritdoc/>
   public StorageTraits Traits => _medium.Traits;
+
+  /// <summary>The medium the document is read from and written to.</summary>
+  IStorageMedium IHasStorageMedium.Medium => _medium;
 
   /// <inheritdoc/>
   public FlowIO<T> Load()
@@ -124,7 +149,9 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
           bufferSize: 4096,
           useAsync: true
         );
-        var value = await JsonSerializer.DeserializeAsync<T>(stream, _options, ct).ConfigureAwait(false);
+        var value = await JsonSerializer
+          .DeserializeAsync<T>(stream, _options, ct)
+          .ConfigureAwait(false);
         if (value is null)
         {
           throw new InvalidOperationException(
@@ -142,7 +169,9 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
         {
           try
           {
-            var loaded = await JsonSerializer.DeserializeAsync<T>(stream, _options, ct).ConfigureAwait(false);
+            var loaded = await JsonSerializer
+              .DeserializeAsync<T>(stream, _options, ct)
+              .ConfigureAwait(false);
             if (loaded is null)
             {
               throw new InvalidOperationException(
@@ -172,38 +201,14 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
       var filePath = _filePath;
       return FlowIO.LiftAsync(async ct =>
       {
-        var directory = Path.GetDirectoryName(filePath);
-        if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-        {
-          Directory.CreateDirectory(directory);
-        }
-        var tempPath = $"{filePath}.tmp.{Guid.NewGuid():N}";
-        try
-        {
-          await using (
-            var fs = new FileStream(
-              tempPath,
-              FileMode.Create,
-              FileAccess.Write,
-              FileShare.None,
-              bufferSize: 4096,
-              useAsync: true
-            )
+        await AtomicFileWrite
+          .WriteAsync(
+            filePath,
+            (file, token) => JsonSerializer.SerializeAsync(file, data, _options, token),
+            ct
           )
-          {
-            await JsonSerializer.SerializeAsync(fs, data, _options, ct).ConfigureAwait(false);
-          }
-          File.Move(tempPath, filePath, overwrite: true);
-          return FlowUnit.Default;
-        }
-        catch
-        {
-          if (File.Exists(tempPath))
-          {
-            try { File.Delete(tempPath); } catch { /* cleanup best-effort */ }
-          }
-          throw;
-        }
+          .ConfigureAwait(false);
+        return FlowUnit.Default;
       });
     }
 
@@ -222,6 +227,75 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
   }
 
   /// <inheritdoc/>
+  /// <remarks><c>true</c> when the medium stages (a local file's hidden sibling).</remarks>
+  public bool CanStage => _medium is ISupportsStagedMedium;
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// Writes the document to the medium's staging location; publishing
+  /// renames it over the document, discarding deletes it.
+  /// </remarks>
+  public FlowIO<IStagedWrite<T>> Stage(T data)
+  {
+    if (_medium is not ISupportsStagedMedium stager)
+    {
+      return FlowIO.Fail<IStagedWrite<T>>(
+        new RuntimeError.External(
+          $"SingletonJsonAdapter.Stage[{typeof(T).Name}]",
+          new InvalidOperationException(
+            $"Storage medium '{_medium.GetType().Name}' can't stage writes "
+              + "(it does not implement ISupportsStagedMedium); check CanStage first."
+          )
+        )
+      );
+    }
+    return stager
+      .Stage()
+      .Bind(staged =>
+      {
+        var stagedAdapter = new SingletonJsonAdapter<T>(staged.Medium, _options, true);
+        return stagedAdapter
+          .Save(data)
+          .Map(_ => (IStagedWrite<T>)new StagedDocument(stagedAdapter, staged))
+          .Catch(failed => Flow.CleanupDeadline.DiscardThenFail<IStagedWrite<T>>(staged, failed));
+      });
+  }
+
+  private sealed class StagedDocument(SingletonJsonAdapter<T> staged, IStagedMedium medium)
+    : IStagedWrite<T>
+  {
+    public FlowIO<T> Load() => staged.Load();
+
+    public FlowIO<FlowUnit> Publish() => medium.Publish();
+
+    public FlowIO<FlowUnit> Discard() => medium.Discard();
+  }
+
+  /// <inheritdoc/>
+  /// <remarks>Forwards to the medium; a no-op when its staging can't be left behind.</remarks>
+  public FlowIO<FlowUnit> RemoveStagedLeftovers(DateTimeOffset writtenBefore) =>
+    _medium is ISupportsStagedLeftoverCleanup cleanup
+      ? cleanup.RemoveStagedLeftovers(writtenBefore)
+      : FlowIO.Pure(FlowUnit.Default);
+
+  /// <inheritdoc/>
+  public bool CanDelete => _medium is ISupportsDelete { CanDelete: true };
+
+  /// <inheritdoc/>
+  /// <remarks>Forwards to the medium; fails when the medium can't delete.</remarks>
+  public FlowIO<FlowUnit> Delete() =>
+    _medium is ISupportsDelete deletable
+      ? deletable.Delete()
+      : FlowIO.Fail<FlowUnit>(
+        new RuntimeError.External(
+          $"SingletonJsonAdapter.Delete[{typeof(T).Name}]",
+          new InvalidOperationException(
+            $"Storage medium '{_medium.GetType().Name}' can't delete what it stores."
+          )
+        )
+      );
+
+  /// <inheritdoc/>
   public FlowIO<bool> Exists() => _medium.Exists();
 
   /// <summary>
@@ -229,12 +303,12 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
   /// per adapter instance so repeated inspections don't re-reflect.
   /// Case-insensitive comparison matches the planner's
   /// <see cref="PropertyMappingPlan{TRow}.ByFieldName"/> lookup policy
-  /// — if <c>Load</c> would find a field, <c>InspectShallow</c> reports
+  /// — if <c>Load</c> would find a field, <c>ProbeSample</c> reports
   /// it present.
   /// </summary>
-  private static readonly IReadOnlySet<string> _requiredFieldNames =
-    PropertyMappingPlanner.Build<T>().RequiredFieldNames
-      .ToHashSet(StringComparer.OrdinalIgnoreCase);
+  private static readonly IReadOnlySet<string> _requiredFieldNames = PropertyMappingPlanner
+    .Build<T>()
+    .RequiredFieldNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
   /// <inheritdoc/>
   /// <remarks>
@@ -248,10 +322,10 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
   ///   <item>Top-level is not an object → <c>SchemaMismatch</c>.</item>
   ///   <item>Required fields absent → <c>SchemaMismatch</c> with the missing-field diff.</item>
   ///   <item>All required fields present → <c>Success</c> (values are NOT
-  ///     value-validated; that's <c>InspectDeep</c>'s contract).</item>
+  ///     value-validated; that's <c>ProbeAllRows</c>'s contract).</item>
   /// </list>
   /// </remarks>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
     FlowIO.LiftAsync<ValidationResult>(async ct =>
     {
       var label = typeof(T).Name;
@@ -322,7 +396,9 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
           stream = ((EffResult<Stream>.Success)streamResult).Value;
         }
 
-        document = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+        document = await JsonDocument
+          .ParseAsync(stream, cancellationToken: ct)
+          .ConfigureAwait(false);
       }
       catch (Exception ex)
       {
@@ -388,7 +464,7 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
   /// field names are present. Use for critical inputs; the cost
   /// scales with file size.
   /// </remarks>
-  public FlowIO<ValidationResult> InspectDeep() =>
+  public FlowIO<ValidationResult> ProbeAllRows() =>
     FlowIO.LiftAsync<ValidationResult>(async ct =>
     {
       var label = typeof(T).Name;
@@ -471,7 +547,7 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
     });
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() => _medium.InspectTarget();
+  public FlowIO<ValidationResult> ProbeWriteTarget() => _medium.ProbeWriteTarget();
 
   /// <inheritdoc/>
   /// <remarks>
@@ -484,10 +560,20 @@ public sealed class SingletonJsonAdapter<T> : IStorageAdapter<T>, ISupportsFinge
   public FlowIO<string> Fingerprint() =>
     _medium is ISupportsFingerprint fingerprintable
       ? fingerprintable.Fingerprint()
-      : FlowIO.Fail<string>(new RuntimeError.External(
+      : FlowIO.Fail<string>(
+        new RuntimeError.External(
           $"SingletonJsonAdapter.Fingerprint[{typeof(T).Name}]",
           new InvalidOperationException(
             $"Underlying storage medium '{_medium.GetType().Name}' does not implement "
-            + "ISupportsFingerprint; this singleton JSON adapter cannot produce a leaf fingerprint."
-          )));
+              + "ISupportsFingerprint; this singleton JSON adapter cannot produce a leaf fingerprint."
+          )
+        )
+      );
+}
+
+/// <summary>An adapter that reads and writes through one medium Core can reach.</summary>
+internal interface IHasStorageMedium
+{
+  /// <summary>The medium.</summary>
+  IStorageMedium Medium { get; }
 }

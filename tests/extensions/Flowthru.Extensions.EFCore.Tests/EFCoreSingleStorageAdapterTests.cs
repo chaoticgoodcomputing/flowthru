@@ -1,7 +1,9 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Extensions.EFCore.Tests.Fixtures;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Storage;
 using Microsoft.EntityFrameworkCore;
 
 namespace Flowthru.Extensions.EFCore.Tests;
@@ -30,17 +32,20 @@ public class EFCoreSingleStorageAdapterTests
   {
     if (File.Exists(_dbPath))
     {
-      try { File.Delete(_dbPath); }
-      catch { /* best effort */ }
+      try
+      {
+        File.Delete(_dbPath);
+      }
+      catch
+      { /* best effort */
+      }
     }
   }
 
   [Test]
   public async Task SaveLoad_RoundTrips()
   {
-    var item = ItemFactory.Singleton.EFCore<TestSingletonEntity, TestDbContext>(
-      "single", _factory
-    );
+    var item = BoundEFCoreItem.Entity<TestSingletonEntity, TestDbContext>("single", _factory);
 
     var entity = new TestSingletonEntity { Id = 1, Description = "the one" };
 
@@ -54,9 +59,7 @@ public class EFCoreSingleStorageAdapterTests
   [Test]
   public async Task DefaultSave_ReplacesPreviousSingleton()
   {
-    var item = ItemFactory.Singleton.EFCore<TestSingletonEntity, TestDbContext>(
-      "single", _factory
-    );
+    var item = BoundEFCoreItem.Entity<TestSingletonEntity, TestDbContext>("single", _factory);
 
     await item.Save(new TestSingletonEntity { Id = 1, Description = "first" }).Run();
     await item.Save(new TestSingletonEntity { Id = 2, Description = "second" }).Run();
@@ -64,18 +67,19 @@ public class EFCoreSingleStorageAdapterTests
     var load = await item.Load().Run();
     var loaded = ((EffResult<TestSingletonEntity>.Success)load).Value;
     Assert.That(loaded.Id, Is.EqualTo(2));
-    Assert.That(loaded.Description, Is.EqualTo("second"),
-      "Default save should leave exactly the latest row in place.");
+    Assert.That(
+      loaded.Description,
+      Is.EqualTo("second"),
+      "Default save should leave exactly the latest row in place."
+    );
   }
 
   [Test]
-  public async Task InspectShallow_EmptyTable_FailsByDefault()
+  public async Task ProbeSample_EmptyTable_FailsByDefault()
   {
-    var item = ItemFactory.Singleton.EFCore<TestSingletonEntity, TestDbContext>(
-      "single", _factory
-    );
+    var item = BoundEFCoreItem.Entity<TestSingletonEntity, TestDbContext>("single", _factory);
 
-    var inspect = await item.InspectShallow(0).Run();
+    var inspect = await item.BuiltinChecks(BuiltinProbe.Sample, 0).Run();
     var validation = ((EffResult<ValidationResult>.Success)inspect).Value;
     Assert.That(validation.IsValid, Is.False);
     Assert.That(
@@ -85,7 +89,7 @@ public class EFCoreSingleStorageAdapterTests
   }
 
   [Test]
-  public async Task InspectShallow_MultipleRows_Fails()
+  public async Task ProbeSample_MultipleRows_Fails()
   {
     // Seed two rows directly via a context — bypass the adapter so we
     // can trigger the multi-row invariant violation that the adapter
@@ -99,10 +103,8 @@ public class EFCoreSingleStorageAdapterTests
       await ctx.SaveChangesAsync();
     }
 
-    var item = ItemFactory.Singleton.EFCore<TestSingletonEntity, TestDbContext>(
-      "single", _factory
-    );
-    var inspect = await item.InspectShallow(0).Run();
+    var item = BoundEFCoreItem.Entity<TestSingletonEntity, TestDbContext>("single", _factory);
+    var inspect = await item.BuiltinChecks(BuiltinProbe.Sample, 0).Run();
     var validation = ((EffResult<ValidationResult>.Success)inspect).Value;
     Assert.That(validation.IsValid, Is.False);
     Assert.That(
@@ -116,13 +118,15 @@ public class EFCoreSingleStorageAdapterTests
   }
 
   [Test]
-  public async Task InspectShallow_AllowEmptyData_PassesOnEmpty()
+  public async Task ProbeSample_AllowEmptyData_PassesOnEmpty()
   {
-    var item = ItemFactory.Singleton.EFCore<TestSingletonEntity, TestDbContext>(
-      "single", _factory, allowEmptyData: true
+    var item = BoundEFCoreItem.Entity<TestSingletonEntity, TestDbContext>(
+      "single",
+      _factory,
+      b => b.AllowEmpty()
     );
 
-    var inspect = await item.InspectShallow(0).Run();
+    var inspect = await item.BuiltinChecks(BuiltinProbe.Sample, 0).Run();
     var validation = ((EffResult<ValidationResult>.Success)inspect).Value;
     Assert.That(validation.IsValid, Is.True);
   }

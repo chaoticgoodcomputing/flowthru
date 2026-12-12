@@ -12,9 +12,11 @@ namespace Flowthru.Core.SourceGenerators.Catalog;
 /// <summary>
 /// Incremental source generator that emits <c>partial</c> property bodies
 /// for catalog properties annotated with <c>[JsonItem("path")]</c>. The
-/// generated body wires <c>ItemFactory.Enumerable.Json&lt;TRow&gt;</c>
-/// or <c>ItemFactory.Singleton.Json&lt;T&gt;</c> with the property's
-/// name as the label and the path from the attribute argument.
+/// generated body declares the item bound to a JSON file,
+/// <c>Declare(Item.Of&lt;T&gt;("Name").Bind(b =&gt; b.Json().OnLocal(LocalRoot.Data).At("path")))</c>,
+/// with the property's name as the label and the path from the attribute: a
+/// relative path is under the well-known <c>LocalRoot.Data</c>, and an
+/// absolute one is bound with <c>AtPath</c>.
 /// </summary>
 [Generator]
 public sealed class CatalogPropertyGenerator : IIncrementalGenerator
@@ -36,9 +38,22 @@ public sealed class CatalogPropertyGenerator : IIncrementalGenerator
     // Group emissions by containing class so we emit one partial per class.
     var grouped = candidates.Collect();
 
+    context.RegisterSourceOutput(grouped, static (ctx, items) => Emit(ctx, items));
+
+    // Doc-comment metadata: every documented IItem property on a
+    // CatalogAbstract subclass, whether or not it carries [JsonItem].
+    var documented = context
+      .SyntaxProvider.CreateSyntaxProvider(
+        predicate: static (node, _) => CatalogItemDocumentation.HasDocComment(node),
+        transform: static (ctx, ct) => CatalogItemDocumentation.Extract(ctx, ct)
+      )
+      .Where(static info => info != null)
+      .Select(static (info, _) => info!)
+      .Collect();
+
     context.RegisterSourceOutput(
-      grouped,
-      static (ctx, items) => Emit(ctx, items)
+      documented,
+      static (ctx, items) => CatalogItemDocumentation.Emit(ctx, items)
     );
   }
 
@@ -104,7 +119,9 @@ public sealed class CatalogPropertyGenerator : IIncrementalGenerator
     )
     {
       isEnumerable = true;
-      schemaTypeFqn = innerNamed.TypeArguments[0].ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+      schemaTypeFqn = innerNamed
+        .TypeArguments[0]
+        .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
     }
     else
     {
@@ -148,7 +165,9 @@ public sealed class CatalogPropertyGenerator : IIncrementalGenerator
     }
 
     // Group by containing type so each class gets one generated partial file.
-    var byType = items.GroupBy(i => (i.ContainingNamespace, i.ContainingTypeName, i.ContainingTypeKind));
+    var byType = items.GroupBy(i =>
+      (i.ContainingNamespace, i.ContainingTypeName, i.ContainingTypeKind)
+    );
     foreach (var group in byType)
     {
       var (ns, typeName, typeKind) = group.Key;
@@ -169,24 +188,18 @@ public sealed class CatalogPropertyGenerator : IIncrementalGenerator
       foreach (var item in group)
       {
         var pathLiteral = SymbolDisplayFormatExt.EscapeStringLiteral(item.Path);
-        if (item.IsEnumerable)
-        {
-          sb.AppendLine(
-            $"  public partial global::Flowthru.Data.Catalog.IItem<global::System.Collections.Generic.IEnumerable<{item.SchemaTypeFqn}>> {item.PropertyName} =>"
-          );
-          sb.AppendLine(
-            $"    CreateItem(() => global::Flowthru.Data.Catalog.ItemFactory.Enumerable.Json<{item.SchemaTypeFqn}>(\"{item.PropertyName}\", \"{pathLiteral}\"));"
-          );
-        }
-        else
-        {
-          sb.AppendLine(
-            $"  public partial global::Flowthru.Data.Catalog.IItem<{item.SchemaTypeFqn}> {item.PropertyName} =>"
-          );
-          sb.AppendLine(
-            $"    CreateItem(() => global::Flowthru.Data.Catalog.ItemFactory.Singleton.Json<{item.SchemaTypeFqn}>(\"{item.PropertyName}\", \"{pathLiteral}\"));"
-          );
-        }
+        var containerType = item.IsEnumerable
+          ? $"global::System.Collections.Generic.IEnumerable<{item.SchemaTypeFqn}>"
+          : item.SchemaTypeFqn;
+        sb.AppendLine(
+          $"  public partial global::Flowthru.Data.Catalog.IItem<{containerType}> {item.PropertyName} =>"
+        );
+        var location = LocalPathSyntax.IsAbsoluteOrUri(item.Path)
+          ? $"AtPath(\"{pathLiteral}\")"
+          : $"OnLocal(global::Flowthru.Data.Catalog.LocalRoot.Data).At(\"{pathLiteral}\")";
+        sb.AppendLine(
+          $"    Declare(global::Flowthru.Data.Catalog.Item.Of<{containerType}>(\"{item.PropertyName}\").Bind(b => b.Json().{location}));"
+        );
         sb.AppendLine();
       }
 

@@ -30,34 +30,55 @@ Declare both transfer endpoints as Npgsql tables, then write the transfer as int
 
 ```csharp
 // In the Catalog — same shape as EFCoreTable, Npgsql provider required:
-public IItem<IEnumerable<Order>> StagingOrders =>
-    CreateItem(() => Item.Of<IEnumerable<Order>>("StagingOrders")
-        .NpgsqlTable<Order, StagingDbContext>()
-        .WithContextFactory(_stagingFactory)
-        .Build());
+public IItem<IEnumerable<Order>> LandingOrders =>
+    Declare(Item.Of<IEnumerable<Order>>("LandingOrders")
+        .Bind(b => b.Using<LandingDbContext>().NpgsqlTable()));
 
 public IItem<IEnumerable<Order>> ProductionOrders =>
-    CreateItem(() => Item.Of<IEnumerable<Order>>("ProductionOrders")
-        .NpgsqlTable<Order, ProductionDbContext>()
-        .WithContextFactory(_productionFactory)
-        .Build());
+    Declare(Item.Of<IEnumerable<Order>>("ProductionOrders")
+        .Bind(b => b.Using<ProductionDbContext>().NpgsqlTable()));
 
 // In the Flow — pre-flight reports the selected rung in the plan output:
-flow.AddBulkTransfer(catalog.StagingOrders, catalog.ProductionOrders);
+flow.AddBulkTransfer(catalog.LandingOrders, catalog.ProductionOrders);
 ```
 
 The run output names the decision — a downgrade is never silent:
 
 ```
-⇄ BulkTransfer_StagingOrders_to_ProductionOrders transfer rung: Native
+⇄ BulkTransfer_LandingOrders_to_ProductionOrders transfer rung: Native
   — native rung selected — capability pair matched (postgresql/pgcopy-binary)
 ```
 
 Pair an Npgsql table with anything else (a JSON file, a CSV, a non-Postgres database) and the
 same `AddBulkTransfer` visibly falls back to the streaming rung — the Npgsql item can both
-stream its rows out and receive rows through a transactional batch sink. Set
-`new BulkTransferOptions { RequireNative = true }` to turn an unavailable native path into a
-pre-flight error instead.
+stream its rows out and receive rows through a transactional batch sink.
+
+## Requiring the native path: in-place views
+
+To require the native path, opt the declarations into it and pass the items' in-place views.
+An unavailable native path is then a pre-flight error instead of a fallback:
+
+```csharp
+// In the Catalog:
+public IItem<IEnumerable<Order>> LandingOrders =>
+    Declare(Item.Of<IEnumerable<Order>>("LandingOrders")
+        .BulkExportable()
+        .Bind(b => b.Using<LandingDbContext>().NpgsqlTable()));
+
+public IItem<IEnumerable<Order>> ProductionOrders =>
+    Declare(Item.Of<IEnumerable<Order>>("ProductionOrders")
+        .BulkImportable()
+        .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "production should not be empty")
+        .Bind(b => b.Using<ProductionDbContext>().NpgsqlTable()));
+
+// In the Flow:
+flow.AddBulkTransfer(catalog.LandingOrders.InPlace(), catalog.ProductionOrders.InPlace());
+```
+
+The target's checks still run. The import is staged inside its transaction: the checks read the
+imported rows there, and the `COPY` commits only if they pass. The source's `BeforeRead` checks
+run on a separate read before the export starts. A missing `.BulkExportable()` or
+`.BulkImportable()` is a build error (FT1414).
 
 ## Load semantics: Replace by default, explicitly
 
@@ -67,11 +88,13 @@ the load, so the target ends up an exact copy of the source. This matches the mo
 case (cross-database promotion) and the base EF Core item's default save semantics.
 
 ```csharp
-.NpgsqlTable<Order, ProductionDbContext>()
-.WithContextFactory(_factory)
-.WithImportMode(NpgsqlBulkImportMode.Append) // keep existing rows instead
-.Build()
+.Bind(b => b.Using<ProductionDbContext>()
+    .NpgsqlTable()
+    .WithImportMode(NpgsqlBulkImportMode.Append)) // keep existing rows instead
 ```
+
+Configuration can set the mode per item without a rebuild, as
+`Flowthru:Catalog:<Label>:ImportMode` (`Replace` or `Append`).
 
 Both modes run inside a single transaction with the load itself — including the `TRUNCATE`.
 **A failed transfer rolls the target back to exactly its prior state**; there is no torn,
@@ -90,7 +113,28 @@ columns are excluded automatically. A mismatch fails the transfer at runtime —
 rather than corrupting data. Ordinary `Save` writes are unaffected by the import mode; they
 keep the base adapter's semantics (default replace, or your `WithSave(...)` delegate).
 
-`.NpgsqlTable` requires a context factory (`WithContextFactory`) — each transfer channel opens
-a dedicated connection for its duration. A non-Npgsql provider fails at `Build()` with the
-provider named: only PostgreSQL can honour the `postgresql/pgcopy-binary` pairing the item
-claims.
+`.NpgsqlTable()` resolves `IDbContextFactory<TContext>` from DI when the catalog binds the item —
+each transfer channel opens a dedicated connection for its duration. Register the factory as a
+singleton (`AddDbContextFactory` does): the catalog resolves it once. A non-Npgsql provider
+fails when the item binds, with the provider named: only PostgreSQL can honour the
+`postgresql/pgcopy-binary` pairing the item claims.
+
+## Staged tables
+
+An Npgsql table declared `.Staged()` derives its staging table like any EF Core table: the same
+table in the schema `{schema}_staging` (`staging` when the model names no schema), without its
+foreign keys. `.WithStagingSchema("audit")` names the schema instead.
+
+```csharp
+public IItem<IEnumerable<Order>> ProductionOrders =>
+    Declare(Item.Of<IEnumerable<Order>>("ProductionOrders")
+        .CheckEach(o => o.Amount >= 0, label: "amounts should not be negative", at: CheckAt.AfterWrite)
+        .Staged()
+        .Bind(b => b.Using<ProductionDbContext>().NpgsqlTable()));
+```
+
+A run creates and records the staging schema and table, and `flowthru clean --apply` drops the
+table, then the schema once it is empty. The publish
+is a `DELETE` plus `INSERT … SELECT` inside the database, in one transaction, so no rows leave
+PostgreSQL. See the
+[write-audit-publish guide](https://github.com/chaoticgoodcomputing/flowthru/blob/main/docs/guides/write-audit-publish.md).

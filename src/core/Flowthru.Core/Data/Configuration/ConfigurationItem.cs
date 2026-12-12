@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
 using Flowthru.Validation.Runtime;
@@ -9,7 +10,10 @@ using Microsoft.Extensions.Configuration;
 namespace Flowthru.Data.Catalog.Configuration;
 
 /// <summary>
-/// A catalog item backed by an <see cref="IConfigurationSection"/>.
+/// A catalog item backed by an <see cref="IConfigurationSection"/>: the
+/// storage behind <c>.Bind(b =&gt; b.FromConfiguration().AtSection(…))</c>
+/// (through <c>ConfigurationStorageAdapter&lt;T&gt;</c>). Internal: a catalog
+/// declares configuration items with that binding, never by constructing one.
 /// Phase 5 of the smart-caching-and-slicing RFC re-introduces the
 /// pre-0.17 config-as-catalog pattern on the FP foundation: an
 /// <see cref="IConfiguration"/> section becomes a typed, fingerprintable
@@ -31,7 +35,7 @@ namespace Flowthru.Data.Catalog.Configuration;
 /// <see cref="RuntimeError.External"/>.
 /// </para>
 /// <para>
-/// <b>Fingerprint.</b> <see cref="TryGetFingerprint"/> hashes the
+/// <b>Fingerprint.</b> <see cref="Fingerprint"/> hashes the
 /// flattened key/value pairs of the bound section (recursing into
 /// child sections) so any value change produces a distinct fingerprint.
 /// Phase 6 of the RFC consumes this in the cache plan — a config-value
@@ -43,8 +47,7 @@ namespace Flowthru.Data.Catalog.Configuration;
 /// secret material is implicitly part of telemetry. The recommended
 /// mitigation is to keep secret-bearing sections out of fingerprinted
 /// catalog items (split your config so the cacheable section never
-/// includes raw secrets), or to subclass and return <c>null</c> from
-/// <see cref="TryGetFingerprint"/> to opt out of caching for that item.
+/// includes raw secrets).
 /// A future RFC may add a redaction-aware fingerprint variant.
 /// </para>
 /// <para>
@@ -55,10 +58,16 @@ namespace Flowthru.Data.Catalog.Configuration;
 /// distinct fingerprint).
 /// </para>
 /// </remarks>
-public sealed class ConfigurationItem<T> : IReadOnlyItem<T>
+internal sealed class ConfigurationItem<T>
+  : IReadOnlyItem<T>,
+    IHasBuiltinChecks,
+    ISupportsFingerprint
   where T : class, new()
 {
   private readonly IConfigurationSection _section;
+
+  // Configuration values are judged by their built-in checks only.
+  Flowthru.Data.Quality.ItemChecking IItem.Checking => Flowthru.Data.Quality.ItemChecking.None;
 
   /// <summary>
   /// Construct a <see cref="ConfigurationItem{T}"/> wrapping the given
@@ -79,8 +88,23 @@ public sealed class ConfigurationItem<T> : IReadOnlyItem<T>
   public NodeTraits Traits => new() { CanInspect = true };
 
   /// <inheritdoc/>
+  /// <remarks>
+  /// A section that isn't there fails the load rather than binding a default
+  /// <typeparamref name="T"/>: the item's "should exist" check, on by default,
+  /// reports it at pre-flight, and this is the backstop for a run without one.
+  /// </remarks>
   public FlowIO<T> Load() =>
-    FlowIO.Lift(() => _section.Get<T>() ?? new T(), source: $"ConfigurationItem[{Label}].Load");
+    _section.Exists()
+      ? FlowIO.Lift(() => _section.Get<T>() ?? new T(), source: $"ConfigurationItem[{Label}].Load")
+      : FlowIO.Fail<T>(
+        new RuntimeError.External(
+          $"ConfigurationItem[{Label}].Load",
+          new InvalidOperationException(
+            $"Configuration section '{_section.Path}' for item '{Label}' is not present in the "
+              + "bound IConfiguration."
+          )
+        )
+      );
 
   /// <summary>
   /// Always fails — configuration items are read-only. The source-gen
@@ -90,39 +114,74 @@ public sealed class ConfigurationItem<T> : IReadOnlyItem<T>
   /// invocation that escapes the build-time check.
   /// </summary>
   public FlowIO<FlowUnit> Save(T data) =>
-    FlowIO.Fail<FlowUnit>(new RuntimeError.External(
-      $"ConfigurationItem[{Label}].Save",
-      new InvalidOperationException(
-        $"Configuration item '{Label}' is read-only — flows must not write to "
-        + "configuration. ConfigurationItem<T> implements IReadOnlyItem<T>; the "
-        + "FT1102 analyzer normally catches this at build time. If you reached "
-        + "this error at runtime, the analyzer was suppressed or the item was "
-        + "bound to an output position via reflection."
+    FlowIO.Fail<FlowUnit>(
+      new RuntimeError.External(
+        $"ConfigurationItem[{Label}].Save",
+        new InvalidOperationException(
+          $"Configuration item '{Label}' is read-only — flows must not write to "
+            + "configuration. ConfigurationItem<T> implements IReadOnlyItem<T>; the "
+            + "FT1102 analyzer normally catches this at build time. If you reached "
+            + "this error at runtime, the analyzer was suppressed or the item was "
+            + "bound to an output position via reflection."
+        )
       )
-    ));
+    );
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() =>
     FlowIO.Lift(() => _section.Exists(), source: $"ConfigurationItem[{Label}].Exists");
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) =>
+  /// <remarks>
+  /// None of its own: the catalog item that wraps it carries the built-ins its
+  /// declaration runs, "should exist" among them by default.
+  /// </remarks>
+  public BuiltinCheckSet Builtins => BuiltinCheckSet.Empty;
+
+  /// <inheritdoc/>
+  public FlowIO<BuiltinCheckRun> RunBuiltinChecks(BuiltinProbe probe, int sampleSize = 100) =>
+    (
+      probe switch
+      {
+        BuiltinProbe.WriteTarget => ProbeWriteTarget(),
+        _ => ProbeSample(),
+      }
+    ).Map(result => new BuiltinCheckRun(result, []));
+
+  /// <summary>
+  /// "should exist": the section is present in the bound configuration; and
+  /// "should conform to the schema": it binds to <typeparamref name="T"/> (a
+  /// value that doesn't convert to its property's type fails).
+  /// </summary>
+  internal FlowIO<ValidationResult> ProbeSample() =>
     FlowIO.Lift(
-      () => _section.Exists()
-        ? ValidationResult.Success()
-        : ValidationResult.Failure(
+      () =>
+      {
+        if (!_section.Exists())
+          return ValidationResult.Failure(
             Label,
             ValidationErrorType.NotFound,
             $"Configuration section '{_section.Path}' for item '{Label}' is not present in the bound IConfiguration."
-          ),
-      source: $"ConfigurationItem[{Label}].InspectShallow"
+          );
+        try
+        {
+          _section.Get<T>();
+          return ValidationResult.Success();
+        }
+        catch (InvalidOperationException ex)
+        {
+          return ValidationResult.Failure(
+            Label,
+            ValidationErrorType.TypeMismatch,
+            $"Configuration section '{_section.Path}' for item '{Label}' doesn't bind to {typeof(T).Name}: {ex.Message}"
+          );
+        }
+      },
+      source: $"ConfigurationItem[{Label}].ProbeSample"
     );
 
-  /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectDeep() => InspectShallow();
-
-  /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() =>
+  /// <summary>"write target should be reachable": never, for configuration.</summary>
+  internal FlowIO<ValidationResult> ProbeWriteTarget() =>
     // Configuration items are never write targets; report a
     // constraint-flavored failure rather than pretending success.
     FlowIO.Pure(
@@ -134,23 +193,7 @@ public sealed class ConfigurationItem<T> : IReadOnlyItem<T>
     );
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> Validate() => InspectShallow();
-
-  /// <summary>
-  /// Returns a stable hash of the flattened key/value pairs under the
-  /// bound section. Two runs against the same configuration produce
-  /// identical fingerprints; any value change produces a distinct
-  /// fingerprint. Consumed by Phase 6's cache plan.
-  /// </summary>
-  /// <remarks>
-  /// The hash treats keys as case-insensitive (matching
-  /// <see cref="IConfiguration"/>'s own comparison policy) and orders
-  /// them deterministically. Section paths are emitted relative to the
-  /// bound section so renaming the parent of an unchanged section does
-  /// not perturb the fingerprint.
-  /// </remarks>
-  public FlowIO<string>? TryGetFingerprint() =>
-    FlowIO.Lift(() => ComputeFingerprint(_section), source: $"ConfigurationItem[{Label}].Fingerprint");
+  public FlowIO<ValidationResult> Validate() => ProbeSample();
 
   private static string ComputeFingerprint(IConfigurationSection section)
   {
@@ -165,7 +208,7 @@ public sealed class ConfigurationItem<T> : IReadOnlyItem<T>
     }
     var bytes = Encoding.UTF8.GetBytes(canonicalized.ToString());
     var hash = sha.ComputeHash(bytes);
-    return Convert.ToHexString(hash).Substring(0, 16);
+    return Convert.ToHexString(hash).ToLowerInvariant();
   }
 
   /// <summary>
@@ -175,7 +218,9 @@ public sealed class ConfigurationItem<T> : IReadOnlyItem<T>
   /// itself iterates over and means every observable input to the
   /// binder participates in the hash.
   /// </summary>
-  private static IEnumerable<(string Key, string? Value)> EnumerateLeaves(IConfigurationSection root)
+  private static IEnumerable<(string Key, string? Value)> EnumerateLeaves(
+    IConfigurationSection root
+  )
   {
     // Path-relative keys: strip the root prefix so renaming the root
     // doesn't perturb the fingerprint. Sort case-insensitively to
@@ -184,17 +229,22 @@ public sealed class ConfigurationItem<T> : IReadOnlyItem<T>
     var collected = new List<(string Key, string? Value)>();
     Walk(root, collected);
     return collected
-      .Select(kv => (
-        Key: kv.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-          ? kv.Key.Substring(prefix.Length)
-          : kv.Key,
-        kv.Value
-      ))
+      .Select(kv =>
+        (
+          Key: kv.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? kv.Key.Substring(prefix.Length)
+            : kv.Key,
+          kv.Value
+        )
+      )
       .OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
       .ToList();
   }
 
-  private static void Walk(IConfigurationSection section, List<(string Key, string? Value)> accumulator)
+  private static void Walk(
+    IConfigurationSection section,
+    List<(string Key, string? Value)> accumulator
+  )
   {
     var children = section.GetChildren().ToList();
     if (children.Count == 0)
@@ -208,11 +258,32 @@ public sealed class ConfigurationItem<T> : IReadOnlyItem<T>
     }
   }
 
-  // ── IItem (untyped) explicit implementations ──
+  /// <summary>
+  /// Returns a stable hash of the flattened key/value pairs under the
+  /// bound section. Two runs against the same configuration produce
+  /// identical fingerprints; any value change produces a distinct
+  /// fingerprint. Consumed by the cache plan.
+  /// </summary>
+  /// <remarks>
+  /// The hash treats keys as case-insensitive (matching
+  /// <see cref="IConfiguration"/>'s own comparison policy) and orders
+  /// them deterministically. Section paths are emitted relative to the
+  /// bound section so renaming the parent of an unchanged section does
+  /// not perturb the fingerprint.
+  /// </remarks>
+  public FlowIO<string> Fingerprint() =>
+    FlowIO.Lift(
+      () => ComputeFingerprint(_section),
+      source: $"ConfigurationItem[{Label}].Fingerprint"
+    );
 
-  Type IItem.DataType => typeof(T);
+  /// <inheritdoc/>
+  public Type DataType => typeof(T);
 
-  FlowIO<object> IItem.LoadUntyped() => Load().Map(value => (object)value!);
+  /// <inheritdoc/>
+  /// <remarks>Reading configuration contends on nothing.</remarks>
+  public IReadOnlyList<ServiceDependency> ServiceDependencies => [];
 
-  FlowIO<FlowUnit> IItem.SaveUntyped(object data) => Save((T)data);
+  // The configuration's fingerprint; nothing else.
+  StorageFacets IItem.StorageFacets => new() { Fingerprint = this };
 }

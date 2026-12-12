@@ -66,6 +66,7 @@ public interface IFlowthruService
   /// <see cref="ValidationDepth.Hermetic"/> to run only the zero-I/O wiring
   /// hooks, e.g. an offline startup check.
   /// </param>
+  /// <param name="cancellationToken">Cancels the hooks.</param>
   /// <remarks>
   /// The result is cached per the highest depth that has succeeded — a
   /// repeat call at that depth or lower is a no-op; a deeper call re-runs
@@ -79,4 +80,51 @@ public interface IFlowthruService
 
   /// <summary>The labels of every registered flow in declaration order.</summary>
   IReadOnlyList<string> RegisteredFlowLabels { get; }
+
+  /// <summary>
+  /// The checks × timings matrix of the merged registered flows, resolved in
+  /// the selected environment. Runs nothing and performs no I/O.
+  /// </summary>
+  /// <exception cref="PreFlightFailedException">
+  /// The registered flows fail pre-flight (an unknown environment, an item that
+  /// can't be bound, a structurally invalid merged DAG).
+  /// </exception>
+  IReadOnlyList<Flowthru.Data.Quality.CheckTimingRow> ResolveCheckTimings();
+
+  /// <summary>
+  /// Evaluate the <c>OnDemand</c> checks of the merged registered
+  /// flows' items against what's stored, through the selected environment's
+  /// bindings, and the <c>OnDemand</c> resource checks of their bindings. Runs
+  /// no step. Honors the check cache and each check's <c>ttl:</c>
+  /// and records what it evaluates; <paramref name="force"/>
+  /// re-runs every check. An Error check that fails on an item a step writes
+  /// adds its failure to the item's invalid mark, marking it invalid if it
+  /// wasn't; a pass never clears a mark, only a step rewriting the item does
+  /// (<see cref="Flowthru.Data.Quality.OnDemandReport.InvalidItems"/>).
+  /// Behind <c>flowthru check</c>.
+  /// </summary>
+  /// <param name="items">
+  /// Only these items' checks (and their bindings' resource checks); every
+  /// item when <c>null</c> or empty.
+  /// </param>
+  /// <param name="force">Re-run every check, ignoring cached passes.</param>
+  /// <param name="stateLockWait">
+  /// How long to wait for the state lock of the recorded metadata while a run
+  /// (or another check, migrate or clean) holds it. The check holds the lock
+  /// alone until it has saved its marks, so no step rewrites an item between
+  /// the check judging it and marking it.
+  /// </param>
+  /// <param name="cancellationToken">Cancellation.</param>
+  /// <exception cref="PreFlightFailedException">
+  /// The registered flows fail pre-flight (an unknown environment, an item that
+  /// can't be bound, a structurally invalid merged DAG); the cache manifest or
+  /// recorded metadata is refused (a newer Flowthru wrote it, or it can't be
+  /// read); or the state lock wasn't taken (FT3030, FT3031, FT3032).
+  /// </exception>
+  Task<Flowthru.Data.Quality.OnDemandReport> CheckAsync(
+    IReadOnlyCollection<string>? items = null,
+    bool force = false,
+    TimeSpan stateLockWait = default,
+    CancellationToken cancellationToken = default
+  );
 }

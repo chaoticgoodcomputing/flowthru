@@ -79,7 +79,8 @@ public readonly struct FieldValue : IEquatable<FieldValue>
     bool boolValue,
     string? textValue,
     DateTime temporalValue,
-    TemporalKind temporalKind)
+    TemporalKind temporalKind
+  )
   {
     Kind = kind;
     NumberValue = numberValue;
@@ -108,23 +109,29 @@ public readonly struct FieldValue : IEquatable<FieldValue>
   public TemporalKind TemporalKind { get; }
 
   /// <summary>An empty field.</summary>
-  public static FieldValue Empty { get; } = new(FieldKind.Empty, default, default, null, default, default);
+  public static FieldValue Empty { get; } =
+    new(FieldKind.Empty, default, default, null, default, default);
 
   /// <summary>A numeric field.</summary>
-  public static FieldValue Number(double value) => new(FieldKind.Number, value, default, null, default, default);
+  public static FieldValue Number(double value) =>
+    new(FieldKind.Number, value, default, null, default, default);
 
   /// <summary>A boolean field.</summary>
-  public static FieldValue Bool(bool value) => new(FieldKind.Bool, default, value, null, default, default);
+  public static FieldValue Bool(bool value) =>
+    new(FieldKind.Bool, default, value, null, default, default);
 
   /// <summary>A text field.</summary>
-  public static FieldValue Text(string value) => new(FieldKind.Text, default, default, value, default, default);
+  public static FieldValue Text(string value) =>
+    new(FieldKind.Text, default, default, value, default, default);
 
   /// <summary>
   /// A date/time field. The <paramref name="temporalKind"/> selects the
   /// <c>numberFormat</c> the gateway emits on write.
   /// </summary>
-  public static FieldValue Temporal(DateTime value, TemporalKind temporalKind = TemporalKind.DateTime) =>
-    new(FieldKind.Temporal, default, default, null, value, temporalKind);
+  public static FieldValue Temporal(
+    DateTime value,
+    TemporalKind temporalKind = TemporalKind.DateTime
+  ) => new(FieldKind.Temporal, default, default, null, value, temporalKind);
 
   /// <inheritdoc/>
   public bool Equals(FieldValue other) =>
@@ -134,7 +141,8 @@ public readonly struct FieldValue : IEquatable<FieldValue>
       FieldKind.Number => NumberValue.Equals(other.NumberValue),
       FieldKind.Bool => BoolValue == other.BoolValue,
       FieldKind.Text => TextValue == other.TextValue,
-      FieldKind.Temporal => TemporalValue == other.TemporalValue && TemporalKind == other.TemporalKind,
+      FieldKind.Temporal => TemporalValue == other.TemporalValue
+        && TemporalKind == other.TemporalKind,
       _ => true,
     };
 
@@ -142,22 +150,24 @@ public readonly struct FieldValue : IEquatable<FieldValue>
   public override bool Equals(object? obj) => obj is FieldValue other && Equals(other);
 
   /// <inheritdoc/>
-  public override int GetHashCode() => Kind switch
-  {
-    FieldKind.Number => HashCode.Combine(Kind, NumberValue),
-    FieldKind.Bool => HashCode.Combine(Kind, BoolValue),
-    FieldKind.Text => HashCode.Combine(Kind, TextValue),
-    FieldKind.Temporal => HashCode.Combine(Kind, TemporalValue, TemporalKind),
-    _ => HashCode.Combine(Kind),
-  };
+  public override int GetHashCode() =>
+    Kind switch
+    {
+      FieldKind.Number => HashCode.Combine(Kind, NumberValue),
+      FieldKind.Bool => HashCode.Combine(Kind, BoolValue),
+      FieldKind.Text => HashCode.Combine(Kind, TextValue),
+      FieldKind.Temporal => HashCode.Combine(Kind, TemporalValue, TemporalKind),
+      _ => HashCode.Combine(Kind),
+    };
 
   /// <inheritdoc/>
-  public override string ToString() => Kind switch
-  {
-    FieldKind.Number => $"Number({NumberValue})",
-    FieldKind.Bool => $"Bool({BoolValue})",
-    FieldKind.Text => $"Text({TextValue})",
-    FieldKind.Temporal => $"Temporal({TemporalValue:o}, {TemporalKind})",
-    _ => "Empty",
-  };
+  public override string ToString() =>
+    Kind switch
+    {
+      FieldKind.Number => $"Number({NumberValue})",
+      FieldKind.Bool => $"Bool({BoolValue})",
+      FieldKind.Text => $"Text({TextValue})",
+      FieldKind.Temporal => $"Temporal({TemporalValue:o}, {TemporalKind})",
+      _ => "Empty",
+    };
 }

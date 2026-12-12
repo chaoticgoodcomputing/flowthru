@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Core.Tests.Flow;
 
@@ -35,18 +36,25 @@ public class MultipleWritersTests
   [Test]
   public void Build_WhenTwoStepsWriteSameOutput_ThrowsWithItemAndStepLabels()
   {
-    var input = ItemFactory.Singleton.Memory<int>("two-writers-input");
-    var shared = ItemFactory.Singleton.Memory<int>("two-writers-shared");
+    var input = TestItems.Memory<int>("two-writers-input");
+    var shared = TestItems.Memory<int>("two-writers-shared");
 
-    var ex = Assert.Throws<FlowBuildException>(() =>
-      FlowBuilder.CreateFlow("two-writers", builder =>
-      {
-        builder.AddStep<int, int>("first", x => x + 1, input, shared);
-        builder.AddStep<int, int>("second", x => x + 2, input, shared);
-      })
+    var ex = Assert.Throws<FlowBuildException>(
+      () =>
+        FlowBuilder.CreateFlow(
+          "two-writers",
+          builder =>
+          {
+            builder.AddStep<int, int>("first", x => x + 1, input, shared);
+            builder.AddStep<int, int>("second", x => x + 2, input, shared);
+          }
+        )
     );
-    Assert.That(ex!.Message, Does.Contain("two-writers-shared"),
-      "Duplicate-producer message should name the contested item.");
+    Assert.That(
+      ex!.Message,
+      Does.Contain("two-writers-shared"),
+      "Duplicate-producer message should name the contested item."
+    );
     Assert.That(ex.Message, Does.Contain("first"));
     Assert.That(ex.Message, Does.Contain("second"));
   }
@@ -56,23 +64,29 @@ public class MultipleWritersTests
   {
     // The duplicate-accumulator in DependencyAnalyzer.Analyse must
     // collect every offender, not just the first pair.
-    var inputA = ItemFactory.Singleton.Memory<int>("three-writers-input-a");
-    var inputB = ItemFactory.Singleton.Memory<int>("three-writers-input-b");
-    var inputC = ItemFactory.Singleton.Memory<int>("three-writers-input-c");
-    var shared = ItemFactory.Singleton.Memory<int>("three-writers-shared");
+    var inputA = TestItems.Memory<int>("three-writers-input-a");
+    var inputB = TestItems.Memory<int>("three-writers-input-b");
+    var inputC = TestItems.Memory<int>("three-writers-input-c");
+    var shared = TestItems.Memory<int>("three-writers-shared");
 
-    var ex = Assert.Throws<FlowBuildException>(() =>
-      FlowBuilder.CreateFlow("three-writers", builder =>
-      {
-        builder.AddStep<int, int>("alpha", x => x + 1, inputA, shared);
-        builder.AddStep<int, int>("beta", x => x + 2, inputB, shared);
-        builder.AddStep<int, int>("gamma", x => x + 3, inputC, shared);
-      })
+    var ex = Assert.Throws<FlowBuildException>(
+      () =>
+        FlowBuilder.CreateFlow(
+          "three-writers",
+          builder =>
+          {
+            builder.AddStep<int, int>("alpha", x => x + 1, inputA, shared);
+            builder.AddStep<int, int>("beta", x => x + 2, inputB, shared);
+            builder.AddStep<int, int>("gamma", x => x + 3, inputC, shared);
+          }
+        )
     );
     Assert.That(ex!.Message, Does.Contain("three-writers-shared"));
     Assert.That(ex.Message, Does.Contain("alpha"));
     Assert.That(ex.Message, Does.Contain("beta"));
-    Assert.That(ex.Message, Does.Contain("gamma"),
+    Assert.That(
+      ex.Message,
+      Does.Contain("gamma"),
       "Every offending step must be reported, not just the first pair."
     );
   }
@@ -82,17 +96,20 @@ public class MultipleWritersTests
   {
     // Negative control: ensures the rule is specific to shared outputs,
     // not any shared input.
-    var input = ItemFactory.Singleton.Memory<int>("distinct-input");
-    var outA = ItemFactory.Singleton.Memory<int>("distinct-out-a");
-    var outB = ItemFactory.Singleton.Memory<int>("distinct-out-b");
-    var outC = ItemFactory.Singleton.Memory<int>("distinct-out-c");
+    var input = TestItems.Memory<int>("distinct-input");
+    var outA = TestItems.Memory<int>("distinct-out-a");
+    var outB = TestItems.Memory<int>("distinct-out-b");
+    var outC = TestItems.Memory<int>("distinct-out-c");
 
-    var flow = FlowBuilder.CreateFlow("distinct-writers", builder =>
-    {
-      builder.AddStep<int, int>("a", x => x + 1, input, outA);
-      builder.AddStep<int, int>("b", x => x + 2, input, outB);
-      builder.AddStep<int, int>("c", x => x + 3, input, outC);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "distinct-writers",
+      builder =>
+      {
+        builder.AddStep<int, int>("a", x => x + 1, input, outA);
+        builder.AddStep<int, int>("b", x => x + 2, input, outB);
+        builder.AddStep<int, int>("c", x => x + 3, input, outC);
+      }
+    );
 
     Assert.That(flow.Steps, Has.Count.EqualTo(3));
   }
@@ -102,17 +119,20 @@ public class MultipleWritersTests
   {
     // The rule rejects multiple writers, not multiple readers — a
     // linear chain that re-reads each predecessor's output is legal.
-    var input = ItemFactory.Singleton.Memory<int>("chain-input");
-    var stepOne = ItemFactory.Singleton.Memory<int>("chain-step-one");
-    var stepTwo = ItemFactory.Singleton.Memory<int>("chain-step-two");
-    var output = ItemFactory.Singleton.Memory<int>("chain-output");
+    var input = TestItems.Memory<int>("chain-input");
+    var stepOne = TestItems.Memory<int>("chain-step-one");
+    var stepTwo = TestItems.Memory<int>("chain-step-two");
+    var output = TestItems.Memory<int>("chain-output");
 
-    var flow = FlowBuilder.CreateFlow("read-after-write", builder =>
-    {
-      builder.AddStep<int, int>("write-one", x => x + 1, input, stepOne);
-      builder.AddStep<int, int>("read-and-write-two", x => x + 1, stepOne, stepTwo);
-      builder.AddStep<int, int>("read-and-write-final", x => x + 1, stepTwo, output);
-    });
+    var flow = FlowBuilder.CreateFlow(
+      "read-after-write",
+      builder =>
+      {
+        builder.AddStep<int, int>("write-one", x => x + 1, input, stepOne);
+        builder.AddStep<int, int>("read-and-write-two", x => x + 1, stepOne, stepTwo);
+        builder.AddStep<int, int>("read-and-write-final", x => x + 1, stepTwo, output);
+      }
+    );
 
     Assert.That(flow.Steps, Has.Count.EqualTo(3));
   }

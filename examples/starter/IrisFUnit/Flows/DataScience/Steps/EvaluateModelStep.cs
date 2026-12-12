@@ -64,7 +64,9 @@ public static class EvaluateModelStep
 
       logger.LogInformation(
         "Test-set accuracy: {Accuracy:P2} ({Correct}/{Total})",
-        accuracy, numCorrect, numTotal
+        accuracy,
+        numCorrect,
+        numTotal
       );
 
       return new MetricsSchema

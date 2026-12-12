@@ -48,17 +48,29 @@ public class PlannerDrivenJsonTests
       new EnumerableContainerAdapter<LabelledRow>()
     );
 
-    var saveResult = await adapter.Save(new[]
-    {
-      new LabelledRow { CustomerId = 42, FullName = "Ada Lovelace" },
-    }).Run();
+    var saveResult = await adapter
+      .Save(
+        new[]
+        {
+          new LabelledRow { CustomerId = 42, FullName = "Ada Lovelace" },
+        }
+      )
+      .Run();
     Assert.That(saveResult, Is.InstanceOf<EffResult<FlowUnit>.Success>());
 
     // Inspect the on-disk JSON to verify [SerializedLabel] honored.
     var json = await File.ReadAllTextAsync(path);
-    Assert.That(json, Does.Contain("\"customer_id\""), "Expected snake_case label from [SerializedLabel].");
+    Assert.That(
+      json,
+      Does.Contain("\"customer_id\""),
+      "Expected snake_case label from [SerializedLabel]."
+    );
     Assert.That(json, Does.Contain("\"full_name\""));
-    Assert.That(json, Does.Not.Contain("\"CustomerId\""), "C# property name should NOT appear when [SerializedLabel] is set.");
+    Assert.That(
+      json,
+      Does.Not.Contain("\"CustomerId\""),
+      "C# property name should NOT appear when [SerializedLabel] is set."
+    );
 
     // Round-trip back.
     var loadResult = await adapter.Load().Run();
@@ -79,17 +91,29 @@ public class PlannerDrivenJsonTests
       new EnumerableContainerAdapter<IScalarRow>()
     );
 
-    var saveResult = await adapter.Save(new[]
-    {
-      new IScalarRow { Id = new OrderRef("ORD-001"), Quantity = 7 },
-    }).Run();
+    var saveResult = await adapter
+      .Save(
+        new[]
+        {
+          new IScalarRow { Id = new OrderRef("ORD-001"), Quantity = 7 },
+        }
+      )
+      .Run();
     Assert.That(saveResult, Is.InstanceOf<EffResult<FlowUnit>.Success>());
 
     // On-disk: the wrapper should serialize as the backing string, not as
     // a nested object.
     var json = await File.ReadAllTextAsync(path);
-    Assert.That(json, Does.Contain("\"ORD-001\""), "IScalar wrapper should round-trip as backing primitive.");
-    Assert.That(json, Does.Not.Contain("\"Value\""), "IScalar wrapper should NOT serialize as { \"Value\": ... }.");
+    Assert.That(
+      json,
+      Does.Contain("\"ORD-001\""),
+      "IScalar wrapper should round-trip as backing primitive."
+    );
+    Assert.That(
+      json,
+      Does.Not.Contain("\"Value\""),
+      "IScalar wrapper should NOT serialize as { \"Value\": ... }."
+    );
 
     // Round-trip back: wrapper reconstructed.
     var loadResult = await adapter.Load().Run();

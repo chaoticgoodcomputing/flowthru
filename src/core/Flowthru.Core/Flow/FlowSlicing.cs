@@ -24,17 +24,22 @@ public static class FlowSlicing
     IEnumerable<string> targetItemLabels
   )
   {
-    if (orderedSteps is null) throw new ArgumentNullException(nameof(orderedSteps));
-    if (producerByItemLabel is null) throw new ArgumentNullException(nameof(producerByItemLabel));
-    if (targetItemLabels is null) throw new ArgumentNullException(nameof(targetItemLabels));
+    if (orderedSteps is null)
+      throw new ArgumentNullException(nameof(orderedSteps));
+    if (producerByItemLabel is null)
+      throw new ArgumentNullException(nameof(producerByItemLabel));
+    if (targetItemLabels is null)
+      throw new ArgumentNullException(nameof(targetItemLabels));
 
     var keep = new HashSet<IStepNode>(ReferenceEqualityComparer.Instance);
     var pending = new Queue<string>(targetItemLabels);
     while (pending.Count > 0)
     {
       var label = pending.Dequeue();
-      if (!producerByItemLabel.TryGetValue(label, out var producer)) continue;
-      if (!keep.Add(producer)) continue;
+      if (!producerByItemLabel.TryGetValue(label, out var producer))
+        continue;
+      if (!keep.Add(producer))
+        continue;
       foreach (var input in producer.Inputs)
       {
         pending.Enqueue(input.Label);
@@ -55,9 +60,12 @@ public static class FlowSlicing
     IEnumerable<IStepNode> seedSteps
   )
   {
-    if (orderedSteps is null) throw new ArgumentNullException(nameof(orderedSteps));
-    if (producerByItemLabel is null) throw new ArgumentNullException(nameof(producerByItemLabel));
-    if (seedSteps is null) throw new ArgumentNullException(nameof(seedSteps));
+    if (orderedSteps is null)
+      throw new ArgumentNullException(nameof(orderedSteps));
+    if (producerByItemLabel is null)
+      throw new ArgumentNullException(nameof(producerByItemLabel));
+    if (seedSteps is null)
+      throw new ArgumentNullException(nameof(seedSteps));
 
     var consumersByProducer = BuildConsumerIndex(orderedSteps, producerByItemLabel);
     var keep = new HashSet<IStepNode>(ReferenceEqualityComparer.Instance);
@@ -65,8 +73,10 @@ public static class FlowSlicing
     while (pending.Count > 0)
     {
       var step = pending.Dequeue();
-      if (!keep.Add(step)) continue;
-      if (!consumersByProducer.TryGetValue(step, out var consumers)) continue;
+      if (!keep.Add(step))
+        continue;
+      if (!consumersByProducer.TryGetValue(step, out var consumers))
+        continue;
       foreach (var consumer in consumers)
       {
         pending.Enqueue(consumer);
@@ -86,16 +96,20 @@ public static class FlowSlicing
     IEnumerable<IStepNode> seedSteps
   )
   {
-    if (orderedSteps is null) throw new ArgumentNullException(nameof(orderedSteps));
-    if (producerByItemLabel is null) throw new ArgumentNullException(nameof(producerByItemLabel));
-    if (seedSteps is null) throw new ArgumentNullException(nameof(seedSteps));
+    if (orderedSteps is null)
+      throw new ArgumentNullException(nameof(orderedSteps));
+    if (producerByItemLabel is null)
+      throw new ArgumentNullException(nameof(producerByItemLabel));
+    if (seedSteps is null)
+      throw new ArgumentNullException(nameof(seedSteps));
 
     var keep = new HashSet<IStepNode>(ReferenceEqualityComparer.Instance);
     var pending = new Queue<IStepNode>(seedSteps);
     while (pending.Count > 0)
     {
       var step = pending.Dequeue();
-      if (!keep.Add(step)) continue;
+      if (!keep.Add(step))
+        continue;
       foreach (var input in step.Inputs)
       {
         if (producerByItemLabel.TryGetValue(input.Label, out var producer))
@@ -124,7 +138,8 @@ public static class FlowSlicing
     {
       foreach (var input in step.Inputs)
       {
-        if (!producerByItemLabel.TryGetValue(input.Label, out var producer)) continue;
+        if (!producerByItemLabel.TryGetValue(input.Label, out var producer))
+          continue;
         if (!consumersByProducer.TryGetValue(producer, out var consumers))
         {
           consumers = new List<IStepNode>();
@@ -183,8 +198,10 @@ public static class FlowSlicing
   /// </remarks>
   public static bool MatchesGlob(string value, string pattern)
   {
-    if (value is null) throw new ArgumentNullException(nameof(value));
-    if (pattern is null) throw new ArgumentNullException(nameof(pattern));
+    if (value is null)
+      throw new ArgumentNullException(nameof(value));
+    if (pattern is null)
+      throw new ArgumentNullException(nameof(pattern));
     if (pattern.IndexOf('*') < 0 && pattern.IndexOf('?') < 0)
     {
       return string.Equals(value, pattern, StringComparison.Ordinal);
@@ -192,25 +209,34 @@ public static class FlowSlicing
     return GlobToRegex(pattern).IsMatch(value);
   }
 
-  private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Text.RegularExpressions.Regex> _regexCache = new();
+  private static readonly System.Collections.Concurrent.ConcurrentDictionary<
+    string,
+    System.Text.RegularExpressions.Regex
+  > _regexCache = new();
 
   private static System.Text.RegularExpressions.Regex GlobToRegex(string pattern) =>
-    _regexCache.GetOrAdd(pattern, static p =>
-    {
-      var sb = new System.Text.StringBuilder("^");
-      foreach (var ch in p)
+    _regexCache.GetOrAdd(
+      pattern,
+      static p =>
       {
-        sb.Append(ch switch
+        var sb = new System.Text.StringBuilder("^");
+        foreach (var ch in p)
         {
-          '*' => ".*",
-          '?' => ".",
-          _ => System.Text.RegularExpressions.Regex.Escape(ch.ToString()),
-        });
+          sb.Append(
+            ch switch
+            {
+              '*' => ".*",
+              '?' => ".",
+              _ => System.Text.RegularExpressions.Regex.Escape(ch.ToString()),
+            }
+          );
+        }
+        sb.Append('$');
+        return new System.Text.RegularExpressions.Regex(
+          sb.ToString(),
+          System.Text.RegularExpressions.RegexOptions.Compiled
+            | System.Text.RegularExpressions.RegexOptions.CultureInvariant
+        );
       }
-      sb.Append('$');
-      return new System.Text.RegularExpressions.Regex(
-        sb.ToString(),
-        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant
-      );
-    });
+    );
 }

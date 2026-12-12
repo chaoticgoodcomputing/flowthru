@@ -45,7 +45,9 @@ public static class ReportTimeStep
       var local = TimeZoneInfo.ConvertTime(utc, timeZone);
       logger.LogInformation(
         "Fetched UTC {Utc:yyyy-MM-dd HH:mm:ss}Z → {Local:yyyy-MM-dd HH:mm:ss} {Zone}",
-        utc.UtcDateTime, local.DateTime, zoneLabel
+        utc.UtcDateTime,
+        local.DateTime,
+        zoneLabel
       );
       return string.Format(
         System.Globalization.CultureInfo.InvariantCulture,

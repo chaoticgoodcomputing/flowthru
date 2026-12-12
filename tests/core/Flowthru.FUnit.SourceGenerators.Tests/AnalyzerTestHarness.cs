@@ -33,6 +33,44 @@ internal static class AnalyzerTestHarness
   }
 
   /// <summary>
+  /// <see cref="RunAnalyzerAsync(DiagnosticAnalyzer, IEnumerable{string}, Assembly[])"/>
+  /// against pre-built <paramref name="references"/>, such as a stub assembly
+  /// from <see cref="CompileReference"/>.
+  /// </summary>
+  public static async Task<ImmutableArray<Diagnostic>> RunAnalyzerAsync(
+    DiagnosticAnalyzer analyzer,
+    IEnumerable<string> sources,
+    MetadataReference[] references
+  )
+  {
+    var compilation = CreateCompilation(sources, System.Array.Empty<Assembly>(), references);
+    var withAnalyzers = compilation.WithAnalyzers(ImmutableArray.Create(analyzer));
+    return await withAnalyzers.GetAllDiagnosticsAsync().ConfigureAwait(false);
+  }
+
+  /// <summary>
+  /// Compile <paramref name="sources"/> into an assembly named
+  /// <paramref name="assemblyName"/> and return it as a reference, so stubs
+  /// can stand in for a real assembly by name.
+  /// </summary>
+  public static MetadataReference CompileReference(string assemblyName, params string[] sources)
+  {
+    var compilation = CreateCompilation(sources, System.Array.Empty<Assembly>())
+      .WithAssemblyName(assemblyName);
+    using var image = new MemoryStream();
+    var emitted = compilation.Emit(image);
+    if (!emitted.Success)
+      throw new InvalidOperationException(
+        $"Stub assembly {assemblyName} didn't compile: "
+          + string.Join(
+            "; ",
+            emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+          )
+      );
+    return MetadataReference.CreateFromImage(image.ToArray());
+  }
+
+  /// <summary>
   /// Compile <paramref name="sources"/> and drive
   /// <paramref name="generator"/> against the resulting compilation,
   /// returning the generated sources plus any generator diagnostics.
@@ -100,16 +138,19 @@ internal static class AnalyzerTestHarness
       MetadataReference.CreateFromFile(typeof(Task).Assembly.Location),
       MetadataReference.CreateFromFile(typeof(Attribute).Assembly.Location),
     };
-    foreach (var name in new[]
+    foreach (
+      var name in new[]
+      {
+        "System.Runtime",
+        "System.Collections",
+        "System.Linq",
+        "netstandard",
+        "System.Threading.Tasks",
+      }
+    )
     {
-      "System.Runtime",
-      "System.Collections",
-      "System.Linq",
-      "netstandard",
-      "System.Threading.Tasks",
-    })
-    {
-      var asm = AppDomain.CurrentDomain.GetAssemblies()
+      var asm = AppDomain
+        .CurrentDomain.GetAssemblies()
         .FirstOrDefault(a => a.GetName().Name == name);
       if (asm is not null && !string.IsNullOrEmpty(asm.Location))
       {
@@ -134,8 +175,10 @@ internal static class AnalyzerTestHarness
   }
 
   /// <summary>Filter diagnostics to a specific rule id.</summary>
-  public static IEnumerable<Diagnostic> WithId(this IEnumerable<Diagnostic> diagnostics, string id) =>
-    diagnostics.Where(d => d.Id == id);
+  public static IEnumerable<Diagnostic> WithId(
+    this IEnumerable<Diagnostic> diagnostics,
+    string id
+  ) => diagnostics.Where(d => d.Id == id);
 }
 
 /// <summary>

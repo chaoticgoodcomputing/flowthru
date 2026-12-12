@@ -16,12 +16,13 @@ namespace FlowthruCoverage.Flows.Coverage.Steps;
 [FlowthruStep]
 public static class BuildMethodHitSummaryStep
 {
-  private static readonly Dictionary<string, int> SubgroupOrder = new(StringComparer.Ordinal)
-  {
-    ["Core"] = 0,
-    ["Extensions"] = 1,
-    ["Misc"] = 2,
-  };
+  private static readonly Dictionary<string, int> SubgroupOrder =
+    new(StringComparer.Ordinal)
+    {
+      ["Core"] = 0,
+      ["Extensions"] = 1,
+      ["Misc"] = 2,
+    };
 
   public static Func<
     (IEnumerable<PackageCoverageReport>, IEnumerable<ProjectManifestEntry>),
@@ -84,7 +85,11 @@ public static class BuildMethodHitSummaryStep
   /// <summary>FUnit tests for <see cref="BuildMethodHitSummaryStep"/>.</summary>
   public class Tests : FUnitContext
   {
-    private static ProjectManifestEntry Manifest(string assemblyName, string projectType, string subgroup) =>
+    private static ProjectManifestEntry Manifest(
+      string assemblyName,
+      string projectType,
+      string subgroup
+    ) =>
       new()
       {
         AssemblyName = assemblyName,
@@ -98,7 +103,16 @@ public static class BuildMethodHitSummaryStep
       string? className,
       string methodSig,
       params (string Project, int Hits)[] testProjects
-    ) => Report(package, ns, className, methodSig, sourceFile: "src/Stub.cs", lineCount: 1, testProjects);
+    ) =>
+      Report(
+        package,
+        ns,
+        className,
+        methodSig,
+        sourceFile: "src/Stub.cs",
+        lineCount: 1,
+        testProjects
+      );
 
     private static PackageCoverageReport Report(
       string package,
@@ -112,17 +126,17 @@ public static class BuildMethodHitSummaryStep
       new()
       {
         Package = package,
-        Namespaces = new()
+        Namespaces = new List<NamespaceCoverage>()
         {
           new()
           {
             Namespace = ns,
-            Classes = new()
+            Classes = new List<ClassCoverage>()
             {
               new()
               {
                 ClassName = className,
-                Methods = new()
+                Methods = new List<MethodCoverage>()
                 {
                   new()
                   {
@@ -171,7 +185,10 @@ public static class BuildMethodHitSummaryStep
     [FUnitStepTest(typeof(BuildMethodHitSummaryStep))]
     public void ProjectHits_CountsOnlyProjectsWithNonZeroHits()
     {
-      var reports = new[] { Report("Pkg", "Ns", "Cls", "M()", ("TestA", 5), ("TestB", 0), ("TestC", 1)) };
+      var reports = new[]
+      {
+        Report("Pkg", "Ns", "Cls", "M()", ("TestA", 5), ("TestB", 0), ("TestC", 1)),
+      };
       var manifest = new[] { Manifest("Pkg", "Library", "Core") };
 
       var result = Invoke(BuildMethodHitSummaryStep.Create(), (reports, manifest)).Single();
@@ -202,7 +219,10 @@ public static class BuildMethodHitSummaryStep
 
       var result = Invoke(BuildMethodHitSummaryStep.Create(), (reports, manifest)).ToList();
 
-      Assert.That(result.Select(r => r.Subgroup), Is.EqualTo(new[] { "Core", "Core", "Extensions", "Misc" }));
+      Assert.That(
+        result.Select(r => r.Subgroup),
+        Is.EqualTo(new[] { "Core", "Core", "Extensions", "Misc" })
+      );
       Assert.That(result.Select(r => r.TotalHits), Is.EqualTo(new[] { 0, 100, 5, 1 }));
     }
 
@@ -230,7 +250,15 @@ public static class BuildMethodHitSummaryStep
     {
       var reports = new[]
       {
-        Report("Pkg", "Pkg.Ns", "Foo", "Bar()", sourceFile: "src/Pkg/Foo.cs", lineCount: 42, ("T", 1)),
+        Report(
+          "Pkg",
+          "Pkg.Ns",
+          "Foo",
+          "Bar()",
+          sourceFile: "src/Pkg/Foo.cs",
+          lineCount: 42,
+          ("T", 1)
+        ),
       };
       var manifest = new[] { Manifest("Pkg", "Library", "Core") };
 

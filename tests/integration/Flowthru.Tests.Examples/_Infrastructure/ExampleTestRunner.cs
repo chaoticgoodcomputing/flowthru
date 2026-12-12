@@ -25,6 +25,25 @@ public sealed class ExampleTestRunner
   /// <summary>Default per-example timeout. Override via constructor parameter.</summary>
   public static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(5);
 
+  /// <summary>
+  /// Environment variables set while an example builds its services, keyed by
+  /// example name. Examples that call an external system read a setting that
+  /// swaps in an offline implementation, so the harness never depends on a
+  /// third-party service being reachable. Keys must be specific to the
+  /// example: tests run in parallel and the environment is process-wide.
+  /// </summary>
+  private static readonly IReadOnlyDictionary<
+    string,
+    IReadOnlyDictionary<string, string>
+  > ExampleEnvironment = new Dictionary<string, IReadOnlyDictionary<string, string>>
+  {
+    // timeapi.io → local clock (examples/starter/SimpleEffectsExample/Program.cs).
+    ["SimpleEffectsExample"] = new Dictionary<string, string>
+    {
+      ["RemoteTime__Source"] = "SystemClock",
+    },
+  };
+
   private readonly ExampleProject _example;
   private readonly TimeSpan _timeout;
 
@@ -98,10 +117,70 @@ public sealed class ExampleTestRunner
   }
 
   /// <summary>
+  /// Builds the example's services with its <see cref="ExampleEnvironment"/>
+  /// overrides set, restoring the previous values afterwards.
+  /// </summary>
+  private IServiceProvider BuildServiceProvider()
+  {
+    var environment = EnvironmentFor(_example.Name);
+    if (environment is null)
+    {
+      return InvokeConfigureServices();
+    }
+
+    var previous = environment.Keys.ToDictionary(key => key, Environment.GetEnvironmentVariable);
+    try
+    {
+      foreach (var (key, value) in environment)
+      {
+        Environment.SetEnvironmentVariable(key, value);
+      }
+      return InvokeConfigureServices();
+    }
+    finally
+    {
+      foreach (var (key, value) in previous)
+      {
+        Environment.SetEnvironmentVariable(key, value);
+      }
+    }
+  }
+
+  /// <summary>
+  /// The environment an example builds its services with, or <c>null</c>
+  /// for none. SpaceflightsStagingSchema runs against a fresh database on the
+  /// PostgreSQL server <c>FLOWTHRU_PG_TEST_CONNSTRING</c> names; without one
+  /// it starts its own container.
+  /// </summary>
+  private static IReadOnlyDictionary<string, string>? EnvironmentFor(string example)
+  {
+    if (example != "SpaceflightsStagingSchema")
+      return ExampleEnvironment.GetValueOrDefault(example);
+    var server = Environment.GetEnvironmentVariable("FLOWTHRU_PG_TEST_CONNSTRING");
+    if (string.IsNullOrWhiteSpace(server))
+      return null;
+    var database = $"flowthru_example_{Guid.NewGuid():N}";
+    using (var admin = new Npgsql.NpgsqlConnection(server))
+    {
+      admin.Open();
+      using var create = new Npgsql.NpgsqlCommand($"CREATE DATABASE \"{database}\"", admin);
+      create.ExecuteNonQuery();
+    }
+    var connectionString = new Npgsql.NpgsqlConnectionStringBuilder(server)
+    {
+      Database = database,
+    }.ConnectionString;
+    return new Dictionary<string, string>
+    {
+      ["ConnectionStrings__Spaceflights"] = connectionString,
+    };
+  }
+
+  /// <summary>
   /// Invokes the example's <c>ConfigureServices</c> method, passing the project path
   /// as <c>basePath</c> when the method accepts a parameter.
   /// </summary>
-  private IServiceProvider BuildServiceProvider()
+  private IServiceProvider InvokeConfigureServices()
   {
     var method =
       FindConfigureServicesMethod(_example.EntryPointType)

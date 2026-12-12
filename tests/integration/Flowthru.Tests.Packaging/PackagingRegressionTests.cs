@@ -40,7 +40,9 @@ public class PackagingRegressionTests
     var version = sandbox.ResolveFlowthruVersionFromFeed();
     sandbox.WriteNuGetConfig();
 
-    sandbox.WriteFile("Repro.csproj", $"""
+    sandbox.WriteFile(
+      "Repro.csproj",
+      $"""
       <Project Sdk="Microsoft.NET.Sdk">
         <PropertyGroup>
           <TargetFramework>net10.0</TargetFramework>
@@ -51,9 +53,12 @@ public class PackagingRegressionTests
           <PackageReference Include="Flowthru" Version="{version}" />
         </ItemGroup>
       </Project>
-      """);
+      """
+    );
 
-    sandbox.WriteFile("Program.cs", """
+    sandbox.WriteFile(
+      "Program.cs",
+      """
       using Flowthru.Data.Catalog;
       using Flowthru.Data.Schema;
 
@@ -69,27 +74,23 @@ public class PackagingRegressionTests
 
       public partial class Catalog : CatalogAbstract
       {
-        private readonly string _basePath;
-        public Catalog(string basePath) { _basePath = basePath; }
-
         public IItem<IEnumerable<AtlasPoint>> AtlasPoints =>
-          CreateItem(() => Item.Of<IEnumerable<AtlasPoint>>("AtlasPoints")
-            .Json()
-            .AtPath($"{_basePath}/_03_Primary/Datasets/atlas-points.json")
-            .Build());
+          Declare(Item.Of<IEnumerable<AtlasPoint>>("AtlasPoints")
+            .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/atlas-points.json")));
       }
 
       public class Program { public static void Main() { } }
-      """);
+      """
+    );
 
     var result = await sandbox.RunDotnetAsync("build");
 
     Assert.That(
       result.ExitCode,
       Is.EqualTo(0),
-      $"`dotnet build` against packed Flowthru {version} failed.\n" +
-      $"Sandbox preserved at: {sandbox.Dir}\n\n" +
-      $"stdout:\n{result.StdOut}\n\nstderr:\n{result.StdErr}"
+      $"`dotnet build` against packed Flowthru {version} failed.\n"
+        + $"Sandbox preserved at: {sandbox.Dir}\n\n"
+        + $"stdout:\n{result.StdOut}\n\nstderr:\n{result.StdErr}"
     );
   }
 
@@ -98,7 +99,8 @@ public class PackagingRegressionTests
     var dir = TestContext.CurrentContext.TestDirectory;
     while (dir != null)
     {
-      if (File.Exists(Path.Combine(dir, "nx.json"))) return dir;
+      if (File.Exists(Path.Combine(dir, "nx.json")))
+        return dir;
       dir = Directory.GetParent(dir)?.FullName;
     }
     throw new InvalidOperationException("Workspace root (nx.json) not found");
@@ -143,7 +145,9 @@ public class PackagingRegressionTests
 
     public void WriteNuGetConfig()
     {
-      WriteFile("NuGet.Config", $"""
+      WriteFile(
+        "NuGet.Config",
+        $"""
         <?xml version="1.0" encoding="utf-8"?>
         <configuration>
           <config>
@@ -163,7 +167,8 @@ public class PackagingRegressionTests
             </packageSource>
           </packageSourceMapping>
         </configuration>
-        """);
+        """
+      );
     }
 
     /// <summary>
@@ -177,21 +182,24 @@ public class PackagingRegressionTests
       if (!Directory.Exists(_localFeed))
       {
         throw new InvalidOperationException(
-          $"Local feed '{_localFeed}' does not exist. " +
-          "Run `nx run flowthru:pack` (or `nx test flowthru.tests.packaging` " +
-          "which depends on `^pack`) to populate it."
+          $"Local feed '{_localFeed}' does not exist. "
+            + "Run `nx run flowthru:pack` (or `nx test flowthru.tests.packaging` "
+            + "which depends on `^pack`) to populate it."
         );
       }
-      var matches = Directory.GetFiles(_localFeed, "Flowthru.*.nupkg")
+      var matches = Directory
+        .GetFiles(_localFeed, "Flowthru.*.nupkg")
         .Select(Path.GetFileName)
-        .Where(n => n != null && System.Text.RegularExpressions.Regex.IsMatch(
-          n, @"^Flowthru\.\d+\.\d+\.\d+.*\.nupkg$"))
+        .Where(n =>
+          n != null
+          && System.Text.RegularExpressions.Regex.IsMatch(n, @"^Flowthru\.\d+\.\d+\.\d+.*\.nupkg$")
+        )
         .ToList();
       if (matches.Count == 0)
       {
         throw new InvalidOperationException(
-          $"No Flowthru.<version>.nupkg found under {_localFeed}. " +
-          "Run `nx run flowthru:pack` to populate it."
+          $"No Flowthru.<version>.nupkg found under {_localFeed}. "
+            + "Run `nx run flowthru:pack` to populate it."
         );
       }
       // Filenames look like `Flowthru.0.17.2.nupkg` (or `Flowthru.0.17.2-preview.X.nupkg`).
@@ -217,18 +225,27 @@ public class PackagingRegressionTests
       psi.Environment["DOTNET_NOLOGO"] = "1";
       psi.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
 
-      using var p = Process.Start(psi)
-        ?? throw new InvalidOperationException("Failed to start dotnet");
+      using var p =
+        Process.Start(psi) ?? throw new InvalidOperationException("Failed to start dotnet");
       var stdOut = new StringBuilder();
       var stdErr = new StringBuilder();
-      p.OutputDataReceived += (_, e) => { if (e.Data != null) stdOut.AppendLine(e.Data); };
-      p.ErrorDataReceived  += (_, e) => { if (e.Data != null) stdErr.AppendLine(e.Data); };
+      p.OutputDataReceived += (_, e) =>
+      {
+        if (e.Data != null)
+          stdOut.AppendLine(e.Data);
+      };
+      p.ErrorDataReceived += (_, e) =>
+      {
+        if (e.Data != null)
+          stdErr.AppendLine(e.Data);
+      };
       p.BeginOutputReadLine();
       p.BeginErrorReadLine();
       await p.WaitForExitAsync();
 
       var result = new DotnetResult(p.ExitCode, stdOut.ToString(), stdErr.ToString());
-      if (result.ExitCode == 0) _success = true;
+      if (result.ExitCode == 0)
+        _success = true;
       return result;
     }
 
@@ -238,7 +255,13 @@ public class PackagingRegressionTests
       // resolves to something inspectable. Clean up on success.
       if (_success)
       {
-        try { Directory.Delete(Dir, recursive: true); } catch { /* best-effort */ }
+        try
+        {
+          Directory.Delete(Dir, recursive: true);
+        }
+        catch
+        { /* best-effort */
+        }
       }
     }
   }

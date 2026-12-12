@@ -1,8 +1,8 @@
 namespace Flowthru.Validation.Runtime.S3;
 
 /// <summary>
-/// Conflict identity of the memory an <c>s3://</c> read consumes ([ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md),
-/// issue #111). Surfaced through Core's <see cref="ServiceDependency.External"/>
+/// Conflict identity of the memory an <c>s3://</c> read consumes
+/// (issue #111). Surfaced through Core's <see cref="ServiceDependency.External"/>
 /// so <c>ParallelFlowScheduler</c> can bound how many S3 reads run at once.
 /// </summary>
 /// <remarks>
@@ -19,17 +19,19 @@ namespace Flowthru.Validation.Runtime.S3;
 /// unconstrained (the exact shape that crash-loops in #111).
 /// </para>
 /// <para>
-/// <strong>Reads only.</strong> <see cref="WriteCapacity"/> is unbounded: an S3
+/// <strong>Reads only.</strong> <see cref="WriteCapacity"/> is unbounded unless a
+/// constraint lowers it through <see cref="ClampTo"/>: an S3
 /// write is a single-object PUT already guarded by the single-producer law, and
 /// the op-class is part of the key (<c>Read:</c> vs <c>Write:</c>), so bounding
 /// reads never serialises writes. The read bound is opt-in — unbounded by
 /// default (this dependency is only attached when a capacity is declared via
-/// <c>S3Options.MaxConcurrentReads</c>), keeping the [ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md) "network is
+/// <c>S3Options.MaxConcurrentReads</c>), keeping the "network is
 /// ∞ by default" posture while giving memory-constrained hosts a safe cap.
 /// </para>
 /// </remarks>
-internal sealed record S3ReadDependency(int ReadCapacity)
-  : IExtensionServiceDependency, ICapacityConstrainable
+internal sealed record S3ReadDependency(int ReadCapacity, int WriteCapacity = int.MaxValue)
+  : IExtensionServiceDependency,
+    ICapacityConstrainable
 {
   /// <inheritdoc/>
   public string DagId => "s3:read";
@@ -40,10 +42,11 @@ internal sealed record S3ReadDependency(int ReadCapacity)
   /// <inheritdoc/>
   public string Category => "aws-s3";
 
-  /// <summary>Unbounded — S3 writes are single-object PUTs under the single-producer law.</summary>
-  public int WriteCapacity => int.MaxValue;
-
   /// <inheritdoc/>
   public IExtensionServiceDependency ClampTo(int writeCapacity, int readCapacity) =>
-    this with { ReadCapacity = Math.Min(ReadCapacity, readCapacity) };
+    this with
+    {
+      WriteCapacity = Math.Min(WriteCapacity, writeCapacity),
+      ReadCapacity = Math.Min(ReadCapacity, readCapacity),
+    };
 }

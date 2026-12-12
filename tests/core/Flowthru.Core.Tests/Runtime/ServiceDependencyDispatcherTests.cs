@@ -41,10 +41,18 @@ public class ServiceDependencyDispatcherTests
   // ── Test-only extension types ───────────────────────────────────────
 
   /// <summary>An <see cref="IExtensionServiceDependency"/> for a fictional category.</summary>
-  private sealed record FakeExtensionServiceDependency(string DagId, string DisplayName, string Category)
-    : IExtensionServiceDependency;
+  private sealed record FakeExtensionServiceDependency(
+    string DagId,
+    string DisplayName,
+    string Category
+  ) : IExtensionServiceDependency;
 
-  private enum DispatcherBehavior { Pass, Fail, Throw }
+  private enum DispatcherBehavior
+  {
+    Pass,
+    Fail,
+    Throw,
+  }
 
   /// <summary>
   /// Test-only dispatcher: records every <see cref="Inspect"/> call and
@@ -71,28 +79,31 @@ public class ServiceDependencyDispatcherTests
     public int InvokeCount { get; private set; }
     public IExtensionServiceDependency? LastRef { get; private set; }
 
-    public FlowIO<Validated<PreFlightError, FlowUnit>> Inspect(IExtensionServiceDependency serviceRef)
+    public FlowIO<Validated<PreFlightError, FlowUnit>> Inspect(
+      IExtensionServiceDependency serviceRef
+    )
     {
       InvokeCount++;
       LastRef = serviceRef;
 
       return _behavior switch
       {
-        DispatcherBehavior.Pass =>
-          FlowIO.Pure(Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default)),
+        DispatcherBehavior.Pass => FlowIO.Pure(
+          Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default)
+        ),
 
-        DispatcherBehavior.Fail =>
-          FlowIO.Pure(Validated<PreFlightError, FlowUnit>.Fail(
+        DispatcherBehavior.Fail => FlowIO.Pure(
+          Validated<PreFlightError, FlowUnit>.Fail(
             new PreFlightError.InspectionFailed(
               ItemId: serviceRef.DagId,
               Detail: _failureDetail ?? "simulated dispatcher failure"
             )
-          )),
+          )
+        ),
 
-        DispatcherBehavior.Throw =>
-          FlowIO.LiftAsync<Validated<PreFlightError, FlowUnit>>(
-            _ => throw new InvalidOperationException("simulated dispatcher failure")
-          ),
+        DispatcherBehavior.Throw => FlowIO.LiftAsync<Validated<PreFlightError, FlowUnit>>(_ =>
+          throw new InvalidOperationException("simulated dispatcher failure")
+        ),
 
         _ => throw new InvalidOperationException("Unreachable dispatcher behavior."),
       };
@@ -109,18 +120,25 @@ public class ServiceDependencyDispatcherTests
     // test pins the routing-by-string contract — without it, a custom
     // dispatcher cannot be found from a heterogeneous registration.
     var ext = new FakeExtensionServiceDependency(
-      DagId: "ext.python.X.Y", DisplayName: "Y", Category: "python");
+      DagId: "ext.python.X.Y",
+      DisplayName: "Y",
+      Category: "python"
+    );
     var python = new RecordingDispatcher(category: "python");
     var sql = new RecordingDispatcher(category: "sql");
     var dispatchers = new IServiceDependencyDispatcher[] { sql, python };
 
     var matched = dispatchers.FirstOrDefault(d =>
-      string.Equals(d.Category, ext.Category, StringComparison.Ordinal));
+      string.Equals(d.Category, ext.Category, StringComparison.Ordinal)
+    );
 
     Assert.Multiple(() =>
     {
-      Assert.That(matched, Is.SameAs(python),
-        "Category-based routing should select the python dispatcher.");
+      Assert.That(
+        matched,
+        Is.SameAs(python),
+        "Category-based routing should select the python dispatcher."
+      );
       Assert.That(matched!.Category, Is.EqualTo("python"));
     });
   }
@@ -141,8 +159,11 @@ public class ServiceDependencyDispatcherTests
     {
       Assert.That(dispatcher.InvokeCount, Is.EqualTo(1));
       Assert.That(dispatcher.LastRef, Is.SameAs(ext));
-      Assert.That(validated, Is.InstanceOf<Validated<PreFlightError, FlowUnit>.Valid>(),
-        "Pass-through dispatcher should return a Valid result.");
+      Assert.That(
+        validated,
+        Is.InstanceOf<Validated<PreFlightError, FlowUnit>.Valid>(),
+        "Pass-through dispatcher should return a Valid result."
+      );
     });
   }
 
@@ -182,14 +203,16 @@ public class ServiceDependencyDispatcherTests
     // boundary translation as a RuntimeError.External, which the
     // integration site can surface as a typed pre-flight failure rather
     // than letting it escape uncaught.
-    var dispatcher = new RecordingDispatcher(
-      category: "ext", behavior: DispatcherBehavior.Throw);
+    var dispatcher = new RecordingDispatcher(category: "ext", behavior: DispatcherBehavior.Throw);
     var ext = new FakeExtensionServiceDependency("ext.svc.Bad", "Bad", "ext");
 
     var effResult = await dispatcher.Inspect(ext).Run(CancellationToken.None);
 
-    Assert.That(effResult, Is.InstanceOf<EffResult<Validated<PreFlightError, FlowUnit>>.Failure>(),
-      "FlowIO.LiftAsync must capture the throw rather than propagate it.");
+    Assert.That(
+      effResult,
+      Is.InstanceOf<EffResult<Validated<PreFlightError, FlowUnit>>.Failure>(),
+      "FlowIO.LiftAsync must capture the throw rather than propagate it."
+    );
     var failure = (EffResult<Validated<PreFlightError, FlowUnit>>.Failure)effResult;
     Assert.That(failure.Error, Is.InstanceOf<RuntimeError.External>());
     Assert.That(failure.Error.Message, Does.Contain("simulated dispatcher failure"));
@@ -210,8 +233,11 @@ public class ServiceDependencyDispatcherTests
 
     var dispatchers = sp.GetServices<IServiceDependencyDispatcher>();
 
-    Assert.That(dispatchers, Is.Empty,
-      "With no dispatcher registered, IEnumerable<IServiceDependencyDispatcher> resolution must be empty.");
+    Assert.That(
+      dispatchers,
+      Is.Empty,
+      "With no dispatcher registered, IEnumerable<IServiceDependencyDispatcher> resolution must be empty."
+    );
   }
 
   [Test]
@@ -233,9 +259,11 @@ public class ServiceDependencyDispatcherTests
     Assert.Multiple(() =>
     {
       Assert.That(dispatchers, Has.Length.EqualTo(2));
-      Assert.That(dispatchers.Select(d => d.Category),
+      Assert.That(
+        dispatchers.Select(d => d.Category),
         Is.EquivalentTo(new[] { "python", "sql" }),
-        "Both dispatchers must surface through IEnumerable resolution.");
+        "Both dispatchers must surface through IEnumerable resolution."
+      );
     });
   }
 
@@ -255,8 +283,11 @@ public class ServiceDependencyDispatcherTests
     {
       Assert.That(serviceRef.DagId, Is.EqualTo("ext.cat.X.Y"));
       Assert.That(serviceRef.DisplayName, Is.EqualTo("Y"));
-      Assert.That(serviceRef.Cause, Is.SameAs(ext),
-        "The wrapped IExtensionServiceDependency must be reachable for dispatcher routing.");
+      Assert.That(
+        serviceRef.Cause,
+        Is.SameAs(ext),
+        "The wrapped IExtensionServiceDependency must be reachable for dispatcher routing."
+      );
       Assert.That(serviceRef.Cause.Category, Is.EqualTo("cat"));
     });
   }

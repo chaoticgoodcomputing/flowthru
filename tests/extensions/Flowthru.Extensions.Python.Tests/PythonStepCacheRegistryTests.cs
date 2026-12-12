@@ -76,18 +76,15 @@ public class PythonStepCacheRegistryTests
 
   [Test]
   public void Register_RejectsEmptyModule() =>
-    Assert.Throws<ArgumentException>(() =>
-      PythonStepCacheRegistry.Register("", "f", "/p.py"));
+    Assert.Throws<ArgumentException>(() => PythonStepCacheRegistry.Register("", "f", "/p.py"));
 
   [Test]
   public void Register_RejectsEmptyFunction() =>
-    Assert.Throws<ArgumentException>(() =>
-      PythonStepCacheRegistry.Register("m", "", "/p.py"));
+    Assert.Throws<ArgumentException>(() => PythonStepCacheRegistry.Register("m", "", "/p.py"));
 
   [Test]
   public void Register_RejectsEmptyPyFilePath() =>
-    Assert.Throws<ArgumentException>(() =>
-      PythonStepCacheRegistry.Register("m", "f", ""));
+    Assert.Throws<ArgumentException>(() => PythonStepCacheRegistry.Register("m", "f", ""));
 
   [Test]
   public void Lookup_WithEmptyArgs_ReturnsNull()

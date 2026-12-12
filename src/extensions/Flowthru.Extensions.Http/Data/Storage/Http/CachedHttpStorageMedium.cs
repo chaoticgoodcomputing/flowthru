@@ -71,31 +71,39 @@ public sealed class CachedHttpStorageMedium : IStorageMedium, ISupportsFingerpri
   }
 
   /// <inheritdoc/>
-  public StorageTraits Traits => new()
-  {
-    CanWrite = false,
-    CanStream = true,
-  };
+  public StorageTraits Traits => new() { CanWrite = false };
 
   /// <inheritdoc/>
   /// <remarks>
   /// Empty unless an opt-in per-host cap was configured — HTTP is
-  /// unbounded and parallel-safe by default ([ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md), #104).
+  /// unbounded and parallel-safe by default (#104).
   /// </remarks>
   public IReadOnlyList<ServiceDependency> ServiceDependencies => _serviceDependencies;
+
+  /// <inheritdoc/>
+  /// <remarks>
+  /// Success: HTTP is read-only (<see cref="StorageTraits.CanWrite"/> is
+  /// <c>false</c>), and hermetic pre-flight already fails a step that writes it.
+  /// </remarks>
+  public FlowIO<ValidationResult> ProbeWriteTarget() =>
+    FlowIO<ValidationResult>.Pure(ValidationResult.Success());
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() =>
     FlowIO.LiftAsync(async ct =>
     {
-      if (SysIO.File.Exists(_datPath)) return true;
+      if (SysIO.File.Exists(_datPath))
+        return true;
       try
       {
         using var request = new HttpRequestMessage(HttpMethod.Head, _uri);
         var response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
         return response.IsSuccessStatusCode;
       }
-      catch (HttpRequestException) { return false; }
+      catch (HttpRequestException)
+      {
+        return false;
+      }
     });
 
   /// <inheritdoc/>
@@ -109,8 +117,13 @@ public sealed class CachedHttpStorageMedium : IStorageMedium, ISupportsFingerpri
 
       if (isCacheFresh && SysIO.File.Exists(_datPath))
       {
-        return (Stream)new SysIO.FileStream(
-          _datPath, SysIO.FileMode.Open, SysIO.FileAccess.Read, SysIO.FileShare.Read);
+        return (Stream)
+          new SysIO.FileStream(
+            _datPath,
+            SysIO.FileMode.Open,
+            SysIO.FileAccess.Read,
+            SysIO.FileShare.Read
+          );
       }
 
       using var request = new HttpRequestMessage(HttpMethod.Get, _uri);
@@ -122,20 +135,27 @@ public sealed class CachedHttpStorageMedium : IStorageMedium, ISupportsFingerpri
           request.Headers.TryAddWithoutValidation("If-Modified-Since", meta.LastModified);
       }
 
-      var response = await _httpClient.SendAsync(
-        request, HttpCompletionOption.ResponseHeadersRead, ct
-      ).ConfigureAwait(false);
+      var response = await _httpClient
+        .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct)
+        .ConfigureAwait(false);
 
-      if (response.StatusCode == System.Net.HttpStatusCode.NotModified
-          && SysIO.File.Exists(_datPath))
+      if (
+        response.StatusCode == System.Net.HttpStatusCode.NotModified
+        && SysIO.File.Exists(_datPath)
+      )
       {
         if (meta is not null)
         {
           meta = meta with { CachedAtUtc = DateTime.UtcNow };
-          await WriteMetaAsync(meta).ConfigureAwait(false);
+          await WriteMetaAsync(meta, ct).ConfigureAwait(false);
         }
-        return (Stream)new SysIO.FileStream(
-          _datPath, SysIO.FileMode.Open, SysIO.FileAccess.Read, SysIO.FileShare.Read);
+        return (Stream)
+          new SysIO.FileStream(
+            _datPath,
+            SysIO.FileMode.Open,
+            SysIO.FileAccess.Read,
+            SysIO.FileShare.Read
+          );
       }
 
       response.EnsureSuccessStatusCode();
@@ -148,38 +168,38 @@ public sealed class CachedHttpStorageMedium : IStorageMedium, ISupportsFingerpri
         CachedAtUtc = DateTime.UtcNow,
       };
 
-      var tempPath = $"{_datPath}.tmp.{Guid.NewGuid():N}";
-      try
+      // Hidden staging file + rename, so a crash leaves a name Flowthru
+      // recognizes rather than a visible partial download.
+      await using (
+        var responseStream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false)
+      )
       {
-        await using (var responseStream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
-        await using (var fileStream = new SysIO.FileStream(
-          tempPath, SysIO.FileMode.Create, SysIO.FileAccess.Write, SysIO.FileShare.None))
-        {
-          await responseStream.CopyToAsync(fileStream, ct).ConfigureAwait(false);
-        }
-        SysIO.File.Move(tempPath, _datPath, overwrite: true);
-        await WriteMetaAsync(newMeta).ConfigureAwait(false);
+        await AtomicFileWrite
+          .WriteAsync(_datPath, (file, token) => responseStream.CopyToAsync(file, token), ct)
+          .ConfigureAwait(false);
       }
-      catch
-      {
-        if (SysIO.File.Exists(tempPath))
-        {
-          try { SysIO.File.Delete(tempPath); } catch { /* best-effort */ }
-        }
-        throw;
-      }
+      await WriteMetaAsync(newMeta, ct).ConfigureAwait(false);
 
-      return (Stream)new SysIO.FileStream(
-        _datPath, SysIO.FileMode.Open, SysIO.FileAccess.Read, SysIO.FileShare.Read);
+      return (Stream)
+        new SysIO.FileStream(
+          _datPath,
+          SysIO.FileMode.Open,
+          SysIO.FileAccess.Read,
+          SysIO.FileShare.Read
+        );
     });
 
   /// <inheritdoc/>
   /// <remarks>Caching HTTP medium is read-only; surfaces as <see cref="RuntimeError.External"/>.</remarks>
   public FlowIO<FlowUnit> WriteStream(Stream stream) =>
-    FlowIO.Fail<FlowUnit>(new RuntimeError.External(
-      $"CachedHttpStorageMedium.WriteStream[{_uri}]",
-      new InvalidOperationException(
-        $"CachedHttpStorageMedium is read-only; cannot write to '{_uri}'.")));
+    FlowIO.Fail<FlowUnit>(
+      new RuntimeError.External(
+        $"CachedHttpStorageMedium.WriteStream[{_uri}]",
+        new InvalidOperationException(
+          $"CachedHttpStorageMedium is read-only; cannot write to '{_uri}'."
+        )
+      )
+    );
 
   /// <inheritdoc/>
   /// <remarks>
@@ -207,8 +227,10 @@ public sealed class CachedHttpStorageMedium : IStorageMedium, ISupportsFingerpri
         var meta = await TryReadMetaAsync().ConfigureAwait(false);
 
         // Cache-hit fast path: usable validator already in .meta.json.
-        if (meta is not null
-            && (!string.IsNullOrEmpty(meta.ETag) || !string.IsNullOrEmpty(meta.LastModified)))
+        if (
+          meta is not null
+          && (!string.IsNullOrEmpty(meta.ETag) || !string.IsNullOrEmpty(meta.LastModified))
+        )
         {
           return HashValidator(meta.ETag ?? string.Empty, meta.LastModified ?? string.Empty);
         }
@@ -234,8 +256,8 @@ public sealed class CachedHttpStorageMedium : IStorageMedium, ISupportsFingerpri
         {
           throw new InvalidOperationException(
             $"HTTP server at '{_uri}' returned neither an ETag nor a Last-Modified header. "
-            + "CachedHttpStorageMedium cannot derive a fingerprint without one of these "
-            + "validators; the dependent step will be treated as uncacheable."
+              + "CachedHttpStorageMedium cannot derive a fingerprint without one of these "
+              + "validators; the dependent step will be treated as uncacheable."
           );
         }
 
@@ -263,22 +285,30 @@ public sealed class CachedHttpStorageMedium : IStorageMedium, ISupportsFingerpri
 
   private async Task<CacheMetadata?> TryReadMetaAsync()
   {
-    if (!SysIO.File.Exists(_metaPath)) return null;
+    if (!SysIO.File.Exists(_metaPath))
+      return null;
     try
     {
       await using var stream = new SysIO.FileStream(
-        _metaPath, SysIO.FileMode.Open, SysIO.FileAccess.Read, SysIO.FileShare.Read);
+        _metaPath,
+        SysIO.FileMode.Open,
+        SysIO.FileAccess.Read,
+        SysIO.FileShare.Read
+      );
       return await JsonSerializer.DeserializeAsync<CacheMetadata>(stream).ConfigureAwait(false);
     }
-    catch { return null; }
+    catch
+    {
+      return null;
+    }
   }
 
-  private async Task WriteMetaAsync(CacheMetadata meta)
-  {
-    await using var stream = new SysIO.FileStream(
-      _metaPath, SysIO.FileMode.Create, SysIO.FileAccess.Write, SysIO.FileShare.None);
-    await JsonSerializer.SerializeAsync(stream, meta).ConfigureAwait(false);
-  }
+  private Task WriteMetaAsync(CacheMetadata meta, CancellationToken ct) =>
+    AtomicFileWrite.WriteAsync(
+      _metaPath,
+      (stream, token) => JsonSerializer.SerializeAsync(stream, meta, cancellationToken: token),
+      ct
+    );
 
   private static string ComputeCacheKey(Uri uri)
   {

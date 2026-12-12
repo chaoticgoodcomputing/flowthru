@@ -2,6 +2,7 @@ using Flowthru.Core.Tests.Storage;
 using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Core.Tests.Flow;
@@ -27,7 +28,13 @@ public class AddBulkLoadTests
   {
     if (Directory.Exists(_tempDir))
     {
-      try { Directory.Delete(_tempDir, recursive: true); } catch { /* best-effort */ }
+      try
+      {
+        Directory.Delete(_tempDir, recursive: true);
+      }
+      catch
+      { /* best-effort */
+      }
     }
   }
 
@@ -57,7 +64,9 @@ public class AddBulkLoadTests
   {
     // Eager-save a JSON array, then stream it into a sink via an on-DAG step.
     var path = Path.Combine(_tempDir, "orders.json");
-    var item = ItemFactory.Enumerable.Json<TestRow>("orders", path);
+    var item = TestItems.Bind(
+      Item.Of<IEnumerable<TestRow>>("orders").Streamable().Bind(b => b.Json().AtPath(path))
+    );
     var rows = new[]
     {
       new TestRow { Id = 1, Name = "alpha" },
@@ -84,19 +93,21 @@ public class AddBulkLoadTests
     public bool Completed { get; private set; }
     public int BatchSize { get; }
 
-    public ValueTask OpenAsync(CancellationToken cancellationToken) => ValueTask.CompletedTask;
+    public FlowIO<FlowUnit> Open() => FlowIO.Pure(FlowUnit.Default);
 
-    public ValueTask WriteBatchAsync(IReadOnlyList<T> batch, CancellationToken cancellationToken)
-    {
-      Rows.AddRange(batch);
-      return ValueTask.CompletedTask;
-    }
+    public FlowIO<FlowUnit> WriteBatch(IReadOnlyList<T> batch) =>
+      FlowIO.Lift(() =>
+      {
+        Rows.AddRange(batch);
+        return FlowUnit.Default;
+      });
 
-    public ValueTask CompleteAsync(CancellationToken cancellationToken)
-    {
-      Completed = true;
-      return ValueTask.CompletedTask;
-    }
+    public FlowIO<FlowUnit> Complete() =>
+      FlowIO.Lift(() =>
+      {
+        Completed = true;
+        return FlowUnit.Default;
+      });
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
   }

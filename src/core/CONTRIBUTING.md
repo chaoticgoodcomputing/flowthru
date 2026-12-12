@@ -38,6 +38,10 @@ Flow and Catalog Developers must keep the experience they're promised: a ceremon
 
 The two principles work in concert: Core uses FP precisely *so that less precision is required of the developer surface*. Slack in one shows up as ceremony in the other.
 
+### Friend assemblies
+
+`InternalsVisibleTo` names test projects only (`<Project>.Tests`), with one exception: `Flowthru.Core` grants it to `Flowthru.FUnit`, because FUnit is part of Core. Its item tests swap an item's binding for a fixture (`CatalogAbstract.ReplaceBinding`) and evaluate every check at full depth (`ItemEvaluation`), and neither belongs on the Catalog Developer surface. Don't extend the exception to extensions or other packages. An extension that needs a Core internal is asking for a public API (or an [[Extension surface]] seam), so design one instead.
+
 ## Source Generators and Code Fixes
 
 Source generators and code fixes are Core concerns, not a specialty:
@@ -45,7 +49,7 @@ Source generators and code fixes are Core concerns, not a specialty:
 - **Source generators** cover gaps in C#'s language that FP-in-types can't reach — emitting marker interfaces from `[FlowthruSchema]` that gate serializer compatibility, generating Step metadata for caching, generating Python interop bindings, etc. Reach for FP/Prelude first; reach for source generation when the language won't let you.
 - **Code fixes** are how design-time errors become *actionable*. Because Flowthru surfaces more breaking errors earlier than runtime-only frameworks, every Roslyn diagnostic Core emits should ship with a code fix: "this is wrong" *and* "here's how to fix it." Without the fix, the early error is a tax; with the fix, it's a feature.
 
-Every new analyzer or source-generator diagnostic ships with its companion code fix as part of the same change.
+Every new analyzer or source-generator diagnostic ships with its companion code fix as part of the same change, and that fix supports Fix All at solution scope. Code migrations ship as code fixes that users apply with `dotnet format analyzers --diagnostics FTxxxx`, and `dotnet format` applies only fixes whose `GetFixAllProvider()` supports `FixAllScope.Solution`. Use `WellKnownFixAllProviders.BatchFixer` when the fix's edits are independent and stay in the diagnostic's document. Otherwise write a Fix All provider that plans every diagnostic in scope, and test it across several documents. `FixAllScopeTests` in each code-fix test project enforces the rule.
 
 Diagnostic IDs in Core use the bare `FT` prefix (`FT1301`, `FT1303`, ...). Bare `FT` is reserved for Core analyzers and source generators; extensions allocate their own `FT<suffix>` namespace — see [src/extensions/CONTRIBUTING.md](/src/extensions/CONTRIBUTING.md#diagnostic-id-namespaces). The reservation prevents collisions when Core adds new diagnostics and lets each owner version their numbering independently.
 
@@ -55,7 +59,7 @@ Engine components (`FlowthruService`, `ParallelFlowScheduler`, future schedulers
 
 `FlowthruActivitySource` still emits trace spans (`flowthru.run`, `flowthru.preflight`, `flowthru.step`) for OpenTelemetry and other distributed-tracing consumers — that was always activities' real job. The CLI-side `FlowthruActivityLogger` bridge that translated those activities into log lines has been retired; the decision is recorded under [`src/core/docs/adr/`](/src/core/docs/adr). The step-side convention (`Create(ILogger)`) lives in [/examples/CONTRIBUTING.md](/examples/CONTRIBUTING.md).
 
-The smart-caching planner treats `ILogger` as **cache-neutral** — the source generator emits it as `ServiceRef.ObservationOnly` rather than `ServiceRef.CSharp`, so a step that declares only a logger remains cache-eligible (and its downstream consumers don't inherit uncacheability via the cascade rule); see [`src/core/docs/adr/`](/src/core/docs/adr). Steps that declare both a regular service and a logger still cascade through the regular dep — `ObservationOnly` doesn't change *what* gets resolved, only *whether* the planner counts the dep when deciding cacheability.
+The smart-caching planner treats `ILogger` as **cache-neutral** — the source generator emits it as `ServiceDependency.CacheNeutral` rather than `ServiceDependency.CSharp`, so a step that declares only a logger remains cache-eligible (and its downstream consumers don't inherit uncacheability via the cascade rule); see [`src/core/docs/adr/`](/src/core/docs/adr). Steps that declare both a regular service and a logger still cascade through the regular dep — `CacheNeutral` doesn't change *what* gets resolved, only *whether* the planner counts the dep when deciding cacheability.
 
 ## Prelude
 
@@ -76,7 +80,7 @@ There is no formal graduation criterion for what earns a place in Prelude; the L
 - Keep the [[Error Surface]] biased toward [[Design-time error|design-time]] and [[Pre-flight error|pre-flight]] — minimize [[Runtime error (phase)|runtime]] failures
 - Provide clear extension points for Extension Developers; ship Core changes that fail dependent extensions at compile time, not runtime
 - Reason in correct FP terms ([[Closed sum]], [[Kleisli arrow]], [[Combinator]], [[Applicative vs monadic composition]]) — the architecture's correctness depends on it
-- Ship every new Roslyn diagnostic with a companion code fix
+- Ship every new Roslyn diagnostic with a companion code fix that supports Fix All at solution scope
 
 _Avoid_: framework maintainer (Core Developer is the specific Flowthru role)
 
@@ -92,8 +96,8 @@ _Avoid_: dependency (overloaded — name the data-flow axis "precedence" specifi
 **Conflict**: A second relation over the [[DAG]], orthogonal to [[Precedence]] and enforced by the scheduler rather than the graph: two precedence-incomparable steps that share a non-shareable side-effecting resource must not co-run. Derived from each node's [[Service dependency|service dependencies]] and their resolved capacities, keyed by `(operation, resource)` — so `read:X` and `write:X` are distinct (concurrent readers don't conflict with one writer). The scheduler admits at most a resource's declared capacity of concurrent holders; modelling conflict is what makes raising `ExecutionOptions.Parallelism` sound. See [`src/core/docs/adr/`](/src/core/docs/adr).
 _Avoid_: dependency (that is [[Precedence]]), mutex / lock (mechanisms; conflict is the relation they enforce)
 
-**Service dependency**: The identity of a runtime service or external resource a node depends on — `ServiceDependency`, a closed sum of `CSharp` / `External` / `ObservationOnly`, carried by both archetypes through `INode.ServiceDependencies`. A step declares the services injected into its transform; an item declares the shared resource it is backed by, so a step inherits the [[Conflict]] keys of the items it reads and writes. Drives caching (an output-affecting dep makes a step uncacheable) and conflict (a capacity-constrained dep serializes co-touching steps).
-_Avoid_: ServiceRef (the pre-0.x name this replaced), ServiceReference (carries the WCF "Add Service Reference" / SOAP-proxy connotation), service handle
+**Service dependency**: The identity of a runtime service or external resource a node depends on — `ServiceDependency`, a closed sum of `CSharp` / `External` / `CacheNeutral`, carried by both archetypes through `INode.ServiceDependencies`. A step declares the services injected into its transform; an item declares the shared resource it is backed by, so a step inherits the [[Conflict]] keys of the items it reads and writes. Drives caching (an output-affecting dep makes a step uncacheable) and conflict (a capacity-constrained dep serializes co-touching steps).
+_Avoid_: ServiceRef (the pre-0.x name this replaced), ServiceReference (carries the WCF "Add Service Reference" / SOAP-proxy connotation), service handle, ObservationOnly (the old name of `CacheNeutral`, renamed because a catalog item's observation is something else)
 
 **Service profile**: The resolved behavioural metadata of a [[Service dependency]], on two orthogonal axes: `AffectsOutputs` (the cache axis) and `Capacity` / `ReadCapacity` (the [[Conflict]] axis). Resolved per host by an `IServiceProfileProvider` — capacity is contextual, so it is computed, not stored on the dependency. The orthogonality is load-bearing: the Python worker is cache-*neutral* (`AffectsOutputs=false` — its determinism is captured by code version) yet concurrency-*constrained* (`Capacity=1`), which no single subtype flag could express.
 _Avoid_: capacity (one field of the profile, not the whole), service metadata
@@ -112,6 +116,15 @@ _Avoid_: helper method, fluent API
 
 **Applicative vs monadic composition**: Two ways to chain operations on a closed sum. *Applicative* (`Zip`, `ZipAll`) accumulates errors from all branches — for pre-flight validation where every problem should surface at once. *Monadic* (`Bind`, LINQ `from`/`in`/`select`) short-circuits on the first error — for operations that genuinely depend on earlier success. Choose by asking: are these checks independent (applicative) or dependent (monadic)?
 _Avoid_: parallel vs sequential
+
+**Check honoring**: How the engine keeps a check timing's promise for one use of an item. The use's access path (`AccessPath`: the item itself `InMemory`, `.AsStream()` `Streamed`, or an in-place view `InPlace`) and the timing resolve, through `CheckHonoring.Resolve`, to a closed sum `Honoring`: `Inline` (judge the value or the rows as they pass), `SeparateRead` (read the stored data again), `Staged` (judge a staged write, then publish or discard it) or `Unsupported` (with a reason). An explicit `at:` that resolves `Unsupported` fails pre-flight (FT3015); `Auto` narrows to what can be honored. Pre-flight and on-demand timings are always a separate read.
+_Avoid_: check scheduling (the timing says when; honoring says how), enforcement
+
+**Run state**: What one run or `flowthru check` works against, built once by the host and passed down: the items it writes, its [[Mark ledger]], its check cache, the state lock its saves go under (`StateWriteLock`), its clock, its logger and its observation log (`RunState`). The scheduler gives each step a `StepRun` (`run.For(step)`), which adds what the step decides: whether its outputs all stage, and whether it redirects writes to staging items. Loads and saves take it as a parameter; nothing reads it from ambient context. Outside a host, `RunState.Detached(flow)` holds no cache, marks or lock. The one ambient that stays is the staged-write session, which storage adapters reach without a run.
+_Avoid_: run context, ambient scope
+
+**Mark ledger**: The run's invalid marks (`MarkLedger`), loaded from the recorded metadata alone and saved back as changes, apart from the check cache, so a lost or refused cache manifest never loses a mark.
+_Avoid_: invalid cache, mark cache
 
 **Hermetic pre-flight**: The introspection rung that performs *no I/O* — structure and wiring validated against in-process state alone (DAG soundness, DI-registration presence, dispatcher presence), with no socket, file, or database access. The organizing axis of `ValidationDepth` is this I/O boundary, not row depth: `Hermetic` below the line, `Shallow`/`Deep` above it. The use is an offline smoke test (`DryRun.On + Hermetic`). Distinct from the **plan-build precondition** — assembling and acyclicity-checking the merged DAG, which is required to produce *any* runnable plan and so happens at every depth, surfacing failures as `Validated` data rather than gating on depth. See [`src/core/docs/adr/`](/src/core/docs/adr).
 _Avoid_: "structure-only" (undersells that the promise is zero-I/O, not graph-only), "offline mode" (it is a validation depth, not a run mode — `DryRun` is the orthogonal run-vs-don't axis)

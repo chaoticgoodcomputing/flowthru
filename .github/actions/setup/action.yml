@@ -12,8 +12,8 @@ runs:
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: "10.0.x"
-        dotnet-quality: "preview"
+        # Install the SDK global.json pins, so CI builds with what developers do.
+        global-json-file: global.json
       env:
         DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "true"
         DOTNET_NOLOGO: "true"

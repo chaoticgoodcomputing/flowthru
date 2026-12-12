@@ -6,7 +6,7 @@
  * aligned with the original source. Used by:
  *   - scripts/lint-doc-links.mjs       (the gating link audit)
  *   - scripts/lint-docs-warnings.mjs   (terminology + review-state warnings)
- *   - src/website/scripts/ingest-docs.mjs (the link interceptor)
+ *   - scripts/_test/adr-citations.mjs  (ADR citation gate)
  *
  * Handles fenced blocks (``` or ~~~, 3+ delimiters, up to 3 leading spaces,
  * closing fence of ≥ the opening length) and inline code (`…`). Indented

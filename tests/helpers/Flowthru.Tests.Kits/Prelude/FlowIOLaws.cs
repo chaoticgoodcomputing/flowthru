@@ -36,8 +36,7 @@ public abstract class FlowIOLaws<A>
   /// <see cref="EqualityComparer{A}.Default"/>; override for types whose
   /// default equality doesn't match the law's intent.
   /// </summary>
-  protected virtual bool AreEqual(A a, A b) =>
-    EqualityComparer<A>.Default.Equals(a, b);
+  protected virtual bool AreEqual(A a, A b) => EqualityComparer<A>.Default.Equals(a, b);
 
   // ── Helpers ────────────────────────────────────────────────────────────
 
@@ -50,8 +49,9 @@ public abstract class FlowIOLaws<A>
     return result switch
     {
       EffResult<TValue>.Success s => s.Value,
-      EffResult<TValue>.Failure f =>
-        throw new AssertionException($"Expected success, got failure: {f.Error.Message}"),
+      EffResult<TValue>.Failure f => throw new AssertionException(
+        $"Expected success, got failure: {f.Error.Message}"
+      ),
       _ => throw new InvalidOperationException("Unreachable"),
     };
   }
@@ -62,8 +62,9 @@ public abstract class FlowIOLaws<A>
     return result switch
     {
       EffResult<TValue>.Failure f => f.Error,
-      EffResult<TValue>.Success s =>
-        throw new AssertionException($"Expected failure, got success: {s.Value}"),
+      EffResult<TValue>.Success s => throw new AssertionException(
+        $"Expected failure, got success: {s.Value}"
+      ),
       _ => throw new InvalidOperationException("Unreachable"),
     };
   }
@@ -83,8 +84,11 @@ public abstract class FlowIOLaws<A>
       Func<A, FlowIO<A>> f = x => FlowIO<A>.Pure(x);
       var lhs = await RunSuccessAsync(FlowIO<A>.Pure(a).Bind(f));
       var rhs = await RunSuccessAsync(f(a));
-      Assert.That(AreEqual(lhs, rhs), Is.True,
-        $"Left identity violated: Pure({a}).Bind(f) != f({a})");
+      Assert.That(
+        AreEqual(lhs, rhs),
+        Is.True,
+        $"Left identity violated: Pure({a}).Bind(f) != f({a})"
+      );
     }
   }
 
@@ -100,8 +104,11 @@ public abstract class FlowIOLaws<A>
       var m = FlowIO<A>.Pure(a);
       var lhs = await RunSuccessAsync(m.Bind(FlowIO<A>.Pure));
       var rhs = await RunSuccessAsync(m);
-      Assert.That(AreEqual(lhs, rhs), Is.True,
-        $"Right identity violated: m.Bind(Pure) != m for value {a}");
+      Assert.That(
+        AreEqual(lhs, rhs),
+        Is.True,
+        $"Right identity violated: m.Bind(Pure) != m for value {a}"
+      );
     }
   }
 
@@ -121,8 +128,7 @@ public abstract class FlowIOLaws<A>
       var lhs = await RunSuccessAsync(m.Bind(f).Bind(g));
       var rhs = await RunSuccessAsync(m.Bind(x => f(x).Bind(g)));
 
-      Assert.That(AreEqual(lhs, rhs), Is.True,
-        $"Associativity violated for value {a}");
+      Assert.That(AreEqual(lhs, rhs), Is.True, $"Associativity violated for value {a}");
     }
   }
 
@@ -139,8 +145,7 @@ public abstract class FlowIOLaws<A>
       var m = FlowIO<A>.Pure(a);
       var lhs = await RunSuccessAsync(m.Map(x => x));
       var rhs = await RunSuccessAsync(m);
-      Assert.That(AreEqual(lhs, rhs), Is.True,
-        $"Functor identity violated for value {a}");
+      Assert.That(AreEqual(lhs, rhs), Is.True, $"Functor identity violated for value {a}");
     }
   }
 
@@ -198,11 +203,13 @@ public abstract class FlowIOLaws<A>
   {
     var marker = new RuntimeError.External("test", new InvalidOperationException("x"));
     var called = false;
-    var eff = FlowIO<A>.Fail(marker).Bind(_ =>
-    {
-      called = true;
-      return FlowIO<A>.Pure(SampleValues.First());
-    });
+    var eff = FlowIO<A>
+      .Fail(marker)
+      .Bind(_ =>
+      {
+        called = true;
+        return FlowIO<A>.Pure(SampleValues.First());
+      });
 
     var error = await RunFailureAsync(eff);
     Assert.That(called, Is.False, "Bind should not call its continuation on failure");

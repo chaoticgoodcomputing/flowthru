@@ -295,6 +295,10 @@ src-old/
 # C# Dev Kit
 **/*.csproj.lscache
 
-# General Flowthru
+# General Flowthru (state, and the state lock beside recorded metadata: metadata.json.lock)
 **/.flowthru
+*.json.lock
 **/.http-cache
+
+# Local scratch space (session notes, spikes, backups); never committed
+/.scratch/

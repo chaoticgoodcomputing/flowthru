@@ -9,8 +9,8 @@ namespace Iris.Data;
 public partial class Catalog
 {
   public IItem<IEnumerable<PredictionSchema>> Predictions =>
-    CreateItem(() => Item.Of<IEnumerable<PredictionSchema>>("Predictions")
-      .Json()
-      .AtPath($"{_basePath}/_07_ModelOutput/Datasets/predictions.json")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<PredictionSchema>>("Predictions")
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_07_ModelOutput/Datasets/predictions.json"))
+    );
 }

@@ -2,11 +2,11 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
+using Flowthru.Core.SourceGenerators.Schema;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
-using Flowthru.Core.SourceGenerators.Schema;
 
 namespace Flowthru.Core.SourceGenerators.Schema.Column;
 
@@ -65,7 +65,11 @@ public class ColumnNewTypeGenerator : IIncrementalGenerator
     var containingType = propertySymbol.ContainingType;
 
     // Extract the property's type name from syntax (works even if the type doesn't exist yet).
-    var newTypeName = propertyDeclaration.Type.ToString();
+    // An optional column is declared `CompanyId?`; the NewType is still `CompanyId`.
+    var typeSyntax = propertyDeclaration.Type is NullableTypeSyntax nullable
+      ? nullable.ElementType
+      : propertyDeclaration.Type;
+    var newTypeName = typeSyntax.ToString();
 
     // The NewType is emitted in the schema's containing namespace — same convention as
     // System.Text.Json's JsonSerializable, the LoggerMessage source generator, etc.
@@ -82,12 +86,19 @@ public class ColumnNewTypeGenerator : IIncrementalGenerator
     }
 
     var backingTypeArg = ctx.Attributes[0].ConstructorArguments[0];
-    if (backingTypeArg.Kind != TypedConstantKind.Type || backingTypeArg.Value is not ITypeSymbol backingType)
+    if (
+      backingTypeArg.Kind != TypedConstantKind.Type
+      || backingTypeArg.Value is not ITypeSymbol backingType
+    )
     {
       return null;
     }
 
     var backingTypeName = backingType.ToDisplayString();
+    var definition = ctx.Attributes[0]
+      .NamedArguments.Where(a => a.Key == "Definition")
+      .Select(a => a.Value.Value as string)
+      .FirstOrDefault();
     var isValid = SchemaPropertyClassifier.IsFlatPropertyType(backingType);
 
     return new ColumnExtractionResult(
@@ -97,7 +108,8 @@ public class ColumnNewTypeGenerator : IIncrementalGenerator
       PropertyName: propertySymbol.Name,
       ContainingTypeName: containingType.Name,
       LocationInfo: locationInfo,
-      IsValidBackingType: isValid
+      IsValidBackingType: isValid,
+      Definition: string.IsNullOrEmpty(definition) ? null : definition
     );
   }
 
@@ -144,11 +156,17 @@ public class ColumnNewTypeGenerator : IIncrementalGenerator
         continue;
       }
 
-      EmitNewTypeStruct(ctx, first);
+      // The definition is written once, on any declaration of the NewType.
+      var definition = infos.Select(c => c.Definition).FirstOrDefault(d => d is not null);
+      EmitNewTypeStruct(ctx, first, definition);
     }
   }
 
-  private static void EmitNewTypeStruct(SourceProductionContext ctx, ColumnExtractionResult info)
+  private static void EmitNewTypeStruct(
+    SourceProductionContext ctx,
+    ColumnExtractionResult info,
+    string? definition
+  )
   {
     var sb = new StringBuilder();
 
@@ -163,9 +181,18 @@ public class ColumnNewTypeGenerator : IIncrementalGenerator
 
     sb.AppendLine("/// <summary>");
     sb.AppendLine($"/// Strong-typed wrapper around <see cref=\"{info.BackingTypeName}\"/>.");
-    sb.AppendLine($"/// Generated from the <c>{info.PropertyName}</c> property of <c>{info.ContainingTypeName}</c>.");
+    sb.AppendLine(
+      $"/// Generated from the <c>{info.PropertyName}</c> property of <c>{info.ContainingTypeName}</c>."
+    );
     sb.AppendLine("/// </summary>");
-    sb.AppendLine($"public readonly record struct {info.NewTypeName}({info.BackingTypeName} Value)");
+    if (definition is not null)
+    {
+      var literal = definition.Replace("\\", "\\\\").Replace("\"", "\\\"");
+      sb.AppendLine($"[global::Flowthru.Data.Schema.ColumnDefinition(\"{literal}\")]");
+    }
+    sb.AppendLine(
+      $"public readonly record struct {info.NewTypeName}({info.BackingTypeName} Value)"
+    );
     sb.AppendLine($"    : {IScalarFullName};");
 
     var source = SourceText.From(sb.ToString(), Encoding.UTF8);
@@ -188,7 +215,8 @@ internal sealed record ColumnExtractionResult(
   string PropertyName,
   string ContainingTypeName,
   LocationInfo LocationInfo,
-  bool IsValidBackingType
+  bool IsValidBackingType,
+  string? Definition
 );
 
 /// <summary>
@@ -198,7 +226,11 @@ internal sealed record ColumnExtractionResult(
 /// captures the file path and span so a fresh <see cref="Location"/> can be
 /// recreated when needed for diagnostic reporting.
 /// </summary>
-internal readonly record struct LocationInfo(string FilePath, TextSpan TextSpan, LinePositionSpan LineSpan)
+internal readonly record struct LocationInfo(
+  string FilePath,
+  TextSpan TextSpan,
+  LinePositionSpan LineSpan
+)
 {
   public static LocationInfo From(Location location)
   {

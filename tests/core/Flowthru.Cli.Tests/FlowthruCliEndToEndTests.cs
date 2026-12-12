@@ -4,6 +4,7 @@ using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.Step;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -20,8 +21,8 @@ public class FlowthruCliEndToEndTests
 {
   public sealed class TestCatalog : CatalogAbstract
   {
-    public IItem<int> Input => CreateItem(() => ItemFactory.Singleton.Memory<int>("input"));
-    public IItem<int> Output => CreateItem(() => ItemFactory.Singleton.Memory<int>("output"));
+    public IItem<int> Input => Declare(Item.Of<int>("input").Bind(b => b.Memory()));
+    public IItem<int> Output => Declare(Item.Of<int>("output").Bind(b => b.Memory()));
   }
 
   [Test]
@@ -34,22 +35,33 @@ public class FlowthruCliEndToEndTests
 
     var exit = await FlowthruCli.RunStandaloneAsync(
       Array.Empty<string>(),
-      services => services.AddFlowthru(b =>
-      {
-        b.RegisterCatalog(_ => new TestCatalog());
-        b.RegisterFlow<TestCatalog>("the-only-flow", catalog =>
+      services =>
+        services.AddFlowthru(b =>
         {
-          catalog.Input.Save(7).Run().GetAwaiter().GetResult();
-          return FlowBuilder.CreateFlow("the-only-flow", p =>
-            p.AddStep<int, int>("double", x => x * 2, catalog.Input, catalog.Output)
+          b.RegisterCatalog(_ => new TestCatalog());
+          b.RegisterFlow<TestCatalog>(
+            "the-only-flow",
+            catalog =>
+            {
+              catalog.Input.Save(7).Run().GetAwaiter().GetResult();
+              return FlowBuilder.CreateFlow(
+                "the-only-flow",
+                p => p.AddStep<int, int>("double", x => x * 2, catalog.Input, catalog.Output)
+              );
+            }
           );
-        });
-      })
+        })
     );
-    Assert.That(exit, Is.EqualTo(0),
-      "Single registered flow should run by default and exit 0 on success.");
-    Assert.That(consoleOut.ToString(), Does.Contain("double"),
-      "Successful step should be reported on stdout.");
+    Assert.That(
+      exit,
+      Is.EqualTo(0),
+      "Single registered flow should run by default and exit 0 on success."
+    );
+    Assert.That(
+      consoleOut.ToString(),
+      Does.Contain("double"),
+      "Successful step should be reported on stdout."
+    );
   }
 
   [Test]
@@ -64,19 +76,32 @@ public class FlowthruCliEndToEndTests
 
     var exit = await FlowthruCli.RunStandaloneAsync(
       Array.Empty<string>(),
-      services => services.AddFlowthru(b =>
-      {
-        b.RegisterCatalog(_ => new TestCatalog());
-        b.RegisterFlow("a", () => FlowBuilder.CreateFlow("a", p => p.Add(new NoOpStep("step-a"))));
-        b.RegisterFlow("b", () => FlowBuilder.CreateFlow("b", p => p.Add(new NoOpStep("step-b"))));
-      })
+      services =>
+        services.AddFlowthru(b =>
+        {
+          b.RegisterCatalog(_ => new TestCatalog());
+          b.RegisterFlow(
+            "a",
+            () => FlowBuilder.CreateFlow("a", p => p.Add(new NoOpStep("step-a")))
+          );
+          b.RegisterFlow(
+            "b",
+            () => FlowBuilder.CreateFlow("b", p => p.Add(new NoOpStep("step-b")))
+          );
+        })
     );
     Assert.That(exit, Is.EqualTo(0));
     var stdout = consoleOut.ToString();
-    Assert.That(stdout, Does.Contain("step-a"),
-      "Merged-DAG run should include the step from flow 'a'.");
-    Assert.That(stdout, Does.Contain("step-b"),
-      "Merged-DAG run should include the step from flow 'b'.");
+    Assert.That(
+      stdout,
+      Does.Contain("step-a"),
+      "Merged-DAG run should include the step from flow 'a'."
+    );
+    Assert.That(
+      stdout,
+      Does.Contain("step-b"),
+      "Merged-DAG run should include the step from flow 'b'."
+    );
   }
 
   [Test]
@@ -91,27 +116,35 @@ public class FlowthruCliEndToEndTests
 
     var exit = await FlowthruCli.RunStandaloneAsync(
       new[] { "--flow", "alpha" },
-      services => services.AddFlowthru(b =>
-      {
-        b.RegisterCatalog(_ => new TestCatalog());
-        b.RegisterFlow<TestCatalog>("alpha", c =>
+      services =>
+        services.AddFlowthru(b =>
         {
-          c.Input.Save(7).Run().GetAwaiter().GetResult();
-          return FlowBuilder.CreateFlow("alpha", p =>
-            p.AddStep<int, int>("alpha-step", x => x + 1, c.Input, c.Output)
+          b.RegisterCatalog(_ => new TestCatalog());
+          b.RegisterFlow<TestCatalog>(
+            "alpha",
+            c =>
+            {
+              c.Input.Save(7).Run().GetAwaiter().GetResult();
+              return FlowBuilder.CreateFlow(
+                "alpha",
+                p => p.AddStep<int, int>("alpha-step", x => x + 1, c.Input, c.Output)
+              );
+            }
           );
-        });
-        b.RegisterFlow("beta", () =>
-          FlowBuilder.CreateFlow("beta", p => p.Add(new NoOpStep("beta-step")))
-        );
-      })
+          b.RegisterFlow(
+            "beta",
+            () => FlowBuilder.CreateFlow("beta", p => p.Add(new NoOpStep("beta-step")))
+          );
+        })
     );
     Assert.That(exit, Is.EqualTo(0));
     var stdout = consoleOut.ToString();
-    Assert.That(stdout, Does.Contain("alpha-step"),
-      "Slice to 'alpha' should run alpha-step.");
-    Assert.That(stdout, Does.Not.Contain("beta-step"),
-      "Slice to 'alpha' should NOT run beta-step (belongs only to flow 'beta').");
+    Assert.That(stdout, Does.Contain("alpha-step"), "Slice to 'alpha' should run alpha-step.");
+    Assert.That(
+      stdout,
+      Does.Not.Contain("beta-step"),
+      "Slice to 'alpha' should NOT run beta-step (belongs only to flow 'beta')."
+    );
   }
 
   [Test]
@@ -123,12 +156,19 @@ public class FlowthruCliEndToEndTests
 
     var exit = await FlowthruCli.RunStandaloneAsync(
       new[] { "--list" },
-      services => services.AddFlowthru(b =>
-      {
-        b.RegisterCatalog(_ => new TestCatalog());
-        b.RegisterFlow("alpha", () => FlowBuilder.CreateFlow("alpha", p => p.Add(new NoOpStep("alpha-step"))));
-        b.RegisterFlow("beta", () => FlowBuilder.CreateFlow("beta", p => p.Add(new NoOpStep("beta-step"))));
-      })
+      services =>
+        services.AddFlowthru(b =>
+        {
+          b.RegisterCatalog(_ => new TestCatalog());
+          b.RegisterFlow(
+            "alpha",
+            () => FlowBuilder.CreateFlow("alpha", p => p.Add(new NoOpStep("alpha-step")))
+          );
+          b.RegisterFlow(
+            "beta",
+            () => FlowBuilder.CreateFlow("beta", p => p.Add(new NoOpStep("beta-step")))
+          );
+        })
     );
     Assert.That(exit, Is.EqualTo(0));
     var stdout = consoleOut.ToString();
@@ -145,11 +185,12 @@ public class FlowthruCliEndToEndTests
 
     var exit = await FlowthruCli.RunStandaloneAsync(
       new[] { "--bogus" },
-      services => services.AddFlowthru(b =>
-      {
-        b.RegisterCatalog(_ => new TestCatalog());
-        b.RegisterFlow("x", () => FlowBuilder.CreateFlow("x", p => p.Add(new NoOpStep())));
-      })
+      services =>
+        services.AddFlowthru(b =>
+        {
+          b.RegisterCatalog(_ => new TestCatalog());
+          b.RegisterFlow("x", () => FlowBuilder.CreateFlow("x", p => p.Add(new NoOpStep())));
+        })
     );
     Assert.That(exit, Is.EqualTo(2));
     Assert.That(consoleErr.ToString(), Does.Contain("Usage"));
@@ -166,36 +207,49 @@ public class FlowthruCliEndToEndTests
     Console.SetOut(consoleOut);
     Console.SetError(new StringWriter());
 
-    var alphaSrc = ItemFactory.Singleton.Memory<int>("excl-alpha-src");
-    var alphaSink = ItemFactory.Singleton.Memory<int>("excl-alpha-sink");
-    var betaSrc = ItemFactory.Singleton.Memory<int>("excl-beta-src");
-    var betaSink = ItemFactory.Singleton.Memory<int>("excl-beta-sink");
+    var alphaSrc = TestItems.Memory<int>("excl-alpha-src");
+    var alphaSink = TestItems.Memory<int>("excl-alpha-sink");
+    var betaSrc = TestItems.Memory<int>("excl-beta-src");
+    var betaSink = TestItems.Memory<int>("excl-beta-sink");
     await alphaSrc.Save(1).Run();
     await betaSrc.Save(1).Run();
 
     var exit = await FlowthruCli.RunStandaloneAsync(
       new[] { "--exclude", "flows:beta" },
-      services => services.AddFlowthru(b =>
-      {
-        b.RegisterCatalog(_ => new TestCatalog());
-        b.RegisterFlow("alpha", () =>
-          FlowBuilder.CreateFlow("alpha", p =>
-            p.AddStep<int, int>("alpha-step", x => x + 1, alphaSrc, alphaSink)
-          )
-        );
-        b.RegisterFlow("beta", () =>
-          FlowBuilder.CreateFlow("beta", p =>
-            p.AddStep<int, int>("beta-step", x => x + 1, betaSrc, betaSink)
-          )
-        );
-      })
+      services =>
+        services.AddFlowthru(b =>
+        {
+          b.RegisterCatalog(_ => new TestCatalog());
+          b.RegisterFlow(
+            "alpha",
+            () =>
+              FlowBuilder.CreateFlow(
+                "alpha",
+                p => p.AddStep<int, int>("alpha-step", x => x + 1, alphaSrc, alphaSink)
+              )
+          );
+          b.RegisterFlow(
+            "beta",
+            () =>
+              FlowBuilder.CreateFlow(
+                "beta",
+                p => p.AddStep<int, int>("beta-step", x => x + 1, betaSrc, betaSink)
+              )
+          );
+        })
     );
     Assert.That(exit, Is.EqualTo(0));
     var stdout = consoleOut.ToString();
-    Assert.That(stdout, Does.Contain("alpha-step"),
-      "alpha-step should run when only flow 'beta' is excluded.");
-    Assert.That(stdout, Does.Not.Contain("beta-step"),
-      "beta-step should not run — --exclude flows:beta drops it from the slice.");
+    Assert.That(
+      stdout,
+      Does.Contain("alpha-step"),
+      "alpha-step should run when only flow 'beta' is excluded."
+    );
+    Assert.That(
+      stdout,
+      Does.Not.Contain("beta-step"),
+      "beta-step should not run — --exclude flows:beta drops it from the slice."
+    );
   }
 
   [Test]
@@ -207,37 +261,59 @@ public class FlowthruCliEndToEndTests
     TestCatalog? capturedCatalog = null;
     var exit = await FlowthruCli.RunStandaloneAsync(
       new[] { "--dry-run", "--validation-depth", "none" },
-      services => services.AddFlowthru(b =>
-      {
-        b.RegisterCatalog(_ =>
+      services =>
+        services.AddFlowthru(b =>
         {
-          capturedCatalog = new TestCatalog();
-          return capturedCatalog;
-        });
-        b.RegisterFlow<TestCatalog>("dry", catalog =>
-          FlowBuilder.CreateFlow("dry", p =>
-            p.AddStep<int, int>("noop", x => x, catalog.Input, catalog.Output)
-          )
-        );
-      })
+          b.RegisterCatalog(_ =>
+          {
+            capturedCatalog = new TestCatalog();
+            return capturedCatalog;
+          });
+          b.RegisterFlow<TestCatalog>(
+            "dry",
+            catalog =>
+              FlowBuilder.CreateFlow(
+                "dry",
+                p => p.AddStep<int, int>("noop", x => x, catalog.Input, catalog.Output)
+              )
+          );
+        })
     );
     Assert.That(exit, Is.EqualTo(0));
     Assert.That(capturedCatalog, Is.Not.Null);
     var existed = await capturedCatalog!.Output.Exists().Run();
-    Assert.That(((EffResult<bool>.Success)existed).Value, Is.False,
-      "Dry run should not write outputs.");
+    Assert.That(
+      ((EffResult<bool>.Success)existed).Value,
+      Is.False,
+      "Dry run should not write outputs."
+    );
   }
 
   private sealed class NoOpStep : IStepNode
   {
-    public NoOpStep(string label = "noop") { Label = label; }
+    public string? CodeVersion => null;
+    public string? DeclaredCacheIdentity => null;
+    public global::Flowthru.Caching.StepUncacheableReason? DeclaredUncacheableReason => null;
+    public string FlowLabel => string.Empty;
+
+    public void OnAddedToFlow(string flowLabel) { }
+
+    public string? SourceLanguage => null;
+
+    public NoOpStep(string label = "noop")
+    {
+      Label = label;
+    }
+
     public string Label { get; }
     public NodeTraits Traits => new();
     public IReadOnlyList<IItem> Inputs => Array.Empty<IItem>();
     public IReadOnlyList<IItem> Outputs => Array.Empty<IItem>();
     public IReadOnlyList<ServiceDependency> ServiceDependencies => Array.Empty<ServiceDependency>();
+
     public FlowIO<Flowthru.Data.Storage.ValidationResult> Validate() =>
       FlowIO.Pure(Flowthru.Data.Storage.ValidationResult.Success());
-    public FlowIO<FlowUnit> Execute() => FlowIO.Pure(FlowUnit.Default);
+
+    public FlowIO<FlowUnit> Execute(StepRun run) => FlowIO.Pure(FlowUnit.Default);
   }
 }

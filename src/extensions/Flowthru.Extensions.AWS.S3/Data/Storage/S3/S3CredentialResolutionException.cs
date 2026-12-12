@@ -7,15 +7,16 @@ namespace Flowthru.Data.Storage.S3;
 /// the underlying AWS SDK exception, which can echo endpoint or request context.
 /// It retains no inner cause, so nothing sensitive can be reconstructed from the
 /// error as it flows through the <c>FlowIO</c> channel to a persisted run
-/// record. See [ADR-0010](/src/core/docs/adr/0010-typed-access-handoff-and-secret-containment.md)'s reveal-site containment.
+/// record: the secret stays contained at the site that revealed it.
 /// </summary>
 public sealed class S3CredentialResolutionException : Exception
 {
   public S3CredentialResolutionException(string bucket, string key, string causeType)
     : base(
       $"Could not resolve AWS credentials for s3://{bucket}/{key} "
-      + $"(resolution failed with {causeType}). Verify the credential chain — "
-      + "environment variables, the shared profile, or an instance role.")
+        + $"(resolution failed with {causeType}). Verify the credential chain — "
+        + "environment variables, the shared profile, or an instance role."
+    )
   {
     Bucket = bucket;
     Key = key;

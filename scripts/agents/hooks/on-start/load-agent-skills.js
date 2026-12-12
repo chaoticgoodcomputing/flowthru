@@ -9,6 +9,9 @@
  * Loading it unconditionally at session start means those breadcrumbs are
  * available even outside src/ and tests/ work (where the skill would
  * otherwise auto-trigger).
+ *
+ * The skill is optional: when it isn't installed the hook adds nothing and
+ * prints nothing.
  */
 
 const fs = require('fs');
@@ -21,6 +24,8 @@ let skill;
 try {
   skill = fs.readFileSync(skillPath, 'utf-8');
 } catch (err) {
+  // Not installed is a normal state (the skill is optional), so say nothing.
+  if (err.code === 'ENOENT') process.exit(0);
   process.stderr.write(`on-start/load-agent-skills: could not read flowthru-contributing SKILL.md: ${err.message}\n`);
   process.exit(0);
 }

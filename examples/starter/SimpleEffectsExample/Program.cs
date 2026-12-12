@@ -1,4 +1,5 @@
 using Flowthru.Cli;
+using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
 using Flowthru.Diagnostics.Mermaid;
@@ -53,20 +54,32 @@ public class Program
       .SetBasePath(basePath)
       .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
       .AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false)
+      .AddEnvironmentVariables()
       .Build();
     services.AddSingleton<IConfiguration>(configuration);
 
     // ── External service registration ─────────────────────────────────────
-    services.AddSingleton<IRemoteTimeService, TimeApiClient>();
+    // RemoteTime:Source picks the implementation: "TimeApi" (the default)
+    // calls timeapi.io; "SystemClock" reads the local clock, for offline runs.
+    // The Steps depend only on IRemoteTimeService, so they don't change.
+    var timeSource = configuration["RemoteTime:Source"];
+    if (string.Equals(timeSource, "SystemClock", StringComparison.OrdinalIgnoreCase))
+      services.AddSingleton<IRemoteTimeService, SystemClockTimeService>();
+    else
+      services.AddSingleton<IRemoteTimeService, TimeApiClient>();
 
     services.AddFlowthru(flowthru =>
-      {
-        flowthru.RegisterCatalog(_ => new Catalog(Path.Combine(basePath, "Data")));
+    {
+      // The Catalog's items are on LocalRoot.Data, so their .At(…) paths are
+      // under this directory.
+      flowthru.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"));
+      flowthru.RegisterCatalog<Catalog>();
 
-        // Pre-flight inspector — function-shape overload. Returns
-        // Inspect.Pass()/Fail(...); the framework wraps to the internal
-        // Validated<PreFlightError, FlowUnit> at the dispatcher boundary.
-        flowthru.AddFlowServiceInspector<IRemoteTimeService>(async (svc, ct) =>
+      // Pre-flight inspector — function-shape overload. Returns
+      // Inspect.Pass()/Fail(...); the framework wraps to the internal
+      // Validated<PreFlightError, FlowUnit> at the dispatcher boundary.
+      flowthru.AddFlowServiceInspector<IRemoteTimeService>(
+        async (svc, ct) =>
         {
           if (svc is TimeApiClient apiClient && !await apiClient.PingAsync(ct))
             return Inspect.Fail(
@@ -74,32 +87,33 @@ public class Program
               source: "RemoteTime"
             );
           return Inspect.Pass();
-        });
+        }
+      );
 
-        flowthru.ConfigureMetadata(meta =>
-        {
-          var metadataPath = Path.Combine(basePath, "Metadata");
-          meta.AddJsonMetadata(opt => opt.WithOutputDirectory(metadataPath));
-          meta.AddMermaidMetadata(opt => opt.WithOutputDirectory(metadataPath));
-          // Diagnostics: register the curated default provider set
-          // (StepTimings + RunSummary, both free post-run computations).
-          // RowCounts and OutputExistence remain opt-in via the configure
-          // lambda when an example wants the heavier observation.
-          #region docs:register-diagnostics
-          meta.UseDiagnostics();
-          #endregion
-        });
-
-        flowthru
-          .RegisterFlow<Catalog, IRemoteTimeService, ILogger>(
-            label: "ReportTime",
-            factory: ReportTimeFlow.Create
-          )
-          .WithDescription(
-            "Fetches the current UTC time from a public service and writes a "
-              + "formatted report. Demonstrates the effect-as-step pattern."
-          );
+      flowthru.ConfigureMetadata(meta =>
+      {
+        var metadataPath = Path.Combine(basePath, "Metadata");
+        meta.AddJsonMetadata(opt => opt.WithOutputDirectory(metadataPath));
+        meta.AddMermaidMetadata(opt => opt.WithOutputDirectory(metadataPath));
+        // Diagnostics: register the curated default provider set
+        // (StepTimings + RunSummary, both free post-run computations).
+        // RowCounts and OutputExistence remain opt-in via the configure
+        // lambda when an example wants the heavier observation.
+        #region docs:register-diagnostics
+        meta.UseDiagnostics();
+        #endregion
       });
+
+      flowthru
+        .RegisterFlow<Catalog, IRemoteTimeService, ILogger>(
+          label: "ReportTime",
+          factory: ReportTimeFlow.Create
+        )
+        .WithDescription(
+          "Fetches the current UTC time from a public service and writes a "
+            + "formatted report. Demonstrates the effect-as-step pattern."
+        );
+    });
 
     services.AddLogging(logging =>
     {

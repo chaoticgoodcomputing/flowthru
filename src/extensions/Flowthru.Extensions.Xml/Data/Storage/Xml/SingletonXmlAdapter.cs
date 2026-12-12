@@ -1,3 +1,6 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Xml.Linq;
 using System.Xml.Serialization;
 using Flowthru.Data.Schema;
 using Flowthru.Prelude;
@@ -25,10 +28,14 @@ namespace Flowthru.Data.Storage.Xml;
 /// <strong>Serialisation.</strong> Uses <see cref="XmlSerializer"/>.
 /// Decorate <typeparamref name="T"/> with
 /// <see cref="XmlRootAttribute"/> / <see cref="XmlElementAttribute"/> /
-/// <see cref="XmlAttributeAttribute"/> as required.
+/// <see cref="XmlAttributeAttribute"/> as required. The schema's own
+/// read-only collections (<c>IReadOnlyList&lt;E&gt;</c>,
+/// <c>ImmutableArray&lt;E&gt;</c>), which <see cref="XmlSerializer"/> can't
+/// hold, are written alongside it in the native array layout
+/// (see <see cref="XmlDocumentSerializer{T}"/>).
 /// </para>
 /// <para>
-/// <strong>Atomic writes.</strong> Save streams to a temp file
+/// <strong>Atomic writes.</strong> Save writes a hidden staging file
 /// adjacent to the destination, then renames; partial writes never
 /// leak into the target path even on crash.
 /// </para>
@@ -40,22 +47,32 @@ namespace Flowthru.Data.Storage.Xml;
 /// scope.
 /// </para>
 /// </remarks>
-public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>
+public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>, ISupportsStagedLeftoverCleanup
   where T : notnull, IStructuredSerializable
 {
-  private readonly string _filePath;
-  private readonly FileStorageMedium _medium;
-  private readonly XmlSerializer _serializer;
+  private readonly IStorageMedium _medium;
+  private readonly string _location;
+  private readonly XmlDocumentSerializer<T> _serializer;
 
+  /// <summary>A document in the local file at <paramref name="filePath"/>.</summary>
   public SingletonXmlAdapter(string filePath)
+    : this(
+      new FileStorageMedium(
+        string.IsNullOrWhiteSpace(filePath)
+          ? throw new ArgumentException("File path cannot be null or whitespace", nameof(filePath))
+          : filePath
+      )
+    ) { }
+
+  /// <summary>
+  /// A document read and written through <paramref name="medium"/>: a local
+  /// file, an object store, or any other medium.
+  /// </summary>
+  public SingletonXmlAdapter(IStorageMedium medium)
   {
-    if (string.IsNullOrWhiteSpace(filePath))
-    {
-      throw new ArgumentException("File path cannot be null or whitespace", nameof(filePath));
-    }
-    _filePath = filePath;
-    _medium = new FileStorageMedium(filePath);
-    _serializer = new XmlSerializer(typeof(T));
+    _medium = medium ?? throw new ArgumentNullException(nameof(medium));
+    _location = medium is FileStorageMedium file ? file.FilePath : medium.GetType().Name;
+    _serializer = XmlDocumentSerializer<T>.Instance;
   }
 
   /// <inheritdoc/>
@@ -66,97 +83,77 @@ public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>
     FlowIO.LiftAsync(async ct =>
     {
       ct.ThrowIfCancellationRequested();
-      await using var stream = new FileStream(
-        _filePath,
-        FileMode.Open,
-        FileAccess.Read,
-        FileShare.Read,
-        bufferSize: 4096,
-        useAsync: true
-      );
-      // XmlSerializer is sync-only; no async deserialise on the
-      // framework API. The FileStream is async-capable so the buffer
-      // reads are non-blocking, but the XML parse runs synchronously.
-      var value = (T?)_serializer.Deserialize(stream);
+      await using var stream = await OpenAsync(ct).ConfigureAwait(false);
+      var value = await DeserializeAsync(stream, ct).ConfigureAwait(false);
       if (value is null)
       {
         throw new InvalidOperationException(
-          $"Deserialized null value from singleton XML file at '{_filePath}'."
+          $"Deserialized null value from singleton XML at '{_location}'."
         );
       }
       return value;
     });
 
   /// <inheritdoc/>
+  /// <remarks>
+  /// <see cref="XmlSerializer"/> is sync-only, so the document is serialized
+  /// in memory first; the medium then writes it whole. A local file writes it
+  /// to a hidden staging sibling and renames it over the target, so a crash
+  /// leaves a staging file pre-flight's staged-leftover sweep recognizes.
+  /// </remarks>
   public FlowIO<FlowUnit> Save(T data) =>
-    FlowIO.LiftAsync(async ct =>
-    {
-      if (data is null) throw new ArgumentNullException(nameof(data));
-      ct.ThrowIfCancellationRequested();
+    FlowIO
+      .Lift<Stream>(() =>
+      {
+        if (data is null)
+          throw new ArgumentNullException(nameof(data));
+        var buffer = new MemoryStream();
+        _serializer.Serialize(buffer, data);
+        buffer.Position = 0;
+        return buffer;
+      })
+      .Bind(_medium.WriteStream);
 
-      var directory = Path.GetDirectoryName(_filePath);
-      if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-      {
-        Directory.CreateDirectory(directory);
-      }
-      var tempPath = $"{_filePath}.tmp.{Guid.NewGuid():N}";
-      try
-      {
-        await using (
-          var fs = new FileStream(
-            tempPath,
-            FileMode.Create,
-            FileAccess.Write,
-            FileShare.None,
-            bufferSize: 4096,
-            useAsync: true
-          )
-        )
-        {
-          _serializer.Serialize(fs, data);
-        }
-        File.Move(tempPath, _filePath, overwrite: true);
-        return FlowUnit.Default;
-      }
-      catch
-      {
-        if (File.Exists(tempPath))
-        {
-          try { File.Delete(tempPath); } catch { /* cleanup best-effort */ }
-        }
-        throw;
-      }
-    });
+  /// <inheritdoc/>
+  public FlowIO<FlowUnit> RemoveStagedLeftovers(DateTimeOffset writtenBefore) =>
+    _medium is ISupportsStagedLeftoverCleanup cleanup
+      ? cleanup.RemoveStagedLeftovers(writtenBefore)
+      : FlowIO<FlowUnit>.Pure(FlowUnit.Default);
 
   /// <inheritdoc/>
   public FlowIO<bool> Exists() => _medium.Exists();
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize) =>
+  public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
     FlowIO.LiftAsync<ValidationResult>(async ct =>
     {
       ct.ThrowIfCancellationRequested();
       var label = typeof(T).Name;
-      if (!File.Exists(_filePath))
+      if (
+        await _medium.Exists().Run(ct).ConfigureAwait(false)
+        is not EffResult<bool>.Success { Value: true }
+      )
       {
         return ValidationResult.Failure(
           catalogKey: label,
           errorType: ValidationErrorType.NotFound,
-          message: $"Singleton XML file not found at '{_filePath}'"
+          message: $"Singleton XML not found at '{_location}'"
         );
       }
       try
       {
-        await using var stream = new FileStream(
-          _filePath,
-          FileMode.Open,
-          FileAccess.Read,
-          FileShare.Read,
-          bufferSize: 4096,
-          useAsync: true
-        );
-        _ = _serializer.Deserialize(stream);
+        await using var stream = await OpenAsync(ct).ConfigureAwait(false);
+        _ = await DeserializeAsync(stream, ct).ConfigureAwait(false);
         return ValidationResult.Success();
+      }
+      catch (SchemaMismatchException ex)
+      {
+        return ValidationResult.Failure(
+          catalogKey: label,
+          errorType: ValidationErrorType.SchemaMismatch,
+          message: $"Singleton XML for '{label}' does not match its schema",
+          details: ex.Message
+        );
       }
       catch (InvalidOperationException ex)
       {
@@ -176,15 +173,107 @@ public sealed class SingletonXmlAdapter<T> : IStorageAdapter<T>
         return ValidationResult.Failure(
           catalogKey: label,
           errorType: ValidationErrorType.DeserializationError,
-          message: $"Failed to access XML file for '{label}'",
+          message: $"Failed to access XML for '{label}'",
           details: ex.Message
         );
       }
     });
 
-  /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectDeep() => InspectShallow(sampleSize: 0);
+  private async Task<Stream> OpenAsync(CancellationToken ct) =>
+    await _medium.ReadStream().Run(ct).ConfigureAwait(false) switch
+    {
+      EffResult<Stream>.Success opened => opened.Value,
+      EffResult<Stream>.Failure failed => throw new IOException(
+        $"Couldn't read the XML at '{_location}': {failed.Error.Message}"
+      ),
+      _ => throw new InvalidOperationException("Unreachable."),
+    };
 
   /// <inheritdoc/>
-  public FlowIO<ValidationResult> InspectTarget() => _medium.InspectTarget();
+  public FlowIO<ValidationResult> ProbeAllRows() => ProbeSample(sampleSize: 0);
+
+  /// <summary>
+  /// Parse the document, check every C# <c>required</c> member is present
+  /// (XmlSerializer leaves a missing one at its default, so a missing
+  /// required value would load silently), then deserialize it.
+  /// </summary>
+  private async Task<T?> DeserializeAsync(Stream stream, CancellationToken ct)
+  {
+    var document = await XDocument.LoadAsync(stream, LoadOptions.None, ct).ConfigureAwait(false);
+    var root = document.Root;
+    if (root is not null)
+    {
+      var missing = RequiredXmlNames
+        .Where(r =>
+          r.IsAttribute
+            ? root.Attributes().All(a => !r.Names.Contains(a.Name.LocalName))
+            : root.Elements().All(e => !r.Names.Contains(e.Name.LocalName))
+        )
+        .Select(r =>
+          r.IsAttribute ? $"attribute '{r.Names[0]}'"
+          : r.Names.Count == 1 ? $"element '{r.Names[0]}'"
+          : $"one of the elements {string.Join(", ", r.Names.Select(n => $"'{n}'"))}"
+        )
+        .ToList();
+      if (missing.Count > 0)
+      {
+        throw new SchemaMismatchException(
+          $"Singleton XML at '{_location}' is missing required "
+            + string.Join(", ", missing)
+            + $" for schema '{typeof(T).Name}'."
+        );
+      }
+    }
+    // XmlSerializer is sync-only; the document is already in memory.
+    return _serializer.Deserialize(document);
+  }
+
+  /// <summary>
+  /// The XML name of each C# <c>required</c> member of <typeparamref name="T"/>:
+  /// an attribute for <see cref="XmlAttributeAttribute"/>, otherwise a child
+  /// element named by <see cref="XmlElementAttribute"/> /
+  /// <see cref="XmlArrayAttribute"/> or the property name. A member with
+  /// several <see cref="XmlElementAttribute"/>s is a choice: any one of its
+  /// element names satisfies it. Ignored and text-content members aren't checked.
+  /// </summary>
+  private static readonly IReadOnlyList<(
+    IReadOnlyList<string> Names,
+    bool IsAttribute
+  )> RequiredXmlNames = typeof(T)
+    .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+    .Where(p =>
+      p.IsDefined(typeof(RequiredMemberAttribute), inherit: true)
+      && !p.IsDefined(typeof(XmlIgnoreAttribute), inherit: true)
+      && !p.IsDefined(typeof(XmlTextAttribute), inherit: true)
+    )
+    .Select(p =>
+      p.GetCustomAttributes<XmlAttributeAttribute>().FirstOrDefault() is { } attribute
+        ? ((IReadOnlyList<string>)[NameOr(attribute.AttributeName, p.Name)], true)
+        : (ElementNames(p), false)
+    )
+    .ToList();
+
+  private static IReadOnlyList<string> ElementNames(PropertyInfo property)
+  {
+    var elements = property
+      .GetCustomAttributes<XmlElementAttribute>()
+      .Select(e => NameOr(e.ElementName, property.Name))
+      .Distinct(StringComparer.Ordinal)
+      .ToList();
+    if (elements.Count > 0)
+      return elements;
+    return
+    [
+      NameOr(
+        property.GetCustomAttributes<XmlArrayAttribute>().FirstOrDefault()?.ElementName,
+        property.Name
+      ),
+    ];
+  }
+
+  private static string NameOr(string? name, string fallback) =>
+    string.IsNullOrEmpty(name) ? fallback : name;
+
+  /// <inheritdoc/>
+  public FlowIO<ValidationResult> ProbeWriteTarget() => _medium.ProbeWriteTarget();
 }

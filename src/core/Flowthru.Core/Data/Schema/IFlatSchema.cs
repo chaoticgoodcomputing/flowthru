@@ -19,6 +19,4 @@ namespace Flowthru.Data.Schema;
 /// <see cref="INestedSchema"/> instead; the two are mutually exclusive.
 /// </para>
 /// </remarks>
-public interface IFlatSchema
-{
-}
+public interface IFlatSchema { }

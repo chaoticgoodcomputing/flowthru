@@ -1,7 +1,9 @@
 using System.Runtime.CompilerServices;
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Core.Tests.Catalog;
@@ -32,7 +34,11 @@ public class AsStreamTests
     var item = StreamingSource(medium, new[] { 1, 2 }).AsStream();
 
     var source = await LoadSource(item);
-    Assert.That(medium.ReadStreamCalls, Is.EqualTo(0), "Load returns a description; nothing opens yet.");
+    Assert.That(
+      medium.ReadStreamCalls,
+      Is.EqualTo(0),
+      "Load returns a description; nothing opens yet."
+    );
 
     await source.Compile().Drain().Run();
     Assert.That(medium.ReadStreamCalls, Is.EqualTo(1));
@@ -79,7 +85,7 @@ public class AsStreamTests
   }
 
   [Test]
-  public void AsStream_OnNonStreamingFormat_ThrowsAtWireUp()
+  public void AsStream_OnAnItemNotDeclaredStreamable_ThrowsAtWireUp()
   {
     var adapter = new ComposedStorageAdapter<IEnumerable<int>, int>(
       new StubMedium(),
@@ -87,9 +93,9 @@ public class AsStreamTests
       writer: null,
       new EnumerableContainerAdapter<int>()
     );
-    var item = new Item<IEnumerable<int>>("non-streaming", adapter);
+    var item = TestItems.Over<IEnumerable<int>>("non-streaming", adapter);
 
-    Assert.Throws<ArgumentException>(() => item.AsStream());
+    Assert.Throws<InvalidOperationException>(() => item.AsStream());
   }
 
   [Test]
@@ -103,14 +109,60 @@ public class AsStreamTests
   }
 
   [Test]
-  public void AsStream_AfterConstrain_UnwrapsToTheComposedFormat()
+  public void AsStream_OnAReadOnlyItem_StreamsTheComposedFormat()
   {
-    var item = StreamingSource(new StubMedium(), new[] { 1 })
-      .Constrain(t => t with { CanWrite = false });
+    var item = ReadOnly(StreamingSource(new StubMedium(), new[] { 1 }));
 
-    // Does not throw — the .Constrain() wrapper is unwrapped to the composed format.
+    // Does not throw — a read-only constraint never affects reads.
     Assert.DoesNotThrow(() => item.AsStream());
   }
+
+  [Test]
+  public async Task AStreamOfAnUnreadableItem_RefusesToLoad_AndCarriesTheConstraint()
+  {
+    var item = WriteOnly(StreamingSource(new StubMedium(), new[] { 1 }));
+
+    var stream = item.AsStream();
+    var result = await stream.Load().Run();
+
+    Assert.Multiple(() =>
+    {
+      Assert.That(
+        result,
+        Is.InstanceOf<EffResult<FlowSource<int>>.Failure>()
+          .With.Property("Error")
+          .InstanceOf<RuntimeError.ConstraintViolated>()
+      );
+      Assert.That(
+        ((IConstrainedItem)stream).Constraints.IsEmpty,
+        Is.False,
+        "Pre-flight's use check sees the origin's constraints through the stream."
+      );
+      Assert.That(
+        global::Flowthru.Flow.BulkTransferNegotiation.ResolveStreamingView(item),
+        Is.Null,
+        "A bulk transfer doesn't stream an item its constraints forbid reading."
+      );
+    });
+  }
+
+  // The streaming item over the same adapter, its anchor declared .ReadOnly().
+  private static IItem<IEnumerable<int>> ReadOnly(IItem<IEnumerable<int>> item) =>
+    TestItems.Bind(
+      Item.Of<IEnumerable<int>>(item.Label)
+        .ReadOnly()
+        .Streamable()
+        .Bind(_ => TestBindings.Streaming(((Item<IEnumerable<int>>)item).Storage))
+    );
+
+  // The streaming item over the same adapter, its anchor declared .WriteOnly().
+  private static IItem<IEnumerable<int>> WriteOnly(IItem<IEnumerable<int>> item) =>
+    TestItems.Bind(
+      Item.Of<IEnumerable<int>>(item.Label)
+        .WriteOnly()
+        .Streamable()
+        .Bind(_ => TestBindings.Streaming(((Item<IEnumerable<int>>)item).Storage))
+    );
 
   // ── StreamingItem node-delegation ──────────────────────────────────────
 
@@ -123,26 +175,10 @@ public class AsStreamTests
   }
 
   [Test]
-  public async Task StreamingItem_LoadUntyped_BoxesTheSource()
-  {
-    var item = StreamingSource(new StubMedium(), new[] { 1, 2 }).AsStream();
-    var result = await item.LoadUntyped().Run();
-    Assert.That(((EffResult<object>.Success)result).Value, Is.InstanceOf<FlowSource<int>>());
-  }
-
-  [Test]
   public void StreamingItem_DataType_IsFlowSource()
   {
     var item = StreamingSource(new StubMedium(), new[] { 1 }).AsStream();
     Assert.That(((IItem)item).DataType, Is.EqualTo(typeof(FlowSource<int>)));
-  }
-
-  [Test]
-  public async Task StreamingItem_SaveUntyped_Fails()
-  {
-    var item = StreamingSource(new StubMedium(), new[] { 1 }).AsStream();
-    var result = await item.SaveUntyped(FlowSource.Empty<int>()).Run();
-    Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Failure>());
   }
 
   // ── helpers ────────────────────────────────────────────────────────────
@@ -159,7 +195,11 @@ public class AsStreamTests
       writer: null,
       new EnumerableContainerAdapter<int>()
     );
-    return new Item<IEnumerable<int>>("stream-test", adapter);
+    return TestItems.Bind(
+      Item.Of<IEnumerable<int>>("stream-test")
+        .Streamable()
+        .Bind(_ => TestBindings.Streaming(adapter))
+    );
   }
 
   private static async Task<FlowSource<int>> LoadSource(IReadOnlyItem<FlowSource<int>> item)
@@ -174,17 +214,26 @@ public class AsStreamTests
 
     protected override void Dispose(bool disposing)
     {
-      if (disposing) Disposed = true;
+      if (disposing)
+        Disposed = true;
       base.Dispose(disposing);
     }
   }
 
   private sealed class StubMedium : IStorageMedium
   {
+    public global::Flowthru.Prelude.FlowIO<global::Flowthru.Data.Storage.ValidationResult> ProbeWriteTarget() =>
+      global::Flowthru.Prelude.FlowIO<global::Flowthru.Data.Storage.ValidationResult>.Pure(
+        global::Flowthru.Data.Storage.ValidationResult.Success()
+      );
+
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+
     public int ReadStreamCalls { get; private set; }
     public List<TrackingStream> Opened { get; } = new();
 
-    public StorageTraits Traits => new() { CanStream = true };
+    public StorageTraits Traits => new();
 
     public FlowIO<Stream> ReadStream() =>
       FlowIO.Lift<Stream>(() =>
@@ -201,8 +250,7 @@ public class AsStreamTests
     public FlowIO<bool> Exists() => FlowIO.Pure(true);
   }
 
-  private sealed class StubStreamingReader<TRow>
-    : IFormatRowReader<TRow>, IFormatStreamReader<TRow>
+  private sealed class StubStreamingReader<TRow> : IFormatRowReader<TRow>, IFormatStreamReader<TRow>
     where TRow : notnull
   {
     private readonly IReadOnlyList<TRow> _rows;
@@ -214,11 +262,12 @@ public class AsStreamTests
       _throwSchemaMismatch = throwSchemaMismatch;
     }
 
-    public StorageTraits Traits => new() { CanStream = true };
+    public StorageTraits Traits => new();
 
     public async IAsyncEnumerable<TRow> DeserializeRows(
       Stream stream,
-      [EnumeratorCancellation] CancellationToken cancellationToken = default)
+      [EnumeratorCancellation] CancellationToken cancellationToken = default
+    )
     {
       await Task.CompletedTask.ConfigureAwait(false);
       if (_throwSchemaMismatch)
@@ -240,11 +289,12 @@ public class AsStreamTests
   private sealed class StubNonStreamingReader<TRow> : IFormatRowReader<TRow>
     where TRow : notnull
   {
-    public StorageTraits Traits => new() { CanStream = false };
+    public StorageTraits Traits => new();
 
     public async IAsyncEnumerable<TRow> DeserializeRows(
       Stream stream,
-      [EnumeratorCancellation] CancellationToken cancellationToken = default)
+      [EnumeratorCancellation] CancellationToken cancellationToken = default
+    )
     {
       await Task.CompletedTask.ConfigureAwait(false);
       yield break;

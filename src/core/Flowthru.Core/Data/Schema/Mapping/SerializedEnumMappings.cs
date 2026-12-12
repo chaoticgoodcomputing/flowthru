@@ -51,10 +51,7 @@ public static class SerializedEnumMappings
     }
     if (!enumType.IsEnum)
     {
-      throw new ArgumentException(
-        $"Type '{enumType.FullName}' is not an enum.",
-        nameof(enumType)
-      );
+      throw new ArgumentException($"Type '{enumType.FullName}' is not an enum.", nameof(enumType));
     }
 
     var fields = enumType.GetFields(BindingFlags.Public | BindingFlags.Static);
@@ -69,8 +66,8 @@ public static class SerializedEnumMappings
       {
         throw new InvalidOperationException(
           $"Enum member '{enumType.Name}.{field.Name}' is missing the required "
-          + "[SerializedEnum] attribute. Every enum member used in a Flowthru schema "
-          + "must declare an explicit serialized value."
+            + "[SerializedEnum] attribute. Every enum member used in a Flowthru schema "
+            + "must declare an explicit serialized value."
         );
       }
 
@@ -79,7 +76,7 @@ public static class SerializedEnumMappings
       {
         throw new InvalidOperationException(
           $"Duplicate serialized value '{serialized}' for enum '{enumType.Name}': both "
-          + $"'{field.Name}' and '{existing}' map to it."
+            + $"'{field.Name}' and '{existing}' map to it."
         );
       }
 
@@ -87,9 +84,6 @@ public static class SerializedEnumMappings
       reverse[serialized] = enumValue;
     }
 
-    return (
-      forward.ToFrozenDictionary(),
-      reverse.ToFrozenDictionary(StringComparer.Ordinal)
-    );
+    return (forward.ToFrozenDictionary(), reverse.ToFrozenDictionary(StringComparer.Ordinal));
   }
 }

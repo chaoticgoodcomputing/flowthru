@@ -118,12 +118,22 @@ public sealed class GqlQuery<TResult, T> : IEnumerable<T>
 
     if (RelayQueryFunc is not null && RelayPagination is not null)
       return GqlQueryExecutor.RelayPagedAsync(
-        Label, RelayQueryFunc, RelayPagination, PageSize, AllowEmptyData, ct
+        Label,
+        RelayQueryFunc,
+        RelayPagination,
+        PageSize,
+        AllowEmptyData,
+        ct
       );
 
     if (OffsetQueryFunc is not null && OffsetPagination is not null)
       return GqlQueryExecutor.OffsetPagedAsync(
-        Label, OffsetQueryFunc, OffsetPagination, PageSize, AllowEmptyData, ct
+        Label,
+        OffsetQueryFunc,
+        OffsetPagination,
+        PageSize,
+        AllowEmptyData,
+        ct
       );
 
     throw new InvalidOperationException(
@@ -273,17 +283,34 @@ public sealed class GqlQuery<TFilter, TResult, T> : IEnumerable<T>
   {
     if (_queryFunc is not null && _selectData is not null)
       return GqlQueryExecutor.FilteredNonPagedAsync(
-        _label, _queryFunc, Filter, _selectData, _allowEmptyData, ct
+        _label,
+        _queryFunc,
+        Filter,
+        _selectData,
+        _allowEmptyData,
+        ct
       );
 
     if (_relayQueryFunc is not null && _relayPagination is not null)
       return GqlQueryExecutor.FilteredRelayPagedAsync(
-        _label, _relayQueryFunc, Filter, _relayPagination, _pageSize, _allowEmptyData, ct
+        _label,
+        _relayQueryFunc,
+        Filter,
+        _relayPagination,
+        _pageSize,
+        _allowEmptyData,
+        ct
       );
 
     if (_offsetQueryFunc is not null && _offsetPagination is not null)
       return GqlQueryExecutor.FilteredOffsetPagedAsync(
-        _label, _offsetQueryFunc, Filter, _offsetPagination, _pageSize, _allowEmptyData, ct
+        _label,
+        _offsetQueryFunc,
+        Filter,
+        _offsetPagination,
+        _pageSize,
+        _allowEmptyData,
+        ct
       );
 
     throw new InvalidOperationException(

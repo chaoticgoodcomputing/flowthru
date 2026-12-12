@@ -1,4 +1,5 @@
 using Flowthru.Cli;
+using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
 using Flowthru.Diagnostics.Mermaid;
@@ -63,6 +64,20 @@ public class Program
       options.UseSqlite($"Data Source={dbPath}")
     );
 
+    // Ensure the SQLite schema exists before pre-flight. This is a host
+    // concern, not a catalog-construction side effect: a catalog takes no
+    // constructor arguments. A real deployment would use EF Core migrations.
+    using (
+      var ctx = new SpaceflightsDbContext(
+        new DbContextOptionsBuilder<SpaceflightsDbContext>()
+          .UseSqlite($"Data Source={dbPath}")
+          .Options
+      )
+    )
+    {
+      ctx.Database.EnsureCreated();
+    }
+
     var configuration = new ConfigurationBuilder()
       .SetBasePath(basePath)
       .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
@@ -73,11 +88,9 @@ public class Program
     services.AddFlowthru(flowthru =>
     {
       flowthru.UseConfiguration(configuration);
-      flowthru.RegisterCatalog(sp => new Catalog(
-        basePath: Path.Combine(basePath, "Data"),
-        contextFactory: sp.GetRequiredService<IDbContextFactory<SpaceflightsDbContext>>(),
-        configuration: sp.GetRequiredService<IConfiguration>()
-      ));
+      // The catalog's items are on LocalRoot.Data, under this directory.
+      flowthru.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"));
+      flowthru.RegisterCatalog<Catalog>();
 
       flowthru.ConfigureMetadata(meta =>
       {
@@ -103,7 +116,9 @@ public class Program
 
       flowthru
         .RegisterFlow<Catalog, IPythonExecutor>("Reporting", ReportingFlow.Create)
-        .WithDescription("Generates visualizations (Python); reads PreprocessedShuttles and ModelPredictions from EFCore");
+        .WithDescription(
+          "Generates visualizations (Python); reads PreprocessedShuttles and ModelPredictions from EFCore"
+        );
     });
   }
 }

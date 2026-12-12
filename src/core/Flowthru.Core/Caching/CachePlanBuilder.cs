@@ -31,10 +31,10 @@ namespace Flowthru.Caching;
 /// <item>The step has not opted out via
 /// <see cref="IStepNode.DeclaredUncacheableReason"/>.</item>
 /// <item>The step's <see cref="IStepNode.CodeVersion"/> is non-null.</item>
-/// <item>The step has no <see cref="IStepNode.ServiceDependencies"/>.</item>
+/// <item>The step has no <see cref="INode.ServiceDependencies"/>.</item>
 /// <item>Every input either is produced by another step in this flow
 /// (its freshness rolls down from the producer) or has a non-null
-/// <see cref="IItem.TryGetFingerprint"/> that succeeds.</item>
+/// <see cref="ItemExtensions.TryGetFingerprint"/> that succeeds.</item>
 /// </list>
 /// <para>
 /// <strong>Cascade rule.</strong> If any input's producer is marked
@@ -51,17 +51,23 @@ public static class CachePlanBuilder
   /// <paramref name="manifest"/>. Reads each external input's
   /// fingerprint and each cacheable step's output existence; if
   /// <paramref name="manifest"/> isn't on the current schema version,
-  /// every cacheable step is marked stale (forcing a re-record).
+  /// every cacheable step is marked stale (forcing a re-record). With
+  /// <paramref name="run"/>, a reused output must also hold up: not marked
+  /// invalid in the run, and passing its write-time checks (cached passes
+  /// from the run's check cache stand in for them).
   /// </summary>
   public static async Task<CachePlan> BuildAsync(
     BuiltFlow flow,
     CacheManifest manifest,
     IServiceProfileProvider? profiles = null,
-    CancellationToken cancellationToken = default
+    CancellationToken cancellationToken = default,
+    RunState? run = null
   )
   {
-    if (flow is null) throw new ArgumentNullException(nameof(flow));
-    if (manifest is null) throw new ArgumentNullException(nameof(manifest));
+    if (flow is null)
+      throw new ArgumentNullException(nameof(flow));
+    if (manifest is null)
+      throw new ArgumentNullException(nameof(manifest));
 
     var serviceProfiles = profiles ?? new DefaultServiceProfileProvider();
 
@@ -86,6 +92,7 @@ public static class CachePlanBuilder
     // MagicAtlas spent ~2 hours bisecting a 7-step cascade because the
     // signal was unobservable. Populated alongside every uncacheable.Add.
     var uncacheableReasons = new Dictionary<string, StepUncacheableReason>(StringComparer.Ordinal);
+    var staleReasons = new Dictionary<string, string>(StringComparer.Ordinal);
 
     // Producer index — same shape DependencyAnalyzer builds, but we
     // store the producing step's label rather than the step itself so
@@ -105,10 +112,12 @@ public static class CachePlanBuilder
     var itemFingerprints = new Dictionary<string, string?>(StringComparer.Ordinal);
     async Task<string?> FingerprintOnce(IItem item)
     {
-      if (itemFingerprints.TryGetValue(item.Label, out var cached)) return cached;
+      if (itemFingerprints.TryGetValue(item.Label, out var cached))
+        return cached;
       var fp = await TryReadFingerprintAsync(item, cancellationToken).ConfigureAwait(false);
       itemFingerprints[item.Label] = fp;
-      if (fp is not null) newItemFingerprints[item.Label] = fp;
+      if (fp is not null)
+        newItemFingerprints[item.Label] = fp;
       return fp;
     }
 
@@ -134,20 +143,21 @@ public static class CachePlanBuilder
         continue;
       }
       // Cache-affecting deps only. A dep is cache-neutral when it's an
-      // ObservationOnly variant (e.g. ILogger — observation surfaces can't
+      // CacheNeutral variant (e.g. ILogger — observation surfaces can't
       // change output values) OR its resolved profile declares
       // AffectsOutputs=false (e.g. the Python worker, whose determinism is
       // captured by CodeVersion rather than its identity). Without this
       // filter, declaring such a dep would uncacheabilise the step and
       // cascade through every downstream consumer.
-      var cacheAffectingDeps = step.ServiceDependencies
-        .Count(r => r is not ServiceDependency.ObservationOnly
-                    && serviceProfiles.Resolve(r).AffectsOutputs);
+      var cacheAffectingDeps = step.ServiceDependencies.Count(r =>
+        r is not ServiceDependency.CacheNeutral && serviceProfiles.Resolve(r).AffectsOutputs
+      );
       if (cacheAffectingDeps > 0)
       {
         uncacheable.Add(step.Label);
         uncacheableReasons[step.Label] = new StepUncacheableReason.HasServiceDependencies(
-          cacheAffectingDeps);
+          cacheAffectingDeps
+        );
         continue;
       }
 
@@ -211,7 +221,10 @@ public static class CachePlanBuilder
 
       // Phase 3 — derive the step's composite identity.
       var composite = ComposeStepFingerprint(
-        step.CodeVersion!, inputContributions, step.DeclaredCacheIdentity);
+        step.CodeVersion!,
+        inputContributions,
+        step.DeclaredCacheIdentity
+      );
 
       // Phase 4 — fresh iff manifest entry matches AND every output exists.
       var manifestMatches =
@@ -225,7 +238,33 @@ public static class CachePlanBuilder
         {
           var existsResult = await output.Exists().Run(cancellationToken).ConfigureAwait(false);
           var exists = existsResult is EffResult<bool>.Success ok && ok.Value;
-          if (!exists) { outputsExist = false; break; }
+          if (!exists)
+          {
+            outputsExist = false;
+            break;
+          }
+        }
+      }
+
+      // A reused output must still hold up to its checks: it
+      // mustn't be marked invalid, and the checks that run when it's
+      // written are proven against what's stored. A cached pass for the
+      // stored fingerprint stands in for its check, so only checks added or
+      // changed since run, alone. An Error failure means the step must
+      // re-run, so its write-time checks decide at their usual timings.
+      if (manifestMatches && outputsExist && run is not null)
+      {
+        foreach (var output in step.Outputs)
+        {
+          if (
+            await WhyNotValidAsync(output, run, cancellationToken).ConfigureAwait(false) is
+            { } reason
+          )
+          {
+            outputsExist = false;
+            staleReasons[step.Label] = reason;
+            break;
+          }
         }
       }
 
@@ -251,7 +290,17 @@ public static class CachePlanBuilder
       }
     }
 
-    return new CachePlan(fresh, stale, uncacheable, newStepFingerprints, newItemFingerprints, uncacheableReasons);
+    return new CachePlan(
+      fresh,
+      stale,
+      uncacheable,
+      newStepFingerprints,
+      newItemFingerprints,
+      uncacheableReasons
+    )
+    {
+      StaleReasons = staleReasons,
+    };
   }
 
   /// <summary>
@@ -290,18 +339,51 @@ public static class CachePlanBuilder
     return Convert.ToHexString(bytes).Substring(0, 16);
   }
 
+  // Why a reused output doesn't hold up; null when it does.
+  private static async Task<string?> WhyNotValidAsync(
+    IItem output,
+    RunState run,
+    CancellationToken cancellationToken
+  )
+  {
+    if (run.InvalidMark(output.Label) is { } mark)
+      return $"output '{output.Label}' is marked invalid: {mark.Describe()}";
+    // Run for observations too: a reused output reports its (cached)
+    // observed values even when it declares no checks.
+    if (
+      output.Checking.Declared is not { } checkedItem
+      || !(checkedItem.HasChecks || checkedItem.HasObservations)
+    )
+      return null;
+    var proven = await checkedItem
+      .RunStoredChecks(Data.Quality.CheckAt.Promise, writtenByRun: true, run)
+      .Run(cancellationToken)
+      .ConfigureAwait(false);
+    return proven switch
+    {
+      EffResult<Data.Quality.ItemReport>.Success ok
+        when ok.Value.Errors.FirstOrDefault() is { } failed =>
+        $"output '{output.Label}' fails check '{failed.Label}'",
+      EffResult<Data.Quality.ItemReport>.Success => null,
+      EffResult<Data.Quality.ItemReport>.Failure f =>
+        $"output '{output.Label}' couldn't be checked: {f.Error.Message}",
+      _ => null,
+    };
+  }
+
   private static async Task<string?> TryReadFingerprintAsync(
     IItem input,
     CancellationToken cancellationToken
   )
   {
     var fingerprintIO = input.TryGetFingerprint();
-    if (fingerprintIO is null) return null;
+    if (fingerprintIO is null)
+      return null;
     var result = await fingerprintIO.Run(cancellationToken).ConfigureAwait(false);
     return result switch
     {
       EffResult<string>.Success ok => ok.Value,
-      _ => null,
+      EffResult<string>.Failure => null,
     };
   }
 }

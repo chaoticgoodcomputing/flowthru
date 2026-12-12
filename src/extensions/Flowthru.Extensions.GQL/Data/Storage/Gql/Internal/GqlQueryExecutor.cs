@@ -72,13 +72,16 @@ internal static class GqlQueryExecutor
             + string.Join("; ", result.Errors.Select(e => e.Message))
         );
 
-      if (result.Data is null) break;
+      if (result.Data is null)
+        break;
 
       var nodes = pagination.GetNodes(result.Data);
-      if (nodes is not null) all.AddRange(nodes);
+      if (nodes is not null)
+        all.AddRange(nodes);
 
       var pageInfo = pagination.GetPageInfo(result.Data);
-      if (pageInfo is null || !pageInfo.HasNextPage) break;
+      if (pageInfo is null || !pageInfo.HasNextPage)
+        break;
 
       cursor = pageInfo.EndCursor;
     }
@@ -130,16 +133,19 @@ internal static class GqlQueryExecutor
             + string.Join("; ", result.Errors.Select(e => e.Message))
         );
 
-      if (result.Data is null) break;
+      if (result.Data is null)
+        break;
 
       total ??= pagination.GetTotal(result.Data);
       var items = pagination.GetItems(result.Data);
-      if (items is null || !items.Any()) break;
+      if (items is null || !items.Any())
+        break;
 
       all.AddRange(items);
       offset += pageSize;
 
-      if (total.HasValue && all.Count >= total.Value) break;
+      if (total.HasValue && all.Count >= total.Value)
+        break;
     }
 
     if (all.Count == 0 && !allowEmptyData)
@@ -218,13 +224,16 @@ internal static class GqlQueryExecutor
             + string.Join("; ", result.Errors.Select(e => e.Message))
         );
 
-      if (result.Data is null) break;
+      if (result.Data is null)
+        break;
 
       var nodes = pagination.GetNodes(result.Data);
-      if (nodes is not null) all.AddRange(nodes);
+      if (nodes is not null)
+        all.AddRange(nodes);
 
       var pageInfo = pagination.GetPageInfo(result.Data);
-      if (pageInfo is null || !pageInfo.HasNextPage) break;
+      if (pageInfo is null || !pageInfo.HasNextPage)
+        break;
 
       cursor = pageInfo.EndCursor;
     }
@@ -278,16 +287,19 @@ internal static class GqlQueryExecutor
             + string.Join("; ", result.Errors.Select(e => e.Message))
         );
 
-      if (result.Data is null) break;
+      if (result.Data is null)
+        break;
 
       total ??= pagination.GetTotal(result.Data);
       var items = pagination.GetItems(result.Data);
-      if (items is null || !items.Any()) break;
+      if (items is null || !items.Any())
+        break;
 
       all.AddRange(items);
       offset += pageSize;
 
-      if (total.HasValue && all.Count >= total.Value) break;
+      if (total.HasValue && all.Count >= total.Value)
+        break;
     }
 
     if (all.Count == 0 && !allowEmptyData)
@@ -299,7 +311,7 @@ internal static class GqlQueryExecutor
     return all;
   }
 
-  // ── Probe helpers (used by GqlQueryStorageAdapter.InspectShallow) ────
+  // ── Probe helpers (used by GqlQueryStorageAdapter.ProbeSample) ────
 
   internal static async Task<bool> ProbeAsync<TResult, T>(
     GqlQuery<TResult, T> query,
@@ -315,7 +327,13 @@ internal static class GqlQueryExecutor
         query.RelayQueryFunc is not null
           ? new(query.Label, query.RelayQueryFunc, query.RelayPagination!, 1, allowEmptyData: true)
         : query.OffsetQueryFunc is not null
-          ? new(query.Label, query.OffsetQueryFunc, query.OffsetPagination!, 1, allowEmptyData: true)
+          ? new(
+            query.Label,
+            query.OffsetQueryFunc,
+            query.OffsetPagination!,
+            1,
+            allowEmptyData: true
+          )
         : query;
 
       await probeQuery.ToListAsync(ct).ConfigureAwait(false);

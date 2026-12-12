@@ -1,4 +1,5 @@
 using Flowthru.Cli;
+using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
 using Flowthru.Diagnostics.Mermaid;
@@ -44,7 +45,7 @@ public class Program
   /// <summary>
   /// Shared service-configuration logic. Per Phase 5/8: option
   /// records are exposed on the catalog via
-  /// <c>ConfigurationItem&lt;T&gt;</c> and wire into steps as
+  /// configuration bindings and wire into steps as
   /// ordinary inputs — flow factories no longer take a second
   /// <c>FlowConfig</c> parameter.
   /// </summary>
@@ -60,11 +61,12 @@ public class Program
     services.AddFlowthru(b =>
     {
       // UseConfiguration registers the IConfiguration so the Catalog's
-      // ConfigurationItem<T> bindings can resolve their sections.
+      // configuration-bound options items can resolve their sections.
       b.UseConfiguration(configuration);
-      b.RegisterCatalog(sp => new Catalog(
-        Path.Combine(basePath, "Data"),
-        sp.GetRequiredService<IConfiguration>()));
+      // The Catalog's items are on LocalRoot.Data, so their .At(…) paths are
+      // under this directory.
+      b.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"));
+      b.RegisterCatalog<Catalog>();
 
       b.ConfigureMetadata(meta =>
       {

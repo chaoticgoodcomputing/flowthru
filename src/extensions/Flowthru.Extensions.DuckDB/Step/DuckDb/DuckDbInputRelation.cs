@@ -1,5 +1,6 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
+using Flowthru.Flow;
 using Flowthru.Prelude;
 
 namespace Flowthru.Step.DuckDb;
@@ -12,11 +13,13 @@ namespace Flowthru.Step.DuckDb;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Construction validates the item is byte-addressable (backed by a
-/// file or object medium) and fails immediately when it isn't — a
-/// memory- or database-backed item can never feed an engine transform,
-/// and that's a wiring bug, not a runtime condition. <em>Where</em> the
-/// bytes live is resolved later, when the step executes.
+/// The input is the item's in-place view (<c>item.InPlace()</c>), and its
+/// declaration must opt into <c>.ByteAddressable()</c>: the engine reads the
+/// item's bytes where they live. Construction fails immediately when the view
+/// isn't byte-addressable, a wiring bug rather than a runtime condition;
+/// Flowthru's analyzer reports it at design time. <em>Where</em> the bytes
+/// live is resolved later, when the step executes, after the item's
+/// <c>BeforeRead</c> checks judged what is stored.
 /// </para>
 /// <para>
 /// Relation names are always quoted in the generated SQL, so any
@@ -31,19 +34,31 @@ public sealed class DuckDbInputRelation
     IItem item,
     string relationName,
     FlowIO<ByteLocation> location,
+    Func<StepRun, FlowIO<FlowUnit>> checkBeforeRead,
     string rowSchemaName,
     Internal.DuckDbSchemaProjection declaredSchema
   )
   {
     Item = item;
+    CheckBeforeRead = checkBeforeRead;
     RelationName = relationName;
     Location = location;
     RowSchemaName = rowSchemaName;
     DeclaredSchema = declaredSchema;
   }
 
-  /// <summary>The catalog item feeding this relation — the step's DAG input.</summary>
+  /// <summary>
+  /// The in-place view of the item feeding this relation — the step's DAG
+  /// input, labelled like the item.
+  /// </summary>
   public IItem Item { get; }
+
+  /// <summary>
+  /// The separate read that honors the item's <c>BeforeRead</c> checks and
+  /// refuses it when the run marks it invalid; run by the step, with its
+  /// run, before the engine reads the bytes.
+  /// </summary>
+  internal Func<StepRun, FlowIO<FlowUnit>> CheckBeforeRead { get; }
 
   /// <summary>The name the transform SQL refers to this input by.</summary>
   public string RelationName { get; }
@@ -73,39 +88,43 @@ public sealed class DuckDbInputRelation
   /// </summary>
   /// <typeparam name="TRow">The item's row type.</typeparam>
   /// <param name="item">
-  /// A byte-addressable, row-sequence catalog item — e.g. a Parquet
-  /// item. Non-addressable items (memory, database, spreadsheet) are
-  /// rejected here, at wire-up.
+  /// The in-place view of a byte-addressable, row-sequence catalog item,
+  /// such as a Parquet item declared <c>.ByteAddressable()</c>:
+  /// <c>catalog.Events.InPlace()</c>.
   /// </param>
   /// <param name="relationName">
   /// Optional SQL relation name override; <c>null</c> uses the item's
   /// label.
   /// </param>
+  /// <exception cref="InvalidOperationException">The view isn't byte-addressable.</exception>
   public static DuckDbInputRelation From<TRow>(
-    IItem<IEnumerable<TRow>> item,
+    [DemandsCapability(ItemCapability.ByteAddressable)] InPlaceView<IEnumerable<TRow>> item,
     string? relationName = null
   )
     where TRow : notnull
   {
-    if (item is null) throw new ArgumentNullException(nameof(item));
+    if (item is null)
+      throw new ArgumentNullException(nameof(item));
 
     var name = relationName ?? item.Label;
     if (string.IsNullOrWhiteSpace(name))
     {
       throw new ArgumentException(
-        "Relation name cannot be null or whitespace.", nameof(relationName)
+        "Relation name cannot be null or whitespace.",
+        nameof(relationName)
       );
     }
 
-    // LocateBytes() validates addressability eagerly (throwing for
-    // memory/database-backed items) and defers the actual resolution
-    // until the returned effect runs. The declared-schema projection is
-    // captured here, where TRow is statically known, so pre-flight can
-    // model the relation without reflection.
+    // LocateBytes() demands the capability eagerly (throwing for a view
+    // that isn't byte-addressable) and defers the actual resolution until
+    // the returned effect runs. The declared-schema projection is captured
+    // here, where TRow is statically known, so pre-flight can model the
+    // relation without reflection.
     return new DuckDbInputRelation(
       item,
       name,
       item.LocateBytes(),
+      item.CheckBeforeRead,
       typeof(TRow).Name,
       Internal.DuckDbDeclaredSchema.Project<TRow>()
     );

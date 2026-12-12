@@ -38,7 +38,7 @@ public class PythonRequirementsAlgebraTests
   [TestCase("1.0beta5", (int)PythonPreReleaseKind.Beta, 5)]
   [TestCase("1.0.rc1", (int)PythonPreReleaseKind.ReleaseCandidate, 1)]
   [TestCase("1.0-a1", (int)PythonPreReleaseKind.Alpha, 1)]
-  [TestCase("1.0c1", (int)PythonPreReleaseKind.ReleaseCandidate, 1)]  // PEP 440: bare 'c' aliases 'rc'
+  [TestCase("1.0c1", (int)PythonPreReleaseKind.ReleaseCandidate, 1)] // PEP 440: bare 'c' aliases 'rc'
   public void TryParse_AcceptsPreReleaseSuffix(string input, int kindAsInt, int n)
   {
     var kind = (PythonPreReleaseKind)kindAsInt;
@@ -50,7 +50,7 @@ public class PythonRequirementsAlgebraTests
   [TestCase("")]
   [TestCase("   ")]
   [TestCase("not.a.version")]
-  [TestCase(".5")]  // leading dot — no release segment before
+  [TestCase(".5")] // leading dot — no release segment before
   public void TryParse_RejectsMalformed(string input)
   {
     Assert.That(PythonVersion.TryParse(input, out _), Is.False);
@@ -141,8 +141,7 @@ public class PythonRequirementsAlgebraTests
   public void Constraint_CompatibleRelease(string clause, string installed, bool expected)
   {
     Assert.That(PythonVersionConstraint.TryParse(clause, out var c), Is.True);
-    Assert.That(c.Satisfies(Parse(installed)), Is.EqualTo(expected),
-      $"{clause} vs {installed}");
+    Assert.That(c.Satisfies(Parse(installed)), Is.EqualTo(expected), $"{clause} vs {installed}");
   }
 
   [Test]
@@ -213,6 +212,21 @@ public class PythonRequirementsAlgebraTests
   }
 
   [Test]
+  public void Fold_GroupsByThePep503NormalizedName()
+  {
+    var input = new[]
+    {
+      new PythonPackageRequirement("typing_extensions", ">=4", "A"),
+      new PythonPackageRequirement("typing-extensions", "<5", "B"),
+      new PythonPackageRequirement("Typing.Extensions", null, "C"),
+    };
+
+    var result = PythonRequirementsAlgebra.Fold(input);
+    Assert.That(result, Has.Length.EqualTo(1));
+    Assert.That(result[0].Declarers, Has.Length.EqualTo(3));
+  }
+
+  [Test]
   public void Fold_IntersectsConstraintsAcrossDeclarers()
   {
     var input = new[]
@@ -248,10 +262,7 @@ public class PythonRequirementsAlgebraTests
   [Test]
   public void Fold_PreservesUnparseableSourceForDiagnostics()
   {
-    var input = new[]
-    {
-      new PythonPackageRequirement("badpkg", "not-a-version-spec", "X"),
-    };
+    var input = new[] { new PythonPackageRequirement("badpkg", "not-a-version-spec", "X") };
 
     var result = PythonRequirementsAlgebra.Fold(input);
     Assert.That(result, Has.Length.EqualTo(1));

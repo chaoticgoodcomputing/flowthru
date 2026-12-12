@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Linq.Expressions;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 
 namespace Flowthru.Data.Storage;
@@ -17,12 +18,20 @@ namespace Flowthru.Data.Storage;
 /// for raw inputs, type-checking for step outputs — not here.
 /// </para>
 /// <para>
-/// Two strategies, cached per type:
+/// Three strategies, cached per type. Each of the first two runs a
+/// constructor, so <c>{ get; init; } = …</c> property initializers run and a
+/// key missing from stored data reads as the declared default:
 /// </para>
 /// <list type="bullet">
-/// <item><strong>Fast path</strong>: parameterless constructor via compiled expression tree.</item>
-/// <item><strong>Slow path</strong>: <see cref="RuntimeHelpers.GetUninitializedObject"/> for types
-///   with <c>required</c> members or positional records.</item>
+/// <item><strong>Fast path</strong>: parameterless constructor (including a
+///   record with <c>required</c> members) via compiled expression tree.</item>
+/// <item><strong>Default arguments</strong>: for a type with no parameterless
+///   constructor (a positional record), its public constructor with the fewest
+///   parameters, each passed its type's default; the converter then sets the
+///   properties it reads.</item>
+/// <item><strong>Fallback</strong>: <see cref="RuntimeHelpers.GetUninitializedObject"/>
+///   when no constructor is usable or the constructor throws on default
+///   arguments. Initializers don't run here.</item>
 /// </list>
 /// </remarks>
 public static class SchemaActivator
@@ -46,6 +55,7 @@ public static class SchemaActivator
     return strategy switch
     {
       InstantiationStrategy.ParameterlessConstructor => CreateViaConstructor<T>(),
+      InstantiationStrategy.DefaultArgumentsConstructor => CreateViaDefaultArguments<T>(),
       InstantiationStrategy.UninitializedObject => CreateUninitializedObject<T>(),
       _ => throw new InvalidOperationException($"Unknown instantiation strategy: {strategy}"),
     };
@@ -55,9 +65,51 @@ public static class SchemaActivator
   {
     var hasParameterlessConstructor = type.GetConstructors()
       .Any(c => c.IsPublic && c.GetParameters().Length == 0);
-    return hasParameterlessConstructor
-      ? InstantiationStrategy.ParameterlessConstructor
+    if (hasParameterlessConstructor)
+      return InstantiationStrategy.ParameterlessConstructor;
+    return DefaultArgumentsConstructorOf(type) is not null
+      ? InstantiationStrategy.DefaultArgumentsConstructor
       : InstantiationStrategy.UninitializedObject;
+  }
+
+  /// <summary>
+  /// The public constructor to call with every argument defaulted, so the
+  /// type's property initializers run: the one with the fewest parameters,
+  /// skipping a record's copy constructor and any by-ref or pointer parameter.
+  /// </summary>
+  private static ConstructorInfo? DefaultArgumentsConstructorOf(Type type) =>
+    type.GetConstructors()
+      .Where(c =>
+        c.GetParameters() is var ps
+        && !(ps.Length == 1 && ps[0].ParameterType == type)
+        && ps.All(p => !p.ParameterType.IsByRef && !p.ParameterType.IsPointer)
+      )
+      .OrderBy(c => c.GetParameters().Length)
+      .FirstOrDefault();
+
+  private static T CreateViaDefaultArguments<T>()
+  {
+    var factory = (Func<T>)_factoryCache.GetOrAdd(typeof(T), CompileDefaultArgumentsFactory<T>);
+    try
+    {
+      return factory();
+    }
+    catch (Exception)
+    {
+      // The constructor rejected default arguments (a null guard, say); fall
+      // back to allocating without it from now on.
+      _strategyCache[typeof(T)] = InstantiationStrategy.UninitializedObject;
+      return CreateUninitializedObject<T>();
+    }
+  }
+
+  private static Func<T> CompileDefaultArgumentsFactory<T>(Type type)
+  {
+    var constructor = DefaultArgumentsConstructorOf(type)!;
+    var arguments = constructor
+      .GetParameters()
+      .Select(p => (Expression)Expression.Default(p.ParameterType));
+    return Expression.Lambda<Func<T>>(Expression.New(constructor, arguments)).Compile();
   }
 
   private static T CreateViaConstructor<T>()
@@ -94,5 +146,6 @@ public static class SchemaActivator
   {
     ParameterlessConstructor = 0,
     UninitializedObject = 1,
+    DefaultArgumentsConstructor = 2,
   }
 }

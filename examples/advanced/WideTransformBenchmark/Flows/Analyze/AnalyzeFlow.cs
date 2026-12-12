@@ -17,18 +17,23 @@ namespace WideTransformBenchmark.Flows.Analyze;
 public static class AnalyzeFlow
 {
   public static BuiltFlow Create(Catalog catalog) =>
-    FlowBuilder.CreateFlow("Analyze", flow =>
-    {
-      flow.AddStep<IEnumerable<BenchmarkMeasurement>, IEnumerable<BenchmarkComparison>>(
-        label: "BuildComparison",
-        transform: BuildComparisonStep.Create(),
-        inputs: catalog.Measurements,
-        outputs: catalog.BenchmarkSummary);
+    FlowBuilder.CreateFlow(
+      "Analyze",
+      flow =>
+      {
+        flow.AddStep<IEnumerable<BenchmarkMeasurement>, IEnumerable<BenchmarkComparison>>(
+          label: "BuildComparison",
+          transform: BuildComparisonStep.Create(),
+          inputs: catalog.Measurements,
+          outputs: catalog.BenchmarkSummary
+        );
 
-      flow.AddStep<IEnumerable<BenchmarkComparison>, string, byte[]>(
-        label: "RenderBenchmarkReport",
-        transform: RenderBenchmarkReportStep.Create(),
-        inputs: (catalog.BenchmarkSummary, catalog.BenchmarkReportTemplate),
-        outputs: catalog.BenchmarkReport);
-    });
+        flow.AddStep<IEnumerable<BenchmarkComparison>, string, byte[]>(
+          label: "RenderBenchmarkReport",
+          transform: RenderBenchmarkReportStep.Create(),
+          inputs: (catalog.BenchmarkSummary, catalog.BenchmarkReportTemplate),
+          outputs: catalog.BenchmarkReport
+        );
+      }
+    );
 }

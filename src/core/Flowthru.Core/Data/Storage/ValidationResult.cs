@@ -3,7 +3,7 @@ namespace Flowthru.Data.Storage;
 /// <summary>
 /// Result of inspecting a catalog item — a list of <see cref="ValidationError"/>s
 /// (empty = valid). Storage adapters return <c>FlowIO&lt;ValidationResult&gt;</c>
-/// from <see cref="IStorageAdapter{T}.InspectShallow"/> and friends.
+/// from <see cref="IStorageAdapter{T}.ProbeSample"/> and friends.
 /// </summary>
 /// <remarks>
 /// <para>

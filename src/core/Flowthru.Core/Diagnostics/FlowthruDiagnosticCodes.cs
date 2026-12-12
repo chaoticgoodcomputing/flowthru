@@ -61,6 +61,29 @@ public static class FlowthruDiagnosticCodes
   public const string PreFlightRegistrationCheckFailed = "FT3006";
   public const string PreFlightDuplicateLabel = "FT3007";
   public const string PreFlightBulkTransferRungUnavailable = "FT3008";
+  public const string PreFlightCheckFailed = "FT3009";
+  public const string PreFlightConstraintUnsatisfied = "FT3010";
+  public const string PreFlightBindingFailed = "FT3011";
+  public const string PreFlightUnknownEnvironment = "FT3012";
+  public const string PreFlightReadOnlyItemWritten = "FT3013";
+  public const string PreFlightCacheManifestRefused = "FT3014";
+  public const string PreFlightCheckUnhonorable = "FT3015";
+  public const string PreFlightSliceMatchesNothing = "FT3016";
+  public const string PreFlightOverrideReachesNothing = "FT3017";
+  public const string PreFlightRootOverrideReachesNothing = "FT3018";
+  public const string PreFlightRootUnbound = "FT3019";
+  public const string PreFlightStateNeedsMigration = "FT3020";
+  public const string PreFlightRecordedMetadataRefused = "FT3021";
+  public const string PreFlightPublishRungUnavailable = "FT3022";
+  public const string PreFlightTransientItemUndeletable = "FT3023";
+  public const string PreFlightProvisioningFailed = "FT3024";
+  public const string PreFlightStagedWriteMix = "FT3025";
+  public const string PreFlightStateLocked = "FT3030";
+  public const string PreFlightStateStoreCannotLock = "FT3031";
+  public const string PreFlightStateLockFailed = "FT3032";
+  public const string PreFlightRecordedMetadataNotPersistent = "FT3033";
+  public const string PreFlightStateStoreUnusable = "FT3034";
+  public const string PreFlightStateLockUnsafe = "FT3040";
 
   // ── FT4xxx — runtime failures ───────────────────────────────────────────
 
@@ -70,6 +93,9 @@ public static class FlowthruDiagnosticCodes
   public const string RuntimeInvariantViolated = "FT4004";
   public const string RuntimeSchemaMismatch = "FT4005";
   public const string RuntimeConstraintViolated = "FT4006";
+  public const string RuntimeCheckFailed = "FT4007";
+  public const string RuntimeUpstreamFailed = "FT4008";
+  public const string RuntimeStateLockLost = "FT4011";
 
   // ── FT5xxx — warnings ───────────────────────────────────────────────────
 

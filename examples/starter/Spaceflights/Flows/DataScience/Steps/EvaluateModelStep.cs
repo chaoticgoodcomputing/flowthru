@@ -56,7 +56,10 @@ public static class EvaluateModelStep
 
       logger.LogInformation(
         "Evaluated on {Count} test rows: R²={R2:F3}, MAE={MAE:F2}, MaxError={MaxError:F2}",
-        data.Count, r2, mae, maxError
+        data.Count,
+        r2,
+        mae,
+        maxError
       );
 
       // Create prediction pairs for visualization
@@ -104,7 +107,7 @@ public static class EvaluateModelStep
       (double)features.ReviewScoresRating,
     };
 
-    for (int i = 0; i < model.Coefficients.Length; i++)
+    for (int i = 0; i < model.Coefficients.Count; i++)
     {
       prediction += model.Coefficients[i] * featureValues[i];
     }

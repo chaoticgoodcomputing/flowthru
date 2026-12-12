@@ -5,6 +5,7 @@ using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,7 +18,7 @@ namespace Flowthru.Core.Tests.Flow;
 /// identity step <c>AddBulkTransfer</c> wires between two endpoint items,
 /// the pre-flight rung negotiation (native selection for matched
 /// capability pairs, visible streaming fallback otherwise), the native
-/// rung's byte passthrough, and the <c>RequireNative</c> pre-flight
+/// rung's byte passthrough, and the in-place transfer's pre-flight
 /// error.
 /// </summary>
 [TestFixture]
@@ -37,7 +38,13 @@ public class AddBulkTransferTests
   {
     if (Directory.Exists(_tempDir))
     {
-      try { Directory.Delete(_tempDir, recursive: true); } catch { /* best-effort */ }
+      try
+      {
+        Directory.Delete(_tempDir, recursive: true);
+      }
+      catch
+      { /* best-effort */
+      }
     }
   }
 
@@ -51,16 +58,28 @@ public class AddBulkTransferTests
     var source = new StubStreamingSource<TestRow>("orders");
     var target = new StubSinkTarget<TestRow>("warehouse");
 
-    var flow = FlowBuilder.CreateFlow("TransferWiring", p => p.AddBulkTransfer(source, target));
+    var flow = FlowBuilder.CreateFlow(
+      "TransferWiring",
+      p => p.AddBulkTransfer(source.Item, target.Item)
+    );
 
-    Assert.That(flow.Steps, Has.Count.EqualTo(1),
-      "AddBulkTransfer should emit exactly one on-DAG step.");
+    Assert.That(
+      flow.Steps,
+      Has.Count.EqualTo(1),
+      "AddBulkTransfer should emit exactly one on-DAG step."
+    );
     var step = flow.Steps[0];
     Assert.That(step.Label, Is.EqualTo("BulkTransfer_orders_to_warehouse"));
-    Assert.That(step.Inputs.Single().Label, Is.EqualTo("orders"),
-      "The step's input should be the source endpoint, sharing the source item's label.");
-    Assert.That(step.Outputs.Single().Label, Is.EqualTo("warehouse"),
-      "The step's output should be the target endpoint, sharing the target item's label.");
+    Assert.That(
+      step.Inputs.Single().Label,
+      Is.EqualTo("orders"),
+      "The step's input should be the source endpoint, sharing the source item's label."
+    );
+    Assert.That(
+      step.Outputs.Single().Label,
+      Is.EqualTo("warehouse"),
+      "The step's output should be the target endpoint, sharing the target item's label."
+    );
   }
 
   [Test]
@@ -69,7 +88,9 @@ public class AddBulkTransferTests
     // A real composed JSON source (streams via ISupportsStreamingView)
     // into a sink-capable target — the streaming fallback end-to-end.
     var path = Path.Combine(_tempDir, "orders.json");
-    var source = ItemFactory.Enumerable.Json<TestRow>("orders", path);
+    var source = TestItems.Bind(
+      Item.Of<IEnumerable<TestRow>>("orders").Streamable().Bind(b => b.Json().AtPath(path))
+    );
     var rows = new[]
     {
       new TestRow { Id = 1, Name = "alpha" },
@@ -79,7 +100,7 @@ public class AddBulkTransferTests
     await source.Save(rows).Run();
 
     var target = new StubSinkTarget<TestRow>("warehouse", batchSize: 2);
-    var flow = FlowBuilder.CreateFlow("TransferRun", p => p.AddBulkTransfer(source, target));
+    var flow = FlowBuilder.CreateFlow("TransferRun", p => p.AddBulkTransfer(source, target.Item));
 
     var result = await flow.RunAsync();
 
@@ -96,13 +117,22 @@ public class AddBulkTransferTests
     var source = new StubStreamingSource<TestRow>("orders", dependencies: new[] { sourceDep });
     var target = new StubSinkTarget<TestRow>("warehouse", dependencies: new[] { targetDep });
 
-    var flow = FlowBuilder.CreateFlow("TransferConflicts", p => p.AddBulkTransfer(source, target));
+    var flow = FlowBuilder.CreateFlow(
+      "TransferConflicts",
+      p => p.AddBulkTransfer(source.Item, target.Item)
+    );
     var keys = ConflictKeys.Of(flow.Steps.Single()).ToList();
 
-    Assert.That(keys, Does.Contain((sourceDep, ConflictOp.Read)),
-      "The transfer step should inherit the source endpoint's dependency as a read.");
-    Assert.That(keys, Does.Contain((targetDep, ConflictOp.Write)),
-      "The transfer step should inherit the target endpoint's dependency as a write.");
+    Assert.That(
+      keys,
+      Does.Contain((sourceDep, ConflictOp.Read)),
+      "The transfer step should inherit the source endpoint's dependency as a read."
+    );
+    Assert.That(
+      keys,
+      Does.Contain((targetDep, ConflictOp.Write)),
+      "The transfer step should inherit the target endpoint's dependency as a write."
+    );
   }
 
   // ===========================================================================
@@ -116,15 +146,87 @@ public class AddBulkTransferTests
     var source = new StubStreamingSource<TestRow>("orders");
     var target = new StubSinkTarget<TestRow>("warehouse");
 
-    var negotiation = BulkTransferNegotiation.Negotiate(source, target);
+    var negotiation = BulkTransferNegotiation.Negotiate(source.Item, target.Item);
 
     Assert.That(negotiation.IsValid, Is.True);
     var decision = ((Validated<PreFlightError, BulkTransferDecision>.Valid)negotiation).Value;
     Assert.That(decision.Rung, Is.EqualTo(BulkTransferRung.Streaming));
-    Assert.That(decision.Reason, Does.Contain("streaming fallback"),
-      "The decision must say the streaming fallback was selected.");
-    Assert.That(decision.Reason, Does.Contain("no native capability pair"),
-      "The decision must say why native was unavailable — a downgrade is never silent.");
+    Assert.That(
+      decision.Reason,
+      Does.Contain("streaming fallback"),
+      "The decision must say the streaming fallback was selected."
+    );
+    Assert.That(
+      decision.Reason,
+      Does.Contain("no native capability pair"),
+      "The decision must say why native was unavailable — a downgrade is never silent."
+    );
+  }
+
+  [Test]
+  public void Negotiate_ADeclaredSourceThatDoesNotOptIntoStreaming_HasNoStreamingRung()
+  {
+    // JSON streams, but the declaration didn't ask for it: negotiation reads
+    // the declared capabilities, not the adapter's type.
+    var source = TestItems.Bind(
+      Item.Of<IEnumerable<TestRow>>("orders")
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("orders.json"))
+    );
+    var target = new StubSinkTarget<TestRow>("warehouse");
+
+    var negotiation = BulkTransferNegotiation.Negotiate(source, target.Item);
+
+    var error = (PreFlightError.BulkTransferRungUnavailable)
+      ((Validated<PreFlightError, BulkTransferDecision>.Invalid)negotiation).Errors.Single();
+    Assert.That(error.Detail, Does.Contain("'orders'").And.Contain(".Streamable()"));
+  }
+
+  [Test]
+  public void Negotiate_ADeclaredTargetThatDoesNotOptIntoAStreamingSink_HasNoStreamingRung()
+  {
+    var source = new StubStreamingSource<TestRow>("orders");
+    var sinkAdapter = new StubSinkTarget<TestRow>("adapter");
+    var undeclared = TestItems.Over<IEnumerable<TestRow>>(
+      "warehouse",
+      new SinkAdapter(sinkAdapter)
+    );
+    var declared = TestItems.Bind(
+      Item.Of<IEnumerable<TestRow>>("warehouse")
+        .StreamingSink()
+        .Bind(_ => TestBindings.StreamingSink(new SinkAdapter(sinkAdapter)))
+    );
+
+    var refused = BulkTransferNegotiation.Negotiate(source.Item, undeclared);
+    var accepted = BulkTransferNegotiation.Negotiate(source.Item, declared);
+
+    var error = (PreFlightError.BulkTransferRungUnavailable)
+      ((Validated<PreFlightError, BulkTransferDecision>.Invalid)refused).Errors.Single();
+    Assert.That(error.Detail, Does.Contain("'warehouse'").And.Contain(".StreamingSink()"));
+    Assert.That(accepted.IsValid, Is.True);
+  }
+
+  /// <summary>A memory store whose adapter also takes rows through a streaming sink.</summary>
+  private sealed class SinkAdapter(StubSinkTarget<TestRow> target)
+    : IStorageAdapter<IEnumerable<TestRow>>,
+      ISupportsStreamingSink<TestRow>
+  {
+    private readonly MemoryStorageAdapter<IEnumerable<TestRow>> _inner = new();
+
+    public StorageTraits Traits => new();
+
+    public FlowIO<IEnumerable<TestRow>> Load() => _inner.Load();
+
+    public FlowIO<FlowUnit> Save(IEnumerable<TestRow> data) => _inner.Save(data);
+
+    public FlowIO<bool> Exists() => _inner.Exists();
+
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize) => _inner.ProbeSample(sampleSize);
+
+    public FlowIO<ValidationResult> ProbeAllRows() => _inner.ProbeAllRows();
+
+    public FlowIO<ValidationResult> ProbeWriteTarget() => _inner.ProbeWriteTarget();
+
+    public IFlowSink<TestRow> OpenStreamingSink() => target.OpenStreamingSink();
   }
 
   [Test]
@@ -133,20 +235,30 @@ public class AddBulkTransferTests
     // Both endpoints declare the same provider + wire format — the
     // native rung executes it, and the decision names the pairing so the
     // selection is exactly as visible as a downgrade would be.
-    var source = new StubStreamingSource<TestRow>("orders",
-      export: new StubBulkExport("postgresql", "pgcopy-binary"));
-    var target = new StubSinkTarget<TestRow>("warehouse",
-      import: new StubBulkImport("postgresql", "pgcopy-binary"));
+    var source = new StubStreamingSource<TestRow>(
+      "orders",
+      export: new StubBulkExport("postgresql", "pgcopy-binary")
+    );
+    var target = new StubSinkTarget<TestRow>(
+      "warehouse",
+      import: new StubBulkImport("postgresql", "pgcopy-binary")
+    );
 
-    var negotiation = BulkTransferNegotiation.Negotiate(source, target);
+    var negotiation = BulkTransferNegotiation.Negotiate(source.Item, target.Item);
 
     Assert.That(negotiation.IsValid, Is.True);
     var decision = ((Validated<PreFlightError, BulkTransferDecision>.Valid)negotiation).Value;
     Assert.That(decision.Rung, Is.EqualTo(BulkTransferRung.Native));
-    Assert.That(decision.Reason, Does.Contain("native rung selected"),
-      "The decision must say the native rung was selected.");
-    Assert.That(decision.Reason, Does.Contain("postgresql/pgcopy-binary"),
-      "The decision must name the capability pairing it matched on.");
+    Assert.That(
+      decision.Reason,
+      Does.Contain("native rung selected"),
+      "The decision must say the native rung was selected."
+    );
+    Assert.That(
+      decision.Reason,
+      Does.Contain("postgresql/pgcopy-binary"),
+      "The decision must name the capability pairing it matched on."
+    );
   }
 
   [Test]
@@ -155,10 +267,11 @@ public class AddBulkTransferTests
     // A matched pair executes natively, so the endpoints' inability to
     // stream/sink must not block negotiation — the native rung never
     // touches those capabilities.
-    var source = new NonStreamingBulkSource<TestRow>("orders",
-      new StubBulkExport("postgresql", "pgcopy-binary"));
-    var target = new NonSinkBulkTarget<TestRow>("warehouse",
-      new StubBulkImport("postgresql", "pgcopy-binary"));
+    var source = NonStreamingBulkSource(
+      "orders",
+      new StubBulkExport("postgresql", "pgcopy-binary")
+    );
+    var target = NonSinkBulkTarget("warehouse", new StubBulkImport("postgresql", "pgcopy-binary"));
 
     var negotiation = BulkTransferNegotiation.Negotiate(source, target);
 
@@ -168,14 +281,60 @@ public class AddBulkTransferTests
   }
 
   [Test]
+  public void Negotiate_SourceThatDeclinesExport_SelectsStreamingFallback_AndSaysSo()
+  {
+    // A source that reads part of its store (a filtered query) declines to
+    // export: a whole-store export would carry rows the item doesn't show.
+    var source = new StubStreamingSource<TestRow>(
+      "orders",
+      export: new StubBulkExport("postgresql", "pgcopy-binary", supportsExport: false)
+    );
+    var target = new StubSinkTarget<TestRow>(
+      "warehouse",
+      import: new StubBulkImport("postgresql", "pgcopy-binary")
+    );
+
+    var negotiation = BulkTransferNegotiation.Negotiate(source.Item, target.Item);
+
+    Assert.That(negotiation.IsValid, Is.True);
+    var decision = ((Validated<PreFlightError, BulkTransferDecision>.Valid)negotiation).Value;
+    Assert.That(decision.Rung, Is.EqualTo(BulkTransferRung.Streaming));
+    Assert.That(decision.Reason, Does.Contain("source 'orders' declines bulk export"));
+  }
+
+  [Test]
+  public void InPlaceTransfer_SourceThatDeclinesExport_FailsNegotiation()
+  {
+    var source = new StubStreamingSource<TestRow>(
+      "orders",
+      export: new StubBulkExport("postgresql", "pgcopy-binary", supportsExport: false)
+    );
+    var target = new StubSinkTarget<TestRow>(
+      "warehouse",
+      import: new StubBulkImport("postgresql", "pgcopy-binary")
+    );
+
+    var step = InPlaceTransfer(source.Item, target.Item);
+
+    var error = ((Validated<PreFlightError, BulkTransferDecision>.Invalid)step.Negotiation)
+      .Errors.Cast<PreFlightError.BulkTransferRungUnavailable>()
+      .Single();
+    Assert.That(error.Detail, Does.Contain("declines bulk export"));
+  }
+
+  [Test]
   public void Negotiate_MismatchedCapabilityPair_ReportsTheIncompatibility()
   {
-    var source = new StubStreamingSource<TestRow>("orders",
-      export: new StubBulkExport("postgresql", "pgcopy-binary"));
-    var target = new StubSinkTarget<TestRow>("warehouse",
-      import: new StubBulkImport("mysql", "mysqldump"));
+    var source = new StubStreamingSource<TestRow>(
+      "orders",
+      export: new StubBulkExport("postgresql", "pgcopy-binary")
+    );
+    var target = new StubSinkTarget<TestRow>(
+      "warehouse",
+      import: new StubBulkImport("mysql", "mysqldump")
+    );
 
-    var negotiation = BulkTransferNegotiation.Negotiate(source, target);
+    var negotiation = BulkTransferNegotiation.Negotiate(source.Item, target.Item);
 
     Assert.That(negotiation.IsValid, Is.True);
     var decision = ((Validated<PreFlightError, BulkTransferDecision>.Valid)negotiation).Value;
@@ -186,57 +345,109 @@ public class AddBulkTransferTests
   }
 
   // ===========================================================================
-  // RequireNative — passes for a matched pair, pre-flight error otherwise
+  // In-place transfer — native or a pre-flight error, never the fallback
   // ===========================================================================
 
   [Test]
-  public void Negotiate_RequireNative_FailsForHeterogeneousPairs_AndPassesForMatchedPairs()
+  public void InPlace_OnAnEndpointWithNoInPlaceCapability_ThrowsAtWireUp()
   {
-    var options = new BulkTransferOptions { RequireNative = true };
-
-    // Heterogeneous pair: no capabilities anywhere — a pre-flight error.
-    var plain = BulkTransferNegotiation.Negotiate(
-      new StubStreamingSource<TestRow>("orders"),
-      new StubSinkTarget<TestRow>("warehouse"),
-      options
+    var ex = Assert.Throws<InvalidOperationException>(
+      () => new StubStreamingSource<TestRow>("orders").Item.InPlace()
     );
-    Assert.That(plain.IsValid, Is.False,
-      "RequireNative must fail pre-flight when neither endpoint declares a capability.");
-    var errors = ((Validated<PreFlightError, BulkTransferDecision>.Invalid)plain).Errors;
-    Assert.That(errors.Single(), Is.InstanceOf<PreFlightError.BulkTransferRungUnavailable>());
-    Assert.That(errors.Single().Message, Does.Contain("RequireNative"));
-
-    // Mismatched capabilities — also a pre-flight error, naming both sides.
-    var mismatched = BulkTransferNegotiation.Negotiate(
-      new StubStreamingSource<TestRow>("orders", export: new StubBulkExport("postgresql", "pgcopy-binary")),
-      new StubSinkTarget<TestRow>("warehouse", import: new StubBulkImport("mysql", "mysqldump")),
-      options
-    );
-    Assert.That(mismatched.IsValid, Is.False,
-      "RequireNative must fail pre-flight when the capability pair is incompatible.");
-
-    // Matched pair — RequireNative passes and the native rung is selected.
-    var matched = BulkTransferNegotiation.Negotiate(
-      new StubStreamingSource<TestRow>("orders", export: new StubBulkExport("postgresql", "pgcopy-binary")),
-      new StubSinkTarget<TestRow>("warehouse", import: new StubBulkImport("postgresql", "pgcopy-binary")),
-      options
-    );
-    Assert.That(matched.IsValid, Is.True,
-      "RequireNative must pass pre-flight for a matched capability pair.");
-    var decision = ((Validated<PreFlightError, BulkTransferDecision>.Valid)matched).Value;
-    Assert.That(decision.Rung, Is.EqualTo(BulkTransferRung.Native));
+    Assert.That(ex!.Message, Does.Contain("'orders'"));
   }
 
   [Test]
-  public async Task PreFlightPipeline_RequireNative_SurfacesRungUnavailable_AtHermeticScope()
+  public void InPlaceTransfer_WithATargetThatCantImport_ThrowsAtWireUp()
+  {
+    var source = new StubStreamingSource<TestRow>(
+      "orders",
+      export: new StubBulkExport("postgresql", "pgcopy-binary")
+    );
+
+    // The source is in place, but can't be a transfer's target.
+    var ex = Assert.Throws<InvalidOperationException>(
+      () =>
+        FlowBuilder.CreateFlow(
+          "t",
+          p => p.AddBulkTransfer(source.Item.InPlace(), source.Item.InPlace())
+        )
+    );
+    Assert.That(ex!.Message, Does.Contain(".BulkImportable()"));
+  }
+
+  [Test]
+  public void InPlaceTransfer_FailsForMismatchedPairs_AndRunsNativelyForMatchedPairs()
+  {
+    var mismatched = InPlaceTransfer(
+      new StubStreamingSource<TestRow>(
+        "orders",
+        export: new StubBulkExport("postgresql", "pgcopy-binary")
+      ).Item,
+      new StubSinkTarget<TestRow>(
+        "warehouse",
+        import: new StubBulkImport("mysql", "mysqldump")
+      ).Item
+    );
+    Assert.That(
+      mismatched.Negotiation.IsValid,
+      Is.False,
+      "An in-place transfer must fail pre-flight when the capability pair is incompatible."
+    );
+    var error = (
+      (Validated<PreFlightError, BulkTransferDecision>.Invalid)mismatched.Negotiation
+    ).Errors.Single();
+    Assert.That(error.Message, Does.Contain("capability pair incompatible"));
+
+    var matched = InPlaceTransfer(
+      new StubStreamingSource<TestRow>(
+        "orders",
+        export: new StubBulkExport("postgresql", "pgcopy-binary")
+      ).Item,
+      new StubSinkTarget<TestRow>(
+        "warehouse",
+        import: new StubBulkImport("postgresql", "pgcopy-binary")
+      ).Item
+    );
+    var decision = (
+      (Validated<PreFlightError, BulkTransferDecision>.Valid)matched.Negotiation
+    ).Value;
+    Assert.That(decision.Rung, Is.EqualTo(BulkTransferRung.Native));
+  }
+
+  /// <summary>An in-place transfer step between <paramref name="source"/> and <paramref name="target"/>.</summary>
+  private static IBulkTransferEndpoint InPlaceTransfer(
+    IItem<IEnumerable<TestRow>> source,
+    IItem<IEnumerable<TestRow>> target
+  ) =>
+    FlowBuilder
+      .CreateFlow("t", p => p.AddBulkTransfer(source.InPlace(), target.InPlace()))
+      .Steps.OfType<IBulkTransferEndpoint>()
+      .Single();
+
+  /// <summary>Endpoints whose capabilities don't pair: postgres out, mysql in.</summary>
+  private static (
+    StubStreamingSource<TestRow> Source,
+    StubSinkTarget<TestRow> Target
+  ) Mismatched() =>
+    (
+      new StubStreamingSource<TestRow>(
+        "orders",
+        export: new StubBulkExport("postgresql", "pgcopy-binary")
+      ),
+      new StubSinkTarget<TestRow>("warehouse", import: new StubBulkImport("mysql", "mysqldump"))
+    );
+
+  [Test]
+  public async Task PreFlightPipeline_InPlaceTransfer_SurfacesRungUnavailable_AtHermeticScope()
   {
     // Negotiation is zero-I/O, so an offline (hermetic) smoke test must
-    // still catch a transfer whose required rung is unavailable.
-    var flow = FlowBuilder.CreateFlow("TransferPreflight", p => p.AddBulkTransfer(
-      new StubStreamingSource<TestRow>("orders"),
-      new StubSinkTarget<TestRow>("warehouse"),
-      new BulkTransferOptions { RequireNative = true }
-    ));
+    // still catch an in-place transfer whose native rung is unavailable.
+    var (source, target) = Mismatched();
+    var flow = FlowBuilder.CreateFlow(
+      "TransferPreflight",
+      p => p.AddBulkTransfer(source.Item.InPlace(), target.Item.InPlace())
+    );
 
     var result = await PreFlightPipeline.Run(flow, scope: PreFlightScope.Hermetic).Run();
     var inner = ((EffResult<Validated<PreFlightError, FlowUnit>>.Success)result).Value;
@@ -253,12 +464,11 @@ public class AddBulkTransferTests
     // BuiltFlow.RunAsync skips pre-flight entirely; the endpoints re-check
     // the (cached) negotiation at execution time so a host that opted out
     // of validation still fails fast instead of transferring anyway.
-    var target = new StubSinkTarget<TestRow>("warehouse");
-    var flow = FlowBuilder.CreateFlow("TransferNoPreflight", p => p.AddBulkTransfer(
-      new StubStreamingSource<TestRow>("orders"),
-      target,
-      new BulkTransferOptions { RequireNative = true }
-    ));
+    var (source, target) = Mismatched();
+    var flow = FlowBuilder.CreateFlow(
+      "TransferNoPreflight",
+      p => p.AddBulkTransfer(source.Item.InPlace(), target.Item.InPlace())
+    );
 
     var result = await flow.RunAsync();
 
@@ -285,45 +495,84 @@ public class AddBulkTransferTests
     var source = new StubStreamingSource<TestRow>("orders", export: export);
     var target = new StubSinkTarget<TestRow>("warehouse", import: import);
 
-    var flow = FlowBuilder.CreateFlow("NativeTransfer", p => p.AddBulkTransfer(source, target));
+    var flow = FlowBuilder.CreateFlow(
+      "NativeTransfer",
+      p => p.AddBulkTransfer(source.Item, target.Item)
+    );
     var result = await flow.RunAsync();
 
-    Assert.That(result.IsSuccess, Is.True,
+    Assert.That(
+      result.IsSuccess,
+      Is.True,
       "The native transfer should complete. Failures: "
-      + string.Join(" | ", result.StepResults.OfType<StepResult.Failed>().Select(f => f.Error.Message)));
-    Assert.That(import.Channel.Bytes, Is.EqualTo(payload),
-      "Every exported byte must arrive at the import channel unchanged.");
-    Assert.That(import.Channel.Completed, Is.True,
-      "The pump must complete the import channel after the full payload.");
-    Assert.That(import.Channel.Disposed, Is.True,
-      "The import channel must be disposed on the success path too.");
-    Assert.That(export.StreamDisposed, Is.True,
-      "The export stream must be disposed on the success path too.");
-    Assert.That(source.StreamOpened, Is.False,
-      "The native rung must not open the row-level streaming view — bytes only.");
-    Assert.That(target.Sink.Rows, Is.Empty,
-      "No CLR row may materialise on the native rung.");
+        + string.Join(
+          " | ",
+          result.StepResults.OfType<StepResult.Failed>().Select(f => f.Error.Message)
+        )
+    );
+    Assert.That(
+      import.Channel.Bytes,
+      Is.EqualTo(payload),
+      "Every exported byte must arrive at the import channel unchanged."
+    );
+    Assert.That(
+      import.Channel.Completed,
+      Is.True,
+      "The pump must complete the import channel after the full payload."
+    );
+    Assert.That(
+      import.Channel.Disposed,
+      Is.True,
+      "The import channel must be disposed on the success path too."
+    );
+    Assert.That(
+      export.StreamDisposed,
+      Is.True,
+      "The export stream must be disposed on the success path too."
+    );
+    Assert.That(
+      source.StreamOpened,
+      Is.False,
+      "The native rung must not open the row-level streaming view — bytes only."
+    );
+    Assert.That(target.Sink.Rows, Is.Empty, "No CLR row may materialise on the native rung.");
   }
 
   [Test]
   public async Task NativeRung_ExportFailure_AbortsTheImport_AndDisposesBothChannels()
   {
-    var export = new StubBulkExport("postgresql", "pgcopy-binary",
-      payload: new byte[200_000], failAfterBytes: 100_000);
+    var export = new StubBulkExport(
+      "postgresql",
+      "pgcopy-binary",
+      payload: new byte[200_000],
+      failAfterBytes: 100_000
+    );
     var import = new StubBulkImport("postgresql", "pgcopy-binary");
     var source = new StubStreamingSource<TestRow>("orders", export: export);
     var target = new StubSinkTarget<TestRow>("warehouse", import: import);
 
-    var flow = FlowBuilder.CreateFlow("NativeTransferFailure", p => p.AddBulkTransfer(source, target));
+    var flow = FlowBuilder.CreateFlow(
+      "NativeTransferFailure",
+      p => p.AddBulkTransfer(source.Item, target.Item)
+    );
     var result = await flow.RunAsync();
 
     Assert.That(result.HasFailures, Is.True, "A mid-pump export failure must fail the transfer.");
-    Assert.That(import.Channel.Completed, Is.False,
-      "The import channel must NOT be completed after a failed pump.");
-    Assert.That(import.Channel.Disposed, Is.True,
-      "The import channel must be disposed (abort signal) on the failure path.");
-    Assert.That(export.StreamDisposed, Is.True,
-      "The export stream must be disposed on the failure path.");
+    Assert.That(
+      import.Channel.Completed,
+      Is.False,
+      "The import channel must NOT be completed after a failed pump."
+    );
+    Assert.That(
+      import.Channel.Disposed,
+      Is.True,
+      "The import channel must be disposed (abort signal) on the failure path."
+    );
+    Assert.That(
+      export.StreamDisposed,
+      Is.True,
+      "The export stream must be disposed on the failure path."
+    );
   }
 
   [Test]
@@ -334,15 +583,24 @@ public class AddBulkTransferTests
     var source = new StubStreamingSource<TestRow>("orders", export: export);
     var target = new StubSinkTarget<TestRow>("warehouse", import: import);
 
-    var flow = FlowBuilder.CreateFlow("NativeTransferOpenFailure", p => p.AddBulkTransfer(source, target));
+    var flow = FlowBuilder.CreateFlow(
+      "NativeTransferOpenFailure",
+      p => p.AddBulkTransfer(source.Item, target.Item)
+    );
     var result = await flow.RunAsync();
 
     Assert.That(result.HasFailures, Is.True);
-    Assert.That(export.StreamDisposed, Is.True,
-      "An already-open export stream must be released when the import side fails to open.");
+    Assert.That(
+      export.StreamDisposed,
+      Is.True,
+      "An already-open export stream must be released when the import side fails to open."
+    );
     var failure = (RuntimeError.StepFailed)result.FirstFailure!.Error;
-    Assert.That(failure.Cause.Message, Does.Contain("import refused"),
-      "The import capability's own typed error must survive to the surface.");
+    Assert.That(
+      failure.Cause.Message,
+      Does.Contain("import refused"),
+      "The import capability's own typed error must survive to the surface."
+    );
   }
 
   // ===========================================================================
@@ -355,15 +613,18 @@ public class AddBulkTransferTests
     // Memory-backed items can neither stream reads nor open a batch sink,
     // so the streaming fallback is infeasible on both ends — and both
     // problems must surface at once, not one per re-run.
-    var source = ItemFactory.Enumerable.Memory<TestRow>("orders");
-    var target = ItemFactory.Enumerable.Memory<TestRow>("warehouse");
+    var source = TestItems.Memory<IEnumerable<TestRow>>("orders");
+    var target = TestItems.Memory<IEnumerable<TestRow>>("warehouse");
 
     var negotiation = BulkTransferNegotiation.Negotiate(source, target);
 
     Assert.That(negotiation.IsValid, Is.False);
     var errors = ((Validated<PreFlightError, BulkTransferDecision>.Invalid)negotiation).Errors;
-    Assert.That(errors, Has.Count.EqualTo(2),
-      "Source-can't-stream and target-can't-sink are independent checks and must accumulate.");
+    Assert.That(
+      errors,
+      Has.Count.EqualTo(2),
+      "Source-can't-stream and target-can't-sink are independent checks and must accumulate."
+    );
     Assert.That(errors[0].Message, Does.Contain("'orders'"));
     Assert.That(errors[1].Message, Does.Contain("'warehouse'"));
   }
@@ -377,16 +638,25 @@ public class AddBulkTransferTests
   {
     var source = new StubStreamingSource<TestRow>("orders", fingerprint: "src-fp");
     var target = new StubSinkTarget<TestRow>("warehouse", fingerprint: "dst-fp");
-    var flow = FlowBuilder.CreateFlow("TransferFingerprints", p => p.AddBulkTransfer(source, target));
+    var flow = FlowBuilder.CreateFlow(
+      "TransferFingerprints",
+      p => p.AddBulkTransfer(source.Item, target.Item)
+    );
     var step = flow.Steps.Single();
 
     var sourceFingerprint = step.Inputs.Single().TryGetFingerprint();
     var targetFingerprint = step.Outputs.Single().TryGetFingerprint();
 
-    Assert.That(sourceFingerprint, Is.Not.Null,
-      "A fingerprintable source must stay fingerprintable through the transfer endpoint.");
-    Assert.That(targetFingerprint, Is.Not.Null,
-      "A fingerprintable target must stay fingerprintable through the transfer endpoint.");
+    Assert.That(
+      sourceFingerprint,
+      Is.Not.Null,
+      "A fingerprintable source must stay fingerprintable through the transfer endpoint."
+    );
+    Assert.That(
+      targetFingerprint,
+      Is.Not.Null,
+      "A fingerprintable target must stay fingerprintable through the transfer endpoint."
+    );
     var src = await sourceFingerprint!.Run();
     var dst = await targetFingerprint!.Run();
     Assert.That(((EffResult<string>.Success)src).Value, Is.EqualTo("src-fp"));
@@ -398,7 +668,10 @@ public class AddBulkTransferTests
   {
     var source = new StubStreamingSource<TestRow>("orders");
     var target = new StubSinkTarget<TestRow>("warehouse");
-    var flow = FlowBuilder.CreateFlow("TransferNoFingerprints", p => p.AddBulkTransfer(source, target));
+    var flow = FlowBuilder.CreateFlow(
+      "TransferNoFingerprints",
+      p => p.AddBulkTransfer(source.Item, target.Item)
+    );
     var step = flow.Steps.Single();
 
     Assert.That(step.Inputs.Single().TryGetFingerprint(), Is.Null);
@@ -413,8 +686,17 @@ public class AddBulkTransferTests
   public async Task FlowthruService_ReportsSelectedRung_InValidationOutput()
   {
     var path = Path.Combine(_tempDir, "orders.json");
-    var source = ItemFactory.Enumerable.Json<TestRow>("orders", path);
-    await source.Save(new[] { new TestRow { Id = 1, Name = "alpha" } }).Run();
+    var source = TestItems.Bind(
+      Item.Of<IEnumerable<TestRow>>("orders").Streamable().Bind(b => b.Json().AtPath(path))
+    );
+    await source
+      .Save(
+        new[]
+        {
+          new TestRow { Id = 1, Name = "alpha" },
+        }
+      )
+      .Run();
     var target = new StubSinkTarget<TestRow>("warehouse");
 
     var capture = new CapturingLoggerProvider();
@@ -422,39 +704,58 @@ public class AddBulkTransferTests
     services.AddLogging(b => b.AddProvider(capture).SetMinimumLevel(LogLevel.Trace));
     services.AddFlowthru(b =>
     {
-      b.RegisterFlow("transfer", () =>
-        FlowBuilder.CreateFlow("transfer", p => p.AddBulkTransfer(source, target)));
+      b.RegisterFlow(
+        "transfer",
+        () => FlowBuilder.CreateFlow("transfer", p => p.AddBulkTransfer(source, target.Item))
+      );
     });
     await using var sp = services.BuildServiceProvider();
 
     var result = await sp.GetRequiredService<IFlowthruService>().RunAsync();
 
-    Assert.That(result.IsSuccess, Is.True,
+    Assert.That(
+      result.IsSuccess,
+      Is.True,
       "Transfer run should pass pre-flight and complete. Failures: "
-      + string.Join(" | ", result.StepResults.OfType<StepResult.Failed>().Select(f => f.Error.Message)));
+        + string.Join(
+          " | ",
+          result.StepResults.OfType<StepResult.Failed>().Select(f => f.Error.Message)
+        )
+    );
     var rungReport = capture.Entries.Where(e => e.Message.Contains("transfer rung")).ToList();
-    Assert.That(rungReport, Is.Not.Empty,
+    Assert.That(
+      rungReport,
+      Is.Not.Empty,
       "The selected rung must be reported in the run's validation output. Got: "
-      + string.Join(" | ", capture.Entries.Select(e => e.Message)));
-    Assert.That(rungReport.Single().Message, Does.Contain("Streaming"),
-      "The report must name the selected rung.");
-    Assert.That(rungReport.Single().Message, Does.Contain("no native capability pair"),
-      "The report must say why the fallback was selected — never a silent downgrade.");
+        + string.Join(" | ", capture.Entries.Select(e => e.Message))
+    );
+    Assert.That(
+      rungReport.Single().Message,
+      Does.Contain("Streaming"),
+      "The report must name the selected rung."
+    );
+    Assert.That(
+      rungReport.Single().Message,
+      Does.Contain("no native capability pair"),
+      "The report must say why the fallback was selected — never a silent downgrade."
+    );
   }
 
   [Test]
-  public async Task FlowthruService_RequireNative_FailsPreFlight_WithTransferLabel()
+  public async Task FlowthruService_InPlaceTransfer_FailsPreFlight_WithTransferLabel()
   {
-    var target = new StubSinkTarget<TestRow>("warehouse");
+    var (source, target) = Mismatched();
     var services = new ServiceCollection();
     services.AddFlowthru(b =>
     {
-      b.RegisterFlow("transfer", () =>
-        FlowBuilder.CreateFlow("transfer", p => p.AddBulkTransfer(
-          new StubStreamingSource<TestRow>("orders"),
-          target,
-          new BulkTransferOptions { RequireNative = true }
-        )));
+      b.RegisterFlow(
+        "transfer",
+        () =>
+          FlowBuilder.CreateFlow(
+            "transfer",
+            p => p.AddBulkTransfer(source.Item.InPlace(), target.Item.InPlace())
+          )
+      );
     });
     await using var sp = services.BuildServiceProvider();
 
@@ -462,9 +763,16 @@ public class AddBulkTransferTests
 
     Assert.That(result.HasFailures, Is.True);
     var failure = result.StepResults.OfType<StepResult.Failed>().Single();
-    Assert.That(failure.StepLabel, Is.EqualTo("preflight:transfer:BulkTransfer_orders_to_warehouse"),
-      "The pre-flight failure must be addressed to the transfer step.");
-    Assert.That(target.Sink.Rows, Is.Empty, "Pre-flight failure must stop the transfer from running.");
+    Assert.That(
+      failure.StepLabel,
+      Is.EqualTo("preflight:transfer:BulkTransfer_orders_to_warehouse"),
+      "The pre-flight failure must be addressed to the transfer step."
+    );
+    Assert.That(
+      target.Sink.Rows,
+      Is.Empty,
+      "Pre-flight failure must stop the transfer from running."
+    );
   }
 
   // ===========================================================================
@@ -472,6 +780,7 @@ public class AddBulkTransferTests
   // ===========================================================================
 
   public interface IStubSourceResource { }
+
   public interface IStubTargetResource { }
 
   /// <summary>
@@ -479,7 +788,7 @@ public class AddBulkTransferTests
   /// tracking stream, optionally failing after a byte threshold so pump
   /// failure paths can be exercised.
   /// </summary>
-  private sealed class StubBulkExport : ISupportsBulkExport
+  internal sealed class StubBulkExport : ISupportsBulkExport
   {
     private readonly byte[] _payload;
     private readonly long _failAfterBytes;
@@ -489,17 +798,20 @@ public class AddBulkTransferTests
       string bulkProvider,
       string bulkWireFormat,
       byte[]? payload = null,
-      long failAfterBytes = -1
+      long failAfterBytes = -1,
+      bool supportsExport = true
     )
     {
       BulkProvider = bulkProvider;
       BulkWireFormat = bulkWireFormat;
       _payload = payload ?? Array.Empty<byte>();
       _failAfterBytes = failAfterBytes;
+      SupportsBulkExport = supportsExport;
     }
 
     public string BulkProvider { get; }
     public string BulkWireFormat { get; }
+    public bool SupportsBulkExport { get; }
     public bool StreamDisposed => _stream?.Disposed ?? false;
 
     public FlowIO<Stream> OpenBulkExport() =>
@@ -510,7 +822,7 @@ public class AddBulkTransferTests
   /// Import capability double: records everything the pump writes into a
   /// <see cref="RecordingBulkImportChannel"/>, or fails on open.
   /// </summary>
-  private sealed class StubBulkImport : ISupportsBulkImport
+  internal sealed class StubBulkImport : ISupportsBulkImport
   {
     private readonly bool _failOnOpen;
 
@@ -527,9 +839,12 @@ public class AddBulkTransferTests
 
     public FlowIO<BulkImportChannel> OpenBulkImport() =>
       _failOnOpen
-        ? FlowIO.Fail<BulkImportChannel>(new RuntimeError.External(
+        ? FlowIO.Fail<BulkImportChannel>(
+          new RuntimeError.External(
             "StubBulkImport.OpenBulkImport",
-            new InvalidOperationException("import refused")))
+            new InvalidOperationException("import refused")
+          )
+        )
         : FlowIO.Pure<BulkImportChannel>(Channel);
   }
 
@@ -538,7 +853,7 @@ public class AddBulkTransferTests
   /// observable Completed/Disposed flags — the in-memory stand-in for a
   /// transactional importer.
   /// </summary>
-  private sealed class RecordingBulkImportChannel : BulkImportChannel
+  internal sealed class RecordingBulkImportChannel : BulkImportChannel
   {
     private readonly MemoryStream _buffer = new();
 
@@ -563,9 +878,14 @@ public class AddBulkTransferTests
     }
 
     public override void Flush() { }
-    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    public override int Read(byte[] buffer, int offset, int count) =>
+      throw new NotSupportedException();
+
     public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
     public override void SetLength(long value) => throw new NotSupportedException();
+
     public override void Write(byte[] buffer, int offset, int count) =>
       _buffer.Write(buffer, offset, count);
 
@@ -618,16 +938,21 @@ public class AddBulkTransferTests
       }
 
       var remaining = (int)Math.Min(count, _payload.Length - _position);
-      if (remaining <= 0) return 0;
+      if (remaining <= 0)
+        return 0;
       Array.Copy(_payload, _position, buffer, offset, remaining);
       _position += remaining;
       return remaining;
     }
 
     public override void Flush() { }
+
     public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
     public override void SetLength(long value) => throw new NotSupportedException();
-    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    public override void Write(byte[] buffer, int offset, int count) =>
+      throw new NotSupportedException();
 
     protected override void Dispose(bool disposing)
     {
@@ -643,76 +968,32 @@ public class AddBulkTransferTests
   }
 
   /// <summary>
-  /// A source that declares a bulk-export capability but cannot stream —
+  /// A source declared <c>.BulkExportable()</c> but not <c>.Streamable()</c> —
   /// legal for the native rung, infeasible for the streaming fallback.
   /// </summary>
-  private sealed class NonStreamingBulkSource<T> : IItem<IEnumerable<T>>
-    where T : notnull
-  {
-    private readonly ISupportsBulkExport _export;
-
-    public NonStreamingBulkSource(string label, ISupportsBulkExport export)
-    {
-      Label = label;
-      _export = export;
-    }
-
-    public string Label { get; }
-    public NodeTraits Traits => new();
-
-    public FlowIO<IEnumerable<T>> Load() => FlowIO.Pure(Enumerable.Empty<T>());
-    public FlowIO<FlowUnit> Save(IEnumerable<T> data) =>
-      FlowIO.Fail<FlowUnit>(new RuntimeError.External(
-        $"NonStreamingBulkSource[{Label}].Save", new InvalidOperationException("read-only stub")));
-    public FlowIO<bool> Exists() => FlowIO.Pure(true);
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) =>
-      FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectDeep() => FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
-    public ISupportsBulkExport? TryGetBulkExport() => _export;
-  }
+  private static IItem<IEnumerable<TestRow>> NonStreamingBulkSource(
+    string label,
+    ISupportsBulkExport export
+  ) => TestItems.Capable(label, new StubAdapter<TestRow>([]), bulkExport: export);
 
   /// <summary>
-  /// A target that declares a bulk-import capability but cannot sink —
+  /// A target declared <c>.BulkImportable()</c> but not <c>.StreamingSink()</c> —
   /// legal for the native rung, infeasible for the streaming fallback.
   /// </summary>
-  private sealed class NonSinkBulkTarget<T> : IItem<IEnumerable<T>>
-    where T : notnull
-  {
-    private readonly ISupportsBulkImport _import;
-
-    public NonSinkBulkTarget(string label, ISupportsBulkImport import)
-    {
-      Label = label;
-      _import = import;
-    }
-
-    public string Label { get; }
-    public NodeTraits Traits => new();
-
-    public FlowIO<IEnumerable<T>> Load() => FlowIO.Pure(Enumerable.Empty<T>());
-    public FlowIO<FlowUnit> Save(IEnumerable<T> data) => FlowIO.Pure(FlowUnit.Default);
-    public FlowIO<bool> Exists() => FlowIO.Pure(false);
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) =>
-      FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectDeep() => FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
-    public ISupportsBulkImport? TryGetBulkImport() => _import;
-  }
+  private static IItem<IEnumerable<TestRow>> NonSinkBulkTarget(
+    string label,
+    ISupportsBulkImport import
+  ) => TestItems.Capable(label, new StubAdapter<TestRow>([]), bulkImport: import);
 
   /// <summary>
-  /// A transfer source double: an eager item that also streams
-  /// (<see cref="ISupportsStreamingView{TRow}"/>) and can declare service
-  /// dependencies, a fingerprint, and a bulk-export capability.
+  /// A transfer source: a catalog item declared <c>.Streamable()</c> (and
+  /// <c>.BulkExportable()</c> when given an export) over a stub store that
+  /// can declare service dependencies and a fingerprint.
   /// </summary>
-  private sealed class StubStreamingSource<T> : IItem<IEnumerable<T>>, ISupportsStreamingView<T>
+  internal sealed class StubStreamingSource<T> : ISupportsStreamingView<T>
     where T : notnull
   {
     private readonly IReadOnlyList<T> _rows;
-    private readonly string? _fingerprint;
-    private readonly ISupportsBulkExport? _export;
 
     public StubStreamingSource(
       string label,
@@ -722,54 +1003,36 @@ public class AddBulkTransferTests
       ISupportsBulkExport? export = null
     )
     {
-      Label = label;
       _rows = rows ?? Array.Empty<T>();
-      ServiceDependencies = dependencies ?? Array.Empty<ServiceDependency>();
-      _fingerprint = fingerprint;
-      _export = export;
+      Item = TestItems.Capable(
+        label,
+        StubAdapter<T>.Of(_rows, dependencies, fingerprint),
+        streaming: this,
+        bulkExport: export
+      );
     }
 
-    public string Label { get; }
-    public NodeTraits Traits => new();
-    public IReadOnlyList<ServiceDependency> ServiceDependencies { get; }
+    /// <summary>The declared item.</summary>
+    public IItem<IEnumerable<T>> Item { get; }
 
     public bool StreamOpened { get; private set; }
 
-    public bool SupportsStreaming => true;
     public FlowSource<T> OpenStreamingSource()
     {
       StreamOpened = true;
       return FlowSource.FromEnumerable(_rows);
     }
-
-    public FlowIO<IEnumerable<T>> Load() => FlowIO.Pure<IEnumerable<T>>(_rows);
-    public FlowIO<FlowUnit> Save(IEnumerable<T> data) =>
-      FlowIO.Fail<FlowUnit>(new RuntimeError.External(
-        $"StubStreamingSource[{Label}].Save", new InvalidOperationException("read-only stub")));
-    public FlowIO<bool> Exists() => FlowIO.Pure(true);
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) =>
-      FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectDeep() => FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
-
-    public FlowIO<string>? TryGetFingerprint() =>
-      _fingerprint is null ? null : FlowIO.Pure(_fingerprint);
-    public ISupportsBulkExport? TryGetBulkExport() => _export;
   }
 
   /// <summary>
-  /// A transfer target double: an eager item that also opens a recording
-  /// batch sink (<see cref="ISupportsStreamingSink{TRow}"/>) and can
-  /// declare service dependencies, a fingerprint, and a bulk-import
-  /// capability.
+  /// A transfer target: a catalog item declared <c>.StreamingSink()</c> (and
+  /// <c>.BulkImportable()</c> when given an import) over a stub store that
+  /// records the rows it is sent and can declare service dependencies and a
+  /// fingerprint.
   /// </summary>
-  private sealed class StubSinkTarget<T> : IItem<IEnumerable<T>>, ISupportsStreamingSink<T>
+  internal sealed class StubSinkTarget<T> : ISupportsStreamingSink<T>
     where T : notnull
   {
-    private readonly string? _fingerprint;
-    private readonly ISupportsBulkImport? _import;
-
     public StubSinkTarget(
       string label,
       int batchSize = 2,
@@ -778,37 +1041,71 @@ public class AddBulkTransferTests
       ISupportsBulkImport? import = null
     )
     {
-      Label = label;
       Sink = new RecordingSink<T>(batchSize);
-      ServiceDependencies = dependencies ?? Array.Empty<ServiceDependency>();
-      _fingerprint = fingerprint;
-      _import = import;
+      Item = TestItems.Capable(
+        label,
+        StubAdapter<T>.Of(Sink.Rows, dependencies, fingerprint),
+        sink: this,
+        bulkImport: import
+      );
     }
 
-    public string Label { get; }
-    public NodeTraits Traits => new();
-    public IReadOnlyList<ServiceDependency> ServiceDependencies { get; }
+    /// <summary>The declared item.</summary>
+    public IItem<IEnumerable<T>> Item { get; }
+
     public RecordingSink<T> Sink { get; }
 
     public IFlowSink<T> OpenStreamingSink() => Sink;
-
-    public FlowIO<IEnumerable<T>> Load() => FlowIO.Pure<IEnumerable<T>>(Sink.Rows);
-    public FlowIO<FlowUnit> Save(IEnumerable<T> data) =>
-      FlowIO.Fail<FlowUnit>(new RuntimeError.External(
-        $"StubSinkTarget[{Label}].Save", new InvalidOperationException("sink-only stub")));
-    public FlowIO<bool> Exists() => FlowIO.Pure(false);
-    public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) =>
-      FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectDeep() => FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
-    public FlowIO<ValidationResult> Validate() => FlowIO.Pure(ValidationResult.Success());
-
-    public FlowIO<string>? TryGetFingerprint() =>
-      _fingerprint is null ? null : FlowIO.Pure(_fingerprint);
-    public ISupportsBulkImport? TryGetBulkImport() => _import;
   }
 
-  private sealed class RecordingSink<T> : IFlowSink<T>
+  /// <summary>A read-only store over fixed rows, with service dependencies.</summary>
+  internal class StubAdapter<T>(
+    IReadOnlyList<T> rows,
+    IReadOnlyList<ServiceDependency>? dependencies = null
+  ) : IStorageAdapter<IEnumerable<T>>, IHasServiceDependencies
+    where T : notnull
+  {
+    /// <summary>A stub store, fingerprintable when <paramref name="fingerprint"/> is given.</summary>
+    public static StubAdapter<T> Of(
+      IReadOnlyList<T> rows,
+      IReadOnlyList<ServiceDependency>? dependencies,
+      string? fingerprint
+    ) =>
+      fingerprint is null
+        ? new StubAdapter<T>(rows, dependencies)
+        : new Fingerprinted(rows, dependencies, fingerprint);
+
+    public StorageTraits Traits => new();
+
+    public IReadOnlyList<ServiceDependency> ServiceDependencies { get; } = dependencies ?? [];
+
+    public FlowIO<IEnumerable<T>> Load() => FlowIO.Pure<IEnumerable<T>>(rows);
+
+    public FlowIO<FlowUnit> Save(IEnumerable<T> data) =>
+      FlowIO.Fail<FlowUnit>(
+        new RuntimeError.External("StubAdapter.Save", new InvalidOperationException("stub"))
+      );
+
+    public FlowIO<bool> Exists() => FlowIO.Pure(true);
+
+    public FlowIO<ValidationResult> ProbeSample(int sampleSize) =>
+      FlowIO.Pure(ValidationResult.Success());
+
+    public FlowIO<ValidationResult> ProbeAllRows() => FlowIO.Pure(ValidationResult.Success());
+
+    public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
+
+    private sealed class Fingerprinted(
+      IReadOnlyList<T> rows,
+      IReadOnlyList<ServiceDependency>? dependencies,
+      string fingerprint
+    ) : StubAdapter<T>(rows, dependencies), ISupportsFingerprint
+    {
+      public FlowIO<string> Fingerprint() => FlowIO.Pure(fingerprint);
+    }
+  }
+
+  internal sealed class RecordingSink<T> : IFlowSink<T>
   {
     public RecordingSink(int batchSize) => BatchSize = batchSize;
 
@@ -816,19 +1113,21 @@ public class AddBulkTransferTests
     public bool Completed { get; private set; }
     public int BatchSize { get; }
 
-    public ValueTask OpenAsync(CancellationToken cancellationToken) => ValueTask.CompletedTask;
+    public FlowIO<FlowUnit> Open() => FlowIO.Pure(FlowUnit.Default);
 
-    public ValueTask WriteBatchAsync(IReadOnlyList<T> batch, CancellationToken cancellationToken)
-    {
-      Rows.AddRange(batch);
-      return ValueTask.CompletedTask;
-    }
+    public FlowIO<FlowUnit> WriteBatch(IReadOnlyList<T> batch) =>
+      FlowIO.Lift(() =>
+      {
+        Rows.AddRange(batch);
+        return FlowUnit.Default;
+      });
 
-    public ValueTask CompleteAsync(CancellationToken cancellationToken)
-    {
-      Completed = true;
-      return ValueTask.CompletedTask;
-    }
+    public FlowIO<FlowUnit> Complete() =>
+      FlowIO.Lift(() =>
+      {
+        Completed = true;
+        return FlowUnit.Default;
+      });
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
   }

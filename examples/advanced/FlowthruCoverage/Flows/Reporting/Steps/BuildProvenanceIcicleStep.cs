@@ -52,7 +52,11 @@ public static class BuildProvenanceIcicleStep
   public const string UnitTestSuffix = ".Tests";
 
   public static Func<
-    (IEnumerable<LineCoverageRow>, IEnumerable<ProjectManifestEntry>, IEnumerable<SrcInventoryEntry>),
+    (
+      IEnumerable<LineCoverageRow>,
+      IEnumerable<ProjectManifestEntry>,
+      IEnumerable<SrcInventoryEntry>
+    ),
     IEnumerable<ProvenanceIcicleNode>
   > Create()
   {
@@ -79,13 +83,15 @@ public static class BuildProvenanceIcicleStep
         .ToList();
 
       var methodNodes = canonical
-        .GroupBy(t => (
-          t.Row.SrcPackage,
-          Relative: t.Relative!,
-          t.Row.ClassName,
-          t.Row.MethodName,
-          t.Row.MethodSignature
-        ))
+        .GroupBy(t =>
+          (
+            t.Row.SrcPackage,
+            Relative: t.Relative!,
+            t.Row.ClassName,
+            t.Row.MethodName,
+            t.Row.MethodSignature
+          )
+        )
         .Select(g =>
         {
           var srcPackage = g.Key.SrcPackage;
@@ -174,11 +180,13 @@ public static class BuildProvenanceIcicleStep
         var acc = new NodeCounts();
         if (filesByParent.TryGetValue(dirId, out var fs))
         {
-          foreach (var f in fs) acc = acc.Add(f);
+          foreach (var f in fs)
+            acc = acc.Add(f);
         }
         if (subdirsByParent.TryGetValue(dirId, out var ss))
         {
-          foreach (var subId in ss) acc = acc.Add(dirAggregates[subId]);
+          foreach (var subId in ss)
+            acc = acc.Add(dirAggregates[subId]);
         }
         dirAggregates[dirId] = acc;
       }
@@ -201,7 +209,8 @@ public static class BuildProvenanceIcicleStep
         })
         .ToList();
 
-      var projectIds = fileNodes.Select(f => f.ParentId)
+      var projectIds = fileNodes
+        .Select(f => f.ParentId)
         .Concat(directoryNodes.Select(d => d.ParentId))
         .Where(p => !p.Contains("::", StringComparison.Ordinal))
         .ToHashSet(StringComparer.Ordinal);
@@ -210,13 +219,17 @@ public static class BuildProvenanceIcicleStep
         .Select(projectId =>
         {
           var topFiles = filesByParent.TryGetValue(projectId, out var fs)
-            ? fs : new List<ProvenanceIcicleNode>();
+            ? fs
+            : new List<ProvenanceIcicleNode>();
           var topDirs = subdirsByParent.TryGetValue(projectId, out var ds)
-            ? ds : new List<string>();
+            ? ds
+            : new List<string>();
 
           var acc = new NodeCounts();
-          foreach (var f in topFiles) acc = acc.Add(f);
-          foreach (var d in topDirs) acc = acc.Add(dirAggregates[d]);
+          foreach (var f in topFiles)
+            acc = acc.Add(f);
+          foreach (var d in topDirs)
+            acc = acc.Add(dirAggregates[d]);
 
           return new ProvenanceIcicleNode
           {
@@ -237,9 +250,7 @@ public static class BuildProvenanceIcicleStep
       // invisible — hollow test projects emit no Cobertura output, so a
       // src package with real code but no tests would silently disappear
       // from the report.
-      var coveredProjects = projectNodes
-        .Select(p => p.Id)
-        .ToHashSet(StringComparer.Ordinal);
+      var coveredProjects = projectNodes.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
       var missingProjects = libraryPackages
         .Where(p => !coveredProjects.Contains(p))
         .ToHashSet(StringComparer.Ordinal);
@@ -249,12 +260,10 @@ public static class BuildProvenanceIcicleStep
       return projectNodes
         .Concat(synthetic.Projects)
         .OrderBy(p => p.Id, StringComparer.Ordinal)
-        .Concat(directoryNodes
-          .Concat(synthetic.Directories)
-          .OrderBy(d => d.Id, StringComparer.Ordinal))
-        .Concat(fileNodes
-          .Concat(synthetic.Files)
-          .OrderBy(f => f.Id, StringComparer.Ordinal))
+        .Concat(
+          directoryNodes.Concat(synthetic.Directories).OrderBy(d => d.Id, StringComparer.Ordinal)
+        )
+        .Concat(fileNodes.Concat(synthetic.Files).OrderBy(f => f.Id, StringComparer.Ordinal))
         .Concat(methodNodes.OrderBy(m => m.Id, StringComparer.Ordinal));
     };
   }
@@ -300,17 +309,19 @@ public static class BuildProvenanceIcicleStep
         var fileId = MakeFileId(srcPackage, normalised);
         var (parentId, fileLabel) = ResolveFileParent(srcPackage, normalised);
 
-        files.Add(new ProvenanceIcicleNode
-        {
-          Id = fileId,
-          ParentId = parentId,
-          Label = fileLabel,
-          Level = "File",
-          TotalLines = entry.TotalLines,
-          AnyCovered = 0,
-          UnitCovered = 0,
-          IntegrationCovered = 0,
-        });
+        files.Add(
+          new ProvenanceIcicleNode
+          {
+            Id = fileId,
+            ParentId = parentId,
+            Label = fileLabel,
+            Level = "File",
+            TotalLines = entry.TotalLines,
+            AnyCovered = 0,
+            UnitCovered = 0,
+            IntegrationCovered = 0,
+          }
+        );
 
         RecordDirectoryChain(parentId, directoryParents, directoryLabels);
       }
@@ -323,15 +334,10 @@ public static class BuildProvenanceIcicleStep
 
       var subdirsByParent = directoryParents
         .GroupBy(kv => kv.Value, StringComparer.Ordinal)
-        .ToDictionary(
-          g => g.Key,
-          g => g.Select(kv => kv.Key).ToList(),
-          StringComparer.Ordinal
-        );
+        .ToDictionary(g => g.Key, g => g.Select(kv => kv.Key).ToList(), StringComparer.Ordinal);
 
       var dirTotals = new Dictionary<string, int>(StringComparer.Ordinal);
-      foreach (var dirId in directoryParents.Keys
-        .OrderByDescending(id => id.Count(c => c == '/')))
+      foreach (var dirId in directoryParents.Keys.OrderByDescending(id => id.Count(c => c == '/')))
       {
         var sum = 0;
         if (filesUnderDir.TryGetValue(dirId, out var fs))
@@ -343,17 +349,19 @@ public static class BuildProvenanceIcicleStep
 
       foreach (var (dirId, parentId) in directoryParents)
       {
-        directories.Add(new ProvenanceIcicleNode
-        {
-          Id = dirId,
-          ParentId = parentId,
-          Label = directoryLabels[dirId],
-          Level = "Directory",
-          TotalLines = dirTotals[dirId],
-          AnyCovered = 0,
-          UnitCovered = 0,
-          IntegrationCovered = 0,
-        });
+        directories.Add(
+          new ProvenanceIcicleNode
+          {
+            Id = dirId,
+            ParentId = parentId,
+            Label = directoryLabels[dirId],
+            Level = "Directory",
+            TotalLines = dirTotals[dirId],
+            AnyCovered = 0,
+            UnitCovered = 0,
+            IntegrationCovered = 0,
+          }
+        );
       }
 
       var projectTotal = 0;
@@ -362,17 +370,19 @@ public static class BuildProvenanceIcicleStep
       if (subdirsByParent.TryGetValue(srcPackage, out var topDirs))
         projectTotal += topDirs.Sum(sub => dirTotals[sub]);
 
-      projects.Add(new ProvenanceIcicleNode
-      {
-        Id = srcPackage,
-        ParentId = string.Empty,
-        Label = srcPackage,
-        Level = "Project",
-        TotalLines = projectTotal,
-        AnyCovered = 0,
-        UnitCovered = 0,
-        IntegrationCovered = 0,
-      });
+      projects.Add(
+        new ProvenanceIcicleNode
+        {
+          Id = srcPackage,
+          ParentId = string.Empty,
+          Label = srcPackage,
+          Level = "Project",
+          TotalLines = projectTotal,
+          AnyCovered = 0,
+          UnitCovered = 0,
+          IntegrationCovered = 0,
+        }
+      );
     }
 
     return new SyntheticNodes(projects, directories, files);
@@ -385,24 +395,24 @@ public static class BuildProvenanceIcicleStep
   /// </summary>
   private readonly record struct NodeCounts(int Total, int Any, int Unit, int Integration)
   {
-    public NodeCounts Add(ProvenanceIcicleNode n) => new(
-      Total + n.TotalLines,
-      Any + n.AnyCovered,
-      Unit + n.UnitCovered,
-      Integration + n.IntegrationCovered
-    );
+    public NodeCounts Add(ProvenanceIcicleNode n) =>
+      new(
+        Total + n.TotalLines,
+        Any + n.AnyCovered,
+        Unit + n.UnitCovered,
+        Integration + n.IntegrationCovered
+      );
 
-    public NodeCounts Add(NodeCounts other) => new(
-      Total + other.Total,
-      Any + other.Any,
-      Unit + other.Unit,
-      Integration + other.Integration
-    );
+    public NodeCounts Add(NodeCounts other) =>
+      new(Total + other.Total, Any + other.Any, Unit + other.Unit, Integration + other.Integration);
   }
 
   // ── Path / id helpers ──────────────────────────────────────────────
 
-  private static (string ParentId, string Label) ResolveFileParent(string srcPackage, string relativePath)
+  private static (string ParentId, string Label) ResolveFileParent(
+    string srcPackage,
+    string relativePath
+  )
   {
     var lastSlash = relativePath.LastIndexOf('/');
     if (lastSlash < 0)
@@ -422,8 +432,10 @@ public static class BuildProvenanceIcicleStep
     while (true)
     {
       var idx = current.IndexOf("::", StringComparison.Ordinal);
-      if (idx < 0) return;
-      if (directoryParents.ContainsKey(current)) return;
+      if (idx < 0)
+        return;
+      if (directoryParents.ContainsKey(current))
+        return;
 
       var srcPackage = current[..idx];
       var dirPath = current[(idx + 2)..].TrimEnd('/');
@@ -454,9 +466,7 @@ public static class BuildProvenanceIcicleStep
   private static (string SrcPackage, string SourceFile) SplitFileId(string fileId)
   {
     var idx = fileId.IndexOf("::", StringComparison.Ordinal);
-    return idx < 0
-      ? (string.Empty, fileId)
-      : (fileId[..idx], fileId[(idx + 2)..]);
+    return idx < 0 ? (string.Empty, fileId) : (fileId[..idx], fileId[(idx + 2)..]);
   }
 
   private static string? TryCanonicalisePath(string srcPackage, string sourceFile)
@@ -524,7 +534,10 @@ public static class BuildProvenanceIcicleStep
         Manifest("ExA", "Example"),
       };
 
-      var method = Invoke(BuildProvenanceIcicleStep.Create(), (rows, manifest, Array.Empty<SrcInventoryEntry>()))
+      var method = Invoke(
+          BuildProvenanceIcicleStep.Create(),
+          (rows, manifest, Array.Empty<SrcInventoryEntry>())
+        )
         .Single(n => n.Level == "Method");
 
       Assert.That(method.TotalLines, Is.EqualTo(1));
@@ -536,17 +549,13 @@ public static class BuildProvenanceIcicleStep
     [FUnitStepTest(typeof(BuildProvenanceIcicleStep))]
     public void UnitOnly_LineCountsAsUnitButNotIntegration()
     {
-      var rows = new[]
-      {
-        Row("Pkg", "/repo/src/Pkg/A.cs", "Pkg.A", "M", "()", 1, 1, "Pkg.Tests"),
-      };
-      var manifest = new[]
-      {
-        Manifest("Pkg", "Library"),
-        Manifest("Pkg.Tests", "LibraryTest"),
-      };
+      var rows = new[] { Row("Pkg", "/repo/src/Pkg/A.cs", "Pkg.A", "M", "()", 1, 1, "Pkg.Tests") };
+      var manifest = new[] { Manifest("Pkg", "Library"), Manifest("Pkg.Tests", "LibraryTest") };
 
-      var method = Invoke(BuildProvenanceIcicleStep.Create(), (rows, manifest, Array.Empty<SrcInventoryEntry>()))
+      var method = Invoke(
+          BuildProvenanceIcicleStep.Create(),
+          (rows, manifest, Array.Empty<SrcInventoryEntry>())
+        )
         .Single(n => n.Level == "Method");
 
       Assert.That(method.AnyCovered, Is.EqualTo(1));
@@ -557,17 +566,13 @@ public static class BuildProvenanceIcicleStep
     [FUnitStepTest(typeof(BuildProvenanceIcicleStep))]
     public void IntegrationOnly_LineCountsAsIntegrationButNotUnit()
     {
-      var rows = new[]
-      {
-        Row("Pkg", "/repo/src/Pkg/A.cs", "Pkg.A", "M", "()", 1, 1, "ExA"),
-      };
-      var manifest = new[]
-      {
-        Manifest("Pkg", "Library"),
-        Manifest("ExA", "Example"),
-      };
+      var rows = new[] { Row("Pkg", "/repo/src/Pkg/A.cs", "Pkg.A", "M", "()", 1, 1, "ExA") };
+      var manifest = new[] { Manifest("Pkg", "Library"), Manifest("ExA", "Example") };
 
-      var method = Invoke(BuildProvenanceIcicleStep.Create(), (rows, manifest, Array.Empty<SrcInventoryEntry>()))
+      var method = Invoke(
+          BuildProvenanceIcicleStep.Create(),
+          (rows, manifest, Array.Empty<SrcInventoryEntry>())
+        )
         .Single(n => n.Level == "Method");
 
       Assert.That(method.AnyCovered, Is.EqualTo(1));
@@ -590,7 +595,10 @@ public static class BuildProvenanceIcicleStep
         Manifest("OtherPkg.Tests", "LibraryTest"),
       };
 
-      var method = Invoke(BuildProvenanceIcicleStep.Create(), (rows, manifest, Array.Empty<SrcInventoryEntry>()))
+      var method = Invoke(
+          BuildProvenanceIcicleStep.Create(),
+          (rows, manifest, Array.Empty<SrcInventoryEntry>())
+        )
         .Single(n => n.Level == "Method");
 
       Assert.That(method.AnyCovered, Is.EqualTo(1));
@@ -601,17 +609,13 @@ public static class BuildProvenanceIcicleStep
     [FUnitStepTest(typeof(BuildProvenanceIcicleStep))]
     public void Uncovered_AllCountsZero_ExceptTotal()
     {
-      var rows = new[]
-      {
-        Row("Pkg", "/repo/src/Pkg/A.cs", "Pkg.A", "M", "()", 1, 0, "Pkg.Tests"),
-      };
-      var manifest = new[]
-      {
-        Manifest("Pkg", "Library"),
-        Manifest("Pkg.Tests", "LibraryTest"),
-      };
+      var rows = new[] { Row("Pkg", "/repo/src/Pkg/A.cs", "Pkg.A", "M", "()", 1, 0, "Pkg.Tests") };
+      var manifest = new[] { Manifest("Pkg", "Library"), Manifest("Pkg.Tests", "LibraryTest") };
 
-      var method = Invoke(BuildProvenanceIcicleStep.Create(), (rows, manifest, Array.Empty<SrcInventoryEntry>()))
+      var method = Invoke(
+          BuildProvenanceIcicleStep.Create(),
+          (rows, manifest, Array.Empty<SrcInventoryEntry>())
+        )
         .Single(n => n.Level == "Method");
 
       Assert.That(method.TotalLines, Is.EqualTo(1));
@@ -638,7 +642,10 @@ public static class BuildProvenanceIcicleStep
         Manifest("ExA", "Example"),
       };
 
-      var sub = Invoke(BuildProvenanceIcicleStep.Create(), (rows, manifest, Array.Empty<SrcInventoryEntry>()))
+      var sub = Invoke(
+          BuildProvenanceIcicleStep.Create(),
+          (rows, manifest, Array.Empty<SrcInventoryEntry>())
+        )
         .Single(n => n.Level == "Directory" && n.Label == "Sub");
 
       Assert.That(sub.TotalLines, Is.EqualTo(3));
@@ -655,13 +662,13 @@ public static class BuildProvenanceIcicleStep
         Row("Pkg", "/repo/src/Pkg/A.cs", "Pkg.A", "M", "()", 1, 1, "Pkg.Tests"),
         Row("Pkg", "/repo/src/Pkg/Sub/Inner/B.cs", "Pkg.Sub.Inner.B", "M", "()", 1, 1, "Pkg.Tests"),
       };
-      var manifest = new[]
-      {
-        Manifest("Pkg", "Library"),
-        Manifest("Pkg.Tests", "LibraryTest"),
-      };
+      var manifest = new[] { Manifest("Pkg", "Library"), Manifest("Pkg.Tests", "LibraryTest") };
 
-      var nodes = Invoke(BuildProvenanceIcicleStep.Create(), (rows, manifest, Array.Empty<SrcInventoryEntry>())).ToList();
+      var nodes = Invoke(
+          BuildProvenanceIcicleStep.Create(),
+          (rows, manifest, Array.Empty<SrcInventoryEntry>())
+        )
+        .ToList();
       var ids = nodes.Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
 
       foreach (var node in nodes)
@@ -705,13 +712,14 @@ public static class BuildProvenanceIcicleStep
       };
 
       var nodes = Invoke(
-        BuildProvenanceIcicleStep.Create(),
-        (Array.Empty<LineCoverageRow>(), manifest, inventory)
-      ).ToList();
+          BuildProvenanceIcicleStep.Create(),
+          (Array.Empty<LineCoverageRow>(), manifest, inventory)
+        )
+        .ToList();
 
       var project = nodes.Single(n => n.Level == "Project");
       Assert.That(project.Id, Is.EqualTo("EmptyPkg"));
-      Assert.That(project.TotalLines, Is.EqualTo(70));   // 40 + 30
+      Assert.That(project.TotalLines, Is.EqualTo(70)); // 40 + 30
       Assert.That(project.AnyCovered, Is.EqualTo(0));
       Assert.That(project.UnitCovered, Is.EqualTo(0));
       Assert.That(project.IntegrationCovered, Is.EqualTo(0));
@@ -727,15 +735,8 @@ public static class BuildProvenanceIcicleStep
       // The project HAS coverage data; the inventory row for the same project
       // should be ignored (we don't want to overwrite real coverage with
       // a synthetic 0% row).
-      var rows = new[]
-      {
-        Row("Pkg", "/repo/src/Pkg/A.cs", "Pkg.A", "M", "()", 1, 1, "Pkg.Tests"),
-      };
-      var manifest = new[]
-      {
-        Manifest("Pkg", "Library"),
-        Manifest("Pkg.Tests", "LibraryTest"),
-      };
+      var rows = new[] { Row("Pkg", "/repo/src/Pkg/A.cs", "Pkg.A", "M", "()", 1, 1, "Pkg.Tests") };
+      var manifest = new[] { Manifest("Pkg", "Library"), Manifest("Pkg.Tests", "LibraryTest") };
       var inventory = new[]
       {
         new SrcInventoryEntry

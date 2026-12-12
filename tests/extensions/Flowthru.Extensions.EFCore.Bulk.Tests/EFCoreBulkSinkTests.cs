@@ -94,8 +94,9 @@ public class EFCoreBulkSinkTests
     // 5 rows at BatchSize 2 → three write calls: [2, 2, 1]. Proves the write is
     // O(batch) per-batch, not a single materialised bulk insert.
     var entities = MakeEntities(1, 5).ToArray();
-    var sink = (EFCoreBulkSink<TestEntity, TestDbContext>)
-      BulkSink.Insert<TestEntity, TestDbContext>(_factory, new BulkSaveOptions { BatchSize = 2 });
+    var sink =
+      (EFCoreBulkSink<TestEntity, TestDbContext>)
+        BulkSink.Insert<TestEntity, TestDbContext>(_factory, new BulkSaveOptions { BatchSize = 2 });
 
     var result = await FlowSource.FromEnumerable(entities).Compile().Into(sink).Run();
 
@@ -108,7 +109,11 @@ public class EFCoreBulkSinkTests
   {
     var sink = BulkSink.Insert<TestEntity, TestDbContext>(_factory);
 
-    var result = await FlowSource.FromEnumerable(Array.Empty<TestEntity>()).Compile().Into(sink).Run();
+    var result = await FlowSource
+      .FromEnumerable(Array.Empty<TestEntity>())
+      .Compile()
+      .Into(sink)
+      .Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Success>());
     Assert.That(await CountAsync(), Is.EqualTo(0));
@@ -118,12 +123,17 @@ public class EFCoreBulkSinkTests
   public async Task Into_MidStreamFailure_RollsBackEntireWrite()
   {
     // Emit two batches' worth then throw: at least one batch is bulk-inserted
-    // into the open transaction before the failure. A truthful IsTransactional
-    // means the table is empty afterwards — no corrupt-but-present rows.
-    var sink = (EFCoreBulkSink<TestEntity, TestDbContext>)
-      BulkSink.Insert<TestEntity, TestDbContext>(_factory, new BulkSaveOptions { BatchSize = 2 });
+    // into the open transaction before the failure. One transaction means the
+    // table is empty afterwards: no corrupt-but-present rows.
+    var sink =
+      (EFCoreBulkSink<TestEntity, TestDbContext>)
+        BulkSink.Insert<TestEntity, TestDbContext>(_factory, new BulkSaveOptions { BatchSize = 2 });
 
-    var result = await FlowSource.Lift<TestEntity>(ct => FailAfter(3, ct)).Compile().Into(sink).Run();
+    var result = await FlowSource
+      .Lift<TestEntity>(ct => FailAfter(3, ct))
+      .Compile()
+      .Into(sink)
+      .Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Failure>());
     Assert.That(
@@ -134,7 +144,11 @@ public class EFCoreBulkSinkTests
     // A batch was actually bulk-inserted into the transaction before the throw,
     // so the empty table below proves a genuine rollback (not a no-op).
     Assert.That(sink.BatchesWritten, Is.EqualTo(1));
-    Assert.That(await CountAsync(), Is.EqualTo(0), "Partial-stream failure must roll the whole write back.");
+    Assert.That(
+      await CountAsync(),
+      Is.EqualTo(0),
+      "Partial-stream failure must roll the whole write back."
+    );
   }
 
   [Test]
@@ -143,11 +157,21 @@ public class EFCoreBulkSinkTests
     // A committed run followed by a rolled-back run must leave exactly the
     // committed rows — the rollback touches only its own transaction.
     var committed = MakeEntities(1, 3).ToArray();
-    var okSink = BulkSink.Insert<TestEntity, TestDbContext>(_factory, new BulkSaveOptions { BatchSize = 2 });
+    var okSink = BulkSink.Insert<TestEntity, TestDbContext>(
+      _factory,
+      new BulkSaveOptions { BatchSize = 2 }
+    );
     await FlowSource.FromEnumerable(committed).Compile().Into(okSink).Run();
 
-    var failSink = BulkSink.Insert<TestEntity, TestDbContext>(_factory, new BulkSaveOptions { BatchSize = 2 });
-    var result = await FlowSource.Lift<TestEntity>(ct => FailAfter(4, ct, startId: 100)).Compile().Into(failSink).Run();
+    var failSink = BulkSink.Insert<TestEntity, TestDbContext>(
+      _factory,
+      new BulkSaveOptions { BatchSize = 2 }
+    );
+    var result = await FlowSource
+      .Lift<TestEntity>(ct => FailAfter(4, ct, startId: 100))
+      .Compile()
+      .Into(failSink)
+      .Run();
 
     Assert.That(result, Is.InstanceOf<EffResult<FlowUnit>.Failure>());
 

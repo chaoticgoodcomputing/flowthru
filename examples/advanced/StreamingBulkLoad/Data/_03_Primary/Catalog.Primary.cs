@@ -10,6 +10,7 @@ public partial class Catalog
   /// memory between the two Reporting Steps that produce and consume it.
   /// </summary>
   public IItem<IEnumerable<MemoryComparison>> MemoryComparisonSummary =>
-    CreateItem(() =>
-      Item.Of<IEnumerable<MemoryComparison>>("MemoryComparisonSummary").Memory().Build());
+    Declare(
+      Item.Of<IEnumerable<MemoryComparison>>("MemoryComparisonSummary").Bind(b => b.Memory())
+    );
 }

@@ -38,7 +38,10 @@ public class ServiceDependencyTests
   {
     var serviceRef = ServiceDependency.Of<IDummyService>();
     Assert.That(serviceRef, Is.TypeOf<ServiceDependency.CSharp>());
-    Assert.That(((ServiceDependency.CSharp)serviceRef).ServiceType, Is.EqualTo(typeof(IDummyService)));
+    Assert.That(
+      ((ServiceDependency.CSharp)serviceRef).ServiceType,
+      Is.EqualTo(typeof(IDummyService))
+    );
   }
 
   [Test]
@@ -74,9 +77,14 @@ public class ServiceDependencyTests
   public void External_DistinctFromCSharpEvenWithSameDagId()
   {
     var csharp = ServiceDependency.Of<IDummyService>();
-    var external = new ServiceDependency.External(new FakeExternalRef(csharp.DagId, csharp.DisplayName, "ext"));
-    Assert.That(csharp, Is.Not.EqualTo(external),
-      "The variant tag itself disambiguates — even matching DagIds don't make the values equal.");
+    var external = new ServiceDependency.External(
+      new FakeExternalRef(csharp.DagId, csharp.DisplayName, "ext")
+    );
+    Assert.That(
+      csharp,
+      Is.Not.EqualTo(external),
+      "The variant tag itself disambiguates — even matching DagIds don't make the values equal."
+    );
   }
 
   private sealed record FakeExternalRef(string DagId, string DisplayName, string Category)

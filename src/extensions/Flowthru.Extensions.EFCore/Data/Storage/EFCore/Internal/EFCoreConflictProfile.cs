@@ -6,7 +6,7 @@ namespace Flowthru.Data.Storage.EFCore.Internal;
 
 /// <summary>
 /// Derives the scheduler conflict profile for the database a context
-/// targets ([ADR-0006](/src/core/docs/adr/0006-concurrency-conflict-relation-and-resource-profiles.md)). The conflict <em>identity</em> is the physical
+/// targets. The conflict <em>identity</em> is the physical
 /// database (provider + data source + database name), so two catalog
 /// items that point at the same SQLite file serialize their writes even
 /// when wired from separate factories. The per-operation <em>capacity</em>
@@ -25,13 +25,20 @@ internal static class EFCoreConflictProfile
   public static EFCoreConflictInfo Probe(DbContext context)
   {
     string providerName;
-    try { providerName = context.Database.ProviderName ?? "unknown"; }
-    catch { providerName = "unknown"; }
+    try
+    {
+      providerName = context.Database.ProviderName ?? "unknown";
+    }
+    catch
+    {
+      providerName = "unknown";
+    }
 
     var isSqlite = providerName.Contains("Sqlite", StringComparison.OrdinalIgnoreCase);
 
     string identity;
     string display;
+    string storeName;
     try
     {
       // DataSource / Database identify the physical database without
@@ -48,6 +55,11 @@ internal static class EFCoreConflictProfile
         var (ds, d) => $"{ds}/{d}",
       };
       identity = $"{providerName}|{display}";
+      // SQLite's database is always "main": the file names it.
+      storeName =
+        isSqlite && dataSource.Length > 0
+          ? $"SQLite database '{dataSource}'"
+          : $"{providerName} database '{display}'";
     }
     catch
     {
@@ -56,20 +68,29 @@ internal static class EFCoreConflictProfile
       // capacity stays unbounded, so this never actually gates.
       display = context.GetType().Name;
       identity = $"{providerName}|{display}";
+      storeName = $"{providerName} database '{display}'";
     }
 
     var writeCapacity = isSqlite ? 1 : int.MaxValue;
     const int readCapacity = int.MaxValue;
 
     var dependency = new ServiceDependency.External(
-      new EFCoreDatabaseDependency(identity, display, writeCapacity, readCapacity));
-    return new EFCoreConflictInfo(dependency, writeCapacity, readCapacity);
+      new EFCoreDatabaseDependency(identity, display, writeCapacity, readCapacity)
+    );
+    return new EFCoreConflictInfo(dependency, writeCapacity, readCapacity, identity, storeName);
   }
 }
 
-/// <summary>The probe result: the conflict dependency plus the capacities to stamp onto <see cref="StorageTraits"/>.</summary>
+/// <summary>
+/// The probe result: the conflict dependency plus the capacities to stamp onto
+/// <see cref="StorageTraits"/>, the database identity the dependency keys on,
+/// and the database's name as a user reads it (<c>SQLite database '/data/shop.db'</c>):
+/// one name per database, so it serves as the single-writer store's identity too.
+/// </summary>
 internal readonly record struct EFCoreConflictInfo(
   ServiceDependency Dependency,
   int WriteCapacity,
-  int ReadCapacity
+  int ReadCapacity,
+  string Identity,
+  string StoreName
 );

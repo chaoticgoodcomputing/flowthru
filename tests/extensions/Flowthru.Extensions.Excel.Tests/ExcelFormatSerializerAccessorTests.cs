@@ -38,10 +38,7 @@ public class ExcelFormatSerializerAccessorTests
   [Test]
   public void Ctor_NullSheetName_Throws()
   {
-    Assert.That(
-      () => new ExcelFormatSerializer<ProductRow>(null!),
-      Throws.ArgumentNullException
-    );
+    Assert.That(() => new ExcelFormatSerializer<ProductRow>(null!), Throws.ArgumentNullException);
   }
 
   [Test]

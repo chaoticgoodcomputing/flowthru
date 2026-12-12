@@ -9,8 +9,9 @@ namespace IrisPython.Data;
 public partial class Catalog
 {
   public IItem<IEnumerable<IrisRawSchema>> IrisRaw =>
-    CreateItem(() => Item.Of<IEnumerable<IrisRawSchema>>("IrisRaw")
-      .Csv()
-      .AtPath($"{_basePath}/_01_Raw/Datasets/iris.csv")
-      .Build());
+    Declare(
+      Item.Of<IEnumerable<IrisRawSchema>>("IrisRaw")
+        .CheckConformsToSchema()
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/iris.csv"))
+    );
 }

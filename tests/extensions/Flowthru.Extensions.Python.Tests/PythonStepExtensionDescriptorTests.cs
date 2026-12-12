@@ -25,18 +25,24 @@ public class PythonStepExtensionDescriptorTests
   [Test]
   public void PythonStepExtension_ImplementsIStepExtension()
   {
-    Assert.That(typeof(IStepExtension).IsAssignableFrom(typeof(PythonStepExtension)), Is.True,
-      "PythonStepExtension must implement IStepExtension so analyzers can locate it.");
+    Assert.That(
+      typeof(IStepExtension).IsAssignableFrom(typeof(PythonStepExtension)),
+      Is.True,
+      "PythonStepExtension must implement IStepExtension so analyzers can locate it."
+    );
   }
 
   [Test]
   public void PythonStepExtension_ImplementsContainerMarshaller()
   {
     Assert.That(
-      typeof(IContainerMarshaller<PythonStepExtension>).IsAssignableFrom(typeof(PythonStepExtension)),
+      typeof(IContainerMarshaller<PythonStepExtension>).IsAssignableFrom(
+        typeof(PythonStepExtension)
+      ),
       Is.True,
       "PythonStepExtension must implement IContainerMarshaller<Self> as evidence "
-      + "of Singleton | Enumerable support.");
+        + "of Singleton | Enumerable support."
+    );
   }
 
   [Test]
@@ -46,8 +52,11 @@ public class PythonStepExtensionDescriptorTests
     // data source; declaring Queryable would be a false claim, and
     // FT1303 would flag it.
     Assert.That(
-      typeof(IQueryableMarshaller<PythonStepExtension>).IsAssignableFrom(typeof(PythonStepExtension)),
-      Is.False);
+      typeof(IQueryableMarshaller<PythonStepExtension>).IsAssignableFrom(
+        typeof(PythonStepExtension)
+      ),
+      Is.False
+    );
   }
 
   [Test]
@@ -58,22 +67,36 @@ public class PythonStepExtensionDescriptorTests
       .OfType<StepExtensionCapabilitiesAttribute>()
       .SingleOrDefault();
 
-    Assert.That(attr, Is.Not.Null,
-      "PythonStepExtension must carry [StepExtensionCapabilities].");
-    Assert.That(attr!.Status, Is.EqualTo(ExtensionStatus.Production),
-      "The descriptor is intended for production use (default status).");
+    Assert.That(attr, Is.Not.Null, "PythonStepExtension must carry [StepExtensionCapabilities].");
+    Assert.That(
+      attr!.Status,
+      Is.EqualTo(ExtensionStatus.Production),
+      "The descriptor is intended for production use (default status)."
+    );
 
     var floor = StepContainerKind.Singleton | StepContainerKind.Enumerable;
-    Assert.That(attr.Inputs & floor, Is.EqualTo(floor),
-      "Inputs must include the Singleton | Enumerable floor.");
-    Assert.That(attr.Outputs & floor, Is.EqualTo(floor),
-      "Outputs must include the Singleton | Enumerable floor.");
+    Assert.That(
+      attr.Inputs & floor,
+      Is.EqualTo(floor),
+      "Inputs must include the Singleton | Enumerable floor."
+    );
+    Assert.That(
+      attr.Outputs & floor,
+      Is.EqualTo(floor),
+      "Outputs must include the Singleton | Enumerable floor."
+    );
 
     // Negative assertion — Phase 9's deliberate scope:
-    Assert.That(attr.Inputs & StepContainerKind.Queryable, Is.EqualTo(StepContainerKind.None),
-      "The Python extension does not currently support Queryable inputs.");
-    Assert.That(attr.Inputs & StepContainerKind.Source, Is.EqualTo(StepContainerKind.None),
+    Assert.That(
+      attr.Inputs & StepContainerKind.Queryable,
+      Is.EqualTo(StepContainerKind.None),
+      "The Python extension does not currently support Queryable inputs."
+    );
+    Assert.That(
+      attr.Inputs & StepContainerKind.Source,
+      Is.EqualTo(StepContainerKind.None),
       "The Python extension does not currently declare Source (FlowSource) inputs — "
-      + "it consumes the eager Enumerable view and marshals via Arrow ([ADR-0008](/src/core/docs/adr/0008-streaming-reads-as-catalog-item-type.md)).");
+        + "it consumes the eager Enumerable view and marshals via Arrow."
+    );
   }
 }

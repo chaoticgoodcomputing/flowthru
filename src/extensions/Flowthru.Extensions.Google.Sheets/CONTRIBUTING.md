@@ -15,7 +15,7 @@ A directory is a context iff it directly contains a `CONTRIBUTING.md`, minted la
 A Google Sheet is user-editable, remote, and weakly typed — three properties that push errors toward runtime. The obligation runs the other way:
 
 - **Design-time** — the Schema declares the column set and their types, so a transform reading a column the Schema does not declare is a compile error.
-- **Pre-flight** — the sheet's actual header row and inferred column types are inspected and reconciled against the declared Schema *before* any Step runs. A renamed column or a type drift is a pre-flight failure naming the column, not a cast exception mid-Flow.
+- **Pre-flight** — the sheet's actual header row and inferred column types are inspected and reconciled against the declared Schema *before* any Step runs, for every Item that runs the built-in checks ("should exist" is on by default; declare `.CheckConformsToSchema()`). A renamed column or a type drift is a pre-flight failure naming the column, not a cast exception mid-Flow.
 - **Runtime** — API failures, quota limits, and permission changes, which genuinely cannot be known earlier.
 
 The pre-flight rung is the whole point of modelling Sheets as a store: a format serializer has no way to inspect a remote schema, and a medium has no notion of columns.

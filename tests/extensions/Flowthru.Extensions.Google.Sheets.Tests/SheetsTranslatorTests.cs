@@ -40,12 +40,14 @@ public sealed class SheetsTranslatorTests
   [Test]
   public void ToTable_BuildsColumnsWithIndexNameAndType()
   {
-    var schema = new TableSchema(new[]
-    {
-      new TableColumn("Name", ColumnType.Text),
-      new TableColumn("Amount", ColumnType.Number),
-      new TableColumn("When", ColumnType.DateTime),
-    });
+    var schema = new TableSchema(
+      new[]
+      {
+        new TableColumn("Name", ColumnType.Text),
+        new TableColumn("Amount", ColumnType.Number),
+        new TableColumn("When", ColumnType.DateTime),
+      }
+    );
 
     var table = SheetsTranslator.ToTable("FlowthruTable", schema, sheetId: 7);
 
@@ -83,9 +85,24 @@ public sealed class SheetsTranslatorTests
       },
       ColumnProperties = new List<TableColumnProperties>
       {
-        new() { ColumnIndex = null, ColumnName = "Name", ColumnType = "TEXT" },
-        new() { ColumnIndex = 1, ColumnName = "Amount", ColumnType = "DOUBLE" },
-        new() { ColumnIndex = 2, ColumnName = "When", ColumnType = "DATE_TIME" },
+        new()
+        {
+          ColumnIndex = null,
+          ColumnName = "Name",
+          ColumnType = "TEXT",
+        },
+        new()
+        {
+          ColumnIndex = 1,
+          ColumnName = "Amount",
+          ColumnType = "DOUBLE",
+        },
+        new()
+        {
+          ColumnIndex = 2,
+          ColumnName = "When",
+          ColumnType = "DATE_TIME",
+        },
       },
     };
 
@@ -107,11 +124,28 @@ public sealed class SheetsTranslatorTests
     var table = new Table
     {
       Name = "T",
-      Range = new GridRange { SheetId = 0, StartRowIndex = 0, EndRowIndex = 1, StartColumnIndex = 0, EndColumnIndex = 2 },
+      Range = new GridRange
+      {
+        SheetId = 0,
+        StartRowIndex = 0,
+        EndRowIndex = 1,
+        StartColumnIndex = 0,
+        EndColumnIndex = 2,
+      },
       ColumnProperties = new List<TableColumnProperties>
       {
-        new() { ColumnIndex = 1, ColumnName = "Second", ColumnType = "DOUBLE" },
-        new() { ColumnIndex = null, ColumnName = "First", ColumnType = "TEXT" },
+        new()
+        {
+          ColumnIndex = 1,
+          ColumnName = "Second",
+          ColumnType = "DOUBLE",
+        },
+        new()
+        {
+          ColumnIndex = null,
+          ColumnName = "First",
+          ColumnType = "TEXT",
+        },
       },
     };
 
@@ -130,12 +164,14 @@ public sealed class SheetsTranslatorTests
   [Test]
   public void SchemaTable_RoundTrips_ThroughGoogleTable()
   {
-    var schema = new TableSchema(new[]
-    {
-      new TableColumn("Name", ColumnType.Text),
-      new TableColumn("Amount", ColumnType.Number),
-      new TableColumn("When", ColumnType.DateTime),
-    });
+    var schema = new TableSchema(
+      new[]
+      {
+        new TableColumn("Name", ColumnType.Text),
+        new TableColumn("Amount", ColumnType.Number),
+        new TableColumn("When", ColumnType.DateTime),
+      }
+    );
 
     var table = SheetsTranslator.ToTable("RT", schema, sheetId: 3);
     // Simulate the API dropping columnIndex for column 0 on read-back.
@@ -203,7 +239,8 @@ public sealed class SheetsTranslatorTests
   public void ToCellData_Temporal_Date_EmitsDateFormat()
   {
     var cell = SheetsTranslator.ToCellData(
-      FieldValue.Temporal(new DateTime(2020, 1, 1), TemporalKind.Date));
+      FieldValue.Temporal(new DateTime(2020, 1, 1), TemporalKind.Date)
+    );
     Assert.That(cell.UserEnteredFormat.NumberFormat.Type, Is.EqualTo("DATE"));
   }
 
@@ -211,7 +248,8 @@ public sealed class SheetsTranslatorTests
   public void ToCellData_Temporal_Time_EmitsTimeFormat()
   {
     var cell = SheetsTranslator.ToCellData(
-      FieldValue.Temporal(new DateTime(2020, 1, 1, 13, 30, 0), TemporalKind.Time));
+      FieldValue.Temporal(new DateTime(2020, 1, 1, 13, 30, 0), TemporalKind.Time)
+    );
     Assert.That(cell.UserEnteredFormat.NumberFormat.Type, Is.EqualTo("TIME"));
   }
 
@@ -222,6 +260,14 @@ public sealed class SheetsTranslatorTests
     var serial = SheetsTranslator.ToSerial(original);
     var back = SheetsTranslator.FromSerial(serial);
     Assert.That(back, Is.EqualTo(original).Within(TimeSpan.FromMilliseconds(1)));
+  }
+
+  [Test]
+  public void SerialDate_RoundTrips_AWholeSecondExactly()
+  {
+    var original = new DateTime(2022, 3, 1, 10, 0, 0);
+    var back = SheetsTranslator.FromSerial(SheetsTranslator.ToSerial(original));
+    Assert.That(back, Is.EqualTo(original));
   }
 
   // ── Google read result → neutral FieldValue ──────────────────────────────
@@ -260,12 +306,14 @@ public sealed class SheetsTranslatorTests
   [Test]
   public void FromValueRange_TranslatesRowsAndColumns()
   {
-    var schema = new TableSchema(new[]
-    {
-      new TableColumn("S", ColumnType.Text),
-      new TableColumn("N", ColumnType.Number),
-      new TableColumn("B", ColumnType.Bool),
-    });
+    var schema = new TableSchema(
+      new[]
+      {
+        new TableColumn("S", ColumnType.Text),
+        new TableColumn("N", ColumnType.Number),
+        new TableColumn("B", ColumnType.Bool),
+      }
+    );
     var range = new ValueRange
     {
       Values = new List<IList<object>>

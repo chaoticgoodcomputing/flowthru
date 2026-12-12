@@ -4,8 +4,8 @@ namespace Flowthru.Tests.Kits.Prelude;
 
 /// <summary>
 /// Named singletons for the external dependencies Flowthru tests can opt
-/// into. Backends declare requirements via
-/// <see cref="IResourceBackend{TScope}.RequiredCapabilities"/>; the laws
+/// into. A backend-matrix kit's backends declare requirements (for example
+/// <c>ISheetsGatewayBackend.RequiredCapabilities</c>); the laws
 /// kit checks them in <c>OneTimeSetUp</c> and yields <em>Inconclusive</em>
 /// when a dependency is absent.
 /// </summary>
@@ -25,28 +25,24 @@ namespace Flowthru.Tests.Kits.Prelude;
 /// </remarks>
 public static class TestCapabilities
 {
-  private static readonly Lazy<bool> _hasDocker = new(
-    () => CommandExists("docker"),
-    LazyThreadSafetyMode.ExecutionAndPublication
-  );
+  private static readonly Lazy<bool> _hasDocker =
+    new(() => CommandExists("docker"), LazyThreadSafetyMode.ExecutionAndPublication);
 
   /// <summary>
   /// Docker CLI on <c>PATH</c>. Required by any backend that uses
   /// <c>Testcontainers</c> to spin up a real database, message broker,
   /// or service for integration coverage.
   /// </summary>
-  public static TestCapability Docker { get; } = new(
-    Name: "docker",
-    IsAvailable: () => _hasDocker.Value,
-    MissingMessage:
-      "Docker is required for this backend. " +
-      "Install: https://docs.docker.com/get-docker/"
-  );
+  public static TestCapability Docker { get; } =
+    new(
+      Name: "docker",
+      IsAvailable: () => _hasDocker.Value,
+      MissingMessage: "Docker is required for this backend. "
+        + "Install: https://docs.docker.com/get-docker/"
+    );
 
-  private static readonly Lazy<bool> _hasGoogleSheetsCredentials = new(
-    HasGoogleSheetsCredentials,
-    LazyThreadSafetyMode.ExecutionAndPublication
-  );
+  private static readonly Lazy<bool> _hasGoogleSheetsCredentials =
+    new(HasGoogleSheetsCredentials, LazyThreadSafetyMode.ExecutionAndPublication);
 
   /// <summary>
   /// A test spreadsheet id plus a usable Google credential, supplied via the
@@ -64,16 +60,16 @@ public static class TestCapabilities
   /// The credential <em>type</em> (SA vs OAuth) is auto-detected by the
   /// consuming backend; the same law suite runs under either.
   /// </summary>
-  public static TestCapability GoogleSheetsCredentials { get; } = new(
-    Name: "google-sheets-credentials",
-    IsAvailable: () => _hasGoogleSheetsCredentials.Value,
-    MissingMessage:
-      "A test spreadsheet id and a Google credential are required for the live " +
-      "Sheets backend. Set FLOWTHRU_SHEETS_TEST_SPREADSHEET_ID plus one of " +
-      "FLOWTHRU_SHEETS_SA_KEY (service-account JSON path) or " +
-      "FLOWTHRU_SHEETS_OAUTH_CLIENT_SECRET (OAuth desktop client-secret path). " +
-      "See tests/extensions/Flowthru.Extensions.Google.Sheets.Tests/README.md."
-  );
+  public static TestCapability GoogleSheetsCredentials { get; } =
+    new(
+      Name: "google-sheets-credentials",
+      IsAvailable: () => _hasGoogleSheetsCredentials.Value,
+      MissingMessage: "A test spreadsheet id and a Google credential are required for the live "
+        + "Sheets backend. Set FLOWTHRU_SHEETS_TEST_SPREADSHEET_ID plus one of "
+        + "FLOWTHRU_SHEETS_SA_KEY (service-account JSON path) or "
+        + "FLOWTHRU_SHEETS_OAUTH_CLIENT_SECRET (OAuth desktop client-secret path). "
+        + "See tests/extensions/Flowthru.Extensions.Google.Sheets.Tests/README.md."
+    );
 
   /// <summary>
   /// Env-and-file-only probe for <see cref="GoogleSheetsCredentials"/>. A
@@ -84,22 +80,26 @@ public static class TestCapabilities
   private static bool HasGoogleSheetsCredentials()
   {
     var spreadsheetId = Environment.GetEnvironmentVariable("FLOWTHRU_SHEETS_TEST_SPREADSHEET_ID");
-    if (string.IsNullOrWhiteSpace(spreadsheetId)) return false;
+    if (string.IsNullOrWhiteSpace(spreadsheetId))
+      return false;
 
     var saKey = Environment.GetEnvironmentVariable("FLOWTHRU_SHEETS_SA_KEY");
-    if (!string.IsNullOrWhiteSpace(saKey) && File.Exists(saKey)) return true;
+    if (!string.IsNullOrWhiteSpace(saKey) && File.Exists(saKey))
+      return true;
 
     var oauthSecret = Environment.GetEnvironmentVariable("FLOWTHRU_SHEETS_OAUTH_CLIENT_SECRET");
-    if (!string.IsNullOrWhiteSpace(oauthSecret) && File.Exists(oauthSecret)) return true;
+    if (!string.IsNullOrWhiteSpace(oauthSecret) && File.Exists(oauthSecret))
+      return true;
 
     return false;
   }
 
-  private static readonly Lazy<bool> _hasAwsS3 = new(
-    () => !string.IsNullOrWhiteSpace(
-      Environment.GetEnvironmentVariable("FLOWTHRU_S3_TEST_BUCKET")),
-    LazyThreadSafetyMode.ExecutionAndPublication
-  );
+  private static readonly Lazy<bool> _hasAwsS3 =
+    new(
+      () =>
+        !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("FLOWTHRU_S3_TEST_BUCKET")),
+      LazyThreadSafetyMode.ExecutionAndPublication
+    );
 
   /// <summary>
   /// A reachable, writable S3 (or S3-compatible) test bucket, supplied via the
@@ -111,15 +111,15 @@ public static class TestCapabilities
   /// <c>FLOWTHRU_S3_TEST_REGION</c>, and resolves credentials through the standard
   /// AWS chain.
   /// </summary>
-  public static TestCapability AwsS3 { get; } = new(
-    Name: "aws-s3",
-    IsAvailable: () => _hasAwsS3.Value,
-    MissingMessage:
-      "A writable S3 test bucket is required for the live S3 backend. Set " +
-      "FLOWTHRU_S3_TEST_BUCKET (and optionally FLOWTHRU_S3_TEST_SERVICE_URL + " +
-      "FLOWTHRU_S3_TEST_REGION for an S3-compatible endpoint). Credentials resolve " +
-      "via the standard AWS chain (env, profile, instance role)."
-  );
+  public static TestCapability AwsS3 { get; } =
+    new(
+      Name: "aws-s3",
+      IsAvailable: () => _hasAwsS3.Value,
+      MissingMessage: "A writable S3 test bucket is required for the live S3 backend. Set "
+        + "FLOWTHRU_S3_TEST_BUCKET (and optionally FLOWTHRU_S3_TEST_SERVICE_URL + "
+        + "FLOWTHRU_S3_TEST_REGION for an S3-compatible endpoint). Credentials resolve "
+        + "via the standard AWS chain (env, profile, instance role)."
+    );
 
   /// <summary>
   /// Probes whether <paramref name="command"/> resolves on the current
@@ -143,7 +143,8 @@ public static class TestCapabilities
         CreateNoWindow = true,
       };
       using var proc = Process.Start(psi);
-      if (proc is null) return false;
+      if (proc is null)
+        return false;
       proc.WaitForExit(2_000);
       return proc.ExitCode == 0;
     }

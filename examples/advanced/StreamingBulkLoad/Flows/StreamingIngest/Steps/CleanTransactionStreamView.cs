@@ -1,4 +1,5 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
 using Flowthru.Validation.Runtime;
@@ -32,7 +33,9 @@ namespace StreamingBulkLoad.Flows.StreamingIngest.Steps;
 /// inner view, which delegates to the eager Parquet origin.
 /// </para>
 /// </remarks>
-public sealed class CleanTransactionStreamView : IReadOnlyItem<FlowSource<TransactionRecord>>
+public sealed class CleanTransactionStreamView
+  : IReadOnlyItem<FlowSource<TransactionRecord>>,
+    IHasBuiltinChecks
 {
   private readonly IReadOnlyItem<FlowSource<TransactionRecord>> _inner;
 
@@ -40,35 +43,53 @@ public sealed class CleanTransactionStreamView : IReadOnlyItem<FlowSource<Transa
   /// Wrap a raw streaming view (from <c>rawParquetItem.AsStream()</c>) with the
   /// normalise-then-filter transform.
   /// </summary>
-  public CleanTransactionStreamView(string label, IReadOnlyItem<FlowSource<TransactionRecord>> inner)
+  public CleanTransactionStreamView(
+    string label,
+    IReadOnlyItem<FlowSource<TransactionRecord>> inner
+  )
   {
     Label = label ?? throw new ArgumentNullException(nameof(label));
     _inner = inner ?? throw new ArgumentNullException(nameof(inner));
   }
 
   public string Label { get; }
+
+  /// <summary>The raw item's checks, streamed like the view this one wraps.</summary>
+  ItemChecking IItem.Checking => _inner.Checking;
+
   public NodeTraits Traits => _inner.Traits;
   public Type DataType => typeof(FlowSource<TransactionRecord>);
 
   /// <summary>Describe the transformed stream — the streaming combinators applied lazily.</summary>
   public FlowIO<FlowSource<TransactionRecord>> Load() =>
-    _inner.Load().Map(source =>
-      source
-        .Map(TransactionCleaning.Normalize)
-        .Where(TransactionCleaning.IsValid));
+    _inner
+      .Load()
+      .Map(source => source.Map(TransactionCleaning.Normalize).Where(TransactionCleaning.IsValid));
 
   public FlowIO<FlowUnit> Save(FlowSource<TransactionRecord> data) =>
-    FlowIO.Fail<FlowUnit>(new RuntimeError.External(
-      $"CleanTransactionStreamView[{Label}].Save",
-      new InvalidOperationException(
-        $"'{Label}' is a read-only streaming view — write through the eager Parquet item instead.")));
+    FlowIO.Fail<FlowUnit>(
+      new RuntimeError.External(
+        $"CleanTransactionStreamView[{Label}].Save",
+        new InvalidOperationException(
+          $"'{Label}' is a read-only streaming view — write through the eager Parquet item instead."
+        )
+      )
+    );
 
   public FlowIO<bool> Exists() => _inner.Exists();
-  public FlowIO<ValidationResult> InspectShallow(int sampleSize = 100) => _inner.InspectShallow(sampleSize);
-  public FlowIO<ValidationResult> InspectDeep() => _inner.InspectDeep();
-  public FlowIO<ValidationResult> InspectTarget() => _inner.InspectTarget();
+
+  /// <summary>The raw view's declared built-in checks.</summary>
+  public BuiltinCheckSet Builtins => ((IHasBuiltinChecks)_inner).Builtins;
+
+  /// <summary>The raw view's built-in checks (exists, conforms to the schema, …).</summary>
+  public FlowIO<BuiltinCheckRun> RunBuiltinChecks(BuiltinProbe probe, int sampleSize = 100) =>
+    ((IHasBuiltinChecks)_inner).RunBuiltinChecks(probe, sampleSize);
+
   public FlowIO<ValidationResult> Validate() => _inner.Validate();
 
-  public FlowIO<object> LoadUntyped() => Load().Map(value => (object)value!);
-  public FlowIO<FlowUnit> SaveUntyped(object data) => Save((FlowSource<TransactionRecord>)data);
+  /// <summary>The raw view's services (the Parquet origin needs none).</summary>
+  public IReadOnlyList<ServiceDependency> ServiceDependencies => _inner.ServiceDependencies;
+
+  /// <summary>The raw view's storage facets, such as its fingerprint.</summary>
+  public StorageFacets StorageFacets => _inner.StorageFacets;
 }

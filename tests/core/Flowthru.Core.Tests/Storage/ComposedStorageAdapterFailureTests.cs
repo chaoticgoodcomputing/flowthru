@@ -2,6 +2,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Flow;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 
 namespace Flowthru.Core.Tests.Storage;
@@ -11,7 +12,7 @@ namespace Flowthru.Core.Tests.Storage;
 /// using stubbed medium / format / container so each branch (exists check,
 /// deserialize sample, deserialize all) can be exercised independently.
 /// Complements <see cref="ComposedStorageAdapterRoundTripTests"/> (happy-path
-/// + NotFound on InspectShallow + read-only) by pinning the deep-inspection
+/// + NotFound on ProbeSample + read-only) by pinning the deep-inspection
 /// branch and the deserialization-failure code paths.
 /// </summary>
 /// <remarks>
@@ -28,31 +29,34 @@ namespace Flowthru.Core.Tests.Storage;
 public class ComposedStorageAdapterFailureTests
 {
   // ─────────────────────────────────────────────────────────────────────────
-  // InspectShallow
+  // ProbeSample
   // ─────────────────────────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectShallow_MediumExistsAndDeserializes_Succeeds()
+  public async Task ProbeSample_MediumExistsAndDeserializes_Succeeds()
   {
     var adapter = MakeAdapter(
       medium: new StubMedium(exists: true),
       format: new StubFormat(rowsToYield: 5)
     );
 
-    var validation = await RunInspect(adapter.InspectShallow(sampleSize: 3));
-    Assert.That(validation.IsValid, Is.True,
-      "InspectShallow should succeed when the medium exists and deserialization yields rows.");
+    var validation = await RunInspect(adapter.ProbeSample(sampleSize: 3));
+    Assert.That(
+      validation.IsValid,
+      Is.True,
+      "ProbeSample should succeed when the medium exists and deserialization yields rows."
+    );
   }
 
   [Test]
-  public async Task InspectShallow_MediumDoesNotExist_FailsWithNotFound()
+  public async Task ProbeSample_MediumDoesNotExist_FailsWithNotFound()
   {
     var adapter = MakeAdapter(
       medium: new StubMedium(exists: false),
       format: new StubFormat(rowsToYield: 0)
     );
 
-    var validation = await RunInspect(adapter.InspectShallow(sampleSize: 10));
+    var validation = await RunInspect(adapter.ProbeSample(sampleSize: 10));
     Assert.That(validation.IsValid, Is.False);
     Assert.That(
       validation.Errors,
@@ -61,28 +65,33 @@ public class ComposedStorageAdapterFailureTests
   }
 
   [Test]
-  public async Task InspectShallow_DeserializationThrows_FailsWithDeserializationError()
+  public async Task ProbeSample_DeserializationThrows_FailsWithDeserializationError()
   {
     var adapter = MakeAdapter(
       medium: new StubMedium(exists: true),
       format: new StubFormat(throwOnDeserialize: true)
     );
 
-    var validation = await RunInspect(adapter.InspectShallow(sampleSize: 10));
-    Assert.That(validation.IsValid, Is.False,
-      "Deserialization failure must surface as an InspectShallow failure, not throw.");
+    var validation = await RunInspect(adapter.ProbeSample(sampleSize: 10));
+    Assert.That(
+      validation.IsValid,
+      Is.False,
+      "Deserialization failure must surface as an ProbeSample failure, not throw."
+    );
     Assert.That(
       validation.Errors,
-      Has.Some.Matches<ValidationError>(e => e.ErrorType == ValidationErrorType.DeserializationError)
+      Has.Some.Matches<ValidationError>(e =>
+        e.ErrorType == ValidationErrorType.DeserializationError
+      )
     );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // InspectDeep
+  // ProbeAllRows
   // ─────────────────────────────────────────────────────────────────────────
 
   [Test]
-  public async Task InspectDeep_MediumExistsAndDeserializesAll_Succeeds()
+  public async Task ProbeAllRows_MediumExistsAndDeserializesAll_Succeeds()
   {
     // Deep inspection iterates every row — verify it doesn't short-circuit
     // at the sample threshold and that no failure is reported when every
@@ -92,20 +101,23 @@ public class ComposedStorageAdapterFailureTests
       format: new StubFormat(rowsToYield: 100)
     );
 
-    var validation = await RunInspect(adapter.InspectDeep());
-    Assert.That(validation.IsValid, Is.True,
-      "InspectDeep should succeed when every row deserializes without error.");
+    var validation = await RunInspect(adapter.ProbeAllRows());
+    Assert.That(
+      validation.IsValid,
+      Is.True,
+      "ProbeAllRows should succeed when every row deserializes without error."
+    );
   }
 
   [Test]
-  public async Task InspectDeep_MediumDoesNotExist_FailsWithNotFound()
+  public async Task ProbeAllRows_MediumDoesNotExist_FailsWithNotFound()
   {
     var adapter = MakeAdapter(
       medium: new StubMedium(exists: false),
       format: new StubFormat(rowsToYield: 0)
     );
 
-    var validation = await RunInspect(adapter.InspectDeep());
+    var validation = await RunInspect(adapter.ProbeAllRows());
     Assert.That(validation.IsValid, Is.False);
     Assert.That(
       validation.Errors,
@@ -114,7 +126,7 @@ public class ComposedStorageAdapterFailureTests
   }
 
   [Test]
-  public async Task InspectDeep_DeserializationThrows_FailsWithDeserializationError()
+  public async Task ProbeAllRows_DeserializationThrows_FailsWithDeserializationError()
   {
     // The full-iteration path must catch and report deserialization
     // failures the same way the sampled path does.
@@ -123,12 +135,17 @@ public class ComposedStorageAdapterFailureTests
       format: new StubFormat(throwOnDeserialize: true)
     );
 
-    var validation = await RunInspect(adapter.InspectDeep());
-    Assert.That(validation.IsValid, Is.False,
-      "InspectDeep must surface a thrown deserialization error as a validation failure.");
+    var validation = await RunInspect(adapter.ProbeAllRows());
+    Assert.That(
+      validation.IsValid,
+      Is.False,
+      "ProbeAllRows must surface a thrown deserialization error as a validation failure."
+    );
     Assert.That(
       validation.Errors,
-      Has.Some.Matches<ValidationError>(e => e.ErrorType == ValidationErrorType.DeserializationError)
+      Has.Some.Matches<ValidationError>(e =>
+        e.ErrorType == ValidationErrorType.DeserializationError
+      )
     );
   }
 
@@ -143,18 +160,22 @@ public class ComposedStorageAdapterFailureTests
     // NotFound, pre-flight translates that into PreFlightError.MissingInput
     // for the caller. Pin that translation here so future changes to either
     // ValidationErrorType or PreFlightError shape can't drift unnoticed.
-    var input = ItemFactory.Singleton.Memory<int>("missing-input");
-    var output = ItemFactory.Singleton.Memory<int>("output");
+    var input = TestItems.Bind(Item.Of<int>("missing-input").Declaring().Bind(b => b.Memory()));
+    var output = TestItems.Memory<int>("output");
 
-    var flow = FlowBuilder.CreateFlow("missing-pin", b =>
-      b.AddStep<int, int>("noop", x => x, input, output)
+    var flow = FlowBuilder.CreateFlow(
+      "missing-pin",
+      b => b.AddStep<int, int>("noop", x => x, input, output)
     );
 
     var result = await PreFlightPipeline.Run(flow).Run();
     var validated = ((EffResult<Validated<PreFlightError, FlowUnit>>.Success)result).Value;
     var invalid = validated as Validated<PreFlightError, FlowUnit>.Invalid;
-    Assert.That(invalid, Is.Not.Null,
-      "Memory adapter without Save should fail pre-flight with an Invalid result.");
+    Assert.That(
+      invalid,
+      Is.Not.Null,
+      "Memory adapter without Save should fail pre-flight with an Invalid result."
+    );
     Assert.That(
       invalid!.Errors,
       Has.Some.Matches<PreFlightError>(e => e is PreFlightError.MissingInput),
@@ -183,6 +204,9 @@ public class ComposedStorageAdapterFailureTests
 
   private sealed class StubMedium : IStorageMedium
   {
+    public IReadOnlyList<global::Flowthru.Validation.Runtime.ServiceDependency> ServiceDependencies =>
+      [];
+
     private readonly bool _exists;
 
     public StubMedium(bool exists) => _exists = exists;
@@ -195,7 +219,7 @@ public class ComposedStorageAdapterFailureTests
 
     public FlowIO<bool> Exists() => FlowIO.Pure(_exists);
 
-    public FlowIO<ValidationResult> InspectTarget() => FlowIO.Pure(ValidationResult.Success());
+    public FlowIO<ValidationResult> ProbeWriteTarget() => FlowIO.Pure(ValidationResult.Success());
   }
 
   private sealed class StubFormat : IFormatSerializer<StubRow>
@@ -213,7 +237,8 @@ public class ComposedStorageAdapterFailureTests
 
     public IAsyncEnumerable<StubRow> DeserializeRows(
       Stream stream,
-      CancellationToken cancellationToken = default)
+      CancellationToken cancellationToken = default
+    )
     {
       if (_throwOnDeserialize)
       {
@@ -222,8 +247,7 @@ public class ComposedStorageAdapterFailureTests
       return YieldRows(_rowsToYield);
     }
 
-    public Task SerializeRows(Stream stream, IAsyncEnumerable<StubRow> rows) =>
-      Task.CompletedTask;
+    public Task SerializeRows(Stream stream, IAsyncEnumerable<StubRow> rows) => Task.CompletedTask;
 
     private static async IAsyncEnumerable<StubRow> YieldRows(int count)
     {

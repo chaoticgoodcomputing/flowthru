@@ -4,6 +4,7 @@ using Flowthru.Prelude;
 using Flowthru.Step;
 using Flowthru.Step.Python;
 using Flowthru.Step.Python.Internal;
+using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Validation.PreFlight;
 using Flowthru.Validation.Runtime;
 
@@ -41,7 +42,13 @@ public class PythonStepCodeVersionTests
   {
     if (Directory.Exists(_tempRoot))
     {
-      try { Directory.Delete(_tempRoot, recursive: true); } catch { /* best-effort */ }
+      try
+      {
+        Directory.Delete(_tempRoot, recursive: true);
+      }
+      catch
+      { /* best-effort */
+      }
     }
   }
 
@@ -58,8 +65,11 @@ public class PythonStepCodeVersionTests
     var versionA = PythonCodeVersion.Derive(pyPathA, "Python 3.12.0", reqsA);
     var versionB = PythonCodeVersion.Derive(pyPathA, "Python 3.12.0", reqsA);
 
-    Assert.That(versionB, Is.EqualTo(versionA),
-      "Identical inputs must yield identical CodeVersions.");
+    Assert.That(
+      versionB,
+      Is.EqualTo(versionA),
+      "Identical inputs must yield identical CodeVersions."
+    );
     Assert.That(versionA, Is.Not.Null);
     Assert.That(versionA!.Length, Is.GreaterThan(0));
   }
@@ -77,8 +87,11 @@ public class PythonStepCodeVersionTests
     File.WriteAllText(pyPath, "def step(x):\n    return x + 2\n");
     var after = PythonCodeVersion.Derive(pyPath, "Python 3.12.0", reqs);
 
-    Assert.That(after, Is.Not.EqualTo(before),
-      "Changing the .py source text must change the CodeVersion.");
+    Assert.That(
+      after,
+      Is.Not.EqualTo(before),
+      "Changing the .py source text must change the CodeVersion."
+    );
   }
 
   [Test]
@@ -94,8 +107,11 @@ public class PythonStepCodeVersionTests
     File.WriteAllText(reqs, "numpy==1.26.1\n");
     var after = PythonCodeVersion.Derive(pyPath, "Python 3.12.0", reqs);
 
-    Assert.That(after, Is.Not.EqualTo(before),
-      "Changing the requirements file must change the CodeVersion.");
+    Assert.That(
+      after,
+      Is.Not.EqualTo(before),
+      "Changing the requirements file must change the CodeVersion."
+    );
   }
 
   [Test]
@@ -109,8 +125,11 @@ public class PythonStepCodeVersionTests
     var v312 = PythonCodeVersion.Derive(pyPath, "Python 3.12.0", reqs);
     var v311 = PythonCodeVersion.Derive(pyPath, "Python 3.11.0", reqs);
 
-    Assert.That(v311, Is.Not.EqualTo(v312),
-      "Changing the interpreter version must change the CodeVersion.");
+    Assert.That(
+      v311,
+      Is.Not.EqualTo(v312),
+      "Changing the interpreter version must change the CodeVersion."
+    );
   }
 
   [Test]
@@ -127,8 +146,11 @@ public class PythonStepCodeVersionTests
   {
     var missing = Path.Combine(_tempRoot, "does-not-exist.py");
     var version = PythonCodeVersion.Derive(missing, "Python 3.12.0", null);
-    Assert.That(version, Is.Null,
-      "Missing .py file must not crash; return null so downstream treats as cache-miss.");
+    Assert.That(
+      version,
+      Is.Null,
+      "Missing .py file must not crash; return null so downstream treats as cache-miss."
+    );
   }
 
   [Test]
@@ -150,8 +172,8 @@ public class PythonStepCodeVersionTests
   [Test]
   public void PythonStep_ConstructedWithCodeVersion_ExposesValue()
   {
-    var input = ItemFactory.Singleton.Memory<int>("py-cv-in");
-    var output = ItemFactory.Singleton.Memory<int>("py-cv-out");
+    var input = TestItems.Memory<int>("py-cv-in");
+    var output = TestItems.Memory<int>("py-cv-out");
 
     var step = new PythonStep<int, int>(
       label: "py-step",
@@ -160,8 +182,8 @@ public class PythonStepCodeVersionTests
       transform: x => FlowIO.Pure(x),
       inputs: new IItem[] { input },
       outputs: new IItem[] { output },
-      loadInputs: () => input.Load(),
-      saveOutputs: r => output.Save(r),
+      loadInputs: _ => input.Load(),
+      saveOutputs: (_, r) => output.Save(r),
       codeVersion: "py-v1"
     );
 
@@ -171,8 +193,8 @@ public class PythonStepCodeVersionTests
   [Test]
   public void PythonStep_ConstructedWithoutCodeVersion_ExposesNull()
   {
-    var input = ItemFactory.Singleton.Memory<int>("py-cv-null-in");
-    var output = ItemFactory.Singleton.Memory<int>("py-cv-null-out");
+    var input = TestItems.Memory<int>("py-cv-null-in");
+    var output = TestItems.Memory<int>("py-cv-null-out");
 
     var step = new PythonStep<int, int>(
       label: "py-step",
@@ -181,8 +203,8 @@ public class PythonStepCodeVersionTests
       transform: x => FlowIO.Pure(x),
       inputs: new IItem[] { input },
       outputs: new IItem[] { output },
-      loadInputs: () => input.Load(),
-      saveOutputs: r => output.Save(r)
+      loadInputs: _ => input.Load(),
+      saveOutputs: (_, r) => output.Save(r)
     );
 
     Assert.That(((IStepNode)step).CodeVersion, Is.Null);
