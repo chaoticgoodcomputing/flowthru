@@ -1,3 +1,4 @@
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Validation;
 using Flowthru.Validation.Runtime;
 using Flowthru.Validation.Runtime.Sheets;
@@ -5,6 +6,7 @@ using Flowthru.Validation.Runtime.Sheets;
 namespace Flowthru.Extensions.Google.Sheets.Tests.Laws;
 
 /// <summary>Runs <see cref="IExtensionServiceDependencyLaws"/> against <see cref="SheetsSpreadsheetDependency"/>.</summary>
+[LawsSubject(typeof(SheetsSpreadsheetDependency))]
 [TestFixture]
 public class SheetsSpreadsheetDependencyLaws : IExtensionServiceDependencyLaws
 {
@@ -19,6 +21,7 @@ public class SheetsSpreadsheetDependencyLaws : IExtensionServiceDependencyLaws
 /// Runs <see cref="ICapacityConstrainableLaws"/> against <see cref="SheetsSpreadsheetDependency"/>,
 /// read through <see cref="SheetsSpreadsheetProfileContributor"/>.
 /// </summary>
+[LawsSubject(typeof(SheetsSpreadsheetDependency))]
 [TestFixture]
 public class SheetsSpreadsheetDependencyCapacityLaws : ICapacityConstrainableLaws
 {
@@ -32,6 +35,7 @@ public class SheetsSpreadsheetDependencyCapacityLaws : ICapacityConstrainableLaw
 }
 
 /// <summary>Runs <see cref="IServiceProfileContributorLaws"/> against <see cref="SheetsSpreadsheetProfileContributor"/>.</summary>
+[LawsSubject(typeof(SheetsSpreadsheetProfileContributor))]
 [TestFixture]
 public class SheetsSpreadsheetProfileContributorLaws : IServiceProfileContributorLaws
 {
