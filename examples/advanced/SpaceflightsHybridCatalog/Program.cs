@@ -1,4 +1,5 @@
 using Flowthru.Cli;
+using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
 using Flowthru.Diagnostics.Mermaid;
@@ -110,7 +111,7 @@ public class Program
       flowthru.UseConfiguration(configuration);
 
       // Relative AtPath(...) values resolve against this root.
-      flowthru.UseDataRoot(dataPath);
+      flowthru.BindRoot(LocalRoot.Data, dataPath);
 
       // ── Environment selection ───────────────────────────────────────────
       // One Catalog. Each item's .Bind(...) covers every Deployment case;

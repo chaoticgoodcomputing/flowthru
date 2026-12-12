@@ -3,7 +3,7 @@ using Flowthru.Data.Catalog;
 namespace RetailDataMultipipeline.Data;
 
 /// <summary>
-/// The shared catalog. Relative paths resolve against the data root that
-/// <c>Program.cs</c> registers with <c>UseDataRoot</c>.
+/// The shared catalog. Its items are on <c>LocalRoot.Data</c>, which
+/// <c>Program.cs</c> binds with <c>BindRoot</c>.
 /// </summary>
 public partial class CoreCatalog : CatalogAbstract { }

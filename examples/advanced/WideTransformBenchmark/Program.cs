@@ -99,7 +99,7 @@ public static class Program
 
     services.AddFlowthru(flowthru =>
     {
-      flowthru.UseDataRoot(dataPath);
+      flowthru.BindRoot(LocalRoot.Data, dataPath);
       flowthru.RegisterCatalog<Catalog>();
 
       // Registers the embedded engine and the hermetic pre-flight check that
@@ -156,7 +156,7 @@ public static class Program
   {
     var sizes = BenchmarkRunner.ResolveSizes();
     var dataPath = Path.Combine(basePath, "Data");
-    var catalog = new Catalog().WithBindingContext(new BindingContext(dataRoot: dataPath));
+    var catalog = new Catalog().WithBindingContext(new BindingContext().WithRoot(LocalRoot.Data, dataPath));
 
     Console.WriteLine(
       $"Wide-transform benchmark: sizes [{string.Join(", ", sizes.Select(s => s.ToString("N0", CultureInfo.InvariantCulture)))}]"

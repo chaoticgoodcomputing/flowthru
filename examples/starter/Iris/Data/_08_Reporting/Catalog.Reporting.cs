@@ -11,6 +11,6 @@ public partial class Catalog
   public IItem<MetricsSchema> Metrics =>
     Declare(
       Item.Of<MetricsSchema>("Metrics")
-        .Bind(b => b.Json().AtPath("_08_Reporting/Datasets/metrics.json"))
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_08_Reporting/Datasets/metrics.json"))
     );
 }

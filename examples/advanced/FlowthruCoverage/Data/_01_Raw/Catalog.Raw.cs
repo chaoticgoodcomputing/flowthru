@@ -13,7 +13,7 @@ public partial class Catalog
     Declare(
       Item.Of<DirectoryOf<CoberturaReport>>("CoverageXmlFiles")
         .CheckConformsToSchema()
-        .Bind(b => b.Directory(file => file.Xml()).AtPath("_01_Raw/Datasets"))
+        .Bind(b => b.Directory(file => file.Xml()).OnLocal(LocalRoot.Data).At("_01_Raw/Datasets"))
     );
   #endregion
 
@@ -22,7 +22,7 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<ProjectManifestEntry>>("ProjectManifest")
         .CheckConformsToSchema()
-        .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/project_manifest.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/project_manifest.csv"))
     );
 
   /// <summary>
@@ -35,7 +35,7 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<SrcInventoryEntry>>("SrcInventory")
         .CheckConformsToSchema()
-        .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/src_inventory.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/src_inventory.csv"))
     );
 
   /// <summary>
@@ -47,6 +47,6 @@ public partial class Catalog
     Declare(
       Item.Of<string>("UnitCoverageReportTemplate")
         .CheckConformsToSchema()
-        .Bind(b => b.Text().AtPath("_01_Raw/Templates/unit_coverage_report.md"))
+        .Bind(b => b.Text().OnLocal(LocalRoot.Data).At("_01_Raw/Templates/unit_coverage_report.md"))
     );
 }

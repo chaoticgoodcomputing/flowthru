@@ -11,7 +11,7 @@ public partial class Catalog
       Item.Of<IEnumerable<PreprocessedCompanySchema>>("PreprocessedCompanies")
         // The DuckDB transforms read or write it in place.
         .ByteAddressable()
-        .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_companies.parquet"))
+        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_02_Intermediate/Datasets/preprocessed_companies.parquet"))
     );
 
   /// <summary>Preprocessed shuttle data with validated and strongly-typed fields.</summary>
@@ -20,7 +20,7 @@ public partial class Catalog
       Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
         // The DuckDB transforms read or write it in place.
         .ByteAddressable()
-        .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_shuttles.parquet"))
+        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_02_Intermediate/Datasets/preprocessed_shuttles.parquet"))
     );
 
   /// <summary>Preprocessed review data with a validated, strongly-typed score.</summary>
@@ -29,6 +29,6 @@ public partial class Catalog
       Item.Of<IEnumerable<PreprocessedReviewSchema>>("PreprocessedReviews")
         // The DuckDB transforms read or write it in place.
         .ByteAddressable()
-        .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_reviews.parquet"))
+        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_02_Intermediate/Datasets/preprocessed_reviews.parquet"))
     );
 }

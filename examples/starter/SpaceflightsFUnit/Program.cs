@@ -1,4 +1,5 @@
 using Flowthru.Cli;
+using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
 using Flowthru.Diagnostics.Mermaid;
@@ -51,7 +52,7 @@ public class Program
 
       // Relative AtPath(...) values in the Catalog's bindings resolve against
       // this root. RegisterCatalog<Catalog>() builds the Catalog from DI.
-      flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
+      flowthru.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"));
       flowthru.RegisterCatalog<Catalog>();
 
       flowthru.ConfigureMetadata(meta =>

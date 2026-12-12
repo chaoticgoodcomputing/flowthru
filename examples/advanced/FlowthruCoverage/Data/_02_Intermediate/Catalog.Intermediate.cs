@@ -9,13 +9,13 @@ public partial class Catalog
   public IItem<IEnumerable<LineCoverageRow>> LineCoverage =>
     Declare(
       Item.Of<IEnumerable<LineCoverageRow>>("LineCoverage")
-        .Bind(b => b.Csv().AtPath("_02_Intermediate/Datasets/line_coverage.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_02_Intermediate/Datasets/line_coverage.csv"))
     );
 
   /// <summary>LineCoverage with compiler-synthesized rows removed.</summary>
   public IItem<IEnumerable<LineCoverageRow>> MethodLineCoverage =>
     Declare(
       Item.Of<IEnumerable<LineCoverageRow>>("MethodLineCoverage")
-        .Bind(b => b.Csv().AtPath("_02_Intermediate/Datasets/method_line_coverage.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_02_Intermediate/Datasets/method_line_coverage.csv"))
     );
 }

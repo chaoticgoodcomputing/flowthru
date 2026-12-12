@@ -18,7 +18,7 @@ public partial class Catalog
           (env, b) =>
             env switch
             {
-              Development => b.Json().AtPath("_07_ModelOutput/Datasets/model_metrics.json"),
+              Development => b.Json().OnLocal(LocalRoot.Data).At("_07_ModelOutput/Datasets/model_metrics.json"),
               Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreEntity(),
             }
         )
@@ -32,7 +32,7 @@ public partial class Catalog
           (env, b) =>
             env switch
             {
-              Development => b.Json().AtPath("_07_ModelOutput/Datasets/model_predictions.json"),
+              Development => b.Json().OnLocal(LocalRoot.Data).At("_07_ModelOutput/Datasets/model_predictions.json"),
               Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreTable(),
             }
         )

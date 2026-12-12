@@ -1,4 +1,5 @@
 using Flowthru.Cli;
+using Flowthru.Data.Catalog;
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
 using Flowthru.Diagnostics.Mermaid;
@@ -52,9 +53,9 @@ public class Program
       // flow factories no longer take separate FlowConfig parameters
       // (Phase 5/8 of the smart-caching RFC).
       flowthru.UseConfiguration(configuration);
-      // Relative AtPath(...) values in every subproject's catalog resolve
-      // against this root.
-      flowthru.UseDataRoot(dataPath);
+      // Every subproject's catalog binds its files on LocalRoot.Data; this
+      // says where that root is.
+      flowthru.BindRoot(LocalRoot.Data, dataPath);
       flowthru.RegisterCatalog(_ => new DataProcessingCatalog());
       flowthru.RegisterCatalog(_ => new DataScienceCatalog());
       flowthru.RegisterCatalog(_ => new ReportingCatalog());

@@ -10,14 +10,14 @@ public partial class Catalog
   public IItem<CrossValidationResults> CrossValidationResults =>
     Declare(
       Item.Of<CrossValidationResults>("CrossValidationResults")
-        .Bind(b => b.Json().AtPath("_06_Reporting/Datasets/cross_validation_results.json"))
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_06_Reporting/Datasets/cross_validation_results.json"))
     );
 
   /// <summary>Cross-validation summary report in Markdown format.</summary>
   public IItem<string> CrossValidationReport =>
     Declare(
       Item.Of<string>("CrossValidationReport")
-        .Bind(b => b.Text().AtPath("_06_Reporting/Datasets/cross_validation_report.md"))
+        .Bind(b => b.Text().OnLocal(LocalRoot.Data).At("_06_Reporting/Datasets/cross_validation_report.md"))
     );
 
   /// <summary>Shuttle passenger capacity bar chart (in-memory GenericChart).</summary>
@@ -28,7 +28,7 @@ public partial class Catalog
   public IItem<string> ShuttlePassengerCapacityPlot =>
     Declare(
       Item.Of<string>("ShuttlePassengerCapacityPlot")
-        .Bind(b => b.Text().AtPath("_06_Reporting/Datasets/shuttle_passenger_capacity_plot.json"))
+        .Bind(b => b.Text().OnLocal(LocalRoot.Data).At("_06_Reporting/Datasets/shuttle_passenger_capacity_plot.json"))
     );
 
   /// <summary>Confusion matrix heatmap (in-memory GenericChart).</summary>
@@ -39,7 +39,7 @@ public partial class Catalog
   public IItem<string> ConfusionMatrixPlot =>
     Declare(
       Item.Of<string>("ConfusionMatrixPlot")
-        .Bind(b => b.Text().AtPath("_06_Reporting/Datasets/confusion_matrix_plot.json"))
+        .Bind(b => b.Text().OnLocal(LocalRoot.Data).At("_06_Reporting/Datasets/confusion_matrix_plot.json"))
     );
 
   /// <summary>Cross-validation visualization chart (in-memory GenericChart).</summary>
@@ -50,7 +50,7 @@ public partial class Catalog
   public IItem<string> CrossValidationPlot =>
     Declare(
       Item.Of<string>("CrossValidationPlot")
-        .Bind(b => b.Text().AtPath("_06_Reporting/Datasets/cross_validation_plot.json"))
+        .Bind(b => b.Text().OnLocal(LocalRoot.Data).At("_06_Reporting/Datasets/cross_validation_plot.json"))
     );
 
   /// <summary>Prediction scatter plot chart (in-memory GenericChart).</summary>
@@ -61,6 +61,6 @@ public partial class Catalog
   public IItem<string> PredictionScatterPlot =>
     Declare(
       Item.Of<string>("PredictionScatterPlot")
-        .Bind(b => b.Text().AtPath("_06_Reporting/Datasets/prediction_scatter_plot.json"))
+        .Bind(b => b.Text().OnLocal(LocalRoot.Data).At("_06_Reporting/Datasets/prediction_scatter_plot.json"))
     );
 }

@@ -18,7 +18,7 @@ public partial class Catalog
           (env, b) =>
             env switch
             {
-              Development => b.Json().AtPath("_06_Models/Datasets/regressor.json"),
+              Development => b.Json().OnLocal(LocalRoot.Data).At("_06_Models/Datasets/regressor.json"),
               Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreEntity(),
             }
         )

@@ -29,13 +29,13 @@ public partial class Catalog
         .Check(condition: m => m.R2Score <= 1m, label: "r2 score should be at most 1")
         // A single-value item observes the value itself.
         .Observe(metric: m => m.R2Score, label: "r2 score")
-        .Bind(b => b.Json().AtPath("_07_ModelOutput/Datasets/model_metrics.json"))
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_07_ModelOutput/Datasets/model_metrics.json"))
     );
 
   public IItem<IEnumerable<ModelPredictions>> ModelPredictions =>
     Declare(
       Item.Of<IEnumerable<ModelPredictions>>("ModelPredictions")
-        .Bind(b => b.Json().AtPath("_07_ModelOutput/Datasets/model_predictions.json"))
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_07_ModelOutput/Datasets/model_predictions.json"))
     );
 
 #if FUNIT_ENABLED

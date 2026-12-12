@@ -11,6 +11,6 @@ public partial class Catalog
   public IItem<IEnumerable<PredictionSchema>> Predictions =>
     Declare(
       Item.Of<IEnumerable<PredictionSchema>>("Predictions")
-        .Bind(b => b.Json().AtPath("_07_ModelOutput/Datasets/predictions.json"))
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_07_ModelOutput/Datasets/predictions.json"))
     );
 }

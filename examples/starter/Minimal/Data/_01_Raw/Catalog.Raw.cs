@@ -12,6 +12,6 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<NameSchema>>("Names")
         .CheckConformsToSchema()
-        .Bind(b => b.Csv().AtPath("_01_Raw/Datasets/names.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/names.csv"))
     );
 }

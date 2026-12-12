@@ -32,10 +32,10 @@ public class SizedBenchmarkCatalog : CatalogAbstract
   /// <summary>
   /// The shard for <paramref name="rowCount"/> rows, bound under
   /// <paramref name="dataPath"/>. Shards are constructed outside the host's
-  /// container, so they're given the data root directly.
+  /// container, so they're given the Data root's directory directly.
   /// </summary>
   public static SizedBenchmarkCatalog Under(string dataPath, int rowCount) =>
-    new SizedBenchmarkCatalog(rowCount).WithBindingContext(new BindingContext(dataRoot: dataPath));
+    new SizedBenchmarkCatalog(rowCount).WithBindingContext(new BindingContext().WithRoot(LocalRoot.Data, dataPath));
 
   /// <summary>
   /// The fabricated multi-column readings dataset, written once per size by
@@ -66,7 +66,7 @@ public class SizedBenchmarkCatalog : CatalogAbstract
         .Bind(b => b.Parquet().AtPath(EngineOptimizedPath(RowCount)))
     );
 
-  // Path builders, relative to the data root, are shared with the harness so
+  // Path builders, under LocalRoot.Data, are shared with the harness so
   // "the file the item writes" and "the file the harness deletes before a
   // measured run" can never drift.
 

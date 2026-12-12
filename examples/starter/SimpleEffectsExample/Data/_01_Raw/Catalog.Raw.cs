@@ -15,6 +15,6 @@ public partial class Catalog
     Declare(
       Item.Of<string>("ReportTemplate")
         .CheckConformsToSchema()
-        .Bind(b => b.Text().AtPath("_01_Raw/Datasets/report-template.txt"))
+        .Bind(b => b.Text().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/report-template.txt"))
     );
 }

@@ -15,8 +15,8 @@ namespace SpaceflightsFUnit.Data;
 // `Deployment` type and `.Bind((env, b) => env switch { … })`.
 //
 // Bindings are descriptions, not live adapters, and they resolve their
-// dependencies late: relative paths against the data root registered in
-// Program.cs, configuration sections against the registered IConfiguration.
+// dependencies late: local paths under the roots Program.cs binds,
+// configuration sections against the registered IConfiguration.
 // So the Catalog has no constructor dependencies. FUnit replaces an item's
 // binding with a fixture and never touches the production one.
 //

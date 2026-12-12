@@ -11,7 +11,7 @@ public partial class Catalog
   public IItem<IEnumerable<PreprocessedCompanySchema>> PreprocessedCompanies =>
     Declare(
       Item.Of<IEnumerable<PreprocessedCompanySchema>>("PreprocessedCompanies")
-        .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_companies.parquet"))
+        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_02_Intermediate/Datasets/preprocessed_companies.parquet"))
     );
 
   /// <summary>
@@ -20,7 +20,7 @@ public partial class Catalog
   public IItem<IEnumerable<PreprocessedShuttleSchema>> PreprocessedShuttles =>
     Declare(
       Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
-        .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_shuttles.parquet"))
+        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_02_Intermediate/Datasets/preprocessed_shuttles.parquet"))
     );
 
   /// <summary>
@@ -29,6 +29,6 @@ public partial class Catalog
   public IItem<IEnumerable<PreprocessedReviewSchema>> PreprocessedReviews =>
     Declare(
       Item.Of<IEnumerable<PreprocessedReviewSchema>>("PreprocessedReviews")
-        .Bind(b => b.Parquet().AtPath("_02_Intermediate/Datasets/preprocessed_reviews.parquet"))
+        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_02_Intermediate/Datasets/preprocessed_reviews.parquet"))
     );
 }
