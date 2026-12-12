@@ -5,6 +5,7 @@ using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Step.Python;
 using Flowthru.Step.Python.Internal;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Validation;
 using Flowthru.Validation.PreFlight;
@@ -64,6 +65,7 @@ public sealed partial record LawsStepOut
 /// Runs <see cref="IFlowValidationHookLaws"/> against the step-shape hook; it
 /// rejects a Python step whose <c>@step</c> declares another input schema.
 /// </summary>
+[LawsSubject(typeof(PythonStepValidationHook))]
 [TestFixture]
 [Category("Python")]
 public class PythonStepValidationHookLaws : IFlowValidationHookLaws
@@ -97,6 +99,7 @@ public class PythonStepValidationHookLaws : IFlowValidationHookLaws
 /// probing a stub venv; it rejects when the venv lacks the extension's
 /// base requirement.
 /// </summary>
+[LawsSubject(typeof(PythonRequirementsValidationHook))]
 [TestFixture]
 [Category("Python")]
 public class PythonRequirementsValidationHookLaws : IFlowValidationHookLaws
@@ -140,6 +143,7 @@ public class PythonRequirementsValidationHookLaws : IFlowValidationHookLaws
 }
 
 /// <summary>Runs <see cref="IExtensionPreFlightErrorLaws"/> against every <see cref="PythonPreFlightError"/>.</summary>
+[LawsSubject(typeof(PythonPreFlightError))]
 [TestFixture]
 [Category("Python")]
 public class PythonPreFlightErrorLaws : IExtensionPreFlightErrorLaws
@@ -163,6 +167,7 @@ public class PythonPreFlightErrorLaws : IExtensionPreFlightErrorLaws
 }
 
 /// <summary>Runs <see cref="IExtensionRuntimeErrorLaws"/> against every <see cref="PythonRuntimeError"/>.</summary>
+[LawsSubject(typeof(PythonRuntimeError))]
 [TestFixture]
 [Category("Python")]
 public class PythonRuntimeErrorLaws : IExtensionRuntimeErrorLaws
@@ -180,6 +185,7 @@ public class PythonRuntimeErrorLaws : IExtensionRuntimeErrorLaws
 }
 
 /// <summary>Runs <see cref="IExtensionServiceDependencyLaws"/> against <see cref="PythonServiceDependency"/>.</summary>
+[LawsSubject(typeof(PythonServiceDependency))]
 [TestFixture]
 [Category("Python")]
 public class PythonServiceDependencyLaws : IExtensionServiceDependencyLaws
@@ -195,6 +201,7 @@ public class PythonServiceDependencyLaws : IExtensionServiceDependencyLaws
 /// Runs <see cref="IServiceDependencyDispatcherLaws"/> against the Python
 /// dispatcher, with one registered service and an executor that passes its inspector.
 /// </summary>
+[LawsSubject(typeof(PythonServiceDependencyDispatcher))]
 [TestFixture]
 [Category("Python")]
 public class PythonServiceDependencyDispatcherLaws : IServiceDependencyDispatcherLaws
@@ -218,6 +225,7 @@ public class PythonServiceDependencyDispatcherLaws : IServiceDependencyDispatche
 /// Runs <see cref="IServiceProfileContributorLaws"/> against the executor's
 /// profile contributor, which speaks for the <see cref="IPythonExecutor"/> service.
 /// </summary>
+[LawsSubject(typeof(PythonExecutorProfileContributor))]
 [TestFixture]
 [Category("Python")]
 public class PythonExecutorProfileContributorLaws : IServiceProfileContributorLaws

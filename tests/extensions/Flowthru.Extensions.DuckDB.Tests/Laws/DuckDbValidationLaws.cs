@@ -5,6 +5,7 @@ using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Step.DuckDb;
 using Flowthru.Step.DuckDb.Internal;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Validation;
 using Flowthru.Validation.PreFlight;
@@ -19,6 +20,7 @@ namespace Flowthru.Extensions.DuckDB.Tests.Laws;
 /// Runs <see cref="IFlowValidationHookLaws"/> against the hermetic SQL schema
 /// hook; it rejects a transform whose SQL drops the output's columns.
 /// </summary>
+[LawsSubject(typeof(DuckDbTransformValidationHook))]
 [TestFixture]
 [Category("DuckDB")]
 public class DuckDbTransformValidationHookLaws : IFlowValidationHookLaws
@@ -56,6 +58,7 @@ public class DuckDbTransformValidationHookLaws : IFlowValidationHookLaws
 }
 
 /// <summary>Runs <see cref="IExtensionPreFlightErrorLaws"/> against every <see cref="DuckDbPreFlightError"/>.</summary>
+[LawsSubject(typeof(DuckDbPreFlightError))]
 [TestFixture]
 [Category("DuckDB")]
 public class DuckDbPreFlightErrorLaws : IExtensionPreFlightErrorLaws
@@ -70,6 +73,7 @@ public class DuckDbPreFlightErrorLaws : IExtensionPreFlightErrorLaws
 }
 
 /// <summary>Runs <see cref="IExtensionRuntimeErrorLaws"/> against every <see cref="DuckDbRuntimeError"/>.</summary>
+[LawsSubject(typeof(DuckDbRuntimeError))]
 [TestFixture]
 [Category("DuckDB")]
 public class DuckDbRuntimeErrorLaws : IExtensionRuntimeErrorLaws
@@ -90,6 +94,7 @@ public class DuckDbRuntimeErrorLaws : IExtensionRuntimeErrorLaws
 /// Runs <see cref="IServiceProfileContributorLaws"/> against the engine's
 /// profile contributor, which speaks for the <see cref="IDuckDbEngine"/> service.
 /// </summary>
+[LawsSubject(typeof(DuckDbEngineProfileContributor))]
 [TestFixture]
 [Category("DuckDB")]
 public class DuckDbEngineProfileContributorLaws : IServiceProfileContributorLaws

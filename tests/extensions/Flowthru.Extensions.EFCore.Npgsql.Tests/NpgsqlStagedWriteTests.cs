@@ -7,6 +7,7 @@ using Flowthru.Data.Storage.EFCore.Npgsql;
 using Flowthru.Extensions.EFCore.Npgsql.Tests.Fixtures;
 using Flowthru.Flow;
 using Flowthru.Hosting;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Prelude;
 using Flowthru.Tests.Kits.Storage;
 using Flowthru.Validation.Runtime;
@@ -307,6 +308,7 @@ public abstract class PostgresStagedWriteLaws
 }
 
 /// <summary>Runs <see cref="ISupportsStagedWriteLaws{T}"/> against <see cref="NpgsqlCopyStorageAdapter{T}"/>.</summary>
+[LawsSubject(typeof(NpgsqlCopyStorageAdapter<>))]
 [TestFixture]
 [Category("RequiresDocker")]
 public class NpgsqlCopyStagedWriteLaws : PostgresStagedWriteLaws
@@ -316,6 +318,7 @@ public class NpgsqlCopyStagedWriteLaws : PostgresStagedWriteLaws
 }
 
 /// <summary>Runs <see cref="ISupportsStagedWriteLaws{T}"/> against <see cref="EFCoreStorageAdapter{T}"/> on PostgreSQL.</summary>
+[LawsSubject(typeof(EFCoreStorageAdapter<>))]
 [TestFixture]
 [Category("RequiresDocker")]
 public class NpgsqlEFCoreTableStagedWriteLaws : PostgresStagedWriteLaws

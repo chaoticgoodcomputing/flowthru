@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Extensions.Csv.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Storage;
 
@@ -10,6 +11,7 @@ namespace Flowthru.Extensions.Csv.Tests.Laws;
 /// Runs <see cref="IBindingLaws{T}"/> against the CSV format (<see cref="CsvFormat{TRow}"/>),
 /// including its list-valued <c>NullValues</c> option.
 /// </summary>
+[LawsSubject(typeof(CsvFormat<>))]
 [TestFixture]
 public class CsvBindingLaws : IBindingLaws<IEnumerable<FlatRow>>
 {
@@ -25,12 +27,33 @@ public class CsvBindingLaws : IBindingLaws<IEnumerable<FlatRow>>
       ["NullValues:0"] = "NA",
       ["NullValues:1"] = "NULL",
     };
+
+  protected override IEnumerable<IEnumerable<FlatRow>> SampleValues() =>
+    [
+      [
+        new FlatRow
+        {
+          Id = 1,
+          Name = "one",
+          Value = 1.5,
+        },
+        new FlatRow
+        {
+          Id = 2,
+          Name = "two, with a comma",
+          Value = -2.25,
+        },
+      ],
+      [],
+    ];
 }
 
 /// <summary>
 /// Runs <see cref="ISupportsStagedWriteLaws{T}"/> against the adapter a CSV
 /// binding builds over a file.
 /// </summary>
+[LawsSubject(typeof(CsvFormat<>))]
+[LawsSubject(typeof(ComposedStorageAdapter<,>))]
 [TestFixture]
 public class CsvStagedWriteLaws : ISupportsStagedWriteLaws<IEnumerable<FlatRow>>
 {
@@ -87,6 +110,7 @@ public class CsvStagedWriteLaws : ISupportsStagedWriteLaws<IEnumerable<FlatRow>>
 /// Runs <see cref="IStorageAdapterLaws{T}"/> against the adapter a CSV binding
 /// builds over a file; a missing file is the missing source.
 /// </summary>
+[LawsSubject(typeof(CsvFormat<>))]
 [TestFixture]
 public class CsvStorageAdapterLaws : IStorageAdapterLaws<IEnumerable<FlatRow>>
 {

@@ -1,9 +1,11 @@
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Validation;
 using Flowthru.Validation.Runtime;
 
 namespace Flowthru.Core.Tests.Validation.Laws;
 
 /// <summary>Runs <see cref="IServiceProfileProviderLaws"/> against <see cref="DefaultServiceProfileProvider"/>.</summary>
+[LawsSubject(typeof(DefaultServiceProfileProvider))]
 [TestFixture]
 public class DefaultServiceProfileProviderLaws : IServiceProfileProviderLaws
 {
@@ -18,6 +20,7 @@ public class DefaultServiceProfileProviderLaws : IServiceProfileProviderLaws
 /// <see cref="CompositeServiceProfileProvider"/> folding two contributors that
 /// both speak for one service: the meet is the lower capacities.
 /// </summary>
+[LawsSubject(typeof(CompositeServiceProfileProvider))]
 [TestFixture]
 public class CompositeServiceProfileProviderLaws : IServiceProfileProviderLaws
 {

@@ -1,5 +1,6 @@
 using Flowthru.Data.Quality;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Prelude;
 
 namespace Flowthru.Core.Tests.Laws;
@@ -9,6 +10,7 @@ namespace Flowthru.Core.Tests.Laws;
 /// judging a row check every sample row passes, over an in-memory sink that
 /// publishes on complete.
 /// </summary>
+[LawsSubject(typeof(CheckingSink<>))]
 [TestFixture]
 public class CheckingSinkLaws : IFlowSinkLaws<int>
 {

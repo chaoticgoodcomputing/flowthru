@@ -12,8 +12,13 @@ namespace Flowthru.Tests.Kits.Storage;
 /// <remarks>
 /// Replaces the prior <c>FormatSerializerConformance&lt;TRow&gt;</c> kit
 /// from §1.7. Behaves identically; renamed per §2.11 to align with the
-/// algebra-laws framing.
+/// algebra-laws framing. A full-duplex format reads what it writes, so the
+/// round-trip laws also cover its reader (<see cref="IFormatRowReader{TRow}"/>,
+/// <see cref="IFormatBase{TRow}"/>); <see cref="IFormatRowReaderLaws{TRow}"/>
+/// is for a format that only reads.
 /// </remarks>
+[LawsFor(typeof(IFormatBase<>))]
+[LawsFor(typeof(IFormatRowReader<>))]
 [LawsFor(typeof(IFormatRowWriter<>))]
 public abstract class IFormatSerializerLaws<TRow>
   where TRow : notnull

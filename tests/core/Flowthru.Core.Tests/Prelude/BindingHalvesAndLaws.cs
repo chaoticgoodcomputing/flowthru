@@ -1,6 +1,7 @@
 using Flowthru.Core.Tests.Catalog;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Prelude;
 
 namespace Flowthru.Core.Tests.Prelude;
@@ -10,6 +11,12 @@ namespace Flowthru.Core.Tests.Prelude;
 /// text, JSON and JSON-array formats, the local medium, and the directory
 /// store.
 /// </summary>
+[LawsSubject(typeof(BinaryFormat))]
+[LawsSubject(typeof(TextFormat))]
+[LawsSubject(typeof(JsonFormat<>))]
+[LawsSubject(typeof(JsonArrayFormat<>))]
+[LawsSubject(typeof(LocalMedium))]
+[LawsSubject(typeof(DirectoryBinding<>))]
 [TestFixtureSource(nameof(Subjects))]
 public class BindingHalvesAndLaws(string subject) : IAndLaws
 {

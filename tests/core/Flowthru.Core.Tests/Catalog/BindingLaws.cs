@@ -1,22 +1,29 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Storage;
+using Microsoft.Extensions.Configuration;
 
 namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>Runs <see cref="IBindingLaws{T}"/> against <see cref="MemoryBinding{T}"/>.</summary>
+[LawsSubject(typeof(MemoryBinding<>))]
 [TestFixture]
 public class MemoryBindingLaws : IBindingLaws<int>
 {
   protected override IBinding<int> CreateBinding() =>
     Item.Of<int>("Count").Bind(b => b.Memory()).Binding!;
+
+  protected override IEnumerable<int> SampleValues() => [42, 0];
 }
 
 /// <summary>
-/// Runs <see cref="IBindingLaws{T}"/> against <see cref="JsonArrayBinding{TRow}"/>,
-/// a file binding, pointed at a file that doesn't exist yet.
+/// Runs <see cref="IBindingLaws{T}"/> against a file binding over
+/// <see cref="JsonArrayFormat{TRow}"/>, pointed at a file that doesn't exist yet.
 /// </summary>
+[LawsSubject(typeof(FileBinding<,,>))]
+[LawsSubject(typeof(JsonArrayFormat<>))]
 [TestFixture]
 public class JsonArrayBindingLaws : IBindingLaws<IEnumerable<JsonExtArrayRow>>
 {
@@ -24,6 +31,15 @@ public class JsonArrayBindingLaws : IBindingLaws<IEnumerable<JsonExtArrayRow>>
     Item.Of<IEnumerable<JsonExtArrayRow>>("Rows")
       .Bind(b => b.Json().AtPath(Path.Combine(Scratch, "missing", "rows.json")))
       .Binding!;
+
+  protected override IEnumerable<IEnumerable<JsonExtArrayRow>> SampleValues() =>
+    [
+      [
+        new JsonExtArrayRow { Id = 1, Value = "one" },
+        new JsonExtArrayRow { Id = 2, Value = "two" },
+      ],
+      [],
+    ];
 
   protected override IReadOnlyDictionary<string, string> ChangedValues() =>
     new Dictionary<string, string>
@@ -36,6 +52,7 @@ public class JsonArrayBindingLaws : IBindingLaws<IEnumerable<JsonExtArrayRow>>
 /// Runs <see cref="IBindingLaws{T}"/> against <see cref="ConfigurationBinding{T}"/>,
 /// whose one value is the configuration section.
 /// </summary>
+[LawsSubject(typeof(ConfigurationBinding<>))]
 [TestFixture]
 public class ConfigurationBindingLaws : IBindingLaws<ConfigurationBindingTests.SplitOptions>
 {
@@ -43,6 +60,19 @@ public class ConfigurationBindingLaws : IBindingLaws<ConfigurationBindingTests.S
     Item.Of<ConfigurationBindingTests.SplitOptions>("Split")
       .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:Split"))
       .Binding!;
+
+  protected override BindingContext Context =>
+    new BindingContext(
+      new ConfigurationBuilder()
+        .AddInMemoryCollection(
+          new Dictionary<string, string?>
+          {
+            ["Flowthru:Flows:Split:TestSize"] = "0.2",
+            ["Flowthru:Flows:Split:Seed"] = "7",
+          }
+        )
+        .Build()
+    ).ForItem("Split");
 
   protected override IReadOnlyDictionary<string, string> ChangedValues() =>
     new Dictionary<string, string>
@@ -55,6 +85,7 @@ public class ConfigurationBindingLaws : IBindingLaws<ConfigurationBindingTests.S
 /// Runs <see cref="IBindingLaws{T}"/> against <see cref="DirectoryBinding{T}"/>,
 /// a store that fills both halves, with its file format's values among its own.
 /// </summary>
+[LawsSubject(typeof(DirectoryBinding<>))]
 [TestFixture]
 public class DirectoryBindingLaws : IBindingLaws<DirectoryOf<JsonExtSingletonRow>>
 {
@@ -62,6 +93,22 @@ public class DirectoryBindingLaws : IBindingLaws<DirectoryOf<JsonExtSingletonRow
     Item.Of<DirectoryOf<JsonExtSingletonRow>>("Docs")
       .Bind(b => b.Directory(f => f.Json()).AtPath(Path.Combine(Scratch, "missing", "docs")))
       .Binding!;
+
+  protected override IEnumerable<DirectoryOf<JsonExtSingletonRow>> SampleValues() =>
+    [
+      new DirectoryOf<JsonExtSingletonRow>(
+        new Dictionary<string, JsonExtSingletonRow>
+        {
+          ["a.json"] = new() { Id = 1, Name = "a" },
+          ["b.json"] = new() { Id = 2, Name = "b" },
+        }
+      ),
+    ];
+
+  protected override void AssertSameValue(
+    DirectoryOf<JsonExtSingletonRow> expected,
+    DirectoryOf<JsonExtSingletonRow> actual
+  ) => Assert.That(actual.Values, Is.EquivalentTo(expected.Values));
 
   protected override IReadOnlyDictionary<string, string> ChangedValues() =>
     new Dictionary<string, string>
@@ -75,6 +122,8 @@ public class DirectoryBindingLaws : IBindingLaws<DirectoryOf<JsonExtSingletonRow
 /// Runs <see cref="IBindingLaws{T}"/> against a file binding over the
 /// single-document <see cref="JsonFormat{T}"/>.
 /// </summary>
+[LawsSubject(typeof(FileBinding<,,>))]
+[LawsSubject(typeof(JsonFormat<>))]
 [TestFixture]
 public class JsonBindingLaws : IBindingLaws<JsonExtSingletonRow>
 {
@@ -82,6 +131,9 @@ public class JsonBindingLaws : IBindingLaws<JsonExtSingletonRow>
     Item.Of<JsonExtSingletonRow>("Row")
       .Bind(b => b.Json().AtPath(Path.Combine(Scratch, "missing", "row.json")))
       .Binding!;
+
+  protected override IEnumerable<JsonExtSingletonRow> SampleValues() =>
+    [new JsonExtSingletonRow { Id = 1, Name = "one" }];
 
   protected override IReadOnlyDictionary<string, string> ChangedValues() =>
     new Dictionary<string, string>
@@ -91,6 +143,8 @@ public class JsonBindingLaws : IBindingLaws<JsonExtSingletonRow>
 }
 
 /// <summary>Runs <see cref="IBindingLaws{T}"/> against a file binding over <see cref="TextFormat"/>.</summary>
+[LawsSubject(typeof(FileBinding<,,>))]
+[LawsSubject(typeof(TextFormat))]
 [TestFixture]
 public class TextBindingLaws : IBindingLaws<string>
 {
@@ -98,6 +152,8 @@ public class TextBindingLaws : IBindingLaws<string>
     Item.Of<string>("Notes")
       .Bind(b => b.Text().AtPath(Path.Combine(Scratch, "missing", "notes.txt")))
       .Binding!;
+
+  protected override IEnumerable<string> SampleValues() => ["notes\nover two lines", ""];
 
   protected override IReadOnlyDictionary<string, string> ChangedValues() =>
     new Dictionary<string, string>
@@ -107,6 +163,8 @@ public class TextBindingLaws : IBindingLaws<string>
 }
 
 /// <summary>Runs <see cref="IBindingLaws{T}"/> against a file binding over <see cref="BinaryFormat"/>.</summary>
+[LawsSubject(typeof(FileBinding<,,>))]
+[LawsSubject(typeof(BinaryFormat))]
 [TestFixture]
 public class BinaryBindingLaws : IBindingLaws<byte[]>
 {
@@ -114,6 +172,12 @@ public class BinaryBindingLaws : IBindingLaws<byte[]>
     Item.Of<byte[]>("Blob")
       .Bind(b => b.Binary().AtPath(Path.Combine(Scratch, "missing", "blob.bin")))
       .Binding!;
+
+  protected override IEnumerable<byte[]> SampleValues() =>
+    [
+      [0x00, 0xff, 0x10, 0x80],
+      [],
+    ];
 
   protected override IReadOnlyDictionary<string, string> ChangedValues() =>
     new Dictionary<string, string>
@@ -127,6 +191,7 @@ public class BinaryBindingLaws : IBindingLaws<byte[]>
 /// adapter a JSON file binding builds: a file medium staged by a sibling
 /// temp file.
 /// </summary>
+[LawsSubject(typeof(ComposedStorageAdapter<,>))]
 [TestFixture]
 public class JsonFileStagedWriteLaws : ISupportsStagedWriteLaws<IEnumerable<JsonExtArrayRow>>
 {
@@ -159,6 +224,7 @@ public class JsonFileStagedWriteLaws : ISupportsStagedWriteLaws<IEnumerable<Json
 }
 
 /// <summary>Runs <see cref="ISupportsStagedMediumLaws"/> against <see cref="FileStorageMedium"/>.</summary>
+[LawsSubject(typeof(FileStorageMedium))]
 [TestFixture]
 public class FileStorageMediumStagedLaws : ISupportsStagedMediumLaws
 {

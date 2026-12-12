@@ -31,7 +31,7 @@ exemplars:
 - **A hand-kept list of extension surfaces, checked against the kits.** Rejected: the list is one more thing to forget, and it drifts the way the kit coverage drifted.
 - **Match kits to interfaces by name** (`IStorageAdapterLaws` covers `IStorageAdapter`). Rejected: one kit often covers several interfaces (a staged write and the write it hands back), and a name is easy to get subtly wrong. The attribute is explicit and checked.
 - **Exempt interfaces that only Core implements.** Rejected: an exemption list is a hand-kept list. An interface is either extension surface, with a kit, or internal.
-- **Gate that every implementation runs its kit.** Not done: mapping a kit subclass to the type it builds needs either a second attribute or kits generic over the implementation type. Coverage of implementations is a review concern for now.
+- **Gate that every implementation runs its kit.** Not done: mapping a kit subclass to the type it builds needs either a second attribute or kits generic over the implementation type. Coverage of implementations is a review concern for now. *(2026-12-11: done with a second attribute; see [every implementation runs its kits](/docs/adr/0037-every-implementation-runs-its-kits.md).)*
 
 ## Consequences
 

@@ -1,6 +1,7 @@
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore;
 using Flowthru.Extensions.EFCore.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 using Microsoft.EntityFrameworkCore;
 
@@ -30,6 +31,7 @@ public abstract class EFCoreServiceDependencyLaws<T> : IHasServiceDependenciesLa
 }
 
 /// <summary>Runs <see cref="IHasServiceDependenciesLaws{T}"/> against <see cref="EFCoreStorageAdapter{T}"/>.</summary>
+[LawsSubject(typeof(EFCoreStorageAdapter<>))]
 [TestFixture]
 public class EFCoreStorageAdapterServiceDependencyLaws
   : EFCoreServiceDependencyLaws<IEnumerable<TestEntity>>
@@ -39,6 +41,7 @@ public class EFCoreStorageAdapterServiceDependencyLaws
 }
 
 /// <summary>Runs <see cref="IHasServiceDependenciesLaws{T}"/> against <see cref="EFCoreQueryStorageAdapter{T}"/>.</summary>
+[LawsSubject(typeof(EFCoreQueryStorageAdapter<>))]
 [TestFixture]
 public class EFCoreQueryStorageAdapterServiceDependencyLaws
   : EFCoreServiceDependencyLaws<IEnumerable<TestEntity>>
@@ -48,6 +51,7 @@ public class EFCoreQueryStorageAdapterServiceDependencyLaws
 }
 
 /// <summary>Runs <see cref="IHasServiceDependenciesLaws{T}"/> against <see cref="EFCoreSingleStorageAdapter{T}"/>.</summary>
+[LawsSubject(typeof(EFCoreSingleStorageAdapter<>))]
 [TestFixture]
 public class EFCoreSingleStorageAdapterServiceDependencyLaws
   : EFCoreServiceDependencyLaws<TestSingletonEntity>
@@ -60,6 +64,7 @@ public class EFCoreSingleStorageAdapterServiceDependencyLaws
 /// Runs <see cref="IHasServiceDependenciesLaws{T}"/> against
 /// <see cref="EFCoreFingerprintingStorageAdapter{T}"/>.
 /// </summary>
+[LawsSubject(typeof(EFCoreFingerprintingStorageAdapter<>))]
 [TestFixture]
 public class EFCoreFingerprintingStorageAdapterServiceDependencyLaws
   : EFCoreServiceDependencyLaws<IEnumerable<TimestampedEntity>>

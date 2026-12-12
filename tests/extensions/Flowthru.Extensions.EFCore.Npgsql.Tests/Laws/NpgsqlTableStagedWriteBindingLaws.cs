@@ -1,5 +1,6 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Extensions.EFCore.Npgsql.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Catalog;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -10,6 +11,7 @@ namespace Flowthru.Extensions.EFCore.Npgsql.Tests.Laws;
 /// <see cref="NpgsqlTableBinding{TRow, TContext}"/> on PostgreSQL, a fresh
 /// database per test.
 /// </summary>
+[LawsSubject(typeof(NpgsqlTableBinding<,>))]
 [TestFixture]
 [Category("RequiresDocker")]
 public class NpgsqlTableStagedWriteBindingLaws

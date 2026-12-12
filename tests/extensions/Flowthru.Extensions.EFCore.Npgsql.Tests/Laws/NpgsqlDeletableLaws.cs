@@ -1,5 +1,6 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Extensions.EFCore.Npgsql.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Catalog;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -65,6 +66,7 @@ public class NpgsqlEFCoreTableDeletableLaws : NpgsqlDeletableLawsBase<IEnumerabl
 }
 
 /// <summary>An <c>NpgsqlTable()</c> deletes its rows.</summary>
+[LawsSubject(typeof(NpgsqlTableBinding<,>))]
 [TestFixture]
 [Category("RequiresDocker")]
 public class NpgsqlTableDeletableLaws : NpgsqlDeletableLawsBase<IEnumerable<StampedRecord>>

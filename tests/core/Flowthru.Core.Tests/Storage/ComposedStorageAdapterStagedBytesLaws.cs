@@ -1,5 +1,6 @@
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Core.Tests.Storage;
@@ -10,6 +11,7 @@ namespace Flowthru.Core.Tests.Storage;
 /// <see cref="FileStorageMedium"/>, with the "engine" writing JSON into the
 /// located stage file.
 /// </summary>
+[LawsSubject(typeof(ComposedStorageAdapter<,>))]
 [TestFixture]
 public class ComposedStorageAdapterStagedBytesLaws
   : ISupportsStagedByteLocationLaws<IEnumerable<TestRow>>

@@ -2,6 +2,7 @@ using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.S3;
 using Flowthru.Extensions.AWS.S3.Tests.Backends;
 using Flowthru.Extensions.AWS.S3.Tests.Support;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Extensions.AWS.S3.Tests.Laws;
@@ -16,6 +17,7 @@ namespace Flowthru.Extensions.AWS.S3.Tests.Laws;
 /// at a time but not atomically, so several concurrent replacers all win
 /// (the concurrency law fails there). AWS S3 and MinIO pass it.
 /// </remarks>
+[LawsSubject(typeof(S3StorageMedium))]
 [TestFixture(typeof(LocalFileS3Backend))]
 [TestFixture(typeof(LiveS3Backend))]
 [Category("AwsS3")]

@@ -3,6 +3,7 @@ using Flowthru.Core.Tests.Storage;
 using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Flowthru.Step;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Step;
 
 namespace Flowthru.Core.Tests.Laws;
@@ -12,6 +13,7 @@ namespace Flowthru.Core.Tests.Laws;
 /// two endpoints whose bulk capabilities pair (one exports and one imports the
 /// same wire format).
 /// </summary>
+[LawsSubject(typeof(InPlaceTransferStep<>))]
 [TestFixture]
 public class InPlaceTransferStepLaws : IStepNodeLaws
 {
@@ -83,6 +85,7 @@ public abstract class WriteAuditPublishStepLaws : IStepNodeLaws
 /// Runs <see cref="IStepNodeLaws"/> against the step Core wraps around a step
 /// that writes a staged item, redirecting its write to the staging item.
 /// </summary>
+[LawsSubject(typeof(StagedOutputsStep))]
 [TestFixture]
 public class StagedOutputsStepLaws : WriteAuditPublishStepLaws
 {
@@ -96,6 +99,7 @@ public class StagedOutputsStepLaws : WriteAuditPublishStepLaws
 /// Runs <see cref="IStepNodeLaws"/> against the publish step Core adds after a
 /// step that writes a staged item.
 /// </summary>
+[LawsSubject(typeof(PublishStep))]
 [TestFixture]
 public class PublishStepLaws : WriteAuditPublishStepLaws
 {

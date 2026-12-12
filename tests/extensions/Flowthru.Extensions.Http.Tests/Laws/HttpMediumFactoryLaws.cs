@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Http;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Extensions.Http.Tests.Laws;
@@ -12,6 +13,7 @@ namespace Flowthru.Extensions.Http.Tests.Laws;
 /// <see cref="HttpMediumFactory"/>, building plain media and, with a cache
 /// configured, cached ones, over an in-memory web server.
 /// </summary>
+[LawsSubject(typeof(HttpMediumFactory))]
 [TestFixture(false)]
 [TestFixture(true)]
 [Category("Http")]

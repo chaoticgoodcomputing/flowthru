@@ -1,6 +1,7 @@
 using Flowthru.Data.Storage.Sheets;
 using Flowthru.Data.Storage.Sheets.Local;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Prelude;
 using Google.Apis.Sheets.v4;
 
@@ -11,6 +12,7 @@ namespace Flowthru.Extensions.Google.Sheets.Tests.Laws;
 /// <see cref="SheetsServiceGateway"/> built from a client factory: its
 /// resource is the run's client. No request is sent.
 /// </summary>
+[LawsSubject(typeof(SheetsServiceGateway))]
 [TestFixture]
 public class SheetsServiceGatewayLaws : IFlowResourceProviderLaws
 {
@@ -25,6 +27,7 @@ public class SheetsServiceGatewayLaws : IFlowResourceProviderLaws
 /// <see cref="SheetsServiceGateway"/> given a client: the host owns that
 /// client, so the gateway has no resource.
 /// </summary>
+[LawsSubject(typeof(SheetsServiceGateway))]
 [TestFixture]
 public class SheetsServiceGatewayWithAClientLaws : IFlowResourceProviderLaws
 {
@@ -53,6 +56,7 @@ public class SheetsServiceGatewayWithAClientLaws : IFlowResourceProviderLaws
 /// <see cref="RetryingSheetsGateway"/>, which hands out its inner gateway's
 /// resource.
 /// </summary>
+[LawsSubject(typeof(RetryingSheetsGateway))]
 [TestFixture]
 public class RetryingSheetsGatewayLaws : IFlowResourceProviderLaws
 {
@@ -66,6 +70,7 @@ public class RetryingSheetsGatewayLaws : IFlowResourceProviderLaws
 /// Runs <see cref="IFlowResourceProviderLaws"/> against a
 /// <see cref="JsonFileSheetsGateway"/>: a local file needs no resource.
 /// </summary>
+[LawsSubject(typeof(JsonFileSheetsGateway))]
 [TestFixture]
 public class JsonFileSheetsGatewayLaws : IFlowResourceProviderLaws
 {

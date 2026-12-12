@@ -1,10 +1,12 @@
 using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Mermaid;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Diagnostics;
 
 namespace Flowthru.Extensions.Metadata.Mermaid.Tests.Laws;
 
 /// <summary>Runs <see cref="IMetadataProviderLaws"/> against <see cref="MermaidMetadataProvider"/>.</summary>
+[LawsSubject(typeof(MermaidMetadataProvider))]
 [TestFixture]
 public class MermaidMetadataProviderLaws : IMetadataProviderLaws
 {
@@ -24,6 +26,7 @@ public class MermaidMetadataProviderLaws : IMetadataProviderLaws
 }
 
 /// <summary>Runs <see cref="IPostRunMetadataProviderLaws"/> against <see cref="MermaidMetadataProvider"/>.</summary>
+[LawsSubject(typeof(MermaidMetadataProvider))]
 [TestFixture]
 public class MermaidPostRunMetadataProviderLaws : IPostRunMetadataProviderLaws
 {

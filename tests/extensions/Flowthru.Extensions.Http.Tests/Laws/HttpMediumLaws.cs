@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Http;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Extensions.Http.Tests.Laws;
@@ -96,6 +97,7 @@ public abstract class HttpMediumLawsBase : IStorageMediumLaws
 }
 
 /// <summary>Runs <see cref="IStorageMediumLaws"/> against <see cref="HttpStorageMedium"/> (read-only).</summary>
+[LawsSubject(typeof(HttpStorageMedium))]
 [TestFixture]
 public class HttpStorageMediumLaws : HttpMediumLawsBase
 {
@@ -104,6 +106,7 @@ public class HttpStorageMediumLaws : HttpMediumLawsBase
 }
 
 /// <summary>Runs <see cref="IStorageMediumLaws"/> against <see cref="CachedHttpStorageMedium"/> (read-only).</summary>
+[LawsSubject(typeof(CachedHttpStorageMedium))]
 [TestFixture]
 public class CachedHttpStorageMediumLaws : HttpMediumLawsBase
 {
@@ -155,6 +158,7 @@ public abstract class HttpFingerprintLawsBase : ISupportsFingerprintLaws
 }
 
 /// <summary>Runs <see cref="ISupportsFingerprintLaws"/> against <see cref="HttpStorageMedium"/>.</summary>
+[LawsSubject(typeof(HttpStorageMedium))]
 [TestFixture]
 public class HttpStorageMediumFingerprintLaws : HttpFingerprintLawsBase
 {
@@ -167,6 +171,7 @@ public class HttpStorageMediumFingerprintLaws : HttpFingerprintLawsBase
 /// <see cref="CachedHttpStorageMedium"/> with a cold cache, where the
 /// fingerprint revalidates against the server.
 /// </summary>
+[LawsSubject(typeof(CachedHttpStorageMedium))]
 [TestFixture]
 public class CachedHttpStorageMediumFingerprintLaws : HttpFingerprintLawsBase
 {

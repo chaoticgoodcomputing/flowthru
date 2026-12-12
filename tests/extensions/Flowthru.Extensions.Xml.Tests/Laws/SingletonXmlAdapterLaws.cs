@@ -1,6 +1,7 @@
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Xml;
 using Flowthru.Extensions.Xml.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Extensions.Xml.Tests.Laws;
@@ -12,6 +13,7 @@ namespace Flowthru.Extensions.Xml.Tests.Laws;
 /// inspect-shallow on well-formed + missing source, exists, and
 /// inspect-target laws from the kit.
 /// </summary>
+[LawsSubject(typeof(SingletonXmlAdapter<>))]
 [TestFixture]
 [Category("Xml")]
 [Category("Laws")]

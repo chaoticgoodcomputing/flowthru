@@ -1,7 +1,9 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore.Npgsql;
+using Flowthru.Data.Storage.EFCore.Npgsql.Internal;
 using Flowthru.Extensions.EFCore.Npgsql.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Storage;
 using Microsoft.EntityFrameworkCore;
@@ -108,6 +110,8 @@ internal sealed class NpgsqlLawStores : IAsyncDisposable
 /// <see cref="NpgsqlTableBinding{TRow, TContext}"/>, whose streaming view is
 /// the table's <see cref="NpgsqlCopyStorageAdapter{TRow}"/>.
 /// </summary>
+[LawsSubject(typeof(NpgsqlTableBinding<,>))]
+[LawsSubject(typeof(NpgsqlCopyStorageAdapter<>))]
 [TestFixture]
 [Category("RequiresDocker")]
 public class NpgsqlTableStreamableBindingLaws : IStreamableBindingLaws<TransferRecord>
@@ -146,6 +150,8 @@ public class NpgsqlTableStreamableBindingLaws : IStreamableBindingLaws<TransferR
 /// Runs <see cref="IStreamingSinkBindingLaws{TRow}"/> against
 /// <see cref="NpgsqlTableBinding{TRow, TContext}"/>'s streaming sink.
 /// </summary>
+[LawsSubject(typeof(NpgsqlTableBinding<,>))]
+[LawsSubject(typeof(NpgsqlCopyStorageAdapter<>))]
 [TestFixture]
 [Category("RequiresDocker")]
 public class NpgsqlTableStreamingSinkBindingLaws : IStreamingSinkBindingLaws<TransferRecord>
@@ -176,6 +182,9 @@ public class NpgsqlTableStreamingSinkBindingLaws : IStreamingSinkBindingLaws<Tra
 /// bulk export and import laws) against
 /// <see cref="NpgsqlTableBinding{TRow, TContext}"/>'s binary <c>COPY</c>.
 /// </summary>
+[LawsSubject(typeof(NpgsqlTableBinding<,>))]
+[LawsSubject(typeof(NpgsqlCopyStorageAdapter<>))]
+[LawsSubject(typeof(NpgsqlRawCopyStagedImportChannel<>))]
 [TestFixture]
 [Category("RequiresDocker")]
 public class NpgsqlTableBulkTransferBindingLaws : IStagedBulkImportBindingLaws<TransferRecord>
@@ -209,6 +218,7 @@ public class NpgsqlTableBulkTransferBindingLaws : IStagedBulkImportBindingLaws<T
 /// <see cref="NpgsqlCopyStorageAdapter{TRow}"/>, over the whole table and
 /// over a filtered view of it.
 /// </summary>
+[LawsSubject(typeof(NpgsqlCopyStorageAdapter<>))]
 [TestFixture(false)]
 [TestFixture(true)]
 [Category("RequiresDocker")]

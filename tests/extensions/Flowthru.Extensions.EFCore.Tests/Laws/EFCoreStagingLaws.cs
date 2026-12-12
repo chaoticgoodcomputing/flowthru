@@ -1,7 +1,9 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
+using Flowthru.Data.Storage.EFCore.Internal;
 using Flowthru.Extensions.EFCore.Tests.Fixtures;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Storage;
 using Microsoft.Data.Sqlite;
@@ -37,6 +39,7 @@ internal sealed class SqliteHost : IDisposable
 }
 
 /// <summary>Runs <see cref="IStageableBindingLaws{T}"/> against <see cref="EFCoreTableBinding{TRow, TContext}"/> on SQLite.</summary>
+[LawsSubject(typeof(EFCoreTableBinding<,>))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreTableStageableLaws : IStageableBindingLaws<IEnumerable<TestEntity>>
@@ -58,6 +61,7 @@ public class EFCoreTableStageableLaws : IStageableBindingLaws<IEnumerable<TestEn
 }
 
 /// <summary>Runs <see cref="IStageableBindingLaws{T}"/> against <see cref="EFCoreEntityBinding{T, TContext}"/> on SQLite.</summary>
+[LawsSubject(typeof(EFCoreEntityBinding<,>))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreEntityStageableLaws : IStageableBindingLaws<TestSingletonEntity>
@@ -78,7 +82,76 @@ public class EFCoreEntityStageableLaws : IStageableBindingLaws<TestSingletonEnti
       .Binding!;
 }
 
+/// <summary>Runs <see cref="IStageableBindingLaws{T}"/> against <see cref="EFCoreQueryBinding{TRow, TContext}"/> on SQLite.</summary>
+[LawsSubject(typeof(EFCoreQueryBinding<,>))]
+[TestFixture]
+[Category("EFCore")]
+public class EFCoreQueryStageableLaws : IStageableBindingLaws<IEnumerable<TestEntity>>
+{
+  private SqliteHost _host = null!;
+
+  [SetUp]
+  public void StartHost() => _host = new SqliteHost();
+
+  [TearDown]
+  public void StopHost() => _host.Dispose();
+
+  protected override BindingContext Context => _host.Context("Items");
+
+  protected override IBinding<IEnumerable<TestEntity>> CreateBinding() =>
+    Item.Of<IEnumerable<TestEntity>>("Items")
+      .Bind(b => b.Using<TestDbContext>().EFCoreQuery())
+      .Binding!;
+}
+
+/// <summary>Runs <see cref="INativePublishBindingLaws"/> against <see cref="EFCoreTableBinding{TRow, TContext}"/> on SQLite.</summary>
+[LawsSubject(typeof(EFCoreTableBinding<,>))]
+[TestFixture]
+[Category("EFCore")]
+public class EFCoreTableNativePublishBindingLaws : INativePublishBindingLaws
+{
+  private SqliteHost _host = null!;
+
+  [SetUp]
+  public void StartHost() => _host = new SqliteHost();
+
+  [TearDown]
+  public void StopHost() => _host.Dispose();
+
+  protected override BindingContext Context => _host.Context("Published");
+
+  protected override INativePublishBinding CreateBinding() =>
+    (INativePublishBinding)
+      Item.Of<IEnumerable<TestEntity>>("Items")
+        .Bind(b => b.Using<TestDbContext>().EFCoreTable())
+        .Binding!;
+}
+
+/// <summary>Runs <see cref="INativePublishBindingLaws"/> against <see cref="EFCoreEntityBinding{T, TContext}"/> on SQLite.</summary>
+[LawsSubject(typeof(EFCoreEntityBinding<,>))]
+[TestFixture]
+[Category("EFCore")]
+public class EFCoreEntityNativePublishBindingLaws : INativePublishBindingLaws
+{
+  private SqliteHost _host = null!;
+
+  [SetUp]
+  public void StartHost() => _host = new SqliteHost();
+
+  [TearDown]
+  public void StopHost() => _host.Dispose();
+
+  protected override BindingContext Context => _host.Context("Published");
+
+  protected override INativePublishBinding CreateBinding() =>
+    (INativePublishBinding)
+      Item.Of<TestSingletonEntity>("Singleton")
+        .Bind(b => b.Using<TestDbContext>().EFCoreEntity())
+        .Binding!;
+}
+
 /// <summary>Runs <see cref="INativePublishBindingLaws"/> against <see cref="EFCoreQueryBinding{TRow, TContext}"/> on SQLite.</summary>
+[LawsSubject(typeof(EFCoreQueryBinding<,>))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreQueryNativePublishBindingLaws : INativePublishBindingLaws
@@ -105,6 +178,7 @@ public class EFCoreQueryNativePublishBindingLaws : INativePublishBindingLaws
 /// table on SQLite and its derived staging table, which a native publish
 /// copies in with an <c>INSERT … SELECT</c>.
 /// </summary>
+[LawsSubject(typeof(EFCoreNativePublish))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreNativePublishLaws : ISupportsNativePublishLaws<TestEntity>

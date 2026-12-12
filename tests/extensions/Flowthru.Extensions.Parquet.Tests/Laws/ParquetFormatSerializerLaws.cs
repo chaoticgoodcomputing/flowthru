@@ -1,6 +1,7 @@
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Parquet;
 using Flowthru.Extensions.Parquet.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Extensions.Parquet.Tests.Laws;
@@ -10,6 +11,7 @@ namespace Flowthru.Extensions.Parquet.Tests.Laws;
 /// <see cref="ParquetFormatSerializer{TRow}"/> over <see cref="FlatRow"/>.
 /// Inherits round-trip, empty-stream, and trait/marker drift laws.
 /// </summary>
+[LawsSubject(typeof(ParquetFormatSerializer<>))]
 [TestFixture]
 [Category("Parquet")]
 public class ParquetFormatSerializerLaws_FlatRow : IFormatSerializerLaws<FlatRow>
@@ -46,6 +48,7 @@ public class ParquetFormatSerializerLaws_FlatRow : IFormatSerializerLaws<FlatRow
 /// <c>[SerializedLabel]</c> path — verifies external column names
 /// round-trip verbatim through Parquet's schema metadata.
 /// </summary>
+[LawsSubject(typeof(ParquetFormatSerializer<>))]
 [TestFixture]
 [Category("Parquet")]
 public class ParquetFormatSerializerLaws_LabeledRow : IFormatSerializerLaws<LabeledRow>

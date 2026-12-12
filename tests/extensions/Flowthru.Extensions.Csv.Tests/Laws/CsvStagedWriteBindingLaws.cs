@@ -1,10 +1,12 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Extensions.Csv.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Extensions.Csv.Tests.Laws;
 
 /// <summary>Runs <see cref="IStagedWriteBindingLaws{T}"/> against <see cref="CsvFormat{TRow}"/> on a local file.</summary>
+[LawsSubject(typeof(CsvFormat<>))]
 [TestFixture]
 public class CsvStagedWriteBindingLaws : IStagedWriteBindingLaws<IEnumerable<FlatRow>>
 {

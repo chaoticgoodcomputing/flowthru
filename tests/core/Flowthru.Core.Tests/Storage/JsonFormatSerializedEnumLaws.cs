@@ -1,4 +1,5 @@
 using Flowthru.Data.Storage;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Core.Tests.Storage;
@@ -10,6 +11,7 @@ namespace Flowthru.Core.Tests.Storage;
 /// support inherits an identical fixture in its own test project, so
 /// schema-level enum behavior is guaranteed identical across formats.
 /// </summary>
+[LawsSubject(typeof(JsonFormatSerializer<>))]
 public sealed class JsonFormatSerializedEnumLaws : ISerializedEnumLaws
 {
   /// <inheritdoc/>

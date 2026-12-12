@@ -9,6 +9,7 @@ using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.State;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -339,6 +340,7 @@ public class NpgsqlProvisioningTests
 /// a PostgreSQL schema, through the Npgsql binary-COPY adapter that
 /// forwards to it. Each subject gets a fresh database.
 /// </summary>
+[LawsSubject(typeof(NpgsqlCopyStorageAdapter<>))]
 [TestFixture]
 [Category("RequiresDocker")]
 public class NpgsqlProvisioningLaws : ISupportsProvisioningLaws

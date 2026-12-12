@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Flowthru.Caching;
 using Flowthru.Core.Tests.State;
 using Flowthru.State;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.State;
 
 namespace Flowthru.Core.Tests.Laws;
@@ -12,6 +13,7 @@ namespace Flowthru.Core.Tests.Laws;
 /// whose invalid-item marks have moved out, and refuses one still holding
 /// them.
 /// </summary>
+[LawsSubject(typeof(CacheManifestUpgrader))]
 [TestFixture]
 public class CacheManifestUpgraderLaws : IDocumentUpgraderLaws
 {
@@ -50,6 +52,7 @@ public class CacheManifestUpgraderLaws : IDocumentUpgraderLaws
 /// <see cref="RecordedMetadataOwnershipUpgrader"/>: version 1 recorded
 /// metadata gains an empty ownership section.
 /// </summary>
+[LawsSubject(typeof(RecordedMetadataOwnershipUpgrader))]
 [TestFixture]
 public class RecordedMetadataOwnershipUpgraderLaws : IDocumentUpgraderLaws
 {
@@ -65,6 +68,7 @@ public class RecordedMetadataOwnershipUpgraderLaws : IDocumentUpgraderLaws
 /// becomes a mark keyed by the check it failed, and a mark naming no check
 /// can't be keyed.
 /// </summary>
+[LawsSubject(typeof(RecordedMetadataMarkFailuresUpgrader))]
 [TestFixture]
 public class RecordedMetadataMarkFailuresUpgraderLaws : IDocumentUpgraderLaws
 {

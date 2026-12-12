@@ -1,4 +1,5 @@
 using Flowthru.Data.Storage;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Core.Tests.Storage;
@@ -8,6 +9,7 @@ namespace Flowthru.Core.Tests.Storage;
 /// <see cref="DirectoryStorageAdapter{T}"/>: the count is the number of
 /// files its pattern matches, which is the number of entries it loads.
 /// </summary>
+[LawsSubject(typeof(DirectoryStorageAdapter<>))]
 [TestFixture]
 public class DirectoryStorageAdapterEfficientCountLaws : IHasEfficientCountLaws<DirectoryOf<byte[]>>
 {

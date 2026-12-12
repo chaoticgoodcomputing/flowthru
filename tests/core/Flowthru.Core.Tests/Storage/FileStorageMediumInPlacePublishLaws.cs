@@ -1,4 +1,5 @@
 using Flowthru.Data.Storage;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Core.Tests.Storage;
@@ -8,6 +9,7 @@ namespace Flowthru.Core.Tests.Storage;
 /// <see cref="FileStorageMedium"/>, staging in a hidden directory beside the
 /// published file as a derived local staging item does.
 /// </summary>
+[LawsSubject(typeof(FileStorageMedium))]
 [TestFixture]
 public class FileStorageMediumInPlacePublishLaws : ISupportsInPlacePublishLaws
 {

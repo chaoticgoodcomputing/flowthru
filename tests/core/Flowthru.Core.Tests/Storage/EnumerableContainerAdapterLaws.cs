@@ -1,9 +1,11 @@
 using Flowthru.Data.Storage;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Core.Tests.Storage;
 
 /// <summary>Runs <see cref="IContainerAdapterLaws{TContainer, TRow}"/> against <see cref="EnumerableContainerAdapter{T}"/>.</summary>
+[LawsSubject(typeof(EnumerableContainerAdapter<>))]
 [TestFixture]
 public class EnumerableContainerAdapterLaws : IContainerAdapterLaws<IEnumerable<TestRow>, TestRow>
 {

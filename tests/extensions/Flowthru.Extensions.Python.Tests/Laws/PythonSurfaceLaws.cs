@@ -1,11 +1,13 @@
 using Flowthru.Step.Python;
 using Flowthru.Step.Python.Internal;
+using Flowthru.Tests.Kits;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace Flowthru.Extensions.Python.Tests.Laws;
 
 /// <summary>Runs <see cref="IPythonLauncherLaws"/> against <see cref="DirectPythonLauncher"/>.</summary>
+[LawsSubject(typeof(DirectPythonLauncher))]
 [TestFixture]
 [Category("Python")]
 public class DirectPythonLauncherLaws : IPythonLauncherLaws
@@ -16,6 +18,7 @@ public class DirectPythonLauncherLaws : IPythonLauncherLaws
 }
 
 /// <summary>Runs <see cref="IPythonLauncherLaws"/> against <see cref="TorchrunLauncher"/>.</summary>
+[LawsSubject(typeof(TorchrunLauncher))]
 [TestFixture]
 [Category("Python")]
 public class TorchrunLauncherLaws : IPythonLauncherLaws
@@ -27,6 +30,7 @@ public class TorchrunLauncherLaws : IPythonLauncherLaws
 }
 
 /// <summary>Runs <see cref="IPythonLauncherLaws"/> against <see cref="AccelerateLauncher"/>.</summary>
+[LawsSubject(typeof(AccelerateLauncher))]
 [TestFixture]
 [Category("Python")]
 public class AccelerateLauncherLaws : IPythonLauncherLaws
@@ -39,6 +43,7 @@ public class AccelerateLauncherLaws : IPythonLauncherLaws
 }
 
 /// <summary>Runs <see cref="IPythonCapabilityLaws"/> against the extension's base capability.</summary>
+[LawsSubject(typeof(BasePythonExtensionCapability))]
 [TestFixture]
 [Category("Python")]
 public class BasePythonExtensionCapabilityLaws : IPythonCapabilityLaws
@@ -47,6 +52,7 @@ public class BasePythonExtensionCapabilityLaws : IPythonCapabilityLaws
 }
 
 /// <summary>Runs <see cref="IPythonServiceInspectorRegistryLaws"/> against the options-backed registry.</summary>
+[LawsSubject(typeof(PythonServiceInspectorRegistry))]
 [TestFixture]
 [Category("Python")]
 public class PythonServiceInspectorRegistryLaws : IPythonServiceInspectorRegistryLaws
@@ -59,6 +65,7 @@ public class PythonServiceInspectorRegistryLaws : IPythonServiceInspectorRegistr
 /// Runs <see cref="IPythonExecutorLaws"/> against the subprocess executor in a
 /// hermetic venv; ignored where <c>uv</c> can't provision one.
 /// </summary>
+[LawsSubject(typeof(SubprocessPythonExecutor))]
 [TestFixture]
 [Category("Python")]
 [Category("RequiresPython")]

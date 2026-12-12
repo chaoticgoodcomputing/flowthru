@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage.Gql;
 using Flowthru.Extensions.GQL.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Prelude;
 
 namespace Flowthru.Extensions.GQL.Tests.Laws;
@@ -9,6 +10,13 @@ namespace Flowthru.Extensions.GQL.Tests.Laws;
 /// Runs <see cref="IAndLaws"/> against every GraphQL store binding, each of
 /// which fills both halves itself.
 /// </summary>
+[LawsSubject(typeof(GqlSingleBinding<,,>))]
+[LawsSubject(typeof(GqlCollectionBinding<,,>))]
+[LawsSubject(typeof(GqlRelayBinding<,,>))]
+[LawsSubject(typeof(GqlOffsetBinding<,,>))]
+[LawsSubject(typeof(GqlDeferredBinding<,,>))]
+[LawsSubject(typeof(GqlFilteredDeferredBinding<,,,>))]
+[LawsSubject(typeof(GqlWritableSingleBinding<,,>))]
 [TestFixtureSource(nameof(Subjects))]
 public class GqlBindingAndLaws(string subject) : IAndLaws
 {
@@ -27,6 +35,14 @@ public class GqlBindingAndLaws(string subject) : IAndLaws
       ["GqlSingleBinding"] = () =>
         Item.Of<TestUser>("First")
           .Bind(b => b.Using<UsersClient>().GqlSingle((c, ct) => c.GetFirst(ct), r => r.User!))
+          .Binding!,
+      ["GqlWritableSingleBinding"] = () =>
+        Item.Of<TestUser>("First")
+          .Bind(b =>
+            b.Using<UsersClient>()
+              .GqlSingle((c, ct) => c.GetFirst(ct), r => r.User!)
+              .WithMutation((c, user, ct) => c.Rename(user, ct))
+          )
           .Binding!,
       ["GqlCollectionBinding"] = () =>
         Item.Of<IEnumerable<TestUser>>("Users")

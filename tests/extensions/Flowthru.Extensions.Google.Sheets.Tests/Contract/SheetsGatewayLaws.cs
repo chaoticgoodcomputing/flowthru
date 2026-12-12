@@ -1,5 +1,6 @@
 using Flowthru.Data.Storage.Sheets;
 using Flowthru.Data.Storage.Sheets.Internal;
+using Flowthru.Data.Storage.Sheets.Local;
 using Flowthru.Extensions.Google.Sheets.Tests.Backends;
 using Flowthru.Extensions.Google.Sheets.Tests.Support;
 using Flowthru.Tests.Kits;
@@ -33,8 +34,12 @@ namespace Flowthru.Extensions.Google.Sheets.Tests.Contract;
 /// Backend under test. Bound by NUnit via the <c>[TestFixture(typeof(...))]</c>
 /// attributes on this class.
 /// </typeparam>
+[LawsSubject(typeof(JsonFileSheetsGateway))]
+[LawsSubject(typeof(SheetsServiceGateway))]
+[LawsSubject(typeof(RetryingSheetsGateway))]
 [LawsFor(typeof(ISheetsGateway))]
 [TestFixture(typeof(OfflineSheetsBackend))]
+[TestFixture(typeof(RetryingOfflineSheetsBackend))]
 [TestFixture(typeof(LiveGoogleSheetsBackend))]
 [Category("Sheets")]
 [Category("Laws")]

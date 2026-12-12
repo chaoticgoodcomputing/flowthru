@@ -1,5 +1,6 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Extensions.EFCore.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Catalog;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -37,6 +38,7 @@ public abstract class EFCoreStagedWriteBindingLaws<T> : IStagedWriteBindingLaws<
 }
 
 /// <summary>Runs <see cref="IStagedWriteBindingLaws{T}"/> against <see cref="EFCoreTableBinding{TRow, TContext}"/>.</summary>
+[LawsSubject(typeof(EFCoreTableBinding<,>))]
 [TestFixture]
 public class EFCoreTableStagedWriteBindingLaws
   : EFCoreStagedWriteBindingLaws<IEnumerable<TestEntity>>
@@ -74,6 +76,7 @@ public class EFCoreTableStagedWriteBindingLaws
 }
 
 /// <summary>Runs <see cref="IStagedWriteBindingLaws{T}"/> against <see cref="EFCoreQueryBinding{TRow, TContext}"/>.</summary>
+[LawsSubject(typeof(EFCoreQueryBinding<,>))]
 [TestFixture]
 public class EFCoreQueryStagedWriteBindingLaws
   : EFCoreStagedWriteBindingLaws<IEnumerable<TestEntity>>
@@ -105,6 +108,7 @@ public class EFCoreQueryStagedWriteBindingLaws
 }
 
 /// <summary>Runs <see cref="IStagedWriteBindingLaws{T}"/> against <see cref="EFCoreEntityBinding{T, TContext}"/>.</summary>
+[LawsSubject(typeof(EFCoreEntityBinding<,>))]
 [TestFixture]
 public class EFCoreEntityStagedWriteBindingLaws : EFCoreStagedWriteBindingLaws<TestSingletonEntity>
 {

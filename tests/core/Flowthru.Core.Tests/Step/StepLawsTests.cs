@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Prelude;
 using Flowthru.Step;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Step;
 
@@ -12,6 +13,7 @@ namespace Flowthru.Core.Tests.Step;
 /// a trivial transform — proves the kit runs and the reference step
 /// type satisfies the laws.
 /// </summary>
+[LawsSubject(typeof(Step<,>))]
 [TestFixture]
 public class StepStandardImplLawsTests : IStepNodeLaws<int, int>
 {

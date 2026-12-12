@@ -1,5 +1,6 @@
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Parquet;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Extensions.Parquet.Tests;
@@ -34,6 +35,7 @@ namespace Flowthru.Extensions.Parquet.Tests;
 /// declared enum values survive serialize → deserialize unchanged.
 /// </para>
 /// </remarks>
+[LawsSubject(typeof(ParquetFormatSerializer<>))]
 public sealed class ParquetSerializedEnumLaws : ISerializedEnumLaws
 {
   /// <inheritdoc/>

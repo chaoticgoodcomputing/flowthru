@@ -2,6 +2,7 @@ using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore;
 using Flowthru.Extensions.EFCore.Tests.Fixtures;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 using Microsoft.EntityFrameworkCore;
 
@@ -42,6 +43,7 @@ internal sealed class SqliteDatabases
 /// Runs <see cref="IStorageAdapterLaws{T}"/> against <see cref="EFCoreStorageAdapter{T}"/>
 /// on SQLite. An empty table is EF Core's missing source.
 /// </summary>
+[LawsSubject(typeof(EFCoreStorageAdapter<>))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreStorageAdapterLaws : IStorageAdapterLaws<IEnumerable<TestEntity>>
@@ -84,6 +86,7 @@ public class EFCoreStorageAdapterLaws : IStorageAdapterLaws<IEnumerable<TestEnti
 /// Runs <see cref="IStorageAdapterLaws{T}"/> against <see cref="EFCoreQueryStorageAdapter{T}"/>
 /// on SQLite. An empty table is EF Core's missing source.
 /// </summary>
+[LawsSubject(typeof(EFCoreQueryStorageAdapter<>))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreQueryStorageAdapterLaws : IStorageAdapterLaws<IEnumerable<TestEntity>>
@@ -120,6 +123,7 @@ public class EFCoreQueryStorageAdapterLaws : IStorageAdapterLaws<IEnumerable<Tes
 /// Runs <see cref="IStorageAdapterLaws{T}"/> against <see cref="EFCoreSingleStorageAdapter{T}"/>
 /// on SQLite. An empty table is EF Core's missing source.
 /// </summary>
+[LawsSubject(typeof(EFCoreSingleStorageAdapter<>))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreSingleStorageAdapterLaws : IStorageAdapterLaws<TestSingletonEntity>
@@ -171,6 +175,7 @@ internal static class Timestamped
 /// Runs <see cref="IStorageAdapterLaws{T}"/> against
 /// <see cref="EFCoreFingerprintingStorageAdapter{T}"/> on SQLite.
 /// </summary>
+[LawsSubject(typeof(EFCoreFingerprintingStorageAdapter<>))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreFingerprintingStorageAdapterLaws
@@ -198,6 +203,7 @@ public class EFCoreFingerprintingStorageAdapterLaws
 /// <see cref="EFCoreFingerprintingStorageAdapter{T}"/>: the mutation saves a
 /// row with a later timestamp.
 /// </summary>
+[LawsSubject(typeof(EFCoreFingerprintingStorageAdapter<>))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreFingerprintingAdapterFingerprintLaws : ISupportsFingerprintLaws
@@ -229,6 +235,7 @@ public class EFCoreFingerprintingAdapterFingerprintLaws : ISupportsFingerprintLa
 /// Runs <see cref="ISupportsStagedWriteLaws{T}"/> against
 /// <see cref="EFCoreFingerprintingStorageAdapter{T}"/> on SQLite.
 /// </summary>
+[LawsSubject(typeof(EFCoreFingerprintingStorageAdapter<>))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreFingerprintingStagedWriteLaws

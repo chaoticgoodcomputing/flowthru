@@ -1,4 +1,6 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Storage;
+using Flowthru.Prelude;
 
 namespace Flowthru.Tests.Kits.Catalog;
 
@@ -21,6 +23,15 @@ namespace Flowthru.Tests.Kits.Catalog;
 /// A binding with configurable options overrides <see cref="ChangedValues"/>
 /// with values that differ from its defaults, so the round-trip law covers
 /// parsing them back.
+/// </para>
+/// <para>
+/// The laws also build the binding's adapter with <see cref="Context"/>
+/// (override it for a binding that needs services). Whether the binding can
+/// be written is declared twice: by its halves (an
+/// <see cref="IWritableFormat"/> on an <see cref="IWritableMedium"/>) and by
+/// the adapter's <see cref="StorageTraits.CanWrite"/>. The two must agree. A
+/// writable binding supplies <see cref="SampleValues"/>, which the adapter
+/// saves and loads back.
 /// </para>
 /// </remarks>
 /// <typeparam name="T">The item's container type.</typeparam>
@@ -59,6 +70,105 @@ public abstract class IBindingLaws<T>
   /// </summary>
   protected virtual IReadOnlyDictionary<string, string> ChangedValues() =>
     new Dictionary<string, string>();
+
+  /// <summary>
+  /// The resolved context Core hands the binding when it builds the adapter.
+  /// Override it for a binding whose adapter needs services.
+  /// </summary>
+  protected virtual BindingContext Context => BindingContext.Empty.ForItem("Laws");
+
+  /// <summary>
+  /// The context the round-trip law builds adapters in. Defaults to
+  /// <see cref="Context"/>; a binding whose adapter needs a live store
+  /// overrides it to provide one (reporting Inconclusive where the store is
+  /// absent), so the laws that only build the adapter still run offline.
+  /// </summary>
+  protected virtual Task<BindingContext> RoundTripContextAsync() => Task.FromResult(Context);
+
+  /// <summary>
+  /// Values a writable binding's adapter saves and loads back, each under a
+  /// fresh <see cref="CreateBinding"/>. A read-only binding supplies none; a
+  /// writable one must supply at least one.
+  /// </summary>
+  protected virtual IEnumerable<T> SampleValues() => [];
+
+  /// <summary>
+  /// Asserts a loaded value equals the saved one. The default compares with
+  /// NUnit's equality, which compares sequences element by element.
+  /// </summary>
+  protected virtual void AssertSameValue(T expected, T actual) =>
+    Assert.That(actual, Is.EqualTo(expected));
+
+  // ── Adapter laws ──────────────────────────────────────────────────────
+
+  /// <summary>
+  /// The binding builds its adapter, and whether the adapter can be written
+  /// (<see cref="StorageTraits.CanWrite"/>) is what the binding declares:
+  /// writable exactly when its halves are an <see cref="IWritableFormat"/> on
+  /// an <see cref="IWritableMedium"/> (a binding without halves when its
+  /// <see cref="BindingTraits.ReadOnlyReason"/> is unset). Pre-flight trusts
+  /// the declaration, so an adapter that disagrees fails or refuses at run time.
+  /// </summary>
+  [Test]
+  public void DeclaredWritabilityIsTheAdaptersLaw()
+  {
+    var binding = CreateBinding();
+
+    var adapter = binding.CreateAdapter(Context);
+
+    Assert.That(adapter, Is.Not.Null);
+    Assert.That(
+      adapter.Traits.CanWrite,
+      Is.EqualTo(DeclaredWritable(binding)),
+      $"{binding.GetType().Name} declares it {(DeclaredWritable(binding) ? "can" : "can't")} be "
+        + $"written (IWritableFormat/IWritableMedium on its halves), but its adapter "
+        + $"{adapter.GetType().Name} says CanWrite = {adapter.Traits.CanWrite}."
+    );
+  }
+
+  /// <summary>
+  /// A writable binding's adapter loads back what it saved. Passes for a
+  /// read-only binding.
+  /// </summary>
+  [Test]
+  public async Task WritableBindingRoundTripsLaw()
+  {
+    if (!DeclaredWritable(CreateBinding()))
+      Assert.Pass("The binding is read-only.");
+
+    var samples = SampleValues().ToList();
+    Assert.That(
+      samples,
+      Is.Not.Empty,
+      "A writable binding supplies SampleValues for its adapter to save and load back."
+    );
+
+    var context = await RoundTripContextAsync();
+    foreach (var sample in samples)
+    {
+      var adapter = CreateBinding().CreateAdapter(context);
+
+      var saved = await adapter.Save(sample).Run();
+      Assert.That(saved, Is.InstanceOf<EffResult<FlowUnit>.Success>(), $"Save: {saved}");
+
+      var loaded = await adapter.Load().Run();
+      Assert.That(loaded, Is.InstanceOf<EffResult<T>.Success>(), $"Load: {loaded}");
+      AssertSameValue(sample, ((EffResult<T>.Success)loaded).Value);
+    }
+  }
+
+  /// <summary>
+  /// Whether the binding declares it can be written: by its halves' markers,
+  /// or for a binding without halves by its traits.
+  /// </summary>
+  private static bool DeclaredWritable(IBinding<T> binding)
+  {
+    if (binding.Traits.ReadOnlyReason is not null)
+      return false;
+    if (Halves(binding) is not { } halves)
+      return true;
+    return halves.FormatPart is IWritableFormat && halves.MediumPart is IWritableMedium;
+  }
 
   // ── Round-trip laws ───────────────────────────────────────────────────
 

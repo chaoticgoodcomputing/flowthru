@@ -2,6 +2,7 @@ using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Xml;
 using Flowthru.Extensions.Xml.Tests.Fixtures;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Extensions.Xml.Tests.Laws;
@@ -12,6 +13,7 @@ namespace Flowthru.Extensions.Xml.Tests.Laws;
 /// medium on the same path, so the leftovers are that medium's abandoned
 /// staged writes.
 /// </summary>
+[LawsSubject(typeof(SingletonXmlAdapter<>))]
 [TestFixture]
 [Category("Xml")]
 [Category("Laws")]

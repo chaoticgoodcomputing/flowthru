@@ -9,6 +9,7 @@ using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.State;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Catalog;
 using Flowthru.Tests.Kits.Storage;
 using Microsoft.EntityFrameworkCore;
@@ -348,6 +349,7 @@ public class NpgsqlDerivedStagingTests
 /// <see cref="NpgsqlTableBinding{TRow, TContext}"/>, with its context
 /// factory in the host's services.
 /// </summary>
+[LawsSubject(typeof(NpgsqlTableBinding<,>))]
 [TestFixture]
 [Category("RequiresDocker")]
 public class NpgsqlTableStageableLaws : IStageableBindingLaws<IEnumerable<Shipment>>

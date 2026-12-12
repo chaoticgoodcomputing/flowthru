@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage.Parquet;
 using Flowthru.Extensions.Parquet.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Extensions.Parquet.Tests.Laws;
@@ -10,6 +11,7 @@ namespace Flowthru.Extensions.Parquet.Tests.Laws;
 /// The description starts with options set, so every option key is in its
 /// values and the round trip covers parsing changed ones back.
 /// </summary>
+[LawsSubject(typeof(ParquetFormat<>))]
 [TestFixture]
 public class ParquetBindingLaws : IBindingLaws<IEnumerable<FlatRow>>
 {
@@ -31,4 +33,23 @@ public class ParquetBindingLaws : IBindingLaws<IEnumerable<FlatRow>>
       ["UseDictionaryEncoding"] = "false",
       ["DictionaryEncodingThreshold"] = "0.25",
     };
+
+  protected override IEnumerable<IEnumerable<FlatRow>> SampleValues() =>
+    [
+      [
+        new FlatRow
+        {
+          Id = 1,
+          Name = "one",
+          Value = 1.5,
+        },
+        new FlatRow
+        {
+          Id = 2,
+          Name = "two, with a comma",
+          Value = -2.25,
+        },
+      ],
+      [],
+    ];
 }

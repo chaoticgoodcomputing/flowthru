@@ -1,9 +1,11 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Catalog;
 
 namespace Flowthru.Core.Tests.Catalog;
 
 /// <summary>Runs <see cref="IStagedWriteBindingLaws{T}"/> against the single-document <see cref="JsonFormat{T}"/> on a local file.</summary>
+[LawsSubject(typeof(JsonFormat<>))]
 [TestFixture]
 public class JsonStagedWriteBindingLaws : IStagedWriteBindingLaws<JsonExtSingletonRow>
 {
@@ -31,6 +33,7 @@ public class JsonStagedWriteBindingLaws : IStagedWriteBindingLaws<JsonExtSinglet
 }
 
 /// <summary>Runs <see cref="IStagedWriteBindingLaws{T}"/> against <see cref="JsonArrayFormat{TRow}"/> on a local file.</summary>
+[LawsSubject(typeof(JsonArrayFormat<>))]
 [TestFixture]
 public class JsonArrayStagedWriteBindingLaws : IStagedWriteBindingLaws<IEnumerable<JsonExtArrayRow>>
 {

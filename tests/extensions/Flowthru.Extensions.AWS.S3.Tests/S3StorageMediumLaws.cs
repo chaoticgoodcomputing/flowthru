@@ -1,6 +1,7 @@
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.S3;
 using Flowthru.Data.Storage.S3.Local;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Extensions.AWS.S3.Tests;
@@ -10,6 +11,7 @@ namespace Flowthru.Extensions.AWS.S3.Tests;
 /// over the shipped <see cref="LocalFileS3Gateway"/> — existence, write-read
 /// round-trip, and write-reachability all run offline in a fresh temp root.
 /// </summary>
+[LawsSubject(typeof(S3StorageMedium))]
 [TestFixture]
 public class S3StorageMediumLaws : IStorageMediumLaws
 {

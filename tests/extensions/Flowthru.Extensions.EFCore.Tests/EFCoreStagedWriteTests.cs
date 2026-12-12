@@ -3,10 +3,12 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore;
+using Flowthru.Data.Storage.EFCore.Internal;
 using Flowthru.Extensions.EFCore.Tests.Fixtures;
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 using Flowthru.Validation.Runtime;
 using Microsoft.EntityFrameworkCore;
@@ -630,6 +632,8 @@ public class EFCoreStagedWriteTests
 // ── Laws ──────────────────────────────────────────────────────────────────
 
 /// <summary>Runs <see cref="ISupportsStagedWriteLaws{T}"/> against <see cref="EFCoreStorageAdapter{T}"/> on SQLite.</summary>
+[LawsSubject(typeof(EFCoreStorageAdapter<>))]
+[LawsSubject(typeof(EFCoreStaging))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreTableStagedWriteLaws : ISupportsStagedWriteLaws<IEnumerable<TestEntity>>
@@ -674,6 +678,7 @@ public class EFCoreTableStagedWriteLaws : ISupportsStagedWriteLaws<IEnumerable<T
 }
 
 /// <summary>Runs <see cref="ISupportsStagedWriteLaws{T}"/> against <see cref="EFCoreQueryStorageAdapter{T}"/> on SQLite.</summary>
+[LawsSubject(typeof(EFCoreQueryStorageAdapter<>))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreQueryStagedWriteLaws : ISupportsStagedWriteLaws<IEnumerable<TestEntity>>
@@ -712,6 +717,7 @@ public class EFCoreQueryStagedWriteLaws : ISupportsStagedWriteLaws<IEnumerable<T
 }
 
 /// <summary>Runs <see cref="ISupportsStagedWriteLaws{T}"/> against <see cref="EFCoreSingleStorageAdapter{T}"/> on SQLite.</summary>
+[LawsSubject(typeof(EFCoreSingleStorageAdapter<>))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreEntityStagedWriteLaws : ISupportsStagedWriteLaws<TestSingletonEntity>

@@ -1,7 +1,9 @@
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore;
+using Flowthru.Data.Storage.EFCore.Internal;
 using Flowthru.Extensions.EFCore.Tests.Fixtures;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -159,12 +161,35 @@ public class EFCoreProvisioningTests
 }
 
 /// <summary>
-/// Runs <see cref="ISupportsProvisioningLaws"/> against an EF Core table on
-/// SQLite, a provider with no namespace Flowthru can own.
+/// Runs <see cref="ISupportsProvisioningLaws"/> against each EF Core adapter
+/// on SQLite, a provider with no namespace Flowthru can own: the table, query
+/// and entity adapters, and the table adapter with a fingerprint column.
 /// </summary>
-[TestFixture]
-public class EFCoreSqliteProvisioningLaws : ISupportsProvisioningLaws
+[LawsSubject(typeof(EFCoreStorageAdapter<>))]
+[LawsSubject(typeof(EFCoreQueryStorageAdapter<>))]
+[LawsSubject(typeof(EFCoreSingleStorageAdapter<>))]
+[LawsSubject(typeof(EFCoreFingerprintingStorageAdapter<>))]
+[LawsSubject(typeof(EFCoreProvisioning))]
+[TestFixtureSource(nameof(Adapters))]
+public class EFCoreSqliteProvisioningLaws(string adapter) : ISupportsProvisioningLaws
 {
+  private static readonly Dictionary<
+    string,
+    Func<Func<TestDbContext>, ISupportsProvisioning>
+  > Factories =
+    new()
+    {
+      ["EFCoreStorageAdapter"] = open => new EFCoreStorageAdapter<TestEntity>(open),
+      ["EFCoreQueryStorageAdapter"] = open => new EFCoreQueryStorageAdapter<TestEntity>(open),
+      ["EFCoreSingleStorageAdapter"] = open => new EFCoreSingleStorageAdapter<TestSingletonEntity>(
+        open
+      ),
+      ["EFCoreFingerprintingStorageAdapter"] = open =>
+        new EFCoreStorageAdapter<TimestampedEntity>(open).WithFingerprintColumn(e => e.UpdatedAt),
+    };
+
+  public static IEnumerable<string> Adapters => Factories.Keys;
+
   private readonly List<string> _paths = [];
 
   [TearDown]
@@ -182,8 +207,6 @@ public class EFCoreSqliteProvisioningLaws : ISupportsProvisioningLaws
     var options = new DbContextOptionsBuilder<TestDbContext>()
       .UseSqlite($"Data Source={path}")
       .Options;
-    return Task.FromResult<ISupportsProvisioning>(
-      new EFCoreStorageAdapter<TestEntity>(() => new TestDbContext(options))
-    );
+    return Task.FromResult(Factories[adapter](() => new TestDbContext(options)));
   }
 }

@@ -1,4 +1,5 @@
 using Flowthru.Data.Storage;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Core.Tests.Storage;
@@ -8,6 +9,7 @@ namespace Flowthru.Core.Tests.Storage;
 /// <see cref="FileStorageMedium"/>. The mutator appends a byte to
 /// the file so size — and therefore fingerprint — changes.
 /// </summary>
+[LawsSubject(typeof(FileStorageMedium))]
 [TestFixture]
 public class FileStorageMediumFingerprintLaws : ISupportsFingerprintLaws
 {
@@ -58,6 +60,7 @@ public class FileStorageMediumFingerprintLaws : ISupportsFingerprintLaws
 /// composition. The mutator adds a fresh file so the directory
 /// fingerprint must change.
 /// </summary>
+[LawsSubject(typeof(DirectoryStorageAdapter<>))]
 [TestFixture]
 public class DirectoryStorageAdapterFingerprintLaws : ISupportsFingerprintLaws
 {

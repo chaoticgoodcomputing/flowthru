@@ -1,6 +1,7 @@
 using Flowthru.Flow;
 using Flowthru.Hosting;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Validation;
 using Flowthru.Validation.PreFlight;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,6 +12,7 @@ namespace Flowthru.Core.Tests.Validation.Laws;
 /// Runs <see cref="IFlowValidationHookLaws"/> against the staged-leftover
 /// cleanup hook, which never fails pre-flight.
 /// </summary>
+[LawsSubject(typeof(StagedLeftoverCleanupHook))]
 [TestFixture]
 public class StagedLeftoverCleanupHookLaws : IFlowValidationHookLaws
 {
@@ -25,6 +27,7 @@ public class StagedLeftoverCleanupHookLaws : IFlowValidationHookLaws
 /// <see cref="IFlowthruBuilder.RegisterValidationHook(string, Func{IServiceProvider, FlowIO{Validated{PreFlightError, FlowUnit}}}, ValidationDepth)"/>
 /// builds from a delegate, here one that needs a marker service registered.
 /// </summary>
+[LawsSubject(typeof(FlowthruServiceBuilder))]
 [TestFixture]
 public class FunctionRegistrationValidationHookLaws : IRegistrationValidationHookLaws
 {

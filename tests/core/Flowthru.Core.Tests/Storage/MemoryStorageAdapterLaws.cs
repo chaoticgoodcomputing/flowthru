@@ -1,5 +1,6 @@
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Core.Tests.Storage;
@@ -12,6 +13,7 @@ namespace Flowthru.Core.Tests.Storage;
 /// <see cref="ValidationErrorType.NotFound"/> via the inspect path
 /// (the adapter reports <c>Exists() = false</c> until a Save lands).
 /// </summary>
+[LawsSubject(typeof(MemoryStorageAdapter<>))]
 [TestFixture]
 public class MemoryStorageAdapterLaws : IStorageAdapterLaws<int>
 {

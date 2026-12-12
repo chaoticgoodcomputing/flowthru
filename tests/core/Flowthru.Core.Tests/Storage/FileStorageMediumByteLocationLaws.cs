@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Flowthru.Data.Storage;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Core.Tests.Storage;
@@ -9,6 +10,7 @@ namespace Flowthru.Core.Tests.Storage;
 /// <see cref="FileStorageMedium"/>. The present probe is a seeded temp
 /// file; the absent probe is a path nothing has been written to.
 /// </summary>
+[LawsSubject(typeof(FileStorageMedium))]
 [TestFixture]
 public class FileStorageMediumByteLocationLaws : ISupportsByteLocationLaws
 {

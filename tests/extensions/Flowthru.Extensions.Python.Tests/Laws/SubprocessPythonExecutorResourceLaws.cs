@@ -1,6 +1,7 @@
 using Flowthru.Prelude;
 using Flowthru.Step.Python;
 using Flowthru.Step.Python.Internal;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Prelude;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -13,6 +14,7 @@ namespace Flowthru.Extensions.Python.Tests.Laws;
 /// transit directory. No Python process starts: the resource only makes and
 /// removes the directory.
 /// </summary>
+[LawsSubject(typeof(SubprocessPythonExecutor))]
 [TestFixture]
 public class SubprocessPythonExecutorResourceLaws : IFlowResourceProviderLaws
 {

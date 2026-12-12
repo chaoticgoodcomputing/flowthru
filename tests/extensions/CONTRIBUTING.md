@@ -13,6 +13,7 @@ Every extension that closes a slice of an [[Extension surface]] must ship a [[La
 The typical shape:
 
 ```csharp
+[LawsSubject(typeof(CsvFormatSerializer<>))]
 [TestFixtureSource(nameof(Fixtures))]
 public class CsvTraditionalSchemaLaws : IFormatSerializerLaws<TraditionalSchema>
 {
@@ -23,6 +24,8 @@ public class CsvTraditionalSchemaLaws : IFormatSerializerLaws<TraditionalSchema>
     => new CsvFormatSerializer<TraditionalSchema>();
 }
 ```
+
+`[LawsSubject(typeof(…))]` names the implementation the subclass covers, and `LawsKitCoverageTests` fails an implementation of a kit's interface that no subclass in its mirror test project names. A backend-matrix class names every gateway its backends build. A kit whose laws build something from a binding (`IBindingLaws<T>` builds the adapter) takes the services that needs through its `Context` hook, so a binding that resolves a gateway or a context factory overrides it.
 
 To find the kit for an interface, search the kits for `LawsFor(typeof(TheInterface`. An interface your extension declares itself (a gateway, an engine) gets its kit here, in your mirror test project, marked `[LawsFor]` like Core's, and `Flowthru.Core.Architecture.Tests` references the project so `LawsKitCoverageTests` sees it.
 

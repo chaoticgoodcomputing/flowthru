@@ -1,6 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Extensions.Parquet.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Extensions.Parquet.Tests.Laws;
@@ -9,6 +10,8 @@ namespace Flowthru.Extensions.Parquet.Tests.Laws;
 /// Runs <see cref="ISupportsStagedWriteLaws{T}"/> against the adapter a
 /// Parquet binding builds over a file.
 /// </summary>
+[LawsSubject(typeof(ParquetFormat<>))]
+[LawsSubject(typeof(ComposedStorageAdapter<,>))]
 [TestFixture]
 public class ParquetStagedWriteLaws : ISupportsStagedWriteLaws<IEnumerable<FlatRow>>
 {
@@ -64,6 +67,7 @@ public class ParquetStagedWriteLaws : ISupportsStagedWriteLaws<IEnumerable<FlatR
 /// Runs <see cref="IStorageAdapterLaws{T}"/> against the adapter a Parquet
 /// binding builds over a file; a missing file is the missing source.
 /// </summary>
+[LawsSubject(typeof(ParquetFormat<>))]
 [TestFixture]
 public class ParquetStorageAdapterLaws : IStorageAdapterLaws<IEnumerable<FlatRow>>
 {

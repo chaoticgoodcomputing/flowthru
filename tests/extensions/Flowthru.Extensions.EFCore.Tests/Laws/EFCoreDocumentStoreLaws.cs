@@ -1,7 +1,9 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
+using Flowthru.Data.Storage.EFCore.Internal;
 using Flowthru.Extensions.EFCore.Tests.Fixtures;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,6 +40,7 @@ internal static class DocumentStores
 /// store on SQLite: concurrent creators and replacers of one lock record,
 /// each through its own context, and exactly one wins.
 /// </summary>
+[LawsSubject(typeof(ProvisionedEFCoreDocumentStore))]
 public class EFCoreDocumentStoreStateLockLaws : ISupportsStateLockLaws
 {
   private readonly List<SqliteFile> _files = [];
@@ -61,6 +64,7 @@ public class EFCoreDocumentStoreStateLockLaws : ISupportsStateLockLaws
 }
 
 /// <summary>Runs <see cref="IStorageMediumLaws"/> against the EF Core document store on SQLite.</summary>
+[LawsSubject(typeof(ProvisionedEFCoreDocumentStore))]
 [TestFixture]
 public class EFCoreDocumentStoreMediumLaws : IStorageMediumLaws
 {
@@ -87,6 +91,7 @@ public class EFCoreDocumentStoreMediumLaws : IStorageMediumLaws
 /// document store: a context that maps the state table can keep state, one
 /// that doesn't can't. Neither touches the database.
 /// </summary>
+[LawsSubject(typeof(ProvisionedEFCoreDocumentStore))]
 public class EFCoreDocumentStoreCheckLaws : ISupportsStateStoreCheckLaws
 {
   private readonly SqliteFile _file = new();
@@ -108,6 +113,7 @@ public class EFCoreDocumentStoreCheckLaws : ISupportsStateStoreCheckLaws
 /// store on SQLite, whose context has no migrations, so Flowthru creates the
 /// state table. SQLite has no namespace Flowthru can own.
 /// </summary>
+[LawsSubject(typeof(ProvisionedEFCoreDocumentStore))]
 [TestFixture]
 public class EFCoreDocumentStoreProvisioningLaws : ISupportsProvisioningLaws
 {
@@ -130,4 +136,103 @@ public class EFCoreDocumentStoreProvisioningLaws : ISupportsProvisioningLaws
       file.Dispose();
     _files.Clear();
   }
+}
+
+/// <summary>
+/// The EF Core document store over a context whose migrations create the
+/// state table (<see cref="MigratedStateDbContext"/>): Flowthru leaves the
+/// table to them, so the store doesn't provision. The laws stand in for
+/// applying the migrations by creating the context's schema.
+/// </summary>
+internal static class MigratedDocumentStores
+{
+  public static IStorageMedium Over(SqliteFile file)
+  {
+    var factory = file.Factory<MigratedStateDbContext>(o => new MigratedStateDbContext(o));
+    using (var context = factory.CreateDbContext())
+      context.Database.EnsureCreated();
+    var store = DocumentStores.Over(factory);
+    Assert.That(store, Is.Not.InstanceOf<ISupportsProvisioning>(), "The migrations own the table.");
+    return store;
+  }
+}
+
+/// <summary>
+/// Runs <see cref="IStorageMediumLaws"/> against the EF Core document store
+/// whose state table the context's migrations create.
+/// </summary>
+[LawsSubject(typeof(EFCoreDocumentStore))]
+[TestFixture]
+public class EFCoreMigratedDocumentStoreMediumLaws : IStorageMediumLaws
+{
+  private readonly List<SqliteFile> _files = [];
+
+  protected override IStorageMedium CreateMedium()
+  {
+    var file = new SqliteFile();
+    _files.Add(file);
+    return MigratedDocumentStores.Over(file);
+  }
+
+  [TearDown]
+  public void RemoveFiles()
+  {
+    foreach (var file in _files)
+      file.Dispose();
+    _files.Clear();
+  }
+}
+
+/// <summary>
+/// Runs <see cref="ISupportsStateLockLaws"/> against the EF Core document
+/// store whose state table the context's migrations create.
+/// </summary>
+[LawsSubject(typeof(EFCoreDocumentStore))]
+public class EFCoreMigratedDocumentStoreStateLockLaws : ISupportsStateLockLaws
+{
+  private readonly List<SqliteFile> _files = [];
+
+  protected override Func<ISupportsStateLock> NewStore()
+  {
+    var file = new SqliteFile();
+    _files.Add(file);
+    MigratedDocumentStores.Over(file);
+    var factory = file.Factory<MigratedStateDbContext>(o => new MigratedStateDbContext(o));
+    return () => (ISupportsStateLock)DocumentStores.Over(factory);
+  }
+
+  [TearDown]
+  public void RemoveFiles()
+  {
+    foreach (var file in _files)
+      file.Dispose();
+    _files.Clear();
+  }
+}
+
+/// <summary>
+/// Runs <see cref="ISupportsStateStoreCheckLaws"/> against the EF Core
+/// document store when migrations own the state table: a context whose
+/// migrations create it can keep state, one whose migrations predate it
+/// can't. Neither touches the database.
+/// </summary>
+[LawsSubject(typeof(EFCoreDocumentStore))]
+public class EFCoreMigratedDocumentStoreCheckLaws : ISupportsStateStoreCheckLaws
+{
+  private readonly SqliteFile _file = new();
+
+  protected override ISupportsStateStoreCheck Usable() =>
+    (ISupportsStateStoreCheck)
+      DocumentStores.Over(
+        _file.Factory<MigratedStateDbContext>(o => new MigratedStateDbContext(o))
+      );
+
+  protected override ISupportsStateStoreCheck Unusable() =>
+    (ISupportsStateStoreCheck)
+      DocumentStores.Over(
+        _file.Factory<UnmigratedStateDbContext>(o => new UnmigratedStateDbContext(o))
+      );
+
+  [OneTimeTearDown]
+  public void RemoveFile() => _file.Dispose();
 }

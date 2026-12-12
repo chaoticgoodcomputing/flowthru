@@ -1,6 +1,7 @@
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore.Npgsql;
 using Flowthru.Extensions.EFCore.Npgsql.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 using Flowthru.Validation.Runtime;
 
@@ -11,6 +12,7 @@ namespace Flowthru.Extensions.EFCore.Npgsql.Tests.Laws;
 /// <see cref="NpgsqlCopyStorageAdapter{T}"/>, each adapter over its own fresh
 /// PostgreSQL database. An empty table is the missing source.
 /// </summary>
+[LawsSubject(typeof(NpgsqlCopyStorageAdapter<>))]
 [TestFixture]
 [Category("RequiresDocker")]
 public class NpgsqlCopyStorageAdapterLaws : IStorageAdapterLaws<IEnumerable<TransferRecord>>

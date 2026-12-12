@@ -13,11 +13,13 @@ namespace Flowthru.Tests.Kits.Catalog;
 /// <remarks>
 /// No law reads the target while a stage holds it: a store may lock what an
 /// unpublished import touches. The stage itself is read through
-/// <see cref="IStagedWrite{T}.Load"/>.
+/// <see cref="IStagedWrite{T}.Load"/>. The stage is the staged import's
+/// <see cref="IStagedWrite{T}"/>, so these are its laws too.
 /// </remarks>
 /// <typeparam name="TRow">The transferred row type.</typeparam>
 [LawsFor(typeof(IStagedBulkImportBinding<>))]
 [LawsFor(typeof(ISupportsStagedBulkImport<>))]
+[LawsFor(typeof(IStagedWrite<>))]
 public abstract class IStagedBulkImportBindingLaws<TRow> : IBulkTransferBindingLaws<TRow>
   where TRow : notnull
 {

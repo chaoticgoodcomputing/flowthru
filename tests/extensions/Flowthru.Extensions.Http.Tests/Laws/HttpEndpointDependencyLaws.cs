@@ -1,3 +1,4 @@
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Validation;
 using Flowthru.Validation.Runtime;
 using Flowthru.Validation.Runtime.Http;
@@ -5,6 +6,7 @@ using Flowthru.Validation.Runtime.Http;
 namespace Flowthru.Extensions.Http.Tests.Laws;
 
 /// <summary>Runs <see cref="IExtensionServiceDependencyLaws"/> against <see cref="HttpEndpointDependency"/>.</summary>
+[LawsSubject(typeof(HttpEndpointDependency))]
 [TestFixture]
 public class HttpEndpointDependencyLaws : IExtensionServiceDependencyLaws
 {
@@ -19,6 +21,7 @@ public class HttpEndpointDependencyLaws : IExtensionServiceDependencyLaws
 /// Runs <see cref="ICapacityConstrainableLaws"/> against <see cref="HttpEndpointDependency"/>,
 /// read through <see cref="HttpEndpointProfileContributor"/>.
 /// </summary>
+[LawsSubject(typeof(HttpEndpointDependency))]
 [TestFixture]
 public class HttpEndpointDependencyCapacityLaws : ICapacityConstrainableLaws
 {
@@ -30,6 +33,7 @@ public class HttpEndpointDependencyCapacityLaws : ICapacityConstrainableLaws
 }
 
 /// <summary>Runs <see cref="IServiceProfileContributorLaws"/> against <see cref="HttpEndpointProfileContributor"/>.</summary>
+[LawsSubject(typeof(HttpEndpointProfileContributor))]
 [TestFixture]
 public class HttpEndpointProfileContributorLaws : IServiceProfileContributorLaws
 {

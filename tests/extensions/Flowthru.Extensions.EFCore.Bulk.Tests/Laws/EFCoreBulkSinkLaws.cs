@@ -1,4 +1,5 @@
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Prelude;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -10,6 +11,7 @@ namespace Flowthru.Extensions.EFCore.Bulk.Tests.Laws;
 /// <see cref="EFCoreBulkSink{T, TContext}"/> over a shared in-memory SQLite
 /// database, three rows a batch.
 /// </summary>
+[LawsSubject(typeof(EFCoreBulkSink<,>))]
 [TestFixture]
 public class EFCoreBulkSinkLaws : IFlowSinkLaws<TestEntity>
 {

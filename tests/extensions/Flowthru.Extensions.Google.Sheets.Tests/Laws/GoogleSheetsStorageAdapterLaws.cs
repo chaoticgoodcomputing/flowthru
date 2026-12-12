@@ -2,6 +2,7 @@ using Flowthru.Data.Schema;
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.Sheets;
 using Flowthru.Data.Storage.Sheets.InMemory;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Extensions.Google.Sheets.Tests.Laws;
@@ -13,6 +14,7 @@ namespace Flowthru.Extensions.Google.Sheets.Tests.Laws;
 /// reachable spreadsheet (its first save creates the table); a spreadsheet with
 /// no such table is the missing source.
 /// </summary>
+[LawsSubject(typeof(GoogleSheetsStorageAdapter<>))]
 [TestFixture]
 public class GoogleSheetsStorageAdapterLaws
   : IStorageAdapterLaws<IEnumerable<GoogleSheetsStorageAdapterLaws.Pet>>

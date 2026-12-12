@@ -1,5 +1,6 @@
 using Flowthru.Data.Schema;
 using Flowthru.Data.Storage;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Core.Tests.Storage;
@@ -8,6 +9,7 @@ namespace Flowthru.Core.Tests.Storage;
 /// Exercises <see cref="IFormatSerializerLaws{TRow}"/> against
 /// <see cref="JsonFormatSerializer{TRow}"/> over a flat schema.
 /// </summary>
+[LawsSubject(typeof(JsonFormatSerializer<>))]
 [TestFixture]
 public class JsonFormatSerializerLaws_TestRow : IFormatSerializerLaws<TestRow>
 {

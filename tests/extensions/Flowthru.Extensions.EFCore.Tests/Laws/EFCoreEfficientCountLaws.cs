@@ -1,6 +1,7 @@
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.EFCore;
 using Flowthru.Extensions.EFCore.Tests.Fixtures;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 using Microsoft.EntityFrameworkCore;
 
@@ -33,6 +34,7 @@ public abstract class EFCoreCountLawsBase<TRow> : IHasEfficientCountLaws<IEnumer
 /// <see cref="EFCoreStorageAdapter{T}"/>, whole and filtered: the count
 /// follows the query.
 /// </summary>
+[LawsSubject(typeof(EFCoreStorageAdapter<>))]
 [TestFixture(false)]
 [TestFixture(true)]
 [Category("EFCore")]
@@ -57,6 +59,7 @@ public class EFCoreTableEfficientCountLaws(bool filtered) : EFCoreCountLawsBase<
 /// Runs <see cref="IHasEfficientCountLaws{T}"/> against
 /// <see cref="EFCoreQueryStorageAdapter{T}"/>, whole and filtered.
 /// </summary>
+[LawsSubject(typeof(EFCoreQueryStorageAdapter<>))]
 [TestFixture(false)]
 [TestFixture(true)]
 [Category("EFCore")]
@@ -85,6 +88,7 @@ public class EFCoreQueryEfficientCountLaws(bool filtered) : EFCoreCountLawsBase<
 /// <see cref="EFCoreFingerprintingStorageAdapter{T}"/>, which counts through
 /// the adapter it wraps.
 /// </summary>
+[LawsSubject(typeof(EFCoreFingerprintingStorageAdapter<>))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreFingerprintingEfficientCountLaws : EFCoreCountLawsBase<TimestampedEntity>

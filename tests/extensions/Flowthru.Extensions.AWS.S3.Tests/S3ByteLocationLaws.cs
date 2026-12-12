@@ -1,6 +1,7 @@
 using Flowthru.Data.Storage;
 using Flowthru.Data.Storage.S3;
 using Flowthru.Data.Storage.S3.Local;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Extensions.AWS.S3.Tests;
@@ -11,6 +12,7 @@ namespace Flowthru.Extensions.AWS.S3.Tests;
 /// is a seeded object; the absent probe is a key nothing has been PUT
 /// to — a write target must locate before the first write.
 /// </summary>
+[LawsSubject(typeof(S3StorageMedium))]
 [TestFixture]
 [Category("AwsS3")]
 public class S3ByteLocationLaws : ISupportsByteLocationLaws

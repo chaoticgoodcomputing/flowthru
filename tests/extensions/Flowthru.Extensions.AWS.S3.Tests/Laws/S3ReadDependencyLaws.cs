@@ -1,3 +1,4 @@
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Validation;
 using Flowthru.Validation.Runtime;
 using Flowthru.Validation.Runtime.S3;
@@ -5,6 +6,7 @@ using Flowthru.Validation.Runtime.S3;
 namespace Flowthru.Extensions.AWS.S3.Tests.Laws;
 
 /// <summary>Runs <see cref="IExtensionServiceDependencyLaws"/> against <see cref="S3ReadDependency"/>.</summary>
+[LawsSubject(typeof(S3ReadDependency))]
 [TestFixture]
 public class S3ReadDependencyLaws : IExtensionServiceDependencyLaws
 {
@@ -18,6 +20,7 @@ public class S3ReadDependencyLaws : IExtensionServiceDependencyLaws
 /// Runs <see cref="ICapacityConstrainableLaws"/> against <see cref="S3ReadDependency"/>,
 /// read through <see cref="S3ReadProfileContributor"/>.
 /// </summary>
+[LawsSubject(typeof(S3ReadDependency))]
 [TestFixture]
 public class S3ReadDependencyCapacityLaws : ICapacityConstrainableLaws
 {
@@ -29,6 +32,7 @@ public class S3ReadDependencyCapacityLaws : ICapacityConstrainableLaws
 }
 
 /// <summary>Runs <see cref="IServiceProfileContributorLaws"/> against <see cref="S3ReadProfileContributor"/>.</summary>
+[LawsSubject(typeof(S3ReadProfileContributor))]
 [TestFixture]
 public class S3ReadProfileContributorLaws : IServiceProfileContributorLaws
 {

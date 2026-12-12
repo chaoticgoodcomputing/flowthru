@@ -2,6 +2,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Schema;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
+using Flowthru.Tests.Kits;
 using Flowthru.Tests.Kits.Storage;
 
 namespace Flowthru.Core.Tests.Storage;
@@ -11,6 +12,7 @@ namespace Flowthru.Core.Tests.Storage;
 /// single-document JSON binding builds over a file: a failed
 /// <c>AfterWrite</c> check withholds the document.
 /// </summary>
+[LawsSubject(typeof(SingletonJsonAdapter<>))]
 [TestFixture]
 public class SingletonJsonStagedWriteLaws
   : ISupportsStagedWriteLaws<SingletonJsonStagedWriteLaws.Doc>
