@@ -9,8 +9,9 @@ namespace Flowthru.State;
 /// <summary>
 /// Provisioning before a run's first write: every item the run writes whose
 /// store can provision (<see cref="ISupportsProvisioning"/>) creates what it
-/// is missing, and each namespace a store created gets an ownership record in
-/// the recorded metadata, so <c>flowthru clean</c> may drop it later.
+/// is missing, and each namespace and table a store created gets an
+/// ownership record in the recorded metadata, so <c>flowthru clean</c> may
+/// drop it later.
 /// Provisioning only adds; a dry run never provisions.
 /// </summary>
 internal static class RunProvisioning
@@ -23,8 +24,8 @@ internal static class RunProvisioning
   /// <param name="flow">The flow the run executes.</param>
   /// <param name="routing">
   /// Where ownership records go; <c>null</c> when the run's recorded metadata
-  /// can't be written, in which case a created namespace is logged with how
-  /// to adopt it.
+  /// can't be written, in which case what was created is logged as
+  /// unrecorded.
   /// </param>
   /// <param name="logger">The run's logger.</param>
   /// <param name="cancellationToken">Cancels provisioning.</param>
@@ -36,7 +37,7 @@ internal static class RunProvisioning
   )
   {
     var failures = new List<PreFlightError>();
-    var changes = new Dictionary<IItem<RecordedMetadata>, Dictionary<string, OwnershipChange>>();
+    var changes = new Dictionary<IItem<RecordedMetadata>, Changes>();
     foreach (var (item, provisioned) in ItemsWritten(flow))
     {
       if (provisioned.Provisioning is not { } store)
@@ -47,61 +48,115 @@ internal static class RunProvisioning
         failures.Add(new PreFlightError.ProvisioningFailed(item.Label, failed.Error.Message));
         continue;
       }
-      var created = ((EffResult<ProvisionResult>.Success)outcome).Value.CreatedNamespaceObjectId;
-      if (created is null || store.Namespace is not { } ns)
+      var result = ((EffResult<ProvisionResult>.Success)outcome).Value;
+      var createdNamespace =
+        result.CreatedNamespaceObjectId is { } id && store.Namespace is { } ns
+          ? (ns, id)
+          : ((StorageNamespace, string)?)null;
+      if (createdNamespace is null && result.CreatedTables.Count == 0)
         continue;
+      var created = string.Join(
+        ", ",
+        (createdNamespace is { } n ? [n.Item1.Display] : Array.Empty<string>()).Concat(
+          result.CreatedTables.Select(t => t.Table.Display)
+        )
+      );
 
       if (routing is null)
       {
         logger.LogWarning(
-          "  ⊕ Created {Namespace} for {Item}, but couldn't record that Flowthru owns it: the "
-            + "recorded metadata can't be written. Run `flowthru clean adopt {Item}` once it "
-            + "can, so `flowthru clean` may drop it.",
-          ns.Display,
-          item.Label,
+          "  ⊕ Created {Created} for {Item}, but couldn't record that Flowthru owns it: the "
+            + "recorded metadata can't be written, so `flowthru clean` won't drop it.",
+          created,
           item.Label
         );
         continue;
       }
-      logger.LogInformation("  ⊕ Created {Namespace} for {Item}", ns.Display, item.Label);
+      logger.LogInformation("  ⊕ Created {Created} for {Item}", created, item.Label);
       var route = routing.CatalogFor(item.Label);
       var now = DateTimeOffset.UtcNow;
-      var record = new OwnershipRecord(
-        ns.Display,
-        created,
-        route?.Catalog ?? "(host)",
-        item.Label,
-        provisioned.StoreName,
-        route?.Environment,
-        OwnershipOrigin.Created,
-        now
-      );
       var document = routing.DocumentFor(item.Label);
       if (!changes.TryGetValue(document, out var forDocument))
       {
-        forDocument = new Dictionary<string, OwnershipChange>(StringComparer.Ordinal);
+        forDocument = new Changes();
         changes[document] = forDocument;
       }
-      forDocument[ns.Key] = new OwnershipChange(record, now);
+      if (createdNamespace is { } made)
+        forDocument.Namespaces[made.Item1.Key] = new OwnershipChange(
+          new OwnershipRecord(
+            made.Item1.Display,
+            made.Item2,
+            route?.Catalog ?? "(host)",
+            item.Label,
+            provisioned.StoreName,
+            route?.Environment,
+            OwnershipOrigin.Created,
+            now
+          ),
+          now
+        );
+      foreach (var table in result.CreatedTables)
+        forDocument.Tables[table.Table.Key] = new TableOwnershipChange(
+          TableRecord(
+            table,
+            route?.Catalog ?? "(host)",
+            item.Label,
+            provisioned.StoreName,
+            route?.Environment,
+            now
+          ),
+          now
+        );
     }
 
     foreach (var (document, forDocument) in changes)
     {
       var saved = await RecordedMetadataStore
-        .SaveOwnershipAsync(document, forDocument, cancellationToken)
+        .SaveOwnershipAsync(document, forDocument.Namespaces, forDocument.Tables, cancellationToken)
         .ConfigureAwait(false);
       if (!saved)
       {
-        foreach (var change in forDocument.Values)
+        foreach (
+          var name in forDocument
+            .Namespaces.Values.Select(c => c.Record!.Namespace)
+            .Concat(forDocument.Tables.Values.Select(c => c.Record!.Table))
+        )
           logger.LogWarning(
-            "  ⚠ Couldn't record that Flowthru owns {Namespace}: writing the recorded metadata "
-              + "failed. Run `flowthru clean adopt {Item}` so `flowthru clean` may drop it.",
-            change.Record!.Namespace,
-            change.Record.Item
+            "  ⚠ Couldn't record that Flowthru owns {Created}: writing the recorded metadata "
+              + "failed, so `flowthru clean` won't drop it.",
+            name
           );
       }
     }
     return failures;
+  }
+
+  /// <summary>The ownership record of a table provisioning created.</summary>
+  internal static TableOwnershipRecord TableRecord(
+    ProvisionedTable table,
+    string catalog,
+    string item,
+    string store,
+    string? environment,
+    DateTimeOffset at
+  ) =>
+    new(
+      table.Table.Display,
+      table.Table.Schema,
+      table.Table.Name,
+      table.ObjectId,
+      catalog,
+      item,
+      store,
+      environment,
+      at
+    );
+
+  private sealed class Changes
+  {
+    public Dictionary<string, OwnershipChange> Namespaces { get; } = new(StringComparer.Ordinal);
+
+    public Dictionary<string, TableOwnershipChange> Tables { get; } = new(StringComparer.Ordinal);
   }
 
   /// <summary>

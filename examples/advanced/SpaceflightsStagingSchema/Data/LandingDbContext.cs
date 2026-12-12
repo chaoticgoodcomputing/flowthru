@@ -12,7 +12,8 @@ namespace SpaceflightsStagingSchema.Data;
 /// <remarks>
 /// Foreign keys are enforced when Conform publishes into production. A run
 /// creates this schema and its tables when they are missing, and records
-/// that it did, so <c>flowthru clean</c> may drop the schema later.
+/// that it did, so <c>flowthru clean</c> may drop the tables, then the schema
+/// once nothing else is in it.
 /// </remarks>
 public class LandingDbContext : DbContext
 {

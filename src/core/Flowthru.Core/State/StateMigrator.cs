@@ -334,6 +334,7 @@ public sealed class StateMigrator
           [StoredDocuments.VersionProperty] = current,
           [InvalidItemsProperty] = new JsonObject(),
           [RecordedMetadataOwnershipUpgrader.OwnedNamespacesProperty] = new JsonObject(),
+          [RecordedMetadataTableOwnershipUpgrader.OwnedTablesProperty] = new JsonObject(),
         };
         break;
       case RawRead.Read { Document: var stored }:

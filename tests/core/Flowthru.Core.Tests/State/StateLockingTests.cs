@@ -387,6 +387,10 @@ public class StateLockingTests
     Assert.That(owned.Key, Is.EqualTo(store.Namespace!.Key));
     Assert.That(owned.Value.ObjectId, Is.EqualTo(store.ObjectId));
     Assert.That(owned.Value.Origin, Is.EqualTo(OwnershipOrigin.Created));
+    var table = metadata.OwnedTables.Single();
+    Assert.That(table.Key, Is.EqualTo(store.Table!.Key));
+    Assert.That(table.Value.ObjectId, Is.EqualTo(store.TableObjectId));
+    Assert.That(table.Value.Catalog, Is.EqualTo("(state)"));
   }
 
   [Test]

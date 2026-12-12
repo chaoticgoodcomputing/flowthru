@@ -54,6 +54,19 @@ internal sealed class EFCoreFingerprintingEntityAdapter<T>
   public FlowIO<FlowUnit> DropNamespace(string expectedObjectId) =>
     _inner.DropNamespace(expectedObjectId);
 
+  /// <inheritdoc/>
+  public StorageTable? Table => _inner.Table;
+
+  /// <inheritdoc/>
+  public FlowIO<IReadOnlyList<StorageObject>> ListNamespace() => _inner.ListNamespace();
+
+  /// <inheritdoc/>
+  public FlowIO<string?> IdentifyTable(StorageTable table) => _inner.IdentifyTable(table);
+
+  /// <inheritdoc/>
+  public FlowIO<FlowUnit> DropTable(StorageTable table, string expectedObjectId) =>
+    _inner.DropTable(table, expectedObjectId);
+
   public FlowIO<bool> Exists() => _inner.Exists();
 
   public FlowIO<ValidationResult> ProbeSample(int sampleSize) => _inner.ProbeSample(sampleSize);

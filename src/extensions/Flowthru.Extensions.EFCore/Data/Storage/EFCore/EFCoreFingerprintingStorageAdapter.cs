@@ -109,6 +109,19 @@ public sealed class EFCoreFingerprintingStorageAdapter<T>
     Provisioned.DropNamespace(expectedObjectId);
 
   /// <inheritdoc/>
+  public StorageTable? Table => Provisioned.Table;
+
+  /// <inheritdoc/>
+  public FlowIO<IReadOnlyList<StorageObject>> ListNamespace() => Provisioned.ListNamespace();
+
+  /// <inheritdoc/>
+  public FlowIO<string?> IdentifyTable(StorageTable table) => Provisioned.IdentifyTable(table);
+
+  /// <inheritdoc/>
+  public FlowIO<FlowUnit> DropTable(StorageTable table, string expectedObjectId) =>
+    Provisioned.DropTable(table, expectedObjectId);
+
+  /// <inheritdoc/>
   public FlowIO<bool> Exists() => _inner.Exists();
 
   /// <inheritdoc/>
