@@ -42,7 +42,7 @@ public IItem<IEnumerable<CompanySchema>> CleanedCompanies =>
 
 A step in the same run must write such an item: one the run reads but never writes fails hermetic pre-flight (FT3011). An item read from memory on purpose says so with `.Bind(b => b.Memory())`. A catalog that overrides `RequireExplicitBindings => true` makes a missing `.Bind` a build error (FT1410), with a code fix that adds `.Bind(b => b.Memory())` for you to replace.
 
-Relative paths resolve against the data root the host registers with `UseDataRoot(…)`. Every binding value can be overridden from configuration without a rebuild, keyed by label: `Flowthru:Catalog:<Label>:<Key>` (e.g. `Flowthru:Catalog:Companies:Path`).
+Relative paths resolve against the data root the host registers with `UseDataRoot(…)`. Every binding value can be overridden from configuration without a rebuild, keyed by label: `Flowthru:Catalog:<Label>:<Key>` (e.g. `Flowthru:Catalog:Companies:Path`). The keys are the ones the binding reads (`Path` for a local file, `Bucket` and `Key` for S3, a format's options such as `NullValues`); a label that names no item, or a key the selected environment's binding doesn't read, fails pre-flight (FT3017).
 
 The project's own example:
 

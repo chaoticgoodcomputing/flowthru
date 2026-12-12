@@ -201,6 +201,41 @@ A configuration item whose section isn't in the bound `IConfiguration` fails pre
 
 Two catalog items that share a label, in one catalog or across the registered ones, fail pre-flight with [FT3007](/docs/diagnostics/FT3007.md), which names every `Catalog.Property` that declares it. Labels key the dependency graph, configuration overrides and recorded state, so the two used to merge into one node that only one of them described. Every item property of a registered catalog counts, used by a flow or not; an environment catalog counts its selected environment's declarations. Two properties that return the same item are one declaration. `PreFlightError.DuplicateLabel` has the scope `"item"` and a `Declarations` list.
 
+### A configuration override that reaches nothing fails pre-flight
+
+A `Flowthru:Catalog:<Label>` section whose label names no item, or a `Flowthru:Catalog:<Label>:<Key>` whose key the item's binding doesn't read, fails pre-flight with [FT3017](/docs/diagnostics/FT3017.md), naming the key, the keys the binding reads, and the closest label or key when one is close. Both used to be ignored, so the item stayed where the code put it. A host whose `appsettings.json`, environment variables (`Flowthru__Catalog__…`) or command line carry such a key now fails every run, `--dry-run` included:
+
+- **A typo** in a label or key (`Flowthru:Catalog:Ordres:Path`, `Flowthru:Catalog:Orders:Pth`).
+- **A key of another medium.** An item on S3 reads `Bucket` and `Key`, not `Path`; an item on HTTP reads `BaseUri` and `Path`; a store reads its own keys (`AllowEmpty`, `StagingSchema`, …).
+- **A key only another environment's binding reads.** Only the selected environment's binding counts: a `Path` for an item that is a file in Development but an EF Core table in Production fails a Production run. Move it to that environment's configuration (`appsettings.Development.json`).
+- **A key a binding reports but never reads.** EF Core's `FingerprintColumn` and `Staging` appear in `catalog list` but were always ignored; configuring them now fails.
+- **A label of an item no catalog registers**, or of a catalog's own recorded metadata (`flowthru.metadata.<Catalog>`) when the catalog doesn't bind one.
+
+Labels and keys compare ignoring case. Every item of a registered catalog counts, used by a flow or not, with its staging item and Flowthru's state items (`flowthru.cache`, `flowthru.metadata`). `flowthru catalog list` marks each such key and label with `⚠`, and its `⚠` line now reads `… reaches nothing: the binding reads …`. `BindingListing` gains `AcceptedKeys` before `IgnoredConfigurationKeys`, which now lists the configured keys the binding doesn't read (it used to list those matching none of its values). `CatalogInspector.UnknownLabels()` gives the sections that name no item.
+
+### Bindings declare the configuration keys they read
+
+`IBinding<T>` has a new member, `IReadOnlyList<string> AcceptedKeys`: every key `WithValues` reads, set or not, a list option once by its bare key. It's abstract on `Medium<TSelf>` and `FileFormat<T, TSelf>` (a format's option keys) and on `StoreBinding<T, TSelf>`, so a custom binding doesn't compile until it declares them; a `FileBinding` accepts its medium's keys and its format's. Write `[]` for one with nothing to configure. A derived EF Core or GraphQL binding that reads its own options in `WithOptionValues` overrides `OptionKeys()` too. `IBindingLaws<T>` checks that every key `WithValues` looks up is accepted, as is every key of `ChangedValues()`, and that each accepted key is named once with no `:`. The stock keys:
+
+| Binding | Accepted keys |
+|---|---|
+| local file (`AtPath`) | `Path`, plus the format's |
+| S3 (`OnS3(…).At(…)`) | `Bucket`, `Key`, plus the format's |
+| HTTP (`OnHttp(…).At(…)`) | `BaseUri`, `Path`, plus the format's |
+| EF Core document (`EFCoreDocument(…)`) | `Key`, plus the format's |
+| CSV | `NullValues` |
+| Excel | `Sheet`, `NullValues` |
+| Parquet | `RowGroupSize`, `CompressionMethod`, `CompressionLevel`, `UseDictionaryEncoding`, `DictionaryEncodingThreshold`, `UseDeltaBinaryPackedEncoding`, `UseDateOnlyForDates`, `UseTimeOnlyForTimeMillis`, `UseTimeOnlyForTimeMicros`, `UseBigDecimal`, `MaximumSmallPoolFreeBytes`, `MaximumLargePoolFreeBytes` |
+| JSON, text, binary, XML | none |
+| directory (`Directory(…)`) | `Path`, `FilePattern`, plus the file format's |
+| configuration (`FromConfiguration()`) | `Section` |
+| EF Core table, query, entity | `AllowEmpty`, `StagingSchema` |
+| Npgsql table | `AllowEmpty`, `StagingSchema`, `ImportMode`, `StreamingBatchSize` |
+| GraphQL single, deferred | `AllowEmpty`, `Endpoint`, `MaxConcurrency` |
+| GraphQL collection (paged) | `AllowEmpty`, `Endpoint`, `MaxConcurrency`, `PageSize` |
+| Google Sheets | `SpreadsheetId`, `TableName` |
+| memory | none |
+
 ### `CheckAt.Auto` is a flag that combines with others
 
 `CheckAt.Auto` was `0`, so `CheckAt.Auto | CheckAt.OnDemand` meant only `OnDemand`. It's now a flag of its own (`1 << 6`), and it means the same everywhere: the timings the engine derives from the item's role and binding, never `OnDemand`. Combining it adds timings: `at: CheckAt.Auto | CheckAt.OnDemand` runs at the derived timings and in `flowthru check`.
