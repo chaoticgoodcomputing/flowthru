@@ -240,6 +240,20 @@ Every public interface is now something you can implement, and each has a laws k
 - **A bulk save kept in a `Func<…>` field or variable** becomes an `EFCoreSave<TContext, IEnumerable<T>>`, and a direct call `save(db, rows, ct)` becomes `save.Write(db, rows, ct)`.
 - A hand-written save keeps `.WithSave(func, writeMode)`; to carry its mode with it, wrap it: `new EFCoreSave<TContext, T>(func, WriteMode.Merge)`.
 
+The CS1503 is a deliberate break while Flowthru is in alpha (0.x), with no code fix: the bulk save now knows its own mode, so a second argument could only repeat it or contradict it. Rewrite each call by deleting the mode:
+
+```csharp
+// Before
+.Bind(b => b.Using<ShopDbContext>().EFCoreTable()
+  .WithSave(BulkSave.InsertOrUpdate<Order, ShopDbContext>(), WriteMode.Merge))
+
+// After
+.Bind(b => b.Using<ShopDbContext>().EFCoreTable()
+  .WithSave(BulkSave.InsertOrUpdate<Order, ShopDbContext>()))
+```
+
+If the mode you passed disagreed with the save (`BulkSave.Insert` with `WriteMode.Overwrite`, say), the item now reports the save's own mode, `Append`, and its `Auto` checks also run after the write.
+
 ### Every EF Core item can be fingerprinted
 
 `.WithFingerprintColumn(…)` moved from `EFCoreTableBinding` to the base `EFCoreBinding`, so `EFCoreQuery()`, `EFCoreEntity()` and `NpgsqlTable()` have it too (calls on `EFCoreTable()` are unchanged). The fingerprint query is public as `EFCoreFingerprint.ComputeAsync` (and the selector check as `EFCoreFingerprint.ColumnOf`). `EFCoreFingerprintingStorageAdapter<T>.Inner` is now an `IStorageAdapter<IEnumerable<T>>`, since it wraps a query adapter as well as a table adapter.

@@ -46,7 +46,7 @@ internal sealed class StagingServer : IAsyncDisposable
       $"[{TestCapabilities.Docker.Name}] {TestCapabilities.Docker.MissingMessage} "
         + $"(or point {NpgsqlRawCopyTransferTests.ExternalServerVariable} at an existing PostgreSQL server)"
     );
-    var container = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+    var container = new PostgreSqlBuilder("postgres:16-alpine").Build();
     await container.StartAsync();
     return new StagingServer(container, container.GetConnectionString());
   }

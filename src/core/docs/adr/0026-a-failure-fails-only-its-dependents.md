@@ -21,6 +21,10 @@ A run stopped at its first failed step unless `--continue-on-error` was passed, 
 - **Every scheduler keeps this.** `IFlowSchedulerLaws` holds the semantics, so an alternative `IFlowScheduler` reports the same outcomes.
 - **Reports keep it visible.** Run metadata gives an upstream failure status `failed` with `failedUpstream`, no duration and `cache.ran` false; Mermaid labels it `(failed upstream)` in the skipped colour, since it never ran.
 
+### Amendment (2026-12-11): why `StopOnFirstError` is off by default
+
+`ExecutionOptions.StopOnFirstError` defaults to `false` because a failure already stops every step it can harm: each step that depends on the failed step, directly or not, fails with FT4008 without running, so none of them reads an output the failure left stale. Stopping at the first failure would also halt the independent branches, which don't read anything the failure touched. They run on, so one run reports every independent failure instead of one per rerun. The option stays for a run that should end at its first failure.
+
 ## Considered options
 
 - **Keep dependents Skipped.** Rejected: a skipped step reads as harmless, and a run that left half its outputs unbuilt looked partly fine.

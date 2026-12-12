@@ -39,6 +39,7 @@ namespace Flowthru.Data.Storage.EFCore.Internal;
 internal class EFCoreDocumentStore : IStorageMedium, ISupportsStateLock, ISupportsStateStoreCheck
 {
   private const string InMemoryProvider = "Microsoft.EntityFrameworkCore.InMemory";
+  private const string SqliteProvider = "Microsoft.EntityFrameworkCore.Sqlite";
   private const int Attempts = 5;
 
   private readonly Func<DbContext> _open;
@@ -46,6 +47,7 @@ internal class EFCoreDocumentStore : IStorageMedium, ISupportsStateLock, ISuppor
   private readonly string _contextName;
   private readonly IReadOnlyList<string> _problems;
   private readonly IReadOnlyList<ServiceDependency> _dependencies;
+  private readonly bool _sqlite;
 
   /// <summary>
   /// The store of document <paramref name="key"/> in the state table of the
@@ -70,7 +72,9 @@ internal class EFCoreDocumentStore : IStorageMedium, ISupportsStateLock, ISuppor
     Table = schema is null ? table : $"{schema}.{table}";
     var database = conflict.Identity[(conflict.Identity.IndexOf('|') + 1)..];
     Location = $"efcore://{database}/{Table}/{key}";
-    _problems = Problems(probe, entity is not null, owner);
+    var provider = ProviderOf(probe);
+    _sqlite = provider == SqliteProvider;
+    _problems = Problems(probe, provider, entity is not null, owner);
   }
 
   /// <summary>
@@ -369,17 +373,20 @@ internal class EFCoreDocumentStore : IStorageMedium, ISupportsStateLock, ISuppor
 
   private const int TransientAttempts = 50;
 
-  private static bool IsTransient(Exception ex)
+  private bool IsTransient(Exception ex)
   {
     for (Exception? current = ex; current is not null; current = current.InnerException)
     {
       if (current is DbException { IsTransient: true })
         return true;
       // SQLite reports a writer it won't wait for as SQLITE_BUSY (5) or
-      // SQLITE_LOCKED (6), and doesn't mark either transient. The provider's
-      // exception type isn't referenced here, so its code is read by name.
+      // SQLITE_LOCKED (6), and doesn't mark either transient. Its exception
+      // keeps that code in SqliteErrorCode alone (DbException.ErrorCode is
+      // E_FAIL), and the provider's type isn't referenced here, so the code
+      // is read by name, and only from a SQLite context's exceptions.
       if (
-        current is DbException sqlite
+        _sqlite
+        && current is DbException sqlite
         && sqlite.GetType().GetProperty("SqliteErrorCode")?.GetValue(sqlite) is 5 or 6
       )
         return true;
@@ -399,17 +406,26 @@ internal class EFCoreDocumentStore : IStorageMedium, ISupportsStateLock, ISuppor
     return mapped ? StateTableOwner.Migrations : StateTableOwner.MigrationsWithoutIt;
   }
 
-  private IReadOnlyList<string> Problems(DbContext probe, bool mapped, StateTableOwner owner)
+  /// <summary>The provider <paramref name="probe"/> is configured with, or <c>null</c> when it has none.</summary>
+  private static string? ProviderOf(DbContext probe)
   {
-    string? provider;
     try
     {
-      provider = probe.Database.ProviderName;
+      return probe.Database.ProviderName;
     }
     catch (InvalidOperationException)
     {
-      provider = null;
+      return null;
     }
+  }
+
+  private IReadOnlyList<string> Problems(
+    DbContext probe,
+    string? provider,
+    bool mapped,
+    StateTableOwner owner
+  )
+  {
     if (provider == InMemoryProvider)
       return
       [

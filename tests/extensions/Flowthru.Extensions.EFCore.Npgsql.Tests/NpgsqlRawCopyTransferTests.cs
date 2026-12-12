@@ -51,7 +51,7 @@ public class NpgsqlRawCopyTransferTests
       $"[{TestCapabilities.Docker.Name}] {TestCapabilities.Docker.MissingMessage} "
         + $"(or point {ExternalServerVariable} at an existing PostgreSQL server)"
     );
-    _container = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+    _container = new PostgreSqlBuilder("postgres:16-alpine").Build();
     await _container.StartAsync();
     _adminConnectionString = _container.GetConnectionString();
   }

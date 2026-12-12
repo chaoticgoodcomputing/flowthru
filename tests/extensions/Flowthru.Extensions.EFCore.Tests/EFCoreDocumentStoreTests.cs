@@ -10,6 +10,7 @@ using Flowthru.Hosting;
 using Flowthru.Prelude;
 using Flowthru.State;
 using Flowthru.Tests.Kits.Storage;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -258,6 +259,43 @@ public class EFCoreDocumentStoreTests
     Assert.That(((EffResult<bool>.Success)exists).Value, Is.False);
     var read = await ((ISupportsStateLock)store).ReadLock().Run();
     Assert.That(((EffResult<StateLockRecord?>.Success)read).Value, Is.Null);
+  }
+
+  /// <summary>
+  /// SQLite reports a writer it gave up waiting for as busy, which it doesn't
+  /// mark transient. The store runs the operation again, so a save that meets
+  /// another connection's write lock lands once that lock is released.
+  /// </summary>
+  [Test]
+  public async Task AWriteThatFindsSqliteBusy_RunsAgain_AndLandsOnceTheLockIsReleased()
+  {
+    DocumentStores.Provisioned(_file);
+    var impatient = new DbContextOptionsBuilder<StateDbContext>()
+      .UseSqlite($"{_file.ConnectionString};Default Timeout=1")
+      .Options;
+    var store = DocumentStores.Over(
+      new OptionsFactory<StateDbContext>(impatient, o => new StateDbContext(o))
+    );
+    await using var other = new SqliteConnection(_file.ConnectionString);
+    await other.OpenAsync();
+    await using (var begin = other.CreateCommand())
+    {
+      begin.CommandText = "BEGIN EXCLUSIVE";
+      await begin.ExecuteNonQueryAsync();
+    }
+
+    var write = store.WriteStream(new MemoryStream("{}"u8.ToArray())).Run();
+    await Task.Delay(TimeSpan.FromSeconds(2.5));
+    Assert.That(write.IsCompleted, Is.False, "the write waits out the other writer");
+    await using (var commit = other.CreateCommand())
+    {
+      commit.CommandText = "COMMIT";
+      await commit.ExecuteNonQueryAsync();
+    }
+
+    var saved = await write;
+    Assert.That(saved, Is.InstanceOf<EffResult<FlowUnit>.Success>(), $"{saved}");
+    Assert.That(Rows("metadata"), Is.EqualTo(1));
   }
 
   [Test]
