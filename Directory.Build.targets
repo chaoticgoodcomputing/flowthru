@@ -41,15 +41,14 @@
                      Exists('$(RepoRoot)src/core/Flowthru.FUnit/build/Flowthru.FUnit.targets')" />
 
   <!--
-    Central coverage configuration: any project identified as a test project by
-    Microsoft.NET.Test.Sdk automatically uses coverlet.runsettings, regardless of
-    how dotnet test is invoked (IDE, CLI, or NX target). This removes the need to
-    pass collect and settings flags on every call site. Individual test projects
-    can override this by setting their own RunSettingsFilePath in PropertyGroup
-    (e.g., Flowthru.Tests.Examples uses a project-local runsettings file).
+    Coverage is NOT wired into test projects here. A plain `dotnet test` or
+    `nx test` runs tests only. Coverage comes from one place, the coverage
+    runner (scripts/coverage-runner/run.mjs, `nx run tests:test:coverage`), which
+    runs each test project against a private copy of its output with
+    coverlet.runsettings passed explicitly. A default RunSettingsFilePath used
+    to make every test run instrument the shared dist/ output in place, so two
+    concurrent runs (any session, any tool) corrupted each other's coverage
+    and left unlabelled XMLs to accumulate under TestResults/.
   -->
-  <PropertyGroup Condition="'$(IsTestProject)' == 'true' AND '$(RunSettingsFilePath)' == ''">
-    <RunSettingsFilePath>$(RepoRoot)coverlet.runsettings</RunSettingsFilePath>
-  </PropertyGroup>
 
 </Project>

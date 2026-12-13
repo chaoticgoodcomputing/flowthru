@@ -7,11 +7,13 @@
   "tags": [ "type:test", "scope:examples" ],
   "targets": {
     "publish": {
-      "//": "Self-contained publish output used as the source for per-shard test runs. -c Debug matches the configuration used by the build target so coverage line counts (lines-valid) align with the rest of the test suite. ErrorOnDuplicatePublishOutputFiles is relaxed because the example ProjectReference glob causes content-file collisions (appsettings.json, pyproject.toml) when flattened into a single output dir.",
+      "//": "Self-contained publish output used as the source for per-shard test runs. -c Debug matches the configuration used by the build target. The output directory is deleted first: dotnet publish never removes files from -o, so an example or extension deleted from the repo would otherwise leave its DLL behind for ExampleDiscovery to find. ErrorOnDuplicatePublishOutputFiles is relaxed because the example ProjectReference glob causes content-file collisions (appsettings.json, pyproject.toml) when flattened into a single output dir. The coverage runner does its own publish into its run directory and does not read this output.",
       "executor": "nx:run-commands",
       "dependsOn": [ "build" ],
       "options": {
+        "parallel": false,
         "commands": [
+          "rm -rf dist/tests/integration/Flowthru.Tests.Examples/publish",
           "dotnet publish tests/integration/Flowthru.Tests.Examples/Flowthru.Tests.Examples.csproj -c Debug --no-restore -p:UseAppHost=false -p:ErrorOnDuplicatePublishOutputFiles=false -o dist/tests/integration/Flowthru.Tests.Examples/publish"
         ],
         "cwd": "{workspaceRoot}"
@@ -21,7 +23,7 @@
       "inputs": [ "default", "{workspaceRoot}/src/**", "{workspaceRoot}/examples/**" ]
     },
     "test": {
-      "//": "Runs only affected example projects via scripts/run-tests.sh. Each example is sharded into its own copy of the publish output and run in parallel — coverage XMLs land in TestResults/{Name}/. Publish is an upstream dependency so the shard source is always up-to-date.",
+      "//": "Pass/fail gate: runs only affected example projects via scripts/run-tests.sh, one dotnet test per example against its own copy of the publish output, in parallel. Each example leaves TestResults/{Name}/{Name}.trx and must record exactly one passing test, or the run fails by name. Collects NO coverage; example coverage comes from `nx run tests:test:coverage -- --projects none --examples all`. Publish is an upstream dependency so the shard source is always up-to-date. Inputs include the gated-tier env vars so a cached pass from one environment never stands in for another.",
       "executor": "nx:run-commands",
       "dependsOn": [ "publish" ],
       "options": {
@@ -30,10 +32,10 @@
         "forwardAllArgs": true
       },
       "cache": true,
-      "inputs": [ "default", "{workspaceRoot}/src/**", "{workspaceRoot}/examples/**", "{workspaceRoot}/coverlet.runsettings" ]
+      "inputs": [ "default", "{workspaceRoot}/src/**", "{workspaceRoot}/examples/**", "testConfig", "testEnvironment" ]
     },
     "test:all": {
-      "//": "Runs every discovered example (--run-all flag). Identical output structure to test — each example gets TestResults/{Name}/coverage.cobertura.xml.",
+      "//": "Runs every discovered example (--run-all flag) as a pass/fail gate. Same output as test (TestResults/{Name}/{Name}.trx); no coverage.",
       "executor": "nx:run-commands",
       "dependsOn": [ "publish" ],
       "options": {
@@ -43,7 +45,7 @@
       }
     },
     "run:all": {
-      "//": "Alias for test:all. Runs every discovered example end-to-end and writes per-example coverage XMLs to TestResults/{Name}/. Useful when you think of the harness as 'running the examples' rather than 'testing them'.",
+      "//": "Alias for test:all. Runs every discovered example end-to-end as a pass/fail gate (TestResults/{Name}/{Name}.trx; no coverage). Useful when you think of the harness as 'running the examples' rather than 'testing them'.",
       "executor": "nx:run-commands",
       "dependsOn": [ "publish" ],
       "options": {

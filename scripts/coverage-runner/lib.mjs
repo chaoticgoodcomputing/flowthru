@@ -1,0 +1,335 @@
+/**
+ * Pure helpers for the coverage runner (scripts/coverage-runner/run.mjs): parsing the
+ * artifacts one `dotnet test` run leaves behind (TRX log, Cobertura XML,
+ * .deps.json) and deciding whether that run is trustworthy.
+ *
+ * Both TRX and Cobertura here are machine-written by vstest and coverlet with a
+ * fixed shape, so they are read with anchored regular expressions rather than a
+ * general XML parser (the repo carries no XML dependency for Node). Anything the
+ * patterns do not recognise surfaces as a missing value, which the verdict
+ * functions treat as an error, never as zero.
+ *
+ * Kept free of I/O except where a function says so, so lib.test.mjs can pin the
+ * fail-closed rules with fixtures.
+ */
+
+import { existsSync } from 'node:fs';
+import { isAbsolute, join, relative, sep } from 'node:path';
+
+/** Decode the five predefined XML entities plus numeric references. */
+export function xmlUnescape(s) {
+  return s
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
+function attrs(tagText) {
+  const out = {};
+  for (const m of tagText.matchAll(/([A-Za-z_][\w.-]*)="([^"]*)"/g)) {
+    out[m[1]] = xmlUnescape(m[2]);
+  }
+  return out;
+}
+
+const COUNTER_KEYS = [
+  'total',
+  'executed',
+  'passed',
+  'failed',
+  'error',
+  'timeout',
+  'aborted',
+  'inconclusive',
+  'passedButRunAborted',
+  'notRunnable',
+  'notExecuted',
+  'disconnected',
+  'warning',
+  'completed',
+  'inProgress',
+  'pending',
+];
+
+/**
+ * Parse a vstest TRX log.
+ *
+ * Returns the run-level outcome, vstest's own `<Counters>`, a tally of every
+ * `<UnitTestResult outcome>` (the authoritative per-test view: an NUnit
+ * Assume.That failure, which is how gated tiers skip, lands here as
+ * `NotExecuted` even when the console summary prints `Skipped: 0`), the tests
+ * that did not pass (class, name, first message line), and a count of those
+ * tests per distinct (outcome, first message line), which names each skipped
+ * gated tier once.
+ */
+export function parseTrx(text, { maxNotPassed = 500 } = {}) {
+  const summaryMatch = text.match(/<ResultSummary\b([^>]*)>/);
+  const countersMatch = text.match(/<Counters\b([^>]*)\/>/);
+  const counters = {};
+  if (countersMatch) {
+    const a = attrs(countersMatch[1]);
+    for (const k of COUNTER_KEYS) {
+      if (a[k] !== undefined) counters[k] = Number(a[k]);
+    }
+  }
+
+  // testId -> fully-qualified class, from <TestDefinitions>; a gated backend
+  // tier is usually only identifiable by its fixture class
+  // (e.g. S3GatewayLaws<LiveS3Backend>), not by the test name.
+  const classById = new Map();
+  for (const m of text.matchAll(/<UnitTest\b[^>]*\bid="([^"]+)"[^>]*>[\s\S]*?<TestMethod\b[^>]*\bclassName="([^"]*)"/g)) {
+    classById.set(m[1], xmlUnescape(m[2]));
+  }
+
+  const byOutcome = {};
+  const notPassed = [];
+  const notPassedReasons = {};
+  let results = 0;
+  const testNames = [];
+  const resultRe = /<UnitTestResult\b([^>]*?)(?:\/>|>([\s\S]*?)<\/UnitTestResult>)/g;
+  for (const m of text.matchAll(resultRe)) {
+    results += 1;
+    const a = attrs(m[1]);
+    const outcome = a.outcome ?? 'Unknown';
+    if (testNames.length < 10) testNames.push(a.testName ?? null);
+    byOutcome[outcome] = (byOutcome[outcome] ?? 0) + 1;
+    if (outcome !== 'Passed') {
+      const body = m[2] ?? '';
+      const msg = body.match(/<Message>([\s\S]*?)<\/Message>/);
+      const firstLine = msg ? xmlUnescape(msg[1]).trim().split('\n')[0].slice(0, 300) : null;
+      const reasonKey = `${outcome}: ${firstLine ?? '(no message)'}`;
+      notPassedReasons[reasonKey] = (notPassedReasons[reasonKey] ?? 0) + 1;
+      if (notPassed.length < maxNotPassed) {
+        notPassed.push({
+          class: classById.get(a.testId) ?? null,
+          name: a.testName ?? null,
+          outcome,
+          message: firstLine,
+        });
+      }
+    }
+  }
+
+  return {
+    outcome: summaryMatch ? (attrs(summaryMatch[1]).outcome ?? null) : null,
+    counters: countersMatch ? counters : null,
+    results,
+    testNames,
+    byOutcome,
+    notPassed,
+    notPassedReasons,
+    notPassedTruncated: results - (byOutcome.Passed ?? 0) > notPassed.length,
+  };
+}
+
+/**
+ * Parse a coverlet Cobertura report.
+ *
+ * Root attributes are coverlet's own totals. Per package, lines are counted
+ * from the class-level `<lines>` (method-level `<lines>` repeat them) and
+ * de-duplicated by (file, line), so a line shared by a class and its nested
+ * state machine counts once.
+ */
+export function parseCobertura(text) {
+  const rootMatch = text.match(/<coverage\b([^>]*)>/);
+  if (!rootMatch) return null;
+  const root = attrs(rootMatch[1]);
+  const sources = [...text.matchAll(/<source>([\s\S]*?)<\/source>/g)].map((m) =>
+    xmlUnescape(m[1]).trim()
+  );
+
+  const packages = [];
+  const files = new Set();
+  const pkgRe = /<package\b([^>]*)>([\s\S]*?)<\/package>/g;
+  for (const pm of text.matchAll(pkgRe)) {
+    const pa = attrs(pm[1]);
+    const lineHits = new Map(); // "file\u0000line" -> max hits
+    const pkgFiles = new Set();
+    let classes = 0;
+    const classRe = /<class\b([^>]*)>([\s\S]*?)<\/class>/g;
+    for (const cm of pm[2].matchAll(classRe)) {
+      classes += 1;
+      const ca = attrs(cm[1]);
+      const filename = ca.filename ?? '';
+      pkgFiles.add(filename);
+      files.add(filename);
+      const body = cm[2];
+      const afterMethods = body.includes('</methods>')
+        ? body.slice(body.lastIndexOf('</methods>'))
+        : body.replace(/<methods\s*\/>/, '');
+      for (const lm of afterMethods.matchAll(/<line\b[^>]*\bnumber="(\d+)"[^>]*\bhits="(\d+)"/g)) {
+        const key = `${filename}\u0000${lm[1]}`;
+        const hits = Number(lm[2]);
+        lineHits.set(key, Math.max(lineHits.get(key) ?? 0, hits));
+      }
+    }
+    let covered = 0;
+    for (const h of lineHits.values()) if (h > 0) covered += 1;
+    packages.push({
+      name: pa.name,
+      classes,
+      files: pkgFiles.size,
+      linesValid: lineHits.size,
+      linesCovered: covered,
+    });
+  }
+
+  const num = (k) => (root[k] === undefined ? null : Number(root[k]));
+  return {
+    linesValid: num('lines-valid'),
+    linesCovered: num('lines-covered'),
+    branchesValid: num('branches-valid'),
+    branchesCovered: num('branches-covered'),
+    sources,
+    packages,
+    filenames: [...files],
+  };
+}
+
+/**
+ * Resolve every Cobertura class filename to a repo-relative path.
+ * `fileExists` is injectable for tests. A filename resolves when some
+ * `<source>` joined with it (or the filename itself, if absolute) names an
+ * existing file under `repoRoot`.
+ */
+export function resolveSourcePaths(filenames, sources, repoRoot, fileExists = existsSync) {
+  const resolved = [];
+  const unresolved = [];
+  for (const f of filenames) {
+    const candidates = isAbsolute(f) ? [f] : sources.map((s) => join(s, f));
+    const hit = candidates.find((c) => fileExists(c));
+    const rel = hit ? relative(repoRoot, hit) : null;
+    if (hit && rel && !rel.startsWith('..') && !isAbsolute(rel)) {
+      resolved.push(rel.split(sep).join('/'));
+    } else {
+      unresolved.push(f);
+    }
+  }
+  return { resolved, unresolved };
+}
+
+/**
+ * Runtime assembly file names a test project's .deps.json says it loads.
+ * Anything matching the coverage include filter that is NOT in this set is a
+ * leftover from an earlier build (a removed ProjectReference leaves its DLL in
+ * the incremental output) and must not be instrumented.
+ */
+export function depsRuntimeAssemblies(depsJson) {
+  const names = new Set();
+  const targets = depsJson.targets ?? {};
+  for (const tfm of Object.keys(targets)) {
+    for (const lib of Object.values(targets[tfm])) {
+      for (const key of Object.keys(lib.runtime ?? {})) {
+        names.add(key.split('/').pop().toLowerCase());
+      }
+    }
+  }
+  return names;
+}
+
+/** Project paths listed in Flowthru.slnx (forward-slash, repo-relative). */
+export function slnxProjects(slnxText) {
+  return [...slnxText.matchAll(/<Project\s+Path="([^"]+)"/g)].map((m) => m[1]);
+}
+
+/**
+ * The fail-closed verdict for one test-project (or example) run.
+ *
+ * Every condition that would make the XML untrustworthy is an error with a
+ * stable code; consumers key off `status === "ok"`. Conditions that are honest
+ * but worth surfacing (a filter, skipped tests, no mirror target) are warnings.
+ */
+export function judge({
+  kind,
+  exampleName = null,
+  exitCode,
+  timedOut,
+  trx,
+  coverage,
+  coverageFiles,
+  filter,
+  target,
+  unresolved,
+  snapshotInstrumented,
+}) {
+  const errors = [];
+  const warnings = [];
+  const err = (code, message) => errors.push({ code, message });
+  const warn = (code, message) => warnings.push({ code, message });
+
+  if (snapshotInstrumented.length > 0) {
+    err(
+      'snapshot-already-instrumented',
+      `copied output already carries coverlet instrumentation (another coverage run was ` +
+        `instrumenting the shared dist/ output in place): ${snapshotInstrumented.join(', ')}`
+    );
+  }
+  if (timedOut) err('timeout', 'dotnet test exceeded the per-project timeout and was killed');
+
+  if (!trx) {
+    err('trx-missing', 'no TRX log was written');
+  } else {
+    const failed = (trx.byOutcome.Failed ?? 0) + (trx.byOutcome.Error ?? 0) + (trx.byOutcome.Timeout ?? 0) + (trx.byOutcome.Aborted ?? 0);
+    if (failed > 0) err('tests-failed', `${failed} test(s) failed`);
+    if (trx.results === 0 || (trx.byOutcome.Passed ?? 0) === 0) {
+      err('no-tests-passed', `no test passed (${trx.results} result(s) in the TRX)`);
+    }
+    if (kind === 'example' && trx.results !== 1) {
+      err('example-selection', `expected exactly one example test result, found ${trx.results}`);
+    } else if (kind === 'example' && exampleName && trx.testNames[0] !== `Example_ExecutesSuccessfully(${exampleName})`) {
+      err('example-selection', `the test that ran was ${trx.testNames[0]}, not Example_ExecutesSuccessfully(${exampleName})`);
+    }
+    const skipped = trx.results - (trx.byOutcome.Passed ?? 0) - failed;
+    if (skipped > 0) {
+      warn('tests-not-run', `${skipped} test(s) did not run (inconclusive/skipped/not executed); see tests.not_passed`);
+    }
+  }
+  if (exitCode !== 0 && !errors.some((e) => e.code === 'tests-failed')) {
+    err('dotnet-test-exit', `dotnet test exited ${exitCode}`);
+  }
+
+  if (coverageFiles === 0) {
+    err('coverage-xml-missing', 'no coverage.cobertura.xml was produced (collector missing, crashed, or killed)');
+  } else if (coverageFiles > 1) {
+    err('coverage-xml-ambiguous', `${coverageFiles} distinct coverage XMLs were produced for one run`);
+  }
+  if (coverage) {
+    if (!coverage.linesValid) err('lines-valid-zero', 'coverage XML has lines-valid=0');
+    if (kind === 'example' && !coverage.linesCovered) {
+      err('zero-hits', 'the example covered no Flowthru lines at all');
+    } else if (coverage.linesValid && !coverage.linesCovered) {
+      warn('no-lines-covered', 'the XML covers no line of any package; it carries no measurement');
+    }
+  } else if (coverageFiles === 1) {
+    err('coverage-xml-unparseable', 'coverage XML has no <coverage> root');
+  }
+
+  if (target) {
+    if (!target.hasCode) {
+      warn('target-has-no-code', `target ${target.assembly} has no C# sources, so nothing of it can be covered`);
+    } else if (coverage) {
+      const pkg = coverage.packages.find((p) => p.name === target.assembly);
+      if (!pkg) {
+        err('target-not-instrumented', `target ${target.assembly} is absent from the coverage XML`);
+      } else if (pkg.linesCovered === 0) {
+        err('target-zero-hits', `target ${target.assembly} has 0 covered lines`);
+      }
+    }
+  } else if (kind === 'project') {
+    warn('no-mirror-target', 'no src/ project mirrors this test project; every package in its XML is non-target');
+  }
+
+  if (unresolved.length > 0) {
+    err(
+      'source-path-unresolvable',
+      `${unresolved.length} class filename(s) do not resolve to a file under the repo root, e.g. ${unresolved[0]}`
+    );
+  }
+  if (filter) warn('filtered', `run restricted by --filter ${JSON.stringify(filter)}; not a complete measurement`);
+
+  return { status: errors.length ? 'error' : 'ok', errors, warnings };
+}

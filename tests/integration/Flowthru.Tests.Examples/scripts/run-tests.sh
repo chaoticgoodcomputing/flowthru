@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
-# Runs Flowthru example integration tests with per-example shard isolation.
+# Runs the Flowthru example integration tests: one `dotnet test` per example,
+# in parallel, as a pass/fail gate. This script does NOT collect coverage.
+# Example coverage comes from the coverage runner, which shards the same way
+# but writes into a declared, manifest-described run:
 #
-# Each affected example is run as its own `dotnet test` process against a private
-# copy of the test project's publish output. Per-shard isolation is required for
-# correctness: Coverlet's collector instruments DLLs in-place (rewriting the file
-# on disk with hits-file paths baked into IL via Ldstr). Two processes targeting
-# the same on-disk DLLs race on instrumentation and silently produce zero hits.
-# Per-shard copies give each process its own DLL inodes — no contention, real
-# coverage, and trivially parallel runs.
+#   node scripts/coverage-runner/run.mjs --projects none --examples all
+#
+# Each example runs against its own copy of the test project's publish output,
+# under a shard root private to this invocation, so two invocations (two
+# sessions, or nx and a human) never share or delete each other's shards.
+#
+# Every example must leave a TRX log showing exactly one passing test. A shard
+# that leaves nothing (killed, hung past a caller's timeout, test not matched)
+# fails the run by name. Earlier versions printed only vstest's discovery lines
+# until the shard finished, and a shard killed mid-run left an empty results
+# directory that looked like a run with no output.
 #
 # Inputs:
 #   NX_AFFECTED_PROJECTS env var (CI) or `nx show projects --affected --base=HEAD`
@@ -25,8 +32,6 @@ PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 WORKSPACE_ROOT="$(cd "$PROJECT_DIR/../../.." && pwd)"
 EXAMPLES_DIR="$WORKSPACE_ROOT/examples"
 PUBLISH_DIR="$WORKSPACE_ROOT/dist/tests/integration/Flowthru.Tests.Examples/publish"
-SHARDS_ROOT="$WORKSPACE_ROOT/dist/tests/integration/Flowthru.Tests.Examples/shards"
-RUNSETTINGS="$PROJECT_DIR/coverlet.runsettings"
 RESULTS_ROOT="$PROJECT_DIR/TestResults"
 MAX_PARALLEL="${FLOWTHRU_TEST_PARALLEL:-$(nproc)}"
 
@@ -111,42 +116,30 @@ else
   fi
 fi
 
-# ── 3. Run each affected example in its own shard, in parallel ────────────────
+# ── 3. Run each example in its own shard, in parallel ─────────────────────────
 #
-# Earlier versions of this script pre-warmed a shared venv at
-# $PUBLISH_DIR/.venv from the test project's bundled pyproject.toml,
-# then `cp -r`d it into every shard. That coupled all Python examples'
-# Python deps into one lockfile and meant the test publish dir
-# accumulated every example's pyproject.toml at the same path —
-# whichever example wrote last won the lockfile slot, and the venv
-# materialized from the wrong example's deps.
-#
-# Now: each Python-using example uses its own per-example
-# outputPath/.venv (set via python.VenvPath = outputPath in the
-# example's Program.cs). The Flowthru runtime auto-materializes the
-# venv on first use via `uv sync --frozen` if pyproject.toml is
-# present alongside the missing .venv. First-test-run pays the
-# materialization cost; subsequent runs cache. The shard itself only
-# carries DLL inodes for coverlet isolation; the venv lives outside.
-#
-# xargs -P bounds concurrency to $MAX_PARALLEL. Each invocation is independent —
-# shards can't collide because each owns its own DLL set, and per-example
-# --results-directory keeps coverage XMLs separate.
+# Python-using examples each use their own outputPath/.venv (python.VenvPath =
+# outputPath in the example's Program.cs); the Flowthru runtime materializes it
+# on first use via `uv sync --frozen`. The shard carries only the test
+# project's publish output; the venv lives outside it.
 
-mkdir -p "$SHARDS_ROOT" "$RESULTS_ROOT"
+mkdir -p "$RESULTS_ROOT" "$WORKSPACE_ROOT/dist/tests/integration/Flowthru.Tests.Examples"
+SHARDS_ROOT="$(mktemp -d "$WORKSPACE_ROOT/dist/tests/integration/Flowthru.Tests.Examples/shards.XXXXXX")"
+trap 'rm -rf "$SHARDS_ROOT"' EXIT
 
 run_one_example() {
   local example="$1"
   local shard="$SHARDS_ROOT/$example"
   local results="$RESULTS_ROOT/$example"
   local log="$results/run.log"
+  local trx="$results/$example.trx"
 
-  rm -rf "$shard" "$results"
+  rm -rf "$results"
   mkdir -p "$results"
 
-  cp -r "$PUBLISH_DIR" "$shard"
+  cp -r --reflink=auto "$PUBLISH_DIR" "$shard"
 
-  echo "→ $example (shard: $shard)"
+  echo "→ $example"
 
   # Notes on flag choices when invoking against a DLL (not a csproj):
   #   - --no-build / --no-restore are csproj-only; vstest rejects them.
@@ -162,24 +155,45 @@ run_one_example() {
   #     style /Tests: spelling is mis-parsed as a file path on Linux when run
   #     under a non-interactive shell (e.g. the xargs subshell), so use the
   #     --Tests: form for portability.
-  if dotnet test "$shard/Flowthru.Tests.Examples.dll" \
+  local status=0
+  dotnet test "$shard/Flowthru.Tests.Examples.dll" \
     "--Tests:Example_ExecutesSuccessfully(${example})" \
-    --settings "$RUNSETTINGS" \
-    --testadapterpath "$shard" \
-    --collect "XPlat Code Coverage" \
+    --logger "trx;LogFileName=$example.trx" \
     --results-directory "$results" \
     "${EXTRA_ARGS[@]}" \
-    > "$log" 2>&1; then
+    > "$log" 2>&1 || status=$?
+  rm -rf "$shard"
+
+  # Fail closed: the TRX must exist and record exactly one result, which passed.
+  local reason=""
+  if [[ ! -f "$trx" ]]; then
+    reason="no TRX log (dotnet test exited $status before writing results)"
+  else
+    local total passed
+    total=$(grep -c '<UnitTestResult ' "$trx" || true)
+    passed=$(grep -c '<UnitTestResult [^>]*outcome="Passed"' "$trx" || true)
+    if [[ "$total" -ne 1 ]]; then
+      reason="expected 1 test result for ${example}, TRX has ${total}"
+    elif ! grep -qF "testName=\"Example_ExecutesSuccessfully(${example})\"" "$trx"; then
+      reason="the one test that ran is not Example_ExecutesSuccessfully(${example})"
+    elif [[ "$passed" -ne 1 ]]; then
+      reason="the example test did not pass"
+    elif [[ "$status" -ne 0 ]]; then
+      reason="dotnet test exited $status"
+    fi
+  fi
+
+  if [[ -z "$reason" ]]; then
     echo "✓ $example"
   else
-    echo "✗ $example  — see $log" >&2
+    echo "✗ $example — $reason — see $log" >&2
     cat "$log" >&2
     return 1
   fi
 }
 
 export -f run_one_example
-export SHARDS_ROOT RESULTS_ROOT PUBLISH_DIR RUNSETTINGS
+export SHARDS_ROOT RESULTS_ROOT PUBLISH_DIR
 # Cannot export bash arrays via env. Serialize to a single env var; the xargs
 # subshell rehydrates via eval. Guard the printf — calling it with zero args
 # produces a single empty quoted arg ("''"), which would then leak into every

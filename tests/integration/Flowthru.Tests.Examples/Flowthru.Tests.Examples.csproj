@@ -5,13 +5,6 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
-    <!-- Force vstest to pick up the local coverlet.runsettings on every dotnet test
-         invocation. Without this, dotnet test with no-build and no-restore skips
-         runsettings auto-discovery, falling back to defaults that don't honor our
-         per-example exclude/file filters (notably [FlowthruCoverage]* and the .g.cs
-         file pattern). Overrides the repo-wide RunSettingsFilePath set by
-         Directory.Build.targets for IsTestProject. -->
-    <RunSettingsFilePath>$(MSBuildProjectDirectory)/coverlet.runsettings</RunSettingsFilePath>
   </PropertyGroup>
 
   <ItemGroup>

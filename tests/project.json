@@ -22,7 +22,8 @@
         "_test:adr-citations",
         "_test:context-map-freshness",
         "_test:adr-frontmatter",
-        "_test:capability-matrix-freshness"
+        "_test:capability-matrix-freshness",
+        "_test:coverage-runner"
       ]
     },
     "_test:context-file-guard": {
@@ -304,11 +305,38 @@
         "parallel": false
       }
     },
+    "_test:coverage-runner": {
+      "//": "node:test suite for the coverage runner's parsers and fail-closed verdict rules (scripts/coverage-runner/lib.mjs): what counts as a missing XML, lines-valid=0, zero hits on a project's own target, a failed or filtered run. Private subtarget.",
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/scripts/coverage-runner/lib.mjs",
+        "{workspaceRoot}/scripts/coverage-runner/lib.test.mjs"
+      ],
+      "outputs": [],
+      "options": {
+        "commands": [ "node --test scripts/coverage-runner/lib.test.mjs" ],
+        "cwd": "{workspaceRoot}",
+        "parallel": false
+      }
+    },
+    "test:coverage": {
+      "//": "The one way to collect coverage. scripts/coverage-runner/run.mjs builds, then runs every library test project (tests/core, tests/extensions, tests/misc in Flowthru.slnx) against a private copy of its build output with coverlet.runsettings, and writes a declared run to dist/coverage/runs/<run-id>/: manifest.json (commit, dirty flag, runsettings hash, coverlet version, gated tiers, per-project TRX counts, target assembly, XML path, verdict) plus one directory per project with its TRX and Cobertura XML. dist/coverage/last-run points at the newest run. Exits non-zero when any project failed tests or produced untrustworthy coverage. Forward options after --, e.g. `-- --examples all`, `-- --projects Flowthru.Core.Tests`, `-- --no-build`. Never cached: a replay is not a measurement.",
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "commands": [ "node scripts/coverage-runner/run.mjs" ],
+        "cwd": "{workspaceRoot}",
+        "parallel": false,
+        "forwardAllArgs": true
+      }
+    },
     "coverage:purge": {
-      "//": "Remove all TestResults directories to force a clean test run",
+      "//": "Remove every coverage run under dist/coverage and any TestResults directories left by earlier tooling.",
       "executor": "nx:run-commands",
       "options": {
         "commands": [
+          "rm -rf dist/coverage",
           "find tests -name TestResults -type d -exec rm -rf {} + 2>/dev/null || true"
         ],
         "cwd": "{workspaceRoot}",
@@ -327,7 +355,7 @@
       }
     },
     "coverage:upload": {
-      "//": "Upload all coverage.cobertura.xml files found under tests/ to Codecov. Depends on coverage:sync so dist/codecov-flags.json exists regardless of prior workflow steps — CI used to fail with 'flags.json not found' when the test step bailed before the explicit Sync step ran. Requires CODECOV_TOKEN env var and the codecov CLI on PATH.",
+      "//": "Upload the XMLs of one declared coverage run (default dist/coverage/last-run; pass a run directory after --) to Codecov, one flag per test project or example. Refuses a run that did not pass, is unfinished, filtered, built from a dirty tree, or from a commit other than HEAD, and uploads only entries whose status is ok. Depends on coverage:sync so dist/codecov-flags.json exists regardless of prior workflow steps. Requires CODECOV_TOKEN env var and the codecov CLI on PATH.",
       "executor": "nx:run-commands",
       "dependsOn": [ "coverage:sync" ],
       "options": {
@@ -335,7 +363,8 @@
           "bash scripts/upload-coverage.sh"
         ],
         "cwd": "{workspaceRoot}",
-        "parallel": false
+        "parallel": false,
+        "forwardAllArgs": true
       }
     }
   }

@@ -120,3 +120,20 @@ nx run Spaceflights # Run a specific Flowthru example Flow
 ```bash
 dotnet test --filter "Category=Compilation"
 ```
+
+### Collecting Coverage
+
+`nx test` and `dotnet test` run tests only; they collect no coverage. Coverage comes from one runner, so every number traces back to a declared run:
+
+```bash
+nx run tests:test:coverage                                   # every library test project
+nx run tests:test:coverage -- --projects Flowthru.Core.Tests # just one
+nx run tests:test:coverage -- --projects none --examples all # example shards
+```
+
+The runner (`scripts/coverage-runner/run.mjs`; `--help` lists its options) builds, then runs each test project against a private copy of its build output with the repo's single [coverlet.runsettings](/coverlet.runsettings). A copy, because coverlet rewrites the DLLs it measures in place, and two runs sharing one `dist/` output corrupt each other. It writes a new directory under `dist/coverage/runs/` (`dist/coverage/last-run` points at the newest), holding:
+
+- `manifest.json`, which records the commit, whether the tree was dirty, the runsettings hash, the coverlet version, which gated test tiers had their environment set, and, per test project, the TRX outcome counts, its target library and that library's hits, and a verdict.
+- One directory per test project with its TRX log and its Cobertura XML.
+
+The run fails, and exits non-zero, when tests fail or the coverage can't be trusted: no XML, `lines-valid=0`, zero hits on the project's own library, or a source path outside the repo. Read numbers only from a run whose manifest says `"status": "passed"`, for the commit you mean, with a clean tree.
